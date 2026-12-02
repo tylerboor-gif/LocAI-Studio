@@ -7,7 +7,9 @@ import {subscribeTurnFloor,turnFloor} from '../utils/tai/floor/turnFloor';
  */
 import {useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode} from 'react';
 import { requestTaiAttach, subscribeTaiAttach, taiAttachAvailable } from './tai/taiAttach';
+import { createPortal } from 'react-dom';
 import { COMMANDS } from '../utils/testLab/commands';
+import { Button, ButtonRow, Popover } from './ui';
 import { useSurfaceVoid } from '../surface/useSurfaceVoid';
 import type { LabComposerModel } from "../utils/testLab/useLabComposer";
 import { noteComposerMounted, requestTaiStart, requestTaiStop, requestTaiVoice, subscribeTaiStartAction, taiStartAction } from "../utils/tai/sessionStartAction";
@@ -190,21 +192,34 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
   );
 }
 
-/** Command reference for the Tools pill. Clicking a command fills the composer; nothing navigates. */
+/** v6.8.8.4 Gate B (6): the composer's commands, on demand. The rail used to repeat the whole "/" list in a block; it is one
+ *  line and a "Commands" pill that opens the list in a popover (TIA's pages: a long collection opens in a popover, never a
+ *  long list on the page). Picking a command fills the composer and closes the popover; nothing is sent or opened.
+ *  The popover is placed on the app shell, out of the rail's glass (a backdrop filter would trap a fixed layer). */
 export function LabComposerHelp({ m }: { m: LabComposerModel }) {
-  return (
-    <section className="tl-command-help" aria-label="Composer commands">
-      <h3>Commands &amp; examples</h3>
-      <button className="btn btn-ghost" disabled={m.busy} onClick={() => void m.refresh()}>Refresh destination names</button>
-      <p>Plain text talks to TIA. “/” opens a destination and prefills an unsent draft — it never sends. Enter acts, Shift+Enter adds a line, arrows choose, Tab completes.</p>
-      <p>Provider aliases: GPT → OpenAI; Qwen → Alibaba. Provider Generate commands appear only for real creative destinations. Names use brackets; missing or duplicate matches require your choice.</p>
-      <div>
+  const [open, setOpen] = useState(false), pill = useRef<HTMLButtonElement | null>(null);
+  const close = () => { setOpen(false); pill.current?.focus(); };
+  const layer = open ? (
+    <Popover title="Commands" meta={`${COMMANDS.length} commands`} label="Composer commands" onClose={close} className="tl-command-popover" data-tl-command-popover>
+      <p className="ui-note">Plain text talks to TIA. A command opens a destination with your words as an unsent draft. Enter acts, Shift+Enter adds a line, arrows choose, Tab completes. Names go in brackets.</p>
+      <ButtonRow><Button size="sm" variant="quiet" disabled={m.busy} onClick={() => void m.refresh()} data-tl-command-refresh>Refresh destination names</Button></ButtonRow>
+      <ul className="tl-command-list">
         {COMMANDS.map((c) => (
-          <button className="btn btn-ghost" key={c.command} onClick={() => m.select(c.command)}>
-            <code>{c.command}</code><span>{c.description}{c.aliases.length ? ` · Alias: ${c.aliases.join(", ")}` : ""}</span>
-          </button>
+          <li key={c.command}>
+            <button type="button" className="tl-command-pick" onClick={() => { m.select(c.command); close(); }} data-tl-command={c.command}>
+              <code>{c.command}</code><span>{c.description}{c.aliases.length ? ` · also ${c.aliases.join(", ")}` : ""}</span>
+            </button>
+          </li>
         ))}
-      </div>
-    </section>
+      </ul>
+    </Popover>
+  ) : null;
+  const host = typeof document !== 'undefined' ? document.querySelector('.app-shell') ?? document.body : null;
+  return (
+    <div className="tl-command-help" data-tl-command-help>
+      <p className="ui-note">Type “/” in the composer to open a destination; nothing is sent until you press Enter.</p>
+      <Button ref={pill} size="sm" variant="secondary" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)} data-tl-commands-open>Commands</Button>
+      {layer && (host ? createPortal(layer, host) : layer)}
+    </div>
   );
 }

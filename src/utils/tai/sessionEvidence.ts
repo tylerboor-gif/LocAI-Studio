@@ -7,12 +7,13 @@
  *    · WITHHELD — kept out on purpose (raw audio, pixels, handles, duplicated text).
  *  The browser reads only loopback launcher endpoints that already exist; nothing is sent anywhere else. */
 import { APP_VERSION } from '../../types';
-import type { TaiSessionEvent, TaiSessionMode, TaiSessionV1 } from './sessionProtocol';
+import { hybridModeName, type TaiSessionEvent, type TaiSessionMode, type TaiSessionV1 } from './sessionProtocol';
 import type { TaiTurnRecord } from './telemetry/types';
-import { speechRetainedStats, voiceTuning, nativeConsent, type RetainedVoiceStats } from './nativeClient';
+import { speechRetainedStats, speechVoiceLog, voiceTuning, nativeConsent, type RetainedVoiceStats, type VoiceLogEvent, type VoiceLogReading } from './nativeClient';
 import { telemetryEnvironment } from './telemetry/client';
 import { LOOK_MODES } from './senses/look';
 import { voiceDiagnostics, type VoiceDiagnostic } from './voiceReadiness';
+import { brainOfTurn } from './conversationBrains';
 
 export const SESSION_EVIDENCE_SCHEMA = 'locai-tai-session-evidence/1';
 export type EvidenceStatus = 'OBSERVED' | 'NOT RUN' | 'UNSUPPORTED' | 'UNAVAILABLE' | 'WITHHELD' | 'ATTRIBUTION UNKNOWN';
@@ -33,10 +34,14 @@ export interface TaiSessionEvidenceV1 {
    *  a voice still warming, a held sentence). From this page's own voice diagnostics; scalars and short codes. Optional:
    *  records kept before this build have none. */
   speech?: EvidenceSection & { events: Array<{ at: number; kind: string; responseId?: string; reason?: string; detail?: string; ms?: number }> };
+  /** v6.8.8.4 A1: LocAI Voice's own turn events in this session's window (results, close timers, closes, settles,
+   *  reopens, late results, playback sentences, yields, input level buckets), with their times. Counts and codes only.
+   *  Optional: records kept before this build have none. Never posted. */
+  voiceLog?: EvidenceSection & { events: VoiceLogEvent[]; dropped: number };
   calibration: EvidenceSection & { activeHash?: string | null; source?: string | null; savedHash?: string | null; changedAt?: number | null; appliedRevision?: number | null };
   consent: EvidenceSection & { actions: Array<Record<string, string | number | null>> };
   looks: EvidenceSection & { count: number; outcomes: Record<string, number>; responseIds: string[] };
-  telemetry: EvidenceSection & { turnRefs: Array<{ turnId: string; at: number; answeredBy: string | null; cancelledByBargeIn: boolean; endedBy: string | null; delivery: string }> };
+  telemetry: EvidenceSection & { turnRefs: Array<{ turnId: string; at: number; answeredBy: string | null; /** v6.8.8.4 B3: the brain's name, as Conversations shows it (absent before). */ brain?: string | null; cancelledByBargeIn: boolean; endedBy: string | null; delivery: string }> };
   withheld: string[];
 }
 
@@ -48,7 +53,7 @@ const SENSE_MODES: readonly TaiSessionMode[] = ['apple-local', 'qwen-local', 'qw
 const NO_LAUNCHER_MODES: readonly TaiSessionMode[] = ['fixture', 'text'];
 /** Turn telemetry skips these modes (telemetry/session.ts). */
 const NO_TELEMETRY_MODES: readonly TaiSessionMode[] = ['fixture', 'apple-local', 'text'];
-const MAX_EVENTS = 200, MAX_CONSENT = 50, MAX_REFS = 200, MAX_SPEECH = 40, READ_TIMEOUT_MS = 3000;
+const MAX_EVENTS = 200, MAX_CONSENT = 50, MAX_REFS = 200, MAX_SPEECH = 40, MAX_VOICE_LOG = 2000, READ_TIMEOUT_MS = 3000;
 const WITHHELD = [
   'Raw microphone audio (never retained).',
   'Image pixels and capture bytes (a look keeps scalars only).',
@@ -63,7 +68,8 @@ const diff = (end: Record<string, number> = {}, start: Record<string, number> = 
 
 function describe(e: TaiSessionEvent): EvidenceTimelineEvent | null {
   switch (e.type) {
-    case 'session.requested': return { at: e.at, type: e.type, detail: `${e.mode} · egress ${e.egress}` };
+    // v6.8.8.4 A5: the hybrid by its name (it follows the deep seat), never its internal id "qwen-apple".
+    case 'session.requested': return { at: e.at, type: e.type, detail: `${e.mode === 'qwen-apple' ? hybridModeName() : e.mode} · egress ${e.egress}` };
     case 'permission.result': return { at: e.at, type: e.type, detail: `microphone ${e.microphone}` };
     case 'session.connected': return { at: e.at, type: e.type, detail: [e.inputFormat && `in ${e.inputFormat.encoding} ${e.inputFormat.sampleRateHz} Hz`, e.outputFormat && `out ${e.outputFormat.encoding} ${e.outputFormat.sampleRateHz} Hz`, e.model && `model ${e.model.resolved ?? e.model.requested}`].filter(Boolean).join(' · ') || undefined };
     case 'voice.resolved': return { at: e.at, type: e.type, detail: e.label ?? e.resolvedId ?? 'system voice' };
@@ -86,6 +92,7 @@ export interface SessionEvidenceDeps {
   readConsent?: typeof nativeConsent;
   readEnvironment?: () => Promise<{ locaiCommit: string }>;
   readVoiceDiagnostics?: (since: number) => VoiceDiagnostic[];
+  readVoiceLog?: (from: number, to: number) => Promise<VoiceLogReading>;
   now?: () => number;
 }
 
@@ -129,7 +136,7 @@ export function createSessionEvidence(deps: SessionEvidenceDeps = {}) {
       telemetry: NO_TELEMETRY_MODES.includes(s.mode)
         ? { status: 'UNSUPPORTED', scope: 'none', note: 'Turn telemetry is not recorded in this mode.', turnRefs: [] }
         : !records ? { status: 'NOT RUN', scope: 'none', note: 'No telemetry recorder was attached to this session.', turnRefs: [] }
-        : { status: 'OBSERVED', scope: 'session', note: 'References to this session\'s turn telemetry records (locai-tai-turn/1, kept locally); join on turnId = reply responseId.', turnRefs: records.slice(-MAX_REFS).map(r => ({ turnId: r.turnId, at: r.at, answeredBy: r.answeredBy ?? null, cancelledByBargeIn: r.outcome.cancelledByBargeIn, endedBy: r.outcome.endedBy, delivery: r.outcome.delivery })) },
+        : { status: 'OBSERVED', scope: 'session', note: 'References to this session\'s turn telemetry records (locai-tai-turn/1, kept locally); join on turnId = reply responseId.', turnRefs: records.slice(-MAX_REFS).map(r => ({ turnId: r.turnId, at: r.at, answeredBy: r.answeredBy ?? null, brain: brainOfTurn({ role: 'assistant', source: r.mode, route: { answeredBy: r.answeredBy ?? undefined, deepBrain: (r.route as { deepBrain?: unknown } | null)?.deepBrain } }) ?? (r.answeredBy === 'none' ? 'Rules only' : null), cancelledByBargeIn: r.outcome.cancelledByBargeIn, endedBy: r.outcome.endedBy, delivery: r.outcome.delivery })) },
       withheld: WITHHELD.slice(),
     };
   }
@@ -145,7 +152,8 @@ export function createSessionEvidence(deps: SessionEvidenceDeps = {}) {
     const ev = local(s, at); ev.complete = true;
     const voiceMode = NATIVE_VOICE_MODES.includes(s.mode), launcher = !NO_LAUNCHER_MODES.includes(s.mode), senses = SENSE_MODES.includes(s.mode);
     const skip = Promise.reject(new Error('not applicable')); skip.catch(() => undefined);
-    const [env, end, cal, consent] = await Promise.allSettled([launcher ? within(readEnv()) : skip, voiceMode ? within(readVoice()) : skip, voiceMode ? within(readCal()) : skip, senses ? within(readConsent()) : skip]);
+    const [env, end, cal, consent, vlog] = await Promise.allSettled([launcher ? within(readEnv()) : skip, voiceMode ? within(readVoice()) : skip, voiceMode ? within(readCal()) : skip, senses ? within(readConsent()) : skip,
+      voiceMode ? within((deps.readVoiceLog ?? speechVoiceLog)(ev.window.from, ev.window.to)) : skip]);
     if (launcher) ev.build = env.status === 'fulfilled'
       ? { status: 'OBSERVED', scope: 'none', note: 'App version from this page; commit reported by the launcher.', appVersion: APP_VERSION, locaiCommit: env.value.locaiCommit || null }
       : { status: 'UNAVAILABLE', scope: 'none', note: 'The launcher did not report its commit; the app version is from this page.', appVersion: APP_VERSION, locaiCommit: null };
@@ -159,6 +167,14 @@ export function createSessionEvidence(deps: SessionEvidenceDeps = {}) {
       ev.calibration = cal.status !== 'fulfilled' ? { status: 'UNAVAILABLE', scope: 'none', note: 'The voice calibration could not be read from the launcher.' }
         : cal.value.path === 'legacy' || !cal.value.activeHash ? { status: 'UNSUPPORTED', scope: 'none', note: 'This speech path reports no calibration identity.' }
         : { status: 'OBSERVED', scope: 'window', note: `The calibration active when this record was collected${cal.value.changedAt != null && cal.value.changedAt >= ev.window.from ? '; it was changed during this session\'s window' : ''}.`, activeHash: cal.value.activeHash, source: cal.value.source ?? null, savedHash: cal.value.saved?.hash ?? null, changedAt: cal.value.changedAt ?? null, appliedRevision: cal.value.native?.appliedRevision ?? null };
+    }
+    if (voiceMode) {
+      const v = vlog.status === 'fulfilled' ? vlog.value : null;
+      const rows = v && Array.isArray(v.events) ? v.events.filter(e => Number.isFinite(e?.at)) : [];
+      ev.voiceLog = !v ? { status: 'UNAVAILABLE', scope: 'none', note: 'LocAI Voice\'s event log could not be read from the launcher.', events: [], dropped: 0 }
+        : v.path === 'legacy' ? { status: 'UNSUPPORTED', scope: 'none', note: 'The legacy speech helper keeps no event log.', events: [], dropped: 0 }
+        : { status: 'ATTRIBUTION UNKNOWN', scope: 'window', note: `LocAI Voice's own turn events in this session's window, with their times (counts and codes, no words). ${WINDOW_NOTE}`,
+            events: rows.slice(-MAX_VOICE_LOG), dropped: Math.max(0, rows.length - MAX_VOICE_LOG) };
     }
     if (senses && consent.status !== 'fulfilled') ev.consent = { status: 'UNAVAILABLE', scope: 'none', note: 'The consent ledger could not be read from the launcher.', actions: [] };
     else if (senses && consent.status === 'fulfilled') {
@@ -184,8 +200,8 @@ export type SessionEvidence = ReturnType<typeof createSessionEvidence>;
 
 /** Explicit projection into the retained record: only these fields can ever be persisted or exported. */
 export function projectEvidence(e: TaiSessionEvidenceV1): TaiSessionEvidenceV1 {
-  const { schema, sessionId, collectedAt, complete, window, build, timeline, turns, voice, speech, calibration, consent, looks, telemetry, withheld } = e;
-  return structuredClone({ schema, sessionId, collectedAt, complete, window, build, timeline, turns, voice, ...(speech ? { speech } : {}), calibration, consent, looks, telemetry, withheld });
+  const { schema, sessionId, collectedAt, complete, window, build, timeline, turns, voice, speech, voiceLog, calibration, consent, looks, telemetry, withheld } = e;
+  return structuredClone({ schema, sessionId, collectedAt, complete, window, build, timeline, turns, voice, ...(speech ? { speech } : {}), ...(voiceLog ? { voiceLog } : {}), calibration, consent, looks, telemetry, withheld });
 }
 
 /** Markdown "What happened / Diagnostics" for a retained record (old records say so instead of showing zeros). */
@@ -203,10 +219,11 @@ export function evidenceMarkdown(e: unknown): string[] {
     head('Turns', ev.turns), `You: ${map(ev.turns.userTurns)} · replies ${ev.turns.replies} · delivery: ${map(ev.turns.delivery)} · ended by: ${map(ev.turns.endedBy)}`,
     head('LocAI Voice counters', ev.voice), ...(ev.voice.bargeIn ? [`Barge-in: ${map(ev.voice.bargeIn)}`, `Wake: ${map(ev.voice.ambient)}`] : []),
     ...(ev.speech ? [head('Reply voice', ev.speech), ...ev.speech.events.map(x => `- ${when(x.at)} · ${x.kind}${x.reason ? ` · ${x.reason}` : ''}${typeof x.ms === 'number' ? ` · ${x.ms} ms` : ''}${x.detail ? ` · ${x.detail}` : ''}`)] : []),
+    ...(ev.voiceLog ? [head('LocAI Voice events', ev.voiceLog), ...(ev.voiceLog.events.length ? [`${ev.voiceLog.events.length} events: ${map(tally(ev.voiceLog.events.map(x => x.kind)))}${ev.voiceLog.dropped ? ` (${ev.voiceLog.dropped} earlier not kept)` : ''}. Each event, with its time, is in the JSON export.`] : [])] : []),
     head('Voice calibration', ev.calibration), ...(ev.calibration.activeHash ? [`Active ${ev.calibration.activeHash} (${ev.calibration.source}) · saved ${ev.calibration.savedHash ?? 'none'} · applied revision ${ev.calibration.appliedRevision ?? 'Unknown'}`] : []),
     head('Consent', ev.consent), ...ev.consent.actions.map(a => `- ${typeof a.at === 'number' ? when(a.at) : '?'} · ${a.action}${a.capability ? ` · ${a.capability}` : ''}${a.purpose ? ` · ${a.purpose}` : ''}${a.reason ? ` · ${a.reason}` : ''}`),
     head('Looks', ev.looks), ...(ev.looks.count ? [`${ev.looks.count} look(s): ${map(ev.looks.outcomes)}`] : []),
-    head('Turn telemetry', ev.telemetry), ...(ev.telemetry.turnRefs.length ? [ev.telemetry.turnRefs.map(r => `${r.turnId}${r.answeredBy ? ` (${r.answeredBy})` : ''}${r.cancelledByBargeIn ? ' · cut off by barge-in' : ''}`).join(' · ')] : []),
+    head('Turn telemetry', ev.telemetry), ...(ev.telemetry.turnRefs.length ? [ev.telemetry.turnRefs.map(r => `${r.turnId}${r.brain !== undefined ? (r.brain ? ` (${r.brain})` : '') : r.answeredBy ? ` (${r.answeredBy})` : ''}${r.cancelledByBargeIn ? ' · cut off by barge-in' : ''}`).join(' · ')] : []),
     '**Withheld** — ' + ev.withheld.join(' '),
   ];
   return out;

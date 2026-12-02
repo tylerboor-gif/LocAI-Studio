@@ -1,69 +1,814 @@
-import {remoteReceiptFor,remoteLaneOf,DEPENDENCY_PATH as REMOTE_DEPENDENCY_PATH} from '../heal/remote-lane.mjs';
+import { remoteReceiptFor, remoteLaneOf, DEPENDENCY_PATH as REMOTE_DEPENDENCY_PATH } from '../heal/remote-lane.mjs';
 // Launcher only: no arbitrary shell, URL, credential, ref or worker-supplied path.
-import {execFileSync} from 'node:child_process';
-import {mkdtempSync,mkdirSync,readFileSync,writeFileSync,readdirSync,lstatSync,rmSync,realpathSync} from 'node:fs';
-import {join,dirname,resolve,relative} from 'node:path';
-import {randomUUID} from 'node:crypto';
-import {buildManifest,manifestFingerprintEntries} from '../heal/manifest.mjs';
-import {sha256,isExcludedRel,SECRET_FILE,EXCLUDED_DIRS} from '../heal/common.mjs';
-import {GitHubFault,REPOSITORY,issueNumber} from './service.mjs';
-const fail=(code='invalid')=>{throw new GitHubFault(code,code==='conflict'?409:400);};
-const oid=v=>typeof v==='string'&&/^[a-f0-9]{40}$/.test(v)?v:fail();
-const ident=v=>typeof v==='string'&&/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(v)?v:fail();
-const fingerprint=files=>sha256(JSON.stringify(manifestFingerprintEntries(files)));
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, readdirSync, lstatSync, rmSync, realpathSync } from 'node:fs';
+import { join, dirname, resolve, relative } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { buildManifest, manifestFingerprintEntries } from '../heal/manifest.mjs';
+import { sha256, isExcludedRel, SECRET_FILE, EXCLUDED_DIRS } from '../heal/common.mjs';
+import { GitHubFault, REPOSITORY, issueNumber } from './service.mjs';
+import { payloadHash, receiptShapeProblems } from '../probe/receipt.mjs';
+import { git, checkoutCommit, dropCheckout, executablePaths, leftOut } from './gitCopy.mjs';
+/** v6.8.8.4 Gate C (C1): `reason` names the refusal (service.mjs REFUSAL_REASONS); the page says what Ty can do about it. */
+const fail = (code = 'invalid', reason = null) => {
+  throw new GitHubFault(code, code === 'conflict' ? 409 : 400, null, null, reason);
+};
+const blocked = () => {
+  throw new GitHubFault('publisher_blocked', 503, null, null, 'LANE_NOT_ALLOWED');
+};
+const oid = v => (typeof v === 'string' && /^[a-f0-9]{40}$/.test(v) ? v : fail());
+const ident = v => (typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(v) ? v : fail());
+const fingerprint = files => sha256(JSON.stringify(manifestFingerprintEntries(files)));
 /* v6.8.4.3 D3 — remote-verified lane. Production publishing exists ONLY for jobs the launcher enrolled in the remote lane. */
-const REMOTE_LANE='remote-verified',REMOTE_ENVIRONMENTS=['openai-shell','anthropic-managed'];
-const BRANCH=/^locai\/issue-\d+-job-[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
+const REMOTE_LANE = 'remote-verified',
+  REMOTE_ENVIRONMENTS = ['openai-shell', 'anthropic-managed'];
+/* v6.8.8.4 Gate C (C4): the CI lane. The candidate is pushed to the job's branch as a work-in-progress checkpoint, Ty's
+   sandbox CI VM checks exactly that commit, and the draft pull request is offered only when that run is green. Production
+   publishing exists only for jobs latched to one of these two lanes. */
+const CI_LANE = 'ci-verified',
+  PUBLISH_LANES = [REMOTE_LANE, CI_LANE];
+/* v6.8.8.4 Gate C (C4): a job from a ticket keeps `locai/issue-N-job-<id>`; a job with no ticket uses `locai/job-<id>`. */
+const BRANCH = /^locai\/(?:issue-\d+-)?job-[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
+const branchFor = (issue, jobId) => (issue ? `locai/issue-${issue}-job-${jobId}` : `locai/job-${jobId}`);
+const CI_WORKFLOW = 'sandbox-ci.yml';
 /** Files that run on the owner's Mac at install/build time. A remote-lane job may change them only under an explicit, natively approved dependencyChanges grant. */
-const DEPENDENCY_PATH=/^(package\.json|package-lock\.json|npm-shrinkwrap\.json|\.npmrc|\.nvmrc|vite\.config\.[cm]?[jt]s|eslint\.config\.[cm]?js|tsconfig[^/]*\.json|scripts\/.*|server\/.*)$/;
-const noClose=s=>! /\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+(?:https?:\/\/\S+\/issues\/)?#?\d+/i.test(s);
-function git(cwd,args,input){return execFileSync('git',['-c','core.hooksPath=/dev/null','-c','protocol.file.allow=always',...args],{cwd,input,encoding:'utf8',timeout:30000,maxBuffer:16*1024*1024,stdio:['pipe','pipe','pipe'],env:{...process.env,GIT_TERMINAL_PROMPT:'0',GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null',GIT_AUTHOR_NAME:'LocAI AI builder',GIT_AUTHOR_EMAIL:'locai@localhost',GIT_COMMITTER_NAME:'LocAI AI builder',GIT_COMMITTER_EMAIL:'locai@localhost'}}).trim();}
-function safePath(p){return typeof p==='string'&&p.length<512&&!p.includes('\\')&&!p.includes('\0')&&!p.startsWith('/')&&p.split('/').every(x=>x&&x!=='.'&&x!=='..')&&!isExcludedRel(p)&&!p.startsWith('docs/qualification/')&&!p.startsWith('.github/');}
+const DEPENDENCY_PATH =
+  /^(package\.json|package-lock\.json|npm-shrinkwrap\.json|\.npmrc|\.nvmrc|vite\.config\.[cm]?[jt]s|eslint\.config\.[cm]?js|tsconfig[^/]*\.json|scripts\/.*|server\/.*)$/;
+const noClose = s => !/\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+(?:https?:\/\/\S+\/issues\/)?#?\d+/i.test(s);
+function safePath(p) {
+  return (
+    typeof p === 'string' &&
+    p.length < 512 &&
+    !p.includes('\\') &&
+    !p.includes('\0') &&
+    !p.startsWith('/') &&
+    p.split('/').every(x => x && x !== '.' && x !== '..') &&
+    !isExcludedRel(p) &&
+    !p.startsWith('docs/qualification/') &&
+    !p.startsWith('.github/')
+  );
+}
+/** v6.8.8.4 Gate C (C3): the changed-path rules as a pure function (the publisher and probe stage build-0 both call it).
+ *  `base` and `candidate` map path → {hash, size}. Returns the changed paths, or the reason the change is refused:
+ *  TOO_MANY (over 1,000 paths), PATH_OUTSIDE_ALLOWED (an unsafe path, or one outside `allowedPaths`; entries ending in /
+ *  are folders), TOO_LARGE (over 20 MB changed). Throws nothing. */
+export function checkChangedPaths(base, candidate, allowedPaths) {
+  const paths = [...new Set([...Object.keys(base), ...Object.keys(candidate)])].sort().filter(p => base[p]?.hash !== candidate[p]?.hash);
+  if (paths.length > 1000) return { ok: false, reason: 'TOO_MANY', paths };
+  let bytes = 0;
+  for (const p of paths) {
+    if (!safePath(p) || !allowedPaths.some(x => (x.endsWith('/') ? p.startsWith(x) : p === x))) return { ok: false, reason: 'PATH_OUTSIDE_ALLOWED', paths, refused: 1 };
+    bytes += candidate[p]?.size ?? 0;
+    if (bytes > 20 * 1024 * 1024) return { ok: false, reason: 'TOO_LARGE', paths };
+  }
+  return { ok: true, paths };
+}
 // Inspect before the existing manifest walker (which intentionally skips symlinks).
-export function inspectPublisherTree(root){let count=0,bytes=0;const visit=(dir,prefix='')=>{for(const name of readdirSync(dir)){const p=prefix+name,abs=join(dir,name),st=lstatSync(abs);if(st.isSymbolicLink()||SECRET_FILE.test(p)||name==='.git')fail();if(st.isDirectory()){if(!EXCLUDED_DIRS.has(name))visit(abs,p+'/');continue;}if(!st.isFile())fail();if(isExcludedRel(p))continue;if(p.includes('\\')||p.includes('\0')||++count>25000||(bytes+=st.size)>600*1024*1024||st.size>20*1024*1024)fail();}};visit(realpathSync(root));return buildManifest(root);}
-export function createPublisher({service,journal,resolveJob,scratchRoot,now=Date.now,fixtureExecution=false,ownerPresence=null,localExecutionActive=()=>false,laneOf=()=>null}={}) {
- let busy=false;const previews=new Map();
- // Production consent is NATIVE owner presence; a body flag is forgeable by any local process.
- async function native(review){if(fixtureExecution)return;if(typeof ownerPresence!=='function')fail('forbidden');try{await ownerPresence(review);}catch{fail('forbidden');}}
- const quiet=()=>{if(!fixtureExecution&&localExecutionActive())fail('conflict');};
- const key=j=>'publisher:'+ident(j);
- const active=j=>{const r=journal.get(key(j)),a=r?.authorization;if(!r||r.revoked||!a||a.expiresAt<=now()||a.repository!==REPOSITORY||a.jobId!==j||!BRANCH.test(a.branch)||a.branch!==`locai/issue-${a.issue}-job-${j}`)fail('forbidden');return r;};
- const save=(j,r)=>journal.set(key(j),r);
- function workspace(jobId){const ws=resolveJob(ident(jobId));if(!ws?.repo||!ws?.root)fail();const parent=realpathSync(ws.dir);for(const p of [ws.repo,ws.base,ws.manifest,ws.source,ws.run])if(lstatSync(p).isSymbolicLink()||relative(parent,realpathSync(p)).startsWith('..'))fail();return ws;}
- function snapshot(ws){const base=inspectPublisherTree(ws.base),candidate=inspectPublisherTree(ws.repo),record=JSON.parse(readFileSync(ws.manifest,'utf8'));if(fingerprint(base.files)!==fingerprint(record.files))fail('conflict');return {base,candidate,baseHash:fingerprint(base.files),candidateHash:fingerprint(candidate.files)};}
- async function remoteTip(branch){try{const r=await service.request('GET','/git/ref/heads/'+branch,{fresh:true});return oid(r.object?.sha);}catch(e){if(e instanceof GitHubFault&&e.code==='private')return null;throw e;}}
- function scratch(ws,base){mkdirSync(scratchRoot,{recursive:true,mode:0o700});const dir=mkdtempSync(join(scratchRoot,'job-'));git(dir,['clone','--no-hardlinks','--no-checkout','--',realpathSync(ws.root),join(dir,'repo')]);const repo=join(dir,'repo');git(repo,['checkout','--detach',oid(base)]);return repo;}
- function changed(a,b){return [...new Set([...Object.keys(a),...Object.keys(b)])].sort().filter(p=>a[p]?.hash!==b[p]?.hash);}
- function boundPaths(paths){if(!Array.isArray(paths)||!paths.length||paths.length>100)fail();return paths.map(p=>{if(typeof p!=='string')fail();const prefix=p.endsWith('/');if(!safePath(prefix?p.slice(0,-1):p))fail();return p;});}
- function validateChanges(s,auth){const paths=changed(s.base.files,s.candidate.files);let bytes=0;if(paths.length>1000)fail();for(const p of paths){if(!safePath(p)||!auth.allowedPaths.some(x=>x.endsWith('/')?p.startsWith(x):p===x))fail('forbidden');bytes+=(s.candidate.files[p]?.size??0);if(bytes>20*1024*1024)fail();}return paths;}
- function verification(ws,s,wip,auth,gate){if(auth?.lane===REMOTE_LANE){const remoteGate=gate.startsWith('remote-')?gate.slice(7):'';const r=remoteReceiptFor(ws,remoteGate);if(!r||r.applied!==true||r.publisherCandidateFingerprint!==s.candidateHash||r.publisherBaseFingerprint!==s.baseHash||r.provenance?.environmentId!==auth.environmentId||r.remotePreHash!==r.remotePostHash||r.remoteSubsetFingerprint!==r.remotePostHash||(!wip&&!r.passed)||(wip&&!r.wip))fail('conflict');return {file:r.file,sha256:r.receiptSha256,passed:r.passed,wip:r.wip,lane:REMOTE_LANE,evidenceClass:'remote-model-environment',checkpointSha256:r.checkpointSha256,environmentId:auth.environmentId,results:r.results};}const remote=auth?.lane===REMOTE_LANE;const receipts=readdirSync(ws.run).filter(f=>remote?/^remote-verify-[A-Za-z0-9._-]+\.json$/.test(f):/^verify-\d+\.json$/.test(f)).sort().reverse();for(const f of receipts){const raw=readFileSync(join(ws.run,f),'utf8'),r=JSON.parse(raw);if(remote&&r.lane!==REMOTE_LANE)continue;if(r.publisherCandidateFingerprint===s.candidateHash&&r.publisherBaseFingerprint===s.baseHash){if(!wip&&!r.passed)fail('conflict');return {file:f,sha256:sha256(raw),passed:r.passed===true,...(remote?{lane:REMOTE_LANE,evidenceClass:'remote-model-environment',checkpointSha256:r.checkpointSha256??null,environmentId:r.provenance?.environmentId??null}:{}),results:r.results?.map(x=>({script:x.script,ok:x.ok,exitCode:x.exitCode,ms:x.ms}))??[]};}}if(!wip)fail('conflict');return {passed:false,status:'NOT RUN / WIP',results:[]};}
- async function authorization(input){if(input.ownerApproved!==true||input.repository!==REPOSITORY||input.mode!=='checkpoints')fail('forbidden');quiet();const jobId=ident(input.jobId),ws=workspace(jobId);if(journal.get(key(jobId)))fail('conflict');const remote=laneOf(jobId)===REMOTE_LANE;if(remote&&(input.egress!=='remote-provider-source'||!REMOTE_ENVIRONMENTS.includes(input.environmentId)))fail('forbidden');const baseSHA=input.baseSHA==='staged-head'?oid(git(ws.root,['rev-parse','HEAD'])):oid(input.baseSHA),issue=issueNumber(input.issue),contract=String(input.contract??'');if(!contract.trim()||contract.length>120000||!Number.isFinite(input.spendLimitUSD)||input.spendLimitUSD<0||(!remote&&input.egress!=='github-source-only')||!Number.isFinite(input.expiresAt)||input.expiresAt<=now()||input.expiresAt>now()+86400000)fail();await service.detail(issue,{fresh:true});const source=JSON.parse(readFileSync(ws.source,'utf8'));if(!source.rootId)fail();const origin=git(ws.root,['remote','get-url','origin']);if(![...['https://github.com/'+REPOSITORY+'.git','https://github.com/'+REPOSITORY,'git@github.com:'+REPOSITORY+'.git']].includes(origin))fail('forbidden');const s=snapshot(ws),repo=scratch(ws,baseSHA);try{if(fingerprint(buildManifest(repo).files)!==s.baseHash)fail('conflict');}finally{rmSync(dirname(repo),{recursive:true,force:true});}const scripts=remote?input.scripts:[];if(remote&&(!Array.isArray(scripts)||!scripts.length||scripts.length>12||new Set(scripts).size!==scripts.length||scripts.some(x=>typeof x!=='string'||!/^[A-Za-z0-9][A-Za-z0-9:_.-]{0,63}$/.test(x))))fail();if(remote&&!remoteLaneOf(ws.dir)?.environments?.includes(input.environmentId))fail('forbidden');const auth={scripts,repository:REPOSITORY,jobId,issue,baseSHA,baseFingerprint:s.baseHash,branch:`locai/issue-${issue}-job-${jobId}`,allowedPaths:boundPaths(input.allowedPaths),contract,contractSHA256:sha256(contract),spendLimitUSD:input.spendLimitUSD,egress:input.egress,expiresAt:input.expiresAt,mode:'checkpoints',authorizedAt:now(),...(remote?{lane:REMOTE_LANE,environmentId:input.environmentId,dependencyChanges:input.dependencyChanges===true}:{})};if(!BRANCH.test(auth.branch))fail('forbidden');if(await remoteTip(auth.branch))fail('conflict');await native({kind:'publishing-grant',repository:REPOSITORY,issue:auth.issue,jobId,branch:auth.branch,baseSHA:auth.baseSHA,lane:auth.lane??'local',environmentId:auth.environmentId??null,allowedPaths:auth.allowedPaths,dependencyChanges:auth.dependencyChanges===true,spendLimitUSD:auth.spendLimitUSD,egress:auth.egress,expiresAt:new Date(auth.expiresAt).toISOString(),contractSHA256:auth.contractSHA256,contract:auth.contract,scripts:auth.scripts,spendDisclaimer:'Declared metadata only: provider spend is governed by existing economic authority and approved Unknown exposure, not a hard billing cap enforced by this publisher.',effect:'Automatic checkpoint commits to this one branch only. No merge, tag, force-push, delete or main-branch write.'});quiet();if(auth.expiresAt<=now()||await remoteTip(auth.branch))fail('conflict');save(jobId,{authorization:auth,revoked:false,head:baseSHA,publications:[]});return auth;}
- async function checkpoint(input){quiet();const r=active(input.jobId),auth=r.authorization;if(!BRANCH.test(auth.branch))fail('forbidden');if(!fixtureExecution&&(auth.lane!==REMOTE_LANE||laneOf(auth.jobId)!==REMOTE_LANE))throw new GitHubFault('publisher_blocked',503);const gate=ident(input.gate),wip=input.wip===true,ws=workspace(input.jobId),s=snapshot(ws);if(s.baseHash!==auth.baseFingerprint)fail('conflict');const old=r.publications.find(p=>p.gate===gate);if(old){if(old.candidateFingerprint!==s.candidateHash)fail('conflict');if(old.state==='pushed'){if(await remoteTip(auth.branch)!==r.head)fail('conflict');return old;}}
- if(r.pending&&(r.pending.gate!==gate||r.pending.candidateFingerprint!==s.candidateHash||r.pending.wip!==wip))fail('conflict');
- const paths=validateChanges(s,auth);if(auth.lane===REMOTE_LANE&&!auth.dependencyChanges&&paths.some(p=>(DEPENDENCY_PATH.test(p)||REMOTE_DEPENDENCY_PATH.test(p))))fail('forbidden');const apiPaths=[...new Set([...paths,...r.publications.flatMap(p=>p.paths)])].sort(),receipt=verification(ws,s,wip,auth,gate);const tip=await remoteTip(auth.branch),expected=r.head===auth.baseSHA?null:r.head;
- if(tip!==expected){if(r.pending&&tip===r.pending.sha){const result={...r.pending,state:'pushed'};r.head=tip;r.publications.push(result);delete r.pending;save(input.jobId,r);return result;}fail('conflict');}
- // Freeze bytes in scratch, re-hash after copy to detect a moving candidate.
- const repo=scratch(ws,auth.baseSHA);let pending;
- try{for(const p of paths){const dst=join(repo,p);if(!s.candidate.files[p])rmSync(dst,{force:true});else{mkdirSync(dirname(dst),{recursive:true});const data=readFileSync(join(ws.repo,p));if(sha256(data)!==s.candidate.files[p].hash)fail('conflict');if(/-----BEGIN [A-Z ]*PRIVATE KEY-----|github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,}/.test(data.toString()))fail('forbidden');writeFileSync(dst,data);}}if(fingerprint(buildManifest(repo).files)!==s.candidateHash)fail('conflict');git(repo,['add','--all']);git(repo,['diff','--cached','--check']);const tree=oid(git(repo,['write-tree']));const id=`${auth.jobId}:${gate}`,date=new Date(r.pending?.date??now()).toISOString().replace(/\.\d{3}Z$/,'Z');const message=`${wip?'WIP / INCOMPLETE':'Engineering gate'} ${gate}\n\nAI-authored LocAI builder. Model/cost: Unknown.\nIssue #${auth.issue}; publication ${id}\nCandidate ${s.candidateHash}\nReceipt ${receipt.sha256??'NOT RUN'}\nSTOP FOR OWNER SMOKE; independently unqualified.`;
- const identity={name:'LocAI AI builder',email:'locai@localhost',date};const rawDate=`${Math.floor(Date.parse(date)/1000)} +0000`;const raw=`tree ${tree}\nparent ${r.head}\nauthor ${identity.name} <${identity.email}> ${rawDate}\ncommitter ${identity.name} <${identity.email}> ${rawDate}\n\n${message}\n`;const sha=oid(git(repo,['hash-object','-t','commit','--stdin'],raw));pending={gate,id,sha,parentSHA:r.head,tree,date,candidateFingerprint:s.candidateHash,baseSHA:auth.baseSHA,paths,receipt,wip,state:'prepared',branch:auth.branch,raw};if(r.pending&&r.pending.sha!==sha)fail('conflict');r.pending=pending;save(input.jobId,r);
- // Git Data API is the only network writer. No token enters git or scratch.
- quiet();
- for(const p of apiPaths.filter(p=>s.candidate.files[p])){const bytes=readFileSync(join(repo,p));const blob=await service.request('POST','/git/blobs',{body:{content:bytes.toString('base64'),encoding:'base64'}});if(blob.sha!==git(repo,['hash-object','--',p]))fail('conflict');}
- const parent=await service.request('GET','/git/commits/'+r.head,{fresh:true});const entries=apiPaths.map(p=>({path:p,mode:'100644',type:'blob',sha:s.candidate.files[p]?git(repo,['hash-object','--',p]):null}));const remoteTree=await service.request('POST','/git/trees',{body:{base_tree:parent.tree.sha,tree:entries}});if(remoteTree.sha!==tree)fail('conflict');
- let commit;try{commit=await service.request('POST','/git/commits',{body:{message:message+'\n',tree,parents:[r.head],author:identity,committer:identity}});}catch(e){try{commit=await service.request('GET','/git/commits/'+sha,{fresh:true});}catch{throw e;}}if(commit.sha!==sha)fail('conflict');
- quiet();active(input.jobId);if(await remoteTip(auth.branch)!==expected)fail('conflict');try{if(expected===null)await service.request('POST','/git/refs',{body:{ref:'refs/heads/'+auth.branch,sha}});else await service.request('PATCH','/git/refs/heads/'+auth.branch,{body:{sha,force:false}});}catch(e){if(await remoteTip(auth.branch)!==sha)throw e;}
- if(await remoteTip(auth.branch)!==sha)fail('uncertain');pending={...pending,state:'pushed'};r.head=sha;r.publications.push(pending);delete r.pending;save(input.jobId,r);return pending;
- }finally{rmSync(dirname(repo),{recursive:true,force:true});}}
- /* v6.8.7.5 Gate 7 corrective — READ ONLY. The branch the job's source folder is on, its HEAD, and that branch's tip on GitHub.
+export function inspectPublisherTree(root) {
+  let count = 0,
+    bytes = 0;
+  const visit = (dir, prefix = '') => {
+    for (const name of readdirSync(dir)) {
+      const p = prefix + name,
+        abs = join(dir, name),
+        st = lstatSync(abs);
+      if (st.isSymbolicLink() || SECRET_FILE.test(p) || name === '.git') fail();
+      if (st.isDirectory()) {
+        if (!EXCLUDED_DIRS.has(name)) visit(abs, p + '/');
+        continue;
+      }
+      if (!st.isFile()) fail();
+      if (isExcludedRel(p)) continue;
+      if (p.includes('\\') || p.includes('\0') || ++count > 25000 || (bytes += st.size) > 600 * 1024 * 1024 || st.size > 20 * 1024 * 1024)
+        fail();
+    }
+  };
+  visit(realpathSync(root));
+  return buildManifest(root);
+}
+export function createPublisher({
+  service,
+  journal,
+  resolveJob,
+  scratchRoot,
+  now = Date.now,
+  fixtureExecution = false,
+  ownerPresence = null,
+  localExecutionActive = () => false,
+  laneOf = () => null
+} = {}) {
+  let busy = false;
+  const previews = new Map();
+  // Production consent is NATIVE owner presence; a body flag is forgeable by any local process.
+  async function native(review) {
+    if (fixtureExecution) return;
+    if (typeof ownerPresence !== 'function') fail('forbidden');
+    try {
+      await ownerPresence(review);
+    } catch {
+      fail('forbidden', 'OWNER_DECLINED');
+    }
+  }
+  const quiet = () => {
+    if (!fixtureExecution && localExecutionActive()) fail('conflict', 'LOCAL_RUN_ACTIVE');
+  };
+  const key = j => 'publisher:' + ident(j);
+  const active = j => {
+    const r = journal.get(key(j)),
+      a = r?.authorization;
+    if (
+      !r ||
+      r.revoked ||
+      !a ||
+      a.expiresAt <= now() ||
+      a.repository !== REPOSITORY ||
+      a.jobId !== j ||
+      !BRANCH.test(a.branch) ||
+      a.branch !== branchFor(a.issue, j)
+    )
+      fail('forbidden', 'NO_GRANT');
+    return r;
+  };
+  const save = (j, r) => journal.set(key(j), r);
+  function workspace(jobId) {
+    const ws = resolveJob(ident(jobId));
+    if (!ws?.repo || !ws?.root) fail();
+    const parent = realpathSync(ws.dir);
+    for (const p of [ws.repo, ws.base, ws.manifest, ws.source, ws.run])
+      if (lstatSync(p).isSymbolicLink() || relative(parent, realpathSync(p)).startsWith('..')) fail();
+    return ws;
+  }
+  function snapshot(ws) {
+    const base = inspectPublisherTree(ws.base),
+      candidate = inspectPublisherTree(ws.repo),
+      record = JSON.parse(readFileSync(ws.manifest, 'utf8'));
+    if (fingerprint(base.files) !== fingerprint(record.files)) fail('conflict', 'BASE_COPY_CHANGED');
+    return { base, candidate, baseHash: fingerprint(base.files), candidateHash: fingerprint(candidate.files) };
+  }
+  async function remoteTip(branch) {
+    try {
+      const r = await service.request('GET', '/git/ref/heads/' + branch, { fresh: true });
+      return oid(r.object?.sha);
+    } catch (e) {
+      if (e instanceof GitHubFault && e.code === 'private') return null;
+      throw e;
+    }
+  }
+  // v6.8.8.4 Gate C (C2): the same checkout staging makes its copy from (gitCopy.mjs), so the two agree by construction.
+  const scratch = (ws, base) => checkoutCommit(scratchRoot, ws.root, oid(base));
+  function boundPaths(paths) {
+    if (!Array.isArray(paths) || !paths.length || paths.length > 100) fail();
+    return paths.map(p => {
+      if (typeof p !== 'string') fail();
+      const prefix = p.endsWith('/');
+      if (!safePath(prefix ? p.slice(0, -1) : p)) fail();
+      return p;
+    });
+  }
+  function validateChanges(s, auth) {
+    const r = checkChangedPaths(s.base.files, s.candidate.files, auth.allowedPaths);
+    if (!r.ok) r.reason === 'PATH_OUTSIDE_ALLOWED' ? fail('forbidden', 'PATH_OUTSIDE_ALLOWED') : fail();
+    return r.paths;
+  }
+  function verification(ws, s, wip, auth, gate) {
+    /* v6.8.8.4 Gate C (C4): the CI lane publishes only work-in-progress checkpoints; Ty's CI VM checks the pushed commit
+       and the draft pull request waits for that run (previewPR). Nothing was checked on this Mac. */
+    if (auth?.lane === CI_LANE) {
+      if (!wip) fail('conflict', 'CHECKS_NOT_PASSED');
+      return { passed: false, status: 'NOT RUN / CHECKED ON THE CI MAC', lane: CI_LANE, evidenceClass: 'ci-run', results: [] };
+    }
+    if (auth?.lane === REMOTE_LANE) {
+      const remoteGate = gate.startsWith('remote-') ? gate.slice(7) : '';
+      const r = remoteReceiptFor(ws, remoteGate);
+      if (
+        !r ||
+        r.applied !== true ||
+        r.publisherCandidateFingerprint !== s.candidateHash ||
+        r.publisherBaseFingerprint !== s.baseHash ||
+        r.provenance?.environmentId !== auth.environmentId ||
+        r.remotePreHash !== r.remotePostHash ||
+        r.remoteSubsetFingerprint !== r.remotePostHash ||
+        (!wip && !r.passed) ||
+        (wip && !r.wip)
+      )
+        fail('conflict', !r ? 'NO_RECEIPT' : 'RECEIPT_MISMATCH');
+      return {
+        file: r.file,
+        sha256: r.receiptSha256,
+        passed: r.passed,
+        wip: r.wip,
+        lane: REMOTE_LANE,
+        evidenceClass: 'remote-model-environment',
+        checkpointSha256: r.checkpointSha256,
+        environmentId: auth.environmentId,
+        results: r.results
+      };
+    }
+    const remote = auth?.lane === REMOTE_LANE;
+    const receipts = readdirSync(ws.run)
+      .filter(f => (remote ? /^remote-verify-[A-Za-z0-9._-]+\.json$/.test(f) : /^verify-\d+\.json$/.test(f)))
+      .sort()
+      .reverse();
+    for (const f of receipts) {
+      const raw = readFileSync(join(ws.run, f), 'utf8'),
+        r = JSON.parse(raw);
+      if (remote && r.lane !== REMOTE_LANE) continue;
+      if (r.publisherCandidateFingerprint === s.candidateHash && r.publisherBaseFingerprint === s.baseHash) {
+        if (!wip && !r.passed) fail('conflict', 'CHECKS_NOT_PASSED');
+        return {
+          file: f,
+          sha256: sha256(raw),
+          passed: r.passed === true,
+          ...(remote
+            ? {
+                lane: REMOTE_LANE,
+                evidenceClass: 'remote-model-environment',
+                checkpointSha256: r.checkpointSha256 ?? null,
+                environmentId: r.provenance?.environmentId ?? null
+              }
+            : {}),
+          results: r.results?.map(x => ({ script: x.script, ok: x.ok, exitCode: x.exitCode, ms: x.ms })) ?? []
+        };
+      }
+    }
+    if (!wip) fail('conflict', 'NO_RECEIPT');
+    return { passed: false, status: 'NOT RUN / WIP', results: [] };
+  }
+  async function authorization(input) {
+    if (input.ownerApproved !== true || input.repository !== REPOSITORY || input.mode !== 'checkpoints') fail('forbidden', 'OWNER_DECLINED');
+    quiet();
+    const jobId = ident(input.jobId),
+      ws = workspace(jobId);
+    if (journal.get(key(jobId))) fail('conflict', 'ALREADY_GRANTED');
+    const lane = laneOf(jobId),
+      remote = lane === REMOTE_LANE,
+      ci = lane === CI_LANE;
+    if (remote && (input.egress !== 'remote-provider-source' || !REMOTE_ENVIRONMENTS.includes(input.environmentId))) fail('forbidden');
+    /* v6.8.8.4 Gate C (C2): the commit the copy was made from, as staging recorded it (source.json `baseSHA`), never the
+       folder's HEAD at grant time. A caller's `baseSHA` that is not that commit means the copy is not what Ty saw. */
+    const source = JSON.parse(readFileSync(ws.source, 'utf8'));
+    const recorded = typeof source.baseSHA === 'string' ? oid(source.baseSHA) : null;
+    if (recorded && input.baseSHA != null && input.baseSHA !== 'staged-head' && input.baseSHA !== recorded) fail('conflict', 'BASE_COPY_CHANGED');
+    const baseSHA = recorded ?? (input.baseSHA === 'staged-head' ? oid(git(ws.root, ['rev-parse', 'HEAD'])) : oid(input.baseSHA)),
+      issue = input.issue == null && ci ? null : issueNumber(input.issue),
+      contract = String(input.contract ?? '');
+    if (
+      !contract.trim() ||
+      contract.length > 120000 ||
+      !Number.isFinite(input.spendLimitUSD) ||
+      input.spendLimitUSD < 0 ||
+      (!remote && input.egress !== 'github-source-only') ||
+      !Number.isFinite(input.expiresAt) ||
+      input.expiresAt <= now() ||
+      input.expiresAt > now() + 86400000
+    )
+      fail();
+    if (issue) await service.detail(issue, { fresh: true });
+    if (!source.rootId) fail();
+    const origin = git(ws.root, ['remote', 'get-url', 'origin']);
+    if (
+      ![
+        ...['https://github.com/' + REPOSITORY + '.git', 'https://github.com/' + REPOSITORY, 'git@github.com:' + REPOSITORY + '.git']
+      ].includes(origin)
+    )
+      fail('forbidden', 'ORIGIN_NOT_LOCAI');
+    const s = snapshot(ws),
+      repo = scratch(ws, baseSHA);
+    try {
+      if (fingerprint(buildManifest(repo).files) !== s.baseHash) fail('conflict', 'STAGED_COPY_NOT_COMMIT');
+    } finally {
+      dropCheckout(repo);
+    }
+    const scripts = remote ? input.scripts : [];
+    if (
+      remote &&
+      (!Array.isArray(scripts) ||
+        !scripts.length ||
+        scripts.length > 12 ||
+        new Set(scripts).size !== scripts.length ||
+        scripts.some(x => typeof x !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9:_.-]{0,63}$/.test(x)))
+    )
+      fail();
+    if (remote && !remoteLaneOf(ws.dir)?.environments?.includes(input.environmentId)) fail('forbidden');
+    const auth = {
+      scripts,
+      repository: REPOSITORY,
+      jobId,
+      issue,
+      baseSHA,
+      baseFingerprint: s.baseHash,
+      branch: branchFor(issue, jobId),
+      allowedPaths: boundPaths(input.allowedPaths),
+      contract,
+      contractSHA256: sha256(contract),
+      spendLimitUSD: input.spendLimitUSD,
+      egress: input.egress,
+      expiresAt: input.expiresAt,
+      mode: 'checkpoints',
+      authorizedAt: now(),
+      ...(remote ? { lane: REMOTE_LANE, environmentId: input.environmentId, dependencyChanges: input.dependencyChanges === true } : {}),
+      ...(ci ? { lane: CI_LANE, dependencyChanges: input.dependencyChanges === true } : {})
+    };
+    if (!BRANCH.test(auth.branch)) fail('forbidden');
+    if (await remoteTip(auth.branch)) fail('conflict', 'JOB_BRANCH_EXISTS');
+    await native({
+      kind: 'publishing-grant',
+      repository: REPOSITORY,
+      issue: auth.issue,
+      jobId,
+      branch: auth.branch,
+      baseSHA: auth.baseSHA,
+      lane: auth.lane ?? 'local',
+      environmentId: auth.environmentId ?? null,
+      allowedPaths: auth.allowedPaths,
+      dependencyChanges: auth.dependencyChanges === true,
+      spendLimitUSD: auth.spendLimitUSD,
+      egress: auth.egress,
+      expiresAt: new Date(auth.expiresAt).toISOString(),
+      contractSHA256: auth.contractSHA256,
+      contract: auth.contract,
+      scripts: auth.scripts,
+      spendDisclaimer:
+        'Declared metadata only: provider spend is governed by existing economic authority and approved Unknown exposure, not a hard billing cap enforced by this publisher.',
+      effect: 'Automatic checkpoint commits to this one branch only. No merge, tag, force-push, delete or main-branch write.'
+    });
+    quiet();
+    if (auth.expiresAt <= now()) fail('conflict', 'GRANT_EXPIRED');
+    if (await remoteTip(auth.branch)) fail('conflict', 'JOB_BRANCH_EXISTS');
+    save(jobId, { authorization: auth, revoked: false, head: baseSHA, publications: [] });
+    return auth;
+  }
+  async function checkpoint(input) {
+    quiet();
+    const r = active(input.jobId),
+      auth = r.authorization;
+    if (!BRANCH.test(auth.branch)) fail('forbidden');
+    if (!fixtureExecution && (!PUBLISH_LANES.includes(auth.lane) || laneOf(auth.jobId) !== auth.lane)) blocked();
+    const gate = ident(input.gate),
+      wip = input.wip === true,
+      ws = workspace(input.jobId),
+      s = snapshot(ws);
+    if (s.baseHash !== auth.baseFingerprint) fail('conflict', 'BASE_COPY_CHANGED');
+    const old = r.publications.find(p => p.gate === gate);
+    if (old) {
+      if (old.candidateFingerprint !== s.candidateHash) fail('conflict', 'GATE_REUSED');
+      if (old.state === 'pushed') {
+        if ((await remoteTip(auth.branch)) !== r.head) fail('conflict', 'BRANCH_MOVED');
+        return old;
+      }
+    }
+    if (r.pending && (r.pending.gate !== gate || r.pending.candidateFingerprint !== s.candidateHash || r.pending.wip !== wip))
+      fail('conflict', r.pending.gate === gate && r.pending.wip === wip ? 'CANDIDATE_MOVING' : 'GATE_REUSED');
+    const paths = validateChanges(s, auth);
+    // v6.8.8.4 Gate C (C4): the dependency-path refusal holds on the CI lane too (those files run on the Mac at install time).
+    if (PUBLISH_LANES.includes(auth.lane) && !auth.dependencyChanges && paths.some(p => DEPENDENCY_PATH.test(p) || REMOTE_DEPENDENCY_PATH.test(p)))
+      fail('forbidden', 'DEPENDENCY_PATH_NEEDS_GRANT');
+    const apiPaths = [...new Set([...paths, ...r.publications.flatMap(p => p.paths)])].sort(),
+      receipt = verification(ws, s, wip, auth, gate);
+    const tip = await remoteTip(auth.branch),
+      expected = r.head === auth.baseSHA ? null : r.head;
+    if (tip !== expected) {
+      if (r.pending && tip === r.pending.sha) {
+        const result = { ...r.pending, state: 'pushed' };
+        r.head = tip;
+        r.publications.push(result);
+        delete r.pending;
+        save(input.jobId, r);
+        return result;
+      }
+      fail('conflict', 'BRANCH_MOVED');
+    }
+    // Freeze bytes in scratch, re-hash after copy to detect a moving candidate.
+    const repo = scratch(ws, auth.baseSHA);
+    let pending;
+    try {
+      /* v6.8.8.4 Gate C (C2). Every entry is written to GitHub as a plain file (mode 100644, below), so a change to a file the
+         commit records as executable (scripts/remote/tailscale-probe.sh, scripts/tai-native/build.sh) would silently drop
+         its executable bit. It is refused with its own code instead. */
+      const executable = executablePaths(repo);
+      if (paths.some(p => executable.has(p))) fail('forbidden', 'EXECUTABLE_FILE');
+      for (const p of paths) {
+        const dst = join(repo, p);
+        if (!s.candidate.files[p]) rmSync(dst, { force: true });
+        else {
+          mkdirSync(dirname(dst), { recursive: true });
+          const data = readFileSync(join(ws.repo, p));
+          if (sha256(data) !== s.candidate.files[p].hash) fail('conflict', 'CANDIDATE_MOVING');
+          if (/-----BEGIN [A-Z ]*PRIVATE KEY-----|github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,}/.test(data.toString()))
+            fail('forbidden', 'SECRET_IN_CANDIDATE');
+          writeFileSync(dst, data);
+        }
+      }
+      if (fingerprint(buildManifest(repo).files) !== s.candidateHash) fail('conflict', 'CANDIDATE_MOVING');
+      git(repo, ['add', '--all']);
+      git(repo, ['diff', '--cached', '--check']);
+      const tree = oid(git(repo, ['write-tree']));
+      const id = `${auth.jobId}:${gate}`,
+        date = new Date(r.pending?.date ?? now()).toISOString().replace(/\.\d{3}Z$/, 'Z');
+      const message = `${wip ? 'WIP / INCOMPLETE' : 'Engineering gate'} ${gate}\n\nAI-authored LocAI builder. Model and spend: in the job's record and the draft pull request's summary.\n${auth.issue ? `Issue #${auth.issue}` : 'No ticket'}; publication ${id}\nCandidate ${s.candidateHash}\nReceipt ${receipt.sha256 ?? 'NOT RUN'}\nSTOP FOR OWNER SMOKE; independently unqualified.`;
+      const identity = { name: 'LocAI AI builder', email: 'locai@localhost', date };
+      const rawDate = `${Math.floor(Date.parse(date) / 1000)} +0000`;
+      const raw = `tree ${tree}\nparent ${r.head}\nauthor ${identity.name} <${identity.email}> ${rawDate}\ncommitter ${identity.name} <${identity.email}> ${rawDate}\n\n${message}\n`;
+      const sha = oid(git(repo, ['hash-object', '-t', 'commit', '--stdin'], raw));
+      pending = {
+        gate,
+        id,
+        sha,
+        parentSHA: r.head,
+        tree,
+        date,
+        candidateFingerprint: s.candidateHash,
+        baseSHA: auth.baseSHA,
+        paths,
+        receipt,
+        wip,
+        state: 'prepared',
+        branch: auth.branch,
+        raw
+      };
+      if (r.pending && r.pending.sha !== sha) fail('conflict', 'CANDIDATE_MOVING');
+      r.pending = pending;
+      save(input.jobId, r);
+      // Git Data API is the only network writer. No token enters git or scratch.
+      quiet();
+      for (const p of apiPaths.filter(p => s.candidate.files[p])) {
+        const bytes = readFileSync(join(repo, p));
+        const blob = await service.request('POST', '/git/blobs', { body: { content: bytes.toString('base64'), encoding: 'base64' } });
+        if (blob.sha !== git(repo, ['hash-object', '--', p])) fail('conflict', 'GITHUB_OBJECT_MISMATCH');
+      }
+      const parent = await service.request('GET', '/git/commits/' + r.head, { fresh: true });
+      const entries = apiPaths.map(p => ({
+        path: p,
+        mode: '100644',
+        type: 'blob',
+        sha: s.candidate.files[p] ? git(repo, ['hash-object', '--', p]) : null
+      }));
+      const remoteTree = await service.request('POST', '/git/trees', { body: { base_tree: parent.tree.sha, tree: entries } });
+      if (remoteTree.sha !== tree) fail('conflict', 'GITHUB_OBJECT_MISMATCH');
+      let commit;
+      try {
+        commit = await service.request('POST', '/git/commits', {
+          body: { message: message + '\n', tree, parents: [r.head], author: identity, committer: identity }
+        });
+      } catch (e) {
+        try {
+          commit = await service.request('GET', '/git/commits/' + sha, { fresh: true });
+        } catch {
+          throw e;
+        }
+      }
+      if (commit.sha !== sha) fail('conflict', 'GITHUB_OBJECT_MISMATCH');
+      quiet();
+      active(input.jobId);
+      if ((await remoteTip(auth.branch)) !== expected) fail('conflict', 'BRANCH_MOVED');
+      try {
+        if (expected === null) await service.request('POST', '/git/refs', { body: { ref: 'refs/heads/' + auth.branch, sha } });
+        else await service.request('PATCH', '/git/refs/heads/' + auth.branch, { body: { sha, force: false } });
+      } catch (e) {
+        if ((await remoteTip(auth.branch)) !== sha) throw e;
+      }
+      if ((await remoteTip(auth.branch)) !== sha) fail('uncertain');
+      pending = { ...pending, state: 'pushed' };
+      r.head = sha;
+      r.publications.push(pending);
+      delete r.pending;
+      save(input.jobId, r);
+      return pending;
+    } finally {
+      dropCheckout(repo);
+    }
+  }
+  /* v6.8.8.4 Gate C (C4) — READ ONLY. Ty's sandbox CI run for exactly commit `sha` (the workflow's runs for that head
+     commit, newest first), and, for a finished run, the steps its jobs did not run. A cancelled run is not a failure; a run
+     not found yet is `none`. GETs only, through the two paths service.mjs allows for it. */
+  async function ciRun(sha) {
+    const runs = (await service.request('GET', `/actions/workflows/${CI_WORKFLOW}/runs?head_sha=${oid(sha)}`, { fresh: true }))?.workflow_runs ?? [];
+    const run = runs.filter(x => x?.head_sha === sha).sort((a, b) => Date.parse(b.created_at ?? 0) - Date.parse(a.created_at ?? 0))[0];
+    if (!run) return { state: 'none', sha };
+    const id = Number(run.id);
+    if (run.status !== 'completed') return { state: 'running', sha, runId: id, url: `https://github.com/${REPOSITORY}/actions/runs/${id}` };
+    const conclusion = String(run.conclusion ?? '');
+    const state = conclusion === 'success' ? 'green' : conclusion === 'cancelled' || conclusion === 'skipped' ? 'cancelled' : 'red';
+    let notRun = [],
+      failed = [],
+      failedJob = null,
+      sandboxJob = null,
+      logTail = null;
+    try {
+      const jobs = (await service.request('GET', `/actions/runs/${id}/jobs`, { fresh: true }))?.jobs ?? [];
+      for (const j of jobs) {
+        if (j?.conclusion === 'failure' && failedJob == null && Number.isSafeInteger(Number(j.id))) failedJob = Number(j.id);
+        if (sandboxJob == null && Number.isSafeInteger(Number(j?.id)) && (j?.name === 'sandbox-ci' || jobs.length === 1)) sandboxJob = Number(j.id);
+        for (const st of j.steps ?? []) {
+          const name = String(st.name ?? '').slice(0, 80);
+          if (st.conclusion === 'skipped') notRun.push(name);
+          else if (st.conclusion === 'failure') failed.push(name);
+        }
+      }
+    } catch {
+      notRun = null;
+    }
+    // v6.8.8.4 A6: a red run brings back the bounded tail of its failing job's log as repair evidence (read only).
+    if (state === 'red' && failedJob != null && typeof service.jobLogTail === 'function') {
+      try {
+        logTail = await service.jobLogTail(failedJob);
+      } catch {
+        logTail = null;
+      }
+    }
+    // v6.8.8.4 session 5 (G2): what each check did, from the sandbox receipt that run printed to its log.
+    const evidence = state === 'cancelled' ? { evidence: 'missing', evidenceCode: 'RUN_CANCELLED' } : await sandboxEvidence(sandboxJob, sha);
+    return { state, sha, runId: id, conclusion, url: `https://github.com/${REPOSITORY}/actions/runs/${id}`, notRun, failed, ...evidence, ...(logTail?.length ? { logTail } : {}) };
+  }
+  /* v6.8.8.4 session 5 (G2): a draft on the CI lane needs a green run whose receipt was read and trusted, with no failed
+     check. A green run with no readable receipt is refused as CI_EVIDENCE_MISSING (not green, not red). */
+  function ciChecksLine(checks = []) {
+    const by = result => checks.filter(c => c.result === result);
+    const part = (result, label) => (by(result).length ? [`${by(result).length} ${label}${result === 'passed' ? '' : `: ${by(result).map(c => `${c.id} (${c.code})`).join(', ')}`}`] : []);
+    return [...part('passed', 'passed'), ...part('failed', 'failed'), ...part('not run', 'not run'), ...part('not applicable', 'not applicable')].join(', ') || 'no checks reported';
+  }
+  function ciGate(run) {
+    if (run.state === 'none') fail('conflict', 'CI_NOT_FOUND');
+    if (run.state !== 'green' || (run.checks ?? []).some(c => c.result === 'failed')) fail('conflict', 'CI_NOT_GREEN');
+    if (run.evidence !== 'receipt' || !run.checks?.length) fail('conflict', 'CI_EVIDENCE_MISSING');
+  }
+  /* v6.8.8.4 session 5 (G2) — READ ONLY. The workflow runs the whole probe stage in one GitHub step, so the run's steps
+     cannot say which checks ran. The stage's receipt can: the job prints it to its log between two marker lines (read with
+     the same log GET as the red run's tail; the artifact would need a zip read and two more paths). It is trusted only when
+     it is well formed, its hash matches, its commit is this candidate, its stage is sandbox-ci and it is VALID. Each check's
+     result comes back as passed, failed, not run or not applicable, with its code. Anything else is "evidence missing"
+     with a code saying why: neither green nor red. */
+  async function sandboxEvidence(jobId, sha) {
+    const missing = evidenceCode => ({ evidence: 'missing', evidenceCode });
+    if (jobId == null) return missing('NO_SANDBOX_JOB');
+    if (typeof service.sandboxReceiptText !== 'function') return missing('NO_LOG_READER');
+    let text;
+    try {
+      text = await service.sandboxReceiptText(jobId);
+    } catch (e) {
+      return missing(e?.code === 'forbidden' || e?.code === 'private' ? 'LOG_NOT_READABLE' : e?.code === 'auth' || e?.code === 'not_connected' ? 'NOT_CONNECTED' : 'LOG_NOT_READ');
+    }
+    if (typeof text !== 'string' || !text.trim()) return missing('NO_RECEIPT_IN_LOG');
+    let receipt;
+    try {
+      receipt = JSON.parse(text);
+    } catch {
+      return missing('RECEIPT_NOT_JSON');
+    }
+    if (receiptShapeProblems(receipt).length) return missing('RECEIPT_MALFORMED');
+    if (payloadHash(receipt) !== receipt.payloadSha256) return missing('RECEIPT_HASH_MISMATCH');
+    if (receipt.commit !== sha) return missing('RECEIPT_OTHER_COMMIT');
+    if (receipt.stage !== 'sandbox-ci') return missing('RECEIPT_OTHER_STAGE');
+    if (receipt.validity !== 'VALID') return missing('RECEIPT_INVALID');
+    const RESULT = { pass: 'passed', fail: 'failed', 'not-run': 'not run', 'not-applicable': 'not applicable' };
+    return { evidence: 'receipt', checks: receipt.results.map(r => ({ id: r.id, result: RESULT[r.status], code: r.code })) };
+  }
+  /* v6.8.7.5 Gate 7 corrective — READ ONLY. The branch the job's source folder is on, its HEAD, and that branch's tip on GitHub.
     A draft PR must target the branch the staged copy was made from, and only when GitHub's tip of it equals that HEAD;
     otherwise the PR would carry commits that are not this job's. Writes nothing; needs no grant and no lane. */
- async function baseBranch(input){const ws=workspace(input.jobId);const head=oid(git(ws.root,['rev-parse','HEAD']));let branch='';try{branch=git(ws.root,['symbolic-ref','--short','-q','HEAD']);}catch{branch='';}
-  if(!branch)return {branch:null,detached:true,head,remoteTip:null,relation:'detached'};
-  if(!/^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/.test(branch)||branch.includes('..')||branch.startsWith('locai/'))return {branch,detached:false,head,remoteTip:null,relation:'unusable'};
-  const tip=await remoteTip(branch);let relation=tip===head?'same':tip===null?'not-on-github':'differs';
-  if(relation==='differs'){try{git(ws.root,['merge-base','--is-ancestor',tip,head]);relation='local-ahead';}catch{relation='github-has-more';}}
-  return {branch,detached:false,head,remoteTip:tip,relation};}
- async function previewPR(input){const r=active(input.jobId),a=r.authorization;if(!r.publications.length||r.pending)fail('conflict');if(typeof input.target!=='string'||!/^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/.test(input.target)||input.target.includes('..')||input.target.startsWith('locai/'))fail();const targetSHA=await remoteTip(input.target);if(!targetSHA||await remoteTip(a.branch)!==r.head)fail('conflict');const ws=workspace(input.jobId),repo=scratch(ws,a.baseSHA);let mergeBase,conflicts;try{const s=snapshot(ws),last=r.publications.at(-1);if(s.candidateHash!==last.candidateFingerprint)fail('conflict');for(const path of validateChanges(s,a)){const dst=join(repo,path);if(!s.candidate.files[path])rmSync(dst,{force:true});else{mkdirSync(dirname(dst),{recursive:true});writeFileSync(dst,readFileSync(join(ws.repo,path)));}}git(repo,['add','--all']);if(git(repo,['write-tree'])!==last.tree)fail('conflict');for(const publication of r.publications)if(git(repo,['hash-object','-w','-t','commit','--stdin'],publication.raw)!==publication.sha)fail('conflict');mergeBase=oid(git(repo,['merge-base',targetSHA,r.head]));try{git(repo,['merge-tree','--write-tree',targetSHA,r.head]);conflicts='Exact candidate merge has no conflicts at the recorded target SHA; GitHub readback remains authoritative.';}catch{conflicts='Exact candidate merge has conflicts. Owner review required; no merge authorized.';}}finally{rmSync(dirname(repo),{recursive:true,force:true});}const title=String(input.title??'');if(!title.trim()||title.length>200||!noClose(title))fail();const lane=a.lane===REMOTE_LANE?`\nLane: remote-verified (${a.environmentId}). All build/verification ran provider-hosted; receipts are remote-environment evidence, not qualification.${a.dependencyChanges?'\nDEPENDENCY/BUILD FILE CHANGES AUTHORIZED: review package/lock/scripts/config diffs before installing.':''}`:'';const body=`AI-authored LocAI proposal. Model/cost: Unknown.${lane}\n\nRelated issue #${a.issue}.\nHead ${r.head}; accepted source ${a.baseSHA}.\nTarget ${input.target} at ${targetSHA}.\nExact candidate merge base ${mergeBase}. ${conflicts}\n\nENGINEERING CANDIDATE / OWNER SMOKE PENDING / INDEPENDENT QUALIFICATION NOT RUN.\nNo baseline promotion, issue closure, tag or merge is authorized.\n\nPublications:\n${r.publications.map(p=>`- ${p.gate}: ${p.sha}; ${p.wip?'WIP / INCOMPLETE':'focused engineering checks'}; receipt ${p.receipt.sha256??'Unknown'}`).join('\n')}`;if(!noClose(body))fail();const p={previewId:randomUUID(),jobId:a.jobId,head:r.head,target:input.target,targetSHA,mergeBase,conflicts,title,body,expiresAt:now()+300000};previews.set(p.previewId,p);return p;}
- async function approvePR(input){const p=previews.get(input.previewId);if(!p||input.ownerApproved!==true||p.expiresAt<=now())fail('forbidden');quiet();const r=active(p.jobId),a=r.authorization;if(!fixtureExecution&&(a.lane!==REMOTE_LANE||laneOf(a.jobId)!==REMOTE_LANE))throw new GitHubFault('publisher_blocked',503);await native({kind:'draft-pull-request',repository:REPOSITORY,issue:a.issue,head:a.branch,headSHA:p.head,target:p.target,targetSHA:p.targetSHA,title:p.title,body:p.body,effect:'Opens or updates a DRAFT pull request. No merge or issue closure.'});quiet();active(p.jobId);if(r.head!==p.head||await remoteTip(a.branch)!==p.head||await remoteTip(p.target)!==p.targetSHA)fail('conflict');const existing=(await service.pages('/pulls?state=open',{fresh:true})).filter(x=>x.head?.ref===a.branch&&x.head?.repo?.full_name===REPOSITORY);if(existing.length>1)fail('conflict');let pr;if(existing.length){if(existing[0].base?.ref!==p.target)fail('conflict');pr=await service.request('PATCH','/pulls/'+issueNumber(existing[0].number),{body:{title:p.title,body:p.body}});}else{try{pr=await service.request('POST','/pulls',{body:{title:p.title,body:p.body,head:a.branch,base:p.target,draft:true}});}catch(e){const found=(await service.pages('/pulls?state=open',{fresh:true})).filter(x=>x.head?.ref===a.branch&&x.head?.repo?.full_name===REPOSITORY&&x.base?.ref===p.target);if(found.length!==1)throw e;pr=found[0];}}const read=await service.request('GET','/pulls/'+issueNumber(pr.number),{fresh:true});if(read.head?.sha!==p.head||read.base?.ref!==p.target)fail('conflict');r.pr={number:read.number,url:`https://github.com/${REPOSITORY}/pull/${read.number}`,head:p.head,target:p.target,mergeable:read.mergeable??null,mergeableState:read.mergeable_state??'unknown',status:'STOP FOR OWNER SMOKE'};save(p.jobId,r);return r.pr;}
- return {async handle(input){if(!input||typeof input!=='object'||input.zip||input.path||input.base64||input.remote||input.branch||Object.hasOwn(input,'force')||Object.hasOwn(input,'ref')||Object.hasOwn(input,'tag'))fail();if(!fixtureExecution){/* Production: the LOCAL lane stays blocked (its runner is not an OS sandbox). Only remote-verified jobs may publish. */const jobId=input.action==='approve-pr'?previews.get(input.previewId)?.jobId:input.jobId;if(!['status','revoke','base'].includes(input.action)&&(typeof jobId!=='string'||laneOf(jobId)!==REMOTE_LANE))throw new GitHubFault('publisher_blocked',503);}if(busy)fail('conflict');busy=true;try{switch(input.action){case 'authorize':return await authorization(input);case 'status':return journal.get(key(input.jobId))??null;case 'revoke':{const r=active(input.jobId);r.revoked=true;r.revokedAt=now();save(input.jobId,r);return {revoked:true};}case 'base':return await baseBranch(input);case 'checkpoint':return await checkpoint(input);case 'preview-pr':return await previewPR(input);case 'approve-pr':return await approvePR(input);default:fail();}}finally{busy=false;}},transferAuthorization(jobId){const r=active(jobId),a=r.authorization;if(a.lane!==REMOTE_LANE||laneOf(jobId)!==REMOTE_LANE||!BRANCH.test(a.branch)||!remoteLaneOf(workspace(jobId).dir)?.environments?.includes(a.environmentId))fail('forbidden');quiet();return structuredClone(a);},async afterRemoteCheckpoint(jobId,gate,wip=false){if(!journal.get(key(jobId)))return null;return this.handle({action:'checkpoint',jobId,gate:'remote-'+ident(gate),wip});},async afterVerification(jobId,receiptId){if(!journal.get(key(jobId)))return null;return this.handle({action:'checkpoint',jobId,gate:'verify-'+sha256(receiptId).slice(0,20),wip:false});}};
+  async function baseBranch(input) {
+    const ws = workspace(input.jobId);
+    const head = oid(git(ws.root, ['rev-parse', 'HEAD']));
+    /* v6.8.8.4 Gate C (C2): the commit the copy was made from, as staging recorded it, and counts of what in the folder is
+       not part of it (never names). The sheet and the Plan button say both before anything is spent or latched. */
+    let recorded = null;
+    try {
+      const src = JSON.parse(readFileSync(ws.source, 'utf8'));
+      recorded = { sha: typeof src.baseSHA === 'string' ? src.baseSHA : null, branch: typeof src.branch === 'string' ? src.branch : null, copyOf: src.copyOf ?? 'folder' };
+    } catch {
+      recorded = null;
+    }
+    const facts = { recorded, leftOut: leftOut(ws.root) };
+    let branch = '';
+    try {
+      branch = git(ws.root, ['symbolic-ref', '--short', '-q', 'HEAD']);
+    } catch {
+      branch = '';
+    }
+    if (!branch) return { branch: null, detached: true, head, remoteTip: null, relation: 'detached', ...facts };
+    if (!/^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/.test(branch) || branch.includes('..') || branch.startsWith('locai/'))
+      return { branch, detached: false, head, remoteTip: null, relation: 'unusable', ...facts };
+    const tip = await remoteTip(branch);
+    let relation = tip === head ? 'same' : tip === null ? 'not-on-github' : 'differs';
+    if (relation === 'differs') {
+      try {
+        git(ws.root, ['merge-base', '--is-ancestor', tip, head]);
+        relation = 'local-ahead';
+      } catch {
+        relation = 'github-has-more';
+      }
+    }
+    return { branch, detached: false, head, remoteTip: tip, relation, ...facts };
+  }
+  async function previewPR(input) {
+    const r = active(input.jobId),
+      a = r.authorization;
+    if (!r.publications.length || r.pending) fail('conflict', 'NOTHING_PUBLISHED');
+    if (
+      typeof input.target !== 'string' ||
+      !/^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/.test(input.target) ||
+      input.target.includes('..') ||
+      input.target.startsWith('locai/')
+    )
+      fail();
+    const targetSHA = await remoteTip(input.target);
+    if (!targetSHA || (await remoteTip(a.branch)) !== r.head) fail('conflict', 'BRANCH_MOVED');
+    // v6.8.8.4 Gate C (C4): on the CI lane the draft pull request is offered only when Ty's CI run is green for exactly this commit.
+    const ciNow = a.lane === CI_LANE ? await ciRun(r.head) : null;
+    if (ciNow) ciGate(ciNow);
+    const ws = workspace(input.jobId),
+      repo = scratch(ws, a.baseSHA);
+    let mergeBase, conflicts;
+    try {
+      const s = snapshot(ws),
+        last = r.publications.at(-1);
+      if (s.candidateHash !== last.candidateFingerprint) fail('conflict', 'CANDIDATE_CHANGED_SINCE_PUSH');
+      for (const path of validateChanges(s, a)) {
+        const dst = join(repo, path);
+        if (!s.candidate.files[path]) rmSync(dst, { force: true });
+        else {
+          mkdirSync(dirname(dst), { recursive: true });
+          writeFileSync(dst, readFileSync(join(ws.repo, path)));
+        }
+      }
+      git(repo, ['add', '--all']);
+      if (git(repo, ['write-tree']) !== last.tree) fail('conflict', 'CANDIDATE_CHANGED_SINCE_PUSH');
+      for (const publication of r.publications)
+        if (git(repo, ['hash-object', '-w', '-t', 'commit', '--stdin'], publication.raw) !== publication.sha) fail('conflict', 'GITHUB_OBJECT_MISMATCH');
+      mergeBase = oid(git(repo, ['merge-base', targetSHA, r.head]));
+      try {
+        git(repo, ['merge-tree', '--write-tree', targetSHA, r.head]);
+        conflicts = 'Exact candidate merge has no conflicts at the recorded target SHA; GitHub readback remains authoritative.';
+      } catch {
+        conflicts = 'Exact candidate merge has conflicts. Owner review required; no merge authorized.';
+      }
+    } finally {
+      dropCheckout(repo);
+    }
+    const title = String(input.title ?? '');
+    if (!title.trim() || title.length > 200 || !noClose(title)) fail();
+    /* v6.8.8.4 session 5 (G5): the page's one summary of the candidate (head, writer, CI coverage, the checker's findings,
+       the recorded spend) goes into the body, so the draft dialog shows it. It is declared by the page, so it is bounded,
+       may not close an issue, and must name exactly the commit on the job branch. */
+    const summary = input.summary == null ? null : String(input.summary);
+    if (summary !== null && (!summary.trim() || summary.length > 6000 || !noClose(summary))) fail();
+    if (summary !== null && !summary.includes(`Head ${r.head}.`)) fail('conflict', 'SUMMARY_NOT_THIS_HEAD');
+    const lane =
+      a.lane === REMOTE_LANE
+        ? `\nLane: remote-verified (${a.environmentId}). All build/verification ran provider-hosted; receipts are remote-environment evidence, not qualification.${a.dependencyChanges ? '\nDEPENDENCY/BUILD FILE CHANGES AUTHORIZED: review package/lock/scripts/config diffs before installing.' : ''}`
+        : a.lane === CI_LANE
+          ? `\nLane: checked on the owner's CI Mac. Sandbox CI run ${ciNow.runId} was green for ${r.head}: ${ciChecksLine(ciNow.checks)}. Not qualification.${a.dependencyChanges ? '\nDEPENDENCY/BUILD FILE CHANGES AUTHORIZED: review package/lock/scripts/config diffs before installing.' : ''}`
+          : '';
+    const body = `AI-authored LocAI proposal.${summary ? `\n\n${summary}\n` : ' Model and spend: not summarised by the page.'}${lane}\n\n${a.issue ? `Related issue #${a.issue}.` : 'No ticket.'}\nHead ${r.head}; accepted source ${a.baseSHA}.\nTarget ${input.target} at ${targetSHA}.\nExact candidate merge base ${mergeBase}. ${conflicts}\n\nENGINEERING CANDIDATE / OWNER SMOKE PENDING / INDEPENDENT QUALIFICATION NOT RUN.\nNo baseline promotion, issue closure, tag or merge is authorized.\n\nPublications:\n${r.publications.map(p => `- ${p.gate}: ${p.sha}; ${p.wip ? 'WIP / INCOMPLETE' : 'focused engineering checks'}; receipt ${p.receipt.sha256 ?? 'Unknown'}`).join('\n')}`;
+    if (!noClose(body)) fail();
+    const p = {
+      previewId: randomUUID(),
+      jobId: a.jobId,
+      head: r.head,
+      target: input.target,
+      targetSHA,
+      mergeBase,
+      conflicts,
+      title,
+      body,
+      expiresAt: now() + 300000
+    };
+    previews.set(p.previewId, p);
+    return p;
+  }
+  async function approvePR(input) {
+    const p = previews.get(input.previewId);
+    if (!p || input.ownerApproved !== true || p.expiresAt <= now()) fail('forbidden', 'OWNER_DECLINED');
+    quiet();
+    const r = active(p.jobId),
+      a = r.authorization;
+    if (!fixtureExecution && (!PUBLISH_LANES.includes(a.lane) || laneOf(a.jobId) !== a.lane)) blocked();
+    await native({
+      kind: 'draft-pull-request',
+      repository: REPOSITORY,
+      issue: a.issue,
+      head: a.branch,
+      headSHA: p.head,
+      target: p.target,
+      targetSHA: p.targetSHA,
+      title: p.title,
+      body: p.body,
+      effect: 'Opens or updates a DRAFT pull request. No merge or issue closure.'
+    });
+    quiet();
+    active(p.jobId);
+    if (r.head !== p.head || (await remoteTip(a.branch)) !== p.head || (await remoteTip(p.target)) !== p.targetSHA) fail('conflict', 'BRANCH_MOVED');
+    if (a.lane === CI_LANE) ciGate(await ciRun(p.head));
+    const existing = (await service.pages('/pulls?state=open', { fresh: true })).filter(
+      x => x.head?.ref === a.branch && x.head?.repo?.full_name === REPOSITORY
+    );
+    if (existing.length > 1) fail('conflict', 'PR_READBACK_MISMATCH');
+    let pr;
+    if (existing.length) {
+      if (existing[0].base?.ref !== p.target) fail('conflict', 'PR_READBACK_MISMATCH');
+      pr = await service.request('PATCH', '/pulls/' + issueNumber(existing[0].number), { body: { title: p.title, body: p.body } });
+    } else {
+      try {
+        pr = await service.request('POST', '/pulls', {
+          body: { title: p.title, body: p.body, head: a.branch, base: p.target, draft: true }
+        });
+      } catch (e) {
+        const found = (await service.pages('/pulls?state=open', { fresh: true })).filter(
+          x => x.head?.ref === a.branch && x.head?.repo?.full_name === REPOSITORY && x.base?.ref === p.target
+        );
+        if (found.length !== 1) throw e;
+        pr = found[0];
+      }
+    }
+    const read = await service.request('GET', '/pulls/' + issueNumber(pr.number), { fresh: true });
+    if (read.head?.sha !== p.head || read.base?.ref !== p.target) fail('conflict', 'PR_READBACK_MISMATCH');
+    r.pr = {
+      number: read.number,
+      url: `https://github.com/${REPOSITORY}/pull/${read.number}`,
+      head: p.head,
+      target: p.target,
+      mergeable: read.mergeable ?? null,
+      mergeableState: read.mergeable_state ?? 'unknown',
+      status: 'STOP FOR OWNER SMOKE'
+    };
+    save(p.jobId, r);
+    return r.pr;
+  }
+  return {
+    async handle(input) {
+      if (
+        !input ||
+        typeof input !== 'object' ||
+        input.zip ||
+        input.path ||
+        input.base64 ||
+        input.remote ||
+        input.branch ||
+        Object.hasOwn(input, 'force') ||
+        Object.hasOwn(input, 'ref') ||
+        Object.hasOwn(input, 'tag')
+      )
+        fail();
+      if (!fixtureExecution) {
+        /* Production: the LOCAL lane stays blocked (its runner is not an OS sandbox). Only jobs latched to the CI lane or the
+           remote-verified lane may publish (v6.8.8.4 C4). */
+        const jobId = input.action === 'approve-pr' ? previews.get(input.previewId)?.jobId : input.jobId;
+        if (!['status', 'revoke', 'base', 'ci-run'].includes(input.action) && (typeof jobId !== 'string' || !PUBLISH_LANES.includes(laneOf(jobId))))
+          blocked();
+      }
+      if (busy) fail('conflict', 'PUBLISHER_BUSY');
+      busy = true;
+      try {
+        switch (input.action) {
+          case 'authorize':
+            return await authorization(input);
+          case 'status':
+            return journal.get(key(input.jobId)) ?? null;
+          case 'revoke': {
+            const r = active(input.jobId);
+            r.revoked = true;
+            r.revokedAt = now();
+            save(input.jobId, r);
+            return { revoked: true };
+          }
+          case 'base':
+            return await baseBranch(input);
+          case 'ci-run': {
+            const r = active(input.jobId);
+            return r.head === r.authorization.baseSHA ? { state: 'none', sha: null } : await ciRun(r.head);
+          }
+          case 'checkpoint':
+            return await checkpoint(input);
+          case 'preview-pr':
+            return await previewPR(input);
+          case 'approve-pr':
+            return await approvePR(input);
+          default:
+            fail();
+        }
+      } finally {
+        busy = false;
+      }
+    },
+    transferAuthorization(jobId) {
+      const r = active(jobId),
+        a = r.authorization;
+      if (
+        a.lane !== REMOTE_LANE ||
+        laneOf(jobId) !== REMOTE_LANE ||
+        !BRANCH.test(a.branch) ||
+        !remoteLaneOf(workspace(jobId).dir)?.environments?.includes(a.environmentId)
+      )
+        fail('forbidden');
+      quiet();
+      return structuredClone(a);
+    },
+    async afterRemoteCheckpoint(jobId, gate, wip = false) {
+      if (!journal.get(key(jobId))) return null;
+      return this.handle({ action: 'checkpoint', jobId, gate: 'remote-' + ident(gate), wip });
+    },
+    async afterVerification(jobId, receiptId) {
+      if (!journal.get(key(jobId))) return null;
+      return this.handle({ action: 'checkpoint', jobId, gate: 'verify-' + sha256(receiptId).slice(0, 20), wip: false });
+    }
+  };
 }

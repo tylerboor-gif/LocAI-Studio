@@ -26,6 +26,7 @@ import { failoverReservation } from './failoverCost';
 import { budgetSnapshot, flushBudgetWrites } from './inferenceBroker';
 import {hydrateBudgets,subscribeBudgets,recoverOwnedBudgetRequests,recoverBudgetRequests,scopedEconomicRequests,scopedEconomicKnown} from './durableBudget';
 import { containedExecutionCopies,containedAcceptanceSnapshot } from './containedExecution';
+import { isCiLaneJob, ciVerifyCodeChange, ciRunLine, ciVerdict, ciCoverage, diffReviewer, writerThatRan, type CiRun } from './hubCiLane';
 import { isRemoteLaneJob, remoteExecutionCopies, remoteLaneProblem, isRemoteLaneEnvironment, REMOTE_LANE_ENVIRONMENTS, type RemoteLaneEnvironment, type RemoteExecutionCopies } from './remoteCodeJob';
 import { healRemoteEnroll, healRemoteStatus } from './healClient';
 import { writerMayStart } from './hubWriterLock';
@@ -89,7 +90,7 @@ import { recordOutcome, getExecutions } from './telemetry';
 import { logWork } from './workLog';
 import { requestAttention, clearAttention } from './attention';
 import { compactRunTier, setMemoryAuthority, promoteEntryManually, runMemoryCommand, resolveScope, USER_AUTHORITIES, type MemoryAuthority } from './memoryTool';
-import { resolveHubRequest, hubModelContract, type HubRequestedConfig } from './hubModelContract';
+import { resolveHubRequest, hubModelContract, type HubRequestedConfig, type HubTaskClass } from './hubModelContract';
 import { registryKeyFor } from './providerNames';
 import { estimateTurn, estimateTask, estimateTaskTyped, reasoningFactor, formatUsd } from './hubCost';
 import { BudgetExceededError, UnknownPricingBudgetError } from './inferenceBroker';
@@ -3336,8 +3337,12 @@ async function runHubWorkerTurnInner(
   // Reserve all assembled text and schema bytes, uncached, before allocating output.
   // Serialized keys/punctuation are included conservatively even where not billed.
   const inputTokenUpperBound=4*JSON.stringify({system,messages:requestMessages,tools:requestFileTools,hostedTools:role.tools,model:role.model}).length+256;
-  const request=resolveHubRequest(registryKeyFor(role.provider),role.model,role.requestedModelConfig,
-    budgetRefs.length?{remainingUsd:remaining,inputTokenUpperBound}:undefined);
+  /* v6.8.8.4 Gate C (C7): the call's class sets its output reservation (hubModelContract.ts OUTPUT_CAP_BY_CLASS), and a
+     check-script or review turn asks for low effort: it writes a script or verdicts, not the work. */
+  const taskClass:HubTaskClass=traceKind==='review'?'review':traceKind==='planning'?(/verif|script/i.test(String((options as {operation?:{stage?:string}}).operation?.stage??''))?'check-script':'planning'):job.codeJob?'code-edit':'generation';
+  const classConfig=taskClass==='check-script'||taskClass==='review'?{...role.requestedModelConfig,effort:'low' as const}:role.requestedModelConfig;
+  const request=resolveHubRequest(registryKeyFor(role.provider),role.model,classConfig,
+    budgetRefs.length?{remainingUsd:remaining,inputTokenUpperBound}:undefined,{taskClass,requiredOutputTokens:task?.outputRequirement?.minimumTokens});
   const outputRequirement=task&&traceKind==='worker'?taskOutputRequirement(job,role,task):undefined;
   if(outputRequirement?.channel==='response'){
     const ref=budgetRefs.find(b=>budgetSnapshot(b).remainingUsd===remaining)??budgetRefs[0];
@@ -3779,7 +3784,9 @@ export async function planJob(deps: HubEngineDeps, jobId: string): Promise<void>
     if (job.pendingPlanRevision) job = { ...job, goal: validation.goal! };
     let acceptanceContract:AcceptanceContract={schema:1,goal:job.goal,criteria:plan.criteria,generatedBy:{provider:lead.provider,model:lead.model,at:Date.now(),artifactSeen:scopedFiles(job,proj).length>0}};
     if (job.pendingPlanRevision && !acceptanceContract.criteria.length) throw new Error('The revised acceptance criteria are invalid.');
-    if(job.codeJob)try{await containedAcceptanceSnapshot(jobId,ctrl.signal);}catch(error){
+    /* v6.8.8.4 Gate C (C5): a repository job (job.build) is never read whole by the page verifier: its criteria use the
+       reviewer and Ty only, and its proof is the CI run, the checker's read of the diff and Ty's review of the draft PR. */
+    if(job.codeJob&&!job.build)try{await containedAcceptanceSnapshot(jobId,ctrl.signal);}catch(error){
       ctrl.signal.throwIfAborted();const detail=safeDiagnostic(error,800);
       acceptanceContract={...acceptanceContract,criteria:acceptanceContract.criteria.map(c=>c.mechanism==='owner'?c:{...c,machineUnavailable:`Contained source cannot currently be exercised by the bounded verifier: ${detail}. This criterion requires owner judgment until the plan is revised with available source.`})};
     }
@@ -5728,7 +5735,9 @@ export async function runTaskChecks(jobId: string, taskId: string, signal?: Abor
       const contract=job.acceptanceContract;
       if(!contract?.approvedAt){results.push({kind:'acceptance',passed:false,target:'Approved success criteria',detail:'Success criteria were not frozen at approval.',inconclusive:'unavailable'});continue;}
       let source:Awaited<ReturnType<typeof containedAcceptanceSnapshot>>|undefined,sourceBlocker:string|undefined;
-      if(job.codeJob)try{source=await containedAcceptanceSnapshot(jobId,signal);}catch(error){sourceBlocker=safeDiagnostic(error,800);}
+      // v6.8.8.4 Gate C (C5): a repository job's acceptance reads its change (the diff), never the whole copy.
+      const acceptanceSource=async()=>{if(!job.build)return containedAcceptanceSnapshot(jobId,signal);const d=await snapshotDiff(jobId);return {files:[] as Awaited<ReturnType<typeof containedAcceptanceSnapshot>>['files'],changes:d.files,diffText:d.diffText,fingerprint:d.hash} as unknown as Awaited<ReturnType<typeof containedAcceptanceSnapshot>>;};
+      if(job.codeJob)try{source=await acceptanceSource();}catch(error){sourceBlocker=safeDiagnostic(error,800);}
       const outputFiles=(job.codeJob?source?.files??[]:await outputFilesOf(jobId)).sort((a,b)=>a.name.localeCompare(b.name));
       const files=outputFiles.filter(f=>f.encoding!=='base64').map(f=>({name:f.name,text:f.text??''}));
       const artifactFingerprint=source?.fingerprint??await sha256Hex(JSON.stringify(await Promise.all(outputFiles.map(async f=>[f.name,await sha256Hex(fileBytes(f))]))))+(!files.length?await sha256Hex(job.codeJob?sourceBlocker??'Contained source unavailable':task.result??''):'');
@@ -5767,14 +5776,22 @@ export async function runTaskChecks(jobId: string, taskId: string, signal?: Abor
         reviewBatch:async criteria=>{
           const all=(detail:(id:string)=>string)=>new Map(criteria.map(c=>[c.id,{status:'BLOCKED' as const,detail:detail(c.id)}]));
           if(zeroCostVerification.has(jobId))return all(id=>`${id}: needs a paid reviewer turn — not run during $0 verification of saved output.`);
-          const role=job.roles.find(r=>r.kind==='lead')??job.roles.find(r=>r.id!==task.roleId&&r.resource!=='ollama')??job.roles.find(r=>r.id===task.roleId);
+          /* v6.8.8.4 Gate C (C5): on a repository job the checker reads the diff as a read-only seat on a DIFFERENT provider
+             from the writer, so the same model never grades its own change. */
+          const role=job.build?diffReviewer(job.roles,writerThatRan(task,job.roles))   // v6.8.8.4 Gate D: one place; Gate G (G4): against the writer that ran
+            :job.roles.find(r=>r.kind==='lead')??job.roles.find(r=>r.id!==task.roleId&&r.resource!=='ollama')??job.roles.find(r=>r.id===task.roleId);
+          if(job.build&&!role)return all(()=>'The checker must be a seat on a different provider from the writer. Add one to the crew, then recheck.');
           if(!engine||!role)return all(()=>'Approved criterion reviewer is unavailable.');
-          const content=JSON.stringify({files,...(job.codeJob?{changes:source?.changes,diff:source?.diffText}:{result:files.length?undefined:task.result})});
+          /* v6.8.8.4 session 5 (G2): on the CI lane the checker is told what ran on the CI Mac for this commit, check by check
+             (passed, failed, not run, not applicable, or evidence missing), so it never reads a green workflow as "all checked". */
+          const ciNow=job.build?jobs.find(j=>j.id===jobId)?.build?.receipts.filter(r=>r.ci).at(-1):undefined;
+          const ci=ciNow?.ci?{commit:ciNow.sha,run:ciNow.ci.runId,verdict:ciVerdict({state:ciNow.ci.state as CiRun['state'],evidence:ciNow.ci.evidence,checks:ciNow.ci.checks}),...ciCoverage({evidence:ciNow.ci.evidence,evidenceCode:ciNow.ci.evidenceCode,checks:ciNow.ci.checks})}:undefined;
+          const content=JSON.stringify({files,...(job.codeJob?{changes:source?.changes,diff:source?.diffText}:{result:files.length?undefined:task.result}),...(ci?{ciOnTheCiMac:ci}:{})});
           if(content.length>128000)return all(()=>'Criterion review exceeds the bounded content envelope; revise/decompose the approved review.');
           return reviewCriteria({goal:contract.goal,criteria,content,run:async(system,user,maxOutputTokens)=>(await runHubWorkerTurn(engine,jobs.find(j=>j.id===jobId)!,{...role,tools:{},canWrite:false},null,system,user,signal??new AbortController().signal,'review',{sourceBlind:true,maxOutputTokens,economicTask:task})).text});
         }});
       if(source){
-        try{if((await containedAcceptanceSnapshot(jobId,signal)).fingerprint!==artifactFingerprint)throw new Error('Contained source changed during acceptance; recheck the final revision');}
+        try{if((await acceptanceSource()).fingerprint!==artifactFingerprint)throw new Error('Contained source changed during acceptance; recheck the final revision');}
         catch(error){evidence=evidence.map(r=>({...r,status:'BLOCKED',detail:safeDiagnostic(error,800),at:Date.now()}));}
         evidence=evidence.map(r=>({...r,sourceEvidence:source.sourceEvidence,boundary:r.boundary.includes('contained fixed-copy source and diff')?r.boundary:r.boundary+' · contained fixed-copy source and diff'}));
       }
@@ -5782,6 +5799,16 @@ export async function runTaskChecks(jobId: string, taskId: string, signal?: Abor
       const artifactRevisions=jobArtifactRecords(jobs.find(j=>j.id===jobId)!).map(r=>({id:r.id,revision:r.revision,contentHash:r.contentHash}));
       if(!selfCheckRuns.has(jobId))patchJob(jobId,j=>({acceptanceEvidence:[...(j.acceptanceEvidence??[]),...evidence.filter(r=>!(j.acceptanceEvidence??[]).some(old=>old.at===r.at&&old.criterionId===r.criterionId&&old.artifactFingerprint===r.artifactFingerprint&&old.contractFingerprint===r.contractFingerprint)).map(r=>({...r,artifactRevisions}))]}));
       results.push(...evidence.map(r=>({kind:'acceptance' as const,target:r.criterionId,passed:r.status==='PASS'||!contract.criteria.find(c=>c.id===r.criterionId)?.required,detail:`${r.criterionId} ${r.status}: ${r.detail}`,...(['BLOCKED','NOT EXERCISED','INVALID','UNVERIFIED'].includes(r.status)?{inconclusive:'unavailable' as const}:{})})));
+      continue;
+    }
+    if (check.kind === 'code-profile' && isCiLaneJob(job)) {
+      /* v6.8.8.4 Gate C (C4): a CI-lane job is never checked on this Mac. Its candidate is pushed to its branch as a
+         work-in-progress checkpoint and Ty's sandbox CI run for that exact commit is the check (hubCiLane.ts). */
+      const ci = await ciVerifyCodeChange(jobId, `ci-${String(taskId).replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[^A-Za-z0-9]+/, '').slice(0, 40) || 'gate'}-a${task.attempts ?? 1}`, signal);
+      const diff = await snapshotDiff(jobId);
+      results.push({ kind: 'script', passed: ci.passed, target: ci.target, detail: ci.detail, ...(ci.inconclusive ? { inconclusive: ci.inconclusive } : {}) });
+      updateCodeChange(jobId, c => ({ files: diff.files, totals: diff.totals, diffText: diff.diffText, ...(c.diffHash && c.diffHash !== diff.hash ? { revision: c.revision + 1 } : {}), diffHash: diff.hash }));
+      if (ci.run) recordCiRun(jobId, ci.run);
       continue;
     }
     if (check.kind === 'code-profile' && isRemoteLaneJob(job)) {
@@ -6154,6 +6181,19 @@ export function activeBenchmarkId(job: { presetName?: string; benchmarkId?: stri
  * the launcher records the lane and refuses local execution from then on.
  * `sourceEgressApproved` must come from an explicit owner action in the UI.
  */
+/** v6.8.8.4 Gate C (C4): record Ty's CI run for a CI-lane job's pushed commit on the job's build record, in order. */
+export function recordCiRun(jobId: string, run: CiRun): void {
+  const job = jobs.find(j => j.id === jobId);
+  if (!job?.build || !run.sha) return;
+  const gate = `ci-${run.runId ?? run.sha.slice(0, 10)}`;
+  /* v6.8.8.4 session 5 (G2): passed only on the receipt's own checks (ciVerdict); the per-check results are kept with it. */
+  const verdict = ciVerdict(run), cov = ciCoverage(run);
+  const receipt = { gate, at: Date.now(), passed: verdict === 'green', wip: true, applied: true, scripts: ['sandbox-ci'], checksPassed: cov.passed.length, checksFailed: verdict === 'red' ? Math.max(1, cov.failed.length) : 0, changed: job.codeJob?.change?.totals?.files ?? 0, publication: 'pushed', sha: run.sha,
+    ci: { state: run.state, ...(run.runId ? { runId: run.runId } : {}), ...(run.url ? { url: run.url } : {}), ...(run.notRun !== undefined ? { notRun: run.notRun } : {}), ...(run.failed?.length ? { failed: run.failed } : {}),
+      ...(run.evidence ? { evidence: run.evidence } : {}), ...(run.evidenceCode ? { evidenceCode: run.evidenceCode } : {}), ...(run.checks?.length ? { checks: run.checks } : {}) } };
+  if (job.build.receipts.some(r => r.gate === gate && r.ci?.state === run.state && r.ci?.evidence === run.evidence)) return;
+  patchJob(jobId, j => (j.build ? { build: { ...j.build, receipts: [...j.build.receipts.filter(r => r.gate !== gate), receipt], events: [...j.build.events, { at: Date.now(), kind: 'receipt' as const, gate, ok: receipt.passed, text: ciRunLine(run), ...(run.url ? { url: run.url } : {}) }].slice(-200) } } : {}));
+}
 export async function setCodeJobRemoteLane(jobId: string, opts: { environmentId: RemoteLaneEnvironment; scripts: string[]; sourceEgressApproved: true; issue?: number | null }): Promise<{ ok: boolean; error?: string }> {
   const job = jobs.find(j => j.id === jobId);
   if (!job?.codeJob || job.codeJob.mode !== 'fix' || !job.codeJob.staged) return { ok: false, error: 'Stage a fix-mode code job before enrolling the remote lane.' };

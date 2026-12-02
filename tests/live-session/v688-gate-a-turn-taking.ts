@@ -18,7 +18,7 @@
 //      question) keeps his part; u14 (his, overlapping her by about 170 ms) and short answers after she stops are kept.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { createAppleSpeechAdapter, echoOfHerReply, judgeHerTurn, hasWords, ECHO_TAIL_MS, ECHO_SHORT_OVERLAP_MS, ECHO_HOLD_MS, VOICE_CLOCK_ERROR_MS, PROVISIONAL_SETTLE_CAP_MS, echoDropStats, type HelperEvent, type SpeechBridge, type HeardReply } from '../../src/utils/tai/appleSpeechAdapter';
+import { createAppleSpeechAdapter, echoOfHerReply, judgeHerTurn, hasWords, ECHO_TAIL_MS, ECHO_SHORT_OVERLAP_MS, ECHO_HOLD_MS, VOICE_CLOCK_ERROR_MS, HELPER_SILENT_GUARD_MS, CONTINUATION_MS, echoDropStats, type HelperEvent, type SpeechBridge, type HeardReply } from '../../src/utils/tai/appleSpeechAdapter';
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
 import type { TaiResponder } from '../../src/utils/tai/responder';
 import type { TaiAssistantTurnV1, TaiUserTurnV1 } from '../../src/utils/tai/sessionProtocol';
@@ -56,6 +56,10 @@ proves({ claim: undefined as never, id: 'v688.a7.echo_window_is_judged_on_when_t
 let push: (e: HelperEvent) => void = () => {};
 const commands: Array<Record<string, unknown>> = [];
 let endPlayback = true, playbackMs = 2;
+/* v6.8.8.4 A3 (the one rule): his words begun less than CONTINUATION_MS after her reply became audible join the turn it answers.
+   These cases are about echo and genuine answers, not the join, so her scripted reply has been audible past CONTINUATION_MS (the
+   adapter's clock runs on by this much once it sounds; nothing measured from its end moves). The join is proved in v6884-turn-taking.ts. */
+let audibleFor = 0;
 const playing = new Set<string>();
 /* A2-6: LocAI Voice's own event clock (`at` on its events, ms). When set, micStarted is stamped micAt (the audio clock's 0)
    and her sentences start at micAt + startAt and end at micAt + endAt (audio ms from mic start). Null: no stamps (as before). */
@@ -71,7 +75,7 @@ const bridge: SpeechBridge = {
       if (b.cmd === 'start') setTimeout(() => push({ type: 'micStarted', ...stampAt(0) }), 1);
       if (b.cmd === 'speak') {
         const id = String(b.utteranceId); playing.add(id);
-        setTimeout(() => push({ type: 'ttsStarted', utteranceId: id, ...stampAt(voice?.startAt ?? 0) }), 1);
+        setTimeout(() => { push({ type: 'ttsStarted', utteranceId: id, ...stampAt(voice?.startAt ?? 0) }); skew += audibleFor; }, 1);
         if (endPlayback) setTimeout(() => endUtterance(id, String(b.text)), 1 + playbackMs);
       }
     }
@@ -89,7 +93,7 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const until = async (f: () => boolean, label: string, ms = 3000) => { const end = Date.now() + ms; while (!f()) { if (Date.now() > end) throw new Error(`Timed out: ${label}`); await sleep(5); } };
 const timing = (closedOn: 'final' | 'provisional') => ({ closedOn, partialTurnDelayMs: 1600, finalTurnDelayMs: 900, appliedRevision: 1, pending: false });
 async function session(clock: typeof voice = null) {
-  commands.length = 0; asked.length = 0; records.length = 0; playing.clear(); endPlayback = true; playbackMs = 2; skew = 0; answers.length = 0; voice = clock;
+  commands.length = 0; asked.length = 0; records.length = 0; playing.clear(); endPlayback = true; playbackMs = 2; skew = 0; answers.length = 0; voice = clock; audibleFor = CONTINUATION_MS + 100;
   const c = new TaiSessionController({ adapters: { 'apple-local': () => createAppleSpeechAdapter({ bridge, responder, now: () => Date.now() + skew, recordDecision: d => records.push(d), speechTimeoutMs: 3000 }) } });
   await c.start('apple-local'); await sleep(10);
   return c;
@@ -462,6 +466,7 @@ await provesAsync({ claim: undefined as never, id: 'v688.close.a_final_without_w
   push({ type: 'final', turnId: 'apple-u1', text: 'What time is it?', provisional: false, revision: 1, timing: timing('final') });
   await until(() => asked.length === 1, 'answered');
   assert.equal(asked[0], 'What time is it?');
+  await until(() => replies(c).some(r => r.delivery === 'heard'), 'her reply played (so the next turn is not a continuation of it)');
   // A turn with words is never replaced by a later result without them; its settling still answers it, with his words.
   push({ type: 'partial', turnId: 'apple-u4', text: 'tell me a joke' });
   push({ type: 'final', turnId: 'apple-u4', text: 'tell me a joke', provisional: true, timing: timing('provisional') });
@@ -474,10 +479,10 @@ await provesAsync({ claim: undefined as never, id: 'v688.close.a_final_without_w
 });
 
 /* ── B: the settle wait ── */
-await provesAsync({ claim: undefined as never, id: 'v688.a7.a_reopened_turn_is_not_answered_half_way', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'appleSpeechAdapter.ts armSettleCap (provisional close, turnReopened, partial); BargeIn.swift absorbLateResult turnReopened' }, async () => {
+await provesAsync({ claim: undefined as never, id: 'v688.a7.a_reopened_turn_is_not_answered_half_way', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'appleSpeechAdapter.ts HELPER_SILENT_GUARD_MS (provisional close, turnReopened, partial); BargeIn.swift absorbLateResult turnReopened' }, async () => {
   const realSetTimeout = globalThis.setTimeout;
   const CAP = 80;
-  (globalThis as { setTimeout: unknown }).setTimeout = ((fn: () => void, ms?: number) => realSetTimeout(fn, ms === PROVISIONAL_SETTLE_CAP_MS ? CAP : ms)) as typeof setTimeout;
+  (globalThis as { setTimeout: unknown }).setTimeout = ((fn: () => void, ms?: number) => realSetTimeout(fn, ms === HELPER_SILENT_GUARD_MS ? CAP : ms)) as typeof setTimeout;
   try {
     let c = await session();
     // A long sentence with a pause: LocAI Voice closes it on provisional words, then reopens it as the recognizer re-reports
@@ -497,17 +502,17 @@ await provesAsync({ claim: undefined as never, id: 'v688.a7.a_reopened_turn_is_n
     assert.deepEqual(asked, [FULL], 'answered once, with the whole sentence'); assert.equal(replies(c).length, 1, 'no first reply cancelled');
     assert.equal(users(c)[0].transcriptionReceipt?.voiceTiming?.lateRevision, undefined, 'no late revision');
     await c.stop();
-    // A helper that goes silent after reopening still gets the browser's bound, measured from its last word.
+    // A helper that goes silent after reopening still gets the page's guard (HELPER_SILENT_GUARD_MS), measured from its last event.
     c = await session();
     push({ type: 'final', turnId: 'apple-u7', text: 'tell me a joke about', provisional: true, timing: timing('provisional') });
     push({ type: 'turnReopened', turnId: 'apple-u7', chars: 20, final: false, audioRanges: true });
     const t1 = Date.now();
     await sleep(CAP / 2); push({ type: 'partial', turnId: 'apple-u7', text: 'tell me a joke about cats' });
-    await until(() => asked.length === 1, 'browser cap');
-    assert.ok(Date.now() - t1 >= CAP / 2 + CAP - 10, 'the bound ran from the last word');
+    await until(() => asked.length === 1, 'helper guard');
+    assert.ok(Date.now() - t1 >= CAP / 2 + CAP - 10, 'the guard ran from the last helper event');
     assert.equal(asked[0], 'tell me a joke about cats');
     const vt = users(c)[0].transcriptionReceipt?.voiceTiming;
-    assert.equal(vt?.settledBy, 'browser-cap'); assert.ok((vt?.settleWaitMs ?? 0) >= CAP + CAP / 2 - 10, `settleWaitMs is the real wait (${vt?.settleWaitMs})`);
+    assert.equal(vt?.settledBy, 'helper-silent'); assert.ok((vt?.settleWaitMs ?? 0) >= CAP + CAP / 2 - 10, `settleWaitMs is the real wait (${vt?.settleWaitMs})`);
     await c.stop();
   } finally { globalThis.setTimeout = realSetTimeout; }
 });

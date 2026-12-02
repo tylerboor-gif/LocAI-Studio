@@ -87,7 +87,7 @@ export function runSim({ root = ROOT, env = process.env } = {}) {
     const r = spawnSync(exe, [], { encoding: 'utf8', timeout: 120000 });
     if (r.status !== 0) return { ran: false, compiled: true, reason: `simulation exited ${r.status}`, compiler: tool.version, output: `${r.stdout}${r.stderr}`.slice(-4000) };
     const lines = r.stdout.trim().split('\n').filter(Boolean).map(l => JSON.parse(l));
-    return { ran: true, compiler: tool.version, rows: lines.filter(l => !l.spec && !l.meter && !l.yieldScenario && !l.interruptionWords && !l.turnBoundaryScenario && !l.reReportedScenario), turnBoundaries: lines.filter(l => l.turnBoundaryScenario), reReported: lines.filter(l => l.reReportedScenario), spec: lines.find(l => l.spec) ?? null, meter: lines.find(l => l.meter)?.meter ?? null, yields: lines.filter(l => l.yieldScenario), interruptionWords: lines.find(l => l.interruptionWords)?.interruptionWords ?? null };
+    return { ran: true, compiler: tool.version, rows: lines.filter(l => !l.spec && !l.meter && !l.yieldScenario && !l.interruptionWords && !l.turnBoundaryScenario && !l.reReportedScenario && !l.turnTakingScenario), turnBoundaries: lines.filter(l => l.turnBoundaryScenario), reReported: lines.filter(l => l.reReportedScenario), turnTaking: lines.filter(l => l.turnTakingScenario), spec: lines.find(l => l.spec) ?? null, meter: lines.find(l => l.meter)?.meter ?? null, yields: lines.filter(l => l.yieldScenario), interruptionWords: lines.find(l => l.interruptionWords)?.interruptionWords ?? null };
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 

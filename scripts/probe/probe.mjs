@@ -56,7 +56,7 @@ export async function main(argv = process.argv.slice(2), { root = process.cwd(),
       ({ entry, path, keptUnposted: kept } = await produceReceipt({
         root, stage, expectedCommit: sha ?? null, issue: issueArg ? Number(issueArg) : null,
         ask: has('no-ask') ? null : ask, only: only.length ? only : null, out: { write: (t) => log(String(t).replace(/\n$/, '')) },
-        onResult: (r, def) => { log(`  ${r.status === 'pass' ? 'PASS   ' : r.status === 'fail' ? 'FAIL   ' : 'NOT RUN'} ${def.title ?? r.id} · ${r.code} · ${Math.round(r.durationMs)} ms`); if (r.status !== 'pass') for (const [k, v] of Object.entries(r.detail ?? {})) log(`          ${k}: ${v}`); },
+        onResult: (r, def) => { log(`  ${r.status === 'pass' ? 'PASS   ' : r.status === 'fail' ? 'FAIL   ' : r.status === 'not-applicable' ? 'N/A    ' : 'NOT RUN'} ${def.title ?? r.id} · ${r.code} · ${Math.round(r.durationMs)} ms`); if (r.status !== 'pass') for (const [k, v] of Object.entries(r.detail ?? {})) log(`          ${k}: ${v}`); },
       }));
       if (kept) log(`The earlier unposted result was kept: ${kept.slice(root.length + 1)}`);
       }

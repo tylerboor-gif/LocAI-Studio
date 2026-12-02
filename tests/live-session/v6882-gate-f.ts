@@ -20,7 +20,7 @@ import { ttsLauncher } from '../support/v6861-tts-launcher';
 import { startFixtureServer } from '../../scripts/tai-native/browser-fixtures.mjs';
 import { directLook, soundKey, spellingLikeness, namedInRequest, parseLookTarget, blankCapture, rememberConversationPick, conversationPickOf, forgetConversationPicksForTests, __resetDirectLookForTests, type DirectLookDeps, type LookTargetOption } from '../../src/utils/tai/senses/lookDirect';
 import { resetLookForTests, type LookCapture } from '../../src/utils/tai/senses/look';
-import { newTaiSession, reduceTaiSession, routeChip, hybridModeName, setHybridModeName, type TaiSessionEvent, type TaiSessionV1, type TaiTurnRoute, type TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
+import { newTaiSession, reduceTaiSession, routeChip, hybridModeName, hybridSeat, setHybridSeat, type TaiSessionEvent, type TaiSessionV1, type TaiTurnRoute, type TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import { deepBrainOf, deepLabelOf, hybridLabel, reasonInBrainTerms, deepReceiptRuntime } from '../../src/utils/tai/brains/deepBrainNames';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -219,8 +219,12 @@ await provesAsync({ ...C, id: 'v6882.f1.the_lookup_query_is_the_offered_subject_
   };
   const viaOffer = await run('Sure.', { needsFreshInformation: true, offered: { subject: SUBJECT, seat: 'deep' } }, [earlier, reply]);
   assert.equal(viaOffer?.source, 'offer'); assert.match(viaOffer!.query, /Super Bowl/); assert.ok(!/^sure$/i.test(viaOffer!.query));
-  const viaEarlier = await run('Sure.', { needsFreshInformation: true }, [earlier, reply]);
-  assert.equal(viaEarlier?.source, 'earlier-turn', 'a reply that is not a request asks his earlier question'); assert.match(viaEarlier!.query, /Super Bowl/);
+  // v6.8.8.4 A5: his earlier question is asked only for a turn that answers her (a yes to her offer, or a hand-up). A turn that
+  // is not a request and answers nothing she said is not looked up (v6884-a5-lookup.ts covers it), so no route records a lookup.
+  const viaHandUp = await run('Sure.', { needsFreshInformation: true, handUp: 'qwen' }, [earlier, reply]);
+  assert.equal(viaHandUp?.source, 'earlier-turn', 'a hand-up on a reply that is not a request asks his earlier question'); assert.match(viaHandUp!.query, /Super Bowl/);
+  const notAsked = await run('Sure.', { needsFreshInformation: true }, [earlier, reply]);
+  assert.equal(notAsked, undefined, 'a reply that is not a request and answers nothing she offered is not looked up as his earlier question');
   const own = await run('What is the weather in Pittsburgh today?', { needsFreshInformation: true }, [earlier, reply]);
   assert.equal(own?.source, 'turn'); assert.match(own!.query, /weather in Pittsburgh/);
 });
@@ -325,16 +329,20 @@ await provesAsync({ ...C, id: 'v6882.f3.a_blank_first_frame_is_taken_again_warme
 });
 
 /* ── F4: the deep brain named as what sat in it ── */
-proves({ ...C, id: 'v6882.f4.the_chip_names_the_deep_brain_and_an_old_record_still_says_qwen', sourceRef: 'sessionProtocol.ts routeChip → deepLabelOf; deepBrainNames.ts' }, () => {
+proves({ ...C, id: 'v6882.f4.the_chip_names_the_deep_brain_and_an_old_record_names_none', sourceRef: 'sessionProtocol.ts routeChip → deepLabelOf; deepBrainNames.ts' }, () => {
   const pcc = routeChip({ answeredBy: 'qwen', tier: 'rules', deepBrain: 'pcc' } as TaiTurnRoute);
   assert.match(pcc, /Private cloud/); assert.doesNotMatch(pcc, /Qwen/);
   const viaApple = routeChip({ answeredBy: 'qwen', tier: 'apple-model', routeMs: 400, deepBrain: 'pcc' } as TaiTurnRoute);
   assert.match(viaApple, /Private cloud/); assert.doesNotMatch(viaApple, /Qwen/);
   assert.match(routeChip({ answeredBy: 'apple-then-qwen', tier: 'apple-model', deepBrain: 'pcc' } as TaiTurnRoute), /Apple declined.*Private cloud/);
   assert.match(routeChip({ answeredBy: 'qwen', tier: 'rules', deepBrain: 'apple' } as TaiTurnRoute), /Apple on device/);
-  assert.match(routeChip({ answeredBy: 'qwen', tier: 'rules' } as TaiTurnRoute), /Qwen/, 'a record from before the private cloud held the seat says Qwen');
+  // v6.8.8.4 B3: a record with no seat recorded (before the private cloud held it, or a turn that ended before the seat reported) names no brain
+  const none = routeChip({ answeredBy: 'qwen', tier: 'rules' } as TaiTurnRoute);
+  assert.match(none, /the deep brain/); assert.doesNotMatch(none, /Qwen|Private cloud|Apple on device/, 'no seat recorded: no brain is named');
   assert.match(routeChip({ answeredBy: 'qwen', tier: 'rules', deepBrain: 'qwen' } as TaiTurnRoute), /Qwen/);
-  assert.equal(deepBrainOf({}), 'qwen'); assert.equal(deepBrainOf({ deepBrain: 'bogus' }, 'pcc'), 'pcc'); assert.equal(deepLabelOf({ deepBrain: 'pcc' }), 'Private cloud');
+  assert.equal(deepBrainOf({}), null, 'nothing recorded: no brain, never a default'); assert.equal(deepBrainOf({ deepBrain: 'bogus' }), null); assert.equal(deepBrainOf(null), null);
+  assert.equal(deepBrainOf({ deepBrain: 'bogus' }, 'pcc'), 'pcc', 'the setting stands in for a turn still deciding'); assert.equal(deepLabelOf({ deepBrain: 'pcc' }), 'Private cloud');
+  assert.equal(deepLabelOf({}), null); assert.equal(deepLabelOf({ deepBrain: 'bogus' }), null); assert.equal(deepLabelOf({ deepBrain: 'qwen' }), 'Qwen');
 });
 proves({ ...C, id: 'v6882.f4.reasons_receipts_and_the_hybrid_name_follow_the_brain', sourceRef: 'deepBrainNames.ts reasonInBrainTerms / deepReceiptRuntime / hybridLabel; sessionProtocol response.route merge; hybridModeName' }, () => {
   assert.equal(reasonInBrainTerms('Qwen answers from them.', { deepBrain: 'pcc' }), "Apple's private cloud answers from them.");
@@ -350,7 +358,7 @@ proves({ ...C, id: 'v6882.f4.reasons_receipts_and_the_hybrid_name_follow_the_bra
   s = reduceTaiSession(s, ev(s, { type: 'response.route', responseId: 'r1', route: { answeredBy: 'qwen', tier: 'apple-model', deepBrain: 'pcc', reason: 'Qwen answers from the pages.' } }));
   const a = s.turns.find(t => t.role === 'assistant') as { route?: { reason?: string } } | undefined;
   assert.doesNotMatch(a?.route?.reason ?? '', /Qwen/); assert.match(a?.route?.reason ?? '', /private cloud/i);
-  const was = hybridModeName(); setHybridModeName(() => hybridLabel('pcc')); assert.equal(hybridModeName(), hybridLabel('pcc')); setHybridModeName(() => was);
+  const was = hybridSeat(); setHybridSeat(() => 'pcc'); assert.equal(hybridModeName(), hybridLabel('pcc')); setHybridSeat(() => was);
 });
 
 void wait;

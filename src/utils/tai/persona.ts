@@ -97,7 +97,10 @@ export function brainFacts(brain: PersonaInputs['brain'], _rendering: PersonaRen
   /* v6.8.8.2 B10. Cause: "What are you running on?" answered "Apple Private Cloud Compute through your TAI Cloud shortcut",
      which stopped being true at Gate B. How she runs is said from the brain that answers this turn (its manifest), never a
      fixed sentence: the deep seat's private cloud (fm serve), the Shortcut lane, Qwen or Apple on device each say their own. */
-  else if (brain.residency === 'apple-cloud' && brain.version === 'fm-serve') facts.push("This reply is written in Apple's Private Cloud Compute, reached through fm serve on this Mac; this turn's text left this Mac for Apple's cloud. Quick answers come from Apple's on-device model on this Mac; Qwen, a local model, answers when Ty chooses him. LocAI reads web pages and Ty's sources for you.");
+  /* v6.8.8.4 A6 (item 7). Cause: the private cloud's own fact said "Qwen, a local model, answers when Ty chooses him", so on a
+     private-cloud session she offered "pick Qwen or the on-device model?" as if the choice were hers to make in conversation.
+     The seat is the Deep brain setting (deepSeat.ts chooseDeep); with the private cloud there, her prompt names no Qwen. */
+  else if (brain.residency === 'apple-cloud' && brain.version === 'fm-serve') facts.push("This reply is written in Apple's Private Cloud Compute, reached through fm serve on this Mac; this turn's text left this Mac for Apple's cloud. Quick answers come from Apple's on-device model on this Mac. Which model writes the deeper replies is Ty's Deep brain setting in TIA, not something you change or offer in conversation. LocAI reads web pages and Ty's sources for you.");
   else if (brain.residency === 'apple-cloud') facts.push("This reply is written in Apple's Private Cloud Compute, through Ty's TAI Cloud shortcut; this turn's text left this Mac for Apple's cloud. You cannot see images or browse the web here.");
   else if (brain.residency === 'third-party-cloud-via-apple') facts.push("This reply is written by OpenAI's ChatGPT through Apple's ChatGPT integration (Ty's TAI ChatGPT shortcut); this turn's text left this Mac for OpenAI. You cannot see images or browse the web here.");
   if (brain.speech === 'apple-native') facts.push('You hear Ty by speech recognition on this Mac; replies are spoken aloud.');

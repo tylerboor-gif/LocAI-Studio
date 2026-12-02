@@ -26,15 +26,32 @@
 
 /** v6.8.7.1 Gate 4 (D5): the context packer's record of one model request (context/budget.ts packs it). Defined here so
  * this module stays a closed pure chain (v6.8.7.1.1); budget.ts imports these types from here. */
-import { deepLabelOf, reasonInBrainTerms } from './brains/deepBrainNames';
-/** v6.8.8.2 Gate F (F4): a route's own reason texts read in the brain that sat in the deep seat (LocAI's text, never hers). */
-const inBrainTerms = <R extends { reason?: string; escalationReason?: string; deepBrain?: unknown }>(r: R): R =>
-  r.deepBrain === 'pcc' || r.deepBrain === 'apple' ? { ...r, ...(r.reason ? { reason: reasonInBrainTerms(r.reason, r) } : {}), ...(r.escalationReason ? { escalationReason: reasonInBrainTerms(r.escalationReason, r) } : {}) } : r;
+import { deepLabelOf, hybridLabel, reasonInBrainTerms, type DeepBrainValue } from './brains/deepBrainNames';
+/** v6.8.8.2 Gate F (F4): a route's own reason texts read in the brain that sat in the deep seat (LocAI's text, never hers).
+ *  v6.8.8.4 A5 (Ty, 11-30: "Needs fresh information: Qwen answers through its approved tools" on a private-cloud session).
+ *  Cause: the rewrite ran only when the route recorded its seat, and a turn the deep seat never answered (a web lookup, a
+ *  turn cut short, a rules line) records none. On a hybrid session the reasons now read in the seat the Deep brain setting
+ *  names when the route records none; a route that records Qwen, or the setting on Qwen, keeps the word. */
+const inBrainTerms = <R extends { reason?: string; escalationReason?: string; deepBrain?: unknown }>(r: R, mode?: TaiSessionMode): R => {
+  const seat = r.deepBrain === 'pcc' || r.deepBrain === 'apple' || r.deepBrain === 'qwen' ? r.deepBrain as DeepBrainValue : mode === 'qwen-apple' ? hybridSeat() : null;
+  if (seat !== 'pcc' && seat !== 'apple') return r;
+  const as = { deepBrain: seat };
+  return { ...r, ...(r.reason ? { reason: reasonInBrainTerms(r.reason, as) } : {}), ...(r.escalationReason ? { escalationReason: reasonInBrainTerms(r.escalationReason, as) } : {}) };
+};
 /** v6.8.8.2 Gate F (F4): the hybrid mode's name as the Deep brain setting reads now; the host registers it (host.ts), so
- *  components that may read only this module name the brain that answers. */
-let hybridName: () => string = () => 'Qwen + Apple Intelligence';
-export const hybridModeName = () => hybridName();
-export function setHybridModeName(f: () => string) { hybridName = f; }
+ *  components that may read only this module name the brain that answers. v6.8.8.4 A5: and the seat itself. */
+let hybridSeatNow: () => 'pcc' | 'qwen' = () => 'qwen';
+export const hybridSeat = () => hybridSeatNow();
+export const hybridModeName = () => hybridLabel(hybridSeat());
+export function setHybridSeat(f: () => 'pcc' | 'qwen') { hybridSeatNow = f; }
+/** v6.8.8.4 A5: a hybrid session's own name, from the seat its replies recorded (the latest), else the setting now. A
+ *  session whose deep seat was Qwen says "Qwen + Apple Intelligence"; one on the private cloud never says Qwen. */
+export function sessionModeName(s: Pick<TaiSessionV1, 'mode' | 'turns'>): string | null {
+  if (s.mode !== 'qwen-apple') return null;
+  let seat: DeepBrainValue | null = null;
+  for (const t of s.turns) if (t.role === 'assistant') { const b = (t.route as { deepBrain?: unknown } | undefined)?.deepBrain; if (b === 'pcc' || b === 'qwen' || b === 'apple') seat = b; }
+  return hybridLabel(seat == null ? hybridSeat() : seat === 'qwen' ? 'qwen' : 'pcc');
+}
 export type BudgetRoute = 'apple' | 'qwen';
 export interface ContextWindow { route: BudgetRoute; tokens: number; basis: 'runtime-reported' | 'configured' | 'fallback' }
 export interface SliceUse { tokens: number; budget: number }
@@ -198,7 +215,13 @@ export interface TaiUserTurnV1 {
  *  turn was settled, how many times the same audio revised it, and its audio range (ms, recognizer timeline). */
 export interface TaiVoiceTiming {
   closedOn: 'provisional' | 'final' | 'settled'; partialTurnDelayMs?: number; finalTurnDelayMs?: number; appliedRevision?: number; pending?: boolean;
-  settledBy?: 'final' | 'window' | 'next-turn' | 'stopped' | 'browser-cap'; revisions?: number; audioMs?: [number, number]; settleWaitMs?: number;
+  /** v6.8.8.4 A2: `silence` LocAI Voice settled a provisional close after quiet input; `helper-silent` the page's guard
+   *  answered because LocAI Voice stopped answering. `browser-cap` (the page's 1,400 ms bound, before v6.8.8.4) stays readable. */
+  settledBy?: 'final' | 'window' | 'next-turn' | 'stopped' | 'silence' | 'helper-silent' | 'browser-cap'; revisions?: number; audioMs?: [number, number]; settleWaitMs?: number;
+  /** v6.8.8.4 A2: LocAI Voice's timing the close used (its late window and its quiet settle), reported with the calibration. */
+  lateFinalWindowMs?: number; provisionalSettleMs?: number;
+  /** v6.8.8.4 B1: the voice layer was unsure of this turn (memory never learns from it). */
+  unsure?: TaiVoiceUnsure;
   /** A revision that arrived after TIA's reply had already begun and was applied by restarting it (or not, and why). */
   lateRevision?: 'restarted' | 'kept-reply-audible' | 'kept-look-in-progress' | 'new-turn' | /** v6.8.8.2 F2: its words were already in the answered turn */ 'absorbed'
     | /** v6.8.8.2 R6: a continuation inside LocAI Voice's late-final window joined the turn; the reply to the half was stopped and the whole is answered once */ 'joined';
@@ -208,6 +231,10 @@ export interface TaiVoiceTiming {
    *  words) was joined to it; the reply to the half was stopped and the whole answered once. */
   joinedAfterCap?: true;
 }
+/** v6.8.8.4 B1: why the voice layer was unsure of a turn: words held as speech over her playback, words LocAI Voice
+ *  suppressed that were joined to it, a result re-reported over audio already answered, or a close while the input was
+ *  still voiced. From fields only. */
+export type TaiVoiceUnsure = 'held-during-playback' | 'suppressed-words' | 'overlapping-audio' | 'closed-while-voiced';
 
 /** v6.8.6.3 Gate A (§3.2b/§3.5): how a reply's speech actually played. Times are measured in the browser from the
  *  speech helper's own start/end events: time to first audio (from the reply's start), the silence between consecutive
@@ -315,6 +342,8 @@ export interface TaiTurnRoute {
   routeMs?: number;
   /** v6.8.7.4 corrective round 2: the routing model's own time inside `routeMs`. */
   decideMs?: number;
+  /** v6.8.8.4 B7: the turn facts call beside the decision, its own time (absent before this build). */
+  factsMs?: number;
   schemaValid?: boolean;
   refusal?: boolean;
   /** v6.8.7.3 D1: the pre-screen's flag, the routing arrangement in force, a decision that arrived after Apple's words
@@ -338,6 +367,10 @@ export interface TaiTurnRoute {
   request?: 'none' | 'hold' | 'deeper' | 'qwen' | 'waiting' | 'save';
   /** v6.8.8.2 R5: a guard set the request aside: a hold read on a turn that answers her own question or offer. */
   requestGuard?: 'answers-her-question';
+  /** v6.8.8.4 A3: these words resumed a turn the decision had read as a hold. */
+  resumedHold?: boolean;
+  /** v6.8.8.4 A3: the host action the decision read on a turn LocAI Voice had not settled, not acted on (held instead). */
+  hostDeferred?: 'waiting' | 'save';
   /** v6.8.8.2 Gate F (F1, F6): the decision's continues_topic field as it came (asked only with an exchange). */
   continuesTopic?: boolean;
   /** v6.8.8.2 Gate F (F1, F6): she offered a web lookup on this turn: a seat asked for the web (Apple's hand-up, the deep
@@ -582,6 +615,8 @@ export type TaiSessionEvent =
   | { type: 'user.partial'; epoch: number; at: number; turnId: string; text: string; source: TaiUtteranceSource; cumulative: true }
   /** v6.8.8.2 Gate F (F2): words shown as a partial turn were her own reply heard back; the partial leaves the screen. */
   | { type: 'user.partial-withdrawn'; epoch: number; at: number; turnId: string }
+  /** v6.8.8.4 A3: a turn of Ty's joined to the one before it (the one rule, CONTINUATION_MS): it is no longer a turn of its own. */
+  | { type: 'user.joined'; epoch: number; at: number; turnId: string; into: string }
   | { type: 'user.final'; epoch: number; at: number; turnId: string; text: string; source: TaiUtteranceSource; revision?: boolean; voiceTiming?: TaiVoiceTiming; origin?: TaiImageReceipt['origin']; nativeAmbientAuthorized?: boolean }
   | { type: 'user.typed'; epoch: number; at: number; turnId: string; text: string; /** v6.8.6.3 Stage 3 U.5: owner-chosen words, e.g. "from iPhone" (never a device id). */ from?: string }
   | { type: 'response.started'; epoch: number; at: number; responseId: string; source: TaiResponderSource; speechSource?: TaiAssistantTurnV1['speechSource']; model?: { requested: string; resolved: string | null } }
@@ -689,6 +724,10 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
         : { id: e.turnId, role: 'user', source: e.source, recognizedOn: recognizedOn(e.source), text: e.text, status: 'partial', startedAt: e.at, updatedAt: e.at, revisions: 1 };
       return { ...s, state: s.state === 'speaking' || s.state === 'responding' ? s.state : 'transcribing', turns: bounded(existing ? s.turns.map(t => (t.id === e.turnId ? turn : t)) : [...s.turns, turn]) };
     }
+    case 'user.joined': {   // v6.8.8.4 A3: its words are now part of the turn it continued (that turn's revision says so)
+      if (!s.turns.some(t => t.role === 'user' && t.id === e.turnId)) return s;
+      return { ...s, turns: s.turns.filter(t => !(t.role === 'user' && t.id === e.turnId)), ...(s.state === 'transcribing' ? { state: 'listening' as const } : {}) };
+    }
     case 'user.partial-withdrawn': {   // v6.8.8.2 Gate F (F2): an echo's partial never stays on screen as his words
       const existing = s.turns.find(t => t.role === 'user' && t.id === e.turnId) as TaiUserTurnV1 | undefined;
       if (!existing || existing.status !== 'partial') return s;
@@ -736,7 +775,7 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
       const answeredBy = e.route.answeredBy ?? a.route?.answeredBy;
       const inherited = answeredBy === 'cloud' ? [] : s.turns.slice(0, Math.max(0, at)).flatMap(t => [...(t.restrictedSources ?? []), ...(t.mailDerived ? ['mail' as const] : [])]);
       const restricted = [...new Set([...(a.restrictedSources ?? []), ...(e.route.restrictedSources ?? []), ...(e.route.mailDerived ? ['mail' as const] : []), ...inherited])];
-      return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, route: inBrainTerms({ ...t.route, ...e.route }), ...(e.route.answeredModel ? { model: e.route.answeredModel } : {}), ...(e.route.mailDerived || t.mailDerived ? { mailDerived: true } : {}), ...(restricted.length ? { restrictedSources: restricted } : {}), updatedAt: e.at })) };
+      return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, route: inBrainTerms({ ...t.route, ...e.route }, s.mode), ...(e.route.answeredModel ? { model: e.route.answeredModel } : {}), ...(e.route.mailDerived || t.mailDerived ? { mailDerived: true } : {}), ...(restricted.length ? { restrictedSources: restricted } : {}), updatedAt: e.at })) };
     }
     case 'response.evidence': {
       const a = assistant(s, e.responseId);
@@ -876,7 +915,7 @@ export function routeChip(route: TaiTurnRoute | undefined): string {
   const first = s(route.apple?.ttftMs);
   if (route.answeredBy === 'apple') return `${route.tier === 'apple-model' && route.routeMs != null ? `Apple routed in ${s(route.routeMs)} · answered` : 'Apple answered'}${first ? ` · first word ${first}` : ''}`;
   // v6.8.8.2 Gate F (F4): the deep seat by the brain that sat in it (brains/deepBrainNames.ts), never "Qwen" for the private cloud.
-  const deep = deepLabelOf(route);
+  const deep = deepLabelOf(route) ?? 'the deep brain';   // v6.8.8.4 B3: no seat recorded, no brain named
   if (route.answeredBy === 'apple-then-qwen') return `Apple declined → ${deep}`;
   if (route.tier === 'apple-model') return `Apple routed in ${s(route.routeMs) ?? '?'} → ${deep}`;
   if (route.tier === 'keyword-fallback') return `Keyword fallback → ${deep}`;
@@ -907,7 +946,7 @@ export function transcriptLines(s: TaiSessionV1): Array<{ id: string; who: 'You'
   return s.turns.map(t => t.role === 'user'
     ? { id: t.id, who: 'You' as const, label: t.from ? `You · ${t.from}` : 'You', text: t.text, note: `${t.source === 'typed' ? 'typed' : t.recognizedOn === 'on-device' ? 'heard on this Mac' : t.source === 'gemini-transcribed' ? 'transcribed by Google' : 'transcribed by xAI'}${t.status === 'partial' ? s.state === 'stopped' || s.state === 'error' ? ' · partial recognition, not confirmed' : ' · listening…' : ''}` }
     : { id: t.id, who: 'TAI' as const, label: 'TIA', text: t.delivery === 'interrupted' || t.delivery === 'cancelled' ? t.heardText : t.heardText || t.generatedText,
-        note: `${t.delivery === 'interrupted' ? `${ENDED_BY_LABEL[t.endedBy ?? 'unknown']} · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? (t.textOnlyReason ? 'shown · text only, voice not ready' : 'shown') : 'generated, not yet played'}${t.source === 'gemini-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'Gemini Live'} · Google native speech` : t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ` · Qwen3.5-4B on this Mac · ${t.speechSource==='none'?'text only':speechLabel(t)}` : t.route?.answeredBy === 'cloud' && t.route.cloud?.state === 'answered' ? ` · ${speechLabel(t)}` : t.source === 'apple-intelligence' ? ` · Apple Intelligence on this Mac · ${speechLabel(t)}` : t.source === 'qwen-apple' ? ` · Qwen + Apple Intelligence on this Mac · ${speechLabel(t)}` : t.source === 'macgpt' ? ` · ${speechLabel(t)}` : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}${routeChip(t.route) ? ` · ${routeChip(t.route)}` : ''}${interruptionChip(t.interruptions)}` });
+        note: `${t.delivery === 'interrupted' ? `${ENDED_BY_LABEL[t.endedBy ?? 'unknown']} · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? (t.textOnlyReason ? 'shown · text only, voice not ready' : 'shown') : 'generated, not yet played'}${t.source === 'gemini-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'Gemini Live'} · Google native speech` : t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ` · Qwen3.5-4B on this Mac · ${t.speechSource==='none'?'text only':speechLabel(t)}` : t.route?.answeredBy === 'cloud' && t.route.cloud?.state === 'answered' ? ` · ${speechLabel(t)}` : t.source === 'apple-intelligence' ? ` · Apple Intelligence on this Mac · ${speechLabel(t)}` : t.source === 'qwen-apple' ? ` · ${sessionModeName(s) ?? hybridModeName()}${sessionModeName(s)?.startsWith('Qwen') ? ' on this Mac' : ''} · ${speechLabel(t)}` : t.source === 'macgpt' ? ` · ${speechLabel(t)}` : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}${routeChip(t.route) ? ` · ${routeChip(t.route)}` : ''}${interruptionChip(t.interruptions)}` });
 }
 
 /** v6.8.5.2 Gate D — one short note for what other speech did to a reply (nothing when none happened). */

@@ -25,7 +25,7 @@ export function SurfaceHead({ title, help, actions, id, level = 3 }: { title: Re
 
 /* ── Button set ──────────────────────────────────────────────────────────────────────────────────────────────────── */
 export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'danger';
-export function Button({ variant = 'secondary', size = 'md', className, type = 'button', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: 'sm' | 'md' }) {
+export function Button({ variant = 'secondary', size = 'md', className, type = 'button', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: 'sm' | 'md'; ref?: import('react').Ref<HTMLButtonElement> }) {
   return <button type={type} className={cx('ui-button', `ui-button--${variant}`, size === 'sm' && 'ui-button--sm', className)} {...rest} />;
 }
 export function ButtonRow({ children, className, ...rest }: HTMLAttributes<HTMLDivElement>) {
@@ -69,7 +69,8 @@ export function Toggle({ checked, onChange, label, disabled, className, showStat
 }
 
 /* ── Select / Menu ───────────────────────────────────────────────────────────────────────────────────────────────── */
-export type SelectOption<T extends string> = { value: T; label: string; hint?: string };
+/** v6.8.8.4 Gate D3: `disabled` shows an option that cannot be chosen now, with its reason as the hint (never omitted). */
+export type SelectOption<T extends string> = { value: T; label: string; hint?: string; disabled?: boolean };
 /** A styled menu in place of a native <select>: a button that opens a listbox. Keyboard: Up/Down/Home/End move,
  *  Enter/Space choose, Escape closes, typing a letter jumps. Clicking outside closes it. */
 export function Select<T extends string>({ value, options, onChange, label, disabled, className, width = 'md', ...rest }: { value: T; options: ReadonlyArray<SelectOption<T>>; onChange: (v: T) => void; label: string; disabled?: boolean; className?: string; width?: 'sm' | 'md' | 'lg' } & Omit<HTMLAttributes<HTMLDivElement>, 'onChange'>) {
@@ -84,7 +85,7 @@ export function Select<T extends string>({ value, options, onChange, label, disa
   }, [open]);
   useEffect(() => { if (open) list.current?.focus(); }, [open]);
   const openAt = () => { setActive(Math.max(0, options.findIndex(o => o.value === value))); setOpen(true); };
-  const choose = (i: number) => { const o = options[i]; if (o) onChange(o.value); setOpen(false); (root.current?.querySelector('button') as HTMLButtonElement | null)?.focus(); };
+  const choose = (i: number) => { const o = options[i]; if (o?.disabled) return; if (o) onChange(o.value); setOpen(false); (root.current?.querySelector('button') as HTMLButtonElement | null)?.focus(); };
   const key = (e: KeyboardEvent) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive(i => Math.min(options.length - 1, i + 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(i => Math.max(0, i - 1)); }
@@ -104,8 +105,8 @@ export function Select<T extends string>({ value, options, onChange, label, disa
       {open && (
         <ul ref={list} id={`${id}-list`} role="listbox" tabIndex={-1} aria-label={label} className="ui-select-menu" aria-activedescendant={`${id}-o${active}`} onKeyDown={key}>
           {options.map((o, i) => (
-            <li key={o.value} id={`${id}-o${i}`} role="option" aria-selected={o.value === value} data-value={o.value}
-              className={cx('ui-select-option', i === active && 'is-active', o.value === value && 'is-selected')}
+            <li key={o.value} id={`${id}-o${i}`} role="option" aria-selected={o.value === value} aria-disabled={o.disabled || undefined} data-value={o.value}
+              className={cx('ui-select-option', i === active && 'is-active', o.value === value && 'is-selected', o.disabled && 'is-disabled')}
               onMouseEnter={() => setActive(i)} onMouseDown={e => e.preventDefault()} onClick={() => choose(i)}>
               <span>{o.label}</span>{o.hint && <small>{o.hint}</small>}
             </li>

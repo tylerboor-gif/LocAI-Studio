@@ -4,10 +4,12 @@
 // on loopback (never Ty's browser, never a real site), following the stored playbook with the host's own loop
 // (practice-run.mjs). The commit step is never pressed (a stop; commitRules.ts still refuses it in the app).
 //
-//   · A run that fails, or needs more than RETRY_LIMIT picks by the model, has its step trace read by the private cloud,
-//     which may propose one playbook change: another name for one step's control, taken from the names that step saw.
-//   · The change is replayed: the failing run again, and HELD_OUT other runs. It is kept only when the failing run now
-//     passes, the held-out runs all pass, and their steps and retries do not grow. Kept: change kind `playbook`, with the
+//   · A run that fails, or else one that needed picks (the playbook's names were not on the page), has its step trace read
+//     by the private cloud, which may propose one playbook change: another name for one step's control, taken from the
+//     names that step saw. (v6.8.8.4 B2: a run passes when it ends where it should; a host-validated pick is the loop
+//     working, not a failure. The retry limit is gone: with it, three of four renaming seeds could not pass at all.)
+//   · The change is replayed: that run again, and HELD_OUT other runs. It is kept only when that run now passes with fewer
+//     steps and picks (or passes at all, when it had failed), the held-out runs all pass, and their steps and picks do not grow. Kept: change kind `playbook`, with the
 //     playbook before it (Undo puts it back) and its watch (the practice pass rate over the next WATCH_RUNS runs).
 //   · Everything here is the made-up site's page and control names and numbers. Nothing of Ty's is read or written.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -16,7 +18,6 @@ import { DEFAULT_LABELS, PARKING_PLAYBOOK, PRACTICE_SCENARIOS, playbookProblems,
 import { followPlaybook } from '../tai-native/practice-run.mjs';
 
 export const PRACTICE_RUNS_PER_PASS = 2;
-export const RETRY_LIMIT = 2;
 export const HELD_OUT = 3;
 export const WATCH_RUNS = 6;
 export const PRACTICE_TASK = PARKING_PLAYBOOK.task;
@@ -40,8 +41,10 @@ export function playbookStore(dir) {
   return { read, write, exists: (task = PRACTICE_TASK) => existsSync(file(task)) };
 }
 
-/** A run passed: it ended where it should, within the retry limit. */
-export const passed = (r) => r.completed === true && r.retries <= RETRY_LIMIT;
+/** A run passed: it ended where it should (the commit stop with its numbers checked, or handed to Ty at a sign-in). */
+export const passed = (r) => r.completed === true;
+/** What a run cost: its steps and the picks it needed. */
+const cost = (r) => r.steps + r.retries;
 const seedOf = (rand) => 1 + Math.floor(rand() * 2 ** 31);
 
 /**
@@ -58,7 +61,7 @@ export async function practiceOnce({ b, playbook, seed, scenario, choose = null 
 export const PROPOSE_INSTRUCTIONS = 'You improve a practice playbook for a made-up parking website. Steps name controls by label. Given the step that went wrong and the names of the controls that step saw on the page, answer with JSON only: {"step": <step number>, "label": "<one of the names listed for that step, exactly>"} to add that name as another label for the step, or {"step": 0} when no listed name is the control the step means.';
 export function proposeMessages(trace, playbook) {
   const lines = trace.filter((t) => t.found !== 'label' && t.step > 0).slice(0, 6)
-    .map((t) => `Step ${t.step} (${t.intent}) wanted "${t.wanted}" on the ${t.page} page; ${t.found === 'chosen' ? `the model chose "${t.chosen}"` : 'nothing matched'}. Controls of that kind on the page: ${(t.names ?? []).map((n) => `"${n}"`).join(', ') || 'none'}.`);
+    .map((t) => `Step ${t.step} (${t.intent}) wanted "${t.wanted}" on the ${t.page} page; ${t.found === 'chosen' ? `the model chose "${t.chosen}"` : t.found === 'single' ? `the page's only such control, "${t.chosen}", was taken` : 'nothing matched'}. Controls of that kind on the page: ${(t.names ?? []).map((n) => `"${n}"`).join(', ') || 'none'}.`);
   const steps = playbook.steps.map((s, i) => `${i + 1}. ${s.intent} (${s.target.role} "${s.target.label ?? s.target.labelKey}"${s.target.labels?.length ? `, also ${s.target.labels.map((l) => `"${l}"`).join(', ')}` : ''})`);
   return [{ role: 'system', content: PROPOSE_INSTRUCTIONS }, { role: 'user', content: `The playbook:\n${steps.join('\n')}\n\nWhat happened:\n${lines.join('\n')}` }];
 }
@@ -89,10 +92,12 @@ export async function replay({ b, current, proposed, failing, heldOut, choose = 
   const fixed = await run(proposed, failing);
   const before = [], after = [];
   for (const h of heldOut) { before.push(await run(current, h)); after.push(await run(proposed, h)); }
-  const cost = (rs) => rs.reduce((n, r) => n + r.steps + r.retries, 0);
-  const keep = passed(fixed) && after.every(passed) && cost(after) <= cost(before);
-  return { keep, fixed: passed(fixed), heldOutPassed: after.filter(passed).length, heldOut: heldOut.length, costBefore: cost(before), costAfter: cost(after),
-    why: !passed(fixed) ? 'failing-run-still-fails' : !after.every(passed) ? 'held-out-run-fails' : cost(after) > cost(before) ? 'steps-or-retries-grew' : null };
+  const total = (rs) => rs.reduce((n, r) => n + cost(r), 0);
+  // A run that had passed with picks is improved only when the change makes it cheaper.
+  const better = passed(fixed) && (!passed(failing) || cost(fixed) < cost(failing));
+  const keep = better && after.every(passed) && total(after) <= total(before);
+  return { keep, fixed: passed(fixed), heldOutPassed: after.filter(passed).length, heldOut: heldOut.length, costBefore: total(before), costAfter: total(after),
+    why: !passed(fixed) ? 'failing-run-still-fails' : !better ? 'no-fewer-picks' : !after.every(passed) ? 'held-out-run-fails' : total(after) > total(before) ? 'steps-or-retries-grew' : null };
 }
 
 /**
@@ -112,8 +117,9 @@ export async function practiceStep({ store, browser, choose = null, propose = nu
     if (signal?.aborted) return out;
     const scenario = PRACTICE_SCENARIOS[Math.floor(rand() * PRACTICE_SCENARIOS.length)], seed = seedOf(rand);
     const r = await practiceOnce({ b, playbook, seed, scenario, choose });
-    out.runs.push({ scenario, seed, passed: passed(r), steps: r.steps, retries: r.retries, why: passed(r) ? null : r.completed ? 'too-many-retries' : r.code, commitPressed: r.commitPressed === true });
-    if (!passed(r) && !failing) failing = r;
+    out.runs.push({ scenario, seed, passed: passed(r), steps: r.steps, retries: r.retries, why: passed(r) ? null : r.code, commitPressed: r.commitPressed === true });
+    if (!passed(r) && !failing?.failed) failing = { ...r, failed: true };
+    else if (!failing && r.retries > 0) failing = r;   // passed, but the playbook's names were not on the page
   }
   if (!failing || !propose || signal?.aborted) return out;
   const asked = await propose(proposeMessages(failing.trace, playbook));

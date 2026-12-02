@@ -63,7 +63,11 @@ export function extractZip(buffer, dest, limits = ZIP_LIMITS) {
     const abs = join(dest, ...rel.split('/'));
     if (!abs.startsWith(dest)) return { ok: false, error: `Refused: "${rel}" resolves outside the workspace.` };
     mkdirSync(dirname(abs), { recursive: true });
-    writeFileSync(abs, f.entry.getData());
+    // v6.8.8.4 A6 (item 10, adm-zip 0.6.1): getData now throws on an entry whose data runs past its declared size or past
+    // the archive (MAX_OUTPUT_EXCEEDED, INVALID_LOC). A handed-in archive LocAI did not make is refused, not half-read.
+    let data;
+    try { data = f.entry.getData(); } catch { rmSync(dest, { recursive: true, force: true }); return { ok: false, error: `Refused: "${rel}" could not be read from the archive safely.` }; }
+    writeFileSync(abs, data);
     written++;
   }
   return { ok: true, written, skipped, stripped: inspected.stripPrefix || null };

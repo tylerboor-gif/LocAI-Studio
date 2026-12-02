@@ -24,7 +24,7 @@ const sensesSources = (nativeDir) => ['Shared/BrokerCore.swift', ...readdirSync(
 const browserSources = (nativeDir) => ['Shared/BrokerCore.swift', ...readdirSync(join(nativeDir, 'Browser')).filter(f => f.endsWith('.swift')).sort().map(f => `Browser/${f}`)];
 const browserResources = (nativeDir) => readdirSync(join(nativeDir, 'Browser', 'page')).filter(f => f.endsWith('.js')).sort().map(f => `Browser/page/${f}`);
 export const APPS = Object.freeze({
-  voice: { bundle: 'LocAI Voice.app', exe: 'LocAIVoice', id: 'local.locai.voice', plist: 'Voice/Info.plist', sources: (_nativeDir) => ['Shared/BrokerCore.swift', 'Voice/Ambient.swift', 'Voice/AudioInputs.swift', 'Voice/BargeIn.swift', 'Voice/GeneratedPlayback.swift', 'Voice/InputChoice.swift', 'Voice/Scribe.swift', 'Voice/SignalMeter.swift', 'Voice/SoundGate.swift', 'Voice/VoiceModule.swift', 'Voice/main.swift'] },
+  voice: { bundle: 'LocAI Voice.app', exe: 'LocAIVoice', id: 'local.locai.voice', plist: 'Voice/Info.plist', sources: (_nativeDir) => ['Shared/BrokerCore.swift', 'Voice/Ambient.swift', 'Voice/AudioInputs.swift', 'Voice/BargeIn.swift', 'Voice/GeneratedPlayback.swift', 'Voice/InputChoice.swift', 'Voice/Scribe.swift', 'Voice/SignalMeter.swift', 'Voice/SoundGate.swift', 'Voice/TurnTrial.swift', 'Voice/VoiceModule.swift', 'Voice/main.swift'] },
   senses: { bundle: 'LocAI Senses.app', exe: 'LocAISenses', id: 'local.locai.senses', plist: 'Senses/Info.plist', sources: sensesSources },
   // v6.8.7.1 D2: TAI's own WebKit browser. No macOS privacy permissions (its Info.plist has no usage keys), so web content
   // never shares a process with Mail, Contacts or the camera. Its page scripts are plain .js resources shared with the

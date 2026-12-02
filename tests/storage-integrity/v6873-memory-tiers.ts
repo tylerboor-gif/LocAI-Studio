@@ -10,12 +10,17 @@ import { createMemoryStore, NOTICED_TTL_MS, wordSimilarity } from '../../scripts
 import { noticeSession, saveEpisode, createNoticeQueue, explicitOnly, candidateTurns, grounding, judgeProposal, MAX_PER_SESSION } from '../../scripts/tai-store/noticer.mjs';
 import { packMemory, CONFIRM_NOTE } from '../../src/utils/tai/memory/packer';
 import { usedMemories, correctionOf, pastConversationQuestion, noteRecall, takeRecall } from '../../src/utils/tai/memory/usage';
-import { createMemoryObserver, endedSession } from '../../src/utils/tai/memory/observer';
+import { createMemoryObserver, endedSession, SPOKEN_TURN_SETTLE_MS } from '../../src/utils/tai/memory/observer';
 import { learnFromOwnerText } from '../../src/utils/tai/memory/learner';
 import { recallFor, episodeDateNote } from '../../src/utils/tai/memory/withMemory';
 import { newTaiSession, reduceTaiSession, type TaiSessionEvent, type TaiSessionV1 } from '../../src/utils/tai/sessionProtocol';
 import type { MemoryHit, TaiMemory } from '../../src/utils/tai/contracts';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
+
+// v6.8.8.4 Gate A3: a spoken turn's lesson waits SPOKEN_TURN_SETTLE_MS; the cases shorten that wait (keyed on its exact value) and then await it.
+const realSetTimeout = globalThis.setTimeout;
+(globalThis as { setTimeout: unknown }).setTimeout = ((f: () => void, ms?: number, ...a: unknown[]) => realSetTimeout(f, ms === SPOKEN_TURN_SETTLE_MS ? 5 : ms, ...a)) as typeof setTimeout;
+const afterSettle = () => new Promise<void>(r => realSetTimeout(r, 60));   // past the shortened wait and the lesson's own tick
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const DAY = 86_400_000;
@@ -150,7 +155,7 @@ await provesAsync({ ...C, id: 'v6873.d2.noticing_from_the_owners_words_only', so
   assert.deepEqual(candidateTurns(mail), []);
   assert.equal((await noticeSession({ ...session, mode: 'fixture' }, { decide, store: s })).skipped, 'mode');
   // At most five per session.
-  const many = { sessionId: 'tai-s3', mode: 'qwen-text', startedAt: Date.now(), turns: Array.from({ length: 9 }, (_, i) => turn(`k${i}`, `I always keep spare cable number ${i + 1} in drawer ${String.fromCharCode(65 + i)} of the rack.`)) };
+  const many = { sessionId: 'tai-s3', mode: 'qwen-text', startedAt: Date.now(), turns: ['spare cables inside the rack drawers', 'a tuner clipped to the guitar case', 'fresh batteries near the mixing desk', 'my headphones hung beside the window', 'pencils sharpened inside the notebook', 'tea bags tucked behind the speakers', 'spare strings wrapped in the gig bag', 'a metronome beside the old piano', 'cotton gloves with the vinyl records'].map((what, i) => turn(`k${i}`, `I always keep ${what}.`)) };   // v6.8.8.4 B1: near-identical sentences of one session are kept once, so the cap is shown on nine different ones
   const fresh = rig().s;
   const lots = await noticeSession(many, { store: fresh, decide: scripted(said => ({ keep: true, text: `The owner always keeps ${said.slice(14)}`, kind: 'fact', category: 'about-you', subject: said.slice(-22) })) });
   assert.equal(lots.kept.length + lots.reinforced.length, MAX_PER_SESSION);
@@ -224,10 +229,10 @@ await provesAsync({ ...C, id: 'v6873.d2.using_a_memory_core_first_and_confirm_on
     ended: (async (s: unknown) => { calls.push(['ended', s]); return { queued: 1 }; }) as never, active: (async (on: boolean) => { calls.push(['active', on]); return {}; }) as never });
   let s: TaiSessionV1 = newTaiSession({ sessionId: 'tai-obs', mode: 'qwen-apple', at: 1 });
   const send = (e: Record<string, unknown>) => { const ev = { epoch: s.epoch, at: Date.now(), ...e } as TaiSessionEvent; s = reduceTaiSession(s, ev); obs.observe(ev, s); };
-  const flush = () => new Promise(r => setTimeout(r, 5));
+  const flush = afterSettle;
   const reply = (id: string, text: string) => { send({ type: 'response.started', responseId: id, source: 'qwen-apple' }); send({ type: 'response.generated', responseId: id, text, cumulative: true }); send({ type: 'response.completed', responseId: id, audible: false }); };
   send({ type: 'session.requested', mode: 'qwen-apple', egress: 'none' }); send({ type: 'session.connected' });
-  send({ type: 'user.final', turnId: 'u1', text: 'How big should my buffer be?', source: 'typed' });
+  send({ type: 'user.final', turnId: 'u1', text: 'How big should my buffer be?', source: 'typed' }); await afterSettle();   // his spoken turn is learned (and decides nothing) before her reply is heard
   noteRecall('u1', items); reply('r1', "You're on the 16 GB Mac, right? Keep it at 256.");
   await flush();
   assert.deepEqual(calls.find(c => c[0] === 'used'), ['used', ['n1'], { confirmed: true, turnRef: 'u1', sessionStartedAt: s.startedAt }], 'the confirmation is recorded once (v6.8.8 Gate M: with when the conversation started)');

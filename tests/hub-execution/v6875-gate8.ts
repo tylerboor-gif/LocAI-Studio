@@ -1,3 +1,5 @@
+// v6.8.8.4 Gate C (rule 19): the planning-limit proof was rewritten around today's behaviour (the limit is twice the shown estimate and never above
+// 25% of the job's ceiling, checked once before the call; the Hub's own sentence is the wording). It had pinned the $0.25 wallet removed in v6.8.7.5.
 // v6.8.7.5 Gate 8 — TAI at the controls, through the REAL hubCommands, planner, approval gate, scheduler and governed
 // dispatcher behind a scripted provider boundary. The switch (off by default, and off refuses everything with one
 // sentence); the two limits (unset refuses, naming the missing one); start, report, relay, carry an answer, answer from
@@ -376,8 +378,8 @@ await provesAsync({ claim: 'v6875.gate8.two_views', id: 'v6875.gate8.one_job_two
 
 await fresh();
 await provesAsync({ claim: 'v6875.gate8.start', id: 'v6875.gate8.planning_the_hub_refuses_is_said_in_the_hubs_own_words', evidence: 'production-behavior', sourceRef: 'hub.ts planning limit (Gate 7 corrective 2) → controls/taiHub.ts taiHubView (held) → controls/bridge.ts' }, async () => {
-  on(1, 3);
-  crewNow = () => ({ roles: crew('kimi-k3') });   // a Lead whose planning call is estimated above a quarter of a $1 job
+  on(0.01, 3);
+  crewNow = () => ({ roles: crew('kimi-k3') });   // a job whose ceiling ($0.01) is below what planning is estimated to cost
   const said: string[] = [], queue = createJobQueue();
   const deps = { queue, say: async (t: string) => { said.push(t); return true; }, conversation: () => ({ live: true, replyActive: false, ownerSpeaking: false }) };
   const before = turns.plan;
@@ -388,9 +390,9 @@ await provesAsync({ claim: 'v6875.gate8.start', id: 'v6875.gate8.planning_the_hu
   await syncTaiHub(deps);
   const view = taiHubView(J(s.jobId!));
   assert.deepEqual([view.phase, view.state], ['held', 'waiting-on-you']);
-  assert.match(view.line, /^Waiting on you: planning stopped, and nothing was built\. The Hub says: Planning limit: .*planning limit of \$0\.25/, 'the Hub\'s own reason, as the Hub wrote it');
+  assert.match(view.line, /^Waiting on you: planning stopped, and nothing was built\. The Hub says: Planning limit: Planning was not sent\. It is estimated at \$[\d.]+, over the planning limit of \$[\d.]+ \(twice the \$[\d.]+ estimate shown on the button, and never above 25% of this job's \$0\.010 ceiling\)/, 'the Hub\'s own reason, as the Hub wrote it');
   assert.equal(queue.get(hubRowId(s.jobId!))?.state, 'waiting-on-you');
-  assert.equal(said.length, 1); assert.match(said[0], /^About “.+”: planning stopped, and nothing was built\. The Hub says: Planning limit/);
+  assert.equal(said.length, 1); assert.match(said[0], /^About “.+”: planning stopped, and nothing was built\. The Hub says: Planning limit: Planning was not sent/);
   assert.match(reportOn(J(s.jobId!)), /isn’t moving\. Waiting on you: planning stopped/);
   assert.equal((await goIfAllowed(s.jobId!)).went, false, 'there is no plan, so there is no Go');
   for (const line of [...said, reportOn(J(s.jobId!))]) assert.doesNotMatch(line, /plan is ready|\bdone\b|I’ve started the crew/);

@@ -1,120 +1,96 @@
-> **v6.8.7.3 cleanup:** links below into `docs/qualification/`, `docs/archive/`, `docs/owner-evidence/`, the root-level `V6_*` files and build folders before v6.8.6 point at files that now live on the archive branch `archive/evidence-pre-v6873` (same paths). See `docs/build-contract/v6.8.7.3/GATE_0_CLEANUP.md`.
+# LocAI code map
 
-> **v6.8.8 close:** links below into `docs/build-contract/v6.8.6` … `v6.8.7.5`, and into v6.8.8's gate reports other than the plan, Amendment 1, GATE_A, GATE_A2 and CLOSEOUT, point at files that now live on the archive branch `archive/build-contracts-to-v6.8.8` (same paths).
+Written from the code at the v6.8.8.4 close (not from the older text, which stopped at v6.8.5.1 or earlier). One line per file or folder, no line numbers (they rot). When this and the code disagree, the code is right: fix this page. Build history is in `docs/build-contract/v6.8.8.4/` and the archive branches (see `AGENTS.md`).
 
-## v6.8.4.3 remote integration — engineering candidate / owner review pending
+Never read `src/utils/hub.ts` or `src/components/HubWorkspace.tsx` whole; grep for the function you need.
 
-Launcher boundary: scripts/github/{service,credentials,keychain.swift,routes,mutations,journal,publisher}. Remote data coordinator: scripts/heal/remote-coordinator.mjs → remote-lane.mjs; shipped verifier: heal/remote-verify/verify.mjs. GitHub POST /remote requires client/origin/capability and a native bounded grant; no naked heal remote mutation. Durable remote enrollment covers runner/session and generic job execution; local-lane publishing stays denied. guard.cjs unchanged; process tracking is not OS isolation.
+## 1. The app, in one paragraph
 
-Hub dispatch/checks: hub.ts → remoteCodeJob.ts → healClient.ts → githubClient.ts; hosted binary upload/retrieval remains in providerExecution.ts. IssueJobPublishing presents grant, receipt and publication states separately and retries saved bytes. Permanent integration regressions: work-queue/remote-lane.ts, remote-lane-ui.tsx and provider-wire/remote-lane-hosted.ts. Provider/GitHub transports and native consent are substituted, not a live compatibility claim. Source/evidence/STOP: build-contract/v6.8.4.3/HANDOFF.md.
+LocAI is a React + Vite single-page app (`src/`) served by a loopback launcher (`scripts/dev-local.mjs`) on the owner's Mac. The launcher also mounts local services (speech, native apps, Qwen, private cloud, GitHub publisher, code workspaces). Provider keys stay in the owner's browser or Keychain; nothing personal leaves the Mac without the owner's say-so (house rule 1).
 
-GitHub Issues remains canonical ticket truth, with explicit local unsent drafts/orphans. TAI review/export and read-only Decision Lab interface/quality interpretation retain prior ownership. Qualification writers remain external; historical tree unchanged. Prior local publisher blocker and earlier gate receipts remain in GATE_D.md and the handoff.
+## 2. Surfaces: top-bar tabs and pages
 
-## v6.8.5.1 map (engineering candidate)
+- `src/App.tsx`: the shell: the `Page` union, page labels, saved-page restore, which page renders where. Big; grep it.
+- `src/spaces.ts`: the top-bar tabs ("spaces"), in order via `SPACE_ORDER`: xAI, GPT, Gemini, Kimi, Claude, DeepSeek, Z.ai, Qwen (alibaba), Projects, Compare, Roundtable, Hub. Forge and unComfy are retired. There is no default space; a missing lookup throws.
+- `src/nav.ts`: the sidebar of each space (`SPACE_NAV`), route for route; Studio sidebar and the Welcome launcher both read it.
+- `src/globalNavigation.ts`: provider ids and cross-space navigation helpers.
+- `src/components/StudioTopBar.tsx`, `StudioSidebar.tsx`, `StudioRail.tsx`, `WelcomeLauncher.tsx`, `NavRow.tsx`: the chrome.
+- `src/pages/`: one file per page. Provider pages: `Chat.tsx`, `GptImage.tsx`, `GptVideo.tsx`, `GeminiImage.tsx`, `GeminiVideo.tsx`, `GeminiOmni.tsx`, `ProviderImage.tsx`, `ProviderVideo.tsx`, the `*Account.tsx` pages and `ProviderAccount.tsx`. xAI generation: `TextToImage.tsx`, `ImageToImage.tsx`, `MultiImageEdit.tsx`, `TextToVideo.tsx`, `ImageToVideo.tsx`, `VideoContinue.tsx`, `VideoComposer.tsx`, `VideoEdit.tsx`, `ReferenceBuilder.tsx`, `ReferenceToVideo.tsx`, `VideoRepair.tsx`, `VideoToFrame.tsx`, `RepairImage.tsx`.
+- `src/pages/Compare.tsx`, `CompareVideo.tsx`, `CompareAccount.tsx`: Compare (one page, sub-modes t2i, i2i, chat, t2v, i2v). `src/components/RoundtableWorkspace.tsx` and `Roundtable*.tsx`: Roundtable.
+- `src/pages/Projects.tsx`, `src/components/ProjectWorkspace.tsx`, `ProjectPanels.tsx`: Projects. `src/utils/projectStore.ts`: its storage.
+- `src/pages/Files.tsx`, `Gallery.tsx`, `Releases.tsx` (release notes; first entry of `RELEASES` is the current version), `Connections.tsx`, `Login.tsx`, `AboutLocai.tsx`.
+- `src/types.ts`: `APP_VERSION` (and shared types).
+- Interact (the chat surface used by every provider): `src/hooks/useInteractConversation.ts`, `useChatSession.ts`, `src/utils/conversationStore.ts`, `src/components/Conversation*.tsx`, `MessageContent.tsx`, `ComposerPromptShelf.tsx`.
+- Hub space (sidebar in `src/nav.ts`): Mission Control (`hub`), Work Queue (`hub-queue`), Test Bench (`hub-bench`), Decision Lab (`hub-decision-lab`), Global Ledger (`hub-ledger`), Squad (`hub-account`, includes the New models page). `hub-test-lab` is retired and redirects to a TIA page.
+- Hub pages: `src/components/HubWorkspace.tsx` (Mission Control host), `HubShell.tsx`, `HubJobPanel.tsx`, `HubThreadView.tsx`, `HubBuildSheet.tsx`, `HubBuildCrew.tsx`, `HubCodeJobUI.tsx`, `HubMissionControlUI.tsx`, `HubSeatChooser.tsx`, `HubAttach.tsx`, `HubGlobalLedger.tsx`, `HubSayIt.tsx`; `src/components/WorkQueue.tsx`; `src/pages/TestBench.tsx`; `src/pages/DecisionLab.tsx`; `src/components/NewModelsSpace.tsx`, `NewModelsIndicator.tsx`, `IntegrationBatchCard.tsx` (New models, "Integrate with the Hub").
+- Shared UI building blocks: `src/components/ui/`, rules in `docs/DESIGN_RULES.md`, lint `scripts/check-design-rules.mjs` (allowlist `scripts/design-rules-allowlist.json`).
+- Background surface: `src/surface/` (the void field renderer; canvas or WebGL), styles in `src/styles/`.
 
-- **Vision:**
-  - `scripts/locai-qwen-worker.py` (`validate_image`, `decode_image`, `vision_check`)
-  - `scripts/locai-qwen-service.mjs` (`holdImage`/`confirmImage`/`takeImage`)
-  - `scripts/tai-native/services.mjs` (`/tai/native/look`), `scripts/tai-native/consent.mjs` (`camera-look`, `screen-look`)
-  - `scripts/tai-native/Senses/ImageSources.swift` (`look`), `scripts/tai-native/fixture-senses.mjs` (`look` twin)
-  - `src/utils/tai/senses/look.ts`, `src/utils/tai/qwenResponder.ts` (image turn), `src/components/TaiVisionEvidence.tsx`, `src/components/tai/horizon/{horizonBus,horizonShader,horizonCanvas}.ts`
-- **Spotlight route:** `src/utils/tai/qwenConductor.ts`, `src/utils/tai/senses/spotlight.ts`, `src/components/TaiRetrievalApprovals.tsx`, `src/utils/tai/brains/hybridBrain.ts`.
-- **Export menu:** `src/components/ExportButton.tsx`, `src/utils/conversationExport.ts`.
-- **Seats:** `src/utils/senders.ts` (`deepSeekTurnReceipt`, turn-local `turnCalls`, continuation `onFinishReason`).
-- **Session evidence:** `src/utils/tai/sessionEvidence.ts`, `transcriptStore.ts` (`evidence`, `recorder.current`), `transcriptExport.ts`.
-- **Rail and Tuning:** `src/components/TaiNativeRail.tsx` (`TaiRailStatus`, `TaiNativeRail`, `LazyDetails`), `src/components/TaiTuningWorkspace.tsx` (areas), `src/components/TaiAlwaysOnPanel.tsx`, `src/pages/DecisionLab.tsx`.
-- **Appearance:** `scripts/tai-store/appearance.mjs`, `scripts/locai-tai-services.mjs` (`/tai/preferences/appearance`), `src/utils/tai/appearancePrefs.ts`, `src/components/TaiAppearancePanel.tsx`, `src/components/tai/TaiCompanion.tsx`.
-- **Tests:** the 11 files in the 6.8.5.1 release manifest (`src/utils/bench/suites.ts`).
+### TIA's pages (a top-level area inside the Hub space)
 
-## v6.8.4.1 scoped Hub composition
+- `src/utils/tai/hostBridge.ts`: `TIA_PAGES`, the nine pages and their view ids: Companion, Today, Activity, Memory, Abilities, Voice, This Mac, Desk Lab, Check-up. Also Test Lab view routing.
+- `src/pages/TestLab.tsx`, `src/components/TestLabShell.tsx`, `TestLabGreeting.tsx`: the host of TIA's views. `src/utils/testLab/`: commands, events, experiments, navigation, composer hook.
+- `src/pages/TiaCheckup.tsx`, `src/components/insights/`, `src/utils/tai/insights/`: Check-up (overview, health, skills, routing, turns, workbench).
+- `src/components/tai/` and `src/components/Tai*.tsx`: the page bodies (Companion/`TaiCompanion.tsx`, Today `TaiToday.tsx`, Memory `TaiMemoryPanel.tsx`, Voice `TaiVoiceEngines.tsx`, This Mac `TaiNativeRail.tsx`, remote access `TaiRemoteAccessPanel.tsx`). `src/components/desklab/`, `DeskLab.tsx`: Desk Lab.
 
-`HubWorkspace.tsx` reuses its existing result-card actions for collapsed output and the selected viewer summary. `ArtifactViewer.tsx` exposes that summary slot, preserves detailed revision evidence and measures the existing job toolbar for artifact-local expanded placement. `HubWorkerInspector.tsx` uses incumbent `useEscape` / red `hub-inspector-close` styling with focus return. CSS stays in `62-v684-tai-context.css`; no global Hub viewport or execution authority change. Permanent interaction regression: `tests/mounted-ui/hub-artifact-presentation.tsx`.
+## 3. TIA's pieces (the client side, `src/utils/tai/`)
 
-## v6.8.4.1 engineering ownership
+- `sessionProtocol.ts`, `sessionController.ts`, `host.ts`: a conversation's state machine and its owner (huge; grep). `typedTurn.ts`: a typed turn.
+- `floor/`: turn-taking: `turnFloor.ts`, `finishRule.ts` (when a sentence is finished), `earlyStart.ts`, `acknowledgment.ts`, `ackVoice.ts`, `replySpeaking.ts`, `conversationStart.ts`, `lookupBridge.ts`. `interruptionPolicy.ts`, `audioCoordinator.ts`, `speechSegments.ts`: barge-in and playback.
+- `router/` (`router.ts`, `intents.ts`, `conversation.ts`): who answers a turn. `brains/`: the brains: `appleBrain.ts`, `qwenBrain.ts`, `hybridBrain.ts`, `cloudLane.ts`, `pccServe.ts`, `pccQuota.ts` (private cloud), `manifests.ts`. `qwenResponder.ts`, `qwenConductor.ts`, `qwenPrompt.ts`, `localBrain.ts`: Qwen client. `appleContext.ts`, `context/`: Apple's context budget.
+- `capabilities/`: what she can do and the truth of what she did (`dispatch.ts`, `actionTruth.ts`, `actionRecords.ts`, `policy.ts`, `appleTools.ts`, `declared.ts`). `behaviorContract.ts`, `persona.ts`: character and promises.
+- `memory/` (client for the launcher's memory store, handover note, learner, observer, recall topic, rolling summary), `sleep/client.ts`, `standing/` (heartbeat, board, speak-up, Mac turns), `triggers/` (reminders, briefs, approvals, say-aloud), `jobs/` (background lookups, queue), `delivery/waiting.ts`.
+- `senses/`: desk and look (`deskLab.ts`, `deskGestures.ts`, `deskLook.ts`, `deskObjects.ts`), calendar, cameras. `objects/`: kept objects. `hands/`: Hands pilot and native execution. `browser/`: the LocAI Browser client, web lookup, commit rules. `scribe/`: minutes. `save/`: "save this". `remote/`: phone access.
+- `telemetry/`: per-turn records and timings (`turnRecorder.ts`, `turnTimings.ts`, `speedScript.ts`, `continuity.ts`). `controls/`: probe rows and owner controls. `bench/`: Check-up's own suite data and runner. `analyst/`: the analyst's findings.
+- `nativeClient.ts`, `macStore.ts`, `prefsStore.ts`: clients of the launcher's `/tai/native/*` and store routes.
+- `src/utils/governor/`: the Governor (approvals, Luna/Qwen judgments, audition, store). `src/components/ApprovalHost.tsx`, `src/utils/toolApproval.ts`, `inferenceBroker.ts`: where an action is approved (house rule 2).
+- `src/utils/knowing/`: shelf and knowing (`shelf.ts`, `hybridRank.ts`, `modelSaw.ts`). `src/utils/instructions/`: instruction registry and overrides.
 
-Test Lab owns transient voice discovery (`src/utils/tai/useVoiceDiscovery.ts`) and inert per-transport preference (`voicePrefs.ts`); the rail remains a callback/type-only presentation consumer. Mini geometry is local `components/tai/useTaiDock.ts`; stable host/renderer lifecycle stays in `TaiCompanion.tsx` / `taiScene.ts`. Native interruption translation stays in `appleSpeechAdapter.ts` and the existing shared controller.
+### The Mac side (native apps and services)
 
-Exact Argon facts: `src/data/geminiArgonContract.ts`; prices: existing `geminiPricing.ts` → `pricingRegistry.ts` / `exactPricing.ts` / `pricingProvenance.ts`. Existing `geminiTransport.ts`, `geminiTurn.ts`, `geminiInteractionsEngine.ts` own transport/config/tool/usage lineage. Shared `senders.ts` and conversation components present tool evidence; no Argon-specific renderer or client. Gate B/D receipts: `docs/qualification/v6.8.4.1/`.
+- `scripts/tai-native/`: the three native apps and their tools. `Voice/` is **LocAI Voice** (mic, barge-in, playback, ambient, scribe, turn trial). `Senses/` is **LocAI Senses** (Apple model, Vision, desk look, Calendar/Mail/Reminders/Contacts, Shortcuts, Hands executor, Private Cloud quota). `Browser/` is **LocAI Browser**. `Shared/BrokerCore.swift`: the broker both use. `Shape/`: the shape helper. Build `build.sh`/`build.mjs`; supervision `supervisor.mjs`, `services.mjs`; checks `native-check.mjs` and the `*-sim.mjs` simulations; evals `evals.mjs`, `evals/`.
+- `scripts/tai-speech/`: the older Apple speech helper (legacy path, `LOCAI_TAI_VOICE_PATH=legacy`).
+- `scripts/dev-local.mjs`: **the launcher** (`npm run dev`): Vite, the loopback guard, the legacy routes; `scripts/build-local.mjs` builds the app; `scripts/dev-local-win.mjs` is Windows; `scripts/launcher-boundary.mjs` the boundary rules.
+- `scripts/locai-local-services.mjs`: mounts the services behind the loopback guard (`X-LocAI-Client`). `scripts/locai-tai-services.mjs`: `/tai/speech/*`, `/tai/native/*`, xAI client secret. `scripts/locai-qwen-service.mjs` + `locai-qwen-worker.py`: Qwen. `scripts/locai-pcc-service.mjs`: private cloud. `scripts/locai-pocket-service.mjs` + `locai-pocket-worker.py`: Pocket voices. `scripts/locai-governor-worker.py`: the Governor worker. `scripts/locai-gemini-live-broker.mjs`, `gemini-live-wire.mjs`: Gemini Live. `scripts/locai-speech-fallbacks.mjs`.
+- `scripts/tai-store/`: durable TIA stores served by the launcher (activity, appearance, browser, calibration, gallery pin, g0 diagnostics). `scripts/tai-standing/`: standing layer (governor, Mac sense, quit-app, state, service). `scripts/remote/`: phone remote (`remote-tai.mjs`, `remote-page.mjs`).
+- `scripts/turn-setup.mjs`, `scripts/turn-trial.mjs` + `scripts/tai-native/Voice/TurnTrial.swift`: the turn trial LocAI Voice runs.
 
-## v6.8.4 Gate A–B map
+## 4. The Hub's repository job
 
-* Owned local Qwen service: `scripts/locai-qwen-service.mjs`, mounted by `locai-local-services.mjs`; worker `scripts/locai-qwen-worker.py` uses verified MLX-VLM APIs. Test-only runtime fixture: `tests/support/qwen-worker-fixture.py`.
-* Local responder: `src/utils/tai/qwenResponder.ts`; shared seam `responder.ts`; sequential speech `speechSegments.ts` and existing `appleSpeechAdapter.ts` / native helper. Existing `host.ts` binds explicit Qwen mode.
-* Shared epoch/history/audio truth: `sessionProtocol.ts`, `sessionController.ts`, `voiceAdapter.ts`, `voicePrefs.ts`, `testLab/events.ts`; unchanged visual consumer receives Qwen's actual accepted facts through `testLabBridge.ts`.
-* Existing Test Lab controls: `src/components/tai/TaiConversation.tsx`, `TaiBehaviorEditor.tsx`, `src/pages/TestLab.tsx`. Rail/history maturity remains Gate E.
-* Regressions: `tests/live-session/v684-qwen-runtime.ts`, `v684-qwen-conversation.ts`; standard release manifest/claim declarations `src/utils/bench/{suites,planIntent}.ts`. Current/historical release-doc integrity uses the source APP_VERSION while frozen historical hashes stay unchanged.
+A Hub job takes a ticket or a "What do you want?" box, plans, stages a copy of the owner's repository at its last commit, lets a writer change it, checks it, pushes to a job branch and opens a draft pull request. **Status at v6.8.8.4: the path below the page is proven (probe `build-1`); a Hub job has not yet changed LocAI's code.** The writer has never been run by a test; that is v6.8.8.5's first gate.
 
-# LocAI v6.8.3.4 — current candidate
+- Engine: `src/utils/hub.ts` (job engine, prompts, filesIndex; grep it), `hubCommands.ts` (the one way to act on a job), `hubLifecycle.ts`, `hubRecovery.ts`, `hubReconcile.ts`, `hubWriterLock.ts`, `hubRepair.ts`, `hubRepairLimit.ts`, `hubSelfCheck.ts`, `hubReviewer.ts`.
+- Planning: `hubBrief.ts` (the box), `hubPlanContract.ts`, `hubPlanCheck.ts` + `scripts/hub/plan-check.mjs`, `hubPlanMap.ts`, `hubPlanBudget.ts`, `hubSize.ts`, `hubSecondOpinion.ts`, `src/utils/bench/planIntent.ts`, `planClaims.ts`, `planCoverage.ts`, `planGrading.ts`, `buildPlanIntake.ts`.
+- Code jobs and packs: `hubCodeJob.ts`, `hubPacks.ts`, `hubToolPolicy.ts`, `hubToolResult.ts`, `hubJobFiles.ts`, `jobWorkspace.ts`, `jobPromote.ts`, `src/utils/repoIntel.ts`, `scripts/heal/` (the contained workspace: `session.mjs` stage and tools, `tools.mjs`, `codeMap.mjs`, `repoIndex.mjs`, `intake.mjs`, `manifest.mjs`, `packageCandidate.mjs`, `exportZip.mjs`, `runner.mjs`, `profile.mjs`, `common.mjs`, `guard.cjs`), `scripts/job-workspace.mjs`, `scripts/repo-intel.mjs`, `scripts/repo-source-route.mjs`.
+- Ticket to draft PR: `hubBuild.ts`, `hubBuildThread.ts`, `hubCandidate.ts` (one summary of a candidate), `hubProof.ts`, `hubRecheck.ts`, `hubJobExtras.ts`, `src/utils/githubClient.ts`, `TicketIntake.tsx`, `GitHubReview.tsx`, `GitHubIssueDetail.tsx`, `IssueJobPublishing.tsx`.
+- State and cost: `hubJobStore.ts` (one record per job), `hubThread.ts`, `hubNextStep.ts`, `hubShell.ts`, `hubCost.ts`, `hubSpendTruth.ts`, `hubSessionSpend.ts`, `hubModelContract.ts`, `hubRoster.ts`, `hubSelectable.ts`.
+- GitHub boundary (launcher only; never imported by the model worker): `scripts/github/service.mjs` (routes and GitHub calls), `publisher.mjs` (grant, checkpoint push, preview/approve PR, changed-path rules, one action at a time), `gitCopy.mjs` (reads a commit out of the owner's folder), `credentials.mjs` + `keychain.swift` (Keychain), `journal.mjs`, `mutations.mjs`, `routes.mjs`.
+- The CI Mac lane: `src/utils/hubCiLane.ts` (`ciVerifyCodeChange`: push, wait for the VM's run, read per-check results), `scripts/heal/remote-lane.mjs`, `remote-coordinator.mjs`, `scripts/heal/remote-verify/verify.mjs` (runs on the Mac), `.github/workflows/sandbox-ci.yml` (self-hosted runner `locai-sandbox`; runs on `claude/**` and `locai/**` pushes; probe stage `sandbox-ci`), `scripts/probe/probes/ci-*.mjs` (its steps).
+- Probes for it: `build-0`, `build-1`, `hub-0`, `hub-1`, `hub-build`, `hub-save` (`scripts/probe/`). Tests: `tests/hub-execution/`, `tests/work-queue/`.
 
-Corrective seams and action matrix: `qualification/v6.8.3.4/reissue/FINAL_REPORT.md`. Gallery/App reuse existing injected-source handlers; Interact stores optional per-response identity in existing messages/exports; Hub resumes existing draft ID; Grok roster and countdown use existing session infrastructure.
+## 5. The registries (one place per fact)
 
-**CANDIDATE / BLOCKED · NOT RELEASED.** Exact intake: `data/exactModelContracts.ts`, `data/xaiVideoContracts.ts`, canonical pricing/profiles, `utils/anthropic.ts` and `api.ts`. TAI: `utils/tai/behaviorContract.ts`, `behaviorPrefs.ts`, session controller/protocol and `components/tai`. Gallery: `pages/Gallery.tsx`, shared `RadialSendTo.tsx`, `galleryIndex.ts` and App existing destination seams. Hub: `HubWorkspace.tsx`, `HubMissionControlUI.tsx`. Permanent new regressions are listed in the 6.8.3.4 suite manifest.
+- Model contracts: `src/data/exactModelContracts.ts` (exact request shape per model), `geminiArgonContract.ts`, `alibabaContracts.ts`, `xaiVideoContracts.ts`; resolved by `src/utils/modelContract.ts` (`resolveModelContract`); Hub view `hubModelContract.ts`.
+- Pricing: `src/utils/pricing.ts`, `pricingRegistry.ts` (every exact rate), `pricingProvenance.ts`, `src/data/geminiPricing.ts`, `src/data/priceChangeLog.ts` (append-only), `src/utils/costs.ts`.
+- Capabilities: `src/utils/modelCapabilities.ts` (which parameters a model accepts), `capabilityQuery.ts`, `modelDefaults.ts`.
+- Lifecycle and discovery: `src/data/modelLifecycleRegistry.ts`, `src/utils/modelLifecycle.ts`, `modelDiscovery.ts`, `modelIntake.ts`, `modelProfile.ts`, `modelCheck.ts`.
+- Integration ("wired in"): `src/utils/modelIntegration.ts` (the gaps a model still has; zero gaps means wired in), `src/data/integrationGrandfather.ts` (the shrink-only list of models with known gaps; nothing is added to it), `integrationBatch.ts`, `integrationBatchPlan.ts`.
+- Bench: `src/utils/bench/suites.ts` (permanent suites, tiers, holds, release manifests), `planIntent.ts` (which suite proves which plan claim), `src/data/benchmarks.ts`, `qualificationSummary.ts`. Quick-lane data: `scripts/quick-lane-data.json`.
+- Spaces and navigation: `src/spaces.ts`, `src/nav.ts`. Test disposition: `docs/TEST_DISPOSITION.md`.
 
-## Preserved historical documentation
+## 6. Where state lives on the Mac
 
-# LocAI code map — v6.8.3
+- **The LocAI folder's `.locai/` (gitignored; never committed):** `tai/` (TIA's stores: `memory/memory.sqlite`, `activity/activity.sqlite`, `consent/` standing consents and ledger, `triggers/`, `preferences/`, `calibration/`, `shelf/`, `scans/`, `objects/`, `pcc/usage.jsonl`, `sleep/journal.jsonl`, `remote/state.json`, `evals/`, `voices/`, `turn-trial/`, `desk-debug/`), `probe/` (`outbox/`, run logs, `onit-markers.json`), `native/` (build report), `models/` (e.g. `sharp/`), `github/` (publisher journal), `code-workspaces/` and `job-workspaces/` (staged copies), `bench-inputs/`, `bench-candidates/`, `repo-index/`, `remote-verify/`, `hands/chrome-profile/`, `test-reports/`, `test-cache`.
+- **Browser storage (the launcher's origin, `localhost:5173`):** IndexedDB `grok-studio` (store `images`: generated media and thumbnails; `src/utils/idb.ts`) and `locai-session-recovery`. `localStorage`: conversations `interact:conversations`, `interact:active`; Hub `hub:jobs:index` and `hub:job:<id>` (one record per job), `hub:presets`, `hub:procedures`, `hub:integration-batches`, `hub:github-job-links:v6843`, `hub:github-unsent-drafts:v6843`; generation history `grok_studio_history`, `grok_studio_prompts`, `grok_studio_system_prompts`; spend `grok-studio-xai-spend`, `grok-studio-gpt-spend`; `grok-studio-projects`; models `locai:model-preferences:v1`, `locai:model-discovery:v1`, `locai:model-tombstones:v1`; TIA `locai:tai:*:v1` keys (persona, mic, brains, cloud lanes, action records, minutes, pcc usage); Test Lab view `test-lab:view:v1`; Decision Lab view `locai:decision-lab:view:v1`; Gemini `locai:gemini:*`; `locai-mcp-servers`. A provider key is a cookie or a browser setting (`xai_api_key` cookie), never a file in the repo.
+- **macOS Keychain:** the GitHub token for the publisher (`scripts/github/credentials.mjs`). Native apps hold their own macOS permission identity (microphone, camera, screen, Calendar and so on).
+- **Launcher files:** `.env` beside `package.json` (keys such as `XAI_API_KEY`, `COMFY_DIR`, `LOCAI_*` settings; read by `scripts/dev-local.mjs` and `scripts/with-app-env.mjs`); `~/locai-governor/` (the Governor's Python environment); model and voice installs are the owner's (house rule 5).
+- **Not on the Mac:** CI evidence goes to GitHub Actions artifacts (14-day retention); probe receipts post to issue #101; nothing evidentiary is committed (house rule 8).
 
-## v6.8.3.3 map
+## 7. Tests, probes, CI
 
-Hub: `src/utils/hubLifecycle.ts` (`exceptionEligibilityTerms`, `exceptionEligibilityDiagnostic`), `src/components/HubWorkspace.tsx` (`ExceptionEligibilityWhy`, toolbar/pill consolidation, goal disclosure), `src/utils/hubRepair.ts` + `hubJobActions.ts` (ceiling classification), `src/utils/popoverPlacement.ts` (`workspaceViewport`), `src/styles/29-v662.css` · `46-v676.css` · `57-v6831.css` · `16-hub.css`. TAI: `src/components/tai/TaiConversation.tsx`, `TaiCompanion.tsx`, `src/styles/59-v6832-reissue.css`. Governor: `src/utils/governor/{protocol,store,adapter,audition}.ts`, `src/components/GovernorLocalPanel.tsx`, `src/pages/DecisionLab.tsx`, `scripts/locai-local-services.mjs`, `scripts/locai-governor-worker.py`, `src/utils/ollama.ts`. Radial preview: `src/components/GalleryRadialPreview.tsx`, `RadialSendTo.tsx`, `src/pages/TestLab.tsx`. New tests: listed in the 6.8.3.3 release manifest (`src/utils/bench/suites.ts`).
-
-## v6.8.3.2 qualification seams
-
-Economics and explicit Batch coverage use `src/utils/executionEconomics.ts`, provider adapters, `src/utils/batchLifecycle.ts`, `BatchOffer` and the existing Hub broker/settlement/Ledger. Permanent regressions are grouped in `tests/provider-wire/`, `tests/mounted-ui/` and `tests/surface-parity/`. Release qualification is governed by `src/utils/bench/suites.ts`; exact Gate E results are retained under `docs/qualification/v6.8.3.2/`.
-
-## Historical context (prior release statements)
-
-v6.8.3 seams: utils/tai/sessionProtocol.ts, sessionController.ts, audioCoordinator.ts and voiceAdapter.ts (reusable state/audio); host.ts and voiceReceipt.ts (adapter hosting/canonical receipt); appleSpeechAdapter.ts, xaiRealtimeAdapter.ts/protocol, browserAudio.ts; scripts/tai-speech and locai-tai-services.mjs (native speech/loopback broker); utils/governor/laya.ts and scripts/locai-governor-worker.py (local typed audition); components/LabComposer.tsx and tai/TaiConversation.tsx, utils/testLab/useLabComposer.ts; components/RadialSendTo.tsx and styles/56-v683.css. Permanent live-session and mounted-ui tests provide deterministic evidence; owner-smoke and issue docs track real acceptance.
-
-## Historical context (prior release statements)
-
-# LocAI code map — v6.8.2.2
-
-v6.8.2.2 amendment: `spendPosture.ts` owns explicit Advisory/Hard intent; `inferenceBroker.ts` and `durableBudget.ts` own request admission and immutable accounting. `SpendTargetControl`/`roundtableSpend` display ledger projections and scoped refusals; no independent dollar-counter veto. Hub Draft targets are Advisory; legacy approved authority is retained. Explicit Hard Stop cannot be overridden by Full Send and is approval-fingerprinted. `modelContract.ts` scopes the new Gemini Interactions/DeepSeek Responses documented caps. Kimi uses max_completion_tokens/per-choice usage and shared chronological evidence. See V6_8_2_2_CHANGELOG.md and qualification/v6.8.2.2/AUDIT.md. Historical paragraphs below describe their release, not current acceptance.
-
-
-Kimi c3 owning seams: `toolCapabilities.ts` (canonical capabilities/schemas/permissions/limits), `servicePricing.ts` (canonical prices and billing conditions), `serviceToolExecution.ts` → `inferenceBroker.ts`/`durableBudget.ts` (dispatch/holds/settlement/receipts), `api.ts` (complete streamed function continuation), shared rails/senders and Compare. Permanent additions: `provider-wire/moonshot-standalone-tools.ts`, `surface-parity/moonshot-surface-integration.tsx`; affected mounted Roundtable replay retained.
-
-Corrective owning seams: `HubWorkspace.tsx` (guided Draft, actual Connections binding, recovery presentation); `hub.ts` / `hubJobActions.ts` (Stop/disarm and truthful blocker state); `providerExecution.ts` / `executionProvenance.ts` / `providerExecutionError.ts` (native boundaries, delivery identity, hash validation, file-limit refusal); `executionReadiness.ts`, `hubDiagnostics.ts`; `ArtifactViewer.tsx`; TAI scene/companion typed quality causes. New permanent tests: `v6821-guided-draft`, `v6821-preview-quality`, `v6821-execution-provenance`, `v6821-authority-lifecycle`, `v6821-contained-large-build`, `v6821-contained-profile`. The existing `scripts/heal/profile.mjs` now derives the literal tool in an approved app-env wrapper. Current 34-ID projection: `build-contract/V6_8_2_1_QUALIFICATION_CLAIM_DELTA.md`; incremental receipt: `qualification/v6.8.2.1-corrective/`. Historical v6.8.2 summaries are not current release promotion.
-
-v6.8.2 owning seams: `src/components/tai/{TaiCompanion,taiScene}.tsx/ts`; `src/utils/popoverPlacement.ts`; `src/components/{MissionHeader,RoundtableEconomicsPills,LocalSurfaceHeader,TestLabShell}.tsx`; `src/styles/53-v682.css`. Verbatim qualification projection: `docs/build-contract/V6_8_2_QUALIFICATION_CLAIM_DELTA.md`.
-
-| Surface/authority | Current files |
-|---|---|
-| Decision Lab | `src/pages/DecisionLab.tsx`; `src/components/GovernorPreferences.tsx` |
-| Governor evidence/projection/protocol | `src/utils/governor/{evidence,projection,protocol}.ts` |
-| Audition & durable local records | `src/utils/governor/{audition,store,adapter,luna}.ts` |
-| Test Lab / shell | `src/pages/TestLab.tsx`; `src/components/TestLabShell.tsx` |
-| Test Plans & lifecycle | `src/components/TestPlans.tsx`; `src/utils/testLab/experiments.ts` |
-| Radial Send To | `src/components/RadialSendTo.tsx`; source-prefill routing in `src/App.tsx` |
-| TAI Companion | `src/components/tai/{TaiCompanion,taiScene,taiModel}`; `src/utils/testLab/events.ts` |
-| About / scoped shell styling | `src/pages/AboutLocai.tsx`; `src/styles/52-v681-product.css` |
-| Permanent release qualification | `src/utils/bench/{suites,planIntent}.ts`; `scripts/bench-run.mjs` |
-| Exact package identity | `scripts/release-package.mjs` |
-
-Nearest mounted tests live in `tests/mounted-ui/{decision-lab,test-lab,about-locai,tai-companion}.tsx`. Evidence integrity/provenance is in `tests/storage-integrity/governor-evidence-integrity.tsx`. Verbatim claim traceability is in `tests/bench-integrity/v681-claim-traceability.ts`. No version-specific test framework was added.
-
-
-## v6.8.2.3 stabilization addendum (2026-10-09)
-
-Canonical qualification packets now store editable per-surface drafts and history in modelDiscovery; QualificationDraftPanel exposes explicit use without auto-send or target promotion. RadialSendTo remains Test Lab rehearsal-only. Native verification distinguishes typed contracts, file presence, assembled DOM and unverified visual behavior; the pure parser executes no artifact code. Owner completion is stopped-only with immutable byte/native safety and durable lease guards; automated failures and failed model outcomes remain unchanged. Hub empirical estimates consume unrounded stage-matched canonical receipts from independent jobs. Financial authority is unchanged; Full Send audit/choice matrix is in V6_8_2_3_FINANCIAL_AUDIT.md. Issue status and owner acceptance limits are in V6_8_2_3_ISSUE_STATUS.md and V6_8_2_3_OWNER_SMOKE.md. Final disposition is candidate/BLOCKED, not RELEASE.
-
-## v6.8.3.1 additions
-`src/utils/verificationEvidence.ts` (evidence categories) · `src/components/tai/TaiConversation.tsx` (`useTaiConversationParts`) · `TaiStage` in `src/components/tai/TaiCompanion.tsx` · `scripts/locai-tai-services.mjs` (stream lifecycle, broker classes, broker-status) · `src/utils/governor/laya.ts` (`layaReadiness`) · tests: `tests/live-session/{launcher-resilience,grok-broker-taxonomy,laya-result-truth}`, `tests/mounted-ui/{taui-stage,v6831-controls}`, `tests/hub-execution/gate-b-lifecycle`, `tests/surface-parity/gemini-evidence-in-turn`, `tests/artifact-contracts/verification-evidence-compat`.
-
-
-**v6.8.3.2 reissue map:** `src/styles/59-v6832-reissue.css` (TAI stage + rail Batch styles), `src/components/LabComposer.tsx` (universal composer layout), `src/components/tai/TaiCompanion.tsx` (HUD slot, disclosures), `src/components/HubBatchWork.tsx` + `BatchOffer.tsx` (rail section, compact status), `src/components/HubWorkspace.tsx` (single settings-rail portal), `scripts/run-suites.mjs` (failure classes, preflight, safety stop, NOT RUN), `.gitignore`.
-
-## v6.8.4 local TAI / Governor / native Live source additions (engineering candidate)
-
-TAI remains Test Lab-contained and presentation/authority-separated. The accepted Qwen runtime is `scripts/locai-qwen-service.mjs` + `locai-qwen-worker.py`, mounted through the existing local launcher. `src/utils/tai/qwenResponder.ts` is its streaming identity/context/cancel client; `qwenConductor.ts` reuses the existing repository source gate/transport and approval broker for bounded read-only retrieval and canonical Governor auditions. `src/utils/governor/qwen.ts` adds generated structured advisory judgments/explanation through protocol/adapter/projection/audition/store, preserving Luna and retired Laya history. No dispatch, file/shell, new financial authority or paid fallback is exposed. `freeWeather.ts` is a fixed, bounded, owner-approved non-commercial Open-Meteo current-data client.
-
-Google Live uses `scripts/gemini-live-wire.mjs` and `locai-gemini-live-broker.mjs` for safe reconstructed constrained setup/one-shot selected-key token minting; browser `geminiLiveAdapter.ts`, `geminiLiveBroker.ts` and `geminiLiveProtocol.ts` implement native wire/audio/finality/lifecycle, canonical pricing/admission/Unknown settlement and explicit manual profile/key-bound resumption. `geminiLiveProfiles.ts` and the existing Gemini Accounts widget isolate dedicated Free intake from the unchanged existing Paid key. The shared controller/disclosure distinguishes egress, profile/tier, token modality, conditional-free/paid/Unknown and duration. No live model appears in regular Gemini text menus; no automatic reconnect/fallback.
-
-`localTextAdapter.ts` uses the same responder without capture/playback. Per-response speech/model facts remain with each turn. Test Lab portals the same TaiCompanion control callbacks into the established Studio SettingsRail, never a new floating settings system. `transcriptStore.ts` uses the existing strict IndexedDB KV with atomic index/complete records, retention/pruning/tombstones and no raw audio/opaque secrets; `transcriptExport.ts` produces explicit local Markdown/JSON downloads. Host-owned `TaiTranscriptHistory` and `TaiRetrievalApprovals` remain outside pure renderer components. Accepted scene/horizon/radial/helper leaves stay unchanged.
-
-[Exact engineering/claim/evidence index](qualification/v6.8.4/README.md). Source compatibility is separate from final owner smokes, independent full qualification, stable integration and official release. Local audio-feedback false barge-in and mini elevated-volatility stutter remain accepted open deferments.
-
-## v6.8.4 R1 corrective checkpoint
-
-R1 correction map: `components/TaiSessionUsage.tsx` current-session facts; `StudioRail.tsx` optional Test Lab override slot; `TestLab.tsx` owned portal/voice/history; `TaiConversation.tsx` compact selector/consent/anchored voices; `TaiTranscriptHistory.tsx` selected-session export; `scripts/gemini-live-wire.mjs` single verified prebuilt roster/setup shared by guarded broker and adapter; `horizonBus.ts` rest cadence and existing `TaiCompanion` advanced comparison. See v6.8.4/r1 report for exact SHA and tests.
+- `tests/<suite>/`: permanent suites (`artifact-contracts`, `bench-integrity`, `exact-models`, `hub-execution`, `live-session`, `mounted-ui`, `planner-routing`, `pricing`, `provider-wire`, `storage-integrity`, `surface-parity`, `ui-honesty`, `work-queue`, and others); shared helpers `tests/support/`. Script tests: `scripts/**/*.test.mjs`.
+- `scripts/quick-lane.mjs`, `scripts/test-impact.mjs`, `scripts/run-suites.mjs`, `scripts/boot-check.mjs`, `scripts/check-no-artifacts.mjs`, `scripts/preflight.mjs`: the lanes and checks (see `docs/TESTING.md`).
+- `scripts/probe/`: the probe kit for the owner's Mac: `probe.mjs` (CLI), `probe-list.json` (stages and steps), `probes/` (the steps), `kit.mjs`, `post.mjs`, `receipt.mjs`, `verify.mjs` (see `docs/PROBE_KIT.md`).
+- `.github/workflows/`: `sandbox-ci.yml` (the VM; the full check), `lightweight-qualification.yml` (quick lane), `milestone-full-grid.yml` (manual only, Ty dispatches it), `probe-kit.yml`, `probe-receipt-verify.yml`, `native-preflight-macos.yml`, `screen-geometry-diagnostic.yml`, `v687-desk-visual.yml`, and the archive and modernization workflows.
+- `server/` and `migrations/auth/`: the optional hosted-preview auth middleware.
+- `docs/`: `HOUSE_RULES.md`, `TESTING.md`, `DESIGN_RULES.md`, `PROBE_KIT.md`, `TEST_DISPOSITION.md`, `OS_UPGRADE.md`, `architecture/TAI_BROKER_PROTOCOL.md`, `architecture/macos27-seams.md`, `build-contract/<version>/` (one folder per build).

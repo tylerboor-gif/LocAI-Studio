@@ -1,0 +1,168 @@
+// v6.8.8.4 Gate D1 — THE COMPLETENESS TEST: "integrated" means zero gaps, read from the registries.
+// Every model on the Hub roster has zero integration gaps (src/utils/modelIntegration.ts) or has exactly the gaps listed for it in the
+// shrink-only grandfather file (src/data/integrationGrandfather.ts). Never run against a provider: $0. Dates are fixed (price log in effect).
+import '../support/fixtures';
+import { strict as assert } from 'node:assert';
+import { existsSync, readFileSync } from 'node:fs';
+import { staticHubRoster } from '../../src/utils/hubRoster';
+import { seedIncumbentProfiles, hubIncumbentCatalogs } from '../../src/utils/incumbentProfiles';
+import { OPENAI_CHAT_FALLBACK } from '../../src/utils/openai';
+import { FALLBACK_CHAT } from '../../src/utils/gemini';
+import { FALLBACK_CLAUDE_CHAT } from '../../src/utils/anthropic';
+import { FALLBACK_KIMI_CHAT } from '../../src/utils/kimi';
+import {
+  integrationGaps, integrationReport, gapSentence, registriesFor, acceptanceLines, provenByTests, requestShapeTestFor,
+  completenessProblems, registeredTest, REQUEST_SHAPE_TESTS, CHAT_SURFACES, COMPLETENESS_TEST, type IntegrationGap, type CompletenessWorld,
+} from '../../src/utils/modelIntegration';
+import { profileFor } from '../../src/utils/modelProfile';
+import { geminiExact } from '../../src/data/geminiArgonContract';
+import { INTEGRATION_GRANDFATHER } from '../../src/data/integrationGrandfather';
+import { proves, finishEvidenceSuite } from '../support/evidence';
+
+seedIncumbentProfiles(hubIncumbentCatalogs({ gpt: OPENAI_CHAT_FALLBACK, kimi: FALLBACK_KIMI_CHAT, gemini: FALLBACK_CHAT, anthropic: FALLBACK_CLAUDE_CHAT }));
+const NOW = Date.parse('2026-11-30T12:00:00Z');
+const roster = staticHubRoster();
+/* v6.8.8.4 Gate E (E2): a permanent unwired example no job will ever integrate. The real gemini-4-neon is Ty's integration job's model:
+   when that job is correct, nothing here may turn red. The fixture has the same fifteen gaps bare Neon had. */
+const FIXTURE = 'gemini-4-unwired-fixture';
+const FIXTURE_GAPS: IntegrationGap[] = ['no-exact-contract', 'control-on-fallthrough:temperature', 'control-on-fallthrough:effort', 'price-unresolved', 'no-price-log-row',
+  'not-selectable:interact', 'not-selectable:projects', 'not-selectable:roundtable', 'not-selectable:hub', 'not-selectable:squad', 'not-selectable:compare',
+  'name-rule-missing:src/utils/gemini.ts', 'name-rule-missing:src/utils/modelCapabilities.ts', 'name-rule-missing:src/utils/modelContract.ts', 'no-request-shape-test'];
+const REAL_WORLD: CompletenessWorld = { roster, gapsOf: (p, id) => integrationGaps(p, id, NOW), grandfather: INTEGRATION_GRANDFATHER, requestShapeTests: REQUEST_SHAPE_TESTS, registered: registeredTest };
+
+proves({ claim: 'v6884.gate_d', id: 'v6884.d1.every_model_complete_or_grandfathered', evidence: 'production-behavior', sourceRef: 'modelIntegration.completenessProblems over hubRoster.staticHubRoster, real gaps, integrationGrandfather, REQUEST_SHAPE_TESTS and registeredTest' }, () => {
+  assert.ok(roster.length >= 35, `the real roster (${roster.length})`);
+  const problems = completenessProblems(REAL_WORLD);
+  assert.deepEqual(problems, [], problems.join('\n'));
+});
+
+proves({ claim: 'v6884.gate_d', id: 'v6884.d1.grandfather_lists_real_gaps_only', evidence: 'production-behavior', sourceRef: 'integrationGrandfather entries are gaps integrationGaps can name' }, () => {
+  const codes = /^(no-exact-contract|control-on-(family-rule|fallthrough):(temperature|effort|thinking)|price-unresolved|price-restated-mismatch:(input|cached-input|output)|no-price-log-row|contract-profile-disagree:(functionCalling|hostedWebSearch)|not-selectable:\w+|name-rule-missing:.+|no-request-shape-test|test-not-registered)$/;
+  for (const [key, gaps] of Object.entries(INTEGRATION_GRANDFATHER)) {
+    assert.ok(gaps.length > 0, `${key} has at least one gap (an empty entry is removed)`);
+    assert.equal(new Set(gaps).size, gaps.length, `${key}: no repeated gap`);
+    for (const g of gaps) assert.match(g, codes, `${key}: ${g}`);
+  }
+  console.log(`grandfathered models: ${Object.keys(INTEGRATION_GRANDFATHER).length}`);
+});
+
+proves({ claim: 'v6884.gate_d', id: 'v6884.d1.request_shape_tests_exist_name_ids_and_are_registered', evidence: 'source-static', sourceRef: 'modelIntegration.REQUEST_SHAPE_TESTS files, ids and registration' }, () => {
+  for (const t of REQUEST_SHAPE_TESTS) {
+    assert.ok(existsSync(t.file), `${t.file} exists`);
+    const text = readFileSync(t.file, 'utf8');
+    for (const id of t.models) {
+      assert.ok(text.includes(id), `${t.file} names ${id}`);
+      assert.equal(provenByTests(t.provider, id), true, `${t.file} is registered, so ${id} is proven by tests`);
+      assert.deepEqual(requestShapeTestFor(t.provider, id)?.file, t.file);
+    }
+  }
+  assert.ok(existsSync(COMPLETENESS_TEST) && COMPLETENESS_TEST === 'tests/exact-models/v6884-integration-gaps.ts', 'the completeness test is this file');
+  assert.equal(provenByTests('openai', 'gpt-9-unwired'), false, 'an id with no entry is not proven');
+});
+
+proves({ claim: 'v6884.gate_d', id: 'v6884.d1.carbon_and_hydrogen_disagree_gap_tracks_the_disagreement', evidence: 'production-behavior', sourceRef: 'integrationGaps contract-profile-disagree:* for Carbon and Hydrogen, present exactly when profileFor and geminiExact disagree' }, () => {
+  const say = (t: true | false | 'unknown') => (t === true ? 'supported' : t === false ? 'unsupported' : 'unknown');
+  for (const id of ['gemini-4-carbon', 'gemini-4-hydrogen']) {
+    const gem = geminiExact(id), profile = profileFor('gemini' as never, id);
+    assert.ok(gem && profile, `${id} has a contract and a profile`);
+    const gaps = integrationGaps('gemini', id, NOW);
+    const fnDisagree = say(profile!.tools.functionCalling) !== (gem!.tools.includes('functions') ? 'supported' : 'unsupported');
+    const webDisagree = say(profile!.tools.hostedWebSearch) !== (gem!.tools.includes('googleSearch') ? 'supported' : 'unsupported');
+    assert.equal(gaps.includes('contract-profile-disagree:functionCalling'), fnDisagree, `${id} functionCalling gap iff disagreement: ${gaps.join(', ')}`);
+    assert.equal(gaps.includes('contract-profile-disagree:hostedWebSearch'), webDisagree, `${id} hostedWebSearch gap iff disagreement: ${gaps.join(', ')}`);
+  }
+});
+
+proves({ claim: 'v6884.gate_d', id: 'v6884.d1.unwired_fixture_names_what_is_missing', evidence: 'production-behavior', sourceRef: 'integrationGaps for the permanent unwired fixture gemini-4-unwired-fixture' }, () => {
+  assert.deepEqual(integrationGaps('gemini', FIXTURE, NOW), FIXTURE_GAPS, 'the fixture has the fifteen gaps');
+  assert.ok(!roster.some(r => r.model === FIXTURE), 'the fixture is on no roster');
+  assert.equal(INTEGRATION_GRANDFATHER[`gemini:${FIXTURE}`], undefined, 'and is not grandfathered');
+  assert.ok(!REQUEST_SHAPE_TESTS.some(t => t.models.includes(FIXTURE)), 'and has no test entry');
+  assert.equal(requestShapeTestFor('gemini', FIXTURE), undefined);
+});
+
+proves({ claim: 'v6884.gate_d', id: 'v6884.e2.completeness_proof_before_after_and_one_wire_left_out', evidence: 'production-behavior', sourceRef: 'modelIntegration.completenessProblems on before, after and after-with-one-wire-left-out worlds' }, () => {
+  const entry = { file: 'tests/provider-wire/gemini-argon-contract.ts', provider: 'gemini' as const, models: [FIXTURE] };
+  assert.equal(registeredTest(entry.file), true, 'the pointed-at file is registered');
+  assert.deepEqual(completenessProblems(REAL_WORLD), [], 'before: the real roster, the fixture not on it');
+  const fixtureRow = { provider: 'gemini' as const, model: FIXTURE };
+  const after = (left: IntegrationGap[]): CompletenessWorld => ({ ...REAL_WORLD, roster: [...roster, fixtureRow], gapsOf: (p, id) => (id === FIXTURE ? left : REAL_WORLD.gapsOf(p, id)), requestShapeTests: [...REQUEST_SHAPE_TESTS, entry] });
+  assert.deepEqual(completenessProblems(after([])), [], 'after: zero gaps, roster entry and request-shape test present');
+  for (const left of [['no-request-shape-test'], ['not-selectable:compare']] as IntegrationGap[][]) {
+    const problems = completenessProblems(after(left));
+    assert.equal(problems.length, 1, problems.join('\n'));
+    assert.ok(problems[0].includes(`gemini:${FIXTURE}`) && problems[0].includes(left[0]), problems[0]);
+  }
+  const unregistered = completenessProblems({ ...after([]), requestShapeTests: [...REQUEST_SHAPE_TESTS, { ...entry, file: 'tests/provider-wire/not-a-registered-file.ts' }] });
+  assert.ok(unregistered.some(p => p.includes('not-a-registered-file.ts')), 'an unregistered request-shape test is a problem');
+  // real evidence: without Terra's own entry, Terra's only gap is the missing request-shape test
+  const withoutTerra = REQUEST_SHAPE_TESTS.filter(t => !(t.provider === 'openai' && t.models.includes('gpt-6.1-terra')));
+  assert.ok(withoutTerra.length < REQUEST_SHAPE_TESTS.length, 'Terra has an entry to remove');
+  assert.deepEqual(integrationGaps('openai', 'gpt-6.1-terra', NOW, withoutTerra), ['no-request-shape-test']);
+});
+
+proves({ claim: 'v6884.gate_d', id: 'v6884.d1.the_two_finished_models_have_zero_gaps', evidence: 'production-behavior', sourceRef: 'integrationGaps for claude-fable-5-2 and gpt-6.1-terra' }, () => {
+  assert.deepEqual(integrationGaps('anthropic', 'claude-fable-5-2', NOW), []);
+  assert.deepEqual(integrationGaps('openai', 'gpt-6.1-terra', NOW), []);
+  assert.equal(INTEGRATION_GRANDFATHER['anthropic:claude-fable-5-2'], undefined);
+  assert.equal(INTEGRATION_GRANDFATHER['openai:gpt-6.1-terra'], undefined);
+});
+
+proves({ claim: 'v6884.gate_d', id: 'v6884.d1.compare_is_a_chat_surface', evidence: 'production-behavior', sourceRef: 'modelIntegration.CHAT_SURFACES' }, () => {
+  assert.deepEqual([...CHAT_SURFACES], ['interact', 'projects', 'roundtable', 'hub', 'squad', 'compare']);
+});
+
+proves({ claim: 'v6884.gate_d', id: 'v6884.d1.acceptance_lines_are_bounded_and_end_on_the_test', evidence: 'production-behavior', sourceRef: 'modelIntegration.acceptanceLines' }, () => {
+  const lines = acceptanceLines(FIXTURE_GAPS, 'Gemini 4 Unwired Fixture', FIXTURE);
+  assert.ok(lines.length <= 12, `${lines.length} lines`);
+  assert.match(lines.at(-1)!, new RegExp(`${COMPLETENESS_TEST.replace(/[.]/g, '\\.')}.*${FIXTURE}.*zero integration gaps`));
+  const surfaceLines = lines.filter(l => /can be chosen in/.test(l));
+  assert.equal(surfaceLines.length, 1, 'the surfaces are one line');
+  for (const word of ['Interact', 'Projects', 'Roundtable', 'the Hub', 'Squad', 'Compare']) assert.ok(surfaceLines[0].includes(word), `${word} in the surfaces line`);
+  assert.equal(lines.filter(l => l.includes(COMPLETENESS_TEST)).length, 1, 'the completeness line is there once');
+  // more gaps than the limit: still at most 12, still ends on the test
+  const many = Array.from({ length: 30 }, (_, i) => `name-rule-missing:src/f${i}.ts` as IntegrationGap);
+  const capped = acceptanceLines(many, 'X', 'x-1');
+  assert.equal(capped.length, 12); assert.match(capped.at(-1)!, /completeness test/);
+  assert.deepEqual(acceptanceLines([], 'X', 'x-1').length, 1, 'zero gaps: only the completeness line');
+});
+
+proves({ claim: 'v6884.gate_d', id: 'v6884.d1.registries_are_derived_from_the_gaps', evidence: 'production-behavior', sourceRef: 'modelIntegration.registriesFor' }, () => {
+  assert.deepEqual(registriesFor('openai', []), [], 'no gaps, nothing to touch');
+  const gem = registriesFor('gemini', FIXTURE_GAPS).join('\n');
+  for (const f of ['src/data/geminiArgonContract.ts', 'src/data/geminiPricing.ts', 'src/utils/modelCapabilities.ts', 'src/utils/gemini.ts', 'src/data/priceChangeLog.ts', 'src/utils/hubRoster.ts', 'tests/provider-wire/', 'src/utils/modelIntegration.ts']) assert.ok(gem.includes(`\`${f}\``), `Gemini: ${f}`);
+  assert.ok(!gem.includes('exactModelContracts'), 'Gemini does not point at the other providers\' contract file');
+  const oa = registriesFor('openai', ['no-exact-contract', 'price-unresolved']).join('\n');
+  assert.ok(oa.includes('src/data/exactModelContracts.ts') && oa.includes('src/utils/pricingRegistry.ts') && !oa.includes('geminiPricing'));
+  assert.deepEqual(registriesFor('openai', ['no-price-log-row']), [registriesFor('openai', ['no-price-log-row'])[0]]);
+  assert.match(registriesFor('openai', ['no-price-log-row'])[0], /^`src\/data\/priceChangeLog\.ts`/);
+  // each file once, and only what the gaps name
+  const twice = registriesFor('openai', ['no-price-log-row', 'price-restated-mismatch:input', 'price-restated-mismatch:output']);
+  assert.equal(twice.length, 1);
+  assert.deepEqual(registriesFor('gemini', ['name-rule-missing:src/utils/gemini.ts']).map(s => s.split('`')[1]), ['src/utils/gemini.ts']);
+  assert.ok(registriesFor('openai', ['no-request-shape-test']).some(s => s.includes('src/utils/modelIntegration.ts')));
+  const reg = registriesFor('openai', ['test-not-registered']).map(s => s.split('`')[1]);
+  assert.deepEqual(reg, ['src/utils/bench/suites.ts', 'src/utils/bench/planIntent.ts', 'docs/TEST_DISPOSITION.md'], 'an unregistered test points at the three places that register it');
+});
+
+proves({ claim: 'v6884.gate_d', id: 'v6884.d1.generative_ids_report_unchecked_not_a_contract_gap', evidence: 'production-behavior', sourceRef: 'integrationReport for a non-chat id' }, () => {
+  const r = integrationReport('openai', 'gpt-image-9', NOW);
+  assert.ok(r.unchecked.length > 0 && r.unchecked.some(u => /contract/.test(u)), `unchecked: ${r.unchecked.join('; ')}`);
+  assert.ok(!r.gaps.includes('no-exact-contract'), 'no contract gap for a class with no contract shape yet');
+  assert.ok(!r.gaps.some(g => g.startsWith('not-selectable') || g === 'no-request-shape-test'));
+  const chat = integrationReport('openai', 'gpt-6.1-terra', NOW);
+  assert.deepEqual(chat.unchecked, [], 'a chat model has nothing unchecked');
+});
+
+proves({ claim: 'v6884.gate_d', id: 'v6884.d1.gap_sentences_are_plain_words', evidence: 'production-behavior', sourceRef: 'modelIntegration.gapSentence' }, () => {
+  for (const g of FIXTURE_GAPS) {
+    const s = gapSentence(g, 'Gemini 4 Neon');
+    assert.notEqual(s, g, `${g} has a sentence`);
+    assert.ok(s.includes('Gemini 4 Neon') || /src\//.test(s), s);
+    assert.ok(!/undefined|\[object/.test(s), s);
+  }
+  assert.match(gapSentence('not-selectable:squad', 'It'), /Squad/);
+  assert.match(gapSentence('name-rule-missing:src/utils/gemini.ts', 'It'), /src\/utils\/gemini\.ts names It/);
+});
+
+finishEvidenceSuite();

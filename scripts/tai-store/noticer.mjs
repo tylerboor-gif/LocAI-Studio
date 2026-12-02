@@ -15,7 +15,8 @@
 //
 // The finished session's summary is saved as an `episode` (kind) with its date and a link to the transcript, made from
 // the turns that carry no private source.
-import { NOTICE_CATEGORIES } from './memory.mjs';
+import { NOTICE_CATEGORIES, NEAR_DUPLICATE, wordSimilarity } from './memory.mjs';
+const UNSURE_DROP = Object.freeze({ 'held-during-playback': 'heldDuringPlayback', 'suppressed-words': 'suppressedWords', 'overlapping-audio': 'overlappingAudio', 'closed-while-voiced': 'closedWhileVoiced' });
 import { explicitOnly } from './explicit-screen.mjs';
 
 export const MAX_PER_SESSION = 5;
@@ -77,6 +78,11 @@ export function screenTurns(session) {
     userTurns++;
     if (t?.restricted) { afterRestricted = true; drop('restricted'); continue; }
     if (afterRestricted) { afterRestricted = false; drop('afterRestricted'); continue; }
+    // v6.8.8.4 B1 (Ty's 11-29 session: a TV in the room and garbled joins became two memories, one in the handover
+    // note's "In progress"): a turn the voice layer was unsure of is never noticed. Decided from the turn's own fields
+    // (memory/observer.ts unsureOf), never from its words: held as speech over her playback, joined from words LocAI
+    // Voice suppressed, re-reported over audio already answered, or closed while the input was still voiced.
+    if (UNSURE_DROP[t?.unsure]) { drop(UNSURE_DROP[t.unsure]); continue; }
     const text = clean(t.text);
     if (wordless(text)) { drop('wordless'); continue; }   // v6.8.8 close (F13): a turn with no words is never noticed
     const n = wordCount(text);
@@ -86,6 +92,8 @@ export function screenTurns(session) {
     if (REMEMBER.test(text)) { drop('remember'); continue; }
     if (OBJECT_PHRASE.test(text)) { drop('objectPhrase'); continue; }
     if (!FIRST_PERSON.test(text)) { drop('notFirstPerson'); continue; }
+    // v6.8.8.4 B1: near-identical sentences of one session (a phrase heard twice, a join that repeated it) are kept once.
+    if (out.some((o) => wordSimilarity(o.text, text) >= NEAR_DUPLICATE)) { drop('nearDuplicate'); continue; }
     out.push({ id: String(t.id ?? '').slice(0, 120), text });
   }
   if (out.length > MAX_TURNS_READ) dropped.overLimit = out.length - MAX_TURNS_READ;

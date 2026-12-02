@@ -413,7 +413,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     if (kind === 'decisions' || kind === 'all') setSetting('clearedAt:decisions', at);
     return { cleared: kind, clearedAt: at };
   }
-  const CSV_COLS = ['turnId', 'sessionId', 'mode', 'at', 'answeredBy', 'route.tier', 'route.intent', 'route.routeMs', 'apple.ttftMs', 'apple.totalMs', 'qwen.ttftMs', 'qwen.tokensPerSecond', 'outcome.reaskedWithin30s', 'outcome.cancelledByBargeIn', 'fingerprintId',
+  const CSV_COLS = ['turnId', 'sessionId', 'mode', 'at', 'answeredBy', 'route.tier', 'route.intent', 'route.routeMs', 'route.decideMs', 'route.factsMs', 'apple.ttftMs', 'apple.totalMs', 'qwen.ttftMs', 'qwen.tokensPerSecond', 'outcome.reaskedWithin30s', 'outcome.cancelledByBargeIn', 'fingerprintId',
     // v6.8.7.4 D0: the stage times, the named waits and why a reply was not heard.
     'outcome.delivery', 'outcome.unheardReason', 'stages.speechEnd', 'stages.transcriptFinal', 'stages.routeStart', 'stages.routeEnd', 'stages.ackOut', 'stages.pictureCaptured', 'stages.brainRequestStart',
     'stages.brainFirstToken', 'stages.voiceRequest', 'stages.firstAudioOut', 'stages.turnEnd', 'qwen.promptTokens', 'qwen.cachedPromptTokens', 'qwen.promptReadMs', 'waits'];
@@ -422,7 +422,12 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
   /* v6.8.7.4 D0: check-up results with their scores and times. The benchmarks export listed six columns and no score,
      and read the newest 500 rows of every kind, so a busy Desk Lab session pushed check-ups out of it. This reads
      check-up runs only: one CSV line per question (pass, grade, judge scores, milliseconds), under its run's totals. */
-  const CHECKUP_COLS = ['runId', 'at', 'size', 'skillId', 'subject', 'engine', 'judge', 'runSamples', 'runPassed', 'runMs', 'sampleId', 'pass', 'grade', 'ms', 'scores', 'judgeMissing', 'firstWordsMs', 'judgeMs'];
+  /* v6.8.8.4 A5: the questions' own text. Ty's "Export this run" (11-30) held pass and fail only, so why n1, n2, r4 and r5
+     failed could not be read from it. Each row now carries the question (`input`), what a pass needed (`expected`) and
+     what TIA gave (`actual`), as the engine stored them (bounded there: Core.swift 300/300/2,000 characters), and the
+     run's own counts (`runMetrics`, e.g. turnsRead, kept, refused). The export is a download on the Mac; nothing is posted. */
+  const CHECKUP_COLS = ['runId', 'at', 'size', 'skillId', 'subject', 'engine', 'judge', 'runSamples', 'runPassed', 'runMs', 'runMetrics', 'sampleId', 'pass', 'grade', 'ms', 'scores', 'judgeMissing', 'firstWordsMs', 'judgeMs', 'input', 'expected', 'actual'];
+  const textCell = (v) => (typeof v === 'string' ? v.slice(0, 2000) : v == null ? null : JSON.stringify(v).slice(0, 2000));
   // v6.8.8.3 corrective G2: `runId` keeps one check-up run (Check-up › Skills › "Export this run").
   const ofRun = (run, runId) => !runId || (run.runId ?? run.id) === runId;
   function checkupRows(runId = null) {
@@ -430,12 +435,14 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     for (const run of benchByKind({ kind: 'evaluation', limit: 1000 })) {
       if (!ofRun(run, runId)) continue;
       const head = { runId: run.runId ?? run.id, at: run.at, size: run.size ?? null, skillId: run.suiteId, subject: run.subject ?? null, engine: run.engine ?? null, judge: run.judge ?? null,
-        runSamples: run.summary?.samples ?? null, runPassed: run.summary?.passed ?? null, runMs: run.timing?.totalMs ?? run.timing?.ms ?? null };
+        runSamples: run.summary?.samples ?? null, runPassed: run.summary?.passed ?? null, runMs: run.timing?.totalMs ?? run.timing?.ms ?? null,
+        runMetrics: run.summary?.metrics && typeof run.summary.metrics === 'object' ? Object.entries(run.summary.metrics).filter(([, v]) => typeof v === 'number' || typeof v === 'boolean').map(([k, v]) => `${k}=${v}`).join(' ') || null : null };
       const samples = Array.isArray(run.samples) ? run.samples : [];
       if (!samples.length) { out.push(head); continue; }
       for (const s of samples) out.push({ ...head, sampleId: s?.id ?? null, pass: s?.pass ?? null, grade: s?.grade ?? null, ms: Number.isFinite(s?.ms) ? Math.round(s.ms) : null,
         scores: s?.scores && Object.keys(s.scores).length ? Object.entries(s.scores).map(([k, v]) => `${k}=${v}`).join(' ') : null, judgeMissing: s?.judgeMissing ?? null,
-        firstWordsMs: Number.isFinite(s?.timing?.firstMs) ? Math.round(s.timing.firstMs) : null, judgeMs: Number.isFinite(s?.timing?.judgeMs) ? Math.round(s.timing.judgeMs) : null });
+        firstWordsMs: Number.isFinite(s?.timing?.firstMs) ? Math.round(s.timing.firstMs) : null, judgeMs: Number.isFinite(s?.timing?.judgeMs) ? Math.round(s.timing.judgeMs) : null,
+        input: textCell(s?.input), expected: textCell(s?.expected), actual: textCell(s?.actual) });
     }
     return out;
   }

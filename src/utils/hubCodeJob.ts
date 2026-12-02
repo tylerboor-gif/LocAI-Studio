@@ -64,7 +64,7 @@ export interface CodeJobState {
   targetVersion?: string;
   change?: CodeChangeRecord;
   /** v6.8.4.3 D1 — 'remote-verified': all building/verification runs provider-hosted; the launcher refuses local execution for this job. One-way. */
-  lane?: 'local' | 'remote-verified';
+  lane?: 'local' | 'remote-verified' | 'ci-verified';   // v6.8.8.4 C4: 'ci-verified' — checked on Ty's CI Mac; latched at staging
   remote?: RemoteLaneSettings;
 }
 /** Owner-approved envelope for a remote-verified job. Source egress consent is explicit and recorded; it is never implied by selecting a provider. */
@@ -101,7 +101,8 @@ export function codeJobRunProblems(job: HubJob): string[] {
   if (!c) return [];
   const out: string[] = [];
   if (!c.staged) out.push('Stage a fixed copy of the repository first (Code workspace panel).');
-  if (c.mode === 'fix' && !c.profile?.required.length) out.push('Approve a verification profile (the scripts that decide whether the change passes).');
+  // v6.8.8.4 Gate C (C4): a CI-lane job has no local profile: Ty's sandbox CI run on its pushed commit is its check.
+  if (c.mode === 'fix' && c.lane !== 'ci-verified' && !c.profile?.required.length) out.push('Approve a verification profile (the scripts that decide whether the change passes).');
   if (c.mode === 'fix' && c.dependencies && c.dependencies.status !== 'ready' && c.dependencies.status !== 'no-package') out.push(`Dependencies are not ready offline: ${c.dependencies.detail}`);
   return out;
 }
@@ -129,7 +130,8 @@ export const REPORT_TOOL = { name: 'job_report_write', description: 'Write a rep
 export function codeJobToolsFor(job: HubJob, role: HubRole): Array<{ name: string; description: string; parameters: unknown }> {
   if (!job.codeJob) return [];
   const list = [...WORKSPACE_READ_TOOLS];
-  if (role.canWrite && job.codeJob.mode === 'fix') list.push(...WORKSPACE_WRITE_TOOLS);
+  // v6.8.8.4 Gate C (C4): on the CI lane the writer edits with the file tools only; no check runs on this Mac.
+  if (role.canWrite && job.codeJob.mode === 'fix') list.push(...WORKSPACE_WRITE_TOOLS.filter(t => job.codeJob!.lane !== 'ci-verified' || t.name !== 'workspace_run_check'));
   if (role.canWrite) list.push(REPORT_TOOL);
   return list;
 }

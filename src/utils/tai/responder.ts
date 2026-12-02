@@ -50,6 +50,11 @@ export interface TaiResponderContext {
    *  second time on words they already acted on. Set by the transport, only when a model's plain answer was under way
    *  (never after LocAI itself acted or looked for the earlier words). */
   continues?: { turnId: string; joined: string };
+  /** v6.8.8.4 A3: false when LocAI Voice never settled this turn (the page's helper-silent guard answered it): a host action
+   *  (what's waiting, save) is not acted on, and "think harder" or "ask Qwen" is not taken from it. Absent: settled. */
+  turnSettled?: boolean;
+  /** v6.8.8.4 A3: these words resume a turn the decision read as a hold (he had not finished); the route records it. */
+  resumedHold?: boolean;
   /** v6.8.7.4 D1.1: this request was started before LocAI decided who answers. Until `hold` resolves the responder shows,
    *  speaks, records and does nothing: no word is passed on and no approval is asked. Then it checks `signal` (a dropped
    *  head start is aborted). */

@@ -95,7 +95,9 @@ await provesAsync({ claim: 'v6875.gate6a.box_first_and_states_defaults', id: 'v6
     /* 13 — the defaults, stated under the crew line. */
     const crewLine = box!.querySelector('[data-brief-crew]')!;
     const defaults = box!.querySelector('[data-brief-defaults]')!;
-    assert.equal(crewLine.nextElementSibling, defaults, 'directly under the crew line');
+    /* v6.8.8.4 Gate D3 (rule 19): the crew is shown seat by seat under its line, so the defaults sit directly under the seats. */
+    const seats = box!.querySelector('[data-brief-seats]')!;
+    assert.ok(crewLine.nextElementSibling === seats && seats.nextElementSibling === defaults, 'the defaults are directly under the crew (its line, then its seats)');
     assert.match(defaults.textContent!, /^Standalone · 1 task at a time · Advisory spending, target \$2\.00 · change$/);
     await click(defaults.querySelector('[data-brief-defaults-change]'));
     assert.ok(m.host.querySelector('[data-brief-box]'), 'the box stays open');

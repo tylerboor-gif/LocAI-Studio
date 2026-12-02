@@ -42,6 +42,7 @@ function deps(over: Partial<SessionEvidenceDeps> = {}): SessionEvidenceDeps {
     readCalibration: async () => ({ path: 'broker', voiceRunning: true, parameters: [], defaults: {}, activeHash: '1a2b3c4d', source: 'saved', changedAt: at - 3_600_000, saved: { source: 'saved', savedAt: at - 3_600_000, hash: '1a2b3c4d', values: {}, note: null }, native: { effective: {}, revision: 4, appliedRevision: 4 } }),
     readConsent: async () => ({ capabilities: [], log: [{ at: at - 10_000, action: 'grant', capability: 'screen-look' }, { at: at + 650, action: 'grant', capability: 'camera-look', purpose: 'owner-look', consentRef: 'cr-1', token: 'SECRET-HANDLE' }, { at: at + 700, action: 'use', capability: 'camera-look', consentRef: 'cr-1' }] }),
     readEnvironment: async () => ({ locaiCommit: 'abc1234' }),
+    readVoiceLog: async () => ({ voiceRunning: true, events: [], basis: 'launcher-wide' }),
     telemetryRecords: () => [telemetryRecord('voice-1', 'r1'), telemetryRecord('voice-saved', 'r1'), telemetryRecord('someone-else', 'r9')],
     now: () => at + 2000,
     // v6.8.7.3 Checkpoint A: why a reply was spoken in the voice it was. An event from before the window, a replayed one and a readiness poll are left out.
@@ -108,7 +109,7 @@ await provesAsync({ claim: ['v6851.session_evidence'], id: 'v6851.e.evidence_sur
   assert.equal(saved.evidence?.voice.status, 'ATTRIBUTION UNKNOWN'); assert.equal(saved.rawAudioPersisted, false);
   const json = JSON.parse(taiTranscriptJson(saved)); assert.equal(json.record.evidence.consent.actions.length, 2); assert.match(json.evidence, /ATTRIBUTION UNKNOWN/);
   const md = taiTranscriptMarkdown(saved);
-  for (const want of [/## What happened \/ Diagnostics/, /session\.stopped · owner pressed Stop/, /interruption\.detected · user-speech/, /LocAI Voice counters\*\* — ATTRIBUTION UNKNOWN · window-scoped/, /Wake: wakes 2 · reject\.no-wake-word 5/, /Active 1a2b3c4d \(saved\)/, /1 look\(s\): answered 1/, /r1 \(qwen\) · cut off by barge-in/, /\*\*Withheld\*\*/]) assert.match(md, want);
+  for (const want of [/## What happened \/ Diagnostics/, /session\.stopped · owner pressed Stop/, /interruption\.detected · user-speech/, /LocAI Voice counters\*\* — ATTRIBUTION UNKNOWN · window-scoped/, /Wake: wakes 2 · reject\.no-wake-word 5/, /Active 1a2b3c4d \(saved\)/, /1 look\(s\): answered 1/, /r1 · cut off by barge-in/, /\*\*Withheld\*\*/]) assert.match(md, want);
   assert.doesNotMatch(md + JSON.stringify(json), /data:image|PRIVATE|SECRET-HANDLE/, 'no pixels, telemetry text or handles');
   const current = await recorder.current(saved.session);
   assert.equal(current.evidence?.complete, true, 'exporting the current conversation collects evidence too');
@@ -130,6 +131,38 @@ await provesAsync({ claim: ['v6851.session_evidence'], id: 'v6851.e.records_reta
   assert.equal(snap.complete, false); assert.equal(snap.voice.status, 'NOT RUN'); assert.match(snap.voice.note, /read when the session stops or is exported/);
   assert.equal(snap.timeline.events.length, 200); assert.equal(snap.timeline.dropped, 60);
   assert.match(taiTranscriptMarkdown({ version: 1, retainedAt: at, rawAudioPersisted: false, session: s, evidence: snap }), /in-progress checkpoint; launcher readings pending/);
+});
+
+await provesAsync({ claim: ['v6851.session_evidence'], id: 'v6851.e.voice_log_section_is_labelled_scoped_and_codes_only', evidence: ['production-behavior'], sourceRef: 'createSessionEvidence.collect (readVoiceLog injected) → voiceLog; projectEvidence; evidenceMarkdown' }, async () => {
+  const events = [
+    { seq: 1, at: at + 300, kind: 'result' }, { seq: 2, at: at + 400, kind: 'close', voiced: true, fallback: 'quiet-input' },
+    { seq: 3, at: at + 500, kind: 'late', outcome: 'reopened' }, { seq: 4, at: at + 600, kind: 'close', voiced: false },
+    { seq: 5, at: at + 700, kind: 'result', word: 'PRIVATE-WORD' },
+  ];
+  const seen: number[][] = [];
+  const ev = createSessionEvidence(deps({ readVoiceLog: async (from, to) => { seen.push([from, to]); return { voiceRunning: true, events, basis: 'launcher-wide' }; } }));
+  const { session } = run('voice-1', 'qwen-apple', ev.observe);
+  const e = await ev.collect(session);
+  assert.equal(e.voiceLog!.status, 'ATTRIBUTION UNKNOWN'); assert.equal(e.voiceLog!.scope, 'window');
+  assert.deepEqual(e.voiceLog!.events.map(x => x.seq), [1, 2, 3, 4, 5]); assert.equal(e.voiceLog!.dropped, 0);
+  assert.deepEqual(seen, [[e.window.from, e.window.to]], 'read for exactly the session window');
+  const kept = projectEvidence(e);
+  assert.deepEqual(kept.voiceLog, e.voiceLog, 'the projection keeps the section');
+  const md = evidenceMarkdown(kept).join('\n');
+  assert.match(md, /close 2/); assert.match(md, /result 2/); assert.match(md, /late 1/);
+  assert.ok(!md.includes('PRIVATE-WORD'), 'the markdown holds counts and codes, not event fields');
+  // Unreadable, and the legacy helper.
+  const down = createSessionEvidence(deps({ readVoiceLog: async () => { throw new Error('down'); } }));
+  const d = await down.collect(run('voice-1', 'qwen-apple', down.observe).session);
+  assert.equal(d.voiceLog!.status, 'UNAVAILABLE'); assert.deepEqual(d.voiceLog!.events, []);
+  const old = createSessionEvidence(deps({ readVoiceLog: async () => ({ voiceRunning: false, events: [], path: 'legacy', basis: '' }) }));
+  const l = await old.collect(run('voice-1', 'qwen-apple', old.observe).session);
+  assert.equal(l.voiceLog!.status, 'UNSUPPORTED'); assert.deepEqual(l.voiceLog!.events, []);
+  // A record kept before this build has no section and still projects and renders.
+  const { voiceLog: _omit, ...without } = e;
+  const bare = projectEvidence(without as typeof e);
+  assert.equal('voiceLog' in bare, false);
+  assert.ok(evidenceMarkdown(bare).length > 0);
 });
 
 finishEvidenceSuite('v6.8.5.1 #65 — TAI session evidence in the retained record and exports (launcher reads injected; real IndexedDB path)');

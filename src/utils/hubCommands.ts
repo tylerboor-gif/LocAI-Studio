@@ -25,11 +25,13 @@ import { estimateTurn, formatUsd } from './hubCost';
 import { archiveJob, unarchiveJob, savePlanEdits } from './hubMissionControl';
 import { requestScopedRepair } from './hubRepair';
 import { verificationDecision } from './hubNextStep';
+import { repositoryCrew } from './hubCiLane';
 import { makeBrief, briefGoal, answerBriefQuestion, jobNameFrom, type HubBrief } from './hubBrief';
 import { planCheck, fixRequest } from './hubPlanCheck';
 import { liveProofOffer, liveProofConsent } from './hubProof';
-import { runRecheck, stopRecheck } from './hubRecheck';
-import { approveBuild as approveBuildSheet, buildConsentNeeded, fixWithHubOffer, followBuild, newBuildRecord, openDraftPr as openBuildDraftPr, recordDiffSummary, recordRemoteReceipts, stageBuildCopy, ticketBrief, type SheetState } from './hubBuild';
+import { runRecheck, stopRecheck, isRechecking } from './hubRecheck';
+import { repairLimitOf } from './hubRepairLimit';
+import { approveBuild as approveBuildSheet, checkBaseForPlan, buildConsentNeeded, fixWithHubOffer, followBuild, newBuildRecord, openDraftPr as openBuildDraftPr, recordDiffSummary, recordRemoteReceipts, recoverBuild, settleBuild, stageBuildCopy, type BuildRecovery, ticketBrief, type SheetState } from './hubBuild';
 import { getTickets, linkTicketToJob } from './tickets';
 import { ensurePlanMap } from './hubPlanMap';
 import { attachToJob, attachmentRecords, briefAttached, recordOf, hasHeldFiles, mergeWithinLimits, releaseHeldFiles, removeHeldFile, type AttachedFile } from './hubJobFiles';
@@ -43,6 +45,12 @@ export interface StartBrief { ask?: string; acceptance?: string | readonly strin
   draftId?: string;
   /** v6.8.7.5 Gate 7 — "Fix with the Hub": the brief is this GitHub ticket, and the job is a code job on this repository. */
   ticket?: { ticketId: string; rootId: string };
+  /** v6.8.8.4 Gate C (C6) — one start for a repository job, whoever asks (a Work Queue ticket, the one box with "LocAI's
+   *  code" on, a New models card, TIA later): the registered root and, when there is one, the ticket. `ticket` above is the
+   *  same thing said the old way. */
+  repository?: { rootId: string; ticketId?: string };
+  /** v6.8.8.4 Gate E (E3): the model a repository job wires in ("Integrate with the Hub"). */
+  integrates?: { provider: string; model: string };
   /** v6.8.7.5 Gate 8 — TAI started it from your words: the job is marked, so it also shows on Today as a TAI job. */
   startedBy?: 'tai';
   /** v6.8.7.5 Gate 9 — files attached in the box (or carried from a Roundtable). Held on this Mac until Go. */
@@ -105,12 +113,14 @@ export function hubCommands(deps: HubEngineDeps) {
   /** A new job from a brief. With a Lead on the crew, planning starts; nothing runs until `go`. */
   function start(input: StartBrief): CommandResult & { jobId?: string; planning?: boolean } {
     /* Gate 7 — a ticket job is an ordinary job whose brief is the issue: title and body are the ask, its checklist the acceptance lines. */
-    const ticket = input.ticket ? getTickets().find(t => t.id === input.ticket!.ticketId) : undefined;
-    if (input.ticket) {
+    const repo = input.repository ?? (input.ticket ? { rootId: input.ticket.rootId, ticketId: input.ticket.ticketId } : undefined);
+    const ticket = repo?.ticketId ? getTickets().find(t => t.id === repo.ticketId) : undefined;
+    if (repo?.ticketId) {
       if (!ticket) return refuse('That ticket no longer exists.');
-      const offer = fixWithHubOffer([ticket], input.ticket.rootId);
+      const offer = fixWithHubOffer([ticket], repo.rootId);
       if (!offer.enabled) return refuse(offer.reason ?? 'This ticket cannot start a job.');
     }
+    if (repo && !/^[A-Za-z0-9._-]{1,120}$/.test(repo.rootId)) return refuse('That repository is not registered.');
     const brief: StartBrief = ticket ? { ...input, ...ticketBrief(ticket) } : input;
     const stored: HubBrief | undefined = brief.ask?.trim() ? makeBrief(brief.ask, brief.acceptance) : undefined;
     /* Gate 9 — attached files within the limits (a count and a size go on the brief, nothing else); the saved procedures'
@@ -131,16 +141,17 @@ export function hubCommands(deps: HubEngineDeps) {
     if (stored) job.brief = stored;
     if (brief.startedBy === 'tai') job.tai = { startedAt: Date.now() };
     if (brief.handoff) job.roundtableHandoff = brief.handoff;
-    job.roles = brief.roles ?? [];
-    if (ticket && input.ticket) {
-      /* In the remote lane every worker task is a remote gate, and a gate needs a member that may write. A read-only
-         checker cannot run one, so a ticket job's crew is the Lead and the members that write. */
-      job.roles = job.roles.filter(r => r.kind === 'lead' || r.canWrite);
-      /* The same state "Make contained code job" set by hand, on the ticket's repository; the copy is staged below, before planning. */
-      job.ticketIds = [ticket.id];
-      job.codeJob = { mode: 'fix', source: { kind: 'root', rootId: input.ticket.rootId }, staging: { startedAt: Date.now() } };
-      job.settings = { ...job.settings, output: 'job', maxRepairs: job.settings.maxRepairs || 2 };
-      job.build = newBuildRecord(ticket, input.ticket.rootId);
+    /* v6.8.8.4 Gate C (C7): a role's limit is never above the job's (a preset's $3 writer on a $2 job read as $3). */
+    job.roles = (brief.roles ?? []).map(r => (job.settings.jobCeilingUsd > 0 && (r.ceilingUsd ?? 0) > job.settings.jobCeilingUsd ? { ...r, ceilingUsd: job.settings.jobCeilingUsd } : r));
+    if (repo) {
+      /* A repository job's crew is the Lead and the members that write: every worker task ends in a checkpoint the CI Mac
+         (or a provider sandbox) checks, and a read-only checker cannot make one. */
+      job.roles = repositoryCrew(job.roles);
+      /* The same state "Make contained code job" set by hand, on the repository; the copy (its commit) is staged below. */
+      if (ticket) job.ticketIds = [ticket.id];
+      job.codeJob = { mode: 'fix', source: { kind: 'root', rootId: repo.rootId }, staging: { startedAt: Date.now() } };
+      job.settings = { ...job.settings, output: 'job', maxRepairs: repairLimitOf(job.settings) };
+      job.build = { ...newBuildRecord(ticket ?? null, repo.rootId, name), ...(input.integrates ? { integrates: { ...input.integrates } } : {}) };
     }
     if (files?.accepted.length) job.attachments = files.accepted.map(f => recordOf(f, brief.filesFrom ?? 'box', job.createdAt));
     setJobs(prev => draft ? prev.map(j => j.id === job.id ? job : j) : [...prev, job]);
@@ -148,12 +159,19 @@ export function hubCommands(deps: HubEngineDeps) {
     if (files?.accepted.length) holds.set(job.id, attachmentRecords(files.accepted, brief.filesFrom ?? 'box', job.createdAt)
       .then(records => attachToJob(hubThreadStore, job.id, files.accepted, brief.filesFrom ?? 'box', { records })).then(() => undefined));
     const canPlan = job.roles.some(r => r.kind === 'lead') || job.roles.length === 1;
-    if (ticket) {
-      linkTicketToJob(ticket.id, job.id);
-      /* Gate 7 corrective 2 — a ticket job stages its copy and reads its planning map, then WAITS: the brief is shown with one
-         button, "Plan · est $X", and planning starts only when it is pressed (hubCommands.plan). The one box keeps planning on Start. */
-      void stageBuildCopy(job.id).then(staged => { if (staged.ok) void ensurePlanMap(job.id); });
-      return { ok: true, jobId: job.id, planning: false, ...(canPlan ? {} : { reason: 'The job is saved as a draft. It needs a crew with a Lead before it can be planned.' }) };
+    if (repo) {
+      if (ticket) linkTicketToJob(ticket.id, job.id);
+      /* v6.8.8.4 Gate C (C6): a repository start plans on the same press as any other job (the estimate was shown first):
+         its copy is staged from the commit, the base is checked (the commit, the branch, what of the folder is left out;
+         a refusal says why, before anything is spent), its planning map is read, then the Lead plans. */
+      void stageBuildCopy(job.id).then(async staged => {
+        if (!staged.ok) return;
+        const base = await checkBaseForPlan(job.id);
+        if (!base.ok) return;
+        await ensurePlanMap(job.id);
+        if (canPlan) void planJob(deps, job.id);
+      });
+      return { ok: true, jobId: job.id, planning: canPlan, ...(canPlan ? {} : { reason: 'The job is saved as a draft. It needs a crew with a Lead before it can be planned.' }) };
     }
     if (canPlan) void planJob(deps, job.id);
     return { ok: true, jobId: job.id, planning: canPlan, ...(canPlan ? {} : { reason: 'The job is saved as a draft. It needs a crew with a Lead before it can be planned.' }) };
@@ -315,6 +333,8 @@ export function hubCommands(deps: HubEngineDeps) {
   function plan(jobId: string): CommandResult {
     if (!jobOf(jobId)) return refuse(GONE);
     if (isJobBusy(jobId)) return refuse('The job is already working.');
+    // v6.8.8.4 Gate C (C2): a repository job's Plan button tells the truth about its base first; nothing is spent if it refuses.
+    if (jobOf(jobId)?.build) { void checkBaseForPlan(jobId).then(b => { if (b.ok) void planJob(deps, jobId); }); return { ok: true }; }
     void planJob(deps, jobId);
     return { ok: true };
   }
@@ -397,6 +417,25 @@ export function hubCommands(deps: HubEngineDeps) {
   }
 
   /** Ask again for the draft pull request (its macOS dialog was refused, or LocAI was restarted before it opened). */
+  /* ── v6.8.8.4 session 5 (G1): reopening a repository job reads what the publisher holds (the grant, the pushed commit, its
+        CI run) and brings the job back to it; `continueBuild` is the offered next step. One grant, one push, no writer call. */
+  async function recover(jobId: string): Promise<CommandResult & { recovery?: BuildRecovery }> {
+    if (!jobOf(jobId)) return refuse(GONE);
+    if (isJobBusy(jobId) || isRechecking(jobId)) return { ok: true };   // working now: nothing to recover
+    const recovery = await recoverBuild(jobId);
+    return { ok: recovery.grant !== 'unread', ...(recovery.grant === 'unread' ? { reason: recovery.line } : {}), recovery };
+  }
+  async function continueBuild(jobId: string): Promise<CommandResult> {
+    if (!jobOf(jobId)) return refuse(GONE);
+    if (isJobBusy(jobId) || isRechecking(jobId)) return refuse('The job is still working.');
+    const r = await recoverBuild(jobId);
+    if (r.next === 'draft') { await settleBuild(jobId); return { ok: true }; }
+    if (r.next !== 'recheck' || !r.taskId) return refuse(r.line || 'There is nothing to continue.');
+    const taskId = r.taskId;
+    void runRecheck(jobId, async signal => { await recheckSavedOutput(deps, jobId, taskId, signal); await settleBuild(jobId); });
+    return { ok: true };
+  }
+
   async function openDraftPr(jobId: string): Promise<CommandResult & { url?: string }> {
     if (!jobOf(jobId)) return refuse(GONE);
     /* Read the launcher's receipts first: after a restart the job's record may be behind what was checked and pushed. */
@@ -439,7 +478,7 @@ export function hubCommands(deps: HubEngineDeps) {
   const unarchive = (jobId: string): CommandResult => (unarchiveJob(jobId) ? { ok: true } : refuse('This job is not archived.'));
 
   return { state, start, go, revise, reviseEstimate, say, askEstimate, answer, stop, reopen, accept, sendBack,
-    plan, savePlan, acceptOne, verifySaved, repairAgain, acceptAnyway, recheck, fixPlan, approveBuild, openDraftPr, reviseSetup, revisePlan, startOver, discardDraft, archive, unarchive,
+    plan, savePlan, acceptOne, verifySaved, repairAgain, acceptAnyway, recheck, fixPlan, approveBuild, openDraftPr, recover, continueBuild, reviseSetup, revisePlan, startOver, discardDraft, archive, unarchive,
     attach, removeAttachment, secondOpinionCost, secondOpinion, draftProcedure, keepProcedure, discardProcedure };
 }
 

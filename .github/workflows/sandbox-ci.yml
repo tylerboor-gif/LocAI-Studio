@@ -9,7 +9,8 @@ name: LocAI sandbox CI (self-hosted Mac, NOT release)
 on:
   workflow_dispatch:
   push:
-    branches: ['claude/**']
+    # v6.8.8.4 Gate C (C4): `locai/**` too — a Hub repository job's work-in-progress checkpoint on its own branch is checked here.
+    branches: ['claude/**', 'locai/**']
 permissions:
   contents: read
   actions: read   # v6.8.8.3 G5: read this workflow's own run history (the branch's last green run), nothing else

@@ -16,11 +16,11 @@ const C = { claim: undefined as never, evidence: 'production-mount' as const };
 const settle = () => new Promise(r => setTimeout(r, 15));
 const click = async (el: Element | null | undefined) => { assert.ok(el, 'element to click'); await act(async () => { el!.dispatchEvent(new domWindow.Event('click', { bubbles: true })); await settle(); }); };
 const ev = (s: TaiSessionV1, e: TaiSessionEvent) => reduceTaiSession(s, { ...e, epoch: s.epoch } as TaiSessionEvent);
-function conversation(): TaiSessionV1 {
-  let s: TaiSessionV1 = { ...newTaiSession({ sessionId: 'sheet-1', mode: 'qwen-text', at: 1 }), state: 'listening' } as TaiSessionV1;
+function conversation(seat = true): TaiSessionV1 {
+  let s: TaiSessionV1 = { ...newTaiSession({ sessionId: 'sheet-1', mode: seat ? 'qwen-text' : 'qwen-apple', at: 1 }), state: 'listening' } as TaiSessionV1;
   s = ev(s, { type: 'user.final', at: 2, turnId: 'u1', text: 'What is on my list today?', source: 'typed' } as TaiSessionEvent);
-  s = ev(s, { type: 'response.started', at: 3, responseId: 'r1', source: 'qwen-local' } as TaiSessionEvent);
-  s = ev(s, { type: 'response.route', at: 4, responseId: 'r1', route: { answeredBy: 'qwen', tier: 'rules', routeMs: 12 } } as TaiSessionEvent);
+  s = ev(s, { type: 'response.started', at: 3, responseId: 'r1', source: seat ? 'qwen-local' : 'qwen-apple' } as TaiSessionEvent);
+  s = ev(s, { type: 'response.route', at: 4, responseId: 'r1', route: { answeredBy: 'qwen', ...(seat ? { deepBrain: 'qwen' } : {}), tier: 'rules', routeMs: 12 } } as TaiSessionEvent);
   s = ev(s, { type: 'response.generated', at: 5, responseId: 'r1', text: 'Two things: the dentist and the rent.', cumulative: false } as TaiSessionEvent);
   s = ev(s, { type: 'response.completed', at: 6, responseId: 'r1', audible: false } as TaiSessionEvent);
   return { ...s, state: 'stopped' } as TaiSessionV1;
@@ -80,6 +80,10 @@ try {
     await click(fold);
     assert.equal(fold.getAttribute('aria-expanded'), 'true');
     assert.match(tai.querySelector('.ui-disclosure-body')?.textContent ?? '', /Rules → Qwen/, 'timings appear once opened');
+    // v6.8.8.4 B3: a deep turn with no recorded seat names no brain (production's deep seat always records one).
+    await act(async () => { root.render(<TaiTranscriptSheet record={null} session={conversation(false)} onClose={() => {}} />); await settle(); });
+    assert.doesNotMatch(document.querySelector('ol.tai-transcript > li:nth-child(2) .tai-turn-detail')?.textContent ?? '', /Qwen/, 'a hybrid deep turn with no seat recorded names no brain');
+    await mount();
   });
 
   await provesAsync({ ...C, id: 'v6874.export.menu_stays_next_to_its_button', sourceRef: 'ExportButton place(): trigger box → fixed coordinates converted to the sheet origin, flip, scroll/resize' }, async () => {

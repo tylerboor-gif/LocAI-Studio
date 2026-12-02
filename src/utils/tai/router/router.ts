@@ -182,7 +182,9 @@ export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?
   return async (text: string, context: TaiResponderContext, state: { appleReady: boolean; /** v6.8.7.3 D11: the desk's fact while the Desk Lab is live */ deskFact?: string; /** v6.8.7.5 Gate 8: the Hub's fact line */ hub?: { fact: string; jobs: boolean }; /** v6.8.8 close (F2): a follow-up's exchange */ exchange?: DecisionExchange | null }): Promise<RouteDecision> => {
     const t0 = now(), decisionId = `route-${t0.toString(36)}-${++seq}`;
     const finish = (d: Omit<RouteDecision, 'decisionId' | 'routeMs'>, extra: Record<string, unknown> = {}): RouteDecision => {
-      const out: RouteDecision = { decisionId, routeMs: now() - t0, ...d, ...(Number.isFinite(extra.decideMs) ? { decideMs: Math.round(Number(extra.decideMs)) } : {}) };
+      // v6.8.8.4 B7: the facts call's own time reaches the turn record (it was only in the decision record), so the
+      // check-up and the turns export can show whether it lengthens a turn's routing wait.
+      const out: RouteDecision = { decisionId, routeMs: now() - t0, ...d, ...(Number.isFinite(extra.decideMs) ? { decideMs: Math.round(Number(extra.decideMs)) } : {}), ...(Number.isFinite(extra.factsMs) ? { factsMs: Math.round(Number(extra.factsMs)) } : {}) };
       record({ id: decisionId, kind: 'route', at: t0, turnId: context.currentTurnId ?? null, routerVersion: ROUTER_VERSION, lessonsRev: learnedNow().lessons?.rev ?? 0,   // v6.8.8.2 D7
         inputs: { text, chars: text.length, appleReady: state.appleReady, ...(state.exchange ? { exchangeChars: state.exchange.said.length + state.exchange.reply.length } : {}) }, choice: out.answer, alternatives: ['apple', 'qwen'], tier: out.tier, reason: out.reason,
         typed: { intent: out.intent ?? null, fastLaneOk: out.fastLaneOk ?? null, needsFreshInformation: out.needsFreshInformation ?? null, reasoningDepth: out.reasoningDepth ?? null, needsFrontier: out.needsFrontier ?? null, aboutTy: out.aboutTy ?? null, request: out.request ?? null, ...(out.continuesTopic !== undefined ? { continuesTopic: out.continuesTopic } : {}), ...(out.intentFrom ? { intentFrom: out.intentFrom } : {}),
@@ -191,7 +193,7 @@ export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?
       return out;
     };
     // (1) Deterministic rules: explicit owner commands, then readiness.
-    if (/^\s*(ask|use)\s+qwen\b/i.test(text)) return finish({ answer: 'qwen', tier: 'rules', reason: 'Ty asked for Qwen.' });
+    if (/^\s*(ask|use)\s+qwen\b/i.test(text)) return finish({ answer: 'qwen', tier: 'rules', reason: 'Ty asked for the deep brain by name: Qwen answers.' });
     if (/^\s*(ask|use)\s+apple\b/i.test(text) && state.appleReady) return finish({ answer: 'apple', tier: 'rules', reason: 'Ty asked for Apple Intelligence.' });
     if (!state.appleReady) return finish({ answer: 'qwen', tier: 'keyword-fallback', intent: keywordIntent(text), reason: "Apple Intelligence is unavailable, so LocAI's keyword rules route this turn (fallback tier)." });
     // (1b) v6.8.6.3: recognized light turns skip the router model (Ty's pins and demotions still apply).
@@ -235,7 +237,7 @@ export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?
     // fast lane or a pin would say (a per-turn override read by the typed decision).
     const deep = t.request === 'deeper' || t.request === 'qwen';
     const answer: 'apple' | 'qwen' = deep ? 'qwen' : pin === 'qwen' || pin === 'deep' ? 'qwen' : pin === 'apple' ? 'apple' : fast.has(t.intent) && light ? 'apple' : 'qwen';
-    const reason = deep ? (t.request === 'qwen' ? 'Ty asked for Qwen (the typed decision read it): the deep seat answers, on Qwen.' : 'Ty asked her to think harder (the typed decision read it): the deep seat answers this turn.')
+    const reason = deep ? (t.request === 'qwen' ? 'Ty asked for the deep brain by name (the typed decision read it): Qwen answers.' : 'Ty asked her to think harder (the typed decision read it): the deep seat answers this turn.')
       : pin === 'deep' ? `${t.intent} is pinned to the deep seat${/^Sleep pass/.test(rules?.rules.find(x => x.intent === t.intent)?.reason ?? '') ? ' by the sleep pass (it learned this from your turns; Undo is at the orb)' : ''}.`
       : pin ? `Owner pinned ${t.intent} to ${pin}.`
       : answer === 'apple' ? `${t.intent} is in the fast lane and this turn is light.`

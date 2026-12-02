@@ -71,6 +71,10 @@ export async function speechPath(): Promise<'broker' | 'legacy' | 'Unknown'> {
 /** v6.8.5 Gate C: LocAI Voice's barge-in and ambient counters summed since LocAI started (kept by the launcher). */
 export interface RetainedVoiceStats { since: number | null; voiceRunning: boolean; bargeIn: Record<string, number>; ambient: Record<string, number>; bargeInByMode?: Record<string, Record<string, number>>; path?: 'legacy'; basis: string }
 export const speechRetainedStats = () => getJson<RetainedVoiceStats>('/tai/speech/retained-stats');
+/** v6.8.8.4 A1: LocAI Voice's turn event log over a time window, kept by the launcher (times and counts; no words or audio). */
+export type VoiceLogEvent = { seq: number; at: number; kind: string } & Record<string, string | number | boolean | null>;
+export interface VoiceLogReading { voiceRunning: boolean; events: VoiceLogEvent[]; kept?: number; dropped?: number; keptFrom?: number | null; path?: 'legacy'; basis: string }
+export const speechVoiceLog = (from: number, to: number) => getJson<VoiceLogReading>(`/tai/speech/voice-log?from=${Math.floor(from)}&to=${Math.ceil(to)}`);
 async function postJson<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
   const r = await fetchImpl(`/launcher${path}`, { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
   const out = await r.json().catch(() => ({}));

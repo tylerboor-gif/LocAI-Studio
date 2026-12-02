@@ -294,13 +294,14 @@ try {
 
   await provesAsync({ ...C, id: 'v688.a.web_pages_off_reads_nothing', sourceRef: 'analyst/packet.preparePacket (pagesOn false)' }, async () => {
     __resetDiscoveriesForTests(); await freshStore();
-    recordRawCatalog('gemini', ['gemini-4-neon']);
-    const d = pendingDiscoveries().find(x => x.model === 'gemini-4-neon')!;
+    // v6.8.8.4 Gate E (E2): a permanent unwired fixture id (a raw catalog id not yet known), not the real Neon a job integrates.
+    recordRawCatalog('gemini', ['gemini-4-unwired-fixture']);
+    const d = pendingDiscoveries().find(x => x.model === 'gemini-4-unwired-fixture')!;
     const w = fakeWeb(false); const q = fakeAsk(() => ({}));
     const run = await preparePacketFor(d, { ask: q.ask, web: w.web });
     assert.equal(run.state, 'web-off'); assert.match(run.text!, /Web pages are off/);
     assert.equal(w.reads.length, 0, 'nothing searched or read'); assert.equal(q.asked.length, 0, 'no model asked');
-    assert.ok(PACKET_FIELDS.every(f => packetFor('gemini', 'gemini-4-neon')!.facts[f].by !== 'tia'), 'no field written');
+    assert.ok(PACKET_FIELDS.every(f => packetFor('gemini', 'gemini-4-unwired-fixture')!.facts[f].by !== 'tia'), 'no field written');
   });
 
   // ── v6.8.8 close: Ty's gpt-6.2-sol packet (F6 to F9), built from the strings on his card ─────────────────────────────

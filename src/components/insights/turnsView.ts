@@ -2,7 +2,7 @@
 // Pure: nothing here reads the network or computes a verdict (verdicts come from insights/verdicts.ts).
 import type { TaiTurnRecord } from '../../utils/tai/telemetry/types';
 import type { ModelSawRecord } from '../../utils/knowing/modelSaw';
-import type { ContextManifest } from '../../utils/tai/sessionProtocol';
+import { hybridSeat, type ContextManifest } from '../../utils/tai/sessionProtocol';
 
 export const WHO_LABEL: Record<string, string> = { apple: 'Apple', qwen: 'Qwen', 'apple-then-qwen': 'Apple then Qwen', cloud: 'TAI Cloud', none: 'Rules only' };
 /** v6.8.8.2 Gate B (B6): a deep turn names who sat in the deep seat: the private cloud, or Qwen. */
@@ -14,8 +14,13 @@ export const whoLabel = (r: TaiTurnRecord) => {
   if (deep === 'apple' && r.answeredBy === 'apple-then-qwen') return 'Apple, then Apple on device (deep seat)';
   if (deep === 'pcc' && r.answeredBy === 'qwen') return 'Private cloud';
   if (deep === 'pcc' && r.answeredBy === 'apple-then-qwen') return 'Apple then private cloud';
+  // v6.8.8.4 B3: a hybrid deep turn with no seat recorded (it ended before the seat reported) names no brain.
+  if (!deep && (r.answeredBy === 'qwen' || r.answeredBy === 'apple-then-qwen') && r.mode !== 'qwen-local' && r.mode !== 'qwen-text') return r.answeredBy === 'qwen' ? 'Deep brain (not recorded)' : 'Apple, then the deep brain (not recorded)';
   return WHO_LABEL[r.answeredBy] ?? 'Not recorded';
 };
+/** v6.8.8.4 B3: a count over many turns by who answered (a tile, a chart key), not one record: the deep seat's turns are
+ *  "Deep brain", whoever sat in it on each. */
+export const whoAggregateLabel = (answeredBy: string) => answeredBy === 'qwen' ? 'Deep brain' : answeredBy === 'apple-then-qwen' ? 'Apple then the deep brain' : WHO_LABEL[answeredBy] ?? answeredBy;
 const TIER_LABEL: Record<string, string> = { rules: 'Rules', 'apple-model': "Apple's decision", 'keyword-fallback': 'Keyword fallback' };
 export const WEB_LABEL = 'Looked up on the web';
 
@@ -64,8 +69,9 @@ export function slowStage(segs: StageSegment[], firstWordsWord: string): StageSe
 }
 export const seconds = (ms: number | null) => (ms == null ? 'not recorded' : ms < 1000 ? `${Math.max(0, Math.round(ms))} ms` : `${(ms / 1000).toFixed(1)} s`);
 
-export const MODE_LABEL: Record<string, string> = { 'qwen-apple': "Qwen with Apple's help", 'qwen-local': 'Qwen on its own', 'apple-local': 'Apple on its own', 'apple-intelligence': 'Apple on its own', text: 'Typed chat', 'qwen-text': 'Qwen, typed', macgpt: 'TAI Cloud', 'xai-realtime': 'Cloud voice', 'gemini-live-free': 'Cloud voice', 'gemini-live-paid': 'Cloud voice', fixture: 'Test voice' };
-export const modeLabel = (m: string) => MODE_LABEL[m] ?? m;
+/** v6.8.8.4 A5: the hybrid follows its deep seat: "Qwen with Apple's help" only while Qwen sits in it. */
+export const MODE_LABEL: Record<string, string> = { 'qwen-local': 'Qwen on its own', 'apple-local': 'Apple on its own', 'apple-intelligence': 'Apple on its own', text: 'Typed chat', 'qwen-text': 'Qwen, typed', macgpt: 'TAI Cloud', 'xai-realtime': 'Cloud voice', 'gemini-live-free': 'Cloud voice', 'gemini-live-paid': 'Cloud voice', fixture: 'Test voice' };
+export const modeLabel = (m: string) => m === 'qwen-apple' ? (hybridSeat() === 'qwen' ? "Qwen with Apple's help" : "Apple with the private cloud") : MODE_LABEL[m] ?? m;
 
 export type ModelFilter = 'all' | 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'private-cloud';
 export type RouteFilter = 'all' | 'rules' | 'apple-model' | 'keyword-fallback' | 'web';

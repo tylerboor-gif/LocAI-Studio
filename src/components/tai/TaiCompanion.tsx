@@ -30,7 +30,7 @@ import { subscribeTestLabEvents, recentTestLabEvents, type StampedTestLabEvent, 
 import { TAI_CLUSTERS, buildTaiGraph, clusterForDestination, taiRuntimeVisual, withScribing, type TaiQuality, type TaiReaction } from './taiModel';
 import type { TaiScene, TaiStats, TaiHover } from './taiScene';
 import { TaiImageDrop, type TaiImageDropProps } from './TaiImageDrop';
-import { MiniConversation, useMiniConversation } from './TaiMiniConversation';
+import { MiniConversation, MiniPreview, useFreshPreview, useMiniConversation } from './TaiMiniConversation';
 import { OPEN_MINI_COMPOSER, setMiniConversationOpen } from './deliveryBus';
 import { useTaiConversationParts, type TaiConversationProps } from './TaiConversation';
 import { horizon, HORIZON_DEFAULTS, lookMorph, sameAppearance, sanitizeTaiAppearance, type HorizonSettings, type HorizonVisionKind, type HorizonVisionStage, type TaiAppearance, type TaiQualityChoice } from './horizon/horizonBus';
@@ -177,6 +177,8 @@ export interface TaiCompanionProps {
   /** v6.8.8 U1: one line for what TIA is doing now (host-built from her job board: a Hub job, a job of her own, a lookup).
    *  Shown in the status spot whenever no Hands simulation is running. */
   doing?: ReactNode;
+  /** v6.8.8.4 A5: the browser task's step line ("Reading · step 3"), built by the host, for Mini's glass pill. */
+  browserStep?: string | null;
   /** v6.8.7.1 D4: the live view of TIA's work in LocAI Browser, built by the host (no native imports here). */
   liveView?: ReactNode;
   /** v6.8.5.3 Gate A — the page that presents the full stage (Test Lab) is visible. Default true. */
@@ -238,7 +240,7 @@ export function micStartLine(s: TaiConversationProps['session'] | undefined, hos
   return !one ? null : one.length > MIC_START_LINE_MAX ? `${one.slice(0, MIC_START_LINE_MAX - 1).trimEnd()}…` : one;
 }
 
-export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageVisible = true, stageHost, selected, onOpenCompanion, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, workingMode, setup, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey, micStartError }: TaiCompanionProps) {
+export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, liveView, active, stageVisible = true, stageHost, selected, onOpenCompanion, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, workingMode, setup, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey, micStartError }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   const [mode, setModeState] = useState<TaiMode>(session.mode);
   const look = useSyncExternalStore(subscribeLook, getLook, getLook);
@@ -305,7 +307,7 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
      stage keeps its composer space (no geometry change) and the composer is mounted only here. Until the first placement
      the dock is transparent rather than visibility:hidden, so the composer's autofocus lands in it. */
   const [whisper, setWhisper] = useState(false), [heldHeight, setHeldHeight] = useState(0);
-  const [whisperPos, setWhisperPos] = useState<{ left: number; top: number; width: number } | null>(null);
+  const [whisperPos, setWhisperPos] = useState<{ left: number; top: number; width: number; side: 'left' | 'right' | 'above' | 'below' } | null>(null);
   const summonPointer = useRef<{ x: number; y: number; moved: number; cancelled: boolean } | null>(null);
   const summonRef = useRef<HTMLButtonElement | null>(null), whisperRef = useRef<HTMLDivElement | null>(null);
   const placedRoute = useRef<string | undefined>(routeKey);
@@ -316,8 +318,21 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
     setHeldHeight(box?.offsetHeight ?? 0); setWhisper(true);
   }, [host]);
   const closeWhisper = useCallback(() => { setWhisper(false); setMiniConversationOpen(false); requestAnimationFrame(() => summonRef.current?.focus({ preventScroll: true })); }, []);
-  /* v6.8.8.2 U4: the bubble asks for the composer; the conversation grows out of it (MiniConversation, inside it). */
+  /* v6.8.8.2 U4: the preview asks for the composer; the conversation grows out of it (MiniConversation, inside it). */
   const convoOpen = useMiniConversation();
+  // v6.8.8.4 Gate B (5): the transcript preview is the top of the composer's own stack, placed with it (never from the orb).
+  /* v6.8.8.4 A5 (Ty, Checkpoint 1: "The glass transcript pill has been removed from mini-TIA (not fixed), please add back
+     and apply original fix requested to stay with the composer."). Cause: Gate B moved the preview into the composer's
+     slot as bare text (no glass of its own) and hid it while the composer was open. The pill is back as it looked and
+     behaved (the glass, 260 px, Ty's line, hers and her action line with the browser task's step; shown until 8 s after the
+     last change and all the while she speaks; hidden once the conversation is open; pressing it opens the conversation in
+     the composer), and it is the top of the composer's own stack: one element placed beside the orb, the pill above the
+     composer when both show, so the two move together and never overlap. Nothing is placed from the orb each frame. */
+  const previewAction: ReactNode = (hands && ['preparing', 'observing', 'planning', 'acting', 'verifying'].includes(hands.state) ? `Simulation · ${hands.state}` : null)
+    ?? (typeof doing === 'string' && doing ? doing : null) ?? browserStep ?? (typeof doing === 'string' ? null : doing ?? null);
+  const preview = useFreshPreview(conversation?.session, previewAction);
+  const previewOpen = canWhisper && !convoOpen && !!preview;
+  const stackOpen = whisperOpen || previewOpen;
   useEffect(() => {
     if (!canWhisper) return;
     const open = () => openWhisper();
@@ -331,7 +346,7 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
     return () => window.removeEventListener('keydown', onKey);
   }, [canWhisper, whisper, openWhisper, closeWhisper]);
   useLayoutEffect(() => {
-    if (!whisperOpen) return;
+    if (!stackOpen) return;
     const place = () => {
       const dock = dockRef.current?.closest<HTMLElement>('.tai-dock'), pop = whisperRef.current;
       if (!dock || !pop) return;
@@ -339,11 +354,11 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
       const width = Math.min(440, vw - m * 2), h = pop.offsetHeight || 120;
       const clampX = (x: number) => Math.max(m, Math.min(x, vw - width - m)), clampY = (y: number) => Math.max(m, Math.min(y, vh - h - m));
       // Beside the orb when there is room, else above it, else below: always inside the viewport.
-      const next = d.left - gap - width >= m ? { left: d.left - gap - width, top: clampY(d.bottom - h) }
-        : d.right + gap + width <= vw - m ? { left: d.right + gap, top: clampY(d.bottom - h) }
-        : d.top - gap - h >= m ? { left: clampX(d.left + d.width / 2 - width / 2), top: d.top - gap - h }
-        : { left: clampX(d.left + d.width / 2 - width / 2), top: clampY(d.bottom + gap) };
-      setWhisperPos(p => p && p.left === next.left && p.top === next.top && p.width === width ? p : { ...next, width });
+      const next = d.left - gap - width >= m ? { left: d.left - gap - width, top: clampY(d.bottom - h), side: 'left' as const }
+        : d.right + gap + width <= vw - m ? { left: d.right + gap, top: clampY(d.bottom - h), side: 'right' as const }
+        : d.top - gap - h >= m ? { left: clampX(d.left + d.width / 2 - width / 2), top: d.top - gap - h, side: 'above' as const }
+        : { left: clampX(d.left + d.width / 2 - width / 2), top: clampY(d.bottom + gap), side: 'below' as const };
+      setWhisperPos(p => p && p.left === next.left && p.top === next.top && p.width === width && p.side === next.side ? p : { ...next, width });
     };
     place();
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
@@ -362,7 +377,7 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
     };
     if (routeKey !== placedRoute.current) { placedRoute.current = routeKey; if (typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(settle); else settle(); }
     return () => { ro?.disconnect(); window.removeEventListener('resize', place); if (raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf); };
-  }, [whisperOpen, routeKey, dockEl]);
+  }, [stackOpen, routeKey, dockEl]);
 
   // Placing the Mini moves the composer without resizing it, which ResizeObserver cannot see: tell the Surface Field's void
   // (surface/useSurfaceVoid SURFACE_LAYOUT_EVENT) so the deformation follows the opening, not where it was first mounted.
@@ -825,21 +840,24 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
           {/* v6.8.5.3 Gate P — the Mini is a drop target too, and its composer's "+" reaches this same picker. */}
           {conversation ? (imageDraft ? <TaiImageDrop {...imageDraft} enabled={active && mode === 'minimized'}>{summon}</TaiImageDrop> : summon)
             : <div className="tai-dock-orb" ref={dockAt} data-tai-look-shape={lookShape}>{fallback && <StaticNet size={132} />}</div>}
-          {whisperOpen && conversation && (
-            <div ref={whisperRef} className="tai-whisper" role="dialog" aria-label="Talk to TIA" data-tai-whisper
+          {stackOpen && conversation && (
+            <div ref={whisperRef} className={`tai-whisper${whisperOpen ? '' : ' is-preview'}`} data-tai-whisper data-tai-mini-stack={whisperOpen ? 'composer' : 'preview'} data-side={whisperPos?.side}
+              {...(whisperOpen ? { role: 'dialog', 'aria-label': 'Talk to TIA' } : {})}
               style={whisperPos ? { left: whisperPos.left, top: whisperPos.top, width: whisperPos.width } : { opacity: 0, pointerEvents: 'none' }}
               onKeyDownCapture={e => {
+                if (!whisperOpen) return;
                 // React portals keep their logical parent. Let the deliberate menu consume its own Escape first.
                 const target=e.target as HTMLElement;
                 if(typeof target?.closest==='function'&&target.closest('[data-tai-voice-popup], [data-composer-destination-popup]'))return;
                 if (e.key === 'Escape' && !e.currentTarget.querySelector('#tl-commands')) { e.preventDefault(); e.stopPropagation(); closeWhisper(); }
               }}>
-              {convoOpen && <MiniConversation session={conversation.session} action={working ? `Simulation · ${hands!.state}` : doing ?? null} liveView={liveView} />}
-              {conversation.renderComposer ? conversation.renderComposer('mini', { autoFocus: true }) : conversation.composer}
+              {previewOpen && preview && <MiniPreview lines={preview} onOpen={() => { setMiniConversationOpen(true); openWhisper(); }} />}
+              {whisperOpen && convoOpen && <MiniConversation session={conversation.session} action={working ? `Simulation · ${hands!.state}` : doing ?? null} liveView={liveView} />}
+              {whisperOpen && (conversation.renderComposer ? conversation.renderComposer('mini', { autoFocus: true }) : conversation.composer)}
             </div>
           )}
-          {/* v6.8.8.2 E2 (Ty, 11-25): her action line (a simulation, a job, a lookup) is in Mini TIA's bubble now (TaiDelivery),
-              not floating text of its own under the orb. */}
+          {/* v6.8.8.4 Gate B (5): her action line (a simulation, a job, a lookup) is in the composer stack's preview, placed
+              with the composer, not floating text of its own under the orb. */}
           {fallback && <span className="tai-dock-status" role="status">Still network · 3D unavailable</span>}
           {conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && conversation.session.mode !== 'text' && (
             <span className="tai-dock-live" role="status" data-tai-dock-live>

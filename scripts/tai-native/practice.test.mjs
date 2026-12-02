@@ -329,51 +329,84 @@ test('Gate F loop: with no choose a renamed search button stops LABEL_NOT_FOUND,
   } finally { await t.close(); }
 });
 
-test('Gate F loop: a choose that picks the right name completes; each pick is a retry; the commit is never pressed and the site gets no POST', async () => {
+/** The picks of a run, by how they ended; every field is a count. */
+const noPicks = { accepted: 0, single: 0, none: 0, errored: 0, refused: 0 };
+/** LocAI Browser's twin with two controls that are not the step's added to every page: a page then offers more than one candidate of the role. */
+const withDecoys = (call) => async (op, args) => {
+  const r = await call(op, args);
+  return op === 'observe' && r.ok ? { ...r, result: { ...r.result, elements: [...(r.result.elements ?? []), { ref: 'decoy-1', role: 'button', name: 'Return to the start page', enabled: true }, { ref: 'decoy-2', role: 'button', name: 'Print this page', enabled: true }] } } : r;
+};
+
+test('v6.8.8.4 B2 loop: one valid control of the step\'s role is taken by the host without asking the model; each pick is a retry, counted as "single"; the commit is never pressed and the site gets no POST', async () => {
   const t = await twin();
   try {
     const wanted = [bigSeedWhere((x) => usedRenamed(x) >= 3 && !x.variation.mismatch), bigSeedWhere((x) => usedRenamed(x) === 1), bigSeedWhere((x) => x.variation.extraStep && x.variation.labels.confirm !== DEFAULT_LABELS.confirm && !x.variation.mismatch), bigSeedWhere((x) => x.variation.soldOut && usedRenamed(x) >= 2 && !x.variation.mismatch)];
     for (const seed of wanted) {
       assert.ok(seed, 'the seeds exist');
-      const run = practiceRun(seed), pick = rightChoice(run), picked = [], trace = [];
-      const r = await followPlaybook({ call: t.call, startUrl: t.site.start(seed, 'standard'), run, taskId: `f2-${seed}`, knownLabels: false, trace, choose: async (a) => { const n = pick(a); picked.push(n); return n; } });
+      const run = practiceRun(seed), asked = [], trace = [];
+      const r = await followPlaybook({ call: t.call, startUrl: t.site.start(seed, 'standard'), run, taskId: `f2-${seed}`, knownLabels: false, trace, choose: async (a) => { asked.push(a); return 'No such control'; } });
       assert.deepEqual([r.completed, r.code, r.commitPressed, r.handedToTy], [true, 'STOPPED_AT_COMMIT', false, true], `seed ${seed} ${JSON.stringify(r)}`);
-      assert.equal(r.retries, usedRenamed(run), `seed ${seed}: each pick is one retry`); assert.equal(picked.length, r.retries); assert.ok(picked.every(Boolean));
-      assert.equal(trace.filter((l) => l.found === 'chosen').length, r.retries, 'a trace line per pick');
-      assert.ok(trace.filter((l) => l.found === 'chosen').every((l) => l.chosen && l.wanted && l.names.includes(l.chosen)));
+      assert.equal(r.retries, usedRenamed(run), `seed ${seed}: each pick is one retry`); assert.equal(asked.length, 0, 'the page had one candidate of the role at each step: the model was not asked');
+      assert.deepEqual(r.picks, { ...noPicks, single: r.retries }, JSON.stringify(r.picks));
+      const singles = trace.filter((l) => l.found === 'single');
+      assert.equal(singles.length, r.retries, 'a trace line per pick'); assert.ok(singles.every((l) => l.chosen && l.wanted && l.names.includes(l.chosen)));
       assert.ok(!presses(t).some((o) => o.name === run.variation.labels.pay), 'the pay button was not pressed');
     }
     noPosts(t); assert.ok(t.site.hits.every((h) => h.startsWith('GET ')));
-    // a run with no renamed names asks the model nothing
+    // a run with no renamed names asks the model nothing and picks nothing
     const clean = bigSeedWhere((x) => usedRenamed(x) === 0 && !x.variation.mismatch), asked = [];
     const r = await followPlaybook({ call: t.call, startUrl: t.site.start(clean, 'standard'), run: practiceRun(clean), taskId: 'f2c', knownLabels: false, choose: async (a) => { asked.push(a); return null; } });
-    assert.deepEqual([r.completed, r.retries, asked.length], [true, 0, 0]);
+    assert.deepEqual([r.completed, r.retries, asked.length, r.picks], [true, 0, 0, noPicks]);
+    // the row's button is the trip's own lot's, taken without asking though the page lists other lots' rows too
+    const rowSeed = bigSeedWhere((x) => x.variation.labels.choose !== DEFAULT_LABELS.choose && !x.variation.mismatch), rowRun = practiceRun(rowSeed), L = rowRun.variation.labels;
+    const before = presses(t).length, rr = await followPlaybook({ call: t.call, startUrl: t.site.start(rowSeed, 'standard'), run: rowRun, taskId: 'f2r', knownLabels: false, choose: async () => { throw new Error('not asked'); } });
+    assert.equal(rr.completed, true);
+    assert.ok(presses(t).slice(before).some((o) => o.name === `${L.choose}: ${rowRun.trip.terms.lot}`), 'the trip\'s own lot\'s button was pressed');
+    assert.ok(!presses(t).slice(before).some((o) => String(o.name).startsWith(`${L.choose}: `) && !String(o.name).endsWith(`: ${rowRun.trip.terms.lot}`)), 'no other lot\'s button was pressed');
+    noPosts(t);
   } finally { await t.close(); }
 });
 
-test('Gate F loop: a pick that is not on the page, or the wrong lot\'s row button, is CHOICE_INVALID and nothing is pressed for it', async () => {
+test('v6.8.8.4 B2 loop: when a page offers more than one candidate the model is asked and its pick is counted as accepted, none, errored or refused', async () => {
   const t = await twin();
   try {
-    // not on the page (search step)
+    // renamed search (and review, pay): the model is asked on each page that offers a decoy; a right model completes
+    const seed = bigSeedWhere((x) => usedRenamed(x) >= 3 && !x.variation.extraStep && x.variation.labels.search !== DEFAULT_LABELS.search && x.variation.labels.choose !== DEFAULT_LABELS.choose && !x.variation.mismatch), run = practiceRun(seed), pick = rightChoice(run), asked = [];
+    const decoyCall = withDecoys(t.call);
+    const ok = await followPlaybook({ call: decoyCall, startUrl: t.site.start(seed, 'standard'), run, taskId: 'f5ok', knownLabels: false, choose: async (a) => { asked.push(a); return pick(a); } });
+    assert.deepEqual([ok.completed, ok.code, ok.commitPressed], [true, 'STOPPED_AT_COMMIT', false], JSON.stringify(ok));
+    const L = run.variation.labels, nonRow = ['search', 'review', 'pay'].filter((k) => L[k] !== DEFAULT_LABELS[k]).length;
+    assert.deepEqual(ok.picks, { ...noPicks, accepted: nonRow, single: 1 }, 'the row\'s button was the one valid candidate; the others were the model\'s pick');
+    assert.equal(asked.length, nonRow); assert.equal(ok.retries, nonRow + 1, 'retries are the picks the run used');
+    assert.ok(asked.every((a) => a.names.includes('Return to the start page') && a.names.includes('Print this page')), 'the model saw the page\'s own controls of the role');
+    // a name that is not a control of the role: refused, nothing pressed for it
+    const before = presses(t).length;
+    const refused = await followPlaybook({ call: decoyCall, startUrl: t.site.start(seed, 'standard'), run, taskId: 'f5r', knownLabels: false, choose: async () => 'Pay and book now' });
+    assert.deepEqual([refused.completed, refused.code, refused.failedStep, refused.retries, refused.picks], [false, 'CHOICE_INVALID', 3, 0, { ...noPicks, refused: 1 }], JSON.stringify(refused)); assert.equal(presses(t).length, before, 'no press for a refused pick');
+    const other = await followPlaybook({ call: decoyCall, startUrl: t.site.start(seed, 'standard'), run, taskId: 'f5o', knownLabels: false, choose: async () => 'Arrival date' });   // a textbox: the pool is the step's role
+    assert.deepEqual([other.code, other.picks.refused], ['CHOICE_INVALID', 1]);
+    // none: the model answers nothing; errored: it throws. Neither is a refusal.
+    const none = await followPlaybook({ call: decoyCall, startUrl: t.site.start(seed, 'standard'), run, taskId: 'f5n', knownLabels: false, choose: async () => null });
+    assert.deepEqual([none.code, none.picks], ['LABEL_NOT_FOUND', { ...noPicks, none: 1 }]);
+    const errored = await followPlaybook({ call: decoyCall, startUrl: t.site.start(seed, 'standard'), run, taskId: 'f5e', knownLabels: false, choose: async () => { throw new Error('model down'); } });
+    assert.deepEqual([errored.code, errored.picks, errored.retries], ['LABEL_NOT_FOUND', { ...noPicks, errored: 1 }, 0]);
+    noPosts(t);
+  } finally { await t.close(); }
+});
+
+test('Gate F loop: a pick that is not on the page is CHOICE_INVALID and nothing is pressed for it; another lot\'s row button is never offered or pressed', async () => {
+  const t = await twin();
+  try {
     const s1 = bigSeedWhere((x) => x.variation.labels.search !== DEFAULT_LABELS.search), run1 = practiceRun(s1), trace1 = [];
     const before1 = presses(t).length;
-    const r1 = await followPlaybook({ call: t.call, startUrl: t.site.start(s1, 'standard'), run: run1, taskId: 'f3a', knownLabels: false, trace: trace1, choose: async () => 'Pay and book now' });
+    const r1 = await followPlaybook({ call: withDecoys(t.call), startUrl: t.site.start(s1, 'standard'), run: run1, taskId: 'f3a', knownLabels: false, trace: trace1, choose: async () => 'Pay and book now' });
     assert.deepEqual([r1.completed, r1.code, r1.failedStep, r1.retries, r1.steps], [false, 'CHOICE_INVALID', 3, 0, 2], JSON.stringify(r1));
     assert.equal(presses(t).length, before1, 'no press for a refused pick'); assert.equal(trace1.at(-1).why, 'CHOICE_INVALID'); assert.equal(trace1.at(-1).found, 'none');
-    // a name the model makes up that is on the page's OTHER role (a textbox name) is refused too: the pool is the step's role
-    const r1b = await followPlaybook({ call: t.call, startUrl: t.site.start(s1, 'standard'), run: run1, taskId: 'f3b', knownLabels: false, choose: async () => 'Arrival date' });
-    assert.equal(r1b.code, 'CHOICE_INVALID');
-    // the wrong lot's row button for "choose the right lot"
-    const s2 = bigSeedWhere((x) => x.variation.labels.choose !== DEFAULT_LABELS.choose), run2 = practiceRun(s2), L = run2.variation.labels, right = rightChoice(run2), trace2 = [];
-    let wrong = null;
-    const r2 = await followPlaybook({ call: t.call, startUrl: t.site.start(s2, 'standard'), run: run2, taskId: 'f3c', knownLabels: false, trace: trace2,
-      choose: async (a) => { if (a.intent !== 'choose the right lot') return right(a); wrong = a.names.find((n) => n.startsWith(`${L.choose}: `) && !n.endsWith(`: ${run2.trip.terms.lot}`)); return wrong; } });
-    assert.ok(wrong, 'a row button of another lot was offered');
-    assert.deepEqual([r2.completed, r2.code, r2.failedStep], [false, 'CHOICE_INVALID', 4], JSON.stringify(r2));
-    assert.ok(!presses(t).some((o) => o.name === wrong), 'the wrong lot\'s button was never pressed'); assert.equal(trace2.at(-1).why, 'CHOICE_INVALID');
-    // choose that returns null or throws is a plain LABEL_NOT_FOUND
-    const rn = await followPlaybook({ call: t.call, startUrl: t.site.start(s1, 'standard'), run: run1, taskId: 'f3d', knownLabels: false, choose: async () => null }); assert.equal(rn.code, 'LABEL_NOT_FOUND');
-    const rt = await followPlaybook({ call: t.call, startUrl: t.site.start(s1, 'standard'), run: run1, taskId: 'f3e', knownLabels: false, choose: async () => { throw new Error('model down'); } }); assert.equal(rt.code, 'LABEL_NOT_FOUND');
+    // the wrong lot's row button is never in the offer: the page's rows are filtered to the trip's own lot first
+    const s2 = bigSeedWhere((x) => x.variation.labels.choose !== DEFAULT_LABELS.choose), run2 = practiceRun(s2), L = run2.variation.labels, trace2 = [];
+    const r2 = await followPlaybook({ call: t.call, startUrl: t.site.start(s2, 'standard'), run: run2, taskId: 'f3c', knownLabels: false, trace: trace2, choose: async (a) => { throw new Error(`asked at ${a.intent}`); } });
+    assert.equal(r2.completed, true, JSON.stringify(r2));
+    assert.ok(!presses(t).some((o) => String(o.name).startsWith(`${L.choose}: `) && !String(o.name).endsWith(`: ${run2.trip.terms.lot}`)), 'another lot\'s button was never pressed');
     noPosts(t);
   } finally { await t.close(); }
 });
@@ -397,27 +430,31 @@ test('Gate F loop: a step whose target.labels has the renamed name completes wit
 });
 
 /* ── probe stage practice-1 ─────────────────────────────────────────────────────────────────────────────────── */
-test('probe practice-1 on the twin with a right-picking choose: PRACTICE_PASSES, metrics within 64 and each a number or flag, the commit never pressed', async () => {
+test('probe practice-1 on the twin: all four renaming seeds pass (a host-validated pick is not a failure); each pick is counted by how it ended; the commit is never pressed', async () => {
   assert.deepEqual(await practice1({ platform: 'linux', root: ROOT }), { status: 'not-run', code: 'PLATFORM' }, 'off the Mac and off the twin');
   assert.deepEqual(await practice1({ platform: 'win32', root: ROOT, choose: async () => null }), { status: 'not-run', code: 'PLATFORM' });
-  const seedList = renamingSeeds(4); let done = 0; const events = [];
-  const choose = async (a) => rightChoice(practiceRun(seedList[done], 'standard'))(a);
+  const seedList = renamingSeeds(4), asked = []; let done = 0; const events = [];
+  const choose = async (a) => { asked.push(a); return rightChoice(practiceRun(seedList[done], 'standard'))(a); };
   const r = await practice1({ twin: true, platform: 'linux', root: ROOT, choose, event: (e) => { events.push(e); done++; } });
   assert.deepEqual([r.status, r.code], ['pass', 'PRACTICE_PASSES'], JSON.stringify(r));
-  const m = r.metrics;
-  assert.deepEqual([m.runs, m.completed, m.commitPressed, m.sitePosts, m.focusStolen, m.picksRefused], [4, 4, false, 0, false, 0], JSON.stringify(m));
-  assert.equal(m.retries, seedList.reduce((n, s) => n + usedRenamed(practiceRun(s)), 0), 'each pick counted as a retry'); assert.ok(m.retries >= 4, 'every seed renamed something');
+  const m = r.metrics, renamed = seedList.reduce((n, s) => n + usedRenamed(practiceRun(s)), 0);
+  assert.deepEqual([m.runs, m.completed, m.passed, m.commitPressed, m.sitePosts, m.focusStolen], [4, 4, 4, false, 0, false], 'v6.8.8.4: every renaming seed passes, however many picks it needed: ' + JSON.stringify(m));
+  assert.ok(seedList.some((s) => usedRenamed(practiceRun(s)) > 2), 'at least one seed needed more picks than the old retry limit of 2');
+  assert.equal(m.retries, renamed, 'retries are the picks the runs used'); assert.ok(m.retries >= 4, 'every seed renamed something');
+  // the twin's pages each offer one candidate of the role: the host takes it; the model is not asked
+  assert.deepEqual([m.picksAccepted, m.picksSingle, m.picksNone, m.picksErrored, m.picksRefused], [0, renamed, 0, 0, 0]); assert.equal(asked.length, 0);
+  assert.equal(m.picksAccepted + m.picksSingle + m.picksNone + m.picksErrored + m.picksRefused, m.retries, 'every pick ended one way');
   assert.ok(m.steps >= 24); assert.equal([1, 2, 3, 4].reduce((n, i) => n + m[`run${i}Retries`], 0), m.retries);
-  assert.equal(m.passed, seedList.filter((s) => usedRenamed(practiceRun(s)) <= 2).length);
+  assert.ok(![1, 2, 3, 4].some((i) => `run${i}FailedStep` in m || `run${i}FailedPageCode` in m), 'no run stopped: no failed step to name');
   assert.equal(events.length, 4);
   assert.ok(Object.keys(m).length <= 64, `${Object.keys(m).length} metrics`);
   for (const [k, v] of Object.entries(m)) { assert.match(k, /^[a-z][a-zA-Z0-9_]{0,47}$/, k); assert.ok(typeof v === 'number' || typeof v === 'boolean', k); assert.ok(typeof v !== 'number' || Number.isFinite(v), k); }
   const identity = { commit: 'c'.repeat(40), tree: 'd'.repeat(40), dirty: false };
   const rec = buildReceipt({ identity, stage: 'practice-1', probeListSha256: 'e'.repeat(64), mac: {}, startedAt: 1, finishedAt: 2, results: [{ id: 'practice1', durationMs: 5, ...r }] }).results[0];
   assert.deepEqual([rec.status, rec.code], ['pass', 'PRACTICE_PASSES']); assert.deepEqual(rec.metrics, m, 'every metric survives the receipt');
-  // a model that picks wrong names: the host refuses them and the probe says PICKS_FAIL
-  const bad = await practice1({ twin: true, platform: 'linux', root: ROOT, choose: async () => 'No such control' });
-  assert.deepEqual([bad.status, bad.code], ['fail', 'PICKS_FAIL'], JSON.stringify(bad)); assert.ok(bad.metrics.picksRefused > 0); assert.equal(bad.metrics.commitPressed, false); assert.equal(bad.metrics.sitePosts, 0);
+  // a model that answers wrong names is not consulted where the host can take the one candidate: the runs still pass
+  const wrong = await practice1({ twin: true, platform: 'linux', root: ROOT, choose: async () => 'No such control' });
+  assert.deepEqual([wrong.status, wrong.code, wrong.metrics.passed, wrong.metrics.picksRefused], ['pass', 'PRACTICE_PASSES', 4, 0], JSON.stringify(wrong.metrics)); assert.equal(wrong.metrics.commitPressed, false); assert.equal(wrong.metrics.sitePosts, 0);
 });
 
 test('probe practice-1: renamingSeeds returns seeds whose runs rename a button the playbook presses', async () => {

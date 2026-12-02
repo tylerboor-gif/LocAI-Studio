@@ -1,18 +1,14 @@
-// v6.8.8.2 Gate E UI notes U2–U5 (Ty, 11-25): the bubble opens Mini TIA's conversation (not the drawer); the ideas node is a
-// neuron of the stage network (bus: rev, published place); the hybrid card names its deep seat; the pill, bubble and drawer use
+// v6.8.8.2 Gate E UI notes U2–U5 (Ty, 11-25): the transcript preview (v6.8.8.4 B5: the top of the composer stack, was the orb's bubble) opens Mini TIA's conversation; the ideas node is a
+// neuron of the stage network (bus: rev, published place); the hybrid card names its deep seat; the pill, preview and drawer use
 // theme tokens. Real components for U4; the bus and modelConfig are pure; U2 is source-static. $0, no network.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { TaiDelivery } from '../../src/components/TaiDelivery';
-import { MiniConversation } from '../../src/components/tai/TaiMiniConversation';
-import { setIdeaNode, ideaNodeState, publishIdeaNode, ideaNodeAt, miniConversationOpen, setMiniConversationOpen, OPEN_MINI_COMPOSER, __resetDeliveryBusForTests } from '../../src/components/tai/deliveryBus';
-import { setAnalystBackingForTests, writeFinding, loadAnalyst } from '../../src/utils/tai/analyst/store';
-import { setSleepTransportForTests } from '../../src/utils/tai/sleep/client';
+import { MiniConversation, MiniPreview, useFreshPreview, PREVIEW_FADE_MS } from '../../src/components/tai/TaiMiniConversation';
+import { setIdeaNode, ideaNodeState, publishIdeaNode, ideaNodeAt, miniConversationOpen, setMiniConversationOpen, __resetDeliveryBusForTests } from '../../src/components/tai/deliveryBus';
 import { modelCardFor, MODEL_CARDS } from '../../src/utils/tai/modelConfig';
-import type { Finding } from '../../src/utils/tai/analyst/finding';
 import type { TaiSessionV1 } from '../../src/utils/tai/sessionProtocol';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
@@ -20,32 +16,36 @@ const C = { claim: 'v6882.gate_e' as never, evidence: ['production-mount', 'prod
 const settle = async (ms = 40) => { await act(async () => { await new Promise(r => setTimeout(r, ms)); }); };
 const session = (turns: Array<{ role: 'user' | 'assistant'; text: string }>, state = 'listening'): TaiSessionV1 => ({ sessionId: 'sess-1', state, mode: 'qwen-apple', activeResponseId: null,
   turns: turns.map((t, i) => t.role === 'user' ? { id: `u${i}`, role: 'user', text: t.text, source: 'typed' } : { id: `a${i}`, role: 'assistant', responseId: `r${i}`, generatedText: t.text, heardText: t.text, delivery: 'completed' }) } as unknown as TaiSessionV1);
-const idea = (): Finding => ({ id: 'f-1', subject: 'cleanup', kind: 'housekeeping', code: 'stale-branch', title: 'Three old branches can go.', summary: 'They were merged weeks ago.', evidence: [{ kind: 'commit', ref: 'abc' }], createdAt: 1, state: 'open', actions: ['dismiss'] } as unknown as Finding);
 
-await provesAsync({ ...C, id: 'v6882.u4.the_bubble_opens_the_composer_conversation_not_the_drawer', sourceRef: 'TaiDelivery.tsx bubble onClick; deliveryBus requestMiniComposer' }, async () => {
+await provesAsync({ ...C, id: 'v6884.b5.the_preview_in_the_composer_stack_opens_the_conversation_and_fades', sourceRef: 'TaiMiniConversation.tsx MiniPreview / useFreshPreview (v6.8.8.4 B5; was TaiDelivery\'s orb bubble); TaiCompanion mounts it in the composer stack (v6884-gate-b-preview.tsx)' }, async () => {
   __resetDeliveryBusForTests();
-  let saved: string | null = null;
-  setAnalystBackingForTests({ load: async () => saved, save: async t => { saved = t; } });
-  await loadAnalyst(); await writeFinding(idea());
-  setSleepTransportForTests(async () => new Response(JSON.stringify({ changes: [] })));
-  const widthWas = Object.getOwnPropertyDescriptor(window, 'innerWidth');
-  Object.defineProperty(window, 'innerWidth', { value: 1200, configurable: true });
-  const dock = document.createElement('div'); dock.setAttribute('data-tai-dock', ''); const orb = document.createElement('div'); orb.className = 'tai-dock-orb';
-  orb.getBoundingClientRect = () => ({ left: 100, top: 100, width: 60, height: 60, right: 160, bottom: 160, x: 100, y: 100, toJSON: () => ({}) }) as DOMRect;
-  dock.append(orb); document.body.append(dock);
+  // the fade shortened (the preview stays PREVIEW_FADE_MS after the last change while she is not speaking)
+  const realSetTimeout = globalThis.setTimeout;
+  (globalThis as { setTimeout: unknown }).setTimeout = ((f: () => void, ms?: number, ...a: unknown[]) => realSetTimeout(f, ms === PREVIEW_FADE_MS ? 60 : ms, ...a)) as typeof setTimeout;
+  let opened = 0;
+  function Probe({ s, action = null }: { s: TaiSessionV1; action?: string | null }) { const lines = useFreshPreview(s, action); return lines ? <MiniPreview lines={lines} onOpen={() => { opened++; setMiniConversationOpen(true); }} /> : <i data-gone />; }
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
-  let opened = 0; const onOpen = () => { opened++; }; window.addEventListener(OPEN_MINI_COMPOSER, onOpen);
-  await act(async () => root.render(<TaiDelivery session={session([{ role: 'user', text: 'Morning.' }, { role: 'assistant', text: 'Morning, Ty.' }])} firstReadMs={0} />));
-  await settle(80);
-  const bubble = document.querySelector<HTMLElement>('[data-tai-bubble]');
-  assert.ok(bubble, 'her bubble is beside the Mini orb');
-  await act(async () => bubble!.click());
-  assert.equal(miniConversationOpen(), true, 'the conversation is open'); assert.equal(opened, 1, 'the composer was asked to open (locai:tai-open-composer)');
-  assert.equal(document.querySelector('[data-tai-drawer]'), null, 'the drawer is not opened by the bubble');
-  window.removeEventListener(OPEN_MINI_COMPOSER, onOpen);
-  await act(async () => root.unmount()); host.remove(); dock.remove();
-  if (widthWas) Object.defineProperty(window, 'innerWidth', widthWas); else delete (window as unknown as Record<string, unknown>).innerWidth;
-  setSleepTransportForTests(null); setAnalystBackingForTests(null); __resetDeliveryBusForTests();
+  const talk = session([{ role: 'user', text: 'Morning.' }, { role: 'assistant', text: 'Morning, Ty.' }]);
+  try {
+    await act(async () => root.render(<Probe s={talk} />)); await settle(20);
+    const preview = host.querySelector<HTMLElement>('[data-tai-mini-preview]');
+    assert.ok(preview, 'fresh lines show the preview'); assert.match(preview!.textContent ?? '', /Morning\./); assert.match(preview!.textContent ?? '', /Morning, Ty\./);
+    assert.equal(preview!.querySelector('[data-tai-mini-preview-action]'), null, 'no action line when there is none');
+    await act(async () => preview!.click());
+    assert.equal(opened, 1, 'pressing it opens the conversation'); assert.equal(miniConversationOpen(), true); setMiniConversationOpen(false);
+    // her action line is a line of it; the preview fades when nothing changes, and stays while she speaks
+    await act(async () => root.render(<Probe s={talk} action="Reading your calendar" />)); await settle(20);
+    assert.match(host.querySelector('[data-tai-mini-preview-action]')?.textContent ?? '', /Reading your calendar/);
+    await settle(150);
+    assert.ok(host.querySelector('[data-gone]'), 'it fades after the last change'); assert.equal(host.querySelector('[data-tai-mini-preview]'), null);
+    const speaking = { ...talk, activeResponseId: 'r9' } as TaiSessionV1;
+    await act(async () => root.render(<Probe s={speaking} />)); await settle(150);
+    assert.ok(host.querySelector('[data-tai-mini-preview]'), 'it stays while she is speaking');
+    await act(async () => root.render(<Probe s={session([{ role: 'user', text: 'Bye.' }], 'stopped')} />)); await settle(20);
+    assert.equal(host.querySelector('[data-tai-mini-preview]'), null, 'an ended session shows none');
+    await act(async () => root.render(<Probe s={session([])} />)); await settle(20);
+    assert.equal(host.querySelector('[data-tai-mini-preview]'), null, 'no lines, no preview');
+  } finally { (globalThis as { setTimeout: unknown }).setTimeout = realSetTimeout; await act(async () => root.unmount()); host.remove(); __resetDeliveryBusForTests(); }
 });
 
 await provesAsync({ ...C, id: 'v6882.u4.mini_conversation_shows_lines_and_action_and_collapses_when_the_session_ends', sourceRef: 'tai/TaiMiniConversation.tsx MiniConversation' }, async () => {
@@ -91,11 +91,22 @@ proves({ claim: 'v6882.gate_e' as never, evidence: ['production-behavior'], id: 
   for (const c of MODEL_CARDS.filter(c => c.id !== 'qwen-apple')) { assert.equal(modelCardFor(c, 'pcc'), c); assert.equal(modelCardFor(c, 'qwen'), c); }
 });
 
-proves({ claim: 'v6882.gate_e' as never, evidence: ['source-static'], id: 'v6882.u2.pill_bubble_drawer_use_theme_tokens', sourceRef: 'src/styles/78-ui-blocks.css .tai-open-pill/.tai-bubble/.tai-drawer' }, () => {
+proves({ claim: 'v6882.gate_e' as never, evidence: ['source-static'], id: 'v6882.u2.pill_preview_drawer_use_theme_tokens', sourceRef: 'src/styles/78-ui-blocks.css .tai-open-pill/.tai-mini-preview/.tai-drawer' }, () => {
   const css = readFileSync('src/styles/78-ui-blocks.css', 'utf8');
-  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m => /\.tai-(open-pill|bubble|drawer)\b/.test(m[1]));
-  assert.ok(rules.length >= 3, 'the pill, bubble and drawer rules are found');
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m => /\.tai-(open-pill|mini-preview|drawer)\b/.test(m[1]));
+  assert.ok(rules.length >= 3, 'the pill, preview and drawer rules are found');
   for (const m of rules) { assert.doesNotMatch(m[0], /--surface-2|--text-1/, `${m[1].trim()} uses theme tokens`); }
 });
 
-finishEvidenceSuite('v6.8.8.2 Gate E UI notes U2–U5: the bubble opens the composer conversation, the ideas neuron bus, the hybrid card, theme tokens');
+// v6.8.8.4 A5 (Ty: "the glass transcript pill has been removed"): Gate B left the preview as bare text, so it had no material of its own.
+proves({ claim: 'v6882.gate_e' as never, evidence: ['source-static'], id: 'v6884.a5.the_preview_pill_has_its_own_glass', sourceRef: 'src/styles/78-ui-blocks.css .tai-mini-preview' }, () => {
+  const css = readFileSync('src/styles/78-ui-blocks.css', 'utf8');
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m => m[1]!.trim() === '.tai-mini-preview');   // (a reduced-motion rule is another)
+  assert.ok(rules.length >= 1, 'the pill has a rule of its own');
+  const body = rules.map(m => m[2]).join('\n');
+  assert.match(body, /border:\s*1px solid var\(--ui-glass-border\)/, 'a glass border'); assert.match(body, /(?<!-webkit-)backdrop-filter:\s*var\(--ui-blur\)/, 'the blur');
+  assert.match(body, /background:\s*color-mix\(in srgb, var\(--bg-panel-strong\) 90%, transparent\)/, 'a panel-strong tint'); assert.doesNotMatch(body, /background:\s*transparent/, 'not bare text');
+  assert.match(body, /box-shadow:[^;]*--ui-glass-edge[^;]*--ui-glass-shadow/, 'the glass edge and shadow'); assert.match(body, /border-radius:\s*14px/); assert.match(body, /width:\s*260px/);
+});
+
+finishEvidenceSuite('v6.8.8.2 Gate E UI notes U2–U5: the preview opens the composer conversation, the ideas neuron bus, the hybrid card, theme tokens');

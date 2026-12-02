@@ -44,6 +44,17 @@ npm run test:quick
 
 This plans against `origin/main` and runs the always-on tests plus the selected change-impact tests. `npm run test:quick:plan` only prints the plan. The sandbox Mac's `sandbox-ci` plans each push against the commit before it (the pushed "before"), so it covers what that push changed; it falls back to `origin/main` on a branch's first push or a force push. Ty's Mac and pull requests plan against `origin/main`.
 
+### Before a push: the pre-push rule (house rule 20, v6.8.8.4)
+
+Rule 20 is the builder's check before every push, in this order:
+
+```bash
+npx tsc -b
+node scripts/quick-lane.mjs --base <last green>
+```
+
+`<last green>` is the last commit whose sandbox CI run was green (the branch's previous push, when that was green). The second command runs the quick lane's own computed list for the diff since that base: its own selection, not a hand-picked set of files. A test pinned to code the gate replaced is found here, before the push, not by CI. Never run the full selection in the container; the sandbox CI on the VM is the full check. Run only the touched tests between fixes; fix first.
+
 ### Before a push: the pre-push verdict (Ty's option A, v6.8.8)
 
 On every gate of v6.8.7.5 the selection was about 1,300–1,400 s against the 240 s budget, so no builder ever had a verdict before pushing. Builders now run:
@@ -101,13 +112,37 @@ All Keep and Rewrite tests, plus the held tests, run uncached against one exact 
 - Afterward, read only the verifier's verdict and the names of any failing files. Don't read raw grid logs.
 - For each failure, re-run that one file. If the cause isn't clear after one focused look, mark it Hold with what's unknown, and move on.
 
+## Closing a build
+
+Every build's close moves the older build folder and its own superseded gate reports to an archive branch (house rule 16). Do it in this order, from the dev branch with a clean tree. `<version>` is the build being closed, `<previous>` the build before it; this is how v6.8.8.4 was closed.
+
+1. **Archive first, at the tip, before trimming** (the branch holds every file as it is at that commit, at the same paths):
+
+   ```bash
+   git branch archive/build-contracts-to-v<version> <tip>
+   git push -u origin archive/build-contracts-to-v<version>
+   ```
+
+2. **Trim the dev branch:**
+
+   ```bash
+   git rm -r docs/build-contract/<previous version>/
+   git rm docs/build-contract/<version>/GATE_0.md docs/build-contract/<version>/GATE_A.md   # ...each superseded gate report
+   ```
+
+   Keep the last gate reports (for v6.8.8.4: `GATE_F.md`, `GATE_GH.md`).
+3. **Rewrite every link** into a removed file (in `AGENTS.md`, `docs/LocAI_START_HERE.md`, `BUILD_STATE.md`, `RESUME.md`, the docs) to `https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v<version>/<path>`, with the same path as before.
+4. **Check the folder:** `node scripts/check-no-artifacts.mjs` (also `npm run check:artifacts`) must pass. It limits a `docs/build-contract/<version>/` folder to 400 KB and takes no allowlist entry to fit one.
+5. **What the build folder keeps (house rule 16):** its plan, its amendments and session kickoffs, its last gate reports, its `BUILD_STATE.md` and its close report `CLOSEOUT.md`. Name the archive branch in CLOSEOUT, `AGENTS.md` and BUILD_STATE.
+6. Push, wait for green sandbox CI, open the one pull request to `main`, name the candidate SHA (rule 14). Nothing is pushed after that. Do not merge; do not dispatch the milestone grid.
+
 ## Mac checks
 
 Linux CI can't build Swift helpers, launch the native apps or see notification banners. Those checks live in the probe kit's stage list (`scripts/probe/probe-list.json`), which Ty runs with one command. Receipts post to issue #101, and builders read them with `npm run probe:verify`.
 
 ## Evidence and artifacts
 
-- Evidence never goes in git (house rule 8). Old evidence and build contracts before v6.8.6 are on the archive branch `archive/evidence-pre-v6873` (v6.8.7.3 cleanup; report in `docs/build-contract/v6.8.7.3/GATE_0_CLEANUP.md`). The build folders v6.8.6 to v6.8.7.5, and v6.8.8's superseded gate reports, are on `archive/build-contracts-to-v6.8.8` (moved at the v6.8.8 close, house rule 16; same paths).
+- Evidence never goes in git (house rule 8). Old evidence and build contracts before v6.8.6 are on the archive branch `archive/evidence-pre-v6873` (v6.8.7.3 cleanup; report in `docs/build-contract/v6.8.7.3/GATE_0_CLEANUP.md`). Earlier build folders are on the `archive/build-contracts-to-v6.8.8` … `archive/build-contracts-to-v6.8.8.4` branches, one per close (house rule 16; same paths; the list is in `AGENTS.md`).
 - **Repository hygiene check:** `npm run check:artifacts` (`scripts/check-no-artifacts.mjs`). The quick lane runs it first, and the quick-lane workflow runs it too. It checks file types and sizes on the tracked tree, never a document's wording. It fails when:
   - an image, video, audio file, archive, log, HAR, trace, packet capture, NDJSON/JSONL stream, PDF or office file is tracked anywhere except `public/`, `src/assets/` or a small fixture folder (`fixture*/` or `fixtures/` under `scripts/` or `tests/`, 256 KB per file at most);
   - a JSON file sits in a run-output folder (`receipts/`, `evidence/`, `smoke/`, `screens/`, `screenshots/`, `traces/`, `runs/`) outside a fixture folder;

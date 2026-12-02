@@ -15,7 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildReceipt, canonical, extractReceipt, payloadHash, privacyFindings, receiptKey, receiptShapeProblems, renderComment, sanitizeResult, sha256 } from './receipt.mjs';
+import { buildReceipt, canonical, extractReceipt, payloadHash, privacyFindings, receiptKey, receiptShapeProblems, renderComment, sanitizeResult, sha256, STATUSES } from './receipt.mjs';
 import { gitIdentity, loadProbeList, outboxPath, probeListProblems, produceReceipt, readOutbox, KIT_ROOT } from './kit.mjs';
 import { verifyReceipt, gitFacts } from './verify.mjs';
 import { postEntry } from './post.mjs';
@@ -89,6 +89,27 @@ test('canonical JSON and the payload hash ignore key order and cover every field
   assert.equal(r.payloadSha256, payloadHash(r));
   assert.deepEqual(receiptShapeProblems(r), []);
   assert.notEqual(payloadHash({ ...r, results: [{ ...r.results[0], status: 'fail' }] }), r.payloadSha256);
+});
+
+test("'not-applicable' is its own status: kept by sanitizeResult, counted only when present, shown as \"not applicable\", and older receipts still validate (v6.8.8.4 A6)", () => {
+  const id = { commit: 'a'.repeat(40), tree: 'b'.repeat(40), dirty: false };
+  const base = { identity: id, stage: 'fixture', probeListSha256: 'c'.repeat(64), mac: {}, startedAt: '2026-11-06T12:00:00.000Z', finishedAt: '2026-11-06T12:00:01.000Z' };
+  assert.deepEqual(STATUSES, ['pass', 'fail', 'not-run', 'not-applicable']);
+  const kept = sanitizeResult('evals-package-build', { status: 'not-applicable', code: 'NEEDS_FULL_XCODE', durationMs: 3, metrics: { xcodeUsed: false } });
+  assert.deepEqual([kept.status, kept.code], ['not-applicable', 'NEEDS_FULL_XCODE'], 'before: an unknown status became fail / BAD_PROBE_OUTPUT');
+  const r = buildReceipt({ ...base, results: [{ id: 'x-probe', status: 'pass', code: 'OK', durationMs: 5 }, kept, { id: 'y-probe', status: 'not-run', code: 'PLATFORM', durationMs: 1 }] });
+  assert.deepEqual(r.counts, { pass: 1, fail: 0, notRun: 1, notApplicable: 1 });
+  assert.deepEqual(receiptShapeProblems(r), [], 'a receipt with the new status is well formed');
+  assert.equal(r.payloadSha256, payloadHash(r));
+  const comment = renderComment(r);
+  assert.match(comment, /\| NOT APPLICABLE \| `NEEDS_FULL_XCODE` \|/); assert.match(comment, /1 pass · 0 fail · 1 not run · 1 not applicable/);
+  // Without one the count is absent, so every receipt made before the status existed still validates and reads the same.
+  const old = buildReceipt({ ...base, results: [{ id: 'x-probe', status: 'pass', code: 'OK', durationMs: 5 }, { id: 'y-probe', status: 'not-run', code: 'PLATFORM', durationMs: 1 }] });
+  assert.deepEqual(old.counts, { pass: 1, fail: 0, notRun: 1 }); assert.ok(!('notApplicable' in old.counts));
+  assert.deepEqual(receiptShapeProblems(old), []);
+  assert.ok(!/not applicable/i.test(renderComment(old)));
+  assert.deepEqual(receiptShapeProblems({ ...old, counts: { pass: 1, fail: 0, notRun: 1, notApplicable: 0 } }).length > 0, true, 'a count that does not match the results is a problem');
+  assert.ok(receiptShapeProblems({ ...r, counts: { pass: 1, fail: 0, notRun: 1 } }).length > 0, 'a receipt that hides its not-applicable count does not validate');
 });
 
 test('a probe cannot smuggle personal text into a receipt', () => {
@@ -877,3 +898,58 @@ test('AFM native context probe requires real component counts and keeps model qu
  const unavailable=await run({fetchImpl:async()=>Response.json({t:'result',result:{state:'unavailable'}})});
  assert.equal(unavailable.status,'not-run');
 });
+
+// ── v6.8.8.4 Gate C (C3): a stage may declare that a dirty folder is what it measures (build-0's allowance) ──────────
+{
+  const withStages = extra => { const l = JSON.parse(String(LIST)); l.stages.allowed = ['kit-self-check']; l.stages.plain = ['kit-self-check']; l.stageAllowances = { allowed: ['DIRTY_TREE'] }; Object.assign(l, extra); return Buffer.from(JSON.stringify(l)); };
+  const produceAllow = (r, stage, extra = {}) => produceReceipt({ root: r.dir, stage, platform: 'linux', fetchImpl: refused, clock, readList: () => withStages({}), ...extra });
+  const selfCheckThen = fn => ({ 'kit-self-check': async () => { fn(); return { status: 'pass', code: 'OK' }; } });
+
+  test('allowance: a folder dirty BEFORE a stage that declares DIRTY_TREE is VALID; the same folder is INVALID for a stage that does not', async () => {
+    const r = repo();
+    try {
+      writeFileSync(join(r.dir, 'stray.txt'), 'x'); writeFileSync(join(r.dir, 'package.json'), JSON.stringify({ version: '6.8.6.4', edited: true }));
+      const allowed = (await produceAllow(r, 'allowed')).entry;
+      assert.equal(allowed.receipt.validity, 'VALID'); assert.deepEqual(allowed.receipt.invalidReasons ?? [], []);
+      assert.equal(allowed.receipt.commit, r.head);
+      const plain = (await produceAllow(r, 'plain')).entry;
+      assert.equal(plain.receipt.validity, 'INVALID'); assert.deepEqual(plain.receipt.invalidReasons, ['DIRTY_TREE'], 'an undeclared stage stays INVALID');
+    } finally { r.cleanup(); }
+  });
+
+  test('allowance: a stage that dirties the folder itself is INVALID even when it declares DIRTY_TREE', async () => {
+    const clean = repo();
+    try {
+      assert.deepEqual((await produceAllow(clean, 'allowed', { overrides: selfCheckThen(() => writeFileSync(join(clean.dir, 'made-by-stage.txt'), 'x')) })).entry.receipt.invalidReasons, ['DIRTY_TREE'], 'a clean folder the stage dirtied');
+    } finally { clean.cleanup(); }
+    const dirty = repo();
+    try {
+      writeFileSync(join(dirty.dir, 'stray.txt'), 'x');
+      assert.deepEqual((await produceAllow(dirty, 'allowed', { overrides: selfCheckThen(() => writeFileSync(join(dirty.dir, 'more.txt'), 'y')) })).entry.receipt.invalidReasons, ['DIRTY_TREE'], 'a folder dirty before that the stage changed further');
+    } finally { dirty.cleanup(); }
+  });
+
+  test('allowance: a moved HEAD is INVALID whatever the allowance says', async () => {
+    const r = repo();
+    try {
+      writeFileSync(join(r.dir, 'stray.txt'), 'x');
+      const moved = () => { r.git('add', 'package.json'); r.git('commit', '-q', '--allow-empty', '-m', 'moved by the stage'); };
+      const { entry } = await produceAllow(r, 'allowed', { overrides: selfCheckThen(moved) });
+      assert.equal(entry.receipt.validity, 'INVALID');
+    } finally { r.cleanup(); }
+  });
+
+  test('allowance: only DIRTY_TREE, only for a listed stage, only as a list', () => {
+    const base = () => JSON.parse(String(LIST));
+    assert.deepEqual(probeListProblems(base()), [], 'the real list, with its build-0 allowance, is well formed');
+    assert.deepEqual(base().stageAllowances, { 'build-0': ['DIRTY_TREE'], 'build-1': ['DIRTY_TREE'] });
+    const bad = a => { const l = base(); l.stageAllowances = a; return probeListProblems(l); };
+    assert.match(bad({ 'no-such-stage': ['DIRTY_TREE'] }).join('\n'), /unknown stage no-such-stage/);
+    assert.match(bad({ fixture: ['HEAD_MISMATCH'] }).join('\n'), /only DIRTY_TREE may be allowed/);
+    assert.match(bad({ fixture: ['DIRTY_TREE', 'ANYTHING'] }).join('\n'), /only DIRTY_TREE/);
+    assert.match(bad({ fixture: 'DIRTY_TREE' }).join('\n'), /only DIRTY_TREE/);
+    assert.deepEqual(bad({ fixture: ['DIRTY_TREE'] }), [], 'a declared, listed stage is accepted');
+    assert.deepEqual(bad({}), []);
+    assert.throws(() => loadProbeList('/', { read: () => Buffer.from(JSON.stringify({ ...base(), stageAllowances: { fixture: ['X'] } })) }), /Probe list is invalid/);
+  });
+}

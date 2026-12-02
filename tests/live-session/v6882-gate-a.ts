@@ -3,7 +3,7 @@
 // launcher and the Shortcuts runner are stand-ins. $0, no network.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { pccServeLine, privateCloudTodayLine, notePccShortcutCall, setPccServeTransportForTests, type PccServeStatus } from '../../src/utils/tai/brains/pccServe';
+import { pccServeLine, pccRouteLine, privateCloudTodayLine, notePccShortcutCall, setPccServeTransportForTests, type PccServeStatus } from '../../src/utils/tai/brains/pccServe';
 import { runCloudLane, resetCloudLaneReadinessForTests, CloudLaneError } from '../../src/utils/tai/brains/cloudLane';
 import { CLOUD_PREF_DEFAULTS } from '../../src/utils/tai/cloudPrefs';
 import { ShortcutRunError, LANE_SHORTCUTS, type ShortcutRunResult } from '../../src/utils/tai/senses/shortcuts';
@@ -31,20 +31,34 @@ proves({ ...C, id: 'v6882.a.fm_serve_line_for_ready_missing_and_port_clash', sou
   assert.ok(/last exit 1/.test(pccServeLine(status({ state: 'failed', reason: 'fm serve failed', lastExit: { at: 1_700_000_000_000, code: 1, signal: null } }))));
 });
 
+proves({ ...C, id: 'v6884.b4.the_start_up_check_line_is_dropped_once_fm_serve_answers', sourceRef: 'brains/pccServe.ts pccRouteLine (v6.8.8.4 B4)' }, () => {
+  const check = (o: Record<string, unknown> = {}) => ({ available: true, via: 'tty', checkedAt: 5, checking: false, tried: [], ...o }) as NonNullable<PccServeStatus['pccCheck']>;
+  const ready = pccRouteLine(status({ state: 'ready', routeLine: 'Apple answers through fm serve.', pccCheck: check() }));
+  assert.equal(ready, 'Apple answers through fm serve.', 'ready: the route line alone'); assert.ok(!/start-up check/.test(ready ?? ''));
+  assert.equal(pccRouteLine(status({ state: 'ready', routeLine: null, pccCheck: check() })), null, 'ready and nothing else to say: no line');
+  for (const state of ['starting', 'failed', 'missing', 'port-clash'] as const) assert.match(pccRouteLine(status({ state, routeLine: 'Route.', pccCheck: check() })) ?? '', /Route\. The start-up check answered\./, `${state}: the check's answer is still news`);
+  assert.doesNotMatch(pccRouteLine(status({ state: 'failed', routeLine: 'Route.', pccCheck: check({ available: false }) })) ?? '', /answered/, 'a check that did not answer says nothing of the kind');
+  // what did not work is still said once fm serve answers
+  assert.match(pccRouteLine(status({ state: 'ready', routeLine: 'Route.', pccCheck: check({ tried: [{ route: 'tty', ok: false, httpStatus: null, code: 'automation-refused' }] }) })) ?? '', /Route\. Tried: LocAI's Terminal: macOS did not allow LocAI to control Terminal\./);
+  assert.match(pccRouteLine(status({ state: 'ready', pccCheck: check({ checking: true }) })) ?? '', /^Checking Apple's private cloud/, 'a check under way is still said');
+});
+
 proves({ ...C, id: 'v6882.a.private_cloud_today_line', sourceRef: 'brains/pccServe.ts privateCloudTodayLine' }, () => {
   assert.ok(/not known/.test(privateCloudTodayLine(null)));
   assert.ok(/not known/.test(privateCloudTodayLine({ usage: null })));
   const now = 1_700_000_000_000;
   const plain = privateCloudTodayLine({ usage: usage({ calls: 3, answered: 2, appleState: 'approaching-limit', appleStateAt: now }) }, now);
   assert.ok(plain.includes('3 calls') && plain.includes('2 answered'), plain);
-  assert.ok(plain.includes('approaching the limit'), plain);
+  assert.ok(plain.includes('Apple: running low'), plain);   // v6.8.8.4 B4: the one wording for Apple's state
   assert.ok(!/learned from/.test(plain), 'nothing learned yet: no learned line');
-  assert.ok(/not learned yet/.test(plain));
+  assert.ok(/Apple has not changed its state on any day LocAI has counted/.test(plain), 'no learned limits: a plain sentence says why');
+  assert.ok(!/not learned yet|below the limit|approaching the limit/.test(plain));
   assert.ok(/1 call(?!s)/.test(privateCloudTodayLine({ usage: usage({ calls: 1, answered: 1 }) }, now)));
   assert.ok(/not read yet/.test(privateCloudTodayLine({ usage: usage({ calls: 0 }) }, now)), 'no Apple state yet says so');
   const learned = privateCloudTodayLine({ usage: usage({ calls: 4, answered: 4, appleState: 'below-limit', appleStateAt: now }, { learnedFrom: 2, beforeApproaching: 7, beforeReached: 12 }) }, now);
   assert.ok(learned.includes('about 7 calls before') && learned.includes('about 12 before') && learned.includes('learned from 2 days'), learned);
-  assert.ok(!/not learned yet/.test(learned));
+  assert.ok(!/has not changed its state/.test(learned));
+  assert.ok(learned.includes('Apple: plenty left'), learned);
 });
 
 /* ── the shortcut lane's usage note ── */

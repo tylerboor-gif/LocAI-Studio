@@ -15,7 +15,7 @@ import { Disclosure, PageColumns } from './ui';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { APP_VERSION } from '../types';
 import { nativeStatus, speechRetainedStats, voiceLevels, voiceTuning, voiceTuningChange, type RetainedVoiceStats, type VoiceLevels, type VoiceTuningState } from '../utils/tai/nativeClient';
-import type { TaiSessionV1 } from '../utils/tai/sessionProtocol';
+import { sessionModeName, type TaiSessionV1 } from '../utils/tai/sessionProtocol';
 import { VOICE_TUNING_CONTROLS, VOICE_TUNING_DEFAULTS, VOICE_TUNING_GROUPS, clampTuning, formatTuning, isExperimental, milliToDbfs, tuningProblems, type VoiceTuningControl, type VoiceTuningValues } from '../utils/tai/tuning/voiceTuning';
 import { CLOSURE_QUESTIONS, buildCalibrationReport, type OwnerAnswer, type TuningSession } from '../utils/tai/tuning/tuningSession';
 import type { TaiSettingsArea } from '../utils/tai/hostBridge';
@@ -23,7 +23,8 @@ import { loadInterruptionPolicy, saveInterruptionPolicy, subscribeInterruptionPo
 
 const LIVE_MS = 250, IDLE_MS = 2000, STATE_MS = 2500, COUNTS_MS = 3000;
 const LOCAL_MODES = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local', 'apple-local', 'macgpt']);
-const MODE_LABEL: Record<string, string> = { 'qwen-apple': 'Qwen + Apple Intelligence', 'apple-intelligence': 'Apple Intelligence · on-device', 'qwen-local': 'Qwen + Apple voice (control)', 'apple-local': 'Local Apple voice', macgpt: 'MacGPT · Apple voice' };
+/** v6.8.8.4 A5: the hybrid is named by its deep seat (sessionModeName); 'qwen-apple' is not listed here. */
+const MODE_LABEL: Record<string, string> = { 'apple-intelligence': 'Apple Intelligence · on-device', 'qwen-local': 'Qwen + Apple voice (control)', 'apple-local': 'Local Apple voice', macgpt: 'MacGPT · Apple voice' };
 /** v6.8.5.1 — the areas that exist. Each mounts only while it is open, so only the open area reads anything.
  *  v6.8.8 Gate A item 9 (Ty's ruling, 11-22): her spaces read TIA (TIA Voice, TIA Activity, "Test Lab · TIA settings").
  *  v6.8.8 Gate A2 (item 9, Ty 11-22): the talk-over help says "Saying “TIA…”": LocAI Voice's talk-over names
@@ -154,7 +155,7 @@ function VoiceCalibration({ session, tuningSession, nav, voiceStudio, voiceEngin
     <section className="ttune" aria-label="TIA Voice" data-tai-tuning data-ttune-view="voice">
       {nav}
         <dl className="ttune-status" aria-label="Status">
-          <div><dt>TIA session</dt><dd data-ttune-session>{sessionLive ? `${MODE_LABEL[session.mode] ?? session.mode} · ${session.state}` : 'Not running'}</dd></div>
+          <div><dt>TIA session</dt><dd data-ttune-session>{sessionLive ? `${sessionModeName(session) ?? MODE_LABEL[session.mode] ?? session.mode} · ${session.state}` : 'Not running'}</dd></div>
           <div><dt>LocAI Voice</dt><dd data-ttune-voice>{legacy ? 'Legacy helper (comparison path)' : voiceRunning ? (levels?.capturing ? 'Running · microphone on' : levels?.ambient ? 'Running · ambient listening' : 'Running · microphone off') : 'Not running'}</dd></div>
           <div><dt>Calibration</dt><dd><span className={`ttune-badge ${sourceBadge.cls}`} data-ttune-source={tuning?.source ?? 'loading'}>{sourceBadge.text}</span>{tuning?.activeHash && <code className="ttune-hash" title="Fingerprint of the values in use">{tuning.activeHash}</code>}</dd></div>
         </dl>

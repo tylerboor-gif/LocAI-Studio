@@ -143,10 +143,10 @@ proves({claim:undefined as never,id:'v6854.iii.native_consecutive_cumulative_ran
 });
 proves({claim:undefined as never,id:'v688.u3.final_for_a_provisional_close_is_that_turn_never_a_new_one',evidence:'artifact',sourceRef:'Actual Swift VoiceTurnEngine simulation of the two duplicate turns from session tai-mwpki6df, with a real repeat and more words as controls'},()=>{
  assert.ok(sim.ran,`Required Swift re-reported-turn simulation NOT RUN: ${sim.reason??''}`);
- const rows=sim.reReported as Array<{reReportedScenario:string;correct:boolean;responseDispatches:number;expected:number;absorbed:number;otherTurnEvents:number;bargeIns:number;expectAbsorbed:boolean}>;
+ const rows=sim.reReported as Array<{expectReopened:boolean;reopened:number;reReportedScenario:string;correct:boolean;responseDispatches:number;expected:number;absorbed:number;otherTurnEvents:number;bargeIns:number;expectAbsorbed:boolean}>;
  assert.equal(rows.length,4);
  for(const row of rows){assert.equal(row.correct,true,row.reReportedScenario);assert.equal(row.responseDispatches,row.expected,row.reReportedScenario);}
- const dup=rows.filter(r=>r.expectAbsorbed);assert.equal(dup.length,2);
+ const dup=rows.filter(r=>r.expectAbsorbed);assert.equal(dup.length,2);const reop=rows.filter(r=>r.expectReopened);assert.equal(reop.length,1);assert.ok(reop[0].reopened>=1&&reop[0].otherTurnEvents===0,'words beyond the closed turn reopen the same turn: '+reop[0].reReportedScenario);
  for(const row of dup){assert.equal(row.otherTurnEvents,0,row.reReportedScenario);assert.equal(row.bargeIns,0,row.reReportedScenario);assert.ok(row.absorbed>=1,row.reReportedScenario);}
 });
 
@@ -198,14 +198,15 @@ else {
   });
 
   // v6.8.7.4 corrective round 3 (K1, Ty's session tai-mwjxxavm-p1504q): after TAI's reply to a turn began, more words
-  // reported as an extension of that turn were absorbed into it (and LocAI dropped them). Now they are the next turn.
-  proves({ claim: undefined as never, id: 'v6874.k1.words_after_answered_turn_are_next_turn', evidence: 'artifact', sourceRef: `bargein-sim (${sim.compiler}): VoiceTurnEngine absorbLateResult (responseStarted) + withoutCarried; scenarios K1`, detail: 'scripted recognizer results; not the owner Mac' }, () => {
+  // reported as an extension of that turn were absorbed into it (and LocAI dropped them). v6.8.8.4 Gate A (N4): they are that
+  // same turn reopened (revision >= 1) with the whole sentence; the page's one rule decides what to do (v6884-turn-taking.ts).
+  proves({ claim: undefined as never, id: 'v6874.k1.words_after_answered_turn_reopen_the_same_turn', evidence: 'artifact', sourceRef: `bargein-sim (${sim.compiler}): VoiceTurnEngine absorbLateResult (responseStarted) + withoutCarried; scenarios K1`, detail: 'scripted recognizer results; not the owner Mac' }, () => {
     const rows = sim.rows as Array<{ scenario: string; listener: string; correct: boolean; turnTexts: string[]; responseTexts: string[] }>;
     const get = (id: string) => { const r = rows.find(x => x.scenario === id && x.listener === 'voice-turn-engine'); assert.ok(r, id); return r!; };
     for (const id of ['K1-words-after-answered-turn-with-audio-ranges', 'K1-words-after-answered-turn']) {
       const r = get(id);
-      assert.deepEqual(r.turnTexts, ['what is that', 'the thing on my screen'], `${id}: two turns; the second without the answered words`);
-      assert.deepEqual(r.responseTexts, ['what is that', 'the thing on my screen'], `${id}: each gets its own reply`);
+      assert.deepEqual(r.turnTexts, ['what is that the thing on my screen'], `${id}: one turn reopened, the whole sentence`);
+      assert.deepEqual(r.responseTexts, ['what is that'], `${id}: one reply dispatched, to the words that closed the turn (the page decides on the rest)`);
       assert.equal(r.correct, true, id);
     }
   });

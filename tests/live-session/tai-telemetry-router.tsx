@@ -24,7 +24,7 @@ import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import { asQwenBrain } from '../../src/utils/tai/brains/qwenBrain';
 import { createAppleSpeechAdapter, launcherSpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
-import { newTaiSession, reduceTaiSession, transcriptLines, type TaiSessionEvent, type TaiSessionV1, type TaiAssistantTurnV1, type TaiSessionMode } from '../../src/utils/tai/sessionProtocol';
+import { newTaiSession, reduceTaiSession, transcriptLines, type TaiSessionEvent, type TaiSessionV1, type TaiAssistantTurnV1, type TaiSessionMode, routeChip } from '../../src/utils/tai/sessionProtocol';
 import { SUITES, runSuite, percentile, benchExportName, buildBenchExport, compareBenchExports, osChangedSince, type BenchRun } from '../../src/utils/tai/bench/runner';
 import { RoutingLab } from '../../src/components/RoutingLab';
 import type { TaiTurnRecord } from '../../src/utils/tai/telemetry/types';
@@ -45,7 +45,8 @@ const port = (server.address() as { port: number }).port;
 const urls: string[] = [];
 const localFetch = ((input: RequestInfo | URL, init?: RequestInit) => { urls.push(String(input)); return realFetch(String(input).replace(/^\/launcher/, `http://127.0.0.1:${port}`), init); }) as typeof fetch;
 setNativeTransportForTests(localFetch); setTelemetryTransportForTests(localFetch);
-const fakeQwen = (): TaiResponder => ({ source: 'qwen-local', label: 'Qwen (test)', streaming: true, model: { requested: 'qwen', resolved: 'qwen' }, async prepare() {}, async respond(t, c) { const out = `Qwen answer to ${t}`; c.onText?.(out); return out; } });
+const fakeQwen = (): TaiResponder => ({ source: 'qwen-local', label: 'Qwen (test)', streaming: true, model: { requested: 'qwen', resolved: 'qwen' }, async prepare() {}, async respond(t, c) { const out = `Qwen answer to ${t}`; c.onRoute?.({ answeredBy: 'qwen', deepBrain: 'qwen' });   // the deep seat records who sat in it (deepSeat.askQwen)
+    c.onText?.(out); return out; } });
 
 try {
   await provesAsync({ claim: ['v685.telemetry_store'], id: 'v685.m4.store_validation_summary_export_clear', evidence: 'production-behavior', sourceRef: 'scripts/tai-store/telemetry.mjs on node:sqlite' }, async () => {
@@ -256,6 +257,8 @@ try {
     assert.equal(appleTurn.route!.intent, 'math'); assert.equal(appleTurn.route!.tier, 'apple-model');
     assert.match(transcriptLines(c.getSnapshot()).find(l => l.id === appleTurn.id)!.note, /Apple routed in \d+ ms · answered/);
     assert.match(transcriptLines(c.getSnapshot()).find(l => l.who === 'TAI' && l.text.startsWith('Qwen'))!.note, /Apple routed in .* → Qwen/);
+    // v6.8.8.4 B3: a deep turn whose seat was never recorded names no brain.
+    assert.equal(routeChip({ answeredBy: 'qwen', tier: 'apple-model', routeMs: 40 } as TaiAssistantTurnV1['route']), 'Apple routed in 40 ms → the deep brain');
     await c.stop(); await flushTelemetry(); await flushDecisions();
     const hosts = urls.slice(before).filter(u => !u.startsWith('/launcher/'));
     assert.deepEqual(hosts, [], 'no request to any new network domain: everything goes to the local launcher');

@@ -22,6 +22,7 @@ import type { HubJob, HubRole, HubTask } from './hub';
 import { requestAttention, clearAttention } from './attention';
 import { evidenceLines, proofOf, type EvidenceLine, type Proof } from './hubProof';
 import { buildThreadEntries } from './hubBuildThread';
+import { repairLimitLine, repairLimitOf } from './hubRepairLimit';
 import { extraThreadEntries } from './hubJobExtras';
 
 // ── What is stored ─────────────────────────────────────────────────────────
@@ -327,7 +328,8 @@ export function jobThread(job: HubJob | null | undefined, filter: ThreadFilter =
   if (job.tasks.length) {
     const planned = job.tasks.filter(t => !t.repairOfTaskId);
     const at = lastEvent('plan.ready')?.at ?? lastEvent('plan.awaiting-approval')?.at ?? job.createdAt + 1;
-    out.push({ id: 'plan', at, kind: 'plan', from: lead?.id ?? 'locai', roleId: lead?.id, title: `Plan · ${planned.length} task${planned.length === 1 ? '' : 's'}`, text: planned.map((t, i) => `${i + 1}. ${t.title} — ${roleName(t.roleId)}`).join('\n') });
+    /* v6.8.8.4 Gate G (G6): the repair limit in force, under the plan (0 means none). */
+    out.push({ id: 'plan', at, kind: 'plan', from: lead?.id ?? 'locai', roleId: lead?.id, title: `Plan · ${planned.length} task${planned.length === 1 ? '' : 's'}`, text: [...planned.map((t, i) => `${i + 1}. ${t.title} — ${roleName(t.roleId)}`), repairLimitLine(repairLimitOf(job.settings))].join('\n') });
   }
 
   const ownerEvents = events.filter(e => OWNER_EVENTS[e.type]);

@@ -16,6 +16,11 @@ import { decisionTask } from './hubNextStep';
 import { proofCounts } from './hubProof';
 import { planCheck, liveNeeds } from './hubPlanCheck';
 import { briefLines } from './hubBrief';
+import { receiptPassed, receiptRan } from './hubBuildThread';
+import { isCiLaneJob } from './hubCiLane';
+import { integrationGaps } from './modelIntegration';
+import { intakeStage } from './modelIntake';
+import type { Provider } from './modelCapabilities';
 
 export const HUB_TALK_SUITE = 'hub-talk';
 export const HUB_HOST_SUITE = 'hub-host';
@@ -115,6 +120,15 @@ export interface BuildRow {
   /** Gate 7 (stage hub-build) — a job started from a ticket. Counts and flags only; never the issue, the plan or a path.
    *  writingOverlaps: pairs of writing tasks whose turns overlapped in time (one writer at a time means 0). */
   fromTicket: boolean; issueNumber: number; consentApproved: boolean; grantApproved: boolean; writingOverlaps: number;
+  /** v6.8.8.4 Gate E (E3): any repository job (from a ticket, from "Integrate with the Hub" or from the box with LocAI's
+   *  code on); `fromTicket` is now true only when it has an issue. `ciLane`: checked on the CI Mac, which sends no pack. */
+  repositoryJob: boolean; ciLane: boolean;
+  /** v6.8.8.4 Gate E (E3): numbers made from names and commits (branchKey), never the names: the job branch its grant names,
+   *  the head its draft was opened from, the commit the draft was opened at, and the last commit a check passed for. */
+  grantBranchKey: number; prHeadKey: number; prShaKey: number; checkedShaKey: number;
+  /** v6.8.8.4 Gate E (E3): an "Integrate with the Hub" job: its model's gaps now, and whether the New models card reads Proven
+   *  (a registered request-shape test and a message answered in Interact). The model's id is not sent. */
+  integratesModel: boolean; modelGaps: number; modelProven: boolean;
   remoteChecksPassed: number; remoteChecksFailed: number; lastRemoteCheckPushed: boolean; packEntries: number; packCap: number;
   providerCopiesDeleted: number; providerCopiesNotDeleted: number; stoppedAtProvider: number; stopUnconfirmed: number;
   /** Gate 7 corrective 2 — money as thousandths of a dollar (whole numbers): what planning cost, the top of the estimate
@@ -128,6 +142,12 @@ export interface BuildRow {
 }
 
 const milli = (usd: number | undefined) => Math.max(0, Math.round((Number(usd) || 0) * 1000));
+/** v6.8.8.4 Gate E (E3): the integrated model's state, read from the registries and the New models card's own proof. */
+function integrationEvidence(m: { provider: string; model: string } | undefined): Pick<BuildRow, 'integratesModel' | 'modelGaps' | 'modelProven'> {
+  if (!m) return { integratesModel: false, modelGaps: 0, modelProven: false };
+  const provider = m.provider as Provider;
+  return { integratesModel: true, modelGaps: integrationGaps(provider, m.model).length, modelProven: intakeStage({ provider, model: m.model }) === 5 };
+}
 /** A number from a branch name (FNV-1a, 32-bit). The probe computes the same number from the PR's target on GitHub. */
 export function branchKey(name: string): number { let h = 0x811c9dc5; for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 0x01000193) >>> 0; return h; }
 
@@ -162,10 +182,17 @@ export function buildRow(job: HubJob, open: { total: number; kinds: Record<strin
     openWorst: Math.max(0, Math.round(open?.total ?? 0)), openEvents: kind('events'), openReply: kind('reply'), openDesk: kind('desk'), openPoll: kind('poll'), openWarm: kind('warm'), openCall: kind('call'),
     openHub: kind('hub'), launcherWaitWorstMs: Math.max(0, Math.round(Number(launcherWaitMs) || 0)),
     longTasks: Math.max(0, Math.round(Number(longTasks?.count) || 0)), longTaskWorstMs: Math.max(0, Math.round(Number(longTasks?.worstMs) || 0)),
-    fromTicket: !!b, issueNumber: b?.ticket.number ?? 0, consentApproved: !!b?.consent, grantApproved: !!b?.grant, writingOverlaps: writingOverlaps(job),
-    remoteChecksPassed: b?.receipts.filter(r => r.passed && r.applied && !r.wip).length ?? 0, remoteChecksFailed: b?.receipts.filter(r => !(r.passed && r.applied && !r.wip)).length ?? 0,
-    lastRemoteCheckPushed: !!last && last.passed && last.applied && !last.wip && last.publication === 'pushed',
-    packEntries: b?.consent?.pack.count ?? 0, packCap: b?.consent?.pack.cap ?? 0,
+    fromTicket: !!b && (b.ticket.number ?? 0) > 0, issueNumber: b?.ticket.number ?? 0, consentApproved: !!b?.consent, grantApproved: !!b?.grant, writingOverlaps: writingOverlaps(job),
+    repositoryJob: !!b, ciLane: !!b && isCiLaneJob(job),
+    /* v6.8.8.4 Gate E (E3): one rule for a passed check (receiptPassed): a CI-lane receipt passed when its run is green. A
+       CI run that has not finished (running, none, cancelled) is neither passed nor failed. */
+    remoteChecksPassed: b?.receipts.filter(receiptPassed).length ?? 0, remoteChecksFailed: b?.receipts.filter(r => receiptRan(r) && !receiptPassed(r)).length ?? 0,
+    lastRemoteCheckPushed: !!last && receiptPassed(last),
+    /* The CI lane sends no pack (Gate E, E1): no pack is reported for it. */
+    packEntries: b?.consent && !isCiLaneJob(job) ? b.consent.pack.count : 0, packCap: b?.consent && !isCiLaneJob(job) ? b.consent.pack.cap : 0,
+    grantBranchKey: b?.grant?.branch ? branchKey(b.grant.branch) : 0, prHeadKey: b?.pr?.branch ? branchKey(b.pr.branch) : 0, prShaKey: b?.pr?.sha ? branchKey(b.pr.sha) : 0,
+    checkedShaKey: (() => { const sha = b?.receipts.filter(receiptPassed).at(-1)?.sha; return sha ? branchKey(sha) : 0; })(),
+    ...integrationEvidence(b?.integrates),
     providerCopiesDeleted: copies.reduce((n, c) => n + c!.deleted, 0), providerCopiesNotDeleted: copies.reduce((n, c) => n + c!.notDeleted, 0),
     stoppedAtProvider: stops.length, stopUnconfirmed: stops.filter(s => !s!.confirmed).length,
     planningCostMilliUsd: milli(job.planBudget?.spentUsd), planningEstimateMilliUsd: milli(job.planBudget?.estimateHighUsd), planningLimitMilliUsd: milli(job.planBudget?.limitUsd),

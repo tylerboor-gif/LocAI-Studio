@@ -53,6 +53,15 @@ try {
     try {
       await act(async () => { root.render(<HubBuildSheet job={getJobs()[0]} commands={commands} inputs={inputs} onClose={() => { closed++; }} />); });
       await until(() => !!host.querySelector('[data-build-provider-line]'), 'the sheet shows');
+      /* v6.8.8.4 Gate C (rule 19): the sheet opens on the CI lane ("Checked on your CI Mac", first and the default): no script switches,
+         no provider retention, nothing one-way. Choosing OpenAI's Hosted Shell brings its words and its checks back. */
+      assert.equal(text('[data-build-provider-line]'), "Checked on your CI Mac · gpt-6-sol writes in this job's contained copy");
+      assert.deepEqual([...host.querySelectorAll('[data-build-provider] [role="radio"]')].map(r => r.textContent), ['Checked on your CI Mac', 'OpenAI Hosted Shell', 'Claude Managed Agent']);
+      assert.equal(host.querySelector('[data-build-provider] [role="radio"][aria-checked="true"]')?.textContent, 'Checked on your CI Mac');
+      assert.match(text('[data-build-checks-line]'), /^Your sandbox CI VM checks the pushed commit with its own steps\. The draft pull request is offered only when that run is green/);
+      assert.equal(host.querySelectorAll('[data-build-checks] [role="switch"]').length, 0, 'no script to choose on the CI lane');
+      assert.match(text('[data-build-spend-line]'), /^Spend limit \$2\.00, recorded on the grant, which ends after 8 hours\.$/);
+      await press(host.querySelector('[data-build-provider] [data-segment="openai-shell"]'));
       /* What Ty should see: provider, pack count and size, retention line, spend limit. */
       assert.equal(text('[data-build-provider-line]'), 'OpenAI Hosted Shell runs it · gpt-6-sol writes');
       assert.match(text('[data-build-base-line]'), /^The draft pull request will target claude\/ecstatic-hopper-n3rktv, the branch this job's copy was made from \(at aaaaaaa; GitHub has the same commit\)\.$/);
@@ -64,7 +73,7 @@ try {
       assert.match(text('[data-build-paths-line]'), /^A checkpoint may change files under: README\.md docs\/ src\/utils\/\. Dependency and build files .* are refused\.$/);
       assert.match(text('[data-build-dialogs]'), /macOS shows the publishing grant .* macOS shows the draft pull request/);
       assert.equal(host.querySelectorAll('select, input[type="checkbox"]').length, 0, 'no native dropdown and no raw checkbox');
-      assert.equal(host.querySelectorAll('[data-build-provider] [role="radio"]').length, 2, 'the lanes admission admits, as segments');
+      assert.equal(host.querySelectorAll('[data-build-provider] [role="radio"]').length, 3, 'the CI lane and the lanes admission admits, as segments');
 
       /* Approve is off until the switch is on. */
       assert.equal(approve().disabled, true); assert.equal(agree().getAttribute('aria-checked'), 'false');
@@ -107,5 +116,70 @@ try {
       assert.equal(agree().disabled, true); assert.equal(approve().disabled, true);
       await act(async () => { root2.unmount(); });
     } finally { host.remove(); globalThis.fetch = oldFetch; setHealTransport(null); setGitHubTransportForTests(null); }
+  });
+  /* v6.8.8.4 Gate E (E1): the repository at its real size (2,086 of 2,000 entries) with "Checked on your CI Mac" chosen. The button
+     was off on every lane (a fourth block); the sheet now says what the CI lane does, and the transfer limit gates only a provider lane. */
+  await provesAsync({ claim: undefined as never, id: 'v6884.gate_e.over_the_limit_pack_approve_is_on_for_the_ci_lane_and_off_for_a_provider_lane', evidence: ['production-mount', 'production-behavior'], sourceRef: 'HubBuildSheet ← sheetApproveBlock / sheetLines / HubPackList purpose="change" (CI lane) vs "send" (provider lane)' }, async () => {
+    const j = newJob('Change the message', '', 'Say that LocAI stopped checking.', { output: 'job', jobCeilingUsd: 2 } as never);
+    j.roles = [role('lead', 'claude', 'claude-sonnet-5', { kind: 'lead', canWrite: false }), role('builder', 'gpt', 'gpt-6-sol')];
+    j.codeJob = { mode: 'fix', source: { kind: 'root', rootId: 'self' }, staged: { at: 1, baseFingerprint: 'f', files: 2226, label: 'self' } } as never;
+    j.build = { ticket: { id: '', number: 0, title: '' }, rootId: 'self', receipts: [], events: [] };
+    setJobs([j]);
+    setHealTransport(async path => path.startsWith('status')
+      ? { ok: true, body: { ok: true, staged: true, scripts: { scripts: [{ name: 'typecheck', command: 'tsc -b', kind: 'typecheck', status: 'available' }], proposal: { required: ['typecheck'], advisory: [] } } } }
+      : { ok: true, body: { ok: true } });
+    const view: PackView = { ok: true, pack: pack({ count: 2086, files: 2078, bytes: Math.round(25.2 * MB), overCap: true }), choice: null };
+    const oldFetch = globalThis.fetch;
+    globalThis.fetch = (async () => new Response(JSON.stringify(view), { headers: { 'content-type': 'application/json' } })) as typeof fetch;
+    const base = { branch: 'main', detached: false, head: 'a'.repeat(40), remoteTip: 'a'.repeat(40), relation: 'same' };
+    setGitHubTransportForTests((async (input: RequestInfo | URL) => new Response(JSON.stringify(String(input).endsWith('/session') ? { ok: true, value: { capability: 'c', expiresAt: Date.now() + 60000 } } : { ok: true, value: base }), { headers: { 'content-type': 'application/json' } })) as typeof fetch);
+    const approved: SheetState[] = [];
+    const commands = { approveBuild: async (_id: string, s: SheetState) => { approved.push(s); return { ok: true }; } } as never;
+    /* Claude is not connected: its lane is off and says whose lane it is. */
+    const inputs = { connections: [{ id: 'openai', connected: true }], catalogs: { gpt: [{ id: 'gpt-6-sol' }], claude: [] } };
+    const host = document.createElement('div'); document.body.append(host);
+    const root = createRoot(host);
+    const text = (sel: string) => host.querySelector(sel)?.textContent ?? '';
+    const agree = () => host.querySelector('[data-build-agree] [role="switch"]') as HTMLButtonElement;
+    const approve = () => host.querySelector('[data-build-approve]') as HTMLButtonElement;
+    const press = async (el: Element | null | undefined) => { assert.ok(el, 'the control is on screen'); await act(async () => { (el as HTMLElement).click(); }); };
+    try {
+      await act(async () => { root.render(<HubBuildSheet job={getJobs()[0]} commands={commands} inputs={inputs} onClose={() => {}} />); });
+      await until(() => !!host.querySelector('[data-build-provider-line]') && !!host.querySelector('[data-pack-list]'), 'the sheet shows');
+      assert.equal(host.querySelector('[data-build-provider] [role="radio"][aria-checked="true"]')?.textContent, 'Checked on your CI Mac');
+      /* The CI lane: what the lane does, not a pack list under "What is sent". */
+      assert.match(text('[data-build-push-line]'), /^Only the change is pushed: commits to locai\/job-/);
+      assert.match(text('[data-build-push-line]'), /the remote transfer limit does not apply/);
+      assert.equal(host.querySelectorAll('[data-pack-list]:not([data-pack-purpose="change"])').length, 0, 'no send list on the CI lane');
+      assert.ok(!host.textContent!.includes('What a remote check receives'), 'the old heading is gone from this lane');
+      assert.ok(!host.textContent!.includes('over the limit'), 'no over-the-limit text on the CI lane');
+      const change = host.querySelector('[data-pack-list][data-pack-purpose="change"]');
+      assert.ok(change, 'the folder list says what a checkpoint may change');
+      assert.match(change!.textContent!, /What a checkpoint may change/);
+      assert.ok([...change!.querySelectorAll('[role="switch"]')].every(sw => /^Allow changes under /.test(sw.getAttribute('aria-label') ?? '')), 'the toggles are about changing, not sending');
+      assert.match(text('[data-build-dialogs]'), /When sandbox CI is green for the pushed commit/);
+      /* A lane that cannot be chosen names itself. */
+      assert.match(text('[data-build-lane-off="anthropic-managed"]'), /^Claude Managed Agent is not available: /);
+      /* Approve: off until the switch is on, then on, with the pack over the limit and no checks. */
+      assert.equal(approve().disabled, true);
+      await press(agree());
+      assert.equal(agree().getAttribute('aria-checked'), 'true');
+      assert.equal(approve().disabled, false, 'over the limit with zero checks: Approve is on for the CI lane');
+      await press(approve());
+      await until(() => approved.length === 1, 'Approve handed the sheet over');
+      assert.deepEqual([approved[0].sheet.environmentId, approved[0].sheet.checks, approved[0].sheet.pack.count, approved[0].sheet.pack.cap], ['ci-mac', [], 2086, 2000]);
+      assert.match(approved[0].sheet.branch ?? '', /^locai\/job-/, 'the sheet carries the job\'s own branch');
+      /* A provider lane: the same pack is over the limit, and Approve stays off. */
+      await press(host.querySelector('[data-build-provider] [data-segment="openai-shell"]'));
+      await until(() => !!host.querySelector('[data-build-pack] [data-pack-count]'), 'the send list shows');
+      assert.match(text('[data-build-pack] [data-pack-count]'), /2,086 of 2,000 entries.*over the limit: untick a folder before a remote check can run/);
+      assert.ok(host.textContent!.includes('What a remote check receives'));
+      assert.equal(host.querySelector('[data-build-push-line]'), null);
+      await press(agree());
+      assert.equal(agree().getAttribute('aria-checked'), 'true');
+      assert.equal(approve().disabled, true, 'a provider lane over the limit cannot be approved');
+      assert.match(approve().getAttribute('title') ?? '', /over the limit/);
+      assert.equal(approved.length, 1);
+    } finally { await act(async () => { root.unmount(); }); host.remove(); globalThis.fetch = oldFetch; setHealTransport(null); setGitHubTransportForTests(null); }
   });
 } finally { finishEvidenceSuite('v6875-gate7 mounted'); }

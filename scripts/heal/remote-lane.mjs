@@ -24,6 +24,10 @@ import { buildPack, insidePack, TOOL_ENTRIES } from './codeMap.mjs';
 
 export const REMOTE_LANE_FILE = 'remote-lane.json';
 export const REMOTE_LANE = 'remote-verified';
+/** v6.8.8.4 Gate C (C4): the CI lane. Ty's sandbox CI VM checks the job's commit; nothing model-written runs on his Mac. */
+export const CI_LANE = 'ci-verified';
+/** The latched lanes. Both refuse every local run of the job's code; only these values are read as a lane. */
+export const LATCHED_LANES = Object.freeze([REMOTE_LANE, CI_LANE]);
 /** Environments whose registered capabilities cover the lane's contract (src/utils/remoteLaneAdmission.ts). v6.8.7.5 Gate 6b:
  *  Antigravity stays out because it lacks two capabilities, not because of retention: an allowlist network LocAI sets
  *  (its network is provider-managed) and binary file input (the transfer is one ZIP archive). */
@@ -92,15 +96,29 @@ export const subsetFingerprint = (files, keep = null, packExcluded = []) => sha2
 const fullFingerprint = files => sha256(JSON.stringify(manifestFingerprintEntries(files)));
 
 // ── Lane marker (one-way latch) ────────────────────────────────────────────
-/** A corrupt marker still means "remote" for execution refusal (fail closed) but never authorizes publishing. */
+/** A corrupt marker still means "remote" for execution refusal (fail closed) but never authorizes publishing.
+ *  v6.8.8.4 Gate C (C4): a lane value is accepted as it is (LATCHED_LANES), not called corrupt because it is not the remote one. */
 export function remoteLaneOf(wsDir) {
   const marker=join(wsDir,REMOTE_LANE_FILE),latch=join(dirname(wsDir),'.remote-lanes',basename(wsDir)+'.json');
   const f=existsSync(latch)?latch:marker;if(!existsSync(f))return null;
   const v = readJson(f);
-  return v && v.lane === REMOTE_LANE ? v : { lane: 'corrupt' };
+  return v && LATCHED_LANES.includes(v.lane) ? v : { lane: 'corrupt' };
 }
 export const isRemoteLaneWorkspace = ws => !!remoteLaneOf(ws.dir);
 
+/** v6.8.8.4 Gate C (C4). Cause (#16, "enrolled, then refused"): a repository job was enrolled one-way in the remote lane
+ *  just before the publishing grant (hubBuild.ts approveBuild), so a refused or cancelled grant left it latched to a lane Ty
+ *  never confirmed. The latch only adds restriction, so it is now set when a repository job is staged: from then on nothing
+ *  model-written runs on this Mac. It names the CI lane; choosing the provider sandbox on the sheet adds that restriction
+ *  (enrollRemoteLane). A refused grant leaves the job exactly as it was. Idempotent; never removes a record. */
+export function latchRepositoryJob(ws) {
+  const existing = remoteLaneOf(ws.dir);
+  if (existing) return existing;
+  const record = { schema: 1, lane: CI_LANE, latchedAt: Date.now(), environments: [] };
+  writeJsonAtomic(join(dirname(ws.dir), '.remote-lanes', basename(ws.dir) + '.json'), record);
+  writeJsonAtomic(join(ws.dir, REMOTE_LANE_FILE), record);
+  return record;
+}
 /** Enrolment only ever ADDS restriction, so it needs no owner dialog. There is deliberately no un-enrol. */
 export function enrollRemoteLane(ws, { environmentId, issue = null } = {}) {
   if (!existsSync(ws.manifest)) fail('Stage the contained source before enrolling the remote lane.');
@@ -108,8 +126,9 @@ export function enrollRemoteLane(ws, { environmentId, issue = null } = {}) {
   if(localExecutionActive())fail('A contained local process is running or settling; enroll only after it stops.','REMOTE_LOCAL_ACTIVE');
   const existing = remoteLaneOf(ws.dir);
   if (existing?.lane === 'corrupt') fail('The remote-lane marker is unreadable; this job stays refused locally and cannot publish.');
-  const record = existing ?? { schema: 1, lane: REMOTE_LANE, enrolledAt: Date.now(), issue: issue == null ? null : Number(issue), environments: [] };
-  if(existing&&!record.environments.includes(environmentId))fail('A remote job is pinned to its original environment; use a new owner-approved job to change providers.');
+  // v6.8.8.4 C4: a job latched to the CI lane at staging moves to the provider sandbox (more restriction, never less).
+  const record = existing?.lane === REMOTE_LANE ? existing : { schema: 1, lane: REMOTE_LANE, enrolledAt: Date.now(), issue: issue == null ? null : Number(issue), environments: [], ...(existing?.lane === CI_LANE ? { latchedAt: existing.latchedAt } : {}) };
+  if(existing?.lane===REMOTE_LANE&&!record.environments.includes(environmentId))fail('A remote job is pinned to its original environment; use a new owner-approved job to change providers.');
   if (!record.environments.includes(environmentId)) record.environments = [...record.environments, environmentId];
   writeJsonAtomic(join(dirname(ws.dir),'.remote-lanes',basename(ws.dir)+'.json'),record);
   writeJsonAtomic(join(ws.dir, REMOTE_LANE_FILE), record);
@@ -122,7 +141,7 @@ export function assertLocalExecutionAllowed(cwd) {
   let real;
   try { real = realpathSync(cwd); } catch { return; }
   for(let dir=real;;dir=dirname(dir)) {
-    if(remoteLaneOf(dir))fail('Local execution is refused for a remote-verified job. Use its approved provider-hosted environment.','LOCAL_EXECUTION_REFUSED');
+    if(remoteLaneOf(dir))fail('Local execution is refused for a repository job. Its checks run on the CI Mac or in its approved provider-hosted environment.','LOCAL_EXECUTION_REFUSED');
     // Generic Hub job files are a sibling store; they do not bypass a code-job latch.
     if(basename(dirname(dir))==='job-workspaces'&&remoteLaneOf(join(dirname(dirname(dir)),'code-workspaces',basename(dir))))fail('Local execution is refused for this remote-verified job.','LOCAL_EXECUTION_REFUSED');
     if(dirname(dir)===dir)break;
@@ -173,6 +192,7 @@ function requireLane(ws) {
   const lane = remoteLaneOf(ws.dir);
   if (!lane) fail('This job is not enrolled in the remote-verified lane.');
   if (lane.lane === 'corrupt') fail('The remote-lane marker is unreadable; refusing.');
+  if (lane.lane !== REMOTE_LANE) fail('This job is checked on the CI Mac, not in a provider sandbox.');
   return lane;
 }
 // ── Pack (v6.8.7.5 Gate 6b) ────────────────────────────────────────────────

@@ -620,7 +620,7 @@ async function healRoute(url, req, res, json) {
       // Copy the WHOLE buildable tree (minus VCS, deps, build output, caches and
       // credential files). Model visibility inside the copy is the workspace
       // tools' job; the source root itself is never written.
-      return json(200, heal.stage(ws, { kind: 'root', path: root.path, rootId: root.id, label: root.label }, { replace: !!body.replace }));
+      return json(200, heal.stage(ws, { kind: 'root', path: root.path, rootId: root.id, label: root.label }, { replace: !!body.replace, repository: body.repository === true }));   // v6.8.8.4 C2: a repository job's copy is its commit
     }
     if (src.kind === 'zip') {
       if (typeof src.base64 !== 'string' || !src.base64) return json(400, { error: 'A ZIP payload is required.' });
@@ -896,7 +896,7 @@ function startLauncher() {
   const githubCredentials=createKeychainStore();
   const githubService=createGitHubService({credentialStore:githubCredentials});
   const githubMutations=createGitHubMutations({service:githubService,ownerPresence:review=>githubCredentials.approve(review),journal:fileJournal(join(SELF_ROOT,'.locai','github','issue-actions.json'))});
-  githubPublisher=createPublisher({service:githubService,ownerPresence:review=>githubCredentials.approvePublish(review),localExecutionActive:()=>heal.localExecutionActive(),laneOf(jobId){const ws=heal.codeWorkspace(CODE_WS_DIR,jobId);const lane=ws&&heal.remoteLaneOf(ws.dir);return lane?.lane==='remote-verified'?'remote-verified':null;},journal:fileJournal(join(SELF_ROOT,'.locai','github','publisher.json')),scratchRoot:join(SELF_ROOT,'.locai','github','scratch'),resolveJob(jobId){const ws=heal.codeWorkspace(CODE_WS_DIR,jobId);if(!ws||!existsSync(ws.source))return null;const source=JSON.parse(readFileSync(ws.source,'utf8'));const root=source.rootId?rootById(source.rootId):null;return root?{...ws,root:root.path}:null;}});
+  githubPublisher=createPublisher({service:githubService,ownerPresence:review=>githubCredentials.approvePublish(review),localExecutionActive:()=>heal.localExecutionActive(),laneOf(jobId){const ws=heal.codeWorkspace(CODE_WS_DIR,jobId);const lane=ws&&heal.remoteLaneOf(ws.dir);return lane?.lane==='remote-verified'||lane?.lane==='ci-verified'?lane.lane:null;},journal:fileJournal(join(SELF_ROOT,'.locai','github','publisher.json')),scratchRoot:join(SELF_ROOT,'.locai','github','scratch'),resolveJob(jobId){const ws=heal.codeWorkspace(CODE_WS_DIR,jobId);if(!ws||!existsSync(ws.source))return null;const source=JSON.parse(readFileSync(ws.source,'utf8'));const root=source.rootId?rootById(source.rootId):null;return root?{...ws,root:root.path}:null;}});
   const githubRemote=createRemoteCoordinator({publisher:githubPublisher,resolveJob:jobId=>heal.codeWorkspace(CODE_WS_DIR,jobId)});
   const githubRoutes=createGitHubRoutes({service:githubService,credentialStore:githubCredentials,mutations:githubMutations,publisher:githubPublisher,remote:githubRemote,commits:createCommitReader({repoRoot:SELF_ROOT})});
   localServices = createLocalServices({ selfRoot: SELF_ROOT, envValue, log: (m) => console.log(dim(m)) });

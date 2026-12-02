@@ -5,12 +5,13 @@ import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { InsightsTurns } from '../../src/components/insights/InsightsTurns';
+import { whoLabel } from '../../src/components/insights/turnsView';
 import type { InsightsTabProps } from '../../src/components/insights/types';
 import { setTelemetryTransportForTests } from '../../src/utils/tai/telemetry/client';
 import { setOwnerSetTransportForTests } from '../../src/utils/tai/insights/ownerSet';
 import { recordModelSaw, useMemoryModelSawForTests } from '../../src/utils/knowing/modelSaw';
 import { saveTaiTranscript } from '../../src/utils/tai/transcriptStore';
-import { newTaiSession, reduceTaiSession } from '../../src/utils/tai/sessionProtocol';
+import { newTaiSession, reduceTaiSession, hybridSeat, setHybridSeat } from '../../src/utils/tai/sessionProtocol';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 const domWindow = document.defaultView!;
 Object.assign(globalThis, { HTMLElement: domWindow.HTMLElement, Element: domWindow.Element, Node: domWindow.Node, HTMLTextAreaElement: domWindow.HTMLTextAreaElement });
@@ -23,7 +24,7 @@ const turn = (id: string, o: Record<string, unknown>) => ({ schema: 'locai-tai-t
 const FAST = turn('t-fast', { at: T0 + 1000, answeredBy: 'apple', stages: { speechEnd: T0, transcriptFinal: T0 + 200, routeStart: T0 + 210, routeEnd: T0 + 260, firstAudioOut: T0 + 900, turnEnd: T0 + 2500 },
   route: { answeredBy: 'apple', tier: 'rules', intent: 'quick-fact' }, text: { prompt: 'What is the capital of France?', response: 'Paris.' } });
 const SLOW = turn('t-slow', { at: T0 + 2000, answeredBy: 'qwen', stages: { speechEnd: T0 + 5000, transcriptFinal: T0 + 5300, routeStart: T0 + 5310, routeEnd: T0 + 5400, brainFirstToken: T0 + 9300, turnEnd: T0 + 14000 },
-  route: { answeredBy: 'qwen', tier: 'apple-model', intent: 'writing-help', contextManifest: { route: 'qwen', windowTokens: 16384, windowBasis: 'configured', counting: 'estimate', outputReserve: 2458, fixedTokens: 900, totalTokens: 3100, overBudget: false,
+  route: { answeredBy: 'qwen', deepBrain: 'qwen', tier: 'apple-model', intent: 'writing-help', contextManifest: { route: 'qwen', windowTokens: 16384, windowBasis: 'configured', counting: 'estimate', outputReserve: 2458, fixedTokens: 900, totalTokens: 3100, overBudget: false,
     slices: { task: { tokens: 0, budget: 1310 }, passages: { tokens: 0, budget: 7372 }, memory: { tokens: 120, budget: 1310 }, history: { tokens: 700, budget: 2458 }, message: { tokens: 40 } },
     supplied: [{ id: 'm1', kind: 'memory', tokens: 120 }], omitted: [{ id: 'turn-3', kind: 'turn', reason: 'history-budget' }], truncated: [] } },
   text: { prompt: 'Help me write a thank-you note to my neighbour', response: 'Dear neighbour, thank you…' } });
@@ -78,22 +79,27 @@ Object.defineProperty(domWindow, 'confirm', { value: () => { throw new Error('th
 
 await provesAsync({ ...C, id: 'v6872.d7.log_and_summary', sourceRef: 'src/components/insights/InsightsTurns.tsx' }, async () => {
   const { f, calls } = stub(); setTelemetryTransportForTests(f); setOwnerSetTransportForTests(f);
+  // v6.8.8.4 A5: the hybrid's mode label follows the Deep brain setting (pinned to Qwen here; the private cloud's label is in v6884-a5-no-qwen.ts).
+  const seatWas = hybridSeat(); setHybridSeat(() => 'qwen');
   const m = await mount(props());
   try {
     assert.deepEqual(rowIds(m.host), ['t-web', 't-slow', 't-fast'], 'every stored turn, newest first');
     const fast = m.host.querySelector('[data-turn="t-fast"]')!, slow = m.host.querySelector('[data-turn="t-slow"]')!, web = m.host.querySelector('[data-turn="t-web"]')!;
     assert.match(textOf(fast), /What is the capital of France\?/); assert.match(textOf(fast), /Apple/); assert.match(textOf(fast), /Rules/); assert.match(textOf(fast), /0\.7 s/); assert.match(textOf(fast), /Good/); assert.match(textOf(fast), /Not rated/);
+    // v6.8.8.4 B3: a hybrid deep turn with no recorded seat names no brain (production's deep seat always records one).
+    assert.equal(whoLabel({ ...SLOW, route: { ...SLOW.route, deepBrain: undefined } } as never), 'Deep brain (not recorded)');
+    assert.equal(whoLabel(SLOW as never), 'Qwen');
     assert.match(textOf(slow), /Qwen/); assert.match(textOf(slow), /Apple's decision/); assert.match(textOf(slow), /4\.0 s/); assert.match(textOf(slow), /Struggling/);
     assert.match(textOf(web), /Looked up on the web/); assert.match(textOf(web), /4 of 5/);
     const sum = textOf(m.host.querySelector('[data-turns-summary]'));
-    assert.match(sum, /Answered by Apple/); assert.match(sum, /40%/); assert.match(sum, /Qwen 50%/);
+    assert.match(sum, /Answered by Apple/); assert.match(sum, /40%/); assert.match(sum, /Apple 0% · .+ 50%/);   // the deep seat's re-ask rate (its label is an aggregate key with no seat: see InsightsTurns.tsx:105)
     assert.match(sum, /An estimate, not a measurement/); assert.match(sum, /About 3\.3 s per Apple answer/);
     const lines = [...m.host.querySelectorAll('[data-ins-metric="first-words"]')];
     assert.equal(lines.length, 2, 'median first words by mode, each with a verdict');
     assert.ok(lines.some(l => l.getAttribute('data-ins-verdict') === 'Good' && /Qwen with Apple's help/.test(textOf(l))));
     assert.ok(lines.some(l => l.getAttribute('data-ins-verdict') === 'Struggling' && /Qwen on its own/.test(textOf(l))));
     assert.ok(calls.gets.some(u => u.includes('/telemetry/turns')) && calls.gets.some(u => u.includes('/telemetry/summary')), 'read from the local launcher');
-  } finally { await m.done(); }
+  } finally { setHybridSeat(() => seatWas); await m.done(); }
 });
 
 await provesAsync({ ...C, id: 'v6872.d7.reads_only_while_visible', sourceRef: 'src/components/insights/InsightsTurns.tsx' }, async () => {

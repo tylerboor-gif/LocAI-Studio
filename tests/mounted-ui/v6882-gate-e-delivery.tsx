@@ -7,7 +7,7 @@ import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { miniConversationOpen, setMiniConversationOpen, __resetDeliveryBusForTests } from '../../src/components/tai/deliveryBus';
-import { TaiDelivery, pillLabel, ribbonLines, changePitch, miniPlacement, stageNode, stagePopover, actionLine, PILL_GAP, BUBBLE_W, BUBBLE_GAP, EDGE, NODE_AT } from '../../src/components/TaiDelivery';
+import { TaiDelivery, pillLabel, ribbonLines, changePitch, miniPlacement, stageNode, stagePopover, actionLine, PILL_GAP, DRAWER_W, DRAWER_GAP, EDGE, NODE_AT } from '../../src/components/TaiDelivery';
 import { setAnalystBackingForTests, writeFinding, findingsNow, reopenSnoozed, loadAnalyst } from '../../src/utils/tai/analyst/store';
 import { setSleepTransportForTests, sleepLine, noteAfterSleep, type SleepChange, type SleepStatus } from '../../src/utils/tai/sleep/client';
 import type { Finding } from '../../src/utils/tai/analyst/finding';
@@ -57,16 +57,11 @@ await provesAsync({ ...C, id: 'v6882.e2.drawer_items_undo_later_dismiss_transcri
   await settle(80);
   const pill = document.querySelector<HTMLButtonElement>('[data-tai-open-pill]');
   assert.ok(pill, 'a pill when something is open'); assert.equal(pill!.textContent, '1 change overnight · 1 idea'); assert.equal(pill!.dataset.anchor, 'mini');
-  assert.ok(document.querySelector('[data-tai-ribbon]'), 'her bubble beside the mini orb');
+  // v6.8.8.4 B5: no transcript preview is placed from the orb any more (it is the top of Mini TIA's composer stack, MiniPreview)
+  assert.equal(document.querySelector('[data-tai-bubble], .tai-bubble, [data-tai-ribbon]'), null, 'no bubble beside the mini orb');
   // v6.8.8.2 E1 (Ty, 11-25): the pill sits on the rim at 3 o'clock (the orb's right edge, its vertical middle), not under it.
   assert.equal(pill!.dataset.side, 'right'); assert.equal(pill!.style.left, `${160 + PILL_GAP}px`); assert.equal(pill!.style.top, '130px');
-  const bubble = document.querySelector<HTMLElement>('[data-tai-bubble]')!;
-  assert.equal(bubble.dataset.side, 'right'); assert.ok(parseFloat(bubble.style.left) >= 160 + BUBBLE_GAP, 'the bubble is beside the orb, not under it'); assert.ok(parseFloat(bubble.style.top) < 160, 'and level with it');
-  /* v6.8.8.2 U4 (Ty, 11-25): the bubble opens Mini TIA's conversation (composer), not the drawer. */
-  __resetDeliveryBusForTests();
-  await act(async () => bubble.click());
-  assert.equal(document.querySelector('[data-tai-drawer]'), null, 'the bubble does not open the drawer'); assert.equal(miniConversationOpen(), true);
-  setMiniConversationOpen(false);
+  __resetDeliveryBusForTests(); setMiniConversationOpen(false);
   await act(async () => pill!.click());
   const drawer = document.querySelector('[data-tai-drawer]');
   assert.ok(drawer);
@@ -102,24 +97,26 @@ proves({ ...C, id: 'v6882.e1.the_mini_pill_is_at_three_oclock_and_mirrors_when_t
   assert.equal(miniPlacement(box(100, 100), { pillW: 90, vw: 160 + PILL_GAP + 90 + EDGE }).pill.side, 'right');
   assert.equal(miniPlacement(box(100, 100), { pillW: 90, vw: 160 + PILL_GAP + 90 + EDGE - 1 }).pill.side, 'left');
 });
-proves({ ...C, id: 'v6882.e2.the_bubble_takes_the_side_with_more_room_and_clears_the_pill_on_a_shared_side', sourceRef: 'components/TaiDelivery.tsx miniPlacement' }, () => {
-  // More room on the right: the bubble is on the right, beyond the pill that is also there.
-  const orb = box(100, 100), b = miniPlacement(orb, { pillW: 90, vw: 1000 }).bubble;
-  assert.equal(b.side, 'right'); assert.equal(b.x, orb.right + BUBBLE_GAP + 90 + PILL_GAP, 'beyond the pill, never over it');
-  assert.ok(b.x >= orb.right + PILL_GAP + 90, 'it starts at or after the pill\'s right edge');
-  assert.ok(b.y >= EDGE && b.y < orb.bottom, 'level with the orb, inside the screen');
-  // No pill: the bubble sits right beside the orb.
-  assert.equal(miniPlacement(orb, { pillW: 0, vw: 1000 }).bubble.x, orb.right + BUBBLE_GAP);
-  // More room on the left: the bubble is on the left (and so is the pill, which mirrored), the bubble beyond the pill.
+proves({ ...C, id: 'v6884.b5.the_drawer_takes_the_side_with_more_room_and_clears_the_pill_on_a_shared_side', sourceRef: 'components/TaiDelivery.tsx miniPlacement (v6.8.8.4 B5: the orb-side bubble is removed; the drawer keeps the placement)' }, () => {
+  // More room on the right: the drawer is on the right, beyond the pill that is also there.
+  const orb = box(100, 100), p0 = miniPlacement(orb, { pillW: 90, vw: 1000 }), d = p0.drawer;
+  assert.equal('bubble' in p0, false, 'the placement carries no bubble any more');
+  assert.equal(d.side, 'right'); assert.equal(d.x, orb.right + DRAWER_GAP + 90 + PILL_GAP, 'beyond the pill, never over it');
+  assert.ok(d.x >= orb.right + PILL_GAP + 90, 'it starts at or after the pill\'s right edge');
+  assert.ok(d.y >= EDGE && d.y < orb.bottom, 'level with the orb, inside the screen');
+  // No pill: the drawer sits right beside the orb.
+  assert.equal(miniPlacement(orb, { pillW: 0, vw: 1000 }).drawer.x, orb.right + DRAWER_GAP);
+  // More room on the left: the drawer is on the left (and so is the pill, which mirrored), the drawer beyond the pill.
   const far = box(900, 100), l = miniPlacement(far, { pillW: 90, vw: 1000 });
-  assert.equal(l.bubble.side, 'left'); assert.equal(l.pill.side, 'left');
-  assert.equal(l.bubble.x + BUBBLE_W, far.left - BUBBLE_GAP - 90 - PILL_GAP, 'its right edge is left of the pill');
-  assert.ok(l.bubble.x + BUBBLE_W <= l.pill.x, 'they never overlap');
-  assert.equal(miniPlacement(far, { pillW: 0, vw: 1000 }).bubble.x + BUBBLE_W, far.left - BUBBLE_GAP);
-  // It never leaves the screen.
-  const tight = miniPlacement(box(100, 100), { pillW: 90, vw: 400 }).bubble;
-  assert.ok(tight.x + BUBBLE_W <= 400 - EDGE && tight.x >= EDGE);
-  assert.equal(miniPlacement(box(0, 0), { pillW: 0, vw: 1000 }).bubble.y, EDGE, 'a top-edge orb keeps the bubble on screen');
+  assert.equal(l.drawer.side, 'left'); assert.equal(l.pill.side, 'left');
+  assert.equal(l.drawer.x + DRAWER_W, far.left - DRAWER_GAP - 90 - PILL_GAP, 'its right edge is left of the pill');
+  assert.ok(l.drawer.x + DRAWER_W <= l.pill.x, 'they never overlap');
+  assert.equal(miniPlacement(far, { pillW: 0, vw: 1000 }).drawer.x + DRAWER_W, far.left - DRAWER_GAP);
+  // It never leaves the screen (a narrower drawer width is honoured).
+  const tight = miniPlacement(box(100, 100), { pillW: 90, vw: 400 }).drawer;
+  assert.ok(tight.x + DRAWER_W <= 400 - EDGE && tight.x >= EDGE);
+  assert.equal(miniPlacement(box(100, 100), { pillW: 0, drawerW: 200, vw: 1000 }).drawer.x, 170);
+  assert.equal(miniPlacement(box(0, 0), { pillW: 0, vw: 1000 }).drawer.y, EDGE, 'a top-edge orb keeps the drawer on screen');
 });
 proves({ ...C, id: 'v6882.e3.the_stage_node_is_inside_the_ring_upper_right_and_the_popover_clears_the_ring_and_composer', sourceRef: 'components/TaiDelivery.tsx stageNode / stagePopover' }, () => {
   const ring = { cx: 500, cy: 400, rh: 200 };

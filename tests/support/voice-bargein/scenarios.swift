@@ -114,13 +114,15 @@ for withRanges in [true, false] {
 }
 // K1 — v6.8.7.4 corrective round 3, Ty's session tai-mwjxxavm-p1504q: "What is that?" was answered (TAI asked what he
 // meant); the recognizer kept the same recognition going and reported his answer as more words of the answered turn
-// ("what is that the thing on my screen"). The engine reopened the answered turn and LocAI dropped the words. Once TAI's
-// reply to a turn has begun, words that extend it are the next turn, and the answered words in front are not repeated.
+// ("what is that the thing on my screen"). v6.8.8.4 Gate A (N4): a result whose audio starts inside the closed turn's audio is
+// that turn continued, whatever TAI has begun to say: the engine reopens the SAME turn (turnReopened, afterResponse true) and
+// reports one final with the whole sentence (revision >= 1). Never a new turn carrying the old words; the page decides
+// (appleSpeechAdapter.ts, the one rule, CONTINUATION_MS). tests/live-session/v6884-turn-native.ts TT4 asserts the events.
 for withRanges in [true, false] {
     var k = Scenario(id: withRanges ? "K1-words-after-answered-turn-with-audio-ranges" : "K1-words-after-answered-turn",
-                     summary: "Headphones. The owner's question closes and TAI answers; after the answer he says more, and the recognizer reports it with the answered words in front\(withRanges ? " (results carry audio ranges)" : "").",
-                     expectBargeIn: false, expectFinals: 2)
-    k.expectTexts = ["what is that", "the thing on my screen"]
+                     summary: "Headphones. The owner's question closes and TAI answers; after the answer he says more, and the recognizer reports it with the answered words in front\(withRanges ? " (results carry audio ranges)" : ""): one turn, reopened, with the whole sentence.",
+                     expectBargeIn: false, expectFinals: 1)
+    k.expectTexts = ["what is that the thing on my screen"]
     k.owner = [Burst(from: 0, to: 1200, rms: 0.06), Burst(from: 4600, to: 6500, rms: 0.06)]
     k.heard = [Heard(at: 900, text: "what is that", final: false, audioStart: withRanges ? 0.1 : nil, audioEnd: withRanges ? 1.1 : nil),
                Heard(at: 1300, text: "what is that", final: true, audioStart: withRanges ? 0.1 : nil, audioEnd: withRanges ? 1.2 : nil),
@@ -523,10 +525,12 @@ for result in [
 
 // v6.8.8 U3 (Ty's Mac, session tai-mwpki6df): the recognizer's final for a turn that closed on provisional words, arriving
 // after TAI's reply began. It starts inside the closed turn's audio, says the same words (plus "?") and ends later.
-// It is that turn re-reported: absorbed, never a second turn. Words beyond the turn's, and a repeat that starts after
-// its audio, are still new turns. Drives the real VoiceTurnEngine; scripted, not acoustic evidence.
+// It is that turn re-reported: absorbed, never a second turn. v6.8.8.4 Gate A: words beyond the turn's whose audio starts
+// inside it reopen that same turn (one turn, the whole sentence; the page decides); only a repeat that starts after its audio
+// is a new turn. The turn is settled by LocAI Voice itself ("silence" or "window"). Drives the real VoiceTurnEngine; scripted,
+// not acoustic evidence.
 struct LateReport { var afterReplyMs: Double; var text: String; var isFinal: Bool; var start: Double; var end: Double }
-func reReportedTurn(_ id: String, said: String, audio: (Double, Double), replyMs: Int, late: [LateReport], expectedResponses: Int, expectAbsorbed: Bool) -> [String: Any] {
+func reReportedTurn(_ id: String, said: String, audio: (Double, Double), replyMs: Int, late: [LateReport], expectedResponses: Int, expectAbsorbed: Bool, expectReopened: Bool = false) -> [String: Any] {
     simClock = 0; simQueue = []; simSeq = 0; simEvents = []
     let engine = EngineTarget()
     var dispatched: [String] = []
@@ -551,18 +555,22 @@ func reReportedTurn(_ id: String, said: String, audio: (Double, Double), replyMs
     simOnEmit = nil
     let first = dispatched.first ?? ""
     let ownerEvents = Set(["partial", "speechStarted", "final", "bargeIn", "echoSuppressed", "turnReopened"])
-    var otherTurnEvents = 0, absorbed = 0, bargeIns = 0, settledByWindow = false
+    var otherTurnEvents = 0, absorbed = 0, bargeIns = 0, settledByVoice = false, reopened = 0, lastFinalText = ""
     for e in simEvents {
         let turn = e.fields["turnId"] as? String ?? ""
         if ownerEvents.contains(e.type) && !turn.isEmpty && turn != first { otherTurnEvents += 1 }
         if e.type == "lateResultAbsorbed" && turn == first { absorbed += 1 }
         if e.type == "bargeIn" { bargeIns += 1 }
-        if e.type == "final", let by = e.fields["settledBy"] as? String, by == "window" { settledByWindow = true }
+        if e.type == "final", let by = e.fields["settledBy"] as? String, by == "silence" || by == "window" { settledByVoice = true }
+        if e.type == "turnReopened" && turn == first { reopened += 1 }
+        if e.type == "final" && turn == first { lastFinalText = e.fields["text"] as? String ?? lastFinalText }
     }
-    let ok = settledByWindow && dispatched.count == expectedResponses
-        && (expectAbsorbed ? (absorbed == late.count && otherTurnEvents == 0 && bargeIns == 0) : (absorbed == 0 && otherTurnEvents > 0))
+    let ok = settledByVoice && dispatched.count == expectedResponses
+        && (expectAbsorbed ? (absorbed == late.count && otherTurnEvents == 0 && bargeIns == 0)
+            : expectReopened ? (absorbed == 0 && otherTurnEvents == 0 && bargeIns == 0 && reopened >= 1 && lastFinalText == late.last!.text)
+            : (absorbed == 0 && otherTurnEvents > 0))
     return ["reReportedScenario": id, "responseDispatches": dispatched.count, "expected": expectedResponses, "turnIds": dispatched, "absorbed": absorbed,
-            "otherTurnEvents": otherTurnEvents, "bargeIns": bargeIns, "settledByWindow": settledByWindow, "expectAbsorbed": expectAbsorbed, "correct": ok]
+            "otherTurnEvents": otherTurnEvents, "bargeIns": bargeIns, "settledByVoice": settledByVoice, "expectAbsorbed": expectAbsorbed, "expectReopened": expectReopened, "reopened": reopened, "lastFinalText": lastFinalText, "correct": ok]
 }
 let u3Said = "Has Apple released a new MacBook this month"
 for result in [
@@ -579,10 +587,272 @@ for result in [
     reReportedTurn("U3-real-repeat-starts-after-the-closed-audio", said: u3Said, audio: (0, 7.791), replyMs: 400,
                    late: [LateReport(afterReplyMs: 3000, text: u3Said + "?", isFinal: true, start: 16.2, end: 19.4)],
                    expectedResponses: 2, expectAbsorbed: false),
-    // More words than the closed turn's, after the reply ended: a new turn (the answered words are dropped from it).
-    reReportedTurn("U3-words-beyond-the-closed-turn-stay-a-new-turn", said: u3Said, audio: (0, 7.791), replyMs: 400,
+    // More words than the closed turn's, whose audio starts inside it: the same turn reopened with the whole sentence (v6.8.8.4 N4).
+    reReportedTurn("U3-words-beyond-the-closed-turn-reopen-the-same-turn", said: u3Said, audio: (0, 7.791), replyMs: 400,
                    late: [LateReport(afterReplyMs: 3000, text: u3Said + " and what does it cost", isFinal: true, start: 2.22, end: 19.4)],
-                   expectedResponses: 2, expectAbsorbed: false)
+                   expectedResponses: 1, expectAbsorbed: false, expectReopened: true)
 ] {
     if let data = try? JSONSerialization.data(withJSONObject: result, options: [.sortedKeys]), let text = String(data: data, encoding: .utf8) { print(text) }
+}
+
+// v6.8.8.4 Gate A (turn-taking, TT1-TT5). Ty's two sessions as shapes, with neutral sentences of similar length (house rule 1:
+// none of his words). Each scenario drives the real VoiceTurnEngine (tuned as on Ty's Mac: partialTurnDelayMs 2200,
+// finalTurnDelayMs 1400) with scripted microphone levels and recognizer results, and prints one row: the emitted events
+// (with times), the counters and the engine's own event log. tests/live-session/v6884-turn-native.ts asserts them.
+// Scripted, not acoustic evidence.
+struct TTVoice { let from: Double; let to: Double; let rms: Float }
+struct TTResult { let at: Double; let text: String; let final: Bool; let start: Double; let end: Double }
+func turnTaking(_ id: String, summary: String, endAt: Double, ambient: Float = 0.003, voice: [TTVoice], results: [TTResult] = [], script: (EngineTarget) -> Void = { _ in }) -> [String: Any] {
+    simClock = 0; simQueue = []; simSeq = 0; simEvents = []
+    let engine = EngineTarget()
+    precondition(engine.e.proposeTuning(["partialTurnDelayMs": 2200, "finalTurnDelayMs": 1400]).isEmpty)
+    var t = 0.0
+    while t <= endAt {
+        let at = t
+        simAt(at, SimWork {
+            var level = ambient
+            for v in voice where at >= v.from && at < v.to { level = max(level, v.rms) }
+            engine.e.energy(level, durationMs: 85.33)
+        })
+        t += 85.33
+    }
+    for r in results { simAt(r.at, SimWork { engine.e.result(text: r.text, isFinal: r.final, audioStart: r.start, audioEnd: r.end) }) }
+    script(engine)
+    simRun(until: endAt)
+    let keep = Set(["partial", "final", "turnReopened", "echoSuppressed", "bargeIn", "speechStarted", "lateResultAbsorbed"])
+    let events = simEvents.filter { keep.contains($0.type) }.map { e -> [String: Any] in
+        var f: [String: Any] = ["type": e.type, "atMs": Int(e.at)]
+        for k in ["turnId", "provisional", "settledBy", "revision", "held", "reason", "afterResponse", "final", "chars", "text"] { if let v = e.fields[k] { f[k] = v } }
+        return f
+    }
+    let logKinds = Set(["close", "settle", "late", "suppressed", "timerFired", "boundary", "closeWaited"])
+    let log = ((engine.e.eventLogSnapshot(afterSeq: 0)["events"] as? [[String: Any]]) ?? []).filter { logKinds.contains(($0["kind"] as? String) ?? "") }
+    return ["turnTakingScenario": id, "summary": summary, "lastResultAtMs": Int(results.map { $0.at }.max() ?? 0), "events": events, "log": log, "counters": engine.e.counters]
+}
+func ttBurst(_ from: Double, _ to: Double, _ rms: Float = 0.03) -> TTVoice { TTVoice(from: from, to: to, rms: rms) }
+let ttWhole1 = "so I was wondering if we could move the weekly planning meeting to thursday so everyone can go."   // 95 characters
+let ttFirst1 = "so I was wondering if"                                                                          // 21 characters
+let ttSentence1: [TTResult] = [
+    // Ty's first sentence: 21 characters of partials, then 3.7 s with no result while he kept talking, then the rest.
+    TTResult(at: 2000, text: "so I", final: false, start: 1.5, end: 2.0),
+    TTResult(at: 2600, text: "so I was wondering", final: false, start: 1.5, end: 2.6),
+    TTResult(at: 3000, text: ttFirst1, final: false, start: 1.5, end: 3.0),
+    TTResult(at: 6700, text: "so I was wondering if we could move the weekly planning", final: false, start: 1.5, end: 6.7),
+    TTResult(at: 7300, text: "so I was wondering if we could move the weekly planning meeting to thursday so everyone", final: false, start: 1.5, end: 7.3),
+    TTResult(at: 7800, text: ttWhole1, final: true, start: 1.5, end: 7.8),
+]
+// TT1 (N1): voiced all the time (a quiet lead-in teaches the floor), no result for 3,700 ms, audio stays voiced; stops at 8.0 s.
+// TT2 (N2): the same results, input never above twice the floor: the close stays on the timer.
+let ttRows: [[String: Any]] = [
+    turnTaking("TT1-voiced-input-while-results-stall", summary: "Voiced input, 3.7 s without a result, then the rest of the sentence as a final.", endAt: 14_000,
+               voice: [ttBurst(1500, 8000)], results: ttSentence1),
+    // TT6 (N1 ceiling): voiced all the way to 13 s with the results stalled after 3.0 s: the close waits, then closes at the 6,000 ms ceiling.
+    turnTaking("TT6-voiced-input-reaches-the-ceiling", summary: "Voiced input that never pauses and a recognizer that stalls: the close waits up to the 6 s ceiling, then closes.", endAt: 16_000,
+               voice: [ttBurst(1500, 13_000)], results: Array(ttSentence1.prefix(3))),
+    turnTaking("TT2-quiet-input-keeps-the-timer", summary: "Same results, input never above twice the floor: closes on the timer, says it was the quiet-input fallback.", endAt: 14_000,
+               voice: [], results: ttSentence1),
+    // TT3 (N3): a turn closes (final at 1.9 s, close 1.4 s later); the page plays her acknowledgment line r1-ack; he says more
+    // while it sounds (a quiet continuation: below the barge-in threshold, three words, so no recognition-led interruption).
+    turnTaking("TT3-his-continuation-over-her-acknowledgment", summary: "Continuation spoken over the ack line r1-ack is his turn: not held, not suppressed.", endAt: 9000,
+               voice: [ttBurst(500, 1800), ttBurst(3700, 4500, 0.012)],
+               results: [TTResult(at: 900, text: "could you add", final: false, start: 0.5, end: 0.9),
+                         TTResult(at: 1900, text: "could you add milk to the list", final: true, start: 0.5, end: 1.8),
+                         TTResult(at: 4000, text: "and also tomorrow", final: false, start: 3.7, end: 4.0),
+                         TTResult(at: 4600, text: "and also tomorrow", final: true, start: 3.7, end: 4.5)],
+               script: { e in
+                   simAt(3400, SimWork { _ = e.e.segmentStarted(utteranceId: "r1-ack", replyId: "r1", text: "One moment, let me think about that.", final: false) })
+                   simAt(4900, SimWork { e.e.segmentEnded(utteranceId: "r1-ack", completed: true) })
+               }),
+    // TT3b: the words heard during the ack ARE the ack line (echo of her own line): dropped, never a turn.
+    turnTaking("TT3b-her-acknowledgment-heard-back-is-echo", summary: "The recognizer hears the ack line itself: dropped as echo.", endAt: 9000,
+               voice: [ttBurst(500, 1800)],
+               results: [TTResult(at: 900, text: "could you add", final: false, start: 0.5, end: 0.9),
+                         TTResult(at: 1900, text: "could you add milk to the list", final: true, start: 0.5, end: 1.8),
+                         TTResult(at: 4000, text: "one moment let me think", final: false, start: 3.7, end: 4.0),
+                         TTResult(at: 4600, text: "one moment let me think about that", final: true, start: 3.7, end: 4.6)],
+               script: { e in
+                   simAt(3400, SimWork { _ = e.e.segmentStarted(utteranceId: "r1-ack", replyId: "r1", text: "One moment, let me think about that.", final: false) })
+                   simAt(4900, SimWork { e.e.segmentEnded(utteranceId: "r1-ack", completed: true) })
+               }),
+    // TT4 (N4, Ty's second session shape: 66 of 137 characters): a turn closed on provisional words, her real reply starts and
+    // LocAI sends `answered`; then results whose audio starts at the closed turn's start and extends further, with more words.
+    turnTaking("TT4-reopen-after-her-reply-started", summary: "Closed turn answered; a later result from the same audio start carries the whole sentence: same turn id, revised.", endAt: 16_000,
+               voice: [ttBurst(500, 2000), ttBurst(4500, 6500, 0.012)],
+               results: [TTResult(at: 2000, text: "when you get a moment could you look over the draft for the garden", final: false, start: 0.5, end: 2.0),
+                         TTResult(at: 5000, text: "when you get a moment could you look over the draft for the garden plan and tell me if the budget part", final: false, start: 0.5, end: 4.8),
+                         TTResult(at: 6600, text: "when you get a moment could you look over the draft for the garden plan and tell me if the budget part still makes sense for next spring.", final: true, start: 0.5, end: 6.4)],
+               script: { e in
+                   simAt(4300, SimWork {
+                       _ = e.e.segmentStarted(utteranceId: "r1-s1", replyId: "r1", text: "Sure, I can take a look at the garden plan for you.", final: false)
+                       e.e.turnBoundary(turnId: "apple-u1", why: "answered")
+                   })
+                   simAt(12_000, SimWork { e.e.segmentEnded(utteranceId: "r1-s1", completed: true); e.e.replyEnded(replyId: "r1") })
+               }),
+    // TT5 (N5): a provisional close, then quiet input and no final: LocAI Voice settles it after 1,400 ms (settledBy silence).
+    turnTaking("TT5-provisional-close-settles-on-silence", summary: "Provisional close at 3.2 s, quiet input, no final: settled by silence about 1,400 ms later.", endAt: 12_000,
+               voice: [ttBurst(500, 1000)],
+               results: [TTResult(at: 1000, text: "could you add milk to the list", final: false, start: 0.5, end: 1.0)]),
+]
+for row in ttRows {
+    if let data = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]), let text = String(data: data, encoding: .utf8) { print(text) }
+}
+
+// v6.8.8.4 Gate A6 (her own voice still becomes his turn): the one native rule (VoiceTurnEngine.fromHer) driven on the analyzer's
+// audio clock. Shapes from Ty's two Checkpoint 2 voice logs (tai-mx3nawbc-9nm2ox at his own gain, tai-mx3mcjlr-trnvwa raised): the
+// numbers (wall times, audio ranges, voiced-buffer times, her segments) are the logs'; the words are neutral stand-ins of the same
+// shape (house rule 1: none of his words, none of her recorded words). The audio clock is the wall clock + 60 ms (the measured
+// offset). tests/live-session/v6884-a6-voice.ts asserts the rows (group A6). Scripted, not acoustic evidence.
+struct HerSeg { let id: String; let reply: String; let text: String; let start: Double; let end: Double; let final: Bool }
+func herAudio(_ id: String, summary: String, endAt: Double, ambient: Float = 0.001, voice: [TTVoice], results: [TTResult] = [], segs: [HerSeg] = [], script: (EngineTarget) -> Void = { _ in }) -> [String: Any] {
+    simClock = 0; simQueue = []; simSeq = 0; simEvents = []
+    let engine = EngineTarget()
+    precondition(engine.e.proposeTuning(["partialTurnDelayMs": 2200, "finalTurnDelayMs": 1400]).isEmpty)
+    engine.e.audioClock = { (simClock + 60) / 1000 }
+    var t = 0.0
+    while t <= endAt {
+        let at = t
+        simAt(at, SimWork {
+            var level = ambient
+            for v in voice where at >= v.from && at < v.to { level = max(level, v.rms) }
+            engine.e.energy(level, durationMs: 85.33)
+        })
+        t += 85.33
+    }
+    for s in segs {
+        simAt(s.start, SimWork { _ = engine.e.segmentStarted(utteranceId: s.id, replyId: s.reply, text: s.text, final: s.final) })
+        simAt(s.end, SimWork { engine.e.segmentEnded(utteranceId: s.id, completed: true) })
+    }
+    for r in results { simAt(r.at, SimWork { engine.e.result(text: r.text, isFinal: r.final, audioStart: r.start, audioEnd: r.end) }) }
+    script(engine)
+    simRun(until: endAt)
+    simOnEmit = nil
+    let keep = Set(["partial", "final", "turnReopened", "echoSuppressed", "bargeIn", "speechStarted", "lateResultAbsorbed"])
+    let events = simEvents.filter { keep.contains($0.type) }.map { e -> [String: Any] in
+        var f: [String: Any] = ["type": e.type, "atMs": Int(e.at)]
+        for k in ["turnId", "provisional", "settledBy", "revision", "held", "from", "reason", "afterResponse", "final", "chars", "text"] { if let v = e.fields[k] { f[k] = v } }
+        return f
+    }
+    let logKinds = Set(["close", "settle", "late", "suppressed", "timerFired", "boundary", "closeWaited"])
+    let log = ((engine.e.eventLogSnapshot(afterSeq: 0)["events"] as? [[String: Any]]) ?? []).filter { logKinds.contains(($0["kind"] as? String) ?? "") }
+    return ["turnTakingScenario": id, "summary": summary, "lastResultAtMs": Int(results.map { $0.at }.max() ?? 0), "events": events, "log": log, "counters": engine.e.counters]
+}
+func lastFinalTurn() -> String { (simEvents.last(where: { $0.type == "final" })?.fields["turnId"] as? String) ?? "" }
+func a6Results(_ at: Double, _ texts: [String], start: Double, end: Double, final: (text: String, start: Double, end: Double)? = nil, finalAt: Double? = nil) -> [TTResult] {
+    var out = texts.enumerated().map { TTResult(at: at + Double($0.offset), text: $0.element, final: false, start: start, end: end) }
+    if let f = final { out.append(TTResult(at: finalAt ?? at + 30, text: f.text, final: true, start: f.start, end: f.end)) }
+    return out
+}
+// Her sentences as they were spoken (neutral words; the shapes of 9nm2ox r6/r7/r8 and trnvwa r5/r8/r9).
+let a6HerFavorite = "Do you have a favorite brand in mind"
+let a6HerAckText = "One moment, let me check that for you."
+let a6HerBody = "I can look at a few notebook options and compare what they cost for you."
+let a6Gains: [(name: String, rms: Float)] = [("his-gain", 0.006), ("raised-gain", 0.017)]
+var a6Rows: [[String: Any]] = []
+
+// A6a (9nm2ox apple-u9): her final sentence wall 104831..109519; no voiced buffers; partials at 111424 audio [91680,111494] and a final at
+// 111457 audio [108120,109320]; the close timer at 112926. Before: a `final` (his turn). Now: dropped, her-sound.
+a6Rows.append(herAudio("A6a-her-last-words-after-her-end-no-voice", summary: "Her last words recognised 1.9 s after her sentence ended, no live voice in the turn: dropped her-sound.", endAt: 118_000,
+    voice: [],
+    results: [TTResult(at: 92_320, text: "tell me about the garden gloves", final: true, start: 75.36, end: 92.293)]
+        + a6Results(111_424, ["favorite", "favorite mind"], start: 91.68, end: 111.494, final: (text: "favorite mind", start: 108.12, end: 109.32), finalAt: 111_457),
+    segs: [HerSeg(id: "apple-r6-ack", reply: "apple-r6", text: a6HerAckText, start: 93_991, end: 95_729, final: false),
+           HerSeg(id: "apple-r6-s1", reply: "apple-r6", text: a6HerBody, start: 99_925, end: 104_807, final: false),
+           HerSeg(id: "apple-r6-s2", reply: "apple-r6", text: a6HerFavorite, start: 104_831, end: 109_519, final: true)],
+    script: { e in simAt(99_948, SimWork { e.e.turnBoundary(turnId: "apple-u1", why: "answered") }) }))
+
+// A6b (9nm2ox apple-u11): her r7 sentences (ack 113107..114469, body 117097..121677, 121698..125425). u10 (results during playback at
+// 122928, audio [109320,122996]) is suppressed as today. After her end results at 126733 audio [109320,126799], no voiced input: before, a
+// final at the quiet-input close; now dropped her-audio-again. A late final at 130682 audio [120540,130080] after one voiced buffer at
+// 130100: dropped her-audio-again, never a turn.
+a6Rows.append(herAudio("A6b-held-playback-words-and-the-late-final-are-hers", summary: "u10 suppressed in playback, u11 after her end with no voice: dropped her-audio-again; the late final after one voiced buffer too.", endAt: 136_000,
+    voice: [ttBurst(130_100, 130_190, 0.006)],
+    results: [TTResult(at: 122_928, text: "kind", final: false, start: 109.32, end: 122.996), TTResult(at: 122_929, text: "kine of use", final: false, start: 109.32, end: 122.996)]
+        + [TTResult(at: 126_733, text: "kine kine of use", final: false, start: 109.32, end: 126.799), TTResult(at: 126_734, text: "kine kine of use it now", final: false, start: 109.32, end: 126.799),
+           TTResult(at: 130_682, text: "use it now", final: true, start: 120.54, end: 130.08)],
+    segs: [HerSeg(id: "apple-r7-ack", reply: "apple-r7", text: a6HerAckText, start: 113_107, end: 114_469, final: false),
+           HerSeg(id: "apple-r7-s1", reply: "apple-r7", text: "There are a few kinds of notebook and a thin kind of cover is the easiest one to use.", start: 117_097, end: 121_677, final: false),
+           HerSeg(id: "apple-r7-s2", reply: "apple-r7", text: "Tell me which kind of use you have in mind for it.", start: 121_698, end: 125_425, final: true)]))
+
+// A6c (trnvwa apple-u9): her sentence ends wall 99023; partials at 99932 audio [77100,99992] and final 99983 audio [95100,99060], no voiced
+// input: dropped at the close (101452). Then his speech: voiced buffers from 108503, results audio [99060..109920] with words that are not
+// hers: a clean turn of his. Before: one turn with her words in front of his. Two gains.
+for g in a6Gains {
+    a6Rows.append(herAudio("A6c-her-sentence-then-his-own-speech-\(g.name)", summary: "Her sentence recognised late and dropped; his speech after it is its own turn without her words (\(g.name)).", endAt: 124_000,
+        voice: [ttBurst(108_503, 110_501, g.rms), ttBurst(111_895, 113_903, g.rms)],
+        results: [TTResult(at: 96_059, text: "uh", final: false, start: 77.1, end: 96.096)]
+            + a6Results(99_932, ["pick", "pick the greenhouse", "pick the greenhouse tomatoes first"], start: 77.1, end: 99.992, final: (text: "pick the greenhouse tomatoes first", start: 95.1, end: 99.06), finalAt: 99_983)
+            + [TTResult(at: 111_440, text: "I want", final: false, start: 99.06, end: 111.494), TTResult(at: 111_441, text: "I want to bake bread", final: false, start: 99.06, end: 111.494),
+               TTResult(at: 111_443, text: "I want to bake bread this weekend", final: false, start: 99.06, end: 111.494),
+               TTResult(at: 111_480, text: "I want to bake bread this weekend", final: true, start: 108.3, end: 109.92)],
+        segs: [HerSeg(id: "apple-r5-s1", reply: "apple-r5", text: "Which of those would you like me to start with, and should I pick the greenhouse tomatoes first", start: 90_000, end: 99_023, final: true)]))
+}
+
+// A6d (trnvwa u18 / u19): short echo after her end, no voice: dropped.
+a6Rows.append(herAudio("A6d1-trnvwa-u18-short-echo-after-her-end", summary: "u17 suppressed in playback, then u18 (15-16 characters, audio [150360,172899]) after her end, no voice: dropped.", endAt: 180_000,
+    voice: [],
+    results: [TTResult(at: 165_155, text: "which brand", final: false, start: 150.36, end: 165.191), TTResult(at: 169_041, text: "which brand you have", final: false, start: 150.36, end: 169.096),
+              TTResult(at: 172_833, text: "brand you have in", final: false, start: 150.36, end: 172.899), TTResult(at: 172_833, text: "brand you have in mind", final: false, start: 150.36, end: 172.899),
+              TTResult(at: 172_871, text: "in mind", final: true, start: 162.42, end: 170.04)],
+    segs: [HerSeg(id: "apple-r8-s2", reply: "apple-r8", text: "I can compare a few brands of notebook for you today.", start: 160_846, end: 165_999, final: false),
+           HerSeg(id: "apple-r8-s3", reply: "apple-r8", text: "Which brand do you have in mind", start: 166_024, end: 170_155, final: true)]))
+a6Rows.append(herAudio("A6d2-trnvwa-u19-three-characters-after-her-end", summary: "u19 (3-9 characters, audio [170040,184392]) after her end, no voice: dropped.", endAt: 192_000,
+    voice: [],
+    results: [TTResult(at: 184_320, text: "now", final: false, start: 170.04, end: 184.392), TTResult(at: 184_321, text: "for now", final: false, start: 170.04, end: 184.392),
+              TTResult(at: 184_349, text: "now", final: true, start: 181.08, end: 182.4)],
+    segs: [HerSeg(id: "apple-r9-s1", reply: "apple-r9", text: "That is the short list of options for now", start: 179_668, end: 182_471, final: true)]))
+
+// A6e (genuine keeps; must pass before and after). e1: 9nm2ox u12: her r8 sound 130755..146475; his voiced buffers 162097..170305; results
+// audio [132000,169096], words not hers, final at 169097 audio [165000,166680]: his final. Two gains.
+for g in a6Gains {
+    a6Rows.append(herAudio("A6e1-u12-shape-his-voiced-turn-over-her-old-audio-\(g.name)", summary: "A long result range reaching back into her r8 sound, with his voiced buffers and words that are not hers: his final (\(g.name)).", endAt: 176_000,
+        voice: [ttBurst(162_097, 162_503, g.rms), ttBurst(165_104, 166_196, g.rms), ttBurst(166_602, 167_101, g.rms), ttBurst(168_204, 168_703, g.rms), ttBurst(169_201, 170_804, g.rms)],
+        results: a6Results(169_037, ["can", "can you", "can you show", "can you show me the cheaper", "can you show me the cheaper ones first"], start: 132.0, end: 169.096, final: (text: "can you show me the cheaper ones first", start: 165.0, end: 166.68), finalAt: 169_097),
+        segs: [HerSeg(id: "apple-r8-ack", reply: "apple-r8", text: a6HerAckText, start: 130_755, end: 132_057, final: false),
+               HerSeg(id: "apple-r8-s1", reply: "apple-r8", text: a6HerBody, start: 135_665, end: 137_777, final: false),
+               HerSeg(id: "apple-r8-s2", reply: "apple-r8", text: "Two of them are under twenty dollars.", start: 137_795, end: 140_555, final: false),
+               HerSeg(id: "apple-r8-s3", reply: "apple-r8", text: "Which of the two would you like to see first", start: 141_467, end: 146_475, final: true)]))
+}
+// e2: a short genuine answer right after she stops, voiced buffers, words that are not the end of hers: his.
+for g in a6Gains {
+    a6Rows.append(herAudio("A6e2-short-answer-just-after-she-stops-\(g.name)", summary: "His short answer begins inside her tail with voiced buffers; his words are not the end of hers: his final (\(g.name)).", endAt: 26_000,
+        voice: [ttBurst(19_950, 20_700, g.rms)],
+        results: [TTResult(at: 21_000, text: "the list", final: false, start: 19.98, end: 20.8), TTResult(at: 21_100, text: "the list please", final: true, start: 19.98, end: 20.9)],
+        segs: [HerSeg(id: "apple-r2-s1", reply: "apple-r2", text: "Shall I put it in the list or send it to you now", start: 15_000, end: 20_000, final: true)]))
+}
+// e3: a confirmed barge-in (voiced above the gate, words said over her): his final, never judged hers.
+a6Rows.append(herAudio("A6e3-a-confirmed-barge-in-is-his", summary: "He talks over her sentence with a level above the gate and recognised words: bargeIn, then his final.", endAt: 14_000, ambient: 0.003,
+    voice: [ttBurst(3_000, 5_000, 0.08)],
+    results: [TTResult(at: 3_600, text: "how", final: false, start: 3.0, end: 3.6), TTResult(at: 3_900, text: "how about", final: false, start: 3.0, end: 3.9), TTResult(at: 4_400, text: "how about reverb", final: true, start: 3.0, end: 4.4)],
+    segs: [HerSeg(id: "apple-r3-s1", reply: "apple-r3", text: "Here are ten tips for recording vocals at home. First, pick a quiet room with soft furnishings.", start: 1_000, end: 9_000, final: true)],
+    script: { e in
+        simOnEmit = { type, _ in
+            guard type == "bargeIn" else { return }
+            simAfter(30, SimWork { e.e.stopAcknowledged(cause: nil); e.e.segmentEnded(utteranceId: "apple-r3-s1", completed: false) })
+        }
+    }))
+// e4: a reopened turn of his (his own audio re-reported with more words, her reply already sounding, no live voice in it): his, revision 1.
+a6Rows.append(herAudio("A6e4-a-reopened-turn-of-his-stays-his", summary: "A closed turn answered, her reply sounding; a later result from the same audio start carries the whole sentence: same turn, revised, never hers.", endAt: 16_000,
+    voice: [ttBurst(500, 2000, 0.03)],
+    results: [TTResult(at: 2000, text: "when you get a moment could you look over the draft for the garden", final: false, start: 0.5, end: 2.0),
+              TTResult(at: 5000, text: "when you get a moment could you look over the draft for the garden plan and tell me if the budget part", final: false, start: 0.5, end: 4.8),
+              TTResult(at: 6600, text: "when you get a moment could you look over the draft for the garden plan and tell me if the budget part still makes sense for next spring.", final: true, start: 0.5, end: 6.4)],
+    segs: [HerSeg(id: "apple-r1-s1", reply: "apple-r1", text: "Sure, I can take a look at the garden plan for you.", start: 4_300, end: 12_000, final: true)],
+    script: { e in simAt(4_300, SimWork { e.e.turnBoundary(turnId: "apple-u1", why: "answered") }) }))
+
+// A6f: endsHerSpeech, pure.
+let a6Ends: [(heard: String, spoken: String)] = [
+    ("favorite mind", "Do you have a favorite brand in mind"),
+    ("favorite brand in mind", "Do you have a favorite brand in mind"),
+    ("the on-device model", "Which would you like, the first one or something else"),
+    ("the on-device model", "Do you want the cloud one or something else"),
+    ("something else", "Do you want the cloud one or something else"),
+    ("banana", "Do you have a favorite brand in mind"),
+    ("mind favorite", "Do you have a favorite brand in mind"),
+    ("", "Do you have a favorite brand in mind"),
+    ("brand in mind", "")
+]
+a6Rows.append(["turnTakingScenario": "A6f-ends-her-speech", "summary": "VoiceTurnEngine.endsHerSpeech, pure.", "lastResultAtMs": 0, "events": [], "log": [], "counters": [:],
+               "ends": a6Ends.map { ["heard": $0.heard, "spoken": $0.spoken, "result": VoiceTurnEngine.endsHerSpeech($0.heard, spoken: $0.spoken)] as [String: Any] }])
+for row in a6Rows {
+    if let data = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]), let text = String(data: data, encoding: .utf8) { print(text) }
 }

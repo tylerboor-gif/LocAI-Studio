@@ -14,6 +14,7 @@
 // Availability still comes from jobActions (hubJobActions.ts) and the repair rules (hubRepair.ts); nothing here decides
 // what is allowed, it only reads it.
 
+import { crewLine } from './hubBrief';
 import type { HubJob, HubTask } from './hub';
 import { taskDeliveryState, jobArtifactRecords } from './hub';
 import type { JobActionState } from './hubJobActions';
@@ -161,6 +162,8 @@ export const passedLine = (n: number) => `${plural(n, 'check')} passed`;
 export interface CrewRow { roleId: string; name: string; icon?: string; doing: string; live: boolean; waiting: boolean }
 export interface JobPanelRows {
   crew: CrewRow[];
+  /** v6.8.8.4 Gate D3: the crew in one line, from the same words as the draft and the plan reply (hubBrief crewLine). */
+  crewLine: string;
   checks: { passed: number; total: number; label: string };
   money: { label: string; settled: string; limit: string };
   settings: { runs: string; spending: string; crew: string };
@@ -208,7 +211,7 @@ export function jobPanel(job: HubJob, midTurn: readonly string[]): JobPanelRows 
   const parallel = Math.max(1, job.settings.maxParallel || 1);
   const policy = job.settings.buildCrew?.recoveryPolicy ?? (job.settings.buildCrew?.autoFailover ? 'cost-aware' : 'ask');
   return {
-    crew,
+    crew, crewLine: crewLine(job),
     checks: { passed, total, label: total ? `${passed} of ${total} passed` : 'No checks yet' },
     money: { settled, limit, label: limitUsd > 0 ? `${settled} of ${limit}` : `${settled} · no limit` },
     settings: {

@@ -23,6 +23,8 @@ import { exactContractFor } from '../data/exactModelContracts';
 import { geminiExact } from '../data/geminiArgonContract';
 import { hubModelContract } from './hubModelContract';
 import { modelClassOf, type ModelClass } from '../data/modelLifecycleRegistry';
+import { integrationGaps, gapSentence, registriesFor, provenByTests, acceptanceLines, CHAT_SURFACES, type IntegrationGap } from './modelIntegration';
+import type { BriefJobRequest } from './hubBrief';
 import type { Provider } from './modelCapabilities';
 
 export type IntakeStage = 1 | 2 | 3 | 4 | 5;
@@ -55,10 +57,8 @@ export const RECENTLY_ADDED: ReadonlyArray<IntakeModel & { label: string }> = [
   { provider: 'gemini', model: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen' },
 ];
 
-/** Ids whose request-shape tests exist in this repository (tests/provider-wire, tests/exact-models). A builder adds an id here with its tests. */
-export const PROVEN_BY_TESTS: ReadonlySet<string> = new Set([
-  'anthropic:claude-fable-5-2', 'openai:gpt-6.1-terra', 'gemini:gemini-4-carbon', 'gemini:gemini-4-hydrogen',
-]);
+/* v6.8.8.4 Gate D1: "proven by tests" is read from the one record of request-shape tests (modelIntegration.ts
+   REQUEST_SHAPE_TESTS, registered), not a hand-kept set of ids (PROVEN_BY_TESTS is retired). */
 
 // ── Two small owner flags (this Mac only): "Mark ready" and "sent one real message" ───────────────────────────────────────
 const PROVEN_KEY = 'locai:model-intake:proven-message:v1';
@@ -189,13 +189,25 @@ export interface Wiring {
   surfaces: Array<{ surface: ModelSurface; selectable: boolean }>;
   /** Plain words for what is still missing. */
   missing: string[];
+  /** v6.8.8.4 Gate D1: the named gaps (chat models). */
+  gaps?: IntegrationGap[];
 }
 const SURFACE_WORDS: Partial<Record<ModelSurface, string>> = { interact: 'Interact', projects: 'Projects', roundtable: 'Roundtable', hub: 'the Hub', squad: 'Squad', generate: 'Generate' };
 /** Chat models must be selectable on every collaboration surface, Squad included; other kinds on their Generate surface. */
-export const surfacesFor = (m: IntakeModel): ModelSurface[] => isHubCandidate({ modelClass: m.modelClass ?? modelClassOf(m.model) }) ? ['interact', 'projects', 'roundtable', 'hub', 'squad'] : ['generate'];
+export const surfacesFor = (m: IntakeModel): ModelSurface[] => isHubCandidate({ modelClass: m.modelClass ?? modelClassOf(m.model) }) ? [...CHAT_SURFACES] : ['generate'];
 
+/** v6.8.8.4 Gate D1: "Wired in" for a chat model means zero integration gaps (modelIntegration.ts), plus a supported
+ *  lifecycle; `missing` is the gaps in plain words. A model of another class keeps its price-and-surface check and says
+ *  what cannot be checked for it yet. */
 export function wiring(m: IntakeModel): Wiring {
   const p = norm(m.provider);
+  if (isHubCandidate({ modelClass: m.modelClass ?? modelClassOf(m.model) })) {
+    const gaps = integrationGaps(p, m.model), supported = reconcileRawId(p, m.model).lifecycle === 'supported';
+    const surfaces = surfacesFor(m).map(surface => ({ surface, selectable: !gaps.includes(`not-selectable:${surface}`) }));
+    const missing = gaps.map(g => gapSentence(g, 'it'));
+    if (!supported) missing.push('its lifecycle is not marked supported');
+    return { wired: !gaps.length && supported, resolves: !gaps.some(g => g === 'no-exact-contract' || g === 'price-unresolved'), surfaces, missing, gaps };
+  }
   const authority = pricingAuthorityFor(p, m.model);
   const resolves = (!!exactContractFor(p, m.model) || !!geminiExact(m.model) || authority.kind === 'exact-rate' || authority.kind === 'creative-rate') && authority.resolved;
   const surfaces = surfacesFor(m).map(surface => ({ surface, selectable: modelSelectable(p, m.model, surface) }));
@@ -209,7 +221,7 @@ export function wiring(m: IntakeModel): Wiring {
 }
 
 export interface Proof { tests: boolean; message: boolean }
-export const proofOf = (m: IntakeModel): Proof => ({ tests: PROVEN_BY_TESTS.has(intakeKey(m)), message: hasProvenMessage(m) });
+export const proofOf = (m: IntakeModel): Proof => ({ tests: provenByTests(norm(m.provider), m.model), message: hasProvenMessage(m) });
 
 /** The one stage a model is at. Computed from the registries and the two flags; listing alone never reaches 4. */
 export function intakeStage(m: IntakeModel): IntakeStage {
@@ -220,12 +232,12 @@ export function intakeStage(m: IntakeModel): IntakeStage {
   return 1;
 }
 
-export type PrimaryActionId = 'gather' | 'ready' | 'builder' | 'test';
+export type PrimaryActionId = 'gather' | 'ready' | 'integrate' | 'test';
 export function primaryAction(stage: IntakeStage): { id: PrimaryActionId; label: string } | null {
   switch (stage) {
     case 1: return { id: 'gather', label: 'Gather facts' };
     case 2: return { id: 'ready', label: 'Mark ready' };
-    case 3: return { id: 'builder', label: 'Hand to a builder' };
+    case 3: return { id: 'integrate', label: 'Integrate with the Hub' };   // v6.8.8.4 Gate D2; the brief stays a secondary download
     case 4: return { id: 'test', label: 'Send a test message' };
     default: return null;
   }
@@ -236,23 +248,16 @@ export function stageSentence(m: IntakeModel, stage = intakeStage(m)): string {
   switch (stage) {
     case 1: return 'A provider lists it. LocAI knows nothing about it yet, so nothing can use it.';
     case 2: { const miss = essentialsMissing(m); return miss.length ? `Still not known: ${miss.join(', ').toLowerCase()}. It can't be marked ready until those are filled in.` : 'Every essential fact is in. Mark it ready when you are happy with them.'; }
-    case 3: return 'You marked it ready. A builder can wire it in now. That changes LocAI\'s source, so it is not a button in the app.';
+    // v6.8.8.4 close: the control ships but cannot complete, so its own sentence says so (carried to v6.8.8.5).
+    case 3: return 'You marked it ready. Integrate with the Hub cannot finish yet: a Hub job has not yet changed LocAI\'s code, and the first real one stopped at the writer. It cannot finish until v6.8.8.5. Until then a builder wires it in from the brief. It moves to Wired in only when a build has zero gaps.';
     case 4: { const proof = proofOf(m); return `Wired in. ${proof.tests ? 'Its request tests are in.' : 'Its request tests are not written yet.'} ${proof.message ? 'You have sent it a real message.' : 'Send it one real message to finish.'}`; }
     default: return 'Proven. Its request tests are in and you have sent it a real message.';
   }
 }
 
 // ── The brief a builder session works from ────────────────────────────────────────────────────────────────────────────────
-export const REGISTRIES_TO_TOUCH: readonly string[] = [
-  '`src/data/exactModelContracts.ts` (an exact contract; Gemini models use `src/data/geminiArgonContract.ts`)',
-  '`src/utils/modelCapabilities.ts` (settings the model really allows)',
-  '`src/utils/toolCapabilities.ts` (only tools confirmed for this exact id)',
-  '`src/utils/modelProfile.ts` and the provider profiles (`src/utils/providerProfiles.ts`)',
-  '`src/data/modelLifecycleRegistry.ts` (lifecycle)',
-  '`src/utils/hubRoster.ts` (selectable on every surface that offers the provider\'s models)',
-  '`src/utils/pricingRegistry.ts` / `src/utils/exactPricing.ts` with the provider price tables (no new table; never a neighbour\'s rate)',
-  '`src/data/priceChangeLog.ts` (every price, and any dated price change)',
-];
+/** v6.8.8.4 Gate D1: the registries a model's own gaps point at (modelIntegration.ts registriesFor), not a hand-kept list. */
+export const registriesToTouch = (m: IntakeModel): string[] => registriesFor(norm(m.provider), integrationGaps(norm(m.provider), m.model));
 export const TESTS_TO_ADD: readonly string[] = [
   'A deterministic request-shape fixture per transport the model is used on: body, headers and the parameters that must be left out.',
   'Any price boundary or effective date the provider publishes (the request just under, at and just over it; the day before and the day of a change).',
@@ -281,11 +286,11 @@ export function integrationBrief(m: IntakeModel & { label?: string }): string {
     '',
     '## Registries to touch',
     'Use the existing authorities only. Exact contracts beat family rules. A model cannot be supported without a resolvable price.',
-    ...REGISTRIES_TO_TOUCH.map(r => `- ${r}`),
+    ...(registriesToTouch(m).length ? registriesToTouch(m).map(r => `- ${r}`) : ['- None: it has no integration gaps.']),
     '',
     '## Squad',
     hubEligible
-      ? `- ${SQUAD_BRIEF_LINE}.\n- It must be selectable in Interact, Projects, Roundtable, the Hub and Squad.`
+      ? `- ${SQUAD_BRIEF_LINE}.\n- It must be selectable in Interact, Projects, Roundtable, the Hub, Squad and Compare.`
       : '- This is not a chat model, so Squad and the Hub do not apply. Wire it for its own surface (Generate).',
     '',
     '## Tests to add',
@@ -295,4 +300,23 @@ export function integrationBrief(m: IntakeModel & { label?: string }): string {
     ...(gap.length ? gap.map(g => `- ${g}`) : ['- Nothing: it already resolves through the registries.']),
   ];
   return lines.join('\n');
+}
+
+/** v6.8.8.4 Gate D2: "Integrate with the Hub". A repository job on LocAI's own code, started through Gate C's one start
+ *  from the Hub's one box (it opens prefilled, with the crew and the estimate shown, and nothing is spent before Start):
+ *  the ask names the model; the acceptance lines are its gaps in plain words plus the completeness test; the brief (the
+ *  confirmed facts with their sources, the registries its gaps point at, the tests to add) goes as a file. */
+export function integrationJob(m: IntakeModel & { label?: string }): BriefJobRequest {
+  const p = norm(m.provider), label = m.label ?? m.model;
+  const text = integrationBrief(m), name = `wire-in-${m.model}.md`;
+  return {
+    name: `Integrate ${label}`,
+    ask: `Integrate ${label} (\`${m.model}\`, ${sourceName(p)}) into LocAI so it has zero integration gaps. Its confirmed facts and where each came from are in ${name}; use only those and LocAI's existing registries, and never a neighbour's settings or price.`,
+    acceptance: acceptanceLines(integrationGaps(p, m.model), label, m.model),
+    open: [],
+    files: [{ name, text, bytes: new TextEncoder().encode(text).length }],
+    target: 'locai',
+    review: true,
+    integrates: { provider: p, model: m.model },
+  };
 }

@@ -40,7 +40,7 @@ export function TaiTranscriptHistory({session,flush,current}:{session:TaiSession
   const selected=async(id:string)=>{const saved=await loadTaiTranscript(id);if(!saved)throw new Error('Transcript no longer retained');return saved;};
   const exportRecord=async(format:'md'|'json',saved:TaiTranscriptRecord|null=record)=>{if(!saved)await flush().catch(()=>undefined);downloadTaiTranscript(saved??(current?await current(session):taiTranscriptRecord(session)),format);};
   const target=record?.session??session;
-  const exportChoice=<ExportButton label="Export conversation" formats={['markdown','json']} disabled={!target.turns.length} onExport={format=>exportRecord(format==='json'?'json':'md')} note="Retained text, delivery and diagnostics. No raw audio or captured images. Exporting never replays or reconnects."/>;
+  const exportChoice=<ExportButton label="Export conversation" formats={['json','markdown']} disabled={!target.turns.length} onExport={format=>exportRecord(format==='json'?'json':'md')} note="Retained text, delivery and diagnostics. No raw audio or captured images. Exporting never replays or reconnects."/>;
   const titleOf=(e:Entry)=>e.summaryTitle||e.title||'TIA conversation';
   const entries=index?.entries??[];
   const words=query.trim().toLowerCase();
@@ -52,7 +52,7 @@ export function TaiTranscriptHistory({session,flush,current}:{session:TaiSession
       {deleting===e.id
         ?<><span className="tai-fine">Delete this conversation?</span><Button variant="danger" size="sm" onClick={()=>void act(async()=>{await deleteTaiTranscripts([e.id]);setDeleting(null);})}>Delete</Button><Button variant="quiet" size="sm" onClick={()=>setDeleting(null)}>Keep</Button></>
         :<><Button variant="primary" size="sm" aria-label={`Open ${title}`} onClick={()=>void act(async()=>{setRecord(await selected(e.id));setReviewOpen(true);})} data-tai-history-open>Open</Button>
-          <Button variant="secondary" size="sm" aria-label={`Export ${title}`} onClick={()=>void act(async()=>exportRecord('md',await selected(e.id)))} data-tai-history-export>Export</Button>
+          <Button variant="secondary" size="sm" aria-label={`Export ${title}`} onClick={()=>void act(async()=>exportRecord('json',await selected(e.id)))} data-tai-history-export>Export</Button>
           <Button variant="danger" size="sm" aria-label={`Delete ${title}`} onClick={()=>setDeleting(e.id)} data-tai-history-delete>Delete</Button></>}
     </div>
   </li>;};

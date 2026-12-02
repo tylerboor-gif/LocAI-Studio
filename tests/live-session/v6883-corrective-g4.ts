@@ -140,4 +140,18 @@ await provesAsync({ ...C, id: 'v6883.g4.the_facts_call_and_the_decision_run_in_p
   assert.equal((await run).answer, 'apple');
 });
 
+await provesAsync({ ...C, id: 'v6884.b7.the_facts_calls_own_time_reaches_the_decision_and_the_turns_route', sourceRef: 'router.ts createTypedRouter finish (factsMs) → RouteDecision → hybridBrain onRoute (TaiTurnRoute.factsMs)' }, async () => {
+  // v6.8.8.4 B7: factsMs was only in the decision record's timings; it is on the decision and the turn's route now.
+  const st = { appleReady: true };
+  const d = await router({}, { request: 'none' })(SMALL, ctx, st);
+  assert.deepEqual([d.decideMs, d.factsMs], [3, 2], 'the decision carries both models\' own times');
+  const recs: Array<Record<string, any>> = [];
+  await router({}, { request: 'none' }, x => recs.push(x))(SMALL, ctx, st);
+  assert.equal(recs.at(-1)!.timings.factsMs, 2, 'the decision record still has it');
+  const failed = await router({}, new Error('facts down'))(SMALL, ctx, { appleReady: true, exchange: EXCHANGE });
+  assert.equal(failed.factsMs, undefined, 'a failed facts call has no time: none is made up'); assert.equal(failed.decideMs, 3);
+  const t = await turn({ request: 'none' }, 'How was your weekend, did you get any rest at all');
+  assert.equal(t.route.factsMs, 2, 'the turn\'s route carries it'); assert.equal(t.route.decideMs, 3);
+});
+
 finishEvidenceSuite('v6.8.8.3 corrective G4: request and continues_topic leave the routing decision for the facts call; the unknown-intent fallback; router version 8');

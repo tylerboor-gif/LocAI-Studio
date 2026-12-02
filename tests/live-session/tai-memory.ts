@@ -11,7 +11,7 @@ import { createTaiServices } from '../../scripts/locai-tai-services.mjs';
 import { setNativeTransportForTests, nativeConsentArm, nativeConsentDisarm } from '../../src/utils/tai/nativeClient';
 import { setMemoryTransportForTests, memoryList, memoryStatus, memorySearch, learnedLog, memoryRemove, memoryUpdate, memoryPut } from '../../src/utils/tai/memory/client';
 import { learnFromOwnerText, learnFromTurn } from '../../src/utils/tai/memory/learner';
-import { createMemoryObserver } from '../../src/utils/tai/memory/observer';
+import { createMemoryObserver, SPOKEN_TURN_SETTLE_MS } from '../../src/utils/tai/memory/observer';
 import { importBrowserMemory, browserMemorySources } from '../../src/utils/tai/memory/importer';
 import { packMemory, MEMORY_BUDGETS } from '../../src/utils/tai/memory/packer';
 import { withMemory, recallFor } from '../../src/utils/tai/memory/withMemory';
@@ -24,6 +24,11 @@ import { checksForLoop, runCheck } from '../../src/utils/tai/acceptance';
 import type { MemoryHit, TaiMemory } from '../../src/utils/tai/contracts';
 import type { TaiTurnRoute } from '../../src/utils/tai/sessionProtocol';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
+
+// v6.8.8.4 Gate A3: a spoken turn's lesson waits SPOKEN_TURN_SETTLE_MS; the cases shorten that wait (keyed on its exact value) and then await it.
+const realSetTimeout = globalThis.setTimeout;
+(globalThis as { setTimeout: unknown }).setTimeout = ((f: () => void, ms?: number, ...a: unknown[]) => realSetTimeout(f, ms === SPOKEN_TURN_SETTLE_MS ? 5 : ms, ...a)) as typeof setTimeout;
+const afterSettle = () => new Promise<void>(r => realSetTimeout(r, 60));   // past the shortened wait and the lesson's own tick
 
 const tai = createTaiServices({ selfRoot: process.cwd(), envValue: (k: string) => (k === 'LOCAI_TAI_NATIVE_FIXTURE' ? '1' : undefined), platform: 'linux' });
 const server = createServer(async (req, res) => { const url = new URL(req.url || '/', 'http://127.0.0.1'); const json = (c: number, b: unknown) => { if (!res.headersSent) res.writeHead(c, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(b)); }; if (!(await tai.handle(url, req, json, res))) json(404, {}); });
@@ -89,9 +94,10 @@ try {
     // The observer learns only from live local sessions' finished owner turns.
     const lessons: string[] = [];
     const obs = createMemoryObserver(async (_id, text) => { lessons.push(text); return null; });
-    const ev = (mode: string, text: string, turnId: string) => obs.observe({ type: 'user.final', at: 1, epoch: 1, turnId, text, source: 'apple-transcribed' } as never, { mode } as never);
+    const ev = (mode: string, text: string, turnId: string) => obs.observe({ type: 'user.final', at: 1, epoch: 1, turnId, text, source: 'apple-transcribed' } as never, { mode, turns: [] } as never);
     ev('qwen-apple', 'remember that the drummer is Sam', 't1'); ev('fixture', 'remember that rehearsal is fake', 't2'); ev('text', 'remember notes only', 't3'); ev('qwen-apple', 'remember that the drummer is Sam', 't1');
-    await new Promise(r => setTimeout(r, 20));
+    assert.deepEqual(lessons, [], 'a spoken turn is not learned at once (it waits SPOKEN_TURN_SETTLE_MS)');
+    await afterSettle();
     assert.deepEqual(lessons, ['remember that the drummer is Sam'], 'not from rehearsals or notes; each turn once');
   });
 

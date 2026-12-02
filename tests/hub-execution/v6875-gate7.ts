@@ -16,7 +16,7 @@ import { remoteLaneOf } from '../../scripts/heal/remote-lane.mjs';
 import { status as healStatusOf, approveProfile, diff, tool, planMapFor } from '../../scripts/heal/session.mjs';
 import { setHealTransport } from '../../src/utils/healClient';
 import { setGitHubTransportForTests } from '../../src/utils/githubClient';
-import { ensureJobsLoaded, getJobs, isJobBusy, planRange } from '../../src/utils/hub';
+import { ensureJobsLoaded, getJobs, isJobBusy, planRange, patchJob } from '../../src/utils/hub';
 import { jobPlaceLabel } from '../../src/utils/hubBuildThread';
 import { planCallFigure } from '../../src/utils/hubPlanBudget';
 import { hubCommands } from '../../src/utils/hubCommands';
@@ -130,22 +130,20 @@ try {
         roles: [role('lead', 'gemini', 'gemini-3.5-flash', { kind: 'lead', canWrite: false, ceilingUsd: 2 }), role('builder', 'gpt', 'gpt-6-sol', { ceilingUsd: 2 }), role('checker', 'gemini', 'gemini-3.5-flash', { canWrite: false, ceilingUsd: 2 })] });
       assert.equal(started.ok, true, started.reason); hubJobId = started.jobId!;
       const J = () => getJobs().find(j => j.id === hubJobId)!;
-      /* Corrective 2, items 7 and 8 — the click stages the copy and reads the planning map, then WAITS. No provider call. The
-         job is a code job on the staged copy, and its header says so. */
-      assert.equal(started.planning, false, 'Fix with the Hub does not start planning');
+      /* v6.8.8.4 Gate C (C6, rule 19): a repository start is one path. Starting stages the copy (its commit), checks the base,
+         reads the planning map and then plans on that same press (the estimate was shown before it); it used to wait for a
+         second "Plan" press. The job is a code job on the staged copy, and its header says so. */
+      assert.equal(started.planning, true, 'a repository start plans on the press that started it');
       await until(() => !!J().codeJob?.staged && !!J().planMap, 'the copy is staged and the planning map is read', 20000);
-      await new Promise(r => setTimeout(r, 150));
-      assert.equal(J().status, 'draft'); assert.equal(planned, false, 'no planning call was sent by the click'); assert.equal(J().totalUsd, 0);
+      await until(() => J().status === 'planned', 'the plan', 20000).catch(e => { throw new Error(`${e.message}: ${JSON.stringify({ status: J().status, failure: J().planFailure, staging: J().codeJob?.staging, events: J().build?.events.map(x => x.text), log: (J().log ?? []).slice(-4).map(l => l.text) })}`); });
+      assert.equal(planned, true, 'one planning call was sent by the start'); assert.ok((J().totalUsd ?? 0) > 0);
       assert.equal(jobPlaceLabel(J(), null), 'Code job · staged copy of fixture (3 files)', 'not "Standalone"');
       assert.deepEqual(J().planMap!.touches, [], 'this fixture copy has no file under src/, scripts/, tests/ or server/, which is what the code map covers');
       /* Item 6 — the estimate on the button is what the planning turn will carry: the map, the issue and the sheet. */
       const shown = planRange(J());
       const lead = J().roles.find(r => r.kind === 'lead')!;
       const floor = planCallFigure({ provider: lead.provider, model: lead.model, requestChars: J().goal.length + J().planMap!.text.length });
-      assert.ok(shown.high > floor.high, `the button's figure prices the whole request (the map, the issue, the sheet) at the output cap: ${JSON.stringify(shown)} vs ${JSON.stringify(floor)}`);
-      /* Planning starts only when Plan is pressed. */
-      assert.equal(commands.plan(hubJobId).ok, true);
-      await until(() => J().status === 'planned', 'the plan', 20000).catch(e => { throw new Error(`${e.message}: ${JSON.stringify({ status: J().status, failure: J().planFailure, staging: J().codeJob?.staging, events: J().build?.events.map(x => x.text), log: (J().log ?? []).slice(-4).map(l => l.text) })}`); });
+      assert.ok(shown.high > floor.high, `the figure prices the whole request (the map, the issue, the sheet) at the output cap: ${JSON.stringify(shown)} vs ${JSON.stringify(floor)}`);
       assert.equal((J() as { presetId?: string }).presetId, undefined, 'no preset on this route');
       assert.equal(planBodies.length, 1); assert.ok(planBodies[0].includes('CODE MAP of the staged copy') && planBodies[0].includes('You have NO tools in this turn'), 'the Lead is given the map and the lines LocAI found');
       /* Corrective 3: one planning request, and its wire body carries no tool schema of any kind. */
@@ -155,7 +153,7 @@ try {
       assert.deepEqual(J().ticketIds, [ticket.id]);
       assert.equal(J().codeJob?.mode, 'fix'); assert.ok(J().codeJob?.staged, 'the copy was staged as part of starting');
       assert.deepEqual(J().brief?.acceptance, brief.acceptance);
-      assert.deepEqual(J().roles.map(r => r.id), ['lead', 'builder'], 'a member that cannot write cannot run a remote gate');
+      assert.deepEqual(J().roles.map(r => r.id), ['lead', 'builder', 'checker'], 'v6.8.8.4 Gate G4 (rule 19): the read-only checker Ty seated is kept (it was dropped); it reads the diff and writes nothing');
       assert.deepEqual([J().build?.base?.branch, J().build?.base?.head], ['baseline', f.baseSHA], 'the branch the copy was made from is recorded when it is staged');
 
       /* 2 — Go opens the sheet. Nothing is enrolled, granted or sent by that press. */
@@ -163,10 +161,15 @@ try {
       assert.equal(first.ok, false); assert.equal(first.needsBuildConsent, true, first.reason);
       assert.equal(remoteLaneOf(f.ws.dir), null); assert.equal(f.writes.length, 0); assert.equal(nativeCalls, 0);
       const inputs = { connections: [{ id: 'openai', connected: true }, { id: 'anthropic', connected: true }], catalogs: { gpt: [{ id: 'gpt-6-sol' }], claude: [{ id: 'claude-sonnet-5' }] } };
+      /* v6.8.8.4 Gate C (C4): the sheet opens on the CI Mac. This file proves the provider-sandbox lane, so the sheet is opened on it the way a returning job's last choice does (build.consent.environmentId). */
+      patchJob(hubJobId, j => ({ build: { ...j.build!, consent: { environmentId: 'openai-shell' } as never } }));
       const facts = await loadSheetFacts(hubJobId, inputs);
       assert.equal(facts.ok, true, facts.reason);
-      assert.deepEqual(facts.lanes.map(l => [l.id, l.enabled]), [['openai-shell', true], ['anthropic-managed', true]], 'the lanes admission admits; Antigravity is not offered');
-      const lines = sheetLines(facts.sheet!, facts.pack);
+      assert.deepEqual(facts.lanes.map(l => [l.id, l.enabled]), [['ci-mac', true], ['openai-shell', true], ['anthropic-managed', true]], 'the CI Mac is listed first (the default on a new job), then the lanes admission admits; Antigravity is not offered');
+      /* This file proves the provider-sandbox lane (it keeps working as built); the CI Mac lane is proved in tests/work-queue/v6884-gate-c-publisher.ts and tests/hub-execution/v6884-gate-c-hub.ts. */
+      const laneOf = (fx: { lanes: typeof facts.lanes }, id: string) => fx.lanes.find(l => l.id === id)!;
+      const openAi = (fx: { sheet?: typeof facts.sheet; lanes: typeof facts.lanes } = facts) => chooseLane(openSheet(fx.sheet!), laneOf(fx, 'openai-shell'));
+      const lines = sheetLines(openAi().sheet, facts.pack);
       assert.equal(facts.base?.ok, true, facts.base?.line); assert.equal(facts.sheet!.target, 'baseline');
       assert.equal(lines.target, 'The draft pull request will target baseline, the branch this job\'s copy was made from.');
       assert.equal(lines.provider, 'OpenAI Hosted Shell runs it · gpt-6-sol writes');
@@ -175,15 +178,15 @@ try {
       assert.match(lines.spend, /^Spend limit \$5\.00/);
       assert.deepEqual(facts.sheet!.checks, [], 'the launcher proposes no check for this copy, so none is switched on for you');
       assert.deepEqual(facts.scripts, ['check'], 'its script is offered as a switch');
-      const none = await commands.approveBuild(hubJobId, agreeSheet(openSheet(facts.sheet!), J()));
+      const none = await commands.approveBuild(hubJobId, agreeSheet(openAi(), J()));
       assert.equal(none.ok, false); assert.match(none.reason!, /at least one check/);
       assert.deepEqual(facts.sheet!.allowedPaths, ['docs/', 'index.js', 'package-lock.json', 'package.json']);
 
       /* The approval is bound to what is shown: a provider change clears it, and so does a pack change. */
-      const withCheck = changeSheet(openSheet(facts.sheet!), { checks: ['check'] });
+      const withCheck = changeSheet(openAi(), { checks: ['check'] });
       const agreed = agreeSheet(withCheck, J());
       assert.equal(isAgreed(agreed, J()), true);
-      const claude = chooseLane(agreed, facts.lanes[1]);
+      const claude = chooseLane(agreed, laneOf(facts, 'anthropic-managed'));
       assert.equal(claude.sheet.environmentId, 'anthropic-managed'); assert.equal(claude.agreed, null, 'changing the provider clears the approval');
       assert.match(sheetLines(claude.sheet).retention, /^Anthropic keeps/);
       const stale = await commands.approveBuild(hubJobId, { sheet: claude.sheet, agreed: agreed.agreed });
@@ -200,7 +203,7 @@ try {
       const blocked = async (label: string, line: RegExp) => {
         const fx = await loadSheetFacts(hubJobId, inputs);
         assert.equal(fx.base?.ok, false, label); assert.match(fx.base!.line, line, label);
-        const r = await commands.approveBuild(hubJobId, agreeSheet(changeSheet(openSheet(fx.sheet!), { checks: ['check'] }), J()));
+        const r = await commands.approveBuild(hubJobId, agreeSheet(changeSheet(openAi(fx), { checks: ['check'] }), J()));
         assert.equal(r.ok, false, label); assert.match(r.reason!, line, label);
         assert.equal(remoteLaneOf(f.ws.dir), null, `${label}: nothing is enrolled`); assert.equal(f.writes.length, 0); assert.equal(nativeCalls, 0, `${label}: no dialog is raised`);
       };
@@ -217,7 +220,7 @@ try {
       assert.equal((await loadSheetFacts(hubJobId, inputs)).base?.ok, true, 'and it is clear again once GitHub matches');
 
       /* 3 — a refused native dialog leaves no branch and no pull request, and nothing runs. */
-      const again = agreeSheet(chooseLane(claude, facts.lanes[0]), J());
+      const again = agreeSheet(chooseLane(claude, laneOf(facts, 'openai-shell')), J());
       const refused = await commands.approveBuild(hubJobId, again);
       assert.equal(refused.ok, false); assert.equal(nativeCalls, 1);
       assert.match(refused.reason!, /no branch and no pull request/);
@@ -230,7 +233,7 @@ try {
       denyNative = false;
       const facts2 = await loadSheetFacts(hubJobId, inputs);
       assert.deepEqual(facts2.sheet!.checks, ['check'], 'the sheet opens on what you chose last time');
-      const ok = await commands.approveBuild(hubJobId, agreeSheet(openSheet(facts2.sheet!), J()));
+      const ok = await commands.approveBuild(hubJobId, agreeSheet(openAi(facts2), J()));
       assert.equal(ok.ok, true, ok.reason);
       await until(() => !!J().build?.pr || J().build!.events.some(e => e.kind === 'pr-refused' || (e.kind === 'problem' && e.at > J().build!.grant!.at)), 'the draft PR step', 30000).catch(e => { throw new Error(`${e.message}: ${JSON.stringify({ status: J().status, busy: isJobBusy(hubJobId), tasks: J().tasks.map(t => [t.title, t.status, t.blockedReason ?? t.note]), events: J().build?.events.map(x => x.text), log: (J().log ?? []).slice(-6).map(l => l.text) })}`); });
       const build = J().build!;

@@ -385,7 +385,9 @@ proves({ claim: 'plan.35.18', id: "v681.tai.contained_no_authority", evidence: "
   // are asserted a pure view just above. Still no transport, ledger or navigation.
   assert.doesNotMatch(readFileSync('src/components/tai/dockStats.ts','utf8'), /\bimport\b|fetch\(|recordLedger|onNavigate/, 'the dock\'s counter imports nothing and sends nothing');
   assert.doesNotMatch(readFileSync('src/components/tai/deliveryBus.ts','utf8'), /\bimport\b|fetch\(|recordLedger|onNavigate/, 'the delivery bus imports nothing and sends nothing');
-  assert.doesNotMatch(readFileSync('src/components/tai/TaiMiniConversation.tsx','utf8'), /fetch\(|recordLedger|onNavigate|actOnProposal|from\s+['"](?!react['"]|\.\.\/\.\.\/utils\/tai\/sessionProtocol['"]|\.\/deliveryBus['"])/, 'Mini TIA\'s conversation is a pure view');
+  // v6.8.8.4 Gate A6 (item 9, rule 19): Mini TIA's conversation imports the shared Button from '../ui' for "Show less"; the shared UI
+  // blocks are asserted a pure view just above, so '../ui' joins react, sessionProtocol and deliveryBus. Still no transport, ledger or navigation.
+  assert.doesNotMatch(readFileSync('src/components/tai/TaiMiniConversation.tsx','utf8'), /fetch\(|recordLedger|onNavigate|actOnProposal|from\s+['"](?!react['"]|\.\.\/\.\.\/utils\/tai\/sessionProtocol['"]|\.\/deliveryBus['"]|\.\.\/ui['"])/, 'Mini TIA\'s conversation is a pure view');
   const capsw = readFileSync('src/components/CapabilitySwitch.tsx','utf8');
   assert.deepEqual([...capsw.matchAll(/(?:from\s+|import\s*\(?\s*)['"]([^'"]+)['"]/g)].map(m => m[1]), ['./ui'], 'shared Interact switch imports only the shared UI blocks');
   assert.doesNotMatch(capsw, /fetch\(|inferenceFetch|recordLedger|onNavigate/, 'shared Interact switch remains a pure supplied-callback view');

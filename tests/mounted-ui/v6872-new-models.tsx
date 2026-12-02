@@ -15,9 +15,10 @@ import {
 } from '../../src/utils/modelDiscovery';
 import { registerLiveModels } from '../../src/utils/hubRoster';
 import {
-  intakeStage, wiring, factsChecklistLines, primaryAction, integrationBrief, recordProvenMessage, markReady, __resetIntakeForTests, RECENTLY_ADDED, STAGE_NAMES,
+  intakeStage, wiring, factsChecklistLines, primaryAction, integrationBrief, integrationJob, registriesToTouch, recordProvenMessage, markReady, __resetIntakeForTests, RECENTLY_ADDED, STAGE_NAMES,
 } from '../../src/utils/modelIntake';
 import type { IntegrationBatch } from '../../src/utils/integrationBatch';
+import type { BriefJobRequest } from '../../src/utils/hubBrief';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 globalThis.fetch = async () => { throw new Error('no network'); };
@@ -66,18 +67,29 @@ proves({ claim: 'models.new_models_space', id: 'v6872.g6.stage_detection_never_f
   assert.ok(wiring(listed).missing.length > 0, 'and it says what is missing');
   registerLiveModels('openai-chat', []);
   /* The four D11 models resolve through the registries on every surface, Squad included. */
+  /* v6.8.8.4 Gate D1: "Wired in" is zero integration gaps. Fable 5.2 and Terra have none; Carbon and Hydrogen still carry the
+     grandfathered profile disagreement (contract-profile-disagree), so they are not Wired in until it is fixed. Compare is a surface now. */
   for (const [provider, model] of FOUR) {
     const w = wiring({ provider, model });
-    assert.equal(w.wired, true, `${model} is wired in`);
-    assert.deepEqual(w.surfaces.map(s => s.surface), ['interact', 'projects', 'roundtable', 'hub', 'squad'], 'Squad is part of the check');
-    assert.equal(intakeStage({ provider, model }), 4, `${model}: Wired in (no proof of a real message yet)`);
+    assert.deepEqual(w.surfaces.map(s => s.surface), ['interact', 'projects', 'roundtable', 'hub', 'squad', 'compare'], 'Squad and Compare are part of the check');
+    if (/carbon|hydrogen/.test(model)) {
+      assert.equal(w.wired, false, `${model} still has a listed gap`);
+      assert.ok(w.gaps!.includes('contract-profile-disagree:functionCalling'), `${model}: ${w.gaps}`);
+      assert.ok(w.missing.some(l => /profile and its contract agree on functionCalling/.test(l)), 'and says it in plain words');
+      assert.ok(intakeStage({ provider, model }) < 4, `${model}: not Wired in while a gap is listed`);
+    } else {
+      assert.equal(w.wired, true, `${model} is wired in`);
+      assert.deepEqual(w.gaps, [], `${model} has zero gaps`);
+      assert.equal(intakeStage({ provider, model }), 4, `${model}: Wired in (no proof of a real message yet)`);
+    }
   }
   /* Proven needs the tests (a static set) AND Ty's one real message. */
   recordProvenMessage('openai', 'gpt-6.1-terra');
   assert.equal(intakeStage({ provider: 'gpt', model: 'gpt-6.1-terra' }), 5, 'Proven after the real message');
   assert.equal(intakeStage({ provider: 'anthropic', model: 'claude-fable-5-2' }), 4, 'one model\'s message proves only that model');
   recordProvenMessage('openai', 'gpt-6.1-sol');
-  assert.equal(intakeStage({ provider: 'openai', model: 'gpt-6.1-sol' }), 4, 'a message without request tests for the id is not Proven');
+  assert.ok(wiring({ provider: 'openai', model: 'gpt-6.1-sol' }).gaps!.includes('no-request-shape-test'), 'Sol has no request-shape test');
+  assert.ok(intakeStage({ provider: 'openai', model: 'gpt-6.1-sol' }) < 4, 'a message for a model with a gap (no request tests for the id) is neither Wired in nor Proven');
   /* A real message alone never wires anything in. */
   recordProvenMessage('openai', 'gpt-9-listed-only');
   assert.equal(intakeStage(listed), 1);
@@ -127,7 +139,8 @@ proves({ claim: 'models.new_models_space', id: 'v6872.g6.facts_checklist_wording
   assert.ok(lines.includes('Context window: known (400,000 tokens in · reported by OpenAI, 13 Nov)'));
   assert.ok(lines.includes('Longest reply: known (64,000 tokens · reported by OpenAI, 13 Nov)'));
   assert.ok(lines.includes('Price: not known yet'), 'a provider that reports limits has not told us a price');
-  assert.deepEqual([1, 2, 3, 4].map(s => primaryAction(s as 1 | 2 | 3 | 4)!.label), ['Gather facts', 'Mark ready', 'Hand to a builder', 'Send a test message']);
+  assert.deepEqual([1, 2, 3, 4].map(s => primaryAction(s as 1 | 2 | 3 | 4)!.label), ['Gather facts', 'Mark ready', 'Integrate with the Hub', 'Send a test message']);
+  assert.equal(primaryAction(3)!.id, 'integrate', 'the id the card dispatches on (was builder)');
   assert.equal(primaryAction(5), null);
 });
 
@@ -136,12 +149,40 @@ proves({ claim: 'models.new_models_space', id: 'v6872.g6.brief_names_squad_and_r
   const brief = integrationBrief({ provider: 'openai', model: 'gpt-9-listed-only' });
   assert.match(brief, /^# Wire in gpt-9-listed-only/);
   assert.match(brief, /Squad roster entry wired through the same contracts, capabilities, pricing and fallback-parity checks/);
-  for (const reg of ['exactModelContracts', 'modelCapabilities', 'toolCapabilities', 'modelProfile', 'modelLifecycleRegistry', 'hubRoster', 'pricingRegistry', 'exactPricing', 'priceChangeLog']) assert.ok(brief.includes(reg), `names ${reg}`);
+  /* v6.8.8.4 Gate D1: the registries are derived from this id's own gaps (REGISTRIES_TO_TOUCH is retired), not a hand-kept list. */
+  for (const reg of ['exactModelContracts', 'modelCapabilities', 'pricingRegistry', 'priceChangeLog', 'modelLifecycleRegistry', 'hubRoster', 'src/utils/openai.ts', 'tests/provider-wire/', 'modelIntegration']) assert.ok(brief.includes(reg), `names ${reg}`);
+  assert.ok(!brief.includes('geminiPricing') && !brief.includes('geminiArgonContract'), 'an OpenAI id is never pointed at Gemini\'s files');
+  assert.match(brief, /## What is missing right now/);
+  assert.match(brief, /Interact, Projects, Roundtable, the Hub, Squad and Compare/, 'Compare is named');
+  assert.match(registriesToTouch({ provider: 'gemini', model: 'gemini-4-unwired-fixture' }).join('\n'), /geminiArgonContract[\s\S]*geminiPricing/, 'a Gemini id is pointed at Gemini\'s files');
+  assert.deepEqual(registriesToTouch({ provider: 'openai', model: 'gpt-6.1-terra' }), [], 'a model with zero gaps has nothing to touch');
+  assert.match(integrationBrief({ provider: 'openai', model: 'gpt-6.1-terra' }), /None: it has no integration gaps/);
   assert.match(brief, /## Tests to add/); assert.match(brief, /fallback rosters stay in parity/i);
   assert.match(brief, /Price: NOT KNOWN YET/);
   assert.match(brief, /changes LocAI's source/);
   assert.match(integrationBrief({ provider: 'gemini', model: 'gemini-4-hydrogen' }), /Price: \$1\.5 in, \$7\.5 out/);
   assert.match(integrationBrief({ provider: 'openai', model: 'gpt-image-9' }), /not a chat model, so Squad and the Hub do not apply/);
+});
+
+proves({ claim: 'models.new_models_space', id: 'v6884.d2.integration_job_is_a_review_request_on_locai', evidence: 'production-behavior', sourceRef: 'modelIntake.integrationJob → BriefJobRequest { target: locai, review: true }' }, () => {
+  reset();
+  const job = integrationJob({ provider: 'openai', model: 'gpt-9-listed-only', label: 'GPT 9 Listed' });
+  assert.equal(job.name, 'Integrate GPT 9 Listed');
+  assert.match(job.ask, /GPT 9 Listed.*gpt-9-listed-only.*OpenAI.*zero integration gaps/);
+  assert.match(job.ask, /wire-in-gpt-9-listed-only\.md/, 'the ask names the file that carries the facts');
+  assert.deepEqual(job.open, []);
+  assert.equal(job.target, 'locai'); assert.equal(job.review, true);
+  assert.deepEqual(job.integrates, { provider: 'openai', model: 'gpt-9-listed-only' }, 'v6.8.8.4 Gate E (E3): the job carries the model it wires in, for its evidence');
+  assert.equal(job.files.length, 1);
+  assert.equal(job.files[0].name, 'wire-in-gpt-9-listed-only.md');
+  assert.equal(job.files[0].text, integrationBrief({ provider: 'openai', model: 'gpt-9-listed-only', label: 'GPT 9 Listed' }));
+  assert.equal(job.files[0].bytes, new TextEncoder().encode(job.files[0].text).length);
+  assert.ok(job.acceptance.length >= 2 && job.acceptance.length <= 12, `${job.acceptance.length} acceptance lines`);
+  assert.match(job.acceptance.at(-1)!, /completeness test.*v6884-integration-gaps\.ts.*gpt-9-listed-only/);
+  assert.equal(job.acceptance.filter(l => /can be chosen in/.test(l)).length, 1, 'the surfaces are one line');
+  assert.match(job.name, /^Integrate /);
+  /* a model that is already whole: only the completeness line */
+  assert.equal(integrationJob({ provider: 'openai', model: 'gpt-6.1-terra' }).acceptance.length, 1);
 });
 
 await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.stepper_one_primary_more_ways', evidence: 'production-mount', sourceRef: 'NewModelsSpace ModelEntry (stepper, one primary Button, "More ways to do this")' }, async () => {
@@ -180,25 +221,50 @@ await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.stepper_one_
   await act(async () => { r2.unmount(); });
 });
 
-await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.hand_to_builder_says_source_changes', evidence: 'production-mount', sourceRef: 'NewModelsSpace primary action at "Ready to wire in" → integrationBrief download/copy' }, async () => {
+await provesAsync({ claim: 'models.new_models_space', id: 'v6884.d2.integrate_with_the_hub_is_the_primary_brief_is_secondary', evidence: 'production-mount', sourceRef: 'NewModelsSpace primary action at "Ready to wire in" → props.onIntegrate(integrationJob); "Download the brief" (data-nm-brief) → integrationBrief download/copy' }, async () => {
   reset();
   recordRawCatalog('openai', ['gpt-9-listed-only']);
   const p = learnAndIntegrate({ provider: 'openai', model: 'gpt-9-listed-only', firstSeenAt: 1 });
   for (const [f, v] of [['pricing.input', 1], ['pricing.output', 5], ['limits.context', 500_000], ['limits.maxOutput', 64_000], ['reasoning.effortLevels', 'low, high']] as const) updatePacketFact(p.id, f, { value: v, status: 'known', source: 'OpenAI model page, 12 Nov' });
   markReady({ provider: 'openai', model: 'gpt-9-listed-only' });
   const downloads = (globalThis as unknown as { __v64downloads: string[] }).__v64downloads; downloads.length = 0;
-  const r = await mount(<NewModelsSpace />);
+  const jobs: BriefJobRequest[] = [];
+  const r = await mount(<NewModelsSpace onIntegrate={req => { jobs.push(req); }} />);
   const card = entries(r).find(n => n.props['data-discovery'] === 'openai:gpt-9-listed-only')!;
   assert.equal(card.props['data-stage'], 3);
-  assert.equal(textOf(host(card, n => n.props['data-primary'] !== undefined)[0]), 'Hand to a builder');
-  assert.match(textOf(attr(card, 'data-nm-sentence')[0]), /changes LocAI's source/, 'said plainly before the click');
+  const primary = host(card, n => n.props['data-primary'] !== undefined);
+  assert.equal(primary.length, 1, 'one primary button');
+  assert.equal(textOf(primary[0]), 'Integrate with the Hub');
+  assert.equal(primary[0].props['data-primary'], 'integrate');
+  assert.match(textOf(attr(card, 'data-nm-sentence')[0]), /Integrate with the Hub cannot finish yet.*stopped at the writer.*v6\.8\.8\.5/, 'said plainly before the click');
+  assert.match(String(primary[0].props.title), /cannot finish until v6\.8\.8\.5/, 'the button says it before the click too');
+  assert.equal(host(card, n => n.props['data-primary'] === 'builder').length, 0, 'no builder button any more');
+  assert.ok(!/Hand to a builder/.test(textOf(card)));
+  /* the brief is the secondary action, and the first press never downloads */
+  const brief = attr(card, 'data-nm-brief');
+  assert.equal(brief.length, 1); assert.equal(textOf(brief[0]), 'Download the brief');
+  assert.doesNotMatch(String(brief[0].props.className), /ui-button--primary/);
+  await click(primary[0]);
+  assert.equal(jobs.length, 1, 'Integrate with the Hub hands one job to the Hub');
+  assert.match(jobs[0].name, /^Integrate /);
+  assert.equal(jobs[0].target, 'locai'); assert.equal(jobs[0].review, true);
+  assert.deepEqual(jobs[0].files.map(f => f.name), ['wire-in-gpt-9-listed-only.md']);
+  assert.match(jobs[0].acceptance.at(-1)!, /completeness test/);
+  assert.deepEqual(downloads, [], 'nothing was downloaded');
+  assert.equal(attr(card, 'data-nm-handed').length, 0);
   const origCreate = URL.createObjectURL; (URL as unknown as { createObjectURL: unknown }).createObjectURL = () => 'blob:fixture';
-  try { await click(host(card, n => n.props['data-primary'] === 'builder')[0]); } finally { (URL as unknown as { createObjectURL: unknown }).createObjectURL = origCreate; }
+  try { await click(brief[0]); } finally { (URL as unknown as { createObjectURL: unknown }).createObjectURL = origCreate; }
   assert.deepEqual(downloads, ['wire-in-gpt-9-listed-only.md'], 'the brief is saved as a file');
-  assert.match(textOf(attr(card, 'data-nm-handed')[0]), /changes LocAI.s own code, so a builder has to do it/);
+  assert.equal(jobs.length, 1, 'and does not start a job');
+  assert.match(textOf(attr(card, 'data-nm-handed')[0]), /Saved as wire-in-gpt-9-listed-only\.md/);
   const shown = host(card, n => n.type === 'textarea')[0];
   assert.match(String(shown.props.value), /Squad roster entry wired through the same contracts, capabilities, pricing and fallback-parity checks/);
   await act(async () => { r.unmount(); });
+  /* with no Hub to hand it to, the primary button is disabled rather than doing nothing */
+  const r2 = await mount(<NewModelsSpace />);
+  const card2 = entries(r2).find(n => n.props['data-discovery'] === 'openai:gpt-9-listed-only')!;
+  assert.equal(host(card2, n => n.props['data-primary'] === 'integrate')[0].props.disabled, true);
+  await act(async () => { r2.unmount(); });
 });
 
 await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.not_for_locai_and_undo', evidence: 'production-mount', sourceRef: 'NewModelsSpace multi-select (Toggle) → setDiscoveryState dismissed, Undo' }, async () => {
@@ -318,17 +384,20 @@ await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.recently_add
   const cards = entries(recent);
   assert.deepEqual(cards.map(c => c.props['data-discovery']), ['anthropic:claude-fable-5-2', 'openai:gpt-6.1-terra', 'gemini:gemini-4-carbon', 'gemini:gemini-4-hydrogen']);
   assert.deepEqual(cards.map(c => textOf(host(c, n => n.type === 'h4')[0])), ['Claude Fable 5.2', 'GPT-6.1 Terra', 'Gemini 4 Carbon', 'Gemini 4 Hydrogen']);
-  assert.deepEqual(cards.map(c => c.props['data-stage']), [4, 4, 4, 4], 'computed: wired in, waiting for Ty\'s real message');
-  for (const c of cards) {
+  assert.deepEqual(cards.map(c => c.props['data-stage'] >= 4), [true, true, false, false], 'computed: Fable and Terra are wired in (zero gaps); Carbon and Hydrogen carry their listed profile disagreement, so they are not');
+  assert.deepEqual(cards.slice(0, 2).map(c => c.props['data-stage']), [4, 4], 'wired in, waiting for Ty\'s real message');
+  for (const c of cards.slice(0, 2)) {
     assert.ok(host(c, n => n.props['data-fact'] !== undefined).every(n => /: known \(/.test(textOf(n)) || n.props['data-fact'] === 'tools'), 'the path is filled in');
     assert.equal(textOf(host(c, n => n.props['data-primary'] !== undefined)[0]), 'Send a test message');
   }
+  for (const c of cards.slice(2)) assert.notEqual(textOf(host(c, n => n.props['data-primary'] !== undefined)[0]), 'Send a test message', 'a model with a listed gap is not offered a test message yet');
   assert.ok(entries(r).indexOf(cards[0]) > entries(r).length - 5, 'at the bottom');
   await act(async () => { r.unmount(); });
+  recordProvenMessage('openai', 'gpt-6.1-terra');
   recordProvenMessage('gemini', 'gemini-4-hydrogen');
   const r2 = await mount(<NewModelsSpace />);
-  assert.deepEqual(entries(attr(r2, 'data-nm-recent')[0]).map(c => c.props['data-stage']), [4, 4, 4, 5], 'only the model Ty messaged is Proven');
-  assert.equal(host(entries(attr(r2, 'data-nm-recent')[0])[3], n => n.props['data-primary'] !== undefined).length, 0, 'nothing more to do once proven');
+  assert.deepEqual(entries(attr(r2, 'data-nm-recent')[0]).map(c => c.props['data-stage'] >= 4 ? c.props['data-stage'] : 0), [4, 5, 0, 0], 'only a wired model Ty messaged is Proven; a message never lifts a model that has a gap');
+  assert.equal(host(entries(attr(r2, 'data-nm-recent')[0])[1], n => n.props['data-primary'] !== undefined).length, 0, 'nothing more to do once proven');
   /* the rules, in plain words, in a Disclosure */
   const rules = attr(r2, 'data-nm-rules')[0];
   assert.match(textOf(rules), /No price, no support/);

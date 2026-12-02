@@ -10,7 +10,8 @@ import { createNativeSupervisor } from '../tai-native/supervisor.mjs';
 import { startPracticeServer, practiceRun, PARKING_PLAYBOOK, DEFAULT_LABELS, playbookProblems } from '../tai-native/practice-site.mjs';
 import { createMemoryStore } from './memory.mjs';
 import { createSleepService, ALLOWED_CHANGES } from './sleep.mjs';
-import { playbookStore, parseProposal, proposeMessages, replay, practiceOnce, practiceStep, playbookWatch, passed, PRACTICE_RUNS_PER_PASS, RETRY_LIMIT, HELD_OUT, WATCH_RUNS, PRACTICE_TASK } from './sleepPractice.mjs';
+import * as sleepPractice from './sleepPractice.mjs';
+import { playbookStore, parseProposal, proposeMessages, replay, practiceOnce, practiceStep, playbookWatch, passed, PRACTICE_RUNS_PER_PASS, HELD_OUT, WATCH_RUNS, PRACTICE_TASK } from './sleepPractice.mjs';
 
 const ROOT = new URL('../..', import.meta.url).pathname.replace(/\/$/, '');
 const tmp = () => mkdtempSync(join(tmpdir(), 'sleep-practice-'));
@@ -114,63 +115,91 @@ const runsDraw = (...seeds) => draw(...runsSeq(...seeds));
 const json = (o) => ({ text: JSON.stringify(o) });
 const posts = (s) => s.site.hits.filter((h) => h.startsWith('POST')).length;
 
-// A failing run (three of the pressed names renamed: three picks > RETRY_LIMIT) whose search name is X; held-out runs that
-// also rename search to X (so the proposed name takes one pick off each).
+// v6.8.8.4 B2: a run passes when it ends where it should, however many picks it needed. The run the playbook is improved
+// from is one whose pressed names (three of them here) were renamed: it passes, with picks. `failing` has search renamed to X;
+// held-out runs also rename search to X (so the proposed name takes one pick off each). `broken` is a seed the model gets wrong.
 function scenarioSeeds() {
   const failing = seedWhere((x) => usedRenamed(x) === 3 && !x.variation.mismatch && x.variation.labels.search !== DEFAULT_LABELS.search);
   const X = practiceRun(failing).variation.labels.search;
   const held = seedsWhere(3, (x) => x.variation.labels.search === X && usedRenamed(x) >= 1 && usedRenamed(x) <= 3 && !x.variation.mismatch);
   const fine = seedWhere((x) => usedRenamed(x) === 0 && !x.variation.mismatch);
-  return { failing, X, held, fine };
+  const heavy = seedWhere((x) => x.variation.labels.search === X && usedRenamed(x) >= 4 && !x.variation.mismatch);
+  const light = seedsWhere(3, (x) => x.variation.labels.search === X && usedRenamed(x) === 1 && !x.variation.mismatch);
+  return { failing, X, held, fine, heavy, light };
 }
+/** LocAI Browser's twin with two controls that are not the step's added to every page: a page then offers more than one candidate of the role, so the model is asked (with one candidate the host takes it and there is nothing to get wrong). */
+const withDecoys = (b) => ({ ...b, call: async (op, args) => { const r = await b.call(op, args); return op === 'observe' && r.ok ? { ...r, result: { ...r.result, elements: [...(r.result.elements ?? []), { ref: 'decoy-1', role: 'button', name: 'Return to the start page', enabled: true }, { ref: 'decoy-2', role: 'button', name: 'Print this page', enabled: true }] } } : r; } });
+/** the stand-in model, wrong (it answers none) on the runs of these seeds: those runs cannot end where they should */
+const unableOn = (s, seeds) => async (a) => (seeds.includes(s.current.seed) ? null : s.choose(a));
 
-test('constants: two runs a pass, a retry limit of 2, three held-out runs, a watch of six; passed() needs a completed run within the limit', () => {
-  assert.deepEqual([PRACTICE_RUNS_PER_PASS, RETRY_LIMIT, HELD_OUT, WATCH_RUNS], [2, 2, 3, 6]);
-  assert.equal(passed({ completed: true, retries: 2 }), true); assert.equal(passed({ completed: true, retries: 3 }), false); assert.equal(passed({ completed: false, retries: 0 }), false); assert.equal(passed({ retries: 0 }), false);
+test('constants: two runs a pass, three held-out runs, a watch of six; no retry limit: passed() is "completed" alone, however many picks', () => {
+  assert.deepEqual([PRACTICE_RUNS_PER_PASS, HELD_OUT, WATCH_RUNS], [2, 3, 6]);
+  assert.equal(passed({ completed: true, retries: 2 }), true); assert.equal(passed({ completed: true, retries: 9 }), true, 'a host-validated pick is not a failure');
+  assert.equal(passed({ completed: false, retries: 0 }), false); assert.equal(passed({ retries: 0 }), false);
+  assert.equal(sleepPractice.RETRY_LIMIT, undefined, 'the retry limit is gone');
 });
 
-test('replay keeps a change only when the failing run passes, every held-out run passes, and steps plus retries do not grow', async () => {
-  const s = await session(), { failing, X, held } = scenarioSeeds();
+test('replay: a run that passed with picks is improved only when the change makes it cheaper ("no-fewer-picks"); held-out runs must pass and not cost more', async () => {
+  const s = await session(), { failing, X, held, heavy, light } = scenarioSeeds();
   try {
-    assert.ok(failing && held.length === 3, 'the seeds exist');
-    const current = PARKING_PLAYBOOK, fail = await practiceOnce({ b: s.b, playbook: current, seed: failing, scenario: 'standard', choose: s.choose });
-    assert.deepEqual([fail.completed, fail.retries, passed(fail)], [true, 3, false], 'the failing run needed too many picks');
-    const proposed = parseProposal(json({ step: 3, label: X }).text, current, fail.trace).playbook;
+    assert.ok(failing && held.length === 3 && heavy && light.length === 3, 'the seeds exist');
+    const current = PARKING_PLAYBOOK, base = await practiceOnce({ b: s.b, playbook: current, seed: failing, scenario: 'standard', choose: s.choose });
+    assert.deepEqual([base.completed, passed(base), base.retries > 0], [true, true, true], 'the run needed picks and still passed');
+    const proposed = parseProposal(json({ step: 3, label: X }).text, current, base.trace).playbook;
     assert.deepEqual(proposed.steps[2].target.labels, [X]);
     const heldOut = held.map((seed) => ({ seed, scenario: 'standard' }));
-    const kept = await replay({ b: s.b, current, proposed, failing: fail, heldOut, choose: s.choose });
+    const kept = await replay({ b: s.b, current, proposed, failing: base, heldOut, choose: s.choose });
     assert.deepEqual([kept.keep, kept.fixed, kept.heldOutPassed, kept.heldOut, kept.why], [true, true, 3, 3, null], JSON.stringify(kept));
     assert.ok(kept.costAfter < kept.costBefore, `fewer picks: ${kept.costAfter} < ${kept.costBefore}`);
-    // the failing run still fails with the proposed playbook (it changed nothing for it)
-    const same = await replay({ b: s.b, current, proposed: current, failing: fail, heldOut, choose: s.choose });
-    assert.deepEqual([same.keep, same.fixed, same.why], [false, false, 'failing-run-still-fails']);
-    // a held-out run that fails with the proposal (four picks: one more than the limit even after the saving)
-    const heavy = seedWhere((x) => x.variation.labels.search === X && usedRenamed(x) >= 4 && !x.variation.mismatch);
-    assert.ok(heavy, 'a heavy held-out seed exists');
-    const bad = await replay({ b: s.b, current, proposed, failing: fail, heldOut: [...heldOut.slice(0, 2), { seed: heavy, scenario: 'standard' }], choose: s.choose });
+    // a change that saves nothing on the run is not kept, though that run still passes
+    const same = await replay({ b: s.b, current, proposed: current, failing: base, heldOut, choose: s.choose });
+    assert.deepEqual([same.keep, same.fixed, same.why], [false, true, 'no-fewer-picks'], JSON.stringify(same));
+    // a run that had failed is fixed by passing at all; one the proposal cannot fix stays "failing-run-still-fails"
+    const failed = { ...base, completed: false, failed: true };
+    assert.deepEqual([(await replay({ b: s.b, current, proposed, failing: failed, heldOut, choose: s.choose })).keep, (await replay({ b: s.b, current, proposed: current, failing: failed, heldOut, choose: s.choose })).keep], [true, true], 'a pass beats a failure, even at the same cost');
+    const never = await replay({ b: withDecoys(s.b), current, proposed, failing: failed, heldOut, choose: unableOn(s, [failing]) });
+    assert.deepEqual([never.keep, never.fixed, never.why], [false, false, 'failing-run-still-fails']);
+    // a held-out run the model cannot get right: it does not pass with the proposal
+    const bad = await replay({ b: withDecoys(s.b), current, proposed, failing: base, heldOut: [...heldOut.slice(0, 2), { seed: heavy, scenario: 'standard' }], choose: unableOn(s, [heavy]) });
     assert.deepEqual([bad.keep, bad.fixed, bad.heldOutPassed, bad.why], [false, true, 2, 'held-out-run-fails'], JSON.stringify(bad));
-    // steps grew: the proposed playbook also types the arrival date twice more
-    const typed = PARKING_PLAYBOOK.steps[0];
-    const longer = { ...proposed, steps: [typed, typed, ...proposed.steps] };
+    // a many-picks run is a pass, not a failure: four renamed names are no reason to refuse the change
+    const manyPicks = await replay({ b: withDecoys(s.b), current, proposed, failing: base, heldOut: [...heldOut.slice(0, 2), { seed: heavy, scenario: 'standard' }], choose: s.choose });
+    assert.deepEqual([manyPicks.keep, manyPicks.heldOutPassed, manyPicks.why], [true, 3, null], JSON.stringify(manyPicks));
+    // steps or picks grew on the held-out runs: the playbook knows every name the failing run saw (cheaper there) and also types twice more
+    const L = practiceRun(failing).variation.labels, typed = PARKING_PLAYBOOK.steps[0];
+    const learned = { ...current, steps: current.steps.map((st) => (['search', 'choose', 'review', 'pay', 'confirm'].includes(st.target.labelKey) ? { ...st, target: { ...st.target, labels: [L[st.target.labelKey]] } } : st)) };
+    const longer = { ...learned, steps: [typed, typed, ...learned.steps] };
     assert.deepEqual(playbookProblems(longer), []);
-    const grew = await replay({ b: s.b, current, proposed: longer, failing: fail, heldOut, choose: s.choose });
+    const grew = await replay({ b: s.b, current, proposed: longer, failing: base, heldOut: light.map((seed) => ({ seed, scenario: 'standard' })), choose: s.choose });
     assert.deepEqual([grew.keep, grew.fixed, grew.heldOutPassed, grew.why], [false, true, 3, 'steps-or-retries-grew'], JSON.stringify(grew)); assert.ok(grew.costAfter > grew.costBefore);
     assert.equal(posts(s), 0, 'the site got no POST');
   } finally { await s.shutdown(); }
 });
 
-test('practiceStep: runs PRACTICE_RUNS_PER_PASS runs; proposes only when a run failed and propose is given; returns change only when kept', async () => {
-  const s = await session(), { failing, X, held, fine } = scenarioSeeds();
+test('practiceStep: runs PRACTICE_RUNS_PER_PASS runs; proposes only when a run failed or passed with picks, and propose is given; returns change only when kept', async () => {
+  const s = await session(), { failing, X, held, fine, heavy } = scenarioSeeds(), fine2 = seedsWhere(2, (x) => usedRenamed(x) === 0 && !x.variation.mismatch)[1];
   try {
     const store = playbookStore(join(tmp(), 'pb'));
-    // all runs pass: no proposal is asked for
+    // all runs pass with no picks: no proposal is asked for
     let asked = 0;
-    const calm = await practiceStep({ store, browser: async () => s.b, choose: s.choose, propose: async () => { asked++; return json({ step: 0 }); }, rand: runsDraw(fine, seedWhere((x) => usedRenamed(x) === 1 && !x.variation.mismatch)) });
-    assert.equal(calm.runs.length, PRACTICE_RUNS_PER_PASS); assert.ok(calm.runs.every((r) => r.passed && r.commitPressed === false && r.why === null)); assert.equal(asked, 0, 'nothing failed: nobody asked'); assert.equal(calm.proposal, undefined); assert.equal(calm.change, undefined);
+    const calm = await practiceStep({ store, browser: async () => s.b, choose: s.choose, propose: async () => { asked++; return json({ step: 0 }); }, rand: runsDraw(fine, fine2) });
+    assert.equal(calm.runs.length, PRACTICE_RUNS_PER_PASS); assert.ok(calm.runs.every((r) => r.passed && r.commitPressed === false && r.why === null && r.retries === 0)); assert.equal(asked, 0, 'nothing failed and nothing needed a pick: nobody asked'); assert.equal(calm.proposal, undefined); assert.equal(calm.change, undefined);
     assert.deepEqual(Object.keys(calm.runs[0]).sort(), ['commitPressed', 'passed', 'retries', 'scenario', 'seed', 'steps', 'why']);
+    // a run that passed with picks is still learned from (v6.8.8.4 B2): it passes, and the playbook's missing names are asked about
+    const picked = await practiceStep({ store, browser: async () => s.b, choose: s.choose, propose: async () => { asked++; return json({ step: 0 }); }, rand: runsDraw(failing, fine) });
+    assert.deepEqual(picked.runs.map((r) => [r.passed, r.why, r.retries > 0]), [[true, null, true], [true, null, false]]); assert.equal(asked, 1, 'asked once, from the run that needed picks');
+    // a run that really failed (the model could not answer on a page with more than one candidate) is read before one that passed with picks, in either order
+    const decoyed = { store, browser: async () => withDecoys(s.b), choose: unableOn(s, [heavy]) }, msgs0 = [];
+    const bothKinds = await practiceStep({ ...decoyed, propose: async (m) => { msgs0.push(m); return json({ step: 0 }); }, rand: runsDraw(failing, heavy) });
+    assert.deepEqual(bothKinds.runs.map((r) => r.passed), [true, false]); assert.equal(bothKinds.runs[1].why, 'LABEL_NOT_FOUND');
+    const stopped = await practiceOnce({ b: withDecoys(s.b), playbook: PARKING_PLAYBOOK, seed: heavy, scenario: 'standard', choose: unableOn(s, [heavy]) });
+    assert.equal(stopped.completed, false);
+    assert.equal(msgs0[0][1].content, proposeMessages(stopped.trace, PARKING_PLAYBOOK)[1].content, 'the run that stopped is the one read, not the one that passed with picks');
+    const reversed = await practiceStep({ ...decoyed, propose: async (m) => { msgs0.push(m); return json({ step: 0 }); }, rand: runsDraw(heavy, failing) });
+    assert.deepEqual(reversed.runs.map((r) => r.passed), [false, true]); assert.equal(msgs0[1][1].content, msgs0[0][1].content);
     // a run failed but no propose given: the runs are reported, nothing else
     const mute = await practiceStep({ store, browser: async () => s.b, choose: s.choose, rand: runsDraw(failing, fine) });
-    assert.deepEqual(mute.runs.map((r) => [r.passed, r.why]), [[false, 'too-many-retries'], [true, null]]); assert.equal(mute.proposal, undefined); assert.equal(mute.change, undefined);
+    assert.deepEqual(mute.runs.map((r) => [r.passed, r.why]), [[true, null], [true, null]]); assert.equal(mute.proposal, undefined); assert.equal(mute.change, undefined);
     // a failure with no choose is a LABEL_NOT_FOUND code
     const noChoose = await practiceStep({ store, browser: async () => s.b, rand: runsDraw(failing, fine) });
     assert.equal(noChoose.runs[0].why, 'LABEL_NOT_FOUND'); assert.equal(noChoose.runs[0].passed, false);
@@ -182,8 +211,7 @@ test('practiceStep: runs PRACTICE_RUNS_PER_PASS runs; proposes only when a run f
     assert.deepEqual(unavailable.proposal, { why: 'quota-reached' }); assert.equal(unavailable.change, undefined);
     assert.deepEqual((await practiceStep({ store, browser: async () => s.b, choose: s.choose, propose: async () => ({ text: null }), rand: runsDraw(failing, fine) })).proposal, { why: 'private-cloud-unavailable' });
     // a proposal that parses but does not replay well: proposal reported, no change
-    const heavy = seedWhere((x) => x.variation.labels.search === X && usedRenamed(x) >= 4 && !x.variation.mismatch);
-    const notKept = await practiceStep({ store, browser: async () => s.b, choose: s.choose, propose: async () => json({ step: 3, label: X }), rand: draw(...runsSeq(failing, fine), heavy, held[0], held[1]) });
+    const notKept = await practiceStep({ store, browser: async () => withDecoys(s.b), choose: unableOn(s, [heavy]), propose: async () => json({ step: 3, label: X }), rand: draw(...runsSeq(failing, fine), heavy, held[0], held[1]) });
     assert.deepEqual([notKept.proposal.keep, notKept.proposal.why, notKept.proposal.step, notKept.proposal.label, notKept.change], [false, 'held-out-run-fails', 3, X, undefined]);
     // the kept one
     const kept = await practiceStep({ store, browser: async () => s.b, choose: s.choose, propose: async () => json({ step: 3, label: X }), rand: draw(...runsSeq(failing, fine), ...held) });
@@ -267,7 +295,7 @@ test('sleep with a practice dep: a pass plans a "practice" step, journals "pract
     assert.ok(plan.steps.findIndex((x) => x.id === 'practice') < plan.steps.findIndex((x) => x.id === 'watch'), 'before the watch');
     const pr = rows.filter((x) => x.type === 'practice');
     assert.equal(pr.length, PRACTICE_RUNS_PER_PASS); assert.deepEqual(pr.map((x) => x.scenario), ['standard', 'standard']);
-    assert.deepEqual(pr.map((x) => x.passed), [false, true]); assert.equal(pr[0].task, PRACTICE_TASK); assert.equal(pr[0].why, 'too-many-retries'); assert.equal(pr[0].retries, 3);
+    assert.deepEqual(pr.map((x) => x.passed), [true, true], 'v6.8.8.4: the run that needed picks passed'); assert.equal(pr[0].task, PRACTICE_TASK); assert.equal(pr[0].why, null); assert.ok(pr[0].retries > 0, 'it needed picks, and the cloud still read it'); assert.equal(pr[1].retries, 0);
     assert.ok(pr.every((x) => Number.isInteger(x.steps) && Number.isInteger(x.retries) && x.passId === plan.passId && x.commitPressed === undefined));
     assert.ok(rows.some((x) => x.type === 'dream' && x.what === 'playbook' && x.verdict === 'kept'), 'the proposal is journalled as kept');
     assert.equal(w.sent.length, 1, 'one private-cloud call'); assert.ok(rows.some((x) => x.type === 'pcc' && x.what === 'playbook' && x.stepId === 'practice'));
@@ -279,7 +307,7 @@ test('sleep with a practice dep: a pass plans a "practice" step, journals "pract
     assert.deepEqual(w.store.read().playbook.steps[2].target.labels, [sc.X]); assert.equal(w.store.read().rev, 1);
     // the history: the practice array, and the change with a watch
     const h = w.svc.history(), p = h.passes[0];
-    assert.equal(p.practice.length, 2); assert.deepEqual(p.practice[0], { scenario: 'standard', passed: false, steps: pr[0].steps, retries: 3, why: 'too-many-retries' }); assert.equal(p.practice[1].passed, true);
+    assert.equal(p.practice.length, 2); assert.deepEqual(p.practice[0], { scenario: 'standard', passed: true, steps: pr[0].steps, retries: pr[0].retries, why: null }); assert.equal(p.practice[1].passed, true);
     const hc = p.changes.find((x) => x.kind === 'playbook');
     assert.ok(hc, 'the change is in the history'); assert.deepEqual([hc.watch.seen, hc.watch.of, hc.watch.verdict], [0, WATCH_RUNS, 'watching']); assert.equal(hc.undoneAt, null);
     assert.ok(p.stepKinds === undefined);
@@ -311,8 +339,9 @@ test('sleep Undo of a playbook change refuses "changed-since" when the playbook 
 test('sleep: a proposal that is not kept (replay fails) records no change and leaves the playbook alone; all-pass runs ask the cloud nothing', async () => {
   const s = await session(), sc = scenarioSeeds(); s.X = sc.X;
   try {
-    const heavy = seedWhere((x) => x.variation.labels.search === sc.X && usedRenamed(x) >= 4 && !x.variation.mismatch);
-    const w = sleepWorld(s);
+    // a held-out run the model cannot get right (the pages carry more than one candidate, so it is asked)
+    const heavy = sc.heavy, right = s.choose; s.choose = async (a) => (s.current.seed === heavy ? null : right(a));
+    const w = sleepWorld(s, { browser: async () => withDecoys(s.b) });
     await withRandom(draw(...runsSeq(sc.failing, sc.fine), heavy, sc.held[0], sc.held[1]), () => w.svc.run({ scheduled: false }));
     assert.equal(w.svc.changeList().length, 0); assert.equal(w.store.exists(), false);
     assert.ok(w.rows().some((x) => x.type === 'dream' && x.what === 'playbook' && x.verdict === 'rejected' && x.why === 'held-out-run-fails'));
@@ -350,7 +379,7 @@ test('sleep watchdog: a kept playbook change is reverted when practice passes le
       const w = sleepWorld(s, { browser: async () => (off ? down() : s.b) });
       await withRandom(draw(...runsSeq(sc.failing, sc.fine), ...sc.held), () => w.svc.run({ scheduled: false }));
       const c = w.svc.changeList().find((x) => x.kind === 'playbook');
-      // before the change: one failed and one passed (50%). Six practice runs after it:
+      // before the change: both runs passed (100%). Six practice runs after it:
       w.advance(3_600_000);
       const row = (i, passed) => JSON.stringify({ type: 'practice', passId: 'other', at: w.now() - 1000 + i, stepId: 'practice', task: PRACTICE_TASK, scenario: 'standard', passed, steps: 7, retries: 0, why: null }) + '\n';
       const { appendFileSync } = await import('node:fs');
@@ -360,7 +389,7 @@ test('sleep watchdog: a kept playbook change is reverted when practice passes le
       assert.equal(r.finished, true, JSON.stringify(r));
       const after = w.svc.changeList().find((x) => x.id === c.id);
       if (verdict === 'revert') {
-        assert.deepEqual([after.undoneBy, typeof after.undoneAt], ['watchdog', 'number']); assert.match(after.undoneWhy, /Practice passed less often since it \(33% of 6 runs, against 50% before\)/);
+        assert.deepEqual([after.undoneBy, typeof after.undoneAt], ['watchdog', 'number']); assert.match(after.undoneWhy, /Practice passed less often since it \(33% of 6 runs, against 100% before\)/);
         assert.deepEqual(w.store.read().playbook, JSON.parse(JSON.stringify(PARKING_PLAYBOOK)), 'the playbook is back'); assert.equal(w.store.read().rev, 2);
         assert.ok(w.svc.unseen().some((u) => u.id === c.id && u.undoneBy === 'watchdog'), 'a watchdog revert is announced');
         assert.ok(w.rows().some((x) => x.type === 'done' && x.stepId === 'watch' && x.watched?.some((y) => y.changeId === c.id)), 'the watch step says which change it acted on');

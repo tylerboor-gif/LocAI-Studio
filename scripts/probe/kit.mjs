@@ -2,6 +2,7 @@
 //
 // Everything that touches git, the filesystem or child processes lives here, with each dependency injectable
 // so the Linux CI tests can drive it against a temporary repository.
+import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -39,6 +40,12 @@ export function probeListProblems(list) {
     if ('freezes' in (d ?? {}) && typeof d.freezes !== 'boolean') p.push(`${id}: freezes must be true or false`);
     if ('setup' in (d ?? {}) && typeof d.setup !== 'boolean') p.push(`${id}: setup must be true or false`);
   }
+  /* v6.8.8.4 Gate C (C3): a stage may declare that a dirty folder is what it measures (build-0). Only DIRTY_TREE can be
+     declared, only for a listed stage, and it is in the probe list whose hash every receipt records. */
+  for (const [stage, allow] of Object.entries(list.stageAllowances ?? {})) {
+    if (!list.stages?.[stage]) p.push(`stageAllowances: unknown stage ${stage}`);
+    if (!Array.isArray(allow) || allow.some(a => a !== 'DIRTY_TREE')) p.push(`stageAllowances.${stage}: only DIRTY_TREE may be allowed`);
+  }
   for (const [stage, ids] of Object.entries(list.stages)) {
     if (!isStage(stage)) p.push(`bad stage name ${stage}`);
     if (!Array.isArray(ids) || !ids.length) p.push(`${stage}: needs at least one probe`);
@@ -55,6 +62,18 @@ export function gitIdentity(root, { exec = defaultExec } = {}) {
   // Untracked files count: they can change what a probe builds. .locai/ is git-ignored, so the outbox never dirties it.
   const status = commit ? git(['status', '--porcelain', '--untracked-files=normal']) : null;
   return { commit: isSha(commit) ? commit : null, tree: isSha(tree) ? tree : null, dirty: status === null ? true : status !== '' };
+}
+/** v6.8.8.4 C3: the folder's dirty state as one value — its status lines, its uncommitted diff, and the contents of its
+ *  untracked files — to tell a folder that was dirty before a stage from one the stage changed (an untracked file edited in
+ *  place keeps the same status line). Null when git cannot say. */
+function gitStatusLines(root, exec) {
+  const run = args => { const r = exec('git', args, { cwd: root, maxBuffer: 64 * 1024 * 1024 }); return r.status === 0 ? String(r.stdout) : null; };
+  const status = run(['status', '--porcelain', '--untracked-files=normal']);
+  const diff = run(['diff', 'HEAD', '--binary']);
+  const untracked = (run(['ls-files', '--others', '--exclude-standard']) ?? '').split('\n').filter(Boolean).slice(0, 2000);
+  const contents = untracked.length ? run(['hash-object', '--', ...untracked]) : '';
+  if (status === null || diff === null || contents === null) return null;
+  return createHash('sha256').update(status).update('\0').update(diff).update('\0').update(contents).digest('hex');
 }
 
 /** Mac facts: macOS version and build, chip, LocAI version. Non-personal by construction. */
@@ -209,17 +228,22 @@ export async function runStage({ root, stage, list, identity, platform = process
   finally { await closeScriptedWindow(fetchImpl, windowId); }
   async function runSteps() {
   const results = [];
+  /* v6.8.8.4 Gate H (H3): a step marked `stopsStageOnFail` (the typecheck) that fails ends the stage: the steps after it
+     are not run and say so, instead of running 24 more minutes on code that does not compile. */
+  let stoppedBy = null;
   for (const id of ids) {
     const def = list.probes[id];
     const t = now();
     let r;
-    if (only?.length && !only.includes(id) && !isSetupStep(def)) r = { status: 'not-run', code: 'NOT_SELECTED' };
+    if (stoppedBy) r = { status: 'not-run', code: 'STAGE_STOPPED', detail: { after: stoppedBy } };
+    else if (only?.length && !only.includes(id) && !isSetupStep(def)) r = { status: 'not-run', code: 'NOT_SELECTED' };
     else if (def.platform !== 'any' && def.platform !== platform) r = { status: 'not-run', code: 'PLATFORM' };
     else if ((def.requires ?? []).some(tool => !hasTool(tool, exec))) r = { status: 'not-run', code: 'TOOLCHAIN_MISSING' };
     else if (overrides[id]) { try { r = await overrides[id]({ root, identity, platform, exec, ask, fetchImpl, event: () => {}, note: () => {} }); } catch (e) { r = { status: 'fail', code: 'PROBE_THREW', detail: { error: String(e?.message ?? e) } }; } }
     else if (def.kind === 'npm') r = await runNpmProbe(def, { root, logFile: join(logDir, `${id}.log`), spawnImpl });
     else r = await runModuleProbe(def, { root, identity, platform, exec, ask, fetchImpl, results: results.map(x => ({ ...x })), ...(out ? { out } : {}) });   // `results`: the rows so far (os-diff compares them)
     const result = { ...r, id, durationMs: now() - t };
+    if (def.stopsStageOnFail === true && result.status === 'fail') stoppedBy = id;
     results.push(result);
     onResult(result, def);
   }
@@ -254,12 +278,15 @@ export async function produceReceipt({ root, stage, expectedCommit = null, issue
   if (problem) throw new Error(problem);
   const id = gitIdentity(root, { exec });
   const identity = { ...id, expectedCommit: expectedCommit ?? id.commit };
+  const allowDirty = (list.stageAllowances?.[stage] ?? []).includes('DIRTY_TREE'), statusBefore = allowDirty ? gitStatusLines(root, exec) : null;
   const startedAt = clock().toISOString();
   const logDir = join(root, '.locai', 'probe', 'logs', `${startedAt.replace(/[:.]/g, '-')}-${stage}`);
   const results = await runStage({ root, stage, list, identity, platform, exec, spawnImpl, ask, fetchImpl, logDir, overrides, onResult, only, ...(out ? { out } : {}) });
   // Re-read git after the probes: a probe that changed the tree must not produce a VALID receipt.
   const after = gitIdentity(root, { exec });
   if (after.commit !== id.commit || after.dirty) identity.dirty = true;
+  // v6.8.8.4 C3: a declared allowance excuses a folder that was dirty before the stage, never one the stage changed.
+  if (allowDirty && identity.dirty && after.commit === id.commit && statusBefore !== null && gitStatusLines(root, exec) === statusBefore) identity.dirty = false;
   const receipt = buildReceipt({ identity, stage, probeListSha256, mac: macFacts(root, { exec, platform }), results, startedAt, finishedAt: clock().toISOString(), detailFor: pid => list.probes[pid]?.detail === true, freezesFor: pid => list.probes[pid]?.freezes === true });
   const titles = Object.fromEntries(list.stages[stage].map(p => [p, list.probes[p].title ?? p]));
   const comment = renderComment(receipt, { titles });

@@ -7,7 +7,7 @@ import { createServer } from 'node:http';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 import { createLocalServices } from '../../scripts/locai-local-services.mjs';
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
-import { createAppleSpeechAdapter, launcherSpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
+import { createAppleSpeechAdapter, launcherSpeechBridge, CONTINUATION_MS } from '../../src/utils/tai/appleSpeechAdapter';
 import type { TaiAssistantTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import fs, { writeFileSync as namedWriteFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
@@ -94,7 +94,9 @@ const loopbackFetch = ((input: string, init?: RequestInit) => {
   if (!s.startsWith('/launcher/')) refuseForeign(input, 'unexpected network');
   return realFetch(`http://127.0.0.1:${port}${s.slice('/launcher'.length)}`, init);
 }) as typeof fetch;
-globalThis.fetch = (async (input: unknown) => refuseForeign(input, 'no network')) as typeof fetch;
+// v6.8.8.4 A3: a joined turn records a decision (flushDecisions); that goes to the loopback launcher's telemetry route (a
+// temp folder in fixture mode), not off the machine, so that one path is let through to the loopback launcher.
+globalThis.fetch = (async (input: unknown, init?: RequestInit) => String(input) === '/launcher/tai/telemetry/decisions' ? loopbackFetch(input as string, init) : refuseForeign(input, 'no network')) as typeof fetch;
 // v6.8.7.1.1 probe-first (Mac-only "timed out: TAI speaking"): a wait that times out also names the session's last state
 // and its last 5 events, so the ci receipt says where the turn stopped. Message only: waits and assertions are unchanged.
 let lastWords: () => string = () => '';
@@ -114,12 +116,17 @@ await provesAsync({ claim: ['v683.voice.apple_local_roundtrip', 'v683.voice.appl
   assert.equal(controller.getSnapshot().privacy.egress, 'none');
   assert.equal(controller.getSnapshot().state, 'listening', 'a late permission grant never regresses a live session');
   const simulate = (text: string) => bridge.post('/tai/speech/command', { cmd: 'simulate', text });
-  await simulate('what is running in the hub right now');
+  // A long first sentence: the fixture voice speaks ~40 ms a word and her reply quotes it, so it sounds well past CONTINUATION_MS.
+  await simulate('what is running in the hub right now, and which of the projects are waiting on me, and what changed since I last looked at the board this morning, and is anything blocked or failing that I should know about before lunch');
   await until(() => controller.getSnapshot().state === 'speaking', 'TAI speaking');
   const s1 = controller.getSnapshot();
   assert.equal(s1.turns.filter((t) => t.role === 'user').length, 1, 'cumulative partials replaced, one user turn');
   assert.equal((s1.turns[0] as { recognizedOn: string }).recognizedOn, 'on-device');
   await until(() => ((controller.getSnapshot().turns[1] as TaiAssistantTurnV1).heardText.split(' ').length >= 3), 'some words heard');
+  // v6.8.8.4 A3: words that begin within CONTINUATION_MS of her reply sounding join the turn, so the redirect waits until
+  // her reply has been audible past the window; it is then a turn of its own and a second answer.
+  await new Promise((r) => setTimeout(r, CONTINUATION_MS + 300));
+  assert.equal(controller.getSnapshot().state, 'speaking', 'her reply is still sounding past the continuation window');
   await simulate('actually open my projects instead');                       // owner talks over TAI
   await until(() => controller.getSnapshot().turns.filter((t) => t.role === 'assistant').length === 2, 'second reply');
   const s2 = controller.getSnapshot();
@@ -131,6 +138,16 @@ await provesAsync({ claim: ['v683.voice.apple_local_roundtrip', 'v683.voice.appl
   assert.match(second.generatedText, /actually open my projects instead/, 'the new direction is answered in the same session');
   assert.equal(s2.sessionId, s1.sessionId);
   assert.equal(second.source, 'fixture', 'replies are disclosed fixture dialogue, not phantom intelligence');
+  // v6.8.8.4 A3: a redirect inside the window extends the turn: her reply stops and the joined sentence is answered once.
+  await until(() => controller.getSnapshot().state === 'listening', 'second reply finished');
+  const asst0 = controller.getSnapshot().turns.filter((t) => t.role === 'assistant').length;
+  await simulate('now tell me about the weather');
+  await simulate('in the hub right now');
+  await until(() => controller.getSnapshot().turns.filter((t) => t.role === 'assistant').length > asst0, 'joined reply');
+  await new Promise((r) => setTimeout(r, 400));
+  const s3 = controller.getSnapshot();
+  assert.equal(s3.turns.filter((t) => t.role === 'assistant').length, asst0 + 1, 'the joined sentence is answered once');
+  assert.match((s3.turns.filter((t) => t.role === 'assistant').at(-1) as TaiAssistantTurnV1).generatedText, /weather.*in the hub right now/, 'the answer is to the whole joined sentence');
   await controller.stop();
   await until(() => !services.tai?.status().owned, 'helper stopped');
   assert.equal(controller.audio.holder('microphone'), undefined);

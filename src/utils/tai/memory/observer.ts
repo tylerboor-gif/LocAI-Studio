@@ -6,7 +6,7 @@
 //     anything else lets it stand, which reinforces a noticed memory (usage.ts).
 //   · When the session ends, its turns go to the Mac-side noticer, which reads the owner's own words once the Mac is idle
 //     and keeps the session's summary as an episode. Turns made from a private source are marked and never read.
-import type { TaiSessionEvent, TaiSessionMode, TaiSessionV1 } from '../sessionProtocol';
+import type { TaiSessionEvent, TaiSessionMode, TaiSessionV1, TaiVoiceUnsure } from '../sessionProtocol';
 import { learnFromTurn } from './learner';
 import { memoryUsed, memoryCorrect, memorySessionEnded, memorySessionActive, type EndedSession } from './client';
 import { takeRecall, usedMemories, correctionOf } from './usage';
@@ -16,12 +16,12 @@ import { scheduleHandoverNote } from './handoverNote';
 import { summaryToSave, takeRollingSummary, leftOutTurns, wordless } from './rollingSummary';
 import { isEchoOfReply, lastReplyBefore, echoStats } from './echo';
 
-/** v6.8.8.3 corrective G3 (b): a turn LocAI's bound closed at a pause (voiceTiming settledBy 'browser-cap') may still have
- *  the rest of the sentence joined to it (appleSpeechAdapter.ts JOIN_AFTER_CAP_MS: 4 s after her reply is audible, which
- *  itself starts a second or two after the close). Its live lesson waits this long and reads the turn as it then stands,
- *  so memory learns from the joined final, never the cut fragment ("I work pretty"). The noticer and the handover note
- *  read the ended session's turns, which already hold the joined text. */
-export const CAPPED_TURN_SETTLE_MS = 9000;
+/** v6.8.8.4 A3 (was G3 (b) for a turn the browser's bound closed): any spoken turn may still have the rest of his
+ *  sentence joined to it (appleSpeechAdapter.ts CONTINUATION_MS after her reply is audible, or LATE_JOIN_MS after a reply
+ *  of which nothing was heard). Its live lesson waits this long and reads the turn as it then stands, so memory learns
+ *  from the whole sentence, never a fragment; a turn joined into the one before it is read there. A turn the voice layer
+ *  was unsure of (B1: `voiceTiming.unsure`) is not learned from. The noticer reads the ended session's turns. */
+export const SPOKEN_TURN_SETTLE_MS = 6000;
 
 export const LEARNING_MODES: ReadonlySet<TaiSessionMode> = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local', 'qwen-text', 'macgpt']);
 
@@ -29,7 +29,12 @@ type EndedTurn = EndedSession['turns'][number];
 /** Each turn's delivered words, and whether a private source touched it (every turn, echoes included). */
 function endedTurns(s: TaiSessionV1): EndedTurn[] {
   const eff = effectiveRestrictions(s.turns);
-  return s.turns.map(t => ({ id: t.id, role: t.role, text: deliveredText(t).slice(0, 4000), ...((eff.get(t.id) ?? []).length ? { restricted: true } : {}) })).filter(t => t.text);
+  return s.turns.map(t => { const unsure = unsureOf(t); return { id: t.id, role: t.role, text: deliveredText(t).slice(0, 4000), ...((eff.get(t.id) ?? []).length ? { restricted: true } : {}), ...(unsure ? { unsure } : {}) }; }).filter(t => t.text);
+}
+/** v6.8.8.4 B1: why the voice layer was unsure of a turn of Ty's, from the turn's own record (appleSpeechAdapter sets it
+ *  on voiceTiming); such a turn is not noticed on the Mac (noticer.mjs). Never from its words. */
+export function unsureOf(t: TaiSessionV1['turns'][number]): TaiVoiceUnsure | null {
+  return t.role === 'user' ? t.transcriptionReceipt?.voiceTiming?.unsure ?? null : null;
 }
 /** v6.8.7.5 Gate A (item 5): the user turns that are TIA's previous reply heard back (echo.ts), by id. */
 export function echoTurnIds(turns: ReadonlyArray<Pick<EndedTurn, 'id' | 'role' | 'text'>>): Set<string> {
@@ -53,6 +58,8 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
   const d: MemoryObserverDeps = typeof learnOrDeps === 'function' ? { learn: learnOrDeps } : learnOrDeps;
   const learn = d.learn ?? learnFromTurn, used = d.used ?? memoryUsed, correct = d.correct ?? memoryCorrect, ended = d.ended ?? memorySessionEnded, active = d.active ?? memorySessionActive, handover = d.handover ?? (() => scheduleHandoverNote());
   const seen = new Set<string>(), sent = new Set<string>();
+  /** v6.8.8.4 A3: turns of his joined into the turn before them (user.joined): their words are learned with that turn. */
+  const joinedAway = new Set<string>();
   /** Memories the last reply used, waiting for the owner's next turn. */
   let pending: { ids: string[]; target: string | null } | null = null;
   /** G3 (b): the session as of the latest event (a capped turn's lesson reads its text from here once the join window ends). */
@@ -93,11 +100,18 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
          conversation typed (origin/turnOrigin.ts; it has no spoken path of its own), so they are handled the same.
          Scripted runs (the speed check types through the composer) stay skipped by the launcher's windows: TAI's own put,
          reinforcement, and now a correction (sessionStartedAt) from a scripted conversation are refused there. */
+      if (e.type === 'user.joined') { joinedAway.add(e.turnId); if (joinedAway.size > 200) joinedAway.delete(joinedAway.values().next().value!); return; }
       if ((e.type !== 'user.final' && e.type !== 'user.typed') || seen.has(e.turnId)) return;
       seen.add(e.turnId); if (seen.size > 500) seen.delete(seen.values().next().value!);
-      if (e.type === 'user.final' && e.voiceTiming?.settledBy === 'browser-cap' && !e.voiceTiming.joinedAfterCap) {
+      if (e.type === 'user.final') {
         const turnId = e.turnId;
-        setTimeout(() => { const now = latest?.turns.find(t => t.id === turnId); heard(turnId, now?.role === 'user' ? now.text : e.text, latest ?? s); }, CAPPED_TURN_SETTLE_MS);
+        setTimeout(() => {
+          if (joinedAway.has(turnId)) return;   // joined into the turn before it (user.joined): learned there
+          const now = Array.isArray(latest?.turns) ? latest!.turns.find(t => t.id === turnId) : undefined;
+          const turn = now?.role === 'user' ? now : null;
+          if ((turn?.transcriptionReceipt?.voiceTiming ?? e.voiceTiming)?.unsure) return;
+          heard(turnId, turn?.text ?? e.text, latest ?? s);
+        }, SPOKEN_TURN_SETTLE_MS);
         return;
       }
       heard(e.turnId, e.text, s);

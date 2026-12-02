@@ -2,11 +2,23 @@
 import {createHash} from 'node:crypto';
 export const REPOSITORY = 'tylerboor-gif/LocAI-Studio';
 export const API_ROOT = `https://api.github.com/repos/${REPOSITORY}`;
+/** v6.8.8.4 Gate C (C1): the publisher's named refusals. 31 sites said one sentence ("Remote issue changed…"); each now
+ *  carries one of these codes, which the page turns into a sentence that says what Ty can do (hubBuild.ts REFUSAL_SENTENCE). */
+export const REFUSAL_REASONS = Object.freeze(['LOCAL_RUN_ACTIVE', 'PUBLISHER_BUSY', 'BASE_COPY_CHANGED', 'STAGED_COPY_NOT_COMMIT', 'ALREADY_GRANTED',
+  'JOB_BRANCH_EXISTS', 'GRANT_EXPIRED', 'RECEIPT_MISMATCH', 'CHECKS_NOT_PASSED', 'NO_RECEIPT', 'GATE_REUSED', 'BRANCH_MOVED', 'CANDIDATE_MOVING',
+  'GITHUB_OBJECT_MISMATCH', 'NOTHING_PUBLISHED', 'CANDIDATE_CHANGED_SINCE_PUSH', 'PR_READBACK_MISMATCH', 'PATH_OUTSIDE_ALLOWED',
+  'DEPENDENCY_PATH_NEEDS_GRANT', 'EXECUTABLE_FILE', 'ORIGIN_NOT_LOCAI', 'OWNER_DECLINED', 'NO_GRANT', 'LANE_NOT_ALLOWED', 'SECRET_IN_CANDIDATE',
+  'CI_NOT_GREEN', 'CI_NOT_FOUND', 'CI_EVIDENCE_MISSING', 'SUMMARY_NOT_THIS_HEAD']);
+/** v6.8.8.4 session 5 (G2): the lines .github/workflows/sandbox-ci.yml prints around the sandbox receipt's JSON. */
+export const SANDBOX_RECEIPT_BEGIN = '===== LOCAI SANDBOX RECEIPT JSON BEGIN =====';
+export const SANDBOX_RECEIPT_END = '===== LOCAI SANDBOX RECEIPT JSON END =====';
 export class GitHubFault extends Error {
- constructor(code, status=503, retryAt=null, detail=null) { super({publisher_blocked:'Live publisher is BLOCKED: an OS boundary for untrusted verification and immutable authorization is required. Fixture qualification only.',offline:'GitHub is unavailable. Your draft is unsent.',auth:'GitHub credential expired or was revoked.',private:'Repository unavailable: private access or permission could not be confirmed.',forbidden:'GitHub permission refused.',rate_limit:'GitHub rate limit reached. Retry after the displayed time.',conflict:'Remote issue changed. Reload and review both versions.',invalid:'Invalid GitHub data or request.',not_connected:'Connect GitHub using the owner Keychain dialog.',unsupported:'Native Keychain requires the owner Mac.',uncertain:'Remote outcome is uncertain. Reconcile before retrying.'}[code]??'GitHub operation refused.');this.code=code;this.status=status;this.retryAt=retryAt;
+ constructor(code, status=503, retryAt=null, detail=null, reason=null) { super({publisher_blocked:'Live publisher is BLOCKED: an OS boundary for untrusted verification and immutable authorization is required. Fixture qualification only.',offline:'GitHub is unavailable. Your draft is unsent.',auth:'GitHub credential expired or was revoked.',private:'Repository unavailable: private access or permission could not be confirmed.',forbidden:'GitHub permission refused.',rate_limit:'GitHub rate limit reached. Retry after the displayed time.',conflict:'Remote issue changed. Reload and review both versions.',invalid:'Invalid GitHub data or request.',not_connected:'Connect GitHub using the owner Keychain dialog.',unsupported:'Native Keychain requires the owner Mac.',uncertain:'Remote outcome is uncertain. Reconcile before retrying.'}[code]??'GitHub operation refused.');this.code=code;this.status=status;this.retryAt=retryAt;
   // v6.8.8.2 (Ty, 11-25): two probe posts ended as a bare "uncertain". `detail` names what actually happened (GitHub's
   // HTTP status and request id, or the network error's code, or the timeout), so a failed post can be diagnosed. No free text.
-  this.detail=typeof detail==='string'&&detail?detail.slice(0,300):null;if(this.detail)this.message+=` (${this.detail})`; }
+  this.detail=typeof detail==='string'&&detail?detail.slice(0,300):null;if(this.detail)this.message+=` (${this.detail})`;
+  // v6.8.8.4 Gate C (C1): which refusal it was, as a machine code (REFUSAL_REASONS); never appended to the message, never free text.
+  this.reason=typeof reason==='string'&&REFUSAL_REASONS.includes(reason)?reason:null; }
 }
 /** What GitHub answered: its status, status text and request id (GitHub support can trace it). Never its body's text,
  *  which could echo something we sent (the protected rule in tests/provider-wire/github-service.ts). */
@@ -39,11 +51,69 @@ export async function boundedJson(response,limit=2*1024*1024) {
 }
 export function createGitHubService({credentialStore,fetchImpl=fetch,now=Date.now,timeoutMs=10000,maxPages=20}={}) {
  const cache=new Map(),versions=new Map();let scope='',retryAt=0;
+ /* One job's log, READ ONLY: GET /actions/jobs/<id>/logs answers with a redirect to a short-lived signed URL on GitHub's
+    Actions storage; that one URL (https, those hosts only) is read without the token. `each(line)` sees every line,
+    timestamps and colour codes removed; it returns true to stop reading. Reads at most `limitBytes`. */
+ async function readJobLog(jobId, each, { limitBytes = 64 * 1024 * 1024 } = {}) {
+  const id = Number(jobId);
+  if (!Number.isSafeInteger(id) || id < 1) throw new GitHubFault('invalid', 400);
+  const token = await credentialStore.read();
+  if (typeof token !== 'string' || !token) throw new GitHubFault('not_connected', 401);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs * 3);
+  try {
+   const first = await fetchImpl(`${API_ROOT}/actions/jobs/${id}/logs`, { method: 'GET', redirect: 'manual', signal: controller.signal,
+    headers: { 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Authorization': `Bearer ${token}` } });
+   if (first.status === 401) throw new GitHubFault('auth', 401);
+   if (first.status === 403) throw new GitHubFault('forbidden', 403);
+   if (first.status === 404 || first.status === 410) throw new GitHubFault('private', 404);
+   if (first.status !== 302) throw new GitHubFault('offline', 503);
+   let where;
+   try { where = new URL(first.headers.get('location') ?? ''); } catch { throw new GitHubFault('invalid', 502); }
+   if (where.protocol !== 'https:' || !/(^|\.)(actions\.githubusercontent\.com|blob\.core\.windows\.net)$/.test(where.hostname)) throw new GitHubFault('invalid', 502);
+   const log = await fetchImpl(where.href, { method: 'GET', redirect: 'error', signal: controller.signal });
+   if (!log.ok) throw new GitHubFault('offline', 503);
+   const clean = l => l.replace(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z\s?/, '').replace(/\u001b\[[0-9;]*m/g, '');
+   let rest = '', read = 0;
+   if (log.body) for await (const chunk of log.body) {
+    const buf = Buffer.from(chunk); read += buf.length;
+    const lines = (rest + buf.toString('utf8')).split(/\r?\n/); rest = lines.pop() ?? '';
+    for (const l of lines) if (each(clean(l))) return;
+    if (read > limitBytes) return;
+   }
+   if (rest) each(clean(rest));
+  } catch (e) {
+   if (e instanceof GitHubFault) throw e;
+   throw new GitHubFault('offline', 503);
+  } finally { clearTimeout(timer); }
+ }
+ async function jobLogTail(jobId, { lines = 40, maxBytes = 65536 } = {}) {
+  let kept = [], size = 0;
+  await readJobLog(jobId, l => { const t = l.slice(0, 240); if (!t.trim()) return false; kept.push(t); size += t.length + 1; while (size > maxBytes && kept.length) size -= kept.shift().length + 1; if (kept.length > lines * 4) kept = kept.slice(-lines); return false; });
+  return kept.slice(-lines);
+ }
+ /* v6.8.8.4 session 5 (G2): the sandbox receipt the job printed to its own log, between the workflow's two marker lines
+    (.github/workflows/sandbox-ci.yml), as text; null when the log has no such block. A line that only quotes a marker (the
+    step's script, echoed by GitHub) does not count: the marker must be the whole line. At most `maxBytes` of receipt. */
+ async function sandboxReceiptText(jobId, { maxBytes = 1024 * 1024 } = {}) {
+  let inside = false, text = null, size = 0;
+  await readJobLog(jobId, l => {
+   const t = l.trim();
+   if (!inside) { if (t === SANDBOX_RECEIPT_BEGIN) { inside = true; text = ''; } return false; }
+   if (t === SANDBOX_RECEIPT_END) { inside = false; return true; }
+   size += l.length + 1; if (size > maxBytes) { text = null; return true; }
+   text += l + '\n'; return false;
+  });
+  return inside ? null : text;
+ }
  async function request(method,path,{body,fresh=false}={}) {
   if(!['GET','POST','PATCH'].includes(method))throw new GitHubFault('invalid',400);
   const issuePath=/^\/(?:issues(?:\/\d+(?:\/comments)?)?|issues\/comments\/\d+|labels|milestones|pulls(?:\/\d+)?)?(?:\?[a-zA-Z0-9_=&,-]+)?$/.test(path);
-  const gitPath=/^\/git\/(?:blobs|trees|commits(?:\/[a-f0-9]{40})?|refs|refs\/heads\/locai\/issue-\d+-job-[A-Za-z0-9._-]+|ref\/heads\/[A-Za-z0-9][A-Za-z0-9._/-]{0,159})$/.test(path)&&!path.includes('..');
-  if(!issuePath&&!gitPath)throw new GitHubFault('invalid',400);
+  // v6.8.8.4 Gate C (C4): a job with no ticket writes `locai/job-<id>`; the CI lane READS Ty's sandbox CI runs for one exact
+  // commit and that run's jobs (GET only; nothing else under /actions).
+  const gitPath=/^\/git\/(?:blobs|trees|commits(?:\/[a-f0-9]{40})?|refs|refs\/heads\/locai\/(?:issue-\d+-)?job-[A-Za-z0-9._-]+|ref\/heads\/[A-Za-z0-9][A-Za-z0-9._/-]{0,159})$/.test(path)&&!path.includes('..');
+  const actionsPath=method==='GET'&&/^\/actions\/(?:workflows\/sandbox-ci\.yml\/runs\?head_sha=[a-f0-9]{40}|runs\/\d{1,20}\/jobs)$/.test(path);
+  if(!issuePath&&!gitPath&&!actionsPath)throw new GitHubFault('invalid',400);
   if(now()<retryAt)throw new GitHubFault('rate_limit',429,retryAt);
   const token=await credentialStore.read();if(typeof token!=='string'||!token)throw new GitHubFault('not_connected',401);
   const key=createHash('sha256').update(token).digest('hex');if(scope!==key){cache.clear();versions.clear();scope=key;}
@@ -70,6 +140,14 @@ export function createGitHubService({credentialStore,fetchImpl=fetch,now=Date.no
   async list(state='all'){if(!['open','closed','all'].includes(state))throw new GitHubFault('invalid',400);return (await pages(`/issues?state=${state}&sort=updated&direction=desc`)).filter(x=>!x.pull_request).map(projectIssue);},
   async detail(number,{fresh=false}={}){number=issueNumber(number);const issue=projectIssue(await request('GET',`/issues/${number}`,{fresh}));const comments=(await pages(`/issues/${number}/comments`,{fresh})).map(c=>({id:issueNumber(c.id),body:text(c.body),author:text(c.user?.login,100),url:`https://github.com/${REPOSITORY}/issues/${number}#issuecomment-${issueNumber(c.id)}`,updatedAt:c.updated_at}));const detail={...issue,comments};return {...detail,version:issueVersion(detail)};},
   async metadata(){const labels=await pages('/labels'),milestones=await pages('/milestones?state=all');return {labels:labels.map(l=>({id:l.id,name:text(l.name,100)})),milestones:milestones.map(m=>({number:issueNumber(m.number),title:text(m.title,256),state:m.state}))};},
+  // v6.8.8.4 A6 (Ty agreed GATE_C question 1): the tail of one job's log in Ty's sandbox CI run, READ ONLY, as repair
+  // evidence for a red run. GitHub answers GET /actions/jobs/<id>/logs with a redirect to a short-lived signed URL for
+  // the log on its own storage; that one URL (https, GitHub's Actions storage hosts only) is read without the token. The
+  // body is read to the end keeping only its last `maxBytes`; the result is at most `lines` lines of at most 240 chars,
+  // timestamps and colour codes removed.
+  jobLogTail,
+  // v6.8.8.4 session 5 (G2): the sandbox receipt printed in a job's log (READ ONLY, the same log GET as jobLogTail).
+  sandboxReceiptText,
   // Internal transport stays launcher-only; mutation service adds owner authorization.
   request,pages,clearCache(){cache.clear();scope='';retryAt=0;},repository:REPOSITORY,
  };

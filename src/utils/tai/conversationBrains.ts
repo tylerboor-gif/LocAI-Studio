@@ -13,7 +13,8 @@ export function brainOfTurn(t: TurnLike): string | null {
   const by = t.route?.answeredBy;
   if (by === 'cloud') return t.route?.cloud?.state === 'answered' ? 'A cloud model' : null;
   if (by === 'apple') return 'Apple on device';
-  if (by === 'qwen' || by === 'apple-then-qwen') return deepLabelOf(t.route);
+  // v6.8.8.4 B3: the seat's own record, else the turn's source when it can only be Qwen (a Qwen-only session); else none.
+  if (by === 'qwen' || by === 'apple-then-qwen') return deepLabelOf(t.route) ?? (t.source === 'qwen-local' ? 'Qwen' : null);
   return t.source ? BY_SOURCE[t.source] ?? null : null;
 }
 /** The brains that answered in a conversation, most replies first. Empty when no reply says. */

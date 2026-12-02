@@ -2,14 +2,12 @@
 // TIA costs nothing in money, so her tab shows the state of Apple's private cloud allowance where the other tabs show
 // session spend. It reads the same quota the rail's line reads (brains/pccQuota.ts); it never spends a call.
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { readPccQuota, pccQuotaLine, subscribePccQuota, pccQuotaRevision, type PccQuota } from '../utils/tai/brains/pccQuota';
+import { readPccQuota, pccQuotaLine, subscribePccQuota, pccQuotaRevision, APPLE_STATE_WORDS, type PccQuota } from '../utils/tai/brains/pccQuota';
 
 /** The chip's words for a quota reading. Apple's own state when it can be read; LocAI's count otherwise. */
 export function tiaQuotaWords(q: PccQuota | null): string {
   if (!q) return 'checking…';
-  if (q.level === 'plenty') return 'plenty left';
-  if (q.level === 'low') return 'approaching the limit';
-  if (q.level === 'spent') return 'limit reached';
+  if (q.level === 'plenty' || q.level === 'low' || q.level === 'spent') return APPLE_STATE_WORDS[q.level];
   return q.countToday === 1 ? 'used once today' : `used ${q.countToday} times today`;
 }
 

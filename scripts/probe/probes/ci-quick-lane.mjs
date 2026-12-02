@@ -1,11 +1,19 @@
 // v6.8.7.1 ci stage: the quick lane (always-on + change-impact vs origin/main) on this Mac. The receipt carries the
 // verdict, the counts, the escalation codes and, for each failing file, its first assertion line and last line of
 // output. ESCALATED (exit 3, every test that ran passed) is reported as NOT RUN `ESCALATED`: neither pass nor fail.
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { availableParallelism, cpus, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { commandDetail, runCommand } from './ci-lib.mjs';
+import { budgetLine, jobsFor } from '../../quick-lane.mjs';
+
+/** v6.8.8.4 session 5 (CI time): how many lane processes run at once on this machine. LOCAI_QUICK_JOBS overrides (1 = one
+ *  at a time, as before). */
+export function laneJobs(env = process.env, cores = typeof availableParallelism === 'function' ? availableParallelism() : cpus().length) {
+  const set = Math.floor(Number(env.LOCAI_QUICK_JOBS));
+  return { cores, jobs: Number.isFinite(set) && set >= 1 ? Math.min(set, 16) : jobsFor(cores) };
+}
 
 /**
  * Grid modernization (2026-11-17, Ty's answer 6a): what the lane plans against. A push run (sandbox-ci.yml) passes the
@@ -23,6 +31,10 @@ export function quickLaneBase(env = process.env, root = process.cwd()) {
   const before = String(env.LOCAI_QUICK_BASE ?? '').trim();
   return usable(before) ? { sha: before, from: 'before' } : null;
 }
+
+/** Session 5: lines from the lane copied to this step's log (the lane's own output is captured): a test's TIMING line
+ *  (repository paths, counts and milliseconds only), the shard timing, the budget, and a file that failed beside others. */
+export const LOGGED = /^(TIMING |Quick lane timing:|Budget:|BESIDE OTHERS |━━ quick lane)/;
 
 export function summarize(report) {
   const rows = report?.rows ?? [];
@@ -43,6 +55,10 @@ export function summarize(report) {
   });
   const flaky = rows.filter(r => r.status === 'FLAKY').map(r => r.file);
   if (flaky.length) detail.flaky = flaky.join(',');
+  // Session 5: a file that failed while other lane processes ran and passed alone (it belongs in SERIAL_TESTS).
+  const beside = rows.filter(r => r.besideOthers).map(r => r.file);
+  if (beside.length) { detail.besideOthers = beside.join(','); metrics.besideOthers = beside.length; }
+  if (Number.isFinite(report?.laneMs)) metrics.laneMs = report.laneMs;
   return { metrics, detail };
 }
 
@@ -52,11 +68,19 @@ export async function run(ctx) {
   try {
     ctx.event?.('quick lane started');
     const base = quickLaneBase(process.env, ctx.root);
-    const r = await runCommand(process.execPath, ['scripts/quick-lane.mjs', ...(base ? ['--base', base.sha] : []), '--no-budget', '--report', out], { cwd: ctx.root, timeoutMs: 3000000, onLine: l => { if (l.startsWith('━━')) ctx.event?.(`quick lane: ${l.replace(/━/g, '').trim()}`); } });
+    const { cores, jobs } = laneJobs();
+    (ctx.log ?? console.log)(`quick lane: ${jobs} lane process(es) at once on ${cores} cores`);
+    const r = await runCommand(process.execPath, ['scripts/quick-lane.mjs', ...(base ? ['--base', base.sha] : []), '--no-budget', '--jobs', String(jobs), '--report', out], { cwd: ctx.root, timeoutMs: 3000000, onLine: l => { if (l.startsWith('━━')) ctx.event?.(`quick lane: ${l.replace(/━/g, '').trim()}`); if (LOGGED.test(l)) (ctx.log ?? console.log)(l.slice(0, 400)); } });
     let report = null; try { report = JSON.parse(readFileSync(out, 'utf8')); } catch { /* reported below */ }
     if (!report) return { status: 'fail', code: r.timedOut ? 'TIMEOUT' : 'NO_REPORT', metrics: { ms: r.ms }, detail: commandDetail(r) };
     const { metrics, detail } = summarize(report); metrics.ms = r.ms; detail.base = base ? `${base.from === 'green' ? 'last green run' : 'push before'} ${base.sha.slice(0, 8)}` : 'origin/main';
     metrics.baseLastGreen = base?.from === 'green' ? 1 : 0;
+    metrics.cores = cores; metrics.jobs = jobs;
+    /* Session 5 (budget): the lane's time and its five slowest files, on the run's summary page beside the receipt, so a
+       slow test is seen the day it lands. Repository test paths and seconds only. */
+    const budget = budgetLine(report.laneMs ?? r.ms, report.rows ?? []);
+    (ctx.log ?? console.log)(`Budget: ${budget} (${jobs} at once, ${cores} cores)`);
+    if (process.env.GITHUB_STEP_SUMMARY) { try { appendFileSync(process.env.GITHUB_STEP_SUMMARY, `**Budget:** ${budget} (${jobs} lane processes at once, ${cores} cores)\n\n`); } catch { /* the summary is a convenience */ } }
     // G5 (item 4): the 20 slowest files' times (a passing receipt carries numbers only; their names are in the lane's log, "Slowest files").
     // The lane's own output is captured here, so the names are printed to this step's log (repository test paths and times only).
     (report.rows ?? []).filter(x => Number.isFinite(x.ms)).sort((a, b) => b.ms - a.ms).slice(0, 20).forEach((x, i) => { metrics[`slow${i + 1}Ms`] = x.ms; (ctx.log ?? console.log)(`quick lane slow${i + 1} ${x.file}:${x.ms}`); });

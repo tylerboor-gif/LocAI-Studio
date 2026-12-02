@@ -17,6 +17,8 @@ export interface RemoteCallPreview {
   /** The most tokens the provider's agent may read and write inside its environment on this call. */
   maxAgentTokens: number;
   estimateUsd: number;
+  /** v6.8.8.4 Gate C (C7): the estimate in its two parts, at the list price: what is read (the prompt) and what may be written. */
+  inputUsd: number; outputUsd: number;
   /** What was left under the job's ceiling when the call was about to be sent (0 = the job has no ceiling). */
   remainingUsd: number; jobCeilingUsd: number;
   sent: boolean;
@@ -25,9 +27,10 @@ export interface RemoteCallPreview {
 /** The estimate: the prompt as input and the agent's whole allowance as output, at the list price. Runtime the provider bills is on top. */
 export function remoteCallPreview(a: { taskId: string; roleId: string; provider: Speaker; model: string; environmentId: string; promptChars: number; fileBytes: number[]; maxAgentTokens: number; jobCeilingUsd: number; jobSpentUsd: number; at?: number }): RemoteCallPreview {
   const estimateUsd = estimateTurn(a.provider, a.model, a.promptChars, a.maxAgentTokens);
+  const inputUsd = estimateTurn(a.provider, a.model, a.promptChars, 0), outputUsd = Math.max(0, estimateUsd - inputUsd);
   const remainingUsd = a.jobCeilingUsd > 0 ? Math.max(0, a.jobCeilingUsd - a.jobSpentUsd) : 0;
   return { at: a.at ?? Date.now(), taskId: a.taskId, roleId: a.roleId, environmentId: a.environmentId, promptChars: a.promptChars, promptTokens: tokensOf(a.promptChars), files: a.fileBytes.length, transferBytes: a.fileBytes.reduce((n, b) => n + b, 0),
-    maxAgentTokens: a.maxAgentTokens, estimateUsd, remainingUsd, jobCeilingUsd: a.jobCeilingUsd, sent: !(a.jobCeilingUsd > 0 && estimateUsd > remainingUsd) };
+    maxAgentTokens: a.maxAgentTokens, estimateUsd, inputUsd, outputUsd, remainingUsd, jobCeilingUsd: a.jobCeilingUsd, sent: !(a.jobCeilingUsd > 0 && estimateUsd > remainingUsd) };
 }
 
 const usd = (n: number) => `$${n.toFixed(n < 0.1 ? 3 : 2)}`;
@@ -35,7 +38,7 @@ const size = (n: number) => (n >= 1024 * 1024 ? `${(n / (1024 * 1024)).toFixed(1
 /** The line in the conversation. */
 export function remoteCallLine(p: RemoteCallPreview): string {
   const carries = `This remote call carries about ${p.promptTokens.toLocaleString('en-US')} tokens of instructions and tool definitions and ${p.files} file${p.files === 1 ? '' : 's'} (${size(p.transferBytes)}, the pack as one archive). The provider's agent may read and write up to ${p.maxAgentTokens.toLocaleString('en-US')} tokens inside its environment.`;
-  const cost = `Estimate: up to ${usd(p.estimateUsd)} at the list price; the provider's runtime is billed on top.`;
+  const cost = `Estimate: up to ${usd(p.estimateUsd)} at the list price (${usd(p.inputUsd ?? 0)} to read the prompt, up to ${usd(p.outputUsd ?? p.estimateUsd)} for what it may write); the provider's runtime is billed on top.`;
   if (p.sent) return `${carries} ${cost}${p.jobCeilingUsd > 0 ? ` ${usd(p.remainingUsd)} is left under this job's ${usd(p.jobCeilingUsd)} ceiling.` : ''}`;
   return `The remote call was not sent. ${carries} ${cost} Only ${usd(p.remainingUsd)} is left under this job's ${usd(p.jobCeilingUsd)} ceiling. Raise the ceiling in the job settings, then run the job again.`;
 }
