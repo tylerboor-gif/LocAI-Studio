@@ -1,38 +1,36 @@
-# LocAI start here — v6.8.8.3 "Home" is closed (the builds before it: v6.8.8.2 "Sleep", v6.8.8.1 "Scan", v6.8.8 "TIA", v6.8.7.5, the Hub build)
+# LocAI start here: v6.8.8.4 "Turn" is closed, v6.8.8.5 is next
 
-**NOT RELEASED · NOT QUALIFIED.** v6.8.8.3 "Home" is built and its close is written: [CLOSEOUT](build-contract/v6.8.8.3/CLOSEOUT.md). v6.8.8.2's close is on the archive branch `archive/build-contracts-to-v6.8.8.3`, same path (`docs/build-contract/v6.8.8.2/CLOSEOUT.md`); v6.8.8.1's close is on `archive/build-contracts-to-v6.8.8.2`; v6.8.8's close is on `archive/build-contracts-to-v6.8.8.1`.
-Status and next steps: [RESUME.md](../RESUME.md). Build status: [BUILD_STATE.md](../BUILD_STATE.md). Every section below
-is history, not current instructions.
+**NOT RELEASED · NOT QUALIFIED.** v6.8.8.4 "Turn" is closed as a candidate on `claude/tender-brahmagupta-9an06v`: one pull request to `main`, for Ty to merge after his verification list. The milestone grid has not been run on it. v6.8.8.3 "Home" is merged to `main` (PR #118).
 
-> **v6.8.8.1 close:** `docs/build-contract/v6.8.8/` and v6.8.8.1's GATE_A, GATE_B and GATE_C now live on the archive branch `archive/build-contracts-to-v6.8.8.1`, same paths; links below into them point there.
->
-> **v6.8.8 close:** links below into `docs/build-contract/v6.8.6` … `v6.8.7.5`, and into v6.8.8's gate reports other than the plan, Amendment 1, GATE_A, GATE_A2 and CLOSEOUT, point at files that now live on the archive branch `archive/build-contracts-to-v6.8.8` (same paths).
+The one thing to know about the Hub: its repository job is not finished. The path below the page was proven (staging from the commit, the publishing grant, the push, the sandbox check on the CI Mac, the draft pull request: probe `build-1`), but a Hub job has not yet changed LocAI's code. The first real one stopped at the writer. "Integrate with the Hub" cannot finish until v6.8.8.5.
 
----
+## Read, in this order
 
-# LocAI start here — v6.8.7 work (historical)
+1. [HOUSE_RULES.md](HOUSE_RULES.md): the permanent rules (1 to 20). They win over any build plan.
+2. [CLOSEOUT.md](build-contract/v6.8.8.4/CLOSEOUT.md): Ty's verification list, what each gate did, and the **Carried** list, which is v6.8.8.5's starting point.
+3. [RESUME.md](../RESUME.md) (status and next steps) and [BUILD_STATE.md](../BUILD_STATE.md) (gate by gate).
+4. [LocAI_CODEMAP.md](LocAI_CODEMAP.md): where everything is, written from the code at the v6.8.8.4 close.
+5. [TESTING.md](TESTING.md) (the pre-push rule, the quick lane, "Closing a build"), [DESIGN_RULES.md](DESIGN_RULES.md), [PROBE_KIT.md](PROBE_KIT.md) (what Ty runs on his Mac), [TEST_DISPOSITION.md](TEST_DISPOSITION.md).
 
-> **v6.8.7.3 cleanup:** links below into `docs/qualification/`, `docs/archive/`, `docs/owner-evidence/`, the root-level `V6_*` files and build folders before v6.8.6 point at files that now live on the archive branch `archive/evidence-pre-v6873` (same paths). See `docs/build-contract/v6.8.7.3/GATE_0_CLEANUP.md`.
+The v6.8.8.4 folder, `docs/build-contract/v6.8.8.4/`, keeps `PLAN.md`, `SESSION_2.md` to `SESSION_6.md`, `GATE_F.md`, `GATE_GH.md`, `BUILD_STATE.md` and `CLOSEOUT.md`. The next build's plan, when Ty gives it, is its kickoff.
 
-**CLOSED FOR OWNER GRID · NOT RELEASED · NOT QUALIFIED.** Development baseline: `d6603f984cf3991a61c6c18b35b6b515eb170ab7` (v6.8.6.6 owner-accepted development baseline with exceptions; its 411 executed / 404 PASS / 7 FAIL receipt is unchanged). The historical qualified baseline remains v6.8.6 (344/344 at the recorded source). App version 6.8.7 is a Hands pilot: a supervised rehearsal on a local practice site only. It cannot reach a real website or make a purchase, and Gate 8 (real booking) is DEFERRED / NOT RUN. Raw failures stay failures; no milestone grid has been run on this version.
+## What moved to the archive branches
 
-Current branch: `claude/v6.8.7-sol-hands`, draft PR #107. The candidate is the branch tip; the owner tests by pulling it in GitHub Desktop. Machine-readable pointer: [current.json](qualification/current.json). Handoff and owner-accepted exceptions: [RESUME.md](../RESUME.md). Build status: [BUILD_STATE.md](../BUILD_STATE.md). Closeout record: [CLOSEOUT.md](build-contract/v6.8.7/CLOSEOUT.md). Every section below is retained strictly as historical context, not current instructions.
+The earlier master documents (`LocAI_ARCHITECTURE.md`, `architecture/LOCAI_PROJECT_STATE_AND_DIRECTION.md`, `LocAI_CONTRACTS.md`, `LocAI_HISTORY.md`) stopped being maintained at v6.8.5.1 or earlier; the code map replaces them. Do not trust them. `LocAI_HISTORY.md` moved to the archive branch at the v6.8.8.4 close; the other three stay in `docs/` because `scripts/plan-evidence-retirement.py` reads them (a question for Ty in RESUME.md). Every build folder before the last one lives on an archive branch at the same path. A link into a removed file works as `https://github.com/tylerboor-gif/LocAI-Studio/blob/<branch>/<path>`.
 
----
+| Branch | Holds |
+|---|---|
+| `archive/build-contracts-to-v6.8.8.4` | v6.8.8.3's folder; v6.8.8.4's superseded gate reports (GATE_0, A, A5, A6, B, C, D, E); the old `LocAI_HISTORY.md` |
+| `archive/build-contracts-to-v6.8.8.3` | v6.8.8.2's folder; v6.8.8.3's superseded gate reports |
+| `archive/build-contracts-to-v6.8.8.2` | v6.8.8.1's folder; v6.8.8.2's superseded gate reports |
+| `archive/build-contracts-to-v6.8.8.1` | v6.8.8's folder; v6.8.8.1's superseded gate reports |
+| `archive/build-contracts-to-v6.8.8` | build folders v6.8.6 to v6.8.7.5 and older |
+| `archive/evidence-pre-v6873` | evidence, qualification output and build contracts before v6.8.6 |
+| `archive/locai-pre-modernization-v6.8.6` | the original v6.8.6 tree |
 
-# LocAI start here — superseded v6.8.6.6 work (historical)
+## Working rules, short
 
-**QUALIFICATION IN PROGRESS / NOT RELEASED.** The active v6.8.6.6 back-out is **NOT FULLY QUALIFIED**. The historical qualified baseline remains v6.8.6 (344/344 at the recorded source), not the current candidate. The exact-source macOS native build passed on 14676d9; the subsequent change is authority metadata only, with no new release claim. GitHub milestone attempt 42718586835 stopped at ENTRYPOINT_SCOPE before running product tests. The two named owner exceptions remain recorded in RESUME; raw failures stay failures. This paragraph supersedes older status language below.
-
-Current branch: `claude/ecstatic-noether-xbuqcm`. Machine-readable pointer: [current.json](qualification/current.json). Owner-authorized back-out and its two exact exceptions: [RESUME.md](../RESUME.md). Build status: [BUILD_STATE.md](../BUILD_STATE.md). The section that follows describes the superseded v6.8.6.3 Gate H work and is retained strictly as historical context, not current instructions.
-
----
-
-# LocAI start here — v6.8.6.3 Gate H
-
-**ENGINEERING CLOSED / NOT FULLY QUALIFIED / KNOWN EXCEPTIONS. NOT RELEASED.** Frozen source `40277d3e50455393a65d4c16815afd56a9dd6c45`; independent qualification is pending. Version remains 6.8.6.3. The v6.8.6.2 development baseline was owner-accepted with exceptions, not a full-grid PASS.
-
-Current work is Gate H closure on `chore/v6.8.6.3-gate-h-closure`. The temporary smoke panel and its obsolete runner were removed; historical smoke and qualification evidence remain. Bounded typecheck/build/focused checks passed. Known exceptions are in the Gate H closure report and #96/#97. The independent planning/review assistant owns final qualification of the exact SHA; this checkpoint is not release approval.
-Read, in order: [current build state](../BUILD_STATE.md), [v6.8.6.3 progress](build-contract/v6.8.6.3/PROGRESS.md), [qualification pointer](qualification/current.json), [owner decision register](build-contract/v6.8.6.3/OWNER_DECISIONS.md), [modernization authority](engineering/modernization/AUTHORITY.md), [historical evidence index](engineering/modernization/HISTORY_INDEX.md).
-
-**Do not use historical handoffs as current instructions.** The original v6.8.6 tree is preserved at `9b9152c`, plus a private release archive (download and restore tested; **not an off-account immutable backup**). The 500 inherited claim bindings and the three dynamic expressions remain review debt. These notes retire no test or protection. All 17 permanent suites remain blocking. The protected 344 test paths, the 17 v6.8.6.1 tests, every v6.8.6.2 test and every v6.8.6.3 test are registered in the 6.8.6.3 release manifest.
+- One development branch per build; push at the end of each gate (rule 17). Before each push: `npx tsc -b` and the quick lane's own computed list (rule 20).
+- Sonnet subagents run tests, write test files and paperwork, and read CI; the builder writes code (rule 18).
+- Never merge, never dispatch the milestone grid, never claim owner-Mac acceptance from Linux. Ty tests by pulling the dev branch in GitHub Desktop (rule 14).
+- `src/utils/hub.ts` and `src/components/HubWorkspace.tsx` are huge: never read them whole; open the functions the gate names.

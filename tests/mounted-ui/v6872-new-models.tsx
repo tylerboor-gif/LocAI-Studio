@@ -236,7 +236,8 @@ await provesAsync({ claim: 'models.new_models_space', id: 'v6884.d2.integrate_wi
   assert.equal(primary.length, 1, 'one primary button');
   assert.equal(textOf(primary[0]), 'Integrate with the Hub');
   assert.equal(primary[0].props['data-primary'], 'integrate');
-  assert.match(textOf(attr(card, 'data-nm-sentence')[0]), /The Hub can wire it in.*CI Mac.*draft pull request/, 'said plainly before the click');
+  assert.match(textOf(attr(card, 'data-nm-sentence')[0]), /Integrate with the Hub cannot finish yet.*stopped at the writer.*v6\.8\.8\.5/, 'said plainly before the click');
+  assert.match(String(primary[0].props.title), /cannot finish until v6\.8\.8\.5/, 'the button says it before the click too');
   assert.equal(host(card, n => n.props['data-primary'] === 'builder').length, 0, 'no builder button any more');
   assert.ok(!/Hand to a builder/.test(textOf(card)));
   /* the brief is the secondary action, and the first press never downloads */

@@ -100,6 +100,32 @@ Run any part with `npm run probe -- --stage <name> --sha $(git rev-parse HEAD)`.
 
 Stage `hub-save`: `kit-self-check`, `locai-launcher`, `hub-save-run` (`scripts/probe/probes/hub-save.mjs`; tests `scripts/probe/hub-save.test.mjs`). It reads the `hub-save` row the Hub's job store writes to LocAI's local telemetry store on loopback (`src/utils/hubSaveStats.ts`): how many jobs are stored and how many characters, per save the time to serialise, hand over and commit, the start-up read, the one-time move to one record per job, and long tasks. The row's freezes (script file and function names) ride along; the stage is marked `"freezes": true`. Ty does one free action: Hub › Mission Control › job list › Recent › ⌫ (Archive) on an old finished job (a flag; artifacts, spend, checks and history are kept; no model call), then answers `y`. About 2 minutes, no spend. Codes: pass `SAVES_MEASURED_ONE_BLOCK` or `SAVES_MEASURED_ONE_RECORD_PER_JOB`; fail `NO_SAVE_AFTER_YOUR_ACTION`, `SAVE_FAILED`; not run `LOCAI_NOT_RUNNING`, `OWNER_CHECK_NEEDED`, `OWNER_SKIPPED`. Numbers and codes only, never content, a name or an id. It reports; it does not judge.
 
+## Stage `turn-1` (v6.8.8.4 Gate A)
+
+Does TIA let Ty finish a sentence? Steps: `kit-self-check`, `locai-launcher`, `native-apps-build`, `turn` (`scripts/probe/probes/turn.mjs`, logic in `turn-lib.mjs`; tests `scripts/probe/turn-1.test.mjs`). **About 6 minutes; no money; about 6 private-cloud calls** if the private cloud answers (Companion set to Apple + Private Cloud).
+
+- **Ty does:** starts a new voice conversation and reads six fixed sentences to TIA from the terminal's screen: two short, two with a two-second pause in the middle, one long with two pauses, and a sixth said over her answer to the fifth (a barge-in).
+- **It measures,** from LocAI's own turn records and LocAI Voice's event log (scalars only): sentences found, sentences split (a reply to part of one that actually sounded), replies per sentence, host lines on a fragment, echo turns (her own voice) answered or routed, late words by outcome, closes while the input was voiced, holds, and end of speech to first sound (median and worst).
+- **Pass** `LETS_HIM_FINISH`. **Fail** `SOME_SENTENCES_NOT_FOUND`, `SENTENCES_SPLIT`, `HOST_LINE_ON_FRAGMENT`, `HER_OWN_VOICE_ANSWERED`, `MORE_THAN_ONE_REPLY_PER_SENTENCE`. **Not run** `NO_SCRIPTED_TURNS_FOUND`, `LOCAI_NOT_RUNNING`, `OWNER_CHECK_NEEDED`, `OWNER_SKIPPED`.
+- Posts numbers, true/false and codes only. A record's text is compared with the fixed sentences inside the probe and never leaves it.
+
+## Stage `build-0` (v6.8.8.4 Gate C)
+
+A free rehearsal of the Hub's repository job on Ty's own folder. Steps: `kit-self-check`, `build-0` (`scripts/probe/probes/build-0.mjs`; tests `scripts/probe/build-0.test.mjs`). **About 1 minute; $0; no model call, no macOS dialog, no GitHub write** (its GitHub service refuses anything but GET); no private-cloud call.
+
+- **Ty does:** runs the command. Nothing else. The stage is allowed to run on an uncommitted folder (`stageAllowances` `DIRTY_TREE`): the uncommitted files are what it measures.
+- **It measures:** the job's copy staged from the folder's last commit; its files against `git ls-files`; the copy against a clean checkout of that commit (must match); how the old working-folder copy differed (counts of extra and changed files); the changed-path rules on a canary (inside allowed, outside refused); the folder's branch against GitHub (GETs); and the publishing grant run up to where its dialog would open, where it stops.
+- **Pass** `REACHED_THE_GRANT_DIALOG`. **Fail** `STAGE_FAILED`, `STAGED_COPY_NOT_THE_COMMIT`, `PATH_OUTSIDE_ALLOWED`, `ORIGIN_NOT_LOCAI`, `DETACHED_HEAD`, `BRANCH_NOT_ON_GITHUB`, `LOCAL_AHEAD_OF_GITHUB`, `GITHUB_HAS_MORE`, `JOB_BRANCH_EXISTS`, `GRANT_NOT_REACHED`. **Not run** `NOT_CONNECTED`. Counts, true/false and codes only; no path, branch name or SHA leaves the probe.
+
+## Stage `build-1` (v6.8.8.4 session 5)
+
+The repository job's path below the page, real, with no model. Steps: `kit-self-check`, `build-1` (`scripts/probe/probes/build-1.mjs`; tests `scripts/probe/build-1.test.mjs`). **About 30 minutes, most of it the sandbox CI run on the VM (the probe waits up to 50 minutes and says how long it has waited); $0, no model call, no private-cloud call.** It does write to GitHub.
+
+- **Ty does:** starts it in the terminal; approves macOS dialog 1 (the publishing grant); waits; approves macOS dialog 2 (the draft pull request to his build branch). **Afterwards he closes the draft and deletes its `locai/job-build1-...` branch on github.com** (the grant does not let LocAI delete). The stage is allowed on an uncommitted folder (`DIRTY_TREE`).
+- **It does:** stages the job's copy from the last commit; writes one fixed, harmless line in a new file under `docs/build-contract/v6.8.8.4/rehearsal/` through the writer's own file tool; pushes it as a work-in-progress commit to its own branch; waits for sandbox CI on exactly that commit and reads its per-check results (including the "no access" case); opens the draft and reads it back (draft, head, commit, target, no closing keyword). Every step is the product's own module.
+- **It proves:** the two dialogs, the push, the VM, the token's Actions read, the CI read and the draft. It does **not** prove the sheet or the Hub's job engine.
+- **Pass** `REACHED_THE_DRAFT`. **Fail** `STAGE_FAILED`, `STAGED_COPY_NOT_THE_COMMIT`, `ORIGIN_NOT_LOCAI`, `DETACHED_HEAD`, `BRANCH_NOT_ON_GITHUB`, `LOCAL_AHEAD_OF_GITHUB`, `GITHUB_HAS_MORE`, `JOB_BRANCH_EXISTS`, `GRANT_DECLINED`, `GRANT_REFUSED`, `CHANGE_REFUSED`, `PUSH_FAILED`, `ACTIONS_NOT_READABLE`, `CI_READ_FAILED`, `NO_CI_RUN`, `CI_STILL_RUNNING`, `CI_CANCELLED`, `CI_RED`, `CI_EVIDENCE_MISSING`, `DRAFT_DECLINED`, `DRAFT_REFUSED`, `DRAFT_READBACK_MISMATCH`, `PROBE_ERROR`. **Not run** `NOT_CONNECTED`. Counts, true/false and codes only.
+
 ## What it posts, and what it never posts
 
 It posts counts, timings, pass/fail, error codes, the commit and tree hashes, and the Mac facts (macOS version and build, chip, LocAI version).
@@ -321,7 +347,7 @@ The turn probes read LocAI's own turn records from the launcher. A record's text
 
 Turn metrics (per kind, and for the week): `turns`, `scripted`, `withSound`, `soundMedianMs`, `soundWorstTenthMs` (end of speech, or the typed send, to the first sound: the acknowledgment if one played first), medians of each stretch (`toRouteStart`, `routing`, `toBrainRequest`, `brainToFirstWords`, `toFirstWords`, `wordsToVoiceRequest`, `voiceToSound`, `toAnswerSound`, `toAck`, `wholeTurn`, each `…MedianMs`), `beforeRoutingMedianMs` and `beforeRoutingWorstTenthMs` (the named waits before routing, without the routing decision and the end-of-speech delay), `withWaits`, who answered (`byApple`, `byQwen`, `byAppleThenQwen`, `byCloud`, `byNone`), `neverHeard`, `textOnly`, `unheard<Reason>` counts, Qwen (`qwenTurns`, `qwenPromptTokensMedian`, `qwenPromptReadMedianMs`, `qwenCachedTokensMedian`, `qwenTurnsWithCache`, `qwenFirstWordsMedianMs`), `appleFirstTokenMedianMs`, `pressureWarning`, `pressureCritical`. Wait metrics: `<waitName>MedianMs` and `<waitName>WorstMs` for the thirty slowest names. `onit-typed-output`: `messages`, `oldValid`, `oldDistinct`, `oldEmpty`, `newValid`, `newDistinct`, `newEmpty`, `newMedianMs`.
 
-## Stage `onit-a`
+## The `onit-a` steps (the 45-minute stage `onit-a` was retired at v6.8.7.4; its steps live on in the `onit-a-*` and `onit-b-*` stages above)
 
 v6.8.7.4 Owner Checkpoint A. Same method as `onit-0`: the probes read LocAI's own turn records and the launcher's status on loopback, compare a record's text to the speed check's fixed sentences inside the probe, and post numbers and codes only. Run order: kit, launcher, native builds, then the steps below. Targets come from `scripts/probe/onit-targets.json`.
 
