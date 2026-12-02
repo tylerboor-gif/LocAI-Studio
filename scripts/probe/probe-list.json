@@ -480,6 +480,62 @@
       "timeoutSec": 1800,
       "detail": true
     },
+    "ci-preflight": {
+      "title": "Preflight (scripts/preflight.mjs): the test inventory and each test's plan claims; each problem named",
+      "kind": "module",
+      "module": "scripts/probe/probes/ci-preflight.mjs",
+      "platform": "any",
+      "timeoutSec": 600,
+      "detail": true
+    },
+    "ci-native-bargein": {
+      "title": "Barge-in native simulation, on a push that changed scripts/tai-native/ (as the grid runs it)",
+      "kind": "module",
+      "module": "scripts/probe/probes/ci-native-sim.mjs",
+      "simulation": "bargein",
+      "requires": [
+        "swiftc"
+      ],
+      "platform": "any",
+      "timeoutSec": 600,
+      "detail": true
+    },
+    "ci-native-ambient": {
+      "title": "Ambient native simulation, on a push that changed scripts/tai-native/ (as the grid runs it)",
+      "kind": "module",
+      "module": "scripts/probe/probes/ci-native-sim.mjs",
+      "simulation": "ambient",
+      "requires": [
+        "swiftc"
+      ],
+      "platform": "any",
+      "timeoutSec": 600,
+      "detail": true
+    },
+    "ci-native-voice-input": {
+      "title": "Voice input native simulation, on a push that changed scripts/tai-native/ (as the grid runs it)",
+      "kind": "module",
+      "module": "scripts/probe/probes/ci-native-sim.mjs",
+      "simulation": "voice-input",
+      "requires": [
+        "swiftc"
+      ],
+      "platform": "any",
+      "timeoutSec": 600,
+      "detail": true
+    },
+    "ci-native-shortcuts": {
+      "title": "Shortcuts native simulation, on a push that changed scripts/tai-native/ (as the grid runs it)",
+      "kind": "module",
+      "module": "scripts/probe/probes/ci-native-sim.mjs",
+      "simulation": "shortcuts",
+      "requires": [
+        "swiftc"
+      ],
+      "platform": "any",
+      "timeoutSec": 600,
+      "detail": true
+    },
     "ci-quick-lane": {
       "title": "Quick lane vs origin/main on this Mac: verdict, counts, escalations, each failing file's first assertion and last line",
       "kind": "module",
@@ -1062,6 +1118,11 @@
       "browser-sim-mac",
       "evals-package-build",
       "ci-swift-tests",
+      "ci-preflight",
+      "ci-native-bargein",
+      "ci-native-ambient",
+      "ci-native-voice-input",
+      "ci-native-shortcuts",
       "ci-quick-lane",
       "capture-shield-gallery",
       "design-lint"
@@ -1111,6 +1172,11 @@
       "browser-sim-mac",
       "evals-package-build",
       "ci-swift-tests",
+      "ci-preflight",
+      "ci-native-bargein",
+      "ci-native-ambient",
+      "ci-native-voice-input",
+      "ci-native-shortcuts",
       "ci-quick-lane",
       "design-lint"
     ],

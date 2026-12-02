@@ -198,3 +198,102 @@ test('ci-quick-lane metrics: baseLastGreen and slow1Ms..slow20Ms (slowest first,
   assert.deepEqual(r.results[0].metrics, metrics, 'the receipt keeps every metric');
   assert.deepEqual(receiptShapeProblems(r), []);
 });
+
+// v6.8.8.5 Gate 0: the preflight and the four native simulations as named sandbox-ci steps.
+const NATIVE_STEPS = { 'ci-native-bargein': 'bargein', 'ci-native-ambient': 'ambient', 'ci-native-voice-input': 'voice-input', 'ci-native-shortcuts': 'shortcuts' };
+
+test('v6.8.8.5 G0: ci and sandbox-ci both run the preflight and the four native simulations, detail on, each naming a real simulation', async () => {
+  const { NATIVE_SIMULATIONS } = await import('../preflight.mjs');
+  const { list } = loadProbeList(KIT_ROOT);
+  for (const stage of ['ci', 'sandbox-ci']) {
+    const ids = list.stages[stage];
+    for (const id of ['ci-preflight', ...Object.keys(NATIVE_STEPS)]) {
+      assert.ok(ids.includes(id), `${stage} runs ${id}`);
+      assert.equal(list.probes[id].detail, true, `${id} reports failure detail`);
+    }
+    assert.ok(ids.indexOf('ci-native-shortcuts') < ids.indexOf('ci-quick-lane'), `${stage}: native steps come before the quick lane`);
+  }
+  for (const [id, sim] of Object.entries(NATIVE_STEPS)) {
+    assert.ok(Object.hasOwn(NATIVE_SIMULATIONS, list.probes[id].simulation), `${id} names a known simulation`);
+    assert.equal(list.probes[id].simulation, sim);
+  }
+  const named = Object.entries(list.probes).filter(([, d]) => d.module === 'scripts/probe/probes/ci-native-sim.mjs').map(([, d]) => d.simulation).sort();
+  assert.deepEqual(named, ['ambient', 'bargein', 'shortcuts', 'voice-input']);
+  const sb = list.stages['sandbox-ci'], ci = list.stages.ci;
+  assert.deepEqual(sb, ci.filter(id => !['locai-launcher', 'capture-shield-gallery'].includes(id)));
+});
+
+test('v6.8.8.5 G0: probeListProblems rejects a bad simulation value and accepts a good one', async () => {
+  const { probeListProblems } = await import('./kit.mjs');
+  const make = simulation => ({ trackingIssue: null, probes: { 'ci-x': { kind: 'module', module: 'scripts/probe/probes/ci-native-sim.mjs', platform: 'any', timeoutSec: 60, detail: true, simulation } }, stages: { 'sandbox-ci': ['ci-x'] } });
+  assert.deepEqual(probeListProblems(make('voice-input')), []);
+  for (const bad of ['Bargein', '../x', 'a b', 'x', 5, null, '']) assert.ok(probeListProblems(make(bad)).some(p => /simulation must be a simulation name/.test(p)), `rejects ${JSON.stringify(bad)}`);
+  assert.deepEqual(probeListProblems(loadProbeList(KIT_ROOT).list), [], 'the shipped list is valid');
+});
+
+test('v6.8.8.5 G0 ci-preflight: pass reads the test count; a metadata failure names each problem; a timeout is TIMEOUT', async () => {
+  const { run, preflightProblems } = await import('./probes/ci-preflight.mjs');
+  const ctx = { root: KIT_ROOT };
+  const pass = await run(ctx, { exec: async () => ({ code: 0, output: 'noise\n' + JSON.stringify({ status: 'PREFLIGHT_METADATA_PASS', tests: 123 }, null, 2), timedOut: false, ms: 50 }) });
+  assert.equal(pass.status, 'pass'); assert.equal(pass.metrics.tests, 123);
+  let called;
+  await run(ctx, { exec: async (cmd, args) => { called = [cmd, args]; return { code: 0, output: '{}', timedOut: false, ms: 1 }; } });
+  assert.equal(called[0], process.execPath); assert.ok(called[1][0].endsWith('preflight.mjs'));
+  const fail = await run(ctx, { exec: async () => ({ code: 1, output: 'PREFLIGHT_METADATA:\nunregistered new executable tests/a/x.ts\nmissing declared current regression tests/b/y.ts\n', timedOut: false, ms: 70 }) });
+  assert.equal(fail.status, 'fail'); assert.equal(fail.code, 'PREFLIGHT_METADATA'); assert.equal(fail.metrics.problems, 2);
+  assert.equal(fail.detail.problem1, 'unregistered new executable tests/a/x.ts'); assert.equal(fail.detail.problem2, 'missing declared current regression tests/b/y.ts'); assert.ok(!('problem3' in fail.detail));
+  assert.deepEqual(preflightProblems('PREFLIGHT_VERSION\n'), ['PREFLIGHT_VERSION']);
+  const other = await run(ctx, { exec: async () => ({ code: 1, output: 'PREFLIGHT_VERSION\n', timedOut: false, ms: 5 }) });
+  assert.equal(other.code, 'PREFLIGHT_VERSION');
+  const slow = await run(ctx, { exec: async () => ({ code: null, output: '', timedOut: true, ms: 600000 }) });
+  assert.equal(slow.status, 'fail'); assert.equal(slow.code, 'TIMEOUT');
+});
+
+test('v6.8.8.5 G0 nativeChanged: a changed native file, no change, an unreadable diff (counts as changed), and the origin/main base text', async () => {
+  const { nativeChanged, NATIVE_PATH } = await import('./probes/ci-native-sim.mjs');
+  assert.equal(NATIVE_PATH, 'scripts/tai-native/');
+  let args;
+  const changed = nativeChanged(KIT_ROOT, {}, a => { args = a; return { status: 0, stdout: 'scripts/tai-native/bargein-sim.mjs\nscripts/tai-native/x.swift\n' }; });
+  assert.equal(changed.changed, true); assert.equal(changed.files, 2); assert.match(changed.base, /origin\/main/);
+  assert.ok(args.includes('scripts/tai-native/'), 'the diff is limited to the native folder');
+  const same = nativeChanged(KIT_ROOT, {}, () => ({ status: 0, stdout: '' }));
+  assert.equal(same.changed, false); assert.equal(same.files, 0);
+  const unreadable = nativeChanged(KIT_ROOT, {}, () => ({ status: 1, stdout: '', stderr: 'bad revision' }));
+  assert.equal(unreadable.changed, true); assert.match(unreadable.base, /unreadable/);
+});
+
+test('v6.8.8.5 G0 ci-native-sim run: unchanged is not-applicable and runs nothing; changed passes with scenarios; a failure names the simulation; no name fails', async () => {
+  const { run } = await import('./probes/ci-native-sim.mjs');
+  let ran = 0;
+  const step = { simulation: 'bargein' };
+  const na = await run({ root: KIT_ROOT, step }, { changed: () => ({ changed: false, base: 'origin/main', files: 0 }), runSim: () => { ran++; } });
+  assert.equal(na.status, 'not-applicable'); assert.equal(na.code, 'NATIVE_UNCHANGED'); assert.equal(na.detail.base, 'origin/main'); assert.equal(ran, 0, 'runSim is never called');
+  let got;
+  const ok = await run({ root: KIT_ROOT, step: { simulation: 'ambient' } }, { changed: () => ({ changed: true, base: 'x', files: 1 }), runSim: (sim, o) => { got = [sim, o.root]; return { simulation: sim, scenarios: 9, status: 'SCRIPTED_PASS', known_limits: ['a'] }; } });
+  assert.equal(ok.status, 'pass'); assert.equal(ok.metrics.scenarios, 9); assert.equal(ok.metrics.knownLimits, 1); assert.deepEqual(got, ['ambient', KIT_ROOT]);
+  const bad = await run({ root: KIT_ROOT, step }, { changed: () => ({ changed: true, base: 'x', files: 1 }), runSim: () => { throw new Error('PREFLIGHT_NATIVE_CURRENT_FAILURE: bargein\nAssertionError: expected yield\nlast line'); } });
+  assert.equal(bad.status, 'fail'); assert.equal(bad.code, 'NATIVE_CURRENT_FAILURE'); assert.equal(bad.detail.simulation, 'bargein'); assert.equal(bad.detail.lastLine, 'last line');
+  const none = await run({ root: KIT_ROOT }, { changed: () => ({ changed: true }), runSim: () => { ran++; } });
+  assert.equal(none.status, 'fail'); assert.equal(none.code, 'NO_SIMULATION_NAMED');
+});
+
+test('v6.8.8.5 G0 runNativeSimulation: unknown, failed process, malformed output, and a valid result', async () => {
+  const { runNativeSimulation } = await import('../preflight.mjs');
+  const spawnOf = r => () => r;
+  assert.throws(() => runNativeSimulation('nope', { spawn: spawnOf({}) }), /PREFLIGHT_NATIVE_UNKNOWN/);
+  assert.throws(() => runNativeSimulation('shortcuts', { spawn: spawnOf({ status: 1, stdout: '', stderr: 'boom' }) }), /PREFLIGHT_NATIVE_EXECUTION: shortcuts\nboom/);
+  assert.throws(() => runNativeSimulation('shortcuts', { spawn: spawnOf({ status: 0, stdout: 'not json', stderr: '' }) }), /PREFLIGHT_NATIVE_MALFORMED/);
+  let seen;
+  const good = { ran: true, compiler: 'Apple Swift 6', rows: [{ scenario: 'a', correct: true }, { scenario: 'b', correct: true }] };
+  const r = runNativeSimulation('shortcuts', { root: '/somewhere', spawn: (cmd, a, o) => { seen = [a.join(' '), o.cwd]; return { status: 0, stdout: JSON.stringify(good), stderr: '' }; } });
+  assert.equal(r.status, 'SCRIPTED_PASS'); assert.equal(r.scenarios, 2); assert.equal(r.simulation, 'shortcuts');
+  assert.match(seen[0], /shortcuts-sim\.mjs.*runShortcutsSim/); assert.equal(seen[1], '/somewhere');
+  const failing = { ...good, rows: [{ scenario: 'a', correct: false }] };
+  assert.throws(() => runNativeSimulation('shortcuts', { spawn: spawnOf({ status: 0, stdout: JSON.stringify(failing) }) }), /PREFLIGHT_NATIVE_CURRENT_FAILURE/);
+});
+
+test('v6.8.8.5 G0 runModuleProbe: the probe-list definition reaches a module probe as ctx.step', async () => {
+  const mod = { run: async ctx => ({ status: 'pass', code: ctx.step.simulation, metrics: { n: 1 } }) };
+  const r = await runModuleProbe({ module: 'x', timeoutSec: 5, simulation: 'ambient' }, {}, { load: async () => mod });
+  assert.equal(r.code, 'ambient');
+});

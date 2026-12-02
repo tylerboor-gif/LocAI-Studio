@@ -11,7 +11,8 @@ export const RECEIPT_SCHEMA = 'locai.probe-receipt/1';
 export const KIT_VERSION = '1.1.0';
 export const REPOSITORY = 'tylerboor-gif/LocAI-Studio';
 /* v6.8.8.4 A6 (item 10): 'not-applicable' is a step that cannot apply on this machine by design (the evals package on the
-   CI VM, which has the Command Line Tools only); it is neither a pass, a fail, nor something left undone. */
+   CI VM, which has the Command Line Tools only); it is neither a pass, a fail, nor something left undone. v6.8.8.5 Gate 0:
+   also a native-simulation step on a push that did not change scripts/tai-native/ (NATIVE_UNCHANGED). */
 export const STATUSES = Object.freeze(['pass', 'fail', 'not-run', 'not-applicable']);
 export const INVALID_REASONS = Object.freeze(['DIRTY_TREE', 'HEAD_MISMATCH', 'NOT_A_GIT_CHECKOUT']);
 

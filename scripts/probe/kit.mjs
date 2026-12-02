@@ -39,6 +39,8 @@ export function probeListProblems(list) {
     if ('detail' in (d ?? {}) && typeof d.detail !== 'boolean') p.push(`${id}: detail must be true or false`);
     if ('freezes' in (d ?? {}) && typeof d.freezes !== 'boolean') p.push(`${id}: freezes must be true or false`);
     if ('setup' in (d ?? {}) && typeof d.setup !== 'boolean') p.push(`${id}: setup must be true or false`);
+    /* v6.8.8.5 Gate 0: a native-simulation step names its simulation (scripts/probe/probes/ci-native-sim.mjs). */
+    if ('simulation' in (d ?? {}) && !/^[a-z][a-z-]{1,30}$/.test(d.simulation ?? '')) p.push(`${id}: simulation must be a simulation name`);
   }
   /* v6.8.8.4 Gate C (C3): a stage may declare that a dirty folder is what it measures (build-0). Only DIRTY_TREE can be
      declared, only for a listed stage, and it is in the probe list whose hash every receipt records. */
@@ -155,7 +157,7 @@ export async function runModuleProbe(def, ctx, { load = m => import(pathToFileUR
     stop.signal.addEventListener('abort', onAbort, { once: true });
   }));
   const write = { write: (t) => { lastSaid = clock(); return out.write(t); } };
-  const probeCtx = { ...ctx, out: write, ask, sleep, signal: stop.signal, waitedForTyMs: () => waitedForTy + (asking ? clock() - askStart : 0),
+  const probeCtx = { ...ctx, step: def, out: write, ask, sleep, signal: stop.signal, waitedForTyMs: () => waitedForTy + (asking ? clock() - askStart : 0),
     event: text => { trail.last = String(text); trail.at = Date.now(); }, note: (k, v) => { trail.notes[k] = v; } };
   const where = () => ({ ...trail.notes, ...(trail.last ? { lastEvent: trail.last, lastEventAgoMs: Date.now() - trail.at } : { lastEvent: '(none recorded)' }), waitedForTyMs: Math.round(probeCtx.waitedForTyMs()) });
   const timeout = new Promise(r => {
