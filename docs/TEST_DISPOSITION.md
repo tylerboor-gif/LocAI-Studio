@@ -956,3 +956,19 @@ The draft pull request body carries the page's one summary (head, the writer tha
 | File | Disposition | What changed |
 |---|---|---|
 | `tests/mounted-ui/v6872-new-models.tsx` | Rewrite | The stage-3 sentence is now "Integrate with the Hub cannot finish yet ... stopped at the writer ... v6.8.8.5" (it promised "The Hub can wire it in ... CI Mac ... draft pull request"), and the primary button's title says "cannot finish until v6.8.8.5". |
+
+## v6.8.8.5 Gate L: every limit a repository job can hit
+
+| File | Disposition | What changed |
+|---|---|---|
+| `tests/hub-execution/v6885-gate-l-rehearsal.ts` | Keep (new), change-impact | L7: the real plan of job_mx6e5hh4_xgr2 (fixture `tests/hub-execution/fixtures/v6885-gate-l-real-plan.json`) through the real engine with Anthropic, OpenAI and Gemini scripted at the wire, on a fixture copy holding the 17 files the plan names; reaches the draft at the sheet's $10 limit; per-task turns, calls, tool characters, largest request, estimate against scripted cost (within 2×); cases for calls per turn, the engine's round ceiling, truncation (Gemini, OpenAI), turns per task, the spend stop, the plan fit, the $2/$5 limits, the sheet's limit on real wallets. Fails on `3bc0702e` at the round limit. Does not prove a real model's choices. |
+| `tests/hub-execution/v6885-gate-l-limits.ts` | Keep (new), change-impact | Unit level: `hubJobLimits` (limits, rows, spend rule and line, budget, judgeTurn, carry, turnEndOf, named files, fit, re-sent input), `hubStops`, `needsYou` / `primaryAction` for a stop, tools as an essential fact. |
+| `tests/hub-execution/v6875-conversation-engine.ts` | Rewrite (one assertion) | The engine's round bound is the call budget + 2 (18), not a fixed 12. |
+| `tests/hub-execution/output-coverage.tsx` | Rewrite (one case) | A truncated reply continues in new turns and ends as an owner stop ("Turns per task"), not a `truncated` recovery; the partial output is still never done or registered. |
+| `tests/surface-parity/gemini-turn-identity.ts` | Rewrite (one case) | Direct `runHubWorkerTurn` calls pass `maxToolRounds` so they stay one turn (the task-turn loop would continue a truncated turn); the signed-step replay it protects is unchanged. |
+| `tests/hub-execution/v6875-hub-shell.ts` | Rewrite (expectations) | The settings summary uses the one spend sentence (`spendLine`); a waiting-owner hold is kind 'stop', not 'question'. |
+| `tests/hub-execution/v6875-hub-next-step.ts` | Rewrite (expectations) | The Spending row is the one spend sentence; a Limits row is added. |
+| `tests/mounted-ui/v6875-hub-shell.tsx` | Rewrite (one assertion) | The settings summary's spend sentence. |
+| `tests/mounted-ui/v6875-hub-next-step.tsx` | Rewrite (one assertion) | Settings rows are runs, spending, limits, crew. |
+| `tests/mounted-ui/v6875-gate7.tsx` | Rewrite (two assertions) | The CI lane's spend line says the job stops before passing the limit; another lane's "not available" line is not shown under a lane that works (it is on that lane's tab). |
+| `tests/mounted-ui/v6872-new-models.tsx` | Rewrite (two flows) | Tools is an essential fact: both flows fill it, and the stage waits for it. |

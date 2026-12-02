@@ -22,8 +22,10 @@ export function rateFor(provider: Speaker, model: string): { rate: Rate; assumed
      spend chip priced at zero. One resolver (utils/pricing), one answer. An
      unpriced model carries NaN through estimate arithmetic, and `fmtUsd` renders
      that as rate unknown — unknown must never quietly become zero. */
-  const p = priceFor(provider, model);
-  return { rate: p.rate ?? [Number.NaN, Number.NaN], assumed: p.how !== 'exact' };
+  /* An unpriced or unknown provider id gives no answer at all: unknown, not a crash (v6.8.8.5 Gate L: the sheet's limit
+     refreshes the estimate, and a crew from an older record may name a provider by an old id). */
+  const p = priceFor(provider, model) as ReturnType<typeof priceFor> | undefined;
+  return { rate: p?.rate ?? [Number.NaN, Number.NaN], assumed: p?.how !== 'exact' };
 }
 
 /* v6.1.2 — REASONING TOKENS ARE OUTPUT TOKENS.

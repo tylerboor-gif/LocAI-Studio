@@ -3804,7 +3804,7 @@ export function planRequestFor(job: HubJob, lead: HubRole) {
 export async function planJob(deps: HubEngineDeps, jobId: string): Promise<void> {
   const viaRequest = planRequests.has(jobId);
   try { await planJobInner(deps, jobId, () => !viaRequest || planRequests.has(jobId)); }
-  finally { planRequests.delete(jobId); }
+  finally { if (planRequests.delete(jobId)) patchJob(jobId, j => ({ name: j.name })); }
 }
 async function planJobInner(deps: HubEngineDeps, jobId: string, stillWanted: () => boolean = () => true): Promise<void> {
   await ensureProjectsLoaded();

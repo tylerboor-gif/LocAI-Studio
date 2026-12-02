@@ -107,7 +107,8 @@ proves({ claim: 'models.new_models_space', id: 'v6872.g6.facts_then_ready_steps'
   fill('pricing.input', 1); fill('pricing.output', 5); fill('limits.context', 1_050_000); fill('limits.maxOutput', 128_000);
   assert.equal(intakeStage(m), 1, 'thinking controls are still not known');
   assert.deepEqual(factsChecklistLines(m).filter(l => /not known/.test(l)), ['Thinking controls: not known yet', 'Tools: not known yet']);
-  fill('reasoning.effortLevels', 'low, medium, high');
+  assert.equal(intakeStage(m), 1, 'tools are an essential fact (v6.8.8.5 Gate L): not known yet');
+  fill('reasoning.effortLevels', 'low, medium, high'); fill('tools.functionCalling', 'yes');
   assert.equal(intakeStage(m), 2, 'every essential is known with its source: Facts gathered');
   markReady(m);
   assert.equal(intakeStage(m), 3, 'marked ready: Ready to wire in');
@@ -225,7 +226,7 @@ await provesAsync({ claim: 'models.new_models_space', id: 'v6884.d2.integrate_wi
   reset();
   recordRawCatalog('openai', ['gpt-9-listed-only']);
   const p = learnAndIntegrate({ provider: 'openai', model: 'gpt-9-listed-only', firstSeenAt: 1 });
-  for (const [f, v] of [['pricing.input', 1], ['pricing.output', 5], ['limits.context', 500_000], ['limits.maxOutput', 64_000], ['reasoning.effortLevels', 'low, high']] as const) updatePacketFact(p.id, f, { value: v, status: 'known', source: 'OpenAI model page, 12 Nov' });
+  for (const [f, v] of [['pricing.input', 1], ['pricing.output', 5], ['limits.context', 500_000], ['limits.maxOutput', 64_000], ['reasoning.effortLevels', 'low, high'], ['tools.functionCalling', 'yes']] as const) updatePacketFact(p.id, f, { value: v, status: 'known', source: 'OpenAI model page, 12 Nov' });
   markReady({ provider: 'openai', model: 'gpt-9-listed-only' });
   const downloads = (globalThis as unknown as { __v64downloads: string[] }).__v64downloads; downloads.length = 0;
   const jobs: BriefJobRequest[] = [];

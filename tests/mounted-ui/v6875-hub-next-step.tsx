@@ -98,7 +98,7 @@ await provesAsync({ claim: 'v6875b.job_panel', id: 'v6875.gate3b.rail_job_panel'
     assert.match(panel.querySelector('[data-jp-checks]')!.textContent!, /Checks.*No checks yet/);
     const money = panel.querySelector('[data-jp-money]')!;
     assert.equal(money.querySelectorAll('[data-hub-spend-status]').length, 1); assert.match(money.textContent!, /spent \/ \$2\.00/, 'settled against the job\'s limit');
-    assert.deepEqual([...panel.querySelectorAll('[data-open-job-settings]')].map(b => b.getAttribute('data-open-job-settings')), ['runs', 'spending', 'crew']);
+    assert.deepEqual([...panel.querySelectorAll('[data-open-job-settings]')].map(b => b.getAttribute('data-open-job-settings')), ['runs', 'spending', 'limits', 'crew']);
     /* What left the centre. */
     assert.equal(m.host.querySelector('[data-plan-action-row]'), null, 'no readiness row under the tabs');
     assert.equal(m.host.querySelector('[data-open-job-settings]'), null, 'no settings one-liner in the header');

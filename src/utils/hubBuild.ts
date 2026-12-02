@@ -314,7 +314,7 @@ export const sheetPack = (s: SheetState, view: PackView): SheetState => (view.ok
 export const isAgreed = (s: SheetState, job: HubJob): boolean => !!s.agreed && s.agreed === sheetFingerprint(s.sheet, sheetPlanFingerprint(job));
 
 /** The sheet's sentences. One place, so the screen and the tests read the same words. */
-export function sheetLines(sheet: BuildSheet, pack?: Pack): { target: string; provider: string; pack: string; retention: string; checks: string; paths: string; spend: string; send: string; dialogs: string } {
+export function sheetLines(sheet: BuildSheet, pack?: Pack, unknownAllowed = false): { target: string; provider: string; pack: string; retention: string; checks: string; paths: string; spend: string; send: string; dialogs: string } {
   const paths = `A checkpoint may change files under: ${sheet.allowedPaths.join(' ') || 'nothing'}.${sheet.dependencyChanges ? ' Dependency and build files are allowed.' : ' Dependency and build files (package.json, the lockfile, scripts/, server/, build configs) are refused.'}`;
   const toTarget = sheet.target ? ` (${sheet.target})` : '';
   /* v6.8.8.4 Gate C (C4): the CI lane, in its own words. Gate E (E1): this lane sends no pack. The change is pushed as
@@ -327,7 +327,10 @@ export function sheetLines(sheet: BuildSheet, pack?: Pack): { target: string; pr
     retention: "Nothing goes to a provider sandbox. The writer's provider sees the files it reads, as in any Hub job. The candidate goes to the job's own branch on GitHub, where your sandbox CI VM checks it.",
     checks: 'Your sandbox CI VM checks the pushed commit with its own steps. The draft pull request is offered only when that run is green for exactly that commit; a green run with steps that did not run says which.',
     paths,
-    spend: `Spend limit ${usd(sheet.spendLimitUsd)}: the job stops before passing it. Recorded on the grant, which ends after ${sheet.hours} hours.`,
+    /* v6.8.8.5 Gate L: the same true thing as the job's Spending row (hubJobLimits.spendLine after Go). */
+    spend: unknownAllowed
+      ? `Spend limit ${usd(sheet.spendLimitUsd)}: an alert only, because this job allows seats with unknown prices, so no hard stop can be kept. Recorded on the grant, which ends after ${sheet.hours} hours.`
+      : `Spend limit ${usd(sheet.spendLimitUsd)}: the job stops before passing it. Recorded on the grant, which ends after ${sheet.hours} hours.`,
     send: "I approve LocAI pushing this job's candidate to its own branch on GitHub, as work in progress, for the CI Mac to check. Nothing of this job runs on this Mac: it was latched when it was staged.",
     dialogs: `After you approve, macOS shows the publishing grant for your approval. When sandbox CI is green for the pushed commit, macOS shows the draft pull request's title, body and target${toTarget}. LocAI opens drafts only: it never merges and never closes an issue.`,
   };
@@ -405,7 +408,7 @@ export async function approveBuild(jobId: string, state: SheetState): Promise<{ 
   if (base.branch !== sheet.target) return { ok: false, reason: `The branch changed after you approved (the sheet showed ${sheet.target || 'no branch'}, it is now ${base.branch}). Read the sheet again.` };
   const enrolled = job.codeJob.remote?.environmentId;
   if (enrolled && enrolled !== sheet.environmentId) return { ok: false, reason: `This job is already enrolled with ${laneLabel(enrolled)}; that choice is one-way.` };
-  const lineSet = sheetLines(sheet, sent);
+  const lineSet = sheetLines(sheet, sent, !!job.settings.allowUnknownSpend);
   let consent = { ...sheet, fingerprint: state.agreed, planFingerprint: planFp, approvedAt: Date.now() };
 
   if (job.build.grant) {

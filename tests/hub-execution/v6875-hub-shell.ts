@@ -25,11 +25,11 @@ const ctx = (j: HubJob, over: Partial<PrimaryContext> = {}): PrimaryContext => (
 const primary = (j: HubJob, over: Partial<PrimaryContext> = {}, rt = {}) => primaryAction(j, jobActions(j, rt), ctx(j, over))?.kind ?? null;
 
 proves({ claim: 'v6875.hub.job_settings_sheet', id: 'v6875.gate3.settings_summary', evidence: 'production-behavior', sourceRef: 'src/utils/hubShell.ts jobSettingsSummary' }, () => {
-  assert.match(jobSettingsSummary(job('a')), /^Advisory · target \$2(\.00)? · one at a time · review at the end$/);
+  assert.match(jobSettingsSummary(job('a')), /^Spend target \$2\.00 · an alert only, the job does not stop · one at a time · review at the end$/);
   const hard = job('b'); hard.settings.spendPosture = selectedPosture('hard', 5, 1); hard.settings.jobCeilingUsd = 5; hard.settings.maxParallel = 3; hard.settings.reviewPolicy = 'every-task';
-  assert.match(jobSettingsSummary(hard), /^Hard stop · target \$5(\.00)? · 3 at once · review every task$/);
+  assert.match(jobSettingsSummary(hard), /^Spend limit \$5\.00 · the job stops before passing it · 3 at once · review every task$/);
   const legacy = job('c'); legacy.settings.spendPosture = undefined;
-  assert.match(jobSettingsSummary(legacy), /^Hard stop/, 'a job saved without a posture stays hard, as the broker enforces it');
+  assert.match(jobSettingsSummary(legacy), /^Spend limit \$2\.00 · the job stops/, 'a job saved without a posture stays hard, as the broker enforces it');
 });
 
 proves({ claim: 'v6875.hub.one_primary_action', id: 'v6875.gate3.primary_order', evidence: 'production-behavior', sourceRef: 'src/utils/hubShell.ts primaryAction ← jobActions' }, () => {
@@ -73,7 +73,7 @@ proves({ claim: 'v6875.hub.needs_you_strip', id: 'v6875.gate3.needs_you', eviden
   const items = needsYou([result, quiet, plan, asked, archived], j => deriveJobPhase(j));
   assert.deepEqual(items.map(i => [i.jobName, i.kind, i.count]), [['Asked job', 'question', 1], ['Plan job', 'plan', 1], ['Result job', 'result', 1]]);
   const held = job('Held job', { status: 'running', consentAt: 1, tasks: [task('A', { holdpoint: { kind: 'waiting-owner', reason: 'asks', at: 1 } } as never)] });
-  assert.equal(needsYou([held], j => deriveJobPhase(j))[0]?.kind, 'question', 'a waiting-owner hold counts as a question');
+  assert.equal(needsYou([held], j => deriveJobPhase(j))[0]?.kind, 'stop', 'a waiting-owner hold is a stop with choices, not a question (v6.8.8.5 Gate L)');
 });
 
 proves({ claim: 'v6875.hub.status_sentence', id: 'v6875.gate3.status_sentence', evidence: 'production-behavior', sourceRef: 'src/utils/hubShell.ts jobStatusSentence (the old Outcome card, for every phase)' }, () => {

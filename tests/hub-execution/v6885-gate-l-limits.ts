@@ -78,7 +78,7 @@ proves({ claim, id: ID('set_limit_holds_the_choices_and_spend_is_a_stop'), evide
 proves({ claim, id: ID('limit_rows'), evidence: 'production-behavior', sourceRef: 'hubJobLimits.limitRows, plannerLimitsText, seatBudgetText' }, () => {
   const rows = limitRows(job('a'));
   const owner = rows.filter(r => r.ownerSets);
-  assert.deepEqual(owner.map(r => r.key).sort(), ['ciWaitMinutes', 'jobCeilingUsd', 'maxRepairs', 'toolCallsPerTurn', 'turnsPerTask']);
+  assert.deepEqual(owner.map(r => r.key).sort(), ['ciWaitMinutes', 'jobCeilingUsd', 'maxRepairs', 'seatUsd', 'toolCallsPerTurn', 'turnsPerTask']);
   for (const r of owner) {
     assert.ok(r.choices && r.choices.length > 0, `${r.key} has choices`);
     assert.equal(typeof r.current, 'number', `${r.key} has a current value`);
@@ -154,7 +154,7 @@ proves({ claim, id: ID('named_files_tool_plan_and_fit'), evidence: 'production-b
   assert.equal(new Set(files).size, files.length);
   const plan = taskToolPlan(TASK1, false, ['wire-in-gemini-4-neon.md']);
   assert.equal(plan.files, files.length); assert.equal(plan.calls, files.length * 2 + 1);
-  assert.equal(taskToolPlan(TASK1, true, ['wire-in-gemini-4-neon.md']).calls, files.length * 3 + 1, 'a writer also edits');
+  assert.equal(taskToolPlan(TASK1, true, ['wire-in-gemini-4-neon.md']).calls, plan.calls, 'a writer needs the same calls: its edit replaces a second read');
   assert.equal(taskToolPlan({ title: 'Say hello', detail: 'No files.' }, false).calls, 3, 'at least three calls');
   const fit = taskFit(job('a'), TASK1, false, ['wire-in-gemini-4-neon.md']);
   assert.equal(fit.fits, true); assert.equal(fit.capacity, 64); assert.equal(fit.reason, undefined);

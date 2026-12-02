@@ -47,7 +47,7 @@ export function HubBuildSheet({ job, commands, inputs, onClose }: { job: HubJob;
   if (!facts) return <section className="hub-sheet hub-build-sheet is-anchored" role="dialog" aria-label="Consent" data-build-sheet>{head}<div className="hub-sheet-body"><p className="hub-fine" role="status">Reading what would be sent…</p></div></section>;
   if (!facts.ok || !state) return <section className="hub-sheet hub-build-sheet is-anchored" role="dialog" aria-label="Consent" data-build-sheet>{head}<div className="hub-sheet-body"><p role="alert" data-build-sheet-problem>{facts.reason ?? 'The sheet could not be read.'}</p></div></section>;
 
-  const sheet = state.sheet, lines = sheetLines(sheet, facts.pack), agreed = isAgreed(state, job), fixed = facts.confirmOnly;
+  const sheet = state.sheet, lines = sheetLines(sheet, facts.pack, !!job.settings.allowUnknownSpend), agreed = isAgreed(state, job), fixed = facts.confirmOnly;
   const baseOk = facts.base?.ok !== false && !!sheet.target, ci = isCiMac(sheet.environmentId);
   /* v6.8.8.4 Gate E (E1): one rule for the button and approveBuild; the CI lane needs no scripts and has no transfer cap. */
   const blocked = sheetApproveBlock(sheet, { agreed, baseOk, baseLine: facts.base?.line, overCap: facts.pack?.overCap });

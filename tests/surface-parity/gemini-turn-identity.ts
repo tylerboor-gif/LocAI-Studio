@@ -87,6 +87,9 @@ await provesAsync({ claim: ['gemini.interactions.local_continuation_envelope', '
   } finally { s.restore(); }
 });
 
+/* v6.8.8.5 Gate L (rule 19): a task's turns now continue a truncated reply inside runHubWorkerTurn (runTaskTurns). This test is about the
+   envelope of ONE turn and its replay on resume, so it runs the single turn the Hub's own loop runs: an explicit tool-round bound. */
+const ONE_TURN = { maxToolRounds: 12 };
 await provesAsync({ claim: ['gemini.hub.continuation_envelope','gemini.locai_file_tools'], id: 'v67.closure.real_hub_resume_replays_signed_steps', evidence: ['production-callsite','production-behavior','wire-request'], sourceRef: 'hub.runHubWorkerTurn → makeRunRoundtableSpeaker → geminiTurn → envelope store' }, async () => {
   await ensureJobsLoaded(); setJobs([]); clearEnvelopeMemory();
   const j = newJob('resume fixture', '', 'task', { output: 'job', jobCeilingUsd: 0 } as never);
@@ -98,7 +101,7 @@ await provesAsync({ claim: ['gemini.hub.continuation_envelope','gemini.locai_fil
   const runTurn = makeRunRoundtableSpeaker({ geminiKey:'k',mcpServers:[],pendingToolCalls:{current:[]},xaiPriceFor:()=>null } as never);
   const deps = { runTurn, onSpend:()=>{}, getConnections:()=>connections };
   try {
-    await assert.rejects(runHubWorkerTurn(deps as never,j,worker,task,'sys','task',new AbortController().signal), /truncated/);
+    await assert.rejects(runHubWorkerTurn(deps as never,j,worker,task,'sys','task',new AbortController().signal,'worker',ONE_TURN), /truncated/);
     assert.ok(s.sent[0].body.tools.some((t:any)=>t.type==='function' && t.name==='read_file'));
     assert.ok(!s.sent[0].body.tools.some((t:any)=>t.type==='file_search'));
     const saved = getJobs().find(x=>x.id===j.id)!.tasks[0];
@@ -107,7 +110,7 @@ await provesAsync({ claim: ['gemini.hub.continuation_envelope','gemini.locai_fil
     const env = peekRecord(`hub:${j.id}:w:T`,saved.geminiTurns![0].id,'task',full)!.env;
     assert.ok(JSON.stringify(env).includes('SIGNED-HUB'));
     saved.note='truncated: MAX_TOKENS'; saved.attempts=2;
-    await runHubWorkerTurn(deps as never,j,worker,saved,'sys','task',new AbortController().signal);
+    await runHubWorkerTurn(deps as never,j,worker,saved,'sys','task',new AbortController().signal,'worker',ONE_TURN);
     const input = s.sent[1].body.input;
     assert.deepEqual(input.slice(1,-1), env.steps, 'exact signed provider steps replayed, not a clipped textual model_output');
     assert.match(input.at(-1).content[0].text,/Continue from the cutoff/);

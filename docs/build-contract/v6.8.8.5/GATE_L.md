@@ -162,7 +162,7 @@ On `3bc0702e` (the same test, run in a worktree): the main case fails with `the 
 
 ## Tests
 
-New: `tests/hub-execution/v6885-gate-l-rehearsal.ts` (L7), `tests/hub-execution/v6885-gate-l-limits.ts` (unit level, $0: limits, stops, budget, carry, fit, tools essential). Disposition under rule 19: {{TEST_DISPOSITION}}
+New: `tests/hub-execution/v6885-gate-l-rehearsal.ts` (L7), `tests/hub-execution/v6885-gate-l-limits.ts` (unit level, $0: limits, stops, budget, carry, fit, tools essential). Rewritten under rule 19 (each listed in `docs/TEST_DISPOSITION.md`, "v6.8.8.5 Gate L"): `v6875-conversation-engine.ts` (round bound 18, not 12), `output-coverage.tsx` (a truncated reply continues, then stops for the owner), `surface-parity/gemini-turn-identity.ts` (one-turn calls keep `maxToolRounds`), `v6875-hub-shell.ts` and `.tsx`, `v6875-hub-next-step.ts` and `.tsx` (the one spend sentence; a Limits row; a hold is a stop), `mounted-ui/v6875-gate7.tsx` (spend line; lane-off line), `mounted-ui/v6872-new-models.tsx` (tools essential).
 
 ## Questions for Ty
 

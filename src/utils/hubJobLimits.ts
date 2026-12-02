@@ -123,7 +123,9 @@ export function setLimit(settings: HubJob['settings'], key: OwnerLimitKey, value
   /* The spend limit is any amount (Settings types it); the sheet offers $2, $5, $10 and $20. Every other limit is a choice. */
   if (key === 'jobCeilingUsd' || key === 'seatUsd' ? !(Number.isFinite(value) && value >= 0) : !choices.includes(value)) throw new Error(`${key} must be one of ${choices.join(', ')}.`);
   /* The sheet's limit is a stop, said and enforced the same: a user-selected hard posture at that amount. */
-  if (key === 'jobCeilingUsd') return { jobCeilingUsd: value, spendPosture: selectedPosture('hard', value) };
+  /* Unless the owner allowed seats with unknown prices: then no hard stop can be kept (the broker would refuse every
+     unproven request), the posture stays as it is, and the sheet and the Spending row say "an alert only". */
+  if (key === 'jobCeilingUsd') return settings.allowUnknownSpend ? { jobCeilingUsd: value } : { jobCeilingUsd: value, spendPosture: selectedPosture('hard', value) };
   if (key === 'maxRepairs') return { maxRepairs: value };
   if (key === 'seatUsd') return {}; // a seat wallet lives on each role (hub.ts updateJobLimit), not in settings
   const limits = { ...((settings as { limits?: JobLimitSettings }).limits ?? {}), [key]: value };
