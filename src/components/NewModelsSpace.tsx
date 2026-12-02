@@ -172,7 +172,7 @@ function ModelEntry({ model, label, selectable, selected, onSelect, props }: {
       <ButtonRow>
         {action
           ? <Button variant="primary" data-primary={action.id} disabled={(action.id === 'ready' && missing.length > 0) || (action.id === 'integrate' && !props.onIntegrate)} aria-describedby={`${idPrefix}-sentence`}
-              title={action.id === 'integrate' ? 'Opens the Hub with a job on LocAI\'s own code for this model: its gaps as the acceptance lines and its facts as a file. You see the crew and the estimate; nothing is spent until you press Start.' : undefined} onClick={run}>{action.label}</Button>
+              title={action.id === 'integrate' ? 'Opens the Hub with a job on LocAI\'s own code for this model: its gaps as the acceptance lines and its facts as a file. You see the crew and the estimate; nothing is spent until you press Start. This job cannot finish until v6.8.8.5: the first real Hub job stopped at the writer.' : undefined} onClick={run}>{action.label}</Button>
           : <span className="nm-sentence">Nothing more to do.</span>}
         {/* v6.8.8.4 Gate D2: the brief download stays, as the secondary action. */}
         {action?.id === 'integrate' && <Button variant="quiet" data-nm-brief onClick={() => { const text = integrationBrief({ ...model, label }); deliverBrief(text, `wire-in-${model.model}.md`); setHanded(text); }}>Download the brief</Button>}
