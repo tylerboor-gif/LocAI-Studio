@@ -1,3 +1,5 @@
+import { GEMINI_NEON } from './geminiArgonContract';
+
 // ── exactModelContracts.ts (v6.6.6.5 Gate B) — FIRST-CLASS EXACT CONTRACTS ───
 //
 // Facts for specific model IDs, each verified against the provider's own
@@ -25,13 +27,13 @@ export type ExactFact = 'supported' | 'unsupported' | 'unknown';
 export type ComboStatus = 'supported' | 'unsupported' | 'not-documented';
 
 export interface ExactModelContract {
-  provider: 'anthropic' | 'openai' | 'xai';
+  provider: 'anthropic' | 'openai' | 'xai' | 'gemini';
   model: string;
   label: string;
   released: string;
   retirement?: string;
   /** Lifecycle / alias state (E5). */
-  lifecycle: 'active' | 'deprecated' | 'retired';
+  lifecycle: 'active' | 'deprecated' | 'retired' | 'unknown';
   aliases?: string[];
   contextWindow: number;
   /** Max output tokens as a number, when (and only when) `outputLimit` is a token cap. */
@@ -40,7 +42,7 @@ export interface ExactModelContract {
   input: ExactModality[];
   output: ExactModality[];
   /** 'adaptive-default-between-tools': adaptive is on by default, `disabled` is a 400, and the lowest setting is `between_tools`. */
-  thinking: 'adaptive-always-on' | 'adaptive-default-between-tools' | 'adaptive-default' | 'reasoning-effort';
+  thinking: 'adaptive-always-on' | 'adaptive-default-between-tools' | 'adaptive-default' | 'reasoning-effort' | 'thinking-level';
   /** 'auto-only': a forced `tool_choice` (`any` or a named `tool`) is rejected — LocAI sends `auto` (or nothing) and never forces a tool. */
   toolChoice?: 'auto-only';
   efforts: string[];

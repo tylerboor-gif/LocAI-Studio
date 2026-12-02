@@ -17,6 +17,15 @@
 export const GEMINI_PRICING_SOURCE = 'https://ai.google.dev/gemini-api/docs/pricing';
 export const GEMINI_PRICING_VERIFIED = '2026-09-30';
 
+/** wire-in-gemini-4-neon.md: Vercel model page, read Dec 2, 2026.
+ * Owner confirms these rates from release through current; release date is unknown.
+ * No cached-input, storage, tier, or tool rate was supplied. Never borrow one. */
+export const GEMINI_NEON_TEXT_PRICING = {
+  model: 'gemini-4-neon', input: 3, output: 15,
+  source: 'https://vercel.com/ai-gateway/models/google/gemini-4-neon',
+  verifiedOn: '2026-12-02',
+} as const;
+
 /** Exact dedicated Live endpoint rates; reviewed 2026-10-14. Existing dated tables are unchanged. */
 export const GEMINI_LIVE_PRICING = {
   model: 'gemini-3.8-live', asOf: '2026-10-14', source: GEMINI_PRICING_SOURCE,

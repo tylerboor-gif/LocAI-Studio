@@ -73,6 +73,11 @@ export const PRICE_CHANGES: readonly PriceChange[] = [
   { provider: 'gemini', model: 'gemini-4-hydrogen', field: 'cached-input', from: null, to: 0.075, changedOn: '2026-11-12', source: 'https://ai.google.dev/gemini-api/docs/pricing#gemini-4-hydrogen', table: 'geminiPricing.ts GEMINI_TEXT_PRICING', note: 'Implicit cache only.' },
   /* v6.8.8 Gate 0 (issue 52) — Claude Sonnet 5.5's cache read was priced at the 0.1× default; Anthropic's table says 0.05×. */
   { provider: 'anthropic', model: 'claude-sonnet-5-5', field: 'cached-input', from: 0.2, to: 0.1, changedOn: '2026-11-19', source: 'https://platform.claude.com/docs/en/about-claude/pricing', table: 'exactModelContracts.ts claude-sonnet-5-5 pricing.cachedInput; anthropic.ts claudeCacheReadMultiplier', note: 'Cache hits and refreshes $0.10 / MTok on $2 input = 0.05×; LocAI had $0.20 (over-stated).' },
+  /* Gemini 4 Neon — wire-in-gemini-4-neon.md, verified 2026-12-02.
+     Owner clarification: $3/$15 applies from release through current; no price change or release date supplied.
+     `from` equals `to` so the verification date does not falsely make earlier usage Unknown. */
+  { provider: 'gemini', model: 'gemini-4-neon', field: 'input', from: 3, to: 3, changedOn: '2026-12-02', source: 'https://vercel.com/ai-gateway/models/google/gemini-4-neon', table: 'geminiPricing.ts GEMINI_NEON_TEXT_PRICING', note: 'USD per 1M tokens. Verified Dec 2, 2026; owner confirms this rate from release through current. Release date not supplied.' },
+  { provider: 'gemini', model: 'gemini-4-neon', field: 'output', from: 15, to: 15, changedOn: '2026-12-02', source: 'https://vercel.com/ai-gateway/models/google/gemini-4-neon', table: 'geminiPricing.ts GEMINI_NEON_TEXT_PRICING', note: 'USD per 1M tokens. Verified Dec 2, 2026; owner confirms this rate from release through current. Cached-input rate not supplied.' },
 ];
 
 /** The rate a table held for a model at a moment in time — for re-pricing history honestly. */

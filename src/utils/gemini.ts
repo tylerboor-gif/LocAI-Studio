@@ -63,6 +63,8 @@ export const FALLBACK_CHAT: GeminiModel[] = [
      re-points, so they have no exact contract, price or thinking ladder in LocAI; they stay selectable,
      labelled as aliases, and never inherit a neighbour's rules (modelCapabilities.isGeminiAlias). */
   { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', kind: 'chat', badge: 'DEFAULT', role: 'Current stable Flash (pinned) — agentic / software engineering; thinking levels low–high' },
+  // Vercel AI Gateway, verified 2026-12-02: $/million tokens; Google limits per brief.
+  { id:'gemini-4-neon',label:'Gemini 4 Neon',kind:'chat',inputPricePerM:3,outputPricePerM:15,role:'Input ≤1,048,576 · reply ≤65,536 · Low/Medium/High/xhigh thinking (default unconfirmed) · function calling' },
   /* v6.8.7.2 D11 — Carbon (paid only) and Hydrogen (free and paid tiers); defaults unchanged. */
   { id:'gemini-4-carbon',label:'Gemini 4 Carbon',kind:'chat',badge:'PAID',role:'Frontier reasoning · Paid API only · Low/Medium/High thinking (Medium default) · output ≤65,536 · tools not offered yet' },
   { id:'gemini-4-hydrogen',label:'Gemini 4 Hydrogen',kind:'chat',role:'Reasoning · free and paid API tiers (free tier: Google may use your content) · Low/Medium/High thinking (High default) · tools not offered yet' },

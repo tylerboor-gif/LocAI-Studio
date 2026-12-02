@@ -71,6 +71,12 @@ const freeBy = (basis: PolicyBasis): TemperaturePolicy => ({ supported: true, ba
 export function temperatureFor(provider: Provider, model: string, opts?: { thinking?: boolean; reasoning?: boolean }): TemperaturePolicy {
   const id = (model || '').toLowerCase();
 
+  if (provider === 'gemini' && id === 'gemini-4-neon') {
+    // wire-in-gemini-4-neon.md, 2026-12-02: sampling support is unconfirmed.
+    // This is an omission policy, not a claim that Google rejects temperature.
+    return { supported: false, basis: 'transport', reason: 'Gemini 4 Neon temperature support is unconfirmed; LocAI sends no temperature, top_p or top_k.' };
+  }
+
   if (provider === 'deepseek' && opts?.reasoning) {
     return {
       supported: false, basis: 'documented',
@@ -187,11 +193,13 @@ export function temperatureFor(provider: Provider, model: string, opts?: { think
  * hold their own copy (the pre-v6.7 Gemini rail hard-coded Temperature and a max-token
  * ceiling, and the wire defaulted `temperature ?? 0.7`). */
 export type GeminiThinkingLevel = 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
-export interface GeminiThinkingRow { levels: readonly GeminiThinkingLevel[]; defaultLevel: GeminiThinkingLevel | 'off' }
+export interface GeminiThinkingRow { levels: readonly GeminiThinkingLevel[]; defaultLevel: GeminiThinkingLevel | 'off' | 'unknown' }
 
 /** Google's official per-model thinking matrix — https://ai.google.dev/gemini-api/docs/thinking (updated 2026-09-25). */
 export const GEMINI_THINKING_SOURCE = { url: 'https://ai.google.dev/gemini-api/docs/thinking', verifiedOn: '2026-09-25' } as const;
 export const GEMINI_THINKING_MATRIX: Readonly<Record<string, GeminiThinkingRow>> = {
+  // Neon: Apidog thinking-levels article, read 2026-12-02 (brief); no default confirmed.
+  'gemini-4-neon': { levels: ['low', 'medium', 'high', 'xhigh'], defaultLevel: 'unknown' },
   [GEMINI_ARGON.id]: { levels:GEMINI_ARGON.thinkingLevels, defaultLevel:GEMINI_ARGON.defaultThinking },
   /* v6.8.7.2 D11 — owner's reference 2026-11-12. Hydrogen does not inherit Carbon's ladder: low, medium, high (default)
      and xhigh (offered on Ty's direction, 2026-11-13; sent as thinking_level "xhigh", the first live send proves it). */
@@ -503,8 +511,8 @@ export function effortFor(provider: Provider, model: string): EffortPolicy {
        like every other provider's branch. Untranslated, the panel read EFFORT_COPY['xhigh'] and crashed. */
     return by('documented', {
       levels: row.levels.map(geminiEffort),
-      fallback: geminiEffort(row.defaultLevel === 'off' ? row.levels[0] : row.defaultLevel),
-      providerDefault: row.defaultLevel === 'off' ? 'off' : geminiEffort(row.defaultLevel),
+      fallback: geminiEffort(row.defaultLevel === 'off' || row.defaultLevel === 'unknown' ? row.levels[0] : row.defaultLevel),
+      providerDefault: row.defaultLevel === 'unknown' ? undefined : row.defaultLevel === 'off' ? 'off' : geminiEffort(row.defaultLevel),
     });
   }
   return NO_EFFORT;
