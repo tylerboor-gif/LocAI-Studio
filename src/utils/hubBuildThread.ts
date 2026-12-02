@@ -43,7 +43,8 @@ export interface BuildReceipt { gate: string; at: number; passed: boolean; wip: 
   /** v6.8.8.4 Gate C (C4): Ty's sandbox CI run for this commit (the CI lane): its state, id, link and the steps it did not run. */
   ci?: { state: string; runId?: number; url?: string; notRun?: string[] | null; failed?: string[];
     /** v6.8.8.4 session 5 (G2): each check's result from the run's sandbox receipt, or why it is missing. */
-    evidence?: 'receipt' | 'missing'; evidenceCode?: string; checks?: Array<{ id: string; result: 'passed' | 'failed' | 'not run' | 'not applicable'; code: string }> } }
+    evidence?: 'receipt' | 'missing'; evidenceCode?: string; checks?: Array<{ id: string; result: 'passed' | 'failed' | 'not run' | 'not applicable'; code: string; files?: number; passed?: number; deferred?: number }>;
+    /** v6.8.8.5 Gate A (A7): the checks the grant requires to have run and passed. */ required?: string[] } }
 export type BuildEventKind = 'staged' | /** v6.8.8.4 Gate D: the base check (commit, branch, what is left out, the PR's target) */ 'base' | 'problem' | 'consent' | 'grant' | 'grant-refused' | 'receipt' | 'diff' | 'pr' | 'pr-refused' | 'review';
 export interface BuildEvent { at: number; kind: BuildEventKind; text: string; gate?: string; ok?: boolean; url?: string }
 export interface HubBuildRecord {

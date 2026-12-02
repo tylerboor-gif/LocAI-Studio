@@ -25,7 +25,7 @@ import { estimateTurn, formatUsd } from './hubCost';
 import { archiveJob, unarchiveJob, savePlanEdits } from './hubMissionControl';
 import { requestScopedRepair } from './hubRepair';
 import { verificationDecision } from './hubNextStep';
-import { repositoryCrew } from './hubCiLane';
+import { repositoryCrew, repositoryReadiness } from './hubCiLane';
 import { makeBrief, briefGoal, answerBriefQuestion, jobNameFrom, type HubBrief } from './hubBrief';
 import { planCheck, fixRequest } from './hubPlanCheck';
 import { liveProofOffer, liveProofConsent } from './hubProof';
@@ -134,6 +134,8 @@ export function hubCommands(deps: HubEngineDeps) {
     if (!goal) return refuse('Say what you want made first.');
     const name = brief.name?.trim() || jobNameFrom(stored?.ask ?? goal);   // v6.8.8 Gate 0 (issue 62): a short name on a word boundary
     /* A job with no Project is born Standalone (its files live in its own workspace), exactly as ＋ New job always made it. */
+    /* v6.8.8.5 Gate A (A6): the one readiness check, here too, so no caller starts a repository job its crew cannot finish. */
+    if (repo) { const ready = repositoryReadiness(repositoryCrew(brief.roles ?? [])); if (!ready.ready) return refuse(`Not ready to start: ${ready.reason}`); }
     const draft = brief.draftId ? jobOf(brief.draftId) : undefined;
     if (brief.draftId && (!draft || draft.status !== 'draft' || draft.tasks.length || isJobBusy(draft.id))) return refuse('Those settings belong to a job that has already started.');
     const job = draft ? { ...draft, name, goal, settings: { ...draft.settings, ...brief.settings }, updatedAt: Date.now() }

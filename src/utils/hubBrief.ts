@@ -78,13 +78,20 @@ export function briefGoal(brief: HubBrief): string {
   ].filter(Boolean).join('\n\n');
 }
 
-/** Gate 9 — what the Lead and the crew read about attached files: names, types and sizes, never content (Ty, 2026-11-19). */
+/** Gate 9 — what every seat reads about attached files, in the goal: names, types and sizes, never content (Ty, 2026-11-19).
+ *  v6.8.8.5 Gate A (A1): only the fact. How a seat reads them is its workspace's to say (hubJobWorkspace.ts lists a writer's
+ *  input files with the tool that reads them); the goal reaches the checker too, which is sent no tools. Before, the goal
+ *  told every seat "the crew lists them with list_files and reads them with read_file", the checker included. */
 export function attachedLine(a: NonNullable<HubBrief['attached']>): string {
   const list = (a.files ?? []).map(f => `${f.name} (${f.type}, ${fmtBytes(f.bytes)}${f.readAs ? `; read its text as ${f.readAs}` : ''})`);
+  return `The owner attached ${a.count === 1 ? 'one file' : `${a.count} files`} to this job${list.length ? `: ${list.join(', ')}` : ` (${fmtBytes(a.bytes)} in all)`}.`;
+}
+/** What the Lead is told about attached files when it plans: they are held until the plan is approved, then the workers
+ *  read them, so it plans tasks that read them. No tool is named: the planning turn has none. */
+export function attachedPlanningLine(a: NonNullable<HubBrief['attached']>): string {
   return [
-    `The owner attached ${a.count === 1 ? 'one file' : `${a.count} files`} to this job${list.length ? `: ${list.join(', ')}` : ` (${fmtBytes(a.bytes)} in all)`}.`,
-    'Their contents stay on the owner\'s Mac until the plan is approved; then the crew lists them with list_files and reads them with read_file.',
-    (a.files ?? []).some(f => f.readAs) ? 'A PDF or Word file is there twice: its text (the .txt name above) and the original, for a worker that runs code and must produce an updated file.' : '',
+    'ATTACHED FILES: their contents stay on the owner\'s Mac until the plan is approved; then the workers can read them.',
+    (a.files ?? []).some(f => f.readAs) ? 'A PDF or Word file is there twice: its text (the .txt name in the goal) and the original, for a worker that runs code and must produce an updated file.' : '',
     'Plan tasks that read them; do not guess at their contents.',
   ].filter(Boolean).join(' ');
 }
@@ -107,6 +114,7 @@ export function briefPromptBlock(brief: HubBrief, opts: { mayAsk: boolean }): st
           : 'The owner has answered your questions (they are in the goal). Plan now; do not ask again.',
     /* Gate 9 — names and descriptions of saved procedures; the full text reaches the crew only for the one chosen, after Go. */
     brief.procedures?.length ? procedureIndexBlock(brief.procedures) : '',
+    brief.attached ? attachedPlanningLine(brief.attached) : '',
   ].filter(Boolean).join('\n');
 }
 

@@ -23,11 +23,14 @@ export const CI_POLL_MS = 30_000;
 
 /** v6.8.8.4 session 5 (G2): one check of the sandbox stage, as its receipt says it ended. */
 export type CiCheckResult = 'passed' | 'failed' | 'not run' | 'not applicable';
-export interface CiCheckRow { id: string; result: CiCheckResult; code: string }
+/** v6.8.8.5 Gate A (A7): `files`, `passed` and `deferred` are the check's own counts of what ran (the quick lane), when its
+ *  receipt row carries them. */
+export interface CiCheckRow { id: string; result: CiCheckResult; code: string; files?: number; passed?: number; deferred?: number }
 export interface CiRun { state: 'green' | 'red' | 'cancelled' | 'running' | 'none'; sha: string | null; runId?: number; url?: string; conclusion?: string; notRun?: string[] | null; failed?: string[]; /** v6.8.8.4 A6: the failing job's log, its last lines (read only, bounded) */ logTail?: string[];
   /** v6.8.8.4 session 5 (G2): 'receipt' when the run's sandbox receipt was read and trusted (its commit, stage sandbox-ci,
    *  VALID, its hash); 'missing' otherwise, with `evidenceCode` saying why. `checks` is each check's result from it. */
-  evidence?: 'receipt' | 'missing'; evidenceCode?: string; checks?: CiCheckRow[] }
+  evidence?: 'receipt' | 'missing'; evidenceCode?: string; checks?: CiCheckRow[];
+  /** v6.8.8.5 Gate A (A7): the checks the job's grant requires to have run and passed (the publisher adds them to its read). */ required?: string[] }
 export interface CiCheck { passed: boolean; target: string; detail: string; inconclusive?: 'unavailable'; sha?: string; run?: CiRun; /** v6.8.8.4 G3: why the run could not be read */ fault?: string }
 
 /* ── v6.8.8.4 Gate G (G3): no access is not "still waiting". Before, any error reading the run became "no run yet" for up
@@ -48,12 +51,25 @@ export function ciReadFault(e: unknown): CiReadFault {
 /* ── v6.8.8.4 session 5 (G2): what ran, shown as what ran. A finished run is judged by its receipt's checks, not by the
    workflow's one step: green only when the receipt was read and trusted and no check failed. A green workflow whose receipt
    cannot be read is "evidence missing": not green and not red. */
-export type CiVerdict = 'green' | 'red' | 'evidence-missing' | 'cancelled' | 'running' | 'none';
-export function ciVerdict(run: Pick<CiRun, 'state' | 'evidence' | 'checks'>): CiVerdict {
+export type CiVerdict = 'green' | 'red' | 'evidence-missing' | 'incomplete' | 'cancelled' | 'running' | 'none';
+/* ── v6.8.8.5 Gate A (A7): required checks by kind of change. Before, green meant "the receipt was read and no check failed",
+   so a check that did not run passed the page and the publisher alike. Each kind of change names the checks that must have
+   run and passed on the candidate; they are bound to the grant (publisher.mjs authorization, `requiredChecks`), the
+   publisher adds them to each CI read, and a run missing one is "incomplete": not green, not red. */
+export const REQUIRED_CHECKS_ANY_CHANGE = ['ci-typecheck', 'ci-build', 'ci-preflight'] as const;
+/** The completeness test and every request-shape test, run by name on every push (scripts/probe/probes/ci-model-integration.mjs). */
+export const MODEL_INTEGRATION_CHECK = 'ci-model-integration';
+export function requiredChecksFor(job: { build?: { integrates?: unknown } | null }): string[] {
+  return [...REQUIRED_CHECKS_ANY_CHANGE, ...(job.build?.integrates ? [MODEL_INTEGRATION_CHECK] : [])];
+}
+/** The required checks that did not run and pass. */
+export const requiredMissing = (run: Pick<CiRun, 'checks' | 'required'>): string[] => (run.required ?? []).filter(id => !(run.checks ?? []).some(c => c.id === id && c.result === 'passed'));
+export function ciVerdict(run: Pick<CiRun, 'state' | 'evidence' | 'checks' | 'required'>): CiVerdict {
   if (run.state === 'red') return 'red';
   if (run.state !== 'green') return run.state;
   if (run.evidence !== 'receipt' || !run.checks?.length) return 'evidence-missing';
-  return run.checks.some(c => c.result === 'failed') ? 'red' : 'green';
+  if (run.checks.some(c => c.result === 'failed')) return 'red';
+  return requiredMissing(run).length ? 'incomplete' : 'green';
 }
 /** Counts and names by result, for the thread, the checker and the draft's summary. Pure. */
 export function ciCoverage(run: Pick<CiRun, 'evidence' | 'evidenceCode' | 'checks'>): { evidence: 'receipt' | 'missing'; evidenceCode?: string; passed: string[]; failed: string[]; notRun: string[]; notApplicable: string[] } {
@@ -61,11 +77,32 @@ export function ciCoverage(run: Pick<CiRun, 'evidence' | 'evidenceCode' | 'check
   const named = (r: CiCheckResult) => (run.checks ?? []).filter(c => c.result === r).map(c => c.id);
   return { evidence: run.evidence === 'receipt' && run.checks?.length ? 'receipt' : 'missing', ...(run.evidenceCode ? { evidenceCode: run.evidenceCode } : {}), passed: named('passed'), failed: of('failed'), notRun: of('not run'), notApplicable: of('not applicable') };
 }
-/** "7 passed, 1 not run: ci-quick-lane (ESCALATED), 1 not applicable: evals-package-build (NEEDS_FULL_XCODE)". Pure. */
-export function ciCoverageLine(run: Pick<CiRun, 'evidence' | 'evidenceCode' | 'checks'>): string {
+/** v6.8.8.5 Gate A (A7): what a check that counts its files ran: "552 files ran and passed, none deferred" or "500 of 552
+ *  files ran and passed, 52 deferred". Never says it ran everything when it deferred files. Undefined without counts. */
+export function laneCounts(c: Pick<CiCheckRow, 'files' | 'passed' | 'deferred'>): string | undefined {
+  if (!Number.isFinite(c.files)) return undefined;
+  const files = c.files!, deferred = c.deferred ?? 0, passed = c.passed ?? 0, ran = files;
+  const all = deferred ? `${ran.toLocaleString('en-US')} of ${(ran + deferred).toLocaleString('en-US')} files ran` : `${ran.toLocaleString('en-US')} files ran`;
+  return `${all}${passed === ran ? ' and passed' : `, ${passed.toLocaleString('en-US')} passed`}, ${deferred ? `${deferred.toLocaleString('en-US')} deferred` : 'none deferred'}`;
+}
+/** "7 passed, 1 ran with an escalation: ci-quick-lane (552 files ran and passed, none deferred; ESCALATED: the milestone grid
+ *  covers what it cannot), 1 not applicable: evals-package-build (NEEDS_FULL_XCODE)". Pure. v6.8.8.5 Gate A (A7): a lane
+ *  that ran its selection and escalated is not "not run"; a required check that did not run is named as missing. */
+export function ciCoverageLine(run: Pick<CiRun, 'evidence' | 'evidenceCode' | 'checks' | 'required'>): string {
   const c = ciCoverage(run);
   if (c.evidence === 'missing') return `evidence missing: the run's receipt could not be read (${c.evidenceCode ?? 'NO_RECEIPT'})`;
-  return [`${c.passed.length} passed`, ...(c.failed.length ? [`${c.failed.length} failed: ${c.failed.join(', ')}`] : []), ...(c.notRun.length ? [`${c.notRun.length} not run: ${c.notRun.join(', ')}`] : []), ...(c.notApplicable.length ? [`${c.notApplicable.length} not applicable: ${c.notApplicable.join(', ')}`] : [])].join(', ');
+  const rows = run.checks ?? [];
+  const escalated = rows.filter(r => r.result === 'not run' && r.code === 'ESCALATED' && (r.files ?? 0) > 0);
+  const notRun = rows.filter(r => r.result === 'not run' && !escalated.includes(r)).map(r => `${r.id} (${r.code})`);
+  const missing = requiredMissing(run);
+  const counted = (id: string) => { const r = rows.find(x => x.id === id); const n = r ? laneCounts(r) : undefined; return n ? `${id} (${n})` : id; };
+  const passedCounts = c.passed.map(counted).filter(x => x.includes('('));
+  return [`${c.passed.length} passed${passedCounts.length ? ` (${passedCounts.join(', ')})` : ''}`,
+    ...(c.failed.length ? [`${c.failed.length} failed: ${c.failed.join(', ')}`] : []),
+    ...(escalated.length ? [`${escalated.length} ran with an escalation: ${escalated.map(r => `${r.id} (${laneCounts(r)}; ESCALATED: the milestone grid covers what it cannot)`).join(', ')}`] : []),
+    ...(notRun.length ? [`${notRun.length} not run: ${notRun.join(', ')}`] : []),
+    ...(c.notApplicable.length ? [`${c.notApplicable.length} not applicable: ${c.notApplicable.join(', ')}`] : []),
+    ...(missing.length ? [`required but not passed: ${missing.join(', ')}`] : [])].join(', ');
 }
 
 /** The sentence for one CI run, from its fields. Pure. */
@@ -73,6 +110,7 @@ export function ciRunLine(run: CiRun): string {
   const at = run.sha ? ` for ${run.sha.slice(0, 10)}` : '';
   const verdict = ciVerdict(run);
   if (verdict === 'evidence-missing') return `Sandbox CI finished green${at}, but ${ciCoverageLine(run)}. Not counted as green: open the run, then press Recheck.`;
+  if (verdict === 'incomplete') return `Sandbox CI finished green${at}, but a check this change requires did not run and pass: ${requiredMissing(run).join(', ')} (${ciCoverageLine(run)}). Not counted as green.`;
   if (verdict === 'green') return `Sandbox CI green${at}: ${ciCoverageLine(run)}.`;
   if (run.state === 'green' && verdict === 'red') return `Sandbox CI finished${at} with a failed check: ${ciCoverageLine(run)}.`;
   if (run.state === 'red') return `Sandbox CI failed${at}${run.failed?.length ? ` at: ${run.failed.join(', ')}` : ''}${run.evidence === 'receipt' && run.checks?.length ? ` (${ciCoverageLine(run)})` : ''}.`;
@@ -81,14 +119,30 @@ export function ciRunLine(run: CiRun): string {
   return `No sandbox CI run has started${at} yet. Is the CI Mac on?`;
 }
 
-const wait = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, reject) => {
-  const t = setTimeout(resolve, ms);
-  signal?.addEventListener('abort', () => { clearTimeout(t); reject(signal.reason ?? new Error('aborted')); }, { once: true });
+/* v6.8.8.5 Gate A (A8): a signal that is already aborted rejects at once, and the listener is removed when the timer wins
+   (before, an aborted signal waited the whole interval, and every poll of a 40-minute wait left a listener behind). */
+export const wait = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, reject) => {
+  if (signal?.aborted) { reject(signal.reason ?? new Error('aborted')); return; }
+  const onAbort = () => { clearTimeout(t); reject(signal!.reason ?? new Error('aborted')); };
+  const t = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
+  signal?.addEventListener('abort', onAbort, { once: true });
 });
 
-/** Push the candidate as a work-in-progress checkpoint and wait for Ty's CI run on that commit. Never throws for a refusal. */
+/* ── v6.8.8.5 Gate A (A4): a writer that changed nothing is said as that. Cause: on Ty's Mac (12-01) the writer changed no
+   file, the empty candidate was sent to the publisher, and the thread read "The candidate could not be pushed to the job
+   branch: Remote issue changed…". The candidate is read back before any push; an empty change is never pushed (the
+   publisher refuses one too, EMPTY_CANDIDATE), and the check says what happened, quoting the writer's last message. */
+export const CI_NO_CHANGE = 'ci:no-change';
+export function noChangeLine(lastMessage: string): string {
+  const said = lastMessage.replace(/\s+/g, ' ').trim();
+  return `The writer made no change to the copy, so nothing was pushed and nothing was checked.${said ? ` Its last message: “${said.length > 400 ? `${said.slice(0, 400)}…` : said}”` : ' It sent no message.'}`;
+}
+
+/** Push the candidate as a work-in-progress checkpoint and wait for Ty's CI run on that commit. Never throws for a refusal.
+ *  v6.8.8.5 Gate A (A8): a cancelled job never pushes: the signal is read before the push, and after it no wait starts. */
 export async function ciVerifyCodeChange(jobId: string, gate: string, signal?: AbortSignal, opts: { waitMs?: number; pollMs?: number; now?: () => number } = {}): Promise<CiCheck> {
   const now = opts.now ?? Date.now;
+  signal?.throwIfAborted();
   let sha: string;
   try {
     const pub = await githubPublisherAction<{ sha?: string; state?: string }>({ action: 'checkpoint', jobId, gate, wip: true });
@@ -96,11 +150,13 @@ export async function ciVerifyCodeChange(jobId: string, gate: string, signal?: A
     sha = pub.sha;
   } catch (e) {
     const reason = e instanceof GitHubClientError && e.reason ? ` (${e.reason})` : '';
+    if (e instanceof GitHubClientError && e.reason === 'EMPTY_CANDIDATE') return { passed: false, target: CI_NO_CHANGE, detail: noChangeLine(''), inconclusive: 'unavailable' };
     return { passed: false, target: 'ci:push', detail: `The candidate could not be pushed to the job branch${reason}: ${(e as Error).message.slice(0, 200)}`, inconclusive: 'unavailable' };
   }
   const until = now() + (opts.waitMs ?? CI_WAIT_MS);
   let run: CiRun = { state: 'none', sha }, faults = 0;
   for (;;) {
+    signal?.throwIfAborted();
     try { run = await githubPublisherAction<CiRun>({ action: 'ci-run', jobId }); faults = 0; }
     catch (e) {
       /* The last run read is kept: a passing fault is not "no run yet". */
@@ -118,6 +174,7 @@ export async function ciVerifyCodeChange(jobId: string, gate: string, signal?: A
     if (run.state === 'green' || run.state === 'red' || run.state === 'cancelled' || now() >= until) break;
     await wait(opts.pollMs ?? CI_POLL_MS, signal);
   }
+  signal?.throwIfAborted();   // v6.8.8.5 A8: a job cancelled during the wait (or as it went green) settles nothing
   // v6.8.8.4 A6: on red, the failing job's last log lines go back to the job as repair evidence.
   const tail = run.state === 'red' && run.logTail?.length ? `\nThe failing job's log, last ${run.logTail.length} lines:\n${run.logTail.join('\n')}` : '';
   const detail = `${ciRunLine(run)}${run.url ? ` ${run.url}` : ''}${tail}`;
@@ -156,4 +213,19 @@ export function independentChecks<R extends Pick<HubRole, 'kind' | 'canWrite' | 
   const seats = writers.length ? writers : lead ? [lead] : [];
   const seen = new Set<string>();
   return seats.filter(w => { const k = registryKeyFor(w.provider); if (seen.has(k)) return false; seen.add(k); return true; }).map(writer => ({ writer, reviewer: diffReviewer(roles, writer.provider) }));
+}
+
+/* ── v6.8.8.5 Gate A (A6; H12): Start is governed by readiness. Before, a LocAI's-code job could be started (paid planning)
+   with a crew that could not finish it: no seat that writes, or no seat on another provider to check the writer's change
+   (the checker then blocks every criterion, after the spend). One check, for both ways of starting (the box with "LocAI's
+   code" on, and "Integrate with the Hub", which opens the same box): when it is not ready, Start is not offered and the
+   reason is shown at the estimate and on Start, before any paid call. */
+export interface RepositoryReadiness { ready: boolean; reason?: string }
+export function repositoryReadiness<R extends Pick<HubRole, 'kind' | 'canWrite' | 'provider' | 'resource' | 'name'>>(roles: readonly R[]): RepositoryReadiness {
+  const live = roles.filter(r => r.resource !== 'ollama');
+  if (!live.length) return { ready: false, reason: 'No crew is seated. Seat a Lead and a member that writes.' };
+  if (!live.some(r => r.canWrite)) return { ready: false, reason: 'No seat can change code. Change a seat to a member that writes, then Start.' };
+  const unchecked = independentChecks(live).filter(c => !c.reviewer);
+  if (unchecked.length) return { ready: false, reason: `Nothing in the crew can check ${unchecked.map(c => c.writer.name).join(' and ')}'s change: the checker must be on a different provider from the writer. Change a seat to another provider, then Start.` };
+  return { ready: true };
 }

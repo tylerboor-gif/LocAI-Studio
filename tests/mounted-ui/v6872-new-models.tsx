@@ -236,8 +236,12 @@ await provesAsync({ claim: 'models.new_models_space', id: 'v6884.d2.integrate_wi
   assert.equal(primary.length, 1, 'one primary button');
   assert.equal(textOf(primary[0]), 'Integrate with the Hub');
   assert.equal(primary[0].props['data-primary'], 'integrate');
-  assert.match(textOf(attr(card, 'data-nm-sentence')[0]), /Integrate with the Hub cannot finish yet.*stopped at the writer.*v6\.8\.8\.5/, 'said plainly before the click');
-  assert.match(String(primary[0].props.title), /cannot finish until v6\.8\.8\.5/, 'the button says it before the click too');
+  /* v6.8.8.5 Gate A (A6): the "cannot finish until v6.8.8.5" sentence is gone; the card says the box shows the crew, the estimate and whether that crew can finish before anything is spent. */
+  const sentence = textOf(attr(card, 'data-nm-sentence')[0]);
+  assert.match(sentence, /crew/i); assert.match(sentence, /estimate/i); assert.match(sentence, /can finish/i); assert.match(sentence, /before anything is spent/i);
+  assert.doesNotMatch(sentence, /v6\.8\.8\.5|cannot finish yet|stopped at the writer/, 'the old caveat is gone');
+  assert.match(String(primary[0].props.title), /Start is offered only when the crew can finish/i, 'the button says when Start is offered, before the click');
+  assert.doesNotMatch(String(primary[0].props.title), /v6\.8\.8\.5/, 'the old caveat is gone from the button too');
   assert.equal(host(card, n => n.props['data-primary'] === 'builder').length, 0, 'no builder button any more');
   assert.ok(!/Hand to a builder/.test(textOf(card)));
   /* the brief is the secondary action, and the first press never downloads */

@@ -30,6 +30,11 @@ const CI_LANE = 'ci-verified',
 const BRANCH = /^locai\/(?:issue-\d+-)?job-[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 const branchFor = (issue, jobId) => (issue ? `locai/issue-${issue}-job-${jobId}` : `locai/job-${jobId}`);
 const CI_WORKFLOW = 'sandbox-ci.yml';
+/** v6.8.8.5 Gate A (A7): the required checks of a CI run that did not run and pass (its receipt's rows). */
+export const requiredMissing = run => (run?.required ?? []).filter(id => !(run.checks ?? []).some(c => c.id === id && c.result === 'passed'));
+/** v6.8.8.5 Gate A (A5): the actions that only read. They wait their turn (up to READ_WAIT_MS) instead of being refused. */
+export const READ_ACTIONS = Object.freeze(['status', 'base', 'ci-run']);
+export const READ_WAIT_MS = 120_000;
 /** Files that run on the owner's Mac at install/build time. A remote-lane job may change them only under an explicit, natively approved dependencyChanges grant. */
 const DEPENDENCY_PATH =
   /^(package\.json|package-lock\.json|npm-shrinkwrap\.json|\.npmrc|\.nvmrc|vite\.config\.[cm]?[jt]s|eslint\.config\.[cm]?js|tsconfig[^/]*\.json|scripts\/.*|server\/.*)$/;
@@ -94,9 +99,40 @@ export function createPublisher({
   fixtureExecution = false,
   ownerPresence = null,
   localExecutionActive = () => false,
-  laneOf = () => null
+  laneOf = () => null,
+  readWaitMs = READ_WAIT_MS
 } = {}) {
-  let busy = false;
+  /* v6.8.8.5 Gate A (A5): one action that changes something at a time, as before; read-only actions (READ_ACTIONS) are never
+     refused because another action is in flight. Cause: on Ty's Mac (12-01) the sheet's `base` read was refused with
+     PUBLISHER_BUSY on three opens over an hour, because one flag covered every action, reads included, and each GitHub
+     read holds it for seconds (a Keychain read, then the request). A read now waits for a change in flight to end, up to
+     `readWaitMs`, and reads run beside each other; a change waits for the reads in flight to end (same bound) and refuses
+     only another change. New reads queue behind a waiting change, so a stream of reads cannot starve it. */
+  let writing = false, writerWaiting = 0, reading = 0;
+  const waiters = new Set();
+  const wake = () => { for (const w of [...waiters]) w(); };
+  const until = (ready, what) => new Promise((resolve, reject) => {
+    if (ready()) return resolve();
+    let timer = null;
+    const check = () => { if (!ready()) return; clearTimeout(timer); waiters.delete(check); resolve(); };
+    timer = setTimeout(() => { waiters.delete(check); reject(new GitHubFault('conflict', 409, null, `waited ${Math.round(readWaitMs / 1000)} s for ${what}`, 'PUBLISHER_BUSY')); }, readWaitMs);
+    timer.unref?.();
+    waiters.add(check);
+  });
+  async function exclusive(action, run) {
+    if (READ_ACTIONS.includes(action)) {
+      await until(() => !writing && !writerWaiting, 'a change in flight to finish');
+      reading += 1;
+      try { return await run(); } finally { reading -= 1; wake(); }
+    }
+    if (writing) fail('conflict', 'PUBLISHER_BUSY');
+    writing = true;
+    try {
+      writerWaiting += 1;
+      try { await until(() => reading === 0, 'the reads in flight to finish'); } finally { writerWaiting -= 1; }
+      return await run();
+    } finally { writing = false; wake(); }
+  }
   const previews = new Map();
   // Production consent is NATIVE owner presence; a body flag is forgeable by any local process.
   async function native(review) {
@@ -289,6 +325,10 @@ export function createPublisher({
     )
       fail();
     if (remote && !remoteLaneOf(ws.dir)?.environments?.includes(input.environmentId)) fail('forbidden');
+    /* v6.8.8.5 Gate A (A7): the checks this kind of change requires on the CI Mac, bound to the grant (and shown in the
+       dialog). A required check that did not run and pass is not green, here (ciGate) and in the page (ciVerdict). */
+    const requiredChecks = input.requiredChecks ?? [];
+    if (!Array.isArray(requiredChecks) || requiredChecks.length > 12 || new Set(requiredChecks).size !== requiredChecks.length || requiredChecks.some(x => typeof x !== 'string' || !/^[a-z][a-z0-9-]{1,47}$/.test(x))) fail();
     const auth = {
       scripts,
       repository: REPOSITORY,
@@ -306,7 +346,7 @@ export function createPublisher({
       mode: 'checkpoints',
       authorizedAt: now(),
       ...(remote ? { lane: REMOTE_LANE, environmentId: input.environmentId, dependencyChanges: input.dependencyChanges === true } : {}),
-      ...(ci ? { lane: CI_LANE, dependencyChanges: input.dependencyChanges === true } : {})
+      ...(ci ? { lane: CI_LANE, dependencyChanges: input.dependencyChanges === true, requiredChecks } : {})
     };
     if (!BRANCH.test(auth.branch)) fail('forbidden');
     if (await remoteTip(auth.branch)) fail('conflict', 'JOB_BRANCH_EXISTS');
@@ -327,6 +367,7 @@ export function createPublisher({
       contractSHA256: auth.contractSHA256,
       contract: auth.contract,
       scripts: auth.scripts,
+      ...(auth.requiredChecks?.length ? { requiredChecks: auth.requiredChecks } : {}),
       spendDisclaimer:
         'Declared metadata only: provider spend is governed by existing economic authority and approved Unknown exposure, not a hard billing cap enforced by this publisher.',
       effect: 'Automatic checkpoint commits to this one branch only. No merge, tag, force-push, delete or main-branch write.'
@@ -359,6 +400,9 @@ export function createPublisher({
     if (r.pending && (r.pending.gate !== gate || r.pending.candidateFingerprint !== s.candidateHash || r.pending.wip !== wip))
       fail('conflict', r.pending.gate === gate && r.pending.wip === wip ? 'CANDIDATE_MOVING' : 'GATE_REUSED');
     const paths = validateChanges(s, auth);
+    /* v6.8.8.5 Gate A (A4): an empty candidate is never pushed. The page reads the candidate back first and does not ask; this
+       is the rule itself, for any caller. A candidate whose changes were already pushed is handled above (`old`). */
+    if (!paths.length) fail('conflict', 'EMPTY_CANDIDATE');
     // v6.8.8.4 Gate C (C4): the dependency-path refusal holds on the CI lane too (those files run on the Mac at install time).
     if (PUBLISH_LANES.includes(auth.lane) && !auth.dependencyChanges && paths.some(p => DEPENDENCY_PATH.test(p) || REMOTE_DEPENDENCY_PATH.test(p)))
       fail('forbidden', 'DEPENDENCY_PATH_NEEDS_GRANT');
@@ -480,7 +524,11 @@ export function createPublisher({
   /* v6.8.8.4 Gate C (C4) — READ ONLY. Ty's sandbox CI run for exactly commit `sha` (the workflow's runs for that head
      commit, newest first), and, for a finished run, the steps its jobs did not run. A cancelled run is not a failure; a run
      not found yet is `none`. GETs only, through the two paths service.mjs allows for it. */
-  async function ciRun(sha) {
+  async function ciRun(sha, required = []) {
+    const run = await ciRunRead(sha);
+    return required.length ? { ...run, required } : run;
+  }
+  async function ciRunRead(sha) {
     const runs = (await service.request('GET', `/actions/workflows/${CI_WORKFLOW}/runs?head_sha=${oid(sha)}`, { fresh: true }))?.workflow_runs ?? [];
     const run = runs.filter(x => x?.head_sha === sha).sort((a, b) => Date.parse(b.created_at ?? 0) - Date.parse(a.created_at ?? 0))[0];
     if (!run) return { state: 'none', sha };
@@ -522,14 +570,21 @@ export function createPublisher({
   /* v6.8.8.4 session 5 (G2): a draft on the CI lane needs a green run whose receipt was read and trusted, with no failed
      check. A green run with no readable receipt is refused as CI_EVIDENCE_MISSING (not green, not red). */
   function ciChecksLine(checks = []) {
-    const by = result => checks.filter(c => c.result === result);
+    /* v6.8.8.5 Gate A (A7): as the page says it (hubCiLane.ts ciCoverageLine): a lane that ran its selection and escalated is
+       not "not run", and its counts say how many files ran and how many were deferred. */
+    const counts = c => Number.isFinite(c.files) ? `${c.files} ${c.deferred ? `of ${c.files + c.deferred} ` : ''}files ran${c.passed === c.files ? ' and passed' : `, ${c.passed ?? 0} passed`}, ${c.deferred ? `${c.deferred} deferred` : 'none deferred'}` : '';
+    const escalated = c => c.result === 'not run' && c.code === 'ESCALATED' && c.files > 0;
+    const by = result => checks.filter(c => c.result === result && !escalated(c));
     const part = (result, label) => (by(result).length ? [`${by(result).length} ${label}${result === 'passed' ? '' : `: ${by(result).map(c => `${c.id} (${c.code})`).join(', ')}`}`] : []);
-    return [...part('passed', 'passed'), ...part('failed', 'failed'), ...part('not run', 'not run'), ...part('not applicable', 'not applicable')].join(', ') || 'no checks reported';
+    const ran = checks.filter(escalated);
+    return [...part('passed', 'passed'), ...part('failed', 'failed'), ...(ran.length ? [`${ran.length} ran with an escalation: ${ran.map(c => `${c.id} (${counts(c)}; ESCALATED)`).join(', ')}`] : []), ...part('not run', 'not run'), ...part('not applicable', 'not applicable')].join(', ') || 'no checks reported';
   }
   function ciGate(run) {
     if (run.state === 'none') fail('conflict', 'CI_NOT_FOUND');
     if (run.state !== 'green' || (run.checks ?? []).some(c => c.result === 'failed')) fail('conflict', 'CI_NOT_GREEN');
     if (run.evidence !== 'receipt' || !run.checks?.length) fail('conflict', 'CI_EVIDENCE_MISSING');
+    // v6.8.8.5 Gate A (A7): a check the grant requires that did not run and pass is not green.
+    if (requiredMissing(run).length) fail('conflict', 'CI_REQUIRED_NOT_RUN');
   }
   /* v6.8.8.4 session 5 (G2) — READ ONLY. The workflow runs the whole probe stage in one GitHub step, so the run's steps
      cannot say which checks ran. The stage's receipt can: the job prints it to its log between two marker lines (read with
@@ -560,7 +615,9 @@ export function createPublisher({
     if (receipt.stage !== 'sandbox-ci') return missing('RECEIPT_OTHER_STAGE');
     if (receipt.validity !== 'VALID') return missing('RECEIPT_INVALID');
     const RESULT = { pass: 'passed', fail: 'failed', 'not-run': 'not run', 'not-applicable': 'not applicable' };
-    return { evidence: 'receipt', checks: receipt.results.map(r => ({ id: r.id, result: RESULT[r.status], code: r.code })) };
+    /* v6.8.8.5 Gate A (A7): a check's own counts of what ran (the quick lane: files, passed, deferred), when its receipt row has them. */
+    const counts = m => Object.fromEntries(['files', 'passed', 'deferred'].filter(k => Number.isFinite(m?.[k])).map(k => [k, m[k]]));
+    return { evidence: 'receipt', checks: receipt.results.map(r => ({ id: r.id, result: RESULT[r.status], code: r.code, ...counts(r.metrics) })) };
   }
   /* v6.8.7.5 Gate 7 corrective — READ ONLY. The branch the job's source folder is on, its HEAD, and that branch's tip on GitHub.
     A draft PR must target the branch the staged copy was made from, and only when GitHub's tip of it equals that HEAD;
@@ -613,7 +670,7 @@ export function createPublisher({
     const targetSHA = await remoteTip(input.target);
     if (!targetSHA || (await remoteTip(a.branch)) !== r.head) fail('conflict', 'BRANCH_MOVED');
     // v6.8.8.4 Gate C (C4): on the CI lane the draft pull request is offered only when Ty's CI run is green for exactly this commit.
-    const ciNow = a.lane === CI_LANE ? await ciRun(r.head) : null;
+    const ciNow = a.lane === CI_LANE ? await ciRun(r.head, a.requiredChecks) : null;
     if (ciNow) ciGate(ciNow);
     const ws = workspace(input.jobId),
       repo = scratch(ws, a.baseSHA);
@@ -697,7 +754,7 @@ export function createPublisher({
     quiet();
     active(p.jobId);
     if (r.head !== p.head || (await remoteTip(a.branch)) !== p.head || (await remoteTip(p.target)) !== p.targetSHA) fail('conflict', 'BRANCH_MOVED');
-    if (a.lane === CI_LANE) ciGate(await ciRun(p.head));
+    if (a.lane === CI_LANE) ciGate(await ciRun(p.head, a.requiredChecks));
     const existing = (await service.pages('/pulls?state=open', { fresh: true })).filter(
       x => x.head?.ref === a.branch && x.head?.repo?.full_name === REPOSITORY
     );
@@ -755,9 +812,7 @@ export function createPublisher({
         if (!['status', 'revoke', 'base', 'ci-run'].includes(input.action) && (typeof jobId !== 'string' || !PUBLISH_LANES.includes(laneOf(jobId))))
           blocked();
       }
-      if (busy) fail('conflict', 'PUBLISHER_BUSY');
-      busy = true;
-      try {
+      return await exclusive(input.action, async () => {
         switch (input.action) {
           case 'authorize':
             return await authorization(input);
@@ -774,7 +829,7 @@ export function createPublisher({
             return await baseBranch(input);
           case 'ci-run': {
             const r = active(input.jobId);
-            return r.head === r.authorization.baseSHA ? { state: 'none', sha: null } : await ciRun(r.head);
+            return r.head === r.authorization.baseSHA ? { state: 'none', sha: null } : await ciRun(r.head, r.authorization.requiredChecks);
           }
           case 'checkpoint':
             return await checkpoint(input);
@@ -785,9 +840,7 @@ export function createPublisher({
           default:
             fail();
         }
-      } finally {
-        busy = false;
-      }
+      });
     },
     transferAuthorization(jobId) {
       const r = active(jobId),

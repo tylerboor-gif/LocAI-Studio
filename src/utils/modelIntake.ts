@@ -248,8 +248,9 @@ export function stageSentence(m: IntakeModel, stage = intakeStage(m)): string {
   switch (stage) {
     case 1: return 'A provider lists it. LocAI knows nothing about it yet, so nothing can use it.';
     case 2: { const miss = essentialsMissing(m); return miss.length ? `Still not known: ${miss.join(', ').toLowerCase()}. It can't be marked ready until those are filled in.` : 'Every essential fact is in. Mark it ready when you are happy with them.'; }
-    // v6.8.8.4 close: the control ships but cannot complete, so its own sentence says so (carried to v6.8.8.5).
-    case 3: return 'You marked it ready. Integrate with the Hub cannot finish yet: a Hub job has not yet changed LocAI\'s code, and the first real one stopped at the writer. It cannot finish until v6.8.8.5. Until then a builder wires it in from the brief. It moves to Wired in only when a build has zero gaps.';
+    /* v6.8.8.5 Gate A (A6): the v6.8.8.4 sentence ("cannot finish until v6.8.8.5") is gone with Gate A. What Start needs is
+       checked where Start is (hubCiLane repositoryReadiness), and said there before anything is spent. */
+    case 3: return 'You marked it ready. Integrate with the Hub opens a job on LocAI\'s own code that wires it in. You see the crew, the estimate and whether that crew can finish the job before anything is spent. It moves to Wired in only when a build has zero gaps.';
     case 4: { const proof = proofOf(m); return `Wired in. ${proof.tests ? 'Its request tests are in.' : 'Its request tests are not written yet.'} ${proof.message ? 'You have sent it a real message.' : 'Send it one real message to finish.'}`; }
     default: return 'Proven. Its request tests are in and you have sent it a real message.';
   }

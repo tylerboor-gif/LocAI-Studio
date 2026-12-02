@@ -11,6 +11,7 @@
 // code-change record per job, reviewed through the same readiness authority
 // as interactive artifacts.
 
+import { jobWorkspace } from './hubJobWorkspace';
 import { listingText } from './hubToolResult';
 import type { HubJob, HubTask, HubRole } from './hub';
 import type { ArtifactAcceptance, ArtifactCheckState } from './interactiveArtifact';
@@ -127,13 +128,17 @@ export const WORKSPACE_WRITE_TOOLS = [
 ];
 export const REPORT_TOOL = { name: 'job_report_write', description: 'Write a report file (Markdown) to this job\'s own files. Never touches the repository.', parameters: obj({ name: str('File name, e.g. HONESTY_CHECK.md'), content: str('Full contents.') }, ['name', 'content']) };
 
+/** v6.8.8.5 Gate A (A1): the schema of each workspace tool a job's workspace names (jobWorkspace in hubJobWorkspace.ts), in
+ *  that order. A name with no schema here is not a workspace tool and is left out. */
+export function workspaceToolSchemas(names: readonly string[]): Array<{ name: string; description: string; parameters: unknown }> {
+  const all = [...WORKSPACE_READ_TOOLS, ...WORKSPACE_WRITE_TOOLS, REPORT_TOOL];
+  return names.flatMap(n => all.filter(t => t.name === n));
+}
+/** The contained copy's tools for this seat: the workspace and report tools its workspace description names (v6.8.8.5 A1:
+ *  the description and the tool list are one fact). v6.8.8.4 Gate C (C4): on the CI lane no check runs on this Mac. */
 export function codeJobToolsFor(job: HubJob, role: HubRole): Array<{ name: string; description: string; parameters: unknown }> {
   if (!job.codeJob) return [];
-  const list = [...WORKSPACE_READ_TOOLS];
-  // v6.8.8.4 Gate C (C4): on the CI lane the writer edits with the file tools only; no check runs on this Mac.
-  if (role.canWrite && job.codeJob.mode === 'fix') list.push(...WORKSPACE_WRITE_TOOLS.filter(t => job.codeJob!.lane !== 'ci-verified' || t.name !== 'workspace_run_check'));
-  if (role.canWrite) list.push(REPORT_TOOL);
-  return list;
+  return workspaceToolSchemas(jobWorkspace(job, role).tools);
 }
 
 /** Compact, model-readable tool output. */

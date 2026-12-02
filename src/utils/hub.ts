@@ -3,14 +3,14 @@ import { briefPromptBlock, mayAskQuestions, readLeadQuestions, recordLeadQuestio
 import { leadSheet, checkWriterSheet, hostSheet, readHostAbilities, manifestTextForAbilities, usesHost } from './hubCapabilitySheet';
 import { planCheckBlockers } from './hubPlanCheck';
 import { liveAllowance, liveProofSeat } from './hubProof';
-import { reviewCriteria } from './hubReviewer';
+import { reviewCriteria, reviewerPrompt } from './hubReviewer';
 import { checkMyWorkSchema, offersSelfCheck, selfChecker } from './hubSelfCheck';
 import {beginHubStartupMetrics,hubStartupSample,finishHubStartupMetrics} from './hubStartupMetrics';
 import { spendingAuthority, fullSendState, type FullSendAuthorization } from './fullSendAuthority';
 import {taskOutputRequirement,OutputAllowanceError,type OutputRequirement} from './hubOutputRequirement';
 import {automaticRecoveryBound,boundedRecoveryDelay,waitRecoveryBackoff} from './hubRecoveryBounds';
 import {acquireOwnerFinalizationLease,acquireJobLease,renewJobLease,releaseJobLease,assertJobLease,setJobStoppedIntent,flushJobStopWrites,type JobLease} from './hubOwnership';
-import {validateAcceptanceCriteria,bindBlindScripts,hostScriptCriteria,verifierOrderContract,acceptanceApprovalProblems,verifyArtifactAcceptance,type AcceptanceContract,type AcceptanceResult} from './artifactAcceptance';
+import {validateAcceptanceCriteria,bindBlindScripts,hostScriptCriteria,verifierOrderContract,acceptanceApprovalProblems,verifyArtifactAcceptance,type AcceptanceContract,type AcceptanceResult,type AcceptanceCriterion} from './artifactAcceptance';
 import {productionRuntimeDeps} from './runtimeDeps';
 import {hubExecutionOutputs} from './executionExport';
 import {parseStructuredObject,isProtocolError,protocolAttemptRecord,protocolRepairPrompt,describeProtocolFailure,PROTOCOL_ATTEMPTS_KEEP,PROTOCOL_RAW_KEEP,type HubProtocolAttempt,type ProtocolStage,type ProtocolPhase} from './hubStructuredProtocol';
@@ -26,7 +26,7 @@ import { failoverReservation } from './failoverCost';
 import { budgetSnapshot, flushBudgetWrites } from './inferenceBroker';
 import {hydrateBudgets,subscribeBudgets,recoverOwnedBudgetRequests,recoverBudgetRequests,scopedEconomicRequests,scopedEconomicKnown} from './durableBudget';
 import { containedExecutionCopies,containedAcceptanceSnapshot } from './containedExecution';
-import { isCiLaneJob, ciVerifyCodeChange, ciRunLine, ciVerdict, ciCoverage, diffReviewer, writerThatRan, type CiRun } from './hubCiLane';
+import { isCiLaneJob, ciVerifyCodeChange, CI_NO_CHANGE, noChangeLine, ciRunLine, ciVerdict, ciCoverage, diffReviewer, writerThatRan, type CiRun } from './hubCiLane';
 import { isRemoteLaneJob, remoteExecutionCopies, remoteLaneProblem, isRemoteLaneEnvironment, REMOTE_LANE_ENVIRONMENTS, type RemoteLaneEnvironment, type RemoteExecutionCopies } from './remoteCodeJob';
 import { healRemoteEnroll, healRemoteStatus } from './healClient';
 import { writerMayStart } from './hubWriterLock';
@@ -107,6 +107,7 @@ import {
   codeJobToolsFor, runWorkspaceToolForTask, verifyCodeChange, snapshotDiff, buildCandidateZip, newCodeChangeRecord,
   codeJobRunProblems, isCodeChangeId, PRISTINE_WORKSPACE_FINGERPRINT, type CodeJobState, type CodeChangeRecord,
 } from './hubCodeJob';
+import { jobWorkspace, type WorkspaceSeat } from './hubJobWorkspace';
 import { autoReplacement, eligibleReplacements, resumeContinuityReason } from './buildCrew';
 import { projectBuildLedgerEconomics,
   acquireLease, blockTask, checkpointTask, claimAutoFailover, completeLease, completeLeaseForReview, ensureTaskLedger,
@@ -201,6 +202,8 @@ export interface PendingMemoryApproval {
 }
 
 export interface HubTask {
+  /** v6.8.8.5 Gate A (A4): each writer turn of a code job, as it ran (hubJobWorkspace.ts WriterTurnRecord); newest last. */
+  writerTurns?: import('./hubJobWorkspace').WriterTurnRecord[];
   outputRequirement?:OutputRequirement;
   holdpoint?: {kind:'recovering'|'waiting-authority'|'waiting-owner'|'waiting-provider-setup'|'waiting-spend'|'paused-safely'|'blocked-product-defect';reason:string;at:number};
   executionError?: ExecutionErrorEvidence;
@@ -1751,13 +1754,11 @@ export function workerReadableNames(jobId: string, taskId: string): string[] {
   return names;
 }
 
-function filesIndex(job: HubJob, project: ChatProject | null, extra: string[] = []): string {
-  const files = scopedFiles(job, project, extra);
-  if (!files.length) return job.settings.output === 'repo'
-    ? 'No project files are in scope. Use repo_list / repo_search / repo_read for the repository.'
-    : 'No project files are in scope for this job. Say so rather than guessing at file contents — '
-      + 'the user chooses which files a crew may see, in the job settings.';
-  return 'Project files (read with read_file by exact name):\n' + files.map(f => `- ${f.name} (${f.bytes.toLocaleString()} chars)`).join('\n');
+/** The files line of a seat's system text. v6.8.8.5 Gate A (A1): made by jobWorkspace (hubJobWorkspace.ts), the one
+ *  description of what a job's files are; a contained code job's files are its fixed copy, never "no files in scope".
+ *  `seat` null: the Lead's planning turn. */
+function filesIndex(job: HubJob, project: ChatProject | null, seat: WorkspaceSeat, extra: string[] = []): string {
+  return jobWorkspace(job, seat, scopedFiles(job, project, extra)).line;
 }
 function rosterText(job: HubJob): string {
   /* §4.2 (recovery) — the roster carries CAPABILITY TRUTH, not just names. The
@@ -1767,7 +1768,7 @@ function rosterText(job: HubJob): string {
      roster and the preflight cannot disagree. */
   return job.roles.map(r => {
     const audio = r.resource === 'ollama' ? '' : ` · ${rosterCapabilityNote({ provider: r.provider, model: r.model })}`;
-    return `- ${r.name} [${r.id}] — ${r.resource === 'ollama' ? 'retired local seat' : SPEAKER_LABEL[r.provider]} ${r.model}${r.canWrite ? ', may write' : ', read-only'}${r.ceilingUsd ? `, ceiling $${r.ceilingUsd.toFixed(2)}` : ''}${audio}: ${r.brief}`;
+    return `- ${r.name} [${r.id}] — ${r.resource === 'ollama' ? 'retired local seat' : SPEAKER_LABEL[r.provider]} ${r.model}${r.canWrite ? ', may write' : ', read-only'}${r.ceilingUsd ? `, ceiling $${r.ceilingUsd.toFixed(2)}` : ''}${audio}${r.brief?.trim() ? `: ${r.brief}` : ''}`;   // v6.8.8.5 A1: no dangling ": " for a seat with no brief
   }).join('\n');
 }
 
@@ -1815,7 +1816,7 @@ export function planRange(job: HubJob): { low: number; high: number } {
      the price of that exact request (planRequestFor) with the output cap it is sent with, plus the verifier call. This
      is the figure planJob checks before sending; there is no second estimator on this path. */
   if (job.codeJob?.staged) return repoPlanFigure(job, lead);
-  const chars = 1200 + job.goal.length + rosterText(job).length + filesIndex(job, projectFor(job)).length;
+  const chars = 1200 + job.goal.length + rosterText(job).length + filesIndex(job, projectFor(job), null).length;
   const think = reasoningFactor(lead.provider, lead.model);
   const low = estimateTurn(lead.provider, lead.model, chars, Math.round(1200 * think));
   // If it reads the files it was shown the index of, that is more rounds and a
@@ -2972,7 +2973,13 @@ function toolsForRole(job: HubJob, role: HubRole): SpeakerRunArgs['fileTools'] {
   if (job.codeJob) {
     /* v6.6.3 §24 — contained code jobs get the workspace tools ONLY: no live
        repo_* tools and no Project write tools, whatever the output setting. */
-    for (const t of BUILDER_TOOLS) if (t.name !== 'write_file') list.push({ name: t.name, description: t.description, parameters: t.parameters });
+    /* v6.8.8.5 Gate A (A1): exactly the tools its workspace description names (hubJobWorkspace.ts): the copy's tools, and
+       list_files / read_file only when the job has input files to read. search_sources searched Project sources, which a
+       code job does not have, and is no longer offered here. */
+    const names = jobWorkspace(job, role, scopedFiles(job, projectFor(job))).tools;
+    /* Their descriptions say what they read here: the job's input files, not a Roundtable project and not the copy. */
+    const inputsOnly: Record<string, string> = { list_files: "List this job's input files (files attached to the job, such as its brief), with their sizes. The repository copy is listed with workspace_list.", read_file: "Read one of this job's input files by exact name. The repository copy is read with workspace_read." };
+    for (const t of BUILDER_TOOLS) if (names.includes(t.name)) list.push({ name: t.name, description: t.name === 'read_file' ? `${inputsOnly.read_file} ${t.description.replace(/^Read one file from this project by name\.\s*/, '')}` : inputsOnly[t.name] ?? t.description, parameters: t.parameters });
     list.push(...codeJobToolsFor(job, role));
     for (const t of toolsForRequest(role.model, SPEAKER_BASE[role.provider], { memory: true, writer: SPEAKER_LABEL[role.provider], sandboxedOnly: true })) {
       list.push(t as { name: string; description: string; parameters: unknown });
@@ -3064,9 +3071,10 @@ function fileToolFor(job: HubJob, role: HubRole, task: HubTask) {
     const provOf = (n: string) => liveJob.sourceProvenance?.find(pv => pv.fileName === n);
     if (name === 'list_files') {
       observe('Listed authorized sources.');
-      const extra = (inputs.length ? `\n\nJob input files (immutable copies; read with read_file):\n${inputs.map(f => { const pv = provOf(f.name); return `- ${f.name} (${f.text.length} chars${pv ? `, from Roundtable, sha256 ${pv.sha256.slice(0, 12)}` : ''})`; }).join('\n')}` : '')
+      /* v6.8.8.5 A1: a code job's files line already lists its input files. */
+      const extra = (inputs.length && !liveJob.codeJob ? `\n\nJob input files (immutable copies; read with read_file):\n${inputs.map(f => { const pv = provOf(f.name); return `- ${f.name} (${f.text.length} chars${pv ? `, from Roundtable, sha256 ${pv.sha256.slice(0, 12)}` : ''})`; }).join('\n')}` : '')
         + (jobOutputs.length ? `\n\nJob workspace outputs (read with read_file):\n${jobOutputs.map(f => `- ${f.name} (${f.text.length} chars)`).join('\n')}` : '');
-      return filesIndex(job, proj, readable()) + extra;
+      return filesIndex(job, proj, role, readable()) + extra;
     }
     if (name === 'read_file') {
       const want = String(args.name ?? args.path ?? '');
@@ -3557,9 +3565,9 @@ export function planningBlockers(job: HubJob): string[] {
  */
 export function planRequestFor(job: HubJob, lead: HubRole) {
   const proj = projectFor(job);
-  const system = `You are the ${lead.name} of a small crew working inside a local studio app. ${lead.brief}\n\nCrew roster (assign tasks by role id):\n${rosterText(job)}\n\n${filesIndex(job, proj)}\n\nProject instruction: ${proj?.systemPrompt || '(none)'}${job.settings.output === 'repo' ? '\n\nOutput target: the REPOSITORY (roles use repo_search/repo_read; writers propose with repo_write, which the user approves one by one).' : '\n\nOutput target: the project files.'}`;
+  const system = `You are the ${lead.name} of a small crew working inside a local studio app. ${lead.brief}\n\nCrew roster (assign tasks by role id):\n${rosterText(job)}\n\n${filesIndex(job, proj, null)}\n\nProject instruction: ${proj?.systemPrompt || '(none)'}${job.codeJob ? '\n\nOutput target: the job\'s contained copy of the repository (see the files line above); nothing else.' : job.settings.output === 'repo' ? '\n\nOutput target: the REPOSITORY (roles use repo_search/repo_read; writers propose with repo_write, which the user approves one by one).' : '\n\nOutput target: the project files.'}`;
   const codeNote = job.codeJob
-    ? `\n\nCONTAINED CODE JOB (${job.codeJob.mode}). Workers read the FIXED COPY with workspace_search/workspace_read${job.codeJob.mode === 'fix' ? ' and change it only with workspace_write/workspace_edit' : '; nobody changes code (reports go to job_report_write)'}. No installs, no network, no live repository writes.${job.codeJob.profile ? ` LocAI verifies the change with the approved profile: ${job.codeJob.profile.required.join(' → ')}${job.codeJob.profile.advisory.length ? ` (advisory: ${job.codeJob.profile.advisory.join(', ')})` : ''}. Do not add a "run the tests" task; that is automatic.` : ''}${job.codeJob.targetVersion ? ` Target version: ${job.codeJob.targetVersion}.` : ''}`
+    ? `\n\nCONTAINED CODE JOB (${job.codeJob.mode === 'fix' ? 'it changes the copy' : 'a read-only audit'}). No installs, no network, no live repository writes.${job.codeJob.profile ? ` LocAI verifies the change with the approved profile: ${job.codeJob.profile.required.join(' → ')}${job.codeJob.profile.advisory.length ? ` (advisory: ${job.codeJob.profile.advisory.join(', ')})` : ''}. Do not add a "run the tests" task; that is automatic.` : ''}${job.codeJob.targetVersion ? ` Target version: ${job.codeJob.targetVersion}.` : ''}`
     : '';
   const mapNote = job.codeJob && job.planMap ? `\n\n${job.planMap.text}` : job.codeJob?.staged ? `\n\nThe code map of the staged copy could not be read, so no lines from it are included. You have NO tools in this turn. Plan from the goal; name the files you expect each task to touch and let the workers read them. If you need something you were not given, add a top-level "questions" list to the plan (at most 2 short questions for the owner).` : '';
   const audioPlanRule = job.settings.audioSource
@@ -3571,7 +3579,7 @@ export function planRequestFor(job: HubJob, lead: HubRole) {
   const outputContract = planStructuredOutputFor(lead.provider, lead.model);
   const mayAsk = !job.pendingPlanRevision && mayAskQuestions(job.brief) && outputContract.strategy === 'strict-json-prompt';
   const briefBlock = job.brief ? `\n\n${briefPromptBlock(job.brief, { mayAsk })}` : '';
-  const user = `GOAL:\n${job.goal}${codeNote}${mapNote}\n\nProduce a plan as JSON ONLY, no prose, in this exact shape:\n{"tasks":[{"title":"short","detail":"what to do, which files, what done looks like","role":"<role id from the roster>","dependsOn":["<title of an earlier task>"],"requiresAudio":false${ticketShape}}],"acceptanceCriteria":[{"id":"c1","statement":"…","evidenceKind":"behavioral","verification":"how it is checked","required":true,"mechanism":"host-script"${job.brief ? ',"covers":[1]' : ''}}]}\nRules: 1–12 tasks, proportional to the requested outcome. A tiny CSV/file plus summary normally needs one writing task; add separate research, review, or build phases only when the goal requires them. Do not add a ceremonial/final review task; LocAI runs one closing Lead review after the work completes.${job.workContext?.repairBundle ? ` Every task MUST map only to one or more of these owner-selected tickets: ${job.workContext.repairBundle.selectedTicketIds.join(', ')}. Do not add unrelated work.` : ''}${audioPlanRule}\nOptionally add "tools":["<hosted tool id>"] when a task depends on a provider-hosted tool (for example webSearch), and "structuredOutput":true only when it needs provider-native structured output; LocAI validates both against the assigned model before approval. Artifact/code-writing tasks may also specify requiredOutputTokens and outputRequirementBasis derived from the deliverable complexity; if omitted, LocAI freezes the selected model's allowance.\n\n${leadSheet(job, { scripts: [...PLAN_RUNNABLE_SCRIPTS] })}${briefBlock}`;
+  const user = `GOAL:\n${job.goal}${codeNote}${mapNote}\n\nProduce a plan as JSON ONLY, no prose, in this exact shape:\n{"tasks":[{"title":"short","detail":"what to do, which files, what done looks like","role":"<role id from the roster>","dependsOn":["<title of an earlier task>"],"requiresAudio":false${ticketShape}}],"acceptanceCriteria":[{"id":"c1","statement":"…","evidenceKind":"${job.build ? 'content' : 'behavioral'}","verification":"how it is checked","required":true,"mechanism":"${job.build ? 'reviewer' : 'host-script'}"${job.brief ? ',"covers":[1]' : ''}}]}\nRules: 1–12 tasks, proportional to the requested outcome. A tiny CSV/file plus summary normally needs one writing task; add separate research, review, or build phases only when the goal requires them. Do not add a ceremonial/final review task; LocAI runs one closing Lead review after the work completes.${job.workContext?.repairBundle ? ` Every task MUST map only to one or more of these owner-selected tickets: ${job.workContext.repairBundle.selectedTicketIds.join(', ')}. Do not add unrelated work.` : ''}${audioPlanRule}\nOptionally add "tools":["<hosted tool id>"] when a task depends on a provider-hosted tool (for example webSearch), and "structuredOutput":true only when it needs provider-native structured output; LocAI validates both against the assigned model before approval. Artifact/code-writing tasks may also specify requiredOutputTokens and outputRequirementBasis derived from the deliverable complexity; if omitted, LocAI freezes the selected model's allowance.\n\n${leadSheet(job, { scripts: [...PLAN_RUNNABLE_SCRIPTS] })}${briefBlock}`;
 
   /* ── §7.3 — BUILD FROM PLAN: THE LEAD GETS THE PLAN, NOT A SUMMARY ───────
      When the job carries a frozen build plan, the Lead is handed the exact
@@ -4059,6 +4067,103 @@ export async function planJob(deps: HubEngineDeps, jobId: string): Promise<void>
   }
 }
 
+/**
+ * v6.8.8.5 Gate A (A1) — what the checker reads: the files, a code job's change (its diff), and on the CI lane what ran on
+ * the CI Mac for the pushed commit, check by check (v6.8.8.4 session 5, G2). One place: the review batch sends exactly this
+ * and the prompt-contract test reads exactly this.
+ */
+export function checkerContentFor(job: HubJob, task: HubTask, files: Array<{ name: string; text: string }>, source?: { changes?: unknown; diffText?: string }): string {
+  const ciNow = job.build ? job.build.receipts.filter(r => r.ci).at(-1) : undefined;
+  const ci = ciNow?.ci ? { commit: ciNow.sha, run: ciNow.ci.runId, verdict: ciVerdict({ state: ciNow.ci.state as CiRun['state'], evidence: ciNow.ci.evidence, checks: ciNow.ci.checks, required: ciNow.ci.required }), ...ciCoverage({ evidence: ciNow.ci.evidence, evidenceCode: ciNow.ci.evidenceCode, checks: ciNow.ci.checks }) } : undefined;
+  return JSON.stringify({ files, ...(job.codeJob ? { changes: source?.changes, diff: source?.diffText } : { result: files.length ? undefined : task.result }), ...(ci ? { ciOnTheCiMac: ci } : {}) });
+}
+/** v6.8.8.5 Gate A (A1): a repository job's checker turn: the seat (on a different provider from the writer that ran) and
+ *  the text reviewCriteria sends it. It is sent with no tools (sourceBlind): everything it judges is in the text. */
+export function checkerTurnFor(job: HubJob, task: HubTask, criteria: AcceptanceCriterion[], files: Array<{ name: string; text: string }>, source?: { changes?: unknown; diffText?: string }): { role: HubRole | undefined; system: string; user: string } {
+  const role = diffReviewer(job.roles, writerThatRan(task, job.roles));
+  return { role, ...reviewerPrompt(job.acceptanceContract?.goal ?? job.goal, criteria, checkerContentFor(job, task, files, source)) };
+}
+
+/**
+ * v6.8.8.5 Gate A (A1) — a worker's turn (system text and first user message), assembled in ONE place. runJob sends exactly
+ * this; the prompt-contract test (A2) reads exactly this. Its file and workspace tools come from toolsForRole, made from the
+ * same workspace description (hubJobWorkspace.ts). Reads the job and its ledger; changes nothing.
+ */
+export async function workerTurnFor(j: HubJob, task: HubTask, role: HubRole): Promise<{ system: string; user: string }> {
+  const jobId = j.id;
+  const proj = () => projectFor(jobs.find(x => x.id === jobId) ?? j);
+  const deps_ = j.tasks.filter(t => task.dependsOn.includes(t.id) && t.result);
+  const readable = [...(task.repairFileNames ?? []), ...workerReadableNames(jobId, task.id)];
+  const isProducer = task.artifactExpectation === 'interactive-web';
+  // (code-change producers get the contained-code briefing above instead)
+  const verifier = isVerifierTask(j, task);
+  const checks = effectiveChecks(j, task);
+  const upstream = workerReadableNames(jobId, task.id).filter(n => !(task.producedFiles ?? []).includes(n) || task.repairOfTaskId);
+  const briefing: string[] = [];
+  if (upstream.length) {
+    briefing.push(`FILES ALREADY WRITTEN IN THIS JOB (read them with read_file before building on or checking them — do not guess their contents):\n${upstream.map(n => `- ${n}`).join('\n')}`);
+  }
+  if (j.codeJob) {
+    const rec = j.codeJob.change;
+    /* v6.8.8.5 Gate A (A1): the same description that makes this seat's files line and its tool list. */
+    briefing.push(jobWorkspace(j, role, scopedFiles(j, proj(), readable)).briefing!);
+    if (verifier && rec) {
+      briefing.push(`DETERMINISTIC RESULTS (LocAI): ${rec.checks.map(c => `${c.script}: ${c.ok ? 'passed' : 'failed'}`).join(', ') || 'none yet'}. Read the change with workspace_diff and the files with workspace_read, and check it against the ticket acceptance criteria.`);
+    }
+  }
+  if (isProducer || (task.repairOfTaskId && checks.some(c => c.kind === 'interactive-web'))) {
+    briefing.push([
+      'YOU PRODUCE THE INTERACTIVE WEB ARTIFACT (entry index.html). LocAI assembles it from the files above plus yours and checks it deterministically:',
+      '- every <script src> / stylesheet the entry references must exist in the Project;',
+      '- every element id the JavaScript looks up (getElementById / querySelector("#…")) must exist in the HTML;',
+      '- JavaScript must parse; no framework, npm, ES module imports or remote resources;',
+      '- load scripts with a classic <script src="…"> at the end of <body> (or with defer).',
+      'Read the existing files first, then write or edit what is needed so the pieces work together.',
+      /* v6.8.7.5 Gate 4/5 — the one page API and the EXACT locai.runtime.json text ("capabilities" included), from the
+         capability sheet. The text is built from the plan's host abilities for every job; an active benchmark's own
+         manifest wins for that benchmark. */
+      (() => { const m = benchmarkRuntimeRequirement(benchmarkForJob(j)).manifest; return hostSheet(j.hostAbilities, m ? canonicalManifestText(m as never) : usesHost(j.hostAbilities) ? manifestTextForAbilities(j.hostAbilities!) : undefined); })(),
+      checks.length ? `Declared checks: ${checks.map(describeCheck).join('; ')}.` : '',
+    ].filter(Boolean).join('\n'));
+  }
+  if (verifier) {
+    briefing.push([
+      'YOU ARE VERIFYING THE ARTIFACT. Read every artifact file listed above with read_file. Check it against the goal:',
+      'controls exist and are wired, element ids match between HTML and JavaScript, the behaviour the goal asks for is implemented, and nothing depends on remote resources.',
+      'Report concrete findings with file names, exact revision/hash and receipt links. Categorize as ARTIFACT_DEFECT, TEST_CONTRACT_DEFECT, ENVIRONMENT_LIMIT, UNVERIFIED or PASS. Do not rewrite the product or change the approved criteria. DOM labels do not establish canvas motion; unavailable execution remains UNVERIFIED. Model advice cannot supersede native checks.',
+      `APPROVED ACCEPTANCE: ${JSON.stringify(j.acceptanceContract??null)}\nHOST EVIDENCE (not a model assertion): ${JSON.stringify(j.acceptanceEvidence??[]).slice(0,24000)}`, 
+      'End your report with exactly one line: `VERDICT: PASS`, `VERDICT: CONCERNS` or `VERDICT: FAIL`.',
+    ].join('\n'));
+  }
+  if (task.resumeFromLedger) {
+    const ledgerTask = peekLedger(jobId)?.tasks[task.id];
+    if (ledgerTask) {
+      const { buildResumePacket } = await import('./buildCrew');
+      briefing.push(buildResumePacket(j, task, ledgerTask, {
+        repoLabel: j.codeJob?.staged?.label,
+        diffText: j.codeJob?.change?.diffText,
+      }));
+    }
+  }
+  if (task.revisionRequest) {
+    briefing.push(`OWNER REVISION REQUEST (the previous revision was sent back — address this):\n${task.revisionRequest}`);
+  }
+  if(j.acceptanceContract)briefing.push(`APPROVED SUCCESS CRITERIA AND FIXED VERIFIER INTERACTIONS:\n${JSON.stringify(j.acceptanceContract.criteria)}\nImplement the requested outcome, including these stable controls. Do not change success criteria or return a self-asserted pass flag. Exact failed criteria from previous revisions:\n${JSON.stringify(j.acceptanceEvidence?.filter(r=>r.status!=='PASS')??[])}`);
+  const system = `You are the ${role.name} in a small crew. ${role.brief}\n\nGoal of the job: ${j.goal}\n\n${filesIndex(j, proj(), role, readable)}\n\nProject instruction: ${proj()?.systemPrompt || '(none)'}\n\nWhen finished, end with a short report of what you did and anything the Lead should know.`;
+  const user = `YOUR TASK: ${task.title}\n${task.detail}`
+    + (briefing.length ? `\n\n${briefing.join('\n\n')}` : '')
+    /* v6.6.6.4 Gate I — an audio task's transcription is the writer's ONLY
+       source of notes, so it passes at a larger cap. */
+    + (deps_.length ? `\n\nResults of tasks this depends on:\n${deps_.map(d => `### ${d.title}\n${(d.result ?? '').slice(0, d.requiresAudio ? 12000 : 4000)}`).join('\n\n')}` : '')
+    /* v6.6.6.4 Gate I — an audio turn carries no file tools, so a proof-listen
+       task receives the CURRENT files its dependencies wrote, inline. */
+    + (task.requiresAudio === true ? await upstreamFilesForListener(j, deps_) : '');
+  return { system, user };
+}
+
+/** v6.8.8.5 Gate A (A1): the tools a seat's turn is offered for its files and workspace, as toolsForRole makes them. */
+export const workerToolsFor = (job: HubJob, role: HubRole) => toolsForRole(job, role) ?? [];
+
 /** Runs an approved plan: tasks whose dependencies are settled run in
  *  parallel, one at a time per role, up to settings.maxParallel. */
 export async function runJob(deps: HubEngineDeps, jobId: string): Promise<void> {
@@ -4230,72 +4335,10 @@ export async function runJob(deps: HubEngineDeps, jobId: string): Promise<void> 
       ...(task.repairOfTaskId ? (task.inputArtifactIds ?? []) : []),
     ])];
     patchJob(jobId, jj => ({ tasks: jj.tasks.map(t => t.id === task.id ? { ...t, inputArtifactIds } : t) }));
-    const readable = [...(task.repairFileNames ?? []), ...workerReadableNames(jobId, task.id)];
-    const isProducer = task.artifactExpectation === 'interactive-web';
-    // (code-change producers get the contained-code briefing above instead)
     const verifier = isVerifierTask(j, task);
     const checks = effectiveChecks(j, task);
-    const upstream = workerReadableNames(jobId, task.id).filter(n => !(task.producedFiles ?? []).includes(n) || task.repairOfTaskId);
-    const briefing: string[] = [];
-    if (upstream.length) {
-      briefing.push(`FILES ALREADY WRITTEN IN THIS JOB (read them with read_file before building on or checking them — do not guess their contents):\n${upstream.map(n => `- ${n}`).join('\n')}`);
-    }
-    if (j.codeJob) {
-      const rec = j.codeJob.change;
-      briefing.push(j.codeJob.mode === 'fix'
-        ? `CONTAINED CODE JOB. The repository is a FIXED COPY. Read with workspace_search (navigation only) and workspace_read (truth; required before changing a file). ${role.canWrite ? 'Change files only with workspace_edit / workspace_write.' : 'You are read-only.'} Never run installs or network commands.${j.codeJob.profile ? ` Approved verification profile: ${j.codeJob.profile.required.join(' → ')}.` : ''}`
-        : 'READ-ONLY REPOSITORY AUDIT. Read the fixed copy with workspace_search / workspace_read. Write findings with job_report_write. Nothing in the repository changes.');
-      if (verifier && rec) {
-        briefing.push(`DETERMINISTIC RESULTS (LocAI): ${rec.checks.map(c => `${c.script}: ${c.ok ? 'passed' : 'failed'}`).join(', ') || 'none yet'}. Read the change with workspace_diff and the files with workspace_read, and check it against the ticket acceptance criteria.`);
-      }
-    }
-    if (isProducer || (task.repairOfTaskId && checks.some(c => c.kind === 'interactive-web'))) {
-      briefing.push([
-        'YOU PRODUCE THE INTERACTIVE WEB ARTIFACT (entry index.html). LocAI assembles it from the files above plus yours and checks it deterministically:',
-        '- every <script src> / stylesheet the entry references must exist in the Project;',
-        '- every element id the JavaScript looks up (getElementById / querySelector("#…")) must exist in the HTML;',
-        '- JavaScript must parse; no framework, npm, ES module imports or remote resources;',
-        '- load scripts with a classic <script src="…"> at the end of <body> (or with defer).',
-        'Read the existing files first, then write or edit what is needed so the pieces work together.',
-        /* v6.8.7.5 Gate 4/5 — the one page API and the EXACT locai.runtime.json text ("capabilities" included), from the
-           capability sheet. The text is built from the plan's host abilities for every job; an active benchmark's own
-           manifest wins for that benchmark. */
-        (() => { const m = benchmarkRuntimeRequirement(benchmarkForJob(j)).manifest; return hostSheet(j.hostAbilities, m ? canonicalManifestText(m as never) : usesHost(j.hostAbilities) ? manifestTextForAbilities(j.hostAbilities!) : undefined); })(),
-        checks.length ? `Declared checks: ${checks.map(describeCheck).join('; ')}.` : '',
-      ].filter(Boolean).join('\n'));
-    }
-    if (verifier) {
-      briefing.push([
-        'YOU ARE VERIFYING THE ARTIFACT. Read every artifact file listed above with read_file. Check it against the goal:',
-        'controls exist and are wired, element ids match between HTML and JavaScript, the behaviour the goal asks for is implemented, and nothing depends on remote resources.',
-        'Report concrete findings with file names, exact revision/hash and receipt links. Categorize as ARTIFACT_DEFECT, TEST_CONTRACT_DEFECT, ENVIRONMENT_LIMIT, UNVERIFIED or PASS. Do not rewrite the product or change the approved criteria. DOM labels do not establish canvas motion; unavailable execution remains UNVERIFIED. Model advice cannot supersede native checks.',
-        `APPROVED ACCEPTANCE: ${JSON.stringify(j.acceptanceContract??null)}\nHOST EVIDENCE (not a model assertion): ${JSON.stringify(j.acceptanceEvidence??[]).slice(0,24000)}`, 
-        'End your report with exactly one line: `VERDICT: PASS`, `VERDICT: CONCERNS` or `VERDICT: FAIL`.',
-      ].join('\n'));
-    }
-    if (task.resumeFromLedger) {
-      const ledgerTask = peekLedger(jobId)?.tasks[task.id];
-      if (ledgerTask) {
-        const { buildResumePacket } = await import('./buildCrew');
-        briefing.push(buildResumePacket(j, task, ledgerTask, {
-          repoLabel: j.codeJob?.staged?.label,
-          diffText: j.codeJob?.change?.diffText,
-        }));
-      }
-    }
-    if (task.revisionRequest) {
-      briefing.push(`OWNER REVISION REQUEST (the previous revision was sent back — address this):\n${task.revisionRequest}`);
-    }
-    if(j.acceptanceContract)briefing.push(`APPROVED SUCCESS CRITERIA AND FIXED VERIFIER INTERACTIONS:\n${JSON.stringify(j.acceptanceContract.criteria)}\nImplement the requested outcome, including these stable controls. Do not change success criteria or return a self-asserted pass flag. Exact failed criteria from previous revisions:\n${JSON.stringify(j.acceptanceEvidence?.filter(r=>r.status!=='PASS')??[])}`);
-    const system = `You are the ${role.name} in a small crew. ${role.brief}\n\nGoal of the job: ${j.goal}\n\n${filesIndex(j, proj(), readable)}\n\nProject instruction: ${proj()?.systemPrompt || '(none)'}\n\nWhen finished, end with a short report of what you did and anything the Lead should know.`;
-    const user = `YOUR TASK: ${task.title}\n${task.detail}`
-      + (briefing.length ? `\n\n${briefing.join('\n\n')}` : '')
-      /* v6.6.6.4 Gate I — an audio task's transcription is the writer's ONLY
-         source of notes, so it passes at a larger cap. */
-      + (deps_.length ? `\n\nResults of tasks this depends on:\n${deps_.map(d => `### ${d.title}\n${(d.result ?? '').slice(0, d.requiresAudio ? 12000 : 4000)}`).join('\n\n')}` : '')
-      /* v6.6.6.4 Gate I — an audio turn carries no file tools, so a proof-listen
-         task receives the CURRENT files its dependencies wrote, inline. */
-      + (task.requiresAudio === true ? await upstreamFilesForListener(j, deps_) : '');
+    /* v6.8.8.5 Gate A (A1): the writer's turn, assembled in ONE place (workerTurnFor), so a test reads exactly what is sent. */
+    const { system, user } = await workerTurnFor(j, task, role);
     try {
       // Actual request allowance + broker wire reservation decide admission.
       publishActiveAttempt({
@@ -4310,6 +4353,14 @@ export async function runJob(deps: HubEngineDeps, jobId: string): Promise<void> 
       const replay = await recoverableOutput(jobId, task.id);
       if (replay) { emitHubEvent(jobId, 'recovery.verify-existing', { taskId: task.id, reason: `${replay.files} file(s) · no worker call · approved acceptance checks still apply` }); patchJob(jobId, { recoveredAt: Date.now() }); }
       const { text } = replay ? { text: replay.text } : await runHubWorkerTurn(deps, j, role, task, system, user, ctrl.signal, 'worker');
+      /* v6.8.8.5 Gate A (A4): a code job's writer turn is recorded as it ran: the tools offered, the grant, the staged commit
+         and the count of changed files, so a writer that changed nothing is seen as that, with what it had. */
+      if (!replay && j.codeJob && role.canWrite) {
+        const changed = await snapshotDiff(jobId).then(d => d.files.length).catch(() => -1);
+        const live = jobs.find(x => x.id === jobId) ?? j;
+        const record = { at: Date.now(), tools: workerToolsFor(live, role).map(t => t.name), grant: live.build?.grant?.branch ?? null, stagedCommit: live.build?.base?.head ?? null, changedFiles: changed };
+        patchJob(jobId, jj => ({ tasks: jj.tasks.map(t => t.id === task.id ? { ...t, writerTurns: [...(t.writerTurns ?? []), record].slice(-12) } : t) }));
+      }
       if (!String(text ?? '').trim()) {
         throw new Error('empty completion: the model returned no content');
       }
@@ -5738,6 +5789,11 @@ export async function runTaskChecks(jobId: string, taskId: string, signal?: Abor
       // v6.8.8.4 Gate C (C5): a repository job's acceptance reads its change (the diff), never the whole copy.
       const acceptanceSource=async()=>{if(!job.build)return containedAcceptanceSnapshot(jobId,signal);const d=await snapshotDiff(jobId);return {files:[] as Awaited<ReturnType<typeof containedAcceptanceSnapshot>>['files'],changes:d.files,diffText:d.diffText,fingerprint:d.hash} as unknown as Awaited<ReturnType<typeof containedAcceptanceSnapshot>>;};
       if(job.codeJob)try{source=await acceptanceSource();}catch(error){sourceBlocker=safeDiagnostic(error,800);}
+      /* v6.8.8.5 Gate A (A4): a repository job whose writer changed nothing has nothing to review: no paid checker turn. */
+      if(job.build&&source&&!((source as {changes?:unknown[]}).changes?.length))sourceBlocker=noChangeLine(jobs.find(j=>j.id===jobId)?.tasks.find(t=>t.id===taskId)?.result??'');
+      /* v6.8.8.5 Gate A (A4): nor when the candidate was not pushed (a refused push: no grant, a moved branch): nothing was
+         checked on the CI Mac, so the checker is not paid to read a change the CI never saw. */
+      else if(job.build&&isCiLaneJob(job)&&results.some(r=>r.kind==='script'&&r.target==='ci:push'&&!r.passed))sourceBlocker='The candidate was not pushed to the job branch, so the CI Mac checked nothing and the checker was not asked. Fix what stopped the push, then press Recheck.';
       const outputFiles=(job.codeJob?source?.files??[]:await outputFilesOf(jobId)).sort((a,b)=>a.name.localeCompare(b.name));
       const files=outputFiles.filter(f=>f.encoding!=='base64').map(f=>({name:f.name,text:f.text??''}));
       const artifactFingerprint=source?.fingerprint??await sha256Hex(JSON.stringify(await Promise.all(outputFiles.map(async f=>[f.name,await sha256Hex(fileBytes(f))]))))+(!files.length?await sha256Hex(job.codeJob?sourceBlocker??'Contained source unavailable':task.result??''):'');
@@ -5784,9 +5840,7 @@ export async function runTaskChecks(jobId: string, taskId: string, signal?: Abor
           if(!engine||!role)return all(()=>'Approved criterion reviewer is unavailable.');
           /* v6.8.8.4 session 5 (G2): on the CI lane the checker is told what ran on the CI Mac for this commit, check by check
              (passed, failed, not run, not applicable, or evidence missing), so it never reads a green workflow as "all checked". */
-          const ciNow=job.build?jobs.find(j=>j.id===jobId)?.build?.receipts.filter(r=>r.ci).at(-1):undefined;
-          const ci=ciNow?.ci?{commit:ciNow.sha,run:ciNow.ci.runId,verdict:ciVerdict({state:ciNow.ci.state as CiRun['state'],evidence:ciNow.ci.evidence,checks:ciNow.ci.checks}),...ciCoverage({evidence:ciNow.ci.evidence,evidenceCode:ciNow.ci.evidenceCode,checks:ciNow.ci.checks})}:undefined;
-          const content=JSON.stringify({files,...(job.codeJob?{changes:source?.changes,diff:source?.diffText}:{result:files.length?undefined:task.result}),...(ci?{ciOnTheCiMac:ci}:{})});
+          const content=checkerContentFor(jobs.find(j=>j.id===jobId)??job,task,files,source);
           if(content.length>128000)return all(()=>'Criterion review exceeds the bounded content envelope; revise/decompose the approved review.');
           return reviewCriteria({goal:contract.goal,criteria,content,run:async(system,user,maxOutputTokens)=>(await runHubWorkerTurn(engine,jobs.find(j=>j.id===jobId)!,{...role,tools:{},canWrite:false},null,system,user,signal??new AbortController().signal,'review',{sourceBlind:true,maxOutputTokens,economicTask:task})).text});
         }});
@@ -5804,6 +5858,15 @@ export async function runTaskChecks(jobId: string, taskId: string, signal?: Abor
     if (check.kind === 'code-profile' && isCiLaneJob(job)) {
       /* v6.8.8.4 Gate C (C4): a CI-lane job is never checked on this Mac. Its candidate is pushed to its branch as a
          work-in-progress checkpoint and Ty's sandbox CI run for that exact commit is the check (hubCiLane.ts). */
+      /* v6.8.8.5 Gate A (A4): the candidate is read back before any push. A writer that changed nothing is said as that,
+         quoting its last message, and nothing is pushed or checked (no "could not be pushed … Remote issue changed"). */
+      const before = await snapshotDiff(jobId);
+      if (!before.files.length) {
+        const last = jobs.find(j => j.id === jobId)?.tasks.find(t => t.id === taskId)?.result ?? '';
+        results.push({ kind: 'script', passed: false, target: CI_NO_CHANGE, detail: noChangeLine(last), inconclusive: 'unavailable' });
+        logJob(jobId, { kind: 'info', taskId, text: noChangeLine(last) });
+        continue;
+      }
       const ci = await ciVerifyCodeChange(jobId, `ci-${String(taskId).replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[^A-Za-z0-9]+/, '').slice(0, 40) || 'gate'}-a${task.attempts ?? 1}`, signal);
       const diff = await snapshotDiff(jobId);
       results.push({ kind: 'script', passed: ci.passed, target: ci.target, detail: ci.detail, ...(ci.inconclusive ? { inconclusive: ci.inconclusive } : {}) });
@@ -6190,7 +6253,7 @@ export function recordCiRun(jobId: string, run: CiRun): void {
   const verdict = ciVerdict(run), cov = ciCoverage(run);
   const receipt = { gate, at: Date.now(), passed: verdict === 'green', wip: true, applied: true, scripts: ['sandbox-ci'], checksPassed: cov.passed.length, checksFailed: verdict === 'red' ? Math.max(1, cov.failed.length) : 0, changed: job.codeJob?.change?.totals?.files ?? 0, publication: 'pushed', sha: run.sha,
     ci: { state: run.state, ...(run.runId ? { runId: run.runId } : {}), ...(run.url ? { url: run.url } : {}), ...(run.notRun !== undefined ? { notRun: run.notRun } : {}), ...(run.failed?.length ? { failed: run.failed } : {}),
-      ...(run.evidence ? { evidence: run.evidence } : {}), ...(run.evidenceCode ? { evidenceCode: run.evidenceCode } : {}), ...(run.checks?.length ? { checks: run.checks } : {}) } };
+      ...(run.evidence ? { evidence: run.evidence } : {}), ...(run.evidenceCode ? { evidenceCode: run.evidenceCode } : {}), ...(run.checks?.length ? { checks: run.checks } : {}), ...(run.required?.length ? { required: run.required } : {}) } };
   if (job.build.receipts.some(r => r.gate === gate && r.ci?.state === run.state && r.ci?.evidence === run.evidence)) return;
   patchJob(jobId, j => (j.build ? { build: { ...j.build, receipts: [...j.build.receipts.filter(r => r.gate !== gate), receipt], events: [...j.build.events, { at: Date.now(), kind: 'receipt' as const, gate, ok: receipt.passed, text: ciRunLine(run), ...(run.url ? { url: run.url } : {}) }].slice(-200) } } : {}));
 }

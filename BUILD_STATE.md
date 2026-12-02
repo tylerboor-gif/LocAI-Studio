@@ -1,8 +1,15 @@
-# v6.8.8.4 "Turn" closed, waiting for Ty's verification (NOT RELEASED)
+# v6.8.8.5 "Intake" in progress on claude/trusting-bardeen-2ywdhk (not merged, NOT RELEASED)
 
-v6.8.8.4 is merged to `main` at `bad3468c` (PR #120). It is still NOT RELEASED: Ty's verification list is in [CLOSEOUT](docs/build-contract/v6.8.8.4/CLOSEOUT.md); gate table: [BUILD_STATE](docs/build-contract/v6.8.8.4/BUILD_STATE.md). Milestone grid: grid run 46799722763: see the run. No builder merges. The next build is v6.8.8.5.
+Session 1 (Gate 0, Gate A) is built; stopped for Checkpoint 1 (Ty's steps are at the top of [RESUME](RESUME.md)). Plan: [PLAN](docs/build-contract/v6.8.8.5/PLAN.md). No builder merges.
 
-**Last closed build:** v6.8.8.4 "Turn" (above).
+| Gate | State |
+|---|---|
+| Gate 0 | done, green run 46903751670 ([GATE_0](docs/build-contract/v6.8.8.5/GATE_0.md)) |
+| Gate A | built, CI `<RUN>` on `<TIP>`, waiting for Checkpoint 1 ([GATE_A](docs/build-contract/v6.8.8.5/GATE_A.md)) |
+| Sessions 2, 3, 4 | not started |
+| Z (close) | not started |
+
+**Last closed build:** v6.8.8.4 "Turn".
 
 **Last merged build:** v6.8.8.4 "Turn", PR #120, `main` at `bad3468c`.
 

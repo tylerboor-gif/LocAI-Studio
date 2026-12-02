@@ -297,3 +297,55 @@ test('v6.8.8.5 G0 runModuleProbe: the probe-list definition reaches a module pro
   const r = await runModuleProbe({ module: 'x', timeoutSec: 5, simulation: 'ambient' }, {}, { load: async () => mod });
   assert.equal(r.code, 'ambient');
 });
+
+// v6.8.8.5 Gate A (A7): the model integration tests as their own named sandbox-ci step.
+test('v6.8.8.5 A7 ci-model-integration: integrationTestFiles reads the completeness test first, then each request-shape file once', async () => {
+  const { integrationTestFiles } = await import('./probes/ci-model-integration.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'locai-cimi-'));
+  try {
+    const { mkdirSync, writeFileSync } = await import('node:fs');
+    mkdirSync(join(dir, 'src/utils'), { recursive: true });
+    writeFileSync(join(dir, 'src/utils/modelIntegration.ts'), [
+      "export const REQUEST_SHAPE_TESTS: ReadonlyArray<{ file: string }> = [",
+      "  { file: 'tests/a/one.ts', provider: 'x', models: ['m1'] },",
+      "  { file: 'tests/a/one.ts', provider: 'y', models: ['m2'] },",
+      "  { file: 'tests/b/two.ts', provider: 'z', models: ['m3'] },",
+      "];",
+      "export const COMPLETENESS_TEST = 'tests/c/complete.ts';"].join('\n'));
+    assert.deepEqual(integrationTestFiles(dir), ['tests/c/complete.ts', 'tests/a/one.ts', 'tests/b/two.ts'], 'the completeness test first, a file shared by two entries once');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+  const real = integrationTestFiles(KIT_ROOT);
+  assert.equal(real[0], 'tests/exact-models/v6884-integration-gaps.ts');
+  assert.ok(real.length >= 2 && new Set(real).size === real.length);
+});
+
+test('v6.8.8.5 A7 ci-model-integration run: pass; a failing file names its first assertion; a missing file is INTEGRATION_TEST_MISSING', async () => {
+  const { run, integrationTestFiles } = await import('./probes/ci-model-integration.mjs');
+  const files = integrationTestFiles(KIT_ROOT);
+  const ran = [];
+  const ok = await run({ root: KIT_ROOT }, { runFile: async f => { ran.push(f); return { exitCode: 0, timedOut: false, output: '' }; } });
+  assert.equal(ok.status, 'pass'); assert.equal(ok.code, 'OK'); assert.deepEqual(ran, files, 'every file ran once, in order');
+  assert.deepEqual([ok.metrics.files, ok.metrics.passed, ok.metrics.failed, ok.metrics.missing], [files.length, files.length, 0, 0]);
+  const failing = await run({ root: KIT_ROOT }, { runFile: async f => f === files[1] ? { exitCode: 1, timedOut: false, output: 'PASS a\nFAIL v687.x.body — expected 2 got 3\nlast line' } : { exitCode: 0, output: '' } });
+  assert.equal(failing.status, 'fail'); assert.equal(failing.code, 'INTEGRATION_TESTS_FAILED'); assert.equal(failing.metrics.failed, 1); assert.equal(failing.metrics.passed, files.length - 1);
+  assert.equal(failing.detail.file1, files[1]); assert.match(failing.detail.file1Assertion, /^FAIL v687\.x\.body/); assert.equal(failing.detail.file1LastLine, 'last line');
+  /* A file the source names but the tree does not have: nothing is run for it, and it is not a pass. */
+  const dir = mkdtempSync(join(tmpdir(), 'locai-cimi-'));
+  try {
+    const { mkdirSync, writeFileSync } = await import('node:fs');
+    mkdirSync(join(dir, 'src/utils'), { recursive: true }); mkdirSync(join(dir, 'tests/a'), { recursive: true });
+    writeFileSync(join(dir, 'src/utils/modelIntegration.ts'), "export const REQUEST_SHAPE_TESTS = [\n  { file: 'tests/a/there.ts' },\n  { file: 'tests/a/gone.ts' },\n];\nexport const COMPLETENESS_TEST = 'tests/a/there.ts';");
+    writeFileSync(join(dir, 'tests/a/there.ts'), '');
+    const seen = [];
+    const missing = await run({ root: dir }, { runFile: async f => { seen.push(f); return { exitCode: 0, output: '' }; } });
+    assert.equal(missing.status, 'fail'); assert.equal(missing.code, 'INTEGRATION_TEST_MISSING'); assert.equal(missing.metrics.missing, 1);
+    assert.equal(missing.detail.file1, 'tests/a/gone.ts'); assert.deepEqual(seen, ['tests/a/there.ts'], 'the missing file was never run');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('v6.8.8.5 A7: the ci and sandbox-ci stages both list ci-model-integration, detail on', () => {
+  const { list } = loadProbeList(KIT_ROOT);
+  for (const stage of ['ci', 'sandbox-ci']) assert.ok(list.stages[stage].includes('ci-model-integration'), `${stage} runs ci-model-integration`);
+  assert.equal(list.probes['ci-model-integration'].detail, true);
+  assert.equal(list.probes['ci-model-integration'].module, 'scripts/probe/probes/ci-model-integration.mjs');
+});

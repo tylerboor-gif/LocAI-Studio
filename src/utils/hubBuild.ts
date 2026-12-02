@@ -27,7 +27,7 @@ import { executionEnvironmentSpec } from './executionEnvironment';
 import { loadPack, packCountLine, type Pack, type PackView } from './hubPacks';
 import { registryKeyFor } from './providerNames';
 import { defaultTextModel } from './modelDefaults';
-import { CI_LANE, CI_LANE_LABEL, ciRunLine, ciVerdict, type CiRun, type CiVerdict } from './hubCiLane';
+import { CI_LANE, CI_LANE_LABEL, ciRunLine, ciVerdict, requiredChecksFor, type CiRun, type CiVerdict } from './hubCiLane';
 
 export type { BuildTicketRef, BuildSheet, BuildReceipt, BuildEventKind, BuildEvent, HubBuildRecord } from './hubBuildThread';
 import type { BuildSheet, BuildReceipt, BuildEventKind, BuildEvent, HubBuildRecord } from './hubBuildThread';
@@ -41,11 +41,19 @@ export interface BaseRead { branch: string | null; detached: boolean; head: stri
   /** v6.8.8.4 Gate C (C2): the commit and branch the job's copy was made from (source.json), and counts of what in the folder is not part of it. */
   recorded?: { sha: string | null; branch: string | null; copyOf?: string }; leftOut?: { uncommitted: number; untracked: number; ignored: number } | null }
 export const readBase = (jobId: string) => githubPublisherAction<BaseRead>({ action: 'base', jobId });
-export interface BaseCheck { ok: boolean; branch: string | null; head: string; line: string }
+export interface BaseCheck { ok: boolean; branch: string | null; head: string; line: string; /** v6.8.8.5 Gate A (A5): the publisher's named reason when the read was refused (REFUSAL_REASONS), else absent. */ reason?: string }
+/** v6.8.8.5 Gate A (A5): why a read failed, as the sheet says it: the refusal's own sentence with its named reason. */
+export interface ReadProblem { sentence: string; reason?: string }
+export function readProblem(e: unknown): ReadProblem {
+  const reason = (e as { reason?: unknown })?.reason;
+  return { sentence: refusalSentence(e), ...(typeof reason === 'string' && reason ? { reason } : {}) };
+}
 /** May a draft PR be proposed against the staged copy's branch, and if not, what to do, in plain words. Pure. */
-export function baseCheck(recorded: HubBuildRecord['base'], now: BaseRead | null, problem?: string): BaseCheck {
+export function baseCheck(recorded: HubBuildRecord['base'], now: BaseRead | null, problem?: ReadProblem): BaseCheck {
   const short = (sha: string) => sha.slice(0, 7);
-  if (!now) return { ok: false, branch: recorded?.branch ?? null, head: recorded?.head ?? '', line: `LocAI could not read this job's branch or GitHub (${problem ?? 'no answer'}). Check the connection and press Go again.` };
+  /* v6.8.8.5 Gate A (A5): the reason is named, and the remedy is the refusal's own, not always "check the connection". */
+  if (!now) return { ok: false, branch: recorded?.branch ?? null, head: recorded?.head ?? '', ...(problem?.reason ? { reason: problem.reason } : {}),
+    line: problem ? `LocAI could not read this job's branch or GitHub${problem.reason ? ` (${problem.reason})` : ''}: ${problem.sentence.replace(/\.?$/, '.')}${problem.reason ? '' : ' Check the connection and press Go again.'}` : `LocAI could not read this job's branch or GitHub (no answer). Check the connection and press Go again.` };
   const no = (line: string): BaseCheck => ({ ok: false, branch: now.branch, head: now.head, line });
   if (recorded && recorded.head !== now.head) return no(`The folder this job was staged from has moved since (it was at ${short(recorded.head)}, it is at ${short(now.head)}). Start a new job so its copy matches.`);
   if (recorded?.branch && now.branch && recorded.branch !== now.branch) return no(`The folder this job was staged from is now on ${now.branch}; the copy was made on ${recorded.branch}. Switch back to ${recorded.branch}, or start a new job.`);
@@ -61,8 +69,8 @@ export function baseCheck(recorded: HubBuildRecord['base'], now: BaseRead | null
   return { ok: true, branch: now.branch, head: now.head, line: `The draft pull request will target ${now.branch}, the branch this job's copy was made from (at ${short(now.head)}; GitHub has the same commit).${built}` };
 }
 async function checkBase(jobId: string): Promise<BaseCheck> {
-  let now: BaseRead | null = null, problem: string | undefined;
-  try { now = await readBase(jobId); } catch (e) { problem = message(e); }
+  let now: BaseRead | null = null, problem: ReadProblem | undefined;
+  try { now = await readBase(jobId); } catch (e) { problem = readProblem(e); }
   const job = jobOf(jobId);
   /* Recorded when the copy is staged. If that read failed then, the first good read is recorded now. */
   if (now && job?.build && !job.build.base) patchJob(jobId, j => (j.build ? { build: { ...j.build, base: { at: Date.now(), branch: now!.branch, head: now!.head } } } : {}));
@@ -86,6 +94,8 @@ export const GRANT_HOURS = 8;
 export const REFUSAL_SENTENCE: Readonly<Record<string, string>> = Object.freeze({
   LOCAL_RUN_ACTIVE: 'A contained run is still going on this Mac. Wait for it to stop, then try again.',
   PUBLISHER_BUSY: 'The publisher was answering another request. Try again in a moment.',
+  /* v6.8.8.5 Gate A (A4) */
+  EMPTY_CANDIDATE: 'The candidate has no change from the commit the job was staged from, so there is nothing to push.',
   BASE_COPY_CHANGED: "This job's staged copy no longer matches what was staged. Start a new job so its copy is made again.",
   STAGED_COPY_NOT_COMMIT: "This job's copy is not exactly the commit it was staged from. Start a new job so the copy is made from the commit.",
   ALREADY_GRANTED: 'This job already has a publishing grant. Nothing new was granted.',
@@ -442,6 +452,8 @@ async function grantFor(jobId: string, job: HubJob, sheet: BuildSheet, baseHead:
       allowedPaths: sheet.allowedPaths, spendLimitUSD: sheet.spendLimitUsd, dependencyChanges: sheet.dependencyChanges, expiresAt,
       ...(ci ? { egress: 'github-source-only' } : { scripts: sheet.checks, egress: 'remote-provider-source', environmentId: sheet.environmentId }),
       contract: grantContract({ ...current, build: job.build }, planFp),
+      /* v6.8.8.5 Gate A (A7): the checks this kind of change requires on the CI Mac, bound to the grant. */
+      ...(ci ? { requiredChecks: requiredChecksFor(job) } : {}),
     });
     const branch = grant?.branch ?? grant?.authorization?.branch ?? jobBranchFor(jobId, issue);
     note(jobId, { kind: 'grant', text: `Publishing grant approved in the macOS dialog. ${ci ? 'Work-in-progress checkpoints for the CI Mac push' : 'Passed remote checks push'} to ${branch} only, until ${new Date(expiresAt).toLocaleTimeString()}.`, ok: true }, { grant: { at: Date.now(), branch, expiresAt } });
@@ -556,7 +568,7 @@ export async function recoverBuild(jobId: string): Promise<BuildRecovery> {
   /* The CI run for exactly the pushed commit: recorded when it has finished, like any other. */
   let verdict: CiVerdict | undefined;
   const known = jobOf(jobId)!.build!.receipts.filter(r => r.ci && r.sha === pushed).at(-1);
-  if (known?.ci) verdict = ciVerdict({ state: known.ci.state as CiRun['state'], evidence: known.ci.evidence, checks: known.ci.checks });
+  if (known?.ci) verdict = ciVerdict({ state: known.ci.state as CiRun['state'], evidence: known.ci.evidence, checks: known.ci.checks, required: known.ci.required });
   else {
     try {
       const run = await githubPublisherAction<CiRun>({ action: 'ci-run', jobId });

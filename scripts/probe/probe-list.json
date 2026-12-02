@@ -536,6 +536,14 @@
       "timeoutSec": 600,
       "detail": true
     },
+    "ci-model-integration": {
+      "title": "Model integration tests by name (the completeness test and every request-shape test): each failing file, first assertion, last line",
+      "kind": "module",
+      "module": "scripts/probe/probes/ci-model-integration.mjs",
+      "platform": "any",
+      "timeoutSec": 900,
+      "detail": true
+    },
     "ci-quick-lane": {
       "title": "Quick lane vs origin/main on this Mac: verdict, counts, escalations, each failing file's first assertion and last line",
       "kind": "module",
@@ -1119,6 +1127,7 @@
       "evals-package-build",
       "ci-swift-tests",
       "ci-preflight",
+      "ci-model-integration",
       "ci-native-bargein",
       "ci-native-ambient",
       "ci-native-voice-input",
@@ -1173,6 +1182,7 @@
       "evals-package-build",
       "ci-swift-tests",
       "ci-preflight",
+      "ci-model-integration",
       "ci-native-bargein",
       "ci-native-ambient",
       "ci-native-voice-input",

@@ -4,7 +4,7 @@ export const REPOSITORY = 'tylerboor-gif/LocAI-Studio';
 export const API_ROOT = `https://api.github.com/repos/${REPOSITORY}`;
 /** v6.8.8.4 Gate C (C1): the publisher's named refusals. 31 sites said one sentence ("Remote issue changed…"); each now
  *  carries one of these codes, which the page turns into a sentence that says what Ty can do (hubBuild.ts REFUSAL_SENTENCE). */
-export const REFUSAL_REASONS = Object.freeze(['LOCAL_RUN_ACTIVE', 'PUBLISHER_BUSY', 'BASE_COPY_CHANGED', 'STAGED_COPY_NOT_COMMIT', 'ALREADY_GRANTED',
+export const REFUSAL_REASONS = Object.freeze(['LOCAL_RUN_ACTIVE', 'PUBLISHER_BUSY', 'EMPTY_CANDIDATE', 'CI_REQUIRED_NOT_RUN', 'BASE_COPY_CHANGED', 'STAGED_COPY_NOT_COMMIT', 'ALREADY_GRANTED',
   'JOB_BRANCH_EXISTS', 'GRANT_EXPIRED', 'RECEIPT_MISMATCH', 'CHECKS_NOT_PASSED', 'NO_RECEIPT', 'GATE_REUSED', 'BRANCH_MOVED', 'CANDIDATE_MOVING',
   'GITHUB_OBJECT_MISMATCH', 'NOTHING_PUBLISHED', 'CANDIDATE_CHANGED_SINCE_PUSH', 'PR_READBACK_MISMATCH', 'PATH_OUTSIDE_ALLOWED',
   'DEPENDENCY_PATH_NEEDS_GRANT', 'EXECUTABLE_FILE', 'ORIGIN_NOT_LOCAI', 'OWNER_DECLINED', 'NO_GRANT', 'LANE_NOT_ALLOWED', 'SECRET_IN_CANDIDATE',

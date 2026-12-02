@@ -1,43 +1,66 @@
-# v6.8.8.4 "Turn" merged to main at bad3468c; Ty's verification still open (NOT RELEASED)
+# v6.8.8.5 "Intake": session 1 done (Gate 0, Gate A); stop for Checkpoint 1 (NOT RELEASED)
 
 ## Ty's steps
 
-Detail, minutes and private-cloud call counts (about 50 min, about 57 calls): [CLOSEOUT](docs/build-contract/v6.8.8.4/CLOSEOUT.md). Never type a SHA. If a step fails, stop and send the output.
+Detail, costs and times: [GATE_A](docs/build-contract/v6.8.8.5/GATE_A.md). No private-cloud calls. Paid: the two jobs only, $2 each. Never type a SHA. If a step fails, stop and send the export.
 
-1. Pull `main` in GitHub Desktop, run `npm install` (the lock changed), restart LocAI.
-2. Probes, each its own command, `npm run probe -- --stage X --sha $(git rev-parse HEAD)`: `turn-1` (about 6 private-cloud calls), `practice-1`, `memory-1`, `sleep-1`, `pcc-1` (about 10 private-cloud calls), `build-0`.
-3. The full check-up (about 41 private-cloud calls): routing at least 47 of 61; export it.
-4. One voice conversation with pauses; one typed.
-5. Hub > Squad > New models: on a model marked ready, the card and the "Integrate with the Hub" button's hover text say it cannot finish until v6.8.8.5. Do not press Start.
-6. Releases shows v6.8.8.4 with its label.
-7. Dispatch the milestone grid once, on the candidate SHA named in the PR ("LocAI milestone full grid (manual only, NOT release)", `AUTHORIZE_FULL_GRID`, runner `locai-sandbox`, VM on). If step 1 to 6 find a fault, the fix makes a new candidate and the grid runs on that one.
-8. Pull `main` (PR #120 is merged), quit LocAI, `npm install`, restart. Grid run 46799722763: see the run.
+0. Start the CI VM (runner `locai-sandbox`). Pull `claude/trusting-bardeen-2ywdhk` in GitHub Desktop, then:
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+1. The typo job from the Hub's one box: "LocAI's code" on; "Fix a typo in a code comment in src/utils/hubCost.ts"; Start ("Not ready to start: ..." means change the seat it names); the plan; Go opens the sheet (dialog 1); limit $2; reload during the CI wait and continue; the draft (dialog 2). Close the pull request and delete its branch on GitHub. At most $2.
+2. Only if step 1 reached the draft: Hub > Squad > New models > Gemini 4 Neon > "Integrate with the Hub" > Start ($2; $6 if run again). Merge its pull request into this branch (not `main`). Pull, then:
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+Send one message to Neon in Interact, then:
+
+```bash
+npm run probe -- --stage hub-build --sha $(git rev-parse HEAD)
+```
+
+3. For each job, pass or fail: Hub > the job > Export diagnostics > Export safe diagnostics.
+4. Note any lag or stutter while a job runs with the VM on.
 
 ## Status
 
-- Voice turn-taking works on Ty's Mac (12-01): turn-1 read 6 of 6 sentences, 0 echo turns answered, 1 interruption stopped in 2 ms, median first sound 2,087 ms.
-- build-1 passed on his Mac: staging from the commit, the publishing grant, the push, the sandbox check on the CI Mac and the draft pull request (#119, closed by Ty).
-- The first real Hub job (a typo fix) stopped at the writer: $0.05 spent, nothing pushed. The Hub's repository job is not finished; it is carried to v6.8.8.5. "Integrate with the Hub" cannot finish until then, and its own text says so.
-- Gemini 4 Neon was not integrated (its job was not run).
-- Merged to `main` at `bad3468c` (PR #120). Nothing here is verified on Ty's Mac beyond his results in CLOSEOUT.
+- Gate 0 green: run 46903751670 on d9bd3369. Quick lane 61 s. Preflight 625 tests. [GATE_0](docs/build-contract/v6.8.8.5/GATE_0.md).
+- Gate A: `<RUN>` on `<TIP>`. [GATE_A](docs/build-contract/v6.8.8.5/GATE_A.md). Built on Linux with tests; nothing verified on Ty's Mac.
+- v6.8.8.4 is merged to `main` at `bad3468c` and is the base.
+- `<NATIVE>` (the four native simulations ran as named checks on `<RUN>` because that push changed `scripts/tai-native/`; the builder confirms).
 
 ## Next
 
-v6.8.8.5. Its first gate is a test that runs the real job engine and the real writer tool loop against a scripted provider at the wire, in CI. Ty is not asked to try a Hub job again until it is green. Its carried list, starting with the typo job's three faults, is in [CLOSEOUT](docs/build-contract/v6.8.8.4/CLOSEOUT.md).
+Session 2 is written by the planner after Checkpoint 1: several models in one job, the three older paths retired. See [PLAN](docs/build-contract/v6.8.8.5/PLAN.md).
 
 ## Questions for Ty
 
-None open.
+Each has the builder's default. Detail in [GATE_A](docs/build-contract/v6.8.8.5/GATE_A.md).
 
-Answered (Ty, 12-02): the two session-5 claims were registered (`src/utils/bench/planIntent.ts`, the build-1 row in `docs/TEST_DISPOSITION.md`); preflight passes and the grid can run.
+- Q1. Keep the per-request Keychain read of the publisher token (seconds each), or hold it in memory for one action? Default: keep as is.
+- Q2. A checker FAIL or BLOCKED still opens a draft marked "Offered as a draft, not ready". Keep, or no draft? Default: keep.
+- Q3. Trim the Lead's web-page material on repository jobs in session 2? Default: yes.
 
-Housekeeping (this branch): the three old master docs moved to `archive/build-contracts-to-v6.8.8.4`; `docs/LocAI_CODEMAP.md` is the one orientation file; `AGENTS.md` and `docs/LocAI_START_HERE.md` are short pointers. Left on purpose: `src/pages/Releases.tsx` (v6.7-era release note, a shipped string) still names `LocAI_ARCHITECTURE`; changing it is a src/ behaviour edit, so it is carried to v6.8.8.5.
+## Carried
 
-`scripts/plan-evidence-retirement.py` (manual workflow `evidence-retirement-plan.yml`) did not run clean here: the container blocks its `gh release download` (GraphQL), and with the manifest fetched over REST it still stops at the exemption hash check for `src/utils/bench/report.ts`, the same on `main` at `bad3468c`. Not caused by this branch; carried to v6.8.8.5.
+- `src/pages/Releases.tsx` (v6.7-era release note, a shipped string) still names `LocAI_ARCHITECTURE`; changing it is a src/ behaviour edit.
+- `scripts/plan-evidence-retirement.py` (manual workflow `evidence-retirement-plan.yml`) did not run clean: the container blocks its `gh release download` (GraphQL), and with the manifest fetched over REST it still stops at the exemption hash check for `src/utils/bench/report.ts`, the same on `main` at `bad3468c`. Not caused by this branch.
 
 ## Continue here
 
-- Read `docs/HOUSE_RULES.md`, this file, then `docs/LocAI_CODEMAP.md` and `docs/build-contract/v6.8.8.4/CLOSEOUT.md`. Never read `src/utils/hub.ts` or `HubWorkspace.tsx` whole.
+- Read `docs/HOUSE_RULES.md`, this file, then `docs/LocAI_CODEMAP.md` and `docs/build-contract/v6.8.8.5/PLAN.md`. v6.8.8.5's folder is `docs/build-contract/v6.8.8.5/`; PLAN.md is the plan. Never read `src/utils/hub.ts` or `HubWorkspace.tsx` whole.
 - Before each push (rule 20): `npx tsc -b`, and the quick lane's own computed list for the diff (`scripts/quick-lane.mjs --base <last green>`), not a hand-picked set. Sandbox CI is the full check. Never run the full selection in the container.
 - Linux Swift trick: download a Swift 6.1 Linux toolchain into `/opt` to run the barge-in simulator (`LOCAI_SWIFTC`).
 - Ty pulls the branch in GitHub Desktop; never ask him to check out a commit. Probe commands use `$(git rev-parse HEAD)`, never a typed SHA.

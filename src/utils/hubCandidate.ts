@@ -54,7 +54,7 @@ export function candidateSummary(job: HubJob): CandidateSummary {
   const spend = { line: spendTruthLabel(truth), basis: `${BASIS[truth.kind] ?? truth.kind}; ${truth.receipts} recorded call${truth.receipts === 1 ? '' : 's'}` };
   const ready = ci.verdict === 'green' && review.verdict === 'passing';
   const why = [
-    ...(ci.verdict !== 'green' ? [ci.verdict === 'evidence-missing' ? 'what ran on the CI Mac is not known (its receipt could not be read)' : `CI is ${ci.verdict}`] : []),
+    ...(ci.verdict !== 'green' ? [ci.verdict === 'evidence-missing' ? 'what ran on the CI Mac is not known (its receipt could not be read)' : ci.verdict === 'incomplete' ? 'a check this change requires did not run and pass on the CI Mac' : `CI is ${ci.verdict}`] : []),
     ...(review.verdict === 'blocking' ? [`the checker found a blocking problem (${review.findings.filter(f => f.status === 'FAIL').map(f => f.id).join(', ')})`] : []),
     ...(review.verdict === 'missing' ? [review.findings.length ? `the checker's read is missing for ${review.findings.filter(f => f.status !== 'PASS').map(f => f.id).join(', ')}` : 'no checker read the change'] : []),
   ];

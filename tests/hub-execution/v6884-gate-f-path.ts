@@ -6,17 +6,13 @@
 // opens the Hub screen. $0: no provider, no GitHub, nothing leaves the machine. The path runs on a small repository (12 tracked files: staging
 // a 2,000-file repository costs seconds, and the path does not need it); one case holds the repository over the 2,000-entry cap and checks
 // the cap's rules there (the CI lane pushes only the change and Approves; a provider lane is refused), and prints how long the staging took.
-import { sandboxLog } from '../support/sandboxCi';
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { rmSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { publisherFixture, fixtures } from '../support/publisherFixture';
-import { status as healStatusOf, approveProfile, diff, tool, planMapFor, stage } from '../../scripts/heal/session.mjs';
+import { rmSync } from 'node:fs';
+import { fixtures } from '../support/publisherFixture';
 import { classifyRun } from '../../scripts/probe/probes/hub-build-run.mjs';
 import { classifyPr } from '../../scripts/probe/probes/hub-build-pr.mjs';
 import { setHealTransport } from '../../src/utils/healClient';
-import { setGitHubTransportForTests } from '../../src/utils/githubClient';
 import { ensureJobsLoaded, getJobs, setJobs, isJobBusy } from '../../src/utils/hub';
 import { ensureProjectsLoaded, setProjects } from '../../src/utils/projectStore';
 import { hubCommands } from '../../src/utils/hubCommands';
@@ -24,9 +20,9 @@ import { agreeSheet, chooseLane, draftPrOffer, loadSheetFacts, openSheet, sheetA
 import { grantTermsDiffer } from '../../src/utils/hubBuild';
 import { CI_LANE } from '../../src/utils/hubCiLane';
 import { buildRow } from '../../src/utils/hubProbeRows';
-import { integrationJob } from '../../src/utils/modelIntake';
-import { makeBrief, briefLines } from '../../src/utils/hubBrief';
-import { role, scriptedEngine, until } from '../support/fixtures';
+import type { integrationJob } from '../../src/utils/modelIntake';
+import { scriptedEngine, until } from '../support/fixtures';
+import { repositoryJobRig, startRepositoryJob, J, MODEL, WIRING, TASK, type CiMode } from '../support/repositoryJobRig';
 import { provesAsync as provesAsyncRaw, finishEvidenceSuite } from '../support/evidence';
 console.warn = () => {};
 /** provesAsync that prints the case's time, pass or fail. */
@@ -37,123 +33,25 @@ const provesAsync: typeof provesAsyncRaw = (async (meta: { id: string }, fn: () 
 }) as never;
 await ensureJobsLoaded(); await ensureProjectsLoaded(); setProjects([]); setJobs([]);
 
-const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } });
-const oldFetch = globalThis.fetch;
-const J = (id: string) => getJobs().find(j => j.id === id)!;
-const SETTINGS = { jobCeilingUsd: 5, reviewPolicy: 'off', compactAtEnd: false, maxRepairs: 0, allowUnknownSpend: true } as never;
-/* The Lead and the checker are on Google; the writer is on OpenAI: the checker is on a different provider from the writer. */
-const crew = () => [role('lead', 'gemini', 'gemini-3.5-flash', { kind: 'lead', canWrite: false, ceilingUsd: 3 }), role('builder', 'gpt', 'gpt-6-sol', { ceilingUsd: 3 })];
-const MODEL = { provider: 'gemini', model: 'gemini-4-unwired-fixture' };
-const WIRING = 'src/integrations/gemini-4-unwired-fixture.ts';
-const TASK = 'Wire in gemini-4-unwired-fixture';
-type CiMode = 'green' | 'red' | 'running';
-
-/** A repository of `files` tiny files per folder in three folders, committed on `baseline` and on the stand-in GitHub: 4 each is small, 670 each is just over the 2,000 cap. */
-function growRepository(f: ReturnType<typeof publisherFixture>, files: number) {
-  for (const dir of ['src/gen', 'docs/gen', 'data/gen']) { mkdirSync(join(f.root, dir), { recursive: true }); for (let i = 0; i < files; i++) writeFileSync(join(f.root, dir, `f${String(i).padStart(4, '0')}.txt`), `${dir} ${i}\n`); }
-  mkdirSync(join(f.root, 'src/integrations'), { recursive: true }); writeFileSync(join(f.root, 'src/integrations/README.md'), 'Integrations live here.\n');
-  f.git(f.root, ['add', 'src', 'docs', 'data']); f.git(f.root, ['commit', '-q', '-m', 'the repository at its real size']);
-  f.git(f.remote, ['fetch', '-q', f.root, '+refs/heads/baseline:refs/heads/baseline']);
-  const tracked = f.git(f.root, ['ls-files']).split('\n').filter(Boolean);
-  return { head: f.git(f.root, ['rev-parse', 'HEAD']), tracked };
-}
-
-/** Everything but the steps: the fixture, the transports, the scripted engine and the commands. */
-function rig(o: { ci: CiMode; size?: 'small' | 'over-cap'; dropReplyTo?: string } = { ci: 'green' }) {
-  const overCap = o.size === 'over-cap';
-  const timing = { growMs: 0, stageMs: 0, planMs: 0 };
-  const heal: Record<string, { n: number; ms: number; ok: number }> = {}, fetches: string[] = [];
-  const natives: string[] = [], actions: string[] = [], authorizeBodies: Record<string, unknown>[] = [], ciReads: string[] = [];
-  const f = publisherFixture({ production: true, native: (async (review: { kind?: string }) => { natives.push(String(review?.kind ?? 'grant')); }) as never });
-  const grown = Date.now();
-  const repo = growRepository(f, overCap ? 670 : 4); timing.growMs = Date.now() - grown;
-  const state = { ci: o.ci as CiMode, pushedSha: null as string | null }; let dropped = false;
-  const swap = (b: Record<string, unknown>) => ({ ...b, ...(b.jobId ? { jobId: f.ws.jobId } : {}) });
-  setGitHubTransportForTests((async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input);
-    if (url.endsWith('/session')) return json({ ok: true, value: { capability: 'fixture-capability', expiresAt: Date.now() + 60000 } });
-    const b = swap(JSON.parse(String(init?.body))); actions.push(String(b.action));
-    if (b.action === 'authorize') authorizeBodies.push(b);
-    try {
-      /* The CI run: the stand-in GitHub's Actions list holds one run for exactly the pushed commit, in the state under test; the publisher's own ci-run read (and, later, its draft check) reads it. */
-      if (b.action === 'ci-run') {
-        ciReads.push(state.ci);
-        const done = state.ci !== 'running';
-        f.actions.runs.length = 0; if (state.pushedSha) f.actions.runs.push({ id: 11, head_sha: state.pushedSha, status: done ? 'completed' : 'in_progress', conclusion: done ? (state.ci === 'green' ? 'success' : 'failure') : null, created_at: '2026-11-30T10:00:00Z' });
-        /* v6.8.8.4 session 5 (G2): a finished green run's sandbox-ci job printed its receipt for the pushed commit (7 passed, 2 not run) to its log; a red one has no readable log. */
-        f.actions.jobs['11'] = [{ id: 1101, name: 'sandbox-ci', conclusion: state.ci === 'red' ? 'failure' : 'success', steps: [{ name: 'Typecheck', conclusion: state.ci === 'red' ? 'failure' : 'success' }, { name: 'Unit tests', conclusion: state.ci === 'red' ? 'skipped' : 'success' }] }];
-        if (state.ci === 'green' && state.pushedSha) f.actions.logs['1101'] = sandboxLog(state.pushedSha); else delete f.actions.logs['1101'];
-      }
-      const value = await f.publisher.handle(b) as { sha?: string };
-      if (b.action === 'checkpoint') state.pushedSha = value.sha ?? null;
-      /* G1 (a): the publisher did the work (the grant is on disk, the dialog ran once) and the reply never reached the page: a transport failure, no refusal reason. */
-      if (o.dropReplyTo === b.action && !dropped) { dropped = true; return json({ ok: false, error: 'service unavailable', code: 'offline' }, 503); }
-      return json({ ok: true, value });
-    } catch (e: any) { return json({ ok: false, error: String(e?.message ?? e), code: e?.code ?? 'refused', ...(e?.reason ? { reason: e.reason } : {}) }, 400); }
-  }) as typeof fetch);
-  const stageBodies: Record<string, unknown>[] = [];
-  const healInner = async (path: string, init?: RequestInit) => {
-    if (path === 'stage') { const body = JSON.parse(String(init?.body)); stageBodies.push(body); const t0 = Date.now(); const r = stage(f.ws, { kind: 'root', path: f.root, rootId: 'fixture', label: 'fixture' }, { replace: true, repository: body.repository === true }) as { ok: boolean }; timing.stageMs += Date.now() - t0; if (!r.ok) return { ok: true, body: r }; const st = healStatusOf(f.ws); return { ok: true, body: { ok: true, files: st.source.files, baseFingerprint: st.source.baseFingerprint } }; }
-    if (path.startsWith('status')) return { ok: true, body: healStatusOf(f.ws) };
-    if (path === 'profile') { const p = JSON.parse(String(init?.body)); return { ok: true, body: approveProfile(f.ws, { required: p.required, advisory: p.advisory, networkPolicy: 'offline' }) }; }
-    if (path.startsWith('diff?')) return { ok: true, body: diff(f.ws) };
-    if (path === 'plan-map') return { ok: true, body: planMapFor(f.ws, { candidates: JSON.parse(String(init?.body)).candidates, text: JSON.parse(String(init?.body)).text }) };
-    if (path === 'tool') { const p = JSON.parse(String(init?.body)); return { ok: true, body: await tool(f.ws, p.name, p.args, { canWrite: p.canWrite, taskId: p.taskId, signal: init?.signal }) }; }
-    return { ok: false, body: { ok: false, error: `not in this fixture: ${path}` } };
-  };
-  /* Every heal transport call is recorded: its path's first word, how long it took and whether it returned ok. */
-  setHealTransport(async (path, init) => {
-    const word = String(path).split(/[?/\s]/)[0] || '(empty)'; const t0 = Date.now(); let ok = false;
-    try { const res = await healInner(path, init); ok = !!res.ok; return res; }
-    finally { const h = heal[word] ?? (heal[word] = { n: 0, ms: 0, ok: 0 }); h.n++; h.ms += Date.now() - t0; if (ok) h.ok++; }
-  });
-  /* The pack as the launcher reads it: every tracked file, so it is over the 2,000-entry cap as Ty's 2,086 was when the rig is 'over-cap', and under it when 'small'. */
-  const entries = repo.tracked.map((path, i) => ({ path, bytes: 12, hash: `h${i}`, purpose: null }));
-  const folders = ['', 'docs', 'src', 'data'].map(p => { const own = entries.filter(e => (p ? e.path.startsWith(p + '/') : !e.path.includes('/'))).length; return { path: p, entries: own, bytes: own * 12, total: own, ticked: true, partial: false }; });
-  const pack = { schema: 1, kind: 'whole', touches: [], tests: [], entries, files: entries.length, count: entries.length + 4, bytes: entries.length * 12, cap: { maxEntries: 2000, maxTotalBytes: 50_000_000, maxFileBytes: 5_000_000 }, overCap, whole: { entries: entries.length, bytes: entries.length * 12 }, folders, excluded: [] };
-  globalThis.fetch = (async (input: RequestInfo | URL) => { fetches.push(String(input).split('?')[0].slice(0, 60)); return String(input).startsWith('/launcher/heal/pack') ? json({ ok: true, choice: null, pack }) : (() => { throw new Error(`Network forbidden: ${String(input)}`); })(); }) as typeof fetch;
-  /* The brief of "Integrate with the Hub", and the plan the Lead's scripted turn returns: one task that makes the integration, covering every acceptance line. */
-  const brief = integrationJob(MODEL);
-  const plan = { tasks: [{ title: TASK, detail: `Add ${WIRING} naming the model, as the integration brief says.`, role: 'builder', dependsOn: [] }],
-    acceptanceCriteria: [{ id: 'AC-1', statement: 'The model is wired in.', evidenceKind: 'content', verification: 'Read the diff.', required: true, mechanism: 'reviewer', covers: briefLines(makeBrief(brief.ask, brief.acceptance)).map((_, i) => i + 1) }] };
-  const engine = scriptedEngine({ plan, tasks: { [TASK]: async t => {
-    await t('workspace_read', { path: 'src/integrations/README.md' });
-    const r = await t('workspace_write', { path: WIRING, content: `// ${MODEL.model}: the fixture's stand-in for the real wiring.\nexport const FIXTURE_MODEL_ID = '${MODEL.model}';\n` });
-    return `Wired in the model. ${String(r).slice(0, 40)}`; } } });
-  const commands = hubCommands(engine.deps);
-  let jobId = '';
-  const cleanup = async () => {
-    if (jobId) { commands.stop(jobId); await until(() => !isJobBusy(jobId), 'the job stopped', 15000).catch(() => undefined); await new Promise(r => setTimeout(r, 100)); }
-    setHealTransport(null); setGitHubTransportForTests(null); globalThis.fetch = oldFetch;
-  };
-  return { f, repo, overCap, timing, heal, fetches, state, natives, actions, authorizeBodies, ciReads, stageBodies, pack, brief, engine, commands, cleanup, get jobId() { return jobId; }, set jobId(v: string) { jobId = v; } };
-}
 type Rig = ReturnType<typeof rig>;
+/** F1's rig: "Integrate with the Hub" on the shared repository-job rig, its engine the scripted Lead and a writer that makes the fixture model's integration. */
+function rig(o: { ci: CiMode; size?: 'small' | 'over-cap'; dropReplyTo?: string } = { ci: 'green' }) {
+  return repositoryJobRig({ ...o, mode: 'integrate', engine: ({ plan, taskTitle, file }) => scriptedEngine({ plan, tasks: { [taskTitle]: async t => {
+    await t('workspace_read', { path: 'src/integrations/README.md' });
+    const r = await t('workspace_write', { path: file, content: `// ${MODEL.model}: the fixture's stand-in for the real wiring.\nexport const FIXTURE_MODEL_ID = '${MODEL.model}';\n` });
+    return `Wired in the model. ${String(r).slice(0, 40)}`; } } }) });
+}
 
 /** Steps 1-3: the brief, the start, the plan, the sheet at its real size, Approve on the CI lane, the grant. Returns the job's id. */
 async function begin(r: Rig): Promise<string> {
-  const { commands, f, brief, pack } = r;
+  const { commands, f, pack } = r;
+  const brief = r.brief as ReturnType<typeof integrationJob>;
   /* 1. "Integrate with the Hub": the model's brief (ask, acceptance lines from its gaps, the brief file, target, integrates) starts a repository job. */
   assert.equal(brief.target, 'locai'); assert.deepEqual(brief.integrates, MODEL); assert.ok(brief.acceptance.length > 0, 'acceptance lines from the model\'s gaps');
   assert.match(brief.ask, /gemini-4-unwired-fixture/); assert.equal(brief.files?.length, 1, 'the brief file'); assert.equal(brief.files![0].name, 'wire-in-gemini-4-unwired-fixture.md');
-  const startedAt = Date.now();
-  const started = commands.start({ ask: brief.ask, acceptance: brief.acceptance, repository: { rootId: 'fixture' }, integrates: brief.integrates, files: brief.files as never, settings: SETTINGS, roles: crew() });
-  assert.equal(started.ok, true, started.reason); assert.equal(started.planning, true);
-  const id = r.jobId = started.jobId!;
+  const id = await startRepositoryJob(r); /* the start (with the brief's files and `integrates`) and the wait for the plan are the shared rig's */
   assert.deepEqual(J(id).build?.integrates, MODEL, 'the job records the model it wires in'); assert.equal(J(id).build?.ticket.number, 0, 'no ticket');
   assert.equal(J(id).codeJob?.mode, 'fix');
-  const landed = await new Promise<boolean>(res => { const tick = () => { if (J(id).status === 'planned' || !!J(id).planFailure) return res(true); if (Date.now() - startedAt > 30000) return res(false); setTimeout(tick, 25); }; tick(); });
-  r.timing.planMs = Date.now() - startedAt;
-  if (!landed) {
-    const j = J(id), ev = j.build?.events.at(-1)?.text ?? 'none';
-    const healS = Object.entries(r.heal).map(([k, h]) => `${k}:${h.ok === h.n ? h.n : `${h.ok}/${h.n}`}/${h.ms}ms`).join(',') || 'none';
-    const gh = r.actions.length, fp = [...new Set(r.fetches)].join('|');
-    const evText = String(ev), refused = /could not be staged: ([\s\S]*)$/.exec(evText);
-    const rest = `status=${j.status}; planFailure=${j.planFailure ? String(j.planFailure).slice(0, 40) : 'none'}; heal=${healS}; fetch=${r.fetches.length}`;
-    const head = refused ? `plan not landed in 30 s: stage refused: ${refused[1]}; ${rest}; events=${evText.slice(0, 300)}` : `plan not landed in 30 s: ${rest}; events=${evText.slice(0, 300)}`;
-    console.log(`TIMING v6884-gate-f-path plan-wait: ${head}; gh=${gh}; fetchPaths=${fp}`.slice(0, 900));
-    throw new Error(head);
-  }
   assert.equal(J(id).status, 'planned', JSON.stringify({ failure: J(id).planFailure, events: J(id).build?.events.map(e => e.text) }));
   assert.equal(r.stageBodies[0].repository, true, 'staged from the commit as a repository job');
 
@@ -222,8 +120,8 @@ async function path(r: Rig, id: string) {
   /* 5. A CI result read for exactly that commit. */
   assert.ok(r.actions.indexOf('checkpoint') >= 0 && r.actions.indexOf('ci-run') > r.actions.indexOf('checkpoint'), 'the push comes first, then the run is read');
   assert.equal(receipt.ci?.state, 'green'); assert.equal(receipt.sha, state.pushedSha, 'the CI result is for the pushed commit');
-  assert.deepEqual([receipt.ci?.evidence, receipt.ci?.checks?.length, receipt.checksPassed], ['receipt', 9, 7], 'the receipt names what ran, from the run\'s sandbox receipt (v6.8.8.4 session 5, G2)');
-  assert.match(J(id).build!.events.filter(e => e.kind === 'receipt').at(-1)!.text, /^Sandbox CI green for [0-9a-f]{10}: 7 passed, 2 not run: evals-package-build \(NEEDS_FULL_XCODE\), ci-quick-lane \(ESCALATED\)\.$/, 'the CI line names the checks');
+  assert.deepEqual([receipt.ci?.evidence, receipt.ci?.checks?.length, receipt.checksPassed], ['receipt', 11, 9], 'the receipt names what ran, from the run\'s sandbox receipt (v6.8.8.4 session 5, G2)');
+  assert.match(J(id).build!.events.filter(e => e.kind === 'receipt').at(-1)!.text, /^Sandbox CI green for [0-9a-f]{10}: 9 passed .*, 1 ran with an escalation: ci-quick-lane \(385 files ran and passed, none deferred; ESCALATED.*\), 1 not run: evals-package-build \(NEEDS_FULL_XCODE\)\.$/, 'the CI line names the checks');
   /* 6. The checker's read: the scripted engine's review turn, on a different provider from the writer. */
   const reviews = r.engine.calls.filter(c => c.kind === 'criterion-review'), edits = r.engine.calls.filter(c => c.kind === 'task');
   assert.ok(reviews.length >= 1, 'the checker read the diff');

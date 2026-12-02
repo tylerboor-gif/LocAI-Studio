@@ -131,7 +131,9 @@ export function leadSheet(job: Pick<HubJob, 'roles' | 'settings' | 'codeJob'> & 
   /* v6.8.8.4 Gate C (C5): the Lead is told a repository job exists, how it is checked, and what its criteria may use. */
   const repository = job.build ? [
     'THIS IS A REPOSITORY JOB: a change to a code repository (its last commit), made in a contained copy with the file tools.',
-    '  It is checked in one of two lanes, chosen by the owner on the consent sheet: "Checked on your CI Mac" (the default; the candidate is pushed to the job\'s branch and the owner\'s sandbox CI runs on that exact commit) or a provider sandbox. Nothing of it runs on the owner\'s Mac.',
+    '  It is checked in one of two lanes, chosen by the owner on the consent sheet: "Checked on your CI Mac" (the default; the candidate is pushed to the job\'s branch and the owner\'s sandbox CI runs on that exact commit) or a provider sandbox. Nothing of it runs on the Mac LocAI runs on (the CI Mac is a separate machine).',
+    /* v6.8.8.5 Gate A (A1): the writer on the CI Mac lane has no check to run; the Lead was offered script checks anyway. */
+    '  The writer runs no checks: do not plan a task that runs tests, a build or a script. The CI run on the pushed commit is the check.',
     '  Its proof is three things: the CI result for the commit, a checker on a different provider reading the diff, and the owner\'s review of the draft pull request.',
     '  Its success criteria use mechanism "reviewer" or "owner" ONLY. "host-script" is for web pages and is never used here; there is no finished page to click.',
   ] : [];

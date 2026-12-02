@@ -25,6 +25,8 @@ import { waitingOnOwner } from './hubThread';
 import { repairRootId, repairCeiling } from './hubRepair';
 import { isCodeChangeProducer, reviewPolicyOf } from './hubLifecycle';
 import { fmtUsd } from './hubCost';
+import { CI_NO_CHANGE } from './hubCiLane';
+import { COPY_WRITE_TOOLS } from './hubJobWorkspace';
 import { jobSpendTruth, spendTruthLabel } from './hubSpendTruth';
 import { spendingAuthority } from './fullSendAuthority';
 import { showsStages } from './hubSize';
@@ -62,16 +64,23 @@ export function verificationDecision(job: HubJob, opts: { busy?: boolean } = {})
   const repairs = job.tasks.filter(x => x.id !== root && repairRootId(x) === root).length;
   const maxRepairs = repairCeiling(t, job.settings.maxRepairs);
   const after = repairs ? ` after ${plural(repairs, 'repair')}` : '';
-  const sentence = checks.length === 0 ? `The checks did not run${after}`
+  /* v6.8.8.5 Gate A (A4): a writer that changed nothing is said as that. Nothing was pushed, so there is nothing to recheck;
+     sending it back is the next step, and only when its last turn had a tool that changes the copy (no repair call is spent
+     while the tool it needs is unavailable). */
+  const noChange = checks.some(c => c.target === CI_NO_CHANGE);
+  const lastTurn = t.writerTurns?.at(-1);
+  const toolMissing = noChange && lastTurn && !lastTurn.tools.some(n => (COPY_WRITE_TOOLS as readonly string[]).includes(n))
+    ? `The writer was not offered a tool that changes the copy (it had ${lastTurn.tools.join(', ') || 'none'}), so a repair would end the same way. Revise the plan or the crew.` : undefined;
+  const sentence = noChange ? `The writer made no change${after}` : checks.length === 0 ? `The checks did not run${after}`
     : failed ? `${failed} of ${plural(checks.length, 'check')} failed${after}`
       : `${notRun} of ${plural(checks.length, 'check')} could not run${after}`;
   const rootTask = job.tasks.find(x => x.id === root);
   const est = t.estimateUsd ?? rootTask?.estimateUsd;
-  const repairReason = opts.busy ? 'The job is still working.'
+  const repairReason = opts.busy ? 'The job is still working.' : toolMissing ? toolMissing
     : repairs >= maxRepairs ? `The repair limit is reached (${repairs} of ${maxRepairs}). Revise the plan, or raise the repair limit in Job settings.`
       : undefined;
   const code = isCodeChangeProducer(job, t);
-  const recheck = recheckOffer(job, t.id, opts);
+  const recheck = noChange ? null : recheckOffer(job, t.id, opts);
   return {
     taskId: t.id, failed, notRun, total: checks.length, repairs, maxRepairs, sentence,
     repair: { enabled: !repairReason, reason: repairReason, estimate: typeof est === 'number' && est > 0 ? `est ${fmtUsd(est)}` : 'estimate pending' },

@@ -162,5 +162,6 @@ Linux CI can't build Swift helpers, launch the native apps or see notification b
 | Quick lane | `scripts/quick-lane.mjs`, `scripts/quick-lane-data.json`, workflow `lightweight-qualification.yml` |
 | Repository hygiene check | `scripts/check-no-artifacts.mjs`, `scripts/artifact-guard-allowlist.json` |
 | Test files | `tests/<suite>/` (shared helpers in `tests/support/`) |
+| Repository-job rig (box or Integrate; scripted or real engine; stubbed provider fetch) | `tests/support/repositoryJobRig.ts`; real-engine wire test `tests/hub-execution/v6885-gate-a-wire.ts` |
 | Disposition and tier of every test file | `docs/TEST_DISPOSITION.md` |
 | Probe kit (owner Mac) | `scripts/probe/`, `docs/PROBE_KIT.md` |
