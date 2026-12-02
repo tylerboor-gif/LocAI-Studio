@@ -261,7 +261,7 @@ export async function collectReferenceDataUris(
  *  — five near-identical private copies already exist across the codebase
  *  (archiveExport.ts, comfy.ts, download.ts, gemini.ts x2) and merging them is
  *  a real refactor with its own blast radius, out of scope for this feature.
- *  Earmarked in LocAI_ARCHITECTURE.md rather than done as a drive-by. */
+ *  Earmarked in the archived architecture notes rather than done as a drive-by. */
 function dataUriToFile(uri: string, filename: string): File {
   const [head, b64] = uri.split(',');
   const mime = /data:([^;]+)/.exec(head)?.[1] ?? 'image/jpeg';

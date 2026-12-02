@@ -3,7 +3,7 @@
 
    This file is the amendment to C11a.7. That contract used to read "panes may
    be a few percent translucent; they may not become glass", and it was right to
-   until now: `LocAI_ARCHITECTURE.md`'s pane-coverage note said crossing the line
+   until now: the archived architecture notes' pane-coverage note said crossing the line
    needed its own build, its own mockups and explicit sign-off. This is that
    build, and the contract is rewritten from AN OPACITY CEILING TO A LEGIBILITY
    FLOOR — which is what it was always trying to protect. A pane may be as

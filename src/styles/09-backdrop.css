@@ -11,7 +11,8 @@
 
    Everything animated is transform or gradient position. No blur is animated
    and no `backdrop-filter` is introduced — that budget stays spent on the two
-   composers, per the performance rules in LocAI_ARCHITECTURE.md.
+   composers, per the performance rules in the archived architecture notes
+   (branch archive/build-contracts-to-v6.8.8.4).
    ────────────────────────────────────────────────────────────────────────── */
 
 .app-backdrop {
@@ -190,8 +191,8 @@
    essentially opaque (a 6–8% wash under body copy is imperceptible for
    contrast but plenty for the bloom to register), and nothing gains a
    `backdrop-filter`. This is "let the light land on the panes", not
-   "make everything glass" — see the coverage note in LocAI_ARCHITECTURE.md
-   for where a real glass redesign would have to start. */
+   "make everything glass" — see the pane-coverage note in the archived
+   architecture notes (archive/build-contracts-to-v6.8.8.4) for where a real glass redesign would have to start. */
 .card {
   background: color-mix(in srgb, var(--bg2) 92%, transparent);
 }
