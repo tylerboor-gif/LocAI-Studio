@@ -627,6 +627,7 @@ export const RELEASE_MANIFESTS: ReleaseManifest[] = [
     newRegressions: [
       ...V6861_REGRESSIONS, ...V6862_REGRESSIONS, ...V6863_REGRESSIONS,
       ...V6864_REGRESSIONS, ...V6865_REGRESSIONS, ...V6866_REGRESSIONS, ...V6871_REGRESSIONS, ...V6873_REGRESSIONS, ...V6874_REGRESSIONS, ...V6875_REGRESSIONS, ...V688_REGRESSIONS,
+      'tests/provider-wire/gemini-neon-request.ts',
       'tests/mounted-ui/v687-desk-gestures.tsx',
       'tests/live-session/v687-hands-pilot.ts',
       'tests/live-session/v687-window-observation.ts',

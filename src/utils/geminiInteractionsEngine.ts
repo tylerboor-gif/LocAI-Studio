@@ -287,7 +287,11 @@ export function buildInteractionsBody(req: InteractionsRequest, decision: Gemini
      not list for this exact model, or a sampling parameter it has removed, never reaches the wire. */
   const gen = resolveGeminiGeneration(req.model, { effort: g.thinkingLevel, temperature: g.temperature, topP: g.topP });
   if (gen.thinkingLevel) cfg.thinking_level = gen.thinkingLevel;
-  else if (geminiExact(req.model)) cfg.thinking_level = geminiExact(req.model)!.defaultThinking;
+  else {
+    const defaultThinking = geminiExact(req.model)?.defaultThinking;
+    // An unconfirmed exact-model default is an omission, never a wire value.
+    if (defaultThinking && defaultThinking !== 'unknown') cfg.thinking_level = defaultThinking;
+  }
   if (g.thinkingSummaries) cfg.thinking_summaries = 'auto';
   if (gen.temperature !== undefined) cfg.temperature = gen.temperature;
   if (gen.topP !== undefined) cfg.top_p = gen.topP;

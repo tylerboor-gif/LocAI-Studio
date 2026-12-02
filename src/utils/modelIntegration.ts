@@ -56,6 +56,7 @@ export const REQUEST_SHAPE_TESTS: ReadonlyArray<{ file: string; provider: Provid
   { file: 'tests/exact-models/v687-fable52-terra-contracts.ts', provider: 'anthropic', models: ['claude-fable-5-2'] },
   { file: 'tests/exact-models/v687-fable52-terra-contracts.ts', provider: 'openai', models: ['gpt-6.1-terra'] },
   { file: 'tests/provider-wire/v6872-gemini-carbon-hydrogen.ts', provider: 'gemini', models: ['gemini-4-carbon', 'gemini-4-hydrogen'] },
+  { file: 'tests/provider-wire/gemini-neon-request.ts', provider: 'gemini', models: ['gemini-4-neon'] },
   { file: 'tests/provider-wire/gemini-argon-contract.ts', provider: 'gemini', models: ['gemini-4-argon'] },
 ];
 export type RequestShapeTests = typeof REQUEST_SHAPE_TESTS;
