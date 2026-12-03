@@ -4,6 +4,8 @@
 
 Detail: [GATE_0_S3](docs/build-contract/v6.8.8.5/GATE_0_S3.md). If a step fails, stop and send it. Never type a SHA.
 
+The pull also brings Gate U (the job's sticky row on one line, a stop's sentence in its "Needs you" pill), whose own CI run starts with it; Gate 0's steps do not depend on it.
+
 1. Start the CI VM (runner `locai-sandbox`). Pull `claude/trusting-bardeen-2ywdhk` in GitHub Desktop. Quit LocAI and start it again. No `npm install`: `package.json` and `package-lock.json` did not change in this push. $0.
 
 ```bash
@@ -27,7 +29,7 @@ Session 2's Checkpoint 2 steps (the two-model job and the rest) are in [GATE_B](
 
 ## Status
 
-- Gate 0 (session 3): pushed `46997b6c`; its CI run 47148307421 failed only on a full CI Mac disk (fixed in `e3260b4b`), then run 47150934677 failed 10 files on a real bug (the Web Lock was taken per lease, so a page refused itself; Node 24 on the CI Mac has Web Locks, this container's Node 22 does not), fixed in `ce79d42a` + `98e93559` and proved by focus runs 47158183143 and 47161713196 (12/12, typecheck clean; a focus run is not a gate's green); full run: running when this was written. Nothing verified on Ty's Mac. [GATE_0_S3](docs/build-contract/v6.8.8.5/GATE_0_S3.md).
+- Gate 0 (session 3): pushed `46997b6c`; its CI run 47148307421 failed only on a full CI Mac disk (fixed in `e3260b4b`), then run 47150934677 failed 10 files on a real bug (the Web Lock was taken per lease, so a page refused itself; Node 24 on the CI Mac has Web Locks, this container's Node 22 does not), fixed in `ce79d42a` + `98e93559` and proved by focus runs 47158183143 and 47161713196 (12/12, typecheck clean; a focus run is not a gate's green); full run 47163028692 on `b3aec46b` green (364 of 364 quick-lane files, every probe). Nothing verified on Ty's Mac; the Web Lock has never run in Ty's Chrome before his retest. [GATE_0_S3](docs/build-contract/v6.8.8.5/GATE_0_S3.md).
 - Gates U and C are next in this session ([SESSION_3](docs/build-contract/v6.8.8.5/SESSION_3.md)).
 - Session 2 (Gates 0, R, B): CI green, run 47018737811 on `f9e61e91`. Session 1: all green. See [BUILD_STATE](BUILD_STATE.md).
 - v6.8.8.4 is merged to `main` at `bad3468c` and is the base.
