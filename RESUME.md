@@ -1,6 +1,30 @@
-# v6.8.8.5 "Intake": session 3 — Gate 0 ready to test (NOT RELEASED)
+# v6.8.8.5 "Intake": session 3 — Checkpoint 3 (NOT RELEASED)
 
-## Ty's steps (Gate 0 retest)
+## Ty's steps (Checkpoint 3)
+
+Detail: [GATE_C](docs/build-contract/v6.8.8.5/GATE_C.md). Gate C's CI run 47168451415 on `b062d48a` was still running when this was written; start only once the planner says it is green. If a step fails, stop and send it. Never type a SHA.
+
+A "private-cloud call" below means Apple's Private Cloud Compute, which LocAI counts in `.locai/tai/pcc/usage.jsonl`. Marked "from code" is read from the code; "estimate" is not measured.
+
+1. Pull `claude/trusting-bardeen-2ywdhk` in GitHub Desktop. Quit LocAI and start it again. No `npm install`: `package.json` and `package-lock.json` did not change. $0.
+
+2. TIA gathers gemini-4-neon's facts. Hub > Squad > New models > gemini-4-neon > "Ask TIA to gather the facts". She looks up every fact except one you entered or confirmed yourself, which she keeps as it is; the list below is what she finds for the ones she looks up.
+   - You should see: a working line on the card ("Searching for…", then "Reading…" with the page), then the facts: input Text, Image, Video, Audio, PDF; output Text; context 1048576; longest reply 65536; levels low, medium, high, xhigh; default high; temperature ignored in range; function calling yes; structured output yes.
+   - Prices $3.00 input, $15.00 output, $0.15 cached are offered to you with their page and wait for you to confirm; none is filled in for you.
+   - Six facts stay unknown, each with its reason: thinking, hosted tools, call restrictions, tool prices, aliases, retirement. If any other fact says "no page loaded" or has no reason, stop and send it.
+   - Cost: web searches and page reads $0, paid cost $0. Private-cloud calls: 0 (from code: each lookup is one typed question to Apple's on-device model, `appleAsk` in `src/utils/tai/analyst/live.ts` through `senses appleModel decide`; that path never reaches Private Cloud Compute, whose calls come only from `scripts/locai-pcc-service.mjs` and are logged only there). On-device asks: at most 18, one per fact with passages (from code: `preparePacket` in `src/utils/tai/analyst/packet.ts`, `asked` counts them). Searches: five, one per group (a group that loaded no page is read once more).
+   - Then confirm each price and mark gemini-4-neon ready (needed for step 3).
+
+3. A job started by voice. After step 2, with gemini-4-neon confirmed and marked ready, say aloud to TIA: "Integrate gemini-4-neon with the Hub." If it is not ready she says what is left and starts nothing.
+   - Check: one sentence starts one job (not two, even if she re-reads the turn); the job's brief file, acceptance lines and repository match the card's "Integrate 1 with the Hub" (same brief, not only your spoken words).
+   - Open the job in the Hub; it shows its estimate before Go. Cost: estimate about $1.9 for a fresh Neon job at a $5 limit (from GATE_0_S3 and the Gate 0 steps below; job_mx7mlc44_6mv6 cost $1.07 per pass). Press Go only if you want the job to run; otherwise stop at the estimate, $0.
+   - Private-cloud calls: 0 for the start itself (from code: the routing decision is Apple's on-device model; a Hub action's reply is the Hub's own sentence from `taiHub.startFromWords`, said by `hybridBrain` without the deep seat, so nothing goes to Private Cloud Compute). Any other turn in the conversation goes to whichever deep seat you have set; if that is Private Cloud Compute, each such turn is one call.
+
+4. The two-model job. SESSION_3.md does not define it; this is my reading: the Gate B job that integrates two detected models in one job ([GATE_B](docs/build-contract/v6.8.8.5/GATE_B.md) step 4: Carbon and Hydrogen, or any two chat models not "Wired in"; "Integrate 2 with the Hub" > Start > Go). Skip it if you have run it.
+   - Cost: the Hub shows the estimate before Go. GATE_0_S3's range for two models is $1.9 to $3.9 for four to eight writer turns before repairs, and about $1.9 to $3.8 more for two repairs (estimates; GATE_B's older $10.86 estimate came before the Gate 0 rule that reads the cache). Set the spend limit to $5 or more as the Hub's estimate says. Private-cloud calls: 0 from the job's own code path (the job runs on its own models, not Apple's cloud); not measured.
+
+## Gate 0 retest (if not done yet)
+
 
 Detail: [GATE_0_S3](docs/build-contract/v6.8.8.5/GATE_0_S3.md). If a step fails, stop and send it. Never type a SHA.
 
@@ -19,7 +43,7 @@ npm run dev
 
 Session 2's Checkpoint 2 steps (the two-model job and the rest) are in [GATE_B](docs/build-contract/v6.8.8.5/GATE_B.md).
 
-## New to look for
+## New to look for (Gate 0)
 
 - The stop says what Continue does.
 - "Give it N more turns" on a task that reports work left.
@@ -31,7 +55,7 @@ Session 2's Checkpoint 2 steps (the two-model job and the rest) are in [GATE_B](
 
 - Gate 0 (session 3): pushed `46997b6c`; its CI run 47148307421 failed only on a full CI Mac disk (fixed in `e3260b4b`), then run 47150934677 failed 10 files on a real bug (the Web Lock was taken per lease, so a page refused itself; Node 24 on the CI Mac has Web Locks, this container's Node 22 does not), fixed in `ce79d42a` + `98e93559` and proved by focus runs 47158183143 and 47161713196 (12/12, typecheck clean; a focus run is not a gate's green); full run 47163028692 on `b3aec46b` green (364 of 364 quick-lane files, every probe). Nothing verified on Ty's Mac; the Web Lock has never run in Ty's Chrome before his retest. [GATE_0_S3](docs/build-contract/v6.8.8.5/GATE_0_S3.md).
 - Gate U (session 3): pushed `b01c9640`, CI green, run 47165912024; nothing verified on Ty's Mac. [GATE_U](docs/build-contract/v6.8.8.5/GATE_U.md).
-- Gate C is next in this session ([SESSION_3](docs/build-contract/v6.8.8.5/SESSION_3.md)).
+- Gate C (session 3): built `b062d48a`; CI run 47168451415 TO FILL IN (running when this was written); nothing verified on Ty's Mac. [GATE_C](docs/build-contract/v6.8.8.5/GATE_C.md).
 - Session 2 (Gates 0, R, B): CI green, run 47018737811 on `f9e61e91`. Session 1: all green. See [BUILD_STATE](BUILD_STATE.md).
 - v6.8.8.4 is merged to `main` at `bad3468c` and is the base.
 

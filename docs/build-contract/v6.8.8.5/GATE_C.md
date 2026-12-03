@@ -1,5 +1,59 @@
 # Gate C: TIA runs the intake
 
+## Findings and what was built
+
+Built `b062d48a`. CI: run 47168451415 on `b062d48a`: TO FILL IN (running when this was written). Nothing verified on Ty's Mac. The map below was written before any change and is kept as it was.
+
+### C1. Her fact gathering (Ty, 12-02, gemini-4-neon: "$3" and "$15" gave no price, four facts "no page loaded")
+
+Causes found:
+
+- Google's model docs now redirect from ai.google.dev to client-rendered pages on aistudio.google.com. LocAI Browser's reader does not wait for a page to render, so it read 0 characters and the page was dropped.
+- A page reached by that redirect was not on the provider's site (its address is Google's other host), so every price read from it was refused as "not the provider's own site".
+- A model answers a price as "$3.00 / 1M tokens". The "1M" is a number too, and the number check failed when the unit stood in the table's header and not in the passage.
+- A price answered as two amounts ("$3 / $15") broke the one-price rule.
+- Every reason was swallowed: a dropped fact read only "unknown after looking".
+- The ranker kept only passages holding half the question's words, and a feature page's code samples filled the pool, so the one line that answers never reached her.
+
+Fixes:
+
+- A thin page is asked for its text form (`Accept: text/markdown`) and read as the reader would (`textForm.markdownToReaderText`: tables one sentence per row with heading and tab; badge labels; capability cards one line).
+- A page reached by redirect from the provider's site is the provider's page (`requestedUrl`). A price is checked by its amount, not its unit. With several amounts, the row or clause naming this price decides. An amount must stand on the passage as a price. The provider's known price page is read first; its own sites are searched first.
+- Every fact she could not find says why. A group that loaded no page is read once more. Her card says what she is searching for and which pages she is reading.
+- Each fact is ranked by its question and by its name as pages write it (`packetFieldWords`); every page read puts its best passage in front.
+
+Outcome on the recorded gemini-4-neon pages (from 12-03; the test reads them from `tests/**/fixtures/gemini-4-neon`):
+
+- modalities in: Text, Image, Video, Audio, PDF; out: Text
+- context 1048576; max output 65536
+- reasoning levels low, medium, high, xhigh; default high
+- temperature: the server ignores in-range custom values
+- function calling: yes; structured output: yes
+- prices $3.00 input, $15.00 output, cached $0.15, offered for Ty to confirm (never written as known)
+- unknown, each with its why: thinking, tools.hosted, transport.restrictions, pricing.tools, lifecycle.aliases, lifecycle.deprecation
+
+### C2. She notices new models and starts their intake
+
+She says once per model when a provider lists a new chat model (speak-up kind `new-model`, under "Important"). A Hub start naming a detected model is its intake: built by `integrationJob` and started as "Integrate N with the Hub" starts it (`taiIntake.ts`).
+
+### C3. Astra's three (T6, T7, T8)
+
+- T6: an unsettled turn never acts on the Hub; one start per turn.
+- T7: the job and the question Ty names win (a spoken job number lands on that job; an answer goes to the question he names, not the oldest).
+- T8: her status covers every open Hub job, Ty's too, and a held job says what the Hub says.
+
+### Tests
+
+New: `v6885-s3-gate-c1-neon-pages` (the recorded pages), `v6885-s3-gate-c23`, and text-form cases in `scripts/tai-native/browser-web.test.mjs`. Each fails on `46997b6c` (before Gate C). Rule-19 rewrites (`tests/hub-execution/v6875-gate8.ts`, `v688-gate0b.ts`, and others) are listed in [TEST_DISPOSITION](../../TEST_DISPOSITION.md).
+
+### Residual risks
+
+- A Batch or Flex tab row could be picked for a price. Ty confirms every price.
+- The recorded pages are from 12-03; Google can change them.
+- Chrome-only facts are not exercised.
+
+---
+
 ## Map (written before any change)
 
 Read-only map of the code as it stands on this branch. No code was changed. Every claim has file:line. Where I did not find something I say "not found". Causes in C1(b) are ranked by the evidence in code; none is proven from a receipt (there is no log of why a field was dropped on the card, see C1(a) item 8).
