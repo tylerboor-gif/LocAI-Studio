@@ -96,7 +96,7 @@ Read at `3bc0702e` by a Sonnet subagent (line numbers are at that commit; `hub.t
 | Stream watchdog | 180 s, not changed | row | no | no | The turn ends; the task continues from what it read. |
 | CI wait | 40 min (40, 60, 90) | sheet and Settings | yes | no | The pushed change is kept; "could not read the result". |
 | Publisher read wait | 120 s, not changed | row | no | no | Not changed. |
-| Repairs | 2 (0-3) | sheet and Settings | yes | no | Unchanged: stops for you, change and checks kept. |
+| Repairs | 2 (0-5) | sheet and Settings | yes | no | Unchanged: stops for you, change and checks kept. |
 | Plan size | 1-12 told, not changed | row | no | yes | A task that names more files than its calls can read is blocked before approval, with the reason. |
 | Planning limit | not changed | row | no | no | Not changed. |
 | Grant hours, recovery retries | not changed | no | no | no | Not changed. |

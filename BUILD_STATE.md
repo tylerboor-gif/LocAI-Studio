@@ -1,6 +1,6 @@
 # v6.8.8.5 "Intake" in progress on claude/trusting-bardeen-2ywdhk (not merged, NOT RELEASED)
 
-Session 2 is in progress: Gate 0 and Gate R are built, Gate B is in progress. Ty's steps for Checkpoint 2 go at the top of [RESUME](RESUME.md) when Gate B is green. Plan: [PLAN](docs/build-contract/v6.8.8.5/PLAN.md). No builder merges.
+Session 2 is built (Gates 0, R, B) and stopped for Checkpoint 2. Ty's steps are at the top of [RESUME](RESUME.md). Plan: [PLAN](docs/build-contract/v6.8.8.5/PLAN.md). No builder merges.
 
 | Gate | State |
 |---|---|
@@ -9,7 +9,7 @@ Session 2 is in progress: Gate 0 and Gate R are built, Gate B is in progress. Ty
 | Gate L (session 1B) | built, CI green: run 46966228760 on `7812483e` ([GATE_L](docs/build-contract/v6.8.8.5/GATE_L.md)) |
 | Gate 0 (session 2) | built `4e2e3d82`, red on run 47004987653, fixed in Gate R's push ([GATE_R](docs/build-contract/v6.8.8.5/GATE_R.md)) |
 | Gate R | built, CI green: run 47012499138 on `0bb1e0b6` ([GATE_R](docs/build-contract/v6.8.8.5/GATE_R.md)) |
-| Gate B | in progress |
+| Gate B | built, CI green: run 47018737811 on `f9e61e91` ([GATE_B](docs/build-contract/v6.8.8.5/GATE_B.md)) |
 | Sessions 3, 4 | not started |
 | Z (close) | not started |
 
