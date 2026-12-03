@@ -179,11 +179,12 @@ proves({ claim, id: ID('task_input_chars'), evidence: 'production-behavior', sou
 proves({ claim, id: ID('stops'), evidence: 'production-behavior', sourceRef: 'hubStops.stopOf, ownerStops' }, () => {
   const j = job('a');
   const turns = stopOf(j, held('waiting-owner', 'Turns per task reached: 4 turns (64 tool calls) and the task is not finished.', { turnCarry: { turns: 4, why: 'tool-calls', notes: [], calls: ['read_file a.ts (10 characters)'], results: '' } }))!;
-  assert.deepEqual(turns.choices.map(c => c.id), ['more-turns', 'stop-job']);
-  assert.equal(turns.choices[0].value, 6, 'more turns is the next choice above the current one');
+  /* v6.8.8.5 session 4 (Gate 0.2): a turn stop is never a dead end. A task with no report of its own left is offered "Accept what is written" first, the Lead can re-split it, and with one writer in the crew there is no seat to hand it to. */
+  assert.deepEqual(turns.choices.map(c => c.id), ['accept-written', 'more-turns', 'resplit', 'stop-job']);
+  assert.equal(turns.choices.find(c => c.id === 'more-turns')!.value, 6, 'more turns is the next choice above the current one');
   assert.match(turns.text, /used its 4 turns/);
   const eight = stopOf(patch(j, { limits: { turnsPerTask: 8 } } as never), held('waiting-owner', 'Turns per task reached'))!;
-  assert.deepEqual(eight.choices.map(c => c.id), ['stop-job'], 'no larger choice: only stop');
+  assert.deepEqual(eight.choices.map(c => c.id), ['accept-written', 'resplit', 'stop-job'], 'no larger choice: no more turns, but never only "Stop the job" (it was the only one before session 4)');
   const spend = stopOf(j, held('waiting-spend', 'would pass the job ceiling'))!;
   assert.deepEqual(spend.choices.map(c => c.id), ['raise-spend', 'stop-job']); assert.equal(spend.choices[0].value, 5); assert.match(spend.text, /\$2\.00/);
   const generic = stopOf(j, held('waiting-owner', 'asks; checkpoint retained.'))!;

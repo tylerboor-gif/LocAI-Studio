@@ -5476,6 +5476,11 @@ export async function tryAutoFailover(
   for (const task of resumableTasks(jobId)) {
     const last = latestAttempt(task);
     if (!last?.interruption || !isResumableInterruption(last.interruption)) continue;
+    /* v6.8.8.5 session 4 (Gate 0.2): a task stopped at its turns is the owner's limit, not an interruption to resume (its
+       lease reads 'owner-pause'). Resumed here it kept its spent turns and stopped again at once (the Gate 0 test f2).
+       It goes on below, by hand-over under Cost-aware, or by the owner's choice on the stop. */
+    const held = jobs.find(j => j.id === jobId)?.tasks.find(t => t.id === task.taskId);
+    if (held && isTurnStop(held)) continue;
     const live = jobs.find(j => j.id === jobId);
     let liveFp = live?.codeJob?.change?.diffHash ?? peekLedger(jobId)?.workspaceFingerprint;
     if (live?.codeJob) {

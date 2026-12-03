@@ -97,7 +97,8 @@ proves({ claim, id: ID('the_turns_stop_quotes_the_report_and_says_how_many_more_
   const stop = stopOf(j, held('waiting-owner', 'Turns per task reached: 4 turns (15 tool calls) and the task is not finished.', { turnCarry: { ...TURN_CARRY, turns: 4 } }))!;
   assert.ok(stop.text.includes('Its last report says what is left: REMAINING: (1) Read `src/utils/exactPricing.ts`'), `the stop carries the REMAINING section: ${stop.text}`);
   assert.ok(stop.text.includes('(2) Read `src/data/priceChangeLog.ts`') && stop.text.endsWith('…'), 'the section is held to 600 characters, cut with an ellipsis');
-  assert.deepEqual(stop.choices.map(c => c.id), ['more-turns', 'stop-job']);
+  /* session 4 (Gate 0.2): the seat has written nothing yet (no edited turn), so no "Accept what is written"; more turns stays first, and the Lead can re-split it */
+  assert.deepEqual(stop.choices.map(c => c.id), ['more-turns', 'resplit', 'stop-job']);
   assert.equal(stop.choices[0].label, 'Give it 2 more turns', 'from 4 to 6 is 2 more'); assert.equal(stop.choices[0].value, 6, 'the limit it sets is still the absolute 6');
   const at2 = stopOf({ ...j, settings: { ...j.settings, limits: { turnsPerTask: 2 } } as never }, held('waiting-owner', 'Turns per task reached', { turnCarry: { ...TURN_CARRY, turns: 2 } }))!;
   assert.deepEqual([at2.choices[0].label, at2.choices[0].value], ['Give it 2 more turns', 4], 'from 2 to 4 is 2 more');

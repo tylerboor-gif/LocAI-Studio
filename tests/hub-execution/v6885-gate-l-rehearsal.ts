@@ -554,7 +554,7 @@ try {
       const held = J(id).tasks[0];
       assert.match(held.holdpoint!.reason, /^Turns per task reached: 2 turns \(24 tool calls\)/, held.holdpoint!.reason);
       assert.equal(held.turnCarry?.turns, 2); assert.equal(held.turnCarry?.calls.length, 24, 'its 24 calls are kept, one line each');
-      const stops = ownerStops(J(id)); assert.equal(stops.length, 1, 'one stop'); assert.deepEqual(stops[0].choices.map(c => c.id), ['more-turns', 'stop-job']);
+      const stops = ownerStops(J(id)); assert.equal(stops.length, 1, 'one stop'); assert.deepEqual(stops[0].choices.map(c => c.id), ['more-turns', 'hand-over', 'resplit', 'stop-job'], 'v6.8.8.5 session 4 (Gate 0.2): more turns first, then another seat or the Lead; before, only more turns and stop');
       assert.equal(stops[0].taskId, held.id); assert.match(stops[0].text, /used its 2 turns \(24 tool calls\) and is not finished/);
       const items = needsYou([J(id)], j => deriveJobPhase(j, { running: isJobRunning(j.id), planning: isJobPlanning(j.id) })); const needs = items;
       assert.ok(items.some(x => x.kind === 'stop'), `needsYou lists a stop: ${JSON.stringify(needs).slice(0, 300)}`); assert.ok(!items.some(x => x.kind === 'question'), 'and no question');
@@ -992,7 +992,12 @@ try {
     await provesAsync({ claim: undefined as never, id: 'v6885.s3g0.a_seat_that_reports_remaining_in_every_turn_stops_the_job_for_the_owner_with_its_report_and_give_it_2_more_turns', evidence: ['production-callsite', 'wire-request', 'production-behavior'],
       sourceRef: 'runTaskTurns (TaskTurnsSpentError) → hold (waiting-owner) → hubStops.stopOf (remainingOf, "Give it N more turns") → needsYou → resolveStop(more-turns) → the next turn' }, async () => {
       let rr!: Rig; const watch = s3Watch(() => rr);
-      const r = rr = rig({ plan: s3Plan(BRIEF()), scripts: s3Scripts([4, 1]), cacheUsage: true, onSeat: watch.onSeat });
+      /* v6.8.8.5 session 4 (Gate 0.1, rewritten): a seat that changes no file in two turns in a row after changing some now stops for "No progress" before it uses its turns (hub s4 tests,
+         v6885-s4-gate0.ts, case 1). This case protects the turns limit itself, so the seat keeps changing a file: its first turn is the export's 15 calls and the 16th the budget cuts, and the
+         two edits it still has to make fall in turn 2; turns 3 and 4 only report, which is two idle turns, the second being the last turn of the limit, so the limit stops it as before. */
+      const s3Own = s3Calls(0).map(c => String(c.args.path ?? '')); const more = [...SRC.keys()].filter(p => !s3Own.includes(p)).slice(0, 3);
+      const scripts = s3Scripts([4, 1]); scripts[0] = { ...scripts[0], calls: [...scripts[0].calls, ...more.map(editOf)] };
+      const r = rr = rig({ plan: s3Plan(BRIEF()), scripts, cacheUsage: true, onSeat: watch.onSeat });
       try {
         const id = await plan(r); await approve(r, id, LIMIT);
         await until2(r, id, 'the first task was held', () => J(id).tasks[0].status === 'todo' && J(id).tasks[0].holdpoint?.kind === 'waiting-owner');
@@ -1000,11 +1005,12 @@ try {
         const held = J(id).tasks[0], limits = jobLimits(J(id));
         assert.equal(limits.turnsPerTask, 4); assert.match(held.holdpoint!.reason, /^Turns per task reached: 4 turns/, held.holdpoint!.reason);
         assert.equal(held.turnCarry?.turns, 4); assert.equal(held.turnCarry?.why, 'remaining', 'it ended each turn on its REMAINING list, not on a limit');
-        assert.equal(r.prov.seat(0).filter(w => w.calls === 15).length >= 1 && r.prov.seat(0).length, 16 + 3, 'turn 1: 16 requests; turns 2 to 4: one report each');
+        assert.equal(r.prov.seat(0).filter(w => w.calls === 15).length >= 1 && r.prov.seat(0).length, 17 + 3 + 2, 'turn 1: 16 calls and the report (the budget cut the 16th); turn 2: its two edits and the report; turns 3 and 4: one report each');
         /* the stop: the owner decides on the seat's own words */
         const stops = ownerStops(J(id)); assert.equal(stops.length, 1); const stop = stops[0];
         assert.ok(stop.text.includes('Its last report says what is left: REMAINING: (1) Read `src/utils/exactPricing.ts` and add a Neon row'), `the stop text carries the REMAINING section: ${stop.text}`);
-        assert.deepEqual(stop.choices.map(c => [c.id, c.label, c.value]), [['more-turns', 'Give it 2 more turns', 6], ['stop-job', 'Stop the job', undefined]]);
+        assert.deepEqual(stop.choices.map(c => [c.id, c.label, c.value]).filter(([id]) => id === 'more-turns' || id === 'stop-job'), [['more-turns', 'Give it 2 more turns', 6], ['stop-job', 'Stop the job', undefined]], 'v6.8.8.5 session 4: more turns first and stop last; the other ways forward (accept, hand over, the Lead) are between');
+        assert.equal(stop.choices[0].id, 'more-turns', 'it is still making progress, so more turns is the default'); assert.ok(stop.choices.some(c => c.id === 'accept-written') && stop.choices.some(c => c.id === 'resplit'), `ways forward besides more turns: ${stop.choices.map(c => c.id)}`);
         assert.ok(needsYou([J(id)], j => deriveJobPhase(j, { running: isJobRunning(j.id), planning: isJobPlanning(j.id) })).some(x => x.kind === 'stop'), 'Needs you lists the stop');
         /* nothing minted or pushed, and the second task has not started */
         assert.equal(r.state.pushedSha ?? null, null, 'nothing was pushed'); assert.equal(J(id).tasks.reduce((n, t) => n + (t.producedArtifactIds?.length ?? 0), 0), 0, 'no code change was minted');
