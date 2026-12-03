@@ -1,5 +1,5 @@
 import { exactContractFor } from '../data/exactModelContracts';
-import { GEMINI_ARGON, GEMINI_CARBON, GEMINI_HYDROGEN, geminiExact } from '../data/geminiArgonContract';
+import { GEMINI_ARGON, GEMINI_CARBON, GEMINI_HYDROGEN, GEMINI_NEON, geminiExact } from '../data/geminiArgonContract';
 /* ── Model capabilities (v5.0.2) ──────────────────────────────────────────────
  *
  * Which request parameters a given model will actually accept.
@@ -197,6 +197,8 @@ export const GEMINI_THINKING_MATRIX: Readonly<Record<string, GeminiThinkingRow>>
      and xhigh (offered on Ty's direction, 2026-11-13; sent as thinking_level "xhigh", the first live send proves it). */
   [GEMINI_CARBON.id]: { levels: GEMINI_CARBON.thinkingLevels, defaultLevel: GEMINI_CARBON.defaultThinking },
   [GEMINI_HYDROGEN.id]: { levels: GEMINI_HYDROGEN.thinkingLevels, defaultLevel: GEMINI_HYDROGEN.defaultThinking },
+  /* gemini-4-neon — Google's guide (2026-12-03): thinking always on; low, medium, high (default), xhigh. Not Carbon's 'medium'. */
+  'gemini-4-neon': { levels: GEMINI_NEON.thinkingLevels, defaultLevel: GEMINI_NEON.defaultThinking },
   'gemini-3.8-flash':            { levels: ['low', 'medium', 'high'],                defaultLevel: 'medium' },
   'gemini-3.7-flash':            { levels: ['low', 'medium', 'high'],                defaultLevel: 'medium' },
   'gemini-3.6-flash':            { levels: ['minimal', 'low', 'medium', 'high'],     defaultLevel: 'medium' },
@@ -220,6 +222,9 @@ const GEMINI_NO_SAMPLING = /^gemini-3\.(6|7|8)-/;
 /** What may Gemini be sent as a sampling parameter? Aliases and 3.6+ get none. */
 function geminiTemperature(id: string): TemperaturePolicy {
   if (id === GEMINI_ARGON.id) return {supported:false,basis:'documented',reason:'Gemini 4 Argon ignores temperature, top_p and top_k. Use Low/Medium/High thinking instead.'};
+  /* gemini-4-neon — apidog.com/blog/gemini-4-neon-thinking-levels (read 2026-12-02): in-range values are ignored and
+     out-of-range ones are rejected with a 400. Sending one can only fail or do nothing, so none is sent. */
+  if (id === 'gemini-4-neon') return { supported: false, basis: 'documented', reason: 'Gemini 4 Neon ignores an in-range temperature and rejects an out-of-range one with a 400, so LocAI sends none. Use thinking (low, medium, high, xhigh) instead.' };
   { const c = geminiExact(id); if (c && c.id !== GEMINI_ARGON.id) return { supported: false, basis: 'documented', reason: `${c.label} takes thinking_level only; LocAI sends it no temperature, top_p or top_k.` }; }
   if (isGeminiAlias(id)) return { supported: false, basis: 'transport', reason: 'A dynamic alias is re-pointed by Google, so LocAI sends it no sampling parameters.' };
   if (/^gemini-3\.8-/.test(id)) return { supported: false, basis: 'documented', reason: 'Gemini 3.8 removed temperature, top_p and top_k — use Thinking instead.' };

@@ -61,9 +61,34 @@ export const GEMINI_HYDROGEN: GeminiExactContract = {
   entitlement: 'Free and paid API tiers. On the free tier Google may use submitted content to improve its products; the paid tier says it does not.',
   unknowns: ['Exact context and output limits', 'xhigh confirmed by a live call (sent as thinking_level "xhigh")', 'Tool support confirmed by a live call (offered on the owner\'s direction)', 'Search and Maps grounding charges'],
 };
+/* Gemini 4 Neon — facts only from the owner's brief wire-in-gemini-4-neon.md (gathered 2026-12-02/03); nothing is taken from
+ * Argon, Carbon or Hydrogen. Id: listed by Google 2026-12-03. Context 1,048,576 in: reported by Google 2026-12-03. Output
+ * 65,536, thinking always on, levels low/medium/high/xhigh, default high, built-in tools (code execution, file search, URL
+ * context, computer use, Google Search and Google Maps grounding): Google's guide, 2026-12-03. Function calling and structured
+ * output: apidog.com, 2026-12-03. Temperature (ignored in range, 400 out of range): apidog.com, read 2026-12-02. Price: vercel.com
+ * AI Gateway, 2026-12-02 (in geminiPricing). Input/output kinds, how it can be called, tier, cached-input and tool prices and
+ * retirement date were looked for on 2026-12-02 and not found: recorded as unknowns, never filled from a neighbour. */
+export const GEMINI_NEON_SOURCE_DATES: Readonly<Record<string, string>> = {
+  'https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/guides/gemini-4-neon': '2026-12-03',
+  'https://apidog.com/blog/gemini-4-neon-thinking-levels/': '2026-12-03',
+  'https://vercel.com/ai-gateway/models/google/gemini-4-neon': '2026-12-02',
+};
+export const GEMINI_NEON: GeminiExactContract = {
+  id: 'gemini-4-neon', label: 'Gemini 4 Neon', verifiedOn: '2026-12-03',
+  contextWindow: 1_048_576, synchronousOutput: 65_536,
+  thinkingLevels: ['low', 'medium', 'high', 'xhigh'], defaultThinking: 'high',
+  // Tier is not in the facts: treated as paid-only (a free key is refused) until Google's page says otherwise.
+  apiVersion: 'v1beta', tier: 'paid', cache: 'implicit-only',
+  sources: Object.keys(GEMINI_NEON_SOURCE_DATES),
+  // Input kinds are unknown (not found 2026-12-02): text only, no image/audio/video/document input claimed.
+  supportedNeeds: [...CORE_NEEDS, ...GEMINI4_TOOL_NEEDS, 'structured-output', 'computer-use'], tools: ARGON_TOOLS,
+  limits: 'Context 1,048,576 tokens in; longest reply 65,536 tokens (generation_config.max_output_tokens). Thinking always on: thinking_level low, medium, high (default) or xhigh; never thinking_budget or MINIMAL. Temperature: in-range values are ignored, out-of-range ones are rejected with a 400, so LocAI sends none.',
+  entitlement: 'Tier not stated in the facts; LocAI requires a paid Gemini API key. Catalog visibility is not entitlement.',
+  unknowns: ['Input kinds (not found 2026-12-02)', 'Output kinds (not found 2026-12-02)', 'How it can be called (not found 2026-12-02)', 'Free or paid tier', 'Cached input price (not found 2026-12-02)', 'Tool prices, incl. Search and Maps grounding (not found 2026-12-02)', 'Retirement date (not found 2026-12-02)', 'xhigh and tools confirmed by a live call'],
+};
 /** Every Gemini model with an exact contract. Argon keeps its original constant (its tools are qualified). */
 export const GEMINI_EXACT_CONTRACTS: readonly GeminiExactContract[] = [
   { ...GEMINI_ARGON, thinkingLevels: GEMINI_ARGON.thinkingLevels, supportedNeeds: GEMINI_ARGON.supportedNeeds, tools: ARGON_TOOLS, unknowns: [] },
-  GEMINI_CARBON, GEMINI_HYDROGEN,
+  GEMINI_CARBON, GEMINI_HYDROGEN, GEMINI_NEON,
 ];
 export const geminiExact = (model: string | undefined): GeminiExactContract | undefined => GEMINI_EXACT_CONTRACTS.find(c => c.id === model);

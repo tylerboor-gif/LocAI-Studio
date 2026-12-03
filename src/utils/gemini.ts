@@ -66,6 +66,8 @@ export const FALLBACK_CHAT: GeminiModel[] = [
   /* v6.8.7.2 D11 — Carbon (paid only) and Hydrogen (free and paid tiers); defaults unchanged. */
   { id:'gemini-4-carbon',label:'Gemini 4 Carbon',kind:'chat',badge:'PAID',role:'Frontier reasoning · Paid API only · Low/Medium/High thinking (Medium default) · output ≤65,536 · tools not offered yet' },
   { id:'gemini-4-hydrogen',label:'Gemini 4 Hydrogen',kind:'chat',role:'Reasoning · free and paid API tiers (free tier: Google may use your content) · Low/Medium/High thinking (High default) · tools not offered yet' },
+  /* gemini-4-neon — exact contract in data/geminiArgonContract (GEMINI_NEON); defaults unchanged. */
+  { id:'gemini-4-neon',label:'Gemini 4 Neon',kind:'chat',badge:'PAID',role:'Reasoning · thinking always on: Low/Medium/High/xhigh (High default) · context 1,048,576 · output ≤65,536 · no temperature' },
   { id:'gemini-4-argon',label:'Gemini 4 Argon',kind:'chat',badge:'PAID',role:'Frontier reasoning · Paid API only · Low/Medium/High thinking · synchronous output ≤65,536; background long decode gated' },
   { id: 'gemini-3.7-flash', label: 'Gemini 3.7 Flash', kind: 'chat', role: 'Previous Flash generation, pinned. Can be capacity-limited while it is new' },
   { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash', kind: 'chat', badge: 'STRONG', role: 'Previous Flash generation — still current' },

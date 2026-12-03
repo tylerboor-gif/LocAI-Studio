@@ -6,7 +6,7 @@
 // `utils/exactPricing` binds at load. The profile can therefore never disagree with what settlement charges.
 
 import { registerProfile, type ModelProfile, type PricingTier } from '../utils/modelProfile';
-import { GEMINI_ARGON, GEMINI_CARBON, GEMINI_HYDROGEN, type GeminiExactContract } from './geminiArgonContract';
+import { GEMINI_ARGON, GEMINI_CARBON, GEMINI_HYDROGEN, GEMINI_NEON, type GeminiExactContract } from './geminiArgonContract';
 
 type PriceReader = (id: string) => PricingTier | undefined;
 let readPrice: PriceReader = () => undefined;
@@ -33,6 +33,15 @@ const exactCore = (c: GeminiExactContract, positioning: string): ModelProfile =>
 export const GEMINI_CURATED_PROFILES: ModelProfile[] = [
   exactCore(GEMINI_CARBON, 'Frontier reasoning, text output. Paid Gemini API only.'),
   exactCore(GEMINI_HYDROGEN, 'Reasoning with free and paid API tiers, text output.'),
+  /* Gemini 4 Neon — only wire-in-gemini-4-neon.md: function calling and structured output (apidog.com, 2026-12-03) and Google
+   * Search grounding among its built-in tools (Google's guide, 2026-12-03) are stated, so the profile says so and agrees with
+   * GEMINI_NEON.tools. Input kinds, streaming and caching were not found: Unknown, never taken from a neighbour. */
+  {
+    ...exactCore(GEMINI_NEON, 'Thinking model with built-in tools, text output (wire-in-gemini-4-neon.md).'),
+    tools: { functionCalling: true, structuredOutput: true, streaming: 'unknown', contextCache: 'unknown', hostedWebSearch: true },
+    get pricing() { return priceOf(GEMINI_NEON.id); },
+    notes: [GEMINI_NEON.entitlement, GEMINI_NEON.limits, `Thinking ${GEMINI_NEON.thinkingLevels.join('/')}; ${GEMINI_NEON.defaultThinking} by default. Temperature is not sent. Sources: ${GEMINI_NEON.sources.join(' · ')}`],
+  },
   {
     id: GEMINI_ARGON.id, provider:'gemini', label:GEMINI_ARGON.label, lifecycle:'ga', curated:true,
     modalities:{text:true,image:true,video:true,audio:true,file:true}, output:textOnlyOutput,
