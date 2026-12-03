@@ -4684,7 +4684,7 @@ export async function runJob(deps: HubEngineDeps, jobId: string): Promise<void> 
         nextAction: checks.length ? 'Run the approved deterministic checks.' : 'Settle the task.',
         addFilesChanged: currentTask(task.id)?.producedFiles ?? [],
         spendDelta: Math.max(0, (currentTask(task.id)?.spendUsd ?? 0) - (task.spendUsd ?? 0)),
-        workspaceFingerprint: jobs.find(x => x.id === jobId)?.codeJob?.change?.diffHash,
+        ...copyFingerprint(jobId),
       });
       await saveLedger(jobId);
       const written = currentTask(task.id)?.producedFiles ?? [];
@@ -4710,7 +4710,7 @@ export async function runJob(deps: HubEngineDeps, jobId: string): Promise<void> 
         checkpointTask(jobId, task.id, {
           receipt: { at: Date.now(), kind: 'check', name: 'verification profile', ok: now.verification === 'passed', detail: (now.checkResults ?? []).map(c => `${c.target}:${c.passed ? 'pass' : 'fail'}`).join(', '), fingerprint: live?.codeJob?.change?.diffHash },
           lastCheck: { at: Date.now(), passed: now.verification === 'passed', detail: (now.checkResults ?? []).filter(c => !c.passed).map(c => c.detail).join(' | ').slice(0, 800) || 'all checks passed' },
-          workspaceFingerprint: live?.codeJob?.change?.diffHash,
+          ...copyFingerprint(jobId),
         });
         await saveLedger(jobId);
       }
@@ -5400,7 +5400,7 @@ export async function tryAutoFailover(
     }
     /* v6.6.4.2 — Auto must not be able to start what Resume would refuse. */
     const drift = resumeContinuityReason({
-      task, jobLedger: peekLedger(jobId), liveFingerprint: liveFp,
+      authority: fileAuthorityOf(live ?? job), task, jobLedger: peekLedger(jobId), liveFingerprint: liveFp,
       workspaceClean: !live?.codeJob || liveFp === PRISTINE_WORKSPACE_FINGERPRINT,
     });
     if (drift) {
@@ -6652,6 +6652,17 @@ export function updateArtifactState(projectId: string, artifactId: string, patch
       updatedAt: Date.now(),
     };
   }));
+}
+
+/* v6.8.8.5 session 3. Cause (Ty, 12-03, job_mx7mlc44_6mv6: "no durable checkpoint fingerprint was stored", on Continue,
+   once per writer): a worker's end-of-turn checkpoint took the contained copy's fingerprint from the code-change record,
+   which does not exist until the designated producer has run, so a writer before it (both of Ty's) had none, and the
+   checkpoint wrote `undefined` over the fingerprint stored after each of its writes. The copy's fingerprint is the one
+   every write stores in the Build Ledger (fileToolFor: updateJobLedger), the change record's when it has one; a
+   checkpoint with neither leaves the stored one as it is. */
+function copyFingerprint(jobId: string): { workspaceFingerprint?: string } {
+  const fp = jobs.find(x => x.id === jobId)?.codeJob?.change?.diffHash ?? peekLedger(jobId)?.workspaceFingerprint;
+  return fp ? { workspaceFingerprint: fp } : {};
 }
 
 /** v6.6.3 — the code-change record exists once the designated producer (or its repair) has run. */

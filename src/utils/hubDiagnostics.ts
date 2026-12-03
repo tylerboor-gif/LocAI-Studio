@@ -11,6 +11,7 @@ import { getJobs, patchJob, emitHubEvent, jobReviewRecords as jobArtifactRecords
 import { hubExecutionContract, taskNeedsExecution, resolveExecutionEnvironment } from './executionEnvironment';
 import { registryKeyFor } from './providerNames';
 import { peekJobFiles } from './jobFiles';
+import { peekLedger } from './buildLedger';
 import { peekArtifactSnapshot } from './artifactSnapshots';
 import {
   artifactReviewReadiness, declaredProducers, isRepairHelper, repairRootOf, reviewPolicyOf, taskIsSettled,
@@ -242,11 +243,24 @@ export function exportHubDiagnostics(jobId: string, opts: { includeContent?: boo
        authority: Project store for project-output jobs, Standalone Job Files
        for Standalone jobs, plus immutable artifact snapshots. Bodies only in a
        full export. */
-    fileAuthority: project && job.settings.output === 'project' ? 'project-file-store' : 'standalone-job-files',
+    /* v6.8.8.5 session 3. Cause (Ty, 12-03, job_mx7mlc44_6mv6): a job whose writers edit a contained copy of a
+       repository was exported as "standalone-job-files", so its export said nothing true about where its files were or
+       why a resume was refused. A contained job says so, lists its changed files from the copy's change record, and
+       carries the continuity evidence the resume check reads (each task's changed files and fingerprint, the job's). */
+    fileAuthority: job.codeJob ? 'contained-workspace' : project && job.settings.output === 'project' ? 'project-file-store' : 'standalone-job-files',
+    ...(job.codeJob ? { continuity: (() => {
+      const l = peekLedger(job.id);
+      return {
+        changeFingerprint: job.codeJob.change?.diffHash ?? null, changedFiles: job.codeJob.change?.files ?? [],
+        stagedBaseFingerprint: job.codeJob.staged?.baseFingerprint ?? null, ledgerLoaded: !!l, jobLedgerFingerprint: l?.workspaceFingerprint ?? null,
+        tasks: l ? Object.values(l.tasks).map(t => ({ taskId: t.taskId, state: t.state, lease: t.lease.state, filesChanged: t.filesChanged, workspaceFingerprint: t.workspaceFingerprint ?? null })) : [],
+      };
+    })() } : {}),
     files: produced.map(name => {
       const pf = project?.files.find(x => x.name === name);
       const jf = peekJobFiles(job.id)?.find(x => x.name === name && x.role !== 'input');
       const snap = records.some(r => r.files.includes(name) && peekArtifactSnapshot(r.id, r.revision)?.some(x => x.name === name));
+      if (job.codeJob) return { name, exists: !!job.codeJob.change?.files.includes(name), authority: 'contained-workspace' };
       const standalone = !(project && job.settings.output === 'project');
       const authority = standalone ? (jf ? 'standalone-job-files' : peekJobFiles(job.id) ? 'missing' : 'unknown-job-files-not-loaded') : (pf ? 'project-file-store' : 'missing');
       return { name, exists: standalone ? !!jf : !!pf, authority, bytes: standalone ? jf?.bytes : pf?.bytes, immutableSnapshot: snap, ...(opts.includeContent && !standalone && pf ? { text: pf.text } : {}) };
