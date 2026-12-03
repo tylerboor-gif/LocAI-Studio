@@ -274,6 +274,8 @@ export function renderComment(receipt, { titles = {} } = {}) {
   const { pass, fail, notRun, notApplicable = 0 } = receipt.counts;
   return [
     head,
+    // v6.8.8.5 session 2 (Gate 0): a focus run says so on its first lines.
+    ...(receipt.stage === 'sandbox-focus' ? ['', '**FOCUS RUN** (typecheck and the named test files only): not a gate\'s green and not a job\'s CI evidence.'] : []),
     '',
     `macOS ${receipt.mac.macos} (${receipt.mac.build}) · ${receipt.mac.chip} · LocAI ${receipt.mac.locaiVersion} · ${pass} pass · ${fail} fail · ${notRun} not run${notApplicable ? ` · ${notApplicable} not applicable` : ''}`,
     '',

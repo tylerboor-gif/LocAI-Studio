@@ -83,6 +83,9 @@ export async function run(ctx) {
     if (process.env.GITHUB_STEP_SUMMARY) { try { appendFileSync(process.env.GITHUB_STEP_SUMMARY, `**Budget:** ${budget} (${jobs} lane processes at once, ${cores} cores)\n\n`); } catch { /* the summary is a convenience */ } }
     // G5 (item 4): the 20 slowest files' times (a passing receipt carries numbers only; their names are in the lane's log, "Slowest files").
     // The lane's own output is captured here, so the names are printed to this step's log (repository test paths and times only).
+    /* v6.8.8.5 session 2 (Gate 0): every file's recorded time, so the next lane's shards are balanced by what the Mac
+       measured (scripts/quick-lane-timings.mjs reads these lines into quick-lane-data.json). Paths and milliseconds only. */
+    (report.rows ?? []).filter(x => Number.isFinite(x.ms) && x.shard).forEach(x => (ctx.log ?? console.log)(`quick lane time ${x.file}:${x.ms}`));
     (report.rows ?? []).filter(x => Number.isFinite(x.ms)).sort((a, b) => b.ms - a.ms).slice(0, 20).forEach((x, i) => { metrics[`slow${i + 1}Ms`] = x.ms; (ctx.log ?? console.log)(`quick lane slow${i + 1} ${x.file}:${x.ms}`); });
     if (r.code === 0) return { status: 'pass', code: 'OK', metrics };
     if (r.code === 3 && metrics.failed === 0) return { status: 'not-run', code: 'ESCALATED', metrics, detail };

@@ -530,7 +530,8 @@ export function createPublisher({
   }
   async function ciRunRead(sha) {
     const runs = (await service.request('GET', `/actions/workflows/${CI_WORKFLOW}/runs?head_sha=${oid(sha)}`, { fresh: true }))?.workflow_runs ?? [];
-    const run = runs.filter(x => x?.head_sha === sha).sort((a, b) => Date.parse(b.created_at ?? 0) - Date.parse(a.created_at ?? 0))[0];
+    /* v6.8.8.5 session 2 (Gate 0): a push run only. A focus run (dispatched by hand) is never a job's CI evidence. */
+    const run = runs.filter(x => x?.head_sha === sha && (x?.event ?? 'push') === 'push').sort((a, b) => Date.parse(b.created_at ?? 0) - Date.parse(a.created_at ?? 0))[0];
     if (!run) return { state: 'none', sha };
     const id = Number(run.id);
     if (run.status !== 'completed') return { state: 'running', sha, runId: id, url: `https://github.com/${REPOSITORY}/actions/runs/${id}` };
@@ -617,7 +618,11 @@ export function createPublisher({
     const RESULT = { pass: 'passed', fail: 'failed', 'not-run': 'not run', 'not-applicable': 'not applicable' };
     /* v6.8.8.5 Gate A (A7): a check's own counts of what ran (the quick lane: files, passed, deferred), when its receipt row has them. */
     const counts = m => Object.fromEntries(['files', 'passed', 'deferred'].filter(k => Number.isFinite(m?.[k])).map(k => [k, m[k]]));
-    return { evidence: 'receipt', checks: receipt.results.map(r => ({ id: r.id, result: RESULT[r.status], code: r.code, ...counts(r.metrics) })) };
+    /* v6.8.8.5 session 2 (Gate R, R1): a check that did not pass keeps its receipt detail (the scrubbed strings the probe kit
+       allows: each typecheck error's file, line and message; a failing test's first assertion). Before, it was dropped here
+       and a red run reached the job only as its log's last lines, which held nothing about the failure. */
+    const said = r => (r.status !== 'pass' && r.detail && typeof r.detail === 'object' ? { detail: Object.fromEntries(Object.entries(r.detail).filter(([, v]) => typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean').slice(0, 48).map(([k, v]) => [k, String(v).slice(0, 240)])) } : {});
+    return { evidence: 'receipt', checks: receipt.results.map(r => ({ id: r.id, result: RESULT[r.status], code: r.code, ...counts(r.metrics), ...said(r) })) };
   }
   /* v6.8.7.5 Gate 7 corrective — READ ONLY. The branch the job's source folder is on, its HEAD, and that branch's tip on GitHub.
     A draft PR must target the branch the staged copy was made from, and only when GitHub's tip of it equals that HEAD;

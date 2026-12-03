@@ -544,6 +544,14 @@
       "timeoutSec": 900,
       "detail": true
     },
+    "ci-focus": {
+      "title": "Focus run (sandbox-ci.yml by hand, focus input): the named test files only; never a gate's green or a job's CI evidence",
+      "kind": "module",
+      "module": "scripts/probe/probes/ci-focus.mjs",
+      "platform": "any",
+      "timeoutSec": 3600,
+      "detail": true
+    },
     "ci-quick-lane": {
       "title": "Quick lane vs origin/main on this Mac: verdict, counts, escalations, each failing file's first assertion and last line",
       "kind": "module",
@@ -1172,6 +1180,11 @@
       "insights-samples-retention",
       "insights-live-stops",
       "insights-no-ollama"
+    ],
+    "sandbox-focus": [
+      "kit-self-check",
+      "ci-typecheck",
+      "ci-focus"
     ],
     "sandbox-ci": [
       "kit-self-check",

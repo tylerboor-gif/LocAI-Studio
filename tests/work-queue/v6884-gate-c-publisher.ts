@@ -199,6 +199,16 @@ await provesAsync({...C,id:'v6884.c4.ci_run_reads_the_run_for_exactly_that_commi
  assert.equal(f.writes.length,writesBefore,'ci-run wrote nothing to GitHub');assert.ok(f.actions.seen.every(s=>s.startsWith('GET ')));
  await assert.rejects(()=>publisherFixture({repository:true}).call({action:'ci-run'}),reasonOf('NO_GRANT'),'it needs a grant for the job');
 });
+await provesAsync({...C,id:'v6885.focus_run_is_never_a_jobs_ci_evidence_only_a_push_run_is_read',sourceRef:'publisher.ciRunRead: runs whose event is push (or missing) only (v6.8.8.5 session 2, Gate 0)'},async()=>{
+ const {f,head}=await pushedCi();
+ // A newer focus run (dispatched by hand) is red; the older push run is the one to read.
+ f.actions.runs.length=0;f.actions.runs.push({...runOf(21,head,'completed','success','2026-11-30T09:00:00Z'),event:'push'});f.actions.runs.push({...runOf(22,head,'completed','failure','2026-11-30T11:00:00Z'),event:'workflow_dispatch'});
+ f.actions.jobs['21']=[{steps:[step('Typecheck','success')]}];
+ const read=await f.call({action:'ci-run'});assert.equal(read.runId,21,'the push run is read, not the newer workflow_dispatch focus run (got run '+read.runId+', state '+read.state+')');assert.notEqual(read.state,'red','a focus run that failed must not turn the job red');
+ // Only a focus run for the commit: there is no CI evidence at all.
+ f.actions.runs.length=0;f.actions.runs.push({...runOf(23,head,'completed','success','2026-11-30T12:00:00Z'),event:'workflow_dispatch'});
+ assert.deepEqual(await f.call({action:'ci-run'}),{state:'none',sha:head},'a green focus run alone is not CI evidence');
+});
 await provesAsync({...C,id:'v6884.c4.the_draft_pull_request_waits_for_a_green_run_for_exactly_that_commit',sourceRef:'publisher.previewPR / approvePR on the CI lane'},async()=>{
  const {f,head}=await pushedCi();const title='AI-authored fixture proposal';
  const preview=()=>f.call({action:'preview-pr',target:'baseline',title});
