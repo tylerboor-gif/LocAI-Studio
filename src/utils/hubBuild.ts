@@ -100,6 +100,8 @@ export const REFUSAL_SENTENCE: Readonly<Record<string, string>> = Object.freeze(
   STAGED_COPY_NOT_COMMIT: "This job's copy is not exactly the commit it was staged from. Start a new job so the copy is made from the commit.",
   ALREADY_GRANTED: 'This job already has a publishing grant. Nothing new was granted.',
   JOB_BRANCH_EXISTS: "This job's branch already exists on GitHub. Delete that branch on GitHub, or start a new job.",
+  /* v6.8.8.5 session 3 (Gate 0.5) */
+  GRANT_REVOKED: 'The publishing grant for this job was revoked, so it cannot be renewed. Start a new job.',
   GRANT_EXPIRED: 'The grant ran out of time before it was saved. Press Go to be asked again.',
   RECEIPT_MISMATCH: 'The check receipt does not match this candidate. Run the check again.',
   CHECKS_NOT_PASSED: 'The checks did not pass for this candidate, so nothing was pushed as passing.',
@@ -486,6 +488,28 @@ async function grantFor(jobId: string, job: HubJob, sheet: BuildSheet, baseHead:
   return { ok: true };
 }
 
+/**
+ * v6.8.8.5 session 3 (Gate 0.5) — renew a job's publishing grant: the same job, branch and terms, a new end, asked in the
+ * macOS dialog (the publisher's `renew`). A job whose grant ended can then push to its own branch again and finish. Its
+ * length is the sheet's (8 hours unless Ty chose otherwise), from now.
+ */
+export async function renewGrant(jobId: string): Promise<{ ok: boolean; reason?: string }> {
+  const job = jobOf(jobId);
+  if (!job?.build?.grant) return { ok: false, reason: 'This job has no publishing grant to renew.' };
+  const hours = Math.min(24, Math.max(1, job.build.consent?.hours ?? GRANT_HOURS));
+  const expiresAt = Date.now() + hours * 3600000 - 60000;
+  try {
+    const a = await githubPublisherAction<{ branch?: string; expiresAt?: number }>({ action: 'renew', jobId, ownerApproved: true, expiresAt });
+    const branch = a?.branch ?? job.build.grant.branch, until = a?.expiresAt ?? expiresAt;
+    note(jobId, { kind: 'grant', ok: true, text: `Publishing grant renewed in the macOS dialog: the same terms, ${branch} only, until ${new Date(until).toLocaleString()}.` }, { grant: { at: Date.now(), branch, expiresAt: until } });
+    return { ok: true };
+  } catch (e) {
+    const reason = `The publishing grant was not renewed: ${refusalSentence(e)}`;
+    note(jobId, { kind: 'problem', ok: false, text: reason });
+    return { ok: false, reason };
+  }
+}
+
 // ── v6.8.8.4 session 5 (G1): reopening recovers the job ────────────────────────────────────────────────────────────────
 //
 // The CI wait (about 25 minutes on Ty's VM) lives in the page's memory, and so does the reply to the grant. Closing the
@@ -593,7 +617,9 @@ export async function recoverBuild(jobId: string): Promise<BuildRecovery> {
   if (now.build!.pr) return { grant, pushed, ci: verdict, next: 'none', line: `The draft pull request #${now.build!.pr.number} exists.` };
   /* The task whose check was cut off: its checks run again on the saved change. The same gate returns the commit already
      pushed, so nothing is written or pushed again; the CI read, then the checker, then the draft follow as before. */
-  const task = now.tasks.find(t => isCodeChangeProducer(now, t) && t.status !== 'done' && (t.attempts ?? 0) > 0);
+  /* Session 3 (Gate 0.1): a task whose last report names what remains is not finished writing: it continues from its notes
+     (the job's Continue), never rechecked as if its change were done. */
+  const task = now.tasks.find(t => isCodeChangeProducer(now, t) && t.status !== 'done' && (t.attempts ?? 0) > 0 && !t.turnCarry);
   const ciLine = verdict === 'running' || verdict === 'none' || !verdict ? `Sandbox CI for ${pushed.slice(0, 10)} has not finished yet.` : `Sandbox CI for ${pushed.slice(0, 10)}: ${verdict}.`;
   if (task) return { grant, pushed, ci: verdict, next: 'recheck', taskId: task.id, line: `Reopened at ${pushed.slice(0, 10)} on ${a.branch}. ${ciLine} Continue: the checks run again on the pushed commit (no new writing, nothing pushed again).` };
   if (draftPrOffer(now).enabled) return { grant, pushed, ci: verdict, next: 'draft', line: `${ciLine} The draft pull request can be opened.` };

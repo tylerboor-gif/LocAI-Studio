@@ -388,6 +388,51 @@ export function createPublisher({
     save(jobId, { authorization: auth, revoked: false, head: baseSHA, publications: [] });
     return auth;
   }
+  /* v6.8.8.5 session 3 (Gate 0.5): a grant renewed for the same job and branch. Before, a grant that ended left a job that
+     had pushed with no way on: a push needs a live grant (NO_GRANT), and a new grant is refused while the job's branch
+     exists (JOB_BRANCH_EXISTS), so the job was dead with its money spent. Renewal keeps every term of the grant Ty approved
+     (job, branch, base commit, paths, checks, spend limit, contract) and moves only its end, asked again in the macOS
+     dialog. The branch must be exactly as this publisher left it (its tip the last commit it pushed); a revoked grant, a
+     moved branch or a push in progress is refused. */
+  async function renewal(input) {
+    if (input.ownerApproved !== true) fail('forbidden', 'OWNER_DECLINED');
+    quiet();
+    const jobId = ident(input.jobId),
+      r = journal.get(key(jobId)),
+      a = r?.authorization;
+    if (!r || !a) fail('forbidden', 'NO_GRANT');
+    if (r.revoked) fail('forbidden', 'GRANT_REVOKED');
+    if (r.pending) fail('conflict', 'CANDIDATE_MOVING');
+    if (a.repository !== REPOSITORY || a.jobId !== jobId || !BRANCH.test(a.branch) || a.branch !== branchFor(a.issue, jobId)) fail('forbidden');
+    if (!Number.isFinite(input.expiresAt) || input.expiresAt <= now() || input.expiresAt > now() + 86400000 || input.expiresAt <= a.expiresAt) fail();
+    const expected = r.head === a.baseSHA ? null : r.head;
+    if ((await remoteTip(a.branch)) !== expected) fail('conflict', 'BRANCH_MOVED');
+    await native({
+      kind: 'publishing-grant-renewal',
+      repository: REPOSITORY,
+      jobId,
+      branch: a.branch,
+      issue: a.issue ?? null,
+      baseSHA: a.baseSHA,
+      lane: a.lane ?? 'local',
+      lastPushed: expected,
+      endedOrEnds: new Date(a.expiresAt).toISOString(),
+      expiresAt: new Date(input.expiresAt).toISOString(),
+      allowedPaths: a.allowedPaths,
+      dependencyChanges: a.dependencyChanges === true,
+      spendLimitUSD: a.spendLimitUSD,
+      contractSHA256: a.contractSHA256,
+      ...(a.requiredChecks?.length ? { requiredChecks: a.requiredChecks } : {}),
+      effect: 'The same grant, for the same job and branch, until the new time. Every other term is unchanged. Automatic checkpoint commits to this one branch only. No merge, tag, force-push, delete or main-branch write.'
+    });
+    quiet();
+    if (input.expiresAt <= now()) fail('conflict', 'GRANT_EXPIRED');
+    const again = journal.get(key(jobId));
+    if (!again || again.revoked || again.pending || again.head !== r.head || (await remoteTip(a.branch)) !== expected) fail('conflict', 'BRANCH_MOVED');
+    again.authorization = { ...again.authorization, expiresAt: input.expiresAt, renewedAt: now(), renewals: (again.authorization.renewals ?? 0) + 1 };
+    save(jobId, again);
+    return again.authorization;
+  }
   async function checkpoint(input) {
     quiet();
     const r = active(input.jobId),
@@ -406,6 +451,14 @@ export function createPublisher({
         if ((await remoteTip(auth.branch)) !== r.head) fail('conflict', 'BRANCH_MOVED');
         return old;
       }
+    }
+    /* v6.8.8.5 session 3 (Gate 0.3): a job that stopped during its CI wait and continues asks again under a new gate for
+       the same candidate. The branch's tip already holds exactly that candidate, so it is not pushed twice: the publication
+       at the tip is returned, and the page reads the CI run for that commit. */
+    const atTip = !r.pending && r.head !== auth.baseSHA ? r.publications.findLast(p => p.state === 'pushed' && p.sha === r.head && p.wip === wip && p.candidateFingerprint === s.candidateHash) : undefined;
+    if (atTip) {
+      if ((await remoteTip(auth.branch)) !== r.head) fail('conflict', 'BRANCH_MOVED');
+      return atTip;
     }
     if (r.pending && (r.pending.gate !== gate || r.pending.candidateFingerprint !== s.candidateHash || r.pending.wip !== wip))
       fail('conflict', r.pending.gate === gate && r.pending.wip === wip ? 'CANDIDATE_MOVING' : 'GATE_REUSED');
@@ -831,6 +884,8 @@ export function createPublisher({
         switch (input.action) {
           case 'authorize':
             return await authorization(input);
+          case 'renew':
+            return await renewal(input);
           case 'status':
             return journal.get(key(input.jobId)) ?? null;
           case 'revoke': {

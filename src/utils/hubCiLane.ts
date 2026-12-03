@@ -14,6 +14,7 @@ import { githubPublisherAction, GitHubClientError } from './githubClient';
 import { registryKeyFor } from './providerNames';
 import type { HubRole } from './hub';
 import { DEFAULT_CI_WAIT_MINUTES } from './hubJobLimits';
+import { steadyWait } from './steadyTimer';
 
 export const CI_LANE = 'ci-verified' as const;
 export const CI_LANE_LABEL = 'Checked on your CI Mac';
@@ -33,7 +34,8 @@ export const isCiLaneJob = (job: { codeJob?: { lane?: string } }): boolean => jo
 export function publishingEnded(job: { build?: { grant?: { branch: string; expiresAt: number }; receipts: Array<{ publication: string }> } }, now = Date.now()): string | null {
   const g = job.build?.grant;
   if (!g || g.expiresAt > now || !job.build!.receipts.some(r => r.publication === 'pushed')) return null;
-  return `This job cannot finish: its publishing grant ended at ${new Date(g.expiresAt).toLocaleString()} and its branch ${g.branch} already exists on GitHub, so nothing more can be pushed to it. Start a fresh job.`;
+  /* v6.8.8.5 session 3 (Gate 0.5): the grant can be renewed for the same job and branch (hubBuild renewGrant). */
+  return `Its publishing grant ended at ${new Date(g.expiresAt).toLocaleString()}, so nothing more can be pushed to ${g.branch} until it is renewed. Renew it (the macOS dialog asks you; the same terms, a new end) and the job continues.`;
 }
 /** How long a task check waits for Ty's CI run, and how often it reads it. A run takes about 10 minutes when the VM is free. */
 /** The default CI wait; a job's own is its owner limit (hubJobLimits ciWaitMinutes). */
@@ -264,12 +266,8 @@ export function ciRunLine(run: CiRun): string {
 
 /* v6.8.8.5 Gate A (A8): a signal that is already aborted rejects at once, and the listener is removed when the timer wins
    (before, an aborted signal waited the whole interval, and every poll of a 40-minute wait left a listener behind). */
-export const wait = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, reject) => {
-  if (signal?.aborted) { reject(signal.reason ?? new Error('aborted')); return; }
-  const onAbort = () => { clearTimeout(t); reject(signal!.reason ?? new Error('aborted')); };
-  const t = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
-  signal?.addEventListener('abort', onAbort, { once: true });
-});
+/* v6.8.8.5 session 3 (Gate 0.2): kept on time in a hidden page (steadyTimer). */
+export const wait = (ms: number, signal?: AbortSignal) => steadyWait(ms, signal);
 
 /* ── v6.8.8.5 Gate A (A4): a writer that changed nothing is said as that. Cause: on Ty's Mac (12-01) the writer changed no
    file, the empty candidate was sent to the publisher, and the thread read "The candidate could not be pushed to the job
@@ -286,7 +284,10 @@ export function noChangeLine(lastMessage: string): string {
 
 /** Push the candidate as a work-in-progress checkpoint and wait for Ty's CI run on that commit. Never throws for a refusal.
  *  v6.8.8.5 Gate A (A8): a cancelled job never pushes: the signal is read before the push, and after it no wait starts. */
-export async function ciVerifyCodeChange(jobId: string, gate: string, signal?: AbortSignal, opts: { waitMs?: number; pollMs?: number; now?: () => number } = {}): Promise<CiCheck> {
+export async function ciVerifyCodeChange(jobId: string, gate: string, signal?: AbortSignal, opts: { waitMs?: number; pollMs?: number; now?: () => number;
+  /** v6.8.8.5 session 3 (Gate 0.4): told when the candidate is pushed and after each read of its run, so the page says the
+   *  job is waiting on the CI Mac (with the run), not that a model is live. */
+  onWait?: (w: { sha: string; run: CiRun; until: number }) => void } = {}): Promise<CiCheck> {
   const now = opts.now ?? Date.now;
   signal?.throwIfAborted();
   let sha: string;
@@ -305,9 +306,10 @@ export async function ciVerifyCodeChange(jobId: string, gate: string, signal?: A
      its push step with "Error". */
   const until = now() + (opts.waitMs ?? CI_WAIT_MS);
   let run: CiRun = { state: 'none', sha }, faults = 0;
+  opts.onWait?.({ sha, run, until });
   for (;;) {
     signal?.throwIfAborted();
-    try { run = await githubPublisherAction<CiRun>({ action: 'ci-run', jobId }); faults = 0; }
+    try { run = await githubPublisherAction<CiRun>({ action: 'ci-run', jobId }); faults = 0; if (!run.sha || run.sha === sha) opts.onWait?.({ sha, run, until }); }
     catch (e) {
       /* The last run read is kept: a passing fault is not "no run yet". */
       const f = ciReadFault(e);

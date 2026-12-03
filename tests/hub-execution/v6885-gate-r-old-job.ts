@@ -3,7 +3,7 @@
 // five planned tasks (four done), the writer's task in review with its checks red on one TS6133 line, repair 1/2 finished ($0.24), repair 2/2
 // stopped at "Repair ceiling reached (2/2)" ($0.21), repair 3/3 queued and never started, an approval that no longer matches (Repairs was
 // raised after Go), and a 24-hour publishing grant (Go + 24 h - 1 min) with three pushed, red CI receipts. The publisher refuses a push
-// without a live grant (NO_GRANT) and refuses a new grant while the job's branch is on GitHub (JOB_BRANCH_EXISTS): this job cannot finish.
+// without a live grant (NO_GRANT) and refuses a new grant while the job's branch is on GitHub (JOB_BRANCH_EXISTS): until the grant is renewed (session 3, Gate 0.5) this job cannot push.
 // The fixture (tests/hub-execution/fixtures/job_mx6nj1lw_072l.json) is written to the job store as a saved job is and loaded the way a
 // saved job loads (hub.ensureJobsLoaded → hubJobStore.loadStoredJobs → its normalisation). Unit level, $0: no provider, no network.
 // No clock: `now` is passed to publishingEnded; for the callers that read the clock themselves (verificationDecision, stopOf, continueProblem,
@@ -29,7 +29,8 @@ const GO = Date.UTC(2026, 11, 2, 15, 0);
 const EXPIRES = GO + 24 * 3_600_000 - 60_000;
 const AFTER = EXPIRES + 20 * 3_600_000;          // the morning after (12-03, 09:59 UTC): the owner opens the job again
 const BEFORE = GO + 5 * 3_600_000;               // the afternoon of the Go, while the grant is live
-const ENDED = /^This job cannot finish: its publishing grant ended at .+ and its branch locai\/job-job_mx6nj1lw_072l already exists on GitHub, so nothing more can be pushed to it\. Start a fresh job\.$/;
+/* v6.8.8.5 session 3 (Gate 0.5): the grant can be renewed, so the sentence says so (it used to say "This job cannot finish ... Start a fresh job."). */
+const ENDED = /^Its publishing grant ended at .+, so nothing more can be pushed to locai\/job-job_mx6nj1lw_072l until it is renewed\. Renew it \(the macOS dialog asks you; the same terms, a new end\) and the job continues\.$/;
 
 /** The fixture, written to the store as a saved job is (one record and the index), then loaded as a saved job loads. */
 const SAVED = JSON.parse(readFileSync(resolve('tests/hub-execution/fixtures/job_mx6nj1lw_072l.json'), 'utf8')) as HubJob;
@@ -78,11 +79,11 @@ await provesAsync({ claim, id: ID('after_the_grant_ended_the_decision_says_repai
   assert.equal(d.taskId, 'T2'); assert.equal(d.queued, 1); assert.equal(d.repairs, 2, 'repair 3 is queued, not used');
   assert.equal(d.repair.enabled, false);
   assert.match(d.repair.reason!, /^Repair 3 of 3 is queued and cannot run\. /, `it says repair 3 is queued and cannot run: ${d.repair.reason}`);
-  assert.ok(d.repair.reason!.includes('This job cannot finish: its publishing grant ended'), `and why: ${d.repair.reason}`);
+  assert.ok(d.repair.reason!.includes('Its publishing grant ended'), `and why: ${d.repair.reason}`);
   assert.match(d.repair.reason!.replace(/^Repair 3 of 3 is queued and cannot run\. /, ''), ENDED, 'the ended sentence in full, the branch named');
   assert.equal(d.allowMore, undefined, 'no "allow one more repair": it would be paid for and refused');
   assert.doesNotMatch(d.repair.reason!, /has not run yet/, 'it is not "will run when the job continues"');
-  /* with no repair queued the decision still says the job cannot finish, and offers no way to pay for one */
+  /* with no repair queued the decision still says the grant ended and must be renewed, and offers no way to pay for one */
   const noQueue = loaded(), without = { ...noQueue, tasks: noQueue.tasks.filter(t => t.id !== 'T2-r3') };
   const e = at(AFTER, () => verificationDecision(without))!;
   assert.equal(e.repair.enabled, false); assert.match(e.repair.reason!, ENDED, 'only the ended sentence when nothing is queued'); assert.equal(e.allowMore, undefined, 'at 2 of 3 under the limit, still nothing offered');
@@ -92,7 +93,7 @@ await provesAsync({ claim, id: ID('before_the_grant_ends_the_same_job_says_the_r
   const d = at(BEFORE, () => verificationDecision(loaded()))!;
   assert.equal(d.queued, 1); assert.equal(d.repair.enabled, false);
   assert.equal(d.repair.reason, 'Repair 3 of 3 is queued and has not run yet; it runs when the job continues.');
-  assert.doesNotMatch(d.repair.reason!, /cannot finish|cannot run/, 'while the grant is live nothing says it cannot run');
+  assert.doesNotMatch(d.repair.reason!, /publishing grant ended|cannot run/, 'while the grant is live nothing says it cannot run');
   assert.equal(d.allowMore, undefined);
   assert.equal(d.repair.estimate.endsWith('(earlier repairs)'), true, `the estimate is from the two earlier repairs ($0.24 and $0.21), not the whole task: ${d.repair.estimate}`);
   assert.equal(at(BEFORE, () => decisionTask(loaded(), true)), undefined, 'and while the job runs, a queued repair is the Hub\'s, not the owner\'s');
@@ -101,21 +102,21 @@ await provesAsync({ claim, id: ID('before_the_grant_ends_the_same_job_says_the_r
 await provesAsync({ claim, id: ID('the_blocked_repair_2_of_2_is_a_stop_with_no_more_repairs_once_the_grant_ended'), evidence: 'production-behavior', sourceRef: 'hubStops.stopOf (Repair ceiling reached, publishingEnded)' }, async () => {
   const j = loaded(), blocked = j.tasks.find(t => t.id === 'T2-r2')!;
   const after = at(AFTER, () => stopOf(j, blocked))!;
-  assert.deepEqual(after.choices.map(c => c.id), ['stop-job'], 'the only choice is to stop: no more repairs');
-  assert.ok(after.text.includes('Repair 3 is queued and cannot run.'), after.text); assert.ok(after.text.includes('This job cannot finish: its publishing grant ended'), after.text);
+  assert.deepEqual(after.choices.map(c => c.id), ['renew-grant', 'stop-job'], 'renew the grant or stop: no more repairs');
+  assert.ok(after.text.includes('Repair 3 is queued and cannot run.'), after.text); assert.ok(after.text.includes('Its publishing grant ended'), after.text);
   const before = at(BEFORE, () => stopOf(j, blocked))!;
   assert.deepEqual(before.choices.map(c => c.id), ['stop-job'], 'with repair 3 queued there is no second one to allow, even with a live grant');
   assert.match(before.text, /Repair 3 is queued and has not run yet; it runs when the job continues\./);
-  assert.ok(!before.text.includes('cannot finish'));
+  assert.ok(!before.text.includes('publishing grant ended'));
   const without = { ...j, tasks: j.tasks.filter(t => t.id !== 'T2-r3') };
   assert.deepEqual(at(BEFORE, () => stopOf(without, blocked))!.choices.map(c => c.id), ['more-repairs', 'stop-job'], 'control: with a live grant and nothing queued the stop does offer one more repair');
-  assert.deepEqual(at(AFTER, () => stopOf(without, blocked))!.choices.map(c => c.id), ['stop-job'], 'and not after the grant ended');
+  assert.deepEqual(at(AFTER, () => stopOf(without, blocked))!.choices.map(c => c.id), ['renew-grant', 'stop-job'], 'and after the grant ended the first choice is to renew it, not another repair');
 });
 
 await provesAsync({ claim, id: ID('commands_refuse_with_the_ended_sentence_and_continue_says_why'), evidence: 'production-behavior', sourceRef: 'hubCommands.repairAgain / allowOneMoreRepair, hub.continueProblem' }, async () => {
   const commands = hubCommands({} as never);
   const again = at(AFTER, () => commands.repairAgain(JOB_ID, 'T2'));
-  assert.equal(again.ok, false); assert.ok(again.reason?.includes('This job cannot finish: its publishing grant ended'), `Repair again is refused with the sentence: ${again.reason}`);
+  assert.equal(again.ok, false); assert.ok(again.reason?.includes('Its publishing grant ended'), `Repair again is refused with the sentence: ${again.reason}`);
   const more = at(AFTER, () => commands.allowOneMoreRepair(JOB_ID, 'T2'));
   assert.equal(more.ok, false, 'Allow one more repair is not available'); assert.match(more.reason ?? '', /Nothing is waiting at the repair limit\./);
   assert.equal(getJobs().find(j => j.id === JOB_ID)!.tasks.length, SAVED.tasks.length, 'nothing was queued: no task was added');

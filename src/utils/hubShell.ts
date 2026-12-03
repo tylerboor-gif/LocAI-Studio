@@ -16,7 +16,7 @@ import { runnableTasks } from './hubJobActions';
 import { waitingOnOwner } from './hubThread';
 import { ownerStops } from './hubStops';
 import { spendLine } from './hubJobLimits';
-import { noChangeTask } from './hubCiLane';
+import { noChangeTask, isCiLaneJob, publishingEnded } from './hubCiLane';
 import { reviewPolicyOf } from './hubLifecycle';
 import { fmtUsd } from './hubCost';
 import type { RuntimeReceipt } from './artifactRuntimeHost';
@@ -98,7 +98,7 @@ export function jobSettingsSummary(job: Pick<HubJob, 'settings'>): string {
 // ── The one next step ────────────────────────────────────────────────────────
 export type PrimaryKind =
   | 'stop' | 'cancel-planning' | 'reopen' | 'save-plan' | 'plan-again'
-  | 'go' | 'run' | 'run-blocked' | 'resolve-stop' | 'decide' | 'review-task' | 'accept-task' | 'review-result' | 'accept-result' | 'open-result' | 'plan';
+  | 'go' | 'run' | 'run-blocked' | 'renew-grant' | 'resolve-stop' | 'decide' | 'review-task' | 'accept-task' | 'review-result' | 'accept-result' | 'open-result' | 'plan';
 
 export interface PrimaryAction { kind: PrimaryKind; enabled: boolean; reason?: string; taskId?: string }
 
@@ -128,6 +128,9 @@ export function primaryAction(job: HubJob, actions: JobActions, c: PrimaryContex
   /* v6.8.8.5 Gate L (L4) — a job stopped for the owner says why and offers its choices; it never reads "Nothing to run". */
   const stop = ownerStops(job)[0];
   if (stop && job.consentAt && job.status !== 'done') return { kind: 'resolve-stop', enabled: true, taskId: stop.taskId, reason: stop.text };
+  /* v6.8.8.5 session 3 (Gate 0.5): an open job whose publishing grant ended renews it before anything else can run. */
+  const ended = job.consentAt && job.status !== 'done' && isCiLaneJob(job) ? publishingEnded(job) : null;
+  if (ended) return { kind: 'renew-grant', enabled: true, reason: ended };
   if (job.consentAt && job.status !== 'done' && job.tasks.some(t => t.status === 'todo')) {
     return actions.run.available
       ? { kind: 'run', enabled: actions.go.enabled, reason: actions.go.reason }
@@ -141,6 +144,9 @@ export function primaryAction(job: HubJob, actions: JobActions, c: PrimaryContex
     : { kind: 'review-result', enabled: true };
   if (c.hasResult) return c.resultOpen ? null : { kind: 'open-result', enabled: true };
   if (job.status === 'done') return null;
+  /* v6.8.8.5 session 3 (Gate 0.3): a job with an approved plan never offers "Plan" (a new paid plan); if nothing above
+     applies, the step says why it cannot continue. */
+  if (job.consentAt && job.tasks.length) return { kind: 'run-blocked', enabled: false, reason: actions.run.reason ?? 'Nothing is waiting to run.' };
   return { kind: 'plan', enabled: !c.planBlocked, reason: c.planBlocked };
 }
 

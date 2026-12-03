@@ -119,6 +119,8 @@ interface Script {
   stubbornTurns?: number;
   /** A truncated reply (OpenAI status incomplete / max_output_tokens, or Gemini interaction status incomplete) after this many of the turn's calls. */
   truncateAfter?: number;
+  /** Session 3: the seat writes its report after this many calls of a turn, though it has more to do (the real writers stopped at 15 of their 16). */
+  stopAfter?: number;
 }
 const found = (done: Call[]) => done.filter(c => c.name === 'workspace_read' || c.name === 'read_file').map(c => pathOf(c));
 const filler = (n: number) => 'The registry entries follow the sibling Gemini 4 shape; the temperature and effort rules are explicit per model, and the price rows carry a source and a date. '.repeat(Math.max(1, Math.round(n / 150)));
@@ -147,18 +149,18 @@ const anthropicText = (n: number, text: string, inTok: number) => sse2([
   { event: 'message_delta', type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: outTokens({ text }) } },
   { event: 'message_stop', type: 'message_stop' },
 ]);
-const geminiReply = (id: string, reply: { calls?: Call[]; text?: string; cut?: boolean }, inTok: number, outTok: number) => sse([
+const geminiReply = (id: string, reply: { calls?: Call[]; text?: string; cut?: boolean }, inTok: number, outTok: number, cachedTok = 0) => sse([
   { event_type: 'interaction.created', interaction: { id, status: 'in_progress', model: 'gemini-3.8-flash' } },
   ...(reply.calls?.length ? reply.calls.flatMap((c, i) => [{ event_type: 'step.start', index: i, step: { type: 'function_call', id: `${id}-c${i}`, name: c.name, arguments: c.args } }, { event_type: 'step.stop', index: i }])
     : [{ event_type: 'step.start', index: 0, step: { type: 'model_output' } }, { event_type: 'step.delta', index: 0, delta: { type: 'text', text: reply.text ?? '' } }, { event_type: 'step.stop', index: 0 }]),
-  { event_type: 'interaction.completed', interaction: { id, status: reply.calls?.length ? 'requires_action' : reply.cut ? 'incomplete' : 'completed', model: 'gemini-3.8-flash', usage: { total_input_tokens: inTok, total_output_tokens: outTok } } },
+  { event_type: 'interaction.completed', interaction: { id, status: reply.calls?.length ? 'requires_action' : reply.cut ? 'incomplete' : 'completed', model: 'gemini-3.8-flash', usage: { total_input_tokens: inTok, total_output_tokens: outTok, ...(cachedTok ? { total_cached_tokens: cachedTok } : {}) } } },
 ]);
-const openaiReply = (id: string, reply: { calls?: Call[]; text?: string; cut?: boolean }, inTok: number, outTok: number) => sse([
+const openaiReply = (id: string, reply: { calls?: Call[]; text?: string; cut?: boolean }, inTok: number, outTok: number, cachedTok = 0) => sse([
   { type: 'response.created', response: { id } },
   ...(reply.calls ?? []).map((c, i) => ({ type: 'response.output_item.done', item: { type: 'function_call', id: `fc_${id}_${i}`, call_id: `call_${id}_${i}`, name: c.name, arguments: JSON.stringify(c.args) } })),
   ...(reply.text ? [{ type: 'response.output_text.delta', delta: reply.text }] : []),
-  reply.cut ? { type: 'response.incomplete', response: { id, status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' }, usage: { input_tokens: inTok, output_tokens: outTok } } }
-    : { type: 'response.completed', response: { id, status: 'completed', usage: { input_tokens: inTok, output_tokens: outTok } } },
+  reply.cut ? { type: 'response.incomplete', response: { id, status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' }, usage: { input_tokens: inTok, output_tokens: outTok, ...(cachedTok ? { input_tokens_details: { cached_tokens: cachedTok } } : {}) } } }
+    : { type: 'response.completed', response: { id, status: 'completed', usage: { input_tokens: inTok, output_tokens: outTok, ...(cachedTok ? { input_tokens_details: { cached_tokens: cachedTok } } : {}) } } },
 ]);
 
 const PASS = (ids: string[]) => JSON.stringify({ verdicts: Object.fromEntries(ids.map(i => [i, 'PASS'])), details: Object.fromEntries(ids.map(i => [i, 'The diff adds gemini-4-neon where the attachment says; every value traces to it.'])) });
@@ -167,6 +169,8 @@ interface ProviderOptions {
   plan: unknown;
   /** One script per task (by index in the plan). */
   scripts: Script[];
+  /** Session 3: report the re-sent part of a chained round as cached input (default: no cached tokens). */
+  cacheUsage?: boolean;
   /** Usage multiplier, to make a reply cost a lot (case e). */
   usageScale?: number;
   /** Seats that make no reply but throw at the wire (not used) */
@@ -181,6 +185,8 @@ function provider(o: ProviderOptions) {
   const planTasks = ((o.plan as any).tasks ?? []) as Array<{ title: string; detail: string }>;
   const ids = (((o.plan as any).acceptanceCriteria ?? []) as Array<{ id: string }>).map(c => c.id);
   const executed: Array<{ task: number; call: Call; out: string; ran: boolean }> = [];
+  /** Per task and turn, the size of the last request plus its reply: what the next round re-sends. */
+  const turnCum = new Map<string, number>();
   const snapshotToolLog = () => { const j = getJobs()[0]; if (!j) return; j.tasks.forEach((t, i) => { for (const r of t.toolLog ?? []) acct[i]?.toolChars.set(`${r.at}|${r.name}|${r.detail}`, r.chars ?? 0); }); };
   const rq = (provider: 'openai' | 'gemini', body: any) => {
     const items: any[] = Array.isArray(body.input) ? body.input : [];
@@ -248,6 +254,7 @@ function provider(o: ProviderOptions) {
     if (stubborn && pending.length) reply = { calls: [pending[0]] };
     else if (stubborn && !pending.length && script.mode === 'stubborn') reply = { calls: [{ name: 'workspace_search', args: { query: `more${mine.length}` } }] };
     else if (script.mode === 'stubborn-then-short' && st.turn <= (script.stubbornTurns ?? 1) && budgetHit) reply = { text: 'Done.' };
+    else if (script.stopAfter != null && mine.length >= script.stopAfter && pending.length) reply = { text: script.report({ done: mine, pending, turn: st.turn }) };
     else if (budgetHit && pending.length) reply = { text: script.report({ done: mine, pending, turn: st.turn }) };
     else if (pending.length) reply = { calls: [pending[0]] };
     else reply = { text: script.report({ done: mine, pending: [], turn: st.turn }) };
@@ -263,12 +270,17 @@ function provider(o: ProviderOptions) {
     states.set(id, st);
     const w: Wire = { seq: seq++, kind: 'seat', provider: prov, url, body, text, task: st.task, calls: mine.length, reply: reply.text };
     wires.push(w); o.onSeat?.(w);
-    return prov === 'openai' ? openaiReply(id, reply, inTok, outTok) : geminiReply(id, reply, inTok, outTok);
+    /* v6.8.8.5 session 3: with `cacheUsage` a chained round, which re-sends the whole turn so far, reports it as cached input, as the real providers did on Ty's Mac (12-03 export: round 1 of a turn 0% cached; every later round, on OpenAI, Gemini and Anthropic alike, reported the previous request as cached: Gemini 61 to 96%, Anthropic 57 to 99%), so cached = the previous round's request plus its reply, for a stateless Gemini round too. Off for the older cases, whose numbers are calibrated without it. */
+    const turnKey = `${st.task}:${st.turn}`, resent = turnCum.get(turnKey) ?? 0; turnCum.set(turnKey, st.cum);
+    const cachedTok = o.cacheUsage && resent ? Math.min(inTok, tokensOf(resent)) : 0;
+    return prov === 'openai' ? openaiReply(id, reply, inTok, outTok, cachedTok) : geminiReply(id, reply, inTok, outTok, cachedTok);
   };
   return { wires, handler, acct, executed, of: (k: Wire['kind']) => wires.filter(w => w.kind === k), seat: (task?: number) => wires.filter(w => w.kind === 'seat' && (task == null || w.task === task)) };
 }
 /** The request's own text, with the JSON escapes undone, so a section can be read as the model reads it. */
 function flat(body: unknown): string { return JSON.stringify(body).replace(/\\n/g, '\n').replace(/\\"/g, '"').replace(/\\\\/g, '\\'); }
+/** The turn number a seat request names (1 when it is not a continuation). */
+const turnOf = (w: Wire) => Number(/this is turn (\d+) of/.exec(flat(w.body))?.[1] ?? 1);
 
 /* ── the rig: the real engine, the scripted provider, the files the plan names in the fixture repository ──────────────────────────── */
 function rig(o: ProviderOptions & { copy?: boolean; mode?: 'integrate' | 'box'; ciResults?: RigResult[] }) {
@@ -376,7 +388,7 @@ try {
   await provesAsync({ claim: undefined as never, id: 'v6885.l7.the_real_plan_the_real_files_and_the_real_engine_reach_the_draft_and_the_rehearsal_is_measured', evidence: ['production-callsite', 'wire-request', 'production-behavior'],
     sourceRef: 'hubCommands.start (Integrate) → planJob (Anthropic wire) → approveBuild → runTask ×5 (Gemini and OpenAI wires) → runHubWorkerTurn / runTaskTurns → push → CI → checker → draft' }, async () => {
     const brief = BRIEF();
-    const r = rig({ plan: realPlan(brief), scripts: realScripts() });
+    const r = rig({ plan: realPlan(brief), scripts: realScripts(), cacheUsage: true });
     const est = (when: string, id: string) => { const e = J(id).estimate as any; console.log(`REHEARSAL job.estimate ${when}: plan=${e?.plan} job=${e?.job} detail.knownUsd=${e?.detail?.knownUsd} detail.label="${e?.detail?.label}" sum(task.estimateUsd)=${sum(J(id).tasks.map(t => t.estimateUsd ?? 0)).toFixed(4)}`); };
     try {
       const id = await plan(r); est('after the plan is ready', id);
@@ -747,7 +759,7 @@ try {
         passed, B's failed: the receipt row says model1Result passed, model2Result failed, with the failing file's line). The Hub offers no draft while B is
         open, the repair prompt says B is open and A is done and the repair changes B's test file only; the second run is green for both and the draft
         lists both as wired. The numbers it prints ("REHEARSAL two models …") are the cost per model and in total. */
-  await provesAsync({ claim: undefined as never, id: 'v6885.b6.two_models_one_job_one_fails_ci_the_repair_works_only_on_it_and_the_draft_lists_both', evidence: ['production-callsite', 'wire-request', 'production-behavior'],
+  for (const real of [false, true]) await provesAsync({ claim: undefined as never, id: real ? 'v6885.s3g0.two_models_one_job_with_seats_that_stop_at_15_of_16_calls_and_report_remaining_take_two_turns_a_task_and_no_limit_stops_it' : 'v6885.b6.two_models_one_job_one_fails_ci_the_repair_works_only_on_it_and_the_draft_lists_both', evidence: ['production-callsite', 'wire-request', 'production-behavior'],
     sourceRef: 'integrationJob([A,B]) → hubCommands.start → planJob → approveBuild (requiredChecksFor) → runTask ×6 → push → CI red for B (modelOutcomes) → requestScopedRepair (ciRepairEvidence models) → push → CI green → checker → draft (candidateSummary Models)' }, async () => {
     const A = { provider: 'gemini', model: 'gemini-4-neon' }, B = { provider: 'gemini', model: 'gemini-4-xenon' };
     /* Gate B's own exports, imported here (like the extra cases above), so this file builds and its other cases run on a tree from before Gate B */
@@ -790,12 +802,20 @@ try {
       { calls: ['tests/provider-wire/gemini-argon-contract.ts', 'tests/provider-wire/v6872-gemini-carbon-hydrogen.ts', 'src/utils/gemini.ts', ENGINE, REG[0], 'tests/exact-models/v6884-integration-gaps.ts', REG[1]].map(READ)
         .concat([{ name: 'workspace_write', args: { path: testPath, content: testText(model, id, typo ? 'typo' : undefined) } }, edit2(REG[0], model), edit2(REG[1], model)]), report: a => reportFor(`${model}: request-shape test written and registered`, a) },
     ];
-    const scripts: Script[] = [
+    const scripts0: Script[] = [
       { calls: [{ name: 'read_file', args: { name: ATTACH } }, ...FILES_OF(0).map(READ), SEARCH('GEMINI_THINKING_MATRIX'), SEARCH('temperatureFor'), SEARCH('isGeminiAlias')], report: a => reportFor('Facts and neighbours for both models', a) },
       ...modelScripts(A.model, TEST_A, 'gemini-neon-request-shape'), ...modelScripts(B.model, TEST_B, 'gemini-xenon-request-shape', true),
       { calls: [{ name: 'workspace_diff', args: {} }, ...['src/utils/modelIntegration.ts', 'src/data/geminiArgonContract.ts', 'src/utils/modelCapabilities.ts', 'src/utils/gemini.ts', 'src/utils/modelContract.ts', 'src/data/priceChangeLog.ts', 'src/utils/hubRoster.ts', 'src/utils/rosters.ts', 'src/data/integrationGrandfather.ts', TEST_A, TEST_B].map(READ)],
         report: a => `${reportFor('Verification by reading the diff, both models', a, 'Every gap name in modelIntegration.ts is cleared for both models with file and line; running tests is UNVERIFIED (the CI run is the check). PASS.')}\nVERDICT: PASS` },
     ];
+    /* Session 3: seats that behave like the real export's writers (job_mx7mlc44_6mv6): each writing task's seat stops after 15 calls of its 16 (or when it has made them all) and its
+       report ends with a REMAINING list; the task continues in turn 2 from its notes (the rest of its calls, then a clean report). The two read-only tasks are as before (the real V&V task made 16 calls and finished). */
+    const realSeat = (sc: Script): Script => ({ ...sc, stopAfter: 15, report: a => {
+      if (a.turn > 1) return `Done: continuing from my notes I made the calls my earlier report listed as remaining and every item on that list is finished; nothing else is open and the checklist is complete.`;
+      const base = sc.report(a);
+      return /^\s*REMAINING:/m.test(base) ? base : `${base.replace(/\nDone: [^\n]*$/, '')}\nREMAINING: (1) Read the final diff of this task once more. (2) Check each edited file against the attachment. (3) Confirm no sibling model's lines changed. (4) List the files for CI. (5) Name the tests CI should run.`;
+    } });
+    const scripts: Script[] = real ? scripts0.map((sc, i) => (i === 0 || i === scripts0.length - 1 ? sc : realSeat(sc))) : scripts0;
     for (const p of [...F_A, ...REG, ENGINE, 'src/data/integrationGrandfather.ts', 'tests/exact-models/v6884-integration-gaps.ts']) sourceOf(p);
     /* the receipts: the first run is red for B only (A passed); the second is green for both */
     const RED = [...greenWithIntegration([]).slice(0, -1), integrationRow([{ model: A.model, result: 'passed' }, { model: B.model, result: 'failed' }], { file: TEST_B, assertion: `expected 'gemini-4-xenon-typo' to equal 'gemini-4-xenon'`, lastLine: 'AssertionError [ERR_ASSERTION]: expected values to be strictly equal' })];
@@ -812,7 +832,7 @@ try {
       if (rstep < calls.length) { repairCalls.push(calls[rstep]); return openaiReply(`b6-r${rn}`, { calls: [calls[rstep]] }, tokensOf(text.length), 60); }
       return openaiReply(`b6-r${rn}`, { text: calls.length > 1 ? 'Corrected the model id the xenon test asserts, and nothing else.' : 'I could not tell what CI failed on, so I changed nothing.' }, tokensOf(text.length), 60);
     };
-    const r = rig({ plan: planned, scripts, ciResults: greenWithIntegration([A.model, B.model]),
+    const r = rig({ plan: planned, scripts, cacheUsage: real, ciResults: greenWithIntegration([A.model, B.model]),
       handler: (input, init) => (/CONTAINED CODE REPAIR|"previous_response_id":"b6-r/.test(String(init?.body ?? '')) ? repairHandler(input, init) : r.prov.handler(input, init)) });
     const logs = r.f.actions.logs;
     r.f.actions.logs = new Proxy(logs, { get: (t, k) => (r.state.ci === 'red' && k === '1101' && r.state.pushedSha ? rigLog(r.state.pushedSha, RED) : (t as any)[k]), deleteProperty: (t, k) => (r.state.ci === 'red' && k === '1101' ? true : delete (t as any)[k]) });
@@ -880,10 +900,127 @@ try {
       console.log(`REHEARSAL two models per model (ledger rows by taskId; ${rows.length} rows, rows with no task are shared: planning, checker, review): ${A.model} $${f4(ledgerBy[A.model])}; ${B.model} $${f4(ledgerBy[B.model])}; shared $${f4(ledgerBy.shared)}`);
       console.log(`REHEARSAL two models estimate before Go (estimateByModel): ${A.model} $${f4(estBy[A.model])}; ${B.model} $${f4(estBy[B.model])}; shared $${f4(estBy.shared)}; sum of task estimates $${f4(estSum)}`);
       console.log(`REHEARSAL two models total: task spend $${f4(sum(Object.values(spendBy)))}; job.totalUsd $${f4(J(id).totalUsd)}; ledger rows $${f4(sum(rows.map(x => x.usd)))}; requests=${r.prov.wires.length}; the outcome line: ${modelOutcomeLine(out2)}`);
+      if (real) {
+        /* the writing tasks (not the repair) each took two turns: at most 15 calls and a REMAINING report, then the closing turn; the facts task needs 20 reads so it takes two as before, the last read-only task one; no limit held anything */
+        const planned = J(id).tasks.filter(t => !t.repairOfTaskId), L = jobLimits(J(id));
+        assert.deepEqual(planned.map(t => (t as any).turnsUsed ?? 1), [2, 2, 2, 2, 2, 2, 2, 1], `turns per task (limit ${L.turnsPerTask}): ${planned.map(t => `${t.title}=${(t as any).turnsUsed}`).join('; ')}`);
+        assert.ok(J(id).tasks.every(t => !t.holdpoint && t.status === 'done'), 'no task was held: no limit stopped the job');
+        for (const w of r.prov.seat().filter(x => x.task != null && x.task >= 1 && x.task <= 6 && turnOf(x) === 1)) assert.ok(w.calls! <= 15, `a writing task's turn 1 made at most 15 calls (it stopped at ${w.calls})`);
+        assert.ok(!J(id).log.some(l => /Turns per task reached|tool-ceiling|spend limit/i.test(l.text)), 'nothing in the thread names a limit');
+        const turnsOf = (m: string) => J(id).tasks.filter(t => !t.repairOfTaskId && modelOf(t) === m).map(t => (t as any).turnsUsed ?? 1).join(',');
+        console.log(`REHEARSAL two models with the real seats: no limit was reached (${L.toolCallsPerTurn} calls a turn, ${L.turnsPerTask} turns a task, job spend limit $20; the most any task used was 2 turns and ${Math.max(...r.prov.seat().filter(x => turnOf(x) === 1).map(x => x.calls!))} calls in a turn); turns per task: shared ${turnsOf('shared')}; ${A.model} ${turnsOf(A.model)}; ${B.model} ${turnsOf(B.model)}; requests=${r.prov.wires.length}; spend ${A.model} $${f4(spendBy[A.model])}, ${B.model} $${f4(spendBy[B.model])} (includes its repair), shared $${f4(spendBy.shared)}; total $${f4(J(id).totalUsd)}`);
+      }
       assert.ok(J(id).totalUsd <= LIMIT, 'it stayed under the limit');
       assert.ok(spendBy[A.model] > 0 && spendBy[B.model] > 0, 'each model has a spend of its own');
     } finally { await r.cleanup(); }
   });
+  /* S3. JOB job_mx7mlc44_6mv6 (v6.8.8.5 session 3, Gate 0.1): the real export's two writer tasks, with seats that behave as the real ones did. Each seat made 15 tool calls
+        of its 16 (the tool names and files are the export's tool log: tests/hub-execution/fixtures/v6885-s3-neon-export-shape.json) and then wrote the real report, ending in
+        a "REMAINING:" list (six items for the first task, five for the second). Before Gate 0.1 that turn was judged DONE (the budget was not spent), the unfinished change was
+        minted and pushed. Now the task is not done: it continues in turn 2 from its notes, and nothing is minted or pushed while the last report has a REMAINING line.
+        A second case has the first seat report REMAINING in every turn up to the turns-per-task limit: the job stops for the owner with that report and "Give it 2 more turns".
+        Written to FAIL on f9e61e91 (the task is done after turn 1, so no turn 2 is sent, no stop appears and the change is pushed at once). It imports only modules that exist there. */
+  const S3 = JSON.parse(readFileSync(resolve('tests/hub-execution/fixtures/v6885-s3-neon-export-shape.json'), 'utf8')) as { tasks: Array<{ title: string; detail: string; report: string; calls: Array<{ name: string; args: Record<string, string>; refused?: boolean }> }> };
+  const s3Files = [...new Set(S3.tasks.flatMap(t => t.calls.map(c => c.args.path).filter(Boolean)))];
+  const s3Calls = (i: number): Call[] => {
+    const seen = new Map<string, number>();
+    return S3.tasks[i].calls.map((c): Call => {
+      const k = `${c.name} ${c.args.path ?? ''}`, n = seen.get(k) ?? 0; seen.set(k, n + 1);
+      if (c.name === 'read_file') return { name: 'read_file', args: { name: c.args.name } };
+      if (c.name === 'workspace_search') return SEARCH(c.args.query);
+      if (c.name === 'workspace_read') return n ? { name: 'workspace_read', args: { path: c.args.path, from: 1 + 200 * n, to: 200 + 200 * n } } : READ(c.args.path);
+      /* the same file edited again: the call list keys a call by its name and arguments, so a later edit differs by replace_all (one line occurs once either way) */
+      const e = editOf(c.args.path); return { name: 'workspace_edit', args: { ...e.args, ...(n === 1 ? { replace_all: false } : n === 2 ? { replace_all: true } : {}) } };
+    });
+  };
+  const s3Closing = (i: number) => `Done: ${S3.tasks[i].title}. Continuing from my notes I finished every item my earlier report listed as remaining, and nothing else is open; the checklist is complete.`;
+  /** `remainingThrough[i]`: the last turn of task i whose report still ends with the REMAINING list (the real report, verbatim). */
+  const s3Scripts = (remainingThrough: number[]): Script[] => S3.tasks.map((_, i) => ({ calls: s3Calls(i), report: a => (a.turn <= remainingThrough[i] ? S3.tasks[i].report : s3Closing(i)) }));
+  const s3Plan = (brief: ReturnType<typeof integrationJob>) => {
+    const lines = briefLines(makeBrief(brief.ask, brief.acceptance)).map((_, i) => i + 1);
+    return { tasks: S3.tasks.map((t, i) => ({ title: t.title, detail: t.detail, role: 'writer', dependsOn: i ? [S3.tasks[0].title] : [], requiresAudio: false })),
+      acceptanceCriteria: [{ id: 'c1', statement: 'gemini-4-neon is wired in.', evidenceKind: 'content', verification: 'Read the diff.', required: true, mechanism: 'reviewer', covers: lines }] };
+  };
+  const s3Added = s3Files.filter(p => !SRC.has(p)); for (const p of s3Added) SRC.set(p, readFileSync(p, 'utf8'));
+  /** What the job held when each seat request arrived (read in the provider's handler, so nothing later has changed it). */
+  const s3Watch = (r: () => Rig) => {
+    const seen: Array<{ task: number; turn: number; calls: number; pushed: string | null; statuses: string[]; minted: number; change: boolean }> = [];
+    return { seen, onSeat: (w: Wire) => { const rr = r(), j = J(rr.jobId); seen.push({ task: w.task!, turn: turnOf(w), calls: w.calls!, pushed: rr.state.pushedSha ?? null, statuses: j.tasks.map(t => t.status), minted: j.tasks.reduce((n, t) => n + (t.producedArtifactIds?.length ?? 0), 0), change: !!j.codeJob?.change }); } };
+  };
+  try {
+    await provesAsync({ claim: undefined as never, id: 'v6885.s3g0.two_writer_tasks_that_stop_at_15_of_16_calls_with_a_remaining_list_are_not_done_continue_in_turn_2_and_nothing_is_pushed_until_the_last_report_is_clean', evidence: ['production-callsite', 'wire-request', 'production-behavior'],
+      sourceRef: 'runTaskTurns → judgeTurn (reportsRemaining) → turnCarry → turn 2 (CONTINUING THIS TASK) → runTaskChecks → mint → push → CI → draft' }, async () => {
+      let rr!: Rig; const watch = s3Watch(() => rr);
+      const r = rr = rig({ plan: s3Plan(BRIEF()), scripts: s3Scripts([1, 1]), cacheUsage: true, onSeat: watch.onSeat });
+      try {
+        const id = await plan(r); await approve(r, id, LIMIT);
+        await until2(r, id, 'the draft pull request', () => !!J(id).build?.pr);
+        const seat = r.prov.seat();
+        /* the seats behaved as the real ones: 15 tool calls in turn 1, then the real report */
+        assert.deepEqual(S3.tasks.map(t => t.calls.length), [15, 15]);
+        for (const i of [0, 1]) {
+          const turn1 = seat.filter(w => w.task === i && turnOf(w) === 1), turn2 = seat.filter(w => w.task === i && turnOf(w) === 2);
+          assert.equal(turn1.length, 16, `task ${i + 1} turn 1: 15 calls and the report (16 requests): ${where(r, id)}`);
+          assert.equal(turn1.at(-1)!.reply, S3.tasks[i].report, `task ${i + 1} turn 1 ended with the real report`);
+          assert.match(S3.tasks[i].report, /^\s*REMAINING:/m);
+          /* not done: a second turn was sent, from its notes, listing its 15 calls and carrying the report */
+          assert.ok(turn2.length >= 1, `task ${i + 1} continued in a turn 2 (before Gate 0.1 it was judged done after turn 1): ${where(r, id)}`);
+          const t2 = flat(turn2[0].body);
+          assert.match(t2, /CONTINUING THIS TASK: this is turn 2 of up to 4/); assert.match(t2, /TOOL CALLS ALREADY MADE \(15\):/);
+          assert.ok(t2.includes(S3.tasks[i].report.slice(S3.tasks[i].report.indexOf('REMAINING:'), S3.tasks[i].report.indexOf('REMAINING:') + 60)), `task ${i + 1}'s turn 2 carries its own REMAINING list as its notes`);
+          assert.equal(turn2.at(-1)!.reply, s3Closing(i), `task ${i + 1} turn 2 closed`);
+        }
+        /* 15 calls each, once each: turn 2 repeated none (the seat skipped what the notes list) */
+        const keys = r.prov.executed.filter(e => e.ran || true).map(e => `${e.task}:${keyOf(e.call)}`); assert.equal(keys.length, 30, `30 calls in all, none again in turn 2: ${trail(r)}`); assert.equal(new Set(keys).size, 30);
+        /* the order: task 1's turn 1 and turn 2, then task 2's */
+        const order = seat.map(w => `${w.task! + 1}.${turnOf(w)}`).filter((x, i, a) => x !== a[i - 1]); assert.deepEqual(order, ['1.1', '1.2', '2.1', '2.2'], 'each task ran its two turns before the next began');
+        /* nothing minted and nothing pushed while the last report has REMAINING: at every request up to task 2's turn 2 (whose report is the last) */
+        for (const s of watch.seen) { assert.equal(s.pushed, null, `nothing was pushed when task ${s.task + 1} turn ${s.turn} was asked for (${s.calls} calls in)`); assert.equal(s.minted, 0, 'no code change was minted'); assert.equal(s.change, false, 'no change was recorded for checking'); }
+        const t1Turn2 = watch.seen.find(s => s.task === 0 && s.turn === 2)!; assert.notEqual(t1Turn2.statuses[0], 'done', 'task 1 is not done when its turn 2 starts');
+        const t2Turn2 = watch.seen.find(s => s.task === 1 && s.turn === 2)!; assert.notEqual(t2Turn2.statuses[1], 'done', 'task 2 is not done when its turn 2 starts'); assert.equal(t2Turn2.statuses[0], 'done', 'task 1 is done by then');
+        /* after both closed clean the job checked, pushed and opened the draft */
+        const tasks = J(id).tasks; assert.ok(tasks.every(t => t.status === 'done'), where(r, id));
+        assert.deepEqual(tasks.map(t => (t as any).turnsUsed), [2, 2], 'two turns each');
+        assert.ok(r.state.pushedSha, 'a candidate was pushed, after the last clean report');
+        const branch = J(id).build!.grant!.branch, changed = r.f.git(r.f.remote, ['diff', '--name-only', r.f.git(r.f.remote, ['rev-parse', 'refs/heads/baseline']), `refs/heads/${branch}`]).split('\n').filter(Boolean);
+        for (const p of ['src/data/geminiArgonContract.ts', 'src/utils/modelCapabilities.ts', 'src/utils/gemini.ts', 'src/data/geminiProfiles.ts', 'src/utils/modelIntegration.ts']) assert.ok(changed.includes(p), `the push carries ${p}: ${changed}`);
+        assert.equal(r.f.git(r.f.root, ['status', '--porcelain']), '', 'the original repository was never written');
+        console.log(`REHEARSAL s3 (export job_mx7mlc44_6mv6) two writer tasks, 15 of 16 calls then REMAINING (6 and 5 items), 2 turns each: requests=${seat.length} spend=${tasks.map(t => `$${(t.spendUsd ?? 0).toFixed(4)}`).join(' + ')} total $${J(id).totalUsd.toFixed(4)}; pushed only after the last clean report`);
+      } finally { await r.cleanup(); }
+    });
+
+    await provesAsync({ claim: undefined as never, id: 'v6885.s3g0.a_seat_that_reports_remaining_in_every_turn_stops_the_job_for_the_owner_with_its_report_and_give_it_2_more_turns', evidence: ['production-callsite', 'wire-request', 'production-behavior'],
+      sourceRef: 'runTaskTurns (TaskTurnsSpentError) → hold (waiting-owner) → hubStops.stopOf (remainingOf, "Give it N more turns") → needsYou → resolveStop(more-turns) → the next turn' }, async () => {
+      let rr!: Rig; const watch = s3Watch(() => rr);
+      const r = rr = rig({ plan: s3Plan(BRIEF()), scripts: s3Scripts([4, 1]), cacheUsage: true, onSeat: watch.onSeat });
+      try {
+        const id = await plan(r); await approve(r, id, LIMIT);
+        await until2(r, id, 'the first task was held', () => J(id).tasks[0].status === 'todo' && J(id).tasks[0].holdpoint?.kind === 'waiting-owner');
+        await until(() => !isJobBusy(id), 'the job settled', 15000);
+        const held = J(id).tasks[0], limits = jobLimits(J(id));
+        assert.equal(limits.turnsPerTask, 4); assert.match(held.holdpoint!.reason, /^Turns per task reached: 4 turns/, held.holdpoint!.reason);
+        assert.equal(held.turnCarry?.turns, 4); assert.equal(held.turnCarry?.why, 'remaining', 'it ended each turn on its REMAINING list, not on a limit');
+        assert.equal(r.prov.seat(0).filter(w => w.calls === 15).length >= 1 && r.prov.seat(0).length, 16 + 3, 'turn 1: 16 requests; turns 2 to 4: one report each');
+        /* the stop: the owner decides on the seat's own words */
+        const stops = ownerStops(J(id)); assert.equal(stops.length, 1); const stop = stops[0];
+        assert.ok(stop.text.includes('Its last report says what is left: REMAINING: (1) Read `src/utils/exactPricing.ts` and add a Neon row'), `the stop text carries the REMAINING section: ${stop.text}`);
+        assert.deepEqual(stop.choices.map(c => [c.id, c.label, c.value]), [['more-turns', 'Give it 2 more turns', 6], ['stop-job', 'Stop the job', undefined]]);
+        assert.ok(needsYou([J(id)], j => deriveJobPhase(j, { running: isJobRunning(j.id), planning: isJobPlanning(j.id) })).some(x => x.kind === 'stop'), 'Needs you lists the stop');
+        /* nothing minted or pushed, and the second task has not started */
+        assert.equal(r.state.pushedSha ?? null, null, 'nothing was pushed'); assert.equal(J(id).tasks.reduce((n, t) => n + (t.producedArtifactIds?.length ?? 0), 0), 0, 'no code change was minted');
+        assert.equal(r.prov.seat(1).length, 0, 'task 2 has not started'); assert.equal(J(id).tasks[1].status, 'todo');
+        const spendAtStop = held.spendUsd ?? 0; assert.ok(spendAtStop > 0);
+        /* the owner presses it: the limit is 6, the seat's turn 5 closes, and the job goes on to the draft */
+        const res = r.commands.resolveStop(id, held.id, 'more-turns'); assert.equal(res.ok, true, res.reason);
+        assert.equal(jobLimits(J(id)).turnsPerTask, 6);
+        await until2(r, id, 'the draft pull request', () => !!J(id).build?.pr);
+        assert.deepEqual(J(id).tasks.map(t => (t as any).turnsUsed), [5, 2], 'task 1 took turn 5; task 2 its two');
+        assert.ok(r.prov.seat(0).filter(w => turnOf(w) === 5).length >= 1, 'turn 5 was sent'); assert.ok(r.state.pushedSha, 'pushed after the last clean report');
+        for (const s of watch.seen.filter(x => !(x.task === 1 && x.turn === 2))) assert.equal(s.pushed, null, `nothing was pushed when task ${s.task + 1} turn ${s.turn} was asked for`);
+        console.log(`REHEARSAL s3 turns limit: task 1 reported REMAINING in turns 1-4 and stopped at turns per task 4 ($${spendAtStop.toFixed(4)} spent on it); "Give it 2 more turns" set 6; turn 5 closed; total $${J(id).totalUsd.toFixed(4)}`);
+      } finally { await r.cleanup(); }
+    });
+  } finally { for (const p of s3Added) SRC.delete(p); }
 } finally { for (const dir of fixtures) rmSync(dir, { recursive: true, force: true }); finishEvidenceSuite('v6885-gate-l-rehearsal'); }
 
 function toolCount(body: any): number { return geminiToolNames(body).length; }

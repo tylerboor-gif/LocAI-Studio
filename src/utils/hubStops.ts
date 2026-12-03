@@ -8,19 +8,36 @@
 // Questions stay questions (hubThread waitingOnOwner).
 
 import type { HubJob, HubTask } from './hub';
-import { LIMIT_CHOICES, jobLimits } from './hubJobLimits';
+import { LIMIT_CHOICES, jobLimits, REMAINING } from './hubJobLimits';
 import { repairsIn, nextRepairLimit, priorRepairCostUsd } from './hubRepairLimit';
 import { isCiLaneJob, publishingEnded } from './hubCiLane';
 
-export type StopChoiceId = 'continue' | 'more-turns' | 'raise-spend' | 'more-repairs' | 'stop-job';
+export type StopChoiceId = 'continue' | 'more-turns' | 'raise-spend' | 'more-repairs' | 'renew-grant' | 'stop-job';
 export interface StopChoice { id: StopChoiceId; label: string; hint: string; value?: number }
 export interface OwnerStop { taskId: string; title: string; text: string; choices: StopChoice[] }
 
 const HELD: ReadonlySet<string> = new Set(['waiting-owner', 'waiting-spend', 'paused-safely']);
 const next = (choices: readonly number[], above: number) => choices.find(c => c > above);
+/** A seat's report from its "REMAINING:" line on, held to 600 characters. */
+export function remainingOf(report: string): string {
+  const at = report.search(REMAINING);
+  if (at < 0) return '';
+  const tail = report.slice(at).trim().replace(/\s+/g, ' ');
+  return tail.length > 600 ? `${tail.slice(0, 599)}…` : tail;
+}
 
-/** A held task's stop. A task waiting on an ask_owner question is not a stop (it is `doing`, and its question shows). */
-export function stopOf(job: Pick<HubJob, 'settings'> & { roles?: HubJob['roles']; tasks?: HubJob['tasks']; build?: HubJob['build']; codeJob?: HubJob['codeJob'] }, t: HubTask): OwnerStop | null {
+/** v6.8.8.5 session 3 (Gate 0.5): the choice that renews a job's publishing grant (hubBuild renewGrant). */
+export const RENEW_GRANT_CHOICE: StopChoice = { id: 'renew-grant', label: 'Renew the publishing grant', hint: 'Asks you in the macOS dialog to renew this job\'s grant: the same job, branch and terms, a new end. Then the job continues.' };
+type StopJob = Parameters<typeof stopOfTask>[0];
+/** A held task's stop. A task waiting on an ask_owner question is not a stop (it is `doing`, and its question shows). A
+ *  stop on a job whose publishing grant ended (Gate 0.5) offers to renew it first: nothing else can continue it. */
+export function stopOf(job: StopJob, t: HubTask): OwnerStop | null {
+  const stop = stopOfTask(job, t);
+  const ended = stop && isCiLaneJob(job) ? publishingEnded(job) : null;
+  if (!stop || !ended) return stop;
+  return { ...stop, text: stop.text.includes(ended) ? stop.text : `${stop.text} ${ended}`, choices: [RENEW_GRANT_CHOICE, ...stop.choices.filter(c => c.id === 'stop-job')] };
+}
+function stopOfTask(job: Pick<HubJob, 'settings'> & { roles?: HubJob['roles']; tasks?: HubJob['tasks']; build?: HubJob['build']; codeJob?: HubJob['codeJob'] }, t: HubTask): OwnerStop | null {
   const stopJob: StopChoice = { id: 'stop-job', label: 'Stop the job', hint: 'Nothing more runs. What was done and spent stays on the record.' };
   /* A spend limit refused the next request (the job's or a seat's wallet): the owner's limit, so a stop with a raise. */
   if (t.status === 'blocked' && t.blockerClass === 'spend-policy' && t.spendPolicy?.kind === 'ceiling-exceeded') {
@@ -53,11 +70,14 @@ export function stopOf(job: Pick<HubJob, 'settings'> & { roles?: HubJob['roles']
   const reason = `${t.holdpoint.reason} ${t.note ?? ''}`;
   const l = jobLimits(job);
   if (/turns per task/i.test(reason)) {
-    const more = next(LIMIT_CHOICES.turnsPerTask, Math.max(l.turnsPerTask, t.turnCarry?.turns ?? 0));
+    const used = Math.max(l.turnsPerTask, t.turnCarry?.turns ?? 0);
+    const more = next(LIMIT_CHOICES.turnsPerTask, used);
+    /* Session 3 (Gate 0.1): the stop carries the seat's own last report of what is left, so the owner decides on it. */
+    const left = remainingOf(t.turnCarry?.notes.at(-1) ?? '');
     return {
       taskId: t.id, title: t.title,
-      text: `"${t.title}" used its ${t.turnCarry?.turns ?? l.turnsPerTask} turns (${t.turnCarry?.calls.length ?? 0} tool calls) and is not finished. Its notes and what it read are kept; it continues from them.`,
-      choices: [...(more ? [{ id: 'more-turns' as const, label: `Give it ${more} turns`, hint: `Raises Turns per task to ${more} for this job and continues "${t.title}" from its notes.`, value: more }] : []), stopJob],
+      text: `"${t.title}" used its ${t.turnCarry?.turns ?? l.turnsPerTask} turns (${t.turnCarry?.calls.length ?? 0} tool calls) and is not finished. Its notes and what it read are kept; it continues from them.${left ? ` Its last report says what is left: ${left}` : ''}`,
+      choices: [...(more ? [{ id: 'more-turns' as const, label: `Give it ${more - used} more turn${more - used === 1 ? '' : 's'}`, hint: `Raises Turns per task to ${more} for this job and continues "${t.title}" from its notes.`, value: more }] : []), stopJob],
     };
   }
   if (t.holdpoint.kind === 'waiting-spend' || /spend|ceiling|budget/i.test(t.holdpoint.reason)) {
@@ -69,10 +89,19 @@ export function stopOf(job: Pick<HubJob, 'settings'> & { roles?: HubJob['roles']
     };
   }
   const why = t.holdpoint.reason.replace(/;\s*checkpoint retained\.?$/i, '').trim();
+  /* Session 3 (Gate 0.3): what Continue does, said for the case at hand. A task whose writing finished and was kept is
+     checked again without a model turn; on the CI lane the run for the commit already pushed is read (nothing is pushed
+     twice). A task that continues from its notes says so. */
+  const ended = isCiLaneJob(job) ? publishingEnded(job) : null;
+  const written = !!t.outputCheckpoint && !!String(t.result ?? '').trim() && !t.turnCarry;
+  const does = t.turnCarry ? `Continue gives "${t.title}" turn ${t.turnCarry.turns + 1} of ${Math.max(l.turnsPerTask, t.turnCarry.turns + 1)}, from its notes.`
+    : written && isCiLaneJob(job) ? `Its writing was finished and kept. Continue checks it again with no model turn: the CI run for the commit already pushed is read, and nothing is pushed twice.`
+    : written ? 'Its writing was finished and kept. Continue checks it again with no model turn.'
+    : 'What it did is kept. Continue runs it again from there.';
   return {
     taskId: t.id, title: t.title,
-    text: `"${t.title}" stopped (${why}). What it did is kept. Continue runs it again from there.`,
-    choices: [{ id: 'continue', label: 'Continue', hint: `Runs "${t.title}" again from what was kept.` }, stopJob],
+    text: `"${t.title}" stopped (${why}). ${ended ?? does}`,
+    choices: [...(ended ? [] : [{ id: 'continue' as const, label: 'Continue', hint: does }]), stopJob],
   };
 }
 

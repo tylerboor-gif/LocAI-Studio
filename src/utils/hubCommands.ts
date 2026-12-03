@@ -33,7 +33,7 @@ import { planCheck, fixRequest } from './hubPlanCheck';
 import { liveProofOffer, liveProofConsent } from './hubProof';
 import { runRecheck, stopRecheck, isRechecking } from './hubRecheck';
 import { repairLimitOf } from './hubRepairLimit';
-import { approveBuild as approveBuildSheet, checkBaseForPlan, buildConsentNeeded, fixWithHubOffer, followBuild, newBuildRecord, openDraftPr as openBuildDraftPr, recordDiffSummary, recordRemoteReceipts, recoverBuild, settleBuild, stageBuildCopy, type BuildRecovery, ticketBrief, type SheetState } from './hubBuild';
+import { approveBuild as approveBuildSheet, checkBaseForPlan, buildConsentNeeded, fixWithHubOffer, followBuild, newBuildRecord, openDraftPr as openBuildDraftPr, recordDiffSummary, recordRemoteReceipts, recoverBuild, renewGrant, settleBuild, stageBuildCopy, type BuildRecovery, ticketBrief, type SheetState } from './hubBuild';
 import { getTickets, linkTicketToJob } from './tickets';
 import { ensurePlanMap } from './hubPlanMap';
 import { attachToJob, attachmentRecords, briefAttached, recordOf, hasHeldFiles, mergeWithinLimits, releaseHeldFiles, removeHeldFile, type AttachedFile } from './hubJobFiles';
@@ -306,15 +306,27 @@ export function hubCommands(deps: HubEngineDeps) {
     const pick = shown?.choices.find(c => c.id === choice);
     if (!shown || !pick) return refuse('That stop has already been answered.');
     if (choice === 'stop-job') return stop(jobId);
+    /* Gate 0.5: renew the grant in the macOS dialog, then continue. The answer is said in the thread (hubBuild note). */
+    if (choice === 'renew-grant') { void renewAndContinue(jobId, taskId); return { ok: true }; }
     if (choice === 'more-repairs') return moreRepairs(jobId, taskId, pick.value!);
     if (choice === 'more-turns' || choice === 'raise-spend') {
       const r = updateJobLimit(jobId, choice === 'more-turns' ? 'turnsPerTask' : 'jobCeilingUsd', pick.value!);
       if (!r.ok) return refuse(r.error ?? 'The limit could not be changed.');
     }
     releaseOwnerStop(jobId, taskId);
+    /* Session 3 (Gate 0.3): Continue continues the job. Every task the run itself left paused (the page closed, the run
+       stopped, a report with REMAINING) is released with it, so one press carries the job on, not one press per task. */
+    if (choice === 'continue') for (const t of jobOf(jobId)?.tasks ?? []) if (t.status === 'todo' && t.holdpoint?.kind === 'paused-safely') releaseOwnerStop(jobId, t.id);
     return go(jobId);
   }
 
+  /** v6.8.8.5 session 3 (Gate 0.5): renew the publishing grant (the macOS dialog), then carry on where the job stopped. */
+  async function renewAndContinue(jobId: string, taskId?: string): Promise<CommandResult> {
+    const r = await renewGrant(jobId);
+    if (!r.ok) return refuse(r.reason ?? 'The publishing grant was not renewed.');
+    if (taskId) releaseOwnerStop(jobId, taskId);
+    return canContinueJob(jobId) ? go(jobId) : { ok: true };
+  }
   /** v6.8.8.5 Gate L (L5) — a writer that made no change: close the job as "nothing to change". Free. */
   const closeNoChange = (jobId: string): CommandResult => (jobOf(jobId) ? closeAsNothingToChange(jobId) : refuse(GONE));
 
@@ -540,7 +552,7 @@ export function hubCommands(deps: HubEngineDeps) {
   const archive = (jobId: string): CommandResult => (archiveJob(jobId) ? { ok: true } : refuse('Only a finished job that is not working can be archived.'));
   const unarchive = (jobId: string): CommandResult => (unarchiveJob(jobId) ? { ok: true } : refuse('This job is not archived.'));
 
-  return { state, start, go, resolveStop, closeNoChange, revise, reviseEstimate, say, askEstimate, answer, stop, reopen, accept, sendBack,
+  return { state, start, go, resolveStop, renewGrant: (jobId: string) => renewAndContinue(jobId), closeNoChange, revise, reviseEstimate, say, askEstimate, answer, stop, reopen, accept, sendBack,
     plan, savePlan, acceptOne, verifySaved, repairAgain, allowOneMoreRepair, acceptAnyway, recheck, fixPlan, approveBuild, openDraftPr, recover, continueBuild, reviseSetup, revisePlan, startOver, discardDraft, archive, unarchive,
     attach, removeAttachment, secondOpinionCost, secondOpinion, draftProcedure, keepProcedure, discardProcedure };
 }

@@ -13,7 +13,7 @@ await provesAsync({claim:'hub.lifecycle.crash_stop_resume_ownership',id:'hub.eco
  await releaseJobLease(first);const second=(await acquireJobLease(jobId))!;
  let sent=0;globalThis.fetch=async()=>{sent++;return new Response('{}');};
  const meta={actionId:'fenced',surface:'hub',provider:'openai',model:'gpt-6.1-sol',budget:ref,estimatedCostUsd:.6};
- await assert.rejects(()=>inferenceFetch(meta,'/containers'),/Stale Hub execution owner/);
+ await assert.rejects(()=>inferenceFetch(meta,'/containers'),/Stale Hub execution owner: another scheduler took this job \(epoch \d+, this one held \d+\)/);
  assert.equal(sent,0);assert.equal(budgetSnapshot(ref).reservedUsd,0);
  const response=await inferenceFetch({...meta,budget:{...ref,ownerLease:second,provenance:{...ref.provenance,executionEpoch:second.epoch}}},'/containers');
  settleInferenceResponse(response,{usd:.2,confidence:'actual'});await flushBudgetWrites();

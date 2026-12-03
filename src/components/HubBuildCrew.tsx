@@ -50,7 +50,9 @@ export function WorkerBadge({ ledger, taskId }: { ledger: JobLedger | null; task
  * "Working" requires a live attempt for that task right now.
  */
 export function crewStatusLine(job: HubJob, active: { taskId: string; title: string; model?: string } | undefined, waiting: number): string {
-  const live = jobActivity(job.id).live;
+  const { live, ciWait } = jobActivity(job.id);
+  /* Gate 0.4: waiting on the CI Mac is said as that. */
+  if (ciWait && !live.length) return `Waiting on your CI Mac: ${job.tasks.find(t => t.id === ciWait.taskId)?.title ?? 'the change'} · commit ${ciWait.sha.slice(0, 7)}${ciWait.runId ? ` · run ${ciWait.runId}` : ''}`;
   const liveActive = active && isJobBusy(job.id) && live.some(a => a.taskId === active.taskId);
   if (liveActive) return `Working: ${active!.title} · ${active!.model ?? 'worker'}`;
   if (live.length && isJobBusy(job.id)) return `Working: ${job.tasks.find(t => t.id === live[0].taskId)?.title ?? 'a task'} · ${live[0].model}`;

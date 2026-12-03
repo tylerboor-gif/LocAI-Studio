@@ -1,0 +1,218 @@
+{
+ "source": "job_mx7mlc44_6mv6 \"Integrate gemini-4-neon\" (Ty's Mac, 2026-12-03): the two Implementer tasks that each made 15 of 16 tool calls and reported REMAINING; judged done before Gate 0.1",
+ "tasks": [
+  {
+   "title": "Add exact Neon contract controls and pricing",
+   "detail": "Using the attachment and preflight handoff, make small registry patches for gemini-4-neon. Read and patch as needed src/data/geminiArgonContract.ts, src/data/exactModelContracts.ts, src/utils/modelCapabilities.ts, src/utils/modelContract.ts, src/utils/exactPricing.ts, src/utils/pricingProvenance.ts, src/data/priceChangeLog.ts, src/utils/modelDiscovery.ts and src/utils/modelProfile.ts. Record exact id, limits, supported settings and tools, dated sources, explicit model-specific temperature and effort policies, and every confirmed pricing rate with source/date and a matching price-log row. Ensure modelCapabilities.ts and modelContract.ts explicitly name Neon through meaningful rules, not decorative comments. Preserve existing registry authority and distinguish unsupported or unknown properties rather than inheriting a neighbour's facts. Consult tests/exact-models/gemini-capability-authority.tsx, tests/exact-models/gemini-profile-authority.ts and tests/provider-wire/gemini-argon-contract.ts for existing conventions. Report changed files and fact-to-registry mapping. Do not run tests, scripts or builds.",
+   "calls": [
+    {
+     "name": "read_file",
+     "args": {
+      "name": "wire-in-gemini-4-neon.md"
+     }
+    },
+    {
+     "name": "workspace_read",
+     "args": {
+      "path": "src/data/geminiArgonContract.ts"
+     },
+     "refused": false
+    },
+    {
+     "name": "workspace_search",
+     "args": {
+      "query": "gemini-4-hydrogen"
+     }
+    },
+    {
+     "name": "workspace_search",
+     "args": {
+      "query": "gemini-4-hydrogen modelCapabilities temperatureFor effortFor GEMINI_THINKING_MATRIX"
+     }
+    },
+    {
+     "name": "workspace_read",
+     "args": {
+      "path": "src/utils/modelCapabilities.ts"
+     },
+     "refused": false
+    },
+    {
+     "name": "workspace_search",
+     "args": {
+      "query": "provider === 'gemini' effortFor GEMINI_THINKING_MATRIX basis exact contract levels fallback"
+     }
+    },
+    {
+     "name": "workspace_edit",
+     "args": {
+      "path": "src/data/geminiArgonContract.ts"
+     },
+     "refused": false
+    },
+    {
+     "name": "workspace_edit",
+     "args": {
+      "path": "src/utils/modelCapabilities.ts"
+     },
+     "refused": false
+    },
+    {
+     "name": "workspace_edit",
+     "args": {
+      "path": "src/utils/modelCapabilities.ts"
+     },
+     "refused": false
+    },
+    {
+     "name": "workspace_edit",
+     "args": {
+      "path": "src/utils/modelCapabilities.ts"
+     },
+     "refused": false
+    },
+    {
+     "name": "workspace_read",
+     "args": {
+      "path": "src/data/geminiPricing.ts"
+     },
+     "refused": false
+    },
+    {
+     "name": "workspace_edit",
+     "args": {
+      "path": "src/utils/gemini.ts"
+     },
+     "refused": true
+    },
+    {
+     "name": "workspace_read",
+     "args": {
+      "path": "src/utils/gemini.ts"
+     },
+     "refused": false
+    },
+    {
+     "name": "workspace_search",
+     "args": {
+      "query": "priceChangeLog gemini-4-hydrogen rate row source"
+     }
+    },
+    {
+     "name": "workspace_edit",
+     "args": {
+      "path": "src/utils/gemini.ts"
+     },
+     "refused": false
+    }
+   ],
+   "report": "I've done part of the Neon work, but it is not finished. The contract, both thinking settings (temperature and effort), and the Gemini model-list entry are in. The price, the price-log rows and the `modelContract.ts` rule are not. Nothing has been run.\n\n## What changed (3 files, small patches)\n\n**1. `src/data/geminiArgonContract.ts`**\n- Added a dated list of Neon's sources (`GEMINI_NEON_SOURCE_DATES`), one date per web address.\n- Added the `GEMINI_NEON` contract and put it in the list of Gemini exact contracts. That list is what `geminiExact` searches, so the existing checks for exact models now cover Neon (no sampling settings, thinking level must be on its list, key required).\n\n**2. `src/utils/modelCapabilities.ts`**\n- Imported `GEMINI_NEON`.\n- Added a `'gemini-4-neon'` row to the thinking table: levels low, medium, high, xhigh, default high (not Carbon's medium).\n- Added a Neon temperature rule in `geminiTemperature`: not supported, marked as documented, with a reason built from the attachment's fact. It is placed before the general exact-contract rule.\n- I did not open the Gemini part of `effortFor`. I'm assuming it reads the thinking table and marks the result as documented. That needs checking (see below).\n\n**3. `src/utils/gemini.ts`**\n- Added a `gemini-4-neon` entry (label \"Gemini 4 Neon\", PAID badge) to the hand-kept model list. The default model is unchanged.\n\n## Where each fact went\n\n| Fact (source, date) | Where it is recorded |\n|---|---|\n| id `gemini-4-neon` (listed by Google, 3 Dec) | contract `id`; `gemini.ts` entry; thinking-table key; temperature rule |\n| context 1,048,576 (Google, 3 Dec) | `contextWindow: 1_048_576`, not rounded |\n| longest reply 65,536 (Google's guide, 3 Dec) | `synchronousOutput: 65_536` |\n| thinking always on; low/medium/high/xhigh; default high (Google's guide, 3 Dec) | `thinkingLevels`, `defaultThinking: 'high'`; thinking-table row; `limits` text |\n| temperature ignored in range, 400 out of range (apidog, read 2 Dec) | temperature rule: not supported, documented, nothing sent |\n| function calling and structured output (apidog, 3 Dec) | `supportedNeeds` includes `function-calling` and `structured-output`; `tools` includes `functions` |\n| built-in tools: code execution, file search, URL context, computer use, Search and Maps grounding (Google's guide, 3 Dec) | `tools` uses the full Argon tool list, which names exactly these six plus functions; `supportedNeeds` includes `computer-use` and the other five |\n| things not found (input/output kinds, how it can be called, tier, cached-input price, tool prices, retirement date) | listed in `unknowns`; no image, audio, video or document input is claimed |\n\n`tier: 'paid'` is my own choice, not a fact from the attachment. The tier is unknown, so a free key is refused for now; the `entitlement` text and `unknowns` say so.\n\n## Not done yet\n- **Price:** I read `src/data/geminiPricing.ts` but didn't add the Neon row. Its rate type requires a cached-input number, and Neon's cached-input price is unknown. Putting in 0, the input rate or Hydrogen's figure would mean making up a price. I need to read how `exactPricing.ts` uses that field before choosing a fix (for example, allowing it to be missing so that cached-token costs show as Unknown).\n- **Price log:** I haven't read `src/data/priceChangeLog.ts`. My search for its rows didn't find them.\n- **`modelContract.ts`:** I haven't read it, so there is no Neon rule in it yet.\n- **Not checked:** `exactModelContracts.ts`, `exactPricing.ts`, `pricingProvenance.ts`, `modelDiscovery.ts`, `modelProfile.ts` and `geminiProfiles.ts`. Neon may also need a profile entry so the contract and profile agree on function calling. I also haven't read the completeness test in `tests/exact-models/v6884-integration-gaps.ts`, so I don't know whether it wants source dates in a particular shape.\n- **Tests:** `tests/hub-execution/v6885-gate-b-models.ts` uses `gemini-4-neon` as a sample id. I haven't checked whether my changes affect it.\n\nREMAINING: (1) Read `src/utils/exactPricing.ts` and add a Neon row to `src/data/geminiPricing.ts`: input 3 and output 15 per 1M tokens, source vercel.com/ai-gateway/models/google/gemini-4-neon, 2026-12-02, verifiedOn 2026-12-02, no grounding block. Handle the unknown cached-input price without making up a number. (2) Read `src/data/priceChangeLog.ts` and add an input row and an output row with that source and date. (3) Read `src/utils/modelContract.ts` and add a real Neon rule (output limit and source). (4) Check that the Gemini part of `effortFor` gives Neon a documented result from the thinking table, not a pass-through default. (5) Check `exactModelContracts.ts`, `pricingProvenance.ts`, `modelDiscovery.ts`, `modelProfile.ts` and `geminiProfiles.ts`, and add Neon wherever Carbon or Hydrogen are listed by name. (6) Lifecycle registry, hub roster, request-shape test and `REQUEST_SHAPE_TESTS` entry belong to other tasks but are needed before the completeness test can pass."
+  },
+  {
+   "title": "Wire Neon selection and request-shape coverage",
+   "detail": "Complete integration through existing registries, reading src/utils/gemini.ts, src/utils/hubRoster.ts, src/utils/rosters.ts, src/utils/incumbentProfiles.ts, src/data/modelLifecycleRegistry.ts, src/utils/toolCapabilities.ts, src/utils/appTools.ts, src/utils/geminiTransport.ts and src/utils/geminiInteractionsEngine.ts only as needed to trace selection and the production request path. Patch the appropriate registry entries so Neon is selectable in Interact, Projects, Roundtable, Hub, Squad and Compare and src/utils/gemini.ts explicitly names it. Add a focused offline test under tests/provider-wire using the real production builder or mocked transport boundary, following tests/provider-wire/gemini-argon-contract.ts and tests/provider-wire/v6872-gemini-carbon-hydrogen.ts. Assert the exact model id, attachment-supported control values and wire names, output limits and applicable tool representation, including omission or rejection of unsupported settings. Add contract, rate/log and six-surface assertions where appropriate. Register the executable test in REQUEST_SHAPE_TESTS in src/utils/modelIntegration.ts and the appropriate existing manifest in src/utils/bench/suites.ts. Add an explicit zero-gap Neon assertion to tests/exact-models/v6884-integration-gaps.ts if not already covered explicitly. Do not weaken completeness detection, alter the unwired fixture, grandfather Neon or manufacture evidence. Report the final file changes and CI test targets; do not run tests, builds or scripts. Execution evidence comes from CI on the resulting commit.",
+   "calls": [
+    {
+     "name": "workspace_read",
+     "args": {
+      "path": "tests/provider-wire/gemini-argon-contract.ts"
+     },
+     "refused": false
+    },
+    {
+     "name": "workspace_search",
+     "args": {
+      "query": "gemini-4-argon roster surfaces eligible Interact Roundtable Squad Compare"
+     }
+    },
+    {
+     "name": "workspace_search",
+     "args": {
+      "query": "not-selectable surface gap staticHubRoster surfaces modelIntegration"
+     }
+    },
+    {
+     "name": "workspace_read",
+     "args": {
+      "path": "src/utils/modelIntegration.ts"
+     },
+     "refused": false
+    },
+    {
+     "name": "workspace_search",
+     "args": {
+      "query": "export function modelSelectable"
+     }
+    },
+    {
+     "name": "workspace_read",
+     "args": {
+      "path": "src/utils/hubRoster.ts"
+     },
+     "refused": false
+    },
+    {
+     "name": "workspace_read",
+     "args": {
+      "path": "src/utils/hubRoster.ts"
+     },
+     "refused": false
+    },
+    {
+     "name": "workspace_read",
+     "args": {
+      "path": "src/utils/hubRoster.ts"
+     },
+     "refused": false
+    },
+    {
+     "name": "workspace_search",
+     "args": {
+      "query": "incumbentProfiles geminiExact curated gemini-4"
+     }
+    },
+    {
+     "name": "workspace_search",
+     "args": {
+      "query": "geminiProfiles GEMINI_HYDROGEN fromExact profile curated entry"
+     }
+    },
+    {
+     "name": "workspace_read",
+     "args": {
+      "path": "src/data/geminiProfiles.ts"
+     },
+     "refused": false
+    },
+    {
+     "name": "workspace_edit",
+     "args": {
+      "path": "src/data/geminiProfiles.ts"
+     },
+     "refused": false
+    },
+    {
+     "name": "workspace_edit",
+     "args": {
+      "path": "src/data/geminiProfiles.ts"
+     },
+     "refused": false
+    },
+    {
+     "name": "workspace_edit",
+     "args": {
+      "path": "src/utils/modelIntegration.ts"
+     },
+     "refused": false
+    },
+    {
+     "name": "workspace_search",
+     "args": {
+      "query": "tests/provider-wire/gemini-argon-contract.ts newRegressions"
+     }
+    }
+   ],
+   "report": "Let me read the gap function in modelIntegration.ts to see the surface rule and REQUEST_SHAPE_TESTS.Neon isn't fully wired yet. I made two small edits this turn, but the new test file, its release registration and the explicit zero-gap check are not written. Nothing has been run.\n\n**Do not commit or run CI on the current state.** The test list now names a test file that doesn't exist yet and isn't registered. Until that's fixed, the completeness test will report it as an unregistered test and will flag Neon for having no registered request test.\n\n## What changed this turn\n\n1. **`src/data/geminiProfiles.ts`**: added a curated Neon profile next to Carbon and Hydrogen. This is the record that lets a Gemini model be offered in Interact, Projects, Roundtable, the Hub, Squad and Compare. It says:\n   - function calling and structured output are supported (apidog, 3 Dec) and Google Search is a built-in tool (Google's guide, 3 Dec). This matches the Neon contract, so the \"profile and contract disagree\" gap shouldn't fire.\n   - streaming and caching are Unknown, because the attachment doesn't state them. Input kinds also stay Unknown.\n   - its notes list the contract's sources, limits and thinking levels, and say temperature is not sent.\n   \n   It relies on the Neon contract having `entitlement`, `limits` and `sources`, like the other Gemini 4 contracts. That's an assumption; I didn't re-read the contract file.\n\n2. **`src/utils/modelIntegration.ts`**: added `{ file: 'tests/provider-wire/v6886-gemini-neon.ts', provider: 'gemini', models: ['gemini-4-neon'] }` to `REQUEST_SHAPE_TESTS`.\n\nNo change was needed to the Hub roster file. Neon's entry in the Gemini model list in `gemini.ts` (added earlier) already puts it on all six surfaces. It only becomes selectable once two more things hold: the curated profile (added above) and a resolved price.\n\n## Blockers from earlier work\n- **Price:** the selection check refuses any model without a resolved price. Until the Neon price row is in `src/data/geminiPricing.ts`, Neon fails on all six surfaces and still has the no-price gap. Its cached-input price is unknown and must not be invented, and the price-log rows are also still missing.\n- **`modelContract.ts`:** still doesn't name Neon. The completeness check requires `reasoningWithinCap('gemini','gemini-4-neon','/v1beta/interactions')` there to return `'documented'`.\n\nREMAINING:\n- Write `tests/provider-wire/v6886-gemini-neon.ts`, modelled on `gemini-argon-contract.ts`. Reuse claim ids that already exist (for example `'v6884.gate_d'`, `'gemini.transport.interactions_default'`) so the evidence suite doesn't hit an unknown claim. It should check:\n  - the transport resolves `/v1beta` interactions for model `gemini-4-neon`\n  - `effortFor('gemini',M).levels` is `['low','medium','high','xhigh']` with a documented basis\n  - `temperatureFor('gemini',M).supported` is false\n  - the body built by `buildInteractionsBody` has `generation_config` equal to `{thinking_level:'high',max_output_tokens:65536}`\n  - a stubbed send through `geminiTurn` with `temperature:.7, thinkingLevel:'xhigh', maxOutputTokens:512` sends `{thinking_level:'xhigh',max_output_tokens:512}` with no temperature\n  - temperature, topP, an unlisted thinking level, maxOutputTokens 65537 or 0, and a free credential are all refused with 0 requests sent (check whether the refusal message mentions Neon)\n  - each built-in tool appears in `tools[0].type`\n  - `FALLBACK_CHAT[0].id` is unchanged\n  - `modelSelectable` is true on all six surfaces\n  - `geminiExact(M)` matches the contract's limits and source dates\n  - the price and price-log rows agree, once they exist\n- Register the file in the right manifest's `newRegressions` in `src/utils/bench/suites.ts`. I haven't found where the Argon test is registered yet; search `suites.ts` for `gemini-argon-contract`. Also add a row to `docs/TEST_DISPOSITION.md` if CI checks it.\n- Add an explicit Neon check to `tests/exact-models/v6884-integration-gaps.ts`, without touching the unwired fixture or the leftover-gap allowance file (`src/data/integrationGrandfather.ts`): `assert.deepEqual(integrationGaps('gemini','gemini-4-neon',NOW), [])`, plus `provenByTests('gemini','gemini-4-neon') === true` and Neon present on `staticHubRoster()`.\n- Close the price, price-log and `modelContract.ts` items above.\n- Tests for CI to run afterwards: `tests/provider-wire/v6886-gemini-neon.ts`, `tests/exact-models/v6884-integration-gaps.ts`, `tests/exact-models/gemini-profile-authority.ts`, `tests/surface-parity/gemini-plan-closure.ts` (static rosters match curated profiles) and `tests/hub-execution/v6885-gate-b-models.ts` (it uses `gemini-4-neon` as a sample id)."
+  }
+ ]
+}

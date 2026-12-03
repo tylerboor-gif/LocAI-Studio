@@ -13,7 +13,7 @@
 import { noChangeTask } from '../utils/hubCiLane';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { HubEngineDeps, HubJob, HubRole } from '../utils/hub';
-import { executionRoleForTask, isJobBusy } from '../utils/hub';
+import { executionRoleForTask, isJobBusy, ciWaitOf, ciWaitLine } from '../utils/hub';
 import { hubCommands, type HubCommands } from '../utils/hubCommands';
 import { jobThread, midTurnRoleIds, waitingOnOwner, type SayMode, type ThreadEntry, type ThreadEntryStatus, type ThreadFilter } from '../utils/hubThread';
 import { defaultRecipient, foldPassingChecks, passedLine, sendReason, verificationDecision, type VerificationDecision } from '../utils/hubNextStep';
@@ -199,6 +199,7 @@ export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onU
     return () => { live = false; };
   }, [job.id, size, hasBuild, commands]);
   const midTurn = midTurnRoleIds(job.id);
+  const ciWait = ciWaitOf(job.id);
   const all = jobThread(job, scope);
   const entries = size === 'peek' ? all.slice(-PEEK_ENTRIES) : all;
   const lead = job.roles.find(r => r.kind === 'lead') ?? (job.roles.length === 1 ? job.roles[0] : undefined);
@@ -323,7 +324,7 @@ export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onU
           )}
           {/* Gate 3b — a greyed button says why in plain words, beside the buttons, always (not only on hover). */}
           {(() => {
-            const why = MODES.map(m => ({ m, r: sendReason(job, to.id, m.mode, midTurn, state.say(to.id, m.mode)) })).filter(x => x.r);
+            const why = MODES.map(m => ({ m, r: sendReason(job, to.id, m.mode, midTurn, state.say(to.id, m.mode), ciWait ? ciWaitLine(ciWait) : undefined) })).filter(x => x.r);
             return why.length ? <div className="hub-thread-why" data-thread-why>{why.map(({ m, r }) => <p key={m.mode} data-thread-why-mode={m.mode}><strong>{m.label}:</strong> {r}</p>)}</div> : null;
           })()}
           {notice && <p className="hub-thread-notice" role="status" data-thread-notice>{notice}</p>}

@@ -169,12 +169,13 @@ export function defaultRecipient(job: Pick<HubJob, 'roles'>, midTurn: readonly s
 }
 
 /** Why a send button is greyed, in plain words. Undefined when it can be pressed. */
-export function sendReason(job: Pick<HubJob, 'roles'>, toId: string, mode: 'queue' | 'steer' | 'ask', midTurn: readonly string[], action: JobActionState): string | undefined {
+export function sendReason(job: Pick<HubJob, 'roles'>, toId: string, mode: 'queue' | 'steer' | 'ask', midTurn: readonly string[], action: JobActionState, waiting?: string): string | undefined {
   if (action.enabled) return undefined;
   const name = (id: string) => job.roles.find(r => r.id === id)?.name ?? id;
   if (mode === 'steer') {
     const live = midTurn.filter(id => job.roles.some(r => r.id === id));
-    if (!live.length) return 'Nobody is mid-turn, so there is nothing to steer.';
+    /* v6.8.8.5 session 3 (Gate 0.4): what the job is doing instead, when it is waiting on the CI Mac. */
+    if (!live.length) return waiting ? `Nobody is mid-turn: ${waiting}` : 'Nobody is mid-turn, so there is nothing to steer.';
     if (!live.includes(toId)) return `${name(toId)} is not mid-turn; ${live.map(name).join(' and ')} ${live.length === 1 ? 'is' : 'are'}. Pick ${live.length === 1 ? 'them' : 'one'} under To to steer.`;
   }
   return action.reason;

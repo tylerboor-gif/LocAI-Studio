@@ -2,7 +2,7 @@ import { openHubTurn, askOwnerOffer } from './hubThread';
 import { noChangeTask } from './hubCiLane';
 import { earlierTaskNotes } from './hubCarry';
 import { priorRepairCostUsd } from './hubRepairLimit';
-import { jobLimits, ENGINE_ROUND_MARGIN, TurnBudget, judgeTurn, carryText, storedCarry, turnEndOf, turnEndWords, TaskTurnsSpentError, setLimit, seatBudgetText, plannerLimitsText, taskFit, taskToolPlan, taskInputChars, type TurnCarry } from './hubJobLimits';
+import { jobLimits, ENGINE_ROUND_MARGIN, TurnBudget, judgeTurn, reportsRemaining, carryText, storedCarry, turnEndOf, turnEndWords, TaskTurnsSpentError, setLimit, seatBudgetText, plannerLimitsText, taskFit, taskToolPlan, taskInputChars, type TurnCarry } from './hubJobLimits';
 import { briefPromptBlock, mayAskQuestions, readLeadQuestions, recordLeadQuestions, readBriefCoverage, briefLines } from './hubBrief';
 import { leadSheet, checkWriterSheet, hostSheet, readHostAbilities, manifestTextForAbilities, usesHost } from './hubCapabilitySheet';
 import { planCheckBlockers } from './hubPlanCheck';
@@ -13,6 +13,7 @@ import {beginHubStartupMetrics,hubStartupSample,finishHubStartupMetrics} from '.
 import { spendingAuthority, fullSendState, type FullSendAuthorization } from './fullSendAuthority';
 import {taskOutputRequirement,OutputAllowanceError,type OutputRequirement} from './hubOutputRequirement';
 import {automaticRecoveryBound,boundedRecoveryDelay,waitRecoveryBackoff} from './hubRecoveryBounds';
+import { steadyInterval, steadyWait } from './steadyTimer';
 import {acquireOwnerFinalizationLease,acquireJobLease,renewJobLease,releaseJobLease,assertJobLease,setJobStoppedIntent,flushJobStopWrites,type JobLease} from './hubOwnership';
 import {validateAcceptanceCriteria,bindBlindScripts,hostScriptCriteria,verifierOrderContract,acceptanceApprovalProblems,verifyArtifactAcceptance,type AcceptanceContract,type AcceptanceResult,type AcceptanceCriterion} from './artifactAcceptance';
 import {productionRuntimeDeps} from './runtimeDeps';
@@ -1603,6 +1604,25 @@ const sortedJson = (v: unknown) => JSON.stringify(v ?? null, (_k, x) => x && typ
 function sameAfterLoad(raw: HubJob, j: HubJob): boolean {
   return raw.status === j.status && !!raw.estimate && Array.isArray(raw.tasks) && raw.tasks.length === j.tasks.length && raw.tasks.every((t, i) => t === j.tasks[i]) && sortedJson(raw.settings) === sortedJson(j.settings);
 }
+/**
+ * v6.8.8.5 session 3 (Gate 0.1) — a task whose seat's last report ends with a "REMAINING:" line is not finished. Before
+ * this build such a turn was judged done when the seat stopped one call short of its budget, as it is told to
+ * (job_mx7mlc44_6mv6: two writer tasks "done" with five and six items remaining, and the unfinished change pushed). A job
+ * saved in that state, approved and not finished, has those tasks reopened as the rule reads them: held, with the report
+ * as the notes the next turn continues from, and no output to replay (so the unfinished change is not checked again as if
+ * it were done). Nothing runs until the owner presses Continue.
+ */
+export function reopenReportedRemaining(job: Pick<HubJob, 'status' | 'consentAt' | 'finalReview'>, tasks: HubTask[]): HubTask[] {
+  if (!job.consentAt || job.status === 'done' || job.finalReview) return tasks;
+  return tasks.map(t => {
+    if ((t.status !== 'done' && t.status !== 'todo') || t.turnCarry || !t.roleId || !reportsRemaining(String(t.result ?? ''))) return t;
+    return {
+      ...t, status: 'todo' as const, activity: undefined, outputCheckpoint: undefined,
+      turnCarry: { turns: Math.max(1, t.turnsUsed ?? 1), why: 'remaining' as const, notes: [String(t.result).trim()], calls: [], results: '' },
+      holdpoint: { kind: 'paused-safely' as const, reason: 'Its last report ended with REMAINING: the task is not finished; it continues from that report', at: Date.now() },
+    };
+  });
+}
 /** Test hook: drop the in-memory projection so the next ensureJobsLoaded() rehydrates from durable storage (an app reload). */
 export function __reloadJobsForTests(): Promise<void> { loaded = false; loading = null as never; jobs = []; resetJobStoreForTests(); return ensureJobsLoaded(); }
 export function ensureJobsLoaded(): Promise<void> {
@@ -1634,7 +1654,9 @@ export function ensureJobsLoaded(): Promise<void> {
         },
         estimate: j.estimate ?? { plan: 0, job: 0 },
         status: j.status === 'running' || j.status === 'planning' ? 'stopped' : j.status,
-        tasks: (j.tasks ?? []).map(t => t.status === 'doing' ? { ...t, status: 'todo' } : t),
+        /* v6.8.8.5 session 3 (Gate 0.3): a task that was running when the page closed is held with the reason, so the job
+           offers Continue in words (hubStops) instead of nothing, or "Plan". */
+        tasks: reopenReportedRemaining(j, (j.tasks ?? []).map(t => t.status === 'doing' ? { ...t, status: 'todo', activity: undefined, ...(j.consentAt && !t.holdpoint ? { holdpoint: { kind: 'paused-safely' as const, reason: 'LocAI was closed or reloaded while this task ran', at: Date.now() } } : {}) } : t)),
       }));
       rememberLoaded(jobs, i => sameAfterLoad(raw[i], jobs[i]));
       noteHubLoad({ format: stored.format, jobs: jobs.length, chars: stored.chars, readMs: stored.readMs, decodeMs: stored.parseMs + performance.now() - d0 });
@@ -1921,7 +1943,7 @@ export function jobEstimateDetail(job: HubJob): JobEstimateDetail {
       provider: role.provider, model: role.model,
       promptChars,
       fileChars, rounds: role.canWrite ? 3 : 2, thinkFactor: reasoningFactor(role.provider, role.model),
-      ...(toolTurns ? { inputChars: toolTurns.inputChars, requests: toolTurns.requests, turns: toolTurns.turns } : {}),
+      ...(toolTurns ? { inputChars: toolTurns.inputChars, freshInputChars: toolTurns.freshChars, requests: toolTurns.requests, turns: toolTurns.turns } : {}),
       audioInputSeconds: t.requiresAudio && job.settings.audioSource ? Math.max(0, job.settings.audioSource.endSeconds - job.settings.audioSource.startSeconds) : undefined,
       empirical: observedTaskCostRange(role.provider, role.model, {taskClass:role.kind,operation:isRepairHelper(t)?'artifact-repair':'worker'}),
     });
@@ -1992,7 +2014,32 @@ export interface HubEngineDeps {
 
 /* v6.6.1 — a controller knows WHAT it controls. Planning is not execution:
    the stage strip used to jump to Run while the Lead was still planning. */
-interface JobController { ctrl: AbortController; kind: 'planning' | 'execution';lease:JobLease;heartbeat:ReturnType<typeof setInterval> }
+interface JobController { ctrl: AbortController; kind: 'planning' | 'execution';lease:JobLease;heartbeat:()=>void }
+/* v6.8.8.5 session 3 (Gate 0.2) — an abort records who asked for it. Before, every abort of a run was logged "stopped by owner",
+   including the run that aborted itself when its lease heartbeat came late in a hidden page (job_mx7mlc44_6mv6). */
+export const OWNER_STOP_REASON = 'stopped by owner';
+const abortBecause = (why: string) => new DOMException(why, 'AbortError');
+/** Why a run's signal was aborted, in words. */
+export function abortWhy(signal: AbortSignal): string {
+  const r = signal.reason as unknown;
+  if (typeof r === 'string' && r.trim()) return r;
+  const m = (r as { message?: string } | undefined)?.message;
+  return m && !/without reason|operation was aborted/i.test(m) ? m : 'stopped (no reason was recorded)';
+}
+/** The lease heartbeat's answer to a refused renewal: the owner's Stop, another scheduler, or (after three in a row) a store
+ *  that cannot be written. A late renewal is not refused (hubOwnership), so lateness alone never ends a run. */
+function heartbeatFor(lease: JobLease, ctrl: AbortController): () => void {
+  let faults = 0;
+  return steadyInterval(() => {
+    if (ctrl.signal.aborted) return;
+    void renewJobLease(lease).then(() => { faults = 0; }, (error: unknown) => {
+      const msg = error instanceof Error ? error.message : String(error);
+      if (/Stopped by the owner/i.test(msg)) ctrl.abort(abortBecause(OWNER_STOP_REASON));
+      else if (/Stale Hub execution owner/i.test(msg)) ctrl.abort(abortBecause(`lost ownership of the job: ${msg.replace(/^Stale Hub execution owner:?\s*/i, '')}`));
+      else if (++faults >= 3) ctrl.abort(abortBecause(`its ownership could not be renewed three times in a row (${msg.slice(0, 160)})`));
+    });
+  }, 8000);
+}
 const acceptanceEngines=new Map<string,HubEngineDeps>();
 const controllers = new Map<string, JobController>();
 export type ActiveAttemptState = 'queued' | 'dispatching' | 'running';
@@ -2017,8 +2064,19 @@ export interface ActiveAttempt {
   kind?: 'task' | 'closing-review' | 'planning';
 }
 export type JobActivityState = 'idle' | 'queued' | 'dispatching' | 'running' | 'parallel';
+/** v6.8.8.5 session 3 (Gate 0.4): a job waiting on Ty's CI Mac for a pushed commit. No model is working and nothing is spent. */
+export interface CiWaitState { jobId: string; taskId: string; sha: string; since: number; until: number; runId?: number; url?: string; runState?: CiRun['state'] }
+const ciWaits = new Map<string, CiWaitState>();
+export function ciWaitOf(jobId: string): CiWaitState | null { return ciWaits.get(jobId) ?? null; }
+/** The CI wait in words, for the header, the crew line and the reply box. */
+export function ciWaitLine(w: CiWaitState): string {
+  const run = w.runId ? `run ${w.runId}${w.runState === 'running' ? ', running' : ''}` : 'its run has not started yet';
+  return `Waiting on your CI Mac for commit ${w.sha.slice(0, 7)} (${run}). No model is working and nothing is being spent.`;
+}
 export interface JobActivity {
   state: JobActivityState;
+  /** Gate 0.4: the job is waiting on the CI Mac (not a model request). */
+  ciWait?: CiWaitState | null;
   /** dispatching + running: a provider request is in flight or about to be. */
   live: ActiveAttempt[];
   running: ActiveAttempt[];
@@ -2077,7 +2135,7 @@ export function jobActivity(jobId: string): JobActivity {
   const queued = mine.filter(a => a.state === 'queued');
   const state: JobActivityState = live.length > 1 ? 'parallel'
     : running.length ? 'running' : live.length ? 'dispatching' : queued.length ? 'queued' : 'idle';
-  const activity: JobActivity = { state, live, running, queued, headline: mine[0] ?? null };
+  const activity: JobActivity = { state, live, running, queued, headline: mine[0] ?? null, ciWait: ciWaits.get(jobId) ?? null };
   activityMemo.set(jobId, { version: activeAttemptVersion, activity });
   return activity;
 }
@@ -2123,20 +2181,20 @@ async function claimController(id:string,kind:JobController['kind']):Promise<Job
     if(job)await recoverBatchWalletHolds(job,lease);
   }catch(error){await releaseJobLease(lease);throw error;}
   const ctrl=new AbortController();
-  const heartbeat=setInterval(()=>{void renewJobLease(lease).catch(()=>ctrl.abort('Stale execution owner'));},8000);
+  const heartbeat=heartbeatFor(lease,ctrl);
   const entry={ctrl,kind,lease,heartbeat};controllers.set(id,entry);return entry;
 }
 function releaseController(id:string,entry:JobController):void{
-  clearInterval(entry.heartbeat);void releaseJobLease(entry.lease).catch(error=>console.warn('[hub] ownership release failed',error));
+  entry.heartbeat();void releaseJobLease(entry.lease).catch(error=>console.warn('[hub] ownership release failed',error));
   if(controllers.get(id)===entry)controllers.delete(id);
 }
 export function stopJob(id: string): void {
   const entry = controllers.get(id);
   if (!entry && planRequests.delete(id)) { logJob(id, { kind: 'stop', text: 'Planning cancelled by you before the Lead started. Nothing was spent.' }); return; }
-  entry?.ctrl.abort();
+  entry?.ctrl.abort(abortBecause(OWNER_STOP_REASON));
   // Keep durable ownership until the old worker unwinds; Stop cannot open a
   // second scheduler while late file/response callbacks are still arriving.
-  if(entry)clearInterval(entry.heartbeat);
+  if(entry)entry.heartbeat();
   clearActiveAttempt(id);
   if (entry?.kind === 'planning') {
     logJob(id, { kind: 'stop', text: 'Planning cancelled by you. Tokens already spent are spent.' });
@@ -4775,7 +4833,9 @@ export async function runJob(deps: HubEngineDeps, jobId: string): Promise<void> 
          resumable interruption pauses the LEASE (the task and its work stand);
          anything else blocks the task for repair/owner attention. */
       if (cancelled) {
-        interruptLease(jobId, task.id, { reason: 'Stopped by the owner.', failureClass: 'owner-pause' });
+        /* Gate 0.2: "by the owner" only when he pressed Stop. */
+        const why = ctrl.signal.aborted ? abortWhy(ctrl.signal) : OWNER_STOP_REASON;
+        interruptLease(jobId, task.id, { reason: why === OWNER_STOP_REASON ? 'Stopped by the owner.' : `Stopped: ${why}.`, failureClass: 'owner-pause' });
       } else if (storageBlocked || isResumableInterruption(failureClass)) {
         interruptLease(jobId, task.id, { reason: msg.slice(0, 300), failureClass, summary: `${role.name} stopped: ${failureClass}.` });
       } else {
@@ -4866,16 +4926,23 @@ export async function runJob(deps: HubEngineDeps, jobId: string): Promise<void> 
         busy.add(role.id); // reserve the actual seat before the async turn starts
       }
       picked.forEach(t => { void runTask(t); });
-      await new Promise(r => setTimeout(r, 400));
+      await steadyWait(400);   // Gate 0.2: on time in a hidden page (a page timer there fires about once a minute)
     }
-    while(haltScheduler && busy.size && !ctrl.signal.aborted) await new Promise(r=>setTimeout(r,400));
+    while(haltScheduler && busy.size && !ctrl.signal.aborted) await steadyWait(400);
     job = jobs.find(j => j.id === jobId)!;
     const final = job;
     const waitingReview = final.tasks.filter(t => t.status === 'review');
     const blocked = final.tasks.filter(t => t.status === 'blocked');
     const stranded = final.tasks.filter(t => t.status === 'todo');
     if (ctrl.signal.aborted) {
-      emitHubEvent(jobId, 'scheduler.stopped', { reason: 'stopped by owner' });
+      /* Gate 0.2: the reason is the abort's own; "stopped by owner" only when the owner pressed Stop. */
+      const why = abortWhy(ctrl.signal);
+      emitHubEvent(jobId, 'scheduler.stopped', { reason: why });
+      if (why !== OWNER_STOP_REASON) {
+        patchJob(jobId, jj => ({ status: jj.status === 'done' ? 'done' : 'stopped', tasks: jj.tasks.map(t => t.status === 'doing' ? { ...t, status: 'todo' as const, activity: undefined, holdpoint: { kind: 'paused-safely' as const, reason: `The run stopped: ${why}`, at: Date.now() } } : t) }));
+        logJob(jobId, { kind: 'error', text: `The run stopped without your Stop: ${why}. What was done is kept; Continue picks it up.` });
+        requestHaltedJobAttention(jobId, 'blocked', 'The run stopped on its own');
+      }
     } else if (haltScheduler) {
       patchJob(jobId, { status: 'stopped' });
       emitHubEvent(jobId, 'scheduler.paused', { reason: final.tasks.find(t=>t.status==='todo' && t.note)?.note ?? 'Build Ledger could not be stored' });
@@ -6117,7 +6184,11 @@ export async function runTaskChecks(jobId: string, taskId: string, signal?: Abor
         logJob(jobId, { kind: 'info', taskId, text: noChangeLine(last) });
         continue;
       }
-      const ci = await ciVerifyCodeChange(jobId, `ci-${String(taskId).replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[^A-Za-z0-9]+/, '').slice(0, 40) || 'gate'}-a${task.attempts ?? 1}`, signal, { waitMs: jobLimits(job).ciWaitMinutes * 60_000 });
+      /* Gate 0.4: while the CI Mac runs, the job reads as waiting on it, with the run; the writer's attempt is not "live". */
+      const since = Date.now();
+      const ci = await ciVerifyCodeChange(jobId, `ci-${String(taskId).replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[^A-Za-z0-9]+/, '').slice(0, 40) || 'gate'}-a${task.attempts ?? 1}`, signal, { waitMs: jobLimits(job).ciWaitMinutes * 60_000,
+        onWait: w => { activeAttempts.delete(attemptIdFor(jobId, taskId)); ciWaits.set(jobId, { jobId, taskId, sha: w.sha, since, until: w.until, ...(w.run.runId ? { runId: w.run.runId } : {}), ...(w.run.url ? { url: w.run.url } : {}), runState: w.run.state }); notifyActiveAttempts(); } })
+        .finally(() => { if (ciWaits.get(jobId)?.taskId === taskId) { ciWaits.delete(jobId); notifyActiveAttempts(); } });
       const diff = await snapshotDiff(jobId);
       results.push({ kind: 'script', passed: ci.passed, target: ci.target, detail: ci.detail, ...(ci.inconclusive ? { inconclusive: ci.inconclusive } : {}) });
       /* v6.8.8.5 session 2 (Gate R, R1): what failed on the CI Mac, in CI's words, is kept on the change for the repair turn

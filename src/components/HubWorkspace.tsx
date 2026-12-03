@@ -1633,6 +1633,7 @@ export function activitySummary(activity: JobActivity, job: HubJob): string {
   const title = (id: string) => /^__(closing-review|planning)__$/.test(id) ? JOB_CALL_LABEL[id.slice(2, -2) as 'closing-review' | 'planning'] : job.tasks.find(t => t.id === id)?.title ?? id;
   if (activity.live.length > 1) return `${activity.live.length} requests live · ${activity.live.map(a => `${a.model} → ${title(a.taskId)}`).join(' · ')}`;
   const a = activity.headline;
+  if (!a && activity.ciWait) return `waiting on your CI Mac · commit ${activity.ciWait.sha.slice(0, 7)}${activity.ciWait.runId ? ` · run ${activity.ciWait.runId}` : ''} · no model request`;
   if (!a) return 'idle · no provider request · $0.00/min live';
   if (a.state === 'queued') return `queued · ${a.provider}/${a.model} · ${title(a.taskId)} · no request yet`;
   if (a.kind && a.kind !== 'task') return `${a.model} · ${JOB_CALL_LABEL[a.kind]} · live`;

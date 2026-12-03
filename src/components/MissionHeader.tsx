@@ -16,10 +16,10 @@ import { placeOwnerPopover, workspaceViewport, observeWorkspaceLayout, type Popo
 
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type ButtonHTMLAttributes } from 'react';
 import { openExecution } from '../utils/hubJobActions';
-import { overrideClosingReview, type HubJob, type JobActivity, type JobPhase } from '../utils/hub';
+import { overrideClosingReview, ciWaitLine, type HubJob, type JobActivity, type JobPhase } from '../utils/hub';
 
 export type MissionStateKind =
-  | 'live' | 'dispatching' | 'queued' | 'planning' | 'idle' | 'awaiting-approval'
+  | 'live' | 'ci-wait' | 'dispatching' | 'queued' | 'planning' | 'idle' | 'awaiting-approval'
   | 'recovering' | 'waiting-provider-setup' | 'waiting-spend' | 'paused-safely' | 'blocked-product-defect' | 'waiting-authority' | 'waiting-owner' | 'review-required' | 'needs-review' | 'blocked' | 'stopped' | 'complete' | 'failed' | 'draft';
 
 export interface MissionState { kind: MissionStateKind; label: string; detail: string }
@@ -46,6 +46,8 @@ export function missionState(job: HubJob, phase: JobPhase, planning: boolean, ac
       ? { kind: 'live', label: `Live · ${a.model}`, detail: `${a.provider}/${a.model} is working on “${title}”.` }
       : { kind: 'dispatching', label: `Starting · ${a.model}`, detail: `A request to ${a.provider}/${a.model} for “${title}” is being prepared.` };
   }
+  /* v6.8.8.5 session 3 (Gate 0.4): during the CI wait the header says that, with the run, not "Live · <model>". */
+  if (activity.ciWait) return { kind: 'ci-wait', label: `Waiting on your CI Mac${activity.ciWait.runId ? ` · run ${activity.ciWait.runId}` : ''}`, detail: ciWaitLine(activity.ciWait) };
   if (activity.queued.length) return { kind: 'queued', label: `Queued · ${activity.queued[0].model}`, detail: 'A recovery worker is selected; no provider request has started.' };
   /* v6.6.6.6 Gate H4 — a job whose every task has SETTLED is finished, whatever
      status string the scheduler left behind. It is never "Paused". */
@@ -68,7 +70,7 @@ export function missionState(job: HubJob, phase: JobPhase, planning: boolean, ac
 }
 
 export function MissionStateChip({ state }: { state: MissionState }) {
-  const animated = state.kind === 'live' || state.kind === 'planning';
+  const animated = state.kind === 'live' || state.kind === 'planning' || state.kind === 'ci-wait';
   return (
     <span className={`mc-state is-${state.kind}`} data-mission-state={state.kind} title={state.detail} role="status" aria-live="polite">
       <span className={`mc-state-dot ${animated ? 'is-pulsing' : ''}`} aria-hidden />

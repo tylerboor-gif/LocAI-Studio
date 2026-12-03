@@ -238,7 +238,7 @@ export class TurnBudget {
 
 // ── When a turn ends at a limit: what is kept, and whether the task continues ──────────────────────────────────────
 
-export type TurnEndReason = 'tool-calls' | 'tool-ceiling' | 'truncated' | 'stalled' | 'interrupted';
+export type TurnEndReason = 'tool-calls' | 'tool-ceiling' | 'truncated' | 'stalled' | 'interrupted' | 'remaining';
 export interface TurnCarry {
   /** Turns already taken on this task. */
   turns: number;
@@ -252,22 +252,30 @@ export interface TurnCarry {
   results: string;
 }
 
-const REMAINING = /^\s*REMAINING:/im;
+/** A line that starts "REMAINING:", also when a model dresses it as markdown ("**REMAINING:**", "- REMAINING:", "## REMAINING:"). */
+export const REMAINING = /^[ \t]*(?:[-*>#]+[ \t]*)?(?:\*\*|__)?REMAINING(?:\*\*|__)?[ \t]*:/im;
 /** A report is usable when it says something: more than a line of words. */
 export const usableReport = (text: string): boolean => text.replace(/\s+/g, ' ').trim().length >= 60;
 const callLine = (c: { name: string; detail: string; result: string }) => `${c.name}${c.detail ? ` ${c.detail}` : ''} (${c.result.length.toLocaleString('en-US')} characters)`;
 
+/** A report that says the task is not finished: a line starting "REMAINING:" (what the seat is told to write). */
+export const reportsRemaining = (text: string): boolean => REMAINING.test(text);
+
 /**
- * The turn is over: is the task done, or does it continue, and from what? A turn that ended on its own with a reply is
- * done. A turn that reached a limit is done when its report is usable and names nothing remaining; otherwise it
- * continues, from the report when there is one, else from the tool results it read (so nothing is read twice).
+ * The turn is over: is the task done, or does it continue, and from what? A report with a "REMAINING:" line is never
+ * done, whether or not the turn spent its last call: the seat is told to stop when 2 calls are left and say what is left
+ * (v6.8.8.5 session 3, Gate 0.1: job_mx7mlc44_6mv6's writer did exactly that at 15 of 16, and the task was judged done).
+ * Otherwise a turn that ended on its own with a reply is done, and a turn that reached a limit is done when its report
+ * is usable. A task that continues does so from the report when there is one, else from the tool results it read (so
+ * nothing is read twice).
  */
-export function judgeTurn(a: { text: string; budget: TurnBudget; ended?: Exclude<TurnEndReason, 'tool-calls'>; prior?: TurnCarry }):
+export function judgeTurn(a: { text: string; budget: TurnBudget; ended?: Exclude<TurnEndReason, 'tool-calls' | 'remaining'>; prior?: TurnCarry }):
   { done: true } | { done: false; carry: TurnCarry } {
-  const reached = a.ended ?? (a.budget.spent ? 'tool-calls' as const : undefined);
+  const remaining = reportsRemaining(a.text);
+  const reached = a.ended ?? (a.budget.spent ? 'tool-calls' as const : remaining ? 'remaining' as const : undefined);
   const usable = usableReport(a.text);
   if (!reached) return { done: true };
-  if (usable && !REMAINING.test(a.text) && reached !== 'truncated' && reached !== 'interrupted') return { done: true };
+  if (usable && !remaining && reached !== 'truncated' && reached !== 'interrupted') return { done: true };
   const prior = a.prior;
   const notes = usable ? [...(prior?.notes ?? []), a.text.trim()] : prior?.notes ?? [];
   const partial = !usable && a.text.trim() ? `${reached === 'truncated' ? 'Your reply, cut where it stopped' : 'What you had written'}:\n${a.text.trim()}\n\n` : '';
@@ -291,6 +299,7 @@ const WHY: Record<TurnEndReason, string> = {
   truncated: 'was cut at the model\'s output limit',
   stalled: 'stalled (no reply for a while)',
   interrupted: 'was stopped for you (a limit you set)',
+  remaining: 'ended with a report that names what is left (REMAINING)',
 };
 export const turnEndWords = (why: TurnEndReason) => WHY[why];
 
@@ -311,7 +320,7 @@ export function storedCarry(carry: TurnCarry): TurnCarry {
 }
 
 /** The Hub ends a turn early on these and continues the task; anything else is the scheduler's (recovery, or the owner). */
-export function turnEndOf(error: unknown): Exclude<TurnEndReason, 'tool-calls' | 'interrupted'> | null {
+export function turnEndOf(error: unknown): Exclude<TurnEndReason, 'tool-calls' | 'interrupted' | 'remaining'> | null {
   const name = (error as { name?: string })?.name;
   const msg = String((error as { message?: string })?.message ?? error ?? '').toLowerCase();
   if (name === 'AbortError' || /\babort|cancel/.test(msg)) return null;
@@ -370,15 +379,18 @@ export function taskFit(job: LimitJob, task: Pick<HubTask, 'title' | 'detail'>, 
  * The input a task re-sends, turn by turn: every round re-sends the turn so far (its prompt, then each tool result).
  * A turn that reaches its budget continues from its notes, which start the next turn small.
  */
-export function taskInputChars(a: { promptChars: number; calls: number; perTurn: number; resultChars?: number; carryChars?: number }): { inputChars: number; requests: number; turns: number } {
+export function taskInputChars(a: { promptChars: number; calls: number; perTurn: number; resultChars?: number; carryChars?: number }): { inputChars: number; requests: number; turns: number; freshChars: number } {
   const g = a.resultChars ?? AVERAGE_TOOL_RESULT_CHARS;
-  let left = Math.max(0, a.calls), inputChars = 0, requests = 0, turns = 0;
+  let left = Math.max(0, a.calls), inputChars = 0, requests = 0, turns = 0, freshChars = 0;
   do {
     const c = Math.min(left, a.perTurn), base = a.promptChars + (turns ? a.carryChars ?? 4_000 : 0);
     /* c tool rounds and the reply: c + 1 requests, the i-th carrying i results. */
     for (let i = 0; i <= c; i++) inputChars += base + i * g;
+    /* v6.8.8.5 session 3 (Gate 0.4): each round re-sends the one before it, which the provider has cached; what is new to
+       it in a turn is the turn's last context, once (the rest of inputChars is read from the cache). */
+    freshChars += base + c * g;
     requests += c + 1; turns += 1; left -= c;
   } while (left > 0);
-  return { inputChars, requests, turns };
+  return { inputChars, requests, turns, freshChars };
 }
 export const charsToTokens = (chars: number) => Math.ceil(chars / CHARS_PER_TOKEN);

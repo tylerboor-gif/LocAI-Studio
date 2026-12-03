@@ -113,6 +113,10 @@ function primaryButton({ job, action, labels, commands, hooks }: { job: HubJob; 
       </MissionActionButton>;
     case 'resolve-stop':
       return <StopInPlace job={job} commands={commands} />;
+    case 'renew-grant':
+      /* v6.8.8.5 session 3 (Gate 0.5): the macOS dialog asks; the same job, branch and terms, a new end; then it continues. */
+      return <MissionActionButton className="btn btn-primary" data-renew-grant data-primary-action="renew-grant" title={action.reason}
+        onClick={() => void commands.renewGrant(job.id).then(alertIfRefused)}>Renew the publishing grant</MissionActionButton>;
     case 'decide':
       /* Gate 4 — Decide opens the three choices in place on this row; the thread's decision card has the same three. */
       if (hooks.decision) return <DecideInPlace job={job} commands={commands} decision={hooks.decision} onOpenArtifact={hooks.onOpenArtifact} />;
