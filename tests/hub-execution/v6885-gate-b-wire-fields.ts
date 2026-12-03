@@ -153,8 +153,13 @@ proves({ claim, id: ID('gemini_hydrogen_default_thinking_level_is_high_and_known
 /* ── ready means every sent field is known ─────────────────────────────────────────────────────────────────────────────────── */
 proves({ claim, id: ID('a_sent_field_that_is_not_known_blocks_ready_and_stage_3_until_it_is_filled_in'), evidence: 'production-behavior', sourceRef: 'modelIntake.readinessMissing / intakeStage / stageSentence ← updatePacketFact' }, () => {
   __resetDiscoveriesForTests(); __resetIntakeForTests();
-  const m = { provider: 'gemini', model: 'gemini-4-hydrogen' } as const;
-  /* Hydrogen's essentials are all known, but the Interactions builder sends response_format and nobody has recorded structured output */
+  /* v6.8.8.5 session 4 (Gate M): Hydrogen is wired in now (zero gaps), so a model that is not wired in stands in: a Gemini id with no record
+     whose packet records every fact but structured output (Interactions sends response_format). */
+  const m = { provider: 'gemini', model: 'gemini-4-unwired-ready-fixture' } as const;
+  const NUMBERS: Partial<Record<string, number>> = { 'pricing.input': 1, 'pricing.output': 5, 'pricing.cachedInput': 0.1, 'limits.context': 1_000_000, 'limits.maxOutput': 64_000 };
+  const fill = (id: string) => { for (const f of PACKET_FIELDS) if (f !== 'tools.structuredOutput') updatePacketFact(id, f, { value: NUMBERS[f] ?? true, status: 'known', by: 'ty', source: 'ai.google.dev, 3 Dec' } as never); };
+  const packet = learnAndIntegrate({ provider: 'gemini', model: m.model, firstSeenAt: 1 } as never);
+  fill(packet.id);
   assert.deepEqual(essentialsMissing(m), [], 'the essentials are all known');
   assert.deepEqual(readinessMissing(m), ['Structured output'], 'a sent field that is not known is named');
   assert.ok(isSentField('gemini', 'tools.structuredOutput'));
@@ -163,13 +168,13 @@ proves({ claim, id: ID('a_sent_field_that_is_not_known_blocks_ready_and_stage_3_
   assert.equal(intakeStage(m), 2);
   assert.match(stageSentence(m), /Still not known: structured output\./, 'stage 2 says which');
   /* once it is recorded, the stage moves */
-  const packet = learnAndIntegrate({ provider: 'gemini', model: m.model, firstSeenAt: 1 } as never);
   updatePacketFact(packet.id, 'tools.structuredOutput', { value: true, status: 'known', by: 'ty', source: 'ai.google.dev, 3 Dec' } as never);
   assert.deepEqual(readinessMissing(m), []); assert.equal(intakeStage(m), 3, 'every sent field known and marked ready: Ready to wire in');
   assert.equal(parameterRows(m).find(r => r.field === 'tools.structuredOutput')!.state, 'known');
   /* "looked, not published" also counts as accounted for (someone looked) */
   __resetDiscoveriesForTests(); __resetIntakeForTests(); markReady(m);
   const p2 = learnAndIntegrate({ provider: 'gemini', model: m.model, firstSeenAt: 1 } as never);
+  fill(p2.id);
   updatePacketFact(p2.id, 'tools.structuredOutput', { value: null, status: 'unknown', source: 'looked, not published, 3 Dec' } as never);
   const row = parameterRows(m).find(r => r.field === 'tools.structuredOutput')!;
   assert.equal(row.state, 'unknown'); assert.match(row.reason ?? '', /not published/);
