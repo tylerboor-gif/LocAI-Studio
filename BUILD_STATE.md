@@ -1,6 +1,6 @@
 # v6.8.8.5 "Intake" in progress on claude/trusting-bardeen-2ywdhk (not merged, NOT RELEASED)
 
-Session 4 Gate 0 is pushed (`63298714`; run 47208138835 red, fixed in `d4f1356b`, focus run 47212021699 green, full run in progress); session 3's gates are built and green. Ty's steps are at the top of [RESUME](RESUME.md). Plan: [PLAN](docs/build-contract/v6.8.8.5/PLAN.md). No builder merges.
+Session 4 Gate 0 is pushed (`63298714`; run 47208138835 red, fixed in `d4f1356b`, focus run 47212021699 green, full run 47212924038 green); session 3's gates are built and green. Ty's steps are at the top of [RESUME](RESUME.md). Plan: [PLAN](docs/build-contract/v6.8.8.5/PLAN.md). No builder merges.
 
 | Gate | State |
 |---|---|
@@ -14,7 +14,7 @@ Session 4 Gate 0 is pushed (`63298714`; run 47208138835 red, fixed in `d4f1356b`
 | Gate U (session 3) | built `b01c9640`, CI green: run 47165912024 (sandbox-ci VALID, 14 probes pass, quick lane 116 of 116); nothing verified on Ty's Mac ([GATE_U](docs/build-contract/v6.8.8.5/GATE_U.md)): the sticky row is one line, a stop's sentence is in the "Needs you" pill popover, ended-grant and blocked jobs get a pill, two slow tests made fast, the flaky capability-surfaces test fixed in the supervisor |
 | Gate C (session 3) | built `b062d48a`; CI run 47168451415 green (sandbox-ci VALID, 14 probes pass, quick lane 249 of 249); nothing verified on Ty's Mac ([GATE_C](docs/build-contract/v6.8.8.5/GATE_C.md)): TIA gathers a model's facts from the pages Google now serves, says once when a provider lists a new model, starts its intake as the card does; one start per turn, the job Ty names, her whole status |
 | Resume fingerprint fix (session 3, after Ty's retest) | built `ea7f582a`, CI green: run 47184671511 (sandbox-ci VALID, 10 probes pass, quick lane 355 of 355); nothing verified on Ty's Mac ([GATE_0_S3](docs/build-contract/v6.8.8.5/GATE_0_S3.md)): a contained job's writers keep their workspace fingerprint, so Continue is no longer refused; the diagnostics export says contained-workspace and carries the continuity evidence |
-| Session 4 | started 12-03: kickoff saved as [SESSION_4](docs/build-contract/v6.8.8.5/SESSION_4.md); Gate 0 (a task that cannot finish has a way forward) pushed `63298714`; run 47208138835 red on four spend tests, fixed `d4f1356b` + `3653b75b`, focus run 47212021699 green, full run in progress; Gate M set aside by revert `e1eb665c` until its tests are in; nothing verified on Ty's Mac ([GATE_0_S4](docs/build-contract/v6.8.8.5/GATE_0_S4.md)) |
+| Session 4 | started 12-03: kickoff saved as [SESSION_4](docs/build-contract/v6.8.8.5/SESSION_4.md); Gate 0 (a task that cannot finish has a way forward) pushed `63298714`; run 47208138835 red on four spend tests, fixed `d4f1356b` + `3653b75b`, focus run 47212021699 green, full run 47212924038 on `a25272cf` green (358 of 358); Gate M set aside by revert `e1eb665c` until its tests are in; nothing verified on Ty's Mac ([GATE_0_S4](docs/build-contract/v6.8.8.5/GATE_0_S4.md)) |
 | Z (close) | not started |
 
 **Last closed build:** v6.8.8.4 "Turn".

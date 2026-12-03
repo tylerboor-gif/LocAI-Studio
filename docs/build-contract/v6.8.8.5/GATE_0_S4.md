@@ -1,6 +1,6 @@
 # Gate 0 (session 4): a task that cannot finish has a way forward
 
-Code push: commit `63298714`, on `claude/trusting-bardeen-2ywdhk` (in-progress commits before it, all [skip ci]: `5075f4f7`, `2edeb9b8`, `e85fdee6`, `16c358c1`). CI: run 47208138835 on `63298714` red (4 spend tests, below); fixed in `d4f1356b` + `3653b75b`; focus run 47212021699 green; the full run is on the tip after `e1eb665c` (see the end). Nothing here was tried on Ty's Mac. Kickoff: [SESSION_4](SESSION_4.md). Previous gate report: [GATE_0_S3](GATE_0_S3.md).
+Code push: commit `63298714`, on `claude/trusting-bardeen-2ywdhk` (in-progress commits before it, all [skip ci]: `5075f4f7`, `2edeb9b8`, `e85fdee6`, `16c358c1`). CI: run 47208138835 on `63298714` red (4 spend tests, below); fixed in `d4f1356b` + `3653b75b`; focus run 47212021699 green; full run 47212924038 on `a25272cf` green (see the end). Nothing here was tried on Ty's Mac. Kickoff: [SESSION_4](SESSION_4.md). Previous gate report: [GATE_0_S3](GATE_0_S3.md).
 
 ## The planner's homework was not done
 
@@ -115,4 +115,4 @@ Fix `d4f1356b`: the Hub's bound is twice the assembled bytes plus 8,192 (escapin
 
 Gate M had been committed (`ad956e3d`, [skip ci]) after the fix; it is set aside by a revert (`e1eb665c`) so the full run holds Gate 0 only, and returns with its own tests and push.
 
-Full run: on the next push (this paperwork, the first commit after `e1eb665c` without [skip ci]); result filled in when it ends.
+Full run 47212924038 on `a25272cf` (Gate 0 and its fix only): GREEN. sandbox-ci VALID, 10 probes pass, quick lane 358 of 358, Swift tests 16 of 16, model integration 4 files. Nothing verified on Ty's Mac.
