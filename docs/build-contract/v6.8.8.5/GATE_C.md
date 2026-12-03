@@ -2,7 +2,7 @@
 
 ## Findings and what was built
 
-Built `b062d48a`. CI: run 47168451415 on `b062d48a`: TO FILL IN (running when this was written). Nothing verified on Ty's Mac. The map below was written before any change and is kept as it was.
+Built `b062d48a`. CI: run 47168451415 on `b062d48a`: green (sandbox-ci VALID, 14 probes pass, quick lane 249 of 249). Nothing verified on Ty's Mac. The map below was written before any change and is kept as it was.
 
 ### C1. Her fact gathering (Ty, 12-02, gemini-4-neon: "$3" and "$15" gave no price, four facts "no page loaded")
 
