@@ -27,7 +27,9 @@ const exactCore = (c: GeminiExactContract): ModelProfile => ({
   id: c.id, provider: 'gemini', label: c.label, lifecycle: 'ga', curated: true,
   modalities: { text: true, image: need(c, 'image-input'), video: need(c, 'video-input'), audio: need(c, 'audio-input'), file: need(c, 'document-input') },
   output: textOnlyOutput,
-  tools: { functionCalling: c.tools.includes('functions') ? true : 'unknown', structuredOutput: c.supportedNeeds.includes('structured-output') ? true : 'unknown', streaming: true, contextCache: false, hostedWebSearch: c.tools.includes('googleSearch') ? true : 'unknown' },
+  /* The record's tools are the ones LocAI sends this id: one it leaves out is not offered, said as no (the integration report
+     reads the record the same way). */
+  tools: { functionCalling: c.tools.includes('functions'), structuredOutput: c.supportedNeeds.includes('structured-output') ? true : 'unknown', streaming: true, contextCache: false, hostedWebSearch: c.tools.includes('googleSearch') },
   limits: { contextWindow: c.contextWindow, maxOutput: c.synchronousOutput },
   get pricing() { return priceOf(c.id); },
   providerPositioning: `${c.positioning ?? 'Gemini model'}, text output. ${c.tier === 'paid' ? 'Paid Gemini API only.' : 'Free and paid API tiers.'}`,

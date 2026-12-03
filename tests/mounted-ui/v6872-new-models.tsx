@@ -74,21 +74,14 @@ proves({ claim: 'models.new_models_space', id: 'v6872.g6.stage_detection_never_f
   assert.ok(wiring(listed).missing.length > 0, 'and it says what is missing');
   registerLiveModels('openai-chat', []);
   /* The four D11 models resolve through the registries on every surface, Squad included. */
-  /* v6.8.8.4 Gate D1: "Wired in" is zero integration gaps. Fable 5.2 and Terra have none; Carbon and Hydrogen still carry the
-     grandfathered profile disagreement (contract-profile-disagree), so they are not Wired in until it is fixed. Compare is a surface now. */
+  /* v6.8.8.4 Gate D1: "Wired in" is zero integration gaps. v6.8.8.5 session 4 (Gate M): Carbon's and Hydrogen's profile is built from their record
+     (functions and Google tools), so the contract-profile-disagree gap they carried is closed: all four are Wired in. Compare is a surface now. */
   for (const [provider, model] of FOUR) {
     const w = wiring({ provider, model });
     assert.deepEqual(w.surfaces.map(s => s.surface), ['interact', 'projects', 'roundtable', 'hub', 'squad', 'compare'], 'Squad and Compare are part of the check');
-    if (/carbon|hydrogen/.test(model)) {
-      assert.equal(w.wired, false, `${model} still has a listed gap`);
-      assert.ok(w.gaps!.includes('contract-profile-disagree:functionCalling'), `${model}: ${w.gaps}`);
-      assert.ok(w.missing.some(l => /profile and its contract agree on functionCalling/.test(l)), 'and says it in plain words');
-      assert.ok(intakeStage({ provider, model }) < 4, `${model}: not Wired in while a gap is listed`);
-    } else {
-      assert.equal(w.wired, true, `${model} is wired in`);
-      assert.deepEqual(w.gaps, [], `${model} has zero gaps`);
-      assert.equal(intakeStage({ provider, model }), 4, `${model}: Wired in (no proof of a real message yet)`);
-    }
+    assert.equal(w.wired, true, `${model} is wired in`);
+    assert.deepEqual(w.gaps, [], `${model} has zero gaps (no profile disagreement either)`);
+    assert.equal(intakeStage({ provider, model }), 4, `${model}: Wired in (no proof of a real message yet)`);
   }
   /* Proven needs the tests (a static set) AND Ty's one real message. */
   recordProvenMessage('openai', 'gpt-6.1-terra');
@@ -163,11 +156,16 @@ proves({ claim: 'models.new_models_space', id: 'v6872.g6.brief_names_squad_and_r
   assert.match(brief, /^# Wire in gpt-9-listed-only/);
   assert.match(brief, /Squad roster entry wired through the same contracts, capabilities, pricing and fallback-parity checks/);
   /* v6.8.8.4 Gate D1: the registries are derived from this id's own gaps (REGISTRIES_TO_TOUCH is retired), not a hand-kept list. */
-  for (const reg of ['exactModelContracts', 'modelCapabilities', 'pricingRegistry', 'priceChangeLog', 'modelLifecycleRegistry', 'hubRoster', 'src/utils/openai.ts', 'tests/provider-wire/', 'modelIntegration']) assert.ok(brief.includes(reg), `names ${reg}`);
+  /* v6.8.8.5 session 4 (Gate M): an OpenAI id's fact gaps are all closed in its one record (exactModelContracts.ts); the places that read it are not listed to edit. */
+  for (const reg of ['exactModelContracts', 'tests/provider-wire/']) assert.ok(brief.includes(reg), `names ${reg}`);
+  assert.match(brief, /Write the model ONCE, as one record in `src\/data\/exactModelContracts\.ts`/);
+  const toTouch = brief.split('## Registries to touch')[1].split('## Squad')[0];
+  for (const reg of ['pricingRegistry.ts', 'priceChangeLog.ts', 'modelCapabilities.ts', 'hubRoster.ts', 'modelLifecycleRegistry.ts']) assert.ok(!toTouch.includes(reg), `${reg} is read from the record, not listed to edit`);
   assert.ok(!brief.includes('geminiPricing') && !brief.includes('geminiArgonContract'), 'an OpenAI id is never pointed at Gemini\'s files');
   assert.match(brief, /## What is missing right now/);
   assert.match(brief, /Interact, Projects, Roundtable, the Hub, Squad and Compare/, 'Compare is named');
-  assert.match(registriesToTouch({ provider: 'gemini', model: 'gemini-4-unwired-fixture' }).join('\n'), /geminiArgonContract[\s\S]*geminiPricing/, 'a Gemini id is pointed at Gemini\'s files');
+  const gemFiles = registriesToTouch({ provider: 'gemini', model: 'gemini-4-unwired-fixture' }).join('\n');
+  assert.match(gemFiles, /geminiArgonContract/, 'a Gemini id is pointed at Gemini\'s record file'); assert.ok(!/geminiPricing|geminiProfiles|modelCapabilities/.test(gemFiles), 'and not at the files that read it');
   assert.deepEqual(registriesToTouch({ provider: 'openai', model: 'gpt-6.1-terra' }), [], 'a model with zero gaps has nothing to touch');
   assert.match(integrationBrief({ provider: 'openai', model: 'gpt-6.1-terra' }), /None: it has no integration gaps/);
   assert.match(brief, /## Tests to add/); assert.match(brief, /fallback rosters stay in parity/i);
@@ -406,19 +404,19 @@ await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.recently_add
   const cards = entries(recent);
   assert.deepEqual(cards.map(c => c.props['data-discovery']), ['anthropic:claude-fable-5-2', 'openai:gpt-6.1-terra', 'gemini:gemini-4-carbon', 'gemini:gemini-4-hydrogen']);
   assert.deepEqual(cards.map(c => textOf(host(c, n => n.type === 'h4')[0])), ['Claude Fable 5.2', 'GPT-6.1 Terra', 'Gemini 4 Carbon', 'Gemini 4 Hydrogen']);
-  assert.deepEqual(cards.map(c => c.props['data-stage'] >= 4), [true, true, false, false], 'computed: Fable and Terra are wired in (zero gaps); Carbon and Hydrogen carry their listed profile disagreement, so they are not');
+  assert.deepEqual(cards.map(c => c.props['data-stage'] >= 4), [true, true, true, true], 'computed: all four are wired in (zero gaps; Carbon and Hydrogen\'s profile now comes from their record)');
   assert.deepEqual(cards.slice(0, 2).map(c => c.props['data-stage']), [4, 4], 'wired in, waiting for Ty\'s real message');
   for (const c of cards.slice(0, 2)) {
     assert.ok(host(c, n => n.props['data-fact'] !== undefined).every(n => /: known \(/.test(textOf(n)) || n.props['data-fact'] === 'tools'), 'the path is filled in');
     assert.equal(textOf(host(c, n => n.props['data-primary'] !== undefined)[0]), 'Send a test message');
   }
-  for (const c of cards.slice(2)) assert.notEqual(textOf(host(c, n => n.props['data-primary'] !== undefined)[0]), 'Send a test message', 'a model with a listed gap is not offered a test message yet');
+  for (const c of cards.slice(2)) assert.equal(textOf(host(c, n => n.props['data-primary'] !== undefined)[0]), 'Send a test message', 'Carbon and Hydrogen have no gap, so they are offered the test message');
   assert.ok(entries(r).indexOf(cards[0]) > entries(r).length - 5, 'at the bottom');
   await act(async () => { r.unmount(); });
   recordProvenMessage('openai', 'gpt-6.1-terra');
   recordProvenMessage('gemini', 'gemini-4-hydrogen');
   const r2 = await mount(<NewModelsSpace />);
-  assert.deepEqual(entries(attr(r2, 'data-nm-recent')[0]).map(c => c.props['data-stage'] >= 4 ? c.props['data-stage'] : 0), [4, 5, 0, 0], 'only a wired model Ty messaged is Proven; a message never lifts a model that has a gap');
+  assert.deepEqual(entries(attr(r2, 'data-nm-recent')[0]).map(c => c.props['data-stage'] >= 4 ? c.props['data-stage'] : 0), [4, 5, 4, 5], 'only a wired model Ty messaged is Proven (one model\'s message proves only that model)');
   assert.equal(host(entries(attr(r2, 'data-nm-recent')[0])[1], n => n.props['data-primary'] !== undefined).length, 0, 'nothing more to do once proven');
   /* the rules, in plain words, in a Disclosure */
   const rules = attr(r2, 'data-nm-rules')[0];

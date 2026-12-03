@@ -5,20 +5,40 @@
 // integrates a model requires this check to have run and passed (requiredChecksFor in src/utils/hubCiLane.ts).
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
+import * as esbuild from 'esbuild';
 
-/** v6.8.8.5 session 2 (Gate B, B2): each model's request-shape test, read from the same block: [{ file, models }]. */
+/** v6.8.8.5 session 4 (Gate M): the request-shape tests the model records name (`requestShapeTest` in
+ *  src/data/geminiArgonContract.ts and src/data/exactModelContracts.ts). Before Gate M every entry was written in
+ *  REQUEST_SHAPE_TESTS's text; now most are read from the records, so the text alone no longer names them. The two record
+ *  files are data only (no imports): they are bundled and read here, synchronously. */
+function recordEntries(root) {
+  const files = ['src/data/geminiArgonContract.ts', 'src/data/exactModelContracts.ts'].filter(f => existsSync(join(root, f)));
+  if (!files.length) return [];
+  const contents = files.map((f, i) => `export * as r${i} from './${f.replace(/\.ts$/, '')}';`).join('\n');
+  const out = esbuild.buildSync({ stdin: { contents, resolveDir: root, loader: 'ts' }, bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'silent' });
+  const mod = { exports: {} };
+  runInNewContext(out.outputFiles[0].text, { module: mod, exports: mod.exports });
+  const lists = Object.values(mod.exports).flatMap(ns => [ns.GEMINI_EXACT_CONTRACTS ?? [], ns.EXACT_MODEL_CONTRACTS ?? []]).flat();
+  const byFile = new Map();
+  for (const r of lists) if (r.requestShapeTest) byFile.set(r.requestShapeTest, [...(byFile.get(r.requestShapeTest) ?? []), r.id ?? r.model]);
+  return [...byFile].map(([file, models]) => ({ file, models }));
+}
+/** v6.8.8.5 session 2 (Gate B, B2): each model's request-shape test: [{ file, models }]: the rows written in
+ *  REQUEST_SHAPE_TESTS's text, then the ones the records name (Gate M). */
 export function requestShapeEntries(root) {
   const s = readFileSync(join(root, 'src/utils/modelIntegration.ts'), 'utf8');
   const block = /REQUEST_SHAPE_TESTS[^=]*=\s*\[([\s\S]*?)\n\];/.exec(s)?.[1] ?? '';
-  return [...block.matchAll(/file:\s*'([^']+)'[^}]*?models:\s*\[([^\]]*)\]/g)].map(m => ({ file: m[1], models: [...m[2].matchAll(/'([^']+)'/g)].map(x => x[1]) }));
+  const written = [...block.matchAll(/file:\s*'([^']+)'[^}]*?models:\s*\[([^\]]*)\]/g)].map(m => ({ file: m[1], models: [...m[2].matchAll(/'([^']+)'/g)].map(x => x[1]) }));
+  return [...written, ...recordEntries(root)];
 }
-/** The files, in order and once each: the completeness test, then each request-shape test. Read from the source text. */
+/** The files, in order and once each: the completeness test, then each request-shape test. */
 export function integrationTestFiles(root) {
   const s = readFileSync(join(root, 'src/utils/modelIntegration.ts'), 'utf8');
   const completeness = /COMPLETENESS_TEST\s*=\s*'([^']+)'/.exec(s)?.[1];
   const block = /REQUEST_SHAPE_TESTS[^=]*=\s*\[([\s\S]*?)\n\];/.exec(s)?.[1] ?? '';
   const shapes = [...block.matchAll(/file:\s*'([^']+)'/g)].map(m => m[1]);
-  return [...new Set([...(completeness ? [completeness] : []), ...shapes])];
+  return [...new Set([...(completeness ? [completeness] : []), ...shapes, ...recordEntries(root).map(e => e.file)])];
 }
 
 export async function run(ctx, { runFile } = {}) {

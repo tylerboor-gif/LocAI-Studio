@@ -129,18 +129,22 @@ proves({ claim: 'v6884.gate_d', id: 'v6884.d1.acceptance_lines_are_bounded_and_e
 
 proves({ claim: 'v6884.gate_d', id: 'v6884.d1.registries_are_derived_from_the_gaps', evidence: 'production-behavior', sourceRef: 'modelIntegration.registriesFor' }, () => {
   assert.deepEqual(registriesFor('openai', []), [], 'no gaps, nothing to touch');
-  const gem = registriesFor('gemini', FIXTURE_GAPS).join('\n');
-  for (const f of ['src/data/geminiArgonContract.ts', 'src/data/geminiPricing.ts', 'src/utils/modelCapabilities.ts', 'src/utils/gemini.ts', 'src/data/priceChangeLog.ts', 'src/utils/hubRoster.ts', 'tests/provider-wire/', 'src/utils/modelIntegration.ts']) assert.ok(gem.includes(`\`${f}\``), `Gemini: ${f}`);
-  assert.ok(!gem.includes('exactModelContracts'), 'Gemini does not point at the other providers\' contract file');
-  const oa = registriesFor('openai', ['no-exact-contract', 'price-unresolved']).join('\n');
-  assert.ok(oa.includes('src/data/exactModelContracts.ts') && oa.includes('src/utils/pricingRegistry.ts') && !oa.includes('geminiPricing'));
-  assert.deepEqual(registriesFor('openai', ['no-price-log-row']), [registriesFor('openai', ['no-price-log-row'])[0]]);
-  assert.match(registriesFor('openai', ['no-price-log-row'])[0], /^`src\/data\/priceChangeLog\.ts`/);
-  // each file once, and only what the gaps name
-  const twice = registriesFor('openai', ['no-price-log-row', 'price-restated-mismatch:input', 'price-restated-mismatch:output']);
+  /* v6.8.8.5 session 4 (Gate M): a provider with model records (Gemini: geminiArgonContract.ts; Anthropic, OpenAI, xAI: exactModelContracts.ts)
+     closes every fact gap in the ONE record file, and the test's own path stays. The derived-per-gap mapping below is kept for a provider with no records (kimi). */
+  const files = (provider: Parameters<typeof registriesFor>[0], gaps: IntegrationGap[]) => registriesFor(provider, gaps).map(s => s.split('`')[1]);
+  assert.deepEqual(files('gemini', FIXTURE_GAPS), ['src/data/geminiArgonContract.ts', 'tests/provider-wire/'], 'Gemini: the record file once, then the test path (no pricing, capability, roster, profile, log or registry file by hand)');
+  assert.deepEqual(files('openai', ['no-exact-contract', 'price-unresolved', 'no-price-log-row', 'price-restated-mismatch:input']), ['src/data/exactModelContracts.ts'], 'OpenAI: its record file once');
+  assert.deepEqual(files('anthropic', ['no-exact-contract', 'name-rule-missing:src/utils/anthropic.ts', 'no-request-shape-test']), ['src/data/exactModelContracts.ts', 'tests/provider-wire/']);
+  assert.deepEqual(files('gemini', ['name-rule-missing:src/utils/gemini.ts']), ['src/data/geminiArgonContract.ts'], 'a roster gap is closed in the record: gemini.ts is not edited by hand');
+  assert.ok(!registriesFor('gemini', FIXTURE_GAPS).join('\n').includes('exactModelContracts'), 'Gemini does not point at the other providers\' contract file');
+  /* a provider with no records keeps its per-gap files, each once */
+  const kimi = registriesFor('kimi', ['no-exact-contract', 'price-unresolved']).join('\n');
+  assert.ok(kimi.includes('src/data/exactModelContracts.ts') && kimi.includes('src/utils/pricingRegistry.ts') && !kimi.includes('geminiPricing'));
+  assert.match(registriesFor('kimi', ['no-price-log-row'])[0], /^`src\/data\/priceChangeLog\.ts`/);
+  const twice = registriesFor('kimi', ['no-price-log-row', 'price-restated-mismatch:input', 'price-restated-mismatch:output']);
   assert.equal(twice.length, 1);
-  assert.deepEqual(registriesFor('gemini', ['name-rule-missing:src/utils/gemini.ts']).map(s => s.split('`')[1]), ['src/utils/gemini.ts']);
-  assert.ok(registriesFor('openai', ['no-request-shape-test']).some(s => s.includes('src/utils/modelIntegration.ts')));
+  assert.deepEqual(registriesFor('kimi', ['name-rule-missing:src/utils/kimi.ts']).map(s => s.split('`')[1]), ['src/utils/kimi.ts']);
+  assert.ok(registriesFor('kimi', ['no-request-shape-test']).some(s => s.includes('src/utils/modelIntegration.ts')));
   const reg = registriesFor('openai', ['test-not-registered']).map(s => s.split('`')[1]);
   assert.deepEqual(reg, ['src/utils/bench/suites.ts', 'src/utils/bench/planIntent.ts', 'docs/TEST_DISPOSITION.md'], 'an unregistered test points at the three places that register it');
 });
