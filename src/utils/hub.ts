@@ -3612,7 +3612,11 @@ async function runHubWorkerTurnInner(
   const requestFileTools=options.sourceBlind||options.noTools||consumesAudio&&role.provider==='gpt'?undefined:turn.tools([...(toolsForRole(job,role)??[]),...(selfCheck?[checkMyWorkSchema()]:[])]);
   // Reserve all assembled text and schema bytes, uncached, before allocating output.
   // Serialized keys/punctuation are included conservatively even where not billed.
-  const inputTokenUpperBound=4*JSON.stringify({system,messages:requestMessages,tools:requestFileTools,hostedTools:role.tools,model:role.model}).length+256;
+  /* v6.8.8.5 session 4 (Gate 0.4): the bound is the UTF-8 bytes of what is sent (a token is at least one byte), as the
+     broker's own bound has been since v6.8.2.1 (billingEnvelope.ts). It was 4 × characters: four tokens a character, so a
+     continuing turn of job_mx7mlc44_6mv6 (about 87,000 characters) was priced at about 348,000 input tokens, $2.17, and
+     refused with $1.79 left, where its turns cost $0.17 to $0.60. */
+  const inputTokenUpperBound=new TextEncoder().encode(JSON.stringify({system,messages:requestMessages,tools:requestFileTools,hostedTools:role.tools,model:role.model})).length+256;
   /* v6.8.8.4 Gate C (C7): the call's class sets its output reservation (hubModelContract.ts OUTPUT_CAP_BY_CLASS), and a
      check-script or review turn asks for low effort: it writes a script or verdicts, not the work. */
   const taskClass:HubTaskClass=traceKind==='review'?'review':traceKind==='planning'?(/verif|script/i.test(String((options as {operation?:{stage?:string}}).operation?.stage??''))?'check-script':'planning'):job.codeJob?'code-edit':'generation';
