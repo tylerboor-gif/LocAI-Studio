@@ -4,7 +4,7 @@
 
 Detail: [GATE_0_S4](docs/build-contract/v6.8.8.5/GATE_0_S4.md). If a step fails, stop and send it. Never type a SHA. A "private-cloud call" is a call to Apple's Private Cloud Compute, which LocAI counts in `.locai/tai/pcc/usage.jsonl`.
 
-0. Gate 0 (run 47212924038) and Gate M (run 47218995995) are green. Pull now: the Neon job is told to write Gemini 4 Neon once, as one record in `src/data/geminiArgonContract.ts`, plus its request-shape test, pull `claude/trusting-bardeen-2ywdhk` in GitHub Desktop. Quit LocAI and start it again:
+0. Gate 0 (run 47212924038) and Gate M (run 47218995995) are green. Pull now: the Neon job is told to write Gemini 4 Neon once, as one record in `src/data/geminiArgonContract.ts`, plus its request-shape test. Pull `claude/trusting-bardeen-2ywdhk` in GitHub Desktop. Quit LocAI and start it again:
    ```bash
    npm run dev
    ```
