@@ -234,7 +234,10 @@ const changedPaths = (rec: CodeChangeRecord): string[] => rec.files.map(f => f.r
  *  and message; what did not run because of it; that CI on the next push is the check (no check runs in the copy, and
  *  workspace_run_check is not offered there). The diff of the files the failing checks name, then the other changed files
  *  by name only (before, the whole diff was sent and cut at 20,000 characters). */
-export function ciRepairEvidence(rec: CodeChangeRecord, failures: import('./hubCiLane').CiFailures, acceptance: string[], text: (f: import('./hubCiLane').CiFailures) => string): string {
+export function ciRepairEvidence(rec: CodeChangeRecord, failures: import('./hubCiLane').CiFailures, acceptance: string[], text: (f: import('./hubCiLane').CiFailures) => string, models: readonly import('./hubCiLane').ModelOutcome[] = []): string {
+  /* v6.8.8.5 session 2 (Gate B, B2): a repair redoes only the models still open; a model that is done is not read or written again. */
+  const done = models.filter(m => m.state === 'wired'), open = models.filter(m => m.state === 'open');
+  const scope = models.length > 1 ? `MODELS IN THIS JOB. Still open (work only on these): ${open.map(m => `${m.model} (${m.why})`).join('; ') || 'none'}.${done.length ? ` Done (do not read or write their files again): ${done.map(m => m.model).join(', ')}.` : ''}` : '';
   const named = new Set(failures.failed.flatMap(c => c.files));
   const files = diffByFile(rec.diffText ?? '');
   const shown = files.filter(f => named.has(f.path));
@@ -246,6 +249,7 @@ export function ciRepairEvidence(rec: CodeChangeRecord, failures: import('./hubC
     'CONTAINED CODE REPAIR ON THE CI LANE. You work ONLY through workspace_* tools on the job\'s fixed copy. Read a file with workspace_read before changing it. Do not run installs or network commands.',
     `Repairs so far: ${rec.repairs}.`,
     text(failures),
+    scope,
     'Change what these lines name, and nothing else the failures do not require. No check runs in this copy: when you finish, LocAI pushes the change and CI on that push is the check.',
     shown.length ? `THE CHANGE TO THE FILES THE FAILURES NAME (against the base snapshot):\n\`\`\`diff\n${blocks.join('\n')}\n\`\`\`` : named.size ? `The failing checks name ${[...named].join(', ')}, which this change does not touch. Read them with workspace_read.` : '',
     others.length ? `Other files this change touches (not named by a failing check; read one only if the fix needs it): ${others.join(', ')}.` : '',

@@ -26,6 +26,7 @@ import { modelClassOf, type ModelClass } from '../data/modelLifecycleRegistry';
 import { integrationGaps, gapSentence, registriesFor, provenByTests, acceptanceLines, CHAT_SURFACES, type IntegrationGap } from './modelIntegration';
 import type { BriefJobRequest } from './hubBrief';
 import type { Provider } from './modelCapabilities';
+import { sentFields } from './wireFields';
 
 export type IntakeStage = 1 | 2 | 3 | 4 | 5;
 export const STAGE_NAMES: Readonly<Record<IntakeStage, string>> = { 1: 'Spotted', 2: 'Facts gathered', 3: 'Ready to wire in', 4: 'Wired in', 5: 'Proven' };
@@ -69,17 +70,35 @@ const writeMap = (key: string, value: Record<string, number>) => { try { localSt
 /** Re-render when an intake flag changes, a discovery changes, or the roster changes. */
 export function subscribeIntake(fn: () => void): () => void { listeners.add(fn); const off = subscribeDiscoveries(fn); return () => { listeners.delete(fn); off(); }; }
 
+/* v6.8.8.5 session 2 (Gate B, B2): the proof is tied to the build it was sent on. Before, it was written once per model and
+   never updated, so a message sent before a model was wired in (or re-wired) went on counting for every later build. Now it
+   records the commit LocAI was built from, and a reply on a newer build replaces it. A proof saved before this holds only a
+   time, and reads as "build not recorded". */
+const PROVEN_REV_KEY = 'locai:model-intake:proven-message-rev:v1';
+/** The commit this LocAI was built from (vite's __LOCAI_SOURCE__), or 'unknown' (tests, a build without git). */
+export const buildCommit = (): string => (typeof __LOCAI_SOURCE__ === 'undefined' ? 'unknown' : __LOCAI_SOURCE__.commit);
+const readRevs = (): Record<string, string> => { try { const v = JSON.parse(localStorage.getItem(PROVEN_REV_KEY) ?? '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; } };
 /** Ty sent this model one real message. Chat surfaces call this after a successful reply. */
-export function recordProvenMessage(provider: Provider | 'gpt', model: string, now = Date.now()): void {
+export function recordProvenMessage(provider: Provider | 'gpt', model: string, now = Date.now(), commit = buildCommit()): void {
   const key = intakeKey({ provider, model });
-  const map = readMap(PROVEN_KEY);
-  if (map[key]) return;
+  const map = readMap(PROVEN_KEY), revs = readRevs();
+  if (map[key] && revs[key] === commit) return;
+  try { localStorage.setItem(PROVEN_REV_KEY, JSON.stringify({ ...revs, [key]: commit })); } catch { /* the time still sticks */ }
   writeMap(PROVEN_KEY, { ...map, [key]: now });
 }
 export const hasProvenMessage = (m: Pick<IntakeModel, 'provider' | 'model'>): boolean => !!readMap(PROVEN_KEY)[intakeKey(m)];
+/** When the proof was sent and on which build (commit), or undefined. `commit` is absent for a proof saved before session 2. */
+export function provenMessage(m: Pick<IntakeModel, 'provider' | 'model'>): { at: number; commit?: string } | undefined {
+  const at = readMap(PROVEN_KEY)[intakeKey(m)];
+  if (!at) return undefined;
+  const commit = readRevs()[intakeKey(m)];
+  return commit ? { at, commit } : { at };
+}
+/** The proof was sent on this build (or the build is not known here, as in tests). */
+export const provenOnThisBuild = (m: Pick<IntakeModel, 'provider' | 'model'>, commit = buildCommit()): boolean => { const p = provenMessage(m); return !!p && (commit === 'unknown' || p.commit === commit); };
 export function markReady(m: Pick<IntakeModel, 'provider' | 'model'>, now = Date.now()): void { writeMap(READY_KEY, { ...readMap(READY_KEY), [intakeKey(m)]: now }); }
 export const isMarkedReady = (m: Pick<IntakeModel, 'provider' | 'model'>): boolean => !!readMap(READY_KEY)[intakeKey(m)];
-export function __resetIntakeForTests(): void { try { localStorage.removeItem(PROVEN_KEY); localStorage.removeItem(READY_KEY); } catch { /* */ } listeners.forEach(fn => fn()); }
+export function __resetIntakeForTests(): void { try { localStorage.removeItem(PROVEN_KEY); localStorage.removeItem(PROVEN_REV_KEY); localStorage.removeItem(READY_KEY); } catch { /* */ } listeners.forEach(fn => fn()); }
 
 // ── Plain-words formatting ────────────────────────────────────────────────────────────────────────────────────────────────
 const SOURCE_NAME: Record<string, string> = { anthropic: 'Anthropic', openai: 'OpenAI', gemini: 'Google', xai: 'xAI', kimi: 'Moonshot', deepseek: 'DeepSeek', zai: 'Z.ai', alibaba: 'Alibaba' };
@@ -175,6 +194,124 @@ export function factsChecklistLines(m: IntakeModel): string[] {
 }
 export const essentialsMissing = (m: IntakeModel): string[] => factsChecklist(m).filter(f => (ESSENTIALS as readonly string[]).includes(f.id) && !f.known).map(f => f.label);
 
+// ── v6.8.8.5 session 2 (Gate B, B5): every parameter, grouped ─────────────────────────────────────────────────────────
+/* Ty [T]: "the new model intake workflow must include temperature, adaptive thinking, effort levels, etc. any parameter that
+   can be sent on the transport should be included." On 12-02 TIA had found "default thinking level: high" for Hydrogen; the
+   card showed six facts, the brief carried six, and the Hub wrote the default as unknown. Every field of the packet is shown
+   here, can be entered by hand, and goes into the brief; a field the model's transport sends (wireFields.ts) must be known
+   before the model can be marked ready. */
+export const FIELD_LABEL: Readonly<Record<PacketField, string>> = {
+  'modalities.input': 'Input kinds', 'modalities.output': 'Output kinds', 'limits.context': 'Context window', 'limits.maxOutput': 'Longest reply',
+  'reasoning.effortLevels': 'Thinking levels', 'reasoning.defaultEffort': 'Default thinking level', thinking: 'Thinking', temperature: 'Temperature',
+  'tools.functionCalling': 'Function calling', 'tools.structuredOutput': 'Structured output', 'tools.hosted': 'Built-in tools', 'transport.restrictions': 'How it can be called',
+  'pricing.input': 'Input price', 'pricing.output': 'Output price', 'pricing.cachedInput': 'Cached input price', 'pricing.tools': 'Tool prices',
+  'lifecycle.aliases': 'Other names', 'lifecycle.deprecation': 'Retirement date',
+};
+export const FIELD_GROUPS: ReadonlyArray<{ id: string; label: string; fields: readonly PacketField[] }> = [
+  { id: 'price', label: 'Price', fields: ['pricing.input', 'pricing.output', 'pricing.cachedInput', 'pricing.tools'] },
+  { id: 'size', label: 'Size', fields: ['limits.context', 'limits.maxOutput'] },
+  { id: 'thinking', label: 'Thinking', fields: ['thinking', 'reasoning.effortLevels', 'reasoning.defaultEffort'] },
+  { id: 'sampling', label: 'Sampling', fields: ['temperature'] },
+  { id: 'tools', label: 'Tools', fields: ['tools.functionCalling', 'tools.structuredOutput', 'tools.hosted'] },
+  { id: 'io', label: 'Input and output', fields: ['modalities.input', 'modalities.output'] },
+  { id: 'calling', label: 'Calling it', fields: ['transport.restrictions'] },
+  { id: 'lifecycle', label: 'Lifecycle', fields: ['lifecycle.aliases', 'lifecycle.deprecation'] },
+];
+export interface ParameterRow {
+  field: PacketField; label: string; group: string;
+  /** known: a value with its source; unknown: someone looked and it is not published (the reason says where); not-yet: nobody has looked */
+  state: 'known' | 'unknown' | 'not-yet';
+  value?: string; source?: string; reason?: string;
+  /** the request parameters that carry it, when the model's transport sends it ("max_output_tokens (Responses API)") */
+  sent: string[];
+}
+const yesNo = (f: 'supported' | 'unsupported' | 'unknown', yes: string, no: string) => f === 'supported' ? yes : f === 'unsupported' ? no : undefined;
+const GEMINI_INPUTS: ReadonlyArray<[string, string]> = [['image-input', 'image'], ['audio-input', 'audio'], ['video-input', 'video'], ['document-input', 'document']];
+/** What LocAI's own registries say for one field of this exact id, with their source. Undefined when they say nothing. */
+function registryFact(m: IntakeModel, f: PacketField): { value: string; source: string } | undefined {
+  const p = norm(m.provider);
+  const exact = exactContractFor(p, m.model), gem = geminiExact(m.model);
+  if (exact) {
+    const src = by(p, exact.verifiedOn);
+    const v: Partial<Record<PacketField, string | undefined>> = {
+      'modalities.input': exact.input.join(', '), 'modalities.output': exact.output.join(', '),
+      'limits.context': `${count(exact.contextWindow)} tokens`,
+      'limits.maxOutput': exact.outputLimit.kind === 'tokens' ? `${count(exact.outputLimit.value)} tokens` : exact.outputLimit.kind === 'unlimited' ? 'no separate cap' : undefined,
+      'reasoning.effortLevels': exact.efforts.length ? exact.efforts.join(', ') : undefined,
+      'reasoning.defaultEffort': exact.defaultEffort || undefined,
+      thinking: exact.thinking,
+      temperature: yesNo(exact.params.temperature, 'accepted', 'not accepted'),
+      'tools.functionCalling': yesNo(exact.functionCalling, 'yes', 'no'),
+      'tools.structuredOutput': yesNo(exact.structuredOutput, 'yes', 'no'),
+      'tools.hosted': exact.hostedTools === 'unknown' ? undefined : exact.hostedTools.length ? exact.hostedTools.join(', ') : 'none documented',
+      'transport.restrictions': exact.restrictions.length ? exact.restrictions.join(' | ') : 'none',
+      'pricing.input': usd(exact.pricing.input), 'pricing.output': usd(exact.pricing.output),
+      'pricing.cachedInput': exact.pricing.cachedInput !== undefined ? usd(exact.pricing.cachedInput) : undefined,
+      'lifecycle.aliases': exact.aliases?.length ? exact.aliases.join(', ') : 'none',
+      'lifecycle.deprecation': exact.retirement ?? (exact.lifecycle === 'active' ? 'none announced' : undefined),
+    };
+    return v[f] !== undefined ? { value: v[f]!, source: src } : undefined;
+  }
+  if (gem) {
+    const src = by(p, gem.verifiedOn);
+    const hosted = gem.tools.filter(t => t !== 'functions');
+    const v: Partial<Record<PacketField, string | undefined>> = {
+      'modalities.input': ['text', ...GEMINI_INPUTS.filter(([n]) => gem.supportedNeeds.includes(n)).map(([, w]) => w)].join(', '),
+      'limits.context': `${count(gem.contextWindow)} tokens`, 'limits.maxOutput': `about ${count(gem.synchronousOutput)} tokens`,
+      thinking: `thinking levels only (thinking_level; no thinking budget)`,
+      'reasoning.effortLevels': gem.thinkingLevels.join(', '), 'reasoning.defaultEffort': gem.defaultThinking,
+      /* assertGeminiExactRequest (geminiInteractionsEngine.ts) refuses temperature, topP and topK for an exact Gemini id. */
+      temperature: 'not accepted (LocAI never sends it to this id)',
+      'tools.functionCalling': gem.supportedNeeds.includes('function-calling') ? 'yes' : undefined,
+      'tools.hosted': hosted.length ? hosted.join(', ') : 'none documented',
+      'transport.restrictions': gem.limits,
+    };
+    const table = hubModelContract(p, m.model).pricing;
+    if (table.how === 'exact') { v['pricing.input'] = table.inputPerM !== undefined ? usd(table.inputPerM) : undefined; v['pricing.output'] = table.outputPerM !== undefined ? usd(table.outputPerM) : undefined; }
+    return v[f] !== undefined ? { value: v[f]!, source: src } : undefined;
+  }
+  const table = hubModelContract(p, m.model).pricing;
+  if (table.how === 'exact' && f === 'pricing.input' && table.inputPerM !== undefined) return { value: usd(table.inputPerM), source: `${sourceName(p)} price list` };
+  if (table.how === 'exact' && f === 'pricing.output' && table.outputPerM !== undefined) return { value: usd(table.outputPerM), source: `${sourceName(p)} price list` };
+  if (f === 'limits.context' && m.facts?.maxInputTokens) return { value: `${count(m.facts.maxInputTokens)} tokens in`, source: `reported by ${by(p, m.facts.fetchedAt)}` };
+  if (f === 'limits.maxOutput' && m.facts?.maxOutputTokens) return { value: `${count(m.facts.maxOutputTokens)} tokens`, source: `reported by ${by(p, m.facts.fetchedAt)}` };
+  return undefined;
+}
+/** Every field of the packet for this model, grouped, each known with its source, unknown with the reason, or not known yet. */
+export function parameterRows(m: IntakeModel): ParameterRow[] {
+  const p = norm(m.provider);
+  const sent = new Map(sentFields(p).map(x => [x.field, x.wires]));
+  const packet = packetFor(p, m.model);
+  const out: ParameterRow[] = [];
+  for (const g of FIELD_GROUPS) for (const field of g.fields) {
+    const base = { field, label: FIELD_LABEL[field], group: g.label, sent: sent.get(field) ?? [] };
+    const reg = registryFact(m, field);
+    const pk = packetKnown(m, field);
+    const raw = packet?.facts[field];
+    if (reg) out.push({ ...base, state: 'known', value: reg.value, source: reg.source });
+    else if (pk) out.push({ ...base, state: 'known', value: pk.stated ?? String(pk.value), source: sourceOf(pk) });
+    else if (raw?.status === 'unknown' && raw.source) out.push({ ...base, state: 'unknown', reason: raw.source });
+    else out.push({ ...base, state: 'not-yet' });
+  }
+  return out;
+}
+/** What stands between this model and "Mark ready": the essentials, and every field its transport sends that is not known. */
+export function readinessMissing(m: IntakeModel): string[] {
+  const rows = parameterRows(m).filter(r => r.sent.length && r.state !== 'known').map(r => r.label);
+  return [...new Set([...essentialsMissing(m), ...rows])];
+}
+/** The rows as plain lines (the brief and the diagnostics): "Temperature: not accepted · OpenAI, 12 Nov · sent as temperature (Responses API)". */
+export function parameterLines(m: IntakeModel): string[] {
+  const out: string[] = [];
+  let group = '';
+  for (const r of parameterRows(m)) {
+    if (r.group !== group) { group = r.group; out.push(`### ${group}`); }
+    const sent = r.sent.length ? ` · sent as ${r.sent.join('; ')}` : '';
+    out.push(`- ${r.label}: ${r.state === 'known' ? `${r.value} · ${r.source}` : r.state === 'unknown' ? `unknown (${r.reason})` : 'NOT KNOWN YET'}${sent}`);
+  }
+  return out;
+}
+
 /** Every fact the packet tracks is either known with a source, or marked unknown after someone looked (the note says where). */
 function packetAccounted(m: IntakeModel): boolean {
   const p = packetFor(norm(m.provider), m.model);
@@ -229,7 +366,8 @@ export const proofOf = (m: IntakeModel): Proof => ({ tests: provenByTests(norm(m
 export function intakeStage(m: IntakeModel): IntakeStage {
   if (wiring(m).wired) { const proof = proofOf(m); return proof.tests && proof.message ? 5 : 4; }
   const missing = essentialsMissing(m);
-  if (!missing.length && isMarkedReady(m)) return 3;
+  /* v6.8.8.5 session 2 (Gate B, B5): ready means the essentials and every field the transport sends are known. */
+  if (!readinessMissing(m).length && isMarkedReady(m)) return 3;
   if (!missing.length || packetAccounted(m)) return 2;
   return 1;
 }
@@ -249,11 +387,13 @@ export function primaryAction(stage: IntakeStage): { id: PrimaryActionId; label:
 export function stageSentence(m: IntakeModel, stage = intakeStage(m)): string {
   switch (stage) {
     case 1: return 'A provider lists it. LocAI knows nothing about it yet, so nothing can use it.';
-    case 2: { const miss = essentialsMissing(m); return miss.length ? `Still not known: ${miss.join(', ').toLowerCase()}. It can't be marked ready until those are filled in.` : 'Every essential fact is in. Mark it ready when you are happy with them.'; }
+    case 2: { const miss = readinessMissing(m); return miss.length ? `Still not known: ${miss.join(', ').toLowerCase()}. It can't be marked ready until those are filled in.` : 'Every essential fact is in. Mark it ready when you are happy with them.'; }
     /* v6.8.8.5 Gate A (A6): the v6.8.8.4 sentence ("cannot finish until v6.8.8.5") is gone with Gate A. What Start needs is
        checked where Start is (hubCiLane repositoryReadiness), and said there before anything is spent. */
     case 3: return 'You marked it ready. Integrate with the Hub opens a job on LocAI\'s own code that wires it in. You see the crew, the estimate and whether that crew can finish the job before anything is spent. It moves to Wired in only when a build has zero gaps.';
     case 4: { const proof = proofOf(m); return `Wired in. ${proof.tests ? 'Its request tests are in.' : 'Its request tests are not written yet.'} ${proof.message ? 'You have sent it a real message.' : 'Send it one real message to finish.'}`; }
+    /* Gate B (B2): the build the proof was sent on. */
+    case 5: { const p = provenMessage(m); return `Proven. Its request tests are in and you have sent it a real message${p?.commit && p.commit !== 'unknown' ? ` on build ${p.commit.slice(0, 10)}` : p ? ' (build not recorded)' : ''}.`; }
     default: return 'Proven. Its request tests are in and you have sent it a real message.';
   }
 }
@@ -287,6 +427,10 @@ export function integrationBrief(m: IntakeModel & { label?: string }): string {
     '## Facts, with where each came from',
     ...facts.map(f => `- ${f.label}: ${f.known ? f.detail : 'NOT KNOWN YET. Find it on the provider\'s own page, cite the URL, or record it as unknown with the reason.'}`),
     '',
+    '## Every parameter, by group',
+    'Each field LocAI records for a model. A field marked "sent as" is put on the wire by LocAI\'s request builder: wire it from the value here, and write a request-shape test that shows it sent (or left out, where the model does not accept it). NOT KNOWN YET means find it on the provider\'s own page and cite it, or record it as unknown with the reason.',
+    ...parameterLines(m),
+    '',
     '## Registries to touch',
     'Use the existing authorities only. Exact contracts beat family rules. A model cannot be supported without a resolvable price.',
     ...(registriesToTouch(m).length ? registriesToTouch(m).map(r => `- ${r}`) : ['- None: it has no integration gaps.']),
@@ -308,18 +452,47 @@ export function integrationBrief(m: IntakeModel & { label?: string }): string {
 /** v6.8.8.4 Gate D2: "Integrate with the Hub". A repository job on LocAI's own code, started through Gate C's one start
  *  from the Hub's one box (it opens prefilled, with the crew and the estimate shown, and nothing is spent before Start):
  *  the ask names the model; the acceptance lines are its gaps in plain words plus the completeness test; the brief (the
- *  confirmed facts with their sources, the registries its gaps point at, the tests to add) goes as a file. */
-export function integrationJob(m: IntakeModel & { label?: string }): BriefJobRequest {
-  const p = norm(m.provider), label = m.label ?? m.model;
-  const text = integrationBrief(m), name = `wire-in-${m.model}.md`;
+ *  confirmed facts with their sources, the registries its gaps point at, the tests to add) goes as a file.
+ *  v6.8.8.5 session 2 (Gate B, B1): several models, one job: one grant, one branch, one CI run per push, one draft. The
+ *  brief file carries each model's facts in its own section; each model's acceptance lines name it; each model is its own
+ *  outcome (its own request-shape test, required by name on CI). */
+export function integrationJob(input: (IntakeModel & { label?: string }) | ReadonlyArray<IntakeModel & { label?: string }>): BriefJobRequest {
+  const models = (Array.isArray(input) ? input : [input]) as ReadonlyArray<IntakeModel & { label?: string }>;
+  if (!models.length) throw new Error('Pick at least one model to integrate.');
+  const integrates = models.map(m => ({ provider: norm(m.provider), model: m.model }));
+  if (models.length === 1) {
+    const m = models[0], p = norm(m.provider), label = m.label ?? m.model;
+    const text = integrationBrief(m), name = `wire-in-${m.model}.md`;
+    return {
+      name: `Integrate ${label}`,
+      ask: `Integrate ${label} (\`${m.model}\`, ${sourceName(p)}) into LocAI so it has zero integration gaps. Its confirmed facts and where each came from are in ${name}; use only those and LocAI's existing registries, and never a neighbour's settings or price.`,
+      acceptance: acceptanceLines(integrationGaps(p, m.model), label, m.model),
+      open: [],
+      files: [{ name, text, bytes: new TextEncoder().encode(text).length }],
+      target: 'locai',
+      review: true,
+      integrates,
+    };
+  }
+  const labels = models.map(m => m.label ?? m.model);
+  const list = labels.length === 2 ? labels.join(' and ') : `${labels.slice(0, -1).join(', ')} and ${labels.at(-1)}`;
+  const name = `wire-in-${models.length}-models.md`;
+  const text = [
+    `# Wire in ${models.length} models: ${list}`,
+    '',
+    'One job wires in every model below. Each model is its own outcome: its own request-shape test (registered in REQUEST_SHAPE_TESTS), required by name on CI. A model that is done is not read or written again; a repair works only on the models still open.',
+    '',
+    ...models.flatMap(m => ['', integrationBrief(m).split('\n').map(l => (l.startsWith('#') ? `#${l}` : l)).join('\n')]),
+  ].join('\n');
+  const per = Math.max(3, Math.floor(12 / models.length));
   return {
-    name: `Integrate ${label}`,
-    ask: `Integrate ${label} (\`${m.model}\`, ${sourceName(p)}) into LocAI so it has zero integration gaps. Its confirmed facts and where each came from are in ${name}; use only those and LocAI's existing registries, and never a neighbour's settings or price.`,
-    acceptance: acceptanceLines(integrationGaps(p, m.model), label, m.model),
+    name: `Integrate ${models.length} models: ${list}`.slice(0, 120),
+    ask: `Integrate ${models.map(m => `${m.label ?? m.model} (\`${m.model}\`, ${sourceName(norm(m.provider))})`).join(', ')} into LocAI so each has zero integration gaps. Their confirmed facts and where each came from are in ${name}, one section per model; use only those and LocAI's existing registries, and never a neighbour's settings or price. Plan one writing task per model, so each model's outcome stands on its own.`,
+    acceptance: models.flatMap(m => acceptanceLines(integrationGaps(norm(m.provider), m.model), m.label ?? m.model, m.model, per)),
     open: [],
     files: [{ name, text, bytes: new TextEncoder().encode(text).length }],
     target: 'locai',
     review: true,
-    integrates: { provider: p, model: m.model },
+    integrates,
   };
 }

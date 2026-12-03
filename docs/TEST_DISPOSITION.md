@@ -992,3 +992,44 @@ New tests:
 | `tests/hub-execution/v6885-gate-l-rehearsal.ts` | Keep, change-impact (one case added) | Gate R: an unused import goes red on typecheck in CI; the repair is handed CI's TS6133 line and the file's diff; one edit to that line, a green run, the draft. Fails on 2fabf68c. |
 
 The proof `commands_refuse_with_the_ended_sentence_and_continue_says_why` in `v6885-gate-r-old-job.ts` was rewritten for the new order: `continueProblem` returns the publishing-ended sentence before the approval-drift check.
+
+## v6.8.8.5 session 2, Gate B (rule 19): several models in one Hub job, a list for `integrates`, a model's own outcome, every parameter, the retired batch path
+
+Gate B deleted `integrationBatch.ts`, `integrationBatchPlan.ts`, `IntegrationBatchCard.tsx` and `IssueJobPublishing.tsx`, dropped the `selfbuild-locai` and `repair-ticket-backlog` presets, the "Send N to Model Integration" button and the "Hub Model Integration preset" route, made `integrates` a list, gave each model its own required check, and made stage 3 need every field the transport sends. Every test that touches those was run (the whole list found by `git grep` over `tests/` and `scripts/`, plus every test importing a changed module). One test file is deleted, one is trimmed to what stays, the rest are rewritten.
+
+**Retired (pinned to deleted code):**
+
+| Test | Disposition | Why |
+|---|---|---|
+| `tests/work-queue/remote-lane-ui.tsx` | **Delete** (added to `RETIRED_TESTS`; its row left `quick-lane-data.json`, its name left the 6.8.4.3 manifest) | Its only proof, `v6843.remote.mounted_real_publication_status_and_retry`, mounted `IssueJobPublishing`. |
+| `tests/model-discovery/golden/integration-batch-fixture.ts`, `tests/model-discovery/golden/integration-batch-plan.md` | **Delete** | The Combine fixture and golden for `integrationBatchPlan.ts`. The `golden/` folder is gone. |
+| `tests/model-discovery/batch-integration.tsx` | **Trim** (file kept, registrations kept) | Retired: `multi_select`, `packet_per_model`, `one_approval_totals`, `concurrency_limit`, `failing_job_isolated`, `combine_deterministic_golden`, `excluded_section`, `self_build_accepts_plan`, `combine_from_jobs`, `single_model_flow_unchanged` (all pinned to the batch runner, Combine, or `onBatch`). Kept: `batch_wallet_bounds_jobs` and `batch_wallet_wired`, because `HubJob.integrationBatch` and `recoverBatchWalletHolds` stay (a saved batch job still loads and its wallet holds recover). The claim `v6862.batch_integration` is still made. |
+| `tests/mounted-ui/v6875-gate6b.tsx` | **Trim** (one proof) | Retired `v6875.gate6b.consent_retention_line` (it mounted `IssueJobPublishing`, claim undefined). The pack-folder and Antigravity admission proofs stay; `laneRetentionLine` stays in `remoteLaneAdmission.ts` and nothing mounts it. |
+
+**Rewritten to the new behaviour (purpose kept):**
+
+| Test | Change |
+|---|---|
+| `tests/benchmark-canaries/runtime-verifier-truth.tsx` | `selfbuild_crew_includes_uiux` and `uiux_role_is_present_and_assignable` read the six-seat crew from a literal list over `BUILT_IN_ROLE_PRESETS` (the `selfbuild-locai` preset that named it is gone); the UI / UX seat is still a real, write-capable role and QA stays read-only. |
+| `tests/benchmark-canaries/behold-svg.ts` | `preset_set`: "Build LocAI from Plan" and "Repair Ticket Backlog" leave the list of presets that must exist. |
+| `tests/mounted-ui/v6872-new-models.tsx` | `facts_then_ready_steps`: the six essentials plus Mark ready is now still stage 2 (every sent field must be known); the proof fills the rest through `parameterRows` and then reaches stage 3. The stepper's routes lose `hub` and the card has no `hub` or `hub-alt` button. `integrates` is a list. The "Send 3 to Model Integration" batch part became "Integrate N with the Hub": only picked chat models that are ready count, the unready one is named, one job comes out with both models. The other proofs that reach stage 3 use the same `makeReady` fill; the not-for-LocAI proof looks at its three discoveries (the not-yet-wired "Recently added" models can be picked now); the pick-help text names the Hub. |
+| `tests/model-discovery/discovery-qualification.tsx` | `indicator_mount` routes with `interact` (the `hub` route is gone). |
+| `tests/model-discovery/lifecycle-registry.tsx` | `indicator_new_only`: the "a non-chat model is never routed to the Hub" check now asserts no card has a Hub preset route, and that a picked video model or an unready chat model leaves "Integrate with the Hub" disabled, with the unready one named. |
+| `tests/hub-execution/v6884-gate-c-hub.ts` | `integrates` is a list (buildRow, `commands.start`, two models, copied list); the lead-sheet proof now checks a repository job's sheet leaves out the page check shapes, host-script criteria, HOST ABILITIES, SELECTABLE MODELS and the page LIMITS (a plain job keeps them) and carries the "CI run on the pushed commit is the check" line. |
+| `tests/hub-execution/v6884-gate-f-path.ts` | The brief and the job record `integrates` as `[MODEL]`. |
+| `tests/hub-execution/v6885-gate-a-lane.ts` | `integrates` is a list; `requiredChecksFor` per model (one object from an old job still reads; two models give two per-model ids); the publisher accepts `ci-model-integration:<model id>` and refuses a bad id. |
+| `tests/mounted-ui/v6884-gate-d-box.tsx` | The brief's `integrates` and the started job's are lists. |
+| `scripts/probe/ci-stage.test.mjs` | The `ci-model-integration` run names each model (`model1..N`, `modelNResult`) first in the detail, on a pass too, and a failing file marks its models `failed`; the probe list carries `detailOnPass`; a receipt keeps scrubbed detail on a pass row only for a `detailOnPass` probe. |
+| `scripts/probe/hub-build.test.mjs` | The row carries `modelsIntegrated` and `modelsWithoutGaps`. |
+
+**New tests:**
+
+| Test | Disposition | Why |
+|---|---|---|
+| `tests/hub-execution/v6885-gate-b-models.ts` | Keep (new), change-impact | B1-B3: `integrationJob([a, b])` (one file, a section per model, per-model acceptance), `requiredChecksFor`, per-model outcomes and the failing-model-first repair evidence, the candidate summary's "Models:" line, carry notes, `modelOfTask` matching the whole id (a prefix model does not collide) and `estimateByModel`, and the proven-message record. |
+| `tests/hub-execution/v6885-gate-b-wire-fields.ts` | Keep (new), change-impact | B5: what each wire's real builder sends per field (stubbed fetch), `sentFields`, the 18 fields in 8 groups, the Fable 5.2 rows, stage 3 needing every sent field, and the New models card mounted. |
+| `scripts/probe/ci-model-integration.test.mjs` | Keep (new), change-impact | The probe on fixture trees: request-shape entries, `model1..N` and `modelNResult` detail, detail kept on a pass (`detailOnPass`) and dropped for a plain probe. |
+| `tests/hub-execution/v6885-gate-l-rehearsal.ts` | Keep, change-impact (two-model case added) | B6: two models in one job at real size (eight tasks: shared facts, three writing tasks per model with the single-model plan's reads and edits, shared verify), one passing and one failing request-shape test on CI, the repair, per-model outcomes. Measured: task spend neon $4.2987, xenon $4.4530 (repair $0.0280), shared $0.9389, total $9.6905; `job.totalUsd` $9.7185; ledger $9.7048 (132 rows); estimate before Go $4.8061 / $4.8062 / shared $1.2523, sum $10.8647 (ratio 1.12); 130 requests. |
+| `tests/support/repositoryJobRig.ts` | Keep, change-impact | The rig's CI receipt can carry `ci-model-integration` rows per model (`ciResults`, `greenWithIntegration`). |
+
+**Ran and passed unchanged** (pinned to nothing Gate B changed): `app-root.tsx` and `research-target-hub.tsx` (the model-integration research seed stays), `v6875-gate6a.ts`, `v6875-say-it.ts`, `v6884-gate-c-publisher.ts`, and every other test that imports a module Gate B changed (`hubCiLane`, `hubCandidate`, `hubCodeJob`, `hubRepair`, `hubProbeRows`, `hubBuildThread`, `hubCommands`, `hubCapabilitySheet`, `hubBrief`, `modelIntake`, `NewModelsSpace`, `HubCodeJobUI`, `HubSayIt`, `App`), and all 560 tests under `scripts/probe/`. No protected-invariant test was removed or weakened.

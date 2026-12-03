@@ -170,12 +170,13 @@ test('v6.8.8.4 Gate E (E3): pr reconciles a merged pull request with the recorde
   assert.equal(c({}, { ...MERGED, base: { ref: 'dev' } }).code, 'PR_TARGET_NOT_THE_BASE_BRANCH');
   assert.equal(c({}, { ...MERGED, head: { ref: 'locai/issue-99-job-x', sha: SHA } }).code, 'PR_NOT_FROM_THE_JOB_BRANCH');
   assert.equal(c({}, { ...PULL, state: 'closed' }).code, 'PR_CLOSED', 'closed without a merge is still a fault');
-  const INT = { integratesModel: true, modelGaps: 0, modelProven: true };
+  const INT = { integratesModel: true, modelGaps: 0, modelProven: true, modelsIntegrated: 2, modelsWithoutGaps: 2 };
   assert.equal(c({ ...INT, modelGaps: 3 }, MERGED).code, 'MODEL_STILL_HAS_GAPS');
   assert.equal(c({ ...INT, modelProven: false }, MERGED).code, 'MODEL_NOT_PROVEN_IN_INTERACT');
   assert.equal(c({ ...INT, modelGaps: 3, modelProven: false }, MERGED).code, 'MODEL_STILL_HAS_GAPS', 'gaps are named first');
   const proven = c(INT, MERGED);
   assert.deepEqual([proven.status, proven.code], ['pass', 'MERGED_AS_RECORDED_MODEL_PROVEN']);
+  assert.deepEqual([proven.metrics.modelsIntegrated, proven.metrics.modelsWithoutGaps], [2, 2], 'v6.8.8.5 Gate B (B1): the row carries how many models the job integrates and how many have no gaps');
   assert.equal(c({ ...INT, modelGaps: 3, modelProven: false }, PULL).code, 'DRAFT_PR_READY_TICKET_IN_REVIEW', 'an open draft is not yet judged on the model');
   for (const r of [ok, proven]) { assert.ok(Object.keys(r.metrics).length <= 64, `${Object.keys(r.metrics).length} metrics`); assert.ok(Object.keys(r.metrics).every(k => /^[a-z][a-zA-Z0-9]*$/.test(k))); assert.ok(numbersAndFlags(r.metrics)); }
   assert.deepEqual(sanitizeResult('hub-build-pr', proven).metrics, proven.metrics);

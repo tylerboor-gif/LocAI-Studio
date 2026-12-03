@@ -258,7 +258,14 @@ proves({ claim: undefined as never, id: 'v6884.gate_c.the_lead_is_told_what_a_re
   assert.match(repo, /THIS IS A REPOSITORY JOB/); assert.doesNotMatch(plain, /THIS IS A REPOSITORY JOB/, 'a plain job is not told');
   assert.match(repo, /mechanism "reviewer" or "owner" ONLY/); assert.match(repo, /"host-script" is for web pages and is never used here/);
   assert.match(repo, /Checked on your CI Mac/); assert.match(repo, /checker on a different provider reading the diff/);
-  assert.equal(repo.replace(/THIS IS A REPOSITORY JOB[\s\S]*?(?=PLAN SHAPE)/, ''), plain, 'the rest of the sheet is the same sheet');
+  /* v6.8.8.5 Gate B (Q3): on a repository job the sheet leaves out what only a web page job uses: the page check shapes, the host-script
+     criteria, HOST ABILITIES, SELECTABLE MODELS and the page LIMITS. The CI run on the pushed commit is the check. */
+  for (const page of [/"interactiveWeb":true/, /mechanism "host-script"/, /HOST ABILITIES/, /SELECTABLE MODELS/, /LIMITS\. A page gets/]) {
+    assert.doesNotMatch(repo.replace(/THIS IS A REPOSITORY JOB[\s\S]*?(?=PLAN SHAPE)/, ''), page, `a repository job's sheet leaves out ${page}`);
+    assert.match(plain, page, `a plain job's sheet keeps ${page}`);
+  }
+  assert.match(repo, /TASK CHECKS\. Do not add "verify" to a task: the CI run on the pushed commit is the check\./);
+  assert.match(repo, /PLAN SHAPE/); assert.match(repo, /SUCCESS CRITERIA/); assert.match(repo, /SEATS/);
 });
 
 // ── C7 ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -446,7 +453,7 @@ proves({ claim: undefined as never, id: 'v6884.gate_e.the_build_row_counts_a_ci_
   const d = buildRow(drafted, null, null);
   assert.deepEqual([d.prHeadKey === d.grantBranchKey, d.prShaKey === d.checkedShaKey, d.prShaKey > 0], [true, true, true]);
   /* An integration job reports its model's state, never its id. */
-  const integ = ciJob([receipt()]); integ.build!.integrates = { provider: 'gemini', model: 'gemini-4-unwired-fixture' };
+  const integ = ciJob([receipt()]); integ.build!.integrates = [{ provider: 'gemini', model: 'gemini-4-unwired-fixture' }];
   const ir = buildRow(integ, null, null);
   assert.deepEqual([ir.integratesModel, ir.modelGaps, ir.modelProven], [true, 15, false], 'the fixture model has its fifteen gaps and is not proven');
 });
@@ -456,11 +463,11 @@ proves({ claim: undefined as never, id: 'v6884.gate_e.start_with_integrates_reco
   const roles = [role('lead', 'claude', 'claude-sonnet-5', { kind: 'lead', canWrite: false }), role('builder', 'gpt', 'gpt-6-sol')];
   const settings = { output: 'job', maxParallel: 1, reviewPolicy: 'final-output', reviewGate: false, compactAtEnd: false, jobCeilingUsd: 2, maxRepairs: 2 } as never;
   setJobs([]);
-  const input = { provider: 'gemini', model: 'gemini-4-unwired-fixture' };
+  const input = [{ provider: 'gemini', model: 'gemini-4-unwired-fixture' }, { provider: 'openai', model: 'gpt-9-fixture' }];
   const a = commands.start({ ask: 'Integrate it.', repository: { rootId: 'self' }, integrates: input, roles, settings });
   assert.equal(a.ok, true, a.reason);
   const made = getJobs()[0];
-  assert.deepEqual(made.build?.integrates, input); assert.notEqual(made.build?.integrates, input, 'a copy, not the caller\'s object');
+  assert.deepEqual(made.build?.integrates, input, 'v6.8.8.5 Gate B (B1): the list of models, in order'); assert.notEqual(made.build?.integrates, input, 'a copy, not the caller\'s list');
   const b = commands.start({ ask: 'Change the message.', repository: { rootId: 'self' }, roles, settings });
   assert.equal(b.ok, true, b.reason);
   assert.equal(getJobs().find(j => j.id !== made.id)?.build?.integrates, undefined, 'a job started without it records none');

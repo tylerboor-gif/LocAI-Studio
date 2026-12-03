@@ -6,9 +6,27 @@
 //   'integrate' Hub > Squad > New models > "Integrate with the Hub": integrationJob(MODEL), started with its files and `integrates`.
 // Everything is a command (hubCommands) on the real publisher with its native-dialog seam and the real launcher session code for the
 // file tools, a local bare repository standing in for GitHub and a stubbed CI run. $0: nothing leaves the machine.
-import { sandboxLog, RUN_46470632142, type ProbeResult } from './sandboxCi';
-/** v6.8.8.5 Gate A (A7): every change requires ci-preflight and a model integration ci-model-integration (hubCiLane requiredChecksFor); the sandbox stage runs both, so a green receipt has them. */
-export const GREEN_WITH_INTEGRATION: ProbeResult[] = [...RUN_46470632142, { id: 'ci-preflight', status: 'pass', code: 'OK', durationMs: 4000, metrics: { tests: 2000 } }, { id: 'ci-model-integration', status: 'pass', code: 'OK', durationMs: 5000, metrics: { files: 3, passed: 3, failed: 0, missing: 0 } }];
+import { sandboxLogOf, RUN_46470632142, type ProbeResult } from './sandboxCi';
+import { buildReceipt } from '../../scripts/probe/receipt.mjs';
+/** A receipt row as the rig prints it: a probe result, with the scrubbed detail the probe kit keeps for a detail probe. */
+export type RigResult = ProbeResult & { detail?: Record<string, string | number | boolean> };
+/** v6.8.8.5 session 2 (Gate B, B2): the ci-model-integration row as the real probe now returns it: `model1`..`modelN` (id) and `modelNResult`, then the failing files; metrics count the files. */
+export function integrationRow(models: ReadonlyArray<{ model: string; result: 'passed' | 'failed' | 'missing' }>, failing?: { file: string; assertion: string; lastLine?: string }): RigResult {
+  const detail: Record<string, string | number | boolean> = {};
+  models.forEach((m, i) => { detail[`model${i + 1}`] = m.model; });
+  models.forEach((m, i) => { detail[`model${i + 1}Result`] = m.result; });
+  if (failing) { detail.file1 = failing.file; detail.file1Assertion = failing.assertion; detail.file1LastLine = failing.lastLine ?? failing.assertion; }
+  const bad = models.filter(m => m.result !== 'passed').length;
+  return { id: 'ci-model-integration', status: bad ? 'fail' : 'pass', code: bad ? (models.some(m => m.result === 'missing') ? 'INTEGRATION_TEST_MISSING' : 'INTEGRATION_TESTS_FAILED') : 'OK', durationMs: 5000,
+    metrics: { files: 1 + models.length, passed: 1 + models.length - bad, failed: bad, missing: models.filter(m => m.result === 'missing').length }, detail };
+}
+/** v6.8.8.5 Gate A (A7), B2: every change requires ci-preflight, and a model integration its ci-model-integration row, which now names each model's own result (requiredChecksFor). A green receipt has them. */
+export const greenWithIntegration = (models: readonly string[]): RigResult[] => [...RUN_46470632142, { id: 'ci-preflight', status: 'pass', code: 'OK', durationMs: 4000, metrics: { tests: 2000 } }, integrationRow(models.map(model => ({ model, result: 'passed' as const })))];
+/** A sandbox-ci job log for `sha` whose receipt keeps the ci-model-integration row's detail (sandboxLog drops every detail, as the probe kit does for a probe without detailOnPass). */
+export function rigLog(sha: string, results: RigResult[]): string {
+  return sandboxLogOf(JSON.stringify(buildReceipt({ identity: { commit: sha, expectedCommit: sha, tree: 'd'.repeat(40), dirty: false, head: sha }, stage: 'sandbox-ci', probeListSha256: '5'.repeat(64),
+    mac: { macos: '27.2', build: '26B123', chip: 'unknown', locaiVersion: '6.8.8.3', platform: 'darwin' }, results, startedAt: '2026-11-30T17:12:37.185Z', finishedAt: '2026-11-30T17:34:33.035Z', detailFor: id => (id === 'ci-model-integration' ? 'always' : false) })));
+}
 import './setup';
 import { strict as assert } from 'node:assert';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -36,6 +54,8 @@ export const crew = () => [role('lead', 'gemini', 'gemini-3.5-flash', { kind: 'l
 
 /** "Integrate with the Hub": the model, the file its writer adds and the task the scripted Lead plans. */
 export const MODEL = { provider: 'gemini', model: 'gemini-4-unwired-fixture' };
+/** The rig's default green receipt: the Integrate job's own model passed its request-shape test. */
+export const GREEN_WITH_INTEGRATION: RigResult[] = greenWithIntegration([MODEL.model]);
 export const WIRING = 'src/integrations/gemini-4-unwired-fixture.ts';
 export const TASK = 'Wire in gemini-4-unwired-fixture';
 /** The box: the owner's words, the one acceptance line, the file with the typo and the task the scripted Lead plans. */
@@ -66,7 +86,7 @@ export interface RigOptions<E extends { deps: HubEngineDeps }> {
   /** Every URL at globalThis.fetch other than the launcher's pack goes here; with none, it throws as the Bench fixtures do. */
   providerFetch?: ProviderFetch;
   /** The results the green run's sandbox receipt carries (default: run 46470632142's nine, which has no ci-preflight; a job's grant requires ci-typecheck, ci-build and ci-preflight). */
-  ciResults?: ProbeResult[];
+  ciResults?: RigResult[];
 }
 
 /** Everything but the steps: the fixture, the transports, the engine and the commands. */
@@ -95,7 +115,7 @@ export function repositoryJobRig<E extends { deps: HubEngineDeps }>(o: RigOption
         f.actions.runs.length = 0; if (state.pushedSha) f.actions.runs.push({ id: 11, head_sha: state.pushedSha, status: done ? 'completed' : 'in_progress', conclusion: done ? (state.ci === 'green' ? 'success' : 'failure') : null, created_at: '2026-11-30T10:00:00Z' });
         /* v6.8.8.4 session 5 (G2): a finished green run's sandbox-ci job printed its receipt for the pushed commit (7 passed, 2 not run) to its log; a red one has no readable log. */
         f.actions.jobs['11'] = [{ id: 1101, name: 'sandbox-ci', conclusion: state.ci === 'red' ? 'failure' : 'success', steps: [{ name: 'Typecheck', conclusion: state.ci === 'red' ? 'failure' : 'success' }, { name: 'Unit tests', conclusion: state.ci === 'red' ? 'skipped' : 'success' }] }];
-        if (state.ci === 'green' && state.pushedSha) f.actions.logs['1101'] = sandboxLog(state.pushedSha, o.ciResults ?? GREEN_WITH_INTEGRATION); else delete f.actions.logs['1101'];
+        if (state.ci === 'green' && state.pushedSha) f.actions.logs['1101'] = rigLog(state.pushedSha, o.ciResults ?? GREEN_WITH_INTEGRATION); else delete f.actions.logs['1101'];
       }
       const value = await f.publisher.handle(b) as { sha?: string };
       if (b.action === 'checkpoint') state.pushedSha = value.sha ?? null;

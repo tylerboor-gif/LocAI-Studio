@@ -49,7 +49,7 @@ export function classifyPr(row, lookup = null, rows = row ? 1 : 0) {
     ghHeadIsJobBranch: !!pr && count(m.grantBranchKey) > 0 && branchKey(String(pr.head?.ref ?? '')) === count(m.grantBranchKey)
       && (issue > 0 ? new RegExp(`^locai/issue-${issue}-job-[A-Za-z0-9][A-Za-z0-9._-]*$`) : /^locai\/job-[A-Za-z0-9][A-Za-z0-9._-]*$/).test(String(pr.head?.ref ?? '')),
     ghHeadIsCheckedCommit: !!pr && count(m.checkedShaKey) > 0 && branchKey(String(pr.head?.sha ?? '')) === count(m.checkedShaKey),
-    integratesModel: m.integratesModel === true, modelGaps: count(m.modelGaps), modelProven: m.modelProven === true,
+    integratesModel: m.integratesModel === true, modelGaps: count(m.modelGaps), modelProven: m.modelProven === true, modelsIntegrated: count(m.modelsIntegrated), modelsWithoutGaps: count(m.modelsWithoutGaps),
     ghClosingKeyword: !!pr && (CLOSING.test(String(pr.title ?? '')) || CLOSING.test(String(pr.body ?? ''))),
     ghCommits: count(pr?.commits), ghChangedFiles: count(pr?.changed_files), ghAdditions: count(pr?.additions), ghDeletions: count(pr?.deletions),
   };

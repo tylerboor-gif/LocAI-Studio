@@ -542,7 +542,8 @@
       "module": "scripts/probe/probes/ci-model-integration.mjs",
       "platform": "any",
       "timeoutSec": 900,
-      "detail": true
+      "detail": true,
+      "detailOnPass": true
     },
     "ci-focus": {
       "title": "Focus run (sandbox-ci.yml by hand, focus input): the named test files only; never a gate's green or a job's CI evidence",

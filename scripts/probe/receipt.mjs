@@ -129,7 +129,9 @@ export function sanitizeResult(id, raw, { allowDetail = false, allowFreezes = fa
     if (typeof v === 'boolean') metrics[k] = v;
     else if (typeof v === 'number' && Number.isFinite(v)) metrics[k] = Math.round(v * 1000) / 1000;
   }
-  const detail = allowDetail && status !== 'pass' ? sanitizeDetail(raw?.detail) : {};
+  /* v6.8.8.5 session 2 (Gate B, B2): a probe marked `"detailOnPass": true` keeps its (scrubbed) detail on a pass too, so a
+     passing ci-model-integration row still says which model's request-shape test passed. `allowDetail === 'always'`. */
+  const detail = allowDetail && (status !== 'pass' || allowDetail === 'always') ? sanitizeDetail(raw?.detail) : {};
   const freezes = allowFreezes ? sanitizeFreezes(raw?.freezes) : null;
   return { id, status, code, durationMs, metrics, ...(Object.keys(detail).length ? { detail } : {}), ...(freezes ? { freezes } : {}) };
 }
@@ -170,7 +172,7 @@ export function buildReceipt({ identity, stage, probeListSha256, mac, results, s
   if (!isSha(identity?.commit)) reasons.push('NOT_A_GIT_CHECKOUT');
   if (identity?.dirty) reasons.push('DIRTY_TREE');
   if (identity?.expectedCommit && identity.expectedCommit !== identity.commit) reasons.push('HEAD_MISMATCH');
-  let clean = results.map(r => sanitizeResult(r.id, r, { allowDetail: !!detailFor(r.id), allowFreezes: !!freezesFor(r.id) }));
+  let clean = results.map(r => { const d = detailFor(r.id); return sanitizeResult(r.id, r, { allowDetail: d === 'always' ? 'always' : !!d, allowFreezes: !!freezesFor(r.id) }); });
   const receipt = {
     schema: RECEIPT_SCHEMA,
     repo: REPOSITORY,
@@ -225,7 +227,7 @@ export function receiptShapeProblems(r) {
       ids.add(x.id);
       const hasDetail = 'detail' in x, hasFreezes = 'freezes' in x;
       const expect = { id: x.id, status: x.status, code: x.code, durationMs: x.durationMs, metrics: x.metrics, ...(hasDetail ? { detail: x.detail } : {}), ...(hasFreezes ? { freezes: x.freezes } : {}) };
-      if (JSON.stringify(sanitizeResult(x.id, x, { allowDetail: hasDetail, allowFreezes: hasFreezes })) !== JSON.stringify(expect) || Object.keys(x).length !== 5 + Number(hasDetail) + Number(hasFreezes)) p.push(`RESULT_SHAPE:${x.id}`);
+      if (JSON.stringify(sanitizeResult(x.id, x, { allowDetail: hasDetail ? 'always' : false, allowFreezes: hasFreezes })) !== JSON.stringify(expect) || Object.keys(x).length !== 5 + Number(hasDetail) + Number(hasFreezes)) p.push(`RESULT_SHAPE:${x.id}`);
     }
     if (JSON.stringify(countResults(r.results)) !== JSON.stringify(r.counts)) p.push('COUNTS');
   }

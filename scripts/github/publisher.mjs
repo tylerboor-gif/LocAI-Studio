@@ -31,7 +31,17 @@ const BRANCH = /^locai\/(?:issue-\d+-)?job-[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 const branchFor = (issue, jobId) => (issue ? `locai/issue-${issue}-job-${jobId}` : `locai/job-${jobId}`);
 const CI_WORKFLOW = 'sandbox-ci.yml';
 /** v6.8.8.5 Gate A (A7): the required checks of a CI run that did not run and pass (its receipt's rows). */
-export const requiredMissing = run => (run?.required ?? []).filter(id => !(run.checks ?? []).some(c => c.id === id && c.result === 'passed'));
+export const requiredMissing = run => (run?.required ?? []).filter(id => !requiredPassed(run.checks ?? [], id));
+/** v6.8.8.5 session 2 (Gate B, B2): "ci-model-integration:<model>" passed when that check's row names the model and says
+ *  its request-shape test passed (the row itself may have failed on another model). Any other id: its row passed. */
+export function requiredPassed(checks, id) {
+  const [base, model] = String(id).split(':');
+  const row = checks.find(c => c.id === base);
+  if (!model) return row?.result === 'passed';
+  const d = row?.detail ?? {};
+  const k = Object.keys(d).find(key => /^model\d+$/.test(key) && d[key] === model);
+  return !!k && d[`${k}Result`] === 'passed';
+}
 /** v6.8.8.5 Gate A (A5): the actions that only read. They wait their turn (up to READ_WAIT_MS) instead of being refused. */
 export const READ_ACTIONS = Object.freeze(['status', 'base', 'ci-run']);
 export const READ_WAIT_MS = 120_000;
@@ -328,7 +338,7 @@ export function createPublisher({
     /* v6.8.8.5 Gate A (A7): the checks this kind of change requires on the CI Mac, bound to the grant (and shown in the
        dialog). A required check that did not run and pass is not green, here (ciGate) and in the page (ciVerdict). */
     const requiredChecks = input.requiredChecks ?? [];
-    if (!Array.isArray(requiredChecks) || requiredChecks.length > 12 || new Set(requiredChecks).size !== requiredChecks.length || requiredChecks.some(x => typeof x !== 'string' || !/^[a-z][a-z0-9-]{1,47}$/.test(x))) fail();
+    if (!Array.isArray(requiredChecks) || requiredChecks.length > 12 || new Set(requiredChecks).size !== requiredChecks.length || requiredChecks.some(x => typeof x !== 'string' || !/^[a-z][a-z0-9-]{1,47}(?::[a-z0-9][a-z0-9._-]{0,63})?$/.test(x))) fail();
     const auth = {
       scripts,
       repository: REPOSITORY,
@@ -621,7 +631,7 @@ export function createPublisher({
     /* v6.8.8.5 session 2 (Gate R, R1): a check that did not pass keeps its receipt detail (the scrubbed strings the probe kit
        allows: each typecheck error's file, line and message; a failing test's first assertion). Before, it was dropped here
        and a red run reached the job only as its log's last lines, which held nothing about the failure. */
-    const said = r => (r.status !== 'pass' && r.detail && typeof r.detail === 'object' ? { detail: Object.fromEntries(Object.entries(r.detail).filter(([, v]) => typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean').slice(0, 48).map(([k, v]) => [k, String(v).slice(0, 240)])) } : {});
+    const said = r => (r.detail && typeof r.detail === 'object' ? { detail: Object.fromEntries(Object.entries(r.detail).filter(([, v]) => typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean').slice(0, 48).map(([k, v]) => [k, String(v).slice(0, 240)])) } : {});
     return { evidence: 'receipt', checks: receipt.results.map(r => ({ id: r.id, result: RESULT[r.status], code: r.code, ...counts(r.metrics), ...said(r) })) };
   }
   /* v6.8.7.5 Gate 7 corrective — READ ONLY. The branch the job's source folder is on, its HEAD, and that branch's tip on GitHub.

@@ -137,6 +137,22 @@ export function leadSheet(job: Pick<HubJob, 'roles' | 'settings' | 'codeJob'> & 
     '  Its proof is three things: the CI result for the commit, a checker on a different provider reading the diff, and the owner\'s review of the draft pull request.',
     '  Its success criteria use mechanism "reviewer" or "owner" ONLY. "host-script" is for web pages and is never used here; there is no finished page to click.',
   ] : [];
+  /* v6.8.8.5 session 2 (Gate B, Q3, answered yes): on a repository job the sheet carries only what applies to it. The web-page
+     material (the check shapes for pages and project files, host-script criteria, host abilities, the models a page may call,
+     a page's call limits) was long and not applicable (GATE_A, Q3). */
+  if (job.build) return [
+    'WHAT LOCAI CAN BUILD AND CHECK (the whole list; do not invent anything else).',
+    ...repository,
+    'PLAN SHAPE. One JSON object. "tasks" and "acceptanceCriteria" are both TOP-LEVEL lists, side by side. acceptanceCriteria never goes inside a task.',
+    `TASKS. 1–${MAX_PLAN_TASKS}, normally 1–12, in proportion to what was asked. One role, one turn each. Tasks that can run at the same time must not write the same file.`,
+    'TASK CHECKS. Do not add "verify" to a task: the CI run on the pushed commit is the check.',
+    'SUCCESS CRITERIA. 3–8 concrete criteria taken from the goal, each {id,statement,evidenceKind,verification,required,mechanism}.',
+    '  evidenceKind: structural, behavioral, persistence, runtime, network, content, quality or other.',
+    '  mechanism "reviewer": a crew member reads the files or the result. Any claim about source text is a file check.',
+    '  mechanism "owner": only the owner can judge it. It MUST carry "ownerDisclosure" saying why a machine cannot.',
+    'SEATS (assign tasks by role id):',
+    ...job.roles.map(seatLine),
+  ].join('\n');
   return [
     'WHAT LOCAI CAN BUILD AND CHECK (the whole list; do not invent anything else).',
     ...repository,

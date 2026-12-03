@@ -180,8 +180,20 @@ await provesAsync({ claim: 'models.new_model_indicator', id: 'v6666.d.indicator_
   await act(async () => { r = TestRenderer.create(<NewModelsSpace />); });
   const cards = () => r.root.findAll(n => n.type === 'article' && n.props['data-discovery'] && !/fable|terra|carbon|hydrogen/.test(n.props['data-discovery'])).map(n => n.props['data-discovery']).sort();
   assert.deepEqual(cards(), ['gemini:gemini-9-pro', 'gemini:veo-9.0-generate'], 'only New / Unqualified models get a card — never deprecated, alias, retired, supported or embedding');
-  assert.equal(r.root.findAll(n => n.type === 'article' && n.props['data-discovery'] === 'gemini:veo-9.0-generate')[0].findAll(n => n.type === 'button' && n.props['data-route'] === 'hub').length, 0, 'a non-chat model is never routed to the Hub as a crew candidate');
-  assert.equal(r.root.findAll(n => n.type === 'article' && n.props['data-discovery'] === 'gemini:gemini-9-pro')[0].findAll(n => n.type === 'button' && n.props['data-route'] === 'hub').length, 1, 'a chat model can be');
+  /* v6.8.8.5 Gate B (B1, B4): the Hub preset route is gone; a model goes to the Hub as one "Integrate N with the Hub" job, and only a picked CHAT
+     model counts, and only once it is ready (step 3). A non-chat model is never a crew candidate. */
+  r.unmount();
+  let sent = 0;
+  await act(async () => { r = TestRenderer.create(<NewModelsSpace onIntegrate={() => { sent++; }} />); });
+  const pick = async (key: string) => { await act(async () => { r.root.findAll(n => typeof n.type === 'string' && n.props['data-nm-select'] === key)[0].props.onClick(); }); };
+  assert.equal(r.root.findAll(n => n.props['data-route'] === 'hub' || n.props['data-route'] === 'hub-alt').length, 0, 'no Hub preset route on any card');
+  await pick('gemini:veo-9.0-generate');
+  const go = () => r.root.findAll(n => n.type === 'button' && n.props['data-integrate-picked'] !== undefined)[0];
+  assert.equal(go().props.disabled, true, 'a non-chat model alone cannot be integrated');
+  await pick('gemini:gemini-9-pro');
+  assert.equal(go().props.disabled, true, 'a chat model that is not ready (only listed) cannot be integrated yet');
+  assert.match(r.root.findAll(n => n.type === 'span' && n.props['data-integrate-not-ready'] !== undefined)[0].children.join(''), /gemini-9-pro/, 'the chat model that is not ready is named, the video model is not');
+  assert.equal(sent, 0, 'nothing was sent');
   r.unmount();
 });
 

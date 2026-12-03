@@ -435,7 +435,6 @@
     "tests/work-queue/github-publisher.ts": 3997,
     "tests/work-queue/github-workqueue.tsx": 828,
     "tests/work-queue/owner-smoke-ticket.tsx": 473,
-    "tests/work-queue/remote-lane-ui.tsx": 492,
     "tests/work-queue/remote-lane.ts": 11467,
     "tests/work-queue/surface-handoffs.ts": 464,
     "tests/work-queue/v6884-gate-c-publisher.ts": 12576,

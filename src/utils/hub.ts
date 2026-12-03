@@ -1,5 +1,6 @@
 import { openHubTurn, askOwnerOffer } from './hubThread';
 import { noChangeTask } from './hubCiLane';
+import { earlierTaskNotes } from './hubCarry';
 import { priorRepairCostUsd } from './hubRepairLimit';
 import { jobLimits, ENGINE_ROUND_MARGIN, TurnBudget, judgeTurn, carryText, storedCarry, turnEndOf, turnEndWords, TaskTurnsSpentError, setLimit, seatBudgetText, plannerLimitsText, taskFit, taskToolPlan, taskInputChars, type TurnCarry } from './hubJobLimits';
 import { briefPromptBlock, mayAskQuestions, readLeadQuestions, recordLeadQuestions, readBriefCoverage, briefLines } from './hubBrief';
@@ -1381,14 +1382,9 @@ export const BUILT_IN_ROLE_PRESETS: RolePreset[] = [
 ];
 
 export const BUILT_IN_JOB_PRESETS: JobPreset[] = [
-  { id: 'selfbuild-locai', name: 'Build LocAI from Plan', hint: 'Prepares a contained Self-Build crew. You still select/stage the source, attach the frozen Build Plan, approve the verification profile, review the plan, and approve the run.', crew: ['Lead', 'Engineer / Architect', 'Implementer', 'UI / UX Design', 'V&V / QA', 'Scribe'], builtIn: true,
-    sourceIntent: 'self', requirements: { requiresRepository: true, requiresBuildPlan: true, qualificationRequired: true, artifactKind: 'release-package' },
-    settings: { output: 'job', sourcePolicy: 'none', maxParallel: 2, maxRepairs: 2, ...withReviewPolicy('final-output') },
-    goal: 'Build LocAI itself from the attached external Build Plan. Use the registered LocAI (This Repo) source only as input, work exclusively in its contained staged copy, map every required plan claim to a task, run deterministic qualification, and produce the candidate package. Never modify the live repository.' },
-  { id: 'repair-ticket-backlog', name: 'Repair Ticket Backlog', hint: 'Prepares the owner-confirmed ticket bundle and bounded repair crew. You still confirm staging, approve the verification profile, review the mapped plan, and approve the run.', crew: ['Lead', 'Engineer / Architect', 'Implementer', 'V&V / QA'], builtIn: true,
-    sourceIntent: 'work-queue', requirements: { requiresRepository: true, requiresTicketBundle: true, artifactKind: 'code-change' },
-    settings: { output: 'job', sourcePolicy: 'none', maxParallel: 2, maxRepairs: 2, ...withReviewPolicy('final-output') },
-    goal: 'Repair only the owner-confirmed Work Queue ticket bundle in a contained repository copy. Map every task to its ticket IDs, run the approved targeted verification, and return each ticket to owner Review with evidence. Do not expand scope or resolve tickets on behalf of the owner.' },
+  /* v6.8.8.5 session 2 (Gate B, B4): "Build LocAI from Plan" (selfbuild-locai) and "Repair Ticket Backlog"
+     (repair-ticket-backlog) are retired onto the one path: a repository job from the one box, a ticket or New models
+     (hubCommands.start). A draft saved under either name still loads; it no longer matches a preset. */
   { id: 'debug', name: 'Debug this', hint: 'Give the crew a symptom; the Lead plans the hunt.', crew: ['Lead', 'Engineer / Architect', 'Implementer', 'V&V / QA', 'Scribe'], builtIn: true,
     goal: 'Symptom: (describe it). Reproduce from the code, isolate the mechanism, propose the smallest root-cause fix as a patch, have V&V write the failing-then-passing smoke test, and have the Scribe write the changelog entry.' },
   { id: 'buildplan', name: 'Build plan', hint: 'From a roadmap or audit to a gated plan for the next version.', crew: ['Lead', 'Engineer / Architect', 'UI / UX Design', 'V&V / QA', 'Scribe'], builtIn: true,
@@ -4345,6 +4341,9 @@ export async function workerTurnFor(j: HubJob, task: HubTask, role: HubRole): Pr
     const rec = j.codeJob.change;
     /* v6.8.8.5 Gate A (A1): the same description that makes this seat's files line and its tool list. */
     briefing.push(jobWorkspace(j, role, scopedFiles(j, proj(), readable)).briefing!);
+    /* v6.8.8.5 session 2 (Gate B, B3): the earlier tasks' notes and the files they read, not their raw tool results. */
+    const carried = earlierTaskNotes(j, task);
+    if (carried) briefing.push(carried);
     if (verifier && rec) {
       briefing.push(`DETERMINISTIC RESULTS (LocAI): ${rec.checks.map(c => `${c.script}: ${c.ok ? 'passed' : 'failed'}`).join(', ') || 'none yet'}. Read the change with workspace_diff and the files with workspace_read, and check it against the ticket acceptance criteria.`);
     }

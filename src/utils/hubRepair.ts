@@ -3,7 +3,7 @@
 
 import { getJobs, patchJob, invalidateDependents, updateArtifactState, artifactInputFiles, emitHubEvent, updateCodeChange, routeTasksForTurnPayload, assignmentCapabilityProblems, outputAuthorityFor, logJob, admitRepairUnderConsent, expectationOf, type HubTask, type TaskStatus } from './hub';
 import { codeRepairEvidence, ciRepairEvidence } from './hubCodeJob';
-import { ciFailureText } from './hubCiLane';
+import { ciFailureText, jobModelOutcomes } from './hubCiLane';
 import { getTickets } from './tickets';
 import { requestAttention } from './attention';
 import { jobAttentionActive } from './hub';
@@ -93,7 +93,7 @@ export function requestScopedRepair(jobId: string, taskId: string): HubTask | nu
       `Fix the failed verification of "${task.title}" in the contained copy without rewriting unrelated files.`,
       /* v6.8.8.5 session 2 (Gate R, R1): on the CI lane, the checks that failed on the CI Mac in CI's words. */
       (job.codeJob.change?.ciFailures?.failed.length
-        ? ciRepairEvidence(job.codeJob.change, job.codeJob.change.ciFailures, getTickets().filter(t => (job.ticketIds ?? []).includes(t.id)).flatMap(t => t.acceptance), ciFailureText)
+        ? ciRepairEvidence(job.codeJob.change, job.codeJob.change.ciFailures, getTickets().filter(t => (job.ticketIds ?? []).includes(t.id)).flatMap(t => t.acceptance), ciFailureText, jobModelOutcomes(job))
         : codeRepairEvidence(job.codeJob.change, getTickets().filter(t => (job.ticketIds ?? []).includes(t.id)).flatMap(t => t.acceptance))),
       /* v6.7.9.1 §0B.2 — a contained code repair receives the exact failed
          approved criteria too, not only script/ticket evidence. */

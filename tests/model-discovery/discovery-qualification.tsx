@@ -85,8 +85,8 @@ await provesAsync({ claim: 'models.new_model_indicator', id: 'v6665.d.indicator_
   const routed: Array<[string, string]> = [];
   await act(async () => { r = TestRenderer.create(<NewModelsSpace onRoute={(s, p) => routed.push([s, p.model])} />); });
   const card = r.root.findAll(n => n.type === 'article' && n.props['data-discovery'] === key)[0];
-  await act(async () => { card.findAll(n => n.type === 'button' && n.props['data-route'] === 'hub')[0].props.onClick(); });
-  assert.deepEqual(routed, [['hub', 'grok-5']]);
+  await act(async () => { card.findAll(n => n.type === 'button' && n.props['data-route'] === 'interact')[0].props.onClick(); });
+  assert.deepEqual(routed, [['interact', 'grok-5']]);
   assert.ok(packetFor('xai', 'grok-5'), 'a packet was created for the routed model');
   r.unmount();
 });

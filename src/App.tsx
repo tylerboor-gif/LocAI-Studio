@@ -2007,12 +2007,19 @@ export default function App() {
     if (req.destination === 'hub') {
       const first = req.tickets[0];
       const selfHeal = req.workflow === 'self-heal' && !!req.repairBundle;
+      /* v6.8.8.5 session 2 (Gate B, B4): "Repair with Hub" on one ticket is the one path (a repository job on that ticket),
+         like "Fix with the Hub". The Repair Ticket Backlog preset is retired; several tickets open as a draft to plan. */
+      if (selfHeal && req.ticketIds.length === 1 && req.repoRootId) {
+        requestTicketJob({ ticketId: req.ticketIds[0], rootId: req.repoRootId });
+        transitionRef.current('hub', 'hub');
+        return;
+      }
       const repairSeed = {
         name: selfHeal
           ? (req.tickets.length === 1 ? `Fix: ${first.title}`.slice(0, 80) : `Tickets (${req.tickets.length})${req.releaseBucket ? ` · ${req.releaseBucket}` : ''}`)
           : (req.tickets.length === 1 ? `Ticket: ${first.title}`.slice(0, 80) : `Mission Control draft · ${req.tickets.length} tickets`),
         goal: req.seed, projectId: '', standalone: true,
-        ...(selfHeal ? { presetId: 'repair-ticket-backlog' } : {}), ticketIds: req.ticketIds, repoRootId: req.repoRootId,
+        ticketIds: req.ticketIds, repoRootId: req.repoRootId,
         workContext: req.packet,
         releaseBucket: req.releaseBucket ?? req.tickets.find(t => t.releaseBucket)?.releaseBucket,
       };
@@ -4422,7 +4429,7 @@ export default function App() {
           <HubAccountPage
             active={page === 'hub-account'}
             viewRequest={squadViewRequest}
-            newModels={{ onRoute: routeQualificationPacket, onBatch: () => runSpaceTransition('hub', 'hub'), onSendTest: sendTestMessage, onIntegrate: req => { requestBriefJob(req); runSpaceTransition('hub', 'hub'); } }}
+            newModels={{ onRoute: routeQualificationPacket, onSendTest: sendTestMessage, onIntegrate: req => { requestBriefJob(req); runSpaceTransition('hub', 'hub'); } }}
             settingsRailEl={projectSettingsRailEl}
             connections={providerConnections}
             catalogs={hubCatalogs}

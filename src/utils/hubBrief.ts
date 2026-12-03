@@ -276,7 +276,7 @@ export interface BriefJobRequest { name?: string; ask: string; acceptance: strin
   /** v6.8.8.4 Gate D2: open the one box with it (crew, estimate, Start) instead of starting at once. */
   review?: boolean;
   /** v6.8.8.4 Gate E (E3): the model an integration job wires in, recorded on the job so its evidence names it. */
-  integrates?: { provider: string; model: string };
+  integrates?: import('./hubBuildThread').IntegrationTarget[];
   /** The room's structured hand-off: the real source evidence behind its latest answers (never the transcript). */
   handoff?: import('./handoffEnvelope').RoundtableHandoff }
 let pendingBriefJob: BriefJobRequest | null = null;

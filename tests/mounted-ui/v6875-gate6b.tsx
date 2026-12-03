@@ -11,11 +11,7 @@ import { setHealTransport } from '../../src/utils/healClient';
 import { ensureProjectsLoaded, setProjects } from '../../src/utils/projectStore';
 import type { Pack, PackView } from '../../src/utils/hubPacks';
 import { until } from '../support/fixtures';
-import { IssueJobPublishing } from '../../src/components/IssueJobPublishing';
-import { githubFixture } from '../support/githubFixture';
-import { setGitHubTransportForTests } from '../../src/utils/githubClient';
-import { ensureTicketsLoaded, getTickets } from '../../src/utils/tickets';
-import { remoteLaneMissing, laneRetentionLine } from '../../src/utils/remoteLaneAdmission';
+import { remoteLaneMissing } from '../../src/utils/remoteLaneAdmission';
 import { REMOTE_LANE_ENVIRONMENTS } from '../../src/utils/remoteCodeJob';
 import { hubExecutionContract } from '../../src/utils/executionEnvironment';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -71,31 +67,6 @@ try {
       assert.match(list.textContent ?? '', /13 files stay on this Mac/);
     } finally { await act(async () => root.unmount()); host.remove(); globalThis.fetch = oldFetch; setHealTransport(null); }
   });
-  await provesAsync({ claim: undefined as never, id: 'v6875.gate6b.consent_retention_line', evidence: ['production-mount', 'production-behavior'], sourceRef: 'IssueJobPublishing (the remote lane consent sheet) › laneRetentionLine, per lane' }, async () => {
-    const fixture = githubFixture(); fixture.seed(41, 'Fix the label'); setGitHubTransportForTests(fixture.transport); await ensureTicketsLoaded();
-    const ticket = getTickets().find(t => t.github?.number === 41)!;
-    const job = { id: 'consent', ticketIds: [ticket.id], codeJob: { staged: true, mode: 'fix', profile: { required: ['check'] } } } as never;
-    const host = document.createElement('div'); document.body.append(host);
-    const root = createRoot(host);
-    try {
-      await act(async () => { root.render(<IssueJobPublishing job={job} />); });
-      const line = () => host.querySelector('[data-retention]')?.textContent ?? '';
-      assert.equal(line(), laneRetentionLine('openai-shell'));
-      assert.match(line(), /^OpenAI keeps the code and the results: stored responses for 30 days by default/);
-      assert.match(line(), /LocAI deletes each stored response once it has the result/);
-      assert.match(line(), /LocAI cannot see that setting\.$/, 'never claims a console setting it cannot see');
-      assert.equal(host.querySelectorAll('select').length, 0, 'no native dropdown on the consent sheet');
-      const consent = host.querySelector('[role="switch"]') as HTMLButtonElement;
-      await act(async () => { consent.click(); });
-      assert.equal(consent.getAttribute('aria-checked'), 'true');
-      const claude = [...host.querySelectorAll('[role="tab"], button')].find(b => b.textContent === 'Claude Managed Agent') as HTMLButtonElement;
-      await act(async () => { claude.click(); });
-      assert.match(line(), /^Anthropic keeps the code and the results in the managed session until it is deleted\./);
-      assert.equal((host.querySelector('[role="switch"]') as HTMLButtonElement).getAttribute('aria-checked'), 'false', 'choosing another provider clears the consent');
-      for (const id of REMOTE_LANE_ENVIRONMENTS) assert.doesNotMatch(laneRetentionLine(id), /does not know/, `${id} has its retention line`);
-    } finally { await act(async () => root.unmount()); host.remove(); setGitHubTransportForTests(null as never); }
-  });
-
   await provesAsync({ claim: undefined as never, id: 'v6875.gate6b.antigravity_admission', evidence: 'production-behavior', sourceRef: 'remoteLaneMissing over the execution registry; the contract equals hubExecutionContract for a remote job' }, async () => {
     const remoteJob = { settings: { execution: { allowance: {} } }, codeJob: { mode: 'fix', lane: 'remote-verified', remote: { environmentId: 'openai-shell', allowedDomains: ['registry.npmjs.org'] } } } as never;
     const contract = hubExecutionContract(remoteJob, { canWrite: true } as never).requirements;

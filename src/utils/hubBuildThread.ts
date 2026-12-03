@@ -3,6 +3,8 @@
 // Types and one pure function. Like hubThread.ts, this file never imports hub.ts at runtime, so hubThread can merge
 // these entries without an import cycle. The logic that writes the record lives in hubBuild.ts.
 import type { HubJob } from './hub';
+import type { IntegrationTarget } from './hubCiLane';
+export type { IntegrationTarget } from './hubCiLane';
 import type { ThreadEntry } from './hubThread';
 import { providerCopyLine, providerStopLine } from './providerCopy';
 import { remoteCallLine } from './hubRemoteCall';
@@ -43,7 +45,7 @@ export interface BuildReceipt { gate: string; at: number; passed: boolean; wip: 
   /** v6.8.8.4 Gate C (C4): Ty's sandbox CI run for this commit (the CI lane): its state, id, link and the steps it did not run. */
   ci?: { state: string; runId?: number; url?: string; notRun?: string[] | null; failed?: string[];
     /** v6.8.8.4 session 5 (G2): each check's result from the run's sandbox receipt, or why it is missing. */
-    evidence?: 'receipt' | 'missing'; evidenceCode?: string; checks?: Array<{ id: string; result: 'passed' | 'failed' | 'not run' | 'not applicable'; code: string; files?: number; passed?: number; deferred?: number }>;
+    evidence?: 'receipt' | 'missing'; evidenceCode?: string; checks?: Array<{ id: string; result: 'passed' | 'failed' | 'not run' | 'not applicable'; code: string; files?: number; passed?: number; deferred?: number; /** v6.8.8.5 session 2: the receipt row's detail */ detail?: Record<string, string> }>;
     /** v6.8.8.5 Gate A (A7): the checks the grant requires to have run and passed. */ required?: string[] } }
 export type BuildEventKind = 'staged' | /** v6.8.8.4 Gate D: the base check (commit, branch, what is left out, the PR's target) */ 'base' | 'problem' | 'consent' | 'grant' | 'grant-refused' | 'receipt' | 'diff' | 'pr' | 'pr-refused' | 'review';
 export interface BuildEvent { at: number; kind: BuildEventKind; text: string; gate?: string; ok?: boolean; url?: string }
@@ -60,8 +62,9 @@ export interface HubBuildRecord {
   /** v6.8.8.4 Gate E (E3): `sha` is the commit the draft was opened at (the last pushed, checked commit), recorded then so
    *  a merged pull request can be reconciled with the draft by number, head, target and that commit. */
   pr?: { at: number; number: number; url: string; draft: boolean; target: string; branch: string; sha?: string };
-  /** v6.8.8.4 Gate E (E3): the model an "Integrate with the Hub" job wires in, kept with the job's evidence. */
-  integrates?: { provider: string; model: string };
+  /** v6.8.8.4 Gate E (E3): the model an "Integrate with the Hub" job wires in, kept with the job's evidence. v6.8.8.5
+   *  session 2 (Gate B, B1): the models, as a list. A job saved before holds one object; read it with integrationTargets. */
+  integrates?: IntegrationTarget[] | IntegrationTarget;
   events: BuildEvent[];
 }
 

@@ -289,7 +289,7 @@ export async function produceReceipt({ root, stage, expectedCommit = null, issue
   if (after.commit !== id.commit || after.dirty) identity.dirty = true;
   // v6.8.8.4 C3: a declared allowance excuses a folder that was dirty before the stage, never one the stage changed.
   if (allowDirty && identity.dirty && after.commit === id.commit && statusBefore !== null && gitStatusLines(root, exec) === statusBefore) identity.dirty = false;
-  const receipt = buildReceipt({ identity, stage, probeListSha256, mac: macFacts(root, { exec, platform }), results, startedAt, finishedAt: clock().toISOString(), detailFor: pid => list.probes[pid]?.detail === true, freezesFor: pid => list.probes[pid]?.freezes === true });
+  const receipt = buildReceipt({ identity, stage, probeListSha256, mac: macFacts(root, { exec, platform }), results, startedAt, finishedAt: clock().toISOString(), detailFor: pid => list.probes[pid]?.detail === true ? (list.probes[pid]?.detailOnPass === true ? 'always' : true) : false, freezesFor: pid => list.probes[pid]?.freezes === true });
   const titles = Object.fromEntries(list.stages[stage].map(p => [p, list.probes[p].title ?? p]));
   const comment = renderComment(receipt, { titles });
   const findings = privacyFindings(comment);

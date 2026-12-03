@@ -78,6 +78,7 @@ import {
 } from '../utils/hub';
 import { listJobFiles, putJobFile, appendJobMemory } from '../utils/jobFiles';
 import { fmtUsd, rateFor } from '../utils/hubCost';
+import { estimateByModel } from '../utils/hubCiLane';
 import { SeatChooser } from './HubSeatChooser';
 import type { ProviderConnection } from '../utils/providerConnections';
 import { providerIdForSpeaker, registryKeyFor } from '../utils/providerNames';
@@ -124,7 +125,6 @@ import { publishAppContext } from '../utils/appContext';
 import { AudioClipSource } from './AudioClipSource';
 import { audioCapabilityOf } from '../utils/audioWorker';
 import { freezeBuildPlanText, stageBuildPlan } from '../utils/bench/buildPlanIntake';
-import { IntegrationBatchCards, useIntegrationBatchRunner } from './IntegrationBatchCard';
 import { describeCoverage } from '../utils/hubClaimCoverage';
 import { jobActions, jobBlockers } from '../utils/hubJobActions';
 import { watchHubEdge } from '../utils/hubEdge';
@@ -265,7 +265,6 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   const [jobs, jobsReady] = useJobs();
   const presets = usePresets();
   /* v6.8.6.2 Gate I — approved Model Integration batches run here, where the engine lives. */
-  useIntegrationBatchRunner(engine, jobs, jobsReady, presets.roles, catalogs);
   const [projects, , projectsReady] = useSharedProjects();
   /* v6.8.7.5 Gate 0 (F1) — the bottom-edge row the hub-0 probe reads (numbers and flags only). */
   useEffect(()=>active?watchHubEdge():undefined,[active]);
@@ -938,7 +937,6 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
             cards and local notices follow it. With no job selected there is no row, so the pills lead the page. */}
         {/* Gate 6a — while the box is open nothing that belongs to another job shows above it. */}
         {!hubLoading && !boxOpen && (composing || noJobs || !job) && <NeedsYouStrip items={needs} onOpen={openNeed} />}
-        {!hubLoading && !boxOpen && (composing || noJobs || !job) && <IntegrationBatchCards jobs={jobs} onOpenJob={selectJob} rolePresets={presets.roles} catalogs={catalogs} />}
         {hubLoading ? (
           <div className="hub-loading" role="status" aria-live="polite" data-hub-loading>Loading your jobs…</div>
         ) : boxOpen ? (
@@ -1202,7 +1200,6 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                 so a queued request is visible from Team/Board/Crew/Ledger alike
                 rather than only from the Board tab where repo writes used to
                 live. Clearing the queue clears the top-bar attention state. */}
-            <IntegrationBatchCards jobs={jobs} onOpenJob={selectJob} rolePresets={presets.roles} catalogs={catalogs} />
             {job.workContext?.repairBundle && !job.codeJob?.staged && (
               <div className="hub-preflight" role="status" data-repair-staging>
                 <strong>{job.codeJob?.staging?.error ? 'Contained staging blocked' : 'Staging Repair Bundle repository…'}</strong>
@@ -1648,7 +1645,10 @@ export function activitySummary(activity: JobActivity, job: HubJob): string {
    "rate unknown" merely because a usage conversion is unresolved. */
 export function jobEstShort(job: HubJob): string {
   const d = job.estimate.detail;
-  if (!d || d.kind === 'exact') return `est ${fmtUsd(job.estimate.job)}`;
+  /* v6.8.8.5 session 2 (Gate B, B3): with several models, the estimate per model and the shared rest, then the total. */
+  const per = estimateByModel(job);
+  const each = per.length ? ` (${per.filter(x => x.model || x.usd > 0).map(x => `${x.model ?? 'shared'} ${fmtUsd(x.usd)}`).join(', ')})` : '';
+  if (!d || d.kind === 'exact') return `est ${fmtUsd(job.estimate.job)}${each}`;
   if (d.kind === 'unknown') return 'published rate unknown';
   return `est ≥ ${fmtUsd(d.knownUsd)} (incomplete)`;
 }

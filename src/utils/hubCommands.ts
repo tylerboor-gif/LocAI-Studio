@@ -54,7 +54,7 @@ export interface StartBrief { ask?: string; acceptance?: string | readonly strin
    *  same thing said the old way. */
   repository?: { rootId: string; ticketId?: string };
   /** v6.8.8.4 Gate E (E3): the model a repository job wires in ("Integrate with the Hub"). */
-  integrates?: { provider: string; model: string };
+  integrates?: import('./hubBuildThread').IntegrationTarget[];
   /** v6.8.7.5 Gate 8 — TAI started it from your words: the job is marked, so it also shows on Today as a TAI job. */
   startedBy?: 'tai';
   /** v6.8.7.5 Gate 9 — files attached in the box (or carried from a Roundtable). Held on this Mac until Go. */
@@ -157,7 +157,7 @@ export function hubCommands(deps: HubEngineDeps) {
       if (ticket) job.ticketIds = [ticket.id];
       job.codeJob = { mode: 'fix', source: { kind: 'root', rootId: repo.rootId }, staging: { startedAt: Date.now() } };
       job.settings = { ...job.settings, output: 'job', maxRepairs: repairLimitOf(job.settings) };
-      job.build = { ...newBuildRecord(ticket ?? null, repo.rootId, name), ...(input.integrates ? { integrates: { ...input.integrates } } : {}) };
+      job.build = { ...newBuildRecord(ticket ?? null, repo.rootId, name), ...(input.integrates?.length ? { integrates: input.integrates.map(t => ({ provider: t.provider, model: t.model })) } : {}) };
     }
     if (files?.accepted.length) job.attachments = files.accepted.map(f => recordOf(f, brief.filesFrom ?? 'box', job.createdAt));
     setJobs(prev => draft ? prev.map(j => j.id === job.id ? job : j) : [...prev, job]);

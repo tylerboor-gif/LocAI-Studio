@@ -193,7 +193,7 @@ await provesAsync({ claim, id: ID('a6.start_with_repository_and_an_unready_crew_
   assert.equal(getJobs().length, 0, 'no job was created'); assert.equal(engine.calls.length, 0, 'no turn was spent');
   const noSeat = commands.start({ ask: 'Change the message.', repository: { rootId: 'self' }, roles: [], settings });
   assert.equal(noSeat.ok, false); assert.match(noSeat.reason!, /^Not ready to start/); assert.equal(getJobs().length, 0);
-  const viaIntegrate = commands.start({ ask: 'Integrate it.', repository: { rootId: 'self' }, integrates: { provider: 'gemini', model: 'gemini-4-unwired-fixture' }, roles: unready, settings });
+  const viaIntegrate = commands.start({ ask: 'Integrate it.', repository: { rootId: 'self' }, integrates: [{ provider: 'gemini', model: 'gemini-4-unwired-fixture' }], roles: unready, settings });
   assert.equal(viaIntegrate.ok, false, '"Integrate with the Hub" starts the same way and is refused the same way'); assert.match(viaIntegrate.reason!, /^Not ready to start/); assert.equal(getJobs().length, 0);
   const ready = commands.start({ ask: 'Change the message.', repository: { rootId: 'self' }, roles: [role('lead', 'gemini', 'gemini-3.5-flash', { kind: 'lead', canWrite: false }), role('w', 'gpt', 'gpt-6-sol')], settings });
   assert.equal(ready.ok, true, ready.reason); assert.equal(getJobs().length, 1, 'a ready crew starts');
@@ -243,7 +243,10 @@ proves({ claim, id: ID('a7.required_checks_for_any_change_and_for_a_model_integr
   assert.deepEqual(REQUIRED, ['ci-typecheck', 'ci-build', 'ci-preflight']);
   assert.deepEqual(requiredChecksFor({}), REQUIRED); assert.deepEqual(requiredChecksFor({ build: null }), REQUIRED); assert.deepEqual(requiredChecksFor({ build: {} }), REQUIRED);
   assert.equal(MODEL_INTEGRATION_CHECK, 'ci-model-integration');
-  assert.deepEqual(requiredChecksFor({ build: { integrates: { provider: 'gemini', model: 'm' } } }), [...REQUIRED, 'ci-model-integration']);
+  /* v6.8.8.5 Gate B (B2): each model has its own required check; a job saved before holds ONE object and still reads */
+  assert.deepEqual(requiredChecksFor({ build: { integrates: [{ provider: 'gemini', model: 'm' }] } }), [...REQUIRED, 'ci-model-integration', 'ci-model-integration:m']);
+  assert.deepEqual(requiredChecksFor({ build: { integrates: { provider: 'gemini', model: 'm' } } }), [...REQUIRED, 'ci-model-integration', 'ci-model-integration:m'], 'a job saved before: one object');
+  assert.deepEqual(requiredChecksFor({ build: { integrates: [{ provider: 'gemini', model: 'a' }, { provider: 'openai', model: 'b' }] } }), [...REQUIRED, 'ci-model-integration', 'ci-model-integration:a', 'ci-model-integration:b']);
 });
 proves({ claim, id: ID('a7.a_green_receipt_missing_a_required_check_is_incomplete_not_green'), evidence: 'production-behavior', sourceRef: 'hubCiLane.ciVerdict / requiredMissing / ciRunLine' }, () => {
   const run = (checks: ReturnType<typeof row>[], required = REQUIRED): CiRun => ({ state: 'green', sha, evidence: 'receipt', checks, required });
@@ -301,6 +304,11 @@ await provesAsync({ claim, id: ID('a7.authorize_stores_required_checks_and_refus
   assert.deepEqual(a.requiredChecks, REQUIRED, 'the grant carries them');
   const none = await publisherFixture({ repository: true }).auth({ issue: null });
   assert.deepEqual(none.requiredChecks ?? [], [], 'a grant without them requires none (the old rule)');
+  /* v6.8.8.5 Gate B (B2): a model's own required check is `ci-model-integration:<model id>` (a-z 0-9 . _ -) */
+  const perModel = [...REQUIRED, 'ci-model-integration', 'ci-model-integration:gpt-6.1-terra', 'ci-model-integration:gemini-4_x'];
+  assert.deepEqual((await pushed(perModel)).a.requiredChecks, perModel, 'the per-model ids are accepted and carried');
+  for (const bad of [['ci-model-integration:Bad Model'], ['ci-model-integration:'], ['ci-model-integration:a/b']])
+    await assert.rejects(() => publisherFixture({ repository: true }).auth({ issue: null, requiredChecks: bad }), undefined, `refused: ${JSON.stringify(bad)}`);
   for (const bad of ['ci-build', ['Ci-Build'], ['ci build'], [5], ['x'], ['../x'], ['ci-build', 'ci-build'], Array.from({ length: 13 }, (_, i) => `ci-check-${i}`), [`a${'b'.repeat(60)}`]])
     await assert.rejects(() => publisherFixture({ repository: true }).auth({ issue: null, requiredChecks: bad }), undefined, `refused: ${JSON.stringify(bad)}`);
   const remote = await publisherFixture({ production: true, repository: false }).auth({ requiredChecks: ['whatever'] }).then(() => 'granted', () => 'refused');

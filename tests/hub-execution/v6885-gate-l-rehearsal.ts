@@ -44,8 +44,11 @@ import { verificationDecision } from '../../src/utils/hubNextStep';
 import { getLedger } from '../../src/utils/ledger';
 import { deriveJobPhase, isJobRunning, isJobPlanning } from '../../src/utils/hub';
 import { makeRunRoundtableSpeaker } from '../../src/utils/senders';
+import { requiredChecksFor } from '../../src/utils/hubCiLane';
+import { candidateSummary, candidateSummaryText } from '../../src/utils/hubCandidate';
+import { repairRootId } from '../../src/utils/hubRepair';
 import { connections, role, until } from '../support/fixtures';
-import { repositoryJobRig, J, SETTINGS, GREEN_WITH_INTEGRATION, BOX_ASK, BOX_ACCEPTANCE, type RigContext } from '../support/repositoryJobRig';
+import { repositoryJobRig, J, SETTINGS, greenWithIntegration, integrationRow, rigLog, BOX_ASK, BOX_ACCEPTANCE, type RigContext, type RigResult } from '../support/repositoryJobRig';
 import { sandboxLogOf } from '../support/sandboxCi';
 import { buildReceipt } from '../../scripts/probe/receipt.mjs';
 import { provesAsync as provesAsyncRaw, finishEvidenceSuite } from '../support/evidence';
@@ -105,6 +108,7 @@ proves({ claim: undefined as never, id: 'gemini-neon.request_shape', evidence: [
 finishEvidenceSuite('gemini-neon-request-shape');
 `;
 
+type IntegrationTargetLike = { provider: string; model: string };
 interface Script {
   /** The calls this seat intends to make, in order (one a request). */
   calls: Call[];
@@ -267,10 +271,10 @@ function provider(o: ProviderOptions) {
 function flat(body: unknown): string { return JSON.stringify(body).replace(/\\n/g, '\n').replace(/\\"/g, '"').replace(/\\\\/g, '\\'); }
 
 /* ── the rig: the real engine, the scripted provider, the files the plan names in the fixture repository ──────────────────────────── */
-function rig(o: ProviderOptions & { copy?: boolean; mode?: 'integrate' | 'box' }) {
+function rig(o: ProviderOptions & { copy?: boolean; mode?: 'integrate' | 'box'; ciResults?: RigResult[] }) {
   let prov: ReturnType<typeof provider>;
   const r = repositoryJobRig({
-    ci: 'green', size: 'small', mode: o.mode ?? 'integrate', ciResults: GREEN_WITH_INTEGRATION,
+    ci: 'green', size: 'small', mode: o.mode ?? 'integrate', ciResults: o.ciResults ?? greenWithIntegration(['gemini-4-neon']),
     engine: (_ctx: RigContext) => {
       prov = provider(o);
       const runTurn = makeRunRoundtableSpeaker({ openaiKey: 'fixture', geminiKey: 'fixture', claudeKey: 'fixture', mcpServers: [], pendingToolCalls: { current: [] }, xaiPriceFor: () => null } as never);
@@ -735,6 +739,149 @@ try {
       assert.ok(turns.every(t => t.offered.includes('workspace_edit') && t.offered.includes('workspace_read')), 'each writer turn names the workspace tools it was offered');
       assert.ok(turns.some(t => t.used.includes('workspace_edit')), 'and the tools it used');
       assert.ok(getLedger().some(row => row.jobId === id && row.toolsOffered?.includes('workspace_edit')), 'the ledger rows of the turn carry the tools offered');
+    } finally { await r.cleanup(); }
+  });
+
+  /* B6 (v6.8.8.5 session 2, Gate B): TWO MODELS IN ONE JOB, at the real job's size. Started from integrationJob([A, B]) (Integrate 2 with the Hub): one file,
+        a section per model, one grant, one branch. The Lead plans one writing task per model; the first CI run is red for B only (A's request-shape test
+        passed, B's failed: the receipt row says model1Result passed, model2Result failed, with the failing file's line). The Hub offers no draft while B is
+        open, the repair prompt says B is open and A is done and the repair changes B's test file only; the second run is green for both and the draft
+        lists both as wired. The numbers it prints ("REHEARSAL two models …") are the cost per model and in total. */
+  await provesAsync({ claim: undefined as never, id: 'v6885.b6.two_models_one_job_one_fails_ci_the_repair_works_only_on_it_and_the_draft_lists_both', evidence: ['production-callsite', 'wire-request', 'production-behavior'],
+    sourceRef: 'integrationJob([A,B]) → hubCommands.start → planJob → approveBuild (requiredChecksFor) → runTask ×6 → push → CI red for B (modelOutcomes) → requestScopedRepair (ciRepairEvidence models) → push → CI green → checker → draft (candidateSummary Models)' }, async () => {
+    const A = { provider: 'gemini', model: 'gemini-4-neon' }, B = { provider: 'gemini', model: 'gemini-4-xenon' };
+    /* Gate B's own exports, imported here (like the extra cases above), so this file builds and its other cases run on a tree from before Gate B */
+    const { integrationTargets, jobModelOutcomes, modelOfTask, estimateByModel, modelOutcomeLine } = await import('../../src/utils/hubCiLane') as any;
+    let brief!: ReturnType<typeof integrationJob>;
+    try { brief = integrationJob([A, B] as never); } catch (e) { assert.fail(`integrationJob([A, B]) must return one job for two models, and it threw: ${String((e as Error).message).slice(0, 200)}`); }
+    assert.ok(Array.isArray(brief.integrates) && brief.integrates.length === 2 && /Integrate 2 models/.test(brief.name ?? ''), `integrationJob([A, B]) is one job that wires in both models (integrates holds both): ${JSON.stringify({ name: brief.name, integrates: brief.integrates })}`);
+    assert.equal(typeof integrationTargets, 'function', 'hubCiLane.integrationTargets exists: a job holds a list of models');
+    const TEST_A = 'tests/provider-wire/gemini-neon-request-shape.ts', TEST_B = 'tests/provider-wire/gemini-xenon-request-shape.ts';
+    const REG = ['src/utils/modelIntegration.ts', 'src/utils/bench/suites.ts'], ENGINE = 'src/utils/geminiInteractionsEngine.ts';
+    const ATTACH = 'wire-in-2-models.md', TYPO = `  assert.equal(body.model, 'gemini-4-xenon-typo');`;
+    const edit2 = (path: string, model: string): Call => { const c = editOf(path); return { name: c.name, args: { ...c.args, new_text: String(c.args.new_text).replace(/\/\/ gemini-4-neon: wired here from wire-in-gemini-4-neon\.md \(rehearsal edit\)/, `// ${model}: wired here from ${ATTACH} (rehearsal edit)`) } }; };
+    const testText = (model: string, id: string, wrongId?: string) => NEW_TEST_TEXT.replace(/gemini-4-neon/g, model).replace('gemini-neon.request_shape', `${id}.request_shape`).replace(`assert.equal(body.model, '${model}');`, wrongId ? TYPO.trim() : `assert.equal(body.model, '${model}');`).replace('gemini-neon-request-shape', id);
+    /* The real single-model plan's per-model work, once for each model (L7's tasks 2, 3 and 4: the contract, price and lifecycle files, the code registries and surfaces, the
+       request-shape test and its registration, each with L7's own reads, searches and edits), and its shared tasks (task 1, the facts and neighbours, and task 5, the
+       read-only verification) once for both. Eight tasks on the same crew, in a chain: facts, neon ×3, xenon ×3, verify. */
+    const R = REAL.tasks;
+    const asModel = (text: string, model: string) => { const t = text.replace(/wire-in-gemini-4-neon\.md/g, ATTACH); return model === A.model ? t : t.replace(/gemini-4-neon/g, model).replace(/GEMINI_NEON/g, 'GEMINI_XENON').replace(/gemini-neon-/g, 'gemini-xenon-'); };
+    const PATHS2 = ['src/data/geminiArgonContract.ts', 'src/utils/exactPricing.ts', 'src/utils/pricingProvenance.ts', 'src/data/priceChangeLog.ts', 'src/data/modelLifecycleRegistry.ts', 'src/utils/incumbentProfiles.ts', 'src/utils/modelProfile.ts'];
+    const PATHS3 = ['src/utils/gemini.ts', 'src/utils/modelCapabilities.ts', 'src/utils/modelContract.ts', 'src/utils/toolCapabilities.ts', 'src/utils/appTools.ts', 'src/utils/hubRoster.ts', 'src/utils/rosters.ts', 'src/utils/geminiTransport.ts'];
+    const F_A = [...PATHS2, ...PATHS3], F_B = F_A;
+    const perModel = (m: IntegrationTargetLike, i: number) => [1, 2, 3].map(k => ({ title: `${R[k].title} (${m.model})`, detail: `For ${m.model}: ${asModel(R[k].detail, m.model)}`, role: 'writer', dependsOn: [k === 1 ? (i === 0 ? `${R[0].title} for both models` : `${R[3].title} (${A.model})`) : `${R[k - 1].title} (${m.model})`] }));
+    const tasks = [
+      { title: `${R[0].title} for both models`, detail: `${asModel(R[0].detail, A.model)} The attachment has one section for each of gemini-4-neon and gemini-4-xenon; read both.`, role: 'vv', dependsOn: [] },
+      ...perModel(A, 0), ...perModel(B, 1),
+      { title: 'Verify zero gaps for both models by reading code', detail: `${asModel(R[4].detail, A.model)} Do this for gemini-4-neon and for gemini-4-xenon. The two request-shape tests are ${TEST_A} and ${TEST_B}.`, role: 'vv', dependsOn: [`${R[3].title} (${B.model})`] },
+    ];
+    const lines = briefLines(makeBrief(brief.ask, brief.acceptance));
+    const covers = (pred: (l: string) => boolean) => lines.map((l, i) => [l, i + 1] as const).filter(([l]) => pred(l)).map(([, n]) => n);
+    const forB = covers(l => /gemini-4-xenon/.test(l)), forA = covers(l => /gemini-4-neon/.test(l) && !/gemini-4-xenon/.test(l)), rest = covers(l => !/gemini-4-(x)?neon/.test(l) || (/gemini-4-neon/.test(l) && /gemini-4-xenon/.test(l)));
+    const planned = { tasks: tasks.map(t => ({ ...t, requiresAudio: false })), acceptanceCriteria: [
+      { id: 'AC-1', statement: 'gemini-4-neon is wired in with its request-shape test.', evidenceKind: 'content', verification: 'Read the diff.', required: true, mechanism: 'reviewer', covers: forA },
+      { id: 'AC-2', statement: 'gemini-4-xenon is wired in with its request-shape test.', evidenceKind: 'content', verification: 'Read the diff.', required: true, mechanism: 'reviewer', covers: forB },
+      { id: 'AC-3', statement: 'Both models are in the one job and nothing else changed.', evidenceKind: 'content', verification: 'Read the diff.', required: true, mechanism: 'reviewer', covers: rest } ].filter(c => c.covers.length) };
+    assert.ok(forA.length && forB.length, 'the brief names each model in its own lines');
+    const rw2 = (paths: string[], model: string): Call[] => paths.flatMap(p => [READ(p), edit2(p, model)]);
+    const modelScripts = (model: string, testPath: string, id: string, typo?: boolean): Script[] => [
+      { calls: [READ('src/data/integrationGrandfather.ts'), ...rw2(PATHS2, model)], report: a => reportFor(`${model}: contract, price, price log and lifecycle patched`, a) },
+      { calls: [SEARCH('GEMINI_THINKING_MATRIX'), ...rw2(PATHS3, model)], report: a => reportFor(`${model}: code registries and surfaces patched`, a) },
+      { calls: ['tests/provider-wire/gemini-argon-contract.ts', 'tests/provider-wire/v6872-gemini-carbon-hydrogen.ts', 'src/utils/gemini.ts', ENGINE, REG[0], 'tests/exact-models/v6884-integration-gaps.ts', REG[1]].map(READ)
+        .concat([{ name: 'workspace_write', args: { path: testPath, content: testText(model, id, typo ? 'typo' : undefined) } }, edit2(REG[0], model), edit2(REG[1], model)]), report: a => reportFor(`${model}: request-shape test written and registered`, a) },
+    ];
+    const scripts: Script[] = [
+      { calls: [{ name: 'read_file', args: { name: ATTACH } }, ...FILES_OF(0).map(READ), SEARCH('GEMINI_THINKING_MATRIX'), SEARCH('temperatureFor'), SEARCH('isGeminiAlias')], report: a => reportFor('Facts and neighbours for both models', a) },
+      ...modelScripts(A.model, TEST_A, 'gemini-neon-request-shape'), ...modelScripts(B.model, TEST_B, 'gemini-xenon-request-shape', true),
+      { calls: [{ name: 'workspace_diff', args: {} }, ...['src/utils/modelIntegration.ts', 'src/data/geminiArgonContract.ts', 'src/utils/modelCapabilities.ts', 'src/utils/gemini.ts', 'src/utils/modelContract.ts', 'src/data/priceChangeLog.ts', 'src/utils/hubRoster.ts', 'src/utils/rosters.ts', 'src/data/integrationGrandfather.ts', TEST_A, TEST_B].map(READ)],
+        report: a => `${reportFor('Verification by reading the diff, both models', a, 'Every gap name in modelIntegration.ts is cleared for both models with file and line; running tests is UNVERIFIED (the CI run is the check). PASS.')}\nVERDICT: PASS` },
+    ];
+    for (const p of [...F_A, ...REG, ENGINE, 'src/data/integrationGrandfather.ts', 'tests/exact-models/v6884-integration-gaps.ts']) sourceOf(p);
+    /* the receipts: the first run is red for B only (A passed); the second is green for both */
+    const RED = [...greenWithIntegration([]).slice(0, -1), integrationRow([{ model: A.model, result: 'passed' }, { model: B.model, result: 'failed' }], { file: TEST_B, assertion: `expected 'gemini-4-xenon-typo' to equal 'gemini-4-xenon'`, lastLine: 'AssertionError [ERR_ASSERTION]: expected values to be strictly equal' })];
+    /* the repair seat (OpenAI, writer): it can only fix what its prompt shows it */
+    let rn = 0, rstep = 0, repairPrompt = '', repairRequests = 0; const repairCalls: Call[] = [];
+    const at: { taken?: boolean; sha1?: string | null; red?: any; kept?: any; outcomes?: any[]; summary?: any; text?: string; actions?: string[]; natives?: number; pr?: unknown; thread?: string } = {};
+    const snapshot = () => { const j = J(r.jobId); Object.assign(at, { taken: true, sha1: r.state.pushedSha, red: j.build?.receipts.find(x => x.ci?.state === 'red'), kept: JSON.parse(JSON.stringify(j.codeJob?.change?.ciFailures ?? null)), outcomes: jobModelOutcomes(j), summary: candidateSummary(j), text: candidateSummaryText(candidateSummary(j)), actions: [...r.actions], natives: r.natives.length, pr: j.build?.pr, thread: j.build?.events.find(e => e.kind === 'receipt' && !e.ok)?.text }); };
+    const repairHandler = async (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const body = JSON.parse(String(init?.body ?? '{}')), text = JSON.stringify(body); rn++;
+      const items: any[] = Array.isArray(body.input) ? body.input : [];
+      if (!items.some(i => i?.type === 'function_call_output')) { rstep = 0; if (!repairRequests++) { repairPrompt = flat(body); snapshot(); r.state.ci = 'green'; } } else rstep++;
+      const fix = /^\+(  assert\.equal\(body\.model, 'gemini-4-xenon-typo'\);)$/m.exec(repairPrompt)?.[1];
+      const calls: Call[] = [READ(TEST_B), ...(fix ? [{ name: 'workspace_edit', args: { path: TEST_B, old_text: fix, new_text: fix.replace('-typo', '') } }] : [])];
+      if (rstep < calls.length) { repairCalls.push(calls[rstep]); return openaiReply(`b6-r${rn}`, { calls: [calls[rstep]] }, tokensOf(text.length), 60); }
+      return openaiReply(`b6-r${rn}`, { text: calls.length > 1 ? 'Corrected the model id the xenon test asserts, and nothing else.' : 'I could not tell what CI failed on, so I changed nothing.' }, tokensOf(text.length), 60);
+    };
+    const r = rig({ plan: planned, scripts, ciResults: greenWithIntegration([A.model, B.model]),
+      handler: (input, init) => (/CONTAINED CODE REPAIR|"previous_response_id":"b6-r/.test(String(init?.body ?? '')) ? repairHandler(input, init) : r.prov.handler(input, init)) });
+    const logs = r.f.actions.logs;
+    r.f.actions.logs = new Proxy(logs, { get: (t, k) => (r.state.ci === 'red' && k === '1101' && r.state.pushedSha ? rigLog(r.state.pushedSha, RED) : (t as any)[k]), deleteProperty: (t, k) => (r.state.ci === 'red' && k === '1101' ? true : delete (t as any)[k]) });
+    r.state.ci = 'red';
+    try {
+      const started = r.commands.start({ ask: brief.ask, acceptance: brief.acceptance, repository: { rootId: 'fixture' }, integrates: brief.integrates, files: brief.files as never, settings: { ...SETTINGS, maxRepairs: 2 } as never, roles: crew() });
+      assert.equal(started.ok, true, started.reason);
+      const id = r.jobId = started.jobId!;
+      await until(() => J(id).status === 'planned' || !!J(id).planFailure, 'the plan landed', 45000);
+      assert.equal(J(id).status, 'planned', JSON.stringify({ failure: J(id).planFailure, events: J(id).build?.events.map(e => e.text) }));
+      const targets = integrationTargets(J(id).build);
+      assert.deepEqual(targets, [A, B], 'the job records both models, in order'); assert.ok(Array.isArray(J(id).build!.integrates), 'as a list');
+      assert.deepEqual(J(id).attachments?.map(x => x.name), [ATTACH], 'one brief file for both models');
+      assert.deepEqual(J(id).tasks.map(t => modelOfTask(targets, t) ?? null), [null, A.model, A.model, A.model, B.model, B.model, B.model, null], 'each writing task names one model; the first and last name both (shared)');
+      const est = estimateByModel(J(id)); const estSum = sum(J(id).tasks.map(t => t.estimateUsd ?? 0));
+      await approve(r, id, 20);
+      assert.deepEqual(r.authorizeBodies[0].requiredChecks, requiredChecksFor(J(id)), 'the grant carries the required checks');
+      assert.deepEqual(requiredChecksFor(J(id)).slice(3), ['ci-model-integration', `ci-model-integration:${A.model}`, `ci-model-integration:${B.model}`], 'each model\'s own request-shape test is required by name');
+      /* 1. the first CI run is red for B only; what the Hub knew when the repair turn opened was taken in the provider handler */
+      await until2(r, id, 'the repair turn reached the writer', () => repairRequests > 0, 120000);
+      assert.ok(at.taken); const sha1 = at.sha1!; assert.ok(sha1, 'the candidate was pushed before the repair');
+      const row = at.red?.ci?.checks?.find((c: any) => c.id === 'ci-model-integration');
+      assert.equal(at.red?.ci?.evidence, 'receipt', 'CI\'s receipt was read');
+      assert.deepEqual([row?.detail?.model1, row?.detail?.model1Result, row?.detail?.model2, row?.detail?.model2Result], [A.model, 'passed', B.model, 'failed'], `the receipt row names each model's result: ${JSON.stringify(row)}`);
+      assert.deepEqual(at.outcomes!.map((o: any) => [o.model, o.state]), [[A.model, 'wired'], [B.model, 'open']], `per-model outcome after the red run: ${JSON.stringify(at.outcomes)}`);
+      assert.match(at.outcomes![1].why, /request-shape test failed on CI/);
+      assert.ok(at.kept?.failed[0]?.lines[0].startsWith(`${B.model}: its request-shape test failed`), `the kept failure names B first: ${JSON.stringify(at.kept)}`);
+      assert.ok(at.kept.failed[0].files.includes(TEST_B) && !at.kept.failed[0].files.includes(TEST_A), 'and B\'s file, not A\'s');
+      assert.equal(at.summary.ready, false, 'no "Ready" while B is open'); assert.match(at.summary.headline, /gemini-4-xenon is not wired in/); assert.doesNotMatch(at.summary.headline, /gemini-4-neon is not/);
+      assert.match(at.text!, /Models: gemini-4-neon wired in \([^)]*\); gemini-4-xenon open \([^)]*failed on CI\)\./, `the summary says both models: ${at.text}`);
+      assert.equal(at.pr, undefined, 'no draft pull request exists while B is open'); assert.ok(!at.actions!.some(a => a === 'preview-pr' || a === 'approve-pr'), `no draft was previewed or approved: ${at.actions}`); assert.equal(at.natives, 1, 'only the grant dialog has been shown');
+      /* the repair prompt */
+      assert.match(repairPrompt, /MODELS IN THIS JOB\. Still open \(work only on these\): gemini-4-xenon \(its request-shape test failed on CI\)\. Done \(do not read or write their files again\): gemini-4-neon\./, `the repair prompt says B is open and A is done: ${repairPrompt.slice(0, 900)}`);
+      assert.ok(repairPrompt.includes(`${B.model}: its request-shape test failed`) && repairPrompt.includes(TEST_B), 'it carries the failing line and B\'s file');
+      const diffBlock = /```diff\n([\s\S]*?)```/.exec(repairPrompt)?.[1] ?? '';
+      const shownFiles = [...diffBlock.matchAll(/^\+\+\+ b\/(\S+)/gm)].map(m => m[1]);
+      assert.deepEqual(shownFiles, [TEST_B], `the diff shown is B's file only; A's files (${[TEST_A, ...F_A].join(', ')}) are only named, not shown`);
+      /* 2. the repair edited B's test file only; the second run is green for both; the draft */
+      await until2(r, id, 'the draft pull request', () => !!J(id).build?.pr, 180000);
+      assert.deepEqual(repairCalls.map(c => String(c.args.path)), [TEST_B, TEST_B], 'the repair seat read and edited B\'s test file and no other');
+      const sha2 = r.state.pushedSha!; assert.notEqual(sha2, sha1, 'the repair was pushed as a new commit');
+      assert.deepEqual(r.f.git(r.f.remote, ['diff', '--numstat', sha1, sha2]).split('\n').filter(Boolean), [`1\t1\t${TEST_B}`], 'the repair changed B\'s test file, one line, and nothing of A\'s');
+      assert.ok(r.f.git(r.f.remote, ['show', `${sha2}:${TEST_B}`]).includes(`assert.equal(body.model, 'gemini-4-xenon');`), 'the typo is fixed');
+      const last = J(id).build!.receipts.at(-1)!; assert.deepEqual([last.ci?.state, last.passed, last.sha, last.publication], ['green', true, sha2, 'pushed']);
+      const out2 = jobModelOutcomes(J(id)); assert.deepEqual(out2.map(o => [o.model, o.state]), [[A.model, 'wired'], [B.model, 'wired']], `both wired after the green run: ${JSON.stringify(out2)}`);
+      const sum2 = candidateSummary(J(id)), text2 = candidateSummaryText(sum2);
+      assert.equal(sum2.ready, true, sum2.headline); assert.match(text2, /Models: gemini-4-neon wired in \([^)]*passed on CI\); gemini-4-xenon wired in \([^)]*passed on CI\)\./, `the draft lists both as wired: ${text2}`);
+      assert.deepEqual([J(id).build!.pr!.draft, J(id).build!.pr!.sha], [true, sha2]); assert.equal(r.natives.length, 2, 'the second dialog is the draft');
+      assert.equal(J(id).codeJob?.change?.ciFailures ?? null, null, 'a green run clears what failed');
+      assert.equal(J(id).tasks.filter(t => t.repairOfTaskId).length, 1, 'exactly one repair ran');
+      /* B3: a later task carries the earlier tasks' notes, not their raw results */
+      const xenonTest = r.prov.seat(6).find(w => w.calls === 0);
+      assert.ok(xenonTest && /NOTES FROM EARLIER TASKS IN THIS JOB/.test(flat(xenonTest.body)), 'the xenon test task carried the earlier tasks\' notes');
+      /* the numbers */
+      const byId = new Map(J(id).tasks.map(t => [t.id, t]));
+      const modelOf = (t: { id: string; title: string; detail?: string }) => modelOfTask(targets, byId.get(repairRootId(t as never)) ?? t) ?? 'shared';
+      const spendBy: Record<string, number> = { [A.model]: 0, [B.model]: 0, shared: 0 }, estBy: Record<string, number> = { [A.model]: 0, [B.model]: 0, shared: 0 };
+      for (const t of J(id).tasks) spendBy[modelOf(t)] += t.spendUsd ?? 0;
+      for (const e of est) estBy[e.model ?? 'shared'] += e.usd;
+      const rows = getLedger().filter(x => x.jobId === id); const ledgerBy: Record<string, number> = { [A.model]: 0, [B.model]: 0, shared: 0 };
+      for (const x of rows) { const t = x.taskId ? byId.get(x.taskId) : undefined; ledgerBy[t ? modelOf(t) : 'shared'] += x.usd; }
+      const f4 = (n: number) => n.toFixed(4);
+      J(id).tasks.forEach(t => console.log(`REHEARSAL two models task "${t.title}"${t.repairOfTaskId ? ' (repair)' : ''}: model=${modelOf(t)} estimateUsd=${f4(t.estimateUsd ?? 0)} spendUsd=${f4(t.spendUsd ?? 0)}`));
+      console.log(`REHEARSAL two models per model (task spend, repair attributed to the task it repairs): ${A.model} $${f4(spendBy[A.model])}; ${B.model} $${f4(spendBy[B.model])} (includes its repair $${f4(sum(J(id).tasks.filter(t => t.repairOfTaskId).map(t => t.spendUsd ?? 0)))}); shared $${f4(spendBy.shared)}`);
+      console.log(`REHEARSAL two models per model (ledger rows by taskId; ${rows.length} rows, rows with no task are shared: planning, checker, review): ${A.model} $${f4(ledgerBy[A.model])}; ${B.model} $${f4(ledgerBy[B.model])}; shared $${f4(ledgerBy.shared)}`);
+      console.log(`REHEARSAL two models estimate before Go (estimateByModel): ${A.model} $${f4(estBy[A.model])}; ${B.model} $${f4(estBy[B.model])}; shared $${f4(estBy.shared)}; sum of task estimates $${f4(estSum)}`);
+      console.log(`REHEARSAL two models total: task spend $${f4(sum(Object.values(spendBy)))}; job.totalUsd $${f4(J(id).totalUsd)}; ledger rows $${f4(sum(rows.map(x => x.usd)))}; requests=${r.prov.wires.length}; the outcome line: ${modelOutcomeLine(out2)}`);
+      assert.ok(J(id).totalUsd <= LIMIT, 'it stayed under the limit');
+      assert.ok(spendBy[A.model] > 0 && spendBy[B.model] > 0, 'each model has a spend of its own');
     } finally { await r.cleanup(); }
   });
 } finally { for (const dir of fixtures) rmSync(dir, { recursive: true, force: true }); finishEvidenceSuite('v6885-gate-l-rehearsal'); }

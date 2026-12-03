@@ -30,6 +30,11 @@ test('detail: kept only for a failing or not-run result of a detail probe, scrub
   assert.ok(!('detail' in b), 'a passing result never carries text'); assert.ok(!('detail' in c), 'a probe without "detail": true never carries text');
   assert.deepEqual(receiptShapeProblems(r), []);
   assert.equal(r.payloadSha256, payloadHash(r));
+  /* v6.8.8.5 session 2 (Gate B, B2): only a probe marked detailOnPass (detailFor returns 'always') keeps its scrubbed detail on a pass row. */
+  const kept = receiptOf([{ id: 'ci-model-integration', status: 'pass', code: 'OK', detail: { model1: 'gpt-9', model1Result: 'passed', where: '/Users/ty/x' } }, passing], id => id === 'ci-model-integration' ? 'always' : true);
+  assert.deepEqual(kept.results[0].detail, { model1: 'gpt-9', model1Result: 'passed', where: '[home]/x' }, 'a pass of a detailOnPass probe carries its detail, scrubbed');
+  assert.ok(!('detail' in kept.results[1]), 'any other passing result still carries no text');
+  assert.deepEqual(receiptShapeProblems(kept), []);
   const comment = renderComment(r);
   assert.deepEqual(privacyFindings(comment), [], 'scrubbed detail never trips the post-time privacy check');
   assert.match(comment, /\*\*Failure detail\*\*/); assert.match(comment, /fail1TitleAtLoad: Fixture dialogs page cancelled answered/);
@@ -320,14 +325,23 @@ test('v6.8.8.5 A7 ci-model-integration: integrationTestFiles reads the completen
 });
 
 test('v6.8.8.5 A7 ci-model-integration run: pass; a failing file names its first assertion; a missing file is INTEGRATION_TEST_MISSING', async () => {
-  const { run, integrationTestFiles } = await import('./probes/ci-model-integration.mjs');
+  const { run, integrationTestFiles, requestShapeEntries } = await import('./probes/ci-model-integration.mjs');
   const files = integrationTestFiles(KIT_ROOT);
   const ran = [];
   const ok = await run({ root: KIT_ROOT }, { runFile: async f => { ran.push(f); return { exitCode: 0, timedOut: false, output: '' }; } });
   assert.equal(ok.status, 'pass'); assert.equal(ok.code, 'OK'); assert.deepEqual(ran, files, 'every file ran once, in order');
+  /* v6.8.8.5 session 2 (Gate B, B2): the detail names each model (id) and its own result, first, and it comes back on a pass too. */
+  const entries = requestShapeEntries(KIT_ROOT);
+  const names = [...new Set(entries.flatMap(e => e.models))].slice(0, 12);
+  assert.ok(names.length >= 2, 'the real source names several models');
+  names.forEach((m, i) => { assert.equal(ok.detail[`model${i + 1}`], m); assert.equal(ok.detail[`model${i + 1}Result`], 'passed', `${m} passed`); });
+  assert.deepEqual(Object.keys(ok.detail).slice(0, 2), ['model1', 'model2'], 'the model keys come first');
   assert.deepEqual([ok.metrics.files, ok.metrics.passed, ok.metrics.failed, ok.metrics.missing], [files.length, files.length, 0, 0]);
   const failing = await run({ root: KIT_ROOT }, { runFile: async f => f === files[1] ? { exitCode: 1, timedOut: false, output: 'PASS a\nFAIL v687.x.body — expected 2 got 3\nlast line' } : { exitCode: 0, output: '' } });
   assert.equal(failing.status, 'fail'); assert.equal(failing.code, 'INTEGRATION_TESTS_FAILED'); assert.equal(failing.metrics.failed, 1); assert.equal(failing.metrics.passed, files.length - 1);
+  const failedModels = entries.filter(e => e.file === files[1]).flatMap(e => e.models);
+  for (const m of failedModels) assert.equal(failing.detail[`model${names.indexOf(m) + 1}Result`], 'failed', `${m}: its request-shape test failed`);
+  assert.ok(Object.keys(failing.detail).findIndex(k => k.startsWith('file')) > Object.keys(failing.detail).findLastIndex(k => /^model\d+/.test(k)), 'the model keys come before the failing files');
   assert.equal(failing.detail.file1, files[1]); assert.match(failing.detail.file1Assertion, /^FAIL v687\.x\.body/); assert.equal(failing.detail.file1LastLine, 'last line');
   /* A file the source names but the tree does not have: nothing is run for it, and it is not a pass. */
   const dir = mkdtempSync(join(tmpdir(), 'locai-cimi-'));
@@ -347,5 +361,6 @@ test('v6.8.8.5 A7: the ci and sandbox-ci stages both list ci-model-integration, 
   const { list } = loadProbeList(KIT_ROOT);
   for (const stage of ['ci', 'sandbox-ci']) assert.ok(list.stages[stage].includes('ci-model-integration'), `${stage} runs ci-model-integration`);
   assert.equal(list.probes['ci-model-integration'].detail, true);
+  assert.equal(list.probes['ci-model-integration'].detailOnPass, true, 'its detail (which model passed) is kept on a pass row');
   assert.equal(list.probes['ci-model-integration'].module, 'scripts/probe/probes/ci-model-integration.mjs');
 });

@@ -17,6 +17,14 @@ import { DEFAULT_CI_WAIT_MINUTES } from './hubJobLimits';
 
 export const CI_LANE = 'ci-verified' as const;
 export const CI_LANE_LABEL = 'Checked on your CI Mac';
+/** v6.8.8.5 session 2 (Gate B, B1): a model an integration job wires in. One job, one grant, one branch, one draft for all. */
+export interface IntegrationTarget { provider: string; model: string }
+/** The models a job integrates, in order, whether it was saved as one object (before session 2) or as a list. */
+export function integrationTargets(build: { integrates?: IntegrationTarget[] | IntegrationTarget } | null | undefined): IntegrationTarget[] {
+  const v = build?.integrates;
+  if (!v) return [];
+  return (Array.isArray(v) ? v : [v]).filter(t => !!t && typeof t.provider === 'string' && typeof t.model === 'string');
+}
 export const isCiLaneJob = (job: { codeJob?: { lane?: string } }): boolean => job.codeJob?.lane === CI_LANE;
 
 /** v6.8.8.5 session 2 (Gate R, R5): a job that has pushed and whose publishing grant has ended cannot push again: the
@@ -73,11 +81,42 @@ export type CiVerdict = 'green' | 'red' | 'evidence-missing' | 'incomplete' | 'c
 export const REQUIRED_CHECKS_ANY_CHANGE = ['ci-typecheck', 'ci-build', 'ci-preflight'] as const;
 /** The completeness test and every request-shape test, run by name on every push (scripts/probe/probes/ci-model-integration.mjs). */
 export const MODEL_INTEGRATION_CHECK = 'ci-model-integration';
-export function requiredChecksFor(job: { build?: { integrates?: unknown } | null }): string[] {
-  return [...REQUIRED_CHECKS_ANY_CHANGE, ...(job.build?.integrates ? [MODEL_INTEGRATION_CHECK] : [])];
+/* v6.8.8.5 session 2 (Gate B, B2): a job that integrates models requires the check, and each model's own request-shape test
+   by name: "ci-model-integration:<model>" (the row's per-model detail, probe ci-model-integration). */
+export function requiredChecksFor(job: { build?: { integrates?: IntegrationTarget[] | IntegrationTarget } | null }): string[] {
+  const targets = integrationTargets(job.build);
+  return [...REQUIRED_CHECKS_ANY_CHANGE, ...(targets.length ? [MODEL_INTEGRATION_CHECK, ...targets.map(t => `${MODEL_INTEGRATION_CHECK}:${t.model}`)] : [])];
+}
+/** A required check passed: its row passed, or for "ci-model-integration:<model>", the row says that model's test passed. */
+export function requiredPassed(checks: readonly CiCheckRow[], id: string): boolean {
+  const [base, model] = id.split(':');
+  const row = checks.find(c => c.id === base);
+  if (!model) return row?.result === 'passed';
+  return modelResultIn(row, model) === 'passed';
+}
+/** What a ci-model-integration row says of one model's request-shape test: passed, failed, missing, or undefined (not named). */
+export function modelResultIn(row: CiCheckRow | undefined, model: string): string | undefined {
+  const d = row?.detail ?? {};
+  const k = Object.keys(d).find(key => /^model\d+$/.test(key) && d[key] === model);
+  return k ? d[`${k}Result`] : undefined;
 }
 /** The required checks that did not run and pass. */
-export const requiredMissing = (run: Pick<CiRun, 'checks' | 'required'>): string[] => (run.required ?? []).filter(id => !(run.checks ?? []).some(c => c.id === id && c.result === 'passed'));
+export const requiredMissing = (run: Pick<CiRun, 'checks' | 'required'>): string[] => (run.required ?? []).filter(id => !requiredPassed(run.checks ?? [], id));
+
+/** v6.8.8.5 session 2 (Gate B, B2): each model's outcome on one CI run, in plain words. */
+export interface ModelOutcome { provider: string; model: string; state: 'wired' | 'open'; why: string }
+export function modelOutcomes(targets: readonly IntegrationTarget[], run: Pick<CiRun, 'checks' | 'state'> & { runId?: number | string } | null | undefined): ModelOutcome[] {
+  const row = run?.checks?.find(c => c.id === MODEL_INTEGRATION_CHECK);
+  return targets.map(t => {
+    if (!run || !row) return { ...t, state: 'open' as const, why: 'no CI run has checked it yet' };
+    if (row.result === 'not run' || row.result === 'not applicable') return { ...t, state: 'open' as const, why: `its request-shape test did not run (${row.code ?? row.result})` };
+    const r = modelResultIn(row, t.model);
+    if (r === 'passed') return { ...t, state: 'wired' as const, why: 'its request-shape test passed on CI' };
+    if (r === 'failed') return { ...t, state: 'open' as const, why: 'its request-shape test failed on CI' };
+    if (r === 'missing') return { ...t, state: 'open' as const, why: 'its request-shape test file does not exist on this commit' };
+    return { ...t, state: 'open' as const, why: 'no request-shape test is registered for it on this commit (REQUEST_SHAPE_TESTS)' };
+  });
+}
 export function ciVerdict(run: Pick<CiRun, 'state' | 'evidence' | 'checks' | 'required'>): CiVerdict {
   if (run.state === 'red') return 'red';
   if (run.state !== 'green') return run.state;
@@ -147,14 +186,57 @@ export function ciCheckLines(row: Pick<CiCheckRow, 'detail'>): string[] {
 }
 /** What failed on the CI Mac and what did not run because of it, from the run's receipt. Null when nothing failed or
  *  there is no receipt. Pure. */
-export function ciFailures(run: Pick<CiRun, 'checks' | 'sha' | 'runId' | 'url' | 'evidence'>): CiFailures | null {
+export function ciFailures(run: Pick<CiRun, 'checks' | 'sha' | 'runId' | 'url' | 'evidence'> & { required?: string[] }): CiFailures | null {
   if (run.evidence !== 'receipt' || !run.checks?.length) return null;
-  const failed = run.checks.filter(c => c.result === 'failed').map(c => { const lines = ciCheckLines(c); return { id: c.id, code: c.code, lines, files: [...new Set(lines.flatMap(pathsIn))] }; });
+  const failed: CiFailedCheck[] = run.checks.filter(c => c.result === 'failed').map(c => {
+    /* v6.8.8.5 session 2 (Gate B, B2): the model-integration row says which model's test did not pass, first. */
+    const models = c.id === MODEL_INTEGRATION_CHECK ? modelLinesIn(c) : [];
+    const lines = [...models, ...ciCheckLines(c)];
+    return { id: c.id, code: c.code, lines, files: [...new Set(lines.flatMap(pathsIn))] };
+  });
+  /* A model the job integrates whose request-shape test the run does not name: the check passed without it. */
+  const base = run.checks.find(c => c.id === MODEL_INTEGRATION_CHECK);
+  if (base?.result === 'passed') for (const id of run.required ?? []) {
+    const [b, model] = id.split(':');
+    if (b !== MODEL_INTEGRATION_CHECK || !model || modelResultIn(base, model) === 'passed') continue;
+    failed.push({ id, code: 'NO_REQUEST_SHAPE_TEST', lines: [`${model}: no request-shape test is registered for it on this commit (add its entry to REQUEST_SHAPE_TESTS in src/utils/modelIntegration.ts, with a test that sends it through its request builder)`], files: ['src/utils/modelIntegration.ts'] });
+  }
   if (!failed.length) return null;
   const stoppedRows = run.checks.filter(c => c.result === 'not run' && c.code === 'STAGE_STOPPED');
   return { sha: run.sha ?? null, ...(run.runId ? { runId: run.runId } : {}), ...(run.url ? { url: run.url } : {}), failed, stopped: stoppedRows.map(c => c.id),
     ...(stoppedRows[0]?.detail?.after ? { stoppedAfter: stoppedRows[0].detail.after } : {}) };
 }
+/** The models a ci-model-integration row names whose request-shape test did not pass, as lines. */
+export function modelLinesIn(row: Pick<CiCheckRow, 'detail'>): string[] {
+  const d = row.detail ?? {};
+  return Object.keys(d).filter(k => /^model\d+$/.test(k)).filter(k => d[`${k}Result`] && d[`${k}Result`] !== 'passed').map(k => `${d[k]}: its request-shape test ${d[`${k}Result`] === 'missing' ? 'file does not exist' : 'failed'}`);
+}
+/** v6.8.8.5 session 2 (Gate B, B2): each integrated model's outcome on the job's last CI run (none run: all open). */
+export function jobModelOutcomes(job: { build?: { integrates?: IntegrationTarget[] | IntegrationTarget; receipts: Array<{ sha?: string; ci?: { state: string; runId?: number; checks?: CiCheckRow[] } }> } | null }): ModelOutcome[] {
+  const targets = integrationTargets(job.build);
+  if (!targets.length) return [];
+  const last = job.build!.receipts.filter(r => r.ci).at(-1);
+  return modelOutcomes(targets, last?.ci ? { state: last.ci.state as CiRun['state'], checks: last.ci.checks, runId: last.ci.runId } : null);
+}
+/** v6.8.8.5 session 2 (Gate B, B3): the model a task works on: the one target its title and detail name, else none (shared). */
+export function modelOfTask(targets: readonly IntegrationTarget[], t: { title: string; detail?: string }): string | undefined {
+  const text = `${t.title}\n${t.detail ?? ''}`.toLowerCase();
+  /* The whole id, not a prefix of a longer one ("gpt-6.1" is not named by "gpt-6.1-terra" or "gpt-6.1.5"); a file name such as
+     "wire-in-gpt-6.1.md" still names it. */
+  const named = targets.filter(x => new RegExp(`(?<![a-z0-9_])${x.model.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9_]|-[a-z0-9]|\\.\\d)`).test(text));
+  return named.length === 1 ? named[0].model : undefined;
+}
+/** The estimate before Go, per model and the shared rest, from each task's own estimate. Empty below two models. */
+export function estimateByModel(job: { build?: { integrates?: IntegrationTarget[] | IntegrationTarget } | null; tasks: ReadonlyArray<{ title: string; detail?: string; estimateUsd?: number; repairOfTaskId?: string }> }): Array<{ model: string | null; usd: number }> {
+  const targets = integrationTargets(job.build);
+  if (targets.length < 2) return [];
+  const sums = new Map<string | null, number>(targets.map(t => [t.model, 0]));
+  sums.set(null, 0);
+  for (const t of job.tasks) { const m = modelOfTask(targets, t) ?? null; sums.set(m, (sums.get(m) ?? 0) + (t.estimateUsd ?? 0)); }
+  return [...sums].map(([model, usd]) => ({ model, usd }));
+}
+/** The outcomes as one line: "gemini-4-carbon wired in (its request-shape test passed on CI); gemini-4-neon open (…)". */
+export const modelOutcomeLine = (o: readonly ModelOutcome[]): string => o.map(x => `${x.model} ${x.state === 'wired' ? 'wired in' : 'open'} (${x.why})`).join('; ');
 /** The failing checks in CI's words: one block, the same in the repair prompt, the thread and the blocked popover. Pure. */
 export function ciFailureText(f: CiFailures, { max = 40 }: { max?: number } = {}): string {
   const at = `${f.runId ? `run ${f.runId}` : 'the run'}${f.sha ? `, commit ${f.sha.slice(0, 10)}` : ''}`;
@@ -251,6 +333,9 @@ export async function ciVerifyCodeChange(jobId: string, gate: string, signal?: A
   const verdict = ciVerdict(run);
   if (verdict === 'green') return { passed: true, target: `ci:${sha.slice(0, 10)}`, detail, sha, run };
   if (verdict === 'red') return { passed: false, target: `ci:${sha.slice(0, 10)}`, detail, sha, run };
+  /* v6.8.8.5 session 2 (Gate B, B2): green, but a model the job integrates has no request-shape test on the commit. That is
+     the writer's to fix (a failure the repair reads), not a run to wait on. */
+  if (verdict === 'incomplete' && failures?.failed.some(f => f.code === 'NO_REQUEST_SHAPE_TEST')) return { passed: false, target: `ci:${sha.slice(0, 10)}`, detail, sha, run };
   return { passed: false, target: `ci:${sha.slice(0, 10)}`, detail, inconclusive: 'unavailable', sha, run };
 }
 

@@ -5,14 +5,13 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Button, ButtonRow, Disclosure, Field, Segmented, Select, Surface, SurfaceHead, TextArea, Toggle } from './ui';
 import {
-  discoveries, pendingDiscoveries, setDiscoveryState, learnAndIntegrate, updatePacketFact, isHubCandidate,
-  packetFor, confirmPacketPrices, unconfirmedPrices, fitsPacketField, localDay, PACKET_FIELDS,
+  discoveries, pendingDiscoveries, setDiscoveryState, learnAndIntegrate, updatePacketFact,
+  packetFor, confirmPacketPrices, unconfirmedPrices, fitsPacketField, localDay, PACKET_FIELDS, PACKET_FIELD_KIND,
   type DiscoveredModel, type PacketFact, type PacketField, type PacketSurface, type QualificationPacket,
 } from '../utils/modelDiscovery';
 import { packetRunFor, packetRunsRevision, requestPacketRun, subscribePacketRuns } from '../utils/tai/analyst/runs';
-import { prepareIntegrationBatch, type IntegrationBatch } from '../utils/integrationBatch';
 import {
-  RECENTLY_ADDED, STAGES, STAGE_NAMES, essentialsMissing, factsChecklist, intakeKey, intakeKind, intakeStage, integrationBrief, integrationJob,
+  RECENTLY_ADDED, STAGES, STAGE_NAMES, readinessMissing, factsChecklist, parameterRows, FIELD_GROUPS, FIELD_LABEL, intakeKey, intakeKind, intakeStage, integrationBrief, integrationJob,
   markReady, primaryAction, shortDate, stageSentence, subscribeIntake, type IntakeKind, type IntakeModel, type IntakeStage,
 } from '../utils/modelIntake';
 import { providerName } from '../utils/providerNames';
@@ -21,31 +20,26 @@ const ROUTES: Array<{ id: PacketSurface; label: string }> = [
   { id: 'interact', label: 'Interact' },
   { id: 'projects', label: 'Project' },
   { id: 'roundtable', label: 'Roundtable' },
-  { id: 'hub', label: 'Hub Model Integration preset' },
 ];
 const KIND_TABS: ReadonlyArray<{ id: IntakeKind | 'all'; label: string }> = [
   { id: 'all', label: 'All kinds' }, { id: 'chat', label: 'Chat' }, { id: 'image', label: 'Image' },
   { id: 'video', label: 'Video' }, { id: 'audio', label: 'Audio' }, { id: 'other', label: 'Other' },
 ];
-const FACT_FIELDS: ReadonlyArray<{ value: PacketField; label: string }> = [
-  { value: 'pricing.input', label: 'Input price ($ per million tokens)' },
-  { value: 'pricing.output', label: 'Output price ($ per million tokens)' },
-  { value: 'limits.context', label: 'Context window (tokens)' },
-  { value: 'limits.maxOutput', label: 'Longest reply (tokens)' },
-  { value: 'reasoning.effortLevels', label: 'Thinking levels' },
-  /* v6.8.8.5 Gate L (L6): every fact the card shows can be added here, tools included (a yes-or-no fact). */
-  { value: 'tools.functionCalling', label: 'Tools (can it call tools? yes or no)' },
-];
+/* v6.8.8.5 session 2 (Gate B, B5): every field of the packet can be entered by hand, in its group (before, six). */
+const FIELD_HINT: Partial<Record<PacketField, string>> = {
+  'pricing.input': '$ per million tokens', 'pricing.output': '$ per million tokens', 'pricing.cachedInput': '$ per million tokens',
+  'limits.context': 'tokens', 'limits.maxOutput': 'tokens', 'tools.functionCalling': 'yes or no', 'tools.structuredOutput': 'yes or no',
+};
+const FACT_FIELDS: ReadonlyArray<{ value: PacketField; label: string }> = FIELD_GROUPS.flatMap(g => g.fields.map(f => ({ value: f, label: `${g.label} · ${FIELD_LABEL[f]}${FIELD_HINT[f] ? ` (${FIELD_HINT[f]})` : ''}` })));
 const ago = (t: number) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
 
 export interface NewModelsSpaceProps {
   /** Hand a model's facts to a research surface (App.routeQualificationPacket). */
   onRoute?: (surface: PacketSurface, packet: QualificationPacket) => void;
-  /** Send several chat models to the Hub's Model Integration preset with one approval. */
-  onBatch?: (batch: IntegrationBatch) => void;
   /** Open the model's provider chat so Ty can send it one real message. */
   onSendTest?: (model: IntakeModel) => void;
-  /** v6.8.8.4 Gate D2: open the Hub's one box with the integration job for this model (modelIntake integrationJob). */
+  /** v6.8.8.4 Gate D2: open the Hub's one box with the integration job for this model (modelIntake integrationJob).
+   *  v6.8.8.5 session 2 (Gate B, B1): also for the picked models together ("Integrate N with the Hub"), the same path. */
   onIntegrate?: (req: import('../utils/hubBrief').BriefJobRequest) => void;
 }
 
@@ -61,13 +55,7 @@ function deliverBrief(text: string, name: string): void {
 
 /* ── v6.8.8 Gate A — "Ask TIA to gather the facts" (the lead's "prepare the packet"; the card keeps plain words, see v6872 "no builder jargon"): her free web lookup fills every fact with its source page, or
    "unknown after looking" with the pages she read. Prices stay unresolved until Ty presses Confirm. ── */
-export const PACKET_FIELD_LABEL: Readonly<Record<PacketField, string>> = {
-  'modalities.input': 'Input kinds', 'modalities.output': 'Output kinds', 'limits.context': 'Context window', 'limits.maxOutput': 'Longest reply',
-  'reasoning.effortLevels': 'Thinking levels', 'reasoning.defaultEffort': 'Default thinking level', thinking: 'Thinking', temperature: 'Temperature',
-  'tools.functionCalling': 'Function calling', 'tools.structuredOutput': 'Structured output', 'tools.hosted': 'Built-in tools', 'transport.restrictions': 'How it can be called',
-  'pricing.input': 'Input price', 'pricing.output': 'Output price', 'pricing.cachedInput': 'Cached input price', 'pricing.tools': 'Tool prices',
-  'lifecycle.aliases': 'Other names', 'lifecycle.deprecation': 'Retirement date',
-};
+export const PACKET_FIELD_LABEL: Readonly<Record<PacketField, string>> = FIELD_LABEL;
 /* v6.8.8 close (F9): every TIA date on the card and in the summary under it comes from one formatter, in Ty's own zone. */
 const readOn = (t?: number) => localDay(t);
 const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u.slice(0, 40); } };
@@ -119,9 +107,8 @@ function ModelEntry({ model, label, selectable, selected, onSelect, props }: {
 }) {
   const key = intakeKey(model);
   const stage = intakeStage(model);
-  const missing = essentialsMissing(model);
+  const missing = readinessMissing(model);
   const action = primaryAction(stage);
-  const hubOk = intakeKind(model) === 'chat';
   const [handed, setHanded] = useState<string | null>(null);
   const [field, setField] = useState<PacketField>('pricing.input');
   const [value, setValue] = useState('');
@@ -140,13 +127,14 @@ function ModelEntry({ model, label, selectable, selected, onSelect, props }: {
     const when = shortDate(Date.now());
     const num = Number(value.replace(/[,_\s$]/g, ''));
     const fact = known
-      ? { value: field === 'reasoning.effortLevels' || !Number.isFinite(num) ? value.trim() : num, status: 'known' as const, source: `${source.trim() || 'Ty'}, ${when}` }
+      ? { value: (PACKET_FIELD_KIND[field] === 'count' || PACKET_FIELD_KIND[field] === 'price') && Number.isFinite(num) ? num : value.trim(), status: 'known' as const, by: 'ty' as const, source: `${source.trim() || 'Ty'}, ${when}` }
       : { value: null, status: 'unknown' as const, source: `${source.trim() || 'looked, not published'}, ${when}` };
     if (known && !value.trim()) return;
     updatePacketFact(packetOf().id, field, fact);
     setValue(''); setSource('');
   };
   const checklist = factsChecklist(model);
+  const params = parameterRows(model);
   const idPrefix = `nm-${key.replace(/[^\w-]/g, '_')}`;
   return (
     <Surface as="article" level={1} className="nm-entry" data-discovery={key} data-stage={stage} aria-labelledby={`${idPrefix}-name`}>
@@ -167,10 +155,23 @@ function ModelEntry({ model, label, selectable, selected, onSelect, props }: {
       </ol>
       <p className="nm-sentence" id={`${idPrefix}-sentence`} data-nm-sentence>{stageSentence(model, stage)}</p>
       {stage <= 2 && <p className="nm-sentence" data-nm-facts-how>Facts are read from what the provider&rsquo;s model list reported and from LocAI&rsquo;s own price and limit tables, plus anything you add by hand below. This screen makes no model call and no paid request; &ldquo;Gather facts&rdquo; only opens a research draft, which is sent only if you send it.</p>}
-      {selectable && stage < 4 && <TiaPacket model={asDiscovered} />}
+      {selectable && !label && stage < 4 && <TiaPacket model={asDiscovered} />}
       <ul className="nm-facts-list" aria-label="What is known" data-nm-facts>
         {checklist.map(f => <li key={f.id} className={f.known ? '' : 'is-unknown'} data-fact={f.id}>{f.label}: {f.known ? `known (${f.detail})` : 'not known yet'}</li>)}
       </ul>
+      {/* v6.8.8.5 session 2 (Gate B, B5): every parameter, grouped, none behind a caret. "Sent" marks what LocAI's request
+          builder for this provider puts on the wire: those must be known before Mark ready. */}
+      <div className="nm-params" data-nm-params aria-label="Every parameter LocAI records for it">
+        {FIELD_GROUPS.map(g => <section key={g.id} className="nm-param-group" data-param-group={g.id}>
+          <h5 className="nm-param-group-title">{g.label}</h5>
+          <ul className="nm-facts-list">
+            {params.filter(r => r.group === g.label).map(r => <li key={r.field} className={r.state === 'known' ? '' : 'is-unknown'} data-param={r.field} data-state={r.state} data-sent={r.sent.length ? 'yes' : undefined}>
+              {r.label}: {r.state === 'known' ? `${r.value} · ${r.source}` : r.state === 'unknown' ? `unknown (${r.reason})` : 'not known yet'}
+              {r.sent.length > 0 && <span className="nm-param-sent" title={`LocAI sends it as ${r.sent.join('; ')}`}> · sent with each request{r.state === 'known' ? '' : ', so it must be known before Mark ready'}</span>}
+            </li>)}
+          </ul>
+        </section>)}
+      </div>
       <ButtonRow>
         {action
           ? <Button variant="primary" data-primary={action.id} disabled={(action.id === 'ready' && missing.length > 0) || (action.id === 'integrate' && !props.onIntegrate)} aria-describedby={`${idPrefix}-sentence`}
@@ -194,8 +195,7 @@ function ModelEntry({ model, label, selectable, selected, onSelect, props }: {
       </Disclosure>}
       <Disclosure title="More ways to do this" data-nm-more>
         <ButtonRow aria-label="Other ways to work on this model">
-          {ROUTES.filter(r => r.id !== 'hub' || hubOk).map(r => <Button key={r.id} variant="secondary" size="sm" data-route={r.id} onClick={() => route(r.id)}>{r.label}</Button>)}
-          {stage === 3 && hubOk && <Button variant="secondary" size="sm" data-route="hub-alt" onClick={() => route('hub')}>Use the Hub preset instead of a builder</Button>}
+          {ROUTES.map(r => <Button key={r.id} variant="secondary" size="sm" data-route={r.id} onClick={() => route(r.id)}>{r.label}</Button>)}
         </ButtonRow>
       </Disclosure>
     </Surface>
@@ -220,11 +220,19 @@ export function NewModelsSpace(props: NewModelsSpaceProps) {
   // The count says exactly what the current filters list. With all kinds, only the chat models are open; the rest sit in the folded group.
   const scope = [kind === 'all' ? 'all kinds' : `${kind} only`, provider === 'all' ? '' : providerName(provider)].filter(Boolean).join(' · ');
   const countLabel = `${shown.length} of ${all.length} · ${scope}${kind === 'all' && other.length ? ` (${chat.length} chat shown here, ${other.length} other kinds in the folded group below)` : ''}`;
-  const chosen = all.filter(d => selected.has(intakeKey(d)));
-  const chosenChat = chosen.filter(d => isHubCandidate(d));
+  /* v6.8.8.5 session 2 (Gate B, B1): a model under "Recently added" that is not wired in yet can be picked too (Carbon and
+     Hydrogen on 12-03). */
+  const recentOpen = RECENTLY_ADDED.filter(m => intakeStage(m) < 4);
+  const chosen: Array<IntakeModel & { label?: string }> = [...all.filter(d => selected.has(intakeKey(d))), ...recentOpen.filter(m => selected.has(intakeKey(m)))];
+  const chosenChat = chosen.filter(d => intakeKind(d) === 'chat');
+  /* "Integrate N with the Hub" takes the picked chat models that are ready to wire in (step 3), the same as one card's button. */
+  const ready = chosenChat.filter(m => intakeStage(m) === 3);
+  const notReady = chosenChat.filter(m => intakeStage(m) !== 3).map(m => m.label ?? m.model);
+  const toggleModel = (m: Pick<IntakeModel, 'provider' | 'model'>, on: boolean) => setSelected(prev => { const next = new Set(prev); if (on) next.add(intakeKey(m)); else next.delete(intakeKey(m)); return next; });
   const toggle = (d: DiscoveredModel, on: boolean) => setSelected(prev => { const next = new Set(prev); if (on) next.add(intakeKey(d)); else next.delete(intakeKey(d)); return next; });
 
   const notForLocai = () => {
+    const chosen = all.filter(d => selected.has(intakeKey(d)));
     for (const d of chosen) setDiscoveryState(d.provider, d.model, { dismissed: true });
     setUndo(chosen.map(intakeKey)); setSelected(new Set());
   };
@@ -232,9 +240,9 @@ export function NewModelsSpace(props: NewModelsSpaceProps) {
     for (const k of undo) { const d = discoveries({ includeDismissed: true }).find(x => intakeKey(x) === k); if (d) setDiscoveryState(d.provider, d.model, { dismissed: false }); }
     setUndo([]);
   };
-  const sendBatch = () => {
+  const integratePicked = () => {
     setBatchError('');
-    try { const batch = prepareIntegrationBatch(chosenChat); setSelected(new Set()); props.onBatch?.(batch); }
+    try { const req = integrationJob(ready); setSelected(new Set()); props.onIntegrate?.(req); }
     catch (error) { setBatchError(error instanceof Error ? error.message : String(error)); }
   };
   const list = (items: DiscoveredModel[]) => items.map(d => <ModelEntry key={intakeKey(d)} model={d} selectable selected={selected.has(intakeKey(d))} onSelect={on => toggle(d, on)} props={props} />);
@@ -249,7 +257,7 @@ export function NewModelsSpace(props: NewModelsSpaceProps) {
           <Segmented<IntakeKind | 'all'> label="Kind of model" tabs={KIND_TABS} value={kind} onChange={setKind} />
           <span className="nm-shown" data-nm-shown aria-live="polite">{countLabel}</span>
         </div>
-        <p className="nm-sentence" data-nm-pick-help>The switch on each card picks it. Picked models can be sent to Model Integration together, or marked not for LocAI. Picking changes nothing by itself.</p>
+        <p className="nm-sentence" data-nm-pick-help>The switch on each card picks it. Picked models that are ready to wire in can be integrated with the Hub together, in one job; picked new models can be marked not for LocAI. Picking changes nothing by itself.</p>
       </Surface>
 
       {undo.length > 0 && <p className="nm-status" role="status" data-nm-undo>Marked {undo.length} {undo.length === 1 ? 'model' : 'models'} as not for LocAI. <Button size="sm" variant="quiet" onClick={undoDismiss}>Undo</Button></p>}
@@ -267,9 +275,10 @@ export function NewModelsSpace(props: NewModelsSpaceProps) {
         <Surface level={2} className="nm-selectbar" role="group" aria-label="What to do with the models you picked" data-nm-selectbar>
           <span className="nm-selectbar-count">{chosen.length} picked</span>
           <Button variant="quiet" size="sm" onClick={() => { setSelected(new Set()); setBatchError(''); }}>Clear</Button>
-          {props.onBatch && <Button variant="secondary" size="sm" data-learn-selected disabled={!chosenChat.length} onClick={sendBatch}
-            title="One research job per chat model, one approval for all of them">Send {chosenChat.length} to Model Integration</Button>}
-          <Button variant="danger" size="sm" data-not-for-locai onClick={notForLocai}>Not for LocAI</Button>
+          {props.onIntegrate && <Button variant="primary" size="sm" data-integrate-picked disabled={!ready.length} onClick={integratePicked}
+            title={`Opens the Hub's box with one job on LocAI's own code that wires in ${ready.length === 1 ? 'this model' : `these ${ready.length} models`}: one branch, one CI run per push, one draft, each model its own outcome. You see the crew and the estimate; nothing is spent until you press Start.${notReady.length ? ` Not ready to wire in yet: ${notReady.join(', ')}.` : ''}`}>Integrate {ready.length} with the Hub</Button>}
+          {notReady.length > 0 && <span className="nm-sentence" data-integrate-not-ready>Not ready to wire in yet: {notReady.join(', ')}.</span>}
+          {chosen.some(m => all.some(d => intakeKey(d) === intakeKey(m))) && <Button variant="danger" size="sm" data-not-for-locai onClick={notForLocai}>Not for LocAI</Button>}
         </Surface>
       )}
 
@@ -284,7 +293,7 @@ export function NewModelsSpace(props: NewModelsSpaceProps) {
 
       <section className="nm-space" aria-labelledby="nm-recent" data-nm-recent>
         <h3 id="nm-recent" className="nm-group-title">Recently added</h3>
-        {RECENTLY_ADDED.map(m => <ModelEntry key={intakeKey(m)} model={m} label={m.label} props={props} />)}
+        {RECENTLY_ADDED.map(m => { const open = intakeStage(m) < 4; return <ModelEntry key={intakeKey(m)} model={m} label={m.label} props={props} selectable={open} selected={open && selected.has(intakeKey(m))} onSelect={on => toggleModel(m, on)} />; })}
       </section>
 
       <Disclosure title="What counts as wired in" data-nm-rules>

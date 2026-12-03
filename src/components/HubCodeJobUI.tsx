@@ -1,4 +1,3 @@
-import {IssueJobPublishing} from './IssueJobPublishing';
 import { HubPackList } from './HubPackList';
 import { repairLimitOf } from '../utils/hubRepairLimit';
 // ── HubCodeJobUI.tsx (v6.6.3) — contained code job surfaces ──────────────────
@@ -232,7 +231,6 @@ export function CodeWorkspacePanel({ job, readOnly }: { job: HubJob; readOnly: b
       {busy && <div className="hub-fine">Working ({busy})…</div>}
       {message && <div className="hub-fine" role="status">{message}</div>}
       {code.mode === 'fix' && status?.staged && <HubPackList jobId={job.id} />}
-      <IssueJobPublishing job={job}/>
     </div>
   );
 }
@@ -294,7 +292,6 @@ export function CodeChangeCard({ job, engine, running }: { job: HubJob; engine: 
           <button className="btn btn-ghost btn-sm" onClick={() => setShowChecks(true)}>Verification</button>
         </div>
       </div>
-      <IssueJobPublishing job={job}/>
       {diff && (
         <HubSheet title={`Diff · ${rec.title} r${rec.revision}`} subtitle="Against the frozen base snapshot" onClose={() => setDiff(null)} wide>
           {diff.length ? diff.map(c => (

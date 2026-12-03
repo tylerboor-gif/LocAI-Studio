@@ -47,10 +47,10 @@ async function begin(r: Rig): Promise<string> {
   const { commands, f, pack } = r;
   const brief = r.brief as ReturnType<typeof integrationJob>;
   /* 1. "Integrate with the Hub": the model's brief (ask, acceptance lines from its gaps, the brief file, target, integrates) starts a repository job. */
-  assert.equal(brief.target, 'locai'); assert.deepEqual(brief.integrates, MODEL); assert.ok(brief.acceptance.length > 0, 'acceptance lines from the model\'s gaps');
+  assert.equal(brief.target, 'locai'); assert.deepEqual(brief.integrates, [MODEL]); assert.ok(brief.acceptance.length > 0, 'acceptance lines from the model\'s gaps');
   assert.match(brief.ask, /gemini-4-unwired-fixture/); assert.equal(brief.files?.length, 1, 'the brief file'); assert.equal(brief.files![0].name, 'wire-in-gemini-4-unwired-fixture.md');
   const id = await startRepositoryJob(r); /* the start (with the brief's files and `integrates`) and the wait for the plan are the shared rig's */
-  assert.deepEqual(J(id).build?.integrates, MODEL, 'the job records the model it wires in'); assert.equal(J(id).build?.ticket.number, 0, 'no ticket');
+  assert.deepEqual(J(id).build?.integrates, [MODEL], 'the job records the model it wires in (a list of one)'); assert.equal(J(id).build?.ticket.number, 0, 'no ticket');
   assert.equal(J(id).codeJob?.mode, 'fix');
   assert.equal(J(id).status, 'planned', JSON.stringify({ failure: J(id).planFailure, events: J(id).build?.events.map(e => e.text) }));
   assert.equal(r.stageBodies[0].repository, true, 'staged from the commit as a repository job');
