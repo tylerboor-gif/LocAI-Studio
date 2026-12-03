@@ -77,6 +77,8 @@ A Hub job takes a ticket or a "What do you want?" box, plans, stages a copy of t
 ## 5. The registries (one place per fact)
 
 - Model contracts: `src/data/exactModelContracts.ts` (exact request shape per model), `geminiArgonContract.ts`, `alibabaContracts.ts`, `xaiVideoContracts.ts`; resolved by `src/utils/modelContract.ts` (`resolveModelContract`); Hub view `hubModelContract.ts`.
+- The records are the one place a model is written (Gate M): `geminiArgonContract.ts` for Gemini (price periods, roster line, request-shape test path, facts), `exactModelContracts.ts` for Anthropic, OpenAI and xAI (blurb, `requestShapeTest`). Kimi, DeepSeek, Z.ai and Alibaba have none yet.
+- Read from the records: `geminiPricing.ts` rows, `priceChangeLog.ts` record rows (`HAND_CHANGES` is the hand log), `geminiProfiles.ts`, `geminiTierNotice.ts`, `modelCapabilities.ts` (Gemini thinking row), `modelContract.ts` (output cap, reasoning within cap), the rosters (`gemini.ts`, `anthropic.ts`, `openai.ts`, `types.ts`), `CLAUDE_PRICING` and the OpenAI and xAI price tables, `toolCapabilities.ts`, `modelIntegration.ts` (`REQUEST_SHAPE_TESTS`, `RECORD_FILE`), and the intake brief (`modelIntake.ts`).
 - Pricing: `src/utils/pricing.ts`, `pricingRegistry.ts` (every exact rate), `pricingProvenance.ts`, `src/data/geminiPricing.ts`, `src/data/priceChangeLog.ts` (append-only), `src/utils/costs.ts`.
 - Capabilities: `src/utils/modelCapabilities.ts` (which parameters a model accepts), `capabilityQuery.ts`, `modelDefaults.ts`.
 - Lifecycle and discovery: `src/data/modelLifecycleRegistry.ts`, `src/utils/modelLifecycle.ts`, `modelDiscovery.ts`, `modelIntake.ts`, `wireFields.ts` (the params each wire sends; Mark ready needs them), `modelProfile.ts`, `modelCheck.ts`.
