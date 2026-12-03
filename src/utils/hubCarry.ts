@@ -37,7 +37,9 @@ export function earlierTaskNotes(job: Pick<HubJob, 'tasks'>, task: HubTask): str
     const cut = note.length > CARRY_NOTE_CHARS ? `${note.slice(0, CARRY_NOTE_CHARS)}… (cut)` : note;
     const files = pathsRead(t);
     files.forEach(f => read.add(f));
-    const block = `### ${t.title}\n${cut}${files.length ? `\nRead: ${files.join(', ')}` : ''}`;
+    /* v6.8.8.5 session 4 (Gate 0.1): what the task left for later tasks and the Lead comes first, so a cut never drops it. */
+    const later = (t.laterNotes ?? []).length ? `Left for later tasks and the Lead: ${t.laterNotes!.map(n => n.length > 300 ? `${n.slice(0, 299)}…` : n).join(' · ')}\n` : '';
+    const block = `### ${t.title}\n${later}${cut}${files.length ? `\nRead: ${files.join(', ')}` : ''}`;
     if (used + block.length > CARRY_TOTAL_CHARS) { blocks.push(`(${earlier.length - blocks.length} earlier task${earlier.length - blocks.length === 1 ? '' : 's'} not carried: the notes are long)`); break; }
     blocks.push(block); used += block.length;
   }

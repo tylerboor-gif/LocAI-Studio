@@ -61,6 +61,7 @@ import { freezesBetween, longTasksBetween } from '../utils/perf/longTasks';
 import { TASK_LIVE_CLASS, useJobActivity, useTaskLiveState } from '../utils/useHubActivity';
 import { RoleModelControls } from './HubRoleControls';
 import { audioRateUnknownReason } from '../utils/requestUsage';
+import { costPerTurn } from '../utils/hubStops';
 import { openContextChip, ContextChip, ContextChipGroup, MissionStateChip, MissionActionButton, ReviewRequiredPanel, missionState } from './MissionHeader';
 import { createPortal } from 'react-dom';
 import {
@@ -462,7 +463,27 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
       case 'unarchive': done(commands.unarchive(job.id)); break;
     }
   };
-  const openNeed = (n: NeedItem) => { selectJob(n.jobId); window.setTimeout(() => { setView(n.kind === 'question' || n.kind === 'decision' || n.kind === 'no-change' ? 'job' : 'board'); }, 0); };
+  /* v6.8.8.5 session 4 (Gate 0.5): "Show me" goes to the thing for every kind of need. Cause (Ty, 12-03, job_mx7mlc44_6mv6):
+     for a stop it only set the view to the Board, which was already open, and the popover stayed over it, so it opened
+     nothing. Now: a question and a decision open the conversation at it; a stop opens its task's card (its notes and what
+     it wrote); an ended grant points at "Renew the publishing grant"; blocked tasks open the job state at Blocked; a plan
+     opens the plan; a result opens the result or the task waiting for review. The popover closes first. */
+  const openNeed = (n: NeedItem) => {
+    openContextChip(null);
+    selectJob(n.jobId);
+    window.setTimeout(() => {
+      const focus = (sel: string) => { const el = document.querySelector(sel) as HTMLElement | null; el?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }); el?.focus?.({ preventScroll: true }); };
+      switch (n.kind) {
+        case 'question': setOpenArtifactId(null); setView('job'); window.setTimeout(() => focus('textarea[aria-label^="Your answer to"]'), 40); break;
+        case 'decision': case 'no-change': goToDecision(); break;
+        case 'stop': setOpenArtifactId(null); setView('board'); setRequestedTaskId(n.taskId ?? null); break;
+        case 'grant': focus('[data-primary-row] button'); break;
+        case 'blocked': openContextChip('job-state'); window.setTimeout(() => document.querySelector('[data-state-section="blocked"]')?.scrollIntoView?.({ block: 'nearest' }), 0); break;
+        case 'plan': setOpenArtifactId(null); setView('board'); setPreRunStage('plan'); break;
+        case 'result': if (n.taskId) { setOpenArtifactId(null); setView('board'); setRequestedTaskId(n.taskId); } else { setOpenArtifactId(null); setView('job'); } break;
+      }
+    }, 0);
+  };
   const policy = job ? reviewPolicyOf(job.settings) : 'final-output';
   /* v6.6.3.1 Gate H — seal provable legacy artifact revisions once per project per session. */
   const sealedProjects = useRef(new Set<string>());
@@ -1604,7 +1625,9 @@ export function StageStrip({ stage, composing, reversible, onSelect, compact }: 
    BannerSlot (components/TipsSlot) and the row wraps on a narrow window. */
 function SpendCeilingSheet({ job, engine, onClose }: { job: HubJob; engine: HubEngineDeps; onClose: () => void }) {
   const blocked = job.tasks.find(t => t.spendPolicy?.kind === 'ceiling-exceeded');
-  const suggested = Math.max(job.settings.jobCeilingUsd, job.totalUsd + (blocked?.spendPolicy?.estimatedUsd ?? blocked?.estimateUsd ?? 0));
+  /* v6.8.8.5 session 4 (Gate 0.4): the suggestion covers a turn as this task's own turns cost, not the refused request's
+     bound (job_mx7mlc44_6mv6: a $2.17 bound for turns of $0.17 to $0.60). */
+  const suggested = Math.max(job.settings.jobCeilingUsd, job.totalUsd + (blocked ? costPerTurn(blocked) ?? blocked.spendPolicy?.estimatedUsd ?? blocked.estimateUsd ?? 0 : 0));
   const [value, setValue] = useState(Number(suggested.toFixed(2)));
   const apply = (resume: boolean) => {
     const result = updateJobSpendCeiling(job.id, value);

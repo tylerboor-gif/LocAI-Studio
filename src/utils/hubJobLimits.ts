@@ -209,8 +209,15 @@ export function plannerLimitsText(job: LimitJob): string {
 
 export function seatBudgetText(job: LimitJob): string {
   const l = jobLimits(job);
-  return `TURN BUDGET: this turn may make ${l.toolCallsPerTurn} tool calls (each read, search, list or edit is one). LocAI tells you when ${NEAR_END_CALLS} are left: then stop calling tools and write your report from what you have. If the task is not finished, end the report with a line that starts "REMAINING:" and says what is left; LocAI continues the task in a new turn with your report (up to ${l.turnsPerTask} turns). A tool result over ${l.toolResultChars.toLocaleString('en-US')} characters is cut: read a large file in ranges of up to ${l.readRangeLines} lines.`;
+  return `TURN BUDGET: this turn may make ${l.toolCallsPerTurn} tool calls (each read, search, list or edit is one). LocAI tells you when ${NEAR_END_CALLS} are left: then stop calling tools and write your report from what you have. ${SCOPE_RULE} LocAI continues your task in a new turn from your report while REMAINING names work of your task (up to ${l.turnsPerTask} turns). A tool result over ${l.toolResultChars.toLocaleString('en-US')} characters is cut: read a large file in ranges of up to ${l.readRangeLines} lines.`;
 }
+
+/** v6.8.8.5 session 4 (Gate 0.1): what a report's two closing lines mean, said the same in the turn budget, the near-end
+ *  note and the refusal. Cause (job_mx7mlc44_6mv6, 12-03): the seat was told "if the task is not finished, end with
+ *  REMAINING", and it reads the whole job's "It is done when" list, so its REMAINING named the lifecycle registry, the hub
+ *  roster and the request-shape test (other tasks' work) and "type-checking is unproven" (a check it cannot run). Any
+ *  REMAINING line kept the task open, so it could never finish: turns 6 to 8 changed no file and each ended REMAINING. */
+export const SCOPE_RULE = 'If work of YOUR task (its own files and steps) is left, end the report with a line that starts "REMAINING:" and list only that work. Work you found that belongs to other tasks or the Lead, and checks you cannot run here (type-checking, tests, CI), go under a line that starts "FOR LATER:"; they do not keep your task open, and LocAI passes them on to the later tasks and the Lead. When nothing of your task is left, write no REMAINING line.';
 
 /** The Hub's count of one turn's tool calls, engine by engine the same: every engine calls back through hub.ts onFileTool. */
 export class TurnBudget {
@@ -223,14 +230,14 @@ export class TurnBudget {
   refusal(): string {
     this.refused += 1;
     return this.turns > 1
-      ? `Not run: this turn's ${this.perTurn} tool calls are used. Stop calling tools and write your report now from what you have. If the task is not finished, end with a line that starts "REMAINING:" and says what is left; LocAI continues the task in a new turn with your report.`
+      ? `Not run: this turn's ${this.perTurn} tool calls are used. Stop calling tools and write your report now from what you have. If work of your task is left, end with a line that starts "REMAINING:" listing only that work (other tasks' work and checks you cannot run go under "FOR LATER:"); LocAI continues your task in a new turn with your report.`
       : `Not run: this turn's ${this.perTurn} tool calls are used. Stop calling tools and write your answer now from what you have.`;
   }
   record(name: string, detail: string, result: string): string {
     this.calls.push({ name, detail, result });
     const left = this.perTurn - this.used;
     if (left === NEAR_END_CALLS) return `\n\n[LocAI: ${left} tool calls are left in this turn of ${this.perTurn}. Finish what you are reading, then write your report.]`;
-    if (left === 0) return this.turns > 1 ? `\n\n[LocAI: that was the last tool call of this turn. Write your report now. If the task is not finished, end with "REMAINING:" and what is left.]`
+    if (left === 0) return this.turns > 1 ? `\n\n[LocAI: that was the last tool call of this turn. Write your report now. If work of your task is left, end with "REMAINING:" and only that work; other tasks' work and checks you cannot run go under "FOR LATER:".]`
       : `\n\n[LocAI: that was the last tool call of this turn. Write your answer now.]`;
     return '';
   }
@@ -250,6 +257,9 @@ export interface TurnCarry {
   calls: string[];
   /** The tool results of a turn that left no usable notes, newest last, held to CARRY_RESULT_CHARS. */
   results: string;
+  /** Session 4 (Gate 0.1): the task has changed a file in some turn, and how many turns in a row since changed none. */
+  edited?: boolean;
+  idle?: number;
 }
 
 /** A line that starts "REMAINING:", also when a model dresses it as markdown ("**REMAINING:**", "- REMAINING:", "## REMAINING:"). */
@@ -258,8 +268,51 @@ export const REMAINING = /^[ \t]*(?:[-*>#]+[ \t]*)?(?:\*\*|__)?REMAINING(?:\*\*|
 export const usableReport = (text: string): boolean => text.replace(/\s+/g, ' ').trim().length >= 60;
 const callLine = (c: { name: string; detail: string; result: string }) => `${c.name}${c.detail ? ` ${c.detail}` : ''} (${c.result.length.toLocaleString('en-US')} characters)`;
 
-/** A report that says the task is not finished: a line starting "REMAINING:" (what the seat is told to write). */
-export const reportsRemaining = (text: string): boolean => REMAINING.test(text);
+/** The line that opens a report's section for work that is not the task's own (Gate 0.1, SCOPE_RULE). */
+export const FOR_LATER = /^[ \t]*(?:[-*>#]+[ \t]*)?(?:\*\*|__)?FOR[ \t]+LATER(?:\*\*|__)?[ \t]*:/im;
+/** A heading after the REMAINING section ends it ("## Risks", "**Risks for the Lead**"). */
+const HEADING = /^[ \t]*(?:#{1,6}[ \t]+\S|(?:\*\*|__)[^*_\n]{2,60}(?:\*\*|__)[ \t]*:?[ \t]*$)/m;
+/** An item that is not this task's own work: another task's or the Lead's, or a check the seat cannot run here. Used for a
+ *  report written before the seat was told SCOPE_RULE, or by a seat that put such an item under REMAINING anyway. Read
+ *  from job_mx7mlc44_6mv6's real reports: "Other tasks still have to add Neon to the lifecycle registry…", "…belong to
+ *  other tasks but are needed before the completeness test can pass", "nothing has been run, so type-checking … unproven". */
+const NOT_MINE = /\b(?:belongs?|belonging)\s+to\b|\b(?:other|another|later|separate)\s+tasks?\b|\btask\s+\d+\s+(?:owns?|will|has|must|should|adds?)\b|\bfor\s+the\s+Lead\b|\b(?:can(?:not|'t)|could(?:n't|\s+not)|unable\s+to|not\s+able\s+to)\s+(?:be\s+)?(?:run|verif\w*|check\w*|prove\w*|test\w*|type-?check\w*)\b|\bunproven\b|\bnothing\s+(?:has\s+been|was)\s+(?:run|tested|checked|verified)\b|\b(?:not\s+(?:yet\s+)?(?:been\s+)?(?:run|verified|type-?checked))\b/i;
+const NONE = /^(?:none|nothing|n\/a|nothing (?:is )?left|no(?:thing)? (?:more|further) work)\.?$/i;
+const sectionAfter = (text: string, at: RegExp): string => {
+  const m = at.exec(text);
+  if (!m) return '';
+  const rest = text.slice(m.index + m[0].length).replace(/^(?:\*\*|__)/, '');
+  const ends = [FOR_LATER, HEADING, REMAINING].map(r => rest.search(r)).filter(i => i >= 0);
+  return rest.slice(0, ends.length ? Math.min(...ends) : rest.length).trim();
+};
+/** A section's items: its bullet or numbered lines, or "(1) … (2) …" written on one line, or the whole section as one. */
+export function sectionItems(section: string): string[] {
+  const text = section.trim();
+  if (!text) return [];
+  const lines = text.split('\n');
+  const bullet = /^[ \t]*(?:[-*•]|\d+[.)]|\(\d+\))[ \t]+/;
+  let items: string[] = [];
+  if (lines.filter(l => bullet.test(l)).length >= 1 && lines.length > 1) {
+    for (const l of lines) { if (bullet.test(l) || !items.length) items.push(l.replace(bullet, '')); else items[items.length - 1] += ` ${l.trim()}`; }
+  } else if (/\(\d+\)\s/.test(text)) {
+    items = text.split(/\s*\(\d+\)\s+/);
+  } else items = [text];
+  return items.map(i => i.replace(/\s+/g, ' ').trim()).filter(i => i && !NONE.test(i));
+}
+/** Session 4 (Gate 0.1): a report's REMAINING items, split into the task's own (`mine`, which keep it open) and the rest
+ *  (`later`: its FOR LATER section and any REMAINING item that is another task's, the Lead's, or a check it cannot run). */
+export function remainingItems(text: string): { mine: string[]; later: string[] } {
+  const mine: string[] = [], later = sectionItems(sectionAfter(text, FOR_LATER));
+  for (const item of sectionItems(sectionAfter(text, REMAINING))) (NOT_MINE.test(item) ? later : mine).push(item);
+  return { mine, later };
+}
+/** A report that says ITS task is not finished: a "REMAINING:" line naming work of its own (Gate 0.1). Another task's work
+ *  and checks the seat cannot run do not keep a task open. */
+export const reportsRemaining = (text: string): boolean => remainingItems(text).mine.length > 0;
+/** A tool call that changes a file (the stall rule counts them). */
+const EDITS = /edit|write|create|delete|patch|apply|rename|move/i;
+/** A writing task that changed files and then changed none in this many turns in a row stops for the owner (Gate 0.1). */
+export const IDLE_TURNS_STOP = 2;
 
 /**
  * The turn is over: is the task done, or does it continue, and from what? A report with a "REMAINING:" line is never
@@ -290,7 +343,9 @@ export function judgeTurn(a: { text: string; budget: TurnBudget; ended?: Exclude
   const results = usable ? prior?.results ?? ''
     : `${prior?.results ?? ''}${partial}${a.budget.calls.map((c, i) => carried.has(i) ? `--- ${callLine(c)} ---\n${c.result}` : '').filter(Boolean).join('\n\n')}`;
   const lines = a.budget.calls.map((c, i) => usable || carried.has(i) ? callLine(c) : `${callLine(c)} — not carried (too large to keep with the rest); read it again if you need it`);
-  return { done: false, carry: { turns: (prior?.turns ?? 0) + 1, why: reached, notes, calls: [...(prior?.calls ?? []), ...lines], results } };
+  const edits = a.budget.calls.some(c => EDITS.test(c.name));
+  const edited = !!prior?.edited || edits;
+  return { done: false, carry: { turns: (prior?.turns ?? 0) + 1, why: reached, notes, calls: [...(prior?.calls ?? []), ...lines], results, edited, idle: edits || !edited ? 0 : (prior?.idle ?? 0) + 1 } };
 }
 
 const WHY: Record<TurnEndReason, string> = {
@@ -303,11 +358,24 @@ const WHY: Record<TurnEndReason, string> = {
 };
 export const turnEndWords = (why: TurnEndReason) => WHY[why];
 
-/** The continuation the next turn is given. */
+/** Session 4 (Gate 0.3): an earlier report, in short: its first line of words and how many of its own items were left. */
+export const CARRY_DIGEST_CHARS = 280;
+export function noteDigest(note: string): string {
+  const first = note.split('\n').map(l => l.replace(/^[\s#>*_-]+/, '').replace(/[*_`]+/g, '').trim()).find(l => l.length >= 12) ?? note.trim();
+  const short = first.length > CARRY_DIGEST_CHARS ? `${first.slice(0, CARRY_DIGEST_CHARS - 1)}…` : first;
+  const left = remainingItems(note).mine.length;
+  return `${short}${left ? ` (${left} item${left === 1 ? '' : 's'} of the task left then)` : ''}`;
+}
+
+/** The continuation the next turn is given. Session 4 (Gate 0.3): the latest report whole and each earlier one in short.
+ *  Before, every report was carried whole, so job_mx7mlc44_6mv6's first request grew from 10.5k to 24.8k tokens over six
+ *  turns, and each turn wrote the notes to the cache again. What an earlier turn did is in the latest report and the call
+ *  list; the latest report is the seat's own account of where the task stands. */
 export function carryText(carry: TurnCarry, limits: Pick<JobLimits, 'turnsPerTask'>): string {
+  const n = carry.notes.length, latest = carry.notes[n - 1];
   return [
-    `\n\nCONTINUING THIS TASK: this is turn ${carry.turns + 1} of up to ${limits.turnsPerTask}. Your last turn ${WHY[carry.why]}. LocAI kept what it did; continue from it. Do not repeat the calls below: what they returned is in your notes${carry.results ? ' or below' : ''}, except a call marked "not carried".`,
-    carry.notes.length ? `YOUR NOTES SO FAR:\n${carry.notes.map((n, i) => `(turn ${i + 1}) ${n}`).join('\n\n')}` : '',
+    `\n\nCONTINUING THIS TASK: this is turn ${carry.turns + 1} of up to ${limits.turnsPerTask}. Your last turn ${WHY[carry.why]}. LocAI kept what it did; continue from it. Do not repeat the calls below: what they returned is in your notes${carry.results ? ' or below' : ''}, except a call marked "not carried". ${SCOPE_RULE}`,
+    n ? `YOUR NOTES SO FAR:\n${[...carry.notes.slice(0, -1).map((note, i) => `(turn ${i + 1}, in short) ${noteDigest(note)}`), `(turn ${n}, your last report)\n${latest}`].join('\n\n')}` : '',
     carry.calls.length ? `TOOL CALLS ALREADY MADE (${carry.calls.length}):\n${carry.calls.map((c, i) => `${i + 1}. ${c}`).join('\n')}` : '',
     carry.results ? `WHAT THOSE CALLS RETURNED (kept by LocAI):\n${carry.results}` : '',
   ].filter(Boolean).join('\n\n');
@@ -332,8 +400,10 @@ export function turnEndOf(error: unknown): Exclude<TurnEndReason, 'tool-calls' |
 
 /** A task that used every turn it was given: the owner's limit, so the owner decides. */
 export class TaskTurnsSpentError extends Error {
-  constructor(readonly turns: number, readonly calls: number) {
-    super(`Turns per task reached: ${turns} turns (${calls} tool calls) and the task is not finished. Its notes are kept. Give it more turns, or stop the job.`);
+  constructor(readonly turns: number, readonly calls: number, readonly idle = false) {
+    super(idle
+      ? `No progress: ${IDLE_TURNS_STOP} turns in a row changed no file after earlier changes (${turns} turns, ${calls} tool calls), and its report still names work left. Its notes are kept. Choose how it goes on.`
+      : `Turns per task reached: ${turns} turns (${calls} tool calls) and the task is not finished. Its notes are kept. Choose how it goes on.`);
     this.name = 'TaskTurnsSpentError';
   }
 }

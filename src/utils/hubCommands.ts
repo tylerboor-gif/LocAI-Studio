@@ -18,7 +18,7 @@ import {
   isJobRunning, isJobPlanning, isJobBusy, isHistoricalJob, runHubWorkerTurn, hubThreadStore,
   acceptTask, acceptDespiteWarning, verifySavedOutput, recheckSavedOutput, returnJobToDraft, returnJobToPlan, resetScratchJobToDraft, clearDraft,
   type HubEngineDeps, type HubJob, type HubRole, type JobSettings,
-  updateJobLimit, releaseOwnerStop, closeAsNothingToChange,
+  updateJobLimit, releaseOwnerStop, closeAsNothingToChange, acceptWrittenTask, handTaskOver,
   requestPlanning, dropPlanRequest,
 } from './hub';
 import { jobActions, sayAction, type JobActions, type JobActionState, type JobRuntime } from './hubJobActions';
@@ -41,6 +41,7 @@ import { chosenProcedure, discardProcedureDraft, ensureProceduresLoaded, keepPro
 import { runSecondOpinion, secondOpinionEstimate, stopSecondOpinion, type OpinionChoice } from './hubSecondOpinion';
 
 import { stopOf, type StopChoiceId } from './hubStops';
+import { remainingItems } from './hubJobLimits';
 
 export interface CommandResult { ok: boolean; reason?: string }
 /** A job starts from one box. `ask` (with optional plain `acceptance` lines) is the brief; `goal` is the older hand-written form. */
@@ -309,6 +310,30 @@ export function hubCommands(deps: HubEngineDeps) {
     /* Gate 0.5: renew the grant in the macOS dialog, then continue. The answer is said in the thread (hubBuild note). */
     if (choice === 'renew-grant') { void renewAndContinue(jobId, taskId); return { ok: true }; }
     if (choice === 'more-repairs') return moreRepairs(jobId, taskId, pick.value!);
+    /* v6.8.8.5 session 4 (Gate 0.2): the turn stop's ways forward (hubStops turnStop). */
+    if (choice === 'accept-written') {
+      const r = acceptWrittenTask(jobId, taskId);
+      if (!r.ok) return refuse(r.error ?? 'It could not be accepted.');
+      return go(jobId);
+    }
+    if (choice === 'hand-over') {
+      const r = handTaskOver(jobId, taskId, pick.roleId, 'handed over by you at the stop');
+      if (!r.ok) return refuse(r.error ?? 'No seat could take it.');
+      return go(jobId);
+    }
+    if (choice === 'resplit') {
+      const last = held!.turnCarry?.notes.at(-1) ?? String(held!.result ?? '');
+      const { mine, later } = remainingItems(last);
+      const files = [...new Set(held!.producedFiles ?? [])];
+      const text = [
+        `Re-split the rest of "${held!.title}". It stopped at its turns; keep what it wrote and plan only what is left.`,
+        files.length ? `Already written: ${files.join(', ')}.` : '',
+        mine.length ? `Left in that task:\n${mine.map(i => `- ${i}`).join('\n')}` : '',
+        [...later, ...(held!.laterNotes ?? [])].length ? `It left for later tasks or you:\n${[...new Set([...later, ...(held!.laterNotes ?? [])])].map(i => `- ${i}`).join('\n')}` : '',
+      ].filter(Boolean).join('\n\n');
+      void revisePlanWithIntent(deps, jobId, text);
+      return { ok: true };
+    }
     if (choice === 'more-turns' || choice === 'raise-spend') {
       const r = updateJobLimit(jobId, choice === 'more-turns' ? 'turnsPerTask' : 'jobCeilingUsd', pick.value!);
       if (!r.ok) return refuse(r.error ?? 'The limit could not be changed.');

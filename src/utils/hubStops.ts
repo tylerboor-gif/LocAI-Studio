@@ -8,12 +8,12 @@
 // Questions stay questions (hubThread waitingOnOwner).
 
 import type { HubJob, HubTask } from './hub';
-import { LIMIT_CHOICES, jobLimits, REMAINING } from './hubJobLimits';
+import { LIMIT_CHOICES, jobLimits, REMAINING, remainingItems } from './hubJobLimits';
 import { repairsIn, nextRepairLimit, priorRepairCostUsd } from './hubRepairLimit';
 import { isCiLaneJob, publishingEnded } from './hubCiLane';
 
-export type StopChoiceId = 'continue' | 'more-turns' | 'raise-spend' | 'more-repairs' | 'renew-grant' | 'stop-job';
-export interface StopChoice { id: StopChoiceId; label: string; hint: string; value?: number }
+export type StopChoiceId = 'continue' | 'more-turns' | 'raise-spend' | 'more-repairs' | 'renew-grant' | 'accept-written' | 'hand-over' | 'resplit' | 'stop-job';
+export interface StopChoice { id: StopChoiceId; label: string; hint: string; value?: number; /** hand-over: the seat that takes the task */ roleId?: string }
 export interface OwnerStop { taskId: string; title: string; text: string; choices: StopChoice[] }
 
 const HELD: ReadonlySet<string> = new Set(['waiting-owner', 'waiting-spend', 'paused-safely']);
@@ -69,17 +69,7 @@ function stopOfTask(job: Pick<HubJob, 'settings'> & { roles?: HubJob['roles']; t
   if (t.status !== 'todo' || !t.holdpoint || !HELD.has(t.holdpoint.kind)) return null;
   const reason = `${t.holdpoint.reason} ${t.note ?? ''}`;
   const l = jobLimits(job);
-  if (/turns per task/i.test(reason)) {
-    const used = Math.max(l.turnsPerTask, t.turnCarry?.turns ?? 0);
-    const more = next(LIMIT_CHOICES.turnsPerTask, used);
-    /* Session 3 (Gate 0.1): the stop carries the seat's own last report of what is left, so the owner decides on it. */
-    const left = remainingOf(t.turnCarry?.notes.at(-1) ?? '');
-    return {
-      taskId: t.id, title: t.title,
-      text: `"${t.title}" used its ${t.turnCarry?.turns ?? l.turnsPerTask} turns (${t.turnCarry?.calls.length ?? 0} tool calls) and is not finished. Its notes and what it read are kept; it continues from them.${left ? ` Its last report says what is left: ${left}` : ''}`,
-      choices: [...(more ? [{ id: 'more-turns' as const, label: `Give it ${more - used} more turn${more - used === 1 ? '' : 's'}`, hint: `Raises Turns per task to ${more} for this job and continues "${t.title}" from its notes.`, value: more }] : []), stopJob],
-    };
-  }
+  if (/turns per task|no progress/i.test(reason)) return turnStop(job, t, reason, stopJob);
   if (t.holdpoint.kind === 'waiting-spend' || /spend|ceiling|budget/i.test(t.holdpoint.reason)) {
     const more = next(LIMIT_CHOICES.jobCeilingUsd, l.spendUsd);
     return {
@@ -102,6 +92,56 @@ function stopOfTask(job: Pick<HubJob, 'settings'> & { roles?: HubJob['roles']; t
     taskId: t.id, title: t.title,
     text: `"${t.title}" stopped (${why}). ${ended ?? does}`,
     choices: [...(ended ? [] : [{ id: 'continue' as const, label: 'Continue', hint: does }]), stopJob],
+  };
+}
+
+/** A task's own measured cost a turn: what it has spent over the turns it took (Gate 0.4). Undefined before a turn ran. */
+export function costPerTurn(t: Pick<HubTask, 'spendUsd' | 'turnCarry' | 'turnsUsed'>): number | undefined {
+  const turns = Math.max(t.turnCarry?.turns ?? 0, t.turnsUsed ?? 0);
+  return turns > 0 && t.spendUsd > 0 ? t.spendUsd / turns : undefined;
+}
+
+/**
+ * v6.8.8.5 session 4 (Gate 0.2): a task stopped at its turns, or going round, is never a dead end. Cause
+ * (job_mx7mlc44_6mv6, 12-03): at 8 turns, the highest choice, the stop offered only "Stop the job". The owner's choices:
+ *   - Accept what is written: its latest report is its result and the job goes on to its checks; no model turn.
+ *   - Hand the rest to another seat of the crew, with the notes (the owner's failover; Cost-aware failover does this
+ *     itself, hub.ts tryAutoFailover).
+ *   - Send the rest to the Lead to re-split (a planning turn; the owner approves the new plan).
+ *   - Give it more turns, while a higher choice exists.
+ *   - Stop the job.
+ * The first is the default: accept when nothing of its own is left, or when it is going round after writing; more turns
+ * while it is making progress and a higher limit exists; else another seat, else accept, else the Lead.
+ */
+function turnStop(job: StopJob, t: HubTask, reason: string, stopJob: StopChoice): OwnerStop {
+  const l = jobLimits(job);
+  const carry = t.turnCarry;
+  const idle = /no progress/i.test(reason);
+  const used = Math.max(l.turnsPerTask, carry?.turns ?? 0);
+  const more = idle ? undefined : next(LIMIT_CHOICES.turnsPerTask, used);
+  const last = carry?.notes.at(-1) ?? String(t.result ?? '');
+  const { mine, later } = remainingItems(last);
+  const left = remainingOf(last);
+  const wrote = !!carry?.edited || !!t.producedFiles?.length;
+  const per = costPerTurn(t);
+  const est = per != null ? ` About $${per.toFixed(2)} a turn, from this task's own turns.` : '';
+  const current = t.workerOverride?.executionRoleId ?? t.roleId;
+  const seat = (job.roles ?? []).find(r => r.id !== current && r.kind === 'worker' && r.canWrite && !(t.handedFrom ?? []).includes(r.id));
+  const lead = (job.roles ?? []).find(r => r.kind === 'lead');
+  const accept: StopChoice | null = wrote || !mine.length ? { id: 'accept-written', label: 'Accept what is written', hint: `Its latest report becomes its result and the job goes on to its checks, with no model turn.${later.length || mine.length ? ' What the report leaves goes to the later tasks and the Lead.' : ''}` } : null;
+  const hand: StopChoice | null = seat ? { id: 'hand-over', label: `Hand the rest to ${seat.name}`, roleId: seat.id, hint: `${seat.name} (${seat.model}) continues "${t.title}" from its notes and what it wrote, with up to ${l.turnsPerTask} turns.${est}` } : null;
+  const resplit: StopChoice | null = lead ? { id: 'resplit', label: 'Send the rest to the Lead', hint: `${lead.name} re-plans what is left of "${t.title}"${later.length ? ' and what it left for later' : ''}, keeping what is written. One planning turn; you approve the new plan before it runs.` } : null;
+  const turns: StopChoice | null = more ? { id: 'more-turns', label: `Give it ${more - used} more turn${more - used === 1 ? '' : 's'}`, hint: `Raises Turns per task to ${more} for this job and continues "${t.title}" from its notes.${est}`, value: more } : null;
+  const order = !mine.length || (idle && wrote) ? [accept, turns, hand, resplit]
+    : turns ? [turns, hand, accept, resplit]
+    : [hand, accept, resplit];
+  const head = idle
+    ? `"${t.title}" changed no file in its last two turns, after earlier changes, and its report still names work left (${carry?.turns ?? 0} turns, ${carry?.calls.length ?? 0} tool calls).`
+    : `"${t.title}" used its ${carry?.turns ?? l.turnsPerTask} turns (${carry?.calls.length ?? 0} tool calls) and is not finished.`;
+  return {
+    taskId: t.id, title: t.title,
+    text: `${head} Its notes and what it wrote are kept.${left ? ` Its last report says what is left: ${left}` : ''}`,
+    choices: [...order.filter((c): c is StopChoice => !!c), stopJob],
   };
 }
 

@@ -2,7 +2,7 @@ import { openHubTurn, askOwnerOffer } from './hubThread';
 import { noChangeTask } from './hubCiLane';
 import { earlierTaskNotes } from './hubCarry';
 import { priorRepairCostUsd } from './hubRepairLimit';
-import { jobLimits, ENGINE_ROUND_MARGIN, TurnBudget, judgeTurn, reportsRemaining, carryText, storedCarry, turnEndOf, turnEndWords, TaskTurnsSpentError, setLimit, seatBudgetText, plannerLimitsText, taskFit, taskToolPlan, taskInputChars, type TurnCarry } from './hubJobLimits';
+import { jobLimits, ENGINE_ROUND_MARGIN, TurnBudget, judgeTurn, reportsRemaining, remainingItems, IDLE_TURNS_STOP, carryText, storedCarry, turnEndOf, turnEndWords, TaskTurnsSpentError, setLimit, seatBudgetText, plannerLimitsText, taskFit, taskToolPlan, taskInputChars, type TurnCarry } from './hubJobLimits';
 import { briefPromptBlock, mayAskQuestions, readLeadQuestions, recordLeadQuestions, readBriefCoverage, briefLines } from './hubBrief';
 import { leadSheet, checkWriterSheet, hostSheet, readHostAbilities, manifestTextForAbilities, usesHost } from './hubCapabilitySheet';
 import { planCheckBlockers } from './hubPlanCheck';
@@ -215,6 +215,15 @@ export interface HubTask {
   turnCarry?: import('./hubJobLimits').TurnCarry;
   /** v6.8.8.5 Gate L: the turn this task is on (1-based), against the job's turns per task. */
   turnsUsed?: number;
+  /** v6.8.8.5 session 4 (Gate 0.1): what the seat's latest report left for other tasks and the Lead (its FOR LATER items,
+   *  and REMAINING items that are not its own); later tasks carry them (hubCarry), and a re-split hands them to the Lead. */
+  laterNotes?: string[];
+  /** Gate 0.2: the owner accepted what is written (the stop's "Accept what is written"): the next run settles the task from
+   *  its latest report with no model turn (`acceptWritten`), and once settled it is never reopened for its REMAINING. */
+  acceptWritten?: boolean;
+  acceptedAsWritten?: boolean;
+  /** Gate 0.2: the seats this task was handed from at a stop (the owner's hand-over, or failover), oldest first. */
+  handedFrom?: string[];
   outputRequirement?:OutputRequirement;
   holdpoint?: {kind:'recovering'|'waiting-authority'|'waiting-owner'|'waiting-provider-setup'|'waiting-spend'|'paused-safely'|'blocked-product-defect';reason:string;at:number};
   executionError?: ExecutionErrorEvidence;
@@ -1615,7 +1624,7 @@ function sameAfterLoad(raw: HubJob, j: HubJob): boolean {
 export function reopenReportedRemaining(job: Pick<HubJob, 'status' | 'consentAt' | 'finalReview'>, tasks: HubTask[]): HubTask[] {
   if (!job.consentAt || job.status === 'done' || job.finalReview) return tasks;
   return tasks.map(t => {
-    if ((t.status !== 'done' && t.status !== 'todo') || t.turnCarry || !t.roleId || !reportsRemaining(String(t.result ?? ''))) return t;
+    if ((t.status !== 'done' && t.status !== 'todo') || t.turnCarry || t.acceptedAsWritten || !t.roleId || !reportsRemaining(String(t.result ?? ''))) return t;
     return {
       ...t, status: 'todo' as const, activity: undefined, outputCheckpoint: undefined,
       turnCarry: { turns: Math.max(1, t.turnsUsed ?? 1), why: 'remaining' as const, notes: [String(t.result).trim()], calls: [], results: '' },
@@ -2828,17 +2837,7 @@ export function updateJobLimit(jobId: string, key: import('./hubJobLimits').Owne
   /* A seat's wallet is the owner's limit too. The spend limit set before Go carries every wallet with it (a wallet below the
      job's own limit would stop the job early, unseen); after Go a wallet only rises with it. Bound into the approval as the
      spend ceiling is (approvedSeatChange), so a change in place does not read as drift. */
-  if (key === 'seatUsd' || key === 'jobCeilingUsd') {
-    const seat = (r: HubRole) => key === 'seatUsd' ? value : !job.consentAt ? value : Math.max(r.ceilingUsd, value);
-    patchJob(jobId, j => {
-      const roles = j.roles.map(r => r.ceilingUsd === seat(r) ? r : { ...r, ceilingUsd: seat(r) });
-      /* The wallets are part of the approved plan's fingerprint. An approval of the plan as it stood moves with the owner's
-         own change of a wallet, as the execution record does (approvedSeatChange); any other change still reads as drift. */
-      const rebased = j.approvedPlanFingerprint && j.approvedPlanFingerprint === planFingerprint(j) ? { approvedPlanFingerprint: planFingerprint({ ...j, roles }) } : {};
-      return { roles, authorityEnvelope: approvedSeatChange({ ...j, roles }), ...rebased };
-    });
-    clearSpendBlocks(jobId);
-  }
+  if (key === 'seatUsd' || key === 'jobCeilingUsd') { carrySeatWallets(jobId, value, key === 'seatUsd' || !job.consentAt); clearSpendBlocks(jobId); }
   refreshEstimate(jobId);
   return { ok: true };
 }
@@ -2859,7 +2858,9 @@ function clearSpendBlocks(jobId: string): void {
   const roomFor = (t: HubTask) => {
     const p = t.spendPolicy; if (!p || p.kind !== 'ceiling-exceeded') return false;
     const role = job.roles.find(r => p.budgetId === `hub:${job.id}:role:${r.id}`);
-    if (role) return role.ceilingUsd - (job.spendByRole[role.id] ?? 0) >= (p.estimatedUsd ?? Number.POSITIVE_INFINITY);
+    /* Gate 0.4: more room than when it was refused returns it to the queue; the request's own check decides at send. The
+       refusal's figure was a bound, not the cost (job_mx7mlc44_6mv6: $2.17 for turns of $0.17 to $0.60). */
+    if (role) return role.ceilingUsd - (job.spendByRole[role.id] ?? 0) > (p.remainingUsd ?? Number.POSITIVE_INFINITY) + 1e-9;
     return false;
   };
   const cleared = job.tasks.filter(t => t.status === 'blocked' && t.blockerClass === 'spend-policy' && roomFor(t)).map(t => t.id);
@@ -2876,6 +2877,24 @@ export function releaseOwnerStop(jobId: string, taskId: string): boolean {
   return true;
 }
 
+/** A seat's wallet is the owner's limit too. The spend limit set before Go carries every wallet with it (a wallet below the
+ *  job's own limit would stop the job early, unseen); after Go a wallet only rises with it. Bound into the approval as the
+ *  spend ceiling is (approvedSeatChange), so a change in place does not read as drift. v6.8.8.5 session 4 (Gate 0.4): every
+ *  way of raising the job's limit does this (the sheet, Settings, the stop, "Review spend ceiling"). Cause
+ *  (job_mx7mlc44_6mv6, 12-03): Ty raised the job's limit to $5.38 and then $7 in "Review spend ceiling", which set only the
+ *  job's; the seat's $5 wallet refused the next turn twice more, and he had to find and raise it too. */
+function carrySeatWallets(jobId: string, value: number, setAll: boolean): void {
+  const seat = (r: HubRole) => setAll ? value : Math.max(r.ceilingUsd, value);
+  patchJob(jobId, j => {
+    const roles = j.roles.map(r => r.ceilingUsd === seat(r) ? r : { ...r, ceilingUsd: seat(r) });
+    if (roles.every((r, i) => r === j.roles[i])) return {};
+    /* The wallets are part of the approved plan's fingerprint. An approval of the plan as it stood moves with the owner's
+       own change of a wallet, as the execution record does (approvedSeatChange); any other change still reads as drift. */
+    const rebased = j.approvedPlanFingerprint && j.approvedPlanFingerprint === planFingerprint(j) ? { approvedPlanFingerprint: planFingerprint({ ...j, roles }) } : {};
+    return { roles, authorityEnvelope: approvedSeatChange({ ...j, roles }), ...rebased };
+  });
+}
+
 export function updateJobSpendCeiling(jobId: string, ceilingUsd: number): { ok: boolean; clearedTaskIds: string[]; error?: string } {
   const job = jobs.find(j => j.id === jobId);
   if (!job) return { ok: false, clearedTaskIds: [], error: 'Job not found.' };
@@ -2884,7 +2903,7 @@ export function updateJobSpendCeiling(jobId: string, ceilingUsd: number): { ok: 
   const clearedTaskIds = job.tasks.filter(task => {
     const policy = task.spendPolicy;
     if (!policy || task.blockerClass !== 'spend-policy') return false;
-    return policy.kind === 'ceiling-exceeded' && remaining >= (policy.estimatedUsd ?? Number.POSITIVE_INFINITY);
+    return policy.kind === 'ceiling-exceeded' && !/:role:/.test(policy.budgetId ?? '') && remaining > (policy.remainingUsd ?? Number.POSITIVE_INFINITY) + 1e-9;
   }).map(task => task.id);
   patchJob(jobId, j => ({
     settings: { ...j.settings, jobCeilingUsd: ceilingUsd },
@@ -2894,6 +2913,9 @@ export function updateJobSpendCeiling(jobId: string, ceilingUsd: number): { ok: 
       spendPolicy: undefined, note: 'Spend ceiling raised; queued under the existing approved plan.', finishedAt: undefined,
     } : task),
   }));
+  /* Gate 0.4: one limit, one press. A wallet below the job's new limit rises to it (never lowers), and a task held by a
+     wallet that now fits returns to the queue. */
+  if (ceilingUsd > 0) { carrySeatWallets(jobId, ceilingUsd, false); clearSpendBlocks(jobId); }
   if (clearedTaskIds.length) clearAttention('hub', 'blocked');
   logJob(jobId, { kind: 'spend', text: `Job ceiling updated to ${ceilingUsd > 0 ? `$${ceilingUsd.toFixed(2)}` : 'no ceiling'} in place.${clearedTaskIds.length ? ` Cleared ${clearedTaskIds.length} obsolete spend blocker(s).` : ''}` });
   return { ok: true, clearedTaskIds };
@@ -3500,6 +3522,15 @@ async function runTaskTurns(
   const keep = (patch: Partial<HubTask>) => { if (!signal.aborted) patchJob(job.id, j => ({ tasks: j.tasks.map(t => t.id === task.id ? { ...t, ...patch } : t) })); };
   let carry: TurnCarry | undefined = live()?.turnCarry ?? task.turnCarry;
   let usd = 0; const requests: Array<{ id: string; providerRequestId?: string }> = [];
+  /* v6.8.8.5 session 4 (Gate 0.2): the owner accepted what is written. The task settles from its latest report (its
+     result), with no model turn and no spend, and goes on to its checks as a finished turn does. */
+  const accepted = live()?.acceptWritten ?? task.acceptWritten;
+  if (accepted) {
+    const text = carry?.notes.at(-1) ?? String(live()?.result ?? task.result ?? '');
+    keep({ turnCarry: undefined, acceptWritten: undefined, acceptedAsWritten: true, holdpoint: undefined });
+    logJob(job.id, { kind: 'info', roleId: role.id, taskId: task.id, text: `${role.name}: "${task.title}" accepted as written by you; it goes to its checks from its latest report, with no model turn.` });
+    return { text, usd: 0 };
+  }
   for (;;) {
     const turnNo = (carry?.turns ?? 0) + 1;
     if (turnNo > limits.turnsPerTask) throw new TaskTurnsSpentError(carry?.turns ?? 0, carry?.calls.length ?? 0);
@@ -3524,14 +3555,20 @@ async function runTaskTurns(
       text = String((error as { partialText?: string }).partialText ?? '');
     }
     const verdict = judgeTurn({ text, budget, ended: ended ?? undefined, prior: carry });
+    /* Gate 0.1: what the report leaves for other tasks and the Lead travels on, whether or not the task is done. */
+    const later = usableNotes(text) ? remainingItems(text).later : [];
     if (verdict.done) {
-      keep({ turnCarry: undefined });
+      keep({ turnCarry: undefined, ...(later.length ? { laterNotes: later } : {}) });
       return { text, usd, ...(requests.length ? { requests } : {}) };
     }
     carry = verdict.carry;
-    keep({ turnCarry: storedCarry(carry) });
+    /* Gate 0.6: a continued task's stored result is its latest report (before, it stayed the first turn's). */
+    keep({ turnCarry: storedCarry(carry), ...(usableNotes(text) ? { result: text.trim(), laterNotes: later } : {}) });
     const kept = usableNotes(text) ? 'its report' : 'what it read';
     logJob(job.id, { kind: 'info', roleId: role.id, taskId: task.id, text: `${role.name}: turn ${turnNo} of ${limits.turnsPerTask} on "${task.title}" ${turnEndWords(carry.why)} after ${budget.used} tool call${budget.used === 1 ? '' : 's'}. LocAI kept ${kept} and continues the task in a new turn.` });
+    /* Gate 0.1: a writing task that changed files and then changed none in IDLE_TURNS_STOP turns in a row is going round
+       (job_mx7mlc44_6mv6's turns 6 to 8: searches only, REMAINING each time). It stops for the owner, with the choices. */
+    if ((carry.idle ?? 0) >= IDLE_TURNS_STOP && turnNo < limits.turnsPerTask) throw new TaskTurnsSpentError(carry.turns, carry.calls.length, true);
   }
 }
 const usableNotes = (text: string) => text.replace(/\s+/g, ' ').trim().length >= 60;
@@ -3613,9 +3650,9 @@ async function runHubWorkerTurnInner(
   // Reserve all assembled text and schema bytes, uncached, before allocating output.
   // Serialized keys/punctuation are included conservatively even where not billed.
   /* v6.8.8.5 session 4 (Gate 0.4): the bound is the UTF-8 bytes of what is sent (a token is at least one byte), as the
-     broker's own bound has been since v6.8.2.1 (billingEnvelope.ts). It was 4 × characters: four tokens a character, so a
-     continuing turn of job_mx7mlc44_6mv6 (about 87,000 characters) was priced at about 348,000 input tokens, $2.17, and
-     refused with $1.79 left, where its turns cost $0.17 to $0.60. */
+     broker's own bound has been since v6.8.2.1 (billingEnvelope.ts). It was 4 × characters: four tokens a character, so
+     job_mx7mlc44_6mv6's turn 8 (a first request of 24,845 tokens) was bounded at $2.17 of input and refused with $1.79
+     left, where its turns cost $0.16 to $0.52. The request is ASCII, so its bytes are its characters: a quarter of that. */
   const inputTokenUpperBound=new TextEncoder().encode(JSON.stringify({system,messages:requestMessages,tools:requestFileTools,hostedTools:role.tools,model:role.model})).length+256;
   /* v6.8.8.4 Gate C (C7): the call's class sets its output reservation (hubModelContract.ts OUTPUT_CAP_BY_CLASS), and a
      check-script or review turn asks for low effort: it writes a script or verdicts, not the work. */
@@ -4450,7 +4487,9 @@ export async function workerTurnFor(j: HubJob, task: HubTask, role: HubRole): Pr
   /* v6.8.8.5 Gate L (L2) — the seat is told its own budget for the turn, from the job's limits. */
   briefing.push(seatBudgetText(j));
   if(j.acceptanceContract)briefing.push(`APPROVED SUCCESS CRITERIA AND FIXED VERIFIER INTERACTIONS:\n${JSON.stringify(j.acceptanceContract.criteria)}\nImplement the requested outcome, including these stable controls. Do not change success criteria or return a self-asserted pass flag. Exact failed criteria from previous revisions:\n${JSON.stringify(j.acceptanceEvidence?.filter(r=>r.status!=='PASS')??[])}`);
-  const system = `You are the ${role.name} in a small crew. ${role.brief}\n\nGoal of the job: ${j.goal}\n\n${filesIndex(j, proj(), role, readable)}\n\nProject instruction: ${proj()?.systemPrompt || '(none)'}\n\nWhen finished, end with a short report of what you did and anything the Lead should know.`;
+  /* v6.8.8.5 session 4 (Gate 0.1): the job's goal is the crew's; the seat's own task is in its turn. Cause (job_mx7mlc44_6mv6):
+     a writer read the whole job's "It is done when" list and kept other tasks' lines as its own REMAINING. */
+  const system = `You are the ${role.name} in a small crew. ${role.brief}\n\nGoal of the job: ${j.goal}\n\nThe goal is the whole crew's; other tasks own parts of it. Your own task is the one in your turn ("YOUR TASK").\n\n${filesIndex(j, proj(), role, readable)}\n\nProject instruction: ${proj()?.systemPrompt || '(none)'}\n\nWhen finished, end with a short report of what you did and anything the Lead should know.`;
   const user = `YOUR TASK: ${task.title}\n${task.detail}`
     + (briefing.length ? `\n\n${briefing.join('\n\n')}` : '')
     /* v6.6.6.4 Gate I — an audio task's transcription is the writer's ONLY
@@ -4778,6 +4817,10 @@ export async function runJob(deps: HubEngineDeps, jobId: string): Promise<void> 
               requestSent: false as const, at: Date.now(),
             }
           : null;
+      /* v6.8.8.5 session 4 (Gate 0.4): a refusal before anything was sent is not an attempt. Cause (job_mx7mlc44_6mv6): three
+         refusals while Ty raised limits counted three attempts (9 in all). Each run counts one when it starts; a run whose
+         first request the spend check refused takes it back. */
+      if (spendPolicy && (currentTask(task.id)?.spendUsd ?? 0) <= (task.spendUsd ?? 0) + 1e-9) patchJob(jobId, jj => ({ tasks: jj.tasks.map(t => t.id === task.id ? { ...t, attempts: Math.max(0, (t.attempts ?? 1) - 1) } : t) }));
       if (spendPolicy && effectiveFailover(jobs.find(j=>j.id===jobId)!.settings) === 'cost-aware') {
         const detail = e instanceof OutputAllowanceError?e.message:`Preflight blocked continuation: ${spendPolicy.kind}; remaining wallet unchanged.`;
         checkpointTask(jobId,task.id,{checkpointSummary:detail,nextAction:'Resume from the existing workspace with an eligible conservatively bounded worker.'});
@@ -5208,6 +5251,46 @@ export async function reconcileWorkspaceCheckpoint(
   return { ok: true, fingerprint: diff.hash, files: diff.files };
 }
 
+/** v6.8.8.5 session 4 (Gate 0.2): a task held at its turns (or going round) that the owner accepts as written: the next run
+ *  settles it from its latest report with no model turn (runTaskTurns), then its checks run as for any finished turn. */
+export function acceptWrittenTask(jobId: string, taskId: string): { ok: boolean; error?: string } {
+  const job = jobs.find(j => j.id === jobId), task = job?.tasks.find(t => t.id === taskId);
+  if (!job || !task) return { ok: false, error: 'Task not found.' };
+  if (isJobBusy(jobId)) return { ok: false, error: 'The job is running.' };
+  patchJob(jobId, j => ({ tasks: j.tasks.map(t => t.id === taskId ? { ...t, status: 'todo' as const, holdpoint: undefined, acceptWritten: true, note: 'Accepted as written by you; it goes to its checks.' } : t) }));
+  logJob(jobId, { kind: 'info', taskId, text: `You accepted "${task.title}" as written. Its latest report is its result; what it leaves goes to the later tasks and the Lead.` });
+  return { ok: true };
+}
+
+/** A task stopped at its turns or going round (hubStops turnStop). */
+export const isTurnStop = (t: HubTask): boolean => t.status === 'todo' && t.holdpoint?.kind === 'waiting-owner' && /turns per task|no progress/i.test(`${t.holdpoint.reason} ${t.note ?? ''}`);
+
+/**
+ * v6.8.8.5 session 4 (Gate 0.2): hand the rest of a task to another seat of the crew, with its notes. One mechanism for the
+ * owner's "Hand the rest to …" and for Cost-aware failover (tryAutoFailover): the replacement is checked as any failover
+ * is (evaluateHubReplacements: fit, catalog, credentials, wallets, workspace continuity) and queued by resumeTaskWith.
+ * The new seat continues from the same notes and calls, with the job's turns per task; a seat it was handed from is never
+ * handed to again, so a task cannot go round the crew.
+ */
+export function handTaskOver(jobId: string, taskId: string, roleId: string | undefined, reason: string): { ok: boolean; error?: string; seat?: string } {
+  const job = jobs.find(j => j.id === jobId), task = job?.tasks.find(t => t.id === taskId);
+  if (!job || !task) return { ok: false, error: 'Task not found.' };
+  const current = task.workerOverride?.executionRoleId ?? task.roleId;
+  const candidates = evaluateHubReplacements(job, task, { connections: lastHubConnections, catalogs: lastHubCatalogs, includeCurrent: false })
+    .filter(c => c.executionRoleId !== current && !(task.handedFrom ?? []).includes(c.executionRoleId ?? '') && (!roleId || c.executionRoleId === roleId));
+  const pick = candidates.find(c => !c.blocked);
+  if (!pick) return { ok: false, error: candidates[0]?.blocked ? `${job.roles.find(r => r.id === candidates[0].executionRoleId)?.name ?? 'That seat'} cannot take it: ${candidates[0].blocked}` : 'No other seat of this crew can take this task.' };
+  const r = resumeTaskWith(jobId, taskId, { executionRoleId: pick.executionRoleId, environmentId: pick.environmentId, provider: pick.provider, model: pick.model, reason });
+  if (!r.ok) return { ok: false, error: r.error };
+  patchJob(jobId, j => ({ tasks: j.tasks.map(t => t.id === taskId ? {
+    ...t, handedFrom: [...(t.handedFrom ?? []), current],
+    turnCarry: t.turnCarry ? { ...t.turnCarry, turns: 0, idle: 0 } : t.turnCarry,
+  } : t) }));
+  const seat = job.roles.find(x => x.id === pick.executionRoleId)?.name ?? pick.model;
+  logJob(jobId, { kind: 'info', taskId, text: `"${task.title}" handed to ${seat} (${pick.model}) with its notes and what it wrote: ${reason}.` });
+  return { ok: true, seat };
+}
+
 export function resumeTaskWith(jobId: string, taskId: string, worker: { executionRoleId?:string; environmentId?:string; provider: string; model: string; reason?: string; resource?: 'ollama'; liveFingerprint?: string; wallet?: {id:string;ceilingUsd:number;spentBefore:number} },authority?:{connections:Array<{id:string;credentialPresent?:boolean;configComplete?:boolean;connected?:boolean}>;catalogs:Record<string,Array<{id:string}>>}): { ok: boolean; error?: string } {
   const job = jobs.find(j => j.id === jobId);
   const task = job?.tasks.find(t => t.id === taskId);
@@ -5452,6 +5535,18 @@ export async function tryAutoFailover(
       failAutoFailoverBeforeAttempt(jobId, task.taskId, msg);
       await saveLedger(jobId);
       return { started: false, reason: msg };
+    }
+  }
+  /* v6.8.8.5 session 4 (Gate 0.2): Cost-aware failover also covers a task stopped at its turns or going round (before, only
+     an interrupted attempt): the rest goes to the cheapest fitting seat of the crew, with the notes. "Ask me" offers the
+     same hand-over as a choice on the stop (hubStops); "Resume same worker" leaves the stop to the owner. */
+  if (effectiveFailover(job.settings) === 'cost-aware') {
+    for (const t of jobs.find(j => j.id === jobId)?.tasks.filter(isTurnStop) ?? []) {
+      const r = handTaskOver(jobId, t.id, undefined, 'cost-aware failover at the turn limit');
+      if (!r.ok) { logJob(jobId, { kind: 'info', taskId: t.id, text: `Failover did not hand "${t.title}" on: ${r.error}` }); continue; }
+      await saveLedger(jobId);
+      try { await runJob(deps, jobId); return { started: true, reason: `Handed to ${r.seat} at the turn limit.` }; }
+      catch (e) { return { started: false, reason: e instanceof Error ? e.message : String(e) }; }
     }
   }
   return { started: false, reason: 'No Auto-failover opportunity passed every gate.' };

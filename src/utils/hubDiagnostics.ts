@@ -220,6 +220,12 @@ export function exportHubDiagnostics(jobId: string, opts: { includeContent?: boo
       /* v6.8.8.5 session 2 (Gate R, R4): per turn, the tools offered and used; Gate A's writer turns (tools, grant, staged
          commit, changed files), which were recorded and never exported. Names and counts only. */
       turnTools: t.turnTools, writerTurns: t.writerTurns,
+      /* v6.8.8.5 session 4 (Gate 0): where a continuing task stands. Cause: job_mx7mlc44_6mv6's export held turns 4 to 8's
+         reports nowhere (only a prompt cut at 24,000 characters), so why it never finished could only be inferred. The safe
+         export says counts and sizes; the full one adds each turn's report. */
+      turns: t.turnCarry ? { taken: t.turnCarry.turns, why: t.turnCarry.why, calls: t.turnCarry.calls.length, edited: t.turnCarry.edited, idle: t.turnCarry.idle, reportChars: t.turnCarry.notes.map(n => n.length), ...(opts.includeContent ? { reports: t.turnCarry.notes } : {}) } : undefined,
+      holdpoint: t.holdpoint ? { kind: t.holdpoint.kind, at: t.holdpoint.at, ...(opts.includeContent ? { reason: t.holdpoint.reason } : {}) } : undefined,
+      handedFrom: t.handedFrom, acceptedAsWritten: t.acceptedAsWritten, laterNotes: opts.includeContent ? t.laterNotes : t.laterNotes?.length,
       revisionRequest: t.revisionRequest,
       executionAuthority: (()=>{const role=job.roles.find(r=>r.id===t.roleId);if(!role||!taskNeedsExecution(job,t))return undefined;const c=hubExecutionContract(job,role,t);return {...c.authority,requirements:c.requirements,environment:resolveExecutionEnvironment(registryKeyFor(role.provider),role.model,'hub',c.requirements,c.config?.environmentId,c.config?.allowance?.network).environment?.id};})(),
       // v6.7 §15.5 — the scrubbed hidden-verification outcome: runner boundary, self-test outcome, and each capability's host-receipt truth. Safe by construction.
