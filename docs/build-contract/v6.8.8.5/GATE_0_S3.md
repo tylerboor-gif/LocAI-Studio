@@ -110,3 +110,21 @@ Rewritten under rule 19: `durable-ownership.ts` (epoch-fencing words; new proof 
 - Which runtime Ty's Hub uses: Ty confirmed (12-03) he runs LocAI's Hub in Chrome, so the lock in real use is Chrome's navigator.locks with Chrome's IndexedDB, per browser tab/page.
 - What covers it: scripts/hub-ownership-browser.test.mjs bundles hubOwnership.ts with esbuild and runs it in two pages of one Chromium context with real Web Locks and IndexedDB (page B is refused even an hour later; page A retakes its own expired lease and its finalization lease is granted; once A closes, B takes the job at the next epoch). It passes in this Linux container's Chromium and fails on 46997b6c's lock. It does NOT run on the CI Mac: Playwright is not installed there, and the test reports SKIPPED/NOT RUN ("not a pass"). So on the CI Mac only Node 24's navigator.locks is exercised, which is not Chrome's. The Node tests (tests/hub-execution/v6885-s3-gate0-hidden.ts) cover the logic with an in-memory lock fake and run both without Web Locks (Node 22) and with them (Node 24 on the CI Mac).
 - Said plainly: Chrome's own lock is proven only here in Chromium, not on Ty's Mac and not on the CI Mac. Ty's retest is the first time it runs in his Chrome.
+
+## After Ty's retest (12-03): Continue refused for a missing fingerprint
+
+What Ty saw. On `job_mx7mlc44_6mv6` Continue was refused twice, once per writer: "The contained workspace changed but no durable checkpoint fingerprint was stored. Resume is blocked until the workspace is reconciled." Each writer had logged `task.output-checkpoint` "0 file(s) · durable". That line counts job files, which a contained-copy job does not use, so 0 is expected there and says nothing about the copy.
+
+Cause (commit `ea7f582a`). Every write stores the contained copy's fingerprint on the task and on the job ledger. A worker's end-of-turn checkpoint then took the fingerprint from the code-change record and wrote it over the task's. That record is created only after the designated producer's own checkpoint (writer 2 in Ty's job, minted after its reply), so at both writers' checkpoints it held nothing and both fingerprints were erased.
+
+What changed:
+- The end-of-turn and check checkpoints take the fingerprint from the change record, else from the job ledger, and leave a stored one alone when there is neither (`copyFingerprint` in `hub.ts`).
+- The continuity check (`resumeContinuityReason`) accepts a task with changed files and no fingerprint of its own when the live copy matches the job ledger's durable fingerprint, so a job saved before this fix continues. A copy that changed after is still refused.
+- `tryAutoFailover` (run when the Crew tab opens) asked the check without the job's file authority. The authority is now a required argument.
+- The diagnostics export called this contained job "standalone-job-files" (hard-coded). It now says "contained-workspace" and carries a `continuity` block: each task's changed files and fingerprint, the job ledger's, the change record's.
+
+Ty's two questions:
+1. Did a job started on `46997b6c` to `b062d48a` keep the fingerprint after a writer turn? No. And no test proved that a paused-then-continued job got past the check, so Gate 0.3's claim was untested on this path. `tests/hub-execution/v6885-s3-resume-fingerprint.ts` now proves it through the real engine. Four proofs: a writer that edited files keeps its fingerprint across close and reload, and Continue runs its next turn; Ty's saved state continues; a changed copy is refused (the control); two sequential writers both keep theirs. Three fail on `b062d48a`; the changed-copy refusal is the control and passes on both.
+2. Was the moved branch tip a cause? No. The fingerprint was erased at the writer's end-of-turn checkpoint, before the push, and the CI lane never touches it.
+
+CI result: run 47184671511 on `ea7f582a` is green (sandbox-ci VALID, 10 probes pass, quick lane 355 of 355). Nothing is verified on Ty's Mac.

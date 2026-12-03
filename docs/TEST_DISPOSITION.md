@@ -1129,3 +1129,11 @@ Ran and passed unchanged: `tests/live-session/v6875-gate8-router.ts`, `tests/liv
 | File | Disposition | What changed |
 |---|---|---|
 | `tests/live-session/v6885-s3-gate-c23.ts` | Keep (new), change-impact, Protected (action truth and Stop: an unsettled turn starts nothing; one start per turn; an answer is carried only to the question it answers) | C2: the `new-model` speak-up per setting, noticing once per model across looks and a reload (`startStanding` with a fake host), `intakeFromWords` at stage 3 equals `integrationJob`, a voice start equals the card's `commands.start` (file, acceptance, repository self, `integrates`), a model under stage 3 starts nothing and says what is left. C3 T6: a Hub action on an unsettled turn is held, a settled re-read starts one job, one start per turn, a failed start frees the key. T7: a named job beats a wrong number, an unspoken number with two jobs asks which, an answer with two open questions waits for one to be named. T8: Ty's jobs and a fifth of hers are in the fact line, a held job reads queued in the Hub's own words. |
+
+## v6.8.8.5 session 3, resume fingerprint
+
+No older test was rewritten or deleted for this fix.
+
+| File | Disposition | What changed |
+|---|---|---|
+| `tests/hub-execution/v6885-s3-resume-fingerprint.ts` | Keep (new), change-impact | Four proofs through the real engine. (1) A writer that edited files keeps its fingerprint across close and reload, and Continue runs its next turn (fails on `b062d48a`). (2) Ty's saved state (changed files, no task fingerprint, job ledger matches the live copy) continues (fails on `b062d48a`). (3) A copy changed after the ledger's fingerprint is still refused (control; passes on both). (4) Two sequential writers both keep their fingerprints (fails on `b062d48a`). |

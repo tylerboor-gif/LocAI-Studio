@@ -1,4 +1,15 @@
-# v6.8.8.5 "Intake": session 3 — Checkpoint 3 (NOT RELEASED)
+# v6.8.8.5 "Intake": session 3 (NOT RELEASED)
+
+## Retest first: continue job_mx7mlc44_6mv6
+
+Detail: [GATE_0_S3](docs/build-contract/v6.8.8.5/GATE_0_S3.md) "After Ty's retest". If a step fails, stop and send it.
+
+1. Pull `claude/trusting-bardeen-2ywdhk` in GitHub Desktop. Quit LocAI and start it again (`npm run dev`). No `npm install`: the package files did not change.
+2. Open `job_mx7mlc44_6mv6` in the Hub and press Continue once. If the header says "Renew the publishing grant" (the grant set at approval ended about 5:09 pm ET), press that and approve the macOS dialog instead; the job then continues by itself.
+3. Expected: no "no durable checkpoint fingerprint" refusal. Writer 1 continues from its notes, then writer 2, then a commit on top of the one already pushed, "Waiting on your CI Mac · run N", then the draft pull request. Cost so far $1.11 of the $5 limit; about $1 to $2 more.
+4. If it refuses or stops, export diagnostics (Hub > the job > Export diagnostics > Export safe diagnostics; it now carries each task's changed files and fingerprint) and send it.
+
+# Checkpoint 3
 
 ## Ty's steps (Checkpoint 3)
 
@@ -23,25 +34,9 @@ A "private-cloud call" below means Apple's Private Cloud Compute, which LocAI co
 4. The two-model job. SESSION_3.md does not define it; this is my reading: the Gate B job that integrates two detected models in one job ([GATE_B](docs/build-contract/v6.8.8.5/GATE_B.md) step 4: Carbon and Hydrogen, or any two chat models not "Wired in"; "Integrate 2 with the Hub" > Start > Go). Skip it if you have run it.
    - Cost: the Hub shows the estimate before Go. GATE_0_S3's range for two models is $1.9 to $3.9 for four to eight writer turns before repairs, and about $1.9 to $3.8 more for two repairs (estimates; GATE_B's older $10.86 estimate came before the Gate 0 rule that reads the cache). Set the spend limit to $5 or more as the Hub's estimate says. Private-cloud calls: 0 from the job's own code path (the job runs on its own models, not Apple's cloud); not measured.
 
-## Gate 0 retest (if not done yet)
+## Gate 0 retest
 
-
-Detail: [GATE_0_S3](docs/build-contract/v6.8.8.5/GATE_0_S3.md). If a step fails, stop and send it. Never type a SHA.
-
-The pull also brings Gate U (the job's sticky row on one line, a stop's sentence in its "Needs you" pill), whose own CI run starts with it; Gate 0's steps do not depend on it.
-
-1. Start the CI VM (runner `locai-sandbox`). Pull `claude/trusting-bardeen-2ywdhk` in GitHub Desktop. Quit LocAI and start it again. No `npm install`: `package.json` and `package-lock.json` did not change in this push. $0.
-
-```bash
-npm run dev
-```
-
-2. Continue `job_mx7mlc44_6mv6` (Integrate gemini-4-neon). Open it in the Hub. Its stop says LocAI was closed or reloaded while a task ran (that is how this build reads the old run's end), and the button reads "Continue": it says it continues writer task 1 from its notes (turn 2 of 4). Press Continue once; it releases both writer tasks. If the header instead reads "Renew the publishing grant" (the grant set at approval ends about 5:09 pm ET today), press it and approve the macOS dialog; the job then continues by itself. You may walk away: the lease now holds in a hidden or minimized window. Expected: writer 1 then writer 2 continue from their notes, a new commit goes on top of the one already pushed, the header reads "Waiting on your CI Mac · run N" while CI runs (no model is working then, nothing spent), then the draft pull request. Cost: spent so far $1.11 of the $5 limit; each writer turn cost $0.47 to $0.49 on 12-03, so two to four more writer turns cost about $1 to $2, total about $2 to $3, inside $5. If a stop says "Give it N more turns", press it (each turn about $0.48).
-   - 2b. If it cannot continue, say what it shows and run a fresh Gemini 4 Neon job at the $5 spend limit: Hub > Squad > New models > gemini-4-neon > Integrate with the Hub > Start > Go. The estimate is now about $1.9; job_mx7mlc44_6mv6's real cost per pass was $1.07.
-3. Send the planner the pull request link before merging. $0.
-4. Export the job's diagnostics, pass or fail: Hub > the job > Export diagnostics > Export safe diagnostics. $0. If a step fails, stop and send it.
-
-Session 2's Checkpoint 2 steps (the two-model job and the rest) are in [GATE_B](docs/build-contract/v6.8.8.5/GATE_B.md).
+The steps are in "Retest first" at the top (continue `job_mx7mlc44_6mv6`). If it cannot continue, run a fresh Gemini 4 Neon job at the $5 limit (Hub > Squad > New models > gemini-4-neon > Integrate with the Hub > Start > Go; estimate about $1.9). Then send the planner the pull request link before merging, and export the job's diagnostics. Detail: [GATE_0_S3](docs/build-contract/v6.8.8.5/GATE_0_S3.md).
 
 ## New to look for (Gate 0)
 
@@ -53,6 +48,7 @@ Session 2's Checkpoint 2 steps (the two-model job and the rest) are in [GATE_B](
 
 ## Status
 
+- Resume fingerprint fix (session 3, after Ty's retest): built `ea7f582a`; CI run 47184671511 green (sandbox-ci VALID, 10 probes pass, quick lane 355 of 355); nothing verified on Ty's Mac. Continue was refused because a writer's end-of-turn checkpoint erased the copy's fingerprint. [GATE_0_S3](docs/build-contract/v6.8.8.5/GATE_0_S3.md).
 - Gate 0 (session 3): pushed `46997b6c`; its CI run 47148307421 failed only on a full CI Mac disk (fixed in `e3260b4b`), then run 47150934677 failed 10 files on a real bug (the Web Lock was taken per lease, so a page refused itself; Node 24 on the CI Mac has Web Locks, this container's Node 22 does not), fixed in `ce79d42a` + `98e93559` and proved by focus runs 47158183143 and 47161713196 (12/12, typecheck clean; a focus run is not a gate's green); full run 47163028692 on `b3aec46b` green (364 of 364 quick-lane files, every probe). Nothing verified on Ty's Mac; the Web Lock has never run in Ty's Chrome before his retest. [GATE_0_S3](docs/build-contract/v6.8.8.5/GATE_0_S3.md).
 - Gate U (session 3): pushed `b01c9640`, CI green, run 47165912024; nothing verified on Ty's Mac. [GATE_U](docs/build-contract/v6.8.8.5/GATE_U.md).
 - Gate C (session 3): built `b062d48a`; CI run 47168451415 green (sandbox-ci VALID, 14 probes pass, quick lane 249 of 249); nothing verified on Ty's Mac. [GATE_C](docs/build-contract/v6.8.8.5/GATE_C.md).
