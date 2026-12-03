@@ -361,9 +361,14 @@ export interface PacketFact {
   /** when TIA looked (epoch ms) */
   lookedAt?: number;
   /** a price TIA found: kept here, NOT as the value, until Ty confirms it (status stays 'unknown' until then) */
-  candidate?: { stated: string; amount?: number; sourceUrl: string; sourceTitle: string; fetchedAt: number };
+  candidate?: { stated: string; amount?: number; sourceUrl: string; sourceTitle: string; fetchedAt: number;
+    /** v6.8.8.5 session 3 (Gate C1): the provider's address that redirected to sourceUrl */
+    requestedUrl?: string };
   /** when Ty confirmed a price TIA found (epoch ms) */
   confirmedAt?: number;
+  /** v6.8.8.5 session 3 (Gate C1): why TIA left it unknown, in words ("the search was refused: …", "two prices were read
+   *  and the page does not say which is the input price"). Shown on the card beside "unknown after looking". */
+  why?: string;
 }
 export const PRICE_FIELDS: readonly PacketField[] = ['pricing.input', 'pricing.output', 'pricing.cachedInput', 'pricing.tools'];
 export const isPriceField = (f: string): boolean => (PRICE_FIELDS as readonly string[]).includes(f);
@@ -491,6 +496,8 @@ export const PACKET_FIELD_KIND: Readonly<Record<PacketField, PacketFieldKind>> =
 });
 /** Money amounts written with a currency sign ("$2", "€0.50"). */
 const moneyAmounts = (s: string) => [...s.matchAll(/[$€£]\s?\d/g)].length;
+/** v6.8.8.5 session 3 (Gate C1): the money amounts in a text, as written ("$3.00", "€0.5"), in order. */
+export const moneyIn = (s: string): string[] => [...String(s ?? '').matchAll(/[$€£]\s?\d[\d,]*(?:\.\d+)?/g)].map(m => m[0]);
 /** Does a value fit its field's type? Pure. yes-no: "yes" or "no". count: holds a number. price: one price (one amount
  *  with a currency sign, or, with no sign, one number). names: words, no number. text: not empty. */
 export function fitsPacketField(field: PacketField, value: string | number | null | undefined): boolean {
@@ -534,9 +541,17 @@ export function onSites(url: string, sites: readonly string[]): boolean {
 }
 /** A price TIA found is offered for Ty's confirmation only when it fits its field (one price) and was read on the
  *  provider's own page. A candidate written before v6.8.8's close that fails either is never confirmed. */
-function candidateKept(p: QualificationPacket, f: PacketField): boolean {
+function candidateKept(p: QualificationPacket, f: PacketField): boolean { return !candidateProblem(p, f); }
+/** v6.8.8.5 session 3 (Gate C1): why a price TIA found is not offered for confirmation, in words; null when it is offered
+ *  (or there is none). Cause: the card showed such a price as "unknown after looking", in the same words as a price that
+ *  was never found, so nobody could tell a found "$3" that failed a check from a page that had no price. */
+export function candidateProblem(p: QualificationPacket, f: PacketField): string | null {
   const c = p.facts[f]?.candidate;
-  return !!c && fitsPacketField(f, c.stated) && onSites(c.sourceUrl, providerSites(p.provider, p.model));
+  if (!c) return null;
+  if (!fitsPacketField(f, c.stated)) return `TIA read “${c.stated.slice(0, 60)}”, which is not one price`;
+  const sites = providerSites(p.provider, p.model);
+  if (!onSites(c.sourceUrl, sites) && !(c.requestedUrl && onSites(c.requestedUrl, sites))) return `TIA read ${c.stated.slice(0, 40)} on a page that is not ${p.provider}’s own`;
+  return null;
 }
 
 /** Canonical packet drafts are durable per destination; reopening never overwrites edits. */

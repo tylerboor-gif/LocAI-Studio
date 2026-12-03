@@ -12,7 +12,10 @@ import { dispatchCapability, type RequestedBy } from '../capabilities/dispatch';
 import { activityAppend, activityEvent } from '../activity/client';
 import { newBrowserTaskId } from '../browser/browserTask';
 import { browserStepOutcome } from '../browser/browserActivity';
-import { rankWebPassages, webPagesOn, webPageActivity } from '../browser/webLookup';
+import { ANSWER_PASSAGES, ANSWER_PASSAGES_CHARS, rankWebPassages, webPagesOn, webPageActivity } from '../browser/webLookup';
+import { markdownToReaderText } from '../browser/textForm';
+import { publishExecution } from '../hands/events';
+import { PRICE_SOURCES } from '../../pricingProvenance';
 import { heavyIdleAllowed, idleCheck } from '../standing/client';
 import type { BeatReason } from '../standing/heartbeat';
 import { listGitHubIssues, listRecentCommits } from '../../githubClient';
@@ -23,7 +26,7 @@ import { cleanupStore, loadAnalyst, setLastCleanupAt, writeFinding } from './sto
 import { lookInto } from './lookInto';
 import { cleanupInDowntime, type DowntimeOutcome } from './downtime';
 import type { CleanupReads, JobRead } from './cleanup';
-import type { PacketProgress, PacketWeb, WebPage } from './packet';
+import type { PacketProgress, PacketWeb, RankedPassage, WebPage } from './packet';
 import type { LocalAsk } from './verify';
 import { packetRunFor, setPacketRun as setRun, WEB_OFF_TEXT, type PacketRun } from './runs';
 
@@ -70,27 +73,89 @@ export async function cleanupOnBeat(reason: BeatReason): Promise<DowntimeOutcome
 }
 
 // ── packets ───────────────────────────────────────────────────────────────────────────────────────────────────────────
-/** `sites`: the provider's own sites (modelDiscovery.providerSites). Their search results are read first. */
+/** The provider's own price pages LocAI already holds (pricingProvenance), read first for prices. */
+export const providerPricePages = (provider: string): string[] => PRICE_SOURCES.filter(s => s.provider === (provider === 'openai' ? 'gpt' : provider)).map(s => s.sourceUrl);
+const hostOfUrl = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u.slice(0, 40); } };
+/** v6.8.8.5 session 3 (Gate C1): why a search found nothing, in words, from the dispatcher's status and the engines' codes. */
+function searchMiss(s: { status: string; reason?: string; result?: { value: WebSearchOutcome } }): string {
+  if (s.status !== 'ran') return `the search did not run (${s.status}${s.reason ? `: ${String(s.reason).slice(0, 80)}` : ''})`;
+  const v = s.result?.value;
+  if (!v) return 'the search gave no answer';
+  if (v.code === 'all-engines-blocked') return 'every search engine showed a bot check';
+  const codes = [...new Set((v.attempts ?? []).map(a => `${a.engine} ${a.code}`))].join(', ');
+  return `the search found no page${codes ? ` (${codes})` : ''}`;
+}
+/** v6.8.8.5 session 3 (Gate C1): a page read in its text form (browser-web.mjs, method "text-form") is markdown; it is
+ *  turned into the reader's shape (tables one sentence per row) so every check reads it as any page. */
+const readerText = (d: WebDoc) => d.method === 'text-form' ? markdownToReaderText(d.text) : d.text;
+
+/** `sites`: the provider's own sites (modelDiscovery.providerSites). v6.8.8.5 session 3 (Gate C1): the provider's own
+ *  pages are searched for first (the same words on its sites), then the open web; pages LocAI already knows as the
+ *  provider's (`first`) are read before any result. TIA's working state says what she searches for and which pages she is
+ *  reading, as it happens (Mini TIA's pill, publishExecution; the card, `seen`). A read that finds nothing for a reason
+ *  other than "no results" throws that reason in words. */
 export function liveWeb(requestedBy: RequestedBy, sites: readonly string[] = []): PacketWeb {
   return {
     pagesOn: () => webPagesOn(),
-    async read(query, signal) {
+    async read(query, signal, seen, first = []) {
       const taskId = newBrowserTaskId(), why = `Prepare a model packet: ${query.slice(0, 120)}`;
-      const s = await dispatchCapability<WebSearchOutcome>({ id: 'web.search', args: { query: query.slice(0, 300), taskId }, requestedBy, why, ...(signal ? { signal } : {}) });
-      const results = s.status === 'ran' && s.result?.value.ok ? s.result.value.results ?? [] : [];
-      if (!results.length || signal?.aborted) return [];
+      const goal = `Gather a model's facts: ${query.slice(0, 120)}`;
+      const search = async (q: string) => {
+        seen?.({ searching: q });
+        publishExecution({ taskId, step: 1, caption: `Searching for ${q.slice(0, 100)}`, origin: '', title: '', state: 'working', environment: 'browser', goal });
+        return dispatchCapability<WebSearchOutcome>({ id: 'web.search', args: { query: q.slice(0, 300), taskId }, requestedBy, why, ...(signal ? { signal } : {}) });
+      };
+      const results: Array<{ url: string }> = first.map(url => ({ url }));
+      let miss = '';
+      for (const site of sites.slice(0, 2)) {
+        if (signal?.aborted || results.filter(r => onSites(r.url, sites)).length >= 3) break;
+        const s = await search(`${query} site:${site}`);
+        if (s.status === 'ran' && s.result?.value.ok) results.push(...(s.result.value.results ?? []));
+      }
+      if (!signal?.aborted && results.length < 3) {
+        const s = await search(query);
+        if (s.status === 'ran' && s.result?.value.ok) results.push(...(s.result.value.results ?? []));
+        else miss = searchMiss(s as never);
+      }
+      const unique = [...new Map(results.map(r => [r.url, r])).values()];
+      if (signal?.aborted) return [];
+      if (!unique.length) { publishExecution({ taskId, state: 'stopped', caption: 'No page found.' }); if (miss) throw new Error(miss); return []; }
       /* v6.8.8 close (F6, F8): the provider's own pages win, so its results are read first (the top three are read). */
-      const ordered = [...results.filter(r => onSites(r.url, sites)), ...results.filter(r => !onSites(r.url, sites))];
-      const f = await dispatchCapability<{ docs: Array<WebDoc | { url: string; code: string }> }>({ id: 'web.fetch', args: { urls: ordered.slice(0, 3).map(r => r.url), taskId }, requestedBy, why, ...(signal ? { signal } : {}) });
-      const docs = (f.status === 'ran' ? f.result?.value.docs ?? [] : []).filter((d): d is WebDoc => 'docId' in d && d.chars > 0);
+      const ordered = [...unique.filter(r => onSites(r.url, sites)), ...unique.filter(r => !onSites(r.url, sites))].slice(0, 3);
+      seen?.({ reading: ordered.map(r => ({ url: r.url })) });
+      publishExecution({ taskId, step: 2, caption: `Reading ${ordered.map(r => hostOfUrl(r.url)).join(', ')}`, state: 'working' });
+      const f = await dispatchCapability<{ docs: Array<WebDoc | { url: string; code: string }> }>({ id: 'web.fetch', args: { urls: ordered.map(r => r.url), taskId }, requestedBy, why, ...(signal ? { signal } : {}) });
+      const all = f.status === 'ran' ? f.result?.value.docs ?? [] : [];
+      const docs = all.filter((d): d is WebDoc => 'docId' in d && d.chars > 0);
+      publishExecution({ taskId, state: docs.length ? 'done' : 'stopped', caption: docs.length ? `Read ${docs.length} page${docs.length === 1 ? '' : 's'}` : 'The pages did not load.' });
+      if (!docs.length && !signal?.aborted) {
+        const codes = all.map(d => 'code' in d && (d as { code?: string }).code ? `${hostOfUrl(d.url)} ${(d as { code: string }).code}` : `${hostOfUrl(d.url)} read empty`).join(', ');
+        throw new Error(f.status !== 'ran' ? `the pages were not read (${f.status})` : `none of the ${ordered.length} page${ordered.length === 1 ? '' : 's'} loaded${codes ? ` (${codes})` : ''}`);
+      }
       docs.forEach((d, i) => { void activityAppend(webPageActivity(taskId, i + 1, d, query), AbortSignal.timeout(3000)).then(e => activityEvent(e.id, 'verification', browserStepOutcome({ frame: null, frameError: 'read in a hidden reader; LocAI kept the text hash' }))).catch(() => null); });
-      return docs.map(d => ({ url: d.url, title: d.title, text: d.text, fetchedAt: d.fetchedAt }));
+      return docs.map(d => ({ url: d.url, title: d.title, text: readerText(d), fetchedAt: d.fetchedAt, ...(d.requested && d.requested !== d.url ? { requestedUrl: d.requested } : {}) }));
     },
     async rank(question, pages, limit) {
-      const docs = pages.map((p, i) => ({ docId: `p${i}`, url: p.url, title: p.title, origin: '', text: p.text, chars: p.text.length, fullChars: p.text.length, truncated: false, method: 'analyst', textSha256: '', fetchedAt: p.fetchedAt, loadMs: 0, fetchMs: 0 }) as WebDoc);
-      const { passages } = await rankWebPassages(question, docs, { limit });
+      /* v6.8.8.5 session 3 (Gate C1). Cause (the recorded gemini-4-neon pages): ranked together, a feature page's many
+         passages (eleven code samples on "Structured outputs") filled the pool, and the model page's one capabilities row,
+         which says "Structured outputs supported" for this model, never reached it. Every page read now puts its own best
+         passage in first (pages in the order of their best passage); the rest follow in the order of all pages ranked
+         together, so no page that was read goes unheard and the best rows of the best page still come next. A page where no passage
+         matched (the ranker's "opening" fallback) puts nothing in first. */
+      const docOf = (p: WebPage, i: number) => ({ docId: `p${i}`, url: p.url, title: p.title, origin: '', text: p.text, chars: p.text.length, fullChars: p.text.length, truncated: false, method: 'analyst', textSha256: '', fetchedAt: p.fetchedAt, loadMs: 0, fetchMs: 0 }) as WebDoc;
+      const budgetChars = ANSWER_PASSAGES_CHARS * Math.max(1, Math.ceil(limit / ANSWER_PASSAGES));
       const byUrl = new Map(pages.map(p => [p.url, p]));
-      return passages.map(p => ({ label: p.label, text: p.text, page: byUrl.get(p.doc.url) as WebPage })).filter(p => p.page);
+      const together = (await rankWebPassages(question, pages.map(docOf), { limit, budgetChars })).passages;
+      const bests = pages.length > 1 ? (await Promise.all(pages.map(async (p, i) => { const r = await rankWebPassages(question, [docOf(p, i)], { limit: 1 }); return r.mode === 'opening' ? undefined : r.passages[0]; }))).filter((x): x is NonNullable<typeof x> => !!x) : [];
+      const at = (x: { doc: { url: string }; text: string }) => { const k = together.findIndex(t => t.doc.url === x.doc.url && t.text === x.text); return k < 0 ? Infinity : k; };
+      bests.sort((x, y) => at(x) - at(y) || (y.score ?? 0) - (x.score ?? 0));
+      const seen = new Set<string>(), out: RankedPassage[] = [];
+      for (const x of [...bests, ...together]) {
+        const key = `${x.doc.url}\n${x.text}`, page = byUrl.get(x.doc.url);
+        if (seen.has(key) || !page || out.length >= limit) continue;
+        seen.add(key); out.push({ label: `W${out.length + 1}`, text: x.text, page });
+      }
+      return out;
     },
   };
 }
@@ -109,12 +174,12 @@ export async function preparePacketFor(d: PacketTarget, o: { requestedBy?: Reque
     const packet = learnAndIntegrate({ provider: d.provider, model: d.model, firstSeenAt: d.firstSeenAt, account: d.account });
     const sites = providerSites(d.provider, d.model);   // the model came from this provider's list: its sites are known
     const result = await lookInto({ subject: 'model-packet', modelKey: key }, {
-      model: { key, provider: d.provider, model: d.model, providerSites: sites, ...(d.facts?.displayName ? { displayName: d.facts.displayName } : {}) },
+      model: { key, provider: d.provider, model: d.model, providerSites: sites, pricePages: providerPricePages(d.provider), ...(d.facts?.displayName ? { displayName: d.facts.displayName } : {}) },
       web: o.web ?? liveWeb(o.requestedBy ?? 'owner-intent', sites), ask: o.ask ?? appleAsk, now: () => Date.now(),
       facts: () => packetFor(d.provider, d.model)?.facts ?? packet.facts,
       writeFact: (field, fact) => updatePacketFact(packet.id, field, fact),
       writeFinding, signal: o.signal,
-      onProgress: (p: PacketProgress) => setRun({ key, state: 'running', step: p.step, done: p.done, total: p.total, at: Date.now() }),
+      onProgress: (p: PacketProgress) => setRun({ key, state: 'running', step: p.step, done: p.done, total: p.total, at: Date.now(), ...(p.searching ? { searching: p.searching } : {}), ...(p.reading ? { reading: p.reading.map(r => r.url) } : {}) }),
     });
     const r: PacketRun = result.webOff ? { key, state: 'web-off', step: 'Web pages are off', done: 0, total: 0, at: Date.now(), text: WEB_OFF_TEXT, result }
       : { key, state: result.stopped ? 'stopped' : 'done', step: result.stopped ? 'Stopped' : 'Done', done: result.fields.filter(f => f.state !== 'already-known').length, total: result.fields.filter(f => f.state !== 'already-known').length, at: Date.now(), result };

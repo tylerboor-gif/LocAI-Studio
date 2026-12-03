@@ -33,7 +33,8 @@ import type { HubJob, HubRole, JobPhase, JobSettings } from '../../hub';
 import type { NeedKind } from '../../hubShell';
 import { planCheck } from '../../hubPlanCheck';
 import { openQuestions, type HubThreadMessage } from '../../hubThread';
-import { openBriefQuestions } from '../../hubBrief';
+import { openBriefQuestions, type BriefJobRequest } from '../../hubBrief';
+import { intakeFromWords } from './taiIntake';
 import { liveProofOffer } from '../../hubProof';
 import { boxDefaultSettings } from '../../hubBoxDefaults';
 import { selectedPosture } from '../../spendPosture';
@@ -99,7 +100,7 @@ export function openAsks(job: HubJob): OpenAsk[] {
 
 /** TIA's own reading of a job it started, from the Hub's. `state` is the TAI job state it shows as on Today. */
 export type TaiHubPhase = 'planning' | 'asking' | 'plan-ready' | 'working' | 'result' | 'accepted' | 'rejected' | 'stopped' | 'held';
-export interface TaiHubView { phase: TaiHubPhase; state: 'running' | 'waiting-on-you' | 'done' | 'cancelled'; line: string; asks: OpenAsk[];
+export interface TaiHubView { phase: TaiHubPhase; /** v6.8.8.5 session 3 (T8): 'queued' (Today: "Waiting") for a held job nothing is known to wait on Ty for */ state: 'running' | 'waiting-on-you' | 'queued' | 'done' | 'cancelled'; line: string; asks: OpenAsk[];
   /** v6.8.8 U2 (item 5): the same news said aloud: what changed and what, if anything, waits on Ty, once, with no path
    *  (the row on Today keeps `line`, path included). Absent: `line` is already short enough to say. */
   spoken?: string;
@@ -163,13 +164,14 @@ export function taiHubView(job: HubJob): TaiHubView {
     const missing = !job.goal?.trim() ? 'a goal' : !job.roles.length ? 'a crew' : job.roles.some(r => !r.model) ? 'a model for each crew member' : null;
     if (missing) return { phase: 'held', state: 'waiting-on-you', asks, line: `Waiting on you: the job needs ${missing} before it can be planned. ${where}.`, spoken: `It needs ${missing} before it can be planned. That’s waiting on you in the Hub.` };
     if (job.tasks.length) { const done = job.tasks.filter(t => t.status === 'done').length;
-      return { phase: 'held', state: 'waiting-on-you', quiet: true, asks, line: `Not running: it has a plan and the crew is not working (${done} of ${job.tasks.length} tasks done). ${where}.` }; }
-    return { phase: 'held', state: 'waiting-on-you', quiet: true, asks, line: `Not planned yet: it has no plan, and the Lead is not planning it right now. ${where}.` };
+      return { phase: 'held', state: 'queued', quiet: true, asks, line: `Not running: it has a plan and the crew is not working (${done} of ${job.tasks.length} tasks done). ${where}.` }; }
+    return { phase: 'held', state: 'queued', quiet: true, asks, line: `Not planned yet: it has no plan, and the Lead is not planning it right now. ${where}.` };
   }
   // Any other phase the Hub reports (a hold kind, blocked, recovering, a wait the Hub names). TIA knows only the Hub's
   // own word for it, and says only that: not who it waits on.
   const hubWord = String(v.phase).replace(/-/g, ' ');
-  return { phase: 'held', state: 'waiting-on-you', asks, line: `Not running: the Hub shows it as “${hubWord}”. ${where}.`, spoken: `It is not running: the Hub shows it as “${hubWord}”.` };
+  /* T8: who it waits on is not known here, so it is not called "waiting on you" (Today: "Waiting"). */
+  return { phase: 'held', state: 'queued', asks, line: `Not running: the Hub shows it as “${hubWord}”. ${where}.`, spoken: `It is not running: the Hub shows it as “${hubWord}”.` };
 }
 /** The first sentence of a reason, for saying aloud (a long reason is read in full on the row). */
 const firstSentence = (text: string): string => { const t = text.replace(/\s+/g, ' ').trim(), m = /^.{1,200}?[.!?](?=\s|$)/.exec(t); return m ? m[0] : `${t.slice(0, 200).trimEnd()}${t.length > 200 ? '…' : /[.!?]$/.test(t) ? '' : '.'}`; };
@@ -255,7 +257,7 @@ export function stoodDownLine(job: HubJob): string | null {
   return v.state === 'running' ? STOPPED_TALKING_RUNNING : v.state === 'waiting-on-you' ? STOPPED_TALKING_WAITING : null;
 }
 export function noteWatched(jobId: string): void { watched.add(jobId); }
-export function resetTaiHubForTests(): void { watched.clear(); stoodDown.clear(); planningDue.clear(); runDue.clear(); startInFlight = null; host = null; }
+export function resetTaiHubForTests(): void { startsByTurn.clear(); watched.clear(); stoodDown.clear(); planningDue.clear(); runDue.clear(); startInFlight = null; host = null; }
 
 /** The settings of a job TIA starts: the box's own defaults, with the per-job limit as the job's hard stop, and nobody
  *  watching (a member's question gives up after the stated wait instead of holding the job for ever). */
@@ -274,7 +276,16 @@ registerCapabilityExecutor(HUB_CAPABILITY_ID, async (args) => {
     if (!crew.roles.length) throw new HubSaid(crew.problem ?? 'No crew is set up for the Hub.');
     startInFlight = Date.now();
     let r: ReturnType<typeof h.commands.start>;
-    try { r = h.commands.start({ ask: String(args.text ?? ''), roles: crew.roles, settings: taiJobSettings(limits.perJobUsd!), startedBy: 'tai' }); }
+    /* v6.8.8.5 session 3 (Gate C2): a model's intake starts as the box starts "Integrate with the Hub": its name, ask,
+       acceptance lines and brief file, on LocAI's code, recording the model it wires in. Her limits are the job's. */
+    const brief = args.brief as BriefJobRequest | undefined;
+    try {
+      r = brief
+        ? h.commands.start({ name: brief.name, ask: brief.ask, acceptance: brief.acceptance, ...(brief.files.length ? { files: brief.files, filesFrom: 'box' as const } : {}),
+          ...(brief.target === 'locai' ? { repository: { rootId: 'self' } } : {}), ...(brief.integrates ? { integrates: brief.integrates } : {}),
+          roles: crew.roles, settings: taiJobSettings(limits.perJobUsd!), startedBy: 'tai' })
+        : h.commands.start({ ask: String(args.text ?? ''), roles: crew.roles, settings: taiJobSettings(limits.perJobUsd!), startedBy: 'tai' });
+    }
     finally { startInFlight = null; }
     if (!r.ok || !r.jobId) throw new HubSaid(r.reason ?? 'The Hub could not start the job.');
     watched.add(r.jobId);
@@ -297,10 +308,30 @@ registerCapabilityExecutor(HUB_CAPABILITY_ID, async (args) => {
 
 export interface HubTurn { turnId?: string; sessionId?: string | null }
 export interface HubStarted { text: string; jobId: string | null; refused: boolean }
-/** Start a job from Ty's words. The words are the brief, exactly as said. */
-export async function startFromWords(words: string, turn: HubTurn = {}): Promise<HubStarted> {
+/* v6.8.8.5 session 3 (Gate C3, T6). Cause (Astra): a revised sentence restarts the reply for the same turn
+   (appleSpeechAdapter REVISION_SETTLE_MS), and nothing guarded a started job: `hub.escalate` has no duplicate key and
+   `startInFlight` only names a moment. One turn starts at most one job: a second start for the same turn (or, with no
+   turn id, the same words within two minutes) gets the first one's answer, and nothing new is started. */
+const startsByTurn = new Map<string, { at: number; started: Promise<HubStarted> }>();
+const START_ONCE_MS = 120_000;
+const startKey = (words: string, turn: HubTurn) => turn.turnId ? `turn:${turn.turnId}` : `words:${words.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()}`;
+/** Start a job from Ty's words. The words are the brief, exactly as said. One start per turn (T6). */
+export function startFromWords(words: string, turn: HubTurn = {}): Promise<HubStarted> {
+  const key = startKey(words, turn), now = Date.now();
+  for (const [k, v] of startsByTurn) if (now - v.at > START_ONCE_MS) startsByTurn.delete(k);
+  const prior = startsByTurn.get(key);
+  if (prior) return prior.started.then(r => r.jobId ? { ...r, text: `That’s already started: ${r.text}` } : r);
+  const started = startOnce(words, turn);
+  startsByTurn.set(key, { at: now, started });
+  void started.then(r => { if (!r.jobId) startsByTurn.delete(key); }, () => startsByTurn.delete(key));
+  return started;
+}
+async function startOnce(words: string, turn: HubTurn): Promise<HubStarted> {
   const off = hubGuard(); if (off) return { text: off, jobId: null, refused: true };
-  const run = await dispatchCapability<{ jobId: string; planning: boolean; note: string | null }>({ id: HUB_CAPABILITY_ID, args: { op: 'start', text: words.trim() }, requestedBy: 'owner-intent',
+  /* v6.8.8.5 session 3 (Gate C2): words naming a detected model start its intake with the card's full brief. */
+  const intake = await intakeFromWords(words).catch(() => null);
+  if (intake?.kind === 'say') return { text: intake.text, jobId: null, refused: true };
+  const run = await dispatchCapability<{ jobId: string; planning: boolean; note: string | null }>({ id: HUB_CAPABILITY_ID, args: { op: 'start', text: words.trim(), ...(intake?.kind === 'brief' ? { brief: intake.brief } : {}) }, requestedBy: 'owner-intent',
     ...(turn.turnId ? { turnId: turn.turnId } : {}), ...(turn.sessionId ? { sessionId: turn.sessionId } : {}), why: 'Start a Hub job' });
   if (run.status === 'ran' && run.result) {
     const { jobId, planning, note } = run.result.value, name = host?.jobs().find(j => j.id === jobId)?.name ?? 'the job';
@@ -354,11 +385,25 @@ function reportLine(job: HubJob): string {
   }
 }
 
-/** Carry Ty's answer to the question that job is waiting on (the oldest open one). The Hub's reason is repeated on a no. */
+/* v6.8.8.5 session 3 (Gate C3, T7). Cause (Astra): an answer always went to the oldest open question (`openAsks(job)[0]`),
+   so with two questions open his answer to the newer one was filed against the other. Now the question his words name
+   ("the second question", "question two") takes it; one open question takes it; with several and none named, she reads
+   them out, numbered, and asks which he is answering. Nothing is carried on a guess. */
+const QUESTION_NUMBER = /\b(?:(first|second|third|fourth|1st|2nd|3rd|4th)\s+(?:one|question)|question\s+(one|two|three|four|1|2|3|4))\b/i;
+const QN: Record<string, number> = { first: 1, '1st': 1, one: 1, '1': 1, second: 2, '2nd': 2, two: 2, '2': 2, third: 3, '3rd': 3, three: 3, '3': 3, fourth: 4, '4th': 4, four: 4, '4': 4 };
+export function askFor(asks: readonly OpenAsk[], words: string): OpenAsk | null {
+  if (asks.length === 1) return asks[0];
+  const m = QUESTION_NUMBER.exec(words);
+  const n = m ? QN[(m[1] ?? m[2]).toLowerCase()] : undefined;
+  return n && asks[n - 1] ? asks[n - 1] : null;
+}
+/** Carry Ty's answer to the question it answers (T7: the one he names, or the only one). The Hub's reason is repeated on a no. */
 export function carryAnswer(job: HubJob, words: string): { ok: boolean; text: string; questionId: string | null } {
   const off = hubGuard(); if (off) return { ok: false, text: off, questionId: null };
-  const ask = openAsks(job)[0];
-  if (!ask) return { ok: false, text: `“${job.name}” isn’t waiting on a question right now.`, questionId: null };
+  const asks = openAsks(job);
+  if (!asks.length) return { ok: false, text: `“${job.name}” isn’t waiting on a question right now.`, questionId: null };
+  const ask = askFor(asks, words);
+  if (!ask) return { ok: false, questionId: null, text: `“${job.name}” has ${asks.length} questions waiting: ${asks.map((a, i) => `${i + 1}, ${a.who}: “${a.text.slice(0, 120)}”`).join('; ')}. Which one are you answering? Say “question one” or “question two” with your answer.` };
   const r = host!.commands.answer(job.id, ask.id, words.trim());
   return r.ok ? { ok: true, questionId: ask.id, text: `I’ve passed your answer to ${ask.who}.` } : { ok: false, questionId: ask.id, text: `The Hub didn’t take that answer: ${r.reason ?? 'it could not be sent.'}` };
 }
@@ -401,18 +446,34 @@ export function stopHubJob(job: HubJob): { ok: boolean; text: string } {
 }
 
 /* ── the turn's side: the fact line the routing decision reads, and acting on what it decided (hubTurn.ts) ── */
-export const HUB_FACT_JOBS = 4;
-const PHASE_WORDS: Record<TaiHubPhase, string> = { planning: 'being planned', asking: 'waiting for Ty’s answer', 'plan-ready': 'plan ready, waiting for Ty', working: 'the crew is working', result: 'has a result, waiting for the owner’s decision', accepted: 'accepted', rejected: 'rejected by the owner', stopped: 'stopped', held: 'held, waiting for the owner' };
+/* v6.8.8.5 session 3 (Gate C3, T8). Cause (Astra): her status read only jobs she started (`j.tai`), the first four by
+   when she started them, ended ones six hours back; a job Ty started in the Hub, or her fifth, did not exist for her; and
+   every held job read "held, waiting for the owner", also the ones the Hub holds for nobody (a run cut off by a restart).
+   Now: every job open in the Hub (hers and Ty's), open ones first, then hers that ended in the last six hours, up to eight;
+   and a held job is said as the Hub's own line says it ("not running: it has a plan and the crew is not working"). */
+export const HUB_FACT_JOBS = 8;
+const PHASE_WORDS: Record<TaiHubPhase, string> = { planning: 'being planned', asking: 'waiting for Ty’s answer', 'plan-ready': 'plan ready, waiting for Ty', working: 'the crew is working', result: 'has a result, waiting for the owner’s decision', accepted: 'accepted', rejected: 'rejected by the owner', stopped: 'stopped', held: 'held' };
+const ENDED_PHASES: ReadonlySet<TaiHubPhase> = new Set(['accepted', 'rejected', 'stopped']);
+/** The jobs her status covers (T8): every open Hub job, hers or Ty's, most recently changed first; then hers that ended
+ *  in the last six hours. */
+export function statusJobs(now = Date.now()): HubJob[] {
+  const all = (host?.jobs() ?? []).filter(j => !j.archivedAt);
+  const open = all.filter(j => !ENDED_PHASES.has(taiHubView(j).phase)).sort((a, b) => b.updatedAt - a.updatedAt);
+  const ended = all.filter(j => !!j.tai && ENDED_PHASES.has(taiHubView(j).phase) && now - j.updatedAt < 6 * 3600_000).sort((a, b) => b.updatedAt - a.updatedAt);
+  return [...open, ...ended].slice(0, HUB_FACT_JOBS);
+}
+/** A held job in words: the Hub's own line for it, without the where. */
+const heldWords = (v: TaiHubView) => v.line.replace(/\s*Hub › [^.]*\.?\s*$/, '').replace(/^Waiting on you:\s*/, 'waiting on Ty: ').slice(0, 160);
 /** What the routing decision is told about the Hub: that it exists, and TIA's own jobs there, numbered. It goes only to
  *  the model on this Mac that takes the decision. Null without the Hub's engine. */
 export function hubFactLine(): HubFact | null {
   if (!host) return null;
-  const jobs = taiHubJobs().filter(j => { const p = taiHubView(j).phase; return p !== 'accepted' && p !== 'rejected' && p !== 'stopped' || Date.now() - j.updatedAt < 6 * 3600_000; }).slice(0, HUB_FACT_JOBS);
+  const jobs = statusJobs();
   const base = 'Ty also has the Hub: a crew of models that makes things as a job, for work too large to answer in one reply.';
   // v6.8.8 U2 (item 2a): in play while the switch is on, or while a job TIA started has not ended (accepted, rejected, stopped).
   const ENDED: ReadonlySet<TaiHubPhase> = new Set(['accepted', 'rejected', 'stopped']);
   const inPlay = hubSwitchedOn() || taiHubJobs().some(j => !ENDED.has(taiHubView(j).phase));
   if (!jobs.length) return { fact: `${base} Set work_size from the amount of work the message asks for.`, jobs: false, listed: [], inPlay };
-  const list = jobs.map((j, i) => { const v = taiHubView(j); return `${i + 1}. “${j.name.slice(0, 80)}” (${PHASE_WORDS[v.phase]}${v.asks[0] ? `: “${v.asks[0].text.slice(0, 160)}”` : ''})`; }).join(' ');
-  return { fact: `${base} Set work_size from the amount of work the message asks for. Hub jobs TIA started for Ty: ${list} Set hub_request to "none" unless the message is about one of them.`, jobs: true, listed: jobs.map(j => j.id), inPlay };
+  const list = jobs.map((j, i) => { const v = taiHubView(j); return `${i + 1}. “${j.name.slice(0, 80)}”${j.tai ? '' : ' (started by Ty)'} (${v.phase === 'held' ? heldWords(v) : PHASE_WORDS[v.phase]}${v.asks[0] ? `: “${v.asks[0].text.slice(0, 160)}”` : ''})`; }).join(' ');
+  return { fact: `${base} Set work_size from the amount of work the message asks for. Ty's Hub jobs: ${list} Set hub_request to "none" unless the message is about one of them.`, jobs: true, listed: jobs.map(j => j.id), inPlay };
 }

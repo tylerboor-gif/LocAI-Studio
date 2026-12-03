@@ -370,7 +370,7 @@ export interface TaiTurnRoute {
   /** v6.8.8.4 A3: these words resumed a turn the decision had read as a hold. */
   resumedHold?: boolean;
   /** v6.8.8.4 A3: the host action the decision read on a turn LocAI Voice had not settled, not acted on (held instead). */
-  hostDeferred?: 'waiting' | 'save';
+  hostDeferred?: 'waiting' | 'save' | 'hub';
   /** v6.8.8.2 Gate F (F1, F6): the decision's continues_topic field as it came (asked only with an exchange). */
   continuesTopic?: boolean;
   /** v6.8.8.2 Gate F (F1, F6): she offered a web lookup on this turn: a seat asked for the web (Apple's hand-up, the deep

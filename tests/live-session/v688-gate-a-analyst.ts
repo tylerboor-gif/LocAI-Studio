@@ -389,8 +389,20 @@ try {
     // offered. Then, with only the other page read, its price is still not kept.
     const run = await preparePacketFor(d, { ask: ask.ask, web: solWeb(q => /pricing/.test(q) ? [SOL_PRICES, FORGEEKS] : []) });
     let p = packetFor('openai', 'gpt-6.2-sol')!;
-    assert.equal(p.facts['pricing.input'].status, 'unknown'); assert.equal(p.facts['pricing.input'].candidate, undefined, '"$2•$10" is two prices: not the input price');
-    assert.equal(run.result!.dropped['not-its-type'], 1);
+    // v6.8.8.5 session 3 (Gate C1): was "'$2•$10' is two prices: not the input price" (the one-price rule dropped it). With two amounts
+    // the clause that names the price decides: "input $2" is the input price, so $2 is kept as the candidate. Two amounts in one
+    // clause with no price word of their own are still not a price (proved below, and in v6885-s3-gate-c1-neon-pages.ts).
+    assert.equal(p.facts['pricing.input'].status, 'unknown'); assert.equal(p.facts['pricing.input'].candidate?.stated, '$2', 'the clause naming the input price decides');
+    assert.equal(run.result!.dropped['not-its-type'], undefined);
+    const AMBIG = page('https://developers.openai.com/api/docs/pricing', 'API pricing', 'Pricing per 1M tokens.\nModel gpt-6.2-sol: $2 or $10 depending on the tier.');
+    const d1 = solDetected(); await freshStore();
+    const run1 = await preparePacketFor(d1, { ask: ask.ask, web: solWeb(q => /pricing/.test(q) ? [AMBIG] : []) });
+    p = packetFor('openai', 'gpt-6.2-sol')!;
+    assert.equal(p.facts['pricing.input'].candidate, undefined, 'two amounts the page does not tell apart are not the input price'); assert.equal(run1.result!.dropped['not-its-type'], 1);
+    assert.match(p.facts['pricing.input'].why!, /2 prices were read/);
+    const d0 = solDetected(); await freshStore();
+    await preparePacketFor(d0, { ask: ask.ask, web: solWeb(q => /pricing/.test(q) ? [SOL_PRICES, FORGEEKS] : []) });
+    p = packetFor('openai', 'gpt-6.2-sol')!;
     assert.equal(p.facts['pricing.output'].candidate?.stated, '$10.00'); assert.equal(p.facts['pricing.output'].candidate?.sourceUrl, SOL_PRICES.url);
     assert.ok(ask.asked.filter(q => fieldOf(q) === 'pricing.tools').every(q => !q.prompt.includes('computingforgeeks.com')), 'the provider\'s table wins');
     const d2 = solDetected(); await freshStore();

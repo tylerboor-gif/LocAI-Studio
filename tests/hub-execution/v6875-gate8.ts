@@ -344,7 +344,7 @@ await provesAsync({ claim: 'v6875.gate8.two_views', id: 'v6875.gate8.one_job_two
   assert.deepEqual(persisted, [], 'the row is a view: nothing is copied into TAI\'s jobs store (the Hub keeps the job)');
   assert.equal(queue.mark(hubRowId(id), { state: 'cancelled' }), null, 'the row\'s state is the Hub\'s, never set from TAI\'s side');
   // Stop (house rule 3): TAI stops acting on the job by itself; the voice "stop" really stops the Hub job.
-  const id2 = (await startFromWords(WORDS)).jobId!;
+  const id2 = (await startFromWords(WORDS, { turnId: 't2' })).jobId!;   // v6.8.8.5 session 3 (Gate C3, T6): one start per turn, so each start is a turn of its own
   await syncTaiHub({ queue });
   queue.stopAll('owner-stop');                       // Ty presses Stop while the plan is being made
   await planned(id2); patch(id2, j => ({ estimate: { ...j.estimate, job: 0.4, detail: undefined } }));
@@ -365,7 +365,7 @@ await provesAsync({ claim: 'v6875.gate8.two_views', id: 'v6875.gate8.one_job_two
   await syncTaiHub({ queue });
   assert.equal(queue.get(hubRowId(id2))?.state, 'cancelled');
   // While the crew is planning or working, Stop says the job is still running.
-  const id3 = (await startFromWords(WORDS)).jobId!;
+  const id3 = (await startFromWords(WORDS, { turnId: 't3' })).jobId!;
   await syncTaiHub({ queue }); queue.stopAll('owner-stop'); await syncTaiHub({ queue });
   if (taiHubView(J(id3)).state === 'running') assert.ok(queue.get(hubRowId(id3))!.progress.startsWith(STOPPED_TALKING_RUNNING), queue.get(hubRowId(id3))!.progress);
   assert.equal(STOPPED_TALKING_RUNNING, 'I’ve stopped talking; the job is still running.');

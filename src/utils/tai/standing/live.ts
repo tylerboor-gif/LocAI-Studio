@@ -140,10 +140,36 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
       void speakUp(host, `About ${j.title.slice(0, 60)}: ${j.result.slice(0, 200)}`, 'job-finished', { key: `job:${j.id}` });
     }
   });
+  /* v6.8.8.5 session 3 (Gate C2): she notices new models and says so. Cause: the top-bar pill was the only sign; her
+     standing layer never read model discovery (GATE_C map, C2(a)). A chat model a provider lists that LocAI has not wired
+     in or dismissed is offered to speak up once (Important and Chatty), the board and a notification carrying it
+     otherwise; the line says where it is and what she can do. Said once per model, across reloads. */
+  let offModels = () => {};
+  void import('../../modelDiscovery').then(md => {
+    const look = () => {
+      for (const d of md.freshDiscoveries()) {
+        if (d.modelClass !== 'chat' || modelSaid(d.provider, d.model)) continue;
+        markModelSaid(d.provider, d.model);
+        void speakUp(host, newModelLine(d.facts?.displayName || d.model, d.provider), 'new-model', { key: `model:${d.provider}:${d.model}` });
+      }
+    };
+    look();
+    offModels = md.subscribeDiscoveries(look);
+  }).catch(() => undefined);
   const live = setInterval(() => { const c = host.conversation(); setConversationLive(c.live); idleSince = c.live ? null : idleSince ?? Date.now(); }, 5000);
   (live as { unref?: () => void }).unref?.();
-  return () => { clearTimeout(startTimer); hb.stop(); offJobs(); clearInterval(live); doc?.removeEventListener('visibilitychange', nudge); win?.removeEventListener('focus', nudge); win?.removeEventListener('pageshow', nudge); };
+  return () => { clearTimeout(startTimer); hb.stop(); offJobs(); offModels(); clearInterval(live); doc?.removeEventListener('visibilitychange', nudge); win?.removeEventListener('focus', nudge); win?.removeEventListener('pageshow', nudge); };
 }
+
+/** v6.8.8.5 session 3 (Gate C2): what she says when a provider lists a new chat model. */
+export function newModelLine(name: string, provider: string): string {
+  return `${provider === 'gemini' ? 'Google' : provider === 'openai' ? 'OpenAI' : provider === 'anthropic' ? 'Anthropic' : provider === 'xai' ? 'xAI' : provider} listed a new model, ${name}. It is on Hub › Squad › New models. Ask me to gather its facts, or to integrate it with the Hub once it is ready.`;
+}
+const SAID_KEY = 'locai.tai.newModelsSaid.v1';
+const saidModels = (): string[] => { try { const v = JSON.parse(localStorage.getItem(SAID_KEY) ?? '[]'); return Array.isArray(v) ? v.map(String) : []; } catch { return []; } };
+const saidHere = new Set<string>();
+export const modelSaid = (provider: string, model: string) => saidHere.has(`${provider}:${model}`) || saidModels().includes(`${provider}:${model}`);
+export function markModelSaid(provider: string, model: string): void { saidHere.add(`${provider}:${model}`); try { localStorage.setItem(SAID_KEY, JSON.stringify([...new Set([...saidModels(), `${provider}:${model}`])].slice(-200))); } catch { /* storage unavailable */ } }
 
 /** Whether a finished job is one TIA speaks up about when no conversation is live: a job Ty asked for in conversation that
  *  outlived its turn and has a result ("Rewrite now" in TAI memory is one: Ty, 11-22). */

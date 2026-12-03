@@ -74,6 +74,8 @@ export function researchFindings(target:ResearchTarget,text:string):ResearchFind
 /* ── v6.8.8 Gate A (TIA prepares the packet, tai/analyst/packet.ts) — the same field names and "unknown" words, shared ── */
 /** A field label as a page or a reply writes it ("Context window", "input price") → the packet field, or undefined. */
 export const packetFieldFor=(label:string):PacketField|undefined=>fieldFor(label);
+/** v6.8.8.5 session 3 (Gate C1): a fact's name as pages write it ("structured output"), the first label naming it. */
+export const packetFieldWords=(field:PacketField):string=>Object.entries(aliases).find(([,f])=>f===field)?.[0]??field.replace(/[.]/g,' ');
 /** "Unknown", "not documented", "N/A", "—": a value that says nothing was found. */
 export const isUnknownValue=(s:string):boolean=>!clean(String(s??''))||unknown(String(s??''));
 /** What each field asks, in plain words, for one small typed question per field. */

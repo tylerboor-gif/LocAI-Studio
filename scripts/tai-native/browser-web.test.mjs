@@ -4,9 +4,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBrowserTwin } from './fixture-browser.mjs';
 import { startFixtureServer } from './browser-fixtures.mjs';
-import { createBrowserWeb, DEFAULT_ENGINE_ORDER, ENGINES, WEB_LIMITS } from './browser-web.mjs';
+import { createBrowserWeb, DEFAULT_ENGINE_ORDER, ENGINES, WEB_LIMITS, THIN_CHARS } from './browser-web.mjs';
 import { capabilityFor } from './consent.mjs';
 
+/** v6.8.8.5 session 3 (Gate C1): a page under THIN_CHARS is asked for its text form; tests that are not about it answer "no" (no network). */
+const NO_TEXT_FORM = async () => null;
 function twinInvoke() {
   const twin = createBrowserTwin({ allowLoopback: true });
   const calls = [];
@@ -64,7 +66,7 @@ test('fetch: readable text (article, then main, then densest block), capped, has
   let t = 1_000_000;
   try {
     const { invoke } = twinInvoke();
-    const web = createBrowserWeb({ invoke, allowLoopback: true, now: () => t, limits: { ...WEB_LIMITS, maxDocs: 2 } });
+    const web = createBrowserWeb({ invoke, allowLoopback: true, now: () => t, limits: { ...WEB_LIMITS, maxDocs: 2 }, textFetch: NO_TEXT_FORM });
     const many = await web.fetchMany({ urls: ['one', 'two', 'three', 'article-long'].map(n => f.url(n === 'one' || n === 'two' || n === 'three' ? `news-${n}` : n)), taskId: 't5' });
     assert.equal(many.docs.length, 3, 'top 3 only');
     const [a, b, c] = many.docs;
@@ -89,7 +91,7 @@ test('fetch: one budget for all of them; a page that does not load is named, the
     if (op === 'open' && /broken/.test(args.url)) throw Object.assign(new Error('nope'), { code: 'load-failed' });
     return { result: op === 'open' ? { url: args.url, origin: 'https://ok.example', title: 'OK' } : { url: 'https://ok.example/', title: 'OK', text: 'ok text', method: 'body' } };
   };
-  const web = createBrowserWeb({ invoke, now: () => t });
+  const web = createBrowserWeb({ invoke, now: () => t, textFetch: NO_TEXT_FORM });
   const r = await web.fetchMany({ urls: ['https://broken.example/', 'https://slow.example/', 'https://ok.example/'], taskId: 't6' });
   assert.deepEqual(r.docs.map(d => d.code ?? 'doc'), ['load-failed', 'doc', 'budget']);
 });
@@ -104,7 +106,7 @@ test('fetch (v6.8.7.1.1): the top 3 read at once by LocAI Browser\'s hidden read
       { url: args.urls[1], code: 'load-timeout' },
     ] } };
   };
-  const web = createBrowserWeb({ invoke });
+  const web = createBrowserWeb({ invoke, textFetch: NO_TEXT_FORM });
   const r = await web.fetchMany({ urls: ['https://a.example/', 'https://b.example/', 'http://plain.example/'], taskId: 't7' });
   assert.deepEqual(calls.map(c => c.op), ['fetchPages'], 'one call for all of them, no page opened in the visible view');
   assert.deepEqual(calls[0].args.urls, ['https://a.example/', 'https://b.example/'], 'an http address is refused here and never sent');
@@ -125,4 +127,87 @@ test('search (v6.8.7.1.1): an engine with 0 results that is not walled names why
   assert.deepEqual(r.attempts.map(a => [a.engine, a.code, a.zeroReason]), [['duckduckgo', 'no-results', 'NO_RESULT_MARKUP'], ['brave', 'no-results', 'RESULTS_UNREADABLE'], ['bing', 'no-results', 'RESULTS_REFUSED'], ['google', 'no-results', 'LANDED_ELSEWHERE']]);
   const failing = createBrowserWeb({ invoke: async () => { throw Object.assign(new Error('x'), { code: 'http-refused' }); } });
   assert.equal((await failing.search({ query: 'x', taskId: 't9', engines: ['google'] })).attempts[0].zeroReason, 'LOAD_HTTP_REFUSED');
+});
+
+// ── v6.8.8.5 session 3 (Gate C1): a page the reader reads as (nearly) nothing is asked for its text form ─────────────────────────
+// Cause (Ty, 12-02): ai.google.dev/gemini-api/docs/* now redirects to aistudio.google.com/docs/*, drawn by its scripts after the
+// document is "complete"; the reader read 0 characters. The same address answers `Accept: text/markdown` with the page's source.
+const ASKED = 'https://ai.google.dev/gemini-api/docs/pricing', LANDED = 'https://aistudio.google.com/docs/pricing';
+const MARKDOWN = `# Gemini Developer API pricing\n\n## Gemini 4 Neon\n\n{% table %}\n* Feature\n* Paid\n\n---\n\n* Input price\n* $3.00\n{% /table %}\n${'More about the page. '.repeat(20)}`;
+const answer = ({ ok = true, url = LANDED, type = 'text/markdown; charset=utf-8', body = MARKDOWN } = {}) => ({ ok, status: ok ? 200 : 404, url, headers: new Headers({ 'content-type': type }), text: async () => body });
+/** A reader that read `chars` characters at LANDED for whatever it is asked. */
+const readerOf = chars => async (op, args) => {
+  if (op !== 'fetchPages') throw new Error(`unexpected ${op}`);
+  return { result: { fetchMs: 5, pages: args.urls.map(() => ({ url: LANDED, title: chars ? 'Read' : '', text: 'x'.repeat(chars), origin: 'https://aistudio.google.com', method: 'article' })) } };
+};
+
+test('text form: a 0-character reader page whose address answers text/markdown is kept as method "text-form", with the address asked and the page it landed on', async () => {
+  const asks = [];
+  const web = createBrowserWeb({ invoke: readerOf(0), now: () => 1_000, textFetch: async (url, o) => { asks.push([url, typeof o]); return answer(); } });
+  const r = await web.fetchMany({ urls: [ASKED], taskId: 't10' });
+  assert.deepEqual(asks.map(a => a[0]), [ASKED], 'asked once, at the address that was asked for');
+  const d = r.docs[0];
+  assert.equal(d.method, 'text-form'); assert.equal(d.requested, ASKED, 'the address asked'); assert.equal(d.url, LANDED, 'the page it landed on');
+  assert.equal(d.text, MARKDOWN); assert.equal(d.chars, MARKDOWN.length); assert.equal(d.title, 'Gemini Developer API pricing'); assert.equal(d.origin, 'https://aistudio.google.com');
+  assert.match(d.docId, /^doc-[0-9a-f]{16}$/); assert.equal(web.getDoc(d.docId).text, MARKDOWN, 'kept in memory like any fetched page');
+  assert.equal(web.status().textForms, 1);
+  // The same through the in-turn path (an older LocAI Browser without fetchPages)
+  const inTurn = createBrowserWeb({ invoke: async op => { if (op === 'fetchPages') throw Object.assign(new Error('x'), { code: 'unknown-op' }); if (op === 'open') return { result: { origin: 'https://aistudio.google.com', title: '' } }; return { result: { url: LANDED, text: '', method: 'article' } }; }, textFetch: async () => answer() });
+  const r2 = await inTurn.fetchMany({ urls: [ASKED], taskId: 't11' });
+  assert.equal(r2.parallel, false); assert.equal(r2.docs[0].method, 'text-form'); assert.equal(r2.docs[0].requested, ASKED);
+});
+
+test('text form: plain text is taken too; HTML, a 404, a thrown request, a refused landing or a shorter body leave the page as read', async () => {
+  const run = async (textFetch, chars = 0) => (await createBrowserWeb({ invoke: readerOf(chars), textFetch }).fetchMany({ urls: [ASKED], taskId: 't12' })).docs[0];
+  assert.equal((await run(async () => answer({ type: 'text/plain' }))).method, 'text-form', 'plain text');
+  for (const [label, fetcher] of [
+    ['an HTML answer', async () => answer({ type: 'text/html; charset=utf-8', body: `<html>${'x'.repeat(5000)}</html>` })],
+    ['a 404', async () => answer({ ok: false, type: 'text/markdown' })],
+    ['a thrown request', async () => { throw new Error('offline'); }],
+    ['a landing the address rules refuse', async () => answer({ url: 'http://aistudio.google.com/docs/pricing' })],
+    ['a body no longer than THIN_CHARS', async () => answer({ body: 'y'.repeat(THIN_CHARS) })],
+    ['no answer at all', async () => null],
+  ]) {
+    const d = await run(fetcher);
+    assert.notEqual(d.method, 'text-form', label); assert.equal(d.chars, 0, `${label}: the page as the reader read it`); assert.equal(d.url, LANDED); assert.equal(d.requested, ASKED);
+  }
+  // a body that is not longer than what the reader read is not taken either
+  const thin = await run(async () => answer({ body: 'z'.repeat(THIN_CHARS + 20) }), THIN_CHARS - 1);
+  assert.equal(thin.method, 'text-form', 'the body is longer than the 199 characters the reader read'); const same = await run(async () => answer({ body: 'z'.repeat(150) }), 190);
+  assert.equal(same.method, 'article', 'a shorter body than the reader\'s'); assert.equal(same.chars, 190);
+});
+
+test('text form: a page over THIN_CHARS is never asked; a page that did not load is not asked either', async () => {
+  let asked = 0;
+  const textFetch = async () => { asked++; return answer(); };
+  assert.equal(THIN_CHARS, 200);
+  const exactly = await createBrowserWeb({ invoke: readerOf(THIN_CHARS), textFetch }).fetchMany({ urls: [ASKED], taskId: 't13' });
+  assert.equal(exactly.docs[0].chars, THIN_CHARS); assert.equal(exactly.docs[0].method, 'article'); assert.equal(asked, 0, 'a page with THIN_CHARS characters is a page');
+  const failed = await createBrowserWeb({ invoke: async () => ({ result: { pages: [{ url: ASKED, code: 'load-timeout' }] } }), textFetch }).fetchMany({ urls: [ASKED], taskId: 't14' });
+  assert.equal(failed.docs[0].code, 'load-timeout'); assert.equal(asked, 0, 'no document, nothing to thicken');
+  const below = await createBrowserWeb({ invoke: readerOf(THIN_CHARS - 1), textFetch }).fetchMany({ urls: [ASKED], taskId: 't15' });
+  assert.equal(asked, 1, 'one character under: asked'); assert.equal(below.docs[0].method, 'text-form');
+  // only thin pages of several are asked, each at its own address
+  const urls = [];
+  const mixed = createBrowserWeb({ invoke: async (op, args) => ({ result: { pages: args.urls.map((u, i) => ({ url: u, title: 't', text: i === 1 ? '' : 'w'.repeat(500), origin: 'https://x.example', method: 'article' })) } }), textFetch: async u => { urls.push(u); return answer({ url: u }); } });
+  const m = await mixed.fetchMany({ urls: ['https://a.example/1', 'https://a.example/2', 'https://a.example/3'], taskId: 't16' });
+  assert.deepEqual(urls, ['https://a.example/2'], 'only the thin one'); assert.deepEqual(m.docs.map(d => d.method), ['article', 'text-form', 'article']);
+});
+
+test('text form: the default request asks for markdown or plain text, without cookies, and carries the caller\'s signal', async () => {
+  const seen = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { seen.push({ url, init }); return answer(); };
+  try {
+    const web = createBrowserWeb({ invoke: readerOf(0) });
+    const ac = new AbortController();
+    const r = await web.fetchMany({ urls: [ASKED], taskId: 't17', signal: ac.signal });
+    assert.equal(r.docs[0].method, 'text-form');
+    assert.equal(seen.length, 1); assert.equal(seen[0].url, ASKED);
+    assert.match(seen[0].init.headers.Accept, /^text\/markdown/); assert.equal(seen[0].init.credentials, 'omit'); assert.equal(seen[0].init.redirect, 'follow'); assert.ok(seen[0].init.signal, 'the caller\'s signal rides along');
+    // an aborted fetch is not asked at all
+    const done = new AbortController(); done.abort();
+    const none = await createBrowserWeb({ invoke: readerOf(0) }).fetchMany({ urls: [ASKED], taskId: 't18', signal: done.signal });
+    assert.equal(seen.length, 1); assert.ok(none.docs[0].code === 'cancelled' || none.docs[0].method !== 'text-form');
+  } finally { globalThis.fetch = realFetch; }
 });

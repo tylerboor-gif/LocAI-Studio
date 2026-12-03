@@ -4,7 +4,7 @@
    Nothing here wires a model in: that changes LocAI's source, so it is handed to a builder. */
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Button, ButtonRow, Disclosure, Field, Segmented, Select, Surface, SurfaceHead, TextArea, Toggle } from './ui';
-import {
+import { candidateProblem,
   discoveries, pendingDiscoveries, setDiscoveryState, learnAndIntegrate, updatePacketFact,
   packetFor, confirmPacketPrices, unconfirmedPrices, fitsPacketField, localDay, PACKET_FIELDS, PACKET_FIELD_KIND,
   type DiscoveredModel, type PacketFact, type PacketField, type PacketSurface, type QualificationPacket,
@@ -61,12 +61,14 @@ const readOn = (t?: number) => localDay(t);
 const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u.slice(0, 40); } };
 /* v6.8.8 close (F6, F7, F8): a fact TIA kept before the field-type and provider-page checks, that fails them, shows as
    unknown after looking (as the summary does) until she looks again; such a price is not offered for confirmation. */
-function PacketFactLine({ field, fact, offered }: { field: PacketField; fact: PacketFact; offered: boolean }) {
+function PacketFactLine({ field, fact, offered, problem }: { field: PacketField; fact: PacketFact; offered: boolean; /** Gate C1: why a found price is not offered */ problem?: string | null }) {
   const label = PACKET_FIELD_LABEL[field];
   if (fact.status === 'known' && fact.sourceUrl && (fact.confirmedAt || fitsPacketField(field, fact.value))) return <li data-tia-fact={field} data-state="found">{label}: {fact.stated ?? String(fact.value)} · <a href={fact.sourceUrl} target="_blank" rel="noreferrer">{fact.sourceTitle || hostOf(fact.sourceUrl)}</a>, read {readOn(fact.fetchedAt)}{fact.confirmedAt ? ` · confirmed by you ${readOn(fact.confirmedAt)}` : ''}</li>;
   if (fact.candidate && offered) return <li data-tia-fact={field} data-state="price-unresolved">{label}: {fact.candidate.stated} · <a href={fact.candidate.sourceUrl} target="_blank" rel="noreferrer">{fact.candidate.sourceTitle || hostOf(fact.candidate.sourceUrl)}</a>, read {readOn(fact.candidate.fetchedAt)} · not confirmed yet</li>;
   const pages = fact.pagesRead ?? [];
-  return <li data-tia-fact={field} data-state="unknown-after-looking" className="is-unknown">{label}: unknown after looking{pages.length ? <> · pages read: {pages.map((u, i) => <span key={u}>{i ? ', ' : ''}<a href={u} target="_blank" rel="noreferrer">{hostOf(u)}</a></span>)}</> : ' · no page loaded'}</li>;
+  /* v6.8.8.5 session 3 (Gate C1): it says why: what was read and failed which check, or why no page loaded. */
+  const why = problem ?? fact.why;
+  return <li data-tia-fact={field} data-state="unknown-after-looking" className="is-unknown">{label}: unknown after looking{why ? <span data-tia-fact-why> · {why}</span> : null}{pages.length ? <> · pages read: {pages.map((u, i) => <span key={u}>{i ? ', ' : ''}<a href={u} target="_blank" rel="noreferrer">{hostOf(u)}</a></span>)}</> : ' · no page loaded'}</li>;
 }
 function TiaPacket({ model }: { model: Pick<DiscoveredModel, 'provider' | 'model' | 'firstSeenAt' | 'account' | 'facts'> }) {
   useSyncExternalStore(subscribePacketRuns, packetRunsRevision, packetRunsRevision);
@@ -87,12 +89,16 @@ function TiaPacket({ model }: { model: Pick<DiscoveredModel, 'provider' | 'model
     </ButtonRow>
     <p className="nm-sentence" data-tia-packet-how>TIA looks each fact up on the web in LocAI Browser, for free, and keeps a fact only when its page says it for this model. Prices wait for you to confirm.</p>
     {running && <p className="nm-status" role="status" data-tia-packet-progress>TIA is looking up the facts: {run!.step}{run!.total ? ` (${run!.done} of ${run!.total} facts)` : ''}.</p>}
+    {/* v6.8.8.5 session 3 (Gate C1): what she is doing this moment: the words she searches for, or the pages she reads. */}
+    {running && (run!.reading?.length || run!.searching) && <p className="nm-status" data-tia-packet-now>
+      {run!.reading?.length ? <>Reading {run!.reading.map((u, i) => <span key={u}>{i ? ', ' : ''}<a href={u} target="_blank" rel="noreferrer">{hostOf(u)}</a></span>)}</> : <>Searching for “{run!.searching}”</>}
+    </p>}
     {run?.state === 'web-off' && <p className="nm-status" role="status" data-tia-packet-web-off>{run.text}</p>}
     {run?.state === 'failed' && <p className="ui-alert" role="alert">{run.text}</p>}
     {error && <p className="ui-alert" role="alert">{error}</p>}
     {tia.length > 0 && packet && <>
       <ul className="nm-facts-list" aria-label="What TIA found" data-tia-packet-facts>
-        {tia.map(f => <PacketFactLine key={f} field={f} fact={packet.facts[f]} offered={prices.includes(f)} />)}
+        {tia.map(f => <PacketFactLine key={f} field={f} fact={packet.facts[f]} offered={prices.includes(f)} problem={candidateProblem(packet, f)} />)}
       </ul>
       {prices.length > 0 && <div className="ui-stack" data-tia-packet-prices>
         <p className="nm-sentence">The {prices.map(f => PACKET_FIELD_LABEL[f].toLowerCase()).join(', ')} {prices.length === 1 ? 'is' : 'are'} not used until you confirm {prices.length === 1 ? 'it' : 'them'} against the page.</p>

@@ -11,7 +11,9 @@
 //   · Everything else goes to the board and a notification that opens Today. No Mail text ever goes in a notification.
 // The board notes why she spoke ("due in 8 minutes"). Pure decisions; the caller speaks.
 export type SpeakUpSetting = 'off' | 'important' | 'chatty';
-export type SpeakUpKind = 'set-by-ty' | 'job-finished' | 'due-soon' | 'suggestion' | 'since-last-time' | 'mail' | 'other';
+export type SpeakUpKind = 'set-by-ty' | 'job-finished' | 'due-soon' | 'suggestion' | 'since-last-time' | 'mail' | 'other'
+  /* v6.8.8.5 session 3 (Gate C2): a provider listed a chat model LocAI has not wired in (Ty asked her to notice them). */
+  | 'new-model';
 export interface SpeakUpFacts {
   setting: SpeakUpSetting; kind: SpeakUpKind;
   /** quiet hours as "HH:MM"–"HH:MM" (may wrap past midnight), or null */
@@ -39,6 +41,7 @@ export function speaksFor(f: Pick<SpeakUpFacts, 'setting' | 'kind' | 'atMac' | '
   if (f.setting === 'off') return null;
   if (f.kind === 'set-by-ty') return 'you set it';
   if (f.kind === 'job-finished' && f.atMac) return 'a job you asked for finished while you were at the Mac';
+  if (f.kind === 'new-model') return 'a provider listed a new model';
   if (f.kind === 'due-soon' && f.dueInMin != null && f.dueInMin <= DUE_SOON_MIN && f.dueInMin >= 0) return `due in ${Math.max(1, Math.round(f.dueInMin))} minute${Math.round(f.dueInMin) === 1 ? '' : 's'}`;
   if (f.setting === 'chatty' && (f.kind === 'suggestion' || f.kind === 'since-last-time')) return f.kind === 'suggestion' ? 'a suggestion (Chatty)' : 'you came back (Chatty)';
   return null;

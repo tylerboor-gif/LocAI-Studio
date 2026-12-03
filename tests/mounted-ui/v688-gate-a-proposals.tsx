@@ -108,7 +108,7 @@ try {
       const summary = text(q(card(), '[data-nm-facts] [data-fact="context"]'));
       assert.ok(summary.includes('read Nov 22, 2026') && !summary.includes('2026-11-23'), `the summary under it shows the same day: ${summary}`);
       const dep = facts.find(f => f.getAttribute('data-tia-fact') === 'lifecycle.deprecation')!;
-      assert.equal(dep.getAttribute('data-state'), 'unknown-after-looking'); assert.match(text(dep), /unknown after looking · pages read: developers\.openai\.com/);
+      assert.equal(dep.getAttribute('data-state'), 'unknown-after-looking'); assert.match(text(dep), /unknown after looking · the pages read do not state it for this model · pages read: developers\.openai\.com/); assert.match(text(q(dep, '[data-tia-fact-why]')), /do not state it for this model/, 'Gate C1: the card says why');
       const price = facts.find(f => f.getAttribute('data-tia-fact') === 'pricing.input')!;
       assert.equal(price.getAttribute('data-state'), 'price-unresolved'); assert.match(text(price), /\$2\.50 .* not confirmed yet/);
       assert.equal(packetFor('openai', 'gpt-6.2-astra')!.facts['pricing.input'].status, 'unknown', 'not resolved before Confirm');

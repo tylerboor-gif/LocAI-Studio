@@ -1097,3 +1097,35 @@ New tests:
 | `tests/surface-parity/gemini-surfaces-projects-ledger.tsx` | 95 s | 1.2 s | Its call-site scan tested every line of 1,047 source files with `RegExp.test`, which the evidence harness wraps to compare each long line against every source file read so far. A plain `indexOf` skips the lines that cannot match; the same two expressions test the ones that can. |
 
 **Flaky test fixed:** `tests/mounted-ui/v6862-capability-surfaces.tsx` (a fixed 40 ms wait after rendering views that load over HTTP is now a bounded wait for what the next line reads; the shutdown hang, about 1 run in 8, was `supervisor.stop()` leaving a still-launching app's process alive, fixed in `scripts/tai-native/supervisor.mjs`, so the test carries no workaround; 0 failures in 40 runs, and 4 at once under load).
+
+## v6.8.8.5 session 3, Gate C (rule 19): TIA's fact gathering says why, reads a page's text form, and takes a price by its amount
+
+Gate C1 changed how a packet run reads: `PacketWeb.read(query, signal, seen, first)` (provider-site searches first, the provider's price page first, a text-form page read as the reader's text, a thrown reason in words), `packet.ts` (`providerPage` also counts the address that led to a page, `priceOf` takes a price by its amount and, with several amounts, by the clause naming this price, a group that loaded no page is read once more, every unknown fact keeps `why`), `candidateProblem`, and the New models card's fact line (`data-tia-fact-why`). Two assertions pinned the replaced behaviour.
+
+| File | Disposition | What changed |
+|---|---|---|
+| `tests/live-session/v688-gate-a-analyst.ts` | Keep, change-impact (one assertion rewritten) | `one_price_from_the_provider` pinned "`$2•$10` is two prices: not the input price" (the old one-price rule). With two amounts the passage's own clause decides: "input $2" names the input price, so `$2` is kept as the candidate. The same case now also proves the unchanged rule: two amounts a page does not tell apart (`$2 or $10 depending on the tier`) are dropped `not-its-type` with a `why`. |
+| `tests/mounted-ui/v688-gate-a-proposals.tsx` | Keep, change-impact (one assertion rewritten) | The New models card's unknown line pinned "unknown after looking · pages read: developers.openai.com"; it now reads "unknown after looking · the pages read do not state it for this model · pages read: …" and the card carries the reason in `data-tia-fact-why`. |
+
+Ran and passed unchanged: `tests/live-session/v688-gate-a-web-tables.ts`, `tests/live-session/v6881-gate-b.ts`, `tests/mounted-ui/v6872-new-models.tsx`, `scripts/tai-native/browser-web.test.mjs` (the fetch tests now pass `textFetch` so a page under 200 characters is never asked over the network).
+
+New tests:
+
+| File | Disposition | What changed |
+|---|---|---|
+| `tests/live-session/v6885-s3-gate-c1-neon-pages.ts` | Keep (new), change-impact | gemini-4-neon from Google's seven recorded pages (`tests/live-session/fixtures/gemini-4-neon/raw-markdown/`): the real text-form request, `liveWeb`, the real ranker and `preparePacket` with a careful fake reader. `$3.00` and `$15.00` are offered; thinking levels, default level, temperature and function calling are found with their page; every other fact is found or unknown with a why. Each cause is proved on the old behaviour: a 0-character page with no text form is "no page loaded" with a why, a price on aistudio.google.com is dropped without `requestedUrl` and kept with it, a value with its unit passes when the passage lacks the unit, and the card shows the why. |
+| `tests/live-session/fixtures/gemini-4-neon/` | Fixture (recorded 2026-12-03) | The seven pages as `text/markdown` and the Vertex pricing page text. |
+| `scripts/tai-native/browser-web.test.mjs` | Keep, change-impact (four cases added) | A 0-character reader page whose address answers `text/markdown` is kept as method `text-form` with `requested` (the address asked) and `url` (where it landed); plain text too; HTML, a 404, a thrown request, a refused landing or a shorter body leave the page as read; a page of 200 or more characters, or one that did not load, is never asked; the default request asks for markdown or plain text, without cookies. |
+
+Gate C2 and C3 (TIA notices a new model and starts its intake like the card; one start per turn; the job Ty names; her status covers every open Hub job). `startFromWords` now starts one job per turn (turn id, else the same words within two minutes), so two tests that started two jobs from one turn id (or no turn id, same words) are rewritten to give each start its own turn:
+
+| File | Disposition | What changed |
+|---|---|---|
+| `tests/hub-execution/v6875-gate8.ts` | Keep, change-impact (two calls rewritten) | `startFromWords(WORDS)` for the Stop-while-planning job and the still-running job now pass `turnId: 't2'` and `'t3'` (they pinned that the same words with no turn id start a new job each time; the second got the first job back: "That's already started"). Every assertion is as it was. |
+| `tests/hub-execution/v688-gate0b.ts` | Keep, change-impact (one call rewritten) | `startedAndRun` passed `turnId: 't1'` for each of its jobs (accepted, then stopped); each start is now a turn of its own (`t1-<n>`). Every assertion is as it was. |
+
+Ran and passed unchanged: `tests/live-session/v6875-gate8-router.ts`, `tests/live-session/v688-u2-turns.ts`, `tests/hub-execution/v688-gate0.ts`, `tests/hub-execution/v688-u1.ts`, `tests/live-session/v6874-gate6.ts`, `tests/live-session/v6874-jobs.ts`, `tests/mounted-ui/v6874-jobs-board.tsx`, `tests/mounted-ui/v6874-today.tsx`, `tests/mounted-ui/v6875-gate8.tsx`, `tests/mounted-ui/v6875-hub-thread.tsx`, `tests/mounted-ui/v688-u1.tsx`, `tests/mounted-ui/v6883-corrective-g2.tsx`. None pinned `PHASE_WORDS`, "held, waiting for the owner", "Hub jobs TIA started", `HUB_FACT_JOBS = 4` or `SpeakUpKind`'s old list.
+
+| File | Disposition | What changed |
+|---|---|---|
+| `tests/live-session/v6885-s3-gate-c23.ts` | Keep (new), change-impact, Protected (action truth and Stop: an unsettled turn starts nothing; one start per turn; an answer is carried only to the question it answers) | C2: the `new-model` speak-up per setting, noticing once per model across looks and a reload (`startStanding` with a fake host), `intakeFromWords` at stage 3 equals `integrationJob`, a voice start equals the card's `commands.start` (file, acceptance, repository self, `integrates`), a model under stage 3 starts nothing and says what is left. C3 T6: a Hub action on an unsettled turn is held, a settled re-read starts one job, one start per turn, a failed start frees the key. T7: a named job beats a wrong number, an unspoken number with two jobs asks which, an answer with two open questions waits for one to be named. T8: Ty's jobs and a fifth of hers are in the fact line, a held job reads queued in the Hub's own words. |
