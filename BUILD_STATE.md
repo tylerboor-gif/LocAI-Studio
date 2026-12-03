@@ -1,6 +1,6 @@
 # v6.8.8.5 "Intake" in progress on claude/trusting-bardeen-2ywdhk (not merged, NOT RELEASED)
 
-Session 2 is built (Gates 0, R, B) and stopped for Checkpoint 2. Ty's steps are at the top of [RESUME](RESUME.md). Plan: [PLAN](docs/build-contract/v6.8.8.5/PLAN.md). No builder merges.
+Session 3 Gate 0 is pushed and waits for Ty's retest; Gates U and C are next. Ty's steps are at the top of [RESUME](RESUME.md). Plan: [PLAN](docs/build-contract/v6.8.8.5/PLAN.md). No builder merges.
 
 | Gate | State |
 |---|---|
@@ -10,7 +10,8 @@ Session 2 is built (Gates 0, R, B) and stopped for Checkpoint 2. Ty's steps are 
 | Gate 0 (session 2) | built `4e2e3d82`, red on run 47004987653, fixed in Gate R's push ([GATE_R](docs/build-contract/v6.8.8.5/GATE_R.md)) |
 | Gate R | built, CI green: run 47012499138 on `0bb1e0b6` ([GATE_R](docs/build-contract/v6.8.8.5/GATE_R.md)) |
 | Gate B | built, CI green: run 47018737811 on `f9e61e91` ([GATE_B](docs/build-contract/v6.8.8.5/GATE_B.md)) |
-| Sessions 3, 4 | not started |
+| Gate 0 (session 3) | built `46997b6c`, CI run 47148307421, result still running when this was committed (filled in when it ends); nothing verified on Ty's Mac ([GATE_0_S3](docs/build-contract/v6.8.8.5/GATE_0_S3.md)): a REMAINING report continues the task, the lease holds in a hidden page, a stop says what Continue does, estimates read the cache, the CI wait shows, a grant can be renewed |
+| Gates U, C (session 3), session 4 | not started |
 | Z (close) | not started |
 
 **Last closed build:** v6.8.8.4 "Turn".
