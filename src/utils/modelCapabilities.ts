@@ -1,5 +1,5 @@
 import { exactContractFor } from '../data/exactModelContracts';
-import { GEMINI_ARGON, GEMINI_CARBON, GEMINI_HYDROGEN, geminiExact } from '../data/geminiArgonContract';
+import { GEMINI_ARGON, GEMINI_EXACT_CONTRACTS, geminiExact } from '../data/geminiArgonContract';
 /* ── Model capabilities (v5.0.2) ──────────────────────────────────────────────
  *
  * Which request parameters a given model will actually accept.
@@ -192,11 +192,9 @@ export interface GeminiThinkingRow { levels: readonly GeminiThinkingLevel[]; def
 /** Google's official per-model thinking matrix — https://ai.google.dev/gemini-api/docs/thinking (updated 2026-09-25). */
 export const GEMINI_THINKING_SOURCE = { url: 'https://ai.google.dev/gemini-api/docs/thinking', verifiedOn: '2026-09-25' } as const;
 export const GEMINI_THINKING_MATRIX: Readonly<Record<string, GeminiThinkingRow>> = {
-  [GEMINI_ARGON.id]: { levels:GEMINI_ARGON.thinkingLevels, defaultLevel:GEMINI_ARGON.defaultThinking },
-  /* v6.8.7.2 D11 — owner's reference 2026-11-12. Hydrogen does not inherit Carbon's ladder: low, medium, high (default)
-     and xhigh (offered on Ty's direction, 2026-11-13; sent as thinking_level "xhigh", the first live send proves it). */
-  [GEMINI_CARBON.id]: { levels: GEMINI_CARBON.thinkingLevels, defaultLevel: GEMINI_CARBON.defaultThinking },
-  [GEMINI_HYDROGEN.id]: { levels: GEMINI_HYDROGEN.thinkingLevels, defaultLevel: GEMINI_HYDROGEN.defaultThinking },
+  /* v6.8.8.5 session 4 (Gate M): every Gemini model with a record takes its ladder and default from it (Argon, Carbon,
+     Hydrogen were hand rows here; Hydrogen's xhigh and High default are its own, not Carbon's). */
+  ...Object.fromEntries(GEMINI_EXACT_CONTRACTS.map(c => [c.id, { levels: c.thinkingLevels, defaultLevel: c.defaultThinking }])),
   'gemini-3.8-flash':            { levels: ['low', 'medium', 'high'],                defaultLevel: 'medium' },
   'gemini-3.7-flash':            { levels: ['low', 'medium', 'high'],                defaultLevel: 'medium' },
   'gemini-3.6-flash':            { levels: ['minimal', 'low', 'medium', 'high'],     defaultLevel: 'medium' },

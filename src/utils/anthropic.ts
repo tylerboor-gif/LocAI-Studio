@@ -9,7 +9,7 @@ import { selectableModels } from './hubRoster';
 import {
   temperatureFor, thinkingFor, effortWire, effortAllowedWithoutThinking, type Effort, resolveClaudeToolChoice } from './modelCapabilities';
 import { exactRates, exactCostUsd } from './exactPricing';
-import { exactContractFor } from '../data/exactModelContracts';
+import { exactContractFor, contractPriceTable, contractsMissingFrom } from '../data/exactModelContracts';
 import { boundedTextRequestUsd } from './billingEnvelope';
 import { fetchWithGatewayRetry, proxyDropFinal } from './retryGateway';
 import { readWithWatchdog } from './streamWatchdog';
@@ -76,13 +76,13 @@ export interface ClaudeModel {
  * $15/$75 was the retired 4.0/4.1 rate and was overcharging every 4.8 pick.
  */
 export const CLAUDE_PRICING: Record<string, [number, number]> = {
+  /* v6.8.8.5 session 4 (Gate M): every model with a record (exactModelContracts.ts) is priced from it: Opus 5.5 [4, 20],
+     Sonnet 5.5 [2, 10], Fable 5.2 [8, 40] and Haiku 5.5 were mirrored here by hand, with the same numbers. */
+  ...contractPriceTable('anthropic'),
   'claude-opus-5': [5, 25],
-  'claude-opus-5-5': [4, 20],   // v6.6.6.5 Gate B — platform.claude.com, 2026-09-23 (was Unknown)
   'claude-sonnet-5': [2, 10],
-  'claude-sonnet-5-5': [2, 10],   // v6.7 — platform.claude.com, 2026-09-29 (mirrors its exact contract)
   'claude-haiku-4-5-20251001': [1, 5],
   'claude-haiku-4-5': [1, 5],
-  'claude-fable-5-2': [8, 40],   // v6.8.7 — owner facts 2026-11-12 (mirrors its exact contract)
   'claude-fable-5-1': [10, 50],
   'claude-fable-5': [10, 50],
 
@@ -133,7 +133,7 @@ export function claudeCacheReadMultiplier(model: string): number {
  * that silently replaces a live one is indistinguishable from the real thing to
  * the user, which is the v4.9.1 measurement-fallback lesson.
  */
-export const FALLBACK_CLAUDE_CHAT: ClaudeModel[] = [
+const HAND_CLAUDE_CHAT: ClaudeModel[] = [
   /* ⚠️ v5.4.1.1 — Opus 4.8 was in the PRICE table and not in this list.
      Audit §5.3: a fallback that omits a current id makes a first launch — before
      the catalogue fetch lands, or after it fails — look poorer than the key
@@ -184,6 +184,11 @@ export const FALLBACK_CLAUDE_CHAT: ClaudeModel[] = [
     id: 'claude-fable-5', label: 'Claude Fable 5', context: 1_000_000, thinking: true,
     blurb: 'Narrative and style-sensitive long-form writing. 1M context.',
   },
+];
+/** v6.8.8.5 session 4 (Gate M): a record not on the hand list is listed from it. */
+export const FALLBACK_CLAUDE_CHAT: ClaudeModel[] = [
+  ...HAND_CLAUDE_CHAT,
+  ...contractsMissingFrom('anthropic', HAND_CLAUDE_CHAT.map(m => m.id)).map((c): ClaudeModel => ({ id: c.model, label: c.label, context: c.contextWindow, thinking: true, blurb: c.blurb ?? c.label })),
 ];
 
 export interface ClaudeCatalogResult {

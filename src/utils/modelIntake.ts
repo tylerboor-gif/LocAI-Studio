@@ -23,7 +23,7 @@ import { exactContractFor } from '../data/exactModelContracts';
 import { geminiExact } from '../data/geminiArgonContract';
 import { hubModelContract } from './hubModelContract';
 import { modelClassOf, type ModelClass } from '../data/modelLifecycleRegistry';
-import { integrationGaps, gapSentence, registriesFor, provenByTests, acceptanceLines, CHAT_SURFACES, type IntegrationGap } from './modelIntegration';
+import { RECORD_FILE, integrationGaps, gapSentence, registriesFor, provenByTests, acceptanceLines, CHAT_SURFACES, type IntegrationGap } from './modelIntegration';
 import type { BriefJobRequest } from './hubBrief';
 import type { Provider } from './modelCapabilities';
 import { sentFields } from './wireFields';
@@ -433,6 +433,8 @@ export function integrationBrief(m: IntakeModel & { label?: string }): string {
     '',
     '## Registries to touch',
     'Use the existing authorities only. Exact contracts beat family rules. A model cannot be supported without a resolvable price.',
+    /* v6.8.8.5 session 4 (Gate M): one record per model. */
+    ...(RECORD_FILE[norm(m.provider)] ? [`Write the model ONCE, as one record in \`${RECORD_FILE[norm(m.provider)]}\` (copy the shape of the records already there): its facts, its price with source and date, and the path of its request-shape test. The price table, price log, controls, profile, roster line and test registry read that record: do not edit them by hand. Then write the request-shape test and register it.`] : []),
     ...(registriesToTouch(m).length ? registriesToTouch(m).map(r => `- ${r}`) : ['- None: it has no integration gaps.']),
     '',
     '## Squad',
