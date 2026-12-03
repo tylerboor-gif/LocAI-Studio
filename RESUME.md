@@ -1,67 +1,48 @@
-# v6.8.8.5 "Intake": session 3 (NOT RELEASED)
+# v6.8.8.5 "Intake": session 4 in progress (NOT RELEASED)
 
-## Retest first: continue job_mx7mlc44_6mv6
+## Ty's steps: a fresh Gemini 4 Neon job
 
-Detail: [GATE_0_S3](docs/build-contract/v6.8.8.5/GATE_0_S3.md) "After Ty's retest". If a step fails, stop and send it.
+Detail: [GATE_0_S4](docs/build-contract/v6.8.8.5/GATE_0_S4.md). If a step fails, stop and send it. Never type a SHA. A "private-cloud call" is a call to Apple's Private Cloud Compute, which LocAI counts in `.locai/tai/pcc/usage.jsonl`.
 
-1. Pull `claude/trusting-bardeen-2ywdhk` in GitHub Desktop. Quit LocAI and start it again (`npm run dev`). No `npm install`: the package files did not change.
-2. Open `job_mx7mlc44_6mv6` in the Hub and press Continue once. If the header says "Renew the publishing grant" (the grant set at approval ended about 5:09 pm ET), press that and approve the macOS dialog instead; the job then continues by itself.
-3. Expected: no "no durable checkpoint fingerprint" refusal. Writer 1 continues from its notes, then writer 2, then a commit on top of the one already pushed, "Waiting on your CI Mac · run N", then the draft pull request. Cost so far $1.11 of the $5 limit; about $1 to $2 more.
-4. If it refuses or stops, export diagnostics (Hub > the job > Export diagnostics > Export safe diagnostics; it now carries each task's changed files and fingerprint) and send it.
+0. When run 47208138835 is green (the builder will say), pull `claude/trusting-bardeen-2ywdhk` in GitHub Desktop. Quit LocAI and start it again:
+   ```bash
+   npm run dev
+   ```
+   No `npm install`: the package files did not change. Paid $0; private-cloud calls 0.
 
-# Checkpoint 3
+1. Hub > Squad > New models > gemini-4-neon > "Integrate with the Hub" > Start. Look at the estimate before Go. Set the spend limit to $5 (one raise later carries the seat wallets with it). Go. Paid: estimate $1.5 to $3.5 (an estimate: the last Neon run spent $3.39 over 8 writer turns without finishing; turns cost $0.16 to $0.52). Private-cloud calls: 0 (the job runs on its own seats).
 
-## Ty's steps (Checkpoint 3)
+2. Expected new behaviour to look for:
+   - A writer's report ends with REMAINING (its own work) and FOR LATER (other tasks' work, checks it cannot run). The task finishes when only FOR LATER is left.
+   - A writer that changes nothing for two turns stops with "Accept what is written" first.
+   - At the turn limit the stop offers Accept / Hand the rest to ... / Send the rest to the Lead / more turns / Stop.
+   - "Show me" in the Needs-you popover goes to the task.
+   - A raised spend limit raises the seat's wallet too; no "Estimated $2.17" refusal.
 
-Detail: [GATE_C](docs/build-contract/v6.8.8.5/GATE_C.md). Gate C's CI run 47168451415 on `b062d48a` is green; the tip also holds Gate 0 and Gate U, both green. If a step fails, stop and send it. Never type a SHA.
+3. Pass or fail: send the pull request link before merging, and export diagnostics (Hub > the job > Export diagnostics > Export safe diagnostics, and the full one if you are willing: it now carries each turn's report).
 
-A "private-cloud call" below means Apple's Private Cloud Compute, which LocAI counts in `.locai/tai/pcc/usage.jsonl`. Marked "from code" is read from the code; "estimate" is not measured.
+4. If it fails again on a new cause: stop. The planner's parked option is then offered: a real-model dress rehearsal on the CI VM with a capped API key.
 
-1. Pull `claude/trusting-bardeen-2ywdhk` in GitHub Desktop. Quit LocAI and start it again. No `npm install`: `package.json` and `package-lock.json` did not change. $0.
+Session 3's Checkpoint 3 steps (TIA gathers facts, voice start, the two-model job) stay valid: [GATE_C](docs/build-contract/v6.8.8.5/GATE_C.md).
 
-2. TIA gathers gemini-4-neon's facts. Hub > Squad > New models > gemini-4-neon > "Ask TIA to gather the facts". She looks up every fact except one you entered or confirmed yourself, which she keeps as it is; the list below is what she finds for the ones she looks up.
-   - You should see: a working line on the card ("Searching for…", then "Reading…" with the page), then the facts: input Text, Image, Video, Audio, PDF; output Text; context 1048576; longest reply 65536; levels low, medium, high, xhigh; default high; temperature ignored in range; function calling yes; structured output yes.
-   - Prices $3.00 input, $15.00 output, $0.15 cached are offered to you with their page and wait for you to confirm; none is filled in for you.
-   - Six facts stay unknown, each with its reason: thinking, hosted tools, call restrictions, tool prices, aliases, retirement. If any other fact says "no page loaded" or has no reason, stop and send it.
-   - Cost: web searches and page reads $0, paid cost $0. Private-cloud calls: 0 (from code: each lookup is one typed question to Apple's on-device model, `appleAsk` in `src/utils/tai/analyst/live.ts` through `senses appleModel decide`; that path never reaches Private Cloud Compute, whose calls come only from `scripts/locai-pcc-service.mjs` and are logged only there). On-device asks: at most 18, one per fact with passages (from code: `preparePacket` in `src/utils/tai/analyst/packet.ts`, `asked` counts them). Searches: five, one per group (a group that loaded no page is read once more).
-   - Then confirm each price and mark gemini-4-neon ready (needed for step 3).
+## The old job (job_mx7mlc44_6mv6)
 
-3. A job started by voice. After step 2, with gemini-4-neon confirmed and marked ready, say aloud to TIA: "Integrate gemini-4-neon with the Hub." If it is not ready she says what is left and starts nothing.
-   - Check: one sentence starts one job (not two, even if she re-reads the turn); the job's brief file, acceptance lines and repository match the card's "Integrate 1 with the Hub" (same brief, not only your spoken words).
-   - Open the job in the Hub; it shows its estimate before Go. Cost: estimate about $1.9 for a fresh Neon job at a $5 limit (from GATE_0_S3 and the Gate 0 steps below; job_mx7mlc44_6mv6 cost $1.07 per pass). Press Go only if you want the job to run; otherwise stop at the estimate, $0.
-   - Private-cloud calls: 0 for the start itself (from code: the routing decision is Apple's on-device model; a Hub action's reply is the Hub's own sentence from `taiHub.startFromWords`, said by `hybridBrain` without the deep seat, so nothing goes to Private Cloud Compute). Any other turn in the conversation goes to whichever deep seat you have set; if that is Private Cloud Compute, each such turn is one call.
-
-4. The two-model job. SESSION_3.md does not define it; this is my reading: the Gate B job that integrates two detected models in one job ([GATE_B](docs/build-contract/v6.8.8.5/GATE_B.md) step 4: Carbon and Hydrogen, or any two chat models not "Wired in"; "Integrate 2 with the Hub" > Start > Go). Skip it if you have run it.
-   - Cost: the Hub shows the estimate before Go. GATE_0_S3's range for two models is $1.9 to $3.9 for four to eight writer turns before repairs, and about $1.9 to $3.8 more for two repairs (estimates; GATE_B's older $10.86 estimate came before the Gate 0 rule that reads the cache). Set the spend limit to $5 or more as the Hub's estimate says. Private-cloud calls: 0 from the job's own code path (the job runs on its own models, not Apple's cloud); not measured.
-
-## Gate 0 retest
-
-The steps are in "Retest first" at the top (continue `job_mx7mlc44_6mv6`). If it cannot continue, run a fresh Gemini 4 Neon job at the $5 limit (Hub > Squad > New models > gemini-4-neon > Integrate with the Hub > Start > Go; estimate about $1.9). Then send the planner the pull request link before merging, and export the job's diagnostics. Detail: [GATE_0_S3](docs/build-contract/v6.8.8.5/GATE_0_S3.md).
-
-## New to look for (Gate 0)
-
-- The stop says what Continue does.
-- "Give it N more turns" on a task that reports work left.
-- "Waiting on your CI Mac · run N" in the header and the Crew tab.
-- "Renew the publishing grant".
-- Estimates closer to what jobs cost.
+It can go on. Press "Renew the publishing grant" (macOS dialog), then "Accept what is written" on task 1, then task 2 continues from its notes. About $1 to $2 more (estimate); $3.39 of $7 spent. Recommended: the fresh job instead.
 
 ## Status
 
-- Resume fingerprint fix (session 3, after Ty's retest): built `ea7f582a`; CI run 47184671511 green (sandbox-ci VALID, 10 probes pass, quick lane 355 of 355); nothing verified on Ty's Mac. Continue was refused because a writer's end-of-turn checkpoint erased the copy's fingerprint. [GATE_0_S3](docs/build-contract/v6.8.8.5/GATE_0_S3.md).
-- Gate 0 (session 3): pushed `46997b6c`; its CI run 47148307421 failed only on a full CI Mac disk (fixed in `e3260b4b`), then run 47150934677 failed 10 files on a real bug (the Web Lock was taken per lease, so a page refused itself; Node 24 on the CI Mac has Web Locks, this container's Node 22 does not), fixed in `ce79d42a` + `98e93559` and proved by focus runs 47158183143 and 47161713196 (12/12, typecheck clean; a focus run is not a gate's green); full run 47163028692 on `b3aec46b` green (364 of 364 quick-lane files, every probe). Nothing verified on Ty's Mac; the Web Lock has never run in Ty's Chrome before his retest. [GATE_0_S3](docs/build-contract/v6.8.8.5/GATE_0_S3.md).
-- Gate U (session 3): pushed `b01c9640`, CI green, run 47165912024; nothing verified on Ty's Mac. [GATE_U](docs/build-contract/v6.8.8.5/GATE_U.md).
-- Gate C (session 3): built `b062d48a`; CI run 47168451415 green (sandbox-ci VALID, 14 probes pass, quick lane 249 of 249); nothing verified on Ty's Mac. [GATE_C](docs/build-contract/v6.8.8.5/GATE_C.md).
-- Session 2 (Gates 0, R, B): CI green, run 47018737811 on `f9e61e91`. Session 1: all green. See [BUILD_STATE](BUILD_STATE.md).
+- Session 4 Gate 0: pushed `63298714`; CI run 47208138835 in progress; nothing verified on Ty's Mac. [GATE_0_S4](docs/build-contract/v6.8.8.5/GATE_0_S4.md).
+- Session 3 (Gates 0, U, C and the resume fingerprint fix): built and CI green; nothing verified on Ty's Mac. See [BUILD_STATE](BUILD_STATE.md).
 - v6.8.8.4 is merged to `main` at `bad3468c` and is the base.
 
 ## Questions for Ty
 
 Each has the builder's default. Q6 to Q9 from session 2 stand (detail in [GATE_B](docs/build-contract/v6.8.8.5/GATE_B.md)): keep one-passed-one-failed offering no draft; keep "unknown" blocking Mark ready; no default spend limit growth with models.
 
-- Q10. TIA speaks up about a new model under "Important". Default: yes, once per model.
-- Q11. The repair prompt does not filter a done model's failure lines. Default: leave for session 4.
-- Q12. A start TIA hears with no turn id is matched by its words: the same words twice within two minutes give back the first job, not a second. Default: keep.
+- Q10 to Q12 answered: Q10 yes; Q11 to be built in Gate M's push (not yet built); Q12 keep.
+- Q13. The Antigravity lane is not defined (PLAN.md has one bullet; the code has a `gemini-antigravity` execution environment never checked against a live account). Default: a readiness check against Ty's live account plus one Hub seat that can use it, no new spend path.
+- Q14. The outside audit is not in the repo; send it or say where. Default: check the discovery and registry claims found in the code and list them in Gate D's report.
+- Q15. Gate 0's idle stop is two turns with no change after a change (`IDLE_TURNS_STOP` = 2). Default: keep.
 
 ## Carried
 
@@ -71,10 +52,10 @@ Each has the builder's default. Q6 to Q9 from session 2 stand (detail in [GATE_B
 
 ## Continue here
 
-- Session 3 stops here, at Checkpoint 3.
+- Session 4 is in progress: Gate 0 pushed; next gates M, P, G, D, X (see [SESSION_4](docs/build-contract/v6.8.8.5/SESSION_4.md)).
 - Read `docs/HOUSE_RULES.md`, this file, then `docs/LocAI_CODEMAP.md` and `docs/build-contract/v6.8.8.5/PLAN.md`. v6.8.8.5's folder is `docs/build-contract/v6.8.8.5/`; PLAN.md is the plan. Never read `src/utils/hub.ts` or `HubWorkspace.tsx` whole.
 - Before each push (rule 20): `npx tsc -b`, `node scripts/preflight.mjs`, and the tests you wrote or edited. Never the quick lane in the container; the CI Mac is the lane.
 - Linux Swift trick: download a Swift 6.1 Linux toolchain into `/opt` to run the barge-in simulator (`LOCAI_SWIFTC`).
 - Ty pulls the branch in GitHub Desktop; never ask him to check out a commit. Probe commands use `$(git rev-parse HEAD)`, never a typed SHA.
-- Sonnet and Opus split (rule 18): Sonnet runs tests, writes test files and paperwork, reads CI; the builder writes code.
+- Sonnet and Opus split (rule 18): Sonnet runs tests, writes test files and paperwork, reads CI; the builder writes code. Never read `src/utils/hub.ts` whole.
 - Superseded gate reports and older build folders: https://github.com/tylerboor-gif/LocAI-Studio/tree/archive/build-contracts-to-v6.8.8.4/docs/build-contract
