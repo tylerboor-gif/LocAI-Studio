@@ -1,6 +1,6 @@
 # Gate 0 (session 4): a task that cannot finish has a way forward
 
-Code push: commit `63298714`, on `claude/trusting-bardeen-2ywdhk` (in-progress commits before it, all [skip ci]: `5075f4f7`, `2edeb9b8`, `e85fdee6`, `16c358c1`). CI: run 47208138835 on `63298714`, in progress; result filled in when it ends. Nothing here was tried on Ty's Mac. Kickoff: [SESSION_4](SESSION_4.md). Previous gate report: [GATE_0_S3](GATE_0_S3.md).
+Code push: commit `63298714`, on `claude/trusting-bardeen-2ywdhk` (in-progress commits before it, all [skip ci]: `5075f4f7`, `2edeb9b8`, `e85fdee6`, `16c358c1`). CI: run 47208138835 on `63298714` red (4 spend tests, below); fixed in `d4f1356b` + `3653b75b`; focus run 47212021699 green; the full run is on the tip after `e1eb665c` (see the end). Nothing here was tried on Ty's Mac. Kickoff: [SESSION_4](SESSION_4.md). Previous gate report: [GATE_0_S3](GATE_0_S3.md).
 
 ## The planner's homework was not done
 
@@ -107,4 +107,12 @@ Yes, with nothing built for it. On load, task 1 shows the turn stop. The grant e
 
 ## CI result
 
-Run 47208138835 on `63298714`: in progress; result filled in when it ends.
+Run 47208138835 on `63298714`: RED. Quick lane 354 of 358; every other check passed (typecheck, build, Swift tests 16/16, preflight 645, model integration 5/5). The four: `tests/surface-parity/moonshot-surface-integration.tsx` ("This request is estimated at $0.5072, but only $0.5000 remains under the $0.50 turn ceiling"), `tests/hub-execution/output-coverage.tsx`, `tests/provider-wire/hub-spend-authority.tsx` (the wire's bound must fit the wallet), `tests/provider-wire/economics-optimization-off.ts` ("the job really dispatched").
+
+Cause: Gate 0.4's bound was the bytes the Hub assembles. The provider's wire body is larger (its own structure, and JSON escaping), and the broker bounds THAT body; so the output allowance the Hub derived passed what the broker then refused, and the job did not send. No money moved: the broker refused before sending. Readable in the code before the push; the container did not show it because `hub-spend-authority.tsx` already failed here for another reason and the other three were not run.
+
+Fix `d4f1356b`: the Hub's bound is twice the assembled bytes plus 8,192 (escaping at most doubles a quote, backslash or newline byte). Job_mx7mlc44_6mv6's turn 8 still fits its $1.79 (the Gate 0 test e3a: the 88,015-character turn is not refused). Tests `3653b75b`: e3b's second raise is $8 (at $7 the larger bound did not fit turn 2); the protected `cost-aware-failover.ts` fixture is back to its original `.95` (unchanged, passes). In the container all seven pass, `hub-spend-authority.tsx` 4/4 (both its proofs now pass here too). Focus run 47212021699 on `e1eb665c` (the seven files): green.
+
+Gate M had been committed (`ad956e3d`, [skip ci]) after the fix; it is set aside by a revert (`e1eb665c`) so the full run holds Gate 0 only, and returns with its own tests and push.
+
+Full run: on the next push (this paperwork, the first commit after `e1eb665c` without [skip ci]); result filled in when it ends.

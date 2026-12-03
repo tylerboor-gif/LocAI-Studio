@@ -4,7 +4,7 @@
 
 Detail: [GATE_0_S4](docs/build-contract/v6.8.8.5/GATE_0_S4.md). If a step fails, stop and send it. Never type a SHA. A "private-cloud call" is a call to Apple's Private Cloud Compute, which LocAI counts in `.locai/tai/pcc/usage.jsonl`.
 
-0. When run 47208138835 is green (the builder will say), pull `claude/trusting-bardeen-2ywdhk` in GitHub Desktop. Quit LocAI and start it again:
+0. When Gate 0's full run is green (the builder will say; run 47208138835 was red and is fixed), pull `claude/trusting-bardeen-2ywdhk` in GitHub Desktop. Quit LocAI and start it again:
    ```bash
    npm run dev
    ```
@@ -31,7 +31,7 @@ It can go on. Press "Renew the publishing grant" (macOS dialog), then "Accept wh
 
 ## Status
 
-- Session 4 Gate 0: pushed `63298714`; CI run 47208138835 in progress; nothing verified on Ty's Mac. [GATE_0_S4](docs/build-contract/v6.8.8.5/GATE_0_S4.md).
+- Session 4 Gate 0: pushed `63298714`; run 47208138835 red (four spend tests: the Hub's bound was smaller than the broker's on the wire), fixed in `d4f1356b`; focus run 47212021699 green; full run on the tip in progress; nothing verified on Ty's Mac. [GATE_0_S4](docs/build-contract/v6.8.8.5/GATE_0_S4.md).
 - Session 3 (Gates 0, U, C and the resume fingerprint fix): built and CI green; nothing verified on Ty's Mac. See [BUILD_STATE](BUILD_STATE.md).
 - v6.8.8.4 is merged to `main` at `bad3468c` and is the base.
 
@@ -40,7 +40,7 @@ It can go on. Press "Renew the publishing grant" (macOS dialog), then "Accept wh
 Each has the builder's default. Q6 to Q9 from session 2 stand (detail in [GATE_B](docs/build-contract/v6.8.8.5/GATE_B.md)): keep one-passed-one-failed offering no draft; keep "unknown" blocking Mark ready; no default spend limit growth with models.
 
 - Q10 to Q12 answered: Q10 yes; Q11 to be built in Gate M's push (not yet built); Q12 keep.
-- Q13. The Antigravity lane is not defined (PLAN.md has one bullet; the code has a `gemini-antigravity` execution environment never checked against a live account). Default: a readiness check against Ty's live account plus one Hub seat that can use it, no new spend path.
+- Q13 answered (Ty, 12-03): Antigravity is an execution environment a Gemini seat can choose in the Hub, on Gemini's spend path (the seat's wallet and the job's limit). Builder's plan (Gate D): offer it on Gemini seats; it has no documented hard cost bound, so it asks for your unknown-cost approval before its first run (as other unpriced environments do) unless Google documents a cap; its two missing capabilities (a network allowlist LocAI sets, binary file input) are shown beside the choice; checked once against your live account before it is offered.
 - Q14. The outside audit is not in the repo; send it or say where. Default: check the discovery and registry claims found in the code and list them in Gate D's report.
 - Q15. Gate 0's idle stop is two turns with no change after a change (`IDLE_TURNS_STOP` = 2). Default: keep.
 
