@@ -484,12 +484,12 @@ try {
       await until2(id, 'the task was refused again', () => J(id).tasks[0].status === 'blocked' && J(id).tasks[0].blockerClass === 'spend-policy'); await settled(id);
       assert.equal(J(id).tasks[0].attempts ?? 0, attempts, `a run whose request the spend check refused sent nothing and takes its attempt back (attempts stay ${attempts})`);
       assert.deepEqual(r.prov.turnsOf(0), [1], 'still nothing sent');
-      /* $7: one press, no second visit to a seat wallet: the task goes on and turn 2 is sent */
-      const second = Hub.updateJobSpendCeiling(id, 7); assert.equal(second.ok, true);
-      assert.deepEqual(J(id).roles.map(x => x.ceilingUsd), [7, 7, 7, 7], 'the $5.1 wallets rise to $7 with it (a wallet is never lowered)');
+      /* $8 (the bound is now 2 x bytes + 8192, so turn 2 needs about $3.92 of room, over the $3.79 a $7 limit leaves): one press, no second visit to a seat wallet: the task goes on and turn 2 is sent */
+      const second = Hub.updateJobSpendCeiling(id, 8); assert.equal(second.ok, true);
+      assert.deepEqual(J(id).roles.map(x => x.ceilingUsd), [8, 8, 8, 8], 'the $5.1 wallets rise to $8 with it (a wallet is never lowered)');
       assert.deepEqual(second.clearedTaskIds, [refused.id]); assert.equal(r.commands.go(id).ok, true);
       await until2(id, 'turn 2 was sent', () => r.prov.seat(0).some(w => w.turn === 2) && J(id).tasks[0].status !== 'blocked');
-      assert.equal(Hub.updateJobSpendCeiling(id, 6).ok, true); assert.ok(J(id).roles.every(x => x.ceilingUsd === 7), 'a lower job limit does not lower a wallet');
+      assert.equal(Hub.updateJobSpendCeiling(id, 6).ok, true); assert.ok(J(id).roles.every(x => x.ceilingUsd === 8), 'a lower job limit does not lower a wallet');
     } finally { await r.cleanup(); }
   });
 
