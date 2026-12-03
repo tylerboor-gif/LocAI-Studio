@@ -18,7 +18,12 @@ export async function flushJobStopWrites():Promise<void>{await stopWrites;}
  *   · a page that runs a job holds a Web Lock for it (navigator.locks) for as long as the run lives, and the browser drops
  *     it when the page goes away. A lease whose time ran out is taken only when that lock is free: a live page, however
  *     hidden, keeps its job; a closed or reloaded one gives it up at once. Without Web Locks (Node, tests) time decides,
- *     as before. */
+ *     as before.
+ *   · the lock keeps OTHER pages out, and is the page's, not one lease's. Cause (sandbox CI run 47150934677, Node 24, which
+ *     has Web Locks): a lock per lease made a page refuse itself: its own next scheduler, or the owner's decision taken
+ *     while a finished run's release was still settling, asked for a lock the same page held and got nothing ("timed
+ *     out waiting for review settles"). Within one page the scheduler's own controllers keep one run per job and the
+ *     lease decides as before; the page lets the lock go when its last lease of the job is released. */
 const sameOwner=(current:JobLease|undefined,lease:JobLease):current is JobLease=>!!current&&current.owner===lease.owner&&current.epoch===lease.epoch&&current.purpose===lease.purpose&&!current.stopped;
 /** Used inside the SAME transaction as admission/dispatch, rather than a
  * check followed by a separate write that a new scheduler could race. */
@@ -49,7 +54,23 @@ function takeRunLock(jobId:string):Promise<{release:()=>void;held:boolean}|null>
   }).catch(()=>{if(!settled)resolve({release:()=>{},held:false});});
  });
 }
-const runLocks=new Map<string,()=>void>();
+/** The page's run lock per job, and the leases of this page it covers; asked for once while it is being asked. */
+const pageHolds=new Map<string,{release:()=>void;leases:Set<string>}>();
+const pendingHolds=new Map<string,Promise<{release:()=>void;held:boolean}|null>>();
+async function pageHold(jobId:string):Promise<{hold:{release:()=>void;leases:Set<string>};fresh:boolean}|null>{
+ const have=pageHolds.get(jobId);if(have)return {hold:have,fresh:false};
+ let asking=pendingHolds.get(jobId);
+ if(!asking){asking=takeRunLock(jobId);pendingHolds.set(jobId,asking);void asking.finally(()=>pendingHolds.delete(jobId));}
+ const lock=await asking;
+ if(!lock)return null;
+ const again=pageHolds.get(jobId);if(again)return {hold:again,fresh:false};
+ const hold={release:lock.release,leases:new Set<string>()};pageHolds.set(jobId,hold);return {hold,fresh:true};
+}
+function letGo(jobId:string,owner?:string):void{
+ const hold=pageHolds.get(jobId);if(!hold)return;
+ if(owner)hold.leases.delete(owner);
+ if(!hold.leases.size){pageHolds.delete(jobId);hold.release();}
+}
 const leases=new Map<string,JobLease>();
 const ttlMs=30000;
 export async function acquireJobLease(jobId:string,now=Date.now()):Promise<JobLease|undefined>{return acquireLease(jobId,now);}
@@ -57,21 +78,23 @@ export async function acquireOwnerFinalizationLease(jobId:string):Promise<JobLea
 async function acquireLease(jobId:string,now:number,purpose?:'owner-finalization'):Promise<JobLease|undefined>{
  await flushJobStopWrites();
  /* Gate 0.2: another live page runs this job (it holds the run lock): it keeps it, whatever its lease's time says. */
- const hold=await takeRunLock(jobId);
- if(!hold)return undefined;
+ const page=await pageHold(jobId);
+ if(!page)return undefined;
  let acquired:JobLease|undefined;
  try {
   await idbAtomicUpdate([key(jobId),jobStopKey(jobId)],values=>{
    if(values[jobStopKey(jobId)] && purpose !== 'owner-finalization')return {};
    const raw=values[key(jobId)];const prior=typeof raw==='string'?JSON.parse(raw) as JobLease:undefined;
-   /* An unexpired lease is its owner's. With the run lock held here, an expired one has no live page behind it. */
+   /* An unexpired lease is its owner's. With the run lock held by this page, an expired one has no other live page
+      behind it (this page's own run of the job is kept single by its controllers). */
    if(prior&&!prior.stopped&&prior.expiresAt>now)return {};
    acquired={jobId,owner:crypto.randomUUID(),epoch:(prior?.epoch??0)+1,expiresAt:now+ttlMs,purpose};
    return {[key(jobId)]:JSON.stringify(acquired)};
   });
- } catch(error){hold.release();throw error;}
- if(!acquired){hold.release();return undefined;}
- leases.set(jobId,acquired);runLocks.set(`${jobId}:${acquired.owner}`,hold.release);return acquired;
+ } catch(error){if(page.fresh)letGo(jobId);throw error;}
+ if(!acquired){if(page.fresh)letGo(jobId);return undefined;}
+ /* the stored lease is now this one: an earlier lease of this page for the job is superseded and no longer holds the lock */
+ page.hold.leases.clear();page.hold.leases.add(acquired.owner);leases.set(jobId,acquired);return acquired;
 }
 /** The owner's renewal. Late is not stale (Gate 0.2): it is refused only when the owner pressed Stop, or the job's lease was
  *  released or taken by another scheduler. */
@@ -91,7 +114,7 @@ export async function releaseJobLease(lease:JobLease):Promise<void>{
    return {[key(lease.jobId)]:JSON.stringify({...current,stopped:true,expiresAt:0})};
   });
  } finally {
-  const lock=`${lease.jobId}:${lease.owner}`;runLocks.get(lock)?.();runLocks.delete(lock);
+  letGo(lease.jobId,lease.owner);
   if(leases.get(lease.jobId)?.owner===lease.owner)leases.delete(lease.jobId);
  }
 }
