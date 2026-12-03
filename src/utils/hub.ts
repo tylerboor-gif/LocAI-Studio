@@ -3649,11 +3649,14 @@ async function runHubWorkerTurnInner(
   const requestFileTools=options.sourceBlind||options.noTools||consumesAudio&&role.provider==='gpt'?undefined:turn.tools([...(toolsForRole(job,role)??[]),...(selfCheck?[checkMyWorkSchema()]:[])]);
   // Reserve all assembled text and schema bytes, uncached, before allocating output.
   // Serialized keys/punctuation are included conservatively even where not billed.
-  /* v6.8.8.5 session 4 (Gate 0.4): the bound is the UTF-8 bytes of what is sent (a token is at least one byte), as the
-     broker's own bound has been since v6.8.2.1 (billingEnvelope.ts). It was 4 × characters: four tokens a character, so
-     job_mx7mlc44_6mv6's turn 8 (a first request of 24,845 tokens) was bounded at $2.17 of input and refused with $1.79
-     left, where its turns cost $0.16 to $0.52. The request is ASCII, so its bytes are its characters: a quarter of that. */
-  const inputTokenUpperBound=new TextEncoder().encode(JSON.stringify({system,messages:requestMessages,tools:requestFileTools,hostedTools:role.tools,model:role.model})).length+256;
+  /* v6.8.8.5 session 4 (Gate 0.4): the bound is from the UTF-8 bytes of what the Hub assembles (a token is at least one
+     byte), as the broker's own bound has been since v6.8.2.1 (billingEnvelope.ts). It was 4 × characters: four tokens a
+     character, so job_mx7mlc44_6mv6's turn 8 (a first request of 24,845 tokens) was bounded at $2.17 of input and refused
+     with $1.79 left, where its turns cost $0.16 to $0.52. The provider's wire body is larger than what is assembled here
+     (its own structure, and JSON escaping of quotes, backslashes and newlines, which at most doubles such a byte), and the
+     broker bounds THAT body: so twice the bytes plus 8,192 for structure. A bytes-only bound let this allowance pass what
+     the broker then refused on the wire (CI run 47208138835: four spend tests). The broker stays the authority. */
+  const inputTokenUpperBound=2*new TextEncoder().encode(JSON.stringify({system,messages:requestMessages,tools:requestFileTools,hostedTools:role.tools,model:role.model})).length+8192;
   /* v6.8.8.4 Gate C (C7): the call's class sets its output reservation (hubModelContract.ts OUTPUT_CAP_BY_CLASS), and a
      check-script or review turn asks for low effort: it writes a script or verdicts, not the work. */
   const taskClass:HubTaskClass=traceKind==='review'?'review':traceKind==='planning'?(/verif|script/i.test(String((options as {operation?:{stage?:string}}).operation?.stage??''))?'check-script':'planning'):job.codeJob?'code-edit':'generation';
