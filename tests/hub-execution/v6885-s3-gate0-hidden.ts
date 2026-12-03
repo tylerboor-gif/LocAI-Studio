@@ -22,7 +22,8 @@ import { type HubEngineDeps, jobActivity, ciWaitOf, ciWaitLine, abortWhy, OWNER_
 import { ensureProjectsLoaded, setProjects } from '../../src/utils/projectStore';
 import { agreeSheet, loadSheetFacts, openSheet } from '../../src/utils/hubBuild';
 import { missionState } from '../../src/components/MissionHeader';
-import { acquireJobLease, releaseJobLease, renewJobLease, validateJobLease, jobRunLockName, type JobLease } from '../../src/utils/hubOwnership';
+import { acquireJobLease, acquireOwnerFinalizationLease, currentJobLease, releaseJobLease, renewJobLease, validateJobLease, jobRunLockName, jobLeaseKey, type JobLease } from '../../src/utils/hubOwnership';
+import { idbAtomicUpdate } from '../../src/utils/idb';
 import { setSteadyClock } from '../../src/utils/steadyTimer';
 import { makeRunRoundtableSpeaker } from '../../src/utils/senders';
 import { connections } from '../support/fixtures';
@@ -149,9 +150,9 @@ try {
     } finally { Date.now = realNow; setSteadyClock(null); await r.cleanup(); }
   });
 
-  /* (ii) + (iii) the run lock and the lease, with a minimal in-memory navigator.locks */
-  await provesAsync({ claim: undefined as never, id: 'v6885.s3.g0.a_second_page_cannot_take_a_live_job_even_after_its_lease_time_ran_out_and_the_owners_late_renewal_succeeds',
-    evidence: ['production-behavior'], sourceRef: 'hubOwnership.acquireJobLease takeRunLock (navigator.locks.request(jobRunLockName, {ifAvailable})) + renewJobLease/validateJobLease sameOwner' }, async () => {
+  /* (ii) + (iii) the run lock and the lease, with a minimal in-memory navigator.locks. Another PAGE is a holder of the job's lock
+     outside this module; this page is the module under test. */
+  const lockWorld = () => {
     const held = new Map<string, number>(), requests: string[] = [];
     const locks = { request(name: string, options: { ifAvailable?: boolean }, cb: (lock: unknown) => Promise<void> | void): Promise<unknown> {
       requests.push(name);
@@ -161,38 +162,119 @@ try {
     } };
     const prev = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
     Object.defineProperty(globalThis, 'navigator', { value: { ...((globalThis as { navigator?: object }).navigator ?? {}), locks }, configurable: true, writable: true });
-    const leases: JobLease[] = [];
+    return {
+      held, requests, isHeld: (jobId: string) => held.has(jobRunLockName(jobId)), asked: (jobId: string) => requests.filter(n => n === jobRunLockName(jobId)).length,
+      /** ANOTHER page: holds the job's lock (a request whose callback never resolves) until `goAway()`. */
+      otherPage(jobId: string) {
+        let leave!: () => void; const pending = locks.request(jobRunLockName(jobId), {}, () => new Promise<void>(res => { leave = res; }));
+        return { goAway: async () => { leave(); await pending; } };
+      },
+      restore() { if (prev) Object.defineProperty(globalThis, 'navigator', prev); else delete (globalThis as { navigator?: object }).navigator; },
+    };
+  };
+  await provesAsync({ claim: undefined as never, id: 'v6885.s3.g0.a_second_page_cannot_take_a_live_job_even_after_its_lease_time_ran_out_and_the_owners_late_renewal_succeeds',
+    evidence: ['production-behavior'], sourceRef: 'hubOwnership.acquireJobLease pageHold/takeRunLock (navigator.locks.request(jobRunLockName, {ifAvailable})) + renewJobLease/validateJobLease sameOwner' }, async () => {
+    const world = lockWorld(); const leases: JobLease[] = [];
     try {
       const jobId = 'hidden-page-job', now = realNow();
-      const first = (await acquireJobLease(jobId, now))!; assert.ok(first); leases.push(first);
-      assert.deepEqual(requests, [jobRunLockName(jobId)], 'the run holds a Web Lock named for the job'); assert.ok(held.has(jobRunLockName(jobId)), 'and keeps it while it runs');
-      /* the lease's time ran out (the page was hidden for ten minutes), but its page is alive: a second page cannot take the job */
+      /* the old owner's lease, as another page left it in the shared store; that page is alive and holds the job's lock */
+      const old: JobLease = { jobId, owner: 'the-other-page-owner', epoch: 1, expiresAt: now + 30_000 };
+      await idbAtomicUpdate([jobLeaseKey(jobId)], () => ({ [jobLeaseKey(jobId)]: JSON.stringify(old) }));
+      const other = world.otherPage(jobId); assert.ok(world.isHeld(jobId), 'another page holds the job\'s lock');
+      /* its lease's time ran out (the page was hidden for ten minutes), but it is alive: this page cannot take the job */
       assert.equal(await acquireJobLease(jobId, now + 10 * 60_000), undefined, 'a second page gets nothing while the first holds the run lock');
       assert.equal(await acquireJobLease(jobId, now + 60 * 60_000), undefined, 'however long it has been');
+      assert.equal(world.asked(jobId), 3, 'the other page\'s hold and this page\'s two asks, each told it is taken');
       /* the owner's late renewal and a dispatch's validation are still the owner's */
-      await renewJobLease(first, now + 10 * 60_000);
-      const stored = JSON.stringify({ ...first, expiresAt: now + 30_000 });
-      assert.doesNotThrow(() => validateJobLease(stored, first, now + 10 * 60_000), 'a dispatch after the lease time is still the owner\'s');
-      assert.throws(() => validateJobLease(JSON.stringify({ ...first, stopped: true, expiresAt: 0 }), first, now), /ownership was released/);
-      assert.throws(() => validateJobLease(JSON.stringify({ ...first, owner: 'someone-else', epoch: first.epoch + 1 }), first, now), /another scheduler took this job \(epoch 2, this one held 1\)/);
-      assert.throws(() => validateJobLease(undefined as never, first, now), /Stale Hub execution owner/);
-      await renewJobLease(first, now + 20 * 60_000);   // and again, much later
-      /* (iii) the first page goes away (releases): the lock is free, the second takes the job and the first's renewal is refused in words */
-      await releaseJobLease(first); assert.ok(!held.has(jobRunLockName(jobId)), 'releasing frees the run lock');
-      const second = (await acquireJobLease(jobId, now + 20 * 60_000 + 1))!; assert.ok(second, 'the second page takes it once the first is gone'); leases.push(second);
-      assert.equal(second.epoch, first.epoch + 1);
-      await assert.rejects(() => renewJobLease(first, now + 20 * 60_000 + 2), /Stale Hub execution owner: .*another scheduler took this job \(epoch 2, this one held 1\)/);
-      await renewJobLease(second, now + 20 * 60_000 + 3);   // and the new owner is unaffected
-      await releaseJobLease(second);
-      /* without navigator.locks time decides, as before: an expired lease is taken (Node, tests) */
-      delete (globalThis as { navigator?: object }).navigator; Object.defineProperty(globalThis, 'navigator', { value: {}, configurable: true, writable: true });
-      const other = 'no-locks-job', a = (await acquireJobLease(other, now))!; leases.push(a);
-      assert.equal(await acquireJobLease(other, now + 10_000), undefined, 'an unexpired lease is its owner\'s');
-      const b = (await acquireJobLease(other, now + 40_000))!; assert.ok(b, 'without Web Locks, an expired lease is taken'); leases.push(b); assert.equal(b.epoch, a.epoch + 1);
+      await renewJobLease(old, now + 10 * 60_000);
+      const stored = JSON.stringify({ ...old, expiresAt: now + 30_000 });
+      assert.doesNotThrow(() => validateJobLease(stored, old, now + 10 * 60_000), 'a dispatch after the lease time is still the owner\'s');
+      assert.throws(() => validateJobLease(JSON.stringify({ ...old, stopped: true, expiresAt: 0 }), old, now), /ownership was released/);
+      assert.throws(() => validateJobLease(JSON.stringify({ ...old, owner: 'someone-else', epoch: old.epoch + 1 }), old, now), /another scheduler took this job \(epoch 2, this one held 1\)/);
+      assert.throws(() => validateJobLease(undefined as never, old, now), /Stale Hub execution owner/);
+      await renewJobLease(old, now + 20 * 60_000);   // and again, much later
+      /* (iii) that page goes away: the lock is free, this page takes the job and the old owner's renewal is refused in words */
+      await other.goAway(); assert.ok(!world.isHeld(jobId), 'the other page going away frees the run lock');
+      const mine = (await acquireJobLease(jobId, now + 21 * 60_000))!; assert.ok(mine, 'this page takes it once the other is gone'); leases.push(mine);
+      assert.equal(mine.epoch, old.epoch + 1); assert.ok(world.isHeld(jobId), 'and now this page holds the lock');
+      await assert.rejects(() => renewJobLease(old, now + 20 * 60_000 + 2), /Stale Hub execution owner: .*another scheduler took this job \(epoch 2, this one held 1\)/);
+      await renewJobLease(mine, now + 20 * 60_000 + 3);   // and the new owner is unaffected
     } finally {
       for (const l of leases) await releaseJobLease(l).catch(() => undefined);
-      if (prev) Object.defineProperty(globalThis, 'navigator', prev); else delete (globalThis as { navigator?: object }).navigator;
+      world.restore();
     }
+  });
+
+  await provesAsync({ claim: undefined as never, id: 'v6885.s3.g0.within_one_page_an_expired_lease_is_taken_by_the_same_page_and_the_lock_is_asked_for_once',
+    evidence: ['production-behavior'], sourceRef: 'hubOwnership.pageHold (pageHolds: the lock is the page\'s per job) + acquireLease (time decides within a page)' }, async () => {
+    const world = lockWorld(); const leases: JobLease[] = [];
+    try {
+      const jobId = 'one-page-expired', now = realNow();
+      const first = (await acquireJobLease(jobId, now))!; assert.ok(first); leases.push(first);
+      assert.equal(await acquireJobLease(jobId, now + 10_000), undefined, 'an unexpired lease is its owner\'s, even within the page');
+      const second = (await acquireJobLease(jobId, now + 10 * 60_000))!; assert.ok(second, 'time decides within one page: the expired lease is taken'); leases.push(second);
+      assert.equal(second.epoch, first.epoch + 1);
+      assert.equal(world.asked(jobId), 1, 'the page asked for the job\'s lock once (a lock per lease made it refuse itself)');
+      assert.ok(world.isHeld(jobId));
+      await assert.rejects(() => renewJobLease(first, now + 10 * 60_000 + 1), /another scheduler took this job \(epoch 2, this one held 1\)/);
+      assert.equal(currentJobLease(jobId)?.owner, second.owner);
+    } finally { for (const l of leases) await releaseJobLease(l).catch(() => undefined); world.restore(); }
+  });
+
+  await provesAsync({ claim: undefined as never, id: 'v6885.s3.g0.the_owner_finalization_lease_is_granted_in_the_page_that_holds_the_jobs_lock',
+    evidence: ['production-behavior'], sourceRef: 'hubOwnership.acquireOwnerFinalizationLease via acquireLease/pageHold' }, async () => {
+    const world = lockWorld(); const leases: JobLease[] = [];
+    try {
+      /* the run's lease ran out: the page still holds the lock, finalization is granted */
+      const expired = 'final-after-expiry', past = realNow() - 10 * 60_000;
+      const run = (await acquireJobLease(expired, past))!; assert.ok(run); leases.push(run);
+      const fin = (await acquireOwnerFinalizationLease(expired))!; assert.ok(fin, 'finalization is granted while the page holds the job\'s lock'); leases.push(fin);
+      assert.equal(fin.purpose, 'owner-finalization'); assert.equal(fin.epoch, run.epoch + 1); assert.equal(world.asked(expired), 1, 'no second ask of the lock');
+      assert.ok(world.isHeld(expired));
+      /* after the release has settled and the lock been let go, the page asks again and is granted */
+      const settled = 'final-after-release', run3 = (await acquireJobLease(settled, realNow()))!; await releaseJobLease(run3);
+      assert.ok(!world.isHeld(settled), 'the released run let the lock go');
+      const fin3 = (await acquireOwnerFinalizationLease(settled))!; assert.ok(fin3, 'finalization after a release is granted'); leases.push(fin3); assert.ok(world.isHeld(settled));
+    } finally { for (const l of leases) await releaseJobLease(l).catch(() => undefined); world.restore(); }
+  });
+
+  await provesAsync({ claim: undefined as never, id: 'v6885.s3.g0.a_run_leases_release_settling_does_not_let_go_of_the_lock_under_the_finalization_lease_taken_meanwhile',
+    evidence: ['production-behavior'], sourceRef: 'hubOwnership.acquireLease (page.hold after the idb write) vs releaseJobLease → letGo' }, async () => {
+    const world = lockWorld(); const leases: JobLease[] = [];
+    try {
+      /* the run's lease is released while the finalization is being taken (the owner's decision while a finished run's release settles) */
+      const settling = 'final-while-release-settles', t0 = realNow();
+      const run2 = (await acquireJobLease(settling, t0))!; assert.ok(run2);
+      const releasing = releaseJobLease(run2); const fin2 = await acquireOwnerFinalizationLease(settling); await releasing;
+      assert.ok(fin2, 'finalization is granted although the run\'s release is settling'); leases.push(fin2!);
+      assert.ok(world.isHeld(settling), 'and the run\'s release did not let go of the lock under the finalization lease');
+    } finally { for (const l of leases) await releaseJobLease(l).catch(() => undefined); world.restore(); }
+  });
+
+  await provesAsync({ claim: undefined as never, id: 'v6885.s3.g0.releasing_the_last_lease_of_a_job_lets_the_lock_go_and_releasing_a_superseded_one_does_not',
+    evidence: ['production-behavior'], sourceRef: 'hubOwnership.releaseJobLease → letGo (pageHolds leases set)' }, async () => {
+    const world = lockWorld(); const leases: JobLease[] = [];
+    try {
+      const jobId = 'release-last', now = realNow();
+      const first = (await acquireJobLease(jobId, now))!; const second = (await acquireJobLease(jobId, now + 10 * 60_000))!; assert.ok(first && second); leases.push(first, second);
+      await releaseJobLease(first); assert.ok(world.isHeld(jobId), 'releasing a superseded lease does not let the lock go');
+      assert.equal(await acquireJobLease(jobId, now + 10 * 60_000 + 1), undefined, 'the second lease is still live');
+      await releaseJobLease(second); assert.ok(!world.isHeld(jobId), 'releasing the last lease lets the lock go');
+      /* another page can now have it */
+      const other = world.otherPage(jobId); assert.ok(world.isHeld(jobId)); assert.equal(await acquireJobLease(jobId, now + 60 * 60_000), undefined); await other.goAway();
+      const again = (await acquireJobLease(jobId, now + 60 * 60_000 + 1))!; assert.ok(again); leases.push(again); assert.equal(again.epoch, second.epoch + 1);
+    } finally { for (const l of leases) await releaseJobLease(l).catch(() => undefined); world.restore(); }
+  });
+
+  await provesAsync({ claim: undefined as never, id: 'v6885.s3.g0.without_web_locks_time_decides_as_before',
+    evidence: ['production-behavior'], sourceRef: 'hubOwnership.takeRunLock (no navigator.locks → a no-op hold)' }, async () => {
+    const prev = Object.getOwnPropertyDescriptor(globalThis, 'navigator'); const leases: JobLease[] = [];
+    try {
+      Object.defineProperty(globalThis, 'navigator', { value: {}, configurable: true, writable: true });
+      const other = 'no-locks-job', now = realNow(), a = (await acquireJobLease(other, now))!; leases.push(a);
+      assert.equal(await acquireJobLease(other, now + 10_000), undefined, 'an unexpired lease is its owner\'s');
+      const b = (await acquireJobLease(other, now + 40_000))!; assert.ok(b, 'without Web Locks, an expired lease is taken'); leases.push(b); assert.equal(b.epoch, a.epoch + 1);
+    } finally { for (const l of leases) await releaseJobLease(l).catch(() => undefined); if (prev) Object.defineProperty(globalThis, 'navigator', prev); else delete (globalThis as { navigator?: object }).navigator; }
   });
 
   /* (iv) who asked for an abort is recorded: lease loss is not "stopped by owner"; the owner's Stop is */

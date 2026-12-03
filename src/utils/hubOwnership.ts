@@ -55,21 +55,23 @@ function takeRunLock(jobId:string):Promise<{release:()=>void;held:boolean}|null>
  });
 }
 /** The page's run lock per job, and the leases of this page it covers; asked for once while it is being asked. */
-const pageHolds=new Map<string,{release:()=>void;leases:Set<string>}>();
+/* `taking` counts this page's acquires of the job still in flight: the lock is never let go under one (a run's release
+   settling while the owner's decision takes its finalization lease must not leave that lease without the lock). */
+const pageHolds=new Map<string,{release:()=>void;leases:Set<string>;taking:number}>();
 const pendingHolds=new Map<string,Promise<{release:()=>void;held:boolean}|null>>();
-async function pageHold(jobId:string):Promise<{hold:{release:()=>void;leases:Set<string>};fresh:boolean}|null>{
- const have=pageHolds.get(jobId);if(have)return {hold:have,fresh:false};
+async function pageHold(jobId:string):Promise<{hold:{release:()=>void;leases:Set<string>;taking:number};fresh:boolean}|null>{
+ const have=pageHolds.get(jobId);if(have){have.taking++;return {hold:have,fresh:false};}
  let asking=pendingHolds.get(jobId);
  if(!asking){asking=takeRunLock(jobId);pendingHolds.set(jobId,asking);void asking.finally(()=>pendingHolds.delete(jobId));}
  const lock=await asking;
  if(!lock)return null;
- const again=pageHolds.get(jobId);if(again)return {hold:again,fresh:false};
- const hold={release:lock.release,leases:new Set<string>()};pageHolds.set(jobId,hold);return {hold,fresh:true};
+ const again=pageHolds.get(jobId);if(again){again.taking++;return {hold:again,fresh:false};}
+ const hold={release:lock.release,leases:new Set<string>(),taking:1};pageHolds.set(jobId,hold);return {hold,fresh:true};
 }
 function letGo(jobId:string,owner?:string):void{
  const hold=pageHolds.get(jobId);if(!hold)return;
  if(owner)hold.leases.delete(owner);
- if(!hold.leases.size){pageHolds.delete(jobId);hold.release();}
+ if(!hold.leases.size&&!hold.taking){pageHolds.delete(jobId);hold.release();}
 }
 const leases=new Map<string,JobLease>();
 const ttlMs=30000;
@@ -91,8 +93,9 @@ async function acquireLease(jobId:string,now:number,purpose?:'owner-finalization
    acquired={jobId,owner:crypto.randomUUID(),epoch:(prior?.epoch??0)+1,expiresAt:now+ttlMs,purpose};
    return {[key(jobId)]:JSON.stringify(acquired)};
   });
- } catch(error){if(page.fresh)letGo(jobId);throw error;}
- if(!acquired){if(page.fresh)letGo(jobId);return undefined;}
+ } catch(error){page.hold.taking--;letGo(jobId);throw error;}
+ page.hold.taking--;
+ if(!acquired){letGo(jobId);return undefined;}
  /* the stored lease is now this one: an earlier lease of this page for the job is superseded and no longer holds the lock */
  page.hold.leases.clear();page.hold.leases.add(acquired.owner);leases.set(jobId,acquired);return acquired;
 }
