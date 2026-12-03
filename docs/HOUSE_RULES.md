@@ -1,6 +1,6 @@
 # LocAI house rules
 
-These are the permanent rules every build inherits, starting with v6.8.6.4 (rule 14 added in v6.8.6.5, rule 15 in v6.8.7.1, rule 16 in v6.8.8, rules 17 and 18 in v6.8.8.2, rule 19 in v6.8.8.3, rule 20 in v6.8.8.4). Where an older build-contract document or build plan disagrees with this page, this page wins. A new build plan can add rules here; it cannot quietly drop one.
+These are the permanent rules every build inherits, starting with v6.8.6.4 (rule 14 added in v6.8.6.5, rule 15 in v6.8.7.1, rule 16 in v6.8.8, rules 17 and 18 in v6.8.8.2, rule 19 in v6.8.8.3, rule 20 in v6.8.8.4, rewritten in v6.8.8.5 session 2). Where an older build-contract document or build plan disagrees with this page, this page wins. A new build plan can add rules here; it cannot quietly drop one.
 
 1. **Nothing personal leaves the Mac without the owner's say-so.** That covers provider egress, GitHub posts and logs.
 2. **Actions with side effects need approval, and the approval is bound to the exact action shown.** If the action changes after approval, the approval no longer applies.
@@ -21,7 +21,7 @@ These are the permanent rules every build inherits, starting with v6.8.6.4 (rule
 17. **Every builder pushes at the end of each gate or batch.**
 18. **Sonnet subagents run tests, write test files and paperwork, and read CI; the builder writes code and reads back failures only.**
 19. **A build that deletes or replaces code deletes or rewrites the tests pinned to it in the same gate, and lists each in TEST_DISPOSITION.md.**
-20. **Before each push: typecheck with `npx tsc -b`, and run the quick lane's own computed list for the diff (`scripts/quick-lane.mjs --base <last green>`), not a hand-picked set.** A test pinned to code the gate replaced is found before the push, not by CI.
+20. **Testing (v6.8.8.5 session 2).** While coding: `npx tsc -b` and only the test files being written or changed. Before a push: `npx tsc -b`, `node scripts/preflight.mjs`, and the tests written or edited; the quick lane is not run in the container, the CI Mac is the lane. One code push per gate; paperwork after a green code tip goes up with `[skip ci]`, and "done" is the green run on the last code commit, named by SHA. A push made to learn something from the Mac runs nothing in the container beyond typecheck. A red run is read once and fixed from its output; no plain re-runs, and a failing test says why in its own message. No outer timeouts on a lane or a test run; a test's timeout is never raised to pass it. No test depends on today's date.
 
 ## How the rules are used
 

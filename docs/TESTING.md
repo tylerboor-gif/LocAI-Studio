@@ -44,16 +44,20 @@ npm run test:quick
 
 This plans against `origin/main` and runs the always-on tests plus the selected change-impact tests. `npm run test:quick:plan` only prints the plan. The sandbox Mac's `sandbox-ci` plans each push against the commit before it (the pushed "before"), so it covers what that push changed; it falls back to `origin/main` on a branch's first push or a force push. Ty's Mac and pull requests plan against `origin/main`.
 
-### Before a push: the pre-push rule (house rule 20, v6.8.8.4)
+### Before a push (house rule 20, rewritten in v6.8.8.5 session 2)
 
-Rule 20 is the builder's check before every push, in this order:
+While coding: `npx tsc -b` and only the test files being written or changed. Before a push:
 
 ```bash
 npx tsc -b
-node scripts/quick-lane.mjs --base <last green>
+node scripts/preflight.mjs
 ```
 
-`<last green>` is the last commit whose sandbox CI run was green (the branch's previous push, when that was green). The second command runs the quick lane's own computed list for the diff since that base: its own selection, not a hand-picked set of files. A test pinned to code the gate replaced is found here, before the push, not by CI. Never run the full selection in the container; the sandbox CI on the VM is the full check. Run only the touched tests between fixes; fix first.
+and the tests written or edited, each by path. The quick lane is not run in the container: sandbox CI on the VM is the lane. One code push per gate. A red run is read once and fixed from its output (no plain re-runs). For a Mac-only failure, use a focus run (below), not a full lane.
+
+### Focus run (v6.8.8.5 session 2)
+
+`sandbox-ci.yml` dispatched by hand with the `focus` input (test file paths, space- or comma-separated) runs typecheck and those files only. Its receipt is marked `FOCUS RUN`, its probe stage is `sandbox-focus`, and it is never a gate's green or a job's CI evidence (the Hub reads only `push` runs of the `sandbox-ci` stage).
 
 ### Before a push: the pre-push verdict (Ty's option A, v6.8.8)
 
