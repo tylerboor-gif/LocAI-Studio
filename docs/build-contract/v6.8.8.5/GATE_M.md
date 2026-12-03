@@ -113,5 +113,5 @@ Antigravity, as the audits say it. Known issues #26: "Antigravity is not a remot
 
 Run 47216073580 on `c7ee7c36`: RED on one file of 320. `tests/hub-execution/v6885-gate-b-wire-fields.ts`, proof `v6885.b5.a_sent_field_that_is_not_known_blocks_ready_and_stage_3_until_it_is_filled_in`, used Gemini 4 Hydrogen as a model whose essentials are known but which is not wired in. Gate M closed Hydrogen's last gaps, so it is wired in (stage 4), and the proof's model no longer fit. Rule 19: the proof now uses a made-up Gemini id with no record, every assertion kept (`d92a0de1`, listed in TEST_DISPOSITION). Every other check passed (sandbox-ci VALID; Swift 16 of 16; model integration 4 files, including the records' request-shape tests). Focus run 47218689374 on `d92a0de1` (the four affected files): green.
 
-Full run: on the next push (this paperwork); result filled in when it ends.
+Full run 47218995995 on `2095af69`: GREEN. sandbox-ci VALID, 10 probes pass, quick lane 321 of 321, Swift 16 of 16, model integration 4 files (the records' request-shape tests among them). Nothing verified on Ty's Mac.
 

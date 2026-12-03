@@ -4,13 +4,13 @@
 
 Detail: [GATE_0_S4](docs/build-contract/v6.8.8.5/GATE_0_S4.md). If a step fails, stop and send it. Never type a SHA. A "private-cloud call" is a call to Apple's Private Cloud Compute, which LocAI counts in `.locai/tai/pcc/usage.jsonl`.
 
-0. Gate 0's full run 47212924038 is green (run 47208138835 was red and is fixed). When the builder says Gate M is green too (its job is told to write one record, so it is cheaper), or now if you prefer Gate 0 alone, pull `claude/trusting-bardeen-2ywdhk` in GitHub Desktop. Quit LocAI and start it again:
+0. Gate 0 (run 47212924038) and Gate M (run 47218995995) are green. Pull now: the Neon job is told to write Gemini 4 Neon once, as one record in `src/data/geminiArgonContract.ts`, plus its request-shape test, pull `claude/trusting-bardeen-2ywdhk` in GitHub Desktop. Quit LocAI and start it again:
    ```bash
    npm run dev
    ```
    No `npm install`: the package files did not change. Paid $0; private-cloud calls 0.
 
-1. Hub > Squad > New models > gemini-4-neon > "Integrate with the Hub" > Start. Look at the estimate before Go. Set the spend limit to $5 (one raise later carries the seat wallets with it). Go. Paid: estimate $1.5 to $3.5 (an estimate: the last Neon run spent $3.39 over 8 writer turns without finishing; turns cost $0.16 to $0.52). Private-cloud calls: 0 (the job runs on its own seats).
+1. Hub > Squad > New models > gemini-4-neon > "Integrate with the Hub" > Start. Look at the estimate before Go. Set the spend limit to $5 (one raise later carries the seat wallets with it). Go. Paid: estimate $1 to $3 (an estimate: the last Neon run spent $3.39 over 8 writer turns without finishing, writing 11 files; this one writes one record and a test; turns cost $0.16 to $0.52). Private-cloud calls: 0 (the job runs on its own seats).
 
 2. Expected new behaviour to look for:
    - A writer's report ends with REMAINING (its own work) and FOR LATER (other tasks' work, checks it cannot run). The task finishes when only FOR LATER is left.
@@ -32,7 +32,7 @@ It can go on. Press "Renew the publishing grant" (macOS dialog), then "Accept wh
 ## Status
 
 - Session 4 Gate 0: pushed `63298714`; run 47208138835 red (four spend tests: the Hub's bound was smaller than the broker's on the wire), fixed in `d4f1356b`; focus run 47212021699 green; full run 47212924038 on `a25272cf` green (358 of 358); nothing verified on Ty's Mac. [GATE_0_S4](docs/build-contract/v6.8.8.5/GATE_0_S4.md).
-- Session 4 Gate M (one record per model; Q11 built): pushed `c7ee7c36`; run 47216073580 red on one test (`v6885-gate-b-wire-fields.ts` used Hydrogen as a model not wired in; Gate M wired it), rewritten under rule 19 in `d92a0de1`; focus run 47218689374 green; full run in progress; nothing verified on Ty's Mac. [GATE_M](docs/build-contract/v6.8.8.5/GATE_M.md).
+- Session 4 Gate M (one record per model; Q11 built): pushed `c7ee7c36`; run 47216073580 red on one test (`v6885-gate-b-wire-fields.ts` used Hydrogen as a model not wired in; Gate M wired it), rewritten under rule 19 in `d92a0de1`; focus run 47218689374 green; full run 47218995995 on `2095af69` green (321 of 321); nothing verified on Ty's Mac. [GATE_M](docs/build-contract/v6.8.8.5/GATE_M.md).
 - Session 3 (Gates 0, U, C and the resume fingerprint fix): built and CI green; nothing verified on Ty's Mac. See [BUILD_STATE](BUILD_STATE.md).
 - v6.8.8.4 is merged to `main` at `bad3468c` and is the base.
 
