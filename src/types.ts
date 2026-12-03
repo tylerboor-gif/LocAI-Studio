@@ -1,3 +1,4 @@
+import { exactContractFor, contractsMissingFrom } from './data/exactModelContracts';
 /** Single source of truth for the version shown anywhere in the UI or written
  *  into exported file metadata. It was hardcoded in four places and drifted;
  *  bump it HERE and nowhere else. */
@@ -292,7 +293,12 @@ export interface ChatModelInfo {
   cachedInputPricePerM?: number;
 }
 
-export const CHAT_MODELS: ChatModelInfo[] = [
+/** v6.8.8.5 session 4 (Gate M): a model's prices from its record. */
+const recordPrices = (id: string): Pick<ChatModelInfo, 'inputPricePerM' | 'outputPricePerM' | 'cachedInputPricePerM'> => {
+  const c = exactContractFor('xai', id)!;
+  return { inputPricePerM: c.pricing.input, outputPricePerM: c.pricing.output, ...(c.pricing.cachedInput != null ? { cachedInputPricePerM: c.pricing.cachedInput } : {}) };
+};
+const HAND_CHAT_MODELS: ChatModelInfo[] = [
   {
     // v4.3.2. Verified against xAI's own model page — note the DOT. The pattern
     // from other providers would suggest 'grok-4-6'; that guess would have been
@@ -303,9 +309,8 @@ export const CHAT_MODELS: ChatModelInfo[] = [
     badge: '',
     supportsVision: true,
     supportsReasoningEffort: true,
-    inputPricePerM: 2.00,
-    outputPricePerM: 6.00,
-    cachedInputPricePerM: 0.50,
+    /* v6.8.8.5 session 4 (Gate M): the prices are the record's (exactModelContracts.ts), the same $2/$6/$0.50. */
+    ...recordPrices('grok-4.7'),
   },
   {
     // v4.3.2. Verified against xAI's own model page — note the DOT. The pattern
@@ -360,6 +365,11 @@ export const CHAT_MODELS: ChatModelInfo[] = [
     inputPricePerM: 1.00,
     outputPricePerM: 2.00,
   },
+];
+/** Gate M: a record not on the hand list is listed from it. */
+export const CHAT_MODELS: ChatModelInfo[] = [
+  ...HAND_CHAT_MODELS,
+  ...contractsMissingFrom('xai', HAND_CHAT_MODELS.map(m => m.id)).map((c): ChatModelInfo => ({ id: c.model, label: c.label, description: c.blurb ?? c.label, supportsVision: c.input.includes('image'), supportsReasoningEffort: c.efforts.length > 0, ...recordPrices(c.model) })),
 ];
 
 // System prompt presets (chip row in ChatConfigPanel)

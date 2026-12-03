@@ -13,6 +13,7 @@ import type { ProviderConnection } from './providerConnections';
 import { toolsFor } from './toolCapabilities';
 import type { ProviderKey } from '../types';
 import { exactContractFor } from '../data/exactModelContracts';
+import { geminiExact } from '../data/geminiArgonContract';
 
 export type ContractSurface = 'interact' | 'projects' | 'roundtable' | 'hub' | 'squad' | 'compare';
 export type OutputCapMode = 'required' | 'optional' | 'provider-managed' | 'unsupported';
@@ -39,7 +40,8 @@ export function reasoningWithinCap(provider: string, model?: string, endpoint?: 
   // content ≤ max_tokens; the Chat API reference names max_tokens a deprecated alias of max_completion_tokens (sent since v6.8.2.2).
   // 2026-10-09 targeted first-party verification: DeepSeek Responses explicitly includes reasoning; Google Interactions hard cutoff includes thought tokens.
   if(p==='deepseek' && ['deepseek-flash','deepseek-v4-pro'].includes(model ?? '') && /\/responses$/.test(endpoint ?? '')) return 'documented';
-  if(p==='gemini' && (/^gemini-4-(argon|carbon|hydrogen)$/.test(model ?? '') || /^gemini-(?:3(?:\.|-)|2\.5-)/.test(model ?? '')) && /\/interactions(?:\?|$)/.test(endpoint ?? '')) return 'documented';
+  /* v6.8.8.5 session 4 (Gate M): a Gemini model with a record takes Google's Interactions rule (was a list of three ids). */
+  if(p==='gemini' && (!!geminiExact(model) || /^gemini-(?:3(?:\.|-)|2\.5-)/.test(model ?? '')) && /\/interactions(?:\?|$)/.test(endpoint ?? '')) return 'documented';
   return p === 'openai' || p === 'anthropic' || p === 'kimi' ? 'documented' : 'unverified';
 }
 
@@ -56,7 +58,9 @@ export function outputCapFor(provider: Provider, model: string): OutputCapPolicy
   if (provider === 'gemini') {
     /* v6.7 — 65,536 is the documented max output for every current Gemini chat model (3.8 Flash: "64k",
        65,536 on 3.5 Flash-Lite / 2.5). One number here replaces the `max={65536}` the Gemini rail carried. */
-    return { mode: 'optional', wireName: 'maxOutputTokens', min: 256, max: 65_536, nativeDefault: 'omit' };
+    /* v6.8.8.5 session 4 (Gate M): a model with a record is capped at its own synchronous output (Hydrogen 64,000, not
+       65,536). */
+    return { mode: 'optional', wireName: 'maxOutputTokens', min: 256, max: geminiExact(id)?.synchronousOutput ?? 65_536, nativeDefault: 'omit' };
   }
   /* v6.8.2.2 Lane C — Kimi Chat Completions (platform.kimi.ai/docs/api/chat.md, retrieved 2026-10-09): `max_tokens` is
      DEPRECATED ("please refer to max_completion_tokens"); `max_completion_tokens` is the current cap (K3 default 131,072,

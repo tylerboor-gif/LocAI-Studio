@@ -23,8 +23,11 @@ export interface PriceChange {
   note?: string;
 }
 
+import { GEMINI_EXACT_CONTRACTS } from './geminiArgonContract';
+import { EXACT_MODEL_CONTRACTS } from './exactModelContracts';
+
 const OPENAI_PRICING_PAGE = 'https://developers.openai.com/api/docs/pricing';
-export const PRICE_CHANGES: readonly PriceChange[] = [
+const HAND_CHANGES: readonly PriceChange[] = [
   /* v6.6.6.4 live refresh, 2026-09-22. gpt-5.3-codex is offered on the Code
      tab but had no row in openai.ts, so every estimate and settlement for it
      was Unknown. The first-party page lists it under Specialized models. */
@@ -76,6 +79,35 @@ export const PRICE_CHANGES: readonly PriceChange[] = [
 ];
 
 /** The rate a table held for a model at a moment in time — for re-pricing history honestly. */
+/** v6.8.8.5 session 4 (Gate M): a record's dated rates the hand log does not hold become log rows, from the record. The log
+ *  stays append-only: rows are only ever added (a new record, or a new period in one), never rewritten. */
+function recordRows(): PriceChange[] {
+  const out: PriceChange[] = [];
+  for (const c of GEMINI_EXACT_CONTRACTS) {
+    if (!c.pricing) continue;
+    let prior: { input?: number; output?: number; cache?: number } = {};
+    for (const period of c.pricing.periods) {
+      const on = period.from ?? c.verifiedOn;
+      for (const [field, key] of [['input', 'input'], ['output', 'output'], ['cached-input', 'cache']] as const) {
+        const to = period.rates[key];
+        if (HAND_CHANGES.some(h => h.provider === 'gemini' && h.model === c.id && h.field === field && h.changedOn === on)) continue;
+        out.push({ provider: 'gemini', model: c.id, field, from: prior[key] ?? null, to, changedOn: on, source: c.pricing.source, table: 'geminiArgonContract.ts (the model record)', note: 'Written from the model record.' });
+      }
+      prior = { input: period.rates.input, output: period.rates.output, cache: period.rates.cache };
+    }
+  }
+  /* The other records (exactModelContracts.ts): a rate the log has no row for at all gets one, as of the record's date. */
+  const logName = (p: string) => (p === 'openai' ? 'gpt' : p);
+  for (const c of EXACT_MODEL_CONTRACTS) {
+    for (const [field, to] of [['input', c.pricing.input], ['output', c.pricing.output], ['cached-input', c.pricing.cachedInput]] as const) {
+      if (to == null || HAND_CHANGES.some(h => h.provider === logName(c.provider) && h.model === c.model && h.field === field)) continue;
+      out.push({ provider: logName(c.provider), model: c.model, field, from: null, to, changedOn: c.verifiedOn, source: c.sources[0] ?? '', table: 'exactModelContracts.ts (the model record)', note: 'Written from the model record.' });
+    }
+  }
+  return out;
+}
+export const PRICE_CHANGES: readonly PriceChange[] = [...HAND_CHANGES, ...recordRows()];
+
 export function rateAsOf(provider: string, model: string, field: PriceChange['field'], currentRate: number | null, at: string): number | null {
   const later = PRICE_CHANGES.filter(c => c.provider === provider && c.model === model && c.field === field && c.changedOn > at)
     .sort((a, b) => a.changedOn.localeCompare(b.changedOn));

@@ -238,6 +238,17 @@ export function ciRepairEvidence(rec: CodeChangeRecord, failures: import('./hubC
   /* v6.8.8.5 session 2 (Gate B, B2): a repair redoes only the models still open; a model that is done is not read or written again. */
   const done = models.filter(m => m.state === 'wired'), open = models.filter(m => m.state === 'open');
   const scope = models.length > 1 ? `MODELS IN THIS JOB. Still open (work only on these): ${open.map(m => `${m.model} (${m.why})`).join('; ') || 'none'}.${done.length ? ` Done (do not read or write their files again): ${done.map(m => m.model).join(', ')}.` : ''}` : '';
+  /* v6.8.8.5 session 4 (Q11, Ty: build it): a failure line that names only a model that is done is not sent. Before, a done
+     model's failing line still reached the prompt, which then said not to touch that model's files. A line naming an open
+     model, or no model, stays; a check left with no line goes; a file only those lines named is not shown. */
+  const mentions = (line: string, ms: readonly { model: string }[]) => ms.some(m => line.includes(m.model));
+  const dropped: string[] = [];
+  if (done.length) {
+    failures = { ...failures, failed: failures.failed.map(c => {
+      const lines = c.lines.filter(l => { const out = mentions(l, done) && !mentions(l, open); if (out) dropped.push(l); return !out; });
+      return { ...c, lines, files: lines.length === c.lines.length ? c.files : c.files.filter(f => lines.some(l => l.includes(f))) };
+    }).filter(c => c.lines.length) };
+  }
   const named = new Set(failures.failed.flatMap(c => c.files));
   const files = diffByFile(rec.diffText ?? '');
   const shown = files.filter(f => named.has(f.path));
@@ -250,6 +261,7 @@ export function ciRepairEvidence(rec: CodeChangeRecord, failures: import('./hubC
     `Repairs so far: ${rec.repairs}.`,
     text(failures),
     scope,
+    dropped.length ? `Not shown: ${dropped.length} failure line${dropped.length === 1 ? '' : 's'} about models that are done.` : '',
     'Change what these lines name, and nothing else the failures do not require. No check runs in this copy: when you finish, LocAI pushes the change and CI on that push is the check.',
     shown.length ? `THE CHANGE TO THE FILES THE FAILURES NAME (against the base snapshot):\n\`\`\`diff\n${blocks.join('\n')}\n\`\`\`` : named.size ? `The failing checks name ${[...named].join(', ')}, which this change does not touch. Read them with workspace_read.` : '',
     others.length ? `Other files this change touches (not named by a failing check; read one only if the fix needs it): ${others.join(', ')}.` : '',
