@@ -27,7 +27,7 @@ import { executionEnvironmentSpec } from './executionEnvironment';
 import { loadPack, packCountLine, type Pack, type PackView } from './hubPacks';
 import { registryKeyFor } from './providerNames';
 import { defaultTextModel } from './modelDefaults';
-import { CI_LANE, CI_LANE_LABEL, ciRunLine, ciVerdict, noChangeTask, requiredChecksFor, type CiRun, type CiVerdict } from './hubCiLane';
+import { CI_LANE, CI_LANE_LABEL, ciRunLine, ciVerdict, noChangeTask, publishingEnded, requiredChecksFor, type CiRun, type CiVerdict } from './hubCiLane';
 
 export type { BuildTicketRef, BuildSheet, BuildReceipt, BuildEventKind, BuildEvent, HubBuildRecord } from './hubBuildThread';
 import type { BuildSheet, BuildReceipt, BuildEventKind, BuildEvent, HubBuildRecord } from './hubBuildThread';
@@ -575,6 +575,9 @@ export async function recoverBuild(jobId: string): Promise<BuildRecovery> {
   if (grant === 'different') return { grant, pushed: null, next: 'sheet', line: 'The publisher holds a grant for this job with different terms. Read the sheet again.' };
   if (grant === 'none') return none();
   const a = rec.authorization, pushed = rec.head && rec.head !== a.baseSHA ? rec.head : null;
+  /* v6.8.8.5 session 2 (Gate R, R5): a pushed job whose grant has ended says so on reopening, and nothing is rechecked. */
+  const ended = publishingEnded(jobOf(jobId)!);
+  if (ended) return { grant, pushed, next: 'none', line: ended };
   if (!pushed || jobOf(jobId)?.codeJob?.lane !== CI_LANE) return { grant, pushed, next: 'none', line: pushed ? `The publisher pushed ${pushed.slice(0, 10)} to ${a.branch}.` : 'Nothing has been pushed yet.' };
   /* The CI run for exactly the pushed commit: recorded when it has finished, like any other. */
   let verdict: CiVerdict | undefined;

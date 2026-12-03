@@ -1,5 +1,6 @@
 import { openHubTurn, askOwnerOffer } from './hubThread';
 import { noChangeTask } from './hubCiLane';
+import { priorRepairCostUsd } from './hubRepairLimit';
 import { jobLimits, ENGINE_ROUND_MARGIN, TurnBudget, judgeTurn, carryText, storedCarry, turnEndOf, turnEndWords, TaskTurnsSpentError, setLimit, seatBudgetText, plannerLimitsText, taskFit, taskToolPlan, taskInputChars, type TurnCarry } from './hubJobLimits';
 import { briefPromptBlock, mayAskQuestions, readLeadQuestions, recordLeadQuestions, readBriefCoverage, briefLines } from './hubBrief';
 import { leadSheet, checkWriterSheet, hostSheet, readHostAbilities, manifestTextForAbilities, usesHost } from './hubCapabilitySheet';
@@ -28,7 +29,7 @@ import { failoverReservation } from './failoverCost';
 import { budgetSnapshot, flushBudgetWrites } from './inferenceBroker';
 import {hydrateBudgets,subscribeBudgets,recoverOwnedBudgetRequests,recoverBudgetRequests,scopedEconomicRequests,scopedEconomicKnown} from './durableBudget';
 import { containedExecutionCopies,containedAcceptanceSnapshot } from './containedExecution';
-import { isCiLaneJob, ciVerifyCodeChange, CI_NO_CHANGE, noChangeLine, ciRunLine, ciVerdict, ciCoverage, diffReviewer, writerThatRan, type CiRun } from './hubCiLane';
+import { isCiLaneJob, publishingEnded, ciVerifyCodeChange, CI_NO_CHANGE, noChangeLine, ciRunLine, ciVerdict, ciCoverage, ciFailures, ciFailureText, diffReviewer, writerThatRan, type CiRun } from './hubCiLane';
 import { isRemoteLaneJob, remoteExecutionCopies, remoteLaneProblem, isRemoteLaneEnvironment, REMOTE_LANE_ENVIRONMENTS, type RemoteLaneEnvironment, type RemoteExecutionCopies } from './remoteCodeJob';
 import { healRemoteEnroll, healRemoteStatus } from './healClient';
 import { writerMayStart } from './hubWriterLock';
@@ -206,6 +207,8 @@ export interface PendingMemoryApproval {
 export interface HubTask {
   /** v6.8.8.5 Gate A (A4): each writer turn of a code job, as it ran (hubJobWorkspace.ts WriterTurnRecord); newest last. */
   writerTurns?: import('./hubJobWorkspace').WriterTurnRecord[];
+  /** v6.8.8.5 session 2 (Gate R, R4): each turn of any seat on this task: the tools it was offered and the tools it used. */
+  turnTools?: Array<{ at: number; roleId: string; model: string; kind: string; offered: string[]; used: string[]; ok: boolean }>;
   /** v6.8.8.5 Gate L (L3): what this task's earlier turns kept (notes, calls, results), so a new turn continues from it. */
   turnCarry?: import('./hubJobLimits').TurnCarry;
   /** v6.8.8.5 Gate L: the turn this task is on (1-based), against the job's turns per task. */
@@ -1926,11 +1929,15 @@ export function jobEstimateDetail(job: HubJob): JobEstimateDetail {
       audioInputSeconds: t.requiresAudio && job.settings.audioSource ? Math.max(0, job.settings.audioSource.endSeconds - job.settings.audioSource.startSeconds) : undefined,
       empirical: observedTaskCostRange(role.provider, role.model, {taskClass:role.kind,operation:isRepairHelper(t)?'artifact-repair':'worker'}),
     });
+    /* v6.8.8.5 session 2 (Gate R, R2): a repair still to run is estimated from what this job's earlier repairs cost (its brief
+       carries the diff, which the general estimate counted as files to read: $4.03 became $12.18 on Ty's Mac). */
+    const prior = isRepairHelper(t) && t.status === 'todo' ? priorRepairCostUsd(job.tasks) : undefined;
+    const eFinal: typeof e = prior != null && (e.kind === 'exact-estimate' || e.kind === 'partial-estimate') ? { kind: 'exact-estimate', estimatedUsd: prior, rate: e.rate, usage: e.usage, provenance: [...e.provenance, "the mean cost of this job's earlier repairs"] } : e;
     if(taskNeedsExecution(job,t)) incompleteTasks.push({taskId:t.id,title:t.title,components:['execution runtime / hosted tools (provider limits are best effort)']});
     else if(Object.entries(role.tools ?? {}).some(([id,enabled])=>enabled===true && id!=='memory')) incompleteTasks.push({taskId:t.id,title:t.title,components:['hosted tool usage']});
-    byTask[t.id] = e;
-    if (e.kind === 'exact-estimate') { knownUsd += e.estimatedUsd; if (e.empirical) empiricalTasks++; }
-    else if (e.kind === 'partial-estimate') { knownUsd += e.knownUsd; incompleteTasks.push({ taskId: t.id, title: t.title, components: e.unknownComponents }); }
+    byTask[t.id] = eFinal;
+    if (eFinal.kind === 'exact-estimate') { knownUsd += eFinal.estimatedUsd; if (eFinal.empirical) empiricalTasks++; }
+    else if (eFinal.kind === 'partial-estimate') { knownUsd += eFinal.knownUsd; incompleteTasks.push({ taskId: t.id, title: t.title, components: eFinal.unknownComponents }); }
     else unknownRateTasks.push({ taskId: t.id, title: t.title, model: role.model });
   }
   const lead = job.roles.find(r => r.kind === 'lead');
@@ -2246,14 +2253,24 @@ export function acceptTask(jobId: string, taskId: string): boolean {
 
 /** Can the approved plan continue right now without a new consent? */
 export function canContinueJob(jobId: string): boolean {
+  return continueProblem(jobId) === null;
+}
+/** v6.8.8.5 session 2 (Gate R, R2): why a job cannot continue, in words, or null when it can. One decision: canContinueJob
+ *  reads it, and a command that queued work says it instead of reporting success for work that will not run. */
+export function continueProblem(jobId: string): string | null {
   const job = jobs.find(j => j.id === jobId);
-  if (!job || !job.consentAt || job.planStale || isJobBusy(jobId)) return false;
-  if (job.approvedPlanFingerprint && planFingerprint(job) !== job.approvedPlanFingerprint) return false;
-  if(executionAuthorityProblem(job))return false;
-  if (job.tasks.some(t => t.status === 'todo')) return true;
+  if (!job) return 'The job is gone.';
+  /* Gate R (R5): a job that can no longer push says so first; approving it again would not let it push. */
+  const ended = publishingEnded(job); if (ended) return ended;
+  if (!job.consentAt) return 'The plan is not approved. Approve it to continue.';
+  if (job.planStale) return 'The plan changed after approval. Review and approve it to continue.';
+  if (isJobBusy(jobId)) return 'The job is already working.';
+  if (job.approvedPlanFingerprint && planFingerprint(job) !== job.approvedPlanFingerprint) return 'The plan or its settings changed after approval. Review and approve it to continue.';
+  const authority = executionAuthorityProblem(job); if (authority) return authority;
+  if (job.tasks.some(t => t.status === 'todo')) return null;
   /* v6.6.2 — accepting the LAST worker leaves nothing To do, but the approved
      workflow still owes its closing review and final settlement. */
-  return job.tasks.length > 0 && job.tasks.every(t => t.status === 'done') && job.status !== 'done' && !job.finalReview;
+  return job.tasks.length > 0 && job.tasks.every(t => t.status === 'done') && job.status !== 'done' && !job.finalReview ? null : 'Nothing is waiting to run.';
 }
 
 export function jobHasExecuted(job: HubJob): boolean {
@@ -2745,7 +2762,15 @@ export function updateJobLimit(jobId: string, key: import('./hubJobLimits').Owne
   if (key === 'jobCeilingUsd') { const r = updateJobSpendCeiling(jobId, value); if (!r.ok) return { ok: false, error: r.error }; }
   /* The sheet's limit is a hard stop (setLimit writes the posture with it); the approval's record moves with the owner's own
      change, as it does for the amount, so a raise in place does not read as changed authority. */
-  patchJob(jobId, j => ({ settings: { ...j.settings, ...patch }, ...('spendPosture' in patch ? { authorityEnvelope: approvedSpendChange(j, { spendPosture: patch.spendPosture }) } : {}) }));
+  /* v6.8.8.5 session 2 (Gate R, R2): the repair limit is in the approved plan's fingerprint. Cause (Ty's Mac, 12-02,
+     job_mx6nj1lw_072l): raising Repairs from 2 to 3 after Go moved the fingerprint, so the job read as unapproved,
+     canContinueJob was false and the repair "Repair again" queued never ran. An owner's own change of a limit moves the
+     approval with it, as a wallet's does; any other change still reads as drift. */
+  patchJob(jobId, j => {
+    const settings = { ...j.settings, ...patch };
+    const rebased = j.approvedPlanFingerprint && j.approvedPlanFingerprint === planFingerprint(j) ? { approvedPlanFingerprint: planFingerprint({ ...j, settings }) } : {};
+    return { settings, ...rebased, ...('spendPosture' in patch ? { authorityEnvelope: approvedSpendChange(j, { spendPosture: patch.spendPosture }) } : {}) };
+  });
   /* A seat's wallet is the owner's limit too. The spend limit set before Go carries every wallet with it (a wallet below the
      job's own limit would stop the job early, unseen); after Go a wallet only rises with it. Bound into the approval as the
      spend ceiling is (approvedSeatChange), so a change in place does not read as drift. */
@@ -3364,7 +3389,10 @@ type HubTurnOptions = {sourceBlind?:boolean;/** v6.8.7.5 Gate 7 corrective 3: se
     /** v6.8.8.5 Gate L — the Hub's own count of this turn's tool calls (hubJobLimits TurnBudget); the engine's bound sits above it. */
     budget?:import('./hubJobLimits').TurnBudget;
     /** v6.8 — the concrete paid operation (`planning`, `planning-repair`, `verifier`, `verifier-repair`): becomes the canonical EconomicRequest stage and ledger provenance. */
-    operation?:{stage:string;parent?:string;reason?:string}};
+    operation?:{stage:string;parent?:string;reason?:string};
+    /** v6.8.8.5 session 2 (Gate R, R4): the tools this turn offers the seat, by name (set by runHubWorkerTurn; recorded on
+     *  the task, the ledger row and the export). */
+    offered?:string[]};
 /** v6.8.7.5 Gate 1 — every Hub turn opens a conversation turn (hubThread.openHubTurn): queued owner notes open it,
  *  steer notes ride its tool results, ask_owner waits inside it. A failed turn hands its queued notes back. */
 export async function runHubWorkerTurn(
@@ -3380,8 +3408,28 @@ export async function runHubWorkerTurn(
     options = { ...options, budget: new TurnBudget(jobLimits(job).toolCallsPerTurn, 1, 1) };
   const leadTalking = !task && (role.kind === 'lead' || job.roles.length === 1) && !options.operation?.stage.startsWith('verifier');
   const turn = openHubTurn(hubThreadStore, { jobId: job.id, role, task, conversational: !options.sourceBlind && (worker || leadTalking), offerAskOwner: askOwnerOffer({ worker, hostedShell: worker && taskNeedsExecution(job, task) }).offered });
-  try { const r = await runHubWorkerTurnInner(deps, job, role, task, system, user + turn.prefix, signal, traceKind, options, turn); turn.close(true); return r; }
-  catch (error) { turn.close(false); throw error; }
+  /* v6.8.8.5 session 2 (Gate R, R4): Ty asked "how do I see what tools are enabled for them?". Each turn records the tools
+     it offered (the file and workspace tools, check_my_work, ask_owner, and the seat's hosted tools) and the tools the seat
+     used, on the task (the card), on each ledger row of the turn, and in the diagnostics export. */
+  const offered = offeredToolNames(job, role, task, traceKind, options, turn);
+  const startedAt = Date.now();
+  const recordTurn = (ok: boolean) => {
+    if (!task) return;
+    const used = [...new Set((jobs.find(j => j.id === job.id)?.tasks.find(t => t.id === task.id)?.toolLog ?? []).filter(x => x.at >= startedAt).map(x => x.name))];
+    const rec = { at: startedAt, roleId: role.id, model: role.model, kind: options.operation?.stage ?? traceKind, offered, used, ok };
+    patchJob(job.id, j => ({ tasks: j.tasks.map(t => t.id === task.id ? { ...t, turnTools: [...(t.turnTools ?? []), rec].slice(-24) } : t) }));
+  };
+  try { const r = await runHubWorkerTurnInner(deps, job, role, task, system, user + turn.prefix, signal, traceKind, { ...options, offered }, turn); turn.close(true); recordTurn(true); return r; }
+  catch (error) { turn.close(false); recordTurn(false); throw error; }
+}
+/** v6.8.8.5 session 2 (Gate R, R4): the tools a turn offers, by name, from the same functions that build its request. */
+function offeredToolNames(job: HubJob, role: HubRole, task: HubTask | null, traceKind: 'planning' | 'worker' | 'review', options: HubTurnOptions, turn: import('./hubThread').HubTurnHandle): string[] {
+  const hosted = Object.entries(role.tools ?? {}).filter(([, on]) => on === true).map(([id]) => `${id} (hosted)`);
+  if (options.sourceBlind || options.noTools) return hosted;
+  const file = (toolsForRole(job, role) ?? []).map(t => t.name);
+  const self = !options.sourceBlind && task && offersSelfCheck(job, role, task, traceKind) ? [checkMyWorkSchema().name] : [];
+  const ask = (turn.tools([]) ?? []).map(t => (t as { name: string }).name);
+  return [...new Set([...file, ...self, ...ask, ...hosted])];
 }
 /**
  * v6.8.8.5 Gate L (L3) — a task's work, in turns under the job's limits (hubJobLimits). Each turn has a call budget the
@@ -3616,7 +3664,7 @@ async function runHubWorkerTurnInner(
       if(delta)deps.onSpend(role.provider, delta);
       const ledgerTask=economicTask?peekLedger(job.id)?.tasks[economicTask.id]:undefined;
       const attempt=ledgerTask?(receipt?.provenance?.attemptId?ledgerTask.attempts.find(a=>a.id===receipt.provenance!.attemptId):latestAttempt(ledgerTask)):undefined;
-      if(!aggregateNative.length)recordLedger({ economicRequestId:receipt?.economicRequestId, space: 'hub', provider: role.provider, model: role.model, usd: c, ...(role.provider==='alibaba'?{region:activeAlibabaProfile()?.region,accountScope:activeAlibabaProfile()?.profileId}:{}), ...billingReceiptFields(receipt??{confidence:'unknown',billing:{knownSubtotalUsd:c,pricingConfidence:'unknown',reconciliationStatus:'partial'}}), jobId: job.id, roleId: role.id, taskClass:role.kind, operation:options.operation?.stage ?? (task && isRepairHelper(task) ? 'artifact-repair' : traceKind), ...(options.operation?{operation:options.operation.stage,parentOperation:options.operation.parent,operationReason:options.operation.reason?.slice(0,300)}:{}), logicalRoleId:economicTask?.roleId,executionRoleId:role.id,attemptId:receipt?.provenance?.attemptId??attempt?.id,environmentId:receipt?.provenance?.environmentId??attempt?.environmentId,resumedFromAttemptId:attempt?.resumedFromAttemptId,taskId: economicTask?.id, projectId: job.projectId, recommendationId: role.recommendationId, userOverrode: role.userOverrode, note: economicTask?.title ?? (options.operation ? HUB_OPERATION_NOTE[options.operation.stage] ?? options.operation.stage : 'plan/review') });
+      if(!aggregateNative.length)recordLedger({ economicRequestId:receipt?.economicRequestId, space: 'hub', provider: role.provider, model: role.model, usd: c, ...(role.provider==='alibaba'?{region:activeAlibabaProfile()?.region,accountScope:activeAlibabaProfile()?.profileId}:{}), ...billingReceiptFields(receipt??{confidence:'unknown',billing:{knownSubtotalUsd:c,pricingConfidence:'unknown',reconciliationStatus:'partial'}}), jobId: job.id, roleId: role.id, taskClass:role.kind, operation:options.operation?.stage ?? (task && isRepairHelper(task) ? 'artifact-repair' : traceKind), ...(options.operation?{operation:options.operation.stage,parentOperation:options.operation.parent,operationReason:options.operation.reason?.slice(0,300)}:{}), logicalRoleId:economicTask?.roleId,executionRoleId:role.id,attemptId:receipt?.provenance?.attemptId??attempt?.id,environmentId:receipt?.provenance?.environmentId??attempt?.environmentId,resumedFromAttemptId:attempt?.resumedFromAttemptId,taskId: economicTask?.id, projectId: job.projectId, recommendationId: role.recommendationId, userOverrode: role.userOverrode, ...(options.offered ? { toolsOffered: options.offered } : {}), note: economicTask?.title ?? (options.operation ? HUB_OPERATION_NOTE[options.operation.stage] ?? options.operation.stage : 'plan/review') });
       const unknownDelta = !receipt || !['actual', 'derived', 'local-zero'].includes(receipt.billing?.pricingConfidence ?? receipt.confidence);
       patchJob(job.id, j => {
         const byRole = { ...j.spendByRole, [role.id]:receipt?.economicRequestId||aggregateNative.length?scopedEconomicKnown({id:`hub:${j.id}:job`,ceilingUsd:j.settings.jobCeilingUsd},{executionRoleId:role.id}):(j.spendByRole[role.id] ?? 0) + delta };
@@ -6070,10 +6118,13 @@ export async function runTaskChecks(jobId: string, taskId: string, signal?: Abor
         logJob(jobId, { kind: 'info', taskId, text: noChangeLine(last) });
         continue;
       }
-      const ci = await ciVerifyCodeChange(jobId, `ci-${String(taskId).replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[^A-Za-z0-9]+/, '').slice(0, 40) || 'gate'}-a${task.attempts ?? 1}`, signal);
+      const ci = await ciVerifyCodeChange(jobId, `ci-${String(taskId).replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[^A-Za-z0-9]+/, '').slice(0, 40) || 'gate'}-a${task.attempts ?? 1}`, signal, { waitMs: jobLimits(job).ciWaitMinutes * 60_000 });
       const diff = await snapshotDiff(jobId);
       results.push({ kind: 'script', passed: ci.passed, target: ci.target, detail: ci.detail, ...(ci.inconclusive ? { inconclusive: ci.inconclusive } : {}) });
-      updateCodeChange(jobId, c => ({ files: diff.files, totals: diff.totals, diffText: diff.diffText, ...(c.diffHash && c.diffHash !== diff.hash ? { revision: c.revision + 1 } : {}), diffHash: diff.hash }));
+      /* v6.8.8.5 session 2 (Gate R, R1): what failed on the CI Mac, in CI's words, is kept on the change for the repair turn
+         (cleared on a run that did not fail a check). */
+      const failures = ci.run ? ciFailures(ci.run) : null;
+      updateCodeChange(jobId, c => ({ files: diff.files, totals: diff.totals, diffText: diff.diffText, ...(c.diffHash && c.diffHash !== diff.hash ? { revision: c.revision + 1 } : {}), diffHash: diff.hash, ...(ci.run && ci.run.state !== 'running' && ci.run.state !== 'none' ? { ciFailures: failures } : {}) }));
       if (ci.run) recordCiRun(jobId, ci.run);
       continue;
     }
@@ -6458,7 +6509,7 @@ export function recordCiRun(jobId: string, run: CiRun): void {
     ci: { state: run.state, ...(run.runId ? { runId: run.runId } : {}), ...(run.url ? { url: run.url } : {}), ...(run.notRun !== undefined ? { notRun: run.notRun } : {}), ...(run.failed?.length ? { failed: run.failed } : {}),
       ...(run.evidence ? { evidence: run.evidence } : {}), ...(run.evidenceCode ? { evidenceCode: run.evidenceCode } : {}), ...(run.checks?.length ? { checks: run.checks } : {}), ...(run.required?.length ? { required: run.required } : {}) } };
   if (job.build.receipts.some(r => r.gate === gate && r.ci?.state === run.state && r.ci?.evidence === run.evidence)) return;
-  patchJob(jobId, j => (j.build ? { build: { ...j.build, receipts: [...j.build.receipts.filter(r => r.gate !== gate), receipt], events: [...j.build.events, { at: Date.now(), kind: 'receipt' as const, gate, ok: receipt.passed, text: ciRunLine(run), ...(run.url ? { url: run.url } : {}) }].slice(-200) } } : {}));
+  patchJob(jobId, j => (j.build ? { build: { ...j.build, receipts: [...j.build.receipts.filter(r => r.gate !== gate), receipt], events: [...j.build.events, { at: Date.now(), kind: 'receipt' as const, gate, ok: receipt.passed, text: (f => `${ciRunLine(run)}${f ? `\n${ciFailureText(f)}` : ''}`)(ciFailures(run)), ...(run.url ? { url: run.url } : {}) }].slice(-200) } } : {}));
 }
 export async function setCodeJobRemoteLane(jobId: string, opts: { environmentId: RemoteLaneEnvironment; scripts: string[]; sourceEgressApproved: true; issue?: number | null }): Promise<{ ok: boolean; error?: string }> {
   const job = jobs.find(j => j.id === jobId);
@@ -6477,11 +6528,19 @@ export async function setCodeJobRemoteLane(jobId: string, opts: { environmentId:
 }
 
 export function updateCodeChange(jobId: string, fn: (c: CodeChangeRecord) => Partial<CodeChangeRecord>): void {
+  /* v6.8.8.5 session 2 (Gate R, R3): a new revision of the code change is recorded as an event here, where the revision is
+     raised. Cause of "Code change · self is revision 8 but no file-changing revision event was recorded" (12-02): the CI,
+     remote and local lanes raised `revision` when the diff's hash moved and no event was ever written for a code change. */
+  let raised: { id: string; taskId?: string; revision: number } | null = null;
   patchJob(jobId, j => {
     const c = j.codeJob?.change;
     if (!j.codeJob || !c) return {};
-    return { codeJob: { ...j.codeJob, change: { ...c, ...fn(c), updatedAt: Date.now() } } };
+    const next = { ...c, ...fn(c), updatedAt: Date.now() };
+    if (next.revision > c.revision) raised = { id: c.id, taskId: next.taskId, revision: next.revision };
+    return { codeJob: { ...j.codeJob, change: next } };
   });
+  const r = raised as { id: string; taskId?: string; revision: number } | null;
+  if (r) emitHubEvent(jobId, 'artifact.revision-created', { taskId: r.taskId, artifactId: r.id, revision: r.revision, reason: 'code change: the diff changed' });
 }
 
 /** Everything in this job that awaits an owner decision: interactive artifacts + the code change. */

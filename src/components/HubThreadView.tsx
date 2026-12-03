@@ -153,6 +153,8 @@ export function DecisionCard({ job, decision, commands, onOpenArtifact }: { job:
           onClick={() => act(commands.closeNoChange(job.id))}>Close · nothing to change</Button>}
         <Button variant={decision.recheck || decision.noChange ? 'secondary' : 'primary'} size="sm" data-decision="repair" disabled={!decision.repair.enabled} title={decision.repair.reason ?? 'Queue a scoped repair for the failing checks under the approved plan.'}
           onClick={() => act(commands.repairAgain(job.id, decision.taskId))}>Repair again · {decision.repair.estimate}</Button>
+        {decision.allowMore && <Button variant="primary" size="sm" data-decision="allow-more" title={`Raises Repairs to ${decision.allowMore.value} for this job and repairs again from what CI said.`}
+          onClick={() => act(commands.allowOneMoreRepair(job.id, decision.taskId))}>{decision.allowMore.label}</Button>}
         {!decision.noChange && <Button variant="secondary" size="sm" data-decision="accept-anyway" disabled={!decision.acceptAnyway.enabled} title={decision.acceptAnyway.reason ?? 'Accept the output as it is. The failed checks stay on the record.'}
           onClick={() => act(commands.acceptAnyway(job.id, decision.taskId))}>Accept anyway</Button>}
         {decision.artifactId && onOpenArtifact && <Button variant="quiet" size="sm" data-decision="open" onClick={() => onOpenArtifact(decision.artifactId!)}>Open artifact</Button>}

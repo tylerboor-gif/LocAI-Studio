@@ -192,6 +192,8 @@ export function DecideInPlace({ job, commands, decision, warning, onOpenArtifact
         onClick={() => act(commands.closeNoChange(job.id))}>Close · nothing to change</MissionActionButton>}
       {decision && <MissionActionButton className={decision.recheck || decision.noChange ? 'btn btn-ghost' : 'btn btn-primary'} data-decision="repair" disabled={!decision.repair.enabled} title={decision.repair.reason ?? 'Queue a scoped repair for the failing checks under the approved plan.'}
         onClick={() => act(commands.repairAgain(job.id, decision.taskId))}>Repair again · {decision.repair.estimate}</MissionActionButton>}
+      {decision?.allowMore && <MissionActionButton className="btn btn-primary" data-decision="allow-more" title={`Raises Repairs to ${decision.allowMore.value} for this job and repairs again from what CI said.`}
+        onClick={() => act(commands.allowOneMoreRepair(job.id, decision.taskId))}>{decision.allowMore.label}</MissionActionButton>}
       {decision && !decision.noChange && <MissionActionButton className="btn btn-ghost" data-decision="accept-anyway" disabled={!decision.acceptAnyway.enabled} title={decision.acceptAnyway.reason ?? 'Accept the output as it is. The failed checks stay on the record.'}
         onClick={() => act(commands.acceptAnyway(job.id, decision.taskId))}>Accept anyway</MissionActionButton>}
       {!decision && warning && <MissionActionButton className="btn btn-ghost" data-decision="accept-anyway" title={`Accept despite: ${warning.reasons.join(' ')} The warning stays on the record.`}

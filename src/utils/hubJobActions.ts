@@ -18,6 +18,7 @@
 import type { HubJob, HubTask } from './hub';
 import { draftClearBlockers, planApprovalBlockers } from './hub';
 import type { SayMode } from './hubThread';
+import { ciFailureText } from './hubCiLane';
 
 // ── §4.5 — typed blockers ──────────────────────────────────────────────────
 
@@ -48,6 +49,9 @@ export interface BlockerInfo {
   retryable: boolean;
   /** The action that actually resolves this class, for the UI to offer. */
   resolution: 'retry' | 'budget' | 'team' | 'plan' | 'source' | 'repair' | 'reopen' | 'inspect';
+  /** v6.8.8.5 session 2 (Gate R, R1): a verification blocker on the CI lane carries what failed on the CI Mac, in CI's words
+   *  (the same text the repair turn and the thread are given). */
+  ciSaid?: string;
 }
 
 /** Classification order matters: the most specific evidence wins. */
@@ -74,8 +78,10 @@ export function classifyBlocker(task: HubTask, job: HubJob): BlockerInfo {
       return { ...base, blockerClass: cls, retryable: false, resolution: 'team' };
     case 'plan-stale':
       return { ...base, blockerClass: cls, retryable: false, resolution: 'plan' };
-    case 'verification':
-      return { ...base, blockerClass: cls, retryable: false, resolution: 'repair' };
+    case 'verification': {
+      const f = job.codeJob?.change?.ciFailures;
+      return { ...base, blockerClass: cls, retryable: false, resolution: 'repair', ...(f?.failed.length ? { ciSaid: ciFailureText(f) } : {}) };
+    }
     case 'owner-stopped':
       return { ...base, blockerClass: cls, retryable: false, resolution: 'reopen' };
     case 'worker-interrupted':

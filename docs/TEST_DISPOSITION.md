@@ -972,3 +972,23 @@ The draft pull request body carries the page's one summary (head, the writer tha
 | `tests/mounted-ui/v6875-hub-next-step.tsx` | Rewrite (one assertion) | Settings rows are runs, spending, limits, crew. |
 | `tests/mounted-ui/v6875-gate7.tsx` | Rewrite (two assertions) | The CI lane's spend line says the job stops before passing the limit; another lane's "not available" line is not shown under a lane that works (it is on that lane's tab). |
 | `tests/mounted-ui/v6872-new-models.tsx` | Rewrite (two flows) | Tools is an essential fact: both flows fill it, and the stage waits for it. |
+
+## v6.8.8.5 session 2, Gate R: CI's words reach the repair, the thread and the popover (rule 19 sweep and new tests)
+
+Swept every test that imports a module Gate R changed (`hubNextStep`, `hubStops`, `hubShell`, `hubRepair`, `hubRepairLimit`, `hubCiLane`, `hubCodeJob`, `hubCommands`, `hubBuildThread`, `hubThread`, `hubJobActions`, `hubJobLimits`, `hubDiagnostics`, `ledger`, `hub`) and every mounted-UI and Hub-execution test, plus the script probes for the build lane. One test was pinned to wording Gate R replaced; it is rewritten. No test was retired and no protected-invariant assertion was weakened.
+
+| File | Disposition | What changed |
+|---|---|---|
+| `tests/hub-execution/v6884-gate-c-hub.ts` (`v6884.a6.a_red_runs_detail_carries_the_failing_jobs_log_tail_and_a_green_or_unlogged_run_does_not`) | Rewrite (one assertion) | A red run with no receipt still carries the failing job's log tail, but the line now starts "No receipt could be read; the failing job's log, last N lines:" (R1: when a receipt is read, CI's failure text is the detail and the tail is not shown). The cases for red with no or empty tail, green and cancelled are unchanged. |
+
+New tests:
+
+| File | Disposition | What changed |
+|---|---|---|
+| `tests/hub-execution/v6885-gate-r-ci-words.ts` | Keep (new), change-impact | R1: `ciCheckLines`, `ciFailures`, `ciFailureText` from a receipt with the TS6133 line and 13 checks not run; `ciRepairEvidence` and `diffByFile` (the named file's diff, the other files by path, no `workspace_run_check`, the 30,000-character cap); the blocked popover's `ciSaid`. |
+| `tests/hub-execution/v6885-gate-r-repair-state.ts` | Keep (new), change-impact | R2, R3: `repairsIn`, `priorRepairCostUsd`, `nextRepairLimit`, `repairCeiling`, the decision's queued, `allowMore` and "(earlier repairs)" words, the ceiling stop's `more-repairs`, `decisionTask` and `repairingNow`, "Repairing on its own", `updateJobLimit` keeping the approval matching with `continueProblem`, the thread link labels, the delivered-note title. |
+| `tests/hub-execution/v6885-gate-r-tools.ts` | Keep (new), change-impact | R4: the diagnostics export's `turnTools` and `writerTurns`; a ledger row's `toolsOffered` through storage. |
+| `tests/hub-execution/v6885-gate-r-old-job.ts` | Keep (new), change-impact | R5: the saved job `job_mx6nj1lw_072l` (fixture `tests/hub-execution/fixtures/job_mx6nj1lw_072l.json`) loaded through the job store; after its publishing grant ended it says repair 3 is queued and cannot run and offers no repair; before, that it has not run yet. |
+| `tests/hub-execution/v6885-gate-l-rehearsal.ts` | Keep, change-impact (one case added) | Gate R: an unused import goes red on typecheck in CI; the repair is handed CI's TS6133 line and the file's diff; one edit to that line, a green run, the draft. Fails on 2fabf68c. |
+
+The proof `commands_refuse_with_the_ended_sentence_and_continue_says_why` in `v6885-gate-r-old-job.ts` was rewritten for the new order: `continueProblem` returns the publishing-ended sentence before the approval-drift check.

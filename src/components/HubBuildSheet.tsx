@@ -127,7 +127,7 @@ export function HubBuildSheet({ job, commands, inputs, onClose }: { job: HubJob;
         <div className="hub-build-row" data-build-limits>
           <span className="hub-build-label">Limits</span>
           <p className="hub-fine">What this job can reach, and what happens then. The ones that can stop it are yours to set.</p>
-          <HubLimits job={job} locked={busy} omit={['jobCeilingUsd']} />
+          <HubLimits job={job} locked={busy} omit={['jobCeilingUsd']} seatFollows={job.consentAt ? undefined : sheet.spendLimitUsd} />
         </div>
         <div className="hub-consent-row hub-fine" data-build-agree>
           <Toggle checked={agreed} disabled={busy || !baseOk} label="I approve exactly what this sheet shows" onChange={on => set(on ? agreeSheet(state, job) : disagreeSheet(state))} />{' '}

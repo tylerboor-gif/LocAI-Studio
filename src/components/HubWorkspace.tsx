@@ -1037,6 +1037,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                       <li key={b.taskId} data-blocker={b.blockerClass}>
                         <strong>{label[b.blockerClass]}</strong> — {b.taskTitle}
                         <span className="hub-fine"> {b.reason}</span>
+                        {b.ciSaid && <pre className="hub-fine hub-ci-said" data-ci-said>{b.ciSaid}</pre>}
                       </li>
                     ))}
                   </ul>
@@ -2651,6 +2652,16 @@ function CrewRoom({ job, engine }: { job: HubJob; engine: HubEngineDeps }) {
                       <pre className="hub-crew-prompt">{t.prompt}</pre>
                     )}
 
+                    {/* v6.8.8.5 session 2 (Gate R, R4): per turn, the tools the seat was offered beside the ones it used. */}
+                    {(t.turnTools ?? []).length > 0 && (
+                      <ul className="hub-crew-turn-tools hub-fine" data-turn-tools>
+                        {(t.turnTools ?? []).slice(-4).map((x, i) => (
+                          <li key={i} data-turn-tools-offered={x.offered.join(' ')}>
+                            Turn {(t.turnTools ?? []).length - Math.min(4, (t.turnTools ?? []).length) + i + 1} · {x.model} · offered: {x.offered.join(', ') || 'no tools'} · used: {x.used.join(', ') || 'none'}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                     {(t.toolLog ?? []).length > 0 && (
                       <div className="hub-crew-tools">
                         {(t.toolLog ?? []).map((x, i) => (

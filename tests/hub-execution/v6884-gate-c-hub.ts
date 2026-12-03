@@ -189,7 +189,7 @@ await provesAsync({ claim: undefined as never, id: 'v6884.a6.a_red_runs_detail_c
     const r = await ciVerifyCodeChange('job1', 'g', undefined, fast);
     assert.equal(r.passed, false); assert.equal(r.run?.state, 'red');
     assert.match(r.detail, /^Sandbox CI failed for cccccccccc at: Unit tests\./, 'the run line is unchanged and first');
-    assert.match(r.detail, /\nThe failing job's log, last 3 lines:\nline 1 of the log\nError: expected 3 got 4\nnpm ERR! code 1$/, 'before: no tail in the detail');
+    assert.match(r.detail, /\nNo receipt could be read; the failing job's log, last 3 lines:\nline 1 of the log\nError: expected 3 got 4\nnpm ERR! code 1$/, 'v6.8.8.5 Gate R1: with no receipt to read, the detail still carries the log tail, now prefixed "No receipt could be read;" (a receipt\'s failure text replaces the tail)');
     // red with no tail (the log could not be read), a green run and a cancelled run: no tail text
     ciLauncher([{ state: 'red', sha, failed: ['Unit tests'], url: 'https://github.com/x/y/actions/runs/8' }]);
     assert.doesNotMatch((await ciVerifyCodeChange('job1', 'g', undefined, fast)).detail, /log, last/);

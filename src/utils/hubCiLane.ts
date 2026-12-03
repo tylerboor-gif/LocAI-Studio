@@ -13,11 +13,20 @@
 import { githubPublisherAction, GitHubClientError } from './githubClient';
 import { registryKeyFor } from './providerNames';
 import type { HubRole } from './hub';
-import { DEFAULT_CI_WAIT_MINUTES, jobLimits } from './hubJobLimits';
+import { DEFAULT_CI_WAIT_MINUTES } from './hubJobLimits';
 
 export const CI_LANE = 'ci-verified' as const;
 export const CI_LANE_LABEL = 'Checked on your CI Mac';
 export const isCiLaneJob = (job: { codeJob?: { lane?: string } }): boolean => job.codeJob?.lane === CI_LANE;
+
+/** v6.8.8.5 session 2 (Gate R, R5): a job that has pushed and whose publishing grant has ended cannot push again: the
+ *  publisher refuses a push without a live grant (NO_GRANT), and refuses a new grant while the job's branch exists on GitHub
+ *  (JOB_BRANCH_EXISTS). Said in one sentence before any paid turn runs, instead of after it. Null when the job can push. */
+export function publishingEnded(job: { build?: { grant?: { branch: string; expiresAt: number }; receipts: Array<{ publication: string }> } }, now = Date.now()): string | null {
+  const g = job.build?.grant;
+  if (!g || g.expiresAt > now || !job.build!.receipts.some(r => r.publication === 'pushed')) return null;
+  return `This job cannot finish: its publishing grant ended at ${new Date(g.expiresAt).toLocaleString()} and its branch ${g.branch} already exists on GitHub, so nothing more can be pushed to it. Start a fresh job.`;
+}
 /** How long a task check waits for Ty's CI run, and how often it reads it. A run takes about 10 minutes when the VM is free. */
 /** The default CI wait; a job's own is its owner limit (hubJobLimits ciWaitMinutes). */
 export const CI_WAIT_MS = DEFAULT_CI_WAIT_MINUTES * 60_000;
@@ -27,7 +36,10 @@ export const CI_POLL_MS = 30_000;
 export type CiCheckResult = 'passed' | 'failed' | 'not run' | 'not applicable';
 /** v6.8.8.5 Gate A (A7): `files`, `passed` and `deferred` are the check's own counts of what ran (the quick lane), when its
  *  receipt row carries them. */
-export interface CiCheckRow { id: string; result: CiCheckResult; code: string; files?: number; passed?: number; deferred?: number }
+export interface CiCheckRow { id: string; result: CiCheckResult; code: string; files?: number; passed?: number; deferred?: number;
+  /** v6.8.8.5 session 2 (Gate R, R1): a check that did not pass keeps its receipt detail (scrubbed strings: each typecheck
+   *  error, a failing test's first assertion and last line). */
+  detail?: Record<string, string> }
 export interface CiRun { state: 'green' | 'red' | 'cancelled' | 'running' | 'none'; sha: string | null; runId?: number; url?: string; conclusion?: string; notRun?: string[] | null; failed?: string[]; /** v6.8.8.4 A6: the failing job's log, its last lines (read only, bounded) */ logTail?: string[];
   /** v6.8.8.4 session 5 (G2): 'receipt' when the run's sandbox receipt was read and trusted (its commit, stage sandbox-ci,
    *  VALID, its hash); 'missing' otherwise, with `evidenceCode` saying why. `checks` is each check's result from it. */
@@ -107,6 +119,53 @@ export function ciCoverageLine(run: Pick<CiRun, 'evidence' | 'evidenceCode' | 'c
     ...(missing.length ? [`required but not passed: ${missing.join(', ')}`] : [])].join(', ');
 }
 
+/* ── v6.8.8.5 session 2 (Gate R, R1): a red run is repaired from what CI said. Cause (Ty's Mac, 12-02, job_mx6nj1lw_072l):
+   three pushes failed typecheck on one line (TS6133, an unused declaration); the job was given the failing job's last 40 log
+   lines, which were the upload step after the probe, and two repairs never touched the line. The receipt held the error.
+   One description of what failed, in CI's words, for the repair prompt, the thread and the blocked popover. ── */
+export interface CiFailedCheck { id: string; code: string; lines: string[]; files: string[] }
+export interface CiFailures { runId?: number; url?: string; sha: string | null; failed: CiFailedCheck[]; stopped: string[]; stoppedAfter?: string }
+/** The repository paths a line names (src/…, tests/…, scripts/…). */
+const PATHS = /(?:^|[\s(:'"`])((?:src|tests|scripts|docs|server|public)\/[A-Za-z0-9._/@-]+\.[A-Za-z0-9]+)/g;
+export const pathsIn = (line: string): string[] => [...line.matchAll(PATHS)].map(m => m[1]);
+/** A failed check's own lines, in its receipt's order: each typecheck error, each failing test file with its first
+ *  assertion and last line, or the command's first error. Pure. */
+export function ciCheckLines(row: Pick<CiCheckRow, 'detail'>): string[] {
+  const d = row.detail ?? {};
+  const num = (k: string, prefix: string) => Number(k.slice(prefix.length));
+  const errors = Object.keys(d).filter(k => /^error\d+$/.test(k)).sort((a, b) => num(a, 'error') - num(b, 'error')).map(k => d[k]);
+  if (errors.length) return errors;
+  const lines: string[] = [];
+  for (const stem of ['fail', 'file']) {
+    for (const k of Object.keys(d).filter(x => new RegExp(`^${stem}\\d+$`).test(x)).sort((a, b) => num(a, stem) - num(b, stem))) {
+      const said = [d[`${k}Assertion`], d[`${k}Waiting`], d[`${k}LastLine`]].filter(x => x && x !== '(none)');
+      lines.push(`${d[k]}${said.length ? `: ${[...new Set(said)].join(' · ')}` : ''}`);
+    }
+  }
+  if (lines.length) return lines;
+  return [d.firstError, d.lastLine].filter((x): x is string => !!x);
+}
+/** What failed on the CI Mac and what did not run because of it, from the run's receipt. Null when nothing failed or
+ *  there is no receipt. Pure. */
+export function ciFailures(run: Pick<CiRun, 'checks' | 'sha' | 'runId' | 'url' | 'evidence'>): CiFailures | null {
+  if (run.evidence !== 'receipt' || !run.checks?.length) return null;
+  const failed = run.checks.filter(c => c.result === 'failed').map(c => { const lines = ciCheckLines(c); return { id: c.id, code: c.code, lines, files: [...new Set(lines.flatMap(pathsIn))] }; });
+  if (!failed.length) return null;
+  const stoppedRows = run.checks.filter(c => c.result === 'not run' && c.code === 'STAGE_STOPPED');
+  return { sha: run.sha ?? null, ...(run.runId ? { runId: run.runId } : {}), ...(run.url ? { url: run.url } : {}), failed, stopped: stoppedRows.map(c => c.id),
+    ...(stoppedRows[0]?.detail?.after ? { stoppedAfter: stoppedRows[0].detail.after } : {}) };
+}
+/** The failing checks in CI's words: one block, the same in the repair prompt, the thread and the blocked popover. Pure. */
+export function ciFailureText(f: CiFailures, { max = 40 }: { max?: number } = {}): string {
+  const at = `${f.runId ? `run ${f.runId}` : 'the run'}${f.sha ? `, commit ${f.sha.slice(0, 10)}` : ''}`;
+  const blocks = f.failed.map(c => {
+    const shown = c.lines.slice(0, max);
+    return `- ${c.id} failed (${c.code})${shown.length ? `:\n${shown.map(l => `    ${l}`).join('\n')}` : ': the receipt names no line.'}${c.lines.length > shown.length ? `\n    …and ${c.lines.length - shown.length} more` : ''}`;
+  });
+  const stopped = f.stopped.length ? `\nDid not run, because ${f.stoppedAfter ?? f.failed[0].id} failed first: ${f.stopped.join(', ')}.` : '';
+  return `Failed on your CI Mac (${at}):\n${blocks.join('\n')}${stopped}`;
+}
+
 /** The sentence for one CI run, from its fields. Pure. */
 export function ciRunLine(run: CiRun): string {
   const at = run.sha ? ` for ${run.sha.slice(0, 10)}` : '';
@@ -158,9 +217,11 @@ export async function ciVerifyCodeChange(jobId: string, gate: string, signal?: A
     if (e instanceof GitHubClientError && e.reason === 'EMPTY_CANDIDATE') return { passed: false, target: CI_NO_CHANGE, detail: noChangeLine(''), inconclusive: 'unavailable' };
     return { passed: false, target: 'ci:push', detail: `The candidate could not be pushed to the job branch${reason}: ${(e as Error).message.slice(0, 200)}`, inconclusive: 'unavailable' };
   }
-  /* v6.8.8.5 Gate L (L2): the job's own CI wait, which the owner sees and sets before Go. */
-  const job = (await import('./hub')).getJobs().find(j => j.id === jobId);
-  const until = now() + (opts.waitMs ?? (job ? jobLimits(job).ciWaitMinutes * 60_000 : CI_WAIT_MS));
+  /* v6.8.8.5 Gate L (L2): the job's own CI wait, which the owner sees and sets before Go; the caller passes it (hub.ts, from
+     jobLimits). v6.8.8.5 session 2: before, this read the job through a dynamic import of ./hub, which pulled the whole
+     engine into the build-1 probe's bundle, and that bundle failed (a Vite-only `?url` import): probe build-1 stopped at
+     its push step with "Error". */
+  const until = now() + (opts.waitMs ?? CI_WAIT_MS);
   let run: CiRun = { state: 'none', sha }, faults = 0;
   for (;;) {
     signal?.throwIfAborted();
@@ -182,8 +243,10 @@ export async function ciVerifyCodeChange(jobId: string, gate: string, signal?: A
     await wait(opts.pollMs ?? CI_POLL_MS, signal);
   }
   signal?.throwIfAborted();   // v6.8.8.5 A8: a job cancelled during the wait (or as it went green) settles nothing
-  // v6.8.8.4 A6: on red, the failing job's last log lines go back to the job as repair evidence.
-  const tail = run.state === 'red' && run.logTail?.length ? `\nThe failing job's log, last ${run.logTail.length} lines:\n${run.logTail.join('\n')}` : '';
+  /* v6.8.8.5 session 2 (Gate R, R1): on red, what failed in CI's words (the receipt's checks). The log's last lines only when
+     there is no receipt to read: they are the steps after the probe and rarely say what failed. */
+  const failures = ciFailures(run);
+  const tail = failures ? `\n${ciFailureText(failures)}` : run.state === 'red' && run.logTail?.length ? `\nNo receipt could be read; the failing job's log, last ${run.logTail.length} lines:\n${run.logTail.join('\n')}` : '';
   const detail = `${ciRunLine(run)}${run.url ? ` ${run.url}` : ''}${tail}`;
   const verdict = ciVerdict(run);
   if (verdict === 'green') return { passed: true, target: `ci:${sha.slice(0, 10)}`, detail, sha, run };

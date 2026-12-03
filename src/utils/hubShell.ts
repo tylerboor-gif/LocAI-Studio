@@ -28,7 +28,7 @@ import { effectiveChecks } from './hubLifecycle';
 import { canArchiveJob } from './hubMissionControl';
 import { jobSpendTruth, spendTruthLabel } from './hubSpendTruth';
 import type { ChatProject } from './projectChat';
-import { decisionTask, verificationDecision, type VerificationDecision } from './hubNextStep';
+import { decisionTask, verificationDecision, repairingNow, type VerificationDecision } from './hubNextStep';
 
 // ── The header's status sentence ─────────────────────────────────────────────
 export interface StatusFacts {
@@ -61,13 +61,16 @@ const PHASE_WORDS: Record<JobPhase, string> = {
   'blocked-product-defect': 'Blocked by a LocAI defect',
 };
 
-export function jobStatusSentence(job: Pick<HubJob, 'tasks' | 'objectiveDisposition' | 'ownerStoppedAt'>, phase: JobPhase, facts: StatusFacts = {}): string {
+export function jobStatusSentence(job: Pick<HubJob, 'tasks' | 'objectiveDisposition' | 'ownerStoppedAt'> & { settings?: HubJob['settings'] }, phase: JobPhase, facts: StatusFacts = {}): string {
   const parts: string[] = [];
   let head = job.objectiveDisposition === 'rejected' ? 'Rejected' : PHASE_WORDS[phase] ?? phase;
   if (phase === 'stopped' && job.ownerStoppedAt) head = 'Stopped by you';
   if (phase === 'running') {
     const planned = job.tasks.filter(t => !t.repairOfTaskId);
     head = `Working · ${planned.filter(t => t.status === 'done').length} of ${planned.length} task${planned.length === 1 ? '' : 's'} done`;
+    /* v6.8.8.5 session 2 (Gate R, R3): while the Hub repairs on its own it says so, with the count. */
+    const r = repairingNow({ tasks: job.tasks, settings: job.settings ?? {} as HubJob['settings'] });
+    if (r) head = `Repairing on its own · repair ${r.generation} of ${r.of} of “${r.title}”`;
   }
   if (phase === 'blocked' && facts.blocked) head = `Blocked · ${facts.blocked} task${facts.blocked === 1 ? '' : 's'}`;
   parts.push(head);
@@ -205,7 +208,7 @@ export function needsYou(jobs: readonly HubJob[], phaseOf: (job: HubJob) => JobP
     const phase = phaseOf(job);
     if (phase === 'awaiting-approval' && !job.planStale && !job.consentAt && job.tasks.length) out.push({ jobId: job.id, jobName: job.name, kind: 'plan', count: 1 });
     /* v6.8.8.5 Gate L (L5): a writer that made no change is said as that, not as failed checks. */
-    if (decisionTask(job)) { out.push({ jobId: job.id, jobName: job.name, kind: noChangeTask(job) ? 'no-change' : 'decision', count: 1 }); continue; }
+    if (decisionTask(job, phase === 'running')) { out.push({ jobId: job.id, jobName: job.name, kind: noChangeTask(job) ? 'no-change' : 'decision', count: 1 }); continue; }
     if (RESULT_PHASES.has(phase) && (job.finalReview?.artifactIds.length || job.tasks.some(t => t.status === 'review') || phase === 'review-required')) {
       out.push({ jobId: job.id, jobName: job.name, kind: 'result', count: Math.max(1, job.finalReview?.artifactIds.length ?? 0, job.tasks.filter(t => t.status === 'review').length) });
     }

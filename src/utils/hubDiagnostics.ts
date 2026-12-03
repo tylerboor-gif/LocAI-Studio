@@ -216,6 +216,9 @@ export function exportHubDiagnostics(jobId: string, opts: { includeContent?: boo
       inputArtifactIds: t.inputArtifactIds, reviewedArtifactIds: t.reviewedArtifactIds,
       repairOrigin: t.repairOrigin, ownerRevisionRequest: t.ownerRevisionRequest, repairOfTaskId: t.repairOfTaskId, repairRootTaskId: t.repairRootTaskId, repairGeneration: t.repairGeneration,
       toolLog: t.toolLog?.map(x => ({ at: x.at, name: x.name, ok: x.ok })), observedWork: t.observedWork,
+      /* v6.8.8.5 session 2 (Gate R, R4): per turn, the tools offered and used; Gate A's writer turns (tools, grant, staged
+         commit, changed files), which were recorded and never exported. Names and counts only. */
+      turnTools: t.turnTools, writerTurns: t.writerTurns,
       revisionRequest: t.revisionRequest,
       executionAuthority: (()=>{const role=job.roles.find(r=>r.id===t.roleId);if(!role||!taskNeedsExecution(job,t))return undefined;const c=hubExecutionContract(job,role,t);return {...c.authority,requirements:c.requirements,environment:resolveExecutionEnvironment(registryKeyFor(role.provider),role.model,'hub',c.requirements,c.config?.environmentId,c.config?.allowance?.network).environment?.id};})(),
       // v6.7 §15.5 — the scrubbed hidden-verification outcome: runner boundary, self-test outcome, and each capability's host-receipt truth. Safe by construction.

@@ -114,7 +114,7 @@ test('a stylesheet is covered by the cascade tests that read src/styles', () => 
 });
 
 test('a changed script runs the node tests that import it', () => {
-  const p = plan(['scripts/probe/receipt.mjs']);
+  const p = plan(['scripts/probe/receipt.mjs'], { budgetMs: Infinity });   // v6.8.8.5 session 2: selection, not budget (the Mac's recorded times put it over 240 s)
   assert.ok(files(p).includes('scripts/probe/probe.test.mjs'));
   assert.equal(p.verdictCap, 'PASS_ELIGIBLE');
 });

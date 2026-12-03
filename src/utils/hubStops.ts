@@ -9,8 +9,10 @@
 
 import type { HubJob, HubTask } from './hub';
 import { LIMIT_CHOICES, jobLimits } from './hubJobLimits';
+import { repairsIn, nextRepairLimit, priorRepairCostUsd } from './hubRepairLimit';
+import { isCiLaneJob, publishingEnded } from './hubCiLane';
 
-export type StopChoiceId = 'continue' | 'more-turns' | 'raise-spend' | 'stop-job';
+export type StopChoiceId = 'continue' | 'more-turns' | 'raise-spend' | 'more-repairs' | 'stop-job';
 export interface StopChoice { id: StopChoiceId; label: string; hint: string; value?: number }
 export interface OwnerStop { taskId: string; title: string; text: string; choices: StopChoice[] }
 
@@ -18,7 +20,7 @@ const HELD: ReadonlySet<string> = new Set(['waiting-owner', 'waiting-spend', 'pa
 const next = (choices: readonly number[], above: number) => choices.find(c => c > above);
 
 /** A held task's stop. A task waiting on an ask_owner question is not a stop (it is `doing`, and its question shows). */
-export function stopOf(job: Pick<HubJob, 'settings'> & { roles?: HubJob['roles'] }, t: HubTask): OwnerStop | null {
+export function stopOf(job: Pick<HubJob, 'settings'> & { roles?: HubJob['roles']; tasks?: HubJob['tasks']; build?: HubJob['build']; codeJob?: HubJob['codeJob'] }, t: HubTask): OwnerStop | null {
   const stopJob: StopChoice = { id: 'stop-job', label: 'Stop the job', hint: 'Nothing more runs. What was done and spent stays on the record.' };
   /* A spend limit refused the next request (the job's or a seat's wallet): the owner's limit, so a stop with a raise. */
   if (t.status === 'blocked' && t.blockerClass === 'spend-policy' && t.spendPolicy?.kind === 'ceiling-exceeded') {
@@ -30,6 +32,21 @@ export function stopOf(job: Pick<HubJob, 'settings'> & { roles?: HubJob['roles']
       taskId: t.id, title: t.title,
       text: `"${t.title}" would pass ${what} ($${(seat ? lim.seatUsd : lim.spendUsd).toFixed(2)}). Nothing was sent; what it read is kept and it continues from there.`,
       choices: [...(more ? [{ id: 'raise-spend' as const, label: `Raise the limit to $${more}`, hint: `Sets the job's spend limit${seat ? " and every seat's wallet" : ''} to $${more} and continues.`, value: more }] : []), stopJob],
+    };
+  }
+  /* v6.8.8.5 session 2 (Gate R, R2): a task stopped at the repair limit. Before, the only way on was Settings, then "Repair
+     again" on another card. The stop offers one more repair in place (the change and its checks are kept). */
+  if (t.status === 'blocked' && t.blockerClass === 'verification' && /Repair ceiling reached/.test(t.note ?? '')) {
+    const { used, queued } = repairsIn(job.tasks ?? [], t);
+    /* Gate R (R5): a job saved before this session can hold a queued repair beside this stop, or have no live grant. */
+    const ended = isCiLaneJob(job) ? publishingEnded(job) : null;
+    const more = queued || ended ? undefined : nextRepairLimit(used, LIMIT_CHOICES.maxRepairs);
+    const prior = priorRepairCostUsd(job.tasks ?? []);
+    const why = ended ? ` ${queued ? `Repair ${used + 1} is queued and cannot run. ` : ''}${ended}` : queued ? ` Repair ${used + 1} is queued and has not run yet; it runs when the job continues.` : '';
+    return {
+      taskId: t.id, title: t.title,
+      text: `"${t.title}" still fails its checks after ${used} repair${used === 1 ? '' : 's'}, the job's limit. The change and its checks are kept.${why}`,
+      choices: [...(more != null ? [{ id: 'more-repairs' as const, label: `Allow one more repair${prior != null ? ` · est $${prior.toFixed(2)}` : ''}`, hint: `Raises Repairs to ${more} for this job and repairs "${t.title}" again from what CI said.`, value: more }] : []), stopJob],
     };
   }
   if (t.status !== 'todo' || !t.holdpoint || !HELD.has(t.holdpoint.kind)) return null;

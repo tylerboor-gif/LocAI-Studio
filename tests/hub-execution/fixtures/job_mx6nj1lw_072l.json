@@ -1,0 +1,832 @@
+{
+ "id": "job_mx6nj1lw_072l",
+ "name": "Integrate gemini-4-neon",
+ "projectId": "",
+ "goal": "Integrate gemini-4-neon (`gemini-4-neon`, Google) into LocAI so it has zero integration gaps.",
+ "roles": [
+  {
+   "id": "lead",
+   "name": "Lead",
+   "icon": "L",
+   "kind": "lead",
+   "provider": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "canWrite": false,
+   "tools": {},
+   "ceilingUsd": 2,
+   "brief": ""
+  },
+  {
+   "id": "writer",
+   "name": "Writer",
+   "icon": "W",
+   "kind": "worker",
+   "provider": "gpt",
+   "model": "gpt-6.1-sol",
+   "canWrite": true,
+   "tools": {},
+   "ceilingUsd": 2,
+   "brief": ""
+  },
+  {
+   "id": "vv",
+   "name": "V&V",
+   "icon": "V",
+   "kind": "worker",
+   "provider": "gemini",
+   "model": "gemini-3.8-flash",
+   "canWrite": false,
+   "tools": {},
+   "ceilingUsd": 1.5,
+   "brief": ""
+  }
+ ],
+ "tasks": [
+  {
+   "id": "T1",
+   "title": "Read facts and map neighbours",
+   "detail": "Read facts and map neighbours.",
+   "roleId": "vv",
+   "status": "done",
+   "dependsOn": [],
+   "createdBy": "lead",
+   "order": 1,
+   "spendUsd": 0.18,
+   "startedAt": 1796223660000,
+   "finishedAt": 1796224800000,
+   "attempts": 1,
+   "finalOutcome": "verified"
+  },
+  {
+   "id": "T2",
+   "title": "Wire the model into the registries",
+   "detail": "Wire the model into the registries.",
+   "roleId": "writer",
+   "status": "review",
+   "dependsOn": [
+    "T1"
+   ],
+   "createdBy": "lead",
+   "order": 2,
+   "spendUsd": 0.41,
+   "startedAt": 1796224860000,
+   "finishedAt": 1796226600000,
+   "attempts": 1,
+   "verification": "failed",
+   "checkResults": [
+    {
+     "kind": "script",
+     "target": "ci:c4d6e8f0a2",
+     "passed": false,
+     "detail": "Sandbox CI red for c4d6e8f0a2.\nFailed on your CI Mac (run 47000555666, commit c4d6e8f0a2):\n- ci-typecheck failed (TYPECHECK_FAILED):\n    src/data/exactModelContracts.ts(1,1): error TS6133: 'GEMINI_NEON' is declared but its value is never read.\nDid not run, because ci-typecheck failed first: kit-self-check, ci-build, native-apps-build, browser-sim-mac, evals-package-build, ci-swift-tests, ci-quick-lane, design-lint, ci-preflight, ci-model-integration, ci-probe-unit, ci-docs, ci-package."
+    }
+   ],
+   "producedFiles": [
+    "src/data/exactModelContracts.ts",
+    "src/utils/modelCapabilities.ts",
+    "src/utils/gemini.ts"
+   ]
+  },
+  {
+   "id": "T3",
+   "title": "Record price and lifecycle rows",
+   "detail": "Record price and lifecycle rows.",
+   "roleId": "writer",
+   "status": "done",
+   "dependsOn": [
+    "T1"
+   ],
+   "createdBy": "lead",
+   "order": 3,
+   "spendUsd": 0.2,
+   "startedAt": 1796224860000,
+   "finishedAt": 1796226300000,
+   "attempts": 1,
+   "finalOutcome": "verified"
+  },
+  {
+   "id": "T4",
+   "title": "Write the request-shape test",
+   "detail": "Write the request-shape test.",
+   "roleId": "writer",
+   "status": "done",
+   "dependsOn": [
+    "T1"
+   ],
+   "createdBy": "lead",
+   "order": 4,
+   "spendUsd": 0.14,
+   "startedAt": 1796224860000,
+   "finishedAt": 1796226480000,
+   "attempts": 1,
+   "finalOutcome": "verified"
+  },
+  {
+   "id": "T5",
+   "title": "Check the integration gaps",
+   "detail": "Check the integration gaps.",
+   "roleId": "vv",
+   "status": "done",
+   "dependsOn": [
+    "T1"
+   ],
+   "createdBy": "lead",
+   "order": 5,
+   "spendUsd": 0.02,
+   "startedAt": 1796226600000,
+   "finishedAt": 1796227320000,
+   "attempts": 1,
+   "finalOutcome": "verified"
+  },
+  {
+   "id": "T2-r1",
+   "title": "Wire the model into the registries (repair 1)",
+   "detail": "Wire the model into the registries (repair 1).",
+   "roleId": "writer",
+   "status": "done",
+   "dependsOn": [],
+   "createdBy": "lead",
+   "order": 6,
+   "spendUsd": 0.24,
+   "repairOfTaskId": "T2",
+   "repairRootTaskId": "T2",
+   "repairGeneration": 1,
+   "maxRepairs": 2,
+   "startedAt": 1796230800000,
+   "finishedAt": 1796231340000,
+   "attempts": 1,
+   "finalOutcome": "failed",
+   "note": "Superseded by repair 2/2.",
+   "producedFiles": [
+    "src/data/exactModelContracts.ts"
+   ]
+  },
+  {
+   "id": "T2-r2",
+   "title": "Wire the model into the registries (repair 2)",
+   "detail": "Wire the model into the registries (repair 2).",
+   "roleId": "writer",
+   "status": "blocked",
+   "dependsOn": [],
+   "createdBy": "lead",
+   "order": 7,
+   "spendUsd": 0.21,
+   "blockerClass": "verification",
+   "failureClass": "verification",
+   "repairOfTaskId": "T2",
+   "repairRootTaskId": "T2",
+   "repairGeneration": 2,
+   "maxRepairs": 2,
+   "startedAt": 1796234400000,
+   "finishedAt": 1796234880000,
+   "attempts": 1,
+   "note": "Repair ceiling reached (2/2)",
+   "blockedReason": "Repair ceiling reached (2/2)",
+   "producedFiles": [
+    "src/data/exactModelContracts.ts"
+   ]
+  },
+  {
+   "id": "T2-r3",
+   "title": "Wire the model into the registries (repair 3)",
+   "detail": "Wire the model into the registries (repair 3).",
+   "roleId": "writer",
+   "status": "todo",
+   "dependsOn": [],
+   "createdBy": "lead",
+   "order": 8,
+   "spendUsd": 0,
+   "repairOfTaskId": "T2",
+   "repairRootTaskId": "T2",
+   "repairGeneration": 3,
+   "maxRepairs": 3
+  }
+ ],
+ "status": "stopped",
+ "settings": {
+  "maxParallel": 1,
+  "reviewGate": false,
+  "reviewPolicy": "final-output",
+  "failover": "ask",
+  "buildCrew": {
+   "enabled": true,
+   "durableCheckpoints": true,
+   "resumeSameWorkspace": true,
+   "autoFailover": false,
+   "recoveryPolicy": "ask"
+  },
+  "jobCeilingUsd": 5,
+  "allowUnknownSpend": false,
+  "readAll": true,
+  "output": "job",
+  "compactAtEnd": true,
+  "filesInScope": [],
+  "sourcePolicy": "none",
+  "spendPosture": {
+   "schema": 1,
+   "mode": "hard",
+   "targetUsd": 5,
+   "origin": "user-selection"
+  },
+  "maxRepairs": 3,
+  "namedSources": []
+ },
+ "spendByRole": {
+  "lead": 0.1,
+  "writer": 1.02,
+  "vv": 0.28
+ },
+ "totalUsd": 1.4,
+ "estimate": {
+  "plan": 4.03,
+  "job": 4.03
+ },
+ "log": [],
+ "consentAt": 1796223600000,
+ "startedAt": 1796223600000,
+ "approvedPlanFingerprint": "the plan as approved before Repairs was raised from 2 to 3",
+ "codeJob": {
+  "mode": "fix",
+  "lane": "ci-verified",
+  "staged": {
+   "at": 1796223300000,
+   "baseFingerprint": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "files": 2086,
+   "label": "LocAI"
+  },
+  "change": {
+   "id": "cc_mx6nj9aa_q1w2",
+   "kind": "code-change",
+   "jobId": "job_mx6nj1lw_072l",
+   "title": "Code change · Integrate gemini-4-neon",
+   "taskId": "T2",
+   "revision": 8,
+   "verification": "failed",
+   "acceptance": "candidate",
+   "files": [
+    "~ src/data/exactModelContracts.ts",
+    "~ src/utils/modelCapabilities.ts",
+    "~ src/utils/gemini.ts"
+   ],
+   "checks": [],
+   "failingScripts": [],
+   "ciFailures": {
+    "runId": 47000555666,
+    "url": "https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/47000555666",
+    "sha": "c4d6e8f0a2b4c6d8e0f2a4b6c8d0e2f4a6b8c0d2",
+    "failed": [
+     {
+      "id": "ci-typecheck",
+      "code": "TYPECHECK_FAILED",
+      "lines": [
+       "src/data/exactModelContracts.ts(1,1): error TS6133: 'GEMINI_NEON' is declared but its value is never read."
+      ],
+      "files": [
+       "src/data/exactModelContracts.ts"
+      ]
+     }
+    ],
+    "stopped": [
+     "kit-self-check",
+     "ci-build",
+     "native-apps-build",
+     "browser-sim-mac",
+     "evals-package-build",
+     "ci-swift-tests",
+     "ci-quick-lane",
+     "design-lint",
+     "ci-preflight",
+     "ci-model-integration",
+     "ci-probe-unit",
+     "ci-docs",
+     "ci-package"
+    ],
+    "stoppedAfter": "ci-typecheck"
+   },
+   "repairs": 2,
+   "ticketIds": [],
+   "createdAt": 1796224860000,
+   "updatedAt": 1796236200000
+  }
+ },
+ "build": {
+  "ticket": {
+   "id": "self",
+   "number": 0,
+   "title": "Integrate gemini-4-neon"
+  },
+  "rootId": "self",
+  "integrates": {
+   "provider": "gemini",
+   "model": "gemini-4-neon"
+  },
+  "grant": {
+   "at": 1796223600000,
+   "branch": "locai/job-job_mx6nj1lw_072l",
+   "expiresAt": 1796309940000
+  },
+  "receipts": [
+   {
+    "gate": "ci-T2-a1",
+    "at": 1796226900000,
+    "passed": false,
+    "wip": true,
+    "applied": true,
+    "scripts": [],
+    "checksPassed": 0,
+    "checksFailed": 1,
+    "changed": 3,
+    "publication": "pushed",
+    "sha": "3f9a1c7e5b2d4a60918c7e5f3b1a2d4c6e8f0a1b",
+    "ci": {
+     "state": "red",
+     "runId": 47000111222,
+     "url": "https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/47000111222",
+     "notRun": [
+      "kit-self-check",
+      "ci-build",
+      "native-apps-build",
+      "browser-sim-mac",
+      "evals-package-build",
+      "ci-swift-tests",
+      "ci-quick-lane",
+      "design-lint",
+      "ci-preflight",
+      "ci-model-integration",
+      "ci-probe-unit",
+      "ci-docs",
+      "ci-package"
+     ],
+     "failed": [
+      "ci-typecheck"
+     ],
+     "evidence": "receipt",
+     "checks": [
+      {
+       "id": "ci-typecheck",
+       "result": "failed",
+       "code": "TYPECHECK_FAILED",
+       "detail": {
+        "error1": "src/data/exactModelContracts.ts(1,1): error TS6133: 'GEMINI_NEON' is declared but its value is never read."
+       }
+      },
+      {
+       "id": "kit-self-check",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "ci-build",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "native-apps-build",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "browser-sim-mac",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "evals-package-build",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "ci-swift-tests",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "ci-quick-lane",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "design-lint",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "ci-preflight",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "ci-model-integration",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "ci-probe-unit",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "ci-docs",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "ci-package",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      }
+     ],
+     "required": [
+      "ci-typecheck",
+      "ci-build",
+      "ci-preflight"
+     ]
+    }
+   },
+   {
+    "gate": "ci-T2-r1-a1",
+    "at": 1796232300000,
+    "passed": false,
+    "wip": true,
+    "applied": true,
+    "scripts": [],
+    "checksPassed": 0,
+    "checksFailed": 1,
+    "changed": 4,
+    "publication": "pushed",
+    "sha": "7b2e4d6f8a0c1e3a5b7d9f1c3e5a7b9d1f3c5e7a",
+    "ci": {
+     "state": "red",
+     "runId": 47000333444,
+     "url": "https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/47000333444",
+     "notRun": [
+      "kit-self-check",
+      "ci-build",
+      "native-apps-build",
+      "browser-sim-mac",
+      "evals-package-build",
+      "ci-swift-tests",
+      "ci-quick-lane",
+      "design-lint",
+      "ci-preflight",
+      "ci-model-integration",
+      "ci-probe-unit",
+      "ci-docs",
+      "ci-package"
+     ],
+     "failed": [
+      "ci-typecheck"
+     ],
+     "evidence": "receipt",
+     "checks": [
+      {
+       "id": "ci-typecheck",
+       "result": "failed",
+       "code": "TYPECHECK_FAILED",
+       "detail": {
+        "error1": "src/data/exactModelContracts.ts(1,1): error TS6133: 'GEMINI_NEON' is declared but its value is never read."
+       }
+      },
+      {
+       "id": "kit-self-check",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "ci-build",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "native-apps-build",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "browser-sim-mac",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "evals-package-build",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "ci-swift-tests",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "ci-quick-lane",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "design-lint",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "ci-preflight",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "ci-model-integration",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "ci-probe-unit",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "ci-docs",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "ci-package",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      }
+     ],
+     "required": [
+      "ci-typecheck",
+      "ci-build",
+      "ci-preflight"
+     ]
+    }
+   },
+   {
+    "gate": "ci-T2-r2-a1",
+    "at": 1796235900000,
+    "passed": false,
+    "wip": true,
+    "applied": true,
+    "scripts": [],
+    "checksPassed": 0,
+    "checksFailed": 1,
+    "changed": 5,
+    "publication": "pushed",
+    "sha": "c4d6e8f0a2b4c6d8e0f2a4b6c8d0e2f4a6b8c0d2",
+    "ci": {
+     "state": "red",
+     "runId": 47000555666,
+     "url": "https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/47000555666",
+     "notRun": [
+      "kit-self-check",
+      "ci-build",
+      "native-apps-build",
+      "browser-sim-mac",
+      "evals-package-build",
+      "ci-swift-tests",
+      "ci-quick-lane",
+      "design-lint",
+      "ci-preflight",
+      "ci-model-integration",
+      "ci-probe-unit",
+      "ci-docs",
+      "ci-package"
+     ],
+     "failed": [
+      "ci-typecheck"
+     ],
+     "evidence": "receipt",
+     "checks": [
+      {
+       "id": "ci-typecheck",
+       "result": "failed",
+       "code": "TYPECHECK_FAILED",
+       "detail": {
+        "error1": "src/data/exactModelContracts.ts(1,1): error TS6133: 'GEMINI_NEON' is declared but its value is never read."
+       }
+      },
+      {
+       "id": "kit-self-check",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "ci-build",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "native-apps-build",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "browser-sim-mac",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "evals-package-build",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "ci-swift-tests",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "ci-quick-lane",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "design-lint",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "ci-preflight",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "ci-model-integration",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "ci-probe-unit",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "ci-docs",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      },
+      {
+       "id": "ci-package",
+       "result": "not run",
+       "code": "STAGE_STOPPED",
+       "detail": {
+        "after": "ci-typecheck"
+       }
+      }
+     ],
+     "required": [
+      "ci-typecheck",
+      "ci-build",
+      "ci-preflight"
+     ]
+    }
+   }
+  ],
+  "events": [
+   {
+    "at": 1796223600000,
+    "kind": "grant",
+    "text": "Publishing grant for locai/job-job_mx6nj1lw_072l, 24 hours."
+   },
+   {
+    "at": 1796226900000,
+    "kind": "receipt",
+    "gate": "ci-T2-a1",
+    "ok": false,
+    "text": "Sandbox CI red for 3f9a1c7e5b.",
+    "url": "https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/47000111222"
+   },
+   {
+    "at": 1796232300000,
+    "kind": "receipt",
+    "gate": "ci-T2-r1-a1",
+    "ok": false,
+    "text": "Sandbox CI red for 7b2e4d6f8a.",
+    "url": "https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/47000333444"
+   },
+   {
+    "at": 1796235900000,
+    "kind": "receipt",
+    "gate": "ci-T2-r2-a1",
+    "ok": false,
+    "text": "Sandbox CI red for c4d6e8f0a2.",
+    "url": "https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/47000555666"
+   }
+  ]
+ },
+ "createdAt": 1796221800000,
+ "updatedAt": 1796236200000
+}

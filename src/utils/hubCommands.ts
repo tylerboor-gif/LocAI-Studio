@@ -14,7 +14,7 @@
 
 import {
   getJobs, setJobs, newJob, newJobForProject, planFingerprint, estimatePlan, planJob, runJob, approvePlanRevision, planApprovalBlockers, revisePlanWithIntent,
-  stopJob, stopJobByOwner, reopenStoppedJob, acceptArtifact, requestArtifactRevision, canContinueJob,
+  stopJob, stopJobByOwner, reopenStoppedJob, acceptArtifact, requestArtifactRevision, canContinueJob, continueProblem,
   isJobRunning, isJobPlanning, isJobBusy, isHistoricalJob, runHubWorkerTurn, hubThreadStore,
   acceptTask, acceptDespiteWarning, verifySavedOutput, recheckSavedOutput, returnJobToDraft, returnJobToPlan, resetScratchJobToDraft, clearDraft,
   type HubEngineDeps, type HubJob, type HubRole, type JobSettings,
@@ -27,7 +27,7 @@ import { estimateTurn, formatUsd } from './hubCost';
 import { archiveJob, unarchiveJob, savePlanEdits } from './hubMissionControl';
 import { requestScopedRepair } from './hubRepair';
 import { verificationDecision } from './hubNextStep';
-import { repositoryCrew, repositoryReadiness } from './hubCiLane';
+import { repositoryCrew, repositoryReadiness, isCiLaneJob, publishingEnded } from './hubCiLane';
 import { makeBrief, briefGoal, answerBriefQuestion, jobNameFrom, type HubBrief } from './hubBrief';
 import { planCheck, fixRequest } from './hubPlanCheck';
 import { liveProofOffer, liveProofConsent } from './hubProof';
@@ -306,6 +306,7 @@ export function hubCommands(deps: HubEngineDeps) {
     const pick = shown?.choices.find(c => c.id === choice);
     if (!shown || !pick) return refuse('That stop has already been answered.');
     if (choice === 'stop-job') return stop(jobId);
+    if (choice === 'more-repairs') return moreRepairs(jobId, taskId, pick.value!);
     if (choice === 'more-turns' || choice === 'raise-spend') {
       const r = updateJobLimit(jobId, choice === 'more-turns' ? 'turnsPerTask' : 'jobCeilingUsd', pick.value!);
       if (!r.ok) return refuse(r.error ?? 'The limit could not be changed.');
@@ -396,9 +397,42 @@ export function hubCommands(deps: HubEngineDeps) {
     const d = verificationDecision(job, { busy: isJobBusy(jobId) });
     if (!d || d.taskId !== taskId) return refuse('Nothing is waiting for a repair decision.');
     if (!d.repair.enabled) return refuse(d.repair.reason ?? 'A repair cannot start right now.');
-    if (!requestScopedRepair(jobId, taskId)) return refuse('The repair could not be queued.');
-    if (canContinueJob(jobId)) void runJob(deps, jobId);
+    return queueRepairAndRun(jobId, taskId);
+  }
+
+  /* v6.8.8.5 session 2 (Gate R, R2): queue the repair and run it, or say why it cannot run. Cause (Ty's Mac, 12-02): "Repair
+     again" queued repair 3/3 and reported success; the job did not continue (its approval no longer matched after the
+     repair limit was raised), and nothing said so. */
+  function queueRepairAndRun(jobId: string, taskId: string): CommandResult {
+    /* Gate R (R5): a job that can no longer push queues nothing (the repair would be paid for and then refused). */
+    const job = jobOf(jobId); if (!job) return refuse(GONE);
+    const ended = isCiLaneJob(job) ? publishingEnded(job) : null;
+    if (ended) return refuse(ended);
+    const repair = requestScopedRepair(jobId, taskId);
+    if (!repair) return refuse(jobOf(jobId)?.tasks.find(t => t.id === taskId)?.note ?? 'The repair could not be queued.');
+    const why = continueProblem(jobId);
+    if (why && why !== 'The job is already working.') return refuse(`${repair.title} is queued but cannot run: ${why}`);
+    if (!why) void runJob(deps, jobId);
     return { ok: true };
+  }
+
+  /** v6.8.8.5 session 2 (Gate R, R2): at the repair limit, raise Repairs by one choice and repair again, from the card or the stop. */
+  function moreRepairs(jobId: string, taskId: string, value: number): CommandResult {
+    if (!jobOf(jobId)) return refuse(GONE);
+    if (isJobBusy(jobId)) return refuse('The job is still working.');
+    const ended = isCiLaneJob(jobOf(jobId)!) ? publishingEnded(jobOf(jobId)!) : null;
+    if (ended) return refuse(ended);
+    const r = updateJobLimit(jobId, 'maxRepairs', value);
+    if (!r.ok) return refuse(r.error ?? 'The repair limit could not be changed.');
+    return queueRepairAndRun(jobId, taskId);
+  }
+
+  /** The decision card's "Allow one more repair". */
+  function allowOneMoreRepair(jobId: string, taskId: string): CommandResult {
+    const job = jobOf(jobId); if (!job) return refuse(GONE);
+    const d = verificationDecision(job, { busy: isJobBusy(jobId) });
+    if (!d || d.taskId !== taskId || !d.allowMore) return refuse('Nothing is waiting at the repair limit.');
+    return moreRepairs(jobId, taskId, d.allowMore.value);
   }
 
   /** Accept the output although its checks failed. The failed checks stay on the record; approved work continues. */
@@ -507,7 +541,7 @@ export function hubCommands(deps: HubEngineDeps) {
   const unarchive = (jobId: string): CommandResult => (unarchiveJob(jobId) ? { ok: true } : refuse('This job is not archived.'));
 
   return { state, start, go, resolveStop, closeNoChange, revise, reviseEstimate, say, askEstimate, answer, stop, reopen, accept, sendBack,
-    plan, savePlan, acceptOne, verifySaved, repairAgain, acceptAnyway, recheck, fixPlan, approveBuild, openDraftPr, recover, continueBuild, reviseSetup, revisePlan, startOver, discardDraft, archive, unarchive,
+    plan, savePlan, acceptOne, verifySaved, repairAgain, allowOneMoreRepair, acceptAnyway, recheck, fixPlan, approveBuild, openDraftPr, recover, continueBuild, reviseSetup, revisePlan, startOver, discardDraft, archive, unarchive,
     attach, removeAttachment, secondOpinionCost, secondOpinion, draftProcedure, keepProcedure, discardProcedure };
 }
 

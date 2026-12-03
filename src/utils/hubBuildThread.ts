@@ -87,7 +87,8 @@ export function buildThreadEntries(job: HubJob): ThreadEntry[] {
     const shape = ENTRY[e.kind];
     out.push({ id: `build:${e.kind}:${e.at}:${i}`, at: e.at, kind: shape.kind, from: e.kind === 'consent' ? 'owner' : 'locai', title: e.kind === 'receipt' && e.gate ? `Remote check receipt · ${e.gate}` : shape.title, text: e.text,
       ...(e.kind === 'receipt' ? { status: e.ok ? 'pass' as const : 'fail' as const } : e.ok === false ? { status: 'fail' as const } : {}),
-      ...(e.url ? { link: { href: e.url, label: 'Open the draft pull request in GitHub' } } : {}),
+      /* v6.8.8.5 session 2 (Gate R, R3): a link is labelled by what it opens (a CI receipt's link is the run, not a pull request). */
+      ...(e.url ? { link: { href: e.url, label: e.kind === 'pr' ? 'Open the draft pull request in GitHub' : e.kind === 'receipt' ? 'Open the CI run in GitHub' : /\/pull\/\d+/.test(e.url) ? 'Open the pull request in GitHub' : /\/actions\/runs\//.test(e.url) ? 'Open the CI run in GitHub' : 'Open in GitHub' } } : {}),
       ...(e.kind === 'pr-refused' ? { action: 'open-draft-pr' as const } : {}) });
   }
   for (const [i, p] of (job.remoteCalls ?? []).entries()) out.push({ id: `remote-call:${p.taskId}:${p.at}:${i}`, at: p.at, kind: 'build', from: 'locai', roleId: p.roleId, taskId: p.taskId, title: p.sent ? 'Before the remote call' : 'Remote call not sent', text: remoteCallLine(p), ...(p.sent ? {} : { status: 'fail' as const }) });

@@ -10,15 +10,20 @@ import { Segmented, SettingRow } from './ui';
 
 const choiceLabel = (key: OwnerLimitKey, n: number) => key === 'jobCeilingUsd' ? `$${n}` : key === 'ciWaitMinutes' ? `${n} min` : String(n);
 
-export function HubLimits({ job, locked = false, omit = [], onChanged }: {
+export function HubLimits({ job, locked = false, omit = [], onChanged, seatFollows }: {
   job: HubJob;
+  /** v6.8.8.5 session 2 (Gate R, R3): before Go on the Build sheet, every seat's wallet follows the sheet's spend limit (set
+   *  when you approve). The row says that amount instead of the lowest wallet seated now (on Ty's Mac, 12-02, it showed
+   *  1.5 selected with the spend limit at $5, against its own sentence). */
+  seatFollows?: number;
   /** A settled job: shown, not changed. */
   locked?: boolean;
   /** Limits the surrounding sheet already offers (the Build sheet has its own spend limit). */
   omit?: ReadonlyArray<OwnerLimitKey>;
   onChanged?: () => void;
 }) {
-  const rows = limitRows(job).filter(r => !omit.includes(r.key as OwnerLimitKey));
+  const rows = limitRows(job).filter(r => !omit.includes(r.key as OwnerLimitKey))
+    .map(r => r.key === 'seatUsd' && seatFollows != null ? { ...r, ownerSets: false, value: `$${seatFollows} (follows the spend limit)`, whenHit: `Every seat's wallet is set to the spend limit, $${seatFollows}, when you approve. A seat that would pass it stops for you before the request, with its work kept.` } : r);
   return (
     <div className="hub-limits" data-job-limits={job.id}>
       {rows.filter(r => r.ownerSets).map(r => {

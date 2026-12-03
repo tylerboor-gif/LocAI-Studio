@@ -19,6 +19,11 @@
 // (d) turns per task and the owner's stop, (e) the spend limit, (f) a plan that cannot fit its limits.
 // It FAILS on commit 3bc0702e (before Gate L): task 1 is held "Checkpoint retained: tool-ceiling". The main case imports only modules that
 // exist there; hubJobLimits and hubStops are imported dynamically by the extra cases.
+// v6.8.8.5 session 2 (Gate R): a seventh case, "an unused import goes red on typecheck in CI" (job_mx6nj1lw_072l's failure), started from the one box on the
+// same fixture copy of the real files: the writer's change adds an
+// unused import, CI's receipt for that push is red on ci-typecheck with the TS6133 line (and 13 checks not run), and the repair the owner asks for is
+// handed that exact line and the file's diff; the repair edits only the named line, the next CI run is green and the job reaches the draft. It FAILS on
+// 2fabf68c (before Gate R): the repair prompt was the failing job's last log lines and the whole diff, so it held neither the line nor the file.
 // What these cases do NOT prove: what a real model chooses to do with these tools (the scripted seats follow a fixed list and the notes), the
 // real GitHub (a local bare repository and a stubbed Actions API), the real CI VM (a receipt the rig's log carries), the macOS Keychain or native
 // dialog (the publisher's dialog seam only), the real providers' prices and token counting (LocAI prices the scripted usage; chars/3.5 stands for a
@@ -35,10 +40,14 @@ import { agreeSheet, loadSheetFacts, openSheet } from '../../src/utils/hubBuild'
 import { briefLines, makeBrief } from '../../src/utils/hubBrief';
 import { integrationJob } from '../../src/utils/modelIntake';
 import { needsYou } from '../../src/utils/hubShell';
+import { verificationDecision } from '../../src/utils/hubNextStep';
+import { getLedger } from '../../src/utils/ledger';
 import { deriveJobPhase, isJobRunning, isJobPlanning } from '../../src/utils/hub';
 import { makeRunRoundtableSpeaker } from '../../src/utils/senders';
 import { connections, role, until } from '../support/fixtures';
-import { repositoryJobRig, J, SETTINGS, GREEN_WITH_INTEGRATION, type RigContext } from '../support/repositoryJobRig';
+import { repositoryJobRig, J, SETTINGS, GREEN_WITH_INTEGRATION, BOX_ASK, BOX_ACCEPTANCE, type RigContext } from '../support/repositoryJobRig';
+import { sandboxLogOf } from '../support/sandboxCi';
+import { buildReceipt } from '../../scripts/probe/receipt.mjs';
 import { provesAsync as provesAsyncRaw, finishEvidenceSuite } from '../support/evidence';
 console.warn = () => {};
 const provesAsync: typeof provesAsyncRaw = (async (meta: { id: string }, fn: () => Promise<unknown>) => {
@@ -158,6 +167,8 @@ interface ProviderOptions {
   usageScale?: number;
   /** Seats that make no reply but throw at the wire (not used) */
   onSeat?: (w: Wire) => void;
+  /** Gate R case: the whole provider is this handler (the scripted seats are not used). */
+  handler?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 }
 /** The scripted provider: every request recorded; routed by URL (which provider) and by content (which seat). */
 function provider(o: ProviderOptions) {
@@ -256,16 +267,16 @@ function provider(o: ProviderOptions) {
 function flat(body: unknown): string { return JSON.stringify(body).replace(/\\n/g, '\n').replace(/\\"/g, '"').replace(/\\\\/g, '\\'); }
 
 /* ── the rig: the real engine, the scripted provider, the files the plan names in the fixture repository ──────────────────────────── */
-function rig(o: ProviderOptions & { copy?: boolean }) {
+function rig(o: ProviderOptions & { copy?: boolean; mode?: 'integrate' | 'box' }) {
   let prov: ReturnType<typeof provider>;
   const r = repositoryJobRig({
-    ci: 'green', size: 'small', mode: 'integrate', ciResults: GREEN_WITH_INTEGRATION,
+    ci: 'green', size: 'small', mode: o.mode ?? 'integrate', ciResults: GREEN_WITH_INTEGRATION,
     engine: (_ctx: RigContext) => {
       prov = provider(o);
       const runTurn = makeRunRoundtableSpeaker({ openaiKey: 'fixture', geminiKey: 'fixture', claudeKey: 'fixture', mcpServers: [], pendingToolCalls: { current: [] }, xaiPriceFor: () => null } as never);
       return { deps: { runTurn, getConnections: () => connections, onSpend: () => {} } as unknown as HubEngineDeps };
     },
-    providerFetch: (input, init) => prov.handler(input, init),
+    providerFetch: (input, init) => (o.handler ?? prov.handler)(input, init),
   });
   /* the files the plan names, with their real contents, committed before the copy is staged, and on the stand-in GitHub's base */
   if (o.copy !== false) {
@@ -622,6 +633,108 @@ try {
       assert.equal(b!.ownerResolvable, true);
       const go = r.commands.go(id); assert.equal(go.ok, false);
       assert.equal(r.prov.seat().length, 0, 'no seat request was sent');
+    } finally { await r.cleanup(); }
+  });
+  /* g. GATE R: AN UNUSED IMPORT GOES RED ON TYPECHECK IN CI, and the repair is given CI's own line. Cause (Ty's Mac, 12-02, job_mx6nj1lw_072l): three pushes failed
+        ci-typecheck on one TS6133 line; the repairs were handed the failing job's last log lines and the whole diff, never the line or the file, and never touched it.
+        Here: the writer adds an unused import to a real file of the copy; CI's receipt for that push is red (ci-typecheck TYPECHECK_FAILED with the TS6133 line, the
+        other 13 checks STAGE_STOPPED); the owner asks for a repair; the writer (scripted) can only fix what its prompt shows it: it removes the import line it finds in the
+        prompt's diff, and nothing else. The next push's CI run is green and the job reaches the draft. */
+  await provesAsync({ claim: undefined as never, id: 'v6885.r1.a_red_typecheck_in_ci_reaches_the_repair_as_the_exact_line_and_the_files_diff_and_one_edit_to_that_line_reaches_the_draft', evidence: ['production-callsite', 'wire-request', 'production-behavior'],
+    sourceRef: 'hub.ts runTaskChecks → ciVerifyCodeChange (ciFailures) → hubRepair.requestScopedRepair (ciRepairEvidence) → writer turn (OpenAI wire) → push → CI green → checker → draft' }, async () => {
+    const F = 'src/data/geminiArgonContract.ts';
+    const FIRST = sourceOf(F).split('\n')[0];
+    const IMPORT = `import { GEMINI_NEON } from './geminiNeonContract';`, WIRED = '// gemini-4-neon: wired into the contract (the writer\'s real change; the import above it is never used).';
+    const TS_LINE = `${F}(1,1): error TS6133: 'GEMINI_NEON' is declared but its value is never read.`;
+    /* a second, larger file the writer adds (27,000 characters of diff, sorted before F): in the real job the failing file's hunk came after 20,000 characters of the others' and was cut from the repair prompt */
+    const BIG = 'src/data/aaaNeonNotes.ts', BIG_TEXT = Array.from({ length: 450 }, (_, i) => `export const NEON_NOTE_${i} = '${'n'.repeat(44)}';`).join('\n') + '\n';
+    const STOPPED = ['ci-build', 'native-apps-build', 'browser-sim-mac', 'evals-package-build', 'ci-swift-tests', 'ci-quick-lane', 'design-lint', 'ci-preflight', 'ci-model-integration', 'ci-probe-unit', 'ci-docs', 'ci-package', 'ci-bundle'];
+    /* started from the one box ("LocAI's code"), as Ty starts an ordinary change: the three required checks of any change (an Integrate job also requires its model's own request-shape test, which is not what this case is about) */
+    const brief = { ask: BOX_ASK, acceptance: BOX_ACCEPTANCE };
+    const lines = briefLines(makeBrief(brief.ask, brief.acceptance)).map((_, i) => i + 1);
+    const planned = { tasks: [{ title: 'Wire gemini-4-neon into the contract', detail: `Add gemini-4-neon to ${F}, the way its sibling Gemini 4 models are wired.`, role: 'writer', dependsOn: [], requiresAudio: false }],
+      acceptanceCriteria: [{ id: 'AC-1', statement: 'gemini-4-neon is wired in.', evidenceKind: 'content', verification: 'Read the diff.', required: true, mechanism: 'reviewer', covers: lines }] };
+    /* the scripted provider: the Lead plans (Anthropic), the writer (OpenAI Responses) follows its own steps, any other seat is the checker or the Lead's review */
+    let n = 0, step = 0, turn: 'first' | 'repair' = 'first', repairPrompt = '', repairRequests = 0, firstTurnRequests = 0;
+    const writerSaw: string[] = [];
+    /* what the job held when the first repair turn opened (read in the handler, so no later step has changed it); CI is green from then on */
+    const at: { taken?: boolean; sha1?: string | null; red?: any; kept?: any; thread?: string; checkDetail?: string } = {};
+    const snapshot = () => { const j = J(r.jobId); Object.assign(at, { taken: true, sha1: r.state.pushedSha, red: j.build?.receipts.find(x => x.ci?.state === 'red'), kept: JSON.parse(JSON.stringify(j.codeJob?.change?.ciFailures ?? null)), thread: j.build?.events.find(e => e.kind === 'receipt' && !e.ok)?.text, checkDetail: j.tasks[0].checkResults?.find(c => !c.passed)?.detail }); };
+    const say = (prov: string, text: string, chars: number): Response => { const inTok = tokensOf(chars), outTok = outTokens({ text }); return prov === 'anthropic' ? anthropicText(n, text, inTok) : prov === 'gemini' ? geminiReply(`r1-g${n}`, { text }, inTok, outTok) : openaiReply(`r1-o${n}`, { text }, inTok, outTok); };
+    const handler = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const url = String(input).split('?')[0], body = JSON.parse(String(init?.body ?? '{}')), text = JSON.stringify(body); n++;
+      const prov = /\/openai\/v1\/responses$/.test(url) ? 'openai' : /\/gemini\/v1\/interactions$/.test(url) ? 'gemini' : /\/anthropic\/v1\/messages$/.test(url) ? 'anthropic' : null;
+      if (!prov) throw new Error(`the scripted provider has no route for ${url}`);
+      if (/Produce a plan as JSON ONLY/.test(text)) return say(prov, JSON.stringify(planned), text.length);
+      if (/independent artifact content\/quality reviewer/.test(text)) return say(prov, PASS(['AC-1']), text.length);
+      if (/The crew finished/.test(text)) return say(prov, JSON.stringify({ outcome: 'achieved', summary: 'ok', defects: [], checks: [] }), text.length);
+      if (prov !== 'openai') return say(prov, 'ok', text.length);
+      /* the writer */
+      const items: any[] = Array.isArray(body.input) ? body.input : [];
+      if (!items.some(i => i?.type === 'function_call_output')) { step = 0; turn = /CONTAINED CODE REPAIR/.test(text) ? 'repair' : 'first'; if (turn === 'repair') { if (!repairRequests++) { repairPrompt = flat(body); snapshot(); r.state.ci = 'green'; } } else firstTurnRequests++; } else step++;
+      const calls: Call[] = turn === 'first'
+        ? [READ(F), { name: 'workspace_edit', args: { path: F, old_text: FIRST, new_text: `${IMPORT}\n${FIRST}\n${WIRED}` } }, { name: 'workspace_write', args: { path: BIG, content: BIG_TEXT } }]
+        : [READ(F), ...(/^\+import \{ GEMINI_NEON \} from '[^']+';$/m.exec(repairPrompt)?.[0] ? [{ name: 'workspace_edit', args: { path: F, old_text: `${/^\+(import \{ GEMINI_NEON \} from '[^']+';)$/m.exec(repairPrompt)![1]}\n${FIRST}`, new_text: FIRST } }] : [])];
+      writerSaw.push(`${turn}#${step}`);
+      const inTok = tokensOf(text.length);
+      return step < calls.length ? openaiReply(`r1-w${n}`, { calls: [calls[step]] }, inTok, 60)
+        : openaiReply(`r1-w${n}`, { text: turn === 'first' ? 'Wired gemini-4-neon into the contract: added its import.' : calls.length > 1 ? 'Removed the unused import CI named, and nothing else.' : 'I could not tell what CI failed on, so I changed nothing.' }, inTok, 60);
+    };
+    const r = rig({ plan: planned, scripts: [], handler, mode: 'box' });
+    /* the red run's receipt: ci-typecheck failed with CI's line (the probe kit keeps a failing check's detail), the other 13 checks not run because the stage stopped */
+    const RED = [{ id: 'kit-self-check', status: 'pass', code: 'OK', durationMs: 1, metrics: {} },
+      { id: 'ci-typecheck', status: 'fail', code: 'TYPECHECK_FAILED', durationMs: 26353, metrics: { errors: 1, filesWithErrors: 1 }, detail: { error1: TS_LINE } },
+      ...STOPPED.map(id => ({ id, status: 'not-run', code: 'STAGE_STOPPED', durationMs: 0, metrics: {}, detail: { after: 'ci-typecheck' } }))];
+    const redLog = (sha: string) => sandboxLogOf(JSON.stringify(buildReceipt({ identity: { commit: sha, expectedCommit: sha, tree: 'd'.repeat(40), dirty: false, head: sha }, stage: 'sandbox-ci', probeListSha256: '5'.repeat(64),
+      mac: { macos: '27.2', build: '26B123', chip: 'unknown', locaiVersion: '6.8.8.3', platform: 'darwin' }, results: RED, startedAt: '2026-11-30T17:12:37.185Z', finishedAt: '2026-11-30T17:34:33.035Z', detailFor: () => true })));
+    /* the rig's stand-in GitHub has no readable log for a red run; this one has (a red run whose receipt printed). The rig still decides the run's state. */
+    const logs = r.f.actions.logs;
+    r.f.actions.logs = new Proxy(logs, {
+      get: (t, k) => (r.state.ci === 'red' && k === '1101' && r.state.pushedSha ? redLog(r.state.pushedSha) : (t as any)[k]),
+      deleteProperty: (t, k) => (r.state.ci === 'red' && k === '1101' ? true : delete (t as any)[k]),
+    });
+    r.state.ci = 'red';
+    try {
+      const started = r.commands.start({ ask: brief.ask, acceptance: brief.acceptance, repository: { rootId: 'fixture' }, settings: { ...SETTINGS, maxRepairs: 2 } as never, roles: crew() });
+      assert.equal(started.ok, true, started.reason);
+      const id = r.jobId = started.jobId!;
+      await until(() => J(id).status === 'planned' || !!J(id).planFailure, 'the plan landed', 45000);
+      assert.equal(J(id).status, 'planned', JSON.stringify({ failure: J(id).planFailure, events: J(id).build?.events.map(e => e.text) }));
+      await approve(r, id, LIMIT);
+      /* 1. the push goes red and the Hub repairs on its own (Repairs 2); what it knew when the repair turn opened was taken in the provider handler */
+      await until2(r, id, 'the repair turn reached the writer', () => repairRequests > 0, 60000);
+      assert.ok(at.taken, 'the state at the repair turn was taken');
+      const sha1 = at.sha1!; assert.ok(sha1, 'the writer\'s change was pushed before the repair');
+      assert.equal(at.red?.ci?.evidence, 'receipt', 'CI\'s receipt was read for that commit');
+      assert.equal(at.red?.ci?.checks?.find(c => c.id === 'ci-typecheck')?.detail?.error1, TS_LINE, 'the receipt row kept CI\'s line, whole (the publisher used to drop a failed check\'s detail)');
+      assert.equal(at.red?.ci?.checks?.filter(c => c.result === 'not run' && c.code === 'STAGE_STOPPED').length, 13, 'and the 13 checks that did not run');
+      assert.ok(at.kept?.failed[0]?.lines.includes(TS_LINE), `the change kept what failed on the CI Mac: ${JSON.stringify(at.kept)}`);
+      assert.deepEqual(at.kept?.failed[0]?.files, [F]); assert.equal(at.kept?.stopped.length, 13); assert.equal(at.kept?.stoppedAfter, 'ci-typecheck');
+      assert.ok(at.thread?.includes(TS_LINE), 'the thread\'s receipt entry says the line');
+      assert.ok(at.checkDetail?.includes(TS_LINE) && /Did not run, because ci-typecheck failed first/.test(at.checkDetail), `the failed check\'s detail carries the line and what did not run: ${at.checkDetail}`);
+      assert.deepEqual(r.f.git(r.f.remote, ['diff', '--name-only', r.f.git(r.f.remote, ['rev-parse', 'refs/heads/baseline']), sha1]).split('\n').filter(Boolean).sort(), [BIG, F], 'the first push changed the two files');
+      /* the prompt the writer received */
+      assert.ok(repairPrompt.includes(TS_LINE), `the repair prompt contains CI's exact line (before Gate R it held the failing job's last log lines): ${repairPrompt.slice(0, 700)}`);
+      assert.ok(repairPrompt.includes(`+${IMPORT}`) && repairPrompt.includes(`--- a/${F}`), 'and the diff of that file, with the added import');
+      assert.match(repairPrompt, /Did not run, because ci-typecheck failed first: ci-build/, 'and says which checks did not run, and why');
+      assert.doesNotMatch(repairPrompt, /workspace_run_check/, 'and offers no check tool (CI is the check)');
+      assert.ok(repairPrompt.includes(BIG) && !repairPrompt.includes('NEON_NOTE_100'), 'the other changed file is named by its path, and its 450 lines are not in the prompt');
+      /* 3. one edit to the named line; the next CI run is green; the draft */
+      await until2(r, id, 'the draft pull request', () => !!J(id).build?.pr);
+      const sha2 = r.state.pushedSha!; assert.notEqual(sha2, sha1, 'the repair was pushed as a new commit');
+      assert.deepEqual(r.f.git(r.f.remote, ['diff', '--numstat', sha1, sha2]).split('\n').filter(Boolean), [`0\t1\t${F}`], 'the repair changed that file only, by deleting one line (the unused import) and adding none; the other file is as it was');
+      assert.deepEqual(r.f.git(r.f.remote, ['show', `${sha2}:${F}`]).split('\n').slice(0, 2), [FIRST, WIRED], 'the file keeps the writer\'s real change and loses only the import');
+      const receipts = J(id).build!.receipts; const last = receipts.at(-1)!;
+      assert.deepEqual([last.ci?.state, last.passed, last.sha, last.publication], ['green', true, sha2, 'pushed'], `the last CI run is green for the repair's commit: ${JSON.stringify(receipts.map(x => [x.gate, x.ci?.state, x.sha?.slice(0, 7)]))}`);
+      assert.deepEqual([J(id).build!.pr!.draft, J(id).build!.pr!.sha], [true, sha2], 'the draft is opened at the green commit');
+      assert.equal(J(id).codeJob?.change?.ciFailures ?? null, null, 'a green run clears what failed');
+      assert.equal(J(id).tasks.filter(t => t.repairOfTaskId).length, 1, 'exactly one repair was run (CI was green after it)');
+      /* R4 through the real engine: each turn recorded the tools it was offered and used, and its ledger row carries them */
+      const turns = J(id).tasks.flatMap(t => t.turnTools ?? []).filter(t => t.roleId === 'writer');
+      assert.ok(turns.length >= 2, `the writer's turns were recorded: ${JSON.stringify(J(id).tasks.map(t => t.turnTools?.length))}`);
+      assert.ok(turns.every(t => t.offered.includes('workspace_edit') && t.offered.includes('workspace_read')), 'each writer turn names the workspace tools it was offered');
+      assert.ok(turns.some(t => t.used.includes('workspace_edit')), 'and the tools it used');
+      assert.ok(getLedger().some(row => row.jobId === id && row.toolsOffered?.includes('workspace_edit')), 'the ledger rows of the turn carry the tools offered');
     } finally { await r.cleanup(); }
   });
 } finally { for (const dir of fixtures) rmSync(dir, { recursive: true, force: true }); finishEvidenceSuite('v6885-gate-l-rehearsal'); }
