@@ -1,13 +1,16 @@
 # v6.8.8.5 "Intake" in progress on claude/trusting-bardeen-2ywdhk (not merged, NOT RELEASED)
 
-Session 1B (Gate L, after Checkpoint 1) is built; stopped for Checkpoint 1 again (Ty's steps are at the top of [RESUME](RESUME.md)). Plan: [PLAN](docs/build-contract/v6.8.8.5/PLAN.md). No builder merges.
+Session 2 is in progress: Gate 0 and Gate R are built, Gate B is in progress. Ty's steps for Checkpoint 2 go at the top of [RESUME](RESUME.md) when Gate B is green. Plan: [PLAN](docs/build-contract/v6.8.8.5/PLAN.md). No builder merges.
 
 | Gate | State |
 |---|---|
 | Gate 0 | done, green run 46903751670 ([GATE_0](docs/build-contract/v6.8.8.5/GATE_0.md)) |
 | Gate A | built, CI green (run 46918862246 on `271955e3`); Checkpoint 1 run 12-02: job 1 passed (no change), job 2 stopped at the round limit → Gate L ([GATE_A](docs/build-contract/v6.8.8.5/GATE_A.md)) |
 | Gate L (session 1B) | built, CI green: run 46966228760 on `7812483e` ([GATE_L](docs/build-contract/v6.8.8.5/GATE_L.md)) |
-| Sessions 2, 3, 4 | not started |
+| Gate 0 (session 2) | built `4e2e3d82`, red on run 47004987653, fixed in Gate R's push ([GATE_R](docs/build-contract/v6.8.8.5/GATE_R.md)) |
+| Gate R | built, CI green: run 47012499138 on `0bb1e0b6` ([GATE_R](docs/build-contract/v6.8.8.5/GATE_R.md)) |
+| Gate B | in progress |
+| Sessions 3, 4 | not started |
 | Z (close) | not started |
 
 **Last closed build:** v6.8.8.4 "Turn".
