@@ -53,7 +53,9 @@ await provesAsync({ claim: 'v688.gate0b.one_pill_per_job', id: 'v688.gate0b.two_
     assert.equal(pills.length, 1, `one pill for the one job (got ${pills.map(p => p.textContent).join(' | ')})`);
     assert.equal(strip.getAttribute('data-needs-you'), '1', 'the count is the pills it shows');
     assert.deepEqual(pills[0].getAttribute('data-need-kinds')!.split(' ').sort(), ['decision', 'question'], 'both reasons are on it');
-    assert.match(pills[0].textContent!, /^Both job · 1 question waiting and checks failed · your call$/, 'said together, the most pressing first');
+    /* v6.8.8.5 session 3 (Gate U): with sentences to say, the one pill is a popover chip; its label says the reasons together and
+       the [data-need] button inside it is "Show me". */
+    assert.match(strip.querySelector('[data-need-popover] summary')!.textContent!, /^Both job · 1 question waiting and checks failed · your call$/, 'said together, the most pressing first');
     assert.ok(pills[0].hasAttribute('data-need-mine'));
   } finally { await act(async () => root.unmount()); host.remove(); rail.remove(); setJobs([]); }
   // Ty's case on 89b2064e: a question and failed checks on one job; and with no job open, one pill per job.

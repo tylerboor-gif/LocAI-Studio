@@ -120,8 +120,11 @@ export function HubBuildSheet({ job, commands, inputs, onClose }: { job: HubJob;
           </div>
         </div>
         <div className="hub-build-row" data-build-spend>
-          <span className="hub-build-label">Spend limit</span>
-          <Segmented label="Spend limit" tabs={amounts.map(a => ({ id: String(a), label: `$${a}` }))} value={String(sheet.spendLimitUsd)} onChange={id => { if (!busy && !fixed) set(changeSheet(state, { spendLimitUsd: Number(id) })); }} />
+          {/* v6.8.8.5 session 3 (Gate U): the label left, the selector right-justified on the same line. */}
+          <div className="hub-build-head" data-build-spend-head>
+            <span className="hub-build-label">Spend limit</span>
+            <Segmented label="Spend limit" tabs={amounts.map(a => ({ id: String(a), label: `$${a}` }))} value={String(sheet.spendLimitUsd)} onChange={id => { if (!busy && !fixed) set(changeSheet(state, { spendLimitUsd: Number(id) })); }} />
+          </div>
           <p className="hub-fine" data-build-spend-line>{lines.spend}</p>
         </div>
         <div className="hub-build-row" data-build-limits>

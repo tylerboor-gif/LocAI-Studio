@@ -86,7 +86,12 @@ provesStatic({ claim: 'gemini.authority.every_surface', id: 'v67.surface.no_dire
       if (!/\.(ts|tsx)$/.test(f)) continue;
       const path = p.replace(/\\/g, '/');
       if (path === 'src/utils/gemini.ts' || path === 'src/utils/geminiTurn.ts') continue;
-      readFileSync(p, 'utf8').split('\n').forEach((l, i) => { if (/\bgeminiGenerate\s*\(/.test(l) && !/^\s*(\*|\/\/)/.test(l)) offenders.push(`${path}:${i + 1}`); });
+      /* Speed (v6.8.8.5 session 3): the evidence harness wraps RegExp.test and checks every line of 120+ characters against every source
+         file read so far, so testing each line of 1,047 files took 94 s. A plain indexOf (not wrapped) skips files and lines that
+         cannot match; the lines that can match are tested by the same two expressions as before. */
+      const text = readFileSync(p, 'utf8');
+      if (text.indexOf('geminiGenerate') < 0) continue;
+      text.split('\n').forEach((l, i) => { if (l.indexOf('geminiGenerate') >= 0 && /\bgeminiGenerate\s*\(/.test(l) && !/^\s*(\*|\/\/)/.test(l)) offenders.push(`${path}:${i + 1}`); });
     }
   };
   walk('src');

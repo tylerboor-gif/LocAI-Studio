@@ -1070,3 +1070,30 @@ New tests:
 |---|---|---|
 | `tests/hub-execution/v6885-s3-gate0-turns.ts` | Keep (new), change-impact, Protected (action truth: a task is not "done" while its report says what is left; nothing is pushed unfinished) | `judgeTurn` at 15 of 16 calls with the two real reports, REMAINING in markdown forms and not as a phrase, `taskInputChars.freshChars`, the turns stop text and "Give it N more turns", what Continue does (CI lane: nothing pushed twice; a carry: turn k of n), `renew-grant`, `reopenReportedRemaining` (and on load; a task left doing is held), `primaryAction`, `resolveStop('continue')` releasing every paused-safely task. It fails on f9e61e91. |
 | `tests/hub-execution/fixtures/v6885-s3-neon-export-shape.json` | Fixture (17 KB) | The two real writer tasks of job_mx7mlc44_6mv6: title, detail, the 15 calls each, the real report. |
+
+## v6.8.8.5 session 3, Gate U (rule 19): one sticky row, one clear next step
+
+Gate U moved the sentences of a stop, a decision and a warning off the sticky row into the Needs-you pill's popover (`rowSentences`, `onRow`), left the right rail as it was, dropped the job headline while the Lead plans, put the build sheet's spend limit in one head, opened a no-change decision's choices at once (no ✕), and made a blocked job's step an enabled button that opens its Blocked section. Searched `tests/` for `data-owner-stop-text`, `data-decide-why`, `data-decide-close`, `data-need`, `hub-needs-you`, `data-run-blocked`, `data-build-spend`, `JobHeadline` and `NeedsYouStrip`, and ran every file found.
+
+| File | Disposition | What changed |
+|---|---|---|
+| `tests/mounted-ui/v688-gate0b.tsx` | Rewrite (one assertion) | The job's one Needs-you pill, when it has sentences to say, is a popover chip: its label (`summary`) says the reasons together, and the `[data-need]` button inside is "Show me". The "said together" assertion now reads the label. The one-pill, count, kinds and `data-need-mine` assertions are unchanged. |
+| `tests/mounted-ui/v6875-say-it.tsx` | Rewrite (one assertion) | The Decide choices on the sticky row are buttons only; "5 of 8 checks failed after 1 repair" is read from `[data-need-popover] [data-need-sentence]` (it was read from the choices' text). The thread card's choices and the Accept-anyway path are unchanged. |
+
+New tests:
+
+| File | Disposition | What changed |
+|---|---|---|
+| `scripts/tai-native/supervisor-stop.test.mjs` | Keep (new), script test, Protected (Pause and Stop really stop: a stop leaves nothing running behind) | `stop()` on an app that is still launching: its process ends, its late hello is refused ("unauthorized"), whoever waited is told it was stopped, the app stays stopped and `shutdown()` resolves. On the supervisor before the fix the app was left running and the run never finishes. |
+| `tests/mounted-ui/v6885-s3-gate-u.tsx` | Keep (new), change-impact | The real HubWorkspace: a stop for Ty and a checks-failed decision show their choices on the sticky row and not their sentence (it is in the Needs-you popover, with "Show me"); the right rail still says it; no job headline while the Lead plans and one otherwise; the build sheet's spend head holds the label and the selector; a no-change decision opens at once with no ✕ and Close · nothing to change still closes the job; a blocked job and a job whose publishing grant ended each have a Needs-you pill whose popover holds the reason and a Show me (`needsYou` kinds `blocked` and `grant`); a blocked job's step is an enabled `data-show-blocked` that opens the job-state pill at its Blocked section; "Nothing to run" stays disabled. All six cases fail on 46997b6c without Gate U's code. |
+
+**Ran and passed unchanged** (pinned to nothing Gate U changed; the second run also covers the new `grant` and `blocked` kinds of `needsYou`, `NEED_WORDS` and `PRIMARY_NEXT`): `hub-execution/v6875-gate8.ts`, `v6875-hub-next-step.ts`, `v6875-hub-shell.ts`, `v688-gate0.ts`, `v688-gate0b.ts`, `v688-u1.ts`, `v6885-gate-l-limits.ts`, `v6885-gate-r-repair-state.ts`, `v688-gate0.tsx`, `v6875-hub-shell.tsx`, `v6875-hub-next-step.tsx`, `v6875-gate7.tsx`, `v6875-gate6a.tsx`, `hub-execution/v6885-s3-gate0-turns.ts`, `hub-execution/v6885-gate-l-rehearsal.ts`.
+
+**Faster, every assertion kept** (carried from session 2):
+
+| File | Before | After | Why it was slow |
+|---|---|---|---|
+| `tests/recovery-review/owner-decision.tsx` | 102 s | 6 s | Eleven jobs were each verified through the real iframe runner, which has no browser in this DOM and waited out its 8 s self-test timeout every time. The runner is now injected with that same verdict, at once. |
+| `tests/surface-parity/gemini-surfaces-projects-ledger.tsx` | 95 s | 1.2 s | Its call-site scan tested every line of 1,047 source files with `RegExp.test`, which the evidence harness wraps to compare each long line against every source file read so far. A plain `indexOf` skips the lines that cannot match; the same two expressions test the ones that can. |
+
+**Flaky test fixed:** `tests/mounted-ui/v6862-capability-surfaces.tsx` (a fixed 40 ms wait after rendering views that load over HTTP is now a bounded wait for what the next line reads; the shutdown hang, about 1 run in 8, was `supervisor.stop()` leaving a still-launching app's process alive, fixed in `scripts/tai-native/supervisor.mjs`, so the test carries no workaround; 0 failures in 40 runs, and 4 at once under load).

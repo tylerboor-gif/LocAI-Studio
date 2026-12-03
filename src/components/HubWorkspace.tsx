@@ -13,7 +13,7 @@ import { HubThreadView, WaitingMark } from './HubThreadView';
 import { secondOpinionChoices } from '../utils/hubSecondOpinion';
 import { takeBriefJobRequest, subscribeBriefJobRequests } from '../utils/hubBrief';
 import { repairLimitOf } from '../utils/hubRepairLimit';
-import { JobHeadline, JobPrimary, MoreButton, MoreSheet, LeadReviewSheet, SendBackSheet, NeedsYouStrip, JobStatePill, StateSection } from './HubShell';
+import { JobHeadline, JobPrimary, rowSentences, MoreButton, MoreSheet, LeadReviewSheet, SendBackSheet, NeedsYouStrip, JobStatePill, StateSection } from './HubShell';
 import { BriefBox, PlanReply, TeamSheet } from './HubSayIt';
 import { pickCrew } from '../utils/hubBrief';
 import { planCheck } from '../utils/hubPlanCheck';
@@ -61,7 +61,7 @@ import { freezesBetween, longTasksBetween } from '../utils/perf/longTasks';
 import { TASK_LIVE_CLASS, useJobActivity, useTaskLiveState } from '../utils/useHubActivity';
 import { RoleModelControls } from './HubRoleControls';
 import { audioRateUnknownReason } from '../utils/requestUsage';
-import { ContextChip, ContextChipGroup, MissionStateChip, MissionActionButton, ReviewRequiredPanel, missionState } from './MissionHeader';
+import { openContextChip, ContextChip, ContextChipGroup, MissionStateChip, MissionActionButton, ReviewRequiredPanel, missionState } from './MissionHeader';
 import { createPortal } from 'react-dom';
 import {
   effectiveFailover, useJobs, ensureJobsLoaded, setJobs, patchJob, newJob, newJobForProject, roleFromPreset, usePresets, ensurePresetsLoaded,
@@ -646,7 +646,8 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
         {/* Gate 3b — the stage strip only for a code job or more than two tasks (Gate 4 replaces this with real sizes). */}
         {showStageStrip(job) && <div className="mc-stages" data-job-progress><StageStrip compact stage={stage} composing={false} reversible={neverRun} onSelect={selectStage} /></div>}
       </div>
-      {shell && <JobHeadline sentence={shell.sentence} />}
+      {/* v6.8.8.5 session 3 (Gate U): not while the Lead plans; the state chip beside the title already says so. */}
+      {shell && !planning && <JobHeadline sentence={shell.sentence} />}
       <Scoreboard job={job} running={running} />
     </div>
   ) : (composing || noJobs || !job) ? (
@@ -1167,11 +1168,14 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                 )}
                               </JobStatePill>
               </div>
-              <NeedsYouStrip items={needs} onOpen={openNeed} jobId={job.id} pulse={nextUp?.need ? { jobId: job.id, kind: nextUp.need } : null} />
+              <NeedsYouStrip items={needs} onOpen={openNeed} jobId={job.id} pulse={nextUp?.need ? { jobId: job.id, kind: nextUp.need } : null}
+                sentences={shell ? rowSentences(job, shell.primary, shell.decision, acceptWarning) : []} />
               <div className="hub-head-r" data-mission-actions data-primary-row>
-                {/* v6.8.7.5 Gate 3 — ONE primary action, the single next step; everything else is in More. Both call hubCommands. */}
-                {shell && <JobPrimary pulse={nextUp?.target === 'primary'} job={job} action={shell.primary} labels={{ jobEst: jobEstShort(job), ...shell.labels }} commands={commands} hooks={{
+                {/* v6.8.7.5 Gate 3 — ONE primary action, the single next step; everything else is in More. Both call hubCommands.
+                    v6.8.8.5 session 3 (Gate U): onRow — its sentences are in the Needs-you popover, so the row stays one line. */}
+                {shell && <JobPrimary onRow pulse={nextUp?.target === 'primary'} job={job} action={shell.primary} labels={{ jobEst: jobEstShort(job), ...shell.labels }} commands={commands} hooks={{
                   onDecide: goToDecision, decision: shell.decision, acceptWarning, onOpenArtifact: openStage,
+                  onShowBlocked: () => { openContextChip('job-state'); setTimeout(() => document.querySelector('[data-state-section="blocked"]')?.scrollIntoView?.({ block: 'nearest' }), 0); },
                   onShowBoard: () => { setOpenArtifactId(null); setView('board'); },
                   onReviewTask: id => { setView('board'); setRequestedTaskId(id); },
                   onOpenResult: () => { if (shell.resultArtifactId) openStage(shell.resultArtifactId); },

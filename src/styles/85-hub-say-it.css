@@ -65,3 +65,20 @@
 .hub-brief-seat-chooser { flex-basis: 100%; display: grid; gap: 6px; }
 .ui-button.hub-brief-start[data-provider-accent] { background: var(--provider-accent); border-color: var(--provider-accent); color: #fff; }
 .ui-button.hub-brief-start[data-provider-accent]:hover:not(:disabled) { background: color-mix(in srgb, var(--provider-accent) 86%, #000); }
+
+/* v6.8.8.5 session 3 (Gate U): the sticky row is ONE line: notifications (state pill, Needs you) left, buttons right.
+   A step's sentences are in the Needs-you pill's popover (rowSentences), so nothing on the row wraps above its buttons.
+   A pill that cannot fit is shortened with an ellipsis; its full words are its title and its popover. */
+@media (min-width: 641px) {
+  .hub-actions-bar .hub-head { flex-wrap: nowrap; }
+  .hub-actions-bar .hub-head > .mc-chips { flex: 0 1 auto; min-width: 0; }
+  .hub-actions-bar .hub-head > .hub-needs-you { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
+  .hub-actions-bar .hub-needs-you > .hub-chip, .hub-actions-bar .hub-need-pop .mc-chip-label { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hub-actions-bar .hub-needs-you > .hub-chip { flex: 0 1 auto; max-width: 32ch; }
+  .hub-actions-bar .hub-head > .hub-head-r { flex: 0 0 auto; flex-wrap: nowrap; }
+  .hub-decide-row.is-on-row { flex-wrap: nowrap; }
+}
+.hub-need-pop { display: inline-flex; min-width: 0; max-width: 36ch; }
+.hub-need-detail { display: flex; flex-direction: column; gap: 8px; max-width: 46ch; }
+.hub-need-sentence { margin: 0; font-size: 12.5px; line-height: 1.45; }
+.hub-need-detail > .btn { align-self: flex-start; }

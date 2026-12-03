@@ -196,7 +196,7 @@ export function moreActions(job: HubJob, actions: JobActions, c: MoreContext): M
 }
 
 // ── "Needs you" across all jobs ──────────────────────────────────────────────
-export type NeedKind = 'question' | 'stop' | 'plan' | 'decision' | 'no-change' | 'result';
+export type NeedKind = 'question' | 'stop' | 'grant' | 'blocked' | 'plan' | 'decision' | 'no-change' | 'result';
 export interface NeedItem { jobId: string; jobName: string; kind: NeedKind; count: number }
 
 const RESULT_PHASES: ReadonlySet<JobPhase> = new Set(['needs-review', 'review-required']);
@@ -212,6 +212,11 @@ export function needsYou(jobs: readonly HubJob[], phaseOf: (job: HubJob) => JobP
     const stops = job.consentAt ? ownerStops(job).length : 0;
     if (stops) out.push({ jobId: job.id, jobName: job.name, kind: 'stop', count: stops });
     const phase = phaseOf(job);
+    /* v6.8.8.5 session 3 (Gate U). Cause (the Gate U tests): a job whose publishing grant ended, and a job whose tasks are
+       blocked, wait on Ty as a stop does, but neither had a "Needs you" pill, so the sentence saying why (rowSentences)
+       had no popover to sit in and lived only in the button's hover text. Each is now one. */
+    if (!stops && job.consentAt && job.status !== 'done' && isCiLaneJob(job) && publishingEnded(job)) out.push({ jobId: job.id, jobName: job.name, kind: 'grant', count: 1 });
+    else if (!stops && phase === 'blocked' && job.consentAt && job.status !== 'done') out.push({ jobId: job.id, jobName: job.name, kind: 'blocked', count: Math.max(1, job.tasks.filter(t => t.status === 'blocked').length) });
     if (phase === 'awaiting-approval' && !job.planStale && !job.consentAt && job.tasks.length) out.push({ jobId: job.id, jobName: job.name, kind: 'plan', count: 1 });
     /* v6.8.8.5 Gate L (L5): a writer that made no change is said as that, not as failed checks. */
     if (decisionTask(job, phase === 'running')) { out.push({ jobId: job.id, jobName: job.name, kind: noChangeTask(job) ? 'no-change' : 'decision', count: 1 }); continue; }
@@ -219,7 +224,7 @@ export function needsYou(jobs: readonly HubJob[], phaseOf: (job: HubJob) => JobP
       out.push({ jobId: job.id, jobName: job.name, kind: 'result', count: Math.max(1, job.finalReview?.artifactIds.length ?? 0, job.tasks.filter(t => t.status === 'review').length) });
     }
   }
-  const order: Record<NeedKind, number> = { question: 0, stop: 1, plan: 2, decision: 3, 'no-change': 3, result: 4 };
+  const order: Record<NeedKind, number> = { question: 0, stop: 1, grant: 1, blocked: 1, plan: 2, decision: 3, 'no-change': 3, result: 4 };
   return out.sort((a, b) => order[a.kind] - order[b.kind]);
 }
 

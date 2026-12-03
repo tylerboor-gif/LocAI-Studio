@@ -10,3 +10,7 @@
 .hub-build-sheet .hub-build-row { display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
 .hub-build-sheet .hub-build-label { font-size: 12px; font-weight: 600; color: var(--text-dim, inherit); }
 .hub-thread-link { display: inline-block; margin-top: 4px; font-size: 13px; }
+
+/* v6.8.8.5 session 3 (Gate U): the spend limit's selector sits right-justified beside its label. */
+.hub-build-sheet .hub-build-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.hub-build-sheet .hub-build-head > :last-child { margin-left: auto; }

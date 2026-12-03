@@ -30,7 +30,13 @@ const root = createRoot(host);
 const q = (sel: string) => host.querySelector(sel) as HTMLElement | null;
 const qa = (sel: string) => Array.from(host.querySelectorAll(sel)) as HTMLElement[];
 const button = (label: string, within: ParentNode = host) => (Array.from(within.querySelectorAll('button')) as HTMLButtonElement[]).find(b => b.textContent?.trim() === label)!;
-const settle = () => act(async () => { await new Promise(r => setTimeout(r, 40)); });
+/* v6.8.8.5 session 3 (flake): the Activity, memory and capability views load over a real HTTP round trip to the fixture launcher, and a
+   fixed 40 ms `settle()` after render raced it (a loaded machine answered later, so the chip count, the memory row or the status was not
+   there yet: "Cannot read properties of null/undefined"). Wait for what the next line reads, in act so React flushes, with the default bound. */
+const waitFor = async (pred: () => boolean, label: string, timeoutMs = 4000) => {
+  const start = Date.now();
+  while (!pred()) { if (Date.now() - start > timeoutMs) throw new Error(`timed out waiting for ${label}`); await act(async () => { await new Promise(r => setTimeout(r, 10)); }); }
+};
 const choose = async (sel: string, value: string) => { await act(async () => { (q(sel)!.querySelector('button') as HTMLButtonElement).click(); }); await act(async () => { (q(sel)!.querySelector(`[role="option"][data-value="${value}"]`) as HTMLElement).click(); }); };
 /** v6.8.8 U1 (item 5): What TAI can do's switches are the shared Toggle (a button, role="switch"). */
 const toggle = (sel: string) => act(async () => { const el = q(sel) as HTMLButtonElement; assert.ok(el, sel); assert.equal(el.getAttribute('role'), 'switch'); el.click(); });
@@ -76,7 +82,8 @@ try {
     await activityEvent(notes.id, 'verification', { outcome: 'verified', reason: 'Found through notes.read.', evidenceRefs: ['check:notes.read'] });
     const cal = await activityAppend(base({ capabilityId: 'sense.calendar.create', title: 'Add a calendar event', method: 'native-sense', where: { app: 'senses', shortcut: null, module: 'calendar' }, undo: { kind: 'capability', capabilityId: 'sense.calendar.delete-created', instructions: null, args: { eventId: 'fixture-event-9' } }, verification: { spec: 'sense.calendar.read · all', channel: 'independent' } }));
     await activityAppend(base({ capabilityId: 'shortcut:Buy Coffee', title: 'Buy Coffee', effect: 'spend', status: 'refused', reason: 'Spending arrives in a later build.', approval: null, verification: { spec: null, channel: null }, undo: null }));
-    await act(async () => root.render(<TaiActivityLedger />)); await settle();
+    await act(async () => root.render(<TaiActivityLedger />));
+    await waitFor(() => q('[data-chip="all"] .ui-chip-count')?.textContent === '3', 'the Activity list to load');
     assert.equal(q('[data-chip="all"] .ui-chip-count')!.textContent, '3', 'the All chip counts every entry');
     assert.equal(qa('[data-tai-activity-day]').length, 1, 'grouped by day');
     const outcomes = qa('[data-tai-activity-outcome]').map(e => e.textContent);
@@ -114,10 +121,12 @@ try {
     await assert.rejects(memoryPut({ text: 'Saved “Smoke” to Apple Notes on Oct 31.', kind: 'event', source: 'tai-verified', sourceRefs: [`activity:${e.id}`] }, { by: 'verifier' }), /verified/, 'refused while the entry is not verified');
     await activityEvent(e.id, 'verification', { outcome: 'verified', reason: 'found' });
     await memoryPut({ text: 'Saved “Smoke” to Apple Notes on Oct 31.', kind: 'event', source: 'tai-verified', sourceRefs: [`activity:${e.id}`] }, { by: 'verifier' });
-    await act(async () => root.render(<TaiMemoryPanel />)); await settle();
+    await act(async () => root.render(<TaiMemoryPanel />));
+    await waitFor(() => qa('li').some(x => x.textContent?.includes('Saved “Smoke” to Apple Notes') && !!x.querySelector('[data-tai-memory-verified]')), 'the verified memory to load');
     const li = qa('li').find(x => x.textContent?.includes('Saved “Smoke” to Apple Notes'))!;
     assert.ok(li.querySelector('[data-tai-memory-verified]'), 'a Verified badge'); assert.ok(!Array.from(li.querySelectorAll('button')).some(b => b.textContent === 'Correct'), 'a verified outcome is deleted, not corrected');
-    await act(async () => button('Delete', li).click()); await settle();
+    await act(async () => button('Delete', li).click());
+    await waitFor(() => host.textContent!.includes('The action stays in TIA Activity'), 'the delete to finish and the note to show');
     assert.ok(host.textContent!.includes('The action stays in TIA Activity'), 'the UI says the audit trail stays');   // v6.8.8 Gate A item 9 (Ty's ruling, 11-22: her spaces read TIA)
     await act(async () => root.render(<></>));
   });
@@ -128,16 +137,21 @@ await provesAsync({ claim: ['v6862.capability_contract'], id: 'v6862.h0.what_tai
   const mod = (id: string, extra: Record<string, unknown> = {}) => ({ id, version: '1', operations: [] as string[], readiness: 'ready', readinessReason: '', permission: 'not-required', ...extra });
   setDispatchInputsForTests((): ResolverInputs => ({ asOf: Date.now(), native: { apps: { senses: { state: 'ready', modules: [mod('calendar', { operations: ['upcoming', 'create', 'deleteCreated'], permission: { calendar: 'granted' } }), mod('spotlight', { operations: ['search'] }), mod('shortcuts', { operations: ['list', 'run'] }), mod('imageSource', { operations: ['look'] }), mod('language', { operations: ['entities'] })] } } },
     consent: { capabilities: [{ id: 'calendar-read', kind: 'standing', armed: true }] as never[] }, shortcuts: loadShortcutPrefs(), cloud: loadCloudPrefs(), reserved: { 'TAI Save to Notes': true, 'TAI Read Note': false, 'TAI Cloud': true, 'TAI ChatGPT': false }, navigator: true }));
-  await act(async () => root.render(<TaiCapabilitiesView />)); await settle();
+  await act(async () => root.render(<TaiCapabilitiesView />));
+  await waitFor(() => !!q('[data-tai-let-tai-decide]') && !!q('[data-tai-capability="cloud.apple-cloud"]') && !!q('[data-tai-capability="retrieval.weather"]'), 'What TAI can do to load');
   const decide = q('[data-tai-let-tai-decide]')!;
   assert.equal(decide.getAttribute('data-tai-let-tai-decide'), 'on', 'Let TAI decide is on by default, at the top');
   assert.ok(q('[data-tai-capability="sense.calendar.read"][data-tai-callable]'), 'calendar read: TAI can call it');
-  await toggle('[data-tai-let-tai-decide] [role="switch"]'); await settle();
+  await toggle('[data-tai-let-tai-decide] [role="switch"]');
+  await waitFor(() => q('[data-tai-let-tai-decide]')?.getAttribute('data-tai-let-tai-decide') === 'off', 'Let TAI decide to read off');
   assert.equal(letTaiDecide(), false); assert.equal(q('[data-tai-let-tai-decide]')!.getAttribute('data-tai-let-tai-decide'), 'off'); assert.equal(qa('[data-tai-callable]').length, 0, 'off: no tools at all');
-  await toggle('[data-tai-let-tai-decide] [role="switch"]'); await settle();
-  await toggle('[data-tai-capability="sense.calendar.read"] .tai-capability-switch'); await settle();
+  await toggle('[data-tai-let-tai-decide] [role="switch"]');
+  await waitFor(() => q('[data-tai-let-tai-decide]')?.getAttribute('data-tai-let-tai-decide') === 'on' && !!q('[data-tai-capability="sense.calendar.read"] .tai-capability-switch'), 'Let TAI decide to read on again');
+  await toggle('[data-tai-capability="sense.calendar.read"] .tai-capability-switch');
+  await waitFor(() => q('[data-tai-capability="sense.calendar.read"]')?.getAttribute('data-enabled') === 'off', 'the calendar switch to read off');
   assert.equal(q('[data-tai-capability="sense.calendar.read"]')!.getAttribute('data-enabled'), 'off'); assert.deepEqual(loadShortcutPrefs().capabilitiesOff, ['sense.calendar.read'], 'stored with TAI’s action approvals');
-  await toggle('[data-tai-capability="cloud.apple-cloud"] .tai-capability-switch'); await settle();
+  await toggle('[data-tai-capability="cloud.apple-cloud"] .tai-capability-switch');
+  await waitFor(() => loadCloudPrefs().appleCloud === false, 'Apple Cloud\'s switch to be stored');
   assert.equal(loadCloudPrefs().appleCloud, false, 'Apple Cloud’s switch is its existing setting');
   // v6.8.8 K2 (item 9f): "Cannot run" is kept for macOS refusing access; LocAI's own refusals say "Needs setting up".
   assert.match(q('[data-tai-capability="hub.escalate"]')!.textContent!, /Not ready[\s\S]*not loaded in this window/, 'a refused row says why (v6.8.7.5 Gate 8: the Hub is real now, and off until switched on); its one status chip says Not ready, never Cannot run');

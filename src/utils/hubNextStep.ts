@@ -142,6 +142,8 @@ const PRIMARY_NEXT: Partial<Record<PrimaryAction['kind'], { kind: NextKind; need
   decide: { kind: 'decide', need: 'decision' },
   /* v6.8.8.5 Gate L (L4): a stop is a decision of yours; its pill is the stop's. */
   'resolve-stop': { kind: 'decide', need: 'stop' },
+  /* v6.8.8.5 session 3 (Gate U): the grant's and the blocked job's pills pulse with their step. */
+  'renew-grant': { kind: 'decide', need: 'grant' }, 'run-blocked': { kind: 'decide', need: 'blocked' },
   'review-task': { kind: 'review', need: 'result' }, 'review-result': { kind: 'review', need: 'result' },
   'accept-task': { kind: 'accept', need: 'result' }, 'accept-result': { kind: 'accept', need: 'result' },
   'open-result': { kind: 'open-artifact' },
