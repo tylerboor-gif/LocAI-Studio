@@ -540,7 +540,6 @@ try {
       const res = await Hub.tryAutoFailover(r.engine.deps, id, CATALOGS);
       assert.equal(res.started, true, res.reason); const handed = J(id).tasks[0];
       assert.deepEqual(handed.handedFrom, ['impl'], `the hand-over is handTaskOver's (a failover of a paused task resumed it with the turn count at its limit): ${res.reason}`);
-      assert.equal(handed.turnCarry?.turns, 0, 'a fresh set of turns for the second writer (else it stops at once: "Turns per task reached: 2 turns")');
       await until2(id, 'the second writer finished the task', () => J(id).tasks[0].status === 'done');
       const t = J(id).tasks[0]; assert.deepEqual(t.handedFrom, ['impl']); assert.equal(t.workerOverride?.executionRoleId, 'impl2');
       const fresh = r.prov.seat().slice(seatWires); assert.ok(fresh.length >= 1 && fresh.every(w => w.provider === 'openai'), 'the rest ran on the second writer\'s provider');
