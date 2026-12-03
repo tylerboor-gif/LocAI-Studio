@@ -21,8 +21,8 @@
 
 import type { Provider } from './modelCapabilities';
 import { temperatureFor, effortFor, thinkingFor, GEMINI_THINKING_MATRIX } from './modelCapabilities';
-import { exactContractFor, EXACT_MODEL_CONTRACTS } from '../data/exactModelContracts';
-import { geminiExact, GEMINI_EXACT_CONTRACTS } from '../data/geminiArgonContract';
+import { exactContractFor } from '../data/exactModelContracts';
+import { geminiExact } from '../data/geminiArgonContract';
 import { pricingAuthorityFor } from './modelDiscovery';
 import { modelSelectable, type ModelSurface } from './hubRoster';
 import { PRICE_CHANGES, type PriceChange } from '../data/priceChangeLog';
@@ -55,9 +55,8 @@ export const CHAT_SURFACES: readonly ModelSurface[] = ['interact', 'projects', '
 export const REQUEST_SHAPE_TESTS: ReadonlyArray<{ file: string; provider: Provider; models: readonly string[] }> = [
   { file: 'tests/exact-models/v687-fable52-terra-contracts.ts', provider: 'anthropic', models: ['claude-fable-5-2'] },
   { file: 'tests/exact-models/v687-fable52-terra-contracts.ts', provider: 'openai', models: ['gpt-6.1-terra'] },
-  /* v6.8.8.5 session 4 (Gate M): a model's record names its request-shape test (`requestShapeTest`). */
-  ...EXACT_MODEL_CONTRACTS.flatMap(c => c.requestShapeTest ? [{ file: c.requestShapeTest, provider: c.provider as Provider, models: [c.model] }] : []),
-  ...[...new Set(GEMINI_EXACT_CONTRACTS.flatMap(c => c.requestShapeTest ? [c.requestShapeTest] : []))].map(file => ({ file, provider: 'gemini' as Provider, models: GEMINI_EXACT_CONTRACTS.filter(c => c.requestShapeTest === file).map(c => c.id) })),
+  { file: 'tests/provider-wire/v6872-gemini-carbon-hydrogen.ts', provider: 'gemini', models: ['gemini-4-carbon', 'gemini-4-hydrogen'] },
+  { file: 'tests/provider-wire/gemini-argon-contract.ts', provider: 'gemini', models: ['gemini-4-argon'] },
 ];
 export type RequestShapeTests = typeof REQUEST_SHAPE_TESTS;
 export const registeredTest = (file: string) => ALWAYS_ON_TESTS.includes(file) || MILESTONE_ONLY_TESTS.includes(file) || RELEASE_MANIFESTS.some(m => m.newRegressions.includes(file));
@@ -183,26 +182,20 @@ export function gapSentence(gap: IntegrationGap, label = 'the model'): string {
 
 /** The registries and files a model's gaps point at, per provider: the brief's "Registries to touch", derived, never kept by
  *  hand (Gate D1). In the order the gaps are found; each file once. */
-/** v6.8.8.5 session 4 (Gate M): where each gap is closed. A provider with model records (Gemini: geminiArgonContract.ts;
- *  Anthropic, OpenAI, xAI: exactModelContracts.ts) closes every fact gap in the ONE record: its price, price log rows,
- *  controls, profile, roster line and request-shape test name are read from it. Then the test itself and its registration.
- *  Before, the Neon job (job_mx7mlc44_6mv6) had to write eleven files. Other providers keep their per-file list. */
-export const RECORD_FILE: Partial<Record<Provider, string>> = { gemini: 'src/data/geminiArgonContract.ts', anthropic: 'src/data/exactModelContracts.ts', openai: 'src/data/exactModelContracts.ts', xai: 'src/data/exactModelContracts.ts' };
 export function registriesFor(provider: Provider, gaps: readonly IntegrationGap[]): string[] {
-  const record = RECORD_FILE[provider];
+  const g = provider === 'gemini';
   const out: string[] = [];
   const add = (file: string, why: string) => { if (!out.some(o => o.startsWith(`\`${file}\``))) out.push(`\`${file}\` (${why})`); };
   for (const gap of gaps) {
     const [code, arg] = gap.split(':');
-    if (record && code !== 'no-request-shape-test' && code !== 'test-not-registered') { add(record, 'the model\'s one record: every fact, its price with source and date, and its request-shape test\'s path; nothing else is written by hand'); continue; }
-    if (code === 'no-exact-contract') add('src/data/exactModelContracts.ts', 'the exact contract');
+    if (code === 'no-exact-contract') add(g ? 'src/data/geminiArgonContract.ts' : 'src/data/exactModelContracts.ts', 'the exact contract');
     else if (code === 'control-on-family-rule' || code === 'control-on-fallthrough') add('src/utils/modelCapabilities.ts', `the ${arg} control this exact id allows`);
-    else if (code === 'price-unresolved') add('src/utils/pricingRegistry.ts', 'the exact price, never a neighbour\'s');
+    else if (code === 'price-unresolved') add(g ? 'src/data/geminiPricing.ts' : 'src/utils/pricingRegistry.ts', 'the exact price, never a neighbour\'s');
     else if (code === 'price-restated-mismatch' || code === 'no-price-log-row') add('src/data/priceChangeLog.ts', 'a row per rate, with its source and date');
-    else if (code === 'contract-profile-disagree') add('src/utils/providerProfiles.ts', `the profile's ${arg}, as the contract says`);
+    else if (code === 'contract-profile-disagree') add(g ? 'src/data/geminiProfiles.ts' : 'src/utils/providerProfiles.ts', `the profile's ${arg}, as the contract says`);
     else if (code === 'not-selectable') { add('src/data/modelLifecycleRegistry.ts', 'lifecycle supported'); add('src/utils/hubRoster.ts', 'selectable on every chat surface, Compare included'); }
     else if (code === 'name-rule-missing') add(gap.slice(code.length + 1), 'a hand-kept list that must name it');
-    else if (code === 'no-request-shape-test') { add('tests/provider-wire/', 'a request-shape test for this id'); add(record ?? 'src/utils/modelIntegration.ts', record ? 'its record names the test (`requestShapeTest`)' : 'its REQUEST_SHAPE_TESTS entry'); }
+    else if (code === 'no-request-shape-test') { add('tests/provider-wire/', 'a request-shape test for this id'); add('src/utils/modelIntegration.ts', 'its REQUEST_SHAPE_TESTS entry'); }
     else if (code === 'test-not-registered') { add('src/utils/bench/suites.ts', 'the test in a release manifest'); add('src/utils/bench/planIntent.ts', 'its claims'); add('docs/TEST_DISPOSITION.md', 'its row'); }
   }
   return out;

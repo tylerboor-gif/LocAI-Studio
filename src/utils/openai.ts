@@ -8,7 +8,6 @@ import { selectableModels } from './hubRoster';
 
 import type { UsageReceipt } from './requestTrace';
 import { exactLongContextMultipliers } from './exactPricing';
-import { contractPriceTable, contractCachedTable, contractsMissingFrom } from '../data/exactModelContracts';
 import { recordRawCatalog } from './modelDiscovery';   // v6.6.6.5 Gate C — raw discovery before curation
 
 export interface OpenAIModelInfo {
@@ -27,10 +26,12 @@ export interface OpenAIModelInfo {
 // Sol $4/$20 remains promotional through at least 21 Nov 2026. Terra $2/$12
 // and Luna $0.20/$1.20 are the current published rates.
 export const OPENAI_CACHED_INPUT_PRICING: Record<string, number> = {
-  /* v6.8.8.5 session 4 (Gate M): a model with a record (exactModelContracts.ts) takes its cached rate from it. */
-  ...contractCachedTable('openai'),
   'gpt-5.3-codex': 0.175,   // v6.6.6.4 live refresh 2026-09-22 (was Unknown)
   'gpt-6-astra': 1.00,
+  'gpt-6.1-sol': 0.10, // owner-frozen first-party contract, 2026-10-01
+  'gpt-6.1-terra': 0.05, // owner facts, 2026-11-12
+  'gpt-6-sol': 0.20,    // v6.6.6.5 Gate B (was Unknown)
+  'gpt-6-luna': 0.01,   // v6.6.6.5 Gate B (was Unknown)
   'gpt-5.6-sol': 0.40,
   'gpt-5.6-terra': 0.20,
   'gpt-5.6-luna': 0.02,
@@ -53,15 +54,16 @@ export function openaiCachedInputRate(model: string): number | null {
 }
 
 export const OPENAI_CHAT_PRICING: Record<string, [number, number]> = {
-  /* v6.8.8.5 session 4 (Gate M): every model with a record is priced from it (GPT-6.1 Sol, 6.1 Terra, 6 Sol and 6 Luna were
-     mirrored here by hand, with the same numbers). */
-  ...contractPriceTable('openai'),
   'gpt-audio-1.5': [2.5, 10],
   /* ⚠️ v5.3.2 — GPT-6 ASTRA. From Ty's OpenAI console, 3 Sep 2026.
      $10 in / $50 out per 1M · cached input $1.00 · cache WRITES $12.50.
      See `openaiLongPromptMultiplier` below for the 272K surcharge, which is not
      an edge case on a 1,050,000-token context window. */
   'gpt-6-astra':   [10, 50],
+  'gpt-6.1-sol':   [2, 10], // exact registry owns write/read/tier rates
+  'gpt-6.1-terra': [1, 5],  // owner facts, 2026-11-12; exact registry owns write/read/tier rates
+  'gpt-6-sol':     [2, 10],     // v6.6.6.5 Gate B — developers.openai.com/api/docs/pricing, 2026-09-23
+  'gpt-6-luna':    [0.1, 0.5],  // v6.6.6.5 Gate B
   'gpt-5.6-sol':   [4, 20],
   'gpt-5.6-terra': [2, 12],
   'gpt-5.6-luna':  [0.20, 1.20],
@@ -112,7 +114,7 @@ export function openaiLongPromptMultiplier(
   return { input: 2, output: 1.5 };
 }
 
-const HAND_OPENAI_CHAT: OpenAIModelInfo[] = [
+export const OPENAI_CHAT_FALLBACK: OpenAIModelInfo[] = [
   { id: 'gpt-6-astra',   label: 'GPT-6 Astra',   sublabel: 'most capable · 1.05M context · ~$10/$50 per 1M' },
   { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra', sublabel: 'efficient frontier · 1.05M context · $1/$5 per MTok · cache read $0.05' },
   { id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol', sublabel: 'frontier value · 1.05M context · $2/$10 per MTok · cache read $0.10' },
@@ -124,11 +126,6 @@ const HAND_OPENAI_CHAT: OpenAIModelInfo[] = [
   { id: 'gpt-5.5',       label: 'GPT-5.5',       sublabel: 'previous flagship' },
   { id: 'gpt-5.4-mini',  label: 'GPT-5.4 Mini',  sublabel: 'grunt work · ~$0.75/$4.50 per 1M' },
   { id: 'o4-mini',       label: 'o4-mini',       sublabel: 'compact reasoning' },
-];
-/** v6.8.8.5 session 4 (Gate M): a record not on the hand list is listed from it. */
-export const OPENAI_CHAT_FALLBACK: OpenAIModelInfo[] = [
-  ...HAND_OPENAI_CHAT,
-  ...contractsMissingFrom('openai', HAND_OPENAI_CHAT.map(m => m.id)).map((c): OpenAIModelInfo => ({ id: c.model, label: c.label, sublabel: `${c.blurb ?? c.label} · $${c.pricing.input}/$${c.pricing.output} per 1M` })),
 ];
 
 export const OPENAI_IMAGE_FALLBACK: OpenAIModelInfo[] = [
@@ -181,8 +178,6 @@ export function curateModels(ids: string[]): { chat: OpenAIModelInfo[]; image: O
     'gpt-5.5', 'gpt-5.5-pro', 'gpt-5.4', 'gpt-5.4-mini',
     'gpt-5.3-codex', 'o4-mini', 'o3',
   ];
-  /* Gate M: a record not in the order above is offered after it (before, a new model with a record never reached the menu). */
-  CHAT_ORDER.push(...contractsMissingFrom('openai', CHAT_ORDER).map(c => c.model));
   for (const id of CHAT_ORDER) {
     if (!live.has(id)) continue;
     const fb = OPENAI_CHAT_FALLBACK.find(m => m.id === id);

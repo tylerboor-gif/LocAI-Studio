@@ -1,4 +1,4 @@
-import { geminiExact, GEMINI_EXACT_CONTRACTS, geminiRosterLine } from '../data/geminiArgonContract';
+import { geminiExact } from '../data/geminiArgonContract';
 import { combineBillingReceipts } from './billingReceipt';
 import type { UsageReceipt } from './requestTrace';
 import { stableToolDefinitions } from './promptCache';
@@ -63,9 +63,10 @@ export const FALLBACK_CHAT: GeminiModel[] = [
      re-points, so they have no exact contract, price or thinking ladder in LocAI; they stay selectable,
      labelled as aliases, and never inherit a neighbour's rules (modelCapabilities.isGeminiAlias). */
   { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', kind: 'chat', badge: 'DEFAULT', role: 'Current stable Flash (pinned) — agentic / software engineering; thinking levels low–high' },
-  /* v6.8.8.5 session 4 (Gate M): every Gemini model with a record is listed from it, its line built from its facts (was
-     hand-written per id; Carbon's and Hydrogen's still said "tools not offered yet"). Defaults unchanged. */
-  ...GEMINI_EXACT_CONTRACTS.map(c => ({ id: c.id, label: c.label, kind: 'chat' as const, ...(c.badge ? { badge: c.badge } : {}), role: geminiRosterLine(c) })),
+  /* v6.8.7.2 D11 — Carbon (paid only) and Hydrogen (free and paid tiers); defaults unchanged. */
+  { id:'gemini-4-carbon',label:'Gemini 4 Carbon',kind:'chat',badge:'PAID',role:'Frontier reasoning · Paid API only · Low/Medium/High thinking (Medium default) · output ≤65,536 · tools not offered yet' },
+  { id:'gemini-4-hydrogen',label:'Gemini 4 Hydrogen',kind:'chat',role:'Reasoning · free and paid API tiers (free tier: Google may use your content) · Low/Medium/High thinking (High default) · tools not offered yet' },
+  { id:'gemini-4-argon',label:'Gemini 4 Argon',kind:'chat',badge:'PAID',role:'Frontier reasoning · Paid API only · Low/Medium/High thinking · synchronous output ≤65,536; background long decode gated' },
   { id: 'gemini-3.7-flash', label: 'Gemini 3.7 Flash', kind: 'chat', role: 'Previous Flash generation, pinned. Can be capacity-limited while it is new' },
   { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash', kind: 'chat', badge: 'STRONG', role: 'Previous Flash generation — still current' },
   { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash', kind: 'chat', role: 'Earlier Flash tier' },

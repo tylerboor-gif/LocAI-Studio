@@ -79,10 +79,6 @@ export interface ExactModelContract {
    *  They never replace `pricing` (the model's normal Responses/Chat rate); a caller
    *  must ask for the service explicitly (`canonicalEndpointRates`). */
   endpointPricing?: Partial<Record<EndpointServiceId, EndpointPricing>>;
-  /** v6.8.8.5 session 4 (Gate M): the picker line, written once (the provider's roster lists a record from it). */
-  blurb?: string;
-  /** Gate M: the test that sends this id through its real request builder (the request-shape test registry reads it). */
-  requestShapeTest?: string;
 }
 
 /** v6.8.2 — services whose billing differs from the model's normal text pricing. */
@@ -299,18 +295,3 @@ export function exactContractFor(provider: string, model: string): ExactModelCon
   const p = provider === 'gpt' ? 'openai' : provider === 'claude' ? 'anthropic' : provider;
   return EXACT_MODEL_CONTRACTS.find(c => c.provider === p && c.model === model);
 }
-
-/* ── v6.8.8.5 session 4 (Gate M): one record per model ──────────────────────────────────────────────────────────────────
- * A contract here is the record for its model. The provider tables that LocAI's older code reads (CLAUDE_PRICING,
- * OPENAI_CHAT_PRICING and its cached-input table, xAI's CHAT_MODELS prices) and the provider rosters take the record's
- * values from these, so a new model is written once, here. The rates are the same numbers the tables held. */
-export const contractsOf = (provider: ExactModelContract['provider']): ExactModelContract[] => EXACT_MODEL_CONTRACTS.filter(c => c.provider === provider);
-/** [input, output] per 1M tokens, standard tier, for every record of a provider. */
-export const contractPriceTable = (provider: ExactModelContract['provider']): Record<string, [number, number]> =>
-  Object.fromEntries(contractsOf(provider).map(c => [c.model, [c.pricing.input, c.pricing.output] as [number, number]]));
-/** Cached input per 1M tokens, where the record states it. */
-export const contractCachedTable = (provider: ExactModelContract['provider']): Record<string, number> =>
-  Object.fromEntries(contractsOf(provider).flatMap(c => c.pricing.cachedInput != null ? [[c.model, c.pricing.cachedInput] as [string, number]] : []));
-/** Records of a provider not on a hand-kept list (a roster appends them, so a new record is listed). */
-export const contractsMissingFrom = (provider: ExactModelContract['provider'], ids: readonly string[]): ExactModelContract[] =>
-  contractsOf(provider).filter(c => c.lifecycle === 'active' && !ids.includes(c.model));
