@@ -27,7 +27,7 @@ Session 2's Checkpoint 2 steps (the two-model job and the rest) are in [GATE_B](
 
 ## Status
 
-- Gate 0 (session 3): pushed `46997b6c`, CI run 47148307421, result still running when this was committed (filled in when it ends). Nothing verified on Ty's Mac. [GATE_0_S3](docs/build-contract/v6.8.8.5/GATE_0_S3.md).
+- Gate 0 (session 3): pushed `46997b6c`; its CI run 47148307421 failed only on a full CI Mac disk (fixed in `e3260b4b`), then run 47150934677 failed 10 files on a real bug (the Web Lock was taken per lease, so a page refused itself; Node 24 on the CI Mac has Web Locks, this container's Node 22 does not), fixed in `ce79d42a` + `98e93559` and proved by focus runs 47158183143 and 47161713196 (12/12, typecheck clean; a focus run is not a gate's green); full run: running when this was written. Nothing verified on Ty's Mac. [GATE_0_S3](docs/build-contract/v6.8.8.5/GATE_0_S3.md).
 - Gates U and C are next in this session ([SESSION_3](docs/build-contract/v6.8.8.5/SESSION_3.md)).
 - Session 2 (Gates 0, R, B): CI green, run 47018737811 on `f9e61e91`. Session 1: all green. See [BUILD_STATE](BUILD_STATE.md).
 - v6.8.8.4 is merged to `main` at `bad3468c` and is the base.
@@ -38,6 +38,7 @@ Each has the builder's default. Q6 to Q9 from session 2 stand (detail in [GATE_B
 
 - Q10. TIA speaks up about a new model under "Important". Default: yes, once per model.
 - Q11. The repair prompt does not filter a done model's failure lines. Default: leave for session 4.
+- Q12. A start TIA hears with no turn id is matched by its words: the same words twice within two minutes give back the first job, not a second. Default: keep.
 
 ## Carried
 

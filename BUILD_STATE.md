@@ -10,7 +10,7 @@ Session 3 Gate 0 is pushed and waits for Ty's retest; Gates U and C are next. Ty
 | Gate 0 (session 2) | built `4e2e3d82`, red on run 47004987653, fixed in Gate R's push ([GATE_R](docs/build-contract/v6.8.8.5/GATE_R.md)) |
 | Gate R | built, CI green: run 47012499138 on `0bb1e0b6` ([GATE_R](docs/build-contract/v6.8.8.5/GATE_R.md)) |
 | Gate B | built, CI green: run 47018737811 on `f9e61e91` ([GATE_B](docs/build-contract/v6.8.8.5/GATE_B.md)) |
-| Gate 0 (session 3) | built `46997b6c`, CI run 47148307421, result still running when this was committed (filled in when it ends); nothing verified on Ty's Mac ([GATE_0_S3](docs/build-contract/v6.8.8.5/GATE_0_S3.md)): a REMAINING report continues the task, the lease holds in a hidden page, a stop says what Continue does, estimates read the cache, the CI wait shows, a grant can be renewed |
+| Gate 0 (session 3) | built `46997b6c`; its CI run 47148307421 failed only on a full CI Mac disk (fixed in `e3260b4b`), then run 47150934677 failed 10 files on a real bug (the Web Lock was taken per lease, so a page refused itself; Node 24 on the CI Mac has Web Locks, this container's Node 22 does not), fixed in `ce79d42a` + `98e93559` and proved by focus runs 47158183143 and 47161713196 (12/12, typecheck clean; a focus run is not a gate's green); full run: running when this was written; nothing verified on Ty's Mac ([GATE_0_S3](docs/build-contract/v6.8.8.5/GATE_0_S3.md)): a REMAINING report continues the task, the lease holds in a hidden page, a stop says what Continue does, estimates read the cache, the CI wait shows, a grant can be renewed |
 | Gates U, C (session 3), session 4 | not started |
 | Z (close) | not started |
 
