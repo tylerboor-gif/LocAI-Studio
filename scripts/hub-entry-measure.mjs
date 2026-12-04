@@ -20,7 +20,7 @@
 // Output: one JSON document on stdout after the line `HUB ENTRY MEASUREMENT`, and with --out a file. Needs Playwright and
 // Chromium (NOT RUN, exit 2, without them). No provider key, no network beyond localhost, no paid call.
 //
-//   node scripts/hub-entry-measure.mjs [--no-build] [--jobs-mb 275] [--active 20] [--archived 40] [--ledger 8000] [--out file]
+//   node scripts/hub-entry-measure.mjs [--no-build] [--settle-ms 5000] [--jobs-mb 275] [--active 20] [--archived 40] [--ledger 8000] [--out file]
 
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -256,7 +256,7 @@ async function scenario(userDir, name, start) {
   } else {
     await page.goto(ORIGIN);
     await page.waitForSelector('.studio-dest', { timeout: 60_000 });
-    await page.waitForTimeout(5000); // the app settles on Projects first, as when Ty opens LocAI and then goes to the Hub
+    await page.waitForTimeout(Number(arg('--settle-ms', '5000'))); // the app settles on Projects first, as when Ty opens LocAI and then goes to the Hub
     const press = async () => {
       const t = await page.evaluate(() => { window.__m.usableAt = null; window.__m.missionAt = null; window.__m.entryAt = performance.now(); return window.__m.entryAt; });
       await page.locator('button.studio-dest', { hasText: 'Hub' }).first().click();
