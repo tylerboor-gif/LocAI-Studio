@@ -23,6 +23,7 @@
 import { idbGet, idbPut, idbKeys, idbDelete, idbAtomicUpdate } from './idb';
 import type { CloudProviderId } from '../globalNavigation';
 import type { PricingBasis, PricingTierName } from './modelProfile';
+import type { JobLesson } from './hubLessons';
 
 export type SpendClassification = 'measured' | 'derived' | 'unknown';
 
@@ -137,18 +138,22 @@ export interface ExecutionOutcome extends ExecutionCorrelation {
 
 const EXEC_PREFIX = 'telemetry:exec:';
 const OUTCOME_PREFIX = 'telemetry:outcome:';
+/** v6.8.8.5 session 5 (X3): one Lessons Learned entry per job (hubLessons.ts), keyed by job id. Plain sentences built from
+ *  the job's record: task titles, check ids, file paths, run ids and commits (references), never prompts or file bodies. */
+const LESSON_PREFIX = 'telemetry:lesson:';
 const RING = 4000;
 
 let executions: ModelExecution[] = [];
 let outcomes: ExecutionOutcome[] = [];
+let lessons: JobLesson[] = [];
 let loaded = false;
 let revision = 0;
 const listeners = new Set<() => void>();
-export interface TelemetrySnapshot { schemaVersion: 2; revision: number; executions: ModelExecution[]; outcomes: ExecutionOutcome[] }
-let snapshot: TelemetrySnapshot = { schemaVersion: 2, revision: 0, executions, outcomes };
+export interface TelemetrySnapshot { schemaVersion: 2; revision: number; executions: ModelExecution[]; outcomes: ExecutionOutcome[]; /** v6.8.8.5 session 5 (X3), newest last */ lessons: JobLesson[] }
+let snapshot: TelemetrySnapshot = { schemaVersion: 2, revision: 0, executions, outcomes, lessons };
 const emit = () => {
   revision += 1;
-  snapshot = { schemaVersion: 2, revision, executions, outcomes };
+  snapshot = { schemaVersion: 2, revision, executions, outcomes, lessons };
   listeners.forEach(f => f());
 };
 export function getTelemetrySnapshot(): TelemetrySnapshot {
@@ -182,6 +187,14 @@ export async function ensureTelemetryLoaded(): Promise<void> {
       const raw = await idbGet(k);
       if (raw) try { ou.push(JSON.parse(String(raw)) as ExecutionOutcome); } catch { /* skip unreadable row */ }
     }
+    const le: JobLesson[] = [];
+    for (const k of await idbKeys(LESSON_PREFIX)) {
+      const raw = await idbGet(k);
+      if (raw) try { le.push(JSON.parse(String(raw)) as JobLesson); } catch { /* skip unreadable row */ }
+    }
+    /* An entry written this session before the load finished is newer than the stored one for the same job. */
+    const fresh = new Set(lessons.map(l => l.jobId));
+    lessons = [...le.filter(l => !fresh.has(l.jobId)), ...lessons].sort((a, b) => a.at - b.at).slice(-RING);
     executions = ex.map(e => ({ ...e, ...canonicalExecutionIdentity(String(e.provider), e.model) })).sort((a, b) => a.at - b.at).slice(-RING);
     outcomes = ou.map(o => ({ ...o, evidenceClass: o.evidenceClass ?? 'legacy-unverified' })).sort((a, b) => a.at - b.at).slice(-RING);
     emit();
@@ -218,11 +231,22 @@ export function recordOutcome(row: Omit<ExecutionOutcome, 'id' | 'at'> & { at?: 
   return full;
 }
 
+/** v6.8.8.5 session 5 (X3): a job's Lessons Learned entry. One per job: a later ending of the same job replaces it. */
+export function recordJobLesson(lesson: JobLesson): JobLesson {
+  lessons = [...lessons.filter(l => l.jobId !== lesson.jobId), lesson].slice(-RING);
+  emit();
+  void idbPut(`${LESSON_PREFIX}${lesson.jobId}`, JSON.stringify(lesson)).catch(e => console.warn('[telemetry] lesson write failed', e));
+  return lesson;
+}
+export function getJobLessons(): JobLesson[] { return lessons; }
+
 export async function clearTelemetry(): Promise<void> {
   await idbDelete(await idbKeys(EXEC_PREFIX));
   await idbDelete(await idbKeys(OUTCOME_PREFIX));
+  await idbDelete(await idbKeys(LESSON_PREFIX));
   executions = [];
   outcomes = [];
+  lessons = [];
   emit();
 }
 

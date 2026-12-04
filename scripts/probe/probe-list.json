@@ -536,6 +536,26 @@
       "timeoutSec": 600,
       "detail": true
     },
+    "ci-browser-ownership": {
+      "title": "The job lease's Web Lock in two real Chromium pages, on a push that changed the lock (Playwright installed once on the runner)",
+      "kind": "module",
+      "module": "scripts/probe/probes/ci-browser.mjs",
+      "browser": "ownership",
+      "requires": [],
+      "platform": "any",
+      "timeoutSec": 1200,
+      "detail": true
+    },
+    "ci-browser-hub-entry": {
+      "title": "Hub entry measured in Chromium on a made-up store of Ty's shape, on a push that changed the measurement (issue #53)",
+      "kind": "module",
+      "module": "scripts/probe/probes/ci-browser.mjs",
+      "browser": "hub-entry",
+      "requires": [],
+      "platform": "any",
+      "timeoutSec": 2400,
+      "detail": true
+    },
     "ci-model-integration": {
       "title": "Model integration tests by name (the completeness test and every request-shape test): each failing file, first assertion, last line",
       "kind": "module",
@@ -1201,6 +1221,8 @@
       "ci-native-ambient",
       "ci-native-voice-input",
       "ci-native-shortcuts",
+      "ci-browser-ownership",
+      "ci-browser-hub-entry",
       "ci-quick-lane",
       "design-lint"
     ],

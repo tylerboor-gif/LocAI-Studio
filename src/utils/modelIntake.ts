@@ -15,8 +15,8 @@
 // (`exactModelContracts`, `geminiArgonContract`, the price tables). Family rules are never evidence for a new id.
 
 import {
-  PACKET_FIELDS, pricingAuthorityFor, reconcileRawId, packetFor, isHubCandidate, subscribeDiscoveries, fitsPacketField, localDay, modelClassFor,
-  type PacketField, type PacketFact, type RawModelFacts,
+  PACKET_FIELDS, pricingAuthorityFor, reconcileRawId, packetFor, isHubCandidate, subscribeDiscoveries, fitsPacketField, localDay, modelClassFor, PRICE_MODE_FIELDS, isPriceModeField,
+  type PacketField, type PacketFact, type PriceModeField, type RawModelFacts,
 } from './modelDiscovery';
 import { modelSelectable, type ModelSurface } from './hubRoster';
 import { exactContractFor } from '../data/exactModelContracts';
@@ -138,7 +138,7 @@ export const essentialsFor = (m: IntakeModel): readonly EssentialId[] => (genera
    one kept before this check that does not fit reads as not known until she looks again. */
 const packetKnown = (m: IntakeModel, f: IntakeField): PacketFact | undefined => {
   const x = packetFor(norm(m.provider), m.model)?.facts[f];
-  return x?.status === 'known' && x.source && (x.by !== 'tia' || isGenerativeField(f) || fitsPacketField(f, x.value)) ? x : undefined;
+  return x?.status === 'known' && x.source && (x.by !== 'tia' || isGenerativeField(f) || isPriceModeField(f) || fitsPacketField(f, x.value)) ? x : undefined;
 };
 /* v6.8.8 close (F9). Cause: this line showed the source text TIA wrote, which carried a UTC day ("read 2026-11-23") while
    the fact list above it shows Ty's own day ("read Nov 22, 2026"). A fact TIA read is now worded here from its page and
@@ -240,7 +240,7 @@ export const essentialsMissing = (m: IntakeModel): string[] => { const ess = ess
    here, can be entered by hand, and goes into the brief; a field the model's transport sends (wireFields.ts) must be known
    before the model can be marked ready. */
 /** A fact the intake records: a packet field (chat models), or an image or video request's field (Gate G, wireFields.ts). */
-export type IntakeField = PacketField | GenerativeField;
+export type IntakeField = PacketField | GenerativeField | PriceModeField;
 export const FIELD_LABEL: Readonly<Record<IntakeField, string>> = {
   'gen.price': 'Price per image or second', 'gen.size': 'Image size', 'gen.resolution': 'Resolution', 'gen.aspectRatio': 'Aspect ratio',
   'gen.quality': 'Quality', 'gen.count': 'Images per request', 'gen.outputFormat': 'File format', 'gen.background': 'Background',
@@ -251,9 +251,13 @@ export const FIELD_LABEL: Readonly<Record<IntakeField, string>> = {
   'tools.functionCalling': 'Function calling', 'tools.structuredOutput': 'Structured output', 'tools.hosted': 'Built-in tools', 'transport.restrictions': 'How it can be called',
   'pricing.input': 'Input price', 'pricing.output': 'Output price', 'pricing.cachedInput': 'Cached input price', 'pricing.tools': 'Tool prices',
   'lifecycle.aliases': 'Other names', 'lifecycle.deprecation': 'Retirement date',
+  /* v6.8.8.5 session 5 (X6) */
+  'pricing.cacheWrite': 'Cache write price', 'pricing.longContext': 'Long-context tier', 'pricing.batch': 'Batch', 'pricing.fast': 'Fast mode',
 };
-export const FIELD_GROUPS: ReadonlyArray<{ id: string; label: string; fields: readonly PacketField[] }> = [
+export const FIELD_GROUPS: ReadonlyArray<{ id: string; label: string; fields: readonly IntakeField[] }> = [
   { id: 'price', label: 'Price', fields: ['pricing.input', 'pricing.output', 'pricing.cachedInput', 'pricing.tools'] },
+  /* v6.8.8.5 session 5 (X6): optional; only what the provider's page states. Not sent on the wire, so never needed for Mark ready. */
+  { id: 'price-modes', label: 'Price modes', fields: [...PRICE_MODE_FIELDS] },
   { id: 'size', label: 'Size', fields: ['limits.context', 'limits.maxOutput'] },
   { id: 'thinking', label: 'Thinking', fields: ['thinking', 'reasoning.effortLevels', 'reasoning.defaultEffort'] },
   { id: 'sampling', label: 'Sampling', fields: ['temperature'] },
@@ -308,6 +312,18 @@ function generativeRecordFact(m: IntakeModel, f: GenerativeField, kind: 'image' 
 }
 
 /** What LocAI's own registries say for one field of this exact id, with their source. Undefined when they say nothing. */
+/** v6.8.8.5 session 5 (X6): an exact record's price modes, in the card's words. */
+function recordModes(exact: NonNullable<ReturnType<typeof exactContractFor>>): Partial<Record<PriceModeField, string>> {
+  const pr = exact.pricing, out: Partial<Record<PriceModeField, string>> = {};
+  if (pr.cacheWrite !== undefined) out['pricing.cacheWrite'] = `${usd(pr.cacheWrite)} per 1M${pr.cacheWrite1h !== undefined ? ` (1-hour ${usd(pr.cacheWrite1h)})` : ''}`;
+  if (pr.longContext) out['pricing.longContext'] = `above ${count(pr.longContext.aboveInputTokens)} input tokens: ${usd(pr.longContext.input)} in, ${usd(pr.longContext.output)} out${pr.longContext.cachedInput !== undefined ? `, ${usd(pr.longContext.cachedInput)} cached` : ''}`;
+  out['pricing.batch'] = pr.batch.status === 'priced' ? `${Math.round(pr.batch.multiplier * 100)}% of standard on ${pr.batch.appliesTo.join(', ')}` : pr.batch.status === 'unknown' ? undefined as never : 'not offered';
+  if (out['pricing.batch'] === undefined) delete out['pricing.batch'];
+  const fm = pr.fastMode as { status: string; multiplier?: number; input?: number; output?: number };
+  if (fm.status === 'priced') out['pricing.fast'] = fm.multiplier !== undefined ? `${fm.multiplier} times standard` : `${usd(fm.input!)} in, ${usd(fm.output!)} out`;
+  else if (fm.status === 'unsupported') out['pricing.fast'] = 'not offered';
+  return out;
+}
 function registryFact(m: IntakeModel, f: IntakeField): { value: string; source: string } | undefined {
   const p = norm(m.provider);
   const gk = generativeKind(m);
@@ -321,7 +337,7 @@ function registryFact(m: IntakeModel, f: IntakeField): { value: string; source: 
   const exact = exactContractFor(p, m.model), gem = geminiExact(m.model);
   if (exact) {
     const src = by(p, exact.verifiedOn);
-    const v: Partial<Record<PacketField, string | undefined>> = {
+    const v: Partial<Record<PacketField | PriceModeField, string | undefined>> = {
       'modalities.input': exact.input.join(', '), 'modalities.output': exact.output.join(', '),
       'limits.context': `${count(exact.contextWindow)} tokens`,
       'limits.maxOutput': exact.outputLimit.kind === 'tokens' ? `${count(exact.outputLimit.value)} tokens` : exact.outputLimit.kind === 'unlimited' ? 'no separate cap' : undefined,
@@ -337,13 +353,14 @@ function registryFact(m: IntakeModel, f: IntakeField): { value: string; source: 
       'pricing.cachedInput': exact.pricing.cachedInput !== undefined ? usd(exact.pricing.cachedInput) : undefined,
       'lifecycle.aliases': exact.aliases?.length ? exact.aliases.join(', ') : 'none',
       'lifecycle.deprecation': exact.retirement ?? (exact.lifecycle === 'active' ? 'none announced' : undefined),
+      ...recordModes(exact),
     };
     return v[f] !== undefined ? { value: v[f]!, source: src } : undefined;
   }
   if (gem) {
     const src = by(p, gem.verifiedOn);
     const hosted = gem.tools.filter(t => t !== 'functions');
-    const v: Partial<Record<PacketField, string | undefined>> = {
+    const v: Partial<Record<PacketField | PriceModeField, string | undefined>> = {
       'modalities.input': ['text', ...GEMINI_INPUTS.filter(([n]) => gem.supportedNeeds.includes(n)).map(([, w]) => w)].join(', '),
       'limits.context': `${count(gem.contextWindow)} tokens`, 'limits.maxOutput': `about ${count(gem.synchronousOutput)} tokens`,
       thinking: `thinking levels only (thinking_level; no thinking budget)`,
@@ -398,7 +415,9 @@ export function parameterLines(m: IntakeModel): string[] {
   for (const r of parameterRows(m)) {
     if (r.group !== group) { group = r.group; out.push(`### ${group}`); }
     const sent = r.sent.length ? ` · sent as ${r.sent.join('; ')}` : '';
-    out.push(`- ${r.label}: ${r.state === 'known' ? `${r.value} · ${r.source}` : r.state === 'unknown' ? `unknown (${r.reason})` : 'NOT KNOWN YET'}${sent}`);
+    /* v6.8.8.5 session 5 (X6): a price mode nobody entered is optional, not a gap (most providers state none). */
+    const notYet = isPriceModeField(r.field) ? 'not entered on the card (optional)' : 'NOT KNOWN YET';
+    out.push(`- ${r.label}: ${r.state === 'known' ? `${r.value} · ${r.source}` : r.state === 'unknown' ? `unknown (${r.reason})` : notYet}${sent}`);
   }
   return out;
 }
@@ -539,6 +558,8 @@ export function integrationBrief(m: IntakeModel & { label?: string }): string {
     /* Gate G: a provider with no image or video request builder in LocAI has no fields to send yet; say so. */
     ...(gk && !generativeWiresFor(p, gk).length ? [`LocAI has no ${gk} request builder for ${sourceName(p)} yet, so no field is listed as sent. Writing one is part of this job: name the fields it sends in the record's \`wire.fields\`.`] : []),
     ...parameterLines(m),
+    /* v6.8.8.5 session 5 (X6): the price modes reach the record. */
+    ...(gk ? [] : ['', 'Price modes: write each one entered above into the record\'s `pricing`, with its source and date in the record\'s sources: a cache-write price as `cacheWrite`; a long-context tier as `longContext` (its threshold in input tokens and the absolute input, output and cached rates above it); Batch as `batch` (`status: \'priced\'`, its multiplier, and which rates it covers in `appliesTo`); Fast as `fastMode`. A mode not entered stays as the record shape\'s unknown or unsupported value, with the reason; never copy a neighbour\'s mode.']),
     '',
     '## Registries to touch',
     'Use the existing authorities only. Exact contracts beat family rules. A model cannot be supported without a resolvable price.',

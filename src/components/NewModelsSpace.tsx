@@ -30,6 +30,9 @@ const FIELD_HINT: Partial<Record<IntakeField, string>> = {
   'pricing.input': '$ per million tokens', 'pricing.output': '$ per million tokens', 'pricing.cachedInput': '$ per million tokens',
   'limits.context': 'tokens', 'limits.maxOutput': 'tokens', 'tools.functionCalling': 'yes or no', 'tools.structuredOutput': 'yes or no',
   'gen.price': 'for example $0.04 per image', 'gen.duration': 'seconds',
+  /* v6.8.8.5 session 5 (X6): a model's price modes, as its provider's page states them; put the page in the source box. */
+  'pricing.cacheWrite': '$ per million tokens', 'pricing.longContext': 'for example: above 272K input tokens, input and cache ×2, output ×1.5',
+  'pricing.batch': 'for example: 50% of standard on input and output', 'pricing.fast': 'for example: 2 times standard',
 };
 /* v6.8.8.5 session 4 (Gate G): the facts that can be entered are the model's own groups (an image or video model's request
    fields, not a chat model's context and tools). */

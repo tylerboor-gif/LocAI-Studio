@@ -64,7 +64,7 @@ function FoldedText({ text, id }: { text: string; id: string }) {
   );
 }
 
-function Entry({ job, entry, onAnswer, onOpenPrompt, next, body, onWatch, onOpenDraftPr, onCarry }: { /** Gate 7 — ask again for the draft pull request after its dialog was refused. */ onOpenDraftPr?: () => Promise<string | undefined>; /** v6.8.8.5 session 4 (Gate F2) */ onCarry?: () => Promise<string | undefined>; onWatch?: (criterionId: string) => void; job: HubJob; entry: ThreadEntry; onAnswer: (questionId: string, text: string) => string | undefined; onOpenPrompt?: (taskId: string) => void; next?: boolean; /** Gate 4 — a richer body for this entry (the current plan as one reply). */ body?: ReactNode }) {
+function Entry({ job, entry, onAnswer, onOpenPrompt, next, body, onWatch, onOpenDraftPr, onCarry, carryCost }: { /** Gate 7 — ask again for the draft pull request after its dialog was refused. */ onOpenDraftPr?: () => Promise<string | undefined>; /** v6.8.8.5 session 4 (Gate F2) */ onCarry?: () => Promise<string | undefined>; /** v6.8.8.5 session 5 (X4): the planning turn the Carry press pays for, shown before it is pressed. */ carryCost?: string; onWatch?: (criterionId: string) => void; job: HubJob; entry: ThreadEntry; onAnswer: (questionId: string, text: string) => string | undefined; onOpenPrompt?: (taskId: string) => void; next?: boolean; /** Gate 4 — a richer body for this entry (the current plan as one reply). */ body?: ReactNode }) {
   const [answer, setAnswer] = useState('');
   const [problem, setProblem] = useState<string>();
   const oneLine = entry.kind === 'check' || entry.kind === 'acceptance';
@@ -98,7 +98,7 @@ function Entry({ job, entry, onAnswer, onOpenPrompt, next, body, onWatch, onOpen
       {/* v6.8.8.5 session 4 (Gate F2): a new job, on the folder as it is now, carries this change onto the target's tip. */}
       {entry.action === 'carry-onto-new-tip' && onCarry && !job.carriedTo && (
         <div className="hub-thread-answer">
-          <Button variant="secondary" size="sm" data-carry-onto-new-tip disabled={asking} title="Starts a new job on the folder as it is now (pull first): the same crew, this change attached, its own estimate, sheet, CI run and draft. This draft stays as it is." onClick={() => { setAsking(true); void onCarry().then(reason => { setProblem(reason); setAsking(false); }); }}>{asking ? 'Starting…' : 'Carry onto the new tip…'}</Button>
+          <Button variant="secondary" size="sm" data-carry-onto-new-tip disabled={asking} title={`Starts a new job on the folder as it is now (pull first): the same crew, this change attached. This press pays for its planning turn only (${carryCost ?? 'estimate pending'}); the work itself waits for its own sheet and your Go. This draft stays as it is.`} onClick={() => { setAsking(true); void onCarry().then(reason => { setProblem(reason); setAsking(false); }); }}>{asking ? 'Starting…' : `Carry onto the new tip… · plan ${carryCost ?? 'estimate pending'}`}</Button>
           {problem && <span className="hub-thread-problem" role="status">{problem}</span>}
         </div>
       )}
@@ -267,7 +267,7 @@ export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onU
       <ol className="hub-thread-list" aria-live="polite">
         {items.map(it => it.kind === 'passed'
           ? <PassedChecks key={it.id} job={job} entries={it.entries} onOpenPrompt={onOpenPrompt} onWatch={onWatchCheck} />
-          : <Entry key={it.entry.id} job={job} entry={it.entry} onAnswer={answer} onOpenDraftPr={async () => { const r = await commands.openDraftPr(job.id); return r.ok ? undefined : r.reason; }} onCarry={async () => { const r = await commands.carryOntoNewTip(job.id); return r.ok ? undefined : r.reason; }} onOpenPrompt={onOpenPrompt} next={it.entry.id === nextQuestion} onWatch={onWatchCheck} body={it.entry.id === 'plan' && renderPlan && size === 'job' ? renderPlan() : undefined} />)}
+          : <Entry key={it.entry.id} job={job} entry={it.entry} onAnswer={answer} onOpenDraftPr={async () => { const r = await commands.openDraftPr(job.id); return r.ok ? undefined : r.reason; }} onCarry={async () => { const r = await commands.carryOntoNewTip(job.id); return r.ok ? undefined : r.reason; }} carryCost={it.entry.action === 'carry-onto-new-tip' ? commands.carryEstimate(job.id).label : undefined} onOpenPrompt={onOpenPrompt} next={it.entry.id === nextQuestion} onWatch={onWatchCheck} body={it.entry.id === 'plan' && renderPlan && size === 'job' ? renderPlan() : undefined} />)}
         {!entries.length && <li className="hub-thread-empty">Nothing said here yet.</li>}
         {decision && <DecisionCard job={job} decision={decision} commands={commands} onOpenArtifact={onOpenArtifact} />}
         {/* Gate 9 — an optional second opinion before Go (advice only), and "Save how this was done" after you accept. */}

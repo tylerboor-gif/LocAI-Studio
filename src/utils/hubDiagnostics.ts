@@ -177,6 +177,19 @@ export function exportHubDiagnostics(jobId: string, opts: { includeContent?: boo
       recoveryPolicy:effectiveFailover(job.settings),
       startedAt: job.startedAt, finishedAt: job.finishedAt, finalReview: job.finalReview,
       spend: { ...economicSnapshot({id:`hub:${job.id}:job`,ceilingUsd:job.settings.jobCeilingUsd,committedUsd:job.totalUsd}), byRole: job.spendByRole, estimate: job.estimate },
+      /* v6.8.8.5 session 5 (X3): the estimate at Go, and the job's build record (CI runs and their checks, the draft pull
+         request, a moved target), so an export can rebuild the job's Lessons Learned entry. A check's detail (scrubbed test
+         lines) only with content. */
+      goEstimate: job.goEstimate,
+      ...(job.carriedFrom ? { carriedFrom: job.carriedFrom } : {}), ...(job.carriedTo ? { carriedTo: job.carriedTo } : {}),
+      build: job.build ? {
+        ticket: job.build.ticket ? { number: job.build.ticket.number } : undefined, integrates: job.build.integrates,
+        base: job.build.base ? { branch: job.build.base.branch, head: job.build.base.head } : undefined,
+        receipts: job.build.receipts.map(r => ({ gate: r.gate, at: r.at, passed: r.passed, sha: r.sha, checksPassed: r.checksPassed, checksFailed: r.checksFailed, changed: r.changed,
+          ci: r.ci ? { state: r.ci.state, runId: r.ci.runId, url: r.ci.url, notRun: r.ci.notRun, failed: r.ci.failed, evidence: r.ci.evidence, evidenceCode: r.ci.evidenceCode, required: r.ci.required,
+            checks: r.ci.checks?.map(c => ({ id: c.id, result: c.result, code: c.code, files: c.files, passed: c.passed, deferred: c.deferred, ...(opts.includeContent && c.detail ? { detail: c.detail } : {}) })) } : undefined })),
+        pr: job.build.pr ? { at: job.build.pr.at, number: job.build.pr.number, url: job.build.pr.url, draft: job.build.pr.draft, target: job.build.pr.target, branch: job.build.pr.branch, sha: job.build.pr.sha, targetMoved: job.build.pr.targetMoved, mergeable: job.build.pr.mergeable, state: job.build.pr.state } : undefined,
+      } : undefined,
       acceptance:job.acceptanceContract?{
         approvedAt:job.acceptanceContract.approvedAt,approvedRevision:job.acceptanceContract.approvedRevision,generatedBy:job.acceptanceContract.generatedBy,scriptProvenance:job.acceptanceContract.scriptProvenance,
         criteria:job.acceptanceContract.criteria.map(c=>opts.includeContent?c:{id:c.id,evidenceKind:c.evidenceKind,mechanism:c.mechanism,required:c.required,requiresOwnerJudgment:!!c.machineUnavailable||c.mechanism==='owner',ownerAcknowledged:c.ownerAcknowledged}),

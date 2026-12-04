@@ -91,7 +91,8 @@ import { BUILDER_TOOLS, type Speaker, type SpeakerTools } from './roundtable';
 import { toolsForRequest, WRITE_TOOLS, toolSchema } from './appTools';
 import { runClientTool } from './toolBridge';
 import { recordLedger, getLedger, projectLedgerReceipt, flushLedgerProjections } from './ledger';
-import { recordOutcome, getExecutions } from './telemetry';
+import { recordOutcome, getExecutions, recordJobLesson } from './telemetry';
+import { jobEndingOf, lessonOf, type JobEnding } from './hubLessons';
 import { logWork } from './workLog';
 import { requestAttention, clearAttention } from './attention';
 import { compactRunTier, setMemoryAuthority, promoteEntryManually, runMemoryCommand, resolveScope, USER_AUTHORITIES, type MemoryAuthority } from './memoryTool';
@@ -612,6 +613,9 @@ export interface HubJob {
    *  estimate and limit the last planning attempt ran under (hubPlanBudget.ts). */
   planMap?: import('./hubPlanBudget').StoredPlanMap;
   planBudget?: import('./hubPlanBudget').PlanBudget;
+  /** v6.8.8.5 session 5 (X3): the estimate shown when Go was pressed (the work's known figure, and what planning had already
+   *  spent), kept so a job's Lessons Learned entry can say its spend against it. Written once at approval. */
+  goEstimate?: { at: number; workUsd: number; spentBeforeUsd: number };
   /** v6.8.7.5 Gate 7 corrective 2, item 10 — what each remote worker call carried and its estimate, recorded before it was sent. */
   remoteCalls?: import('./hubRemoteCall').RemoteCallPreview[];
   /** v6.8.7.5 Gate 7 corrective 2 — the file-tool calls of planning turns (a planning turn has no task): name, argument
@@ -1720,6 +1724,7 @@ let historyRefusals = 0;
 export function historyRefusalCount(): number { return historyRefusals; }
 
 export function patchJob(id: string, patch: Partial<HubJob> | ((j: HubJob) => Partial<HubJob>)): void {
+  let ended: { job: HubJob; ending: JobEnding } | null = null;
   setJobs(prev => prev.map(j => {
     if (j.id !== id) return j;
     let next = typeof patch === 'function' ? patch(j) : patch;
@@ -1732,8 +1737,14 @@ export function patchJob(id: string, patch: Partial<HubJob> | ((j: HubJob) => Pa
         if (!Object.keys(next).length) return j;
       }
     }
-    return { ...j, ...next, updatedAt: Date.now() };
+    const after = { ...j, ...next, updatedAt: Date.now() };
+    const ending = jobEndingOf(j, after);
+    if (ending) ended = { job: after, ending };
+    return after;
   }));
+  /* v6.8.8.5 session 5 (X3): a job that just ended gets its Lessons Learned entry, from its own record, with no model call. */
+  const e = ended as { job: HubJob; ending: JobEnding } | null;
+  if (e) { try { recordJobLesson(lessonOf(e.job, e.ending)); } catch (err) { console.warn('[hub] lesson not written', err); } }
 }
 export function useJobs(): [HubJob[], boolean] {
   const list = useSyncExternalStore(subscribeJobs, getJobs, getJobs);
@@ -2969,6 +2980,7 @@ export function approvePlanRevision(jobId: string): boolean {
     return {
       authorityEnvelope:{approvedAt:Date.now(),executionFingerprint:executionAuthorityFingerprint(j),planFingerprint:planFingerprint({...approvedJob,planRevision:next}),spendCeilingUsd:j.settings.jobCeilingUsd,allowUnknownSpend:!!j.settings.allowUnknownSpend,execution:j.settings.execution?structuredClone(j.settings.execution):undefined,crew:structuredClone(j.roles),recoveryPolicy:effectiveFailover(j.settings),output:j.settings.output},
       consentAt: Date.now(),
+      goEstimate: { at: Date.now(), workUsd: Number.isFinite(j.estimate?.job) ? j.estimate.job : 0, spentBeforeUsd: j.totalUsd ?? 0 },
       acceptanceContract:j.acceptanceContract?{...j.acceptanceContract,approvedAt:Date.now(),approvedRevision:next}:undefined,
       tasks:tasks.map(t=>t.holdpoint?.kind==='waiting-authority'?{...t,holdpoint:undefined}:t),
       status: 'planned' as const,

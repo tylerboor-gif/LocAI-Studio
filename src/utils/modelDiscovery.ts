@@ -406,6 +406,14 @@ export const PACKET_FIELDS = [
   'pricing.input', 'pricing.output', 'pricing.cachedInput', 'pricing.tools', 'lifecycle.aliases', 'lifecycle.deprecation',
 ] as const;
 export type PacketField = typeof PACKET_FIELDS[number];
+/* v6.8.8.5 session 5 (X6): a model's price modes, entered with their source. OpenAI's pages for GPT-6.2 Sol and Astra state
+   a cache-write price, a long-context tier (above 272K input tokens: input and cache rates double, output 1.5 times), Batch
+   at 50% and Fast at twice the standard rate; the card had four price fields only. These are optional (a provider that
+   states no such mode leaves them empty), never needed for Mark ready, never gathered by TIA in this build, and they reach
+   the record through the brief: the writer puts each in the record's pricing (cacheWrite, longContext, batch, fastMode). */
+export const PRICE_MODE_FIELDS = ['pricing.cacheWrite', 'pricing.longContext', 'pricing.batch', 'pricing.fast'] as const;
+export type PriceModeField = typeof PRICE_MODE_FIELDS[number];
+export const isPriceModeField = (f: string): f is PriceModeField => (PRICE_MODE_FIELDS as readonly string[]).includes(f);
 export interface QualificationPacket {
   id: string;
   provider: Provider;
@@ -414,7 +422,7 @@ export interface QualificationPacket {
   state: QualificationState;
   /** v6.8.8.5 session 4 (Gate G): an image or video model also keeps the facts its request needs (wireFields GENERATIVE_FIELDS).
    *  A packet written before has none of them, so each is optional. */
-  facts: Record<PacketField, PacketFact> & Partial<Record<GenerativeField, PacketFact>>;
+  facts: Record<PacketField, PacketFact> & Partial<Record<GenerativeField, PacketFact>> & /** session 5 (X6) */ Partial<Record<PriceModeField, PacketFact>>;
   confidence: 'low' | 'medium' | 'high';
   recommendedTests: string[];
   recommendedCanary?: string;
@@ -473,7 +481,7 @@ export function routePacket(packetId: string, surface: PacketSurface, now = Date
   savePackets(loadPackets().map(p => p.id !== packetId ? p : (out = { ...p, routedTo: [...p.routedTo, { surface, at: now }], updatedAt: now })));
   return out;
 }
-export function updatePacketFact(packetId: string, field: PacketField | GenerativeField, fact: PacketFact): void {
+export function updatePacketFact(packetId: string, field: PacketField | GenerativeField | PriceModeField, fact: PacketFact): void {
   savePackets(loadPackets().map(p => p.id !== packetId ? p : { ...p, facts: { ...p.facts, [field]: fact }, updatedAt: Date.now(),
     state: Object.values({ ...p.facts, [field]: fact }).every(f => f.status === 'known') ? 'researched' : p.state }));
 }

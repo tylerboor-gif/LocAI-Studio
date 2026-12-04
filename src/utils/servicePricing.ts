@@ -6,6 +6,11 @@ export interface ServicePrice {
   verifiedAt?: string;
   nativeCurrency?: { currency: string; amount: number }; note?: string; preview?: boolean;
 }
+/** v6.8.8.5 session 5 (Q20): what an Antigravity receipt is priced on, said on the receipt. Ty (12-04): the model charge stays
+ *  as it is. Google's Antigravity agent page (aistudio.google.com/docs/antigravity-agent, read 2026-12-04): "Pricing follows a
+ *  pay-as-you-go model based on the underlying Gemini model tokens and the tools the agent uses." No environment charge was
+ *  found on it; the page was not read to its end, and whether one follows the preview could not be confirmed. */
+export const ANTIGRAVITY_BASIS = "Model tokens priced at the seat's model (Antigravity does not report which model its agent ran). Environment: Google's page (read Dec 4, 2026) bills model tokens and the agent's tools and names no environment charge; none is reported back, and a charge after the preview could not be confirmed.";
 const row = (provider: string, id: string, label: string, kind: ServicePrice['kind'], unit: string, usd: number | null, note?: string): ServicePrice => ({
   provider, id, label, kind, unit, usd, note, effectiveDate: id.startsWith('xai.x_') ? '2026-09-21' : '2026-10-01',
   source: provider === 'openai' ? 'https://developers.openai.com/api/docs/pricing' : provider === 'anthropic' ? 'https://platform.claude.com/docs/en/about-claude/pricing' : provider === 'gemini' ? 'https://ai.google.dev/gemini-api/docs/pricing' : provider === 'xai' ? 'https://docs.x.ai/docs/models' : provider === 'alibaba' ? 'https://www.alibabacloud.com/help/en/model-studio/web-search' : 'Frozen build plan; fee unresolved',
@@ -19,7 +24,7 @@ export const SERVICE_PRICES: readonly ServicePrice[] = [
   row('anthropic','anthropic.managed','Managed Agent','runtime','running-hour',.08,'Running time only; replaces separate code-container billing.'),
   row('anthropic','anthropic.web_search','Web Search','tool','search',.01),
   row('anthropic','anthropic.web_fetch','Web Fetch','tool','call',0,'Retrieved content is billed input; max_content_tokens must bound it.'),
-  {...row('gemini','gemini.antigravity','Antigravity compute','runtime','environment-hour',0,'Preview-free compute; model tokens and hosted tools remain billable.'),preview:true},
+  {...row('gemini','gemini.antigravity','Antigravity compute','runtime','environment-hour',0,ANTIGRAVITY_BASIS),preview:true},
   row('gemini','gemini.google_search','Google Search','tool','query',.014,'5,000 shared monthly requests may be free; reserve paid list rate.'),
   row('gemini','gemini.google_maps','Google Maps','tool','query',.014,'5,000 shared monthly requests may be free; reserve paid list rate.'),
   row('gemini','gemini.file_index','File Search indexing','tool','million tokens',.15,'Storage/query embeddings currently free; retrieved tokens are billed input.'),

@@ -581,6 +581,18 @@ export function hubCommands(deps: HubEngineDeps) {
   const archive = (jobId: string): CommandResult => (archiveJob(jobId) ? { ok: true } : refuse('Only a finished job that is not working can be archived.'));
   const unarchive = (jobId: string): CommandResult => (unarchiveJob(jobId) ? { ok: true } : refuse('This job is not archived.'));
 
+  /** v6.8.8.5 session 5 (X4): what the Carry press spends before anything else is asked: the new job's planning turn, priced
+   *  as the one box prices it (the Lead's one planning request on a staged copy, plus its check). The figure is taken on
+   *  this job's staged copy, the nearest copy to the folder the new job stages; the new job's plan check shows its own. */
+  function carryEstimate(jobId: string): CommandResult & { usd?: number; label?: string } {
+    const old = jobOf(jobId); if (!old) return refuse(GONE);
+    const brief = carryBrief(old);
+    const stored = makeBrief(brief.ask, brief.acceptance);
+    const probe: HubJob = { ...old, id: `${old.id}:carry-estimate`, name: brief.name, goal: briefGoal(stored), brief: stored, pendingPlanRevision: undefined };
+    const usd = estimatePlan(probe);
+    return { ok: true, usd, label: Number.isFinite(usd) && usd > 0 ? `est ${formatUsd(usd)}` : 'estimate pending' };
+  }
+
   /** v6.8.8.5 session 4 (Gate F2): a new job that carries a repository job's change onto the target's current tip (its own
    *  estimate, sheet, grant, CI run and draft). Nothing is spent by this press beyond what start() spends: planning, after
    *  the estimate was shown. */
@@ -606,7 +618,7 @@ export function hubCommands(deps: HubEngineDeps) {
     return r;
   }
 
-  return { state, start, go, carryOntoNewTip, resolveStop, renewGrant: (jobId: string) => renewAndContinue(jobId), closeNoChange, revise, reviseEstimate, say, askEstimate, answer, stop, reopen, accept, sendBack,
+  return { state, start, go, carryOntoNewTip, carryEstimate, resolveStop, renewGrant: (jobId: string) => renewAndContinue(jobId), closeNoChange, revise, reviseEstimate, say, askEstimate, answer, stop, reopen, accept, sendBack,
     plan, savePlan, acceptOne, verifySaved, repairAgain, allowOneMoreRepair, acceptAnyway, recheck, fixPlan, approveBuild, openDraftPr, recover, continueBuild, reviseSetup, revisePlan, startOver, discardDraft, archive, unarchive,
     attach, removeAttachment, secondOpinionCost, secondOpinion, draftProcedure, keepProcedure, discardProcedure };
 }

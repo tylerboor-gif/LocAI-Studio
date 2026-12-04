@@ -289,8 +289,10 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
     thinking: 'reasoning-effort', efforts: ['low', 'medium', 'high', 'xhigh'], defaultEffort: 'high',
     params: { temperature: 'unknown' }, functionCalling: 'supported', structuredOutput: 'supported', hostedTools: ['webSearch', 'xSearch', 'imageGeneration', 'codeInterpreter', 'attachmentSearch', 'fileSearch', 'mcp'],
     pricing: { input: 2, output: 6, cachedInput: 0.50, longContext: { aboveInputTokens: 200_000, input: 4, output: 12, cachedInput: 1.00 },
-      /* v6.8.8.5 session 4 (Gate P, Q17): xAI's model page (read 2026-12-04) says Batch API supported, batchDiscountPercent 20; the page does not say it applies to cached input, so a batch quote prices cached tokens at the batch input rate ($1.60, above the $0.50 cached rate: an over-estimate, never under). */
-      batch: { status: 'priced', multiplier: 0.8, appliesTo: ['input', 'output'] },
+      /* v6.8.8.5 session 4 (Gate P, Q17): xAI's model page (read 2026-12-04) says Batch API supported, 20% off standard.
+         Session 5 (X6): settled by Ty's screenshot of docs.grok.com/docs/models/grok-4.7 with "Show batch API pricing" switched on (2026-12-04):
+         batch input $1.60, output $4.80, cached input $0.40 per 1M. The 20% covers cached input too, so a cached token in a batch is $0.40. */
+      batch: { status: 'priced', multiplier: 0.8, appliesTo: ['input', 'output', 'cachedInput'] },
       fastMode: { status: 'unsupported', reason: 'Grok 4.7 Fast is documented for Cursor and Grok Build only, not as a public API model.' },
       combinations: { fastBatch: 'unsupported', fastLongContext: 'unsupported' } },
     restrictions: ['US regional endpoint is priced at a 10% premium.', 'Long-context rate applies to the whole request above 200K input tokens.'],
