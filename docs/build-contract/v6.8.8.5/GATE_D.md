@@ -58,4 +58,4 @@ Paid $0. The new reads are free list calls on Ty's own keys. Private-cloud calls
 
 ## CI result
 
-CI result filled in when it ends.
+Full run 47393113667 on `3abdab52` green (quick lane 161 files). Nothing verified on Ty's Mac.

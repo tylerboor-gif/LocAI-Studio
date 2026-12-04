@@ -2,7 +2,7 @@
 
 ## Ty's steps: GPT-6.2 Sol and GPT-6.2 Astra in one job
 
-Everything through Gate D is on the branch and green on CI (D run 47393113667: result filled in when it ends). Neon from the Hub's own work is confirmed on your Mac (12-04). If a step shows something not written here, stop and send a screenshot. A "private-cloud call" is a call to Apple's Private Cloud Compute.
+Everything through Gate D is on the branch and green on CI (D run 47393113667 green, 161 files). Neon from the Hub's own work is confirmed on your Mac (12-04). If a step shows something not written here, stop and send a screenshot. A "private-cloud call" is a call to Apple's Private Cloud Compute.
 
 1. GitHub Desktop: Fetch origin, then Pull origin on `claude/trusting-bardeen-2ywdhk`. Quit LocAI and start it again:
    ```bash
@@ -47,7 +47,7 @@ Not started: **Gate X** (no code, no agent, nothing in the tree) and **the close
 ## Status
 
 - Session 4 Gate G (image and video models through the same intake): pushed `cf0f26f4`→`152f4386`; run 47385812642 green. [GATE_G](docs/build-contract/v6.8.8.5/GATE_G.md).
-- Session 4 Gate D (discovery for DeepSeek, Z.ai, Alibaba; TIA's notices; Antigravity for Gemini seats): pushed `3abdab52`; run 47393113667 (result filled in when it ends). [GATE_D](docs/build-contract/v6.8.8.5/GATE_D.md).
+- Session 4 Gate D (discovery for DeepSeek, Z.ai, Alibaba; TIA's notices; Antigravity for Gemini seats): pushed `3abdab52`; run 47393113667 green (161 files). [GATE_D](docs/build-contract/v6.8.8.5/GATE_D.md).
 - Session 4 Gate T (a verdict bound to the change it judged; one statement of who checked what): pushed `c920a17f`, `21b5c2ab`; run 47374459325 green (375 files).
 - Session 4 Q18 (Neon cached input $0.15) and Gate F2 ("Carry onto the new tip…": a new job carries a change onto the target's current tip): pushed `52846487`; run 47377976784 green.
 - Session 4 Gate T (a verdict bound to the change it judged; one statement of who checked what; H14 attachments): pushed `c920a17f`, `21b5c2ab`; CI run pending; nothing verified on Ty's Mac. [GATE_T](docs/build-contract/v6.8.8.5/GATE_T.md).
