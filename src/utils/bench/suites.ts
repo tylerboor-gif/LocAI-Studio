@@ -646,6 +646,7 @@ export const RELEASE_MANIFESTS: ReleaseManifest[] = [
       'tests/mounted-ui/v687-hands-activity.tsx',
       'tests/mounted-ui/tai-vision-evidence.tsx',
       'tests/mounted-ui/tai-vision-turn-evidence.tsx',
+      'tests/provider-wire/v6886-gemini-neon.ts',          // Gemini 4 Neon: exact contract, real Interactions body, refusals, tools, dated price, six surfaces
     ].filter(f => !isRetiredTest(f)),
   },
   {

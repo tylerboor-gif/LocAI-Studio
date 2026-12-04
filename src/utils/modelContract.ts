@@ -13,6 +13,7 @@ import type { ProviderConnection } from './providerConnections';
 import { toolsFor } from './toolCapabilities';
 import type { ProviderKey } from '../types';
 import { exactContractFor } from '../data/exactModelContracts';
+import { GEMINI_NEON } from '../data/geminiArgonContract';
 
 export type ContractSurface = 'interact' | 'projects' | 'roundtable' | 'hub' | 'squad' | 'compare';
 export type OutputCapMode = 'required' | 'optional' | 'provider-managed' | 'unsupported';
@@ -39,6 +40,9 @@ export function reasoningWithinCap(provider: string, model?: string, endpoint?: 
   // content ≤ max_tokens; the Chat API reference names max_tokens a deprecated alias of max_completion_tokens (sent since v6.8.2.2).
   // 2026-10-09 targeted first-party verification: DeepSeek Responses explicitly includes reasoning; Google Interactions hard cutoff includes thought tokens.
   if(p==='deepseek' && ['deepseek-flash','deepseek-v4-pro'].includes(model ?? '') && /\/responses$/.test(endpoint ?? '')) return 'documented';
+  // gemini-4-neon: the brief says its output cap is sent as generation_config.max_output_tokens on the Interactions API
+  // (Google's guide, 2026-12-03); the thought-token rule above is the Interactions endpoint's own (verified 2026-10-09).
+  if(p==='gemini' && model === GEMINI_NEON.id && /\/interactions(?:\?|$)/.test(endpoint ?? '')) return 'documented';
   if(p==='gemini' && (/^gemini-4-(argon|carbon|hydrogen)$/.test(model ?? '') || /^gemini-(?:3(?:\.|-)|2\.5-)/.test(model ?? '')) && /\/interactions(?:\?|$)/.test(endpoint ?? '')) return 'documented';
   return p === 'openai' || p === 'anthropic' || p === 'kimi' ? 'documented' : 'unverified';
 }
@@ -52,6 +56,12 @@ export function outputCapFor(provider: Provider, model: string): OutputCapPolicy
   }
   if (provider === 'openai' && (/^gpt-[5-9]/.test(id) || /^o[1-9]/.test(id))) {
     return { mode: 'optional', wireName: 'max_completion_tokens', nativeDefault: 'omit' };
+  }
+  /* gemini-4-neon — max output 65,536 (docs.cloud.google.com/gemini-enterprise-agent-platform/models/guides/gemini-4-neon,
+     2026-12-03), read from its exact contract rather than the family default below; sent as
+     generation_config.max_output_tokens by the Interactions builder. */
+  if (provider === 'gemini' && id === GEMINI_NEON.id) {
+    return { mode: 'optional', wireName: 'maxOutputTokens', min: 256, max: GEMINI_NEON.synchronousOutput, nativeDefault: 'omit' };
   }
   if (provider === 'gemini') {
     /* v6.7 — 65,536 is the documented max output for every current Gemini chat model (3.8 Flash: "64k",

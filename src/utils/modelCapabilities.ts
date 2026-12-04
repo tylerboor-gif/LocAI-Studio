@@ -502,6 +502,15 @@ export function effortFor(provider: Provider, model: string): EffortPolicy {
      only. A dynamic alias and any model Google does not list get NO control — never a neighbour's. */
   if (provider === 'gemini') {
     if (isGeminiAlias(id)) return { ...NO_EFFORT, basis: 'transport', reason: 'A dynamic alias is re-pointed by Google, so LocAI cannot know its thinking ladder — pick a pinned model such as Gemini 3.8 Flash.' };
+    /* gemini-4-neon — its own documented policy (docs.cloud.google.com/gemini-enterprise-agent-platform/models/guides/gemini-4-neon,
+       2026-12-03): thinking always on (no 'none'/off rung, no thinking_budget, no MINIMAL); levels low, medium, high, xhigh;
+       default high. Read from its exact contract, never Carbon's or Hydrogen's ladder. */
+    if (id === GEMINI_NEON.id) return by('documented', {
+      levels: GEMINI_NEON.thinkingLevels.map(geminiEffort),
+      fallback: geminiEffort(GEMINI_NEON.defaultThinking),
+      providerDefault: geminiEffort(GEMINI_NEON.defaultThinking),
+      reason: 'Gemini 4 Neon always thinks; Google lists thinking levels low, medium, high and xhigh, default high (Google guide, 3 Dec 2026).',
+    });
     const row = GEMINI_THINKING_MATRIX[id];
     if (!row) return { ...NO_EFFORT, basis: 'fallthrough', reason: 'Google publishes no thinking-level ladder for this model, so LocAI offers no thinking control.' };
     /* v6.8.7.5 — the matrix holds Google's wire spelling ("xhigh"); a policy speaks LocAI's ('extra'),

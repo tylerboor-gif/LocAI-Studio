@@ -33,10 +33,11 @@ export interface GeminiTextRates {
   audioInput?: number;
   /** Output INCLUDING thinking tokens. */
   output: number;
-  cache: number;
+  /** Cached-input rate. ABSENT = not published in the model's sources (Unknown) — never filled from a neighbour (gemini-4-neon). */
+  cache?: number;
   cacheAudio?: number;
-  /** USD per 1M tokens per hour. */
-  storagePerMTokHour: number;
+  /** USD per 1M tokens per hour. ABSENT = not published (Unknown). */
+  storagePerMTokHour?: number;
 }
 export interface GeminiTextPricing {
   model: string;
@@ -49,6 +50,8 @@ export interface GeminiTextPricing {
   lifecycle: 'active' | 'deprecated';
   verifiedOn?: string;
   cacheMode?: 'implicit-only';
+  /** Where this row's rates were read, when it is not GEMINI_PRICING_SOURCE. */
+  source?: string;
 }
 
 const GROUNDING_3X = { freePromptsPerMonth: 5000, per1kQueriesUsd: 14, sharedAcross: 'Gemini 3.x' };
@@ -77,6 +80,12 @@ export const GEMINI_TEXT_PRICING: GeminiTextPricing[] = [
     ]},
   {model:'gemini-4-hydrogen',label:'Gemini 4 Hydrogen',lifecycle:'active',verifiedOn:'2026-11-12',cacheMode:'implicit-only',
     periods:[{rates:{input:1.50,output:7.50,cache:0.075,storagePerMTokHour:0}}]},
+  /* Gemini 4 Neon — wire-in-gemini-4-neon.md: $3 in / $15 out per 1M tokens, read from Vercel AI Gateway on 2026-12-02.
+     Cached-input, cache storage, cache mode, long-context tier and Search/Maps grounding charges were not found: those
+     fields are ABSENT (Unknown), not copied from Argon/Carbon/Hydrogen. Matching rows: priceChangeLog.ts. */
+  {model:'gemini-4-neon',label:'Gemini 4 Neon',lifecycle:'active',verifiedOn:'2026-12-02',
+    source:'https://vercel.com/ai-gateway/models/google/gemini-4-neon',
+    periods:[{rates:{input:3,output:15}}]},
   FLASH_PROMO('gemini-3.8-flash', 'Gemini 3.8 Flash'),
   FLASH_PROMO('gemini-3.7-flash', 'Gemini 3.7 Flash'),
   FLASH_PROMO('gemini-3.6-flash', 'Gemini 3.6 Flash'),

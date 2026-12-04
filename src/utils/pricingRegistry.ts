@@ -70,7 +70,8 @@ export interface ExactPriceRecord {
   durationBasis?: 'input+output';
   /** Where the number lives in LocAI source. */
   sourceTable: string;
-  datedPrices?: Array<{from?:string;until?:string;input:number;output:number;cachedInput:number}>;
+  /* cachedInput may be absent: an unpublished cache rate (gemini-4-neon) stays Unknown, never invented. */
+  datedPrices?: Array<{from?:string;until?:string;input:number;output:number;cachedInput?:number}>;
 }
 
 const P = (provider: string, model: string, modality: PriceModality, unit: BillingUnit, rest: Omit<ExactPriceRecord, 'provider' | 'model' | 'modality' | 'unit'>): ExactPriceRecord =>
@@ -97,7 +98,7 @@ export function exactPriceRecords(date = new Date().toISOString().slice(0,10)): 
     const r = g.periods[0].rates;
     add(P('gemini', g.model, 'text', 'text-tokens', { input: r.input, output: r.output, cachedInput: r.cache,
       tiers: g.periods.map(p => ({ label: p.until ? `through ${p.until}` : p.from ? `from ${p.from}` : 'standard', input: p.rates.input, output: p.rates.output, cachedInput: p.rates.cache })),
-      ...(g.verifiedOn ? {checkedAt:g.verifiedOn,effectiveFrom:g.verifiedOn,authority:'provider docs' as const,sourceEndpoint:'https://ai.google.dev/gemini-api/docs/pricing',datedPrices:g.periods.map(p=>({from:p.from,until:p.until,input:p.rates.input,output:p.rates.output,cachedInput:p.rates.cache}))} : {}),
+      ...(g.verifiedOn ? {checkedAt:g.verifiedOn,effectiveFrom:g.verifiedOn,authority:'provider docs' as const,sourceEndpoint:g.source ?? 'https://ai.google.dev/gemini-api/docs/pricing',datedPrices:g.periods.map(p=>({from:p.from,until:p.until,input:p.rates.input,output:p.rates.output,cachedInput:p.rates.cache}))} : {}),
       note: g.cacheMode==='implicit-only' ? `Paid API only · implicit-cache hits only · no explicit cache storage · output includes thinking · verified ${g.verifiedOn}` : r.audioInput !== undefined && r.audioInput !== r.input ? `Audio input $${r.audioInput}/MTok.` : undefined, sourceTable: 'data/geminiPricing.ts' }));
   }
   for (const modality of ['text','audio'] as const) add(P('gemini', GEMINI_LIVE_PRICING.model, modality, modality === 'text' ? 'text-tokens' : 'audio-tokens', {

@@ -177,7 +177,9 @@ export function exactTextPrice(provider: string, model: string, opts: { date?: s
     const note = [g.audioInput !== undefined && g.audioInput !== g.input ? `Audio input $${g.audioInput}/MTok.` : '',
       next ? `Introductory rate ${g.period}; $${next.rates.input}/$${next.rates.output} from ${next.from}.` : '',
       table.longContext ? `Above ${table.longContext.aboveInputTokens / 1000}K input: $${table.longContext.rates.input}/$${table.longContext.rates.output}.` : '',
-      table.cacheMode === 'implicit-only' ? `Paid API only; implicit-cache hits only, no explicit cache storage. Thinking tokens are included in output. Verified ${table.verifiedOn}.` : ''].filter(Boolean).join(' ') || undefined;
+      table.cacheMode === 'implicit-only' ? `Paid API only; implicit-cache hits only, no explicit cache storage. Thinking tokens are included in output. Verified ${table.verifiedOn}.` : '',
+      /* gemini-4-neon — a row priced from a non-Google page names that page and its date; an unpublished cache rate is said, not invented. */
+      table.source ? `Source ${table.source}, verified ${table.verifiedOn}.${g.cache === undefined ? ' Cached-input rate not published (Unknown).' : ''}` : ''].filter(Boolean).join(' ') || undefined;
     return { input: g.input, output: g.output, cachedInput: g.cache, audioInput: g.audioInput ?? g.input, source: 'gemini-table', note };
   }
   /* v6.7.9.1 reissue §2 — DeepSeek's provider-confirmed time-tiered table is the
