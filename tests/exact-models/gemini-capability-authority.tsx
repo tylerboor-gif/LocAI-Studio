@@ -21,6 +21,8 @@ const OFFICIAL: Array<[string, string, string[]]> = [
   // syntax for LocAI's transport is unconfirmed, so it is not offered yet.
   ['gemini-4-carbon', 'medium', ['low', 'medium', 'high']],
   ['gemini-4-hydrogen', 'high', ['low', 'medium', 'high', 'extra']],   // Google's "xhigh"; a policy speaks LocAI's 'extra' (v6.8.7.5)
+  // Gemini 4 Neon — Google's guide (3 Dec 2026, wire-in-gemini-4-neon.md): always thinks; low, medium, high (default), xhigh.
+  ['gemini-4-neon', 'high', ['low', 'medium', 'high', 'extra']],
   ['gemini-3.8-flash', 'medium', ['low', 'medium', 'high']],
   ['gemini-3.7-flash', 'medium', ['low', 'medium', 'high']],
   ['gemini-3.6-flash', 'medium', ['minimal', 'low', 'medium', 'high']],
