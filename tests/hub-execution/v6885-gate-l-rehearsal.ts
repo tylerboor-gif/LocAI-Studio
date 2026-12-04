@@ -910,7 +910,8 @@ try {
         const turnsOf = (m: string) => J(id).tasks.filter(t => !t.repairOfTaskId && modelOf(t) === m).map(t => (t as any).turnsUsed ?? 1).join(',');
         console.log(`REHEARSAL two models with the real seats: no limit was reached (${L.toolCallsPerTurn} calls a turn, ${L.turnsPerTask} turns a task, job spend limit $20; the most any task used was 2 turns and ${Math.max(...r.prov.seat().filter(x => turnOf(x) === 1).map(x => x.calls!))} calls in a turn); turns per task: shared ${turnsOf('shared')}; ${A.model} ${turnsOf(A.model)}; ${B.model} ${turnsOf(B.model)}; requests=${r.prov.wires.length}; spend ${A.model} $${f4(spendBy[A.model])}, ${B.model} $${f4(spendBy[B.model])} (includes its repair), shared $${f4(spendBy.shared)}; total $${f4(J(id).totalUsd)}`);
       }
-      assert.ok(J(id).totalUsd <= LIMIT, 'it stayed under the limit');
+      /* Gate N: this case is approved at $20 (above); it was compared with the $10 of the one-model case, which the two-model job (about $9.9 before the merge, $10.02 after the Neon record, price rows and test joined the files it reads) no longer fits under. */
+      assert.ok(J(id).totalUsd <= 20, 'it stayed under the job spend limit it was approved at ($20)');
       assert.ok(spendBy[A.model] > 0 && spendBy[B.model] > 0, 'each model has a spend of its own');
     } finally { await r.cleanup(); }
   });

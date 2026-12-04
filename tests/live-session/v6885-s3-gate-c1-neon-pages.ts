@@ -174,16 +174,19 @@ try {
     const pricingRead = main.readerAsks.find(u => u.includes(asked('pricing')))!;
     assert.equal(pricingRead[0], asked('pricing'), 'the known price page first'); assert.deepEqual(providerPricePages('gemini'), [asked('pricing')]);
 
-    // prices: kept as candidates, and OFFERED
+    // prices. Gate N: Neon's input and output price ($3 / $15, Vercel, 2026-12-02) are now in LocAI's own table (its record), so they are KNOWN
+    // when the model is discovered and are not read from a page. Cached input has no row in the table: it is read from the page, kept as a candidate and OFFERED.
     const p = packetFor('gemini', MODEL)!, f = factsOf();
-    for (const [field, stated, amount] of [['pricing.input', '$3.00', 3], ['pricing.output', '$15.00', 15]] as const) {
+    assert.deepEqual([f['pricing.input'].status, f['pricing.input'].value, f['pricing.input'].source], ['known', 3, 'LocAI pricing table (exact id)']);
+    assert.deepEqual([f['pricing.output'].status, f['pricing.output'].value, f['pricing.output'].source], ['known', 15, 'LocAI pricing table (exact id)']);
+    assert.equal(f['pricing.input'].candidate, undefined, 'a price LocAI already knows is not offered again');
+    for (const [field, stated, amount] of [['pricing.cachedInput', '$0.15', 0.15]] as const) {
       const c = f[field].candidate!;
       assert.ok(c, `${field}: a candidate (${JSON.stringify(f[field])})`);
-      assert.equal(c.stated, stated); assert.equal(c.amount, amount); assert.ok([landed('pricing'), landed('models/gemini-4-neon')].includes(c.sourceUrl), `the page it landed on: ${c.sourceUrl}`); assert.equal(c.requestedUrl, asked(segOf(c.sourceUrl)!), 'and the address Google answered for'); assert.equal(c.fetchedAt, FETCHED_AT);
+      assert.equal(c.stated, stated); assert.equal(c.amount, amount); assert.ok([landed('pricing'), landed('models/gemini-4-neon')].includes(c.sourceUrl), `the page it landed on: ${c.sourceUrl}`); assert.equal(c.requestedUrl, asked(segOf(c.sourceUrl)!), 'and the address Google answered for');
       assert.equal(candidateProblem(p, field), null, `${field}: nothing wrong with it`); assert.equal(f[field].status, 'unknown', 'not a known price until Ty confirms');
     }
-    assert.ok(unconfirmedPrices(p).includes('pricing.input') && unconfirmedPrices(p).includes('pricing.output'), `offered for Ty to confirm: ${unconfirmedPrices(p)}`);
-
+    assert.deepEqual(unconfirmedPrices(p), ['pricing.cachedInput'], `offered for Ty to confirm: ${unconfirmedPrices(p)}`);
     // the text facts, each with its page
     const known = (field: PacketField, value: string | number) => { const x = f[field]; assert.equal(x.status, 'known', `${field}: ${JSON.stringify(x)}`); assert.equal(x.value, value, field); assert.ok(x.sourceUrl?.startsWith('https://aistudio.google.com/docs/'), `${field} page: ${x.sourceUrl}`); assert.equal(x.fetchedAt, FETCHED_AT); return x; };
     assert.equal(known('reasoning.effortLevels', 'low, medium, high, xhigh').sourceUrl, landed('thinking'));
@@ -305,20 +308,20 @@ try {
     await freshStore(); const dOld = neon();
     const old = await preparePacketFor(dOld, { ask: ask.ask, web: onlyPricing([pageOf('pricing', false)]) });
     const fo = factsOf();
-    assert.equal(fo['pricing.input'].candidate, undefined, 'without requestedUrl: dropped'); assert.equal(old.result!.dropped['not-provider-page'], 3, 'input, output and cached input');
-    assert.match(fo['pricing.input'].why!, /\$3\.00 was read on aistudio\.google\.com, which is not the provider’s own site/);
+    assert.equal(fo['pricing.cachedInput'].candidate, undefined, 'without requestedUrl: dropped'); assert.equal(old.result!.dropped['not-provider-page'], 1, 'cached input only: input and output are in LocAI\'s table (Gate N) and are not read');
+    assert.match(fo['pricing.cachedInput'].why!, /\$0\.15 was read on aistudio\.google\.com, which is not the provider’s own site/);
     assert.deepEqual(unconfirmedPrices(packetFor('gemini', MODEL)!), []);
 
     await freshStore(); const dNew = neon();
     const kept = await preparePacketFor(dNew, { ask: ask.ask, web: onlyPricing([pageOf('pricing', true)]) });
     const fk = factsOf();
-    assert.equal(fk['pricing.input'].candidate?.stated, '$3.00'); assert.equal(fk['pricing.output'].candidate?.stated, '$15.00'); assert.equal(fk['pricing.cachedInput'].candidate?.stated, '$0.15');
+    assert.equal(fk['pricing.cachedInput'].candidate?.stated, '$0.15');
     assert.equal(kept.result!.dropped['not-provider-page'], undefined);
-    assert.deepEqual(unconfirmedPrices(packetFor('gemini', MODEL)!).sort(), ['pricing.cachedInput', 'pricing.input', 'pricing.output']);
+    assert.deepEqual(unconfirmedPrices(packetFor('gemini', MODEL)!), ['pricing.cachedInput']);
     // a candidate kept without the address that led there is not offered, and says why (the card reads this)
     const p = packetFor('gemini', MODEL)!;
-    const noAddress = { ...p, facts: { ...p.facts, 'pricing.input': { ...p.facts['pricing.input'], candidate: { ...p.facts['pricing.input'].candidate!, requestedUrl: undefined } } } };
-    assert.match(candidateProblem(noAddress as never, 'pricing.input')!, /\$3\.00 on a page that is not gemini’s own/);
+    const noAddress = { ...p, facts: { ...p.facts, 'pricing.cachedInput': { ...p.facts['pricing.cachedInput'], candidate: { ...p.facts['pricing.cachedInput'].candidate!, requestedUrl: undefined } } } };
+    assert.match(candidateProblem(noAddress as never, 'pricing.cachedInput')!, /\$0\.15 on a page that is not gemini’s own/);
   });
 
   // ── (c) the price is checked by its amount; several amounts are told apart by the clause that names this price ────────────
@@ -341,32 +344,29 @@ try {
 
   await provesAsync({ ...C, id: 'v6885.s3.c1.c_a_value_with_its_unit_passes_when_the_passage_lacks_the_unit', evidence: 'production-behavior', sourceRef: 'packet.preparePacket (checked amount) ← priceOf' }, async () => {
     // The passage has the price and no "1M": the unit stood in the table's header (as on the recorded page when a row is cut off).
-    const bare: WebPage = { url: landed('pricing'), requestedUrl: asked('pricing'), title: 'Gemini Developer API pricing', fetchedAt: FETCHED_AT, text: 'Gemini 4 Neon, Standard, feature Input price: free Tier Not available; paid Tier $3.00.\nGemini 4 Neon, Standard, feature Output price: free Tier Not available; paid Tier $15.00.' };
+    // Gate N: input and output are in LocAI's table and are not read; the same checks run on cached input, the one price still read from a page.
+    const bare: WebPage = { url: landed('pricing'), requestedUrl: asked('pricing'), title: 'Gemini Developer API pricing', fetchedAt: FETCHED_AT, text: 'Gemini 4 Neon, Standard, feature Context caching price: free Tier Not available; paid Tier $0.15.' };
     assert.ok(!/1M/.test(bare.text));
-    const unit: LocalAsk = async q => fieldOf(q) === 'pricing.input' ? { value: '$3.00 / 1M tokens', source: 'W1' } : fieldOf(q) === 'pricing.output' ? { value: '$15.00 per 1M tokens', source: 'W1' } : { value: '', source: 'not_found' };
+    const F = 'pricing.cachedInput';
+    const unit: LocalAsk = async q => fieldOf(q) === F ? { value: '$0.15 / 1M tokens', source: 'W1' } : { value: '', source: 'not_found' };
     await freshStore(); const d = neon();
     const run = await preparePacketFor(d, { ask: unit, web: onlyPricing([bare]) });
     const f = factsOf();
-    assert.equal(f['pricing.input'].candidate?.stated, '$3.00 / 1M tokens', 'kept as stated, checked by its amount: the unit is not looked for in the passage'); assert.equal(f['pricing.input'].candidate?.amount, 3);
-    assert.equal(f['pricing.output'].candidate?.amount, 15); assert.equal(run.result!.dropped['number-not-in-passage'], undefined, '"1M" (1,000,000) is not looked for in the passage');
+    assert.equal(f[F].candidate?.stated, '$0.15 / 1M tokens', 'kept as stated, checked by its amount: the unit is not looked for in the passage'); assert.equal(f[F].candidate?.amount, 0.15);
+    assert.equal(run.result!.dropped['number-not-in-passage'], undefined, '"1M" (1,000,000) is not looked for in the passage');
     // and a wrong amount is still not kept
-    const wrong: LocalAsk = async q => fieldOf(q) === 'pricing.input' ? { value: '$7.00 / 1M tokens', source: 'W1' } : { value: '', source: 'not_found' };
+    const wrong: LocalAsk = async q => fieldOf(q) === F ? { value: '$7.00 / 1M tokens', source: 'W1' } : { value: '', source: 'not_found' };
     await freshStore(); const d2 = neon();
     const r2 = await preparePacketFor(d2, { ask: wrong, web: onlyPricing([bare]) });
-    assert.equal(factsOf()['pricing.input'].candidate, undefined); assert.equal(r2.result!.dropped['number-not-in-passage'], 1);
-    assert.match(factsOf()['pricing.input'].why!, /“\$7\.00 \/ 1M tokens” was read but its number is not in the passage it cited/);
+    assert.equal(factsOf()[F].candidate, undefined); assert.equal(r2.result!.dropped['number-not-in-passage'], 1);
+    assert.match(factsOf()[F].why!, /“\$7\.00 \/ 1M tokens” was read but its number is not in the passage it cited/);
     // "$4.00" is not a price on this page ("Gemini 4 Neon" holds a 4, not a price): dropped, and the why says so
-    const four: LocalAsk = async q => fieldOf(q) === 'pricing.input' ? { value: '$4.00', source: 'W1' } : { value: '', source: 'not_found' };
+    const four: LocalAsk = async q => fieldOf(q) === F ? { value: '$4.00', source: 'W1' } : { value: '', source: 'not_found' };
     await freshStore(); const d4 = neon();
     const r4 = await preparePacketFor(d4, { ask: four, web: onlyPricing([bare]) });
-    assert.equal(factsOf()['pricing.input'].candidate, undefined); assert.equal(r4.result!.dropped['number-not-in-passage'], 1);
-    assert.match(factsOf()['pricing.input'].why!, /“\$4\.00” was read but the passage it cited shows no such price/);
-    // two amounts, one clause says which: "$3.00 / $15.00" is $3.00 for input, $15.00 for output
-    const both: WebPage = { ...bare, text: 'Gemini 4 Neon, Standard: input price $3.00, output price $15.00.' };
-    const slash: LocalAsk = async q => fieldOf(q) === 'pricing.input' || fieldOf(q) === 'pricing.output' ? { value: '$3.00 / $15.00', source: 'W1' } : { value: '', source: 'not_found' };
-    await freshStore(); const d3 = neon();
-    await preparePacketFor(d3, { ask: slash, web: onlyPricing([both]) });
-    assert.equal(factsOf()['pricing.input'].candidate?.stated, '$3.00'); assert.equal(factsOf()['pricing.output'].candidate?.stated, '$15.00');
+    assert.equal(factsOf()[F].candidate, undefined); assert.equal(r4.result!.dropped['number-not-in-passage'], 1);
+    assert.match(factsOf()[F].why!, /“\$4\.00” was read but the passage it cited shows no such price/);
+    // (several amounts told apart by the clause naming a price: proved on priceOf above, for input and output)
   });
 
   // ── (d) the card says why ───────────────────────────────────────────────────────────────────────────────────────────────

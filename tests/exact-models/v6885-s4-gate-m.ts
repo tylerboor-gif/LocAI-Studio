@@ -141,9 +141,12 @@ function probeOnCopy(): { out: any; ms: number } {
     // ONE record in the Gemini file
     const gf = join(dir, 'src/data/geminiArgonContract.ts');
     let g = readFileSync(gf, 'utf8');
-    const anchorList = '  GEMINI_CARBON, GEMINI_HYDROGEN,\n];', anchorDoc = '/** Every Gemini model with an exact contract.';
-    assert.ok(g.includes(anchorList) && g.includes(anchorDoc), 'the Gemini record list has the expected shape (the test patches a copy of it)');
-    g = g.replace(anchorList, '  GEMINI_CARBON, GEMINI_HYDROGEN, TESTIUM,\n];').replace(anchorDoc, `${GEMINI_RECORD}${anchorDoc}`);
+    const anchorDoc = '/** Every Gemini model with an exact contract.';
+    const listHead = 'export const GEMINI_EXACT_CONTRACTS';
+    const headAt = g.indexOf(listHead), listEnd = headAt < 0 ? -1 : g.indexOf(',\n];', headAt);
+    assert.ok(listEnd > headAt && g.includes(anchorDoc), 'the Gemini record list has the expected shape (the test patches a copy of it; it does not pin which models are in it)');
+    g = g.slice(0, listEnd) + ',\n  TESTIUM' + g.slice(listEnd);
+    g = g.replace(anchorDoc, `${GEMINI_RECORD}${anchorDoc}`);
     writeFileSync(gf, g);
     // ONE record in the Anthropic/OpenAI/xAI file
     const ef = join(dir, 'src/data/exactModelContracts.ts');

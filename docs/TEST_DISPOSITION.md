@@ -1212,3 +1212,31 @@ New tests:
 |---|---|---|
 | `tests/provider-wire/v6886-gemini-neon.ts` | Keep (new), change-impact | Neon's request-shape test (`REQUEST_SHAPE_TESTS`, 6.8.7 `newRegressions`). The exact contract (id, 1,048,576 context, 65,536 output, thinking low/medium/high/xhigh default high, seven tools, three dated sources); temperature never sent and effort four levels default high, both `documented`; the real `runInteractions` body on a stubbed fetch (`/gemini/v1beta/interactions`, `model`, `generation_config` `{ thinking_level, max_output_tokens }`, no temperature/top_p/top_k/thinking_budget/minimal, no tools unless chosen) and refusals before the wire (temperature, topP, topK, minimal, 65,537 or 0 output tokens, a free credential, an unsupported tool); `geminiTurn` drops a shared temperature; each built-in tool's wire name; $3 in / $15 out from 2026-12-02 with cached input Unknown and the two price-log rows; selectable on all six surfaces. Claims already declared for `provider-wire` (`gemini.transport.*`, `gemini.interactions.builtin_tools`, `gemini.pricing.current_authority`). |
 | `tests/exact-models/v6884-integration-gaps.ts` | Keep, extended | One case added: `integrationGaps('gemini', 'gemini-4-neon', …)` is `[]` on 2026-12-03 (Neon is not grandfathered). The fixture, the detector and the grandfather list are unchanged. |
+
+## v6.8.8.5 session 4, Gate N (rule 19): the Hub's Gemini 4 Neon job merged into one record per model
+
+The Hub's job `job_mx7mlc44_6mv6` integrated `gemini-4-neon` by hand in the places Gate M had just made derived; Gate N moved those facts into Neon's record (`GEMINI_NEON` in `src/data/geminiArgonContract.ts`: `pricing`, `positioning`, `badge`, `rosterLine`, `profile`, `sampling`, `requestShapeTest`). Neon is now priced ($3 in / $15 out, Vercel, 2026-12-02) and has no integration gap, so tests that used the real Neon as an unpriced or unwired model are rewritten.
+
+| File | Disposition | What changed |
+|---|---|---|
+| `tests/exact-models/v6885-s4-gate-m.ts` | Rewrite (M1 proofs) | The bundled copy of `src/` is patched with the made-up Gemini record at the end of the `GEMINI_EXACT_CONTRACTS` list, found by `export const GEMINI_EXACT_CONTRACTS` and its closing `,\n];`, not by the text `GEMINI_CARBON, GEMINI_HYDROGEN,\n];`. Before: a model added to the list (Neon) broke the proof. After: the test does not say which models are in the list. |
+| `tests/pricing/canonical-registry.ts` | Rewrite (one proof: `v6668.pp.no_known_rate_unknown`) | Neon is Unknown on 2026-12-01 and exact on 2026-12-02 (like Argon, Carbon and Hydrogen) and is left out of the 2026-10-15 "every stored rate is exact" loop. Before: it read Unknown on 2026-10-15 and failed once its record priced it. |
+| `tests/hub-execution/v6885-gate-b-models.ts` | Rewrite (one proof: `integration_job_for_two_models_is_one_file_with_a_section_each_and_names_both`) | The first of the two models is the permanent unwired fixture `gemini-4-unwired-fixture` (as in Gate E), not the real Neon, which has zero gaps and so one acceptance line, not three or more. |
+| `tests/hub-execution/v6885-gate-l-rehearsal.ts` | Rewrite (one assertion, in the two-model cases) | `totalUsd` is compared with the $20 limit the case is approved at, not the $10 of the one-model case. The two-model job spends $9.91 before the merge and $10.02 after (the Neon record, price rows and test are files its seats read). Cases, requests and every other figure are unchanged. |
+| `tests/live-session/v6885-s3-gate-c1-neon-pages.ts` | Rewrite (three proofs: `neon_facts_from_recorded_pages`, `b_a_price_on_aistudio_needs_the_address_that_led_there`, `c_a_value_with_its_unit_passes_when_the_passage_lacks_the_unit`) | Neon's input and output price are in LocAI's table, so they are known (3, 15, "LocAI pricing table (exact id)") and not read from a page. The page-reading checks (candidate, the address that led there, the amount decides, the unit is not looked for) run on cached input, the one price with no table row (page: $0.15). Before: they ran on input and output. |
+
+New:
+
+| File | Disposition | What changed |
+|---|---|---|
+| `tests/exact-models/v6885-s4-gate-n.ts` | Keep (new), change-impact, Protected (spend and pricing) | Neon from its one record, fixed dates (2026-12-01 to 2026-12-03): no integration gap and no grandfather entry; $3 in / $15 out with the Vercel source on 2026-12-02, Unknown the day before, no cache mode or cache rate, exactly the two price-log rows; roster line and `PAID` badge, thinking row (low to xhigh, default high), the temperature sentence (`documented`), output cap 65,536, the request-shape entry for `tests/provider-wire/v6886-gemini-neon.ts` and the curated profile (streaming and context cache unknown, functions and hosted search true, the record's positioning) all equal the record. |
+
+Keep (from the Hub's job), unchanged:
+
+| File | Disposition | What changed |
+|---|---|---|
+| `tests/provider-wire/v6886-gemini-neon.ts` | Keep (from the Hub's job), unchanged | Neon's request-shape test; it passes against the merged record. |
+| `tests/exact-models/gemini-capability-authority.tsx` (the `gemini-4-neon` row) | Keep (from the Hub's job), unchanged | The matrix row (low, medium, high, extra; default high) passes against the thinking matrix derived from the record. |
+| `tests/exact-models/v6884-integration-gaps.ts` (the Neon case) | Keep (from the Hub's job), unchanged | `integrationGaps('gemini', 'gemini-4-neon', …)` is `[]`. |
+
+**Ran and passed unchanged:** `tests/exact-models/v6885-s4-gate-p.tsx`, `tests/provider-wire/v6872-gemini-carbon-hydrogen.ts`, `tests/provider-wire/gemini-argon-contract.ts` and every other file under `tests` that names `geminiArgonContract`, `GEMINI_TEXT_PRICING`, `geminiPricing`, `GEMINI_EXACT_CONTRACTS`, `FALLBACK_CHAT`, `GEMINI_THINKING_MATRIX`, `geminiProfiles`, `priceChangeLog`, `PRICE_CHANGES` or `gemini-4-`; `scripts/probe/ci-model-integration.test.mjs` (8 of 8).
