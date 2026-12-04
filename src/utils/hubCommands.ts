@@ -12,13 +12,14 @@
 // "started", not "done" (house rule 4): `go` and `start` return as soon as the
 // work is under way.
 
+import { carryOffer, carryBrief } from './hubCarryOnto';
 import {
   getJobs, setJobs, newJob, newJobForProject, planFingerprint, estimatePlan, planJob, runJob, approvePlanRevision, planApprovalBlockers, revisePlanWithIntent,
   stopJob, stopJobByOwner, reopenStoppedJob, acceptArtifact, requestArtifactRevision, canContinueJob, continueProblem,
   isJobRunning, isJobPlanning, isJobBusy, isHistoricalJob, runHubWorkerTurn, hubThreadStore,
   acceptTask, acceptDespiteWarning, verifySavedOutput, recheckSavedOutput, returnJobToDraft, returnJobToPlan, resetScratchJobToDraft, clearDraft,
   type HubEngineDeps, type HubJob, type HubRole, type JobSettings,
-  updateJobLimit, releaseOwnerStop, closeAsNothingToChange, acceptWrittenTask, handTaskOver,
+  patchJob, logJob, updateJobLimit, releaseOwnerStop, closeAsNothingToChange, acceptWrittenTask, handTaskOver,
   requestPlanning, dropPlanRequest,
 } from './hub';
 import { jobActions, sayAction, type JobActions, type JobActionState, type JobRuntime } from './hubJobActions';
@@ -580,7 +581,28 @@ export function hubCommands(deps: HubEngineDeps) {
   const archive = (jobId: string): CommandResult => (archiveJob(jobId) ? { ok: true } : refuse('Only a finished job that is not working can be archived.'));
   const unarchive = (jobId: string): CommandResult => (unarchiveJob(jobId) ? { ok: true } : refuse('This job is not archived.'));
 
-  return { state, start, go, resolveStop, renewGrant: (jobId: string) => renewAndContinue(jobId), closeNoChange, revise, reviseEstimate, say, askEstimate, answer, stop, reopen, accept, sendBack,
+  /** v6.8.8.5 session 4 (Gate F2): a new job that carries a repository job's change onto the target's current tip (its own
+   *  estimate, sheet, grant, CI run and draft). Nothing is spent by this press beyond what start() spends: planning, after
+   *  the estimate was shown. */
+  function carryOntoNewTip(jobId: string): CommandResult & { jobId?: string; planning?: boolean } {
+    const old = jobOf(jobId); if (!old) return refuse(GONE);
+    const offer = carryOffer(old);
+    if (!offer.enabled) return refuse(offer.reason ?? 'This job cannot be carried onto a new tip.');
+    if (old.carriedTo && jobOf(old.carriedTo.jobId)) return refuse(`This change is already being carried by the job "${old.carriedTo.name}".`);
+    const brief = carryBrief(old);
+    const rootId = (old.codeJob!.source as { rootId: string }).rootId;
+    const r = start({ name: brief.name, ask: brief.ask, acceptance: brief.acceptance, repository: { rootId }, roles: old.roles,
+      settings: { jobCeilingUsd: old.settings.jobCeilingUsd }, files: [{ name: brief.file.name, text: brief.file.text, bytes: brief.file.bytes, kind: 'text' }],
+      ...(old.build?.integrates ? { integrates: ([] as import('./hubBuildThread').IntegrationTarget[]).concat(old.build.integrates) } : {}) });
+    if (!r.ok || !r.jobId) return r;
+    const pr = old.build?.pr;
+    patchJob(r.jobId, { carriedFrom: { jobId: old.id, name: old.name, ...(pr ? { pr: { number: pr.number, url: pr.url } } : {}), ...(old.codeJob?.change?.diffHash ? { diffHash: old.codeJob.change.diffHash } : {}) } });
+    patchJob(old.id, { carriedTo: { jobId: r.jobId, name: brief.name, at: Date.now() } });
+    logJob(old.id, { kind: 'info', text: `Carried onto the current tip as the job "${brief.name}". This job's draft stays as it is.` });
+    return r;
+  }
+
+  return { state, start, go, carryOntoNewTip, resolveStop, renewGrant: (jobId: string) => renewAndContinue(jobId), closeNoChange, revise, reviseEstimate, say, askEstimate, answer, stop, reopen, accept, sendBack,
     plan, savePlan, acceptOne, verifySaved, repairAgain, allowOneMoreRepair, acceptAnyway, recheck, fixPlan, approveBuild, openDraftPr, recover, continueBuild, reviseSetup, revisePlan, startOver, discardDraft, archive, unarchive,
     attach, removeAttachment, secondOpinionCost, secondOpinion, draftProcedure, keepProcedure, discardProcedure };
 }

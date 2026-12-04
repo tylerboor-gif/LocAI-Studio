@@ -83,6 +83,9 @@ const HAND_CHANGES: readonly PriceChange[] = [
      price was not found, so there is NO cached-input row — cached tokens stay Unknown, never priced from a neighbour. */
   { provider: 'gemini', model: 'gemini-4-neon', field: 'input', from: null, to: 3, changedOn: '2026-12-02', source: 'https://vercel.com/ai-gateway/models/google/gemini-4-neon', table: 'geminiPricing.ts GEMINI_TEXT_PRICING', note: 'Per 1M input tokens. Cached-input price unknown.' },
   { provider: 'gemini', model: 'gemini-4-neon', field: 'output', from: null, to: 15, changedOn: '2026-12-02', source: 'https://vercel.com/ai-gateway/models/google/gemini-4-neon', table: 'geminiPricing.ts GEMINI_TEXT_PRICING', note: 'Per 1M output tokens.' },
+  /* v6.8.8.5 session 4 (Q18, Ty 12-04): the cached-input rate the Hub had not found, from Google's pricing page as recorded
+     on 2026-12-03; dated with the period it belongs to. */
+  { provider: 'gemini', model: 'gemini-4-neon', field: 'cached-input', from: null, to: 0.15, changedOn: '2026-12-02', source: 'https://aistudio.google.com/docs/pricing', table: 'geminiArgonContract.ts GEMINI_NEON pricing', note: 'Implicit caching only. Read from the page recorded 2026-12-03 (tests/live-session/fixtures/gemini-4-neon); owner confirmed 2026-12-04 (Q18).' },
   /* v6.8.8 Gate 0 (issue 52) — Claude Sonnet 5.5's cache read was priced at the 0.1× default; Anthropic's table says 0.05×. */
   { provider: 'anthropic', model: 'claude-sonnet-5-5', field: 'cached-input', from: 0.2, to: 0.1, changedOn: '2026-11-19', source: 'https://platform.claude.com/docs/en/about-claude/pricing', table: 'exactModelContracts.ts claude-sonnet-5-5 pricing.cachedInput; anthropic.ts claudeCacheReadMultiplier', note: 'Cache hits and refreshes $0.10 / MTok on $2 input = 0.05×; LocAI had $0.20 (over-stated).' },
 ];

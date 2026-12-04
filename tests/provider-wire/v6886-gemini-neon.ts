@@ -121,7 +121,7 @@ try {
     const p = exactTextPrice('gemini', M, { date: '2026-12-02' });
     assert.ok(p, 'Neon has a price from its reviewed date');
     assert.equal(p!.input, 3); assert.equal(p!.output, 15);
-    assert.equal(p!.cachedInput ?? null, null, 'cached-input price was not found; it is not filled in');
+    assert.equal(p!.cachedInput, 0.15, 'cached input $0.15 per 1M (Q18, owner ruling 2026-12-04)');
     assert.equal(exactTextPrice('gemini', M, { date: '2026-12-01' }), null, 'before the reviewed date: Unknown');
     assert.equal(rateAsOf('gemini', M, 'input', 3, '2026-12-02'), 3);
     assert.equal(rateAsOf('gemini', M, 'output', 15, '2026-12-02'), 15);

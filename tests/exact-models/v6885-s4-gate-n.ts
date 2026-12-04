@@ -37,18 +37,18 @@ proves({ claim, id: 'v6885.s4.gate_n.b_price_is_3_in_15_out_from_vercel_on_2026_
   const p = exactTextPrice('gemini', M, { date: '2026-12-02' });
   assert.ok(p, 'priced on its verification date');
   assert.equal(p.input, 3); assert.equal(p.output, 15);
-  assert.equal(p.cachedInput, undefined, 'no cache rate is invented');
+  assert.equal(p.cachedInput, 0.15, 'cached input $0.15 per 1M (Q18, owner ruling 2026-12-04)');
   assert.equal(exactTextPrice('gemini', M, { date: '2026-12-01' }), null, 'Unknown before the dated evidence');
   assert.equal(exactTextPrice('gemini', M, { date: '2026-12-10' })?.output, 15);
   const row = GEMINI_TEXT_PRICING.find(r => r.model === M);
   assert.ok(row, 'the Gemini price row exists');
   assert.equal(row.verifiedOn, '2026-12-02');
   assert.equal(row.source, VERCEL);
-  assert.equal(row.cacheMode, undefined);
-  assert.ok(row.periods.length > 0 && row.periods.every(x => x.rates.cache === undefined), 'no period carries a cache rate');
+  assert.equal(row.cacheMode, 'implicit-only');
+  assert.ok(row.periods.length > 0 && row.periods.every(x => x.rates.cache === 0.15), 'every period carries the cache rate 0.15');
   const rows = PRICE_CHANGES.filter(c => c.provider === 'gemini' && c.model === M);
-  assert.deepEqual(rows.map(c => [c.field, c.to, c.changedOn]).sort(), [['input', 3, '2026-12-02'], ['output', 15, '2026-12-02']]);
-  assert.equal(rows.some(c => c.field === 'cached-input'), false);
+  assert.deepEqual(rows.map(c => [c.field, c.to, c.changedOn]).sort(), [['cached-input', 0.15, '2026-12-02'], ['input', 3, '2026-12-02'], ['output', 15, '2026-12-02']]);
+  assert.equal(rows.find(c => c.field === 'cached-input')?.source, 'https://aistudio.google.com/docs/pricing');
 });
 
 proves({ claim, id: 'v6885.s4.gate_n.c_derived_surfaces_read_the_neon_record', evidence: 'production-behavior', sourceRef: 'gemini.FALLBACK_CHAT, GEMINI_THINKING_MATRIX, temperatureFor, outputCapFor, REQUEST_SHAPE_TESTS, profileFor' }, () => {
@@ -66,7 +66,7 @@ proves({ claim, id: 'v6885.s4.gate_n.c_derived_surfaces_read_the_neon_record', e
   const prof = profileFor('gemini', M);
   assert.ok(prof, 'a profile exists');
   assert.equal(prof.tools.streaming, 'unknown');
-  assert.equal(prof.tools.contextCache, 'unknown');
+  assert.equal(prof.tools.contextCache, false, 'implicit caching only: no explicit context cache');
   assert.equal(prof.tools.functionCalling, true);
   assert.equal(prof.tools.hostedWebSearch, true);
   assert.equal(prof.providerPositioning, GEMINI_NEON.profile?.positioning);

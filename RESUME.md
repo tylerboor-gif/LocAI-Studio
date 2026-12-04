@@ -24,6 +24,7 @@ GPT-6.2 Sol and GPT-6.2 Astra in one job, started from the New models card. TIA 
 
 ## Status
 
+- Session 4 Gate T (a verdict bound to the change it judged; one statement of who checked what; H14 attachments): pushed `c920a17f`, `21b5c2ab`; CI run pending; nothing verified on Ty's Mac. [GATE_T](docs/build-contract/v6.8.8.5/GATE_T.md).
 - Session 4 Gate P (price-log modes; Grok 4.7 re-read; "derived from token counts"): pushed `d3b1613d`, `bbc3f1e1`; run 47368889148 green (314 files).
 - Session 4 Gate N (the Hub's Neon work merged into Gate M's shape; PR #122 completed by the merge): pushed `aeb043fb`; run 47371697275 green (308 files).
 - Session 4 Gate F1 (a target that only moved forward does not cancel the draft): pushed `819b773a`; run 47364776072 green (quick lane 68 of 68); nothing verified on Ty's Mac. Orders from [SESSION_4_ADDENDUM](docs/build-contract/v6.8.8.5/SESSION_4_ADDENDUM.md) (it wins over SESSION_4.md): F1, then P, N, T, G, D, X, close.
@@ -42,6 +43,8 @@ Each has the builder's default. Q6 to Q9 from session 2 stand (detail in [GATE_B
 - Q15 answered: keep `IDLE_TURNS_STOP` = 2.
 - Q16 answered: the five-cent gap is not in this build; CLOSEOUT carries it as untraced.
 - Q17: `docs.x.ai` and `docs.grok.com` (it redirects there) added to this environment on 12-04; Grok 4.7's page read; its rates match the record (Gate P).
+- Q18 answered (Ty, 12-04): Neon's cached input is $0.15 per 1M (Google's pricing page as recorded 12-03); in Neon's record.
+- Q19 answered (Ty, 12-04): F2 design A, "Carry onto the new tip", is built in this session.
 
 ## Carried
 

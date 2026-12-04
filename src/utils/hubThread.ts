@@ -294,7 +294,8 @@ export interface ThreadEntry {
   evidence?: { criterionId: string; proof?: Proof; lines: EvidenceLine[]; canWatch: boolean };
   /** Gate 7 — a link out (the draft pull request), and the one thing the owner can do from this line. */
   link?: { href: string; label: string };
-  action?: 'open-draft-pr';
+  /** v6.8.8.5 session 4 (Gate F2): 'carry-onto-new-tip' starts a job that carries this change onto the target's current tip. */
+  action?: 'open-draft-pr' | 'carry-onto-new-tip';
 }
 
 export interface ThreadFilter { roleId?: string; taskId?: string }

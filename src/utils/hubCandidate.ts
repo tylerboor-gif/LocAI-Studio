@@ -10,6 +10,7 @@
 //   · the recorded spend with its basis (provider actual, derived, or partly unknown).
 // "Ready" is said only when CI is green on the receipt and every required line the checker reads passed. A green build with a
 // blocking or missing review may still be offered as a draft, and says so in its first line.
+import { carriedLine } from './hubCarryOnto';
 import type { HubJob } from './hub';
 import { ciCoverage, ciCoverageLine, ciVerdict, writerThatRan, jobModelOutcomes, modelOutcomeLine, type CiRun, type CiVerdict, type ModelOutcome } from './hubCiLane';
 import { isCodeChangeProducer } from './hubLifecycle';
@@ -31,6 +32,8 @@ export interface CandidateSummary {
   moved?: { branch: string; from: string; tip: string; commits: number | null };
   /** v6.8.8.5 session 4 (Gate T): who checked the change, the one statement (checkedStatement). */
   checked?: string;
+  /** Gate F2: the earlier job whose change this one carries. */
+  carried?: string;
 }
 
 const BASIS: Record<string, string> = { 'provider-actual': "the providers' own billed amounts", derived: 'derived from token counts and list prices', partial: 'partly unknown: at least one call has no settled price', legacy: 'from older records, partly unknown', 'not-started': 'nothing was spent' };
@@ -127,7 +130,7 @@ export function candidateSummary(job: HubJob, context: CandidateContext = {}): C
     ...(moved ? [`${moved.branch} moved ${moved.commits == null ? 'on' : `${moved.commits} commit${moved.commits === 1 ? '' : 's'}`} since this job was staged from ${moved.from.slice(0, 7)}, and CI ran on the job's commit built on that older commit`] : []),
   ];
   const headline = ready ? `Ready for your review: CI green on the CI Mac${head ? ` for ${head.slice(0, 10)}` : ''} and the checker passed every required line.` : `Offered as a draft, not ready: ${why.join('; ')}.`;
-  return { head, writers, ci, review, spend, ready, headline, models, ...(moved ? { moved } : {}), ...(job.codeJob ? { checked: checkedStatement(job).line } : {}) };
+  return { head, writers, ci, review, spend, ready, headline, models, ...(job.carriedFrom ? { carried: carriedLine(job.carriedFrom) } : {}), ...(moved ? { moved } : {}), ...(job.codeJob ? { checked: checkedStatement(job).line } : {}) };
 }
 
 /** The summary as text: the thread shows it, and the same text goes into the pull request body (and so the draft dialog). */
@@ -135,6 +138,7 @@ export function candidateSummaryText(s: CandidateSummary): string {
   const name = (p: string, m: string) => `${m} (${p})`;
   return [
     s.headline,
+    ...(s.carried ? [s.carried] : []),
     `Head ${s.head ?? 'not pushed'}.`,
     `Writer: ${s.writers.length ? s.writers.map(w => `${name(w.provider, w.model)}${w.replaced ? ', replacing the planned seat' : ''} for "${w.task.slice(0, 80)}"`).join('; ') : 'none recorded'}.`,
     `CI on the CI Mac${s.ci.runId ? ` (run ${s.ci.runId})` : ''}: ${s.ci.verdict === 'not run' ? s.ci.line : `${s.ci.verdict}; ${s.ci.line}`}.`,

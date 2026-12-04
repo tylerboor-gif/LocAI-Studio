@@ -753,6 +753,10 @@ export interface HubJob {
   workContext?: import('./workHandoff').WorkContextPacket;
   /** v6.6.6.9 WS-E3 — Roundtable's owner-selected outcome / evidence / dissent. */
   roundtableHandoff?: import('./handoffEnvelope').RoundtableHandoff;
+  /** v6.8.8.5 session 4 (Gate F2): this job carries an earlier repository job's change onto the target's current tip. */
+  carriedFrom?: { jobId: string; name: string; pr?: { number: number; url: string }; diffHash?: string };
+  /** Gate F2: the job that carried this job's change onto the new tip. */
+  carriedTo?: { jobId: string; name: string; at: number };
   workplanId?: string;
   /** v6.8.6.2 Gate I — one model of an owner-approved Model Integration batch. The batch wallet
    *  (`hub:integration-batch:<batchId>`, hard, total ceiling) is admitted alongside this job's own wallet,

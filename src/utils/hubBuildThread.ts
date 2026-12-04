@@ -2,6 +2,7 @@
 //
 // Types and one pure function. Like hubThread.ts, this file never imports hub.ts at runtime, so hubThread can merge
 // these entries without an import cycle. The logic that writes the record lives in hubBuild.ts.
+import { carryOffer } from './hubCarryOnto';
 import type { HubJob } from './hub';
 import type { IntegrationTarget } from './hubCiLane';
 export type { IntegrationTarget } from './hubCiLane';
@@ -94,7 +95,9 @@ export function buildThreadEntries(job: HubJob): ThreadEntry[] {
       ...(e.kind === 'receipt' ? { status: e.ok ? 'pass' as const : 'fail' as const } : e.ok === false ? { status: 'fail' as const } : {}),
       /* v6.8.8.5 session 2 (Gate R, R3): a link is labelled by what it opens (a CI receipt's link is the run, not a pull request). */
       ...(e.url ? { link: { href: e.url, label: e.kind === 'pr' ? 'Open the draft pull request in GitHub' : e.kind === 'receipt' ? 'Open the CI run in GitHub' : /\/pull\/\d+/.test(e.url) ? 'Open the pull request in GitHub' : /\/actions\/runs\//.test(e.url) ? 'Open the CI run in GitHub' : 'Open in GitHub' } } : {}),
-      ...(e.kind === 'pr-refused' ? { action: 'open-draft-pr' as const } : {}) });
+      ...(e.kind === 'pr-refused' ? { action: 'open-draft-pr' as const } : {}),
+      /* v6.8.8.5 session 4 (Gate F2): the draft's target moved or GitHub says it conflicts: offer to carry the change onto the tip. */
+      ...(e.kind === 'pr' && i === (job.build?.events ?? []).map(x => x.kind).lastIndexOf('pr') && !job.carriedTo && carryOffer(job).enabled ? { action: 'carry-onto-new-tip' as const } : {}) });
   }
   for (const [i, p] of (job.remoteCalls ?? []).entries()) out.push({ id: `remote-call:${p.taskId}:${p.at}:${i}`, at: p.at, kind: 'build', from: 'locai', roleId: p.roleId, taskId: p.taskId, title: p.sent ? 'Before the remote call' : 'Remote call not sent', text: remoteCallLine(p), ...(p.sent ? {} : { status: 'fail' as const }) });
   for (const t of job.tasks) {

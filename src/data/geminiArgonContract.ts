@@ -126,19 +126,23 @@ export const GEMINI_NEON: GeminiExactContract = {
   supportedNeeds: [...CORE_NEEDS, ...GEMINI4_TOOL_NEEDS, 'structured-output', 'computer-use'], tools: ARGON_TOOLS,
   limits: 'Context 1,048,576 tokens in; longest reply 65,536 tokens (generation_config.max_output_tokens). Thinking always on: thinking_level low, medium, high (default) or xhigh; never thinking_budget or MINIMAL. Temperature: in-range values are ignored, out-of-range ones are rejected with a 400, so LocAI sends none.',
   entitlement: 'Tier not stated in the facts; LocAI requires a paid Gemini API key. Catalog visibility is not entitlement.',
-  unknowns: ['Input kinds (not found 2026-12-02)', 'Output kinds (not found 2026-12-02)', 'How it can be called (not found 2026-12-02)', 'Free or paid tier', 'Cached input price (not found 2026-12-02)', 'Tool prices, incl. Search and Maps grounding (not found 2026-12-02)', 'Retirement date (not found 2026-12-02)', 'xhigh and tools confirmed by a live call'],
+  unknowns: ['Input kinds (not found 2026-12-02)', 'Output kinds (not found 2026-12-02)', 'How it can be called (not found 2026-12-02)', 'Free or paid tier', 'Tool prices, incl. Search and Maps grounding (not found 2026-12-02)', 'Retirement date (not found 2026-12-02)', 'xhigh and tools confirmed by a live call'],
   /* Gate N (merge of job_mx7mlc44_6mv6): the rows the Hub wrote by hand in geminiPricing.ts, gemini.ts, geminiProfiles.ts,
      modelCapabilities.ts and modelIntegration.ts, moved here unchanged; those files derive them from this record since Gate M. */
   /* wire-in-gemini-4-neon.md: $3 in / $15 out per 1M tokens, read from Vercel AI Gateway on 2026-12-02. Cached-input, cache
      storage, cache mode, long-context tier and Search/Maps grounding charges were not found: those fields are ABSENT
      (Unknown), not copied from Argon/Carbon/Hydrogen. Matching rows: priceChangeLog.ts. */
-  pricing: { source: 'https://vercel.com/ai-gateway/models/google/gemini-4-neon', verifiedOn: '2026-12-02', periods: [{ rates: { input: 3, output: 15 } }] },
+  /* v6.8.8.5 session 4 (Q18, Ty 12-04): cached input $0.15 per 1M, from Google's pricing page as LocAI recorded it on 2026-12-03
+     (aistudio.google.com/docs/pricing: "Context caching price $0.15 · Implicit caching only (explicit caching is not
+     supported)"); the Hub had not found it. Cache storage stays Unknown. */
+  pricing: { source: 'https://vercel.com/ai-gateway/models/google/gemini-4-neon', verifiedOn: '2026-12-02', periods: [{ rates: { input: 3, output: 15, cache: 0.15 } }] },
   positioning: 'Reasoning', badge: 'PAID',
   rosterLine: 'Reasoning · thinking always on: Low/Medium/High/xhigh (High default) · context 1,048,576 · output ≤65,536 · no temperature',
   /* Only wire-in-gemini-4-neon.md: function calling and structured output (apidog.com, 2026-12-03) and Google Search grounding
      among its built-in tools (Google's guide, 2026-12-03) are stated. Input kinds, streaming and caching were not found:
      Unknown, never taken from a neighbour. */
-  profile: { positioning: 'Thinking model with built-in tools, text output (wire-in-gemini-4-neon.md).', unknownTools: ['streaming', 'contextCache'] },
+  /* Q18: Google's page says implicit caching only, so explicit context caching is no (as for the other Gemini 4 records). */
+  profile: { positioning: 'Thinking model with built-in tools, text output (wire-in-gemini-4-neon.md).', unknownTools: ['streaming'] },
   /* apidog.com/blog/gemini-4-neon-thinking-levels (read 2026-12-02): in-range values are ignored and out-of-range ones are
      rejected with a 400. Sending one can only fail or do nothing, so none is sent. */
   sampling: 'Gemini 4 Neon ignores an in-range temperature and rejects an out-of-range one with a 400, so LocAI sends none. Use thinking (low, medium, high, xhigh) instead.',
