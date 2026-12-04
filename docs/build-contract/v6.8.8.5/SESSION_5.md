@@ -125,3 +125,17 @@ A Sonnet subagent does this under your review. Every item below has tripped a pa
 ## v6.8.8.6, do not build
 
 Voice carry-overs; an empty reply never delivered silently; TIA's working state everywhere; guest deep brain; Harness² overnight step; reminder bridge; Today page fixes; Astra T12 to T20; ideas and changes on separate nodes of her network; the design clean-ups; TIA's fact gathering.
+
+## Added from Ty's GPT-6.2 Sol and Astra job (job_mx9fic89_l0dw, 12-04), Gate X6
+
+Ask Ty for the job's full export; it becomes a rehearsal case.
+
+1. New models page: the "N picked" bar slides behind a model's card once that card's switch is on. It must stay above every card.
+2. A several-model job is named for its models. This one is named "Integrate gpt-6.2-sol (`gpt-6.2-sol`…": the id twice, cut off, Astra missing; the export file is named for Sol twice.
+3. The per-task estimates shown were $0.61 and $0.62; the tasks cost $2.04 and at least $1.17. Your own estimate in RESUME ($3.50 to $6.00) was right. Name why the shown figure is low and make it use the same basis.
+4. The spend limit control moves one step a press: Ty's limit went from $1.50 to $8.00 in eight logged changes. Let him pick a limit in one press, in the control that is already there.
+5. Both new records list the long-context tier, cache-write, Batch and Fast prices as unknown, because the card cannot hold them. This is the price-modes item above; say how these two records get those facts through the Hub, not by hand.
+6. The records cite OpenAI's model page for the thinking levels, the default level and temperature. The planner fetched that page and the reasoning guide on 12-04 and neither states them for these models. They are Ty's hand entries. A fact Ty enters by hand is recorded as his, with the place he names beside it, as the prices already are.
+7. Do not touch: the caret dropdown in "Add what you found" and the "More ways to do this" fold. They go to the v6.8.8.6 design review with the rest.
+
+[T, 12-04] Hold the Gate X CI push until the Sol and Astra job's current CI run is completed.
