@@ -11,8 +11,36 @@
 
 import { fetchWithGatewayRetry, isTransientGatewayError, describeProviderFailure, describeStageFailure } from './retryGateway';
 import { authorizeProviderResultAsset } from './resultAssetAuthority';
+import { consoleRequest, normalizeConsoleCatalog } from './providerConsole';
+import { recordRawCatalog } from './modelDiscovery';
 
 export const ZAI_BASE = '/zai/api/paas/v4';
+
+/* v6.8.8.5 session 4 (Gate D): Z.ai's model list is read on the scheduled check, like the other providers'. Cause: no
+   lister existed, so a model Z.ai added was never seen.
+   UNVERIFIED ENDPOINT: nothing in the repository establishes that Z.ai answers a model list (the provider console says so).
+   GET {ZAI_BASE}/models is the OpenAI-compatible convention and is assumed until a live answer is seen. A 404, 405 or 501
+   is recorded as Z.ai offering no list at this address (noList), not as a failure, so the check says so plainly and the
+   next run comes at the ordinary interval instead of retrying as an error. */
+export const ZAI_MODELS_PATH = '/api/paas/v4/models';
+export const ZAI_NO_MODEL_LIST = 'Z.ai offers no model list at this address';
+export async function fetchZaiCatalog(key: string, signal?: AbortSignal): Promise<{ ids: string[]; error?: string; noList?: string }> {
+  if (!key) return { ids: [], error: 'No API key saved' };
+  try {
+    const req = consoleRequest('zai', ZAI_MODELS_PATH, key);
+    const res = await fetch(req.url, { ...req.init, signal });
+    if (res.status === 404 || res.status === 405 || res.status === 501) return { ids: [], noList: `${ZAI_NO_MODEL_LIST} (HTTP ${res.status})` };
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      return { ids: [], error: `${res.status} ${res.statusText}${body ? ` — ${body.slice(0, 200)}` : ''}` };
+    }
+    const rows = normalizeConsoleCatalog(await res.json());
+    recordRawCatalog('zai', rows, { endpoint: ZAI_MODELS_PATH });
+    return rows.length ? { ids: rows.map(r => r.id) } : { ids: [], error: 'Z.ai returned an empty model list' };
+  } catch (e) {
+    return { ids: [], error: e instanceof Error ? e.message : String(e) };
+  }
+}
 
 export const GLM_IMAGE_SIZES = [
   '1280x1280', '1568x1056', '1056x1568', '1472x1088', '1088x1472', '1728x960', '960x1728',

@@ -24,9 +24,34 @@
 
 import { normalizeResponseFunctionTools } from './responseTools';
 import { deepSeekSettlementUsd } from './exactPricing';
+import { consoleRequest, normalizeConsoleCatalog } from './providerConsole';
+import { recordRawCatalog } from './modelDiscovery';
 
 export const DEEPSEEK_BASE = '/deepseek';
 export const DEEPSEEK_RESPONSES_PATH = '/v1/responses';
+/** DeepSeek's OpenAI-compatible model list, the same path the provider console's preset reads. */
+export const DEEPSEEK_MODELS_PATH = '/v1/models';
+
+/* v6.8.8.5 session 4 (Gate D): DeepSeek's model list is read on the scheduled check, like the other providers'. Cause: no
+   lister existed, so a model DeepSeek added was seen only if Ty read the list by hand in the provider console. The read
+   goes through the console's own request builder (same proxy, same auth), and every id with the fields DeepSeek returned
+   is recorded raw through recordRawCatalog; nothing here decides support. */
+export async function fetchDeepSeekCatalog(key: string, signal?: AbortSignal): Promise<{ ids: string[]; error?: string }> {
+  if (!key) return { ids: [], error: 'No API key saved' };
+  try {
+    const req = consoleRequest('deepseek', DEEPSEEK_MODELS_PATH, key);
+    const res = await fetch(req.url, { ...req.init, signal });
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      return { ids: [], error: `${res.status} ${res.statusText}${body ? ` — ${body.slice(0, 200)}` : ''}` };
+    }
+    const rows = normalizeConsoleCatalog(await res.json());
+    recordRawCatalog('deepseek', rows, { endpoint: DEEPSEEK_MODELS_PATH });
+    return rows.length ? { ids: rows.map(r => r.id) } : { ids: [], error: 'DeepSeek returned an empty model list' };
+  } catch (e) {
+    return { ids: [], error: e instanceof Error ? e.message : String(e) };
+  }
+}
 
 /** Input item types the Responses API accepts. Anything else is dropped. */
 export const DEEPSEEK_INPUT_TYPES = new Set([

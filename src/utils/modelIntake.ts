@@ -27,6 +27,7 @@ import { generativeContractFor, type GenerativeModelContract } from '../data/gen
 import { RECORD_FILE, GENERATIVE_RECORD_FILE, integrationGaps, gapSentence, registriesFor, provenByTests, acceptanceLines, CHAT_SURFACES, type IntegrationGap } from './modelIntegration';
 import type { BriefJobRequest } from './hubBrief';
 import type { Provider } from './modelCapabilities';
+import { providerCompanyName } from './providerNames';
 import { sentFields, generativeSentFields, generativeWiresFor, isGenerativeField, type GenerativeField } from './wireFields';
 import { exactCreativePrice } from './exactPricing';
 
@@ -108,8 +109,7 @@ export const isMarkedReady = (m: Pick<IntakeModel, 'provider' | 'model'>): boole
 export function __resetIntakeForTests(): void { try { localStorage.removeItem(PROVEN_KEY); localStorage.removeItem(PROVEN_REV_KEY); localStorage.removeItem(READY_KEY); } catch { /* */ } listeners.forEach(fn => fn()); }
 
 // ── Plain-words formatting ────────────────────────────────────────────────────────────────────────────────────────────────
-const SOURCE_NAME: Record<string, string> = { anthropic: 'Anthropic', openai: 'OpenAI', gemini: 'Google', xai: 'xAI', kimi: 'Moonshot', deepseek: 'DeepSeek', zai: 'Z.ai', alibaba: 'Alibaba' };
-export const sourceName = (p: Provider | 'gpt'): string => SOURCE_NAME[norm(p)] ?? norm(p);
+export const sourceName = (p: Provider | 'gpt'): string => providerCompanyName(norm(p));   // v6.8.8.5 session 4 (Gate D): one table, in providerNames.ts
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** "12 Nov" from an ISO date or a timestamp (UTC, so the same everywhere). */
 export function shortDate(when: string | number | undefined): string {

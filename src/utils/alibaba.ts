@@ -12,10 +12,49 @@
 //                 image references and 1–6 returned images.
 //   Wan video   — DashScope async (the only mode HTTP offers).
 
-import { alibabaDeployment, describeAlibabaResolution, type AlibabaDeployment } from './providerConnections';
+import { alibabaDeployment, describeAlibabaResolution, recordAlibabaProfileValidation, recordAlibabaProfileSweep, type AlibabaDeployment, type AlibabaProfile } from './providerConnections';
+import { consoleRequest, normalizeConsoleCatalog, nextConsolePage, type ConsolePage } from './providerConsole';
+import { recordRawCatalog, type RawModelRow } from './modelDiscovery';
 import { fetchWithGatewayRetry, describeProviderFailure, describeStageFailure } from './retryGateway';
 import { authorizeProviderResultAsset, authorizeProviderResultAssets } from './resultAssetAuthority';
 import { ALIBABA_TEXT_CONTRACTS } from '../data/alibabaContracts';
+
+/* v6.8.8.5 session 4 (Gate D): one Alibaba catalog read, for the profile manager's buttons and the scheduled check alike.
+   Cause: the sweep lived inside AlibabaProfileManager, so Alibaba's list was read only when Ty pressed Inspect catalog and
+   a new Alibaba model was never seen by the scheduled check. The read is the same as before: GET /api/v1/models on the
+   profile's mediated base with its own key, paged through the console's continuation rules (at most 100 pages, a
+   repeated cursor stops it), the result recorded on the profile, and with `sweep` every row recorded raw. */
+export const ALIBABA_MODELS_PATH = '/api/v1/models';
+export interface AlibabaCatalogRead { at: number; ok: boolean; status: number; host: string; raw: string; rows: RawModelRow[]; error?: string }
+export async function fetchAlibabaCatalog(profile: AlibabaProfile, opts: { sweep?: boolean; now?: number; signal?: AbortSignal } = {}): Promise<AlibabaCatalogRead> {
+  const at = opts.now ?? Date.now(), sweep = opts.sweep ?? true;
+  const deployment = alibabaDeployment({ region: profile.region, workspaceId: profile.workspaceId });
+  const host = deployment?.host ?? '';
+  try {
+    if (!deployment) throw new Error('This profile has no valid region and workspace.');
+    const pages: string[] = [], rows: RawModelRow[] = [], cursors = new Set<string>();
+    let page: ConsolePage | undefined, res: Response, payload: unknown;
+    let key = ''; try { key = localStorage.getItem(profile.keyRef) ?? ''; } catch { /* storage unavailable */ }
+    do {
+      const req = consoleRequest('alibaba', ALIBABA_MODELS_PATH, key, deployment.baseUrl, page);
+      res = await fetch(req.url, { ...req.init, signal: opts.signal }); const rawPage = await res.text(); pages.push(rawPage);
+      if (!res.ok) break;
+      payload = JSON.parse(rawPage); if (sweep) rows.push(...normalizeConsoleCatalog(payload));
+      page = sweep ? nextConsolePage('alibaba', ALIBABA_MODELS_PATH, payload) : undefined;
+      if (page) { const cursor = JSON.stringify(page); if (cursors.has(cursor) || pages.length >= 100) throw new Error('Catalog continuation repeated or exceeded the safe page limit.'); cursors.add(cursor); }
+    } while (page);
+    recordAlibabaProfileValidation(profile.profileId, { at, ok: res.ok, detail: `GET ${ALIBABA_MODELS_PATH} · HTTP ${res.status} · ${deployment.host}`, resolved: { profileId: profile.profileId, region: profile.region, workspace: profile.workspaceId, host: deployment.host } });
+    if (res.ok && sweep) {
+      recordRawCatalog('alibaba', rows, { account: `${profile.profileId} · ${profile.region} · ${profile.workspaceId}`, endpoint: `${deployment.host}${ALIBABA_MODELS_PATH}`, now: at });
+      recordAlibabaProfileSweep(profile.profileId);
+    }
+    return { at, ok: res.ok, status: res.status, host, raw: pages.join('\n\n'), rows, ...(res.ok ? {} : { error: `Alibaba rejected the catalog read · HTTP ${res.status}` }) };
+  } catch (e) {
+    const detail = e instanceof Error ? e.message : String(e);
+    recordAlibabaProfileValidation(profile.profileId, { at, ok: false, detail });
+    return { at, ok: false, status: 0, host, raw: '', rows: [], error: detail };
+  }
+}
 
 export interface AlibabaCredentials {
   apiKey: string;

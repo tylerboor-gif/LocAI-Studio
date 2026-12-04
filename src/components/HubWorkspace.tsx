@@ -28,7 +28,7 @@ import { openWorst, launcherWaitWorst } from '../utils/launcherPool';
 import { waitingOnOwner, midTurnRoleIds } from '../utils/hubThread';
 import { HubJobPanel, type SettingsSection } from './HubJobPanel';
 import { nextStep, jobPanel, showStageStrip } from '../utils/hubNextStep';
-import {executionEnvironments} from '../utils/executionEnvironment';
+import {executionEnvironments,environmentChoiceLabel,environmentChoiceDetail} from '../utils/executionEnvironment';
 import {retryCompletedImport} from '../utils/providerExecution';
 import { ProviderStoreTool } from './ProviderStoreTool';
 import { planFailureRetryable, type PlanAttemptFailure } from '../utils/hubPlanContract';
@@ -1514,7 +1514,9 @@ export function ApprovalResolverSheet({job,blocker,onClose,onReconcile}:{job:Hub
         <details className="hub-advanced-execution" data-advanced-execution><summary>Advanced…</summary>
       <p className="hub-fine">Task requirements select a capable worker environment. Offline verification is isolated from dependency retrieval.</p>
       <ExecutionControl surface="hub" value={job.settings.execution} onChange={execution=>{editJob(job.id,()=>({settings:{...job.settings,execution}}));refreshEstimate(job.id);}}/>
-      {role&&<label>Worker environment<select aria-label="Worker environment" value={role.executionEnvironmentId??'auto'} onChange={e=>{editJob(job.id,j=>({roles:j.roles.map(r=>r.id===role.id?{...r,executionEnvironmentId:e.target.value}:r)}));refreshEstimate(job.id);}}><option value="auto">Automatic for this worker</option>{executionEnvironments(keyOf(role.provider),role.model,'hub').map(env=><option key={env.id} value={env.id}>{env.label}</option>)}</select></label>}
+      {role&&<label>Worker environment<select aria-label="Worker environment" value={role.executionEnvironmentId??'auto'} onChange={e=>{editJob(job.id,j=>({roles:j.roles.map(r=>r.id===role.id?{...r,executionEnvironmentId:e.target.value}:r)}));refreshEstimate(job.id);}}><option value="auto">Automatic for this worker</option>{executionEnvironments(keyOf(role.provider),role.model,'hub').map(env=><option key={env.id} value={env.id}>{environmentChoiceLabel(env)}</option>)}</select></label>}
+      {/* v6.8.8.5 session 4 (Gate D): what each environment lacks, and Antigravity's account check, beside the choice. */}
+      {role&&executionEnvironments(keyOf(role.provider),role.model,'hub').map(env=>{const detail=environmentChoiceDetail(env);return detail?<p key={env.id} className="hub-fine" data-environment-detail={env.id}>{detail}</p>:null;})}
       {(['shell','python','node','filesystemRead','filesystemWrite','packageInstall','artifactExport','mcp'] as const).map(key=><label key={key}><input type="checkbox" checked={!!task.executionRequirements?.[key]} onChange={e=>editTask({executionRequirements:{...task.executionRequirements,[key]:e.target.checked}})}/>{key.replace(/([A-Z])/g,' $1')}</label>)}
       <label>Task network<select aria-label="Task network" value={task.executionRequirements?.network??''} onChange={e=>editTask({executionRequirements:{...task.executionRequirements,network:(e.target.value||undefined) as 'none'|'allowlist'|'provider-managed-ok'|undefined}})}><option value="">Within approved execution envelope</option><option value="none">Enforceably offline</option><option value="allowlist">Approved destinations</option><option value="provider-managed-ok">Provider managed, within owner authority</option></select></label>
         </details>

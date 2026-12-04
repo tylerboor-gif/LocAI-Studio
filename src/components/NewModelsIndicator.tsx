@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { OPEN_NEW_MODELS_EVENT, freshDiscoveries, subscribeDiscoveries, acknowledgeDiscoveries, type DiscoveredModel } from '../utils/modelDiscovery';
 import { providerName } from '../utils/providerNames';
-import { lastModelCheckAt, failedModelChecks, subscribeModelCheck } from '../utils/modelCheck';
+import { lastModelCheckAt, failedModelChecks, unlistedModelChecks, subscribeModelCheck } from '../utils/modelCheck';
 import { Button } from './ui';
 
 const SHOWN = 5;
@@ -36,6 +36,8 @@ export function NewModelsIndicator({ onOpen }: { onOpen: () => void }) {
   const checked = checkedAt ? `checked ${ago(checkedAt)}` : 'not checked yet';
   const failed = failedModelChecks();
   const failedLine = failed.length ? `Could not read: ${failed.map(f => providerName(f.provider)).join(', ')}` : '';
+  // v6.8.8.5 session 4 (Gate D): a provider that answered with no model list is said plainly, not counted as a failure.
+  const unlisted = unlistedModelChecks();
   return (
     <div className="nm-wrap" ref={ref} data-new-models data-nm-quiet={quiet || undefined}>
       <button type="button" className={`ticket-pill nm-pill${quiet ? ' nm-pill--quiet' : ''}`} aria-expanded={open} aria-haspopup="dialog" onClick={() => (open ? closePop() : setOpen(true))}
@@ -47,7 +49,8 @@ export function NewModelsIndicator({ onOpen }: { onOpen: () => void }) {
       {open && (
         <div className="nm-pop" role="dialog" aria-label="New models">
           <div className="nm-head" data-nm-head><b>{quiet ? 'Nothing new since you last looked' : 'New since you last looked'}</b>
-            <span className="hub-fine" data-nm-last-check>Model lists {checked}{failedLine ? ` · ${failedLine}` : ''}</span></div>
+            <span className="hub-fine" data-nm-last-check>Model lists {checked}{failedLine ? ` · ${failedLine}` : ''}</span>
+            {unlisted.map(u => <span key={u.provider} className="hub-fine" data-nm-unlisted={u.provider}>{u.reason}.</span>)}</div>
           {!quiet && <ul className="nm-list" data-nm-newest>
             {newest.map(d => (
               <li key={`${d.provider}:${d.model}`} className="nm-popover-row" data-discovery={`${d.provider}:${d.model}`}>

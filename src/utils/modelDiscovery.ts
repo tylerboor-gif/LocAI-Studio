@@ -69,6 +69,9 @@ export interface DiscoveredModel {
   replacement?: string;
   sunsetAt?: string;
   lifecycleSource?: string;
+  /** v6.8.8.5 session 4 (Gate D): seen in the first list LocAI ever read from this provider. A baseline id is pending
+   *  (it is on New models) but is never fresh news: only an id that appears in a later read of the provider is. */
+  baseline?: true;
 }
 
 /* v6.6.6.6 Gate D — every raw id is RECORDED (provider offers it) and
@@ -80,6 +83,16 @@ const DATED_SNAPSHOT = /-(?:\d{4}-\d{2}-\d{2}|\d{8}|\d{4})$/;
 const KEY = 'locai:model-discovery:v1';
 const TOMBSTONES_KEY = 'locai:model-tombstones:v1';
 const PACKETS_KEY = 'locai:model-qualification-packets:v1';
+/* v6.8.8.5 session 4 (Gate D): the providers whose first list has been read (provider → when). Cause of the first-sweep
+   flood: with no acknowledgement stored the watermark is 0, so every id of a provider's first read counted as fresh and
+   TIA announced the whole catalog. The first read of each provider is now a baseline, per provider, so a provider newly
+   checked (DeepSeek, Z.ai, Alibaba) does not flood either. A provider that already has records is not baselined again. */
+const BASELINE_KEY = 'locai.discovery.baselineRead.v1';
+function baselineReads(): Record<string, number> { try { const v = JSON.parse(localStorage.getItem(BASELINE_KEY) ?? '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; } }
+function noteBaselineRead(provider: Provider, at: number): void {
+  const reads = baselineReads(); if (reads[provider]) return;
+  try { localStorage.setItem(BASELINE_KEY, JSON.stringify({ ...reads, [provider]: at })); } catch { /* storage unavailable */ }
+}
 const listeners = new Set<() => void>();
 let cache: DiscoveredModel[] | null = null;
 function load(): DiscoveredModel[] {
@@ -237,7 +250,7 @@ export function isHubCandidate(d: Pick<DiscoveredModel, 'modelClass'>): boolean 
 /**
  * Record a provider's RAW model list. Call it with the ids exactly as the
  * provider returned them, before any curation. EVERY id is recorded and
- * reconciled. Returns the newly-seen New Models alert candidates.
+ * reconciled. Returns the newly-seen New Models alert candidates (none on a provider's first, baseline read).
  * Safe to call repeatedly; it never throws.
  */
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined);
@@ -269,6 +282,7 @@ export function recordRawCatalog(provider: Provider, rawIds: ReadonlyArray<strin
     const list = [...load()];
     const known = knownIds(provider);
     const fresh: DiscoveredModel[] = [];
+    const baseline = !baselineReads()[provider] && !list.some(d => d.provider === provider);   // v6.8.8.5 session 4 (Gate D)
     for (const id of rows.keys()) {
       const facts = rows.get(id) ? factsFrom(rows.get(id)!, ctx, now) : undefined;
       persistRetirement(provider, id, known);
@@ -281,10 +295,11 @@ export function recordRawCatalog(provider: Provider, rawIds: ReadonlyArray<strin
         continue;
       }
       const d: DiscoveredModel = { provider, model: id, firstSeenAt: now, lastSeenAt: now, source: 'raw-catalog', account: ctx.account, ...(facts ? { facts } : {}),
-        state: r.lifecycle === 'supported' ? 'supported' : 'discovered', ...r };
+        state: r.lifecycle === 'supported' ? 'supported' : 'discovered', ...r, ...(baseline ? { baseline: true as const } : {}) };
       list.push(d);
-      if (r.lifecycle === 'new' && ALERTING_CLASSES.includes(r.modelClass)) fresh.push(d);
+      if (!baseline && r.lifecycle === 'new' && ALERTING_CLASSES.includes(r.modelClass)) fresh.push(d);
     }
+    noteBaselineRead(provider, now);
     save(list);
     noteCatalogChecked(provider, now);   // v6.8.7.5 Gate 10 — the top-bar pill shows when a list was last read
     return fresh;
@@ -335,8 +350,9 @@ export function acknowledgeDiscoveries(at = Date.now()): void {
   try { localStorage.setItem(ACK_KEY, String(at)); } catch { /* storage unavailable */ }
   listeners.forEach(fn => fn());
 }
-export function freshDiscoveries(): DiscoveredModel[] { const ack = lastDiscoveryAck(); return pendingDiscoveries().filter(d => d.firstSeenAt > ack); }
-export function backlogDiscoveries(): DiscoveredModel[] { const ack = lastDiscoveryAck(); return pendingDiscoveries().filter(d => d.firstSeenAt <= ack); }
+/* v6.8.8.5 session 4 (Gate D): a baseline id (the provider's first list) is backlog, never fresh; see BASELINE_KEY. */
+export function freshDiscoveries(): DiscoveredModel[] { const ack = lastDiscoveryAck(); return pendingDiscoveries().filter(d => !d.baseline && d.firstSeenAt > ack); }
+export function backlogDiscoveries(): DiscoveredModel[] { const ack = lastDiscoveryAck(); return pendingDiscoveries().filter(d => d.baseline || d.firstSeenAt <= ack); }
 
 /** D5 — new non-chat ids in alerting families: they DO count toward the pill, but are never Hub candidates. */
 export function nonChatDiscoveries(): DiscoveredModel[] {
@@ -354,7 +370,7 @@ export function setDiscoveryState(provider: Provider, model: string, patch: Part
 }
 /** Drop the in-memory cache so the next read reloads (and re-reconciles) storage. */
 export function __reloadDiscoveriesForTests(): void { cache = null; }
-export function __resetDiscoveriesForTests(): void { cache = []; save([]); try { localStorage.removeItem(ACK_KEY); } catch { /* */ } try { localStorage.removeItem(PACKETS_KEY); localStorage.removeItem(TOMBSTONES_KEY); } catch { /* */ } }
+export function __resetDiscoveriesForTests(): void { cache = []; save([]); try { localStorage.removeItem(ACK_KEY); localStorage.removeItem(BASELINE_KEY); } catch { /* */ } try { localStorage.removeItem(PACKETS_KEY); localStorage.removeItem(TOMBSTONES_KEY); } catch { /* */ } }
 
 // ── Gate E — the portable Qualification Packet ────────────────────────────
 export type PacketSurface = Extract<ModelSurface, 'interact' | 'projects' | 'roundtable' | 'hub'>;

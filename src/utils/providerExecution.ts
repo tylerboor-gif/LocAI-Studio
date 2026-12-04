@@ -20,6 +20,7 @@ import { inferenceFetch, settleInferenceResponse, annotateInferenceResponse, flu
 import { containerCost, serviceCost, type BillingBreakdown } from './servicePricing';
 import type { ProviderKey } from '../types';
 import type { UsageReceipt } from './requestTrace';
+import { ANTIGRAVITY_AGENT } from './antigravityAccountCheck';   // v6.8.8.5 session 4 (Gate D): one name for the agent, shared with the live check
 
 export interface ExecutionConfig {
   environmentId: string;
@@ -282,7 +283,7 @@ export async function runProviderExecution(r: ExecutionRequest): Promise<Executi
         await raw(`/environments/${encodeURIComponent(state.id)}/files/${file.name.split('/').map(encodeURIComponent).join('/')}?overwrite=true`, { method: 'PUT', headers: { 'Content-Type': file.mimeType ?? 'text/plain' }, body: fileBytes(file) as Uint8Array<ArrayBuffer> }, r.signal, '/gemini/upload/v1beta');
       }
       if(state){state.inputHash=inputHash;await idbPutStrict(stateKey,JSON.stringify(state));}
-      result = await bill('/interactions', { agent: 'antigravity-preview-09-2026', background: true, store: true, input: `${r.system}\n${scope}\n${r.prompt}`, agent_config: { type: 'antigravity', max_total_tokens: allowance.maxAgentTokens }, ...(state ? { environment: state.id, previous_interaction_id: state.interactionId } : { environment: { type: 'remote', sources: r.files.map(f => ({ type: 'inline', target: `/workspace/${f.name}`, content: f.text })) } }) }, true);
+      result = await bill('/interactions', { agent: ANTIGRAVITY_AGENT, background: true, store: true, input: `${r.system}\n${scope}\n${r.prompt}`, agent_config: { type: 'antigravity', max_total_tokens: allowance.maxAgentTokens }, ...(state ? { environment: state.id, previous_interaction_id: state.interactionId } : { environment: { type: 'remote', sources: r.files.map(f => ({ type: 'inline', target: `/workspace/${f.name}`, content: f.text })) } }) }, true);
       backgroundActive = true;
       const environmentId = str(result.environment_id) || str(result.environment) || str(obj(result.environment).id);
       if (!environmentId && !state) throw new Error('Antigravity returned no environment identity');

@@ -6,7 +6,7 @@ import {useEscape} from '../utils/hubUiHelpers';
 import {jobSpendTruth,spendTruthLabel,unknownAuthorityLabel} from '../utils/hubSpendTruth';
 import type { HubJob,HubRole,HubTask } from '../utils/hub';
 import {updateWorkerAuthority,planApprovalBlockers,evaluateHubReplacements,executionRoleForTask} from '../utils/hub';
-import {executionEnvironments,hubExecutionContract,resolveExecutionEnvironment} from '../utils/executionEnvironment';
+import {executionEnvironments,hubExecutionContract,resolveExecutionEnvironment,environmentChoiceLabel,environmentChoiceDetail} from '../utils/executionEnvironment';
 import {registryKeyFor} from '../utils/providerNames';
 import {roleSelectionBasis} from '../utils/roleProvenance';
 import {hubModelContract} from '../utils/hubModelContract';
@@ -45,8 +45,8 @@ export function WorkerInspector({job,role,selectedTask,onClose,engine,onPin,cata
       <CapabilityChips rows={rows.filter(r=>!r.spec.requiresConfig).map(r=>editable?r:{...r,hubEnabled:false,reason:'Revise plan before editing'})} enabled={id=>!!role.tools[id as keyof SpeakerTools]} onToggle={id=>{if(editable)set({tools:{...role.tools,[id]:!role.tools[id as keyof SpeakerTools]}});}}/>
       <p data-lead-recommendations><strong>Lead recommendations · advice only:</strong> {recommendations.join(', ')||'None recorded'}. Owner controls above grant authority.</p>
     </section>
-    <section><h3>Execution environments</h3>{envs.map(e=><div key={e.id}><strong>{e.label}</strong><p>{Object.entries(e.capabilities).filter(([,v])=>v&&v!=='none').map(([k,v])=>v===true?k:`${k}: ${v}`).join(' · ')}</p></div>)}{!envs.length&&<p>No eligible execution environment.</p>}
-      {!!job.settings.execution&&<label>Owner environment<select aria-label="Worker execution environment" disabled={!editable} value={role.executionEnvironmentId??'auto'} onChange={e=>set({executionEnvironmentId:e.target.value})}><option value="auto">Automatic · task capabilities</option>{envs.map(e=><option key={e.id} value={e.id}>{e.label}</option>)}</select></label>}
+    <section><h3>Execution environments</h3>{/* v6.8.8.5 session 4 (Gate D): cost note, gaps and the account check beside each choice */}{envs.map(e=><div key={e.id}><strong>{environmentChoiceLabel(e)}</strong><p>{Object.entries(e.capabilities).filter(([,v])=>v&&v!=='none').map(([k,v])=>v===true?k:`${k}: ${v}`).join(' · ')}</p>{environmentChoiceDetail(e)&&<p className="hub-fine" data-environment-detail={e.id}>{environmentChoiceDetail(e)}</p>}</div>)}{!envs.length&&<p>No eligible execution environment.</p>}
+      {!!job.settings.execution&&<label>Owner environment<select aria-label="Worker execution environment" disabled={!editable} value={role.executionEnvironmentId??'auto'} onChange={e=>set({executionEnvironmentId:e.target.value})}><option value="auto">Automatic · task capabilities</option>{envs.map(e=><option key={e.id} value={e.id}>{environmentChoiceLabel(e)}</option>)}</select></label>}
       <p data-worker-resolved-environment>{task?`${task.title}: ${resolution?.environment?.label??(job.settings.execution?resolution?.missing.join(', '):'Execution off')}`:'Resolves per assigned task after planning'}</p>
     </section>
     {task&&replacements.length>0&&<details data-worker-replacement-preview><summary>Compatible replacements · {replacements.filter(r=>!r.blocked).length} eligible</summary>{replacements.map(r=><p key={`${r.provider}:${r.model}`}>{r.model} · {executionEnvironments(registryKeyFor(r.provider),r.model,'hub').find(e=>e.id===r.environmentId)?.label??r.environmentId??'Model context'} · {r.reservationUsd==null?`Unknown (known ${fmtUsd(r.knownReserveUsd??0)})`:fmtUsd(r.reservationUsd)}{r.blocked?` · ${r.blocked}`:' · inside current authority'}</p>)}</details>}

@@ -21,11 +21,12 @@ import type { Ticket } from './tickets';
 import { markTicketReviewPr } from './tickets';
 import { healApproveProfile, healDiff, healRemoteStatus, healStageRoot, healStatus, type HealStatus, type RemoteLaneStatus } from './healClient';
 import { githubPublisherAction, GitHubClientError, GITHUB_REPOSITORY } from './githubClient';
-import { REMOTE_LANE_ENVIRONMENTS, type RemoteLaneEnvironment } from './remoteCodeJob';
+import { REMOTE_LANE_ENVIRONMENTS, isRemoteLaneEnvironment, type RemoteLaneEnvironment } from './remoteCodeJob';
 import { laneRetentionLine, remoteLaneMissing } from './remoteLaneAdmission';
-import { executionEnvironmentSpec } from './executionEnvironment';
+import { executionEnvironmentSpec, registeredExecutionEnvironments, environmentGaps } from './executionEnvironment';
 import { loadPack, packCountLine, type Pack, type PackView } from './hubPacks';
 import { registryKeyFor } from './providerNames';
+import { PROVIDER_CONNECTIONS } from './providerConnections';
 import { defaultTextModel } from './modelDefaults';
 import { CI_LANE, CI_LANE_LABEL, ciRunLine, ciVerdict, noChangeTask, publishingEnded, requiredChecksFor, type CiRun, type CiVerdict } from './hubCiLane';
 
@@ -264,7 +265,12 @@ export const laneLabel = (id: string) => LANE_LABEL[id as RemoteLaneEnvironment]
 export const isCiMac = (id: string | undefined | null): boolean => id === CI_MAC;
 const SPEAKER: Record<string, string> = { openai: 'gpt', anthropic: 'claude' };
 
-export interface LaneChoice { id: RemoteLaneEnvironment | typeof CI_MAC; label: string; enabled: boolean; reason?: string; writer?: { provider: string; model: string } }
+/** v6.8.8.5 session 4 (Gate D): a lane's id is a sheet lane (the CI lane or an admitted provider sandbox) or, listed but never
+ *  enabled, a registered environment that is not a lane (Antigravity). */
+export interface LaneChoice { id: RemoteLaneEnvironment | typeof CI_MAC | string; label: string; enabled: boolean; reason?: string; writer?: { provider: string; model: string } }
+export const isSheetLaneId = (id: string): id is RemoteLaneEnvironment | typeof CI_MAC => isCiMac(id) || isRemoteLaneEnvironment(id);
+/** The name of a provider's connection as Settings › Providers shows it ("Gemini", "OpenAI", "Anthropic"). */
+const connectionName = (provider: string): string => PROVIDER_CONNECTIONS.find(d => d.id === provider)?.name ?? provider;
 export interface LaneInputs {
   connections: ReadonlyArray<{ id: string; connected?: boolean; credentialPresent?: boolean; configComplete?: boolean }>;
   catalogs: Record<string, Array<{ id: string }> | undefined>;
@@ -277,6 +283,13 @@ export function buildLanes(inputs: LaneInputs, job?: Pick<HubJob, 'roles' | 'cod
   const writer = job?.roles.find(r => r.canWrite && r.kind !== 'lead') ?? job?.roles.find(r => r.canWrite);
   const ciReason = enrolled ? `This job is already enrolled with ${laneLabel(enrolled)}; that choice is one-way.` : !writer?.model ? 'No seat on this job can write the change.' : undefined;
   const ci: LaneChoice = { id: CI_MAC, label: CI_LANE_LABEL, enabled: !ciReason, ...(ciReason ? { reason: ciReason } : {}), ...(writer?.model ? { writer: { provider: String(writer.provider), model: writer.model } } : {}) };
+  /* v6.8.8.5 session 4 (Gate D): an environment that can build (shell, Node, package install) but is not a lane is listed
+     switched off with what it lacks, instead of being left out without a word. Cause: Antigravity was silently absent, so
+     the sheet never said why a Gemini sandbox could not check the change. It stays a seat environment (Q13). */
+  const notLanes: LaneChoice[] = registeredExecutionEnvironments()
+    .filter(s => !isRemoteLaneEnvironment(s.id) && s.capabilities.shell && s.capabilities.node && s.capabilities.packageInstall)
+    .map(s => { const gaps = environmentGaps(s), why = gaps.length ? `it has ${gaps.join(' and ')}` : `it lacks ${remoteLaneMissing(s.id).join(', ')}`;
+      return { id: s.id, label: s.label, enabled: false, reason: `${s.label} can be a seat's environment but not a remote lane: ${why}.` }; });
   return [ci, ...REMOTE_LANE_ENVIRONMENTS.filter(id => remoteLaneMissing(id).length === 0).map(id => {
     const provider = executionEnvironmentSpec(id)!.provider, speaker = SPEAKER[provider] ?? provider;
     const conn = inputs.connections.find(c => c.id === provider);
@@ -284,10 +297,10 @@ export function buildLanes(inputs: LaneInputs, job?: Pick<HubJob, 'roles' | 'cod
     const seated = job?.roles.find(r => r.kind !== 'lead' && r.canWrite && registryKeyFor(r.provider) === provider) ?? (job?.roles.length === 1 && registryKeyFor(job.roles[0].provider) === provider ? job.roles[0] : undefined);
     const model = seated?.model ?? defaultTextModel(speaker, inputs.catalogs[speaker] ?? []);
     const reason = enrolled && enrolled !== id ? `This job is already enrolled with ${laneLabel(enrolled)}; that choice is one-way.`
-      : !usable ? `${laneLabel(id)} needs a connected ${provider === 'openai' ? 'OpenAI' : 'Anthropic'} account (Settings › Providers).`
-        : !model ? `No ${provider === 'openai' ? 'OpenAI' : 'Anthropic'} text model is available to do the writing.` : undefined;
+      : !usable ? `${laneLabel(id)} needs a connected ${connectionName(provider)} account (Settings › Providers).`   // v6.8.8.5 session 4 (Gate D): any provider's name, not only OpenAI or Anthropic
+        : !model ? `No ${connectionName(provider)} text model is available to do the writing.` : undefined;
     return { id, label: laneLabel(id), enabled: !reason, ...(reason ? { reason } : {}), ...(model ? { writer: { provider: speaker, model } } : {}) };
-  })];
+  }), ...notLanes];
 }
 
 /** What a checkpoint may change: the pack's ticked folders, and its top-level files by name. A checkpoint can only write
@@ -314,7 +327,8 @@ export async function loadSheetFacts(jobId: string, inputs: LaneInputs): Promise
   const prior = job.build.consent;
   const base = await checkBase(jobId);
   const lane = lanes.find(l => l.id === (prior?.environmentId ?? job.codeJob?.remote?.environmentId ?? CI_MAC) && l.enabled) ?? lanes.find(l => l.enabled && l.writer && job.roles.some(r => r.canWrite && r.provider === l.writer!.provider)) ?? lanes.find(l => l.enabled);
-  if (!lane?.writer) return { ...none(lanes.map(l => l.reason).filter(Boolean).join(' ') || 'No provider can run a remote check.'), pack: view.pack, view };
+  if (!lane?.writer || !isSheetLaneId(lane.id)) return { ...none(lanes.map(l => l.reason).filter(Boolean).join(' ') || 'No provider can run a remote check.'), pack: view.pack, view };
+  const environmentId = lane.id;
   // The CI lane runs the CI VM's own checks on the pushed commit: no scripts are chosen for it. The provider-sandbox lanes
   // keep their switches, so choosing one on the sheet offers its checks (proposedChecks) without reading the facts again.
   const ciLane = isCiMac(lane.id);
@@ -324,7 +338,7 @@ export async function loadSheetFacts(jobId: string, inputs: LaneInputs): Promise
   const scripts = [...new Set([...proposedChecks, ...(status.scripts?.proposal.required ?? []), ...(status.scripts?.proposal.advisory ?? []), ...available])].filter(s => available.includes(s)).slice(0, 12);
   const target = job.settings.jobCeilingUsd > 0 ? job.settings.jobCeilingUsd : 5;
   const sheet: BuildSheet = {
-    environmentId: lane.id, writer: lane.writer, pack: packFacts(view), checks,
+    environmentId, writer: lane.writer, pack: packFacts(view), checks,
     allowedPaths: prior?.allowedPaths ?? allowedPathsOf(view.pack), spendLimitUsd: prior?.spendLimitUsd ?? target, hours: prior?.hours ?? GRANT_HOURS, dependencyChanges: prior?.dependencyChanges ?? false, target: base.branch ?? '',
     branch: job.build.grant?.branch ?? jobBranchFor(jobId, job.build.ticket.number),
   };
@@ -355,7 +369,7 @@ export const disagreeSheet = (s: SheetState): SheetState => ({ ...s, agreed: nul
 /** Any change to what is shown clears the approval: the provider, the pack, the checks, the limit. */
 export const changeSheet = (s: SheetState, patch: Partial<BuildSheet>): SheetState => ({ sheet: { ...s.sheet, ...patch }, agreed: null });
 /** v6.8.8.4 C4: choosing the CI lane clears the scripts (the CI VM runs its own); choosing a provider sandbox starts from the proposal. */
-export const chooseLane = (s: SheetState, lane: LaneChoice, proposedChecks: readonly string[] = []): SheetState => (lane.enabled && lane.writer
+export const chooseLane = (s: SheetState, lane: LaneChoice, proposedChecks: readonly string[] = []): SheetState => (lane.enabled && lane.writer && isSheetLaneId(lane.id)
   ? changeSheet(s, { environmentId: lane.id, writer: lane.writer, checks: isCiMac(lane.id) ? [] : s.sheet.checks.length ? s.sheet.checks : [...proposedChecks] }) : s);
 export const sheetPack = (s: SheetState, view: PackView): SheetState => (view.ok && view.pack ? changeSheet(s, { pack: packFacts(view), allowedPaths: allowedPathsOf(view.pack) }) : s);
 export const isAgreed = (s: SheetState, job: HubJob): boolean => !!s.agreed && s.agreed === sheetFingerprint(s.sheet, sheetPlanFingerprint(job));

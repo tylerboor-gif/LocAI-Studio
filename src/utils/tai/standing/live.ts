@@ -17,6 +17,7 @@ import { scribing } from '../scribe/scribeSession';
 import { createHeartbeat, type BeatReason } from './heartbeat';
 import { runBeat, type BeatSummary } from './beat';
 import { decideSpeakUp, notificationText, speaksFor, type SpeakUpKind } from './speakUp';
+import { providerCompanyName } from '../../providerNames';   // v6.8.8.5 session 4 (Gate D): one name table for every provider
 import { setIdleWorkAllowed, standingCount, boardNote, idleCheck, macReading, setConversationLive, standingPrefsGet, standingStateGet, standingStatePatch, type StandingPrefs } from './client';
 
 export interface StandingHost {
@@ -144,13 +145,23 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
      standing layer never read model discovery (GATE_C map, C2(a)). A chat model a provider lists that LocAI has not wired
      in or dismissed is offered to speak up once (Important and Chatty), the board and a notification carrying it
      otherwise; the line says where it is and what she can do. Said once per model, across reloads. */
+  /* v6.8.8.5 session 4 (Gate D): a model is marked said only once her line was delivered. Cause: it was marked before
+     speakUp ran, so a line Stop dropped was never offered again. 'spoken' and 'board' both count as delivered (speakUp's
+     contract: 'board' means the line was put on the board with a notification); 'dropped' (Stop) leaves it unsaid, so it
+     is offered at the next look. `offering` holds a model while its line is in flight, so a discovery change during the
+     wait does not offer it twice. */
   let offModels = () => {};
+  const offering = new Set<string>();
   void import('../../modelDiscovery').then(md => {
     const look = () => {
       for (const d of md.freshDiscoveries()) {
-        if (d.modelClass !== 'chat' || modelSaid(d.provider, d.model)) continue;
-        markModelSaid(d.provider, d.model);
-        void speakUp(host, newModelLine(d.facts?.displayName || d.model, d.provider), 'new-model', { key: `model:${d.provider}:${d.model}` });
+        const id = `${d.provider}:${d.model}`;
+        if (d.modelClass !== 'chat' || modelSaid(d.provider, d.model) || offering.has(id)) continue;
+        offering.add(id);
+        void speakUp(host, newModelLine(d.facts?.displayName || d.model, d.provider), 'new-model', { key: `model:${id}` })
+          .then(outcome => { if (outcome !== 'dropped') markModelSaid(d.provider, d.model); })
+          .catch(() => undefined)
+          .finally(() => { offering.delete(id); });
       }
     };
     look();
@@ -163,7 +174,7 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
 
 /** v6.8.8.5 session 3 (Gate C2): what she says when a provider lists a new chat model. */
 export function newModelLine(name: string, provider: string): string {
-  return `${provider === 'gemini' ? 'Google' : provider === 'openai' ? 'OpenAI' : provider === 'anthropic' ? 'Anthropic' : provider === 'xai' ? 'xAI' : provider} listed a new model, ${name}. It is on Hub › Squad › New models. Ask me to gather its facts, or to integrate it with the Hub once it is ready.`;
+  return `${providerCompanyName(provider)} listed a new model, ${name}. It is on Hub › Squad › New models. Ask me to gather its facts, or to integrate it with the Hub once it is ready.`;
 }
 const SAID_KEY = 'locai.tai.newModelsSaid.v1';
 const saidModels = (): string[] => { try { const v = JSON.parse(localStorage.getItem(SAID_KEY) ?? '[]'); return Array.isArray(v) ? v.map(String) : []; } catch { return []; } };
