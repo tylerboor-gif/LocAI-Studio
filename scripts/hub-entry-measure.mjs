@@ -160,6 +160,22 @@ const PROBE = () => {
   const w = window;
   w.__m = { longTasks: [], loadingSeen: null, usableAt: null, missionAt: null, entryAt: null };
   try { new PerformanceObserver(l => { for (const e of l.getEntries()) w.__m.longTasks.push({ start: e.startTime, ms: e.duration }); }).observe({ type: 'longtask', buffered: true }); } catch { /* no long-task timing */ }
+  /* Every IndexedDB transaction the page opens: its mode, what it read or wrote first (a key prefix, never a value), when
+     it was opened and when it completed. Measurement only: the app's own calls are passed through unchanged. */
+  w.__m.idb = [];
+  const prefix = (k) => { const t = k instanceof IDBKeyRange ? String(k.lower) : String(k); return t.replace(/[:_-][^:]*$/, ':').slice(0, 40); };
+  const tx0 = IDBDatabase.prototype.transaction;
+  IDBDatabase.prototype.transaction = function (...a) {
+    const tx = tx0.apply(this, a); const rec = { mode: a[1] ?? 'readonly', at: performance.now(), ops: 0, first: '' };
+    if (w.__m.idb.length < 20000) w.__m.idb.push(rec);
+    tx.__rec = rec; tx.addEventListener('complete', () => { rec.doneAt = performance.now(); }); tx.addEventListener('abort', () => { rec.doneAt = performance.now(); rec.aborted = true; });
+    return tx;
+  };
+  for (const op of ['get', 'getAll', 'getAllKeys', 'put', 'delete', 'openCursor', 'count']) {
+    const f = IDBObjectStore.prototype[op];
+    if (!f) continue;
+    IDBObjectStore.prototype[op] = function (...a) { const rec = this.transaction.__rec; if (rec) { rec.ops++; if (!rec.first) rec.first = `${op} ${a[0] === undefined ? '(all)' : prefix(a[op === 'put' ? 1 : 0] ?? a[0])}`; } return f.apply(this, a); };
+  }
   const look = () => {
     const loading = document.querySelector('[data-hub-loading]');
     if (loading && w.__m.loadingSeen == null) w.__m.loadingSeen = performance.now();
@@ -244,7 +260,13 @@ async function scenario(userDir, name, start) {
     const lt = m.longTasks.filter(x => x.start >= from);
     const until = lt.filter(x => m.usableAt != null && x.start < m.usableAt), after = lt.filter(x => m.usableAt != null && x.start >= m.usableAt && x.start < m.usableAt + 3000);
     const sum = (xs) => Math.round(xs.reduce((a, b) => a + b.ms, 0));
-    return { label, usable: ok, usableMs: ok ? Math.round(m.usableAt - from) : null, jobViewMs: m.missionAt != null ? Math.round(m.missionAt - from) : null,
+    /* The IndexedDB transactions between the entry and the usable screen: grouped by what they touched first. */
+    const end = m.usableAt ?? Infinity;
+    const txs = (m.idb ?? []).filter(x => x.at >= from && x.at < end);
+    const groups = new Map();
+    for (const x of txs) { const g = groups.get(`${x.mode} ${x.first}`) ?? { n: 0, waitAndRunMs: 0, firstAtMs: Infinity, lastDoneMs: 0, ops: 0 }; g.n++; g.ops += x.ops; g.waitAndRunMs += (x.doneAt ?? end) - x.at; g.firstAtMs = Math.min(g.firstAtMs, x.at - from); g.lastDoneMs = Math.max(g.lastDoneMs, (x.doneAt ?? end) - from); groups.set(`${x.mode} ${x.first}`, g); }
+    const idb = [...groups].map(([k, g]) => ({ what: k, transactions: g.n, ops: g.ops, openedAtMs: Math.round(g.firstAtMs), lastDoneAtMs: Math.round(g.lastDoneMs), summedMs: Math.round(g.waitAndRunMs) })).sort((a, b) => b.summedMs - a.summedMs).slice(0, 20);
+    return { label, idb, usable: ok, usableMs: ok ? Math.round(m.usableAt - from) : null, jobViewMs: m.missionAt != null ? Math.round(m.missionAt - from) : null,
       longTasks: { untilUsable: { count: until.length, totalMs: sum(until), longestMs: Math.round(Math.max(0, ...until.map(x => x.ms))) }, threeSecondsAfter: { count: after.length, totalMs: sum(after), longestMs: Math.round(Math.max(0, ...after.map(x => x.ms))) } },
       profile: mapProfile(prof), launcherHeldAtUsable: heldAtUsable, launcherHeldMostAtOnce: heldMost };
   };
