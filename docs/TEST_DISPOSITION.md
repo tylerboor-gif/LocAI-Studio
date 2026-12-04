@@ -1323,3 +1323,19 @@ Gate U (`b01c9640`, the first commit where this fails; it passes on main `bad346
 | File | Disposition | What changed |
 |---|---|---|
 | `tests/mounted-ui/hub-toolbar-consolidation.tsx` | Rewrite (one proof) | `v6833.c.one_status_per_fact`: `details` pills were asserted to be exactly 1; a blocked job now also has its Needs-you pill (`needs-you:<jobId>`). The proof keeps its intent (exactly one `job-state` pill, closed, carrying "1 blocked · review locked", locked explanation and blocker actions inside it once) and now also asserts the Needs-you pill is present and the two are the only pills. |
+
+## v6.8.8.6 wire-in: GPT-6.2 Sol (OpenAI, `gpt-6.2-sol`)
+
+New:
+
+| File | Disposition | What changed |
+|---|---|---|
+| `tests/provider-wire/v6886-gpt-6-2-sol.ts` | Keep (new), change-impact | GPT-6.2 Sol's own record (wire-in-2-models.md, Sol section only): 1,050,000 context / 128,000 output, effort low–max with medium default, no temperature, ten built-in tools; $2 / $10 (Ty, 2026-12-04) and $0.10 cached (model page, 2026-12-04) with a price-log row per rate; the OpenAI Responses request shape at each effort level (no temperature sent); named in `OPENAI_CHAT_FALLBACK`; selectable on all six chat surfaces; zero integration gaps and not grandfathered. Fixed dates, $0. |
+
+## v6.8.8.6 wire-in: GPT-6.2 Astra (OpenAI, `gpt-6.2-astra`)
+
+New:
+
+| File | Disposition | What changed |
+|---|---|---|
+| `tests/provider-wire/v6886-gpt-6-2-astra.ts` | Keep (new), change-impact | GPT-6.2 Astra's own record (wire-in-2-models.md, Astra section only): 1,050,000 context / 128,000 output, text and image in / text out, effort low–max with medium default, standard and pro reasoning modes, no temperature, function calling and structured output, ten built-in tools; $8 / $40 and $0.40 cached (model page, read 2026-12-04; function-calling guide read 2026-11-24) with a price-log row per rate; the OpenAI Responses request shape at each effort level (no temperature sent, function tools sent); named in `OPENAI_CHAT_FALLBACK`; selectable on all six chat surfaces; zero integration gaps and not grandfathered. No source or rate borrowed from GPT-6.2 Sol. Fixed dates, $0. |
