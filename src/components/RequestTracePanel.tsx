@@ -1,4 +1,5 @@
 import {UsageReceiptView} from './UsageReceiptView';
+import { DERIVED_WORDS, DERIVED_TITLE } from '../utils/costBasis';
 import { ProviderBatchesPanel } from './BatchOffer';
 import { TraceEconomics } from './EconomicsReadouts';
 import { useEffect, useMemo, useState } from 'react';
@@ -15,7 +16,7 @@ import { runSpendIntegritySelfTest, type SpendIntegrityCheck } from '../utils/fa
 
 const CONF: Record<CostConfidence, { label: string; title: string }> = {
   actual: { label: 'actual', title: 'Provider reported the billed amount for this request.' },
-  derived: { label: 'derived', title: 'LocAI calculated cost from provider-reported usage and a dated pricing rule.' },
+  derived: { label: DERIVED_WORDS, title: DERIVED_TITLE },
   estimated: { label: 'estimate', title: 'LocAI has an estimate, not a complete billed receipt.' },
   unknown: { label: 'unknown', title: 'LocAI cannot prove the billed amount. Unknown never means free.' },
   'local-zero': { label: '$0 API', title: 'Local execution with no API charge. Compute still happens on this machine.' },

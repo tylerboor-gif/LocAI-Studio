@@ -12,6 +12,11 @@ export interface PriceChange {
   provider: string;
   model: string;
   field: 'input' | 'cached-input' | 'output';
+  /** v6.8.8.5 session 4 (Gate P): the pricing mode the rate belongs to. Absent = standard (the model's ordinary rate).
+   *  Before, Opus 5.5's Fast Mode rates ($8/$40) and Grok 4.7's long-context rates (output $12, cached $1 above 200K input
+   *  tokens) were logged as plain rows beside the standard ones, so the latest row of a field read as the model's rate and
+   *  the integration check called each a mismatch. A mode row is never the standard rate. */
+  mode?: 'standard' | 'fast' | 'long-context' | 'batch';
   /** USD per 1M tokens. null = the table had no rate (Unknown). */
   from: number | null;
   to: number | null;
@@ -48,10 +53,10 @@ const HAND_CHANGES: readonly PriceChange[] = [
   { provider: 'xai', model: 'grok-4.7', field: 'input', from: null, to: 2, changedOn: '2026-09-23', source: 'https://docs.x.ai/developers/grok-4-7', table: 'types.ts CHAT_MODELS', note: 'Rate corroborated by sources citing xAI\'s model page.' },
   { provider: 'xai', model: 'grok-4.7', field: 'output', from: null, to: 6, changedOn: '2026-09-23', source: 'https://docs.x.ai/developers/grok-4-7', table: 'types.ts CHAT_MODELS' },
   // ── v6.6.6.6 Gate E — owner-frozen plan inputs (verified 2026-09-23) ─────
-  { provider: 'anthropic', model: 'claude-opus-5-5', field: 'input', from: null, to: 8, changedOn: '2026-09-23', source: 'https://platform.claude.com/docs/en/build-with-claude/fast-mode', table: 'exactModelContracts.ts fastMode', note: 'Fast Mode input (was Unknown). speed:"fast" + beta fast-mode-2026-02-01; cache/residency modifiers stack.' },
-  { provider: 'anthropic', model: 'claude-opus-5-5', field: 'output', from: null, to: 40, changedOn: '2026-09-23', source: 'https://platform.claude.com/docs/en/build-with-claude/fast-mode', table: 'exactModelContracts.ts fastMode', note: 'Fast Mode output (was Unknown).' },
-  { provider: 'xai', model: 'grok-4.7', field: 'output', from: 6, to: 12, changedOn: '2026-09-23', source: 'https://docs.x.ai/developers/models/grok-4.7', table: 'costs.ts xaiLongPromptMultiplier (>200K)', note: 'Long-context OUTPUT was billed at the standard $6; now $12 above 200K input tokens.' },
-  { provider: 'xai', model: 'grok-4.7', field: 'cached-input', from: 0.5, to: 1, changedOn: '2026-09-23', source: 'https://docs.x.ai/developers/models/grok-4.7', table: 'exactModelContracts.ts longContext', note: 'Long-context (>200K) cached input.' },
+  { provider: 'anthropic', model: 'claude-opus-5-5', field: 'input', from: null, to: 8, changedOn: '2026-09-23', mode: 'fast', source: 'https://platform.claude.com/docs/en/build-with-claude/fast-mode', table: 'exactModelContracts.ts fastMode', note: 'Fast Mode input (was Unknown). speed:"fast" + beta fast-mode-2026-02-01; cache/residency modifiers stack.' },
+  { provider: 'anthropic', model: 'claude-opus-5-5', field: 'output', from: null, to: 40, changedOn: '2026-09-23', mode: 'fast', source: 'https://platform.claude.com/docs/en/build-with-claude/fast-mode', table: 'exactModelContracts.ts fastMode', note: 'Fast Mode output (was Unknown).' },
+  { provider: 'xai', model: 'grok-4.7', field: 'output', from: 6, to: 12, changedOn: '2026-09-23', mode: 'long-context', source: 'https://docs.x.ai/developers/models/grok-4.7', table: 'costs.ts xaiLongPromptMultiplier (>200K)', note: 'Long-context OUTPUT was billed at the standard $6; now $12 above 200K input tokens.' },
+  { provider: 'xai', model: 'grok-4.7', field: 'cached-input', from: 0.5, to: 1, changedOn: '2026-09-23', mode: 'long-context', source: 'https://docs.x.ai/developers/models/grok-4.7', table: 'exactModelContracts.ts longContext', note: 'Long-context (>200K) cached input.' },
   /* v6.7 — Claude Sonnet 5.5 (released 2026-09-28): absent (Unknown) before; rates from the provider's own page, 2026-09-29. */
   { provider: 'anthropic', model: 'claude-sonnet-5-5', field: 'input', from: null, to: 2, changedOn: '2026-09-29', source: 'https://platform.claude.com/docs/en/models/sonnet-5-5/overview', table: 'anthropic.ts CLAUDE_PRICING', note: 'Was Unknown. $2 / MTok input; 5-min cache write $2.50, 1-hour $4, cache read $0.20; Batch 50%.' },
   { provider: 'anthropic', model: 'claude-sonnet-5-5', field: 'output', from: null, to: 10, changedOn: '2026-09-29', source: 'https://platform.claude.com/docs/en/models/sonnet-5-5/overview', table: 'anthropic.ts CLAUDE_PRICING', note: 'Was Unknown. $10 / MTok output; 1M context at standard rates.' },
@@ -108,8 +113,10 @@ function recordRows(): PriceChange[] {
 }
 export const PRICE_CHANGES: readonly PriceChange[] = [...HAND_CHANGES, ...recordRows()];
 
+/** Gate P: a row of the model's ordinary rate (not a Fast, long-context or batch row). */
+export const isStandardRow = (c: PriceChange): boolean => !c.mode || c.mode === 'standard';
 export function rateAsOf(provider: string, model: string, field: PriceChange['field'], currentRate: number | null, at: string): number | null {
-  const later = PRICE_CHANGES.filter(c => c.provider === provider && c.model === model && c.field === field && c.changedOn > at)
+  const later = PRICE_CHANGES.filter(c => isStandardRow(c) && c.provider === provider && c.model === model && c.field === field && c.changedOn > at)
     .sort((a, b) => a.changedOn.localeCompare(b.changedOn));
   return later.length ? later[0].from : currentRate;
 }

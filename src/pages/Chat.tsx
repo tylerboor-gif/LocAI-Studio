@@ -1,4 +1,5 @@
 import {useResearchComposer} from '../hooks/useResearchComposer';
+import { derivedUsd, DERIVED_TITLE } from '../utils/costBasis';
 import {ResearchTargetPill} from '../components/ResearchTargetPill';
 import type {QualificationInsertion} from '../components/QualificationDraftPanel';
 import {getRequestTrace} from '../utils/requestTrace';
@@ -2063,7 +2064,7 @@ interface PendingBatch {
                       ? 'usage not returned'
                       : `${msg.inputTokens?.toLocaleString()} in · ${msg.outputTokens?.toLocaleString()} out`}
                     {msg.elapsedMs ? ` · ${(msg.elapsedMs / 1000).toFixed(1)}s` : ''}
-                    {!msg.usageMissing && msg.cost !== undefined && ` · ${msg.costEstimated ? 'est. ' : ''}$${msg.cost.toFixed(5)}`}
+                    {!msg.usageMissing && msg.cost !== undefined && <span title={msg.costEstimated ? undefined : DERIVED_TITLE}>{` · ${msg.costEstimated ? `est. $${msg.cost.toFixed(5)}` : derivedUsd(`$${msg.cost.toFixed(5)}`)}`}</span>}
                   </div>
                 )}
                 {!!msg.timestamp && (

@@ -1,4 +1,5 @@
 import {useResearchComposer} from '../hooks/useResearchComposer';
+import { derivedUsd, DERIVED_TITLE } from '../utils/costBasis';
 import {ResearchTargetPill} from './ResearchTargetPill';
 import type {QualificationInsertion} from "./QualificationDraftPanel";
 import { LabDraftNotice } from './LabDraftNotice';
@@ -1275,7 +1276,7 @@ export function ProjectWorkspace({ provider, accent, models, onSend, onRunAppToo
                 <div style={{ fontSize: 10, color: 'var(--text-dimmer)', marginTop: 7, fontFamily: 'var(--font-mono)' }}>
                   {m.inputTokens != null && `${m.inputTokens.toLocaleString()} in · ${(m.outputTokens ?? 0).toLocaleString()} out`}
                   {m.elapsedMs != null && `${m.inputTokens != null ? ' · ' : ''}${(m.elapsedMs / 1000).toFixed(1)}s`}
-                  {m.cost != null && m.cost > 0 && ` · $${m.cost.toFixed(5)}`}
+                  {m.cost != null && m.cost > 0 && <span title={DERIVED_TITLE}>{` · ${derivedUsd(`$${m.cost.toFixed(5)}`)}`}</span>}
                 </div>
               )}
               {/* v5.2.6.1 — structured rows for what actually ran this turn.

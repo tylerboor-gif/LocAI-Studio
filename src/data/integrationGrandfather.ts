@@ -8,7 +8,7 @@
 import type { IntegrationGap } from '../utils/modelIntegration';
 
 export const INTEGRATION_GRANDFATHER: Readonly<Record<string, readonly IntegrationGap[]>> = {
-  'xai:grok-4.7': ['control-on-fallthrough:temperature', 'price-restated-mismatch:cached-input', 'price-restated-mismatch:output', 'no-request-shape-test'],
+  'xai:grok-4.7': ['control-on-fallthrough:temperature', 'no-request-shape-test'],
   'xai:grok-4.6': ['no-exact-contract', 'control-on-family-rule:temperature', 'no-price-log-row', 'no-request-shape-test'],
   'xai:grok-4.5': ['no-exact-contract', 'control-on-family-rule:temperature', 'no-price-log-row', 'no-request-shape-test'],
   'xai:grok-4.3': ['no-exact-contract', 'control-on-family-rule:temperature', 'no-price-log-row', 'no-request-shape-test'],
@@ -34,7 +34,7 @@ export const INTEGRATION_GRANDFATHER: Readonly<Record<string, readonly Integrati
   'gemini:gemini-flash-latest': ['no-exact-contract', 'price-unresolved', 'no-price-log-row', 'no-request-shape-test'],
   'gemini:gemini-flash-lite-latest': ['no-exact-contract', 'price-unresolved', 'no-price-log-row', 'no-request-shape-test'],
   'anthropic:claude-opus-4-8': ['no-exact-contract', 'control-on-family-rule:effort', 'control-on-family-rule:thinking', 'no-price-log-row', 'no-request-shape-test'],
-  'anthropic:claude-opus-5-5': ['price-restated-mismatch:input', 'price-restated-mismatch:output', 'no-request-shape-test'],
+  'anthropic:claude-opus-5-5': ['no-request-shape-test'],
   'anthropic:claude-opus-5': ['no-exact-contract', 'control-on-family-rule:effort', 'no-price-log-row', 'no-request-shape-test'],
   'anthropic:claude-sonnet-5-5': ['control-on-fallthrough:temperature', 'no-request-shape-test'],
   'anthropic:claude-sonnet-5': ['no-exact-contract', 'control-on-family-rule:effort', 'no-price-log-row', 'no-request-shape-test'],

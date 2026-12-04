@@ -4,6 +4,7 @@
 // the chat workspace rather than replacing it, and reads the same durable state
 // the rest of the surface writes: sources, knowledge, artifacts, runs, spend.
 
+import { derivedUsd, DERIVED_TITLE } from '../utils/costBasis';
 import { useEffect, useMemo, useState } from 'react';
 import { loadProjects, type ChatProject } from '../utils/projectChat';
 import {
@@ -37,7 +38,7 @@ export function ProjectSpendChip({ breakdown, open, onToggle, accentFor }: {
     <span className="pw-spend">
       <button type="button" className="pw-spend-chip" aria-expanded={open} onClick={onToggle}
         title="Lifetime spend of this Project across every model. Changing who answers does not reset it.">
-        Project {money(breakdown.total)}
+        Project <span title={DERIVED_TITLE}>{derivedUsd(money(breakdown.total))}</span>
       </button>
       {open && (
         <div className="pw-pop pw-spend-pop" role="dialog" aria-label="Project spend">

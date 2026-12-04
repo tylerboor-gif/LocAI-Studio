@@ -1,4 +1,5 @@
 import {CapabilityLens} from './CapabilityLens';
+import { DERIVED_WORDS, DERIVED_TITLE } from '../utils/costBasis';
 import { RoleIconPicker, sanitizeRoleIcon } from './RoleIconPicker';
 import { recommendationBasis } from '../utils/roleProvenance';
 import { benchmarkById } from '../data/benchmarks';
@@ -251,7 +252,7 @@ export function HubAccountPage({ active = true, settingsRailEl, connections, cat
       <div className="hub-cards">
         <div className="hub-cardstat"><div className="v">{connections.filter(c => c.connected).length} / {connections.length}</div><div className="l">providers connected</div></div>
         <div className="hub-cardstat"><div className="v">{rows.length}</div><div className="l">known models</div></div>
-        <div className="hub-cardstat"><div className="v">{jobs.length} · {fmtUsd(total)}</div><div className="l">jobs · crew spend</div></div>
+        <div className="hub-cardstat"><div className="v">{jobs.length} · {fmtUsd(total)}</div><div className="l" title={DERIVED_TITLE}>jobs · crew spend, {DERIVED_WORDS}</div></div>
         <div className="hub-cardstat" title={repo?.ok ? repo.root : repo?.error}><div className="v" style={{ fontSize: 14 }}>{repo === null ? '…' : repo.ok ? 'connected' : 'not running'}</div><div className="l">dev launcher</div></div>
       </div>
       <section className="hub-fine" aria-label="Provider ops">{connections.map(c => { const snap = providerOpsSnapshot(c); return <div key={c.id}>{c.name}: {snap.health}{snap.region ? ` · ${snap.region}` : ''}{snap.workspace ? ` · ${snap.workspace}` : ''}</div>; })}</section>

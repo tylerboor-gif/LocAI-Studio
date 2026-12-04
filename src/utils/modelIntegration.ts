@@ -25,7 +25,7 @@ import { exactContractFor, EXACT_MODEL_CONTRACTS } from '../data/exactModelContr
 import { geminiExact, GEMINI_EXACT_CONTRACTS } from '../data/geminiArgonContract';
 import { pricingAuthorityFor } from './modelDiscovery';
 import { modelSelectable, type ModelSurface } from './hubRoster';
-import { PRICE_CHANGES, type PriceChange } from '../data/priceChangeLog';
+import { PRICE_CHANGES, isStandardRow, type PriceChange } from '../data/priceChangeLog';
 import { publishedTextPrices } from './pricingProvenance';
 import { profileFor } from './modelProfile';
 import { reasoningWithinCap } from './modelContract';
@@ -105,7 +105,9 @@ export function integrationReport(provider: Provider, id: string, now = Date.now
   const bases: Array<[Control, string | undefined]> = [['temperature', temperatureFor(provider, id).basis], ['effort', effortFor(provider, id).basis], ['thinking', thinkingFor(provider, id).basis]];
   for (const [control, basis] of bases) if (basis === 'family-rule' || basis === 'fallthrough') gaps.push(`control-on-${basis}:${control}`);
   if (!pricingAuthorityFor(provider, id).resolved) gaps.push('price-unresolved');
-  const rows = PRICE_CHANGES.filter(c => c.provider === LOG_PROVIDER(provider) && c.model === id);
+  /* v6.8.8.5 session 4 (Gate P): the table's rate is compared with the log's STANDARD rows; a Fast, long-context or batch row is
+     its own mode, not a restatement of the standard rate. */
+  const rows = PRICE_CHANGES.filter(c => isStandardRow(c) && c.provider === LOG_PROVIDER(provider) && c.model === id);
   if (!rows.length) gaps.push('no-price-log-row');
   else {
     const table = publishedTextPrices([{ provider: LOG_PROVIDER(provider) as never, model: id }], now)[0];

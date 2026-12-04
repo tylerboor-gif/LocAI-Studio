@@ -1,4 +1,5 @@
 import {useEffect,useMemo,useState,useSyncExternalStore} from 'react';
+import { basisWords } from '../utils/costBasis';
 import {useJobs,ensureJobsLoaded,type HubJob} from '../utils/hub';
 import {fmtUsd} from '../utils/hubCost';
 import {jobSpendTruth} from '../utils/hubSpendTruth';
@@ -53,5 +54,7 @@ function LessonsLearned({ executions, onView, ownerFeedback = [] }: { ownerFeedb
 
 export function jobsSummary(jobs: HubJob[]): string {
   const known=jobs.reduce((s,j)=>s+j.totalUsd,0),unresolved=jobs.some(j=>jobSpendTruth(j).unresolved);
-  return `${jobs.length} job${jobs.length===1?'':'s'}, ${unresolved?(known>0?'≥ '+fmtUsd(known)+' known · total unresolved':'Unknown · total unresolved'):fmtUsd(known)}`;
+  /* v6.8.8.5 session 4 (Gate P): the total says its basis (costBasis.ts). */
+  const basis=basisWords(jobs.map(j=>jobSpendTruth(j).kind).filter(k=>k!=='not-started'));
+  return `${jobs.length} job${jobs.length===1?'':'s'}, ${unresolved?(known>0?'≥ '+fmtUsd(known)+' known · total unresolved':'Unknown · total unresolved'):fmtUsd(known)}${known>0?` · ${basis}`:''}`;
 }

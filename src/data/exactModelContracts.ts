@@ -168,7 +168,11 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
       fastMode: { status: 'priced', input: 8, output: 40, access: 'research-preview',
         request: { body: { speed: 'fast' }, betaHeader: 'fast-mode-2026-02-01' },
         stacksWith: ['prompt-cache', 'data-residency'] },
-      combinations: { fastBatch: 'not-documented', fastLongContext: 'not-documented' } },
+      /* v6.8.8.5 session 4 (Gate P): Anthropic's fast-mode page (platform.claude.com/docs/en/build-with-claude/fast-mode,
+         read 12-03; not checked by the planner): "Fast mode is not available with the Batch API", and fast mode "applies
+         across the full context window, including requests over 200k input tokens" (Opus 5.5 has no separate long-context
+         tier: the full 1M window is at standard pricing). Both were not-documented. */
+      combinations: { fastBatch: 'unsupported', fastLongContext: 'supported' } },
     restrictions: [
       'Adaptive thinking is always on; thinking cannot be disabled.',
       'Forced tool use (tool_choice any/tool) returns an error.',
@@ -285,13 +289,15 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
     thinking: 'reasoning-effort', efforts: ['low', 'medium', 'high', 'xhigh'], defaultEffort: 'high',
     params: { temperature: 'unknown' }, functionCalling: 'supported', structuredOutput: 'supported', hostedTools: ['webSearch', 'xSearch', 'imageGeneration', 'codeInterpreter', 'attachmentSearch', 'fileSearch', 'mcp'],
     pricing: { input: 2, output: 6, cachedInput: 0.50, longContext: { aboveInputTokens: 200_000, input: 4, output: 12, cachedInput: 1.00 },
-      batch: { status: 'unknown', reason: 'xAI publishes no batch rate for Grok 4.7.' },
+      /* v6.8.8.5 session 4 (Gate P, Q17): xAI's model page (read 2026-12-04) says Batch API supported, batchDiscountPercent 20; the page does not say it applies to cached input, so cached input keeps its full rate (an over-estimate, never under). */
+      batch: { status: 'priced', multiplier: 0.8, appliesTo: ['input', 'output'] },
       fastMode: { status: 'unsupported', reason: 'Grok 4.7 Fast is documented for Cursor and Grok Build only, not as a public API model.' },
       combinations: { fastBatch: 'unsupported', fastLongContext: 'unsupported' } },
     restrictions: ['US regional endpoint is priced at a 10% premium.', 'Long-context rate applies to the whole request above 200K input tokens.'],
-    sources: ['https://docs.x.ai/developers/grok-4-7', 'https://docs.x.ai/developers/models/grok-4.7'],
-    verifiedOn: '2026-09-23',
-    unknowns: ['Whether a caller temperature is accepted', 'Batch rate (not published)'],
+    sources: ['https://docs.x.ai/developers/grok-4-7', 'https://docs.x.ai/developers/models/grok-4.7', 'https://docs.grok.com/docs/models/grok-4.7'],
+    /* Re-read 2026-12-04 (docs.x.ai now redirects to docs.grok.com): $2 / $0.50 cached / $6; above 200K input $4 / $1 / $12. */
+    verifiedOn: '2026-12-04',
+    unknowns: ['Whether a caller temperature is accepted'],
   },
 ];
 
