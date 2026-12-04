@@ -80,6 +80,19 @@ proves({ claim: undefined as never, id: 'v6885.s5.x4.carry_estimate_follows_the_
   assert.ok(d.usd! > c.usd!, `a Lead on Opus 5.5 plans for more ($${d.usd}) than one on Flash ($${c.usd}): the figure is priced on the crew, not a constant`);
 });
 
+proves({ claim: undefined as never, id: 'v6885.s5.x4.carry_estimate_refuses_a_job_that_cannot_be_carried_and_never_throws', evidence: E, sourceRef: 'hubCommands.carryEstimate ← hubCarryOnto.carryOffer' }, () => {
+  const plain = newJob('Plain job', '', 'x', { output: 'job' } as never); plain.id = 'job_plain_carry';
+  const noChange = pr122(); noChange.id = 'job_nochange_carry'; noChange.codeJob = { ...noChange.codeJob!, change: undefined } as never;
+  setJobs([plain, noChange]);
+  const commands = hubCommands(heldEngine().deps);
+  for (const id of [plain.id, noChange.id]) {
+    let r: ReturnType<typeof commands.carryEstimate> | undefined;
+    assert.doesNotThrow(() => { r = commands.carryEstimate(id); }, `${id}: a job that cannot be carried is refused, not thrown at`);
+    assert.equal(r!.ok, false, id); assert.ok((r!.reason ?? '').length > 0, `${id}: it says why`);
+    assert.equal(r!.usd, undefined, `${id}: and gives no figure`);
+  }
+});
+
 await provesAsync({ claim: undefined as never, id: 'v6885.s5.x4.asking_for_the_figure_spends_and_starts_nothing', evidence: E, sourceRef: 'hubCommands.carryEstimate (a read)' }, async () => {
   const old = pr122(); setJobs([old]);
   const before = { jobs: getJobs().length, ledger: getLedger().length, fetches: fetchCalls, launcher: launcherActions.length, log: getJobs()[0].log.length };

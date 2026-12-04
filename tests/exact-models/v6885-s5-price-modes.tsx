@@ -61,6 +61,20 @@ proves({ claim, id: ID('modes_are_optional_never_in_the_packet_and_never_block_r
   assert.deepEqual(Object.keys(packetFor('gemini', m.model)!.facts).filter(f => !(PACKET_FIELDS as readonly string[]).includes(f)).sort(), ['pricing.batch', 'pricing.fast']);
 });
 
+proves({ claim, id: ID('an_optional_mode_entered_as_unknown_never_holds_a_packet_back_from_researched'), evidence: 'production-behavior', sourceRef: 'modelDiscovery.updatePacketFact (state over PACKET_FIELDS only)' }, () => {
+  reset();
+  const packet = learnAndIntegrate({ provider: 'openai', model: 'gpt-6.9-fixture-researched', firstSeenAt: 1 } as never, 1796328000000);
+  /* the mode is entered first, as "looked, none stated", before any required field is known */
+  updatePacketFact(packet.id, 'pricing.batch', { value: null, status: 'unknown', source: 'looked, none stated, 4 Dec' } as never);
+  updatePacketFact(packet.id, 'pricing.cacheWrite', { value: null, status: 'unknown', source: 'looked, none stated, 4 Dec' } as never);
+  assert.notEqual(packetFor('openai', 'gpt-6.9-fixture-researched')!.state, 'researched', 'nothing required is known yet');
+  const fields = [...PACKET_FIELDS];
+  for (const f of fields.slice(0, -1)) updatePacketFact(packet.id, f, { value: 1, status: 'known', by: 'ty', source: 's' } as never);
+  assert.notEqual(packetFor('openai', 'gpt-6.9-fixture-researched')!.state, 'researched', 'one required field is still missing');
+  updatePacketFact(packet.id, fields[fields.length - 1], { value: 1, status: 'known', by: 'ty', source: 's' } as never);
+  assert.equal(packetFor('openai', 'gpt-6.9-fixture-researched')!.state, 'researched', 'all 18 packet fields known: researched, with optional modes still unknown');
+});
+
 proves({ claim, id: ID('a_mode_entered_by_hand_shows_with_its_source_and_goes_into_the_brief'), evidence: 'production-behavior', sourceRef: 'modelIntake.parameterRows / parameterLines / integrationBrief ← updatePacketFact' }, () => {
   reset();
   const packet = learnAndIntegrate({ provider: 'openai', model: MADE_UP.model, firstSeenAt: 1 } as never, 1796328000000);
