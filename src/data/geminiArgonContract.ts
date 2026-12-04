@@ -9,7 +9,11 @@
  */
 /** A record's text price: dated periods per 1M tokens, as the price table holds them (geminiPricing GeminiTextPricing). */
 export interface GeminiRecordPrice {
-  periods: Array<{ from?: string; until?: string; rates: { input: number; output: number; cache: number; storagePerMTokHour: number; audioInput?: number; cacheAudio?: number } }>;
+  /* Gate N: `cache` and `storagePerMTokHour` ABSENT = not published (Unknown), never filled from a neighbour (the Hub's rule
+     for gemini-4-neon, job_mx7mlc44_6mv6). */
+  periods: Array<{ from?: string; until?: string; rates: { input: number; output: number; cache?: number; storagePerMTokHour?: number; audioInput?: number; cacheAudio?: number } }>;
+  /** Gate N: the date the price itself was read, when it differs from the record's `verifiedOn` (the price is Unknown before it). */
+  verifiedOn?: string;
   grounding?: { freePromptsPerMonth: number; per1kQueriesUsd: number; sharedAcross: string };
   longContext?: { aboveInputTokens: number; rates: { input: number; output: number; cache: number; audioInput?: number; cacheAudio?: number } };
   /** The page the rates were read from. */
@@ -48,6 +52,13 @@ export interface GeminiExactContract {
   pricing?: GeminiRecordPrice;
   /** Gate M: the roster line, written once (the picker text is built from it and the facts above). */
   positioning?: string; badge?: string;
+  /** Gate N: the roster line as the record's author wrote it, when it is not built from the facts (geminiRosterLine). */
+  rosterLine?: string;
+  /** Gate N: what the profile says beyond the derived core: its own positioning sentence, and tools its sources do not state
+   *  (Unknown, never taken from the record's needs list). */
+  profile?: { positioning?: string; unknownTools?: ReadonlyArray<'streaming' | 'contextCache'> };
+  /** Gate N: why no sampling parameter is sent, as the record's sources say it (else the family's sentence). */
+  sampling?: string;
   /** Gate M: the test that sends this id through its real request builder (the request-shape test registry reads it). */
   requestShapeTest?: string;
 }
@@ -92,6 +103,47 @@ export const GEMINI_HYDROGEN: GeminiExactContract = {
   positioning: 'Reasoning',
   requestShapeTest: 'tests/provider-wire/v6872-gemini-carbon-hydrogen.ts',
 };
+/* Gemini 4 Neon — facts only from the owner's brief wire-in-gemini-4-neon.md (gathered 2026-12-02/03); nothing is taken from
+ * Argon, Carbon or Hydrogen. Id: listed by Google 2026-12-03. Context 1,048,576 in: reported by Google 2026-12-03. Output
+ * 65,536, thinking always on, levels low/medium/high/xhigh, default high, built-in tools (code execution, file search, URL
+ * context, computer use, Google Search and Google Maps grounding): Google's guide, 2026-12-03. Function calling and structured
+ * output: apidog.com, 2026-12-03. Temperature (ignored in range, 400 out of range): apidog.com, read 2026-12-02. Price: vercel.com
+ * AI Gateway, 2026-12-02 (in geminiPricing). Input/output kinds, how it can be called, tier, cached-input and tool prices and
+ * retirement date were looked for on 2026-12-02 and not found: recorded as unknowns, never filled from a neighbour. */
+export const GEMINI_NEON_SOURCE_DATES: Readonly<Record<string, string>> = {
+  'https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/guides/gemini-4-neon': '2026-12-03',
+  'https://apidog.com/blog/gemini-4-neon-thinking-levels/': '2026-12-03',
+  'https://vercel.com/ai-gateway/models/google/gemini-4-neon': '2026-12-02',
+};
+export const GEMINI_NEON: GeminiExactContract = {
+  id: 'gemini-4-neon', label: 'Gemini 4 Neon', verifiedOn: '2026-12-03',
+  contextWindow: 1_048_576, synchronousOutput: 65_536,
+  thinkingLevels: ['low', 'medium', 'high', 'xhigh'], defaultThinking: 'high',
+  // Tier is not in the facts: treated as paid-only (a free key is refused) until Google's page says otherwise.
+  apiVersion: 'v1beta', tier: 'paid', cache: 'implicit-only',
+  sources: Object.keys(GEMINI_NEON_SOURCE_DATES),
+  // Input kinds are unknown (not found 2026-12-02): text only, no image/audio/video/document input claimed.
+  supportedNeeds: [...CORE_NEEDS, ...GEMINI4_TOOL_NEEDS, 'structured-output', 'computer-use'], tools: ARGON_TOOLS,
+  limits: 'Context 1,048,576 tokens in; longest reply 65,536 tokens (generation_config.max_output_tokens). Thinking always on: thinking_level low, medium, high (default) or xhigh; never thinking_budget or MINIMAL. Temperature: in-range values are ignored, out-of-range ones are rejected with a 400, so LocAI sends none.',
+  entitlement: 'Tier not stated in the facts; LocAI requires a paid Gemini API key. Catalog visibility is not entitlement.',
+  unknowns: ['Input kinds (not found 2026-12-02)', 'Output kinds (not found 2026-12-02)', 'How it can be called (not found 2026-12-02)', 'Free or paid tier', 'Cached input price (not found 2026-12-02)', 'Tool prices, incl. Search and Maps grounding (not found 2026-12-02)', 'Retirement date (not found 2026-12-02)', 'xhigh and tools confirmed by a live call'],
+  /* Gate N (merge of job_mx7mlc44_6mv6): the rows the Hub wrote by hand in geminiPricing.ts, gemini.ts, geminiProfiles.ts,
+     modelCapabilities.ts and modelIntegration.ts, moved here unchanged; those files derive them from this record since Gate M. */
+  /* wire-in-gemini-4-neon.md: $3 in / $15 out per 1M tokens, read from Vercel AI Gateway on 2026-12-02. Cached-input, cache
+     storage, cache mode, long-context tier and Search/Maps grounding charges were not found: those fields are ABSENT
+     (Unknown), not copied from Argon/Carbon/Hydrogen. Matching rows: priceChangeLog.ts. */
+  pricing: { source: 'https://vercel.com/ai-gateway/models/google/gemini-4-neon', verifiedOn: '2026-12-02', periods: [{ rates: { input: 3, output: 15 } }] },
+  positioning: 'Reasoning', badge: 'PAID',
+  rosterLine: 'Reasoning · thinking always on: Low/Medium/High/xhigh (High default) · context 1,048,576 · output ≤65,536 · no temperature',
+  /* Only wire-in-gemini-4-neon.md: function calling and structured output (apidog.com, 2026-12-03) and Google Search grounding
+     among its built-in tools (Google's guide, 2026-12-03) are stated. Input kinds, streaming and caching were not found:
+     Unknown, never taken from a neighbour. */
+  profile: { positioning: 'Thinking model with built-in tools, text output (wire-in-gemini-4-neon.md).', unknownTools: ['streaming', 'contextCache'] },
+  /* apidog.com/blog/gemini-4-neon-thinking-levels (read 2026-12-02): in-range values are ignored and out-of-range ones are
+     rejected with a 400. Sending one can only fail or do nothing, so none is sent. */
+  sampling: 'Gemini 4 Neon ignores an in-range temperature and rejects an out-of-range one with a 400, so LocAI sends none. Use thinking (low, medium, high, xhigh) instead.',
+  requestShapeTest: 'tests/provider-wire/v6886-gemini-neon.ts',
+};
 /** Every Gemini model with an exact contract. Argon keeps its original constant (its tools are qualified). */
 export const GEMINI_EXACT_CONTRACTS: readonly GeminiExactContract[] = [
   { ...GEMINI_ARGON, thinkingLevels: GEMINI_ARGON.thinkingLevels, supportedNeeds: GEMINI_ARGON.supportedNeeds, tools: ARGON_TOOLS, unknowns: [],
@@ -100,13 +152,14 @@ export const GEMINI_EXACT_CONTRACTS: readonly GeminiExactContract[] = [
       { from: '2026-12-01', rates: { input: 4, output: 20, cache: 0.20, storagePerMTokHour: 0 } },
     ] },
     positioning: 'Frontier reasoning', badge: 'PAID', requestShapeTest: 'tests/provider-wire/gemini-argon-contract.ts' },
-  GEMINI_CARBON, GEMINI_HYDROGEN,
+  GEMINI_CARBON, GEMINI_HYDROGEN, GEMINI_NEON,
 ];
 export const geminiExact = (model: string | undefined): GeminiExactContract | undefined => GEMINI_EXACT_CONTRACTS.find(c => c.id === model);
 
 /** Gate M: the picker line for a record, from its facts (was hand-written in gemini.ts, and went stale: Carbon and Hydrogen
  *  read "tools not offered yet" after their tools were offered, and Hydrogen "Low/Medium/High" without its xhigh). */
 export function geminiRosterLine(c: GeminiExactContract): string {
+  if (c.rosterLine) return c.rosterLine;
   const cap = (l: string) => l === 'xhigh' ? 'XHigh' : l.charAt(0).toUpperCase() + l.slice(1);
   const tier = c.tier === 'paid' ? 'Paid API only' : 'free and paid API tiers (free tier: Google may use your content)';
   const tools = c.tools.includes('functions') ? 'functions and Google tools' : c.tools.length ? 'Google tools' : 'no tools';

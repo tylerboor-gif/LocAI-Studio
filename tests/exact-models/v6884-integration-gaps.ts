@@ -108,6 +108,15 @@ proves({ claim: 'v6884.gate_d', id: 'v6884.d1.the_two_finished_models_have_zero_
   assert.equal(INTEGRATION_GRANDFATHER['openai:gpt-6.1-terra'], undefined);
 });
 
+proves({ claim: 'v6884.gate_d', id: 'v6884.d1.gemini_4_neon_has_zero_gaps', evidence: 'production-behavior', sourceRef: 'integrationGaps for gemini-4-neon on and after its price date (Vercel AI Gateway, 2026-12-02)' }, () => {
+  const NEON = 'gemini-4-neon', NEON_NOW = Date.parse('2026-12-03T12:00:00Z');
+  assert.deepEqual(integrationGaps('gemini', NEON, NEON_NOW), [], 'Neon: zero integration gaps');
+  assert.equal(INTEGRATION_GRANDFATHER[`gemini:${NEON}`], undefined, 'Neon is not grandfathered');
+  assert.equal(provenByTests('gemini', NEON), true, 'Neon is proven by a registered request-shape test');
+  assert.equal(requestShapeTestFor('gemini', NEON)?.file, 'tests/provider-wire/v6886-gemini-neon.ts');
+  assert.ok(roster.some(r => r.provider === 'gemini' && r.model === NEON), 'Neon is on the Hub roster');
+});
+
 proves({ claim: 'v6884.gate_d', id: 'v6884.d1.compare_is_a_chat_surface', evidence: 'production-behavior', sourceRef: 'modelIntegration.CHAT_SURFACES' }, () => {
   assert.deepEqual([...CHAT_SURFACES], ['interact', 'projects', 'roundtable', 'hub', 'squad', 'compare']);
 });

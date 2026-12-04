@@ -29,10 +29,10 @@ const exactCore = (c: GeminiExactContract): ModelProfile => ({
   output: textOnlyOutput,
   /* The record's tools are the ones LocAI sends this id: one it leaves out is not offered, said as no (the integration report
      reads the record the same way). */
-  tools: { functionCalling: c.tools.includes('functions'), structuredOutput: c.supportedNeeds.includes('structured-output') ? true : 'unknown', streaming: true, contextCache: false, hostedWebSearch: c.tools.includes('googleSearch') },
+  tools: { functionCalling: c.tools.includes('functions'), structuredOutput: c.supportedNeeds.includes('structured-output') ? true : 'unknown', streaming: c.profile?.unknownTools?.includes('streaming') ? 'unknown' : true, contextCache: c.profile?.unknownTools?.includes('contextCache') ? 'unknown' : false, hostedWebSearch: c.tools.includes('googleSearch') },
   limits: { contextWindow: c.contextWindow, maxOutput: c.synchronousOutput },
   get pricing() { return priceOf(c.id); },
-  providerPositioning: `${c.positioning ?? 'Gemini model'}, text output. ${c.tier === 'paid' ? 'Paid Gemini API only.' : 'Free and paid API tiers.'}`,
+  providerPositioning: c.profile?.positioning ?? `${c.positioning ?? 'Gemini model'}, text output. ${c.tier === 'paid' ? 'Paid Gemini API only.' : 'Free and paid API tiers.'}`,
   notes: [c.entitlement, c.limits, `Thinking ${c.thinkingLevels.join('/')}; ${c.defaultThinking} by default. Sampling controls are not sent.`],
 });
 

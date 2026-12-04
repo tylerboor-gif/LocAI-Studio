@@ -35,10 +35,11 @@ export interface GeminiTextRates {
   audioInput?: number;
   /** Output INCLUDING thinking tokens. */
   output: number;
-  cache: number;
+  /** Cached-input rate. ABSENT = not published in the model's sources (Unknown) — never filled from a neighbour (gemini-4-neon). */
+  cache?: number;
   cacheAudio?: number;
-  /** USD per 1M tokens per hour. */
-  storagePerMTokHour: number;
+  /** USD per 1M tokens per hour. ABSENT = not published (Unknown). */
+  storagePerMTokHour?: number;
 }
 export interface GeminiTextPricing {
   model: string;
@@ -51,6 +52,8 @@ export interface GeminiTextPricing {
   lifecycle: 'active' | 'deprecated';
   verifiedOn?: string;
   cacheMode?: 'implicit-only';
+  /** Where this row's rates were read, when it is not GEMINI_PRICING_SOURCE. */
+  source?: string;
 }
 
 const GROUNDING_3X = { freePromptsPerMonth: 5000, per1kQueriesUsd: 14, sharedAcross: 'Gemini 3.x' };
@@ -66,7 +69,11 @@ export const GEMINI_TEXT_PRICING: GeminiTextPricing[] = [
   /* v6.8.8.5 session 4 (Gate M): a Gemini model with a record (geminiArgonContract.ts) has its rows written there, once;
      they are read here unchanged. Argon, Carbon and Hydrogen moved with the same rates and dates. */
   ...GEMINI_EXACT_CONTRACTS.filter(c => c.pricing).map((c): GeminiTextPricing => ({
-    model: c.id, label: c.label, lifecycle: 'active', verifiedOn: c.verifiedOn, cacheMode: c.cache,
+    /* Gate N: the price's own date when the record has one; a cache mode only with a published cache rate; the source when
+       it is not Google's pricing page. */
+    model: c.id, label: c.label, lifecycle: 'active', verifiedOn: c.pricing!.verifiedOn ?? c.verifiedOn,
+    ...(c.pricing!.periods.some(x => x.rates.cache != null) ? { cacheMode: c.cache } : {}),
+    ...(c.pricing!.source !== GEMINI_PRICING_SOURCE ? { source: c.pricing!.source } : {}),
     ...(c.pricing!.grounding ? { grounding: c.pricing!.grounding } : {}), ...(c.pricing!.longContext ? { longContext: c.pricing!.longContext } : {}),
     periods: c.pricing!.periods.map(x => ({ ...x, rates: { ...x.rates } })),
   })),
