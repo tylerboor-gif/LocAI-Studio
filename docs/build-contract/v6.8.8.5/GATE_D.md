@@ -1,6 +1,6 @@
 # Gate D (session 4): discovery for every provider, quiet notices, Antigravity honestly offered
 
-Code: `5a7316f2`. Tests, rule-19 rewrites and one fix: `3abdab52` (an empty first list is no baseline). CI: result filled in when it ends. Nothing here was tried on Ty's Mac. Kickoff: [SESSION_4](SESSION_4.md). Previous gate report: [GATE_G](GATE_G.md).
+Code: `5a7316f2`. Tests, rule-19 rewrites and one fix: `3abdab52` (an empty first list is no baseline). CI: run 47393113667 green (161 files). Nothing here was tried on Ty's Mac. Kickoff: [SESSION_4](SESSION_4.md). Previous gate report: [GATE_G](GATE_G.md).
 
 ## What was asked
 
