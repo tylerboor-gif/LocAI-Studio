@@ -77,9 +77,9 @@ The draft's body listed every push as "WIP / INCOMPLETE; receipt Unknown", even 
 
 The H14 residual (an abort between push and CI read) is not fixed here; it is carried for CLOSEOUT.
 
-## Gate F2: bringing a job's change onto a moved target (design only)
+## Gate F2: bringing a job's change onto a moved target (design; built later in this session, see the end of this section)
 
-F1 opens the draft. It does not remove conflicts. The grant is bound to one base commit and fingerprint, every checkpoint is built from a scratch copy of that commit, and the job branch only moves by a non-forced update. So re-basing a job needs new grant terms and a second staging. Not built this session. Three designs:
+F1 opens the draft. It does not remove conflicts. The grant is bound to one base commit and fingerprint, every checkpoint is built from a scratch copy of that commit, and the job branch only moves by a non-forced update. So re-basing a job needs new grant terms and a second staging. This section was the design written in Gate T. Three designs:
 
 **A. Carry onto the new tip (default; size: one gate).** A continuation job. Stage a fresh copy at the target's tip. Apply the old job's diff there with a three-way merge. Conflicts become one writer task with both sides in its brief. A new grant (new base), CI, and a new draft that names the old one. The publisher is unchanged, because a new job means a new grant. About 300 lines in the page and the staging, and tests from #122's real shape (8 conflicting files).
 
@@ -87,7 +87,7 @@ F1 opens the draft. It does not remove conflicts. The grant is bound to one base
 
 **C. What we do today (no code).** The build seat merges the job branch by hand, as Gate N did. It costs a builder session and keeps the authorship visible. Stays as the fallback.
 
-Default: **A**, in .6. Ty rules whether F2 is .5 or .6. It is Q19 in [RESUME](../../../RESUME.md); silence means .6 with design A.
+Default was **A**, in .6. Ty answered Q19 on 12-04: design A is built in this session (.5). It is built as `src/utils/hubCarryOnto.ts`, with a "Carry onto the new tip" button on the job's thread. Commits `50d0caed` and `52846487`, CI run 47377976784 green.
 
 ## Tests
 
@@ -106,4 +106,4 @@ Gate T itself: paid $0, private-cloud calls 0. Ty has no step of his own for it.
 
 ## CI result
 
-CI result filled in when it ends.
+Run 47374459325: green. Nothing was verified on Ty's Mac.

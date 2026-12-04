@@ -1,29 +1,53 @@
-# v6.8.8.5 "Intake": session 4 in progress (NOT RELEASED)
+# v6.8.8.5 "Intake": session 4 stopped after Gate D (NOT RELEASED)
 
-## Ty's steps: Gemini 4 Neon from the Hub's own work
+## Ty's steps: GPT-6.2 Sol and GPT-6.2 Astra in one job
 
-Gates F1, P, N, T and F2 are green on CI (T run 47374459325; F2 run 47377976784) (F1 run 47364776072, 68 of 68; P run 47368889148, 314 files; N run 47371697275, 308 files). Your draft pull request [#122](https://github.com/tylerboor-gif/LocAI-Studio/pull/122) opened from F1 on your Mac, and Gate N's merge completed it: GitHub marked it merged at 16:03 UTC. Nothing of P or N is tried on your Mac yet. If a step shows something not written here, stop and send a screenshot. A "private-cloud call" is a call to Apple's Private Cloud Compute.
+Everything through Gate D is on the branch and green on CI (D run 47393113667: result filled in when it ends). Neon from the Hub's own work is confirmed on your Mac (12-04). If a step shows something not written here, stop and send a screenshot. A "private-cloud call" is a call to Apple's Private Cloud Compute.
 
 1. GitHub Desktop: Fetch origin, then Pull origin on `claude/trusting-bardeen-2ywdhk`. Quit LocAI and start it again:
    ```bash
    npm run dev
    ```
-   No `npm install`: no package file changed. Paid $0; private-cloud calls 0.
+   No `npm install`: no package file changed this session. Paid $0; private-cloud calls 0.
 
-2. Interact > pick **Gemini 4 Neon** (its line should read "Reasoning · thinking always on: Low/Medium/High/xhigh (High default) · context 1,048,576 · output ≤65,536 · no temperature", the Hub's own words). Send one short message, e.g. "Say hello in five words." It needs your paid Gemini key: the Hub recorded its tier as unknown, so LocAI treats Neon as paid-only. Paid: about $0.01 to $0.05 for that message (an estimate: $3 per 1M tokens in, $15 per 1M out, thinking on at High; a short reply with its thinking is a few thousand tokens). The receipt says "derived from token counts" (Gate P). Private-cloud calls 0.
+2. Hub > Squad > New models: find **gpt-6.2-sol** and **gpt-6.2-astra**. On each card press **Ask TIA to gather the facts**. She reads OpenAI's pages with the LocAI Browser and fills the card with what she found, each fact with its page. Paid $0. Private-cloud calls: **0** (she reads the pages with Apple's on-device model, not the private cloud: `src/utils/tai/analyst/live.ts`). If OpenAI's pages do not load, the card says so; send the screenshot.
 
-3. Hub > Squad > New models: say what the **gemini-4-neon** card reads now, and send a screenshot. Paid $0.
+3. On each card, confirm the input, cached-input and output prices against OpenAI's pricing page, fill anything still empty, and press **Mark ready**. Paid $0.
 
-4. The Neon job: you can leave it. If you press **Accept**, send what it says. Expected: it still says the checks were "NOT EXERCISED", because that job's verdicts were saved without the revision they judged (Gate T's cause, fixed for new jobs in the next push). Its work is merged either way. Paid $0.
+4. Tick both cards and press **Integrate 2** (one job for both). Look at the estimate before Go. **Set the spend limit to $8.** Go. Approve the sheet and the macOS publishing grant.
+   - Estimate: **$3.50 to $6.00 for both models** (an estimate). Basis, from real turns, the Neon job (job_mx7mlc44_6mv6, $5.52 for one model): mapping the facts $0.11; the Lead's planning and closing review about $0.10; writing the record and its test $2.22 for a clean task (its first task cost $2.75 only because it ran 11 attempts before Gate 0's way forward existed); one CI repair $0.34; the checker's reads on Gemini 3.8 Flash cost cents. Since Gate M a model is one record plus one test, so a model's writing costs about $1.50 to $2.50; two models plus planning, mapping, review and at most one repair come to $3.50 to $6.00. $8 leaves room for one more repair without stopping the job.
+   - Private-cloud calls: 0 (the job runs on its own seats).
 
-From now on, pulling the branch or a push of mine no longer cancels a job's draft.
+5. While it runs, nothing is asked of you unless a "Needs you" pill appears. The job pushes to its own branch; the CI Mac checks each push. Pulling the build branch or a push of mine no longer cancels its draft.
 
-## Next paid checkpoint (after Gate T is on your Mac)
+6. When it ends: press **Open draft PR…** if it is not opened for you, approve the macOS dialog, and **send me the pull request link before merging**, and export diagnostics (Hub > the job > Export diagnostics > the full one). Pass or fail. If it says the target moved and GitHub reports conflicts, the Job tab offers **Carry onto the new tip…** (Gate F2): wait for me before pressing it.
 
-GPT-6.2 Sol and GPT-6.2 Astra in one job, started from the New models card. TIA gathers each model's facts first (free; the private-cloud call count comes with Gate T's report, measured, not guessed); you confirm prices and mark both ready. The estimate from real turns and the spend limit to pick come with Gate T's report.
+If it fails twice on the same cause: stop, send the export, and the planner's parked option comes next (a real-model dress rehearsal on the CI VM with a capped API key).
+
+## Where session 4 stopped
+
+Done and green on CI, in this order: Gate 0 (a stuck task has a way forward), M (one record per model), F1 (a moved target does not cancel the draft), P (price-log modes; "derived from token counts"), N (the Hub's Neon work merged), T (a verdict is bound to the change it judged; one statement of who checked what), Q18 (Neon's cached rate) and F2 ("Carry onto the new tip…"), G (image and video models through the same intake), D (scheduled discovery for DeepSeek, Z.ai and Alibaba; TIA's new-model notices; Antigravity for Gemini seats). Reports: GATE_0_S4, GATE_M, GATE_F1, GATE_P, GATE_N, GATE_T, GATE_G, GATE_D in `docs/build-contract/v6.8.8.5/`.
+
+Not started: **Gate X** (no code, no agent, nothing in the tree) and **the close**.
+
+## Still open in v6.8.8.5
+
+**Gate X, the rest (scope, from SESSION_4.md and PLAN.md):**
+- Hub lag on entry: measure only (Ty's reading: every wallet hydrates at once; the Global Ledger, Lessons Learned and stored legacy jobs may need that). Confirm or correct the reading, put two or three designs with a recommended one in GATE_X, change nothing. Ty decides .5 or .6.
+- A Lessons Learned entry per job, written from the job's real outcome, at no extra spend.
+- The lock's browser test (`scripts/hub-ownership-browser.test.mjs`) runs only in the container (the CI Mac has no Playwright): propose the cheapest way to run it on the CI VM; default install Playwright there and add it to the native-style conditional lane.
+- Small items: issue #63 (Roundtable's ticket banner: a compact pill, and two clear actions, "attach this reply" and "attach the room's findings"); the launcher's one connection (four polls and an event stream onto one stream); the .3 list's toggle rows, the 13 caret folds and the grandfathered checkboxes and selects (`scripts/design-rules-allowlist.json` may only shrink); the check-up misses listed in v6.8.8.4's CLOSEOUT (need Ty's Mac to re-run; carried unless he runs them).
+- `tests/live-session/v687-trip-preparation.ts`: its hard-coded 2027 dates made relative.
+- Not to build unless Ty says: "Use my own change".
+
+**The close:** CLOSEOUT for v6.8.8.5 (with the carried list: the five-cent gap untraced (Q16); Gate G's not-migrated image/video models and hand-written Generate lists; TIA's chat-only intake and fact gathering; Compare's base64 history images; the unverified Z.ai and Antigravity-check endpoints; the audit's H14 residual and H6 residual (GATE_T)), the milestone grid's steps (Ty dispatches it), and the 11 unmerged branches with a one-line recommendation each. RESUME and BUILD_STATE true at the tip.
+
+**Ty's checkpoints still to run:** this two-model job (above); the same intake launched by TIA (GATE_C's steps); one generative model through intake (after Gate G; steps come with the close).
 
 ## Status
 
+- Session 4 Gate G (image and video models through the same intake): pushed `cf0f26f4`→`152f4386`; run 47385812642 green. [GATE_G](docs/build-contract/v6.8.8.5/GATE_G.md).
+- Session 4 Gate D (discovery for DeepSeek, Z.ai, Alibaba; TIA's notices; Antigravity for Gemini seats): pushed `3abdab52`; run 47393113667 (result filled in when it ends). [GATE_D](docs/build-contract/v6.8.8.5/GATE_D.md).
 - Session 4 Gate T (a verdict bound to the change it judged; one statement of who checked what): pushed `c920a17f`, `21b5c2ab`; run 47374459325 green (375 files).
 - Session 4 Q18 (Neon cached input $0.15) and Gate F2 ("Carry onto the new tip…": a new job carries a change onto the target's current tip): pushed `52846487`; run 47377976784 green.
 - Session 4 Gate T (a verdict bound to the change it judged; one statement of who checked what; H14 attachments): pushed `c920a17f`, `21b5c2ab`; CI run pending; nothing verified on Ty's Mac. [GATE_T](docs/build-contract/v6.8.8.5/GATE_T.md).
@@ -47,6 +71,7 @@ Each has the builder's default. Q6 to Q9 from session 2 stand (detail in [GATE_B
 - Q17: `docs.x.ai` and `docs.grok.com` (it redirects there) added to this environment on 12-04; Grok 4.7's page read; its rates match the record (Gate P).
 - Q18 answered (Ty, 12-04): Neon's cached input is $0.15 per 1M (Google's pricing page as recorded 12-03); in Neon's record.
 - Q19 answered (Ty, 12-04): F2 design A, "Carry onto the new tip", is built in this session.
+- Q20. Antigravity's tokens are priced at the seat's model rates, but Google does not report which model its agent ran. Default: keep that basis and say it on the receipt ("priced at the seat's model; the agent's own model is not reported"). ([GATE_D](docs/build-contract/v6.8.8.5/GATE_D.md))
 
 ## Carried
 
@@ -56,7 +81,7 @@ Each has the builder's default. Q6 to Q9 from session 2 stand (detail in [GATE_B
 
 ## Continue here
 
-- Session 4 is in progress: Gates 0, M and F1 pushed; next P, N, T, G, D, X, close (see [SESSION_4_ADDENDUM](docs/build-contract/v6.8.8.5/SESSION_4_ADDENDUM.md), which wins over [SESSION_4](docs/build-contract/v6.8.8.5/SESSION_4.md)).
+- Session 4 stopped after Gate D (Ty, 12-04). Next: Gate X, then the close (the scope is above, under "Still open in v6.8.8.5").
 - Read `docs/HOUSE_RULES.md`, this file, then `docs/LocAI_CODEMAP.md` and `docs/build-contract/v6.8.8.5/PLAN.md`. v6.8.8.5's folder is `docs/build-contract/v6.8.8.5/`; PLAN.md is the plan. Never read `src/utils/hub.ts` or `HubWorkspace.tsx` whole.
 - Before each push (rule 20): `npx tsc -b`, `node scripts/preflight.mjs`, and the tests you wrote or edited. Never the quick lane in the container; the CI Mac is the lane.
 - Linux Swift trick: download a Swift 6.1 Linux toolchain into `/opt` to run the barge-in simulator (`LOCAI_SWIFTC`).

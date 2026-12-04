@@ -111,6 +111,8 @@ The merge conflicted in 8 files, because Gate M had moved the same facts into on
 
 The Hub recorded Neon's cached-input price as **not found**. LocAI's own saved pages for Neon (`tests/live-session/fixtures/gemini-4-neon`) state **$0.15**. This gate did not settle it, because it adds no Neon fact. Default: keep Unknown until Ty confirms. It is Q18 in [RESUME](../../../RESUME.md).
 
+**Update (12-04): settled.** Ty answered Q18: Neon's cached input is $0.15 per 1M, from Google's pricing page as LocAI recorded it on 12-03 (aistudio.google.com/docs/pricing). It is now in Neon's record (commit `50d0caed`; find it with `git log --oneline --grep Q18`). So every line above that says Neon's cached rate is Unknown or has no cache rate was true when this gate was built and is not true now. Cache storage stays Unknown.
+
 ## Ty's step after the green run
 
 All in RESUME's "Ty's steps".
