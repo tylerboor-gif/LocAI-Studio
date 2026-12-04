@@ -55,6 +55,8 @@ export interface CandidateContext { moved?: { branch: string; from: string; tip:
 export function verdictsForCurrentChange(job: Pick<HubJob, 'acceptanceEvidence' | 'codeJob'>): NonNullable<HubJob['acceptanceEvidence']> {
   const c = job.codeJob?.change, all = job.acceptanceEvidence ?? [];
   if (!c) return all;
+  /* A change with no diff fingerprint yet has no verdict that can be bound to it. */
+  if (!c.diffHash) return [];
   return all.filter(r => r.artifactRevisions?.some(a => a.id === c.id && a.revision === c.revision && a.contentHash === c.diffHash));
 }
 /** Gate T: who checked the change, said once. The Job tab, the header, the export and the draft's summary all use it. */

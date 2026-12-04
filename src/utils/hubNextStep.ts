@@ -263,7 +263,7 @@ export function jobPanel(job: HubJob, midTurn: readonly string[]): JobPanelRows 
   const policy = job.settings.buildCrew?.recoveryPolicy ?? (job.settings.buildCrew?.autoFailover ? 'cost-aware' : 'ask');
   return {
     /* v6.8.8.5 session 4 (Gate T): once the change has been checked, the crew line says what the crew did, not the plan. */
-    crew, crewLine: (() => { const did = job.codeJob ? checkedStatement(job) : null; return did && (did.reader || did.ci) ? `${crewLine(job).split(';')[0]}; ${did.short}${did.reader ? ` · ${did.reader.model} read ${did.reader.whole ? 'the whole diff' : 'part of the diff'}` : ''}` : crewLine(job); })(),
+    crew, crewLine: (() => { const did = job.codeJob ? checkedStatement(job) : null; return did && (did.reader || did.ci) ? crewLine(job, { did: `${did.short}${did.reader ? ` · ${did.reader.model} read ${did.reader.whole ? 'the whole diff' : 'part of the diff'}` : ''}` }) : crewLine(job); })(),
     /* v6.8.8.5 session 4 (Gate T): a repository job's checks are said as the Job tab and the draft say them. */
     checks: { passed, total, label: job.codeJob ? (checkedStatement(job).short || 'No checks yet') : total ? `${passed} of ${total} passed` : 'No checks yet' },
     money: { settled, limit, label: limitUsd > 0 ? `${settled} of ${limit}` : `${settled} · no limit` },

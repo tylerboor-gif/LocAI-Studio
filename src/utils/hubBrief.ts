@@ -243,13 +243,14 @@ export function pickCrew(inputs: CrewInputs): PickedCrew {
 /** "Claude leads, GPT builds, Gemini checks" — from the crew as it stands on the job.
  *  v6.8.8.4 Gate D: a repository job (`build` on the job, or `repository` on a draft) says who checks it: the CI Mac checks
  *  each change, and the seat on another provider from the writer reads the diff (hubCiLane diffReviewer). */
-export function crewLine(job: Pick<HubJob, 'roles'> & { build?: unknown; codeJob?: { lane?: string } }, opts: { repository?: boolean } = {}): string {
+export function crewLine(job: Pick<HubJob, 'roles'> & { build?: unknown; codeJob?: { lane?: string } }, opts: { repository?: boolean; /** v6.8.8.5 session 4 (Gate T): what the crew did, said in place of what it will do. */ did?: string } = {}): string {
   const label = (r: HubRole) => SPEAKER_LABEL[r.provider] ?? r.provider;
   if (opts.repository || job.build) {
     const roles = repositoryCrew(job.roles), lead = roles.find(r => r.kind === 'lead'), writers = roles.filter(r => r !== lead && r.canWrite);
     if (!roles.length) return 'No crew yet';
     const writer = writers[0] ?? lead!;
     const who = writers.length ? [lead ? `${label(lead)} leads` : '', `${[...new Set(writers.map(label))].join(' and ')} builds`].filter(Boolean).join(', ') : `${label(writer)} plans and builds`;
+    if (opts.did) return `${who}; ${opts.did}`;
     const checks = job.codeJob?.lane === 'remote-verified' ? 'the provider sandbox checks each change' : 'your CI Mac checks each change';
     /* v6.8.8.4 Gate G (G4): said before anything is spent, per writing provider: who reads its diff, or that no one can. */
     const pairs = independentChecks(roles), missing = pairs.filter(p => !p.reviewer), readers = [...new Set(pairs.flatMap(p => (p.reviewer ? [label(p.reviewer)] : [])))];
