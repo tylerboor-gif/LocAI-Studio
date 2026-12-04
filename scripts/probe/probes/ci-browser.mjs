@@ -17,7 +17,7 @@ import { quickLaneBase } from './ci-quick-lane.mjs';
 export const PLAYWRIGHT_VERSION = '1.63.0';
 export const BROWSER_PATHS = {
   ownership: ['src/utils/hubOwnership.ts', 'src/utils/idb.ts', 'src/utils/steadyTimer.ts', 'scripts/hub-ownership-browser.test.mjs', 'scripts/probe/probes/ci-browser.mjs'],
-  'hub-entry': ['scripts/hub-entry-measure.mjs'],
+  'hub-entry': ['scripts/hub-entry-measure.mjs', 'scripts/probe/probes/ci-browser.mjs'],
 };
 
 /** Did this push change the files a browser check covers? The same base as the quick lane and the native simulations;
@@ -43,11 +43,20 @@ export function ensurePlaywright(root, { home = homedir(), exec = spawnSync, eve
   mkdirSync(dir, { recursive: true });
   event(`installing Playwright ${PLAYWRIGHT_VERSION} and its headless Chromium into ${dir} (once)`);
   const npm = exec(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['install', '--no-save', '--no-audit', '--no-fund', '--prefix', dir, `playwright@${PLAYWRIGHT_VERSION}`], { encoding: 'utf8' });
-  if (npm.status !== 0) return { ok: false, code: 'PLAYWRIGHT_INSTALL_FAILED', why: String(npm.stderr || npm.stdout || '').trim().split('\n').slice(-2).join(' ').slice(0, 300) };
-  const browser = exec(process.execPath, [join(mod, 'cli.js'), 'install', '--only-shell', 'chromium'], { encoding: 'utf8', cwd: dir });
-  if (browser.status !== 0) return { ok: false, code: 'CHROMIUM_INSTALL_FAILED', why: String(browser.stderr || browser.stdout || '').trim().split('\n').slice(-2).join(' ').slice(0, 300) };
+  if (npm.status !== 0) return { ok: false, code: 'PLAYWRIGHT_INSTALL_FAILED', why: installWhy(npm) };
+  /* Session 5 corrective: on the VM the first download stopped after about 28 s and only two stack lines were kept, so its
+     cause was not visible. The connection timeout is two minutes, and the reason kept is the error's own line. */
+  const browser = exec(process.execPath, [join(mod, 'cli.js'), 'install', '--only-shell', 'chromium'], { encoding: 'utf8', cwd: dir, env: { ...process.env, PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: '120000' } });
+  if (browser.status !== 0) return { ok: false, code: 'CHROMIUM_INSTALL_FAILED', why: installWhy(browser) };
   exec('sh', ['-c', `touch '${marker}'`]);
   return { ok: true, nodePath: join(dir, 'node_modules'), installed: true };
+}
+
+/** Why an install failed, in its own words: the lines that say an error or a failed download, not the stack under them. */
+export function installWhy(r) {
+  const lines = `${r.stderr ?? ''}\n${r.stdout ?? ''}`.split('\n').map(l => l.trim()).filter(Boolean);
+  const said = lines.filter(l => !/^at\s/.test(l) && /error|fail|timed? ?out|ENOTFOUND|ECONN|EAI_AGAIN|ETIMEDOUT|403|404|certificate|proxy|space/i.test(l));
+  return (said.length ? said : lines.filter(l => !/^at\s/.test(l))).slice(0, 4).join(' | ').slice(0, 600) || `exit ${r.status}`;
 }
 
 const lastLines = (s, n = 4) => String(s ?? '').trim().split('\n').slice(-n).map(l => l.slice(0, 300));
