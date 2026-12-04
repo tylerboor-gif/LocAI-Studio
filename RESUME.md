@@ -1,36 +1,34 @@
 # v6.8.8.5 "Intake": session 4 in progress (NOT RELEASED)
 
-## Ty's steps: a fresh Gemini 4 Neon job
+## Ty's steps: open the Neon job's draft pull request (all $0)
 
-Detail: [GATE_0_S4](docs/build-contract/v6.8.8.5/GATE_0_S4.md). If a step fails, stop and send it. Never type a SHA. A "private-cloud call" is a call to Apple's Private Cloud Compute, which LocAI counts in `.locai/tai/pcc/usage.jsonl`.
+Gate F1 is green on CI (run 47364776072, quick lane 68 of 68); nothing is tried on your Mac yet. If a step shows something not written here, stop and send a screenshot. Never type a SHA. A "private-cloud call" is a call to Apple's Private Cloud Compute (counted in `.locai/tai/pcc/usage.jsonl`).
 
-0. Gate 0 (run 47212924038) and Gate M (run 47218995995) are green. Pull now: the Neon job is told to write Gemini 4 Neon once, as one record in `src/data/geminiArgonContract.ts`, plus its request-shape test. Pull `claude/trusting-bardeen-2ywdhk` in GitHub Desktop. Quit LocAI and start it again:
+1. GitHub Desktop: Fetch origin, then Pull origin on `claude/trusting-bardeen-2ywdhk`. Quit LocAI and start it again:
    ```bash
    npm run dev
    ```
-   No `npm install`: the package files did not change. Paid $0; private-cloud calls 0.
+   No `npm install`: F1 changed no package file. Paid $0; private-cloud calls 0.
 
-1. Hub > Squad > New models > gemini-4-neon > "Integrate with the Hub" > Start. Look at the estimate before Go. Set the spend limit to $5 (one raise later carries the seat wallets with it). Go. Paid: estimate $1 to $3 (an estimate: the last Neon run spent $3.39 over 8 writer turns without finishing, writing 11 files; this one writes one record and a test; turns cost $0.16 to $0.52). Private-cloud calls: 0 (the job runs on its own seats).
+2. Hub > open the job "Integrate gemini-4-neon…" ($5.52 spent). On its Job tab, under "Draft pull request not approved", press **Open draft PR…**. Paid $0; private-cloud calls 0.
 
-2. Expected new behaviour to look for:
-   - A writer's report ends with REMAINING (its own work) and FOR LATER (other tasks' work, checks it cannot run). The task finishes when only FOR LATER is left.
-   - A writer that changes nothing for two turns stops with "Accept what is written" first.
-   - At the turn limit the stop offers Accept / Hand the rest to ... / Send the rest to the Lead / more turns / Stop.
-   - "Show me" in the Needs-you popover goes to the task.
-   - A raised spend limit raises the seat's wallet too; no "Estimated $2.17" refusal.
+3. macOS asks first to **renew the publishing grant** (the job's grant ended on 12-03): approve it. Then macOS shows the **draft pull request**: its body says the target branch moved 35 or more commits since the job was staged from `9b59a30`, that CI checked the job's commit on that older base, and "Exact candidate merge has conflicts" (expected: Gate M changed the same 8 files). Approve it.
 
-3. Pass or fail: send the pull request link before merging, and export diagnostics (Hub > the job > Export diagnostics > Export safe diagnostics, and the full one if you are willing: it now carries each turn's report).
+4. The Job tab then says "Draft pull request #… is open", that the target moved, and whether GitHub reports conflicts ("not known yet" for a few seconds, then it reads again). **Send me the pull request link. Do not merge it and do not resolve conflicts on GitHub**: Gate N brings the Neon work onto the build branch, and that merge completes the pull request.
 
-4. If it fails again on a new cause: stop. The planner's parked option is then offered: a real-model dress rehearsal on the CI VM with a capped API key.
+5. Then press **Accept** on the job once and send what it says (Gate T reads it). Paid $0.
 
-Session 3's Checkpoint 3 steps (TIA gathers facts, voice start, the two-model job) stay valid: [GATE_C](docs/build-contract/v6.8.8.5/GATE_C.md).
+From now on, pulling the branch or a push of mine no longer cancels a job's draft. If GitHub has commits your folder does not, the draft says "Pull first… press Open draft PR again; the draft is not cancelled": pull, then press it again.
 
-## The old job (job_mx7mlc44_6mv6)
+If the draft cannot open for a reason not written here, send the screenshot; Gate N goes ahead either way.
 
-It can go on. Press "Renew the publishing grant" (macOS dialog), then "Accept what is written" on task 1, then task 2 continues from its notes. About $1 to $2 more (estimate); $3.39 of $7 spent. Recommended: the fresh job instead.
+## Next paid checkpoint (after Gates F1 and N are on your Mac)
+
+GPT-6.2 Sol and GPT-6.2 Astra in one job, started from the New models card. TIA gathers each model's facts first (free); you confirm prices and mark both ready. The estimate and spend limit to pick come with Gate N's report.
 
 ## Status
 
+- Session 4 Gate F1 (a target that only moved forward does not cancel the draft): pushed `819b773a`; run 47364776072 green (quick lane 68 of 68); nothing verified on Ty's Mac. Orders from [SESSION_4_ADDENDUM](docs/build-contract/v6.8.8.5/SESSION_4_ADDENDUM.md) (it wins over SESSION_4.md): F1, then P, N, T, G, D, X, close.
 - Session 4 Gate 0: pushed `63298714`; run 47208138835 red (four spend tests: the Hub's bound was smaller than the broker's on the wire), fixed in `d4f1356b`; focus run 47212021699 green; full run 47212924038 on `a25272cf` green (358 of 358); nothing verified on Ty's Mac. [GATE_0_S4](docs/build-contract/v6.8.8.5/GATE_0_S4.md).
 - Session 4 Gate M (one record per model; Q11 built): pushed `c7ee7c36`; run 47216073580 red on one test (`v6885-gate-b-wire-fields.ts` used Hydrogen as a model not wired in; Gate M wired it), rewritten under rule 19 in `d92a0de1`; focus run 47218689374 green; full run 47218995995 on `2095af69` green (321 of 321); nothing verified on Ty's Mac. [GATE_M](docs/build-contract/v6.8.8.5/GATE_M.md).
 - Session 3 (Gates 0, U, C and the resume fingerprint fix): built and CI green; nothing verified on Ty's Mac. See [BUILD_STATE](BUILD_STATE.md).
@@ -42,10 +40,10 @@ Each has the builder's default. Q6 to Q9 from session 2 stand (detail in [GATE_B
 
 - Q10 to Q12 answered: Q10 yes; Q11 built in Gate M; Q12 keep.
 - Q13 answered (Ty, 12-03): Antigravity is an execution environment a Gemini seat can choose in the Hub, on Gemini's spend path (the seat's wallet and the job's limit). Builder's plan (Gate D): offer it on Gemini seats; it has no documented hard cost bound, so it asks for your unknown-cost approval before its first run (as other unpriced environments do) unless Google documents a cap; its two missing capabilities (a network allowlist LocAI sets, binary file input) are shown beside the choice; checked once against your live account before it is offered. Google: inference at Gemini list rates, environment compute not billed in preview (Google's page, read 12-03, not checked by the planner).
-- Q14. The outside audit is not in the repo; send it or say where. Default: check the discovery and registry claims found in the code and list them in Gate D's report.
-- Q15. Gate 0's idle stop is two turns with no change after a change (`IDLE_TURNS_STOP` = 2). Default: keep.
-- Q16. The five-cent gap: send the second export and the OpenAI console figure per job, with job id and date. Default: trace from the one export and say what is unproven.
-- Q17. `docs.x.ai` does not resolve from this cloud session, so Grok 4.7's page was not read. Add `docs.x.ai` to the environment's allowed hosts or paste its pricing table. Default: Grok 4.7 keeps its record's rates, marked not re-checked this session.
+- Q14 answered: both audits attached; Gate D checks their discovery and registry claims.
+- Q15 answered: keep `IDLE_TURNS_STOP` = 2.
+- Q16 answered: the five-cent gap is not in this build; CLOSEOUT carries it as untraced.
+- Q17: `docs.x.ai` and `docs.grok.com` (it redirects there) added to this environment on 12-04; Grok 4.7's page read; its rates match the record (Gate P).
 
 ## Carried
 
@@ -55,7 +53,7 @@ Each has the builder's default. Q6 to Q9 from session 2 stand (detail in [GATE_B
 
 ## Continue here
 
-- Session 4 is in progress: Gates 0 and M pushed; next gates P, G, D, X (see [SESSION_4](docs/build-contract/v6.8.8.5/SESSION_4.md)).
+- Session 4 is in progress: Gates 0, M and F1 pushed; next P, N, T, G, D, X, close (see [SESSION_4_ADDENDUM](docs/build-contract/v6.8.8.5/SESSION_4_ADDENDUM.md), which wins over [SESSION_4](docs/build-contract/v6.8.8.5/SESSION_4.md)).
 - Read `docs/HOUSE_RULES.md`, this file, then `docs/LocAI_CODEMAP.md` and `docs/build-contract/v6.8.8.5/PLAN.md`. v6.8.8.5's folder is `docs/build-contract/v6.8.8.5/`; PLAN.md is the plan. Never read `src/utils/hub.ts` or `HubWorkspace.tsx` whole.
 - Before each push (rule 20): `npx tsc -b`, `node scripts/preflight.mjs`, and the tests you wrote or edited. Never the quick lane in the container; the CI Mac is the lane.
 - Linux Swift trick: download a Swift 6.1 Linux toolchain into `/opt` to run the barge-in simulator (`LOCAI_SWIFTC`).
