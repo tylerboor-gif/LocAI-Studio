@@ -172,7 +172,11 @@ proves({ claim: 'models.new_models_space', id: 'v6872.g6.brief_names_squad_and_r
   assert.match(brief, /Price: NOT KNOWN YET/);
   assert.match(brief, /changes LocAI's source/);
   assert.match(integrationBrief({ provider: 'gemini', model: 'gemini-4-hydrogen' }), /Price: \$1\.5 in, \$7\.5 out/);
-  assert.match(integrationBrief({ provider: 'openai', model: 'gpt-image-9' }), /not a chat model, so Squad and the Hub do not apply/);
+  /* v6.8.8.5 session 4 (Gate G, rule 19): an image model's brief says it is an image model, that Squad and the chat surfaces do not apply, and
+     that it is offered in Generate; it points at the generative record, never at a chat record. */
+  const imageBrief = integrationBrief({ provider: 'openai', model: 'gpt-image-9' });
+  assert.match(imageBrief, /This is an image model, so Squad and the chat surfaces do not apply\. It must be offered in Generate/);
+  assert.ok(imageBrief.includes('src/data/generativeModelContracts.ts') && !imageBrief.includes('exactModelContracts'), 'the generative record, not a chat record');
 });
 
 proves({ claim: 'models.new_models_space', id: 'v6884.d2.integration_job_is_a_review_request_on_locai', evidence: 'production-behavior', sourceRef: 'modelIntake.integrationJob → BriefJobRequest { target: locai, review: true }' }, () => {
@@ -312,8 +316,11 @@ await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.not_for_loca
   assert.equal(attr(r2, 'data-learn-selected').length, 0, 'the old "Send N to Model Integration" button is gone');
   for (const t of attr(r2, 'data-nm-select').filter(x => /^openai:gpt-/.test(x.props['data-nm-select']))) await click(t);
   const integrate = () => attr(r2, 'data-integrate-picked')[0];
-  assert.match(textOf(integrate()), /Integrate 2 with the Hub/, 'only the picked chat models that are ready count; the image model and the unready one do not');
-  assert.match(textOf(attr(r2, 'data-integrate-not-ready')[0]), /Not ready to wire in yet: gpt-9-c\./, 'the one that is not ready is named');
+  assert.match(textOf(integrate()), /Integrate 2 with the Hub/, 'only the picked models that are ready count; the unready chat model and the unready image model do not');
+  /* Gate G (rule 19): an image model is wired in through the same intake, so a picked one that is not ready is named with the unready chat model. */
+  const notReadyText = textOf(attr(r2, 'data-integrate-not-ready')[0]);
+  assert.match(notReadyText, /^Not ready to wire in yet: [^.]+\.$/, 'one sentence naming them');
+  assert.deepEqual(notReadyText.replace(/^Not ready to wire in yet: /, '').replace(/\.$/, '').split(', ').sort(), ['gpt-9-c', 'gpt-image-zz'], 'the ones that are not ready are named, the image model included (list order follows the page, not this test)');
   await click(integrate());
   assert.equal(jobs.length, 1, 'one job for all of them');
   assert.deepEqual(jobs[0].integrates!.map(m => m.model).sort(), ['gpt-9-a', 'gpt-9-b']);

@@ -105,6 +105,8 @@ export function modelClassFrom(provider: string, id: string, facts?: { capabilit
   if (!methods.size) return byName;
   if (methods.has('generateContent')) return byName;
   if (methods.has('predictLongRunning')) return 'video';
+  /* An embedding method decides before `predict` (an id listing both is an embedding model, not an image one). */
+  if ([...methods].some(m => /embed/i.test(m))) return 'embedding';
   if (methods.has('predict') || methods.has('generateImages')) return 'image';
   if ([...methods].every(m => /embed/i.test(m) || m === 'countTokens' || m === 'countTextTokens')) return [...methods].some(m => /embed/i.test(m)) ? 'embedding' : byName;
   if (methods.has('bidiGenerateContent')) return byName === 'chat' ? 'realtime' : byName;

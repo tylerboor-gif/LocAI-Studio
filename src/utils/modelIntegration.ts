@@ -223,7 +223,13 @@ export const GENERATIVE_RECORD_FILE = 'src/data/generativeModelContracts.ts';
 export const recordFileFor = (provider: Provider, generative: boolean): string | undefined => (generative ? GENERATIVE_RECORD_FILE : RECORD_FILE[provider]);
 /** Where a provider's Generate list of that kind is declared (hubRoster MODEL_CATALOG_SOURCES), for a not-selectable gap. */
 const generateListsFor = (provider: Provider, kind: 'image' | 'video'): string[] =>
-  [...new Set(MODEL_CATALOG_SOURCES.filter(s => s.provider === provider && s.kind === kind && s.status === 'selectable' && s.surfaces.includes('generate')).map(s => s.declaredIn))];
+  [...new Set(MODEL_CATALOG_SOURCES.filter(s => s.provider === provider && s.kind === kind && s.status === 'selectable' && s.surfaces.includes('generate')).map(s => repoPathOf(s.declaredIn)))];
+/** A catalog source's "file LIST" as a repository path a writer can open ("types.ts VIDEO_MODELS" -> "src/types.ts VIDEO_MODELS"). */
+const repoPathOf = (declaredIn: string): string => {
+  const [file, ...rest] = declaredIn.split(' ');
+  const dir = file === 'types.ts' ? 'src' : file === 'geminiProfiles.ts' ? 'src/data' : 'src/utils';
+  return [`${dir}/${file}`, ...rest].join(' ');
+};
 export function registriesFor(provider: Provider, gaps: readonly IntegrationGap[], kind?: 'image' | 'video'): string[] {
   const record = recordFileFor(provider, !!kind);
   const out: string[] = [];

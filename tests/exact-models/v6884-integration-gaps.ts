@@ -16,6 +16,8 @@ import {
 } from '../../src/utils/modelIntegration';
 import { profileFor } from '../../src/utils/modelProfile';
 import { geminiExact } from '../../src/data/geminiArgonContract';
+import { generativeContractFor } from '../../src/data/generativeModelContracts';
+import { XAI_VIDEO_LITE } from '../../src/data/xaiVideoContracts';
 import { INTEGRATION_GRANDFATHER } from '../../src/data/integrationGrandfather';
 import { proves, finishEvidenceSuite } from '../support/evidence';
 
@@ -51,7 +53,12 @@ proves({ claim: 'v6884.gate_d', id: 'v6884.d1.request_shape_tests_exist_name_ids
     assert.ok(existsSync(t.file), `${t.file} exists`);
     const text = readFileSync(t.file, 'utf8');
     for (const id of t.models) {
-      assert.ok(text.includes(id), `${t.file} names ${id}`);
+      /* Gate G: Imagine Video Lite's id moved into its record (generativeModelContracts.ts), and its test reads the id from the record's
+         derived XAI_VIDEO_LITE.model. The proof is the same two-sided one: the test names the id literally, or it names it by reading the
+         record whose model is exactly that id (the record exists, its model is the id, the derived export agrees, the test uses it). */
+      const record = generativeContractFor(t.provider, id);
+      const namesIt = text.includes(id) || (!!record && record.model === id && XAI_VIDEO_LITE.model === id && /XAI_VIDEO_LITE\.model/.test(text) && /xaiVideoContracts/.test(text));
+      assert.ok(namesIt, `${t.file} names ${id}${record ? ' (literally, or through its generative record)' : ''}`);
       assert.equal(provenByTests(t.provider, id), true, `${t.file} is registered, so ${id} is proven by tests`);
       assert.deepEqual(requestShapeTestFor(t.provider, id)?.file, t.file);
     }
@@ -158,13 +165,18 @@ proves({ claim: 'v6884.gate_d', id: 'v6884.d1.registries_are_derived_from_the_ga
   assert.deepEqual(reg, ['src/utils/bench/suites.ts', 'src/utils/bench/planIntent.ts', 'docs/TEST_DISPOSITION.md'], 'an unregistered test points at the three places that register it');
 });
 
-proves({ claim: 'v6884.gate_d', id: 'v6884.d1.generative_ids_report_unchecked_not_a_contract_gap', evidence: 'production-behavior', sourceRef: 'integrationReport for a non-chat id' }, () => {
+proves({ claim: 'v6884.gate_d', id: 'v6884.d1.generative_ids_report_generative_gaps_and_unchecked_chat_checks', evidence: 'production-behavior', sourceRef: 'integrationReport for an image id (v6.8.8.5 Gate G: image and video models have their own checks)' }, () => {
+  /* Gate G (rule 19): an image or video id is no longer "unchecked, no gaps". It has its own gaps (record, price, Generate, request-shape test)
+     and says in words which chat checks do not apply. */
   const r = integrationReport('openai', 'gpt-image-9', NOW);
-  assert.ok(r.unchecked.length > 0 && r.unchecked.some(u => /contract/.test(u)), `unchecked: ${r.unchecked.join('; ')}`);
-  assert.ok(!r.gaps.includes('no-exact-contract'), 'no contract gap for a class with no contract shape yet');
-  assert.ok(!r.gaps.some(g => g.startsWith('not-selectable') || g === 'no-request-shape-test'));
+  assert.deepEqual(r.gaps, ['no-generative-record', 'price-unresolved', 'not-selectable:generate', 'no-request-shape-test'], 'a made-up image id: the four generative gaps, in order');
+  assert.ok(r.unchecked.length > 0 && r.unchecked.some(u => /Exact chat contract/.test(u) && /not applicable/.test(u)), `unchecked: ${r.unchecked.join('; ')}`);
+  assert.ok(!r.gaps.includes('no-exact-contract'), 'never a chat-contract gap for an image model');
+  assert.ok(!r.gaps.some(g => /^(control-on|name-rule-missing|contract-profile|no-price-log-row)/.test(g) || (g.startsWith('not-selectable') && g !== 'not-selectable:generate')), 'no chat gap of any kind');
   const chat = integrationReport('openai', 'gpt-6.1-terra', NOW);
   assert.deepEqual(chat.unchecked, [], 'a chat model has nothing unchecked');
+  /* the one real generative model has zero gaps */
+  assert.deepEqual(integrationReport('xai', 'grok-imagine-video-1.5-lite', NOW).gaps, [], 'Imagine Video 1.5 Lite: zero gaps');
 });
 
 proves({ claim: 'v6884.gate_d', id: 'v6884.d1.gap_sentences_are_plain_words', evidence: 'production-behavior', sourceRef: 'modelIntegration.gapSentence' }, () => {
