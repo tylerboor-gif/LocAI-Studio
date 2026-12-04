@@ -2,7 +2,7 @@
 // Proves, $0 (no provider, no network, fixed dates):
 //   P1 the price log: rateAsOf reads standard rows only (Opus 5.5 4/20, grok-4.7 output 6 and cached 0.5 after the mode rows); isStandardRow.
 //   P2 the integration report: no price-restated-mismatch for Opus 5.5 or grok-4.7, and the grandfather file no longer lists them.
-//   P3 exactRates: Opus 5.5 Fast on a big input is ok, Fast + Batch is refused; grok-4.7 Batch is 1.6 / 4.8 with cached input unchanged.
+//   P3 exactRates: Opus 5.5 Fast on a big input is ok, Fast + Batch is refused; grok-4.7 Batch is 1.6 / 4.8 / cached 0.4 (session 5, X6: Ty's screenshot of docs.grok.com, batch toggle on, 2026-12-04).
 //   P4 wording: spendTruthLabel, basisWords and jobsSummary say "derived from token counts".
 //   P5 the price-change table shows each row's mode.
 import '../support/setup';
@@ -72,12 +72,12 @@ proves({ claim, id: 'v6885.p3.exact_rates_modes', evidence: 'production-behavior
     assert.equal(b.rates.mode, 'batch');
     assert.ok(Math.abs(b.rates.input - 1.6) < 1e-9, `input ${b.rates.input}`);
     assert.ok(Math.abs(b.rates.output - 4.8) < 1e-9, `output ${b.rates.output}`);
-    assert.equal(b.rates.cachedInput, undefined, 'the batch rate does not cover cached input (appliesTo input and output) and the resolved batch row carries none');
-    // Never an under-estimate: a cached token in a batch request costs at least the standard cached rate (0.5), here the batch input rate (1.6).
+    // Session 5 (X6): Ty's screenshot of docs.grok.com/docs/models/grok-4.7 with "Show batch API pricing" on (2026-12-04) shows batch cached input at $0.40 per 1M.
+    assert.ok(b.rates.cachedInput !== undefined && Math.abs(b.rates.cachedInput - 0.4) < 1e-9, `the batch rate covers cached input at 0.4, was ${b.rates.cachedInput}`);
     const cachedCost = exactCostUsd(b.rates, { inputTokens: 1_000_000, cachedInputTokens: 1_000_000, outputTokens: 0 });
-    assert.ok(cachedCost >= 0.5, `cached tokens in batch cost $${cachedCost}/M`);
+    assert.ok(Math.abs(cachedCost - 0.4) < 1e-9, `a million cached tokens in a batch cost $0.40, was $${cachedCost}`);
   }
-  assert.deepEqual(b?.contract.pricing.batch, { status: 'priced', multiplier: 0.8, appliesTo: ['input', 'output'] });
+  assert.deepEqual(b?.contract.pricing.batch, { status: 'priced', multiplier: 0.8, appliesTo: ['input', 'output', 'cachedInput'] });
   assert.equal(b?.contract.verifiedOn, '2026-12-04');
   assert.ok(!(b?.contract.unknowns ?? []).some(u => /Batch rate/.test(u)), 'the "Batch rate (not published)" unknown is gone');
   const std2 = exactRates('xai', 'grok-4.7', 1000);

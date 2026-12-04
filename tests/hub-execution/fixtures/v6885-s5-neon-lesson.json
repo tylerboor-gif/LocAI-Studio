@@ -1,0 +1,228 @@
+{
+ "_source": "Trimmed from the real export of job_mx7mlc44_6mv6 (Integrate gemini-4-neon, 2026-12-04): job id, name and status, the roles' id, kind, model, canWrite and ceilingUsd, each task's id, title, status, repair links, times, spend, produced file paths and acceptedAsWritten, the log lines about turn caps, no progress and a raised ceiling, the task.failed events, and the settled spend. No prompts, file bodies or reports. The export has no build block, so `build` is written by hand from public evidence: the two CI receipts come from the export's log lines 'Verification failed: Sandbox CI failed for 836a5967b0 ...' (run 47249206037, red on ci-quick-lane, the two failing test lines as GATE_N.md and the run record name them) and 'Verification passed: Sandbox CI green for 5d128f07d5' (run 47250958988); the pull request is #122 (docs/build-contract/v6.8.8.5/GATE_F1.md: opened from that gate, its body said the target had moved 36 commits since the job was staged). The tip SHAs of that move are not recorded in GATE_F1.md or GATE_N.md, so targetMoved.from and .tip are placeholders (00000000, 11111111); commits is 36 from GATE_F1.md. goEstimate.at is job.authorityEnvelope.approvedAt and workUsd is the export's job.spend.estimate.job; spentBeforeUsd is 0.",
+ "job": {
+  "id": "job_mx7mlc44_6mv6",
+  "name": "Integrate gemini-4-neon…",
+  "status": "done",
+  "totalUsd": 5.52357465
+ },
+ "roles": [
+  {
+   "id": "r_mx7m9uyk_2rne",
+   "name": "Lead",
+   "kind": "lead",
+   "provider": "gpt",
+   "model": "gpt-6.1-sol",
+   "canWrite": false,
+   "ceilingUsd": 10
+  },
+  {
+   "id": "r_mx7m9uyk_azbi",
+   "name": "Implementer",
+   "kind": "worker",
+   "provider": "anthropic",
+   "model": "claude-opus-5-5",
+   "canWrite": true,
+   "ceilingUsd": 10
+  },
+  {
+   "id": "r_mx7m9uyk_k7xw",
+   "name": "V&V / QA",
+   "kind": "worker",
+   "provider": "gemini",
+   "model": "gemini-3.8-flash",
+   "canWrite": false,
+   "ceilingUsd": 10
+  }
+ ],
+ "tasks": [
+  {
+   "id": "t_mx7mnjov_0",
+   "title": "Map Neon facts to registry contracts",
+   "status": "done",
+   "startedAt": 1796306980344,
+   "finishedAt": 1796307248269,
+   "spendUsd": 0.10729334999999998
+  },
+  {
+   "id": "t_mx7mnjov_1",
+   "title": "Add exact Neon contract controls and pricing",
+   "status": "done",
+   "startedAt": 1796349852096,
+   "finishedAt": 1796349852713,
+   "spendUsd": 2.7478759999999998,
+   "producedFiles": [
+    "src/data/geminiArgonContract.ts",
+    "src/utils/modelCapabilities.ts",
+    "src/utils/gemini.ts",
+    "src/data/priceChangeLog.ts",
+    "src/data/geminiPricing.ts",
+    "src/utils/modelContract.ts",
+    "src/utils/exactPricing.ts",
+    "src/utils/pricingRegistry.ts",
+    "src/utils/pricingProvenance.ts"
+   ],
+   "acceptedAsWritten": true
+  },
+  {
+   "id": "t_mx7mnjov_2",
+   "title": "Wire Neon selection and request-shape coverage",
+   "status": "done",
+   "startedAt": 1796349852906,
+   "finishedAt": 1796350056032,
+   "spendUsd": 2.2244312,
+   "producedFiles": [
+    "src/data/geminiProfiles.ts",
+    "src/utils/modelIntegration.ts",
+    "tests/provider-wire/v6886-gemini-neon.ts",
+    "tests/exact-models/v6884-integration-gaps.ts",
+    "src/utils/bench/suites.ts",
+    "docs/TEST_DISPOSITION.md",
+    "tests/exact-models/gemini-capability-authority.tsx"
+   ]
+  },
+  {
+   "id": "t_repair_mx8cw92v_j6g",
+   "title": "Verifier repair: Wire Neon selection and request-shape coverage (attempt 1/2)",
+   "status": "done",
+   "repairOfTaskId": "t_mx7mnjov_2",
+   "repairRootTaskId": "t_mx7mnjov_2",
+   "startedAt": 1796350816809,
+   "finishedAt": 1796350864392,
+   "spendUsd": 0.3424279,
+   "producedFiles": [
+    "tests/exact-models/gemini-capability-authority.tsx"
+   ]
+  }
+ ],
+ "log": [
+  {
+   "at": 1796306658416,
+   "kind": "spend",
+   "text": "Job ceiling updated to $5.00 in place."
+  },
+  {
+   "at": 1796306960835,
+   "kind": "spend",
+   "text": "Job ceiling updated to $5.00 in place."
+  },
+  {
+   "at": 1796328029995,
+   "kind": "info",
+   "taskId": "t_mx7mnjov_1",
+   "text": "Implementer: Turns per task reached: 4 turns (42 tool calls) and the task is not finished. Its notes are kept. Give it more turns, or stop the job."
+  },
+  {
+   "at": 1796328145085,
+   "kind": "info",
+   "taskId": "t_mx7mnjov_1",
+   "text": "Implementer: Turns per task reached: 6 turns (64 tool calls) and the task is not finished. Its notes are kept. Give it more turns, or stop the job."
+  },
+  {
+   "at": 1796328224060,
+   "kind": "spend",
+   "text": "Job ceiling updated to $5.38 in place. Cleared 1 obsolete spend blocker(s)."
+  },
+  {
+   "at": 1796328247557,
+   "kind": "spend",
+   "text": "Job ceiling updated to $7.00 in place. Cleared 1 obsolete spend blocker(s)."
+  },
+  {
+   "at": 1796328354522,
+   "kind": "info",
+   "taskId": "t_mx7mnjov_1",
+   "text": "Implementer: Turns per task reached: 8 turns (66 tool calls) and the task is not finished. Its notes are kept. Give it more turns, or stop the job."
+  },
+  {
+   "at": 1796349836759,
+   "kind": "info",
+   "taskId": "t_mx7mnjov_1",
+   "text": "Implementer: Turns per task reached: 8 turns (66 tool calls) and the task is not finished. Its notes are kept. Choose how it goes on."
+  }
+ ],
+ "events": [
+  {
+   "at": 1796328195884,
+   "type": "task.failed",
+   "taskId": "t_mx7mnjov_1",
+   "reason": "Spend policy blocked this task before the provider request was sent. Estimated $2.1730; $1.7945 remains under hub:job_mx7mlc44_6mv6:job."
+  },
+  {
+   "at": 1796328224790,
+   "type": "task.failed",
+   "taskId": "t_mx7mnjov_1",
+   "reason": "Spend policy blocked this task before the provider request was sent. Estimated $2.1730; $1.9452 remains under hub:job_mx7mlc44_6mv6:role:r_mx7m9uyk_azbi."
+  },
+  {
+   "at": 1796328248157,
+   "type": "task.failed",
+   "taskId": "t_mx7mnjov_1",
+   "reason": "Spend policy blocked this task before the provider request was sent. Estimated $2.1730; $1.9452 remains under hub:job_mx7mlc44_6mv6:role:r_mx7m9uyk_azbi."
+  }
+ ],
+ "goEstimate": {
+  "at": 1796328247554,
+  "workUsd": 1.91843885,
+  "spentBeforeUsd": 0
+ },
+ "build": {
+  "receipts": [
+   {
+    "gate": "ci-47249206037",
+    "at": 1796350816703,
+    "passed": false,
+    "sha": "836a5967b0",
+    "ci": {
+     "state": "red",
+     "runId": 47249206037,
+     "checks": [
+      {
+       "id": "ci-quick-lane",
+       "result": "failed",
+       "code": "TESTS_FAILED",
+       "detail": {
+        "tests/exact-models/gemini-capability-authority.tsx": "FAIL v67.authority.matrix_matches_official_table — …",
+        "tests/pricing/canonical-registry.ts": "FAIL v6668.pp.no_known_rate_unknown — …"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "gate": "ci-47250958988",
+    "at": 1796351252215,
+    "passed": true,
+    "sha": "5d128f07d5",
+    "ci": {
+     "state": "green",
+     "runId": 47250958988
+    }
+   }
+  ],
+  "pr": {
+   "number": 122,
+   "url": "https://github.com/tylerboor-gif/LocAI-Studio/pull/122",
+   "draft": true,
+   "target": "claude/trusting-bardeen-2ywdhk",
+   "branch": "locai/job-job_mx7mlc44_6mv6",
+   "sha": "5d128f07d5",
+   "targetMoved": {
+    "branch": "claude/trusting-bardeen-2ywdhk",
+    "from": "00000000",
+    "tip": "11111111",
+    "commits": 36
+   }
+  },
+  "integrates": [
+   {
+    "provider": "gemini",
+    "model": "gemini-4-neon"
+   }
+  ]
+ },
+ "codeJob": {
+  "mode": "fix",
+  "lane": "ci-verified"
+ }
+}
