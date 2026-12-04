@@ -11,7 +11,7 @@
 // "Ready" is said only when CI is green on the receipt and every required line the checker reads passed. A green build with a
 // blocking or missing review may still be offered as a draft, and says so in its first line.
 import type { HubJob } from './hub';
-import { ciCoverageLine, ciVerdict, writerThatRan, jobModelOutcomes, modelOutcomeLine, type CiRun, type CiVerdict, type ModelOutcome } from './hubCiLane';
+import { ciCoverage, ciCoverageLine, ciVerdict, writerThatRan, jobModelOutcomes, modelOutcomeLine, type CiRun, type CiVerdict, type ModelOutcome } from './hubCiLane';
 import { isCodeChangeProducer } from './hubLifecycle';
 import { jobSpendTruth, spendTruthLabel } from './hubSpendTruth';
 
@@ -29,6 +29,8 @@ export interface CandidateSummary {
   models?: ModelOutcome[];
   /** v6.8.8.5 session 4 (Gate F1): the target moved forward since staging (CI ran on the older base). */
   moved?: { branch: string; from: string; tip: string; commits: number | null };
+  /** v6.8.8.5 session 4 (Gate T): who checked the change, the one statement (checkedStatement). */
+  checked?: string;
 }
 
 const BASIS: Record<string, string> = { 'provider-actual': "the providers' own billed amounts", derived: 'derived from token counts and list prices', partial: 'partly unknown: at least one call has no settled price', legacy: 'from older records, partly unknown', 'not-started': 'nothing was spent' };
@@ -38,7 +40,9 @@ function reviewOf(job: HubJob): CandidateSummary['review'] {
   const lines = (job.acceptanceContract?.criteria ?? []).filter(c => c.mechanism === 'reviewer' && c.required !== false);
   if (!lines.length) return { verdict: 'missing', findings: [] };
   const latest = new Map<string, { status: string; detail: string; at: number }>();
-  for (const r of job.acceptanceEvidence ?? []) { const p = latest.get(r.criterionId); if (!p || r.at >= p.at) latest.set(r.criterionId, { status: r.status, detail: r.detail, at: r.at }); }
+  /* v6.8.8.5 session 4 (Gate T): on a repository job only a verdict given for the change's CURRENT revision and diff counts
+     (the screen showed seven passes the record could not bind to the revision being accepted). */
+  for (const r of verdictsForCurrentChange(job)) { const p = latest.get(r.criterionId); if (!p || r.at >= p.at) latest.set(r.criterionId, { status: r.status, detail: r.detail, at: r.at }); }
   const findings = lines.map(c => ({ id: c.id, status: latest.get(c.id)?.status ?? 'NOT RUN', detail: (latest.get(c.id)?.detail ?? 'The checker has not read this line.').replace(/\s+/g, ' ').slice(0, 300) }));
   const verdict: ReviewVerdict = findings.some(f => f.status === 'FAIL') ? 'blocking' : findings.every(f => f.status === 'PASS') ? 'passing' : 'missing';
   return { verdict, findings };
@@ -46,6 +50,55 @@ function reviewOf(job: HubJob): CandidateSummary['review'] {
 
 /** v6.8.8.5 session 4 (Gate F1): the draft's target moved forward since the job was staged. */
 export interface CandidateContext { moved?: { branch: string; from: string; tip: string; commits: number | null } }
+/** Gate T: the evidence that judged the code change as it is now (its id, revision and diff fingerprint); all evidence on a job
+ *  with no code change. */
+export function verdictsForCurrentChange(job: Pick<HubJob, 'acceptanceEvidence' | 'codeJob'>): NonNullable<HubJob['acceptanceEvidence']> {
+  const c = job.codeJob?.change, all = job.acceptanceEvidence ?? [];
+  if (!c) return all;
+  return all.filter(r => r.artifactRevisions?.some(a => a.id === c.id && a.revision === c.revision && a.contentHash === c.diffHash));
+}
+/** Gate T: who checked the change, said once. The Job tab, the header, the export and the draft's summary all use it. */
+export interface CheckedStatement {
+  ci: { runId?: number; passed: number; failed: number; notRun: number; notApplicable: number; notApplicableNames: string[] } | null;
+  reader: { provider: string; model: string; diffChars?: number; diffSentChars?: number; whole: boolean } | null;
+  verdicts: { passed: number; failed: number; other: number; required: number };
+  leadReadDiff: boolean | null;
+  nobody: string[];
+  line: string;
+  short: string;
+}
+export function checkedStatement(job: HubJob): CheckedStatement {
+  const ciReceipt = job.build?.receipts.filter(r => r.ci).at(-1);
+  const cov = ciReceipt?.ci ? ciCoverage({ evidence: ciReceipt.ci.evidence as CiRun['evidence'], evidenceCode: ciReceipt.ci.evidenceCode, checks: ciReceipt.ci.checks }) : null;
+  const ci = cov && cov.evidence === 'receipt' ? { ...(ciReceipt!.ci!.runId ? { runId: ciReceipt!.ci!.runId } : {}), passed: cov.passed.length, failed: cov.failed.length, notRun: cov.notRun.length, notApplicable: cov.notApplicable.length, notApplicableNames: cov.notApplicable } : null;
+  const required = (job.acceptanceContract?.criteria ?? []).filter(c => c.required !== false);
+  const mine = verdictsForCurrentChange(job);
+  const latest = new Map<string, (typeof mine)[number]>();
+  for (const r of mine) { const p = latest.get(r.criterionId); if (!p || r.at >= p.at) latest.set(r.criterionId, r); }
+  const judged = required.map(c => latest.get(c.id)).filter((r): r is (typeof mine)[number] => !!r);
+  const verdicts = { passed: judged.filter(r => r.status === 'PASS').length, failed: judged.filter(r => r.status === 'FAIL').length, other: judged.filter(r => r.status !== 'PASS' && r.status !== 'FAIL').length, required: required.length };
+  const lastReader = [...judged].sort((a, b) => b.at - a.at).find(r => r.reader)?.reader;
+  const reader = lastReader ? { provider: lastReader.provider, model: lastReader.model, ...(lastReader.diffChars != null ? { diffChars: lastReader.diffChars } : {}), ...(lastReader.diffSentChars != null ? { diffSentChars: lastReader.diffSentChars } : {}), whole: lastReader.diffChars == null || lastReader.diffSentChars == null || lastReader.diffSentChars >= lastReader.diffChars } : null;
+  /* The Lead's closing review is sent the task reports and the checks, not a repository job's diff (closingReviewInputs reads
+     interactive artifacts and job files only). */
+  const leadReadDiff = job.closingReview ? (job.codeJob ? false : null) : null;
+  const unjudged = required.filter(c => !latest.has(c.id)).map(c => c.id);
+  const nobody = [
+    ...(ci?.notApplicable ? [`${ci.notApplicable} CI check${ci.notApplicable === 1 ? '' : 's'} not applicable (${ci.notApplicableNames.join(', ')})`] : []),
+    ...(ci?.notRun ? [`${ci.notRun} CI check${ci.notRun === 1 ? '' : 's'} not run`] : []),
+    ...(!ci && job.build ? ['no CI run is recorded with its receipt'] : []),
+    ...(unjudged.length ? [`${unjudged.join(', ')}: no verdict for this revision of the change`] : []),
+    ...(leadReadDiff === false ? ["the Lead's closing review did not read the diff (it read the task reports)"] : []),
+    ...(job.codeJob ? ['nobody has run it on your Mac'] : []),
+  ];
+  const chars = (n: number) => n.toLocaleString('en-US');
+  const ciLine = ci ? `CI on the CI Mac${ci.runId ? ` (run ${ci.runId})` : ''}: ${ci.passed} passed, ${ci.failed} failed${ci.notRun ? `, ${ci.notRun} not run` : ''}, ${ci.notApplicable} not applicable` : job.build ? 'CI: no run recorded' : '';
+  const readerLine = reader ? `${reader.model} (${reader.provider}) read ${reader.diffChars == null ? 'the change' : reader.whole ? `the whole diff (${chars(reader.diffChars)} characters)` : `${chars(reader.diffSentChars ?? 0)} of ${chars(reader.diffChars)} diff characters`}: ${verdicts.passed} of ${verdicts.required} required lines passed${verdicts.failed ? `, ${verdicts.failed} failed` : ''}${verdicts.other ? `, ${verdicts.other} not settled` : ''}` : required.length ? `No checker verdict for this revision (${verdicts.required} required lines)` : '';
+  const line = [ciLine, readerLine, nobody.length ? `Not checked by anyone: ${nobody.join('; ')}` : ''].filter(Boolean).join('. ') + '.';
+  const short = [ci ? `CI ${ci.passed} passed${ci.failed ? ` · ${ci.failed} failed` : ''}${ci.notApplicable ? ` · ${ci.notApplicable} not applicable` : ''}` : '', required.length ? `checker ${verdicts.passed} of ${verdicts.required}` : ''].filter(Boolean).join(' · ');
+  return { ci, reader, verdicts, leadReadDiff, nobody, line, short };
+}
+
 export function candidateSummary(job: HubJob, context: CandidateContext = {}): CandidateSummary {
   const ciReceipt = job.build?.receipts.filter(r => r.ci).at(-1);
   const head = ciReceipt?.sha ?? job.build?.receipts.at(-1)?.sha ?? null;
@@ -72,7 +125,7 @@ export function candidateSummary(job: HubJob, context: CandidateContext = {}): C
     ...(moved ? [`${moved.branch} moved ${moved.commits == null ? 'on' : `${moved.commits} commit${moved.commits === 1 ? '' : 's'}`} since this job was staged from ${moved.from.slice(0, 7)}, and CI ran on the job's commit built on that older commit`] : []),
   ];
   const headline = ready ? `Ready for your review: CI green on the CI Mac${head ? ` for ${head.slice(0, 10)}` : ''} and the checker passed every required line.` : `Offered as a draft, not ready: ${why.join('; ')}.`;
-  return { head, writers, ci, review, spend, ready, headline, models, ...(moved ? { moved } : {}) };
+  return { head, writers, ci, review, spend, ready, headline, models, ...(moved ? { moved } : {}), ...(job.codeJob ? { checked: checkedStatement(job).line } : {}) };
 }
 
 /** The summary as text: the thread shows it, and the same text goes into the pull request body (and so the draft dialog). */
@@ -85,6 +138,7 @@ export function candidateSummaryText(s: CandidateSummary): string {
     `CI on the CI Mac${s.ci.runId ? ` (run ${s.ci.runId})` : ''}: ${s.ci.verdict === 'not run' ? s.ci.line : `${s.ci.verdict}; ${s.ci.line}`}.`,
     ...(s.models?.length ? [`Models: ${modelOutcomeLine(s.models)}.`] : []),
     `Checker: ${s.review.verdict}${s.review.findings.length ? `; ${s.review.findings.map(f => `${f.id} ${f.status}: ${f.detail.slice(0, 160)}`).join(' | ')}` : ''}.`,
+    ...(s.checked ? [`Who checked it: ${s.checked}`] : []),
     ...(s.moved ? [`Target: ${s.moved.branch} at ${s.moved.tip.slice(0, 10)}, ${s.moved.commits == null ? 'moved' : `${s.moved.commits} commit${s.moved.commits === 1 ? '' : 's'}`} past ${s.moved.from.slice(0, 10)}, the commit this job was staged from. CI ran on the older commit.`] : []),
     `Spend: ${s.spend.line} (${s.spend.basis}).`,
   ].join('\n');

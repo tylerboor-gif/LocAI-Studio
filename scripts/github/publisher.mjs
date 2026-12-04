@@ -743,6 +743,13 @@ export function createPublisher({
     const n = Number(git(root, ['rev-list', '--count', `${from}..${tip}`]));
     return { relation: 'descendant', commits: Number.isFinite(n) ? n : null };
   }
+  /* v6.8.8.5 session 4 (Gate T): on the CI lane every checkpoint is pushed BEFORE its CI run (the run reads the pushed commit),
+     so its commit says "WIP / INCOMPLETE" and has no receipt of its own. The draft's list said that of the green head too
+     (PR #122). It now says what is known: the head was checked by the green run; an earlier push was superseded. */
+  function publicationLine(p, head, ciNow) {
+    if (ciNow) return p.sha === head ? `pushed before its CI run, then checked: sandbox CI run ${ciNow.runId} green for this commit` : 'pushed before its CI run; superseded by a later push';
+    return `${p.wip ? 'WIP / INCOMPLETE' : 'focused engineering checks'}; receipt ${p.receipt.sha256 ?? 'Unknown'}`;
+  }
   async function previewPR(input) {
     const r = active(input.jobId),
       a = r.authorization;
@@ -829,7 +836,7 @@ export function createPublisher({
         : a.lane === CI_LANE
           ? `\nLane: checked on the owner's CI Mac. Sandbox CI run ${ciNow.runId} was green for ${r.head}: ${ciChecksLine(ciNow.checks)}. Not qualification.${a.dependencyChanges ? '\nDEPENDENCY/BUILD FILE CHANGES AUTHORIZED: review package/lock/scripts/config diffs before installing.' : ''}`
           : '';
-    const body = `AI-authored LocAI proposal.${summary ? `\n\n${summary}\n` : ' Model and spend: not summarised by the page.'}${lane}\n\n${a.issue ? `Related issue #${a.issue}.` : 'No ticket.'}\nHead ${r.head}; accepted source ${a.baseSHA}.\nTarget ${input.target} at ${targetSHA}.\nExact candidate merge base ${mergeBase ?? 'not known'}. ${conflicts}\n\nENGINEERING CANDIDATE / OWNER SMOKE PENDING / INDEPENDENT QUALIFICATION NOT RUN.\nNo baseline promotion, issue closure, tag or merge is authorized.\n\nPublications:\n${r.publications.map(p => `- ${p.gate}: ${p.sha}; ${p.wip ? 'WIP / INCOMPLETE' : 'focused engineering checks'}; receipt ${p.receipt.sha256 ?? 'Unknown'}`).join('\n')}`;
+    const body = `AI-authored LocAI proposal.${summary ? `\n\n${summary}\n` : ' Model and spend: not summarised by the page.'}${lane}\n\n${a.issue ? `Related issue #${a.issue}.` : 'No ticket.'}\nHead ${r.head}; accepted source ${a.baseSHA}.\nTarget ${input.target} at ${targetSHA}.\nExact candidate merge base ${mergeBase ?? 'not known'}. ${conflicts}\n\nENGINEERING CANDIDATE / OWNER SMOKE PENDING / INDEPENDENT QUALIFICATION NOT RUN.\nNo baseline promotion, issue closure, tag or merge is authorized.\n\nPublications:\n${r.publications.map(p => `- ${p.gate}: ${p.sha}; ${publicationLine(p, r.head, ciNow)}`).join('\n')}`;
     if (!noClose(body)) fail();
     const p = {
       previewId: randomUUID(),

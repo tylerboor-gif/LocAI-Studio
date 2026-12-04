@@ -132,6 +132,9 @@ export function hubCommands(deps: HubEngineDeps) {
        names and descriptions; a Roundtable's open questions. */
     const files = brief.files?.length ? mergeWithinLimits([], brief.files) : null;
     if (input.files?.length && !files?.accepted.length) return refuse(files?.problems[0] ?? 'Those files cannot be attached.');
+    /* v6.8.8.5 session 4 (Gate T, audit H14): a file that does not fit was dropped one by one and the job went on to paid
+       planning without it, saying nothing. Now nothing starts until every attached file fits, and each problem is named. */
+    if (input.files?.length && files && files.accepted.length < input.files.length) return refuse(`Not started: ${input.files.length - files.accepted.length} of ${input.files.length} attached files cannot be attached (${files.problems.join(' ')}). Remove or shrink ${input.files.length - files.accepted.length === 1 ? 'it' : 'them'}, then start again. Nothing was spent.`);
     if (stored && files?.accepted.length) stored.attached = briefAttached(files.accepted);
     if (stored && !ticket) { const index = procedureIndex(); if (index.length) stored.procedures = index; }
     if (stored && input.open?.length) stored.open = [...new Set(input.open.map(q => q.replace(/\s+/g, ' ').trim()).filter(Boolean))].slice(0, 12).map(q => q.slice(0, 500));

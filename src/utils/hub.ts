@@ -6251,6 +6251,8 @@ export async function runTaskChecks(jobId: string, taskId: string, signal?: Abor
         const response=await runHubWorkerTurn(engine,current,{...role,tools:{},canWrite:false},null,a.messages.filter(m=>m.role==='system').map(m=>m.content).join('\n'),a.messages.filter(m=>m.role!=='system').map(m=>m.content).join('\n'),signal?AbortSignal.any([signal,a.signal]):a.signal,'review',{sourceBlind:true,maxOutputTokens:a.maxOutputTokens,extraBudget:a.budget,economicTask:task});
         return {text:response.text,usd:response.usd};
       };
+      /* Gate T: who read the change for this verdict, and how much of the diff they were sent. */
+      let reviewReader:{provider:string;model:string;contentChars:number;diffChars?:number;diffSentChars?:number}|undefined;
       let evidence=await verifyArtifactAcceptance({contract,files,entry:effectiveChecks(job,task).find((c):c is Extract<TaskCheck,{kind:'interactive-web'}>=>c.kind==='interactive-web')?.entry??'index.html',artifactFingerprint,contractFingerprint:await sha256Hex(JSON.stringify(contract)),previousResults:job.acceptanceEvidence,deps:live,signal,blocked:sourceBlocker,live:{unavailable:allowance.unavailable,declined:allowance.declined},
         /* v6.8.7.5 Gate 6a — every reviewer criterion for this revision in ONE turn, verdicts first (hubReviewer.ts). */
         reviewBatch:async criteria=>{
@@ -6266,6 +6268,7 @@ export async function runTaskChecks(jobId: string, taskId: string, signal?: Abor
              (passed, failed, not run, not applicable, or evidence missing), so it never reads a green workflow as "all checked". */
           const content=checkerContentFor(jobs.find(j=>j.id===jobId)??job,task,files,source);
           if(content.length>128000)return all(()=>'Criterion review exceeds the bounded content envelope; revise/decompose the approved review.');
+          reviewReader={provider:role.provider,model:role.model,contentChars:content.length,...(source?.diffText!=null?{diffChars:(jobs.find(j=>j.id===jobId)??job).codeJob?.change?.diffText?.length??source.diffText.length,diffSentChars:source.diffText.length}:{})};
           return reviewCriteria({goal:contract.goal,criteria,content,run:async(system,user,maxOutputTokens)=>(await runHubWorkerTurn(engine,jobs.find(j=>j.id===jobId)!,{...role,tools:{},canWrite:false},null,system,user,signal??new AbortController().signal,'review',{sourceBlind:true,maxOutputTokens,economicTask:task})).text});
         }});
       if(source){
@@ -6274,8 +6277,12 @@ export async function runTaskChecks(jobId: string, taskId: string, signal?: Abor
         evidence=evidence.map(r=>({...r,sourceEvidence:source.sourceEvidence,boundary:r.boundary.includes('contained fixed-copy source and diff')?r.boundary:r.boundary+' · contained fixed-copy source and diff'}));
       }
       signal?.throwIfAborted();const owner=controllers.get(jobId);if(owner)await assertJobLease(owner.lease);
-      const artifactRevisions=jobArtifactRecords(jobs.find(j=>j.id===jobId)!).map(r=>({id:r.id,revision:r.revision,contentHash:r.contentHash}));
-      if(!selfCheckRuns.has(jobId))patchJob(jobId,j=>({acceptanceEvidence:[...(j.acceptanceEvidence??[]),...evidence.filter(r=>!(j.acceptanceEvidence??[]).some(old=>old.at===r.at&&old.criterionId===r.criterionId&&old.artifactFingerprint===r.artifactFingerprint&&old.contractFingerprint===r.contractFingerprint)).map(r=>({...r,artifactRevisions}))]}));
+      /* v6.8.8.5 session 4 (Gate T). Cause (Ty's Neon job, 12-03): the revisions a verdict was given for were read from the
+         interactive artifacts only, so a code change was never among them: all 14 of the job's verdicts carried `[]`, and
+         readiness, Accept and the export said "NOT EXERCISED" for a change the checker had passed. The review records
+         include the code change (its revision and diff fingerprint), so the judged revision is the accepted revision. */
+      const artifactRevisions=jobReviewRecords(jobs.find(j=>j.id===jobId)!).map(r=>({id:r.id,revision:r.revision,contentHash:r.contentHash}));
+      if(!selfCheckRuns.has(jobId))patchJob(jobId,j=>({acceptanceEvidence:[...(j.acceptanceEvidence??[]),...evidence.filter(r=>!(j.acceptanceEvidence??[]).some(old=>old.at===r.at&&old.criterionId===r.criterionId&&old.artifactFingerprint===r.artifactFingerprint&&old.contractFingerprint===r.contractFingerprint)).map(r=>({...r,artifactRevisions,...(reviewReader?{reader:reviewReader}:{})}))]}));
       results.push(...evidence.map(r=>({kind:'acceptance' as const,target:r.criterionId,passed:r.status==='PASS'||!contract.criteria.find(c=>c.id===r.criterionId)?.required,detail:`${r.criterionId} ${r.status}: ${r.detail}`,...(['BLOCKED','NOT EXERCISED','INVALID','UNVERIFIED'].includes(r.status)?{inconclusive:'unavailable' as const}:{})})));
       continue;
     }
@@ -6725,7 +6732,9 @@ export type ReviewRecord = Pick<InteractiveArtifactRecord, 'id' | 'taskId' | 've
 export function jobReviewRecords(job: HubJob): ReviewRecord[] {
   const out: ReviewRecord[] = jobArtifactRecords(job).map(r => ({ ...r, kind: 'interactive-web' as const }));
   const c = job.codeJob?.change;
-  if (c) out.push({ ...c, kind: 'code-change' });
+  /* v6.8.8.5 session 4 (Gate T): the code change's content hash is its diff fingerprint, so a verdict is bound to the exact
+     diff it judged (it had none, and evidence could never name it). */
+  if (c) out.push({ ...c, ...(c.diffHash ? { contentHash: c.diffHash } : {}), kind: 'code-change' });
   return out;
 }
 
@@ -7444,11 +7453,13 @@ export async function writeOutputCheckpoint(jobId: string, taskId: string, artif
   if (!task) return;
   const produced = new Set(task.producedFiles ?? []);
   const files = await Promise.all((await outputFilesOf(jobId)).filter(f => produced.has(f.name)).map(async f => ({ name: f.name, sha256: await sha256Hex(fileBytes(f)) })));
-  const rec = artifactId ? jobArtifactRecords(jobs.find(j => j.id === jobId)!).find(r => r.id === artifactId) : undefined;
+  const rec = artifactId ? jobReviewRecords(jobs.find(j => j.id === jobId)!).find(r => r.id === artifactId) : undefined;
   const inputFingerprint = dependencyInputFingerprint(jobs.find(j => j.id === jobId)!, task);
   patchJob(jobId, j => ({ tasks: j.tasks.map(t => t.id === taskId ? { ...t, outputCheckpoint: { at: Date.now(), files, inputFingerprint, ...(rec ? { artifactId: rec.id, revision: rec.revision } : {}) } } : t) }));
   await flushJobs();
-  emitHubEvent(jobId, 'task.output-checkpoint', { taskId, reason: `${files.length} file(s)${rec ? ` · ${rec.id} r${rec.revision}` : ''} · durable` });
+  /* Gate T: on a repository job the work is the candidate's diff, not job files ("0 file(s)" read as nothing written). */
+  const change = jobs.find(j => j.id === jobId)?.codeJob?.change;
+  emitHubEvent(jobId, 'task.output-checkpoint', { taskId, reason: change ? `candidate ${change.totals?.files ?? change.files.length} file(s) changed${change.diffHash ? ` (diff ${change.diffHash.slice(0, 8)})` : ''} · ${change.id} r${change.revision} · durable` : `${files.length} file(s)${rec ? ` · ${rec.id} r${rec.revision}` : ''} · durable` });
 }
 
 /**

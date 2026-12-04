@@ -14,6 +14,7 @@
 // Availability still comes from jobActions (hubJobActions.ts) and the repair rules (hubRepair.ts); nothing here decides
 // what is allowed, it only reads it.
 
+import { checkedStatement } from './hubCandidate';
 import { spendLine, limitsSummary, LIMIT_CHOICES } from './hubJobLimits';
 import { crewLine } from './hubBrief';
 import type { HubJob, HubTask } from './hub';
@@ -225,7 +226,8 @@ export function standingChecks(job: Pick<HubJob, 'tasks' | 'acceptanceEvidence'>
   let passed = 0, total = 0;
   for (const t of job.tasks) {
     if (replaced.has(t.id)) continue;
-    for (const c of t.checkResults ?? []) { total++; if (c.passed && !c.inconclusive) passed++; }
+    /* Gate T: a task's acceptance results restate the checker's verdicts, which are counted once, below. */
+    for (const c of t.checkResults ?? []) { if (c.kind === 'acceptance') continue; total++; if (c.passed && !c.inconclusive) passed++; }
   }
   const latest = new Map<string, { status: string; at: number }>();
   for (const r of job.acceptanceEvidence ?? []) { const prev = latest.get(r.criterionId); if (!prev || r.at >= prev.at) latest.set(r.criterionId, { status: r.status, at: r.at }); }
@@ -260,8 +262,10 @@ export function jobPanel(job: HubJob, midTurn: readonly string[]): JobPanelRows 
   const parallel = Math.max(1, job.settings.maxParallel || 1);
   const policy = job.settings.buildCrew?.recoveryPolicy ?? (job.settings.buildCrew?.autoFailover ? 'cost-aware' : 'ask');
   return {
-    crew, crewLine: crewLine(job),
-    checks: { passed, total, label: total ? `${passed} of ${total} passed` : 'No checks yet' },
+    /* v6.8.8.5 session 4 (Gate T): once the change has been checked, the crew line says what the crew did, not the plan. */
+    crew, crewLine: (() => { const did = job.codeJob ? checkedStatement(job) : null; return did && (did.reader || did.ci) ? `${crewLine(job).split(';')[0]}; ${did.short}${did.reader ? ` · ${did.reader.model} read ${did.reader.whole ? 'the whole diff' : 'part of the diff'}` : ''}` : crewLine(job); })(),
+    /* v6.8.8.5 session 4 (Gate T): a repository job's checks are said as the Job tab and the draft say them. */
+    checks: { passed, total, label: job.codeJob ? (checkedStatement(job).short || 'No checks yet') : total ? `${passed} of ${total} passed` : 'No checks yet' },
     money: { settled, limit, label: limitUsd > 0 ? `${settled} of ${limit}` : `${settled} · no limit` },
     settings: {
       runs: `${parallel === 1 ? 'One at a time' : `${parallel} at once`} · ${REVIEW_WORDS[reviewPolicyOf(job.settings)]}`,

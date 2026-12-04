@@ -7,6 +7,7 @@ import {economicSnapshot} from './durableBudget';
 // is the only writer, and it only appends evidence (events + recovery log);
 // it never "heals" ambiguous state.
 
+import { checkedStatement } from './hubCandidate';
 import { getJobs, patchJob, emitHubEvent, jobReviewRecords as jobArtifactRecords, isJobBusy, planApprovalBlockers, effectiveFailover, type HubJob } from './hub';
 import { hubExecutionContract, taskNeedsExecution, resolveExecutionEnvironment } from './executionEnvironment';
 import { registryKeyFor } from './providerNames';
@@ -167,6 +168,8 @@ export function exportHubDiagnostics(jobId: string, opts: { includeContent?: boo
     job: {
       id: job.id, name: job.name, preset: job.presetName, status: job.status, workspaceKind: job.workspaceKind,
       reviewPolicy: reviewPolicyOf(job.settings),
+      /* v6.8.8.5 session 4 (Gate T): who checked the change, the same statement as the Job tab, header and draft. */
+      ...(job.codeJob ? { checkedBy: checkedStatement(job) } : {}),
       settings: { ...job.settings, failover:effectiveFailover(job.settings), namedSources: job.settings.namedSources?.length, filesInScope: job.settings.filesInScope?.length },
       consentAt: job.consentAt, planRevision: job.planRevision, approvedRevision: job.approvedRevision, planStale: job.planStale,
       approvalBlockers: planApprovalBlockers(job),
