@@ -41,11 +41,13 @@ async function astra(effort: string | undefined) {
 }
 
 await provesAsync({ claim: 'v6886.gpt62astra.wire', id: 'v6886.gpt62astra.request_shape', evidence: ['wire-request', 'production-behavior'], sourceRef: 'api.sendChatMessage (OpenAI Responses) for gpt-6.2-astra' }, async () => {
-  for (const effort of ['low', 'medium', 'high', 'xhigh', 'max']) {
+  // LocAI spells the xhigh rung 'extra' (effortFor maps the record's xhigh to it); OpenAI's wire says "xhigh".
+  for (const effort of ['low', 'medium', 'high', 'extra', 'max']) {
+    const wire = effort === 'extra' ? 'xhigh' : effort;
     const { url, body } = await astra(effort);
     assert.match(url, /responses/, `Responses API: ${url}`);
     assert.equal(body.model, ASTRA);
-    assert.equal(body.reasoning?.effort, effort, `reasoning.effort ${effort} is sent`);
+    assert.equal(body.reasoning?.effort, wire, `reasoning.effort ${wire} is sent`);
     assert.equal('temperature' in body, false, 'temperature is not supported: left out');
     assert.equal('top_p' in body, false);
     assert.equal(body.max_output_tokens, 4000, 'max_output_tokens is sent');
@@ -53,6 +55,7 @@ await provesAsync({ claim: 'v6886.gpt62astra.wire', id: 'v6886.gpt62astra.reques
   }
   const none = await astra(undefined);
   assert.ok(none.body.reasoning?.effort === undefined || none.body.reasoning.effort === 'medium', `no effort chosen: none or the documented default (medium); got ${none.body.reasoning?.effort}`);
+  assert.equal('temperature' in none.body, false, 'no effort chosen: temperature is still left out');
 });
 
 proves({ claim: 'v6886.gpt62astra.contract', id: 'v6886.gpt62astra.record_and_controls', evidence: 'production-behavior', sourceRef: 'exactModelContracts gpt-6.2-astra → modelCapabilities' }, () => {
