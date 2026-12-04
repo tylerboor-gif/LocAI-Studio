@@ -88,6 +88,16 @@ const HAND_CHANGES: readonly PriceChange[] = [
   { provider: 'gemini', model: 'gemini-4-neon', field: 'cached-input', from: null, to: 0.15, changedOn: '2026-12-02', source: 'https://aistudio.google.com/docs/pricing', table: 'geminiArgonContract.ts GEMINI_NEON pricing', note: 'Implicit caching only. Read from the page recorded 2026-12-03 (tests/live-session/fixtures/gemini-4-neon); owner confirmed 2026-12-04 (Q18).' },
   /* v6.8.8 Gate 0 (issue 52) — Claude Sonnet 5.5's cache read was priced at the 0.1× default; Anthropic's table says 0.05×. */
   { provider: 'anthropic', model: 'claude-sonnet-5-5', field: 'cached-input', from: 0.2, to: 0.1, changedOn: '2026-11-19', source: 'https://platform.claude.com/docs/en/about-claude/pricing', table: 'exactModelContracts.ts claude-sonnet-5-5 pricing.cachedInput; anthropic.ts claudeCacheReadMultiplier', note: 'Cache hits and refreshes $0.10 / MTok on $2 input = 0.05×; LocAI had $0.20 (over-stated).' },
+  /* v6.8.8.6 — GPT-6.2 Sol: absent (Unknown) before. Rates and sources from wire-in-2-models.md, Sol section only:
+     $2 input / $10 output from Ty (owner), 2026-12-04; $0.10 cached input from the GPT-6.2 Sol model page, read 2026-12-04. */
+  { provider: 'gpt', model: 'gpt-6.2-sol', field: 'input', from: null, to: 2, changedOn: '2026-12-04', source: 'Ty (owner), 2026-12-04', table: 'exactModelContracts.ts gpt-6.2-sol pricing.input', note: 'Was Unknown (new model). Per 1M input tokens.' },
+  { provider: 'gpt', model: 'gpt-6.2-sol', field: 'output', from: null, to: 10, changedOn: '2026-12-04', source: 'Ty (owner), 2026-12-04', table: 'exactModelContracts.ts gpt-6.2-sol pricing.output', note: 'Was Unknown (new model). Per 1M output tokens.' },
+  { provider: 'gpt', model: 'gpt-6.2-sol', field: 'cached-input', from: null, to: 0.10, changedOn: '2026-12-04', source: 'https://developers.openai.com/api/docs/models/gpt-6.2-sol', table: 'exactModelContracts.ts gpt-6.2-sol pricing.cachedInput', note: 'Was Unknown (new model). Read 2026-12-04.' },
+  /* v6.8.8.6 — GPT-6.2 Astra: absent (Unknown) before. Rates and source from wire-in-2-models.md, Astra section only:
+     $8 input / $40 output / $0.40 cached input, all from the GPT-6.2 Astra model page, read 2026-12-04. Nothing from GPT-6.2 Sol. */
+  { provider: 'gpt', model: 'gpt-6.2-astra', field: 'input', from: null, to: 8, changedOn: '2026-12-04', source: 'https://developers.openai.com/api/docs/models/gpt-6.2-astra', table: 'exactModelContracts.ts gpt-6.2-astra pricing.input', note: 'Was Unknown (new model). Per 1M input tokens. Read 2026-12-04.' },
+  { provider: 'gpt', model: 'gpt-6.2-astra', field: 'output', from: null, to: 40, changedOn: '2026-12-04', source: 'https://developers.openai.com/api/docs/models/gpt-6.2-astra', table: 'exactModelContracts.ts gpt-6.2-astra pricing.output', note: 'Was Unknown (new model). Per 1M output tokens. Read 2026-12-04.' },
+  { provider: 'gpt', model: 'gpt-6.2-astra', field: 'cached-input', from: null, to: 0.40, changedOn: '2026-12-04', source: 'https://developers.openai.com/api/docs/models/gpt-6.2-astra', table: 'exactModelContracts.ts gpt-6.2-astra pricing.cachedInput', note: 'Was Unknown (new model). Read 2026-12-04.' },
 ];
 
 /** The rate a table held for a model at a moment in time — for re-pricing history honestly. */
