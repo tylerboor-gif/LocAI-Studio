@@ -24,6 +24,7 @@ import {alibabaExactTextRate,alibabaPricingScope} from '../data/alibabaContracts
 //     Fast+long-context where not stated) is REFUSED with a reason.
 
 import { exactContractFor, type ExactModelContract } from '../data/exactModelContracts';
+import { generativeContractFor } from '../data/generativeModelContracts';
 import { exactPriceRecord, exactPriceRecords, pricingAlias, providerApiPrice } from './pricingRegistry';
 import { bindGeminiProfilePricing } from '../data/geminiProfiles';
 import {
@@ -226,7 +227,9 @@ export function geminiOmniPricingRow(model: string) { return GEMINI_OMNI_PRICING
 export function geminiVeoModelTier(model:string) { return VEO_MODEL_TIER[model]; }
 
 export function exactCreativePrice(provider: string, model: string): CreativePrice {
-  if (provider === 'gemini') {
+  /* v6.8.8.5 session 4 (Gate G): a model with a generative record (data/generativeModelContracts.ts) is priced from it, through
+     the registry below; Google's older image and Veo tables are read only for models without one. */
+  if (provider === 'gemini' && !generativeContractFor(provider, model)) {
     const img = GEMINI_IMAGE_PRICING.find(p => p.model === model);
     if (img) return {
       status: 'exact', unit: 'per image', points: Object.entries(img.standard.perImage).map(([label, usd]) => ({ label, usd })),
@@ -254,6 +257,8 @@ export function exactCreativePrice(provider: string, model: string): CreativePri
   if (reg) {
     if (reg.unit === 'per-image' || reg.unit === 'per-second' || reg.unit === 'per-video') return { status: 'exact', unit: reg.unit === 'per-image' ? 'per image' : reg.unit === 'per-video' ? 'per video' : 'per second of video', points: reg.points ?? [], note: [reg.note, `source: ${reg.sourceTable}`].filter(Boolean).join(' · ') };
     if (reg.unit === 'image-tokens' && reg.imageTokens) return { status: 'exact', unit: 'image tokens', points: [{ label: 'text in /MTok', usd: reg.imageTokens.textIn }, { label: 'image in /MTok', usd: reg.imageTokens.imageIn }, { label: 'image out /MTok', usd: reg.imageTokens.imageOut }], note: `billed by tokens · source: ${reg.sourceTable}` };
+    /* Gate G: a record that publishes only some token rates shows those; a missing one is not filled from another. */
+    if (reg.unit === 'image-tokens' && (reg.input !== undefined || reg.output !== undefined)) return { status: 'exact', unit: 'image tokens', points: [...(reg.input !== undefined ? [{ label: 'input /MTok', usd: reg.input }] : []), ...(reg.output !== undefined ? [{ label: 'image out /MTok', usd: reg.output }] : [])], note: [reg.note, `billed by tokens · source: ${reg.sourceTable}`].filter(Boolean).join(' · ') };
     if (reg.unit === 'video-tokens') return { status: 'exact', unit: 'video tokens', points: [{ label: 'input /MTok', usd: reg.input! }, { label: 'video out /MTok', usd: reg.output! }], note: reg.note };
     if (reg.unit === 'audio-tokens') return { status: 'exact', unit: 'audio tokens', points: [{ label: 'audio in /MTok', usd: reg.input! }, { label: 'audio out /MTok', usd: reg.output! }], note: `source: ${reg.sourceTable}` };
   }

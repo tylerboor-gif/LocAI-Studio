@@ -15,18 +15,20 @@
 // (`exactModelContracts`, `geminiArgonContract`, the price tables). Family rules are never evidence for a new id.
 
 import {
-  PACKET_FIELDS, pricingAuthorityFor, reconcileRawId, packetFor, isHubCandidate, subscribeDiscoveries, fitsPacketField, localDay,
+  PACKET_FIELDS, pricingAuthorityFor, reconcileRawId, packetFor, isHubCandidate, subscribeDiscoveries, fitsPacketField, localDay, modelClassFor,
   type PacketField, type PacketFact, type RawModelFacts,
 } from './modelDiscovery';
 import { modelSelectable, type ModelSurface } from './hubRoster';
 import { exactContractFor } from '../data/exactModelContracts';
 import { geminiExact } from '../data/geminiArgonContract';
 import { hubModelContract } from './hubModelContract';
-import { modelClassOf, type ModelClass } from '../data/modelLifecycleRegistry';
-import { RECORD_FILE, integrationGaps, gapSentence, registriesFor, provenByTests, acceptanceLines, CHAT_SURFACES, type IntegrationGap } from './modelIntegration';
+import { modelClassFrom, type ModelClass } from '../data/modelLifecycleRegistry';
+import { generativeContractFor, type GenerativeModelContract } from '../data/generativeModelContracts';
+import { RECORD_FILE, GENERATIVE_RECORD_FILE, integrationGaps, gapSentence, registriesFor, provenByTests, acceptanceLines, CHAT_SURFACES, type IntegrationGap } from './modelIntegration';
 import type { BriefJobRequest } from './hubBrief';
 import type { Provider } from './modelCapabilities';
-import { sentFields } from './wireFields';
+import { sentFields, generativeSentFields, generativeWiresFor, isGenerativeField, type GenerativeField } from './wireFields';
+import { exactCreativePrice } from './exactPricing';
 
 export type IntakeStage = 1 | 2 | 3 | 4 | 5;
 export const STAGE_NAMES: Readonly<Record<IntakeStage, string>> = { 1: 'Spotted', 2: 'Facts gathered', 3: 'Ready to wire in', 4: 'Wired in', 5: 'Proven' };
@@ -45,10 +47,15 @@ export const intakeKey = (m: Pick<IntakeModel, 'provider' | 'model'>) => `${norm
 
 export type IntakeKind = 'chat' | 'image' | 'video' | 'audio' | 'other';
 export const INTAKE_KINDS: readonly IntakeKind[] = ['chat', 'image', 'video', 'audio', 'other'];
+/* v6.8.8.5 session 4 (Gate G): the class the model carries (a discovery's, read from its provider's facts), else what LocAI
+   knows (its record, the facts stored when it was seen), else its name. It was the name alone when no class was carried. */
+const classOf = (m: IntakeModel): ModelClass => m.modelClass ?? (m.facts ? modelClassFrom(norm(m.provider), m.model, m.facts) : modelClassFor(m.provider, m.model));
 export function intakeKind(m: IntakeModel): IntakeKind {
-  const c = m.modelClass ?? modelClassOf(m.model);
+  const c = classOf(m);
   return c === 'chat' || c === 'image' || c === 'video' ? c : c === 'audio' || c === 'realtime' ? 'audio' : 'other';
 }
+/** 'image' or 'video' for a generative model, which goes through the intake with its own facts; undefined otherwise. */
+export const generativeKind = (m: IntakeModel): 'image' | 'video' | undefined => { const k = intakeKind(m); return k === 'image' || k === 'video' ? k : undefined; };
 
 /** The four D11 models, as the worked example under "Recently added". Which stage they are at is computed, never written here. */
 export const RECENTLY_ADDED: ReadonlyArray<IntakeModel & { label: string }> = [
@@ -118,16 +125,20 @@ const by = (p: Provider | 'gpt', date?: string | number) => { const d = shortDat
 // ── The facts ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 /* v6.8.8.5 Gate L (L6) [T]: "tools are not optional, they are used on every surface the model is offered." Tools are an
    essential fact: a model is not ready without it, and the integration brief carries it like the others. */
-export type EssentialId = 'id' | 'price' | 'context' | 'output' | 'thinking' | 'tools';
+export type EssentialId = 'id' | 'price' | 'context' | 'output' | 'thinking' | 'tools' | 'kind';
 export interface IntakeFact { id: EssentialId; label: string; known: boolean; /** "$1 in, $5 out · OpenAI, 12 Nov" when known. */ detail?: string }
 export const ESSENTIALS: readonly EssentialId[] = ['id', 'price', 'context', 'output', 'thinking', 'tools'];
+/* v6.8.8.5 session 4 (Gate G): an image or video model has no context window, thinking or tools. Its essentials are its id,
+   its price per image or second, and its kind; the fields its request sends are asked for below (parameterRows). */
+export const GENERATIVE_ESSENTIALS: readonly EssentialId[] = ['id', 'price', 'kind'];
+export const essentialsFor = (m: IntakeModel): readonly EssentialId[] => (generativeKind(m) ? GENERATIVE_ESSENTIALS : ESSENTIALS);
 
 /* v6.8.8 close (F6). Cause: a fact TIA kept was shown here whatever it was, so a page heading read as "Tools: known (6.2 Sol
    vs 6.1 Sol, same prompt…)". A fact TIA read counts only when its value fits its field (modelDiscovery.fitsPacketField);
    one kept before this check that does not fit reads as not known until she looks again. */
-const packetKnown = (m: IntakeModel, f: PacketField): PacketFact | undefined => {
+const packetKnown = (m: IntakeModel, f: IntakeField): PacketFact | undefined => {
   const x = packetFor(norm(m.provider), m.model)?.facts[f];
-  return x?.status === 'known' && x.source && (x.by !== 'tia' || fitsPacketField(f, x.value)) ? x : undefined;
+  return x?.status === 'known' && x.source && (x.by !== 'tia' || isGenerativeField(f) || fitsPacketField(f, x.value)) ? x : undefined;
 };
 /* v6.8.8 close (F9). Cause: this line showed the source text TIA wrote, which carried a UTC day ("read 2026-11-23") while
    the fact list above it shows Ty's own day ("read Nov 22, 2026"). A fact TIA read is now worded here from its page and
@@ -137,8 +148,36 @@ const sourceOf = (x: PacketFact): string => x.by === 'tia' && x.sourceUrl && x.f
   : x.source ?? '';
 const numOf = (v: string | number | null | undefined): number | undefined => { const n = typeof v === 'number' ? v : Number(String(v ?? '').replace(/[,_\s]/g, '')); return Number.isFinite(n) && n > 0 ? n : undefined; };
 
+const UNIT_WORDS: Record<string, string> = { 'per image': 'per image', 'per second of video': 'per second of video', 'per video': 'per video', 'image tokens': 'per million image tokens', 'video tokens': 'per million video tokens', 'audio tokens': 'per million audio tokens' };
+/** An exact creative price in words: "$0.02 to $0.14 per second of video (480p $0.02, 720p $0.03, 1080p $0.14)". */
+function creativePriceWords(p: Provider, model: string): string | undefined {
+  const c = exactCreativePrice(p, model);
+  if (c.status !== 'exact' || !c.points.length) return undefined;
+  const amounts = c.points.map(x => x.usd), lo = Math.min(...amounts), hi = Math.max(...amounts), unit = UNIT_WORDS[c.unit] ?? c.unit;
+  const each = c.points.length > 1 ? ` (${c.points.map(x => `${x.label} ${usd(x.usd)}`).join(', ')})` : '';
+  return `${lo === hi ? usd(lo) : `${usd(lo)} to ${usd(hi)}`} ${unit}${each}`;
+}
+/** v6.8.8.5 session 4 (Gate G): an image or video model's checklist: its id, its price per image or second, and its kind. */
+function generativeChecklist(m: IntakeModel, kind: 'image' | 'video'): IntakeFact[] {
+  const p = norm(m.provider), record = generativeContractFor(p, m.model);
+  const out: IntakeFact[] = [];
+  const fact = (id: IntakeFact['id'], label: string, detail?: string) => out.push({ id, label, known: !!detail, ...(detail ? { detail } : {}) });
+  fact('id', 'Model id', `${m.model} · ${m.facts || m.firstSeenAt ? `listed by ${by(p, m.facts?.fetchedAt ?? m.firstSeenAt)}` : `known to ${sourceName(p)}`}`);
+  const price = creativePriceWords(p, m.model), pPrice = packetKnown(m, 'gen.price');
+  if (price) fact('price', 'Price', `${price} · ${record ? by(p, record.pricing.verifiedOn ?? record.verifiedOn) : `${sourceName(p)} price list`}`);
+  else if (pPrice) fact('price', 'Price', `${pPrice.stated ?? String(pPrice.value)} · ${sourceOf(pPrice)}`);
+  else fact('price', 'Price');
+  /* Google's methods decide the kind unless they include generateContent, which chat and image models share (modelClassFrom). */
+  const methods = p === 'gemini' ? m.facts?.capabilities ?? [] : [];
+  const fromFacts = methods.length > 0 && !methods.includes('generateContent');
+  fact('kind', 'Kind', `${kind} · ${record ? `its record, ${by(p, record.verifiedOn)}` : fromFacts ? `Google's model list says how it is called (${methods.join(', ')})` : 'going by its name; the provider\'s list does not say'}`);
+  return out;
+}
+
 /** Every fact the intake shows for one model, each with where it came from, or "not known yet". Provider-reported facts fill themselves in. */
 export function factsChecklist(m: IntakeModel): IntakeFact[] {
+  const gk = generativeKind(m);
+  if (gk) return generativeChecklist(m, gk);
   const p = norm(m.provider);
   const exact = exactContractFor(p, m.model);
   const gem = geminiExact(m.model);
@@ -192,7 +231,7 @@ export function factsChecklist(m: IntakeModel): IntakeFact[] {
 export function factsChecklistLines(m: IntakeModel): string[] {
   return factsChecklist(m).map(f => `${f.label}: ${f.known ? `known (${f.detail})` : 'not known yet'}`);
 }
-export const essentialsMissing = (m: IntakeModel): string[] => factsChecklist(m).filter(f => (ESSENTIALS as readonly string[]).includes(f.id) && !f.known).map(f => f.label);
+export const essentialsMissing = (m: IntakeModel): string[] => { const ess = essentialsFor(m); return factsChecklist(m).filter(f => ess.includes(f.id) && !f.known).map(f => f.label); };
 
 // ── v6.8.8.5 session 2 (Gate B, B5): every parameter, grouped ─────────────────────────────────────────────────────────
 /* Ty [T]: "the new model intake workflow must include temperature, adaptive thinking, effort levels, etc. any parameter that
@@ -200,7 +239,13 @@ export const essentialsMissing = (m: IntakeModel): string[] => factsChecklist(m)
    card showed six facts, the brief carried six, and the Hub wrote the default as unknown. Every field of the packet is shown
    here, can be entered by hand, and goes into the brief; a field the model's transport sends (wireFields.ts) must be known
    before the model can be marked ready. */
-export const FIELD_LABEL: Readonly<Record<PacketField, string>> = {
+/** A fact the intake records: a packet field (chat models), or an image or video request's field (Gate G, wireFields.ts). */
+export type IntakeField = PacketField | GenerativeField;
+export const FIELD_LABEL: Readonly<Record<IntakeField, string>> = {
+  'gen.price': 'Price per image or second', 'gen.size': 'Image size', 'gen.resolution': 'Resolution', 'gen.aspectRatio': 'Aspect ratio',
+  'gen.quality': 'Quality', 'gen.count': 'Images per request', 'gen.outputFormat': 'File format', 'gen.background': 'Background',
+  'gen.duration': 'Length in seconds', 'gen.fps': 'Frames per second', 'gen.audio': 'Sound', 'gen.negativePrompt': 'What to leave out (negative prompt)',
+  'gen.seed': 'Seed', 'gen.promptExtend': 'Prompt rewriting', 'gen.thinking': 'Thinking level', 'gen.watermark': 'Watermark',
   'modalities.input': 'Input kinds', 'modalities.output': 'Output kinds', 'limits.context': 'Context window', 'limits.maxOutput': 'Longest reply',
   'reasoning.effortLevels': 'Thinking levels', 'reasoning.defaultEffort': 'Default thinking level', thinking: 'Thinking', temperature: 'Temperature',
   'tools.functionCalling': 'Function calling', 'tools.structuredOutput': 'Structured output', 'tools.hosted': 'Built-in tools', 'transport.restrictions': 'How it can be called',
@@ -217,8 +262,26 @@ export const FIELD_GROUPS: ReadonlyArray<{ id: string; label: string; fields: re
   { id: 'calling', label: 'Calling it', fields: ['transport.restrictions'] },
   { id: 'lifecycle', label: 'Lifecycle', fields: ['lifecycle.aliases', 'lifecycle.deprecation'] },
 ];
+/* v6.8.8.5 session 4 (Gate G): an image or video model's groups. Cause: FIELD_GROUPS is a chat model's (context, thinking,
+   tools), and nothing named the size, length or aspect ratio an image or video request sends. Only the fields its provider's
+   request builder for that kind sends are shown (fieldGroupsFor), with its price and lifecycle. */
+export const GENERATIVE_FIELD_GROUPS: ReadonlyArray<{ id: string; label: string; fields: readonly IntakeField[] }> = [
+  { id: 'gen-price', label: 'Price', fields: ['gen.price'] },
+  { id: 'gen-picture', label: 'Picture', fields: ['gen.size', 'gen.resolution', 'gen.aspectRatio', 'gen.quality', 'gen.count', 'gen.outputFormat', 'gen.background'] },
+  { id: 'gen-length', label: 'Length and sound', fields: ['gen.duration', 'gen.fps', 'gen.audio'] },
+  { id: 'gen-prompt', label: 'Prompt and extras', fields: ['gen.negativePrompt', 'gen.promptExtend', 'gen.thinking', 'gen.seed', 'gen.watermark'] },
+  { id: 'lifecycle', label: 'Lifecycle', fields: ['lifecycle.aliases', 'lifecycle.deprecation'] },
+];
+/** The field groups the card, the brief and readiness use for this model: a chat model's, or its image or video request's. */
+export function fieldGroupsFor(m: IntakeModel): ReadonlyArray<{ id: string; label: string; fields: readonly IntakeField[] }> {
+  const gk = generativeKind(m);
+  if (!gk) return FIELD_GROUPS;
+  const sent = new Set<IntakeField>(generativeSentFields(norm(m.provider), gk).map(x => x.field));
+  const keep = (f: IntakeField) => f === 'gen.price' || !isGenerativeField(f) || sent.has(f);
+  return GENERATIVE_FIELD_GROUPS.map(g => ({ ...g, fields: g.fields.filter(keep) })).filter(g => g.fields.length);
+}
 export interface ParameterRow {
-  field: PacketField; label: string; group: string;
+  field: IntakeField; label: string; group: string;
   /** known: a value with its source; unknown: someone looked and it is not published (the reason says where); not-yet: nobody has looked */
   state: 'known' | 'unknown' | 'not-yet';
   value?: string; source?: string; reason?: string;
@@ -227,9 +290,34 @@ export interface ParameterRow {
 }
 const yesNo = (f: 'supported' | 'unsupported' | 'unknown', yes: string, no: string) => f === 'supported' ? yes : f === 'unsupported' ? no : undefined;
 const GEMINI_INPUTS: ReadonlyArray<[string, string]> = [['image-input', 'image'], ['audio-input', 'audio'], ['video-input', 'video'], ['document-input', 'document']];
+/* Gate G: what an image or video model's record says for one of its request's fields. A field its builder can send that the
+   record does not list is "not sent to this model"; a listed one is known when the record says what it takes. */
+const words = (xs: readonly (string | number)[]) => xs.join(', ');
+function generativeRecordFact(m: IntakeModel, f: GenerativeField, kind: 'image' | 'video', record: GenerativeModelContract): string | undefined {
+  const wires = generativeWiresFor(norm(m.provider), kind).flatMap(w => w.params.filter(x => x.field === f).map(x => x.wire));
+  const names = wires.flatMap(w => w.split(' / ')).flatMap(w => [w, w.split('.').at(-1)!]);
+  const listed = record.wire.fields.filter(x => names.includes(x));
+  if (!listed.length) return wires.length ? 'not sent to this model' : undefined;
+  const l = record.limits ?? {};
+  const d = l.durations?.length ? (l.durations.length > 2 && l.durations.every((x, i) => !i || x === l.durations![i - 1] + 1) ? `${l.durations[0]} to ${l.durations.at(-1)} seconds` : `${words(l.durations)} seconds`) : undefined;
+  const fromLimits: Partial<Record<GenerativeField, string | undefined>> = {
+    'gen.duration': d, 'gen.resolution': l.resolutions?.length ? words(l.resolutions) : undefined, 'gen.aspectRatio': l.aspectRatios?.length ? words(l.aspectRatios) : undefined,
+    'gen.size': l.sizes?.length ? words(l.sizes) : undefined, 'gen.count': l.maxImages ? `1 to ${l.maxImages}` : undefined,
+  };
+  return fromLimits[f] ?? listed.map(x => record.wire.accepts?.[x]).find(Boolean);
+}
+
 /** What LocAI's own registries say for one field of this exact id, with their source. Undefined when they say nothing. */
-function registryFact(m: IntakeModel, f: PacketField): { value: string; source: string } | undefined {
+function registryFact(m: IntakeModel, f: IntakeField): { value: string; source: string } | undefined {
   const p = norm(m.provider);
+  const gk = generativeKind(m);
+  if (gk) {
+    const record = generativeContractFor(p, m.model);
+    if (f === 'gen.price') { const price = creativePriceWords(p, m.model); return price ? { value: price, source: record ? by(p, record.pricing.verifiedOn ?? record.verifiedOn) : `${sourceName(p)} price list` } : undefined; }
+    if (record && isGenerativeField(f)) { const v = generativeRecordFact(m, f, gk, record); return v ? { value: v, source: `its record, ${by(p, record.verifiedOn)}` } : undefined; }
+    return undefined;
+  }
+  if (isGenerativeField(f)) return undefined;
   const exact = exactContractFor(p, m.model), gem = geminiExact(m.model);
   if (exact) {
     const src = by(p, exact.verifiedOn);
@@ -280,12 +368,15 @@ function registryFact(m: IntakeModel, f: PacketField): { value: string; source: 
 /** Every field of the packet for this model, grouped, each known with its source, unknown with the reason, or not known yet. */
 export function parameterRows(m: IntakeModel): ParameterRow[] {
   const p = norm(m.provider);
-  const sent = new Map(sentFields(p).map(x => [x.field, x.wires]));
+  /* Gate G: an image or video model's sent fields are its request builder's (wireFields GENERATIVE_WIRES), not the chat list. */
+  const gk = generativeKind(m);
+  const sent = new Map<IntakeField, string[]>(gk ? generativeSentFields(p, gk).map(x => [x.field, x.wires]) : sentFields(p).map(x => [x.field, x.wires]));
   const packet = packetFor(p, m.model);
   const out: ParameterRow[] = [];
-  for (const g of FIELD_GROUPS) for (const field of g.fields) {
-    const base = { field, label: FIELD_LABEL[field], group: g.label, sent: sent.get(field) ?? [] };
+  for (const g of fieldGroupsFor(m)) for (const field of g.fields) {
     const reg = registryFact(m, field);
+    // A field the model's record says is not sent is not asked of it.
+    const base = { field, label: FIELD_LABEL[field], group: g.label, sent: reg?.value === 'not sent to this model' ? [] : sent.get(field) ?? [] };
     const pk = packetKnown(m, field);
     const raw = packet?.facts[field];
     if (reg) out.push({ ...base, state: 'known', value: reg.value, source: reg.source });
@@ -316,7 +407,9 @@ export function parameterLines(m: IntakeModel): string[] {
 function packetAccounted(m: IntakeModel): boolean {
   const p = packetFor(norm(m.provider), m.model);
   if (!p) return false;
-  return PACKET_FIELDS.every(f => { const x = p.facts[f]; return !!x.source && (x.status === 'known' || x.status === 'unknown'); });
+  /* Gate G: an image or video model is accounted for over its own fields, whether its record or the packet holds each. */
+  if (generativeKind(m)) return parameterRows(m).every(r => r.state !== 'not-yet');
+  return PACKET_FIELDS.every(f => { const x = p.facts[f]; return !!x?.source && (x.status === 'known' || x.status === 'unknown'); });
 }
 
 // ── Wired in: detected, never declared ────────────────────────────────────────────────────────────────────────────────────
@@ -333,24 +426,26 @@ export interface Wiring {
 }
 const SURFACE_WORDS: Partial<Record<ModelSurface, string>> = { interact: 'Interact', projects: 'Projects', roundtable: 'Roundtable', hub: 'the Hub', squad: 'Squad', generate: 'Generate' };
 /** Chat models must be selectable on every collaboration surface, Squad included; other kinds on their Generate surface. */
-export const surfacesFor = (m: IntakeModel): ModelSurface[] => isHubCandidate({ modelClass: m.modelClass ?? modelClassOf(m.model) }) ? [...CHAT_SURFACES] : ['generate'];
+export const surfacesFor = (m: IntakeModel): ModelSurface[] => isHubCandidate({ modelClass: classOf(m) }) ? [...CHAT_SURFACES] : ['generate'];
 
 /** v6.8.8.4 Gate D1: "Wired in" for a chat model means zero integration gaps (modelIntegration.ts), plus a supported
  *  lifecycle; `missing` is the gaps in plain words. A model of another class keeps its price-and-surface check and says
  *  what cannot be checked for it yet. */
 export function wiring(m: IntakeModel): Wiring {
   const p = norm(m.provider);
-  if (isHubCandidate({ modelClass: m.modelClass ?? modelClassOf(m.model) })) {
-    const gaps = integrationGaps(p, m.model), supported = reconcileRawId(p, m.model).lifecycle === 'supported';
+  /* v6.8.8.5 session 4 (Gate G): an image or video model is wired in by the same rule as a chat model, zero gaps; its gaps are
+     its record, its price, its request-shape test and the Generate surface (modelIntegration integrationReport). */
+  if (isHubCandidate({ modelClass: classOf(m) }) || generativeKind(m)) {
+    const gaps = integrationGaps(p, m.model), supported = reconcileRawId(p, m.model, undefined, m.facts).lifecycle === 'supported';
     const surfaces = surfacesFor(m).map(surface => ({ surface, selectable: !gaps.includes(`not-selectable:${surface}`) }));
     const missing = gaps.map(g => gapSentence(g, 'it'));
     if (!supported) missing.push('its lifecycle is not marked supported');
-    return { wired: !gaps.length && supported, resolves: !gaps.some(g => g === 'no-exact-contract' || g === 'price-unresolved'), surfaces, missing, gaps };
+    return { wired: !gaps.length && supported, resolves: !gaps.some(g => g === 'no-exact-contract' || g === 'no-generative-record' || g === 'price-unresolved'), surfaces, missing, gaps };
   }
   const authority = pricingAuthorityFor(p, m.model);
   const resolves = (!!exactContractFor(p, m.model) || !!geminiExact(m.model) || authority.kind === 'exact-rate' || authority.kind === 'creative-rate') && authority.resolved;
   const surfaces = surfacesFor(m).map(surface => ({ surface, selectable: modelSelectable(p, m.model, surface) }));
-  const supported = reconcileRawId(p, m.model).lifecycle === 'supported';
+  const supported = reconcileRawId(p, m.model, undefined, m.facts).lifecycle === 'supported';
   const missing: string[] = [];
   if (!resolves) missing.push('LocAI has no exact contract or exact price for it yet');
   const off = surfaces.filter(s => !s.selectable).map(s => SURFACE_WORDS[s.surface] ?? s.surface);
@@ -400,7 +495,7 @@ export function stageSentence(m: IntakeModel, stage = intakeStage(m)): string {
 
 // ── The brief a builder session works from ────────────────────────────────────────────────────────────────────────────────
 /** v6.8.8.4 Gate D1: the registries a model's own gaps point at (modelIntegration.ts registriesFor), not a hand-kept list. */
-export const registriesToTouch = (m: IntakeModel): string[] => registriesFor(norm(m.provider), integrationGaps(norm(m.provider), m.model));
+export const registriesToTouch = (m: IntakeModel): string[] => registriesFor(norm(m.provider), integrationGaps(norm(m.provider), m.model), generativeKind(m));
 export const TESTS_TO_ADD: readonly string[] = [
   'A deterministic request-shape fixture per transport the model is used on: body, headers and the parameters that must be left out.',
   'Any price boundary or effective date the provider publishes (the request just under, at and just over it; the day before and the day of a change).',
@@ -409,14 +504,26 @@ export const TESTS_TO_ADD: readonly string[] = [
   'The fallback rosters stay in parity (the existing parity test).',
   'Defaults do not change: no surface silently switches to the new model.',
 ];
+/** v6.8.8.5 session 4 (Gate G): the tests an image or video model's integration adds (the chat list above names chat surfaces). */
+export const GENERATIVE_TESTS_TO_ADD: readonly string[] = [
+  'A deterministic request-shape test that sends the model through its real request builder: the fields its record lists are in the body, and a field it does not take is left out or refused before any request is sent.',
+  'Its price per image or second resolves from its record, with its source and date, and the estimate shown before a request uses that price.',
+  'The discovery record moves to supported because the record and price exist, never because a provider listed it.',
+  'Defaults do not change: no Generate page silently switches to the new model.',
+];
 export const SQUAD_BRIEF_LINE = 'Squad roster entry wired through the same contracts, capabilities, pricing and fallback-parity checks';
+
+/** The one record file this model is written in (Gate M for chat, Gate G for image and video), or undefined. */
+const recordFor = (m: IntakeModel): string | undefined => (generativeKind(m) ? GENERATIVE_RECORD_FILE : RECORD_FILE[norm(m.provider)]);
 
 /** Markdown for a builder session: the facts with sources, the registries to touch, the tests to add, and Squad. */
 export function integrationBrief(m: IntakeModel & { label?: string }): string {
   const p = norm(m.provider);
   const facts = factsChecklist(m);
-  const hubEligible = isHubCandidate({ modelClass: m.modelClass ?? modelClassOf(m.model) });
+  const hubEligible = isHubCandidate({ modelClass: classOf(m) });
+  const gk = generativeKind(m);
   const gap = wiring(m).missing;
+  const record = recordFor(m);
   const lines = [
     `# Wire in ${m.label ?? m.model}`,
     '',
@@ -429,21 +536,26 @@ export function integrationBrief(m: IntakeModel & { label?: string }): string {
     '',
     '## Every parameter, by group',
     'Each field LocAI records for a model. A field marked "sent as" is put on the wire by LocAI\'s request builder: wire it from the value here, and write a request-shape test that shows it sent (or left out, where the model does not accept it). NOT KNOWN YET means find it on the provider\'s own page and cite it, or record it as unknown with the reason.',
+    /* Gate G: a provider with no image or video request builder in LocAI has no fields to send yet; say so. */
+    ...(gk && !generativeWiresFor(p, gk).length ? [`LocAI has no ${gk} request builder for ${sourceName(p)} yet, so no field is listed as sent. Writing one is part of this job: name the fields it sends in the record's \`wire.fields\`.`] : []),
     ...parameterLines(m),
     '',
     '## Registries to touch',
     'Use the existing authorities only. Exact contracts beat family rules. A model cannot be supported without a resolvable price.',
     /* v6.8.8.5 session 4 (Gate M): one record per model. */
-    ...(RECORD_FILE[norm(m.provider)] ? [`Write the model ONCE, as one record in \`${RECORD_FILE[norm(m.provider)]}\` (copy the shape of the records already there): its facts, its price with source and date, and the path of its request-shape test. The price table, price log, controls, profile, roster line and test registry read that record: do not edit them by hand. Then write the request-shape test and register it.`] : []),
+    /* v6.8.8.5 session 4 (Gate G): an image or video model is written in the generative record file, never a chat record. */
+    ...(gk ? [`Write the model ONCE, as one record in \`${GENERATIVE_RECORD_FILE}\` (a GenerativeModelContract; copy the shape of IMAGINE_VIDEO_LITE): its kind (${gk}), its price per ${gk === 'video' ? 'second or video' : 'image'} with source and date, the fields its request builder sends (\`wire.fields\`) with what each takes (\`limits\`, \`wire.accepts\`), and the path of its request-shape test. The price registry, the creative price, its kind and the test registry read that record: do not edit them by hand. Then write the request-shape test and register it.`]
+      : record ? [`Write the model ONCE, as one record in \`${record}\` (copy the shape of the records already there): its facts, its price with source and date, and the path of its request-shape test. The price table, price log, controls, profile, roster line and test registry read that record: do not edit them by hand. Then write the request-shape test and register it.`] : []),
     ...(registriesToTouch(m).length ? registriesToTouch(m).map(r => `- ${r}`) : ['- None: it has no integration gaps.']),
     '',
     '## Squad',
     hubEligible
       ? `- ${SQUAD_BRIEF_LINE}.\n- It must be selectable in Interact, Projects, Roundtable, the Hub, Squad and Compare.`
+      : gk ? `- This is ${gk === 'image' ? 'an image' : 'a video'} model, so Squad and the chat surfaces do not apply. It must be offered in Generate, on ${sourceName(p)}'s ${gk} model list.`
       : '- This is not a chat model, so Squad and the Hub do not apply. Wire it for its own surface (Generate).',
     '',
     '## Tests to add',
-    ...TESTS_TO_ADD.map(t => `- ${t}`),
+    ...(gk ? GENERATIVE_TESTS_TO_ADD : TESTS_TO_ADD).map(t => `- ${t}`),
     '',
     '## What is missing right now',
     ...(gap.length ? gap.map(g => `- ${g}`) : ['- Nothing: it already resolves through the registries.']),

@@ -12,14 +12,16 @@ import * as esbuild from 'esbuild';
  *  src/data/geminiArgonContract.ts and src/data/exactModelContracts.ts). Before Gate M every entry was written in
  *  REQUEST_SHAPE_TESTS's text; now most are read from the records, so the text alone no longer names them. The two record
  *  files are data only (no imports): they are bundled and read here, synchronously. */
+/* v6.8.8.5 session 4 (Gate G): an image or video model's record (src/data/generativeModelContracts.ts, also data only) names
+   its request-shape test too; without it here a job integrating one would never find its test on CI. */
 function recordEntries(root) {
-  const files = ['src/data/geminiArgonContract.ts', 'src/data/exactModelContracts.ts'].filter(f => existsSync(join(root, f)));
+  const files = ['src/data/geminiArgonContract.ts', 'src/data/exactModelContracts.ts', 'src/data/generativeModelContracts.ts'].filter(f => existsSync(join(root, f)));
   if (!files.length) return [];
   const contents = files.map((f, i) => `export * as r${i} from './${f.replace(/\.ts$/, '')}';`).join('\n');
   const out = esbuild.buildSync({ stdin: { contents, resolveDir: root, loader: 'ts' }, bundle: true, format: 'cjs', platform: 'node', write: false, logLevel: 'silent' });
   const mod = { exports: {} };
   runInNewContext(out.outputFiles[0].text, { module: mod, exports: mod.exports });
-  const lists = Object.values(mod.exports).flatMap(ns => [ns.GEMINI_EXACT_CONTRACTS ?? [], ns.EXACT_MODEL_CONTRACTS ?? []]).flat();
+  const lists = Object.values(mod.exports).flatMap(ns => [ns.GEMINI_EXACT_CONTRACTS ?? [], ns.EXACT_MODEL_CONTRACTS ?? [], ns.GENERATIVE_MODEL_CONTRACTS ?? []]).flat();
   const byFile = new Map();
   for (const r of lists) if (r.requestShapeTest) byFile.set(r.requestShapeTest, [...(byFile.get(r.requestShapeTest) ?? []), r.id ?? r.model]);
   return [...byFile].map(([file, models]) => ({ file, models }));

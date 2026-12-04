@@ -20,7 +20,7 @@ import { GEMINI_CURATED_PROFILES } from '../data/geminiProfiles';
 import { exactContractFor } from '../data/exactModelContracts';
 import { tombstones, pricingAuthorityFor } from './modelDiscovery';
 import { profileFor, registerProfile } from './modelProfile';
-import { seedFor, modelClassOf } from '../data/modelLifecycleRegistry';
+import { seedFor, modelClassFrom } from '../data/modelLifecycleRegistry';
 import { authoritativeLifecycle } from './modelLifecycle';
 import { seedStaticIncumbentProfilesIfMissing } from './incumbentProfiles';
 import { seedProviderProfiles } from './providerProfiles';
@@ -163,7 +163,8 @@ export function modelSelectable(provider: Provider | 'gpt', model: string, surfa
   if (!contract && !profile?.curated) return false;
   if (!pricingAuthorityFor(p, model).resolved) return false;
   if (!declared.length) {
-    const cls = modelClassOf(model);
+    /* v6.8.8.5 session 4 (Gate G): an image or video model's record says its kind; the name decides only without one. */
+    const cls = modelClassFrom(p, model);
     if (surface === 'generate') return profile?.output.image === true || profile?.output.video === true;
     if (cls !== 'chat') return false;
     return contract?.output.includes('text') === true || profile?.output.text === true;

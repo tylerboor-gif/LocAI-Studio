@@ -11,8 +11,8 @@ import { candidateProblem,
 } from '../utils/modelDiscovery';
 import { packetRunFor, packetRunsRevision, requestPacketRun, subscribePacketRuns } from '../utils/tai/analyst/runs';
 import {
-  RECENTLY_ADDED, STAGES, STAGE_NAMES, readinessMissing, factsChecklist, parameterRows, FIELD_GROUPS, FIELD_LABEL, intakeKey, intakeKind, intakeStage, integrationBrief, integrationJob,
-  markReady, primaryAction, shortDate, stageSentence, subscribeIntake, type IntakeKind, type IntakeModel, type IntakeStage,
+  RECENTLY_ADDED, STAGES, STAGE_NAMES, readinessMissing, factsChecklist, parameterRows, fieldGroupsFor, FIELD_LABEL, intakeKey, intakeKind, intakeStage, integrationBrief, integrationJob,
+  markReady, primaryAction, shortDate, stageSentence, subscribeIntake, generativeKind, type IntakeField, type IntakeKind, type IntakeModel, type IntakeStage,
 } from '../utils/modelIntake';
 import { providerName } from '../utils/providerNames';
 
@@ -26,11 +26,15 @@ const KIND_TABS: ReadonlyArray<{ id: IntakeKind | 'all'; label: string }> = [
   { id: 'video', label: 'Video' }, { id: 'audio', label: 'Audio' }, { id: 'other', label: 'Other' },
 ];
 /* v6.8.8.5 session 2 (Gate B, B5): every field of the packet can be entered by hand, in its group (before, six). */
-const FIELD_HINT: Partial<Record<PacketField, string>> = {
+const FIELD_HINT: Partial<Record<IntakeField, string>> = {
   'pricing.input': '$ per million tokens', 'pricing.output': '$ per million tokens', 'pricing.cachedInput': '$ per million tokens',
   'limits.context': 'tokens', 'limits.maxOutput': 'tokens', 'tools.functionCalling': 'yes or no', 'tools.structuredOutput': 'yes or no',
+  'gen.price': 'for example $0.04 per image', 'gen.duration': 'seconds',
 };
-const FACT_FIELDS: ReadonlyArray<{ value: PacketField; label: string }> = FIELD_GROUPS.flatMap(g => g.fields.map(f => ({ value: f, label: `${g.label} · ${FIELD_LABEL[f]}${FIELD_HINT[f] ? ` (${FIELD_HINT[f]})` : ''}` })));
+/* v6.8.8.5 session 4 (Gate G): the facts that can be entered are the model's own groups (an image or video model's request
+   fields, not a chat model's context and tools). */
+const factFields = (m: IntakeModel): ReadonlyArray<{ value: IntakeField; label: string }> => fieldGroupsFor(m).flatMap(g => g.fields.map(f => ({ value: f, label: `${g.label} · ${FIELD_LABEL[f]}${FIELD_HINT[f] ? ` (${FIELD_HINT[f]})` : ''}` })));
+const isPacketField = (f: IntakeField): f is PacketField => (PACKET_FIELDS as readonly string[]).includes(f);
 const ago = (t: number) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
 
 export interface NewModelsSpaceProps {
@@ -116,7 +120,7 @@ function ModelEntry({ model, label, selectable, selected, onSelect, props }: {
   const missing = readinessMissing(model);
   const action = primaryAction(stage);
   const [handed, setHanded] = useState<string | null>(null);
-  const [field, setField] = useState<PacketField>('pricing.input');
+  const [field, setField] = useState<IntakeField>(() => (generativeKind(model) ? 'gen.price' : 'pricing.input'));
   const [value, setValue] = useState('');
   const [source, setSource] = useState('');
   const asDiscovered = model as DiscoveredModel;
@@ -133,7 +137,7 @@ function ModelEntry({ model, label, selectable, selected, onSelect, props }: {
     const when = shortDate(Date.now());
     const num = Number(value.replace(/[,_\s$]/g, ''));
     const fact = known
-      ? { value: (PACKET_FIELD_KIND[field] === 'count' || PACKET_FIELD_KIND[field] === 'price') && Number.isFinite(num) ? num : value.trim(), status: 'known' as const, by: 'ty' as const, source: `${source.trim() || 'Ty'}, ${when}` }
+      ? { value: isPacketField(field) && (PACKET_FIELD_KIND[field] === 'count' || PACKET_FIELD_KIND[field] === 'price') && Number.isFinite(num) ? num : value.trim(), status: 'known' as const, by: 'ty' as const, source: `${source.trim() || 'Ty'}, ${when}` }
       : { value: null, status: 'unknown' as const, source: `${source.trim() || 'looked, not published'}, ${when}` };
     if (known && !value.trim()) return;
     updatePacketFact(packetOf().id, field, fact);
@@ -168,7 +172,7 @@ function ModelEntry({ model, label, selectable, selected, onSelect, props }: {
       {/* v6.8.8.5 session 2 (Gate B, B5): every parameter, grouped, none behind a caret. "Sent" marks what LocAI's request
           builder for this provider puts on the wire: those must be known before Mark ready. */}
       <div className="nm-params" data-nm-params aria-label="Every parameter LocAI records for it">
-        {FIELD_GROUPS.map(g => <section key={g.id} className="nm-param-group" data-param-group={g.id}>
+        {fieldGroupsFor(model).map(g => <section key={g.id} className="nm-param-group" data-param-group={g.id}>
           <h5 className="nm-param-group-title">{g.label}</h5>
           <ul className="nm-facts-list">
             {params.filter(r => r.group === g.label).map(r => <li key={r.field} className={r.state === 'known' ? '' : 'is-unknown'} data-param={r.field} data-state={r.state} data-sent={r.sent.length ? 'yes' : undefined}>
@@ -192,7 +196,7 @@ function ModelEntry({ model, label, selectable, selected, onSelect, props }: {
       </>}
       {stage < 4 && <Disclosure title="Add what you found" data-nm-record>
         <div className="nm-fact-form">
-          <Select<PacketField> label="Which fact" value={field} options={FACT_FIELDS} onChange={setField} width="lg" />
+          <Select<IntakeField> label="Which fact" value={field} options={factFields(model)} onChange={setField} width="lg" />
           <Field aria-label="What you found" placeholder="The value" width="sm" value={value} onChange={e => setValue(e.target.value)} />
           <Field aria-label="Where you found it" placeholder="Where (page or name)" width="md" value={source} onChange={e => setSource(e.target.value)} />
           <Button size="sm" onClick={() => saveFact(true)} disabled={!value.trim()}>Save</Button>
@@ -230,10 +234,12 @@ export function NewModelsSpace(props: NewModelsSpaceProps) {
      Hydrogen on 12-03). */
   const recentOpen = RECENTLY_ADDED.filter(m => intakeStage(m) < 4);
   const chosen: Array<IntakeModel & { label?: string }> = [...all.filter(d => selected.has(intakeKey(d))), ...recentOpen.filter(m => selected.has(intakeKey(m)))];
-  const chosenChat = chosen.filter(d => intakeKind(d) === 'chat');
-  /* "Integrate N with the Hub" takes the picked chat models that are ready to wire in (step 3), the same as one card's button. */
-  const ready = chosenChat.filter(m => intakeStage(m) === 3);
-  const notReady = chosenChat.filter(m => intakeStage(m) !== 3).map(m => m.label ?? m.model);
+  /* "Integrate N with the Hub" takes the picked models that are ready to wire in (step 3), the same as one card's button.
+     v6.8.8.5 session 4 (Gate G): image and video models too, since they go through the same intake; audio and other kinds
+     have no record shape yet. */
+  const chosenWireable = chosen.filter(d => ['chat', 'image', 'video'].includes(intakeKind(d)));
+  const ready = chosenWireable.filter(m => intakeStage(m) === 3);
+  const notReady = chosenWireable.filter(m => intakeStage(m) !== 3).map(m => m.label ?? m.model);
   const toggleModel = (m: Pick<IntakeModel, 'provider' | 'model'>, on: boolean) => setSelected(prev => { const next = new Set(prev); if (on) next.add(intakeKey(m)); else next.delete(intakeKey(m)); return next; });
   const toggle = (d: DiscoveredModel, on: boolean) => setSelected(prev => { const next = new Set(prev); if (on) next.add(intakeKey(d)); else next.delete(intakeKey(d)); return next; });
 
@@ -304,6 +310,7 @@ export function NewModelsSpace(props: NewModelsSpaceProps) {
 
       <Disclosure title="What counts as wired in" data-nm-rules>
         <p>A model showing up in a menu doesn&rsquo;t mean LocAI supports it. It counts as wired in only when LocAI holds its exact facts and its exact price, and every place that offers it agrees: Interact, Projects, Roundtable, the Hub and Squad.</p>
+        <p>An image or video model counts as wired in when LocAI holds its one record (its price per image or second, and what each request sends), a test checks that request, and Generate offers it.</p>
         <p>A model never borrows a neighbour&rsquo;s price. No price, no support. A provider listing a model doesn&rsquo;t change that.</p>
         <p>Wiring a model in changes LocAI&rsquo;s own code, so a builder does it. Nothing switches to a new model on its own.</p>
         <p>Proven means two things: its request tests are in, and you have sent it one real message.</p>

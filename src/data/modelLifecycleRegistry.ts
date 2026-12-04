@@ -13,6 +13,8 @@
 // offer Learn & Integrate. Tombstones are also persisted at runtime, so a seed
 // entry dropped from a later build still stays dead.
 
+import { generativeContractFor } from './generativeModelContracts';
+
 export type LifecycleState =
   | 'supported'           // in LocAI's curated roster / exact contracts
   | 'known-unsupported'   // intentionally not integrated
@@ -72,9 +74,41 @@ const CLASS_RULES: Array<[ModelClass, RegExp]> = [
   ['image', /image|imagen|dall-e|imagine/i],
 ];
 
+/** The kind of model by its name alone. For a caller with nothing else to go on; modelClassFrom reads what is known first. */
 export function modelClassOf(id: string): ModelClass {
   for (const [cls, re] of CLASS_RULES) if (re.test(id)) return cls;
   return /computer-use|search-/i.test(id) ? 'other' : 'chat';
+}
+
+/**
+ * v6.8.8.5 session 4 (Gate G): the kind of model from what is known about it first, its name second. Cause: the kind was
+ * read from the name only, so an image or video id whose name did not say so was classed as chat, and the intake asked it
+ * for a context window, thinking and tools.
+ *
+ * In order:
+ *   1. LocAI's own record for an image or video model (data/generativeModelContracts.ts) says its kind.
+ *   2. What the provider's model list said, where it says anything about kind:
+ *      · Google (Gemini) returns each model's `supportedGenerationMethods`. `predictLongRunning` is Veo's video call;
+ *        `predict` or `generateImages` without `generateContent` is an image model (Imagen); only embedding methods mean an
+ *        embedding model; `bidiGenerateContent` alone is a live (realtime) model. `generateContent` serves chat, image
+ *        (Nano Banana), speech and Omni models alike, so with it the name decides among them.
+ *      · Anthropic's model list serves Messages models only, so every Anthropic id is chat.
+ *   3. The name (modelClassOf). OpenAI, xAI, Kimi, DeepSeek and Z.ai list bare ids, and Alibaba's capability words are not
+ *      read as a kind (their meaning is not documented here), so for them the name decides.
+ */
+export function modelClassFrom(provider: string, id: string, facts?: { capabilities?: readonly string[] }): ModelClass {
+  const record = generativeContractFor(provider, id);
+  if (record) return record.kind;
+  const byName = modelClassOf(id);
+  if (provider === 'anthropic') return 'chat';
+  const methods = provider === 'gemini' ? new Set(facts?.capabilities ?? []) : new Set<string>();
+  if (!methods.size) return byName;
+  if (methods.has('generateContent')) return byName;
+  if (methods.has('predictLongRunning')) return 'video';
+  if (methods.has('predict') || methods.has('generateImages')) return 'image';
+  if ([...methods].every(m => /embed/i.test(m) || m === 'countTokens' || m === 'countTextTokens')) return [...methods].some(m => /embed/i.test(m)) ? 'embedding' : byName;
+  if (methods.has('bidiGenerateContent')) return byName === 'chat' ? 'realtime' : byName;
+  return byName;
 }
 
 export function seedFor(provider: string, id: string): LifecycleSeed | undefined {
