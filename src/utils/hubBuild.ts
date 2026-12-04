@@ -804,7 +804,10 @@ export async function readDraftPrState(jobId: string): Promise<boolean | null> {
   let read: { mergeable?: boolean | null; state?: string };
   try { read = await githubPublisherAction<{ mergeable?: boolean | null; state?: string }>({ action: 'pr-state', jobId }); } catch { return pr.mergeable ?? null; }
   const m = typeof read.mergeable === 'boolean' ? read.mergeable : null;
-  if (m !== null && m !== pr.mergeable) note(jobId, { kind: 'pr', ok: m, url: pr.url, text: `Draft pull request #${pr.number}: ${mergeLine(m)}` }, { pr: { ...pr, mergeable: m } });
+  /* Gate F2: the draft's state is kept too, so a merged or closed draft is never offered to be carried. */
+  const state = read.state === 'merged' || read.state === 'closed' || read.state === 'open' ? read.state : undefined;
+  if (m !== null && m !== pr.mergeable) note(jobId, { kind: 'pr', ok: m, url: pr.url, text: `Draft pull request #${pr.number}: ${mergeLine(m)}` }, { pr: { ...pr, mergeable: m, ...(state ? { state } : {}) } });
+  else if (state && state !== pr.state) patchJob(jobId, j => (j.build?.pr ? { build: { ...j.build, pr: { ...j.build.pr, state } } } : {}));
   return m;
 }
 

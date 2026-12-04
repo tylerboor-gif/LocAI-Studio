@@ -22,6 +22,9 @@ export function carryOffer(job: HubJob | undefined): CarryOffer {
   if (change.diffText.length >= CARRY_DIFF_MAX) return { enabled: false, reason: `This job's change is larger than LocAI keeps whole (${CARRY_DIFF_MAX.toLocaleString('en-US')} characters of diff), so it cannot be carried as one file. Bring it over by hand.` };
   if (job.codeJob.source?.kind !== 'root') return { enabled: false, reason: 'This job was not staged from a registered folder.' };
   const pr = job.build.pr;
+  /* A draft GitHub already merged or closed (PR #122 was completed by a merge on the build branch) has nothing to carry. */
+  if (pr?.state === 'merged') return { enabled: false, reason: `Pull request #${pr.number} is already merged; there is nothing to carry.` };
+  if (pr?.state === 'closed') return { enabled: false, reason: `Pull request #${pr.number} was closed; start a new job for this change if it is still wanted.` };
   const moved = !!pr?.targetMoved || pr?.mergeable === false || job.build.events.some(e => e.kind === 'base' && /has moved \d+ commits? since this job was staged/.test(e.text));
   if (!moved) return { enabled: false, reason: "The target has not moved since this job was staged, so its own draft is the way on." };
   return { enabled: true };
@@ -45,6 +48,10 @@ export function carryBrief(job: HubJob): { name: string; ask: string; acceptance
   ];
   return { name: `Carry onto ${target}: ${job.name}`.slice(0, 120), ask, acceptance, file: { name: CARRY_FILE, text: change.diffText!, bytes: new TextEncoder().encode(change.diffText!).length } };
 }
+
+/** A carrier still on its way: it exists, is not archived, and has not stopped without a draft. Pure. */
+export const carrierLive = (carrier: Pick<HubJob, 'status' | 'archivedAt' | 'build'> | undefined): boolean =>
+  !!carrier && !carrier.archivedAt && !(carrier.status === 'stopped' && !carrier.build?.pr);
 
 /** The line the new job's draft and thread say. */
 export const carriedLine = (c: NonNullable<HubJob['carriedFrom']>): string =>

@@ -267,7 +267,7 @@ export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onU
       <ol className="hub-thread-list" aria-live="polite">
         {items.map(it => it.kind === 'passed'
           ? <PassedChecks key={it.id} job={job} entries={it.entries} onOpenPrompt={onOpenPrompt} onWatch={onWatchCheck} />
-          : <Entry key={it.entry.id} job={job} entry={it.entry} onAnswer={answer} onOpenDraftPr={async () => { const r = await commands.openDraftPr(job.id); return r.ok ? undefined : r.reason; }} onCarry={async () => { const r = commands.carryOntoNewTip(job.id); return r.ok ? 'Started a new job that carries this change; it is planning. Find it in the job list.' : r.reason; }} onOpenPrompt={onOpenPrompt} next={it.entry.id === nextQuestion} onWatch={onWatchCheck} body={it.entry.id === 'plan' && renderPlan && size === 'job' ? renderPlan() : undefined} />)}
+          : <Entry key={it.entry.id} job={job} entry={it.entry} onAnswer={answer} onOpenDraftPr={async () => { const r = await commands.openDraftPr(job.id); return r.ok ? undefined : r.reason; }} onCarry={async () => { const r = await commands.carryOntoNewTip(job.id); return r.ok ? undefined : r.reason; }} onOpenPrompt={onOpenPrompt} next={it.entry.id === nextQuestion} onWatch={onWatchCheck} body={it.entry.id === 'plan' && renderPlan && size === 'job' ? renderPlan() : undefined} />)}
         {!entries.length && <li className="hub-thread-empty">Nothing said here yet.</li>}
         {decision && <DecisionCard job={job} decision={decision} commands={commands} onOpenArtifact={onOpenArtifact} />}
         {/* Gate 9 — an optional second opinion before Go (advice only), and "Save how this was done" after you accept. */}

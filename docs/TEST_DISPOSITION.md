@@ -1261,3 +1261,12 @@ Owner ruling Q18 (Ty, 2026-12-04): Gemini 4 Neon's cached input is $0.15 per 1M 
 | `tests/provider-wire/v6886-gemini-neon.ts` (`neon_dated_price_and_log`) | Rewrite (one assertion, the Hub's own file) | `exactTextPrice(...).cachedInput` is 0.15 (was null). Nothing else changed. |
 
 **Ran and passed unchanged:** `tests/live-session/v6885-s3-gate-c1-neon-pages.ts` (its cached-input page check offers the candidate to Ty and reads the recorded page, not LocAI's table, so it still holds; its comments calling cached input the one price with no table row are now stale but nothing asserts them), `tests/exact-models/v6884-integration-gaps.ts`, `tests/pricing/canonical-registry.ts`, `tests/exact-models/gemini-capability-authority.tsx`, `v6885-s4-gate-m.ts`, `v6885-s4-gate-p.tsx`, and every other file under `tests` naming `gemini-4-neon` (`v688-gate-a-analyst.ts`, `mounted-ui/v6885-s4-gate0-show-me.tsx`, the twelve `tests/hub-execution/v6885-*` files).
+
+## v6.8.8.5 session 4, Gate F2 (rule 19): carry a change onto the new tip
+
+| File | Disposition | What changed |
+|---|---|---|
+| `tests/hub-execution/v6885-s4-gate-f2.ts` | Keep (new), change-impact | PR #122's shape: `carryOffer` and each refusal (including a merged or closed draft), `carryBrief`, `carryOntoNewTip` (reads the draft's state first, starts a new repository job with the diff attached, refuses a second press, lets a stopped-without-draft or archived carrier be replaced), the summary line, the thread's one action. |
+| `tests/mounted-ui/v6885-s4-gate-f2-button.tsx` | Keep (new), change-impact | The thread's "Carry onto the new tip" button (`data-carry-onto-new-tip`) shows when the target moved, starts the job, and is gone once carried. |
+
+No existing test pinned behaviour Gate F2 replaced: the 30 hub-execution and mounted-ui files that touch the thread, `hubCommands` start or `candidateSummary` ran and passed unchanged.

@@ -12,7 +12,7 @@
 // "started", not "done" (house rule 4): `go` and `start` return as soon as the
 // work is under way.
 
-import { carryOffer, carryBrief } from './hubCarryOnto';
+import { carryOffer, carryBrief, carrierLive } from './hubCarryOnto';
 import {
   getJobs, setJobs, newJob, newJobForProject, planFingerprint, estimatePlan, planJob, runJob, approvePlanRevision, planApprovalBlockers, revisePlanWithIntent,
   stopJob, stopJobByOwner, reopenStoppedJob, acceptArtifact, requestArtifactRevision, canContinueJob, continueProblem,
@@ -34,7 +34,7 @@ import { planCheck, fixRequest } from './hubPlanCheck';
 import { liveProofOffer, liveProofConsent } from './hubProof';
 import { runRecheck, stopRecheck, isRechecking } from './hubRecheck';
 import { repairLimitOf } from './hubRepairLimit';
-import { approveBuild as approveBuildSheet, checkBaseForPlan, buildConsentNeeded, fixWithHubOffer, followBuild, newBuildRecord, openDraftPr as openBuildDraftPr, recordDiffSummary, recordRemoteReceipts, recoverBuild, renewGrant, settleBuild, stageBuildCopy, type BuildRecovery, ticketBrief, type SheetState } from './hubBuild';
+import { approveBuild as approveBuildSheet, readDraftPrState, checkBaseForPlan, buildConsentNeeded, fixWithHubOffer, followBuild, newBuildRecord, openDraftPr as openBuildDraftPr, recordDiffSummary, recordRemoteReceipts, recoverBuild, renewGrant, settleBuild, stageBuildCopy, type BuildRecovery, ticketBrief, type SheetState } from './hubBuild';
 import { getTickets, linkTicketToJob } from './tickets';
 import { ensurePlanMap } from './hubPlanMap';
 import { attachToJob, attachmentRecords, briefAttached, recordOf, hasHeldFiles, mergeWithinLimits, releaseHeldFiles, removeHeldFile, type AttachedFile } from './hubJobFiles';
@@ -584,11 +584,15 @@ export function hubCommands(deps: HubEngineDeps) {
   /** v6.8.8.5 session 4 (Gate F2): a new job that carries a repository job's change onto the target's current tip (its own
    *  estimate, sheet, grant, CI run and draft). Nothing is spent by this press beyond what start() spends: planning, after
    *  the estimate was shown. */
-  function carryOntoNewTip(jobId: string): CommandResult & { jobId?: string; planning?: boolean } {
+  async function carryOntoNewTip(jobId: string): Promise<CommandResult & { jobId?: string; planning?: boolean }> {
+    const old0 = jobOf(jobId); if (!old0) return refuse(GONE);
+    /* The draft's state on GitHub is read first: a merged or closed draft has nothing to carry. */
+    if (old0.build?.pr) await readDraftPrState(jobId);
     const old = jobOf(jobId); if (!old) return refuse(GONE);
     const offer = carryOffer(old);
     if (!offer.enabled) return refuse(offer.reason ?? 'This job cannot be carried onto a new tip.');
-    if (old.carriedTo && jobOf(old.carriedTo.jobId)) return refuse(`This change is already being carried by the job "${old.carriedTo.name}".`);
+    /* A carrier that stopped without a draft, or was archived, does not block carrying again. */
+    if (old.carriedTo && carrierLive(jobOf(old.carriedTo.jobId))) return refuse(`This change is already being carried by the job "${old.carriedTo.name}".`);
     const brief = carryBrief(old);
     const rootId = (old.codeJob!.source as { rootId: string }).rootId;
     const r = start({ name: brief.name, ask: brief.ask, acceptance: brief.acceptance, repository: { rootId }, roles: old.roles,
