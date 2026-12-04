@@ -99,7 +99,8 @@ export function exactRates(provider: string, model: string, inputTokens: number,
     const b = p.batch;
     if (b.status !== 'priced') return { ok: false, contract: c, reason: `Batch is unknown for ${c.label}: ${b.reason}` };
     const col = <K extends keyof ResolvedRates>(k: K & ('input' | 'output' | 'cachedInput' | 'cacheWrite')) =>
-      b.appliesTo.includes(k) && r[k] !== undefined ? (r[k] as number) * b.multiplier : undefined;
+      /* v6.8.8.5 session 4 (Gate P): rounded to a millionth of a dollar per MTok (Grok 4.7's 6 × 0.8 read $4.800000000000001). */
+      b.appliesTo.includes(k) && r[k] !== undefined ? Math.round((r[k] as number) * b.multiplier * 1e6) / 1e6 : undefined;
     /* v6.8.3.2 Gate B — a priced Batch row that does not cover BOTH input and output is malformed for a quote:
        return an explicit reason instead of letting a non-null assertion turn into NaN. */
     const bi = col('input'), bo = col('output');

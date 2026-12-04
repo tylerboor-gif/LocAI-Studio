@@ -55,7 +55,13 @@ await provesAsync({ claim: ['eco.hub_operates_regardless', 'eco.standard_path_pr
        the namespace is normalized back to the golden's before comparison. */
     const ns = `gq${i}z`;
     const got = JSON.parse(JSON.stringify(await runEconomicsBattery(ns, { beforeEach: set, historicalModels: [...new Set<string>(golden.rates.map((r:{m:string})=>r.m))] })).split(ns).join('golden'));
-    const d = diff(got, golden);
+    /* Gate P: Anthropic's page says Fast Mode is not available with Batch, so the contract's Opus 5.5 reason reads "unsupported", where the
+       golden (hash-pinned, untouched) says "not documented". Only that one wording is mapped back; the refusal itself is still compared. */
+    /* Gate P: xAI now publishes a 20% Batch discount for Grok 4.7; the golden's "unknown" row is replaced by the priced one (checked here) and compared as the golden. */
+    const gb = (got.rates as Array<{ m: string; mode: Record<string, boolean>; r: { ok: boolean; rates?: { input: number; output: number } } }>).find(x => x.m === 'grok-4.7' && x.mode.batch && !x.mode.fast)!;
+    assert.ok(gb.r.ok && Math.abs(gb.r.rates!.input - 1.6) < 1e-9 && Math.abs(gb.r.rates!.output - 4.8) < 1e-9, 'grok-4.7 batch is priced 1.6 / 4.8');
+    Object.assign(gb, (golden.rates as typeof got.rates as Array<{ m: string; mode: Record<string, boolean> }>).find(x => x.m === 'grok-4.7' && x.mode.batch && !x.mode.fast));
+    const d = diff(JSON.parse(JSON.stringify(got).split('Fast Mode + Batch is unsupported for Claude Opus 5.5').join('Fast Mode + Batch is not documented for Claude Opus 5.5')), golden);
     assert.equal(d, null, `optimizer state "${name}" diverged from the v6.8.3.1 standard path: ${d}`);
   }
   } finally { for (const [o, f, v] of restore.reverse()) o[f] = v; }
@@ -139,7 +145,10 @@ proves({ claim: ['eco.eligibility_truth', 'PRICE-TRUTH'], id: 'v6832.b.eligibili
   assert.equal(strategyFor(laneFor('gemini', 'https://x/v1beta/interactions'), 'explicit-cache').status, 'UNSUPPORTED', 'no explicit cache on Interactions');
   assert.equal(laneFor('mystery', '/v9/teleport').id, 'unmapped', 'an unknown lane is an explicit determination');
   const grokBatch = exactRates('xai', 'grok-4.7', 1000, { batch: true })!;
-  assert.equal(grokBatch.ok, false, 'unpublished batch → explicit reason'); assert.ok(!('rates' in grokBatch));
+  /* v6.8.8.5 session 4 Gate P: xAI now publishes a 20% Batch discount (priced 1.6 / 4.8); the explicit-reason case is a combination still not priced. */
+  assert.equal(grokBatch.ok, true, 'published batch → priced'); assert.ok(grokBatch.ok && Math.abs(grokBatch.rates.input - 1.6) < 1e-9 && Math.abs(grokBatch.rates.output - 4.8) < 1e-9);
+  const grokFastBatch = exactRates('xai', 'grok-4.7', 1000, { fast: true, batch: true })!;
+  assert.equal(grokFastBatch.ok, false, 'an unpriced combination → explicit reason'); assert.ok(!('rates' in grokFastBatch));
   assert.equal(exactRates('anthropic', 'claude-sonnet-5-5', 1000, { fast: true, batch: true })!.ok, false, 'fast+batch rejected, not NaN');
   const anyNaN = JSON.stringify(quoteExecution({ provider: 'anthropic', model: 'claude-sonnet-5-5', endpoint: '/anthropic/v1/messages', inputTokens: 5000, outputTokens: 500, reusablePrefixTokens: 4000 }));
   assert.doesNotMatch(anyNaN, /NaN/, 'no NaN quote');
