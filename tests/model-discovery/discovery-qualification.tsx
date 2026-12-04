@@ -21,6 +21,7 @@ const has = (p: string, m: string) => pendingDiscoveries().some(d => d.provider 
 
 proves({ claim: 'models.raw_discovery', id: 'v6665.c.candidate_rules', evidence: 'production-behavior', sourceRef: 'src/utils/modelDiscovery.ts recordRawCatalog' }, () => {
   __resetDiscoveriesForTests();
+  recordRawCatalog('openai', ['gpt-6-sol'], { now: 0 });   // v6.8.8.5 Gate D: a provider's first read is a baseline; this one is the earlier read, so the next is news
   const fresh = recordRawCatalog('openai', ['gpt-6-sol', 'gpt-7-nova', 'text-embedding-3-large', 'gpt-6-sol-2026-09-22', 'tts-1'], { now: 1 });
   assert.deepEqual(fresh.map(d => d.model), ['gpt-7-nova'], 'known ids, dated aliases of known ids and non-chat models are not alerts');
   assert.equal(fresh[0].state, 'discovered');
@@ -31,6 +32,8 @@ proves({ claim: 'models.raw_discovery', id: 'v6665.c.candidate_rules', evidence:
 await provesAsync({ claim: 'models.raw_discovery', id: 'v6665.c.before_curation', evidence: 'production-behavior', sourceRef: 'openai.ts fetchOpenAIModels / anthropic.ts fetchClaudeCatalog / api.ts discoverXaiModels' }, async () => {
   __resetDiscoveriesForTests();
   const orig = globalThis.fetch;
+  /* v6.8.8.5 Gate D: each provider's first read is a baseline, so each was read once before the list below (the known ids only). */
+  recordRawCatalog('openai', ['gpt-6-sol'], { now: 0 }); recordRawCatalog('anthropic', ['claude-opus-5-5'], { now: 0 }); recordRawCatalog('xai', ['grok-4.7'], { now: 0 });
   globalThis.fetch = (async (url: string) => {
     if (String(url).includes('/openai/v1/models')) return json({ data: [{ id: 'gpt-6-sol' }, { id: 'gpt-7-nova' }] });
     if (String(url).includes('/v1/models?limit')) return json({ data: [{ id: 'claude-opus-5-5' }, { id: 'claude-opus-6' }] });

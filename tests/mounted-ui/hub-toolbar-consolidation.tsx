@@ -50,7 +50,14 @@ await provesAsync({ claim: 'hub.mission_composition', id: 'v6833.c.one_status_pe
   const blocked = byAttr(r, 'data-context-chip').find(n => n.props['data-context-chip'] === 'blocked')!;
   /* v6.8.7.5 Gate 4 — ONE state pill: "blocked" is a section of it (it keeps its id), and the pill carries the label. */
   const pill = byAttr(r, 'data-context-chip').find(n => n.props['data-context-chip'] === 'job-state')!;
-  assert.equal(byAttr(r, 'data-context-chip').filter(n => n.type === 'details').length, 1, 'one pill');
+  /* v6.8.8.5 session 3 Gate U: a blocked job also has its "Needs you" pill (id `needs-you:<jobId>`), which says what to do
+     and whose "Show me" opens the state pill. It is not a second STATE pill: exactly one `job-state` pill, one other. */
+  const details = byAttr(r, 'data-context-chip').filter(n => n.type === 'details');
+  assert.equal(details.filter(n => n.props['data-context-chip'] === 'job-state').length, 1, 'one state pill');
+  const needs = details.filter(n => String(n.props['data-context-chip']).startsWith('needs-you:'));
+  assert.equal(needs.length, 1, 'the Needs-you pill is present for the blocked job');
+  assert.equal(details.length, 2, 'the state pill and the Needs-you pill are the only pills');
+  assert.match(textOf(needs[0].findByType('summary')), /1 task blocked · your call/);
   assert.match(textOf(pill.findByType('summary')), /1 blocked · review locked/);
   assert.equal(pill.props.open, false, 'nothing opens over the result card by default');
   // The locked explanation and the blocker actions are BOTH still there, inside the one pill.

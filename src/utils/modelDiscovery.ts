@@ -299,7 +299,8 @@ export function recordRawCatalog(provider: Provider, rawIds: ReadonlyArray<strin
       list.push(d);
       if (!baseline && r.lifecycle === 'new' && ALERTING_CLASSES.includes(r.modelClass)) fresh.push(d);
     }
-    noteBaselineRead(provider, now);
+    /* Gate D: an empty first read is no baseline (else the next read's whole catalog came back fresh and TIA announced it). */
+    if (rows.size) noteBaselineRead(provider, now);
     save(list);
     noteCatalogChecked(provider, now);   // v6.8.7.5 Gate 10 — the top-bar pill shows when a list was last read
     return fresh;

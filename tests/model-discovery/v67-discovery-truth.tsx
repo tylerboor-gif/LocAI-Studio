@@ -45,6 +45,7 @@ proves({ claim: ['model.selectability.qualified_only', 'model.selectability.surf
 
 await provesAsync({ claim: ['model.discovery.single_lifecycle_sweep', 'gemini.ui.new_models_wrap'], id: 'v67.closure.sweep_and_indicator_share_raw_truth', evidence: ['production-mount','production-behavior'], sourceRef: 'ModelSweepPanel → free fetch → modelDiscovery; NewModelsIndicator' }, async () => {
   __resetDiscoveriesForTests();
+  recordRawCatalog('openai', ['sora-2'], { now: 1 });   // v6.8.8.5 Gate D: OpenAI's first read is a baseline; the sweep below is a later read, so what it adds is news
   const old = globalThis.fetch;
   globalThis.fetch = (async () => new Response(JSON.stringify({data:[{id:'gpt-6.1-future'},{id:'sora-2'}]}))) as typeof fetch;
   let r!: TestRenderer.ReactTestRenderer;
@@ -131,14 +132,15 @@ proves({ claim: ['model.discovery.frontier_transition', 'models.discovery.notifi
   const realNow = Date.now; let T = 1_000_000; Date.now = () => T;
   try {
     __resetDiscoveriesForTests();
-    recordRawCatalog('gemini', ['gemini-9-ultra']);
+    recordRawCatalog('gemini', ['gemini-flash-latest']); T += 5;   // v6.8.8.5 Gate D: the provider's first read is a baseline; gemini-9-ultra is seen in a later one
+    recordRawCatalog('gemini', ['gemini-flash-latest', 'gemini-9-ultra']);
     assert.deepEqual(freshDiscoveries().map(d => d.model), ['gemini-9-ultra']); assert.equal(backlogDiscoveries().length, 0);
     acknowledgeDiscoveries(T + 10);
     assert.equal(localStorage.getItem('locai.discovery.ackAt.v1'), String(T + 10), 'persisted, not an in-memory session flag');
     assert.equal(lastDiscoveryAck(), T + 10);
     assert.deepEqual(freshDiscoveries(), []); assert.deepEqual(backlogDiscoveries().map(d => d.model), ['gemini-9-ultra']);
     assert.deepEqual(pendingDiscoveries().map(d => d.model), ['gemini-9-ultra'], 'lifecycle is untouched: still New/unqualified — the SAME canonical record');
-    T += 20; recordRawCatalog('gemini', ['gemini-9-ultra', 'gemini-9-mini']);
+    T += 20; recordRawCatalog('gemini', ['gemini-flash-latest', 'gemini-9-ultra', 'gemini-9-mini']);
     assert.deepEqual(freshDiscoveries().map(d => d.model), ['gemini-9-mini'], 'only what appeared after the acknowledgment is fresh');
     assert.deepEqual(backlogDiscoveries().map(d => d.model), ['gemini-9-ultra']);
   } finally { Date.now = realNow; __resetDiscoveriesForTests(); }

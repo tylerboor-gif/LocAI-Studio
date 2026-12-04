@@ -102,7 +102,7 @@ async function drive(full: boolean, o: { sameProvider?: boolean } = {}) {
     const inputs = { connections: [{ id: 'openai', connected: true }, { id: 'anthropic', connected: true }], catalogs: { gpt: [{ id: 'gpt-6-sol' }], claude: [{ id: 'claude-sonnet-5' }] } };
     const facts = await loadSheetFacts(id, inputs);
     assert.equal(facts.ok, true, facts.reason);
-    assert.deepEqual(facts.lanes.map(l => [l.id, l.enabled]), [['ci-mac', true], ['openai-shell', true], ['anthropic-managed', true]]);
+    assert.deepEqual(facts.lanes.map(l => [l.id, l.enabled]), [['ci-mac', true], ['openai-shell', true], ['anthropic-managed', true], ['gemini-antigravity', false]]);
     assert.equal(facts.sheet!.environmentId, 'ci-mac', 'the CI lane is the default');
     assert.deepEqual(facts.sheet!.checks, [], 'no script is switched on for the CI lane (the CI VM runs its own steps); the scripts are only offered when a provider lane is chosen');
     assert.equal(facts.sheet!.writer.model, 'gpt-6-sol');

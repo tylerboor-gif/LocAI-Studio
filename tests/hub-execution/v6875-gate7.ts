@@ -165,7 +165,7 @@ try {
       patchJob(hubJobId, j => ({ build: { ...j.build!, consent: { environmentId: 'openai-shell' } as never } }));
       const facts = await loadSheetFacts(hubJobId, inputs);
       assert.equal(facts.ok, true, facts.reason);
-      assert.deepEqual(facts.lanes.map(l => [l.id, l.enabled]), [['ci-mac', true], ['openai-shell', true], ['anthropic-managed', true]], 'the CI Mac is listed first (the default on a new job), then the lanes admission admits; Antigravity is not offered');
+      assert.deepEqual(facts.lanes.map(l => [l.id, l.enabled]), [['ci-mac', true], ['openai-shell', true], ['anthropic-managed', true], ['gemini-antigravity', false]], 'the CI Mac is listed first (the default on a new job), then the lanes admission admits; Antigravity is listed but switched off (a seat environment, never a lane)');
       /* This file proves the provider-sandbox lane (it keeps working as built); the CI Mac lane is proved in tests/work-queue/v6884-gate-c-publisher.ts and tests/hub-execution/v6884-gate-c-hub.ts. */
       const laneOf = (fx: { lanes: typeof facts.lanes }, id: string) => fx.lanes.find(l => l.id === id)!;
       const openAi = (fx: { sheet?: typeof facts.sheet; lanes: typeof facts.lanes } = facts) => chooseLane(openSheet(fx.sheet!), laneOf(fx, 'openai-shell'));

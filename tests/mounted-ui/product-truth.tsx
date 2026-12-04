@@ -21,7 +21,7 @@ import {KimiAccountPage} from '../../src/pages/KimiAccount';
 import {ProviderAccountPage} from '../../src/pages/ProviderAccount';
 import {AlibabaProfileManager} from '../../src/components/AlibabaProfileManager';
 import {saveAlibabaProfile,activeAlibabaProfile,alibabaDeployment,buildProviderConnections} from '../../src/utils/providerConnections';
-import {discoveries} from '../../src/utils/modelDiscovery';
+import {discoveries,recordRawCatalog} from '../../src/utils/modelDiscovery';
 import {seedProviderProfiles} from '../../src/utils/providerProfiles';
 import {normalSurfacePriceGate} from '../../src/utils/normalSurfacePricing';
 import {exactPriceRecord} from '../../src/utils/pricingRegistry';
@@ -78,6 +78,7 @@ await provesAsync({claim:['accounts.connections.shared_surface','accounts.provid
 await provesAsync({claim:['alibaba.discovery.production_catalog_path','alibaba.catalog.production_to_discovery'],id:'alibaba679.actual_catalog_action',evidence:['production-callsite','production-mount','production-behavior','wire-request'],sourceRef:'AlibabaProfileManager native Inspect catalog → safe regional GET pagination → recordRawCatalog → discoveries'},async()=>{
  const before=JSON.stringify(activeAlibabaProfile());const calls:Array<{url:string;key:string;method:string}>=[];
  globalThis.fetch=async(input,init)=>{const url=String(input);calls.push({url,key:new Headers(init?.headers).get('Authorization')??'',method:init?.method??'GET'});return new Response(JSON.stringify(calls.length===1?{data:[{id:'qwen-owner-unknown-fixture',capabilities:['text']}],next_page_token:'second-page'}:{data:[{model_id:'wan-owner-unknown-fixture'}],has_more:false}),{headers:{'content-type':'application/json'}});};
+ recordRawCatalog('alibaba',['qwen3.8-flash'],{now:1});/* v6.8.8.5 Gate D: a provider's first list is a baseline; this earlier read of the account makes the Inspect below a later one, so what it finds is news */
  const m=await mount(<><AlibabaProfileManager/><NewModelsIndicator onOpen={()=>{}}/></>);await act(async()=>button(m.host,'Inspect catalog').click());await pause();
  assert.equal(calls.length,2);assert.equal(calls[0].url,deployment.baseUrl+'/api/v1/models');assert.equal(calls[1].url,deployment.baseUrl+'/api/v1/models?page_token=second-page');assert.ok(calls.every(c=>c.method==='GET'&&c.key==='Bearer catalog-fixture-key'));
  for(const model of ['qwen-owner-unknown-fixture','wan-owner-unknown-fixture']){const d=discoveries().find(d=>d.model===model);assert.ok(d);assert.equal(d.state,'discovered');assert.equal(d.lifecycle,'new');assert.match(d.account!,/tokyo-fixture.*ap-northeast-1.*fixture-workspace/);}

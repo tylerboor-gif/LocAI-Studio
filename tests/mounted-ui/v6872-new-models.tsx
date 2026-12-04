@@ -435,6 +435,7 @@ await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.recently_add
 
 await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.popover_five_and_open', evidence: 'production-mount', sourceRef: 'NewModelsIndicator (fresh only; newest five; Open New models)' }, async () => {
   reset();
+  recordRawCatalog('openai', ['gpt-6-sol'], { now: 1 });   // v6.8.8.5 Gate D: OpenAI's first read is a baseline (a known id, so not a model); the seven below are seen in a later read
   recordRawCatalog('openai', ['gpt-9-a', 'gpt-9-b', 'gpt-9-c', 'gpt-9-d', 'gpt-9-e', 'gpt-9-f', 'gpt-9-g']);
   let opened = 0;
   const r = await mount(<NewModelsIndicator onOpen={() => { opened++; }} />);

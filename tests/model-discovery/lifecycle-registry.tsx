@@ -136,6 +136,7 @@ proves({ claim: 'models.lifecycle_registry', id: 'v6666.reissue.legacy_migration
 
 proves({ claim: 'models.non_chat_discovery', id: 'v6666.d.non_chat_alerts', evidence: 'production-behavior', sourceRef: 'modelDiscovery.ts recordRawCatalog + pendingDiscoveries ← ALERTING_CLASSES' }, () => {
   __resetDiscoveriesForTests();
+  recordRawCatalog('gemini', ['gemini-embedding-9'], { now: 0 });   // v6.8.8.5 Gate D: the provider's first read is a baseline, so one id was seen earlier; the read below is the later one that brings the new ids
   const fresh = recordRawCatalog('gemini', ['veo-9.0-generate', 'gemini-9-flash-image', 'gemini-9-native-audio-live', 'gemini-9-tts', 'gemini-9-pro', 'gemini-embedding-9', 'gemini-9-computer-use']);
   assert.deepEqual(fresh.map(d => `${d.model}:${d.modelClass}`).sort(), [
     'gemini-9-flash-image:image', 'gemini-9-native-audio-live:realtime', 'gemini-9-pro:chat', 'gemini-9-tts:audio', 'veo-9.0-generate:video',
@@ -170,6 +171,7 @@ proves({ claim: 'models.lifecycle_registry', id: 'v6666.d.backlog_migration', ev
 
 await provesAsync({ claim: 'models.new_model_indicator', id: 'v6666.d.indicator_new_only', evidence: 'production-mount', sourceRef: 'src/components/NewModelsIndicator.tsx + NewModelsSpace.tsx ← pendingDiscoveries / nonChatDiscoveries' }, async () => {
   __resetDiscoveriesForTests();
+  recordRawCatalog('gemini', ['gemini-flash-latest'], { now: 0 });   // v6.8.8.5 Gate D: the earlier (baseline) read, so the models below are seen after it
   recordRawCatalog('gemini', ['gemini-2.5-flash-image', 'gemini-flash-latest', 'gemini-3.8-flash', 'veo-9.0-generate', 'gemini-9-pro', 'gemini-embedding-9']);
   recordRawCatalog('kimi', ['kimi-k2.5', 'moonshot-v1-8k']);
   let r!: TestRenderer.ReactTestRenderer;

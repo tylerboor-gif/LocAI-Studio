@@ -60,7 +60,8 @@ await provesAsync({ claim, id: ID('c2.she_notices_a_new_chat_model_once_across_t
   __resetDiscoveriesForTests(); __resetIntakeForTests(); localStorage.removeItem('locai.tai.newModelsSaid.v1');
   const spoken: string[] = [];
   const host: StandingHost = { say: async text => { spoken.push(text); return 'spoken'; }, sayInConversation: async text => { spoken.push(text); return true; }, conversation: () => ({ live: false, replyActive: false, ownerSpeaking: false }), lastStopAt: () => null, openToday: () => {} };
-  recordRawCatalog('gemini', ['gemini-4-noticeone']);
+  recordRawCatalog('gemini', ['gemini-flash-latest']);   // v6.8.8.5 Gate D: Google's first read is a baseline (a known id here); the list below is a later read, so its model is news
+  recordRawCatalog('gemini', ['gemini-flash-latest', 'gemini-4-noticeone']);
   assert.ok(freshDiscoveries().some(d => d.model === 'gemini-4-noticeone'), 'a fresh discovery: listed, not wired in, not yet looked at');
   const stop = startStanding(host, { startDelayMs: 3_600_000 });
   await sleep(120);

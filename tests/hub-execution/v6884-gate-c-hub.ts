@@ -95,7 +95,8 @@ proves({ claim: undefined as never, id: 'v6884.gate_c.the_ci_lane_is_first_the_d
   const inputs = { connections: [{ id: 'openai', connected: true }, { id: 'anthropic', connected: true }], catalogs: { gpt: [{ id: 'gpt-6-sol' }], claude: [{ id: 'claude-sonnet-5' }] } };
   const job = repoJob();
   const lanes = buildLanes(inputs, job);
-  assert.deepEqual(lanes.map(l => [l.id, l.enabled]), [['ci-mac', true], ['openai-shell', true], ['anthropic-managed', true]], 'the CI lane first');
+  assert.deepEqual(lanes.map(l => [l.id, l.enabled]), [['ci-mac', true], ['openai-shell', true], ['anthropic-managed', true], ['gemini-antigravity', false]], 'the CI lane first, then the lanes admission admits, then Antigravity listed switched off (v6.8.8.5 Gate D: it is a seat environment, not a lane)');
+  const ag = lanes.find(l => l.id === 'gemini-antigravity')!; assert.equal(ag.enabled, false); assert.equal(ag.writer, undefined); assert.match(ag.reason!, /can be a seat's environment but not a remote lane: it has no network allowlist LocAI sets and no binary file input/);
   assert.equal(lanes[0].label, 'Checked on your CI Mac'); assert.equal(CI_LANE_LABEL, 'Checked on your CI Mac'); assert.equal(laneLabel('ci-mac'), 'Checked on your CI Mac');
   assert.deepEqual(lanes[0].writer, { provider: 'gpt', model: 'gpt-6-sol' }, 'the job\'s own writer writes in the contained copy');
   /* It is unavailable when no seat can write, and once the job is enrolled with a provider sandbox (that choice is one-way). */

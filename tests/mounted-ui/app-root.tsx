@@ -12,7 +12,8 @@ import { act, StrictMode } from 'react';
 import TestRenderer from 'react-test-renderer';
 import {readFileSync} from 'node:fs';
 import {ApiConsole} from '../../src/components/ApiConsole';
-import {PROVIDER_CONNECTIONS} from '../../src/utils/providerConnections';
+import {PROVIDER_CONNECTIONS,saveAlibabaProfile,activeAlibabaProfile,readAlibabaProfiles} from '../../src/utils/providerConnections';
+import {modelCheckState,failedModelChecks,MODEL_CHECK_INTERVAL_MS,MODEL_CHECK_LAUNCH_DELAY_MS} from '../../src/utils/modelCheck';
 import {providerApiPrice} from '../../src/utils/pricingRegistry';
 import {modelRoster} from '../../src/utils/hubRoster';
 import {BuildCrewPanel} from '../../src/components/HubBuildCrew';
@@ -44,7 +45,7 @@ import { newProject, newChat, loadProjects, saveProjects } from '../../src/utils
 import { ensureJobsLoaded, newJob, setJobs } from '../../src/utils/hub';
 import { idbPut } from '../../src/utils/idb';
 import { MODEL_CATALOG_SOURCES, type CatalogSource } from '../../src/utils/hubRoster';
-import {learnAndIntegrate,packets,packetFor,PACKET_FIELDS, pendingDiscoveries, __reloadDiscoveriesForTests, __resetDiscoveriesForTests } from '../../src/utils/modelDiscovery';
+import {learnAndIntegrate,packets,packetFor,PACKET_FIELDS, pendingDiscoveries, discoveries, __reloadDiscoveriesForTests, __resetDiscoveriesForTests } from '../../src/utils/modelDiscovery';
 import { provesAsync, provesStatic, finishEvidenceSuite } from '../support/evidence';
 import { requestTestLabView, TIA_PAGES } from '../../src/utils/tai/hostBridge';
 import { requestLabView } from '../../src/utils/tai/insights/labNav';
@@ -391,6 +392,53 @@ await provesAsync({claim:undefined as never,id:'v6883.g1.app_mounts_the_right_ra
    }finally{await close(r);}
   }
  }finally{localStorage.clear();sessionStorage.clear();}
+});
+
+
+/* v6.8.8.5 session 4 Gate D (D1): the scheduled model check the real App builds covers DeepSeek, Z.ai and Alibaba, and skips a provider with no key.
+   (Here, not in a new file: the runner compiles App.tsx only for app-root.tsx.) The launch timer is caught and fired by hand; fetch is a stand-in. */
+await provesAsync({claim:undefined as never,id:'v6885.s4.gated.d.app_job_map_has_deepseek_zai_alibaba_and_skips_a_provider_with_no_key',evidence:['production-mount','production-callsite','wire-request'],sourceRef:'App.tsx modelCheckJobsRef.current → modelCheck.startModelChecks (mounted; launch timer fired by hand)'},async()=>{
+  const fetchBefore=globalThis.fetch,realSetTimeout=globalThis.setTimeout,realSetInterval=globalThis.setInterval;
+  let launches:Array<()=>void>=[];const intervals:number[]=[];
+  const body=(b:unknown,status=200)=>new Response(JSON.stringify(b),{status,headers:{'content-type':'application/json'}});
+  const flush=()=>new Promise<void>(res=>realSetTimeout(res,0));
+  const mountApp=async()=>{
+    const urls:string[]=[];launches=[];intervals.length=0;
+    globalThis.fetch=(async(url:RequestInfo|URL)=>{const u=String(url);urls.push(u);
+      if(u==='/deepseek/v1/models')return body({data:[{id:'deepseek-chat'}]});
+      if(u==='/zai/api/paas/v4/models')return body({error:'not found'},404);
+      if(u==='/alibaba-api/ap-northeast-1/fixture-workspace/api/v1/models')return body({data:[{id:'qwen-app-fixture'}],has_more:false});
+      return body({error:'unexpected in this fixture'},500);}) as typeof fetch;
+    globalThis.setTimeout=((fn:()=>void,ms?:number,...rest:unknown[])=>{if(ms===MODEL_CHECK_LAUNCH_DELAY_MS){launches.push(fn);return 0 as never;}return realSetTimeout(fn,ms,...rest);}) as typeof setTimeout;
+    globalThis.setInterval=((fn:()=>void,ms?:number,...rest:unknown[])=>{if(ms===MODEL_CHECK_INTERVAL_MS){intervals.push(ms);return 0 as never;}return realSetInterval(fn,ms,...rest);}) as typeof setInterval;
+    let root!:Root;try{root=await mount();}finally{globalThis.setTimeout=realSetTimeout;globalThis.setInterval=realSetInterval;}
+    assert.ok(launches.length>=1,'the app scheduled its launch model check');assert.ok(intervals.length>=1,'and the four-hourly one');
+    await act(async()=>{for(const l of launches)l();await flush();await flush();await flush();});
+    return {urls,root};
+  };
+  try{
+    // keys for DeepSeek and Z.ai and an active Alibaba profile; no OpenAI, Anthropic, Gemini or Kimi key
+    localStorage.clear();sessionStorage.clear();__resetDiscoveriesForTests();
+    localStorage.setItem('locai-provider-deepseek-key','ds-app-key');localStorage.setItem('locai-provider-zai-key','zai-app-key');
+    saveAlibabaProfile({profileId:'gate-d-app',label:'Gate D app',region:'ap-northeast-1',workspaceId:'fixture-workspace',active:true},'ali-app-key');
+    let m=await mountApp();
+    for(const u of ['/deepseek/v1/models','/zai/api/paas/v4/models','/alibaba-api/ap-northeast-1/fixture-workspace/api/v1/models'])assert.ok(m.urls.includes(u),`the scheduled check read ${u}: ${JSON.stringify(m.urls)}`);
+    assert.ok(!m.urls.some(u=>/openai|anthropic|gemini|kimi|moonshot|\/xai|x\.ai/.test(u)),`no key, no read: ${JSON.stringify(m.urls)}`);
+    const st=modelCheckState().providers;
+    assert.equal(st.deepseek?.ok,true);assert.equal(st.alibaba?.ok,true);
+    assert.equal(st.zai?.ok,true);assert.equal(st.zai?.noList,'Z.ai offers no model list at this address (HTTP 404)',"Z.ai's 404 through the real job map is no list, not a failure");
+    assert.deepEqual(failedModelChecks().map(f=>f.provider),[]);
+    assert.ok(discoveries().some(d=>d.provider==='deepseek'&&d.model==='deepseek-chat')&&discoveries().some(d=>d.provider==='alibaba'&&d.model==='qwen-app-fixture'),'recorded');
+    await close(m.root);
+    // no Z.ai key and no active Alibaba profile: those two are skipped, DeepSeek is still read
+    localStorage.removeItem('locai.modelCheck.v1');localStorage.removeItem('locai-provider-zai-key');__resetDiscoveriesForTests();
+    localStorage.setItem('locai-alibaba-profiles',JSON.stringify(readAlibabaProfiles().map(p=>({...p,active:false}))));
+    assert.equal(activeAlibabaProfile(),undefined,'no active Alibaba profile');
+    m=await mountApp();
+    assert.ok(m.urls.includes('/deepseek/v1/models'));assert.ok(!m.urls.some(u=>u.startsWith('/zai/')),'no Z.ai key: not read');assert.ok(!m.urls.some(u=>u.startsWith('/alibaba-api/')),'no active Alibaba profile: not read');
+    assert.equal(modelCheckState().providers.zai,undefined);assert.equal(modelCheckState().providers.alibaba,undefined);
+    await close(m.root);
+  }finally{globalThis.setTimeout=realSetTimeout;globalThis.setInterval=realSetInterval;globalThis.fetch=fetchBefore;localStorage.clear();sessionStorage.clear();__resetDiscoveriesForTests();}
 });
 
 finishEvidenceSuite('Application root and permanent Roundtable shell composition');
