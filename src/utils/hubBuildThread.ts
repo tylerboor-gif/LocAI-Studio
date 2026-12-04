@@ -61,7 +61,9 @@ export interface HubBuildRecord {
   diff?: { at: number; files: number; added: number; removed: number };
   /** v6.8.8.4 Gate E (E3): `sha` is the commit the draft was opened at (the last pushed, checked commit), recorded then so
    *  a merged pull request can be reconciled with the draft by number, head, target and that commit. */
-  pr?: { at: number; number: number; url: string; draft: boolean; target: string; branch: string; sha?: string };
+  pr?: { at: number; number: number; url: string; draft: boolean; target: string; branch: string; sha?: string;
+    /** v6.8.8.5 session 4 (Gate F1): the target had moved forward since staging; GitHub's mergeable answer (null: not known yet). */
+    targetMoved?: { branch: string; from: string; tip: string; commits: number | null }; mergeable?: boolean | null };
   /** v6.8.8.4 Gate E (E3): the model an "Integrate with the Hub" job wires in, kept with the job's evidence. v6.8.8.5
    *  session 2 (Gate B, B1): the models, as a list. A job saved before holds one object; read it with integrationTargets. */
   integrates?: IntegrationTarget[] | IntegrationTarget;

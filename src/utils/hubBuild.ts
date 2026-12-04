@@ -39,7 +39,11 @@ import type { BuildSheet, BuildReceipt, BuildEventKind, BuildEvent, HubBuildReco
 // GitHub's tip of that branch is that same commit.
 export interface BaseRead { branch: string | null; detached: boolean; head: string; remoteTip: string | null; relation: 'same' | 'detached' | 'unusable' | 'not-on-github' | 'local-ahead' | 'github-has-more';
   /** v6.8.8.4 Gate C (C2): the commit and branch the job's copy was made from (source.json), and counts of what in the folder is not part of it. */
-  recorded?: { sha: string | null; branch: string | null; copyOf?: string }; leftOut?: { uncommitted: number; untracked: number; ignored: number } | null }
+  recorded?: { sha: string | null; branch: string | null; copyOf?: string }; leftOut?: { uncommitted: number; untracked: number; ignored: number } | null;
+  /** v6.8.8.5 session 4 (Gate F1): GitHub's tip of the branch against the commit the copy was staged from, read in the folder's
+   *  own git: 'descendant' (the branch moved forward, `commits` since), 'same', 'not-descendant' (rewound or rewritten past
+   *  it), or 'unknown' (the folder does not have GitHub's tip yet). */
+  recordedToTip?: { relation: 'same' | 'descendant' | 'not-descendant' | 'unknown'; commits: number | null } }
 export const readBase = (jobId: string) => githubPublisherAction<BaseRead>({ action: 'base', jobId });
 export interface BaseCheck { ok: boolean; branch: string | null; head: string; line: string; /** v6.8.8.5 Gate A (A5): the publisher's named reason when the read was refused (REFUSAL_REASONS), else absent. */ reason?: string }
 /** v6.8.8.5 Gate A (A5): why a read failed, as the sheet says it: the refusal's own sentence with its named reason. */
@@ -68,14 +72,51 @@ export function baseCheck(recorded: HubBuildRecord['base'], now: BaseRead | null
   const built = now.recorded?.sha ? ` It builds on commit ${short(now.recorded.sha)}${now.recorded.branch ? ` of ${now.recorded.branch}` : ''}.${leftLine}` : '';
   return { ok: true, branch: now.branch, head: now.head, line: `The draft pull request will target ${now.branch}, the branch this job's copy was made from (at ${short(now.head)}; GitHub has the same commit).${built}` };
 }
-async function checkBase(jobId: string): Promise<BaseCheck> {
+/** v6.8.8.5 session 4 (Gate F1): how far the draft's target moved past the commit the job was staged from. */
+export interface TargetMove { branch: string; from: string; tip: string; commits: number | null }
+export interface DraftBaseCheck extends BaseCheck { moved?: TargetMove }
+/**
+ * v6.8.8.5 session 4 (Gate F1) — may the DRAFT be opened. Before, the draft used baseCheck, so a job whose folder or branch
+ * had only moved forward (Ty pulled, or the builder pushed to the build branch: both happen in every build) was stranded
+ * after its money was spent: "The folder this job was staged from has moved since. Start a new job." The strict rule's
+ * reason (a draft into a different branch carries that branch's whole difference) does not hold for the same branch moved
+ * forward: the draft carries only the job's change. So, for the draft only, a target whose GitHub tip DESCENDS from the
+ * staged commit is accepted, and the draft says it moved. Planning and Go stay strict (nothing is spent yet). Still refused:
+ * a different branch, a detached HEAD, a branch that cannot be a target or is not on GitHub, and a tip that does not
+ * descend from the staged commit. Pure.
+ */
+export function draftBaseCheck(recorded: HubBuildRecord['base'], now: BaseRead | null, problem?: ReadProblem): DraftBaseCheck {
+  const strict = baseCheck(recorded, now, problem);
+  if (strict.ok || !now || !recorded) return strict;
+  const short = (sha: string) => sha.slice(0, 7);
+  const no = (line: string): DraftBaseCheck => ({ ok: false, branch: now.branch, head: now.head, line });
+  if (recorded.branch && now.branch && recorded.branch !== now.branch) return strict;
+  if (now.detached || !now.branch || now.relation === 'unusable' || now.relation === 'not-on-github' || !now.remoteTip) return strict;
+  const from = now.recorded?.sha ?? null, to = now.recordedToTip;
+  if (!from || !to) return strict;
+  if (from !== recorded.head) return no(`This job's record and its staged copy name different commits (${short(recorded.head)} and ${short(from)}). Start a new job so its copy matches.`);
+  if (to.relation === 'unknown') return no(`Pull first: GitHub has commits on ${now.branch} that this Mac's folder has not seen (GitHub Desktop › Pull origin). Then press Open draft PR again; the draft is not cancelled.`);
+  if (to.relation === 'not-descendant') return no(`${now.branch} on GitHub no longer contains the commit this job was staged from (${short(from)}): it was rewound or rewritten, so a draft would carry changes that are not this job's. Start a new job.`);
+  const tip = now.remoteTip, commits = to.relation === 'same' ? 0 : to.commits;
+  if (commits === 0) return { ok: true, branch: now.branch, head: now.head, line: `The draft pull request will target ${now.branch}, the branch this job's copy was made from (GitHub's tip is still ${short(from)}, the commit it was staged from).` };
+  const moved: TargetMove = { branch: now.branch, from, tip, commits };
+  return { ok: true, branch: now.branch, head: now.head, moved, line: targetMoveLine(moved) };
+}
+/** The one sentence for a moved target: the thread, the summary and the pull request body say it the same way. */
+export const targetMoveLine = (m: TargetMove): string =>
+  `${m.branch} has moved ${m.commits == null ? 'on' : `${m.commits} commit${m.commits === 1 ? '' : 's'}`} since this job was staged from ${m.from.slice(0, 7)} (GitHub's tip is ${m.tip.slice(0, 7)}). Sandbox CI checked the job's commit, which is built on ${m.from.slice(0, 7)}, not on the tip.`;
+async function readBaseAndRecord(jobId: string): Promise<{ now: BaseRead | null; problem?: ReadProblem; recorded: HubBuildRecord['base'] }> {
   let now: BaseRead | null = null, problem: ReadProblem | undefined;
   try { now = await readBase(jobId); } catch (e) { problem = readProblem(e); }
   const job = jobOf(jobId);
   /* Recorded when the copy is staged. If that read failed then, the first good read is recorded now. */
   if (now && job?.build && !job.build.base) patchJob(jobId, j => (j.build ? { build: { ...j.build, base: { at: Date.now(), branch: now!.branch, head: now!.head } } } : {}));
   else if (now?.branch && job?.build?.base && !job.build.base.branch && job.build.base.head === now.head) patchJob(jobId, j => (j.build?.base ? { build: { ...j.build, base: { ...j.build.base, branch: now!.branch } } } : {}));
-  return baseCheck(job?.build?.base, now, problem);
+  return { now, problem, recorded: jobOf(jobId)?.build?.base };
+}
+async function checkBase(jobId: string): Promise<BaseCheck> {
+  const r = await readBaseAndRecord(jobId);
+  return baseCheck(r.recorded, r.now, r.problem);
 }
 /** v6.8.8.4 Gate C (C2): the Plan button's check for a repository job, before the paid planning call: the commit and branch
  *  it builds on, what of the folder is left out, and a refusal with its sentence when the branch is not on GitHub, GitHub
@@ -87,6 +128,8 @@ export async function checkBaseForPlan(jobId: string): Promise<BaseCheck> {
   return b;
 }
 export const GRANT_HOURS = 8;
+/** Gate F1: a grant this close to its end is renewed before the draft (the dialogs take time; it could end in between). */
+export const GRANT_RENEW_MARGIN_MS = 10 * 60_000;
 
 /* v6.8.8.4 Gate C (C1). Cause: 31 different refusals in the publisher printed one sentence ("Remote issue changed. Reload and
    review both versions."). Each now carries a code (scripts/github/service.mjs REFUSAL_REASONS), and this one table says,
@@ -126,6 +169,8 @@ export const REFUSAL_SENTENCE: Readonly<Record<string, string>> = Object.freeze(
   /* v6.8.8.4 session 5 (G2, G5) */
   CI_EVIDENCE_MISSING: 'Sandbox CI finished green, but its receipt could not be read, so what ran is not known: evidence missing. Open the run, then press Recheck.',
   SUMMARY_NOT_THIS_HEAD: 'The summary was made for a different commit from the one on the job branch. Reopen the job, then try again.',
+  /* v6.8.8.5 session 4 (Gate F1) */
+  TARGET_MOVED: 'The target branch moved on GitHub while the macOS dialog was open, so nothing was opened. Press Open draft PR again: the new dialog shows the new tip.',
 });
 /** The sentence for a refusal: its code's sentence when it has one, else the launcher's own words. */
 export function refusalSentence(e: unknown): string {
@@ -670,7 +715,7 @@ export async function recordDiffSummary(jobId: string): Promise<HubBuildRecord['
 }
 
 interface PrPreview { previewId: string; title: string; body: string; target: string }
-interface PrResult { number?: number; url?: string; html_url?: string; status?: string; draft?: boolean }
+interface PrResult { number?: number; url?: string; html_url?: string; status?: string; draft?: boolean; mergeable?: boolean | null }
 /** May a draft PR be opened now, and why not. */
 export function draftPrOffer(job: HubJob | undefined): { enabled: boolean; reason?: string; /** v6.8.8.4 G5: the summary's first line */ summary?: string; /** set when the draft is offered but not ready */ caveat?: string } {
   const b = job?.build;
@@ -706,13 +751,24 @@ export async function openDraftPr(jobId: string): Promise<{ ok: boolean; reason?
   const b = job.build;
   /* The target is the branch you approved on the sheet; GitHub's tip of it must still be the copy's commit. */
   const target = b.consent?.target || b.base?.branch || '';
-  const base = await checkBase(jobId);
+  /* v6.8.8.5 session 4 (Gate F1): a target that only moved forward does not cancel the draft (draftBaseCheck). */
+  const read = await readBaseAndRecord(jobId);
+  const base = draftBaseCheck(read.recorded, read.now, read.problem);
   if (!target || !base.ok || base.branch !== target) { const reason = `The draft pull request was not prepared. ${!target ? 'No target branch is recorded for this job.' : base.ok ? `The folder is on ${base.branch}, not ${target}.` : base.line}`; note(jobId, { kind: 'pr-refused', text: reason, ok: false }); return { ok: false, reason }; }
   let preview: PrPreview;
   /* v6.8.8.4 session 5 (G5): the one summary of the candidate, built once here; the publisher puts the same text in the pull
      request body (and so in its macOS dialog), and refuses it unless it names the commit on the job branch. */
-  const summary = candidateSummaryText(candidateSummary(job));
-  note(jobId, { kind: 'review', ok: candidateSummary(job).ready, text: summary });
+  const moved = base.moved;
+  if (moved) note(jobId, { kind: 'base', ok: true, text: base.line });
+  /* v6.8.8.5 session 4 (Gate F1): a draft needs a live grant. A finished job's grant has usually ended by the time Ty opens
+     the draft (the publisher then refused with "no valid publishing grant… Press Go", and a finished job has no Go), so the
+     renewal's macOS dialog is asked first, then the draft's. */
+  if (b.grant && b.grant.expiresAt <= Date.now() + GRANT_RENEW_MARGIN_MS) {
+    const renewed = await renewGrant(jobId);
+    if (!renewed.ok) { const reason = `The draft pull request was not prepared: ${renewed.reason ?? 'the publishing grant was not renewed.'}`; note(jobId, { kind: 'pr-refused', text: reason, ok: false }); return { ok: false, reason }; }
+  }
+  const summary = candidateSummaryText(candidateSummary(job, moved ? { moved } : {}));
+  note(jobId, { kind: 'review', ok: candidateSummary(job, moved ? { moved } : {}).ready, text: summary });
   try { preview = await githubPublisherAction<PrPreview>({ action: 'preview-pr', jobId, target, title: b.ticket.title.slice(0, 200), summary }); }
   catch (e) { const reason = `The draft pull request could not be prepared: ${message(e)}. Nothing was opened.`; note(jobId, { kind: 'problem', text: reason, ok: false }); return { ok: false, reason }; }
   let pr: PrResult;
@@ -724,14 +780,32 @@ export async function openDraftPr(jobId: string): Promise<{ ok: boolean; reason?
   }
   const number = Number(pr.number ?? 0), url = String(pr.url ?? pr.html_url ?? `https://github.com/${GITHUB_REPOSITORY}/pull/${number}`);
   const sha = b.receipts.at(-1)?.sha;
-  note(jobId, { kind: 'pr', ok: true, url, text: `Draft pull request #${number} is open against ${target}. Read the diff in GitHub; you review and merge it there, and you close the issue.` },
-    { pr: { at: Date.now(), number, url, draft: true, target, branch: b.grant!.branch, ...(sha ? { sha } : {}) } });
+  const mergeable = typeof pr.mergeable === 'boolean' ? pr.mergeable : null;
+  note(jobId, { kind: 'pr', ok: true, url, text: `Draft pull request #${number} is open against ${target}.${moved ? ` ${targetMoveLine(moved)}` : ''} ${mergeLine(mergeable)} Read the diff in GitHub; you review and merge it there, and you close the issue.` },
+    { pr: { at: Date.now(), number, url, draft: true, target, branch: b.grant!.branch, ...(sha ? { sha } : {}), ...(moved ? { targetMoved: moved } : {}), mergeable } });
+  /* GitHub computes whether it merges after the pull request opens: read it back once, a few seconds later. */
+  if (mergeable === null) setTimeout(() => { void readDraftPrState(jobId); }, PR_STATE_READ_AFTER_MS);
   if (b.ticket.id) {
     markTicketReviewPr(b.ticket.id, { number, url, at: Date.now() });
     note(jobId, { kind: 'review', ok: true, text: `Ticket #${b.ticket.number} moved to Review.` });
   }
   logJob(jobId, { kind: 'info', text: `Draft pull request #${number} opened${b.ticket.number ? ` for issue #${b.ticket.number}` : ''}. Not merged, not marked ready${b.ticket.number ? ', issue not closed' : ''}.` });
   return { ok: true, url };
+}
+
+/** v6.8.8.5 session 4 (Gate F1): GitHub's answer on whether the draft merges, said the same way everywhere. */
+export const mergeLine = (m: boolean | null | undefined): string =>
+  m === true ? 'GitHub reports it can merge without conflicts.' : m === false ? 'GitHub reports conflicts with the target: it cannot merge as it is.' : 'Whether it merges cleanly: not known yet (GitHub is still computing it).';
+export const PR_STATE_READ_AFTER_MS = 5000;
+/** Read GitHub's mergeable answer for the job's draft and record it; says it in the thread once it is known. */
+export async function readDraftPrState(jobId: string): Promise<boolean | null> {
+  const pr = jobOf(jobId)?.build?.pr;
+  if (!pr) return null;
+  let read: { mergeable?: boolean | null; state?: string };
+  try { read = await githubPublisherAction<{ mergeable?: boolean | null; state?: string }>({ action: 'pr-state', jobId }); } catch { return pr.mergeable ?? null; }
+  const m = typeof read.mergeable === 'boolean' ? read.mergeable : null;
+  if (m !== null && m !== pr.mergeable) note(jobId, { kind: 'pr', ok: m, url: pr.url, text: `Draft pull request #${pr.number}: ${mergeLine(m)}` }, { pr: { ...pr, mergeable: m } });
+  return m;
 }
 
 /** After a run ends: the receipts, the diff summary, then the draft PR when the last check passed and pushed. */

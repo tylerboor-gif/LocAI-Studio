@@ -43,7 +43,7 @@ export function requiredPassed(checks, id) {
   return !!k && d[`${k}Result`] === 'passed';
 }
 /** v6.8.8.5 Gate A (A5): the actions that only read. They wait their turn (up to READ_WAIT_MS) instead of being refused. */
-export const READ_ACTIONS = Object.freeze(['status', 'base', 'ci-run']);
+export const READ_ACTIONS = Object.freeze(['status', 'base', 'ci-run', 'pr-state']);
 export const READ_WAIT_MS = 120_000;
 /** Files that run on the owner's Mac at install/build time. A remote-lane job may change them only under an explicit, natively approved dependencyChanges grant. */
 const DEPENDENCY_PATH =
@@ -722,7 +722,26 @@ export function createPublisher({
         relation = 'github-has-more';
       }
     }
-    return { branch, detached: false, head, remoteTip: tip, relation, ...facts };
+    return { branch, detached: false, head, remoteTip: tip, relation, ...facts, ...(tip && recorded?.sha ? { recordedToTip: recordedToTip(ws.root, recorded.sha, tip) } : {}) };
+  }
+  /* v6.8.8.5 session 4 (Gate F1): how GitHub's tip of the target relates to the commit the job's copy was staged from, read
+     in the folder's own git (no write, no fetch). 'descendant' with the count of commits the target moved since; 'same';
+     'not-descendant' (the target was rewound or rewritten past it); 'unknown' when this folder does not have GitHub's tip
+     yet (Ty has not pulled it). A draft into a target that only moved forward carries only the job's change. */
+  function recordedToTip(root, from, tip) {
+    if (from === tip) return { relation: 'same', commits: 0 };
+    try {
+      git(root, ['cat-file', '-e', tip + '^{commit}']);
+    } catch {
+      return { relation: 'unknown', commits: null };
+    }
+    try {
+      git(root, ['merge-base', '--is-ancestor', from, tip]);
+    } catch {
+      return { relation: 'not-descendant', commits: null };
+    }
+    const n = Number(git(root, ['rev-list', '--count', `${from}..${tip}`]));
+    return { relation: 'descendant', commits: Number.isFinite(n) ? n : null };
   }
   async function previewPR(input) {
     const r = active(input.jobId),
@@ -759,12 +778,39 @@ export function createPublisher({
       if (git(repo, ['write-tree']) !== last.tree) fail('conflict', 'CANDIDATE_CHANGED_SINCE_PUSH');
       for (const publication of r.publications)
         if (git(repo, ['hash-object', '-w', '-t', 'commit', '--stdin'], publication.raw) !== publication.sha) fail('conflict', 'GITHUB_OBJECT_MISMATCH');
-      mergeBase = oid(git(repo, ['merge-base', targetSHA, r.head]));
+      /* v6.8.8.5 session 4 (Gate F1): the target may have moved forward since the job was staged. Its tip is fetched into the
+         scratch copy from the folder when the folder has it; when it does not (Ty has not pulled it), the merge is not
+         computed here and says so (before, git's own error ended the preview). */
+      let tipHere = true;
       try {
-        git(repo, ['merge-tree', '--write-tree', targetSHA, r.head]);
-        conflicts = 'Exact candidate merge has no conflicts at the recorded target SHA; GitHub readback remains authoritative.';
+        git(repo, ['cat-file', '-e', targetSHA + '^{commit}']);
       } catch {
-        conflicts = 'Exact candidate merge has conflicts. Owner review required; no merge authorized.';
+        try {
+          git(repo, ['fetch', '--no-tags', '-q', 'origin', targetSHA]);
+        } catch {
+          tipHere = false;
+        }
+      }
+      if (!tipHere) {
+        mergeBase = null;
+        conflicts = "Exact candidate merge not computed: this Mac's folder does not have the target's tip yet. GitHub says whether it merges once the pull request is open.";
+      } else {
+        mergeBase = oid(git(repo, ['merge-base', targetSHA, r.head]));
+        try {
+          git(repo, ['merge-tree', '--write-tree', targetSHA, r.head]);
+          conflicts = 'Exact candidate merge has no conflicts at the recorded target SHA; GitHub readback remains authoritative.';
+        } catch {
+          conflicts = 'Exact candidate merge has conflicts. Owner review required; no merge authorized.';
+        }
+      }
+      if (targetSHA !== a.baseSHA) {
+        let moved = null;
+        try {
+          if (tipHere) moved = Number(git(repo, ['rev-list', '--count', `${a.baseSHA}..${targetSHA}`]));
+        } catch {
+          moved = null;
+        }
+        conflicts += ` The target moved since this job was staged from ${a.baseSHA}${Number.isFinite(moved) ? ` (${moved} commit${moved === 1 ? '' : 's'})` : ''}: CI checked ${r.head}, which is built on ${a.baseSHA}, not on the target's tip.`;
       }
     } finally {
       dropCheckout(repo);
@@ -783,7 +829,7 @@ export function createPublisher({
         : a.lane === CI_LANE
           ? `\nLane: checked on the owner's CI Mac. Sandbox CI run ${ciNow.runId} was green for ${r.head}: ${ciChecksLine(ciNow.checks)}. Not qualification.${a.dependencyChanges ? '\nDEPENDENCY/BUILD FILE CHANGES AUTHORIZED: review package/lock/scripts/config diffs before installing.' : ''}`
           : '';
-    const body = `AI-authored LocAI proposal.${summary ? `\n\n${summary}\n` : ' Model and spend: not summarised by the page.'}${lane}\n\n${a.issue ? `Related issue #${a.issue}.` : 'No ticket.'}\nHead ${r.head}; accepted source ${a.baseSHA}.\nTarget ${input.target} at ${targetSHA}.\nExact candidate merge base ${mergeBase}. ${conflicts}\n\nENGINEERING CANDIDATE / OWNER SMOKE PENDING / INDEPENDENT QUALIFICATION NOT RUN.\nNo baseline promotion, issue closure, tag or merge is authorized.\n\nPublications:\n${r.publications.map(p => `- ${p.gate}: ${p.sha}; ${p.wip ? 'WIP / INCOMPLETE' : 'focused engineering checks'}; receipt ${p.receipt.sha256 ?? 'Unknown'}`).join('\n')}`;
+    const body = `AI-authored LocAI proposal.${summary ? `\n\n${summary}\n` : ' Model and spend: not summarised by the page.'}${lane}\n\n${a.issue ? `Related issue #${a.issue}.` : 'No ticket.'}\nHead ${r.head}; accepted source ${a.baseSHA}.\nTarget ${input.target} at ${targetSHA}.\nExact candidate merge base ${mergeBase ?? 'not known'}. ${conflicts}\n\nENGINEERING CANDIDATE / OWNER SMOKE PENDING / INDEPENDENT QUALIFICATION NOT RUN.\nNo baseline promotion, issue closure, tag or merge is authorized.\n\nPublications:\n${r.publications.map(p => `- ${p.gate}: ${p.sha}; ${p.wip ? 'WIP / INCOMPLETE' : 'focused engineering checks'}; receipt ${p.receipt.sha256 ?? 'Unknown'}`).join('\n')}`;
     if (!noClose(body)) fail();
     const p = {
       previewId: randomUUID(),
@@ -821,7 +867,10 @@ export function createPublisher({
     });
     quiet();
     active(p.jobId);
-    if (r.head !== p.head || (await remoteTip(a.branch)) !== p.head || (await remoteTip(p.target)) !== p.targetSHA) fail('conflict', 'BRANCH_MOVED');
+    if (r.head !== p.head || (await remoteTip(a.branch)) !== p.head) fail('conflict', 'BRANCH_MOVED');
+    /* v6.8.8.5 session 4 (Gate F1): the target moving while the dialog was open is its own refusal (it said "the job's branch
+       moved"); pressing Open draft PR again prepares a new dialog at the new tip. */
+    if ((await remoteTip(p.target)) !== p.targetSHA) fail('conflict', 'TARGET_MOVED');
     if (a.lane === CI_LANE) ciGate(await ciRun(p.head, a.requiredChecks));
     const existing = (await service.pages('/pulls?state=open', { fresh: true })).filter(
       x => x.head?.ref === a.branch && x.head?.repo?.full_name === REPOSITORY
@@ -858,6 +907,16 @@ export function createPublisher({
     save(p.jobId, r);
     return r.pr;
   }
+  /* v6.8.8.5 session 4 (Gate F1): READ ONLY. GitHub's answer on whether the job's open draft merges into its target. GitHub
+     computes it after the pull request opens, so the first read is often "not known yet" (null). */
+  async function prState(input) {
+    const r = journal.get(key(ident(input.jobId)));
+    if (!r?.pr?.number) fail('conflict', 'NOTHING_PUBLISHED');
+    const read = await service.request('GET', '/pulls/' + issueNumber(r.pr.number), { fresh: true });
+    if (read.head?.sha !== r.pr.head || read.base?.ref !== r.pr.target) fail('conflict', 'PR_READBACK_MISMATCH');
+    /* Read only: the journal is not written (the page records what it shows). */
+    return { ...r.pr, mergeable: typeof read.mergeable === 'boolean' ? read.mergeable : null, mergeableState: typeof read.mergeable_state === 'string' ? read.mergeable_state.slice(0, 40) : 'unknown', state: read.merged ? 'merged' : read.state === 'closed' ? 'closed' : 'open' };
+  }
   return {
     async handle(input) {
       if (
@@ -877,7 +936,7 @@ export function createPublisher({
         /* Production: the LOCAL lane stays blocked (its runner is not an OS sandbox). Only jobs latched to the CI lane or the
            remote-verified lane may publish (v6.8.8.4 C4). */
         const jobId = input.action === 'approve-pr' ? previews.get(input.previewId)?.jobId : input.jobId;
-        if (!['status', 'revoke', 'base', 'ci-run'].includes(input.action) && (typeof jobId !== 'string' || !PUBLISH_LANES.includes(laneOf(jobId))))
+        if (!['status', 'revoke', 'base', 'ci-run', 'pr-state'].includes(input.action) && (typeof jobId !== 'string' || !PUBLISH_LANES.includes(laneOf(jobId))))
           blocked();
       }
       return await exclusive(input.action, async () => {
@@ -897,6 +956,8 @@ export function createPublisher({
           }
           case 'base':
             return await baseBranch(input);
+          case 'pr-state':
+            return await prState(input);
           case 'ci-run': {
             const r = active(input.jobId);
             return r.head === r.authorization.baseSHA ? { state: 'none', sha: null } : await ciRun(r.head, r.authorization.requiredChecks);

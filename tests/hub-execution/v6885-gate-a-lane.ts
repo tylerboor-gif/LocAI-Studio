@@ -145,7 +145,7 @@ proves({ claim, id: ID('a5.a_refused_read_names_the_reason_and_the_refusals_own_
 });
 
 await provesAsync({ claim, id: ID('a5.two_reads_at_once_both_succeed_and_a_read_is_never_refused_for_another_read'), evidence: 'production-behavior', sourceRef: 'publisher.exclusive (READ_ACTIONS: status, base, ci-run)' }, async () => {
-  assert.deepEqual([...READ_ACTIONS].sort(), ['base', 'ci-run', 'status']);
+  assert.deepEqual([...READ_ACTIONS].sort(), ['base', 'ci-run', 'pr-state', 'status']);
   const f = publisherFixture({ repository: true }); await f.auth({ issue: null });
   const [a, b, c, d] = await Promise.all([f.call({ action: 'status' }), f.call({ action: 'status' }), f.call({ action: 'ci-run' }), f.call({ action: 'base' })]);
   assert.ok(a && b && a.authorization, 'both status reads answered'); assert.deepEqual(a, b);

@@ -27,6 +27,8 @@ export interface CandidateSummary {
   headline: string;
   /** v6.8.8.5 session 2 (Gate B, B2): each integrated model's outcome on the last CI run (empty for other jobs). */
   models?: ModelOutcome[];
+  /** v6.8.8.5 session 4 (Gate F1): the target moved forward since staging (CI ran on the older base). */
+  moved?: { branch: string; from: string; tip: string; commits: number | null };
 }
 
 const BASIS: Record<string, string> = { 'provider-actual': "the providers' own billed amounts", derived: 'derived from token counts and list prices', partial: 'partly unknown: at least one call has no settled price', legacy: 'from older records, partly unknown', 'not-started': 'nothing was spent' };
@@ -42,7 +44,9 @@ function reviewOf(job: HubJob): CandidateSummary['review'] {
   return { verdict, findings };
 }
 
-export function candidateSummary(job: HubJob): CandidateSummary {
+/** v6.8.8.5 session 4 (Gate F1): the draft's target moved forward since the job was staged. */
+export interface CandidateContext { moved?: { branch: string; from: string; tip: string; commits: number | null } }
+export function candidateSummary(job: HubJob, context: CandidateContext = {}): CandidateSummary {
   const ciReceipt = job.build?.receipts.filter(r => r.ci).at(-1);
   const head = ciReceipt?.sha ?? job.build?.receipts.at(-1)?.sha ?? null;
   const run: CiRun | null = ciReceipt?.ci ? { state: ciReceipt.ci.state as CiRun['state'], sha: ciReceipt.sha ?? null, runId: ciReceipt.ci.runId, url: ciReceipt.ci.url, notRun: ciReceipt.ci.notRun, failed: ciReceipt.ci.failed, evidence: ciReceipt.ci.evidence, evidenceCode: ciReceipt.ci.evidenceCode, checks: ciReceipt.ci.checks } : null;
@@ -57,15 +61,18 @@ export function candidateSummary(job: HubJob): CandidateSummary {
   /* v6.8.8.5 session 2 (Gate B, B2): each model the job integrates has its own outcome, listed in the draft and the summary. */
   const models = jobModelOutcomes(job);
   const open = models.filter(m => m.state === 'open');
-  const ready = ci.verdict === 'green' && review.verdict === 'passing' && !open.length;
+  /* Gate F1: CI ran on the job's commit built on the staged commit, not on the moved target's tip: never "ready". */
+  const moved = context.moved ?? job.build?.pr?.targetMoved;
+  const ready = ci.verdict === 'green' && review.verdict === 'passing' && !open.length && !moved;
   const why = [
     ...(open.length ? [`${open.map(m => m.model).join(', ')} ${open.length === 1 ? 'is' : 'are'} not wired in (${open.map(m => m.why).join('; ')})`] : []),
     ...(ci.verdict !== 'green' ? [ci.verdict === 'evidence-missing' ? 'what ran on the CI Mac is not known (its receipt could not be read)' : ci.verdict === 'incomplete' ? 'a check this change requires did not run and pass on the CI Mac' : `CI is ${ci.verdict}`] : []),
     ...(review.verdict === 'blocking' ? [`the checker found a blocking problem (${review.findings.filter(f => f.status === 'FAIL').map(f => f.id).join(', ')})`] : []),
     ...(review.verdict === 'missing' ? [review.findings.length ? `the checker's read is missing for ${review.findings.filter(f => f.status !== 'PASS').map(f => f.id).join(', ')}` : 'no checker read the change'] : []),
+    ...(moved ? [`${moved.branch} moved ${moved.commits == null ? 'on' : `${moved.commits} commit${moved.commits === 1 ? '' : 's'}`} since this job was staged from ${moved.from.slice(0, 7)}, and CI ran on the job's commit built on that older commit`] : []),
   ];
   const headline = ready ? `Ready for your review: CI green on the CI Mac${head ? ` for ${head.slice(0, 10)}` : ''} and the checker passed every required line.` : `Offered as a draft, not ready: ${why.join('; ')}.`;
-  return { head, writers, ci, review, spend, ready, headline, models };
+  return { head, writers, ci, review, spend, ready, headline, models, ...(moved ? { moved } : {}) };
 }
 
 /** The summary as text: the thread shows it, and the same text goes into the pull request body (and so the draft dialog). */
@@ -78,6 +85,7 @@ export function candidateSummaryText(s: CandidateSummary): string {
     `CI on the CI Mac${s.ci.runId ? ` (run ${s.ci.runId})` : ''}: ${s.ci.verdict === 'not run' ? s.ci.line : `${s.ci.verdict}; ${s.ci.line}`}.`,
     ...(s.models?.length ? [`Models: ${modelOutcomeLine(s.models)}.`] : []),
     `Checker: ${s.review.verdict}${s.review.findings.length ? `; ${s.review.findings.map(f => `${f.id} ${f.status}: ${f.detail.slice(0, 160)}`).join(' | ')}` : ''}.`,
+    ...(s.moved ? [`Target: ${s.moved.branch} at ${s.moved.tip.slice(0, 10)}, ${s.moved.commits == null ? 'moved' : `${s.moved.commits} commit${s.moved.commits === 1 ? '' : 's'}`} past ${s.moved.from.slice(0, 10)}, the commit this job was staged from. CI ran on the older commit.`] : []),
     `Spend: ${s.spend.line} (${s.spend.basis}).`,
   ].join('\n');
 }

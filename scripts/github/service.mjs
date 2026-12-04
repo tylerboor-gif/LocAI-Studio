@@ -9,6 +9,8 @@ export const REFUSAL_REASONS = Object.freeze(['LOCAL_RUN_ACTIVE', 'PUBLISHER_BUS
   'GITHUB_OBJECT_MISMATCH', 'NOTHING_PUBLISHED', 'CANDIDATE_CHANGED_SINCE_PUSH', 'PR_READBACK_MISMATCH', 'PATH_OUTSIDE_ALLOWED',
   'DEPENDENCY_PATH_NEEDS_GRANT', 'EXECUTABLE_FILE', 'ORIGIN_NOT_LOCAI', 'OWNER_DECLINED', 'NO_GRANT', 'LANE_NOT_ALLOWED', 'SECRET_IN_CANDIDATE',
   'CI_NOT_GREEN', 'CI_NOT_FOUND', 'CI_EVIDENCE_MISSING', 'SUMMARY_NOT_THIS_HEAD',
+  // v6.8.8.5 session 4 (Gate F1): the draft's target moved while its macOS dialog was open (was reported as BRANCH_MOVED).
+  'TARGET_MOVED',
   // v6.8.8.5 session 3 (Gate 0.5): a renewal of a grant Ty revoked is refused by name (publisher.mjs renewal).
   'GRANT_REVOKED']);
 /** v6.8.8.4 session 5 (G2): the lines .github/workflows/sandbox-ci.yml prints around the sandbox receipt's JSON. */
