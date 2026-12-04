@@ -243,6 +243,73 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
     sources: ['https://developers.openai.com/api/docs/models/gpt-6.1-terra', 'https://developers.openai.com/api/docs/pricing'],
     verifiedOn: '2026-11-12', unknowns: ['Batch/flex and Fast Mode pricing, hosted-tool matrix and structured-output support are not in the owner facts.'],
   },
+  /* GPT-6.2 Sol — wire-in-2-models.md (Sol section) only; nothing taken from GPT-6.1 Sol or any other neighbour.
+     Id listed by OpenAI 2026-11-18. Input/output price: Ty (owner), 2026-12-04. Cached input $0.10: model page, 2026-12-04.
+     Limits, modalities, thinking, temperature and tools: GPT-6.2 Sol model page, read 2026-12-04. */
+  {
+    provider: 'openai', model: 'gpt-6.2-sol', label: 'GPT-6.2 Sol', released: 'unknown', lifecycle: 'active',
+    contextWindow: 1_050_000, maxOutput: 128_000, outputLimit: { kind: 'tokens', value: 128_000 }, input: ['text', 'image'], output: ['text'],
+    thinking: 'reasoning-effort', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], defaultEffort: 'medium', reasoningModes: ['standard', 'pro'],
+    params: { temperature: 'unsupported' }, functionCalling: 'supported', structuredOutput: 'supported',
+    hostedTools: ['webSearch', 'fileSearch', 'imageGeneration', 'codeInterpreter', 'hostedShell', 'applyPatch', 'skills', 'computerUse', 'mcp', 'toolSearch'],
+    pricing: { input: 2, output: 10, cachedInput: 0.10,
+      batch: { status: 'unknown', reason: 'Not in the confirmed facts (wire-in-2-models.md, 2026-12-04).' },
+      fastMode: { status: 'unknown', reason: 'Not in the confirmed facts (wire-in-2-models.md, 2026-12-04).' },
+      combinations: { fastBatch: 'not-documented', fastLongContext: 'not-documented' } },
+    restrictions: [
+      'Temperature is not supported: LocAI never sends temperature for this model.',
+      'No none/minimal effort: levels are low, medium, high, xhigh, max (medium default).',
+      'Max output 128,000 tokens is sent as max_output_tokens (Responses) / max_tokens (Chat Completions).',
+    ],
+    sources: [
+      'https://developers.openai.com/api/docs/models/gpt-6.2-sol (read 2026-12-04: limits, modalities, thinking, temperature, tools, cached input $0.10)',
+      'Ty (owner), 2026-12-04: $2 input / $10 output per 1M tokens',
+      'https://developers.openai.com/api/docs/deprecations (read 2026-12-04)',
+      'OpenAI model list, 2026-11-18 (id gpt-6.2-sol listed)',
+    ],
+    verifiedOn: '2026-12-04',
+    unknowns: [
+      'Release date not in the confirmed facts.',
+      'Retirement: the Deprecations page (read 2026-12-04) was recorded as "Jun 11, 2026", a date before the id was listed (2026-11-18); not applied until the owner confirms it.',
+      'Tool prices: unknown (a Business Pricing figure awaits owner confirmation).',
+      'Long-context tier, cache-write, Batch/Flex and Fast Mode pricing are not in the confirmed facts.',
+      'Calling restrictions (API-only, streaming, batch) were not stated concretely.',
+    ],
+    requestShapeTest: 'tests/provider-wire/v6886-gpt-6-2-sol.ts',
+  },
+  /* GPT-6.2 Astra: facts from wire-in-2-models.md, Astra section only (model page read 2026-11-24 and 2026-12-04;
+     function-calling guide read 2026-11-24). No value is taken from GPT-6.2 Sol or any other record. */
+  {
+    provider: 'openai', model: 'gpt-6.2-astra', label: 'GPT-6.2 Astra', released: 'unknown', lifecycle: 'active',
+    contextWindow: 1_050_000, maxOutput: 128_000, outputLimit: { kind: 'tokens', value: 128_000 }, input: ['text', 'image'], output: ['text'],
+    thinking: 'reasoning-effort', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], defaultEffort: 'medium', reasoningModes: ['standard', 'pro'],
+    params: { temperature: 'unsupported' }, functionCalling: 'supported', structuredOutput: 'supported',
+    hostedTools: ['webSearch', 'fileSearch', 'imageGeneration', 'codeInterpreter', 'hostedShell', 'applyPatch', 'skills', 'computerUse', 'mcp', 'toolSearch'],
+    pricing: { input: 8, output: 40, cachedInput: 0.40,
+      batch: { status: 'unknown', reason: 'Not in the confirmed facts (wire-in-2-models.md, Astra section, 2026-12-04).' },
+      fastMode: { status: 'unknown', reason: 'Not in the confirmed facts (wire-in-2-models.md, Astra section, 2026-12-04).' },
+      combinations: { fastBatch: 'not-documented', fastLongContext: 'not-documented' } },
+    restrictions: [
+      'Temperature is not supported: LocAI never sends temperature for this model.',
+      'No none/minimal effort: levels are low, medium, high, xhigh, max (medium default).',
+      'Max output 128,000 tokens is sent as max_output_tokens (Responses) / max_tokens (Chat Completions).',
+      'Fine-tuning is not supported (model page, read 2026-11-24).',
+    ],
+    sources: [
+      'https://developers.openai.com/api/docs/models/gpt-6.2-astra (read 2026-12-04: $8 input / $40 output / $0.40 cached input per 1M tokens, 1,050,000 context, 128,000 max output, thinking standard/pro, levels low–max, medium default, temperature not supported)',
+      'https://developers.openai.com/api/docs/models/gpt-6.2-astra (read 2026-11-24: built-in tools, text+image in, text out, fine-tuning not supported, other names gpt-6.2-astra)',
+      'https://developers.openai.com/api/docs/guides/function-calling?api-mode=responses (read 2026-11-24: function calling, structured output)',
+      'OpenAI model list, 2026-11-18 (id gpt-6.2-astra listed)',
+    ],
+    verifiedOn: '2026-12-04',
+    unknowns: [
+      'Release date not in the confirmed facts.',
+      'Retirement date: not found (looked 2026-11-24, 3 pages read; the value read was not for this model).',
+      'Tool prices: unknown (a Pricing | OpenAI API figure awaits owner confirmation).',
+      'Long-context tier, cache-write, Batch/Flex and Fast Mode pricing are not in the confirmed facts.',
+    ],
+    requestShapeTest: 'tests/provider-wire/v6886-gpt-6-2-astra.ts',
+  },
   {
     provider: 'openai', model: 'gpt-6-sol', label: 'GPT-6 Sol', released: '2026-09-22', lifecycle: 'active',
     contextWindow: 1_050_000, maxOutput: 128_000, outputLimit: { kind: 'tokens', value: 128_000 }, input: ['text', 'image', 'file'], output: ['text'],
