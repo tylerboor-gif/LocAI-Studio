@@ -2,7 +2,7 @@
 
 ## Ty's steps: Gemini 4 Neon from the Hub's own work
 
-Gates F1, P and N are green on CI (F1 run 47364776072, 68 of 68; P run 47368889148, 314 files; N run 47371697275, 308 files). Your draft pull request [#122](https://github.com/tylerboor-gif/LocAI-Studio/pull/122) opened from F1 on your Mac, and Gate N's merge completed it: GitHub marked it merged at 16:03 UTC. Nothing of P or N is tried on your Mac yet. If a step shows something not written here, stop and send a screenshot. A "private-cloud call" is a call to Apple's Private Cloud Compute.
+Gates F1, P, N, T and F2 are green on CI (T run 47374459325; F2 run 47377976784) (F1 run 47364776072, 68 of 68; P run 47368889148, 314 files; N run 47371697275, 308 files). Your draft pull request [#122](https://github.com/tylerboor-gif/LocAI-Studio/pull/122) opened from F1 on your Mac, and Gate N's merge completed it: GitHub marked it merged at 16:03 UTC. Nothing of P or N is tried on your Mac yet. If a step shows something not written here, stop and send a screenshot. A "private-cloud call" is a call to Apple's Private Cloud Compute.
 
 1. GitHub Desktop: Fetch origin, then Pull origin on `claude/trusting-bardeen-2ywdhk`. Quit LocAI and start it again:
    ```bash
@@ -24,6 +24,8 @@ GPT-6.2 Sol and GPT-6.2 Astra in one job, started from the New models card. TIA 
 
 ## Status
 
+- Session 4 Gate T (a verdict bound to the change it judged; one statement of who checked what): pushed `c920a17f`, `21b5c2ab`; run 47374459325 green (375 files).
+- Session 4 Q18 (Neon cached input $0.15) and Gate F2 ("Carry onto the new tip…": a new job carries a change onto the target's current tip): pushed `52846487`; run 47377976784 green.
 - Session 4 Gate T (a verdict bound to the change it judged; one statement of who checked what; H14 attachments): pushed `c920a17f`, `21b5c2ab`; CI run pending; nothing verified on Ty's Mac. [GATE_T](docs/build-contract/v6.8.8.5/GATE_T.md).
 - Session 4 Gate P (price-log modes; Grok 4.7 re-read; "derived from token counts"): pushed `d3b1613d`, `bbc3f1e1`; run 47368889148 green (314 files).
 - Session 4 Gate N (the Hub's Neon work merged into Gate M's shape; PR #122 completed by the merge): pushed `aeb043fb`; run 47371697275 green (308 files).
