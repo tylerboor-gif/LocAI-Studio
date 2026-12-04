@@ -32,7 +32,7 @@ import type { AttachedFile } from '../utils/hubJobFiles';
 /** v6.8.8.4 Gate D3: a provider's accent (Settings › Providers), for the Start button's tint. */
 export const providerAccent = (provider: string): string | undefined => PROVIDER_CONNECTIONS.find(d => d.id === providerIdForSpeaker(provider as Speaker))?.accent;
 /** v6.8.8.4 Gate D2: what the box opens with when another screen hands it a job (a New models card's integration). */
-export interface BriefPrefill { key: number; ask: string; acceptance: string; locai: boolean; files: AttachedFile[]; /** v6.8.8.4 Gate E (E3) */ integrates?: import('../utils/hubBuildThread').IntegrationTarget[] }
+export interface BriefPrefill { key: number; ask: string; acceptance: string; locai: boolean; files: AttachedFile[]; /** v6.8.8.4 Gate E (E3) */ integrates?: import('../utils/hubBuildThread').IntegrationTarget[]; /** v6.8.8.5 session 5: the job's name from the request (an integration job is named for its models) */ name?: string }
 const SEAT_WORD: Record<'leads' | 'builds' | 'checks', string> = { leads: 'Leads', builds: 'Builds', checks: 'Checks' };
 
 export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChangeDefaults, estimate, catalogs, connections, prefill }: {

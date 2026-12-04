@@ -5,7 +5,9 @@
 // to its builder: the real builder builds a request (a stubbed fetch captures the body, as tests/provider-wire/opus-fast-mode.ts does) and every `wire`
 // parameter a row names is found in the body some reasonable option set produced. A row whose parameter no option set reaches is a wrong row.
 // Then: sentFields, parameterRows (an exact-contract model; gemini-4-hydrogen with its default thinking level), readinessMissing and the stage it holds
-// back, the brief (all 18 fields), and the New models card mounted (18 rows in 8 groups; the hand-entry select offers all 18). $0: no provider, no network.
+// back, the brief (all 18 fields), and the New models card mounted (22 rows in 9 groups: the 18 packet fields and the four price modes of session 5; the hand-entry select offers all 22). $0: no provider, no network.
+// Rewritten in v6.8.8.5 session 5 (X6, house rule 19): the card gained a "Price modes" group (cache write, long-context tier, Batch, Fast mode), optional and never sent,
+// so the group and row counts are 9 and 22; the 18 packet fields, what is sent and what blocks ready are unchanged. The modes' own proofs are tests/exact-models/v6885-s5-price-modes.tsx.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createElement as h, act } from 'react';
@@ -15,7 +17,7 @@ import { sendClaudeMessage } from '../../src/utils/anthropic';
 import { buildInteractionsBody } from '../../src/utils/geminiInteractionsEngine';
 import { buildQwenTextRequest } from '../../src/utils/alibaba';
 import { WIRES, WIRES_BY_PROVIDER, sentFields, isSentField, type WireId } from '../../src/utils/wireFields';
-import { PACKET_FIELDS, learnAndIntegrate, updatePacketFact, recordRawCatalog, __resetDiscoveriesForTests, type PacketField } from '../../src/utils/modelDiscovery';
+import { PACKET_FIELDS, PRICE_MODE_FIELDS, learnAndIntegrate, updatePacketFact, recordRawCatalog, __resetDiscoveriesForTests, type PacketField } from '../../src/utils/modelDiscovery';
 import { FIELD_LABEL, FIELD_GROUPS, stageSentence, parameterRows, parameterLines, readinessMissing, essentialsMissing, intakeStage, markReady, integrationBrief, integrationJob, __resetIntakeForTests } from '../../src/utils/modelIntake';
 import { NewModelsSpace } from '../../src/components/NewModelsSpace';
 import { Select } from '../../src/components/ui';
@@ -103,19 +105,23 @@ proves({ claim, id: ID('every_wire_a_provider_uses_is_in_the_table_and_sentfield
 
 /* ── parameterRows ──────────────────────────────────────────────────────────────────────────────────────────────────────── */
 const ALL = FIELD_GROUPS.flatMap(g => [...g.fields]);
+const MODES = [...PRICE_MODE_FIELDS] as string[];
+/** The 18 packet fields in group order (the price modes, optional and never sent, are counted apart). */
+const PACKET_ONLY = ALL.filter(f => !MODES.includes(f));
 proves({ claim, id: ID('the_groups_cover_all_18_fields_once_and_every_field_has_a_label'), evidence: 'production-behavior', sourceRef: 'modelIntake.FIELD_GROUPS / FIELD_LABEL ↔ modelDiscovery.PACKET_FIELDS' }, () => {
   assert.equal(PACKET_FIELDS.length, 18, `the packet has 18 fields: ${PACKET_FIELDS.length}`);
-  assert.deepEqual([...ALL].sort(), [...PACKET_FIELDS].sort(), 'every field of the packet is in exactly one group');
-  assert.equal(new Set(ALL).size, 18);
+  assert.deepEqual([...PACKET_ONLY].sort(), [...PACKET_FIELDS].sort(), 'every field of the packet is in exactly one group');
+  assert.deepEqual([...ALL].sort(), [...PACKET_FIELDS, ...PRICE_MODE_FIELDS].sort(), 'the groups hold the packet\'s 18 and the four price modes, nothing else');
+  assert.equal(new Set(ALL).size, 22);
   for (const f of PACKET_FIELDS) assert.ok(FIELD_LABEL[f as PacketField], `${f} has a label`);
-  assert.deepEqual(FIELD_GROUPS.map(g => g.label), ['Price', 'Size', 'Thinking', 'Sampling', 'Tools', 'Input and output', 'Calling it', 'Lifecycle']);
+  assert.deepEqual(FIELD_GROUPS.map(g => g.label), ['Price', 'Price modes', 'Size', 'Thinking', 'Sampling', 'Tools', 'Input and output', 'Calling it', 'Lifecycle']);
 });
 
 proves({ claim, id: ID('an_exact_contract_model_shows_every_field_known_with_its_source_and_what_is_sent'), evidence: 'production-behavior', sourceRef: 'modelIntake.parameterRows (exactContractFor claude-fable-5-2) ← wireFields.sentFields' }, () => {
   __resetDiscoveriesForTests(); __resetIntakeForTests();
   const m = { provider: 'anthropic', model: 'claude-fable-5-2' } as const;
   const rows = parameterRows(m);
-  assert.deepEqual(rows.map(r => r.field), ALL, '18 rows, in group order');
+  assert.deepEqual(rows.map(r => r.field), ALL, '22 rows (18 packet fields and the four price modes), in group order');
   const row = (f: PacketField) => rows.find(r => r.field === f)!;
   assert.deepEqual([row('pricing.input').state, row('pricing.input').value], ['known', '$8'], 'the price is from the contract');
   assert.match(row('pricing.input').source ?? '', /Anthropic/, 'with its source named');
@@ -127,7 +133,8 @@ proves({ claim, id: ID('an_exact_contract_model_shows_every_field_known_with_its
   /* a field the Messages builder does not send is still shown, and not marked sent */
   assert.deepEqual(row('tools.structuredOutput').sent, []); assert.equal(row('pricing.input').sent.length, 0);
   assert.deepEqual(rows.filter(r => r.sent.length).map(r => r.field).sort(), sentFields('anthropic').map(x => x.field).sort(), 'the rows marked sent are exactly sentFields(provider)');
-  assert.deepEqual(rows.filter(r => r.state !== 'known').map(r => [r.field, r.state]), [['pricing.tools', 'not-yet'], ['tools.structuredOutput', 'not-yet']], 'sixteen fields are known from the contract; the two nobody has looked at are shown, not hidden');
+  assert.deepEqual(rows.filter(r => !MODES.includes(r.field) && r.state !== 'known').map(r => [r.field, r.state]), [['pricing.tools', 'not-yet'], ['tools.structuredOutput', 'not-yet']], 'sixteen of the 18 fields are known from the contract; the two nobody has looked at are shown, not hidden');
+  assert.deepEqual(rows.filter(r => MODES.includes(r.field) && r.state !== 'known').map(r => [r.field, r.state]), [['pricing.longContext', 'not-yet'], ['pricing.batch', 'not-yet']], 'the price modes the record has are known (cache write, Fast mode); the ones it has not are empty, never invented');
   assert.deepEqual(readinessMissing(m), [], 'every field its transport sends is known, so nothing blocks it');
 });
 
@@ -185,15 +192,15 @@ proves({ claim, id: ID('a_sent_field_that_is_not_known_blocks_ready_and_stage_3_
 });
 
 /* ── the brief ───────────────────────────────────────────────────────────────────────────────────────────────────────────── */
-proves({ claim, id: ID('the_brief_carries_every_one_of_the_18_fields_grouped_and_marks_what_is_sent'), evidence: 'production-behavior', sourceRef: 'modelIntake.integrationBrief ("## Every parameter, by group") / integrationJob file' }, () => {
+proves({ claim, id: ID('the_brief_carries_every_field_grouped_the_18_and_the_price_modes_and_marks_what_is_sent'), evidence: 'production-behavior', sourceRef: 'modelIntake.integrationBrief ("## Every parameter, by group") / integrationJob file' }, () => {
   __resetDiscoveriesForTests(); __resetIntakeForTests();
   for (const m of [{ provider: 'gemini', model: 'gemini-4-hydrogen' }, { provider: 'anthropic', model: 'claude-fable-5-2' }, { provider: 'gemini', model: 'gemini-4-unlisted-fixture' }] as const) {
     const brief = integrationBrief(m);
     const section = /## Every parameter, by group\n([\s\S]*?)(?:\n## |$)/.exec(brief)?.[1] ?? assert.fail(`the brief for ${m.model} has the section "Every parameter, by group"`);
     for (const g of FIELD_GROUPS) assert.ok(section.includes(`### ${g.label}`), `${m.model}: group ${g.label}`);
     for (const f of ALL) assert.ok(section.includes(`- ${FIELD_LABEL[f]}: `), `${m.model}: the brief has a line for ${f} ("${FIELD_LABEL[f]}")`);
-    assert.equal(section.split('\n').filter(l => l.startsWith('- ')).length, 18, `${m.model}: 18 lines, one a field`);
-    assert.equal(section.split('\n').filter(l => l.startsWith('### ')).length, 8, 'in 8 groups');
+    assert.equal(section.split('\n').filter(l => l.startsWith('- ')).length, 22, `${m.model}: 22 lines, one a field (the 18 and the four price modes)`);
+    assert.equal(section.split('\n').filter(l => l.startsWith('### ')).length, 9, 'in 9 groups');
     assert.equal(section.split('\n').filter(l => / · sent as /.test(l)).length, sentFields(m.provider).length, `${m.model}: a line says "sent as" for each field its transport sends`);
   }
   const hyd = integrationBrief({ provider: 'gemini', model: 'gemini-4-hydrogen' });
@@ -212,7 +219,7 @@ const host = (r: TestRenderer.ReactTestRenderer | N, pred: (n: N) => boolean) =>
 const attr = (r: TestRenderer.ReactTestRenderer | N, a: string, v?: string) => host(r, n => n.props[a] !== undefined && (v === undefined || n.props[a] === v));
 const textOf = (n: N | string): string => typeof n === 'string' ? n : n.children.map(textOf).join('');
 const settle = () => act(async () => { await new Promise(res => setTimeout(res, 30)); });
-await provesAsync({ claim, id: ID('the_new_models_card_shows_all_18_rows_grouped_and_the_hand_entry_select_offers_all_18'), evidence: ['production-mount', 'production-behavior'], sourceRef: 'NewModelsSpace ModelEntry (data-nm-params / data-param-group / data-param; FACT_FIELDS in "Which fact")' }, async () => {
+await provesAsync({ claim, id: ID('the_new_models_card_shows_all_22_rows_grouped_and_the_hand_entry_select_offers_all_22'), evidence: ['production-mount', 'production-behavior'], sourceRef: 'NewModelsSpace ModelEntry (data-nm-params / data-param-group / data-param; FACT_FIELDS in "Which fact")' }, async () => {
   __resetDiscoveriesForTests(); __resetIntakeForTests();
   recordRawCatalog('gemini', ['gemini-4-hydrogen', 'gemini-4-unlisted-fixture']);
   let r!: TestRenderer.ReactTestRenderer;
@@ -221,16 +228,16 @@ await provesAsync({ claim, id: ID('the_new_models_card_shows_all_18_rows_grouped
   const card = cards.find(c => c.props['data-discovery'] === 'gemini:gemini-4-unlisted-fixture') ?? assert.fail(`the unlisted model's card is mounted: ${cards.map(c => c.props['data-discovery'])}`);
   const params = attr(card, 'data-nm-params'); assert.equal(params.length, 1, 'one params block in the card');
   const groups = attr(params[0], 'data-param-group').map(n => n.props['data-param-group']);
-  assert.deepEqual(groups, FIELD_GROUPS.map(g => g.id), 'eight groups, in order, none behind a caret');
-  const rows = attr(params[0], 'data-param'); assert.equal(rows.length, 18, `18 parameter rows: ${rows.length}`);
+  assert.deepEqual(groups, FIELD_GROUPS.map(g => g.id), 'nine groups, in order, none behind a caret');
+  const rows = attr(params[0], 'data-param'); assert.equal(rows.length, 22, `22 parameter rows: ${rows.length}`);
   assert.deepEqual(rows.map(n => n.props['data-param']), ALL, 'every field, each in its group');
   for (const g of FIELD_GROUPS) assert.deepEqual(attr(attr(params[0], 'data-param-group', g.id)[0], 'data-param').map(n => n.props['data-param']), [...g.fields], `group ${g.label} holds its fields`);
   assert.ok(rows.every(n => ['known', 'unknown', 'not-yet'].includes(n.props['data-state'])), 'each row says its state');
   const sentRows = rows.filter(n => n.props['data-sent'] === 'yes').map(n => n.props['data-param']).sort();
   assert.deepEqual(sentRows, sentFields('gemini').map(x => x.field).sort(), 'the rows the Interactions builder sends are marked');
-  /* the hand-entry select offers all 18 */
+  /* the hand-entry select offers all 22 */
   const sel = r.root.findAllByType(Select).find(s => s.props.label === 'Which fact') ?? assert.fail('the "Which fact" select is mounted');
-  assert.deepEqual((sel.props.options as Array<{ value: string }>).map(o => o.value), ALL, 'the select offers all 18 fields');
+  assert.deepEqual((sel.props.options as Array<{ value: string }>).map(o => o.value), ALL, 'the select offers all 22 fields');
   assert.ok((sel.props.options as Array<{ label: string }>).every(o => /^[A-Z][A-Za-z ]+ · /.test(o.label)), 'each option names its group first');
   /* the card of a model whose contract knows a field shows its value */
   const hyd = cards.find(c => c.props['data-discovery'] === 'gemini:gemini-4-hydrogen')!;

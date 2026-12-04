@@ -434,6 +434,29 @@ export function taskToolPlan(task: Pick<HubTask, 'title' | 'detail'>, _writes: b
   return { files, calls: Math.max(3, files * 2 + 1) };
 }
 
+/* v6.8.8.5 session 5 (X6, from Ty's GPT-6.2 Sol and Astra job): the shown per-task figure was $0.61 and $0.62; the tasks
+   cost $2.04 and at least $1.17. Cause: the calls a task was assumed to make came from the files its text names (at least
+   three, about seven here: one turn), while a repository writing task on Ty's Mac makes 30 to 66 calls over three to eight
+   turns, each re-sending the turn so far (Neon's: 42 calls in its first four turns, 66 in all; Sol's: 30 or more). The
+   job-level figure in RESUME ($3.50 to $6.00) was right because it came from real turns. A writing task is now estimated on
+   that basis: the median calls of the finished writing tasks this Mac has run, or, with none yet, three full turns. */
+export const WRITER_DEFAULT_TURNS = 3;
+type CallsTask = { status?: string; repairOfTaskId?: string; roleId?: string; toolLog?: readonly unknown[]; turnCarry?: { calls?: readonly unknown[] }; writerTurns?: ReadonlyArray<{ tools?: readonly unknown[] }> };
+type CallsJob = { codeJob?: unknown; roles: ReadonlyArray<{ id: string; canWrite?: boolean }>; tasks: readonly CallsTask[] };
+/** How many tool calls a finished task made: its full call list where kept, else its per-turn tool lists, else its log (kept to 30). */
+export const callsMade = (t: CallsTask): number => Math.max(t.turnCarry?.calls?.length ?? 0, (t.writerTurns ?? []).reduce((n, w) => n + (w.tools?.length ?? 0), 0), t.toolLog?.length ?? 0);
+/** The calls a repository writing task makes, from the finished writing tasks of earlier repository jobs (median), or null. */
+export function observedWriterCalls(jobs: readonly CallsJob[]): { calls: number; samples: number } | null {
+  const v = jobs.filter(j => j.codeJob).flatMap(j => j.tasks.filter(t => t.status === 'done' && !t.repairOfTaskId && j.roles.find(r => r.id === t.roleId)?.canWrite).map(callsMade)).filter(n => n > 0).sort((a, b) => a - b);
+  return v.length ? { calls: v[Math.floor((v.length - 1) / 2)], samples: v.length } : null;
+}
+/** The calls to estimate a task at: a writing task in a repository job on the observed basis, never below what its named files need. */
+export function estimatedTaskCalls(task: Pick<HubTask, 'title' | 'detail'>, writes: boolean, repository: boolean, perTurn: number, history: { calls: number } | null): number {
+  const named = taskToolPlan(task, writes).calls;
+  if (!writes || !repository) return named;
+  return Math.max(named, history?.calls ?? WRITER_DEFAULT_TURNS * perTurn);
+}
+
 export interface TaskFit { fits: boolean; files: number; calls: number; capacity: number; turns: number; reason?: string }
 export function taskFit(job: LimitJob, task: Pick<HubTask, 'title' | 'detail'>, writes: boolean, inputs: readonly string[] = []): TaskFit {
   const l = jobLimits(job), plan = taskToolPlan(task, writes, inputs), capacity = l.toolCallsPerTurn * l.turnsPerTask;

@@ -143,9 +143,14 @@ const packetKnown = (m: IntakeModel, f: IntakeField): PacketFact | undefined => 
 /* v6.8.8 close (F9). Cause: this line showed the source text TIA wrote, which carried a UTC day ("read 2026-11-23") while
    the fact list above it shows Ty's own day ("read Nov 22, 2026"). A fact TIA read is now worded here from its page and
    times with the same formatter as the fact list (modelDiscovery.localDay). */
+/* v6.8.8.5 session 5 (X6, from Ty's GPT-6.2 Sol and Astra job): the two records cited OpenAI's model page for the thinking
+   levels, the default level and temperature; the planner read that page and the reasoning guide on 12-04 and neither
+   states them for these models. They were Ty's hand entries, and the brief carried only the place he named, so the writer
+   cited the page. A fact Ty typed in is now said to be his, with the place he named beside it, as his prices are. */
+export const TY_ENTRY = "Ty's own entry";
 const sourceOf = (x: PacketFact): string => x.by === 'tia' && x.sourceUrl && x.fetchedAt
   ? `${x.sourceTitle || x.sourceUrl} (${x.sourceUrl}), read ${localDay(x.fetchedAt)}${x.confirmedAt ? `; confirmed by you ${localDay(x.confirmedAt)}` : ''}`
-  : x.source ?? '';
+  : x.by === 'ty' ? `${TY_ENTRY}, typed in by hand (the place he names: ${x.source ?? 'none given'})` : x.source ?? '';
 const numOf = (v: string | number | null | undefined): number | undefined => { const n = typeof v === 'number' ? v : Number(String(v ?? '').replace(/[,_\s]/g, '')); return Number.isFinite(n) && n > 0 ? n : undefined; };
 
 const UNIT_WORDS: Record<string, string> = { 'per image': 'per image', 'per second of video': 'per second of video', 'per video': 'per video', 'image tokens': 'per million image tokens', 'video tokens': 'per million video tokens', 'audio tokens': 'per million audio tokens' };
@@ -553,6 +558,8 @@ export function integrationBrief(m: IntakeModel & { label?: string }): string {
     '## Facts, with where each came from',
     ...facts.map(f => `- ${f.label}: ${f.known ? f.detail : 'NOT KNOWN YET. Find it on the provider\'s own page, cite the URL, or record it as unknown with the reason.'}`),
     '',
+    `A fact marked "${TY_ENTRY}" was typed in by Ty. In the record, cite it as his entry with the place he names beside it (as a price he entered is cited), never as if that page had been read.`,
+    '',
     '## Every parameter, by group',
     'Each field LocAI records for a model. A field marked "sent as" is put on the wire by LocAI\'s request builder: wire it from the value here, and write a request-shape test that shows it sent (or left out, where the model does not accept it). NOT KNOWN YET means find it on the provider\'s own page and cite it, or record it as unknown with the reason.',
     /* Gate G: a provider with no image or video request builder in LocAI has no fields to send yet; say so. */
@@ -582,6 +589,50 @@ export function integrationBrief(m: IntakeModel & { label?: string }): string {
     ...(gap.length ? gap.map(g => `- ${g}`) : ['- Nothing: it already resolves through the registries.']),
   ];
   return lines.join('\n');
+}
+
+/* ── v6.8.8.5 session 5 (X6): a wired-in model's record gets new facts through the Hub, not by hand ───────────────────────
+   GPT-6.2 Sol's and Astra's records list the long-context tier, cache write, Batch and Fast as unknown, because the card
+   could not hold them. Once they are entered on the card (Price modes, with their source), a model whose record lacks them
+   is offered "Update its record with the Hub": a job on LocAI's own code, through the one box (crew and estimate shown,
+   nothing spent before Start), that writes those facts into the record with their sources, and re-cites every fact Ty
+   typed in as his. */
+export function recordUpdates(m: IntakeModel): Array<{ field: IntakeField; label: string; value: string; source: string }> {
+  const p = norm(m.provider), exact = exactContractFor(p, m.model);
+  if (!exact) return [];
+  const inRecord = recordModes(exact);
+  const pending = PRICE_MODE_FIELDS.filter(f => packetKnown(m, f) && !inRecord[f]);
+  return pending.map(f => { const x = packetKnown(m, f)!; return { field: f, label: FIELD_LABEL[f], value: x.stated ?? String(x.value), source: sourceOf(x) }; });
+}
+export function recordUpdateJob(m: IntakeModel & { label?: string }): BriefJobRequest | null {
+  const p = norm(m.provider), exact = exactContractFor(p, m.model), updates = recordUpdates(m);
+  if (!exact || !updates.length) return null;
+  const label = m.label ?? m.model, name = `update-${m.model}.md`;
+  const packet = packetFor(p, m.model);
+  const tyFacts = packet ? (Object.entries(packet.facts) as Array<[IntakeField, PacketFact]>).filter(([f, x]) => x?.by === 'ty' && x.status === 'known' && !(PRICE_MODE_FIELDS as readonly string[]).includes(f)) : [];
+  const text = [
+    `# Update the record of ${label} (\`${m.model}\`, ${sourceName(p)})`,
+    '',
+    `Its record is in \`${RECORD_FILE[p as keyof typeof RECORD_FILE] ?? 'src/data/exactModelContracts.ts'}\`. Change only this record (and its request-shape test if a new value needs one), nothing else. Do not call the provider live.`,
+    '',
+    '## Facts to add, with where each came from',
+    ...updates.map(u => `- ${u.label}: ${u.value} · ${u.source}`),
+    '',
+    'Price modes: write a cache-write price as `cacheWrite`; a long-context tier as `longContext` (its threshold in input tokens and the absolute input, output and cached rates above it); Batch as `batch` (`status: \'priced\'`, its multiplier, and which rates it covers in `appliesTo`); Fast as `fastMode`. Put each source and its date in the record\'s sources, and remove the matching line from its unknowns.',
+    ...(tyFacts.length ? ['', `## Facts Ty typed in (cite each as "${TY_ENTRY}" with the place he names, not as read from that page)`, ...tyFacts.map(([f, x]) => `- ${FIELD_LABEL[f] ?? f}: ${x.stated ?? String(x.value)} · ${sourceOf(x)}`)] : []),
+  ].join('\n');
+  return {
+    name: `Update ${label}'s record: ${updates.map(u => u.label.toLowerCase()).join(', ')}`.slice(0, 120),
+    ask: `Update the record of ${label} (\`${m.model}\`, ${sourceName(p)}) with the facts in ${name}, each with its source, and change nothing else.`,
+    acceptance: [...updates.map(u => `${label}'s record holds its ${u.label.toLowerCase()} (${u.value}), cited to ${u.source}.`),
+      ...(tyFacts.length ? [`Every fact Ty typed in is cited in ${label}'s record as ${TY_ENTRY}, with the place he named.`] : []),
+      `${label} still has zero integration gaps and its request-shape test passes.`],
+    open: [],
+    files: [{ name, text, bytes: new TextEncoder().encode(text).length }],
+    target: 'locai',
+    review: true,
+    integrates: [{ provider: p, model: m.model }],
+  };
 }
 
 /** v6.8.8.4 Gate D2: "Integrate with the Hub". A repository job on LocAI's own code, started through Gate C's one start

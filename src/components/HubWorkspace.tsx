@@ -368,7 +368,10 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
     // v6.8.8.4 Gate C (C6): "LocAI's code" on: the same start, with the registered root of LocAI itself.
     // v6.8.8.4 Gate E (E3): a job opened by "Integrate with the Hub" records the model it wires in.
     const integrates = target === 'locai' ? boxPrefill?.integrates : undefined;
-    const r = commands.start({ ask, acceptance, roles, ...(files.length ? { files } : {}), ...(target === 'locai' ? { repository: { rootId: 'self' } } : {}), ...(integrates ? { integrates } : {}), ...(boxDraft ? { draftId: boxDraft.id } : { settings: boxDefaultSettings() }) });
+    /* v6.8.8.5 session 5 (X6): a job the box was opened for keeps the request's name (an integration job is named for its
+       models: "Integrate 2 models: GPT-6.2 Sol and GPT-6.2 Astra"), not the first line of its ask cut short. */
+    const name = integrates && boxPrefill?.name ? boxPrefill.name : undefined;
+    const r = commands.start({ ...(name ? { name } : {}), ask, acceptance, roles, ...(files.length ? { files } : {}), ...(target === 'locai' ? { repository: { rootId: 'self' } } : {}), ...(integrates ? { integrates } : {}), ...(boxDraft ? { draftId: boxDraft.id } : { settings: boxDefaultSettings() }) });
     if (!r.ok || !r.jobId) return r.reason ?? 'The job could not be started.';
     setBoxDraftId(null); setBoxSettingsOpen(false);
     setBriefing(false); setNewJobMode(false); setComposing(false); setDraftId(null); setOpenArtifactId(null); setInspector(null); setSheet(null); setActiveId(r.jobId); setView('job');
@@ -397,7 +400,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
       const req = takeBriefJobRequest(); if (!req) return;
       /* v6.8.8.4 Gate D2: "Integrate with the Hub" opens the one box prefilled (its crew, the estimate, Start); nothing starts
          or is spent until Ty presses Start there. */
-      if (req.review) { setBoxPrefill({ key: Date.now(), ask: req.ask, acceptance: req.acceptance.join('\n'), locai: req.target === 'locai', files: req.files, ...(req.integrates ? { integrates: req.integrates } : {}) }); setComposing(false); setDraftId(null); setBriefing(true); return; }
+      if (req.review) { setBoxPrefill({ key: Date.now(), ask: req.ask, acceptance: req.acceptance.join('\n'), locai: req.target === 'locai', files: req.files, ...(req.integrates ? { integrates: req.integrates } : {}), ...(req.name ? { name: req.name } : {}) }); setComposing(false); setDraftId(null); setBriefing(true); return; }
       const r = commands.start({ name: req.name, ask: req.ask, acceptance: req.acceptance, open: req.open, ...(req.handoff ? { handoff: req.handoff } : {}), ...(req.files.length ? { files: req.files, filesFrom: 'roundtable' as const } : {}), roles: pickedCrew.roles, settings: boxDefaultSettings() });
       if (!r.ok || !r.jobId) { if (typeof window !== 'undefined') window.alert(r.reason ?? 'The job could not be started from that brief.'); return; }
       setBriefing(false); setNewJobMode(false); setComposing(false); setDraftId(null); setOpenArtifactId(null); setInspector(null); setSheet(null); setActiveId(r.jobId); setView('job');

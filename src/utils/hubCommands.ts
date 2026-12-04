@@ -586,6 +586,8 @@ export function hubCommands(deps: HubEngineDeps) {
    *  this job's staged copy, the nearest copy to the folder the new job stages; the new job's plan check shows its own. */
   function carryEstimate(jobId: string): CommandResult & { usd?: number; label?: string } {
     const old = jobOf(jobId); if (!old) return refuse(GONE);
+    const offer = carryOffer(old);
+    if (!offer.enabled) return refuse(offer.reason ?? 'This job cannot be carried onto a new tip.');
     const brief = carryBrief(old);
     const stored = makeBrief(brief.ask, brief.acceptance);
     const probe: HubJob = { ...old, id: `${old.id}:carry-estimate`, name: brief.name, goal: briefGoal(stored), brief: stored, pendingPlanRevision: undefined };

@@ -12,7 +12,7 @@ import { candidateProblem,
 import { packetRunFor, packetRunsRevision, requestPacketRun, subscribePacketRuns } from '../utils/tai/analyst/runs';
 import {
   RECENTLY_ADDED, STAGES, STAGE_NAMES, readinessMissing, factsChecklist, parameterRows, fieldGroupsFor, FIELD_LABEL, intakeKey, intakeKind, intakeStage, integrationBrief, integrationJob,
-  markReady, primaryAction, shortDate, stageSentence, subscribeIntake, generativeKind, type IntakeField, type IntakeKind, type IntakeModel, type IntakeStage,
+  markReady, primaryAction, recordUpdates, recordUpdateJob, shortDate, stageSentence, subscribeIntake, generativeKind, type IntakeField, type IntakeKind, type IntakeModel, type IntakeStage,
 } from '../utils/modelIntake';
 import { providerName } from '../utils/providerNames';
 
@@ -191,13 +191,18 @@ function ModelEntry({ model, label, selectable, selected, onSelect, props }: {
               title={action.id === 'integrate' ? 'Opens the Hub with a job on LocAI\'s own code for this model: its gaps as the acceptance lines and its facts as a file. You see the crew and the estimate; nothing is spent until you press Start. Start is offered only when the crew can finish the job; if it cannot, the box says why before anything is spent.' : undefined} onClick={run}>{action.label}</Button>
           : <span className="nm-sentence">Nothing more to do.</span>}
         {/* v6.8.8.4 Gate D2: the brief download stays, as the secondary action. */}
+        {/* v6.8.8.5 session 5 (X6): a wired-in model's record takes the price modes entered on the card, through the Hub. */}
+        {stage >= 4 && props.onIntegrate && recordUpdates(model).length > 0 && <Button variant="secondary" data-nm-update-record
+          title="Opens the Hub with a job on LocAI's own code that writes the facts entered here into this model's record, each with its source. You see the crew and the estimate; nothing is spent until you press Start."
+          onClick={() => { const job = recordUpdateJob({ ...model, label }); if (job) props.onIntegrate?.(job); }}>Update its record with the Hub ({recordUpdates(model).length})</Button>}
         {action?.id === 'integrate' && <Button variant="quiet" data-nm-brief onClick={() => { const text = integrationBrief({ ...model, label }); deliverBrief(text, `wire-in-${model.model}.md`); setHanded(text); }}>Download the brief</Button>}
       </ButtonRow>
       {handed !== null && <>
         <p className="nm-status" role="status" data-nm-handed>Saved as wire-in-{model.model}.md and copied. Wiring a model in changes LocAI&rsquo;s own code, so a builder has to do it; this app can&rsquo;t.</p>
         <Disclosure title="The brief" defaultOpen><TextArea readOnly width="full" rows={10} className="nm-brief-text" value={handed} aria-label={`Brief for ${label ?? model.model}`} onFocus={e => e.currentTarget.select()} /></Disclosure>
       </>}
-      {stage < 4 && <Disclosure title="Add what you found" data-nm-record>
+      {/* v6.8.8.5 session 5 (X6): also once wired in, so a price mode or a correction can be entered for its record. */}
+      {stage >= 1 && <Disclosure title="Add what you found" data-nm-record>
         <div className="nm-fact-form">
           <Select<IntakeField> label="Which fact" value={field} options={factFields(model)} onChange={setField} width="lg" />
           <Field aria-label="What you found" placeholder="The value" width="sm" value={value} onChange={e => setValue(e.target.value)} />

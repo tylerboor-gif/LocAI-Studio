@@ -2,7 +2,7 @@ import { openHubTurn, askOwnerOffer } from './hubThread';
 import { noChangeTask } from './hubCiLane';
 import { earlierTaskNotes } from './hubCarry';
 import { priorRepairCostUsd } from './hubRepairLimit';
-import { jobLimits, ENGINE_ROUND_MARGIN, TurnBudget, judgeTurn, reportsRemaining, remainingItems, IDLE_TURNS_STOP, carryText, storedCarry, turnEndOf, turnEndWords, TaskTurnsSpentError, setLimit, seatBudgetText, plannerLimitsText, taskFit, taskToolPlan, taskInputChars, type TurnCarry } from './hubJobLimits';
+import { jobLimits, ENGINE_ROUND_MARGIN, TurnBudget, judgeTurn, reportsRemaining, remainingItems, IDLE_TURNS_STOP, carryText, storedCarry, turnEndOf, turnEndWords, TaskTurnsSpentError, setLimit, seatBudgetText, plannerLimitsText, taskFit, taskInputChars, estimatedTaskCalls, observedWriterCalls, type TurnCarry } from './hubJobLimits';
 import { briefPromptBlock, mayAskQuestions, readLeadQuestions, recordLeadQuestions, readBriefCoverage, briefLines } from './hubBrief';
 import { leadSheet, checkWriterSheet, hostSheet, readHostAbilities, manifestTextForAbilities, usesHost } from './hubCapabilitySheet';
 import { planCheckBlockers } from './hubPlanCheck';
@@ -1954,6 +1954,8 @@ export function jobEstimateDetail(job: HubJob): JobEstimateDetail {
   const incompleteTasks: JobEstimateDetail['incompleteTasks'] = [];
   const unknownRateTasks: JobEstimateDetail['unknownRateTasks'] = [];
   let knownUsd = 0, empiricalTasks = 0;
+  /* v6.8.8.5 session 5: a writing task's calls on the observed basis (hubJobLimits estimatedTaskCalls), read once per estimate. */
+  let writerHistory: { calls: number; samples: number } | null | undefined;
   for (const t of job.tasks) {
     const role = resolveExecutionSeat(job,t);
     if (!role?.model || role.resource === 'ollama') continue;
@@ -1962,7 +1964,7 @@ export function jobEstimateDetail(job: HubJob): JobEstimateDetail {
     const promptChars = 1500 + job.goal.length + t.detail.length + t.dependsOn.length * 3000;
     /* v6.8.8.5 Gate L (L3) — a repository job's task reads the copy with tool calls, and every round re-sends the turn so
        far: the estimate counts the calls the task needs and the transcript re-sent on each, turn by turn (hubJobLimits). */
-    const toolTurns = job.codeJob ? taskInputChars({ promptChars: promptChars + 6_000, calls: taskToolPlan(t, role.canWrite).calls, perTurn: jobLimits(job).toolCallsPerTurn }) : undefined;
+    const toolTurns = job.codeJob ? taskInputChars({ promptChars: promptChars + 6_000, calls: estimatedTaskCalls(t, role.canWrite, true, jobLimits(job).toolCallsPerTurn, writerHistory ??= observedWriterCalls(jobs.filter(j => j.id !== job.id))), perTurn: jobLimits(job).toolCallsPerTurn }) : undefined;
     const e = estimateTaskTyped({
       provider: role.provider, model: role.model,
       promptChars,

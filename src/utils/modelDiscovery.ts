@@ -483,7 +483,8 @@ export function routePacket(packetId: string, surface: PacketSurface, now = Date
 }
 export function updatePacketFact(packetId: string, field: PacketField | GenerativeField | PriceModeField, fact: PacketFact): void {
   savePackets(loadPackets().map(p => p.id !== packetId ? p : { ...p, facts: { ...p.facts, [field]: fact }, updatedAt: Date.now(),
-    state: Object.values({ ...p.facts, [field]: fact }).every(f => f.status === 'known') ? 'researched' : p.state }));
+    /* Session 5 (X6): only the packet's own fields decide "researched"; an optional price mode never holds it back. */
+    state: PACKET_FIELDS.every(f => ({ ...p.facts, [field]: fact } as Record<string, PacketFact>)[f]?.status === 'known') ? 'researched' : p.state }));
 }
 /** v6.8.8 Gate A — Ty confirms prices TIA found (Confirm on the New models card). Each named price field that holds a
  *  candidate becomes known, with its page and the date he confirmed it. A field without a candidate is left as it is.
