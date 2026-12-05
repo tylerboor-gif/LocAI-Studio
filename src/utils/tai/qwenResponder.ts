@@ -626,7 +626,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
            summary's lineage, recalled memory, host reads; omissions with reasons; a digest of the request. Only a request that
            was actually sent is recorded. */
         if (requestSent) void recordModelSaw({
-          surface: 'tai', label: pcc ? "TAI · Apple's private cloud (deep seat)" : 'TAI · Qwen (local)', provider: 'qwen-local', model: identity?.id ?? 'unknown', ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}),
+          surface: 'tai', label: pcc ? "TIA · Apple's private cloud (deep seat)" : 'TIA · Qwen (local)', provider: 'qwen-local', model: identity?.id ?? 'unknown', ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}),
           supplied: [
             ...sentHistoryIds.filter(id => !receipt.workerHistory || receipt.workerHistory.turnIds.includes(id)).map(id => ({ id, kind: id === 'assist-summary' ? 'summary' : 'conversation-turn', revision: 'unknown', chars: null, extent: 'full' as const })),
             ...(context.memory?.full.ids ?? []).map(id => ({ id, kind: 'tai-memory', revision: 'unknown', chars: null, extent: 'full' as const })),

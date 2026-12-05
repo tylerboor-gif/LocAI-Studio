@@ -1,3 +1,4 @@
+import { launcherClaims, registerActionClaimTransport } from '../utils/tai/capabilities/actionClaims';
 import { taiPrefGet, taiPrefSet } from '../utils/tai/prefsStore';
 import { observeVoiceStartFailure } from '../utils/tai/voiceStartFailure';   // v6.8.8 Gate A2 (A2-5): a voice start that could not start is in TIA Activity
 import { setPacketRunner } from '../utils/tai/analyst/runs';
@@ -394,6 +395,8 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     document.addEventListener('visibilitychange', hidden);
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', hidden); flush(); };
   }, []);
+  // v6.8.8.6 session 2 (Gate A5): every action that changes something is claimed at the launcher before it runs.
+  useEffect(() => { registerActionClaimTransport(launcherClaims); return () => registerActionClaimTransport(null); }, []);
   useEffect(() => (taiMounted ? startStanding({ say: (t, o) => standingHostRef.current.say(t, o), sayInConversation: t => standingHostRef.current.sayInConversation(t), conversation: () => standingHostRef.current.conversation(), lastStopAt: () => standingHostRef.current.lastStopAt(), openToday: () => standingHostRef.current.openToday() }) : undefined), [taiMounted]);
   useEffect(() => startRemoteRelay({
     submit: (text, origin) => submitTypedTurn(controller, text, { preferredMode: preferredModeRef.current, label: TRANSPORT_LABEL[preferredModeRef.current], starting: typedStartingRef, origin,
@@ -529,7 +532,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     if (!lookSessionLive || changed) discardLook(changed ? 'mode-changed' : 'session-ended');
   }, [lookSessionLive, session.mode, session.epoch]);
   /* Navigation never ends a session (Gate A). Archiving TAI or closing LocAI does. */
-  useEffect(() => { if (!taiMounted) void controller.stop('TAI unavailable'); }, [taiMounted, controller]);
+  useEffect(() => { if (!taiMounted) void controller.stop('TIA unavailable'); }, [taiMounted, controller]);
   useEffect(() => () => { void controller.stop('LocAI closed').finally(() => recorder.dispose()); }, [controller, recorder]);
 
   /* Readiness is probed only when the owner picks a transport; every probe is epoch-guarded and forgotten when Test Lab

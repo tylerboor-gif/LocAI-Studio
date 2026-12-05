@@ -363,6 +363,7 @@ test('onit-b-heartbeat mail: PASS only with the marker set and every Mail note a
     assert.deepEqual([leak.status, leak.code, leak.metrics.mailNotes, leak.metrics.mailNotesMatching], ['fail', 'MAIL_NOTE_NOT_A_COUNT', 1, 0]); noText(leak);
     const nomark = await B.heartbeatMailStep(hbCtx(root, () => state({ mailMarker: null }))); assert.deepEqual([nomark.status, nomark.code], ['not-run', 'NO_MAIL_MARKER']);
     assert.equal(B.MAIL_NOTE.test('3 new emails since 9:12 AM.'), true); assert.equal(B.MAIL_NOTE.test('12345 new emails since'), false); assert.equal(B.MAIL_NOTE.test('1 new email since 7'), true);
+    assert.equal(B.MAIL_NOTE.test('At least 11 new emails since 9:12 AM.'), true, 'v6.8.8.6 s2 A4: "At least N" is still a count'); assert.equal(B.MAIL_NOTE.test('At least 3 new emails from Sam since 9:12 AM.'), false);
     clean('onit-b-heartbeat-mail', ok); clean('onit-b-heartbeat-mail', leak);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

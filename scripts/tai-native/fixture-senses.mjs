@@ -330,7 +330,11 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         if (mode === 'search' && !sender && !subject) return call.fail('invalid', 'A mail search needs a sender or a subject.', 'invalid');
         // v6.8.6.6 final corrective (mirrors MailModule.swift): the owner's scope (one kind, a date range) is applied INSIDE the read.
         const onlyKind = ['icloud', 'gmail'].includes(call.args.kind) ? call.args.kind : null;
-        const since = call.args.since ? Date.parse(call.args.since) : null, until = call.args.until ? Date.parse(call.args.until) : null, dated = since != null || until != null;
+        const since = call.args.since ? Date.parse(call.args.since) : null, until = call.args.until ? Date.parse(call.args.until) : null;
+        // v6.8.8.6 session 2 (Gate A4; mirrors MailModule.swift): one marker per account, "acct:<id>@<iso>,...".
+        const sinceByAccount = Object.fromEntries(String(call.args.sinceByAccount ?? '').split(',').slice(0, 20).map(p => { const at = p.indexOf('@'); return [p.slice(0, at), Date.parse(p.slice(at + 1))]; }).filter(([k, t]) => k.startsWith('acct:') && Number.isFinite(t)));
+        const dated = since != null || until != null || Object.keys(sinceByAccount).length > 0;
+        // behave: mail-window-<kind> (more messages since the marker than the read's window holds: windowExhausted)
         const chosen = allowed.filter(a => !onlyKind || a.kind === onlyKind);
         if (!chosen.length) { const what = onlyKind === 'icloud' ? 'iCloud' : onlyKind === 'gmail' ? 'Gmail' : 'Mail'; return call.fail('no-authorized-account', ambiguous.length ? `More than one ${what} account exists and none is chosen for TIA, so I didn't read anything.` : `No ${what} account is switched on for TIA, so I didn't read anything.`, 'refused'); }
         let unread = 0, matched = 0, windowExhausted = false; const out = [], results = [], failures = ambiguous.map(k => `ambiguous-${k}`);
@@ -341,11 +345,15 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
           if (behave.has(`mail-fail-${a.kind}`)) { failures.push('mail-error'); results.push({ ...row, status: 'mail-error', stage: 'fetch' }); continue; }
           if (behave.has(`mail-no-inbox-${a.kind}`)) { failures.push('mailbox-unresolved'); results.push({ ...row, status: 'mailbox-unresolved', stage: 'resolve' }); continue; }
           const box = behave.has(`mail-empty-${a.kind}`) ? [] : (inbox[a.box] ?? []);
-          const inRange = box.filter(m => { const t = now() - m.at * 3600000; return (since == null || t >= since) && (until == null || t <= until); });
+          const accSince = sinceByAccount[`acct:${a.id}`] ?? since;
+          const inRange = box.filter(m => { const t = now() - m.at * 3600000; return (accSince == null || t >= accSince) && (until == null || t <= until); });
+          const exhausted = dated && behave.has(`mail-window-${a.kind}`);
+          if (exhausted) windowExhausted = true;
           const hit = inRange.filter(m => mode === 'unread' ? m.unread : mode === 'search' ? (!sender || m.from.toLowerCase().includes(sender)) && (!subject || m.subject.toLowerCase().includes(subject)) : true);
           unread += (dated ? inRange : box).filter(m => m.unread).length; matched += hit.length;
           for (const m of hit) out.push({ ref: `${a.id}/${m.id}`, account: a.kind, accountId: `acct:${a.id}`, accountName: a.name, subject: m.subject, from: m.from, unread: m.unread, date: iso(now() - m.at * 3600000) });
-          results.push({ ...row, status: 'ok', inbox: box.length, returned: hit.length });
+          const newest = inRange.length ? iso(Math.max(...inRange.map(m => now() - m.at * 3600000))) : null;
+          results.push({ ...row, status: 'ok', inbox: box.length, returned: hit.length, ...(exhausted ? { windowExhausted: true } : {}), ...(dated ? { inRange: inRange.length, ...(newest ? { newest } : {}) } : {}) });
         }
         if (!results.some(r => r.status === 'ok')) { const first = failures.find(f => !f.startsWith('ambiguous-')) ?? 'mail-error'; return call.fail(first, `Mail could not be read: ${first}. I won't guess what is in your inbox.`, 'unavailable'); }
         out.sort((x, y) => y.date.localeCompare(x.date));

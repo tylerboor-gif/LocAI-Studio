@@ -88,8 +88,8 @@ proves({ ...C, id: 'v6874.g6.open_loops_and_suggestions', sourceRef: 'standing/b
   let loops = updateLoops([], now, { jobs: [job({ id: 'j1' })], noticed: [{ id: 'm1', text: 'Send Sam the invoice', createdAt: now - 4 * 86_400_000 }] });
   assert.deepEqual(loops.map(l => [l.id, l.owner, l.from, l.state]), [['job:j1', 'tai', 'job', 'open'], ['noticed:m1', 'ty', 'noticed', 'open']], 'TAI\'s promise (a job) and a commitment noticed in Ty\'s words');
   loops = updateLoops(loops, now + 1, { jobs: [job({ id: 'j1', state: 'done' })], noticed: [] });
-  assert.equal(loops.find(l => l.id === 'job:j1')!.state, 'done', 'it closes when the job finishes');
-  loops = closeLoop(loops, 'noticed:m1', now + 2); assert.equal(loops.find(l => l.id === 'noticed:m1')!.state, 'done', 'or when Ty says so');
+  assert.deepEqual([loops.find(l => l.id === 'job:j1')!.state, loops.find(l => l.id === 'job:j1')!.outcome], ['closed', 'done'], 'it closes (outcome done) when the job finishes');   // v6.8.8.6 s2 A1: closed + outcome, was state "done"
+  loops = closeLoop(loops, 'noticed:m1', now + 2); assert.deepEqual([loops.find(l => l.id === 'noticed:m1')!.state, loops.find(l => l.id === 'noticed:m1')!.closedBy], ['closed', 'ty'], 'or when Ty says so');
   // Suggestions: at most three, only existing capabilities, a kind dismissed twice is not offered for a week.
   const mac = { seeApps: true, memoryPressure: 'warning', topByMemory: [{ name: 'LocAI', bytes: 4e9, ours: true, protected: true, processes: 2 }, { name: 'Google Chrome', bytes: 3e9, ours: false, protected: false, processes: 9 }] } as unknown as MacReading;
   const openOld = updateLoops([], now, { jobs: [], noticed: [{ id: 'm2', text: 'Call the bank', createdAt: now - 5 * 86_400_000 }] });

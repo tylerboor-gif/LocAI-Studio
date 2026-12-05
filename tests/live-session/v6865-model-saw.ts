@@ -100,7 +100,7 @@ await provesAsync({ ...C, id: 'v6865.g4b.broker_records_projects_itemized_and_ch
     assert.equal((await listModelSaw({ surface: 'chat' }))[0].payload, body, 'full payload only when the owner turned it on');
     setFullPayloads(false);
   } finally { globalThis.fetch = realFetch; }
-  assert.deepEqual(['Projects', 'roundtable seat', 'Hub step', 'TAI · Apple Cloud', 'openai'].map(surfaceOf), ['projects', 'roundtable', 'hub', 'tai', 'chat']);
+  assert.deepEqual(['Projects', 'roundtable seat', 'Hub step', 'TAI · Apple Cloud', 'TIA · Apple Cloud', 'openai'].map(surfaceOf), ['projects', 'roundtable', 'hub', 'tai', 'tai', 'chat']);
 });
 
 finishEvidenceSuite('v6.8.6.5 Gate 4b — what the model saw (fixtures)');

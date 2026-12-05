@@ -1062,7 +1062,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   }
   async function mintSecret(body) {
     if (now() - lastMint < 3000) return { code: 429, body: { kind: 'broker', error: 'One client secret per 3 s.' } };
-    if (body?.purpose !== 'tai-live-session') return { code: 422, body: { kind: 'broker', error: 'Secrets are minted only for an owner-started TAI Live Session.' } };
+    if (body?.purpose !== 'tai-live-session') return { code: 422, body: { kind: 'broker', error: 'Secrets are minted only for an owner-started TIA Live Session.' } };
     const envKey = envValue('XAI_API_KEY');
     const key = envKey || (typeof body.apiKey === 'string' ? body.apiKey.trim() : '');
     if (!key) return { code: 412, body: { kind: 'broker', error: 'No xAI key available. Connect xAI in LocAI or set XAI_API_KEY in .env; nothing was sent.' } };

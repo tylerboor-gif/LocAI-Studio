@@ -7,6 +7,7 @@ import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiTurnRoute } from '../sessionProtocol';
 import { memorySearch } from './client';
 import { packMemory, dayOf, type PackedMemory, type ActionRecord } from './packer';
+import { actionRecords as browserActionRecords, actionState as browserActionState, type ActionRecord as BrowserActionRecord } from '../capabilities/actionRecords';
 import { activityEntry, activityList, type ActivityEntry } from '../activity/client';
 import type { MemoryHit } from '../contracts';
 import { dispatchCapability } from '../capabilities/dispatch';
@@ -87,6 +88,31 @@ export async function actionRecords(hits: readonly MemoryHit[], deps: ActionReco
   return Promise.all(verified.map(one));
 }
 
+/* v6.8.8.6 session 2 (Gate A6) — "Did you save yesterday's notes?" is answered from the action records. Cause (read at
+   0f9c92b5): only a verified memory (written after a verified outcome) reached the brains, so an action that never
+   finished, or whose outcome is uncertain, left no trace in what she was given, and the answer was a guess. Now the
+   browser's action records (capabilities/actionRecords.ts) of the last seven days feed the same pack both brains read:
+   every one whose outcome is not known (no outcome, or uncertain) comes along; a finished one comes along when it shares
+   a word with what Ty asked (its title or its parameters). Each says plainly what the record says. One pack, so Apple's
+   on-device brain and the deep seat are given the same facts. */
+export const ACTION_RECORD_DAYS = 7;
+const MAX_ACTION_RECORDS = 4;
+const words4 = (t: string) => new Set(t.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 4));
+export function actionRecordReading(r: BrowserActionRecord): string {
+  const s = browserActionState(r);
+  if (s === 'completed') return 'LocAI recorded it as done.';
+  if (s === 'failed') return `It failed${r.detail ? `: ${r.detail}` : '.'}`;
+  if (s === 'in-progress') return 'It is still running in this window; its outcome is not known yet.';
+  return `Uncertain: it started${r.detail ? ` (${r.detail})` : ''} and LocAI has no record of how it ended, so whether it happened is not known.`;
+}
+export function recordedActionLines(query: string, now: number, records: readonly BrowserActionRecord[] = browserActionRecords(), cited: ReadonlySet<string> = new Set()): ActionRecord[] {
+  const asked = words4(query);
+  const recent = records.filter(r => now - r.attemptedAt <= ACTION_RECORD_DAYS * 86_400_000 && !cited.has(r.activityId)).sort((a, b) => b.attemptedAt - a.attemptedAt);
+  const open = recent.filter(r => { const s = browserActionState(r); return s === 'uncertain' || s === 'in-progress'; });
+  const named = recent.filter(r => !open.includes(r) && [...words4(`${r.title} ${r.params}`)].some(w => asked.has(w)));
+  return [...open, ...named].slice(0, MAX_ACTION_RECORDS).map(r => ({ id: `action:${r.actionId}`, line: `Action record: ${r.title} (${dayOf(r.attemptedAt)}${r.params ? `; ${r.params.slice(0, 120)}` : ''}). ${actionRecordReading(r)}` }));
+}
+
 /** v6.8.8 Gate M2 (item 1): the store keeps a memory only when it shares a content word with the sentence (`about`). A
  *  pointing sentence ("what about that one?") names nothing itself and is recalled by its topic (D3), so it sends no
  *  `about` and the store checks against the whole query (the sentence and the topic line). */
@@ -113,9 +139,12 @@ export async function recallFor(text: string, signal?: AbortSignal, search = mem
       const seen = new Set<string>();
       episodes = [...newest, ...similar].filter(h => h.memory.kind === 'episode' && !seen.has(h.memory.id) && !!seen.add(h.memory.id)).slice(0, 4);
     }
-    if (signal?.aborted || (!hits.length && !episodes.length)) return null;
+    // Gate A6: what the action records say (an unfinished or uncertain one always; a finished one when Ty names it).
+    const cited = new Set(hits.flatMap(h => (h.memory.sourceRefs ?? []).filter(x => String(x).startsWith('activity:')).map(x => String(x).slice(9))));
+    const recordedLines = (() => { try { return recordedActionLines(text, Date.now(), browserActionRecords(), cited); } catch { return []; } })();
+    if (signal?.aborted || (!hits.length && !episodes.length && !recordedLines.length)) return null;
     const fit = minScore != null ? { minScore, dropped: fitted.dropped } : undefined;
-    const records = await actionRecords(hits, deps, signal).catch(() => []);
+    const records = [...recordedLines, ...await actionRecords(hits, deps, signal).catch(() => [])];
     // The first use of a noticed memory is confirmed in passing, once: one per turn, the best-ranked unconfirmed one.
     const confirmId = hits.find(h => h.memory.tier === 'noticed' && !h.memory.confirmedAt)?.memory.id;
     const opts = { ...(confirmId ? { confirmId } : {}), episodes };

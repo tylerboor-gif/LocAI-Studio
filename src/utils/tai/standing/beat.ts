@@ -12,7 +12,7 @@
 import type { Job } from '../jobs/queue';
 import type { CalendarEvent } from '../senses/calendar';
 import type { MacReading, OpenLoop, StandingState } from './client';
-import { sinceLastTime, suggest, updateLoops, type NoticedCommitment, type Suggestion } from './board';
+import { changedLoops, droppedLoops, mailLine, sinceLastTime, type MailCount, suggest, updateLoops, type JobRow, type NoticedCommitment, type Suggestion } from './board';
 import type { BeatReason } from './heartbeat';
 import { DUE_SOON_MIN, type SpeakUpKind } from './speakUp';
 
@@ -23,17 +23,22 @@ export interface BeatReads {
   calendar(): Promise<CalendarEvent[] | null>;
   remindersDueToday(): Promise<number | null>;
   /** messages since an ISO time: newest date and how many; never content (null when Mail reading is off or failed) */
-  mailSince(sinceIso: string): Promise<{ count: number; newest: string | null } | null>;
+  mailSince(sinceIso: string, markers: Readonly<Record<string, string>>): Promise<MailCount | null>;
   jobs(): readonly Job[];
+  /** v6.8.8.6 session 2 (Gate A3): the jobs the store kept (finished ones too), so a job missing from this page's board
+   *  is "no longer known" only once they were read. Null or a throw: not read this beat. */
+  jobHistory?(): Promise<readonly JobRow[] | null>;
   noticed(): Promise<NoticedCommitment[]>;
 }
 export interface BeatActs {
-  patch(p: Partial<Pick<StandingState, 'loops' | 'mailMarker'>>): Promise<unknown>;
+  /** `loops`: only the loops this beat added or changed (the launcher merges them by id); `dropLoops`: closed loops whose
+   *  source is gone. Resolves to the merged state when the launcher answers with one. */
+  patch(p: Partial<Pick<StandingState, 'loops' | 'mailMarker' | 'mailMarkers'>> & { dropLoops?: string[] }): Promise<unknown>;
   note(n: { kind: 'since' | 'mail' | 'notice'; text: string; why?: string }): Promise<unknown>;
   /** offer one line to speak up (the speaker applies the setting, the turn rules and Stop) */
   speakUp(text: string, kind: SpeakUpKind, o?: { dueInMin?: number; key: string }): Promise<unknown>;
 }
-export interface BeatSummary { reason: BeatReason; at: number; since: number | null; mailCount: number | null; remindersDue: number | null; events: number | null; loops: OpenLoop[]; suggestions: Suggestion[]; since_: string[]; offered: string[]; modelWoken: false }
+export interface BeatSummary { reason: BeatReason; at: number; since: number | null; mailCount: number | null; mailAtLeast?: boolean; remindersDue: number | null; events: number | null; loops: OpenLoop[]; suggestions: Suggestion[]; since_: string[]; offered: string[]; modelWoken: false }
 
 const startOfDay = (t: number) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
 const safe = async <T,>(f: () => Promise<T>): Promise<T | null> => { try { return await f(); } catch { return null; } };
@@ -41,19 +46,27 @@ const safe = async <T,>(f: () => Promise<T>): Promise<T | null> => { try { retur
 export async function runBeat(reason: BeatReason, since: number | null, now: number, reads: BeatReads, acts: BeatActs, o: { announced?: Set<string>; comingBack?: boolean } = {}): Promise<BeatSummary> {
   const announced = o.announced ?? new Set<string>();
   const state = await safe(() => reads.state());
-  const [mac, events, remindersDue, noticed] = await Promise.all([safe(() => reads.mac()), safe(() => reads.calendar()), safe(() => reads.remindersDueToday()), safe(() => reads.noticed())]);
+  const [mac, events, remindersDue, noticed, history] = await Promise.all([safe(() => reads.mac()), safe(() => reads.calendar()), safe(() => reads.remindersDueToday()), safe(() => reads.noticed()), safe(async () => (reads.jobHistory ? reads.jobHistory() : null))]);
   // Mail: since the marker; the very first read counts only today's.
   const marker = state?.mailMarker ?? new Date(startOfDay(now)).toISOString();
-  const mail = await safe(() => reads.mailSince(marker));
+  // Gate A4: each account is counted since its own marker; the shared one is the start for an account without one.
+  const markers = state?.mailMarkers ?? {};
+  const mail = await safe(() => reads.mailSince(marker, markers));
   const jobs = reads.jobs();
-  const loops = updateLoops(state?.loops ?? [], now, { jobs, noticed: noticed ?? [] });
+  // Gate A3: a failed state read (null) changes no loop this beat: the list it would replace was never read. A failed read
+  // of the commitments or of the kept jobs leaves what they decide as it was (updateLoops).
+  const prevLoops = state?.loops ?? [];
+  const loops = state ? updateLoops(prevLoops, now, { jobs, noticed, history }) : [];
   const suggestions = suggest({ now, mac, jobs, loops, dismissals: state?.dismissals ?? {} });
-  const finished = jobs.filter(j => j.origin === 'conversation' && j.state === 'done' && (j.endedAt ?? 0) > (since ?? now - 15 * 60_000));
+  const ended = (state: Job['state']) => jobs.filter(j => j.origin === 'conversation' && j.state === state && (j.endedAt ?? 0) > (since ?? now - 15 * 60_000));
+  const finished = ended('done');
   const upcoming = (events ?? []).filter(e => !e.allDay).map(e => ({ title: e.title, start: Date.parse(e.start) })).filter(e => Number.isFinite(e.start) && e.start > now).sort((a, b) => a.start - b.start);
-  const lines = sinceLastTime({ since, mailCount: mail?.count ?? null, jobsFinished: finished.length, nextEvent: upcoming[0] ?? null, remindersDue });
+  const lines = sinceLastTime({ since, mailCount: mail?.count ?? null, mailAtLeast: mail?.atLeast, jobsFinished: finished.length, jobsFailed: ended('failed').length, jobsCancelled: ended('cancelled').filter(j => j.why !== 'owner-stop' && j.why !== 'never-mind').length, nextEvent: upcoming[0] ?? null, remindersDue });
   const offered: string[] = [];
-  await acts.patch({ loops, ...(mail ? { mailMarker: mail.newest && Date.parse(mail.newest) > Date.parse(marker) ? new Date(mail.newest).toISOString() : (state?.mailMarker ?? marker) } : {}) }).catch(() => undefined);
-  if (mail?.count) await acts.note({ kind: 'mail', text: `${mail.count} new email${mail.count === 1 ? '' : 's'} since ${new Date(since ?? startOfDay(now)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` }).catch(() => undefined);
+  const loopPatch = state ? { loops: changedLoops(prevLoops, loops), dropLoops: droppedLoops(prevLoops, loops) } : {};
+  const merged = await acts.patch({ ...loopPatch, ...(mail ? { mailMarkers: mail.markers, mailMarker: mail.newest && Date.parse(mail.newest) > Date.parse(marker) ? new Date(mail.newest).toISOString() : (state?.mailMarker ?? marker) } : {}) }).catch(() => undefined) as Partial<StandingState> | undefined;
+  const loopsNow = Array.isArray(merged?.loops) ? merged.loops : loops;
+  if (mail?.count) await acts.note({ kind: 'mail', text: mailLine(mail.count, mail.atLeast, new Date(since ?? startOfDay(now)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) }).catch(() => undefined);
   const others = lines.filter(l => !/new emails? since/.test(l));
   if (others.length && reason !== 'timer') await acts.note({ kind: 'since', text: others.join(' '), why: reason === 'wake' ? 'the Mac woke' : 'LocAI started' }).catch(() => undefined);
   // Due within ten minutes: offered once per event.
@@ -65,5 +78,5 @@ export async function runBeat(reason: BeatReason, since: number | null, now: num
   }
   // Chatty: "Since last time" when Ty comes back (offered; the setting decides).
   if (o.comingBack && others.length) { offered.push('since-last-time'); await acts.speakUp(others.join(' '), 'since-last-time', { key: `since:${now}` }).catch(() => undefined); }
-  return { reason, at: now, since, mailCount: mail?.count ?? null, remindersDue, events: events ? events.length : null, loops, suggestions, since_: lines, offered, modelWoken: false };
+  return { reason, at: now, since, mailCount: mail?.count ?? null, mailAtLeast: mail?.atLeast ?? false, remindersDue, events: events ? events.length : null, loops: loopsNow, suggestions, since_: lines, offered, modelWoken: false };
 }

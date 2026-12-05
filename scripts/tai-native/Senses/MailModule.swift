@@ -205,6 +205,14 @@ final class MailModule: BrokerModule {
             let onlyKind = (call.args["kind"] as? String).flatMap { MAIL_KINDS.contains($0) ? $0 : nil }
             let since = (call.args["since"] as? String).flatMap { parseISODate($0) }
             let until = (call.args["until"] as? String).flatMap { parseISODate($0) }
+            // v6.8.8.6 session 2 (Gate A4): the heartbeat keeps one marker per account (the newest message it fully counted
+            // there, a date only). An account's own marker replaces `since` for that account. Each account row then says how
+            // many messages it holds since its marker (`inRange`) and the newest one's date (`newest`): counts and a date.
+            var sinceByAccount: [String: Date] = [:]
+            for pair in ((call.args["sinceByAccount"] as? String) ?? "").split(separator: ",").prefix(20) {
+                let kv = pair.split(separator: "@", maxSplits: 1).map(String.init)
+                if kv.count == 2, kv[0].hasPrefix("acct:"), let d = parseISODate(kv[1]) { sinceByAccount[kv[0]] = d }
+            }
             if mode == "search" && sender.isEmpty && subject.isEmpty { call.fail("invalid", "A mail search needs a sender or a subject.", .invalid); return }
             let startedAt = Date()
             let (all, code, message) = accounts()
@@ -227,8 +235,9 @@ final class MailModule: BrokerModule {
             var messages: [[String: Any]] = [], unread = 0, matched = 0, resolveMs = 0, fetchMs = 0
             var failures: [String] = ambiguous.map { "ambiguous-\($0)" }
             var results: [[String: Any]] = [], windowExhausted = false, stoppedBy: String? = nil
-            let dated = since != nil || until != nil
+            let dated = since != nil || until != nil || !sinceByAccount.isEmpty
             for a in chosen {
+                let accSince = sinceByAccount["acct:\(a.accountId)"] ?? since
                 if let why = staleReason(call.call) { noteStale(); stoppedBy = why; break }   // do not start the next account for a call nobody waits for
                 var row: [String: Any] = ["accountId": "acct:\(a.accountId)", "kind": a.kind, "name": a.name]
                 // 1. identity + mailbox resolution, timed on its own
@@ -262,14 +271,15 @@ final class MailModule: BrokerModule {
                     let parts = items(d)
                     let looked = Int(parts[safe: 0]?.int32Value ?? 0), n = Int(parts[safe: 1]?.int32Value ?? 0)
                     let ids = items(parts[safe: 2]), subjects = items(parts[safe: 3]), senders = items(parts[safe: 4]), dates = items(parts[safe: 5]), reads = items(parts[safe: 6])
-                    var taken = 0, inRange = 0, inRangeUnread = 0, oldestInRange = true
+                    var taken = 0, inRange = 0, inRangeUnread = 0, oldestInRange = true, newestInRange: Date? = nil
                     for i in 0..<ids.count {
                         let isUnread = !(reads[safe: i]?.booleanValue ?? true)
                         let date = dates[safe: i]?.dateValue
-                        if let since, let date, date < since { oldestInRange = false; continue }
+                        if let accSince, let date, date < accSince { oldestInRange = false; continue }
                         if let until, let date, date > until { continue }
                         if dated && date == nil { continue }
                         inRange += 1; if isUnread { inRangeUnread += 1 }
+                        if let date, newestInRange == nil || date > newestInRange! { newestInRange = date }
                         if mode == "unread" && !isUnread { continue }
                         if taken >= limit { continue }
                         var m: [String: Any] = ["ref": "\(a.accountId)/\(ids[i].int32Value)", "account": a.kind, "accountId": "acct:\(a.accountId)", "accountName": a.name, "subject": str(subjects[safe: i]), "from": str(senders[safe: i]), "unread": isUnread]
@@ -278,7 +288,8 @@ final class MailModule: BrokerModule {
                         taken += 1
                     }
                     // A dated read that never reached a message older than `since` may have more beyond the window: said, not hidden.
-                    if dated && since != nil && oldestInRange && n > looked { windowExhausted = true; row["windowExhausted"] = true }
+                    if dated && accSince != nil && oldestInRange && n > looked { windowExhausted = true; row["windowExhausted"] = true }
+                    if dated { row["inRange"] = inRange; if let newestInRange { row["newest"] = ISO8601DateFormatter().string(from: newestInRange) } }
                     unread += dated ? inRangeUnread : inboxUnread
                     matched += dated ? inRange : (mode == "unread" ? inboxUnread : inboxCount)
                     row["status"] = "ok"; row["inbox"] = n; row["returned"] = taken

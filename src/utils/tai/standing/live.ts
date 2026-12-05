@@ -11,11 +11,12 @@
 import { dispatchCapability } from '../capabilities/dispatch';
 import type { CalendarEvent } from '../senses/calendar';
 import type { MailList, RemindersRead } from '../senses/readers';
-import { taiJobs } from '../jobs/client';
+import { jobsList, taiJobs } from '../jobs/client';
 import { memoryList } from '../memory/client';
 import { scribing } from '../scribe/scribeSession';
 import { createHeartbeat, type BeatReason } from './heartbeat';
 import { runBeat, type BeatSummary } from './beat';
+import { mailCountOf } from './board';
 import { decideSpeakUp, notificationText, speaksFor, type SpeakUpKind } from './speakUp';
 import { providerCompanyName } from '../../providerNames';   // v6.8.8.5 session 4 (Gate D): one name table for every provider
 import { setIdleWorkAllowed, standingCount, boardNote, idleCheck, macReading, setConversationLive, standingPrefsGet, standingStateGet, standingStatePatch, type StandingPrefs } from './client';
@@ -66,7 +67,7 @@ export async function speakUp(host: StandingHost, text: string, kind: SpeakUpKin
     const d = decideSpeakUp({ setting: p.speakUp, kind, quiet: p.quietHours ?? null, at: new Date(), scribing: scribing(), replyActive: c.live && c.replyActive, ownerSpeaking: c.live && c.ownerSpeaking, atMac, dueInMin: o.dueInMin, fromMail: o.fromMail });
     if (d.act === 'wait' && tries < SPEAK_TRIES) { await wait(SPEAK_WAIT_MS); continue; }
     if (d.act === 'speak') {
-      const ok = c.live ? await host.sayInConversation(text).catch(() => false) : (await host.say(text, { id: `speakup-${o.key}`.slice(0, 80), name: 'TAI' }).catch(() => 'unavailable')) === 'spoken';
+      const ok = c.live ? await host.sayInConversation(text).catch(() => false) : (await host.say(text, { id: `speakup-${o.key}`.slice(0, 80), name: 'TIA' }).catch(() => 'unavailable')) === 'spoken';
       if (ok) { standingCount('spoke'); await boardNote({ kind: 'notice', text, why: `TIA said this: ${d.why}` }).catch(() => undefined); return 'spoken'; }
     }
     // A Mail line is boarded by the beat itself as a count ("3 new emails since 2:14 pm"); here only the notification, count-only.
@@ -95,14 +96,13 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
       mac: () => macReading().catch(() => null),
       calendar: async () => (await ran<{ events: CalendarEvent[] }>('sense.calendar.read', { start: isoDay(now), end: isoDay(now) }, 'The heartbeat: what is next today'))?.events ?? null,
       remindersDueToday: async () => (await ran<RemindersRead>('sense.reminders.read', { scope: 'today' }, 'The heartbeat: reminders due today'))?.counts.today ?? null,
-      mailSince: async (sinceIso) => {
-        const m = await ran<MailList>('sense.mail.read', { mode: 'recent', since: sinceIso }, 'The heartbeat: how many new emails (a count only)');
-        if (!m) return null;
-        const after = m.messages.filter(x => x.date && Date.parse(x.date) > Date.parse(sinceIso));
-        const newest = after.map(x => x.date!).sort().at(-1) ?? null;
-        return { count: after.length, newest };   // headers are dropped here: only the count and a date leave this function
+      mailSince: async (sinceIso, markers) => {
+        const sinceByAccount = Object.entries(markers).map(([id, at]) => `${id}@${at}`).join(',');
+        const m = await ran<MailList>('sense.mail.read', { mode: 'recent', since: sinceIso, ...(sinceByAccount ? { sinceByAccount } : {}) }, 'The heartbeat: how many new emails (a count only)');
+        return m ? mailCountOf(m, sinceIso, markers) : null;   // headers are dropped here: only counts and dates leave this function
       },
       jobs: () => taiJobs.jobs(),
+      jobHistory: () => jobsList({ limit: 200 }),
       noticed: async () => (await memoryList({ limit: 200 })).filter(m => m.category === 'commitment' && !m.deletedAt).map(m => ({ id: m.id, text: m.text, createdAt: Date.parse(String(m.createdAt)) || now })),
     }, {
       patch: p => standingStatePatch(p),
@@ -221,7 +221,8 @@ export async function acceptSuggestion(s: import('./board').Suggestion): Promise
   standingCount('suggestionsAccepted');
   if (s.action.kind === 'quit-app') { suggestionHost?.submitTyped(`Quit ${s.action.app}`); return !!suggestionHost; }   // TAI still asks for a yes
   if (s.action.kind === 'rerun-job') return rerunJob(s.action.jobId);
-  const st = await standingStateGet(); await standingStatePatch({ loops: closeLoop(st.loops, s.action.loopId, Date.now()) }); return true;
+  const loopId = s.action.loopId;
+  const st = await standingStateGet(); await standingStatePatch({ loops: closeLoop(st.loops, loopId, Date.now()).filter(l => l.id === loopId) }); standingCount('loopsClosed'); return true;
 }
 export async function dismissSuggestionKind(kind: string): Promise<void> {
   const { dismissSuggestion } = await import('./board');

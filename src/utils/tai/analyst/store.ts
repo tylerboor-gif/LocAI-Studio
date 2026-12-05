@@ -3,7 +3,7 @@
 // One store, persisted the way tickets are (IndexedDB through idb.ts; the backing is injectable for tests). It survives a
 // restart, is bounded (findings, judged pairs, remembered dismissals), and remembers what Ty dismissed so the same
 // proposal is never made again. A finding without evidence is refused here, whatever wrote it.
-import { hasEvidence, type Finding, type FindingState, type FindingSubject } from './finding';
+import { aboutOf, hasEvidence, holdsPlace, type Finding, type FindingState, type FindingSubject } from './finding';
 
 export interface AnalystState {
   findings: Finding[];
@@ -75,6 +75,8 @@ export async function writeFinding(f: Finding): Promise<boolean> {
   if (!hasEvidence(f)) return false;
   if (f.subject === 'model-packet') { await commit({ ...s, findings: [...s.findings.filter(x => x.id !== f.id), f] }); return true; }
   if (isKnown(s, f.id)) return false;
+  // Gate A7: one open (or snoozed) proposal per subject.
+  if (s.findings.some(x => x.subject === f.subject && holdsPlace(x) && aboutOf(x) === aboutOf(f))) return false;
   await commit({ ...s, findings: [...s.findings, f] });
   return true;
 }
@@ -116,7 +118,8 @@ export function cleanupStore() {
   return {
     known: (id: string) => isKnown(cur(), id),
     judged: (key: string) => key in cur().judged,
-    openCount: () => cur().findings.filter(f => f.subject === 'cleanup' && f.state === 'open').length,
+    // Gate A7: a snoozed proposal still holds its place among the five.
+    openCount: () => cur().findings.filter(f => f.subject === 'cleanup' && holdsPlace(f)).length,
     write: writeFinding,
     rememberJudged,
   };

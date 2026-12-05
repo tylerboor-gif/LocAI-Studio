@@ -480,7 +480,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       undoSeen.set(ref, () => { if (context.currentTurnId && seen.ownReplyAfter === context.currentTurnId) { seen.ownReplyAfter = ownBefore; if (!sawBefore) seen.ids.delete(context.currentTurnId); } });
       if (signal.aborted) brain.discardReply!(ref);   // finished after its caller had already let it go
       /* v6.8.6.5 Gate 4b: "what the model saw" for this Apple call (metadata only). */
-      void recordModelSaw({ surface: 'tai', label: 'TAI · Apple Intelligence (on-device)', provider: 'apple-intelligence', model: `apple-on-device · macOS ${osBuild}`, ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}),
+      void recordModelSaw({ surface: 'tai', label: 'TIA · Apple Intelligence (on-device)', provider: 'apple-intelligence', model: `apple-on-device · macOS ${osBuild}`, ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}),
         supplied: [...catchUpDetail.supplied.map(id => ({ id, kind: 'conversation-turn', revision: 'unknown', chars: null, extent: 'full' as const })), ...catchUpDetail.partial.map(id => ({ id, kind: 'conversation-turn', revision: 'unknown', chars: null, extent: 'partial' as const })),
           ...(context.memory?.compact.ids ?? []).map(id => ({ id, kind: 'tai-memory', revision: 'unknown', chars: null, extent: 'full' as const })),
           ...(context.hostRead ? [{ id: 'host-read', kind: 'host-read', revision: 'unknown', chars: context.hostRead.length, extent: 'full' as const }] : []),

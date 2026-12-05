@@ -10,6 +10,7 @@ import { startStanding, lastBeat } from '../../src/utils/tai/standing/live';
 import { taiJobs } from '../../src/utils/tai/jobs/client';
 import type { Job } from '../../src/utils/tai/jobs/queue';
 import type { MorningBrief } from '../../src/utils/tai/triggers/brief';
+import { mergeLoops } from '../../scripts/tai-standing/state.mjs';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const domWindow = document.defaultView!;
@@ -33,7 +34,11 @@ const patches: Array<Record<string, unknown>> = [];
 setStandingTransportForTests((async (url: string, init?: RequestInit) => {
   const path = String(url).replace('/launcher/tai/standing/', '');
   const ok = (b: unknown, status = 200) => ({ ok: status < 400, status, json: async () => b }) as Response;
-  if (path === 'state') { if (init?.method === 'POST') { const p = JSON.parse(String(init.body)); patches.push(p); state = { ...state, ...p }; } return ok(state); }
+  if (path === 'state') { if (init?.method === 'POST') {
+      // v6.8.8.6 session 2 (A3): the launcher merges loops by id (never a swap) and drops only closed ones; the fake uses the real merge.
+      const { loops: inc, dropLoops, ...rest } = JSON.parse(String(init.body)); patches.push({ ...rest, ...(inc ? { loops: inc } : {}), ...(dropLoops ? { dropLoops } : {}) });
+      state = { ...state, ...rest, loops: inc || dropLoops ? mergeLoops(state.loops, inc ?? [], dropLoops) as OpenLoop[] : state.loops };
+    } return ok(state); }
   if (path === 'mac') return ok(mac());
   if (path === 'prefs') return ok({ seeApps: true, speakUp: 'important' });
   if (path === 'idle') return ok({ ok: false, macIdleMs: 0, pressure: 'normal', power: { source: 'ac', batteryPercent: null } });
@@ -46,7 +51,9 @@ taiJobs.adopt([waiting]);
 const stop = startStanding({ say: async () => 'unavailable', sayInConversation: async () => false, conversation: () => ({ live: false, replyActive: false, ownerSpeaking: false }), lastStopAt: () => null, openToday: () => undefined }, { startDelayMs: 0 });
 await settle(150);   // the start-up beat
 
-const mount = async (props: Parameters<typeof TaiToday>[0] = {}) => {
+// v6.8.8.6 session 2 (A8): "Since last time" reads the launcher's todaySeenAt when Today opens (then it becomes now), so each mount starts from a stated one.
+const mount = async (props: Parameters<typeof TaiToday>[0] = {}, seenAt: number | null = now - 2 * DAY) => {
+  state = { ...state, todaySeenAt: seenAt };
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
   await act(async () => { root.render(<TaiToday {...props} />); await settle(60); });
   return { host, unmount: async () => { await act(async () => root.unmount()); host.remove(); } };
@@ -77,10 +84,14 @@ try {
       assert.match(text(row('job:job-old-1234')), /Yours · interrupted by a restart/);
       patches.length = 0;
       await click(row('minutes:1')!.querySelector('[data-tai-loop-done]'));
-      assert.ok(patches.some(p => Array.isArray(p.loops)), 'Done patched the loops');
-      assert.equal(state.loops.find(l => l.id === 'minutes:1')!.state, 'done');
-      assert.equal(row('minutes:1'), null, 'a closed loop leaves the list');
-      assert.ok(row('noticed:old'), 'the others stay');
+      const sent = patches.find(p => Array.isArray(p.loops))?.loops as OpenLoop[] | undefined;
+      assert.deepEqual(sent?.map(l => l.id), ['minutes:1'], 'Done sends only the closed loop (the launcher merges by id), never the whole list');
+      const closed = state.loops.find(l => l.id === 'minutes:1')!;
+      assert.deepEqual([closed.state, closed.outcome, closed.closedBy], ['closed', 'done', 'ty']);
+      // v6.8.8.6 session 2 (A8): a closed loop no longer leaves the list; it stays this week with its outcome and no Done button.
+      assert.equal(row('minutes:1')!.getAttribute('data-state'), 'closed'); assert.equal(row('minutes:1')!.querySelector('[data-tai-loop-done]'), null);
+      assert.equal(text(row('minutes:1')!.querySelector('[data-tai-loop-outcome]')), 'Done');
+      assert.ok(row('noticed:old')!.querySelector('[data-tai-loop-done]'), 'the others stay open');
     } finally { await m.unmount(); }
   });
 
@@ -98,17 +109,17 @@ try {
       const old = sug().find(s => /Call the dentist/.test(text(s)))!;
       await click(old.querySelector('[data-tai-suggestion-accept]'));
       assert.equal(sug().length, 1, 'accepting hides it');
-      assert.equal(state.loops.find(l => l.id === 'noticed:old')!.state, 'done', 'Done closed the loop');
+      assert.deepEqual([state.loops.find(l => l.id === 'noticed:old')!.state, state.loops.find(l => l.id === 'noticed:old')!.outcome], ['closed', 'done'], 'Done closed the loop');
     } finally { await m.unmount(); }
   });
 
   await provesAsync({ ...C, id: 'v6874.g6.today_since_last_time_mail_is_text_only', sourceRef: 'TaiToday since last time: board notes' }, async () => {
     const m = await mount();
     try {
-      const mail = qa(m.host, '[data-tai-board-note]').find(r => r.getAttribute('data-tai-board-note') === 'mail')!;
-      assert.equal(text(mail), '3 new emails since 8:00 am.', 'Mail is only its count text');
-      const notice = qa(m.host, '[data-tai-board-note]').find(r => r.getAttribute('data-tai-board-note') === 'notice')!;
-      assert.match(text(notice), /Stand-up starts in 8 minutes\.why: due in 8 minutes/);
+      // v6.8.8.6 session 2 (A8): "Since last time" lists what changed after the time Ty last opened Today (board notes are lines of it).
+      const lines = qa(m.host, '[data-tai-since-item="note"]').map(text);
+      assert.ok(lines.includes('3 new emails since 8:00 am.'), 'Mail is only its count text');
+      assert.ok(lines.includes('Stand-up starts in 8 minutes.'));
     } finally { await m.unmount(); }
   });
 

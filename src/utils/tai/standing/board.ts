@@ -7,18 +7,37 @@
 // Suggestions: at most three at a time, each one tap to accept or dismiss, from the fixed table below, and only for
 // things an existing capability can do. A kind dismissed twice is not offered again for a week.
 import type { Job } from '../jobs/queue';
-import type { MacReading, OpenLoop } from './client';
+import type { LoopOutcome, MacReading, OpenLoop } from './client';
+import type { MailList } from '../senses/readers';
 
 export const LOOP_OLD_MS = 3 * 86_400_000;
 export const DISMISS_WEEK_MS = 7 * 86_400_000;
 export const MAX_SUGGESTIONS = 3;
-const DONE_KEEP_MS = 7 * 86_400_000;
+/** How long a closed loop whose source is gone stays on the list (it can never come back: its source is gone). */
+export const DONE_KEEP_MS = 7 * 86_400_000;
 
 export interface NoticedCommitment { id: string; text: string; createdAt: number }
+/** A job's row as the store last kept it (the jobs a restart or another window knows of). */
+export type JobRow = Pick<Job, 'id' | 'state'> & { endedAt?: number | null };
 
-/** The loops as they stand now, from the previous ones and what is true now. Pure. */
-export function updateLoops(prev: readonly OpenLoop[], now: number, src: { jobs: readonly Job[]; noticed: readonly NoticedCommitment[] }): OpenLoop[] {
+/* v6.8.8.6 session 2 (Gate A1-A3). Causes, read at 0f9c92b5:
+   · A1: a loop closed as "done" whenever its job was no longer open, so a failed or cancelled job read as done; a job the
+     board no longer knew was marked done too. A closed loop now carries its outcome: done, failed, cancelled, or unknown
+     (the job is gone and nobody recorded how it ended).
+   · A2: closed loops were dropped after seven days while the commitment's memory was still there, so the next beat added
+     it again as open. A closed loop is kept for as long as its source exists; only a new memory makes a new loop.
+   · A3: "no longer known" was applied before the job board had loaded. It now applies only once the jobs a restart or
+     another window kept have been read (`history`); a failed read (null) leaves those loops as they were. A failed read
+     of the noticed commitments (null) adds and drops nothing. */
+const outcomeOf = (state: Job['state']): LoopOutcome | null => (state === 'done' || state === 'failed' || state === 'cancelled' ? state : null);
+const closeWith = (l: OpenLoop, outcome: LoopOutcome, at: number, by: 'ty' | 'tia') => { l.state = 'closed'; l.outcome = outcome; l.closedAt = at; l.closedBy = by; };
+
+/** The loops as they stand now, from the previous ones and what is true now. Pure.
+ *  `noticed` null: the commitments could not be read this beat. `history` null: the jobs the store kept could not be read
+ *  (so a job missing from this page's board is not yet "no longer known"). */
+export function updateLoops(prev: readonly OpenLoop[], now: number, src: { jobs: readonly Job[]; noticed: readonly NoticedCommitment[] | null; history?: readonly JobRow[] | null }): OpenLoop[] {
   const byId = new Map(prev.map(l => [l.id, { ...l }]));
+  const history = src.history ?? null;
   for (const j of src.jobs) {
     const id = `job:${j.id}`, open = j.state === 'queued' || j.state === 'running' || j.state === 'waiting-on-you';
     if (j.origin !== 'conversation') continue;
@@ -26,23 +45,73 @@ export function updateLoops(prev: readonly OpenLoop[], now: number, src: { jobs:
     // Gate 8: a Hub job TIA started waits on Ty because a member asked or the plan waits for Go, never because of a restart.
     if (open && !l) byId.set(id, { id, what: j.title, owner: j.state === 'waiting-on-you' ? 'ty' : 'tai', due: null, from: j.state === 'waiting-on-you' && !j.hub ? 'unfinished-job' : 'job', ref: j.id, state: 'open', createdAt: j.createdAt ?? now });
     if (l && l.state === 'open') {
-      if (!open) { l.state = 'done'; l.closedAt = now; }
+      const outcome = outcomeOf(j.state);
+      if (outcome) closeWith(l, outcome, j.endedAt ?? now, 'tia');
       else if (j.state === 'waiting-on-you') { l.owner = 'ty'; if (!j.hub) l.from = 'unfinished-job'; }
       else if (j.hub) l.owner = 'tai';
     }
   }
-  for (const n of src.noticed) {
+  if (src.noticed) for (const n of src.noticed) {
     const id = `noticed:${n.id}`;
     if (!byId.has(id)) byId.set(id, { id, what: n.text.slice(0, 200), owner: 'ty', due: null, from: 'noticed', ref: n.id, state: 'open', createdAt: n.createdAt });
   }
-  // A job loop whose job is no longer known (cleared from the board) is done.
-  const known = new Set(src.jobs.map(j => `job:${j.id}`));
-  for (const l of byId.values()) if (l.from !== 'noticed' && l.state === 'open' && l.id.startsWith('job:') && !known.has(l.id)) { l.state = 'done'; l.closedAt = now; }
-  return [...byId.values()].filter(l => l.state === 'open' || now - (l.closedAt ?? now) < DONE_KEEP_MS).sort((a, b) => a.createdAt - b.createdAt);
+  // A job loop whose job this page's board does not hold: the store's row says how it ended. With no row at all, the
+  // job is gone and nobody recorded how it ended: unknown. Only once the store was read.
+  const onBoard = new Set(src.jobs.map(j => `job:${j.id}`));
+  const rows = new Map((history ?? []).map(r => [`job:${r.id}`, r]));
+  if (history) for (const l of byId.values()) {
+    if (l.from === 'noticed' || l.state !== 'open' || !l.id.startsWith('job:') || onBoard.has(l.id)) continue;
+    const row = rows.get(l.id);
+    if (!row) closeWith(l, 'unknown', now, 'tia');
+    else { const outcome = outcomeOf(row.state); if (outcome) closeWith(l, outcome, row.endedAt ?? now, 'tia'); }   // still open elsewhere: left open
+  }
+  const noticedIds = src.noticed ? new Set(src.noticed.map(n => `noticed:${n.id}`)) : null;
+  const sourceExists = (l: OpenLoop) => (l.from === 'noticed' ? (noticedIds ? noticedIds.has(l.id) : true)
+    : l.id.startsWith('job:') ? (onBoard.has(l.id) || (history ? rows.has(l.id) : true)) : false);
+  return [...byId.values()].filter(l => l.state === 'open' || sourceExists(l) || now - (l.closedAt ?? now) < DONE_KEEP_MS).sort((a, b) => a.createdAt - b.createdAt);
 }
+/** Ty closed it himself (Done on the board): done, by Ty. */
 export function closeLoop(loops: readonly OpenLoop[], id: string, now: number): OpenLoop[] {
-  return loops.map(l => (l.id === id && l.state === 'open' ? { ...l, state: 'done' as const, closedAt: now } : l));
+  return loops.map(l => (l.id === id && l.state === 'open' ? { ...l, state: 'closed' as const, outcome: 'done' as const, closedAt: now, closedBy: 'ty' as const } : l));
 }
+/** The ids of closed loops the update dropped (their source is gone), so the launcher forgets them too. */
+export const droppedLoops = (prev: readonly OpenLoop[], next: readonly OpenLoop[]): string[] => {
+  const kept = new Set(next.map(l => l.id));
+  return prev.filter(l => l.state === 'closed' && !kept.has(l.id)).map(l => l.id);
+};
+
+/** The loops an update added or changed: all a patch needs to carry (the launcher merges by id). */
+export const changedLoops = (prev: readonly OpenLoop[], next: readonly OpenLoop[]): OpenLoop[] => {
+  const before = new Map(prev.map(l => [l.id, JSON.stringify(l)]));
+  return next.filter(l => before.get(l.id) !== JSON.stringify(l));
+};
+/* v6.8.8.6 session 2 (Gate A8): why a loop is on Ty's list, opened on demand on Today, and what changed since he last
+   opened Today (the time is kept by the launcher: `todaySeenAt`). Plain lines from the loop's own fields. Pure. */
+const dayWord = (t: number) => new Date(t).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+export function loopWhy(l: OpenLoop): string {
+  const from = l.from === 'job' ? `You asked TIA for this in a conversation on ${dayWord(l.createdAt)}.`
+    : l.from === 'unfinished-job' ? `A restart interrupted this job on or after ${dayWord(l.createdAt)}; it waits for you to run it again or close it.`
+    : l.from === 'noticed' ? `TIA noticed this as something you said you would do, on ${dayWord(l.createdAt)}. It stays until you close it.`
+    : `It came from minutes TIA took on ${dayWord(l.createdAt)}.`;
+  const who = l.owner === 'tai' ? ' TIA is doing it.' : ' It is on your side.';
+  if (l.state === 'open') return `${from}${who}`;
+  const how = l.outcome === 'unknown' ? 'the job is gone and nobody recorded how it ended' : (LOOP_OUTCOME_WORD[l.outcome ?? 'unknown'] ?? '').toLowerCase();
+  return `${from} Closed ${l.closedAt ? dayWord(l.closedAt) : ''}${l.closedBy === 'ty' ? ' by you' : l.closedBy === 'tia' ? ' by TIA' : ''}: ${how}.`;
+}
+export interface SinceItem { id: string; kind: 'new' | 'closed' | 'note'; text: string; at: number; outcome?: LoopOutcome }
+/** What changed since `since` (Ty last opened Today): loops added, loops closed and how, and board notes. Newest first. */
+export function sinceLooked(loops: readonly OpenLoop[], board: readonly { id: string; at: number; text: string }[], since: number): SinceItem[] {
+  const out: SinceItem[] = [];
+  for (const l of loops) {
+    if (l.createdAt > since) out.push({ id: `new:${l.id}`, kind: 'new', text: l.what, at: l.createdAt });
+    if (l.state === 'closed' && (l.closedAt ?? 0) > since) out.push({ id: `closed:${l.id}`, kind: 'closed', text: l.what, at: l.closedAt ?? 0, outcome: l.outcome ?? 'unknown' });
+  }
+  for (const b of board) if (b.at > since) out.push({ id: `note:${b.id}`, kind: 'note', text: b.text, at: b.at });
+  return out.sort((a, b) => b.at - a.at);
+}
+
+/** A closed loop's outcome as Ty reads it. */
+export const LOOP_OUTCOME_WORD: Readonly<Record<LoopOutcome, string>> = { done: 'Done', failed: 'Failed', cancelled: 'Cancelled', unknown: 'Ended, outcome not recorded' };
 
 export type SuggestionAction = { kind: 'quit-app'; app: string } | { kind: 'rerun-job'; jobId: string } | { kind: 'loop-done'; loopId: string };
 export interface Suggestion { id: string; kind: SuggestionAction['kind']; text: string; action: SuggestionAction }
@@ -71,13 +140,47 @@ export function dismissSuggestion(dismissals: Record<string, number[]>, kind: st
   return { ...dismissals, [kind]: [...(dismissals[kind] ?? []).filter(t => now - t < DISMISS_WEEK_MS), now] };
 }
 
+/* v6.8.8.6 session 2 (Gate A4) — Mail says "at least N". Cause (read at 0f9c92b5): the read asks for ten messages, and the
+   beat counted what came back as the exact number and moved its one marker to the newest, so an eleventh message, or an
+   account that failed to answer, went uncounted for good. Each account now counts since its own marker (the read's
+   `inRange`); a failed account keeps its marker and makes the line "at least N"; an account whose read window ran out
+   (more messages since its marker than the read looks at) also makes it "at least N". Counts and a date only. */
+export interface MailCount { count: number; atLeast: boolean; markers: Record<string, string>; newest: string | null }
+const laterIso = (a: string | null | undefined, b: string | null | undefined) => (!a ? b ?? null : !b ? a : Date.parse(b) > Date.parse(a) ? b : a);
+export function mailCountOf(m: Pick<MailList, 'messages' | 'coverage' | 'accountResults' | 'failures'>, sinceIso: string, markers: Readonly<Record<string, string>>): MailCount {
+  const rows = m.accountResults ?? [];
+  const ambiguous = (m.failures ?? []).some(f => f.startsWith('ambiguous-'));
+  if (rows.length && rows.every(r => r.status !== 'ok' || typeof r.inRange === 'number')) {
+    const next: Record<string, string> = { ...markers };
+    let count = 0, newest: string | null = null;
+    for (const r of rows) {
+      if (r.status !== 'ok') continue;                                    // not read: its marker stays where it was
+      count += r.inRange ?? 0;
+      const moved = laterIso(markers[r.accountId] ?? sinceIso, r.newest);
+      if (moved) next[r.accountId] = new Date(moved).toISOString();
+      newest = laterIso(newest, r.newest);
+    }
+    const failed = rows.some(r => r.status !== 'ok');
+    return { count, atLeast: failed || ambiguous || rows.some(r => r.windowExhausted), markers: next, newest: failed || ambiguous ? null : newest };
+  }
+  // A LocAI Senses built before this gate does not count per account: the messages it returned (at most the read's limit).
+  const after = m.messages.filter(x => x.date && Date.parse(x.date) > Date.parse(sinceIso));
+  const complete = m.coverage === 'complete';
+  return { count: after.length, atLeast: !complete || after.length >= 10, markers: { ...markers }, newest: complete ? after.map(x => x.date!).sort().at(-1) ?? null : null };
+}
+/** The board's Mail line: a count and a time, "At least" when the read could not see everything. */
+export const mailLine = (count: number, atLeast: boolean, from: string) => `${atLeast ? 'At least ' : ''}${count} new email${count === 1 ? '' : 's'} since ${from}.`;
+
 const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 /** "Since last time": counts and plain lines only; Mail is a count, never a sender or subject. Pure. */
-export function sinceLastTime(o: { since: number | null; mailCount: number | null; jobsFinished: number; nextEvent: { title: string; start: number } | null; remindersDue: number | null }): string[] {
+export function sinceLastTime(o: { since: number | null; mailCount: number | null; mailAtLeast?: boolean; jobsFinished: number; jobsFailed?: number; jobsCancelled?: number; nextEvent: { title: string; start: number } | null; remindersDue: number | null }): string[] {
   const lines: string[] = [];
   const from = o.since ? clock(o.since) : 'this morning';
-  if (o.mailCount) lines.push(`${o.mailCount} new email${o.mailCount === 1 ? '' : 's'} since ${from}.`);
+  if (o.mailCount) lines.push(mailLine(o.mailCount, !!o.mailAtLeast, from));
   if (o.jobsFinished) lines.push(`${o.jobsFinished} job${o.jobsFinished === 1 ? '' : 's'} finished.`);
+  // v6.8.8.6 session 2 (Gate A1): a job that failed or was cancelled is said as such, never folded into "finished".
+  if (o.jobsFailed) lines.push(`${o.jobsFailed} job${o.jobsFailed === 1 ? '' : 's'} failed.`);
+  if (o.jobsCancelled) lines.push(`${o.jobsCancelled} job${o.jobsCancelled === 1 ? ' was' : 's were'} cancelled.`);
   if (o.remindersDue) lines.push(`${o.remindersDue} reminder${o.remindersDue === 1 ? '' : 's'} due today.`);
   if (o.nextEvent) lines.push(`Next: ${o.nextEvent.title.slice(0, 80)} at ${clock(o.nextEvent.start)}.`);
   return lines;

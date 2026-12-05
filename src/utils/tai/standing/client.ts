@@ -48,11 +48,16 @@ export const quitConfirm = (approvalId: string, app: string) => call<{ ok: boole
 export const quitDecline = (approvalId: string) => call<{ ok: boolean }>('quit/decline', { approvalId });
 
 /* ── Gate 6: the standing state (kept on this Mac by the launcher), the board, and the launcher's half of "idle" ── */
-export interface OpenLoop { id: string; what: string; owner: 'tai' | 'ty'; due: number | null; from: 'job' | 'noticed' | 'minutes' | 'unfinished-job'; ref: string | null; state: 'open' | 'done'; createdAt: number; closedAt?: number }
+/** v6.8.8.6 session 2 (Gate A1): a closed loop carries how it ended; `unknown` when the job is gone and nobody recorded it. */
+export type LoopOutcome = 'done' | 'failed' | 'cancelled' | 'unknown';
+export interface OpenLoop { id: string; what: string; owner: 'tai' | 'ty'; due: number | null; from: 'job' | 'noticed' | 'minutes' | 'unfinished-job'; ref: string | null; state: 'open' | 'closed'; outcome?: LoopOutcome; createdAt: number; closedAt?: number; closedBy?: 'ty' | 'tia' }
 export interface BoardNote { id: string; at: number; kind: 'since' | 'spoke' | 'notice' | 'governor' | 'mail' | 'suggestion'; text: string; why?: string }
-export interface StandingState { counts?: Record<string, number>; heartbeat: { lastBeatAt: number | null; lastReason: 'start-up' | 'wake' | 'timer' | null; beats: number; gapMs?: number | null }; mailMarker: string | null; loops: OpenLoop[]; dismissals: Record<string, number[]>; board: BoardNote[] }
+export interface StandingState { counts?: Record<string, number>; heartbeat: { lastBeatAt: number | null; lastReason: 'start-up' | 'wake' | 'timer' | null; beats: number; gapMs?: number | null }; mailMarker: string | null; mailMarkers?: Record<string, string>; loops: OpenLoop[]; dismissals: Record<string, number[]>; board: BoardNote[]; todaySeenAt?: number | null }
 export const standingStateGet = () => call<StandingState>('state');
-export const standingStatePatch = (p: Partial<Pick<StandingState, 'heartbeat' | 'mailMarker' | 'loops' | 'dismissals'>>) => call<StandingState>('state', p);
+/** `loops` are merged by id at the launcher (never a swap of the list); `dropLoops` names closed loops whose source is gone.
+ *  `todaySeenAt`: when Ty last opened Today (kept by the launcher; v6.8.8.6 session 2 Gate A8). */
+export type StandingPatch = Partial<Pick<StandingState, 'heartbeat' | 'mailMarker' | 'mailMarkers' | 'loops' | 'dismissals' | 'todaySeenAt'>> & { dropLoops?: string[] };
+export const standingStatePatch = (p: StandingPatch) => call<StandingState>('state', p);
 export const boardNote = (n: Omit<BoardNote, 'id' | 'at'> & { at?: number }) => call<BoardNote>('board', n);
 export interface IdleCheck { ok: boolean; macIdleMs: number | null; pressure: string; power: { source: string; batteryPercent: number | null }; why?: string }
 /** `apple`: work on Apple's on-device model (the handover note), which the governor holds only under critical pressure. */

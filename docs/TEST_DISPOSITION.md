@@ -1439,3 +1439,20 @@ New:
 | `tests/mounted-ui/v6886-gate-v-nodes.tsx` | Keep (new), change-impact | V2: `changesCandidates`/`pickChangesNode` at every quality tier (edges, 3 or more hops, same region across tiers); the per-kind `deliveryBus`; `TaiDelivery`'s two nodes (labels, place, own list, second press, Escape, click-away, waiting opener); `TaiDoingLine` shows the working caption; `TaiCompanion`'s `working` prop gives the "doing" look only when otherwise at rest (scribing and simulations keep their own). |
 | `scripts/probe/notify-0.test.mjs` | Keep (new), change-impact | V3: `notifyResult` for every code, `seenAnswer`, `run()` against a fake launcher and a scripted owner, the probe-list entry and stage, the PROBE_KIT.md code list, the Linux notify twin's three behaviours. |
 | `tests/mounted-ui/v6853-horizon-reissue.ts` | Rewrite (one assertion) | The source pin on TaiCompanion's calm core now allows the V1 `working` look: `state:work?'processing':'rest'` (was `state:'rest'`). |
+
+### v6.8.8.6 session 2, Gate A (the standing layer tells the truth)
+
+| File | Disposition | What it proves / what changed |
+|---|---|---|
+| `tests/live-session/v6886-s2-gate-a-claims.ts` | Keep (new), change-impact | Gate A action claims (claim `v6886.s2.gate_a_claims`). |
+| `tests/live-session/v6886-s2-gate-a-records.ts` | Keep (new), change-impact | Gate A records (claim `v6886.s2.gate_a_records`). |
+| `tests/live-session/v6886-s2-gate-a-proposals.ts` | Keep (new), change-impact | Gate A proposals (claim `v6886.s2.gate_a_proposals`). |
+| `tests/live-session/v6886-s2-gate-a-standing.ts` | Keep (new), change-impact | A1-A4: a closed loop carries how it ended; a closed loop whose source still exists is neither reopened nor dropped; a failed state read patches nothing; two windows cannot reopen a closed loop; Ty's close wins; Mail counts per account since its own marker and says "At least" when it could not see everything. Fixed timestamps. |
+| `tests/mounted-ui/v6886-s2-today.tsx` | Keep (new), change-impact | Today mounted: closed loops with outcome badge, since-last-time notes. |
+| `scripts/tai-standing/claims.test.mjs` | Keep (new), change-impact | `claims.mjs` unit cases (`node --test`; script tests are selected by import and not listed in `suites.ts`). |
+| `scripts/tai-standing/standing.test.mjs` | Keep, 8 new cases | Eight new cases for the standing service (closed state and outcome, Ty's close, Mail marker). |
+| `tests/live-session/v6874-gate6.ts` (`open_loops_and_suggestions`) | Rewrite (rule 19), stricter | A finished job now closes as state `closed` with outcome `done`; Ty's close as `closed` with `closedBy` `ty` (was state `done`). |
+| `tests/mounted-ui/v6874-today.tsx` | Rewrite (rule 19) | The fake launcher merges loops by id with the real `mergeLoops` and honours `dropLoops`/`todaySeenAt` (was a swap); `mount()` sets `todaySeenAt` 2 days back; Done sends only the closed loop and the row stays as closed with an outcome badge (A8); suggestion accept expects closed/outcome done; since-last-time notes read as `[data-tai-since-item="note"]`; the "why: due in 8 minutes" assertion dropped because Today's since-last-time no longer renders the beat note's why. |
+| `tests/live-session/v6861-minutes-delivery.ts` | Rewrite (one regex) | Now matches "TIA’s Shortcuts panel" (A9 wording). |
+| `tests/live-session/v6865-model-saw.ts` | Rewrite (extended) | Added `'TIA · Apple Cloud'` → `'tai'`. |
+| `scripts/probe/onit-b.test.mjs` | Rewrite (extended) | Two MAIL_NOTE assertions: "At least 11 new emails since …" matches; "At least 3 new emails from Sam since …" does not. |

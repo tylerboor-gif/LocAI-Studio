@@ -10,6 +10,7 @@ import { readMacSense, macSenseText } from './macSense.mjs';
 import { createGovernor, WORK_KINDS } from './governor.mjs';
 import { createQuitApp } from './quitApp.mjs';
 import { createStandingState } from './state.mjs';
+import { createActionClaims } from './claims.mjs';
 import { execFile as nodeExecFile } from 'node:child_process';
 import { parsePower } from './macSense.mjs';
 
@@ -58,6 +59,7 @@ export function createStandingPrefs({ dir }) {
 export function createStandingService({ prefsDir, health = null, pocket = null, guardRequest, readBoundedJson, ownPids = () => [], execFile, statfs, platform = process.platform, now = () => Date.now(), onBoard = () => {} } = {}) {
   const prefs = createStandingPrefs({ dir: prefsDir });
   const state = createStandingState({ dir: prefsDir, now });
+  const claims = createActionClaims({ dir: prefsDir, now });
   const exec = execFile ?? nodeExecFile;
   const run = (cmd, args) => new Promise((resolve) => { try { exec(cmd, args, { timeout: 3000, maxBuffer: 1 << 20 }, (err, out) => resolve(err ? '' : String(out ?? ''))); } catch { resolve(''); } });
   /** Gate 6: may heavy idle work run now (the launcher's half: the Mac idle two minutes, memory normal, on power or above
@@ -97,6 +99,10 @@ export function createStandingService({ prefsDir, health = null, pocket = null, 
         json(200, await quit.ask(String(body.app ?? '').slice(0, 80))); return true;
       }
       if (p === 'state') { json(200, mutating ? state.patch(body) : state.load()); return true; }
+      // v6.8.8.6 session 2 (Gate A5): one claim per action that changes something, across windows and restarts.
+      if (p === 'claim' && mutating) { const r = claims.claim(body); json(r.ok || r.existing ? 200 : 422, r); return true; }
+      if (p === 'claim/finish' && mutating) { const r = claims.finish(body); json(r.ok ? 200 : 422, r); return true; }
+      if (p === 'claim' && !mutating) { json(200, { claim: claims.read(url.searchParams.get('id') ?? '') }); return true; }
       if (p === 'board' && mutating) { const b = state.note(body); json(b ? 200 : 422, b ?? { error: 'Not kept: a board note needs text, and a Mail note is a count only.' }); return true; }
       if (p === 'count' && mutating) { const c = state.count(String(body.name ?? '')); json(c ? 200 : 422, c ?? { error: 'Unknown counter.' }); return true; }
       if (p === 'idle' && !mutating) { json(200, await idleCheck(url.searchParams.get('kind') === 'apple' ? 'apple' : 'idle')); return true; }
@@ -105,5 +111,5 @@ export function createStandingService({ prefsDir, health = null, pocket = null, 
       json(404, { error: 'Unknown standing route.' }); return true;
     } catch (e) { json(500, { error: String(e?.message ?? e).slice(0, 160) }); return true; }
   }
-  return { handle, prefs, sense, governor, quit, state, idleCheck };
+  return { handle, prefs, sense, governor, quit, state, claims, idleCheck };
 }

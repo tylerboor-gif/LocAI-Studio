@@ -8,7 +8,7 @@ export function GeminiLiveProfileManager({onManagePaid}:{onManagePaid?:()=>void}
   const [key,setKey]=useState(''),[label,setLabel]=useState('TAI Live Free Tier'),[note,setNote]=useState('');const id=useId();
   const save=(remove=false)=>{try{saveGeminiLiveFreeCredential(remove?'':key,label);setKey('');setNote(remove?'Free credential removed; existing Paid key preserved.':'Dedicated Free credential saved locally. Existing Paid key preserved. No provider call was made.');}catch{setNote('Local credential update failed. No readiness is claimed.');}};
   return <section className="ph-card gemini-live-profiles" aria-label="Gemini Live accounts" data-gemini-live-accounts>
-    <p className="hub-fine">TAI Test Lab · independent project credentials. Saving never starts a provider request.</p>
+    <p className="hub-fine">TIA’s Test Lab · independent project credentials. Saving never starts a provider request.</p>
     <div className="gemini-live-profile-grid">{readGeminiLiveProfiles().map(p=><article className="gemini-live-profile" key={p.id} data-live-profile={p.id} data-tier={p.tier}>
       <header><h3>Gemini Live {p.tier==='free'?'Free':'Paid'}</h3><span className="locai-pill" data-credential-status>{p.credentialPresent?'Configured':'Not configured'}</span></header>
       <strong>{p.label}</strong><p className="hub-fine">{p.tier==='free'?'Dedicated Free project':'Existing Gemini connection'} · revision {p.revision}</p>

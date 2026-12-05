@@ -60,7 +60,7 @@ try {
     const ready = await notesReadiness(true);
     assert.equal(ready.ready, false); assert.equal(ready.reason, 'Set up “TAI Save to Notes” to enable');
     const sent = await sendMinutesToNotes(minutesRecords()[0].id);
-    assert.equal(sent.outcome, 'missing'); assert.match(sent.text, /recipe is in TAI’s Shortcuts panel/);
+    assert.equal(sent.outcome, 'missing'); assert.match(sent.text, /recipe is in TIA’s Shortcuts panel/);
   });
 } finally { await L.close(); }
 
