@@ -29,6 +29,8 @@ The quick lane never reports PASS for what it didn't run. Two rules run **more t
 - **E2:** a changed source file has no directly importing test. The lane runs that file's transitive set instead.
 - **E3:** a protected module changed (dispatcher and approvals, spend and pricing, launcher boundary, GitHub, remote access, consent, egress). The lane also runs that file's transitive set of protected tests.
 
+One rule runs **fewer**: a test that reaches a changed data file (`src/data/*.ts` or `.json`) only by naming its path as text, with no import, and whose recorded time is over 5 s, is listed as **left to the grid** and not run (v6.8.8.6 session 2). A test that imports the file always runs.
+
 These end as **ESCALATED, milestone run required** or **UNCOVERED**, and the job fails:
 
 - **E1:** a broad file changed: `package.json`, `package-lock.json`, the runner, `suites.ts`, the shared test harness, `tsconfig*` or `vite.config.ts`. Exception: a `suites.ts` change that only adds test paths to a regression list (`*_REGRESSIONS` or a manifest's `newRegressions`) is **REGISTERED**, not E1, and those tests run.

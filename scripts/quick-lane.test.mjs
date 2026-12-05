@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { graphFromTexts, buildGraph as buildGraphDirect, listFiles as listFilesDirect } from './import-graph.mjs';
-import { buildGraph, deletedImporters, executableTests, slowestRows, loadSuites, pathTokens, planQuickLane, ROOT, BUDGET_MS, scriptTests, suitesRegistrationOnly, recordSpans, changedRecordIds, namesModelId, CARRIED_WHY, LANE_DEADLINE_FLOOR_MS, laneDeadlineMs, rowsOfLaneProcess } from './quick-lane.mjs';
+import { buildGraph, deletedImporters, executableTests, slowestRows, loadSuites, pathTokens, planQuickLane, ROOT, BUDGET_MS, scriptTests, suitesRegistrationOnly, recordSpans, changedRecordIds, namesModelId, CARRIED_WHY, LANE_DEADLINE_FLOOR_MS, laneDeadlineMs, rowsOfLaneProcess, PURE_DATA, GRID_LEFT_MS, GRID_LEFT_WHY } from './quick-lane.mjs';
 
 process.chdir(ROOT);
 const suites = await loadSuites();
@@ -407,4 +407,64 @@ test('rowsOfLaneProcess: reported rows kept, missing files FAILED, timeout names
   assert.match(t[2].message, /this file had not reported/);
   const k = rowsOfLaneProcess(['k.ts'], [], { label: 'x', code: 1, isKnown: f => f === 'k.ts' });
   assert.equal(k[0].status, 'KNOWN');
+});
+
+// ── v6.8.8.6 session 2 Gate H: a slow test that only names a changed data file is left to the grid ─────────────────
+const DATA_FILE = 'src/data/priceChangeLog.ts';
+const gridPlan = (changedPaths, texts, timingsMs) => {
+  const fl = ['src/data/priceChangeLog.ts', 'src/utils/gridFakeCode.ts', 'src/utils/gridFakeOther.ts', ...texts.keys()];
+  const fixSuites = { ALWAYS_ON_TESTS: [], MILESTONE_ONLY_TESTS: [], HELD_TESTS: [], KNOWN_FAILING: [], RETIRED_TESTS: [] };
+  return planQuickLane({ changed: changedPaths.map(path => ({ path })), suites: fixSuites, tests: [...texts.keys()], graph: graphFromTexts(fl, texts), data: { timingsMs, protected: {} } });
+};
+const namesAsText = p => `const target = '${p}';\nexport {};\n`;
+
+test('gridLeft: a slow test that only names a changed data file as text is deferred with the grid why, not run', () => {
+  const t = 'tests/gridfake/slow-names.ts';
+  const p = gridPlan([DATA_FILE], new Map([[t, namesAsText(DATA_FILE)]]), { [t]: 65001 });
+  assert.ok(!p.changeImpact.some(c => c.file === t), 'not in changeImpact');
+  const d = p.deferred.find(x => x.file === t);
+  assert.ok(d, 'listed as deferred');
+  assert.ok(d.why.startsWith(`${GRID_LEFT_WHY}: names ${DATA_FILE} as text only`), d.why);
+  assert.match(d.why, /its recorded time is 65 s/);
+  assert.ok(p.notes.some(n => n.code === 'GRID_LEFT' && n.detail.includes(t)));
+  assert.ok(GRID_LEFT_MS === 5000 && PURE_DATA.test(DATA_FILE));
+});
+
+test('gridLeft: a slow test that imports the changed data file runs', () => {
+  const t = 'tests/gridfake/slow-imports.ts';
+  const p = gridPlan([DATA_FILE], new Map([[t, `import { x } from '../../src/data/priceChangeLog';\nconst target = '${DATA_FILE}';\n`]]), { [t]: 65001 });
+  assert.ok(files(p).includes(t));
+  assert.ok(!p.deferred.some(x => x.file === t));
+  assert.ok(!p.notes.some(n => n.code === 'GRID_LEFT'));
+});
+
+test('gridLeft: a slow text-only test also picked for importing another changed code file runs', () => {
+  const t = 'tests/gridfake/slow-both.ts';
+  const p = gridPlan([DATA_FILE, 'src/utils/gridFakeCode.ts'], new Map([[t, `import { y } from '../../src/utils/gridFakeCode';\nconst target = '${DATA_FILE}';\n`]]), { [t]: 65001 });
+  assert.ok(files(p).includes(t));
+  assert.ok(!p.deferred.some(x => x.file === t));
+  assert.ok(!p.notes.some(n => n.code === 'GRID_LEFT'));
+});
+
+test('gridLeft: a text-only test recorded at or under 5 s runs', () => {
+  const a = 'tests/gridfake/fast-names.ts', b = 'tests/gridfake/edge-names.ts';
+  const p = gridPlan([DATA_FILE], new Map([[a, namesAsText(DATA_FILE)], [b, namesAsText(DATA_FILE)]]), { [a]: 1200, [b]: GRID_LEFT_MS });
+  assert.ok(files(p).includes(a) && files(p).includes(b));
+  assert.ok(!p.deferred.some(x => x.file === a || x.file === b));
+});
+
+test('gridLeft: a text-only test with no recorded time runs', () => {
+  const t = 'tests/gridfake/untimed-names.ts';
+  const p = gridPlan([DATA_FILE], new Map([[t, namesAsText(DATA_FILE)]]), {});
+  assert.ok(files(p).includes(t));
+  assert.ok(!p.deferred.some(x => x.file === t));
+  assert.ok(!p.notes.some(n => n.code === 'GRID_LEFT'));
+});
+
+test('gridLeft: a non-data path named as text by a slow test still runs', () => {
+  const t = 'tests/gridfake/slow-names-code.ts';
+  const p = gridPlan(['src/utils/gridFakeOther.ts'], new Map([[t, namesAsText('src/utils/gridFakeOther.ts')]]), { [t]: 65001 });
+  assert.ok(files(p).includes(t));
+  assert.ok(!p.deferred.some(x => x.file === t));
+  assert.ok(!p.notes.some(n => n.code === 'GRID_LEFT'));
 });

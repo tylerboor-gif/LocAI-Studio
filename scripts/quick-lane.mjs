@@ -213,6 +213,16 @@ export function recordIdsChanged(changed, base, { root = ROOT, committedOnly = f
    failed files are read by scripts/ci-last-failed.mjs from that run's kept artifact and passed here as `carried`. */
 export const CARRIED_WHY = 'failed in this branch\'s last finished sandbox run';
 
+/* ── v6.8.8.6 session 2 Gate H (GATE_0 Q1, Ty: build the rule): a slow test that only names a changed data file ────────
+   Run 47444777502: a ten-line change to src/data/priceChangeLog.ts chose tests/hub-execution/v6885-gate-l-rehearsal.ts
+   (65 s of the lane's 72 s) only because it lists that path as text in a mocked plan; it never runs the data. A test
+   that reaches a changed pure-data file only by naming its path (no import, direct or through other files) and whose
+   recorded time is over GRID_LEFT_MS is listed as left to the grid and not run. A test that imports the file always
+   runs; a test with no recorded time is not left (the rule needs a recorded time). */
+export const PURE_DATA = /^src\/data\/[^/]+\.(?:ts|json)$/;
+export const GRID_LEFT_MS = 5_000;
+export const GRID_LEFT_WHY = 'left to the grid';
+
 // ── the plan ────────────────────────────────────────────────────────────────────────────────────────────────────
 /**
  * @param changed  [{ path, deleted? }] repository-relative
@@ -235,6 +245,7 @@ export function planQuickLane({ changed, suites, tests, graph, data, budgetMs = 
   const leave = (t, why) => { if (!held.has(t) && tier(t) === 'change-impact' && !selected.has(t) && !onPush.has(t)) onPush.set(t, why); };
   const escalations = [];
   const notes = [];
+  const gridLeft = new Map();   // Gate H: slow tests that only name a changed data file; run only if picked otherwise
   const pick = (t, why) => {
     if (held.has(t)) { deferred.set(t, `held: ${why}`); return; }
     if (tier(t) === 'milestone') { deferred.set(t, `milestone tier: ${why}`); return; }
@@ -267,6 +278,10 @@ export function planQuickLane({ changed, suites, tests, graph, data, budgetMs = 
       const tok = [...tokens.get(t)].find(k => tokenCovers(k, path));
       // A folder walk ('src', 'src/styles') selects the test but is not coverage of this file, so E2 can still apply.
       // Exception: a stylesheet has no import graph, so tests that read the whole cascade folder (src/styles) cover it.
+      if (tok && PURE_DATA.test(path) && tier(t) === 'change-impact' && !held.has(t) && (data.timingsMs[t] ?? 0) > GRID_LEFT_MS && !transitiveInputs(graph, t, memo).has(path)) {
+        if (!gridLeft.has(t)) gridLeft.set(t, `${GRID_LEFT_WHY}: names ${path} as text only (no import) and its recorded time is ${Math.round(data.timingsMs[t] / 1000)} s`);
+        continue;
+      }
       if (tok) { pick(t, `reads ${tok === path ? path : `${tok}/`} by path`); if (runnable && (tok === path || (path.endsWith('.css') && tok.includes('/')))) hits++; }
     }
     const code = CODE_ROOTS.test(path) && CODE.test(path) && !deleted;
@@ -306,6 +321,10 @@ export function planQuickLane({ changed, suites, tests, graph, data, budgetMs = 
     }
     notes.push({ code: 'CARRIED', path: null, detail: `${carried.length} test(s) that ${CARRIED_WHY} run again${gone.length ? `; no longer a test file here: ${gone.join(', ')}` : ''}` });
   }
+  // Gate H: a test left to the grid that nothing else chose is listed, not run.
+  const leftToGrid = [...gridLeft].filter(([t]) => !selected.has(t));
+  for (const [t, why] of leftToGrid) deferred.set(t, why);
+  if (leftToGrid.length) notes.push({ code: 'GRID_LEFT', path: null, detail: `${leftToGrid.length} slow test(s) name a changed data file as text only; left to the grid: ${leftToGrid.map(([t]) => t).join(', ')}` });
   let run = [...selected.keys()];
   const total = run.reduce((s, t) => s + ms(t), 0);
   if (total > budgetMs) {
@@ -629,7 +648,7 @@ async function main(argv = process.argv.slice(2)) {
     return 0;
   }
   if (plan.verdictCap !== 'PASS_ELIGIBLE') { console.log(`${plan.verdictCap}: the tests that ran passed, but this change needs a milestone run (${plan.escalations.map(e => e.code).join(', ')}). Not a pass.`); return 3; }
-  console.log(`PASS: ${plan.alwaysOn.length + plan.changeImpact.length - notRunMac.length} files${notRunMac.length ? ` (${notRunMac.length} ${NOT_RUN_MACOS_LABEL})` : ''}${knownFailed.length ? ` (${knownFailed.length} known failure listed above)` : ''}${plan.deferred.length ? `; ${plan.deferred.length} milestone/held files touched, run before merge` : ''}.`);
+  console.log(`PASS: ${plan.alwaysOn.length + plan.changeImpact.length - notRunMac.length} files${notRunMac.length ? ` (${notRunMac.length} ${NOT_RUN_MACOS_LABEL})` : ''}${knownFailed.length ? ` (${knownFailed.length} known failure listed above)` : ''}${plan.deferred.length ? `; ${plan.deferred.length} milestone, held or left-to-the-grid files touched, run before merge` : ''}.`);
   return 0;
 }
 
