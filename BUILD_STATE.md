@@ -1,6 +1,6 @@
-# v6.8.8.6 "Errand" session 1 built on claude/exciting-lovelace-bouhrn (NOT RELEASED)
+# v6.8.8.6 "Errand" session 2 built on claude/exciting-lovelace-bouhrn (NOT RELEASED)
 
-Started 12-05 from `main` at `fbb8d939` (v6.8.8.5 "Intake", PR #124). Plan: [PLAN](docs/build-contract/v6.8.8.6/PLAN.md) (locked by Ty, 12-05); session 1's kickoff: [SESSION_1](docs/build-contract/v6.8.8.6/SESSION_1.md). No builder merges.
+Started 12-05 from `main` at `fbb8d939` (v6.8.8.5 "Intake", PR #124). Plan: [PLAN](docs/build-contract/v6.8.8.6/PLAN.md) (locked by Ty, 12-05); kickoffs: [SESSION_1](docs/build-contract/v6.8.8.6/SESSION_1.md), [SESSION_2](docs/build-contract/v6.8.8.6/SESSION_2.md). No builder merges.
 
 | Gate | State |
 |---|---|
@@ -9,6 +9,13 @@ Started 12-05 from `main` at `fbb8d939` (v6.8.8.5 "Intake", PR #124). Plan: [PLA
 | Gate R (her settings rail in Ty's order) | pushed `[skip ci]` at `921166b0`; report [GATE_R](docs/build-contract/v6.8.8.6/GATE_R.md). 66 test files pass in the container; Ty looks at the rail at the end |
 | Gate V (she shows what she is doing) | pushed `[skip ci]` at `ca59cb95`; report [GATE_V](docs/build-contract/v6.8.8.6/GATE_V.md). Tests pass in the container; `notify-0`'s Swift module compiles first on the CI Mac |
 | Session 1 close | RESUME and BUILD_STATE written. The first CI run tested nothing of the session (fixed). Run 47565310027 on `0fe9154d` was green, planned from where the branch left main, 239 files, every new test passed, native apps compiled. Chromium installs not run (network). Ty's steps are next (RESUME) |
+| Session 2 setup | kickoff saved at `8dbfd858` `[skip ci]` |
+| Gate H (small things from session 1, Mini TIA's jump) | pushed `[skip ci]` at `76c08b80`; report [GATE_H](docs/build-contract/v6.8.8.6/GATE_H.md). Addendum `987c4a3e` (Mini holds still while her drawer is open) |
+| Gate A (Today and her records tell the truth) | pushed `[skip ci]` at `52bb99ad`; report [GATE_A](docs/build-contract/v6.8.8.6/GATE_A.md). `MailModule.swift` compiles first on the CI Mac |
+| Gate B (timing, notifications, making a reminder) | pushed `[skip ci]` at `daa7bbd1`; report [GATE_B](docs/build-contract/v6.8.8.6/GATE_B.md). `notify-0` passed on Ty's Mac (issue #101). `NotifyModule.swift` and `RemindersModule.swift` compile first on the CI Mac |
+| Session 2 close | RESUME and BUILD_STATE written; the last push carries no skip marker so the CI Mac runs once. CI Mac run: see below; filled in after the run. Ty's steps are next (RESUME) |
+
+CI: pending (filled in after the run)
 
 **Last closed build:** v6.8.8.5 "Intake" ([CLOSEOUT](docs/build-contract/v6.8.8.5/CLOSEOUT.md)).
 

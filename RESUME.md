@@ -1,38 +1,43 @@
-# v6.8.8.6 "Errand": session 1 built, waiting on Ty (NOT RELEASED)
+# v6.8.8.6 "Errand": session 2 built, waiting on Ty (NOT RELEASED)
 
-## Ty's steps (about 15 minutes in all; $0; about 6 private-cloud calls)
+## Ty's steps (about 23 minutes in all; $0; 0 private-cloud calls)
 
-1. **Pull and restart (about 2 min; $0; 0 private-cloud calls).** GitHub Desktop: Fetch origin, then Pull origin on `claude/exciting-lovelace-bouhrn`. **No `npm install`**: `package.json` and `package-lock.json` are unchanged since `main`. Quit LocAI and start it again with `npm run dev`.
-2. **`turn-1` with the Smart Turn trial on (about 8 min; $0; about 6 private-cloud calls with the Companion on Apple + Private Cloud, fewer on another brain).** Don't change any setting first; keep your normal microphone gain. In Terminal, in the LocAI-Studio folder:
-   - `npm run turn:setup` (the first time only: about 8 MB from Hugging Face, checked against its pinned hash; afterwards it says it is already installed)
-   - `npm run turn:trial -- on`
-   - `npm run probe -- --stage turn-1 --sha $(git rev-parse HEAD)` (it rebuilds LocAI's Mac helpers, then asks you to start a **new** voice conversation and read six sentences from the screen)
-   - `npm run turn:trial` (scores the recordings, prints five counts, deletes the recordings and turns the trial off). Paste the five lines into the chat.
-3. **`notify-0` (about 2 min; $0; 0 private-cloud calls).** `npm run probe -- --stage notify-0 --sha $(git rev-parse HEAD)`. Answer `y`; if macOS asks whether LocAI Senses may send notifications, choose **Allow**; then answer whether "LocAI notification check" appeared.
-4. **Look (about 3 min; $0; 0 private-cloud calls).**
-   - **The rail** (TIA's settings, beside the stage): Working mode, Conversation style, the brain cards, the chosen card's parameters, the cost and privacy lines with Start, Conversations and history · Activity, Brains, How TIA is set up, one Tools section, then Wake phrases, Shortcuts, Readiness and usage. Each card's voice line names the voice that will speak.
-   - **The big orb:** two lit neurons when something is waiting: warm for ideas, pale blue for changes and finished jobs, never side by side. Each has its own label and count; clicking one opens its own list.
-   - **Mini TIA's orb:** no pill at 3 o'clock. The same two neurons as small dots; the label shows on hover or click and the list opens on click.
-   - **Working:** in Hub › New models, press "Ask TIA to gather the facts" on a listed model (web pages and Apple's on-device model; no spend). The orb takes her purple "doing" look, and Mini says "Gathering the facts on …" until it ends. With no model listed, skip this one.
+1. **Pull and restart (about 3 min; $0; 0 private-cloud calls).** GitHub Desktop: Fetch origin, then Pull origin on `claude/exciting-lovelace-bouhrn`. **No `npm install`**: `package.json` and `package-lock.json` are unchanged since `main`. Quit LocAI and start it again with `npm run dev`. LocAI Senses rebuilds once: its Swift changed.
+2. **Session 4's "before" (about 4 min; $0; 0 private-cloud calls).** Dry reads; they change nothing. In Terminal, in the LocAI-Studio folder:
+   - `npm run probe -- --stage memory-1 --sha $(git rev-parse HEAD)` (about 2 min)
+   - `npm run probe -- --stage sleep-1 --sha $(git rev-parse HEAD)` (about 1 min)
+   - `npm run probe -- --stage recall-0 --sha $(git rev-parse HEAD)` (under a minute)
+3. **Make one reminder by asking her (about 2 min; $0; 0 private-cloud calls: a LocAI rule, no model).** Pick a time about 20 minutes from now. Say or type "Remind me to stretch at <that time>". The review card appears in TIA's approvals: exactly the reminder, its due time, your default list. Press "Make this reminder". She says whether she read it back. Open the Reminders app and see it there. If she says Reminders access is not granted, turn on "Read your reminders" in Native capabilities first (macOS asks once).
+4. **See one notification (about 12 min, mostly waiting; $0; 0 private-cloud calls).** With "Read your reminders" on and speaking-up not Off (and not in quiet hours): reload LocAI in the browser, wait one minute (her start-up check reads today's reminders and schedules the ten-minute mark), then close LocAI's browser tab. About nine minutes before the reminder's time, a macOS notification from LocAI Senses says "Stretch is due at <time>." (With the tab open she says it aloud instead.)
+5. **What to look at on Today (about 2 min; $0; 0 private-cloud calls).**
+   - Still open shows this week's closed items with Done, Failed, Cancelled or "Ended, outcome not recorded", and a "Why it's here" pill.
+   - Since last time lists only what changed since you last opened Today.
+   - Suggestions and ideas each have a "Why" pill.
+   - A Mail line says "At least N" when she couldn't see everything.
 
 ## Questions for Ty
 
-Each gate report lists its own, with the default the build took: [GATE_0](docs/build-contract/v6.8.8.6/GATE_0.md), [GATE_R](docs/build-contract/v6.8.8.6/GATE_R.md), [GATE_V](docs/build-contract/v6.8.8.6/GATE_V.md).
+Each gate report lists its own, with the default the build took: [GATE_H](docs/build-contract/v6.8.8.6/GATE_H.md), [GATE_A](docs/build-contract/v6.8.8.6/GATE_A.md), [GATE_B](docs/build-contract/v6.8.8.6/GATE_B.md).
 
 ## Status
 
-- v6.8.8.6 "Errand" started 12-05 from `main` at `fbb8d939` (v6.8.8.5 "Intake", PR #124). Branch `claude/exciting-lovelace-bouhrn`. Plan: [PLAN](docs/build-contract/v6.8.8.6/PLAN.md); session 1's kickoff: [SESSION_1](docs/build-contract/v6.8.8.6/SESSION_1.md).
-- Session 1 built Gate 0 (a CI lane that can be trusted), Gate R (her settings rail in Ty's order) and Gate V (she shows what she is doing). Gate by gate, and the CI Mac's run: [BUILD_STATE](BUILD_STATE.md).
+- v6.8.8.6 "Errand" started 12-05 from `main` at `fbb8d939` (v6.8.8.5 "Intake", PR #124). Branch `claude/exciting-lovelace-bouhrn`. Plan: [PLAN](docs/build-contract/v6.8.8.6/PLAN.md); session 2's kickoff: [SESSION_2](docs/build-contract/v6.8.8.6/SESSION_2.md).
+- Session 2 built Gate H (with your Mini fix: opening her ideas or changes list no longer makes her jump), Gate A (Today and her records tell the truth) and Gate B (ten-minute marks, real notifications, making a reminder). Gate by gate, and the CI Mac's run: [BUILD_STATE](BUILD_STATE.md).
 
 ## Carried
 
 From v6.8.8.5: [CLOSEOUT](docs/build-contract/v6.8.8.5/CLOSEOUT.md), "Carried". The plan places them by session.
 
-From session 1: `scripts/native-preflight.mjs` prints "Native components ready (unchanged source/platform stamps reused)" whether or not it built anything; it should say what it built (GATE_0, "The run that proved the session"). The CI Mac had 2–3 GiB free (GATE_0 Q3).
+From session 1: `turn-1` at `0f9c92b5` failed `MORE_THAN_ONE_REPLY_PER_SENTENCE` (session 3's).
+
+From session 2:
+- The "not found" read-back pattern in `calendarIntent.ts:65` is the same one Gate B fixed for reminders. Not fixed there.
+- Clicking a macOS notification does not open Today (GATE_B, question 1).
+- The capability list her brains see has no line for reminders; "Remind me to ..." works anyway (GATE_B, question 4; for session 3).
 
 ## Continue here
 
-- Session 2 is a new session with its own kickoff. Read `docs/HOUSE_RULES.md`, this file, then `docs/LocAI_CODEMAP.md`. Never read `src/utils/hub.ts` or `HubWorkspace.tsx` whole.
+- Session 3 is a new session with its own kickoff. Read `docs/HOUSE_RULES.md`, this file, then `docs/LocAI_CODEMAP.md`. Never read `src/utils/hub.ts` or `HubWorkspace.tsx` whole.
 - Before each push (rule 20): `npx tsc -b`, `node scripts/preflight.mjs`, and the tests you wrote or edited. Before the push meant to run CI: commit first, then `node scripts/preflight.mjs --runs-ci`. Never the quick lane in the container; the CI Mac is the lane.
 - Ty pulls the branch in GitHub Desktop; never ask him to check out a commit. Probe commands use `$(git rev-parse HEAD)`, never a typed SHA.
 - Sonnet and Opus split (rule 18): Sonnet runs tests, writes test files and paperwork, reads CI; the builder writes code.
