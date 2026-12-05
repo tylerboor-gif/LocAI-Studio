@@ -8,6 +8,8 @@ Cost for Ty: paid $0. Private-cloud calls 0.
 
 ## Item 1: the last finished run's failed tests run again
 
+*Seen working on the CI Mac in run 47565310027. The carry path ran with nothing to carry. The carry of a failed file is still proven only by the fixture test.*
+
 `scripts/ci-last-failed.mjs` runs as its own step in `.github/workflows/sandbox-ci.yml`, before the probe step. It never fails the job.
 - It reads this branch's most recent finished sandbox-ci push run. Finished means success, failure or timed out. A cancelled or skipped run has no verdict, so the run before it is read.
 - It downloads that run's kept artifact and reads `quick-lane-failed.json` (every FAILED file, written by `ci-quick-lane.mjs` through `LOCAI_QUICK_FAILED_OUT`) and the receipt's `fail1..N` of every failing step.
@@ -46,6 +48,8 @@ Left, for Ty. These pin true facts about real records, not made-up examples. The
 
 ## Item 5: what the probe step does after the last shard, and what hung
 
+*Seen working on the CI Mac in run 47565310027.*
+
 Before this build, after the last shard ended the probe step: (1) printed each shard's kept output, (2) ran the files that must run alone (`SERIAL_TESTS` and Swift files) one at a time in the lane's own process, with no time limit of its own, (3) ran each file that failed beside others once more alone, also with no limit, (4) wrote the verdict and report.
 
 Run 47426986154, attempt 1 (job 145369970720, log read by the builder through `gh api`):
@@ -64,6 +68,8 @@ Built, in `scripts/quick-lane.mjs` (`laneProcess`, `runSharded`):
 - These lines start with "━━ quick lane", so the probe step copies them to its log (`LOGGED` in `ci-quick-lane.mjs`).
 
 ## Item 6: runner disk
+
+*Seen working on the CI Mac in run 47565310027.*
 
 `.github/workflows/sandbox-ci.yml`, step "Runner disk (LocAI's leftovers and old caches)": it also clears npm's download cache when over 2 GiB, and removes Swift module and package caches and Xcode DerivedData entries untouched for a week. It prints free space before and after, and on the run summary. `~/.locai-playwright` is kept. The quick lane prints the free GiB on the temp disk as it starts (`freeGiB`; metric `freeGiB`).
 
@@ -142,3 +148,23 @@ Met in the container: the fixtures show item 1 (frontier-contracts carried) and 
 ## Questions for Ty (added after the run)
 
 - Q3: low disk on the CI Mac (2 to 3.5 GiB free on a 41 GiB volume, 81% used). Builder's default: report only; nothing is deleted beyond LocAI's own caches.
+
+## The run that proved the session (run 47565310027)
+
+Commit 0fe9154d. It concluded success, in about 10 min 44 s.
+
+**The base.** The last-runs step said green run 47562079350 "is not a base: its lane covered only its own push". `LOCAI_QUICK_GREEN_BASE` was none. Nothing carried. The lane said "planned from where the branch left main fbb8d939". Items 1, 5 and 6 are now seen working on the CI Mac. Item 1's carry path ran with nothing to carry. The carry of a failed file is still proven only by the fixture test.
+
+**The quick lane.** 230 files ran in 3 shards (deadlines 862 to 863 s). They ended in 103, 209 and 174 s. Then 9 files ran alone (deadline 602 s, done in 91 s). The line read "Quick lane timing: 3 shards at once 209 s · 9 alone 91 s". PASS. No file failed and none was flaky. The slowest: `tests/hub-execution/v6885-gate-l-rehearsal.ts` 55 s, `v6863-qwen-cancel` 27 s, `v6873-bargein-matrix` 26 s.
+
+**The session's new tests.** Every one ran in the lane and passed: `v6886-gate-r-rail-order.tsx`, `v6886-gate-r-card-voice-line.ts`, `v6886-gate-v-working.ts`, `v6886-gate-v-nodes.tsx`, `notify-0.test.mjs`, `preflight-skip.test.mjs`, `ci-last-failed.test.mjs`.
+
+**Native.** The production build step passed after about 60 s. It calls `buildNative` through `scripts/native-preflight.mjs`, and throws if any app fails. So the apps were compiled there, LocAI Senses with `NotifyModule.swift` included (its source hash is new). The later "native apps build" step found fresh stamps and skipped. The native sims (barge-in, ambient, voice input, shortcuts) passed. The LocAI Browser sim passed, 32 of 32. The Swift-only tests passed.
+
+**Finding for session 2.** `scripts/native-preflight.mjs` prints the fixed line "Native components ready (unchanged source/platform stamps reused)" whether or not it built anything. It should say what it built.
+
+**Not run.** Two Chromium steps: CHROMIUM_INSTALL_FAILED. The Playwright headless-shell download from cdn.playwright.dev timed out at 120 s. That is the network, not this build's code.
+
+**Receipt.** VALID, 14 pass, 0 fail, 2 not run.
+
+**Disk.** 3.1 GiB free before and after. 2.1 GiB as the lane started. The under-8-GiB warning fired again. The new read-only listing worked. An awk "i/o error while closing stdout" line was mixed in, and all ten lines printed. Largest: the checkout 0.59 GiB, the Homebrew cache 0.56 GiB, the clang module cache 0.46 GiB, the npm cache 0.30 GiB, the runner's node tool 0.19 GiB, the rest under 0.05 GiB. The ten folders LocAI's run can see add up to about 2.2 GiB. The 41 GiB disk is filled by something outside the runner's work directory and caches. Q3 stays: report only.

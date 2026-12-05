@@ -28,6 +28,8 @@ Each gate report lists its own, with the default the build took: [GATE_0](docs/b
 
 From v6.8.8.5: [CLOSEOUT](docs/build-contract/v6.8.8.5/CLOSEOUT.md), "Carried". The plan places them by session.
 
+From session 1: `scripts/native-preflight.mjs` prints "Native components ready (unchanged source/platform stamps reused)" whether or not it built anything; it should say what it built (GATE_0, "The run that proved the session"). The CI Mac had 2–3 GiB free (GATE_0 Q3).
+
 ## Continue here
 
 - Session 2 is a new session with its own kickoff. Read `docs/HOUSE_RULES.md`, this file, then `docs/LocAI_CODEMAP.md`. Never read `src/utils/hub.ts` or `HubWorkspace.tsx` whole.
