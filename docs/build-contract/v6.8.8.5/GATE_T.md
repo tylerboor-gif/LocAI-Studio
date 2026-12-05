@@ -1,6 +1,6 @@
 # Gate T (session 4): the screen, the export and the draft agree on who checked the change
 
-Code: `c920a17f`. Tests and a second fix: `21b5c2ab` (a change with no diff fingerprint binds no verdict; the crew line takes what the crew did). CI: run result filled in when it ends. Nothing here was tried on Ty's Mac. Orders: [SESSION_4_ADDENDUM](SESSION_4_ADDENDUM.md). Previous gate report: [GATE_N](GATE_N.md).
+Code: `c920a17f`. Tests and a second fix: `21b5c2ab` (a change with no diff fingerprint binds no verdict; the crew line takes what the crew did). CI: run result filled in when it ends. Nothing here was tried on Ty's Mac. Orders: [SESSION_4_ADDENDUM](SESSION_4_ADDENDUM.md). Previous gate report: [GATE_N](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.5/docs/build-contract/v6.8.8.5/GATE_N.md).
 
 ## What was asked
 

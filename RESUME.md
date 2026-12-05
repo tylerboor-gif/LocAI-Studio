@@ -21,7 +21,7 @@ None open. Answered 12-04: Q20 Antigravity's model charge stays as is; Q21 **A**
 
 - v6.8.8.5 "Intake" is closed on `claude/trusting-bardeen-2ywdhk`; the candidate is the branch tip after the version push, its sandbox run named in the pull request (rule 14: nothing is pushed after it is named).
 - The Hub changed LocAI's code twice on Ty's Mac: Gemini 4 Neon (#122, merged, answered live) and GPT-6.2 Sol and Astra in one job (#123, passed after four repairs for $5.22, merged into this build as `e4f48845`). Accept on the second could not be pressed, so Gate T's Accept fix is **not proven**.
-- The sandbox run of that merge (47450824830 on `e4f48845`) failed on one quick-lane test, `tests/model-discovery/v67-discovery-truth.tsx` (`v67.closure.admission_is_not_listing`); it is for the builder to fix before the candidate ([CLOSEOUT](docs/build-contract/v6.8.8.5/CLOSEOUT.md)).
+- The sandbox run of that merge (47450824830 on `e4f48845`) failed on one quick-lane test, `tests/model-discovery/v67-discovery-truth.tsx` (`v67.closure.admission_is_not_listing`); the test's assumption, not the code; fixed by a rule 19 rewrite in the candidate push ([CLOSEOUT](docs/build-contract/v6.8.8.5/CLOSEOUT.md)).
 - Nothing else from sessions 3 to 5 was tried on his Mac. Gate by gate: [BUILD_STATE](BUILD_STATE.md).
 - v6.8.8.4 is merged to `main` and is the base. Older build folders: `archive/build-contracts-to-v6.8.8.5`.
 
