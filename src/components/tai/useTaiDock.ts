@@ -161,9 +161,17 @@ function sidebarContentBottom(el: HTMLElement, r: DOMRect): number {
 }
 const visible = (el: Element) => { const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return null; const s = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null; return s?.visibility === 'hidden' || s?.display === 'none' || (el as HTMLElement).closest?.('[hidden]') ? null : r; };
 const rectOf = (r: DOMRect | Rect, pad = 0): Rect => ({ left: r.left - pad, top: r.top - pad, right: r.right + pad, bottom: r.bottom + pad });
-/** Hard and soft obstacles in the current layout (the dock and its own whisper composer excluded). */
+/* v6.8.8.6 session 2 (Gate H, Ty 12-05: opening Mini TIA's ideas or changes list made her jump around until it closed).
+   Cause: her drawer (TaiDelivery.tsx, role="dialog") matched PANES' [role="dialog"], so the dock counted it as a hard
+   obstacle; the drawer is placed from her orb every frame, so she moved, it followed, and she moved again. Her drawer and
+   her node buttons are hers (MINE), never an obstacle, and while her drawer is open she holds her spot (`drawerHolds`):
+   only Ty's own Move or the Desk Lab moves her then. The drawer picks its side (TaiDelivery miniDrawer). */
+export const TAI_MINE = '.tai-whisper, .tai-horizon-canvas, [data-tai-move], .tai-drawer, [data-tai-drawer], [data-tai-open-node]';
+/** Is Mini TIA's own drawer open? Then she holds where she is. */
+export const drawerHolds = (doc: Document): boolean => !!doc.querySelector('[data-tai-drawer][data-anchor="mini"]');
+/** Hard and soft obstacles in the current layout (the dock, its own whisper composer, her drawer and nodes excluded). */
 export function gatherDockObstacles(doc: Document, dock: Element): { hard: Rect[]; ownerHard: Rect[]; soft: Rect[]; hardEls: HTMLElement[] } {
-  const mine = (el: Element) => dock.contains(el) || el.contains(dock) || !!el.closest('.tai-whisper, .tai-horizon-canvas, [data-tai-move]');
+  const mine = (el: Element) => dock.contains(el) || el.contains(dock) || !!el.closest(TAI_MINE);
   const hardEls = new Set<HTMLElement>();
   for (const el of doc.querySelectorAll<HTMLElement>(TAI_HARD)) if (!mine(el)) hardEls.add(el);
   for (const el of doc.querySelectorAll<HTMLElement>(ENTRY)) {
@@ -279,6 +287,9 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
       if (deskPlace()) return;
       const t0 = performance.now();
       const triggers: DockTrigger[] = pendingTriggers.size ? [...pendingTriggers] : [placed ? 'observer' : 'first']; pendingTriggers.clear();
+      // Gate H (12-05): her drawer is open: she holds her spot (Ty's own Move still moves her). Its closing re-measures.
+      if (placed && last && !triggers.includes('owner') && drawerHolds(document)) { dock.dataset.taiDockHeld = 'drawer'; return; }
+      delete dock.dataset.taiDockHeld;
       const { hard, ownerHard, soft, hardEls } = gatherDockObstacles(document, dock);
       // A composer that grows (multi-line draft) resizes: observed, so TIA moves only if it now overlaps her.
       for (const el of observed) if (!hardEls.includes(el)) { ro?.unobserve(el); observed.delete(el); }

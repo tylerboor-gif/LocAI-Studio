@@ -25,7 +25,8 @@
 //   hover, focus or click, a 32 px hit area that follows the neuron, dimmed when it is behind the orb. E1's pill is gone.
 // Nothing here starts work on its own: Do it runs actOnProposal() (recorded in TIA Activity), Undo runs the sleep pass's
 // undo, Later snoozes until the next conversation, Dismiss runs dismissFinding() (it is not proposed again).
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { TAI_HARD, TAI_MINE } from './tai/useTaiDock';
 import { createPortal } from 'react-dom';
 import { Button, ButtonRow, Surface } from './ui';
 import { horizonRingGeometry } from './tai/horizon/horizonBus';
@@ -46,6 +47,8 @@ export const EDGE = 8;
 /** E2: the drawer's width and its gap from the orb (or from the pill on the same side). v6.8.8.4 Gate B (5): the transcript
  *  preview is no longer placed here (it is the top of Mini TIA's composer stack, TaiMiniConversation MiniPreview). */
 export const DRAWER_W = 340, DRAWER_GAP = 10;
+/** The drawer's tallest (78-ui-blocks.css .tai-drawer > .ui-surface max-height). */
+export const DRAWER_H = 400;
 /** E3: where a node sits inside the ring when the network has not drawn it (no WebGL, or before its first frame): a share
  *  of the ring's radius and an angle (ideas upper right, changes lower left). */
 export const NODE_AT: Readonly<Record<OpenNodeKind, { r: number; deg: number }>> = { ideas: { r: 0.58, deg: -38 }, changes: { r: 0.58, deg: 142 } };
@@ -122,12 +125,18 @@ function useSleepChanges(firstReadMs: number): [SleepChange[], () => void] {
 }
 
 export interface Box { left: number; top: number; right: number; bottom: number; width: number; height: number }
-/** E2: Mini TIA's drawer, beside her orb on the side with more room. Pure. */
-export function miniDrawer(orb: Box, o: { drawerW?: number; vw: number }): { x: number; y: number; side: 'right' | 'left' } {
-  const bw = o.drawerW ?? DRAWER_W;
-  const side: 'right' | 'left' = o.vw - orb.right >= orb.left ? 'right' : 'left';
-  const x = side === 'right' ? Math.min(orb.right + DRAWER_GAP, o.vw - EDGE - bw) : Math.max(EDGE, orb.left - DRAWER_GAP - bw);
-  return { x, y: Math.max(EDGE, orb.top + orb.height * 0.12), side };
+/** E2: Mini TIA's drawer, beside her orb on the side with more room. Pure.
+ *  v6.8.8.6 session 2 (Gate H, 12-05): it takes the open side, the side with more room that no hard obstacle blocks, and
+ *  flips to the other side when that one has no room for it. (She holds her spot while it is open: useTaiDock.) */
+export function miniDrawer(orb: Box, o: { drawerW?: number; drawerH?: number; vw: number; hard?: ReadonlyArray<Pick<Box, 'left' | 'top' | 'right' | 'bottom'>> }): { x: number; y: number; side: 'right' | 'left' } {
+  const bw = o.drawerW ?? DRAWER_W, bh = o.drawerH ?? DRAWER_H, y = Math.max(EDGE, orb.top + orb.height * 0.12);
+  const xFor = (s: 'right' | 'left') => (s === 'right' ? orb.right + DRAWER_GAP : orb.left - DRAWER_GAP - bw);
+  const fits = (s: 'right' | 'left') => xFor(s) >= EDGE && xFor(s) + bw <= o.vw - EDGE;
+  const clear = (s: 'right' | 'left') => { const x = xFor(s); return !(o.hard ?? []).some(r => x < r.right && x + bw > r.left && y < r.bottom && y + bh > r.top); };
+  const roomy: 'right' | 'left' = o.vw - orb.right >= orb.left ? 'right' : 'left', order = [roomy, roomy === 'right' ? 'left' : 'right'] as const;
+  const side = order.find(s => fits(s) && clear(s)) ?? order.find(fits) ?? roomy;
+  const x = side === 'right' ? Math.min(xFor('right'), o.vw - EDGE - bw) : Math.max(EDGE, xFor('left'));
+  return { x, y, side };
 }
 /** E3: a node's place inside the ring when the network has not drawn it. Pure. */
 export function stageNode(ring: { cx: number; cy: number; rh: number }, kind: OpenNodeKind = 'ideas'): { x: number; y: number } {
@@ -217,6 +226,10 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS }: { se
     document.addEventListener('pointerdown', away, true); document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', esc); };
   }, [open]);
+  // Gate H (12-05): the hard obstacles where the drawer opens, read once when it opens (she holds still while it is open).
+  const hardAtOpen = useMemo(() => (open && typeof document !== 'undefined'
+    ? [...document.querySelectorAll(TAI_HARD)].filter(el => !el.closest(TAI_MINE) && !el.closest('.tai-dock')).map(el => el.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0)
+    : []), [open]);
   const toggle = (kind: OpenNodeKind) => { opener.current = kind; setOpen(o => o === kind ? null : kind); };
 
 
@@ -232,7 +245,7 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS }: { se
   const vw = window.innerWidth, vh = window.innerHeight;
   const composerTop = !anchor.mini ? (document.querySelector<HTMLElement>('[data-tai-stage] [data-composer], .tai-stage .tl-composer')?.getBoundingClientRect().top ?? null) : null;
   const pop = !anchor.mini ? stagePopover(anchor.ring, { w: 340, vw, vh, composerTop }) : null;
-  const drawerStyle = anchor.mini ? (({ x, y }) => ({ left: x, top: y }))(miniDrawer(anchor.orb, { vw })) : { left: pop!.x, top: pop!.y, ['--tai-drawer-max' as string]: `${pop!.maxH}px` };
+  const drawerStyle = anchor.mini ? (({ x, y }) => ({ left: x, top: y }))(miniDrawer(anchor.orb, { vw, hard: hardAtOpen })) : { left: pop!.x, top: pop!.y, ['--tai-drawer-max' as string]: `${pop!.maxH}px` };
   const where = anchor.mini ? 'mini' : 'ring';
   const showChanges = open === 'all' || open === 'changes', showIdeas = open === 'all' || open === 'ideas';
   return createPortal(<>

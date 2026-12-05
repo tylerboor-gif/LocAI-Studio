@@ -444,6 +444,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6886-s2-gate-a-proposals.ts', // v6.8.8.6 s2 Gate A: proposals
   'tests/live-session/v6886-s2-gate-a-standing.ts', // v6.8.8.6 s2 Gate A (A1-A4): loops close with an outcome, Mail counts per account
   'tests/mounted-ui/v6886-s2-today.tsx', // v6.8.8.6 s2 Gate A mounted: Today's closed loops and since-last-time notes
+  /* v6.8.8.6 session 2 Gate H (Mini drawer) */
+  'tests/mounted-ui/v6886-s2-mini-drawer-hold.tsx', // v6.8.8.6 s2 Gate H (Mini drawer): she holds her spot while her drawer is open (useTaiDock + TaiDelivery mounted), her drawer and nodes are not obstacles, miniDrawer flips to a clear side
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

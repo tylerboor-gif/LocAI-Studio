@@ -1456,3 +1456,11 @@ New:
 | `tests/live-session/v6861-minutes-delivery.ts` | Rewrite (one regex) | Now matches "TIA’s Shortcuts panel" (A9 wording). |
 | `tests/live-session/v6865-model-saw.ts` | Rewrite (extended) | Added `'TIA · Apple Cloud'` → `'tai'`. |
 | `scripts/probe/onit-b.test.mjs` | Rewrite (extended) | Two MAIL_NOTE assertions: "At least 11 new emails since …" matches; "At least 3 new emails from Sam since …" does not. |
+
+### v6.8.8.6 session 2, Gate H addendum (Mini TIA's drawer: she holds her spot while it is open)
+
+| File | Disposition | What it proves / what changed |
+|---|---|---|
+| `tests/mounted-ui/v6886-s2-mini-drawer-hold.tsx` | Keep (new), change-impact | Ty 12-05 (she jumped around while her ideas or changes list was open). `useTaiDock` and `TaiDelivery` mounted together with a hard obstacle (`[data-tai-avoid]`) beside her: with the ideas list, then the changes list open, her spot (dock left/top/width) does not change across several placement passes and `taiDockHeld` is `drawer`; after closing, `taiDockHeld` is gone and placement runs again. `gatherDockObstacles` does not count her drawer or a `[data-tai-open-node]` as hard (the old code counted the drawer) and still counts a composer and any other dialog; `drawerHolds` is true only for the Mini drawer. `miniDrawer` pure: no obstacles is the old rule, a blocked roomy side flips when the other fits, neither fits keeps the roomy side clamped. Layout is faked from style; no date. |
+| `tests/mounted-ui/v6882-gate-e-delivery.tsx` (`v6886.v2.the_mini_drawer_takes_the_side_with_more_room`) | Keep, unchanged | Not pinned to replaced behaviour: `miniDrawer` with no `hard` is the old rule (run by path after the change; passes). |
+
