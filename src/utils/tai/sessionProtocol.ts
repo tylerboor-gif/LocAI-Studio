@@ -320,7 +320,7 @@ export interface TaiTurnRoute {
   deepError?: string;
   /** v6.8.8.2 Gate C (C2): text LocAI presented itself on this reply (a reminder, a brief, a status): the whole reply, or
    *  its first `leadChars` characters. Kept with the transcript; no history path gives it to a model (hostText.ts). */
-  host?: { kind: 'reminder' | 'brief' | 'status' | 'locai'; whole?: boolean; leadChars?: number };
+  host?: { kind: 'reminder' | 'brief' | 'status' | 'locai'; whole?: boolean; leadChars?: number; /** v6.8.8.6 B5: where LocAI's text starts (after her own bridge); 0 or absent: at the start */ leadAt?: number };
   /** v6.8.8.2 F5: Apple wrote one line while the lookup ran (said before the answer; LocAI's own text by the host mark). */
   lookupBridge?: true;
   /** v6.8.6.4 close (R64-04): the host quoted mail in this reply. The reducer marks the turn `mailDerived` (Gate 4c: restricted to this Mac). */
@@ -464,6 +464,8 @@ export interface TaiTurnRoute {
     /** v6.8.8 M2b: which shared-word check ran: Apple's tagger (content words) or the word rule; why the tagger did not
      *  run (`tagFailed`); `reason` when the turn had no noun, name or adjective, so nothing was recalled by similarity. */
     gate?: 'tagger' | 'words'; tagFailed?: 'timeout' | 'error'; reason?: 'no content words';
+    /** v6.8.6.5 / v6.8.8.6 B6: why recall answered by keyword: the query embedding was slow, or the language helper did not answer. */
+    fallback?: string;
     /** v6.8.5.3 Gate E reissue (2.4) — WHICH memories were recalled, by their store ids only (never text), so a look
      *  answer can be checked against what memory was in its prompt. */
     ids?: string[];

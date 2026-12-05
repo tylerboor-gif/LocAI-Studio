@@ -7,6 +7,7 @@ import { getPendingApprovals, subscribeApprovals, settleApproval, type ApprovalR
 import { WEATHER_TOOL_ID, WEATHER_DISCLOSURE } from '../utils/tai/freeWeather';
 import { SPOTLIGHT_TOOL_ID } from '../utils/tai/senses/spotlight';
 import { CALENDAR_REVIEW_TOOL } from '../utils/tai/senses/calendarIntent';
+import { REMINDER_REVIEW_TOOL } from '../utils/tai/senses/reminderCreate';
 import { approvalSummary } from '../utils/tai/origin/approvalSummary';
 function Approval({ request: r }: { request: ApprovalRequest }) {
   const [args, setArgs] = useState(r.args);
@@ -18,6 +19,16 @@ function Approval({ request: r }: { request: ApprovalRequest }) {
       <dl className="ncl-facts">{fields.flatMap(f => [<dt key={`${f.label}-t`}>{f.label}</dt>, <dd key={`${f.label}-d`}>{f.value}</dd>])}</dl>
       <div className="toolcard-actions"><button className="toolcard-btn" onClick={() => settleApproval(r.id, { approved: false, args: r.args })}>Decline</button>
         <button className="toolcard-btn primary" data-tai-calendar-approve onClick={() => settleApproval(r.id, { approved: true, args: r.args })}>Add this event</button></div>
+    </article>;
+  }
+  // v6.8.8.6 B3: a reminder's review, in the calendar review's block (exact fields, read-only).
+  if (r.name === REMINDER_REVIEW_TOOL) {
+    const { fields } = approvalSummary({ id: 'sense.reminders.create', title: 'Make a reminder' }, r.args);
+    return <article className="toolcard" data-tai-tool-approval={r.name} data-tai-reminder-review>
+      <strong>Make this reminder?</strong><p className="tai-fine">Exactly this reminder, once, in Reminders on this Mac. Nothing is written unless you approve.</p>
+      <dl className="ncl-facts">{fields.flatMap(f => [<dt key={`${f.label}-t`}>{f.label}</dt>, <dd key={`${f.label}-d`}>{f.value}</dd>])}</dl>
+      <div className="toolcard-actions"><button className="toolcard-btn" onClick={() => settleApproval(r.id, { approved: false, args: r.args })}>Decline</button>
+        <button className="toolcard-btn primary" data-tai-reminder-approve onClick={() => settleApproval(r.id, { approved: true, args: r.args })}>Make this reminder</button></div>
     </article>;
   }
   return <article className="toolcard" data-tai-tool-approval={r.name}>

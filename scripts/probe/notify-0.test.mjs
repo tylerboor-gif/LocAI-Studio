@@ -134,7 +134,7 @@ const call = (op) => { const out = {}; return { op, out, finish: v => { out.fini
 const twin = (...behave) => createSensesTwins({ behave: new Set(behave) }).notify;
 test('twin: manifest, status, and a first post that asks, allows and posts', () => {
   const t = twin(), m = t.manifest();
-  assert.equal(m.id, 'notify'); assert.deepEqual(m.operations, ['status', 'post']); assert.equal(m.probeOnly, true); assert.equal(m.readiness, 'ready');
+  assert.equal(m.id, 'notify'); assert.deepEqual(m.operations, ['status', 'post', 'show', 'cancel'], 'v6.8.8.6 B2: the module also shows and cancels TIA reminders (was [status, post])'); assert.equal(m.version, '2'); assert.equal(m.probeOnly, false, 'v6.8.8.6 B2: show is real use, no longer probe-only (was true)'); assert.equal(m.readiness, 'ready');
   let c = call('status'); t.invoke(c); assert.equal(c.out.finished.permission, 'not-determined');
   c = call('post'); t.invoke(c); assert.deepEqual(c.out.finished, { before: 'not-determined', granted: true, after: 'granted', posted: true, fixture: true });
   c = call('status'); t.invoke(c); assert.equal(c.out.finished.permission, 'granted', 'the answer is remembered, as macOS does');

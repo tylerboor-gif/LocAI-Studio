@@ -846,7 +846,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     // `recent` (only with `kinds`) returns the newest of those kinds by date; no embedding is needed.
     if (recent === true && kinds) return { basis: 'recent', model: null, hits: [...all].sort((x, y) => y.createdAt - x.createdAt).slice(0, cap).map(m => ({ memory: m, score: 1, basis: 'recent' })) };
     let qv = Array.isArray(vector) && model ? { v: vector, model } : null;
-    let slow = false;
+    let slow = false, helperDown = false;
     if (!qv && backend() === 'apple-nl' && embedder && q.trim()) {
       // v6.8.6.4 Gate 4 (TAI10): recall never waits behind indexing (a full re-index after a macOS update can take minutes).
       // The query is embedded now; memories not yet embedded are still found by keyword, below.
@@ -856,7 +856,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
         const out = await Promise.race([embedQuery(q), new Promise((resolve) => { timer = setTimeout(() => resolve(null), queryWaitMs); })]);
         if (out === null) { prio.keywordFallbacks++; slow = true; }
         else if (out.model === currentModel()) qv = { v: out.vectors[0], model: out.model };
-      } catch (e) { log(`[tai-memory] query embedding unavailable: ${e.message}`); }
+      } catch (e) { helperDown = true; log(`[tai-memory] query embedding unavailable: ${e.message}`); }   // v6.8.8.6 B6: recorded (embedder-unavailable)
       finally { clearTimeout(timer); prio.queryWaitMs.push(now() - t0); if (prio.queryWaitMs.length > 200) prio.queryWaitMs.shift(); }
     }
     const gate = kinds ? null : await turnGate(aboutText, q, tagging, t0);
@@ -871,7 +871,9 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
         return { basis: 'embedding', model: qv.model, hits: rank([...embedded, ...extra]).slice(0, cap), ...(pending.length ? { notYetIndexed: pending.length } : {}), ...said };
       }
     }
-    return { basis: 'keyword', model: null, hits: rank(keywordHits(q, live)).slice(0, cap), ...(slow ? { fallback: 'query-embedding-slow', waitedMs: queryWaitMs } : {}), ...said };
+    /* v6.8.8.6 session 2 (B6): the language helper (LocAI Senses' embedder) not answering at all was only logged; the
+       turn record could not tell it from an ordinary keyword recall. Now it says `embedder-unavailable` (probe recall-0). */
+    return { basis: 'keyword', model: null, hits: rank(keywordHits(q, live)).slice(0, cap), ...(helperDown ? { fallback: 'embedder-unavailable' } : slow ? { fallback: 'query-embedding-slow', waitedMs: queryWaitMs } : {}), ...said };
   }
   /** v6.8.7.3 D2: core first, then similarity weighted by tier and recency (a memory used or updated lately counts a
    *  little more). `score` stays the raw similarity; `rank` is what ordered the hits. */

@@ -33,7 +33,7 @@ const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const monthIndex = (w: string) => MONTHS.findIndex(m => m.startsWith(w.slice(0, 3)));
 
-function dayOf(t: string, now: Date): { day: Date; said: string } | null {
+export function dayOf(t: string, now: Date): { day: Date; said: string } | null {
   const today = midnight(now);
   let m = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(t);
   if (m) { const d = new Date(+m[1], +m[2] - 1, +m[3]); return d.getMonth() === +m[2] - 1 ? { day: d, said: m[0] } : null; }
@@ -76,7 +76,7 @@ function dayOf(t: string, now: Date): { day: Date; said: string } | null {
   return null;
 }
 
-type Clock = { h: number; m: number } | 'ambiguous';
+export type Clock = { h: number; m: number } | 'ambiguous';
 function clock(raw: string, mer?: string | null): Clock | null {
   const [hs, ms = '0'] = raw.split(':'); let h = +hs; const m = +ms;
   if (!Number.isFinite(h) || !Number.isFinite(m) || m > 59) return null;
@@ -87,7 +87,7 @@ function clock(raw: string, mer?: string | null): Clock | null {
   return { h, m };
 }
 const MER = '(a\\.?m\\.?|p\\.?m\\.?)';
-function timesOf(t: string): { start: Clock; end?: Clock; said: string } | null {
+export function timesOf(t: string): { start: Clock; end?: Clock; said: string } | null {
   if (/\bat noon\b|\bnoon\b/.test(t)) return { start: { h: 12, m: 0 }, said: 'noon' };
   if (/\bat midnight\b/.test(t)) return { start: { h: 0, m: 0 }, said: 'midnight' };
   // "from 2 to 3 pm", "2-3pm", "2pm to 3:30pm", "between 2 and 3 pm"

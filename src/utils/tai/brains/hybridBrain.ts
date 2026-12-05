@@ -52,6 +52,7 @@ import { calendarReadRequest, calendarChangeRequest, calendarReplyContradicts, c
 import { hostReadCalendar, answerFromHostRead, HOST_READ_FAILED } from '../senses/hostFirst';
 import { effectiveRestrictions } from '../sourcePolicy';
 import { hubSense, type HubFact, type HubSense } from '../controls/seam';
+import { modelTurn } from '../hostText';
 
 export type AnsweredBy = 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'none';
 export type RouteTier = 'rules' | 'apple-model' | 'keyword-fallback';
@@ -129,8 +130,9 @@ const turnText = (t: TaiTurnV1) => (t.role === 'user' ? t.text : t.generatedText
 /** v6.8.6.4 Gate 4 (TAI06): what the summary is made from is what Ty actually got. An interrupted or cancelled
  *  reply contributes only what was heard, marked as interrupted; text that was generated but never delivered is not
  *  summarised as something TAI said. */
-const summaryLine = (t: TaiTurnV1) => t.role === 'user' ? `Ty: ${t.text}`
-  : t.delivery === 'cancelled' || t.delivery === 'interrupted' ? (t.heardText ? `TIA (interrupted after): ${t.heardText}` : '') : `TIA: ${t.generatedText}`;
+/* v6.8.8.6 B5: read through modelTurn, so text LocAI presented (a reminder, a brief) is never summarised as hers. */
+const summaryLine = (t0: TaiTurnV1) => { const t = modelTurn(t0); return t.role === 'user' ? `Ty: ${t.text}`
+  : t.delivery === 'cancelled' || t.delivery === 'interrupted' ? (t.heardText ? `TIA (interrupted after): ${t.heardText}` : '') : t.generatedText?.trim() ? `TIA: ${t.generatedText}` : ''; };
 /** v6.8.6.4 Gate 4 (TAI08): where a cached summary still applies when the oldest turns have scrolled out of the history
  *  (the conversation window moved). The summary covered `cached` in order; it carries over when the older turns now
  *  start somewhere inside `cached` and follow it from there. Returns how many of `older` it covers, or -1. */

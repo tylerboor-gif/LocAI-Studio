@@ -57,6 +57,15 @@ const projectSaveVerify: VerificationSpec = {
   channel: 'independent',
 };
 const titleStart: DuplicateKeySpec = { fields: ['title', 'start'], windowMs: DAY, normalize: 'casefold-trim' };
+// v6.8.8.6 B3: a made reminder is read back by its own id (LocAI Senses reads only reminders it made).
+const reminderCreateVerify: VerificationSpec = {
+  postcheck: { capabilityId: 'sense.reminders.created-status', expect: { kind: 'all', of: [
+    { kind: 'text-match', field: 'items[].reminderId', expectedArg: 'reminderId', mode: 'exact' },
+    { kind: 'text-match', field: 'items[].title', expectedArg: 'title', mode: 'normalized' },
+  ] }, retry: { afterMs: 2000, times: 1 } },
+  channel: 'independent',
+};
+const titleDue: DuplicateKeySpec = { fields: ['title', 'due'], windowMs: DAY, normalize: 'casefold-trim' };
 
 export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freeze([
   // ── host rules (deterministic, the model never runs them) ──
@@ -130,6 +139,19 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     inputs: { type: 'object', fields: [{ name: 'scope', kind: 'enum', required: false, description: 'all, overdue or today. Default all.', choices: ['all', 'overdue', 'today'] }] },
     outputs: { type: 'text', maxChars: 1500 }, effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: true, verification: null, provenance: code,
     readinessFrom: { kind: 'native', app: 'senses', module: 'reminders', permissionKey: 'reminders' }, consentFrom: { kind: 'ledger', id: 'reminders-read' }, switchFrom: 'capability' },
+  // v6.8.8.6 session 2 (Gate B3): one reminder Ty confirmed on a review card, read back by its id. Nothing else is written.
+  { id: 'sense.reminders.create', title: 'Make a reminder', description: 'Makes one reminder in Reminders after you confirm its review card (title, list, due time).', method: 'native-sense',
+    binding: { app: 'senses', module: 'reminders', op: 'create', handler: 'sense.reminders.create' },
+    inputs: { type: 'object', fields: [{ name: 'title', kind: 'string', required: true, description: 'What the reminder says.', maxChars: 200 }, { name: 'listId', kind: 'string', required: false, description: 'The list; empty means the default list.', maxChars: 200 },
+      { name: 'due', kind: 'string', required: false, description: 'Due time, ISO 8601; empty for none.', maxChars: 40 }, { name: 'allDay', kind: 'boolean', required: false, description: 'A due day without a time.' }] },
+    outputs: { type: 'object', fields: [{ name: 'reminderId', kind: 'string', required: false, description: 'The made reminder.' }] }, effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' },
+    modelCallable: false, verification: reminderCreateVerify, duplicateKey: titleDue, provenance: code,
+    readinessFrom: { kind: 'native', app: 'senses', module: 'reminders', permissionKey: 'reminders' }, consentFrom: { kind: 'card', card: 'the reminder review card (per-use grant bound to the reviewed fields)' }, defaultChoice: 'ask', switchFrom: 'capability' },
+  { id: 'sense.reminders.created-status', title: 'Check a reminder TIA made', description: 'Reads back, by id, a reminder TIA made (no other reminder).', method: 'native-sense',
+    binding: { app: 'senses', module: 'reminders', op: 'createdStatus', handler: 'sense.reminders.created-status' },
+    inputs: { type: 'object', fields: [{ name: 'reminderIds', kind: 'string', required: true, description: 'Ids of reminders TIA made (a list).' }] }, outputs: { type: 'object', fields: [{ name: 'items', kind: 'string', required: true, description: 'Those that exist (a list).' }] },
+    effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
+    readinessFrom: { kind: 'native', app: 'senses', module: 'reminders', permissionKey: 'reminders' }, consentFrom: { kind: 'none-needed' }, switchFrom: 'not-switchable' },
   // v6.8.6.6 Gate 4a: contacts, read only, by stable identifier; the host reads them (not a model tool).
   { id: 'sense.contacts.read', title: 'Read your contacts', description: 'Finds the person you asked about in Contacts on this Mac: phone numbers, emails and birthday. Read only; two people with the same name are never merged.', method: 'native-sense',
     binding: { app: 'senses', module: 'contacts', op: 'search', handler: 'sense.contacts.read' },

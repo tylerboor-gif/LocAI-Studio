@@ -446,6 +446,11 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6886-s2-today.tsx', // v6.8.8.6 s2 Gate A mounted: Today's closed loops and since-last-time notes
   /* v6.8.8.6 session 2 Gate H (Mini drawer) */
   'tests/mounted-ui/v6886-s2-mini-drawer-hold.tsx', // v6.8.8.6 s2 Gate H (Mini drawer): she holds her spot while her drawer is open (useTaiDock + TaiDelivery mounted), her drawer and nodes are not obstacles, miniDrawer flips to a clear side
+  /* v6.8.8.6 session 2 Gate B (ten-minute marks, native notifications, reminders create, the reminder bridge) */
+  'tests/live-session/v6886-s2-gate-b-timing.ts', // v6.8.8.6 s2 Gate B (B1, B2): ten-minute marks on time (dueClock, beat), native notifications (live.speakUp/notify), the readiness Notifications item
+  'tests/live-session/v6886-s2-gate-b-bridge.ts', // v6.8.8.6 s2 Gate B (B5): her bridge, LocAI's exact reminder, her answer; no history path gives the reminder to a model
+  'tests/live-session/v6886-s2-gate-b-reminders.ts', // v6.8.8.6 s2 Gate B3: reminders create (draft, review, grant, write, read back) through the real launcher and fixture broker
+  'tests/mounted-ui/v6886-s2-minutes-remind.tsx', // v6.8.8.6 s2 Gate B4 mounted: Make a reminder on a minutes action item
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

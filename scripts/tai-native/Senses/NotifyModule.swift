@@ -7,6 +7,15 @@
 // capability is declared for it). "Posted" means macOS accepted the request (add() returned no error), not that a banner
 // was shown: Focus or the app's notification style can hide it, so the probe asks Ty.
 // VERIFY on the owner's Mac (macOS 26): first post asks for permission once; Allow → a banner from "LocAI Senses".
+//
+// v6.8.8.6 session 2 (Gate B2; notify-0 PASSED on Ty's Mac, 12-05, NOTIFY_POSTED_AND_SHOWN): TIA's notifications.
+//   · `show` {id, body, at?}: one line from TIA, now or at an ISO time (a calendar trigger, so it fires with the page
+//     closed), under the id `locai-tia-<id>`; the same id replaces the earlier one (an event that moved).
+//   · `cancel` {id}: removes a pending or delivered one by id (an event that was deleted).
+//   · `status` also names the permission for Readiness; the manifest carries the last one read.
+// What reaches `show` is decided by the page: the speak-up setting, quiet hours, and never Mail text (notificationText).
+// The title is always "TIA"; the body is clipped to 200 characters. `post` (the probe's fixed text) is unchanged.
+// Clicking one activates LocAI Senses, which has no window: it does not open Today (that needs a page route; see GATE_B).
 import Foundation
 import UserNotifications
 
@@ -30,20 +39,43 @@ final class NotifyPresenter: NSObject, UNUserNotificationCenterDelegate {
     }
 }
 
+/// TIA's own id for a notification (letters, digits, dot, colon, dash; at most 120). Nil when unusable. Pure.
+func tiaNotificationId(_ raw: Any?) -> String? {
+    guard let r = raw as? String, !r.isEmpty, r.count <= 120,
+          r.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) || ".:-_".unicodeScalars.contains($0) }) else { return nil }
+    return "locai-tia-\(r)"
+}
+
 final class NotifyModule: BrokerModule {
     let id = "notify"
-    let version = "1"
+    let version = "2"
     private let presenter = NotifyPresenter()
+    private var lastPermission = "unknown"
+
+    init() { status { _ in } }
 
     func manifest() -> [String: Any] {
-        ["id": id, "version": version, "operations": ["status", "post"], "readiness": "ready", "readinessReason": "",
-         "permission": [:] as [String: Any], "osGating": ["minimum": "26.0"], "writes": "none", "probeOnly": true]
+        ["id": id, "version": version, "operations": ["status", "post", "show", "cancel"], "readiness": "ready", "readinessReason": "",
+         "permission": ["notifications": lastPermission] as [String: Any], "osGating": ["minimum": "26.0"], "writes": "notifications", "probeOnly": false]
     }
 
     func shutdown() {}
 
     private func status(_ done: @escaping (String) -> Void) {
-        UNUserNotificationCenter.current().getNotificationSettings { s in done(notifyPermissionName(s.authorizationStatus)) }
+        UNUserNotificationCenter.current().getNotificationSettings { s in
+            let name = notifyPermissionName(s.authorizationStatus)
+            DispatchQueue.main.async { self.lastPermission = name }
+            done(name)
+        }
+    }
+
+    /// Ask once when not yet asked; true when TIA may post.
+    private func allowed(_ done: @escaping (Bool, String) -> Void) {
+        status { p in
+            if p == "granted" || p == "provisional" || p == "ephemeral" { done(true, p); return }
+            if p != "not-determined" { done(false, p); return }
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in self.status { after in done(granted || after == "granted", after) } }
+        }
     }
 
     func invoke(_ call: BrokerCall) {
@@ -76,6 +108,40 @@ final class NotifyModule: BrokerModule {
                     }
                 }
             }
+        case "show":
+            guard let nid = tiaNotificationId(call.args["id"]) else { call.fail("invalid", "A notification needs an id.", .invalid); return }
+            let body = String(((call.args["body"] as? String) ?? "").prefix(200)).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !body.isEmpty else { call.fail("invalid", "A notification needs a line to show.", .invalid); return }
+            var when: Date? = nil
+            if let at = call.args["at"] as? String {
+                guard let d = parseISODate(at) else { call.fail("invalid", "The time is not an ISO date.", .invalid); return }
+                when = d
+            }
+            let center = UNUserNotificationCenter.current()
+            center.delegate = presenter
+            allowed { ok, permission in
+                guard ok else { DispatchQueue.main.async { call.finish(["shown": false, "scheduled": false, "permission": permission]) }; return }
+                let content = UNMutableNotificationContent()
+                content.title = "TIA"
+                content.body = body
+                var trigger: UNNotificationTrigger? = nil
+                if let when, when.timeIntervalSinceNow > 1 {
+                    let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: when)
+                    trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
+                }
+                center.removePendingNotificationRequests(withIdentifiers: [nid])
+                center.add(UNNotificationRequest(identifier: nid, content: content, trigger: trigger)) { err in
+                    var out: [String: Any] = ["shown": err == nil && trigger == nil, "scheduled": err == nil && trigger != nil, "permission": permission, "id": nid]
+                    if let e = err as NSError? { out["postError"] = e.code }
+                    DispatchQueue.main.async { call.finish(out) }
+                }
+            }
+        case "cancel":
+            guard let nid = tiaNotificationId(call.args["id"]) else { call.fail("invalid", "Which notification? It needs an id.", .invalid); return }
+            let center = UNUserNotificationCenter.current()
+            center.removePendingNotificationRequests(withIdentifiers: [nid])
+            center.removeDeliveredNotifications(withIdentifiers: [nid])
+            call.finish(["cancelled": true, "id": nid])
         default:
             call.fail("unsupported", "notify has no operation \(call.op).", .invalid)
         }

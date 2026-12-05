@@ -14,7 +14,8 @@ const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const REASONS = ['start-up', 'wake', 'timer'];
 const LOOP_FROM = ['job', 'noticed', 'minutes', 'unfinished-job'];
 /** Counts only, for the probe (onit-b): beats by reason, what speaking up did, notifications shown and opened. */
-export const COUNTERS = Object.freeze(['beatsStartUp', 'beatsWake', 'beatsTimer', 'spoke', 'boarded', 'droppedByStop', 'notificationsShown', 'notificationsOpened', 'suggestionsAccepted', 'suggestionsDismissed', 'loopsClosed']);
+// v6.8.8.6 session 2 (B1, B2): notificationsHeld (the setting is Off or quiet hours), dueMarksOffered (a ten-minute mark on time).
+export const COUNTERS = Object.freeze(['beatsStartUp', 'beatsWake', 'beatsTimer', 'spoke', 'boarded', 'droppedByStop', 'notificationsShown', 'notificationsOpened', 'suggestionsAccepted', 'suggestionsDismissed', 'loopsClosed', 'notificationsHeld', 'dueMarksOffered']);
 /** A Mail line on the board is a count and nothing else. */
 /** v6.8.8.6 session 2 (Gate A4): "At least N" when the read could not see every account or everything since the marker. */
 export const MAIL_COUNT_LINE = /^(?:At least )?\d{1,4} new emails? since [\w :.,-]{1,40}\.?$/;

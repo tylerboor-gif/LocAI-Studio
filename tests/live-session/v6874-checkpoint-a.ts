@@ -41,7 +41,7 @@ await provesAsync({ ...C, id: 'v6874.cpa.c4.notices_never_hold_a_turn', sourceRe
   let n = 0; const r2 = withTriggerNotices(echo(), { notices: async () => { if (n++ === 0) { await sleep(NOTICE_WAIT_MS + 150); } return late; }, present: async () => undefined, consume: async () => undefined });
   assert.equal(await r2.respond('hello there friend', ctx('n2')), 'ok: hello there friend', 'this turn went on without it');
   await sleep(NOTICE_WAIT_MS + 220);
-  assert.match(await r2.respond('and another thing', ctx('n3')), /^Call the vet\./, 'the next turn leads with it');
+  assert.match(await r2.respond('and another thing', ctx('n3')), /^Reminder: Call the vet\./, 'the next turn leads with it (v6.8.8.6 B5: as a "Reminder: …" block)');
   // A look at the desk never waits for the list at all.
   const r3 = withTriggerNotices(echo(), { notices: slow });
   const t1 = Date.now(); await r3.respond("what's this", ctx('n4', { lookFirst: true }));

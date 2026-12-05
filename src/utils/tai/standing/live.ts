@@ -6,7 +6,13 @@
 //     and goes to the board if the moment never comes); never while taking minutes; Stop stops it (it is spoken through
 //     the Say path, which Stop ends, and a line queued before a Stop is dropped);
 //   · in a live conversation the line is said in it; otherwise through the Say path;
-//   · everything not spoken goes to the board and a notification that opens Today (never Mail text).
+//   · everything not spoken goes to the board and a notification (never Mail text).
+// v6.8.8.6 session 2 (Gate B2; notify-0 PASSED on Ty's Mac): the notification is native, from LocAI Senses (notify.show),
+// so it is a real macOS notification, also when LocAI's page is in the background. The speak-up setting and quiet hours
+// decide: Off or quiet hours shows none. notificationText's rule holds (never Mail text). The browser notification is the
+// fallback only when LocAI Senses cannot be reached. Clicking a native one brings LocAI Senses forward, which has no
+// window: it does not open Today in this build (the browser fallback still does).
+// Gate B1: the ten-minute marks are scheduled by dueClock.ts from each calendar and reminders read.
 // It runs only while LocAI is open and says so on Today.
 import { dispatchCapability } from '../capabilities/dispatch';
 import type { CalendarEvent } from '../senses/calendar';
@@ -17,7 +23,9 @@ import { scribing } from '../scribe/scribeSession';
 import { createHeartbeat, type BeatReason } from './heartbeat';
 import { runBeat, type BeatSummary } from './beat';
 import { mailCountOf } from './board';
-import { decideSpeakUp, notificationText, speaksFor, type SpeakUpKind } from './speakUp';
+import { decideSpeakUp, DUE_SOON_MIN, inQuiet, notificationText, speaksFor, type SpeakUpKind } from './speakUp';
+import { createDueClock, dueLine, notifyId } from './dueClock';
+import { nativeInvoke } from '../nativeClient';
 import { providerCompanyName } from '../../providerNames';   // v6.8.8.5 session 4 (Gate D): one name table for every provider
 import { setIdleWorkAllowed, standingCount, boardNote, idleCheck, macReading, setConversationLive, standingPrefsGet, standingStateGet, standingStatePatch, type StandingPrefs } from './client';
 
@@ -45,7 +53,21 @@ let prefsCache: { p: StandingPrefs; at: number } | null = null;
 const prefs = async () => { if (prefsCache && Date.now() - prefsCache.at < 30_000) return prefsCache.p; const p = await standingPrefsGet().catch(() => ({ seeApps: true, speakUp: 'important' as const, quietHours: null })); prefsCache = { p: p as StandingPrefs, at: Date.now() }; return prefsCache.p; };
 export function forgetStandingPrefs() { prefsCache = null; }
 
-function notify(text: string, host: StandingHost): void {
+/** Show one line as a native notification now, or at a time. True when macOS accepted it. */
+export async function nativeNotify(id: string, body: string, atIso?: string): Promise<boolean> {
+  const { result } = await nativeInvoke<{ shown?: boolean; scheduled?: boolean }>('senses', 'notify', 'show', { id: notifyId(id), body: body.slice(0, 200), ...(atIso ? { at: atIso } : {}) }, { deadlineMs: 8000 });
+  return result.shown === true || result.scheduled === true;
+}
+export async function nativeNotifyCancel(id: string): Promise<void> { await nativeInvoke('senses', 'notify', 'cancel', { id: notifyId(id) }, { deadlineMs: 8000 }); }
+/** Whether a notification may be shown at this time: the speak-up setting is not Off and the time is outside quiet hours. */
+export const notificationsAllowed = (p: Pick<StandingPrefs, 'speakUp' | 'quietHours'>, at: Date) => p.speakUp !== 'off' && !inQuiet(p.quietHours ?? null, at);
+
+async function notify(text: string, host: StandingHost, key: string): Promise<void> {
+  if (!notificationsAllowed(await prefs(), new Date())) { standingCount('notificationsHeld'); return; }
+  if (await nativeNotify(`speakup-${key}`, text).catch(() => false)) { standingCount('notificationsShown'); return; }
+  browserNotify(text, host);
+}
+function browserNotify(text: string, host: StandingHost): void {
   try {
     const N = (globalThis as { Notification?: typeof Notification }).Notification;
     if (!N || N.permission !== 'granted') return;
@@ -72,7 +94,7 @@ export async function speakUp(host: StandingHost, text: string, kind: SpeakUpKin
     }
     // A Mail line is boarded by the beat itself as a count ("3 new emails since 2:14 pm"); here only the notification, count-only.
     if (!o.fromMail) await boardNote({ kind: 'notice', text, why: d.act === 'speak' ? 'could not be spoken' : d.why }).catch(() => undefined);
-    standingCount('boarded'); notify(notificationText(text, !!o.fromMail, o.mailCount), host);
+    standingCount('boarded'); await notify(notificationText(text, !!o.fromMail, o.mailCount), host, o.key);
     return 'board';
   }
 }
@@ -86,16 +108,30 @@ const ran = async <T,>(id: string, args: Record<string, unknown>, why: string): 
 
 export function startStanding(host: StandingHost, o: { startDelayMs?: number } = {}): () => void {
   const announced = new Set<string>();
+  // B1: the ten-minute marks. Offered once (the key is shared with the beat); the native backup is withdrawn when the
+  // page handles the mark itself.
+  const clock = createDueClock({
+    now: () => Date.now(),
+    setTimer: (f, ms) => { const t = setTimeout(f, ms); (t as { unref?: () => void }).unref?.(); return t; },
+    clearTimer: h => clearTimeout(h as ReturnType<typeof setTimeout>),
+    offer: async m => { if (announced.has(m.key)) return; announced.add(m.key); standingCount('dueMarksOffered'); await speakUp(host, dueLine(m, Date.now()), 'due-soon', { dueInMin: Math.min(DUE_SOON_MIN, (m.dueAt - Date.now()) / 60_000), key: m.key }   /* a timer a millisecond early is still at the mark */); },
+    nativeAllowed: async at => notificationsAllowed(await prefs(), new Date(at)),
+    showNative: (id, body, atIso) => nativeNotify(id, body, atIso),
+    cancelNative: id => nativeNotifyCancel(id),
+  });
   let idleSince: number | null = null;
   const beat = async (reason: BeatReason, since: number | null) => {
     const now = Date.now();
     standingCount(reason === 'start-up' ? 'beatsStartUp' : reason === 'wake' ? 'beatsWake' : 'beatsTimer');
     const comingBack = reason === 'wake' || reason === 'start-up';
+    let remindersOnce: Promise<RemindersRead | null> | null = null;
+    const remindersToday = () => (remindersOnce ??= ran<RemindersRead>('sense.reminders.read', { scope: 'today' }, 'The heartbeat: reminders due today'));
     lastSummary = await runBeat(reason, since, now, {
       state: () => standingStateGet(),
       mac: () => macReading().catch(() => null),
       calendar: async () => (await ran<{ events: CalendarEvent[] }>('sense.calendar.read', { start: isoDay(now), end: isoDay(now) }, 'The heartbeat: what is next today'))?.events ?? null,
-      remindersDueToday: async () => (await ran<RemindersRead>('sense.reminders.read', { scope: 'today' }, 'The heartbeat: reminders due today'))?.counts.today ?? null,
+      remindersDueToday: async () => (await remindersToday())?.counts.today ?? null,
+      remindersToday: async () => { const r = await remindersToday(); return r ? { count: r.counts.today, items: r.items } : null; },
       mailSince: async (sinceIso, markers) => {
         const sinceByAccount = Object.entries(markers).map(([id, at]) => `${id}@${at}`).join(',');
         const m = await ran<MailList>('sense.mail.read', { mode: 'recent', since: sinceIso, ...(sinceByAccount ? { sinceByAccount } : {}) }, 'The heartbeat: how many new emails (a count only)');
@@ -108,6 +144,7 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
       patch: p => standingStatePatch(p),
       note: n => boardNote(n),
       speakUp: (text, kind, o) => speakUp(host, text, kind, o ?? { key: String(now) }),
+      schedule: (source, marks) => clock.sync(source, marks),
     }, { announced, comingBack });
     announce();
     // v6.8.8 Gate A: a timer beat may look for clean-up proposals (analyst/downtime.ts decides: at most every 6 hours,
@@ -169,7 +206,7 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
   }).catch(() => undefined);
   const live = setInterval(() => { const c = host.conversation(); setConversationLive(c.live); idleSince = c.live ? null : idleSince ?? Date.now(); }, 5000);
   (live as { unref?: () => void }).unref?.();
-  return () => { clearTimeout(startTimer); hb.stop(); offJobs(); offModels(); clearInterval(live); doc?.removeEventListener('visibilitychange', nudge); win?.removeEventListener('focus', nudge); win?.removeEventListener('pageshow', nudge); };
+  return () => { clearTimeout(startTimer); hb.stop(); clock.stop(); offJobs(); offModels(); clearInterval(live); doc?.removeEventListener('visibilitychange', nudge); win?.removeEventListener('focus', nudge); win?.removeEventListener('pageshow', nudge); };
 }
 
 /** v6.8.8.5 session 3 (Gate C2): what she says when a provider lists a new chat model. */

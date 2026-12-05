@@ -48,10 +48,10 @@ await provesAsync({ ...C, id: 'v6864.g4.weather_never_gets_pending_calendar_dele
   assert.equal(await r.respond('Any updates?', { turnIndex: 2 } as never), waiting);
   const r2 = withTriggerNotices(brain, { now: () => clock, notices: async () => notices, consume: async () => undefined, present: async () => undefined });
   assert.equal(await r2.respond('Hey TAI', { turnIndex: 1 } as never), waiting);
-  // An owner reminder (instruction trigger) still leads the next answer, as v6.8.6.3 decided.
+  // An owner reminder (instruction trigger) still leads the next answer, as v6.8.6.3 decided (v6.8.8.6 B5: as a "Reminder: …" block when her brain writes no bridge).
   const reminder = { id: 'n2', triggerId: 'stretch', kind: 'reminder', name: 'Stretch', headline: 'Stretch', text: 'Stretch your legs.', at: clock };
   const r3 = withTriggerNotices(brain, { now: () => clock, notices: async () => [notices[0]!, reminder], consume: async () => undefined, present: async () => undefined });
-  assert.match(await r3.respond("What's the temperature gonna be today?", { turnIndex: 1 } as never), /^Stretch your legs\.\n\nIt will be 12°/);
+  assert.match(await r3.respond("What's the temperature gonna be today?", { turnIndex: 1 } as never), /^Reminder: Stretch your legs\.\n\nIt will be 12°/);
 });
 
 await provesAsync({ ...C, id: 'v6864.g4.brief_never_writes_unnamed_carried_event', evidence: ['production-behavior'], sourceRef: 'brief.ts buildMorningBrief carried events + carriedName' }, async () => {

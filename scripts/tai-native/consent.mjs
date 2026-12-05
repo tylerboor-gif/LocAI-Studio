@@ -62,6 +62,8 @@ export const CONSENT_CAPABILITIES = Object.freeze({
   'save-folder':     { kind: 'standing', label: 'Save Markdown files TIA writes into the folder you chose', how: 'Only .md files, only in that folder, never over an existing file', needsScopes: true },
   // v6.8.6.4 Gate 7: the first readers. Read only: nothing is ever created, changed, moved, marked or deleted.
   'reminders-read':  { kind: 'standing', label: 'Read your reminders', how: 'All lists unless you leave some out; read only', excludes: true },
+  // v6.8.8.6 session 2 (Gate B3): one reminder Ty confirmed on a review card, bound to its exact title, list and due time.
+  'reminders-create': { kind: 'per-use', label: 'Make one reminder you confirmed', how: 'Only after you confirm its review card' },
   // v6.8.6.6 Gate 4a: contacts, read only, by stable identifier.
   'contacts-read':   { kind: 'standing', label: 'Read your contacts when you ask about someone', how: 'Names, numbers, emails and birthdays; read only, never changed' },
   'mail-read':       { kind: 'standing', label: 'Read your Mail', how: 'Only the accounts you switch on (iCloud first); read only, through the Mail app on this Mac', needsAccounts: true },
@@ -78,6 +80,8 @@ export const CONSENT_CAPABILITIES = Object.freeze({
 const hash = (v) => createHash('sha256').update(typeof v === 'string' ? v : JSON.stringify(v)).digest('hex').slice(0, 16);
 /** The exact fields a calendar-create grant is bound to. */
 export const calendarBinding = (a) => hash({ title: String(a?.title ?? ''), start: String(a?.start ?? ''), end: String(a?.end ?? ''), notes: String(a?.notes ?? '') });
+/** The exact fields a reminders-create grant is bound to (v6.8.8.6 B3). */
+export const reminderBinding = (a) => hash({ title: String(a?.title ?? ''), listId: String(a?.listId ?? ''), due: String(a?.due ?? ''), allDay: a?.allDay === true });
 /** v6.8.7.1 Gate 5: an Interact approval binds one browser task to one https origin (loopback http only for fixtures). */
 export function browserInteractBinding(b) {
   const taskId = String(b?.taskId ?? ''), origin = String(b?.origin ?? '');
@@ -157,7 +161,7 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
     // Gate S R1: createdStatus reads only events LocAI Senses itself created (existence and times), for the undo and the
     // cleanup check; no consent beyond macOS's permission, and no other event is read.
     // v6.8.6.4 Gate 7: lists/accounts describe what exists (names of lists, kinds of accounts), never items or messages.
-    case 'reminders': return op === 'requestAccess' || op === 'lists' ? null : op === 'read' ? 'reminders-read' : { refuse: `reminders has no governed operation ${op}.` };
+    case 'reminders': return op === 'requestAccess' || op === 'lists' || op === 'createdStatus' ? null : op === 'read' ? 'reminders-read' : op === 'create' ? 'reminders-create' : { refuse: `reminders has no governed operation ${op}.` };
     case 'contacts': return op === 'requestAccess' ? null : op === 'search' || op === 'contact' ? 'contacts-read' : { refuse: `contacts has no governed operation ${op}.` };
     case 'mail': return op === 'accounts' ? null : op === 'list' || op === 'message' ? 'mail-read' : { refuse: `mail has no governed operation ${op}.` };
     case 'calendar': return op === 'requestAccess' ? null : op === 'upcoming' ? 'calendar-read' : op === 'create' ? 'calendar-create' : op === 'deleteCreated' ? 'calendar-delete' : op === 'createdStatus' ? null : { refuse: `calendar has no governed operation ${op}.` };
@@ -299,13 +303,14 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
       const purposes = CONSENT_CAPABILITIES[cap].purposes;
       if (purposes && !purposes.includes(purpose)) return { error: `${CONSENT_CAPABILITIES[cap].label}: purpose must be ${purposes.join(' or ')}.` };
       if (cap === 'calendar-create' && !bind) return { error: 'A calendar event is created only from a confirmed preview.' };
+      if (cap === 'reminders-create' && (!bind || typeof bind.title !== 'string')) return { error: 'A reminder is made only from a confirmed review card.' };
       if (cap === 'calendar-delete' && typeof bind?.eventId !== 'string') return { error: 'An event is deleted only when you confirm that one event.' };
       if (cap === 'hands-native-action' && !handsExecutionBinding(bind)) return { error: 'A native action needs an exact task, lease, observation and control binding.' };
       if (cap === 'hands-inspect' && !handsInspectionBinding(bind)) return { error: 'Choose one window and task revision before approving its inspection.' };
       if (cap === 'browser-interact' && !browserInteractBinding(bind)) return { error: 'An Interact approval is for one task and one https site.' };
       const ref = `consent-${cap}-${randomBytes(9).toString('hex')}`;
       const expiresAt = now() + (CONSENT_CAPABILITIES[cap].perTask ? TASK_TTL_MS : PER_USE_TTL_MS);
-      grants.set(ref, { capability: cap, purpose, ...(cap === 'browser-interact' ? { taskId: String(bind.taskId) } : {}), binding: cap === 'browser-interact' ? browserInteractBinding(bind) : cap === 'hands-native-action' ? handsExecutionBinding(bind) : cap === 'hands-inspect' ? handsInspectionBinding(bind) : cap === 'calendar-create' ? calendarBinding(bind) : cap === 'calendar-delete' ? hash({ eventId: String(bind.eventId) }) : null, expiresAt });
+      grants.set(ref, { capability: cap, purpose, ...(cap === 'browser-interact' ? { taskId: String(bind.taskId) } : {}), binding: cap === 'browser-interact' ? browserInteractBinding(bind) : cap === 'hands-native-action' ? handsExecutionBinding(bind) : cap === 'hands-inspect' ? handsInspectionBinding(bind) : cap === 'calendar-create' ? calendarBinding(bind) : cap === 'reminders-create' ? reminderBinding(bind) : cap === 'calendar-delete' ? hash({ eventId: String(bind.eventId) }) : null, expiresAt });
       log({ action: 'grant', capability: cap, consentRef: ref, ...(purpose ? { purpose } : {}) });
       return { ok: true, consentRef: ref, expiresAt };
     },
@@ -347,6 +352,7 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
       if (need === 'browser-interact' && g.binding !== browserInteractBinding({ taskId: args?.taskId, origin: args?.expectedOrigin })) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'That step is on another task or site than the one you approved. Nothing was done.' }; }
       if (need === 'browser-interact') return { ok: true, args, capability: need, consume: () => { log({ action: 'use', capability: need, op, consentRef }); } };   // one approval covers the task
       if (need === 'calendar-delete' && g.binding !== hash({ eventId: String(args?.eventId ?? '') })) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'That is not the event you confirmed; nothing was deleted.' }; }
+      if (need === 'reminders-create' && g.binding !== reminderBinding(args)) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'The reminder differs from the card you confirmed; nothing was made.' }; }
       if (need === 'calendar-create' && g.binding !== calendarBinding(args)) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'The event differs from the preview you confirmed; nothing was created.' }; }
       // The purpose comes from the grant, never from the caller: a call cannot claim to be the owner's smoke.
       const out = need === 'camera-smoke' || need === 'camera-look' || need === 'desk-lab' || need === 'hands-native-action' ? { ...args, purpose: g.purpose } : args;

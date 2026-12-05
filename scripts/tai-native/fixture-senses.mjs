@@ -276,15 +276,40 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       { title: 'Renew the domain', listId: 'list-home', list: 'Home', due: iso(t0 + 17 * 3600000), allDay: false, priority: 0 },
       { title: 'Buy strings', listId: 'list-home', list: 'Home', due: iso(t0), allDay: true, priority: 0 },
       { title: 'Book the Chicago hotel', listId: 'list-travel', list: 'Travel', due: iso(t0 + 9 * dayMs), allDay: true, priority: 0 },
-      { title: 'Back up the NAS', listId: 'list-home', list: 'Home', priority: 0 }]; };
+      { title: 'Back up the NAS', listId: 'list-home', list: 'Home', priority: 0 },
+      ...[...remindersMade.values()].filter(r => !r.completed).map(({ reminderId: _id, completed: _c, ...r }) => ({ ...r, priority: 0 }))]; };
+  // v6.8.8.6 session 2 (Gate B3): `create` and `createdStatus`, as RemindersModule.swift. A made reminder joins later reads.
+  // behave: reminders-create-fails (the save throws), reminders-readback-missing (the read-back does not find it).
+  const remindersMade = new Map();
+  const REMINDER_LISTS = [['list-studio', 'Studio'], ['list-home', 'Home'], ['list-travel', 'Travel']];
+  let reminderSeq = 0;
   const reminders = {
-    manifest: () => ({ id: 'reminders', version: '1', operations: ['requestAccess', 'lists', 'read'], readiness: 'ready', readinessReason: '', permission: { reminders: remindersPermission }, osGating: { minimum: '26.0' }, writes: 'none', fixture: true }),
+    manifest: () => ({ id: 'reminders', version: '2', operations: ['requestAccess', 'lists', 'read', 'create', 'createdStatus'], readiness: 'ready', readinessReason: '', permission: { reminders: remindersPermission }, osGating: { minimum: '26.0' }, writes: 'create-only-after-review', fixture: true }),
+    made: () => [...remindersMade.values()],
     invoke(call) {
       if (call.op === 'requestAccess') { if (remindersPermission === 'not-requested') remindersPermission = 'granted'; return call.finish({ permission: remindersPermission, fixture: true }); }
-      if (call.op !== 'lists' && call.op !== 'read') return call.fail('unsupported', `reminders has no operation ${call.op}. It reads only.`, 'invalid');
+      if (!['lists', 'read', 'create', 'createdStatus'].includes(call.op)) return call.fail('unsupported', `reminders has no operation ${call.op}. It reads, and makes one reminder you confirmed.`, 'invalid');
       if (remindersPermission !== 'granted') return call.fail('permission', `Reminders access is ${remindersPermission} for LocAI Senses.`, 'denied');
+      if (call.op === 'create') {
+        if (typeof call.args.consentRef !== 'string') return call.fail('consent', 'Making a reminder needs your confirmation.', 'refused');
+        const title = String(call.args.title ?? '').trim();
+        if (!title || title.length > 200) return call.fail('invalid', 'A reminder needs a title of up to 200 characters.', 'invalid');
+        const listId = String(call.args.listId ?? '') || 'list-home', list = REMINDER_LISTS.find(([id]) => id === listId);
+        if (!list) return call.fail('invalid', 'That Reminders list was not found.', 'invalid');
+        const due = call.args.due ? Date.parse(call.args.due) : null;
+        if (call.args.due && !Number.isFinite(due)) return call.fail('invalid', 'The due time is not an ISO date.', 'invalid');
+        if (behave.has('reminders-create-fails')) return call.fail('save-failed', 'The reminder could not be saved: fixture failure', 'error');
+        const allDay = call.args.allDay === true;
+        const row = { reminderId: `fixture-reminder-${++reminderSeq}`, title, list: list[1], listId, completed: false, allDay, ...(due != null ? { due: iso(allDay ? new Date(due).setHours(0, 0, 0, 0) : Math.floor(due / 60000) * 60000) } : {}) };
+        remindersMade.set(row.reminderId, row);
+        return call.finish({ ...row, created: true, fixture: true });
+      }
+      if (call.op === 'createdStatus') {
+        const asked = (Array.isArray(call.args.reminderIds) ? call.args.reminderIds : []).slice(0, 20).map(String);
+        return call.finish({ items: asked.map(id => { const r = remindersMade.get(id); if (!r) return { reminderId: id, ours: false }; return behave.has('reminders-readback-missing') ? { reminderId: id, ours: true, exists: false } : { ...r, ours: true, exists: true }; }), fixture: true });
+      }
       const all = reminderItems(), t0 = startOfToday(), n = now();
-      if (call.op === 'lists') { const lists = [['list-studio', 'Studio'], ['list-home', 'Home'], ['list-travel', 'Travel']].map(([id, name]) => ({ id, name, open: all.filter(r => r.listId === id).length })); return call.finish({ lists, fixture: true }); }
+      if (call.op === 'lists') { const lists = REMINDER_LISTS.map(([id, name]) => ({ id, name, open: all.filter(r => r.listId === id).length })); return call.finish({ lists, fixture: true }); }
       const excluded = new Set(Array.isArray(call.args.excludeLists) ? call.args.excludeLists : []);
       const scope = ['all', 'overdue', 'today'].includes(call.args.scope) ? call.args.scope : 'all', limit = Math.max(1, Math.min(Number(call.args.limit) || 30, 100));
       const open = all.filter(r => !excluded.has(r.listId)).map(r => { const d = r.due ? Date.parse(r.due) : null;
@@ -727,10 +752,28 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
   // Allow, or it is off in System Settings), notify-post-fails (macOS refused the request). Otherwise: asked once, allowed,
   // posted. Nothing is shown on Linux; the probe asks Ty whether a banner appeared.
   let notifyPermission = behave.has('notify-denied') ? 'denied' : 'not-determined';
+  // v6.8.8.6 session 2 (Gate B2): `show` {id, body, at?} and `cancel` {id}, as NotifyModule.swift. `notifyShown` keeps what
+  // the twin was asked to show (ids, times and lines; tests read it through the broker's fixture hooks).
+  const notifyShown = new Map();
+  const tiaId = (raw) => (typeof raw === 'string' && raw.length > 0 && raw.length <= 120 && /^[A-Za-z0-9.:_-]+$/.test(raw) ? `locai-tia-${raw}` : null);
   const notify = {
-    manifest: () => ({ id: 'notify', version: '1', operations: ['status', 'post'], readiness: 'ready', readinessReason: '', permission: {}, osGating: { minimum: '26.0' }, writes: 'none', probeOnly: true, fixture: true }),
+    manifest: () => ({ id: 'notify', version: '2', operations: ['status', 'post', 'show', 'cancel'], readiness: 'ready', readinessReason: '', permission: { notifications: notifyPermission }, osGating: { minimum: '26.0' }, writes: 'notifications', probeOnly: false, fixture: true }),
+    shown: () => [...notifyShown.values()],
     invoke(call) {
       if (call.op === 'status') return call.finish({ permission: notifyPermission, fixture: true });
+      if (call.op === 'show') {
+        const id = tiaId(call.args.id), body = String(call.args.body ?? '').slice(0, 200).trim();
+        if (!id) return call.fail('invalid', 'A notification needs an id.', 'invalid');
+        if (!body) return call.fail('invalid', 'A notification needs a line to show.', 'invalid');
+        const at = call.args.at != null ? Date.parse(call.args.at) : null;
+        if (call.args.at != null && !Number.isFinite(at)) return call.fail('invalid', 'The time is not an ISO date.', 'invalid');
+        if (notifyPermission === 'not-determined') notifyPermission = 'granted';
+        if (notifyPermission !== 'granted') return call.finish({ shown: false, scheduled: false, permission: notifyPermission, fixture: true });
+        const later = at != null && at - now() > 1000;
+        notifyShown.set(id, { id, title: 'TIA', body, at: later ? new Date(at).toISOString() : null });
+        return call.finish({ shown: !later, scheduled: later, permission: notifyPermission, id, fixture: true });
+      }
+      if (call.op === 'cancel') { const id = tiaId(call.args.id); if (!id) return call.fail('invalid', 'Which notification? It needs an id.', 'invalid'); notifyShown.delete(id); return call.finish({ cancelled: true, id, fixture: true }); }
       if (call.op !== 'post') return call.fail('unsupported', `notify has no operation ${call.op}.`, 'invalid');
       const before = notifyPermission;
       if (before === 'not-determined') notifyPermission = 'granted';

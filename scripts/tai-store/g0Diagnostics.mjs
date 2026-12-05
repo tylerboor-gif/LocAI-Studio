@@ -195,6 +195,36 @@ export function cutoffs({ turns = [], now = Date.now(), days: n = 7 } = {}) {
   return out;
 }
 
+/* ── v6.8.8.6 session 2 (Gate B6): probe stage recall-0 ─────────────────────────────────────────────────────────────────
+   The week's recall, from the stored turn records (route.memory and the named waits). Counts only, a dry read:
+   · recallAsked: turns that asked memory (route.memory present, or a `memory-recall` wait);
+   · gaveUp: recall gave up at the turn's wait (route.memory.gaveUpAfterMs, or a `memory-recall-gave-up` wait);
+   · embeddingSlow: the store answered by keyword because the query embedding passed QUERY_EMBED_WAIT_MS;
+   · helperUnloaded: the language helper (LocAI Senses' embedder) did not answer at all. NOT stored before this build (it was
+     only logged): records from before it read 0 here. `helperUnloadedStored` says the launcher stores it now;
+   · wordGateEmpty: the word gate found no content word (route.memory.reason 'no content words'); tagger failures apart.
+   Pure. */
+export function recallWeek({ turns = [], now = Date.now(), days: n = 7 } = {}) {
+  const week = turns.filter((r) => (r?.at ?? 0) >= now - n * DAY);
+  const waits = (r) => (Array.isArray(r?.waits) ? r.waits.map((w) => w?.name) : []);
+  const asked = week.filter((r) => (r?.route?.memory && typeof r.route.memory === 'object') || waits(r).includes('memory-recall'));
+  const mem = (r) => (r?.route?.memory && typeof r.route.memory === 'object' ? r.route.memory : {});
+  const gave = asked.filter((r) => Number.isFinite(mem(r).gaveUpAfterMs) || waits(r).includes('memory-recall-gave-up'));
+  return {
+    turns: week.length, recallAsked: asked.length,
+    recalledSome: asked.filter((r) => (mem(r).recalled ?? 0) > 0).length,
+    recalledNone: asked.filter((r) => mem(r).recalled === 0).length,
+    gaveUp: gave.length, gaveUpMedianMs: median(gave.map((r) => mem(r).gaveUpAfterMs)),
+    embeddingSlow: asked.filter((r) => mem(r).fallback === 'query-embedding-slow').length,
+    helperUnloaded: asked.filter((r) => mem(r).fallback === 'embedder-unavailable').length, helperUnloadedStored: true,
+    wordGateEmpty: asked.filter((r) => mem(r).reason === 'no content words').length,
+    gateTagger: asked.filter((r) => mem(r).gate === 'tagger').length, gateWords: asked.filter((r) => mem(r).gate === 'words').length,
+    taggerTimeout: asked.filter((r) => mem(r).tagFailed === 'timeout').length, taggerError: asked.filter((r) => mem(r).tagFailed === 'error').length,
+    byEmbedding: asked.filter((r) => mem(r).basis === 'embedding').length, byKeyword: asked.filter((r) => mem(r).basis === 'keyword').length,
+    recallMsMedian: median(asked.map((r) => mem(r).ms)), recallMsP75: q(asked.map((r) => mem(r).ms), 0.75),
+  };
+}
+
 /* ── v6.8.8.3 Gate E1: probe stage memory-1 ──────────────────────────────────────────────────────────────────────────
    The noticer's stored decisions (memory.mjs notice_sessions): for the last sessions, how many of Ty's turns there were,
    how many were shown to the model and why the rest were not, what the model proposed, what was kept and why the rest
