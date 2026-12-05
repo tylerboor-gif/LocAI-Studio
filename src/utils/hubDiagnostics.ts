@@ -7,10 +7,12 @@ import {economicSnapshot} from './durableBudget';
 // is the only writer, and it only appends evidence (events + recovery log);
 // it never "heals" ambiguous state.
 
+import { checkedStatement } from './hubCandidate';
 import { getJobs, patchJob, emitHubEvent, jobReviewRecords as jobArtifactRecords, isJobBusy, planApprovalBlockers, effectiveFailover, type HubJob } from './hub';
 import { hubExecutionContract, taskNeedsExecution, resolveExecutionEnvironment } from './executionEnvironment';
 import { registryKeyFor } from './providerNames';
 import { peekJobFiles } from './jobFiles';
+import { peekLedger } from './buildLedger';
 import { peekArtifactSnapshot } from './artifactSnapshots';
 import {
   artifactReviewReadiness, declaredProducers, isRepairHelper, repairRootOf, reviewPolicyOf, taskIsSettled,
@@ -166,6 +168,8 @@ export function exportHubDiagnostics(jobId: string, opts: { includeContent?: boo
     job: {
       id: job.id, name: job.name, preset: job.presetName, status: job.status, workspaceKind: job.workspaceKind,
       reviewPolicy: reviewPolicyOf(job.settings),
+      /* v6.8.8.5 session 4 (Gate T): who checked the change, the same statement as the Job tab, header and draft. */
+      ...(job.codeJob ? { checkedBy: checkedStatement(job) } : {}),
       settings: { ...job.settings, failover:effectiveFailover(job.settings), namedSources: job.settings.namedSources?.length, filesInScope: job.settings.filesInScope?.length },
       consentAt: job.consentAt, planRevision: job.planRevision, approvedRevision: job.approvedRevision, planStale: job.planStale,
       approvalBlockers: planApprovalBlockers(job),
@@ -173,6 +177,19 @@ export function exportHubDiagnostics(jobId: string, opts: { includeContent?: boo
       recoveryPolicy:effectiveFailover(job.settings),
       startedAt: job.startedAt, finishedAt: job.finishedAt, finalReview: job.finalReview,
       spend: { ...economicSnapshot({id:`hub:${job.id}:job`,ceilingUsd:job.settings.jobCeilingUsd,committedUsd:job.totalUsd}), byRole: job.spendByRole, estimate: job.estimate },
+      /* v6.8.8.5 session 5 (X3): the estimate at Go, and the job's build record (CI runs and their checks, the draft pull
+         request, a moved target), so an export can rebuild the job's Lessons Learned entry. A check's detail (scrubbed test
+         lines) only with content. */
+      goEstimate: job.goEstimate,
+      ...(job.carriedFrom ? { carriedFrom: job.carriedFrom } : {}), ...(job.carriedTo ? { carriedTo: job.carriedTo } : {}),
+      build: job.build ? {
+        ticket: job.build.ticket ? { number: job.build.ticket.number } : undefined, integrates: job.build.integrates,
+        base: job.build.base ? { branch: job.build.base.branch, head: job.build.base.head } : undefined,
+        receipts: job.build.receipts.map(r => ({ gate: r.gate, at: r.at, passed: r.passed, sha: r.sha, checksPassed: r.checksPassed, checksFailed: r.checksFailed, changed: r.changed,
+          ci: r.ci ? { state: r.ci.state, runId: r.ci.runId, url: r.ci.url, notRun: r.ci.notRun, failed: r.ci.failed, evidence: r.ci.evidence, evidenceCode: r.ci.evidenceCode, required: r.ci.required,
+            checks: r.ci.checks?.map(c => ({ id: c.id, result: c.result, code: c.code, files: c.files, passed: c.passed, deferred: c.deferred, ...(opts.includeContent && c.detail ? { detail: c.detail } : {}) })) } : undefined })),
+        pr: job.build.pr ? { at: job.build.pr.at, number: job.build.pr.number, url: job.build.pr.url, draft: job.build.pr.draft, target: job.build.pr.target, branch: job.build.pr.branch, sha: job.build.pr.sha, targetMoved: job.build.pr.targetMoved, mergeable: job.build.pr.mergeable, state: job.build.pr.state } : undefined,
+      } : undefined,
       acceptance:job.acceptanceContract?{
         approvedAt:job.acceptanceContract.approvedAt,approvedRevision:job.acceptanceContract.approvedRevision,generatedBy:job.acceptanceContract.generatedBy,scriptProvenance:job.acceptanceContract.scriptProvenance,
         criteria:job.acceptanceContract.criteria.map(c=>opts.includeContent?c:{id:c.id,evidenceKind:c.evidenceKind,mechanism:c.mechanism,required:c.required,requiresOwnerJudgment:!!c.machineUnavailable||c.mechanism==='owner',ownerAcknowledged:c.ownerAcknowledged}),
@@ -216,6 +233,15 @@ export function exportHubDiagnostics(jobId: string, opts: { includeContent?: boo
       inputArtifactIds: t.inputArtifactIds, reviewedArtifactIds: t.reviewedArtifactIds,
       repairOrigin: t.repairOrigin, ownerRevisionRequest: t.ownerRevisionRequest, repairOfTaskId: t.repairOfTaskId, repairRootTaskId: t.repairRootTaskId, repairGeneration: t.repairGeneration,
       toolLog: t.toolLog?.map(x => ({ at: x.at, name: x.name, ok: x.ok })), observedWork: t.observedWork,
+      /* v6.8.8.5 session 2 (Gate R, R4): per turn, the tools offered and used; Gate A's writer turns (tools, grant, staged
+         commit, changed files), which were recorded and never exported. Names and counts only. */
+      turnTools: t.turnTools, writerTurns: t.writerTurns,
+      /* v6.8.8.5 session 4 (Gate 0): where a continuing task stands. Cause: job_mx7mlc44_6mv6's export held turns 4 to 8's
+         reports nowhere (only a prompt cut at 24,000 characters), so why it never finished could only be inferred. The safe
+         export says counts and sizes; the full one adds each turn's report. */
+      turns: t.turnCarry ? { taken: t.turnCarry.turns, why: t.turnCarry.why, calls: t.turnCarry.calls.length, edited: t.turnCarry.edited, idle: t.turnCarry.idle, reportChars: t.turnCarry.notes.map(n => n.length), ...(opts.includeContent ? { reports: t.turnCarry.notes } : {}) } : undefined,
+      holdpoint: t.holdpoint ? { kind: t.holdpoint.kind, at: t.holdpoint.at, ...(opts.includeContent ? { reason: t.holdpoint.reason } : {}) } : undefined,
+      handedFrom: t.handedFrom, acceptedAsWritten: t.acceptedAsWritten, laterNotes: opts.includeContent ? t.laterNotes : t.laterNotes?.length,
       revisionRequest: t.revisionRequest,
       executionAuthority: (()=>{const role=job.roles.find(r=>r.id===t.roleId);if(!role||!taskNeedsExecution(job,t))return undefined;const c=hubExecutionContract(job,role,t);return {...c.authority,requirements:c.requirements,environment:resolveExecutionEnvironment(registryKeyFor(role.provider),role.model,'hub',c.requirements,c.config?.environmentId,c.config?.allowance?.network).environment?.id};})(),
       // v6.7 §15.5 — the scrubbed hidden-verification outcome: runner boundary, self-test outcome, and each capability's host-receipt truth. Safe by construction.
@@ -239,11 +265,24 @@ export function exportHubDiagnostics(jobId: string, opts: { includeContent?: boo
        authority: Project store for project-output jobs, Standalone Job Files
        for Standalone jobs, plus immutable artifact snapshots. Bodies only in a
        full export. */
-    fileAuthority: project && job.settings.output === 'project' ? 'project-file-store' : 'standalone-job-files',
+    /* v6.8.8.5 session 3. Cause (Ty, 12-03, job_mx7mlc44_6mv6): a job whose writers edit a contained copy of a
+       repository was exported as "standalone-job-files", so its export said nothing true about where its files were or
+       why a resume was refused. A contained job says so, lists its changed files from the copy's change record, and
+       carries the continuity evidence the resume check reads (each task's changed files and fingerprint, the job's). */
+    fileAuthority: job.codeJob ? 'contained-workspace' : project && job.settings.output === 'project' ? 'project-file-store' : 'standalone-job-files',
+    ...(job.codeJob ? { continuity: (() => {
+      const l = peekLedger(job.id);
+      return {
+        changeFingerprint: job.codeJob.change?.diffHash ?? null, changedFiles: job.codeJob.change?.files ?? [],
+        stagedBaseFingerprint: job.codeJob.staged?.baseFingerprint ?? null, ledgerLoaded: !!l, jobLedgerFingerprint: l?.workspaceFingerprint ?? null,
+        tasks: l ? Object.values(l.tasks).map(t => ({ taskId: t.taskId, state: t.state, lease: t.lease.state, filesChanged: t.filesChanged, workspaceFingerprint: t.workspaceFingerprint ?? null })) : [],
+      };
+    })() } : {}),
     files: produced.map(name => {
       const pf = project?.files.find(x => x.name === name);
       const jf = peekJobFiles(job.id)?.find(x => x.name === name && x.role !== 'input');
       const snap = records.some(r => r.files.includes(name) && peekArtifactSnapshot(r.id, r.revision)?.some(x => x.name === name));
+      if (job.codeJob) return { name, exists: !!job.codeJob.change?.files.includes(name), authority: 'contained-workspace' };
       const standalone = !(project && job.settings.output === 'project');
       const authority = standalone ? (jf ? 'standalone-job-files' : peekJobFiles(job.id) ? 'missing' : 'unknown-job-files-not-loaded') : (pf ? 'project-file-store' : 'missing');
       return { name, exists: standalone ? !!jf : !!pf, authority, bytes: standalone ? jf?.bytes : pf?.bytes, immutableSnapshot: snap, ...(opts.includeContent && !standalone && pf ? { text: pf.text } : {}) };

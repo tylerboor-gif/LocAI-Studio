@@ -1,7 +1,9 @@
 // ── analyst/runs.ts (v6.8.8 Gate A, item 2) — a packet run's progress, for the New models card (light: no web, no model) ──
 import type { PacketResult } from './packet';
 
-export interface PacketRun { key: string; state: 'running' | 'done' | 'web-off' | 'failed' | 'stopped'; step: string; done: number; total: number; at: number; text?: string; result?: PacketResult }
+export interface PacketRun { key: string; state: 'running' | 'done' | 'web-off' | 'failed' | 'stopped'; step: string; done: number; total: number; at: number; text?: string; result?: PacketResult;
+  /** v6.8.8.5 session 3 (Gate C1): what TIA is searching for now, or the pages she is reading now */
+  searching?: string; reading?: string[] }
 const runs = new Map<string, PacketRun>();
 const listeners = new Set<() => void>();
 let revision = 0;

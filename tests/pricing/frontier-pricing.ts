@@ -28,7 +28,10 @@ proves({ claim: 'pricing.grok_4_7', id: 'v6666.e.grok_boundary', evidence: 'prod
   near(calculateChatCost('grok-4.7', 300_000, 1_000_000, 100_000), (200_000 * 4 + 100_000 * 1 + 1_000_000 * 12) / 1e6);
   assert.equal(exactContractFor('xai', 'grok-4.7')!.outputLimit.kind, 'unlimited', 'no text output limit, represented explicitly');
   refused(exactRates('xai', 'grok-4.7', 1000, { fast: true }), /unsupported/);
-  refused(exactRates('xai', 'grok-4.7', 1000, { batch: true }), /Batch is unknown/);
+  /* v6.8.8.5 session 4 Gate P: xAI's page (read 2026-12-04) publishes a 20% Batch discount on input and output (was "Batch is unknown"):
+     priced 1.6 / 4.8, cached input not covered by the discount. Fast + Batch is still refused. */
+  const grokBatch = R(exactRates('xai', 'grok-4.7', 1000, { batch: true }));
+  near(grokBatch.input, 1.6); near(grokBatch.output, 4.8); assert.equal(grokBatch.mode, 'batch');
   refused(exactRates('xai', 'grok-4.7', 1000, { fast: true, batch: true }), /does not infer/);
 });
 
@@ -60,7 +63,7 @@ proves({ claim: 'pricing.opus_5_5', id: 'v6666.e.opus_modes', evidence: 'product
   assert.deepEqual([fast.cachedInput, fast.cacheWrite, fast.cacheWrite1h], [0.4, 10, 16], 'prompt-cache modifiers STACK on the fast input rate');
   const batch = R(exactRates('anthropic', 'claude-opus-5-5', 1000, { batch: true }));
   assert.deepEqual([batch.input, batch.output, batch.cachedInput, batch.cacheWrite], [2, 10, undefined, undefined], 'Batch halves input/output; batch cache rates are not published, so Unknown');
-  refused(exactRates('anthropic', 'claude-opus-5-5', 1000, { fast: true, batch: true }), /not documented/);
+  refused(exactRates('anthropic', 'claude-opus-5-5', 1000, { fast: true, batch: true }), /Fast Mode \+ Batch is unsupported/); // Gate P: Anthropic's fast-mode page says Fast Mode is not available with Batch (was not documented)
   near(claudeCost('claude-opus-5-5', 1_000_000, 1_000_000).cost, 24);
   near(claudeCost('claude-opus-5-5', 1_000_000, 1_000_000, { speed: 'fast' }).cost, 48);
   near(claudeCost('claude-opus-5-5', 1_000_000, 0, { cacheRead: 500_000, cacheCreation: 100_000, speed: 'fast' }).cost, (400_000 * 8 + 500_000 * 0.4 + 100_000 * 10) / 1e6);

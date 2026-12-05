@@ -89,7 +89,7 @@ export function createNativeSupervisor({
 
   const appState = (name) => {
     if (!APP_NAMES.includes(name)) throw new NativeError('unknown-app', `No native app named ${name}.`);
-    if (!apps.has(name)) apps.set(name, { name, state: 'stopped', pid: null, conn: null, manifest: null, hello: null, restarts: [], backoffMs: backoff.initialMs, lastError: null, lastPongAt: null, lastPingAt: null, readySince: null, token: null, tokenFile: null, waiters: [], intentional: false, restartTimer: null, heartbeat: null, launchedAt: null, rttMs: null, exits: [], heartbeatKilled: false, childExit: null });
+    if (!apps.has(name)) apps.set(name, { name, state: 'stopped', pid: null, conn: null, manifest: null, hello: null, restarts: [], backoffMs: backoff.initialMs, lastError: null, lastPongAt: null, lastPingAt: null, readySince: null, token: null, tokenFile: null, waiters: [], intentional: false, launchingPid: null, restartTimer: null, heartbeat: null, launchedAt: null, rttMs: null, exits: [], heartbeatKilled: false, childExit: null });
     return apps.get(name);
   };
   const notify = (s) => { for (const fn of [...stateListeners]) { try { fn(publicState(s)); } catch { /* listener */ } } };
@@ -137,7 +137,7 @@ export function createNativeSupervisor({
         clearTimeout(helloTimer);
         owner = s;
         if (s.conn && s.conn !== sock) s.conn.destroy();
-        s.conn = sock; s.token = null; s.pid = Number.isInteger(f.pid) ? f.pid : null;
+        s.conn = sock; s.token = null; s.pid = Number.isInteger(f.pid) ? f.pid : null; s.launchingPid = null;
         s.hello = { build: f.build ?? null, os: f.os ?? null };
         try { if (s.tokenFile) rmSync(s.tokenFile, { force: true }); } catch { /* gone */ }
         s.lastPongAt = now();
@@ -274,7 +274,7 @@ export function createNativeSupervisor({
       settle(s, new NativeError('launch-timeout', reason)); scheduleRestart(s, reason);
     }, helloTimeoutMs);
     ready.then(() => clearTimeout(helloTimer), () => clearTimeout(helloTimer));
-    try { await (launchImpl ?? defaultLaunch)(s.name, { socket, tokenFile: s.tokenFile }); }
+    try { const launched = await (launchImpl ?? defaultLaunch)(s.name, { socket, tokenFile: s.tokenFile }); if (launchSeq === attempt) s.launchingPid = launched?.childPid ?? null; }
     catch (e) {
       clearTimeout(helloTimer);
       const err = e instanceof NativeError ? e : new NativeError('launch-failed', e.message);
@@ -345,7 +345,20 @@ export function createNativeSupervisor({
   async function stop(name) {
     const s = appState(name);
     clearTimeout(s.restartTimer);
-    if (!s.conn) { setState(s, 'stopped'); return publicState(s); }
+    /* v6.8.8.5 session 3 (Gate U). Cause (the flaky tests/mounted-ui/v6862-capability-surfaces.tsx, about 1 run in 8):
+       an app stopped while it was still starting has no connection yet, so stop() only marked it stopped; its process
+       lived on, connected a moment later with a valid token, and the launcher's shutdown then waited for that connection
+       for ever. Now a stop while starting ends the start: the launch token is withdrawn (a later hello is refused), the
+       process LocAI started is ended, and anyone waiting for the app is told it was stopped. */
+    if (!s.conn) {
+      if (s.state === 'launching' || s.state === 'restarting') {
+        s.intentional = true; s.token = null;
+        try { if (s.tokenFile) rmSync(s.tokenFile, { force: true }); } catch { /* gone */ }
+        if (s.launchingPid) { try { process.kill(s.launchingPid, 'SIGTERM'); } catch { /* gone */ } }
+        settle(s, new NativeError('stopped', `LocAI ${s.name} was stopped while it was starting.`));
+      }
+      s.launchingPid = null; setState(s, 'stopped'); return publicState(s);
+    }
     s.intentional = true;
     const conn = s.conn;
     const closed = new Promise((r) => { const t = setTimeout(() => r(false), 3000); conn.once('close', () => { clearTimeout(t); r(true); }); });

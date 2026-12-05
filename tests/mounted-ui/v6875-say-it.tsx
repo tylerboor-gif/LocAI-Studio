@@ -109,7 +109,8 @@ await provesAsync({ claim: 'v6875.say_it.decide_in_place', id: 'v6875.gate4.deci
     assert.ok(choices, 'the choices open on the sticky row');
     assert.match(choices.querySelector('[data-decision="repair"]')!.textContent!, /^Repair again · est \$\d/);
     assert.equal(choices.querySelector('[data-decision="accept-anyway"]')!.textContent, 'Accept anyway');
-    assert.match(choices.textContent!, /5 of 8 checks failed after 1 repair/);
+    /* v6.8.8.5 session 3 (Gate U): the row is buttons only; the sentence is in the "Needs you" pill's popover. */
+    assert.match(m.host.querySelector('[data-job-sticky-header] [data-need-popover] [data-need-sentence]')!.textContent!, /5 of 8 checks failed after 1 repair/);
     const card = m.host.querySelector('[data-decision-card]')!;
     assert.deepEqual([...card.querySelectorAll('[data-decision]')].map(b => b.getAttribute('data-decision')).slice(0, 2), ['repair', 'accept-anyway'], 'the thread\'s card keeps the same choices');
     assert.doesNotMatch(m.host.textContent!, /Accept despite warning/, 'it left the artifact header');

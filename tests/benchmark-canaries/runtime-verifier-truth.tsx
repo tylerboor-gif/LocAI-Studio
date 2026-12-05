@@ -8,7 +8,7 @@ import {
   verifyRuntimeBridge, runtimeEvidenceSummary, setRuntimeSandboxRunner, currentRunnerKind, evidenceBoundaryLabel, satisfiesProductionBrowserClaim, safeDiagnostic,
 } from '../../src/utils/runtimeContract';
 import { __resetRuntimeHostForTests } from '../../src/utils/artifactRuntimeHost';
-import { BUILT_IN_JOB_PRESETS, BUILT_IN_ROLE_PRESETS, roleFromPreset, ensureJobsLoaded, setJobs, newJob, approvePlanRevision, type HubTask } from '../../src/utils/hub';
+import { BUILT_IN_ROLE_PRESETS, roleFromPreset, ensureJobsLoaded, setJobs, newJob, approvePlanRevision, type HubTask } from '../../src/utils/hub';
 import { requestScopedRepair } from '../../src/utils/hubRepair';
 import { exportHubDiagnostics, diagnoseHubState } from '../../src/utils/hubDiagnostics';
 import { ensureProjectsLoaded, setProjects } from '../../src/utils/projectStore';
@@ -120,9 +120,8 @@ await provesAsync({ claim: ['runtime.verify.emulated_dom_label', 'selfbuild.runt
   assert.equal(satisfiesProductionBrowserClaim('iframe-browser'), true);
 });
 
-proves({ claim: ['hub.selfbuild.uiux_crew', 'selfbuild.crew_composition'], id: 'v67.h.selfbuild_crew_includes_uiux', evidence: 'production-behavior', sourceRef: 'hub.BUILT_IN_JOB_PRESETS selfbuild-locai' }, () => {
-  const crew = BUILT_IN_JOB_PRESETS.find(p => p.id === 'selfbuild-locai')!.crew;
-  assert.deepEqual(crew, ['Lead', 'Engineer / Architect', 'Implementer', 'UI / UX Design', 'V&V / QA', 'Scribe']);
+proves({ claim: ['hub.selfbuild.uiux_crew', 'selfbuild.crew_composition'], id: 'v67.h.selfbuild_crew_includes_uiux', evidence: 'production-behavior', sourceRef: 'hub.BUILT_IN_ROLE_PRESETS (the six-seat crew the retired selfbuild-locai preset named; v6.8.8.5 Gate B)' }, () => {
+  const crew = ['Lead', 'Engineer / Architect', 'Implementer', 'UI / UX Design', 'V&V / QA', 'Scribe'];
   const ui = BUILT_IN_ROLE_PRESETS.find(r => r.name === 'UI / UX Design')!;
   assert.equal(ui.canWrite, true, 'a write-capable specialist');
   for (const name of crew) assert.ok(BUILT_IN_ROLE_PRESETS.some(r => r.name === name), `${name} resolves to a real role preset`);
@@ -184,9 +183,9 @@ await provesAsync({ claim: ['runtime.repair.exact_failure_evidence', 'selfbuild.
   assert.doesNotMatch(repair.detail, /sk-[A-Za-z0-9]{8,}/, 'and nothing secret is in it');
 });
 
-await provesAsync({ claim: 'hub.selfbuild.uiux_crew', id: 'v67.h.uiux_role_is_present_and_assignable', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'hub.BUILT_IN_JOB_PRESETS / BUILT_IN_ROLE_PRESETS → roleFromPreset → diagnoseHubState' }, async () => {
+await provesAsync({ claim: 'hub.selfbuild.uiux_crew', id: 'v67.h.uiux_role_is_present_and_assignable', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'hub.BUILT_IN_ROLE_PRESETS → roleFromPreset → diagnoseHubState' }, async () => {
   await ensureJobsLoaded(); await ensureProjectsLoaded(); setProjects([]); setJobs([]);
-  const crew = BUILT_IN_JOB_PRESETS.find(p => p.id === 'selfbuild-locai')!.crew;
+  const crew = ['Lead', 'Engineer / Architect', 'Implementer', 'UI / UX Design', 'V&V / QA', 'Scribe'];
   // the crew as the app instantiates it: each name → its role preset → a real HubRole
   const roles = crew.map(name => roleFromPreset(BUILT_IN_ROLE_PRESETS.find(r => r.name === name)!, 'kimi-k3'));
   const ui = roles.find(r => r.name === 'UI / UX Design')!;

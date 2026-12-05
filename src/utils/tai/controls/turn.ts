@@ -31,11 +31,33 @@ function local(context: Pick<TaiResponderContext, 'currentTurnId' | 'signal'>): 
 }
 const ambient = (context: { origin?: string }) => context.origin === 'ambient-wake' || context.origin === 'ambient-follow-up';
 
-/** The job the decision means: its number in the fact line; else the only one listed; for an answer, the only one asking. */
-function pick(decision: HubDecision, fact: HubFact): { job: HubJob | null; ask?: string } {
+/* v6.8.8.5 session 3 (Gate C3, T7). Cause (Astra): the decision's job number was taken as given (`listed[hubJob - 1]`).
+   The small on-device model fills that field on every Hub turn, from a numbered line Ty never sees, so "how's the Neon
+   job?" or "job two" (counting Today's rows) could land on another job. Now his own words decide first: a job he names
+   (the distinctive words of its name), then a number he says that matches the decision's; the decision's number alone
+   counts only when he said a number or one job is listed. Otherwise she asks which, by name. */
+const NUMBER_WORDS: Record<string, number> = { one: 1, first: 1, two: 2, second: 2, three: 3, third: 3, four: 4, fourth: 4, five: 5, fifth: 5, six: 6, sixth: 6, seven: 7, seventh: 7, eight: 8, eighth: 8 };
+const tidyWords = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const COMMON = new Set(['the', 'a', 'an', 'and', 'of', 'for', 'to', 'in', 'on', 'with', 'job', 'hub', 'integrate', 'make', 'build', 'fix', 'add', 'it', 'my', 'new', 'into', 'locai']);
+/** The listed job his words name: the one whose distinctive name words all appear, when exactly one does. */
+export function namedJob(text: string, listed: readonly HubJob[]): HubJob | null {
+  const said = ` ${tidyWords(text)} `;
+  const hits = listed.filter(j => { const words = tidyWords(j.name).split(' ').filter(w => w.length >= 3 && !COMMON.has(w)); return words.length > 0 && words.some(w => said.includes(` ${w} `)) && words.filter(w => said.includes(` ${w} `)).length >= Math.min(2, words.length); });
+  return hits.length === 1 ? hits[0] : null;
+}
+/** The job numbers his words say ("job 2", "the second one", "number two"). */
+export function saidNumbers(text: string): number[] {
+  /* "one" after an ordinal or a determiner is a pronoun, not a number ("the second one" says 2, not 2 and 1). */
+  const words = tidyWords(text).replace(/\b(first|second|third|fourth|fifth|sixth|seventh|eighth|last|the|that|this|which|other|another|each|any|new|right|wrong|same|older|newer|other)\s+one\b/g, '$1');
+  return [...words.matchAll(/\b(\d{1,2}|one|two|three|four|five|six|seven|eight|first|second|third|fourth|fifth|sixth|seventh|eighth)\b/g)].map(m => /^\d+$/.test(m[1]) ? Number(m[1]) : NUMBER_WORDS[m[1]]).filter(n => n >= 1 && n <= 8);
+}
+/** The job the decision means, by Ty's words first (T7); else the only one listed; for an answer, the only one asking. */
+export function pick(decision: HubDecision, fact: HubFact, text = ''): { job: HubJob | null; ask?: string } {
   const jobs = taiHubHost()?.jobs() ?? [], listed = fact.listed.map(id => jobs.find(j => j.id === id)).filter((j): j is HubJob => !!j);
+  const named = namedJob(text, listed);
+  if (named) return { job: named };
   const byNumber = decision.hubJob ? listed[decision.hubJob - 1] : undefined;
-  if (byNumber) return { job: byNumber };
+  if (byNumber && (listed.length === 1 || saidNumbers(text).includes(decision.hubJob!))) return { job: byNumber };
   const asking = listed.filter(j => taiHubView(j).phase === 'asking');
   if (decision.hubRequest === 'answer' && asking.length === 1) return { job: asking[0] };
   if (listed.length === 1) return { job: listed[0] };
@@ -60,7 +82,7 @@ export const taiHubSense: HubSense = {
       pokeTaiHub();
       return started.text;
     }
-    const { job, ask } = pick(decision, fact);
+    const { job, ask } = pick(decision, fact, text);
     if (request === 'decide') return ownerOnlyFor(job);
     if (!job) return ask ?? null;
     if (request === 'report') return reportOn(job);

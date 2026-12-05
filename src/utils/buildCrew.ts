@@ -220,13 +220,21 @@ export function resumeContinuityReason(args: {
   liveFingerprint?: string;
   /** True when the contained workspace is identical to the staged baseline. */
   workspaceClean?: boolean;
-  /** v6.6.6.9 reissue A5 — which file authority this job has. */
-  authority?: 'contained-workspace' | 'standalone-job-files';
+  /** v6.6.6.9 reissue A5 — which file authority this job has. v6.8.8.5 session 3: required. Cause (Ty, 12-03,
+   *  job_mx7mlc44_6mv6): tryAutoFailover asked without it, so it judged a job by the contained-workspace rule whatever it
+   *  was, and its verdict differed from Resume's and the scheduler's. Every caller now says which authority the job has. */
+  authority: 'contained-workspace' | 'standalone-job-files';
 }): string | null {
   /* A Standalone job has NO contained repository workspace: its continuity is
      the Build Ledger checkpoint + its Job Files. Contained-workspace fingerprint
      reconciliation does not apply and must never block (or be offered). */
   if (args.authority === 'standalone-job-files') return null;
+  /* v6.8.8.5 session 3: the rule above, as written: a task that changed files but holds no fingerprint of its own (a
+     checkpoint written before session 3 erased it: hub.ts copyFingerprint) is accounted for when the live copy matches
+     the job ledger's durable fingerprint, which every write stores. Before, the task-level verdict refused first and the
+     job-level evidence was never read. */
+  if ((args.task.filesChanged?.length ?? 0) > 0 && !args.task.workspaceFingerprint && args.liveFingerprint
+    && args.jobLedger?.workspaceFingerprint === args.liveFingerprint) return null;
   const drift = workspaceDriftReason(args.task, args.liveFingerprint);
   if (drift) return drift;
   /* A task with its own durable fingerprint was already judged above. */

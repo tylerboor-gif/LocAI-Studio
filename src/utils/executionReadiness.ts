@@ -2,6 +2,7 @@ import type { ProviderKey } from '../types';
 import type { ExecutionConfig } from './providerExecution';
 import { resolveExecutionEnvironment, type TaskExecutionRequirements } from './executionEnvironment';
 import { executionAllowance } from './executionAllowance';
+import { antigravityCheckLine } from './antigravityAccountCheck';
 
 export interface ExecutionReadiness {
   state:'ready'|'configuration-required'|'credential-required'|'unavailable'|'unknown';
@@ -19,7 +20,8 @@ export function executionReadiness(provider:ProviderKey,model:string,config:Exec
   const detail=id==='openai-shell'&&allowance.network==='allowlist'
     ? `OpenAI organization admins must allow these destinations before this request can use them: ${allowance.allowedDomains.join(', ')}. LocAI cannot introspect the organization allowlist.`
     :id==='anthropic-managed'?'Managed Agent request schema is checked locally. Account entitlement and provider limits are not introspectable here.'
-    :id==='gemini-antigravity'?'Antigravity preview uses provider-managed networking. Live account availability remains unverified.'
+    // v6.8.8.5 session 4 (Gate D): the one live account check (antigravityAccountCheck.ts) replaces "remains unverified".
+    :id==='gemini-antigravity'?`Antigravity preview uses provider-managed networking. ${antigravityCheckLine()}`
     :'Local capability contract is valid; live provider account authority remains unverified.';
   return{state:'unknown',environmentId:id,label:'Unknown — live provider authority not introspectable',detail:detail+largeBuild,localContractValid:true};
 }

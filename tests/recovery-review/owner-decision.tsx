@@ -12,11 +12,16 @@ import { ensureJobsLoaded, setJobs, getJobs, newJob, runJob, approvePlanRevision
 import { OwnerDecisionPanel } from '../../src/components/HubWorkspace';
 import { getOutcomes } from '../../src/utils/telemetry';
 import { ensureProjectsLoaded, setProjects } from '../../src/utils/projectStore';
+import { setRuntimeSandboxRunner } from '../../src/utils/runtimeContract';
 import { RUNTIME_FIXTURE_FILES } from '../../src/data/artifactRuntimeFixture';
 import { role, scriptedEngine, until } from '../support/fixtures';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 await ensureJobsLoaded(); await ensureProjectsLoaded(); setProjects([]); setJobs([]);
+/* Speed (v6.8.8.5 session 3): this file proves the owner's decision lifecycle, not the artifact's runtime check. The real iframe runner has no
+   browser to load in this DOM, so each job waited out its 8 s self-test timeout (11 jobs = 92 s of the 102 s) and then took the verdict below.
+   The runner answers with that same verdict at once. (The Node vm sandbox answers differently and fails the check, so it is not used.) */
+setRuntimeSandboxRunner(async a => ({ error: `self-test did not finish within ${a.timeoutMs} ms` }));
 const J = (id: string): HubJob => getJobs().find(j => j.id === id)!;
 const preset = BUILT_IN_JOB_PRESETS.find(p => p.benchmark === 'tiny-stateful-website')!;
 const ACHIEVED = JSON.stringify({ outcome: 'achieved', summary: 'Works.', defects: [], checks: [] });
@@ -119,4 +124,5 @@ await provesAsync({claim:'hub.action_reachability.semantic',id:'hub679.native_ow
  }
 });
 
+setRuntimeSandboxRunner(null);
 finishEvidenceSuite('v6.6.6.9 final recovery — owner decision lifecycle');

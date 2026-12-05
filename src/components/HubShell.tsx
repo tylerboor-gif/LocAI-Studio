@@ -15,6 +15,7 @@ import { HubSheet } from './HubMissionControlUI';
 import { MissionActionButton, ContextChip } from './MissionHeader';
 import { TextArea } from './ui';
 import { useEscape } from '../utils/hubUiHelpers';
+import { ownerStops } from '../utils/hubStops';
 import { opensSheetFirst, SHEET_FIRST_LABEL, SHEET_FIRST_TITLE } from '../utils/hubBuild';
 
 // ── The header's status sentence and settings summary ────────────────────────
@@ -68,16 +69,31 @@ export interface PrimaryHooks {
   /** Gate 4 — the result can only be accepted despite a warning: Accept opens "Accept anyway" in place, with the reasons. */
   acceptWarning?: { artifactId: string; reasons: string[] } | null;
   onOpenArtifact?: (artifactId: string) => void;
+  /** v6.8.8.5 session 3 (Gate U): a blocked job's step opens the state pill at its Blocked section (each task's choices). */
+  onShowBlocked?: () => void;
 }
 
 const alertIfRefused = (r: { ok: boolean; reason?: string }) => { if (!r.ok && r.reason && typeof window !== 'undefined') window.alert(r.reason); };
 
-export function JobPrimary({ pulse = false, ...props }: { job: HubJob; action: PrimaryAction | null; labels: PrimaryLabels; commands: HubCommands; hooks: PrimaryHooks; pulse?: boolean }) {
+/** v6.8.8.5 session 3 (Gate U): the sentences a step on the sticky row would otherwise show beside its buttons (why the
+ *  job stopped, why it waits on your call). On the row they are read in the "Needs you" pill's popover, so the row stays
+ *  one line: notifications left, buttons right. */
+export function rowSentences(job: HubJob, action: PrimaryAction | null, decision?: VerificationDecision | null, warning?: { reasons: string[] } | null): string[] {
+  if (!action) return [];
+  if (action.kind === 'resolve-stop') { const stop = ownerStops(job)[0]; return stop ? [stop.text] : []; }
+  if (action.kind === 'decide' && decision) return [decision.sentence, !decision.repair.enabled ? decision.repair.reason : undefined, !decision.acceptAnyway.enabled ? decision.acceptAnyway.reason : undefined].filter((t): t is string => !!t);
+  if (action.kind === 'accept-result' && warning && action.enabled) return warning.reasons;
+  /* a step that is a statement (a grant to renew, nothing that can run) says its reason there too */
+  if ((action.kind === 'renew-grant' || action.kind === 'run-blocked') && action.reason) return [action.reason];
+  return [];
+}
+
+export function JobPrimary({ pulse = false, ...props }: { job: HubJob; action: PrimaryAction | null; labels: PrimaryLabels; commands: HubCommands; hooks: PrimaryHooks; pulse?: boolean; /** on the sticky row: sentences go to the Needs-you popover */ onRow?: boolean }) {
   const button = primaryButton(props);
   return button ? <NextRing on={pulse} kind={props.action?.kind}>{button}</NextRing> : null;
 }
 
-function primaryButton({ job, action, labels, commands, hooks }: { job: HubJob; action: PrimaryAction | null; labels: PrimaryLabels; commands: HubCommands; hooks: PrimaryHooks }) {
+function primaryButton({ job, action, labels, commands, hooks, onRow = false }: { job: HubJob; action: PrimaryAction | null; labels: PrimaryLabels; commands: HubCommands; hooks: PrimaryHooks; onRow?: boolean }) {
   if (!action) return null;
   const off = !action.enabled;
   switch (action.kind) {
@@ -107,12 +123,24 @@ function primaryButton({ job, action, labels, commands, hooks }: { job: HubJob; 
         {labels.resumed ? '▶ Resume' : '▶ Run'} {labels.runnable.count} task{labels.runnable.count === 1 ? '' : 's'} · est {labels.runnable.label}
       </MissionActionButton>;
     case 'run-blocked':
+      /* v6.8.8.5 session 3 (Gate U): a blocked job has one clear next step, enabled: it opens the Blocked section, where
+         each blocked task says why and offers its choices. Only "Nothing to run" stays a disabled statement. */
+      if (labels.blockers && hooks.onShowBlocked) return <MissionActionButton className="btn btn-primary" data-run-blocked data-show-blocked data-primary-action="blocked"
+        title={`${action.reason ?? ''} Opens the Blocked section: each blocked task says why and what you can do.`.trim()} onClick={() => hooks.onShowBlocked?.()}>
+        Resolve {labels.blockers} blocked task{labels.blockers === 1 ? '' : 's'}
+      </MissionActionButton>;
       return <MissionActionButton className="btn btn-ghost" data-run-blocked data-primary-action="go" disabled title={action.reason}>
         {labels.blockers ? `Resolve ${labels.blockers} blocked task${labels.blockers === 1 ? '' : 's'}` : 'Nothing to run'}
       </MissionActionButton>;
+    case 'resolve-stop':
+      return <StopInPlace job={job} commands={commands} onRow={onRow} />;
+    case 'renew-grant':
+      /* v6.8.8.5 session 3 (Gate 0.5): the macOS dialog asks; the same job, branch and terms, a new end; then it continues. */
+      return <MissionActionButton className="btn btn-primary" data-renew-grant data-primary-action="renew-grant" title={action.reason}
+        onClick={() => void commands.renewGrant(job.id).then(alertIfRefused)}>Renew the publishing grant</MissionActionButton>;
     case 'decide':
       /* Gate 4 — Decide opens the three choices in place on this row; the thread's decision card has the same three. */
-      if (hooks.decision) return <DecideInPlace job={job} commands={commands} decision={hooks.decision} onOpenArtifact={hooks.onOpenArtifact} />;
+      if (hooks.decision) return <DecideInPlace job={job} commands={commands} decision={hooks.decision} onOpenArtifact={hooks.onOpenArtifact} onRow={onRow} />;
       return <MissionActionButton className="btn btn-primary" data-decide data-primary-action="decide" title="The checks failed and the job is paused on your call: repair again, accept anyway, or open the artifact."
         onClick={() => hooks.onDecide?.()}>Decide</MissionActionButton>;
     case 'accept-task':
@@ -125,7 +153,7 @@ function primaryButton({ job, action, labels, commands, hooks }: { job: HubJob; 
       if (hooks.openControl) return <>{hooks.openControl('Review')}</>;
       return <MissionActionButton className="btn btn-primary" data-review-result data-primary-action="review" title="Open the result to judge it. Accept is the next step." onClick={() => hooks.onOpenResult?.()}>Review</MissionActionButton>;
     case 'accept-result':
-      if (hooks.acceptWarning && !off) return <DecideInPlace job={job} commands={commands} warning={hooks.acceptWarning} onOpenArtifact={hooks.onOpenArtifact} />;
+      if (hooks.acceptWarning && !off) return <DecideInPlace job={job} commands={commands} warning={hooks.acceptWarning} onOpenArtifact={hooks.onOpenArtifact} onRow={onRow} />;
       return <MissionActionButton className="btn btn-primary" data-accept-result data-primary-action="accept" disabled={off} title={action.reason ?? 'Accept this result. It is recorded as yours; nothing else runs.'}
         onClick={() => alertIfRefused(commands.accept(job.id, { artifactId: hooks.resultArtifactId }))}>✓ Accept</MissionActionButton>;
     case 'open-result':
@@ -173,28 +201,54 @@ export function GoInPlace({ job, commands, disabled, title, label }: { job: HubJ
  *   a result that can only be accepted despite a warning: Accept anyway · Open artifact, with the reasons in words.
  * Every choice calls hubCommands. "Accept despite warning" no longer lives in the artifact header.
  */
-export function DecideInPlace({ job, commands, decision, warning, onOpenArtifact }: { job: HubJob; commands: HubCommands; decision?: VerificationDecision; warning?: { artifactId: string; reasons: string[] }; onOpenArtifact?: (artifactId: string) => void }) {
-  const [open, setOpen] = useState(false);
+export function DecideInPlace({ job, commands, decision, warning, onOpenArtifact, onRow = false }: { job: HubJob; commands: HubCommands; decision?: VerificationDecision; warning?: { artifactId: string; reasons: string[] }; onOpenArtifact?: (artifactId: string) => void; /** Gate U: on the sticky row (its sentences are in the "Needs you" popover) */ onRow?: boolean }) {
+  /* v6.8.8.5 session 3 (Gate U): a writer that changed nothing has its clear next step on the row at once (close it, or
+     send it back), not behind Decide. */
+  const [open, setOpen] = useState(!!decision?.noChange);
   const [problem, setProblem] = useState<string>();
-  const act = (r: { ok: boolean; reason?: string }) => { setProblem(r.ok ? undefined : r.reason); if (r.ok) setOpen(false); };
+  const act = (r: { ok: boolean; reason?: string }) => { if (onRow) alertIfRefused(r); setProblem(r.ok || onRow ? undefined : r.reason); if (r.ok && !decision?.noChange) setOpen(false); };
   const artifactId = decision?.artifactId ?? warning?.artifactId;
   if (!open) return <MissionActionButton className="btn btn-primary" data-decide data-primary-action="decide" aria-expanded={false}
-    title={decision ? 'The checks failed and the job is paused on your call: repair again, accept anyway, or open the artifact.' : 'This result has a warning. Open your choices.'}
+    title={decision?.noChange ? `${decision.sentence}. Close it as nothing to change, or send it back to the writer.` : decision ? 'The checks failed and the job is paused on your call: repair again, accept anyway, or open the artifact.' : 'This result has a warning. Open your choices.'}
     onClick={() => setOpen(true)}>Decide</MissionActionButton>;
   return (
-    <span className="hub-decide-row" role="group" aria-label="Your decision" data-decide-choices>
+    <span className={`hub-decide-row${onRow ? ' is-on-row' : ''}`} role="group" aria-label="Your decision" data-decide-choices>
       {decision?.recheck && <MissionActionButton className="btn btn-primary" data-decision="recheck" disabled={!decision.recheck.enabled} title={decision.recheck.reason ?? 'A check was blocked for a reason outside the artifact (a refused call, a cut-off reviewer). Run the unjudged checks again on the saved output; paid.'}
         onClick={() => act(commands.recheck(job.id, decision.taskId))}>Run the checks again · {decision.recheck.estimate}</MissionActionButton>}
-      {decision && <MissionActionButton className={decision.recheck ? 'btn btn-ghost' : 'btn btn-primary'} data-decision="repair" disabled={!decision.repair.enabled} title={decision.repair.reason ?? 'Queue a scoped repair for the failing checks under the approved plan.'}
+      {decision?.noChange && <MissionActionButton className="btn btn-primary" data-decision="close-no-change" title="Close the job: there is nothing to change. No model is called and nothing is pushed."
+        onClick={() => act(commands.closeNoChange(job.id))}>Close · nothing to change</MissionActionButton>}
+      {decision && <MissionActionButton className={decision.recheck || decision.noChange ? 'btn btn-ghost' : 'btn btn-primary'} data-decision="repair" disabled={!decision.repair.enabled} title={decision.repair.reason ?? 'Queue a scoped repair for the failing checks under the approved plan.'}
         onClick={() => act(commands.repairAgain(job.id, decision.taskId))}>Repair again · {decision.repair.estimate}</MissionActionButton>}
-      {decision && <MissionActionButton className="btn btn-ghost" data-decision="accept-anyway" disabled={!decision.acceptAnyway.enabled} title={decision.acceptAnyway.reason ?? 'Accept the output as it is. The failed checks stay on the record.'}
+      {decision?.allowMore && <MissionActionButton className="btn btn-primary" data-decision="allow-more" title={`Raises Repairs to ${decision.allowMore.value} for this job and repairs again from what CI said.`}
+        onClick={() => act(commands.allowOneMoreRepair(job.id, decision.taskId))}>{decision.allowMore.label}</MissionActionButton>}
+      {decision && !decision.noChange && <MissionActionButton className="btn btn-ghost" data-decision="accept-anyway" disabled={!decision.acceptAnyway.enabled} title={decision.acceptAnyway.reason ?? 'Accept the output as it is. The failed checks stay on the record.'}
         onClick={() => act(commands.acceptAnyway(job.id, decision.taskId))}>Accept anyway</MissionActionButton>}
       {!decision && warning && <MissionActionButton className="btn btn-ghost" data-decision="accept-anyway" title={`Accept despite: ${warning.reasons.join(' ')} The warning stays on the record.`}
         onClick={() => act(commands.accept(job.id, { artifactId: warning.artifactId, despiteWarning: true }))}>Accept anyway</MissionActionButton>}
       {artifactId && onOpenArtifact && <MissionActionButton className="btn btn-ghost" data-decision="open" onClick={() => { onOpenArtifact(artifactId); setOpen(false); }}>Open artifact</MissionActionButton>}
-      <MissionActionButton className="btn btn-ghost" data-decide-close aria-label="Close the choices" title="Close the choices" onClick={() => setOpen(false)}>✕</MissionActionButton>
-      {(decision ? [decision.sentence, !decision.repair.enabled ? decision.repair.reason : undefined, !decision.acceptAnyway.enabled ? decision.acceptAnyway.reason : undefined] : warning?.reasons ?? []).filter(Boolean).map((t, i) => <span key={i} className="hub-decide-why" data-decide-why>{t}</span>)}
+      {!decision?.noChange && <MissionActionButton className="btn btn-ghost" data-decide-close aria-label="Close the choices" title="Close the choices" onClick={() => setOpen(false)}>✕</MissionActionButton>}
+      {!onRow && (decision ? [decision.sentence, !decision.repair.enabled ? decision.repair.reason : undefined, !decision.acceptAnyway.enabled ? decision.acceptAnyway.reason : undefined] : warning?.reasons ?? []).filter(Boolean).map((t, i) => <span key={i} className="hub-decide-why" data-decide-why>{t}</span>)}
       {problem && <span className="hub-decide-why" role="status" data-decide-problem>{problem}</span>}
+    </span>
+  );
+}
+
+/** v6.8.8.5 Gate L (L4) — a job stopped for you: why, in words, and its choices as buttons (hubStops). Shown where the
+ *  Next step is and where the "Needs you" pill lands. */
+export function StopInPlace({ job, commands, onRow = false }: { job: HubJob; commands: HubCommands; /** v6.8.8.5 session 3 (Gate U): on
+  the sticky row the sentence is not shown beside the buttons (it would wrap above them); it is in the "Needs you" pill's
+  popover (needSentences). A refusal is said in an alert there. */ onRow?: boolean }) {
+  const [problem, setProblem] = useState<string>();
+  const stop = ownerStops(job)[0];
+  if (!stop) return null;
+  return (
+    <span className={`hub-decide-row${onRow ? ' is-on-row' : ''}`} role="group" aria-label="The job stopped for you" data-owner-stop={stop.taskId}>
+      {!onRow && <span className="hub-decide-why" data-owner-stop-text>{stop.text}</span>}
+      {stop.choices.map((c, i) => (
+        <MissionActionButton key={c.id} className={i === 0 ? 'btn btn-primary' : 'btn btn-ghost'} data-stop-choice={c.id} title={onRow ? `${stop.text} ${c.hint}` : c.hint}
+          onClick={() => { const r = commands.resolveStop(job.id, stop.taskId, c.id); if (onRow) alertIfRefused(r); else setProblem(r.ok ? undefined : r.reason); }}>{c.label}</MissionActionButton>
+      ))}
+      {problem && <span className="hub-decide-why" role="status" data-stop-problem>{problem}</span>}
     </span>
   );
 }
@@ -283,8 +337,12 @@ export function SendBackSheet({ job, commands, artifactId, onClose }: { job: Hub
 // ── "Needs you" ──────────────────────────────────────────────────────────────
 const NEED_WORDS: Record<NeedItem['kind'], (n: number) => string> = {
   question: n => `${n} question${n === 1 ? '' : 's'} waiting`,
+  stop: n => `stopped for you${n > 1 ? ` (${n} tasks)` : ''} · your call`,
+  grant: () => 'publishing grant ended · renew it',
+  blocked: n => `${n} task${n === 1 ? '' : 's'} blocked · your call`,
   plan: () => 'plan waiting for Go',
   decision: () => 'checks failed · your call',
+  'no-change': () => 'the writer made no change · your call',
   result: n => `${n === 1 ? 'result' : `${n} results`} waiting for your judgement`,
 };
 
@@ -293,7 +351,10 @@ const NEED_WORDS: Record<NeedItem['kind'], (n: number) => string> = {
  * v6.8.8 Gate 0 (issue 31): on an open job's sticky row only that job's items show; other jobs that need Ty are marked
  * in the job list instead. With no job open (`jobId` absent) the strip lists every job, as the page's lead.
  */
-export function NeedsYouStrip({ items, onOpen, pulse, jobId }: { items: NeedItem[]; onOpen: (item: NeedItem) => void; pulse?: { jobId: string; kind: NeedItem['kind'] } | null; jobId?: string }) {
+export function NeedsYouStrip({ items, onOpen, pulse, jobId, sentences = [] }: { items: NeedItem[]; onOpen: (item: NeedItem) => void; pulse?: { jobId: string; kind: NeedItem['kind'] } | null; jobId?: string;
+  /** v6.8.8.5 session 3 (Gate U): this job's sentences from the sticky row (rowSentences). With any, this job's pill
+   *  opens a popover that says them, and "Show me" there goes where the pill went. */
+  sentences?: string[] }) {
   const ordered = jobId ? items.filter(i => i.jobId === jobId) : items;
   if (!ordered.length) return null;
   /* v6.8.8 Gate 0b (item 2): ONE pill per job, its reasons said together ("1 question waiting and checks failed ·
@@ -312,12 +373,21 @@ export function NeedsYouStrip({ items, onOpen, pulse, jobId }: { items: NeedItem
         const lead = (pulse && pulse.jobId === job && g.find(i => i.kind === pulse.kind)) || g[0];
         const next = !!pulse && pulse.jobId === job && lead.kind === pulse.kind;
         const reasons = g.map(i => NEED_WORDS[i.kind](i.count));
+        const said = reasons.length > 1 ? `${reasons.slice(0, -1).join(', ')} and ${reasons[reasons.length - 1]}` : reasons[0];
+        const attrs = { 'data-need': lead.kind, 'data-need-kinds': g.map(i => i.kind).join(' '), 'data-need-mine': job === jobId ? '' : undefined, 'data-need-next': next ? '' : undefined, 'data-need-job': job };
+        if (job === jobId && sentences.length) return (
+          <span key={job} className={`hub-need-pop k-${lead.kind}${next ? ' is-next' : ''}`} data-need-popover={job}>
+            <ContextChip id={`needs-you:${job}`} tone="warn" label={`${g[0].jobName} · ${said}`}>
+              <div className="mc-pop-body hub-need-detail" role="status">
+                {sentences.map((t, i) => <p key={i} className="hub-need-sentence" data-need-sentence>{t}</p>)}
+                <button type="button" className={`btn btn-ghost hub-need k-${lead.kind}`} {...attrs} onClick={() => onOpen(lead)}>Show me</button>
+              </div>
+            </ContextChip>
+          </span>
+        );
         return (
-          <button key={job} type="button" className={`hub-chip hub-need k-${lead.kind}${next ? ' is-next' : ''}`} data-need={lead.kind}
-            data-need-kinds={g.map(i => i.kind).join(' ')}
-            data-need-mine={job === jobId ? '' : undefined}
-            data-need-next={next ? '' : undefined} data-need-job={job} onClick={() => onOpen(lead)}>
-            <strong>{g[0].jobName}</strong> · {reasons.length > 1 ? `${reasons.slice(0, -1).join(', ')} and ${reasons[reasons.length - 1]}` : reasons[0]}
+          <button key={job} type="button" className={`hub-chip hub-need k-${lead.kind}${next ? ' is-next' : ''}`} {...attrs} onClick={() => onOpen(lead)}>
+            <strong>{g[0].jobName}</strong> · {said}
           </button>
         );
       })}

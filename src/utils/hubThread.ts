@@ -294,7 +294,8 @@ export interface ThreadEntry {
   evidence?: { criterionId: string; proof?: Proof; lines: EvidenceLine[]; canWatch: boolean };
   /** Gate 7 — a link out (the draft pull request), and the one thing the owner can do from this line. */
   link?: { href: string; label: string };
-  action?: 'open-draft-pr';
+  /** v6.8.8.5 session 4 (Gate F2): 'carry-onto-new-tip' starts a job that carries this change onto the target's current tip. */
+  action?: 'open-draft-pr' | 'carry-onto-new-tip';
 }
 
 export interface ThreadFilter { roleId?: string; taskId?: string }
@@ -387,7 +388,10 @@ export function jobThread(job: HubJob | null | undefined, filter: ThreadFilter =
 
   for (const m of job.thread ?? []) {
     const name = roleName(m.roleId);
-    if (m.kind === 'note') out.push({ id: m.id, at: m.at, kind: 'note', from: 'owner', roleId: m.roleId, taskId: m.taskId, title: `You → ${name}`, text: m.text, status: m.state, message: m });
+    /* v6.8.8.5 session 2 (Gate R, R2): a delivered note says which turn carried it (a repair's included), so the owner can see
+       that a message sent before a repair was in that repair's turn. */
+    if (m.kind === 'note') { const carried = m.state === 'delivered' && m.deliveredTaskId ? job.tasks.find(t => t.id === m.deliveredTaskId) : undefined;
+      out.push({ id: m.id, at: m.at, kind: 'note', from: 'owner', roleId: m.roleId, taskId: m.taskId, title: `You → ${name}${carried ? ` · ${m.deliveredIn === 'tool-result' ? 'read during' : 'opened'} “${carried.title}”` : ''}`, text: m.text, status: m.state, message: m }); }
     else if (m.kind === 'question') out.push({ id: m.id, at: m.at, kind: 'question', from: m.roleId, roleId: m.roleId, taskId: m.taskId, title: `${name} asks you`, text: m.text, status: m.status === 'open' ? 'waiting' : m.status === 'answered' ? 'answered' : 'closed', message: m });
     else if (m.kind === 'answer') out.push({ id: m.id, at: m.at, kind: 'answer', from: 'owner', roleId: m.roleId, taskId: m.taskId, title: `You answered ${name}`, text: m.text, message: m });
     else if (m.kind === 'side-question') out.push({ id: m.id, at: m.at, kind: 'side', from: 'owner', roleId: m.roleId, taskId: m.taskId, title: `You asked ${name}`, text: m.text, message: m });

@@ -15,6 +15,7 @@ import type { HubCommands } from '../utils/hubCommands';
 import { agreeSheet, changeSheet, chooseLane, isCiMac, disagreeSheet, isAgreed, loadSheetFacts, openSheet, sheetApproveBlock, sheetLines, sheetPack, type LaneInputs, type SheetFacts, type SheetState } from '../utils/hubBuild';
 import { useEscape } from '../utils/hubUiHelpers';
 import { HubPackList } from './HubPackList';
+import { HubLimits } from './HubLimits';
 import { Button, ButtonRow, Segmented, Toggle } from './ui';
 
 /* Which job's sheet is open. The two Go buttons (the plan reply and the sticky row) open it; the Hub page renders it. */
@@ -46,7 +47,7 @@ export function HubBuildSheet({ job, commands, inputs, onClose }: { job: HubJob;
   if (!facts) return <section className="hub-sheet hub-build-sheet is-anchored" role="dialog" aria-label="Consent" data-build-sheet>{head}<div className="hub-sheet-body"><p className="hub-fine" role="status">Reading what would be sent…</p></div></section>;
   if (!facts.ok || !state) return <section className="hub-sheet hub-build-sheet is-anchored" role="dialog" aria-label="Consent" data-build-sheet>{head}<div className="hub-sheet-body"><p role="alert" data-build-sheet-problem>{facts.reason ?? 'The sheet could not be read.'}</p></div></section>;
 
-  const sheet = state.sheet, lines = sheetLines(sheet, facts.pack), agreed = isAgreed(state, job), fixed = facts.confirmOnly;
+  const sheet = state.sheet, lines = sheetLines(sheet, facts.pack, !!job.settings.allowUnknownSpend), agreed = isAgreed(state, job), fixed = facts.confirmOnly;
   const baseOk = facts.base?.ok !== false && !!sheet.target, ci = isCiMac(sheet.environmentId);
   /* v6.8.8.4 Gate E (E1): one rule for the button and approveBuild; the CI lane needs no scripts and has no transfer cap. */
   const blocked = sheetApproveBlock(sheet, { agreed, baseOk, baseLine: facts.base?.line, overCap: facts.pack?.overCap });
@@ -80,11 +81,13 @@ export function HubBuildSheet({ job, commands, inputs, onClose }: { job: HubJob;
         </div>
         <div className="hub-build-row" data-build-provider>
           <span className="hub-build-label">Who runs it</span>
-          <Segmented label="Provider" tabs={facts.lanes.map(l => ({ id: l.id, label: l.label }))} value={sheet.environmentId}
+          <Segmented label="Provider" tabs={facts.lanes.map(l => ({ id: l.id, label: l.label, title: l.enabled ? undefined : `${l.label} is not available: ${l.reason}` }))} value={sheet.environmentId}
             onChange={id => { const lane = facts.lanes.find(l => l.id === id); if (lane && !busy && !fixed) set(chooseLane(state, lane, facts.proposedChecks)); }} />
           <p className="hub-fine" data-build-provider-line>{lines.provider}</p>
           {/* v6.8.8.4 Gate H (H2): a lane that cannot be chosen says so under its own name, not as if it were the chosen lane's. */}
-          {facts.lanes.filter(l => !l.enabled).map(l => <p key={l.id} className="hub-fine" data-build-lane-off={l.id}>{l.label} is not available: {l.reason}</p>)}
+          {/* v6.8.8.5 Gate L (L6): only when the chosen lane cannot run is another lane's absence worth a line; otherwise its
+              reason is on its own tab's hover, not under the choice that works. */}
+          {!facts.lanes.some(l => l.enabled && l.id === sheet.environmentId) && facts.lanes.filter(l => !l.enabled).map(l => <p key={l.id} className="hub-fine" data-build-lane-off={l.id}>{l.label} is not available: {l.reason}</p>)}
         </div>
         <div className="hub-build-row" data-build-pack>
           <span className="hub-build-label">What is sent</span>
@@ -117,9 +120,17 @@ export function HubBuildSheet({ job, commands, inputs, onClose }: { job: HubJob;
           </div>
         </div>
         <div className="hub-build-row" data-build-spend>
-          <span className="hub-build-label">Spend limit</span>
-          <Segmented label="Spend limit" tabs={amounts.map(a => ({ id: String(a), label: `$${a}` }))} value={String(sheet.spendLimitUsd)} onChange={id => { if (!busy && !fixed) set(changeSheet(state, { spendLimitUsd: Number(id) })); }} />
+          {/* v6.8.8.5 session 3 (Gate U): the label left, the selector right-justified on the same line. */}
+          <div className="hub-build-head" data-build-spend-head>
+            <span className="hub-build-label">Spend limit</span>
+            <Segmented label="Spend limit" tabs={amounts.map(a => ({ id: String(a), label: `$${a}` }))} value={String(sheet.spendLimitUsd)} onChange={id => { if (!busy && !fixed) set(changeSheet(state, { spendLimitUsd: Number(id) })); }} />
+          </div>
           <p className="hub-fine" data-build-spend-line>{lines.spend}</p>
+        </div>
+        <div className="hub-build-row" data-build-limits>
+          <span className="hub-build-label">Limits</span>
+          <p className="hub-fine">What this job can reach, and what happens then. The ones that can stop it are yours to set.</p>
+          <HubLimits job={job} locked={busy} omit={['jobCeilingUsd']} seatFollows={job.consentAt ? undefined : sheet.spendLimitUsd} />
         </div>
         <div className="hub-consent-row hub-fine" data-build-agree>
           <Toggle checked={agreed} disabled={busy || !baseOk} label="I approve exactly what this sheet shows" onChange={on => set(on ? agreeSheet(state, job) : disagreeSheet(state))} />{' '}

@@ -72,7 +72,7 @@ async function drive(full: boolean, o: { sameProvider?: boolean } = {}) {
   try {
     /* The elsewhere branch: GitHub's main moved on, the job's folder is on `baseline`, and both are at the same commit on GitHub. */
     assert.equal(remoteLaneOf(f.ws.dir), null, 'before the start nothing is latched');
-    const started = commands.start({ ask: 'Change the message so it says LocAI stopped checking.', acceptance: ['The message says LocAI stopped checking'], repository: { rootId: 'fixture' }, settings: SETTINGS, roles: o.sameProvider ? [role('lead', 'gpt', 'gpt-6-sol', { kind: 'lead', canWrite: false, ceilingUsd: 3 }), role('builder', 'gpt', 'gpt-6-sol', { ceilingUsd: 3 })] : crew() });
+    const started = commands.start({ ask: 'Change the message so it says LocAI stopped checking.', acceptance: ['The message says LocAI stopped checking'], repository: { rootId: 'fixture' }, settings: SETTINGS, roles: crew() });   // v6.8.8.5 Gate A (A6, rule 19): a same-provider crew is refused at Start now (v6885-gate-a-lane.ts); the checker's own block is still proved below, with the Lead moved to the writer's provider after the start
     assert.equal(started.ok, true, started.reason); assert.equal(started.planning, true, 'a repository start plans on the same press, with a Lead');
     const id = jobIdOf = started.jobId!;
     assert.equal(J(id).ticketIds?.length ?? 0, 0, 'no ticket'); assert.equal(J(id).build?.ticket.number, 0); assert.equal(J(id).build?.rootId, 'fixture');
@@ -102,7 +102,7 @@ async function drive(full: boolean, o: { sameProvider?: boolean } = {}) {
     const inputs = { connections: [{ id: 'openai', connected: true }, { id: 'anthropic', connected: true }], catalogs: { gpt: [{ id: 'gpt-6-sol' }], claude: [{ id: 'claude-sonnet-5' }] } };
     const facts = await loadSheetFacts(id, inputs);
     assert.equal(facts.ok, true, facts.reason);
-    assert.deepEqual(facts.lanes.map(l => [l.id, l.enabled]), [['ci-mac', true], ['openai-shell', true], ['anthropic-managed', true]]);
+    assert.deepEqual(facts.lanes.map(l => [l.id, l.enabled]), [['ci-mac', true], ['openai-shell', true], ['anthropic-managed', true], ['gemini-antigravity', false]]);
     assert.equal(facts.sheet!.environmentId, 'ci-mac', 'the CI lane is the default');
     assert.deepEqual(facts.sheet!.checks, [], 'no script is switched on for the CI lane (the CI VM runs its own steps); the scripts are only offered when a provider lane is chosen');
     assert.equal(facts.sheet!.writer.model, 'gpt-6-sol');
@@ -111,7 +111,7 @@ async function drive(full: boolean, o: { sameProvider?: boolean } = {}) {
 
     /* Approve what is shown: the grant's dialog, on the job's own branch, with no issue and no provider. */
     /* The same-provider case sets the profile itself so it does not depend on the profile blocker the CI lane has (see the report). */
-    if (o.sameProvider) { const { patchJob } = await import('../../src/utils/hub'); patchJob(id, j => ({ codeJob: { ...j.codeJob!, profile: { required: ['sandbox-ci'], advisory: [], networkPolicy: 'offline' } as never } })); }
+    if (o.sameProvider) { const { patchJob } = await import('../../src/utils/hub'); patchJob(id, j => ({ roles: j.roles.map(r => r.kind === 'lead' ? { ...r, provider: 'gpt' as never, model: 'gpt-6-sol' } : r), codeJob: { ...j.codeJob!, profile: { required: ['sandbox-ci'], advisory: [], networkPolicy: 'offline' } as never } })); }
     const ok = await commands.approveBuild(id, agreeSheet(openSheet(facts.sheet!), J(id)));
     assert.equal(ok.ok, true, ok.reason);
     assert.equal(authorizeBodies.length, 1);

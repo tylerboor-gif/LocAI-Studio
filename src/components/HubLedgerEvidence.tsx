@@ -293,8 +293,8 @@ export function PublishedPricingView({ onView, now = Date.now() }: { onView: (v:
     <section className="ledger-panel pp-changes" aria-label="Recorded price changes" data-price-changes data-ledger-panel="changes">
       <div className="hub-kicker">Recorded price changes</div>
       {PRICE_CHANGES.length
-        ? <div className="ll-table-wrap"><table className="hub-table"><thead><tr><th>when</th><th>model</th><th>field</th><th>from</th><th>to</th><th>source</th></tr></thead>
-          <tbody>{[...PRICE_CHANGES].reverse().map((c, i) => <tr key={i}><td>{c.changedOn}</td><td>{c.provider} {c.model}</td><td>{c.field}</td><td>{c.from == null ? 'Unknown' : `$${c.from}`}</td><td>{c.to == null ? 'Unknown' : `$${c.to}`}</td><td><a href={c.source} target="_blank" rel="noreferrer noopener">page</a>{c.note ? <div className="hub-fine">{c.note}</div> : null}</td></tr>)}</tbody></table></div>
+        ? <div className="ll-table-wrap"><table className="hub-table"><thead><tr><th>when</th><th>model</th><th>field</th><th>mode</th><th>from</th><th>to</th><th>source</th></tr></thead>
+          <tbody>{[...PRICE_CHANGES].reverse().map((c, i) => <tr key={i}><td>{c.changedOn}</td><td>{c.provider} {c.model}</td><td>{c.field}</td><td data-price-mode={c.mode ?? 'standard'}>{c.mode && c.mode !== 'standard' ? c.mode === 'fast' ? 'Fast Mode' : c.mode === 'long-context' ? 'long context' : 'batch' : 'standard'}</td><td>{c.from == null ? 'Unknown' : `$${c.from}`}</td><td>{c.to == null ? 'Unknown' : `$${c.to}`}</td><td><a href={c.source} target="_blank" rel="noreferrer noopener">page</a>{c.note ? <div className="hub-fine">{c.note}</div> : null}</td></tr>)}</tbody></table></div>
         : <div className="hub-fine">No rate corrections recorded yet.</div>}
     </section>
   </div>;

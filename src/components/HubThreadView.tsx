@@ -10,9 +10,10 @@
 // from the same place (hubJobActions via `commands.state`). This file decides
 // nothing about what is allowed.
 
+import { noChangeTask } from '../utils/hubCiLane';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { HubEngineDeps, HubJob, HubRole } from '../utils/hub';
-import { executionRoleForTask, isJobBusy } from '../utils/hub';
+import { executionRoleForTask, isJobBusy, ciWaitOf, ciWaitLine } from '../utils/hub';
 import { hubCommands, type HubCommands } from '../utils/hubCommands';
 import { jobThread, midTurnRoleIds, waitingOnOwner, type SayMode, type ThreadEntry, type ThreadEntryStatus, type ThreadFilter } from '../utils/hubThread';
 import { defaultRecipient, foldPassingChecks, passedLine, sendReason, verificationDecision, type VerificationDecision } from '../utils/hubNextStep';
@@ -63,7 +64,7 @@ function FoldedText({ text, id }: { text: string; id: string }) {
   );
 }
 
-function Entry({ job, entry, onAnswer, onOpenPrompt, next, body, onWatch, onOpenDraftPr }: { /** Gate 7 — ask again for the draft pull request after its dialog was refused. */ onOpenDraftPr?: () => Promise<string | undefined>; onWatch?: (criterionId: string) => void; job: HubJob; entry: ThreadEntry; onAnswer: (questionId: string, text: string) => string | undefined; onOpenPrompt?: (taskId: string) => void; next?: boolean; /** Gate 4 — a richer body for this entry (the current plan as one reply). */ body?: ReactNode }) {
+function Entry({ job, entry, onAnswer, onOpenPrompt, next, body, onWatch, onOpenDraftPr, onCarry, carryCost }: { /** Gate 7 — ask again for the draft pull request after its dialog was refused. */ onOpenDraftPr?: () => Promise<string | undefined>; /** v6.8.8.5 session 4 (Gate F2) */ onCarry?: () => Promise<string | undefined>; /** v6.8.8.5 session 5 (X4): the planning turn the Carry press pays for, shown before it is pressed. */ carryCost?: string; onWatch?: (criterionId: string) => void; job: HubJob; entry: ThreadEntry; onAnswer: (questionId: string, text: string) => string | undefined; onOpenPrompt?: (taskId: string) => void; next?: boolean; /** Gate 4 — a richer body for this entry (the current plan as one reply). */ body?: ReactNode }) {
   const [answer, setAnswer] = useState('');
   const [problem, setProblem] = useState<string>();
   const oneLine = entry.kind === 'check' || entry.kind === 'acceptance';
@@ -91,6 +92,13 @@ function Entry({ job, entry, onAnswer, onOpenPrompt, next, body, onWatch, onOpen
       {entry.action === 'open-draft-pr' && onOpenDraftPr && !job.build?.pr && (
         <div className="hub-thread-answer">
           <Button variant="secondary" size="sm" data-open-draft-pr disabled={asking} title="Prepare the draft pull request again. macOS shows its exact title and body for your approval; nothing is merged." onClick={() => { setAsking(true); void onOpenDraftPr().then(reason => { setProblem(reason); setAsking(false); }); }}>{asking ? 'Waiting for the macOS dialog…' : 'Open draft PR…'}</Button>
+          {problem && <span className="hub-thread-problem" role="status">{problem}</span>}
+        </div>
+      )}
+      {/* v6.8.8.5 session 4 (Gate F2): a new job, on the folder as it is now, carries this change onto the target's tip. */}
+      {entry.action === 'carry-onto-new-tip' && onCarry && !job.carriedTo && (
+        <div className="hub-thread-answer">
+          <Button variant="secondary" size="sm" data-carry-onto-new-tip disabled={asking} title={`Starts a new job on the folder as it is now (pull first): the same crew, this change attached. This press pays for its planning turn only (${carryCost ?? 'estimate pending'}); the work itself waits for its own sheet and your Go. This draft stays as it is.`} onClick={() => { setAsking(true); void onCarry().then(reason => { setProblem(reason); setAsking(false); }); }}>{asking ? 'Starting…' : `Carry onto the new tip… · plan ${carryCost ?? 'estimate pending'}`}</Button>
           {problem && <span className="hub-thread-problem" role="status">{problem}</span>}
         </div>
       )}
@@ -147,14 +155,19 @@ export function DecisionCard({ job, decision, commands, onOpenArtifact }: { job:
       <div className="hub-decision-actions" role="group" aria-label="Your decision">
         {decision.recheck && <Button variant="primary" size="sm" data-decision="recheck" disabled={!decision.recheck.enabled} title={decision.recheck.reason ?? 'A check was blocked for a reason outside the artifact (a refused call, a cut-off reviewer). Run the unjudged checks again on the saved output; paid.'}
           onClick={() => act(commands.recheck(job.id, decision.taskId))}>Run the checks again · {decision.recheck.estimate}</Button>}
-        <Button variant={decision.recheck ? 'secondary' : 'primary'} size="sm" data-decision="repair" disabled={!decision.repair.enabled} title={decision.repair.reason ?? 'Queue a scoped repair for the failing checks under the approved plan.'}
+        {/* v6.8.8.5 Gate L (L5): a writer that changed nothing closes at no cost first; a paid repair is the second choice. */}
+        {decision.noChange && <Button variant="primary" size="sm" data-decision="close-no-change" title="Close the job: there is nothing to change. No model is called and nothing is pushed."
+          onClick={() => act(commands.closeNoChange(job.id))}>Close · nothing to change</Button>}
+        <Button variant={decision.recheck || decision.noChange ? 'secondary' : 'primary'} size="sm" data-decision="repair" disabled={!decision.repair.enabled} title={decision.repair.reason ?? 'Queue a scoped repair for the failing checks under the approved plan.'}
           onClick={() => act(commands.repairAgain(job.id, decision.taskId))}>Repair again · {decision.repair.estimate}</Button>
-        <Button variant="secondary" size="sm" data-decision="accept-anyway" disabled={!decision.acceptAnyway.enabled} title={decision.acceptAnyway.reason ?? 'Accept the output as it is. The failed checks stay on the record.'}
-          onClick={() => act(commands.acceptAnyway(job.id, decision.taskId))}>Accept anyway</Button>
+        {decision.allowMore && <Button variant="primary" size="sm" data-decision="allow-more" title={`Raises Repairs to ${decision.allowMore.value} for this job and repairs again from what CI said.`}
+          onClick={() => act(commands.allowOneMoreRepair(job.id, decision.taskId))}>{decision.allowMore.label}</Button>}
+        {!decision.noChange && <Button variant="secondary" size="sm" data-decision="accept-anyway" disabled={!decision.acceptAnyway.enabled} title={decision.acceptAnyway.reason ?? 'Accept the output as it is. The failed checks stay on the record.'}
+          onClick={() => act(commands.acceptAnyway(job.id, decision.taskId))}>Accept anyway</Button>}
         {decision.artifactId && onOpenArtifact && <Button variant="quiet" size="sm" data-decision="open" onClick={() => onOpenArtifact(decision.artifactId!)}>Open artifact</Button>}
       </div>
       {(!decision.repair.enabled && decision.repair.reason) && <p className="hub-thread-why" data-decision-why>{decision.repair.reason}</p>}
-      {(!decision.acceptAnyway.enabled && decision.acceptAnyway.reason) && <p className="hub-thread-why" data-decision-why>{decision.acceptAnyway.reason}</p>}
+      {(!decision.noChange && !decision.acceptAnyway.enabled && decision.acceptAnyway.reason) && <p className="hub-thread-why" data-decision-why>{decision.acceptAnyway.reason}</p>}
       {problem && <p className="hub-thread-problem" role="status">{problem}</p>}
       </Surface>
     </li>
@@ -193,6 +206,7 @@ export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onU
     return () => { live = false; };
   }, [job.id, size, hasBuild, commands]);
   const midTurn = midTurnRoleIds(job.id);
+  const ciWait = ciWaitOf(job.id);
   const all = jobThread(job, scope);
   const entries = size === 'peek' ? all.slice(-PEEK_ENTRIES) : all;
   const lead = job.roles.find(r => r.kind === 'lead') ?? (job.roles.length === 1 ? job.roles[0] : undefined);
@@ -253,7 +267,7 @@ export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onU
       <ol className="hub-thread-list" aria-live="polite">
         {items.map(it => it.kind === 'passed'
           ? <PassedChecks key={it.id} job={job} entries={it.entries} onOpenPrompt={onOpenPrompt} onWatch={onWatchCheck} />
-          : <Entry key={it.entry.id} job={job} entry={it.entry} onAnswer={answer} onOpenDraftPr={async () => { const r = await commands.openDraftPr(job.id); return r.ok ? undefined : r.reason; }} onOpenPrompt={onOpenPrompt} next={it.entry.id === nextQuestion} onWatch={onWatchCheck} body={it.entry.id === 'plan' && renderPlan && size === 'job' ? renderPlan() : undefined} />)}
+          : <Entry key={it.entry.id} job={job} entry={it.entry} onAnswer={answer} onOpenDraftPr={async () => { const r = await commands.openDraftPr(job.id); return r.ok ? undefined : r.reason; }} onCarry={async () => { const r = await commands.carryOntoNewTip(job.id); return r.ok ? undefined : r.reason; }} carryCost={it.entry.action === 'carry-onto-new-tip' ? commands.carryEstimate(job.id).label : undefined} onOpenPrompt={onOpenPrompt} next={it.entry.id === nextQuestion} onWatch={onWatchCheck} body={it.entry.id === 'plan' && renderPlan && size === 'job' ? renderPlan() : undefined} />)}
         {!entries.length && <li className="hub-thread-empty">Nothing said here yet.</li>}
         {decision && <DecisionCard job={job} decision={decision} commands={commands} onOpenArtifact={onOpenArtifact} />}
         {/* Gate 9 — an optional second opinion before Go (advice only), and "Save how this was done" after you accept. */}
@@ -273,7 +287,8 @@ export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onU
           </li>
         )}
         {/* Gate 7 — LocAI was restarted, or the run ended unwatched: the draft pull request is asked for here, never opened unasked. */}
-        {size === 'job' && job.build?.grant && !job.build.pr && !isJobBusy(job.id) && !isFollowingBuild(job.id) && job.tasks.some(t => t.status === 'done' || t.status === 'review') && !job.build.events.some(e => e.kind === 'pr-refused') && (
+        {/* v6.8.8.5 Gate L (L5): a writer that made no change pushed nothing; there is no draft to open. */}
+        {size === 'job' && job.build?.grant && !job.build.pr && !noChangeTask(job) && !isJobBusy(job.id) && !isFollowingBuild(job.id) && job.tasks.some(t => t.status === 'done' || t.status === 'review') && !job.build.events.some(e => e.kind === 'pr-refused') && (
           <li className="hub-thread-entry k-build" data-thread-entry="build" data-build-pr-offer>
             <div className="hub-thread-line"><span className="hub-thread-who">LocAI</span><span className="hub-thread-title">Draft pull request</span></div>
             <div className="hub-thread-answer">
@@ -316,7 +331,7 @@ export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onU
           )}
           {/* Gate 3b — a greyed button says why in plain words, beside the buttons, always (not only on hover). */}
           {(() => {
-            const why = MODES.map(m => ({ m, r: sendReason(job, to.id, m.mode, midTurn, state.say(to.id, m.mode)) })).filter(x => x.r);
+            const why = MODES.map(m => ({ m, r: sendReason(job, to.id, m.mode, midTurn, state.say(to.id, m.mode), ciWait ? ciWaitLine(ciWait) : undefined) })).filter(x => x.r);
             return why.length ? <div className="hub-thread-why" data-thread-why>{why.map(({ m, r }) => <p key={m.mode} data-thread-why-mode={m.mode}><strong>{m.label}:</strong> {r}</p>)}</div> : null;
           })()}
           {notice && <p className="hub-thread-notice" role="status" data-thread-notice>{notice}</p>}

@@ -47,6 +47,12 @@ export const PROVIDER_DISPLAY: Record<string, string> = {
   Qwen: 'Qwen',
 };
 
+/** The company that lists a provider's models ("Google listed a new model"), where the product name above would read
+ *  wrong. v6.8.8.5 session 4 (Gate D): moved here from modelIntake.ts so TIA's new-model line and the intake share one
+ *  table; cause: live.ts spelled out four companies by hand and said "deepseek", "zai" and "alibaba" raw for the rest. */
+export const PROVIDER_COMPANY: Record<string, string> = { anthropic: 'Anthropic', openai: 'OpenAI', gpt: 'OpenAI', gemini: 'Google', xai: 'xAI', kimi: 'Moonshot', deepseek: 'DeepSeek', zai: 'Z.ai', alibaba: 'Alibaba' };
+export function providerCompanyName(key: string): string { return PROVIDER_COMPANY[key] ?? key; }
+
 /**
  * Resolve any of this app's four vocabularies to the one display name.
  *

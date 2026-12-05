@@ -22,7 +22,8 @@ async function pushedCi(){
  const c=await f.call({action:'checkpoint',gate:'g2-1',wip:true});return {f,head:c.sha as string};
 }
 const title='AI-authored fixture proposal';
-const row=(id:string,result:string,code='OK')=>({id,result,code});
+/* v6.8.8.5 Gate A (A7): a row from a real receipt carries the check's own counts (files, passed, deferred) when its metrics have them. */
+const row=(id:string,result:string,code='OK',counts:Record<string,number>={})=>({id,result,code,...counts});
 try {
 // ── a · the real shape of run 46470632142 ───────────────────────────────────────────────────────────────────────
 await provesAsync({...C,id:'v6884.g2.a_green_run_with_a_trusted_receipt_names_its_nine_checks_seven_passed_two_not_run',sourceRef:'service.sandboxReceiptText → publisher.sandboxEvidence → ciRun; hubCiLane ciVerdict / ciRunLine'},async()=>{
@@ -35,16 +36,17 @@ await provesAsync({...C,id:'v6884.g2.a_green_run_with_a_trusted_receipt_names_it
  assert.equal(run.state,'green');assert.equal(run.evidence,'receipt');assert.equal(run.evidenceCode,undefined);assert.equal(run.runId,46470632142);
  assert.equal(run.checks.length,9);
  assert.deepEqual(run.checks.filter((c:any)=>c.result==='passed').map((c:any)=>c.id),['kit-self-check','ci-typecheck','ci-build','native-apps-build','browser-sim-mac','ci-swift-tests','design-lint']);
- assert.deepEqual(run.checks.filter((c:any)=>c.result==='not run'),[row('evals-package-build','not run','NEEDS_FULL_XCODE'),row('ci-quick-lane','not run','ESCALATED')]);
+ assert.deepEqual(run.checks.filter((c:any)=>c.result==='not run'),[row('evals-package-build','not run','NEEDS_FULL_XCODE'),row('ci-quick-lane','not run','ESCALATED',{files:385,passed:385})]);
  assert.equal(run.checks.some((c:any)=>c.result==='failed'),false);
  assert.ok(f.actions.seen.every((s:string)=>s.startsWith('GET ')),'reading the receipt only reads');assert.ok(f.actions.seen.includes(`GET /actions/jobs/${46470632142*10+1}/logs`));
  // The sentence names what ran, not "green".
  const line=ciRunLine(run);
- assert.equal(line,`Sandbox CI green for ${head.slice(0,10)}: 7 passed, 2 not run: evals-package-build (NEEDS_FULL_XCODE), ci-quick-lane (ESCALATED).`);
+ /* v6.8.8.5 Gate A (A7): the quick lane ran 385 files and escalated: it is said as that, not as "not run"; the Swift check says its 15 files. */
+ assert.match(line,new RegExp(`^Sandbox CI green for ${head.slice(0,10)}: 7 passed \\(.*ci-swift-tests \\(15 files ran and passed, none deferred\\).*\\), 1 ran with an escalation: ci-quick-lane \\(385 files ran and passed, none deferred; ESCALATED.*\\), 1 not run: evals-package-build \\(NEEDS_FULL_XCODE\\)\\.$`));
  assert.equal(ciVerdict(run),'green');
  // The draft preview is allowed and its body names the checks.
  const p=await f.call({action:'preview-pr',target:'baseline',title});
- assert.match(p.body,/7 passed, 2 not run: evals-package-build \(NEEDS_FULL_XCODE\), ci-quick-lane \(ESCALATED\)/);assert.doesNotMatch(p.body,/step\(s\) not run/);
+ assert.match(p.body,/7 passed, 1 ran with an escalation: ci-quick-lane \(385 files ran and passed, none deferred; ESCALATED\), 1 not run: evals-package-build \(NEEDS_FULL_XCODE\)/);assert.doesNotMatch(p.body,/step\(s\) not run/);assert.doesNotMatch(p.body,/not run[^,.]*ci-quick-lane/);
  // The same through the Hub's ciVerifyCodeChange: the real publisher's ci-run answer, the checkpoint stood in (it only names the sha).
  const transport=(actionsOf:(b:any)=>Promise<unknown>)=>setGitHubTransportForTests((async(input:RequestInfo|URL,init?:RequestInit)=>{
   if(String(input).endsWith('/session'))return new Response(JSON.stringify({ok:true,value:{capability:'c',expiresAt:Date.now()+60000}}),{status:200});
@@ -53,7 +55,7 @@ await provesAsync({...C,id:'v6884.g2.a_green_run_with_a_trusted_receipt_names_it
  try{
   transport(b=>f.publisher.handle(b));
   const ok=await ciVerifyCodeChange('job1','g2',undefined,{waitMs:1000,pollMs:1});
-  assert.equal(ok.passed,true);assert.equal(ok.inconclusive,undefined);assert.match(ok.detail,/^Sandbox CI green for [0-9a-f]{10}: 7 passed, 2 not run: evals-package-build \(NEEDS_FULL_XCODE\), ci-quick-lane \(ESCALATED\)\./);
+  assert.equal(ok.passed,true);assert.equal(ok.inconclusive,undefined);assert.match(ok.detail,/^Sandbox CI green for [0-9a-f]{10}: 7 passed .*1 ran with an escalation: ci-quick-lane .*1 not run: evals-package-build \(NEEDS_FULL_XCODE\)\./);
   stageSandboxRun(f,{id:2,sha:head,log:sandboxLogOf(null)});
   const missing=await ciVerifyCodeChange('job1','g2',undefined,{waitMs:1000,pollMs:1});
   assert.equal(missing.passed,false);assert.equal(missing.inconclusive,'unavailable','evidence missing is inconclusive: not red, not green');assert.match(missing.detail,/evidence missing.*Not counted as green/);
@@ -129,9 +131,9 @@ await provesAsync({...C,id:'v6884.g2.a_green_workflow_with_a_failed_check_in_its
  stageSandboxRun(f,{id:1,sha:head,log:sandboxLog(head,results)});
  const run=await f.call({action:'ci-run'});
  assert.equal(run.state,'green','GitHub says success: the stage exits 0 whatever its checks say');assert.equal(run.evidence,'receipt');
- assert.deepEqual(run.checks.filter((c:any)=>c.result==='failed'),[row('ci-swift-tests','failed','SWIFT_TEST_FAILED')]);
+ assert.deepEqual(run.checks.filter((c:any)=>c.result==='failed'),[row('ci-swift-tests','failed','SWIFT_TEST_FAILED',{files:15,passed:15})]);
  assert.equal(ciVerdict(run),'red');
- assert.match(ciRunLine(run),/^Sandbox CI finished for [0-9a-f]{10} with a failed check: 6 passed, 1 failed: ci-swift-tests \(SWIFT_TEST_FAILED\), 2 not run: /);
+ assert.match(ciRunLine(run),/^Sandbox CI finished for [0-9a-f]{10} with a failed check: 6 passed, 1 failed: ci-swift-tests \(SWIFT_TEST_FAILED\), 1 ran with an escalation: ci-quick-lane .*, 1 not run: /);
  await assert.rejects(()=>f.call({action:'preview-pr',target:'baseline',title}),reasonOf('CI_NOT_GREEN','conflict'));
  // Approval reads the run again: a preview taken while it was fine is refused once the receipt says a check failed.
  stageSandboxRun(f,{id:2,sha:head});const p=await f.call({action:'preview-pr',target:'baseline',title});

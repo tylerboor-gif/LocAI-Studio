@@ -6,10 +6,13 @@
 // the answer is remembered for that key (by a fingerprint, never the key itself). A request is never shown as private
 // when it may be on the free tier. The default key is not changed.
 import { geminiLiveTerms } from './exactPricing';
+import { geminiExact } from '../data/geminiArgonContract';
 import { sha256Hex } from './sourceCapture';
 
 export const HYDROGEN_ID = 'gemini-4-hydrogen';
 const STORE = 'locai:gemini:tier-notice:v1';
+/** v6.8.8.5 session 4 (Gate M): the notice is said for every Gemini model whose record has a free tier (was Hydrogen's id). */
+export const tierNoticeText = (label: string) => `${label} has a free API tier. LocAI can't tell whether this Gemini key is on the free or the paid tier. On the free tier, ${geminiLiveTerms('free').privacy.charAt(0).toLowerCase()}${geminiLiveTerms('free').privacy.slice(1)} ${geminiLiveTerms('paid').privacy}`;
 export const TIER_NOTICE_TEXT = `Gemini 4 Hydrogen has a free API tier. LocAI can't tell whether this Gemini key is on the free or the paid tier. On the free tier, ${geminiLiveTerms('free').privacy.charAt(0).toLowerCase()}${geminiLiveTerms('free').privacy.slice(1)} ${geminiLiveTerms('paid').privacy}`;
 
 type Confirmer = (text: string) => Promise<boolean>;
@@ -35,11 +38,13 @@ export async function tierNoticeSeen(key: string): Promise<boolean> { return !!r
  * A key known to be paid needs no notice.
  */
 export async function ensureTierNotice(model: string, key: string, tier: 'free' | 'paid' | 'unknown' | undefined): Promise<void> {
-  if (model !== HYDROGEN_ID || tier === 'paid' || !key?.trim()) return;
+  const record = geminiExact(model);
+  if (record?.tier !== 'free-and-paid' || tier === 'paid' || !key?.trim()) return;
   const fp = await fingerprint(key);
   if (read()[fp]) return;
-  if (!confirmer) throw new Error(`${TIER_NOTICE_TEXT} Open Interact and send Gemini 4 Hydrogen one message to answer this once; nothing was sent.`);
-  const ok = await confirmer(`${chatKeyLine(key)} ${TIER_NOTICE_TEXT}`);
-  if (!ok) throw new Error('Not sent: you chose not to use Gemini 4 Hydrogen with this key.');
+  const text = tierNoticeText(record.label);
+  if (!confirmer) throw new Error(`${text} Open Interact and send ${record.label} one message to answer this once; nothing was sent.`);
+  const ok = await confirmer(`${chatKeyLine(key)} ${text}`);
+  if (!ok) throw new Error(`Not sent: you chose not to use ${record.label} with this key.`);
   try { localStorage.setItem(STORE, JSON.stringify({ ...read(), [fp]: { answer: 'send', at: new Date().toISOString() } })); } catch { /* asked again next time */ }
 }

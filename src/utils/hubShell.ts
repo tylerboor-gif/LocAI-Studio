@@ -14,6 +14,9 @@ import type { HubJob, JobPhase } from './hub';
 import type { JobActions } from './hubJobActions';
 import { runnableTasks } from './hubJobActions';
 import { waitingOnOwner } from './hubThread';
+import { ownerStops } from './hubStops';
+import { spendLine } from './hubJobLimits';
+import { noChangeTask, isCiLaneJob, publishingEnded } from './hubCiLane';
 import { reviewPolicyOf } from './hubLifecycle';
 import { fmtUsd } from './hubCost';
 import type { RuntimeReceipt } from './artifactRuntimeHost';
@@ -24,9 +27,8 @@ import {
 import { effectiveChecks } from './hubLifecycle';
 import { canArchiveJob } from './hubMissionControl';
 import { jobSpendTruth, spendTruthLabel } from './hubSpendTruth';
-import { spendingAuthority } from './fullSendAuthority';
 import type { ChatProject } from './projectChat';
-import { decisionTask, verificationDecision, type VerificationDecision } from './hubNextStep';
+import { decisionTask, verificationDecision, repairingNow, type VerificationDecision } from './hubNextStep';
 
 // ── The header's status sentence ─────────────────────────────────────────────
 export interface StatusFacts {
@@ -59,13 +61,16 @@ const PHASE_WORDS: Record<JobPhase, string> = {
   'blocked-product-defect': 'Blocked by a LocAI defect',
 };
 
-export function jobStatusSentence(job: Pick<HubJob, 'tasks' | 'objectiveDisposition' | 'ownerStoppedAt'>, phase: JobPhase, facts: StatusFacts = {}): string {
+export function jobStatusSentence(job: Pick<HubJob, 'tasks' | 'objectiveDisposition' | 'ownerStoppedAt'> & { settings?: HubJob['settings'] }, phase: JobPhase, facts: StatusFacts = {}): string {
   const parts: string[] = [];
   let head = job.objectiveDisposition === 'rejected' ? 'Rejected' : PHASE_WORDS[phase] ?? phase;
   if (phase === 'stopped' && job.ownerStoppedAt) head = 'Stopped by you';
   if (phase === 'running') {
     const planned = job.tasks.filter(t => !t.repairOfTaskId);
     head = `Working · ${planned.filter(t => t.status === 'done').length} of ${planned.length} task${planned.length === 1 ? '' : 's'} done`;
+    /* v6.8.8.5 session 2 (Gate R, R3): while the Hub repairs on its own it says so, with the count. */
+    const r = repairingNow({ tasks: job.tasks, settings: job.settings ?? {} as HubJob['settings'] });
+    if (r) head = `Repairing on its own · repair ${r.generation} of ${r.of} of “${r.title}”`;
   }
   if (phase === 'blocked' && facts.blocked) head = `Blocked · ${facts.blocked} task${facts.blocked === 1 ? '' : 's'}`;
   parts.push(head);
@@ -81,12 +86,10 @@ const REVIEW_WORDS = { 'final-output': 'review at the end', 'every-task': 'revie
 /** The settings summary. Advisory or Hard stop is what the broker enforces (spendingAuthority), not a guess. */
 export function jobSettingsSummary(job: Pick<HubJob, 'settings'>): string {
   const settings = job.settings;
-  const authority = spendingAuthority(job as HubJob);
-  const target = authority.targetUsd;
   const parallel = Math.max(1, settings.maxParallel || 1);
+  /* v6.8.8.5 Gate L (L1): the same true sentence as the sheet and the Settings row (hubJobLimits.spendLine). */
   return [
-    authority.knownCeilingMode === 'hard' ? 'Hard stop' : 'Advisory',
-    target > 0 ? `target ${fmtUsd(target)}` : 'no target',
+    spendLine(job),
     parallel === 1 ? 'one at a time' : `${parallel} at once`,
     REVIEW_WORDS[reviewPolicyOf(settings)],
   ].join(' · ');
@@ -95,7 +98,7 @@ export function jobSettingsSummary(job: Pick<HubJob, 'settings'>): string {
 // ── The one next step ────────────────────────────────────────────────────────
 export type PrimaryKind =
   | 'stop' | 'cancel-planning' | 'reopen' | 'save-plan' | 'plan-again'
-  | 'go' | 'run' | 'run-blocked' | 'decide' | 'review-task' | 'accept-task' | 'review-result' | 'accept-result' | 'open-result' | 'plan';
+  | 'go' | 'run' | 'run-blocked' | 'renew-grant' | 'resolve-stop' | 'decide' | 'review-task' | 'accept-task' | 'review-result' | 'accept-result' | 'open-result' | 'plan';
 
 export interface PrimaryAction { kind: PrimaryKind; enabled: boolean; reason?: string; taskId?: string }
 
@@ -122,6 +125,12 @@ export function primaryAction(job: HubJob, actions: JobActions, c: PrimaryContex
   if (job.planStale && job.tasks.length) return { kind: 'save-plan', enabled: true };
   if (job.planStale) return { kind: 'plan-again', enabled: !c.planBlocked, reason: c.planBlocked };
   if (c.phase === 'awaiting-approval') return { kind: 'go', enabled: actions.go.enabled && !c.approvalBlocked, reason: c.approvalBlocked ?? actions.go.reason };
+  /* v6.8.8.5 Gate L (L4) — a job stopped for the owner says why and offers its choices; it never reads "Nothing to run". */
+  const stop = ownerStops(job)[0];
+  if (stop && job.consentAt && job.status !== 'done') return { kind: 'resolve-stop', enabled: true, taskId: stop.taskId, reason: stop.text };
+  /* v6.8.8.5 session 3 (Gate 0.5): an open job whose publishing grant ended renews it before anything else can run. */
+  const ended = job.consentAt && job.status !== 'done' && isCiLaneJob(job) ? publishingEnded(job) : null;
+  if (ended) return { kind: 'renew-grant', enabled: true, reason: ended };
   if (job.consentAt && job.status !== 'done' && job.tasks.some(t => t.status === 'todo')) {
     return actions.run.available
       ? { kind: 'run', enabled: actions.go.enabled, reason: actions.go.reason }
@@ -135,6 +144,9 @@ export function primaryAction(job: HubJob, actions: JobActions, c: PrimaryContex
     : { kind: 'review-result', enabled: true };
   if (c.hasResult) return c.resultOpen ? null : { kind: 'open-result', enabled: true };
   if (job.status === 'done') return null;
+  /* v6.8.8.5 session 3 (Gate 0.3): a job with an approved plan never offers "Plan" (a new paid plan); if nothing above
+     applies, the step says why it cannot continue. */
+  if (job.consentAt && job.tasks.length) return { kind: 'run-blocked', enabled: false, reason: actions.run.reason ?? 'Nothing is waiting to run.' };
   return { kind: 'plan', enabled: !c.planBlocked, reason: c.planBlocked };
 }
 
@@ -184,8 +196,8 @@ export function moreActions(job: HubJob, actions: JobActions, c: MoreContext): M
 }
 
 // ── "Needs you" across all jobs ──────────────────────────────────────────────
-export type NeedKind = 'question' | 'plan' | 'decision' | 'result';
-export interface NeedItem { jobId: string; jobName: string; kind: NeedKind; count: number }
+export type NeedKind = 'question' | 'stop' | 'grant' | 'blocked' | 'plan' | 'decision' | 'no-change' | 'result';
+export interface NeedItem { jobId: string; jobName: string; kind: NeedKind; count: number; /** v6.8.8.5 session 4 (Gate 0.5): the task "Show me" opens, where there is one. */ taskId?: string }
 
 const RESULT_PHASES: ReadonlySet<JobPhase> = new Set(['needs-review', 'review-required']);
 
@@ -194,17 +206,25 @@ export function needsYou(jobs: readonly HubJob[], phaseOf: (job: HubJob) => JobP
   const out: NeedItem[] = [];
   for (const job of jobs) {
     if (job.archivedAt) continue;
-    const questions = waitingOnOwner(job).questions.length
-      || job.tasks.filter(t => t.holdpoint?.kind === 'waiting-owner' && t.status === 'todo').length;
+    /* v6.8.8.5 Gate L (L4) — a question is a question; a task held for the owner is a stop (hubStops), said as one. */
+    const questions = waitingOnOwner(job).questions.length;
     if (questions) out.push({ jobId: job.id, jobName: job.name, kind: 'question', count: questions });
+    const stops = job.consentAt ? ownerStops(job).length : 0;
+    if (stops) out.push({ jobId: job.id, jobName: job.name, kind: 'stop', count: stops, taskId: ownerStops(job)[0]?.taskId });
     const phase = phaseOf(job);
+    /* v6.8.8.5 session 3 (Gate U). Cause (the Gate U tests): a job whose publishing grant ended, and a job whose tasks are
+       blocked, wait on Ty as a stop does, but neither had a "Needs you" pill, so the sentence saying why (rowSentences)
+       had no popover to sit in and lived only in the button's hover text. Each is now one. */
+    if (!stops && job.consentAt && job.status !== 'done' && isCiLaneJob(job) && publishingEnded(job)) out.push({ jobId: job.id, jobName: job.name, kind: 'grant', count: 1 });
+    else if (!stops && phase === 'blocked' && job.consentAt && job.status !== 'done') out.push({ jobId: job.id, jobName: job.name, kind: 'blocked', count: Math.max(1, job.tasks.filter(t => t.status === 'blocked').length) });
     if (phase === 'awaiting-approval' && !job.planStale && !job.consentAt && job.tasks.length) out.push({ jobId: job.id, jobName: job.name, kind: 'plan', count: 1 });
-    if (decisionTask(job)) { out.push({ jobId: job.id, jobName: job.name, kind: 'decision', count: 1 }); continue; }
+    /* v6.8.8.5 Gate L (L5): a writer that made no change is said as that, not as failed checks. */
+    if (decisionTask(job, phase === 'running')) { out.push({ jobId: job.id, jobName: job.name, kind: noChangeTask(job) ? 'no-change' : 'decision', count: 1 }); continue; }
     if (RESULT_PHASES.has(phase) && (job.finalReview?.artifactIds.length || job.tasks.some(t => t.status === 'review') || phase === 'review-required')) {
-      out.push({ jobId: job.id, jobName: job.name, kind: 'result', count: Math.max(1, job.finalReview?.artifactIds.length ?? 0, job.tasks.filter(t => t.status === 'review').length) });
+      out.push({ jobId: job.id, jobName: job.name, kind: 'result', count: Math.max(1, job.finalReview?.artifactIds.length ?? 0, job.tasks.filter(t => t.status === 'review').length), taskId: job.tasks.find(t => t.status === 'review')?.id });
     }
   }
-  const order: Record<NeedKind, number> = { question: 0, plan: 1, decision: 2, result: 3 };
+  const order: Record<NeedKind, number> = { question: 0, stop: 1, grant: 1, blocked: 1, plan: 2, decision: 3, 'no-change': 3, result: 4 };
   return out.sort((a, b) => order[a.kind] - order[b.kind]);
 }
 

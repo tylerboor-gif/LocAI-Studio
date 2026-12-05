@@ -78,13 +78,20 @@ export function briefGoal(brief: HubBrief): string {
   ].filter(Boolean).join('\n\n');
 }
 
-/** Gate 9 — what the Lead and the crew read about attached files: names, types and sizes, never content (Ty, 2026-11-19). */
+/** Gate 9 — what every seat reads about attached files, in the goal: names, types and sizes, never content (Ty, 2026-11-19).
+ *  v6.8.8.5 Gate A (A1): only the fact. How a seat reads them is its workspace's to say (hubJobWorkspace.ts lists a writer's
+ *  input files with the tool that reads them); the goal reaches the checker too, which is sent no tools. Before, the goal
+ *  told every seat "the crew lists them with list_files and reads them with read_file", the checker included. */
 export function attachedLine(a: NonNullable<HubBrief['attached']>): string {
   const list = (a.files ?? []).map(f => `${f.name} (${f.type}, ${fmtBytes(f.bytes)}${f.readAs ? `; read its text as ${f.readAs}` : ''})`);
+  return `The owner attached ${a.count === 1 ? 'one file' : `${a.count} files`} to this job${list.length ? `: ${list.join(', ')}` : ` (${fmtBytes(a.bytes)} in all)`}.`;
+}
+/** What the Lead is told about attached files when it plans: they are held until the plan is approved, then the workers
+ *  read them, so it plans tasks that read them. No tool is named: the planning turn has none. */
+export function attachedPlanningLine(a: NonNullable<HubBrief['attached']>): string {
   return [
-    `The owner attached ${a.count === 1 ? 'one file' : `${a.count} files`} to this job${list.length ? `: ${list.join(', ')}` : ` (${fmtBytes(a.bytes)} in all)`}.`,
-    'Their contents stay on the owner\'s Mac until the plan is approved; then the crew lists them with list_files and reads them with read_file.',
-    (a.files ?? []).some(f => f.readAs) ? 'A PDF or Word file is there twice: its text (the .txt name above) and the original, for a worker that runs code and must produce an updated file.' : '',
+    'ATTACHED FILES: their contents stay on the owner\'s Mac until the plan is approved; then the workers can read them.',
+    (a.files ?? []).some(f => f.readAs) ? 'A PDF or Word file is there twice: its text (the .txt name in the goal) and the original, for a worker that runs code and must produce an updated file.' : '',
     'Plan tasks that read them; do not guess at their contents.',
   ].filter(Boolean).join(' ');
 }
@@ -107,6 +114,7 @@ export function briefPromptBlock(brief: HubBrief, opts: { mayAsk: boolean }): st
           : 'The owner has answered your questions (they are in the goal). Plan now; do not ask again.',
     /* Gate 9 — names and descriptions of saved procedures; the full text reaches the crew only for the one chosen, after Go. */
     brief.procedures?.length ? procedureIndexBlock(brief.procedures) : '',
+    brief.attached ? attachedPlanningLine(brief.attached) : '',
   ].filter(Boolean).join('\n');
 }
 
@@ -235,13 +243,14 @@ export function pickCrew(inputs: CrewInputs): PickedCrew {
 /** "Claude leads, GPT builds, Gemini checks" — from the crew as it stands on the job.
  *  v6.8.8.4 Gate D: a repository job (`build` on the job, or `repository` on a draft) says who checks it: the CI Mac checks
  *  each change, and the seat on another provider from the writer reads the diff (hubCiLane diffReviewer). */
-export function crewLine(job: Pick<HubJob, 'roles'> & { build?: unknown; codeJob?: { lane?: string } }, opts: { repository?: boolean } = {}): string {
+export function crewLine(job: Pick<HubJob, 'roles'> & { build?: unknown; codeJob?: { lane?: string } }, opts: { repository?: boolean; /** v6.8.8.5 session 4 (Gate T): what the crew did, said in place of what it will do. */ did?: string } = {}): string {
   const label = (r: HubRole) => SPEAKER_LABEL[r.provider] ?? r.provider;
   if (opts.repository || job.build) {
     const roles = repositoryCrew(job.roles), lead = roles.find(r => r.kind === 'lead'), writers = roles.filter(r => r !== lead && r.canWrite);
     if (!roles.length) return 'No crew yet';
     const writer = writers[0] ?? lead!;
     const who = writers.length ? [lead ? `${label(lead)} leads` : '', `${[...new Set(writers.map(label))].join(' and ')} builds`].filter(Boolean).join(', ') : `${label(writer)} plans and builds`;
+    if (opts.did) return `${who}; ${opts.did}`;
     const checks = job.codeJob?.lane === 'remote-verified' ? 'the provider sandbox checks each change' : 'your CI Mac checks each change';
     /* v6.8.8.4 Gate G (G4): said before anything is spent, per writing provider: who reads its diff, or that no one can. */
     const pairs = independentChecks(roles), missing = pairs.filter(p => !p.reviewer), readers = [...new Set(pairs.flatMap(p => (p.reviewer ? [label(p.reviewer)] : [])))];
@@ -268,7 +277,7 @@ export interface BriefJobRequest { name?: string; ask: string; acceptance: strin
   /** v6.8.8.4 Gate D2: open the one box with it (crew, estimate, Start) instead of starting at once. */
   review?: boolean;
   /** v6.8.8.4 Gate E (E3): the model an integration job wires in, recorded on the job so its evidence names it. */
-  integrates?: { provider: string; model: string };
+  integrates?: import('./hubBuildThread').IntegrationTarget[];
   /** The room's structured hand-off: the real source evidence behind its latest answers (never the transcript). */
   handoff?: import('./handoffEnvelope').RoundtableHandoff }
 let pendingBriefJob: BriefJobRequest | null = null;

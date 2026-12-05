@@ -22,8 +22,10 @@ export function rateFor(provider: Speaker, model: string): { rate: Rate; assumed
      spend chip priced at zero. One resolver (utils/pricing), one answer. An
      unpriced model carries NaN through estimate arithmetic, and `fmtUsd` renders
      that as rate unknown — unknown must never quietly become zero. */
-  const p = priceFor(provider, model);
-  return { rate: p.rate ?? [Number.NaN, Number.NaN], assumed: p.how !== 'exact' };
+  /* An unpriced or unknown provider id gives no answer at all: unknown, not a crash (v6.8.8.5 Gate L: the sheet's limit
+     refreshes the estimate, and a crew from an older record may name a provider by an old id). */
+  const p = priceFor(provider, model) as ReturnType<typeof priceFor> | undefined;
+  return { rate: p?.rate ?? [Number.NaN, Number.NaN], assumed: p?.how !== 'exact' };
 }
 
 /* v6.1.2 — REASONING TOKENS ARE OUTPUT TOKENS.
@@ -78,7 +80,45 @@ export interface TaskEstimateInput {
   thinkFactor?: number;
   /** Semantic audio duration for this task only. Encoded bytes are irrelevant. */
   audioInputSeconds?: number;
+  /** v6.8.8.5 Gate L — a tool-reading task's whole input across its rounds and turns (hubJobLimits taskInputChars): every
+   *  round re-sends the turn so far. When given it replaces the rounds model's input, and `requests` / `turns` its output. */
+  inputChars?: number;
+  /** v6.8.8.5 session 3 (Gate 0.4): of inputChars, what is new to the provider (each turn's last context, once). The rest
+   *  is a re-sent prefix the provider reads from its prompt cache, priced by that provider's cache rule (cacheInputRates). */
+  freshInputChars?: number;
+  requests?: number;
+  turns?: number;
 }
+
+/**
+ * v6.8.8.5 session 3 (Gate 0.4) — a provider's prompt-cache rule for the estimate, the same rates the receipts settle with.
+ * Before, a tool-reading task was estimated as if nothing were cached; on Ty's Mac (12-03) its writer turns ran 80 to 97%
+ * cached and cost $0.47 and $0.49 against estimates of $3.94 and $4.79. Anthropic: LocAI marks the stable prefix (cacheWire),
+ * new input is written to the cache (its cache-write rate) and the re-sent prefix is read (its cache-read rate). OpenAI,
+ * Gemini, xAI, Kimi, DeepSeek, Qwen: the provider caches a repeated prefix itself and bills it at its published cached-input
+ * rate. A model with no published cached rate gets no discount.
+ */
+export function cacheInputRates(provider: Speaker, model: string, input: number): { fresh: number; cached: number; rule: string } {
+  const key = provider === 'gpt' ? 'openai' : provider;
+  const exact = canonicalTextRates(key as Speaker, model, 0)?.rates as { cachedInput?: number; cacheWrite?: number } | undefined;
+  const reg = exactTextPrice(key, model) as { cachedInput?: number; cacheWrite?: number } | null;
+  const cached = exact?.cachedInput ?? reg?.cachedInput;
+  if (key === 'anthropic') {
+    /* The multiples anthropic.ts settles a model with no exact cache rates by: write 1.25×, read 0.1× input. */
+    const write = exact?.cacheWrite ?? reg?.cacheWrite ?? input * 1.25, read = cached ?? input * 0.1;
+    return { fresh: write, cached: read, rule: 'Anthropic prompt cache: new input at the cache-write rate, the re-sent prefix at the cache-read rate' };
+  }
+  if (cached != null && Number.isFinite(cached) && cached >= 0) return { fresh: input, cached, rule: `${key} caches a repeated prefix: re-sent input at its published cached-input rate` };
+  return { fresh: input, cached: input, rule: 'no published cached-input rate: no cache discount assumed' };
+}
+
+/** Output of a tool-reading task: a full reply a turn, a short one a tool round (measured: 45 to 900 tokens, mostly thinking).
+ *  v6.8.8.5 session 3 (Gate 0.4). Cause: these figures were measured as billed, thinking included, and were then multiplied
+ *  by the model's reasoning factor again (×4 for claude-opus-5-5, ×2 for gemini-3.8-flash), so a tool task's output was
+ *  priced at 2.3 to 2.5 times what it cost. job_mx7mlc44_6mv6's export, per request as billed: tool rounds 60 to 530
+ *  tokens, the report 1,534 to 4,016; per task 6,939 (Gemini, 17 requests), 7,989 and 5,844 (Opus, 10 and 13). This gives
+ *  7,900, 5,100 and 6,300. The reasoning factor stays on a one-reply task, whose 1,500 is not measured with thinking. */
+const toolTaskOutputTokens = (t: TaskEstimateInput) => Math.round(1500 * (t.turns ?? 1) + 400 * Math.max(0, (t.requests ?? 0) - (t.turns ?? 1)));
 
 /**
  * v6.6.6.8 EST-02 — the TYPED task estimate. Priority: exact published rate →
@@ -116,9 +156,18 @@ export function estimateTaskTyped(t: TaskEstimateInput & { empirical?: Empirical
   }
   const snap: RateSnapshot = { input: rate[0], output: rate[1], source: assumed ? `registry (${reg?.sourceTable ?? 'exact'})` : 'canonical exact rate' };
   const rounds = Math.max(1, t.rounds ?? 2);
-  const usage = { textInputTokens: tokensOf((t.promptChars + t.fileChars) * rounds + (rounds - 1) * 2000), outputTokens: Math.round(1500 * rounds * (t.thinkFactor ?? reasoningFactor(t.provider, t.model))) };
-  const textOnly = estimateUsageTurnAt(rate, t.provider, t.model, { textInputTokens: usage.textInputTokens, textOutputTokens: usage.outputTokens });
-  const provenance = ['exact published rate', 'known request quantities (prompt, files, output ceiling)'];
+  const think = t.thinkFactor ?? reasoningFactor(t.provider, t.model);
+  const usage = t.inputChars != null
+    ? { textInputTokens: tokensOf(t.inputChars + t.fileChars), outputTokens: toolTaskOutputTokens(t) }
+    : { textInputTokens: tokensOf((t.promptChars + t.fileChars) * rounds + (rounds - 1) * 2000), outputTokens: Math.round(1500 * rounds * think) };
+  /* Gate 0.4: a tool-reading task re-sends its turn each round; the re-sent part is priced by the provider's cache rule. */
+  const cache = t.inputChars != null && t.freshInputChars != null && t.freshInputChars < t.inputChars ? cacheInputRates(t.provider, t.model, rate[0]) : null;
+  const cachedTokens = cache ? Math.max(0, tokensOf(t.inputChars! - t.freshInputChars!)) : 0;
+  const textOnly = cache
+    ? estimateNormalizedUsage({ textInputTokens: usage.textInputTokens, cachedTextInputTokens: Math.min(cachedTokens, usage.textInputTokens), textOutputTokens: usage.outputTokens },
+      requestPricingSnapshot({ provider: t.provider, model: t.model, textRate: [cache.fresh, rate[1]], cachedTextInputRate: cache.cached })).usd ?? Number.NaN
+    : estimateUsageTurnAt(rate, t.provider, t.model, { textInputTokens: usage.textInputTokens, textOutputTokens: usage.outputTokens });
+  const provenance = ['exact published rate', 'known request quantities (prompt, files, output ceiling)', ...(cache ? [cache.rule] : [])];
   const empirical = t.empirical && t.empirical.samples >= MIN_EMPIRICAL_SAMPLES ? t.empirical : undefined;
   if (empirical) provenance.push(`${empirical.samples} comparable local tasks`);
   if (t.audioInputSeconds) {

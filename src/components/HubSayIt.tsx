@@ -12,7 +12,7 @@ import { useState, type CSSProperties, type ReactNode } from 'react';
 import { useEscape } from '../utils/hubUiHelpers';
 import type { HubJob, HubRole } from '../utils/hub';
 import { SPEAKER_LABEL } from '../utils/hub';
-import { repositoryCrew } from '../utils/hubCiLane';
+import { repositoryCrew, repositoryReadiness } from '../utils/hubCiLane';
 import { PROVIDER_CONNECTIONS, type ProviderConnection } from '../utils/providerConnections';
 import { providerIdForSpeaker } from '../utils/providerNames';
 import type { Speaker } from '../utils/roundtable';
@@ -32,7 +32,7 @@ import type { AttachedFile } from '../utils/hubJobFiles';
 /** v6.8.8.4 Gate D3: a provider's accent (Settings › Providers), for the Start button's tint. */
 export const providerAccent = (provider: string): string | undefined => PROVIDER_CONNECTIONS.find(d => d.id === providerIdForSpeaker(provider as Speaker))?.accent;
 /** v6.8.8.4 Gate D2: what the box opens with when another screen hands it a job (a New models card's integration). */
-export interface BriefPrefill { key: number; ask: string; acceptance: string; locai: boolean; files: AttachedFile[]; /** v6.8.8.4 Gate E (E3) */ integrates?: { provider: string; model: string } }
+export interface BriefPrefill { key: number; ask: string; acceptance: string; locai: boolean; files: AttachedFile[]; /** v6.8.8.4 Gate E (E3) */ integrates?: import('../utils/hubBuildThread').IntegrationTarget[]; /** v6.8.8.5 session 5: the job's name from the request (an integration job is named for its models) */ name?: string }
 const SEAT_WORD: Record<'leads' | 'builds' | 'checks', string> = { leads: 'Leads', builds: 'Builds', checks: 'Checks' };
 
 export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChangeDefaults, estimate, catalogs, connections, prefill }: {
@@ -73,8 +73,11 @@ export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChange
   const seatOf = (r: HubRole) => crew.seats?.find(x => x.roleId === r.id)?.seat ?? (r.kind === 'lead' ? 'leads' : r.canWrite ? 'builds' : 'checks');
   const lead = seated.find(r => r.kind === 'lead') ?? seated[0];
   const accent = lead ? providerAccent(lead.provider) : undefined;
-  const start = () => setProblem(onStart(ask, acceptance, attached.files, locai ? 'locai' : 'job', seated));
+  const start = () => notReady ? undefined : setProblem(onStart(ask, acceptance, attached.files, locai ? 'locai' : 'job', seated));
   const line = crewLine({ roles: seated }, { repository: locai });
+  /* v6.8.8.5 Gate A (A6): a LocAI's-code job is offered only when its crew can finish it (hubCiLane repositoryReadiness). */
+  const readiness = locai && seated.length ? repositoryReadiness(seated) : { ready: true as const };
+  const notReady = readiness.ready ? undefined : readiness.reason;
   return (
     <Surface className={`hub-brief${drop.dragging ? ' is-drop-over' : ''}`} data-brief-box aria-labelledby="hub-brief-title" {...drop.dropProps}>
       <SurfaceHead id="hub-brief-title" title="What do you want?" help="Say it in a sentence. The Lead may ask up to two questions, then replies with a plan, its cost and one Go. Nothing is spent on work until you press Go." />
@@ -110,11 +113,12 @@ export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChange
           ))}
         </ul>
       )}
+      {notReady && <p className="hub-brief-problem" role="status" data-brief-not-ready>Not ready to start: {notReady}</p>}
       {defaults && <p className="hub-brief-crew" data-brief-defaults>{defaults}{onChangeDefaults && <> · <Button variant="quiet" size="sm" data-brief-defaults-change title="Open the job settings: where the files live, how many tasks run at once, and spending." onClick={onChangeDefaults}>change</Button></>}</p>}
       <ButtonRow>
         {/* v6.8.8.4 Gate D3 [T]: Start wears the Lead's provider accent (--provider-accent); its estimate is for this crew. */}
         <Button variant="primary" className="hub-brief-start" data-brief-start data-provider-accent={accent ? lead?.provider : undefined} style={accent ? { '--provider-accent': accent } as CSSProperties : undefined}
-          disabled={!ask.trim() || !seated.length} title={!seated.length ? crew.problem : !ask.trim() ? 'Say what you want first.' : 'Create the job and ask the Lead for a plan. Planning is a small paid turn; no work runs until you press Go.'} onClick={start}>{estimate && ask.trim() && seated.length ? `Start · plan ${estimate(ask, acceptance, seated)}` : 'Start'}</Button>
+          disabled={!ask.trim() || !seated.length || !!notReady} title={!seated.length ? crew.problem : notReady ? `Not ready to start: ${notReady}` : !ask.trim() ? 'Say what you want first.' : 'Create the job and ask the Lead for a plan. Planning is a small paid turn; no work runs until you press Go.'} onClick={start}>{estimate && ask.trim() && seated.length && !notReady ? `Start · plan ${estimate(ask, acceptance, seated)}` : 'Start'}</Button>
         <Button variant="quiet" data-brief-by-hand title="Choose the Project, files, crew and settings yourself before planning." onClick={onByHand}>Set it up by hand</Button>
         {onCancel && <Button variant="quiet" data-brief-cancel onClick={onCancel}>Cancel</Button>}
       </ButtonRow>

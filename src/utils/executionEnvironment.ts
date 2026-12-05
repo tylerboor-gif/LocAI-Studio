@@ -2,27 +2,56 @@ import type { HubJob, HubRole, HubTask } from './hub';
 import type { ProviderKey } from '../types';
 import { toolsFor } from './toolCapabilities';
 import { spendingAuthority } from './fullSendAuthority';
+import { antigravityCheckLine } from './antigravityAccountCheck';
 export type ExecutionKind = 'provider-hosted-shell' | 'provider-code-execution' | 'provider-managed-agent' | 'provider-code-interpreter';
 export interface ExecutionEnvironmentSpec {
   id: string; provider: ProviderKey; label: string; kind: ExecutionKind;
   capabilities: { shell?: boolean; python?: boolean; node?: boolean; filesystemRead?: boolean; filesystemWrite?: boolean; packageInstall?: boolean; persistentWorkspace?: boolean; outboundNetwork?: 'none' | 'allowlist' | 'provider-managed'; artifactExport?: boolean; skills?: boolean; mcp?: boolean; customFunctions?: boolean; computerUse?: boolean };
   inputLimits: { text: boolean; image?: boolean; binaryFiles: boolean; maxFileBytes: number };
   billing: { authorityId: string; pricingConfidence: 'exact' | 'account-dependent' | 'unknown'; hardBound: boolean; reason?: string };
+  /** v6.8.8.5 session 4 (Gate D): what the choice must say about cost beside its name, in plain words. */
+  costNote?: string;
 }
 const fs = { filesystemRead: true, filesystemWrite: true, persistentWorkspace: true, artifactExport: true };
 const specs: ExecutionEnvironmentSpec[] = [
   { id: 'openai-shell', provider: 'openai', label: 'Hosted Shell', kind: 'provider-hosted-shell', capabilities: { ...fs, shell: true, python: true, node: true, packageInstall: true, outboundNetwork: 'allowlist', skills: true, customFunctions: true }, inputLimits: { text: true, image: true, binaryFiles: true, maxFileBytes: 32*1024*1024 }, billing: { authorityId: 'openai.container.1', pricingConfidence: 'exact', hardBound: false, reason: 'Idle expiry is not a hard running-time cap.' } },
   { id: 'anthropic-code', provider: 'anthropic', label: 'Code Execution', kind: 'provider-code-execution', capabilities: { ...fs, shell: true, python: true, outboundNetwork: 'none', customFunctions: true }, inputLimits: { text: true, image: true, binaryFiles: true, maxFileBytes: 32*1024*1024 }, billing: { authorityId: 'anthropic.code', pricingConfidence: 'account-dependent', hardBound: false, reason: 'Runtime/quota depend on actual provider execution.' } },
   { id: 'anthropic-managed', provider: 'anthropic', label: 'Managed Agent', kind: 'provider-managed-agent', capabilities: { ...fs, shell: true, python: true, node: true, packageInstall: true, outboundNetwork: 'allowlist', mcp: true, customFunctions: true }, inputLimits: { text: true, image: true, binaryFiles: true, maxFileBytes: 32*1024*1024 }, billing: { authorityId: 'anthropic.managed', pricingConfidence: 'account-dependent', hardBound: false, reason: 'Native cost limits are best effort; account availability is checked by the API.' } },
-  { id: 'gemini-antigravity', provider: 'gemini', label: 'Antigravity · preview', kind: 'provider-managed-agent', capabilities: { ...fs, shell: true, python: true, node: true, packageInstall: true, outboundNetwork: 'provider-managed', mcp: true, customFunctions: true }, inputLimits: { text: true, image: true, binaryFiles: false, maxFileBytes: 32*1024*1024 }, billing: { authorityId: 'gemini.antigravity', pricingConfidence: 'exact', hardBound: false, reason: 'max_total_tokens is best effort and excludes cached tokens; search fees remain billable.' } },
+  { id: 'gemini-antigravity', provider: 'gemini', label: 'Antigravity · preview', kind: 'provider-managed-agent', capabilities: { ...fs, shell: true, python: true, node: true, packageInstall: true, outboundNetwork: 'provider-managed', mcp: true, customFunctions: true }, inputLimits: { text: true, image: true, binaryFiles: false, maxFileBytes: 32*1024*1024 }, billing: { authorityId: 'gemini.antigravity', pricingConfidence: 'exact', hardBound: false, reason: 'max_total_tokens is best effort and excludes cached tokens; search fees remain billable.' },
+    // v6.8.8.5 session 4 (Gate D, Q13): Google documents no hard cost bound for the agent, so the choice says so.
+    costNote: 'cost not capped — asks for your approval of unknown cost before its first run' },
   { id: 'xai-code', provider: 'xai', label: 'Code Execution', kind: 'provider-code-interpreter', capabilities: { python: true, outboundNetwork: 'none', customFunctions: true }, inputLimits: { text: true, binaryFiles: false, maxFileBytes: 32*1024*1024 }, billing: { authorityId: 'xai.code', pricingConfidence: 'exact', hardBound: false, reason: 'max_turns limits turns, not parallel tool calls; each continuation resets that limit.' } },
 ];
+/** v6.8.8.5 session 4 (Gate D): every registered environment, read-only, so the build sheet can name the ones it cannot use. */
+export const registeredExecutionEnvironments = (): readonly ExecutionEnvironmentSpec[] => specs;
 /** v6.8.7.5 Gate 6b — the registry itself, read-only, so the remote lane's admission is computed from it. */
 export const executionEnvironmentSpec = (id: string): ExecutionEnvironmentSpec | undefined => specs.find(s => s.id === id);
+/* v6.8.8.5 session 4 (Gate D, Q13): Antigravity is offered to every Gemini seat. Cause: it was tied to gemini-3.8-flash,
+   but LocAI sends the agent (antigravity-preview-09-2026), not the seat's model, so the agent does the work whatever the
+   seat's model is; Google's pages say the agent supports Gemini 4 Neon and Hydrogen too. The rule: a seat whose provider
+   connection is Gemini may choose it, and its spend goes on that Gemini key, the seat's wallet and the job's limit. */
 export function executionEnvironments(provider: ProviderKey, model: string, surface: string): ExecutionEnvironmentSpec[] {
   if (!['hub','projects','roundtable'].includes(surface)) return [];
   const tools = toolsFor(provider, model);
-  return specs.filter(s => s.provider === provider && (s.kind === 'provider-managed-agent' ? provider === 'gemini' ? model === 'gemini-3.8-flash' : tools.some(t => t.id === 'codeInterpreter') : tools.some(t => t.id === (s.kind === 'provider-hosted-shell' ? 'hostedShell' : 'codeInterpreter'))));
+  return specs.filter(s => s.provider === provider && (s.kind === 'provider-managed-agent' ? provider === 'gemini' || tools.some(t => t.id === 'codeInterpreter') : tools.some(t => t.id === (s.kind === 'provider-hosted-shell' ? 'hostedShell' : 'codeInterpreter'))));
+}
+/* v6.8.8.5 session 4 (Gate D): what a seat's environment choice shows beside the name, read from the registry so every
+   environment is described by the same rule. Cause: Antigravity's missing capabilities and uncapped cost were known in
+   code (remote-lane.mjs, the spec) but never shown where Ty picks it. */
+export function environmentChoiceLabel(spec: ExecutionEnvironmentSpec): string {
+  return spec.costNote ? `${spec.label} · ${spec.costNote}` : spec.label;
+}
+/** One line shown beside the choice: what the environment lacks and, where LocAI checks it, what the live account said. */
+export function environmentChoiceDetail(spec: ExecutionEnvironmentSpec): string {
+  const gaps = environmentGaps(spec);
+  return [gaps.length ? `${spec.label} has ${gaps.join(' and ')}.` : '', spec.id === 'gemini-antigravity' ? antigravityCheckLine() : ''].filter(Boolean).join(' ');
+}
+/** The capabilities an environment lacks that Ty would expect, in words ("no binary file input"). */
+export function environmentGaps(spec: ExecutionEnvironmentSpec): string[] {
+  return [
+    ...(spec.capabilities.outboundNetwork === 'provider-managed' ? ['no network allowlist LocAI sets'] : []),
+    ...(!spec.inputLimits.binaryFiles ? ['no binary file input'] : []),
+  ];
 }
 export function executionSpec(id: string, provider: ProviderKey, model: string, surface: string): ExecutionEnvironmentSpec {
   const spec = executionEnvironments(provider, model, surface).find(s => s.id === id);

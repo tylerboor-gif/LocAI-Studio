@@ -79,7 +79,7 @@ proves({ claim: 'benchmark.contract_canonical', id: 'v6666.c.planned_not_runnabl
 
 proves({ claim: 'benchmark.presets_rationalized', id: 'v6666.c.preset_set', evidence: 'production-behavior', sourceRef: 'src/utils/hub.ts BUILT_IN_JOB_PRESETS' }, () => {
   const names = BUILT_IN_JOB_PRESETS.map(p => p.name);
-  for (const keep of ['Build LocAI from Plan', 'Repair Ticket Backlog', 'Model Integration', 'Debug this', 'Build plan']) assert.ok(names.includes(keep), keep);
+  for (const keep of ['Model Integration', 'Debug this', 'Build plan']) assert.ok(names.includes(keep), keep);
   for (const r of RETIRED_BUILT_IN_PRESETS) assert.ok(!BUILT_IN_JOB_PRESETS.some(p => p.id === r.id || p.name === r.name), `${r.name} retired`);
   assert.equal(BUILT_IN_JOB_PRESETS.filter(p => p.benchmark).length, 5, 'behold, odd-meter, tiny website, Chess vs Grok and (v6.6.6.9) Tablature are labelled Benchmarks');
 });

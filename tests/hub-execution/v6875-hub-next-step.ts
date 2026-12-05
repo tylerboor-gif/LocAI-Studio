@@ -92,7 +92,7 @@ proves({ claim: 'v6875b.job_panel', id: 'v6875.gate3b.panel_rows', evidence: 'pr
   assert.equal(rows.checks.label, '3 of 8 passed');
   assert.deepEqual(rows.crew.map(c => [c.name, c.doing]), [['Lead', 'Leads the crew'], ['Writer', '1 result waiting for you']]);
   assert.match(rows.money.label, /^\$0(\.00)? of \$2(\.00)? target$/);
-  assert.deepEqual(rows.settings, { runs: 'One at a time · review at the end', spending: 'Advisory · target $2.00', crew: '2 members · asks you if a worker stops' });
+  assert.deepEqual(rows.settings, { runs: 'One at a time · review at the end', spending: 'Spend target $2.00 · an alert only, the job does not stop', limits: '16 calls a turn · 4 turns a task · 2 repairs · CI wait 40 min', crew: '2 members · asks you if a worker stops' });
   const live = jobPanel(job('L', { status: 'running', tasks: [task('A', { status: 'doing', title: 'Build it' }), task('B')] }), ['w']);
   assert.deepEqual(live.crew[1], { roleId: 'w', name: 'Writer', icon: 'W', doing: 'Working on “Build it”', live: true, waiting: false });
   assert.equal(showStageStrip(job('two', { tasks: [task('A'), task('B')] })), false, 'two tasks: no strip');

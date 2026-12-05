@@ -79,6 +79,10 @@ export interface ExactModelContract {
    *  They never replace `pricing` (the model's normal Responses/Chat rate); a caller
    *  must ask for the service explicitly (`canonicalEndpointRates`). */
   endpointPricing?: Partial<Record<EndpointServiceId, EndpointPricing>>;
+  /** v6.8.8.5 session 4 (Gate M): the picker line, written once (the provider's roster lists a record from it). */
+  blurb?: string;
+  /** Gate M: the test that sends this id through its real request builder (the request-shape test registry reads it). */
+  requestShapeTest?: string;
 }
 
 /** v6.8.2 — services whose billing differs from the model's normal text pricing. */
@@ -164,7 +168,11 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
       fastMode: { status: 'priced', input: 8, output: 40, access: 'research-preview',
         request: { body: { speed: 'fast' }, betaHeader: 'fast-mode-2026-02-01' },
         stacksWith: ['prompt-cache', 'data-residency'] },
-      combinations: { fastBatch: 'not-documented', fastLongContext: 'not-documented' } },
+      /* v6.8.8.5 session 4 (Gate P): Anthropic's fast-mode page (platform.claude.com/docs/en/build-with-claude/fast-mode,
+         read 12-03; not checked by the planner): "Fast mode is not available with the Batch API", and fast mode "applies
+         across the full context window, including requests over 200k input tokens" (Opus 5.5 has no separate long-context
+         tier: the full 1M window is at standard pricing). Both were not-documented. */
+      combinations: { fastBatch: 'unsupported', fastLongContext: 'supported' } },
     restrictions: [
       'Adaptive thinking is always on; thinking cannot be disabled.',
       'Forced tool use (tool_choice any/tool) returns an error.',
@@ -235,6 +243,73 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
     sources: ['https://developers.openai.com/api/docs/models/gpt-6.1-terra', 'https://developers.openai.com/api/docs/pricing'],
     verifiedOn: '2026-11-12', unknowns: ['Batch/flex and Fast Mode pricing, hosted-tool matrix and structured-output support are not in the owner facts.'],
   },
+  /* GPT-6.2 Sol — wire-in-2-models.md (Sol section) only; nothing taken from GPT-6.1 Sol or any other neighbour.
+     Id listed by OpenAI 2026-11-18. Input/output price: Ty (owner), 2026-12-04. Cached input $0.10: model page, 2026-12-04.
+     Limits, modalities, thinking, temperature and tools: GPT-6.2 Sol model page, read 2026-12-04. */
+  {
+    provider: 'openai', model: 'gpt-6.2-sol', label: 'GPT-6.2 Sol', released: 'unknown', lifecycle: 'active',
+    contextWindow: 1_050_000, maxOutput: 128_000, outputLimit: { kind: 'tokens', value: 128_000 }, input: ['text', 'image'], output: ['text'],
+    thinking: 'reasoning-effort', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], defaultEffort: 'medium', reasoningModes: ['standard', 'pro'],
+    params: { temperature: 'unsupported' }, functionCalling: 'supported', structuredOutput: 'supported',
+    hostedTools: ['webSearch', 'fileSearch', 'imageGeneration', 'codeInterpreter', 'hostedShell', 'applyPatch', 'skills', 'computerUse', 'mcp', 'toolSearch'],
+    pricing: { input: 2, output: 10, cachedInput: 0.10,
+      batch: { status: 'unknown', reason: 'Not in the confirmed facts (wire-in-2-models.md, 2026-12-04).' },
+      fastMode: { status: 'unknown', reason: 'Not in the confirmed facts (wire-in-2-models.md, 2026-12-04).' },
+      combinations: { fastBatch: 'not-documented', fastLongContext: 'not-documented' } },
+    restrictions: [
+      'Temperature is not supported: LocAI never sends temperature for this model.',
+      'No none/minimal effort: levels are low, medium, high, xhigh, max (medium default).',
+      'Max output 128,000 tokens is sent as max_output_tokens (Responses) / max_tokens (Chat Completions).',
+    ],
+    sources: [
+      'https://developers.openai.com/api/docs/models/gpt-6.2-sol (read 2026-12-04: limits, modalities, thinking, temperature, tools, cached input $0.10)',
+      'Ty (owner), 2026-12-04: $2 input / $10 output per 1M tokens',
+      'https://developers.openai.com/api/docs/deprecations (read 2026-12-04)',
+      'OpenAI model list, 2026-11-18 (id gpt-6.2-sol listed)',
+    ],
+    verifiedOn: '2026-12-04',
+    unknowns: [
+      'Release date not in the confirmed facts.',
+      'Retirement: the Deprecations page (read 2026-12-04) was recorded as "Jun 11, 2026", a date before the id was listed (2026-11-18); not applied until the owner confirms it.',
+      'Tool prices: unknown (a Business Pricing figure awaits owner confirmation).',
+      'Long-context tier, cache-write, Batch/Flex and Fast Mode pricing are not in the confirmed facts.',
+      'Calling restrictions (API-only, streaming, batch) were not stated concretely.',
+    ],
+    requestShapeTest: 'tests/provider-wire/v6886-gpt-6-2-sol.ts',
+  },
+  /* GPT-6.2 Astra: facts from wire-in-2-models.md, Astra section only (model page read 2026-11-24 and 2026-12-04;
+     function-calling guide read 2026-11-24). No value is taken from GPT-6.2 Sol or any other record. */
+  {
+    provider: 'openai', model: 'gpt-6.2-astra', label: 'GPT-6.2 Astra', released: 'unknown', lifecycle: 'active',
+    contextWindow: 1_050_000, maxOutput: 128_000, outputLimit: { kind: 'tokens', value: 128_000 }, input: ['text', 'image'], output: ['text'],
+    thinking: 'reasoning-effort', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], defaultEffort: 'medium', reasoningModes: ['standard', 'pro'],
+    params: { temperature: 'unsupported' }, functionCalling: 'supported', structuredOutput: 'supported',
+    hostedTools: ['webSearch', 'fileSearch', 'imageGeneration', 'codeInterpreter', 'hostedShell', 'applyPatch', 'skills', 'computerUse', 'mcp', 'toolSearch'],
+    pricing: { input: 8, output: 40, cachedInput: 0.40,
+      batch: { status: 'unknown', reason: 'Not in the confirmed facts (wire-in-2-models.md, Astra section, 2026-12-04).' },
+      fastMode: { status: 'unknown', reason: 'Not in the confirmed facts (wire-in-2-models.md, Astra section, 2026-12-04).' },
+      combinations: { fastBatch: 'not-documented', fastLongContext: 'not-documented' } },
+    restrictions: [
+      'Temperature is not supported: LocAI never sends temperature for this model.',
+      'No none/minimal effort: levels are low, medium, high, xhigh, max (medium default).',
+      'Max output 128,000 tokens is sent as max_output_tokens (Responses) / max_tokens (Chat Completions).',
+      'Fine-tuning is not supported (model page, read 2026-11-24).',
+    ],
+    sources: [
+      'https://developers.openai.com/api/docs/models/gpt-6.2-astra (read 2026-12-04: $8 input / $40 output / $0.40 cached input per 1M tokens, 1,050,000 context, 128,000 max output, thinking standard/pro, levels low–max, medium default, temperature not supported)',
+      'https://developers.openai.com/api/docs/models/gpt-6.2-astra (read 2026-11-24: built-in tools, text+image in, text out, fine-tuning not supported, other names gpt-6.2-astra)',
+      'https://developers.openai.com/api/docs/guides/function-calling?api-mode=responses (read 2026-11-24: function calling, structured output)',
+      'OpenAI model list, 2026-11-18 (id gpt-6.2-astra listed)',
+    ],
+    verifiedOn: '2026-12-04',
+    unknowns: [
+      'Release date not in the confirmed facts.',
+      'Retirement date: not found (looked 2026-11-24, 3 pages read; the value read was not for this model).',
+      'Tool prices: unknown (a Pricing | OpenAI API figure awaits owner confirmation).',
+      'Long-context tier, cache-write, Batch/Flex and Fast Mode pricing are not in the confirmed facts.',
+    ],
+    requestShapeTest: 'tests/provider-wire/v6886-gpt-6-2-astra.ts',
+  },
   {
     provider: 'openai', model: 'gpt-6-sol', label: 'GPT-6 Sol', released: '2026-09-22', lifecycle: 'active',
     contextWindow: 1_050_000, maxOutput: 128_000, outputLimit: { kind: 'tokens', value: 128_000 }, input: ['text', 'image', 'file'], output: ['text'],
@@ -281,13 +356,17 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
     thinking: 'reasoning-effort', efforts: ['low', 'medium', 'high', 'xhigh'], defaultEffort: 'high',
     params: { temperature: 'unknown' }, functionCalling: 'supported', structuredOutput: 'supported', hostedTools: ['webSearch', 'xSearch', 'imageGeneration', 'codeInterpreter', 'attachmentSearch', 'fileSearch', 'mcp'],
     pricing: { input: 2, output: 6, cachedInput: 0.50, longContext: { aboveInputTokens: 200_000, input: 4, output: 12, cachedInput: 1.00 },
-      batch: { status: 'unknown', reason: 'xAI publishes no batch rate for Grok 4.7.' },
+      /* v6.8.8.5 session 4 (Gate P, Q17): xAI's model page (read 2026-12-04) says Batch API supported, 20% off standard.
+         Session 5 (X6): settled by Ty's screenshot of docs.grok.com/docs/models/grok-4.7 with "Show batch API pricing" switched on (2026-12-04):
+         batch input $1.60, output $4.80, cached input $0.40 per 1M. The 20% covers cached input too, so a cached token in a batch is $0.40. */
+      batch: { status: 'priced', multiplier: 0.8, appliesTo: ['input', 'output', 'cachedInput'] },
       fastMode: { status: 'unsupported', reason: 'Grok 4.7 Fast is documented for Cursor and Grok Build only, not as a public API model.' },
       combinations: { fastBatch: 'unsupported', fastLongContext: 'unsupported' } },
     restrictions: ['US regional endpoint is priced at a 10% premium.', 'Long-context rate applies to the whole request above 200K input tokens.'],
-    sources: ['https://docs.x.ai/developers/grok-4-7', 'https://docs.x.ai/developers/models/grok-4.7'],
-    verifiedOn: '2026-09-23',
-    unknowns: ['Whether a caller temperature is accepted', 'Batch rate (not published)'],
+    sources: ['https://docs.x.ai/developers/grok-4-7', 'https://docs.x.ai/developers/models/grok-4.7', 'https://docs.grok.com/docs/models/grok-4.7'],
+    /* Re-read 2026-12-04 (docs.x.ai now redirects to docs.grok.com): $2 / $0.50 cached / $6; above 200K input $4 / $1 / $12. */
+    verifiedOn: '2026-12-04',
+    unknowns: ['Whether a caller temperature is accepted'],
   },
 ];
 
@@ -295,3 +374,18 @@ export function exactContractFor(provider: string, model: string): ExactModelCon
   const p = provider === 'gpt' ? 'openai' : provider === 'claude' ? 'anthropic' : provider;
   return EXACT_MODEL_CONTRACTS.find(c => c.provider === p && c.model === model);
 }
+
+/* ── v6.8.8.5 session 4 (Gate M): one record per model ──────────────────────────────────────────────────────────────────
+ * A contract here is the record for its model. The provider tables that LocAI's older code reads (CLAUDE_PRICING,
+ * OPENAI_CHAT_PRICING and its cached-input table, xAI's CHAT_MODELS prices) and the provider rosters take the record's
+ * values from these, so a new model is written once, here. The rates are the same numbers the tables held. */
+export const contractsOf = (provider: ExactModelContract['provider']): ExactModelContract[] => EXACT_MODEL_CONTRACTS.filter(c => c.provider === provider);
+/** [input, output] per 1M tokens, standard tier, for every record of a provider. */
+export const contractPriceTable = (provider: ExactModelContract['provider']): Record<string, [number, number]> =>
+  Object.fromEntries(contractsOf(provider).map(c => [c.model, [c.pricing.input, c.pricing.output] as [number, number]]));
+/** Cached input per 1M tokens, where the record states it. */
+export const contractCachedTable = (provider: ExactModelContract['provider']): Record<string, number> =>
+  Object.fromEntries(contractsOf(provider).flatMap(c => c.pricing.cachedInput != null ? [[c.model, c.pricing.cachedInput] as [string, number]] : []));
+/** Records of a provider not on a hand-kept list (a roster appends them, so a new record is listed). */
+export const contractsMissingFrom = (provider: ExactModelContract['provider'], ids: readonly string[]): ExactModelContract[] =>
+  contractsOf(provider).filter(c => c.lifecycle === 'active' && !ids.includes(c.model));

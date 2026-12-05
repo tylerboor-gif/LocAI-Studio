@@ -1,0 +1,133 @@
+{
+ "source": "job_mx6e5hh4_xgr2 (Ty Mac, 2026-12-02): the Lead plan as produced",
+ "goal": "Integrate gemini-4-neon (`gemini-4-neon`, Google) into LocAI so it has zero integration gaps. Its confirmed facts and where each came from are in wire-in-gemini-4-neon.md; use only those and LocAI's existing registries, and never a neighbour's settings or price. Confirmed fact: gemini-4-neon supports function calling and structured outputs (source: vercel.com/ai-gateway/models/google/gemini-4-neon, read 2 Dec 2026). Wire tools the same way LocAI's other Gemini 4 models have them.\n\nIt is done when:\n- gemini-4-neon can be chosen in Interact, Projects, Roundtable, the Hub, Squad and Compare.\n- gemini-4-neon has an exact contract (its id, limits, settings, tools and sources with dates).\n- gemini-4-neon's temperature control is stated for this model, not a pass-through default.\n- gemini-4-neon's effort control is stated for this model, not a pass-through default.\n- gemini-4-neon has an exact price with its source and date.\n- The price log has a row for each of gemini-4-neon's rates, with its source.\n- src/utils/gemini.ts names gemini-4-neon.\n- src/utils/modelCapabilities.ts names gemini-4-neon.\n- src/utils/modelContract.ts names gemini-4-neon.\n- A test sends gemini-4-neon through its real request builder and checks the body, and is listed in REQUEST_SHAPE_TESTS (src/utils/modelIntegration.ts).\n- The completeness test (tests/exact-models/v6884-integration-gaps.ts) passes for gemini-4-neon: it has zero integration gaps.\n\nThe owner attached one file to this job: wire-in-gemini-4-neon.md (MD, 3 KB).",
+ "criteria": [
+  {
+   "id": "c1",
+   "statement": "gemini-4-neon has an exact contract in the Gemini contract registry with its id, limits, settings, tools (function calling and structured outputs, recorded the way the other Gemini 4 models record them) and sources with dates, all traceable to wire-in-gemini-4-neon.md.",
+   "evidenceKind": "structural",
+   "verification": "Reviewer reads src/data/geminiArgonContract.ts diff and compares each field to the attachment and to the sibling contract shape; geminiExact resolves the id.",
+   "required": true,
+   "mechanism": "reviewer"
+  },
+  {
+   "id": "c2",
+   "statement": "gemini-4-neon's temperature and effort controls are explicit model-specific rules in src/utils/modelCapabilities.ts (not pass-through fallthrough and not a family rule), and the file, src/utils/gemini.ts and src/utils/modelContract.ts each name gemini-4-neon.",
+   "evidenceKind": "structural",
+   "verification": "Reviewer reads the diffs of the three files and confirms temperatureFor/effortFor return a documented or observed basis for gemini-4-neon with values from the attachment.",
+   "required": true,
+   "mechanism": "reviewer"
+  },
+  {
+   "id": "c3",
+   "statement": "gemini-4-neon has an exact price with source and date, and the price log has one row for each of its rates with source, and the price table and the log rate in effect agree.",
+   "evidenceKind": "structural",
+   "verification": "Reviewer compares src/data/priceChangeLog.ts rows, the price table/PRICE_SOURCES entries and the attachment rate-by-rate; no value copied from another model.",
+   "required": true,
+   "mechanism": "reviewer"
+  },
+  {
+   "id": "c4",
+   "statement": "gemini-4-neon is selectable in Interact, Projects, Roundtable, Hub, Squad and Compare through the existing roster registries, with no hand-added per-surface branch.",
+   "evidenceKind": "structural",
+   "verification": "Reviewer traces hubRoster/rosters entries and modelSelectable for each CHAT_SURFACE.",
+   "required": true,
+   "mechanism": "reviewer"
+  },
+  {
+   "id": "c5",
+   "statement": "A new test builds a gemini-4-neon request with the real request builder and asserts the body (model, temperature, effort/thinking, output cap, tools, structured output); it is listed in REQUEST_SHAPE_TESTS and in a release manifest.",
+   "evidenceKind": "behavioral",
+   "verification": "Reviewer reads the test and the REQUEST_SHAPE_TESTS and suites.ts diffs; CI result for the commit runs it.",
+   "required": true,
+   "mechanism": "reviewer"
+  },
+  {
+   "id": "c6",
+   "statement": "The completeness test tests/exact-models/v6884-integration-gaps.ts passes with gemini-4-neon having zero integration gaps and no entry added to the grandfather file.",
+   "evidenceKind": "behavioral",
+   "verification": "CI result on the pushed commit for the test; reviewer confirms integrationGrandfather.ts is unchanged for neon.",
+   "required": true,
+   "mechanism": "reviewer"
+  }
+ ],
+ "roles": [
+  {
+   "seat": "lead",
+   "provider": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "canWrite": false,
+   "ceilingUsd": 2
+  },
+  {
+   "seat": "writer",
+   "provider": "gpt",
+   "model": "gpt-6.1-sol",
+   "canWrite": true,
+   "ceilingUsd": 2
+  },
+  {
+   "seat": "vv",
+   "provider": "gemini",
+   "model": "gemini-3.8-flash",
+   "canWrite": false,
+   "ceilingUsd": 1.5
+  }
+ ],
+ "tasks": [
+  {
+   "title": "Read facts and map neighbours",
+   "detail": "Read the attached wire-in-gemini-4-neon.md in full: the confirmed facts (id, limits, modalities, temperature, effort or thinking, tools, price rates, sources and dates). Use only those facts. Then read how the sibling Gemini 4 models (gemini-4-carbon, gemini-4-hydrogen, gemini-4-argon) are wired. Files: src/data/geminiArgonContract.ts (GEMINI_ARGON, GEMINI_CARBON, GEMINI_HYDROGEN, GEMINI_EXACT_CONTRACTS, geminiExact), src/utils/modelCapabilities.ts (temperatureFor, effortFor, GEMINI_THINKING_MATRIX, isGeminiAlias), src/utils/gemini.ts (FALLBACK_CHAT, pricing tables), src/utils/modelContract.ts, src/utils/toolCapabilities.ts, src/utils/appTools.ts, src/utils/exactPricing.ts, src/utils/pricingProvenance.ts, src/data/priceChangeLog.ts, src/data/modelLifecycleRegistry.ts, src/utils/hubRoster.ts, src/utils/incumbentProfiles.ts, src/utils/modelProfile.ts, src/data/integrationGrandfather.ts. Also read src/utils/modelIntegration.ts for every gap rule (name-rule-missing files, contract-profile-disagree fields, price-restated-mismatch, REQUEST_SHAPE_TESTS) and tests/exact-models/v6884-integration-gaps.ts. Report an ordered edit checklist naming each file and the exact place gemini-4-neon must be added, and flag any attached fact that is missing (do not infer it from a neighbour). Flag where function calling and structured outputs must be recorded the same way the other Gemini 4 models record them.",
+   "seat": "vv",
+   "dependsOn": []
+  },
+  {
+   "title": "Add contract, price, price log and lifecycle",
+   "detail": "Following the checklist, patch (do not rewrite) the data registries. 1) src/data/geminiArgonContract.ts: add GEMINI_NEON as an exact contract (id gemini-4-neon, limits, modalities, settings, tools including function calling and structured outputs matching the shape the other Gemini 4 contracts use, and every source with its date, including vercel.com/ai-gateway/models/google/gemini-4-neon read 2 Dec 2026), and register it in GEMINI_EXACT_CONTRACTS so geminiExact resolves it. 2) Exact price with source and date through the existing price registries (src/utils/exactPricing.ts / pricingProvenance.ts PRICE_SOURCES / gemini.ts price tables, wherever the siblings keep it) so pricingAuthorityFor resolves and the table agrees with the price log. 3) src/data/priceChangeLog.ts: one PRICE_CHANGES row for every rate gemini-4-neon has (input, output, cached input and any others the attachment gives), each with its source and date. 4) src/data/modelLifecycleRegistry.ts seed and src/utils/incumbentProfiles.ts/modelProfile.ts only if the siblings need an entry there, so profile and contract agree on functionCalling and structured outputs. Do not touch src/data/integrationGrandfather.ts (it is shrink-only; neon must not be added). Use only attached facts; never copy a neighbour's price or setting.",
+   "seat": "writer",
+   "dependsOn": [
+    "Read facts and map neighbours"
+   ]
+  },
+  {
+   "title": "Add model to code registries and surfaces",
+   "detail": "Patch the code files. src/utils/gemini.ts: name gemini-4-neon in FALLBACK_CHAT (label, kind chat, price fields from the attached facts) and any hand-kept Gemini 4 name list. src/utils/modelCapabilities.ts: name gemini-4-neon and give it an explicit temperatureFor rule and an explicit effortFor rule (and a GEMINI_THINKING_MATRIX row if siblings have one) taken from the attachment, with basis observed/documented not fallthrough or family-rule. src/utils/modelContract.ts: name gemini-4-neon where Gemini 4 ids are handled (output cap, thinking mode, reasoningWithinCap as siblings do). src/utils/toolCapabilities.ts and src/utils/appTools.ts: wire tools exactly as the other Gemini 4 models have them. src/utils/hubRoster.ts and src/utils/rosters.ts: make it selectable in Interact, Projects, Roundtable, Hub, Squad and Compare (modelSelectable true for each CHAT_SURFACE), only via existing registries, plus transport entries in src/utils/geminiTransport.ts if siblings need them. Small diffs.",
+   "seat": "writer",
+   "dependsOn": [
+    "Add contract, price, price log and lifecycle"
+   ]
+  },
+  {
+   "title": "Write request-shape test and register it",
+   "detail": "Add a test (e.g. tests/provider-wire/gemini-neon-request-shape.ts, modelled on tests/provider-wire/gemini-argon-contract.ts and v6872-gemini-carbon-hydrogen.ts) that sends gemini-4-neon through its real request builder (the same builder the siblings' tests use in src/utils/gemini.ts / geminiInteractionsEngine.ts) and asserts the body: model id, temperature, thinking/effort field, output cap, function declarations and structured-output config, using the proves() and finishEvidenceSuite helpers. Register the path in REQUEST_SHAPE_TESTS in src/utils/modelIntegration.ts, and add the test to the release manifest/suite list in src/utils/bench/suites.ts the way sibling tests are, so registeredTest returns true (no test-not-registered gap). Do not alter tests/exact-models/v6884-integration-gaps.ts expectations or its FIXTURE.",
+   "seat": "writer",
+   "dependsOn": [
+    "Add model to code registries and surfaces"
+   ],
+   "outputRequirement": {
+    "minimumTokens": 32768,
+    "channel": "response",
+    "basis": "Selected model resolved response allowance before wallet shaping"
+   },
+   "checks": [
+    {
+     "kind": "code-profile"
+    }
+   ],
+   "artifactExpectation": "code-change"
+  },
+  {
+   "title": "Verify zero gaps by reading code",
+   "detail": "Read-only review of the full diff (workspace_diff) against the brief and the attachment. For each gap name in modelIntegration.ts (no-exact-contract, control-on-family-rule/fallthrough for temperature and effort, price-unresolved, price-restated-mismatch, no-price-log-row, contract-profile-disagree, not-selectable for six surfaces, name-rule-missing for gemini.ts/modelCapabilities.ts/modelContract.ts, no-request-shape-test, test-not-registered) trace through the code and state whether gemini-4-neon clears it, with file and line. Check that every value traces to the attachment, nothing is copied from a neighbour, no grandfather entry was added, and the price table equals the price log rate in effect. Check the new test would fail if the body were wrong. Categorise findings as ARTIFACT_DEFECT, TEST_CONTRACT_DEFECT, ENVIRONMENT_LIMIT, UNVERIFIED or PASS; mark running tests as UNVERIFIED (the CI run on the pushed commit is the check).",
+   "seat": "vv",
+   "dependsOn": [
+    "Write request-shape test and register it"
+   ],
+   "checks": [
+    {
+     "kind": "acceptance"
+    }
+   ]
+  }
+ ]
+}

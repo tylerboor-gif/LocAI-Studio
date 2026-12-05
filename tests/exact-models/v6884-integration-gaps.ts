@@ -16,6 +16,8 @@ import {
 } from '../../src/utils/modelIntegration';
 import { profileFor } from '../../src/utils/modelProfile';
 import { geminiExact } from '../../src/data/geminiArgonContract';
+import { generativeContractFor } from '../../src/data/generativeModelContracts';
+import { XAI_VIDEO_LITE } from '../../src/data/xaiVideoContracts';
 import { INTEGRATION_GRANDFATHER } from '../../src/data/integrationGrandfather';
 import { proves, finishEvidenceSuite } from '../support/evidence';
 
@@ -51,7 +53,12 @@ proves({ claim: 'v6884.gate_d', id: 'v6884.d1.request_shape_tests_exist_name_ids
     assert.ok(existsSync(t.file), `${t.file} exists`);
     const text = readFileSync(t.file, 'utf8');
     for (const id of t.models) {
-      assert.ok(text.includes(id), `${t.file} names ${id}`);
+      /* Gate G: Imagine Video Lite's id moved into its record (generativeModelContracts.ts), and its test reads the id from the record's
+         derived XAI_VIDEO_LITE.model. The proof is the same two-sided one: the test names the id literally, or it names it by reading the
+         record whose model is exactly that id (the record exists, its model is the id, the derived export agrees, the test uses it). */
+      const record = generativeContractFor(t.provider, id);
+      const namesIt = text.includes(id) || (!!record && record.model === id && XAI_VIDEO_LITE.model === id && /XAI_VIDEO_LITE\.model/.test(text) && /xaiVideoContracts/.test(text));
+      assert.ok(namesIt, `${t.file} names ${id}${record ? ' (literally, or through its generative record)' : ''}`);
       assert.equal(provenByTests(t.provider, id), true, `${t.file} is registered, so ${id} is proven by tests`);
       assert.deepEqual(requestShapeTestFor(t.provider, id)?.file, t.file);
     }
@@ -108,6 +115,15 @@ proves({ claim: 'v6884.gate_d', id: 'v6884.d1.the_two_finished_models_have_zero_
   assert.equal(INTEGRATION_GRANDFATHER['openai:gpt-6.1-terra'], undefined);
 });
 
+proves({ claim: 'v6884.gate_d', id: 'v6884.d1.gemini_4_neon_has_zero_gaps', evidence: 'production-behavior', sourceRef: 'integrationGaps for gemini-4-neon on and after its price date (Vercel AI Gateway, 2026-12-02)' }, () => {
+  const NEON = 'gemini-4-neon', NEON_NOW = Date.parse('2026-12-03T12:00:00Z');
+  assert.deepEqual(integrationGaps('gemini', NEON, NEON_NOW), [], 'Neon: zero integration gaps');
+  assert.equal(INTEGRATION_GRANDFATHER[`gemini:${NEON}`], undefined, 'Neon is not grandfathered');
+  assert.equal(provenByTests('gemini', NEON), true, 'Neon is proven by a registered request-shape test');
+  assert.equal(requestShapeTestFor('gemini', NEON)?.file, 'tests/provider-wire/v6886-gemini-neon.ts');
+  assert.ok(roster.some(r => r.provider === 'gemini' && r.model === NEON), 'Neon is on the Hub roster');
+});
+
 proves({ claim: 'v6884.gate_d', id: 'v6884.d1.compare_is_a_chat_surface', evidence: 'production-behavior', sourceRef: 'modelIntegration.CHAT_SURFACES' }, () => {
   assert.deepEqual([...CHAT_SURFACES], ['interact', 'projects', 'roundtable', 'hub', 'squad', 'compare']);
 });
@@ -129,29 +145,38 @@ proves({ claim: 'v6884.gate_d', id: 'v6884.d1.acceptance_lines_are_bounded_and_e
 
 proves({ claim: 'v6884.gate_d', id: 'v6884.d1.registries_are_derived_from_the_gaps', evidence: 'production-behavior', sourceRef: 'modelIntegration.registriesFor' }, () => {
   assert.deepEqual(registriesFor('openai', []), [], 'no gaps, nothing to touch');
-  const gem = registriesFor('gemini', FIXTURE_GAPS).join('\n');
-  for (const f of ['src/data/geminiArgonContract.ts', 'src/data/geminiPricing.ts', 'src/utils/modelCapabilities.ts', 'src/utils/gemini.ts', 'src/data/priceChangeLog.ts', 'src/utils/hubRoster.ts', 'tests/provider-wire/', 'src/utils/modelIntegration.ts']) assert.ok(gem.includes(`\`${f}\``), `Gemini: ${f}`);
-  assert.ok(!gem.includes('exactModelContracts'), 'Gemini does not point at the other providers\' contract file');
-  const oa = registriesFor('openai', ['no-exact-contract', 'price-unresolved']).join('\n');
-  assert.ok(oa.includes('src/data/exactModelContracts.ts') && oa.includes('src/utils/pricingRegistry.ts') && !oa.includes('geminiPricing'));
-  assert.deepEqual(registriesFor('openai', ['no-price-log-row']), [registriesFor('openai', ['no-price-log-row'])[0]]);
-  assert.match(registriesFor('openai', ['no-price-log-row'])[0], /^`src\/data\/priceChangeLog\.ts`/);
-  // each file once, and only what the gaps name
-  const twice = registriesFor('openai', ['no-price-log-row', 'price-restated-mismatch:input', 'price-restated-mismatch:output']);
+  /* v6.8.8.5 session 4 (Gate M): a provider with model records (Gemini: geminiArgonContract.ts; Anthropic, OpenAI, xAI: exactModelContracts.ts)
+     closes every fact gap in the ONE record file, and the test's own path stays. The derived-per-gap mapping below is kept for a provider with no records (kimi). */
+  const files = (provider: Parameters<typeof registriesFor>[0], gaps: IntegrationGap[]) => registriesFor(provider, gaps).map(s => s.split('`')[1]);
+  assert.deepEqual(files('gemini', FIXTURE_GAPS), ['src/data/geminiArgonContract.ts', 'tests/provider-wire/'], 'Gemini: the record file once, then the test path (no pricing, capability, roster, profile, log or registry file by hand)');
+  assert.deepEqual(files('openai', ['no-exact-contract', 'price-unresolved', 'no-price-log-row', 'price-restated-mismatch:input']), ['src/data/exactModelContracts.ts'], 'OpenAI: its record file once');
+  assert.deepEqual(files('anthropic', ['no-exact-contract', 'name-rule-missing:src/utils/anthropic.ts', 'no-request-shape-test']), ['src/data/exactModelContracts.ts', 'tests/provider-wire/']);
+  assert.deepEqual(files('gemini', ['name-rule-missing:src/utils/gemini.ts']), ['src/data/geminiArgonContract.ts'], 'a roster gap is closed in the record: gemini.ts is not edited by hand');
+  assert.ok(!registriesFor('gemini', FIXTURE_GAPS).join('\n').includes('exactModelContracts'), 'Gemini does not point at the other providers\' contract file');
+  /* a provider with no records keeps its per-gap files, each once */
+  const kimi = registriesFor('kimi', ['no-exact-contract', 'price-unresolved']).join('\n');
+  assert.ok(kimi.includes('src/data/exactModelContracts.ts') && kimi.includes('src/utils/pricingRegistry.ts') && !kimi.includes('geminiPricing'));
+  assert.match(registriesFor('kimi', ['no-price-log-row'])[0], /^`src\/data\/priceChangeLog\.ts`/);
+  const twice = registriesFor('kimi', ['no-price-log-row', 'price-restated-mismatch:input', 'price-restated-mismatch:output']);
   assert.equal(twice.length, 1);
-  assert.deepEqual(registriesFor('gemini', ['name-rule-missing:src/utils/gemini.ts']).map(s => s.split('`')[1]), ['src/utils/gemini.ts']);
-  assert.ok(registriesFor('openai', ['no-request-shape-test']).some(s => s.includes('src/utils/modelIntegration.ts')));
+  assert.deepEqual(registriesFor('kimi', ['name-rule-missing:src/utils/kimi.ts']).map(s => s.split('`')[1]), ['src/utils/kimi.ts']);
+  assert.ok(registriesFor('kimi', ['no-request-shape-test']).some(s => s.includes('src/utils/modelIntegration.ts')));
   const reg = registriesFor('openai', ['test-not-registered']).map(s => s.split('`')[1]);
   assert.deepEqual(reg, ['src/utils/bench/suites.ts', 'src/utils/bench/planIntent.ts', 'docs/TEST_DISPOSITION.md'], 'an unregistered test points at the three places that register it');
 });
 
-proves({ claim: 'v6884.gate_d', id: 'v6884.d1.generative_ids_report_unchecked_not_a_contract_gap', evidence: 'production-behavior', sourceRef: 'integrationReport for a non-chat id' }, () => {
+proves({ claim: 'v6884.gate_d', id: 'v6884.d1.generative_ids_report_generative_gaps_and_unchecked_chat_checks', evidence: 'production-behavior', sourceRef: 'integrationReport for an image id (v6.8.8.5 Gate G: image and video models have their own checks)' }, () => {
+  /* Gate G (rule 19): an image or video id is no longer "unchecked, no gaps". It has its own gaps (record, price, Generate, request-shape test)
+     and says in words which chat checks do not apply. */
   const r = integrationReport('openai', 'gpt-image-9', NOW);
-  assert.ok(r.unchecked.length > 0 && r.unchecked.some(u => /contract/.test(u)), `unchecked: ${r.unchecked.join('; ')}`);
-  assert.ok(!r.gaps.includes('no-exact-contract'), 'no contract gap for a class with no contract shape yet');
-  assert.ok(!r.gaps.some(g => g.startsWith('not-selectable') || g === 'no-request-shape-test'));
+  assert.deepEqual(r.gaps, ['no-generative-record', 'price-unresolved', 'not-selectable:generate', 'no-request-shape-test'], 'a made-up image id: the four generative gaps, in order');
+  assert.ok(r.unchecked.length > 0 && r.unchecked.some(u => /Exact chat contract/.test(u) && /not applicable/.test(u)), `unchecked: ${r.unchecked.join('; ')}`);
+  assert.ok(!r.gaps.includes('no-exact-contract'), 'never a chat-contract gap for an image model');
+  assert.ok(!r.gaps.some(g => /^(control-on|name-rule-missing|contract-profile|no-price-log-row)/.test(g) || (g.startsWith('not-selectable') && g !== 'not-selectable:generate')), 'no chat gap of any kind');
   const chat = integrationReport('openai', 'gpt-6.1-terra', NOW);
   assert.deepEqual(chat.unchecked, [], 'a chat model has nothing unchecked');
+  /* the one real generative model has zero gaps */
+  assert.deepEqual(integrationReport('xai', 'grok-imagine-video-1.5-lite', NOW).gaps, [], 'Imagine Video 1.5 Lite: zero gaps');
 });
 
 proves({ claim: 'v6884.gate_d', id: 'v6884.d1.gap_sentences_are_plain_words', evidence: 'production-behavior', sourceRef: 'modelIntegration.gapSentence' }, () => {

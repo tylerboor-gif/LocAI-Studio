@@ -209,7 +209,10 @@ import {
   DEEPSEEK_API_BASE, ZAI_API_BASE, alibabaChatBase, codeDefaults, newProviderKey, newProviderTips, newProviderTransport,
   DEEPSEEK_CHAT_DEFAULTS, ZAI_CHAT_DEFAULTS, ALIBABA_CHAT_DEFAULTS,
 } from './utils/newProviderChat';
-import { alibabaContext } from './utils/alibaba';
+import { alibabaContext, fetchAlibabaCatalog } from './utils/alibaba';
+import { fetchDeepSeekCatalog } from './utils/deepseek';   // v6.8.8.5 session 4 (Gate D)
+import { fetchZaiCatalog } from './utils/zai';             // v6.8.8.5 session 4 (Gate D)
+import { checkAntigravityAccount } from './utils/antigravityAccountCheck';   // v6.8.8.5 session 4 (Gate D)
 import { providerSelectable, resolveRoster, rosterLabel } from './utils/rosters';
 import { ProviderAccountPage } from './pages/ProviderAccount';
 import { ProviderImagePage } from './pages/ProviderImage';
@@ -1785,8 +1788,17 @@ export default function App() {
     ...(geminiKey ? { gemini: async () => { const cat = await fetchGeminiCatalog(geminiKey); applyGeminiCatalog(cat); return cat.error; } } : {}),
     ...(kimiKey ? { kimi: async () => { const cat = await fetchKimiCatalog(kimiKey); setKimiModels(cat.models); return cat.error; } } : {}),
     ...(apiKey ? { xai: async () => ((await discoverXaiModels(apiKey)).length ? undefined : 'the xAI model list could not be read') } : {}),
+    /* v6.8.8.5 session 4 (Gate D): DeepSeek, Z.ai and Alibaba on the same check. Cause: they had no scheduled list read, so
+       a model they added was never seen. Keys come from the same stored credentials the spaces use; Alibaba reads its
+       active profile (its own key and workspace); a provider with no key is skipped like the others. */
+    ...(deepseekKey ? { deepseek: async () => (await fetchDeepSeekCatalog(deepseekKey)).error } : {}),
+    ...(zaiKey ? { zai: async () => { const r = await fetchZaiCatalog(zaiKey); return r.noList ? { noList: r.noList } : r.error; } } : {}),
+    ...(alibabaKey && activeAlibabaProfile() ? { alibaba: async () => { const p = activeAlibabaProfile(); return p ? (await fetchAlibabaCatalog(p, { sweep: true })).error : undefined; } } : {}),
   });
   React.useEffect(() => startModelChecks(() => modelCheckJobsRef.current()), []);
+  /* v6.8.8.5 session 4 (Gate D, Q13): Antigravity is checked once against the live Gemini account per key (a free read of
+     the agent's model record; cached per key fingerprint), so the environment choice can say when it was checked. */
+  React.useEffect(() => { if (geminiKey) void checkAntigravityAccount(geminiKey); }, [geminiKey]);
   function routeQualificationPacket(surface: PacketSurface, packet: QualificationPacket) {
     setQualificationRequested({surface,packet});setQualificationRouteError('');
     try {
@@ -2007,12 +2019,19 @@ export default function App() {
     if (req.destination === 'hub') {
       const first = req.tickets[0];
       const selfHeal = req.workflow === 'self-heal' && !!req.repairBundle;
+      /* v6.8.8.5 session 2 (Gate B, B4): "Repair with Hub" on one ticket is the one path (a repository job on that ticket),
+         like "Fix with the Hub". The Repair Ticket Backlog preset is retired; several tickets open as a draft to plan. */
+      if (selfHeal && req.ticketIds.length === 1 && req.repoRootId) {
+        requestTicketJob({ ticketId: req.ticketIds[0], rootId: req.repoRootId });
+        transitionRef.current('hub', 'hub');
+        return;
+      }
       const repairSeed = {
         name: selfHeal
           ? (req.tickets.length === 1 ? `Fix: ${first.title}`.slice(0, 80) : `Tickets (${req.tickets.length})${req.releaseBucket ? ` · ${req.releaseBucket}` : ''}`)
           : (req.tickets.length === 1 ? `Ticket: ${first.title}`.slice(0, 80) : `Mission Control draft · ${req.tickets.length} tickets`),
         goal: req.seed, projectId: '', standalone: true,
-        ...(selfHeal ? { presetId: 'repair-ticket-backlog' } : {}), ticketIds: req.ticketIds, repoRootId: req.repoRootId,
+        ticketIds: req.ticketIds, repoRootId: req.repoRootId,
         workContext: req.packet,
         releaseBucket: req.releaseBucket ?? req.tickets.find(t => t.releaseBucket)?.releaseBucket,
       };
@@ -4422,7 +4441,7 @@ export default function App() {
           <HubAccountPage
             active={page === 'hub-account'}
             viewRequest={squadViewRequest}
-            newModels={{ onRoute: routeQualificationPacket, onBatch: () => runSpaceTransition('hub', 'hub'), onSendTest: sendTestMessage, onIntegrate: req => { requestBriefJob(req); runSpaceTransition('hub', 'hub'); } }}
+            newModels={{ onRoute: routeQualificationPacket, onSendTest: sendTestMessage, onIntegrate: req => { requestBriefJob(req); runSpaceTransition('hub', 'hub'); } }}
             settingsRailEl={projectSettingsRailEl}
             connections={providerConnections}
             catalogs={hubCatalogs}

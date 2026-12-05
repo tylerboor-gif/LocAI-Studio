@@ -18,10 +18,16 @@ export const MODEL_CHECK_FRESH_MS = 10 * 60 * 1000;
 /** The launch check waits this long so the launch-time key fetches land first and are not repeated. */
 export const MODEL_CHECK_LAUNCH_DELAY_MS = 15 * 1000;
 
-export interface ProviderCheck { at: number; ok: boolean; error?: string }
+/* v6.8.8.5 session 4 (Gate D): `noList` is a check that was answered but found no model list at the address LocAI reads
+   (Z.ai's list endpoint is unverified). Cause: recorded as an error it would read as a failure every four hours; it is an
+   answer, so it is kept as a successful check with the reason, and the next run comes at the ordinary interval. */
+export interface ProviderCheck { at: number; ok: boolean; error?: string; noList?: string }
 export interface ModelCheckState { providers: Partial<Record<Provider, ProviderCheck>> }
-/** One provider's check: resolves to an error message when the list could not be read, nothing when it was. */
-export type ModelCheckJob = () => Promise<string | undefined | void>;
+/** A provider answered, but has no model list at the address LocAI reads. */
+export interface ModelCheckNoList { noList: string }
+/** One provider's check: resolves to an error message when the list could not be read, `{ noList }` when the provider has
+ *  no list to read, nothing when it was read. */
+export type ModelCheckJob = () => Promise<string | undefined | void | ModelCheckNoList>;
 export type ModelCheckJobs = Partial<Record<Provider, ModelCheckJob>>;
 
 const KEY = 'locai.modelCheck.v1';
@@ -40,12 +46,16 @@ export function noteCatalogChecked(provider: Provider, at = Date.now()): void { 
 
 /** The last time any provider's model list was read successfully, or null if never. */
 export function lastModelCheckAt(s: ModelCheckState = modelCheckState()): number | null {
-  const ok = Object.values(s.providers).filter((c): c is ProviderCheck => !!c?.ok).map(c => c.at);
+  const ok = Object.values(s.providers).filter((c): c is ProviderCheck => !!c?.ok && !c.noList).map(c => c.at);
   return ok.length ? Math.max(...ok) : null;
 }
 /** Providers whose most recent check failed, with the reason. */
 export function failedModelChecks(s: ModelCheckState = modelCheckState()): Array<{ provider: Provider; error: string; at: number }> {
   return (Object.entries(s.providers) as Array<[Provider, ProviderCheck | undefined]>).filter(([, c]) => c && !c.ok).map(([provider, c]) => ({ provider, error: c!.error ?? 'failed', at: c!.at }));
+}
+/** v6.8.8.5 session 4 (Gate D): providers whose last check found no model list to read, with what they answered. */
+export function unlistedModelChecks(s: ModelCheckState = modelCheckState()): Array<{ provider: Provider; reason: string; at: number }> {
+  return (Object.entries(s.providers) as Array<[Provider, ProviderCheck | undefined]>).filter(([, c]) => c?.ok && c.noList).map(([provider, c]) => ({ provider, reason: c!.noList!, at: c!.at }));
 }
 export function subscribeModelCheck(fn: () => void): () => void { listeners.add(fn); return () => { listeners.delete(fn); }; }
 
@@ -65,7 +75,8 @@ export async function runModelCheck(jobs: ModelCheckJobs, opts: { now?: () => nu
     await Promise.all(due.map(async ([p, job]) => {
       try {
         const error = await job!();
-        if (error) mark(p, { at: now(), ok: false, error: String(error).slice(0, 200) });
+        if (error && typeof error === 'object') mark(p, { at: now(), ok: true, noList: String(error.noList).slice(0, 200) });
+        else if (error) mark(p, { at: now(), ok: false, error: String(error).slice(0, 200) });
         else mark(p, { at: now(), ok: true });   // recordRawCatalog usually marked it already; this keeps the time even when the list was empty
       } catch (e) { mark(p, { at: now(), ok: false, error: String((e as Error)?.message ?? e).slice(0, 200) }); }
     }));

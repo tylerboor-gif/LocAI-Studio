@@ -117,7 +117,7 @@ await provesAsync({ claim: 'v6875.hub.question_pauses_and_resumes', id: 'v6875.g
   await until(() => waitingOnOwner(J(job.id)).any, 'the question to arrive');
   const turnArgs = eng.calls.find(c => c.kind === 'task')!.args;
   assert.ok(turnArgs.fileTools!.some(t => t.name === ASK_OWNER_TOOL), 'ask_owner is offered to a task worker');
-  assert.equal(turnArgs.maxToolRounds, 12, 'tool rounds are set explicitly');
+  assert.equal(turnArgs.maxToolRounds, 18, 'tool rounds are set explicitly: the Hub counts 16 calls a turn, the engine bound is calls + 2 (Gate L)');
   const waiting = waitingOnOwner(J(job.id));
   assert.deepEqual([waiting.roleIds, waiting.taskIds, waiting.questions[0].text], [['writer'], ['First note'], 'Blue or green?']);
   const held = J(job.id).tasks[0];

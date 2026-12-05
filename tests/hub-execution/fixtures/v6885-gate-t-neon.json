@@ -1,0 +1,486 @@
+{
+ "_about": "Trimmed from the real export of job_mx7mlc44_6mv6 (Integrate gemini-4-neon), 2026-12-04: roles, plan tasks without turns, the seven reviewer criteria, the checker's 14 verdicts as stored (artifactRevisions []), and the code change without its diff text (diffChars says how long it was).",
+ "roles": [
+  {
+   "id": "r_mx7m9uyk_2rne",
+   "name": "Lead",
+   "kind": "lead",
+   "provider": "gpt",
+   "model": "gpt-6.1-sol",
+   "canWrite": false,
+   "ceilingUsd": 10
+  },
+  {
+   "id": "r_mx7m9uyk_azbi",
+   "name": "Implementer",
+   "kind": "worker",
+   "provider": "anthropic",
+   "model": "claude-opus-5-5",
+   "canWrite": true,
+   "ceilingUsd": 10
+  },
+  {
+   "id": "r_mx7m9uyk_k7xw",
+   "name": "V&V / QA",
+   "kind": "worker",
+   "provider": "gemini",
+   "model": "gemini-3.8-flash",
+   "canWrite": false,
+   "ceilingUsd": 10
+  }
+ ],
+ "criteria": [
+  {
+   "id": "c1",
+   "statement": "Neon's integration uses only wire-in-gemini-4-neon.md and LocAI's existing registries, with an exact id, limits, settings, tools and dated source provenance; no neighbouring model's settings or prices are substituted.",
+   "verification": "Reviewer compares the attachment with the changed exact-contract and registry fields, tracing each Neon-specific fact to its permitted source.",
+   "required": true,
+   "evidenceKind": "content",
+   "mechanism": "reviewer"
+  },
+  {
+   "id": "c2",
+   "statement": "gemini-4-neon is selectable in Interact, Projects, Roundtable, Hub, Squad and Compare through the existing roster authority.",
+   "verification": "Reviewer reads the six-surface eligibility assertions and the roster consumers, and checks the CI result for those assertions on the candidate commit.",
+   "required": true,
+   "evidenceKind": "behavioral",
+   "mechanism": "reviewer"
+  },
+  {
+   "id": "c3",
+   "statement": "Temperature and effort have explicit Neon-specific, source-backed policies rather than family-rule or pass-through defaults.",
+   "verification": "Reviewer checks policy provenance and exact-model assertions, including supported values and unsupported-setting behavior, and reads their CI results.",
+   "required": true,
+   "evidenceKind": "behavioral",
+   "mechanism": "reviewer"
+  },
+  {
+   "id": "c4",
+   "statement": "Neon resolves to its exact documented pricing with source and date, and each confirmed rate has a corresponding sourced price-log row.",
+   "verification": "Reviewer reconciles every attachment rate against pricing resolution and priceChangeLog entries, checking dates, units, tiers where applicable and CI assertions for registry/log agreement.",
+   "required": true,
+   "evidenceKind": "content",
+   "mechanism": "reviewer"
+  },
+  {
+   "id": "c5",
+   "statement": "src/utils/gemini.ts, src/utils/modelCapabilities.ts and src/utils/modelContract.ts explicitly name gemini-4-neon in meaningful integration entries or rules.",
+   "verification": "Reviewer reads the three files and confirms the names participate in catalog or request-policy behavior rather than comments alone.",
+   "required": true,
+   "evidenceKind": "structural",
+   "mechanism": "reviewer"
+  },
+  {
+   "id": "c6",
+   "statement": "A registered test sends gemini-4-neon through its real production request-building path and asserts the resulting body against its confirmed contract.",
+   "verification": "Reviewer traces the test to the production builder or intercepted transport, inspects body assertions and REQUEST_SHAPE_TESTS plus release registration, and checks CI execution evidence for the exact candidate commit.",
+   "required": true,
+   "evidenceKind": "behavioral",
+   "mechanism": "reviewer"
+  },
+  {
+   "id": "c7",
+   "statement": "The completeness test passes with zero integration gaps for gemini-4-neon without grandfathering it or weakening the gap detector or negative fixture.",
+   "verification": "Reviewer checks the candidate diff for unchanged completeness safeguards and reads CI evidence for tests/exact-models/v6884-integration-gaps.ts, including an explicit empty Neon gap list. Missing execution evidence remains unverified, not passed.",
+   "required": true,
+   "evidenceKind": "behavioral",
+   "mechanism": "reviewer"
+  }
+ ],
+ "generatedBy": {
+  "provider": "gpt",
+  "model": "gpt-6.1-sol",
+  "at": 1796306740590,
+  "artifactSeen": false
+ },
+ "evidence": [
+  {
+   "criterionId": "c1",
+   "status": "PASS",
+   "detail": "GEMINI_NEON defines exact limits, tools, dated source provenance, and settings sourced exclusively from wire-in-gemini-4-neon.md without inheriting neighbor defaults.",
+   "at": 1796350816535,
+   "artifactFingerprint": "fd2e6acc",
+   "contractFingerprint": "d7252c6dce6931d9579b1140258bd5b2c87de043897601f81e47688e6b9d1349",
+   "boundary": "production isolated iframe observer · contained fixed-copy source and diff",
+   "artifactRevisions": []
+  },
+  {
+   "criterionId": "c2",
+   "status": "FAIL",
+   "detail": "Behavioral verification requires checking CI execution results for six-surface assertions, but ciOnTheCiMac failed on ci-quick-lane (TESTS_FAILED) with no passing test run receipt.",
+   "at": 1796350816535,
+   "artifactFingerprint": "fd2e6acc",
+   "contractFingerprint": "d7252c6dce6931d9579b1140258bd5b2c87de043897601f81e47688e6b9d1349",
+   "boundary": "production isolated iframe observer · contained fixed-copy source and diff",
+   "artifactRevisions": []
+  },
+  {
+   "criterionId": "c3",
+   "status": "FAIL",
+   "detail": "Temperature and effort policies are explicitly declared for gemini-4-neon in modelCapabilities.ts, but behavioral criteria require CI verification and ci-quick-lane failed.",
+   "at": 1796350816535,
+   "artifactFingerprint": "fd2e6acc",
+   "contractFingerprint": "d7252c6dce6931d9579b1140258bd5b2c87de043897601f81e47688e6b9d1349",
+   "boundary": "production isolated iframe observer · contained fixed-copy source and diff",
+   "artifactRevisions": []
+  },
+  {
+   "criterionId": "c4",
+   "status": "PASS",
+   "detail": "Pricing resolves to $3 in / $15 out dated 2026-12-02 from Vercel AI Gateway with corresponding priceChangeLog rows for input and output.",
+   "at": 1796350816535,
+   "artifactFingerprint": "fd2e6acc",
+   "contractFingerprint": "d7252c6dce6931d9579b1140258bd5b2c87de043897601f81e47688e6b9d1349",
+   "boundary": "production isolated iframe observer · contained fixed-copy source and diff",
+   "artifactRevisions": []
+  },
+  {
+   "criterionId": "c5",
+   "status": "PASS",
+   "detail": "src/utils/gemini.ts, src/utils/modelCapabilities.ts, and src/utils/modelContract.ts explicitly name gemini-4-neon in active catalog and policy branches.",
+   "at": 1796350816535,
+   "artifactFingerprint": "fd2e6acc",
+   "contractFingerprint": "d7252c6dce6931d9579b1140258bd5b2c87de043897601f81e47688e6b9d1349",
+   "boundary": "production isolated iframe observer · contained fixed-copy source and diff",
+   "artifactRevisions": []
+  },
+  {
+   "criterionId": "c6",
+   "status": "FAIL",
+   "detail": "v6886-gemini-neon.ts exercises runInteractions and is registered in REQUEST_SHAPE_TESTS, but CI execution failed on the candidate commit (ci-quick-lane failed).",
+   "at": 1796350816535,
+   "artifactFingerprint": "fd2e6acc",
+   "contractFingerprint": "d7252c6dce6931d9579b1140258bd5b2c87de043897601f81e47688e6b9d1349",
+   "boundary": "production isolated iframe observer · contained fixed-copy source and diff",
+   "artifactRevisions": []
+  },
+  {
+   "criterionId": "c7",
+   "status": "FAIL",
+   "detail": "Criterion requires CI evidence for passing completeness test v6884-integration-gaps.ts, but CI verdict is red with ci-quick-lane failing; missing evidence cannot pass.",
+   "at": 1796350816535,
+   "artifactFingerprint": "fd2e6acc",
+   "contractFingerprint": "d7252c6dce6931d9579b1140258bd5b2c87de043897601f81e47688e6b9d1349",
+   "boundary": "production isolated iframe observer · contained fixed-copy source and diff",
+   "artifactRevisions": []
+  },
+  {
+   "criterionId": "c1",
+   "status": "PASS",
+   "detail": "GEMINI_NEON defines id 'gemini-4-neon', exact limits 1048576/65536, thinking levels, ARGON_TOOLS, and GEMINI_NEON_SOURCE_DATES with 2026-12-02/03 dates without copying neighbor settings/prices.",
+   "at": 1796351251946,
+   "artifactFingerprint": "379ce2eb",
+   "contractFingerprint": "d7252c6dce6931d9579b1140258bd5b2c87de043897601f81e47688e6b9d1349",
+   "boundary": "production isolated iframe observer · contained fixed-copy source and diff",
+   "artifactRevisions": []
+  },
+  {
+   "criterionId": "c2",
+   "status": "PASS",
+   "detail": "tests/provider-wire/v6886-gemini-neon.ts explicitly asserts modelSelectable('gemini', 'gemini-4-neon', s) returns true across interact, projects, roundtable, hub, squad, compare; CI green.",
+   "at": 1796351251946,
+   "artifactFingerprint": "379ce2eb",
+   "contractFingerprint": "d7252c6dce6931d9579b1140258bd5b2c87de043897601f81e47688e6b9d1349",
+   "boundary": "production isolated iframe observer · contained fixed-copy source and diff",
+   "artifactRevisions": []
+  },
+  {
+   "criterionId": "c3",
+   "status": "PASS",
+   "detail": "temperatureFor has an explicit documented policy rejecting temperature sends, and effortFor defines Neon's documented 4-level ladder defaulting to high; verified by behavioral tests in v6886-gemini-neon.ts.",
+   "at": 1796351251946,
+   "artifactFingerprint": "379ce2eb",
+   "contractFingerprint": "d7252c6dce6931d9579b1140258bd5b2c87de043897601f81e47688e6b9d1349",
+   "boundary": "production isolated iframe observer · contained fixed-copy source and diff",
+   "artifactRevisions": []
+  },
+  {
+   "criterionId": "c4",
+   "status": "PASS",
+   "detail": "geminiPricing.ts and priceChangeLog.ts resolve $3 input / $15 output verified 2026-12-02 via Vercel AI Gateway with cached-input left unset (unknown); tested via exactTextPrice and rateAsOf.",
+   "at": 1796351251946,
+   "artifactFingerprint": "379ce2eb",
+   "contractFingerprint": "d7252c6dce6931d9579b1140258bd5b2c87de043897601f81e47688e6b9d1349",
+   "boundary": "production isolated iframe observer · contained fixed-copy source and diff",
+   "artifactRevisions": []
+  },
+  {
+   "criterionId": "c5",
+   "status": "PASS",
+   "detail": "gemini.ts adds Neon to GEMINI_MODELS catalog; modelCapabilities.ts maps thinking levels and explicit temperature/effort policies; modelContract.ts configures endpoint check and synchronousOutput limit.",
+   "at": 1796351251946,
+   "artifactFingerprint": "379ce2eb",
+   "contractFingerprint": "d7252c6dce6931d9579b1140258bd5b2c87de043897601f81e47688e6b9d1349",
+   "boundary": "production isolated iframe observer · contained fixed-copy source and diff",
+   "artifactRevisions": []
+  },
+  {
+   "criterionId": "c6",
+   "status": "PASS",
+   "detail": "runInteractions is executed with stubbed fetch in tests/provider-wire/v6886-gemini-neon.ts checking request URL and body generation_config; test is registered in REQUEST_SHAPE_TESTS and bench suite; CI green.",
+   "at": 1796351251946,
+   "artifactFingerprint": "379ce2eb",
+   "contractFingerprint": "d7252c6dce6931d9579b1140258bd5b2c87de043897601f81e47688e6b9d1349",
+   "boundary": "production isolated iframe observer · contained fixed-copy source and diff",
+   "artifactRevisions": []
+  },
+  {
+   "criterionId": "c7",
+   "status": "PASS",
+   "detail": "tests/exact-models/v6884-integration-gaps.ts asserts integrationGaps('gemini', 'gemini-4-neon', NEON_NOW) equals [] without grandfathering or altering gap safeguards; CI passed on commit 5d128f0.",
+   "at": 1796351251946,
+   "artifactFingerprint": "379ce2eb",
+   "contractFingerprint": "d7252c6dce6931d9579b1140258bd5b2c87de043897601f81e47688e6b9d1349",
+   "boundary": "production isolated iframe observer · contained fixed-copy source and diff",
+   "artifactRevisions": []
+  }
+ ],
+ "tasks": [
+  {
+   "id": "t_mx7mnjov_0",
+   "title": "Map Neon facts to registry contracts",
+   "roleId": "r_mx7m9uyk_k7xw",
+   "status": "done",
+   "dependsOn": [],
+   "order": 0,
+   "attempts": 1,
+   "spendUsd": 0.10729334999999998
+  },
+  {
+   "id": "t_mx7mnjov_1",
+   "title": "Add exact Neon contract controls and pricing",
+   "roleId": "r_mx7m9uyk_azbi",
+   "status": "done",
+   "dependsOn": [
+    "t_mx7mnjov_0"
+   ],
+   "order": 1,
+   "attempts": 11,
+   "producedFiles": [
+    "src/data/geminiArgonContract.ts",
+    "src/utils/modelCapabilities.ts",
+    "src/utils/gemini.ts",
+    "src/data/priceChangeLog.ts",
+    "src/data/geminiPricing.ts",
+    "src/utils/modelContract.ts",
+    "src/utils/exactPricing.ts",
+    "src/utils/pricingRegistry.ts",
+    "src/utils/pricingProvenance.ts"
+   ],
+   "spendUsd": 2.7478759999999998
+  },
+  {
+   "id": "t_mx7mnjov_2",
+   "title": "Wire Neon selection and request-shape coverage",
+   "roleId": "r_mx7m9uyk_azbi",
+   "status": "done",
+   "dependsOn": [
+    "t_mx7mnjov_1"
+   ],
+   "order": 2,
+   "attempts": 2,
+   "artifactExpectation": "code-change",
+   "checks": [
+    {
+     "kind": "code-profile"
+    },
+    {
+     "kind": "acceptance"
+    }
+   ],
+   "verification": "passed",
+   "checkResults": [
+    {
+     "kind": "script",
+     "passed": true,
+     "target": "ci:5d128f07d5",
+     "detail": "Sandbox CI green for 5d128f07d5: 10 passed (ci-swift-tests (16 files ran and passed, none deferred), ci-model-integration (5 files ran and passed, none deferred), ci-quick-lane (27 files ran and passed, none deferred)), 5 not applicable: evals-package-build (NEEDS_FULL_XCODE), ci-native-bargein (NATIVE_UNCHANGED), ci-native-ambient (NATIVE_UNCHANGED), ci-native-voice-input (NATIVE_UNCHANGED), ci-native-shortcuts (NATIVE_UNCHANGED). https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/47250958988"
+    },
+    {
+     "kind": "acceptance",
+     "target": "c1",
+     "passed": true,
+     "detail": "c1 PASS: GEMINI_NEON defines id 'gemini-4-neon', exact limits 1048576/65536, thinking levels, ARGON_TOOLS, and GEMINI_NEON_SOURCE_DATES with 2026-12-02/03 dates without copying neighbor settings/prices."
+    },
+    {
+     "kind": "acceptance",
+     "target": "c2",
+     "passed": true,
+     "detail": "c2 PASS: tests/provider-wire/v6886-gemini-neon.ts explicitly asserts modelSelectable('gemini', 'gemini-4-neon', s) returns true across interact, projects, roundtable, hub, squad, compare; CI green."
+    },
+    {
+     "kind": "acceptance",
+     "target": "c3",
+     "passed": true,
+     "detail": "c3 PASS: temperatureFor has an explicit documented policy rejecting temperature sends, and effortFor defines Neon's documented 4-level ladder defaulting to high; verified by behavioral tests in v6886-gemini-neon.ts."
+    },
+    {
+     "kind": "acceptance",
+     "target": "c4",
+     "passed": true,
+     "detail": "c4 PASS: geminiPricing.ts and priceChangeLog.ts resolve $3 input / $15 output verified 2026-12-02 via Vercel AI Gateway with cached-input left unset (unknown); tested via exactTextPrice and rateAsOf."
+    },
+    {
+     "kind": "acceptance",
+     "target": "c5",
+     "passed": true,
+     "detail": "c5 PASS: gemini.ts adds Neon to GEMINI_MODELS catalog; modelCapabilities.ts maps thinking levels and explicit temperature/effort policies; modelContract.ts configures endpoint check and synchronousOutput limit."
+    },
+    {
+     "kind": "acceptance",
+     "target": "c6",
+     "passed": true,
+     "detail": "c6 PASS: runInteractions is executed with stubbed fetch in tests/provider-wire/v6886-gemini-neon.ts checking request URL and body generation_config; test is registered in REQUEST_SHAPE_TESTS and bench suite; CI green."
+    },
+    {
+     "kind": "acceptance",
+     "target": "c7",
+     "passed": true,
+     "detail": "c7 PASS: tests/exact-models/v6884-integration-gaps.ts asserts integrationGaps('gemini', 'gemini-4-neon', NEON_NOW) equals [] without grandfathering or altering gap safeguards; CI passed on commit 5d128f0."
+    }
+   ],
+   "producedFiles": [
+    "src/data/geminiProfiles.ts",
+    "src/utils/modelIntegration.ts",
+    "tests/provider-wire/v6886-gemini-neon.ts",
+    "tests/exact-models/v6884-integration-gaps.ts",
+    "src/utils/bench/suites.ts",
+    "docs/TEST_DISPOSITION.md",
+    "tests/exact-models/gemini-capability-authority.tsx"
+   ],
+   "spendUsd": 2.2244312
+  },
+  {
+   "id": "t_repair_mx8cw92v_j6g",
+   "title": "Verifier repair: Wire Neon selection and request-shape coverage (attempt 1/2)",
+   "roleId": "r_mx7m9uyk_azbi",
+   "status": "done",
+   "dependsOn": [],
+   "order": 2.01,
+   "attempts": 1,
+   "artifactExpectation": "code-change",
+   "checks": [
+    {
+     "kind": "code-profile"
+    },
+    {
+     "kind": "acceptance"
+    }
+   ],
+   "verification": "passed",
+   "checkResults": [
+    {
+     "kind": "script",
+     "passed": true,
+     "target": "ci:5d128f07d5",
+     "detail": "Sandbox CI green for 5d128f07d5: 10 passed (ci-swift-tests (16 files ran and passed, none deferred), ci-model-integration (5 files ran and passed, none deferred), ci-quick-lane (27 files ran and passed, none deferred)), 5 not applicable: evals-package-build (NEEDS_FULL_XCODE), ci-native-bargein (NATIVE_UNCHANGED), ci-native-ambient (NATIVE_UNCHANGED), ci-native-voice-input (NATIVE_UNCHANGED), ci-native-shortcuts (NATIVE_UNCHANGED). https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/47250958988"
+    },
+    {
+     "kind": "acceptance",
+     "target": "c1",
+     "passed": true,
+     "detail": "c1 PASS: GEMINI_NEON defines id 'gemini-4-neon', exact limits 1048576/65536, thinking levels, ARGON_TOOLS, and GEMINI_NEON_SOURCE_DATES with 2026-12-02/03 dates without copying neighbor settings/prices."
+    },
+    {
+     "kind": "acceptance",
+     "target": "c2",
+     "passed": true,
+     "detail": "c2 PASS: tests/provider-wire/v6886-gemini-neon.ts explicitly asserts modelSelectable('gemini', 'gemini-4-neon', s) returns true across interact, projects, roundtable, hub, squad, compare; CI green."
+    },
+    {
+     "kind": "acceptance",
+     "target": "c3",
+     "passed": true,
+     "detail": "c3 PASS: temperatureFor has an explicit documented policy rejecting temperature sends, and effortFor defines Neon's documented 4-level ladder defaulting to high; verified by behavioral tests in v6886-gemini-neon.ts."
+    },
+    {
+     "kind": "acceptance",
+     "target": "c4",
+     "passed": true,
+     "detail": "c4 PASS: geminiPricing.ts and priceChangeLog.ts resolve $3 input / $15 output verified 2026-12-02 via Vercel AI Gateway with cached-input left unset (unknown); tested via exactTextPrice and rateAsOf."
+    },
+    {
+     "kind": "acceptance",
+     "target": "c5",
+     "passed": true,
+     "detail": "c5 PASS: gemini.ts adds Neon to GEMINI_MODELS catalog; modelCapabilities.ts maps thinking levels and explicit temperature/effort policies; modelContract.ts configures endpoint check and synchronousOutput limit."
+    },
+    {
+     "kind": "acceptance",
+     "target": "c6",
+     "passed": true,
+     "detail": "c6 PASS: runInteractions is executed with stubbed fetch in tests/provider-wire/v6886-gemini-neon.ts checking request URL and body generation_config; test is registered in REQUEST_SHAPE_TESTS and bench suite; CI green."
+    },
+    {
+     "kind": "acceptance",
+     "target": "c7",
+     "passed": true,
+     "detail": "c7 PASS: tests/exact-models/v6884-integration-gaps.ts asserts integrationGaps('gemini', 'gemini-4-neon', NEON_NOW) equals [] without grandfathering or altering gap safeguards; CI passed on commit 5d128f0."
+    }
+   ],
+   "repairOrigin": "verifier-repair",
+   "repairOfTaskId": "t_mx7mnjov_2",
+   "repairRootTaskId": "t_mx7mnjov_2",
+   "repairGeneration": 1,
+   "producedFiles": [
+    "tests/exact-models/gemini-capability-authority.tsx"
+   ],
+   "spendUsd": 0.3424279
+  }
+ ],
+ "change": {
+  "id": "cc_mx7n5z4r_fdju",
+  "kind": "code-change",
+  "jobId": "job_mx7mlc44_6mv6",
+  "title": "Code change · self",
+  "taskId": "t_mx7mnjov_2",
+  "revision": 18,
+  "verification": "pass",
+  "acceptance": "candidate",
+  "files": [
+   "~ docs/TEST_DISPOSITION.md",
+   "~ src/data/geminiArgonContract.ts",
+   "~ src/data/geminiPricing.ts",
+   "~ src/data/geminiProfiles.ts",
+   "~ src/data/priceChangeLog.ts",
+   "~ src/utils/bench/suites.ts",
+   "~ src/utils/exactPricing.ts",
+   "~ src/utils/gemini.ts",
+   "~ src/utils/modelCapabilities.ts",
+   "~ src/utils/modelContract.ts",
+   "~ src/utils/modelIntegration.ts",
+   "~ src/utils/pricingProvenance.ts",
+   "~ src/utils/pricingRegistry.ts",
+   "~ tests/exact-models/gemini-capability-authority.tsx",
+   "~ tests/exact-models/v6884-integration-gaps.ts",
+   "+ tests/provider-wire/v6886-gemini-neon.ts"
+  ],
+  "checks": [],
+  "failingScripts": [],
+  "repairs": 1,
+  "ticketIds": [],
+  "model": "claude-opus-5-5",
+  "createdAt": 1796307600411,
+  "updatedAt": 1796351252214,
+  "totals": {
+   "files": 16,
+   "added": 1,
+   "edited": 15,
+   "deleted": 0,
+   "adds": 244,
+   "dels": 10
+  },
+  "diffHash": "379ce2eb",
+  "diffChars": 41843
+ },
+ "finalReview": {
+  "artifactIds": [
+   "cc_mx7n5z4r_fdju"
+  ],
+  "requestedAt": 1796351269305
+ },
+ "ci": {
+  "runId": 47250958988,
+  "sha": "5d128f07d5"
+ }
+}

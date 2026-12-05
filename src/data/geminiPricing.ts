@@ -14,6 +14,8 @@
 // ONE pricing resolver is `utils/exactPricing.ts` (`exactGeminiTextRates`,
 // `exactCreativePrice`, `exactTextPrice`); every consumer asks it.
 
+import { GEMINI_EXACT_CONTRACTS } from './geminiArgonContract';
+
 export const GEMINI_PRICING_SOURCE = 'https://ai.google.dev/gemini-api/docs/pricing';
 export const GEMINI_PRICING_VERIFIED = '2026-09-30';
 
@@ -33,10 +35,11 @@ export interface GeminiTextRates {
   audioInput?: number;
   /** Output INCLUDING thinking tokens. */
   output: number;
-  cache: number;
+  /** Cached-input rate. ABSENT = not published in the model's sources (Unknown) — never filled from a neighbour (gemini-4-neon). */
+  cache?: number;
   cacheAudio?: number;
-  /** USD per 1M tokens per hour. */
-  storagePerMTokHour: number;
+  /** USD per 1M tokens per hour. ABSENT = not published (Unknown). */
+  storagePerMTokHour?: number;
 }
 export interface GeminiTextPricing {
   model: string;
@@ -49,6 +52,8 @@ export interface GeminiTextPricing {
   lifecycle: 'active' | 'deprecated';
   verifiedOn?: string;
   cacheMode?: 'implicit-only';
+  /** Where this row's rates were read, when it is not GEMINI_PRICING_SOURCE. */
+  source?: string;
 }
 
 const GROUNDING_3X = { freePromptsPerMonth: 5000, per1kQueriesUsd: 14, sharedAcross: 'Gemini 3.x' };
@@ -61,22 +66,17 @@ const FLASH_PROMO = (model: string, label: string): GeminiTextPricing => ({
 });
 
 export const GEMINI_TEXT_PRICING: GeminiTextPricing[] = [
-  {model:'gemini-4-argon',label:'Gemini 4 Argon',lifecycle:'active',verifiedOn:'2026-10-15',cacheMode:'implicit-only',
-    grounding:{...GROUNDING_3X,sharedAcross:'Gemini 3 and newer'},
-    periods:[
-      {until:'2026-11-30',rates:{input:2,output:10,cache:0.10,storagePerMTokHour:0}},
-      {from:'2026-12-01',rates:{input:4,output:20,cache:0.20,storagePerMTokHour:0}},
-    ]},
-  /* v6.8.7.2 D11 — owner's reference, verified 2026-11-12. Carbon's rate doubles on 2026-12-01: usage is priced by the
-     date it happens and older receipts are never repriced. Grounding charges are not in the facts: no `grounding`, so a
-     grounded estimate is Unknown (and grounding tools are not qualified for these ids). */
-  {model:'gemini-4-carbon',label:'Gemini 4 Carbon',lifecycle:'active',verifiedOn:'2026-11-12',cacheMode:'implicit-only',
-    periods:[
-      {until:'2026-11-30',rates:{input:2,output:10,cache:0.10,storagePerMTokHour:0}},
-      {from:'2026-12-01',rates:{input:4,output:20,cache:0.20,storagePerMTokHour:0}},
-    ]},
-  {model:'gemini-4-hydrogen',label:'Gemini 4 Hydrogen',lifecycle:'active',verifiedOn:'2026-11-12',cacheMode:'implicit-only',
-    periods:[{rates:{input:1.50,output:7.50,cache:0.075,storagePerMTokHour:0}}]},
+  /* v6.8.8.5 session 4 (Gate M): a Gemini model with a record (geminiArgonContract.ts) has its rows written there, once;
+     they are read here unchanged. Argon, Carbon and Hydrogen moved with the same rates and dates. */
+  ...GEMINI_EXACT_CONTRACTS.filter(c => c.pricing).map((c): GeminiTextPricing => ({
+    /* Gate N: the price's own date when the record has one; a cache mode only with a published cache rate; the source when
+       it is not Google's pricing page. */
+    model: c.id, label: c.label, lifecycle: 'active', verifiedOn: c.pricing!.verifiedOn ?? c.verifiedOn,
+    ...(c.pricing!.periods.some(x => x.rates.cache != null) ? { cacheMode: c.cache } : {}),
+    ...(c.pricing!.source !== GEMINI_PRICING_SOURCE ? { source: c.pricing!.source } : {}),
+    ...(c.pricing!.grounding ? { grounding: c.pricing!.grounding } : {}), ...(c.pricing!.longContext ? { longContext: c.pricing!.longContext } : {}),
+    periods: c.pricing!.periods.map(x => ({ ...x, rates: { ...x.rates } })),
+  })),
   FLASH_PROMO('gemini-3.8-flash', 'Gemini 3.8 Flash'),
   FLASH_PROMO('gemini-3.7-flash', 'Gemini 3.7 Flash'),
   FLASH_PROMO('gemini-3.6-flash', 'Gemini 3.6 Flash'),

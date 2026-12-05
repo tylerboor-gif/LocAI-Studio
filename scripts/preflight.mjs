@@ -75,6 +75,21 @@ export function validateNativeResult(sim, out) {
   } else if (out.rows.some(r => r.correct !== true)) throw new Error('PREFLIGHT_NATIVE_CURRENT_FAILURE: ' + sim);
   return { simulation: sim, compiler: out.compiler, scenarios: out.rows.length, status: 'SCRIPTED_PASS', known_limits: sim === 'bargein' ? out.rows.filter(r => r.listener === 'voice-turn-engine' && r.knownLimit).map(r=>r.scenario) : [], evidence: 'not owner-device or acoustic acceptance' };
 }
+/** The native simulations and the function each module exports. v6.8.8.5 Gate 0: one list, so the grid's preflight and
+ *  the sandbox CI's per-simulation steps (scripts/probe/probes/ci-native-sim.mjs) run the same thing the same way. */
+export const NATIVE_SIMULATIONS = Object.freeze({ bargein:'runSim', ambient:'runAmbientSim', 'voice-input':'runVoiceInputSim', shortcuts:'runShortcutsSim', 'screen-geometry':'runScreenGeometrySim', scribe:'runScribeSim', playback:'runPlaybackSim', 'apple-tools':'runAppleToolsSim' });
+/** Run one native simulation in its own process and judge it (validateNativeResult). Throws with the evidence when it does
+ *  not pass. `root` is the repository (default: the current folder, as the grid runs it). */
+export function runNativeSimulation(sim, { root = process.cwd(), spawn = spawnSync } = {}) {
+  const fn = NATIVE_SIMULATIONS[sim];
+  if (!fn) throw new Error('PREFLIGHT_NATIVE_UNKNOWN: ' + sim);
+  const code = 'const m=await import("./scripts/tai-native/'+sim+'-sim.mjs"); console.log(JSON.stringify(m.'+fn+'()));';
+  const child = spawn(process.execPath, ['--input-type=module', '-e', code], { cwd: root, encoding: 'utf8', timeout: 180000, maxBuffer: 8 * 1024 * 1024 });
+  if (child.status !== 0 || child.signal || child.error) throw new Error('PREFLIGHT_NATIVE_EXECUTION: ' + sim + '\n' + child.stderr);
+  let out;
+  try { out = JSON.parse(child.stdout); } catch { throw new Error('PREFLIGHT_NATIVE_MALFORMED: ' + sim); }
+  return validateNativeResult(sim, out);
+}
 /**
  * `collectNative` (grid modernization, 2026-11-17): the milestone grid used to stop at the first native simulation that
  * did not pass, before any test ran (attempt 2, run 43738723676). With `collectNative` every simulation is tried and
@@ -134,16 +149,9 @@ export async function runPreflight({ native = false, collectNative = false } = {
   if (problems.length) throw new Error('PREFLIGHT_METADATA:\n' + problems.join('\n'));
   const nativeRows = [];
   if (native) {
-    const exports = { bargein:'runSim', ambient:'runAmbientSim', 'voice-input':'runVoiceInputSim', shortcuts:'runShortcutsSim', 'screen-geometry':'runScreenGeometrySim', scribe:'runScribeSim', playback:'runPlaybackSim', 'apple-tools':'runAppleToolsSim' };
-    for (const [sim, fn] of Object.entries(exports)) {
-      const code = 'const m=await import("./scripts/tai-native/'+sim+'-sim.mjs"); console.log(JSON.stringify(m.'+fn+'()));';
-      try {
-        const child = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', timeout: 180000, maxBuffer: 8 * 1024 * 1024 });
-        if (child.status !== 0 || child.signal || child.error) throw new Error('PREFLIGHT_NATIVE_EXECUTION: ' + sim + '\n' + child.stderr);
-        let out;
-        try { out = JSON.parse(child.stdout); } catch { throw new Error('PREFLIGHT_NATIVE_MALFORMED: ' + sim); }
-        nativeRows.push(validateNativeResult(sim, out));
-      } catch (e) {
+    for (const sim of Object.keys(NATIVE_SIMULATIONS)) {
+      try { nativeRows.push(runNativeSimulation(sim)); }
+      catch (e) {
         if (!collectNative) throw e;
         nativeRows.push({ simulation: sim, status: 'FAIL', error: e.message });
       }

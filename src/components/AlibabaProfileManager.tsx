@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ALIBABA_REGIONS, ALIBABA_PROFILE_EVENT, readAlibabaProfiles, saveAlibabaProfile, activateAlibabaProfile, recordAlibabaProfileValidation, recordAlibabaProfileSweep, alibabaDeployment, type AlibabaProfile } from '../utils/providerConnections';
-import { consoleRequest, normalizeConsoleCatalog, nextConsolePage, type ConsolePage } from '../utils/providerConsole';
-import { recordRawCatalog, discoveries, pendingDiscoveries, OPEN_NEW_MODELS_EVENT } from '../utils/modelDiscovery';
+import { ALIBABA_REGIONS, ALIBABA_PROFILE_EVENT, readAlibabaProfiles, saveAlibabaProfile, activateAlibabaProfile, type AlibabaProfile } from '../utils/providerConnections';
+import { fetchAlibabaCatalog } from '../utils/alibaba';
+import { discoveries, pendingDiscoveries, OPEN_NEW_MODELS_EVENT } from '../utils/modelDiscovery';
 
 export function AlibabaProfileManager() {
   const [profiles, setProfiles] = useState(readAlibabaProfiles);
@@ -18,32 +18,20 @@ export function AlibabaProfileManager() {
       setKey(''); setEdit({region:'ap-northeast-1'}); setStatus('Profile saved locally. Keys and workspaces are provisioned in Alibaba’s console.');
     } catch (e) { setStatus(String(e instanceof Error ? e.message : e)); }
   };
+  /* v6.8.8.5 session 4 (Gate D): the read itself is fetchAlibabaCatalog (alibaba.ts), shared with the scheduled check, so
+     Inspect catalog and the four-hourly check read and record Alibaba's list the same way. */
   const inspect = async (p: AlibabaProfile, sweep: boolean) => {
-    setBusy(true); if(sweep)setSummary(null); const at = Date.now();
+    setBusy(true); if(sweep)setSummary(null);
     try {
-      const deployment = alibabaDeployment({region:p.region,workspaceId:p.workspaceId})!;
-      const pages:string[]=[], rows:ReturnType<typeof normalizeConsoleCatalog>=[], cursors=new Set<string>();let page:ConsolePage|undefined;
-      let res:Response;let payload:unknown;
-      do {
-        const req=consoleRequest('alibaba','/api/v1/models',localStorage.getItem(p.keyRef)??'',deployment.baseUrl,page);
-        res=await fetch(req.url,req.init);const rawPage=await res.text();pages.push(rawPage);
-        if(!res.ok)break;
-        payload=JSON.parse(rawPage);if(sweep)rows.push(...normalizeConsoleCatalog(payload));
-        page=sweep?nextConsolePage('alibaba','/api/v1/models',payload):undefined;
-        if(page){const cursor=JSON.stringify(page);if(cursors.has(cursor)||pages.length>=100)throw new Error('Catalog continuation repeated or exceeded the safe page limit.');cursors.add(cursor);}
-      } while(page);
-      const raw=pages.join('\n\n');
-      if (sweep) setCatalog({label:p.label,host:deployment.host,status:res.status,raw});
-      recordAlibabaProfileValidation(p.profileId,{at,ok:res.ok,detail:`GET /api/v1/models · HTTP ${res.status} · ${deployment.host}`,resolved:{profileId:p.profileId,region:p.region,workspace:p.workspaceId,host:deployment.host}});
-      if (res.ok && sweep) {
-        recordRawCatalog('alibaba',rows,{account:`${p.profileId} · ${p.region} · ${p.workspaceId}`,endpoint:`${deployment.host}/api/v1/models`,now:at});
-        recordAlibabaProfileSweep(p.profileId);
-        const ids=new Set(rows.map(r=>r.id)), reconciled=discoveries({includeDismissed:true}).filter(d=>d.provider==='alibaba'&&ids.has(d.model));
-        setSummary({at,count:ids.size,known:reconciled.filter(d=>d.lifecycle!=='new').length,supported:reconciled.filter(d=>d.lifecycle==='supported').length,new:reconciled.filter(d=>d.lifecycle==='new').length,alerts:pendingDiscoveries().filter(d=>d.provider==='alibaba'&&ids.has(d.model)).length});
+      const r = await fetchAlibabaCatalog(p, { sweep });
+      if (r.status === 0) { setStatus(`Catalog inspection unavailable: ${r.error}. No provisioning or model qualification occurred.`); return; }
+      if (sweep) setCatalog({label:p.label,host:r.host,status:r.status,raw:r.raw});
+      if (r.ok && sweep) {
+        const ids=new Set(r.rows.map(row=>row.id)), reconciled=discoveries({includeDismissed:true}).filter(d=>d.provider==='alibaba'&&ids.has(d.model));
+        setSummary({at:r.at,count:ids.size,known:reconciled.filter(d=>d.lifecycle!=='new').length,supported:reconciled.filter(d=>d.lifecycle==='supported').length,new:reconciled.filter(d=>d.lifecycle==='new').length,alerts:pendingDiscoveries().filter(d=>d.provider==='alibaba'&&ids.has(d.model)).length});
       }
-      setStatus(`${res.ok ? 'Read-only catalog received' : 'Provider rejected the catalog read'} · HTTP ${res.status}. No models qualified.`);
-    } catch(e) { const detail=e instanceof Error?e.message:String(e);recordAlibabaProfileValidation(p.profileId,{at,ok:false,detail});setStatus(`Catalog inspection unavailable: ${detail}. No provisioning or model qualification occurred.`); }
-    finally { setBusy(false); }
+      setStatus(`${r.ok ? 'Read-only catalog received' : 'Provider rejected the catalog read'} · HTTP ${r.status}. No models qualified.`);
+    } finally { setBusy(false); }
   };
   return <section className="ph-card alibaba-profiles">
     <header><h3>Alibaba regional profiles</h3><span className="hub-fine">Local configuration · provider provisioning stays in Alibaba</span></header>

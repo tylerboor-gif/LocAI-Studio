@@ -14,20 +14,21 @@
 // The Hub never merges, never marks a PR ready and never writes a closing keyword: this file calls only `authorize`,
 // `preview-pr` and `approve-pr` on the launcher's publisher, which opens DRAFT pull requests and refuses closing words.
 
-import { getJobs, patchJob, logJob, planFingerprint, setCodeJobRemoteLane, subscribeJobs, isJobBusy, recordCiRun, type HubJob, type HubRole } from './hub';
+import { getJobs, patchJob, logJob, planFingerprint, setCodeJobRemoteLane, subscribeJobs, isJobBusy, recordCiRun, updateJobLimit, type HubJob, type HubRole } from './hub';
 import { isCodeChangeProducer } from './hubLifecycle';
 import { candidateSummary, candidateSummaryText } from './hubCandidate';
 import type { Ticket } from './tickets';
 import { markTicketReviewPr } from './tickets';
 import { healApproveProfile, healDiff, healRemoteStatus, healStageRoot, healStatus, type HealStatus, type RemoteLaneStatus } from './healClient';
 import { githubPublisherAction, GitHubClientError, GITHUB_REPOSITORY } from './githubClient';
-import { REMOTE_LANE_ENVIRONMENTS, type RemoteLaneEnvironment } from './remoteCodeJob';
+import { REMOTE_LANE_ENVIRONMENTS, isRemoteLaneEnvironment, type RemoteLaneEnvironment } from './remoteCodeJob';
 import { laneRetentionLine, remoteLaneMissing } from './remoteLaneAdmission';
-import { executionEnvironmentSpec } from './executionEnvironment';
+import { executionEnvironmentSpec, registeredExecutionEnvironments, environmentGaps } from './executionEnvironment';
 import { loadPack, packCountLine, type Pack, type PackView } from './hubPacks';
 import { registryKeyFor } from './providerNames';
+import { PROVIDER_CONNECTIONS } from './providerConnections';
 import { defaultTextModel } from './modelDefaults';
-import { CI_LANE, CI_LANE_LABEL, ciRunLine, ciVerdict, type CiRun, type CiVerdict } from './hubCiLane';
+import { CI_LANE, CI_LANE_LABEL, ciRunLine, ciVerdict, noChangeTask, publishingEnded, requiredChecksFor, type CiRun, type CiVerdict } from './hubCiLane';
 
 export type { BuildTicketRef, BuildSheet, BuildReceipt, BuildEventKind, BuildEvent, HubBuildRecord } from './hubBuildThread';
 import type { BuildSheet, BuildReceipt, BuildEventKind, BuildEvent, HubBuildRecord } from './hubBuildThread';
@@ -39,13 +40,25 @@ import type { BuildSheet, BuildReceipt, BuildEventKind, BuildEvent, HubBuildReco
 // GitHub's tip of that branch is that same commit.
 export interface BaseRead { branch: string | null; detached: boolean; head: string; remoteTip: string | null; relation: 'same' | 'detached' | 'unusable' | 'not-on-github' | 'local-ahead' | 'github-has-more';
   /** v6.8.8.4 Gate C (C2): the commit and branch the job's copy was made from (source.json), and counts of what in the folder is not part of it. */
-  recorded?: { sha: string | null; branch: string | null; copyOf?: string }; leftOut?: { uncommitted: number; untracked: number; ignored: number } | null }
+  recorded?: { sha: string | null; branch: string | null; copyOf?: string }; leftOut?: { uncommitted: number; untracked: number; ignored: number } | null;
+  /** v6.8.8.5 session 4 (Gate F1): GitHub's tip of the branch against the commit the copy was staged from, read in the folder's
+   *  own git: 'descendant' (the branch moved forward, `commits` since), 'same', 'not-descendant' (rewound or rewritten past
+   *  it), or 'unknown' (the folder does not have GitHub's tip yet). */
+  recordedToTip?: { relation: 'same' | 'descendant' | 'not-descendant' | 'unknown'; commits: number | null } }
 export const readBase = (jobId: string) => githubPublisherAction<BaseRead>({ action: 'base', jobId });
-export interface BaseCheck { ok: boolean; branch: string | null; head: string; line: string }
+export interface BaseCheck { ok: boolean; branch: string | null; head: string; line: string; /** v6.8.8.5 Gate A (A5): the publisher's named reason when the read was refused (REFUSAL_REASONS), else absent. */ reason?: string }
+/** v6.8.8.5 Gate A (A5): why a read failed, as the sheet says it: the refusal's own sentence with its named reason. */
+export interface ReadProblem { sentence: string; reason?: string }
+export function readProblem(e: unknown): ReadProblem {
+  const reason = (e as { reason?: unknown })?.reason;
+  return { sentence: refusalSentence(e), ...(typeof reason === 'string' && reason ? { reason } : {}) };
+}
 /** May a draft PR be proposed against the staged copy's branch, and if not, what to do, in plain words. Pure. */
-export function baseCheck(recorded: HubBuildRecord['base'], now: BaseRead | null, problem?: string): BaseCheck {
+export function baseCheck(recorded: HubBuildRecord['base'], now: BaseRead | null, problem?: ReadProblem): BaseCheck {
   const short = (sha: string) => sha.slice(0, 7);
-  if (!now) return { ok: false, branch: recorded?.branch ?? null, head: recorded?.head ?? '', line: `LocAI could not read this job's branch or GitHub (${problem ?? 'no answer'}). Check the connection and press Go again.` };
+  /* v6.8.8.5 Gate A (A5): the reason is named, and the remedy is the refusal's own, not always "check the connection". */
+  if (!now) return { ok: false, branch: recorded?.branch ?? null, head: recorded?.head ?? '', ...(problem?.reason ? { reason: problem.reason } : {}),
+    line: problem ? `LocAI could not read this job's branch or GitHub${problem.reason ? ` (${problem.reason})` : ''}: ${problem.sentence.replace(/\.?$/, '.')}${problem.reason ? '' : ' Check the connection and press Go again.'}` : `LocAI could not read this job's branch or GitHub (no answer). Check the connection and press Go again.` };
   const no = (line: string): BaseCheck => ({ ok: false, branch: now.branch, head: now.head, line });
   if (recorded && recorded.head !== now.head) return no(`The folder this job was staged from has moved since (it was at ${short(recorded.head)}, it is at ${short(now.head)}). Start a new job so its copy matches.`);
   if (recorded?.branch && now.branch && recorded.branch !== now.branch) return no(`The folder this job was staged from is now on ${now.branch}; the copy was made on ${recorded.branch}. Switch back to ${recorded.branch}, or start a new job.`);
@@ -60,14 +73,51 @@ export function baseCheck(recorded: HubBuildRecord['base'], now: BaseRead | null
   const built = now.recorded?.sha ? ` It builds on commit ${short(now.recorded.sha)}${now.recorded.branch ? ` of ${now.recorded.branch}` : ''}.${leftLine}` : '';
   return { ok: true, branch: now.branch, head: now.head, line: `The draft pull request will target ${now.branch}, the branch this job's copy was made from (at ${short(now.head)}; GitHub has the same commit).${built}` };
 }
-async function checkBase(jobId: string): Promise<BaseCheck> {
-  let now: BaseRead | null = null, problem: string | undefined;
-  try { now = await readBase(jobId); } catch (e) { problem = message(e); }
+/** v6.8.8.5 session 4 (Gate F1): how far the draft's target moved past the commit the job was staged from. */
+export interface TargetMove { branch: string; from: string; tip: string; commits: number | null }
+export interface DraftBaseCheck extends BaseCheck { moved?: TargetMove }
+/**
+ * v6.8.8.5 session 4 (Gate F1) — may the DRAFT be opened. Before, the draft used baseCheck, so a job whose folder or branch
+ * had only moved forward (Ty pulled, or the builder pushed to the build branch: both happen in every build) was stranded
+ * after its money was spent: "The folder this job was staged from has moved since. Start a new job." The strict rule's
+ * reason (a draft into a different branch carries that branch's whole difference) does not hold for the same branch moved
+ * forward: the draft carries only the job's change. So, for the draft only, a target whose GitHub tip DESCENDS from the
+ * staged commit is accepted, and the draft says it moved. Planning and Go stay strict (nothing is spent yet). Still refused:
+ * a different branch, a detached HEAD, a branch that cannot be a target or is not on GitHub, and a tip that does not
+ * descend from the staged commit. Pure.
+ */
+export function draftBaseCheck(recorded: HubBuildRecord['base'], now: BaseRead | null, problem?: ReadProblem): DraftBaseCheck {
+  const strict = baseCheck(recorded, now, problem);
+  if (strict.ok || !now || !recorded) return strict;
+  const short = (sha: string) => sha.slice(0, 7);
+  const no = (line: string): DraftBaseCheck => ({ ok: false, branch: now.branch, head: now.head, line });
+  if (recorded.branch && now.branch && recorded.branch !== now.branch) return strict;
+  if (now.detached || !now.branch || now.relation === 'unusable' || now.relation === 'not-on-github' || !now.remoteTip) return strict;
+  const from = now.recorded?.sha ?? null, to = now.recordedToTip;
+  if (!from || !to) return strict;
+  if (from !== recorded.head) return no(`This job's record and its staged copy name different commits (${short(recorded.head)} and ${short(from)}). Start a new job so its copy matches.`);
+  if (to.relation === 'unknown') return no(`Pull first: GitHub has commits on ${now.branch} that this Mac's folder has not seen (GitHub Desktop › Pull origin). Then press Open draft PR again; the draft is not cancelled.`);
+  if (to.relation === 'not-descendant') return no(`${now.branch} on GitHub no longer contains the commit this job was staged from (${short(from)}): it was rewound or rewritten, so a draft would carry changes that are not this job's. Start a new job.`);
+  const tip = now.remoteTip, commits = to.relation === 'same' ? 0 : to.commits;
+  if (commits === 0) return { ok: true, branch: now.branch, head: now.head, line: `The draft pull request will target ${now.branch}, the branch this job's copy was made from (GitHub's tip is still ${short(from)}, the commit it was staged from).` };
+  const moved: TargetMove = { branch: now.branch, from, tip, commits };
+  return { ok: true, branch: now.branch, head: now.head, moved, line: targetMoveLine(moved) };
+}
+/** The one sentence for a moved target: the thread, the summary and the pull request body say it the same way. */
+export const targetMoveLine = (m: TargetMove): string =>
+  `${m.branch} has moved ${m.commits == null ? 'on' : `${m.commits} commit${m.commits === 1 ? '' : 's'}`} since this job was staged from ${m.from.slice(0, 7)} (GitHub's tip is ${m.tip.slice(0, 7)}). Sandbox CI checked the job's commit, which is built on ${m.from.slice(0, 7)}, not on the tip.`;
+async function readBaseAndRecord(jobId: string): Promise<{ now: BaseRead | null; problem?: ReadProblem; recorded: HubBuildRecord['base'] }> {
+  let now: BaseRead | null = null, problem: ReadProblem | undefined;
+  try { now = await readBase(jobId); } catch (e) { problem = readProblem(e); }
   const job = jobOf(jobId);
   /* Recorded when the copy is staged. If that read failed then, the first good read is recorded now. */
   if (now && job?.build && !job.build.base) patchJob(jobId, j => (j.build ? { build: { ...j.build, base: { at: Date.now(), branch: now!.branch, head: now!.head } } } : {}));
   else if (now?.branch && job?.build?.base && !job.build.base.branch && job.build.base.head === now.head) patchJob(jobId, j => (j.build?.base ? { build: { ...j.build, base: { ...j.build.base, branch: now!.branch } } } : {}));
-  return baseCheck(job?.build?.base, now, problem);
+  return { now, problem, recorded: jobOf(jobId)?.build?.base };
+}
+async function checkBase(jobId: string): Promise<BaseCheck> {
+  const r = await readBaseAndRecord(jobId);
+  return baseCheck(r.recorded, r.now, r.problem);
 }
 /** v6.8.8.4 Gate C (C2): the Plan button's check for a repository job, before the paid planning call: the commit and branch
  *  it builds on, what of the folder is left out, and a refusal with its sentence when the branch is not on GitHub, GitHub
@@ -79,6 +129,8 @@ export async function checkBaseForPlan(jobId: string): Promise<BaseCheck> {
   return b;
 }
 export const GRANT_HOURS = 8;
+/** Gate F1: a grant this close to its end is renewed before the draft (the dialogs take time; it could end in between). */
+export const GRANT_RENEW_MARGIN_MS = 10 * 60_000;
 
 /* v6.8.8.4 Gate C (C1). Cause: 31 different refusals in the publisher printed one sentence ("Remote issue changed. Reload and
    review both versions."). Each now carries a code (scripts/github/service.mjs REFUSAL_REASONS), and this one table says,
@@ -86,10 +138,14 @@ export const GRANT_HOURS = 8;
 export const REFUSAL_SENTENCE: Readonly<Record<string, string>> = Object.freeze({
   LOCAL_RUN_ACTIVE: 'A contained run is still going on this Mac. Wait for it to stop, then try again.',
   PUBLISHER_BUSY: 'The publisher was answering another request. Try again in a moment.',
+  /* v6.8.8.5 Gate A (A4) */
+  EMPTY_CANDIDATE: 'The candidate has no change from the commit the job was staged from, so there is nothing to push.',
   BASE_COPY_CHANGED: "This job's staged copy no longer matches what was staged. Start a new job so its copy is made again.",
   STAGED_COPY_NOT_COMMIT: "This job's copy is not exactly the commit it was staged from. Start a new job so the copy is made from the commit.",
   ALREADY_GRANTED: 'This job already has a publishing grant. Nothing new was granted.',
   JOB_BRANCH_EXISTS: "This job's branch already exists on GitHub. Delete that branch on GitHub, or start a new job.",
+  /* v6.8.8.5 session 3 (Gate 0.5) */
+  GRANT_REVOKED: 'The publishing grant for this job was revoked, so it cannot be renewed. Start a new job.',
   GRANT_EXPIRED: 'The grant ran out of time before it was saved. Press Go to be asked again.',
   RECEIPT_MISMATCH: 'The check receipt does not match this candidate. Run the check again.',
   CHECKS_NOT_PASSED: 'The checks did not pass for this candidate, so nothing was pushed as passing.',
@@ -114,6 +170,8 @@ export const REFUSAL_SENTENCE: Readonly<Record<string, string>> = Object.freeze(
   /* v6.8.8.4 session 5 (G2, G5) */
   CI_EVIDENCE_MISSING: 'Sandbox CI finished green, but its receipt could not be read, so what ran is not known: evidence missing. Open the run, then press Recheck.',
   SUMMARY_NOT_THIS_HEAD: 'The summary was made for a different commit from the one on the job branch. Reopen the job, then try again.',
+  /* v6.8.8.5 session 4 (Gate F1) */
+  TARGET_MOVED: 'The target branch moved on GitHub while the macOS dialog was open, so nothing was opened. Press Open draft PR again: the new dialog shows the new tip.',
 });
 /** The sentence for a refusal: its code's sentence when it has one, else the launcher's own words. */
 export function refusalSentence(e: unknown): string {
@@ -207,7 +265,12 @@ export const laneLabel = (id: string) => LANE_LABEL[id as RemoteLaneEnvironment]
 export const isCiMac = (id: string | undefined | null): boolean => id === CI_MAC;
 const SPEAKER: Record<string, string> = { openai: 'gpt', anthropic: 'claude' };
 
-export interface LaneChoice { id: RemoteLaneEnvironment | typeof CI_MAC; label: string; enabled: boolean; reason?: string; writer?: { provider: string; model: string } }
+/** v6.8.8.5 session 4 (Gate D): a lane's id is a sheet lane (the CI lane or an admitted provider sandbox) or, listed but never
+ *  enabled, a registered environment that is not a lane (Antigravity). */
+export interface LaneChoice { id: RemoteLaneEnvironment | typeof CI_MAC | string; label: string; enabled: boolean; reason?: string; writer?: { provider: string; model: string } }
+export const isSheetLaneId = (id: string): id is RemoteLaneEnvironment | typeof CI_MAC => isCiMac(id) || isRemoteLaneEnvironment(id);
+/** The name of a provider's connection as Settings › Providers shows it ("Gemini", "OpenAI", "Anthropic"). */
+const connectionName = (provider: string): string => PROVIDER_CONNECTIONS.find(d => d.id === provider)?.name ?? provider;
 export interface LaneInputs {
   connections: ReadonlyArray<{ id: string; connected?: boolean; credentialPresent?: boolean; configComplete?: boolean }>;
   catalogs: Record<string, Array<{ id: string }> | undefined>;
@@ -220,6 +283,13 @@ export function buildLanes(inputs: LaneInputs, job?: Pick<HubJob, 'roles' | 'cod
   const writer = job?.roles.find(r => r.canWrite && r.kind !== 'lead') ?? job?.roles.find(r => r.canWrite);
   const ciReason = enrolled ? `This job is already enrolled with ${laneLabel(enrolled)}; that choice is one-way.` : !writer?.model ? 'No seat on this job can write the change.' : undefined;
   const ci: LaneChoice = { id: CI_MAC, label: CI_LANE_LABEL, enabled: !ciReason, ...(ciReason ? { reason: ciReason } : {}), ...(writer?.model ? { writer: { provider: String(writer.provider), model: writer.model } } : {}) };
+  /* v6.8.8.5 session 4 (Gate D): an environment that can build (shell, Node, package install) but is not a lane is listed
+     switched off with what it lacks, instead of being left out without a word. Cause: Antigravity was silently absent, so
+     the sheet never said why a Gemini sandbox could not check the change. It stays a seat environment (Q13). */
+  const notLanes: LaneChoice[] = registeredExecutionEnvironments()
+    .filter(s => !isRemoteLaneEnvironment(s.id) && s.capabilities.shell && s.capabilities.node && s.capabilities.packageInstall)
+    .map(s => { const gaps = environmentGaps(s), why = gaps.length ? `it has ${gaps.join(' and ')}` : `it lacks ${remoteLaneMissing(s.id).join(', ')}`;
+      return { id: s.id, label: s.label, enabled: false, reason: `${s.label} can be a seat's environment but not a remote lane: ${why}.` }; });
   return [ci, ...REMOTE_LANE_ENVIRONMENTS.filter(id => remoteLaneMissing(id).length === 0).map(id => {
     const provider = executionEnvironmentSpec(id)!.provider, speaker = SPEAKER[provider] ?? provider;
     const conn = inputs.connections.find(c => c.id === provider);
@@ -227,10 +297,10 @@ export function buildLanes(inputs: LaneInputs, job?: Pick<HubJob, 'roles' | 'cod
     const seated = job?.roles.find(r => r.kind !== 'lead' && r.canWrite && registryKeyFor(r.provider) === provider) ?? (job?.roles.length === 1 && registryKeyFor(job.roles[0].provider) === provider ? job.roles[0] : undefined);
     const model = seated?.model ?? defaultTextModel(speaker, inputs.catalogs[speaker] ?? []);
     const reason = enrolled && enrolled !== id ? `This job is already enrolled with ${laneLabel(enrolled)}; that choice is one-way.`
-      : !usable ? `${laneLabel(id)} needs a connected ${provider === 'openai' ? 'OpenAI' : 'Anthropic'} account (Settings › Providers).`
-        : !model ? `No ${provider === 'openai' ? 'OpenAI' : 'Anthropic'} text model is available to do the writing.` : undefined;
+      : !usable ? `${laneLabel(id)} needs a connected ${connectionName(provider)} account (Settings › Providers).`   // v6.8.8.5 session 4 (Gate D): any provider's name, not only OpenAI or Anthropic
+        : !model ? `No ${connectionName(provider)} text model is available to do the writing.` : undefined;
     return { id, label: laneLabel(id), enabled: !reason, ...(reason ? { reason } : {}), ...(model ? { writer: { provider: speaker, model } } : {}) };
-  })];
+  }), ...notLanes];
 }
 
 /** What a checkpoint may change: the pack's ticked folders, and its top-level files by name. A checkpoint can only write
@@ -257,7 +327,8 @@ export async function loadSheetFacts(jobId: string, inputs: LaneInputs): Promise
   const prior = job.build.consent;
   const base = await checkBase(jobId);
   const lane = lanes.find(l => l.id === (prior?.environmentId ?? job.codeJob?.remote?.environmentId ?? CI_MAC) && l.enabled) ?? lanes.find(l => l.enabled && l.writer && job.roles.some(r => r.canWrite && r.provider === l.writer!.provider)) ?? lanes.find(l => l.enabled);
-  if (!lane?.writer) return { ...none(lanes.map(l => l.reason).filter(Boolean).join(' ') || 'No provider can run a remote check.'), pack: view.pack, view };
+  if (!lane?.writer || !isSheetLaneId(lane.id)) return { ...none(lanes.map(l => l.reason).filter(Boolean).join(' ') || 'No provider can run a remote check.'), pack: view.pack, view };
+  const environmentId = lane.id;
   // The CI lane runs the CI VM's own checks on the pushed commit: no scripts are chosen for it. The provider-sandbox lanes
   // keep their switches, so choosing one on the sheet offers its checks (proposedChecks) without reading the facts again.
   const ciLane = isCiMac(lane.id);
@@ -267,7 +338,7 @@ export async function loadSheetFacts(jobId: string, inputs: LaneInputs): Promise
   const scripts = [...new Set([...proposedChecks, ...(status.scripts?.proposal.required ?? []), ...(status.scripts?.proposal.advisory ?? []), ...available])].filter(s => available.includes(s)).slice(0, 12);
   const target = job.settings.jobCeilingUsd > 0 ? job.settings.jobCeilingUsd : 5;
   const sheet: BuildSheet = {
-    environmentId: lane.id, writer: lane.writer, pack: packFacts(view), checks,
+    environmentId, writer: lane.writer, pack: packFacts(view), checks,
     allowedPaths: prior?.allowedPaths ?? allowedPathsOf(view.pack), spendLimitUsd: prior?.spendLimitUsd ?? target, hours: prior?.hours ?? GRANT_HOURS, dependencyChanges: prior?.dependencyChanges ?? false, target: base.branch ?? '',
     branch: job.build.grant?.branch ?? jobBranchFor(jobId, job.build.ticket.number),
   };
@@ -298,13 +369,13 @@ export const disagreeSheet = (s: SheetState): SheetState => ({ ...s, agreed: nul
 /** Any change to what is shown clears the approval: the provider, the pack, the checks, the limit. */
 export const changeSheet = (s: SheetState, patch: Partial<BuildSheet>): SheetState => ({ sheet: { ...s.sheet, ...patch }, agreed: null });
 /** v6.8.8.4 C4: choosing the CI lane clears the scripts (the CI VM runs its own); choosing a provider sandbox starts from the proposal. */
-export const chooseLane = (s: SheetState, lane: LaneChoice, proposedChecks: readonly string[] = []): SheetState => (lane.enabled && lane.writer
+export const chooseLane = (s: SheetState, lane: LaneChoice, proposedChecks: readonly string[] = []): SheetState => (lane.enabled && lane.writer && isSheetLaneId(lane.id)
   ? changeSheet(s, { environmentId: lane.id, writer: lane.writer, checks: isCiMac(lane.id) ? [] : s.sheet.checks.length ? s.sheet.checks : [...proposedChecks] }) : s);
 export const sheetPack = (s: SheetState, view: PackView): SheetState => (view.ok && view.pack ? changeSheet(s, { pack: packFacts(view), allowedPaths: allowedPathsOf(view.pack) }) : s);
 export const isAgreed = (s: SheetState, job: HubJob): boolean => !!s.agreed && s.agreed === sheetFingerprint(s.sheet, sheetPlanFingerprint(job));
 
 /** The sheet's sentences. One place, so the screen and the tests read the same words. */
-export function sheetLines(sheet: BuildSheet, pack?: Pack): { target: string; provider: string; pack: string; retention: string; checks: string; paths: string; spend: string; send: string; dialogs: string } {
+export function sheetLines(sheet: BuildSheet, pack?: Pack, unknownAllowed = false): { target: string; provider: string; pack: string; retention: string; checks: string; paths: string; spend: string; send: string; dialogs: string } {
   const paths = `A checkpoint may change files under: ${sheet.allowedPaths.join(' ') || 'nothing'}.${sheet.dependencyChanges ? ' Dependency and build files are allowed.' : ' Dependency and build files (package.json, the lockfile, scripts/, server/, build configs) are refused.'}`;
   const toTarget = sheet.target ? ` (${sheet.target})` : '';
   /* v6.8.8.4 Gate C (C4): the CI lane, in its own words. Gate E (E1): this lane sends no pack. The change is pushed as
@@ -317,7 +388,10 @@ export function sheetLines(sheet: BuildSheet, pack?: Pack): { target: string; pr
     retention: "Nothing goes to a provider sandbox. The writer's provider sees the files it reads, as in any Hub job. The candidate goes to the job's own branch on GitHub, where your sandbox CI VM checks it.",
     checks: 'Your sandbox CI VM checks the pushed commit with its own steps. The draft pull request is offered only when that run is green for exactly that commit; a green run with steps that did not run says which.',
     paths,
-    spend: `Spend limit ${usd(sheet.spendLimitUsd)}, recorded on the grant, which ends after ${sheet.hours} hours.`,
+    /* v6.8.8.5 Gate L: the same true thing as the job's Spending row (hubJobLimits.spendLine after Go). */
+    spend: unknownAllowed
+      ? `Spend limit ${usd(sheet.spendLimitUsd)}: an alert only, because this job allows seats with unknown prices, so no hard stop can be kept. Recorded on the grant, which ends after ${sheet.hours} hours.`
+      : `Spend limit ${usd(sheet.spendLimitUsd)}: the job stops before passing it. Recorded on the grant, which ends after ${sheet.hours} hours.`,
     send: "I approve LocAI pushing this job's candidate to its own branch on GitHub, as work in progress, for the CI Mac to check. Nothing of this job runs on this Mac: it was latched when it was staged.",
     dialogs: `After you approve, macOS shows the publishing grant for your approval. When sandbox CI is green for the pushed commit, macOS shows the draft pull request's title, body and target${toTarget}. LocAI opens drafts only: it never merges and never closes an issue.`,
   };
@@ -395,8 +469,8 @@ export async function approveBuild(jobId: string, state: SheetState): Promise<{ 
   if (base.branch !== sheet.target) return { ok: false, reason: `The branch changed after you approved (the sheet showed ${sheet.target || 'no branch'}, it is now ${base.branch}). Read the sheet again.` };
   const enrolled = job.codeJob.remote?.environmentId;
   if (enrolled && enrolled !== sheet.environmentId) return { ok: false, reason: `This job is already enrolled with ${laneLabel(enrolled)}; that choice is one-way.` };
-  const lineSet = sheetLines(sheet, sent);
-  const consent = { ...sheet, fingerprint: state.agreed, planFingerprint: planFp, approvedAt: Date.now() };
+  const lineSet = sheetLines(sheet, sent, !!job.settings.allowUnknownSpend);
+  let consent = { ...sheet, fingerprint: state.agreed, planFingerprint: planFp, approvedAt: Date.now() };
 
   if (job.build.grant) {
     /* The grant is fixed and already approved in its own dialog; only the plan it runs under is new. */
@@ -406,12 +480,20 @@ export async function approveBuild(jobId: string, state: SheetState): Promise<{ 
     return { ok: true };
   }
 
+  /* v6.8.8.5 Gate L (L2): the sheet's spend limit is the job's spend limit, a stop, enforced as shown (before, it was only
+     recorded on the grant while the job ran on an Advisory target). */
+  const limitSet = updateJobLimit(jobId, 'jobCeilingUsd', sheet.spendLimitUsd);
+  if (!limitSet.ok) return refuse(`The spend limit could not be set: ${limitSet.error}. Nothing was sent.`);
+  /* Setting the limit sets each seat's wallet to it (what the sheet's Limits row says), and the wallets are part of the plan
+     the approval binds: the approval binds the plan as it now stands, which is exactly what the sheet showed. */
+  const boundFp = sheetPlanFingerprint(jobOf(jobId) ?? job);
+  consent = { ...consent, planFingerprint: boundFp };
   /* The provider shown is the provider that writes: seat the writer on it before the plan is approved. (The CI lane keeps
      the job's own writer, in the contained copy on this Mac's Hub, and needs no environment.) */
   if (ci) {
     note(jobId, { kind: 'consent', text: `You approved: ${lineSet.provider}. ${endStop(lineSet.pack)} ${lineSet.checks} Spend limit ${usd(sheet.spendLimitUsd)}.`, ok: true }, { consent });
     patchJob(jobId, j => ({ codeJob: { ...j.codeJob!, lane: 'ci-verified' } }));
-    return grantFor(jobId, job, sheet, base.head, planFp, ci, refuse);
+    return grantFor(jobId, jobOf(jobId) ?? job, sheet, base.head, boundFp, ci, refuse);
   }
   const provider = executionEnvironmentSpec(sheet.environmentId)!.provider;
   patchJob(jobId, j => ({
@@ -430,7 +512,7 @@ export async function approveBuild(jobId: string, state: SheetState): Promise<{ 
     const lane = await setCodeJobRemoteLane(jobId, { environmentId: sheet.environmentId as RemoteLaneEnvironment, scripts: sheet.checks, sourceEgressApproved: true, issue: job.build.ticket.number || null }).catch(e => ({ ok: false, error: message(e) }));
     if (!lane.ok) return refuse(`${laneLabel(sheet.environmentId)} could not be enrolled: ${lane.error ?? 'refused'}. Nothing was sent.`);
   }
-  return grantFor(jobId, job, sheet, base.head, planFp, ci, refuse);
+  return grantFor(jobId, jobOf(jobId) ?? job, sheet, base.head, boundFp, ci, refuse);
 }
 /** The publishing grant, raised by the launcher in its macOS dialog. A refused or cancelled grant changes nothing on the job. */
 async function grantFor(jobId: string, job: HubJob, sheet: BuildSheet, baseHead: string, planFp: string, ci: boolean, refuse: (reason: string, kind?: BuildEventKind) => { ok: boolean; reason?: string }): Promise<{ ok: boolean; reason?: string }> {
@@ -442,6 +524,8 @@ async function grantFor(jobId: string, job: HubJob, sheet: BuildSheet, baseHead:
       allowedPaths: sheet.allowedPaths, spendLimitUSD: sheet.spendLimitUsd, dependencyChanges: sheet.dependencyChanges, expiresAt,
       ...(ci ? { egress: 'github-source-only' } : { scripts: sheet.checks, egress: 'remote-provider-source', environmentId: sheet.environmentId }),
       contract: grantContract({ ...current, build: job.build }, planFp),
+      /* v6.8.8.5 Gate A (A7): the checks this kind of change requires on the CI Mac, bound to the grant. */
+      ...(ci ? { requiredChecks: requiredChecksFor(job) } : {}),
     });
     const branch = grant?.branch ?? grant?.authorization?.branch ?? jobBranchFor(jobId, issue);
     note(jobId, { kind: 'grant', text: `Publishing grant approved in the macOS dialog. ${ci ? 'Work-in-progress checkpoints for the CI Mac push' : 'Passed remote checks push'} to ${branch} only, until ${new Date(expiresAt).toLocaleTimeString()}.`, ok: true }, { grant: { at: Date.now(), branch, expiresAt } });
@@ -461,6 +545,28 @@ async function grantFor(jobId: string, job: HubJob, sheet: BuildSheet, baseHead:
     return refuse(`The publishing grant was not approved: ${refusalSentence(e)} Nothing was published: no branch and no pull request exist for this job, and no code was sent. Press Go to be asked again.`, 'grant-refused');
   }
   return { ok: true };
+}
+
+/**
+ * v6.8.8.5 session 3 (Gate 0.5) — renew a job's publishing grant: the same job, branch and terms, a new end, asked in the
+ * macOS dialog (the publisher's `renew`). A job whose grant ended can then push to its own branch again and finish. Its
+ * length is the sheet's (8 hours unless Ty chose otherwise), from now.
+ */
+export async function renewGrant(jobId: string): Promise<{ ok: boolean; reason?: string }> {
+  const job = jobOf(jobId);
+  if (!job?.build?.grant) return { ok: false, reason: 'This job has no publishing grant to renew.' };
+  const hours = Math.min(24, Math.max(1, job.build.consent?.hours ?? GRANT_HOURS));
+  const expiresAt = Date.now() + hours * 3600000 - 60000;
+  try {
+    const a = await githubPublisherAction<{ branch?: string; expiresAt?: number }>({ action: 'renew', jobId, ownerApproved: true, expiresAt });
+    const branch = a?.branch ?? job.build.grant.branch, until = a?.expiresAt ?? expiresAt;
+    note(jobId, { kind: 'grant', ok: true, text: `Publishing grant renewed in the macOS dialog: the same terms, ${branch} only, until ${new Date(until).toLocaleString()}.` }, { grant: { at: Date.now(), branch, expiresAt: until } });
+    return { ok: true };
+  } catch (e) {
+    const reason = `The publishing grant was not renewed: ${refusalSentence(e)}`;
+    note(jobId, { kind: 'problem', ok: false, text: reason });
+    return { ok: false, reason };
+  }
 }
 
 // ── v6.8.8.4 session 5 (G1): reopening recovers the job ────────────────────────────────────────────────────────────────
@@ -552,11 +658,14 @@ export async function recoverBuild(jobId: string): Promise<BuildRecovery> {
   if (grant === 'different') return { grant, pushed: null, next: 'sheet', line: 'The publisher holds a grant for this job with different terms. Read the sheet again.' };
   if (grant === 'none') return none();
   const a = rec.authorization, pushed = rec.head && rec.head !== a.baseSHA ? rec.head : null;
+  /* v6.8.8.5 session 2 (Gate R, R5): a pushed job whose grant has ended says so on reopening, and nothing is rechecked. */
+  const ended = publishingEnded(jobOf(jobId)!);
+  if (ended) return { grant, pushed, next: 'none', line: ended };
   if (!pushed || jobOf(jobId)?.codeJob?.lane !== CI_LANE) return { grant, pushed, next: 'none', line: pushed ? `The publisher pushed ${pushed.slice(0, 10)} to ${a.branch}.` : 'Nothing has been pushed yet.' };
   /* The CI run for exactly the pushed commit: recorded when it has finished, like any other. */
   let verdict: CiVerdict | undefined;
   const known = jobOf(jobId)!.build!.receipts.filter(r => r.ci && r.sha === pushed).at(-1);
-  if (known?.ci) verdict = ciVerdict({ state: known.ci.state as CiRun['state'], evidence: known.ci.evidence, checks: known.ci.checks });
+  if (known?.ci) verdict = ciVerdict({ state: known.ci.state as CiRun['state'], evidence: known.ci.evidence, checks: known.ci.checks, required: known.ci.required });
   else {
     try {
       const run = await githubPublisherAction<CiRun>({ action: 'ci-run', jobId });
@@ -567,7 +676,9 @@ export async function recoverBuild(jobId: string): Promise<BuildRecovery> {
   if (now.build!.pr) return { grant, pushed, ci: verdict, next: 'none', line: `The draft pull request #${now.build!.pr.number} exists.` };
   /* The task whose check was cut off: its checks run again on the saved change. The same gate returns the commit already
      pushed, so nothing is written or pushed again; the CI read, then the checker, then the draft follow as before. */
-  const task = now.tasks.find(t => isCodeChangeProducer(now, t) && t.status !== 'done' && (t.attempts ?? 0) > 0);
+  /* Session 3 (Gate 0.1): a task whose last report names what remains is not finished writing: it continues from its notes
+     (the job's Continue), never rechecked as if its change were done. */
+  const task = now.tasks.find(t => isCodeChangeProducer(now, t) && t.status !== 'done' && (t.attempts ?? 0) > 0 && !t.turnCarry);
   const ciLine = verdict === 'running' || verdict === 'none' || !verdict ? `Sandbox CI for ${pushed.slice(0, 10)} has not finished yet.` : `Sandbox CI for ${pushed.slice(0, 10)}: ${verdict}.`;
   if (task) return { grant, pushed, ci: verdict, next: 'recheck', taskId: task.id, line: `Reopened at ${pushed.slice(0, 10)} on ${a.branch}. ${ciLine} Continue: the checks run again on the pushed commit (no new writing, nothing pushed again).` };
   if (draftPrOffer(now).enabled) return { grant, pushed, ci: verdict, next: 'draft', line: `${ciLine} The draft pull request can be opened.` };
@@ -618,7 +729,7 @@ export async function recordDiffSummary(jobId: string): Promise<HubBuildRecord['
 }
 
 interface PrPreview { previewId: string; title: string; body: string; target: string }
-interface PrResult { number?: number; url?: string; html_url?: string; status?: string; draft?: boolean }
+interface PrResult { number?: number; url?: string; html_url?: string; status?: string; draft?: boolean; mergeable?: boolean | null }
 /** May a draft PR be opened now, and why not. */
 export function draftPrOffer(job: HubJob | undefined): { enabled: boolean; reason?: string; /** v6.8.8.4 G5: the summary's first line */ summary?: string; /** set when the draft is offered but not ready */ caveat?: string } {
   const b = job?.build;
@@ -626,6 +737,8 @@ export function draftPrOffer(job: HubJob | undefined): { enabled: boolean; reaso
   if (b.pr) return { enabled: false, reason: 'The draft pull request already exists.' };
   if (!b.grant) return { enabled: false, reason: 'There is no publishing grant for this job yet.' };
   if (isJobBusy(job!.id)) return { enabled: false, reason: 'The job is still working.' };
+  /* v6.8.8.5 Gate L (L5): nothing was pushed, so there is no draft. */
+  if (noChangeTask(job)) return { enabled: false, reason: 'The writer made no change, so there is nothing to open. Close the job as nothing to change, or send it back to the writer.' };
   const last = b.receipts.at(-1);
   // v6.8.8.4 Gate C (C4): the CI lane — offered only when Ty's CI run is green for the pushed commit (the publisher reads it again).
   if (job!.codeJob?.lane === CI_LANE) {
@@ -652,13 +765,24 @@ export async function openDraftPr(jobId: string): Promise<{ ok: boolean; reason?
   const b = job.build;
   /* The target is the branch you approved on the sheet; GitHub's tip of it must still be the copy's commit. */
   const target = b.consent?.target || b.base?.branch || '';
-  const base = await checkBase(jobId);
+  /* v6.8.8.5 session 4 (Gate F1): a target that only moved forward does not cancel the draft (draftBaseCheck). */
+  const read = await readBaseAndRecord(jobId);
+  const base = draftBaseCheck(read.recorded, read.now, read.problem);
   if (!target || !base.ok || base.branch !== target) { const reason = `The draft pull request was not prepared. ${!target ? 'No target branch is recorded for this job.' : base.ok ? `The folder is on ${base.branch}, not ${target}.` : base.line}`; note(jobId, { kind: 'pr-refused', text: reason, ok: false }); return { ok: false, reason }; }
   let preview: PrPreview;
   /* v6.8.8.4 session 5 (G5): the one summary of the candidate, built once here; the publisher puts the same text in the pull
      request body (and so in its macOS dialog), and refuses it unless it names the commit on the job branch. */
-  const summary = candidateSummaryText(candidateSummary(job));
-  note(jobId, { kind: 'review', ok: candidateSummary(job).ready, text: summary });
+  const moved = base.moved;
+  if (moved) note(jobId, { kind: 'base', ok: true, text: base.line });
+  /* v6.8.8.5 session 4 (Gate F1): a draft needs a live grant. A finished job's grant has usually ended by the time Ty opens
+     the draft (the publisher then refused with "no valid publishing grant… Press Go", and a finished job has no Go), so the
+     renewal's macOS dialog is asked first, then the draft's. */
+  if (b.grant && b.grant.expiresAt <= Date.now() + GRANT_RENEW_MARGIN_MS) {
+    const renewed = await renewGrant(jobId);
+    if (!renewed.ok) { const reason = `The draft pull request was not prepared: ${renewed.reason ?? 'the publishing grant was not renewed.'}`; note(jobId, { kind: 'pr-refused', text: reason, ok: false }); return { ok: false, reason }; }
+  }
+  const summary = candidateSummaryText(candidateSummary(job, moved ? { moved } : {}));
+  note(jobId, { kind: 'review', ok: candidateSummary(job, moved ? { moved } : {}).ready, text: summary });
   try { preview = await githubPublisherAction<PrPreview>({ action: 'preview-pr', jobId, target, title: b.ticket.title.slice(0, 200), summary }); }
   catch (e) { const reason = `The draft pull request could not be prepared: ${message(e)}. Nothing was opened.`; note(jobId, { kind: 'problem', text: reason, ok: false }); return { ok: false, reason }; }
   let pr: PrResult;
@@ -670,14 +794,35 @@ export async function openDraftPr(jobId: string): Promise<{ ok: boolean; reason?
   }
   const number = Number(pr.number ?? 0), url = String(pr.url ?? pr.html_url ?? `https://github.com/${GITHUB_REPOSITORY}/pull/${number}`);
   const sha = b.receipts.at(-1)?.sha;
-  note(jobId, { kind: 'pr', ok: true, url, text: `Draft pull request #${number} is open against ${target}. Read the diff in GitHub; you review and merge it there, and you close the issue.` },
-    { pr: { at: Date.now(), number, url, draft: true, target, branch: b.grant!.branch, ...(sha ? { sha } : {}) } });
+  const mergeable = typeof pr.mergeable === 'boolean' ? pr.mergeable : null;
+  note(jobId, { kind: 'pr', ok: true, url, text: `Draft pull request #${number} is open against ${target}.${moved ? ` ${targetMoveLine(moved)}` : ''} ${mergeLine(mergeable)} Read the diff in GitHub; you review and merge it there, and you close the issue.` },
+    { pr: { at: Date.now(), number, url, draft: true, target, branch: b.grant!.branch, ...(sha ? { sha } : {}), ...(moved ? { targetMoved: moved } : {}), mergeable } });
+  /* GitHub computes whether it merges after the pull request opens: read it back once, a few seconds later. */
+  if (mergeable === null) setTimeout(() => { void readDraftPrState(jobId); }, PR_STATE_READ_AFTER_MS);
   if (b.ticket.id) {
     markTicketReviewPr(b.ticket.id, { number, url, at: Date.now() });
     note(jobId, { kind: 'review', ok: true, text: `Ticket #${b.ticket.number} moved to Review.` });
   }
   logJob(jobId, { kind: 'info', text: `Draft pull request #${number} opened${b.ticket.number ? ` for issue #${b.ticket.number}` : ''}. Not merged, not marked ready${b.ticket.number ? ', issue not closed' : ''}.` });
   return { ok: true, url };
+}
+
+/** v6.8.8.5 session 4 (Gate F1): GitHub's answer on whether the draft merges, said the same way everywhere. */
+export const mergeLine = (m: boolean | null | undefined): string =>
+  m === true ? 'GitHub reports it can merge without conflicts.' : m === false ? 'GitHub reports conflicts with the target: it cannot merge as it is.' : 'Whether it merges cleanly: not known yet (GitHub is still computing it).';
+export const PR_STATE_READ_AFTER_MS = 5000;
+/** Read GitHub's mergeable answer for the job's draft and record it; says it in the thread once it is known. */
+export async function readDraftPrState(jobId: string): Promise<boolean | null> {
+  const pr = jobOf(jobId)?.build?.pr;
+  if (!pr) return null;
+  let read: { mergeable?: boolean | null; state?: string };
+  try { read = await githubPublisherAction<{ mergeable?: boolean | null; state?: string }>({ action: 'pr-state', jobId }); } catch { return pr.mergeable ?? null; }
+  const m = typeof read.mergeable === 'boolean' ? read.mergeable : null;
+  /* Gate F2: the draft's state is kept too, so a merged or closed draft is never offered to be carried. */
+  const state = read.state === 'merged' || read.state === 'closed' || read.state === 'open' ? read.state : undefined;
+  if (m !== null && m !== pr.mergeable) note(jobId, { kind: 'pr', ok: m, url: pr.url, text: `Draft pull request #${pr.number}: ${mergeLine(m)}` }, { pr: { ...pr, mergeable: m, ...(state ? { state } : {}) } });
+  else if (state && state !== pr.state) patchJob(jobId, j => (j.build?.pr ? { build: { ...j.build, pr: { ...j.build.pr, state } } } : {}));
+  return m;
 }
 
 /** After a run ends: the receipts, the diff summary, then the draft PR when the last check passed and pushed. */

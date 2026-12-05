@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 /**
  * LocAI v6.8.5 Gate B — scripted barge-in reproduction (`npm run tai:bargein-sim`).
+ * v6.8.8.5 Gate 0: sandbox CI runs it (and the ambient, voice-input and shortcuts simulations) as its own named check,
+ * `ci-native-bargein`, on every push that changes scripts/tai-native/ (scripts/probe/probes/ci-native-sim.mjs).
  *
  * Compiles, with any Swift toolchain (macOS or Linux; Foundation only):
  *   1. the shared R2-POLICY block,

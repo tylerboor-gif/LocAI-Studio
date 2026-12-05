@@ -4,6 +4,7 @@
 // artifact Files / Verification / Lineage panels. Bounded to the viewport,
 // internally scrollable, explicit Close, Escape to dismiss.
 
+import { CI_NO_CHANGE } from '../utils/hubCiLane';
 import { useEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react';
 import { observeWorkspaceLayout, workspaceViewport } from '../utils/popoverPlacement';
 import { Overlay } from './Overlay';
@@ -378,9 +379,9 @@ export function PlanFlow({ job, onOpenTask, tint }: { job: HubJob; onOpenTask: (
   );
 }
 
-function flowState(t: { status: string; verification?: string }): string {
+function flowState(t: { status: string; verification?: string; checkResults?: ReadonlyArray<{ target?: string }> }): string {
   if (t.status === 'done') return t.verification === 'passed' ? 'verified' : 'settled';
-  if (t.status === 'review') return t.verification === 'failed' ? 'checks failed' : 'review';
+  if (t.status === 'review') return t.checkResults?.some(c => c.target === CI_NO_CHANGE) ? 'no change made' : t.verification === 'failed' ? 'checks failed' : 'review';
   return t.status === 'todo' ? 'to do' : t.status;
 }
 

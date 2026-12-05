@@ -52,8 +52,9 @@ function hostUp() {
   setCapabilitySwitch(HUB_CAPABILITY_ID, true); saveHubLimits({ perJobUsd: 1, perDayUsd: 3 });
 }
 /** TAI starts a job from Ty's words, the plan lands inside the limits and TAI presses Go; the run ends. */
+let startedTurns = 0;   // v6.8.8.5 session 3 (Gate C3, T6): one start per turn, so each start here is a turn of its own
 async function startedAndRun(queue: ReturnType<typeof createJobQueue>, deps: Parameters<typeof syncTaiHub>[0]) {
-  const s = await startFromWords(WORDS, { turnId: 't1', sessionId: 's1' });
+  const s = await startFromWords(WORDS, { turnId: `t1-${++startedTurns}`, sessionId: 's1' });
   assert.ok(s.jobId, s.text);
   const id = s.jobId!;
   await syncTaiHub(deps);

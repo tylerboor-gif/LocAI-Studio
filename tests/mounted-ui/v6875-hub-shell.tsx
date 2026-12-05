@@ -53,7 +53,7 @@ await provesAsync({ claim: ['v6875.hub.rail_dissolved', 'v6875.hub.job_settings_
     /* Gate 3b — the header's one-line summary moved into the right rail's Job panel, one row per section (same facts). */
     const row = (id: string) => m.rail.querySelector(`[data-open-job-settings="${id}"]`)!;
     assert.equal(m.host.querySelector('[data-open-job-settings]'), null, 'the header carries no settings one-liner');
-    assert.match(row('spending').textContent!, /Advisory · target \$2(\.00)?$/);
+    assert.match(row('spending').textContent!, /Spend target \$2\.00 · an alert only, the job does not stop$/);
     assert.match(row('runs').textContent!, /One at a time · review at the end$/);
     await click(row('spending'));
     const sheet = document.querySelector('[data-job-settings-sheet]')!;

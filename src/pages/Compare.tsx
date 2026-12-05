@@ -1,4 +1,5 @@
 import { runCompareGemini } from '../utils/compareGemini';
+import { derivedUsd, DERIVED_TITLE } from '../utils/costBasis';
 import { fmtUsd } from '../utils/hubCost';
 import { Fragment, useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
@@ -276,7 +277,7 @@ function ChatPane({ side, who, images, tint, label, text, busy, error, usage, on
       {toolStatus && <div role="status" style={{fontSize:11,marginTop:6,color:'var(--text-dim)'}}>{toolStatus}</div>}
       {usage && (
         <div style={{ fontSize: 10.5, color: 'var(--text-dimmer)', marginTop: 6, fontFamily: 'var(--font-mono)' }}>
-          {usage.inTok} in · {usage.outTok} out · {(usage.ms / 1000).toFixed(1)}s{usage.cost > 0 ? ` · ${fmtUsd(usage.cost)}` : ''}
+          {usage.inTok} in · {usage.outTok} out · {(usage.ms / 1000).toFixed(1)}s{usage.cost > 0 ? <span title={DERIVED_TITLE}>{` · ${derivedUsd(fmtUsd(usage.cost))}`}</span> : ''}
         </div>
       )}
       {error && (

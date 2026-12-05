@@ -120,8 +120,16 @@ await provesAsync({...C,id:'v6884.c1.a_job_branch_that_exists_and_a_changed_base
 await provesAsync({...C,id:'v6884.c1.busy_and_a_running_local_process_are_named',sourceRef:'publisher.handle PUBLISHER_BUSY; quiet() LOCAL_RUN_ACTIVE'},async()=>{
  const f=publisherFixture();
  const first=f.call({action:'authorize',ownerApproved:true,repository:'tylerboor-gif/LocAI-Studio',mode:'checkpoints',baseSHA:f.baseSHA,issue:27,contract:'c',spendLimitUSD:0,egress:'github-source-only',expiresAt:Date.now()+3600000,allowedPaths:['index.js']});
- const second=f.call({action:'status'});
- await assert.rejects(()=>second,reasonOf('PUBLISHER_BUSY','conflict'));await first;
+ /* v6.8.8.5 Gate A (A5), rule 19: this case used to prove a `status` read during a change is refused PUBLISHER_BUSY. A read now waits for the change
+    (publisher.exclusive, READ_ACTIONS); only another change is refused. */
+ const order:string[]=[];
+ const second=f.call({action:'authorize',ownerApproved:true,repository:'tylerboor-gif/LocAI-Studio',mode:'checkpoints',baseSHA:f.baseSHA,issue:27,contract:'c',spendLimitUSD:0,egress:'github-source-only',expiresAt:Date.now()+3600000,allowedPaths:['index.js']});
+ const read=f.call({action:'status'}).then((v:unknown)=>{order.push('read');return v;});
+ first.then(()=>order.push('change'),()=>order.push('change'));
+ await assert.rejects(()=>second,reasonOf('PUBLISHER_BUSY','conflict'),'a second change during the first is refused');
+ await first;const seen=await read;
+ assert.deepEqual(order,['change','read'],'the read waited for the change and resolved after it');
+ assert.ok(seen&&(seen as any).authorization,'the read saw the grant the change saved');
  let active=true;const p=publisherFixture({production:true,repository:true,activity:()=>active});
  await assert.rejects(()=>p.auth({egress:'github-source-only',environmentId:undefined,scripts:undefined,issue:null}),reasonOf('LOCAL_RUN_ACTIVE','conflict'));
  active=false;assert.equal((await p.auth({egress:'github-source-only',environmentId:undefined,scripts:undefined,issue:null})).branch,'locai/job-fixture-job');
@@ -191,6 +199,16 @@ await provesAsync({...C,id:'v6884.c4.ci_run_reads_the_run_for_exactly_that_commi
  assert.equal(f.writes.length,writesBefore,'ci-run wrote nothing to GitHub');assert.ok(f.actions.seen.every(s=>s.startsWith('GET ')));
  await assert.rejects(()=>publisherFixture({repository:true}).call({action:'ci-run'}),reasonOf('NO_GRANT'),'it needs a grant for the job');
 });
+await provesAsync({...C,id:'v6885.focus_run_is_never_a_jobs_ci_evidence_only_a_push_run_is_read',sourceRef:'publisher.ciRunRead: runs whose event is push (or missing) only (v6.8.8.5 session 2, Gate 0)'},async()=>{
+ const {f,head}=await pushedCi();
+ // A newer focus run (dispatched by hand) is red; the older push run is the one to read.
+ f.actions.runs.length=0;f.actions.runs.push({...runOf(21,head,'completed','success','2026-11-30T09:00:00Z'),event:'push'});f.actions.runs.push({...runOf(22,head,'completed','failure','2026-11-30T11:00:00Z'),event:'workflow_dispatch'});
+ f.actions.jobs['21']=[{steps:[step('Typecheck','success')]}];
+ const read=await f.call({action:'ci-run'});assert.equal(read.runId,21,'the push run is read, not the newer workflow_dispatch focus run (got run '+read.runId+', state '+read.state+')');assert.notEqual(read.state,'red','a focus run that failed must not turn the job red');
+ // Only a focus run for the commit: there is no CI evidence at all.
+ f.actions.runs.length=0;f.actions.runs.push({...runOf(23,head,'completed','success','2026-11-30T12:00:00Z'),event:'workflow_dispatch'});
+ assert.deepEqual(await f.call({action:'ci-run'}),{state:'none',sha:head},'a green focus run alone is not CI evidence');
+});
 await provesAsync({...C,id:'v6884.c4.the_draft_pull_request_waits_for_a_green_run_for_exactly_that_commit',sourceRef:'publisher.previewPR / approvePR on the CI lane'},async()=>{
  const {f,head}=await pushedCi();const title='AI-authored fixture proposal';
  const preview=()=>f.call({action:'preview-pr',target:'baseline',title});
@@ -200,7 +218,7 @@ await provesAsync({...C,id:'v6884.c4.the_draft_pull_request_waits_for_a_green_ru
  f.actions.runs.length=0;f.actions.runs.push(runOf(3,head,'completed','cancelled'));await assert.rejects(preview,reasonOf('CI_NOT_GREEN','conflict'),'a cancelled run is not a pass');
  f.actions.runs.length=0;f.actions.runs.push(runOf(4,'2'.repeat(40),'completed','success'));await assert.rejects(preview,reasonOf('CI_NOT_FOUND','conflict'),'green for another commit');
  stageSandboxRun(f,{id:5,sha:head,steps:[step('Typecheck','success'),step('Boot check','skipped'),step('Milestone grid','skipped')]});
- const p=await preview();assert.equal(p.head,head);assert.match(p.body,/CI Mac/);assert.match(p.body,/7 passed, 2 not run: evals-package-build \(NEEDS_FULL_XCODE\), ci-quick-lane \(ESCALATED\)/,'the draft names the checks that ran and those that did not (receipt, not workflow steps)');assert.match(p.body,/Not qualification/);assert.equal(/closes?\b/i.test(p.body),false);
+ const p=await preview();assert.equal(p.head,head);assert.match(p.body,/CI Mac/);assert.match(p.body,/7 passed, 1 ran with an escalation: ci-quick-lane \(385 files ran and passed, none deferred; ESCALATED\), 1 not run: evals-package-build \(NEEDS_FULL_XCODE\)/,'the draft names the checks that ran and those that did not (receipt, not workflow steps)');assert.doesNotMatch(p.body,/not run[^,.]*ci-quick-lane/);assert.match(p.body,/Not qualification/);assert.equal(/closes?\b/i.test(p.body),false);
  // The run turned red between the preview and the approval: approving re-reads it.
  f.actions.runs.length=0;f.actions.runs.push(runOf(6,head,'completed','failure'));
  await assert.rejects(()=>f.call({action:'approve-pr',previewId:p.previewId,ownerApproved:true}),reasonOf('CI_NOT_GREEN','conflict'));assert.ok(!f.writes.some(w=>/\/pulls/.test(w)),'no pull request was opened');

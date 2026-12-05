@@ -124,7 +124,8 @@ await provesAsync({ claim: 'v6875.hub.thread_send_modes', id: 'v6875.gate2.send_
     await click(within(thread(), 'data-thread-to', 'writer')[0]);
     await type(thread(), 'Why so short?');
     assert.equal(sendButton(thread(), 'ask').props.disabled, false);
-    await click(sendButton(thread(), 'ask')); await settle();
+    await click(sendButton(thread(), 'ask'));
+    await act(async () => { await until(() => (J(j.id).thread ?? []).some(m => m.kind === 'side-reply'), 'the side reply to land'); }); await settle();
     const side = within(thread(), 'data-thread-entry', 'side');
     assert.deepEqual(side.map(e => text(e.findByProps({ className: 'hub-thread-title' }).children)), ['You asked Writer', 'Writer replied']);
     assert.deepEqual(J(j.id).thread!.slice(-2).map(m => m.kind), ['side-question', 'side-reply']);

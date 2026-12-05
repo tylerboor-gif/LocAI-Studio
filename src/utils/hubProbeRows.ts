@@ -17,9 +17,10 @@ import { proofCounts } from './hubProof';
 import { planCheck, liveNeeds } from './hubPlanCheck';
 import { briefLines } from './hubBrief';
 import { receiptPassed, receiptRan } from './hubBuildThread';
+import { integrationTargets } from './hubCiLane';
 import { isCiLaneJob } from './hubCiLane';
 import { integrationGaps } from './modelIntegration';
-import { intakeStage } from './modelIntake';
+import { intakeStage, provenOnThisBuild } from './modelIntake';
 import type { Provider } from './modelCapabilities';
 
 export const HUB_TALK_SUITE = 'hub-talk';
@@ -128,7 +129,7 @@ export interface BuildRow {
   grantBranchKey: number; prHeadKey: number; prShaKey: number; checkedShaKey: number;
   /** v6.8.8.4 Gate E (E3): an "Integrate with the Hub" job: its model's gaps now, and whether the New models card reads Proven
    *  (a registered request-shape test and a message answered in Interact). The model's id is not sent. */
-  integratesModel: boolean; modelGaps: number; modelProven: boolean;
+  integratesModel: boolean; modelGaps: number; modelProven: boolean; modelsIntegrated: number; modelsWithoutGaps: number;
   remoteChecksPassed: number; remoteChecksFailed: number; lastRemoteCheckPushed: boolean; packEntries: number; packCap: number;
   providerCopiesDeleted: number; providerCopiesNotDeleted: number; stoppedAtProvider: number; stopUnconfirmed: number;
   /** Gate 7 corrective 2 — money as thousandths of a dollar (whole numbers): what planning cost, the top of the estimate
@@ -143,10 +144,14 @@ export interface BuildRow {
 
 const milli = (usd: number | undefined) => Math.max(0, Math.round((Number(usd) || 0) * 1000));
 /** v6.8.8.4 Gate E (E3): the integrated model's state, read from the registries and the New models card's own proof. */
-function integrationEvidence(m: { provider: string; model: string } | undefined): Pick<BuildRow, 'integratesModel' | 'modelGaps' | 'modelProven'> {
-  if (!m) return { integratesModel: false, modelGaps: 0, modelProven: false };
-  const provider = m.provider as Provider;
-  return { integratesModel: true, modelGaps: integrationGaps(provider, m.model).length, modelProven: intakeStage({ provider, model: m.model }) === 5 };
+/* v6.8.8.5 session 2 (Gate B, B1): a job may integrate several models. The row keeps its fields (any model; gaps summed;
+   proven only when every model is) and counts the models and those with zero gaps. */
+function integrationEvidence(build: Parameters<typeof integrationTargets>[0]): Pick<BuildRow, 'integratesModel' | 'modelGaps' | 'modelProven' | 'modelsIntegrated' | 'modelsWithoutGaps'> {
+  const targets = integrationTargets(build);
+  if (!targets.length) return { integratesModel: false, modelGaps: 0, modelProven: false, modelsIntegrated: 0, modelsWithoutGaps: 0 };
+  /* Gate B (B2): proven on this build: the real message was sent on the build the probe reads (provenOnThisBuild). */
+  const each = targets.map(m => { const provider = m.provider as Provider; return { gaps: integrationGaps(provider, m.model).length, proven: intakeStage({ provider, model: m.model }) === 5 && provenOnThisBuild({ provider, model: m.model }) }; });
+  return { integratesModel: true, modelGaps: each.reduce((a, x) => a + x.gaps, 0), modelProven: each.every(x => x.proven), modelsIntegrated: targets.length, modelsWithoutGaps: each.filter(x => !x.gaps).length };
 }
 /** A number from a branch name (FNV-1a, 32-bit). The probe computes the same number from the PR's target on GitHub. */
 export function branchKey(name: string): number { let h = 0x811c9dc5; for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 0x01000193) >>> 0; return h; }
@@ -192,7 +197,7 @@ export function buildRow(job: HubJob, open: { total: number; kinds: Record<strin
     packEntries: b?.consent && !isCiLaneJob(job) ? b.consent.pack.count : 0, packCap: b?.consent && !isCiLaneJob(job) ? b.consent.pack.cap : 0,
     grantBranchKey: b?.grant?.branch ? branchKey(b.grant.branch) : 0, prHeadKey: b?.pr?.branch ? branchKey(b.pr.branch) : 0, prShaKey: b?.pr?.sha ? branchKey(b.pr.sha) : 0,
     checkedShaKey: (() => { const sha = b?.receipts.filter(receiptPassed).at(-1)?.sha; return sha ? branchKey(sha) : 0; })(),
-    ...integrationEvidence(b?.integrates),
+    ...integrationEvidence(b),
     providerCopiesDeleted: copies.reduce((n, c) => n + c!.deleted, 0), providerCopiesNotDeleted: copies.reduce((n, c) => n + c!.notDeleted, 0),
     stoppedAtProvider: stops.length, stopUnconfirmed: stops.filter(s => !s!.confirmed).length,
     planningCostMilliUsd: milli(job.planBudget?.spentUsd), planningEstimateMilliUsd: milli(job.planBudget?.estimateHighUsd), planningLimitMilliUsd: milli(job.planBudget?.limitUsd),

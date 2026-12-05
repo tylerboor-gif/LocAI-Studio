@@ -576,6 +576,17 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       const hubTaken = stateDecision as RouteDecision | null, hubDecided = decided as RouteDecision;
       const hubRead: RouteDecision | null = !hubFact || decision0 ? null : hubTaken?.workSize ? hubTaken : hubDecided.workSize ? hubDecided : null;
       if (hub && hubFact && hubRead && (hubRead.workSize === 'job' || (hubRead.hubRequest ?? 'none') !== 'none')) {
+        /* v6.8.8.5 session 3 (Gate C3, T6). Cause (Astra): the settled-turn guard (v6.8.8.4 A3, below) covered only
+           "what's waiting" and "save"; this branch never read it, so a fragment LocAI Voice had not settled ("build me a…")
+           could start a paid Hub job, answer a crew question or stop a job. A Hub action waits for a settled turn as a host
+           action does: she holds, saying nothing, and his next words join the turn. A report changes nothing and is not held. */
+        const acts = hubRead.workSize === 'job' && (hubRead.hubRequest ?? 'none') === 'none' || ['start', 'answer', 'stop'].includes(String(hubRead.hubRequest));
+        if (context.turnSettled === false && acts) {
+          (speculative as SpeculativeApple | null)?.drop(); (head as SpeculativeQwen | null)?.drop();
+          context.onRoute?.({ answeredBy: 'none', request: 'hold', hostDeferred: 'hub', reason: 'The routing decision read a Hub action on a turn LocAI Voice had not settled: not acted on; she keeps listening.' } as import('../sessionProtocol').TaiTurnRoute);
+          brain.onEvent?.({ type: 'answered', decisionId: hubRead.decisionId, by: 'none' });
+          return settle('none', '');
+        }
         const said = await timedWait(id, 'hub', hub.run({ workSize: hubRead.workSize, hubRequest: hubRead.hubRequest, hubJob: hubRead.hubJob }, text, context, hubFact));
         if (said != null) {
           (speculative as SpeculativeApple | null)?.drop(); (head as SpeculativeQwen | null)?.drop();

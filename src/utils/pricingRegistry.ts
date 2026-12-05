@@ -20,6 +20,7 @@ import {ALIBABA_TEXT_CONTRACTS,ALIBABA_EVIDENCE_DATE} from '../data/alibabaContr
 
 import { EXACT_MODEL_CONTRACTS } from '../data/exactModelContracts';
 import { XAI_VIDEO_LITE } from '../data/xaiVideoContracts';
+import { GENERATIVE_MODEL_CONTRACTS, type GenerativeModelContract } from '../data/generativeModelContracts';
 import { GEMINI_TEXT_PRICING, GEMINI_IMAGE_PRICING, GEMINI_OMNI_PRICING, GEMINI_LIVE_PRICING, VEO_31_PRICING, VEO_MODEL_TIER } from '../data/geminiPricing';
 import { OPENAI_CHAT_PRICING, OPENAI_CACHED_INPUT_PRICING, OPENAI_AUDIO_PRICING, OPENAI_IMAGE_TOKEN_RATES, OPENAI_RETIRED_CODEX_PRICING } from './openai';
 import { CLAUDE_PRICING, CLAUDE_EXACT_CACHE_RATES, claudeCacheReadMultiplier } from './anthropic';
@@ -70,11 +71,26 @@ export interface ExactPriceRecord {
   durationBasis?: 'input+output';
   /** Where the number lives in LocAI source. */
   sourceTable: string;
-  datedPrices?: Array<{from?:string;until?:string;input:number;output:number;cachedInput:number}>;
+  /* cachedInput may be absent: an unpublished cache rate (gemini-4-neon) stays Unknown, never invented. */
+  datedPrices?: Array<{from?:string;until?:string;input:number;output:number;cachedInput?:number}>;
 }
 
 const P = (provider: string, model: string, modality: PriceModality, unit: BillingUnit, rest: Omit<ExactPriceRecord, 'provider' | 'model' | 'modality' | 'unit'>): ExactPriceRecord =>
   ({ provider, model, modality, unit, ...rest });
+
+/** v6.8.8.5 session 4 (Gate G): one generative record as a price record, in its native unit. */
+const GENERATIVE_UNIT: Record<GenerativeModelContract['pricing']['unit'], BillingUnit> = { image: 'per-image', second: 'per-second', video: 'per-video', 'image-tokens': 'image-tokens' };
+export function generativePriceRecord(c: GenerativeModelContract): ExactPriceRecord {
+  const p = c.pricing, unit = GENERATIVE_UNIT[p.unit], t = p.tokenRates;
+  const points = p.points?.length ? p.points.map(x => ({ ...x })) : p.usd !== undefined ? [{ label: p.unit === 'video' ? 'per video' : p.unit === 'second' ? 'per second' : 'per image', usd: p.usd }] : undefined;
+  return P(c.provider, c.model, c.kind, unit, {
+    ...(unit === 'image-tokens' ? { input: t?.input, output: t?.output, ...(t?.input !== undefined && t.imageInput !== undefined && t.output !== undefined ? { imageTokens: { textIn: t.input, imageIn: t.imageInput, imageOut: t.output } } : {}) } : { points }),
+    ...(p.inputImageUsd !== undefined ? { inputImageCharge: 'separate' as const, inputImageUsd: p.inputImageUsd } : {}),
+    checkedAt: p.verifiedOn ?? c.verifiedOn, authority: 'provider docs', sourceEndpoint: p.source,
+    note: [c.note, p.source, c.evidenceCommit ? `independent evidence ${c.evidenceCommit}` : ''].filter(Boolean).join(' · '),
+    sourceTable: 'data/generativeModelContracts.ts',
+  });
+}
 
 let memo: ExactPriceRecord[] | null = null;
 
@@ -93,11 +109,14 @@ export function exactPriceRecords(date = new Date().toISOString().slice(0,10)): 
     ...(c.reviewInput ? { checkedAt: c.verifiedOn, authority: 'provider docs' as const, note: `≤${c.pricing.longContext!.aboveInputTokens / 1000}K total prompt: $${c.pricing.input}/$${c.pricing.output}; >threshold whole request: $${c.pricing.longContext!.input}/$${c.pricing.longContext!.output} per MTok, including cache reads/writes. 5m write $${c.pricing.cacheWrite}/$${c.pricing.longContext?.cacheWrite}, 1h $${c.pricing.cacheWrite1h}/$${c.pricing.longContext?.cacheWrite1h}, read $${c.pricing.cachedInput}/$${c.pricing.longContext?.cachedInput} per MTok; published Batch input/output discount ${(c.pricing.batch.status === 'priced' ? 1 - c.pricing.batch.multiplier : 0) * 100}%, execution not enabled. ${c.sources.find(s => s.endsWith('/pricing'))} · independently reviewed ${c.verifiedOn} · evidence ${c.reviewInput.commit}` } : {}),
     sourceTable: 'data/exactModelContracts.ts',
   }));
+  /* v6.8.8.5 session 4 (Gate G): an image or video model's one record (data/generativeModelContracts.ts) is its price, read
+     here before the older tables so a new generative model is priced from its record, written once. */
+  for (const c of GENERATIVE_MODEL_CONTRACTS) add(generativePriceRecord(c));
   for (const g of GEMINI_TEXT_PRICING) {
     const r = g.periods[0].rates;
     add(P('gemini', g.model, 'text', 'text-tokens', { input: r.input, output: r.output, cachedInput: r.cache,
       tiers: g.periods.map(p => ({ label: p.until ? `through ${p.until}` : p.from ? `from ${p.from}` : 'standard', input: p.rates.input, output: p.rates.output, cachedInput: p.rates.cache })),
-      ...(g.verifiedOn ? {checkedAt:g.verifiedOn,effectiveFrom:g.verifiedOn,authority:'provider docs' as const,sourceEndpoint:'https://ai.google.dev/gemini-api/docs/pricing',datedPrices:g.periods.map(p=>({from:p.from,until:p.until,input:p.rates.input,output:p.rates.output,cachedInput:p.rates.cache}))} : {}),
+      ...(g.verifiedOn ? {checkedAt:g.verifiedOn,effectiveFrom:g.verifiedOn,authority:'provider docs' as const,sourceEndpoint:g.source ?? 'https://ai.google.dev/gemini-api/docs/pricing',datedPrices:g.periods.map(p=>({from:p.from,until:p.until,input:p.rates.input,output:p.rates.output,cachedInput:p.rates.cache}))} : {}),
       note: g.cacheMode==='implicit-only' ? `Paid API only · implicit-cache hits only · no explicit cache storage · output includes thinking · verified ${g.verifiedOn}` : r.audioInput !== undefined && r.audioInput !== r.input ? `Audio input $${r.audioInput}/MTok.` : undefined, sourceTable: 'data/geminiPricing.ts' }));
   }
   for (const modality of ['text','audio'] as const) add(P('gemini', GEMINI_LIVE_PRICING.model, modality, modality === 'text' ? 'text-tokens' : 'audio-tokens', {
@@ -136,7 +155,6 @@ export function exactPriceRecords(date = new Date().toISOString().slice(0,10)): 
   add(P('xai', 'grok-imagine-image', 'image', 'per-image', { points: [{ label: 'standard', usd: I.imageStandard }], note: `input image $${I.inputImage.standard} each`, sourceTable: 'utils/costs.ts XAI_IMAGINE_PRICING' }));
   add(P('xai', 'grok-imagine-image-quality', 'image', 'per-image', { points: [{ label: '1K', usd: I.imageQuality['1k'] }, { label: '2K', usd: I.imageQuality['2k'] }], note: `input image $${I.inputImage.quality20} each`, sourceTable: 'utils/costs.ts XAI_IMAGINE_PRICING' }));
   add(P('xai', 'grok-imagine-video-1.5', 'video', 'per-second', { points: Object.entries(I.video15).map(([label, usd]) => ({ label, usd })), sourceTable: 'utils/costs.ts XAI_IMAGINE_PRICING' }));
-  add(P('xai', XAI_VIDEO_LITE.model, 'video', 'per-second', { points: Object.entries(XAI_VIDEO_LITE.outputPerSecond).map(([label, usd]) => ({ label, usd })), inputImageCharge: 'separate', inputImageUsd: XAI_VIDEO_LITE.inputImageUsd, checkedAt: XAI_VIDEO_LITE.verifiedOn, authority: 'provider docs', note: `${XAI_VIDEO_LITE.note} · ${XAI_VIDEO_LITE.sources[0]} · independent evidence ${XAI_VIDEO_LITE.evidenceCommit}`, sourceTable: 'data/xaiVideoContracts.ts' }));
   add(P('xai', 'grok-imagine-video', 'video', 'per-second', { points: Object.entries(I.videoBase).map(([label, usd]) => ({ label, usd })), sourceTable: 'utils/costs.ts XAI_IMAGINE_PRICING' }));
 
   /* v6.6.6.9 WS-I — officially verified Z.ai media prices (per image / per video). */

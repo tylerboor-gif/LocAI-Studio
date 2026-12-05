@@ -95,7 +95,8 @@ proves({ claim: undefined as never, id: 'v6884.gate_c.the_ci_lane_is_first_the_d
   const inputs = { connections: [{ id: 'openai', connected: true }, { id: 'anthropic', connected: true }], catalogs: { gpt: [{ id: 'gpt-6-sol' }], claude: [{ id: 'claude-sonnet-5' }] } };
   const job = repoJob();
   const lanes = buildLanes(inputs, job);
-  assert.deepEqual(lanes.map(l => [l.id, l.enabled]), [['ci-mac', true], ['openai-shell', true], ['anthropic-managed', true]], 'the CI lane first');
+  assert.deepEqual(lanes.map(l => [l.id, l.enabled]), [['ci-mac', true], ['openai-shell', true], ['anthropic-managed', true], ['gemini-antigravity', false]], 'the CI lane first, then the lanes admission admits, then Antigravity listed switched off (v6.8.8.5 Gate D: it is a seat environment, not a lane)');
+  const ag = lanes.find(l => l.id === 'gemini-antigravity')!; assert.equal(ag.enabled, false); assert.equal(ag.writer, undefined); assert.match(ag.reason!, /can be a seat's environment but not a remote lane: it has no network allowlist LocAI sets and no binary file input/);
   assert.equal(lanes[0].label, 'Checked on your CI Mac'); assert.equal(CI_LANE_LABEL, 'Checked on your CI Mac'); assert.equal(laneLabel('ci-mac'), 'Checked on your CI Mac');
   assert.deepEqual(lanes[0].writer, { provider: 'gpt', model: 'gpt-6-sol' }, 'the job\'s own writer writes in the contained copy');
   /* It is unavailable when no seat can write, and once the job is enrolled with a provider sandbox (that choice is one-way). */
@@ -189,7 +190,7 @@ await provesAsync({ claim: undefined as never, id: 'v6884.a6.a_red_runs_detail_c
     const r = await ciVerifyCodeChange('job1', 'g', undefined, fast);
     assert.equal(r.passed, false); assert.equal(r.run?.state, 'red');
     assert.match(r.detail, /^Sandbox CI failed for cccccccccc at: Unit tests\./, 'the run line is unchanged and first');
-    assert.match(r.detail, /\nThe failing job's log, last 3 lines:\nline 1 of the log\nError: expected 3 got 4\nnpm ERR! code 1$/, 'before: no tail in the detail');
+    assert.match(r.detail, /\nNo receipt could be read; the failing job's log, last 3 lines:\nline 1 of the log\nError: expected 3 got 4\nnpm ERR! code 1$/, 'v6.8.8.5 Gate R1: with no receipt to read, the detail still carries the log tail, now prefixed "No receipt could be read;" (a receipt\'s failure text replaces the tail)');
     // red with no tail (the log could not be read), a green run and a cancelled run: no tail text
     ciLauncher([{ state: 'red', sha, failed: ['Unit tests'], url: 'https://github.com/x/y/actions/runs/8' }]);
     assert.doesNotMatch((await ciVerifyCodeChange('job1', 'g', undefined, fast)).detail, /log, last/);
@@ -258,7 +259,14 @@ proves({ claim: undefined as never, id: 'v6884.gate_c.the_lead_is_told_what_a_re
   assert.match(repo, /THIS IS A REPOSITORY JOB/); assert.doesNotMatch(plain, /THIS IS A REPOSITORY JOB/, 'a plain job is not told');
   assert.match(repo, /mechanism "reviewer" or "owner" ONLY/); assert.match(repo, /"host-script" is for web pages and is never used here/);
   assert.match(repo, /Checked on your CI Mac/); assert.match(repo, /checker on a different provider reading the diff/);
-  assert.equal(repo.replace(/THIS IS A REPOSITORY JOB[\s\S]*?(?=PLAN SHAPE)/, ''), plain, 'the rest of the sheet is the same sheet');
+  /* v6.8.8.5 Gate B (Q3): on a repository job the sheet leaves out what only a web page job uses: the page check shapes, the host-script
+     criteria, HOST ABILITIES, SELECTABLE MODELS and the page LIMITS. The CI run on the pushed commit is the check. */
+  for (const page of [/"interactiveWeb":true/, /mechanism "host-script"/, /HOST ABILITIES/, /SELECTABLE MODELS/, /LIMITS\. A page gets/]) {
+    assert.doesNotMatch(repo.replace(/THIS IS A REPOSITORY JOB[\s\S]*?(?=PLAN SHAPE)/, ''), page, `a repository job's sheet leaves out ${page}`);
+    assert.match(plain, page, `a plain job's sheet keeps ${page}`);
+  }
+  assert.match(repo, /TASK CHECKS\. Do not add "verify" to a task: the CI run on the pushed commit is the check\./);
+  assert.match(repo, /PLAN SHAPE/); assert.match(repo, /SUCCESS CRITERIA/); assert.match(repo, /SEATS/);
 });
 
 // ── C7 ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -446,7 +454,7 @@ proves({ claim: undefined as never, id: 'v6884.gate_e.the_build_row_counts_a_ci_
   const d = buildRow(drafted, null, null);
   assert.deepEqual([d.prHeadKey === d.grantBranchKey, d.prShaKey === d.checkedShaKey, d.prShaKey > 0], [true, true, true]);
   /* An integration job reports its model's state, never its id. */
-  const integ = ciJob([receipt()]); integ.build!.integrates = { provider: 'gemini', model: 'gemini-4-unwired-fixture' };
+  const integ = ciJob([receipt()]); integ.build!.integrates = [{ provider: 'gemini', model: 'gemini-4-unwired-fixture' }];
   const ir = buildRow(integ, null, null);
   assert.deepEqual([ir.integratesModel, ir.modelGaps, ir.modelProven], [true, 15, false], 'the fixture model has its fifteen gaps and is not proven');
 });
@@ -456,11 +464,11 @@ proves({ claim: undefined as never, id: 'v6884.gate_e.start_with_integrates_reco
   const roles = [role('lead', 'claude', 'claude-sonnet-5', { kind: 'lead', canWrite: false }), role('builder', 'gpt', 'gpt-6-sol')];
   const settings = { output: 'job', maxParallel: 1, reviewPolicy: 'final-output', reviewGate: false, compactAtEnd: false, jobCeilingUsd: 2, maxRepairs: 2 } as never;
   setJobs([]);
-  const input = { provider: 'gemini', model: 'gemini-4-unwired-fixture' };
+  const input = [{ provider: 'gemini', model: 'gemini-4-unwired-fixture' }, { provider: 'openai', model: 'gpt-9-fixture' }];
   const a = commands.start({ ask: 'Integrate it.', repository: { rootId: 'self' }, integrates: input, roles, settings });
   assert.equal(a.ok, true, a.reason);
   const made = getJobs()[0];
-  assert.deepEqual(made.build?.integrates, input); assert.notEqual(made.build?.integrates, input, 'a copy, not the caller\'s object');
+  assert.deepEqual(made.build?.integrates, input, 'v6.8.8.5 Gate B (B1): the list of models, in order'); assert.notEqual(made.build?.integrates, input, 'a copy, not the caller\'s list');
   const b = commands.start({ ask: 'Change the message.', repository: { rootId: 'self' }, roles, settings });
   assert.equal(b.ok, true, b.reason);
   assert.equal(getJobs().find(j => j.id !== made.id)?.build?.integrates, undefined, 'a job started without it records none');

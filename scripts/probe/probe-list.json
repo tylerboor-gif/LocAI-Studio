@@ -480,6 +480,99 @@
       "timeoutSec": 1800,
       "detail": true
     },
+    "ci-preflight": {
+      "title": "Preflight (scripts/preflight.mjs): the test inventory and each test's plan claims; each problem named",
+      "kind": "module",
+      "module": "scripts/probe/probes/ci-preflight.mjs",
+      "platform": "any",
+      "timeoutSec": 600,
+      "detail": true
+    },
+    "ci-native-bargein": {
+      "title": "Barge-in native simulation, on a push that changed scripts/tai-native/ (as the grid runs it)",
+      "kind": "module",
+      "module": "scripts/probe/probes/ci-native-sim.mjs",
+      "simulation": "bargein",
+      "requires": [
+        "swiftc"
+      ],
+      "platform": "any",
+      "timeoutSec": 600,
+      "detail": true
+    },
+    "ci-native-ambient": {
+      "title": "Ambient native simulation, on a push that changed scripts/tai-native/ (as the grid runs it)",
+      "kind": "module",
+      "module": "scripts/probe/probes/ci-native-sim.mjs",
+      "simulation": "ambient",
+      "requires": [
+        "swiftc"
+      ],
+      "platform": "any",
+      "timeoutSec": 600,
+      "detail": true
+    },
+    "ci-native-voice-input": {
+      "title": "Voice input native simulation, on a push that changed scripts/tai-native/ (as the grid runs it)",
+      "kind": "module",
+      "module": "scripts/probe/probes/ci-native-sim.mjs",
+      "simulation": "voice-input",
+      "requires": [
+        "swiftc"
+      ],
+      "platform": "any",
+      "timeoutSec": 600,
+      "detail": true
+    },
+    "ci-native-shortcuts": {
+      "title": "Shortcuts native simulation, on a push that changed scripts/tai-native/ (as the grid runs it)",
+      "kind": "module",
+      "module": "scripts/probe/probes/ci-native-sim.mjs",
+      "simulation": "shortcuts",
+      "requires": [
+        "swiftc"
+      ],
+      "platform": "any",
+      "timeoutSec": 600,
+      "detail": true
+    },
+    "ci-browser-ownership": {
+      "title": "The job lease's Web Lock in two real Chromium pages, on a push that changed the lock (Playwright installed once on the runner)",
+      "kind": "module",
+      "module": "scripts/probe/probes/ci-browser.mjs",
+      "browser": "ownership",
+      "requires": [],
+      "platform": "any",
+      "timeoutSec": 1200,
+      "detail": true
+    },
+    "ci-browser-hub-entry": {
+      "title": "Hub entry measured in Chromium on a made-up store of Ty's shape, on a push that changed the measurement (issue #53)",
+      "kind": "module",
+      "module": "scripts/probe/probes/ci-browser.mjs",
+      "browser": "hub-entry",
+      "requires": [],
+      "platform": "any",
+      "timeoutSec": 2400,
+      "detail": true
+    },
+    "ci-model-integration": {
+      "title": "Model integration tests by name (the completeness test and every request-shape test): each failing file, first assertion, last line",
+      "kind": "module",
+      "module": "scripts/probe/probes/ci-model-integration.mjs",
+      "platform": "any",
+      "timeoutSec": 900,
+      "detail": true,
+      "detailOnPass": true
+    },
+    "ci-focus": {
+      "title": "Focus run (sandbox-ci.yml by hand, focus input): the named test files only; never a gate's green or a job's CI evidence",
+      "kind": "module",
+      "module": "scripts/probe/probes/ci-focus.mjs",
+      "platform": "any",
+      "timeoutSec": 3600,
+      "detail": true
+    },
     "ci-quick-lane": {
       "title": "Quick lane vs origin/main on this Mac: verdict, counts, escalations, each failing file's first assertion and last line",
       "kind": "module",
@@ -829,7 +922,7 @@
     "hub-build-run": { "title": "Hub job from a ticket (under a minute, after Checkpoint 3's job): Ty selects the job he started with Fix with the Hub and answers y; the probe reads the page's own counts for this commit: tasks, writing tasks that overlapped (must be 0), remote checks passed and failed, pack entries against the cap, provider copies deleted and not deleted, and the most launcher connections held during the run with each kind. A job still working, a refused grant or a failed check is a failure with a code. Counts and true/false only", "kind": "module", "module": "scripts/probe/probes/hub-build-run.mjs", "platform": "any", "timeoutSec": 240 },
     "hub-build-pr": { "title": "The draft pull request (under a minute): Ty scrolls the job's conversation to the draft pull request line and answers y; the probe reads LocAI's own record and makes one read-only GitHub lookup. It passes only if the pull request is open, a draft, targets the branch the job's copy was staged from, comes from the job's branch and carries no closing keyword. It writes nothing. Counts and true/false only", "kind": "module", "module": "scripts/probe/probes/hub-build-pr.mjs", "platform": "any", "timeoutSec": 240 },
     "build-0": { "title": "A free rehearsal of the Hub's repository job on your folder (about a minute, $0, no model call, no dialog, no GitHub write): it stages the job's copy from your last commit, checks it against git and a clean checkout, shows how the old folder copy differed, tries the changed-path rules on a canary, reads your branch on GitHub, and runs the publishing grant up to its dialog and stops. Your uncommitted files are what it measures. Counts and true/false only", "kind": "module", "module": "scripts/probe/probes/build-0.mjs", "platform": "any", "timeoutSec": 600 },
-    "build-1": { "title": "The repository job's path below the page, real, with no model call ($0; about 30 minutes, most of it the CI run on your VM): it stages the job's copy from your last commit, shows macOS dialog 1 (the publishing grant: approve it), writes one fixed line in a new file under docs/build-contract/v6.8.8.4/rehearsal/, pushes it as a work-in-progress commit to its own locai/job-build1-... branch, waits for sandbox CI on the VM for exactly that commit (it says how long it has waited), then shows macOS dialog 2 (the draft pull request to your build branch: approve it) and reads the draft back. Proves the two dialogs, the push, the VM, the token's Actions read, the CI read and the draft; not the sheet or the Hub's job engine. Afterwards close the draft and delete its branch on github.com. Counts, true/false and codes only", "kind": "module", "module": "scripts/probe/probes/build-1.mjs", "platform": "darwin", "timeoutSec": 3600 },
+    "build-1": { "title": "The repository job's path below the page, real, with no model call ($0; about 30 minutes, most of it the CI run on your VM): it stages the job's copy from your last commit, shows macOS dialog 1 (the publishing grant: approve it), writes one fixed line in a new file under docs/rehearsal/, pushes it as a work-in-progress commit to its own locai/job-build1-... branch, waits for sandbox CI on the VM for exactly that commit (it says how long it has waited), then shows macOS dialog 2 (the draft pull request to your build branch: approve it) and reads the draft back. Proves the two dialogs, the push, the VM, the token's Actions read, the CI read and the draft; not the sheet or the Hub's job engine. Afterwards close the draft and delete its branch on github.com. Counts, true/false and codes only", "kind": "module", "module": "scripts/probe/probes/build-1.mjs", "platform": "darwin", "timeoutSec": 3600 },
     "hub-tai-start": { "title": "A Hub job TAI started (under a minute, after Checkpoint 4's job): Ty opens TAI › Today › What TAI is working on with the job's row showing and answers y; the probe reads TAI's own counts for this commit: the job was started by TAI with the switch on and both limits set, the plan's estimate against the per-job limit, today's total against the per-day limit, the plan check, who pressed Go, and the most launcher connections held at one moment with each kind and the longest launcher wait. Counts and flags only; never spends, creates or sends Also what was running in the five longest screen freezes during the job: file and function names, invoker types and durations only", "kind": "module", "module": "scripts/probe/probes/hub-tai-start.mjs", "platform": "any", "timeoutSec": 240, "freezes": true },
     "hub-tai-answer": { "title": "A relayed question answered by voice (under a minute): Ty keeps the same row showing and answers y; the probe reads TAI's own counts for this commit: questions asked, relayed by TAI, answers TAI carried back and how many were spoken, and whether each carried answer reached the member once. Also the connection counts. Counts and flags only; never spends, creates or sends Also what was running in the five longest screen freezes during the job: file and function names, invoker types and durations only", "kind": "module", "module": "scripts/probe/probes/hub-tai-answer.mjs", "platform": "any", "timeoutSec": 240, "freezes": true },
     "hub-save-run": { "title": "Hub job saves (about 2 minutes, no spend): Ty archives one old finished job (Hub › Mission Control › job list › Recent › ⌫), a free action that changes a job with no model call, and answers y; the probe reads the page's own numbers for this commit: jobs stored and their size in characters, how many saves ran, each save's time to serialise, to hand over and to write (last, longest, median, total), the start-up read, the one-time move to one record per job, and long tasks since the first save. Numbers and flags only; never spends, creates or sends. Also what was running in the five longest screen freezes: file and function names, invoker types and durations only", "kind": "module", "module": "scripts/probe/probes/hub-save.mjs", "platform": "any", "timeoutSec": 240, "freezes": true }
@@ -1062,6 +1155,12 @@
       "browser-sim-mac",
       "evals-package-build",
       "ci-swift-tests",
+      "ci-preflight",
+      "ci-model-integration",
+      "ci-native-bargein",
+      "ci-native-ambient",
+      "ci-native-voice-input",
+      "ci-native-shortcuts",
       "ci-quick-lane",
       "capture-shield-gallery",
       "design-lint"
@@ -1103,6 +1202,11 @@
       "insights-live-stops",
       "insights-no-ollama"
     ],
+    "sandbox-focus": [
+      "kit-self-check",
+      "ci-typecheck",
+      "ci-focus"
+    ],
     "sandbox-ci": [
       "kit-self-check",
       "ci-typecheck",
@@ -1111,6 +1215,14 @@
       "browser-sim-mac",
       "evals-package-build",
       "ci-swift-tests",
+      "ci-preflight",
+      "ci-model-integration",
+      "ci-native-bargein",
+      "ci-native-ambient",
+      "ci-native-voice-input",
+      "ci-native-shortcuts",
+      "ci-browser-ownership",
+      "ci-browser-hub-entry",
       "ci-quick-lane",
       "design-lint"
     ],

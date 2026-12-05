@@ -1,0 +1,346 @@
+{
+ "source": "diagnostics export of job_mx7mlc44_6mv6 (task 1, Opus 5.5 writer): the reports of turns 1 to 3 (turn 3 is cut by the export) and the tool log of turns 1 to 8; reports and tool names/paths/queries only",
+ "reports": [
+  "I've done part of the Neon work, but it is not finished. The contract, both thinking settings (temperature and effort), and the Gemini model-list entry are in. The price, the price-log rows and the `modelContract.ts` rule are not. Nothing has been run.\n\n## What changed (3 files, small patches)\n\n**1. `src/data/geminiArgonContract.ts`**\n- Added a dated list of Neon's sources (`GEMINI_NEON_SOURCE_DATES`), one date per web address.\n- Added the `GEMINI_NEON` contract and put it in the list of Gemini exact contracts. That list is what `geminiExact` searches, so the existing checks for exact models now cover Neon (no sampling settings, thinking level must be on its list, key required).\n\n**2. `src/utils/modelCapabilities.ts`**\n- Imported `GEMINI_NEON`.\n- Added a `'gemini-4-neon'` row to the thinking table: levels low, medium, high, xhigh, default high (not Carbon's medium).\n- Added a Neon temperature rule in `geminiTemperature`: not supported, marked as documented, with a reason built from the attachment's fact. It is placed before the general exact-contract rule.\n- I did not open the Gemini part of `effortFor`. I'm assuming it reads the thinking table and marks the result as documented. That needs checking (see below).\n\n**3. `src/utils/gemini.ts`**\n- Added a `gemini-4-neon` entry (label \"Gemini 4 Neon\", PAID badge) to the hand-kept model list. The default model is unchanged.\n\n## Where each fact went\n\n| Fact (source, date) | Where it is recorded |\n|---|---|\n| id `gemini-4-neon` (listed by Google, 3 Dec) | contract `id`; `gemini.ts` entry; thinking-table key; temperature rule |\n| context 1,048,576 (Google, 3 Dec) | `contextWindow: 1_048_576`, not rounded |\n| longest reply 65,536 (Google's guide, 3 Dec) | `synchronousOutput: 65_536` |\n| thinking always on; low/medium/high/xhigh; default high (Google's guide, 3 Dec) | `thinkingLevels`, `defaultThinking: 'high'`; thinking-table row; `limits` text |\n| temperature ignored in range, 400 out of range (apidog, read 2 Dec) | temperature rule: not supported, documented, nothing sent |\n| function calling and structured output (apidog, 3 Dec) | `supportedNeeds` includes `function-calling` and `structured-output`; `tools` includes `functions` |\n| built-in tools: code execution, file search, URL context, computer use, Search and Maps grounding (Google's guide, 3 Dec) | `tools` uses the full Argon tool list, which names exactly these six plus functions; `supportedNeeds` includes `computer-use` and the other five |\n| things not found (input/output kinds, how it can be called, tier, cached-input price, tool prices, retirement date) | listed in `unknowns`; no image, audio, video or document input is claimed |\n\n`tier: 'paid'` is my own choice, not a fact from the attachment. The tier is unknown, so a free key is refused for now; the `entitlement` text and `unknowns` say so.\n\n## Not done yet\n- **Price:** I read `src/data/geminiPricing.ts` but didn't add the Neon row. Its rate type requires a cached-input number, and Neon's cached-input price is unknown. Putting in 0, the input rate or Hydrogen's figure would mean making up a price. I need to read how `exactPricing.ts` uses that field before choosing a fix (for example, allowing it to be missing so that cached-token costs show as Unknown).\n- **Price log:** I haven't read `src/data/priceChangeLog.ts`. My search for its rows didn't find them.\n- **`modelContract.ts`:** I haven't read it, so there is no Neon rule in it yet.\n- **Not checked:** `exactModelContracts.ts`, `exactPricing.ts`, `pricingProvenance.ts`, `modelDiscovery.ts`, `modelProfile.ts` and `geminiProfiles.ts`. Neon may also need a profile entry so the contract and profile agree on function calling. I also haven't read the completeness test in `tests/exact-models/v6884-integration-gaps.ts`, so I don't know whether it wants source dates in a particular shape.\n- **Tests:** `tests/hub-execution/v6885-gate-b-models.ts` uses `gemini-4-neon` as a sample id. I haven't checked whether my changes affect it.\n\nREMAINING: (1) Read `src/utils/exactPricing.ts` and add a Neon row to `src/data/geminiPricing.ts`: input 3 and output 15 per 1M tokens, source vercel.com/ai-gateway/models/google/gemini-4-neon, 2026-12-02, verifiedOn 2026-12-02, no grounding block. Handle the unknown cached-input price without making up a number. (2) Read `src/data/priceChangeLog.ts` and add an input row and an output row with that source and date. (3) Read `src/utils/modelContract.ts` and add a real Neon rule (output limit and source). (4) Check that the Gemini part of `effortFor` gives Neon a documented result from the thinking table, not a pass-through default. (5) Check `exactModelContracts.ts`, `pricingProvenance.ts`, `modelDiscovery.ts`, `modelProfile.ts` and `geminiProfiles.ts`, and add Neon wherever Carbon or Hydrogen are listed by name. (6) Lifecycle registry, hub roster, request-shape test and `REQUEST_SHAPE_TESTS` entry belong to other tasks but are needed before the completeness test can pass.",
+  "Neon's price is now in, with matching price-log rows. Three items are still open: the `modelContract.ts` rule, checking the Gemini part of `effortFor`, and checking the remaining registries. Nothing has been run. One change this turn widened a shared price type and may break type-checking (see \"Risks\").\n\n## What changed this turn\n\n**1. `src/data/priceChangeLog.ts`** \u2014 added two Neon rows after the Hydrogen rows:\n- input: from `null` to `3`, dated 2026-12-02, source `https://vercel.com/ai-gateway/models/google/gemini-4-neon`, table `geminiPricing.ts GEMINI_TEXT_PRICING`\n- output: from `null` to `15`, same source, date and table\n\nThere is no cached-input row because that price was not found. A comment in the file says so.\n\n**2. `src/data/geminiPricing.ts`**\n- **Type change:** `cache` and `storagePerMTokHour` are now optional. A missing value means \"not published, Unknown\". This is how Neon's unknown cached-input price is recorded without making up a number.\n- **New field:** an optional `source?: string`, for a row whose prices come from somewhere other than Google's pricing page.\n- **New Neon row:** id `gemini-4-neon`, label `Gemini 4 Neon`, active, `verifiedOn: '2026-12-02'`, source the Vercel page, one period with `{input: 3, output: 15}`.\n- **Left out on purpose:** `cacheMode`, `grounding` and `longContext`, because the attachment doesn't give them. Grounded estimates for Neon therefore stay Unknown, the same rule already used for Carbon and Hydrogen.\n\n## Where the price facts went\n| Fact (source, date) | Where it is recorded |\n|---|---|\n| input $3 per 1M tokens (Vercel AI Gateway, 2026-12-02) | Neon price row; price-log input row |\n| output $15 per 1M tokens (same) | Neon price row; price-log output row |\n| cached-input price not found | left out of the price row; no log row; listed in the contract's `unknowns` (done last turn) |\n| tool and grounding prices not found | no `grounding` block |\n\n## Risks for the Lead\n- **Type-checking may fail.** Code elsewhere may read `.cache` or `.storagePerMTokHour` from Gemini price rows and expect a number. `pricingRegistry.ts` is the most likely place: it has `datedPrices` with a required `cachedInput: number`. I haven't read how it fills that. If type-checking fails, the fix there is `cachedInput?: number`, or skipping rows that have no cache price.\n- **Cached tokens are charged at the full input rate.** `exactTextPrice` returns `cachedInput: g.cache`, which is undefined for Neon. When that happens, `exactCostUsd` charges cached tokens at the input rate ($3). That over-estimates rather than under-estimates, and borrows no neighbour's price. If cached tokens should show as Unknown instead, the cost code has to change.\n- **The note may name the wrong source.** `exactTextPrice` builds its Gemini note without the new `source` field. `pricingProvenance.ts` may also still credit Neon's price to Google's pricing page (`GEMINI_PRICING_SOURCE`). Neither should do that; it needs checking.\n\nREMAINING: (1) Read `src/utils/pricingRegistry.ts` and `src/utils/pricingProvenance.ts`: fix any type errors from the optional `cache`/`storagePerMTokHour`, and make Neon's price show the Vercel source and 2026-12-02 date, not Google's pricing page. Also consider adding the `source` field to the Gemini note in `exactTextPrice` (`exactPricing.ts` around line 177). (2) Read `src/utils/modelContract.ts` and add a real Neon rule (65,536 output limit, sources with dates). (3) Check that the Gemini part of `effortFor` in `modelCapabilities.ts` gives Neon a documented result (levels low/medium/high/xhigh, default high), not a pass-through default. (4) Check `exactModelContracts.ts`, `modelDiscovery.ts`, `modelProfile.ts` and `geminiProfiles.ts`, and add Neon wherever Carbon or Hydrogen are named. A profile entry with `functionCalling: true` may be needed so the contract and profile agree. (5) Other tasks still have to add Neon to the lifecycle registry and hub roster, and add the request-shape test plus its `REQUEST_SHAPE_TESTS` entry, before the completeness test can pass.",
+  "Let me read modelContract.ts outputCapFor region.Let me read the gemini branch of effortFor.I've added Neon-specific rules to `modelContract.ts` (output limit) and `modelCapabilities.ts` (effort). Neon is still not fully wired in, and nothing has been run, so type-checking and the completeness test are unproven.\n\n## What changed this turn\n\n**`src/utils/modelContract.ts`**\n- Imported `GEMINI_NEON` from `../data/geminiArgonContract`.\n- `outputCapFor` now has a Neon rule ahead of the general Gemini one. When the provider is `gemini` and the id is `gemini-4-neon`, the output limit comes from Neon's own contract (65,536, `GEMINI_NEON.synchronousOutput`). The comment cites Google's guide dated 2026-12-03.\n- I did **not** add Neon to the `reasoningWithinCap` pattern on line 42, which marks a model's output limit as documented to also cover thinking tokens. The attachment doesn't say this for Neon, so it stays unverified.\n\n**`src/utils/modelCapabilities.ts`**\n- Gemini's effort was already Neon-specific through its thinking-table row (marked documented). I added an explicit Neon rule before the table lookup, so the policy reads from Neon's own contract:\n  - levels low, medium, high, xhigh (shown in the app as \"extra\")\n  - default high, and the provider's own default is also high\n  - marked documented, with a reason citing Google's guide, 3 Dec 2026\n  - no \"off\" option, because thinking is always on\n\n## Where each fact is recorded (all three turns)\n\n| Fact (source, date) | Where it is recorded |\n|---|---|\n| id `gemini-4-neon` (listed by Google, 3 Dec) | `GEMINI_NEON.id`; `gemini.ts` model list; thinking table; temperature, effort and output-limit rules; price row |\n| context 1,048,576 (Google, 3 Dec) | `GEMINI_NEON.contextWindow` |\n| max output 65,536 (Google's guide, 3 Dec) | `GEMINI_NEON.synchronousOutput` \u2192 `outputCapFor` |\n| thinking always on; levels low/medium/high/xhigh; default high (Google's guide, 3 Dec) | contract fields; thinking table; explicit Neon effort rule |\n| temperature ignored in range, out-of-range rejected with a 400 (apidog, read 2 Dec) | Neon temperature rule: not supported, documented, never sent |\n| function calling and structured output (apidog, 3 Dec) | contract `supportedNeeds` and `tools` |\n| six built-in tools (Google's guide, 3 Dec) | contract `tools` and `supportedNeeds` |\n| input $3 / output $15 per 1M tokens (Vercel AI Gateway, 2026-12-02) | Neon row in `geminiPricing.ts` (with its own `source` field); two rows in `priceChangeLog.ts` |\n| cached-input price, tool prices and other things not found | left out of the price row, no log row; listed in the contract's `unknowns` |\n\n## Risks for the Lead\n- **Type-checking may fail.**\n  - In turn 2 I made `cache` and `storagePerMTokHour` optional on Gemini price rows. Any code that expects a number there will break; `pricingRegistry.ts` `datedPrices` (`cachedInput: number`) is the most likely place. I haven't read that file. `pricingProvenance.ts` `cachedFor` already han"
+ ],
+ "toolLog": {
+  "1": [
+   {
+    "name": "workspace_read",
+    "arg": "src/data/geminiArgonContract.ts"
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"gemini-4-hydrogen\""
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"gemini-4-hydrogen modelCapabilities temperatureFor effortFor GEMINI_THINKING_MATRIX\""
+   },
+   {
+    "name": "workspace_read",
+    "arg": "src/utils/modelCapabilities.ts"
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"provider === 'gemini' effortFor GEMINI_THINKING_MATRIX basis exact contract levels fallback\""
+   },
+   {
+    "name": "workspace_edit",
+    "arg": "src/data/geminiArgonContract.ts"
+   },
+   {
+    "name": "workspace_edit",
+    "arg": "src/utils/modelCapabilities.ts"
+   },
+   {
+    "name": "workspace_edit",
+    "arg": "src/utils/modelCapabilities.ts"
+   },
+   {
+    "name": "workspace_edit",
+    "arg": "src/utils/modelCapabilities.ts"
+   },
+   {
+    "name": "workspace_read",
+    "arg": "src/data/geminiPricing.ts"
+   },
+   {
+    "name": "workspace_edit",
+    "arg": "src/utils/gemini.ts"
+   },
+   {
+    "name": "workspace_read",
+    "arg": "src/utils/gemini.ts"
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"priceChangeLog gemini-4-hydrogen rate row source\""
+   },
+   {
+    "name": "workspace_edit",
+    "arg": "src/utils/gemini.ts"
+   }
+  ],
+  "2": [
+   {
+    "name": "workspace_search",
+    "arg": "\"cachedInput gemini-2.5 exactPricing\""
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"priceChangeLog gemini-4-hydrogen\""
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"gemini-4-hydrogen rateAsOf PRICE_CHANGE_LOG row vercel\""
+   },
+   {
+    "name": "workspace_edit",
+    "arg": "src/data/priceChangeLog.ts"
+   },
+   {
+    "name": "workspace_read",
+    "arg": "src/data/priceChangeLog.ts"
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"GEMINI_TEXT_PRICING gemini-4-hydrogen cachedInput verifiedOn\""
+   },
+   {
+    "name": "workspace_edit",
+    "arg": "src/data/priceChangeLog.ts"
+   },
+   {
+    "name": "workspace_read",
+    "arg": "src/utils/exactPricing.ts"
+   },
+   {
+    "name": "workspace_read",
+    "arg": "src/data/geminiPricing.ts"
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"rates.cache storagePerMTokHour g.cache\""
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"pricingRegistry GEMINI_TEXT_PRICING periods cachedInput gemini-table\""
+   },
+   {
+    "name": "workspace_edit",
+    "arg": "src/data/geminiPricing.ts"
+   },
+   {
+    "name": "workspace_edit",
+    "arg": "src/data/geminiPricing.ts"
+   },
+   {
+    "name": "workspace_edit",
+    "arg": "src/data/geminiPricing.ts"
+   }
+  ],
+  "3": [
+   {
+    "name": "workspace_search",
+    "arg": "\"modelContract gemini-4-hydrogen gemini-4-carbon\""
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"pricingRegistry cachedInput rates.cache GEMINI_TEXT_PRICING\""
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"outputCapFor gemini exact synchronousOutput modelContract.ts\""
+   },
+   {
+    "name": "workspace_read",
+    "arg": "src/utils/modelContract.ts"
+   },
+   {
+    "name": "workspace_edit",
+    "arg": "src/utils/modelContract.ts"
+   },
+   {
+    "name": "workspace_edit",
+    "arg": "src/utils/modelContract.ts"
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"export function effortFor gemini GEMINI_THINKING_MATRIX basis\""
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"provider === 'gemini' GEMINI_THINKING_MATRIX[id] effort documented levels providerDefault\""
+   },
+   {
+    "name": "workspace_read",
+    "arg": "src/utils/modelCapabilities.ts"
+   },
+   {
+    "name": "workspace_read",
+    "arg": "src/utils/modelCapabilities.ts"
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"if (provider === 'gemini') { const row = GEMINI_THINKING_MATRIX geminiEffort\""
+   },
+   {
+    "name": "workspace_read",
+    "arg": "src/utils/modelCapabilities.ts"
+   },
+   {
+    "name": "workspace_edit",
+    "arg": "src/utils/modelCapabilities.ts"
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"pricingProvenance GEMINI_PRICING_SOURCE publishedTextPrices gemini source verifiedOn\""
+   }
+  ],
+  "4": [
+   {
+    "name": "workspace_search",
+    "arg": "\"GEMINI_TEXT_PRICING cache storagePerMTokHour pricingRegistry\""
+   },
+   {
+    "name": "workspace_read",
+    "arg": "src/utils/exactPricing.ts"
+   },
+   {
+    "name": "workspace_edit",
+    "arg": "src/utils/exactPricing.ts"
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"GEMINI_TEXT_PRICING datedPrices cachedInput rates.cache sourceTable geminiPricing\""
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"storagePerMTokHour\""
+   },
+   {
+    "name": "workspace_edit",
+    "arg": "src/utils/pricingRegistry.ts"
+   },
+   {
+    "name": "workspace_edit",
+    "arg": "src/utils/pricingRegistry.ts"
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"resolveDatedPrices datedPrices cachedInput\""
+   },
+   {
+    "name": "workspace_read",
+    "arg": "src/utils/pricingRegistry.ts"
+   },
+   {
+    "name": "workspace_edit",
+    "arg": "src/utils/pricingRegistry.ts"
+   },
+   {
+    "name": "workspace_edit",
+    "arg": "src/utils/pricingRegistry.ts"
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"function resolveDatedPrices\""
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"pricingProvenance GEMINI_PRICING_SOURCE gemini source asOf verifiedOn\""
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"provider === 'gemini' sourceEndpoint checkedAt publishedTextPrices row source\""
+   }
+  ],
+  "5": [
+   {
+    "name": "workspace_search",
+    "arg": "\"GEMINI_PRICING_SOURCE\""
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"pricingProvenance.ts gemini rows verifiedOn source\""
+   },
+   {
+    "name": "workspace_read",
+    "arg": "src/utils/pricingProvenance.ts"
+   },
+   {
+    "name": "workspace_edit",
+    "arg": "src/utils/pricingProvenance.ts"
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"gemini-4-hydrogen\""
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"GEMINI_NEON\""
+   },
+   {
+    "name": "workspace_read",
+    "arg": "src/data/geminiProfiles.ts"
+   },
+   {
+    "name": "workspace_diff",
+    "arg": ""
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"exactModelContracts geminiExact GEMINI_CARBON gemini exactContractFor\""
+   },
+   {
+    "name": "workspace_read",
+    "arg": "src/utils/modelIntegration.ts"
+   },
+   {
+    "name": "workspace_read",
+    "arg": "src/utils/modelIntegration.ts"
+   },
+   {
+    "name": "read_file",
+    "arg": "wire-in-gemini-4-neon.md"
+   },
+   {
+    "name": "workspace_read",
+    "arg": "src/utils/modelContract.ts"
+   },
+   {
+    "name": "workspace_edit",
+    "arg": "src/utils/modelContract.ts"
+   }
+  ],
+  "6": [
+   {
+    "name": "workspace_search",
+    "arg": "\"export function thinkingFor gemini\""
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"pricingAuthorityFor gemini GEMINI_TEXT_PRICING\""
+   },
+   {
+    "name": "workspace_read",
+    "arg": "src/utils/modelCapabilities.ts"
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"GEMINI_NEON modelCapabilities temperature effort exact-model\""
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"modelProfile.ts gemini-4-carbon gemini-4-hydrogen profileFor gemini\""
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"gemini-4-neon lifecycle hubRoster v6886-gemini-neon\""
+   },
+   {
+    "name": "workspace_list",
+    "arg": ""
+   },
+   {
+    "name": "workspace_search",
+    "arg": "\"modelLifecycleRegistry gemini-4-hydrogen gemini-4-neon entry\""
+   }
+  ],
+  "7": [
+   {
+    "name": "workspace_search",
+    "arg": "\"'gemini-4-neon' lifecycle status active\""
+   }
+  ],
+  "8": [
+   {
+    "name": "workspace_search",
+    "arg": "\"exactGeminiTextRates .cache\""
+   }
+  ]
+ }
+}

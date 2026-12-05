@@ -49,7 +49,6 @@ interface PaneState {
   status: 'idle' | 'running' | 'done' | 'failed';
   note: string;
   startedAt: number;
-  elapsed: number;
   videoUrl?: string;
   error?: string;
   costUsd?: number;
@@ -68,7 +67,19 @@ interface Props {
   active?: boolean;
 }
 
-const blank = (): PaneState => ({ status: 'idle', note: '', startedAt: 0, elapsed: 0 });
+const blank = (): PaneState => ({ status: 'idle', note: '', startedAt: 0 });
+
+/* v6.8.8.5 session 4 (Gate G): the elapsed time ticks in its own small component. Cause: a one-second timer rewrote the whole
+   `panes` object while a job ran, so every pane, and the finished panes' videos, re-rendered each second. Now only this
+   clock re-renders; it shows the same whole seconds since the pane started. */
+function ElapsedClock({ startedAt }: { startedAt: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return <>{Math.max(0, Math.round((now - startedAt) / 1000))}</>;
+}
 
 export function CompareVideoPage({ mode, hasKey, runVideo, onGenerated, onSavePrompt, onSpend, settingsRailEl, active = true }: Props) {
   const providers = videoProvidersFor(mode, hasKey);
@@ -94,20 +105,7 @@ export function CompareVideoPage({ mode, hasKey, runVideo, onGenerated, onSavePr
   }, []);
 
   // Ticking elapsed timers — the only honest progress signal for a job whose
-  // backend reports nothing until it is finished.
-  useEffect(() => {
-    if (!running) return;
-    const t = setInterval(() => {
-      setPanes(prev => {
-        const next = { ...prev };
-        for (const k of Object.keys(next)) {
-          if (next[k].status === 'running') next[k] = { ...next[k], elapsed: Math.round((Date.now() - next[k].startedAt) / 1000) };
-        }
-        return next;
-      });
-    }, 1000);
-    return () => clearInterval(t);
-  }, [running]);
+  // backend reports nothing until it is finished. Each running pane's ElapsedClock ticks on its own.
 
   const secondsFor = useCallback((p: VideoCapability) => seconds[p.id] ?? p.durations[0] ?? 8, [seconds]);
   const est = estimateRun(providers, Object.fromEntries(providers.map(p => [p.id, secondsFor(p)])));
@@ -301,7 +299,7 @@ export function CompareVideoPage({ mode, hasKey, runVideo, onGenerated, onSavePr
                   <div style={{ textAlign: 'center' }}>
                     <div style={{ fontSize: 12, color: p.tint, fontWeight: 650 }}>{st.note || 'Rendering…'}</div>
                     <div style={{ fontSize: 11, color: 'var(--text-dimmer)', marginTop: 4 }}>
-                      {st.elapsed}s elapsed · usually about {p.typicalWaitSeconds}s
+                      <ElapsedClock startedAt={st.startedAt} />s elapsed · usually about {p.typicalWaitSeconds}s
                     </div>
                   </div>
                 ) : st.status === 'failed' ? (

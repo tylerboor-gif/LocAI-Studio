@@ -46,7 +46,10 @@ await provesAsync({claim:['hub.output.incomplete_is_not_complete'],id:'hub.outpu
  const current=getJobs().find(x=>x.id===j.id)!,t=current.tasks.find(x=>x.id==='truncated-note')!;
  assert.ok(dispatches>=1&&dispatches<=4,'bounded continuation/recovery');
  assert.notEqual(t.status,'done');assert.notEqual(t.finalOutcome,'verified');assert.notEqual(deriveJobPhase(current),'complete');
- assert.equal(latestAttempt(peekLedger(j.id)!.tasks[t.id])!.failureClass,'truncated','typed truncated outcome');
+ /* v6.8.8.5 Gate L (rule 19): a reply cut at the output limit now continues in a new turn from the text that arrived; after the task's turns it
+   stops for the owner (a typed owner-pause, the turns-per-task limit), never as done. */
+assert.equal(latestAttempt(peekLedger(j.id)!.tasks[t.id])!.failureClass,'owner-pause','typed owner stop after the continued truncations');
+assert.equal(t.holdpoint?.kind,'waiting-owner');assert.match(t.holdpoint?.reason??'',/Turns per task/);
  assert.equal(jobArtifactRecords(current).length,0,'partial output is not registered as a completed artifact');
 });
 finishEvidenceSuite('Output admission and reachable recovery preflight');

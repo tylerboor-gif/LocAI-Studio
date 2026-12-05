@@ -56,11 +56,11 @@ try {
       /* v6.8.8.4 Gate C (rule 19): the sheet opens on the CI lane ("Checked on your CI Mac", first and the default): no script switches,
          no provider retention, nothing one-way. Choosing OpenAI's Hosted Shell brings its words and its checks back. */
       assert.equal(text('[data-build-provider-line]'), "Checked on your CI Mac · gpt-6-sol writes in this job's contained copy");
-      assert.deepEqual([...host.querySelectorAll('[data-build-provider] [role="radio"]')].map(r => r.textContent), ['Checked on your CI Mac', 'OpenAI Hosted Shell', 'Claude Managed Agent']);
+      assert.deepEqual([...host.querySelectorAll('[data-build-provider] [role="radio"]')].map(r => r.textContent), ['Checked on your CI Mac', 'OpenAI Hosted Shell', 'Claude Managed Agent', 'Antigravity · preview']);
       assert.equal(host.querySelector('[data-build-provider] [role="radio"][aria-checked="true"]')?.textContent, 'Checked on your CI Mac');
       assert.match(text('[data-build-checks-line]'), /^Your sandbox CI VM checks the pushed commit with its own steps\. The draft pull request is offered only when that run is green/);
       assert.equal(host.querySelectorAll('[data-build-checks] [role="switch"]').length, 0, 'no script to choose on the CI lane');
-      assert.match(text('[data-build-spend-line]'), /^Spend limit \$2\.00, recorded on the grant, which ends after 8 hours\.$/);
+      assert.match(text('[data-build-spend-line]'), /^Spend limit \$2\.00: the job stops before passing it\. Recorded on the grant, which ends after 8 hours\.$/);
       await press(host.querySelector('[data-build-provider] [data-segment="openai-shell"]'));
       /* What Ty should see: provider, pack count and size, retention line, spend limit. */
       assert.equal(text('[data-build-provider-line]'), 'OpenAI Hosted Shell runs it · gpt-6-sol writes');
@@ -73,7 +73,7 @@ try {
       assert.match(text('[data-build-paths-line]'), /^A checkpoint may change files under: README\.md docs\/ src\/utils\/\. Dependency and build files .* are refused\.$/);
       assert.match(text('[data-build-dialogs]'), /macOS shows the publishing grant .* macOS shows the draft pull request/);
       assert.equal(host.querySelectorAll('select, input[type="checkbox"]').length, 0, 'no native dropdown and no raw checkbox');
-      assert.equal(host.querySelectorAll('[data-build-provider] [role="radio"]').length, 3, 'the CI lane and the lanes admission admits, as segments');
+      assert.equal(host.querySelectorAll('[data-build-provider] [role="radio"]').length, 4, 'the CI lane and the lanes admission admits, as segments, then Antigravity switched off');
 
       /* Approve is off until the switch is on. */
       assert.equal(approve().disabled, true); assert.equal(agree().getAttribute('aria-checked'), 'false');
@@ -158,8 +158,10 @@ try {
       assert.match(change!.textContent!, /What a checkpoint may change/);
       assert.ok([...change!.querySelectorAll('[role="switch"]')].every(sw => /^Allow changes under /.test(sw.getAttribute('aria-label') ?? '')), 'the toggles are about changing, not sending');
       assert.match(text('[data-build-dialogs]'), /When sandbox CI is green for the pushed commit/);
-      /* A lane that cannot be chosen names itself. */
-      assert.match(text('[data-build-lane-off="anthropic-managed"]'), /^Claude Managed Agent is not available: /);
+      /* A lane that cannot be chosen names itself (v6.8.8.5 Gate L L6: on its own tab's hover; a line under the choice only when the chosen lane cannot run). */
+      assert.equal(host.querySelector('[data-build-lane-off]'), null, 'the chosen CI lane works: no other lane\'s absence is written under it');
+      assert.match(host.querySelector('[data-build-provider] [data-segment="anthropic-managed"]')?.getAttribute('title') ?? '', /^Claude Managed Agent is not available: /);
+      assert.match(host.querySelector('[data-build-provider] [data-segment="gemini-antigravity"]')?.getAttribute('title') ?? '', /^Antigravity · preview is not available: Antigravity · preview can be a seat's environment but not a remote lane: it has no network allowlist LocAI sets and no binary file input\./, 'Antigravity is listed switched off, with why');
       /* Approve: off until the switch is on, then on, with the pack over the limit and no checks. */
       assert.equal(approve().disabled, true);
       await press(agree());

@@ -1,4 +1,5 @@
 import {economicSnapshot,scopedEconomicRequests,scopedEconomicKnown} from './durableBudget';
+import { DERIVED_WORDS } from './costBasis';
 import type { HubJob } from './hub';
 import type { UsageReceipt } from './requestTrace';
 import { getLedger, type LedgerRow } from './ledger';
@@ -59,7 +60,8 @@ export function historicalSpendEvidence(job: HubJob): HubSpendEvidence {
 }
 export function spendTruthLabel(truth: SpendTruth): string {
   if (truth.unresolved) return truth.knownUsd>0?`≥ ${fmtUsd(truth.knownUsd)} known`:'Unknown · total unresolved';
-  return `${fmtUsd(truth.knownUsd)}${truth.kind==='provider-actual'?' actual':truth.kind==='derived'?' settled · derived':''}`;
+  /* v6.8.8.5 session 4 (Gate P): a derived figure says how it was derived (costBasis.ts). */
+  return `${fmtUsd(truth.knownUsd)}${truth.kind==='provider-actual'?' actual':truth.kind==='derived'?` · ${DERIVED_WORDS}`:''}`;
 }
 export function attemptSpendTruth(jobId:string,attempt:import('./buildLedger').WorkerAttempt):SpendTruth {
   const rows=getLedger().filter(r=>r.jobId===jobId&&r.attemptId===attempt.id);

@@ -44,6 +44,8 @@ export interface LedgerRow {
    *  always remains its own canonical spend record. */
   operation?: string;
   parentOperation?: string;
+  /** v6.8.8.5 session 2 (Gate R, R4): the tools the turn that made this request offered the seat, by name. */
+  toolsOffered?: string[];
   operationReason?: string;
   /* ── v6.4.2 (§15) — telemetry correlation, all additive ──────────────────
      Old rows without these load unchanged. They exist so `recordLedger` can be

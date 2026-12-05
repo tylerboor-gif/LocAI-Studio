@@ -24,6 +24,7 @@ import {alibabaExactTextRate,alibabaPricingScope} from '../data/alibabaContracts
 //     Fast+long-context where not stated) is REFUSED with a reason.
 
 import { exactContractFor, type ExactModelContract } from '../data/exactModelContracts';
+import { generativeContractFor } from '../data/generativeModelContracts';
 import { exactPriceRecord, exactPriceRecords, pricingAlias, providerApiPrice } from './pricingRegistry';
 import { bindGeminiProfilePricing } from '../data/geminiProfiles';
 import {
@@ -99,7 +100,8 @@ export function exactRates(provider: string, model: string, inputTokens: number,
     const b = p.batch;
     if (b.status !== 'priced') return { ok: false, contract: c, reason: `Batch is unknown for ${c.label}: ${b.reason}` };
     const col = <K extends keyof ResolvedRates>(k: K & ('input' | 'output' | 'cachedInput' | 'cacheWrite')) =>
-      b.appliesTo.includes(k) && r[k] !== undefined ? (r[k] as number) * b.multiplier : undefined;
+      /* v6.8.8.5 session 4 (Gate P): rounded to a millionth of a dollar per MTok (Grok 4.7's 6 × 0.8 read $4.800000000000001). */
+      b.appliesTo.includes(k) && r[k] !== undefined ? Math.round((r[k] as number) * b.multiplier * 1e6) / 1e6 : undefined;
     /* v6.8.3.2 Gate B — a priced Batch row that does not cover BOTH input and output is malformed for a quote:
        return an explicit reason instead of letting a non-null assertion turn into NaN. */
     const bi = col('input'), bo = col('output');
@@ -177,7 +179,9 @@ export function exactTextPrice(provider: string, model: string, opts: { date?: s
     const note = [g.audioInput !== undefined && g.audioInput !== g.input ? `Audio input $${g.audioInput}/MTok.` : '',
       next ? `Introductory rate ${g.period}; $${next.rates.input}/$${next.rates.output} from ${next.from}.` : '',
       table.longContext ? `Above ${table.longContext.aboveInputTokens / 1000}K input: $${table.longContext.rates.input}/$${table.longContext.rates.output}.` : '',
-      table.cacheMode === 'implicit-only' ? `Paid API only; implicit-cache hits only, no explicit cache storage. Thinking tokens are included in output. Verified ${table.verifiedOn}.` : ''].filter(Boolean).join(' ') || undefined;
+      table.cacheMode === 'implicit-only' ? `Paid API only; implicit-cache hits only, no explicit cache storage. Thinking tokens are included in output. Verified ${table.verifiedOn}.` : '',
+      /* gemini-4-neon — a row priced from a non-Google page names that page and its date; an unpublished cache rate is said, not invented. */
+      table.source ? `Source ${table.source}, verified ${table.verifiedOn}.${g.cache === undefined ? ' Cached-input rate not published (Unknown).' : ''}` : ''].filter(Boolean).join(' ') || undefined;
     return { input: g.input, output: g.output, cachedInput: g.cache, audioInput: g.audioInput ?? g.input, source: 'gemini-table', note };
   }
   /* v6.7.9.1 reissue §2 — DeepSeek's provider-confirmed time-tiered table is the
@@ -223,7 +227,9 @@ export function geminiOmniPricingRow(model: string) { return GEMINI_OMNI_PRICING
 export function geminiVeoModelTier(model:string) { return VEO_MODEL_TIER[model]; }
 
 export function exactCreativePrice(provider: string, model: string): CreativePrice {
-  if (provider === 'gemini') {
+  /* v6.8.8.5 session 4 (Gate G): a model with a generative record (data/generativeModelContracts.ts) is priced from it, through
+     the registry below; Google's older image and Veo tables are read only for models without one. */
+  if (provider === 'gemini' && !generativeContractFor(provider, model)) {
     const img = GEMINI_IMAGE_PRICING.find(p => p.model === model);
     if (img) return {
       status: 'exact', unit: 'per image', points: Object.entries(img.standard.perImage).map(([label, usd]) => ({ label, usd })),
@@ -251,6 +257,8 @@ export function exactCreativePrice(provider: string, model: string): CreativePri
   if (reg) {
     if (reg.unit === 'per-image' || reg.unit === 'per-second' || reg.unit === 'per-video') return { status: 'exact', unit: reg.unit === 'per-image' ? 'per image' : reg.unit === 'per-video' ? 'per video' : 'per second of video', points: reg.points ?? [], note: [reg.note, `source: ${reg.sourceTable}`].filter(Boolean).join(' · ') };
     if (reg.unit === 'image-tokens' && reg.imageTokens) return { status: 'exact', unit: 'image tokens', points: [{ label: 'text in /MTok', usd: reg.imageTokens.textIn }, { label: 'image in /MTok', usd: reg.imageTokens.imageIn }, { label: 'image out /MTok', usd: reg.imageTokens.imageOut }], note: `billed by tokens · source: ${reg.sourceTable}` };
+    /* Gate G: a record that publishes only some token rates shows those; a missing one is not filled from another. */
+    if (reg.unit === 'image-tokens' && (reg.input !== undefined || reg.output !== undefined)) return { status: 'exact', unit: 'image tokens', points: [...(reg.input !== undefined ? [{ label: 'input /MTok', usd: reg.input }] : []), ...(reg.output !== undefined ? [{ label: 'image out /MTok', usd: reg.output }] : [])], note: [reg.note, `billed by tokens · source: ${reg.sourceTable}`].filter(Boolean).join(' · ') };
     if (reg.unit === 'video-tokens') return { status: 'exact', unit: 'video tokens', points: [{ label: 'input /MTok', usd: reg.input! }, { label: 'video out /MTok', usd: reg.output! }], note: reg.note };
     if (reg.unit === 'audio-tokens') return { status: 'exact', unit: 'audio tokens', points: [{ label: 'audio in /MTok', usd: reg.input! }, { label: 'audio out /MTok', usd: reg.output! }], note: `source: ${reg.sourceTable}` };
   }

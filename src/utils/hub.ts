@@ -1,16 +1,21 @@
-import { openHubTurn, askOwnerOffer, DEFAULT_MAX_TOOL_ROUNDS } from './hubThread';
+import { openHubTurn, askOwnerOffer } from './hubThread';
+import { noChangeTask } from './hubCiLane';
+import { earlierTaskNotes } from './hubCarry';
+import { priorRepairCostUsd } from './hubRepairLimit';
+import { jobLimits, ENGINE_ROUND_MARGIN, TurnBudget, judgeTurn, reportsRemaining, remainingItems, IDLE_TURNS_STOP, carryText, storedCarry, turnEndOf, turnEndWords, TaskTurnsSpentError, setLimit, seatBudgetText, plannerLimitsText, taskFit, taskInputChars, estimatedTaskCalls, observedWriterCalls, type TurnCarry } from './hubJobLimits';
 import { briefPromptBlock, mayAskQuestions, readLeadQuestions, recordLeadQuestions, readBriefCoverage, briefLines } from './hubBrief';
 import { leadSheet, checkWriterSheet, hostSheet, readHostAbilities, manifestTextForAbilities, usesHost } from './hubCapabilitySheet';
 import { planCheckBlockers } from './hubPlanCheck';
 import { liveAllowance, liveProofSeat } from './hubProof';
-import { reviewCriteria } from './hubReviewer';
+import { reviewCriteria, reviewerPrompt } from './hubReviewer';
 import { checkMyWorkSchema, offersSelfCheck, selfChecker } from './hubSelfCheck';
 import {beginHubStartupMetrics,hubStartupSample,finishHubStartupMetrics} from './hubStartupMetrics';
 import { spendingAuthority, fullSendState, type FullSendAuthorization } from './fullSendAuthority';
 import {taskOutputRequirement,OutputAllowanceError,type OutputRequirement} from './hubOutputRequirement';
 import {automaticRecoveryBound,boundedRecoveryDelay,waitRecoveryBackoff} from './hubRecoveryBounds';
+import { steadyInterval, steadyWait } from './steadyTimer';
 import {acquireOwnerFinalizationLease,acquireJobLease,renewJobLease,releaseJobLease,assertJobLease,setJobStoppedIntent,flushJobStopWrites,type JobLease} from './hubOwnership';
-import {validateAcceptanceCriteria,bindBlindScripts,hostScriptCriteria,verifierOrderContract,acceptanceApprovalProblems,verifyArtifactAcceptance,type AcceptanceContract,type AcceptanceResult} from './artifactAcceptance';
+import {validateAcceptanceCriteria,bindBlindScripts,hostScriptCriteria,verifierOrderContract,acceptanceApprovalProblems,verifyArtifactAcceptance,type AcceptanceContract,type AcceptanceResult,type AcceptanceCriterion} from './artifactAcceptance';
 import {productionRuntimeDeps} from './runtimeDeps';
 import {hubExecutionOutputs} from './executionExport';
 import {parseStructuredObject,isProtocolError,protocolAttemptRecord,protocolRepairPrompt,describeProtocolFailure,PROTOCOL_ATTEMPTS_KEEP,PROTOCOL_RAW_KEEP,type HubProtocolAttempt,type ProtocolStage,type ProtocolPhase} from './hubStructuredProtocol';
@@ -26,7 +31,7 @@ import { failoverReservation } from './failoverCost';
 import { budgetSnapshot, flushBudgetWrites } from './inferenceBroker';
 import {hydrateBudgets,subscribeBudgets,recoverOwnedBudgetRequests,recoverBudgetRequests,scopedEconomicRequests,scopedEconomicKnown} from './durableBudget';
 import { containedExecutionCopies,containedAcceptanceSnapshot } from './containedExecution';
-import { isCiLaneJob, ciVerifyCodeChange, ciRunLine, ciVerdict, ciCoverage, diffReviewer, writerThatRan, type CiRun } from './hubCiLane';
+import { isCiLaneJob, publishingEnded, ciVerifyCodeChange, CI_NO_CHANGE, noChangeLine, ciRunLine, ciVerdict, ciCoverage, ciFailures, ciFailureText, diffReviewer, writerThatRan, type CiRun } from './hubCiLane';
 import { isRemoteLaneJob, remoteExecutionCopies, remoteLaneProblem, isRemoteLaneEnvironment, REMOTE_LANE_ENVIRONMENTS, type RemoteLaneEnvironment, type RemoteExecutionCopies } from './remoteCodeJob';
 import { healRemoteEnroll, healRemoteStatus } from './healClient';
 import { writerMayStart } from './hubWriterLock';
@@ -86,7 +91,8 @@ import { BUILDER_TOOLS, type Speaker, type SpeakerTools } from './roundtable';
 import { toolsForRequest, WRITE_TOOLS, toolSchema } from './appTools';
 import { runClientTool } from './toolBridge';
 import { recordLedger, getLedger, projectLedgerReceipt, flushLedgerProjections } from './ledger';
-import { recordOutcome, getExecutions } from './telemetry';
+import { recordOutcome, getExecutions, recordJobLesson } from './telemetry';
+import { jobEndingOf, lessonOf, type JobEnding } from './hubLessons';
 import { logWork } from './workLog';
 import { requestAttention, clearAttention } from './attention';
 import { compactRunTier, setMemoryAuthority, promoteEntryManually, runMemoryCommand, resolveScope, USER_AUTHORITIES, type MemoryAuthority } from './memoryTool';
@@ -107,6 +113,7 @@ import {
   codeJobToolsFor, runWorkspaceToolForTask, verifyCodeChange, snapshotDiff, buildCandidateZip, newCodeChangeRecord,
   codeJobRunProblems, isCodeChangeId, PRISTINE_WORKSPACE_FINGERPRINT, type CodeJobState, type CodeChangeRecord,
 } from './hubCodeJob';
+import { jobWorkspace, type WorkspaceSeat } from './hubJobWorkspace';
 import { autoReplacement, eligibleReplacements, resumeContinuityReason } from './buildCrew';
 import { projectBuildLedgerEconomics,
   acquireLease, blockTask, checkpointTask, claimAutoFailover, completeLease, completeLeaseForReview, ensureTaskLedger,
@@ -201,6 +208,23 @@ export interface PendingMemoryApproval {
 }
 
 export interface HubTask {
+  /** v6.8.8.5 Gate A (A4): each writer turn of a code job, as it ran (hubJobWorkspace.ts WriterTurnRecord); newest last. */
+  writerTurns?: import('./hubJobWorkspace').WriterTurnRecord[];
+  /** v6.8.8.5 session 2 (Gate R, R4): each turn of any seat on this task: the tools it was offered and the tools it used. */
+  turnTools?: Array<{ at: number; roleId: string; model: string; kind: string; offered: string[]; used: string[]; ok: boolean }>;
+  /** v6.8.8.5 Gate L (L3): what this task's earlier turns kept (notes, calls, results), so a new turn continues from it. */
+  turnCarry?: import('./hubJobLimits').TurnCarry;
+  /** v6.8.8.5 Gate L: the turn this task is on (1-based), against the job's turns per task. */
+  turnsUsed?: number;
+  /** v6.8.8.5 session 4 (Gate 0.1): what the seat's latest report left for other tasks and the Lead (its FOR LATER items,
+   *  and REMAINING items that are not its own); later tasks carry them (hubCarry), and a re-split hands them to the Lead. */
+  laterNotes?: string[];
+  /** Gate 0.2: the owner accepted what is written (the stop's "Accept what is written"): the next run settles the task from
+   *  its latest report with no model turn (`acceptWritten`), and once settled it is never reopened for its REMAINING. */
+  acceptWritten?: boolean;
+  acceptedAsWritten?: boolean;
+  /** Gate 0.2: the seats this task was handed from at a stop (the owner's hand-over, or failover), oldest first. */
+  handedFrom?: string[];
   outputRequirement?:OutputRequirement;
   holdpoint?: {kind:'recovering'|'waiting-authority'|'waiting-owner'|'waiting-provider-setup'|'waiting-spend'|'paused-safely'|'blocked-product-defect';reason:string;at:number};
   executionError?: ExecutionErrorEvidence;
@@ -452,8 +476,10 @@ export function effectiveFailover(settings: Pick<JobSettings, 'buildCrew' | 'fai
 }
 
 export interface JobSettings {
-  /** v6.8.7.5 Gate 1 — tool rounds per worker turn (default 12). Set explicitly so no transport's own default decides; not an owner-facing limit. */
+  /** Retired in v6.8.8.5 Gate L: tool calls per turn are the owner's limit, in `limits` (hubJobLimits.ts). Ignored. */
   maxToolRounds?: number;
+  /** v6.8.8.5 Gate L — the owner's limits for this job (tool calls per turn, turns per task, CI wait). Read only through hubJobLimits.jobLimits. */
+  limits?: import('./hubJobLimits').JobLimitSettings;
   /** v6.8.7.5 Gate 1 — nobody is watching this job (TAI started it, or the owner chose "don't wait for me"): ask_owner gives up after `askOwnerWaitMinutes` (default 10). */
   ownerAway?: boolean;
   askOwnerWaitMinutes?: number;
@@ -587,6 +613,9 @@ export interface HubJob {
    *  estimate and limit the last planning attempt ran under (hubPlanBudget.ts). */
   planMap?: import('./hubPlanBudget').StoredPlanMap;
   planBudget?: import('./hubPlanBudget').PlanBudget;
+  /** v6.8.8.5 session 5 (X3): the estimate shown when Go was pressed (the work's known figure, and what planning had already
+   *  spent), kept so a job's Lessons Learned entry can say its spend against it. Written once at approval. */
+  goEstimate?: { at: number; workUsd: number; spentBeforeUsd: number };
   /** v6.8.7.5 Gate 7 corrective 2, item 10 — what each remote worker call carried and its estimate, recorded before it was sent. */
   remoteCalls?: import('./hubRemoteCall').RemoteCallPreview[];
   /** v6.8.7.5 Gate 7 corrective 2 — the file-tool calls of planning turns (a planning turn has no task): name, argument
@@ -728,6 +757,10 @@ export interface HubJob {
   workContext?: import('./workHandoff').WorkContextPacket;
   /** v6.6.6.9 WS-E3 — Roundtable's owner-selected outcome / evidence / dissent. */
   roundtableHandoff?: import('./handoffEnvelope').RoundtableHandoff;
+  /** v6.8.8.5 session 4 (Gate F2): this job carries an earlier repository job's change onto the target's current tip. */
+  carriedFrom?: { jobId: string; name: string; pr?: { number: number; url: string }; diffHash?: string };
+  /** Gate F2: the job that carried this job's change onto the new tip. */
+  carriedTo?: { jobId: string; name: string; at: number };
   workplanId?: string;
   /** v6.8.6.2 Gate I — one model of an owner-approved Model Integration batch. The batch wallet
    *  (`hub:integration-batch:<batchId>`, hard, total ceiling) is admitted alongside this job's own wallet,
@@ -1367,14 +1400,9 @@ export const BUILT_IN_ROLE_PRESETS: RolePreset[] = [
 ];
 
 export const BUILT_IN_JOB_PRESETS: JobPreset[] = [
-  { id: 'selfbuild-locai', name: 'Build LocAI from Plan', hint: 'Prepares a contained Self-Build crew. You still select/stage the source, attach the frozen Build Plan, approve the verification profile, review the plan, and approve the run.', crew: ['Lead', 'Engineer / Architect', 'Implementer', 'UI / UX Design', 'V&V / QA', 'Scribe'], builtIn: true,
-    sourceIntent: 'self', requirements: { requiresRepository: true, requiresBuildPlan: true, qualificationRequired: true, artifactKind: 'release-package' },
-    settings: { output: 'job', sourcePolicy: 'none', maxParallel: 2, maxRepairs: 2, ...withReviewPolicy('final-output') },
-    goal: 'Build LocAI itself from the attached external Build Plan. Use the registered LocAI (This Repo) source only as input, work exclusively in its contained staged copy, map every required plan claim to a task, run deterministic qualification, and produce the candidate package. Never modify the live repository.' },
-  { id: 'repair-ticket-backlog', name: 'Repair Ticket Backlog', hint: 'Prepares the owner-confirmed ticket bundle and bounded repair crew. You still confirm staging, approve the verification profile, review the mapped plan, and approve the run.', crew: ['Lead', 'Engineer / Architect', 'Implementer', 'V&V / QA'], builtIn: true,
-    sourceIntent: 'work-queue', requirements: { requiresRepository: true, requiresTicketBundle: true, artifactKind: 'code-change' },
-    settings: { output: 'job', sourcePolicy: 'none', maxParallel: 2, maxRepairs: 2, ...withReviewPolicy('final-output') },
-    goal: 'Repair only the owner-confirmed Work Queue ticket bundle in a contained repository copy. Map every task to its ticket IDs, run the approved targeted verification, and return each ticket to owner Review with evidence. Do not expand scope or resolve tickets on behalf of the owner.' },
+  /* v6.8.8.5 session 2 (Gate B, B4): "Build LocAI from Plan" (selfbuild-locai) and "Repair Ticket Backlog"
+     (repair-ticket-backlog) are retired onto the one path: a repository job from the one box, a ticket or New models
+     (hubCommands.start). A draft saved under either name still loads; it no longer matches a preset. */
   { id: 'debug', name: 'Debug this', hint: 'Give the crew a symptom; the Lead plans the hunt.', crew: ['Lead', 'Engineer / Architect', 'Implementer', 'V&V / QA', 'Scribe'], builtIn: true,
     goal: 'Symptom: (describe it). Reproduce from the code, isolate the mechanism, propose the smallest root-cause fix as a patch, have V&V write the failing-then-passing smoke test, and have the Scribe write the changelog entry.' },
   { id: 'buildplan', name: 'Build plan', hint: 'From a roadmap or audit to a gated plan for the next version.', crew: ['Lead', 'Engineer / Architect', 'UI / UX Design', 'V&V / QA', 'Scribe'], builtIn: true,
@@ -1593,6 +1621,25 @@ const sortedJson = (v: unknown) => JSON.stringify(v ?? null, (_k, x) => x && typ
 function sameAfterLoad(raw: HubJob, j: HubJob): boolean {
   return raw.status === j.status && !!raw.estimate && Array.isArray(raw.tasks) && raw.tasks.length === j.tasks.length && raw.tasks.every((t, i) => t === j.tasks[i]) && sortedJson(raw.settings) === sortedJson(j.settings);
 }
+/**
+ * v6.8.8.5 session 3 (Gate 0.1) — a task whose seat's last report ends with a "REMAINING:" line is not finished. Before
+ * this build such a turn was judged done when the seat stopped one call short of its budget, as it is told to
+ * (job_mx7mlc44_6mv6: two writer tasks "done" with five and six items remaining, and the unfinished change pushed). A job
+ * saved in that state, approved and not finished, has those tasks reopened as the rule reads them: held, with the report
+ * as the notes the next turn continues from, and no output to replay (so the unfinished change is not checked again as if
+ * it were done). Nothing runs until the owner presses Continue.
+ */
+export function reopenReportedRemaining(job: Pick<HubJob, 'status' | 'consentAt' | 'finalReview'>, tasks: HubTask[]): HubTask[] {
+  if (!job.consentAt || job.status === 'done' || job.finalReview) return tasks;
+  return tasks.map(t => {
+    if ((t.status !== 'done' && t.status !== 'todo') || t.turnCarry || t.acceptedAsWritten || !t.roleId || !reportsRemaining(String(t.result ?? ''))) return t;
+    return {
+      ...t, status: 'todo' as const, activity: undefined, outputCheckpoint: undefined,
+      turnCarry: { turns: Math.max(1, t.turnsUsed ?? 1), why: 'remaining' as const, notes: [String(t.result).trim()], calls: [], results: '' },
+      holdpoint: { kind: 'paused-safely' as const, reason: 'Its last report ended with REMAINING: the task is not finished; it continues from that report', at: Date.now() },
+    };
+  });
+}
 /** Test hook: drop the in-memory projection so the next ensureJobsLoaded() rehydrates from durable storage (an app reload). */
 export function __reloadJobsForTests(): Promise<void> { loaded = false; loading = null as never; jobs = []; resetJobStoreForTests(); return ensureJobsLoaded(); }
 export function ensureJobsLoaded(): Promise<void> {
@@ -1624,7 +1671,9 @@ export function ensureJobsLoaded(): Promise<void> {
         },
         estimate: j.estimate ?? { plan: 0, job: 0 },
         status: j.status === 'running' || j.status === 'planning' ? 'stopped' : j.status,
-        tasks: (j.tasks ?? []).map(t => t.status === 'doing' ? { ...t, status: 'todo' } : t),
+        /* v6.8.8.5 session 3 (Gate 0.3): a task that was running when the page closed is held with the reason, so the job
+           offers Continue in words (hubStops) instead of nothing, or "Plan". */
+        tasks: reopenReportedRemaining(j, (j.tasks ?? []).map(t => t.status === 'doing' ? { ...t, status: 'todo', activity: undefined, ...(j.consentAt && !t.holdpoint ? { holdpoint: { kind: 'paused-safely' as const, reason: 'LocAI was closed or reloaded while this task ran', at: Date.now() } } : {}) } : t)),
       }));
       rememberLoaded(jobs, i => sameAfterLoad(raw[i], jobs[i]));
       noteHubLoad({ format: stored.format, jobs: jobs.length, chars: stored.chars, readMs: stored.readMs, decodeMs: stored.parseMs + performance.now() - d0 });
@@ -1675,6 +1724,7 @@ let historyRefusals = 0;
 export function historyRefusalCount(): number { return historyRefusals; }
 
 export function patchJob(id: string, patch: Partial<HubJob> | ((j: HubJob) => Partial<HubJob>)): void {
+  let ended: { job: HubJob; ending: JobEnding } | null = null;
   setJobs(prev => prev.map(j => {
     if (j.id !== id) return j;
     let next = typeof patch === 'function' ? patch(j) : patch;
@@ -1687,8 +1737,14 @@ export function patchJob(id: string, patch: Partial<HubJob> | ((j: HubJob) => Pa
         if (!Object.keys(next).length) return j;
       }
     }
-    return { ...j, ...next, updatedAt: Date.now() };
+    const after = { ...j, ...next, updatedAt: Date.now() };
+    const ending = jobEndingOf(j, after);
+    if (ending) ended = { job: after, ending };
+    return after;
   }));
+  /* v6.8.8.5 session 5 (X3): a job that just ended gets its Lessons Learned entry, from its own record, with no model call. */
+  const e = ended as { job: HubJob; ending: JobEnding } | null;
+  if (e) { try { recordJobLesson(lessonOf(e.job, e.ending)); } catch (err) { console.warn('[hub] lesson not written', err); } }
 }
 export function useJobs(): [HubJob[], boolean] {
   const list = useSyncExternalStore(subscribeJobs, getJobs, getJobs);
@@ -1751,13 +1807,11 @@ export function workerReadableNames(jobId: string, taskId: string): string[] {
   return names;
 }
 
-function filesIndex(job: HubJob, project: ChatProject | null, extra: string[] = []): string {
-  const files = scopedFiles(job, project, extra);
-  if (!files.length) return job.settings.output === 'repo'
-    ? 'No project files are in scope. Use repo_list / repo_search / repo_read for the repository.'
-    : 'No project files are in scope for this job. Say so rather than guessing at file contents — '
-      + 'the user chooses which files a crew may see, in the job settings.';
-  return 'Project files (read with read_file by exact name):\n' + files.map(f => `- ${f.name} (${f.bytes.toLocaleString()} chars)`).join('\n');
+/** The files line of a seat's system text. v6.8.8.5 Gate A (A1): made by jobWorkspace (hubJobWorkspace.ts), the one
+ *  description of what a job's files are; a contained code job's files are its fixed copy, never "no files in scope".
+ *  `seat` null: the Lead's planning turn. */
+function filesIndex(job: HubJob, project: ChatProject | null, seat: WorkspaceSeat, extra: string[] = []): string {
+  return jobWorkspace(job, seat, scopedFiles(job, project, extra)).line;
 }
 function rosterText(job: HubJob): string {
   /* §4.2 (recovery) — the roster carries CAPABILITY TRUTH, not just names. The
@@ -1767,7 +1821,7 @@ function rosterText(job: HubJob): string {
      roster and the preflight cannot disagree. */
   return job.roles.map(r => {
     const audio = r.resource === 'ollama' ? '' : ` · ${rosterCapabilityNote({ provider: r.provider, model: r.model })}`;
-    return `- ${r.name} [${r.id}] — ${r.resource === 'ollama' ? 'retired local seat' : SPEAKER_LABEL[r.provider]} ${r.model}${r.canWrite ? ', may write' : ', read-only'}${r.ceilingUsd ? `, ceiling $${r.ceilingUsd.toFixed(2)}` : ''}${audio}: ${r.brief}`;
+    return `- ${r.name} [${r.id}] — ${r.resource === 'ollama' ? 'retired local seat' : SPEAKER_LABEL[r.provider]} ${r.model}${r.canWrite ? ', may write' : ', read-only'}${r.ceilingUsd ? `, ceiling $${r.ceilingUsd.toFixed(2)}` : ''}${audio}${r.brief?.trim() ? `: ${r.brief}` : ''}`;   // v6.8.8.5 A1: no dangling ": " for a seat with no brief
   }).join('\n');
 }
 
@@ -1815,7 +1869,7 @@ export function planRange(job: HubJob): { low: number; high: number } {
      the price of that exact request (planRequestFor) with the output cap it is sent with, plus the verifier call. This
      is the figure planJob checks before sending; there is no second estimator on this path. */
   if (job.codeJob?.staged) return repoPlanFigure(job, lead);
-  const chars = 1200 + job.goal.length + rosterText(job).length + filesIndex(job, projectFor(job)).length;
+  const chars = 1200 + job.goal.length + rosterText(job).length + filesIndex(job, projectFor(job), null).length;
   const think = reasoningFactor(lead.provider, lead.model);
   const low = estimateTurn(lead.provider, lead.model, chars, Math.round(1200 * think));
   // If it reads the files it was shown the index of, that is more rounds and a
@@ -1900,23 +1954,34 @@ export function jobEstimateDetail(job: HubJob): JobEstimateDetail {
   const incompleteTasks: JobEstimateDetail['incompleteTasks'] = [];
   const unknownRateTasks: JobEstimateDetail['unknownRateTasks'] = [];
   let knownUsd = 0, empiricalTasks = 0;
+  /* v6.8.8.5 session 5: a writing task's calls on the observed basis (hubJobLimits estimatedTaskCalls), read once per estimate. */
+  let writerHistory: { calls: number; samples: number } | null | undefined;
   for (const t of job.tasks) {
     const role = resolveExecutionSeat(job,t);
     if (!role?.model || role.resource === 'ollama') continue;
     const named = files.filter(f => t.detail.includes(f.name) || t.title.includes(f.name));
     const fileChars = Math.min(40_000, named.length ? named.reduce((s, f) => s + f.bytes, 0) : Math.max(0, ...files.map(f => f.bytes)));
+    const promptChars = 1500 + job.goal.length + t.detail.length + t.dependsOn.length * 3000;
+    /* v6.8.8.5 Gate L (L3) — a repository job's task reads the copy with tool calls, and every round re-sends the turn so
+       far: the estimate counts the calls the task needs and the transcript re-sent on each, turn by turn (hubJobLimits). */
+    const toolTurns = job.codeJob ? taskInputChars({ promptChars: promptChars + 6_000, calls: estimatedTaskCalls(t, role.canWrite, true, jobLimits(job).toolCallsPerTurn, writerHistory ??= observedWriterCalls(jobs.filter(j => j.id !== job.id))), perTurn: jobLimits(job).toolCallsPerTurn }) : undefined;
     const e = estimateTaskTyped({
       provider: role.provider, model: role.model,
-      promptChars: 1500 + job.goal.length + t.detail.length + t.dependsOn.length * 3000,
+      promptChars,
       fileChars, rounds: role.canWrite ? 3 : 2, thinkFactor: reasoningFactor(role.provider, role.model),
+      ...(toolTurns ? { inputChars: toolTurns.inputChars, freshInputChars: toolTurns.freshChars, requests: toolTurns.requests, turns: toolTurns.turns } : {}),
       audioInputSeconds: t.requiresAudio && job.settings.audioSource ? Math.max(0, job.settings.audioSource.endSeconds - job.settings.audioSource.startSeconds) : undefined,
       empirical: observedTaskCostRange(role.provider, role.model, {taskClass:role.kind,operation:isRepairHelper(t)?'artifact-repair':'worker'}),
     });
+    /* v6.8.8.5 session 2 (Gate R, R2): a repair still to run is estimated from what this job's earlier repairs cost (its brief
+       carries the diff, which the general estimate counted as files to read: $4.03 became $12.18 on Ty's Mac). */
+    const prior = isRepairHelper(t) && t.status === 'todo' ? priorRepairCostUsd(job.tasks) : undefined;
+    const eFinal: typeof e = prior != null && (e.kind === 'exact-estimate' || e.kind === 'partial-estimate') ? { kind: 'exact-estimate', estimatedUsd: prior, rate: e.rate, usage: e.usage, provenance: [...e.provenance, "the mean cost of this job's earlier repairs"] } : e;
     if(taskNeedsExecution(job,t)) incompleteTasks.push({taskId:t.id,title:t.title,components:['execution runtime / hosted tools (provider limits are best effort)']});
     else if(Object.entries(role.tools ?? {}).some(([id,enabled])=>enabled===true && id!=='memory')) incompleteTasks.push({taskId:t.id,title:t.title,components:['hosted tool usage']});
-    byTask[t.id] = e;
-    if (e.kind === 'exact-estimate') { knownUsd += e.estimatedUsd; if (e.empirical) empiricalTasks++; }
-    else if (e.kind === 'partial-estimate') { knownUsd += e.knownUsd; incompleteTasks.push({ taskId: t.id, title: t.title, components: e.unknownComponents }); }
+    byTask[t.id] = eFinal;
+    if (eFinal.kind === 'exact-estimate') { knownUsd += eFinal.estimatedUsd; if (eFinal.empirical) empiricalTasks++; }
+    else if (eFinal.kind === 'partial-estimate') { knownUsd += eFinal.knownUsd; incompleteTasks.push({ taskId: t.id, title: t.title, components: eFinal.unknownComponents }); }
     else unknownRateTasks.push({ taskId: t.id, title: t.title, model: role.model });
   }
   const lead = job.roles.find(r => r.kind === 'lead');
@@ -1975,7 +2040,32 @@ export interface HubEngineDeps {
 
 /* v6.6.1 — a controller knows WHAT it controls. Planning is not execution:
    the stage strip used to jump to Run while the Lead was still planning. */
-interface JobController { ctrl: AbortController; kind: 'planning' | 'execution';lease:JobLease;heartbeat:ReturnType<typeof setInterval> }
+interface JobController { ctrl: AbortController; kind: 'planning' | 'execution';lease:JobLease;heartbeat:()=>void }
+/* v6.8.8.5 session 3 (Gate 0.2) — an abort records who asked for it. Before, every abort of a run was logged "stopped by owner",
+   including the run that aborted itself when its lease heartbeat came late in a hidden page (job_mx7mlc44_6mv6). */
+export const OWNER_STOP_REASON = 'stopped by owner';
+const abortBecause = (why: string) => new DOMException(why, 'AbortError');
+/** Why a run's signal was aborted, in words. */
+export function abortWhy(signal: AbortSignal): string {
+  const r = signal.reason as unknown;
+  if (typeof r === 'string' && r.trim()) return r;
+  const m = (r as { message?: string } | undefined)?.message;
+  return m && !/without reason|operation was aborted/i.test(m) ? m : 'stopped (no reason was recorded)';
+}
+/** The lease heartbeat's answer to a refused renewal: the owner's Stop, another scheduler, or (after three in a row) a store
+ *  that cannot be written. A late renewal is not refused (hubOwnership), so lateness alone never ends a run. */
+function heartbeatFor(lease: JobLease, ctrl: AbortController): () => void {
+  let faults = 0;
+  return steadyInterval(() => {
+    if (ctrl.signal.aborted) return;
+    void renewJobLease(lease).then(() => { faults = 0; }, (error: unknown) => {
+      const msg = error instanceof Error ? error.message : String(error);
+      if (/Stopped by the owner/i.test(msg)) ctrl.abort(abortBecause(OWNER_STOP_REASON));
+      else if (/Stale Hub execution owner/i.test(msg)) ctrl.abort(abortBecause(`lost ownership of the job: ${msg.replace(/^Stale Hub execution owner:?\s*/i, '')}`));
+      else if (++faults >= 3) ctrl.abort(abortBecause(`its ownership could not be renewed three times in a row (${msg.slice(0, 160)})`));
+    });
+  }, 8000);
+}
 const acceptanceEngines=new Map<string,HubEngineDeps>();
 const controllers = new Map<string, JobController>();
 export type ActiveAttemptState = 'queued' | 'dispatching' | 'running';
@@ -2000,8 +2090,19 @@ export interface ActiveAttempt {
   kind?: 'task' | 'closing-review' | 'planning';
 }
 export type JobActivityState = 'idle' | 'queued' | 'dispatching' | 'running' | 'parallel';
+/** v6.8.8.5 session 3 (Gate 0.4): a job waiting on Ty's CI Mac for a pushed commit. No model is working and nothing is spent. */
+export interface CiWaitState { jobId: string; taskId: string; sha: string; since: number; until: number; runId?: number; url?: string; runState?: CiRun['state'] }
+const ciWaits = new Map<string, CiWaitState>();
+export function ciWaitOf(jobId: string): CiWaitState | null { return ciWaits.get(jobId) ?? null; }
+/** The CI wait in words, for the header, the crew line and the reply box. */
+export function ciWaitLine(w: CiWaitState): string {
+  const run = w.runId ? `run ${w.runId}${w.runState === 'running' ? ', running' : ''}` : 'its run has not started yet';
+  return `Waiting on your CI Mac for commit ${w.sha.slice(0, 7)} (${run}). No model is working and nothing is being spent.`;
+}
 export interface JobActivity {
   state: JobActivityState;
+  /** Gate 0.4: the job is waiting on the CI Mac (not a model request). */
+  ciWait?: CiWaitState | null;
   /** dispatching + running: a provider request is in flight or about to be. */
   live: ActiveAttempt[];
   running: ActiveAttempt[];
@@ -2060,7 +2161,7 @@ export function jobActivity(jobId: string): JobActivity {
   const queued = mine.filter(a => a.state === 'queued');
   const state: JobActivityState = live.length > 1 ? 'parallel'
     : running.length ? 'running' : live.length ? 'dispatching' : queued.length ? 'queued' : 'idle';
-  const activity: JobActivity = { state, live, running, queued, headline: mine[0] ?? null };
+  const activity: JobActivity = { state, live, running, queued, headline: mine[0] ?? null, ciWait: ciWaits.get(jobId) ?? null };
   activityMemo.set(jobId, { version: activeAttemptVersion, activity });
   return activity;
 }
@@ -2106,19 +2207,20 @@ async function claimController(id:string,kind:JobController['kind']):Promise<Job
     if(job)await recoverBatchWalletHolds(job,lease);
   }catch(error){await releaseJobLease(lease);throw error;}
   const ctrl=new AbortController();
-  const heartbeat=setInterval(()=>{void renewJobLease(lease).catch(()=>ctrl.abort('Stale execution owner'));},8000);
+  const heartbeat=heartbeatFor(lease,ctrl);
   const entry={ctrl,kind,lease,heartbeat};controllers.set(id,entry);return entry;
 }
 function releaseController(id:string,entry:JobController):void{
-  clearInterval(entry.heartbeat);void releaseJobLease(entry.lease).catch(error=>console.warn('[hub] ownership release failed',error));
+  entry.heartbeat();void releaseJobLease(entry.lease).catch(error=>console.warn('[hub] ownership release failed',error));
   if(controllers.get(id)===entry)controllers.delete(id);
 }
 export function stopJob(id: string): void {
   const entry = controllers.get(id);
-  entry?.ctrl.abort();
+  if (!entry && planRequests.delete(id)) { logJob(id, { kind: 'stop', text: 'Planning cancelled by you before the Lead started. Nothing was spent.' }); return; }
+  entry?.ctrl.abort(abortBecause(OWNER_STOP_REASON));
   // Keep durable ownership until the old worker unwinds; Stop cannot open a
   // second scheduler while late file/response callbacks are still arriving.
-  if(entry)clearInterval(entry.heartbeat);
+  if(entry)entry.heartbeat();
   clearActiveAttempt(id);
   if (entry?.kind === 'planning') {
     logJob(id, { kind: 'stop', text: 'Planning cancelled by you. Tokens already spent are spent.' });
@@ -2131,7 +2233,13 @@ export function stopJob(id: string): void {
 /** True only while APPROVED WORKER EXECUTION is in flight. */
 export function isJobRunning(id: string): boolean { return controllers.get(id)?.kind === 'execution'; }
 /** True while the Lead is planning. */
-export function isJobPlanning(id: string): boolean { return controllers.get(id)?.kind === 'planning'; }
+export function isJobPlanning(id: string): boolean { return controllers.get(id)?.kind === 'planning' || planRequests.has(id); }
+/* v6.8.8.5 Gate L (L4) — planning is under way from the press, not from the moment the Lead's turn opens: a repository job
+   stages its copy and reads its map first. Without this the board showed the old "Plan · $x" button in between. */
+const planRequests = new Set<string>();
+export function requestPlanning(id: string): void { planRequests.add(id); patchJob(id, j => ({ name: j.name })); }
+/** The press's planning will not happen (staging or the base check refused, and said why). */
+export function dropPlanRequest(id: string): void { if (planRequests.delete(id)) patchJob(id, j => ({ name: j.name })); }
 /** Any provider activity (planning or execution). */
 export function isJobBusy(id: string): boolean { return controllers.has(id); }
 
@@ -2225,14 +2333,24 @@ export function acceptTask(jobId: string, taskId: string): boolean {
 
 /** Can the approved plan continue right now without a new consent? */
 export function canContinueJob(jobId: string): boolean {
+  return continueProblem(jobId) === null;
+}
+/** v6.8.8.5 session 2 (Gate R, R2): why a job cannot continue, in words, or null when it can. One decision: canContinueJob
+ *  reads it, and a command that queued work says it instead of reporting success for work that will not run. */
+export function continueProblem(jobId: string): string | null {
   const job = jobs.find(j => j.id === jobId);
-  if (!job || !job.consentAt || job.planStale || isJobBusy(jobId)) return false;
-  if (job.approvedPlanFingerprint && planFingerprint(job) !== job.approvedPlanFingerprint) return false;
-  if(executionAuthorityProblem(job))return false;
-  if (job.tasks.some(t => t.status === 'todo')) return true;
+  if (!job) return 'The job is gone.';
+  /* Gate R (R5): a job that can no longer push says so first; approving it again would not let it push. */
+  const ended = publishingEnded(job); if (ended) return ended;
+  if (!job.consentAt) return 'The plan is not approved. Approve it to continue.';
+  if (job.planStale) return 'The plan changed after approval. Review and approve it to continue.';
+  if (isJobBusy(jobId)) return 'The job is already working.';
+  if (job.approvedPlanFingerprint && planFingerprint(job) !== job.approvedPlanFingerprint) return 'The plan or its settings changed after approval. Review and approve it to continue.';
+  const authority = executionAuthorityProblem(job); if (authority) return authority;
+  if (job.tasks.some(t => t.status === 'todo')) return null;
   /* v6.6.2 — accepting the LAST worker leaves nothing To do, but the approved
      workflow still owes its closing review and final settlement. */
-  return job.tasks.length > 0 && job.tasks.every(t => t.status === 'done') && job.status !== 'done' && !job.finalReview;
+  return job.tasks.length > 0 && job.tasks.every(t => t.status === 'done') && job.status !== 'done' && !job.finalReview ? null : 'Nothing is waiting to run.';
 }
 
 export function jobHasExecuted(job: HubJob): boolean {
@@ -2464,6 +2582,11 @@ export function planApprovalBlockers(job: HubJob): PlanApprovalBlocker[] {
   }
   /* v6.8.7.5 Gate 4 — the plan check's own lines (brief coverage, files written at the same time). */
   blockers.push(...planCheckBlockers(job));
+  /* v6.8.8.5 Gate L (L2) — a task that cannot fit the job's limits is caught before approval, with the reason. */
+  for (const task of job.tasks.filter(t => t.status !== 'done')) {
+    const fit = taskFit(job, task, !!job.roles.find(r => r.id === task.roleId)?.canWrite);
+    if (!fit.fits) blockers.push({ id: `limits:${task.id}`, kind: 'plan-check', message: fit.reason!, taskId: task.id, roleId: task.roleId, resolver: 'plan-check', resolverLabel: 'Split the task, or raise Turns per task', ownerResolvable: true });
+  }
   return blockers;
 }
 
@@ -2653,7 +2776,7 @@ export function reopenStoppedJob(jobId: string): { ok: boolean; reason?: string 
 
 /** These owner actions approve only their spend dimension. Do not snapshot
  * current tools/network here: that would bless unrelated unapproved edits. */
-function approvedSpendChange(job:HubJob,change:{allowUnknownSpend?:boolean;jobCeilingUsd?:number}):HubJob['authorityEnvelope'] {
+function approvedSpendChange(job:HubJob,change:{allowUnknownSpend?:boolean;jobCeilingUsd?:number;spendPosture?:JobSettings['spendPosture']}):HubJob['authorityEnvelope'] {
  const envelope=job.authorityEnvelope;if(!envelope)return undefined;
  let fingerprint=envelope.executionFingerprint;
  if(fingerprint){try{const recorded=JSON.parse(fingerprint);if(!recorded||typeof recorded!=='object'||Array.isArray(recorded))return envelope;fingerprint=JSON.stringify({...recorded,...change});}catch{return envelope;}}
@@ -2689,6 +2812,106 @@ export function updateJobUnknownSpend(jobId:string,allow:boolean):boolean {
  return true;
 }
 
+/** v6.8.8.5 Gate L (L5) — a repository job whose writer made no change closes as "nothing to change": no model call, no
+ *  push, nothing spent. The writer's last message stays on the record; the tasks after it did not run and are marked so. */
+export function closeAsNothingToChange(jobId: string): { ok: boolean; reason?: string } {
+  const job = jobs.find(j => j.id === jobId);
+  if (!job) return { ok: false, reason: 'That job no longer exists.' };
+  const t = noChangeTask(job);
+  if (!t) return { ok: false, reason: 'Only a job whose writer made no change can be closed as nothing to change.' };
+  if (isJobBusy(jobId)) return { ok: false, reason: 'The job is still working.' };
+  const at = Date.now();
+  patchJob(jobId, j => ({
+    tasks: j.tasks.map(x => x.id === t.id ? { ...x, status: 'done', finalOutcome: 'abandoned', activity: undefined, note: 'Closed by you: nothing to change.', finishedAt: at }
+      : x.status === 'todo' || x.status === 'review' ? { ...x, status: 'done', finalOutcome: 'abandoned', activity: undefined, note: 'Not run: the job closed with nothing to change.', finishedAt: at } : x),
+    status: 'done', finishedAt: at, finalReview: undefined, summary: j.summary ?? 'Nothing to change: the writer read the code and made no change. Nothing was pushed.',
+  }));
+  emitHubEvent(jobId, 'scheduler.complete', { reason: 'closed by the owner: nothing to change' });
+  logJob(jobId, { kind: 'info', text: 'Closed as nothing to change. No model was called and nothing was pushed; the writer\'s last message stays on the record.' });
+  settleTaskAttention();
+  return { ok: true };
+}
+
+/** v6.8.8.5 Gate L (L2) — change one of the owner's limits (hubJobLimits), the one way the sheet and Settings do it.
+ *  Like the spend ceiling, a limit change keeps the approved plan: it bounds the run, it does not change the work. */
+export function updateJobLimit(jobId: string, key: import('./hubJobLimits').OwnerLimitKey, value: number): { ok: boolean; error?: string } {
+  const job = jobs.find(j => j.id === jobId);
+  if (!job) return { ok: false, error: 'Job not found.' };
+  let patch: Partial<JobSettings>;
+  try { patch = setLimit(job.settings, key, value); } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+  if (key === 'jobCeilingUsd') { const r = updateJobSpendCeiling(jobId, value); if (!r.ok) return { ok: false, error: r.error }; }
+  /* The sheet's limit is a hard stop (setLimit writes the posture with it); the approval's record moves with the owner's own
+     change, as it does for the amount, so a raise in place does not read as changed authority. */
+  /* v6.8.8.5 session 2 (Gate R, R2): the repair limit is in the approved plan's fingerprint. Cause (Ty's Mac, 12-02,
+     job_mx6nj1lw_072l): raising Repairs from 2 to 3 after Go moved the fingerprint, so the job read as unapproved,
+     canContinueJob was false and the repair "Repair again" queued never ran. An owner's own change of a limit moves the
+     approval with it, as a wallet's does; any other change still reads as drift. */
+  patchJob(jobId, j => {
+    const settings = { ...j.settings, ...patch };
+    const rebased = j.approvedPlanFingerprint && j.approvedPlanFingerprint === planFingerprint(j) ? { approvedPlanFingerprint: planFingerprint({ ...j, settings }) } : {};
+    return { settings, ...rebased, ...('spendPosture' in patch ? { authorityEnvelope: approvedSpendChange(j, { spendPosture: patch.spendPosture }) } : {}) };
+  });
+  /* A seat's wallet is the owner's limit too. The spend limit set before Go carries every wallet with it (a wallet below the
+     job's own limit would stop the job early, unseen); after Go a wallet only rises with it. Bound into the approval as the
+     spend ceiling is (approvedSeatChange), so a change in place does not read as drift. */
+  if (key === 'seatUsd' || key === 'jobCeilingUsd') { carrySeatWallets(jobId, value, key === 'seatUsd' || !job.consentAt); clearSpendBlocks(jobId); }
+  refreshEstimate(jobId);
+  return { ok: true };
+}
+
+/** v6.8.8.5 Gate L — the approval's record of the crew's wallets, moved with an owner's change in place (as approvedSpendChange does for the job's). */
+function approvedSeatChange(job: HubJob): HubJob['authorityEnvelope'] {
+  const envelope = job.authorityEnvelope; if (!envelope) return undefined;
+  const wallet = new Map(job.roles.map(r => [r.id, r.ceilingUsd]));
+  let fingerprint = envelope.executionFingerprint;
+  if (fingerprint) { try { const rec = JSON.parse(fingerprint); if (rec && Array.isArray(rec.crew)) fingerprint = JSON.stringify({ ...rec, crew: rec.crew.map((c: { id: string; ceilingUsd?: number }) => wallet.has(c.id) ? { ...c, ceilingUsd: wallet.get(c.id) } : c) }); } catch { return envelope; } }
+  const crew = (envelope as { crew?: Array<{ id: string; ceilingUsd?: number }> }).crew;
+  return { ...envelope, executionFingerprint: fingerprint, ...(Array.isArray(crew) ? { crew: crew.map(c => wallet.has(c.id) ? { ...c, ceilingUsd: wallet.get(c.id) } : c) } : {}) } as HubJob['authorityEnvelope'];
+}
+
+/** A task blocked before a request by a wallet that has since been raised returns to the queue (its turn's work is on turnCarry). */
+function clearSpendBlocks(jobId: string): void {
+  const job = jobs.find(j => j.id === jobId); if (!job) return;
+  const roomFor = (t: HubTask) => {
+    const p = t.spendPolicy; if (!p || p.kind !== 'ceiling-exceeded') return false;
+    const role = job.roles.find(r => p.budgetId === `hub:${job.id}:role:${r.id}`);
+    /* Gate 0.4: more room than when it was refused returns it to the queue; the request's own check decides at send. The
+       refusal's figure was a bound, not the cost (job_mx7mlc44_6mv6: $2.17 for turns of $0.17 to $0.60). */
+    if (role) return role.ceilingUsd - (job.spendByRole[role.id] ?? 0) > (p.remainingUsd ?? Number.POSITIVE_INFINITY) + 1e-9;
+    return false;
+  };
+  const cleared = job.tasks.filter(t => t.status === 'blocked' && t.blockerClass === 'spend-policy' && roomFor(t)).map(t => t.id);
+  if (!cleared.length) return;
+  patchJob(jobId, j => ({ tasks: j.tasks.map(t => cleared.includes(t.id) ? { ...t, status: 'todo' as const, blockerClass: undefined, blockedReason: undefined, spendPolicy: undefined, finalOutcome: undefined, finishedAt: undefined, note: 'Seat wallet raised; continues from what it kept.' } : t) }));
+  clearAttention('hub', 'blocked');
+}
+
+/** v6.8.8.5 Gate L (L4) — a held task continues: its stop is cleared; its kept notes (turnCarry) stay, so it does not restart. */
+export function releaseOwnerStop(jobId: string, taskId: string): boolean {
+  const t = jobs.find(j => j.id === jobId)?.tasks.find(x => x.id === taskId);
+  if (!t || t.status !== 'todo' || !t.holdpoint) return false;
+  patchJob(jobId, j => ({ tasks: j.tasks.map(x => x.id === taskId ? { ...x, holdpoint: undefined, note: undefined, recoveryNotBefore: undefined } : x) }));
+  return true;
+}
+
+/** A seat's wallet is the owner's limit too. The spend limit set before Go carries every wallet with it (a wallet below the
+ *  job's own limit would stop the job early, unseen); after Go a wallet only rises with it. Bound into the approval as the
+ *  spend ceiling is (approvedSeatChange), so a change in place does not read as drift. v6.8.8.5 session 4 (Gate 0.4): every
+ *  way of raising the job's limit does this (the sheet, Settings, the stop, "Review spend ceiling"). Cause
+ *  (job_mx7mlc44_6mv6, 12-03): Ty raised the job's limit to $5.38 and then $7 in "Review spend ceiling", which set only the
+ *  job's; the seat's $5 wallet refused the next turn twice more, and he had to find and raise it too. */
+function carrySeatWallets(jobId: string, value: number, setAll: boolean): void {
+  const seat = (r: HubRole) => setAll ? value : Math.max(r.ceilingUsd, value);
+  patchJob(jobId, j => {
+    const roles = j.roles.map(r => r.ceilingUsd === seat(r) ? r : { ...r, ceilingUsd: seat(r) });
+    if (roles.every((r, i) => r === j.roles[i])) return {};
+    /* The wallets are part of the approved plan's fingerprint. An approval of the plan as it stood moves with the owner's
+       own change of a wallet, as the execution record does (approvedSeatChange); any other change still reads as drift. */
+    const rebased = j.approvedPlanFingerprint && j.approvedPlanFingerprint === planFingerprint(j) ? { approvedPlanFingerprint: planFingerprint({ ...j, roles }) } : {};
+    return { roles, authorityEnvelope: approvedSeatChange({ ...j, roles }), ...rebased };
+  });
+}
+
 export function updateJobSpendCeiling(jobId: string, ceilingUsd: number): { ok: boolean; clearedTaskIds: string[]; error?: string } {
   const job = jobs.find(j => j.id === jobId);
   if (!job) return { ok: false, clearedTaskIds: [], error: 'Job not found.' };
@@ -2697,7 +2920,7 @@ export function updateJobSpendCeiling(jobId: string, ceilingUsd: number): { ok: 
   const clearedTaskIds = job.tasks.filter(task => {
     const policy = task.spendPolicy;
     if (!policy || task.blockerClass !== 'spend-policy') return false;
-    return policy.kind === 'ceiling-exceeded' && remaining >= (policy.estimatedUsd ?? Number.POSITIVE_INFINITY);
+    return policy.kind === 'ceiling-exceeded' && !/:role:/.test(policy.budgetId ?? '') && remaining > (policy.remainingUsd ?? Number.POSITIVE_INFINITY) + 1e-9;
   }).map(task => task.id);
   patchJob(jobId, j => ({
     settings: { ...j.settings, jobCeilingUsd: ceilingUsd },
@@ -2707,6 +2930,9 @@ export function updateJobSpendCeiling(jobId: string, ceilingUsd: number): { ok: 
       spendPolicy: undefined, note: 'Spend ceiling raised; queued under the existing approved plan.', finishedAt: undefined,
     } : task),
   }));
+  /* Gate 0.4: one limit, one press. A wallet below the job's new limit rises to it (never lowers), and a task held by a
+     wallet that now fits returns to the queue. */
+  if (ceilingUsd > 0) { carrySeatWallets(jobId, ceilingUsd, false); clearSpendBlocks(jobId); }
   if (clearedTaskIds.length) clearAttention('hub', 'blocked');
   logJob(jobId, { kind: 'spend', text: `Job ceiling updated to ${ceilingUsd > 0 ? `$${ceilingUsd.toFixed(2)}` : 'no ceiling'} in place.${clearedTaskIds.length ? ` Cleared ${clearedTaskIds.length} obsolete spend blocker(s).` : ''}` });
   return { ok: true, clearedTaskIds };
@@ -2756,6 +2982,7 @@ export function approvePlanRevision(jobId: string): boolean {
     return {
       authorityEnvelope:{approvedAt:Date.now(),executionFingerprint:executionAuthorityFingerprint(j),planFingerprint:planFingerprint({...approvedJob,planRevision:next}),spendCeilingUsd:j.settings.jobCeilingUsd,allowUnknownSpend:!!j.settings.allowUnknownSpend,execution:j.settings.execution?structuredClone(j.settings.execution):undefined,crew:structuredClone(j.roles),recoveryPolicy:effectiveFailover(j.settings),output:j.settings.output},
       consentAt: Date.now(),
+      goEstimate: { at: Date.now(), workUsd: Number.isFinite(j.estimate?.job) ? j.estimate.job : 0, spentBeforeUsd: j.totalUsd ?? 0 },
       acceptanceContract:j.acceptanceContract?{...j.acceptanceContract,approvedAt:Date.now(),approvedRevision:next}:undefined,
       tasks:tasks.map(t=>t.holdpoint?.kind==='waiting-authority'?{...t,holdpoint:undefined}:t),
       status: 'planned' as const,
@@ -2972,7 +3199,13 @@ function toolsForRole(job: HubJob, role: HubRole): SpeakerRunArgs['fileTools'] {
   if (job.codeJob) {
     /* v6.6.3 §24 — contained code jobs get the workspace tools ONLY: no live
        repo_* tools and no Project write tools, whatever the output setting. */
-    for (const t of BUILDER_TOOLS) if (t.name !== 'write_file') list.push({ name: t.name, description: t.description, parameters: t.parameters });
+    /* v6.8.8.5 Gate A (A1): exactly the tools its workspace description names (hubJobWorkspace.ts): the copy's tools, and
+       list_files / read_file only when the job has input files to read. search_sources searched Project sources, which a
+       code job does not have, and is no longer offered here. */
+    const names = jobWorkspace(job, role, scopedFiles(job, projectFor(job))).tools;
+    /* Their descriptions say what they read here: the job's input files, not a Roundtable project and not the copy. */
+    const inputsOnly: Record<string, string> = { list_files: "List this job's input files (files attached to the job, such as its brief), with their sizes. The repository copy is listed with workspace_list.", read_file: "Read one of this job's input files by exact name. The repository copy is read with workspace_read." };
+    for (const t of BUILDER_TOOLS) if (names.includes(t.name)) list.push({ name: t.name, description: t.name === 'read_file' ? `${inputsOnly.read_file} ${t.description.replace(/^Read one file from this project by name\.\s*/, '')}` : inputsOnly[t.name] ?? t.description, parameters: t.parameters });
     list.push(...codeJobToolsFor(job, role));
     for (const t of toolsForRequest(role.model, SPEAKER_BASE[role.provider], { memory: true, writer: SPEAKER_LABEL[role.provider], sandboxedOnly: true })) {
       list.push(t as { name: string; description: string; parameters: unknown });
@@ -3064,9 +3297,10 @@ function fileToolFor(job: HubJob, role: HubRole, task: HubTask) {
     const provOf = (n: string) => liveJob.sourceProvenance?.find(pv => pv.fileName === n);
     if (name === 'list_files') {
       observe('Listed authorized sources.');
-      const extra = (inputs.length ? `\n\nJob input files (immutable copies; read with read_file):\n${inputs.map(f => { const pv = provOf(f.name); return `- ${f.name} (${f.text.length} chars${pv ? `, from Roundtable, sha256 ${pv.sha256.slice(0, 12)}` : ''})`; }).join('\n')}` : '')
+      /* v6.8.8.5 A1: a code job's files line already lists its input files. */
+      const extra = (inputs.length && !liveJob.codeJob ? `\n\nJob input files (immutable copies; read with read_file):\n${inputs.map(f => { const pv = provOf(f.name); return `- ${f.name} (${f.text.length} chars${pv ? `, from Roundtable, sha256 ${pv.sha256.slice(0, 12)}` : ''})`; }).join('\n')}` : '')
         + (jobOutputs.length ? `\n\nJob workspace outputs (read with read_file):\n${jobOutputs.map(f => `- ${f.name} (${f.text.length} chars)`).join('\n')}` : '');
-      return filesIndex(job, proj, readable()) + extra;
+      return filesIndex(job, proj, role, readable()) + extra;
     }
     if (name === 'read_file') {
       const want = String(args.name ?? args.path ?? '');
@@ -3244,10 +3478,15 @@ const LIVE_KEEP = 12_000;
 /** v6.8.7.5 Gate 1 — the store hubThread.ts and hubCommands.ts act through. */
 export const hubThreadStore: import('./hubThread').ThreadStore = { get: id => jobs.find(j => j.id === id), all: () => jobs, patch: (id, fn) => patchJob(id, fn) };
 type HubTurnOptions = {sourceBlind?:boolean;/** v6.8.7.5 Gate 7 corrective 3: send no tool schemas at all (file tools, ask_owner, hosted tools). */noTools?:boolean;maxOutputTokens?:number;extraBudget?:import('./inferenceBroker').BudgetRef;economicTask?:HubTask;protocolJson?:boolean;
-    /** v6.8.7.5 Gate 1 — explicit tool-round bound for this turn; absent = the job's setting, else 12. */
+    /** v6.8.7.5 Gate 1 — explicit tool-round bound for this turn (a one-round side turn); absent = the job's limits (hubJobLimits). */
     maxToolRounds?:number;
+    /** v6.8.8.5 Gate L — the Hub's own count of this turn's tool calls (hubJobLimits TurnBudget); the engine's bound sits above it. */
+    budget?:import('./hubJobLimits').TurnBudget;
     /** v6.8 — the concrete paid operation (`planning`, `planning-repair`, `verifier`, `verifier-repair`): becomes the canonical EconomicRequest stage and ledger provenance. */
-    operation?:{stage:string;parent?:string;reason?:string}};
+    operation?:{stage:string;parent?:string;reason?:string};
+    /** v6.8.8.5 session 2 (Gate R, R4): the tools this turn offers the seat, by name (set by runHubWorkerTurn; recorded on
+     *  the task, the ledger row and the export). */
+    offered?:string[]};
 /** v6.8.7.5 Gate 1 — every Hub turn opens a conversation turn (hubThread.openHubTurn): queued owner notes open it,
  *  steer notes ride its tool results, ask_owner waits inside it. A failed turn hands its queued notes back. */
 export async function runHubWorkerTurn(
@@ -3256,11 +3495,102 @@ export async function runHubWorkerTurn(
   options:HubTurnOptions={},
 ): Promise<{ text: string; usd: number; requests?: Array<{ id: string; providerRequestId?: string }> }> {
   const worker = !!task && traceKind === 'worker';
+  /* v6.8.8.5 Gate L (L3) — a task's work runs in turns under the job's limits; a turn that reaches one continues, it is never discarded. */
+  if (worker && options.maxToolRounds == null && !options.budget) return runTaskTurns(deps, job, role, task!, system, user, signal, options);
+  /* The Lead's planning turn has the same call budget and is told when it nears the end (it answers in one turn). */
+  if (traceKind === 'planning' && !task && options.maxToolRounds == null && !options.budget && !options.sourceBlind && !options.noTools)
+    options = { ...options, budget: new TurnBudget(jobLimits(job).toolCallsPerTurn, 1, 1) };
   const leadTalking = !task && (role.kind === 'lead' || job.roles.length === 1) && !options.operation?.stage.startsWith('verifier');
   const turn = openHubTurn(hubThreadStore, { jobId: job.id, role, task, conversational: !options.sourceBlind && (worker || leadTalking), offerAskOwner: askOwnerOffer({ worker, hostedShell: worker && taskNeedsExecution(job, task) }).offered });
-  try { const r = await runHubWorkerTurnInner(deps, job, role, task, system, user + turn.prefix, signal, traceKind, options, turn); turn.close(true); return r; }
-  catch (error) { turn.close(false); throw error; }
+  /* v6.8.8.5 session 2 (Gate R, R4): Ty asked "how do I see what tools are enabled for them?". Each turn records the tools
+     it offered (the file and workspace tools, check_my_work, ask_owner, and the seat's hosted tools) and the tools the seat
+     used, on the task (the card), on each ledger row of the turn, and in the diagnostics export. */
+  const offered = offeredToolNames(job, role, task, traceKind, options, turn);
+  const startedAt = Date.now();
+  const recordTurn = (ok: boolean) => {
+    if (!task) return;
+    const used = [...new Set((jobs.find(j => j.id === job.id)?.tasks.find(t => t.id === task.id)?.toolLog ?? []).filter(x => x.at >= startedAt).map(x => x.name))];
+    const rec = { at: startedAt, roleId: role.id, model: role.model, kind: options.operation?.stage ?? traceKind, offered, used, ok };
+    patchJob(job.id, j => ({ tasks: j.tasks.map(t => t.id === task.id ? { ...t, turnTools: [...(t.turnTools ?? []), rec].slice(-24) } : t) }));
+  };
+  try { const r = await runHubWorkerTurnInner(deps, job, role, task, system, user + turn.prefix, signal, traceKind, { ...options, offered }, turn); turn.close(true); recordTurn(true); return r; }
+  catch (error) { turn.close(false); recordTurn(false); throw error; }
 }
+/** v6.8.8.5 session 2 (Gate R, R4): the tools a turn offers, by name, from the same functions that build its request. */
+function offeredToolNames(job: HubJob, role: HubRole, task: HubTask | null, traceKind: 'planning' | 'worker' | 'review', options: HubTurnOptions, turn: import('./hubThread').HubTurnHandle): string[] {
+  const hosted = Object.entries(role.tools ?? {}).filter(([, on]) => on === true).map(([id]) => `${id} (hosted)`);
+  if (options.sourceBlind || options.noTools) return hosted;
+  const file = (toolsForRole(job, role) ?? []).map(t => t.name);
+  const self = !options.sourceBlind && task && offersSelfCheck(job, role, task, traceKind) ? [checkMyWorkSchema().name] : [];
+  const ask = (turn.tools([]) ?? []).map(t => (t as { name: string }).name);
+  return [...new Set([...file, ...self, ...ask, ...hosted])];
+}
+/**
+ * v6.8.8.5 Gate L (L3) — a task's work, in turns under the job's limits (hubJobLimits). Each turn has a call budget the
+ * Hub counts; the seat is told it, and told when it nears the end. A turn that reaches a per-turn limit (its calls, the
+ * engine's rounds, the output limit, a stall) ends with what it has: a usable report that names nothing remaining is the
+ * task's result; otherwise the task continues in a new turn from the report, or from what the turn read. Only the owner's
+ * limits stop it: money (the broker refuses the request), and turns per task (TaskTurnsSpentError: the owner decides).
+ */
+async function runTaskTurns(
+  deps: HubEngineDeps, job: HubJob, role: HubRole, task: HubTask, system: string, user: string, signal: AbortSignal, options: HubTurnOptions,
+): Promise<{ text: string; usd: number; requests?: Array<{ id: string; providerRequestId?: string }> }> {
+  const limits = jobLimits(jobs.find(j => j.id === job.id) ?? job);
+  const live = () => jobs.find(j => j.id === job.id)?.tasks.find(t => t.id === task.id);
+  const keep = (patch: Partial<HubTask>) => { if (!signal.aborted) patchJob(job.id, j => ({ tasks: j.tasks.map(t => t.id === task.id ? { ...t, ...patch } : t) })); };
+  let carry: TurnCarry | undefined = live()?.turnCarry ?? task.turnCarry;
+  let usd = 0; const requests: Array<{ id: string; providerRequestId?: string }> = [];
+  /* v6.8.8.5 session 4 (Gate 0.2): the owner accepted what is written. The task settles from its latest report (its
+     result), with no model turn and no spend, and goes on to its checks as a finished turn does. */
+  const accepted = live()?.acceptWritten ?? task.acceptWritten;
+  if (accepted) {
+    const text = carry?.notes.at(-1) ?? String(live()?.result ?? task.result ?? '');
+    keep({ turnCarry: undefined, acceptWritten: undefined, acceptedAsWritten: true, holdpoint: undefined });
+    logJob(job.id, { kind: 'info', roleId: role.id, taskId: task.id, text: `${role.name}: "${task.title}" accepted as written by you; it goes to its checks from its latest report, with no model turn.` });
+    return { text, usd: 0 };
+  }
+  for (;;) {
+    const turnNo = (carry?.turns ?? 0) + 1;
+    if (turnNo > limits.turnsPerTask) throw new TaskTurnsSpentError(carry?.turns ?? 0, carry?.calls.length ?? 0);
+    const budget = new TurnBudget(limits.toolCallsPerTurn, turnNo, limits.turnsPerTask);
+    keep({ turnsUsed: turnNo });
+    const jobNow = jobs.find(j => j.id === job.id) ?? job, taskNow = live() ?? task;
+    let text = '', ended: ReturnType<typeof turnEndOf> = null;
+    try {
+      const r = await runHubWorkerTurn(deps, jobNow, role, taskNow, system, user + (carry ? carryText(carry, limits) : ''), signal, 'worker', { ...options, budget });
+      text = r.text; usd += r.usd; requests.push(...(r.requests ?? []));
+    } catch (error) {
+      ended = signal.aborted ? null : turnEndOf(error);
+      if (!ended) {
+        /* Stopped for the owner mid-turn (a wallet or the spend limit refused the next request): what the turn read is kept,
+           so the task continues from it when he raises the limit. */
+        if (!signal.aborted && budget.used > 0) {
+          const kept = judgeTurn({ text: String((error as { partialText?: string }).partialText ?? ''), budget, ended: 'interrupted', prior: carry });
+          if (!kept.done) keep({ turnCarry: storedCarry(kept.carry) });
+        }
+        throw error;
+      }
+      text = String((error as { partialText?: string }).partialText ?? '');
+    }
+    const verdict = judgeTurn({ text, budget, ended: ended ?? undefined, prior: carry });
+    /* Gate 0.1: what the report leaves for other tasks and the Lead travels on, whether or not the task is done. */
+    const later = usableNotes(text) ? remainingItems(text).later : [];
+    if (verdict.done) {
+      keep({ turnCarry: undefined, ...(later.length ? { laterNotes: later } : {}) });
+      return { text, usd, ...(requests.length ? { requests } : {}) };
+    }
+    carry = verdict.carry;
+    /* Gate 0.6: a continued task's stored result is its latest report (before, it stayed the first turn's). */
+    keep({ turnCarry: storedCarry(carry), ...(usableNotes(text) ? { result: text.trim(), laterNotes: later } : {}) });
+    const kept = usableNotes(text) ? 'its report' : 'what it read';
+    logJob(job.id, { kind: 'info', roleId: role.id, taskId: task.id, text: `${role.name}: turn ${turnNo} of ${limits.turnsPerTask} on "${task.title}" ${turnEndWords(carry.why)} after ${budget.used} tool call${budget.used === 1 ? '' : 's'}. LocAI kept ${kept} and continues the task in a new turn.` });
+    /* Gate 0.1: a writing task that changed files and then changed none in IDLE_TURNS_STOP turns in a row is going round
+       (job_mx7mlc44_6mv6's turns 6 to 8: searches only, REMAINING each time). It stops for the owner, with the choices. */
+    if ((carry.idle ?? 0) >= IDLE_TURNS_STOP && turnNo < limits.turnsPerTask) throw new TaskTurnsSpentError(carry.turns, carry.calls.length, true);
+  }
+}
+const usableNotes = (text: string) => text.replace(/\s+/g, ' ').trim().length >= 60;
+
 async function runHubWorkerTurnInner(
   deps: HubEngineDeps, job: HubJob, role: HubRole, task: HubTask | null, system: string, user: string, signal: AbortSignal,
   traceKind: 'planning' | 'worker' | 'review', options:HubTurnOptions, turn: import('./hubThread').HubTurnHandle,
@@ -3287,7 +3617,8 @@ async function runHubWorkerTurnInner(
   };
   patchTask({
     prompt: `── SYSTEM ──\n${system}\n\n── TASK ──\n${user}`.slice(0, PROMPT_KEEP),
-    live: '', activity: 'thinking', toolLog: [],
+    /* v6.8.8.5 Gate L: a continuation turn keeps the task's tool log; only a task's first turn starts it empty. */
+    live: '', activity: 'thinking', ...(options.budget && options.budget.turnNo > 1 ? {} : { toolLog: [] }),
   });
   let lastFlush = 0;
   const audio = job.settings.audioSource;
@@ -3336,7 +3667,14 @@ async function runHubWorkerTurnInner(
   const requestFileTools=options.sourceBlind||options.noTools||consumesAudio&&role.provider==='gpt'?undefined:turn.tools([...(toolsForRole(job,role)??[]),...(selfCheck?[checkMyWorkSchema()]:[])]);
   // Reserve all assembled text and schema bytes, uncached, before allocating output.
   // Serialized keys/punctuation are included conservatively even where not billed.
-  const inputTokenUpperBound=4*JSON.stringify({system,messages:requestMessages,tools:requestFileTools,hostedTools:role.tools,model:role.model}).length+256;
+  /* v6.8.8.5 session 4 (Gate 0.4): the bound is from the UTF-8 bytes of what the Hub assembles (a token is at least one
+     byte), as the broker's own bound has been since v6.8.2.1 (billingEnvelope.ts). It was 4 × characters: four tokens a
+     character, so job_mx7mlc44_6mv6's turn 8 (a first request of 24,845 tokens) was bounded at $2.17 of input and refused
+     with $1.79 left, where its turns cost $0.16 to $0.52. The provider's wire body is larger than what is assembled here
+     (its own structure, and JSON escaping of quotes, backslashes and newlines, which at most doubles such a byte), and the
+     broker bounds THAT body: so twice the bytes plus 8,192 for structure. A bytes-only bound let this allowance pass what
+     the broker then refused on the wire (CI run 47208138835: four spend tests). The broker stays the authority. */
+  const inputTokenUpperBound=2*new TextEncoder().encode(JSON.stringify({system,messages:requestMessages,tools:requestFileTools,hostedTools:role.tools,model:role.model})).length+8192;
   /* v6.8.8.4 Gate C (C7): the call's class sets its output reservation (hubModelContract.ts OUTPUT_CAP_BY_CLASS), and a
      check-script or review turn asks for low effort: it writes a script or verdicts, not the work. */
   const taskClass:HubTaskClass=traceKind==='review'?'review':traceKind==='planning'?(/verif|script/i.test(String((options as {operation?:{stage?:string}}).operation?.stage??''))?'check-script':'planning'):job.codeJob?'code-edit':'generation';
@@ -3442,7 +3780,7 @@ async function runHubWorkerTurnInner(
       if(delta)deps.onSpend(role.provider, delta);
       const ledgerTask=economicTask?peekLedger(job.id)?.tasks[economicTask.id]:undefined;
       const attempt=ledgerTask?(receipt?.provenance?.attemptId?ledgerTask.attempts.find(a=>a.id===receipt.provenance!.attemptId):latestAttempt(ledgerTask)):undefined;
-      if(!aggregateNative.length)recordLedger({ economicRequestId:receipt?.economicRequestId, space: 'hub', provider: role.provider, model: role.model, usd: c, ...(role.provider==='alibaba'?{region:activeAlibabaProfile()?.region,accountScope:activeAlibabaProfile()?.profileId}:{}), ...billingReceiptFields(receipt??{confidence:'unknown',billing:{knownSubtotalUsd:c,pricingConfidence:'unknown',reconciliationStatus:'partial'}}), jobId: job.id, roleId: role.id, taskClass:role.kind, operation:options.operation?.stage ?? (task && isRepairHelper(task) ? 'artifact-repair' : traceKind), ...(options.operation?{operation:options.operation.stage,parentOperation:options.operation.parent,operationReason:options.operation.reason?.slice(0,300)}:{}), logicalRoleId:economicTask?.roleId,executionRoleId:role.id,attemptId:receipt?.provenance?.attemptId??attempt?.id,environmentId:receipt?.provenance?.environmentId??attempt?.environmentId,resumedFromAttemptId:attempt?.resumedFromAttemptId,taskId: economicTask?.id, projectId: job.projectId, recommendationId: role.recommendationId, userOverrode: role.userOverrode, note: economicTask?.title ?? (options.operation ? HUB_OPERATION_NOTE[options.operation.stage] ?? options.operation.stage : 'plan/review') });
+      if(!aggregateNative.length)recordLedger({ economicRequestId:receipt?.economicRequestId, space: 'hub', provider: role.provider, model: role.model, usd: c, ...(role.provider==='alibaba'?{region:activeAlibabaProfile()?.region,accountScope:activeAlibabaProfile()?.profileId}:{}), ...billingReceiptFields(receipt??{confidence:'unknown',billing:{knownSubtotalUsd:c,pricingConfidence:'unknown',reconciliationStatus:'partial'}}), jobId: job.id, roleId: role.id, taskClass:role.kind, operation:options.operation?.stage ?? (task && isRepairHelper(task) ? 'artifact-repair' : traceKind), ...(options.operation?{operation:options.operation.stage,parentOperation:options.operation.parent,operationReason:options.operation.reason?.slice(0,300)}:{}), logicalRoleId:economicTask?.roleId,executionRoleId:role.id,attemptId:receipt?.provenance?.attemptId??attempt?.id,environmentId:receipt?.provenance?.environmentId??attempt?.environmentId,resumedFromAttemptId:attempt?.resumedFromAttemptId,taskId: economicTask?.id, projectId: job.projectId, recommendationId: role.recommendationId, userOverrode: role.userOverrode, ...(options.offered ? { toolsOffered: options.offered } : {}), note: economicTask?.title ?? (options.operation ? HUB_OPERATION_NOTE[options.operation.stage] ?? options.operation.stage : 'plan/review') });
       const unknownDelta = !receipt || !['actual', 'derived', 'local-zero'].includes(receipt.billing?.pricingConfidence ?? receipt.confidence);
       patchJob(job.id, j => {
         const byRole = { ...j.spendByRole, [role.id]:receipt?.economicRequestId||aggregateNative.length?scopedEconomicKnown({id:`hub:${j.id}:job`,ceilingUsd:j.settings.jobCeilingUsd},{executionRoleId:role.id}):(j.spendByRole[role.id] ?? 0) + delta };
@@ -3455,11 +3793,16 @@ async function runHubWorkerTurnInner(
     tools: options.sourceBlind||options.noTools||consumesAudio && role.provider === 'gpt' ? {} : role.tools,
     fileTools: requestFileTools,
     /* v6.8.7.5 Gate 1 (C5) — explicit, so the transports' own 4 and 6 stop deciding. */
-    maxToolRounds: Math.max(1, options.maxToolRounds ?? job.settings.maxToolRounds ?? DEFAULT_MAX_TOOL_ROUNDS),
+    /* v6.8.8.5 Gate L (L2) — one description: the engine's bound sits ENGINE_ROUND_MARGIN above the Hub's call budget, so the
+       Hub's budget (which tells the seat, and keeps what it read) always decides first. */
+    maxToolRounds: Math.max(1, options.maxToolRounds ?? (options.budget ? options.budget.perTurn + ENGINE_ROUND_MARGIN : jobLimits(job).engineRounds)),
     onFileTool: async (name, args) => {
       signal.throwIfAborted();
       if(owner)await assertJobLease(owner.lease);
       signal.throwIfAborted();
+      /* v6.8.8.5 Gate L (L2) — the turn's budget: a call past it is not run, and the seat is told to write its report. */
+      const counted = !!options.budget && !turn.isAskOwner(name);
+      if (counted && options.budget!.spent) return options.budget!.refusal();
       patchTask({ activity: name });
       const checking = turn.isAskOwner(name) ? null : selfCheck?.(name) ?? null;
       const out = turn.isAskOwner(name) ? await turn.askOwner(String(args.question ?? ''), signal)
@@ -3475,11 +3818,17 @@ async function runHubWorkerTurnInner(
       });
       else patchJob(job.id, j => ({ planToolLog: [...(j.planToolLog ?? []), { ...record, stage: options.operation?.stage ?? traceKind, roleId: role.id }].slice(-60) }));
       if (capped.cut) logJob(job.id, { kind: 'info', roleId: role.id, taskId: task?.id, text: `${role.name}: ${name} returned ${record.chars.toLocaleString('en-US')} characters; LocAI cut it to ${TOOL_RESULT_CAP_CHARS.toLocaleString('en-US')} and told the model how to ask for a range.` });
-      /* Steer now — the owner's note rides this tool result, once. */
-      return turn.withSteer(capped.text);
+      /* Steer now — the owner's note rides this tool result, once. The budget's note (calls left) rides it too. */
+      return turn.withSteer(capped.text + (counted ? options.budget!.record(name, record.detail, capped.text) : ''));
     },
   };
-  await whileOpen('hub', () => deps.runTurn(turnArgs));
+  /* v6.8.8.5 Gate L (L3) — a turn that ends at a limit keeps what arrived: the text rides the error. */
+  try { await whileOpen('hub', () => deps.runTurn(turnArgs)); }
+  catch (error) {
+    if (signal.aborted || (error as { name?: string })?.name === 'AbortError' || error == null || typeof error !== 'object') throw error;
+    if ((error as { partialText?: string }).partialText == null) { try { Object.assign(error, { partialText: text.slice(prior.length) }); } catch { /* frozen error: no text kept */ } }
+    throw error;
+  }
   signal.throwIfAborted();
   if(owner)await assertJobLease(owner.lease);
   patchTask({ live: text.slice(-LIVE_KEEP), activity: undefined,
@@ -3557,9 +3906,9 @@ export function planningBlockers(job: HubJob): string[] {
  */
 export function planRequestFor(job: HubJob, lead: HubRole) {
   const proj = projectFor(job);
-  const system = `You are the ${lead.name} of a small crew working inside a local studio app. ${lead.brief}\n\nCrew roster (assign tasks by role id):\n${rosterText(job)}\n\n${filesIndex(job, proj)}\n\nProject instruction: ${proj?.systemPrompt || '(none)'}${job.settings.output === 'repo' ? '\n\nOutput target: the REPOSITORY (roles use repo_search/repo_read; writers propose with repo_write, which the user approves one by one).' : '\n\nOutput target: the project files.'}`;
+  const system = `You are the ${lead.name} of a small crew working inside a local studio app. ${lead.brief}\n\nCrew roster (assign tasks by role id):\n${rosterText(job)}\n\n${filesIndex(job, proj, null)}\n\nProject instruction: ${proj?.systemPrompt || '(none)'}${job.codeJob ? '\n\nOutput target: the job\'s contained copy of the repository (see the files line above); nothing else.' : job.settings.output === 'repo' ? '\n\nOutput target: the REPOSITORY (roles use repo_search/repo_read; writers propose with repo_write, which the user approves one by one).' : '\n\nOutput target: the project files.'}`;
   const codeNote = job.codeJob
-    ? `\n\nCONTAINED CODE JOB (${job.codeJob.mode}). Workers read the FIXED COPY with workspace_search/workspace_read${job.codeJob.mode === 'fix' ? ' and change it only with workspace_write/workspace_edit' : '; nobody changes code (reports go to job_report_write)'}. No installs, no network, no live repository writes.${job.codeJob.profile ? ` LocAI verifies the change with the approved profile: ${job.codeJob.profile.required.join(' → ')}${job.codeJob.profile.advisory.length ? ` (advisory: ${job.codeJob.profile.advisory.join(', ')})` : ''}. Do not add a "run the tests" task; that is automatic.` : ''}${job.codeJob.targetVersion ? ` Target version: ${job.codeJob.targetVersion}.` : ''}`
+    ? `\n\nCONTAINED CODE JOB (${job.codeJob.mode === 'fix' ? 'it changes the copy' : 'a read-only audit'}). No installs, no network, no live repository writes.${job.codeJob.profile ? ` LocAI verifies the change with the approved profile: ${job.codeJob.profile.required.join(' → ')}${job.codeJob.profile.advisory.length ? ` (advisory: ${job.codeJob.profile.advisory.join(', ')})` : ''}. Do not add a "run the tests" task; that is automatic.` : ''}${job.codeJob.targetVersion ? ` Target version: ${job.codeJob.targetVersion}.` : ''}`
     : '';
   const mapNote = job.codeJob && job.planMap ? `\n\n${job.planMap.text}` : job.codeJob?.staged ? `\n\nThe code map of the staged copy could not be read, so no lines from it are included. You have NO tools in this turn. Plan from the goal; name the files you expect each task to touch and let the workers read them. If you need something you were not given, add a top-level "questions" list to the plan (at most 2 short questions for the owner).` : '';
   const audioPlanRule = job.settings.audioSource
@@ -3571,7 +3920,7 @@ export function planRequestFor(job: HubJob, lead: HubRole) {
   const outputContract = planStructuredOutputFor(lead.provider, lead.model);
   const mayAsk = !job.pendingPlanRevision && mayAskQuestions(job.brief) && outputContract.strategy === 'strict-json-prompt';
   const briefBlock = job.brief ? `\n\n${briefPromptBlock(job.brief, { mayAsk })}` : '';
-  const user = `GOAL:\n${job.goal}${codeNote}${mapNote}\n\nProduce a plan as JSON ONLY, no prose, in this exact shape:\n{"tasks":[{"title":"short","detail":"what to do, which files, what done looks like","role":"<role id from the roster>","dependsOn":["<title of an earlier task>"],"requiresAudio":false${ticketShape}}],"acceptanceCriteria":[{"id":"c1","statement":"…","evidenceKind":"behavioral","verification":"how it is checked","required":true,"mechanism":"host-script"${job.brief ? ',"covers":[1]' : ''}}]}\nRules: 1–12 tasks, proportional to the requested outcome. A tiny CSV/file plus summary normally needs one writing task; add separate research, review, or build phases only when the goal requires them. Do not add a ceremonial/final review task; LocAI runs one closing Lead review after the work completes.${job.workContext?.repairBundle ? ` Every task MUST map only to one or more of these owner-selected tickets: ${job.workContext.repairBundle.selectedTicketIds.join(', ')}. Do not add unrelated work.` : ''}${audioPlanRule}\nOptionally add "tools":["<hosted tool id>"] when a task depends on a provider-hosted tool (for example webSearch), and "structuredOutput":true only when it needs provider-native structured output; LocAI validates both against the assigned model before approval. Artifact/code-writing tasks may also specify requiredOutputTokens and outputRequirementBasis derived from the deliverable complexity; if omitted, LocAI freezes the selected model's allowance.\n\n${leadSheet(job, { scripts: [...PLAN_RUNNABLE_SCRIPTS] })}${briefBlock}`;
+  const user = `GOAL:\n${job.goal}${codeNote}${mapNote}\n\nProduce a plan as JSON ONLY, no prose, in this exact shape:\n{"tasks":[{"title":"short","detail":"what to do, which files, what done looks like","role":"<role id from the roster>","dependsOn":["<title of an earlier task>"],"requiresAudio":false${ticketShape}}],"acceptanceCriteria":[{"id":"c1","statement":"…","evidenceKind":"${job.build ? 'content' : 'behavioral'}","verification":"how it is checked","required":true,"mechanism":"${job.build ? 'reviewer' : 'host-script'}"${job.brief ? ',"covers":[1]' : ''}}]}\nRules: 1–12 tasks, proportional to the requested outcome. A tiny CSV/file plus summary normally needs one writing task; add separate research, review, or build phases only when the goal requires them. Do not add a ceremonial/final review task; LocAI runs one closing Lead review after the work completes.\n${plannerLimitsText(job)}${job.workContext?.repairBundle ? ` Every task MUST map only to one or more of these owner-selected tickets: ${job.workContext.repairBundle.selectedTicketIds.join(', ')}. Do not add unrelated work.` : ''}${audioPlanRule}\nOptionally add "tools":["<hosted tool id>"] when a task depends on a provider-hosted tool (for example webSearch), and "structuredOutput":true only when it needs provider-native structured output; LocAI validates both against the assigned model before approval. Artifact/code-writing tasks may also specify requiredOutputTokens and outputRequirementBasis derived from the deliverable complexity; if omitted, LocAI freezes the selected model's allowance.\n\n${leadSheet(job, { scripts: [...PLAN_RUNNABLE_SCRIPTS] })}${briefBlock}`;
 
   /* ── §7.3 — BUILD FROM PLAN: THE LEAD GETS THE PLAN, NOT A SUMMARY ───────
      When the job carries a frozen build plan, the Lead is handed the exact
@@ -3615,9 +3964,20 @@ export function planRequestFor(job: HubJob, lead: HubRole) {
   return { proj, system, user, planPrompt, outputContract, mayAsk, frozenPlan };
 }
 
+/** The Lead plans. A press that requested planning (requestPlanning) and was cancelled before the turn opened plans nothing. */
 export async function planJob(deps: HubEngineDeps, jobId: string): Promise<void> {
+  const viaRequest = planRequests.has(jobId);
+  try { await planJobInner(deps, jobId, () => !viaRequest || planRequests.has(jobId)); }
+  /* v6.8.8.5 Gate L: a failure before the Lead's turn opens is said on the job, never swallowed by `void planJob(...)`. */
+  catch (error) { logJob(jobId, { kind: 'error', text: `Planning did not start: ${safeDiagnostic(error, 300)}` }); throw error; }
+  finally { if (planRequests.delete(jobId)) patchJob(jobId, j => ({ name: j.name })); }
+}
+/** v6.8.8.5 Gate L — for a test's diagnostics: whether the press's planning request is still held. */
+export const planRequestHeld = (id: string): boolean => planRequests.has(id);
+async function planJobInner(deps: HubEngineDeps, jobId: string, stillWanted: () => boolean = () => true): Promise<void> {
   await ensureProjectsLoaded();
-  const found = jobs.find(j => j.id === jobId); if (!found) return;
+  /* v6.8.8.5 Gate L: every return between the press and the Lead's turn says why, on the job (or, with no job, in the console). */
+  const found = jobs.find(j => j.id === jobId); if (!found) { console.warn(`[hub] planning did not start: job ${jobId} is not in the store`); return; }
   let job: HubJob = found;
   const preflight = preflightHubJob(job, projectFor(job));
   if (preflight.length) {
@@ -3636,7 +3996,9 @@ export async function planJob(deps: HubEngineDeps, jobId: string): Promise<void>
   }
   if (!lead.model) { logJob(jobId, { kind: 'error', text: 'The Lead has no model. Pick one on the Team tab.' }); return; }
   if (isJobBusy(jobId)) { logJob(jobId, { kind: 'info', text: 'This job is already busy; planning was not started twice.' }); return; }
-  const owned = await claimController(jobId, 'planning');if(!owned)return;
+  if (!stillWanted()) { logJob(jobId, { kind: 'info', text: 'Planning did not start: its request was withdrawn before the Lead\'s turn opened (cancelled, or a refusal before planning).' }); return; }
+  const owned = await claimController(jobId, 'planning');
+  if (!owned) { logJob(jobId, { kind: 'info', text: 'Planning did not start: this page could not take ownership of the job (another scheduler holds it).' }); return; }
   const planSpentBefore = job.totalUsd;
   /* v6.8.7.5 Gate 7 corrective 2 — a repository job is planned from the code map. Read here too, so Retry planning on a job
      made before this change takes the same path. */
@@ -4059,6 +4421,110 @@ export async function planJob(deps: HubEngineDeps, jobId: string): Promise<void>
   }
 }
 
+/**
+ * v6.8.8.5 Gate A (A1) — what the checker reads: the files, a code job's change (its diff), and on the CI lane what ran on
+ * the CI Mac for the pushed commit, check by check (v6.8.8.4 session 5, G2). One place: the review batch sends exactly this
+ * and the prompt-contract test reads exactly this.
+ */
+export function checkerContentFor(job: HubJob, task: HubTask, files: Array<{ name: string; text: string }>, source?: { changes?: unknown; diffText?: string }): string {
+  const ciNow = job.build ? job.build.receipts.filter(r => r.ci).at(-1) : undefined;
+  const ci = ciNow?.ci ? { commit: ciNow.sha, run: ciNow.ci.runId, verdict: ciVerdict({ state: ciNow.ci.state as CiRun['state'], evidence: ciNow.ci.evidence, checks: ciNow.ci.checks, required: ciNow.ci.required }), ...ciCoverage({ evidence: ciNow.ci.evidence, evidenceCode: ciNow.ci.evidenceCode, checks: ciNow.ci.checks }) } : undefined;
+  return JSON.stringify({ files, ...(job.codeJob ? { changes: source?.changes, diff: source?.diffText } : { result: files.length ? undefined : task.result }), ...(ci ? { ciOnTheCiMac: ci } : {}) });
+}
+/** v6.8.8.5 Gate A (A1): a repository job's checker turn: the seat (on a different provider from the writer that ran) and
+ *  the text reviewCriteria sends it. It is sent with no tools (sourceBlind): everything it judges is in the text. */
+export function checkerTurnFor(job: HubJob, task: HubTask, criteria: AcceptanceCriterion[], files: Array<{ name: string; text: string }>, source?: { changes?: unknown; diffText?: string }): { role: HubRole | undefined; system: string; user: string } {
+  const role = diffReviewer(job.roles, writerThatRan(task, job.roles));
+  return { role, ...reviewerPrompt(job.acceptanceContract?.goal ?? job.goal, criteria, checkerContentFor(job, task, files, source)) };
+}
+
+/**
+ * v6.8.8.5 Gate A (A1) — a worker's turn (system text and first user message), assembled in ONE place. runJob sends exactly
+ * this; the prompt-contract test (A2) reads exactly this. Its file and workspace tools come from toolsForRole, made from the
+ * same workspace description (hubJobWorkspace.ts). Reads the job and its ledger; changes nothing.
+ */
+export async function workerTurnFor(j: HubJob, task: HubTask, role: HubRole): Promise<{ system: string; user: string }> {
+  const jobId = j.id;
+  const proj = () => projectFor(jobs.find(x => x.id === jobId) ?? j);
+  const deps_ = j.tasks.filter(t => task.dependsOn.includes(t.id) && t.result);
+  const readable = [...(task.repairFileNames ?? []), ...workerReadableNames(jobId, task.id)];
+  const isProducer = task.artifactExpectation === 'interactive-web';
+  // (code-change producers get the contained-code briefing above instead)
+  const verifier = isVerifierTask(j, task);
+  const checks = effectiveChecks(j, task);
+  const upstream = workerReadableNames(jobId, task.id).filter(n => !(task.producedFiles ?? []).includes(n) || task.repairOfTaskId);
+  const briefing: string[] = [];
+  if (upstream.length) {
+    briefing.push(`FILES ALREADY WRITTEN IN THIS JOB (read them with read_file before building on or checking them — do not guess their contents):\n${upstream.map(n => `- ${n}`).join('\n')}`);
+  }
+  if (j.codeJob) {
+    const rec = j.codeJob.change;
+    /* v6.8.8.5 Gate A (A1): the same description that makes this seat's files line and its tool list. */
+    briefing.push(jobWorkspace(j, role, scopedFiles(j, proj(), readable)).briefing!);
+    /* v6.8.8.5 session 2 (Gate B, B3): the earlier tasks' notes and the files they read, not their raw tool results. */
+    const carried = earlierTaskNotes(j, task);
+    if (carried) briefing.push(carried);
+    if (verifier && rec) {
+      briefing.push(`DETERMINISTIC RESULTS (LocAI): ${rec.checks.map(c => `${c.script}: ${c.ok ? 'passed' : 'failed'}`).join(', ') || 'none yet'}. Read the change with workspace_diff and the files with workspace_read, and check it against the ticket acceptance criteria.`);
+    }
+  }
+  if (isProducer || (task.repairOfTaskId && checks.some(c => c.kind === 'interactive-web'))) {
+    briefing.push([
+      'YOU PRODUCE THE INTERACTIVE WEB ARTIFACT (entry index.html). LocAI assembles it from the files above plus yours and checks it deterministically:',
+      '- every <script src> / stylesheet the entry references must exist in the Project;',
+      '- every element id the JavaScript looks up (getElementById / querySelector("#…")) must exist in the HTML;',
+      '- JavaScript must parse; no framework, npm, ES module imports or remote resources;',
+      '- load scripts with a classic <script src="…"> at the end of <body> (or with defer).',
+      'Read the existing files first, then write or edit what is needed so the pieces work together.',
+      /* v6.8.7.5 Gate 4/5 — the one page API and the EXACT locai.runtime.json text ("capabilities" included), from the
+         capability sheet. The text is built from the plan's host abilities for every job; an active benchmark's own
+         manifest wins for that benchmark. */
+      (() => { const m = benchmarkRuntimeRequirement(benchmarkForJob(j)).manifest; return hostSheet(j.hostAbilities, m ? canonicalManifestText(m as never) : usesHost(j.hostAbilities) ? manifestTextForAbilities(j.hostAbilities!) : undefined); })(),
+      checks.length ? `Declared checks: ${checks.map(describeCheck).join('; ')}.` : '',
+    ].filter(Boolean).join('\n'));
+  }
+  if (verifier) {
+    briefing.push([
+      'YOU ARE VERIFYING THE ARTIFACT. Read every artifact file listed above with read_file. Check it against the goal:',
+      'controls exist and are wired, element ids match between HTML and JavaScript, the behaviour the goal asks for is implemented, and nothing depends on remote resources.',
+      'Report concrete findings with file names, exact revision/hash and receipt links. Categorize as ARTIFACT_DEFECT, TEST_CONTRACT_DEFECT, ENVIRONMENT_LIMIT, UNVERIFIED or PASS. Do not rewrite the product or change the approved criteria. DOM labels do not establish canvas motion; unavailable execution remains UNVERIFIED. Model advice cannot supersede native checks.',
+      `APPROVED ACCEPTANCE: ${JSON.stringify(j.acceptanceContract??null)}\nHOST EVIDENCE (not a model assertion): ${JSON.stringify(j.acceptanceEvidence??[]).slice(0,24000)}`, 
+      'End your report with exactly one line: `VERDICT: PASS`, `VERDICT: CONCERNS` or `VERDICT: FAIL`.',
+    ].join('\n'));
+  }
+  if (task.resumeFromLedger) {
+    const ledgerTask = peekLedger(jobId)?.tasks[task.id];
+    if (ledgerTask) {
+      const { buildResumePacket } = await import('./buildCrew');
+      briefing.push(buildResumePacket(j, task, ledgerTask, {
+        repoLabel: j.codeJob?.staged?.label,
+        diffText: j.codeJob?.change?.diffText,
+      }));
+    }
+  }
+  if (task.revisionRequest) {
+    briefing.push(`OWNER REVISION REQUEST (the previous revision was sent back — address this):\n${task.revisionRequest}`);
+  }
+  /* v6.8.8.5 Gate L (L2) — the seat is told its own budget for the turn, from the job's limits. */
+  briefing.push(seatBudgetText(j));
+  if(j.acceptanceContract)briefing.push(`APPROVED SUCCESS CRITERIA AND FIXED VERIFIER INTERACTIONS:\n${JSON.stringify(j.acceptanceContract.criteria)}\nImplement the requested outcome, including these stable controls. Do not change success criteria or return a self-asserted pass flag. Exact failed criteria from previous revisions:\n${JSON.stringify(j.acceptanceEvidence?.filter(r=>r.status!=='PASS')??[])}`);
+  /* v6.8.8.5 session 4 (Gate 0.1): the job's goal is the crew's; the seat's own task is in its turn. Cause (job_mx7mlc44_6mv6):
+     a writer read the whole job's "It is done when" list and kept other tasks' lines as its own REMAINING. */
+  const system = `You are the ${role.name} in a small crew. ${role.brief}\n\nGoal of the job: ${j.goal}\n\nThe goal is the whole crew's; other tasks own parts of it. Your own task is the one in your turn ("YOUR TASK").\n\n${filesIndex(j, proj(), role, readable)}\n\nProject instruction: ${proj()?.systemPrompt || '(none)'}\n\nWhen finished, end with a short report of what you did and anything the Lead should know.`;
+  const user = `YOUR TASK: ${task.title}\n${task.detail}`
+    + (briefing.length ? `\n\n${briefing.join('\n\n')}` : '')
+    /* v6.6.6.4 Gate I — an audio task's transcription is the writer's ONLY
+       source of notes, so it passes at a larger cap. */
+    + (deps_.length ? `\n\nResults of tasks this depends on:\n${deps_.map(d => `### ${d.title}\n${(d.result ?? '').slice(0, d.requiresAudio ? 12000 : 4000)}`).join('\n\n')}` : '')
+    /* v6.6.6.4 Gate I — an audio turn carries no file tools, so a proof-listen
+       task receives the CURRENT files its dependencies wrote, inline. */
+    + (task.requiresAudio === true ? await upstreamFilesForListener(j, deps_) : '');
+  return { system, user };
+}
+
+/** v6.8.8.5 Gate A (A1): the tools a seat's turn is offered for its files and workspace, as toolsForRole makes them. */
+export const workerToolsFor = (job: HubJob, role: HubRole) => toolsForRole(job, role) ?? [];
+
 /** Runs an approved plan: tasks whose dependencies are settled run in
  *  parallel, one at a time per role, up to settings.maxParallel. */
 export async function runJob(deps: HubEngineDeps, jobId: string): Promise<void> {
@@ -4230,72 +4696,10 @@ export async function runJob(deps: HubEngineDeps, jobId: string): Promise<void> 
       ...(task.repairOfTaskId ? (task.inputArtifactIds ?? []) : []),
     ])];
     patchJob(jobId, jj => ({ tasks: jj.tasks.map(t => t.id === task.id ? { ...t, inputArtifactIds } : t) }));
-    const readable = [...(task.repairFileNames ?? []), ...workerReadableNames(jobId, task.id)];
-    const isProducer = task.artifactExpectation === 'interactive-web';
-    // (code-change producers get the contained-code briefing above instead)
     const verifier = isVerifierTask(j, task);
     const checks = effectiveChecks(j, task);
-    const upstream = workerReadableNames(jobId, task.id).filter(n => !(task.producedFiles ?? []).includes(n) || task.repairOfTaskId);
-    const briefing: string[] = [];
-    if (upstream.length) {
-      briefing.push(`FILES ALREADY WRITTEN IN THIS JOB (read them with read_file before building on or checking them — do not guess their contents):\n${upstream.map(n => `- ${n}`).join('\n')}`);
-    }
-    if (j.codeJob) {
-      const rec = j.codeJob.change;
-      briefing.push(j.codeJob.mode === 'fix'
-        ? `CONTAINED CODE JOB. The repository is a FIXED COPY. Read with workspace_search (navigation only) and workspace_read (truth; required before changing a file). ${role.canWrite ? 'Change files only with workspace_edit / workspace_write.' : 'You are read-only.'} Never run installs or network commands.${j.codeJob.profile ? ` Approved verification profile: ${j.codeJob.profile.required.join(' → ')}.` : ''}`
-        : 'READ-ONLY REPOSITORY AUDIT. Read the fixed copy with workspace_search / workspace_read. Write findings with job_report_write. Nothing in the repository changes.');
-      if (verifier && rec) {
-        briefing.push(`DETERMINISTIC RESULTS (LocAI): ${rec.checks.map(c => `${c.script}: ${c.ok ? 'passed' : 'failed'}`).join(', ') || 'none yet'}. Read the change with workspace_diff and the files with workspace_read, and check it against the ticket acceptance criteria.`);
-      }
-    }
-    if (isProducer || (task.repairOfTaskId && checks.some(c => c.kind === 'interactive-web'))) {
-      briefing.push([
-        'YOU PRODUCE THE INTERACTIVE WEB ARTIFACT (entry index.html). LocAI assembles it from the files above plus yours and checks it deterministically:',
-        '- every <script src> / stylesheet the entry references must exist in the Project;',
-        '- every element id the JavaScript looks up (getElementById / querySelector("#…")) must exist in the HTML;',
-        '- JavaScript must parse; no framework, npm, ES module imports or remote resources;',
-        '- load scripts with a classic <script src="…"> at the end of <body> (or with defer).',
-        'Read the existing files first, then write or edit what is needed so the pieces work together.',
-        /* v6.8.7.5 Gate 4/5 — the one page API and the EXACT locai.runtime.json text ("capabilities" included), from the
-           capability sheet. The text is built from the plan's host abilities for every job; an active benchmark's own
-           manifest wins for that benchmark. */
-        (() => { const m = benchmarkRuntimeRequirement(benchmarkForJob(j)).manifest; return hostSheet(j.hostAbilities, m ? canonicalManifestText(m as never) : usesHost(j.hostAbilities) ? manifestTextForAbilities(j.hostAbilities!) : undefined); })(),
-        checks.length ? `Declared checks: ${checks.map(describeCheck).join('; ')}.` : '',
-      ].filter(Boolean).join('\n'));
-    }
-    if (verifier) {
-      briefing.push([
-        'YOU ARE VERIFYING THE ARTIFACT. Read every artifact file listed above with read_file. Check it against the goal:',
-        'controls exist and are wired, element ids match between HTML and JavaScript, the behaviour the goal asks for is implemented, and nothing depends on remote resources.',
-        'Report concrete findings with file names, exact revision/hash and receipt links. Categorize as ARTIFACT_DEFECT, TEST_CONTRACT_DEFECT, ENVIRONMENT_LIMIT, UNVERIFIED or PASS. Do not rewrite the product or change the approved criteria. DOM labels do not establish canvas motion; unavailable execution remains UNVERIFIED. Model advice cannot supersede native checks.',
-        `APPROVED ACCEPTANCE: ${JSON.stringify(j.acceptanceContract??null)}\nHOST EVIDENCE (not a model assertion): ${JSON.stringify(j.acceptanceEvidence??[]).slice(0,24000)}`, 
-        'End your report with exactly one line: `VERDICT: PASS`, `VERDICT: CONCERNS` or `VERDICT: FAIL`.',
-      ].join('\n'));
-    }
-    if (task.resumeFromLedger) {
-      const ledgerTask = peekLedger(jobId)?.tasks[task.id];
-      if (ledgerTask) {
-        const { buildResumePacket } = await import('./buildCrew');
-        briefing.push(buildResumePacket(j, task, ledgerTask, {
-          repoLabel: j.codeJob?.staged?.label,
-          diffText: j.codeJob?.change?.diffText,
-        }));
-      }
-    }
-    if (task.revisionRequest) {
-      briefing.push(`OWNER REVISION REQUEST (the previous revision was sent back — address this):\n${task.revisionRequest}`);
-    }
-    if(j.acceptanceContract)briefing.push(`APPROVED SUCCESS CRITERIA AND FIXED VERIFIER INTERACTIONS:\n${JSON.stringify(j.acceptanceContract.criteria)}\nImplement the requested outcome, including these stable controls. Do not change success criteria or return a self-asserted pass flag. Exact failed criteria from previous revisions:\n${JSON.stringify(j.acceptanceEvidence?.filter(r=>r.status!=='PASS')??[])}`);
-    const system = `You are the ${role.name} in a small crew. ${role.brief}\n\nGoal of the job: ${j.goal}\n\n${filesIndex(j, proj(), readable)}\n\nProject instruction: ${proj()?.systemPrompt || '(none)'}\n\nWhen finished, end with a short report of what you did and anything the Lead should know.`;
-    const user = `YOUR TASK: ${task.title}\n${task.detail}`
-      + (briefing.length ? `\n\n${briefing.join('\n\n')}` : '')
-      /* v6.6.6.4 Gate I — an audio task's transcription is the writer's ONLY
-         source of notes, so it passes at a larger cap. */
-      + (deps_.length ? `\n\nResults of tasks this depends on:\n${deps_.map(d => `### ${d.title}\n${(d.result ?? '').slice(0, d.requiresAudio ? 12000 : 4000)}`).join('\n\n')}` : '')
-      /* v6.6.6.4 Gate I — an audio turn carries no file tools, so a proof-listen
-         task receives the CURRENT files its dependencies wrote, inline. */
-      + (task.requiresAudio === true ? await upstreamFilesForListener(j, deps_) : '');
+    /* v6.8.8.5 Gate A (A1): the writer's turn, assembled in ONE place (workerTurnFor), so a test reads exactly what is sent. */
+    const { system, user } = await workerTurnFor(j, task, role);
     try {
       // Actual request allowance + broker wire reservation decide admission.
       publishActiveAttempt({
@@ -4310,6 +4714,14 @@ export async function runJob(deps: HubEngineDeps, jobId: string): Promise<void> 
       const replay = await recoverableOutput(jobId, task.id);
       if (replay) { emitHubEvent(jobId, 'recovery.verify-existing', { taskId: task.id, reason: `${replay.files} file(s) · no worker call · approved acceptance checks still apply` }); patchJob(jobId, { recoveredAt: Date.now() }); }
       const { text } = replay ? { text: replay.text } : await runHubWorkerTurn(deps, j, role, task, system, user, ctrl.signal, 'worker');
+      /* v6.8.8.5 Gate A (A4): a code job's writer turn is recorded as it ran: the tools offered, the grant, the staged commit
+         and the count of changed files, so a writer that changed nothing is seen as that, with what it had. */
+      if (!replay && j.codeJob && role.canWrite) {
+        const changed = await snapshotDiff(jobId).then(d => d.files.length).catch(() => -1);
+        const live = jobs.find(x => x.id === jobId) ?? j;
+        const record = { at: Date.now(), tools: workerToolsFor(live, role).map(t => t.name), grant: live.build?.grant?.branch ?? null, stagedCommit: live.build?.base?.head ?? null, changedFiles: changed };
+        patchJob(jobId, jj => ({ tasks: jj.tasks.map(t => t.id === task.id ? { ...t, writerTurns: [...(t.writerTurns ?? []), record].slice(-12) } : t) }));
+      }
       if (!String(text ?? '').trim()) {
         throw new Error('empty completion: the model returned no content');
       }
@@ -4336,7 +4748,7 @@ export async function runJob(deps: HubEngineDeps, jobId: string): Promise<void> 
         nextAction: checks.length ? 'Run the approved deterministic checks.' : 'Settle the task.',
         addFilesChanged: currentTask(task.id)?.producedFiles ?? [],
         spendDelta: Math.max(0, (currentTask(task.id)?.spendUsd ?? 0) - (task.spendUsd ?? 0)),
-        workspaceFingerprint: jobs.find(x => x.id === jobId)?.codeJob?.change?.diffHash,
+        ...copyFingerprint(jobId),
       });
       await saveLedger(jobId);
       const written = currentTask(task.id)?.producedFiles ?? [];
@@ -4362,7 +4774,7 @@ export async function runJob(deps: HubEngineDeps, jobId: string): Promise<void> 
         checkpointTask(jobId, task.id, {
           receipt: { at: Date.now(), kind: 'check', name: 'verification profile', ok: now.verification === 'passed', detail: (now.checkResults ?? []).map(c => `${c.target}:${c.passed ? 'pass' : 'fail'}`).join(', '), fingerprint: live?.codeJob?.change?.diffHash },
           lastCheck: { at: Date.now(), passed: now.verification === 'passed', detail: (now.checkResults ?? []).filter(c => !c.passed).map(c => c.detail).join(' | ').slice(0, 800) || 'all checks passed' },
-          workspaceFingerprint: live?.codeJob?.change?.diffHash,
+          ...copyFingerprint(jobId),
         });
         await saveLedger(jobId);
       }
@@ -4426,6 +4838,10 @@ export async function runJob(deps: HubEngineDeps, jobId: string): Promise<void> 
               requestSent: false as const, at: Date.now(),
             }
           : null;
+      /* v6.8.8.5 session 4 (Gate 0.4): a refusal before anything was sent is not an attempt. Cause (job_mx7mlc44_6mv6): three
+         refusals while Ty raised limits counted three attempts (9 in all). Each run counts one when it starts; a run whose
+         first request the spend check refused takes it back. */
+      if (spendPolicy && (currentTask(task.id)?.spendUsd ?? 0) <= (task.spendUsd ?? 0) + 1e-9) patchJob(jobId, jj => ({ tasks: jj.tasks.map(t => t.id === task.id ? { ...t, attempts: Math.max(0, (t.attempts ?? 1) - 1) } : t) }));
       if (spendPolicy && effectiveFailover(jobs.find(j=>j.id===jobId)!.settings) === 'cost-aware') {
         const detail = e instanceof OutputAllowanceError?e.message:`Preflight blocked continuation: ${spendPolicy.kind}; remaining wallet unchanged.`;
         checkpointTask(jobId,task.id,{checkpointSummary:detail,nextAction:'Resume from the existing workspace with an eligible conservatively bounded worker.'});
@@ -4449,6 +4865,17 @@ export async function runJob(deps: HubEngineDeps, jobId: string): Promise<void> 
         requestHaltedJobAttention(jobId, 'blocked', `${role.name}: spend policy blocked the request`);
         void saveLedger(jobId);
         return;
+      }
+      /* v6.8.8.5 Gate L (L3) — a task that used every turn the owner allowed: his limit, so he decides. Its notes stay on the
+         task (turnCarry) and it continues from them; the stop says so, with the choices (hubStops). Not a worker failure. */
+      if (e instanceof TaskTurnsSpentError && !ctrl.signal.aborted) {
+        checkpointTask(jobId, task.id, { spendDelta: Math.max(0, (currentTask(task.id)?.spendUsd ?? 0) - (task.spendUsd ?? 0)), checkpointSummary: e.message, nextAction: 'Owner: give the task more turns, or stop the job.' });
+        interruptLease(jobId, task.id, { reason: e.message, failureClass: 'owner-pause', summary: `${role.name} stopped at the job's turns per task.` });
+        patchJob(jobId, jj => ({ tasks: jj.tasks.map(t => t.id === task.id ? { ...t, status: 'todo', activity: undefined, holdpoint: { kind: 'waiting-owner', reason: e.message, at: Date.now() }, note: e.message } : t) }));
+        logJob(jobId, { kind: 'info', roleId: role.id, taskId: task.id, text: `${role.name}: ${e.message}` });
+        requestHaltedJobAttention(jobId, 'blocked', `${role.name}: "${task.title}" used its turns`);
+        emitHubEvent(jobId, 'scheduler.paused', { reason: 'turns per task' });
+        haltScheduler = true; await saveLedger(jobId); return;
       }
       const msg = e instanceof Error ? e.message : String(e);
       const cancelled = /abort/i.test(msg) || ctrl.signal.aborted;
@@ -4474,7 +4901,9 @@ export async function runJob(deps: HubEngineDeps, jobId: string): Promise<void> 
          resumable interruption pauses the LEASE (the task and its work stand);
          anything else blocks the task for repair/owner attention. */
       if (cancelled) {
-        interruptLease(jobId, task.id, { reason: 'Stopped by the owner.', failureClass: 'owner-pause' });
+        /* Gate 0.2: "by the owner" only when he pressed Stop. */
+        const why = ctrl.signal.aborted ? abortWhy(ctrl.signal) : OWNER_STOP_REASON;
+        interruptLease(jobId, task.id, { reason: why === OWNER_STOP_REASON ? 'Stopped by the owner.' : `Stopped: ${why}.`, failureClass: 'owner-pause' });
       } else if (storageBlocked || isResumableInterruption(failureClass)) {
         interruptLease(jobId, task.id, { reason: msg.slice(0, 300), failureClass, summary: `${role.name} stopped: ${failureClass}.` });
       } else {
@@ -4565,16 +4994,23 @@ export async function runJob(deps: HubEngineDeps, jobId: string): Promise<void> 
         busy.add(role.id); // reserve the actual seat before the async turn starts
       }
       picked.forEach(t => { void runTask(t); });
-      await new Promise(r => setTimeout(r, 400));
+      await steadyWait(400);   // Gate 0.2: on time in a hidden page (a page timer there fires about once a minute)
     }
-    while(haltScheduler && busy.size && !ctrl.signal.aborted) await new Promise(r=>setTimeout(r,400));
+    while(haltScheduler && busy.size && !ctrl.signal.aborted) await steadyWait(400);
     job = jobs.find(j => j.id === jobId)!;
     const final = job;
     const waitingReview = final.tasks.filter(t => t.status === 'review');
     const blocked = final.tasks.filter(t => t.status === 'blocked');
     const stranded = final.tasks.filter(t => t.status === 'todo');
     if (ctrl.signal.aborted) {
-      emitHubEvent(jobId, 'scheduler.stopped', { reason: 'stopped by owner' });
+      /* Gate 0.2: the reason is the abort's own; "stopped by owner" only when the owner pressed Stop. */
+      const why = abortWhy(ctrl.signal);
+      emitHubEvent(jobId, 'scheduler.stopped', { reason: why });
+      if (why !== OWNER_STOP_REASON) {
+        patchJob(jobId, jj => ({ status: jj.status === 'done' ? 'done' : 'stopped', tasks: jj.tasks.map(t => t.status === 'doing' ? { ...t, status: 'todo' as const, activity: undefined, holdpoint: { kind: 'paused-safely' as const, reason: `The run stopped: ${why}`, at: Date.now() } } : t) }));
+        logJob(jobId, { kind: 'error', text: `The run stopped without your Stop: ${why}. What was done is kept; Continue picks it up.` });
+        requestHaltedJobAttention(jobId, 'blocked', 'The run stopped on its own');
+      }
     } else if (haltScheduler) {
       patchJob(jobId, { status: 'stopped' });
       emitHubEvent(jobId, 'scheduler.paused', { reason: final.tasks.find(t=>t.status==='todo' && t.note)?.note ?? 'Build Ledger could not be stored' });
@@ -4836,6 +5272,46 @@ export async function reconcileWorkspaceCheckpoint(
   return { ok: true, fingerprint: diff.hash, files: diff.files };
 }
 
+/** v6.8.8.5 session 4 (Gate 0.2): a task held at its turns (or going round) that the owner accepts as written: the next run
+ *  settles it from its latest report with no model turn (runTaskTurns), then its checks run as for any finished turn. */
+export function acceptWrittenTask(jobId: string, taskId: string): { ok: boolean; error?: string } {
+  const job = jobs.find(j => j.id === jobId), task = job?.tasks.find(t => t.id === taskId);
+  if (!job || !task) return { ok: false, error: 'Task not found.' };
+  if (isJobBusy(jobId)) return { ok: false, error: 'The job is running.' };
+  patchJob(jobId, j => ({ tasks: j.tasks.map(t => t.id === taskId ? { ...t, status: 'todo' as const, holdpoint: undefined, acceptWritten: true, note: 'Accepted as written by you; it goes to its checks.' } : t) }));
+  logJob(jobId, { kind: 'info', taskId, text: `You accepted "${task.title}" as written. Its latest report is its result; what it leaves goes to the later tasks and the Lead.` });
+  return { ok: true };
+}
+
+/** A task stopped at its turns or going round (hubStops turnStop). */
+export const isTurnStop = (t: HubTask): boolean => t.status === 'todo' && t.holdpoint?.kind === 'waiting-owner' && /turns per task|no progress/i.test(`${t.holdpoint.reason} ${t.note ?? ''}`);
+
+/**
+ * v6.8.8.5 session 4 (Gate 0.2): hand the rest of a task to another seat of the crew, with its notes. One mechanism for the
+ * owner's "Hand the rest to …" and for Cost-aware failover (tryAutoFailover): the replacement is checked as any failover
+ * is (evaluateHubReplacements: fit, catalog, credentials, wallets, workspace continuity) and queued by resumeTaskWith.
+ * The new seat continues from the same notes and calls, with the job's turns per task; a seat it was handed from is never
+ * handed to again, so a task cannot go round the crew.
+ */
+export function handTaskOver(jobId: string, taskId: string, roleId: string | undefined, reason: string): { ok: boolean; error?: string; seat?: string } {
+  const job = jobs.find(j => j.id === jobId), task = job?.tasks.find(t => t.id === taskId);
+  if (!job || !task) return { ok: false, error: 'Task not found.' };
+  const current = task.workerOverride?.executionRoleId ?? task.roleId;
+  const candidates = evaluateHubReplacements(job, task, { connections: lastHubConnections, catalogs: lastHubCatalogs, includeCurrent: false })
+    .filter(c => c.executionRoleId !== current && !(task.handedFrom ?? []).includes(c.executionRoleId ?? '') && (!roleId || c.executionRoleId === roleId));
+  const pick = candidates.find(c => !c.blocked);
+  if (!pick) return { ok: false, error: candidates[0]?.blocked ? `${job.roles.find(r => r.id === candidates[0].executionRoleId)?.name ?? 'That seat'} cannot take it: ${candidates[0].blocked}` : 'No other seat of this crew can take this task.' };
+  const r = resumeTaskWith(jobId, taskId, { executionRoleId: pick.executionRoleId, environmentId: pick.environmentId, provider: pick.provider, model: pick.model, reason });
+  if (!r.ok) return { ok: false, error: r.error };
+  patchJob(jobId, j => ({ tasks: j.tasks.map(t => t.id === taskId ? {
+    ...t, handedFrom: [...(t.handedFrom ?? []), current],
+    turnCarry: t.turnCarry ? { ...t.turnCarry, turns: 0, idle: 0 } : t.turnCarry,
+  } : t) }));
+  const seat = job.roles.find(x => x.id === pick.executionRoleId)?.name ?? pick.model;
+  logJob(jobId, { kind: 'info', taskId, text: `"${task.title}" handed to ${seat} (${pick.model}) with its notes and what it wrote: ${reason}.` });
+  return { ok: true, seat };
+}
+
 export function resumeTaskWith(jobId: string, taskId: string, worker: { executionRoleId?:string; environmentId?:string; provider: string; model: string; reason?: string; resource?: 'ollama'; liveFingerprint?: string; wallet?: {id:string;ceilingUsd:number;spentBefore:number} },authority?:{connections:Array<{id:string;credentialPresent?:boolean;configComplete?:boolean;connected?:boolean}>;catalogs:Record<string,Array<{id:string}>>}): { ok: boolean; error?: string } {
   const job = jobs.find(j => j.id === jobId);
   const task = job?.tasks.find(t => t.id === taskId);
@@ -5021,6 +5497,11 @@ export async function tryAutoFailover(
   for (const task of resumableTasks(jobId)) {
     const last = latestAttempt(task);
     if (!last?.interruption || !isResumableInterruption(last.interruption)) continue;
+    /* v6.8.8.5 session 4 (Gate 0.2): a task stopped at its turns is the owner's limit, not an interruption to resume (its
+       lease reads 'owner-pause'). Resumed here it kept its spent turns and stopped again at once (the Gate 0 test f2).
+       It goes on below, by hand-over under Cost-aware, or by the owner's choice on the stop. */
+    const held = jobs.find(j => j.id === jobId)?.tasks.find(t => t.id === task.taskId);
+    if (held && isTurnStop(held)) continue;
     const live = jobs.find(j => j.id === jobId);
     let liveFp = live?.codeJob?.change?.diffHash ?? peekLedger(jobId)?.workspaceFingerprint;
     if (live?.codeJob) {
@@ -5032,7 +5513,7 @@ export async function tryAutoFailover(
     }
     /* v6.6.4.2 — Auto must not be able to start what Resume would refuse. */
     const drift = resumeContinuityReason({
-      task, jobLedger: peekLedger(jobId), liveFingerprint: liveFp,
+      authority: fileAuthorityOf(live ?? job), task, jobLedger: peekLedger(jobId), liveFingerprint: liveFp,
       workspaceClean: !live?.codeJob || liveFp === PRISTINE_WORKSPACE_FINGERPRINT,
     });
     if (drift) {
@@ -5080,6 +5561,18 @@ export async function tryAutoFailover(
       failAutoFailoverBeforeAttempt(jobId, task.taskId, msg);
       await saveLedger(jobId);
       return { started: false, reason: msg };
+    }
+  }
+  /* v6.8.8.5 session 4 (Gate 0.2): Cost-aware failover also covers a task stopped at its turns or going round (before, only
+     an interrupted attempt): the rest goes to the cheapest fitting seat of the crew, with the notes. "Ask me" offers the
+     same hand-over as a choice on the stop (hubStops); "Resume same worker" leaves the stop to the owner. */
+  if (effectiveFailover(job.settings) === 'cost-aware') {
+    for (const t of jobs.find(j => j.id === jobId)?.tasks.filter(isTurnStop) ?? []) {
+      const r = handTaskOver(jobId, t.id, undefined, 'cost-aware failover at the turn limit');
+      if (!r.ok) { logJob(jobId, { kind: 'info', taskId: t.id, text: `Failover did not hand "${t.title}" on: ${r.error}` }); continue; }
+      await saveLedger(jobId);
+      try { await runJob(deps, jobId); return { started: true, reason: `Handed to ${r.seat} at the turn limit.` }; }
+      catch (e) { return { started: false, reason: e instanceof Error ? e.message : String(e) }; }
     }
   }
   return { started: false, reason: 'No Auto-failover opportunity passed every gate.' };
@@ -5738,6 +6231,11 @@ export async function runTaskChecks(jobId: string, taskId: string, signal?: Abor
       // v6.8.8.4 Gate C (C5): a repository job's acceptance reads its change (the diff), never the whole copy.
       const acceptanceSource=async()=>{if(!job.build)return containedAcceptanceSnapshot(jobId,signal);const d=await snapshotDiff(jobId);return {files:[] as Awaited<ReturnType<typeof containedAcceptanceSnapshot>>['files'],changes:d.files,diffText:d.diffText,fingerprint:d.hash} as unknown as Awaited<ReturnType<typeof containedAcceptanceSnapshot>>;};
       if(job.codeJob)try{source=await acceptanceSource();}catch(error){sourceBlocker=safeDiagnostic(error,800);}
+      /* v6.8.8.5 Gate A (A4): a repository job whose writer changed nothing has nothing to review: no paid checker turn. */
+      if(job.build&&source&&!((source as {changes?:unknown[]}).changes?.length))sourceBlocker=noChangeLine(jobs.find(j=>j.id===jobId)?.tasks.find(t=>t.id===taskId)?.result??'');
+      /* v6.8.8.5 Gate A (A4): nor when the candidate was not pushed (a refused push: no grant, a moved branch): nothing was
+         checked on the CI Mac, so the checker is not paid to read a change the CI never saw. */
+      else if(job.build&&isCiLaneJob(job)&&results.some(r=>r.kind==='script'&&r.target==='ci:push'&&!r.passed))sourceBlocker='The candidate was not pushed to the job branch, so the CI Mac checked nothing and the checker was not asked. Fix what stopped the push, then press Recheck.';
       const outputFiles=(job.codeJob?source?.files??[]:await outputFilesOf(jobId)).sort((a,b)=>a.name.localeCompare(b.name));
       const files=outputFiles.filter(f=>f.encoding!=='base64').map(f=>({name:f.name,text:f.text??''}));
       const artifactFingerprint=source?.fingerprint??await sha256Hex(JSON.stringify(await Promise.all(outputFiles.map(async f=>[f.name,await sha256Hex(fileBytes(f))]))))+(!files.length?await sha256Hex(job.codeJob?sourceBlocker??'Contained source unavailable':task.result??''):'');
@@ -5771,6 +6269,8 @@ export async function runTaskChecks(jobId: string, taskId: string, signal?: Abor
         const response=await runHubWorkerTurn(engine,current,{...role,tools:{},canWrite:false},null,a.messages.filter(m=>m.role==='system').map(m=>m.content).join('\n'),a.messages.filter(m=>m.role!=='system').map(m=>m.content).join('\n'),signal?AbortSignal.any([signal,a.signal]):a.signal,'review',{sourceBlind:true,maxOutputTokens:a.maxOutputTokens,extraBudget:a.budget,economicTask:task});
         return {text:response.text,usd:response.usd};
       };
+      /* Gate T: who read the change for this verdict, and how much of the diff they were sent. */
+      let reviewReader:{provider:string;model:string;contentChars:number;diffChars?:number;diffSentChars?:number}|undefined;
       let evidence=await verifyArtifactAcceptance({contract,files,entry:effectiveChecks(job,task).find((c):c is Extract<TaskCheck,{kind:'interactive-web'}>=>c.kind==='interactive-web')?.entry??'index.html',artifactFingerprint,contractFingerprint:await sha256Hex(JSON.stringify(contract)),previousResults:job.acceptanceEvidence,deps:live,signal,blocked:sourceBlocker,live:{unavailable:allowance.unavailable,declined:allowance.declined},
         /* v6.8.7.5 Gate 6a — every reviewer criterion for this revision in ONE turn, verdicts first (hubReviewer.ts). */
         reviewBatch:async criteria=>{
@@ -5784,10 +6284,9 @@ export async function runTaskChecks(jobId: string, taskId: string, signal?: Abor
           if(!engine||!role)return all(()=>'Approved criterion reviewer is unavailable.');
           /* v6.8.8.4 session 5 (G2): on the CI lane the checker is told what ran on the CI Mac for this commit, check by check
              (passed, failed, not run, not applicable, or evidence missing), so it never reads a green workflow as "all checked". */
-          const ciNow=job.build?jobs.find(j=>j.id===jobId)?.build?.receipts.filter(r=>r.ci).at(-1):undefined;
-          const ci=ciNow?.ci?{commit:ciNow.sha,run:ciNow.ci.runId,verdict:ciVerdict({state:ciNow.ci.state as CiRun['state'],evidence:ciNow.ci.evidence,checks:ciNow.ci.checks}),...ciCoverage({evidence:ciNow.ci.evidence,evidenceCode:ciNow.ci.evidenceCode,checks:ciNow.ci.checks})}:undefined;
-          const content=JSON.stringify({files,...(job.codeJob?{changes:source?.changes,diff:source?.diffText}:{result:files.length?undefined:task.result}),...(ci?{ciOnTheCiMac:ci}:{})});
+          const content=checkerContentFor(jobs.find(j=>j.id===jobId)??job,task,files,source);
           if(content.length>128000)return all(()=>'Criterion review exceeds the bounded content envelope; revise/decompose the approved review.');
+          reviewReader={provider:role.provider,model:role.model,contentChars:content.length,...(source?.diffText!=null?{diffChars:(jobs.find(j=>j.id===jobId)??job).codeJob?.change?.diffText?.length??source.diffText.length,diffSentChars:source.diffText.length}:{})};
           return reviewCriteria({goal:contract.goal,criteria,content,run:async(system,user,maxOutputTokens)=>(await runHubWorkerTurn(engine,jobs.find(j=>j.id===jobId)!,{...role,tools:{},canWrite:false},null,system,user,signal??new AbortController().signal,'review',{sourceBlind:true,maxOutputTokens,economicTask:task})).text});
         }});
       if(source){
@@ -5796,18 +6295,38 @@ export async function runTaskChecks(jobId: string, taskId: string, signal?: Abor
         evidence=evidence.map(r=>({...r,sourceEvidence:source.sourceEvidence,boundary:r.boundary.includes('contained fixed-copy source and diff')?r.boundary:r.boundary+' · contained fixed-copy source and diff'}));
       }
       signal?.throwIfAborted();const owner=controllers.get(jobId);if(owner)await assertJobLease(owner.lease);
-      const artifactRevisions=jobArtifactRecords(jobs.find(j=>j.id===jobId)!).map(r=>({id:r.id,revision:r.revision,contentHash:r.contentHash}));
-      if(!selfCheckRuns.has(jobId))patchJob(jobId,j=>({acceptanceEvidence:[...(j.acceptanceEvidence??[]),...evidence.filter(r=>!(j.acceptanceEvidence??[]).some(old=>old.at===r.at&&old.criterionId===r.criterionId&&old.artifactFingerprint===r.artifactFingerprint&&old.contractFingerprint===r.contractFingerprint)).map(r=>({...r,artifactRevisions}))]}));
+      /* v6.8.8.5 session 4 (Gate T). Cause (Ty's Neon job, 12-03): the revisions a verdict was given for were read from the
+         interactive artifacts only, so a code change was never among them: all 14 of the job's verdicts carried `[]`, and
+         readiness, Accept and the export said "NOT EXERCISED" for a change the checker had passed. The review records
+         include the code change (its revision and diff fingerprint), so the judged revision is the accepted revision. */
+      const artifactRevisions=jobReviewRecords(jobs.find(j=>j.id===jobId)!).map(r=>({id:r.id,revision:r.revision,contentHash:r.contentHash}));
+      if(!selfCheckRuns.has(jobId))patchJob(jobId,j=>({acceptanceEvidence:[...(j.acceptanceEvidence??[]),...evidence.filter(r=>!(j.acceptanceEvidence??[]).some(old=>old.at===r.at&&old.criterionId===r.criterionId&&old.artifactFingerprint===r.artifactFingerprint&&old.contractFingerprint===r.contractFingerprint)).map(r=>({...r,artifactRevisions,...(reviewReader?{reader:reviewReader}:{})}))]}));
       results.push(...evidence.map(r=>({kind:'acceptance' as const,target:r.criterionId,passed:r.status==='PASS'||!contract.criteria.find(c=>c.id===r.criterionId)?.required,detail:`${r.criterionId} ${r.status}: ${r.detail}`,...(['BLOCKED','NOT EXERCISED','INVALID','UNVERIFIED'].includes(r.status)?{inconclusive:'unavailable' as const}:{})})));
       continue;
     }
     if (check.kind === 'code-profile' && isCiLaneJob(job)) {
       /* v6.8.8.4 Gate C (C4): a CI-lane job is never checked on this Mac. Its candidate is pushed to its branch as a
          work-in-progress checkpoint and Ty's sandbox CI run for that exact commit is the check (hubCiLane.ts). */
-      const ci = await ciVerifyCodeChange(jobId, `ci-${String(taskId).replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[^A-Za-z0-9]+/, '').slice(0, 40) || 'gate'}-a${task.attempts ?? 1}`, signal);
+      /* v6.8.8.5 Gate A (A4): the candidate is read back before any push. A writer that changed nothing is said as that,
+         quoting its last message, and nothing is pushed or checked (no "could not be pushed … Remote issue changed"). */
+      const before = await snapshotDiff(jobId);
+      if (!before.files.length) {
+        const last = jobs.find(j => j.id === jobId)?.tasks.find(t => t.id === taskId)?.result ?? '';
+        results.push({ kind: 'script', passed: false, target: CI_NO_CHANGE, detail: noChangeLine(last), inconclusive: 'unavailable' });
+        logJob(jobId, { kind: 'info', taskId, text: noChangeLine(last) });
+        continue;
+      }
+      /* Gate 0.4: while the CI Mac runs, the job reads as waiting on it, with the run; the writer's attempt is not "live". */
+      const since = Date.now();
+      const ci = await ciVerifyCodeChange(jobId, `ci-${String(taskId).replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[^A-Za-z0-9]+/, '').slice(0, 40) || 'gate'}-a${task.attempts ?? 1}`, signal, { waitMs: jobLimits(job).ciWaitMinutes * 60_000,
+        onWait: w => { activeAttempts.delete(attemptIdFor(jobId, taskId)); ciWaits.set(jobId, { jobId, taskId, sha: w.sha, since, until: w.until, ...(w.run.runId ? { runId: w.run.runId } : {}), ...(w.run.url ? { url: w.run.url } : {}), runState: w.run.state }); notifyActiveAttempts(); } })
+        .finally(() => { if (ciWaits.get(jobId)?.taskId === taskId) { ciWaits.delete(jobId); notifyActiveAttempts(); } });
       const diff = await snapshotDiff(jobId);
       results.push({ kind: 'script', passed: ci.passed, target: ci.target, detail: ci.detail, ...(ci.inconclusive ? { inconclusive: ci.inconclusive } : {}) });
-      updateCodeChange(jobId, c => ({ files: diff.files, totals: diff.totals, diffText: diff.diffText, ...(c.diffHash && c.diffHash !== diff.hash ? { revision: c.revision + 1 } : {}), diffHash: diff.hash }));
+      /* v6.8.8.5 session 2 (Gate R, R1): what failed on the CI Mac, in CI's words, is kept on the change for the repair turn
+         (cleared on a run that did not fail a check). */
+      const failures = ci.run ? ciFailures(ci.run) : null;
+      updateCodeChange(jobId, c => ({ files: diff.files, totals: diff.totals, diffText: diff.diffText, ...(c.diffHash && c.diffHash !== diff.hash ? { revision: c.revision + 1 } : {}), diffHash: diff.hash, ...(ci.run && ci.run.state !== 'running' && ci.run.state !== 'none' ? { ciFailures: failures } : {}) }));
       if (ci.run) recordCiRun(jobId, ci.run);
       continue;
     }
@@ -6190,9 +6709,9 @@ export function recordCiRun(jobId: string, run: CiRun): void {
   const verdict = ciVerdict(run), cov = ciCoverage(run);
   const receipt = { gate, at: Date.now(), passed: verdict === 'green', wip: true, applied: true, scripts: ['sandbox-ci'], checksPassed: cov.passed.length, checksFailed: verdict === 'red' ? Math.max(1, cov.failed.length) : 0, changed: job.codeJob?.change?.totals?.files ?? 0, publication: 'pushed', sha: run.sha,
     ci: { state: run.state, ...(run.runId ? { runId: run.runId } : {}), ...(run.url ? { url: run.url } : {}), ...(run.notRun !== undefined ? { notRun: run.notRun } : {}), ...(run.failed?.length ? { failed: run.failed } : {}),
-      ...(run.evidence ? { evidence: run.evidence } : {}), ...(run.evidenceCode ? { evidenceCode: run.evidenceCode } : {}), ...(run.checks?.length ? { checks: run.checks } : {}) } };
+      ...(run.evidence ? { evidence: run.evidence } : {}), ...(run.evidenceCode ? { evidenceCode: run.evidenceCode } : {}), ...(run.checks?.length ? { checks: run.checks } : {}), ...(run.required?.length ? { required: run.required } : {}) } };
   if (job.build.receipts.some(r => r.gate === gate && r.ci?.state === run.state && r.ci?.evidence === run.evidence)) return;
-  patchJob(jobId, j => (j.build ? { build: { ...j.build, receipts: [...j.build.receipts.filter(r => r.gate !== gate), receipt], events: [...j.build.events, { at: Date.now(), kind: 'receipt' as const, gate, ok: receipt.passed, text: ciRunLine(run), ...(run.url ? { url: run.url } : {}) }].slice(-200) } } : {}));
+  patchJob(jobId, j => (j.build ? { build: { ...j.build, receipts: [...j.build.receipts.filter(r => r.gate !== gate), receipt], events: [...j.build.events, { at: Date.now(), kind: 'receipt' as const, gate, ok: receipt.passed, text: (f => `${ciRunLine(run)}${f ? `\n${ciFailureText(f)}` : ''}`)(ciFailures(run)), ...(run.url ? { url: run.url } : {}) }].slice(-200) } } : {}));
 }
 export async function setCodeJobRemoteLane(jobId: string, opts: { environmentId: RemoteLaneEnvironment; scripts: string[]; sourceEgressApproved: true; issue?: number | null }): Promise<{ ok: boolean; error?: string }> {
   const job = jobs.find(j => j.id === jobId);
@@ -6211,11 +6730,19 @@ export async function setCodeJobRemoteLane(jobId: string, opts: { environmentId:
 }
 
 export function updateCodeChange(jobId: string, fn: (c: CodeChangeRecord) => Partial<CodeChangeRecord>): void {
+  /* v6.8.8.5 session 2 (Gate R, R3): a new revision of the code change is recorded as an event here, where the revision is
+     raised. Cause of "Code change · self is revision 8 but no file-changing revision event was recorded" (12-02): the CI,
+     remote and local lanes raised `revision` when the diff's hash moved and no event was ever written for a code change. */
+  let raised: { id: string; taskId?: string; revision: number } | null = null;
   patchJob(jobId, j => {
     const c = j.codeJob?.change;
     if (!j.codeJob || !c) return {};
-    return { codeJob: { ...j.codeJob, change: { ...c, ...fn(c), updatedAt: Date.now() } } };
+    const next = { ...c, ...fn(c), updatedAt: Date.now() };
+    if (next.revision > c.revision) raised = { id: c.id, taskId: next.taskId, revision: next.revision };
+    return { codeJob: { ...j.codeJob, change: next } };
   });
+  const r = raised as { id: string; taskId?: string; revision: number } | null;
+  if (r) emitHubEvent(jobId, 'artifact.revision-created', { taskId: r.taskId, artifactId: r.id, revision: r.revision, reason: 'code change: the diff changed' });
 }
 
 /** Everything in this job that awaits an owner decision: interactive artifacts + the code change. */
@@ -6223,7 +6750,9 @@ export type ReviewRecord = Pick<InteractiveArtifactRecord, 'id' | 'taskId' | 've
 export function jobReviewRecords(job: HubJob): ReviewRecord[] {
   const out: ReviewRecord[] = jobArtifactRecords(job).map(r => ({ ...r, kind: 'interactive-web' as const }));
   const c = job.codeJob?.change;
-  if (c) out.push({ ...c, kind: 'code-change' });
+  /* v6.8.8.5 session 4 (Gate T): the code change's content hash is its diff fingerprint, so a verdict is bound to the exact
+     diff it judged (it had none, and evidence could never name it). */
+  if (c) out.push({ ...c, ...(c.diffHash ? { contentHash: c.diffHash } : {}), kind: 'code-change' });
   return out;
 }
 
@@ -6257,6 +6786,17 @@ export function updateArtifactState(projectId: string, artifactId: string, patch
       updatedAt: Date.now(),
     };
   }));
+}
+
+/* v6.8.8.5 session 3. Cause (Ty, 12-03, job_mx7mlc44_6mv6: "no durable checkpoint fingerprint was stored", on Continue,
+   once per writer): a worker's end-of-turn checkpoint took the contained copy's fingerprint from the code-change record,
+   which does not exist until the designated producer has run, so a writer before it (both of Ty's) had none, and the
+   checkpoint wrote `undefined` over the fingerprint stored after each of its writes. The copy's fingerprint is the one
+   every write stores in the Build Ledger (fileToolFor: updateJobLedger), the change record's when it has one; a
+   checkpoint with neither leaves the stored one as it is. */
+function copyFingerprint(jobId: string): { workspaceFingerprint?: string } {
+  const fp = jobs.find(x => x.id === jobId)?.codeJob?.change?.diffHash ?? peekLedger(jobId)?.workspaceFingerprint;
+  return fp ? { workspaceFingerprint: fp } : {};
 }
 
 /** v6.6.3 — the code-change record exists once the designated producer (or its repair) has run. */
@@ -6931,11 +7471,13 @@ export async function writeOutputCheckpoint(jobId: string, taskId: string, artif
   if (!task) return;
   const produced = new Set(task.producedFiles ?? []);
   const files = await Promise.all((await outputFilesOf(jobId)).filter(f => produced.has(f.name)).map(async f => ({ name: f.name, sha256: await sha256Hex(fileBytes(f)) })));
-  const rec = artifactId ? jobArtifactRecords(jobs.find(j => j.id === jobId)!).find(r => r.id === artifactId) : undefined;
+  const rec = artifactId ? jobReviewRecords(jobs.find(j => j.id === jobId)!).find(r => r.id === artifactId) : undefined;
   const inputFingerprint = dependencyInputFingerprint(jobs.find(j => j.id === jobId)!, task);
   patchJob(jobId, j => ({ tasks: j.tasks.map(t => t.id === taskId ? { ...t, outputCheckpoint: { at: Date.now(), files, inputFingerprint, ...(rec ? { artifactId: rec.id, revision: rec.revision } : {}) } } : t) }));
   await flushJobs();
-  emitHubEvent(jobId, 'task.output-checkpoint', { taskId, reason: `${files.length} file(s)${rec ? ` · ${rec.id} r${rec.revision}` : ''} · durable` });
+  /* Gate T: on a repository job the work is the candidate's diff, not job files ("0 file(s)" read as nothing written). */
+  const change = jobs.find(j => j.id === jobId)?.codeJob?.change;
+  emitHubEvent(jobId, 'task.output-checkpoint', { taskId, reason: change ? `candidate ${change.totals?.files ?? change.files.length} file(s) changed${change.diffHash ? ` (diff ${change.diffHash.slice(0, 8)})` : ''} · ${change.id} r${change.revision} · durable` : `${files.length} file(s)${rec ? ` · ${rec.id} r${rec.revision}` : ''} · durable` });
 }
 
 /**

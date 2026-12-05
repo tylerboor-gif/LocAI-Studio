@@ -11,6 +11,7 @@
 // code-change record per job, reviewed through the same readiness authority
 // as interactive artifacts.
 
+import { jobWorkspace } from './hubJobWorkspace';
 import { listingText } from './hubToolResult';
 import type { HubJob, HubTask, HubRole } from './hub';
 import type { ArtifactAcceptance, ArtifactCheckState } from './interactiveArtifact';
@@ -39,6 +40,9 @@ export interface CodeChangeRecord {
   diffText?: string;
   checks: CodeChangeCheck[];
   failingScripts: string[];
+  /** v6.8.8.5 session 2 (Gate R, R1): on the CI lane, what failed on the CI Mac for the last pushed commit, in CI's words
+   *  (hubCiLane ciFailures); cleared when a run is green. `rec.checks` stays empty on that lane (no script runs here). */
+  ciFailures?: import('./hubCiLane').CiFailures | null;
   repairs: number;
   vv?: 'pass' | 'concerns' | 'fail';
   vvModel?: string;
@@ -127,13 +131,17 @@ export const WORKSPACE_WRITE_TOOLS = [
 ];
 export const REPORT_TOOL = { name: 'job_report_write', description: 'Write a report file (Markdown) to this job\'s own files. Never touches the repository.', parameters: obj({ name: str('File name, e.g. HONESTY_CHECK.md'), content: str('Full contents.') }, ['name', 'content']) };
 
+/** v6.8.8.5 Gate A (A1): the schema of each workspace tool a job's workspace names (jobWorkspace in hubJobWorkspace.ts), in
+ *  that order. A name with no schema here is not a workspace tool and is left out. */
+export function workspaceToolSchemas(names: readonly string[]): Array<{ name: string; description: string; parameters: unknown }> {
+  const all = [...WORKSPACE_READ_TOOLS, ...WORKSPACE_WRITE_TOOLS, REPORT_TOOL];
+  return names.flatMap(n => all.filter(t => t.name === n));
+}
+/** The contained copy's tools for this seat: the workspace and report tools its workspace description names (v6.8.8.5 A1:
+ *  the description and the tool list are one fact). v6.8.8.4 Gate C (C4): on the CI lane no check runs on this Mac. */
 export function codeJobToolsFor(job: HubJob, role: HubRole): Array<{ name: string; description: string; parameters: unknown }> {
   if (!job.codeJob) return [];
-  const list = [...WORKSPACE_READ_TOOLS];
-  // v6.8.8.4 Gate C (C4): on the CI lane the writer edits with the file tools only; no check runs on this Mac.
-  if (role.canWrite && job.codeJob.mode === 'fix') list.push(...WORKSPACE_WRITE_TOOLS.filter(t => job.codeJob!.lane !== 'ci-verified' || t.name !== 'workspace_run_check'));
-  if (role.canWrite) list.push(REPORT_TOOL);
-  return list;
+  return workspaceToolSchemas(jobWorkspace(job, role).tools);
 }
 
 /** Compact, model-readable tool output. */
@@ -208,6 +216,57 @@ export async function snapshotDiff(jobId: string): Promise<{ files: string[]; to
 export async function buildCandidateZip(jobId: string, version?: string): Promise<CodeChangeRecord['candidate'] | null> {
   const r = await healExport(jobId, version);
   return r.ok && r.name ? { name: r.name, at: Date.now(), entries: r.entries, includesDist: r.includesDist } : null;
+}
+
+/** v6.8.8.5 session 2 (Gate R, R1): the diff split per file (each file's block starts at its `--- ` line). Pure. */
+export function diffByFile(diffText: string): Array<{ path: string; text: string }> {
+  const out: Array<{ path: string; text: string }> = [];
+  for (const block of diffText.split(/^(?=--- (?:a\/|\/dev\/null))/m).filter(b => b.startsWith('--- '))) {
+    const path = /^\+\+\+ b\/(.+)$/m.exec(block)?.[1] ?? /^--- a\/(.+)$/m.exec(block)?.[1] ?? '';
+    if (path) out.push({ path: path.trim(), text: block });
+  }
+  return out;
+}
+/** The changed paths of a record (its `files` are "~ path", "+ path", "− path"). */
+const changedPaths = (rec: CodeChangeRecord): string[] => rec.files.map(f => f.replace(/^[~+−-]\s+/, ''));
+
+/** v6.8.8.5 session 2 (Gate R, R1): the CI lane's repair prompt. What failed on the CI Mac, each check with its file, line
+ *  and message; what did not run because of it; that CI on the next push is the check (no check runs in the copy, and
+ *  workspace_run_check is not offered there). The diff of the files the failing checks name, then the other changed files
+ *  by name only (before, the whole diff was sent and cut at 20,000 characters). */
+export function ciRepairEvidence(rec: CodeChangeRecord, failures: import('./hubCiLane').CiFailures, acceptance: string[], text: (f: import('./hubCiLane').CiFailures) => string, models: readonly import('./hubCiLane').ModelOutcome[] = []): string {
+  /* v6.8.8.5 session 2 (Gate B, B2): a repair redoes only the models still open; a model that is done is not read or written again. */
+  const done = models.filter(m => m.state === 'wired'), open = models.filter(m => m.state === 'open');
+  const scope = models.length > 1 ? `MODELS IN THIS JOB. Still open (work only on these): ${open.map(m => `${m.model} (${m.why})`).join('; ') || 'none'}.${done.length ? ` Done (do not read or write their files again): ${done.map(m => m.model).join(', ')}.` : ''}` : '';
+  /* v6.8.8.5 session 4 (Q11, Ty: build it): a failure line that names only a model that is done is not sent. Before, a done
+     model's failing line still reached the prompt, which then said not to touch that model's files. A line naming an open
+     model, or no model, stays; a check left with no line goes; a file only those lines named is not shown. */
+  const mentions = (line: string, ms: readonly { model: string }[]) => ms.some(m => line.includes(m.model));
+  const dropped: string[] = [];
+  if (done.length) {
+    failures = { ...failures, failed: failures.failed.map(c => {
+      const lines = c.lines.filter(l => { const out = mentions(l, done) && !mentions(l, open); if (out) dropped.push(l); return !out; });
+      return { ...c, lines, files: lines.length === c.lines.length ? c.files : c.files.filter(f => lines.some(l => l.includes(f))) };
+    }).filter(c => c.lines.length) };
+  }
+  const named = new Set(failures.failed.flatMap(c => c.files));
+  const files = diffByFile(rec.diffText ?? '');
+  const shown = files.filter(f => named.has(f.path));
+  const others = changedPaths(rec).filter(p => !named.has(p));
+  const DIFF_CAP = 30_000;
+  let used = 0;
+  const blocks = shown.map(f => { const room = Math.max(0, DIFF_CAP - used); const t = f.text.length > room ? `${f.text.slice(0, room)}\n… (cut: read the rest with workspace_read)` : f.text; used += t.length; return t; });
+  return [
+    'CONTAINED CODE REPAIR ON THE CI LANE. You work ONLY through workspace_* tools on the job\'s fixed copy. Read a file with workspace_read before changing it. Do not run installs or network commands.',
+    `Repairs so far: ${rec.repairs}.`,
+    text(failures),
+    scope,
+    dropped.length ? `Not shown: ${dropped.length} failure line${dropped.length === 1 ? '' : 's'} about models that are done.` : '',
+    'Change what these lines name, and nothing else the failures do not require. No check runs in this copy: when you finish, LocAI pushes the change and CI on that push is the check.',
+    shown.length ? `THE CHANGE TO THE FILES THE FAILURES NAME (against the base snapshot):\n\`\`\`diff\n${blocks.join('\n')}\n\`\`\`` : named.size ? `The failing checks name ${[...named].join(', ')}, which this change does not touch. Read them with workspace_read.` : '',
+    others.length ? `Other files this change touches (not named by a failing check; read one only if the fix needs it): ${others.join(', ')}.` : '',
+    acceptance.length ? `TICKET ACCEPTANCE CRITERIA:\n${acceptance.map(a => `- ${a}`).join('\n')}` : '',
+  ].filter(Boolean).join('\n\n');
 }
 
 /** §28 — the repair prompt starts from evidence LocAI already has. */

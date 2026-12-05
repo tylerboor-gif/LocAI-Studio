@@ -306,7 +306,6 @@ export function toolAllowedOnModel(provider: ProviderKey, model: string, id: Too
   if (id === 'mapsGrounding') return provider === 'gemini' && ['gemini-4-argon','gemini-3.8-flash','gemini-3.7-flash','gemini-3.6-flash','gemini-3.5-flash-lite','gemini-3.5-flash','gemini-3.1-pro-preview','gemini-3.1-flash-lite','gemini-3-flash-preview','gemini-2.5-pro','gemini-2.5-flash','gemini-2.5-flash-lite'].includes(m);
   if (provider === 'gemini' && id === 'computerUse') return ['gemini-4-argon','gemini-3.8-flash','gemini-3.7-flash'].includes(m);
   if (id === 'attachmentSearch' || (provider === 'xai' && id === 'fileSearch')) return provider === 'xai' && m === 'grok-4.7';
-  if (provider === 'anthropic' && id === 'toolSearch') return ['claude-sonnet-5-5','claude-opus-5-5','claude-haiku-5-5','claude-fable-5-2'].includes(m);
   const exact = exactContractFor(provider, m);
   if (provider === 'anthropic' && exact?.hostedTools === 'unknown') return false;
   if (Array.isArray(exact?.hostedTools)) return exact.hostedTools.includes(id === 'browserUse' ? 'computerUse' : id);

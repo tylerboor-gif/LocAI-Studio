@@ -2,7 +2,10 @@
 //
 // Types and one pure function. Like hubThread.ts, this file never imports hub.ts at runtime, so hubThread can merge
 // these entries without an import cycle. The logic that writes the record lives in hubBuild.ts.
+import { carryOffer } from './hubCarryOnto';
 import type { HubJob } from './hub';
+import type { IntegrationTarget } from './hubCiLane';
+export type { IntegrationTarget } from './hubCiLane';
 import type { ThreadEntry } from './hubThread';
 import { providerCopyLine, providerStopLine } from './providerCopy';
 import { remoteCallLine } from './hubRemoteCall';
@@ -43,7 +46,8 @@ export interface BuildReceipt { gate: string; at: number; passed: boolean; wip: 
   /** v6.8.8.4 Gate C (C4): Ty's sandbox CI run for this commit (the CI lane): its state, id, link and the steps it did not run. */
   ci?: { state: string; runId?: number; url?: string; notRun?: string[] | null; failed?: string[];
     /** v6.8.8.4 session 5 (G2): each check's result from the run's sandbox receipt, or why it is missing. */
-    evidence?: 'receipt' | 'missing'; evidenceCode?: string; checks?: Array<{ id: string; result: 'passed' | 'failed' | 'not run' | 'not applicable'; code: string }> } }
+    evidence?: 'receipt' | 'missing'; evidenceCode?: string; checks?: Array<{ id: string; result: 'passed' | 'failed' | 'not run' | 'not applicable'; code: string; files?: number; passed?: number; deferred?: number; /** v6.8.8.5 session 2: the receipt row's detail */ detail?: Record<string, string> }>;
+    /** v6.8.8.5 Gate A (A7): the checks the grant requires to have run and passed. */ required?: string[] } }
 export type BuildEventKind = 'staged' | /** v6.8.8.4 Gate D: the base check (commit, branch, what is left out, the PR's target) */ 'base' | 'problem' | 'consent' | 'grant' | 'grant-refused' | 'receipt' | 'diff' | 'pr' | 'pr-refused' | 'review';
 export interface BuildEvent { at: number; kind: BuildEventKind; text: string; gate?: string; ok?: boolean; url?: string }
 export interface HubBuildRecord {
@@ -58,9 +62,14 @@ export interface HubBuildRecord {
   diff?: { at: number; files: number; added: number; removed: number };
   /** v6.8.8.4 Gate E (E3): `sha` is the commit the draft was opened at (the last pushed, checked commit), recorded then so
    *  a merged pull request can be reconciled with the draft by number, head, target and that commit. */
-  pr?: { at: number; number: number; url: string; draft: boolean; target: string; branch: string; sha?: string };
-  /** v6.8.8.4 Gate E (E3): the model an "Integrate with the Hub" job wires in, kept with the job's evidence. */
-  integrates?: { provider: string; model: string };
+  pr?: { at: number; number: number; url: string; draft: boolean; target: string; branch: string; sha?: string;
+    /** v6.8.8.5 session 4 (Gate F1): the target had moved forward since staging; GitHub's mergeable answer (null: not known yet). */
+    targetMoved?: { branch: string; from: string; tip: string; commits: number | null }; mergeable?: boolean | null;
+    /** Gate F2: GitHub's state of the draft when last read (pr-state). */
+    state?: 'open' | 'merged' | 'closed' };
+  /** v6.8.8.4 Gate E (E3): the model an "Integrate with the Hub" job wires in, kept with the job's evidence. v6.8.8.5
+   *  session 2 (Gate B, B1): the models, as a list. A job saved before holds one object; read it with integrationTargets. */
+  integrates?: IntegrationTarget[] | IntegrationTarget;
   events: BuildEvent[];
 }
 
@@ -86,8 +95,11 @@ export function buildThreadEntries(job: HubJob): ThreadEntry[] {
     const shape = ENTRY[e.kind];
     out.push({ id: `build:${e.kind}:${e.at}:${i}`, at: e.at, kind: shape.kind, from: e.kind === 'consent' ? 'owner' : 'locai', title: e.kind === 'receipt' && e.gate ? `Remote check receipt · ${e.gate}` : shape.title, text: e.text,
       ...(e.kind === 'receipt' ? { status: e.ok ? 'pass' as const : 'fail' as const } : e.ok === false ? { status: 'fail' as const } : {}),
-      ...(e.url ? { link: { href: e.url, label: 'Open the draft pull request in GitHub' } } : {}),
-      ...(e.kind === 'pr-refused' ? { action: 'open-draft-pr' as const } : {}) });
+      /* v6.8.8.5 session 2 (Gate R, R3): a link is labelled by what it opens (a CI receipt's link is the run, not a pull request). */
+      ...(e.url ? { link: { href: e.url, label: e.kind === 'pr' ? 'Open the draft pull request in GitHub' : e.kind === 'receipt' ? 'Open the CI run in GitHub' : /\/pull\/\d+/.test(e.url) ? 'Open the pull request in GitHub' : /\/actions\/runs\//.test(e.url) ? 'Open the CI run in GitHub' : 'Open in GitHub' } } : {}),
+      ...(e.kind === 'pr-refused' ? { action: 'open-draft-pr' as const } : {}),
+      /* v6.8.8.5 session 4 (Gate F2): the draft's target moved or GitHub says it conflicts: offer to carry the change onto the tip. */
+      ...(e.kind === 'pr' && i === (job.build?.events ?? []).map(x => x.kind).lastIndexOf('pr') && !job.carriedTo && carryOffer(job).enabled ? { action: 'carry-onto-new-tip' as const } : {}) });
   }
   for (const [i, p] of (job.remoteCalls ?? []).entries()) out.push({ id: `remote-call:${p.taskId}:${p.at}:${i}`, at: p.at, kind: 'build', from: 'locai', roleId: p.roleId, taskId: p.taskId, title: p.sent ? 'Before the remote call' : 'Remote call not sent', text: remoteCallLine(p), ...(p.sent ? {} : { status: 'fail' as const }) });
   for (const t of job.tasks) {

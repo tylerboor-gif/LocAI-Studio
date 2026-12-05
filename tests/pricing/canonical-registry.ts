@@ -61,7 +61,11 @@ proves({ claim: 'pricing.canonical_registry', id: 'v6668.pp.no_known_rate_unknow
     assert.equal(publishedTextPrices([{ provider: 'gemini', model }], Date.UTC(2026, 10, 11))[0].status, 'unknown', `${model} remains Unknown before its evidence date`);
     for (const at of [Date.UTC(2026, 10, 12), Date.UTC(2026, 11, 1)]) assert.equal(publishedTextPrices([{ provider: 'gemini', model }], at)[0].status, 'exact', `${model} resolves from its verified first-party rates`);
   }
-  for (const row of publishedTextPrices(models.filter(m => m.provider !== 'gemini' || (m.model !== argon.model && !newer.includes(m.model))), Date.UTC(2026, 9, 15))) {
+  // Gate N: Neon's price (Vercel, $3 / $15) is dated 2026-12-02: Unknown the day before, exact from that date, and not checked at the 2026-10-15 date below.
+  const neon = { provider: 'gemini' as const, model: 'gemini-4-neon' };
+  assert.equal(publishedTextPrices([neon], Date.UTC(2026, 11, 1))[0].status, 'unknown', 'Neon remains Unknown before its evidence date');
+  assert.equal(publishedTextPrices([neon], Date.UTC(2026, 11, 2))[0].status, 'exact', 'Neon resolves from its record on the evidence date');
+  for (const row of publishedTextPrices(models.filter(m => m.provider !== 'gemini' || (m.model !== argon.model && m.model !== neon.model && !newer.includes(m.model))), Date.UTC(2026, 9, 15))) {
     assert.equal(row.status, 'exact', `${row.provider}:${row.model} is stored exactly and must not read Unknown`);
   }
   for (const r of recs.filter(x => x.unit !== 'text-tokens')) assert.equal(exactCreativePrice(r.provider, r.model).status, 'exact', `${r.provider}:${r.model} (${r.unit})`);

@@ -101,7 +101,7 @@ export const ECONOMIC_LANES: EconomicLane[] = [
     strategies: {
       'implicit-cache': S('SUPPORTED', 'Automatic prefix caching; LocAI records provider cached_tokens only.', 'https://docs.x.ai/developers/advanced-api-usage/prompt-caching'),
       batch: S('UNVERIFIED', 'Discounted Batch only for named eligible models (model-specific %, e.g. 20% on some Grok 4.3/4.20).', 'https://docs.x.ai/developers/pricing',
-        { exceptModels: { 'grok-4.7': { status: 'UNSUPPORTED', reason: 'Grok 4.7 model card lists Batch unsupported; exact contract publishes no Batch rate.' } } }),
+        { exceptModels: { 'grok-4.7': { status: 'UNSUPPORTED', reason: 'LocAI has no xAI Batch lane. Grok 4.7 Batch is priced in its record (20% off, cached input included; docs.grok.com batch toggle, 2026-12-04), but no request is sent that way.' } } }),
     } },
   { id: 'xai.media', provider: 'xai', apiFamily: 'Imagine image/video', endpoint: /\/(images|video|imagine)/, modality: 'image', interactive: true, surfaces: ['Generate', 'Gallery'],
     strategies: { batch: S('UNSUPPORTED', 'xAI image/video Batch exists but bills at standard rates: scheduling only, never a discount.', 'https://docs.x.ai/developers/pricing') } },

@@ -17,7 +17,8 @@ import { hubModelContract } from './hubModelContract';
 import type { Provider } from './modelCapabilities';
 import { authoritativeLifecycle } from './modelLifecycle';
 import { profileFor } from './modelProfile';
-import { modelClassOf, seedFor, ALERTING_CLASSES, HUB_CANDIDATE_CLASSES, type LifecycleState, type ModelClass } from '../data/modelLifecycleRegistry';
+import { generativeSentFields, type GenerativeField } from './wireFields';
+import { modelClassFrom, seedFor, ALERTING_CLASSES, HUB_CANDIDATE_CLASSES, type LifecycleState, type ModelClass } from '../data/modelLifecycleRegistry';
 
 export type QualificationState = 'discovered' | 'unqualified' | 'researched' | 'candidate' | 'qualified' | 'supported';
 export const QUALIFICATION_STATES: readonly QualificationState[] = ['discovered', 'unqualified', 'researched', 'candidate', 'qualified', 'supported'];
@@ -68,6 +69,9 @@ export interface DiscoveredModel {
   replacement?: string;
   sunsetAt?: string;
   lifecycleSource?: string;
+  /** v6.8.8.5 session 4 (Gate D): seen in the first list LocAI ever read from this provider. A baseline id is pending
+   *  (it is on New models) but is never fresh news: only an id that appears in a later read of the provider is. */
+  baseline?: true;
 }
 
 /* v6.6.6.6 Gate D — every raw id is RECORDED (provider offers it) and
@@ -79,6 +83,16 @@ const DATED_SNAPSHOT = /-(?:\d{4}-\d{2}-\d{2}|\d{8}|\d{4})$/;
 const KEY = 'locai:model-discovery:v1';
 const TOMBSTONES_KEY = 'locai:model-tombstones:v1';
 const PACKETS_KEY = 'locai:model-qualification-packets:v1';
+/* v6.8.8.5 session 4 (Gate D): the providers whose first list has been read (provider → when). Cause of the first-sweep
+   flood: with no acknowledgement stored the watermark is 0, so every id of a provider's first read counted as fresh and
+   TIA announced the whole catalog. The first read of each provider is now a baseline, per provider, so a provider newly
+   checked (DeepSeek, Z.ai, Alibaba) does not flood either. A provider that already has records is not baselined again. */
+const BASELINE_KEY = 'locai.discovery.baselineRead.v1';
+function baselineReads(): Record<string, number> { try { const v = JSON.parse(localStorage.getItem(BASELINE_KEY) ?? '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; } }
+function noteBaselineRead(provider: Provider, at: number): void {
+  const reads = baselineReads(); if (reads[provider]) return;
+  try { localStorage.setItem(BASELINE_KEY, JSON.stringify({ ...reads, [provider]: at })); } catch { /* storage unavailable */ }
+}
 const listeners = new Set<() => void>();
 let cache: DiscoveredModel[] | null = null;
 function load(): DiscoveredModel[] {
@@ -179,8 +193,10 @@ export interface Reconciled {
  * supported (it must not look shiny); then supported; then aliases; then
  * intentionally-ignored families; only what is left is genuinely 'new'.
  */
-export function reconcileRawId(provider: Provider, id: string, known = knownIds(provider)): Reconciled {
-  const modelClass = modelClassOf(id);
+/* v6.8.8.5 session 4 (Gate G): the class is read from the provider's facts first, the name second (modelClassFrom); it was
+   read from the name only, so the facts recorded beside the id were ignored. */
+export function reconcileRawId(provider: Provider, id: string, known = knownIds(provider), facts?: Pick<RawModelFacts, 'capabilities'>): Reconciled {
+  const modelClass = modelClassFrom(provider, id, facts);
   const tomb = loadTombstones().find(t => t.provider === provider && t.model === id);
   if (tomb) return { lifecycle: 'retired', modelClass, sunsetAt: tomb.sunsetAt, replacement: tomb.replacement, lifecycleSource: tomb.source };
   const seed = seedFor(provider, id);
@@ -212,10 +228,18 @@ export function reconcileRawId(provider: Provider, id: string, known = knownIds(
   return { lifecycle: 'new', modelClass };
 }
 
+const storedFacts = (provider: Provider, id: string): RawModelFacts | undefined => load().find(d => d.provider === provider && d.model === id)?.facts;
+/** v6.8.8.5 session 4 (Gate G): the kind of a model as LocAI knows it: its record, else what its provider's list said when it
+ *  was seen (the stored discovery's facts), else its name. For callers that hold only a provider and an id. */
+export function modelClassFor(provider: Provider | 'gpt', id: string): ModelClass {
+  const p: Provider = provider === 'gpt' ? 'openai' : provider;
+  return modelClassFrom(p, id, storedFacts(p, id));
+}
+
 /** Alerts the New Models pill: genuinely new AND in a LocAI-relevant modality family. */
 export function isDiscoveryCandidate(provider: Provider, id: string, known = knownIds(provider)): boolean {
   if (!id) return false;
-  const r = reconcileRawId(provider, id, known);
+  const r = reconcileRawId(provider, id, known, storedFacts(provider, id));
   return r.lifecycle === 'new' && ALERTING_CLASSES.includes(r.modelClass);
 }
 /** Eligible to be qualified for the Hub (chat-class). Non-chat alerts are qualified for their own surfaces. */
@@ -226,7 +250,7 @@ export function isHubCandidate(d: Pick<DiscoveredModel, 'modelClass'>): boolean 
 /**
  * Record a provider's RAW model list. Call it with the ids exactly as the
  * provider returned them, before any curation. EVERY id is recorded and
- * reconciled. Returns the newly-seen New Models alert candidates.
+ * reconciled. Returns the newly-seen New Models alert candidates (none on a provider's first, baseline read).
  * Safe to call repeatedly; it never throws.
  */
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined);
@@ -258,11 +282,12 @@ export function recordRawCatalog(provider: Provider, rawIds: ReadonlyArray<strin
     const list = [...load()];
     const known = knownIds(provider);
     const fresh: DiscoveredModel[] = [];
+    const baseline = !baselineReads()[provider] && !list.some(d => d.provider === provider);   // v6.8.8.5 session 4 (Gate D)
     for (const id of rows.keys()) {
       const facts = rows.get(id) ? factsFrom(rows.get(id)!, ctx, now) : undefined;
       persistRetirement(provider, id, known);
-      const r = reconcileRawId(provider, id, known);
       const existing = list.find(d => d.provider === provider && d.model === id);
+      const r = reconcileRawId(provider, id, known, { ...existing?.facts, ...facts });
       if (existing) {
         const next = canonicalDiscovery(existing, r);
         // a later sighting refreshes the facts it supplies; it never erases facts an earlier sighting recorded
@@ -270,10 +295,12 @@ export function recordRawCatalog(provider: Provider, rawIds: ReadonlyArray<strin
         continue;
       }
       const d: DiscoveredModel = { provider, model: id, firstSeenAt: now, lastSeenAt: now, source: 'raw-catalog', account: ctx.account, ...(facts ? { facts } : {}),
-        state: r.lifecycle === 'supported' ? 'supported' : 'discovered', ...r };
+        state: r.lifecycle === 'supported' ? 'supported' : 'discovered', ...r, ...(baseline ? { baseline: true as const } : {}) };
       list.push(d);
-      if (r.lifecycle === 'new' && ALERTING_CLASSES.includes(r.modelClass)) fresh.push(d);
+      if (!baseline && r.lifecycle === 'new' && ALERTING_CLASSES.includes(r.modelClass)) fresh.push(d);
     }
+    /* Gate D: an empty first read is no baseline (else the next read's whole catalog came back fresh and TIA announced it). */
+    if (rows.size) noteBaselineRead(provider, now);
     save(list);
     noteCatalogChecked(provider, now);   // v6.8.7.5 Gate 10 — the top-bar pill shows when a list was last read
     return fresh;
@@ -297,7 +324,7 @@ function reconcileStored(list: DiscoveredModel[]): { list: DiscoveredModel[]; ch
   let changed = false;
   const out = list.map(d => {
     if (!known.has(d.provider)) known.set(d.provider, knownIds(d.provider));
-    const r = reconcileRawId(d.provider, d.model, known.get(d.provider)!);
+    const r = reconcileRawId(d.provider, d.model, known.get(d.provider)!, d.facts);
     const next = canonicalDiscovery(d, r);
     if (reconciledFields.every(field => next[field] === d[field])) return d;
     changed = true;
@@ -324,8 +351,9 @@ export function acknowledgeDiscoveries(at = Date.now()): void {
   try { localStorage.setItem(ACK_KEY, String(at)); } catch { /* storage unavailable */ }
   listeners.forEach(fn => fn());
 }
-export function freshDiscoveries(): DiscoveredModel[] { const ack = lastDiscoveryAck(); return pendingDiscoveries().filter(d => d.firstSeenAt > ack); }
-export function backlogDiscoveries(): DiscoveredModel[] { const ack = lastDiscoveryAck(); return pendingDiscoveries().filter(d => d.firstSeenAt <= ack); }
+/* v6.8.8.5 session 4 (Gate D): a baseline id (the provider's first list) is backlog, never fresh; see BASELINE_KEY. */
+export function freshDiscoveries(): DiscoveredModel[] { const ack = lastDiscoveryAck(); return pendingDiscoveries().filter(d => !d.baseline && d.firstSeenAt > ack); }
+export function backlogDiscoveries(): DiscoveredModel[] { const ack = lastDiscoveryAck(); return pendingDiscoveries().filter(d => d.baseline || d.firstSeenAt <= ack); }
 
 /** D5 — new non-chat ids in alerting families: they DO count toward the pill, but are never Hub candidates. */
 export function nonChatDiscoveries(): DiscoveredModel[] {
@@ -343,7 +371,7 @@ export function setDiscoveryState(provider: Provider, model: string, patch: Part
 }
 /** Drop the in-memory cache so the next read reloads (and re-reconciles) storage. */
 export function __reloadDiscoveriesForTests(): void { cache = null; }
-export function __resetDiscoveriesForTests(): void { cache = []; save([]); try { localStorage.removeItem(ACK_KEY); } catch { /* */ } try { localStorage.removeItem(PACKETS_KEY); localStorage.removeItem(TOMBSTONES_KEY); } catch { /* */ } }
+export function __resetDiscoveriesForTests(): void { cache = []; save([]); try { localStorage.removeItem(ACK_KEY); localStorage.removeItem(BASELINE_KEY); } catch { /* */ } try { localStorage.removeItem(PACKETS_KEY); localStorage.removeItem(TOMBSTONES_KEY); } catch { /* */ } }
 
 // ── Gate E — the portable Qualification Packet ────────────────────────────
 export type PacketSurface = Extract<ModelSurface, 'interact' | 'projects' | 'roundtable' | 'hub'>;
@@ -361,9 +389,14 @@ export interface PacketFact {
   /** when TIA looked (epoch ms) */
   lookedAt?: number;
   /** a price TIA found: kept here, NOT as the value, until Ty confirms it (status stays 'unknown' until then) */
-  candidate?: { stated: string; amount?: number; sourceUrl: string; sourceTitle: string; fetchedAt: number };
+  candidate?: { stated: string; amount?: number; sourceUrl: string; sourceTitle: string; fetchedAt: number;
+    /** v6.8.8.5 session 3 (Gate C1): the provider's address that redirected to sourceUrl */
+    requestedUrl?: string };
   /** when Ty confirmed a price TIA found (epoch ms) */
   confirmedAt?: number;
+  /** v6.8.8.5 session 3 (Gate C1): why TIA left it unknown, in words ("the search was refused: …", "two prices were read
+   *  and the page does not say which is the input price"). Shown on the card beside "unknown after looking". */
+  why?: string;
 }
 export const PRICE_FIELDS: readonly PacketField[] = ['pricing.input', 'pricing.output', 'pricing.cachedInput', 'pricing.tools'];
 export const isPriceField = (f: string): boolean => (PRICE_FIELDS as readonly string[]).includes(f);
@@ -373,13 +406,23 @@ export const PACKET_FIELDS = [
   'pricing.input', 'pricing.output', 'pricing.cachedInput', 'pricing.tools', 'lifecycle.aliases', 'lifecycle.deprecation',
 ] as const;
 export type PacketField = typeof PACKET_FIELDS[number];
+/* v6.8.8.5 session 5 (X6): a model's price modes, entered with their source. OpenAI's pages for GPT-6.2 Sol and Astra state
+   a cache-write price, a long-context tier (above 272K input tokens: input and cache rates double, output 1.5 times), Batch
+   at 50% and Fast at twice the standard rate; the card had four price fields only. These are optional (a provider that
+   states no such mode leaves them empty), never needed for Mark ready, never gathered by TIA in this build, and they reach
+   the record through the brief: the writer puts each in the record's pricing (cacheWrite, longContext, batch, fastMode). */
+export const PRICE_MODE_FIELDS = ['pricing.cacheWrite', 'pricing.longContext', 'pricing.batch', 'pricing.fast'] as const;
+export type PriceModeField = typeof PRICE_MODE_FIELDS[number];
+export const isPriceModeField = (f: string): f is PriceModeField => (PRICE_MODE_FIELDS as readonly string[]).includes(f);
 export interface QualificationPacket {
   id: string;
   provider: Provider;
   model: string;
   discovery: { firstSeenAt: number; source: 'raw-catalog'; account?: string };
   state: QualificationState;
-  facts: Record<PacketField, PacketFact>;
+  /** v6.8.8.5 session 4 (Gate G): an image or video model also keeps the facts its request needs (wireFields GENERATIVE_FIELDS).
+   *  A packet written before has none of them, so each is optional. */
+  facts: Record<PacketField, PacketFact> & Partial<Record<GenerativeField, PacketFact>> & /** session 5 (X6) */ Partial<Record<PriceModeField, PacketFact>>;
   confidence: 'low' | 'medium' | 'high';
   recommendedTests: string[];
   recommendedCanary?: string;
@@ -438,9 +481,10 @@ export function routePacket(packetId: string, surface: PacketSurface, now = Date
   savePackets(loadPackets().map(p => p.id !== packetId ? p : (out = { ...p, routedTo: [...p.routedTo, { surface, at: now }], updatedAt: now })));
   return out;
 }
-export function updatePacketFact(packetId: string, field: PacketField, fact: PacketFact): void {
+export function updatePacketFact(packetId: string, field: PacketField | GenerativeField | PriceModeField, fact: PacketFact): void {
   savePackets(loadPackets().map(p => p.id !== packetId ? p : { ...p, facts: { ...p.facts, [field]: fact }, updatedAt: Date.now(),
-    state: Object.values({ ...p.facts, [field]: fact }).every(f => f.status === 'known') ? 'researched' : p.state }));
+    /* Session 5 (X6): only the packet's own fields decide "researched"; an optional price mode never holds it back. */
+    state: PACKET_FIELDS.every(f => ({ ...p.facts, [field]: fact } as Record<string, PacketFact>)[f]?.status === 'known') ? 'researched' : p.state }));
 }
 /** v6.8.8 Gate A — Ty confirms prices TIA found (Confirm on the New models card). Each named price field that holds a
  *  candidate becomes known, with its page and the date he confirmed it. A field without a candidate is left as it is.
@@ -491,6 +535,8 @@ export const PACKET_FIELD_KIND: Readonly<Record<PacketField, PacketFieldKind>> =
 });
 /** Money amounts written with a currency sign ("$2", "€0.50"). */
 const moneyAmounts = (s: string) => [...s.matchAll(/[$€£]\s?\d/g)].length;
+/** v6.8.8.5 session 3 (Gate C1): the money amounts in a text, as written ("$3.00", "€0.5"), in order. */
+export const moneyIn = (s: string): string[] => [...String(s ?? '').matchAll(/[$€£]\s?\d[\d,]*(?:\.\d+)?/g)].map(m => m[0]);
 /** Does a value fit its field's type? Pure. yes-no: "yes" or "no". count: holds a number. price: one price (one amount
  *  with a currency sign, or, with no sign, one number). names: words, no number. text: not empty. */
 export function fitsPacketField(field: PacketField, value: string | number | null | undefined): boolean {
@@ -534,9 +580,17 @@ export function onSites(url: string, sites: readonly string[]): boolean {
 }
 /** A price TIA found is offered for Ty's confirmation only when it fits its field (one price) and was read on the
  *  provider's own page. A candidate written before v6.8.8's close that fails either is never confirmed. */
-function candidateKept(p: QualificationPacket, f: PacketField): boolean {
+function candidateKept(p: QualificationPacket, f: PacketField): boolean { return !candidateProblem(p, f); }
+/** v6.8.8.5 session 3 (Gate C1): why a price TIA found is not offered for confirmation, in words; null when it is offered
+ *  (or there is none). Cause: the card showed such a price as "unknown after looking", in the same words as a price that
+ *  was never found, so nobody could tell a found "$3" that failed a check from a page that had no price. */
+export function candidateProblem(p: QualificationPacket, f: PacketField): string | null {
   const c = p.facts[f]?.candidate;
-  return !!c && fitsPacketField(f, c.stated) && onSites(c.sourceUrl, providerSites(p.provider, p.model));
+  if (!c) return null;
+  if (!fitsPacketField(f, c.stated)) return `TIA read “${c.stated.slice(0, 60)}”, which is not one price`;
+  const sites = providerSites(p.provider, p.model);
+  if (!onSites(c.sourceUrl, sites) && !(c.requestedUrl && onSites(c.requestedUrl, sites))) return `TIA read ${c.stated.slice(0, 40)} on a page that is not ${p.provider}’s own`;
+  return null;
 }
 
 /** Canonical packet drafts are durable per destination; reopening never overwrites edits. */
@@ -562,15 +616,23 @@ export function hidePacketDraft(packetId:string,surface:PacketSurface):void {
 
 /** The research brief any surface receives. Only Unknown fields are asked for; known facts are carried, not re-researched. */
 export function packetBrief(p: QualificationPacket): string {
-  const known = PACKET_FIELDS.filter(f => p.facts[f].status === 'known');
-  const unknown = PACKET_FIELDS.filter(f => p.facts[f].status === 'unknown');
+  /* v6.8.8.5 session 4 (Gate G): an image or video model is researched for its price per image or second and the fields its
+     request sends, not a chat model's context, thinking and tools. */
+  const cls = modelClassFor(p.provider, p.model);
+  const fields: ReadonlyArray<PacketField | GenerativeField> = cls === 'image' || cls === 'video'
+    ? ['gen.price', ...generativeSentFields(p.provider, cls).map(x => x.field), 'lifecycle.aliases', 'lifecycle.deprecation']
+    : PACKET_FIELDS;
+  const known = fields.filter(f => p.facts[f]?.status === 'known');
+  const unknown = fields.filter(f => p.facts[f]?.status !== 'known');
   return [
     `Model qualification request — research only. MODEL QUALIFICATION PACKET ${p.id}`,
     `Provider: ${p.provider} · Model id: ${p.model} · Discovered ${new Date(p.discovery.firstSeenAt).toISOString()} from the provider's raw model list${p.discovery.account ? ` (account ${p.discovery.account})` : ' (account Unknown)'}.`,
     `State: ${p.state}. Previously routed to: ${p.routedTo.map(r => r.surface).join(' → ') || 'nowhere yet'}.`,
-    known.length ? `ALREADY KNOWN (do not re-research):\n${known.map(f => `- ${f}: ${p.facts[f].value} [${p.facts[f].source}]`).join('\n')}` : 'ALREADY KNOWN: nothing yet.',
+    known.length ? `ALREADY KNOWN (do not re-research):\n${known.map(f => `- ${f}: ${p.facts[f]!.value} [${p.facts[f]!.source}]`).join('\n')}` : 'ALREADY KNOWN: nothing yet.',
     `RESEARCH ONLY THESE UNKNOWNS, from the provider's OFFICIAL documentation, citing the URL for every fact:\n${unknown.map(f => `- ${f}`).join('\n')}`,
-    'Rules: exact model id only; never infer from the model family or treat this target as integrated. Research documentation dates, request/response formats, alias/retirement behavior, context/output/thinking/tool constraints, published pricing, cache and service charges. Cite direct official URLs; leave unverified fields Unknown with the reason.',
+    cls === 'image' || cls === 'video'
+      ? `Rules: exact model id only; never infer from the model family or treat this target as integrated. This is ${cls === 'image' ? 'an image' : 'a video'} model: research its published price per ${cls === 'image' ? 'image (by size or quality)' : 'second or per video (by resolution)'}, and what each request field above accepts (sizes, resolutions, aspect ratios, lengths, counts). Cite direct official URLs; leave unverified fields Unknown with the reason.`
+      : 'Rules: exact model id only; never infer from the model family or treat this target as integrated. Research documentation dates, request/response formats, alias/retirement behavior, context/output/thinking/tool constraints, published pricing, cache and service charges. Cite direct official URLs; leave unverified fields Unknown with the reason.',
     'Deliver an evidence table, exact-ID integration checklist and draft qualification packet. For Hub, prepare exact-contract.json where the canonical schema applies, or a provider-appropriate mapping with explicit gaps, and integration-notes.md. Independent read-only V&V must review claims and preserve unresolved fields.',
     'No production registry writes, no paid canary, no outbound tool usage or provider selection without separate owner authorization. This request researches the target using an already eligible model; it does not authorize inference to the unqualified target.',
     `Recommended deterministic tests: ${p.recommendedTests.join('; ')}.`,

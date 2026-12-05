@@ -20,6 +20,8 @@ import { SpendingPosture } from './SpendingPosture';
 import { ExecutionControl } from './ExecutionControl';
 import { Field, Segmented, SettingRow, Toggle } from './ui';
 import type { SettingsSection } from './HubJobPanel';
+import { HubLimits } from './HubLimits';
+import { spendLine } from '../utils/hubJobLimits';
 
 /* v6.8.7.5 Gate 3b — recovery advice is a neutral note, not an alarm: "No compatible worker — Lead is read-only" says
    what recovery could do if a worker stopped. Nothing has failed, so nothing here is amber. */
@@ -119,11 +121,15 @@ export function JobSettingsSheet({ job, project, allProjects, engine, catalogs, 
             onRevokeLegacy={() => updateJobUnknownSpend(job.id, false)}
             onArm={o => { const r = armFullSend(job.id, o); if (!r.ok) window.alert(r.reason); }} onDisarm={() => { disarmFullSend(job.id); }} />
           <ExecutionControl value={s.execution} surface="hub" hideUnknownCost onChange={execution => patchJob(job.id, j => ({ settings: { ...j.settings, execution } }))} />
-          <SettingRow label="Job ceiling $" help={`Stops everything. The roles add up to ${fmtUsd(job.roles.reduce((n, r) => n + r.ceilingUsd, 0))}; a role ceiling stops only that seat. 0 = no job ceiling. Changing it keeps the approved plan.`}
+          <SettingRow label="Job ceiling $" help={`${spendLine(job)}. The roles add up to ${fmtUsd(job.roles.reduce((n, r) => n + r.ceilingUsd, 0))}; a role ceiling stops only that seat. 0 = no job ceiling. Changing it keeps the approved plan.`}
             control={<span className="hub-settings-inline">
-              <Field width="sm" type="number" min={0} step={0.5} aria-label="Job ceiling in dollars" value={s.jobCeilingUsd} onChange={e => { updateJobSpendCeiling(job.id, Math.max(0, Number(e.target.value) || 0)); refreshEstimate(job.id); }} />
+              <CeilingPicker value={s.jobCeilingUsd} onPick={usd => { updateJobSpendCeiling(job.id, usd); refreshEstimate(job.id); }} />
               {job.roles.some(r => r.ceilingUsd > 0) && <button type="button" className="hub-linkbtn" onClick={() => updateJobSpendCeiling(job.id, Number(job.roles.reduce((n, r) => n + r.ceilingUsd, 0).toFixed(2)))}>match the roles</button>}
             </span>} />
+
+          <h3 className="hub-settings-h" data-settings-section="limits">Limits</h3>
+          <p className="hub-fine">Every limit this job can reach, and what happens then. The ones that can stop it are yours to set.</p>
+          <HubLimits job={job} locked={readOnly} omit={['jobCeilingUsd']} />
 
           <h3 className="hub-settings-h">Run memory</h3>
           <SettingRow label="Fold notes at end" help="At the end, fold this job's notes into one file in the project's memory and archive the run files."
@@ -161,4 +167,19 @@ export function JobSettingsSheet({ job, project, allProjects, engine, catalogs, 
       </div>
     </HubSheet>
   );
+}
+
+/* v6.8.8.5 session 5 (X6, from Ty's GPT-6.2 Sol and Astra job): the job ceiling went from $1.50 to $8.00 in eight logged
+   changes, one $0.50 arrow press each, because every change of the number applied at once. A limit is now picked in one
+   press, and a typed amount applies once, when Enter is pressed or the field is left. */
+const CEILING_PICKS = [2, 5, 8, 10, 20];
+function CeilingPicker({ value, onPick }: { value: number; onPick: (usd: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const apply = () => { if (draft == null) return; const n = Math.max(0, Number(draft) || 0); setDraft(null); if (n !== value) onPick(n); };
+  const tabs = [...new Set([...CEILING_PICKS, value])].filter(n => n > 0).sort((a, b) => a - b).map(n => ({ id: String(n), label: `$${n}` }));
+  return <>
+    <Segmented label="Job ceiling" tabs={tabs} value={String(value)} onChange={id => { setDraft(null); if (Number(id) !== value) onPick(Number(id)); }} />
+    <Field width="sm" type="number" min={0} step={0.5} aria-label="Job ceiling in dollars" value={draft ?? String(value)}
+      onChange={e => setDraft(e.target.value)} onBlur={apply} onKeyDown={e => { if (e.key === 'Enter') apply(); if (e.key === 'Escape') setDraft(null); }} />
+  </>;
 }

@@ -13,7 +13,7 @@ import { HubThreadView, WaitingMark } from './HubThreadView';
 import { secondOpinionChoices } from '../utils/hubSecondOpinion';
 import { takeBriefJobRequest, subscribeBriefJobRequests } from '../utils/hubBrief';
 import { repairLimitOf } from '../utils/hubRepairLimit';
-import { JobHeadline, JobPrimary, MoreButton, MoreSheet, LeadReviewSheet, SendBackSheet, NeedsYouStrip, JobStatePill, StateSection } from './HubShell';
+import { JobHeadline, JobPrimary, rowSentences, MoreButton, MoreSheet, LeadReviewSheet, SendBackSheet, NeedsYouStrip, JobStatePill, StateSection } from './HubShell';
 import { BriefBox, PlanReply, TeamSheet } from './HubSayIt';
 import { pickCrew } from '../utils/hubBrief';
 import { planCheck } from '../utils/hubPlanCheck';
@@ -28,7 +28,7 @@ import { openWorst, launcherWaitWorst } from '../utils/launcherPool';
 import { waitingOnOwner, midTurnRoleIds } from '../utils/hubThread';
 import { HubJobPanel, type SettingsSection } from './HubJobPanel';
 import { nextStep, jobPanel, showStageStrip } from '../utils/hubNextStep';
-import {executionEnvironments} from '../utils/executionEnvironment';
+import {executionEnvironments,environmentChoiceLabel,environmentChoiceDetail} from '../utils/executionEnvironment';
 import {retryCompletedImport} from '../utils/providerExecution';
 import { ProviderStoreTool } from './ProviderStoreTool';
 import { planFailureRetryable, type PlanAttemptFailure } from '../utils/hubPlanContract';
@@ -61,7 +61,8 @@ import { freezesBetween, longTasksBetween } from '../utils/perf/longTasks';
 import { TASK_LIVE_CLASS, useJobActivity, useTaskLiveState } from '../utils/useHubActivity';
 import { RoleModelControls } from './HubRoleControls';
 import { audioRateUnknownReason } from '../utils/requestUsage';
-import { ContextChip, ContextChipGroup, MissionStateChip, MissionActionButton, ReviewRequiredPanel, missionState } from './MissionHeader';
+import { costPerTurn } from '../utils/hubStops';
+import { openContextChip, ContextChip, ContextChipGroup, MissionStateChip, MissionActionButton, ReviewRequiredPanel, missionState } from './MissionHeader';
 import { createPortal } from 'react-dom';
 import {
   effectiveFailover, useJobs, ensureJobsLoaded, setJobs, patchJob, newJob, newJobForProject, roleFromPreset, usePresets, ensurePresetsLoaded,
@@ -78,6 +79,7 @@ import {
 } from '../utils/hub';
 import { listJobFiles, putJobFile, appendJobMemory } from '../utils/jobFiles';
 import { fmtUsd, rateFor } from '../utils/hubCost';
+import { estimateByModel } from '../utils/hubCiLane';
 import { SeatChooser } from './HubSeatChooser';
 import type { ProviderConnection } from '../utils/providerConnections';
 import { providerIdForSpeaker, registryKeyFor } from '../utils/providerNames';
@@ -124,7 +126,6 @@ import { publishAppContext } from '../utils/appContext';
 import { AudioClipSource } from './AudioClipSource';
 import { audioCapabilityOf } from '../utils/audioWorker';
 import { freezeBuildPlanText, stageBuildPlan } from '../utils/bench/buildPlanIntake';
-import { IntegrationBatchCards, useIntegrationBatchRunner } from './IntegrationBatchCard';
 import { describeCoverage } from '../utils/hubClaimCoverage';
 import { jobActions, jobBlockers } from '../utils/hubJobActions';
 import { watchHubEdge } from '../utils/hubEdge';
@@ -265,7 +266,6 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   const [jobs, jobsReady] = useJobs();
   const presets = usePresets();
   /* v6.8.6.2 Gate I — approved Model Integration batches run here, where the engine lives. */
-  useIntegrationBatchRunner(engine, jobs, jobsReady, presets.roles, catalogs);
   const [projects, , projectsReady] = useSharedProjects();
   /* v6.8.7.5 Gate 0 (F1) — the bottom-edge row the hub-0 probe reads (numbers and flags only). */
   useEffect(()=>active?watchHubEdge():undefined,[active]);
@@ -368,7 +368,10 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
     // v6.8.8.4 Gate C (C6): "LocAI's code" on: the same start, with the registered root of LocAI itself.
     // v6.8.8.4 Gate E (E3): a job opened by "Integrate with the Hub" records the model it wires in.
     const integrates = target === 'locai' ? boxPrefill?.integrates : undefined;
-    const r = commands.start({ ask, acceptance, roles, ...(files.length ? { files } : {}), ...(target === 'locai' ? { repository: { rootId: 'self' } } : {}), ...(integrates ? { integrates } : {}), ...(boxDraft ? { draftId: boxDraft.id } : { settings: boxDefaultSettings() }) });
+    /* v6.8.8.5 session 5 (X6): a job the box was opened for keeps the request's name (an integration job is named for its
+       models: "Integrate 2 models: GPT-6.2 Sol and GPT-6.2 Astra"), not the first line of its ask cut short. */
+    const name = integrates && boxPrefill?.name ? boxPrefill.name : undefined;
+    const r = commands.start({ ...(name ? { name } : {}), ask, acceptance, roles, ...(files.length ? { files } : {}), ...(target === 'locai' ? { repository: { rootId: 'self' } } : {}), ...(integrates ? { integrates } : {}), ...(boxDraft ? { draftId: boxDraft.id } : { settings: boxDefaultSettings() }) });
     if (!r.ok || !r.jobId) return r.reason ?? 'The job could not be started.';
     setBoxDraftId(null); setBoxSettingsOpen(false);
     setBriefing(false); setNewJobMode(false); setComposing(false); setDraftId(null); setOpenArtifactId(null); setInspector(null); setSheet(null); setActiveId(r.jobId); setView('job');
@@ -397,7 +400,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
       const req = takeBriefJobRequest(); if (!req) return;
       /* v6.8.8.4 Gate D2: "Integrate with the Hub" opens the one box prefilled (its crew, the estimate, Start); nothing starts
          or is spent until Ty presses Start there. */
-      if (req.review) { setBoxPrefill({ key: Date.now(), ask: req.ask, acceptance: req.acceptance.join('\n'), locai: req.target === 'locai', files: req.files, ...(req.integrates ? { integrates: req.integrates } : {}) }); setComposing(false); setDraftId(null); setBriefing(true); return; }
+      if (req.review) { setBoxPrefill({ key: Date.now(), ask: req.ask, acceptance: req.acceptance.join('\n'), locai: req.target === 'locai', files: req.files, ...(req.integrates ? { integrates: req.integrates } : {}), ...(req.name ? { name: req.name } : {}) }); setComposing(false); setDraftId(null); setBriefing(true); return; }
       const r = commands.start({ name: req.name, ask: req.ask, acceptance: req.acceptance, open: req.open, ...(req.handoff ? { handoff: req.handoff } : {}), ...(req.files.length ? { files: req.files, filesFrom: 'roundtable' as const } : {}), roles: pickedCrew.roles, settings: boxDefaultSettings() });
       if (!r.ok || !r.jobId) { if (typeof window !== 'undefined') window.alert(r.reason ?? 'The job could not be started from that brief.'); return; }
       setBriefing(false); setNewJobMode(false); setComposing(false); setDraftId(null); setOpenArtifactId(null); setInspector(null); setSheet(null); setActiveId(r.jobId); setView('job');
@@ -463,7 +466,27 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
       case 'unarchive': done(commands.unarchive(job.id)); break;
     }
   };
-  const openNeed = (n: NeedItem) => { selectJob(n.jobId); window.setTimeout(() => { setView(n.kind === 'question' || n.kind === 'decision' ? 'job' : 'board'); }, 0); };
+  /* v6.8.8.5 session 4 (Gate 0.5): "Show me" goes to the thing for every kind of need. Cause (Ty, 12-03, job_mx7mlc44_6mv6):
+     for a stop it only set the view to the Board, which was already open, and the popover stayed over it, so it opened
+     nothing. Now: a question and a decision open the conversation at it; a stop opens its task's card (its notes and what
+     it wrote); an ended grant points at "Renew the publishing grant"; blocked tasks open the job state at Blocked; a plan
+     opens the plan; a result opens the result or the task waiting for review. The popover closes first. */
+  const openNeed = (n: NeedItem) => {
+    openContextChip(null);
+    selectJob(n.jobId);
+    window.setTimeout(() => {
+      const focus = (sel: string) => { const el = document.querySelector(sel) as HTMLElement | null; el?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }); el?.focus?.({ preventScroll: true }); };
+      switch (n.kind) {
+        case 'question': setOpenArtifactId(null); setView('job'); window.setTimeout(() => focus('textarea[aria-label^="Your answer to"]'), 40); break;
+        case 'decision': case 'no-change': goToDecision(); break;
+        case 'stop': setOpenArtifactId(null); setView('board'); setRequestedTaskId(n.taskId ?? null); break;
+        case 'grant': focus('[data-primary-row] button'); break;
+        case 'blocked': openContextChip('job-state'); window.setTimeout(() => document.querySelector('[data-state-section="blocked"]')?.scrollIntoView?.({ block: 'nearest' }), 0); break;
+        case 'plan': setOpenArtifactId(null); setView('board'); setPreRunStage('plan'); break;
+        case 'result': if (n.taskId) { setOpenArtifactId(null); setView('board'); setRequestedTaskId(n.taskId); } else { setOpenArtifactId(null); setView('job'); } break;
+      }
+    }, 0);
+  };
   const policy = job ? reviewPolicyOf(job.settings) : 'final-output';
   /* v6.6.3.1 Gate H — seal provable legacy artifact revisions once per project per session. */
   const sealedProjects = useRef(new Set<string>());
@@ -647,7 +670,8 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
         {/* Gate 3b — the stage strip only for a code job or more than two tasks (Gate 4 replaces this with real sizes). */}
         {showStageStrip(job) && <div className="mc-stages" data-job-progress><StageStrip compact stage={stage} composing={false} reversible={neverRun} onSelect={selectStage} /></div>}
       </div>
-      {shell && <JobHeadline sentence={shell.sentence} />}
+      {/* v6.8.8.5 session 3 (Gate U): not while the Lead plans; the state chip beside the title already says so. */}
+      {shell && !planning && <JobHeadline sentence={shell.sentence} />}
       <Scoreboard job={job} running={running} />
     </div>
   ) : (composing || noJobs || !job) ? (
@@ -938,7 +962,6 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
             cards and local notices follow it. With no job selected there is no row, so the pills lead the page. */}
         {/* Gate 6a — while the box is open nothing that belongs to another job shows above it. */}
         {!hubLoading && !boxOpen && (composing || noJobs || !job) && <NeedsYouStrip items={needs} onOpen={openNeed} />}
-        {!hubLoading && !boxOpen && (composing || noJobs || !job) && <IntegrationBatchCards jobs={jobs} onOpenJob={selectJob} rolePresets={presets.roles} catalogs={catalogs} />}
         {hubLoading ? (
           <div className="hub-loading" role="status" aria-live="polite" data-hub-loading>Loading your jobs…</div>
         ) : boxOpen ? (
@@ -1037,6 +1060,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                       <li key={b.taskId} data-blocker={b.blockerClass}>
                         <strong>{label[b.blockerClass]}</strong> — {b.taskTitle}
                         <span className="hub-fine"> {b.reason}</span>
+                        {b.ciSaid && <pre className="hub-fine hub-ci-said" data-ci-said>{b.ciSaid}</pre>}
                       </li>
                     ))}
                   </ul>
@@ -1168,11 +1192,14 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                 )}
                               </JobStatePill>
               </div>
-              <NeedsYouStrip items={needs} onOpen={openNeed} jobId={job.id} pulse={nextUp?.need ? { jobId: job.id, kind: nextUp.need } : null} />
+              <NeedsYouStrip items={needs} onOpen={openNeed} jobId={job.id} pulse={nextUp?.need ? { jobId: job.id, kind: nextUp.need } : null}
+                sentences={shell ? rowSentences(job, shell.primary, shell.decision, acceptWarning) : []} />
               <div className="hub-head-r" data-mission-actions data-primary-row>
-                {/* v6.8.7.5 Gate 3 — ONE primary action, the single next step; everything else is in More. Both call hubCommands. */}
-                {shell && <JobPrimary pulse={nextUp?.target === 'primary'} job={job} action={shell.primary} labels={{ jobEst: jobEstShort(job), ...shell.labels }} commands={commands} hooks={{
+                {/* v6.8.7.5 Gate 3 — ONE primary action, the single next step; everything else is in More. Both call hubCommands.
+                    v6.8.8.5 session 3 (Gate U): onRow — its sentences are in the Needs-you popover, so the row stays one line. */}
+                {shell && <JobPrimary onRow pulse={nextUp?.target === 'primary'} job={job} action={shell.primary} labels={{ jobEst: jobEstShort(job), ...shell.labels }} commands={commands} hooks={{
                   onDecide: goToDecision, decision: shell.decision, acceptWarning, onOpenArtifact: openStage,
+                  onShowBlocked: () => { openContextChip('job-state'); setTimeout(() => document.querySelector('[data-state-section="blocked"]')?.scrollIntoView?.({ block: 'nearest' }), 0); },
                   onShowBoard: () => { setOpenArtifactId(null); setView('board'); },
                   onReviewTask: id => { setView('board'); setRequestedTaskId(id); },
                   onOpenResult: () => { if (shell.resultArtifactId) openStage(shell.resultArtifactId); },
@@ -1201,7 +1228,6 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                 so a queued request is visible from Team/Board/Crew/Ledger alike
                 rather than only from the Board tab where repo writes used to
                 live. Clearing the queue clears the top-bar attention state. */}
-            <IntegrationBatchCards jobs={jobs} onOpenJob={selectJob} rolePresets={presets.roles} catalogs={catalogs} />
             {job.workContext?.repairBundle && !job.codeJob?.staged && (
               <div className="hub-preflight" role="status" data-repair-staging>
                 <strong>{job.codeJob?.staging?.error ? 'Contained staging blocked' : 'Staging Repair Bundle repository…'}</strong>
@@ -1491,7 +1517,9 @@ export function ApprovalResolverSheet({job,blocker,onClose,onReconcile}:{job:Hub
         <details className="hub-advanced-execution" data-advanced-execution><summary>Advanced…</summary>
       <p className="hub-fine">Task requirements select a capable worker environment. Offline verification is isolated from dependency retrieval.</p>
       <ExecutionControl surface="hub" value={job.settings.execution} onChange={execution=>{editJob(job.id,()=>({settings:{...job.settings,execution}}));refreshEstimate(job.id);}}/>
-      {role&&<label>Worker environment<select aria-label="Worker environment" value={role.executionEnvironmentId??'auto'} onChange={e=>{editJob(job.id,j=>({roles:j.roles.map(r=>r.id===role.id?{...r,executionEnvironmentId:e.target.value}:r)}));refreshEstimate(job.id);}}><option value="auto">Automatic for this worker</option>{executionEnvironments(keyOf(role.provider),role.model,'hub').map(env=><option key={env.id} value={env.id}>{env.label}</option>)}</select></label>}
+      {role&&<label>Worker environment<select aria-label="Worker environment" value={role.executionEnvironmentId??'auto'} onChange={e=>{editJob(job.id,j=>({roles:j.roles.map(r=>r.id===role.id?{...r,executionEnvironmentId:e.target.value}:r)}));refreshEstimate(job.id);}}><option value="auto">Automatic for this worker</option>{executionEnvironments(keyOf(role.provider),role.model,'hub').map(env=><option key={env.id} value={env.id}>{environmentChoiceLabel(env)}</option>)}</select></label>}
+      {/* v6.8.8.5 session 4 (Gate D): what each environment lacks, and Antigravity's account check, beside the choice. */}
+      {role&&executionEnvironments(keyOf(role.provider),role.model,'hub').map(env=>{const detail=environmentChoiceDetail(env);return detail?<p key={env.id} className="hub-fine" data-environment-detail={env.id}>{detail}</p>:null;})}
       {(['shell','python','node','filesystemRead','filesystemWrite','packageInstall','artifactExport','mcp'] as const).map(key=><label key={key}><input type="checkbox" checked={!!task.executionRequirements?.[key]} onChange={e=>editTask({executionRequirements:{...task.executionRequirements,[key]:e.target.checked}})}/>{key.replace(/([A-Z])/g,' $1')}</label>)}
       <label>Task network<select aria-label="Task network" value={task.executionRequirements?.network??''} onChange={e=>editTask({executionRequirements:{...task.executionRequirements,network:(e.target.value||undefined) as 'none'|'allowlist'|'provider-managed-ok'|undefined}})}><option value="">Within approved execution envelope</option><option value="none">Enforceably offline</option><option value="allowlist">Approved destinations</option><option value="provider-managed-ok">Provider managed, within owner authority</option></select></label>
         </details>
@@ -1602,7 +1630,9 @@ export function StageStrip({ stage, composing, reversible, onSelect, compact }: 
    BannerSlot (components/TipsSlot) and the row wraps on a narrow window. */
 function SpendCeilingSheet({ job, engine, onClose }: { job: HubJob; engine: HubEngineDeps; onClose: () => void }) {
   const blocked = job.tasks.find(t => t.spendPolicy?.kind === 'ceiling-exceeded');
-  const suggested = Math.max(job.settings.jobCeilingUsd, job.totalUsd + (blocked?.spendPolicy?.estimatedUsd ?? blocked?.estimateUsd ?? 0));
+  /* v6.8.8.5 session 4 (Gate 0.4): the suggestion covers a turn as this task's own turns cost, not the refused request's
+     bound (job_mx7mlc44_6mv6: a $2.17 bound for turns of $0.17 to $0.60). */
+  const suggested = Math.max(job.settings.jobCeilingUsd, job.totalUsd + (blocked ? costPerTurn(blocked) ?? blocked.spendPolicy?.estimatedUsd ?? blocked.estimateUsd ?? 0 : 0));
   const [value, setValue] = useState(Number(suggested.toFixed(2)));
   const apply = (resume: boolean) => {
     const result = updateJobSpendCeiling(job.id, value);
@@ -1635,6 +1665,7 @@ export function activitySummary(activity: JobActivity, job: HubJob): string {
   const title = (id: string) => /^__(closing-review|planning)__$/.test(id) ? JOB_CALL_LABEL[id.slice(2, -2) as 'closing-review' | 'planning'] : job.tasks.find(t => t.id === id)?.title ?? id;
   if (activity.live.length > 1) return `${activity.live.length} requests live · ${activity.live.map(a => `${a.model} → ${title(a.taskId)}`).join(' · ')}`;
   const a = activity.headline;
+  if (!a && activity.ciWait) return `waiting on your CI Mac · commit ${activity.ciWait.sha.slice(0, 7)}${activity.ciWait.runId ? ` · run ${activity.ciWait.runId}` : ''} · no model request`;
   if (!a) return 'idle · no provider request · $0.00/min live';
   if (a.state === 'queued') return `queued · ${a.provider}/${a.model} · ${title(a.taskId)} · no request yet`;
   if (a.kind && a.kind !== 'task') return `${a.model} · ${JOB_CALL_LABEL[a.kind]} · live`;
@@ -1647,7 +1678,10 @@ export function activitySummary(activity: JobActivity, job: HubJob): string {
    "rate unknown" merely because a usage conversion is unresolved. */
 export function jobEstShort(job: HubJob): string {
   const d = job.estimate.detail;
-  if (!d || d.kind === 'exact') return `est ${fmtUsd(job.estimate.job)}`;
+  /* v6.8.8.5 session 2 (Gate B, B3): with several models, the estimate per model and the shared rest, then the total. */
+  const per = estimateByModel(job);
+  const each = per.length ? ` (${per.filter(x => x.model || x.usd > 0).map(x => `${x.model ?? 'shared'} ${fmtUsd(x.usd)}`).join(', ')})` : '';
+  if (!d || d.kind === 'exact') return `est ${fmtUsd(job.estimate.job)}${each}`;
   if (d.kind === 'unknown') return 'published rate unknown';
   return `est ≥ ${fmtUsd(d.knownUsd)} (incomplete)`;
 }
@@ -2651,6 +2685,16 @@ function CrewRoom({ job, engine }: { job: HubJob; engine: HubEngineDeps }) {
                       <pre className="hub-crew-prompt">{t.prompt}</pre>
                     )}
 
+                    {/* v6.8.8.5 session 2 (Gate R, R4): per turn, the tools the seat was offered beside the ones it used. */}
+                    {(t.turnTools ?? []).length > 0 && (
+                      <ul className="hub-crew-turn-tools hub-fine" data-turn-tools>
+                        {(t.turnTools ?? []).slice(-4).map((x, i) => (
+                          <li key={i} data-turn-tools-offered={x.offered.join(' ')}>
+                            Turn {(t.turnTools ?? []).length - Math.min(4, (t.turnTools ?? []).length) + i + 1} · {x.model} · offered: {x.offered.join(', ') || 'no tools'} · used: {x.used.join(', ') || 'none'}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                     {(t.toolLog ?? []).length > 0 && (
                       <div className="hub-crew-tools">
                         {(t.toolLog ?? []).map((x, i) => (

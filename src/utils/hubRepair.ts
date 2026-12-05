@@ -2,7 +2,8 @@
 // Limits apply to the repair ROOT, so repair-of-repair cannot reset the count.
 
 import { getJobs, patchJob, invalidateDependents, updateArtifactState, artifactInputFiles, emitHubEvent, updateCodeChange, routeTasksForTurnPayload, assignmentCapabilityProblems, outputAuthorityFor, logJob, admitRepairUnderConsent, expectationOf, type HubTask, type TaskStatus } from './hub';
-import { codeRepairEvidence } from './hubCodeJob';
+import { codeRepairEvidence, ciRepairEvidence } from './hubCodeJob';
+import { ciFailureText, jobModelOutcomes } from './hubCiLane';
 import { getTickets } from './tickets';
 import { requestAttention } from './attention';
 import { jobAttentionActive } from './hub';
@@ -21,7 +22,7 @@ import { causalUpstreamFor, isSpecialistEvidenceTask, type CausalUpstream } from
 export { classifyHubFailure };
 
 export { DEFAULT_MAX_REPAIRS } from './hubRepairLimit';
-import { DEFAULT_MAX_REPAIRS } from './hubRepairLimit';
+import { DEFAULT_MAX_REPAIRS, repairsIn } from './hubRepairLimit';
 
 export function repairRootId(task: HubTask): string {
   return task.repairRootTaskId ?? task.repairOfTaskId ?? task.id;
@@ -35,8 +36,11 @@ export function repairCount(jobId: string, taskId: string): number {
   return job.tasks.filter(t => t.id !== root && repairRootId(t) === root).length;
 }
 
+/* v6.8.8.5 session 2 (Gate R, R2): a repair task carried the limit in force when it was queued (`maxRepairs: max`), and
+   that copy outranked the job's limit, so raising Repairs never reached a lineage that had a repair. The owner's limit
+   governs; only a planned (root) task's own limit is kept. */
 export function repairCeiling(task: HubTask, jobMax?: number): number {
-  return task.maxRepairs ?? jobMax ?? DEFAULT_MAX_REPAIRS;
+  return (task.repairOfTaskId ? undefined : task.maxRepairs) ?? jobMax ?? DEFAULT_MAX_REPAIRS;
 }
 
 export function requestScopedRepair(jobId: string, taskId: string): HubTask | null {
@@ -47,6 +51,9 @@ export function requestScopedRepair(jobId: string, taskId: string): HubTask | nu
   const root = repairRootId(task);
   const used = repairCount(jobId, taskId);
   const max = repairCeiling(task, job.settings.maxRepairs);
+  /* v6.8.8.5 session 2 (Gate R, R2): a repair already queued in this lineage is the repair; another is not queued. */
+  const pending = repairsIn(job.tasks, task).queuedTask;
+  if (pending) return job.tasks.find(t => t.id === pending.id) ?? null;
   if (used >= max) {
     patchJob(jobId, j => ({
       tasks: j.tasks.map(t => t.id === taskId ? {
@@ -84,7 +91,10 @@ export function requestScopedRepair(jobId: string, taskId: string): HubTask | nu
     /* v6.6.6.9 reissue B1 — specialist repair wording comes from the ACTIVE adapter. */
     detail: (isSpecialistEvidenceTask(task) ? benchmarkAdapterById(benchmarkForJob(job)?.id)?.repairDetail?.(task, failures) : null) ?? (job.codeJob ? [
       `Fix the failed verification of "${task.title}" in the contained copy without rewriting unrelated files.`,
-      codeRepairEvidence(job.codeJob.change, getTickets().filter(t => (job.ticketIds ?? []).includes(t.id)).flatMap(t => t.acceptance)),
+      /* v6.8.8.5 session 2 (Gate R, R1): on the CI lane, the checks that failed on the CI Mac in CI's words. */
+      (job.codeJob.change?.ciFailures?.failed.length
+        ? ciRepairEvidence(job.codeJob.change, job.codeJob.change.ciFailures, getTickets().filter(t => (job.ticketIds ?? []).includes(t.id)).flatMap(t => t.acceptance), ciFailureText, jobModelOutcomes(job))
+        : codeRepairEvidence(job.codeJob.change, getTickets().filter(t => (job.ticketIds ?? []).includes(t.id)).flatMap(t => t.acceptance))),
       /* v6.7.9.1 §0B.2 — a contained code repair receives the exact failed
          approved criteria too, not only script/ticket evidence. */
       ...(failures.some(f => f.kind === 'acceptance') ? [`Failed approved success criteria:\n${failures.filter(f => f.kind === 'acceptance').map(f => `- ${f.detail}`).join('\n')}`] : []),
@@ -152,6 +162,9 @@ export function requestScopedRepair(jobId: string, taskId: string): HubTask | nu
   admitRepairUnderConsent(jobId, () => patchJob(jobId, j => ({
     tasks: [
       ...j.tasks.map(t => {
+        /* v6.8.8.5 session 2 (Gate R, R2): an earlier repair of this lineage stopped at the old limit is superseded too
+           (before, it stayed blocked at "Repair ceiling reached (2/2)" beside the new repair). */
+        if (t.id !== taskId && t.status === 'blocked' && t.repairOfTaskId && repairRootId(t) === root && /Repair ceiling reached/.test(t.note ?? '')) return { ...t, status: 'done' as TaskStatus, finalOutcome: 'failed' as const, note: `Superseded by repair ${used + 1}/${max}.` };
         if (t.id !== taskId) return t;
         /* A failed repair helper is superseded by the next one; it must not sit
            in Review forever and hold the artifact out of owner review. */

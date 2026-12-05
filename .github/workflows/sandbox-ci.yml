@@ -7,7 +7,15 @@
 # Until that runner exists the job stays queued; nothing else depends on it.
 name: LocAI sandbox CI (self-hosted Mac, NOT release)
 on:
+  # v6.8.8.5 session 2 (Gate 0): dispatched by hand with `focus` (test file paths, spaces or commas between them), the run is a
+  # FOCUS RUN: probe stage `sandbox-focus`, typecheck and those files only. Never a gate's green and never a job's CI evidence
+  # (the publisher trusts only a push run's `sandbox-ci` receipt; the last-green lookup below reads push runs only).
   workflow_dispatch:
+    inputs:
+      focus:
+        description: 'Focus run: test files to run (typecheck and these only). Empty runs the full sandbox-ci stage.'
+        required: false
+        default: ''
   push:
     # v6.8.8.4 Gate C (C4): `locai/**` too — a Hub repository job's work-in-progress checkpoint on its own branch is checked here.
     branches: ['claude/**', 'locai/**']
@@ -15,7 +23,7 @@ permissions:
   contents: read
   actions: read   # v6.8.8.3 G5: read this workflow's own run history (the branch's last green run), nothing else
 concurrency:
-  group: locai-sandbox-${{ github.ref }}
+  group: locai-sandbox-${{ github.ref }}${{ github.event_name == 'workflow_dispatch' && inputs.focus != '' && '-focus' || '' }}
   cancel-in-progress: true
 jobs:
   sandbox-ci:
@@ -39,6 +47,25 @@ jobs:
           git rev-parse --verify --quiet origin/main >/dev/null || { echo '::error::origin/main missing from the checkout (the quick lane plans against it)'; exit 2; }
           sw_vers || true
           swiftc --version || echo 'swiftc missing: native steps will report TOOLCHAIN_MISSING'
+      # v6.8.8.5 session 3 (Gate 0): run 47148307421 ended with the runner's disk full ("no space left on device" while the
+      # quick lane wrote its bundles to the temp folder; 253 of 363 files could not be built). Cause: LocAI's tests make
+      # their folders in the temp folder (`locai-*`, run-bundled-test.mjs and the fixture services) and remove them when they
+      # end, but a run that is cut off (a newer push cancels it: `cancel-in-progress`, or the 90-minute limit) never reaches
+      # that cleanup, so every cut-off run leaves its folders behind on this runner. This step removes LocAI's own leftover
+      # folders (older than an hour, so never a running job's) and prints the disk, so the next full disk names itself.
+      - name: Runner disk (LocAI's leftovers from cut-off runs)
+        shell: bash
+        run: |
+          set +e; set -uo pipefail   # a cleanup that cannot remove a folder must not end the job
+          T="${TMPDIR:-/tmp}"
+          echo "disk before:"; df -h "$T" "$GITHUB_WORKSPACE" 2>/dev/null
+          echo "LocAI leftovers in the temp folder (older than an hour): $(find "$T" -maxdepth 1 -name 'locai-*' -mmin +60 2>/dev/null | wc -l | tr -d ' ') folders, $(find "$T" -maxdepth 1 -name 'locai-*' -mmin +60 -exec du -sk {} + 2>/dev/null | awk '{s+=$1} END {printf "%.1f GiB", s/1048576}')"
+          find "$T" -maxdepth 1 -name 'locai-*' -mmin +60 -exec rm -rf {} + 2>/dev/null
+          echo "largest in the temp folder now:"; du -sk "$T"/* 2>/dev/null | sort -rn | head -8
+          echo "disk after:"; df -h "$T" "$GITHUB_WORKSPACE" 2>/dev/null
+          FREE_KB=$(df -k "$T" 2>/dev/null | awk 'NR==2 {print $4}')
+          [ -n "${FREE_KB:-}" ] && [ "$FREE_KB" -lt 8388608 ] && echo "::warning::the runner has under 8 GiB free after removing LocAI's leftovers; the quick lane may run out of disk"
+          exit 0
       # v6.8.7.2 Gate 0: the plan's pre-flight (is Apple's Evaluations framework usable from the command line?) and the
       # SDK dump the evaluation engine is coded against. Both print to this log only and never fail the job.
       - name: Evaluations pre-flight (swift test, writes only to the runner's temp folder)
@@ -128,7 +155,7 @@ jobs:
           BRANCH: ${{ github.ref_name }}
         run: |
           set -uo pipefail
-          sha=$(node -e 'const [repo, branch, token, api] = process.argv.slice(1); fetch(`${api}/repos/${repo}/actions/workflows/sandbox-ci.yml/runs?branch=${encodeURIComponent(branch)}&status=success&per_page=1`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" } }).then(r => r.ok ? r.json() : null).then(j => console.log(j?.workflow_runs?.[0]?.head_sha ?? "")).catch(() => console.log(""))' "$GITHUB_REPOSITORY" "$BRANCH" "$GH_TOKEN" "$GITHUB_API_URL")
+          sha=$(node -e 'const [repo, branch, token, api] = process.argv.slice(1); fetch(`${api}/repos/${repo}/actions/workflows/sandbox-ci.yml/runs?branch=${encodeURIComponent(branch)}&event=push&status=success&per_page=1`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" } }).then(r => r.ok ? r.json() : null).then(j => console.log(j?.workflow_runs?.[0]?.head_sha ?? "")).catch(() => console.log(""))' "$GITHUB_REPOSITORY" "$BRANCH" "$GH_TOKEN" "$GITHUB_API_URL")
           echo "Last green sandbox run on $BRANCH: ${sha:-none}"
           echo "LOCAI_QUICK_GREEN_BASE=$sha" >> "$GITHUB_ENV"
       - name: Probe stage sandbox-ci (no post)
@@ -137,12 +164,18 @@ jobs:
           # Grid modernization (Ty's answer 6a): the quick lane plans against what this push changed (its "before"),
           # not the whole branch since main. ci-quick-lane.mjs falls back to origin/main when it is absent or unknown.
           LOCAI_QUICK_BASE: ${{ github.event_name == 'push' && github.event.before || '' }}
+          LOCAI_FOCUS_FILES: ${{ github.event_name == 'workflow_dispatch' && inputs.focus || '' }}
         run: |
           set -uo pipefail
-          node scripts/probe/probe.mjs --stage sandbox-ci --sha "$(cat "$OUT/source.txt")" --no-post --no-ask 2>&1 | tee "$OUT/probe.log"
+          stage=sandbox-ci
+          if [ -n "$LOCAI_FOCUS_FILES" ]; then
+            stage=sandbox-focus
+            echo '**FOCUS RUN** (typecheck and the named files only): not a gate green, not a job CI evidence.' | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          node scripts/probe/probe.mjs --stage "$stage" --sha "$(cat "$OUT/source.txt")" --no-post --no-ask 2>&1 | tee "$OUT/probe.log"
           code=${PIPESTATUS[0]}
           sha=$(cat "$OUT/source.txt")
-          box=".locai/probe/outbox/${sha}-sandbox-ci.json"
+          box=".locai/probe/outbox/${sha}-${stage}.json"
           if [ -f "$box" ]; then
             cp "$box" "$OUT/receipt.json"
             node -e 'const e=JSON.parse(require("fs").readFileSync(process.argv[1]));console.log(e.comment)' "$box" | tee -a "$GITHUB_STEP_SUMMARY" > "$OUT/receipt.md"

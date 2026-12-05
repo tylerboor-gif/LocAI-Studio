@@ -39,6 +39,8 @@ export function probeListProblems(list) {
     if ('detail' in (d ?? {}) && typeof d.detail !== 'boolean') p.push(`${id}: detail must be true or false`);
     if ('freezes' in (d ?? {}) && typeof d.freezes !== 'boolean') p.push(`${id}: freezes must be true or false`);
     if ('setup' in (d ?? {}) && typeof d.setup !== 'boolean') p.push(`${id}: setup must be true or false`);
+    /* v6.8.8.5 Gate 0: a native-simulation step names its simulation (scripts/probe/probes/ci-native-sim.mjs). */
+    if ('simulation' in (d ?? {}) && !/^[a-z][a-z-]{1,30}$/.test(d.simulation ?? '')) p.push(`${id}: simulation must be a simulation name`);
   }
   /* v6.8.8.4 Gate C (C3): a stage may declare that a dirty folder is what it measures (build-0). Only DIRTY_TREE can be
      declared, only for a listed stage, and it is in the probe list whose hash every receipt records. */
@@ -155,7 +157,7 @@ export async function runModuleProbe(def, ctx, { load = m => import(pathToFileUR
     stop.signal.addEventListener('abort', onAbort, { once: true });
   }));
   const write = { write: (t) => { lastSaid = clock(); return out.write(t); } };
-  const probeCtx = { ...ctx, out: write, ask, sleep, signal: stop.signal, waitedForTyMs: () => waitedForTy + (asking ? clock() - askStart : 0),
+  const probeCtx = { ...ctx, step: def, out: write, ask, sleep, signal: stop.signal, waitedForTyMs: () => waitedForTy + (asking ? clock() - askStart : 0),
     event: text => { trail.last = String(text); trail.at = Date.now(); }, note: (k, v) => { trail.notes[k] = v; } };
   const where = () => ({ ...trail.notes, ...(trail.last ? { lastEvent: trail.last, lastEventAgoMs: Date.now() - trail.at } : { lastEvent: '(none recorded)' }), waitedForTyMs: Math.round(probeCtx.waitedForTyMs()) });
   const timeout = new Promise(r => {
@@ -287,7 +289,7 @@ export async function produceReceipt({ root, stage, expectedCommit = null, issue
   if (after.commit !== id.commit || after.dirty) identity.dirty = true;
   // v6.8.8.4 C3: a declared allowance excuses a folder that was dirty before the stage, never one the stage changed.
   if (allowDirty && identity.dirty && after.commit === id.commit && statusBefore !== null && gitStatusLines(root, exec) === statusBefore) identity.dirty = false;
-  const receipt = buildReceipt({ identity, stage, probeListSha256, mac: macFacts(root, { exec, platform }), results, startedAt, finishedAt: clock().toISOString(), detailFor: pid => list.probes[pid]?.detail === true, freezesFor: pid => list.probes[pid]?.freezes === true });
+  const receipt = buildReceipt({ identity, stage, probeListSha256, mac: macFacts(root, { exec, platform }), results, startedAt, finishedAt: clock().toISOString(), detailFor: pid => list.probes[pid]?.detail === true ? (list.probes[pid]?.detailOnPass === true ? 'always' : true) : false, freezesFor: pid => list.probes[pid]?.freezes === true });
   const titles = Object.fromEntries(list.stages[stage].map(p => [p, list.probes[p].title ?? p]));
   const comment = renderComment(receipt, { titles });
   const findings = privacyFindings(comment);

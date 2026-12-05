@@ -248,7 +248,9 @@ export async function showBrowserWindow(): Promise<boolean> {
 export interface WebResult { title: string; url: string; snippet: string }
 export interface WebAttempt { engine: string; code: string; ms: number; count: number; method?: string }
 export interface WebSearchOutcome { ok: boolean; code?: string; engine?: string; query?: string; results?: WebResult[]; attempts: WebAttempt[]; ms?: number }
-export interface WebDoc { docId: string; url: string; title: string; origin: string; text: string; chars: number; fullChars: number; truncated: boolean; method: string; textSha256: string; fetchedAt: number; loadMs: number; fetchMs: number }
+export interface WebDoc { docId: string; url: string; title: string; origin: string; text: string; chars: number; fullChars: number; truncated: boolean; method: string; textSha256: string; fetchedAt: number; loadMs: number; fetchMs: number;
+  /** v6.8.8.5 session 3 (Gate C1): the address that was asked for, when the page landed elsewhere (a redirect) */
+  requested?: string }
 async function webPost<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
   const r = await fetchImpl(`/launcher/tai/native/web/${path}`, { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify(body), ...(signal ? { signal } : {}) });
   const b = await r.json().catch(() => ({}));

@@ -5,7 +5,7 @@
 // item 17). $0 — no network, no model.
 import { role, until, connections } from '../support/fixtures';
 import { strict as assert } from 'node:assert';
-import { ensureJobsLoaded, setJobs, getJobs, subscribeJobs, deriveJobPhase, isJobRunning, isJobPlanning, type HubEngineDeps, type HubJob } from '../../src/utils/hub';
+import { ensureJobsLoaded, setJobs, getJobs, subscribeJobs, deriveJobPhase, isJobRunning, isJobPlanning, isJobBusy, planRequestHeld, type HubEngineDeps, type HubJob } from '../../src/utils/hub';
 import { ensureProjectsLoaded, setProjects } from '../../src/utils/projectStore';
 import { hubCommands } from '../../src/utils/hubCommands';
 import { needsYou } from '../../src/utils/hubShell';
@@ -89,23 +89,45 @@ await provesAsync({ claim: 'v688.gate0.no_untrue_line_at_start', id: 'v688.gate0
   resetDispatcherForTests(); resetShortcutPrefsForTests(); resetTaiHubForTests(); resetHubBridgeForTests(); setDispatchInputsForTests(inputs); setJobs([]);
   setTaiHubHost({ commands, jobs: getJobs, subscribe: subscribeJobs, crew: () => ({ roles: crew() }), view: job => ({ phase: phaseOf(job), needs: needsYou([job], phaseOf).map(n => n.kind) }) });
   setCapabilitySwitch(HUB_CAPABILITY_ID, true); saveHubLimits({ perJobUsd: 1, perDayUsd: 3 });
-  const said: string[] = [], seen: string[] = [], queue = createJobQueue();
+  const said: string[] = [], queue = createJobQueue();
+  let seen: string[] = []; const older = new Set<string>();
   const deps = { queue, say: async (t: string) => { said.push(t); return true; }, conversation: () => ({ live: true, replyActive: false, ownerSpeaking: false }) };
-  /* The bridge's own pass, at the moment the Hub announces the new job (inside the start command, before it returns). */
-  const off = subscribeJobs(() => { for (const j of taiHubJobs()) seen.push(taiHubView(j).line); void syncTaiHub(deps); });
+  /* The bridge's own pass, at the moment the Hub announces the new job (inside the start command, before it returns).
+     Only the job of the iteration under way is read: the jobs of earlier iterations are in `older`. */
+  const off = subscribeJobs(() => { for (const j of taiHubJobs()) if (!older.has(j.id)) seen.push(taiHubView(j).line); void syncTaiHub(deps); });
+  /* The wait "the plan landed" timed out twice on the CI Mac (run 46950412028) and passed later. Cause, found by running this
+     path 25 times (it failed here too, and at 271955e3 before Gate L): the wait read the transient status 'planned'. TAI
+     presses Go about 7 ms after the plan, and the run pauses for a verification decision (status 'stopped') soon after; when
+     the 10 ms poll is late (timer coalescing on a loaded Mac) it never sees 'planned'. The plan having landed is now read
+     from the plan's own event, which stays. Each of RUNS iterations has its own job; the rest of the case runs on the last. */
+  const RUNS = 25, landedMs: number[] = [];
   try {
-    const s = await startFromWords('Write me a short welcome note for new members and save it as a file.', { turnId: 't1', sessionId: 's1' });
-    assert.ok(s.jobId, s.text);
-    await until(() => J(s.jobId!).status === 'planned' || !!J(s.jobId!).planFailure, 'the plan landed');
-    await syncTaiHub(deps);
-    assert.ok(seen.includes('Starting it in the Hub.'), `the in-flight moment was read (saw: ${[...new Set(seen)].join(' | ')})`);
-    await until(() => !!J(s.jobId!).consentAt, 'TAI pressed Go inside the limits');
-    await until(() => !isJobRunning(s.jobId!), 'the run ended', 8000);
-    assert.ok(seen.includes('The crew is starting.'), `the moment after TAI's Go, before the run shows, was read too (saw: ${[...new Set(seen)].join(' | ')})`);
-    assert.ok(seen.every(l => !/needs setting up/.test(l)), `never "needs setting up" (saw: ${[...new Set(seen)].join(' | ')})`);
-    assert.ok(said.every(l => !/needs setting up|waiting on you: the job/i.test(l)), `nothing untrue was said: ${JSON.stringify(said)}`);
-    assert.equal(J(s.jobId!).name, 'Write me a short welcome note for new…', 'and TAI\'s job carries the short name (issue 62)');
+    for (let n = 1; n <= RUNS; n++) {
+      seen = [];
+      const t0 = Date.now();
+      const s = await startFromWords(`Write me a short welcome note for new members and save it as a file. ${n}`, { turnId: `t${n}`, sessionId: `s${n}` });
+      assert.ok(s.jobId, `iteration ${n} of ${RUNS}: ${s.text}`);
+      const id = s.jobId!;
+      try { await until(() => (J(id).events ?? []).some(e => e.type === 'plan.ready') || !!J(id).planFailure, 'the plan landed'); }
+      catch (e) {
+        const last = (J(id).log ?? []).map(l => `[${l.kind} +${l.at - t0}] ${l.text.slice(0, 160)}`).join(' / ') + ` || ownerStoppedAt=${J(id).ownerStoppedAt} consentAt=${J(id).consentAt} running=${isJobRunning(id)} events=${JSON.stringify((J(id).events ?? []).map((e: any) => e.type + (e.reason ? ':' + e.reason : '')))}`;
+        const full = (J(id).log ?? []).map(l => `+${l.at - t0}ms [${l.kind}] ${l.text}`).join(' // ');
+        throw new Error(`the plan landed: timed out (${(e as Error).message}) in iteration ${n} of ${RUNS}, ${Date.now() - t0} ms after that iteration's start; status=${J(id).status}; planFailure=${JSON.stringify(J(id).planFailure ?? null)}; planRequestHeld=${planRequestHeld(id)}; controller: busy=${isJobBusy(id)} planning=${isJobPlanning(id)}; last 10 log lines: ${last || '(none)'}; ownerStoppedAt=${J(id).ownerStoppedAt ?? null}; consentAt=${J(id).consentAt ?? null}; isJobRunning=${isJobRunning(id)}; FULL log (${(J(id).log ?? []).length} lines, at relative to iteration start): ${full || '(none)'}`);
+      }
+      landedMs.push(Date.now() - t0);
+      await syncTaiHub(deps);
+      assert.ok(seen.includes('Starting it in the Hub.'), `iteration ${n} of ${RUNS}: the in-flight moment was read (saw: ${[...new Set(seen)].join(' | ')})`);
+      await until(() => !!J(id).consentAt, `iteration ${n} of ${RUNS}: TAI pressed Go inside the limits`);
+      await until(() => !isJobRunning(id), `iteration ${n} of ${RUNS}: the run ended`, 8000);
+      if (n < RUNS) { older.add(id); continue; }
+      assert.ok(seen.includes('The crew is starting.'), `the moment after TAI's Go, before the run shows, was read too (saw: ${[...new Set(seen)].join(' | ')})`);
+      assert.ok(seen.every(l => !/needs setting up/.test(l)), `never "needs setting up" (saw: ${[...new Set(seen)].join(' | ')})`);
+      assert.ok(said.every(l => !/needs setting up|waiting on you: the job/i.test(l)), `nothing untrue was said: ${JSON.stringify(said)}`);
+      assert.equal(J(id).name, `Write me a short welcome note for new…`, 'and TAI\'s job carries the short name (issue 62)');
+    }
   } finally { off(); }
+  const sorted = [...landedMs].sort((x, y) => x - y);
+  console.log(`v688-gate0 start-to-plan: ${landedMs.length} runs, min ${sorted[0]} ms, median ${sorted[Math.floor(sorted.length / 2)]} ms, max ${sorted[sorted.length - 1]} ms`);
   await until(() => getJobs().every(j => !isJobRunning(j.id) && !isJobPlanning(j.id)), 'settled', 8000);
   resetTaiHubForTests(); resetHubBridgeForTests(); setJobs([]);
 });

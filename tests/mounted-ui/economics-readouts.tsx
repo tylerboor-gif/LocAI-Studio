@@ -76,7 +76,7 @@ await provesAsync({ claim: ['eco.ux_truth', 'PRICE-TRUTH'], id: 'v6832.b4.publis
   let r!: R; await act(async () => { r = TestRenderer.create(<><BannerSlot /><HubGlobalLedger /></>); }); await settle();
   const tab = r.root.findAll(n => n.type === 'button' && n.props.role === 'tab').find(t => textOf(t) === 'Published Pricing');
   assert.ok(tab, 'Published Pricing tab exists'); await act(async () => { tab!.props.onClick(); }); await settle();
-  for (const [key, batchStatus, batchText] of [['gpt:gpt-6-sol', 'IMPLEMENTED_DETERMINISTIC', /Batch · implemented · live pending · \$1\/\$5 per MTok/], ['anthropic:claude-sonnet-5-5', 'IMPLEMENTED_DETERMINISTIC', /Batch · implemented · live pending · \$1\/\$5 per MTok/], ['xai:grok-4.7', 'UNSUPPORTED', /Batch · unsupported$/]] as const) {
+  for (const [key, batchStatus, batchText] of [['gpt:gpt-6-sol', 'IMPLEMENTED_DETERMINISTIC', /Batch · implemented · live pending · \$1\/\$5 per MTok/], ['anthropic:claude-sonnet-5-5', 'IMPLEMENTED_DETERMINISTIC', /Batch · implemented · live pending · \$1\/\$5 per MTok/], ['xai:grok-4.7', 'UNSUPPORTED', /^Batch · unsupported · \$1\.6\/\$4\.8/]] as const) {
     const row = byAttr(r, 'data-price-row', key)[0]; assert.ok(row, `${key} is a real Published Pricing row`);
     await act(async () => { row.props.onClick(); });
     const labels = byAttr(r, 'data-mode-eligibility', key)[0]; assert.ok(labels, `${key}: mode labels inside the expanded detail`);

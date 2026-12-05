@@ -18,14 +18,18 @@
 //   name-rule-missing:<file>               a hand-kept name list that a model of this kind must be on does not name it
 //   no-request-shape-test                  no registered test sends this id through its real request builder
 //   test-not-registered                    that test exists but is in no release manifest
+//   no-generative-record                   an image or video model has no record in src/data/generativeModelContracts.ts
+//
+// v6.8.8.5 session 4 (Gate G): an image or video model is checked for what applies to it (its record, its price, its
+// request-shape test, the Generate surface); the chat-only checks are said to be not applicable, in words.
 
 import type { Provider } from './modelCapabilities';
 import { temperatureFor, effortFor, thinkingFor, GEMINI_THINKING_MATRIX } from './modelCapabilities';
-import { exactContractFor } from '../data/exactModelContracts';
-import { geminiExact } from '../data/geminiArgonContract';
+import { exactContractFor, EXACT_MODEL_CONTRACTS } from '../data/exactModelContracts';
+import { geminiExact, GEMINI_EXACT_CONTRACTS } from '../data/geminiArgonContract';
 import { pricingAuthorityFor } from './modelDiscovery';
 import { modelSelectable, type ModelSurface } from './hubRoster';
-import { PRICE_CHANGES, type PriceChange } from '../data/priceChangeLog';
+import { PRICE_CHANGES, isStandardRow, type PriceChange } from '../data/priceChangeLog';
 import { publishedTextPrices } from './pricingProvenance';
 import { profileFor } from './modelProfile';
 import { reasoningWithinCap } from './modelContract';
@@ -34,8 +38,9 @@ import { OPENAI_CHAT_FALLBACK } from './openai';
 import { FALLBACK_CLAUDE_CHAT } from './anthropic';
 import { FALLBACK_KIMI_CHAT } from './kimi';
 import { RELEASE_MANIFESTS, ALWAYS_ON_TESTS, MILESTONE_ONLY_TESTS } from './bench/suites';
-import { isHubCandidate } from './modelDiscovery';
-import { modelClassOf } from '../data/modelLifecycleRegistry';
+import { isHubCandidate, modelClassFor } from './modelDiscovery';
+import { MODEL_CATALOG_SOURCES } from './hubRoster';
+import { GENERATIVE_MODEL_CONTRACTS, generativeContractFor } from '../data/generativeModelContracts';
 
 export type Control = 'temperature' | 'effort' | 'thinking';
 export type IntegrationGap =
@@ -45,7 +50,8 @@ export type IntegrationGap =
   | `contract-profile-disagree:${'functionCalling' | 'hostedWebSearch'}`
   | `not-selectable:${ModelSurface}`
   | `name-rule-missing:${string}`
-  | 'no-request-shape-test' | 'test-not-registered';
+  | 'no-request-shape-test' | 'test-not-registered'
+  | 'no-generative-record';
 
 /** The chat surfaces a chat model must be selectable on: the five New models checked before, and Compare. */
 export const CHAT_SURFACES: readonly ModelSurface[] = ['interact', 'projects', 'roundtable', 'hub', 'squad', 'compare'];
@@ -55,8 +61,11 @@ export const CHAT_SURFACES: readonly ModelSurface[] = ['interact', 'projects', '
 export const REQUEST_SHAPE_TESTS: ReadonlyArray<{ file: string; provider: Provider; models: readonly string[] }> = [
   { file: 'tests/exact-models/v687-fable52-terra-contracts.ts', provider: 'anthropic', models: ['claude-fable-5-2'] },
   { file: 'tests/exact-models/v687-fable52-terra-contracts.ts', provider: 'openai', models: ['gpt-6.1-terra'] },
-  { file: 'tests/provider-wire/v6872-gemini-carbon-hydrogen.ts', provider: 'gemini', models: ['gemini-4-carbon', 'gemini-4-hydrogen'] },
-  { file: 'tests/provider-wire/gemini-argon-contract.ts', provider: 'gemini', models: ['gemini-4-argon'] },
+  /* v6.8.8.5 session 4 (Gate M): a model's record names its request-shape test (`requestShapeTest`). */
+  ...EXACT_MODEL_CONTRACTS.flatMap(c => c.requestShapeTest ? [{ file: c.requestShapeTest, provider: c.provider as Provider, models: [c.model] }] : []),
+  ...[...new Set(GEMINI_EXACT_CONTRACTS.flatMap(c => c.requestShapeTest ? [c.requestShapeTest] : []))].map(file => ({ file, provider: 'gemini' as Provider, models: GEMINI_EXACT_CONTRACTS.filter(c => c.requestShapeTest === file).map(c => c.id) })),
+  /* v6.8.8.5 session 4 (Gate G): an image or video model's record names its request-shape test too. */
+  ...GENERATIVE_MODEL_CONTRACTS.flatMap(c => c.requestShapeTest ? [{ file: c.requestShapeTest, provider: c.provider as Provider, models: [c.model] }] : []),
 ];
 export type RequestShapeTests = typeof REQUEST_SHAPE_TESTS;
 export const registeredTest = (file: string) => ALWAYS_ON_TESTS.includes(file) || MILESTONE_ONLY_TESTS.includes(file) || RELEASE_MANIFESTS.some(m => m.newRegressions.includes(file));
@@ -85,26 +94,46 @@ const LOG_PROVIDER = (p: Provider) => (p === 'openai' ? 'gpt' : p);
 
 export interface IntegrationReport {
   gaps: IntegrationGap[];
-  /** What this function cannot check yet for the model's class (a generative model's contract is .5). */
+  /** In words, the checks that do not apply to (or cannot be made yet for) the model's class. Empty for a chat model. */
   unchecked: string[];
 }
+/** v6.8.8.5 session 4 (Gate G): the chat-only checks, as an image or video model's report says them. */
+export const NOT_APPLICABLE_GENERATIVE: readonly string[] = [
+  'Exact chat contract (context window, longest reply, tools): not applicable; an image or video model has its own record instead',
+  'Temperature, effort and thinking controls: not applicable to an image or video model',
+  'Price log rows: not applicable; its price per image or second is in its record',
+  'Interact, Projects, Roundtable, the Hub, Squad and Compare: not applicable; it is offered in Generate',
+  'Hand-kept chat model lists: not applicable',
+];
 
 /** Every gap for one model id, in a fixed order. Pure over LocAI's own registries (and `now` for the price log).
  *  `tests` is the request-shape record to read (the real one unless a caller asks what a different record would say). */
 export function integrationReport(provider: Provider, id: string, now = Date.now(), tests: RequestShapeTests = REQUEST_SHAPE_TESTS): IntegrationReport {
   const gaps: IntegrationGap[] = [];
-  const chat = isHubCandidate({ modelClass: modelClassOf(id) });
-  if (!chat) {
-    // Not a chat model (generative, audio): only its price is checked; its contract, controls, surfaces and tests are .5.
+  /* Gate G: the class LocAI knows (its record, the provider's facts, then the name), not the name alone. */
+  const cls = modelClassFor(provider, id);
+  if (cls === 'image' || cls === 'video') {
+    if (!generativeContractFor(provider, id)) gaps.push('no-generative-record');
     if (!pricingAuthorityFor(provider, id).resolved) gaps.push('price-unresolved');
-    return { gaps, unchecked: ['contract (this class of model has no contract shape yet; .5)', 'controls', 'surfaces', 'request-shape test'] };
+    if (!modelSelectable(provider, id, 'generate')) gaps.push('not-selectable:generate');
+    const test = requestShapeTestFor(provider, id, tests);
+    if (!test) gaps.push('no-request-shape-test');
+    else if (!registered(test.file)) gaps.push('test-not-registered');
+    return { gaps, unchecked: [...NOT_APPLICABLE_GENERATIVE] };
+  }
+  if (!isHubCandidate({ modelClass: cls })) {
+    // Audio and other kinds: only the price is checked; LocAI has no record shape for them yet.
+    if (!pricingAuthorityFor(provider, id).resolved) gaps.push('price-unresolved');
+    return { gaps, unchecked: ['its contract (LocAI has no record shape for this kind of model yet)', 'controls', 'surfaces', 'request-shape test'] };
   }
   const exact = exactContractFor(provider, id), gem = provider === 'gemini' ? geminiExact(id) : undefined;
   if (!exact && !gem) gaps.push('no-exact-contract');
   const bases: Array<[Control, string | undefined]> = [['temperature', temperatureFor(provider, id).basis], ['effort', effortFor(provider, id).basis], ['thinking', thinkingFor(provider, id).basis]];
   for (const [control, basis] of bases) if (basis === 'family-rule' || basis === 'fallthrough') gaps.push(`control-on-${basis}:${control}`);
   if (!pricingAuthorityFor(provider, id).resolved) gaps.push('price-unresolved');
-  const rows = PRICE_CHANGES.filter(c => c.provider === LOG_PROVIDER(provider) && c.model === id);
+  /* v6.8.8.5 session 4 (Gate P): the table's rate is compared with the log's STANDARD rows; a Fast, long-context or batch row is
+     its own mode, not a restatement of the standard rate. */
+  const rows = PRICE_CHANGES.filter(c => isStandardRow(c) && c.provider === LOG_PROVIDER(provider) && c.model === id);
   if (!rows.length) gaps.push('no-price-log-row');
   else {
     const table = publishedTextPrices([{ provider: LOG_PROVIDER(provider) as never, model: id }], now)[0];
@@ -176,26 +205,55 @@ export function gapSentence(gap: IntegrationGap, label = 'the model'): string {
     case 'name-rule-missing': return `${rest} names ${label}.`;
     case 'no-request-shape-test': return `A test sends ${label} through its real request builder and checks the body, and is listed in REQUEST_SHAPE_TESTS (src/utils/modelIntegration.ts).`;
     case 'test-not-registered': return `${of} request-shape test is registered (a release manifest, its claims and TEST_DISPOSITION.md).`;
+    case 'no-generative-record': return `${label} has one record in ${GENERATIVE_RECORD_FILE}: its price per image or second with its source and date, the fields its request sends, its limits and its request-shape test.`;
     default: return gap;
   }
 }
 
 /** The registries and files a model's gaps point at, per provider: the brief's "Registries to touch", derived, never kept by
  *  hand (Gate D1). In the order the gaps are found; each file once. */
-export function registriesFor(provider: Provider, gaps: readonly IntegrationGap[]): string[] {
-  const g = provider === 'gemini';
+/** v6.8.8.5 session 4 (Gate M): where each gap is closed. A provider with model records (Gemini: geminiArgonContract.ts;
+ *  Anthropic, OpenAI, xAI: exactModelContracts.ts) closes every fact gap in the ONE record: its price, price log rows,
+ *  controls, profile, roster line and request-shape test name are read from it. Then the test itself and its registration.
+ *  Before, the Neon job (job_mx7mlc44_6mv6) had to write eleven files. Other providers keep their per-file list. */
+export const RECORD_FILE: Partial<Record<Provider, string>> = { gemini: 'src/data/geminiArgonContract.ts', anthropic: 'src/data/exactModelContracts.ts', openai: 'src/data/exactModelContracts.ts', xai: 'src/data/exactModelContracts.ts' };
+/** v6.8.8.5 session 4 (Gate G): an image or video model, from any provider, is written once in this record file. */
+export const GENERATIVE_RECORD_FILE = 'src/data/generativeModelContracts.ts';
+/** The record file a model is written in: the generative record for an image or video model, else its provider's chat record. */
+export const recordFileFor = (provider: Provider, generative: boolean): string | undefined => (generative ? GENERATIVE_RECORD_FILE : RECORD_FILE[provider]);
+/** Where a provider's Generate list of that kind is declared (hubRoster MODEL_CATALOG_SOURCES), for a not-selectable gap. */
+const generateListsFor = (provider: Provider, kind: 'image' | 'video'): string[] =>
+  [...new Set(MODEL_CATALOG_SOURCES.filter(s => s.provider === provider && s.kind === kind && s.status === 'selectable' && s.surfaces.includes('generate')).map(s => repoPathOf(s.declaredIn)))];
+/** A catalog source's "file LIST" as a repository path a writer can open ("types.ts VIDEO_MODELS" -> "src/types.ts VIDEO_MODELS"). */
+const repoPathOf = (declaredIn: string): string => {
+  const [file, ...rest] = declaredIn.split(' ');
+  const dir = file === 'types.ts' ? 'src' : file === 'geminiProfiles.ts' ? 'src/data' : 'src/utils';
+  return [`${dir}/${file}`, ...rest].join(' ');
+};
+export function registriesFor(provider: Provider, gaps: readonly IntegrationGap[], kind?: 'image' | 'video'): string[] {
+  const record = recordFileFor(provider, !!kind);
   const out: string[] = [];
   const add = (file: string, why: string) => { if (!out.some(o => o.startsWith(`\`${file}\``))) out.push(`\`${file}\` (${why})`); };
   for (const gap of gaps) {
     const [code, arg] = gap.split(':');
-    if (code === 'no-exact-contract') add(g ? 'src/data/geminiArgonContract.ts' : 'src/data/exactModelContracts.ts', 'the exact contract');
+    /* Gate G: an image or video model's gaps close in its one generative record, except the surface (its provider's
+       Generate list) and the test itself. Before, its price gap was sent to the chat record file. */
+    if (kind && code === 'not-selectable') {
+      const lists = generateListsFor(provider, kind);
+      if (!lists.length) add('src/utils/hubRoster.ts', `a ${kind} model list for this provider that Generate offers (MODEL_CATALOG_SOURCES)`);
+      const why = lists.length > 1 ? `one of the ${kind} model lists Generate offers` : `the ${kind} model list Generate offers`;
+      for (const list of lists) add(list, why);
+      continue;
+    }
+    if (record && code !== 'no-request-shape-test' && code !== 'test-not-registered') { add(record, 'the model\'s one record: every fact, its price with source and date, and its request-shape test\'s path; nothing else is written by hand'); continue; }
+    if (code === 'no-exact-contract') add('src/data/exactModelContracts.ts', 'the exact contract');
     else if (code === 'control-on-family-rule' || code === 'control-on-fallthrough') add('src/utils/modelCapabilities.ts', `the ${arg} control this exact id allows`);
-    else if (code === 'price-unresolved') add(g ? 'src/data/geminiPricing.ts' : 'src/utils/pricingRegistry.ts', 'the exact price, never a neighbour\'s');
+    else if (code === 'price-unresolved') add('src/utils/pricingRegistry.ts', 'the exact price, never a neighbour\'s');
     else if (code === 'price-restated-mismatch' || code === 'no-price-log-row') add('src/data/priceChangeLog.ts', 'a row per rate, with its source and date');
-    else if (code === 'contract-profile-disagree') add(g ? 'src/data/geminiProfiles.ts' : 'src/utils/providerProfiles.ts', `the profile's ${arg}, as the contract says`);
+    else if (code === 'contract-profile-disagree') add('src/utils/providerProfiles.ts', `the profile's ${arg}, as the contract says`);
     else if (code === 'not-selectable') { add('src/data/modelLifecycleRegistry.ts', 'lifecycle supported'); add('src/utils/hubRoster.ts', 'selectable on every chat surface, Compare included'); }
     else if (code === 'name-rule-missing') add(gap.slice(code.length + 1), 'a hand-kept list that must name it');
-    else if (code === 'no-request-shape-test') { add('tests/provider-wire/', 'a request-shape test for this id'); add('src/utils/modelIntegration.ts', 'its REQUEST_SHAPE_TESTS entry'); }
+    else if (code === 'no-request-shape-test') { add('tests/provider-wire/', 'a request-shape test for this id'); add(record ?? 'src/utils/modelIntegration.ts', record ? 'its record names the test (`requestShapeTest`)' : 'its REQUEST_SHAPE_TESTS entry'); }
     else if (code === 'test-not-registered') { add('src/utils/bench/suites.ts', 'the test in a release manifest'); add('src/utils/bench/planIntent.ts', 'its claims'); add('docs/TEST_DISPOSITION.md', 'its row'); }
   }
   return out;

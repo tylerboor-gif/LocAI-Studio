@@ -6,7 +6,7 @@
 // `utils/exactPricing` binds at load. The profile can therefore never disagree with what settlement charges.
 
 import { registerProfile, type ModelProfile, type PricingTier } from '../utils/modelProfile';
-import { GEMINI_ARGON, GEMINI_CARBON, GEMINI_HYDROGEN, type GeminiExactContract } from './geminiArgonContract';
+import { GEMINI_ARGON, GEMINI_EXACT_CONTRACTS, type GeminiExactContract } from './geminiArgonContract';
 
 type PriceReader = (id: string) => PricingTier | undefined;
 let readPrice: PriceReader = () => undefined;
@@ -19,20 +19,25 @@ const tools = (over: Partial<ModelProfile['tools']> = {}): ModelProfile['tools']
   ({ functionCalling: true, structuredOutput: true, streaming: true, contextCache: true, hostedWebSearch: true, ...over });
 const unknownMedia = { text: true as const, image: 'unknown' as const, video: 'unknown' as const, audio: 'unknown' as const, file: 'unknown' as const };
 
-/** v6.8.7.2 D11: Carbon and Hydrogen — text in and out is qualified; their tools and other media stay Unknown. */
-const exactCore = (c: GeminiExactContract, positioning: string): ModelProfile => ({
+/** v6.8.8.5 session 4 (Gate M): a Gemini model's profile, from its record. Its tools and input media are the record's
+ *  (Carbon and Hydrogen said function calling and search were Unknown while their record offered both: the
+ *  contract-profile-disagree gap); what the record does not say stays Unknown. */
+const need = (c: GeminiExactContract, n: string) => c.supportedNeeds.includes(n) ? true as const : 'unknown' as const;
+const exactCore = (c: GeminiExactContract): ModelProfile => ({
   id: c.id, provider: 'gemini', label: c.label, lifecycle: 'ga', curated: true,
-  modalities: unknownMedia, output: textOnlyOutput,
-  tools: { functionCalling: 'unknown', structuredOutput: 'unknown', streaming: true, contextCache: false, hostedWebSearch: 'unknown' },
+  modalities: { text: true, image: need(c, 'image-input'), video: need(c, 'video-input'), audio: need(c, 'audio-input'), file: need(c, 'document-input') },
+  output: textOnlyOutput,
+  /* The record's tools are the ones LocAI sends this id: one it leaves out is not offered, said as no (the integration report
+     reads the record the same way). */
+  tools: { functionCalling: c.tools.includes('functions'), structuredOutput: c.supportedNeeds.includes('structured-output') ? true : 'unknown', streaming: c.profile?.unknownTools?.includes('streaming') ? 'unknown' : true, contextCache: c.profile?.unknownTools?.includes('contextCache') ? 'unknown' : false, hostedWebSearch: c.tools.includes('googleSearch') },
   limits: { contextWindow: c.contextWindow, maxOutput: c.synchronousOutput },
   get pricing() { return priceOf(c.id); },
-  providerPositioning: positioning,
-  notes: [c.entitlement, c.limits, `Thinking ${c.thinkingLevels.join('/')}; ${c.defaultThinking} by default. Sampling controls are not sent. Tools are not offered until proven for this model.`],
+  providerPositioning: c.profile?.positioning ?? `${c.positioning ?? 'Gemini model'}, text output. ${c.tier === 'paid' ? 'Paid Gemini API only.' : 'Free and paid API tiers.'}`,
+  notes: [c.entitlement, c.limits, `Thinking ${c.thinkingLevels.join('/')}; ${c.defaultThinking} by default. Sampling controls are not sent.`],
 });
 
 export const GEMINI_CURATED_PROFILES: ModelProfile[] = [
-  exactCore(GEMINI_CARBON, 'Frontier reasoning, text output. Paid Gemini API only.'),
-  exactCore(GEMINI_HYDROGEN, 'Reasoning with free and paid API tiers, text output.'),
+  ...GEMINI_EXACT_CONTRACTS.filter(c => c.id !== GEMINI_ARGON.id).map(c => exactCore(c)),
   {
     id: GEMINI_ARGON.id, provider:'gemini', label:GEMINI_ARGON.label, lifecycle:'ga', curated:true,
     modalities:{text:true,image:true,video:true,audio:true,file:true}, output:textOnlyOutput,
