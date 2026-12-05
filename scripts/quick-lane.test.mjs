@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { graphFromTexts, buildGraph as buildGraphDirect, listFiles as listFilesDirect } from './import-graph.mjs';
-import { buildGraph, deletedImporters, executableTests, slowestRows, loadSuites, pathTokens, planQuickLane, ROOT, BUDGET_MS, scriptTests, suitesRegistrationOnly } from './quick-lane.mjs';
+import { buildGraph, deletedImporters, executableTests, slowestRows, loadSuites, pathTokens, planQuickLane, ROOT, BUDGET_MS, scriptTests, suitesRegistrationOnly, recordSpans, changedRecordIds, namesModelId, CARRIED_WHY, LANE_DEADLINE_FLOOR_MS, laneDeadlineMs, rowsOfLaneProcess } from './quick-lane.mjs';
 
 process.chdir(ROOT);
 const suites = await loadSuites();
@@ -321,4 +321,90 @@ test('summarize: a FLAKY row that failed beside others is named, counted, and th
   const none = summarize({ verdict: 'PASS', rows: [{ file: 'tests/y.ts', status: 'PASS', ms: 5 }] });
   assert.equal(none.detail.besideOthers, undefined);
   assert.equal(none.metrics.besideOthers, undefined);
+});
+
+// ── v6.8.8.6 Gate 0 (item 1): a test that failed in the branch's last finished run runs again ─────────────────────
+const FRONTIER = 'tests/exact-models/frontier-contracts.ts';
+test('Gate 0 item 1 (12-04 case): a docs-only push skips frontier-contracts; carried, it is selected with CARRIED_WHY', () => {
+  assert.ok(!files(plan(['docs/TESTING.md'])).includes(FRONTIER), 'the old plan skipped it');
+  const p = plan(['docs/TESTING.md'], { carried: [FRONTIER] });
+  const row = p.changeImpact.find(c => c.file === FRONTIER);
+  assert.ok(row, 'carried test is selected');
+  assert.equal(row.why, CARRIED_WHY);
+  assert.ok(p.notes.some(n => n.code === 'CARRIED' && /1 test\(s\)/.test(n.detail)));
+});
+
+test('Gate 0 item 1: a carried path that is not a test file is named in the CARRIED note and not selected', () => {
+  const p = plan(['docs/TESTING.md'], { carried: ['tests/support/not-a-test-file.ts'] });
+  assert.deepEqual(files(p), []);
+  const n = p.notes.find(x => x.code === 'CARRIED');
+  assert.ok(n && n.detail.includes('tests/support/not-a-test-file.ts'));
+});
+
+test('Gate 0 item 1: a carried always-on test is not duplicated in changeImpact; a carried held test goes to deferred', () => {
+  const on = suites.ALWAYS_ON_TESTS[0];
+  const p = plan(['docs/TESTING.md'], { carried: [on] });
+  assert.ok(!files(p).includes(on));
+  assert.equal(p.alwaysOn.filter(f => f === on).length, 1);
+  const h = planQuickLane({ changed: [{ path: 'docs/TESTING.md' }], suites: { ...suites, HELD_TESTS: [{ file: FRONTIER }] }, tests, graph, data, carried: [FRONTIER] });
+  assert.ok(!files(h).includes(FRONTIER));
+  assert.ok(h.deferred.some(d => d.file === FRONTIER && d.why.includes(CARRIED_WHY)));
+});
+
+// ── Gate 0 (item 2): a record change runs every test that names an id it adds, edits or removes ────────────────────
+test('Gate 0 item 2 (12-04 case): a test that names gpt-6.2-sol without importing the record is selected by the id', () => {
+  const T = 'tests/hub-execution/v6885-s5-sol-astra-lesson.ts', rec = 'src/data/exactModelContracts.ts';
+  assert.ok(!files(plan([rec], { budgetMs: Infinity })).includes(T), 'without modelIds the old plan skipped it');
+  const p = plan([rec], { budgetMs: Infinity, modelIds: ['gpt-6.2-sol'] });
+  const row = p.changeImpact.find(c => c.file === T);
+  assert.ok(row, 'selected by naming the id');
+  assert.match(row.why, /gpt-6\.2-sol/);
+  assert.ok(p.notes.some(n => n.code === 'MODEL_IDS' && n.detail.includes('gpt-6.2-sol')));
+});
+
+// ── recordSpans / changedRecordIds / namesModelId (fixture ids only) ───────────────────────────────────────────────
+const REC_A = `import type { X } from './x';\nconst HEAD = 1;\n`;
+const recG = (n = 'a') => `  id: 'gemini-9.9-a-fixture',\n  note: '${n}',\n`;
+const recZ = `  id: 'gemini-9.9-z-fixture',\n  note: 'z',\n`;
+const recO = (n = 'b') => `    provider: 'openai', model: 'gpt-9.9-b-fixture',\n    note: '${n}',\n`;
+test('recordSpans reads both record shapes and ignores lines above the first record', () => {
+  const sp = recordSpans(REC_A + recG() + recO());
+  assert.deepEqual([...sp.keys()], ['gemini-9.9-a-fixture', 'gpt-9.9-b-fixture']);
+  assert.ok(!sp.get('gemini-9.9-a-fixture').includes('HEAD'));
+});
+test('changedRecordIds: edited, added and removed ids; an import-only change and unchanged records give none', () => {
+  assert.deepEqual(changedRecordIds(REC_A + recG('1') + recO(), REC_A + recG('2') + recO()), ['gemini-9.9-a-fixture'], 'edited');
+  assert.deepEqual(changedRecordIds(REC_A + recG() + recZ, REC_A + recG() + recO() + recZ), ['gpt-9.9-b-fixture'], 'added');
+  assert.deepEqual(changedRecordIds(REC_A + recG() + recO() + recZ, REC_A + recG() + recZ), ['gpt-9.9-b-fixture'], 'removed');
+  assert.deepEqual(changedRecordIds(REC_A + recG() + recO(), REC_A.replace('HEAD = 1', 'HEAD = 2') + "import y from 'y';\n" + recG() + recO()), [], 'above the first record');
+  assert.deepEqual(changedRecordIds(REC_A + recG() + recO(), REC_A + recG() + recO()), []);
+});
+test('namesModelId: whole id in quotes, not a longer id, not a comment, yes at a sentence end', () => {
+  assert.ok(namesModelId("const m = 'gpt-9.9-b-fixture';", 'gpt-9.9-b-fixture'));
+  assert.ok(!namesModelId("const m = 'gpt-9.9-b-fixture-mini';", 'gpt-9.9-b-fixture'));
+  assert.ok(!namesModelId("// gpt-9.9-b-fixture only here\nconst m = 1;", 'gpt-9.9-b-fixture'));
+  assert.ok(!namesModelId("/* gpt-9.9-b-fixture */ const m = 1;", 'gpt-9.9-b-fixture'));
+  assert.ok(namesModelId("const s = 'the model is gpt-9.9-b-fixture.';", 'gpt-9.9-b-fixture'));
+});
+
+// ── Gate 0: lane process deadlines and rows ────────────────────────────────────────────────────────────────────────
+test('laneDeadlineMs: 600 s floor, three times the expected time above it', () => {
+  assert.equal(LANE_DEADLINE_FLOOR_MS, 600_000);
+  assert.equal(laneDeadlineMs(0), 600_000);
+  assert.equal(laneDeadlineMs(199_000), 600_000);
+  assert.equal(laneDeadlineMs(300_000), 900_000);
+  assert.equal(laneDeadlineMs(undefined), 600_000);
+});
+test('rowsOfLaneProcess: reported rows kept, missing files FAILED, timeout names label, deadline and running file', () => {
+  const got = [{ file: 'a.ts', status: 'PASS' }];
+  const ended = rowsOfLaneProcess(['a.ts', 'b.ts'], got, { label: 'shard 2', code: 1 });
+  assert.equal(ended[0], got[0]);
+  assert.equal(ended[1].status, 'FAILED'); assert.match(ended[1].message, /shard 2 ended \(exit 1\) before b\.ts reported/);
+  const t = rowsOfLaneProcess(['a.ts', 'b.ts', 'c.ts'], got, { label: 'shard 2', code: null, timedOut: true, deadlineMs: 600_000, runningFile: 'b.ts' });
+  assert.equal(t[0], got[0]);
+  for (const r of t.slice(1)) { assert.equal(r.status, 'FAILED'); assert.equal(r.timedOut, true); assert.match(r.message, /shard 2 passed its deadline of 600 s and was ended while running b\.ts/); }
+  assert.match(t[1].message, /this file was running then/);
+  assert.match(t[2].message, /this file had not reported/);
+  const k = rowsOfLaneProcess(['k.ts'], [], { label: 'x', code: 1, isKnown: f => f === 'k.ts' });
+  assert.equal(k[0].status, 'KNOWN');
 });

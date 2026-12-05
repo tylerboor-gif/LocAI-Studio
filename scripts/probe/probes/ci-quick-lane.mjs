@@ -1,7 +1,7 @@
 // v6.8.7.1 ci stage: the quick lane (always-on + change-impact vs origin/main) on this Mac. The receipt carries the
 // verdict, the counts, the escalation codes and, for each failing file, its first assertion line and last line of
 // output. ESCALATED (exit 3, every test that ran passed) is reported as NOT RUN `ESCALATED`: neither pass nor fail.
-import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
 import { availableParallelism, cpus, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -35,6 +35,18 @@ export function quickLaneBase(env = process.env, root = process.cwd()) {
 /** Session 5: lines from the lane copied to this step's log (the lane's own output is captured): a test's TIMING line
  *  (repository paths, counts and milliseconds only), the shard timing, the budget, and a file that failed beside others. */
 export const LOGGED = /^(TIMING |Quick lane timing:|Budget:|BESIDE OTHERS |━━ quick lane)/;
+
+/** v6.8.8.6 Gate 0 (item 1): the files the lane must run again, from LOCAI_QUICK_CARRY (scripts/ci-last-failed.mjs sets it
+ *  from the branch's last finished sandbox run). Repository test paths only. */
+export const carriedFiles = (env = process.env) => [...new Set(String(env.LOCAI_QUICK_CARRY ?? '').split(/[\s,]+/).filter(f => /^(tests|scripts)\/[A-Za-z0-9._@\-/]+$/.test(f) && !f.split('/').includes('..')))];
+/** Gate 0 (item 1): the files this run failed, kept beside the receipt (LOCAI_QUICK_FAILED_OUT) so the branch's next run
+ *  runs them again. A test that failed counts; FLAKY (passed on its rerun) and KNOWN do not. */
+export const failedFiles = (report) => (report?.rows ?? []).filter(r => r.status === 'FAILED' && /^(tests|scripts)\//.test(r.file) && !/^scripts\/(check-no-artifacts|boot-check)\.mjs$/.test(r.file)).map(r => r.file);
+
+/** Gate 0 (item 6): free space on the temp folder's disk, where the lane builds its bundles, in GiB (one decimal), or null. */
+export function freeGiB(dir = tmpdir(), statfs = statfsSync) {
+  try { const s = statfs(dir); return Math.round((Number(s.bavail) * Number(s.bsize)) / 2 ** 30 * 10) / 10; } catch { return null; }
+}
 
 export function summarize(report) {
   const rows = report?.rows ?? [];
@@ -70,12 +82,17 @@ export async function run(ctx) {
     const base = quickLaneBase(process.env, ctx.root);
     const { cores, jobs } = laneJobs();
     (ctx.log ?? console.log)(`quick lane: ${jobs} lane process(es) at once on ${cores} cores`);
-    const r = await runCommand(process.execPath, ['scripts/quick-lane.mjs', ...(base ? ['--base', base.sha] : []), '--no-budget', '--jobs', String(jobs), '--report', out], { cwd: ctx.root, timeoutMs: 3000000, onLine: l => { if (l.startsWith('━━')) ctx.event?.(`quick lane: ${l.replace(/━/g, '').trim()}`); if (LOGGED.test(l)) (ctx.log ?? console.log)(l.slice(0, 400)); } });
+    const free = freeGiB();
+    (ctx.log ?? console.log)(`quick lane: ${free === null ? 'free space unknown' : `${free} GiB free`} on the temp folder's disk as the lane starts`);
+    const carry = carriedFiles();
+    (ctx.log ?? console.log)(`quick lane: ${carry.length ? `${carry.length} file(s) that failed in this branch's last finished sandbox run run again: ${carry.join(', ')}` : 'nothing carried from this branch\'s last finished sandbox run'}`);
+    const r = await runCommand(process.execPath, ['scripts/quick-lane.mjs', ...(base ? ['--base', base.sha] : []), ...(carry.length ? ['--carry', carry.join(',')] : []), '--no-budget', '--jobs', String(jobs), '--report', out], { cwd: ctx.root, timeoutMs: 3000000, onLine: l => { if (l.startsWith('━━')) ctx.event?.(`quick lane: ${l.replace(/━/g, '').trim()}`); if (LOGGED.test(l)) (ctx.log ?? console.log)(l.slice(0, 400)); } });
     let report = null; try { report = JSON.parse(readFileSync(out, 'utf8')); } catch { /* reported below */ }
     if (!report) return { status: 'fail', code: r.timedOut ? 'TIMEOUT' : 'NO_REPORT', metrics: { ms: r.ms }, detail: commandDetail(r) };
-    const { metrics, detail } = summarize(report); metrics.ms = r.ms; detail.base = base ? `${base.from === 'green' ? 'last green run' : 'push before'} ${base.sha.slice(0, 8)}` : 'origin/main';
+    if (process.env.LOCAI_QUICK_FAILED_OUT) { try { writeFileSync(process.env.LOCAI_QUICK_FAILED_OUT, JSON.stringify({ schema: 'locai-quick-lane-failed/1', sha: report.sha ?? null, files: failedFiles(report) })); } catch { /* the next run then carries nothing from this one, and says so */ } }
+    const { metrics, detail } = summarize(report); metrics.ms = r.ms; if (carry.length) metrics.carried = carry.length; detail.base = base ? `${base.from === 'green' ? 'last green run' : 'push before'} ${base.sha.slice(0, 8)}` : 'origin/main';
     metrics.baseLastGreen = base?.from === 'green' ? 1 : 0;
-    metrics.cores = cores; metrics.jobs = jobs;
+    metrics.cores = cores; metrics.jobs = jobs; if (free !== null) metrics.freeGiB = free;
     /* Session 5 (budget): the lane's time and its five slowest files, on the run's summary page beside the receipt, so a
        slow test is seen the day it lands. Repository test paths and seconds only. */
     const budget = budgetLine(report.laneMs ?? r.ms, report.rows ?? []);

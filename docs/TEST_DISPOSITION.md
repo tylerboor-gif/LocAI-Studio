@@ -1391,3 +1391,22 @@ New:
 | File | Disposition | What changed |
 |---|---|---|
 | `tests/provider-wire/v6886-gpt-6-2-astra.ts` | Keep (new), change-impact | GPT-6.2 Astra's own record (wire-in-2-models.md, Astra section only): 1,050,000 context / 128,000 output, text and image in / text out, effort low–max with medium default, standard and pro reasoning modes, no temperature, function calling and structured output, ten built-in tools; $8 / $40 and $0.40 cached (model page, read 2026-12-04; function-calling guide read 2026-11-24) with a price-log row per rate; the OpenAI Responses request shape at each effort level (no temperature sent, function tools sent); named in `OPENAI_CHAT_FALLBACK`; selectable on all six chat surfaces; zero integration gaps and not grandfathered. No source or rate borrowed from GPT-6.2 Sol. Fixed dates, $0. |
+
+## v6.8.8.6 Gate 0 item 3 (rule 19): no record-count pin
+
+| File | Disposition | What changed |
+|---|---|---|
+| `tests/exact-models/frontier-contracts.ts` | Rewrite | The `EXACT_MODEL_CONTRACTS.length === 11` count assertion is removed (1 assertion): every new record broke it (runs 47421832717 and 47426986154). The by-name requirements stay and are now explicit: each of the four frontier models (`claude-opus-5-5`, `gpt-6-sol`, `gpt-6-luna`, `grok-4.7`) must have its own record in `EXACT_MODEL_CONTRACTS` and an exact contract through `hubModelContract`; `claude-haiku-5-5`, `gpt-6.2-sol` and `gpt-6.2-astra` must each still have their own exact record. No other assertion changed. |
+
+## v6.8.8.6 Gate 0 (rules 19 and 20): stale tests, fixture ids, new and extended tests
+
+| File | Disposition | What changed |
+|---|---|---|
+| `scripts/probe/ci-stage.test.mjs` (two tests: "the ci and sandbox-ci stages: every directive step…" and "v6.8.8.5 G0: ci and sandbox-ci both run the preflight and the four native simulations…") | Rewrite | Both asserted `sandbox-ci` equals `ci` minus `locai-launcher` and `capture-shield-gallery`. v6.8.8.5 Gate X (X5, commit `40e1c693`) added `ci-browser-ownership` and `ci-browser-hub-entry` to `sandbox-ci` only, so both failed from the v6.8.8.5 close on and would have failed this build's run. Now `sandbox-ci` minus its `ci-browser-` steps equals `ci` minus those two; the `ci-browser-` steps are exactly those two, and `ci` has none. Every other assertion kept. 28 of 28 pass. |
+| `tests/hub-execution/v6885-gate-b-models.ts`, `tests/hub-execution/v6885-gate-l-rehearsal.ts`, `scripts/probe/ci-model-integration.test.mjs` | Rewrite (fixture ids) | `gemini-4-xenon` is now `gemini-9.9-xenon-fixture`. No assertion changed. A made-up id that a future real model could take (the 12-04 `gpt-6.2-sol` lesson). |
+| `tests/model-discovery/lifecycle-registry.tsx` | Rewrite (fixture ids) | `gpt-7-nova` is now `gpt-9.9-nova-fixture`. No assertion changed. Same reason. |
+| `tests/model-discovery/discovery-qualification.tsx` | Rewrite (fixture ids) | `gpt-7-nova` is now `gpt-9.9-nova-fixture`, `claude-opus-6` is now `claude-opus-9-9-fixture`, `grok-5` is now `grok-9.9-fixture`. No assertion changed. Same reason. |
+| `tests/storage-integrity/governor-evidence-integrity.tsx` | Rewrite (fixture id) | `gemini-3.5-pro` is now `gemini-9.9-pro-fixture`. No assertion changed. Same reason. |
+| `scripts/quick-lane.test.mjs` | Rewrite (added cases) | Carried files (`planQuickLane` `carried`, the 12-04 case), `recordSpans`, `changedRecordIds`, `namesModelId`, the model-id selection (the 12-04 case), `laneDeadlineMs`, `rowsOfLaneProcess`. 41 of 41 pass. |
+| `scripts/ci-last-failed.test.mjs` | Keep (new), change-impact, script test | `FINISHED`, `pickFinishedRun` (skips the current, cancelled, skipped and unfinished runs), `failedFilesOf` (lane list plus receipt `failN`, tests only). 5 of 5 pass. |
+| `scripts/probe/ci-stage.test.mjs` | Keep (added cases), script test | `carriedFiles`, `failedFiles`, `freeGiB`. |
