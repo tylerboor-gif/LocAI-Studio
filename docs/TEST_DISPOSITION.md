@@ -1410,6 +1410,9 @@ New:
 | `scripts/quick-lane.test.mjs` | Rewrite (added cases) | Carried files (`planQuickLane` `carried`, the 12-04 case), `recordSpans`, `changedRecordIds`, `namesModelId`, the model-id selection (the 12-04 case), `laneDeadlineMs`, `rowsOfLaneProcess`. 41 of 41 pass. |
 | `scripts/ci-last-failed.test.mjs` | Keep (new), change-impact, script test | `FINISHED`, `pickFinishedRun` (skips the current, cancelled, skipped and unfinished runs), `failedFilesOf` (lane list plus receipt `failN`, tests only). 5 of 5 pass. |
 | `scripts/probe/ci-stage.test.mjs` | Keep (added cases), script test | `carriedFiles`, `failedFiles`, `freeGiB`. |
+| `scripts/ci-last-failed.test.mjs` (session 1 close) | Keep (added cases), change-impact, script test | `greenCandidates` (completed successes only, not the current run, newest first, at most `max`) and `coversBranch` (only `covers: true`). 7 of 7 pass. |
+| `scripts/probe/ci-stage.test.mjs` (session 1 close) | Keep (added case) | `quickLaneBase` with `LOCAI_QUICK_GREEN_BASE=none`: `fork` at the merge-base with `origin/main`, the "before" without it, a usable green still first; `baseCovers` for each `from` and null. |
+| `scripts/probe/ci-focus.test.mjs` (session 1 close) | Rewrite (one test) | The test "last-green lookup reads push runs only" pinned the run-list URL in `sandbox-ci.yml`. The lookup moved to `scripts/ci-last-failed.mjs` (the old step was removed), so the test reads `event=push` there and asserts the workflow no longer fetches the list. |
 
 ## v6.8.8.6 Gate R (rule 19): her settings rail in Ty's order, true voice lines
 

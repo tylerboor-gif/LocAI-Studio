@@ -7,11 +7,18 @@
 //
 // Run by sandbox-ci.yml before the probe stage (read-only: this workflow's run history and its kept artifacts):
 //   node scripts/ci-last-failed.mjs        env GH_TOKEN, GITHUB_REPOSITORY, GITHUB_API_URL, BRANCH, GITHUB_RUN_ID,
-//                                          RUNNER_TEMP; appends LOCAI_QUICK_CARRY=<paths> to GITHUB_ENV
+//                                          RUNNER_TEMP; appends LOCAI_QUICK_GREEN_BASE=<sha|none> and
+//                                          LOCAI_QUICK_CARRY=<paths> to GITHUB_ENV
 // It never fails the job: anything it cannot read is said in the log and nothing is carried.
 //
 // "Finished" is a run with a verdict: success, failure or timed out. A cancelled run (a newer push cut it off) or a
 // skipped one has none, so the run before it is read. A green last run carries nothing.
+//
+// v6.8.8.6 session 1 close: it also chooses the quick lane's base (LOCAI_QUICK_GREEN_BASE, ci-quick-lane.mjs). Run
+// 47562079350 was green on a branch whose gates were all pushed with [skip ci]: its lane planned from the push's "before"
+// and tested none of them, and the next run would have planned from it. A green run is a base only when its own lane
+// covered back to where the branch left main (its kept quick-lane-failed.json says `covers: true`); with none, `none`,
+// and the lane plans from where the branch left main. Unreadable history: empty, and the lane keeps the push's "before".
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -25,6 +32,14 @@ export function pickFinishedRun(runs, currentRunId = null) {
   const sorted = [...(runs ?? [])].sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')));
   return sorted.find(r => String(r.id) !== String(currentRunId ?? '') && r.status === 'completed' && FINISHED.includes(r.conclusion)) ?? null;
 }
+
+/** The green runs that may be the lane's base, newest first (at most `max`), other than this one. Pure. */
+export function greenCandidates(runs, currentRunId = null, max = 5) {
+  return [...(runs ?? [])].sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')))
+    .filter(r => String(r.id) !== String(currentRunId ?? '') && r.status === 'completed' && r.conclusion === 'success').slice(0, max);
+}
+/** Did that run's lane cover everything since the branch left main (so its commit may be the next lane's base)? Pure. */
+export const coversBranch = (failedList) => failedList?.covers === true;
 
 /** The failed test files a finished run kept: the quick lane's own list (quick-lane-failed.json, every file) and the
  *  receipt's failing files of every step (fail1 … fail10). Test paths only, each once, sorted. Pure. */
@@ -40,37 +55,59 @@ export function failedFilesOf({ failedList = null, receipt = null } = {}) {
 
 async function main(env = process.env) {
   const say = (s) => console.log(s);
+  const out = (k, v) => { if (env.GITHUB_ENV) appendFileSync(env.GITHUB_ENV, `${k}=${v}\n`); };
+  const { GH_TOKEN: token, GITHUB_REPOSITORY: repo, GITHUB_API_URL: api = 'https://api.github.com', BRANCH: branch, GITHUB_RUN_ID: runId, RUNNER_TEMP: temp = '/tmp' } = env;
+  if (!token || !repo || !branch) { say('No token, repository or branch: nothing carried; the lane plans from the push\'s "before".'); out('LOCAI_QUICK_CARRY', ''); return 0; }
+  const headers = { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' };
+  const get = async (path) => { const r = await fetch(`${api}${path}`, { headers }); if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`); return r.json(); };
+  const named = (run) => `run ${run.id} on ${String(run.head_sha).slice(0, 8)} (${run.conclusion})`;
+  /** A run's kept files: the lane's failed list and the receipt. Null with the reason when they cannot be read. */
+  const kept = async (run) => {
+    const arts = await get(`/repos/${repo}/actions/runs/${run.id}/artifacts?per_page=30`);
+    const art = (arts.artifacts ?? []).find(a => String(a.name).startsWith('locai-sandbox-') && !a.expired);
+    if (!art) return { why: 'it kept no receipt artifact' };
+    const r = await fetch(`${api}/repos/${repo}/actions/artifacts/${art.id}/zip`, { headers });
+    if (!r.ok) return { why: `its artifact could not be downloaded (HTTP ${r.status})` };
+    const dir = join(temp, `locai-last-runs-${run.id}`); rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
+    try {
+      const zip = join(dir, 'artifact.zip'); writeFileSync(zip, Buffer.from(await r.arrayBuffer()));
+      const unzip = spawnSync('unzip', ['-o', '-q', zip, '-d', dir], { encoding: 'utf8' });
+      if (unzip.status !== 0) return { why: `its artifact could not be unpacked (${(unzip.stderr || unzip.error?.message || 'unzip failed').trim()})` };
+      const read = (name) => { const p = join(dir, name); try { return existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : null; } catch { return null; } };
+      return { failedList: read('quick-lane-failed.json'), receipt: read('receipt.json') };
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  };
+  let list;
+  try { list = await get(`/repos/${repo}/actions/workflows/sandbox-ci.yml/runs?branch=${encodeURIComponent(branch)}&event=push&status=completed&per_page=30`); }
+  catch (e) { say(`The branch's sandbox runs could not be read (${e?.message ?? e}): nothing carried; the lane plans from the push's "before".`); out('LOCAI_QUICK_CARRY', ''); return 0; }
+  // The lane's base: the newest green run whose own lane covered the whole branch, else where the branch left main.
+  let green = 'none';
+  for (const run of greenCandidates(list.workflow_runs, runId)) {
+    try {
+      const k = await kept(run);
+      if (coversBranch(k.failedList)) { green = run.head_sha; say(`Last green sandbox run on ${branch} that covered the whole branch: ${named(run)}`); break; }
+      say(`Green ${named(run)} is not a base: ${k.why ?? 'its lane covered only its own push'}.`);
+    } catch (e) { say(`Green ${named(run)} could not be read (${e?.message ?? e}); it is not a base.`); }
+  }
+  if (green === 'none') say(`No green sandbox run on ${branch} covered the whole branch: the lane plans from where the branch left main.`);
+  out('LOCAI_QUICK_GREEN_BASE', green);
+  // The failed files of the branch's last finished run run again.
   const done = (files, why) => {
     say(why);
     if (files.length) say(`Carried to this run's quick lane (${files.length}):\n${files.map(f => `  ${f}`).join('\n')}`);
-    if (env.GITHUB_ENV) appendFileSync(env.GITHUB_ENV, `LOCAI_QUICK_CARRY=${files.join(',')}\n`);
+    out('LOCAI_QUICK_CARRY', files.join(','));
     return 0;
   };
-  const { GH_TOKEN: token, GITHUB_REPOSITORY: repo, GITHUB_API_URL: api = 'https://api.github.com', BRANCH: branch, GITHUB_RUN_ID: runId, RUNNER_TEMP: temp = '/tmp' } = env;
-  if (!token || !repo || !branch) return done([], 'No token, repository or branch: nothing carried.');
-  const headers = { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' };
-  const get = async (path) => { const r = await fetch(`${api}${path}`, { headers }); if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`); return r.json(); };
   try {
-    const list = await get(`/repos/${repo}/actions/workflows/sandbox-ci.yml/runs?branch=${encodeURIComponent(branch)}&event=push&status=completed&per_page=30`);
     const run = pickFinishedRun(list.workflow_runs, runId);
     if (!run) return done([], `No finished sandbox run on ${branch} before this one: nothing carried.`);
-    const named = `run ${run.id} on ${String(run.head_sha).slice(0, 8)} (${run.conclusion})`;
-    if (run.conclusion === 'success') return done([], `This branch's last finished sandbox run is ${named}: nothing failed, nothing carried.`);
-    const arts = await get(`/repos/${repo}/actions/runs/${run.id}/artifacts?per_page=30`);
-    const art = (arts.artifacts ?? []).find(a => String(a.name).startsWith('locai-sandbox-') && !a.expired);
-    if (!art) return done([], `This branch's last finished sandbox run is ${named}, and it kept no receipt artifact: nothing carried (its failures are not known here).`);
-    const r = await fetch(`${api}/repos/${repo}/actions/artifacts/${art.id}/zip`, { headers });
-    if (!r.ok) return done([], `${named}: its artifact could not be downloaded (HTTP ${r.status}): nothing carried.`);
-    const dir = join(temp, 'locai-last-failed'); rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
-    const zip = join(dir, 'artifact.zip'); writeFileSync(zip, Buffer.from(await r.arrayBuffer()));
-    const unzip = spawnSync('unzip', ['-o', '-q', zip, '-d', dir], { encoding: 'utf8' });
-    if (unzip.status !== 0) return done([], `${named}: its artifact could not be unpacked (${(unzip.stderr || unzip.error?.message || 'unzip failed').trim()}): nothing carried.`);
-    const read = (name) => { const p = join(dir, name); try { return existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : null; } catch { return null; } };
-    const failedList = read('quick-lane-failed.json'), receipt = read('receipt.json');
+    if (run.conclusion === 'success') return done([], `This branch's last finished sandbox run is ${named(run)}: nothing failed, nothing carried.`);
+    const k = await kept(run);
+    if (k.why) return done([], `This branch's last finished sandbox run is ${named(run)}, and ${k.why}: nothing carried (its failures are not known here).`);
+    const { failedList, receipt } = k;
+    if (!failedList && !receipt) return done([], `${named(run)}: its artifact holds neither the quick lane's failed list nor a receipt (the run may have been cut off): nothing carried.`);
     const files = failedFilesOf({ failedList, receipt });
-    rmSync(dir, { recursive: true, force: true });
-    if (!failedList && !receipt) return done([], `${named}: its artifact holds neither the quick lane's failed list nor a receipt (the run may have been cut off): nothing carried.`);
-    return done(files, `This branch's last finished sandbox run is ${named}: ${files.length} failed test file(s)${failedList ? '' : ' (from its receipt; it kept no full list, so at most ten per step)'}.`);
+    return done(files, `This branch's last finished sandbox run is ${named(run)}: ${files.length} failed test file(s)${failedList ? '' : ' (from its receipt; it kept no full list, so at most ten per step)'}.`);
   } catch (e) {
     return done([], `The branch's last finished sandbox run could not be read (${e?.message ?? e}): nothing carried.`);
   }

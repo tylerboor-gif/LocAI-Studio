@@ -167,23 +167,12 @@ jobs:
           done
           echo '::error::No installed Python has a ready-made Pillow 11.3.0 (Qwen-fixture tests need it)'; exit 1
       # v6.8.8.3 corrective G5 (item 2): the quick lane plans from the branch's last commit with a green sandbox run, so
-      # commits pushed with [skip ci] in between are covered too. Read-only (this workflow's run history); when it cannot
-      # be read, the push's "before" (then origin/main) is used as before. The probe checks it is an ancestor of HEAD.
-      - name: The branch's last green sandbox run
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BRANCH: ${{ github.ref_name }}
-        run: |
-          set -uo pipefail
-          sha=$(node -e 'const [repo, branch, token, api] = process.argv.slice(1); fetch(`${api}/repos/${repo}/actions/workflows/sandbox-ci.yml/runs?branch=${encodeURIComponent(branch)}&event=push&status=success&per_page=1`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" } }).then(r => r.ok ? r.json() : null).then(j => console.log(j?.workflow_runs?.[0]?.head_sha ?? "")).catch(() => console.log(""))' "$GITHUB_REPOSITORY" "$BRANCH" "$GH_TOKEN" "$GITHUB_API_URL")
-          echo "Last green sandbox run on $BRANCH: ${sha:-none}"
-          echo "LOCAI_QUICK_GREEN_BASE=$sha" >> "$GITHUB_ENV"
-      # v6.8.8.6 Gate 0 (item 1): every test file that failed in this branch's most recent finished sandbox run runs again in
-      # this run's quick lane, whatever this push changed (run 47425541068 went green while frontier-contracts.ts was failing:
-      # the repair did not touch its files). Read-only: this workflow's run history and that run's kept artifact. It never
-      # fails the job; what it cannot read is said in the log and nothing is carried.
-      - name: The branch's last finished sandbox run (its failed tests run again)
+      # commits pushed with [skip ci] in between are covered too. v6.8.8.6 session 1 close (run 47562079350): only a green
+      # run whose own lane covered the whole branch counts; with none, the lane plans from where the branch left main
+      # (LOCAI_QUICK_GREEN_BASE=none). v6.8.8.6 Gate 0 (item 1): every test file that failed in this branch's most recent
+      # finished sandbox run runs again in this run's quick lane, whatever this push changed. Read-only: this workflow's run
+      # history and those runs' kept artifacts. It never fails the job; what it cannot read is said in the log.
+      - name: The branch's last sandbox runs (the lane's base, and failed tests run again)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

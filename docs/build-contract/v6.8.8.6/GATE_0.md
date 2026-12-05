@@ -119,3 +119,24 @@ Met in the container: the fixtures show item 1 (frontier-contracts carried) and 
 - Nothing here has run on the CI Mac. The first time the carry step, the failed-files artifact, the deadlines and the new disk step run is the session's last push.
 - Item 1 needs a prior finished run whose artifact holds `quick-lane-failed.json`. The first run after this gate finds none, and carries nothing.
 - The cause of run 47426986154's hang is inferred (a file in shard 2), not seen. The new lines will name the file next time.
+
+## After the session's CI run (run 47562079350)
+
+**What the run showed.** It was green. The quick lane ran 25 files, and none of them were this branch's. The native build and the browser steps said NOT APPLICABLE, "unchanged", against ca59cb95. Nothing was carried, because no earlier run existed. The runner disk went from 3.1 to 3.5 GiB free after cleanup. That is still under the 8 GiB warning (it was 2.1 GiB as the lane started).
+
+**Why.** The branch had no earlier green run, and every gate was pushed with `[skip ci]`. So every step planned from the push's "before" (ca59cb95), and that push changed only RESUME and BUILD_STATE. The green was true and said nothing about the code. The next run would have planned from this green run, and so would have missed the code too.
+
+**The fix.**
+- `scripts/ci-last-failed.mjs` now chooses the lane's base. A green run counts only when its own lane covered back to where the branch left main (its kept `quick-lane-failed.json` says `covers: true`). If none does, it writes `LOCAI_QUICK_GREEN_BASE=none`. If the run list cannot be read, it writes nothing and the lane keeps the push's "before".
+- `quickLaneBase` (`ci-quick-lane.mjs`) turns `none` into the merge-base of `origin/main` and HEAD (`fork`). Without `origin/main` it falls back to the "before".
+- A lane planned from the push's "before" covers that push alone. `baseCovers` says so, and the failed-out json now carries `base` and `covers`.
+- The old "last green sandbox run" step is gone from `sandbox-ci.yml`. The remaining step is renamed "The branch's last sandbox runs (the lane's base, and failed tests run again)".
+- Native and browser steps use the same `BASE_WORDS` for their label.
+
+**What the next run will do.** The green run 47562079350 kept no `covers`, so it is not a base. The lane plans from fbb8d939, where the branch left main, and covers the whole session. The native build then compiles `NotifyModule.swift` for the first time.
+
+**Tests.** `ci-last-failed.test.mjs` gained `greenCandidates` and `coversBranch`. `ci-stage.test.mjs` gained the `none`/fork/green/`baseCovers` cases. `ci-focus.test.mjs` pinned the run-list URL in the workflow and now reads it from `ci-last-failed.mjs` (rule 19). The failed-out json is written inside `run()`, which needs a full lane, so its `base` and `covers` fields have no unit test. They rest on `quickLaneBase` and `baseCovers`, which are tested.
+
+## Questions for Ty (added after the run)
+
+- Q3: low disk on the CI Mac (2 to 3.5 GiB free on a 41 GiB volume, 81% used). Builder's default: report only; nothing is deleted beyond LocAI's own caches.

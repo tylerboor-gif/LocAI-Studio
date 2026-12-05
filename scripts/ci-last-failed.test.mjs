@@ -1,7 +1,7 @@
 // v6.8.8.6 Gate 0 (item 1): which finished run, and which failed test files, the next lane carries.   node --test scripts/ci-last-failed.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FINISHED, pickFinishedRun, failedFilesOf } from './ci-last-failed.mjs';
+import { FINISHED, pickFinishedRun, failedFilesOf, greenCandidates, coversBranch } from './ci-last-failed.mjs';
 
 const run = (id, created_at, status, conclusion) => ({ id, created_at, status, conclusion });
 
@@ -47,4 +47,22 @@ test('failedFilesOf: empty inputs give []', () => {
   assert.deepEqual(failedFilesOf(), []);
   assert.deepEqual(failedFilesOf({ failedList: null, receipt: null }), []);
   assert.deepEqual(failedFilesOf({ failedList: { files: [] }, receipt: { results: [] } }), []);
+});
+
+test('greenCandidates: completed successes only, not the current run, newest first, at most max (default 5)', () => {
+  const r = (id, at, status = 'completed', conclusion = 'success') => ({ id, created_at: at, status, conclusion });
+  const runs = [r(1, '2026-12-01'), r(2, '2026-12-05'), r(3, '2026-12-04', 'completed', 'failure'), r(4, '2026-12-03', 'queued', null), r(5, '2026-12-02', 'completed', 'cancelled'), r(6, '2026-12-06'), r(7, '2026-11-30'), r(8, '2026-11-29'), r(9, '2026-11-28'), r(10, '2026-11-27')];
+  assert.deepEqual(greenCandidates(runs, 6).map(x => x.id), [2, 1, 7, 8, 9], 'the current run is skipped and five are kept');
+  assert.deepEqual(greenCandidates(runs, '2').map(x => x.id).slice(0, 2), [6, 1], 'a string current id matches');
+  assert.deepEqual(greenCandidates(runs, null, 2).map(x => x.id), [6, 2]);
+  assert.deepEqual(greenCandidates(runs, null, 20).map(x => x.id), [6, 2, 1, 7, 8, 9, 10]);
+  assert.deepEqual(greenCandidates([r(3, 'a', 'completed', 'failure'), r(4, 'b', 'queued', null)], null), []);
+  assert.deepEqual(greenCandidates([], 1), []);
+  assert.deepEqual(greenCandidates(undefined, 1), []);
+});
+
+test('coversBranch: only an explicit covers: true counts', () => {
+  assert.equal(coversBranch({ covers: true }), true);
+  assert.equal(coversBranch({ covers: false }), false);
+  for (const v of [{}, { covers: 'true' }, { covers: 1 }, null, undefined]) assert.equal(coversBranch(v), false, JSON.stringify(v));
 });

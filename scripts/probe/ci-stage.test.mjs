@@ -191,6 +191,33 @@ test('quick lane base: green (ancestor of HEAD) first, then the push before, the
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('quick lane base: `none` plans from where the branch left main (fork), else the before; a usable green still wins; baseCovers', async () => {
+  const { quickLaneBase, baseCovers, BASE_WORDS } = await import('./probes/ci-quick-lane.mjs');
+  const { spawnSync } = await import('node:child_process');
+  const git = (cwd, ...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { cwd, encoding: 'utf8' }).stdout.trim();
+  const dir = mkdtempSync(join(tmpdir(), 'locai-fork-'));
+  try {
+    git(dir, 'init', '-q', '-b', 'main'); git(dir, 'commit', '-q', '--allow-empty', '-m', 'a');
+    const a = git(dir, 'rev-parse', 'HEAD');
+    git(dir, 'checkout', '-q', '-b', 'work'); git(dir, 'commit', '-q', '--allow-empty', '-m', 'b'); const b = git(dir, 'rev-parse', 'HEAD');
+    git(dir, 'commit', '-q', '--allow-empty', '-m', 'c'); const c = git(dir, 'rev-parse', 'HEAD');
+    // No origin/main yet: `none` falls back to the push's before (or null).
+    assert.deepEqual(quickLaneBase({ LOCAI_QUICK_GREEN_BASE: 'none', LOCAI_QUICK_BASE: c }, dir), { sha: c, from: 'before' }, 'none without origin/main: the before');
+    assert.equal(quickLaneBase({ LOCAI_QUICK_GREEN_BASE: 'none' }, dir), null, 'none without origin/main or before');
+    git(dir, 'update-ref', 'refs/remotes/origin/main', a);
+    assert.deepEqual(quickLaneBase({ LOCAI_QUICK_GREEN_BASE: 'none', LOCAI_QUICK_BASE: c }, dir), { sha: a, from: 'fork' }, 'none with origin/main: the merge-base, not the before');
+    assert.deepEqual(quickLaneBase({ LOCAI_QUICK_GREEN_BASE: 'none' }, dir), { sha: a, from: 'fork' }, 'none alone');
+    assert.deepEqual(quickLaneBase({ LOCAI_QUICK_GREEN_BASE: b, LOCAI_QUICK_BASE: c }, dir), { sha: b, from: 'green' }, 'a usable green wins');
+    assert.deepEqual(quickLaneBase({ LOCAI_QUICK_BASE: c }, dir), { sha: c, from: 'before' }, 'no green variable: the before, fork unused');
+    assert.deepEqual(quickLaneBase({ LOCAI_QUICK_GREEN_BASE: '', LOCAI_QUICK_BASE: c }, dir), { sha: c, from: 'before' }, 'empty green (history unreadable): the before');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+  assert.equal(baseCovers({ sha: 'x', from: 'green' }), true);
+  assert.equal(baseCovers({ sha: 'x', from: 'fork' }), true);
+  assert.equal(baseCovers({ sha: 'x', from: 'before' }), false, 'a push before covers that push alone');
+  assert.equal(baseCovers(null), true, 'origin/main covers it all');
+  assert.deepEqual(Object.keys(BASE_WORDS).sort(), ['before', 'fork', 'green']);
+});
+
 test('ci-quick-lane metrics: baseLastGreen and slow1Ms..slow20Ms (slowest first, numbers only) survive the receipt', async () => {
   const { summarize } = await import('./probes/ci-quick-lane.mjs');
   const rows = Array.from({ length: 25 }, (_, i) => ({ file: `tests/t${i}.ts`, status: 'PASS', ms: (i * 37) % 101 + 1 })).concat([{ file: 'tests/noms.ts', status: 'PASS' }, { file: 'tests/nan.ts', status: 'PASS', ms: 'x' }]);

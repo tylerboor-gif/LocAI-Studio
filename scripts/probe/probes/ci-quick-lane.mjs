@@ -23,14 +23,26 @@ export function laneJobs(env = process.env, cores = typeof availableParallelism 
  */
 /* v6.8.8.3 corrective G5 (item 2): the branch's last commit with a green sandbox run (LOCAI_QUICK_GREEN_BASE, read by
    sandbox-ci.yml from the workflow's own run history) comes first when it is an ancestor of HEAD: the push's "before"
-   misses commits pushed with [skip ci] since the last run. Then the push's "before", then origin/main. */
+   misses commits pushed with [skip ci] since the last run. Then the push's "before", then origin/main.
+   v6.8.8.6 session 1 close (run 47562079350): a branch whose first run came after its gates were pushed with [skip ci]
+   planned from the push's "before", so the run was green and tested none of the branch's code. Now
+   LOCAI_QUICK_GREEN_BASE is `none` when the branch has no green run whose own lane covered back to where the branch
+   left main (scripts/ci-last-failed.mjs), and the lane then plans from that point (`fork`): everything the branch has. */
+export const BASE_WORDS = Object.freeze({ green: 'last green run', before: 'push before', fork: 'where the branch left main' });
 export function quickLaneBase(env = process.env, root = process.cwd()) {
   const usable = (sha) => /^[0-9a-f]{40}$/.test(sha) && !/^0+$/.test(sha) && spawnSync('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd: root }).status === 0;
   const green = String(env.LOCAI_QUICK_GREEN_BASE ?? '').trim();
   if (usable(green) && spawnSync('git', ['merge-base', '--is-ancestor', green, 'HEAD'], { cwd: root }).status === 0) return { sha: green, from: 'green' };
+  if (green === 'none') {
+    const fork = String(spawnSync('git', ['merge-base', 'origin/main', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout ?? '').trim();
+    if (usable(fork)) return { sha: fork, from: 'fork' };
+  }
   const before = String(env.LOCAI_QUICK_BASE ?? '').trim();
   return usable(before) ? { sha: before, from: 'before' } : null;
 }
+/** Did a lane planned from this base cover everything since the branch left main? Only then may its green run be a later
+ *  run's base. A plan from the push's "before" covers that push alone. Null (origin/main) covers it all. Pure. */
+export const baseCovers = (base) => !base || base.from !== 'before';
 
 /** Session 5: lines from the lane copied to this step's log (the lane's own output is captured): a test's TIMING line
  *  (repository paths, counts and milliseconds only), the shard timing, the budget, and a file that failed beside others. */
@@ -80,6 +92,7 @@ export async function run(ctx) {
   try {
     ctx.event?.('quick lane started');
     const base = quickLaneBase(process.env, ctx.root);
+    (ctx.log ?? console.log)(`quick lane: planned from ${base ? `${BASE_WORDS[base.from]} ${base.sha.slice(0, 8)}` : 'origin/main'}${baseCovers(base) ? '' : ' (this push only)'}`);
     const { cores, jobs } = laneJobs();
     (ctx.log ?? console.log)(`quick lane: ${jobs} lane process(es) at once on ${cores} cores`);
     const free = freeGiB();
@@ -89,9 +102,9 @@ export async function run(ctx) {
     const r = await runCommand(process.execPath, ['scripts/quick-lane.mjs', ...(base ? ['--base', base.sha] : []), ...(carry.length ? ['--carry', carry.join(',')] : []), '--no-budget', '--jobs', String(jobs), '--report', out], { cwd: ctx.root, timeoutMs: 3000000, onLine: l => { if (l.startsWith('━━')) ctx.event?.(`quick lane: ${l.replace(/━/g, '').trim()}`); if (LOGGED.test(l)) (ctx.log ?? console.log)(l.slice(0, 400)); } });
     let report = null; try { report = JSON.parse(readFileSync(out, 'utf8')); } catch { /* reported below */ }
     if (!report) return { status: 'fail', code: r.timedOut ? 'TIMEOUT' : 'NO_REPORT', metrics: { ms: r.ms }, detail: commandDetail(r) };
-    if (process.env.LOCAI_QUICK_FAILED_OUT) { try { writeFileSync(process.env.LOCAI_QUICK_FAILED_OUT, JSON.stringify({ schema: 'locai-quick-lane-failed/1', sha: report.sha ?? null, files: failedFiles(report) })); } catch { /* the next run then carries nothing from this one, and says so */ } }
-    const { metrics, detail } = summarize(report); metrics.ms = r.ms; if (carry.length) metrics.carried = carry.length; detail.base = base ? `${base.from === 'green' ? 'last green run' : 'push before'} ${base.sha.slice(0, 8)}` : 'origin/main';
-    metrics.baseLastGreen = base?.from === 'green' ? 1 : 0;
+    if (process.env.LOCAI_QUICK_FAILED_OUT) { try { writeFileSync(process.env.LOCAI_QUICK_FAILED_OUT, JSON.stringify({ schema: 'locai-quick-lane-failed/1', sha: report.sha ?? null, files: failedFiles(report), base: base ? { from: base.from, sha: base.sha } : { from: 'main', sha: null }, covers: baseCovers(base) })); } catch { /* the next run then carries nothing from this one, and says so */ } }
+    const { metrics, detail } = summarize(report); metrics.ms = r.ms; if (carry.length) metrics.carried = carry.length; detail.base = base ? `${BASE_WORDS[base.from]} ${base.sha.slice(0, 8)}` : 'origin/main';
+    metrics.baseLastGreen = base?.from === 'green' ? 1 : 0; metrics.baseFork = base?.from === 'fork' ? 1 : 0;
     metrics.cores = cores; metrics.jobs = jobs; if (free !== null) metrics.freeGiB = free;
     /* Session 5 (budget): the lane's time and its five slowest files, on the run's summary page beside the receipt, so a
        slow test is seen the day it lands. Repository test paths and seconds only. */
