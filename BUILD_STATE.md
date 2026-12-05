@@ -13,9 +13,9 @@ Started 12-05 from `main` at `fbb8d939` (v6.8.8.5 "Intake", PR #124). Plan: [PLA
 | Gate H (small things from session 1, Mini TIA's jump) | pushed `[skip ci]` at `76c08b80`; report [GATE_H](docs/build-contract/v6.8.8.6/GATE_H.md). Addendum `987c4a3e` (Mini holds still while her drawer is open) |
 | Gate A (Today and her records tell the truth) | pushed `[skip ci]` at `52bb99ad`; report [GATE_A](docs/build-contract/v6.8.8.6/GATE_A.md). `MailModule.swift` compiles first on the CI Mac |
 | Gate B (timing, notifications, making a reminder) | pushed `[skip ci]` at `daa7bbd1`; report [GATE_B](docs/build-contract/v6.8.8.6/GATE_B.md). `notify-0` passed on Ty's Mac (issue #101). `NotifyModule.swift` and `RemindersModule.swift` compile first on the CI Mac |
-| Session 2 close | RESUME and BUILD_STATE written; the last push carries no skip marker so the CI Mac runs once. CI Mac run: see below; filled in after the run. Ty's steps are next (RESUME) |
+| Session 2 close | RESUME and BUILD_STATE written; the last push carries no skip marker so the CI Mac runs once. CI Mac run 47580245045 on `6b0d9486` was green (details below). Ty's steps are next (RESUME) |
 
-CI: pending (filled in after the run)
+CI: run 47580245045 on `6b0d9486` was green, 14 pass, 0 fail, 0 not run (session 1's run had 2 not run), about 11 minutes. The quick lane planned from session 1's last green run (`0fe9154d`), not from main, and ran 322 files (312 in three shards, 10 alone), all exit 0, no reruns. Every new session 2 test file ran: the 7 `live-session` files, the 3 `mounted-ui` files and the node:test files (`claims`, `standing`, `reminders-create`, `recall-week`, `recall-0`, `notify-0`, `native-preflight`, `quick-lane`). The native line read "Native components ready: built LocAI Voice, LocAI Senses, LocAI Browser, LocAI Shape", so `NotifyModule.swift` and `RemindersModule.swift` compiled. The four native simulations ran. Not run: the LocAIEvals check (no full Xcode on the Mac, same as session 1) and the two Chromium checks (no browser change). Nothing was left to the grid.
 
 **Last closed build:** v6.8.8.5 "Intake" ([CLOSEOUT](docs/build-contract/v6.8.8.5/CLOSEOUT.md)).
 
