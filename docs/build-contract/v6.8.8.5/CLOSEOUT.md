@@ -155,6 +155,8 @@ Accept is **not proven** on Ty's Mac. The Sol and Astra job passed (run 47444777
 6. A repair was offered after that push refusal and briefed on it; the writer could change nothing ($0.52, repair 3).
 7. After the pass, the job still shows the decision card of superseded repair 2 (`decisionTask`, `src/utils/hubNextStep.ts:62`). That is the cause of the unpressable Accept.
 
+**Observation after the seven (not one of them).** The merge commit's run 47450824830 was red because four tests used gpt-6.2-sol or gpt-6.2-astra as made-up "new, not admitted, not priced" models, and the Sol and Astra records made them real: `tests/model-discovery/v67-discovery-truth.tsx`, `tests/live-session/v688-gate-a-analyst.ts` (6 proofs), `tests/live-session/v6881-gate-b.ts` (1) and `tests/mounted-ui/v688-gate-a-proposals.tsx` (1). The job's green run 47444777502 did not select them; they failed only on the build branch's full lane. Fixed in the candidate push by a rule 19 rewrite (fixture ids renamed to `gpt-9.9-*-fixture`, no assertion changed; rows in `docs/TEST_DISPOSITION.md`). A job that adds a model needs the tests that name that model's id run on its branch (v6.8.8.6, with fault 2).
+
 Also from this job, the entry `lessonOf` writes leaves out, as the new rehearsal case shows: the checker's price-log refusal after green run 47425541068 (it says that run "passed"), the repair that changed nothing (repair 3), and the refused push. Asserted as they are; not changed (rule: no `src/` edit in the close).
 
 ### From "Moved out of this build" (SESSION_5, Ty 12-04)
