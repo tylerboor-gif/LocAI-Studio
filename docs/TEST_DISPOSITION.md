@@ -1413,6 +1413,7 @@ New:
 | `scripts/ci-last-failed.test.mjs` (session 1 close) | Keep (added cases), change-impact, script test | `greenCandidates` (completed successes only, not the current run, newest first, at most `max`) and `coversBranch` (only `covers: true`). 7 of 7 pass. |
 | `scripts/probe/ci-stage.test.mjs` (session 1 close) | Keep (added case) | `quickLaneBase` with `LOCAI_QUICK_GREEN_BASE=none`: `fork` at the merge-base with `origin/main`, the "before" without it, a usable green still first; `baseCovers` for each `from` and null. |
 | `scripts/probe/ci-focus.test.mjs` (session 1 close) | Rewrite (one test) | The test "last-green lookup reads push runs only" pinned the run-list URL in `sandbox-ci.yml`. The lookup moved to `scripts/ci-last-failed.mjs` (the old step was removed), so the test reads `event=push` there and asserts the workflow no longer fetches the list. |
+| `scripts/preflight-skip.test.mjs` (session 1 close) | Keep (new), change-impact, script test | `skipMarkersIn` finds each of GitHub's five bracketed skip markers in any case, in title and body, and the `skip-checks: true` trailer only as its own line; clean messages (the words without brackets) give none; `runsCiProblem` is null for clean and a PREFLIGHT_SKIP_MARKER string naming marker and sha for a bad one; `--runs-ci` run in a temp git repo exits 1 with PREFLIGHT_SKIP_MARKER on stderr. 5 tests. |
 
 ## v6.8.8.6 Gate R (rule 19): her settings rail in Ty's order, true voice lines
 

@@ -7,6 +7,18 @@ import { build } from 'esbuild';
 import ts from 'typescript';
 const BASE = '9b9152cf9db157c0ece2f2b65c2d00f630976d09';
 const read = p => readFileSync(p, 'utf8');
+/* v6.8.8.6 session 1 close (Ty, 12-05): the commit meant to run the CI Mac (fb296759) said GitHub's skip marker in its
+   body, in passing, and GitHub skipped the push. A push meant to run CI is checked first: `--runs-ci` refuses when the
+   commit to be pushed (HEAD) has a skip marker anywhere in its message, title or body. GitHub's markers, any case:
+   the five bracketed ones and a `skip-checks: true` trailer. */
+const SKIP_MARKERS = [/\[skip ci\]/i, /\[ci skip\]/i, /\[no ci\]/i, /\[skip actions\]/i, /\[actions skip\]/i, /^skip-checks:\s*true\s*$/im];
+/** The skip markers in a commit message, as written. Pure. */
+export function skipMarkersIn(message) { return SKIP_MARKERS.map(re => String(message ?? '').match(re)?.[0]).filter(Boolean); }
+/** Refuse a push meant to run CI whose commit message would make GitHub skip it. */
+export function runsCiProblem(message, sha = 'HEAD') {
+  const found = skipMarkersIn(message);
+  return found.length ? `PREFLIGHT_SKIP_MARKER: ${sha} is meant to run CI but its message contains ${found.map(m => JSON.stringify(m)).join(', ')}; GitHub would skip the push. Say "the skip marker" in words, in a new commit.` : null;
+}
 function original(path) {
   const r = spawnSync('git', ['show', BASE + ':' + path], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
   if (r.status !== 0) throw new Error('PREFLIGHT_SOURCE_UNAVAILABLE: ' + path);
@@ -164,6 +176,12 @@ export async function runPreflight({ native = false, collectNative = false } = {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   // --collect-native: try every native simulation and print each failure's evidence (exit 1 if any failed).
   const collectNative = process.argv.includes('--collect-native');
+  if (process.argv.includes('--runs-ci')) {
+    const head = spawnSync('git', ['log', '-1', '--format=%H%n%B'], { encoding: 'utf8' });
+    const [sha, ...body] = String(head.stdout ?? '').split('\n');
+    const problem = head.status !== 0 ? 'PREFLIGHT_SKIP_MARKER: the commit message could not be read.' : runsCiProblem(body.join('\n'), sha.slice(0, 8));
+    if (problem) { console.error(problem); process.exit(1); }
+  }
   runPreflight({ native: collectNative || process.argv.includes('--native'), collectNative })
     .then(r => { if (r.native_failures?.length) { for (const n of r.native.filter(x => x.status === 'FAIL')) console.error(n.error); process.exitCode = 1; } })
     .catch(e => { console.error(e.message); process.exitCode = 1; });

@@ -137,6 +137,8 @@ Met in the container: the fixtures show item 1 (frontier-contracts carried) and 
 
 **Tests.** `ci-last-failed.test.mjs` gained `greenCandidates` and `coversBranch`. `ci-stage.test.mjs` gained the `none`/fork/green/`baseCovers` cases. `ci-focus.test.mjs` pinned the run-list URL in the workflow and now reads it from `ci-last-failed.mjs` (rule 19). The failed-out json is written inside `run()`, which needs a full lane, so its `base` and `covers` fields have no unit test. They rest on `quickLaneBase` and `baseCovers`, which are tested.
 
+**The fix commit was skipped (found after).** Commit fb296759 was meant to run the CI Mac, but its message body mentioned the skip marker in passing, so GitHub skipped the push and no run exists. Ty caught it. The next commit carries no marker anywhere in its message. `scripts/preflight.mjs` now has `--runs-ci` (run it after committing, before a push meant to run CI): it reads HEAD's message and refuses with PREFLIGHT_SKIP_MARKER if it holds any of GitHub's markers (five bracketed ones in any case, or a `skip-checks: true` trailer line). Tests: `scripts/preflight-skip.test.mjs`. The "Runner disk" step in `sandbox-ci.yml` now also lists the ten largest folders under the runner's work directory and its caches; it is read only, and nothing new is deleted.
+
 ## Questions for Ty (added after the run)
 
 - Q3: low disk on the CI Mac (2 to 3.5 GiB free on a 41 GiB volume, 81% used). Builder's default: report only; nothing is deleted beyond LocAI's own caches.

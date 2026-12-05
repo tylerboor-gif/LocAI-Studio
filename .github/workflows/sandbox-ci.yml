@@ -82,6 +82,14 @@ jobs:
             find "$d" -mindepth 1 -maxdepth 1 -mtime +7 -exec rm -rf {} + 2>/dev/null
           done
           echo "largest in the temp folder now:"; du -sk "$T"/* 2>/dev/null | sort -rn | head -8
+          # v6.8.8.6 session 1 close (Ty, 12-05): read only, nothing deleted. The ten largest folders under the runner's work
+          # directory (two levels down) and its caches (one level down), so the next run says where the disk went.
+          W="$(dirname "${RUNNER_WORKSPACE:-$GITHUB_WORKSPACE}")"
+          echo "ten largest folders under the runner's work directory ($W) and its caches (read only):"
+          { find "$W" -mindepth 2 -maxdepth 2 -type d -exec du -sk {} + 2>/dev/null
+            for c in "$HOME/Library/Caches" "${RUNNER_TOOL_CACHE:-}" "${USER_CACHE:-}" "$(npm config get cache 2>/dev/null)"; do
+              [ -n "$c" ] && [ -d "$c" ] && find "$c" -mindepth 1 -maxdepth 1 -type d -exec du -sk {} + 2>/dev/null
+            done; } | sort -t "$(printf '\t')" -k1,1rn | awk -F '\t' '!seen[$2]++' | head -10 | awk -F '\t' '{printf "  %7.2f GiB  %s\n", $1/1048576, $2}'
           echo "free after: $(gib "$T") (temp folder's disk)"; df -h "$T" "$GITHUB_WORKSPACE" 2>/dev/null
           echo "**Runner disk:** $(gib "$T") free after LocAI's cleanup" >> "$GITHUB_STEP_SUMMARY"
           FREE_KB=$(df -k "$T" 2>/dev/null | awk 'NR==2 {print $4}')
