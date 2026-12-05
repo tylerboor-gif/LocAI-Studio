@@ -1,6 +1,6 @@
 # LocAI build authority
 
-v6.8.8.5 "Intake" is the candidate on `claude/trusting-bardeen-2ywdhk` (its close report is `docs/build-contract/v6.8.8.5/CLOSEOUT.md`); v6.8.8.4 "Turn" is merged to `main`. The Hub has changed LocAI's code twice: Gemini 4 Neon (#122) and GPT-6.2 Sol and Astra (#123). The next build is v6.8.8.6; its first items are the seven Hub faults and Accept, listed first under "Carried" in CLOSEOUT. Older build folders are on `archive/build-contracts-to-v6.8.8.5` (v6.8.8.4's folder and v6.8.8.5's superseded gate reports).
+v6.8.8.6 "Errand" is in progress (plan `docs/build-contract/v6.8.8.6/PLAN.md`, locked by Ty 12-05; one session per kickoff, saved in the same folder). v6.8.8.5 "Intake" is merged to `main` (PR #124; its close report is `docs/build-contract/v6.8.8.5/CLOSEOUT.md`). The Hub has changed LocAI's code twice: Gemini 4 Neon (#122) and GPT-6.2 Sol and Astra (#123). Older build folders are on `archive/build-contracts-to-v6.8.8.5` (v6.8.8.4's folder and v6.8.8.5's superseded gate reports).
 
 Always read: `docs/HOUSE_RULES.md` (it wins), `RESUME.md`, `docs/LocAI_CODEMAP.md`.
 Only when your gate touches it: `docs/TESTING.md` before writing or registering a test; `docs/DESIGN_RULES.md` before UI work; `docs/PROBE_KIT.md` before touching a probe.
