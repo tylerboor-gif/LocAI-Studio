@@ -1,13 +1,14 @@
-# v6.8.8.6 "Errand" in progress on claude/exciting-lovelace-bouhrn (NOT RELEASED)
+# v6.8.8.6 "Errand" session 1 built on claude/exciting-lovelace-bouhrn (NOT RELEASED)
 
 Started 12-05 from `main` at `fbb8d939` (v6.8.8.5 "Intake", PR #124). Plan: [PLAN](docs/build-contract/v6.8.8.6/PLAN.md) (locked by Ty, 12-05); session 1's kickoff: [SESSION_1](docs/build-contract/v6.8.8.6/SESSION_1.md). No builder merges.
 
 | Gate | State |
 |---|---|
 | Session 1 setup | build folder, kickoff, plan, RESUME and BUILD_STATE pushed `[skip ci]` |
-| Gate 0 (a CI lane that can be trusted) | not started |
-| Gate R (her settings rail in Ty's order) | not started |
-| Gate V (she shows what she is doing) | not started |
+| Gate 0 (a CI lane that can be trusted) | pushed `[skip ci]` at `47da2ee9`; report [GATE_0](docs/build-contract/v6.8.8.6/GATE_0.md). Not proven on the CI Mac until the session's last push |
+| Gate R (her settings rail in Ty's order) | pushed `[skip ci]` at `921166b0`; report [GATE_R](docs/build-contract/v6.8.8.6/GATE_R.md). 66 test files pass in the container; Ty looks at the rail at the end |
+| Gate V (she shows what she is doing) | pushed `[skip ci]` at `ca59cb95`; report [GATE_V](docs/build-contract/v6.8.8.6/GATE_V.md). Tests pass in the container; `notify-0`'s Swift module compiles first on the CI Mac |
+| Session 1 close | RESUME (Ty's steps first) and this file; pushed without `[skip ci]`, so the CI Mac runs the session once. Its run: not read yet |
 
 **Last closed build:** v6.8.8.5 "Intake" ([CLOSEOUT](docs/build-contract/v6.8.8.5/CLOSEOUT.md)).
 
