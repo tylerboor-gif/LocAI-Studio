@@ -142,14 +142,14 @@ await provesAsync({ ...C, id: 'v6881.b6.a_proper_first_answer_stands_and_apple_i
 });
 
 /* ── B7: Qwen's turn that names a detected model starts the facts run ── */
-const ASTRA = { provider: 'openai', model: 'gpt-6.2-astra', firstSeenAt: 1, facts: { displayName: 'GPT-6.2 Astra', observedAvailability: 'listed' as const, fetchedAt: 1 } };
-const SOL = { provider: 'openai', model: 'gpt-6.2-sol', firstSeenAt: 1 };
+const ASTRA = { provider: 'openai', model: 'gpt-9.9-astra-fixture', firstSeenAt: 1, facts: { displayName: 'GPT-9.9 Astra Fixture', observedAvailability: 'listed' as const, fetchedAt: 1 } };
+const SOL = { provider: 'openai', model: 'gpt-9.9-sol-fixture', firstSeenAt: 1 };
 const SHORT = { provider: 'openai', model: 'a-b', firstSeenAt: 1, facts: { displayName: 'ab', observedAvailability: 'listed' as const, fetchedAt: 1 } };
 proves({ ...C, id: 'v6881.b7.detectedModelIn_names_exactly_one_detected_model', sourceRef: 'analyst/live.ts detectedModelIn' }, () => {
   const list = [ASTRA, SOL] as never[];
-  assert.equal(detectedModelIn("Can you look up GPT-6.2 Astra's facts?", list)?.model, 'gpt-6.2-astra', 'by display name');
-  assert.equal(detectedModelIn('look up gpt-6.2-sol please', list)?.model, 'gpt-6.2-sol', 'by id');
-  assert.equal(detectedModelIn('compare gpt-6.2-sol with GPT-6.2 Astra', list), null, 'two named');
+  assert.equal(detectedModelIn("Can you look up GPT-9.9 Astra Fixture's facts?", list)?.model, 'gpt-9.9-astra-fixture', 'by display name');
+  assert.equal(detectedModelIn('look up gpt-9.9-sol-fixture please', list)?.model, 'gpt-9.9-sol-fixture', 'by id');
+  assert.equal(detectedModelIn('compare gpt-9.9-sol-fixture with GPT-9.9 Astra Fixture', list), null, 'two named');
   assert.equal(detectedModelIn('what is the weather', list), null, 'none named');
   assert.equal(detectedModelIn('is ab or a-b any good', [SHORT] as never[]), null, 'a name under 4 characters once squashed is never matched');
 });
@@ -158,10 +158,10 @@ await provesAsync({ ...C, id: 'v6881.b7.a_named_detected_model_starts_the_facts_
   const L = await ttsLauncher('all-downloaded', { LOCAI_BROWSER_FIXTURES: '1', LOCAI_WEB_FIXTURE_ENGINES: fixtures.engineBase });
   setNativeTransportForTests(L.fetcher);
   resetDispatcherForTests(); __resetDiscoveriesForTests();
-  recordRawCatalog('openai', [{ id: 'gpt-6.2-astra', displayName: 'GPT-6.2 Astra' }]);
-  assert.ok(pendingDiscoveries().some(d => d.model === 'gpt-6.2-astra'), 'the Hub detected it');
+  recordRawCatalog('openai', [{ id: 'gpt-9.9-astra-fixture', displayName: 'GPT-9.9 Astra Fixture' }]);
+  assert.ok(pendingDiscoveries().some(d => d.model === 'gpt-9.9-astra-fixture'), 'the Hub detected it');
   const packetCalls: Array<Record<string, unknown>> = [];
-  registerCapabilityExecutor('prepare.model-packet', async (args) => { packetCalls.push({ ...args }); return { value: 'I started looking up GPT-6.2 Astra\'s facts.' }; });
+  registerCapabilityExecutor('prepare.model-packet', async (args) => { packetCalls.push({ ...args }); return { value: 'I started looking up GPT-9.9 Astra Fixture\'s facts.' }; });
   const inner = { source: 'qwen-local', label: 'q', respond: async (_t: string, c: TaiResponderContext) => {
     const reports: string[] = [];
     const r = await c.freshLookup?.({ needsFreshInformation: true } as never, (s: string) => { reports.push(s); });
@@ -170,16 +170,16 @@ await provesAsync({ ...C, id: 'v6881.b7.a_named_detected_model_starts_the_facts_
     const out = await withWebLookup(inner).respond(text, { turnIndex: 1, sessionId: 's-b7', currentTurnId: 'b7', onText: (t: string) => shown.push(t), onRoute: (r: TaiTurnRoute) => routes.push(r) } as TaiResponderContext); return { out, routes, shown: shown.join('') }; };
   try {
     await nativeConsentArm('browser-read', { standing: true });
-    const named = await ask("What are the facts on GPT-6.2 Astra?");
-    assert.deepEqual(packetCalls, [{ model: 'gpt-6.2-astra' }], 'the facts run was dispatched with that model');
-    assert.equal(named.out, "I started looking up GPT-6.2 Astra's facts.|answered", 'its line is the reply and the report is answered');
-    assert.equal(named.shown, "I started looking up GPT-6.2 Astra's facts.");
-    assert.ok(named.routes.some(x => /GPT-6.2 Astra|gpt-6.2-astra/.test(x.reason ?? '') && /facts run/.test(x.reason ?? '')));
+    const named = await ask("What are the facts on GPT-9.9 Astra Fixture?");
+    assert.deepEqual(packetCalls, [{ model: 'gpt-9.9-astra-fixture' }], 'the facts run was dispatched with that model');
+    assert.equal(named.out, "I started looking up GPT-9.9 Astra Fixture's facts.|answered", 'its line is the reply and the report is answered');
+    assert.equal(named.shown, "I started looking up GPT-9.9 Astra Fixture's facts.");
+    assert.ok(named.routes.some(x => /GPT-9.9 Astra Fixture|gpt-9.9-astra-fixture/.test(x.reason ?? '') && /facts run/.test(x.reason ?? '')));
     assert.equal(fixtures.hits.length, 0, 'no web search was made');
     // Ty's own words (an explicit "look up …", which takes the explicit-search branch before freshLookup) start it too.
-    const explicit = await ask("Can you look up GPT-6.2 Astra's facts?");
-    assert.deepEqual(packetCalls, [{ model: 'gpt-6.2-astra' }, { model: 'gpt-6.2-astra' }], 'an explicit lookup naming it starts the same run');
-    assert.equal(explicit.out, "I started looking up GPT-6.2 Astra's facts.", 'its line is the reply; the inner model was not asked');
+    const explicit = await ask("Can you look up GPT-9.9 Astra Fixture's facts?");
+    assert.deepEqual(packetCalls, [{ model: 'gpt-9.9-astra-fixture' }, { model: 'gpt-9.9-astra-fixture' }], 'an explicit lookup naming it starts the same run');
+    assert.equal(explicit.out, "I started looking up GPT-9.9 Astra Fixture's facts.", 'its line is the reply; the inner model was not asked');
     assert.equal(fixtures.hits.length, 0, 'still no web search');
     // No detected model named: the ordinary fresh lookup runs as before.
     const plain = await ask('What happened with the lumen bridge this week?');

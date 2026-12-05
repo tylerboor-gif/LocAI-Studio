@@ -102,7 +102,7 @@ test('every code in BUILD_1_CODES is reachable, and nothing outside it is produc
 });
 
 test('constants: the rehearsal folder is under the build contract, the wait covers a 30 minute VM run', () => {
-  assert.equal(REHEARSAL_DIR, 'docs/build-contract/v6.8.8.4/rehearsal/');
+  assert.equal(REHEARSAL_DIR, 'docs/rehearsal/');
   assert.ok(BUILD_1_WAIT_MS >= 30 * 60_000);
 });
 

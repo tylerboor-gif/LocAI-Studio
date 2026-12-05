@@ -3,7 +3,7 @@
 // $0: no provider call. It goes on where build-0 stops, on Ty's Mac, from the terminal:
 //   1. stage   — the job's copy, made from the folder's HEAD commit (heal/session.mjs stage, `repository: true`), as build-0;
 //   2. grant   — the publisher's `authorize` on the CI lane with real owner presence: macOS dialog 1, Ty approves it;
-//   3. change  — one fixed, harmless line in a new file under docs/build-contract/v6.8.8.4/rehearsal/, written through the
+//   3. change  — one fixed, harmless line in a new file under docs/rehearsal/, written through the
 //                writer's own file tool (heal/session.mjs `workspace_write`); no code;
 //   4. push    — the Hub's own CI-lane step (hubCiLane.ts ciVerifyCodeChange): the publisher's `checkpoint` as a
 //                work-in-progress push to the job's own locai/job-… branch, then
@@ -25,7 +25,9 @@ export const BUILD_1_CODES = Object.freeze(['REACHED_THE_DRAFT', 'STAGE_FAILED',
   'BRANCH_NOT_ON_GITHUB', 'LOCAL_AHEAD_OF_GITHUB', 'GITHUB_HAS_MORE', 'JOB_BRANCH_EXISTS', 'GRANT_DECLINED', 'GRANT_REFUSED', 'CHANGE_REFUSED', 'PUSH_FAILED',
   'ACTIONS_NOT_READABLE', 'CI_READ_FAILED', 'NO_CI_RUN', 'CI_STILL_RUNNING', 'CI_CANCELLED', 'CI_RED', 'CI_EVIDENCE_MISSING', 'DRAFT_DECLINED', 'DRAFT_REFUSED',
   'DRAFT_READBACK_MISMATCH', 'PROBE_ERROR']);
-export const REHEARSAL_DIR = 'docs/build-contract/v6.8.8.4/rehearsal/';
+/* v6.8.8.5 close: a folder no build close moves (it was under v6.8.8.4's build folder, which moved to the archive). The file is
+   only ever written on the probe's own job branch, never on the build branch. */
+export const REHEARSAL_DIR = 'docs/rehearsal/';
 /** How long the probe waits for the CI run (Ty's VM has taken 22 to 30 minutes a run in this build). */
 export const BUILD_1_WAIT_MS = 50 * 60_000;
 const ORIGINS = (repo) => ['https://github.com/' + repo + '.git', 'https://github.com/' + repo, 'git@github.com:' + repo + '.git'];

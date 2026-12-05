@@ -26,14 +26,14 @@ const tick = () => new Promise(r => setTimeout(r, 40));
 
 proves({ claim: ['model.selectability.qualified_only', 'model.selectability.surface_lifecycle', 'pricing.no_neighbor_frontier_fallback'], id: 'v67.closure.admission_is_not_listing', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'hubRoster.modelSelectable → selectableModels / staticHubRoster; pricing.rateOrNull' }, () => {
   __resetDiscoveriesForTests();
-  recordRawCatalog('openai', ['gpt-6.2-sol']);
-  registerLiveModels('openai-chat', [{ id: 'gpt-6.2-sol' }]);
-  assert.ok(pendingDiscoveries().some(d => d.model === 'gpt-6.2-sol'));
-  for (const surface of ['interact','projects','roundtable','compare','hub','squad','generate'] as const) assert.equal(modelSelectable('openai', 'gpt-6.2-sol', surface), false);
-  assert.ok(!staticHubRoster().some(m => m.model === 'gpt-6.2-sol'));
-  registerProfile({ id: 'gpt-6.2-sol', provider: 'openai', label: 'Future fixture only', lifecycle: 'ga', curated: true,
+  recordRawCatalog('openai', ['gpt-9.9-unlisted-fixture']);
+  registerLiveModels('openai-chat', [{ id: 'gpt-9.9-unlisted-fixture' }]);
+  assert.ok(pendingDiscoveries().some(d => d.model === 'gpt-9.9-unlisted-fixture'));
+  for (const surface of ['interact','projects','roundtable','compare','hub','squad','generate'] as const) assert.equal(modelSelectable('openai', 'gpt-9.9-unlisted-fixture', surface), false);
+  assert.ok(!staticHubRoster().some(m => m.model === 'gpt-9.9-unlisted-fixture'));
+  registerProfile({ id: 'gpt-9.9-unlisted-fixture', provider: 'openai', label: 'Future fixture only', lifecycle: 'ga', curated: true,
     modalities: { text: true }, output: { text: true }, tools: {}, limits: {}, pricing: { basis: 'not-metered' } } as never);
-  assert.equal(selectableModels('openai', [{ id: 'gpt-6.2-sol' }], 'hub').length, 1, 'explicit qualification now admits the fixture');
+  assert.equal(selectableModels('openai', [{ id: 'gpt-9.9-unlisted-fixture' }], 'hub').length, 1, 'explicit qualification now admits the fixture');
   registerLiveModels('openai-chat', []);
   for (const id of ['gemini-omni-flash-preview', 'gemini-3-pro-image-preview', 'gemini-3.1-flash-image-preview', 'gemini-2.5-flash-image', 'nano-banana-pro-preview']) assert.equal(modelSelectable('gemini', id, 'generate'), false, id);
   for (const id of ['gemini-3.1-flash-image', 'gemini-3-pro-image', 'gemini-3.1-flash-lite-image', 'veo-3.1-fast-generate-preview']) assert.equal(modelSelectable('gemini', id, 'generate'), true, id);

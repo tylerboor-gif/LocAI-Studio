@@ -185,7 +185,7 @@ Also from this job, the entry `lessonOf` writes leaves out, as the new rehearsal
 
 `npm audit` found one low advisory: minimatch 11.0.9 (a dependency of eslint and typescript-eslint, development only). It is bumped to 11.0.10 in `package-lock.json`. `npm audit` shows 0 vulnerabilities after.
 
-## The 11 unmerged branches (item 12)
+## The unmerged branches (item 12: 12 found, where the kickoff counted 11)
 
 Read 12-05 with `git ls-remote --heads origin` and, for each, `gh api repos/tylerboor-gif/LocAI-Studio/compare/main...<branch>` (ahead by commits `main` lacks). Excluding `main`, this build's branch and every `archive/*` branch, 15 branches remain. **12 have commits `main` lacks, not 11** (the twelfth is `locai/job-job_mx6nj1lw_072l`, which may be the one not counted before; the build's own `locai/job-job_mx7mlc44_6mv6` and `locai/job-job_mx9fic89_l0dw` no longer exist on GitHub). Three are merged (0 commits ahead).
 
@@ -211,3 +211,5 @@ Merged, nothing `main` lacks (Ty deletes): `claude/elegant-bell-w7ohxz`, `fix/v6
 Per house rule 16, v6.8.8.4's folder and this build's superseded gate reports (GATE_0, GATE_0_S3, GATE_0_S4, GATE_A, GATE_B, GATE_C, GATE_F1, GATE_G, GATE_L, GATE_M, GATE_N, GATE_P, GATE_R, GATE_U) moved to `archive/build-contracts-to-v6.8.8.5`, same paths: https://github.com/tylerboor-gif/LocAI-Studio/tree/archive/build-contracts-to-v6.8.8.5/docs/build-contract
 
 This folder keeps PLAN, every SESSION file and the addendum, GATE_D, GATE_T, GATE_X and this file. Older archives: `archive/build-contracts-to-v6.8.8.4`, `-v6.8.8.3`, `-v6.8.8.2`, `-v6.8.8.1`, `-v6.8.8` (same paths).
+
+Nothing reads a moved path. The `build-1` probe wrote its rehearsal file under `docs/build-contract/v6.8.8.4/rehearsal/`; it now writes under `docs/rehearsal/`, a folder no close moves (the file is only written on the probe's own job branch), in the candidate push.

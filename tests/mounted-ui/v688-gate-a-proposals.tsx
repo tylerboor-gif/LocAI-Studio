@@ -79,11 +79,11 @@ try {
 
   await provesAsync({ ...C, id: 'v688.a.new_models_card_packet', sourceRef: 'NewModelsSpace TiaPacket ← analyst/live.preparePacketFor; Confirm → confirmPacketPrices' }, async () => {
     __resetDiscoveriesForTests(); __resetIntakeForTests(); resetPacketRunsForTests();
-    recordRawCatalog('openai', [{ id: 'gpt-6.2-astra', displayName: 'GPT-6.2 Astra' }]);
+    recordRawCatalog('openai', [{ id: 'gpt-9.9-astra-fixture', displayName: 'GPT-9.9 Astra Fixture' }]);
     const tzWas = process.env.TZ; process.env.TZ = 'America/New_York';   // v6.8.8 close (F9): Ty's zone, UTC-5 in November
     const m = await mount(<NewModelsSpace />);
     try {
-      const card = () => q(m.host, '[data-discovery="openai:gpt-6.2-astra"]')!;
+      const card = () => q(m.host, '[data-discovery="openai:gpt-9.9-astra-fixture"]')!;
       assert.equal(text(q(card(), '[data-tia-packet-ask]')), 'Ask TIA to gather the facts');
       assert.ok(!/packet/i.test(text(card())), 'plain words on the card');
       // The real button, on a Mac where web pages are off (the launcher does not answer here): it says so and reads nothing.
@@ -97,23 +97,23 @@ try {
       // With pages (fakes): every fact with its page and date, or unknown after looking; the price waits for Confirm.
       // v6.8.8 close (F8): a price is kept only from the provider's own site, so the page is OpenAI's (was example.test).
       // F9: read at 01:46 UTC on the 23rd, which is the 22nd in a UTC-5 zone; the card and the summary show the same day.
-      const page = { url: 'https://developers.openai.com/api/docs/models/gpt-6.2-astra', title: 'GPT-6.2 Astra', text: 'Model gpt-6.2-astra: input $2.50; output $10.00.\nContext window: 400,000 tokens.', fetchedAt: Date.parse('2026-11-23T01:46:00Z') };
+      const page = { url: 'https://developers.openai.com/api/docs/models/gpt-9.9-astra-fixture', title: 'GPT-9.9 Astra Fixture', text: 'Model gpt-9.9-astra-fixture: input $2.50; output $10.00.\nContext window: 400,000 tokens.', fetchedAt: Date.parse('2026-11-23T01:46:00Z') };
       const web: PacketWeb = { pagesOn: async () => true, read: async () => [page], rank: async () => [{ label: 'W1', text: page.text, page }] };
-      const d = pendingDiscoveries().find(x => x.model === 'gpt-6.2-astra')!;
+      const d = pendingDiscoveries().find(x => x.model === 'gpt-9.9-astra-fixture')!;
       await act(async () => { await preparePacketFor(d, { web, ask: async qq => /context window/.test(qq.prompt) ? { value: '400,000 tokens', source: 'W1' } : /input tokens/.test(qq.prompt) ? { value: '$2.50', source: 'W1' } : { value: '', source: 'not_found' } }); await settle(60); });
       const facts = qa(card(), '[data-tia-fact]');
       assert.equal(facts.length, 18, 'every packet field is listed');
       const ctx = facts.find(f => f.getAttribute('data-tia-fact') === 'limits.context')!;
-      assert.equal(ctx.getAttribute('data-state'), 'found'); assert.equal(q(ctx, 'a')!.getAttribute('href'), page.url); assert.match(text(ctx), /400,000 tokens · GPT-6\.2 Astra, read Nov 22, 2026/);
+      assert.equal(ctx.getAttribute('data-state'), 'found'); assert.equal(q(ctx, 'a')!.getAttribute('href'), page.url); assert.match(text(ctx), /400,000 tokens · GPT-9\.9 Astra Fixture, read Nov 22, 2026/);
       const summary = text(q(card(), '[data-nm-facts] [data-fact="context"]'));
       assert.ok(summary.includes('read Nov 22, 2026') && !summary.includes('2026-11-23'), `the summary under it shows the same day: ${summary}`);
       const dep = facts.find(f => f.getAttribute('data-tia-fact') === 'lifecycle.deprecation')!;
       assert.equal(dep.getAttribute('data-state'), 'unknown-after-looking'); assert.match(text(dep), /unknown after looking · the pages read do not state it for this model · pages read: developers\.openai\.com/); assert.match(text(q(dep, '[data-tia-fact-why]')), /do not state it for this model/, 'Gate C1: the card says why');
       const price = facts.find(f => f.getAttribute('data-tia-fact') === 'pricing.input')!;
       assert.equal(price.getAttribute('data-state'), 'price-unresolved'); assert.match(text(price), /\$2\.50 .* not confirmed yet/);
-      assert.equal(packetFor('openai', 'gpt-6.2-astra')!.facts['pricing.input'].status, 'unknown', 'not resolved before Confirm');
+      assert.equal(packetFor('openai', 'gpt-9.9-astra-fixture')!.facts['pricing.input'].status, 'unknown', 'not resolved before Confirm');
       await click(q(card(), '[data-tia-packet-confirm]'));
-      assert.equal(packetFor('openai', 'gpt-6.2-astra')!.facts['pricing.input'].status, 'known');
+      assert.equal(packetFor('openai', 'gpt-9.9-astra-fixture')!.facts['pricing.input'].status, 'known');
       assert.equal(qa(card(), '[data-tia-fact="pricing.input"]')[0].getAttribute('data-state'), 'found'); assert.match(text(qa(card(), '[data-tia-fact="pricing.input"]')[0]), /confirmed by you/);
       assert.equal(q(card(), '[data-tia-packet-confirm]'), null, 'nothing left to confirm');
       assert.equal(qa(card(), 'input[type="checkbox"], select, details').length, 0);

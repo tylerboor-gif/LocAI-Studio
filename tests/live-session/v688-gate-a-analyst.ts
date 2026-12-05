@@ -222,13 +222,13 @@ try {
   const page = (url: string, title: string, text: string): WebPage => ({ url, title, text, fetchedAt: NOW - 1000 });
   // v6.8.8 close (F8): a price is kept only from the provider's own site, so the price table is OpenAI's page (a site LocAI
   // already knows for OpenAI: pricingProvenance PRICE_SOURCES). Was example.test; what the test proves is unchanged.
-  const PRICE_TABLE = page('https://developers.openai.com/api/docs/pricing', 'API pricing', 'Pricing per 1M tokens.\nModel gpt-6.2-astra: input $2.50; cached input $0.25; output $10.00.\nModel gpt-6.2-sol: input $1.25; cached input $0.13; output $5.00.');
-  const LIMITS = page('https://example.test/astra', 'GPT-6.2 Astra', 'GPT-6.2 Astra accepts text and image input and writes text. Context window: 400,000 tokens. Max output: 128,000 tokens.');
+  const PRICE_TABLE = page('https://developers.openai.com/api/docs/pricing', 'API pricing', 'Pricing per 1M tokens.\nModel gpt-9.9-astra-fixture: input $2.50; cached input $0.25; output $10.00.\nModel gpt-9.9-sol-fixture: input $1.25; cached input $0.13; output $5.00.');
+  const LIMITS = page('https://example.test/astra', 'GPT-9.9 Astra Fixture', 'GPT-9.9 Astra Fixture accepts text and image input and writes text. Context window: 400,000 tokens. Max output: 128,000 tokens.');
   const fakeWeb = (on = true) => {
     const reads: string[] = [];
     const web: PacketWeb = {
       pagesOn: async () => on,
-      read: async q => { reads.push(q); return /pricing/.test(q) ? [PRICE_TABLE] : /context window/.test(q) ? [LIMITS] : [page('https://example.test/other', 'Other', 'Nothing useful here about gpt-6.2-astra.')]; },
+      read: async q => { reads.push(q); return /pricing/.test(q) ? [PRICE_TABLE] : /context window/.test(q) ? [LIMITS] : [page('https://example.test/other', 'Other', 'Nothing useful here about gpt-9.9-astra-fixture.')]; },
       rank: async (_q, pages) => pages.map((p, i): RankedPassage => ({ label: `W${i + 1}`, text: p.text, page: p })),
     };
     return { web, reads };
@@ -245,14 +245,14 @@ try {
 
   await provesAsync({ ...C, id: 'v688.a.packet_every_field_sourced_or_unknown', sourceRef: 'analyst/live.preparePacketFor → packet.preparePacket → modelDiscovery.updatePacketFact' }, async () => {
     __resetDiscoveriesForTests(); await freshStore();
-    recordRawCatalog('openai', [{ id: 'gpt-6.2-astra', displayName: 'GPT-6.2 Astra' }]);
-    const d = pendingDiscoveries().find(x => x.model === 'gpt-6.2-astra')!;
+    recordRawCatalog('openai', [{ id: 'gpt-9.9-astra-fixture', displayName: 'GPT-9.9 Astra Fixture' }]);
+    const d = pendingDiscoveries().find(x => x.model === 'gpt-9.9-astra-fixture')!;
     assert.ok(d, 'detected');
     const w = fakeWeb();
     const run = await preparePacketFor(d, { ask: packetAsk.ask, web: w.web });
     assert.equal(run.state, 'done');
     assert.equal(w.reads.length, 5, 'five searches, not eighteen');
-    const p = packetFor('openai', 'gpt-6.2-astra')!;
+    const p = packetFor('openai', 'gpt-9.9-astra-fixture')!;
     for (const f of PACKET_FIELDS) {
       const x = p.facts[f];
       if (x.by !== 'tia') { assert.equal(x.status, 'known', `${f}: not looked up only because it was already known`); continue; }
@@ -273,19 +273,19 @@ try {
   });
 
   await provesAsync({ ...C, id: 'v688.a.price_unresolved_until_confirm', sourceRef: 'modelDiscovery.confirmPacketPrices + modelIntake.factsChecklist' }, async () => {
-    const m = { provider: 'openai' as const, model: 'gpt-6.2-astra' };
-    const p = packetFor('openai', 'gpt-6.2-astra')!;
+    const m = { provider: 'openai' as const, model: 'gpt-9.9-astra-fixture' };
+    const p = packetFor('openai', 'gpt-9.9-astra-fixture')!;
     assert.deepEqual(unconfirmedPrices(p), ['pricing.output']);
     assert.equal(factsChecklist(m).find(f => f.id === 'price')!.known, false, 'downstream, the price is not known');
     assert.ok(essentialsMissing(m).includes('Price'), 'so it cannot be marked ready');
     assert.deepEqual(confirmPacketPrices(p.id, ['pricing.input']), [], 'a field without a candidate is not confirmed');
     assert.deepEqual(confirmPacketPrices(p.id, ['pricing.output'], NOW), ['pricing.output']);
-    const after = packetFor('openai', 'gpt-6.2-astra')!.facts['pricing.output'];
+    const after = packetFor('openai', 'gpt-9.9-astra-fixture')!.facts['pricing.output'];
     assert.equal(after.status, 'known'); assert.equal(after.value, 10); assert.equal(after.confirmedAt, NOW); assert.ok(after.source!.includes(`confirmed by Ty ${localDay(NOW)}`), after.source);   // v6.8.8 close (F9): Ty's own day, was the UTC ISO day
   });
 
   proves({ ...C, id: 'v688.a.table_row_taken_from_the_right_row', sourceRef: 'analyst/packet.aboutThisModel' }, () => {
-    const m = { key: 'openai:gpt-6.2-astra', provider: 'openai', model: 'gpt-6.2-astra', displayName: 'GPT-6.2 Astra' };
+    const m = { key: 'openai:gpt-9.9-astra-fixture', provider: 'openai', model: 'gpt-9.9-astra-fixture', displayName: 'GPT-9.9 Astra Fixture' };
     const p = { label: 'W1', text: PRICE_TABLE.text, pageText: PRICE_TABLE.text, evidence: { kind: 'web' as const, ref: 'W1' } };
     assert.deepEqual(aboutThisModel('$2.50', p, m), { ok: true });
     assert.deepEqual(aboutThisModel('$1.25', p, m), { ok: false, code: 'wrong-row' });
@@ -304,19 +304,19 @@ try {
     assert.ok(PACKET_FIELDS.every(f => packetFor('gemini', 'gemini-4-unwired-fixture')!.facts[f].by !== 'tia'), 'no field written');
   });
 
-  // ── v6.8.8 close: Ty's gpt-6.2-sol packet (F6 to F9), built from the strings on his card ─────────────────────────────
-  const YT_TITLE = 'GPT-6.2 Sol Is Already Here? (How to Test If You\'re Routed)';
-  const YT_HEADING = '6.2 Sol vs 6.1 Sol, same prompt';
-  const YOUTUBE = page('https://www.youtube.com/watch?v=sol62', YT_TITLE, `${YT_TITLE}\n${YT_HEADING}\nWe send gpt-6.2-sol and gpt-6.1-sol the same prompt with tools on.`);
-  const SOL_DOCS = page('https://developers.openai.com/api/docs/models/gpt-6.2-sol', 'GPT-6.2 Sol | OpenAI API', 'GPT-6.2 Sol supports function calling and structured outputs. Built-in tools: web search, file search, code interpreter. Available in the Responses API only.');
-  const SOL_PRICES = page('https://developers.openai.com/api/docs/pricing', 'API pricing', 'Pricing per 1M tokens.\nModel gpt-6.2-sol: input $2•$10; output $10.00.');
-  const FORGEEKS = page('https://computingforgeeks.com/gpt-6-2-sol-api-pricing/', 'GPT-6.2 Sol API pricing explained', 'GPT-6.2 Sol tool prices: web search $0.0136 per call.');
+  // ── v6.8.8 close: Ty's gpt-9.9-sol-fixture packet (F6 to F9), built from the strings on his card ─────────────────────────────
+  const YT_TITLE = 'GPT-9.9 Sol Fixture Is Already Here? (How to Test If You\'re Routed)';
+  const YT_HEADING = '9.9 Sol Fixture vs 6.1 Sol, same prompt';
+  const YOUTUBE = page('https://www.youtube.com/watch?v=solfixture', YT_TITLE, `${YT_TITLE}\n${YT_HEADING}\nWe send gpt-9.9-sol-fixture and gpt-6.1-sol the same prompt with tools on.`);
+  const SOL_DOCS = page('https://developers.openai.com/api/docs/models/gpt-9.9-sol-fixture', 'GPT-9.9 Sol Fixture | OpenAI API', 'GPT-9.9 Sol Fixture supports function calling and structured outputs. Built-in tools: web search, file search, code interpreter. Available in the Responses API only.');
+  const SOL_PRICES = page('https://developers.openai.com/api/docs/pricing', 'API pricing', 'Pricing per 1M tokens.\nModel gpt-9.9-sol-fixture: input $2•$10; output $10.00.');
+  const FORGEEKS = page('https://computingforgeeks.com/gpt-9-9-sol-fixture-api-pricing/', 'GPT-9.9 Sol Fixture API pricing explained', 'GPT-9.9 Sol Fixture tool prices: web search $0.0136 per call.');
   const TOOL_FIELDS: PacketField[] = ['tools.functionCalling', 'tools.structuredOutput', 'tools.hosted', 'transport.restrictions'];
   const fieldOf = (q: TypedQuestion) => (Object.keys(PACKET_FIELD_QUESTION) as PacketField[]).find(k => q.prompt.includes(`The fact: ${PACKET_FIELD_QUESTION[k]}.`))!;
   const solWeb = (byLookup: (q: string) => WebPage[]): PacketWeb => ({ pagesOn: async () => true, read: async q => byLookup(q),
     rank: async (_q, pages) => pages.map((p, i): RankedPassage => ({ label: `W${i + 1}`, text: p.text, page: p })) });
-  const solDetected = () => { __resetDiscoveriesForTests(); recordRawCatalog('openai', [{ id: 'gpt-6.2-sol', displayName: 'GPT-6.2 Sol' }]); return pendingDiscoveries().find(x => x.model === 'gpt-6.2-sol')!; };
-  const sol = { provider: 'openai' as const, model: 'gpt-6.2-sol' };
+  const solDetected = () => { __resetDiscoveriesForTests(); recordRawCatalog('openai', [{ id: 'gpt-9.9-sol-fixture', displayName: 'GPT-9.9 Sol Fixture' }]); return pendingDiscoveries().find(x => x.model === 'gpt-9.9-sol-fixture')!; };
+  const sol = { provider: 'openai' as const, model: 'gpt-9.9-sol-fixture' };
 
   proves({ ...C, id: 'v688.close.field_types_and_provider_sites', sourceRef: 'modelDiscovery.fitsPacketField + providerSites + onSites + localDay' }, () => {
     for (const f of TOOL_FIELDS) assert.equal(fitsPacketField(f, YT_HEADING), false, `${f}: a page heading does not answer it`);
@@ -343,10 +343,10 @@ try {
     // Only the video page is read: the model hands back its heading for every tools fact. None fits its field.
     const ask = fakeAsk(q => TOOL_FIELDS.includes(fieldOf(q)) ? { value: YT_HEADING, source: 'W1' } : { value: '', source: 'not_found' });
     const run = await preparePacketFor(d, { ask: ask.ask, web: solWeb(q => /function calling/.test(q) ? [YOUTUBE] : []) });
-    const p = packetFor('openai', 'gpt-6.2-sol')!;
+    const p = packetFor('openai', 'gpt-9.9-sol-fixture')!;
     for (const f of TOOL_FIELDS) { assert.equal(p.facts[f].status, 'unknown', `${f} is unknown after looking`); assert.deepEqual(p.facts[f].pagesRead, [YOUTUBE.url]); }
     assert.equal(run.result!.dropped['not-its-type'], 4);
-    assert.equal(factsChecklist(sol).find(f => f.id === 'tools')!.known, false, 'the summary does not say "Tools: known (6.2 Sol vs 6.1 Sol…)"');
+    assert.equal(factsChecklist(sol).find(f => f.id === 'tools')!.known, false, 'the summary does not say "Tools: known (9.9 Sol Fixture vs 6.1 Sol…)"');
     // A heading kept by the build before this check (still on Ty's Mac until she looks again) is not shown as known.
     updatePacketFact(p.id, 'tools.functionCalling', { value: YT_HEADING, status: 'known', by: 'tia', sourceUrl: YOUTUBE.url, sourceTitle: YT_TITLE, fetchedAt: NOW, source: `${YT_TITLE} (${YOUTUBE.url}), read 2026-11-22` });
     assert.equal(factsChecklist(sol).find(f => f.id === 'tools')!.known, false);
@@ -369,11 +369,11 @@ try {
     assert.ok(toolQs.every(q => !q.prompt.includes('youtube.com') && q.prompt.includes(SOL_DOCS.url)), 'only the provider\'s passages are offered');
     const fc = toolQs.find(q => fieldOf(q) === 'tools.functionCalling')!;
     assert.deepEqual(fc.schema.fields[0].choices, ['yes', 'no'], 'a yes-or-no fact is asked as yes or no');
-    const p = packetFor('openai', 'gpt-6.2-sol')!;
+    const p = packetFor('openai', 'gpt-9.9-sol-fixture')!;
     assert.equal(p.facts['tools.functionCalling'].value, 'yes'); assert.equal(p.facts['tools.functionCalling'].sourceUrl, SOL_DOCS.url);
     assert.equal(p.facts['tools.hosted'].value, 'web search, file search, code interpreter');
     const tools = factsChecklist(sol).find(f => f.id === 'tools')!;
-    assert.ok(tools.known && tools.detail!.startsWith('can call tools · GPT-6.2 Sol | OpenAI API'), tools.detail);
+    assert.ok(tools.known && tools.detail!.startsWith('can call tools · GPT-9.9 Sol Fixture | OpenAI API'), tools.detail);
   });
 
   await provesAsync({ ...C, id: 'v688.close.one_price_from_the_provider', sourceRef: 'analyst/packet.preparePacket (price kind, provider page) + modelDiscovery.unconfirmedPrices' }, async () => {
@@ -388,26 +388,26 @@ try {
     // The price search reads OpenAI's table and computingforgeeks.com; OpenAI's passages win, so the other page's is not
     // offered. Then, with only the other page read, its price is still not kept.
     const run = await preparePacketFor(d, { ask: ask.ask, web: solWeb(q => /pricing/.test(q) ? [SOL_PRICES, FORGEEKS] : []) });
-    let p = packetFor('openai', 'gpt-6.2-sol')!;
+    let p = packetFor('openai', 'gpt-9.9-sol-fixture')!;
     // v6.8.8.5 session 3 (Gate C1): was "'$2•$10' is two prices: not the input price" (the one-price rule dropped it). With two amounts
     // the clause that names the price decides: "input $2" is the input price, so $2 is kept as the candidate. Two amounts in one
     // clause with no price word of their own are still not a price (proved below, and in v6885-s3-gate-c1-neon-pages.ts).
     assert.equal(p.facts['pricing.input'].status, 'unknown'); assert.equal(p.facts['pricing.input'].candidate?.stated, '$2', 'the clause naming the input price decides');
     assert.equal(run.result!.dropped['not-its-type'], undefined);
-    const AMBIG = page('https://developers.openai.com/api/docs/pricing', 'API pricing', 'Pricing per 1M tokens.\nModel gpt-6.2-sol: $2 or $10 depending on the tier.');
+    const AMBIG = page('https://developers.openai.com/api/docs/pricing', 'API pricing', 'Pricing per 1M tokens.\nModel gpt-9.9-sol-fixture: $2 or $10 depending on the tier.');
     const d1 = solDetected(); await freshStore();
     const run1 = await preparePacketFor(d1, { ask: ask.ask, web: solWeb(q => /pricing/.test(q) ? [AMBIG] : []) });
-    p = packetFor('openai', 'gpt-6.2-sol')!;
+    p = packetFor('openai', 'gpt-9.9-sol-fixture')!;
     assert.equal(p.facts['pricing.input'].candidate, undefined, 'two amounts the page does not tell apart are not the input price'); assert.equal(run1.result!.dropped['not-its-type'], 1);
     assert.match(p.facts['pricing.input'].why!, /2 prices were read/);
     const d0 = solDetected(); await freshStore();
     await preparePacketFor(d0, { ask: ask.ask, web: solWeb(q => /pricing/.test(q) ? [SOL_PRICES, FORGEEKS] : []) });
-    p = packetFor('openai', 'gpt-6.2-sol')!;
+    p = packetFor('openai', 'gpt-9.9-sol-fixture')!;
     assert.equal(p.facts['pricing.output'].candidate?.stated, '$10.00'); assert.equal(p.facts['pricing.output'].candidate?.sourceUrl, SOL_PRICES.url);
     assert.ok(ask.asked.filter(q => fieldOf(q) === 'pricing.tools').every(q => !q.prompt.includes('computingforgeeks.com')), 'the provider\'s table wins');
     const d2 = solDetected(); await freshStore();
     const run2 = await preparePacketFor(d2, { ask: ask.ask, web: solWeb(q => /pricing/.test(q) ? [FORGEEKS] : []) });
-    p = packetFor('openai', 'gpt-6.2-sol')!;
+    p = packetFor('openai', 'gpt-9.9-sol-fixture')!;
     assert.equal(p.facts['pricing.tools'].candidate, undefined, 'a price on computingforgeeks.com is not kept'); assert.equal(p.facts['pricing.tools'].status, 'unknown');
     assert.equal(run2.result!.dropped['not-provider-page'], 1);
     assert.deepEqual(unconfirmedPrices(p), [], 'nothing waits for Ty');
@@ -415,7 +415,7 @@ try {
     updatePacketFact(p.id, 'pricing.input', { value: null, status: 'unknown', by: 'tia', candidate: { stated: '$2•$10', amount: 2, sourceUrl: SOL_PRICES.url, sourceTitle: 'API pricing', fetchedAt: NOW } });
     updatePacketFact(p.id, 'pricing.tools', { value: null, status: 'unknown', by: 'tia', candidate: { stated: '$0.0136', amount: 0.0136, sourceUrl: FORGEEKS.url, sourceTitle: FORGEEKS.title, fetchedAt: NOW } });
     updatePacketFact(p.id, 'pricing.output', { value: null, status: 'unknown', by: 'tia', candidate: { stated: '$10.00', amount: 10, sourceUrl: SOL_PRICES.url, sourceTitle: 'API pricing', fetchedAt: NOW } });
-    p = packetFor('openai', 'gpt-6.2-sol')!;
+    p = packetFor('openai', 'gpt-9.9-sol-fixture')!;
     assert.deepEqual(unconfirmedPrices(p), ['pricing.output'], 'only the one price from the provider\'s page waits for Ty ("not confirmed yet")');
     assert.deepEqual(confirmPacketPrices(p.id, ['pricing.input', 'pricing.tools', 'pricing.output'], NOW), ['pricing.output']);
   });
@@ -426,13 +426,13 @@ try {
     try {
       const d = solDetected(); await freshStore();
       const at = Date.parse('2026-11-23T01:46:00Z');
-      const limits = { ...page('https://developers.openai.com/api/docs/models/gpt-6.2-sol', 'GPT-6.2 Sol | OpenAI API', 'GPT-6.2 Sol: context window 400,000 tokens.'), fetchedAt: at };
+      const limits = { ...page('https://developers.openai.com/api/docs/models/gpt-9.9-sol-fixture', 'GPT-9.9 Sol Fixture | OpenAI API', 'GPT-9.9 Sol Fixture: context window 400,000 tokens.'), fetchedAt: at };
       const ask = fakeAsk(q => fieldOf(q) === 'limits.context' ? { value: '400,000 tokens', source: 'W1' } : { value: '', source: 'not_found' });
       await preparePacketFor(d, { ask: ask.ask, web: solWeb(q => /context window/.test(q) ? [limits] : []) });
       const ctx = factsChecklist(sol).find(f => f.id === 'context')!;
       assert.ok(ctx.detail!.includes('read Nov 22, 2026') && !ctx.detail!.includes('2026-11-23'), ctx.detail);
       assert.equal(localDay(at), 'Nov 22, 2026', 'the card\'s fact list uses the same formatter (NewModelsSpace readOn = localDay)');
-      assert.ok(packetFor('openai', 'gpt-6.2-sol')!.facts['limits.context'].source!.includes('read Nov 22, 2026'), 'and the record TIA wrote');
+      assert.ok(packetFor('openai', 'gpt-9.9-sol-fixture')!.facts['limits.context'].source!.includes('read Nov 22, 2026'), 'and the record TIA wrote');
     } finally { if (was === undefined) delete process.env.TZ; else process.env.TZ = was; }
   });
 
@@ -441,10 +441,10 @@ try {
     const c = DECLARED_CAPABILITIES.find(x => x.id === 'prepare.model-packet')!;
     assert.ok(c); assert.equal(c.effect, 'read'); assert.equal(c.modelCallable, true); assert.equal(c.cost.basis, 'free'); assert.deepEqual(c.consentFrom, { kind: 'ledger', id: 'browser-read' });
     assert.ok(c.description.length <= 200);
-    const list = [{ provider: 'openai', model: 'gpt-6.2-astra', firstSeenAt: 1 }, { provider: 'openai', model: 'gpt-6.2-sol', firstSeenAt: 1 }, { provider: 'gemini', model: 'gemini-4-neon', firstSeenAt: 1, facts: { displayName: 'Gemini 4 Neon', observedAvailability: 'listed' as const, fetchedAt: 1 } }] as never[];
-    assert.equal(('model' in resolveDetectedModel('GPT 6.2 Astra', list)) && (resolveDetectedModel('GPT 6.2 Astra', list) as { model: { model: string } }).model.model, 'gpt-6.2-astra');
+    const list = [{ provider: 'openai', model: 'gpt-9.9-astra-fixture', firstSeenAt: 1 }, { provider: 'openai', model: 'gpt-9.9-sol-fixture', firstSeenAt: 1 }, { provider: 'gemini', model: 'gemini-4-neon', firstSeenAt: 1, facts: { displayName: 'Gemini 4 Neon', observedAvailability: 'listed' as const, fetchedAt: 1 } }] as never[];
+    assert.equal(('model' in resolveDetectedModel('GPT 9.9 Astra Fixture', list)) && (resolveDetectedModel('GPT 9.9 Astra Fixture', list) as { model: { model: string } }).model.model, 'gpt-9.9-astra-fixture');
     assert.equal((resolveDetectedModel('Gemini 4 Neon', list) as { model: { model: string } }).model.model, 'gemini-4-neon', 'by display name');
-    assert.deepEqual((resolveDetectedModel('gpt 6.2', list) as { choices: string[] }).choices, ['gpt-6.2-astra', 'gpt-6.2-sol'], 'two match: it asks which');
+    assert.deepEqual((resolveDetectedModel('gpt 9.9', list) as { choices: string[] }).choices, ['gpt-9.9-astra-fixture', 'gpt-9.9-sol-fixture'], 'two match: it asks which');
   });
 
   provesStatic({ claim: 'v688.gate_a.analyst', id: 'v688.a.no_paid_or_cloud_path_from_analyst', sourceRef: 'src/utils/tai/analyst/** imports' }, () => {
