@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MiniConversation, MiniPreview, useFreshPreview, PREVIEW_FADE_MS } from '../../src/components/tai/TaiMiniConversation';
-import { setIdeaNode, ideaNodeState, publishIdeaNode, ideaNodeAt, miniConversationOpen, setMiniConversationOpen, __resetDeliveryBusForTests } from '../../src/components/tai/deliveryBus';
+import { setOpenNode, openNodeState, publishOpenNode, openNodeAt, clearOpenNode, miniConversationOpen, setMiniConversationOpen, __resetDeliveryBusForTests } from '../../src/components/tai/deliveryBus';
 import { modelCardFor, MODEL_CARDS } from '../../src/utils/tai/modelConfig';
 import type { TaiSessionV1 } from '../../src/utils/tai/sessionProtocol';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -65,19 +65,21 @@ await provesAsync({ ...C, id: 'v6882.u4.mini_conversation_shows_lines_and_action
   await act(async () => root.unmount()); host.remove(); __resetDeliveryBusForTests();
 });
 
+// Rewritten (rule 19, v6.8.8.6 Gate V): the single ideas API (setIdeaNode ...) is replaced by per-kind setOpenNode ... ; the id keeps its claim for the ideas kind.
 proves({ claim: 'v6882.gate_e' as never, evidence: ['production-behavior'], id: 'v6882.u3.idea_node_rev_changes_with_the_items_and_the_place_goes_stale', sourceRef: 'components/tai/deliveryBus.ts' }, () => {
   __resetDeliveryBusForTests();
-  setIdeaNode(1, 'f-1'); const r1 = ideaNodeState().rev; assert.ok(r1 > 0, 'something open pulses');
-  setIdeaNode(1, 'f-1'); assert.equal(ideaNodeState().rev, r1, 'the same key: no new pulse');
-  setIdeaNode(1, 'f-2'); const r2 = ideaNodeState().rev; assert.ok(r2 > r1, 'a different item with the same count is a change');
-  setIdeaNode(2, 'f-2,f-3'); assert.ok(ideaNodeState().rev > r2);
-  assert.equal(ideaNodeAt(), null, 'nothing published yet');
+  setOpenNode('ideas', 1, 'f-1'); const r1 = openNodeState('ideas').rev; assert.ok(r1 > 0, 'something open pulses');
+  setOpenNode('ideas', 1, 'f-1'); assert.equal(openNodeState('ideas').rev, r1, 'the same key: no new pulse');
+  setOpenNode('ideas', 1, 'f-2'); const r2 = openNodeState('ideas').rev; assert.ok(r2 > r1, 'a different item with the same count is a change');
+  setOpenNode('ideas', 2, 'f-2,f-3'); assert.ok(openNodeState('ideas').rev > r2);
+  assert.equal(openNodeAt('ideas'), null, 'nothing published yet');
   const realNow = Date.now; let t = 1_000_000; Date.now = () => t;
   try {
-    publishIdeaNode(320, 210, 0.7);
-    assert.deepEqual({ x: ideaNodeAt()!.x, y: ideaNodeAt()!.y, front: ideaNodeAt()!.front }, { x: 320, y: 210, front: 0.7 });
-    t += 499; assert.ok(ideaNodeAt(), 'fresh within 500 ms');
-    t += 2; assert.equal(ideaNodeAt(), null, 'stale after 500 ms, so the label falls back to the ring');
+    publishOpenNode('ideas', 320, 210, 0.7);
+    assert.deepEqual(openNodeAt('ideas'), { x: 320, y: 210, front: 0.7 });
+    t += 499; assert.ok(openNodeAt('ideas'), 'fresh within 500 ms');
+    t += 2; assert.equal(openNodeAt('ideas'), null, 'stale after 500 ms, so the label falls back to the ring');
+    publishOpenNode('ideas', 1, 2, 1); assert.ok(openNodeAt('ideas')); clearOpenNode('ideas'); assert.equal(openNodeAt('ideas'), null, 'cleared');
   } finally { Date.now = realNow; }
   __resetDeliveryBusForTests();
 });
@@ -91,10 +93,10 @@ proves({ claim: 'v6882.gate_e' as never, evidence: ['production-behavior'], id: 
   for (const c of MODEL_CARDS.filter(c => c.id !== 'qwen-apple')) { assert.equal(modelCardFor(c, 'pcc'), c); assert.equal(modelCardFor(c, 'qwen'), c); }
 });
 
-proves({ claim: 'v6882.gate_e' as never, evidence: ['source-static'], id: 'v6882.u2.pill_preview_drawer_use_theme_tokens', sourceRef: 'src/styles/78-ui-blocks.css .tai-open-pill/.tai-mini-preview/.tai-drawer' }, () => {
+proves({ claim: 'v6882.gate_e' as never, evidence: ['source-static'], id: 'v6882.u2.pill_preview_drawer_use_theme_tokens', sourceRef: 'src/styles/78-ui-blocks.css .tai-open-node/.tai-mini-preview/.tai-drawer' }, () => {
   const css = readFileSync('src/styles/78-ui-blocks.css', 'utf8');
-  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m => /\.tai-(open-pill|mini-preview|drawer)\b/.test(m[1]));
-  assert.ok(rules.length >= 3, 'the pill, preview and drawer rules are found');
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m => /\.tai-(open-node|mini-preview|drawer)\b/.test(m[1]));
+  assert.ok(rules.length >= 3, 'the open-node (v6.8.8.6: was the pill), preview and drawer rules are found');
   for (const m of rules) { assert.doesNotMatch(m[0], /--surface-2|--text-1/, `${m[1].trim()} uses theme tokens`); }
 });
 

@@ -28,7 +28,7 @@ import { nativeConsent, webSearch, webFetch, webFetchMany, type WebDoc, type Web
 import { effectiveRestrictions } from '../sourcePolicy';
 import { activityAppend, activityEvent, type ActivityEntryInput } from '../activity/client';
 import { browserStepOutcome } from './browserActivity';
-import { publishExecution } from '../hands/events';
+import { publishExecution, settleExecution } from '../hands/events';
 import { emitBrowserEvent, newBrowserTaskId, onBrowserTaskStop } from './browserTask';
 import { BROWSER_CONSENT_OFF } from './browserIntent';
 import { rankHybrid, words as rankWords, minSimilarityFor, type RankChunk } from '../../knowing/hybridRank';
@@ -230,7 +230,7 @@ async function lookUpTask(responder: TaiResponder, question: string, query: stri
   // v6.8.8.2 F5: past LOOKUP_BRIDGE_MS with no words of hers yet, Apple writes one line saying what she is checking.
   const bridge = opts.quiet ? null : startLookupBridge(context, question);
   try { return await lookUpTaskInner(responder, question, query, bridge ? { ...context, onText: context.onText ? (d: string) => { if (d) bridge.settle(); context.onText?.(d); } : undefined } : context, opts, taskId, stopped, t0, () => bridge?.settle() ?? ''); }
-  finally { bridge?.settle(); }
+  finally { bridge?.settle(); settleExecution(taskId, LOOKUP_STOPPED); }   // v6.8.8.6 V1: a halt or an error is not left working
 }
 async function lookUpTaskInner(responder: TaiResponder, question: string, query: string, context: Turn, opts: { quiet?: boolean }, taskId: string, stopped: AbortSignal, t0: number, bridgeSaid: () => string): Promise<LookupResult> {
   const halt = (stage: string): LookupResult => ({ answered: true, text: LOOKUP_STOPPED, reason: `Stop: the owner stopped the lookup during ${stage}; nothing more was searched, read or answered.`, outcome: 'stopped' });

@@ -12,6 +12,7 @@
  */
 import { speechText } from '../speakable';
 import { dispatchCapability } from '../capabilities/dispatch';
+import { beginWork, endWork } from '../hands/events';
 import { notesSaveRequest } from '../senses/notes';
 import { confirmsRun, declinesRun } from '../shortcutIntents';
 import { useSyncExternalStore } from 'react';
@@ -69,7 +70,16 @@ let onMinutes: ((m: MeetingMinutes, s: ScribeState) => Promise<void> | void) | n
 let standaloneBridge: () => SpeechBridge = () => launcherSpeechBridge();
 let clock: () => number = () => Date.now();
 
-function set(patch: Partial<ScribeState>) { state = { ...state, ...patch }; for (const f of [...listeners]) { try { f(); } catch { /* keep going */ } } }
+/* v6.8.8.6 Gate V (V1): taking minutes is a job she is doing, from the start to the minutes written. While she listens
+   the stage keeps its own scribing look (TaiCompanion's `scribing`); writing them shows working. */
+const MINUTES_WORK = 'minutes';
+const MINUTES_CAPTION: Partial<Record<ScribePhase, string>> = { starting: 'Taking minutes', scribing: 'Taking minutes', stopping: 'Taking minutes', writing: 'Writing the minutes' };
+function set(patch: Partial<ScribeState>) {
+  state = { ...state, ...patch };
+  const caption = MINUTES_CAPTION[state.phase];
+  if (caption) beginWork(MINUTES_WORK, caption); else endWork(MINUTES_WORK);
+  for (const f of [...listeners]) { try { f(); } catch { /* keep going */ } }
+}
 export const scribeState = () => state;
 export const subscribeScribe = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 export const useScribeState = () => useSyncExternalStore(subscribeScribe, scribeState, scribeState);
@@ -88,6 +98,7 @@ export function configureScribe(opts: { brains?: (o: { cloud: boolean }) => Minu
 export function resetScribeForTests() {
   run?.cancel(); run = null; segs = []; pendingWrites = []; writing = Promise.resolve();
   transport?.close?.(); transport = null; attached = null; state = IDLE; typedCancelUntil = 0; discardAtEnd = false; finishing = null; onMinutes = null; minutesBrains = () => ({}); cloudAvailable = () => false; standaloneBridge = () => launcherSpeechBridge(); clock = () => Date.now();
+  endWork(MINUTES_WORK);
   for (const f of [...listeners]) f();
 }
 

@@ -229,6 +229,10 @@ export interface TaiCompanionProps {
   /** v6.8.8 A2-5 — the host's own message when a start it made could not start, or the microphone could not be turned on
    *  in a typed session (cleared at the next start). Shown as Mini TIA's one line by the mic control. */
   micStartError?: string;
+  /** v6.8.8.6 Gate V (V1) — a long job she is doing outside a turn (hands/events.ts currentWork: gathering a model's facts,
+   *  writing minutes, a Hub job she started, the sleep pass, a read, "save this", a web lookup). While it runs and she is
+   *  otherwise at rest, the stage and Mini TIA show the look of a turn's "doing" (processing). Presentation only. */
+  working?: { id: string; caption: string } | null;
 }
 
 /** v6.8.8 A2-5 — Mini TIA's line by the mic control: the host's start error, else why the last voice session ended with an
@@ -240,7 +244,7 @@ export function micStartLine(s: TaiConversationProps['session'] | undefined, hos
   return !one ? null : one.length > MIC_START_LINE_MAX ? `${one.slice(0, MIC_START_LINE_MAX - 1).trimEnd()}…` : one;
 }
 
-export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, liveView, active, stageVisible = true, stageHost, selected, onOpenCompanion, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, workingMode, setup, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey, micStartError }: TaiCompanionProps) {
+export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, liveView, active, stageVisible = true, stageHost, selected, onOpenCompanion, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, workingMode, setup, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey, micStartError, working: work = null }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   const [mode, setModeState] = useState<TaiMode>(session.mode);
   const look = useSyncExternalStore(subscribeLook, getLook, getLook);
@@ -540,7 +544,10 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
   const sessionRuntime=withScribing(taiRuntimeVisual(conversation?.session),scribingNow);
   const working = hands && ['preparing', 'observing', 'planning', 'acting', 'verifying'].includes(hands.state);
   const attention = hands && ['awaiting owner approval', 'owner takeover', 'paused/stopped', 'uncertain', 'failed', 'unavailable'].includes(hands.state);
-  const runtime = hands && !sessionRuntime.speaking && !scribingNow ? { ...sessionRuntime, state: working ? 'processing' as const : attention ? 'interrupted' as const : sessionRuntime.state } : sessionRuntime;
+  const handsRuntime = hands && !sessionRuntime.speaking && !scribingNow ? { ...sessionRuntime, state: working ? 'processing' as const : attention ? 'interrupted' as const : sessionRuntime.state } : sessionRuntime;
+  /* v6.8.8.6 V1: a job she is doing shows as a turn's "doing" while she is otherwise at rest. Listening, speaking, a turn of
+     her own, scribing and a simulation keep their own look; it ends when the job does (done or stopped). */
+  const runtime = work && handsRuntime.state === 'rest' && !handsRuntime.micOn ? { ...handsRuntime, state: 'processing' as const } : handsRuntime;
   /* v6.8.8 U1 (item 1) — the status spot says what TIA is really doing. It showed the Hands simulation's line whenever the
      host had one, and the host keeps a finished one (pilot.ts handsPresence: any started task; nativeExecution keeps its
      last view), so Mini TAI said "Simulation · completed" with "Stop simulation" while she was doing real work. Now the
@@ -555,10 +562,10 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
   const ambientMic: 'hot' | 'armed' | null = ambient?.armed && !ambient?.engaged ? (runtime.micOn && ['listening', 'rest', 'transcribing'].includes(runtime.state) ? 'hot' : 'armed') : null;
   const stageConversation = useMemo(() => conversation && { ...conversation, ambientMic }, [conversation, ambientMic]);
   useEffect(()=>{
-    sceneRef.current?.setRuntime(ambientMic==='hot'?{...runtime,micOn:false,state:'rest'}:runtime);
+    sceneRef.current?.setRuntime(ambientMic==='hot'?{...runtime,micOn:false,state:work?'processing':'rest'}:runtime);
     host.dataset.taiRuntime=runtime.state;host.dataset.taiMic=runtime.micOn?'on':'off';
     host.dataset.taiAmbient=ambientMic==='hot'?'hot':ambient?.armed?'on':'off';
-  },[conversation?.session,stats,host,ambient?.armed,ambientMic,scribingNow,hands]);
+  },[conversation?.session,stats,host,ambient?.armed,ambientMic,scribingNow,hands,work]);
   useEffect(() => { sceneRef.current?.setActive(running); }, [running, stats]);
   // v6.8.3.5 — event horizon V4: publishes TAI's existing facts; owns no authority.
   const horizonFault = useTaiHorizon({ active, selected, running, visualReady: canWebgl && !failed && firstFrame, host, mode, runtime, reduced, settings: hz, sceneRef, frameRef, dockRef, dockEl, session: conversation?.session, ambient: !!ambient?.armed && !ambient?.engaged });

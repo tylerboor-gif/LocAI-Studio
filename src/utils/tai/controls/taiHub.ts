@@ -43,6 +43,7 @@ import { HUB_CAPABILITY_ID } from '../capabilities/declared';
 import { setCapabilityHubProbe } from '../capabilities/resolve';
 import type { HubFact } from './seam';
 import { limitRefusal, loadHubLimits, taiSpendToday, usd, WHERE_LIMITS } from './limits';
+import { beginWork, endWork } from '../hands/events';
 
 export const HUB_OFF = 'The Hub is switched off in What TIA can do.';
 export const HUB_NOT_LOADED = 'The Hub isn’t loaded in this window yet, so I can’t reach it. Open the Hub once, then ask again.';
@@ -71,6 +72,32 @@ export function setTaiHubHost(h: TaiHubHost | null): () => void {
   return () => { if (host === mine) { host = null; for (const f of [...hostListeners]) f(); } };
 }
 export const taiHubHost = (): TaiHubHost | null => host;
+
+/* v6.8.8.6 Gate V (V1): a Hub job she started shows as her working while it plans or works (the Hub's own phase, read
+   through taiHubView). Watched while the app runs (TaiAppHost); each change of the Hub's jobs is read again. */
+const HUB_WORKING: ReadonlySet<TaiHubPhase> = new Set<TaiHubPhase>(['planning', 'working']);
+export function hubWorkLines(jobs: readonly HubJob[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const j of jobs) {
+    if (!j.tai || j.archivedAt) continue;
+    const phase = taiHubView(j).phase;
+    if (HUB_WORKING.has(phase)) out.set(`hub:${j.id}`, `${j.name} · ${phase === 'planning' ? 'planning' : 'working'} in the Hub`);
+  }
+  return out;
+}
+export function watchHubWork(): () => void {
+  let shown = new Set<string>(), unsubJobs: (() => void) | null = null;
+  const sync = () => {
+    const lines = host ? hubWorkLines(host.jobs()) : new Map<string, string>();
+    for (const id of shown) if (!lines.has(id)) endWork(id);
+    for (const [id, line] of lines) beginWork(id, line);
+    shown = new Set(lines.keys());
+  };
+  const attach = () => { unsubJobs?.(); unsubJobs = host?.subscribe?.(sync) ?? null; sync(); };
+  attach();
+  const unsubHost = subscribeTaiHubHost(attach);
+  return () => { unsubHost(); unsubJobs?.(); unsubJobs = null; for (const id of shown) endWork(id); shown.clear(); };
+}
 export const subscribeTaiHubHost = (f: () => void) => { hostListeners.add(f); return () => { hostListeners.delete(f); }; };
 setCapabilityHubProbe(() => !!host);
 

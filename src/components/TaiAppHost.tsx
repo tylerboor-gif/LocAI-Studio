@@ -138,7 +138,8 @@ import { TaiWorkingMode } from './TaiWorkingMode';
 import { TaiSetupCard } from './TaiSetupCard';
 import { CARD_ACCENT } from '../utils/tai/brainAccent';
 import { dockSummary, takeDockPlacements } from './tai/dockStats';
-import { emitHandsEvent, currentExecution, subscribeExecution } from '../utils/tai/hands/events';
+import { emitHandsEvent, currentExecution, currentWork, subscribeExecution } from '../utils/tai/hands/events';
+import { watchSleepWork } from '../utils/tai/sleep/sleepWork';
 /** v6.8.8 D2: how often Mini TAI's placement counts are written (a row only when there were placements). */
 export const DOCK_ROW_MS = 5000;
 import { ScribeStrip, ScribeStatusRow, MinutesCards, MinutesViewer, TaiMinutesSettings } from './TaiMinutes';
@@ -212,6 +213,9 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   // v6.8.8.4 A5: the browser task's step for Mini's glass pill (read here: TaiCompanion stays inside its containment).
   const execution = useSyncExternalStore(subscribeExecution, currentExecution, currentExecution);
   const browserStep = actionLine({ execution });
+  // v6.8.8.6 Gate V (V1): what she is working on now (one state for every long job), for the stage and Mini TIA's look.
+  const work = useSyncExternalStore(subscribeExecution, currentWork, currentWork);
+  useEffect(() => watchSleepWork(), []);   // the sleep pass (and practice in it) while this page is open
   const facts = embedded?.facts ?? published;
   const labActive = facts.active;
 
@@ -730,6 +734,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       <TaiLookConsent />
       <TaiCompanion
         micStartError={error || undefined}
+        working={work}
         onOpenCompanion={() => requestTestLabView('tai-companion')}
         dockBadge={<TaiJobsBadge />}
         doing={<TaiDoingLine />}

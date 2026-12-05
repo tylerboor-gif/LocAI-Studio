@@ -7,6 +7,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { Button, ButtonRow, DetailPill, Surface, SurfaceHead } from './ui';
 import { canRerun, dismissJob, loadOpenJobs, rerunJob, taiJobs, unseenJobs } from '../utils/tai/jobs/client';
 import type { Job, JobQueue, JobState } from '../utils/tai/jobs/queue';
+import { currentWork, subscribeExecution } from '../utils/tai/hands/events';
 import { hubRowActions } from '../utils/tai/controls/seam';   // v6.8.7.5 Gate 8: a Hub job TIA started is also a row here
 
 export const JOB_STATE_WORD: Readonly<Record<JobState, string>> = { queued: 'Waiting', running: 'Working', 'waiting-on-you': 'Waiting on you', done: 'Done', failed: 'Didn’t finish', cancelled: 'Cancelled' };
@@ -89,9 +90,12 @@ export function doingNow(jobs: readonly Job[]): { job: Job; kind: DoingKind; lin
   const more = open.length - 1;
   return { job, kind: job.hub ? 'hub' : job.inTurn ? 'lookup' : 'job', line: `${job.title} · ${state}${more ? ` · ${more} more` : ''}`, more };
 }
-/** Mini TAI's one line for what TIA is doing (nothing when nothing is open). */
+/** Mini TAI's one line for what TIA is doing (nothing when nothing is open). v6.8.8.6 V1: with nothing open on her job
+ *  board, what she is working on (hands/events.ts currentWork: gathering a model's facts, writing minutes, a read…). */
 export function TaiDoingLine({ queue = taiJobs }: { queue?: JobQueue }) {
   const d = doingNow(useJobs(queue));
+  const work = useSyncExternalStore(subscribeExecution, currentWork, currentWork);
+  if (!d && work?.caption) return <span className="ui-note tai-doing" role="status" data-tai-doing="work" data-tai-doing-work={work.id} title={work.caption}>{work.caption}</span>;
   if (!d) return null;
   return <span className="ui-note tai-doing" role="status" data-tai-doing={d.kind} data-tai-doing-job={d.job.id} data-state={d.job.state} title={d.line}>{d.line}</span>;
 }

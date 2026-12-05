@@ -13,7 +13,8 @@
 // in the exchange directory and output classification as the Swift runner.
 //
 // --behave (tests only): no-camera · calendar-denied · screen-denied · blank-look ·
-//   shortcuts-no-folder · shortcuts-cli-missing · cloud-slow · cloud-fail · cloud-empty · cloud-hang · cloud-rtf · shortcuts-hb-fast
+//   shortcuts-no-folder · shortcuts-cli-missing · cloud-slow · cloud-fail · cloud-empty · cloud-hang · cloud-rtf · shortcuts-hb-fast ·
+//   notify-denied · notify-post-fails
 import { readFileSync, rmSync, readdirSync, statSync, writeFileSync, existsSync, renameSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { dirname, join, resolve, basename } from 'node:path';
@@ -714,7 +715,26 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     shutdown() {},
   };
 
-  return { imageSource, vision, language, calendar, spotlight, shortcuts: createShortcutsTwin({ behave, exchangeDir }), reminders, mail, volume, handPose, objectLift, contacts, privateCloud };
+  // v6.8.8.6 Gate V (V3) — twin of NotifyModule.swift (PROBE ONLY, notify-0). behave: notify-denied (Ty said Don't
+  // Allow, or it is off in System Settings), notify-post-fails (macOS refused the request). Otherwise: asked once, allowed,
+  // posted. Nothing is shown on Linux; the probe asks Ty whether a banner appeared.
+  let notifyPermission = behave.has('notify-denied') ? 'denied' : 'not-determined';
+  const notify = {
+    manifest: () => ({ id: 'notify', version: '1', operations: ['status', 'post'], readiness: 'ready', readinessReason: '', permission: {}, osGating: { minimum: '26.0' }, writes: 'none', probeOnly: true, fixture: true }),
+    invoke(call) {
+      if (call.op === 'status') return call.finish({ permission: notifyPermission, fixture: true });
+      if (call.op !== 'post') return call.fail('unsupported', `notify has no operation ${call.op}.`, 'invalid');
+      const before = notifyPermission;
+      if (before === 'not-determined') notifyPermission = 'granted';
+      const granted = notifyPermission === 'granted';
+      if (!granted) return call.finish({ before, granted: false, after: notifyPermission, posted: false, askError: 1, fixture: true });
+      if (behave.has('notify-post-fails')) return call.finish({ before, granted, after: notifyPermission, posted: false, postError: 1, fixture: true });
+      return call.finish({ before, granted, after: notifyPermission, posted: true, fixture: true });
+    },
+    shutdown() {},
+  };
+
+  return { imageSource, vision, language, calendar, spotlight, shortcuts: createShortcutsTwin({ behave, exchangeDir }), reminders, mail, volume, handPose, objectLift, contacts, privateCloud, notify };
 }
 
 /** v6.8.7.3 D7 — a small synthetic cut-out for the objectLift twin: an ellipse on a transparent ground, its colour set

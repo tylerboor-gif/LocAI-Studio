@@ -18,6 +18,11 @@
 //   what is open changes; the label sits on that neuron. U4 the bubble opens Mini TIA's conversation, which grows out of
 //   her composer (MiniConversation, rendered inside it); the pill's popover holds only what is waiting. The two are
 //   independent: closing one never closes the other.
+// v6.8.8.6 Gate V (V2, Ty 12-02 and 12-05): ideas and changes on two neurons. Ideas keep the warm neuron; changes (the sleep
+//   pass's changes and finished jobs) get their own, #7fe3ff, placed at random once per page load and never near the
+//   first (taiScene.ts). Each has its own label, count and pulse, and clicking one opens the drawer on its list. Mini TIA
+//   draws the same two neurons in her orb (Ty chose A, docs/reference/tia-design/mini-nodes.dc.html): no label until
+//   hover, focus or click, a 32 px hit area that follows the neuron, dimmed when it is behind the orb. E1's pill is gone.
 // Nothing here starts work on its own: Do it runs actOnProposal() (recorded in TIA Activity), Undo runs the sleep pass's
 // undo, Later snoozes until the next conversation, Dismiss runs dismissFinding() (it is not proposed again).
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -32,17 +37,20 @@ import { sleepChanges, sleepSeen, sleepUndo, type SleepChange } from '../utils/t
 import { taiJobs, unseenJobs } from '../utils/tai/jobs/client';
 import { STATE_WORD } from './BrowserLiveView';
 import { transcriptLines, type TaiSessionV1 } from '../utils/tai/sessionProtocol';
-import { ideaNodeAt, setIdeaNode } from './tai/deliveryBus';
+import { openNodeAt, setOpenNode, type OpenNodeKind } from './tai/deliveryBus';
 import { setWaitingLabel, registerWaitingOpener } from '../utils/tai/delivery/waiting';
 
 export const RIBBON_FADE_MS = 8000;
-/** E1: the gap between the Mini orb's rim and the pill; the room kept from the screen's edge. */
-export const PILL_GAP = 4, EDGE = 8;
+/** The room kept from the screen's edge. */
+export const EDGE = 8;
 /** E2: the drawer's width and its gap from the orb (or from the pill on the same side). v6.8.8.4 Gate B (5): the transcript
  *  preview is no longer placed here (it is the top of Mini TIA's composer stack, TaiMiniConversation MiniPreview). */
 export const DRAWER_W = 340, DRAWER_GAP = 10;
-/** E3: where the node sits inside the ring (a share of its radius, and its angle: upper right). */
-export const NODE_AT = { r: 0.58, deg: -38 } as const;
+/** E3: where a node sits inside the ring when the network has not drawn it (no WebGL, or before its first frame): a share
+ *  of the ring's radius and an angle (ideas upper right, changes lower left). */
+export const NODE_AT: Readonly<Record<OpenNodeKind, { r: number; deg: number }>> = { ideas: { r: 0.58, deg: -38 }, changes: { r: 0.58, deg: 142 } };
+/** V2: the same for Mini TIA's orb: on its rim at 2 and 4 o'clock (the mock-up's B), only while her network draws nothing. */
+export const MINI_NODE_AT: Readonly<Record<OpenNodeKind, { r: number; deg: number }>> = { ideas: { r: 0.5, deg: -30 }, changes: { r: 0.5, deg: 30 } };
 const SLEEP_POLL_MS = 60_000;
 /** TIA appearing reads nothing from the launcher (v6.8.5.3 round 2): the first read of the sleep pass's changes waits as
  *  long as the standing layer's first read (standing/live.ts STANDING_START_DELAY_MS). */
@@ -50,12 +58,13 @@ export const FIRST_READ_DELAY_MS = 30_000;
 const ring = `rgb(${TAI_BASE_COLOR.map(c => Math.round(c * 255)).join(' ')})`;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** The pill's words. Pure. `overnight`: every change was made between 01:00 and 06:00. */
-export function pillLabel({ changes, ideas, jobs, overnight }: { changes: number; ideas: number; jobs: number; overnight: boolean }): string | null {
+/** What is waiting, in words: the whole line (said when Ty asks), or one node's. Pure. `overnight`: every change was made
+ *  between 01:00 and 06:00. */
+export function pillLabel({ changes, ideas, jobs, overnight }: { changes: number; ideas: number; jobs: number; overnight: boolean }, only?: OpenNodeKind): string | null {
   const parts = [
-    changes ? `${plural(changes, 'change', 'changes')} ${overnight ? 'overnight' : 'while you were away'}` : null,
-    ideas ? plural(ideas, 'idea', 'ideas') : null,
-    jobs ? `${plural(jobs, 'job', 'jobs')} finished` : null,
+    only !== 'ideas' && changes ? `${plural(changes, 'change', 'changes')} ${overnight ? 'overnight' : 'while you were away'}` : null,
+    only !== 'changes' && ideas ? plural(ideas, 'idea', 'ideas') : null,
+    only !== 'ideas' && jobs ? `${plural(jobs, 'job', 'jobs')} finished` : null,
   ].filter(Boolean);
   return parts.length ? parts.join(' · ') : null;
 }
@@ -113,21 +122,22 @@ function useSleepChanges(firstReadMs: number): [SleepChange[], () => void] {
 }
 
 export interface Box { left: number; top: number; right: number; bottom: number; width: number; height: number }
-/** E1–E2: Mini TIA's pill at 3 o'clock on the rim (9 o'clock when the right has no room) and the drawer on the open side,
- *  beyond the pill when they share a side. Pure. */
-export function miniPlacement(orb: Box, o: { pillW: number; drawerW?: number; vw: number }): { pill: { x: number; y: number; side: 'right' | 'left' }; drawer: { x: number; y: number; side: 'right' | 'left' } } {
-  const bw = o.drawerW ?? DRAWER_W, cy = orb.top + orb.height / 2;
-  const pillSide: 'right' | 'left' = orb.right + PILL_GAP + o.pillW <= o.vw - EDGE ? 'right' : 'left';
-  const pill = { x: pillSide === 'right' ? orb.right + PILL_GAP : orb.left - PILL_GAP - o.pillW, y: cy, side: pillSide };
+/** E2: Mini TIA's drawer, beside her orb on the side with more room. Pure. */
+export function miniDrawer(orb: Box, o: { drawerW?: number; vw: number }): { x: number; y: number; side: 'right' | 'left' } {
+  const bw = o.drawerW ?? DRAWER_W;
   const side: 'right' | 'left' = o.vw - orb.right >= orb.left ? 'right' : 'left';
-  const past = o.pillW > 0 && pillSide === side ? o.pillW + PILL_GAP : 0;
-  const x = side === 'right' ? Math.min(orb.right + DRAWER_GAP + past, o.vw - EDGE - bw) : Math.max(EDGE, orb.left - DRAWER_GAP - past - bw);
-  return { pill, drawer: { x, y: Math.max(EDGE, orb.top + orb.height * 0.12), side } };
+  const x = side === 'right' ? Math.min(orb.right + DRAWER_GAP, o.vw - EDGE - bw) : Math.max(EDGE, orb.left - DRAWER_GAP - bw);
+  return { x, y: Math.max(EDGE, orb.top + orb.height * 0.12), side };
 }
-/** E3: the node's place inside the ring (upper right of its centre). Pure. */
-export function stageNode(ring: { cx: number; cy: number; rh: number }): { x: number; y: number } {
-  const a = NODE_AT.deg * Math.PI / 180;
-  return { x: ring.cx + ring.rh * NODE_AT.r * Math.cos(a), y: ring.cy + ring.rh * NODE_AT.r * Math.sin(a) };
+/** E3: a node's place inside the ring when the network has not drawn it. Pure. */
+export function stageNode(ring: { cx: number; cy: number; rh: number }, kind: OpenNodeKind = 'ideas'): { x: number; y: number } {
+  const at = NODE_AT[kind], a = at.deg * Math.PI / 180;
+  return { x: ring.cx + ring.rh * at.r * Math.cos(a), y: ring.cy + ring.rh * at.r * Math.sin(a) };
+}
+/** V2: a node's place on Mini TIA's orb when her network has not drawn it. Pure. */
+export function miniNode(orb: Box, kind: OpenNodeKind): { x: number; y: number } {
+  const at = MINI_NODE_AT[kind], a = at.deg * Math.PI / 180, cx = orb.left + orb.width / 2, cy = orb.top + orb.height / 2, rh = Math.min(orb.width, orb.height);
+  return { x: cx + rh * at.r * Math.cos(a), y: cy + rh * at.r * Math.sin(a) };
 }
 /** E3: the popover on the right side of the stage, clear of the ring (TIA) and above the composer. Pure. */
 export function stagePopover(ring: { cx: number; cy: number; rh: number }, o: { w: number; vw: number; vh: number; composerTop?: number | null }): { x: number; y: number; maxH: number } {
@@ -165,41 +175,49 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS }: { se
   const sessionId = session.sessionId;
   useEffect(() => { if (sessionId) void reopenSnoozed(Date.now()); }, [sessionId]);
   const ideas = openProposals(findingsNow()).filter(p => Array.isArray(p.evidence));
-  const label = pillLabel({ changes: changes.length, ideas: ideas.length, jobs, overnight: changes.length > 0 && changes.every(c => isOvernight(c.at)) });
-  // U3: the network's ideas neuron follows what is open; a change of items sends signal along its pathways.
-  const openKey = [...changes.map(c => c.id), ...ideas.map(p => p.id), `jobs:${jobs}`].join('|');
-  useEffect(() => { setIdeaNode(label ? changes.length + ideas.length + jobs : 0, openKey); }, [label, openKey, changes.length, ideas.length, jobs]);
+  const counts = { changes: changes.length, ideas: ideas.length, jobs, overnight: changes.length > 0 && changes.every(c => isOvernight(c.at)) };
+  const label = pillLabel(counts);
+  const nodeLabel: Record<OpenNodeKind, string | null> = { ideas: pillLabel(counts, 'ideas'), changes: pillLabel(counts, 'changes') };
+  // U3, V2: each neuron follows its own items; a change of its items sends signal along its pathways.
+  const ideasKey = ideas.map(p => p.id).join('|'), changesKey = [...changes.map(c => c.id), `jobs:${jobs}`].join('|');
+  useEffect(() => { setOpenNode('ideas', ideas.length, ideasKey); }, [ideas.length, ideasKey]);
+  useEffect(() => { setOpenNode('changes', changes.length + jobs, changesKey); }, [changes.length, jobs, changesKey]);
   useEffect(() => { setWaitingLabel(label); }, [label]);   // E2: what she says when Ty asks what is waiting
 
-  const [open, setOpen] = useState(false), [busy, setBusy] = useState<string | null>(null), [said, setSaid] = useState('');
+  // Which list the drawer shows: one node's, or everything (when Ty asks what is waiting).
+  const [open, setOpen] = useState<OpenNodeKind | 'all' | null>(null), [busy, setBusy] = useState<string | null>(null), [said, setSaid] = useState('');
   // E2: the typed decision's "waiting" opens this popover (only when something is open and it can be drawn).
   const labelRef = useRef<string | null>(null); labelRef.current = label;
-  useEffect(() => registerWaitingOpener(() => { if (!labelRef.current) return false; setOpen(true); return true; }), []);
-  const pill = useRef<HTMLButtonElement | null>(null), card = useRef<HTMLDivElement | null>(null);
+  useEffect(() => registerWaitingOpener(() => { if (!labelRef.current) return false; setOpen('all'); return true; }), []);
+  const nodeEls = useRef<Record<OpenNodeKind, HTMLButtonElement | null>>({ ideas: null, changes: null }), card = useRef<HTMLDivElement | null>(null);
+  const opener = useRef<OpenNodeKind | null>(null);
   const [anchor, setAnchor] = useState<Anchor | null>(null);
-  const [pillW, setPillW] = useState(0);
-  // Placed each frame (the orb moves and morphs); state only when it changes by a pixel.
+  // Placed each frame (the orb moves and morphs, the network turns); state only when the anchor changes by a pixel.
   useEffect(() => {
     let raf = 0, last = '';
     const place = () => {
       const a = orbAnchor(); const k = anchorKey(a); if (k !== last) { last = k; setAnchor(a); }
-      // U3: the label sits on the ideas neuron wherever the network has turned it (set directly: no render per frame).
-      const at = a && !a.mini ? ideaNodeAt() : null, el = pill.current;
-      if (at && el?.dataset.taiOpenNode !== undefined) { el.style.left = `${at.x}px`; el.style.top = `${at.y}px`; el.dataset.front = at.front >= 0.45 ? 'true' : 'false'; }
+      // U3, V2: each node sits on its neuron wherever the network has turned it (set directly: no render per frame).
+      for (const kind of ['ideas', 'changes'] as const) {
+        const el = nodeEls.current[kind]; if (!el || !a) continue;
+        const at = openNodeAt(kind) ?? { ...(a.mini ? miniNode(a.orb, kind) : stageNode(a.ring, kind)), front: 1 };
+        el.style.left = `${at.x}px`; el.style.top = `${at.y}px`; el.dataset.front = at.front >= 0.45 ? 'true' : 'false';
+      }
       raf = requestAnimationFrame(place);
     };
     place();
     return () => cancelAnimationFrame(raf);
   }, []);
-  useEffect(() => { const w = pill.current?.offsetWidth ?? 0; if (w !== pillW) setPillW(w); });
   useEffect(() => {
     if (!open) return;
-    // U4: a click in Mini TIA's composer or its conversation never closes the popover (they are independent).
-    const away = (e: PointerEvent) => { const t = e.target as Node; if (!card.current?.contains(t) && !pill.current?.contains(t) && !(t as Element)?.closest?.('[data-tai-whisper]')) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); pill.current?.focus?.(); } };
+    // U4: a click in Mini TIA's composer or its conversation never closes the popover (they are independent). A click on a
+    // node is the node's own (it switches the list or closes it).
+    const away = (e: PointerEvent) => { const t = e.target as Element; if (!card.current?.contains(t) && !t?.closest?.('[data-tai-open-node]') && !t?.closest?.('[data-tai-whisper]')) setOpen(null); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(null); (opener.current ? nodeEls.current[opener.current] : null)?.focus?.(); } };
     document.addEventListener('pointerdown', away, true); document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', esc); };
   }, [open]);
+  const toggle = (kind: OpenNodeKind) => { opener.current = kind; setOpen(o => o === kind ? null : kind); };
 
 
   const act = async (key: string, f: () => Promise<string | void>) => { setBusy(key); setSaid(''); try { const r = await f(); if (r) setSaid(r); } catch (e) { setSaid((e as Error).message); } finally { setBusy(null); } };
@@ -212,28 +230,24 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS }: { se
   if (typeof document === 'undefined' || !anchor) return null;
   const style = { ['--tai-ring' as string]: ring };
   const vw = window.innerWidth, vh = window.innerHeight;
-  const mini = anchor.mini ? miniPlacement(anchor.orb, { pillW, vw }) : null;
-  const node = !anchor.mini ? stageNode(anchor.ring) : null;
   const composerTop = !anchor.mini ? (document.querySelector<HTMLElement>('[data-tai-stage] [data-composer], .tai-stage .tl-composer')?.getBoundingClientRect().top ?? null) : null;
   const pop = !anchor.mini ? stagePopover(anchor.ring, { w: 340, vw, vh, composerTop }) : null;
-  const drawerStyle = mini ? { left: mini.drawer.x, top: mini.drawer.y } : { left: pop!.x, top: pop!.y, ['--tai-drawer-max' as string]: `${pop!.maxH}px` };
+  const drawerStyle = anchor.mini ? (({ x, y }) => ({ left: x, top: y }))(miniDrawer(anchor.orb, { vw })) : { left: pop!.x, top: pop!.y, ['--tai-drawer-max' as string]: `${pop!.maxH}px` };
+  const where = anchor.mini ? 'mini' : 'ring';
+  const showChanges = open === 'all' || open === 'changes', showIdeas = open === 'all' || open === 'ideas';
   return createPortal(<>
-    {label && mini && (
-      <button ref={pill} type="button" className="tai-open-pill" data-tai-open-pill data-anchor="mini" data-side={mini.pill.side} style={{ ...style, left: mini.pill.x, top: mini.pill.y }}
-        aria-expanded={open} aria-label={`${label}. Open what is waiting`} onClick={() => setOpen(o => !o)}>{label}</button>
-    )}
-    {label && node && (
-      <button ref={pill} type="button" className="tai-open-node" data-tai-open-node data-tai-open-pill data-anchor="ring" style={{ ...style, left: node.x, top: node.y }}
-        aria-expanded={open} aria-label={`${label}. Open what is waiting`} onClick={() => setOpen(o => !o)}>
-        <span className="tai-open-node-dot" aria-hidden="true" /><span className="tai-open-node-label">{label}</span>
+    {(['ideas', 'changes'] as const).map(kind => nodeLabel[kind] && (
+      <button key={kind} ref={el => { nodeEls.current[kind] = el; }} type="button" className="tai-open-node" data-tai-open-node={kind} data-anchor={where} style={style}
+        aria-expanded={open === kind} aria-label={`${nodeLabel[kind]}. Open ${kind === 'ideas' ? 'her ideas' : 'what changed'}`} onClick={() => toggle(kind)}>
+        <span className="tai-open-node-hit" aria-hidden="true"><span className="tai-open-node-dot" /></span><span className="tai-open-node-label">{nodeLabel[kind]}</span>
       </button>
-    )}
+    ))}
     {open && (
-      <div ref={card} className="tai-drawer" data-tai-drawer data-anchor={mini ? 'mini' : 'ring'} style={drawerStyle} role="dialog" aria-label="What is waiting">
+      <div ref={card} className="tai-drawer" data-tai-drawer data-tai-drawer-list={open} data-anchor={where} style={drawerStyle} role="dialog" aria-label={open === 'ideas' ? 'Her ideas' : open === 'changes' ? 'What changed' : 'What is waiting'}>
         <Surface level={2}>
           <section aria-label="Open items" data-tai-drawer-items>
-            {!changes.length && !ideas.length && !jobs && <p className="ui-note">Nothing is waiting.</p>}
-            {changes.map(c => { const { pitch, why } = changePitch(c); return (
+            {!(showChanges && (changes.length || jobs)) && !(showIdeas && ideas.length) && <p className="ui-note">Nothing is waiting.</p>}
+            {showChanges && changes.map(c => { const { pitch, why } = changePitch(c); return (
               <article key={c.id} className="tai-drawer-item" data-tai-drawer-change={c.id}>
                 <p className="tai-drawer-pitch">{pitch}</p>
                 <p className="ui-note">Why: {why}</p>
@@ -242,7 +256,7 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS }: { se
                   <Button size="sm" variant="quiet" disabled={busy === c.id} onClick={() => void keep(c)} data-drawer-keep>Keep</Button>
                 </ButtonRow>
               </article>); })}
-            {ideas.map(p => (
+            {showIdeas && ideas.map(p => (
               <article key={p.id} className="tai-drawer-item" data-tai-drawer-idea={p.id}>
                 <p className="tai-drawer-pitch">{p.title}</p>
                 <p className="ui-note">Why: {p.summary} ({plural(p.evidence.length, 'piece', 'pieces')} of evidence)</p>
@@ -253,7 +267,7 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS }: { se
                 </ButtonRow>
               </article>
             ))}
-            {jobs > 0 && <p className="ui-note" data-tai-drawer-jobs>{plural(jobs, 'finished job is', 'finished jobs are')} in TIA Activity.</p>}
+            {showChanges && jobs > 0 && <p className="ui-note" data-tai-drawer-jobs>{plural(jobs, 'finished job is', 'finished jobs are')} in TIA Activity.</p>}
             {said && <p className="ui-note" role="status" data-drawer-said>{said}</p>}
           </section>
         </Surface>

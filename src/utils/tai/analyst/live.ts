@@ -14,7 +14,7 @@ import { newBrowserTaskId } from '../browser/browserTask';
 import { browserStepOutcome } from '../browser/browserActivity';
 import { ANSWER_PASSAGES, ANSWER_PASSAGES_CHARS, rankWebPassages, webPagesOn, webPageActivity } from '../browser/webLookup';
 import { markdownToReaderText } from '../browser/textForm';
-import { publishExecution } from '../hands/events';
+import { beginWork, endWork, publishExecution, settleExecution } from '../hands/events';
 import { PRICE_SOURCES } from '../../pricingProvenance';
 import { heavyIdleAllowed, idleCheck } from '../standing/client';
 import type { BeatReason } from '../standing/heartbeat';
@@ -118,7 +118,7 @@ export function liveWeb(requestedBy: RequestedBy, sites: readonly string[] = [])
         else miss = searchMiss(s as never);
       }
       const unique = [...new Map(results.map(r => [r.url, r])).values()];
-      if (signal?.aborted) return [];
+      if (signal?.aborted) { settleExecution(taskId); return []; }
       if (!unique.length) { publishExecution({ taskId, state: 'stopped', caption: 'No page found.' }); if (miss) throw new Error(miss); return []; }
       /* v6.8.8 close (F6, F8): the provider's own pages win, so its results are read first (the top three are read). */
       const ordered = [...unique.filter(r => onSites(r.url, sites)), ...unique.filter(r => !onSites(r.url, sites))].slice(0, 3);
@@ -169,6 +169,10 @@ export async function preparePacketFor(d: PacketTarget, o: { requestedBy?: Reque
   const cur = packetRunFor(key);
   if (cur?.state === 'running') return cur;
   setRun({ key, state: 'running', step: 'Starting', done: 0, total: 0, at: Date.now() });
+  /* v6.8.8.6 V1 (Ty, 12-05: "Ask TIA to gather the facts" showed nothing of her working): the whole run is working,
+     from Starting to its end however it ends. */
+  const name = d.facts?.displayName || d.model, workId = `packet:${key}`;
+  beginWork(workId, `Gathering the facts on ${name}`);
   try {
     await loadAnalyst();
     const packet = learnAndIntegrate({ provider: d.provider, model: d.model, firstSeenAt: d.firstSeenAt, account: d.account });
@@ -187,7 +191,7 @@ export async function preparePacketFor(d: PacketTarget, o: { requestedBy?: Reque
   } catch (e) {
     const r: PacketRun = { key, state: 'failed', step: 'Didn’t finish', done: 0, total: 0, at: Date.now(), text: `It didn’t finish: ${e instanceof Error ? e.message.slice(0, 160) : 'an error'}.` };
     setRun(r); return r;
-  }
+  } finally { endWork(workId); }
 }
 
 /** Which detected model Ty meant, by name: an exact id or display name first, then one containing his words. */

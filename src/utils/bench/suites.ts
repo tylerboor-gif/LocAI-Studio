@@ -435,6 +435,9 @@ const V688_REGRESSIONS: readonly string[] = [
   /* v6.8.8.6 Gate R (card voice and the settings rail order) */
   'tests/live-session/v6886-gate-r-card-voice-line.ts', // v6.8.8.6 Gate R: cardVoiceLine (src/utils/tai/modelConfig.ts) pure proofs, one voice line per brain card
   'tests/mounted-ui/v6886-gate-r-rail-order.tsx', // v6.8.8.6 Gate R mounted: TIA's settings rail order per brain card (TestLab, TaiCompanion, TaiConversation, TaiModelSettings, TaiAppHost)
+  /* v6.8.8.6 Gate V (one working state, two neurons, the notify probe) */
+  'tests/live-session/v6886-gate-v-working.ts', // v6.8.8.6 Gate V1: currentWork / whileWorking / settleExecution, dispatcher reads, save this, scribe phases, packet runs, Hub work lines, the sleep watcher
+  'tests/mounted-ui/v6886-gate-v-nodes.tsx', // v6.8.8.6 Gate V2 mounted: the changes neuron's place, the per-kind bus, TaiDelivery's two nodes, TaiDoingLine, TaiCompanion's working look
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

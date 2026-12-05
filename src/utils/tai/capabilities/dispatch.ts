@@ -32,6 +32,7 @@ import { policyNeedsAsk, SPEND_REFUSAL, policyEffect, recordsActivity } from './
 import { setConsentChangeListener } from '../nativeClient';
 import { LOOK_SENSE_IDS } from '../remote/remoteContext';
 import { setActionState, type TaiActionState } from './actionState';
+import { whileWorking } from '../hands/events';
 import { resolveOrigin, nonLocalInFlight, originLabel, type TurnOrigin } from '../origin/turnOrigin';
 import { ActionIntentError, DuplicateActionError, beginAction, existingActionSentence, findAction, finishAction, isUncertainError, paramsDigest, type ActionRecord } from './actionRecords';
 
@@ -247,6 +248,13 @@ function refusalFor(c: TaiCapability, req: DispatchRequest, letTaiDecide: boolea
   return null;
 }
 
+/* v6.8.8.6 Gate V (V1): a read of Ty's mail, reminders, contacts or calendar is a job she is doing, so she shows it working
+   (hands/events.ts) for as long as its executor runs, wherever the read was asked from (a reader, a brain's tool call).
+   A read the dispatcher refuses or that waits for approval never runs, so it never shows. */
+const READ_WORK: Readonly<Record<string, string>> = Object.freeze({
+  'sense.mail.read': 'Reading Mail', 'sense.mail.message': 'Reading Mail', 'sense.reminders.read': 'Reading Reminders',
+  'sense.contacts.read': 'Reading Contacts', 'sense.calendar.read': 'Reading the calendar' });
+let readSeq = 0;
 export async function dispatchCapability<T = unknown>(request: DispatchRequest): Promise<DispatchOutcome<T>> {
   const t0 = performance.now(), at = Date.now(), activityId = newActivityId(at);
   // v6.8.6.3 Gate D / Stage 3 F0.2: provenance and remote/trigger rules come from the origin bound to THIS request's turn
@@ -425,7 +433,9 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
     };
     const unrecorded = (r: { outcomeRecorded?: boolean }, text: string) => r.outcomeRecorded === false ? `${text} I couldn't record the outcome, so it shows as uncertain in TIA Activity.` : text;
     try {
-      const result = await exec(args, { capability: c, request: req, signal: req.signal }) as ExecResult<T>;
+      const capability = c, caption = READ_WORK[c.id];
+      const run = () => exec(args, { capability, request: req, signal: req.signal });
+      const result = await (caption ? whileWorking(`read:${c.id}:${++readSeq}`, caption, run) : run()) as ExecResult<T>;
       execMs = performance.now() - e0;
       const o = outcome('completed', null);
       return done('ran', unrecorded(o, `${c.title} ran.`), c, { result, ...o }, approval);

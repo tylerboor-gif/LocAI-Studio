@@ -11,7 +11,7 @@ import { nativeInvoke } from '../nativeClient';
 import { hubVoice, requestOpenHubJob, setHubRowActions, setHubSense } from './seam';
 import { writeTaiHubRow } from './probeRow';
 import { taiHubSense } from './turn';
-import { hubSwitchedOn, setTaiHubHost, stopHubJob, type SameQuestion } from './taiHub';
+import { hubSwitchedOn, setTaiHubHost, stopHubJob, watchHubWork, type SameQuestion } from './taiHub';
 import { startHubSpeed } from './speed';
 import { pokeTaiHub, startTaiHubBridge } from './bridge';
 
@@ -36,7 +36,9 @@ export function registerTaiHub(engine: HubEngineDeps, crew: () => Pick<CrewInput
     say: text => hubVoice()?.say(text) ?? Promise.resolve(false), conversation: () => hubVoice()?.conversation() ?? { live: false, replyActive: false, ownerSpeaking: false } });
   // Measurement only: what the routing decision costs a spoken turn, with the switch on and off (the hub-tai probe row).
   const offSpeed = startHubSpeed(hubSwitchedOn, pokeTaiHub);
-  return () => { offSpeed(); offBridge(); offRows(); offSense(); offHost(); };
+  // v6.8.8.6 Gate V (V1): a job she started shows as her working while it plans or works.
+  const offWork = watchHubWork();
+  return () => { offWork(); offSpeed(); offBridge(); offRows(); offSense(); offHost(); };
 }
 
 /** Is a member's question the same as one Ty already answered for this job? Asked of the model on this Mac, as a typed
