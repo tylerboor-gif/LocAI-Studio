@@ -93,10 +93,13 @@ try {
       assert.match(ctx.querySelector('h3')!.textContent!, /^TIA · intelligence & session$/, 'the rail\'s heading');
       assert.ok(m.rail.querySelector('[data-tai-brain-settings]'), 'the hybrid card is chosen, so its brain settings are present');
       assert.equal(m.rail.querySelector('[data-tai-mode-selector]')!.getAttribute('data-tai-picked'), 'qwen-apple');
-      assertOrder(ctx, ['h3', '[data-tai-working-mode]', '[data-tai-behavior-fold]', '[data-taui-session]', '[data-taui-session] [data-tai-mode-selector]', '[data-tai-disclosure]', '[data-tai-history-fold]',
-        '[data-tai-model-settings]', '[data-tai-brain-settings]', '[data-tai-setup]', 'section[data-tai-tools]', '[data-tai-wake-phrases]'], 'the rail');
+      // v6.8.8.6 Gate R (Ty, 12-05) replaces G2b's order: cards, then the selected model's parameters, then the cost line and the
+      // macOS text, then history, then Brains, How TIA is set up, one Tools section, Wake phrases. (v6886-gate-r-rail-order.tsx runs it for every card.)
+      assertOrder(ctx, ['h3', '[data-tai-working-mode]', '[data-tai-behavior-fold]', '[data-taui-session="cards"]', '[data-taui-session="cards"] [data-tai-mode-selector]', '[data-tai-model-settings]',
+        '[data-taui-session="start"]', '[data-taui-session="start"] [data-tai-disclosure]', '[data-taui-session="history"]', '[data-taui-session="history"] [data-tai-history-fold]',
+        '[data-tai-brain-settings]', '[data-tai-setup]', 'section[data-tai-tools]', '[data-tai-wake-phrases]'], 'the rail');
       assert.ok(ctx.querySelector('[data-tai-history-fold]')!.textContent!.includes('Conversations and history · Activity'), 'the history row holds the Activity pill');
-      assert.ok(ctx.querySelector('[data-taui-session] [data-tai-disclosure]'), 'the cost and privacy block is inside the session panel, under the cards');
+      assert.ok(ctx.querySelector('[data-taui-session="start"] [data-tai-disclosure]'), 'the cost and privacy block is in the start part, under the parameters');
       assert.equal(m.rail.querySelector('[data-tai-usage-context]'), null, 'with a usage slot the rail itself carries no usage');
       // the usage slot: shortcuts, readiness, status, the retired notice, then TIA session usage LAST
       // (the retired-Background-presence notice appears only for an owner who had it on; when it shows it sits before the usage)

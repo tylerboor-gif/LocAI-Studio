@@ -920,11 +920,12 @@ function TaiStage({ hidden = false, conversation, composerHeld = null, mode, sta
 }) {
   const parts = useTaiConversationParts(conversation);
   const settings=<section className="tai-contextual-settings" aria-label="TIA contextual settings" data-tai-contextual-settings>
-    {/* RESUME_AFTER_G2 G2b item 4, Ty's order (it replaces Gate C's): 1. TIA · intelligence & session (Working mode,
-        Conversation style, TIA's local brain with its own notes and the session, the selected brain's parameters);
-        2. the local brain setting and Deep brain; 3. How TIA is set up; 4. Tools, then Wake phrases. Shortcuts,
-        Readiness and the session's usage follow in the rail's usage slot (TaiAppHost), in that order. */}
-    <h3>TIA · intelligence &amp; session</h3>{workingMode}{parts.stylePanel}{parts.interrupt}{parts.sessionPanel}{parts.parametersPanel}
+    {/* v6.8.8.6 Gate R, Ty's order (12-05; it replaces G2b's): 1 Working mode, 2 Conversation style, 3 the brain cards,
+        4 the selected model's parameters, 5 the cost line and the "macOS recognizes and speaks…" text (what starting a
+        session needs), 6 Conversations and history · Activity, 7 Brains then How TIA is set up, 8 one Tools section,
+        9 Wake phrases; Shortcuts, Readiness and the session's usage follow in the rail's usage slot (TaiAppHost). */}
+    <h3>TIA · intelligence &amp; session</h3>{workingMode}{parts.stylePanel}{parts.interrupt}{parts.cardsPanel}{parts.parametersPanel}
+    {parts.sessionStartPanel}{parts.historyPanel}
     {parts.brainSettingsPanel}
     {setup}
     {parts.tools()}

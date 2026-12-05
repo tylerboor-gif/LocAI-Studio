@@ -78,10 +78,12 @@ await provesAsync({ claim: ['v6852.model_cards', 'v6852.model_config_contract', 
     assert.equal(modelConfigValues().apple.guardrails, 'permissive-content-transformations');
     assert.match(rail.querySelector('[data-tai-control="apple.guardrails"]')!.textContent!, /Chosen when a session starts/);
     assert.match(panel.textContent!, /The routing decision runs under the same setting; the model can still decline; LocAI's own permissions are unchanged/);
-    assert.match(panel.querySelector('[data-tai-model-tools]')!.textContent!, /Eligible read tools only/, 'tool truth: Apple is offered validated read tools (v6.8.6.2 Gate D), nothing more is invented');
+    assert.equal(panel.querySelector('[data-tai-model-tools]'), null, 'v6.8.8.6 Gate R: the model\'s tools are no longer inside its parameters');
+    assert.match(panel.querySelector('h4')!.textContent!, /^Apple Intelligence · parameters$/, 'the parameters section names its card');
+    assert.match(rail.querySelector('section[data-tai-tools] [data-tai-model-tools="apple-intelligence"]')!.textContent!, /Eligible read tools only/, 'tool truth: Apple is offered validated read tools (v6.8.6.2 Gate D), nothing more is invented');
 
     // Qwen: sliders write validated values, the settings id changes, Restore Defaults returns to the baseline.
-    await click(rail.querySelector('[data-tai-card-pick="qwen"]'));   // v6.8.8.3 G2b: the Qwen card's speech pills (Apple voice / Text only) show only while it is chosen
+    await click(rail.querySelector('[data-tai-card-pick="qwen"]'));   // v6.8.8.3 G2b: the Qwen card's speech pills (Spoken / Text only) show only while it is chosen
     assert.ok(rail.querySelector('.taui-model-modes [data-tai-mode-option="qwen-local"]'));
     panel = rail.querySelector('[data-tai-model-settings="qwen"]')!;
     const id0 = panel.querySelector('[data-tai-config-section="qwen"]')!.getAttribute('data-tai-config-id');
@@ -93,14 +95,14 @@ await provesAsync({ claim: ['v6852.model_cards', 'v6852.model_config_contract', 
     assert.match(rail.querySelector('[data-tai-model-settings="qwen"]')!.textContent!, /Thinking.*Fixed.*Off/s, 'thinking is stated fixed, not offered');
     await click(rail.querySelector('[data-tai-restore-defaults="qwen"]'));
     assert.deepEqual(modelConfigValues().qwen, DEFAULT_VALUES.qwen);
-    assert.ok(rail.querySelector('[data-tai-mode-option="qwen-text"]'), 'Qwen speech choice: Apple voice or text only');
+    assert.ok(rail.querySelector('[data-tai-mode-option="qwen-text"]'), 'Qwen speech choice: spoken or text only');
 
     // Grok: no invented generation controls; reasoning and tools are stated, not switched.
     await click(rail.querySelector('[data-tai-mode-option="xai-realtime"]'));
     panel = rail.querySelector('[data-tai-model-settings="xai-realtime"]')!;
     assert.equal(panel.querySelector('input[type=range], [role=switch]'), null, 'no decorative switches');
     assert.match(panel.textContent!, /Reasoning effort \(high \/ none\)\s*Not wired here/);
-    assert.match(panel.querySelector('[data-tai-model-tools]')!.textContent!, /Not wired here.*Off/s);
+    assert.match(rail.querySelector('section[data-tai-tools] [data-tai-model-tools="xai-realtime"]')!.textContent!, /Not wired here.*Off/s, 'Grok\'s tools are in the Tools section');
     assert.match(panel.textContent!, /grok-voice-think-fast-2\.0/);
 
     // Gemini Paid: activity-detection settings; an approval is bound to the settings it was given for.

@@ -53,7 +53,7 @@ export function TaiSetupCard({ session, local, onOpenCapabilities }: { session: 
   const last = [...session.turns].reverse().find((t): t is TaiAssistantTurnV1 => t.role === 'assistant');
   const mode = loadWorkingMode();
   const rows: Array<{ id: string; label: string; line: string; jump?: { label: string; onClick: () => void } }> = [
-    { id: 'style', label: 'Conversation style', line: `${style?.label ?? 'Not set'}. Your choice, set below; it changes how she talks, nothing else.` },
+    { id: 'style', label: 'Conversation style', line: `${style?.label ?? 'Not set'}. Your choice, set above; it changes how she talks, nothing else.` },
     { id: 'working', label: 'Working mode', line: workingModeLine(mode, last?.route?.workingState ?? lastWorkingStateRan(), local) },
     { id: 'apple-profile', label: 'Apple’s profile', line: appleProfileLine(last) },
     { id: 'tools', label: 'Tools', line: 'Set only in Abilities. LocAI approves every action.',

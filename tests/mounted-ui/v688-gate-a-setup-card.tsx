@@ -48,7 +48,7 @@ await provesAsync({ ...C, id: 'v688.gatea.setup_card_four_plain_lines_one_jump',
     assert.equal(m.qa('[data-tai-setup]').length, 1, 'one card');
     assert.match(m.q('[data-tai-setup]')!.textContent ?? '', /^How TIA is set up/);
     assert.deepEqual(m.qa('[data-tai-setup-row]').map(r => r.getAttribute('data-tai-setup-row')), ['style', 'working', 'apple-profile', 'tools']);
-    assert.match(m.line('style'), /^Casual\. Your choice, set below; it changes how she talks, nothing else\./);
+    assert.match(m.line('style'), /^Casual\. Your choice, set above; it changes how she talks, nothing else\./);
     assert.equal(m.line('working'), 'Auto. It picks for each reply; no reply yet.');
     assert.match(m.line('apple-profile'), /^No reply yet\. LocAI picks light or tool for each of Apple’s turns; the deep brain has none\./);
     assert.match(m.line('tools'), /^Set only in Abilities\. LocAI approves every action\./);

@@ -432,6 +432,9 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6882-gate-e-delivery.tsx',    // v6.8.8.2 Gates D and E (page): the open-items pill, the Mini TIA drawer and ribbon, Later, the sleep pass's Undo, Health's Sleep line
   'tests/mounted-ui/v6882-ui-notes.tsx',          // v6.8.8.2 Gate E UI notes U2-U5: the bubble opens the composer conversation, the ideas neuron bus, the hybrid card's deep seat, theme tokens
   'tests/live-session/v6882-gate-f.ts',            // v6.8.8.2 Gate F: router v7 continues_topic and his yes to her offer, a line never said twice, her closing words heard back, a device named by sound and an empty frame taken again, the deep brain named as what sat in it
+  /* v6.8.8.6 Gate R (card voice and the settings rail order) */
+  'tests/live-session/v6886-gate-r-card-voice-line.ts', // v6.8.8.6 Gate R: cardVoiceLine (src/utils/tai/modelConfig.ts) pure proofs, one voice line per brain card
+  'tests/mounted-ui/v6886-gate-r-rail-order.tsx', // v6.8.8.6 Gate R mounted: TIA's settings rail order per brain card (TestLab, TaiCompanion, TaiConversation, TaiModelSettings, TaiAppHost)
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

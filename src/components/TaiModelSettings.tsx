@@ -12,7 +12,7 @@ import {
 } from '../utils/tai/modelConfig';
 import type { TaiSessionMode } from '../utils/tai/sessionProtocol';
 import { AppleCloudSettings, MacGptSettings } from './TaiCloudLanes';
-import { Segmented, Toggle } from './ui';
+import { Button, Segmented, Toggle } from './ui';
 import { LOCAL_BRAIN_OPTIONS, loadLocalBrainPreference, saveLocalBrainPreference, subscribeLocalBrain, localBrainRevision } from '../utils/tai/localBrain';
 import { appleContextBasis } from '../utils/tai/appleContext';
 import { DEEP_BRAIN_SENTENCE } from '../utils/tai/brains/deepBrainNames';
@@ -38,20 +38,31 @@ export function TaiModelSettings({ mode, live, startedWith }: { mode: TaiSession
   const set = <S extends TaiConfigSection>(section: S, key: string, value: unknown) => {
     try { saveModelSection(section, { ...values[section], [key]: value } as TaiConfigValues[S]); setError(''); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
+  /* v6.8.8.6 Gate R (Ty, 12-05: "no strays, no orphaned text"): the section has its own heading, and the model's facts
+     line is the description under it, not a paragraph floating above the controls. */
   return <section className="taui-model-settings" data-tai-model-settings={card.id} data-provider={card.id === 'xai-realtime' ? 'xai' : card.id.startsWith('gemini') ? 'gemini' : card.id === 'qwen-apple' ? 'hybrid' : card.id === 'qwen' ? 'qwen' : 'apple'} aria-label={`${card.title} settings`}>
+    <h4 className="taui-open-head" id={`tai-params-${card.id}`}>{card.title} · parameters</h4>
     <p className="tai-fine taui-model-facts"><strong>{card.residency}</strong> · {card.egress} · {card.model}. {card.note}</p>
     {sections.map(section => <SectionControls key={section} section={section} values={values} live={live} startedWith={startedWith ?? null} onSet={(k, v) => set(section, k, v)} onRestore={() => { try { restoreSectionDefaults(section); setError(''); } catch (e) { setError(String(e)); } }} multiple={sections.length > 1} />)}
     {sections.length < card.sections.length && <p className="tai-fine" data-tai-qwen-params-elsewhere>Qwen’s parameters are on the Qwen card; they apply here too when Qwen answers.</p>}
-    {!card.sections.length && <p className="tai-fine" data-tai-model-no-controls>No generation settings are adjustable for this model here. The voice is chosen below.</p>}
+    {!card.sections.length && <p className="tai-fine" data-tai-model-no-controls>No generation settings are adjustable for this model here.</p>}
     {card.facts.length > 0 && <dl className="taui-model-truth" aria-label="Other settings">{card.facts.map(f => <Fact key={f.label} f={f} />)}</dl>}
-    <div className="taui-model-tools" data-tai-model-tools><p className="field-label">Model tools</p>
-      {card.tools.length ? <dl className="taui-model-truth">{card.tools.map(f => <Fact key={f.label} f={f} />)}</dl> : <p className="tai-fine">Same as Qwen and Apple: LocAI actions are app-directed and need your approval.</p>}
-    </div>
     {/* v6.8.6 Gate B: TAI's Shortcuts cloud lanes. Apple Cloud is an escalation inside the local modes; MacGPT is its own card. */}
     {card.id === 'macgpt' ? <MacGptSettings /> : card.family !== 'cloud' && card.id !== 'qwen-apple' && <AppleCloudSettings />}
     {restored.length > 0 && <p className="tai-fine" role="status">Saved settings for {restored.join(', ')} were not valid and the defaults are in use.</p>}
     {error && <p className="tn-error" role="alert">{error}</p>}
   </section>;
+}
+
+/** v6.8.8.6 Gate R (Ty, 12-05): the selected model's own tools, the first part of the rail's one Tools section (they were a
+ *  separate "Model tools" block in the parameters, beside a second "Tools" section). Same facts, same words. */
+export function TaiModelTools({ mode }: { mode: TaiSessionMode }) {
+  useSyncExternalStore(subscribeDeepBrain, deepBrainRevision);
+  const cardId = cardForMode(mode), found = MODEL_CARDS.find(c => c.id === cardId), card = found ? modelCardFor(found, loadDeepBrain()) : undefined;
+  if (!card) return null;
+  return <div className="taui-model-tools" data-tai-model-tools={card.id}>
+    {card.tools.length ? <dl className="taui-model-truth">{card.tools.map(f => <Fact key={f.label} f={f} />)}</dl> : <p className="tai-fine">Same as Qwen and Apple: LocAI actions are app-directed and need your approval.</p>}
+  </div>;
 }
 
 function Fact({ f }: { f: TaiFact }) {
@@ -64,7 +75,7 @@ function SectionControls({ section, values, live, startedWith, onSet, onRestore,
   const guardrailModes = appleGuardrailSupport();
   const isDefault = JSON.stringify(values[section]) === JSON.stringify(DEFAULT_VALUES[section]);
   return <div className="taui-model-section" data-tai-config-section={section} data-tai-config-id={receipt.configId}>
-    <p className="field-label">{multiple ? `Parameters · ${SECTION_LABEL[section]}` : 'Parameters'}</p>
+    {multiple && <p className="field-label">{SECTION_LABEL[section]}</p>}
     {controlsFor(section).map(c => {
       const v = current[c.key], pending = live && c.binding === 'session' && started !== undefined && JSON.stringify(started[c.key]) !== JSON.stringify(v);
       const sdkBlocked = c.kind === 'choice' && c.sdk === 'apple-guardrails' && !guardrailModes?.includes('permissive-content-transformations');
@@ -84,7 +95,7 @@ function SectionControls({ section, values, live, startedWith, onSet, onRestore,
         {c.kind === 'choice' && c.sdk && <p className="tai-fine taui-control-note" data-tai-control-basis>{c.basis}</p>}
       </div>;
     })}
-    <div className="taui-control-foot"><button type="button" className="btn btn-ghost" data-tai-restore-defaults={section} disabled={isDefault} onClick={onRestore}>Restore defaults</button>
+    <div className="taui-control-foot"><Button variant="quiet" size="sm" data-tai-restore-defaults={section} disabled={isDefault} onClick={onRestore}>Restore defaults</Button>
       <small className="tai-fine">Settings <code>{receipt.configId}</code>{isDefault ? ' · defaults' : ''} · recorded with each {section.startsWith('gemini') ? 'session' : 'turn'}.</small></div>
   </div>;
 }

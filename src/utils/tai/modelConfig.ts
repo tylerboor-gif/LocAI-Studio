@@ -11,6 +11,7 @@
  * Turn-bound settings take effect at the next owner turn; session-bound ones apply only when a new session starts.
  */
 import { taiPrefGet, taiPrefSet } from './prefsStore';
+import { engineOfVoice } from './ttsPrefs';
 import type { TaiSessionMode, TaiConfigReceiptV1 } from './sessionProtocol';
 
 export const MODEL_CONFIG_SCHEMA = 'locai.tai.modelConfig/1';
@@ -85,21 +86,21 @@ export function modelCardFor(card: TaiModelCard, deep: 'pcc' | 'qwen'): TaiModel
         facts: [{ label: 'Routing', state: 'fixed', value: 'LocAI typed router', basis: 'Deep turns, looks and pictures go to Qwen.' }] };
 }
 export const MODEL_CARDS: readonly TaiModelCard[] = [
-  { id: 'apple-intelligence', title: 'Apple Intelligence', family: 'local', residency: 'On this Mac', egress: 'Nothing leaves this Mac', voice: 'Apple voice', model: "Apple's on-device model (macOS build)",
+  { id: 'apple-intelligence', title: 'Apple Intelligence', family: 'local', residency: 'On this Mac', egress: 'Nothing leaves this Mac', voice: 'Her voice', model: "Apple's on-device model (macOS build)",
     sections: ['apple'], note: "Text conversation on this Mac. Selected-window image inspection is in Native capabilities.",
     facts: [{ label: 'Sampling mode', state: 'unwired', value: 'Not offered', basis: 'GenerationOptions(sampling:) exists in the SDK but is not tested on the owner Mac.' }],
     tools: [{ label: 'Model tools', state: 'fixed', value: 'Eligible read tools only', basis: 'LocAI resolves the read tools for each session and validates every call. A tool or working mode never authorizes native execution or a purchase.' }] },
-  { id: 'qwen', title: 'Qwen3.5-4B', family: 'local', residency: 'On this Mac', egress: 'Nothing leaves this Mac', voice: 'Apple voice, or text only', model: 'mlx-community/Qwen3.5-4B-MLX-4bit · mlx-vlm 0.7.8',
+  { id: 'qwen', title: 'Qwen3.5-4B', family: 'local', residency: 'On this Mac', egress: 'Nothing leaves this Mac', voice: 'Her voice, or text only', model: 'mlx-community/Qwen3.5-4B-MLX-4bit · mlx-vlm 0.7.8',
     sections: ['qwen'], note: 'Local model that can look at one image you approve.',
     facts: [{ label: 'Thinking', state: 'fixed', value: 'Off', basis: 'Disabled in the template and stream; no separate thinking budget is demonstrated within the 768-token ceiling.' },
       { label: 'Context window', state: 'fixed', value: '16,384 tokens', basis: 'Runtime contract; not a casual slider.' },
       { label: 'Top-K, min-P, repetition penalty', state: 'unwired', value: 'Not offered', basis: 'Not verified against the pinned mlx-vlm 0.7.8 stream.' }],
     tools: [{ label: 'LocAI tools', state: 'fixed', value: 'App-directed, with approval', basis: 'Read-only retrieval and Spotlight run through LocAI approvals, never model-native tools.' }] },
-  { id: 'qwen-apple', title: 'Qwen + Apple', family: 'hybrid', residency: 'On this Mac', egress: 'Stays on this Mac unless Apple Cloud answers (text only)', voice: 'Apple voice', model: 'Route: Apple answers quick turns, Qwen the rest; deep ones may go to Apple Cloud',
+  { id: 'qwen-apple', title: 'Qwen + Apple', family: 'hybrid', residency: 'On this Mac', egress: 'Stays on this Mac unless Apple Cloud answers (text only)', voice: 'Her voice', model: 'Route: Apple answers quick turns, Qwen the rest; deep ones may go to Apple Cloud',
     sections: ['apple', 'qwen'], note: 'A route between the two local models, not a third model. Each turn records which one answered.',
     facts: [{ label: 'Routing', state: 'fixed', value: 'LocAI typed router', basis: 'Looks and file search always go to Qwen.' }], tools: [] },
   /* v6.8.6 Gate B — MacGPT: the owner's "TAI ChatGPT" shortcut (Use Model → ChatGPT extension). Selectable, never automatic. */
-  { id: 'macgpt', title: 'MacGPT', family: 'cloud', residency: 'ChatGPT via Apple Intelligence', egress: 'Each turn’s text goes to OpenAI via Apple’s ChatGPT integration', voice: 'Apple voice', model: 'Your “TAI ChatGPT” shortcut · ChatGPT via Apple Intelligence',
+  { id: 'macgpt', title: 'MacGPT', family: 'cloud', residency: 'ChatGPT via Apple Intelligence', egress: 'Each turn’s text goes to OpenAI via Apple’s ChatGPT integration', voice: 'Her voice', model: 'Your “TAI ChatGPT” shortcut · ChatGPT via Apple Intelligence',
     sections: [], note: '$0 to LocAI · daily limit applies. Never chosen automatically; if it fails, TIA answers on this Mac and says so.',
     facts: [{ label: 'Shortcut', state: 'fixed', value: 'TAI ChatGPT', basis: 'A shortcut with exactly this name in your Shortcuts folder named TAI: Receive Text → Use Model (ChatGPT) → Stop and Output.' },
       { label: 'Images', state: 'unsupported', value: 'Never', basis: 'No pixels leave this Mac. A look is answered by TIA’s local brain.' },
@@ -122,6 +123,22 @@ export const MODEL_CARDS: readonly TaiModelCard[] = [
     facts: [{ label: 'Thinking level', state: 'unsupported', value: 'None', basis: 'Standard gemini-3.8-live has no thinking level.' }, { label: 'Images and video', state: 'unsupported', value: 'Never', basis: 'LocAI Senses stay on this Mac.' }],
     tools: [{ label: 'Search, function calling', state: 'unwired', value: 'Off', basis: 'Supported upstream; not authorized in TAI Live sessions. An unexpected tool call ends the session.' }] },
 ];
+/* v6.8.8.6 Gate R (Ty, 12-05): the cards said "Apple voice". Her voice is her saved Pocket voice; an Apple voice speaks
+   only as the stand-in while Pocket warms, when that is turned on in TIA Voice, or when the voice chosen is an Apple voice
+   (or "System default"). Each card that speaks with her voice says the voice that will speak. Grok and Gemini speak with
+   their own voices. Pure: the host passes the voice that effectiveVoice.ts resolves for the card's mode. */
+export const HER_VOICE_CARDS: readonly TaiModelCardId[] = ['apple-intelligence', 'qwen', 'qwen-apple', 'macgpt'];
+/** The voice's name: the one given, else the id's last part (`pocket:alba` → Alba; `com.apple.voice.compact.en-US.Samantha` → Samantha). */
+const voiceNameOf = (id: string, name?: string | null) => name?.trim() || (id.split(/[:.]/).pop() || id).replace(/^\w/, c => c.toUpperCase());
+export function cardVoiceLine(cardId: string, o: { voiceId: string | null; voiceName?: string | null; appleWhileWarming: boolean }): string {
+  const card = MODEL_CARDS.find(c => c.id === cardId);
+  if (!(HER_VOICE_CARDS as readonly string[]).includes(cardId)) return card?.voice ?? '';
+  const engine = o.voiceId ? engineOfVoice(o.voiceId) : 'apple';
+  const line = !o.voiceId ? 'System voice (Apple)'
+    : engine === 'pocket' ? `${voiceNameOf(o.voiceId, o.voiceName)} (Pocket)${o.appleWhileWarming ? ' · an Apple voice stands in while it warms' : ''}`
+    : `${voiceNameOf(o.voiceId, o.voiceName)} (Apple)`;
+  return cardId === 'qwen' ? `${line}, or text only` : line;
+}
 export const controlsFor = (section: TaiConfigSection): readonly TaiControl[] => SECTION_CONTROLS[section];
 export const SECTION_LABEL: Record<TaiConfigSection, string> = { apple: 'Apple Intelligence', qwen: 'Qwen3.5-4B', geminiFree: 'Gemini Live · Free', geminiPaid: 'Gemini Live · Paid' };
 

@@ -1410,3 +1410,16 @@ New:
 | `scripts/quick-lane.test.mjs` | Rewrite (added cases) | Carried files (`planQuickLane` `carried`, the 12-04 case), `recordSpans`, `changedRecordIds`, `namesModelId`, the model-id selection (the 12-04 case), `laneDeadlineMs`, `rowsOfLaneProcess`. 41 of 41 pass. |
 | `scripts/ci-last-failed.test.mjs` | Keep (new), change-impact, script test | `FINISHED`, `pickFinishedRun` (skips the current, cancelled, skipped and unfinished runs), `failedFilesOf` (lane list plus receipt `failN`, tests only). 5 of 5 pass. |
 | `scripts/probe/ci-stage.test.mjs` | Keep (added cases), script test | `carriedFiles`, `failedFiles`, `freeGiB`. |
+
+## v6.8.8.6 Gate R (rule 19): her settings rail in Ty's order, true voice lines
+
+| File | Disposition | What changed |
+|---|---|---|
+| `tests/mounted-ui/v6883-corrective-g2b.tsx` | Rewrite | The old pin of the rail's order is replaced by the Gate R order (Working mode, Conversation style, the brain cards, the card's parameters, the start part, history, Brains, Tools, Wake phrases and the rest). Nothing else in the file changed. |
+| `tests/mounted-ui/tai-model-cards.tsx` | Rewrite | "Model tools" is no longer its own block: it renders first inside the one Tools section. The parameters heading is an h4 ("<card title> · parameters"). Assertions follow those two moves. |
+| `tests/mounted-ui/v688-gate-a-setup-card.tsx` | Rewrite (one assertion) | The setup card says "Your choice, set above;" (was a pointer to the voice "chosen below"). |
+| `tests/mounted-ui/tai-vision-evidence.tsx` | Rewrite | Vision is a DetailPill (a popover) on the Tuning page, not a caret fold. The test opens the pill instead of the fold. |
+| `tests/mounted-ui/v6886-gate-r-rail-order.tsx` | Keep (new), change-impact | The rail's order, per card, mounted: Apple Intelligence, Qwen, Apple + Private Cloud, MacGPT, Grok, Gemini Free, Gemini Paid and Notes only (8 proofs), each in the order Working mode, Conversation style, cards, parameters, start part, history, Brains, Tools, Wake phrases. Plus one proof that each voice line on the card is the voice that will speak. Fixed fixtures, $0. |
+| `tests/live-session/v6886-gate-r-card-voice-line.ts` | Keep (new), change-impact | `cardVoiceLine` as a pure function (5 proofs): "Name (Pocket)" with the Apple stand-in note only while the stand-in setting is on; "Name (Apple)" for an Apple voice; "System voice (Apple)" with none; Qwen adds ", or text only"; a name taken from an id's last part (`com.apple.voice.compact.en-US.Samantha` is Samantha); Grok and Gemini keep their own text. |
+
+**Ran and passed after the change:** 66 test files run by the test agent (every file that imports a module Gate R changed), all pass; `npx tsc -b` clean; `scripts/check-design-rules.mjs` passes and its test 8 of 8 (the `TaiAppHost.tsx` `tiaFolds` entry is gone from `scripts/design-rules-allowlist.json`).
