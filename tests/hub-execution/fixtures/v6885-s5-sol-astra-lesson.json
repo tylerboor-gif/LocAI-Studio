@@ -1,0 +1,374 @@
+{
+ "_source": "Trimmed from Ty's real full export of job_mx9fic89_l0dw (Integrate gpt-6.2-sol and gpt-6.2-astra, 2026-12-04, file locai-hub-diagnostics-full-Integrate_gpt-6.2-sol_..._2026-12-04-23-31-21.json): the job's id, name and status, the roles' id, kind, model, canWrite and ceilingUsd, each task's id, title, status, repair links, times, spend, estimate, verification outcome and produced file paths, the log lines about spend ceilings, the plan and CI verdicts cut to 170 characters, and the settled spend. No prompts, reports, file bodies, tool logs or notes. The export came from the app before Gate X, so it has no `build` block and no goEstimate: `build` is written by hand from public CI evidence. The four receipts are the sandbox runs on the job branch locai/job-job_mx9fic89_l0dw, read from their logs on 2026-12-05: run 47421832717 (commit 9b7229ae80, failed: ci-model-integration INTEGRATION_TESTS_FAILED on the two request-shape tests, and ci-quick-lane TESTS_FAILED on seven test files), run 47425541068 (f137d7c87b, green; the checker still failed the job's price-log row), run 47426986154 (4170ec0058, failed: ci-quick-lane on tests/exact-models/frontier-contracts.ts v6665.b.roster_and_provenance) and run 47444777502 (5df3d8d6ef, green). Each failing test line is cut at its claim id (the log's own text after the id is not kept). Receipt times are the export's own log times for the verdict lines. The draft pull request is #123 (gh api repos/tylerboor-gif/LocAI-Studio/pulls/123: head locai/job-job_mx9fic89_l0dw at 5df3d8d6ef, base claude/trusting-bardeen-2ywdhk, created 2026-12-04T23:49:28Z, since merged); no moved-target record is written because none is known. goEstimate.at is job.authorityEnvelope.approvedAt, workUsd is the export's job.spend.estimate.job ($6.40), spentBeforeUsd is the planning cost the log states ($0.0183). The export's status reads 'stopped' because the job was held at Needs review; the test names its ending itself. `integrates` lists the two models by hand.",
+ "job": {
+  "id": "job_mx9fic89_l0dw",
+  "name": "Integrate gpt-6.2-sol (`gpt-6.2-sol`…",
+  "status": "stopped",
+  "totalUsd": 5.2199177500000005
+ },
+ "roles": [
+  {
+   "id": "r_mx9deimb_5ta4",
+   "name": "Lead",
+   "kind": "lead",
+   "provider": "gpt",
+   "model": "gpt-6.1-terra",
+   "canWrite": false,
+   "ceilingUsd": 8
+  },
+  {
+   "id": "r_mx9deimb_ck7d",
+   "name": "Implementer",
+   "kind": "worker",
+   "provider": "anthropic",
+   "model": "claude-opus-5-5",
+   "canWrite": true,
+   "ceilingUsd": 8
+  },
+  {
+   "id": "r_mx9deimb_b54s",
+   "name": "V&V / QA",
+   "kind": "worker",
+   "provider": "gemini",
+   "model": "gemini-3.8-flash",
+   "canWrite": false,
+   "ceilingUsd": 8
+  }
+ ],
+ "tasks": [
+  {
+   "id": "t_mx9foxvo_0",
+   "title": "Integrate gpt-6.2-sol",
+   "status": "done",
+   "startedAt": 1796416093919,
+   "finishedAt": 1796416696746,
+   "spendUsd": 2.0358949999999996,
+   "estimateUsd": 0.613274,
+   "finalOutcome": "unreviewed",
+   "producedFiles": [
+    "src/data/exactModelContracts.ts",
+    "tests/provider-wire/v6886-gpt-6-2-sol.ts",
+    "src/utils/bench/suites.ts",
+    "src/utils/bench/planIntent.ts",
+    "docs/TEST_DISPOSITION.md",
+    "src/utils/openai.ts"
+   ]
+  },
+  {
+   "id": "t_mx9foxvo_1",
+   "title": "Integrate gpt-6.2-astra",
+   "status": "done",
+   "startedAt": 1796416704308,
+   "finishedAt": 1796417104995,
+   "spendUsd": 1.1780125000000001,
+   "estimateUsd": 0.623525,
+   "verification": "passed",
+   "finalOutcome": "verified",
+   "producedFiles": [
+    "src/data/exactModelContracts.ts",
+    "src/utils/openai.ts",
+    "tests/provider-wire/v6886-gpt-6-2-astra.ts",
+    "src/utils/bench/suites.ts",
+    "src/utils/bench/planIntent.ts",
+    "docs/TEST_DISPOSITION.md",
+    "tests/exact-models/frontier-contracts.ts"
+   ]
+  },
+  {
+   "id": "t_repair_mx9h02y4_ius",
+   "title": "Verifier repair: Integrate gpt-6.2-astra (attempt 1/2)",
+   "status": "done",
+   "repairOfTaskId": "t_mx9foxvo_1",
+   "repairRootTaskId": "t_mx9foxvo_1",
+   "repairGeneration": 1,
+   "startedAt": 1796418181642,
+   "finishedAt": 1796418449249,
+   "spendUsd": 0.6914019000000001,
+   "estimateUsd": 1.2657536,
+   "verification": "failed",
+   "finalOutcome": "failed",
+   "producedFiles": [
+    "src/utils/api.ts",
+    "tests/provider-wire/v6886-gpt-6-2-astra.ts",
+    "tests/provider-wire/v6886-gpt-6-2-sol.ts"
+   ]
+  },
+  {
+   "id": "t_repair_mx9he6hq_wu3",
+   "title": "Verifier repair: Integrate gpt-6.2-astra (attempt 2/2)",
+   "status": "review",
+   "repairOfTaskId": "t_repair_mx9h02y4_ius",
+   "repairRootTaskId": "t_mx9foxvo_1",
+   "repairGeneration": 2,
+   "startedAt": 1796418839084,
+   "finishedAt": 1796418961634,
+   "spendUsd": 0.44541405000000006,
+   "estimateUsd": 1.8603438,
+   "verification": "skipped",
+   "finalOutcome": "unreviewed",
+   "producedFiles": [
+    "src/data/priceChangeLog.ts"
+   ]
+  },
+  {
+   "id": "t_repair_mx9l96me_zin",
+   "title": "Verifier repair: Integrate gpt-6.2-astra (attempt 3/3)",
+   "status": "done",
+   "repairOfTaskId": "t_mx9foxvo_1",
+   "repairRootTaskId": "t_mx9foxvo_1",
+   "repairGeneration": 3,
+   "startedAt": 1796425327175,
+   "finishedAt": 1796425472929,
+   "spendUsd": 0.51580785,
+   "estimateUsd": 2.0317056000000004,
+   "verification": "failed",
+   "finalOutcome": "failed",
+   "producedFiles": []
+  },
+  {
+   "id": "t_repair_mx9ljf2c_zpm",
+   "title": "Verifier repair: Integrate gpt-6.2-astra (attempt 4/4)",
+   "status": "done",
+   "repairOfTaskId": "t_repair_mx9l96me_zin",
+   "repairRootTaskId": "t_mx9foxvo_1",
+   "repairGeneration": 4,
+   "startedAt": 1796425804521,
+   "finishedAt": 1796425900415,
+   "spendUsd": 0.33513220000000005,
+   "verification": "passed",
+   "finalOutcome": "verified",
+   "producedFiles": [
+    "tests/exact-models/frontier-contracts.ts"
+   ]
+  }
+ ],
+ "log": [
+  {
+   "at": 1796415679778,
+   "kind": "spend",
+   "text": "Job ceiling updated to $1.50 in place."
+  },
+  {
+   "at": 1796415681262,
+   "kind": "spend",
+   "text": "Job ceiling updated to $2.00 in place."
+  },
+  {
+   "at": 1796415682496,
+   "kind": "spend",
+   "text": "Job ceiling updated to $2.50 in place."
+  },
+  {
+   "at": 1796415683726,
+   "kind": "spend",
+   "text": "Job ceiling updated to $3.00 in place."
+  },
+  {
+   "at": 1796415684952,
+   "kind": "spend",
+   "text": "Job ceiling updated to $3.50 in place."
+  },
+  {
+   "at": 1796415686189,
+   "kind": "spend",
+   "text": "Job ceiling updated to $4.00 in place."
+  },
+  {
+   "at": 1796415687426,
+   "kind": "spend",
+   "text": "Job ceiling updated to $4.50 in place."
+  },
+  {
+   "at": 1796415693583,
+   "kind": "spend",
+   "text": "Job ceiling updated to $8.00 in place."
+  },
+  {
+   "at": 1796415980679,
+   "kind": "info",
+   "text": "Plan ready: 2 tasks. Planning cost $0.0183. Review the board, move anything, then approve. No worker tasks run until you do."
+  },
+  {
+   "at": 1796416076258,
+   "kind": "spend",
+   "text": "Job ceiling updated to $8.00 in place."
+  },
+  {
+   "at": 1796418177834,
+   "kind": "error",
+   "text": "Verification failed: Sandbox CI failed for 9b7229ae80 at: Probe stage sandbox-ci (no post) (12 passed (ci-swift-tests (16 files ran and passed, none deferred)), 2 failed:",
+   "taskId": "t_mx9foxvo_1"
+  },
+  {
+   "at": 1796418180080,
+   "kind": "info",
+   "text": "Verification failed — LocAI queued Verifier repair: Integrate gpt-6.2-astra (attempt 1/2) (repair 1/2) under the approved plan.",
+   "taskId": "t_mx9foxvo_1"
+  },
+  {
+   "at": 1796418836575,
+   "kind": "error",
+   "text": "Verification failed: c2 FAIL: Missing price log rows in src/data/priceChangeLog.ts: price change log was not updated in the diff, causing sourced price-log rows for rates",
+   "taskId": "t_repair_mx9h02y4_ius"
+  },
+  {
+   "at": 1796418837857,
+   "kind": "info",
+   "text": "Verification failed — LocAI queued Verifier repair: Integrate gpt-6.2-astra (attempt 2/2) (repair 2/2) under the approved plan.",
+   "taskId": "t_repair_mx9h02y4_ius"
+  },
+  {
+   "at": 1796421406562,
+   "kind": "info",
+   "text": "Verification could not complete: Sandbox CI is still running for 4170ec0058. https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/47426986154; c1 BLOCKED: Evidence ",
+   "taskId": "t_repair_mx9he6hq_wu3"
+  },
+  {
+   "at": 1796421409054,
+   "kind": "info",
+   "text": "Paused: a verification result needs your decision. Open the task to repair or accept despite the warning."
+  },
+  {
+   "at": 1796425289823,
+   "kind": "info",
+   "text": "Verification could not complete: The candidate could not be pushed to the job branch (GATE_REUSED): Remote issue changed. Reload and review both versions.; c1 BLOCKED: Th",
+   "taskId": "t_mx9foxvo_1"
+  },
+  {
+   "at": 1796425496051,
+   "kind": "error",
+   "text": "Verification failed: Sandbox CI failed for 4170ec0058 at: Probe stage sandbox-ci (no post) (9 passed (ci-swift-tests (16 files ran and passed, none deferred), ci-model-in",
+   "taskId": "t_repair_mx9l96me_zin"
+  },
+  {
+   "at": 1796425497383,
+   "kind": "error",
+   "text": "Verification failed and the repair ceiling is reached for \"Verifier repair: Integrate gpt-6.2-astra (attempt 3/3)\". The job will stop for you.",
+   "taskId": "t_repair_mx9l96me_zin"
+  },
+  {
+   "at": 1796425498656,
+   "kind": "info",
+   "text": "Paused: a verification result needs your decision. Open the task to repair or accept despite the warning."
+  },
+  {
+   "at": 1796426387082,
+   "kind": "info",
+   "text": "Verification passed: Sandbox CI green for 5df3d8d6ef: 10 passed (ci-swift-tests (16 files ran and passed, none deferred), ci-model-integration (8 files ran and passed, no",
+   "taskId": "t_repair_mx9ljf2c_zpm"
+  },
+  {
+   "at": 1796426389629,
+   "kind": "info",
+   "text": "Paused: a verification result needs your decision. Open the task to repair or accept despite the warning."
+  }
+ ],
+ "events": [],
+ "goEstimate": {
+  "at": 1796416088858,
+  "workUsd": 6.400977000000001,
+  "spentBeforeUsd": 0.01825425
+ },
+ "codeJob": {
+  "mode": "fix",
+  "lane": "ci-verified"
+ },
+ "build": {
+  "receipts": [
+   {
+    "gate": "ci-47421832717",
+    "at": 1796418177834,
+    "passed": false,
+    "sha": "9b7229ae80",
+    "ci": {
+     "state": "red",
+     "runId": 47421832717,
+     "checks": [
+      {
+       "id": "ci-model-integration",
+       "result": "failed",
+       "code": "INTEGRATION_TESTS_FAILED",
+       "detail": {
+        "tests/provider-wire/v6886-gpt-6-2-sol.ts": "FAIL v6886.gpt62sol.request_shape — …",
+        "tests/provider-wire/v6886-gpt-6-2-astra.ts": "FAIL v6886.gpt62astra.request_shape — …"
+       }
+      },
+      {
+       "id": "ci-quick-lane",
+       "result": "failed",
+       "code": "TESTS_FAILED",
+       "detail": {
+        "tests/live-session/v688-gate-a-analyst.ts": "FAIL v688.a.packet_every_field_sourced_or_unknown — …",
+        "tests/live-session/v6881-gate-b.ts": "FAIL v6881.b7.a_named_detected_model_starts_the_facts_run_not_a_web_search — …",
+        "tests/provider-wire/v6886-gpt-6-2-astra.ts": "FAIL v6886.gpt62astra.request_shape — …",
+        "tests/model-discovery/v67-discovery-truth.tsx": "FAIL v67.closure.admission_is_not_listing — …",
+        "tests/provider-wire/v6886-gpt-6-2-sol.ts": "FAIL v6886.gpt62sol.request_shape — …",
+        "tests/exact-models/frontier-contracts.ts": "FAIL v6665.b.roster_and_provenance — …",
+        "tests/mounted-ui/v688-gate-a-proposals.tsx": "FAIL v688.a.new_models_card_packet — …"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "gate": "ci-47425541068",
+    "at": 1796418836575,
+    "passed": true,
+    "sha": "f137d7c87b",
+    "ci": {
+     "state": "green",
+     "runId": 47425541068
+    }
+   },
+   {
+    "gate": "ci-47426986154",
+    "at": 1796425496051,
+    "passed": false,
+    "sha": "4170ec0058",
+    "ci": {
+     "state": "red",
+     "runId": 47426986154,
+     "checks": [
+      {
+       "id": "ci-quick-lane",
+       "result": "failed",
+       "code": "TESTS_FAILED",
+       "detail": {
+        "tests/exact-models/frontier-contracts.ts": "FAIL v6665.b.roster_and_provenance — …"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "gate": "ci-47444777502",
+    "at": 1796426387082,
+    "passed": true,
+    "sha": "5df3d8d6ef",
+    "ci": {
+     "state": "green",
+     "runId": 47444777502
+    }
+   }
+  ],
+  "pr": {
+   "number": 123,
+   "url": "https://github.com/tylerboor-gif/LocAI-Studio/pull/123",
+   "draft": true,
+   "target": "claude/trusting-bardeen-2ywdhk",
+   "branch": "locai/job-job_mx9fic89_l0dw",
+   "sha": "5df3d8d6ef",
+   "at": 1796428168000
+  },
+  "integrates": [
+   {
+    "provider": "gpt",
+    "model": "gpt-6.2-sol"
+   },
+   {
+    "provider": "gpt",
+    "model": "gpt-6.2-astra"
+   }
+  ]
+ }
+}
