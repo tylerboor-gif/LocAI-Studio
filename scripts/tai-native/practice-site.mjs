@@ -15,13 +15,14 @@
 // The trip is a synthetic TripDraft (the shape of src/utils/tai/hands/tripPreparation.ts: `terms` with site, airport,
 // lot, arrival, departure, timezone, vehicle, options, amountMinor, feesMinor, currency, materialTerms).
 import { createServer } from 'node:http';
+import { BOOKING_PAGES, bookingPage, createBookingSiteState, reserve } from './practice-booking.mjs';
 
 export const PRACTICE_SCENARIOS = Object.freeze(['standard', 'owner-handoff', 'lost-confirmation']);
 export const PRACTICE_NOTE = 'Practice only. A made-up site on this Mac; nothing is booked or charged.';
 const LOTS = Object.freeze([{ id: 'north', name: 'North Deck', nightlyMinor: 1800 }, { id: 'terminal', name: 'Terminal Garage', nightlyMinor: 2600 }, { id: 'economy', name: 'Economy Lot', nightlyMinor: 1200 }]);
 const LABELS = Object.freeze({
   search: ['Find parking', 'Search lots', 'Show spaces'], choose: ['Choose this lot', 'Select lot', 'Park here'],
-  review: ['Review booking', 'Continue to review', 'See the total'], confirm: ['Confirm details', 'Yes, these are right'], pay: ['Pay and book', 'Complete purchase', 'Book now'],
+  review: ['Review booking', 'Continue to review', 'See the total'], confirm: ['Check these details', 'Yes, these are right'], pay: ['Pay and book', 'Complete purchase', 'Book now'],
 });
 /** v6.8.8.3 Gate F: the names a stored playbook starts with (each key's first); a run may rename any of them. */
 export const DEFAULT_LABELS = Object.freeze(Object.fromEntries(Object.entries(LABELS).map(([k, v]) => [k, v[0]])));
@@ -83,24 +84,28 @@ export function practiceReview(run, q) {
   return { lot: q.lot ?? '', arrival: q.arrival ?? '', departure: run.variation.mismatch === 'date' ? '2027-07-07' : (q.departure ?? ''), covered: q.covered === 'yes', totalMinor: run.variation.mismatch === 'price' ? base + 900 : base };
 }
 
-/** The request handler: GET pages only. Any POST (the pay and sign-in forms) is refused: the site commits nothing. */
-export function practiceHandler(req, res) {
+/** The request handler: GET pages only, and (session 5B, G3) one submission: the booking flow's Reserve
+ *  (practice-booking.mjs), which records a made-up booking in this server's memory. Every other POST (the pay and sign-in
+ *  forms of the sleep practice flow) is refused: those flows commit nothing. */
+export function practiceHandler(req, res, state = null) {
   const url = new URL(req.url, 'http://127.0.0.1'), m = /^\/practice\/([a-z]+)$/.exec(url.pathname);
   if (!m) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Not a practice page.'); return false; }
+  if (req.method === 'POST' && m[1] === 'reserve' && state) { void reserve(req, res, state); return true; }
   if (req.method !== 'GET') { res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8', Allow: 'GET' }); res.end('Practice only: this site accepts no submission.'); return true; }
   const q = Object.fromEntries(url.searchParams.entries());
-  const run = practiceRun(Number(q.seed) || 1, q.scenario);
+  const booking = BOOKING_PAGES.includes(m[1]) ? bookingPage(m[1], q, state) : null;
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(practicePage(run, m[1], q));
+  res.end(booking ?? practicePage(practiceRun(Number(q.seed) || 1, q.scenario), m[1], q));
   return true;
 }
-/** The site on a loopback port of its own (the probe and tests). The launcher mounts practiceHandler at /practice/. */
-export function startPracticeServer({ port = 0 } = {}) {
-  const hits = [];
-  const server = createServer((req, res) => { hits.push(`${req.method} ${new URL(req.url, 'http://127.0.0.1').pathname}`); practiceHandler(req, res); });
+/** The site on a loopback port of its own (the launcher, the probes and tests). `book(scenario)`: the booking flow's first page. */
+export function startPracticeServer({ port = 0, slowMs } = {}) {
+  const hits = [], state = createBookingSiteState(slowMs != null ? { slowMs } : {});
+  const server = createServer((req, res) => { hits.push(`${req.method} ${new URL(req.url, 'http://127.0.0.1').pathname}`); practiceHandler(req, res, state); });
   return new Promise((resolve) => server.listen(port, '127.0.0.1', () => {
     const base = `http://127.0.0.1:${server.address().port}`;
-    resolve({ base, hits, start: (seed, scenario = 'standard') => `${base}/practice/search?seed=${Number(seed) >>> 0}&scenario=${encodeURIComponent(scenario)}`, close: () => new Promise((r) => server.close(() => r())) });
+    resolve({ base, hits, state, start: (seed, scenario = 'standard') => `${base}/practice/search?seed=${Number(seed) >>> 0}&scenario=${encodeURIComponent(scenario)}`,
+      book: (scenario = 'book') => `${base}/practice/park?scenario=${encodeURIComponent(scenario)}`, close: () => new Promise((r) => { server.closeAllConnections?.(); server.close(() => r()); }) });
   }));
 }
 

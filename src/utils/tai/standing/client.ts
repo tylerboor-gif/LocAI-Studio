@@ -9,7 +9,10 @@ const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/js
 async function call<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const r = await fetchImpl(`/launcher/tai/standing/${path}`, { method: body === undefined ? 'GET' : 'POST', headers: HEADERS, ...(body === undefined ? {} : { body: JSON.stringify(body) }), ...(signal ? { signal } : {}) });
   const out = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(String((out as { error?: string })?.error ?? `TAI standing HTTP ${r.status}`)), { code: (out as { code?: string })?.code ?? `http-${r.status}` });
+  // v6.8.8.6 session 5B: a route that answers a number as its code (the errand store's 409) is read as http-<status>, so
+  // the errand's stale-write retry (errand.ts store) sees `http-409` as it expects.
+  const code = (out as { code?: unknown })?.code;
+  if (!r.ok) throw Object.assign(new Error(String((out as { error?: string })?.error ?? `TAI standing HTTP ${r.status}`)), { code: typeof code === 'string' ? code : `http-${r.status}`, body: out });
   return out as T;
 }
 
@@ -126,6 +129,9 @@ export interface Errand {
   fields: Partial<Record<ErrandField, ErrandFieldValue>>; missing: ErrandField[];
   evidence: ErrandEvidence[]; tried: ErrandTried[]; revisions: ErrandRevision[];
   createdAt: number; updatedAt: number; rev: number; sessionId: string;
+  /** v6.8.8.6 session 5B (G1): he asked her to book something for the trip (read by Apple from his request), and the plate
+   *  he gave for it. A ready errand with `wanted` goes on to the practice site. */
+  booking?: { wanted: boolean; vehicle?: string };
 }
 /** A page that shows errands (Today) hears when one is saved or closed here. */
 const errandListeners = new Set<() => void>();
@@ -136,3 +142,26 @@ export const errandGet = (id: string) => call<{ errand: Errand | null }>(`errand
 /** Saves one record; `baseRev` is the revision it was read at (a stale write is refused with code http-409). */
 export const errandSave = (errand: Errand, baseRev?: number) => changed(call<{ ok: true; errand: Errand }>('errand', { errand, ...(baseRev != null ? { baseRev } : {}) }));
 export const errandClose = (id: string, outcome: 'cancelled' | 'done' | 'not-owed' = 'cancelled', by: 'ty' | 'tia' = 'ty') => changed(call<{ ok: true; errand: Errand }>('errand/close', { id, outcome, by }));
+
+/* v6.8.8.6 session 5B (G1–G4): an errand's booking on the practice site this Mac serves (scripts/tai-standing/booking.mjs).
+   One booking id per errand; his yes names the digest of the exact terms, the one control and the page he was shown; a
+   press with no answer in time is uncertain until a later read of the page confirms or denies it; never a second press. */
+export type BookingState = 'asking' | 'changed' | 'payment' | 'uncertain' | 'reserved' | 'not-reserved' | 'stopped' | 'failed';
+export type TermKey = 'lot' | 'in' | 'out' | 'vehicle' | 'price' | 'fees' | 'total' | 'cancelling';
+export const TERM_KEYS: readonly TermKey[] = Object.freeze(['lot', 'in', 'out', 'vehicle', 'price', 'fees', 'total', 'cancelling']);
+export interface Booking {
+  id: string; errandId: string; scenario: string; state: BookingState;
+  terms: Record<TermKey, string>; digest: string; control: { role: string; name: string }; page: string;
+  /** `changed`: the terms he said yes to, and which ones differ now. */ was?: Record<TermKey, string>; changed?: TermKey[];
+  pressedAt?: number; approvedDigest?: string; confirmation?: string; confirmedBy?: 'page' | 'later-read'; checkedAt?: number;
+  code?: string; attempts: number; createdAt: number; updatedAt: number; askedAt?: number;
+}
+type BookingAnswer = { ok: boolean; booking: Booking };
+export const bookingsList = () => call<{ bookings: Booking[] }>('bookings');
+export const bookingGet = (id: string) => call<{ booking: Booking | null }>(`booking?id=${encodeURIComponent(id)}`);
+export const bookingStart = (a: { errandId: string; in: string; out: string; plate: string; lot?: string; scenario?: string }) => changed(call<BookingAnswer>('booking/start', a));
+/** His yes, bound to the digest of the terms he was shown (or read aloud). A yes for other terms is refused (409). */
+export const bookingYes = (id: string, digest: string) => changed(call<BookingAnswer>('booking/yes', { id, digest }));
+export const bookingCheck = (id: string) => changed(call<BookingAnswer>('booking/check', { id }));
+export const bookingStop = (id: string) => changed(call<BookingAnswer>('booking/stop', { id }));
+export const bookingShow = (id: string) => call<BookingAnswer>('booking/show', { id });

@@ -284,7 +284,24 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const standingPids = () => { const out = [process.pid]; try { for (const a of Object.values(native.supervisor?.status?.()?.apps ?? {})) if (Number.isInteger(a?.pid)) out.push(a.pid); } catch { /* none */ }
     try { const q = qwen?.pid?.(); if (Number.isInteger(q)) out.push(q); } catch { /* none */ } return out; };
   const standing = createStandingService({ prefsDir: envValue('LOCAI_TAI_PREFERENCES_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-standing-')) : appearanceDirFor(selfRoot)),
-    health, pocket, guardRequest, readBoundedJson, ownPids: standingPids, platform, now, log, ...(envValue('LOCAI_PAGE_URL') ? { pageUrl: envValue('LOCAI_PAGE_URL') } : {}) });
+    health, pocket, guardRequest, readBoundedJson, ownPids: standingPids, platform, now, log, ...(envValue('LOCAI_PAGE_URL') ? { pageUrl: envValue('LOCAI_PAGE_URL') } : {}),
+    /* v6.8.8.6 session 5B (G1–G4): an errand's booking on the practice site. The launcher serves the made-up site on a
+       loopback port of its own for its whole life (bookings are held in its memory), and a LocAI Browser of her own with
+       loopback pages allowed (as sleep practice uses; never Ty's browser, never a real site), started for a booking and
+       shut down when it ends. macOS with native apps only. */
+    booking: native.mode === 'fixture' || platform !== 'darwin' ? null : (() => {
+      let sitePromise = null;
+      return {
+        site: () => (sitePromise ??= startPracticeServer()),
+        browser: async () => {
+          const sup = createNativeSupervisor({ selfRoot, mode: 'native', browserLoopback: true, platform, log: () => {} });
+          const close = async () => { await sup.shutdown().catch(() => {}); };
+          try { await sup.ensure('browser'); } catch (e) { await close(); throw e; }
+          const call = async (op, args = {}) => { try { const o = await sup.invoke('browser', 'browser', op, args, { deadlineMs: 20000 }); return { ok: true, result: o.result }; } catch (e) { return { ok: false, code: e?.code ?? 'error' }; } };
+          return { call, close };
+        },
+      };
+    })() });
   // v6.8.8.6 session 3 (Gate N): LocAI Senses says when Ty clicks one of TIA's notifications; Today opens.
   native.supervisor?.onEvent?.((e) => { if (e.app === 'senses' && e.module === 'notify' && e.event?.kind === 'clicked') void standing.notifyClicks.clicked(e.event.id).then((how) => { if (how !== 'ignored') standing.state.count('notificationsOpened'); }, () => undefined); });
   /* v6.8.8.2 Gate D: the sleep pass. It yields to any conversation (voice, or a typed session the memory observer reports)

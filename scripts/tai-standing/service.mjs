@@ -4,6 +4,7 @@
 // Gate 6 adds the heartbeat and its board to this service.
 // Preferences live in one small file beside TAI's other preferences (`.locai/tai/preferences/standing.json`), on this Mac.
 // Every route is guarded like the launcher's others (guardRequest); nothing here leaves this Mac.
+import { createBookingService } from './booking.mjs';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readMacSense, macSenseText } from './macSense.mjs';
@@ -58,11 +59,13 @@ export function createStandingPrefs({ dir }) {
   return { load, save };
 }
 
-export function createStandingService({ prefsDir, health = null, pocket = null, guardRequest, readBoundedJson, ownPids = () => [], execFile, statfs, platform = process.platform, now = () => Date.now(), onBoard = () => {}, pageUrl, log = () => {} } = {}) {
+export function createStandingService({ prefsDir, booking = null, health = null, pocket = null, guardRequest, readBoundedJson, ownPids = () => [], execFile, statfs, platform = process.platform, now = () => Date.now(), onBoard = () => {}, pageUrl, log = () => {} } = {}) {
   const prefs = createStandingPrefs({ dir: prefsDir });
   const state = createStandingState({ dir: prefsDir, now });
   const claims = createActionClaims({ dir: prefsDir, now });
   const errands = createErrandStore({ dir: prefsDir, now });   // v6.8.8.6 session 5A (F1)
+  // v6.8.8.6 session 5B (G1–G4): an errand's booking on the practice site (null: not offered here, e.g. the Linux launcher).
+  const bookings = booking ? createBookingService({ dir: prefsDir, now, ...booking }) : null;
   const exec = execFile ?? nodeExecFile;
   const run = (cmd, args) => new Promise((resolve) => { try { exec(cmd, args, { timeout: 3000, maxBuffer: 1 << 20 }, (err, out) => resolve(err ? '' : String(out ?? ''))); } catch { resolve(''); } });
   /** Gate 6: may heavy idle work run now (the launcher's half: the Mac idle two minutes, memory normal, on power or above
@@ -114,6 +117,16 @@ export function createStandingService({ prefsDir, health = null, pocket = null, 
       if (p === 'errand' && !mutating) { json(200, { errand: errands.get(url.searchParams.get('id') ?? '') }); return true; }
       if (p === 'errand' && mutating) { const r = errands.save(body); json(r.ok ? 200 : r.code, r); return true; }
       if (p === 'errand/close' && mutating) { const r = errands.close(body.id, body.outcome, body.by); json(r.ok ? 200 : r.code, r); return true; }
+      // v6.8.8.6 session 5B (G1–G4): the booking. POST booking/start {errandId, in, out, plate, lot?, scenario?}; POST
+      // booking/yes {id, digest}; POST booking/check {id}; POST booking/stop {id}; POST booking/show {id}; GET booking?id=;
+      // GET bookings. A press happens only in booking/yes, once, on the practice site, for the digest he was shown.
+      if (p.startsWith('booking')) {
+        if (!bookings) { json(503, { ok: false, code: 'booking-off', error: 'Bookings run on the practice site of a Mac launcher only.' }); return true; }
+        if (p === 'bookings' && !mutating) { json(200, { bookings: bookings.list() }); return true; }
+        if (p === 'booking' && !mutating) { json(200, { booking: bookings.get(url.searchParams.get('id') ?? '') }); return true; }
+        const op = { 'booking/start': bookings.start, 'booking/yes': bookings.yes, 'booking/check': bookings.check, 'booking/stop': bookings.stop, 'booking/show': bookings.show }[p];
+        if (op && mutating) { const r = await op(body); json(r.ok ? 200 : r.code ?? 500, r); return true; }
+      }
       if (p === 'board' && mutating) { const b = state.note(body); json(b ? 200 : 422, b ?? { error: 'Not kept: a board note needs text, and a Mail note is a count only.' }); return true; }
       if (p === 'count' && mutating) { const c = state.count(String(body.name ?? '')); json(c ? 200 : 422, c ?? { error: 'Unknown counter.' }); return true; }
       if (p === 'notify/clicks' && !mutating) { json(200, notifyClicks.poll(url.searchParams.getAll('host'))); return true; }
@@ -123,5 +136,5 @@ export function createStandingService({ prefsDir, health = null, pocket = null, 
       json(404, { error: 'Unknown standing route.' }); return true;
     } catch (e) { json(500, { error: String(e?.message ?? e).slice(0, 160) }); return true; }
   }
-  return { handle, prefs, sense, governor, quit, state, claims, errands, idleCheck, notifyClicks };
+  return { handle, prefs, sense, governor, quit, state, claims, errands, bookings, idleCheck, notifyClicks };
 }

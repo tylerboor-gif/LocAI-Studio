@@ -399,6 +399,8 @@ export interface TaiTurnRoute {
    *  word replaced the search; false with outcome `fixed`: it came after the search had returned), or why it was not asked. */
   /** v6.8.8.6 session 5A (Gate F): this turn was an errand's (errands/errand.ts): its id and its state after the turn. */
   errand?: { id: string; state: 'finding' | 'asking' | 'ready' | 'closed' };
+  /** v6.8.8.6 session 5B (G2): this turn moved an errand's booking on the practice site: its id and its state after the turn. */
+  booking?: { id: string; state: string };
   /** v6.8.8.6 session 5B (R4): how this turn's query was written: which writer, what it came to, its ms, and what was searched
    *  (`written`, his words `as-heard`, or `none`). The heard-word check (`heardCheck`, below) is retired; older records keep it. */
   query?: { by: 'apple' | 'pcc'; outcome: 'search' | 'no-search' | 'late' | 'failed' | 'unusable'; ms: number; used: 'written' | 'as-heard' | 'none' };

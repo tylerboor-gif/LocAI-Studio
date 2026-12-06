@@ -8,6 +8,7 @@
 // Every action Today had before this gate is still here: Done on a loop (Yours, and TIA's own); a suggestion's accept
 // action and Not now; every action of a proposal (Open in Work Queue, Make a draft job, File as a ticket, Dismiss) and
 // its evidence links; each job's controls (TaiJobs' JobRow); "Why" on each item; the brief; the closed list.
+import { useBookings } from './TaiTermsCard';
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactElement } from 'react';
 import { Badge, Button, ButtonRow, ChipFilter, DetailPill, PageColumns, Stat, StatStrip, Surface, SurfaceHead } from './ui';
 import { JobRow, onToday, boardOrder } from './TaiJobs';
@@ -60,6 +61,7 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost 
   const [rowNotes, setRowNotes] = useState<Record<string, string>>({}), [status, setStatus] = useState(''), [busy, setBusy] = useState<string | null>(null);
   // v6.8.8.6 session 5A (Gate F): the open errands, kept by the launcher (they survive a restart).
   const { errands, reload: reloadErrands } = useOpenErrands(beat);
+  const { bookings } = useBookings(beat);   // v6.8.8.6 session 5B (G2): an errand's booking, its card and steps
   const load = useCallback(async () => {
     try { const s = await standingStateGet(); setLoops(s.loops ?? []); setNotes(s.board ?? []); setSeenAt(prev => (prev === undefined ? s.todaySeenAt ?? null : prev)); } catch { /* the launcher is not reachable: nothing to list */ }
   }, []);
@@ -169,7 +171,7 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost 
       <Surface aria-labelledby="tai-today-working-h" data-tai-today-working>
         <SurfaceHead id="tai-today-working-h" title="TIA is working on" help="Her side of what is open: errands, and her jobs. Finished ones move to your day, with how they ended." actions={<ErrandPill where="today" />} />
         {!working.length && !herLoops.length && !errands.length ? <p className="ui-list-meta" data-tai-today-working-empty>Nothing right now.</p> : <ul className="ui-list" data-tai-jobs-list>
-          {errands.map(e => <ErrandRow key={e.id} e={e} onClosed={() => void reloadErrands()} />)}
+          {errands.map(e => <ErrandRow key={e.id} e={e} booking={bookings.find(b => b.errandId === e.id) ?? null} onClosed={() => void reloadErrands()} />)}
           {herLoops.map(l => <li key={l.id} className="ui-list-row" data-tai-loop={l.id} data-state={l.state}>
             <div>
               <div className="ui-list-title"><Badge>Doing</Badge> {l.what}</div>

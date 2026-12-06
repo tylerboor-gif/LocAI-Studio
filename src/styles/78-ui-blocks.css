@@ -890,3 +890,10 @@ body:has(.tai-dock[data-tai-whisper-open="true"]) .tai-open-node[data-anchor="mi
 .tai-mini-preview .tai-mini-preview-tia.is-two { -webkit-line-clamp: 2; }
 .tai-mini-preview-you { color: var(--text-dim); }
 .tai-mini-preview-action { font-size: 11.5px; color: color-mix(in srgb, var(--tai-ring, var(--accent)) 60%, var(--text)); }
+
+/* v6.8.8.6 session 5B (G2): the exact-terms card (docs/reference/tia-design/terms-card.dc.html): a headline the eye lands on,
+   the terms as rows with their source beside them, the total in larger type. */
+.ui-terms-card { display: flex; flex-direction: column; gap: 10px; }
+.ui-terms-headline { margin: 0; font-size: 1.25rem; font-weight: 700; line-height: 1.25; }
+.ui-terms-total { font-size: 1.2rem; font-weight: 700; }
+.ui-terms-card [data-tai-term-changed] { background: color-mix(in srgb, var(--ui-warn, #e0b25a) 18%, transparent); border-radius: 10px; padding-left: 8px; padding-right: 8px; }

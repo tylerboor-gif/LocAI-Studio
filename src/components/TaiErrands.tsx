@@ -7,7 +7,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Badge, Button, ButtonRow, DetailPill } from './ui';
 import { WorkSteps } from './TaiJobs';
-import { errandClose, errandsList, subscribeErrands, type Errand } from '../utils/tai/standing/client';
+import { bookingStart, errandClose, errandsList, subscribeErrands, type Booking, type Errand } from '../utils/tai/standing/client';
+import { bookingSteps, momentOf, outcomeLine } from '../utils/tai/errands/booking';
+import { TermsCard } from './TaiTermsCard';
 import { errandStatus, errandSteps, fieldSaid, termsLine, FIELD_WORD, TRIP_FIELDS } from '../utils/tai/errands/record';
 
 const SOURCE_WORD: Readonly<Record<string, string>> = { calendar: 'Calendar', mail: 'Mail', shelf: 'Shelf', spotlight: 'Files', ty: 'You said' };
@@ -22,7 +24,7 @@ export function useOpenErrands(beat: unknown): { errands: Errand[]; reload: () =
   return { errands, reload };
 }
 
-export function ErrandRow({ e, onClosed }: { e: Errand; onClosed?: () => void }) {
+export function ErrandRow({ e, onClosed, booking = null }: { e: Errand; onClosed?: () => void; /** v6.8.8.6 session 5B (G2) */ booking?: Booking | null }) {
   const [note, setNote] = useState('');
   const status = errandStatus(e), terms = termsLine(e);
   const cancel = async () => {
@@ -31,9 +33,11 @@ export function ErrandRow({ e, onClosed }: { e: Errand; onClosed?: () => void })
   return <li className="ui-list-row" data-tai-errand={e.id} data-state={e.state}>
     <div>
       <div className="ui-list-title"><Badge tone={status.tone} data-tai-errand-state>{status.word}</Badge> {e.goal}</div>
-      <WorkSteps steps={errandSteps(e)} />
+      <WorkSteps steps={booking || e.booking?.wanted ? bookingSteps(booking) : errandSteps(e)} />
       <div className="ui-list-meta" data-tai-errand-terms>{terms || 'Nothing found yet'}{e.state === 'ready' ? ' · ready to act; she presses nothing yet' : e.missing.length ? ` · needs ${e.missing.map(k => FIELD_WORD[k]).join(' and ')}` : ''}</div>
       {note && <div className="ui-list-meta" role="status">{note}</div>}
+      {booking && momentOf(booking) && <TermsCard b={booking} errand={e} onChanged={onClosed} />}
+      {booking && !momentOf(booking) && <div className="ui-list-meta" data-tai-booking-state={booking.state}>{outcomeLine(booking)}</div>}
     </div>
     <ButtonRow>
       <DetailPill title="Review" data-tai-errand-review>
@@ -54,6 +58,8 @@ export function ErrandRow({ e, onClosed }: { e: Errand; onClosed?: () => void })
           {e.revisions.length > 0 && <p className="ui-list-meta" data-tai-errand-revisions>Changed: {e.revisions.map(r => `${FIELD_WORD[r.field]} from ${r.from || 'nothing'} to ${r.to}`).join(' · ')}.</p>}
         </div>
       </DetailPill>
+      {e.state === 'ready' && e.booking?.wanted && e.booking.vehicle && e.fields.leaves?.day && e.fields.returns?.day && (!booking || ['stopped', 'failed'].includes(booking.state)) &&
+        <Button size="sm" variant="secondary" data-tai-errand-book onClick={() => void bookingStart({ errandId: e.id, in: e.fields.leaves!.day!, out: e.fields.returns!.day!, plate: e.booking!.vehicle! }).then(() => onClosed?.(), err => setNote(`The practice site did not open: ${(err as Error).message}`))}>Go on to the practice site</Button>}
       <Button size="sm" variant="quiet" data-tai-errand-cancel onClick={() => void cancel()}>Cancel it</Button>
     </ButtonRow>
   </li>;

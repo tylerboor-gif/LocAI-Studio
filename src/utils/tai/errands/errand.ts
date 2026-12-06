@@ -25,6 +25,8 @@ import type { TaiResponderContext } from '../responder';
 import { PERSONA_RECORD } from '../personaRecord';
 import { dayOf, sayDay, resolveDay } from './days';
 import { newTripErrand, withFindings, withAnswer, termsLine, fieldSaid, missingOf, FIELD_WORD, TRIP_FIELDS } from './record';
+import { bookingStart, bookingYes, bookingStop, bookingGet, type Booking } from '../standing/client';
+import { outcomeLine, termsSentence } from './booking';
 
 const TIA = PERSONA_RECORD.spokenName;
 export const ERRAND_DECIDE_MS = 8000;
@@ -40,6 +42,9 @@ export const ERRAND_SCHEMA = Object.freeze({ name: 'TaiErrand', fields: Object.f
   { name: 'goal', kind: 'string', description: `What Ty asks ${TIA} to do, as a short title of a few words.` },
   { name: 'needs_trip', kind: 'boolean', description: 'True if doing it needs the days of a trip of his: finding the trip, or arranging something for it.' },
   { name: 'place', kind: 'string', description: 'Where that trip is to, in his words; empty if he does not say.' },
+  // v6.8.8.6 session 5B (G1): an errand that asks for a booking goes on to the practice site once it is ready.
+  { name: 'wants_booking', kind: 'boolean', description: `True if he asks ${TIA} to book or reserve something for the trip (parking, a car, a room), not only to find it.` },
+  { name: 'plate', kind: 'string', description: 'A licence plate he gives for the car, as he says it; empty if he gives none.' },
 ]) });
 export const REVISE_INSTRUCTIONS = `${TIA} asked Ty about an errand she is doing for him. Read his reply and fill in each field from his words only. Do not answer him.`;
 export const REVISE_SCHEMA = Object.freeze({ name: 'TaiErrandReply', fields: Object.freeze([
@@ -48,6 +53,14 @@ export const REVISE_SCHEMA = Object.freeze({ name: 'TaiErrandReply', fields: Obj
   { name: 'destination', kind: 'string', description: 'A place he now gives for the trip, in his words; empty if he gives none.' },
   { name: 'leaves', kind: 'string', description: 'A day he now gives for leaving, in his words; empty if he gives none.' },
   { name: 'returns', kind: 'string', description: 'A day he now gives for coming back, in his words; empty if he gives none.' },
+  { name: 'plate', kind: 'string', description: 'A licence plate he now gives for the car, as he says it; empty if he gives none.' },
+]) });
+/* v6.8.8.6 session 5B (G2): his reply to the exact terms she read aloud. A yes counts only for the terms she just read (the
+   digest she read is sent with it); anything else is not a yes. */
+export const BOOKING_REPLY_INSTRUCTIONS = `${TIA} read Ty the exact terms of a booking and asked whether to press its button. Read his reply and fill in each field from his words only. Do not answer him.`;
+export const BOOKING_REPLY_SCHEMA = Object.freeze({ name: 'TaiBookingReply', fields: Object.freeze([
+  { name: 'about_booking', kind: 'boolean', description: 'True if his reply answers her question about the booking; false if he talks about something else.' },
+  { name: 'answer', kind: 'enum', choices: ['yes', 'no', 'change', 'none'], description: 'yes: he tells her to go ahead and press it. no: he tells her not to. change: he wants something about it different. none: anything else.' },
 ]) });
 
 type Decide = (prompt: string, instructions: string, schema: { name: string; fields: readonly unknown[] }, signal?: AbortSignal) => Promise<Record<string, unknown> | null>;
@@ -167,10 +180,17 @@ export function foundLine(e: Errand): string {
 export function readyLine(e: Errand): string { return `Got it: ${termsLine(e)}. That's ready to act and it's on Today. I won't book or press anything.`; }
 
 /* ── the conversation's side ── */
-export interface ErrandDeps extends ReadDeps { decide?: Decide; list?: typeof errandsList; save?: typeof errandSave; close?: typeof errandClose }
+export interface ErrandDeps extends ReadDeps { decide?: Decide; list?: typeof errandsList; save?: typeof errandSave; close?: typeof errandClose;
+  /** v6.8.8.6 session 5B (G1): the launcher's booking routes (tests stub them). */
+  booking?: { start: typeof bookingStart; yes: typeof bookingYes; stop: typeof bookingStop; get: typeof bookingGet } }
 /** The question she last asked about an errand, open for his very next turn. In this page only. */
 let asked: { errandId: string; turnId: string; at: number; line: string } | null = null;
-export function resetErrandsForTests(): void { asked = null; }
+/** G2: the terms she last read aloud, open for his very next turn: his spoken yes is for these (this digest) only. */
+let read: { bookingId: string; digest: string; turnId: string; at: number } | null = null;
+export function resetErrandsForTests(): void { asked = null; read = null; }
+const PLATE_CHARS = /[^A-Z0-9 -]/g;
+/** A plate as he gave it: upper case, letters, digits, spaces and dashes, at most 16. Null when nothing is left. Pure. */
+export const plateOf = (said: unknown): string | null => { const p = String(said ?? '').toUpperCase().replace(PLATE_CHARS, '').replace(/\s+/g, ' ').trim().slice(0, 16); return /^[A-Z0-9]/.test(p) ? p : null; };
 
 const routeOf = (ctx: TaiResponderContext, e: Errand, reason: string) =>
   ctx.onRoute?.({ answeredBy: 'none', tier: 'rules', reason, host: { kind: 'status', whole: true }, errand: { id: e.id, state: e.state } });
@@ -197,7 +217,10 @@ export async function startErrand(text: string, ctx: TaiResponderContext, deps: 
   // An open trip errand for the same place is this one again (never a second errand).
   const open = (await (deps.list ?? errandsList)().catch(() => ({ errands: [] as Errand[] }))).errands
     .find(e => e.state !== 'closed' && e.kind === 'trip' && (place ? e.place.toLowerCase() === place.toLowerCase() : true));
-  const base = open ?? newTripErrand({ goal: goal || `${place} trip`, place, now, sessionId: ctx.sessionId });
+  const fresh = newTripErrand({ goal: goal || `${place} trip`, place, now, sessionId: ctx.sessionId });
+  const plate = plateOf(v.plate), wants = v.wants_booking === true;
+  const base0 = open ?? fresh;
+  const base = wants || plate || base0.booking ? { ...base0, booking: { wanted: wants || base0.booking?.wanted === true, ...(plate ?? base0.booking?.vehicle ? { vehicle: (plate ?? base0.booking?.vehicle)! } : {}) } } : base0;
   if (!place && !open) {
     const saved = await store({ ...base, state: 'asking', missing: missingOf(base) }, undefined, deps, s => s);
     const line = foundLine(saved);
@@ -207,9 +230,10 @@ export async function startErrand(text: string, ctx: TaiResponderContext, deps: 
   }
   const found = await findTrip(base.place, ctx, deps);
   const saved = await store(withFindings(base, found), open?.rev, deps, s => withFindings(s, found));
-  const line = saved.state === 'ready' ? readyLine(saved) : foundLine(saved);
-  asked = saved.state !== 'ready' && ctx.currentTurnId ? { errandId: saved.id, turnId: ctx.currentTurnId, at: now, line } : null;
   routeOf(ctx, saved, `Ty asked her to do an errand: she read the sources he approved (${found.tried.map(t => `${t.what}: ${t.outcome}`).join('; ')}).`);
+  if (saved.state === 'ready') return afterReady(saved, ctx, deps, now);
+  const line = foundLine(saved);
+  asked = ctx.currentTurnId ? { errandId: saved.id, turnId: ctx.currentTurnId, at: now, line } : null;
   return line;
 }
 
@@ -229,6 +253,14 @@ export async function reviseErrand(text: string, ctx: TaiResponderContext, deps:
   if (!e || e.state === 'closed') { asked = null; return null; }
   const facts = TRIP_FIELDS.map(k => `${k}: ${fieldSaid(e.fields[k]) || 'unknown'}`).join('; ');
   const v = await decide(`The errand: ${e.goal} (${facts}).\n${TIA} asked: ${q.line}\n\nTy said: ${text}`, REVISE_INSTRUCTIONS, REVISE_SCHEMA, ctx.signal).catch(() => null);
+  // G1: the plate she asked for (or one he gives with any answer) goes on the errand; a ready errand then goes on.
+  const plate = plateOf(v?.plate);
+  if (v && v.about_errand === true && plate && e.booking?.wanted) {
+    asked = null;
+    const withPlate = await store({ ...e, booking: { wanted: true, vehicle: plate } }, e.rev, deps, st => ({ ...st, booking: { wanted: true, vehicle: plate } }));
+    if (withPlate.state === 'ready' && (v.answer === 'none' || v.answer === 'confirm')) return afterReady(withPlate, ctx, deps, now);
+    Object.assign(e, withPlate);
+  }
   if (!v || v.about_errand !== true || v.answer === 'none' || !['confirm', 'change', 'cancel'].includes(String(v.answer))) { asked = null; return null; }
   asked = null;
   if (v.answer === 'cancel') {
@@ -266,13 +298,79 @@ export async function reviseErrand(text: string, ctx: TaiResponderContext, deps:
   if (found) next = withFindings({ ...next, place: changes.destination!.value }, found);
   const apply = (st: Errand) => { const a = withAnswer(st, { answer, changes, now }); return found ? withFindings({ ...a, place: changes.destination!.value }, found) : a; };
   const saved = await store(next, e.rev, deps, apply);
-  if (saved.state === 'ready' && !unclear.length) { routeOf(ctx, saved, `Ty ${answer === 'confirm' ? 'confirmed' : 'corrected'} the errand: it is ready to act.`); return readyLine(saved); }
+  if (saved.state === 'ready' && !unclear.length) { routeOf(ctx, saved, `Ty ${answer === 'confirm' ? 'confirmed' : 'corrected'} the errand: it is ready to act.`); return afterReady(saved, ctx, deps, now); }
   const line = foundLine(saved);
   asked = ctx.currentTurnId ? { errandId: saved.id, turnId: ctx.currentTurnId, at: now, line } : null;
   routeOf(ctx, saved, `Ty ${answer === 'confirm' ? 'confirmed' : 'corrected'} the errand; something is still missing.`);
   return line;
 }
 
+/* ── v6.8.8.6 session 5B (G1, G2): a ready errand that asked for a booking goes on to the practice site ── */
+const bookingRoutes = (d: ErrandDeps) => d.booking ?? { start: bookingStart, yes: bookingYes, stop: bookingStop, get: bookingGet };
+/** Ready: the ready line, or (he asked for a booking) the plate question, or the practice site's exact terms read aloud. */
+export async function afterReady(e: Errand, ctx: TaiResponderContext, deps: ErrandDeps = {}, now = Date.now()): Promise<string> {
+  if (!e.booking?.wanted) return readyLine(e);
+  if (!e.booking.vehicle) {
+    const line = `Got it: ${termsLine(e)}. To book the parking I need the car's plate. What is it?`;
+    asked = ctx.currentTurnId ? { errandId: e.id, turnId: ctx.currentTurnId, at: now, line } : null;
+    routeOf(ctx, e, 'The errand is ready and asks for a booking; she asked for the plate.');
+    return line;
+  }
+  return goOn(e, ctx, deps, now);
+}
+/** The booking on the practice site, up to its terms and their one control (nothing pressed). Her line reads the terms. */
+export async function goOn(e: Errand, ctx: TaiResponderContext, deps: ErrandDeps = {}, now = Date.now()): Promise<string> {
+  const leaves = e.fields.leaves?.day, returns = e.fields.returns?.day, plate = e.booking?.vehicle;
+  if (!leaves || !returns || !plate) return readyLine(e);
+  let b: Booking;
+  try { b = (await bookingRoutes(deps).start({ errandId: e.id, in: leaves, out: returns, plate })).booking; }
+  catch (err) { routeOf(ctx, e, `The booking could not start on the practice site (${String((err as { code?: string })?.code ?? 'error')}).`); return `${readyLine(e)} I couldn't open the practice site, so nothing was booked.`; }
+  return bookingLine(b, ctx, `She went on to the practice site with the errand: ${b.state}.`, e, now);
+}
+function bookingLine(b: Booking, ctx: TaiResponderContext, reason: string, e: Errand | null, now: number): string {
+  const line = outcomeLine(b);
+  read = (b.state === 'asking' || b.state === 'changed') && ctx.currentTurnId ? { bookingId: b.id, digest: b.digest, turnId: ctx.currentTurnId, at: now } : null;
+  ctx.onRoute?.({ answeredBy: 'none', tier: 'rules', reason, host: { kind: 'status', whole: true }, ...(e ? { errand: { id: e.id, state: e.state } } : {}), booking: { id: b.id, state: b.state } } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
+  return line;
+}
+/** Is this turn his answer to the terms she just read? */
+export function followsBooking(ctx: TaiResponderContext, now = Date.now()): boolean {
+  if (!read || now - read.at > ERRAND_FOLLOW_MS) return false;
+  const before = [...(ctx.history ?? [])].reverse().find(t => t.role === 'user' && t.id !== ctx.currentTurnId);
+  return before?.id === read.turnId;
+}
+/** His answer to the terms she read. A yes presses only for the digest she read; a no stops; anything else goes on as
+ *  any turn. Null: not about the booking. */
+export async function reviseBooking(text: string, ctx: TaiResponderContext, deps: ErrandDeps = {}): Promise<string | null> {
+  const r = read;
+  if (!r) return null;
+  read = null;
+  const decide = deps.decide ?? appleDecide, now = (deps.now ?? Date.now)(), routes = bookingRoutes(deps);
+  const v = await decide(`${TIA} asked: Shall I press the button for these exact terms?\n\nTy said: ${text}`, BOOKING_REPLY_INSTRUCTIONS, BOOKING_REPLY_SCHEMA, ctx.signal).catch(() => null);
+  if (!v || v.about_booking !== true || !['yes', 'no', 'change'].includes(String(v.answer))) return null;
+  if (v.answer !== 'yes') {
+    const stopped = (await routes.stop(r.bookingId).catch(() => null))?.booking;
+    const line = v.answer === 'change' ? 'Okay, I stopped before pressing anything. Tell me what to change.' : 'Okay, I won\'t reserve it. Nothing was pressed.';
+    ctx.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: `Ty said ${v.answer} to the terms she read; nothing was pressed.`, host: { kind: 'status', whole: true }, ...(stopped ? { booking: { id: stopped.id, state: stopped.state } } : {}) } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
+    return line;
+  }
+  try {
+    const b = (await routes.yes(r.bookingId, r.digest)).booking;
+    return bookingLine(b, ctx, `Ty said yes to the terms she read (digest ${r.digest.slice(0, 8)}): ${b.state}.`, null, now);
+  } catch (err) {
+    // The terms on the card are not the ones she read (the page or the card moved on): she reads what is there now.
+    const now2 = (await routes.get(r.bookingId).catch(() => null))?.booking;
+    if (now2 && (now2.state === 'asking' || now2.state === 'changed')) return bookingLine(now2, ctx, 'His yes was for terms that are no longer the ones shown; she read the current ones.', null, now);
+    return `I couldn't press it (${String((err as { code?: string })?.code ?? 'error')}). Nothing was pressed.`;
+  }
+}
+/** Her line for a booking moment when it is read aloud from the card (e.g. after "Check the page again"). */
+export { termsSentence };
+
 /** The hybrid brain's hooks (brains/hybridBrain.ts `errand`). */
 export interface ErrandHooks { follows: (ctx: TaiResponderContext) => boolean; revise: (text: string, ctx: TaiResponderContext) => Promise<string | null>; start: (text: string, ctx: TaiResponderContext) => Promise<string | null> }
-export const errandHooks: ErrandHooks = { follows: ctx => followsErrand(ctx), revise: (t, c) => reviseErrand(t, c), start: (t, c) => startErrand(t, c) };
+export const errandHooks: ErrandHooks = {
+  follows: ctx => followsBooking(ctx) || followsErrand(ctx),
+  revise: async (t, c) => (followsBooking(c) ? reviseBooking(t, c) : reviseErrand(t, c)),
+  start: (t, c) => startErrand(t, c),
+};

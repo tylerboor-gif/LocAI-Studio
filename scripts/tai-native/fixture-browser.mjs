@@ -118,6 +118,24 @@ export function createBrowserTwin({ socketPath = '', allowLoopback = false, emit
     } catch { return null; }
   }
 
+  /** v6.8.8.6 session 5B (G3): a POST form's submit, as WebKit does it: the form is sent in the background and the page
+   *  the answer leads to (after its redirect) is loaded when it comes; `act` does not wait for it (BrowserModule.swift act
+   *  returns when the click has run). Loopback pages only, as everything the twin loads. */
+  function postTarget(el, pg) {
+    const submit = (el.tagName === 'BUTTON' && (!el.getAttribute('type') || el.getAttribute('type') === 'submit')) || (el.tagName === 'INPUT' && ['submit', 'image'].includes(String(el.getAttribute('type')).toLowerCase()));
+    const form = submit ? el.closest('form') : null;
+    if (!form || String(form.getAttribute('method') || 'get').toLowerCase() !== 'post') return null;
+    try {
+      const body = new URLSearchParams();
+      for (const f of form.querySelectorAll('input[name],select[name],textarea[name]')) if (!['submit', 'button', 'image', 'file'].includes(String(f.getAttribute('type')).toLowerCase())) body.set(f.getAttribute('name'), String(f.value ?? ''));
+      return { url: new URL(form.getAttribute('action') || pg.url, pg.url).href, body: body.toString() };
+    } catch { return null; }
+  }
+  function sendInBackground(post) {
+    void fetch(post.url, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: post.body, redirect: 'follow' })
+      .then(async (r) => { if (r.ok && page) { const l = await load(r.url); if (l.ok) history.push(page.url); } }, () => undefined);
+  }
+
   const module = {
     manifest: () => ({ id: 'browser', version: '1', operations: ['status', 'open', 'navigate', 'back', 'observe', 'stale', 'highlight', 'extract', 'results', 'act', 'snapshot', 'show', 'close', 'fetchPages'], readiness: 'ready', permission: 'not-required', osGating: { minimum: '26.0' }, app: 'browser', dataStore: 'non-persistent', httpsOnly: true, loopbackFixtures: allowLoopback, tiers: ['read', 'interact'], maxElements: BROWSER_LIMITS.maxElements, observationTtlMs: BROWSER_LIMITS.observationTtlMs, fixture: true, twin: true }),
     async invoke(call) {
@@ -216,12 +234,13 @@ export function createBrowserTwin({ socketPath = '', allowLoopback = false, emit
           if (call.done || call.finished) { try { await run('highlight', { observationId: oid, ref, clear: true }); } catch { /* page gone */ } return; }
           if (kind !== 'scroll') { const why = ownerRevision !== ownerAtStart ? 'owner-input' : staleReason(oid); if (why) return call.fail('stale-observation', `The page changed during the pause (${why}). Nothing was done.`, 'refused'); }
           const target = kind === 'press' ? page.window.__locai?.observations?.[oid]?.refs?.[ref] : null;
-          const nav = target ? navigationTarget(target, page) : null;
+          const nav = target ? navigationTarget(target, page) : null, post = target && !nav ? postTarget(target, page) : null;
           let r;
           try { r = await run('act', { observationId: oid, ref, kind, value: String(a.value ?? '') }); }
           catch (e) { return call.fail('script-failed', String(e?.message ?? e), 'error'); }
           if (r.error) return call.fail(r.error, r.error === 'site-ignored-input' ? 'The site ignored the input.' : `That step could not be done (${r.error}).`, 'refused');
           if (nav) { const l = await load(nav); if (l.ok) history.push(page.url); else return call.fail(l.code, l.message, 'error'); }
+          if (post) sendInBackground(post);
           return call.finish({ ...r, ...facts(), telegraphMs: telegraph, twin: true });
         }
         default: return call.fail('unknown-op', `LocAI Browser has no operation ${call.op}.`, 'invalid');

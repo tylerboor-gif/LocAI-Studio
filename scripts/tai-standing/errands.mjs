@@ -65,8 +65,11 @@ export function sanitizeErrand(raw) {
     fields, missing: Array.isArray(raw.missing) ? [...new Set(raw.missing.filter((m) => ERRAND_FIELDS.includes(m)))] : [],
     evidence: list(raw.evidence, 20, sanitizeEvidence), tried: list(raw.tried, 30, sanitizeTried), revisions: list(raw.revisions, 30, sanitizeRevision),
     createdAt: num(raw.createdAt) ?? 0, updatedAt: num(raw.updatedAt) ?? 0, rev: Math.max(0, Math.floor(num(raw.rev) ?? 0)), sessionId: str(raw.sessionId, 80),
+    // v6.8.8.6 session 5B (G1): he asked her to book something for the trip, and the plate he gave (letters, digits, spaces and dashes).
+    ...(raw.booking && typeof raw.booking === 'object' ? { booking: { wanted: raw.booking.wanted === true, ...(PLATE.test(str(raw.booking.vehicle, 16)) ? { vehicle: str(raw.booking.vehicle, 16) } : {}) } } : {}),
   };
 }
+const PLATE = /^[A-Z0-9][A-Z0-9 -]{0,15}$/;
 
 export function createErrandStore({ dir, now = () => Date.now() }) {
   const file = join(dir, 'errands.json');
