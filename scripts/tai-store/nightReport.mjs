@@ -10,7 +10,7 @@ export const NIGHT_WINDOW_MS = 24 * 3_600_000;
 export const NIGHT_PASSES_SHOWN = 4;   // passes listed one by one (receipt metrics are bounded at 64)
 const METRIC = /^[a-z][a-zA-Z0-9_]{0,47}$/;
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
-const code = (v) => String(v ?? 'unknown').replace(/[^a-zA-Z0-9:_-]/g, '').slice(0, 40) || 'unknown';
+const code = (v) => { const s = String(v ?? 'unknown'); return /^[A-Za-z][A-Za-z0-9:_-]{0,39}$/.test(s) ? s : 'other'; };   // a code, never squashed text
 const bump = (o, k, n = 1) => { o[k] = (o[k] ?? 0) + n; return o; };
 const pascal = (s) => String(s ?? '').split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join('') || 'None';
 

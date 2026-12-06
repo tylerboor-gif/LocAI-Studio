@@ -476,6 +476,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6886-s4-gate-s.ts', // v6.8.8.6 s4 Gate S: holdLineText, sayHold's five outcomes, the hybrid brain's hold line (said once; silent records why), the request field text, the adapter joins a held turn's next words, no live Hands task adds nothing, aboutOf legacy, mergeEvidence, writeFinding merge, foldSameSubject on load, HEARD_WORD_LINE
   /* v6.8.8.6 session 4 Gate D (evidence: one measure of use, corrections go to the memory they are about, a recall belongs to its turn, action records stay out of the memory list) */
   'tests/live-session/v6886-s4-gate-d.ts', // v6.8.8.6 s4 Gate D: usedMemories == usedItems on one case set, correctedMemory (one, two, ambiguous), per-turn recall (closed turn drops a late one), the observer credits the turn the memory was used on with sessionId and calls correct(null, …, {unclear}) when ambiguous, recordedActionLines open window, route.memory splits memories from action records
+  /* v6.8.8.6 session 4 Gates E and M (the heavier overnight step and the night report, UI side) */
+  'tests/live-session/v6886-s4-gate-em.ts', // v6.8.8.6 s4 Gates E/M: proofLine of a heavy decision-lesson (Compared on N cases, the arms, routing set lost none), the old Replay on Apple line unchanged, a malformed heavy replay falls back to the reason; SleepHistory heavyWords (null, kept, unsupported, library and Hub lessons read)
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
