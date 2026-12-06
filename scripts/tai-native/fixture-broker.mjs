@@ -429,6 +429,14 @@ const FIXTURE_INTENT_HINTS = {
 };
 function fixtureDecision(prompt, fields) {
   const p = String(prompt).toLowerCase(), out = {};
+  // v6.8.8.6 session 5B (R4): the query writer's typed call (TaiSearchQuery): the twin answers it as it answers
+  // needs_fresh_information, from his message now (the line after "Ty's message now:"): a search of his words when they
+  // read as fresh, else no search.
+  if (fields.some(f => f.name === 'search') && fields.some(f => f.name === 'query')) {
+    const said = /ty's message now:\s*([\s\S]*)$/i.exec(String(prompt))?.[1]?.trim() ?? String(prompt);
+    const fresh = FRESH.test(said.toLowerCase());
+    return { search: fresh, query: fresh ? said.replace(/[?!.\s]+$/, '') : '' };
+  }
   for (const f of fields) {
     if (prompt.includes('SCHEMA-INVALID') && f.kind === 'enum') { out[f.name] = 'not-a-choice'; continue; }
     if (f.kind === 'boolean') out[f.name] = f.name === 'needs_fresh_information' ? FRESH.test(p) : f.name === 'fast_lane_ok' ? (p.length < 160 && !DEEP.test(p) && !FRESH.test(p)) : f.name === 'needs_frontier' ? /\bfrontier|proof|legal|medical\b/.test(p) : false;

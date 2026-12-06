@@ -470,10 +470,11 @@ export function withWebLookup<T extends TaiResponder>(responder: T): T {
         if (!decision.needsFreshInformation && !decision.fromExchange) return null;
         const w = await writeQuery(asked, searchExchangeOf(context.history, context.currentTurnId), { signal: context.signal });
         if (context.signal?.aborted) { report?.('stopped'); return null; }
-        /* Whether to search is the decision's (fresh) or a seat's (hand-up); the writer writes what. Only on an exchange
-           turn, which nothing else asked to search, does the writer's "no search" mean nothing is searched. On a fresh turn
-           or a hand-up, any answer but a search (no-search, late, failed, unusable) searches his words as heard. */
-        const wanted = w.outcome === 'search' ? w.query! : !decision.fromExchange ? asked : '';
+        /* The writer's "no search" stands on every turn (v6.8.8.4 A5: a statement the decision marked fresh is answered as
+           said, never looked up). Only a late, failed or unusable writer leaves his words as heard, on a fresh turn or a
+           hand-up; an exchange turn then searches nothing (no one asked for a search there). */
+        const asHeard = w.outcome === 'late' || w.outcome === 'failed' || w.outcome === 'unusable';
+        const wanted = w.outcome === 'search' ? w.query! : asHeard && !decision.fromExchange ? asked : '';
         noteQuery(context, w, w.outcome === 'search' ? 'written' : wanted ? 'as-heard' : 'none');
         if (!wanted) { report?.('no-query'); return null; }
         /* v6.8.8.1 B7. Cause: only Apple's model could start a model-facts run (prepare.model-packet is one of its tools,
