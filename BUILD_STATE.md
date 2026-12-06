@@ -8,8 +8,8 @@ Started 12-05 from `main` at `fbb8d939` (v6.8.8.5 "Intake", PR #124). Plan: [PLA
 |---|---|
 | Session 5A setup | kickoff [SESSION_5A](docs/build-contract/v6.8.8.6/SESSION_5A.md) saved at `e7788958` `[skip ci]` |
 | Gate K (carried corrections: `n1` live, two candidates for "waiting", his words after her playback, the heard-word check's outcome and instruction wordings, an accepted offer's subject, the first rules read before turn 1) | pushed `[skip ci]` at `d7b2b4b7`; report [GATE_K](docs/build-contract/v6.8.8.6/GATE_K.md) |
-| Gate F (one task she can carry: the errand record, the read plan, Spotlight filters, Vision tables, act for me) | code pushed `[skip ci]` at `a7a37fae`; report [GATE_F](docs/build-contract/v6.8.8.6/GATE_F.md); tests and close: (filled in) |
-| Session 5A close | RESUME and BUILD_STATE written at (filled in). CI: the close push runs the CI Mac; result recorded after. Ty's steps are next (RESUME) |
+| Gate F (one task she can carry: the errand record, the read plan, Spotlight filters, Vision tables, act for me) | code pushed `[skip ci]` at `a7a37fae`, tests at `9c118ce8`; report [GATE_F](docs/build-contract/v6.8.8.6/GATE_F.md) |
+| Session 5A close | Gate reports, RESUME and BUILD_STATE at `302fecaa`; the close commit carries no skip marker. CI: the close push runs the CI Mac; result recorded after. Ty's steps are next (RESUME) |
 
 Gate G (the step loop and the exact-terms card) is session 5B, with its own kickoff and a mock-up of the card; not started.
 
