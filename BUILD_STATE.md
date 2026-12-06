@@ -1,6 +1,13 @@
-# v6.8.8.6 "Errand" session 5A built on claude/exciting-lovelace-bouhrn (NOT RELEASED)
+# v6.8.8.6 "Errand" session 5B in progress on claude/exciting-lovelace-bouhrn (NOT RELEASED)
 
 Started 12-05 from `main` at `fbb8d939` (v6.8.8.5 "Intake", PR #124). Plan: [PLAN](docs/build-contract/v6.8.8.6/PLAN.md) (locked by Ty, 12-05). Session 5A kickoff: [SESSION_5A](docs/build-contract/v6.8.8.6/SESSION_5A.md). No builder merges. Earlier sessions are in the section below.
+
+## Session 5B
+
+| Gate | State |
+|---|---|
+| Session 5B setup | kickoff [SESSION_5B](docs/build-contract/v6.8.8.6/SESSION_5B.md) and the exact-terms card's locked mock-up (`docs/reference/tia-design/terms-card.dc.html`) saved at `a79e456b` `[skip ci]` |
+| Gate R (repairs from 5A's run: R1 a quiet stretch ends listening, not a clock; R2 her identity line under three measured arrangements, wrong or unspoken light replies leave Apple's session, a repeat of any earlier line is caught; R3 a turn kept after her playback is answered and keeps its first word; R4 one query writer; R5 three act arrangements, an errand pill until one qualifies; R6 what she knows about him; R7 `n1a` live, two candidates; R8 the stage says when the Mac apps build) | code `7d3b9907`, tests `754a208c` and `96cb102c`, report and registration in the Gate R push, all `[skip ci]`; report [GATE_R2](docs/build-contract/v6.8.8.6/GATE_R2.md). The Swift (LocAI Voice, LocAI Senses) compiles first on the CI Mac |
 
 ## Session 5A
 
