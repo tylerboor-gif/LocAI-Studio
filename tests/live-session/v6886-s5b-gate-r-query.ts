@@ -217,17 +217,14 @@ await provesAsync({ ...C, id: 'v6886.s5b.r4_freshLookup_a_written_query_is_the_o
     assert.deepEqual(fresh.searched, ['best bread flour brands bakers'], 'a fresh turn is written the same way'); assert.equal(fresh.lookups[0].source, 'written');
   } finally { r.done(); }
 });
-await provesAsync({ ...C, id: 'v6886.s5b.r4_freshLookup_no_search_on_a_fresh_turn_or_hand_up_searches_his_words_and_on_an_exchange_turn_nothing', sourceRef: 'webLookup.ts freshLookup (no-search: fresh or hand-up → as-heard; fromExchange → report no-query, used none)' }, async () => {
+await provesAsync({ ...C, id: 'v6886.s5b.r4_freshLookup_no_search_is_no_query_and_nothing_is_searched_on_any_turn', sourceRef: 'webLookup.ts freshLookup (no-search: any turn → report no-query, used none; v6.8.8.4 A5)' }, async () => {
   const w = world(() => NOTHING), r = lookupRig(w, OFFER_HISTORY);
   try {
-    for (const decision of [{ needsFreshInformation: true }, { needsFreshInformation: true, handUp: 'qwen' }]) {
+    for (const decision of [{ needsFreshInformation: true }, { needsFreshInformation: true, handUp: 'qwen' }, { fromExchange: true }]) {
       const t = await r.fresh('No thanks, that is fine.', decision);
-      assert.equal(t.searched.length, 1, `${JSON.stringify(decision)}: his words as heard are searched`); assert.ok(t.searched[0].startsWith('No thanks, that is fine'), `searched: ${t.searched[0]}`);
-      assert.deepEqual([t.route.query.outcome, t.route.query.used], ['no-search', 'as-heard']); assert.equal(t.lookups[0].source, 'as-heard');
+      assert.equal(t.out, null, `${JSON.stringify(decision)}: answered as said`); assert.deepEqual(t.reports, ['no-query']); assert.deepEqual(t.searched, [], 'nothing searched, not even his words');
+      assert.deepEqual([t.route.query.outcome, t.route.query.used], ['no-search', 'none']); assert.equal(t.lookups.length, 0, 'no lookup record');
     }
-    const ex = await r.fresh('No thanks, that is fine.', { fromExchange: true });
-    assert.equal(ex.out, null, 'an exchange turn is answered as before'); assert.deepEqual(ex.reports, ['no-query']); assert.deepEqual(ex.searched, [], 'nothing searched, not even his words');
-    assert.deepEqual([ex.route.query.outcome, ex.route.query.used], ['no-search', 'none']); assert.equal(ex.lookups.length, 0, 'no lookup record');
   } finally { r.done(); }
 });
 await provesAsync({ ...C, id: 'v6886.s5b.r4_freshLookup_late_failed_unusable_search_his_words_on_a_fresh_turn_or_hand_up', sourceRef: 'webLookup.ts freshLookup (late / failed / unusable → as-heard)' }, async () => {

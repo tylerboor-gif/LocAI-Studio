@@ -36,6 +36,16 @@ proves({ ...C, id: 'v6871.g3.passages_about_1200_chars', evidence: 'production-b
   assert.equal(splitPassages('x'.repeat(5000)).length >= 4, true, 'a very long paragraph is still split');
 });
 
+// v6.8.8.6 session 5B R4: the query writer decides whether and what to search; the stand-in model answers it here.
+const writerSearchesHisWords = (inner: typeof fetch): typeof fetch => (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const body = init?.body && /\/tai\/native\/invoke$/.test(String(input)) ? JSON.parse(String(init.body)) : null;
+  if (body?.op === 'decide' && body.args?.schema?.name === 'TaiSearchQuery') {
+    const said = /ty's message now:\s*([\s\S]*)$/i.exec(String(body.args.prompt))?.[1]?.trim() ?? '';
+    return new Response(`${JSON.stringify({ t: 'result', result: { values: { search: true, query: said.replace(/[?!.\s]+$/, '') }, ms: 5 } })}\n`);
+  }
+  return inner(input, init);
+}) as typeof fetch;
+
 await provesAsync({ ...C, id: 'v6871.g3.ranked_against_the_question', evidence: 'production-behavior', sourceRef: 'webLookup.rankWebPassages → knowing/hybridRank.rankHybrid' }, async () => {
   const doc = (id: string, text: string): WebDoc => ({ docId: id, url: `https://example.org/${id}`, title: id, origin: 'https://example.org', text, chars: text.length, fullChars: text.length, truncated: false, method: 'article', textSha256: 'a'.repeat(64), fetchedAt: 0, loadMs: 0, fetchMs: 0 });
   const r = await rankWebPassages('how long is the lumen bridge', [doc('a', 'Ferries will run hourly.'), doc('b', 'The Lumen Bridge is 840 metres long.')]);
@@ -78,7 +88,7 @@ await provesAsync({ ...C, id: 'v6871.g3.search_fetch_answer_with_sources', evide
 await provesAsync({ ...C, id: 'v6871.g3.fresh_information_routes_to_the_web_and_restricted_asks_first', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'createHybridBrain(route: needs_fresh_information) → context.freshLookup (withWebLookup) → lookup; sourcePolicy.effectiveRestrictions → ask first' }, async () => {
   const fixtures = await startFixtureServer();
   const L = await ttsLauncher('all-downloaded', { LOCAI_BROWSER_FIXTURES: '1', LOCAI_WEB_FIXTURE_ENGINES: fixtures.engineBase });
-  setNativeTransportForTests(L.fetcher);
+  setNativeTransportForTests(writerSearchesHisWords(L.fetcher)); // v6.8.8.6 session 5B R4: the query writer decides whether and what to search; the stand-in model answers it here.
   const qwenSaw: TaiResponderContext[] = [];
   const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {}, async respond(_t: string, c: TaiResponderContext) { qwenSaw.push(c); return c.hostData ? 'Opened on Tuesday [W1].' : 'Qwen from memory.'; } };
   const apple = { prepare: async () => { throw new Error('Apple unavailable in this test'); }, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }), respond: async () => 'apple' };
@@ -128,7 +138,7 @@ proves({ ...C, id: 'v68713.a_news_question_is_claimed_by_no_rule_and_reaches_the
 await provesAsync({ ...C, id: 'v68713.news_question_looked_up_when_the_decision_says_fresh', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'withWebLookup(createHybridBrain) → the typed decision (needs_fresh_information) → context.freshLookup → lookUp; web pages off → answered as before' }, async () => {
   const fixtures = await startFixtureServer();
   const L = await ttsLauncher('all-downloaded', { LOCAI_BROWSER_FIXTURES: '1', LOCAI_WEB_FIXTURE_ENGINES: fixtures.engineBase });
-  setNativeTransportForTests(L.fetcher);
+  setNativeTransportForTests(writerSearchesHisWords(L.fetcher)); // v6.8.8.6 session 5B R4: the query writer decides whether and what to search; the stand-in model answers it here.
   const Q = "what's this I hear about the lumen bridge being released today?";
   const decided: string[] = [];
   const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {}, respond: async (_t: string, c: TaiResponderContext) => (c.hostData ? 'Released this morning [W1].' : 'Nothing is due today.') };
