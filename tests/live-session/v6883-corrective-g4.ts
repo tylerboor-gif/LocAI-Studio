@@ -4,7 +4,7 @@
 // (the model is not claimed). $0, no network.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { ROUTER_SCHEMA, ROUTER_INSTRUCTIONS, ROUTER_VERSION, REQUEST_FIELD, CONTINUES_TOPIC_FIELD, ACT_FIELD, TURN_FACTS_INSTRUCTIONS, DESK_ROUTER_SCHEMA, deskRouterInstructions, hubRouterInstructions, hubRouterSchema } from '../../src/utils/tai/router/intents';
+import { ROUTER_SCHEMA, ROUTER_INSTRUCTIONS, ROUTER_VERSION, REQUEST_FIELD, CONTINUES_TOPIC_FIELD, TURN_FACTS_INSTRUCTIONS, DESK_ROUTER_SCHEMA, deskRouterInstructions, hubRouterInstructions, hubRouterSchema } from '../../src/utils/tai/router/intents';
 import { createTypedRouter, decisionRequest, turnFactsRequest, keywordIntent, deterministicIntent, type Decide, type Facts } from '../../src/utils/tai/router/router';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import type { TaiResponderContext } from '../../src/utils/tai/responder';
@@ -35,15 +35,15 @@ proves({ ...C, id: 'v6883.g4.the_routing_decision_has_no_request_or_continues_to
 proves({ ...C, id: 'v6883.g4.the_facts_call_asks_request_and_with_an_exchange_continues_topic_with_lessons_only_then', sourceRef: 'router.ts turnFactsRequest, intents.ts turnFactsSchema / TURN_FACTS_INSTRUCTIONS' }, () => {
   const L = 'LESSONS: continues_topic examples';
   const alone = turnFactsRequest(false), joined = turnFactsRequest(true, L);
-  assert.deepEqual(names(alone), ['request', 'act_for_me']);   // 5A F4: act_for_me follows assert.equal(alone.schema.name, 'TaiTurnFacts');
-  assert.deepEqual(names(joined), ['request', 'continues_topic', 'act_for_me']);
-  assert.deepEqual(alone.schema.fields, [REQUEST_FIELD, ACT_FIELD]); assert.deepEqual(joined.schema.fields, [REQUEST_FIELD, CONTINUES_TOPIC_FIELD, ACT_FIELD]);
+  assert.deepEqual(names(alone), ['request']); assert.equal(alone.schema.name, 'TaiTurnFacts');   // 5B R5: the facts call has no act_for_me field; "act" is a choice of request only under an arrangement
+  assert.deepEqual(names(joined), ['request', 'continues_topic']);
+  assert.deepEqual(alone.schema.fields, [REQUEST_FIELD]); assert.deepEqual(joined.schema.fields, [REQUEST_FIELD, CONTINUES_TOPIC_FIELD]);
   assert.equal(alone.instructions, TURN_FACTS_INSTRUCTIONS);
   assert.equal(joined.instructions, `${TURN_FACTS_INSTRUCTIONS}\n${L}`, 'with an exchange the lessons are carried');
   assert.ok(joined.instructions.includes(L));
   assert.equal(turnFactsRequest(false, L).instructions, TURN_FACTS_INSTRUCTIONS, 'without an exchange no lessons are carried');
   assert.equal(turnFactsRequest(true).instructions, TURN_FACTS_INSTRUCTIONS, 'no lessons given: none carried');
-  assert.deepEqual(names(turnFactsRequest(false, L)), ['request', 'act_for_me']);
+  assert.deepEqual(names(turnFactsRequest(false, L)), ['request']);
 });
 
 const router = (decideValues: Record<string, unknown>, factsValues: Record<string, unknown> | Error, record: (d: Record<string, unknown>) => void = () => {}) =>

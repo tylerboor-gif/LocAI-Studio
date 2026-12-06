@@ -4,7 +4,7 @@
 // F2 errand: errands/errand.ts on stubbed sources and a stubbed Apple decision, over the REAL launcher store
 //   (scripts/tai-standing/errands.mjs on a temp dir) so a "restart" is a new store on the same dir. The read plan, a missing
 //   field asked and never guessed, a correction revising the same errand, 409 retry, return before departure, cancel.
-// F4: router/intents.ts act_for_me (schema, wordings, actForMeOf) and router.ts (actForMe from a facts stub, in the decision
+// F4: router/intents.ts act for me (5B R5: arrangements, actForMeOf) and router.ts (actForMe from the request-choice arrangement, in the decision
 //   record's `typed`); hybridBrain.ts hooks (revise before routing, start after the decision) with stubbed errand hooks.
 // Made-up data only; no test reads today's date (every `now` and `today` is passed in). $0, no network.
 import '../support/setup';
@@ -22,7 +22,7 @@ import { CLOUD_PREF_DEFAULTS } from '../../src/utils/tai/cloudPrefs';
 import { loadShortcutPrefs, resetShortcutPrefsForTests } from '../../src/utils/tai/shortcutPrefs';
 import '../../src/utils/tai/senses/calendar';
 import type { Errand } from '../../src/utils/tai/standing/client';
-import { ACT_FIELD, ACT_FIELD_NAME, ACT_WORDINGS, LIVE_ACT_WORDING, actForMeOf, turnFactsSchema } from '../../src/utils/tai/router/intents';
+import { ACT_ARRANGEMENTS, ACT_FIELD_AS_MEASURED, ACT_FIELD_NAME, ACT_REQUEST_CHOICE, LIVE_ACT_ARRANGEMENT, actForMeOf, turnFactsSchema } from '../../src/utils/tai/router/intents';
 import { createTypedRouter, type Decide, type Facts } from '../../src/utils/tai/router/router';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
@@ -373,30 +373,30 @@ proves({ ...C, id: 'v6886.s5a.f2_errandHooks_are_the_pages_own_functions', sourc
   assert.equal(errandHooks.follows(turnCtx('t2', [user('t1')])), false, 'nothing asked, nothing followed');
 });
 
-/* ── F4: act_for_me in the turn facts, and the router ── */
-proves({ ...C, id: 'v6886.s5a.f4_the_turn_facts_carry_act_for_me_after_the_request_and_the_topic', sourceRef: 'router/intents.ts turnFactsSchema, ACT_FIELD, ACT_WORDINGS, LIVE_ACT_WORDING, actForMeOf' }, () => {
-  assert.equal(ACT_FIELD_NAME, 'act_for_me'); assert.deepEqual(Object.keys(ACT_WORDINGS), ['a1', 'a2']); assert.equal(LIVE_ACT_WORDING, 'a1'); assert.equal(new Set(Object.values(ACT_WORDINGS)).size, 2, 'two different wordings');
-  assert.deepEqual(turnFactsSchema(false).fields.map(f => (f as { name: string }).name), ['request', 'act_for_me']);
-  assert.deepEqual(turnFactsSchema(true).fields.map(f => (f as { name: string }).name), ['request', 'continues_topic', 'act_for_me'], 'the exchange field sits between the request and the act field');
-  assert.deepEqual(ACT_FIELD, { name: 'act_for_me', kind: 'boolean', description: ACT_WORDINGS.a1 }, 'the field is asked with the live wording');
-  for (const w of Object.values(ACT_WORDINGS)) assert.match(w, /False when|false/i, 'each wording says what is false');
-  assert.equal(actForMeOf({ act_for_me: true }), true); assert.equal(actForMeOf({ act_for_me: false }), false);
-  for (const v of [null, undefined, {}, 'true', { act_for_me: 'true' }, { act_for_me: 1 }]) assert.equal(actForMeOf(v), false, `${JSON.stringify(v)} is not an act`);
+/* ── F4: act for me in the turn facts, and the router (rewritten in 5B Gate R, R5: a1 and a2 retired; three arrangements, none live) ── */
+proves({ ...C, id: 'v6886.s5a.f4_the_turn_facts_carry_no_act_field_and_act_for_me_is_read_from_the_arrangement', sourceRef: 'router/intents.ts turnFactsSchema, ACT_ARRANGEMENTS, LIVE_ACT_ARRANGEMENT, ACT_FIELD_AS_MEASURED, actForMeOf' }, () => {
+  assert.equal(ACT_FIELD_NAME, 'act_for_me'); assert.deepEqual([...ACT_ARRANGEMENTS], ['request-choice', 'own-call', 'intent']); assert.equal(LIVE_ACT_ARRANGEMENT, null, 'no arrangement is live until Ty\'s route-1 picks one');
+  assert.deepEqual(turnFactsSchema(false).fields.map(f => (f as { name: string }).name), ['request'], 'the turn facts have no act_for_me field');
+  assert.deepEqual(turnFactsSchema(true).fields.map(f => (f as { name: string }).name), ['request', 'continues_topic']);
+  assert.equal(ACT_FIELD_AS_MEASURED.name, 'act_for_me'); assert.match(ACT_FIELD_AS_MEASURED.description, /False when/, 'the measured field (for the raw answers only) says what is false');
+  assert.equal(actForMeOf({ request: ACT_REQUEST_CHOICE }, { arrangement: 'request-choice' }), true); assert.equal(actForMeOf({ request: 'none' }, { arrangement: 'request-choice' }), false);
+  assert.equal(actForMeOf({ act_for_me: true }), false, 'with no arrangement live a boolean in the facts is never an act');
+  for (const v of [null, undefined, {}, 'true', { request: 'act ' }, { act_for_me: 1 }]) assert.equal(actForMeOf(v, { arrangement: 'request-choice' }), false, `${JSON.stringify(v)} is not an act`);
 });
 
 const BASE = { intent: 'quick-fact', fast_lane_ok: true, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false };
-await provesAsync({ ...C, id: 'v6886.s5a.f4_the_router_reads_actForMe_from_the_facts_and_records_it', sourceRef: 'router/router.ts createTypedRouter (turnActs, finish typed)' }, async () => {
+await provesAsync({ ...C, id: 'v6886.s5a.f4_the_router_reads_actForMe_from_the_arrangement_and_records_it', sourceRef: 'router/router.ts createTypedRouter (turnActs, finish typed; request-choice arrangement)' }, async () => {
   const records: Array<Record<string, any>> = [];
-  const mk = (facts: Facts) => createTypedRouter({ decide: (async () => ({ values: BASE, ms: 3 })) as Decide, facts, rules: async () => ({ rules: [] }) as never, record: d => { records.push(d); } });
+  const mk = (facts: Facts, actArrangement: 'request-choice' | null = 'request-choice') => createTypedRouter({ actArrangement, decide: (async () => ({ values: BASE, ms: 3 })) as Decide, facts, rules: async () => ({ rules: [] }) as never, record: d => { records.push(d); } });
   const ctx = { turnIndex: 1, currentTurnId: 'r1' } as unknown as TaiResponderContext;
-  const yes = await mk((async () => ({ values: { request: 'none', act_for_me: true }, ms: 2 })) as Facts)('Find my Chicago trip', ctx, { appleReady: true });
-  assert.equal(yes.actForMe, true); assert.equal(yes.tier, 'apple-model'); assert.equal(records.at(-1)!.typed.actForMe, true, 'the decision record carries it');
-  const no = await mk((async () => ({ values: { request: 'none', act_for_me: false }, ms: 2 })) as Facts)('How do I book a flight?', ctx, { appleReady: true });
+  const yes = await mk((async () => ({ values: { request: 'act' }, ms: 2 })) as Facts)('Find my Chicago trip', ctx, { appleReady: true });
+  assert.equal(yes.actForMe, true); assert.equal(yes.tier, 'apple-model'); assert.equal(yes.request, 'none', 'the act choice is no request'); assert.equal(records.at(-1)!.typed.actForMe, true, 'the decision record carries it');
+  const no = await mk((async () => ({ values: { request: 'none' }, ms: 2 })) as Facts)('How do I book a flight?', ctx, { appleReady: true });
   assert.equal(no.actForMe, undefined, 'false is not carried'); assert.equal('actForMe' in records.at(-1)!.typed, false);
-  const absent = await mk((async () => ({ values: { request: 'none' }, ms: 2 })) as Facts)('Hello', ctx, { appleReady: true }); assert.equal(absent.actForMe, undefined);
+  const absent = await mk((async () => ({ values: {}, ms: 2 })) as Facts)('Hello', ctx, { appleReady: true }); assert.equal(absent.actForMe, undefined);
   const failed = await mk((async () => { throw new Error('facts failed'); }) as Facts)('Find my Chicago trip', ctx, { appleReady: true });
   assert.equal(failed.actForMe, undefined, 'a failed facts call is never an act'); assert.equal(failed.tier, 'apple-model', 'the decision itself still stands');
-  const str = await mk((async () => ({ values: { request: 'none', act_for_me: 'true' }, ms: 2 })) as Facts)('x', ctx, { appleReady: true }); assert.equal(str.actForMe, undefined, 'only a real true counts');
+  const off = await mk((async () => ({ values: { request: 'act', act_for_me: true }, ms: 2 })) as Facts, null)('Find my Chicago trip', ctx, { appleReady: true }); assert.equal(off.actForMe, undefined, 'with no arrangement nothing the facts say is an act');
 });
 
 /* ── F4: the hybrid brain's hooks ── */
@@ -407,7 +407,7 @@ function brainRig(o: { facts: Record<string, unknown>; decide?: Decide; errand?:
   const appleSeat = { respond: async (_t: string, c: TaiResponderContext) => { seen.apple++; const a = o.apple ?? 'Apple answers.'; c.onText?.(a); return a; } };
   const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }), lastReplyRef: () => null, discardReply: () => {}, ...appleSeat };
   const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {}, respond: async () => { seen.qwen++; return 'Qwen answers.'; } };
-  const hybrid = createHybridBrain({ qwen: qwen as never, apple: apple as never, route: createTypedRouter({ decide, facts, rules: async () => ({ rules: [] }) as never, record: () => {} }), hub: null, localBrain: (() => ({ preference: 'automatic', windowBasis: 'runtime-reported' })) as never,
+  const hybrid = createHybridBrain({ qwen: qwen as never, apple: apple as never, route: createTypedRouter({ actArrangement: 'request-choice', decide, facts, rules: async () => ({ rules: [] }) as never, record: () => {} }), hub: null, localBrain: (() => ({ preference: 'automatic', windowBasis: 'runtime-reported' })) as never,
     qwenHeadStart: () => false, assists: false, decisionHoldMs: 0, lateDecisionCapMs: 0, ...(o.errand !== undefined ? { errand: o.errand } : {}) });
   return { seen, ready: () => hybrid.prepare!(new AbortController().signal), ask: async (text: string, history: TaiTurnV1[] = []) => { const routes: Array<Record<string, any>> = [], texts: string[] = []; const out = await (hybrid as unknown as TaiResponder).respond(text, { turnIndex: history.length + 1, history, currentTurnId: 'u2', sessionId: 'f-brain', origin: 'typed', onRoute: (r: never) => { routes.push(r); }, onText: (t: string) => { texts.push(t); } } as never); return { out, routes, texts }; } };
 }
@@ -419,36 +419,36 @@ const hooks = (o: Partial<{ follows: boolean; revise: string | null | Error; sta
     start: async t => { log.start.push(t); if (o.start instanceof Error) throw o.start; return o.start ?? null; } };
   return { h, log };
 };
-await provesAsync({ ...C, id: 'v6886.s5a.f4_a_turn_the_facts_mark_act_for_me_starts_an_errand_and_her_line_answers_it', sourceRef: 'brains/hybridBrain.ts errand start (decision.actForMe, tier apple-model)' }, async () => {
+await provesAsync({ ...C, id: 'v6886.s5a.f4_a_turn_the_facts_mark_act_for_me_starts_an_errand_and_her_line_answers_it', sourceRef: 'brains/hybridBrain.ts errand start (decision.actForMe from the request-choice arrangement, tier apple-model)' }, async () => {
   const { h, log } = hooks({ start: 'I found your Chicago trip.' });
-  const r = brainRig({ facts: { act_for_me: true }, errand: h }); await r.ready();
+  const r = brainRig({ facts: { request: 'act' }, errand: h }); await r.ready();
   const t = await r.ask('Find my Chicago trip');
   assert.deepEqual(log.start, ['Find my Chicago trip'], 'the errand hook got his words'); assert.equal(t.out, 'I found your Chicago trip.', 'her line answers the turn'); assert.deepEqual(t.texts, ['I found your Chicago trip.']);
   assert.equal(r.seen.qwen, 0, 'the deep seat was not asked');   // Apple may have started speculatively; its text is dropped (t.texts is only her line)
   // the hook says it is not an errand she can carry: the turn goes on as before
-  const n = hooks({ start: null }); const r2 = brainRig({ facts: { act_for_me: true }, errand: n.h }); await r2.ready();
+  const n = hooks({ start: null }); const r2 = brainRig({ facts: { request: 'act' }, errand: n.h }); await r2.ready();
   const t2 = await r2.ask('Buy me some milk'); assert.equal(n.log.start.length, 1); assert.equal(t2.out, 'Apple answers.', 'null: answered as before'); assert.equal(r2.seen.apple, 1);
   // a throwing hook is null, never a failed turn
-  const x = hooks({ start: new Error('store down') }); const r3 = brainRig({ facts: { act_for_me: true }, errand: x.h }); await r3.ready();
+  const x = hooks({ start: new Error('store down') }); const r3 = brainRig({ facts: { request: 'act' }, errand: x.h }); await r3.ready();
   assert.equal((await r3.ask('Find my Chicago trip')).out, 'Apple answers.', 'an error in the errand is not an error in the turn');
   // act false: the hook is not asked
-  const f = hooks({ start: 'never' }); const r4 = brainRig({ facts: { act_for_me: false }, errand: f.h }); await r4.ready();
+  const f = hooks({ start: 'never' }); const r4 = brainRig({ facts: { request: 'none' }, errand: f.h }); await r4.ready();
   assert.equal((await r4.ask('How do I book a flight?')).out, 'Apple answers.'); assert.deepEqual(f.log.start, [], 'a turn that is not an act never starts an errand');
   // errand: null is off even for an act
-  const r5 = brainRig({ facts: { act_for_me: true }, errand: null }); await r5.ready(); assert.equal((await r5.ask('Find my Chicago trip')).out, 'Apple answers.', 'null hooks: off');
+  const r5 = brainRig({ facts: { request: 'act' }, errand: null }); await r5.ready(); assert.equal((await r5.ask('Find my Chicago trip')).out, 'Apple answers.', 'null hooks: off');
   // a turn the typed decision did not make (it failed): no errand, whatever the facts say
-  const d = hooks({ start: 'never' }); const r6 = brainRig({ facts: { act_for_me: true }, errand: d.h, decide: (async () => { throw new Error('decision failed'); }) as Decide }); await r6.ready();
+  const d = hooks({ start: 'never' }); const r6 = brainRig({ facts: { request: 'act' }, errand: d.h, decide: (async () => { throw new Error('decision failed'); }) as Decide }); await r6.ready();
   await r6.ask('Find my Chicago trip'); assert.deepEqual(d.log.start, [], 'without a typed decision (tier is not apple-model) no errand starts');
 });
 await provesAsync({ ...C, id: 'v6886.s5a.f4_his_turn_after_her_question_is_read_against_the_errand_before_routing', sourceRef: 'brains/hybridBrain.ts errand follows → revise' }, async () => {
-  const a = hooks({ follows: true, revise: 'Got it: Chicago.' }); const r = brainRig({ facts: { act_for_me: true }, errand: a.h }); await r.ready();
+  const a = hooks({ follows: true, revise: 'Got it: Chicago.' }); const r = brainRig({ facts: { request: 'act' }, errand: a.h }); await r.ready();
   const t = await r.ask('Actually Saturday', [user('u1')]);
   assert.deepEqual(a.log.revise, ['Actually Saturday']); assert.equal(t.out, 'Got it: Chicago.'); assert.equal(r.seen.decide, 0, 'before routing: the router was never asked'); assert.equal(r.seen.apple, 0); assert.deepEqual(a.log.start, [], 'and no second errand is started on it');
   // revise says it is about something else: the turn goes on, routed as any turn (and a turn that is an act may then start one)
-  const b = hooks({ follows: true, revise: null, start: null }); const r2 = brainRig({ facts: { act_for_me: false }, errand: b.h }); await r2.ready();
+  const b = hooks({ follows: true, revise: null, start: null }); const r2 = brainRig({ facts: { request: 'none' }, errand: b.h }); await r2.ready();
   const t2 = await r2.ask('What is the weather like?', [user('u1')]); assert.equal(b.log.revise.length, 1); assert.equal(t2.out, 'Apple answers.'); assert.equal(r2.seen.decide, 1, 'routed as usual');
   // revise throws: the same
-  const c = hooks({ follows: true, revise: new Error('x') }); const r3 = brainRig({ facts: { act_for_me: false }, errand: c.h }); await r3.ready();
+  const c = hooks({ follows: true, revise: new Error('x') }); const r3 = brainRig({ facts: { request: 'none' }, errand: c.h }); await r3.ready();
   assert.equal((await r3.ask('Hello there', [user('u1')])).out, 'Apple answers.');
   // follows false: revise is never called
   const d = hooks({ follows: false, revise: 'never' }); const r4 = brainRig({ facts: {}, errand: d.h }); await r4.ready(); await r4.ask('Hello there'); assert.deepEqual(d.log.revise, []); assert.ok(d.log.follows >= 1, 'every turn is checked');
@@ -456,4 +456,4 @@ await provesAsync({ ...C, id: 'v6886.s5a.f4_his_turn_after_her_question_is_read_
   const e = hooks({ follows: true, revise: 'never' }); const r5 = brainRig({ facts: {}, errand: null }); await r5.ready(); assert.equal((await r5.ask('Hello there')).out, 'Apple answers.'); assert.equal(e.log.follows, 0);
 });
 
-finishEvidenceSuite('v6.8.8.6 session 5A Gate F: days, record, errand read plan on approved sources only, a missing field asked and never guessed, a correction revises the same errand and survives a restart, act_for_me in the facts and the router, the hybrid brain hooks: all production assertions passed');
+finishEvidenceSuite('v6.8.8.6 session 5A Gate F: days, record, errand read plan on approved sources only, a missing field asked and never guessed, a correction revises the same errand and survives a restart, act for me by arrangement in the router, the hybrid brain hooks: all production assertions passed');

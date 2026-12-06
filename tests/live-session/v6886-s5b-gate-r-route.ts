@@ -1,0 +1,254 @@
+// v6.8.8.6 session 5B, Gate R — R7 and R5: the request wording is n1a with two candidates (n1c, n1d), and "act for me" is one of
+// three arrangements, none live (so no errand starts by voice and the errand pill starts one). Real modules: router/intents.ts
+// (requestFieldFor, intentFieldFor, actForMeOf, requestOf), router/router.ts createTypedRouter under each arrangement with stub
+// decide / facts / act calls, appleActCall against a scripted native transport, errands/armed.ts with a stepped clock, and the
+// hybrid brain taking the errand pill's mark once with stub errand hooks. The pill on Today and beside the composer is
+// tests/mounted-ui/v6886-s5b-errand-pill.tsx. Made-up sentences; every time is passed in; nothing reads today's date. $0, no network.
+import '../support/setup';
+import { strict as assert } from 'node:assert';
+import {
+  ACT_ARRANGEMENTS, ACT_CALL, ACT_FIELD_AS_MEASURED, ACT_FIELD_NAME, ACT_REQUEST_CHOICE, ACT_REQUEST_LINE, ERRAND_INTENT, ERRAND_INTENT_LINE, INTENTS, LIVE_ACT_ARRANGEMENT, LIVE_REQUEST_WORDING,
+  REQUESTS, REQUEST_FIELD, REQUEST_WORDINGS, ROUTER_SCHEMA, actForMeOf, intentFieldFor, requestFieldFor, requestOf, turnFactsSchema, validateTypedRoute, type ActArrangement,
+} from '../../src/utils/tai/router/intents';
+import { appleActCall, createTypedRouter, keywordIntent, type ActAsk, type Decide, type Facts } from '../../src/utils/tai/router/router';
+import { ERRAND_ARMED_MS, armErrand, errandArmed, errandArmedRevision, subscribeErrandArmed, takeErrandArmed } from '../../src/utils/tai/errands/armed';
+import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
+import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
+import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
+import type { TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
+import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+
+const C = { claim: undefined as never, evidence: 'production-behavior' as const };
+const ARRANGEMENTS: ActArrangement[] = ['request-choice', 'own-call', 'intent'];
+const fieldNames = (s: { fields: readonly unknown[] }) => s.fields.map(f => (f as { name: string }).name);
+const sentence = (t: string, from: string, to?: string) => t.slice(t.indexOf(from), to ? t.indexOf(to) : undefined);
+
+/* ── intents.ts: the request wordings (R7) ── */
+proves({ ...C, id: 'v6886.s5b.r7_the_wordings_are_n1a_live_n1c_and_n1d_sharing_n1as_other_sentences', sourceRef: 'router/intents.ts REQUEST_WORDINGS, LIVE_REQUEST_WORDING' }, () => {
+  assert.deepEqual(Object.keys(REQUEST_WORDINGS), ['n1a', 'n1c', 'n1d'], 'n1 and n1b are retired'); assert.equal(LIVE_REQUEST_WORDING, 'n1a');
+  const a = REQUEST_WORDINGS.n1a, parts = (t: string) => ({ head: sentence(t, 'What', ' none:'), none: sentence(t, 'none:', ' hold:'), resume: sentence(t, 'resume:', ' deeper:'), deeper: sentence(t, 'deeper:', ' qwen:'), qwen: sentence(t, 'qwen:', ' waiting:'), save: sentence(t, 'save:') });
+  for (const w of ['n1c', 'n1d'] as const) {
+    const t = REQUEST_WORDINGS[w]; assert.notEqual(t, a, `${w} differs from n1a`);
+    assert.deepEqual(parts(t), parts(a), `${w}: the opening, none, resume, deeper, qwen and save sentences are n1a's, word for word`);
+    assert.notEqual(sentence(t, 'hold:', ' resume:'), sentence(a, 'hold:', ' resume:'), `${w} describes hold in its own words`);
+  }
+  assert.equal(sentence(REQUEST_WORDINGS.n1d, 'waiting:', ' save:'), sentence(a, 'waiting:', ' save:'), 'n1d keeps n1a\'s waiting sentence'); assert.notEqual(sentence(REQUEST_WORDINGS.n1c, 'waiting:', ' save:'), sentence(a, 'waiting:', ' save:'), 'n1c words waiting its own way');
+  assert.notEqual(REQUEST_WORDINGS.n1c, REQUEST_WORDINGS.n1d); for (const w of Object.values(REQUEST_WORDINGS)) for (const k of ['none: ', 'hold: ', 'resume: ', 'deeper: ', 'qwen: ', 'waiting: ', 'save: ']) assert.ok(w.includes(k), `every wording names ${k.trim()}`);
+  assert.ok(!(REQUESTS as readonly string[]).includes('act'), '`act` is never a request the turn can make; it is a choice only under request-choice');
+});
+
+proves({ ...C, id: 'v6886.s5b.r5_requestFieldFor_adds_the_act_choice_only_under_request_choice_and_requestOf_reads_it_as_none', sourceRef: 'router/intents.ts requestFieldFor, REQUEST_FIELD, requestOf' }, () => {
+  for (const w of Object.keys(REQUEST_WORDINGS) as Array<keyof typeof REQUEST_WORDINGS>) {
+    const plain = requestFieldFor(w, null); assert.deepEqual(plain, { name: 'request', kind: 'enum', choices: [...REQUESTS], description: REQUEST_WORDINGS[w] }, `${w}: with no arrangement the field is the wording and the requests`);
+    for (const a of ['own-call', 'intent'] as const) assert.deepEqual(requestFieldFor(w, a), plain, `${w} under ${a}: the request field does not change (its question is asked elsewhere)`);
+    const choice = requestFieldFor(w, 'request-choice');
+    assert.deepEqual([...choice.choices], [...REQUESTS, ACT_REQUEST_CHOICE], `${w}: request-choice adds act after the real requests`); assert.equal(choice.description, `${REQUEST_WORDINGS[w]} ${ACT_REQUEST_LINE}`, 'and its sentence after the wording');
+    assert.ok(Object.isFrozen(plain) && Object.isFrozen(choice), 'frozen'); assert.notEqual(plain.choices, choice.choices);
+  }
+  assert.equal(ACT_REQUEST_CHOICE, 'act'); assert.match(ACT_REQUEST_LINE, /^act: he asks her to carry out a task for him herself, on his behalf/); assert.match(ACT_REQUEST_LINE, /a question, telling her something, a story or thanks is not\.$/, 'the sentence says what is not an act');
+  assert.deepEqual(REQUEST_FIELD, requestFieldFor(LIVE_REQUEST_WORDING, LIVE_ACT_ARRANGEMENT), 'REQUEST_FIELD is the live wording under the live arrangement');
+  assert.equal(REQUEST_FIELD.description, REQUEST_WORDINGS.n1a); assert.ok(!(REQUEST_FIELD.choices as readonly string[]).includes('act'), 'while no arrangement is live the facts call is never offered act');
+  for (const r of REQUESTS) assert.equal(requestOf({ request: r }), r, `${r} is read as itself`);
+  for (const v of [{ request: 'act' }, { request: 'sing' }, { request: 'ACT' }, { request: null }, {}, null, undefined, 'act', 7]) assert.equal(requestOf(v), 'none', `${JSON.stringify(v)} reads as none: act is no request`);
+});
+
+proves({ ...C, id: 'v6886.s5b.r5_intentFieldFor_adds_errand_only_under_intent_and_the_live_schema_is_unchanged', sourceRef: 'router/intents.ts intentFieldFor, ROUTER_SCHEMA, ERRAND_INTENT' }, () => {
+  assert.equal(ERRAND_INTENT, 'errand'); assert.ok(!(INTENTS as readonly string[]).includes('errand'), 'errand is not a routing intent');
+  const plain = intentFieldFor(null); assert.deepEqual(plain, { name: 'intent', kind: 'enum', choices: [...INTENTS], description: 'What Ty wants. Use unknown when unsure.' }, 'no arrangement: the field as it was before 5B');
+  for (const a of ['request-choice', 'own-call'] as const) assert.deepEqual(intentFieldFor(a), plain, `${a} leaves the intent field as it was`);
+  const errand = intentFieldFor('intent'); assert.deepEqual([...errand.choices], [...INTENTS, 'errand'], 'errand comes after the real intents'); assert.equal(errand.description, `What Ty wants. ${ERRAND_INTENT_LINE} Use unknown when unsure.`);
+  assert.match(ERRAND_INTENT_LINE, /^errand: he asks her to carry out a task for him herself, on his behalf/);
+  assert.equal(ERRAND_INTENT_LINE.slice('errand: '.length), ACT_REQUEST_LINE.slice('act: '.length), 'one definition of an errand, whichever way it is asked');
+  assert.equal(ACT_CALL.schema.fields[0]!.description, `True when ${ACT_REQUEST_LINE.slice('act: '.length)}`, 'and in the own call too');
+  assert.deepEqual(ROUTER_SCHEMA.fields[0], intentFieldFor(LIVE_ACT_ARRANGEMENT), 'the routing schema\'s intent field is the live arrangement\'s'); assert.deepEqual(ROUTER_SCHEMA.fields[0], plain, 'with none live it is unchanged');
+  assert.equal(validateTypedRoute({ intent: 'errand', fast_lane_ok: true, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false }).ok, false, 'a decision that says errand is not a valid routing decision: the router maps it to unknown first');
+});
+
+proves({ ...C, id: 'v6886.s5b.r5_the_turn_facts_have_no_act_field_and_the_own_call_and_the_field_as_measured_are_fixed', sourceRef: 'router/intents.ts turnFactsSchema, ACT_CALL, ACT_FIELD_AS_MEASURED, ACT_ARRANGEMENTS, LIVE_ACT_ARRANGEMENT' }, () => {
+  assert.deepEqual([...ACT_ARRANGEMENTS], ARRANGEMENTS); assert.equal(LIVE_ACT_ARRANGEMENT, null, 'none is live until Ty\'s route-1 picks one');
+  assert.deepEqual(fieldNames(turnFactsSchema(false)), ['request']); assert.deepEqual(fieldNames(turnFactsSchema(true)), ['request', 'continues_topic']); assert.equal(turnFactsSchema(false).name, 'TaiTurnFacts');
+  assert.equal(ACT_FIELD_NAME, 'act_for_me'); assert.equal(ACT_CALL.schema.name, 'TaiTurnAct'); assert.deepEqual(ACT_CALL.schema.fields.map(f => [f.name, f.kind]), [['act_for_me', 'boolean']]); assert.match(ACT_CALL.instructions, /Say whether he gives her a task to carry out for him\.$/);
+  assert.ok(Object.isFrozen(ACT_CALL) && Object.isFrozen(ACT_CALL.schema) && Object.isFrozen(ACT_CALL.schema.fields));
+  // the field as Ty's last route-1 measured it (a1), kept only for route-1's raw answers
+  assert.deepEqual(ACT_FIELD_AS_MEASURED, { name: 'act_for_me', kind: 'boolean', description: 'True when Ty asks Tia to do a task for him herself, on his behalf, rather than to answer him. False when he asks how to do something, asks a question, tells her something or tells a story.' });
+});
+
+proves({ ...C, id: 'v6886.s5b.r5_actForMeOf_reads_only_the_arrangement_in_use', sourceRef: 'router/intents.ts actForMeOf' }, () => {
+  const facts = { act: { request: 'act' }, none: { request: 'none' }, bool: { request: 'none', act_for_me: true } }, call = { yes: { act_for_me: true }, no: { act_for_me: false }, str: { act_for_me: 'true' }, one: { act_for_me: 1 } };
+  const route = { errand: { intent: 'errand' }, other: { intent: 'small-talk' } };
+  // request-choice: the facts' request is `act`; nothing else counts
+  const rc = (o: Record<string, unknown>) => actForMeOf((o.facts ?? null) as never, { arrangement: 'request-choice', act: o.act, route: o.route });
+  assert.equal(rc({ facts: facts.act }), true); assert.equal(rc({ facts: facts.none }), false); assert.equal(rc({ facts: facts.bool }), false, 'a boolean in the facts is no act'); assert.equal(rc({ facts: facts.none, act: call.yes, route: route.errand }), false, 'the own call and the errand intent do not count here');
+  // own-call: the call's boolean is true
+  const oc = (o: Record<string, unknown>) => actForMeOf((o.facts ?? null) as never, { arrangement: 'own-call', act: o.act, route: o.route });
+  assert.equal(oc({ act: call.yes }), true); assert.equal(oc({ act: call.no }), false); assert.equal(oc({ act: call.str }), false, 'only a real true'); assert.equal(oc({ act: call.one }), false); assert.equal(oc({ act: null }), false, 'a failed call'); assert.equal(oc({ facts: facts.act, route: route.errand }), false, 'the request and the intent do not count here');
+  // intent: the decision's intent is errand
+  const ic = (o: Record<string, unknown>) => actForMeOf((o.facts ?? null) as never, { arrangement: 'intent', act: o.act, route: o.route });
+  assert.equal(ic({ route: route.errand }), true); assert.equal(ic({ route: route.other }), false); assert.equal(ic({ route: null }), false); assert.equal(ic({ facts: facts.act, act: call.yes, route: route.other }), false, 'the request and the own call do not count here');
+  // none live: nothing is an act, however the model answered
+  for (const arrangement of [null, undefined] as const) assert.equal(actForMeOf(facts.act, { arrangement, act: call.yes, route: route.errand }), false, `${arrangement}: with no arrangement live no answer is an act`);
+  assert.equal(actForMeOf(facts.act), false, 'no options: the live arrangement, which is none'); assert.equal(actForMeOf(facts.act, {}), false);
+  for (const junk of [null, undefined, 'act', 7, [], {}]) for (const a of ARRANGEMENTS) assert.equal(actForMeOf(junk, { arrangement: a, act: junk, route: junk }), false, `${JSON.stringify(junk)} under ${a} is not an act`);
+});
+
+/* ── router.ts: createTypedRouter under each arrangement ── */
+const BASE = { intent: 'quick-fact', fast_lane_ok: true, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false };
+const CTX = { turnIndex: 1, currentTurnId: 'r1' } as unknown as TaiResponderContext;
+const TEXT = 'Find my Chicago trip';
+type Values = Record<string, unknown>;
+function rig(o: { arrangement?: ActArrangement | null; decide?: Values | Error; facts?: Values | Error; act?: Values | Error | null; actAsk?: ActAsk } = {}) {
+  const calls = { decide: 0, facts: 0, act: 0 }, records: Array<Record<string, any>> = [], actArgs: Array<[string, AbortSignal | undefined]> = [];
+  const decide: Decide = (async () => { calls.decide++; if (o.decide instanceof Error) throw o.decide; return { values: { ...BASE, ...(o.decide ?? {}) }, ms: 3 }; }) as Decide;
+  const facts: Facts = (async () => { calls.facts++; if (o.facts instanceof Error) throw o.facts; return { values: { request: 'none', ...(o.facts ?? {}) }, ms: 2 }; }) as Facts;
+  const act: ActAsk = o.actAsk ?? (async (prompt, signal) => { calls.act++; actArgs.push([prompt, signal]); if (o.act instanceof Error) throw o.act; return { values: (o.act ?? { act_for_me: false }) as Values, ms: 4 }; });
+  const route = createTypedRouter({ ...(o.arrangement !== undefined ? { actArrangement: o.arrangement } : {}), decide, facts, act, rules: async () => ({ rules: [] }) as never, record: d => { records.push(d); } });
+  return { calls, records, actArgs, ask: (text = TEXT, state: Record<string, unknown> = {}) => route(text, CTX, { appleReady: true, ...state } as never) };
+}
+
+await provesAsync({ ...C, id: 'v6886.s5b.r5_no_arrangement_live_no_turn_is_an_act_and_the_own_call_is_never_asked', sourceRef: 'router/router.ts createTypedRouter (actArrangement default LIVE_ACT_ARRANGEMENT = null)' }, async () => {
+  const live = rig({ facts: { request: 'act' }, act: { act_for_me: true } }), d = await live.ask();   // the default: the live arrangement, null
+  assert.equal(d.actForMe, undefined, 'by default no turn is an act'); assert.equal(d.request, 'none', '`act` from the facts is read as none'); assert.equal(live.calls.act, 0, 'the own call is not asked'); assert.equal(d.tier, 'apple-model'); assert.equal('actForMe' in live.records.at(-1)!.typed, false);
+  const explicit = rig({ arrangement: null, facts: { request: 'act' }, decide: { intent: 'errand' }, act: { act_for_me: true } }), e = await explicit.ask();
+  assert.equal(e.actForMe, undefined, 'nothing the three calls say makes an act when no arrangement is on'); assert.equal(explicit.calls.act, 0); assert.equal(e.schemaValid, true, 'an `errand` intent is still read, as unknown, and is no schema failure'); assert.equal(e.tier, 'apple-model');
+});
+
+await provesAsync({ ...C, id: 'v6886.s5b.r5_request_choice_reads_act_from_the_facts_request_as_actForMe_and_the_request_stays_none', sourceRef: 'router/router.ts createTypedRouter (request-choice: facts request act → actForMe, requestOf none)' }, async () => {
+  const yes = rig({ arrangement: 'request-choice', facts: { request: 'act' }, act: { act_for_me: true } }), d = await yes.ask();
+  assert.equal(d.actForMe, true); assert.equal(d.request, 'none', 'request none: an act is no hold, no deeper seat, no save'); assert.equal(d.tier, 'apple-model'); assert.equal(d.answer, 'apple', 'the turn is routed as the decision says (a light quick-fact)');
+  assert.equal(yes.records.at(-1)!.typed.actForMe, true, 'the decision record carries it'); assert.equal(yes.records.at(-1)!.typed.request, 'none'); assert.equal(yes.calls.act, 0, 'request-choice asks nothing beside the facts');
+  assert.equal(yes.calls.decide, 1); assert.equal(yes.calls.facts, 1);
+  for (const request of ['none', 'hold', 'deeper', 'qwen', 'waiting', 'save', 'resume']) { const r = rig({ arrangement: 'request-choice', facts: { request } }), x = await r.ask(); assert.equal(x.actForMe, undefined, `${request} is no act`); assert.equal(x.request, request, `${request} is still read as itself`); }
+  const failed = rig({ arrangement: 'request-choice', facts: new Error('facts failed') }), f = await failed.ask(); assert.equal(f.actForMe, undefined, 'a failed facts call is never an act'); assert.equal(f.tier, 'apple-model', 'the decision itself still stands');
+  const junk = rig({ arrangement: 'request-choice', facts: { request: 'Act' } }), j = await junk.ask(); assert.equal(j.actForMe, undefined, 'only the exact choice counts');
+  const gone = rig({ arrangement: 'request-choice', decide: new Error('decision failed'), facts: { request: 'act' } }), g = await gone.ask(); assert.equal(g.tier, 'keyword-fallback', 'without a typed decision the turn is not an apple-model turn (the hybrid starts no errand on it)');
+});
+
+await provesAsync({ ...C, id: 'v6886.s5b.r5_own_call_asks_beside_the_decision_and_the_facts_and_reads_its_boolean', sourceRef: 'router/router.ts createTypedRouter (own-call: act asked in the same allSettled)' }, async () => {
+  // the three calls start before any of them answers: the own call adds no wait of its own
+  const order: string[] = []; let open: () => void = () => {}; const gate = new Promise<void>(r => { open = r; });
+  const decide: Decide = (async () => { order.push('decide:start'); await gate; order.push('decide:end'); return { values: BASE, ms: 1 }; }) as Decide;
+  const facts: Facts = (async () => { order.push('facts:start'); await gate; return { values: { request: 'none' }, ms: 1 }; }) as Facts;
+  const act: ActAsk = async (prompt, signal) => { order.push(`act:start:${prompt}:${signal === CTX.signal}`); await gate; order.push('act:end'); return { values: { act_for_me: true }, ms: 1 }; };
+  const route = createTypedRouter({ actArrangement: 'own-call', decide, facts, act, rules: async () => ({ rules: [] }) as never, record: () => {} });
+  const pending = route(TEXT, CTX, { appleReady: true } as never); await new Promise(r => setTimeout(r, 20));
+  assert.deepEqual(order.slice().sort(), [`act:start:${TEXT}:true`, 'decide:start', 'facts:start'].sort(), 'all three have started and none has answered: they overlap');
+  open(); const d = await pending; assert.equal(d.actForMe, true); assert.ok(order.includes('act:end'));
+  // the boolean
+  const yes = rig({ arrangement: 'own-call', act: { act_for_me: true } }), y = await yes.ask(); assert.equal(y.actForMe, true); assert.deepEqual(yes.actArgs.map(a => a[0]), [TEXT], 'the call gets his words'); assert.equal(yes.records.at(-1)!.typed.actForMe, true);
+  for (const [why, act] of [['false', { act_for_me: false }], ['a string', { act_for_me: 'true' }], ['a number', { act_for_me: 1 }], ['absent', {}], ['an act rejected', new Error('act failed')]] as const) { const r = rig({ arrangement: 'own-call', act: act as Values | Error }), x = await r.ask(); assert.equal(x.actForMe, undefined, `${why} is no act`); assert.equal(x.tier, 'apple-model', `${why}: the turn is still routed`); assert.equal(r.calls.act, 1); }
+  const beside = rig({ arrangement: 'own-call', facts: { request: 'act' }, decide: { intent: 'errand' }, act: { act_for_me: false } }), b = await beside.ask(); assert.equal(b.actForMe, undefined, 'under own-call the request and the intent do not make an act'); assert.equal(b.request, 'none');
+  // asked only where the typed decision is: not for Ty's explicit commands, nor when Apple is unavailable
+  const qwen = rig({ arrangement: 'own-call', act: { act_for_me: true } }), q = await qwen.ask('Ask Qwen about the trip'); assert.equal(q.tier, 'rules'); assert.equal(qwen.calls.act, 0); assert.equal(q.actForMe, undefined);
+  const down = rig({ arrangement: 'own-call', act: { act_for_me: true } }), n = await down.ask(TEXT, { appleReady: false }); assert.equal(n.tier, 'keyword-fallback'); assert.equal(down.calls.act, 0, 'no Apple, no own call'); assert.equal(n.actForMe, undefined);
+  for (const a of ['request-choice', 'intent'] as const) { const r = rig({ arrangement: a, act: { act_for_me: true } }); await r.ask(); assert.equal(r.calls.act, 0, `${a} asks no own call`); }
+});
+
+await provesAsync({ ...C, id: 'v6886.s5b.r5_intent_reads_errand_from_the_decision_as_actForMe_and_routes_the_turn_as_unknown', sourceRef: 'router/router.ts createTypedRouter (intent: errand → actForMe, validateTypedRoute sees unknown)' }, async () => {
+  const kw = keywordIntent(TEXT), want = kw === 'unknown' ? 'unknown' : kw, from = kw === 'unknown' ? 'model' : 'fallback';
+  const yes = rig({ arrangement: 'intent', decide: { intent: 'errand' }, act: { act_for_me: true }, facts: { request: 'act' } }), d = await yes.ask();
+  assert.equal(d.actForMe, true); assert.equal(d.schemaValid, true, 'errand is not a schema failure'); assert.equal(d.tier, 'apple-model'); assert.equal(d.intent, want, 'routed as unknown (the keyword rules may stand in for an abstaining model, as for any unknown)'); assert.equal(d.intentFrom, from);
+  assert.equal(d.request, 'none', 'the facts\' act is not read here'); assert.equal(yes.records.at(-1)!.typed.actForMe, true); assert.equal(yes.records.at(-1)!.typed.intent, want); assert.equal(yes.calls.act, 0, 'no own call');
+  const no = rig({ arrangement: 'intent', decide: { intent: 'small-talk' } }), x = await no.ask(); assert.equal(x.actForMe, undefined); assert.equal(x.intent, 'small-talk', 'a real intent is routed as itself');
+  // an errand intent under another arrangement is still routed as unknown and never an act
+  for (const a of ['request-choice', 'own-call', null] as const) { const r = rig({ arrangement: a, decide: { intent: 'errand' }, act: { act_for_me: false } }), z = await r.ask(); assert.equal(z.actForMe, undefined, `${a}: not an act`); assert.equal(z.schemaValid, true, `${a}: not a schema failure`); assert.equal(z.intent, want); }
+  // a value that is no intent at all is still a schema failure (Qwen answers)
+  const bad = rig({ arrangement: 'intent', decide: { intent: 'sing' } }), s = await bad.ask(); assert.equal(s.schemaValid, false); assert.equal(s.actForMe, undefined); assert.equal(s.answer, 'qwen');
+});
+
+await provesAsync({ ...C, id: 'v6886.s5b.r5_appleActCall_asks_the_typed_call_alone_with_his_words', sourceRef: 'router/router.ts appleActCall (native transport stub)' }, async () => {
+  const sent: Array<Record<string, any>> = [];
+  setNativeTransportForTests((async (url: string, init?: { body?: string }) => {
+    const body = JSON.parse(String(init?.body ?? '{}')); sent.push({ url, ...body });
+    return new Response(`${JSON.stringify({ t: 'result', result: { values: { act_for_me: true }, ms: 77 }, receipt: { resultClass: 'ok', osBuild: 'fixture', ms: 77 } })}\n`, { status: 200 });
+  }) as never);
+  try {
+    const r = await appleActCall(TEXT);
+    assert.deepEqual(r, { values: { act_for_me: true }, ms: 77 }); assert.equal(sent.length, 1); assert.equal(sent[0]!.url, '/launcher/tai/native/invoke');
+    assert.deepEqual([sent[0]!.app, sent[0]!.module, sent[0]!.op], ['senses', 'appleModel', 'decide']);
+    assert.deepEqual(sent[0]!.args, { prompt: TEXT, instructions: ACT_CALL.instructions, schema: JSON.parse(JSON.stringify(ACT_CALL.schema)), temperature: 0 }, 'his words alone (no exchange), the own call\'s instructions and schema, temperature 0');
+  } finally { setNativeTransportForTests(null); }
+});
+
+/* ── errands/armed.ts ── */
+const T0 = 1_000_000;   // a made-up instant; every time below is T0 plus a step
+proves({ ...C, id: 'v6886.s5b.r5_the_errand_mark_is_taken_once_and_expires_after_ten_minutes', sourceRef: 'errands/armed.ts armErrand, errandArmed, takeErrandArmed, ERRAND_ARMED_MS' }, () => {
+  armErrand(false, T0); assert.equal(ERRAND_ARMED_MS, 10 * 60_000, 'ten minutes');
+  assert.equal(errandArmed(T0), false, 'nothing pressed: not armed'); assert.equal(takeErrandArmed(T0), false);
+  armErrand(true, T0);
+  assert.equal(errandArmed(T0), true); assert.equal(errandArmed(T0 + 1), true); assert.equal(errandArmed(T0 + ERRAND_ARMED_MS - 1), true, 'one millisecond before the end');
+  assert.equal(errandArmed(T0 + ERRAND_ARMED_MS), false, 'at ten minutes the mark is gone'); assert.equal(errandArmed(T0 + ERRAND_ARMED_MS + 60_000), false);
+  assert.equal(errandArmed(T0 + 5_000), true, 'reading it does not take it'); assert.equal(errandArmed(T0 + 5_000), true);
+  assert.equal(takeErrandArmed(T0 + 5_000), true, 'the next message takes it'); assert.equal(takeErrandArmed(T0 + 5_000), false, 'once: the second message is not an errand'); assert.equal(errandArmed(T0 + 5_000), false, 'taking clears it');
+  // an expired mark is not taken, and taking it clears it
+  armErrand(true, T0); assert.equal(takeErrandArmed(T0 + ERRAND_ARMED_MS), false, 'expired: the message is not an errand'); assert.equal(errandArmed(T0 + 1), false, 'and the stale mark is gone');
+  // pressing again takes it back; pressing again later starts the ten minutes anew
+  armErrand(true, T0); armErrand(false, T0 + 1); assert.equal(errandArmed(T0 + 2), false); assert.equal(takeErrandArmed(T0 + 2), false);
+  armErrand(true, T0); armErrand(true, T0 + 6 * 60_000); assert.equal(errandArmed(T0 + 12 * 60_000), true, 'pressed again at six minutes: ten minutes from then'); assert.equal(errandArmed(T0 + 16 * 60_000), false);
+  armErrand(false, T0);
+});
+
+proves({ ...C, id: 'v6886.s5b.r5_the_errand_mark_tells_its_subscribers_and_a_bad_listener_breaks_nothing', sourceRef: 'errands/armed.ts subscribeErrandArmed, errandArmedRevision' }, () => {
+  armErrand(false, T0); const seen: string[] = []; const rev0 = errandArmedRevision();
+  const off = subscribeErrandArmed(() => { seen.push(`a${errandArmed(T0) ? 1 : 0}`); }), off2 = subscribeErrandArmed(() => { throw new Error('a listener that throws'); }), off3 = subscribeErrandArmed(() => { seen.push('c'); });
+  armErrand(true, T0); assert.deepEqual(seen, ['a1', 'c'], 'every listener is told, the throwing one in the middle included'); assert.equal(errandArmed(T0), true, 'a throwing listener never breaks the mark'); assert.equal(errandArmedRevision(), rev0 + 1);
+  assert.equal(takeErrandArmed(T0), true); assert.deepEqual(seen, ['a1', 'c', 'a0', 'c'], 'taking it tells them too'); assert.equal(errandArmedRevision(), rev0 + 2);
+  assert.equal(takeErrandArmed(T0), false); assert.deepEqual(seen, ['a1', 'c', 'a0', 'c'], 'taking nothing tells no one'); assert.equal(errandArmedRevision(), rev0 + 2, 'and does not change the revision');
+  armErrand(true, T0); armErrand(false, T0); assert.deepEqual(seen.slice(4), ['a1', 'c', 'a0', 'c'], 'pressing and taking it back each tell them');
+  off(); off3(); armErrand(true, T0); assert.deepEqual(seen.length, 8, 'an unsubscribed listener hears nothing more'); off2(); armErrand(false, T0);
+});
+
+/* ── hybridBrain.ts: the errand pill's mark, read once per turn ── */
+const user = (id: string, text = 'x') => ({ id, role: 'user', source: 'typed', recognizedOn: 'none', text, status: 'final', startedAt: 1, updatedAt: 1, revisions: 0 }) as unknown as TaiTurnV1;
+type Hooks = NonNullable<Parameters<typeof createHybridBrain>[0]['errand']>;
+function hooks(o: Partial<{ follows: boolean; revise: string | null; start: string | null | Error }> = {}) {
+  const log = { follows: 0, revise: [] as string[], start: [] as string[] };
+  const h: Hooks = { follows: () => { log.follows++; return o.follows === true; }, revise: async t => { log.revise.push(t); return o.revise ?? null; }, start: async t => { log.start.push(t); if (o.start instanceof Error) throw o.start; return o.start ?? null; } };
+  return { h, log };
+}
+function brainRig(o: { errand?: Hooks | null; armed?: () => boolean; withArmed?: boolean } = {}) {
+  const seen = { apple: 0, qwen: 0, decide: 0 };
+  const decide: Decide = (async () => { seen.decide++; return { values: BASE, ms: 2 }; }) as Decide;
+  const facts: Facts = (async () => ({ values: { request: 'none' }, ms: 2 })) as Facts;
+  const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }), lastReplyRef: () => null, discardReply: () => {}, respond: async (_t: string, c: TaiResponderContext) => { seen.apple++; c.onText?.('Apple answers.'); return 'Apple answers.'; } };
+  const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {}, respond: async () => { seen.qwen++; return 'Qwen answers.'; } };
+  const hybrid = createHybridBrain({ qwen: qwen as never, apple: apple as never, route: createTypedRouter({ decide, facts, rules: async () => ({ rules: [] }) as never, record: () => {} }), hub: null, localBrain: (() => ({ preference: 'automatic', windowBasis: 'runtime-reported' })) as never,
+    qwenHeadStart: () => false, assists: false, decisionHoldMs: 0, lateDecisionCapMs: 0, ...(o.errand !== undefined ? { errand: o.errand } : {}), ...(o.armed ? { errandArmed: o.armed } : {}) });
+  return { seen, ready: () => hybrid.prepare!(new AbortController().signal), ask: async (text: string, history: TaiTurnV1[] = []) => { const routes: Array<Record<string, any>> = [], texts: string[] = []; const out = await (hybrid as unknown as TaiResponder).respond(text, { turnIndex: history.length + 1, history, currentTurnId: 'u2', sessionId: 'r-brain', origin: 'typed', onRoute: (r: never) => { routes.push(r); }, onText: (t: string) => { texts.push(t); } } as never); return { out, routes, texts }; } };
+}
+
+await provesAsync({ ...C, id: 'v6886.s5b.r5_the_pill_makes_his_next_message_an_errand_once_before_routing', sourceRef: 'brains/hybridBrain.ts errand start on takeErrandArmed (the default), ahead of the decision' }, async () => {
+  armErrand(false);
+  const { h, log } = hooks({ start: 'I found your Chicago trip.' }), r = brainRig({ errand: h }); await r.ready();
+  // not pressed: an ordinary turn
+  const plain = await r.ask('What is the capital of France?'); assert.equal(plain.out, 'Apple answers.'); assert.deepEqual(log.start, [], 'without the pill no errand starts'); assert.equal(r.seen.decide, 1);
+  // pressed: his next message is the errand, her line answers it, the router is never asked
+  armErrand(true); assert.equal(errandArmed(), true);
+  const t = await r.ask('Find my Chicago trip');
+  assert.deepEqual(log.start, ['Find my Chicago trip'], 'the errand hook got his words'); assert.equal(t.out, 'I found your Chicago trip.'); assert.deepEqual(t.texts, ['I found your Chicago trip.']); assert.equal(r.seen.decide, 1, 'before routing: the router was not asked for this message'); assert.equal(r.seen.qwen, 0);
+  assert.ok(t.routes.some(x => x.answeredBy === 'none' && x.tier === 'rules' && /errand pill/i.test(String(x.reason))), `the route says the pill started it: ${JSON.stringify(t.routes)}`);
+  assert.equal(errandArmed(), false, 'the mark was taken');
+  // the second message is not an errand
+  const again = await r.ask('And how is the weather there?'); assert.equal(again.out, 'Apple answers.'); assert.deepEqual(log.start, ['Find my Chicago trip'], 'one errand, one mark'); assert.equal(r.seen.decide, 2);
+  // while pressed, his errand comes ahead of "is this the answer to her errand question"
+  const f = hooks({ follows: true, revise: 'Revised.', start: 'Started.' }), rf = brainRig({ errand: f.h }); await rf.ready(); armErrand(true);
+  const s = await rf.ask('Book parking in Chicago', [user('u1')]); assert.equal(s.out, 'Started.'); assert.equal(f.log.follows, 0, 'the pill is read first'); assert.deepEqual(f.log.revise, []);
+  armErrand(false);
+});
+
+await provesAsync({ ...C, id: 'v6886.s5b.r5_the_pill_is_read_once_per_turn_and_a_hook_that_declines_or_fails_lets_the_turn_go_on', sourceRef: 'brains/hybridBrain.ts opts.errandArmed (read once), errand start null or throwing' }, async () => {
+  // opts.errandArmed is read exactly once for a turn, whatever the hook answers
+  for (const [why, start] of [['an errand line', 'Started.'], ['null', null], ['an error', new Error('store down')]] as const) {
+    let reads = 0; const { h, log } = hooks({ start }), r = brainRig({ errand: h, armed: () => { reads++; return true; } }); await r.ready();
+    const t = await r.ask('Find my Chicago trip'); assert.equal(reads, 1, `${why}: the mark is read once`); assert.deepEqual(log.start, ['Find my Chicago trip']);
+    assert.equal(t.out, typeof start === 'string' ? start : 'Apple answers.', `${why}: ${typeof start === 'string' ? 'her line answers' : 'the turn goes on as any turn'}`); assert.equal(r.seen.decide, typeof start === 'string' ? 0 : 1);
+    if (typeof start !== 'string') assert.equal(log.follows, 1, `${why}: the turn is then read against an open errand as before`);
+  }
+  // not armed: the hook is not asked
+  let reads = 0; const n = hooks({ start: 'never' }), r2 = brainRig({ errand: n.h, armed: () => { reads++; return false; } }); await r2.ready();
+  assert.equal((await r2.ask('Hello there')).out, 'Apple answers.'); assert.equal(reads, 1); assert.deepEqual(n.log.start, [], 'not armed: no errand');
+  // errand hooks off: the mark is never an errand
+  const off = brainRig({ errand: null, armed: () => true }); await off.ready(); assert.equal((await off.ask('Find my Chicago trip')).out, 'Apple answers.', 'null hooks: off even when pressed');
+  armErrand(false);
+});
+
+finishEvidenceSuite('v6.8.8.6 session 5B Gate R: request wordings n1a, n1c, n1d; act for me by arrangement (request-choice, own-call, intent), none live; the errand pill\'s mark taken once');

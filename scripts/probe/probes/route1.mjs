@@ -12,7 +12,7 @@
 //   query    the query writer's 25 cases (querySamples) under each candidate (queryWriter.ts QUERY_WRITERS: Apple on device
 //            and the private cloud), once each (R4b; these are the stage's only private-cloud calls)
 // A receipt carries numbers only (house rule 1; receipt.mjs keeps at most 64): per part the cases right, missed ids as a
-// bitmask, medians in ms. Session 5B: about 575 on-device decisions, 42 light replies and 25 private-cloud calls, about 16
+// bitmask, medians in ms. Session 5B: about 600 on-device decisions, 42 light replies and 25 private-cloud calls, about 16
 // minutes, $0; 51 receipt numbers. Variant e and the heard-word part are retired (the heard-word check is, R4a).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -203,8 +203,8 @@ export function route1Estimate(ds, m, samples = ROUTE1_SAMPLES) {
   const request = asks.length * Object.keys(m.REQUEST_WORDINGS ?? {}).length * samples;
   const act = acts.length ? acts.filter((c) => c.act).length + ((asks.length + acts.length) + acts.length + (ds.samples.length + acts.length)) * samples : 0;
   const query = (ds.querySamples ?? []).length * QUERY_SAMPLES, identity = (m.identityCases ?? 7) * (m.LIGHT_IDENTITY_ARRANGEMENTS?.length ?? 3) * samples;
-  const decisions = routing + request + act + query;   // the private cloud's calls are counted with the query part
-  return { decisions, identity, pcc: query, minutes: Math.round((decisions * SECONDS_PER_DECISION + identity * SECONDS_PER_IDENTITY) / 60) };
+  const decisions = routing + request + act + query;   // on device: the query part's Apple asks included; its private-cloud asks are `pcc`
+  return { decisions, identity, pcc: query, minutes: Math.round(((decisions + query) * SECONDS_PER_DECISION + identity * SECONDS_PER_IDENTITY) / 60) };
 }
 
 const say = (ctx, t) => { try { (ctx.out ?? process.stdout).write(`${t}\n`); } catch { /* no terminal */ } };
@@ -260,7 +260,7 @@ export async function run(ctx) {
   const variants = route1Variants(m, lessons), samples = ctx.samples ?? ROUTE1_SAMPLES;
   const asks = ds.requestSamples ?? [], wordings = Object.keys(m.REQUEST_WORDINGS ?? {}), live = m.LIVE_REQUEST_WORDING;
   const est = route1Estimate(ds, { ...m, identityCases: identityCases.length }, samples);
-  say(ctx, `route-1: ${est.decisions - est.pcc} on-device decisions, ${est.identity} light replies and ${est.pcc} private-cloud calls, about ${est.minutes} minutes. No spend; only the query part's private-cloud calls leave the Mac (made-up sentences).`);
+  say(ctx, `route-1: ${est.decisions} on-device decisions, ${est.identity} light replies and ${est.pcc} private-cloud calls, about ${est.minutes} minutes. No spend; only the query part's private-cloud calls leave the Mac (made-up sentences).`);
   const factsAsk = async (c, schema) => decided(await senses(ctx, 'appleModel', 'decide', { prompt: m.decisionPrompt(c.text, c.exchange ?? null), instructions: `${m.TURN_FACTS_INSTRUCTIONS}${c.exchange && lessons ? `\n${lessons}` : ''}`, schema, temperature: 0 }, { deadlineMs: 15000 }));
 
   // Routing: the live decision, interleaved samples.
