@@ -14,7 +14,7 @@ import { dispatchCapability } from '../capabilities/dispatch';
 import { calendarReadRequest, calendarChangeRequest } from '../senses/calendarRange';
 import { simpleTurn } from '../router/router';
 import type { TaiMemory } from '../contracts';
-import { noteRecall, pastConversationQuestion, type RecalledItem } from './usage';
+import { closeRecall, noteRecall, pastConversationQuestion, type RecalledItem } from './usage';
 import { pointingSentence, recallQuery, topicLine, topicAfter, noteNextTopic, upcomingTopic } from './recallTopic';
 import { noteTurnRecallQuery } from '../telemetry/continuity';
 import { learnedNow } from '../telemetry/client';
@@ -96,6 +96,10 @@ export async function actionRecords(hits: readonly MemoryHit[], deps: ActionReco
    a word with what Ty asked (its title or its parameters). Each says plainly what the record says. One pack, so Apple's
    on-device brain and the deep seat are given the same facts. */
 export const ACTION_RECORD_DAYS = 7;
+/* v6.8.8.6 session 4 (D7). Cause: an uncertain or in-progress action record rode along with every turn for seven days,
+   whatever was asked (631 characters of a story request's prompt). Now an open record rides along on its own for
+   ACTION_RECORD_OPEN_MS after it was attempted; after that it comes, like a finished one, only when the ask names it. */
+export const ACTION_RECORD_OPEN_MS = 24 * 3_600_000;
 const MAX_ACTION_RECORDS = 4;
 const words4 = (t: string) => new Set(t.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 4));
 export function actionRecordReading(r: BrowserActionRecord): string {
@@ -108,7 +112,7 @@ export function actionRecordReading(r: BrowserActionRecord): string {
 export function recordedActionLines(query: string, now: number, records: readonly BrowserActionRecord[] = browserActionRecords(), cited: ReadonlySet<string> = new Set()): ActionRecord[] {
   const asked = words4(query);
   const recent = records.filter(r => now - r.attemptedAt <= ACTION_RECORD_DAYS * 86_400_000 && !cited.has(r.activityId)).sort((a, b) => b.attemptedAt - a.attemptedAt);
-  const open = recent.filter(r => { const s = browserActionState(r); return s === 'uncertain' || s === 'in-progress'; });
+  const open = recent.filter(r => { const s = browserActionState(r); return (s === 'uncertain' || s === 'in-progress') && now - r.attemptedAt <= ACTION_RECORD_OPEN_MS; });
   const named = recent.filter(r => !open.includes(r) && [...words4(`${r.title} ${r.params}`)].some(w => asked.has(w)));
   return [...open, ...named].slice(0, MAX_ACTION_RECORDS).map(r => ({ id: `action:${r.actionId}`, line: `Action record: ${r.title} (${dayOf(r.attemptedAt)}${r.params ? `; ${r.params.slice(0, 120)}` : ''}). ${actionRecordReading(r)}` }));
 }
@@ -224,15 +228,19 @@ export function withMemory<T extends TaiResponder>(responder: T, opts: { search?
     const waitMs = opts.waitMs ?? MEMORY_WAIT_MS, t0 = performance.now();
     const run = await timedWait(context.currentTurnId, 'memory-recall', Promise.race([recalling, new Promise<null>(r => { timer = setTimeout(() => r(null), waitMs); })]));   // v6.8.7.4 D0: named in the turn record
     clearTimeout(timer);
-    if (!run) noteTurnWait(context.currentTurnId, 'memory-recall-gave-up', waitMs);
+    if (!run) { noteTurnWait(context.currentTurnId, 'memory-recall-gave-up', waitMs); closeRecall(context.currentTurnId); }   // D2: a recall landing after this is discarded
     const memory = run && run.status === 'ran' ? run.result!.value : null;
     let noted = false;
     if (!memory) {
       const none = { ...noRecall(run ? performance.now() - t0 : waitMs, !run), ...(gate ?? {}) };
       return responder.respond(text, { ...context, ...(run && run.status === 'ran' ? { recallRan: true } : {}), onRoute: route => { context.onRoute?.(noted ? route : { ...route, memory: route.memory ?? none }); noted = true; } });
     }
-    const ids = memory.full.ids.slice(0, 12);
-    const recalled = { recalled: memory.full.ids.length, basis: memory.full.basis === 'embedding' ? 'embedding' as const : 'keyword' as const, ms: memory.ms, ...(memory.fallback ? { fallback: memory.fallback } : {}), ...(gate ?? {}),
+    /* v6.8.8.6 session 4 (D7; Ty's tai-mxbacz3g-sr88zx: a story request "recalled" one item, action:act-…, score 0). An
+       action record is LocAI's own record of what it did, packed beside the memories; it was never searched or scored, and
+       recallScores gave it 0. The route now lists memories (with their scores) and counts action records apart. */
+    const isRecord = (id: string) => String(id).startsWith('action:');
+    const ids = memory.full.ids.filter(id => !isRecord(id)).slice(0, 12), records = memory.full.ids.filter(isRecord).length;
+    const recalled = { recalled: memory.full.ids.length - records, ...(records ? { actionRecords: records } : {}), basis: memory.full.basis === 'embedding' ? 'embedding' as const : 'keyword' as const, ms: memory.ms, ...(memory.fallback ? { fallback: memory.fallback } : {}), ...(gate ?? {}),
       ids: ids.map(id => String(id).slice(0, 80)), scores: recallScores(ids, memory.scores), ...(memory.fit ? { fit: memory.fit } : {}) };
     const out = await responder.respond(text, { ...context, memory, recallRan: true,
       onRoute: route => { context.onRoute?.(noted ? route : { ...route, memory: recalled }); noted = true; } });

@@ -23,6 +23,16 @@ export function passLine(p: SleepPass): string {
   if (p.practice.length) parts.push(`practice ${p.practice.filter(x => x.passed).length} of ${p.practice.length}`);
   return parts.join(' · ');
 }
+const HEAVY_STOP: Record<string, string> = { kept: 'kept a change', 'nothing-to-try': 'nothing to work on', 'no-draft': 'no candidate was drafted', unsupported: 'no edit was supported by the runs', 'composed-failed': 'the composed change failed its re-run', 'set-lost': 'the change cost the routing set a case', 'check-unavailable': 'a check could not run, so it waits for the next night', cap: 'the night’s drafts were used up', conversation: 'stopped for a conversation' };
+/** v6.8.8.6 session 4 (Gate E): what the heavier overnight step did in this pass, in words. Null when the pass had none. Pure. */
+export function heavyWords(h: SleepPass['heavy']): string | null {
+  if (!h || typeof h !== 'object') return null;
+  const why = h.asked ? 'asked for' : 'overnight';
+  const stop = h.stop ? HEAVY_STOP[h.stop] ?? h.stop : 'not finished';
+  const runs = h.cases ? `; ${h.candidates ?? 0} candidate${h.candidates === 1 ? '' : 's'} run on ${h.cases} case${h.cases === 1 ? '' : 's'} (${h.decisions ?? 0} decisions), ${h.supported ?? 0} supported edit${h.supported === 1 ? '' : 's'}` : '';
+  const lib = h.libraryLookedUp || h.hubLessonsRead ? `; read ${h.libraryLookedUp ?? 0} library lesson${h.libraryLookedUp === 1 ? '' : 's'} and ${h.hubLessonsRead ?? 0} Hub job lesson${h.hubLessonsRead === 1 ? '' : 's'}` : '';
+  return `Heavier step (${why})${h.label ? ` on ${h.label}` : ''}: ${stop}${runs}${lib}.`;
+}
 /** How a change was shown to be worth keeping, in a line, for its own kind (sleep/proof.ts; v6.8.8.6 session 2B H2 item 1:
  *  the practice step's playbook replay took Check-up down here). Pure; never throws. */
 export function proofLine(c: SleepPass['changes'][number]): string { return proofFor(c); }
@@ -63,6 +73,7 @@ function PassRow({ p, busy, undo }: { p: SleepPass; busy: string | null; undo: (
         {p.verdicts.filter(v => !v.kept).length > 0 && <ul className="sleep-pass-missed">{p.verdicts.filter(v => !v.kept).map((v, i) => <li key={i} data-sleep-missed={v.why ?? ''}>{v.kind}: not kept ({v.why})</li>)}</ul>}</dd></div>
       <div><dt>Private cloud</dt><dd>{p.privateCloud.calls} call{p.privateCloud.calls === 1 ? '' : 's'}{p.privateCloud.available ? '' : ` · not used (${p.privateCloud.why ?? 'unavailable'})`}</dd></div>
       {p.practice.length > 0 && <div><dt>Practice</dt><dd data-sleep-practice>{p.practice.filter(x => x.passed).length} of {p.practice.length} passed<ul className="sleep-pass-missed">{p.practice.map((x, i) => <li key={i}>{x.scenario ?? 'scenario'}: {x.passed ? 'passed' : `failed (${x.why ?? 'unknown'})`}{x.steps != null ? ` · ${x.steps} steps` : ''}{x.retries ? ` · ${x.retries} retries` : ''}</li>)}</ul></dd></div>}
+      {heavyWords(p.heavy) && <div><dt>Heavier step</dt><dd data-sleep-heavy={p.heavy?.stop ?? ''}>{heavyWords(p.heavy)}</dd></div>}
       {p.yields > 0 && <div><dt>Stopped for you</dt><dd>{p.yields} time{p.yields === 1 ? '' : 's'}</dd></div>}
     </dl>
     {changes.length === 0 ? <p className="ins-fine">It changed nothing.</p> : <ul className="sleep-pass-changes">{changes.map((c, i) => <RowGuard key={c && typeof c.id === 'string' ? c.id : `change-${i}`} what="change"><ChangeRow c={c} busy={busy} undo={undo} /></RowGuard>)}</ul>}
@@ -71,7 +82,7 @@ function PassRow({ p, busy, undo }: { p: SleepPass; busy: string | null; undo: (
 
 function ChangeRow({ c, busy, undo }: { c: SleepPass['changes'][number]; busy: string | null; undo: (id: string) => void }) {
   return <li data-sleep-change={c.id} data-sleep-change-kind={c.kind} data-undone={c.undoneAt ? 'true' : undefined}>
-    <p className="ins-line-label">{KIND[c.kind] ?? c.kind}{c.intent ? ` · ${c.intent}` : ''}{c.undoneAt ? ` · undone${c.undoneBy === 'watchdog' ? ' by the watch' : ''}` : c.proven ? ' · proven' : ''}</p>
+    <p className="ins-line-label">{KIND[c.kind] ?? c.kind}{c.heavy ? ` · overnight step, ${c.lessons?.length ?? 1} lesson${(c.lessons?.length ?? 1) === 1 ? '' : 's'}` : ''}{c.intent ? ` · ${c.intent}` : ''}{c.undoneAt ? ` · undone${c.undoneBy === 'watchdog' ? ' by the watch' : ''}` : c.proven ? ' · proven' : ''}</p>
     {(c.habit?.text ?? c.lesson?.text ?? c.text) && <p className="ins-fine">{c.habit?.text ?? c.lesson?.text ?? c.text}</p>}
     <p className="ins-fine" data-sleep-proof>{proofLine(c)}</p>
     <p className="ins-fine">{c.brains ? `Proposed by ${BRAIN[c.brains.proposed] ?? c.brains.proposed}, judged by ${BRAIN[c.brains.judged] ?? c.brains.judged}.` : 'Proposed and judged by LocAI’s rules.'}{c.watch ? ` Watch: ${c.watch.seen} of ${c.watch.of} ${c.kind === 'playbook' ? 'practice runs' : 'turns'} seen${c.watch.verdict === 'proven' ? ', proven' : ''}.` : ''}{c.undoneWhy ? ` ${c.undoneWhy}` : ''}</p>

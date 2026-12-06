@@ -15,7 +15,10 @@ import { mineFriction, candidateKey, triedBefore, watchdog, replayCanJudge, inte
 // A stand-in for the router's instructions (test input, never sent to a model).
 const BASE_RULES = 'ROUTER';
 const HOUR = 3_600_000;
-const START = new Date(2026, 10, 25, 2).getTime();
+/* v6.8.8.6 session 4 (Gate E, rule 19): a pass in the overnight window (01:00–06:00) gives its first draftable problem to the
+   heavier step (sleepHeavy.mjs; gate-e-heavy-pass.test.mjs pins that). These tests pin the light draft path, so their clock
+   moved from 02:00 to a quiet-time afternoon, outside the window. */
+const START = new Date(2026, 10, 25, 14).getTime();
 const reasked = { reaskedWithin30s: true };
 // v6.8.8.3 Gate E5: a lesson the replay accepts is asked three other ways per source turn (the private cloud writes them, else Apple on
 // device through VARIATION_SCHEMA). These fakes write three plain rewordings.

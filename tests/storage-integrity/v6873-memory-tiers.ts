@@ -235,14 +235,14 @@ await provesAsync({ ...C, id: 'v6873.d2.using_a_memory_core_first_and_confirm_on
   send({ type: 'user.final', turnId: 'u1', text: 'How big should my buffer be?', source: 'typed' }); await afterSettle();   // his spoken turn is learned (and decides nothing) before her reply is heard
   noteRecall('u1', items); reply('r1', "You're on the 16 GB Mac, right? Keep it at 256.");
   await flush();
-  assert.deepEqual(calls.find(c => c[0] === 'used'), ['used', ['n1'], { confirmed: true, turnRef: 'u1', sessionStartedAt: s.startedAt }], 'the confirmation is recorded once (v6.8.8 Gate M: with when the conversation started)');
+  assert.deepEqual(calls.find(c => c[0] === 'used'), ['used', ['n1'], { confirmed: true, turnRef: 'u1', sessionStartedAt: s.startedAt, sessionId: 'tai-obs' }], 'the confirmation is recorded once (v6.8.8 Gate M: with when the conversation started; v6.8.8.6 D2: and its conversation)');
   send({ type: 'user.final', turnId: 'u2', text: 'Yes. And for mixing?', source: 'typed' }); await flush();
-  assert.deepEqual(calls.filter(c => c[0] === 'used').at(-1), ['used', ['n1'], { reinforce: true, turnRef: 'u2', sessionStartedAt: s.startedAt }], "no correction: the noticed memory is reinforced");
+  assert.deepEqual(calls.filter(c => c[0] === 'used').at(-1), ['used', ['n1'], { reinforce: true, turnRef: 'u1', sessionStartedAt: s.startedAt, sessionId: 'tai-obs' }], "no correction: the noticed memory is reinforced, credited to the turn it was used on (u1), not the turn he said yes on (v6.8.8.6 D2)");
   noteRecall('u2', items); reply('r2', 'On a 16 GB Mac, 1024 is comfortable for mixing.'); await flush();
   send({ type: 'user.final', turnId: 'u3', text: "No, it's a 32 GB Mac", source: 'typed' }); await flush();
   assert.deepEqual(calls.find(c => c[0] === 'correct'), ['correct', 'n1', "it's a 32 GB Mac"], 'a correction fixes it on the spot');
   assert.ok(!calls.some(c => c[0] === 'learn' && c[1] === 'u3'), 'and is not also learned as something new');
-  assert.equal(takeRecall(), null);
+  assert.equal(takeRecall('u3'), null, 'u3 had no recall of its own'); assert.equal(takeRecall('u2'), null, 'a recall is taken once');
   // The session ends: its turns go to the Mac-side noticer, private-source turns marked.
   send({ type: 'session.stopped', reason: 'owner' }); await flush();
   const ended = calls.find(c => c[0] === 'ended')![1] as ReturnType<typeof endedSession>;

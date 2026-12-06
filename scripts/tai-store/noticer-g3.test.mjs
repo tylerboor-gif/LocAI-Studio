@@ -38,9 +38,11 @@ test('the protected checks are unchanged: explicit-only, grounding, invented spe
   assert.deepEqual(judgeProposal(turn, { ...base, keep: false, text: '' }), { refuse: 'not-worth-keeping' });
 });
 
-test('the instructions and the schema ask for a distilled sentence starting with Ty, not a quote', () => {
-  assert.match(NOTICE_INSTRUCTIONS, /distilled/); assert.match(NOTICE_INSTRUCTIONS, /starting with "Ty"/); assert.match(NOTICE_INSTRUCTIONS, /never quote/i);
+test('the instructions and the schema ask for a sentence starting with Ty, not a quote, with no worked example (v6.8.8.6 D7)', () => {
+  assert.match(NOTICE_INSTRUCTIONS, /starts with "Ty"/); assert.match(NOTICE_INSTRUCTIONS, /without quoting him/i);
   assert.match(NOTICE_INSTRUCTIONS, /stop mid-thought, set keep to false/);
+  assert.ok(!/for example/i.test(NOTICE_INSTRUCTIONS) && !NOTICE_INSTRUCTIONS.includes('chaotically'), 'a worked example taught the model to keep passing remarks');
+  for (const k of ['fact', 'preference', 'project', 'decision', 'commitment', 'date']) assert.ok(NOTICE_INSTRUCTIONS.includes(k), `names ${k}`);
   assert.match(NOTICE_SCHEMA.fields.find(f => f.name === 'text').description, /starting with "Ty".*not a quote, no filler/);
 });
 

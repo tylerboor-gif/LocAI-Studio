@@ -9,7 +9,7 @@
 import type { TaiSessionEvent, TaiSessionMode, TaiSessionV1, TaiVoiceUnsure } from '../sessionProtocol';
 import { learnFromTurn } from './learner';
 import { memoryUsed, memoryCorrect, memorySessionEnded, memorySessionActive, type EndedSession } from './client';
-import { takeRecall, usedMemories, correctionOf } from './usage';
+import { takeRecall, usedMemories, correctionOf, correctedMemory } from './usage';
 import { effectiveRestrictions } from '../sourcePolicy';
 import { deliveredText } from '../brains/appleBrain';
 import { scheduleHandoverNote } from './handoverNote';
@@ -61,7 +61,7 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
   /** v6.8.8.4 A3: turns of his joined into the turn before them (user.joined): their words are learned with that turn. */
   const joinedAway = new Set<string>();
   /** Memories the last reply used, waiting for the owner's next turn. */
-  let pending: { ids: string[]; target: string | null } | null = null;
+  let pending: { ids: string[]; items: Array<{ id: string; text: string }>; turnId: string } | null = null;
   /** G3 (b): the session as of the latest event (a capped turn's lesson reads its text from here once the join window ends). */
   let latest: TaiSessionV1 | null = null;
   const later = (f: () => Promise<unknown>) => { setTimeout(() => { void f().catch(() => undefined); }, 0); };   // never on the event path; a failure loses only that lesson
@@ -83,15 +83,20 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
         return;
       }
       if (e.type === 'response.completed') {
-        const recall = takeRecall(), reply = s.turns.find(t => t.role === 'assistant' && t.responseId === e.responseId);
-        if (!recall || !reply || reply.role !== 'assistant') return;
+        /* v6.8.8.6 session 4 (D2): the reply takes its own turn's recall only (the user turn it answers: the last one of
+           his before it), never whichever recall came last. */
+        const at = s.turns.findIndex(t => t.role === 'assistant' && t.responseId === e.responseId), reply = at >= 0 ? s.turns[at] : undefined;
+        const asked = at > 0 ? [...s.turns.slice(0, at)].reverse().find(t => t.role === 'user') : undefined;
+        const recall = takeRecall(asked?.id);
+        if (!recall || !reply || reply.role !== 'assistant') { pending = null; return; }
         // v6.8.8 close (F16): a reply to an echo or a wordless turn leaves nothing for his next turn to reinforce or correct.
         if (leftOutTurns(s.turns, deliveredText).has(reply.id)) { pending = null; return; }
         const usedNow = usedMemories(reply.generatedText, recall.items);
         const confirmed = usedNow.find(m => m.confirm);
-        if (confirmed) later(() => used([confirmed.id], { confirmed: true, turnRef: recall.turnId, sessionStartedAt: s.startedAt }));
+        if (confirmed) later(() => used([confirmed.id], { confirmed: true, turnRef: recall.turnId, sessionStartedAt: s.startedAt, sessionId: s.sessionId }));
         const open = usedNow.filter(m => m.tier !== 'core');
-        pending = open.length ? { ids: open.map(m => m.id), target: confirmed?.id ?? open[0]!.id } : null;
+        // D2: the use, its reinforcement or its correction belongs to the turn the memory was used on (recall.turnId).
+        pending = open.length ? { ids: open.map(m => m.id), items: open, turnId: recall.turnId } : null;
         return;
       }
       /* v6.8.8 Gate M2 (item 2): a typed turn counts like a spoken one. Cause (Ty's typed "Remember that my studio
@@ -130,8 +135,17 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
       const text = e.text, was = pending; pending = null;
       if (was) {
         const c = correctionOf(text);
-        if (c && was.target) { const target = was.target; later(() => correct(target, c.kind === 'replace' ? c.replacement : null, e.turnId, s.startedAt)); return; }   // a correction is not also something to remember
-        later(() => used(was.ids, { reinforce: true, turnRef: e.turnId, sessionStartedAt: s.startedAt }));   // v6.8.8 Gate M: a scripted conversation reinforces nothing
+        /* v6.8.8.6 session 4 (D3). Before: a correction went to the first memory the reply used (or the one confirmed in
+           passing), whatever his words were about. Now it goes to the one his words are about (memoryUse.mjs
+           correctionTarget); when they do not single one out, none is changed and the store records that it was unclear
+           which (`correctionUnclear`), with the candidates. Never all of them, never the first. */
+        if (c) {
+          const target = correctedMemory(c.kind === 'replace' ? `${c.replacement} ${text}` : text, was.items);
+          if (target) later(() => correct(target.id, c.kind === 'replace' ? c.replacement : null, was.turnId, s.startedAt, { sessionId: s.sessionId, heardOn: e.turnId }));
+          else later(() => correct(null, null, was.turnId, s.startedAt, { sessionId: s.sessionId, heardOn: e.turnId, unclear: was.ids }));
+          return;   // a correction is not also something to remember
+        }
+        later(() => used(was.ids, { reinforce: true, turnRef: was.turnId, sessionStartedAt: s.startedAt, sessionId: s.sessionId }));   // v6.8.8 Gate M: a scripted conversation reinforces nothing
       }
       later(() => learn(e.turnId, text));
   }

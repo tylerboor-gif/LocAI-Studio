@@ -13,6 +13,9 @@
  *      guard, never a source.
  *  D7  applying: pins and the lessons slice only (memory and the note are D3's); the slice has a fixed cap and the oldest
  *      unproven lesson leaves first; `watchdog` reverts a change whose intent got worse over its next 50 real turns. */
+import { memoryWords, replyUsed } from './memoryUse.mjs';
+/** D4: a check that could not run (its call threw; not an abort). */
+export const UNAVAILABLE = Symbol('unavailable');
 // v6.8.8.2 Gate S (S2b, Ty): minUsed 20 → 10, so the fit warms up on one person's traffic instead of waiting weeks.
 export const FIT = Object.freeze({ minUsed: 10, quantile: 0.25, floor: 0.2, ceiling: 0.6 });
 export const MINE = Object.freeze({ minTurns: 5, frictionRate: 0.3, sourceCap: 6 });
@@ -33,7 +36,6 @@ export const MINE_WINDOW_DAYS = 7;
 
 const r2 = (x) => Math.round(x * 100) / 100;
 function quantile(sorted, q) { if (!sorted.length) return null; const i = (sorted.length - 1) * q, lo = Math.floor(i), hi = Math.ceil(i); return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo); }
-const contentWords = (s) => [...new Set((String(s ?? '').toLowerCase().match(/[a-z0-9']+/g) ?? []).filter((w) => w.length > 3).map((w) => w.replace(/(ing|ed|es|s)$/, '')))];
 
 /** D4. From turn records with route.memory.{ids,scores}: each supplied memory is "used" when the reply shares its content
  *  (the same measure the page uses: memory/usage.ts usedMemories, on the memory text kept with the record when there is
@@ -44,13 +46,13 @@ export function recallFit(records, { memoryText = () => null } = {}) {
   for (const r of records ?? []) {
     const m = r?.route?.memory, ids = Array.isArray(m?.ids) ? m.ids : [], scores = Array.isArray(m?.scores) ? m.scores : [];
     if (!ids.length) continue;
-    const reply = new Set(contentWords(r?.text?.response));
+    // v6.8.8.6 session 4 (D1): the one measure (memoryUse.mjs), the same function the page uses.
+    const reply = new Set(memoryWords(r?.text?.response));
     ids.forEach((id, i) => {
       const s = Number(scores[i]); if (!Number.isFinite(s)) return;
-      const words = contentWords(memoryText(id));
-      if (!words.length) return;
-      const hit = words.filter((w) => reply.has(w)).length;
-      (hit >= 2 || hit / words.length >= 0.4 ? used : unused).push(s);
+      const text = memoryText(id);
+      if (!memoryWords(text).length) return;
+      (replyUsed(reply, text) ? used : unused).push(s);
     });
   }
   used.sort((a, b) => a - b); unused.sort((a, b) => a - b);
@@ -285,7 +287,7 @@ export function lessonsSlice(lessons, cap = LESSONS_CAP_CHARS) {
 }
 
 /** How one routing-set case is scored: the intent, and the fresh call where the case has one. */
-const caseOk = (c, v) => v && v.intent === c.intent && (c.fresh === undefined || v.needs_fresh_information === c.fresh);
+export const caseOk = (c, v) => v && v.intent === c.intent && (c.fresh === undefined || v.needs_fresh_information === c.fresh);
 /** D6. A lesson replayed offline: source turns and the routing set, without and with it. `decide(prompt, instructions,
  *  schema, signal)` is Apple's typed decision; `instructions` the router's own with the lessons live now. */
 /* S2b (Ty's review): the routing set's "before" side depends only on the lessons live now, so it is computed once per pass
@@ -298,19 +300,29 @@ export async function replayVariations({ lesson, variations, decide, instruction
   const after = lessonsSlice([...live, { ...lesson, proven: false, at: Number.MAX_SAFE_INTEGER }]).text;
   const ins = after ? `${instructions}\n${after}` : instructions;
   const want = (v) => Object.entries(lesson.fields).every(([k, x]) => v?.[k] === x);
-  let n = 0, fixed = 0, keep = variations.length > 0;
+  /* v6.8.8.6 session 4 (D4): a decide call that throws (not an abort) could not run. A group whose missing answers could
+     still have reached `mustFix` is undecided: the lesson stays pending with the reason ('check-unavailable'), and is tried
+     again on a later pass. Only answers that came and disagreed count against it. */
+  let n = 0, fixed = 0, unavailable = 0, keep = variations.length > 0, undecided = false;
   for (const group of variations) {
-    let got = 0;
-    for (const v of group) { n++; let values = null; try { values = (await decide(v.text, ins, schema, signal))?.values ?? null; } catch (e) { if (signal?.aborted) throw e; } if (want(values)) { got++; fixed++; } }
-    if (group.length < mustFix || got < mustFix) keep = false;
+    let got = 0, missing = 0;
+    for (const v of group) { n++; let values = null;
+      try { values = (await decide(v.text, ins, schema, signal))?.values ?? null; } catch (e) { if (signal?.aborted) throw e; missing++; unavailable++; continue; }
+      if (want(values)) { got++; fixed++; } }
+    if (group.length < mustFix) keep = false;
+    else if (got < mustFix) { if (got + missing >= mustFix) undecided = true; else keep = false; }
   }
-  return { keep, n, fixed, mustFix };
+  return { keep: keep && !undecided, pending: keep && undecided, n, fixed, unavailable, mustFix };
 }
 export async function replayLesson({ lesson, sources, dataset, decide, instructions, schema, live = [], signal, baseline = null }) {
   const before = lessonsSlice(live).text, after = lessonsSlice([...live, { ...lesson, proven: false, at: Number.MAX_SAFE_INTEGER }]).text;
   const withL = (s) => (s ? `${instructions}\n${s}` : instructions);
-  const ask = async (text, ins) => { try { return (await decide(text, ins, schema, signal))?.values ?? null; } catch (e) { if (signal?.aborted) throw e; return null; } };
-  const want = (v) => Object.entries(lesson.fields).every(([k, x]) => v?.[k] === x);
+  /* v6.8.8.6 session 4 (D4): a decide call that throws (not an abort) could not run: UNAVAILABLE, not a wrong answer.
+     Before, it counted as a miss. A replay with any check that could not run decides nothing: the candidate stays pending,
+     with the reason, and a later pass tries it again. Only checks that ran and disagreed count against it. */
+  let unavailable = 0;
+  const ask = async (text, ins) => { try { return (await decide(text, ins, schema, signal))?.values ?? null; } catch (e) { if (signal?.aborted) throw e; unavailable++; return UNAVAILABLE; } };
+  const want = (v) => v !== UNAVAILABLE && Object.entries(lesson.fields).every(([k, x]) => v?.[k] === x);
   let srcBefore = 0, srcAfter = 0;
   for (const s of sources) { if (want(await ask(s.text, withL(before)))) srcBefore++; if (want(await ask(s.text, withL(after)))) srcAfter++; }
   const lost = [], gained = [];
@@ -319,11 +331,13 @@ export async function replayLesson({ lesson, sources, dataset, decide, instructi
   const base = baseline && baseline.key === key ? baseline : { key, ok: new Map() };
   for (const c of dataset ?? []) {
     const input = c.input ?? c.text;
-    if (!base.ok.has(c.id)) base.ok.set(c.id, caseOk(c, await ask(input, withL(before))));
-    const a = base.ok.get(c.id), b = caseOk(c, await ask(input, withL(after)));
+    if (!base.ok.has(c.id)) { const v = await ask(input, withL(before)); if (v === UNAVAILABLE) continue; base.ok.set(c.id, caseOk(c, v)); }   // never cached unrun
+    const vb = await ask(input, withL(after)); if (vb === UNAVAILABLE) continue;
+    const a = base.ok.get(c.id), b = caseOk(c, vb);
     if (a) setBefore++; if (b) setAfter++;
     if (a && !b) lost.push(c.id); if (!a && b) gained.push(c.id);
   }
+  if (unavailable) return { keep: false, pending: true, why: 'check-unavailable', unavailable, sources: { n: sources.length, before: srcBefore, after: srcAfter }, set: { n: (dataset ?? []).length, before: setBefore, after: setAfter, lost, gained }, guardrail: 'not-affected', baseline: base, baselineReused: base === baseline };
   const keep = srcAfter > srcBefore && lost.length === 0;
   return { keep, sources: { n: sources.length, before: srcBefore, after: srcAfter }, set: { n: (dataset ?? []).length, before: setBefore, after: setAfter, lost, gained }, guardrail: 'not-affected', baseline: base, baselineReused: base === baseline };
 }

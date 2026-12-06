@@ -22,6 +22,17 @@ function lessonProof(replay: Rec | null): string | null {
   const setN = num(set?.n), setAfter = num(set?.after), lost = Array.isArray(set?.lost) ? set!.lost.length : null;
   return `Replay on Apple: ${after} of ${s(n, 'source turn', 'source turns')} right${before != null ? ` (was ${before})` : ''}${setN != null ? `; routing set ${setAfter ?? '?'} of ${setN}${lost ? `, lost ${lost}` : ', lost none'}` : ''}.`;
 }
+/** Gate E (session 4): the heavier overnight step's comparison (sleep.mjs heavyStep: replay.heavy). Every run is counted
+ *  against "now", the cases right as she is; A is the general candidate, B the one for this kind of turn. */
+function heavyProof(replay: Rec | null): string | null {
+  const h = obj(replay?.heavy);
+  const cases = num(h?.cases), nowRight = num(h?.now);
+  if (!h || cases == null || nowRight == null) return null;
+  const arm = (name: string, v: unknown) => { const a = obj(v); const f = num(a?.fixed), b = num(a?.broke); return f == null || b == null ? null : `${name} fixed ${f}, broke ${b}`; };
+  const runs = [arm('general (A)', h.A), arm('this kind (B)', h.B), arm('composed', h.composed)].filter(Boolean).join('; ');
+  const set = obj(h.set), lost = num(set?.lost), setN = num(set?.n);
+  return `Compared on ${s(cases, 'case', 'cases')}: ${nowRight} right as she is${runs ? `; ${runs}` : ''}${lost != null ? `; routing set${setN != null ? ` of ${setN}` : ''} lost ${lost === 0 ? 'none' : lost}` : ''}.`;
+}
 /** The practice step's replay (sleepPractice.mjs replay): the failing run, the held-out runs, steps and retries. */
 function playbookProof(replay: Rec | null): string | null {
   const heldOut = num(replay?.heldOut), passed = num(replay?.heldOutPassed);
@@ -55,7 +66,7 @@ export function proofLine(c: ProofInput | null | undefined): string {
   const reason = typeof c?.reason === 'string' ? c.reason.trim() : '';
   try {
     const replay = obj(c?.replay), evidence = obj(c?.evidence);
-    const line = c?.kind === 'decision-lesson' ? lessonProof(replay)
+    const line = c?.kind === 'decision-lesson' ? (obj(replay?.heavy) ? heavyProof(replay) : lessonProof(replay))
       : c?.kind === 'playbook' ? playbookProof(replay)
       : c?.kind === 'routing-pin' ? pinProof(evidence)
       : c?.kind === 'working-habit' ? habitProof(evidence)

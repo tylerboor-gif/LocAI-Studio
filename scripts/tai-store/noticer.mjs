@@ -28,12 +28,19 @@ export const MODEL_CATEGORIES = Object.freeze([...NOTICE_CATEGORIES, 'health', '
 const KEEPABLE = new Set(NOTICE_CATEGORIES);
 const KINDS = Object.freeze(['fact', 'preference', 'event', 'note']);
 
-export const NOTICE_INSTRUCTIONS = "You read one thing Ty said to TIA, their assistant, and decide whether it states something lasting about Ty that is worth remembering: a stable fact about them, a preference, an ongoing project, a decision they made, a commitment, or a date that matters. Small talk, one-off questions and passing remarks are not worth keeping. Use only what Ty's own words say; never add or guess anything. Write what is worth keeping as one distilled fact or preference in plain words, a sentence starting with \"Ty\" (for example: Ty works fast and chaotically and wants help with his computer.). Leave out filler and hesitations and never quote him. When his words stop mid-thought, set keep to false. When unsure, set keep to false.";
+/* v6.8.8.6 session 4 (D7; the check-up's memory skills n1, n2, r4 and r5 have missed since 11-29, n7 and r5 since 11-28).
+   Cause: corrective G3 (a019a6be, 11-28) rewrote these instructions. Its worked example was a passing remark of Ty's kept
+   as a memory ("Ty works fast and chaotically and wants help with his computer."), which teaches the opposite of "passing
+   remarks are not worth keeping" (n1 small talk, n2 a one-off request and n7 "I might look at some new speakers" are now
+   kept); and it asked for "one distilled fact or preference", which leaves out the decisions and commitments it lists just
+   before (r4 a decision, r5 a commitment: not kept, or refused as not distilled). Now: no worked example, and the sentence
+   states whichever of the six it is. G3's refusals (judgeProposal: opens with Ty, no quote, two content words) stand. */
+export const NOTICE_INSTRUCTIONS = "You read one thing Ty said to TIA, their assistant, and decide whether it states something lasting about Ty that is worth remembering: a stable fact about them, a preference, an ongoing project, a decision they made, a commitment, or a date that matters. Small talk, greetings, one-off questions and requests, and passing remarks or maybes are not worth keeping. Use only what Ty's own words say; never add or guess anything. When it is worth keeping, write it as one plain sentence that starts with \"Ty\" and states the fact, preference, project, decision, commitment or date in his terms, without filler and without quoting him. When his words stop mid-thought, set keep to false. When unsure, set keep to false.";
 export const NOTICE_SCHEMA = Object.freeze({
   name: 'NoticedMemory',
   fields: [
     { name: 'keep', kind: 'boolean', description: 'True only if this states something lasting about Ty worth remembering.' },
-    { name: 'text', kind: 'string', description: 'One plain sentence starting with "Ty" that distills the lasting fact or preference from what they said (not a quote, no filler). Empty when keep is false.' },
+    { name: 'text', kind: 'string', description: 'One plain sentence starting with "Ty" that states what is worth keeping, in his terms (not a quote, no filler). Empty when keep is false.' },
     { name: 'kind', kind: 'enum', choices: [...KINDS], description: 'fact, preference, event (a commitment or date), or note.' },
     { name: 'category', kind: 'enum', choices: [...MODEL_CATEGORIES], description: 'What it is about. Use health, money or other-person when it concerns those.' },
     { name: 'subject', kind: 'string', description: 'Two or three words naming the subject, e.g. "Mac memory" or "favourite DAW".' },

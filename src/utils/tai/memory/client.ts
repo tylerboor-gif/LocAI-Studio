@@ -27,7 +27,7 @@ export interface MemoryStatus {
   /** v6.8.7.3 Checkpoint B: whether the memory probe may age its own test memory (kept and enforced on the Mac). */
   probeAging?: boolean;
 }
-export interface LearnedEntry { id: number; at: number; action: 'learned' | 'noticed' | 'reinforced' | 'promoted' | 'corrected' | 'superseded' | 'expired' | 'deleted' | /** v6.8.8 Gate M: refused during a scripted run */ 'skipped' | /** v6.8.8.2 Gate D: the sleep pass and its undo */ 'consolidated' | 'demoted' | 'restored'; memoryId: string; before: string | null; after: string | null; by: string; turnRef: string | null;
+export interface LearnedEntry { id: number; at: number; action: 'learned' | 'noticed' | 'reinforced' | 'promoted' | 'corrected' | 'superseded' | 'expired' | 'deleted' | /** v6.8.8 Gate M: refused during a scripted run */ 'skipped' | /** v6.8.8.2 Gate D: the sleep pass and its undo */ 'consolidated' | 'demoted' | 'restored' | /** v6.8.8.6 session 4 (D3): a correction that did not say which memory */ 'unclear'; memoryId: string; before: string | null; after: string | null; by: string; turnRef: string | null;
   /** v6.8.7.3 D2: the memory's tier now (null once deleted), why it was kept and when it fades. */
   tier?: 'core' | 'known' | 'noticed' | null; why?: string | null; expiresAt?: number | null; category?: string | null; kind?: string | null; reinforcedCount?: number }
 export interface MemorySearchResult { basis: 'embedding' | 'keyword'; model: string | null; hits: MemoryHit[]; /** v6.8.6.5 Gate 5 */ fallback?: string; waitedMs?: number;
@@ -38,10 +38,13 @@ export const memoryStatus = () => call<MemoryStatus>('status');
 export const memoryList = (opts: { includeDeleted?: boolean; limit?: number } = {}) => call<{ memories: TaiMemory[] }>(`list?limit=${opts.limit ?? 500}${opts.includeDeleted ? '&deleted=1' : ''}`).then(r => r.memories);
 export const learnedLog = (limit = 100, tier?: 'core' | 'known' | 'noticed') => call<{ log: LearnedEntry[] }>(`learned?limit=${limit}${tier ? `&tier=${tier}` : ''}`).then(r => r.log);
 /** v6.8.7.3 D2: TIA used these memories (reinforce: the owner's next turn was not a correction; confirmed: checked in passing). */
-export const memoryUsed = (ids: string[], opts: { reinforce?: boolean; confirmed?: boolean; turnRef?: string; /** v6.8.8 Gate M: when the conversation started (a scripted one reinforces nothing) */ sessionStartedAt?: number } = {}) => call<{ memories: TaiMemory[]; skipped?: string }>('used', { ids, ...opts }).then(r => r.memories);
+export const memoryUsed = (ids: string[], opts: { reinforce?: boolean; confirmed?: boolean; turnRef?: string; /** v6.8.8 Gate M: when the conversation started (a scripted one reinforces nothing) */ sessionStartedAt?: number; /** v6.8.8.6 session 4 (D2): credit is keyed by conversation and turn */ sessionId?: string } = {}) => call<{ memories: TaiMemory[]; skipped?: string }>('used', { ids, ...opts }).then(r => r.memories);
 /** "That's wrong" / "forget that" (no replacement) deletes it; "no, it's …" replaces it. */
 /** v6.8.8 Gate M2: `sessionStartedAt` (when the conversation started): a correction from a scripted conversation is skipped. */
-export const memoryCorrect = (id: string, replacement: string | null, turnRef?: string, sessionStartedAt?: number) => call<{ corrected: boolean; removed?: boolean; memory?: TaiMemory; reason?: string; skipped?: string }>('correct', { id, replacement, ...(turnRef ? { turnRef } : {}), ...(Number.isFinite(sessionStartedAt) ? { sessionStartedAt } : {}) });
+/** v6.8.8.6 session 4 (D2, D3): `turnRef` is the turn the memory was used on; `o.sessionId` keys it; `o.heardOn` is his turn
+ *  that corrected it. `id` null with `o.unclear` (the used memories): his words did not say which, so nothing changes and
+ *  the store records that it was unclear. */
+export const memoryCorrect = (id: string | null, replacement: string | null, turnRef?: string, sessionStartedAt?: number, o: { sessionId?: string; heardOn?: string; unclear?: string[] } = {}) => call<{ corrected: boolean; removed?: boolean; memory?: TaiMemory; reason?: string; skipped?: string }>('correct', { id, replacement, ...(turnRef ? { turnRef } : {}), ...(Number.isFinite(sessionStartedAt) ? { sessionStartedAt } : {}), ...(o.sessionId ? { sessionId: o.sessionId } : {}), ...(o.heardOn ? { heardOn: o.heardOn } : {}), ...(o.unclear?.length ? { unclear: o.unclear.slice(0, 12) } : {}) });
 /** v6.8.8 Gate M (item 2): what the forget button would remove — everything TIA picked up by herself. */
 export interface PickedUpCounts { noticed: number; known: number; episodes: number }
 export const memoryPickedUpCounts = () => call<PickedUpCounts>('forget-noticed');

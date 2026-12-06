@@ -474,6 +474,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6886-s3-gate-c-cards.tsx', // v6.8.8.6 s3 Gate C mounted: the Smart Turn switch (toggle beside its label, posts the state, says what is true) and the Brains card's "Deep turns now" line
   /* v6.8.8.6 session 4 Gate S (a hold is a line, the Hands projection follows a live task, one proposal per subject, the heard-word line) */
   'tests/live-session/v6886-s4-gate-s.ts', // v6.8.8.6 s4 Gate S: holdLineText, sayHold's five outcomes, the hybrid brain's hold line (said once; silent records why), the request field text, the adapter joins a held turn's next words, no live Hands task adds nothing, aboutOf legacy, mergeEvidence, writeFinding merge, foldSameSubject on load, HEARD_WORD_LINE
+  /* v6.8.8.6 session 4 Gate D (evidence: one measure of use, corrections go to the memory they are about, a recall belongs to its turn, action records stay out of the memory list) */
+  'tests/live-session/v6886-s4-gate-d.ts', // v6.8.8.6 s4 Gate D: usedMemories == usedItems on one case set, correctedMemory (one, two, ambiguous), per-turn recall (closed turn drops a late one), the observer credits the turn the memory was used on with sessionId and calls correct(null, …, {unclear}) when ambiguous, recordedActionLines open window, route.memory splits memories from action records
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

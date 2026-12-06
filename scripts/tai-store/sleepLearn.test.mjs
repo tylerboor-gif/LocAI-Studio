@@ -121,10 +121,11 @@ test('replayLesson: dropped when one routing case is lost, even though its sourc
   assert.ok(v.sources.after > v.sources.before);
 });
 
-test('replayLesson: dropped when its sources do not improve; a failing decide counts as a miss, not a crash', async () => {
-  assert.equal((await replay(decideWith(() => ({ intent: 'chat', needs_fresh_information: false })))).keep, false);
+test('replayLesson: dropped when its sources do not improve; a failing decide is pending (v6.8.8.6 D4), not a miss and not a crash', async () => {
+  const wrong = await replay(decideWith(() => ({ intent: 'chat', needs_fresh_information: false })));
+  assert.equal(wrong.keep, false); assert.equal(wrong.pending, undefined, 'answers that came and disagreed are a verdict');
   const v = await replay(async () => { throw new Error('model down'); });
-  assert.equal(v.keep, false);
+  assert.equal(v.keep, false); assert.equal(v.pending, true); assert.equal(v.why, 'check-unavailable');
   assert.equal(v.sources.after, 0);
 });
 

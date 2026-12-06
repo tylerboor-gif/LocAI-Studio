@@ -10,7 +10,7 @@ import { packMemory } from '../../src/utils/tai/memory/packer';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: ['v6886.s2.gate_a_records'] };
-const DAY = 86_400_000, NOW = Date.parse('2026-11-22T12:00:00Z');
+const HOUR = 3_600_000, DAY = 86_400_000, NOW = Date.parse('2026-11-22T12:00:00Z');
 const Q = "Did you save yesterday's notes?";
 const noHits = (async () => ({ hits: [], basis: 'none' })) as never;
 const begin = (actionId: string, title: string, params: string, attemptedAt: number) =>
@@ -45,8 +45,8 @@ await provesAsync({ ...C, id: 'v6886.s2a.finished_records_only_when_the_question
 resetActionRecordsForTests();
 await provesAsync({ ...C, id: 'v6886.s2a.both_brains_get_the_same_line_even_with_no_memory_hits', evidence: 'production-callsite+production-behavior', sourceRef: 'withMemory.recallFor → packMemory full + compact (records section)' }, async () => {
   assert.equal(await recallFor(Q, undefined, noHits), null, 'OLD: no hits and no verified memory meant no pack at all');
-  const t = Date.now();   // recallFor reads the clock; the record is one day before it (relative, not a calendar date)
-  begin('save-notes-3', 'Save to Apple Notes', 'title: Harbor notes', t - DAY);
+  const t = Date.now();   // recallFor reads the clock; the record is two hours before it (relative, not a calendar date; v6.8.8.6 D7: an open record rides along only within 24 h, so one a day old would sit on that edge)
+  begin('save-notes-3', 'Save to Apple Notes', 'title: Harbor notes', t - 2 * HOUR);
   simulateReloadForTests();
   const m = await recallFor(Q, undefined, noHits);
   assert.ok(m, 'a pack is returned with no memory hits when a record exists');

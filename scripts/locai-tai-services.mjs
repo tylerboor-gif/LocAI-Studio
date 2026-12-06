@@ -46,6 +46,7 @@ import { createMemoryStore, memoryDirFor } from './tai-store/memory.mjs';
 import { createNoticeQueue } from './tai-store/noticer.mjs';
 import { createSleepService, sleepDirFor, SLEEP_REASON_STEPS } from './tai-store/sleep.mjs';
 import { memoryLife, sleepLearning, sleepWatch, cutoffs, noticeLogMetrics, retiredMetrics, recallWeek } from './tai-store/g0Diagnostics.mjs';
+import { nightReport, nightMetrics, NIGHT_WINDOW_MS } from './tai-store/nightReport.mjs';
 import { createBrowserStore, browserStoreDirFor } from './tai-store/browser-store.mjs';
 import { createObjectStore, objectsDirFor } from './tai-store/objects.mjs';
 import { scansDirFor } from './tai-native/sharp-model.mjs';
@@ -1155,6 +1156,12 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
           json(200, { part, metrics: part === 'sleep-learning' ? sleepLearning({ journal: rows.journal, now: t }) : sleepWatch({ changes: rows.changes, turns: turns() }) });
         } else if (part === 'cutoffs') json(200, { part, metrics: cutoffs({ turns: turns(), now: t }) });
         else if (part === 'recall') json(200, { part, metrics: recallWeek({ turns: turns(), now: t }) });   // v6.8.8.6 B6 (stage recall-0)
+        else if (part === 'night') {   // v6.8.8.6 session 4 Gate M (stage night-1, and Check-up › Health › Sleep): the last 24 hours, counts and codes
+          if (!sleep) { json(503, { error: 'The sleep pass does not run in fixture mode.', code: 'sleep-off' }); return true; }
+          const store = memoryStore(), since = t - NIGHT_WINDOW_MS;
+          const report = nightReport({ passes: sleep.history({ days: 2 }).passes, memories: store.list({ includeDeleted: true, limit: 10_000 }), noticeRows: store.noticeLog({ since, limit: 500 }), scripted: store.scriptedSkips({ since }), now: t });
+          json(200, { part, metrics: nightMetrics(report), report });
+        }
         else json(404, { error: 'Unknown part.', code: 'unknown-part' });
       } catch (e) { json(503, { error: 'Diagnostics unavailable.', code: String(e?.code ?? 'unavailable').slice(0, 40) }); }
       return true;

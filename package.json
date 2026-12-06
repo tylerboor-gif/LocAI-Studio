@@ -16,6 +16,7 @@
     "sharp:setup": "node scripts/sharp-setup.mjs",
     "turn:setup": "node scripts/turn-setup.mjs",
     "turn:trial": "node scripts/turn-trial.mjs",
+    "sleep:heavy": "node scripts/sleep-heavy.mjs",
     "lint": "eslint src",
     "build": "node scripts/check-design-rules.mjs && node scripts/build-local.mjs",
     "preview": "node scripts/with-app-env.mjs vite preview",

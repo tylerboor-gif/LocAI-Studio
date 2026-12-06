@@ -178,7 +178,7 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
     // no conversation live, idle work allowed, the Mac idle, GitHub connected). Read only; it starts nothing.
     if (reason === 'timer') void import('../analyst/live').then(m => m.cleanupOnBeat(reason)).then(() => announce(), () => undefined);
     // v6.8.8.2 Gate D: after the sleep pass changed memories, the handover note is rewritten from the cleaned set.
-    if (reason === 'timer') void import('../sleep/client').then(m => m.noteAfterSleep()).catch(() => undefined);
+    if (reason === 'timer') void import('../sleep/client').then(m => { void m.shareHubLessons().catch(() => undefined); return m.noteAfterSleep(); }).catch(() => undefined);   // Gate E: the Hub's job lessons reach the night
   };
   const hb = createHeartbeat({ load: async () => (await standingStateGet()).heartbeat, save: s => standingStatePatch({ heartbeat: s }), beat });
   let started = false;
