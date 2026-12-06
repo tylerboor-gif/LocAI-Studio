@@ -96,14 +96,14 @@ try {
       // v6.8.8.6 Gate R (Ty, 12-05) replaces G2b's order: cards, then the selected model's parameters, then the cost line and the
       // macOS text, then history, then Brains, How TIA is set up, one Tools section, Wake phrases. (v6886-gate-r-rail-order.tsx runs it for every card.)
       assertOrder(ctx, ['h3', '[data-tai-working-mode]', '[data-tai-behavior-fold]', '[data-taui-session="cards"]', '[data-taui-session="cards"] [data-tai-mode-selector]', '[data-tai-model-settings]',
-        '[data-taui-session="start"]', '[data-taui-session="start"] [data-tai-disclosure]', '[data-taui-session="history"]', '[data-taui-session="history"] [data-tai-history-fold]',
-        '[data-tai-brain-settings]', '[data-tai-setup]', 'section[data-tai-tools]', '[data-tai-wake-phrases]'], 'the rail');
+        '[data-taui-session="start"]', '[data-taui-session="start"] [data-tai-disclosure]',
+        '[data-tai-brain-settings]', '[data-tai-setup]', 'section[data-tai-tools]', '[data-tai-wake-phrases]', '[data-taui-session="history"]', '[data-taui-session="history"] [data-tai-history-fold]'], 'the rail');   // v6.8.8.6 2B: history last, below Wake phrases
       assert.ok(ctx.querySelector('[data-tai-history-fold]')!.textContent!.includes('Conversations and history · Activity'), 'the history row holds the Activity pill');
       assert.ok(ctx.querySelector('[data-taui-session="start"] [data-tai-disclosure]'), 'the cost and privacy block is in the start part, under the parameters');
       assert.equal(m.rail.querySelector('[data-tai-usage-context]'), null, 'with a usage slot the rail itself carries no usage');
       // the usage slot: shortcuts, readiness, status, the retired notice, then TIA session usage LAST
       // (the retired-Background-presence notice appears only for an owner who had it on; when it shows it sits before the usage)
-      const slot = ['[data-tai-shortcuts]', '[data-tai-readiness]', '[data-tai-rail-status]', ...(m.usage.querySelector('[data-tai-background-presence-retired]') ? ['[data-tai-background-presence-retired]'] : []), '[data-tai-usage-session]'];
+      const slot = ['[data-tai-shortcuts]', '[data-tai-readiness]', '[data-tai-rail-status]', '[data-tai-diagnostics-slot]', ...(m.usage.querySelector('[data-tai-background-presence-retired]') ? ['[data-tai-background-presence-retired]'] : []), '[data-tai-usage-session]'];
       assertOrder(m.usage, slot, 'the usage slot');
       assert.ok(m.usage.lastElementChild!.querySelector('[data-tai-usage-session]') || m.usage.lastElementChild!.hasAttribute('data-tai-usage-session'), 'TIA session usage is the last block in the slot');
     });

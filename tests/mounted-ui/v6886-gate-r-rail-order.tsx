@@ -1,7 +1,10 @@
 // v6.8.8.6 Gate R (Ty, 12-05): the Companion's right rail in one order for every brain card, top to bottom:
 //   Working mode, Conversation style, the brain cards, the selected model's parameters, the cost line and the macOS text (start),
-//   Conversations and history · Activity, Brains (hybrid card only), How TIA is set up, one Tools section (the model's own tools
-//   first, then the composer commands), Wake phrases (ambient modes only). "No strays, no orphaned text."
+//   Brains (hybrid card only), How TIA is set up, one Tools section (the model's own tools first, then the composer commands),
+//   Wake phrases (ambient modes only). "No strays, no orphaned text."
+// v6.8.8.6 session 2B Gate H2 (Ty, rule 19: rewritten from Gate R's order): Conversations and history · Activity is now the LAST block of the
+//   settings rail, below Wake phrases and above Shortcuts; the Diagnostics pill left it and sits in the usage rail, in the Diagnostics slot
+//   right after the TIA Native status (usage rail: Shortcuts, Readiness, TIA native status, the Diagnostics slot, the retired notice, session usage).
 // jsdom has no layout: order is document order, never pixels (the browser layout is scripts/boot-check.mjs). The real TestLab / TaiAppHost
 // mount and the real launcher store; every provider call is refused. $0, no network, made-up data only.
 import '../support/setup';
@@ -98,9 +101,24 @@ try {
       const sels = ['h3', '[data-tai-working-mode]', '[data-tai-behavior-fold]', '[data-taui-session="cards"]', '[data-taui-session="cards"] [data-tai-mode-selector]',
         '[data-tai-model-settings]',
         '[data-taui-session="start"]', ...(has.start ? ['[data-taui-session="start"] [data-tai-disclosure]'] : []),
-        '[data-taui-session="history"]', '[data-taui-session="history"] [data-tai-history-fold]',
-        ...(has.brains ? ['[data-tai-brain-settings]'] : []), '[data-tai-setup]', 'section[data-tai-tools]', ...(has.wake ? ['[data-tai-wake-phrases]'] : [])];
+        ...(has.brains ? ['[data-tai-brain-settings]'] : []), '[data-tai-setup]', 'section[data-tai-tools]', ...(has.wake ? ['[data-tai-wake-phrases]'] : []),
+        '[data-taui-session="history"]', '[data-taui-session="history"] [data-tai-history-fold]', '[data-taui-session="history"] [data-tai-history-link]'];
       assertOrder(rail, sels, fail('the rail'));
+      // The history block is the last block of the settings rail, below Wake phrases (or Tools when there are none), and holds no Diagnostics pill.
+      const history = rail.querySelector('[data-taui-session="history"]')!;
+      assert.equal(rail.lastElementChild, history, fail('the history block is the last block of the settings rail'));
+      assert.match(html(history.querySelector('[data-tai-history-link]')), /^Conversations and history · Activity$/, fail('it holds the Activity link'));
+      assert.equal(history.querySelector('[data-tai-diagnostics]'), null, fail('no Diagnostics pill beside the history link (it is in the usage rail)'));
+      assert.equal(rail.querySelectorAll('[data-tai-diagnostics]').length, 0, fail('nor anywhere else in the settings rail'));
+
+      // The usage rail: Shortcuts, Readiness, the TIA Native status, the Diagnostics slot, then (when it shows) the retired notice and the session usage last.
+      assertOrder(m.usage, ['[data-tai-shortcuts]', '[data-tai-readiness]', '[data-tai-rail-status]', '[data-tai-diagnostics-slot]',
+        ...(m.usage.querySelector('[data-tai-background-presence-retired]') ? ['[data-tai-background-presence-retired]'] : []), '[data-tai-usage-session]'], fail('the usage rail'));
+      assert.equal(m.usage.querySelectorAll('[data-tai-diagnostics-slot]').length, 1, fail('one Diagnostics slot'));
+      // When diagnostics exist the pill is inside the slot (it needs a voice-engines panel or a session turn with a generation receipt, neither of
+      // which this mount has; v6886-s2b-rail-diagnostics.tsx mounts the pill itself). Here: a pill, if there is one, is only ever in the slot.
+      for (const pill of m.usage.querySelectorAll('[data-tai-diagnostics]')) assert.ok(pill.closest('[data-tai-diagnostics-slot]'), fail('a Diagnostics pill is inside the slot'));
+      assert.equal(document.querySelectorAll('[data-tai-diagnostics]').length, m.usage.querySelectorAll('[data-tai-diagnostics-slot] [data-tai-diagnostics]').length, fail('and nowhere else on the page'));
       assert.equal(rail.querySelectorAll('[data-taui-session]').length, 3, fail('the session is three parts: cards, start, history'));
       assert.deepEqual([...rail.querySelectorAll('[data-taui-session]')].map(e => e.getAttribute('data-taui-session')), ['cards', 'start', 'history'], fail('in that order'));
       assert.equal(rail.querySelector('[data-tai-model-settings]')!.getAttribute('data-tai-model-settings') === 'none', !has.params, fail('a model card has parameters; Notes only has the one "nothing to configure" line'));

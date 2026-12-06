@@ -6,7 +6,7 @@
  * U4 · Mini TIA's conversation: the bubble opens it; it lives in Mini TIA's composer (TaiCompanion), and the composer
  *   is asked to open when it is not.
  */
-/* v6.8.8.6 Gate V (V2): two neurons, not one. `ideas` (warm) carries her ideas; `changes` (#7fe3ff) carries the sleep
+/* v6.8.8.6 Gate V (V2): two neurons, not one. `ideas` (warm) carries her ideas; `changes` (#ff4fa3 (bright pink; #7fe3ff until v6.8.8.6 2B)) carries the sleep
  * pass's changes and finished jobs. Each has its own count and `rev` (a change of its items, not only of its count, is a
  * change: its own pulse), and its own place on screen, published by whichever scene draws it (the stage, or Mini TIA's
  * orb, which draws both since Gate V). */

@@ -43,7 +43,7 @@ a{color:#3b3f52}a:hover{color:#11131c}
 </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"changeColor": {"editor": "color", "default": "#7fe3ff", "options": ["#7fe3ff", "#8ff0c4", "#c9b6ff", "#ffffff"]}, "$preview": {"width": 1240, "height": 620}}'>
+<script type="text/x-dc" data-dc-script data-props='{"changeColor": {"editor": "color", "default": "#ff4fa3", "options": ["#ff4fa3", "#8ff0c4", "#c9b6ff", "#ffffff"]}, "$preview": {"width": 1240, "height": 620}}'>
 class Component extends DCLogic {
   constructor(p) { super(p); this.state = { a: null, b: null }; }
   node(group, kind, label, color) {
@@ -52,7 +52,7 @@ class Component extends DCLogic {
       dot: 'display:block;width:' + (open ? 14 : 11) + 'px;height:' + (open ? 14 : 11) + 'px;border-radius:50%;background:' + color + ';box-shadow:0 0 ' + (open ? 16 : 10) + 'px ' + (open ? 5 : 3) + 'px ' + color };
   }
   renderVals() {
-    const idea = '#ffc86c', change = this.props.changeColor ?? '#7fe3ff', s = this.state;
+    const idea = '#ffc86c', change = this.props.changeColor ?? '#ff4fa3', s = this.state;
     const said = (k) => k === 'ideas' ? 'Open: the drawer shows her 5 ideas.' : k === 'changes' ? 'Open: the drawer shows the 10 changes, with Undo and Keep.' : null;
     return {
       ai: this.node('a', 'ideas', '5 ideas', idea), ac: this.node('a', 'changes', '10 changes while you were away', change),

@@ -932,7 +932,9 @@ function TaiStage({ hidden = false, conversation, composerHeld = null, mode, sta
         session needs), 6 Conversations and history · Activity, 7 Brains then How TIA is set up, 8 one Tools section,
         9 Wake phrases; Shortcuts, Readiness and the session's usage follow in the rail's usage slot (TaiAppHost). */}
     <h3>TIA · intelligence &amp; session</h3>{workingMode}{parts.stylePanel}{parts.interrupt}{parts.cardsPanel}{parts.parametersPanel}
-    {parts.sessionStartPanel}{parts.historyPanel}
+    {/* v6.8.8.6 session 2B (Ty): Conversations and history · Activity moved below Wake phrases (just above Shortcuts), and the
+        Diagnostics pill below the TIA Native status (TaiAppHost's diagnostics slot). Everything else keeps Gate R's order. */}
+    {parts.sessionStartPanel}
     {parts.brainSettingsPanel}
     {setup}
     {parts.tools()}
@@ -945,6 +947,8 @@ function TaiStage({ hidden = false, conversation, composerHeld = null, mode, sta
         {context}
         {/* G2b: no caret folds on TIA's pages. What started open is shown; the rest opens from a pill, in a popover. */}
         <section className="taui-fold taui-readout ui-detail-section" data-taui-readout data-taui-visual-controls><h4 className="ui-detail-section-head">Visualization &amp; advanced graphics</h4>{controls}</section>
+    {parts.historyPanel}
+    {parts.diagnosticsPanel}
         {liveness}
         {/* v6.8.3.2 reissue — long copy and owner evaluation are disclosures, not permanent rail height. */}
         <DetailPill title="About this visualization" className="taui-fold taui-about" data-taui-about>{honesty}</DetailPill>

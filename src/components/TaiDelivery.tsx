@@ -19,7 +19,7 @@
 //   her composer (MiniConversation, rendered inside it); the pill's popover holds only what is waiting. The two are
 //   independent: closing one never closes the other.
 // v6.8.8.6 Gate V (V2, Ty 12-02 and 12-05): ideas and changes on two neurons. Ideas keep the warm neuron; changes (the sleep
-//   pass's changes and finished jobs) get their own, #7fe3ff, placed at random once per page load and never near the
+//   pass's changes and finished jobs) get their own, #ff4fa3 (bright pink; #7fe3ff until v6.8.8.6 2B), placed at random once per page load and never near the
 //   first (taiScene.ts). Each has its own label, count and pulse, and clicking one opens the drawer on its list. Mini TIA
 //   draws the same two neurons in her orb (Ty chose A, docs/reference/tia-design/mini-nodes.dc.html): no label until
 //   hover, focus or click, a 32 px hit area that follows the neuron, dimmed when it is behind the orb. E1's pill is gone.
@@ -102,8 +102,8 @@ export function changePitch(c: SleepChange): { pitch: string; why: string } {
     // v6.8.8.2 Gate S (S2b): a pin shows its evidence (light-lane against deep-seat friction over the window), never a replay score.
     const rates = (c.evidence as { rates?: { light: { turns: number; rate: number }; deep: { turns: number; rate: number }; windowDays?: number } | null } | undefined)?.rates;
     const pct = (x: number) => `${Math.round(x * 100)}%`;
-    const r = c.replay, score = c.kind === 'routing-pin' ? (rates ? ` Evidence: ${pct(rates.light.rate)} of ${rates.light.turns} quick-lane turns went wrong, against ${pct(rates.deep.rate)} of ${rates.deep.turns} in the deep seat, over ${rates.windowDays ?? 7} days.` : '')
-      : r ? ` Replayed: ${r.sources.after} of ${r.sources.n} of the turns it came from now right (was ${r.sources.before}); the routing check-up lost ${r.set.lost.length} of ${r.set.n}.` : '';
+    const r = c.replay as Partial<NonNullable<typeof c.replay>> | null | undefined, score = c.kind === 'routing-pin' ? (rates ? ` Evidence: ${pct(rates.light.rate)} of ${rates.light.turns} quick-lane turns went wrong, against ${pct(rates.deep.rate)} of ${rates.deep.turns} in the deep seat, over ${rates.windowDays ?? 7} days.` : '')
+      : r?.sources && r.set ? ` Replayed: ${r.sources.after} of ${r.sources.n} of the turns it came from now right (was ${r.sources.before}); the routing check-up lost ${Array.isArray(r.set.lost) ? r.set.lost.length : 0} of ${r.set.n}.` : '';   // v6.8.8.6 2B: only a lesson's replay has this shape
     const evidence = Array.isArray((c.evidence as { turnIds?: unknown[] } | undefined)?.turnIds) ? (c.evidence as { turnIds: unknown[] }).turnIds.length : 0;
     return { pitch: `TIA learned from your turns: ${what}.`, why: `${c.reason}${evidence ? ` (${plural(evidence, 'turn', 'turns')})` : ''}.${score}` };
   }

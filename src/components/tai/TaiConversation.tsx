@@ -97,6 +97,9 @@ export interface TaiConversationProps {
   brainSettings?: (mode: TaiSessionMode) => ReactNode;
   wakePhrases?: (mode: TaiSessionMode) => ReactNode;
   historyPanel?: ReactNode;
+  /** v6.8.8.6 2B (H2 item 4): where the Diagnostics pill goes (the host's slot below the TIA Native status). Absent: it
+   *  stays beside the history link (the stacked view). */
+  diagnosticsSlot?: HTMLElement | null;
   usagePanel?:ReactNode;
   /** v6.8.6.1 Gate D — items after the turns in the live conversation (the minutes cards), and the host's
    *  "Voice engines" settings section. (v6.8.8 Gate C: "Listening & minutes" left the rail for What TIA can do.) */
@@ -439,11 +442,16 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       {showSessionFacts && (s.mode === 'qwen-local' || s.mode === 'qwen-text') && <p className="tai-fine" data-tai-intelligence>Intelligence: Qwen3.5-4B on this Mac · speech: {s.mode==='qwen-text'?'off · no microphone':'Apple'} · read-only retrieval requires approval; recommendations never dispatch.</p>}
     </div>
   );
-  const historyPanel = (p.historyPanel || hasDiagnostics) ? (
+  const diagnosticsPill = hasDiagnostics ? <>
+    <button type="button" className="locai-pill" data-tai-diagnostics aria-haspopup="dialog" onClick={() => setDiagnosticsOpen(true)}>Diagnostics</button>
+    {diagnosticsOpen && <Popover title="Diagnostics" label="Session diagnostics" className="taui-diagnostics" onClose={() => setDiagnosticsOpen(false)}>{diagnosticsBody}</Popover>}
+  </> : null;
+  // v6.8.8.6 2B (H2 item 4): in the stage's rail the Diagnostics pill sits below the TIA Native status (the host's slot).
+  const diagnosticsPanel = p.diagnosticsSlot && diagnosticsPill ? createPortal(<div className="locai-pill-group taui-session-links" data-tai-diagnostics-row>{diagnosticsPill}</div>, p.diagnosticsSlot) : null;
+  const inlineDiagnostics = !p.diagnosticsSlot && hasDiagnostics;
+  const historyPanel = (p.historyPanel || inlineDiagnostics) ? (
     <div className="taui-session taui-session-history" data-taui-session="history">
-      {(p.historyPanel || hasDiagnostics) && <div className="locai-pill-group taui-session-links" data-tai-history-fold>{p.historyPanel}
-        {hasDiagnostics && <button type="button" className="locai-pill" data-tai-diagnostics aria-haspopup="dialog" onClick={() => setDiagnosticsOpen(true)}>Diagnostics</button>}</div>}
-      {diagnosticsOpen && <Popover title="Diagnostics" label="Session diagnostics" className="taui-diagnostics" onClose={() => setDiagnosticsOpen(false)}>{diagnosticsBody}</Popover>}
+      <div className="locai-pill-group taui-session-links" data-tai-history-fold>{p.historyPanel}{inlineDiagnostics && diagnosticsPill}</div>
     </div>
   ) : null;
   /** The stacked view (no stage): the same three parts, in the same order. */
@@ -495,7 +503,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
     </section>
   );
 
-  return { status, interrupt, sessionPanel, cardsPanel, sessionStartPanel, historyPanel, stylePanel, parametersPanel, brainSettingsPanel, wakePanel, usage, transcript, streamer, tools, live, posture, inspector };
+  return { status, interrupt, sessionPanel, cardsPanel, sessionStartPanel, historyPanel, diagnosticsPanel, stylePanel, parametersPanel, brainSettingsPanel, wakePanel, usage, transcript, streamer, tools, live, posture, inspector };
 }
 
 /** Stacked composition (used when TAI is not hosted on its stage layout). */

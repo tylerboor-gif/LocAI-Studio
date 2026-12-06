@@ -604,13 +604,13 @@ h4.ui-surface-title { font-size: 13.5px; }
 .tai-open-node:focus-visible, .tai-mini-preview:focus-visible { outline: 2px solid var(--tai-ring, var(--accent)); outline-offset: 2px; }
 @keyframes tai-ribbon-in { from { opacity: 0; } to { opacity: 1; } }
 /* U3, V2: a node on each open-items neuron (the scene draws the neuron, its pathways and their signal). The button is
-   centred on the neuron (a 32 px hit area); its label is a readable chip beside it. Ideas warm, changes #7fe3ff. */
+   centred on the neuron (a 32 px hit area); its label is a readable chip beside it. Ideas warm, changes bright pink #ff4fa3 (v6.8.8.6 2B; it was #7fe3ff, her resting cyan). */
 .tai-open-node {
   --tai-node: 255 200 108;
   position: fixed; z-index: 31; transform: translate(-16px, -50%); display: inline-flex; align-items: center; gap: 2px; padding: 0;
   background: none; border: 0; cursor: pointer; font: 600 12px/1.2 var(--font-ui, system-ui); color: var(--text);
 }
-.tai-open-node[data-tai-open-node="changes"] { --tai-node: 127 227 255; }
+.tai-open-node[data-tai-open-node="changes"] { --tai-node: 255 79 163; }
 .tai-open-node-hit { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 50%; }
 .tai-open-node-dot { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid rgb(var(--tai-node) / 85%); background: transparent;
   box-shadow: 0 0 10px 2px rgb(var(--tai-node) / 35%); }
@@ -624,7 +624,7 @@ h4.ui-surface-title { font-size: 13.5px; }
    a neuron behind the orb dims. */
 .tai-open-node[data-anchor="mini"] { z-index: calc(var(--tai-dock-layer, 48) + 1); font-size: 11px; }
 body:has(.tai-dock[data-tai-whisper-open="true"]) .tai-open-node[data-anchor="mini"] { z-index: 81; }
-.tai-open-node[data-anchor="mini"] .tai-open-node-dot { width: 11px; height: 11px; }
+.tai-open-node[data-anchor="mini"] .tai-open-node-dot { width: 11px; height: 11px; background: rgb(var(--tai-node)); }   /* v6.8.8.6 2B: solid in Mini only */
 .tai-open-node[data-anchor="mini"] .tai-open-node-label { opacity: 0; pointer-events: none; transition: opacity 0.12s; }
 .tai-open-node[data-anchor="mini"]:hover .tai-open-node-label, .tai-open-node[data-anchor="mini"]:focus-visible .tai-open-node-label,
 .tai-open-node[data-anchor="mini"][aria-expanded="true"] .tai-open-node-label { opacity: 1; }

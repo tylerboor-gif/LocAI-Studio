@@ -451,6 +451,12 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6886-s2-gate-b-bridge.ts', // v6.8.8.6 s2 Gate B (B5): her bridge, LocAI's exact reminder, her answer; no history path gives the reminder to a model
   'tests/live-session/v6886-s2-gate-b-reminders.ts', // v6.8.8.6 s2 Gate B3: reminders create (draft, review, grant, write, read back) through the real launcher and fixture broker
   'tests/mounted-ui/v6886-s2-minutes-remind.tsx', // v6.8.8.6 s2 Gate B4 mounted: Make a reminder on a minutes action item
+  /* v6.8.8.6 session 2B Gate H2 (Check-up proof lines, Mini's solid nodes, the pink changes node, the rail) */
+  'tests/live-session/v6886-s2b-sleep-proof.ts', // v6.8.8.6 2B H2 (1a): sleep/proof.ts proofLine for one record of every kind the launcher writes, and malformed ones (the playbook replay crash)
+  'tests/mounted-ui/v6886-s2b-sleep-history.tsx', // v6.8.8.6 2B H2 (1b) mounted: SleepHistory with a change of every kind and malformed records; each proof line, RowGuard
+  'tests/live-session/v6886-s2b-delivery-pitch.ts', // v6.8.8.6 2B H2 (1c): TaiDelivery changePitch for a lesson change without sources never throws
+  'tests/live-session/v6886-s2b-nodes-colour.ts', // v6.8.8.6 2B H2 (2, 3): Mini's nodes solid and the stage's hollow (78-ui-blocks.css), OPEN_COLOR.changes #ff4fa3, no cyan left in src
+  'tests/mounted-ui/v6886-s2b-rail-diagnostics.tsx', // v6.8.8.6 2B H2 (4) mounted: the Diagnostics pill in the usage rail's slot, beside the history link in the stacked view
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

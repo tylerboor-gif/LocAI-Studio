@@ -36,8 +36,9 @@ import { openNodeState, publishOpenNode, clearOpenNode, type OpenNodeKind } from
 let changesTowards: [number, number, number] | null = null;
 /** Tests only: choose again on the next build. */
 export function __resetChangesPlaceForTests(towards: [number, number, number] | null = null): void { changesTowards = towards; }
-/** The two neurons' colours: ideas warm (as since v6.8.8.2), changes #7fe3ff (Ty, 12-05). */
-const OPEN_COLOR: Readonly<Record<OpenNodeKind, readonly [number, number, number]>> = { ideas: [1, 0.78, 0.42], changes: [0x7f / 255, 0xe3 / 255, 1] };
+/** The two neurons' colours: ideas warm (as since v6.8.8.2), changes bright pink #ff4fa3 (Ty, session 2B: cyan is her
+ *  resting colour; it was #7fe3ff). Nearest of her own colours: the Generate cluster #ff66b8 and scribing's rose #f094d1. */
+export const OPEN_COLOR: Readonly<Record<OpenNodeKind, readonly [number, number, number]>> = { ideas: [1, 0.78, 0.42], changes: [1, 0x4f / 255, 0xa3 / 255] };
 
 export interface TaiHover { cluster: string; role: string; x: number; y: number }
 export interface TaiStats { frames: number; firstFrame: boolean; focus: string | null; volatility: number; reducedMotion: boolean; fps: number; quality: TaiQuality; energy: number; arcs: number; pulses: number; bloom: boolean; nodes: number }
@@ -554,7 +555,9 @@ export class TaiScene {
       }
       const glowOn = 0.85 + (reduce ? 0 : 0.15 * Math.sin(this.time * 2.6 + (kind === 'changes' ? 1.7 : 0)));
       this.nodes.c.set([C[0] * glowOn, C[1] * glowOn, C[2] * glowOn], k * 3);
-      this.nodes.s[k] = (9 + 3 * this.depth[k] + this.fl[k] * 6) * (this.opts.compact ? 0.7 : 1); this.nodes.a[k] = this.opts.compact ? 0.55 + 0.45 * this.depth[k] : 1;
+      // v6.8.8.6 2B (H2 item 2): in Mini's small orb the open neuron was drawn faint (0.55–1 opacity by depth, 0.7 size);
+      // it is drawn at full strength now, to match her solid node.
+      this.nodes.s[k] = (9 + 3 * this.depth[k] + this.fl[k] * 6) * (this.opts.compact ? 0.85 : 1); this.nodes.a[k] = 1;
       publishOpenNode(kind, r.left + this.sx[k], r.top + this.sy[k], this.depth[k]);
     }
     const E = g.edges.length / 2;
