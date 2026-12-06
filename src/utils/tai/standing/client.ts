@@ -105,4 +105,7 @@ export function heavyIdleAllowed(now = Date.now(), kind: IdleKind = 'idle'): boo
 export function resetStandingClientForTests(): void { conversationLive = false; idleWorkOn = true; for (const k of ['idle', 'apple'] as const) { delete idleCache[k]; delete idleReading[k]; } governorCache = null; governorReading = false; }
 
 /** Add one to a standing counter (counts only; the probe reads them). Never fails a caller. */
+/** v6.8.8.6 session 3 (Gate N): notification clicks the launcher kept for this page (each returned once). The browsers
+ *  named are the ones this page runs in, so the launcher can bring the right one forward on the next click. */
+export const notifyClicksPoll = (hosts: readonly string[]) => call<{ clicks: { id: string; at: number }[] }>(`notify/clicks${hosts.length ? `?${hosts.map(h => `host=${encodeURIComponent(h)}`).join('&')}` : ''}`);
 export const standingCount = (name: string) => { void call('count', { name }).catch(() => undefined); };

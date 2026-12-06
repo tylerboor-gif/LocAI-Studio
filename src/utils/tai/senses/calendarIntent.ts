@@ -24,7 +24,9 @@ const when = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday:
 const timeOnly = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 const sameArgs = (a: Record<string, unknown> | undefined, b: Record<string, unknown>) => !!a && Object.keys(b).every(k => a[k] === b[k]) && Object.keys(a).every(k => k in b);
 
-export interface CalendarIntentDeps { now?: () => Date; dispatch?: typeof dispatchCapability; review?: typeof requestToolApproval; verifyWaitMs?: number }
+export interface CalendarIntentDeps { now?: () => Date; dispatch?: typeof dispatchCapability; review?: typeof requestToolApproval; verifyWaitMs?: number;
+  /** the Activity entry's verification outcome, read once the check finished (TIA Activity's own record; reminderCreate.ts's seam) */
+  entry?: (activityId: string) => Promise<{ outcome?: string; outcomeReason?: string }> }
 
 /** The Mac's review card (exact fields, read-only). A changed card is a decline: the grant is bound to what was shown. */
 export function macCalendarReview(preview: CalendarPreview, signal?: AbortSignal, review: typeof requestToolApproval = requestToolApproval) {
@@ -59,11 +61,18 @@ export function withCalendarRequests<T extends TaiResponder>(responder: T, deps:
     const created = run.result?.value;
     if (!created?.created) return say(context, `Your calendar didn’t confirm that “${preview.title}” was created. I can’t say it’s there; TIA Activity has the record.`, 'Calendar create ran without a confirmed write.');
     // Verified only when verification says so (bounded wait; it keeps going in the background and updates the chip).
-    if (run.pendingVerification) await Promise.race([run.pendingVerification.catch(() => undefined), new Promise(r => setTimeout(r, deps.verifyWaitMs ?? 6000))]);
+    /* v6.8.8.6 session 3 (Gate N): the read-back has the reminders' "not found" fix (reminderCreate.ts). Cause: a check that
+       ran and did not find the event ends `unverified` with a "Not found" reason, not `failed`, so the chip state alone
+       said "I haven’t confirmed it yet" about an event the check had looked for and missed. Once the check finished
+       within the wait, the Activity entry's own outcome decides: verified, not found, or not yet. */
+    const done = run.pendingVerification ? await Promise.race([run.pendingVerification.then(() => true, () => true), new Promise<false>(r => setTimeout(() => r(false), deps.verifyWaitMs ?? 6000))]) : false;
     const state = actionStatesFor(context.currentTurnId ?? '').find(a => a.capabilityId === 'sense.calendar.create' && a.activityId === run.activityId)?.state;
+    const entry = done && run.activityId ? await (deps.entry ?? (async (id: string) => (await import('../activity/client')).activityEntry(id)))(run.activityId).catch(() => null) : null;
+    const checked = state === 'verified' || entry?.outcome === 'verified' ? 'verified'
+      : state === 'failed' || (entry?.outcome === 'unverified' && /^Not found/.test(entry.outcomeReason ?? '')) ? 'not-found' : 'not-yet';
     const where = created.calendar ? ` in ${created.calendar}` : '';
-    const tail = state === 'verified' ? ' I checked: it’s on your calendar.' : state === 'failed' ? ' But when I checked, I couldn’t find it on your calendar; please look. It’s in TIA Activity.' : ' I haven’t confirmed it’s on your calendar yet; TIA Activity will show the check.';
-    return say(context, `Added “${preview.title}”${where}: ${span}.${assumedLength ? ' (You didn’t say how long, so it’s 30 minutes.)' : ''}${tail}`, 'Calendar create ran through the governed dispatcher.');
+    const tail = checked === 'verified' ? ' I checked: it’s on your calendar.' : checked === 'not-found' ? ' But when I checked, I couldn’t find it on your calendar; please look. It’s in TIA Activity.' : ' I haven’t confirmed it’s on your calendar yet; TIA Activity will show the check.';
+    return say(context, `Added “${preview.title}”${where}: ${span}.${assumedLength ? ' (You didn’t say how long, so it’s 30 minutes.)' : ''}${tail}`, `Calendar create ran through the governed dispatcher (read back: ${checked}).`);
   }
 
   wrapped.respond = async (text: string, context: TaiResponderContext) => {

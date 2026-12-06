@@ -757,7 +757,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
   const notifyShown = new Map();
   const tiaId = (raw) => (typeof raw === 'string' && raw.length > 0 && raw.length <= 120 && /^[A-Za-z0-9.:_-]+$/.test(raw) ? `locai-tia-${raw}` : null);
   const notify = {
-    manifest: () => ({ id: 'notify', version: '2', operations: ['status', 'post', 'show', 'cancel'], readiness: 'ready', readinessReason: '', permission: { notifications: notifyPermission }, osGating: { minimum: '26.0' }, writes: 'notifications', probeOnly: false, fixture: true }),
+    manifest: () => ({ id: 'notify', version: '3', operations: ['status', 'post', 'show', 'cancel', 'pending'], readiness: 'ready', readinessReason: '', permission: { notifications: notifyPermission }, osGating: { minimum: '26.0' }, writes: 'notifications', probeOnly: false, fixture: true }),
     shown: () => [...notifyShown.values()],
     invoke(call) {
       if (call.op === 'status') return call.finish({ permission: notifyPermission, fixture: true });
@@ -774,6 +774,8 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         return call.finish({ shown: !later, scheduled: later, permission: notifyPermission, id, fixture: true });
       }
       if (call.op === 'cancel') { const id = tiaId(call.args.id); if (!id) return call.fail('invalid', 'Which notification? It needs an id.', 'invalid'); notifyShown.delete(id); return call.finish({ cancelled: true, id, fixture: true }); }
+      // v6.8.8.6 session 3 (Gate N): the ones still waiting to fire, ids and times only.
+      if (call.op === 'pending') return call.finish({ items: [...notifyShown.values()].filter(n => n.at).map(n => ({ id: n.id.replace(/^locai-tia-/, ''), at: new Date(n.at).toISOString() })), fixture: true });   // `at` is ISO, as Senses sends it
       if (call.op !== 'post') return call.fail('unsupported', `notify has no operation ${call.op}.`, 'invalid');
       const before = notifyPermission;
       if (before === 'not-determined') notifyPermission = 'granted';

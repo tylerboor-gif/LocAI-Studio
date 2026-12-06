@@ -27,7 +27,9 @@ import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 /** Qwen's fixed text bound for the everything-on fixture below (pre-Gate-2: about 4,900 characters with the date line). */
-const FIXED_BOUND = 3000, FIXED_SLOW_BOUND = 3400;
+/* v6.8.8.6 session 3 (Gate N): 3000 and 3400 became 3200 and 3600. The capability list gained two phrases (read Ty's reminders, make one: about 160 characters),
+   so the everything-on fixed layer is 3,086 and fixed+slow 3,526. Still far under the 4,900 before Gate 2; the bound guards against growth, not these two lines. */
+const FIXED_BOUND = 3200, FIXED_SLOW_BOUND = 3600;
 
 // ── a controllable clock (nowLine reads new Date()) ──
 const RealDate = Date; let clock = RealDate.UTC(2027, 0, 4, 9, 0, 30);

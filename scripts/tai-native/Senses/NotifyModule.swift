@@ -15,7 +15,12 @@
 //   · `status` also names the permission for Readiness; the manifest carries the last one read.
 // What reaches `show` is decided by the page: the speak-up setting, quiet hours, and never Mail text (notificationText).
 // The title is always "TIA"; the body is clipped to 200 characters. `post` (the probe's fixed text) is unchanged.
-// Clicking one activates LocAI Senses, which has no window: it does not open Today (that needs a page route; see GATE_B).
+// v6.8.8.6 session 3 (Gate N): clicking one opens Today. The delegate is set when the module starts (not only at the first
+// show), so a click on a notification posted before this run is still heard. On a click (the default action) Senses
+// sends the launcher an unsolicited broker event {kind: "clicked", id}; the launcher brings LocAI's page forward on Today,
+// or opens LocAI at Today when no page is open (scripts/tai-standing/notifyClicks.mjs). Senses itself shows nothing.
+//   · `pending` lists TIA's notifications still waiting to fire (their ids and times), so the page can withdraw one whose
+//     event was deleted or moved, also after a reload (dueClock reconcile). Ids only; never the text.
 import Foundation
 import UserNotifications
 
@@ -31,11 +36,31 @@ func notifyPermissionName(_ s: UNAuthorizationStatus) -> String {
     }
 }
 
-/// Shows the banner even when LocAI Senses counts as the active app (it never has a window, but macOS decides).
+/// Where Senses sends an unsolicited event to the launcher (set in main.swift: the runtime's `event`).
+var sensesEventSink: ((String, [String: Any]) -> Void)?
+
+/// TIA's id back from the notification's identifier (`locai-tia-<id>`). Nil for any other notification. Pure.
+func tiaIdOfNotification(_ identifier: String) -> String? {
+    guard identifier.hasPrefix("locai-tia-") else { return nil }
+    let id = String(identifier.dropFirst("locai-tia-".count))
+    return id.isEmpty ? nil : id
+}
+
+/// Shows the banner even when LocAI Senses counts as the active app (it never has a window, but macOS decides), and
+/// tells the launcher when Ty clicks one of TIA's (Gate N).
 final class NotifyPresenter: NSObject, UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         completionHandler([.banner, .list])
+    }
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        let identifier = response.notification.request.identifier
+        let action = response.actionIdentifier == UNNotificationDefaultActionIdentifier ? "open" : response.actionIdentifier == UNNotificationDismissActionIdentifier ? "dismiss" : "other"
+        if let id = tiaIdOfNotification(identifier), action == "open" {
+            DispatchQueue.main.async { sensesEventSink?("notify", ["kind": "clicked", "id": id, "at": brokerNowMs()]) }
+        }
+        completionHandler()
     }
 }
 
@@ -48,14 +73,17 @@ func tiaNotificationId(_ raw: Any?) -> String? {
 
 final class NotifyModule: BrokerModule {
     let id = "notify"
-    let version = "2"
+    let version = "3"
     private let presenter = NotifyPresenter()
     private var lastPermission = "unknown"
 
-    init() { status { _ in } }
+    init() {
+        UNUserNotificationCenter.current().delegate = presenter   // Gate N: heard from the start, so a click is never lost
+        status { _ in }
+    }
 
     func manifest() -> [String: Any] {
-        ["id": id, "version": version, "operations": ["status", "post", "show", "cancel"], "readiness": "ready", "readinessReason": "",
+        ["id": id, "version": version, "operations": ["status", "post", "show", "cancel", "pending"], "readiness": "ready", "readinessReason": "",
          "permission": ["notifications": lastPermission] as [String: Any], "osGating": ["minimum": "26.0"], "writes": "notifications", "probeOnly": false]
     }
 
@@ -142,6 +170,17 @@ final class NotifyModule: BrokerModule {
             center.removePendingNotificationRequests(withIdentifiers: [nid])
             center.removeDeliveredNotifications(withIdentifiers: [nid])
             call.finish(["cancelled": true, "id": nid])
+        case "pending":
+            // Gate N: TIA's notifications still waiting to fire, ids and times only (the page reconciles them with its read).
+            UNUserNotificationCenter.current().getPendingNotificationRequests { reqs in
+                let items: [[String: Any]] = reqs.compactMap { r in
+                    guard let id = tiaIdOfNotification(r.identifier) else { return nil }
+                    var item: [String: Any] = ["id": id]
+                    if let t = r.trigger as? UNCalendarNotificationTrigger, let d = t.nextTriggerDate() { item["at"] = ISO8601DateFormatter().string(from: d) }
+                    return item
+                }
+                DispatchQueue.main.async { call.finish(["items": items]) }
+            }
         default:
             call.fail("unsupported", "notify has no operation \(call.op).", .invalid)
         }

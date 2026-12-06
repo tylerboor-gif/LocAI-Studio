@@ -280,7 +280,9 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const standingPids = () => { const out = [process.pid]; try { for (const a of Object.values(native.supervisor?.status?.()?.apps ?? {})) if (Number.isInteger(a?.pid)) out.push(a.pid); } catch { /* none */ }
     try { const q = qwen?.pid?.(); if (Number.isInteger(q)) out.push(q); } catch { /* none */ } return out; };
   const standing = createStandingService({ prefsDir: envValue('LOCAI_TAI_PREFERENCES_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-standing-')) : appearanceDirFor(selfRoot)),
-    health, pocket, guardRequest, readBoundedJson, ownPids: standingPids, platform, now });
+    health, pocket, guardRequest, readBoundedJson, ownPids: standingPids, platform, now, log, ...(envValue('LOCAI_PAGE_URL') ? { pageUrl: envValue('LOCAI_PAGE_URL') } : {}) });
+  // v6.8.8.6 session 3 (Gate N): LocAI Senses says when Ty clicks one of TIA's notifications; Today opens.
+  native.supervisor?.onEvent?.((e) => { if (e.app === 'senses' && e.module === 'notify' && e.event?.kind === 'clicked') void standing.notifyClicks.clicked(e.event.id).then((how) => { if (how !== 'ignored') standing.state.count('notificationsOpened'); }, () => undefined); });
   /* v6.8.8.2 Gate D: the sleep pass. It yields to any conversation (voice, or a typed session the memory observer reports)
      and waits only under critical memory pressure (the governor holds 'apple' work only then). Idle work off, or Ty's
      Pause in Health, keeps it stopped. AFM screens with the noticer's own typed decide. Not in fixture mode. */

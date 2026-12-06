@@ -13,6 +13,7 @@ import { createStandingState } from './state.mjs';
 import { createActionClaims } from './claims.mjs';
 import { execFile as nodeExecFile } from 'node:child_process';
 import { parsePower } from './macSense.mjs';
+import { createNotifyClicks } from './notifyClicks.mjs';
 
 export const STANDING_SCHEMA = 'locai-tai-standing/1';
 export const SPEAK_UP = Object.freeze(['off', 'important', 'chatty']);
@@ -56,7 +57,7 @@ export function createStandingPrefs({ dir }) {
   return { load, save };
 }
 
-export function createStandingService({ prefsDir, health = null, pocket = null, guardRequest, readBoundedJson, ownPids = () => [], execFile, statfs, platform = process.platform, now = () => Date.now(), onBoard = () => {} } = {}) {
+export function createStandingService({ prefsDir, health = null, pocket = null, guardRequest, readBoundedJson, ownPids = () => [], execFile, statfs, platform = process.platform, now = () => Date.now(), onBoard = () => {}, pageUrl, log = () => {} } = {}) {
   const prefs = createStandingPrefs({ dir: prefsDir });
   const state = createStandingState({ dir: prefsDir, now });
   const claims = createActionClaims({ dir: prefsDir, now });
@@ -82,6 +83,8 @@ export function createStandingService({ prefsDir, health = null, pocket = null, 
     notify: (n) => { state.note({ kind: 'governor', at: n.at, text: `Memory is very tight, so TIA let go of her own idle parts${n.released?.length ? ` (${n.released.join(', ')})` : ''}.${n.apps?.length ? ` Using the most memory: ${n.apps.join(', ')}.` : ''}`, why: 'memory pressure critical' }); onBoard({ kind: 'governor', ...n }); },
   });
   const quit = createQuitApp({ ...(execFile ? { execFile } : {}), now });
+  // v6.8.8.6 session 3 (Gate N): a click on one of TIA's notifications opens Today (notifyClicks.mjs says how it travels).
+  const notifyClicks = createNotifyClicks({ now, platform, log, ...(pageUrl ? { pageUrl } : {}), ...(execFile ? { execFile } : {}) });
 
   async function handle(url, req, json) {
     if (!url.pathname.startsWith('/tai/standing/')) return false;
@@ -105,11 +108,12 @@ export function createStandingService({ prefsDir, health = null, pocket = null, 
       if (p === 'claim' && !mutating) { json(200, { claim: claims.read(url.searchParams.get('id') ?? '') }); return true; }
       if (p === 'board' && mutating) { const b = state.note(body); json(b ? 200 : 422, b ?? { error: 'Not kept: a board note needs text, and a Mail note is a count only.' }); return true; }
       if (p === 'count' && mutating) { const c = state.count(String(body.name ?? '')); json(c ? 200 : 422, c ?? { error: 'Unknown counter.' }); return true; }
+      if (p === 'notify/clicks' && !mutating) { json(200, notifyClicks.poll(url.searchParams.getAll('host'))); return true; }
       if (p === 'idle' && !mutating) { json(200, await idleCheck(url.searchParams.get('kind') === 'apple' ? 'apple' : 'idle')); return true; }
       if (p === 'quit/confirm' && mutating) { json(200, await quit.confirm(String(body.approvalId ?? ''), typeof body.app === 'string' ? body.app : undefined)); return true; }
       if (p === 'quit/decline' && mutating) { json(200, { ok: true, declined: quit.decline(String(body.approvalId ?? '')) }); return true; }
       json(404, { error: 'Unknown standing route.' }); return true;
     } catch (e) { json(500, { error: String(e?.message ?? e).slice(0, 160) }); return true; }
   }
-  return { handle, prefs, sense, governor, quit, state, claims, idleCheck };
+  return { handle, prefs, sense, governor, quit, state, claims, idleCheck, notifyClicks };
 }

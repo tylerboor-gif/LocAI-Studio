@@ -15,10 +15,10 @@ const ledger = () => createConsentLedger({ selfRoot: mkdtempSync(join(tmpdir(), 
 const CARD = { title: 'Call the venue', listId: '', due: '2026-11-06T15:00:00.000Z', allDay: false };
 
 /* ── B2: notify show / cancel ── */
-test('B2 notify manifest is version 2 with show and cancel, not probe-only (old: version 1, [status, post], probeOnly)', () => {
+test('B2 notify manifest is version 3 with show, cancel and pending, not probe-only (old: version 1 [status, post] probeOnly; then version 2 without pending)', () => {
   const m = rig().notify.manifest();
-  assert.deepEqual(m.operations, ['status', 'post', 'show', 'cancel'], 'old: the module could only post the probe notification; now it can show and cancel TIA reminders');
-  assert.equal(m.version, '2'); assert.equal(m.probeOnly, false, 'old: probeOnly true; show is real use');
+  assert.deepEqual(m.operations, ['status', 'post', 'show', 'cancel', 'pending'], 'session 3 Gate N adds pending (ids and times of the ones waiting). old: the module could only post the probe notification; now it can show and cancel TIA reminders');
+  assert.equal(m.version, '3'); assert.equal(m.probeOnly, false, 'old: probeOnly true; show is real use');
   assert.ok('notifications' in m.permission, 'the manifest reports the notifications permission');
 });
 test('B2 show now: shown true, nothing scheduled, titled TIA under locai-tia-<id>', async () => {

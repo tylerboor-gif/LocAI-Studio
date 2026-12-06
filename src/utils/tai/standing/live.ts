@@ -24,10 +24,11 @@ import { createHeartbeat, type BeatReason } from './heartbeat';
 import { runBeat, type BeatSummary } from './beat';
 import { mailCountOf } from './board';
 import { decideSpeakUp, DUE_SOON_MIN, inQuiet, notificationText, speaksFor, type SpeakUpKind } from './speakUp';
-import { createDueClock, dueLine, notifyId } from './dueClock';
+import { createDueClock, dueLine, dueNotice, notifyId, type NativeEvent } from './dueClock';
+import { recordNotify, recordWithdrawn } from './notifyActivity';
 import { nativeInvoke } from '../nativeClient';
 import { providerCompanyName } from '../../providerNames';   // v6.8.8.5 session 4 (Gate D): one name table for every provider
-import { setIdleWorkAllowed, standingCount, boardNote, idleCheck, macReading, setConversationLive, standingPrefsGet, standingStateGet, standingStatePatch, type StandingPrefs } from './client';
+import { setIdleWorkAllowed, standingCount, boardNote, idleCheck, macReading, notifyClicksPoll, pageHostApps, setConversationLive, standingPrefsGet, standingStateGet, standingStatePatch, type StandingPrefs } from './client';
 
 export interface StandingHost {
   /** Say one line through the Say path (sayAloud). Resolves to how it ended. */
@@ -40,6 +41,8 @@ export interface StandingHost {
   openToday(): void;
 }
 export const SPEAK_WAIT_MS = 1500, SPEAK_TRIES = 40;
+/** How often the page asks the launcher for notification clicks (Gate N). */
+export const CLICK_POLL_MS = 5000;
 /** The start-up beat comes this long after LocAI opens (TAI appearing reads nothing from the launcher). */
 export const STANDING_START_DELAY_MS = 30_000;
 
@@ -65,21 +68,37 @@ export async function nativeNotify(id: string, body: string, atIso?: string): Pr
   return result.shown === true || result.scheduled === true;
 }
 export async function nativeNotifyCancel(id: string): Promise<void> { await nativeInvoke('senses', 'notify', 'cancel', { id: notifyId(id) }, { deadlineMs: 8000 }); }
+/** v6.8.8.6 session 3 (Gate N): TIA's notifications still waiting in macOS (ids and times; never the text). Null when
+ *  Senses could not say (an older Senses without `pending`, or not running). */
+export async function nativeNotifyPending(): Promise<{ id: string; at?: string | null }[] | null> {
+  const { result } = await nativeInvoke<{ items?: { id: string; at?: string | null }[] }>('senses', 'notify', 'pending', {}, { deadlineMs: 8000 });
+  return Array.isArray(result.items) ? result.items : null;
+}
+/** The ten-minute mark's words for TIA Activity: why a backup notification was scheduled. */
+export const DUE_BACKUP_WHY = 'The ten-minute mark, as a backup in case LocAI was closed or asleep.';
+/** A due-clock backup, scheduled or withdrawn, as its TIA Activity row. */
+export function recordNativeEvent(e: NativeEvent, now = Date.now()): Promise<unknown> {
+  return e.kind === 'scheduled'
+    ? recordNotify({ id: e.mark.id, body: dueNotice(e.mark), why: DUE_BACKUP_WHY, at: now, showAt: e.showAt, path: 'native', ok: e.ok })
+    : e.showAt != null ? recordWithdrawn(e.id, e.showAt, e.why) : Promise.resolve();
+}
 /** Whether a notification may be shown at this time: the speak-up setting is not Off and the time is outside quiet hours. */
 export const notificationsAllowed = (p: Pick<StandingPrefs, 'speakUp' | 'quietHours'>, at: Date) => p.speakUp !== 'off' && !inQuiet(p.quietHours ?? null, at);
 
-async function notify(text: string, host: StandingHost, key: string): Promise<void> {
+async function notify(text: string, host: StandingHost, key: string, why: string): Promise<void> {
   if (!notificationsAllowed(await prefs(), new Date())) { standingCount('notificationsHeld'); return; }
-  if (await nativeNotify(`speakup-${key}`, text).catch(() => false)) { standingCount('notificationsShown'); return; }
-  browserNotify(text, host);
+  const id = notifyId(`speakup-${key}`);
+  if (await nativeNotify(id, text).catch(() => false)) { standingCount('notificationsShown'); void recordNotify({ id, body: text, why, at: Date.now(), path: 'native', ok: true }); return; }
+  if (browserNotify(text, host)) void recordNotify({ id, body: text, why, at: Date.now(), path: 'browser', ok: true });
 }
-function browserNotify(text: string, host: StandingHost): void {
+function browserNotify(text: string, host: StandingHost): boolean {
   try {
     const N = (globalThis as { Notification?: typeof Notification }).Notification;
-    if (!N || N.permission !== 'granted') return;
+    if (!N || N.permission !== 'granted') return false;
     const n = new N('TIA', { body: text }); standingCount('notificationsShown');
     n.onclick = () => { standingCount('notificationsOpened'); try { window.focus(); } catch { /* not focusable */ } host.openToday(); n.close(); };
-  } catch { /* notifications are best effort */ }
+    return true;
+  } catch { return false; /* notifications are best effort */ }
 }
 
 /** Offer one line to speak up. Returns what happened: spoken, board, or dropped (Stop). */
@@ -100,7 +119,7 @@ export async function speakUp(host: StandingHost, text: string, kind: SpeakUpKin
     }
     // A Mail line is boarded by the beat itself as a count ("3 new emails since 2:14 pm"); here only the notification, count-only.
     if (!o.fromMail) await boardNote({ kind: 'notice', text, why: d.act === 'speak' ? 'could not be spoken' : d.why }).catch(() => undefined);
-    standingCount('boarded'); await notify(notificationText(text, !!o.fromMail, o.mailCount), host, o.key);
+    standingCount('boarded'); await notify(notificationText(text, !!o.fromMail, o.mailCount), host, o.key, d.act === 'speak' ? `${d.why}; it could not be said aloud` : d.why);
     return 'board';
   }
 }
@@ -124,6 +143,8 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
     nativeAllowed: async at => notificationsAllowed(await prefs(), new Date(at)),
     showNative: (id, body, atIso) => nativeNotify(id, body, atIso),
     cancelNative: id => nativeNotifyCancel(id),
+    listNative: () => nativeNotifyPending(),
+    onNative: e => { void recordNativeEvent(e); },
   });
   let idleSince: number | null = null;
   const beat = async (reason: BeatReason, since: number | null) => {
@@ -213,9 +234,22 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
     look();
     offModels = md.subscribeDiscoveries(look);
   }).catch(() => undefined);
+  /* v6.8.8.6 session 3 (Gate N): a click on one of her notifications opens Today. Senses tells the launcher (a broker
+     event); the launcher brings this page's browser forward and keeps the click; the page collects it here, every
+     CLICK_POLL_MS and at once when it comes into view or gets focus, and opens Today. The poll also tells the launcher
+     this page is open (with no page open, the launcher opens LocAI at Today itself: ?open=tia-today). */
+  let polling = false;
+  const pollClicks = () => {
+    if (polling) return; polling = true;
+    void notifyClicksPoll(pageHostApps()).then(r => { if (r.clicks.length) host.openToday(); }, () => undefined).finally(() => { polling = false; });
+  };
+  const clicks = setInterval(pollClicks, CLICK_POLL_MS);
+  (clicks as { unref?: () => void }).unref?.();
+  doc?.addEventListener('visibilitychange', pollClicks); win?.addEventListener('focus', pollClicks);
+  pollClicks();
   const live = setInterval(() => { const c = host.conversation(); setConversationLive(c.live); idleSince = c.live ? null : idleSince ?? Date.now(); }, 5000);
   (live as { unref?: () => void }).unref?.();
-  return () => { beatNowFn = null; clearTimeout(startTimer); hb.stop(); clock.stop(); offJobs(); offModels(); clearInterval(live); doc?.removeEventListener('visibilitychange', nudge); win?.removeEventListener('focus', nudge); win?.removeEventListener('pageshow', nudge); };
+  return () => { beatNowFn = null; clearTimeout(startTimer); hb.stop(); clock.stop(); offJobs(); offModels(); clearInterval(live); clearInterval(clicks); doc?.removeEventListener('visibilitychange', nudge); win?.removeEventListener('focus', nudge); win?.removeEventListener('pageshow', nudge); doc?.removeEventListener('visibilitychange', pollClicks); win?.removeEventListener('focus', pollClicks); };
 }
 
 /** v6.8.8.5 session 3 (Gate C2): what she says when a provider lists a new chat model. */

@@ -323,7 +323,7 @@ await provesAsync({ ...C, id: 'v6886.s2b.notify_show_and_cancel_through_the_laun
     assert.equal((await nativeInvoke<{ cancelled: boolean }>('senses', 'notify', 'cancel', { id: 'tia-2' })).result.cancelled, true);
     await assert.rejects(nativeInvoke('senses', 'notify', 'show', { id: 'bad id', body: 'x' }), /needs an id/);
     await assert.rejects(nativeInvoke('senses', 'notify', 'show', { id: 'ok', body: ' ' }), /needs a line to show/);
-    const n = (await nativeCapabilities(true)).apps.senses.modules.find(m => m.id === 'notify')!; assert.deepEqual([n.version, n.operations], ['2', ['status', 'post', 'show', 'cancel']]);
+    const n = (await nativeCapabilities(true)).apps.senses.modules.find(m => m.id === 'notify')!; assert.deepEqual([n.version, n.operations], ['3', ['status', 'post', 'show', 'cancel', 'pending']], 'v6.8.8.6 s3 Gate N: version 3 with pending (was 2, without)');
   } finally { setNativeTransportForTests(null); await tai.native.shutdown(); await new Promise<void>(r => server.close(() => r())); }
 });
 
