@@ -269,6 +269,18 @@ await provesAsync({ claim: 'plan.35.18', id: "v681.tai.reacts_to_real_events", e
   await act(async () => m.root.unmount()); m.el.remove();
 });
 
+await provesAsync({ claim: 'plan.35.18', id: "v6886.s5b.r8_native_building_line_shows_on_the_stage_when_given_and_not_otherwise", evidence: ["production-mount", "production-behavior"], sourceRef: "TaiCompanion nativeBuilding (data-tai-native-building)" }, async () => {
+  __resetTaiSessionForTests();
+  await cleanup();
+  const LINE = "Building LocAI's Mac apps (LocAI Voice). She can listen and look once they are built.";
+  const el = document.createElement("div"); document.body.append(el); const root = createRoot(el);
+  await act(async () => root.render(<TaiCompanion active selected webgl={false} nativeBuilding={LINE} />)); await settle();
+  assert.equal(q("[data-tai-native-building]")?.textContent, LINE, "the host's line is on the stage's liveness lines");
+  await act(async () => root.render(<TaiCompanion active selected webgl={false} nativeBuilding={null} />)); await settle();
+  assert.equal(q("[data-tai-native-building]"), null, "no line from the host: nothing is drawn");
+  await act(async () => root.unmount()); el.remove();
+});
+
 await provesAsync({ claim: 'plan.35.18', id: "v681.tai.fallback_and_accessibility", evidence: ["production-mount", "production-behavior"], sourceRef: "TaiCompanion WebGL fallback, aria, keyboard rotate, calm motion" }, async () => {
   __resetTaiSessionForTests();
   await cleanup();

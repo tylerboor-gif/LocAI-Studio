@@ -1,15 +1,10 @@
-// v6.8.8.6 session 4B, Gates W and C4 (evidence).
-// W: a misheard word reaches the lookup. Real modules: heardWord.ts (heardFix, applyFix, editDistance, startHeardCheck with a
-// scripted check) and webLookup.ts (lookUp and withWebLookup's freshLookup) through the one dispatcher, the native transport
-// replaced by a scripted launcher that holds each web.search until the test releases it (so the order of search and check is
-// the test's, never a timer's). The real Apple check is not driven here (it is a probe on Ty's Mac).
+// v6.8.8.6 session 4B, Gate C4 (evidence). Gate W's heard-word parts were retired in session 5B R4 (heardWord.ts is deleted; the
+// query writer replaces it: tests/live-session/v6886-s5b-gate-r-query.ts).
 // C4: she asks which memory. Real modules: usage.ts (noteUsedForNext, usedBefore, openWhich, peekWhich, takeWhich), askWhich.ts
 // (whichQuestion, askWhichIfUnclear with a scripted writer and clock) and observer.ts (spied page->store calls, scripted session
 // events; the spoken-turn settle is shortened as in v6886-s4-gate-d.ts). Made-up data; no test reads today's date. $0.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { heardFix, applyFix, editDistance, startHeardCheck, HEARD_WORD_MS, HEARD_WORD_SCHEMA, type HeardFix } from '../../src/utils/tai/browser/heardWord';
-import { lookUp, withWebLookup, setWebEmbedderForTests } from '../../src/utils/tai/browser/webLookup';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { noteUsedForNext, usedBefore, openWhich, peekWhich, takeWhich, resetWhichForTests, resetRecallsForTests, noteRecall, WHICH_OPEN_MS, type WhichAsk } from '../../src/utils/tai/memory/usage';
 import { whichQuestion, askWhichIfUnclear } from '../../src/utils/tai/memory/askWhich';
@@ -23,198 +18,6 @@ const C = { claim: undefined as never, evidence: 'production-behavior' as const 
 const realSetTimeout = globalThis.setTimeout;
 (globalThis as { setTimeout: unknown }).setTimeout = ((f: () => void, ms?: number, ...a: unknown[]) => realSetTimeout(f, ms === SPOKEN_TURN_SETTLE_MS ? 5 : ms, ...a)) as typeof setTimeout;
 const settle = () => new Promise<void>(r => realSetTimeout(r, 60));
-const until = async (f: () => boolean, label: string, ms = 4000) => { const end = Date.now() + ms; while (!f()) { if (Date.now() > end) throw new Error(`Timed out: ${label}`); await new Promise<void>(r => realSetTimeout(r, 5)); } };
-setWebEmbedderForTests(null);
-
-const SENTENCE = 'I want to bake bread this weekend. So which flower should I buy?';
-const FIX: HeardFix = { heard: 'flower', meant: 'flour' };
-
-/* ── W: heardFix ── */
-proves({ ...C, id: 'v6886.s4b.w_heardFix_accepts_a_near_whole_word_and_refuses_the_rest', sourceRef: 'browser/heardWord.ts heardFix' }, () => {
-  const ok = (v: unknown, s = SENTENCE) => heardFix(s, v);
-  assert.deepEqual(ok({ misheard: true, heard_word: 'flower', fitting_word: 'flour' }), FIX, 'flower to flour in the bread sentence');
-  assert.deepEqual(ok({ misheard: true, heard_word: ' Flower ', fitting_word: ' flour ' }), { heard: 'Flower', meant: 'flour' }, 'trimmed; the case of the sentence match is free');
-  assert.equal(ok({ misheard: false, heard_word: 'flower', fitting_word: 'flour' }), null, 'misheard false');
-  assert.equal(ok({ heard_word: 'flower', fitting_word: 'flour' }), null, 'misheard absent');
-  assert.equal(ok({ misheard: 'true', heard_word: 'flower', fitting_word: 'flour' }), null, 'misheard not a boolean');
-  assert.equal(ok(null), null); assert.equal(ok('flower'), null); assert.equal(ok(undefined), null);
-  assert.equal(ok({ misheard: true, heard_word: 'tulip', fitting_word: 'flour' }), null, 'the heard word is not in the sentence');
-  assert.equal(ok({ misheard: true, heard_word: 'flower', fitting_word: 'Flower' }), null, 'the same word (case aside)');
-  assert.equal(ok({ misheard: true, heard_word: 'flower', fitting_word: 'plain flour' }), null, 'a two-word fitting word');
-  assert.equal(ok({ misheard: true, heard_word: 'flower', fitting_word: '' }), null, 'an empty fitting word');
-  assert.equal(ok({ misheard: true, heard_word: 'flower', fitting_word: 'hammer' }), null, 'an unrelated word: edit distance too big');
-  assert.equal(ok({ misheard: true, heard_word: 'bake', fitting_word: 'cooking' }), null, 'too far for a 4-letter word');
-  assert.equal(ok({ misheard: true, heard_word: 'bak', fitting_word: 'bake' }, 'Please bak it.')?.meant, 'bake', 'a word of the sentence');
-  assert.equal(ok({ misheard: true, heard_word: 'flow', fitting_word: 'flour' }, 'The overflow was here.'), null, 'the heard word only as part of another word');
-  assert.equal(ok({ misheard: true, heard_word: 'bread', fitting_word: 'bred' }, 'The flatbread-maker is here.'), null, 'part of a hyphenated word');
-  assert.equal(editDistance('flower', 'flour'), 2); assert.equal(editDistance('Flour', 'flour'), 0); assert.equal(editDistance('', 'abc'), 3);
-  assert.deepEqual(HEARD_WORD_SCHEMA.fields.map(f => f.name), ['misheard', 'heard_word', 'fitting_word']);
-});
-proves({ ...C, id: 'v6886.s4b.w_applyFix_replaces_whole_words_everywhere_and_keeps_the_first_letter_case', sourceRef: 'browser/heardWord.ts applyFix' }, () => {
-  assert.equal(applyFix('which flower should I buy', FIX), 'which flour should I buy');
-  assert.equal(applyFix('Flower prices, and flower types', FIX), 'Flour prices, and flour types', 'every place; a capital stays a capital');
-  assert.equal(applyFix('flowers and the flowerpot and a flower.', FIX), 'flowers and the flowerpot and a flour.', 'whole words only');
-  assert.equal(applyFix('sun-flower and flower-bed', FIX), 'sun-flower and flower-bed', 'a word inside a hyphenated word is left');
-  assert.equal(applyFix('nothing here', FIX), 'nothing here');
-  assert.equal(applyFix('FLOWER', FIX), 'Flour', 'the first letter only');
-});
-
-/* ── W: startHeardCheck ── */
-await provesAsync({ ...C, id: 'v6886.s4b.w_startHeardCheck_fix_late_failed_unusable_and_aborted', sourceRef: 'browser/heardWord.ts startHeardCheck' }, async () => {
-  assert.equal(HEARD_WORD_MS, 2500);
-  const good = { misheard: true, heard_word: 'flower', fitting_word: 'flour' };
-  assert.deepEqual(await startHeardCheck(SENTENCE, undefined, { check: async () => good }), FIX, 'a fix is returned');
-  assert.equal(await startHeardCheck(SENTENCE, undefined, { check: async () => ({ misheard: false }) }), null, 'nothing misheard');
-  assert.equal(await startHeardCheck(SENTENCE, undefined, { check: async () => ({ misheard: true, heard_word: 'flower', fitting_word: 'hammer' }) }), null, 'unusable');
-  assert.equal(await startHeardCheck(SENTENCE, undefined, { check: async () => { throw new Error('model down'); } }), null, 'a throwing check is null, never a rejection');
-  assert.equal(await startHeardCheck(SENTENCE, undefined, { check: () => Promise.reject(new Error('x')) }), null);
-  // late: the check answers after ms; the bound wins and the check's own signal is aborted
-  let sawAbort = false;
-  const late = await startHeardCheck(SENTENCE, undefined, { ms: 20, check: (_s, signal) => new Promise(res => { signal.addEventListener('abort', () => { sawAbort = true; }); realSetTimeout(() => res(good), 120); }) });
-  assert.equal(late, null, 'a check slower than ms is null'); assert.equal(sawAbort, true, 'and it is told to stop');
-  // a late answer after the bound is never used
-  await new Promise<void>(r => realSetTimeout(r, 150));
-  // parent abort
-  const parent = new AbortController(); let inner: AbortSignal | undefined;
-  const p = startHeardCheck(SENTENCE, parent.signal, { ms: 5000, check: (_s, signal) => new Promise(res => { inner = signal; signal.addEventListener('abort', () => res(good)); }) });
-  parent.abort();
-  assert.equal(await p, null, 'the parent signal aborting gives null even when the check answers with a fix'); assert.equal(inner?.aborted, true);
-});
-
-/* ── W: lookUp's order of search and check ── */
-type Held = { query: string; signal: AbortSignal | undefined; aborted: boolean; release: () => void; settled: boolean };
-function scriptedLauncher(decide?: (args: Record<string, any>) => Record<string, unknown> | 'hang') {
-  const searches: Held[] = [], fetched: string[][] = [], heardAsks: string[] = [];
-  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-  const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const path = String(input);
-    if (path.endsWith('/tai/native/consent')) return json({ capabilities: [{ id: 'browser-read', armed: true }], log: [] });
-    if (path.endsWith('/web/search')) {
-      const query = String(JSON.parse(String(init?.body)).query);
-      return new Promise<Response>((resolve, reject) => {
-        const h: Held = { query, signal: init?.signal ?? undefined, aborted: false, settled: false, release: () => { if (h.settled) return; h.settled = true; resolve(json({ ok: true, engine: 'fixture', query, results: [{ title: query, url: `https://example.org/${encodeURIComponent(query)}`, snippet: query }], attempts: [{ engine: 'fixture', code: 'ok', ms: 1, count: 1 }], ms: 1 })); } };
-        init?.signal?.addEventListener('abort', () => { h.aborted = true; if (!h.settled) { h.settled = true; reject(Object.assign(new Error('aborted'), { name: 'AbortError' })); } });
-        searches.push(h);
-      });
-    }
-    if (path.endsWith('/web/fetch')) { const urls = JSON.parse(String(init?.body)).urls as string[]; fetched.push(urls); return json({ docs: urls.map(url => ({ url, code: 'load-failed' })), ms: 1 }); }
-    if (path.endsWith('/tai/native/invoke')) {
-      const b = JSON.parse(String(init?.body)); if (b.module !== 'appleModel' || b.op !== 'decide' || b.args?.schema?.name !== 'HeardWord') return json({ code: 'not-scripted' }, 404);
-      heardAsks.push(String(b.args.prompt)); const out = decide?.(b.args) ?? { misheard: false, heard_word: '', fitting_word: '' };
-      if (out === 'hang') return new Promise<Response>((_res, rej) => init?.signal?.addEventListener('abort', () => rej(Object.assign(new Error('aborted'), { name: 'AbortError' }))));
-      return new Response(JSON.stringify({ t: 'result', result: { values: out }, receipt: {} }) + '\n', { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } });
-    }
-    return json({}, 404);
-  }) as typeof fetch;
-  return { searches, fetched, heardAsks, fetcher };
-}
-const mkCtx = (extra: Record<string, unknown> = {}) => {
-  const routes: Array<Record<string, any>> = [];
-  const context = { turnIndex: 1, sessionId: 'wc-web', currentTurnId: 'wt1', onText: () => undefined, onRoute: (r: Record<string, any>) => routes.push(r), ...extra } as unknown as TaiResponderContext;
-  return { context, routes };
-};
-const noBrain = { source: 'qwen-local', label: 'q', respond: async () => 'unused' } as unknown as TaiResponder;
-const lookups = (routes: Array<Record<string, any>>) => routes.filter(r => r.lookup).map(r => r.lookup);
-const RAW_Q = 'which flower should I buy for bread';
-
-await provesAsync({ ...C, id: 'v6886.s4b.w_lookup_no_fix_one_search_with_the_raw_query_and_never_waits_on_the_check', sourceRef: 'webLookup.ts lookUpTaskInner (heard never resolves)' }, async () => {
-  const L = scriptedLauncher(); setNativeTransportForTests(L.fetcher);
-  try {
-    const m = mkCtx(); let checkSettled = false;
-    const heard = new Promise<HeardFix | null>(() => { /* never resolves */ }); void heard.then(() => { checkSettled = true; });
-    const run = lookUp(noBrain, SENTENCE, RAW_Q, m.context, { heard });
-    await until(() => L.searches.length === 1, 'the raw search started at once');
-    assert.equal(L.searches[0].query, RAW_Q); assert.equal(L.searches[0].aborted, false);
-    L.searches[0].release();
-    const r = await run;   // resolves although the check never does
-    assert.equal(checkSettled, false); assert.equal(L.searches.length, 1, 'exactly one search'); assert.equal(L.searches[0].aborted, false, 'the search was not stopped');
-    assert.equal(r.outcome, 'nothing-found', 'the scripted pages do not load, so nothing more ran'); assert.equal(L.fetched.length, 1);
-    assert.match(L.fetched[0][0], /which%20flower/, 'the pages read were the raw search\'s');
-    assert.deepEqual(lookups(m.routes), [], 'no lookup record with a heard word');
-    // a check that answers null in time changes nothing either
-    const m2 = mkCtx(); const run2 = lookUp(noBrain, SENTENCE, RAW_Q, m2.context, { heard: Promise.resolve(null) });
-    await until(() => L.searches.length === 2, 'second lookup searched'); await settle();
-    assert.equal(L.searches.length, 2, 'a null check starts no second search'); L.searches[1].release(); await run2;
-  } finally { setNativeTransportForTests(null); }
-});
-await provesAsync({ ...C, id: 'v6886.s4b.w_lookup_a_fix_before_the_search_returns_stops_it_and_searches_again', sourceRef: 'webLookup.ts lookUpTaskInner (fix wins the race)' }, async () => {
-  const L = scriptedLauncher(); setNativeTransportForTests(L.fetcher);
-  try {
-    const m = mkCtx(); let fixNow!: (f: HeardFix | null) => void;
-    const heard = new Promise<HeardFix | null>(r => { fixNow = r; });
-    const run = lookUp(noBrain, SENTENCE, RAW_Q, m.context, { heard });
-    await until(() => L.searches.length === 1, 'the raw search started');
-    assert.equal(L.searches[0].aborted, false); assert.equal(L.searches[0].query, RAW_Q);
-    fixNow(FIX);
-    await until(() => L.searches.length === 2, 'the second search started');
-    assert.equal(L.searches[0].aborted, true, 'the first search\'s signal was aborted');
-    assert.equal(L.searches[1].query, 'which flour should I buy for bread', 'the second search has flour');
-    assert.equal(L.searches[1].aborted, false);
-    L.searches[1].release(); const r = await run;
-    assert.equal(r.outcome, 'nothing-found'); assert.match(L.fetched[0][0], /which%20flour/, 'the pages read came from the fixed search');
-    assert.deepEqual(lookups(m.routes), [{ query: 'which flour should I buy for bread', source: 'turn', followUp: false, heard: { heard: 'flower', meant: 'flour', asHeard: RAW_Q } }], 'the route records both words');
-  } finally { setNativeTransportForTests(null); }
-});
-await provesAsync({ ...C, id: 'v6886.s4b.w_lookup_a_fix_after_the_raw_search_returned_is_not_used', sourceRef: 'webLookup.ts lookUpTaskInner (search wins the race)' }, async () => {
-  const L = scriptedLauncher(); setNativeTransportForTests(L.fetcher);
-  try {
-    const m = mkCtx(); let fixNow!: (f: HeardFix | null) => void;
-    const heard = new Promise<HeardFix | null>(r => { fixNow = r; });
-    const run = lookUp(noBrain, SENTENCE, RAW_Q, m.context, { heard });
-    await until(() => L.searches.length === 1, 'the raw search started');
-    L.searches[0].release();
-    await until(() => L.fetched.length === 1, 'the raw results were read');
-    fixNow(FIX);   // too late
-    const r = await run; await settle();
-    assert.equal(L.searches.length, 1, 'one search only'); assert.equal(L.searches[0].aborted, false);
-    assert.match(L.fetched[0][0], /which%20flower/, 'the raw results were used'); assert.equal(r.outcome, 'nothing-found');
-    assert.deepEqual(lookups(m.routes), [], 'no heard record');
-  } finally { setNativeTransportForTests(null); }
-});
-
-/* ── W: which turns start the check (withWebLookup → freshLookup → lookUp, the Apple check answered by the scripted launcher) ── */
-async function freshTurn(L: ReturnType<typeof scriptedLauncher>, extra: Record<string, unknown>, text = SENTENCE) {
-  const m = mkCtx({ sessionId: 'wc-fresh', ...extra }); const before = L.searches.length;
-  const brain = { source: 'qwen-local', label: 'q', respond: async (_t: string, c: TaiResponderContext) => { await c.freshLookup?.({ needsFreshInformation: true } as never, () => undefined); return 'done'; } } as unknown as TaiResponder;
-  const run = withWebLookup(brain).respond(text, m.context);
-  await until(() => L.searches.length > before, 'a search started');
-  return { m, run, first: L.searches[before], at: before };
-}
-await provesAsync({ ...C, id: 'v6886.s4b.w_a_spoken_turn_starts_the_check_and_a_fix_reaches_the_second_search', sourceRef: 'webLookup.ts withWebLookup freshLookup → startHeardCheck → lookUp({heard})' }, async () => {
-  const L = scriptedLauncher(() => ({ misheard: true, heard_word: 'flower', fitting_word: 'flour' })); setNativeTransportForTests(L.fetcher);
-  try {
-    const t = await freshTurn(L, { origin: 'active-speech' });
-    await until(() => L.searches.length === t.at + 2, 'the fixed search started');
-    assert.equal(L.heardAsks.length, 1, 'the check was asked once'); assert.match(L.heardAsks[0], /which flower should I buy/);
-    assert.equal(L.searches[t.at].aborted, true, 'the raw search was stopped'); assert.match(L.searches[t.at + 1].query, /flour/); assert.doesNotMatch(L.searches[t.at + 1].query, /flower/);
-    L.searches[t.at + 1].release(); await t.run;
-    const lk = lookups(t.m.routes); assert.equal(lk.length, 2, 'the first lookup record (as heard) and the fixed one');
-    assert.equal(lk[0].heard, undefined); assert.match(lk[0].query, /flower/);
-    assert.equal(lk[1].source, 'turn'); assert.equal(lk[1].followUp, false); assert.equal(lk[1].heard.heard, 'flower'); assert.equal(lk[1].heard.meant, 'flour'); assert.equal(lk[1].heard.asHeard, lk[0].query);
-    // the same checked turn when the check answers "nothing misheard": no second search
-    const L2 = scriptedLauncher(); setNativeTransportForTests(L2.fetcher);
-    const u = await freshTurn(L2, { origin: 'ambient-wake' }); await until(() => L2.heardAsks.length === 1, 'asked');
-    await settle(); assert.equal(L2.searches.length, 1); L2.searches[0].release(); await u.run;
-  } finally { setNativeTransportForTests(null); }
-});
-await provesAsync({ ...C, id: 'v6886.s4b.w_a_typed_turn_never_starts_the_check', sourceRef: 'webLookup.ts withWebLookup freshLookup (origin typed or absent)' }, async () => {
-  const L = scriptedLauncher(() => ({ misheard: true, heard_word: 'flower', fitting_word: 'flour' })); setNativeTransportForTests(L.fetcher);
-  try {
-    for (const extra of [{ origin: 'typed' }, {}]) {
-      const t = await freshTurn(L, extra); await settle();
-      assert.equal(L.heardAsks.length, 0, `no check (${JSON.stringify(extra)})`); assert.equal(L.searches.length, t.at + 1, 'one search, as typed');
-      assert.match(t.first.query, /flower/); t.first.release(); await t.run; assert.deepEqual(lookups(t.m.routes).filter(l => l.heard), []);
-    }
-  } finally { setNativeTransportForTests(null); }
-});
-await provesAsync({ ...C, id: 'v6886.s4b.w_a_check_that_never_answers_leaves_the_raw_search_untouched', sourceRef: 'webLookup.ts freshLookup with a hung Apple check' }, async () => {
-  const L = scriptedLauncher(() => 'hang'); setNativeTransportForTests(L.fetcher);
-  try {
-    const t = await freshTurn(L, { origin: 'active-speech' }); await until(() => L.heardAsks.length === 1, 'asked');
-    t.first.release(); await t.run;   // the lookup finishes without the check
-    assert.equal(L.searches.length, t.at + 1); assert.equal(t.first.aborted, false);
-  } finally { setNativeTransportForTests(null); }
-});
 
 /* ── C4: whichQuestion ── */
 proves({ ...C, id: 'v6886.s4b.c4_whichQuestion_one_short_question_never_about_him', sourceRef: 'memory/askWhich.ts whichQuestion' }, () => {
@@ -396,4 +199,4 @@ await provesAsync({ ...C, id: 'v6886.s4b.c4_a_lapsed_question_leaves_his_next_tu
   resetWhichForTests(); resetRecallsForTests();
 });
 
-finishEvidenceSuite('v6.8.8.6 session 4B Gates W and C4 — a misheard word reaches the lookup (check beside the search, raw query when late), she asks which memory (question, open state, his answer lands it, lapse), a spoken correction finds its memory');
+finishEvidenceSuite('v6.8.8.6 session 4B Gate C4 — she asks which memory (question, open state, his answer lands it, lapse), a spoken correction finds its memory');

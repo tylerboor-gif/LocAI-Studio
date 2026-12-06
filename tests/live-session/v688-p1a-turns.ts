@@ -7,14 +7,16 @@
 //   item 4  Auto picks the working state from LocAI's state (a look, web passages, the decision's intent, a Hands task),
 //           never from the owner's words.
 //   item 5  a turn the remark rule sends to Apple carries the last exchange and no recalled memory; the record says so.
-//   item 6  a hand-up's lookup asks the owner's real question: the most recent complete request in this conversation.
+//   item 6  a hand-up's lookup asks the owner's real question. Since session 5B R4 the query writer (browser/queryWriter.ts) reads
+//           his turn and the exchange before it and writes it (handUpQuestion, the look-back rule, is retired).
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import { createAppleBrain } from '../../src/utils/tai/brains/appleBrain';
 import { createTypedRouter, type Decide } from '../../src/utils/tai/router/router';
 import { CURRENT_FACTS_SENTINEL } from '../../src/utils/tai/router/conversation';
-import { withWebLookup, handUpQuestion, askFirst } from '../../src/utils/tai/browser/webLookup';
+import { withWebLookup, askFirst } from '../../src/utils/tai/browser/webLookup';
+import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { loadWorkingMode, saveWorkingMode, workingProfileFrom, workingStateOf, workingGuidance, WORKING_MODES } from '../../src/utils/tai/workingMode';
 import { packMemory } from '../../src/utils/tai/memory/packer';
 import type { TurnMemory } from '../../src/utils/tai/memory/withMemory';
@@ -196,35 +198,35 @@ await provesAsync({ ...C, id: 'v688.p1a.a_remark_carries_the_last_exchange_and_n
 });
 
 /* ── item 6: a hand-up's lookup asks the owner's real question ── */
-proves({ ...C, id: 'v688.p1a.handup_question_is_the_latest_complete_request', sourceRef: 'webLookup.ts handUpQuestion (router/conversation.ts completeRequest)' }, () => {
-  const h = [
-    { id: 'u1', role: 'user', text: 'Tell me about compressors on vocals please?' }, { id: 'a1', role: 'assistant' },
-    { id: 'u2', role: 'user', text: CHATGPT }, { id: 'a2', role: 'assistant', generatedText: OFFER },
-    { id: 'u3', role: 'user', text: YES },
-  ] as unknown as TaiTurnV1[];
-  assert.equal(handUpQuestion(YES, h, 'u3'), CHATGPT, 'the most recent complete request, in the owner’s own words');
-  assert.equal(handUpQuestion('Has Apple released a new MacBook this month?', h, 'u4'), 'Has Apple released a new MacBook this month?', 'a complete request asks itself');
-  assert.equal(handUpQuestion(YES, [], 'u1'), YES, 'none earlier: the turn’s own words, as before');
-  // P1b (Ty's P1a answer 2): only the owner's last two turns before this one are looked at.
-  const old = [{ id: 'u1', role: 'user', text: CHATGPT }, { id: 'a1', role: 'assistant', generatedText: OFFER }, { id: 'u2', role: 'user', text: 'Hmm, okay.' }, { id: 'a2', role: 'assistant' },
-    { id: 'u3', role: 'user', text: 'Right, I see.' }, { id: 'a3', role: 'assistant' }, { id: 'u4', role: 'user', text: YES }] as unknown as TaiTurnV1[];
-  assert.equal(handUpQuestion(YES, old, 'u4'), YES, 'a complete request three turns back is too old: the turn’s own words');
-  assert.equal(handUpQuestion(YES, [...old.slice(0, 4), { id: 'u3', role: 'user', text: YES } as unknown as TaiTurnV1], 'u3'), CHATGPT, 'two turns back is still looked at');
-});
-await provesAsync({ ...C, id: 'v688.p1a.tys_go_ahead_looks_up_the_chatgpt_question', sourceRef: 'withWebLookup(hybridBrain) → Apple hand-up → freshLookup({ handUp }) → handUpQuestion → askFirst (restricted)' }, async () => {
+await provesAsync({ ...C, id: 'v688.p1a.tys_go_ahead_looks_up_the_chatgpt_question', sourceRef: 'withWebLookup(hybridBrain) → Apple hand-up → freshLookup({ handUp }) → writeQuery (exchange) → askFirst (restricted)' }, async () => {
   // Ty's 11-21 sequence. The conversation holds a private-source fact (a Mail turn), so LocAI asks first and shows the query:
   // the restricted path is unchanged, and it is where the query can be read without a network.
   // P1b: the decision reads "Yeah, sure, go ahead." as a light remark (so Apple answers it after Qwen's offer, and hands it up).
   const r = rig({ apple: () => CURRENT_FACTS_SENTINEL, qwen: t => (t === CHATGPT ? OFFER : `Qwen: ${t}`), decide: t => (t === YES ? LIGHT_REMARK : base) }); await r.ready();
+  // R4: the query writer is Apple's typed call; scripted here, it reads his yes with the exchange before it and writes the subject.
+  const writerPrompts: string[] = [];
+  setNativeTransportForTests((async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = String(input), json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    if (path.endsWith('/tai/native/consent')) return json({ capabilities: [{ id: 'browser-read', armed: true }], log: [] });
+    if (path.endsWith('/tai/native/invoke')) {
+      const b = JSON.parse(String(init?.body)); if (b.module !== 'appleModel' || b.op !== 'decide' || b.args?.schema?.name !== 'TaiSearchQuery') return json({ code: 'not-scripted' });
+      writerPrompts.push(String(b.args.prompt));
+      return new Response(JSON.stringify({ t: 'result', result: { values: { search: true, query: 'latest ChatGPT models' } }, receipt: {} }) + '\n', { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } });
+    }
+    return json({});
+  }) as typeof fetch);
+  try {
   await r.ask(CHATGPT);
   r.history[0] = { ...r.history[0], restrictedSources: ['mail'] } as TaiTurnV1;
   const wrapped = withWebLookup(r.brain);
   const routes: Array<Record<string, unknown>> = [], shown: string[] = [];
   const out = await wrapped.respond(YES, { turnIndex: 2, history: [...r.history], currentTurnId: 'u2', sessionId: 's-p1a', onRoute: (x: never) => { routes.push(x); }, onText: d => { shown.push(d); } } as never);
-  assert.equal(out, askFirst(CHATGPT.replace(/[?!.\s]+$/, '')), 'the query is the ChatGPT question, not "Yeah, sure, go ahead"');
+  assert.equal(out, askFirst('latest ChatGPT models'), 'the query is the one the writer wrote from the ChatGPT question, not "Yeah, sure, go ahead"');
   assert.ok(!out.includes(YES.replace(/\.$/, '')));
   const route = Object.assign({}, ...routes);
   assert.equal(route.escalationReason, 'Apple handed this question up (it needs current or online facts); this conversation holds private-source facts, so LocAI asked before searching.');
+  assert.ok(writerPrompts.length >= 1 && writerPrompts.every(p => p.includes(CHATGPT) && p.includes(OFFER) && p.includes(YES)), 'the writer read his yes with his question and her offer before it');
+  } finally { setNativeTransportForTests(null); }
 });
 
 finishEvidenceSuite('v6.8.8 P1a: how a turn reaches Apple');

@@ -38,19 +38,18 @@ function assertDroppedWhole(r: Row, why: string) {
   assert.equal(r.counters['playbackTurnsKeptAfterHerEnd'] ?? 0, 0, `${why}: not counted as kept`);
 }
 
-check('k3a_his_words_after_her_end_are_his_turn_without_the_playback_words', 'her reply r7 (s1 2000-8000, s2 8020-14238); "so which" at 8000 and re-reported to 15000; his voice 16451-21652 at 0.03; the turn grows to 79 characters; a final at 21800', 'K3a (BargeIn.swift hisPartAfterPlayback: voiced after her end >= energyHoldMs → the playback part dropped, a final of his later words)', () => {
+check('k3a_his_words_after_her_end_keep_the_part_heard_over_her_playback_when_it_is_not_hers', 'her reply r7 (s1 2000-8000, s2 8020-14238); "so which" (not her words) at 8000 and re-reported to 15000; his voice 16451-21652 at 0.03; the turn grows to 79 characters; a final at 21800: the whole turn kept, droppedWords 0', 'K3a (BargeIn.swift hisPartAfterPlayback: voiced after her end >= energyHoldMs → the playback part dropped, a final of his later words)', () => {
   const r = row('K3a-his-words-after-her-end');
   const f = finals(r); assert.equal(f.length, 1, `exactly one final for the turn: ${JSON.stringify(r.events)}`);
-  assert.equal(f[0].text, 'I plan to repaint the garden shed before the autumn rain comes back in', 'the final is his words only');
-  assert.ok(!/^so which/i.test(f[0].text ?? ''), 'it does not start with the playback words');
-  assert.equal(f[0].text!.length + 'so which '.length, 79, 'the turn had reached 79 characters');
+  // v6.8.8.6 session 5B R3b (rule 19: rewritten): "so which" is not a word of hers, so it stays at the front of his turn.
+  assert.equal(f[0].text, 'so which I plan to repaint the garden shed before the autumn rain comes back in', 'the final is the whole turn: the part heard over her playback is his, not hers');
+  assert.ok(/^so which/i.test(f[0].text ?? ''), 'it still starts with the words heard over her playback');
+  assert.equal(f[0].text!.length, 79, 'the turn had reached 79 characters');
   assert.equal(f[0].turnId, 'apple-u1'); assert.equal(f[0].provisional, false);
-  assert.equal(f[0].afterHerPlayback?.droppedWords, 2, 'the two playback words were dropped');
+  assert.equal(f[0].afterHerPlayback?.droppedWords, 0, 'nothing was dropped as hers: "so which" is not her words');
   assert.ok((f[0].afterHerPlayback?.voicedAfterMs ?? 0) >= 5000 && (f[0].afterHerPlayback?.voicedAfterMs ?? 0) <= 5300, `the final carries the voice measured after her end (${f[0].afterHerPlayback?.voicedAfterMs} ms, his burst was 5.2 s)`);
   assert.deepEqual(suppressedEvents(r), [], 'no echoSuppressed for the turn');
-  const n = notes(r); assert.equal(n.length, 1, JSON.stringify(n)); assert.equal(n[0].reason, 'playback-part', 'the log says the playback part was dropped');
-  assert.equal(n[0].chars, 'so which'.length + 1, 'its length is the dropped playback part, the words and the space before his');
-  assert.equal(n[0].voicedAfterMs, f[0].afterHerPlayback?.voicedAfterMs, 'the note and the final carry the same measurement');
+  assert.deepEqual(notes(r), [], 'no playback-part note: nothing was dropped');
   assert.equal(r.counters['playbackTurnsKeptAfterHerEnd'], 1); assert.equal(r.counters['playbackTurnsSuppressed'] ?? 0, 0, 'not counted as suppressed');
   // Her playback words were never shown as his: every partial of the turn stayed held, and none shows a non-held "so which".
   const partials = r.events.filter(e => e.type === 'partial'); assert.ok(partials.length >= 10, 'the turn had its partials');

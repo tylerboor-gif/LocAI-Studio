@@ -55,7 +55,7 @@ export function writtenOf(values: unknown): { search: true; query: string } | { 
   const o = values as Record<string, unknown> | null;
   if (!o || typeof o.search !== 'boolean') return null;
   if (!o.search) return { search: false };
-  const q = typeof o.query === 'string' ? o.query.replace(/\s+/g, ' ').replace(/^["“]|["”]$/g, '').trim() : '';
+  const q = typeof o.query === 'string' ? o.query.replace(/\s+/g, ' ').trim().replace(/^["“]|["”]$/g, '').trim() : '';
   return q.length >= 2 && q.length <= 200 ? { search: true, query: q } : null;
 }
 /** The private cloud's line as the same values. Pure. */

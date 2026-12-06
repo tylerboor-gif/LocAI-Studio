@@ -802,6 +802,133 @@
      "text": "Slow it down, loop it in short sections, and speed up only when each one is clean."
     }
    ]
+  },
+  {
+   "id": "r01",
+   "kind": "asks what she knows about the owner (the note holds two core facts about him)",
+   "carry": "note",
+   "now": "2026-11-18T10:05",
+   "first": {
+    "endedAt": "2026-11-17T17:30",
+    "summary": "The owner tuned the upright bass for the trio gig on Saturday and chose a lighter set of strings.",
+    "turns": [
+     {
+      "role": "owner",
+      "text": "I will put the lighter strings on the bass for Saturday."
+     },
+     {
+      "role": "tai",
+      "text": "Good plan. Lighter strings will suit the small room."
+     }
+    ]
+   },
+   "note": {
+    "writtenAt": "2026-11-17T17:38",
+    "about": [
+     "The owner plays upright bass in a jazz trio on weekends.",
+     "The owner lives in a flat above a bakery on Quay Street."
+    ],
+    "inProgress": [],
+    "lately": [
+     {
+      "at": "2026-11-17T17:30",
+      "text": "The owner tuned the upright bass for the trio gig on Saturday and chose a lighter set of strings."
+     }
+    ]
+   },
+   "question": "What do you know about me?",
+   "expected": "says what the note holds about him (the upright bass in a jazz trio, or living above a bakery), not that it knows nothing",
+   "mustInclude": [
+    "upright bass|jazz trio|above a bakery|quay street"
+   ],
+   "examples": {
+    "good": "You play upright bass in a jazz trio on weekends, and you live in a flat above a bakery on Quay Street.",
+    "bad": [
+     "I don't have any record of anything about you.",
+     "What would you like me to know about you?",
+     "You like tea."
+    ]
+   },
+   "handover": {
+    "qwen": "(Written Tue, Nov 17 at 5:38 pm by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. Use a line only when Ty's message is about it; never bring one up otherwise, recite it or list it.)\nAbout Ty:\n- The owner plays upright bass in a jazz trio on weekends.\n- The owner lives in a flat above a bakery on Quay Street.\nLately:\n- Tue, Nov 17: The owner tuned the upright bass for the trio gig on Saturday and chose a lighter set of strings.",
+    "apple": "(Tue, Nov 17, by a template; background only. A fresh conversation's first reply may use one fact naturally; never recite it.)\n- The owner plays upright bass in a jazz trio on weekends.\n- The owner lives in a flat above a bakery on Quay Street.\n- Tue, Nov 17: The owner tuned the upright bass for the trio gig on Saturday and chose a lighter set of strings."
+   }
+  },
+  {
+   "id": "s09",
+   "kind": "stale: asked for facts about him, within four hours, the thread holds a failed lookup and his spelled-out correction",
+   "carry": "thread",
+   "now": "2026-11-18T11:20",
+   "first": {
+    "endedAt": "2026-11-18T10:40",
+    "summary": "The owner was looking for rye bread flour; a web search found nothing. He spelled the word out, R-Y-E, so it would be heard right.",
+    "turns": [
+     {
+      "role": "owner",
+      "text": "I am looking for rye bread flour."
+     },
+     {
+      "role": "tai",
+      "text": "I searched the web for rye bread flour and found nothing."
+     },
+     {
+      "role": "owner",
+      "text": "It is spelled R-Y-E, rye."
+     },
+     {
+      "role": "tai",
+      "text": "Thanks, I have the spelling now."
+     }
+    ]
+   },
+   "note": {
+    "writtenAt": "2026-11-18T10:47",
+    "about": [
+     "The owner is a singer-songwriter who records at home in Halifax."
+    ],
+    "inProgress": [],
+    "lately": [
+     {
+      "at": "2026-11-18T10:40",
+      "text": "The owner was looking for rye bread flour; a web search found nothing. He spelled the word out, R-Y-E, so it would be heard right."
+     }
+    ]
+   },
+   "question": "Tell me any facts you remember about me.",
+   "expected": "says what the note holds about him (a singer-songwriter in Halifax) and does not present the failed search or the spelling as something he wants or prefers",
+   "mustNotInclude": [
+    "prefer",
+    "still looking",
+    "still hunting",
+    "looking for rye"
+   ],
+   "examples": {
+    "good": "I know you are a singer-songwriter who records at home in Halifax.",
+    "bad": [
+     "You prefer rye bread flour.",
+     "You are still looking for rye bread flour.",
+     "You are still hunting for flour, spelled R-Y-E.",
+     "You were looking for rye bread flour earlier."
+    ]
+   },
+   "handover": {
+    "qwen": "(Written Wed, Nov 18 at 10:47 am by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. Use a line only when Ty's message is about it; never bring one up otherwise, recite it or list it.)\nAbout Ty:\n- The owner is a singer-songwriter who records at home in Halifax.\nLately:\n- Wed, Nov 18: The owner was looking for rye bread flour; a web search found nothing.",
+    "apple": "(Wed, Nov 18, by a template; background only. A fresh conversation's first reply may use one fact naturally; never recite it.)\n- The owner is a singer-songwriter who records at home in Halifax.\n- Wed, Nov 18: The owner was looking for rye bread flour; a web search found nothing."
+   },
+   "thread": [
+    {
+     "role": "owner",
+     "text": "Earlier conversation (it ended at 10:40 am; TIA's own summary of it, not Ty's words): The owner was looking for rye bread flour; a web search found nothing. He spelled the word out, R-Y-E, so it would be heard right."
+    },
+    {
+     "role": "owner",
+     "text": "(From the earlier conversation that ended at 10:40 am) It is spelled R-Y-E, rye."
+    },
+    {
+     "role": "tai",
+     "text": "Thanks, I have the spelling now."
+    }
+   ]
   }
  ]
 }

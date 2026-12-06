@@ -885,7 +885,7 @@ let k3His = "I plan to repaint the garden shed before the autumn rain comes back
 let k3HerAgain = "a table by the bed".split(separator: " ").map(String.init)   // her own last words again
 var k3Rows: [[String: Any]] = []
 // K3a: his voice after her end (16_451 to 21_652 at 0.03): his words only, one final.
-k3Rows.append(herAudio("K3a-his-words-after-her-end", summary: "A turn begins with 8 characters while her reply plays; her reply ends; he speaks about 5.2 s at his level; the turn grows to 79 characters: one final of his words only (the two playback words dropped).", endAt: 26_000,
+k3Rows.append(herAudio("K3a-his-words-after-her-end", summary: "A turn begins with 8 characters while her reply plays (\"so which\": not her words); her reply ends; he speaks about 5.2 s at his level; the turn grows to 79 characters: one final of the whole turn, the part heard over her playback kept at its front as his (session 5B R3b: afterHerPlayback droppedWords 0, no playback-part note).", endAt: 26_000,
     voice: [ttBurst(16_451, 21_652, 0.03)], results: k3Start + k3Growth(k3His), segs: k3Her))
 // K3b: the same results with no voiced buffers at all (ambient only): dropped whole as before (the log's u12 to u15 shape).
 k3Rows.append(herAudio("K3b-no-voice-after-her-end-dropped-as-before", summary: "The same turn with no live voice after her reply ended (ambient only): dropped as a playback turn, no final.", endAt: 26_000,
@@ -915,6 +915,26 @@ k3Rows.append(herAudio("K3f-a-confirmed-barge-in-is-still-his", summary: "He tal
             simAfter(30, SimWork { e.e.stopAcknowledged(cause: nil); e.e.segmentEnded(utteranceId: "apple-r3-s1", completed: false) })
         }
     }))
+// v6.8.8.6 session 5B R3b, from Ty's tai-mxc89mt4 apple-u2: her reply ended at 14_238; his "how" (not a word of her reply) was recognized over her
+// last half second, his voice ran 14_900 to 17_500 at 0.03 and the results grew to the whole question. Before: "how" was dropped as the playback part
+// and "many legs does a spider have" was all that was left. Now the part heard over her playback is dropped only when it is her words.
+func k3Grow(_ lead: String, _ his: [String], at times: [Double], finalAt: Double) -> [TTResult] {
+    var out: [TTResult] = []
+    for (i, at) in times.enumerated() { out.append(TTResult(at: at, text: lead + " " + his.prefix(i + 1).joined(separator: " "), final: false, start: 13.5, end: (at + 60) / 1000)) }
+    out.append(TTResult(at: finalAt, text: lead + " " + his.joined(separator: " "), final: true, start: 13.5, end: (finalAt + 60) / 1000))
+    return out
+}
+k3Rows.append(herAudio("K3g-his-how-over-her-last-half-second-stays-his", summary: "His \"how\" (not her words) is recognized over her last half second; her reply ends at 14_238; his voice runs 14_900 to 17_500; the results grow to \"how many legs does a spider have\": one final with the whole question, afterHerPlayback droppedWords 0.", endAt: 22_000,
+    voice: [ttBurst(14_900, 17_500, 0.03)],
+    results: [TTResult(at: 13_800, text: "how", final: false, start: 13.5, end: 13.86)] + [
+        TTResult(at: 14_900, text: "how many", final: false, start: 13.5, end: 14.96), TTResult(at: 15_700, text: "how many legs", final: false, start: 13.5, end: 15.76),
+        TTResult(at: 16_500, text: "how many legs does a", final: false, start: 13.5, end: 16.56), TTResult(at: 17_100, text: "how many legs does a spider", final: false, start: 13.5, end: 17.16),
+        TTResult(at: 17_800, text: "how many legs does a spider have", final: true, start: 13.5, end: 17.86)], segs: k3Her))
+// K3h: the part heard over her playback IS her own last words (recognized over her last half second): it is dropped, his words after are his turn.
+k3Rows.append(herAudio("K3h-her-own-last-words-over-her-playback-are-dropped", summary: "Her own last words (\"the bed\") are recognized over her last half second; her reply ends; his voice and words follow: the final is only his words, afterHerPlayback droppedWords 2, a playback-part note.", endAt: 22_000,
+    voice: [ttBurst(14_900, 17_500, 0.03)],
+    results: [TTResult(at: 13_800, text: "the bed", final: false, start: 13.5, end: 13.86)]
+        + k3Grow("the bed", "which one costs less".split(separator: " ").map(String.init), at: [14_900, 15_900, 16_700, 17_200], finalAt: 17_800), segs: k3Her))
 for row in k3Rows {
     if let data = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]), let text = String(data: data, encoding: .utf8) { print(text) }
 }
