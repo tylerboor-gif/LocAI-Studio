@@ -392,6 +392,9 @@ export interface TaiTurnRoute {
   lookup?: { query: string; source: 'turn' | 'offer' | 'earlier-turn'; followUp: boolean;
     /** v6.8.8.6 session 4B (Gate W): the query used the fitting word for one he was heard to say (heardWord.ts). */
     heard?: { heard: string; meant: string; asHeard: string } };
+  /** v6.8.8.6 session 5A (K4a): the heard-word check on this turn's lookup: what it came to and its ms (`used`: its fitting
+   *  word replaced the search; false with outcome `fixed`: it came after the search had returned), or why it was not asked. */
+  heardCheck?: { outcome: 'fixed' | 'nothing-misheard' | 'unusable' | 'late' | 'failed' | 'stopped' | 'not-asked'; ms?: number; used?: boolean; why?: 'typed' | 'explicit' | 'earlier-turn' | 'follow-up' };
   /** v6.8.8.2 Gate F (F1, F6): the deep seat declined (a hand-up the decision refused, or a non-answer) and no lookup ran. */
   deepDeclined?: { why: 'hand-up-refused' | 'non-answer' };
   /** v6.8.8.2 Gate F (F1.5, F6): her reply was word for word her previous one. */

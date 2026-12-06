@@ -13,17 +13,52 @@
 // Per variant: cases right on both samples (of 61), decisions right (of 122), decisions answered `unknown`, the median and
 // p90 ms, the instructions' characters and fields, and the ids missed as two bitmasks (a passing receipt carries numbers
 // only: `aMissLo` bit i is r(i+1) for r01–r31, `aMissHi` bit i is r(i+32) for r32–r61; `missedIds` decodes them). About
-// 770 decisions (610 routing, 160 request: 20 cases × 4 wordings × 2), roughly 17 minutes, no spend.
+// Session 5A (Gate K): 472 decisions (244 routing: variants d and e only; 144 request: 24 cases × 3 wordings × 2; 84
+// heard-word: 14 sentences × 3 wordings × 2), roughly 10 minutes, no spend; 54 receipt numbers.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { bundleApp, senses, appleReady, median } from './pickup-lib.mjs';
 import { launcher } from './launcher-client.mjs';
 
-export const ROUTE1_VARIANTS = Object.freeze(['a', 'b', 'c', 'd', 'e']);
+/* v6.8.8.6 session 5A: only d (the live decision, the floor every wording is chosen against) and e (d without the lessons;
+   K5's turn 1 ran that way) are measured now. a, b and c chose G4's fix in v6.8.8.3 (d won); measuring them again cost
+   about 8 minutes of Ty's run, and their 30 numbers pushed the receipt past its 64-number limit (receipt.mjs MAX_METRICS),
+   which would have dropped the heard-word numbers. route1Variants still describes all five. */
+export const ROUTE1_MEASURED = Object.freeze(['d', 'e']);
+export const ROUTE1_VARIANTS = ROUTE1_MEASURED;
 export const ROUTE1_SAMPLES = 2;
 /** Seconds per on-device decision, from the check-up's median (1,377 ms) and the probe's own overhead. */
 export const SECONDS_PER_DECISION = 1.3;
-export const appCode = (root) => bundleApp(root, "export { ROUTER_SCHEMA, ROUTER_INSTRUCTIONS, REQUEST_FIELD, CONTINUES_TOPIC_FIELD, TURN_FACTS_INSTRUCTIONS, turnFactsSchema, decisionPrompt, REQUEST_WORDINGS, LIVE_REQUEST_WORDING } from './src/utils/tai/router/intents';", 'route1');
+export const appCode = (root) => bundleApp(root, "export { ROUTER_SCHEMA, ROUTER_INSTRUCTIONS, REQUEST_FIELD, CONTINUES_TOPIC_FIELD, TURN_FACTS_INSTRUCTIONS, turnFactsSchema, decisionPrompt, REQUEST_WORDINGS, LIVE_REQUEST_WORDING } from './src/utils/tai/router/intents'; export { HEARD_WORDINGS, LIVE_HEARD_WORDING, HEARD_WORD_SCHEMA, HEARD_WORD_MS, heardOutcomeOf } from './src/utils/tai/browser/heardWord';", 'route1');
+
+/* v6.8.8.6 session 5A (K4b): the heard-word check's own prompt, measured. The dataset's `heardSamples` (14 made-up spoken
+   sentences: 7 with one misheard word, 7 with none; h01 is the shape of Ty's bread question) are asked with the app's own
+   call (heardWord.ts: the sentence as the prompt, the wording as the instructions, HEARD_WORD_SCHEMA, temperature 0) under
+   every wording in HEARD_WORDINGS, interleaved, ROUTE1_SAMPLES times. Each answer goes through the host's own check
+   (heardOutcomeOf), as a turn's would. A case is right when every sample is right: the misheard word and a fitting word, or
+   (no misheard word) none. Per wording: the cases right, the first case's answers (fixed / nothing-misheard / unusable /
+   failed), the median ms and how many answers took longer than the app waits (HEARD_WORD_MS). Pure. */
+export function heardRight(c, r) {
+  if (!r.ok) return false;
+  if (c.heard == null) return r.outcome !== 'fixed';
+  return r.outcome === 'fixed' && String(r.heard).toLowerCase() === c.heard.toLowerCase() && (c.meant ?? []).includes(String(r.meant).toLowerCase());
+}
+export const heardPrefix = (w) => `heard${String(w).charAt(0).toUpperCase()}${String(w).slice(1)}`;
+export function route1HeardMetrics(rows, samples, prefix, boundMs) {
+  const missed = samples.filter((c) => { const mine = rows.filter((r) => r.id === c.id); return !mine.length || !mine.every((r) => heardRight(c, r)); });
+  let mask = 0; for (const c of missed) { const i = samples.indexOf(c); if (i >= 0 && i < 31) mask |= 1 << i; }
+  const first = samples[0] ? rows.filter((r) => r.id === samples[0].id) : [];
+  const ms = rows.filter((r) => r.ok).map((r) => r.ms), med = median(ms);
+  return { [`${prefix}Correct`]: samples.length - missed.length, [`${prefix}MissMask`]: mask >>> 0,
+    [`${prefix}FirstFixed`]: first.filter((r) => r.ok && r.outcome === 'fixed').length, [`${prefix}FirstNothing`]: first.filter((r) => r.ok && r.outcome === 'nothing-misheard').length,
+    [`${prefix}FirstUnusable`]: first.filter((r) => r.ok && r.outcome === 'unusable').length, [`${prefix}FirstFailed`]: first.filter((r) => !r.ok).length,
+    [`${prefix}MedianMs`]: Number.isFinite(med) ? Math.round(med) : -1, [`${prefix}OverBound`]: ms.filter((x) => x > boundMs).length };
+}
+/** The heard wording with the most cases right; a tie keeps the live one, then the earlier listed. Pure. */
+export function route1HeardWinner(metrics, wordings, live) {
+  const score = (w) => metrics[`${heardPrefix(w)}Correct`] ?? -1;
+  return [...wordings].sort((a, b) => score(b) - score(a) || (b === live) - (a === live) || wordings.indexOf(a) - wordings.indexOf(b))[0] ?? null;
+}
 
 /* v6.8.8.6 session 4B (Gate Q): the request field's wording is chosen by measurement. The dataset's `requestSamples` (20
    cases, at least half `none`) are asked with the app's own turn-facts call (TURN_FACTS_INSTRUCTIONS, turnFactsSchema,
@@ -123,14 +158,22 @@ export async function run(ctx) {
   const lessons = typeof rules?.body?.lessons?.text === 'string' && rules.body.lessons.text.trim() ? rules.body.lessons.text : null;
   const variants = route1Variants(m, lessons), samples = ctx.samples ?? ROUTE1_SAMPLES;
   const asks = ds.requestSamples ?? [], wordings = Object.keys(m.REQUEST_WORDINGS ?? {}), live = m.LIVE_REQUEST_WORDING;
+  const heardTotal = (ds.heardSamples ?? []).length * Object.keys(m.HEARD_WORDINGS ?? {}).length * samples;
   const total = cases.length * ROUTE1_VARIANTS.length * samples, reqTotal = asks.length * wordings.length * samples;
-  say(ctx, `route-1: ${total + reqTotal} on-device decisions (${cases.length} cases × ${ROUTE1_VARIANTS.length} variants × ${samples}, then ${asks.length} request cases × ${wordings.length} wordings × ${samples}), about ${Math.round((total + reqTotal) * SECONDS_PER_DECISION / 60)} minutes. No spend; nothing leaves the Mac.`);
+  say(ctx, `route-1: ${total + reqTotal + heardTotal} on-device decisions (${cases.length} cases × ${ROUTE1_VARIANTS.length} variants × ${samples}, then ${asks.length} request cases × ${wordings.length} wordings × ${samples}, then ${heardTotal} heard-word checks), about ${Math.round((total + reqTotal + heardTotal) * SECONDS_PER_DECISION / 60)} minutes. No spend; nothing leaves the Mac.`);
   const rows = [];
   // Interleaved: each case asks every variant in turn, so drift on the Mac falls on all five alike.
   for (let s = 0; s < samples; s++) for (const c of cases) for (const v of ROUTE1_VARIANTS) {
     ctx.event?.(`sample ${s + 1}: ${c.id} ${v}`);
     const r = await senses(ctx, 'appleModel', 'decide', { prompt: c.text, ...variants[v], temperature: 0 }, { deadlineMs: 15000 });
     rows.push({ variant: v, id: c.id, sample: s, ok: r.ok, intent: r.ok ? r.result?.values?.intent ?? null : null, ms: r.ok ? Number(r.result?.ms ?? r.totalMs) : NaN });
+  }
+  const heardAsks = ds.heardSamples ?? [], heardWordings = Object.keys(m.HEARD_WORDINGS ?? {}), heardLive = m.LIVE_HEARD_WORDING, heardRows = [];
+  for (let k = 0; k < samples; k++) for (const c of heardAsks) for (const w of heardWordings) {
+    ctx.event?.(`sample ${k + 1}: ${c.id} heard ${w}`);
+    const r = await senses(ctx, 'appleModel', 'decide', { prompt: c.text.slice(0, 600), instructions: m.HEARD_WORDINGS[w], schema: { name: m.HEARD_WORD_SCHEMA.name, fields: m.HEARD_WORD_SCHEMA.fields.map((f) => ({ ...f })) }, temperature: 0 }, { deadlineMs: 15000 });
+    const o = r.ok ? m.heardOutcomeOf(c.text, r.result?.values) : null;
+    heardRows.push({ wording: w, id: c.id, ok: r.ok, outcome: o?.outcome ?? null, heard: o?.fix?.heard ?? null, meant: o?.fix?.meant ?? null, ms: r.ok ? Number(r.result?.ms ?? r.totalMs) : NaN });
   }
   const reqRows = [];
   for (let k = 0; k < samples; k++) for (const c of asks) for (const w of wordings) {
@@ -148,6 +191,16 @@ export async function run(ctx) {
     say(ctx, win == null ? `  routing ${metrics.dCorrect}/${cases.length} is below ${ROUTE1_FLOOR}: no wording is chosen on this run.`
       : win === live ? `  winner: ${win}, the live wording. Change nothing.`
       : `  winner: ${win}. The one-line change: in src/utils/tai/router/intents.ts, LIVE_REQUEST_WORDING = '${win}'.`);
+  }
+  if (heardAsks.length) {
+    metrics.heardCases = heardAsks.length;
+    for (const w of heardWordings) Object.assign(metrics, route1HeardMetrics(heardRows.filter((x) => x.wording === w), heardAsks, heardPrefix(w), m.HEARD_WORD_MS));
+    for (const w of heardWordings) {
+      const p = heardPrefix(w);
+      say(ctx, `  heard wording ${w}${w === heardLive ? ' (live)' : ''}: ${metrics[`${p}Correct`]}/${heardAsks.length}, missed ${requestMissedIds(metrics[`${p}MissMask`], heardAsks).join(' ') || 'none'}; ${heardAsks[0].id} (the bread question): fixed ${metrics[`${p}FirstFixed`]}, nothing misheard ${metrics[`${p}FirstNothing`]}, unusable ${metrics[`${p}FirstUnusable`]}, failed ${metrics[`${p}FirstFailed`]}; median ${metrics[`${p}MedianMs`]} ms, ${metrics[`${p}OverBound`]} over ${m.HEARD_WORD_MS} ms`);
+    }
+    const hw = route1HeardWinner(metrics, heardWordings, heardLive);
+    say(ctx, hw === heardLive ? `  heard winner: ${hw}, the live wording. Change nothing.` : `  heard winner: ${hw}. The one-line change: in src/utils/tai/browser/heardWord.ts, LIVE_HEARD_WORDING = '${hw}'.`);
   }
   const failed = rows.filter((r) => !r.ok).length;
   return { status: failed > rows.length / 4 ? 'fail' : 'pass', code: failed > rows.length / 4 ? 'DECISIONS_FAILED' : 'MEASURED', metrics };

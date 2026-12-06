@@ -485,6 +485,9 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6886-s4b-stage-transcript.tsx', // v6.8.8.6 s4B small items: composerClearance and nearBottom cases; the real stage in a stubbed layout sets --taui-composer-clear on mount, on a ResizeObserver callback and on a window resize, and disconnects on unmount; the streamer follows a new line at the bottom, stays after he scrolls up, follows again back at the bottom and follows a growing last line; 78-ui-blocks.css reads the variable for the transcript and the live pop
   'tests/mounted-ui/v6886-s4b-transcript-fold.tsx', // v6.8.8.6 s4B small items: transcriptLines folds an interrupted or cancelled reply with nothing heard into the reply that follows (one TIA line, folded notes in order), keeps one with heard text, one at the end and one with his turn between; the stage shows one TIA row with a data-tai-folded pill ("N earlier start(s) dropped") that opens to the note
   'tests/mounted-ui/v6886-s4b-sleep-heavy-button.tsx', // v6.8.8.6 s4B small items: "Run the heavier step now" beside "Run sleep now", disabled like it; posts run-now {heavy:true}; the note gives time, private-cloud calls, changes (an id array or a count) and the heavier step's words from that pass by passId; a refused run says "Not run: <why>"; changesMade
+  /* v6.8.8.6 session 5A Gate K (the heard-word check says what it came to, an offer is about the turn it was made on, the first decision carries the lessons, his words after her reply ended) */
+  'tests/live-session/v6886-s5a-gate-k.ts', // v6.8.8.6 s5A Gate K4/K5: heardOutcomeOf, runHeardCheck (fixed/nothing/unusable/failed/late/stopped with ms on a stepped clock), HEARD_WORDINGS (h0 live, 4B's text), lookUp's route heardCheck {outcome, ms, used} (fix used, fix after the search unused, every other outcome, rejected = failed, never answering records nothing), noteHeardNotAsked (typed, explicit, earlier-turn, follow-up) through the real freshLookup, an accepted offer's lookup on a spoken turn runs the check on the offered subject, the real hybrid brain: "Go ahead" after her offer searches his flour sentence not the flowers sentence before it and the check runs on it, a short reply still reads history; readLearned/learnedRead/setLearnedForTests, the default router's first decision carries the lessons when the rules read lands inside RULES_READ_BOUND_MS and does not hold the turn past it or on a failing read, Apple's session opens with the learned habits (prepare reads once, bounded), appleLightOpened and the check-up's light instructions
+  'tests/live-session/v6886-s5a-gate-k-voice.ts', // v6.8.8.6 s5A Gate K3 (Swift sim, group K3): a playback turn followed by his voice after her end is one final of his words only (afterHerPlayback droppedWords/voicedAfterMs, 'playback-part' note, playbackTurnsKeptAfterHerEnd), no voice / a blip under 200 ms / room-level input / her own last words again are dropped as before (playbackTurnsSuppressed, voicedAfterMs on the note), a confirmed barge-in unchanged
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
@@ -695,6 +698,7 @@ export const REQUIRES_SWIFT_TESTS: readonly string[] = [
   'tests/live-session/tai-voice-bargein.ts',
   'tests/live-session/v6884-turn-native.ts',
   'tests/live-session/v6884-a6-native.ts',
+  'tests/live-session/v6886-s5a-gate-k-voice.ts',
 ];
 export const requiresSwift = (path: string) => REQUIRES_SWIFT_TESTS.includes(path.replace(/\\/g, '/'));
 

@@ -112,10 +112,27 @@ export interface RoutingRules {
 export const routingRules = () => getJson<RoutingRules>('rules');
 /** v6.8.6.4 Gate 4 (TAI11): the router's light read (no change log). */
 let lastLearned: { lessons: RoutingRules['lessons'] | null; fit: RoutingRules['fit'] | null; habits?: RoutingRules['habits'] | null } = { lessons: null, fit: null, habits: null };
-export const routingRulesForRouter = () => getJson<RoutingRules>('rules?changes=0').then(r => { lastLearned = { lessons: r?.lessons ?? null, fit: r?.fit ?? null, habits: r?.habits ?? null }; return r; });
+/* v6.8.8.6 session 5A (K5, Ty's tai-mxc402og-ylqwq6 r1): the first turn of a conversation ran its decision with 186
+   instruction characters where later turns had 375, and Apple's light session opened without its learned habits. Cause:
+   learnedNow() is a copy filled by the rules read, and nothing waited for the first read: the decision read the empty copy
+   while the read it started beside it was still in flight, and Apple's session opened (prepare) before any read. Now the
+   first read is awaited, bounded, before the first decision and before Apple's sessions open (readLearned). */
+let learnedReadOnce = false;
+export const routingRulesForRouter = () => getJson<RoutingRules>('rules?changes=0').then(r => { lastLearned = { lessons: r?.lessons ?? null, fit: r?.fit ?? null, habits: r?.habits ?? null }; learnedReadOnce = true; return r; });
 /** v6.8.8.2 D4/D7: what the sleep pass learned, as of the router's last rules read (recall reads the fit from it). */
 export const learnedNow = () => lastLearned;
-export function setLearnedForTests(v: typeof lastLearned): void { lastLearned = v; }
+/** K5: whether the learned copy has been read from the launcher at least once in this page. */
+export const learnedRead = () => learnedReadOnce;
+/** K5: the first read of what the sleep pass learned, awaited at most `boundMs`; at once when it was read before. Never
+ *  throws: a slow or failed read leaves the copy as it is. */
+export async function readLearned(boundMs: number, read: () => Promise<unknown> = routingRulesForRouter): Promise<boolean> {
+  if (learnedReadOnce) return true;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([read().catch(() => undefined), new Promise(r => { timer = setTimeout(r, boundMs); })]);
+  clearTimeout(timer);
+  return learnedReadOnce;
+}
+export function setLearnedForTests(v: typeof lastLearned, read = true): void { lastLearned = v; learnedReadOnce = read; }
 /** v6.8.6.3 Gate A (§3.5): the router's fast path keeps a copy of the routing rules; a change made here drops it at once. */
 const rulesListeners = new Set<() => void>();
 export const onRoutingRulesChanged = (f: () => void) => { rulesListeners.add(f); return () => { rulesListeners.delete(f); }; };

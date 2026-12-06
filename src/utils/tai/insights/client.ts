@@ -85,8 +85,14 @@ export const evalsList = () => get<EvalsList>('/tai/evals/list');
  *  uses the dataset's stand-in. */
 async function appleLightForEvals(): Promise<string | undefined> {
   try {
-    const [{ personaFor }, { BRAIN_MANIFESTS }, { appleLightInstructions }] = await Promise.all([import('../persona'), import('../brains/manifests'), import('../brains/appleBrain')]);
-    return appleLightInstructions(personaFor(BRAIN_MANIFESTS['apple-intelligence']).text);
+    const [{ personaFor }, { BRAIN_MANIFESTS }, { appleLightInstructions, appleLightOpened }, { learnedNow, readLearned }, { loadTaiBehavior }] = await Promise.all([import('../persona'), import('../brains/manifests'), import('../brains/appleBrain'), import('../telemetry/client'), import('../behaviorPrefs')]);
+    /* K5 (session 5A): the light instructions a session really opened with (its facts, note and learned habits); before
+       any session opened, the light persona with the behaviour text and the learned habits, as a session would open now.
+       Before, the persona alone: the check-up asked "Who are you?" under instructions no light turn runs under. */
+    const opened = appleLightOpened();
+    if (opened) return opened;
+    await readLearned(800);
+    return appleLightInstructions(personaFor(BRAIN_MANIFESTS['apple-intelligence'], loadTaiBehavior().text, undefined, undefined, learnedNow().habits?.apple || undefined).text);
   } catch { return undefined; }
 }
 /** v6.8.8.2 Gate A: the private cloud is checked in Qwen's (deep) seat, so it gets Qwen's real instructions for the owner's

@@ -10,7 +10,7 @@
 import { nativeInvoke, NativeCallError } from '../nativeClient';
 import { personaWrittenNamePattern } from '../personaRecord';
 import { continuesTopicOf, requestOf, TURN_FACTS_INSTRUCTIONS, turnFactsSchema, DEFAULT_FAST_SET, DESK_ROUTER_SCHEMA, decisionPrompt, deskLookOf, deskRouterInstructions, hubFieldsOf, hubRouterInstructions, hubRouterSchema, ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, validateTypedRoute, type DecisionExchange, type Intent, type TypedRoute } from './intents';
-import { queueDecisionRecord, routingRulesForRouter, onRoutingRulesChanged, learnedNow, type RoutingRules } from '../telemetry/client';
+import { queueDecisionRecord, routingRulesForRouter, onRoutingRulesChanged, learnedNow, learnedRead, type RoutingRules } from '../telemetry/client';
 import { modelConfigValues } from '../modelConfig';
 
 /** v6.8.6.3: how long the fast path may decide from its copy of the routing rules. */
@@ -212,6 +212,9 @@ export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?
     const bounded = Promise.race([refreshRules().then(() => cachedRules), new Promise<null>(res => { const t = setTimeout(() => res(null), RULES_READ_BOUND_MS) as unknown as { unref?: () => void }; t.unref?.(); })]);
     // v6.8.8.3 G4: the turn's facts (request, continues_topic) are asked beside the routing decision, not in it. A facts
     // call that fails leaves request none and continues_topic unasked (a follow-up then stays a new question).
+    // K5: the decision reads the learned lessons when it starts; before the first rules read of this page has finished
+    // that copy is empty (turn 1 decided with 186 instruction characters, not 375). The first read is awaited (bounded).
+    if (!learnedRead()) await bounded;
     const [d, r, f] = await Promise.allSettled([decide(text, context.signal, state.deskFact, state.hub, state.exchange ?? null), bounded, facts(text, context.signal, state.exchange ?? null)]);
     const factValues = f.status === 'fulfilled' ? f.value.values : null, factsMs = f.status === 'fulfilled' && Number.isFinite(f.value.ms) ? Math.round(Number(f.value.ms)) : undefined;
     const turnRequest = requestOf(factValues), turnContinues = state.exchange ? continuesTopicOf(factValues) : undefined;

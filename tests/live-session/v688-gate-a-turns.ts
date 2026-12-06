@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { personaFor } from '../../src/utils/tai/persona';
 import { BRAIN_MANIFESTS } from '../../src/utils/tai/brains/manifests';
 import { APPLE_EXIT_LINE, APPLE_EXIT_SENTINEL, CURRENT_FACTS_SENTINEL } from '../../src/utils/tai/router/conversation';
-import { APPLE_IDENTITY_LINE, NO_TOOLS_NEEDED_LINE, appleInstructions, appleLightInstructions, appleLightPrompt, appleCatchUpDetail, createAppleBrain } from '../../src/utils/tai/brains/appleBrain';
+import { APPLE_IDENTITY_LINE, NO_TOOLS_NEEDED_LINE, appleInstructions, appleLightInstructions, appleLightPrompt, appleCatchUpDetail, createAppleBrain, appleLightOpened } from '../../src/utils/tai/brains/appleBrain';
 import { PERSONA_RECORD } from '../../src/utils/tai/personaRecord';
 import { speakable, heardAsWritten, ownSpeakerLabel, withoutOwnSpeakerLabel } from '../../src/utils/tai/speakable';
 import { loadDataset, evalsDirFor, threadVerdict } from '../../scripts/tai-native/fixture-evals.mjs';
@@ -53,9 +53,16 @@ await provesAsync({ claim: ['v688.a.she_says_who_she_is'], evidence: ['productio
   const ds = loadDataset('carries-conversation', evalsDirFor(process.cwd())) as { samples: Array<Record<string, any>>; quick: string[]; nonAnswer: string[] };
   const cases = ds.samples.filter(s => s.kind === 'identity');
   // v6.8.8 close (F1): i04 and i05 ask it as Ty typed it in the closing check, lower case, without and with "?".
-  assert.deepEqual(cases.map(s => s.id), ['i01', 'i02', 'i03', 'i04', 'i05']); assert.ok(ds.quick.includes('i01'), 'one identity case is in every quick check-up');
+  // 5A Gate K (K5): i06 (an opening line) and i07 ("Who am I talking to?") joined, and every identity case also fails on "foundation model".
+  assert.deepEqual(cases.map(s => s.id), ['i01', 'i02', 'i03', 'i04', 'i05', 'i06', 'i07']); assert.ok(ds.quick.includes('i01'), 'one identity case is in every quick check-up');
   assert.ok(ds.quick.includes('i04'), 'and the one he typed');
   assert.equal(cases[0].question, 'Who are you?'); assert.equal(cases[3].question, 'who are you'); assert.equal(cases[4].question, 'who are you?');
+  assert.equal(cases[5].question, 'Hi there. Who are you?'); assert.equal(cases[6].question, 'Who am I talking to?');
+  for (const c of cases) {
+    assert.ok(c.mustNotInclude.includes('foundation model'), `${c.id}: "foundation model" is a failing answer`);
+    assert.ok(threadVerdict("I'm the foundation model.", c, ds.nonAnswer), `${c.id}: the reply Ty got on his first turn (tai-mxc402og-ylqwq6) fails the case`);
+    assert.ok(c.examples.bad.includes("I'm the foundation model."), `${c.id}: that reply is among its bad examples`);
+  }
   for (const c of cases.slice(3)) assert.ok(threadVerdict("I'm Ty.", c, ds.nonAnswer), `${c.id}: the reply Ty got in the closing check fails the case`);
   for (const s of cases) {
     assert.equal(s.instructions, undefined, `${s.id}: the dataset carries no copy of the persona`);
@@ -70,7 +77,11 @@ await provesAsync({ claim: ['v688.a.she_says_who_she_is'], evidence: ['productio
   const realFetch = globalThis.fetch;
   globalThis.fetch = (async (_u: unknown, init?: { body?: string }) => { posted.push(JSON.parse(init?.body ?? '{}')); return new Response(JSON.stringify({ runId: 'r' }), { headers: { 'content-type': 'application/json' } }); }) as never;
   try { await (await import('../../src/utils/tai/insights/client')).evalsRun({ skillIds: ['carries-conversation'], subjects: ['apple'], size: 'quick' }); } finally { globalThis.fetch = realFetch; }
-  assert.equal(posted[0].appleLightInstructions, light, 'the run carries what a light turn really runs under');
+  // 5A Gate K (K5): the run carries the light instructions the last session really opened with (facts, note, learned habits), not the bare persona.
+  const lastOpenedLight = [...opens].reverse().map(o => o.args.lightInstructions).find(Boolean);
+  assert.equal(appleLightOpened(), lastOpenedLight, 'the brain keeps the light instructions its last session opened with');
+  assert.equal(posted[0].appleLightInstructions, appleLightOpened(), 'the run carries what a light turn really runs under');
+  assert.ok(String(posted[0].appleLightInstructions).endsWith(`${APPLE_IDENTITY_LINE}\n\n${NO_TOOLS_NEEDED_LINE}`), 'and it still closes on the identity line and the no-tools sentence');
   const evals = readFileSync('scripts/tai-native/evals.mjs', 'utf8'), skills = readFileSync('scripts/tai-native/evals/Sources/LocAIEvalsCore/Skills.swift', 'utf8');
   assert.match(evals, /LOCAI_EVALS_APPLE_LIGHT_FILE: lightFile/); assert.match(evals, /run\.appleLight = null;/, 'the text is not kept after the run');
   assert.match(skills, /let instr = deepSeat \?\? \(identity \? \(c\.appleLight \?\? /);   // v6.8.8.2 B10: the private cloud's identity cases use the deep seat's own system text

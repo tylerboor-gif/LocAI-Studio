@@ -20,8 +20,8 @@ proves({ ...C, id: 'v6873.checkup.carries_conversation_dataset', sourceRef: 'dat
   // v6.8.8 Gate A (item 4): the dataset gained three identity cases (i01 to i03), which carry their own instructions and
   // prompt and no thread. The six multi-turn cases are held as before; v688-gate-a-turns.ts holds the identity ones.
   const all = conv.samples; conv.samples = all.filter(s => (s as { kind?: string }).kind !== 'identity');
-  // v6.8.8 close (F1): five identity cases (i04 and i05, "who are you" typed lower case, joined i01 to i03).
-  assert.equal(all.length - conv.samples.length, 5, 'five identity cases');
+  // v6.8.8 close (F1): five identity cases (i04 and i05, "who are you" typed lower case, joined i01 to i03); 5A Gate K (K5): i06 and i07 made seven.
+  assert.equal(all.length - conv.samples.length, 7, 'seven identity cases');
   assert.equal(conv.samples.length, 6, 'six multi-turn cases');
   const t01 = conv.samples[0];
   assert.equal(t01.id, 't01', 'Ty\'s transcript is case one');

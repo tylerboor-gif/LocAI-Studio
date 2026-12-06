@@ -56,6 +56,8 @@ import { effectiveRestrictions } from '../sourcePolicy';
 import { hubSense, type HubFact, type HubSense } from '../controls/seam';
 import { modelTurn } from '../hostText';
 
+/** K4c (session 5A): a turn of at least this many words says something of its own (completeRequest's own length rule). */
+export const OWN_SUBJECT_WORDS = 5;
 export type AnsweredBy = 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'none';
 export type RouteTier = 'rules' | 'apple-model' | 'keyword-fallback';
 export interface RouteDecision {
@@ -289,8 +291,16 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       // His reply to her offer, not a request by itself ("Sure.", "Yes, please"): the lookup asks the offered subject.
       const yesShaped = !!offerOpen && !completeRequest(text);
       /** What this turn is about, in his own words: the turn's words when they are a request, the offered subject when they
-       *  answer her offer, else his last request before (at most two turns back), else the turn's words. */
-      const askedSubject = (): string => (completeRequest(text) ? text : offerOpen ? offerOpen.subject
+       *  answer her offer, the turn's words when they say something of their own, else his last request before (at most two
+       *  turns back), else the turn's words.
+       *  v6.8.8.6 session 5A (K4c, Ty's tai-mxc402og-ylqwq6): after "…So which flowers should I buy?" he said "I'm looking
+       *  for baking flour, like F-L-O-U-R." She offered to search for baking flour; on "Go ahead" the lookup searched the
+       *  flowers sentence again. Cause: his statement is not a request by its form (completeRequest), so the subject of the
+       *  offer she made on it was taken from his last request in history. A turn that says something of its own (as many
+       *  words as completeRequest asks of a request) is now the subject of an offer made on it; the history is read only
+       *  for a short reply ("Sure.", "Do that"). The heard-word check runs on that offer's lookup (webLookup.ts). */
+      const ownSubject = text.trim().split(/\s+/).filter(Boolean).length >= OWN_SUBJECT_WORDS;
+      const askedSubject = (): string => (completeRequest(text) ? text : offerOpen ? offerOpen.subject : ownSubject ? text
         : [...(context.history ?? [])].reverse().filter(t => t.role === 'user' && t.id !== context.currentTurnId).slice(0, 2).map(t => deliveredText(t)).find(t => completeRequest(t)) ?? text).slice(0, 300);
       // v6.8.5.1: a turn carrying an owner-approved look goes to Qwen. Apple's model cannot see pixels (D25).
       // v6.8.5.1 (D1): finding files runs LocAI's Spotlight route, which only the Qwen conductor offers.

@@ -1,4 +1,4 @@
-import { learnedNow } from '../telemetry/client';
+import { learnedNow, readLearned } from '../telemetry/client';
 import { loadHandoverNote } from '../memory/handoverNote';
 import { withHandsTaskContext, handsTaskState } from '../hands/taskContext';
 import { markTurn, timedWait, noteTurnWait } from '../telemetry/turnTimings';
@@ -101,6 +101,11 @@ export const APPLE_IDENTITY_LINE = `Asked who or what you are, you say you are $
 export const appleInstructions = (personaText: string) => `${personaText}\n\n${APPLE_IDENTITY_LINE}`;
 /** The light profile's fixed instructions: the light persona, the identity line, the no-tools sentence. */
 export const appleLightInstructions = (lightPersonaText: string) => `${appleInstructions(lightPersonaText)}\n\n${NO_TOOLS_NEEDED_LINE}`;
+/** K5 (session 5A): the light instructions the last Apple session in this page opened with (persona with its capability
+ *  facts, the handover note and the learned habits), so the check-up's identity cases ask under what a light turn really
+ *  runs under. Null until a session opened with them. */
+let openedLight: string | null = null;
+export const appleLightOpened = () => openedLight;
 /* v6.8.8 P1b (item 1) — one Apple session per conversation, with profiles.
    Cause: this brain kept two native sessions per conversation, one with the tools and a tool-less light one, and each
    was caught up on the other's turns by re-sending them as text. On Ty's Mac (afm-3 on d41f15ae, TAI's real size) one
@@ -320,7 +325,8 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       // opened without it, so the first turn that brought the note found different instructions and closed and reopened
       // the session on the turn's own path (14.3 s on a light turn in Ty's desk session; 0 on turns with no note).
       let noteTimer: ReturnType<typeof setTimeout> | undefined;
-      const note = await Promise.race([(opts.loadNote ?? defaultNote)().catch(() => undefined), new Promise<undefined>(r => { noteTimer = setTimeout(() => r(undefined), 800); })]);
+      // K5: the learned habits are read first too (bounded, beside the note), so the session never opens without them.
+      const [note] = await Promise.all([Promise.race([(opts.loadNote ?? defaultNote)().catch(() => undefined), new Promise<undefined>(r => { noteTimer = setTimeout(() => r(undefined), 800); })]), readLearned(800)]);
       clearTimeout(noteTimer);
       await open(main, behaviorText, signal, false, note);
       // v6.8.7.4 Gate 1: the light session is opened now too, so a light turn finds it open and warm. If it cannot open,
@@ -603,6 +609,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     if (s.kind === 'tools') {
       // What LocAI Senses says it opened, never what was asked.
       s.profiles = askProfiles && result?.profiles === 'native'; s.lightInstructions = s.profiles ? lightInstructions : undefined; s.turnLine = s.profiles && result?.turnLine === true;
+      if (lightInstructions) openedLight = lightInstructions;
       profilesNotRun = s.profiles ? null : askProfiles ? profilesNotRunReason(result?.profiles) : profilesStopped;
     }
     // v6.8.7.4 Gate 1: every (re)open is prewarmed at once, never awaited by the turn that opened it.

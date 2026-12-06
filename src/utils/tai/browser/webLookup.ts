@@ -38,7 +38,7 @@ import { packContextExact } from '../context/appleCounts';
 import { withPriority } from '../../knowing/workPriority';
 import { webSourcesOf, siteName } from './webSources';
 import { noteTurnDoing } from '../floor/turnFloor';
-import { startHeardCheck, applyFix, type HeardFix } from './heardWord';
+import { runHeardCheck, applyFix, type HeardFix, type HeardCheck } from './heardWord';
 
 // v6.8.8.1 B1 (F5): the reply text no longer starts "Looking that up." The floor says that line when the answer is not
 // ready (floor/acknowledgment.ts, row 'looking-up', set by noteTurnDoing below), so the text saying it too was heard twice.
@@ -210,8 +210,17 @@ export async function webPagesOn(): Promise<boolean> {
   try { return (await nativeConsent()).capabilities.some(c => c.id === 'browser-read' && c.armed === true); } catch { return false; }
 }
 
+/** `heard`: the heard-word check started beside this lookup (a HeardCheck; a bare fix or null is accepted as answered).
+ *  `source`: where the query came from, for the route (session 5A, K4c: an offer's lookup is checked too). */
+export interface LookupOpts { quiet?: boolean; heard?: Promise<HeardCheck | HeardFix | null>; source?: 'turn' | 'offer' | 'earlier-turn' }
+const asHeardCheck = (v: HeardCheck | HeardFix | null): HeardCheck => (v && 'outcome' in v ? v : { fix: v, outcome: v ? 'fixed' : 'nothing-misheard', ms: 0 });
+type RoutePatch = Parameters<NonNullable<Turn['onRoute']>>[0];
+/** K4a (session 5A): the heard-word check's outcome on the route of every lookup, asked or not. */
+export function noteHeardNotAsked(context: Turn, why: 'typed' | 'explicit' | 'earlier-turn' | 'follow-up'): void {
+  context.onRoute?.({ heardCheck: { outcome: 'not-asked', why } } as RoutePatch);
+}
 /** Search, read the top pages and answer from them through `responder` (tools off). Never throws for a web failure. */
-export async function lookUp(responder: TaiResponder, question: string, query: string, context: Turn, opts: { quiet?: boolean; heard?: Promise<HeardFix | null> } = {}): Promise<LookupResult> {
+export async function lookUp(responder: TaiResponder, question: string, query: string, context: Turn, opts: LookupOpts = {}): Promise<LookupResult> {
   if (!(await webPagesOn())) return { answered: false, text: BROWSER_CONSENT_OFF, reason: 'Web pages are off (browser-read not armed): nothing was searched.', outcome: 'off' };
   const taskId = newBrowserTaskId();
   // v6.8.7.1.1 (house rule 3): Stop or Pause from MiniTAI or by voice ends this lookup. The search or page load in flight
@@ -226,14 +235,14 @@ export async function lookUp(responder: TaiResponder, question: string, query: s
 
 export const LOOKUP_STOPPED = 'Stopped. I didn’t read anything more.';
 /** `quiet`: the lookup runs as a job with no turn of its own, so a refused search is not an answer to anyone. */
-async function lookUpTask(responder: TaiResponder, question: string, query: string, context: Turn, opts: { quiet?: boolean; heard?: Promise<HeardFix | null> }, taskId: string, stopped: AbortSignal): Promise<LookupResult> {
+async function lookUpTask(responder: TaiResponder, question: string, query: string, context: Turn, opts: LookupOpts, taskId: string, stopped: AbortSignal): Promise<LookupResult> {
   const t0 = Date.now();
   // v6.8.8.2 F5: past LOOKUP_BRIDGE_MS with no words of hers yet, Apple writes one line saying what she is checking.
   const bridge = opts.quiet ? null : startLookupBridge(context, question);
   try { return await lookUpTaskInner(responder, question, query, bridge ? { ...context, onText: context.onText ? (d: string) => { if (d) bridge.settle(); context.onText?.(d); } : undefined } : context, opts, taskId, stopped, t0, () => bridge?.settle() ?? ''); }
   finally { bridge?.settle(); settleExecution(taskId, LOOKUP_STOPPED); }   // v6.8.8.6 V1: a halt or an error is not left working
 }
-async function lookUpTaskInner(responder: TaiResponder, asked: string, rawQuery: string, context: Turn, opts: { quiet?: boolean; heard?: Promise<HeardFix | null> }, taskId: string, stopped: AbortSignal, t0: number, bridgeSaid: () => string): Promise<LookupResult> {
+async function lookUpTaskInner(responder: TaiResponder, asked: string, rawQuery: string, context: Turn, opts: LookupOpts, taskId: string, stopped: AbortSignal, t0: number, bridgeSaid: () => string): Promise<LookupResult> {
   const halt = (stage: string): LookupResult => ({ answered: true, text: LOOKUP_STOPPED, reason: `Stop: the owner stopped the lookup during ${stage}; nothing more was searched, read or answered.`, outcome: 'stopped' });
   const ids = { ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}), ...(context.sessionId ? { sessionId: context.sessionId } : {}), ...(context.signal ? { signal: context.signal } : {}) };
   noteTurnDoing(context.currentTurnId, 'looking-up');   // v6.8.7.4 D1: a search is really starting
@@ -246,14 +255,18 @@ async function lookUpTaskInner(responder: TaiResponder, asked: string, rawQuery:
   let query = rawQuery, question = asked, search: Awaited<ReturnType<typeof searchFor>>;
   if (opts.heard) {
     const first = new AbortController(), never = new Promise<never>(() => undefined);
-    const raced = await Promise.race([searchFor(rawQuery, first.signal).then(r => ({ r, fix: null as HeardFix | null })), opts.heard.then(fix => (fix ? { r: null, fix } : never))]);
+    const checked = opts.heard.then(asHeardCheck, (): HeardCheck => ({ fix: null, outcome: 'failed', ms: 0 }));
+    let used = false;
+    const raced = await Promise.race([searchFor(rawQuery, first.signal).then(r => ({ r, fix: null as HeardFix | null })), checked.then(c => (c.fix ? { r: null, fix: c.fix } : never))]);
     if (raced.fix) {
-      first.abort();
+      first.abort(); used = true;
       query = applyFix(rawQuery, raced.fix); question = applyFix(asked, raced.fix);
-      context.onRoute?.({ lookup: { query, source: 'turn', followUp: false, heard: { heard: raced.fix.heard, meant: raced.fix.meant, asHeard: rawQuery } } } as Parameters<NonNullable<Turn['onRoute']>>[0]);
+      context.onRoute?.({ lookup: { query, source: opts.source ?? 'turn', followUp: false, heard: { heard: raced.fix.heard, meant: raced.fix.meant, asHeard: rawQuery } } } as RoutePatch);
       publishExecution({ taskId, step: 1, caption: `Searching for ${query}`, state: 'working', goal: `Look up: ${query}` });
       search = await searchFor(query);
     } else search = raced.r!;
+    // K4a: what the check came to and its ms, every time; `used` false with a fix: it came after the search had returned.
+    void checked.then(c => context.onRoute?.({ heardCheck: { outcome: c.outcome, ms: c.ms, used: used && !!c.fix } } as RoutePatch));
   } else search = await searchFor(rawQuery);
   if (stopped.aborted) return halt('the search');
   if (search.status === 'refused') {
@@ -349,6 +362,7 @@ export async function followUp(responder: TaiResponder, text: string, context: T
   const ranked = await rankWebPassages(text, docs, { signal: context.signal });
   if (ranked.mode === 'opening' || !ranked.passages.length) return null;   // nothing in those pages answers it: not a follow-up
   context.onRoute?.({ lookup: { query: freshQuery(text), source: 'turn', followUp: true } } as Parameters<NonNullable<Turn['onRoute']>>[0]);
+  noteHeardNotAsked(context, 'follow-up');   // K4a: no new search, so no check
   return answerFromDocs(responder, text, docs, context, { why: `A follow-up about the pages read ${Math.round((Date.now() - (sessionDocs.get(context.sessionId ?? 'default')?.at ?? Date.now())) / 1000)} s ago: re-ranked against the new question` });
 }
 
@@ -451,6 +465,7 @@ export function withWebLookup<T extends TaiResponder>(responder: T): T {
           'A web lookup you asked for, started as a job of its own (your setting): the answer is delivered when it is done.');
       }
       context.onRoute?.({ lookup: { query: explicit, source: 'turn', followUp: false } } as Parameters<NonNullable<Turn['onRoute']>>[0]);
+      noteHeardNotAsked(context, 'explicit');   // K4a: he named the query himself
       const r = await lookUp(responder, asked, explicit, context);
       if (!r.answered) return say(r.text, r.reason);
       return r.text;
@@ -487,9 +502,14 @@ export function withWebLookup<T extends TaiResponder>(responder: T): T {
         if (!q) { report?.('no-query'); return null; }
         context.onRoute?.({ lookup: { query: q, source: from, followUp: false } } as Parameters<NonNullable<Turn['onRoute']>>[0]);
         if (turnIsRestricted(context)) { pendingQueries.set(key, { query: q, at: Date.now() }); context.onText?.(askFirst(q)); report?.('asked-first'); return askFirst(q); }
-        // Gate W: on a spoken turn looked up by his own words, Apple checks once for a misheard word, beside the search.
-        const heard = from === 'turn' && !!context.origin && context.origin !== 'typed' ? startHeardCheck(question, context.signal) : undefined;
-        const r = await lookUp(responder, question, q, context, heard ? { heard } : {});
+        /* Gate W: on a spoken turn looked up by his own words, Apple checks once for a misheard word, beside the search.
+           Session 5A (K4c): an accepted offer's lookup is checked too (its subject is his spoken words from the turn she
+           offered on; it ran only for `turn` before). His earlier question asked again ('earlier-turn') is not.
+           K4a: a lookup the check is not asked on says why on the route. */
+        const spoken = !!context.origin && context.origin !== 'typed';
+        const heard = (from === 'turn' || from === 'offer') && spoken ? runHeardCheck(question, context.signal) : undefined;
+        if (!heard) noteHeardNotAsked(context, spoken ? 'earlier-turn' : 'typed');
+        const r = await lookUp(responder, question, q, context, heard ? { heard, source: from } : { source: from });
         report?.(r.outcome);
         return r.answered ? r.text : null;   // web pages off: the turn is answered as before
       },

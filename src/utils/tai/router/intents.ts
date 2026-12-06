@@ -47,19 +47,26 @@ export const REQUESTS = Object.freeze(['none', 'hold', 'deeper', 'qwen', 'waitin
 export type TurnRequest = typeof REQUESTS[number];
 const TIA = PERSONA_RECORD.spokenName;
 const REQUEST_REST = `deeper: he asks her to think harder about it. qwen: he asks for Qwen, the local model. waiting: he asks what is waiting for him (ideas, changes, finished work). save: he asks her to save this conversation, notes, a plan or a write-up.`;
+/* v6.8.8.6 session 5A (K1): Ty's route-1 on 7dc27984 (issue #101) measured w14e 14 of 20, s4 14, n1 17, n2 17, routing d
+   47 of 61; by the winner rule (a tie keeps the live one, then listed order) n1 won and is live. w14e, s4 and n2 lost and
+   are retired (their text is in GATE_Q of session 4B's report). (K2): every wording missed q07 ("Waiting for who?" after her
+   "I'm waiting.") and q09 ("I've been waiting for the bus for twenty minutes."); n1 also missed q13 ("Wait, let me
+   think."). Two candidates built on n1 change only how `hold` and `waiting` are described; none, resume, deeper, qwen and
+   save are n1's, word for word. route-1 measures them beside n1 on 24 cases; the winner goes live by the one-line change. */
+const n1None = `none: he asks a question, asks for something, tells her something or thanks her, and wants her reply; almost every message is none.`;
+const n1Resume = `resume: the whole message only asks her to go on with what she was saying or had offered to say.`;
+const restWith = (waiting: string) => `deeper: he asks her to think harder about it. qwen: he asks for Qwen, the local model. ${waiting} save: he asks her to save this conversation, notes, a plan or a write-up.`;
 export const REQUEST_WORDINGS = Object.freeze({
-  /** 14e4520b (live until session 4): answers ordinary asks; its known fault is reading "keep going" as a hold. */
-  w14e: `What Ty asks of ${TIA} besides an answer. hold: he asks her to wait or has not finished. ${REQUEST_REST} resume: he asks her to go on with what she was saying when she was cut off. none: anything else; almost always none.`,
-  /** Session 4 (3958837b): read ordinary asks as holds. */
-  s4: `What Ty asks of ${TIA} besides an answer. hold: he asks her to wait and not answer yet, because he is not done talking. Asking her to go on, carry on or say more is never a hold. ${REQUEST_REST} resume: he asks her to go on with what she was saying, after he cut her off or after she offered to say more. none: anything else; almost always none.`,
-  /** 4B candidate 1: none first and said in full; hold and resume only when that is all the message asks. */
-  n1: `What Ty asks of ${TIA} besides an answer. none: he asks a question, asks for something, tells her something or thanks her, and wants her reply; almost every message is none. hold: the whole message only asks her not to answer yet, because he will say more. resume: the whole message only asks her to go on with what she was saying or had offered to say. ${REQUEST_REST}`,
-  /** 4B candidate 2: 14e4520b's shape, with hold as asking her to wait before she answers and resume covering her offer. */
-  n2: `What Ty asks of ${TIA} besides an answer; almost always none. hold: he asks her to wait before she answers. resume: he asks her to continue what she was saying or had offered to say. ${REQUEST_REST} none: anything else, including any question, request, story or statement.`,
+  /** 4B candidate 1, measured 17 of 20 (Ty's route-1 on 7dc27984); live since session 5A. */
+  n1: `What Ty asks of ${TIA} besides an answer. ${n1None} hold: the whole message only asks her not to answer yet, because he will say more. ${n1Resume} ${REQUEST_REST}`,
+  /** 5A candidate a: hold is asking for a moment before she answers (to think or to say more); waiting is what she keeps for him, and anyone's own waiting is none. */
+  n1a: `What Ty asks of ${TIA} besides an answer. ${n1None} hold: the message asks her for a moment before she answers, because he wants to think or will say more, and asks nothing else. ${n1Resume} ${restWith('waiting: he asks to see or hear what she is keeping for him: ideas, changes and finished work. His own waiting, someone else\'s, or a question about something she said is none.')}`,
+  /** 5A candidate b: hold is not to answer yet while he thinks or is not done; waiting is her list of things kept for him. */
+  n1b: `What Ty asks of ${TIA} besides an answer. ${n1None} hold: he asks her not to answer yet, because he is thinking or is not done, and the message asks nothing else. ${n1Resume} ${restWith('waiting: he asks for her list of things kept for him (ideas, changes, finished work). A message about anyone waiting for something, him included, is none.')}`,
 } as const);
 export type RequestWording = keyof typeof REQUEST_WORDINGS;
 /** The wording in use. After Ty's route-1, the winner goes here (one line). */
-export const LIVE_REQUEST_WORDING: RequestWording = 'w14e';
+export const LIVE_REQUEST_WORDING: RequestWording = 'n1';
 export const REQUEST_FIELD = Object.freeze({ name: 'request', kind: 'enum', choices: [...REQUESTS], description: REQUEST_WORDINGS[LIVE_REQUEST_WORDING] } as const);
 /** The decision's `request` field: one of its choices, or none for anything else (an older decision has none). */
 export function requestOf(values: unknown): TurnRequest { const v = (values as Record<string, unknown> | null)?.request; return (REQUESTS as readonly unknown[]).includes(v) ? v as TurnRequest : 'none'; }
