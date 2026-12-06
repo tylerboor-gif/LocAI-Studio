@@ -141,3 +141,7 @@ Habits and failed practice steps in the heavy step (friction only) and the `refe
 | 5 | How long her "which one?" question stays open | 3 minutes, then it lapses and nothing changes |
 | 6 | The transcript follows the newest line only while you are at its bottom? | Yes; scrolling up stops it |
 | 7 | A dropped start is folded into the next reply, detail behind a pill? | Yes; a dropped start with no reply after it keeps its row |
+
+## The CI Mac's first run of the close
+
+Run 47673606129 on `d48efcd8`: 13 pass, 1 fail, 0 not run. The quick lane ran 248 files; 247 passed, no escalation. The one failure was `tests/mounted-ui/tai-companion.tsx` (`v681.tai.contained_no_authority`), which allows only named imports inside `components/tai`; the new `./stageLayout` was not on the list. It is now, with a check that `stageLayout.ts` imports React only. LocAI Voice, Senses, Browser and Shape built.

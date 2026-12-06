@@ -34,7 +34,7 @@ Each gate report lists its own, with the default the build took: [GATE_4B](docs/
 
 - v6.8.8.6 "Errand" started 12-05 from `main` at `fbb8d939`. Branch `claude/exciting-lovelace-bouhrn`. Plan: [PLAN](docs/build-contract/v6.8.8.6/PLAN.md); this session's kickoff: [SESSION_4B](docs/build-contract/v6.8.8.6/SESSION_4B.md).
 - Session 4B built Gates Q (request wording, measured), L (hold line), W (misheard word reaches the lookup), C4 (she asks which memory) and the small items. Gate by gate: [BUILD_STATE](BUILD_STATE.md).
-- CI result: pending (the builder fills it in).
+- CI: see [BUILD_STATE](BUILD_STATE.md), Session 4B close.
 
 ## Carried
 
