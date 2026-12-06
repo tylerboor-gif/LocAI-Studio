@@ -37,6 +37,10 @@ export const NOTICE_SCHEMA = Object.freeze({
     { name: 'kind', kind: 'enum', choices: [...KINDS], description: 'fact, preference, event (a commitment or date), or note.' },
     { name: 'category', kind: 'enum', choices: [...MODEL_CATEGORIES], description: 'What it is about. Use health, money or other-person when it concerns those.' },
     { name: 'subject', kind: 'string', description: 'Two or three words naming the subject, e.g. "Mac memory" or "favourite DAW".' },
+    /* v6.8.8.6 session 2B (Gate A2 item 5): a fact filed under "commitment" ("Ty is in a long-term commitment.") became a
+       to-do on Today. Whether something is owed is now the model's own typed answer, never a phrase list: only an owed
+       commitment becomes an open loop (standing/board.ts). */
+    { name: 'owed', kind: 'boolean', description: 'True only when Ty still has to do something because of this (an action he owes or said he will do). False for a fact about him, a state he is in, a relationship, a preference, or something already done.' },
   ],
 });
 export const EPISODE_INSTRUCTIONS = 'Summarize conversations faithfully and briefly. Keep what was asked, what was decided and anything left open. No commentary.';
@@ -155,7 +159,7 @@ export function judgeProposal(turn, values) {
      least two content words of its own; anything else is refused, with its reason, and nothing is stored. */
   if (!/^(?:ty|the (?:boss|owner))\b/i.test(text) || /^ty said\b/i.test(text) || /["“”]/.test(text)) return { refuse: 'not-distilled' };
   if (content(text).length < 2) return { refuse: 'fragment' };
-  return { keep: { text: text.replace(/^the (?:boss|owner)\b/i, 'Ty'), kind: KINDS.includes(v.kind) ? v.kind : 'fact', category, subject: clean(v.subject).slice(0, 60) || null, turnId: turn.id } };
+  return { keep: { text: text.replace(/^the (?:boss|owner)\b/i, 'Ty'), kind: KINDS.includes(v.kind) ? v.kind : 'fact', category, subject: clean(v.subject).slice(0, 60) || null, owed: v.owed === true, turnId: turn.id } };
 }
 
 const WHY = { 'about-you': 'a fact about you', preference: 'a preference of yours', project: 'something you are working on', decision: 'a decision you made', commitment: 'something you committed to', date: 'a date that matters to you' };
@@ -183,7 +187,7 @@ export async function noticeSession(session, { decide, store, now = () => Date.n
     const j = judgeProposal(turn, values);
     if (j.refuse) { report.refused.push({ turnId: turn.id, reason: j.refuse }); continue; }
     const at = new Date(now()).toISOString().slice(0, 10);
-    const r = store.put({ text: j.keep.text, kind: j.keep.kind, source: 'tai-noticed', category: j.keep.category, subject: j.keep.subject,
+    const r = store.put({ text: j.keep.text, kind: j.keep.kind, source: 'tai-noticed', category: j.keep.category, subject: j.keep.subject, owed: j.keep.owed === true,
       why: `You mentioned it in conversation on ${at}: ${WHY[j.keep.category]}.`, sourceRefs: [`turn:${turn.id}`, `session:${report.sessionId}`] }, { by: 'noticer', turnRef: turn.id });
     if (r.refused) report.refused.push({ turnId: turn.id, reason: r.refused });
     else if (r.duplicate) report.reinforced.push(r.memory.id);

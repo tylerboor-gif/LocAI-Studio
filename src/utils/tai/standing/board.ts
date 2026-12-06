@@ -16,7 +16,8 @@ export const MAX_SUGGESTIONS = 3;
 /** How long a closed loop whose source is gone stays on the list (it can never come back: its source is gone). */
 export const DONE_KEEP_MS = 7 * 86_400_000;
 
-export interface NoticedCommitment { id: string; text: string; createdAt: number }
+/** A memory filed under "commitment". `owed`: the noticer's typed answer (v6.8.8.6 2B); only `true` makes an open loop. */
+export interface NoticedCommitment { id: string; text: string; createdAt: number; owed?: boolean | null }
 /** A job's row as the store last kept it (the jobs a restart or another window knows of). */
 export type JobRow = Pick<Job, 'id' | 'state'> & { endedAt?: number | null };
 
@@ -51,9 +52,14 @@ export function updateLoops(prev: readonly OpenLoop[], now: number, src: { jobs:
       else if (j.hub) l.owner = 'tai';
     }
   }
+  /* v6.8.8.6 session 2B (Gate A2 item 5): only something owed is an open loop. Ty's Today listed "Ty is in a long-term
+     commitment." as his to do: a fact filed under the commitment category became a loop. The noticer now says, as a
+     typed field, whether an action is owed (owed: true). A fact stays a memory. A loop already made from one (owed not
+     true: false, or never judged by an older build) is closed as "not something to do", never silently deleted. */
   if (src.noticed) for (const n of src.noticed) {
-    const id = `noticed:${n.id}`;
-    if (!byId.has(id)) byId.set(id, { id, what: n.text.slice(0, 200), owner: 'ty', due: null, from: 'noticed', ref: n.id, state: 'open', createdAt: n.createdAt });
+    const id = `noticed:${n.id}`, l = byId.get(id);
+    if (n.owed === true) { if (!l) byId.set(id, { id, what: n.text.slice(0, 200), owner: 'ty', due: null, from: 'noticed', ref: n.id, state: 'open', createdAt: n.createdAt }); }
+    else if (l && l.state === 'open') closeWith(l, 'not-owed', now, 'tia');
   }
   // A job loop whose job this page's board does not hold: the store's row says how it ended. With no row at all, the
   // job is gone and nobody recorded how it ended: unknown. Only once the store was read.
@@ -91,6 +97,7 @@ const dayWord = (t: number) => new Date(t).toLocaleDateString('en-US', { weekday
 export function loopWhy(l: OpenLoop): string {
   const from = l.from === 'job' ? `You asked TIA for this in a conversation on ${dayWord(l.createdAt)}.`
     : l.from === 'unfinished-job' ? `A restart interrupted this job on or after ${dayWord(l.createdAt)}; it waits for you to run it again or close it.`
+    : l.from === 'noticed' && l.outcome === 'not-owed' ? `TIA once took this for something you said you would do (${dayWord(l.createdAt)}). It is a fact about you, kept as a memory, not something to do.`
     : l.from === 'noticed' ? `TIA noticed this as something you said you would do, on ${dayWord(l.createdAt)}. It stays until you close it.`
     : `It came from minutes TIA took on ${dayWord(l.createdAt)}.`;
   const who = l.owner === 'tai' ? ' TIA is doing it.' : ' It is on your side.';
@@ -103,15 +110,15 @@ export interface SinceItem { id: string; kind: 'new' | 'closed' | 'note'; text: 
 export function sinceLooked(loops: readonly OpenLoop[], board: readonly { id: string; at: number; text: string }[], since: number): SinceItem[] {
   const out: SinceItem[] = [];
   for (const l of loops) {
-    if (l.createdAt > since) out.push({ id: `new:${l.id}`, kind: 'new', text: l.what, at: l.createdAt });
-    if (l.state === 'closed' && (l.closedAt ?? 0) > since) out.push({ id: `closed:${l.id}`, kind: 'closed', text: l.what, at: l.closedAt ?? 0, outcome: l.outcome ?? 'unknown' });
+    if (l.createdAt > since && l.outcome !== 'not-owed') out.push({ id: `new:${l.id}`, kind: 'new', text: l.what, at: l.createdAt });
+    if (l.state === 'closed' && l.outcome !== 'not-owed' && (l.closedAt ?? 0) > since) out.push({ id: `closed:${l.id}`, kind: 'closed', text: l.what, at: l.closedAt ?? 0, outcome: l.outcome ?? 'unknown' });
   }
   for (const b of board) if (b.at > since) out.push({ id: `note:${b.id}`, kind: 'note', text: b.text, at: b.at });
   return out.sort((a, b) => b.at - a.at);
 }
 
 /** A closed loop's outcome as Ty reads it. */
-export const LOOP_OUTCOME_WORD: Readonly<Record<LoopOutcome, string>> = { done: 'Done', failed: 'Failed', cancelled: 'Cancelled', unknown: 'Ended, outcome not recorded' };
+export const LOOP_OUTCOME_WORD: Readonly<Record<LoopOutcome, string>> = { done: 'Done', failed: 'Failed', cancelled: 'Cancelled', unknown: 'Ended, outcome not recorded', 'not-owed': 'Not something to do' };
 
 export type SuggestionAction = { kind: 'quit-app'; app: string } | { kind: 'rerun-job'; jobId: string } | { kind: 'loop-done'; loopId: string };
 export interface Suggestion { id: string; kind: SuggestionAction['kind']; text: string; action: SuggestionAction }
@@ -119,8 +126,13 @@ export interface Suggestion { id: string; kind: SuggestionAction['kind']; text: 
 export const SUGGESTION_RULES = Object.freeze([
   { kind: 'quit-app', uses: 'Quitting an app (it still asks for a yes)', when: 'memory pressure is warning or critical and an app that is not part of LocAI uses 1.5 GB or more' },
   { kind: 'rerun-job', uses: 'Run it again (the jobs board)', when: 'a job Ty asked for was interrupted by a restart' },
-  { kind: 'loop-done', uses: 'Mark it done (the board)', when: 'one of Ty\'s open loops is three days old' },
 ] as const);
+/* v6.8.8.6 session 2B (Gate A2 item 7): the "Done with it?" offer for a loop three days old used to be a suggestion as
+   well, so the same loop showed twice on Today (Still open, and Suggestions as "Still on your list: … commitment.. Done
+   with it?", a doubled full stop). It rides on the loop's own row now (stillOnYourList, TaiToday LoopRow); suggest() no
+   longer offers it. The 'loop-done' action stays for a suggestion an older page already holds. */
+/** Is this open loop old enough for its row to ask "Done with it?" Pure. */
+export const stillOnYourList = (l: Pick<OpenLoop, 'state' | 'owner' | 'createdAt'>, now: number) => l.state === 'open' && l.owner === 'ty' && now - l.createdAt >= LOOP_OLD_MS;
 const offered = (kind: string, dismissals: Record<string, number[]>, now: number) => {
   const d = (dismissals[kind] ?? []).filter(t => now - t < DISMISS_WEEK_MS);
   return d.length < 2;
@@ -128,12 +140,10 @@ const offered = (kind: string, dismissals: Record<string, number[]>, now: number
 export function suggest(o: { now: number; mac: MacReading | null; jobs: readonly Job[]; loops: readonly OpenLoop[]; dismissals: Record<string, number[]> }): Suggestion[] {
   const out: Suggestion[] = [];
   const big = o.mac && o.mac.seeApps && (o.mac.memoryPressure === 'warning' || o.mac.memoryPressure === 'critical')
-    ? o.mac.topByMemory.find(a => !a.ours && !a.protected && a.name && (a.bytes ?? 0) >= 1.5 * 1024 ** 3) : undefined;
+    ? o.mac.topByMemory.find(a => !a.ours && !a.protected && !a.host && a.name && (a.bytes ?? 0) >= 1.5 * 1024 ** 3) : undefined;   // 2B: never the page's own browser
   if (big?.name && offered('quit-app', o.dismissals, o.now)) out.push({ id: `quit-app:${big.name}`, kind: 'quit-app', text: `Quit ${big.name} to free some memory? (${((big.bytes ?? 0) / 1024 ** 3).toFixed(1)} GB)`, action: { kind: 'quit-app', app: big.name } });
   const waiting = o.jobs.find(j => j.state === 'waiting-on-you' && j.origin === 'conversation' && !j.hub);
   if (waiting && offered('rerun-job', o.dismissals, o.now)) out.push({ id: `rerun-job:${waiting.id}`, kind: 'rerun-job', text: `Run “${waiting.title}” again? A restart interrupted it.`, action: { kind: 'rerun-job', jobId: waiting.id } });
-  const old = o.loops.find(l => l.state === 'open' && l.owner === 'ty' && o.now - l.createdAt >= LOOP_OLD_MS);
-  if (old && offered('loop-done', o.dismissals, o.now)) out.push({ id: `loop-done:${old.id}`, kind: 'loop-done', text: `Still on your list: ${old.what}. Done with it?`, action: { kind: 'loop-done', loopId: old.id } });
   return out.slice(0, MAX_SUGGESTIONS);
 }
 export function dismissSuggestion(dismissals: Record<string, number[]>, kind: string, now: number): Record<string, number[]> {

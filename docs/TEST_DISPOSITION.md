@@ -1497,3 +1497,14 @@ New:
 | `tests/mounted-ui/v6886-gate-r-rail-order.tsx` | Rewrite (rule 19), all eight cards | Was: history block after the cost line and before Brains. Now: start, [Brains], setup, Tools, [Wake], history (the last block of the settings rail, no Diagnostics pill in it); the usage rail is Shortcuts, Readiness, TIA native status, the Diagnostics slot, session usage. |
 | `tests/mounted-ui/v6883-corrective-g2b.tsx` (`v6883.g2b.rail_in_ty_order_and_usage_slot_ends_with_session_usage`) | Rewrite (rule 19) | Was: the history block between the start part and Brains. Now: last, after Wake phrases; the usage slot order gains the Diagnostics slot after the TIA native status. |
 | `tests/mounted-ui/v6883-gate-e.tsx` (`v6883.e4.passLine_and_proofLine_and_durations_in_words`) | Rewrite (rule 19) | A routing pin's evidence is `evidence.rates.light/deep {turns, rate}` (sleep.mjs:296), not `evidence.light.n`: was `Evidence: trouble on 33% of 6 light turns, 0% of 4 deep turns.` from `{ light: { n }, deep: { n } }`; now `... deep turns, over 7 days.` from the writer's shape. |
+
+### v6.8.8.6 session 2B, Gate A2
+
+| File | Disposition | What it proves / what changed |
+|---|---|---|
+| `tests/live-session/v6886-s2b-a2-loops-and-host.ts` | Keep (new), change-impact | A2 items 5–7: only a noticed commitment with `owed: true` makes an open loop; a loop already made from a fact closes as `not-owed` and is kept; Since last time leaves it out; suggest() never offers to quit the browser LocAI's page runs in (pageHostApps, macReading ?host); no `loop-done` suggestion, the row asks instead. |
+| `tests/mounted-ui/v6886-s2b-today-owed.tsx` | Keep (new), change-impact | Mounted Today: a not-owed loop is only in the closed-this-week pill; an old loop's "Done with it?" is on its own row and once; no ".." on the page. |
+| `scripts/tai-store/noticer-owed.test.mjs` | Keep (new), node:test | The noticer's typed `owed` field: schema, judgeProposal, stored through the real store; the `owed` column's migration (older rows read null), round-trip, sleep snapshot. |
+| `scripts/tai-standing/host-app-owed.test.mjs` | Keep (new), node:test | macSense marks the page's own browser `host` and protected (groupApps, cleanHostApps, readMacSense, macSenseText, GET /tai/standing/mac?host=); state.mjs keeps the `not-owed` outcome. |
+| `tests/live-session/v6874-gate6.ts` (`open_loops_and_suggestions`) | Rewrite (rule 19) | Was: noticed fixtures without `owed`, a commitment became a loop by category alone, suggestion kinds `['quit-app','rerun-job','loop-done']`. Now: fixtures are `owed: true`; kinds `['quit-app','rerun-job']`. |
+| `tests/mounted-ui/v6874-today.tsx` (`today_suggestions_accept_and_not_now`) | Rewrite (rule 19) | Was: 3 suggestions, the old loop's "Done with it?" a suggestion. Now: 2 suggestions, Not now leaves 1, and "Done with it?" is on the loop's row (Done there). |

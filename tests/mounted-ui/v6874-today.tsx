@@ -99,17 +99,16 @@ try {
     const m = await mount();
     try {
       const sug = () => qa(m.host, '[data-tai-suggestion]');
-      assert.equal(sug().length, 3, 'three, never more');
+      assert.equal(sug().length, 2, 'quit-app and rerun-job; the old loop is not offered twice (v6.8.8.6 2B A2 item 7: was three, with a loop-done suggestion)');
       assert.ok(sug().length <= 3);
       assert.match(text(sug()[0]!), /Quit Photoshopper/);
       patches.length = 0;
       await click(sug()[0]!.querySelector('[data-tai-suggestion-later]'));
-      assert.equal(sug().length, 2, 'Not now hides it');
+      assert.equal(sug().length, 1, 'Not now hides it');
       assert.ok((state.dismissals['quit-app'] ?? []).length === 1, 'and TAI remembers it');
-      const old = sug().find(s => /Call the dentist/.test(text(s)))!;
-      await click(old.querySelector('[data-tai-suggestion-accept]'));
-      assert.equal(sug().length, 1, 'accepting hides it');
-      assert.deepEqual([state.loops.find(l => l.id === 'noticed:old')!.state, state.loops.find(l => l.id === 'noticed:old')!.outcome], ['closed', 'done'], 'Done closed the loop');
+      assert.ok(!sug().some(x => /Call the dentist/.test(text(x))), 'the old loop is not a suggestion (v6.8.8.6 2B: Done rides on its own row)');
+      await click(qa(m.host, '[data-tai-loop]').find(r => r.getAttribute('data-tai-loop') === 'noticed:old')!.querySelector('[data-tai-loop-done]'));
+      assert.deepEqual([state.loops.find(l => l.id === 'noticed:old')!.state, state.loops.find(l => l.id === 'noticed:old')!.outcome], ['closed', 'done'], 'Done on the row closed the loop');
     } finally { await m.unmount(); }
   });
 

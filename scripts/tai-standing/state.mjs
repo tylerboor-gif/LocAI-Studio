@@ -22,7 +22,8 @@ export const MAIL_COUNT_LINE = /^(?:At least )?\d{1,4} new emails? since [\w :.,
 
 /** v6.8.8.6 session 2 (Gate A1): a closed loop carries how it ended. A loop stored before this build as "done" is closed with
  *  outcome unknown: nothing recorded whether its job had finished, failed or been cancelled. */
-export const LOOP_OUTCOMES = Object.freeze(['done', 'failed', 'cancelled', 'unknown']);
+// v6.8.8.6 2B (A2 item 5): 'not-owed': a loop that came from a fact, closed as "not something to do".
+export const LOOP_OUTCOMES = Object.freeze(['done', 'failed', 'cancelled', 'unknown', 'not-owed']);
 export function sanitizeLoop(l) {
   if (!l || typeof l !== 'object') return null;
   const id = str(l.id, 80), what = str(l.what, 200);

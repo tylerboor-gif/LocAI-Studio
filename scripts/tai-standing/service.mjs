@@ -73,7 +73,7 @@ export function createStandingService({ prefsDir, health = null, pocket = null, 
     if (power.source === 'battery' && (power.batteryPercent ?? 0) <= BATTERY_MIN_PERCENT) why.push(`the battery is at ${power.batteryPercent ?? '?'}%`);
     return { ok: why.length === 0, macIdleMs, pressure: level, power, ...(why.length ? { why: `Waiting: ${why.join('; ')}.` } : {}) };
   }
-  const sense = (seeApps = prefs.load().seeApps) => readMacSense({ seeApps, health, ownPids: ownPids(), ...(execFile ? { execFile } : {}), ...(statfs ? { statfs } : {}), platform, now });
+  const sense = (seeApps = prefs.load().seeApps, hostApps = []) => readMacSense({ seeApps, health, ownPids: ownPids(), hostApps, ...(execFile ? { execFile } : {}), ...(statfs ? { statfs } : {}), platform, now });
   const governor = createGovernor({
     now,
     readPressure: async () => (health?.sample ? (await health.sample())?.memoryPressure : 'unknown'),
@@ -91,7 +91,7 @@ export function createStandingService({ prefsDir, health = null, pocket = null, 
     const p = url.pathname.slice('/tai/standing/'.length);
     try {
       if (p === 'prefs') { json(200, mutating ? prefs.save(body) : prefs.load()); return true; }
-      if (p === 'mac' && !mutating) { const r = await sense(); json(200, { ...r, text: macSenseText(r) }); return true; }
+      if (p === 'mac' && !mutating) { const r = await sense(undefined, url.searchParams.getAll('host')); json(200, { ...r, text: macSenseText(r) }); return true; }   // 2B: the page's own browser
       if (p === 'governor' && !mutating) { await governor.refresh(url.searchParams.get('fresh') === '1'); json(200, governor.state()); return true; }
       if (p === 'governor/may-run' && mutating) { json(200, await governor.mayRunHeavyIdle(WORK_KINDS.includes(body.kind) ? body.kind : 'idle')); return true; }
       if (p === 'quit/ask' && mutating) {

@@ -18,14 +18,30 @@ export interface StandingPrefs { seeApps: boolean; speakUp: SpeakUp; quietHours?
 export const standingPrefsGet = () => call<StandingPrefs>('prefs');
 export const standingPrefsSave = (patch: Partial<StandingPrefs>) => call<StandingPrefs>('prefs', patch);
 
-export interface MacApp { name?: string; bytes?: number; percent?: number; processes: number; ours: boolean; protected: boolean }
+export interface MacApp { name?: string; bytes?: number; percent?: number; processes: number; ours: boolean; protected: boolean; /** v6.8.8.6 2B: LocAI's page runs in it */ host?: boolean }
 export interface MacReading {
   at: number; ms: number; seeApps: boolean; memoryPressure: string; thermalState: string; lowPowerMode: boolean | null;
   totalMemBytes: number | null; availableMemBytes: number | null; swapUsedBytes: number | null; swapTotalBytes: number | null; freeDiskBytes: number | null;
   power: { source: 'ac' | 'battery' | 'unknown'; batteryPercent: number | null; charging: boolean | null };
   appsCounted: number; topByMemory: MacApp[]; topByCpu: MacApp[]; appsHidden?: string; text?: string;
 }
-export const macReading = (signal?: AbortSignal) => call<MacReading>('mac', undefined, signal);
+export const macReading = (signal?: AbortSignal, hostApps: readonly string[] = pageHostApps()) =>
+  call<MacReading>(`mac${hostApps.length ? `?${hostApps.map(h => `host=${encodeURIComponent(h)}`).join('&')}` : ''}`, undefined, signal);
+const CHROMIUM_FAMILY = ['Google Chrome', 'Chromium', 'Arc', 'Brave Browser', 'Microsoft Edge', 'Opera', 'Vivaldi', 'Google Chrome Canary'] as const;
+/** v6.8.8.6 2B (Gate A2 item 6): the Mac app LocAI's own page runs in, by its app name in macSense's reading, so it is
+ *  never offered for quitting. From the browser's own brand list (userAgentData), else its user agent. A Chromium browser
+ *  that does not name itself (Arc reports only "Chromium") protects the whole family: never offer to quit the page's host.
+ *  Unknown: none. Pure. */
+export function pageHostApps(nav: { userAgent?: string; userAgentData?: { brands?: ReadonlyArray<{ brand: string }> } } | undefined = typeof navigator === 'undefined' ? undefined : navigator as never): string[] {
+  if (!nav) return [];
+  const brands = (nav.userAgentData?.brands ?? []).map(b => b.brand), ua = nav.userAgent ?? '';
+  const named = [brands.includes('Google Chrome') && 'Google Chrome', brands.includes('Microsoft Edge') && 'Microsoft Edge', brands.includes('Brave') && 'Brave Browser', brands.includes('Opera') && 'Opera', brands.includes('Vivaldi') && 'Vivaldi'].filter((x): x is string => !!x);
+  if (named.length) return named;
+  if (brands.includes('Chromium') || /\bChrome\/|\bChromium\//.test(ua)) return [...CHROMIUM_FAMILY];
+  if (/\bFirefox\//.test(ua)) return ['Firefox'];
+  if (/\bSafari\//.test(ua) && /\bVersion\//.test(ua)) return ['Safari', 'Safari Technology Preview'];
+  return [];
+}
 
 export interface GovernorState { level: 'normal' | 'warning' | 'critical' | 'unknown'; since: number; readAt: number | null; acts: Record<string, number> }
 export const governorState = (fresh = false) => call<GovernorState>(`governor${fresh ? '?fresh=1' : ''}`);
@@ -49,7 +65,7 @@ export const quitDecline = (approvalId: string) => call<{ ok: boolean }>('quit/d
 
 /* ── Gate 6: the standing state (kept on this Mac by the launcher), the board, and the launcher's half of "idle" ── */
 /** v6.8.8.6 session 2 (Gate A1): a closed loop carries how it ended; `unknown` when the job is gone and nobody recorded it. */
-export type LoopOutcome = 'done' | 'failed' | 'cancelled' | 'unknown';
+export type LoopOutcome = 'done' | 'failed' | 'cancelled' | 'unknown' | /** v6.8.8.6 2B: it came from a fact, not something owed */ 'not-owed';
 export interface OpenLoop { id: string; what: string; owner: 'tai' | 'ty'; due: number | null; from: 'job' | 'noticed' | 'minutes' | 'unfinished-job'; ref: string | null; state: 'open' | 'closed'; outcome?: LoopOutcome; createdAt: number; closedAt?: number; closedBy?: 'ty' | 'tia' }
 export interface BoardNote { id: string; at: number; kind: 'since' | 'spoke' | 'notice' | 'governor' | 'mail' | 'suggestion'; text: string; why?: string }
 export interface StandingState { counts?: Record<string, number>; heartbeat: { lastBeatAt: number | null; lastReason: 'start-up' | 'wake' | 'timer' | null; beats: number; gapMs?: number | null }; mailMarker: string | null; mailMarkers?: Record<string, string>; loops: OpenLoop[]; dismissals: Record<string, number[]>; board: BoardNote[]; todaySeenAt?: number | null }

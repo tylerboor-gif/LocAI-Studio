@@ -129,6 +129,9 @@ export const MIGRATIONS = [
       refused TEXT NOT NULL DEFAULT '{}', dropped TEXT NOT NULL DEFAULT '{}', skipped TEXT, episode TEXT);
     CREATE INDEX IF NOT EXISTS notice_sessions_at ON notice_sessions(at);`);
   },
+  // v6.8.8.6 session 2B (Gate A2 item 5): whether a memory says Ty still owes an action (the noticer's typed `owed`):
+  // 1 owed, 0 not, NULL not judged (every memory before this build). Only an owed commitment becomes an open loop.
+  (db) => { addColumns(db, 'memories', [['owed', 'INTEGER']]); },
 ];
 
 /* ── v6.8.7.5 Gate A (item 5): the rewrite of what the system itself wrote about Ty, to "Ty" ─────────────────────────
@@ -290,7 +293,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
   const setSetting = (k, v) => db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, JSON.stringify(v));
   const row = (r) => r && ({ id: r.id, text: r.text, kind: r.kind, source: r.source, createdAt: r.created_at, updatedAt: r.updated_at, sourceRefs: JSON.parse(r.source_refs), ...(r.deleted_at ? { deletedAt: r.deleted_at } : {}),
     tier: r.tier ?? 'known', reinforcedCount: r.reinforced_count ?? 0, lastUsedAt: r.last_used_at ?? null, expiresAt: r.expires_at ?? null, ...(r.superseded_by ? { supersededBy: r.superseded_by } : {}),
-    category: r.category ?? null, subject: r.subject ?? null, why: r.why ?? null, confirmedAt: r.confirmed_at ?? null });
+    category: r.category ?? null, subject: r.subject ?? null, why: r.why ?? null, confirmedAt: r.confirmed_at ?? null, owed: r.owed == null ? null : r.owed === 1 });
   const journal = (op, data) => store.jsonl({ at: now(), op, ...data });
   const backend = () => setting('backend', embedder ? 'apple-nl' : 'keyword');
   const currentModel = () => setting('model', null);
@@ -351,7 +354,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     if (!source) throw invalid(`source must be one of ${MEMORY_SOURCES.join(', ')}.`);
     const refs = Array.isArray(m?.sourceRefs) ? m.sourceRefs.filter(r => typeof r === 'string' && r.length <= 200).slice(0, 20) : [];
     const short = (x, n) => typeof x === 'string' && x.trim() ? x.replace(/\s+/g, ' ').trim().slice(0, n) : null;
-    return { text, kind, source, refs, category: short(m?.category, 40), subject: short(m?.subject, 80), why: short(m?.why, 200) };
+    return { text, kind, source, refs, category: short(m?.category, 40), subject: short(m?.subject, 80), why: short(m?.why, 200), owed: typeof m?.owed === 'boolean' ? (m.owed ? 1 : 0) : null };
   }
   /** The tier a new memory lands in: who wrote it decides, never the caller's say-so alone. */
   function tierFor(v, by) {
@@ -398,8 +401,8 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     }
     const id = typeof m?.id === 'string' && /^[\w-]{6,64}$/.test(m.id) && m.id !== HANDOVER_ID ? m.id : `mem-${randomBytes(8).toString('hex')}`, t = now();
     const createdAt = v.kind === 'episode' && Number.isFinite(m?.createdAt) && m.createdAt > 0 && m.createdAt <= t ? Math.floor(m.createdAt) : t;
-    db.prepare('INSERT INTO memories (id, text, kind, source, created_at, updated_at, source_refs, import_key, tier, expires_at, category, subject, why) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(id, v.text, v.kind, v.source, createdAt, t, JSON.stringify(v.refs), importKey, tier, tier === 'noticed' ? t + NOTICED_TTL_MS : null, v.category, v.subject, v.why);
+    db.prepare('INSERT INTO memories (id, text, kind, source, created_at, updated_at, source_refs, import_key, tier, expires_at, category, subject, why, owed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(id, v.text, v.kind, v.source, createdAt, t, JSON.stringify(v.refs), importKey, tier, tier === 'noticed' ? t + NOTICED_TTL_MS : null, v.category, v.subject, v.why, v.owed);
     if (v.source === 'tai-learned' || v.source === 'tai-verified' || v.source === 'tai-noticed') logLearned(tier === 'noticed' ? 'noticed' : 'learned', id, null, v.text, by, turnRef);
     for (const old of pendingSupersede.splice(0)) supersede(old, id, by, turnRef, v.text);
     if (v.kind === 'episode') trimEpisodes();
@@ -446,7 +449,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
      The sleep pass merges, supersedes, re-grounds and demotes on its own (Ty: "let her rip"), so every change keeps the
      whole row it changed. `restore` puts that row back exactly. Each change and each undo is in the "TIA learned" log
      with its reason. The snapshot holds the memory's text and lives only on this Mac (the sleep pass's change log). */
-  const COLUMNS = ['text', 'kind', 'source', 'created_at', 'updated_at', 'deleted_at', 'source_refs', 'import_key', 'tier', 'reinforced_count', 'last_used_at', 'expires_at', 'superseded_by', 'category', 'subject', 'why', 'confirmed_at'];
+  const COLUMNS = ['text', 'kind', 'source', 'created_at', 'updated_at', 'deleted_at', 'source_refs', 'import_key', 'tier', 'reinforced_count', 'last_used_at', 'expires_at', 'superseded_by', 'category', 'subject', 'why', 'confirmed_at', 'owed'];
   const rawRow = (id) => db.prepare('SELECT * FROM memories WHERE id = ?').get(String(id)) ?? null;
   const snapshotOf = (r) => ({ id: r.id, ...Object.fromEntries(COLUMNS.map(c => [c, r[c] ?? null])) });
   /** Retire one memory for a reason (a duplicate, outdated, not in Ty's words, a scripted run, LocAI's own text). Its row

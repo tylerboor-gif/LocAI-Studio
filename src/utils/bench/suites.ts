@@ -457,6 +457,9 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6886-s2b-delivery-pitch.ts', // v6.8.8.6 2B H2 (1c): TaiDelivery changePitch for a lesson change without sources never throws
   'tests/live-session/v6886-s2b-nodes-colour.ts', // v6.8.8.6 2B H2 (2, 3): Mini's nodes solid and the stage's hollow (78-ui-blocks.css), OPEN_COLOR.changes #ff4fa3, no cyan left in src
   'tests/mounted-ui/v6886-s2b-rail-diagnostics.tsx', // v6.8.8.6 2B H2 (4) mounted: the Diagnostics pill in the usage rail's slot, beside the history link in the stacked view
+  /* v6.8.8.6 session 2B Gate A2 (open loops need owed, host app owed) */
+  'tests/live-session/v6886-s2b-a2-loops-and-host.ts', // v6.8.8.6 2B A2: open loops and the host app by owed
+  'tests/mounted-ui/v6886-s2b-today-owed.tsx', // v6.8.8.6 2B A2 mounted: Today with owed loops
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

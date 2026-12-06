@@ -139,7 +139,7 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
       },
       jobs: () => taiJobs.jobs(),
       jobHistory: () => jobsList({ limit: 200 }),
-      noticed: async () => (await memoryList({ limit: 200 })).filter(m => m.category === 'commitment' && !m.deletedAt).map(m => ({ id: m.id, text: m.text, createdAt: Date.parse(String(m.createdAt)) || now })),
+      noticed: async () => (await memoryList({ limit: 200 })).filter(m => m.category === 'commitment' && !m.deletedAt).map(m => ({ id: m.id, text: m.text, createdAt: Date.parse(String(m.createdAt)) || now, owed: m.owed ?? null })),   // 2B: owed decides
     }, {
       patch: p => standingStatePatch(p),
       note: n => boardNote(n),

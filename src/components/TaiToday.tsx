@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { Badge, Button, ButtonRow, DetailPill, PageColumns, Surface, SurfaceHead } from './ui';
 import { TaiJobs } from './TaiJobs';
 import { standingCount, standingStateGet, standingStatePatch, type BoardNote, type LoopOutcome, type OpenLoop } from '../utils/tai/standing/client';
-import { closeLoop, LOOP_OUTCOME_WORD, loopWhy, MAX_SUGGESTIONS, SUGGESTION_RULES, sinceLooked, type Suggestion } from '../utils/tai/standing/board';
+import { closeLoop, LOOP_OUTCOME_WORD, loopWhy, MAX_SUGGESTIONS, stillOnYourList, SUGGESTION_RULES, sinceLooked, type Suggestion } from '../utils/tai/standing/board';
 import { acceptSuggestion, dismissSuggestionKind, lastBeat, subscribeBeat } from '../utils/tai/standing/live';
 import type { BriefSection, MorningBrief } from '../utils/tai/triggers/brief';
 import { evidenceLabel, openProposals, proposalWhy, type Finding, type FindingAction } from '../utils/tai/analyst/finding';
@@ -19,7 +19,7 @@ const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric
 export const LOOP_OWNER_WORD: Readonly<Record<OpenLoop['owner'], string>> = { tai: 'TIA is doing this', ty: 'Yours' };
 export const LOOP_SOURCE_WORD: Readonly<Record<OpenLoop['from'], string>> = { job: 'from a conversation', noticed: 'noticed in what you said', minutes: 'from minutes TIA took', 'unfinished-job': 'interrupted by a restart' };
 /** v6.8.8.6 session 2 (Gate A8): a closed loop's outcome badge. Coloured only for news: failed red, unknown amber. */
-export const LOOP_OUTCOME_TONE: Readonly<Record<LoopOutcome, 'neutral' | 'bad' | 'warn'>> = { done: 'neutral', cancelled: 'neutral', failed: 'bad', unknown: 'warn' };
+export const LOOP_OUTCOME_TONE: Readonly<Record<LoopOutcome, 'neutral' | 'bad' | 'warn'>> = { done: 'neutral', cancelled: 'neutral', failed: 'bad', unknown: 'warn', 'not-owed': 'neutral' };
 /** How many closed loops Still open shows under the open ones (the rest open in a popover). */
 export const CLOSED_SHOWN = 3;
 const CLOSED_DAYS_MS = 7 * 86_400_000;
@@ -46,6 +46,9 @@ export function TaiToday({ buildBrief }: { buildBrief?: () => Promise<MorningBri
   const now = Date.now();
   const open = loops.filter(l => l.state === 'open');
   const closed = loops.filter(l => l.state === 'closed' && now - (l.closedAt ?? 0) < CLOSED_DAYS_MS).sort((a, b) => (b.closedAt ?? 0) - (a.closedAt ?? 0));
+  // 2B (A2 item 5): a loop closed as "not something to do" (it came from a fact) is kept, but only in the closed-this-week
+  // pill: it is not a row of Still open and not a line in Since last time.
+  const closedRows = closed.filter(l => l.outcome !== 'not-owed').slice(0, CLOSED_SHOWN);
   const since = seenAt ?? new Date(new Date(now).setHours(0, 0, 0, 0)).getTime();
   const changes = seenAt === undefined ? [] : sinceLooked(loops, notes, since);
   const make = async () => {
@@ -80,10 +83,10 @@ export function TaiToday({ buildBrief }: { buildBrief?: () => Promise<MorningBri
     <Surface aria-labelledby="tai-today-open-h" data-tai-today-open>
       <SurfaceHead id="tai-today-open-h" title="Still open" help="What TIA is doing for you, and what’s on your side. Closed ones show how they ended." />
       {!open.length && <p className="ui-list-meta" data-tai-today-open-empty>Nothing open.</p>}
-      {(open.length > 0 || closed.length > 0) && <ul className="ui-list" data-tai-today-loops>
-        {[...open, ...closed.slice(0, CLOSED_SHOWN)].map(l => <LoopRow key={l.id} l={l} onDone={done} />)}
+      {(open.length > 0 || closedRows.length > 0) && <ul className="ui-list" data-tai-today-loops>
+        {[...open, ...closedRows].map(l => <LoopRow key={l.id} l={l} onDone={done} />)}
       </ul>}
-      {closed.length > CLOSED_SHOWN && <DetailPill title={`All closed this week (${closed.length})`} data-tai-today-closed-all>
+      {closed.length > closedRows.length && <DetailPill title={`All closed this week (${closed.length})`} data-tai-today-closed-all>
         <ul className="ui-list">{closed.map(l => <LoopRow key={l.id} l={l} onDone={done} />)}</ul>
       </DetailPill>}
     </Surface>
@@ -123,10 +126,11 @@ export function TaiToday({ buildBrief }: { buildBrief?: () => Promise<MorningBri
 
 /** One loop on Still open: what, whose, where from; its outcome once closed; why it is here, on demand. */
 function LoopRow({ l, onDone }: { l: OpenLoop; onDone: (id: string) => void }) {
+  const ask = stillOnYourList(l, Date.now());   // 2B (A2 item 7): the "Done with it?" offer is on its own row, not a suggestion
   return <li className="ui-list-row" data-tai-loop={l.id} data-state={l.state}>
     <div>
       <div className="ui-list-title">{l.what}</div>
-      <div className="ui-list-meta">{LOOP_OWNER_WORD[l.owner]} · {LOOP_SOURCE_WORD[l.from]}</div>
+      <div className="ui-list-meta">{LOOP_OWNER_WORD[l.owner]} · {LOOP_SOURCE_WORD[l.from]}{ask && <span data-tai-loop-ask> · Still on your list after three days. Done with it?</span>}</div>
       <DetailPill title="Why it’s here" data-tai-loop-why><p className="ui-list-meta">{loopWhy(l)}</p></DetailPill>
     </div>
     {l.state === 'open'
