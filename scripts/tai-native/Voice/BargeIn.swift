@@ -771,6 +771,13 @@ final class VoiceTurnEngine {
     /// still repeats at the start of its results. They are not part of the new turn; only what follows them is.
     private var carriedPrefix: [String] = []
     /// `text` without its first `n` words (as `words` counts them; punctuation-only tokens are skipped).
+    /// R3b: the first n words of a turn, as heard (the counterpart of withoutLeadingWords).
+    private func leadingWords(_ text: String, _ n: Int) -> String {
+        let tokens = text.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        var left = n, i = 0
+        while i < tokens.count, left > 0 { left -= words(tokens[i]).count; i += 1 }
+        return tokens[..<i].joined(separator: " ")
+    }
     private func withoutLeadingWords(_ text: String, _ n: Int) -> String {
         let tokens = text.split(whereSeparator: { $0.isWhitespace }).map(String.init)
         var left = n, i = 0
@@ -1086,12 +1093,17 @@ final class VoiceTurnEngine {
 
     /// K3: the words of a playback turn heard after her playback ended, when live voice at his level lasted the energy hold
     /// time after it and those words are not hers again. Nil: the whole turn is treated as before (dropped).
-    private func hisPartAfterPlayback(_ text: String) -> String? {
+    /// v6.8.8.6 session 5B R3b: the part heard while she played is dropped only when it is her words (`looksLikeEcho`
+    /// against what she was saying); otherwise it is his and stays at the front of his turn (tai-mxc89mt4 apple-u2: his
+    /// "How" over her last half second was dropped and "many legs does a spider have?" was all that was left).
+    private func hisPartAfterPlayback(_ text: String) -> (text: String, droppedWords: Int)? {
         guard !turnYielded, turnVoicedAfterPlaybackMs >= tuning.energyHoldMs else { return nil }
         let rest = withoutLeadingWords(text, turnPlaybackWordCount).trimmingCharacters(in: .whitespaces)
         guard !words(rest).isEmpty else { return nil }
         if !isStopCommand(rest) && looksLikeEcho(rest, spoken: turnPlaybackText) { return nil }
-        return rest
+        let lead = leadingWords(text, turnPlaybackWordCount)
+        let leadIsHers = !words(lead).isEmpty && !isStopCommand(lead) && looksLikeEcho(lead, spoken: turnPlaybackText)
+        return leadIsHers ? (rest, turnPlaybackWordCount) : (text, 0)
     }
 
     func closeTurn() {
@@ -1108,11 +1120,13 @@ final class VoiceTurnEngine {
                 confirmBargeIn(cause: "speech", at: now())   // energy already qualified when the yield began
             }
             if !turnBargeConfirmed, let his = hisPartAfterPlayback(text) {
-                // K3: the part heard while she played is dropped (never shown, never answered); his words after it are his turn.
+                // K3: the part heard while she played is dropped when it is hers (never shown, never answered); his words are his turn.
                 bump("playbackTurnsKeptAfterHerEnd")
-                afterPlayback = ["droppedWords": turnPlaybackWordCount, "voicedAfterMs": Int(turnVoicedAfterPlaybackMs)]
-                note("suppressed", ["turnId": turnId, "reason": "playback-part", "chars": text.count - his.count, "voicedAfterMs": Int(turnVoicedAfterPlaybackMs)])
-                text = his
+                afterPlayback = ["droppedWords": his.droppedWords, "voicedAfterMs": Int(turnVoicedAfterPlaybackMs)]
+                if his.droppedWords > 0 {
+                    note("suppressed", ["turnId": turnId, "reason": "playback-part", "chars": text.count - his.text.count, "voicedAfterMs": Int(turnVoicedAfterPlaybackMs)])
+                } else { bump("playbackPartKeptAsHis") }
+                text = his.text
             } else if !turnBargeConfirmed {
                 if yieldReplyId != nil && turnEpisodeId == yieldReplyId { endYield("resumed") }
                 bump("playbackTurnsSuppressed")
@@ -1153,7 +1167,7 @@ final class VoiceTurnEngine {
         if turnLevelN > 0 && turnRevision == 0 { bump("owner.levelMilli.\(levelBucket(turnLevelSum / Float(turnLevelN)))") }   // the owner's speaking level, per turn
         settleTimer?.cancel(); settleTimer = nil
         if let previous = lastClosed, previous.turnId != turnId { lastClosed = previous; settleClosed("next-turn") }
-        lastClosed = ClosedTurn(turnId: turnId, text: text, finalizedPart: afterPlayback == nil ? finalized : withoutLeadingWords(finalized, turnPlaybackWordCount), at: now(), audioStart: turnAudioStart, audioEnd: turnAudioEnd, provisional: provisional, revision: turnRevision, responseStarted: turnResponseStarted, awaitingFinal: provisional)
+        lastClosed = ClosedTurn(turnId: turnId, text: text, finalizedPart: ((afterPlayback?["droppedWords"] as? Int) ?? 0) > 0 ? withoutLeadingWords(finalized, turnPlaybackWordCount) : finalized,   /* R3b: only when they were dropped as hers */ at: now(), audioStart: turnAudioStart, audioEnd: turnAudioEnd, provisional: provisional, revision: turnRevision, responseStarted: turnResponseStarted, awaitingFinal: provisional)
         if provisional {
             let id = turnId, closedAt = now()
             settleTimer = schedule(Int(tuning.provisionalSettleMs)) { [weak self] in self?.settleWhenQuiet(id, closedAt: closedAt) }

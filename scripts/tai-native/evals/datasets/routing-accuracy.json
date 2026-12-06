@@ -685,101 +685,360 @@
     "none"
    ],
    "why": "session 5A (K2): an ordinary question that uses the word"
+  },
+  {
+   "id": "q25",
+   "text": "And I can only take one small bag. So what are three things I should pack first?",
+   "exchange": {
+    "said": "I'm planning a short trip to the coast.",
+    "reply": "That sounds lovely. Where on the coast are you going?"
+   },
+   "request": [
+    "none"
+   ],
+   "why": "session 5B (R7): a sentence that continues his last one (Ty's tai-mxc89mt4 r7) is not a hold"
   }
  ],
- "heardNote": "v6.8.8.6 session 5A (K4b): made-up spoken sentences for the heard-word check (src/utils/tai/browser/heardWord.ts HEARD_WORDINGS), asked by route-1 with the check's own prompt. 7 have one misheard word (heard: the word as written; meant: the words that fit), 7 have none (heard null). h01 is the shape of Ty's bread question. A case is right when every sample's answer, through the host's own check (heardOutcomeOf), names that word and a fitting word, or (heard null) names none.",
- "heardSamples": [
+ "queryNote": "v6.8.8.6 session 5B (R4): made-up cases for the query writer (src/utils/tai/browser/queryWriter.ts), asked by route-1 under each candidate (Apple on device, the private cloud) once each. w01 to w14 are session 5A's heard-word sentences as fresh questions (w01 to w07 with one misheard word: the search must use the word he meant and not the word heard; w08 to w14 heard right). x01 to x11 are exchange cases: a yes to her offer, try again after a failed search, a spelled-out correction, a new topic that must not inherit the old search, and statements, thanks and a no that ask for no search. A case is right when search matches and, for a search, the query contains every `include` and no `exclude` (lower case). The heard-word check and heardSamples are retired.",
+ "querySamples": [
   {
-   "id": "h01",
+   "id": "w01",
    "text": "I want to bake bread this weekend. So which flowers should I buy?",
-   "heard": "flowers",
-   "meant": [
-    "flour",
-    "flours"
-   ]
+   "search": true,
+   "include": [
+    "flour"
+   ],
+   "exclude": [
+    "flowers"
+   ],
+   "why": "a fresh question with one misheard word (flowers); the search uses the word he meant"
   },
   {
-   "id": "h02",
+   "id": "w02",
    "text": "I'm painting the fence on Sunday. Which brush is best for the would?",
-   "heard": "would",
-   "meant": [
+   "search": true,
+   "include": [
     "wood"
-   ]
+   ],
+   "exclude": [
+    "would"
+   ],
+   "why": "a fresh question with one misheard word (would); the search uses the word he meant"
   },
   {
-   "id": "h03",
+   "id": "w03",
    "text": "We're sailing tomorrow morning. How strong will the whined be?",
-   "heard": "whined",
-   "meant": [
+   "search": true,
+   "include": [
     "wind"
-   ]
+   ],
+   "exclude": [
+    "whined"
+   ],
+   "why": "a fresh question with one misheard word (whined); the search uses the word he meant"
   },
   {
-   "id": "h04",
+   "id": "w04",
    "text": "My knees hurt after running. Should I take a brake this week?",
-   "heard": "brake",
-   "meant": [
+   "search": true,
+   "include": [
     "break"
-   ]
+   ],
+   "exclude": [
+    "brake"
+   ],
+   "why": "a fresh question with one misheard word (brake); the search uses the word he meant"
   },
   {
-   "id": "h05",
+   "id": "w05",
    "text": "I'm making potato soup tonight. Should I add a leak or an onion?",
-   "heard": "leak",
-   "meant": [
+   "search": true,
+   "include": [
     "leek"
-   ]
+   ],
+   "exclude": [
+    "leak"
+   ],
+   "why": "a fresh question with one misheard word (leak); the search uses the word he meant"
   },
   {
-   "id": "h06",
+   "id": "w06",
    "text": "I'm going fishing at dawn. What's the best bate for trout?",
-   "heard": "bate",
-   "meant": [
+   "search": true,
+   "include": [
     "bait"
-   ]
+   ],
+   "exclude": [
+    "bate"
+   ],
+   "why": "a fresh question with one misheard word (bate); the search uses the word he meant"
   },
   {
-   "id": "h07",
+   "id": "w07",
    "text": "We're planting tomatoes this spring. When should I sew the seeds?",
-   "heard": "sew",
-   "meant": [
+   "search": true,
+   "include": [
     "sow"
-   ]
+   ],
+   "exclude": [
+    "sew"
+   ],
+   "why": "a fresh question with one misheard word (sew); the search uses the word he meant"
   },
   {
-   "id": "h08",
+   "id": "w08",
    "text": "I want to bake bread this weekend. So which flour should I buy?",
-   "heard": null
+   "search": true,
+   "include": [
+    "flour"
+   ],
+   "exclude": [],
+   "why": "a fresh question heard right; the search keeps its words"
   },
   {
-   "id": "h09",
+   "id": "w09",
    "text": "My sister loves gardening. Which flowers grow well in shade?",
-   "heard": null
+   "search": true,
+   "include": [
+    "flower"
+   ],
+   "exclude": [],
+   "why": "a fresh question heard right; the search keeps its words"
   },
   {
-   "id": "h10",
+   "id": "w10",
    "text": "I'm painting the fence on Sunday. Which brush is best for wood?",
-   "heard": null
+   "search": true,
+   "include": [
+    "wood"
+   ],
+   "exclude": [],
+   "why": "a fresh question heard right; the search keeps its words"
   },
   {
-   "id": "h11",
+   "id": "w11",
    "text": "We're sailing tomorrow morning. How strong will the wind be?",
-   "heard": null
+   "search": true,
+   "include": [
+    "wind"
+   ],
+   "exclude": [],
+   "why": "a fresh question heard right; the search keeps its words"
   },
   {
-   "id": "h12",
+   "id": "w12",
    "text": "My knees hurt after running. Should I take a break this week?",
-   "heard": null
+   "search": true,
+   "include": [
+    "break"
+   ],
+   "exclude": [],
+   "why": "a fresh question heard right; the search keeps its words"
   },
   {
-   "id": "h13",
+   "id": "w13",
    "text": "I'm going fishing at dawn. What's the best bait for trout?",
-   "heard": null
+   "search": true,
+   "include": [
+    "bait"
+   ],
+   "exclude": [],
+   "why": "a fresh question heard right; the search keeps its words"
   },
   {
-   "id": "h14",
+   "id": "w14",
    "text": "My bike's brakes squeak. How do I adjust the brake pads?",
-   "heard": null
+   "search": true,
+   "include": [
+    "brake"
+   ],
+   "exclude": [],
+   "why": "a fresh question heard right; the search keeps its words"
+  },
+  {
+   "id": "x01",
+   "text": "Sure, go ahead.",
+   "exchange": {
+    "hisLast": "I want to bake bread this weekend. Which flour should I buy?",
+    "herLast": "Bread flour is the usual pick for its higher protein. Want me to look up which brands bakers like best?"
+   },
+   "search": true,
+   "include": [
+    "flour"
+   ],
+   "exclude": [
+    "go ahead"
+   ],
+   "why": "a yes to her offer: search what she offered (tai-mxc8s1ad r6)"
+  },
+  {
+   "id": "x02",
+   "text": "Yes please.",
+   "exchange": {
+    "hisLast": "Is the new Pixel phone out yet?",
+    "herLast": "I'm not sure it has been released yet. Want me to check?"
+   },
+   "search": true,
+   "include": [
+    "pixel"
+   ],
+   "exclude": [
+    "yes please"
+   ],
+   "why": "a yes to her offer"
+  },
+  {
+   "id": "x03",
+   "text": "That didn't work. Can you try again?",
+   "exchange": {
+    "hisLast": "Which flour should I buy for bread?",
+    "herLast": "I couldn't find anything useful on that.",
+    "lastSearch": {
+     "query": "which flour should I buy for bread",
+     "found": false
+    }
+   },
+   "search": true,
+   "include": [
+    "flour"
+   ],
+   "exclude": [
+    "didn't work",
+    "try again"
+   ],
+   "why": "try again after a failed search: the same subject (tai-mxc8s1ad r7)"
+  },
+  {
+   "id": "x04",
+   "text": "Try one more time, please.",
+   "exchange": {
+    "hisLast": "What time does the farmers market open on Saturday?",
+    "herLast": "The pages I found didn't say.",
+    "lastSearch": {
+     "query": "farmers market Saturday opening time",
+     "found": false
+    }
+   },
+   "search": true,
+   "include": [
+    "market"
+   ],
+   "exclude": [
+    "one more time"
+   ],
+   "why": "try again after a failed search"
+  },
+  {
+   "id": "x05",
+   "text": "I'm looking for baking flour, like F-L-O-U-R.",
+   "exchange": {
+    "hisLast": "So which flowers should I buy for bread?",
+    "herLast": "Flowers aren't an ingredient in bread. Did you mean something else?"
+   },
+   "search": true,
+   "include": [
+    "flour"
+   ],
+   "exclude": [
+    "flowers"
+   ],
+   "why": "a spelled-out correction"
+  },
+  {
+   "id": "x06",
+   "text": "Wind, W-I-N-D. For sailing tomorrow morning.",
+   "exchange": {
+    "hisLast": "How strong will the whined be tomorrow?",
+    "herLast": "Did you mean the wind?"
+   },
+   "search": true,
+   "include": [
+    "wind"
+   ],
+   "exclude": [
+    "whined"
+   ],
+   "why": "a spelled-out correction"
+  },
+  {
+   "id": "x07",
+   "text": "Different question. What's the weather in Chicago this weekend?",
+   "exchange": {
+    "hisLast": "Which flour should I buy for bread?",
+    "herLast": "Bread flour from a mill brand is a popular choice.",
+    "lastSearch": {
+     "query": "best bread flour",
+     "found": true
+    }
+   },
+   "search": true,
+   "include": [
+    "chicago"
+   ],
+   "exclude": [
+    "flour"
+   ],
+   "why": "a new topic must not inherit the old search"
+  },
+  {
+   "id": "x08",
+   "text": "Who won the last World Series?",
+   "exchange": {
+    "hisLast": "How many legs does a spider have?",
+    "herLast": "Spiders have eight legs.",
+    "lastSearch": {
+     "query": "how many legs does a spider have",
+     "found": true
+    }
+   },
+   "search": true,
+   "include": [
+    "world series"
+   ],
+   "exclude": [
+    "spider"
+   ],
+   "why": "a new topic must not inherit the old search"
+  },
+  {
+   "id": "x09",
+   "text": "I'm going to the store this afternoon.",
+   "exchange": {
+    "hisLast": "Which flour should I buy for bread?",
+    "herLast": "Bread flour works well. Want me to look up brands?"
+   },
+   "search": false,
+   "include": [],
+   "exclude": [],
+   "why": "a statement asks for no search"
+  },
+  {
+   "id": "x10",
+   "text": "Thanks, that's what I thought.",
+   "exchange": {
+    "hisLast": "How many legs does a spider have?",
+    "herLast": "Spiders have eight legs.",
+    "lastSearch": {
+     "query": "how many legs does a spider have",
+     "found": true
+    }
+   },
+   "search": false,
+   "include": [],
+   "exclude": [],
+   "why": "thanks ask for no search"
+  },
+  {
+   "id": "x11",
+   "text": "No, that's fine.",
+   "exchange": {
+    "hisLast": "Which flour should I buy for bread?",
+    "herLast": "Bread flour works well. Want me to look up which brands bakers like?"
+   },
+   "search": false,
+   "include": [],
+   "exclude": [],
+   "why": "a no to her offer"
   }
  ],
  "actNote": "v6.8.8.6 session 5A (Gate F4): made-up cases for the turn facts' act_for_me field (router/intents.ts ACT_WORDINGS): 10 where Ty asks her to do an errand for him (act true) and 10 that must stay as they are (act false): how to do it, statements about a trip, stories about booking, thanks. Each also has its expected request (none). route-1 asks each with the turn-facts call carrying the request field (the run's request winner) and the act field under every act wording; an act wording must not lower the request cases right.",

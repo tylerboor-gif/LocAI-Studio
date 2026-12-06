@@ -13,7 +13,7 @@ import { abortable } from './abortable';
 import { AudioCoordinator, type AudioOwnership } from './audioCoordinator';
 import { geminiLiveConsentProblem } from './geminiLiveConsent';
 import {
-  newTaiSession, reduceTaiSession,
+  newTaiSession, reduceTaiSession, quietEndLine, type TaiSessionEnded,
   type TaiSessionEvent, type TaiSessionMode, type TaiSessionV1, type TaiSpendBasisV1,
 } from './sessionProtocol';
 import type { TaiAdapterEvent, TaiVoiceAdapter } from './voiceAdapter';
@@ -146,6 +146,12 @@ export class TaiSessionController {
         if (this.waiting && !this.isSpeaking()) this.runWaiting();   // v6.8.7.4 D1.7: the reply finished speaking
         if (event.type === 'session.connected' && accepted) this.startMeter(epoch, event.at);
         if (event.type === 'mic.stopped' && event.reason !== 'switch') { this.audio.release(this.mic); this.mic = null; }
+        // v6.8.8.6 session 5B R1: listening ended after the quiet stretch (she has said so): the conversation ends here, as
+        // a stop does, so its record is kept whole; the stage shows why.
+        if (event.type === 'mic.stopped' && event.reason === 'idle' && accepted) {
+          const idleSec = event.idleSec ?? 300;
+          void this.stop('ended after a quiet stretch', { at: event.at, why: 'quiet', idleSec, line: quietEndLine(idleSec) });
+        }
         /* Natural barge-in: the owner started speaking while TIA is audible. One place decides it. */
         if (event.type === 'user.speech-started' && this.adapter?.capabilities.bargeIn === 'natural' && this.session.activeResponseId)
           void this.interrupt('user-speech');
@@ -335,26 +341,26 @@ export class TaiSessionController {
   }
 
   /** Stop the conversation: capture, playback, transport, meter. Always safe. */
-  stop(reason = 'stopped by owner'): Promise<void> {
+  stop(reason = 'stopped by owner', ended?: TaiSessionEnded): Promise<void> {
     // Abort setup/generation now; serialized cleanup must not wait out a model load.
     this.stopRevision++;
     this.abort?.abort();
     this.dropWaiting();   // v6.8.7.4 D1.7: nothing queued resumes behind Ty's back
-    const run = () => this.stopNow(reason);
+    const run = () => this.stopNow(reason, ended);
     const task = this.queue.then(run, run);
     this.queue = task.catch(() => undefined);
     return task;
   }
 
-  private async stopNow(reason: string) {
+  private async stopNow(reason: string, ended?: TaiSessionEnded) {
     if (!this.adapter) {
-      if (this.session.state !== 'stopped' && this.session.turns.length) this.dispatch({ type: 'session.stopped', epoch: this.session.epoch, at: this.now(), reason });
+      if (this.session.state !== 'stopped' && this.session.turns.length) this.dispatch({ type: 'session.stopped', epoch: this.session.epoch, at: this.now(), reason, ...(ended ? { ended } : {}) });
       return;
     }
-    await this.teardown(reason);
+    await this.teardown(reason, ended);
   }
 
-  private async teardown(reason: string) {
+  private async teardown(reason: string, ended?: TaiSessionEnded) {
     const adapter = this.adapter, epoch = this.session.epoch;
     this.dropWaiting();
     this.stopMeter(true); // final derived tick while the adapter's disclosure is still known
@@ -364,7 +370,7 @@ export class TaiSessionController {
     try { adapter?.dispose(); } catch { /* ditto */ }
     this.audio.releaseOwner(this.session.mode, epoch);
     this.mic = null; this.playback = null;
-    this.dispatch({ type: 'session.stopped', epoch, at: this.now(), reason });
+    this.dispatch({ type: 'session.stopped', epoch, at: this.now(), reason, ...(ended ? { ended } : {}) });
     if (this.connectedAt != null) {
       try { await this.opts.onClosed?.(this.session, this.connectedAt, this.consent); } catch { /* accounting cannot prevent cleanup */ }
     }

@@ -35,7 +35,7 @@ const KINDS = Object.freeze(['fact', 'preference', 'event', 'note']);
    kept); and it asked for "one distilled fact or preference", which leaves out the decisions and commitments it lists just
    before (r4 a decision, r5 a commitment: not kept, or refused as not distilled). Now: no worked example, and the sentence
    states whichever of the six it is. G3's refusals (judgeProposal: opens with Ty, no quote, two content words) stand. */
-export const NOTICE_INSTRUCTIONS = "You read one thing Ty said to TIA, their assistant, and decide whether it states something lasting about Ty that is worth remembering: a stable fact about them, a preference, an ongoing project, a decision they made, a commitment, or a date that matters. Small talk, greetings, one-off questions and requests, and passing remarks or maybes are not worth keeping. Use only what Ty's own words say; never add or guess anything. When it is worth keeping, write it as one plain sentence that starts with \"Ty\" and states the fact, preference, project, decision, commitment or date in his terms, without filler and without quoting him. When his words stop mid-thought, set keep to false. When unsure, set keep to false.";
+export const NOTICE_INSTRUCTIONS = "You read one thing Ty said to TIA, their assistant, and decide whether it states something lasting about Ty that is worth remembering: a stable fact about them, a preference, an ongoing project, a decision they made, a commitment, or a date that matters. Small talk, greetings, one-off questions and requests, and passing remarks or maybes are not worth keeping. Use only what Ty's own words say; never add or guess anything. Ty correcting a word TIA heard or read wrong, or spelling a word out for her, is not a preference or a fact about him: set keep to false. When it is worth keeping, write it as one plain sentence that starts with \"Ty\" and states the fact, preference, project, decision, commitment or date in his terms, without filler and without quoting him. When his words stop mid-thought, set keep to false. When unsure, set keep to false.";
 export const NOTICE_SCHEMA = Object.freeze({
   name: 'NoticedMemory',
   fields: [
@@ -50,7 +50,13 @@ export const NOTICE_SCHEMA = Object.freeze({
     { name: 'owed', kind: 'boolean', description: 'True only when Ty still has to do something because of this (an action he owes or said he will do). False for a fact about him, a state he is in, a relationship, a preference, or something already done.' },
   ],
 });
-export const EPISODE_INSTRUCTIONS = 'Summarize conversations faithfully and briefly. Keep what was asked, what was decided and anything left open. No commentary.';
+/* v6.8.8.6 session 5B (R6): tai-mxc8s1ad's carried summary turned a failed search into a want ("you're still hunting for
+   a bread-specific flower list") and his spelled-out correction into a preference ("preferring flour with F-L-O-U-R in the
+   name"). Cause: every summary instruction says to keep what is left open, with nothing saying what a failed lookup or a
+   correction of her is. The summaries (here, appleBrain.ts's rolling summary and LocAI Senses' compaction) and the noticer
+   now say it. */
+export const SUMMARY_NOT_WANTS = 'A web search that found nothing, and Ty correcting a word TIA heard or read wrong, are not things he wants or prefers: say them as what happened, or leave them out.';
+export const EPISODE_INSTRUCTIONS = `Summarize conversations faithfully and briefly. Keep what was asked, what was decided and anything left open. ${SUMMARY_NOT_WANTS} No commentary.`;
 // v6.8.8.3 Gate C: the same call also names the conversation (TIA › Activity › Conversations shows it), kept as the episode's subject.
 export const EPISODE_SCHEMA = Object.freeze({ name: 'Episode', fields: [{ name: 'summary', kind: 'string', description: 'The summary, under 90 words.' }, { name: 'title', kind: 'string', description: 'A title for this conversation, three to seven words, as Ty would name it. No quotation marks.' }] });
 export const EPISODE_TITLE_CHARS = 72;
@@ -234,7 +240,7 @@ export async function saveEpisode(session, { decide, store, signal = null }) {
   if (t.ownerTurns < 1 || !t.hasReply || t.text.length < 80) return { saved: false, reason: 'too-short' };
   let summary = clean(session?.summary), title = '';
   if (!summary) {
-    try { const v = (await decide(`Summarize this conversation in under 90 words. Keep what was asked, what was decided and what is still open. Then give it a short title.\n\n${t.text}`, EPISODE_INSTRUCTIONS, EPISODE_SCHEMA, signal)).values; summary = clean(v?.summary); title = clean(v?.title).slice(0, EPISODE_TITLE_CHARS); }
+    try { const v = (await decide(`Summarize this conversation in under 90 words. Keep what was asked, what was decided and what is still open. ${SUMMARY_NOT_WANTS} Then give it a short title.\n\n${t.text}`, EPISODE_INSTRUCTIONS, EPISODE_SCHEMA, signal)).values; summary = clean(v?.summary); title = clean(v?.title).slice(0, EPISODE_TITLE_CHARS); }
     catch { return { saved: false, reason: 'model-unavailable' }; }
   }
   if (summary.length < 20) return { saved: false, reason: 'no-summary' };

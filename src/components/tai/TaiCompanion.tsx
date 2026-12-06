@@ -230,6 +230,8 @@ export interface TaiCompanionProps {
   /** v6.8.8 A2-5 — the host's own message when a start it made could not start, or the microphone could not be turned on
    *  in a typed session (cleared at the next start). Shown as Mini TIA's one line by the mic control. */
   micStartError?: string;
+  /** v6.8.8.6 session 5B (R8): the host's line while LocAI's Mac apps build at start (null: none). */
+  nativeBuilding?: string | null;
   /** v6.8.8.6 Gate V (V1) — a long job she is doing outside a turn (hands/events.ts currentWork: gathering a model's facts,
    *  writing minutes, a Hub job she started, the sleep pass, a read, "save this", a web lookup). While it runs and she is
    *  otherwise at rest, the stage and Mini TIA show the look of a turn's "doing" (processing). Presentation only. */
@@ -240,12 +242,13 @@ export interface TaiCompanionProps {
  *  error (the controller's own message). One line, bounded; never a word Ty said. Null when all is well. */
 export const MIC_START_LINE_MAX = 160;
 export function micStartLine(s: TaiConversationProps['session'] | undefined, hostError = ''): string | null {
-  const text = hostError.trim() ? hostError : s && s.mode !== 'text' && s.error && ['idle', 'stopped', 'error'].includes(s.state) ? s.error.reason : '';
+  const text = hostError.trim() ? hostError : s && s.mode !== 'text' && s.error && ['idle', 'stopped', 'error'].includes(s.state) ? s.error.reason
+    : s && s.mode !== 'text' && s.ended && s.state === 'stopped' ? s.ended.line : '';   // v6.8.8.6 session 5B R1: ended after a quiet stretch
   const one = text.replace(/\s+/g, ' ').trim();
   return !one ? null : one.length > MIC_START_LINE_MAX ? `${one.slice(0, MIC_START_LINE_MAX - 1).trimEnd()}…` : one;
 }
 
-export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, liveView, active, stageVisible = true, stageHost, selected, onOpenCompanion, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, workingMode, setup, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey, micStartError, working: work = null }: TaiCompanionProps) {
+export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, liveView, active, stageVisible = true, stageHost, selected, onOpenCompanion, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, workingMode, setup, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey, micStartError, nativeBuilding = null, working: work = null }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   const [mode, setModeState] = useState<TaiMode>(session.mode);
   const look = useSyncExternalStore(subscribeLook, getLook, getLook);
@@ -791,7 +794,7 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
   // v6.8.7.1.3 (Ty): on the full stage the summary display is a popover above the running transcript (TaiStage), so the
   // stage rail keeps only the status lines; the stage-less panel keeps it here as before.
   const livenessLines = (
-          <>{handsStatus}{handsStop}<p className="tai-liveness" role="status" data-tai-liveness={fallback ? 'fallback' : firstFrame ? 'ready' : mode === 'closed' ? 'closed' : 'starting'}>
+          <>{handsStatus}{handsStop}{nativeBuilding && <p className="tai-liveness" role="status" data-tai-native-building>{nativeBuilding}</p>}<p className="tai-liveness" role="status" data-tai-liveness={fallback ? 'fallback' : firstFrame ? 'ready' : mode === 'closed' ? 'closed' : 'starting'}>
             {fallback ? 'Still network · 3D unavailable' : mode === 'closed' ? 'Renderer closed' : firstFrame ? 'First frame rendered · local visualization' : 'Starting visualization…'}
           </p></>
   );
@@ -882,6 +885,7 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
             </span>
           )}
           {startLine && <span className="tai-dock-status" role="alert" data-tai-dock-start-error title={startLine}>{startLine}</span>}
+          {nativeBuilding && !startLine && <span className="tai-dock-status" role="status" data-tai-native-building>{nativeBuilding}</span>}
           {handsStop}
           {/* v6.8.8.2 E2: the browser task's live view is in the drawer the bubble opens, its state line in the bubble. */}
           <div className="tai-dock-actions" role="group" aria-label="Mini TIA controls">

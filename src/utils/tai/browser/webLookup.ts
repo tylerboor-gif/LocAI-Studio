@@ -22,7 +22,6 @@ import { startLookupBridge } from '../floor/lookupBridge';
 import { detachLookups, startDetachedJob } from '../jobs/conversation';
 import { timedWait } from '../telemetry/turnTimings';
 import type { FreshLookupOutcome, TaiResponder, TaiResponderContext } from '../responder';
-import { completeRequest } from '../router/conversation';
 import { dispatchCapability, registerCapabilityExecutor } from '../capabilities/dispatch';
 import { nativeConsent, webSearch, webFetch, webFetchMany, type WebDoc, type WebResult, type WebSearchOutcome, type NativeCallError } from '../nativeClient';
 import { effectiveRestrictions } from '../sourcePolicy';
@@ -38,7 +37,8 @@ import { packContextExact } from '../context/appleCounts';
 import { withPriority } from '../../knowing/workPriority';
 import { webSourcesOf, siteName } from './webSources';
 import { noteTurnDoing } from '../floor/turnFloor';
-import { runHeardCheck, applyFix, type HeardFix, type HeardCheck } from './heardWord';
+import { writeQuery, type SearchExchange, type WrittenQuery } from './queryWriter';
+import { deliveredText } from '../brains/appleBrain';
 
 // v6.8.8.1 B1 (F5): the reply text no longer starts "Looking that up." The floor says that line when the answer is not
 // ready (floor/acknowledgment.ts, row 'looking-up', set by noteTurnDoing below), so the text saying it too was heard twice.
@@ -74,19 +74,26 @@ export function stripWake(text: string): string {
 }
 export function freshQuery(text: string): string { return stripWake(text).replace(/[?!.\s]+$/, '').slice(0, 300); }
 
-/** v6.8.8 P1a (item 6): what a hand-up's lookup searches for. Cause: the lookup's query was the turn's own words, so
- *  after "I can search the web for current info if you want." Ty's "Yeah, sure, go ahead." would have been searched
- *  as it stands. When the turn's own words are not a complete request (router/conversation.ts completeRequest), the
- *  question is the owner's most recent turn in this conversation that is one: still the owner's own words, never
- *  anything a model composed. None: the turn's own words, as before. */
-export const HAND_UP_LOOK_BACK_TURNS = 2;
-export function handUpQuestion(asked: string, history: TaiResponderContext['history'], currentTurnId?: string): string {
-  if (completeRequest(asked)) return asked;
-  // P1b (Ty's P1a answer 2): only the owner's last two turns before this one; older than that, the turn's own words.
-  const before = [...(history ?? [])].reverse().filter(t => t.role === 'user' && t.id !== currentTurnId).slice(0, HAND_UP_LOOK_BACK_TURNS);
-  const earlier = before.find(t => t.role === 'user' && typeof t.text === 'string' && completeRequest(t.text));
-  return earlier?.role === 'user' ? earlier.text : asked;
+/* v6.8.8.6 session 5B (R4): handUpQuestion (a hand-up searched his last complete request) is retired with the heard-word
+   check and the five-word offer rule: the query writer (queryWriter.ts) reads his turn and the exchange before it. */
+/** R4: the exchange the query writer reads: his turn before, her reply to it, and the last search in the last three
+ *  replies (its words, and whether it found something she could use). Built from the conversation's own turns. Pure. */
+export function searchExchangeOf(history: TaiResponderContext['history'], currentTurnId?: string): SearchExchange {
+  const turns = (history ?? []).filter(t => t.id !== currentTurnId);
+  let herLast: string | undefined, hisLast: string | undefined;
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const t = turns[i];
+    if (t.role === 'assistant' && herLast === undefined && deliveredText(t).trim()) herLast = deliveredText(t).trim();
+    else if (t.role === 'user' && herLast !== undefined) { hisLast = deliveredText(t).trim() || undefined; break; }
+  }
+  const replies = turns.filter(t => t.role === 'assistant').slice(-3).reverse() as Array<{ route?: { lookup?: { query?: string; followUp?: boolean }; intent?: string; webLookup?: { sources?: unknown[] } } }>;
+  const searched = replies.find(r => typeof r.route?.lookup?.query === 'string' && r.route.lookup.followUp !== true);
+  const lastSearch = searched ? { query: searched.route!.lookup!.query!, found: searched.route?.intent === 'web' && (searched.route.webLookup?.sources?.length ?? 0) > 0 } : null;
+  return { ...(hisLast ? { hisLast } : {}), ...(herLast ? { herLast } : {}), lastSearch };
 }
+/** R4: the route's record of how this turn's query was written. */
+const noteQuery = (context: TaiResponderContext, w: WrittenQuery, used: 'written' | 'as-heard' | 'none') =>
+  context.onRoute?.({ query: { by: w.by, outcome: w.outcome, ms: w.ms, used } } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
 
 /* v6.8.8 P1b (item 3): the news lookup before routing is removed, with its word lists (NEWS_CUE, and the OWNER_THINGS
    list that guarded it). Cause: it was a trigger-word list deciding which turns are looked up. A question about news, a
@@ -210,15 +217,8 @@ export async function webPagesOn(): Promise<boolean> {
   try { return (await nativeConsent()).capabilities.some(c => c.id === 'browser-read' && c.armed === true); } catch { return false; }
 }
 
-/** `heard`: the heard-word check started beside this lookup (a HeardCheck; a bare fix or null is accepted as answered).
- *  `source`: where the query came from, for the route (session 5A, K4c: an offer's lookup is checked too). */
-export interface LookupOpts { quiet?: boolean; heard?: Promise<HeardCheck | HeardFix | null>; source?: 'turn' | 'offer' | 'earlier-turn' }
-const asHeardCheck = (v: HeardCheck | HeardFix | null): HeardCheck => (v && 'outcome' in v ? v : { fix: v, outcome: v ? 'fixed' : 'nothing-misheard', ms: 0 });
-type RoutePatch = Parameters<NonNullable<Turn['onRoute']>>[0];
-/** K4a (session 5A): the heard-word check's outcome on the route of every lookup, asked or not. */
-export function noteHeardNotAsked(context: Turn, why: 'typed' | 'explicit' | 'earlier-turn' | 'follow-up'): void {
-  context.onRoute?.({ heardCheck: { outcome: 'not-asked', why } } as RoutePatch);
-}
+/** `quiet`: the lookup runs as a job with no turn of its own. */
+export interface LookupOpts { quiet?: boolean }
 /** Search, read the top pages and answer from them through `responder` (tools off). Never throws for a web failure. */
 export async function lookUp(responder: TaiResponder, question: string, query: string, context: Turn, opts: LookupOpts = {}): Promise<LookupResult> {
   if (!(await webPagesOn())) return { answered: false, text: BROWSER_CONSENT_OFF, reason: 'Web pages are off (browser-read not armed): nothing was searched.', outcome: 'off' };
@@ -249,25 +249,8 @@ async function lookUpTaskInner(responder: TaiResponder, asked: string, rawQuery:
   publishExecution({ taskId, step: 1, caption: `Searching for ${rawQuery}`, origin: '', title: '', state: 'working', environment: 'browser', goal: `Look up: ${rawQuery}` });
   const searchFor = (q: string, own?: AbortSignal) => dispatchCapability<WebSearchOutcome>({ id: 'web.search', args: { query: q, taskId }, requestedBy: 'owner-intent', why: `Look up: ${q}`, ...ids,
     ...(own ? { signal: AbortSignal.any([...(ids.signal ? [ids.signal] : []), own]) } : {}) });
-  /* v6.8.8.6 session 4B (Gate W, heardWord.ts): the search starts at once with his words as heard. The heard-word check runs
-     beside it; only when it names a fitting word before the search returns is that search stopped and run again with it.
-     A late, failed or empty check leaves the first search as it is: nothing waits for it. */
-  let query = rawQuery, question = asked, search: Awaited<ReturnType<typeof searchFor>>;
-  if (opts.heard) {
-    const first = new AbortController(), never = new Promise<never>(() => undefined);
-    const checked = opts.heard.then(asHeardCheck, (): HeardCheck => ({ fix: null, outcome: 'failed', ms: 0 }));
-    let used = false;
-    const raced = await Promise.race([searchFor(rawQuery, first.signal).then(r => ({ r, fix: null as HeardFix | null })), checked.then(c => (c.fix ? { r: null, fix: c.fix } : never))]);
-    if (raced.fix) {
-      first.abort(); used = true;
-      query = applyFix(rawQuery, raced.fix); question = applyFix(asked, raced.fix);
-      context.onRoute?.({ lookup: { query, source: opts.source ?? 'turn', followUp: false, heard: { heard: raced.fix.heard, meant: raced.fix.meant, asHeard: rawQuery } } } as RoutePatch);
-      publishExecution({ taskId, step: 1, caption: `Searching for ${query}`, state: 'working', goal: `Look up: ${query}` });
-      search = await searchFor(query);
-    } else search = raced.r!;
-    // K4a: what the check came to and its ms, every time; `used` false with a fix: it came after the search had returned.
-    void checked.then(c => context.onRoute?.({ heardCheck: { outcome: c.outcome, ms: c.ms, used: used && !!c.fix } } as RoutePatch));
-  } else search = await searchFor(rawQuery);
+  const query = rawQuery, question = asked;
+  const search = await searchFor(rawQuery);
   if (stopped.aborted) return halt('the search');
   if (search.status === 'refused') {
     publishExecution({ taskId, state: 'stopped', caption: 'Web pages are off.' });
@@ -362,7 +345,6 @@ export async function followUp(responder: TaiResponder, text: string, context: T
   const ranked = await rankWebPassages(text, docs, { signal: context.signal });
   if (ranked.mode === 'opening' || !ranked.passages.length) return null;   // nothing in those pages answers it: not a follow-up
   context.onRoute?.({ lookup: { query: freshQuery(text), source: 'turn', followUp: true } } as Parameters<NonNullable<Turn['onRoute']>>[0]);
-  noteHeardNotAsked(context, 'follow-up');   // K4a: no new search, so no check
   return answerFromDocs(responder, text, docs, context, { why: `A follow-up about the pages read ${Math.round((Date.now() - (sessionDocs.get(context.sessionId ?? 'default')?.at ?? Date.now())) / 1000)} s ago: re-ranked against the new question` });
 }
 
@@ -464,9 +446,13 @@ export function withWebLookup<T extends TaiResponder>(responder: T): T {
           (signal, progress) => { progress('Searching and reading.'); return lookUpTask(responder, asked, explicit, { ...quiet, signal: AbortSignal.any([stop.signal, signal]) }, { quiet: true }, taskId, stop.signal).then(r => r.text).finally(offStop); }),
           'A web lookup you asked for, started as a job of its own (your setting): the answer is delivered when it is done.');
       }
-      context.onRoute?.({ lookup: { query: explicit, source: 'turn', followUp: false } } as Parameters<NonNullable<Turn['onRoute']>>[0]);
-      noteHeardNotAsked(context, 'explicit');   // K4a: he named the query himself
-      const r = await lookUp(responder, asked, explicit, context);
+      // R4: "search for X" is written by the query writer too (a word he was heard saying wrong is fixed there); a late
+      // or failed writer leaves the words after his lead-in, as heard.
+      const w = await writeQuery(asked, searchExchangeOf(context.history, context.currentTurnId), { signal: context.signal });
+      const q = w.outcome === 'search' && w.query ? w.query : explicit;
+      noteQuery(context, w, q === explicit ? 'as-heard' : 'written');
+      context.onRoute?.({ lookup: { query: q, source: q === explicit ? 'as-heard' : 'written', followUp: false } } as Parameters<NonNullable<Turn['onRoute']>>[0]);
+      const r = await lookUp(responder, asked, q, context);
       if (!r.answered) return say(r.text, r.reason);
       return r.text;
     }
@@ -475,41 +461,31 @@ export function withWebLookup<T extends TaiResponder>(responder: T): T {
       // v6.8.8.2 Gate F (F1): the pages are reused only when the typed decision says this turn continues their topic.
       ...(webAnswerBefore(context) ? { webFollowUp: () => timedWait(context.currentTurnId, 'web-follow-up', followUp(responder, asked, context)) } : {}),
       freshLookup: async (decision, report) => {
-        if (!decision.needsFreshInformation) return null;
-        /* v6.8.8 P1a (item 6): a hand-up's lookup asks the owner's real question (handUpQuestion). v6.8.8.2 Gate F (F1):
-           Ty's yes to her offer asks the offered subject (his own question on that turn). Cause: after her offer Ty said
-           "Sure." and the decision's fresh call searched "sure", because handUpQuestion applied only to a hand-up.
-           v6.8.8.4 A5 (Ty's probe run 11-30, apple-r5 to r7; 11-29 "I am planning a short trip to the coast"). Cause: F1
-           went one step further than its case: every turn that was not a request by itself was asked as his earlier
-           question, whoever called for the lookup. So a statement, her own words heard back and a one-letter turn, each
-           of which the decision marked as needing fresh information after a web answer, re-ran the previous lookup and
-           read the same pages ("Checking baking ingredients online"). His earlier question is asked only for a turn that
-           answers her: his yes to what she offered (`offered`, the offered subject) or a hand-up (`handUp`). Any other
-           turn is looked up by its own words when they are a request, and otherwise is not looked up at all: it is
-           answered as said (`no-query`). */
-        const answersHer = !!decision.offered || !!decision.handUp;
-        const question = decision.offered ? decision.offered.subject : decision.handUp ? handUpQuestion(asked, context.history, context.currentTurnId) : completeRequest(asked) ? asked : '';
-        if (!question) { report?.('no-query'); return null; }
-        const from: 'turn' | 'offer' | 'earlier-turn' = decision.offered ? 'offer' : answersHer && question !== asked ? 'earlier-turn' : 'turn';
+        /* v6.8.8.6 session 5B (R4): one way to decide what to search for. The query writer reads his turn and the
+           exchange before it and returns the search, or that none is asked. It is asked when the decision says the turn
+           needs fresh information, when a seat hands the turn up for the web, and (`fromExchange`) when his turn answers
+           her question or follows a search (his yes to "Want me to look?", "try again"). A late, failed or unusable
+           writer searches his words as heard on a fresh turn or a hand-up, and nothing on an exchange turn (no one asked
+           for a search there); the route says which (`query`). */
+        if (!decision.needsFreshInformation && !decision.fromExchange) return null;
+        const w = await writeQuery(asked, searchExchangeOf(context.history, context.currentTurnId), { signal: context.signal });
+        if (context.signal?.aborted) { report?.('stopped'); return null; }
+        const asHeard = w.outcome === 'late' || w.outcome === 'failed' || w.outcome === 'unusable';
+        const wanted = w.outcome === 'search' ? w.query! : asHeard && !decision.fromExchange ? asked : '';
+        noteQuery(context, w, w.outcome === 'search' ? 'written' : wanted ? 'as-heard' : 'none');
+        if (!wanted) { report?.('no-query'); return null; }
         /* v6.8.8.1 B7. Cause: only Apple's model could start a model-facts run (prepare.model-packet is one of its tools,
            capabilities/bindings.ts); a turn Qwen answered had no way to it, so "look up GPT-6.2 Astra's facts" became a
            plain web lookup. Now, from the decision's own field: a turn that needs fresh information and names one model
            the Hub detected starts that same run through the dispatcher (the Hub's names, not words), and LocAI says the
            run's own line. Web pages must be on, as for any lookup; the button keeps working as before. */
-        const facts = await modelFactsRun(question, context, 'The decision said this needs fresh information');
+        const facts = await modelFactsRun(wanted, context, 'The decision said this needs fresh information');
         if (facts != null) { report?.('answered'); return facts; }
-        const q = freshQuery(question);
+        const q = freshQuery(wanted);
         if (!q) { report?.('no-query'); return null; }
-        context.onRoute?.({ lookup: { query: q, source: from, followUp: false } } as Parameters<NonNullable<Turn['onRoute']>>[0]);
+        context.onRoute?.({ lookup: { query: q, source: w.outcome === 'search' ? 'written' : 'as-heard', followUp: false } } as Parameters<NonNullable<Turn['onRoute']>>[0]);
         if (turnIsRestricted(context)) { pendingQueries.set(key, { query: q, at: Date.now() }); context.onText?.(askFirst(q)); report?.('asked-first'); return askFirst(q); }
-        /* Gate W: on a spoken turn looked up by his own words, Apple checks once for a misheard word, beside the search.
-           Session 5A (K4c): an accepted offer's lookup is checked too (its subject is his spoken words from the turn she
-           offered on; it ran only for `turn` before). His earlier question asked again ('earlier-turn') is not.
-           K4a: a lookup the check is not asked on says why on the route. */
-        const spoken = !!context.origin && context.origin !== 'typed';
-        const heard = (from === 'turn' || from === 'offer') && spoken ? runHeardCheck(question, context.signal) : undefined;
-        if (!heard) noteHeardNotAsked(context, spoken ? 'earlier-turn' : 'typed');
-        const r = await lookUp(responder, question, q, context, heard ? { heard, source: from } : { source: from });
+        const r = await lookUp(responder, wanted, q, context);
         report?.(r.outcome);
         return r.answered ? r.text : null;   // web pages off: the turn is answered as before
       },

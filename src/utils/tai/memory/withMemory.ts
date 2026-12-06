@@ -5,7 +5,8 @@ import { earlyKey, registerEarlyWork, takeEarly } from '../floor/earlyStart';
 import { noteTurnWait, timedWait } from '../telemetry/turnTimings';
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiTurnRoute } from '../sessionProtocol';
-import { memorySearch } from './client';
+import { memoryList, memorySearch } from './client';
+import { noteEligible } from './handoverNote';
 import { packMemory, dayOf, type PackedMemory, type ActionRecord } from './packer';
 import { actionRecords as browserActionRecords, actionState as browserActionState, type ActionRecord as BrowserActionRecord } from '../capabilities/actionRecords';
 import { activityEntry, activityList, type ActivityEntry } from '../activity/client';
@@ -161,6 +162,29 @@ export async function recallFor(text: string, signal?: AbortSignal, search = mem
     for (const h of [...hits, ...episodes]) if (packed.has(h.memory.id) && !(h.memory.id in scores)) scores[h.memory.id] = h.score;
     return { full, compact, ms: Math.round(performance.now() - t), ...(r.fallback ? { fallback: r.fallback } : {}), ...(supplied.length ? { episodes: supplied } : {}), scores, ...(fit ? { fit } : {}) };
   } catch { return null; }   // memory is an aid: an unreachable store never blocks a turn
+}
+
+/* v6.8.8.6 session 5B (R6). tai-mxc8s1ad: "Tell me any facts you remember about me." recalled 0 memories and she recited
+   the last conversation's summary; "What do you know about me?" recalled 0 too. Cause: the store keeps a memory only when
+   it shares a content word with his sentence (memory.mjs turnGate, the `about` above), and an open question about him
+   names no topic ("facts", or no noun at all), so nothing could pass. Recall does not read what he means (no word list);
+   the typed decision does: a turn it calls about Ty (about_ty) whose recall supplied nothing is answered from her memories
+   of him, the core ones her note about him is written from (handoverNote.ts noteSources), newest first. */
+export const ABOUT_HIM_MAX = 8;
+export async function aboutHimRecall(signal?: AbortSignal, turnId?: string, list: typeof memoryList = memoryList): Promise<TurnMemory | null> {
+  const t = performance.now();
+  try {
+    const all = await list({ limit: 500 });
+    if (signal?.aborted) return null;
+    const mine = all.filter(m => noteEligible(m) && m.kind !== 'episode' && (m.tier === 'core' || m.tier === 'known'))
+      .sort((a, b) => (a.tier === 'core' ? 0 : 1) - (b.tier === 'core' ? 0 : 1) || b.updatedAt - a.updatedAt).slice(0, ABOUT_HIM_MAX);
+    if (!mine.length) return null;
+    const hits: MemoryHit[] = mine.map(memory => ({ memory, score: 1 }) as MemoryHit);
+    const full = packMemory(hits, 'full', 'keyword'), compact = packMemory(hits, 'compact', 'keyword');
+    const packed = new Set(full.ids);
+    noteRecall(turnId, hits.filter(h => packed.has(h.memory.id)).map((h): RecalledItem => ({ id: h.memory.id, text: h.memory.text, tier: h.memory.tier ?? 'known' })));
+    return { full, compact, ms: Math.round(performance.now() - t) };
+  } catch { return null; }   // an unreachable store never blocks a turn
 }
 
 /** Checkpoint A (C4): the longest a turn waits for memory (ms). The search normally starts on the half-finished sentence

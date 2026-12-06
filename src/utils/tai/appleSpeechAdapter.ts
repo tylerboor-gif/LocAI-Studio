@@ -43,6 +43,7 @@ export function smartCloseUnfinished(v: unknown): boolean | null {
 export const FIRST_BREAK_MIN_CHARS = 24;
 import { loadInterruptionPolicy, type LocalInterruptionPolicy } from './interruptionPolicy';
 import type { TaiInterruptionMark, TaiVoiceTiming, TaiVoiceUnsure } from './sessionProtocol';
+import { quietEndLine } from './sessionProtocol';
 import { lookState } from './senses/look';
 import { micStartFields, noteMicCapture, noteMicFallback, noteMicStreaming, type MicCapture } from './micPrefs';
 import { attachScribeTransport, noteScribeEvent } from './scribe/scribeSession';
@@ -254,6 +255,18 @@ export const wordlessFinalStats = { dropped: 0 };
  *  marks (closed while the input was voiced, words over audio already answered, suppressed words the one rule joined)
  *  say a turn's words may be incomplete or re-reported, not that they are hers: memory skips them, the reply path does not. */
 export const UNSURE_NOT_ANSWERED: ReadonlySet<TaiVoiceUnsure> = new Set<TaiVoiceUnsure>(['held-during-playback']);
+/** v6.8.8.6 session 5B R1: a live conversation ends only after this long with no speech from him and no reply from her
+ *  (LocAI Voice re-arms it on his words and on her reply). Not a clock from the start. A setting later. */
+export const LISTEN_IDLE_SECONDS = 300;
+/** v6.8.8.6 session 5B R3a: LocAI Voice's K3 field on a final, read from its own fields only. Present: LocAI Voice judged
+ *  the turn his after her playback ended, so the page does not hold it as words over her playback. */
+export function keptAfterHerPlayback(v: unknown): { droppedWords: number; voicedAfterMs: number } | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null);
+  const dropped = n(o.droppedWords), voiced = n(o.voicedAfterMs);
+  return dropped == null || voiced == null ? null : { droppedWords: dropped, voicedAfterMs: voiced };
+}
 /** Counts only (A5): turns not answered because the voice layer was unsure they were his. */
 export const unsureWithheldStats = { withheld: 0 };
 /** Counts only: turns dropped as her reply heard back since LocAI started (`shown`: dropped after it was on screen). */
@@ -345,7 +358,7 @@ export function speechVoiceFields(voiceId: string | null, generated: boolean): R
 const READY_TIMEOUT_MS = 8000;
 const BUILD_TIMEOUT_MS = 240_000;
 
-export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => LocalInterruptionPolicy; bridge?: SpeechBridge; responder?: TaiResponder; mode?: Extract<TaiSessionMode, 'apple-local' | 'qwen-local' | 'apple-intelligence' | 'qwen-apple' | 'macgpt'>; allowFixtureSpeech?: boolean; locale?: string; maxCaptureSeconds?: number; now?: () => number; buildPollMs?: number; speechTimeoutMs?: number;
+export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => LocalInterruptionPolicy; bridge?: SpeechBridge; responder?: TaiResponder; mode?: Extract<TaiSessionMode, 'apple-local' | 'qwen-local' | 'apple-intelligence' | 'qwen-apple' | 'macgpt'>; allowFixtureSpeech?: boolean; locale?: string; maxCaptureSeconds?: number; /** R1: the quiet stretch that ends listening (s) */ idleSeconds?: number; now?: () => number; buildPollMs?: number; speechTimeoutMs?: number;
   /** v6.8.8 Gate A item 7 (A): where an echo-dropped record goes (default: the decision records). */ recordDecision?: (d: Record<string, unknown>) => void } = {}): TaiVoiceAdapter & { readonly helperRuntime: string | null; setInterruptionPolicy(): Promise<void> } {
   const bridge = opts.bridge ?? launcherSpeechBridge();
   const responder = opts.responder ?? createFixtureResponder();
@@ -954,7 +967,8 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     const closedOn = t.closedOn === 'provisional' || t.closedOn === 'final' || t.closedOn === 'settled' ? t.closedOn : undefined;
     const audio = Array.isArray(e.audioMs) && e.audioMs.length === 2 && e.audioMs.every(x => typeof x === 'number') ? e.audioMs as [number, number] : undefined;
     const timing: TaiVoiceTiming | undefined = closedOn ? { closedOn, partialTurnDelayMs: num(t.partialTurnDelayMs), finalTurnDelayMs: num(t.finalTurnDelayMs), appliedRevision: num(t.appliedRevision), pending: t.pending === true,
-      ...(typeof e.settledBy === 'string' && SETTLED_BY.has(e.settledBy) ? { settledBy: e.settledBy as TaiVoiceTiming['settledBy'] } : {}), ...(audio ? { audioMs: audio } : {}) } : undefined;
+      ...(typeof e.settledBy === 'string' && SETTLED_BY.has(e.settledBy) ? { settledBy: e.settledBy as TaiVoiceTiming['settledBy'] } : {}), ...(audio ? { audioMs: audio } : {}),
+      ...(keptAfterHerPlayback(e.afterHerPlayback) ? { afterHerPlayback: keptAfterHerPlayback(e.afterHerPlayback)! } : {}) } : undefined;
     let turn = finals.get(id), changed = false;
     if (open?.id === id) clearOpen();   // LocAI Voice closed the turn itself
     if (t.partialTurnDelayMs != null || t.finalTurnDelayMs != null) noteTuned(t);
@@ -1004,8 +1018,9 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       // v6.8.8.4 B1: what the voice layer was unsure of, from its own fields: closed while the input was still voiced,
       // heard as speech over her playback, or audio that starts inside the turn before it (a re-report).
       const before = [...finals.values()].at(-1), unsure: TaiVoiceUnsure | undefined = e.closedWhileVoiced === true ? 'closed-while-voiced'
-        // A5: words held over her playback are in doubt until LocAI Voice confirms them as an interruption of hers.
-        : (partialFacts.get(id)?.voiceHeld ?? 0) > 0 && !heldConfirmed.has(id) ? 'held-during-playback'
+        // A5: words held over her playback are in doubt until LocAI Voice confirms them as an interruption of hers, or
+        // (session 5B R3a) keeps the turn as his after her playback ended (K3's `afterHerPlayback`): then it is his and answered.
+        : (partialFacts.get(id)?.voiceHeld ?? 0) > 0 && !heldConfirmed.has(id) && !keptAfterHerPlayback(e.afterHerPlayback) ? 'held-during-playback'
         // (Audio alone is not enough: continuous capture reports cumulative ranges, so a new question also starts inside.)
         : audio && before?.audioEnd != null && audio[0] < before.audioEnd - 50 && repeatsTail(before.text, text) > 0 ? 'overlapping-audio' : undefined;
       if (unsure && timing) timing.unsure = unsure;
@@ -1394,7 +1409,14 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
           void adapter.startCapture().catch(err => emit({ type: 'error', at: now(), reason: `Microphone fallback: ${String((err as Error)?.message ?? err)}`, retryable: true }));
           break;
         }
-        emit({ type: 'mic.stopped', at, reason: e.reason === 'device-lost' ? 'device-lost' : e.reason === 'timeout' ? 'timeout' : e.reason === 'error' ? 'error' : 'stop' }); break;
+        // v6.8.8.6 session 5B R1: LocAI Voice ended listening after the quiet stretch (no words from him, no reply from her).
+        // She says so in a few words first; the session controller then ends the conversation (and keeps its record whole).
+        if (e.reason === 'idle' && ctx && !ctx.signal.aborted) {
+          const c = ctx, idleSec = typeof e.idleSec === 'number' && Number.isFinite(e.idleSec) ? e.idleSec : (opts.idleSeconds ?? LISTEN_IDLE_SECONDS);
+          void sayHostLine(c, quietEndLine(idleSec)).catch(() => undefined).then(() => emit({ type: 'mic.stopped', at: now(), reason: 'idle', idleSec }));
+          break;
+        }
+        emit({ type: 'mic.stopped', at, reason: e.reason === 'device-lost' ? 'device-lost' : e.reason === 'timeout' ? 'timeout' : e.reason === 'error' ? 'error' : e.reason === 'idle' ? 'idle' : 'stop' }); break;
       // Provisional recognition is not confirmed barge-in. Partial events still
       // present the transcript; only the helper's energy/echo-qualified signal cancels.
       /* v6.8.8.6 session 3 (C2): Ty speaking again before her reply made any sound: its acknowledgment is not said (it
@@ -1643,7 +1665,8 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       if (ctx?.signal.aborted) return;
       const ambient = ambientCapture(); captureAmbient = !!ambient; acknowledgedEpoch = null;   // v6.8.5 M9: armed by the owner → LocAI Voice passes on only addressed words
       // mode: a label the launcher keeps beside LocAI Voice's barge-in counts (Gate C); never forwarded to LocAI Voice.
-      await command({ cmd: 'start', locale: opts.locale ?? 'en-US', maxSeconds: ambient?.maxSeconds ?? opts.maxCaptureSeconds ?? 300, ...(ambient ? { ambient: { wakePhrases: ambient.wakePhrases } } : {}), ...(opts.mode ? { mode: opts.mode } : {}),
+      // R1: maxSeconds now bounds only ambient listening; a live conversation ends after idleSeconds with nothing said.
+      await command({ cmd: 'start', locale: opts.locale ?? 'en-US', maxSeconds: ambient?.maxSeconds ?? opts.maxCaptureSeconds ?? 300, ...(ambient ? { ambient: { wakePhrases: ambient.wakePhrases } } : { idleSeconds: opts.idleSeconds ?? LISTEN_IDLE_SECONDS }), ...(opts.mode ? { mode: opts.mode } : {}),
         ...micStartFields() });   // v6.8.6 Gate E: the owner's microphone and echo-cancellation test, read at each mic start
       await applyInterruptionPolicy();
     },

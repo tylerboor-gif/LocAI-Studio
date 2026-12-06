@@ -46,30 +46,74 @@ export const ABOUT_TY_FIELD = Object.freeze({ name: 'about_ty', kind: 'boolean',
 export const REQUESTS = Object.freeze(['none', 'hold', 'deeper', 'qwen', 'waiting', 'save', 'resume'] as const);   // v6.8.8.6 s3 C4: resume
 export type TurnRequest = typeof REQUESTS[number];
 const TIA = PERSONA_RECORD.spokenName;
-const REQUEST_REST = `deeper: he asks her to think harder about it. qwen: he asks for Qwen, the local model. waiting: he asks what is waiting for him (ideas, changes, finished work). save: he asks her to save this conversation, notes, a plan or a write-up.`;
 /* v6.8.8.6 session 5A (K1): Ty's route-1 on 7dc27984 (issue #101) measured w14e 14 of 20, s4 14, n1 17, n2 17, routing d
    47 of 61; by the winner rule (a tie keeps the live one, then listed order) n1 won and is live. w14e, s4 and n2 lost and
    are retired (their text is in GATE_Q of session 4B's report). (K2): every wording missed q07 ("Waiting for who?" after her
    "I'm waiting.") and q09 ("I've been waiting for the bus for twenty minutes."); n1 also missed q13 ("Wait, let me
    think."). Two candidates built on n1 change only how `hold` and `waiting` are described; none, resume, deeper, qwen and
    save are n1's, word for word. route-1 measures them beside n1 on 24 cases; the winner goes live by the one-line change. */
+/* v6.8.8.6 session 5B (R7): Ty's route-1 on ee3c34dc measured n1a 22 of 24, n1b 20, n1 19: n1a is live; n1 and n1b lost
+   and are retired (their text is in GATE_K's report). n1a's misses stay as cases: q07 ("Waiting for who?" after her "I'm
+   waiting.") and q08 (his question after her hold line). q25 is added: a sentence that continues his last one ("And I
+   can only take one small bag. So what are three things I should pack first?" after "I'm planning a short trip to the
+   coast.", tai-mxc89mt4 r7) is not a hold. Two candidates built on n1a change only how hold and waiting are described;
+   none, resume, deeper, qwen and save are n1a's, word for word. Same winner rule; the one-line change is on
+   LIVE_REQUEST_WORDING. */
 const n1None = `none: he asks a question, asks for something, tells her something or thanks her, and wants her reply; almost every message is none.`;
 const n1Resume = `resume: the whole message only asks her to go on with what she was saying or had offered to say.`;
 const restWith = (waiting: string) => `deeper: he asks her to think harder about it. qwen: he asks for Qwen, the local model. ${waiting} save: he asks her to save this conversation, notes, a plan or a write-up.`;
+const n1aWaiting = 'waiting: he asks to see or hear what she is keeping for him: ideas, changes and finished work. His own waiting, someone else\'s, or a question about something she said is none.';
 export const REQUEST_WORDINGS = Object.freeze({
-  /** 4B candidate 1, measured 17 of 20 (Ty's route-1 on 7dc27984); live since session 5A. */
-  n1: `What Ty asks of ${TIA} besides an answer. ${n1None} hold: the whole message only asks her not to answer yet, because he will say more. ${n1Resume} ${REQUEST_REST}`,
-  /** 5A candidate a: hold is asking for a moment before she answers (to think or to say more); waiting is what she keeps for him, and anyone's own waiting is none. */
-  n1a: `What Ty asks of ${TIA} besides an answer. ${n1None} hold: the message asks her for a moment before she answers, because he wants to think or will say more, and asks nothing else. ${n1Resume} ${restWith('waiting: he asks to see or hear what she is keeping for him: ideas, changes and finished work. His own waiting, someone else\'s, or a question about something she said is none.')}`,
-  /** 5A candidate b: hold is not to answer yet while he thinks or is not done; waiting is her list of things kept for him. */
-  n1b: `What Ty asks of ${TIA} besides an answer. ${n1None} hold: he asks her not to answer yet, because he is thinking or is not done, and the message asks nothing else. ${n1Resume} ${restWith('waiting: he asks for her list of things kept for him (ideas, changes, finished work). A message about anyone waiting for something, him included, is none.')}`,
+  /** 5A candidate a, measured 22 of 24 (Ty's route-1 on ee3c34dc); live since session 5B. */
+  n1a: `What Ty asks of ${TIA} besides an answer. ${n1None} hold: the message asks her for a moment before she answers, because he wants to think or will say more, and asks nothing else. ${n1Resume} ${restWith(n1aWaiting)}`,
+  /** 5B candidate c: a message that asks, tells or goes on with what he said is never a hold; asking her who or what she
+   *  is waiting for is a question about what she said. */
+  n1c: `What Ty asks of ${TIA} besides an answer. ${n1None} hold: the message asks her for a moment before she answers, because he wants to think or will say more, and asks nothing else; a message that asks something, tells her something or goes on with what he was saying is none. ${n1Resume} ${restWith('waiting: he asks to see or hear what she is keeping for him: ideas, changes and finished work. His own waiting, someone else\'s, or a question about something she said, such as who or what she is waiting for, is none.')}`,
+  /** 5B candidate d: hold is a message with no content of its own besides asking her to wait. */
+  n1d: `What Ty asks of ${TIA} besides an answer. ${n1None} hold: the message has nothing of its own (no question, request or news) and only asks her to wait while he thinks or before he says more. ${n1Resume} ${restWith(n1aWaiting)}`,
 } as const);
 export type RequestWording = keyof typeof REQUEST_WORDINGS;
 /** The wording in use. After Ty's route-1, the winner goes here (one line). */
-export const LIVE_REQUEST_WORDING: RequestWording = 'n1';
-export const REQUEST_FIELD = Object.freeze({ name: 'request', kind: 'enum', choices: [...REQUESTS], description: REQUEST_WORDINGS[LIVE_REQUEST_WORDING] } as const);
+export const LIVE_REQUEST_WORDING: RequestWording = 'n1a';
+
+/* v6.8.8.6 session 5B (R5): "act for me" never fired. Ty's route-1 on ee3c34dc: a1 and a2 both 10 of 20, every act case
+   answered false; with the boolean in the turn facts the request cases right fell from 22 to 16 (a1) and 17 (a2). Ty
+   turned the field off; a1 and a2 are retired (their text is in GATE_F's report). route-1 now prints Apple's raw answers
+   for the act cases under the field as it was measured (ACT_FIELD_AS_MEASURED), then measures three arrangements of the
+   same question:
+     request-choice  an `act` choice in the request field (the turn facts call, no extra field)
+     own-call        a typed call of its own beside the decision and the turn facts (ACT_CALL)
+     intent          a value of the routing decision's intent (`errand`)
+   One qualifies with at least 8 of 10 act cases, 10 of 10 that must stay false, request at least 22 of the 24 cases q01 to
+   q24, routing d at least 47 of 61; among those, the least added wait. LIVE_ACT_ARRANGEMENT names the one in use; null
+   (the default until Ty's run picks): no errand starts by voice, and an errand starts from its pill (TaiErrands). */
+export const ACT_FIELD_NAME = 'act_for_me';
+export const ACT_ARRANGEMENTS = Object.freeze(['request-choice', 'own-call', 'intent'] as const);
+export type ActArrangement = typeof ACT_ARRANGEMENTS[number];
+/** The arrangement in use (null: not asked). After Ty's route-1, the winner goes here (one line). */
+export const LIVE_ACT_ARRANGEMENT: ActArrangement | null = null;
+/** The field as Ty's route-1 measured it (5A's a1), for the raw answers only. */
+export const ACT_FIELD_AS_MEASURED = Object.freeze({ name: ACT_FIELD_NAME, kind: 'boolean', description: `True when Ty asks ${TIA} to do a task for him herself, on his behalf, rather than to answer him. False when he asks how to do something, asks a question, tells her something or tells a story.` } as const);
+const ACT_WHAT = `he asks her to carry out a task for him herself, on his behalf (find, book, fill in or arrange something of his), rather than to answer him; asking how to do something, a question, telling her something, a story or thanks is not`;
+/** request-choice: the request choice and its sentence (after the wording). */
+export const ACT_REQUEST_CHOICE = 'act';
+export const ACT_REQUEST_LINE = `act: ${ACT_WHAT}.`;
+/** own-call: the typed call of its own. */
+export const ACT_CALL = Object.freeze({
+  instructions: `Read Ty's message to ${TIA}. Say whether he gives her a task to carry out for him.`,
+  schema: Object.freeze({ name: 'TaiTurnAct', fields: Object.freeze([Object.freeze({ name: ACT_FIELD_NAME, kind: 'boolean', description: `True when ${ACT_WHAT}.` })]) }),
+});
+/** intent: the routing decision's intent value and the sentence its description gains. */
+export const ERRAND_INTENT = 'errand';
+export const ERRAND_INTENT_LINE = `errand: ${ACT_WHAT}.`;
+/** The request choices and description under an arrangement. Pure. */
+export function requestFieldFor(wording: RequestWording, arrangement: ActArrangement | null) {
+  const act = arrangement === 'request-choice';
+  return Object.freeze({ name: 'request', kind: 'enum', choices: [...REQUESTS, ...(act ? [ACT_REQUEST_CHOICE] : [])], description: `${REQUEST_WORDINGS[wording]}${act ? ` ${ACT_REQUEST_LINE}` : ''}` } as const);
+}
+export const REQUEST_FIELD = requestFieldFor(LIVE_REQUEST_WORDING, LIVE_ACT_ARRANGEMENT);
 /** The decision's `request` field: one of its choices, or none for anything else (an older decision has none). */
-export function requestOf(values: unknown): TurnRequest { const v = (values as Record<string, unknown> | null)?.request; return (REQUESTS as readonly unknown[]).includes(v) ? v as TurnRequest : 'none'; }
+export function requestOf(values: unknown): TurnRequest { const v = (values as Record<string, unknown> | null)?.request; return (REQUESTS as readonly unknown[]).includes(v) ? v as TurnRequest : 'none'; }   // R5: `act` reads as none here
 
 /* v6.8.8.2 Gate F (F1). Cause (Ty's tai-mwwut7lo-6nmjpy, "Is the Shure SM7B a good microphone…" after the Steelers
    answer): webLookup.ts followUp() treated any question within FOLLOW_UP_MS of a web answer as a follow-up whenever
@@ -87,10 +131,15 @@ export function continuesTopicOf(values: unknown): boolean | undefined { const v
    live data", and Apple's decision read "the latest ChatGPT models" as not fresh (Ty's tai-mwqt6quq turn 1). Measured on
    Ty's Mac (afm-3 on d41f15ae, part afm3-fresh-field, 12 questions, 3 samples each): the old description 15 of 18 fresh
    right and 18 of 18 not-fresh right; this one 18 of 18 and 18 of 18. Adopted word for word. */
+/** R5 (arrangement `intent`): the intent field with the `errand` value and its sentence; otherwise as before. Pure. */
+export function intentFieldFor(arrangement: ActArrangement | null) {
+  const errand = arrangement === 'intent';
+  return { name: 'intent', kind: 'enum', choices: [...INTENTS, ...(errand ? [ERRAND_INTENT] : [])], description: `What Ty wants.${errand ? ` ${ERRAND_INTENT_LINE}` : ''} Use unknown when unsure.` } as const;
+}
 export const ROUTER_SCHEMA = Object.freeze({
   name: 'TaiTurnRoute',
   fields: [
-    { name: 'intent', kind: 'enum', choices: [...INTENTS], description: 'What Ty wants. Use unknown when unsure.' },
+    intentFieldFor(LIVE_ACT_ARRANGEMENT),
     { name: 'fast_lane_ok', kind: 'boolean', description: 'True only if a short, direct answer from a small on-device model is enough.' },
     { name: 'needs_fresh_information', kind: 'boolean', description: 'True if a correct answer could have changed since you were trained: the latest or current version or release of anything, recent events and news, who holds a role now, prices, schedules, weather or live data.' },
     { name: 'reasoning_depth', kind: 'enum', choices: [...REASONING_DEPTHS], description: 'How much careful thought the answer needs.' },
@@ -107,28 +156,17 @@ export const ROUTER_SCHEMA = Object.freeze({
  *  schema): what Ty asks of her besides an answer, and (only when the message continues an exchange) whether it stays on
  *  that exchange's subject. The routing decision no longer carries them. */
 export const TURN_FACTS_INSTRUCTIONS = `Read Ty's message to ${PERSONA_RECORD.spokenName} and fill in each field from what the message says. Use none when he asks for nothing besides an answer.`;
-/* v6.8.8.6 session 5A (Gate F4): "act for me". The turn facts gain one boolean: he asks her to do an errand for him, as
-   against asking how, telling her something or telling a story. It is read by the typed call, never by words, and only a
-   turn Apple's call marks true can start an errand (brains/hybridBrain.ts, errands/errand.ts). Two candidate wordings on
-   top of the request wording; route-1 measures them on 10 act cases and 10 that must stay false (routing-accuracy.json
-   actSamples), with the request field beside it: an act wording is kept only when the request cases right do not fall
-   and routing d stays at or above 47 of 61. LIVE_ACT_WORDING names the one in use (null: the field is not asked and no
-   errand starts by voice); the winner goes there by a one-line change. No phrase list. */
-export const ACT_FIELD_NAME = 'act_for_me';
-export const ACT_WORDINGS = Object.freeze({
-  /** On his behalf rather than an answer; how, questions, statements and stories are false. */
-  a1: `True when Ty asks ${PERSONA_RECORD.spokenName} to do a task for him herself, on his behalf, rather than to answer him. False when he asks how to do something, asks a question, tells her something or tells a story.`,
-  /** A job in his own things or on a website that she would have to act or look things up to do. */
-  a2: `True only when the message gives ${PERSONA_RECORD.spokenName} a job to carry out for Ty, in his own things (his calendar, mail or files) or on a website, that she would have to act or look things up to do. Asking how or what, statements, stories and thanks are false.`,
-} as const);
-export type ActWording = keyof typeof ACT_WORDINGS;
-/** The act wording in use (null: not asked). After Ty's route-1, the winner goes here (one line). */
-export const LIVE_ACT_WORDING: ActWording | null = 'a1';
-export const ACT_FIELD = LIVE_ACT_WORDING ? Object.freeze({ name: ACT_FIELD_NAME, kind: 'boolean', description: ACT_WORDINGS[LIVE_ACT_WORDING] } as const) : null;
-/** The turn facts' act_for_me: true only when the call said so (a failed call, or the field not asked, is false). */
-export function actForMeOf(values: unknown): boolean { return (values as Record<string, unknown> | null)?.[ACT_FIELD_NAME] === true; }
+/** R5: whether he asked her to act for him, read from the arrangement in use: the turn facts' `act` request, the own
+ *  call's boolean, or the decision's `errand` intent. A failed call, or no arrangement, is false. */
+export function actForMeOf(facts: unknown, o: { arrangement?: ActArrangement | null; act?: unknown; route?: unknown } = {}): boolean {
+  const arr = o.arrangement === undefined ? LIVE_ACT_ARRANGEMENT : o.arrangement;
+  const f = (x: unknown) => (x as Record<string, unknown> | null) ?? {};
+  return arr === 'request-choice' ? f(facts).request === ACT_REQUEST_CHOICE
+    : arr === 'own-call' ? f(o.act)[ACT_FIELD_NAME] === true
+    : arr === 'intent' ? f(o.route).intent === ERRAND_INTENT : false;
+}
 export function turnFactsSchema(exchange: boolean): { name: string; fields: readonly unknown[] } {
-  return Object.freeze({ name: 'TaiTurnFacts', fields: [REQUEST_FIELD, ...(exchange ? [CONTINUES_TOPIC_FIELD] : []), ...(ACT_FIELD ? [ACT_FIELD] : [])] });
+  return Object.freeze({ name: 'TaiTurnFacts', fields: [REQUEST_FIELD, ...(exchange ? [CONTINUES_TOPIC_FIELD] : [])] });
 }
 
 /* v6.8.8 Gate A2 (A2-2). Where the decision's text names her it writes "Tia", her spoken name read from the persona record

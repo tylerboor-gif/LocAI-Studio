@@ -465,6 +465,25 @@ final class Listener: @unchecked Sendable {
     func diagnostics() -> [String: Any] { diagLock.lock(); defer { diagLock.unlock() }; return diag.dictionary() }
     private var captureEpoch = 0
     var captureDeadline: DispatchWorkItem?
+    /// v6.8.8.6 session 5B R1: a live conversation's quiet limit (no speech from him, no reply from her), seconds.
+    static let defaultIdleSeconds = 300
+    static func clampIdle(_ s: Int) -> Int { max(30, min(s, 3600)) }
+    var idleLimitSeconds: Int?
+    var idleDeadline: DispatchWorkItem?
+    /// R1: something happened in the conversation (his words were recognized, or her reply began, played or ended): the
+    /// quiet stretch starts again from now. Main queue only. A live capture only; ambient and scribe keep their own caps.
+    func noteActivity() {
+        guard running, let secs = idleLimitSeconds else { return }
+        idleDeadline?.cancel()
+        let epoch = captureEpoch
+        let w = DispatchWorkItem { [weak self] in
+            guard let self, self.captureEpoch == epoch, self.running else { return }
+            emit("listeningIdle", ["idleSec": secs])
+            Task { await self.stop(reason: "idle") }
+        }
+        idleDeadline = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(secs), execute: w)
+    }
     var diagnosticsEnabled = false
     var diagnosticCount = 0
     /// v6.8.5 voice closure: the capture's device layout and the recognizer's, as scalars (TAI Tuning, levels op).
@@ -523,7 +542,7 @@ final class Listener: @unchecked Sendable {
         }
     }
 
-    func start(localeId: String, maxSeconds: Int, ambientWake: [[String]]? = nil, inputUID: String? = nil, voiceProcessing: Bool = false, scribeMode: Bool = false) async {
+    func start(localeId: String, maxSeconds: Int, idleSeconds: Int = Listener.defaultIdleSeconds, ambientWake: [[String]]? = nil, inputUID: String? = nil, voiceProcessing: Bool = false, scribeMode: Bool = false) async {
         guard !running else { emit("error", ["code": "already-capturing", "message": "Microphone already captured by this helper"]); return }
         guard SpeechTranscriber.isAvailable else { emit("error", ["code": "transcriber-unavailable", "message": "SpeechTranscriber is not available on this Mac"]); return }
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
@@ -641,11 +660,19 @@ final class Listener: @unchecked Sendable {
                             "analyzerChannels": heard.channels, "analyzerSampleFormat": heard.sampleFormat, "input": inputReport, "voiceProcessing": graph.vpReport, "startAttempts": attempt + 1, "capture": diagnostics()])
         // Owner-Mac round 3/5: never a silent session — one recovery on a fresh graph, then the plain "no audio" message.
         watchForSilence(epoch: epoch, target: target)
-        let deadline = DispatchWorkItem { [weak self] in Task { await self?.stop(reason: self?.scribe != nil ? "cap" : "timeout") } }
-        captureDeadline = deadline
-        // Live and ambient captures keep their 30-minute clamp; scribe mode has its own cap (default 3 h, at most 4 h).
-        let cap = scribeMode ? ScribeLimits.clamp(maxSeconds) : max(10, min(maxSeconds, 1800))
-        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(cap), execute: deadline)
+        // v6.8.8.6 session 5B R1: a conversation never ends on a clock that runs from its start (tai-mxc8s1ad: "timeout"
+        // 301 s after mic.started, mid-conversation). A live capture ends only after `idleSeconds` with no speech from him
+        // and no reply from her (noteActivity re-arms it). Ambient listening keeps its 30-minute clamp; scribe mode its own cap.
+        if !scribeMode && ambient == nil {
+            idleLimitSeconds = Listener.clampIdle(idleSeconds)
+            noteActivity()
+        } else {
+            idleLimitSeconds = nil
+            let deadline = DispatchWorkItem { [weak self] in Task { await self?.stop(reason: self?.scribe != nil ? "cap" : "timeout") } }
+            captureDeadline = deadline
+            let cap = scribeMode ? ScribeLimits.clamp(maxSeconds) : max(10, min(maxSeconds, 1800))
+            DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(cap), execute: deadline)
+        }
         if let s = scribe {
             if let at = ScribeLimits.warnAt(cap) {
                 let warn = DispatchWorkItem { emit("scribeWarning", ["kind": "cap-approaching", "remainingSec": ScribeLimits.warnBeforeSeconds, "capSec": cap]) }
@@ -674,7 +701,7 @@ final class Listener: @unchecked Sendable {
                         guard let self, self.captureEpoch == epoch, self.running || self.scribeStopping else { return }
                         if let s = self.scribe { s.result(text: text, isFinal: r.isFinal, audioStart: start.map { $0 + offsetSec }, audioEnd: end.map { $0 + offsetSec }) }   // scribe: segments, never turns
                         else if let a = self.ambient { a.result(text: text, isFinal: r.isFinal, audioStart: start, audioEnd: end) }   // ambient: only addressed words leave
-                        else { self.turns.result(text: text, isFinal: r.isFinal, audioStart: start, audioEnd: end) }
+                        else { self.turns.result(text: text, isFinal: r.isFinal, audioStart: start, audioEnd: end); self.noteActivity() }   // R1: he spoke
                     }
                 }
             } catch {
@@ -1045,7 +1072,7 @@ final class Listener: @unchecked Sendable {
         }
         running = false; captureEpoch += 1
         diagnosticsEnabled = false
-        captureDeadline?.cancel(); turns.reset()
+        captureDeadline?.cancel(); idleDeadline?.cancel(); idleDeadline = nil; idleLimitSeconds = nil; turns.reset()
         ambient?.reset(); soundGate?.stop(); soundGate = nil
         tapActive = false   // round 4: no converter is rebuilt for a capture that has ended
         engine.inputNode.removeTap(onBus: 0)
@@ -1144,6 +1171,7 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
         case "start":
             let locale = (cmd["locale"] as? String).flatMap { $0.count <= 20 ? $0 : nil } ?? "en-US"
             let maxSeconds = cmd["maxSeconds"] as? Int ?? 300
+            let idleSeconds = cmd["idleSeconds"] as? Int ?? Listener.defaultIdleSeconds   // R1: a live conversation's quiet limit
             // v6.8.5 M9: {ambient: {wakePhrases: ["hey tai", "tai"]}} — the launcher allows it only while the owner armed it.
             let wake: [[String]]? = (cmd["ambient"] as? [String: Any]).map { a in
                 ((a["wakePhrases"] as? [String]) ?? []).prefix(5).map { words(String($0.prefix(40))) }.filter { !$0.isEmpty && $0 != ["ty"] }   // the owner's name alone never wakes TAI (Gate D)
@@ -1155,7 +1183,7 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             // v6.8.6.4 Gate 6 (echo experiment): which engine plays generated speech during this capture.
             // v6.8.8 close (F12): a route asked for by name is kept (the echo-route probe); otherwise she follows the capture.
             speaker.playbackRoute = playbackRouteRequest(cmd["playbackRoute"] as? String)
-            Task { @MainActor in await l.start(localeId: locale, maxSeconds: maxSeconds, ambientWake: wake, inputUID: inputUID, voiceProcessing: vp) }
+            Task { @MainActor in await l.start(localeId: locale, maxSeconds: maxSeconds, idleSeconds: idleSeconds, ambientWake: wake, inputUID: inputUID, voiceProcessing: vp) }
         case "stop":
             let l = listener
             Task { @MainActor in await l.stop(reason: "stop") }
@@ -1184,6 +1212,7 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             speaker.ambientTurnId = cmd["ambientTurnId"] as? String
             speaker.speak(id: uid, text: text, voiceId: cmd["voiceId"] as? String, rate: (cmd["rate"] as? Double).map { Float($0) },
                           replyId: reply, final: (cmd["final"] as? Bool) == true)
+            let l = listener; DispatchQueue.main.async { l.noteActivity() }   // R1: her reply is activity
         // v6.8.6.1 Gate F: one chunk of a generated (Qwen3-TTS) sentence from the launcher; LocAI Voice plays it and reports
         // the same playback facts as speak. The first chunk carries the sentence text; "last" closes the sentence.
         case "playAudio":
@@ -1205,12 +1234,15 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             speaker.playGenerated(id: uid, text: text, replyId: (cmd["replyId"] as? String).flatMap { $0.count <= 80 ? $0 : nil }, final: (cmd["final"] as? Bool) == true,
                                   sampleRate: rate, pcm: pcm, seq: seq, last: (cmd["last"] as? Bool) == true, failed: (cmd["failed"] as? Bool) == true,
                                   speed: Float((cmd["speed"] as? Double) ?? 1))
+            let l = listener; DispatchQueue.main.async { l.noteActivity() }   // R1: her reply is activity
         // v6.8.7.4 round 3 (K1): LocAI names a turn's end (its reply began, or LocAI closed it); see VoiceTurnEngine.turnBoundary.
         case "turnBoundary":
             guard let id = cmd["turnId"] as? String, id.count <= 80 else { call.fail("bad-turn", "turnBoundary needs a short turnId", .invalid); return }
             listener.turns.turnBoundary(turnId: id, why: (cmd["why"] as? String) == "closed" ? "closed" : "answered")
+            let l = listener; DispatchQueue.main.async { l.noteActivity() }   // R1: his turn closed or her reply began
         case "replyEnd":
             if let reply = cmd["replyId"] as? String, reply.count <= 80 { listener.turns.replyEnded(replyId: reply) }
+            do { let l = listener; DispatchQueue.main.async { l.noteActivity() } }   // R1: her reply ended: the quiet stretch starts now
             if let turn = cmd["ambientTurnId"] as? String, turn.count <= 80 { listener.ambient?.replyEnded(turnId: turn) }
         case "ambientStats":
             let stats: [String: Any] = listener.ambient?.stats() ?? ["counters": [String: Int](), "sinceVoiceStarted": listener.ambientTotals.counts, "armed": false,

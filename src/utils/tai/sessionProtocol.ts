@@ -227,6 +227,9 @@ export interface TaiVoiceTiming {
     | /** v6.8.8.2 R6: a continuation inside LocAI Voice's late-final window joined the turn; the reply to the half was stopped and the whole is answered once */ 'joined';
   /** v6.8.8.2 F2: the final dropped the partial's first words; they were put back in front of it. */
   keptBeginning?: true;
+  /** v6.8.8.6 session 5B R3a: LocAI Voice kept this turn as his after her playback ended (K3): how many words heard over
+   *  her playback it dropped as hers (0 when they were not her words, R3b) and how long his voice lasted after her end. */
+  afterHerPlayback?: { droppedWords: number; voicedAfterMs: number };
   /** v6.8.8.3 G3 (a): the browser's bound closed this turn at a pause, and the rest of his sentence (heard after it, not her
    *  words) was joined to it; the reply to the half was stopped and the whole answered once. */
   joinedAfterCap?: true;
@@ -389,13 +392,16 @@ export interface TaiTurnRoute {
   offerAccepted?: { seat: 'apple' | 'deep'; ran: boolean; by: 'decision' | 'hand-up' };
   /** v6.8.8.2 Gate F (F1, F6): the web lookup's query (his words) and where it came from: this turn's words, the offered
    *  subject, or his earlier question (a reply that is not a request by itself); `followUp`: the pages already read. */
-  lookup?: { query: string; source: 'turn' | 'offer' | 'earlier-turn'; followUp: boolean;
+  lookup?: { query: string; /** v6.8.8.6 session 5B (R4): `written` by the query writer, `as-heard` his words (the writer was late, failed or unusable); older records: turn, offer, earlier-turn */ source: 'turn' | 'offer' | 'earlier-turn' | 'written' | 'as-heard'; followUp: boolean;
     /** v6.8.8.6 session 4B (Gate W): the query used the fitting word for one he was heard to say (heardWord.ts). */
     heard?: { heard: string; meant: string; asHeard: string } };
   /** v6.8.8.6 session 5A (K4a): the heard-word check on this turn's lookup: what it came to and its ms (`used`: its fitting
    *  word replaced the search; false with outcome `fixed`: it came after the search had returned), or why it was not asked. */
   /** v6.8.8.6 session 5A (Gate F): this turn was an errand's (errands/errand.ts): its id and its state after the turn. */
   errand?: { id: string; state: 'finding' | 'asking' | 'ready' | 'closed' };
+  /** v6.8.8.6 session 5B (R4): how this turn's query was written: which writer, what it came to, its ms, and what was searched
+   *  (`written`, his words `as-heard`, or `none`). The heard-word check (`heardCheck`, below) is retired; older records keep it. */
+  query?: { by: 'apple' | 'pcc'; outcome: 'search' | 'no-search' | 'late' | 'failed' | 'unusable'; ms: number; used: 'written' | 'as-heard' | 'none' };
   heardCheck?: { outcome: 'fixed' | 'nothing-misheard' | 'unusable' | 'late' | 'failed' | 'stopped' | 'not-asked'; ms?: number; used?: boolean; why?: 'typed' | 'explicit' | 'earlier-turn' | 'follow-up' };
   /** v6.8.8.2 Gate F (F1, F6): the deep seat declined (a hand-up the decision refused, or a non-answer) and no lookup ran. */
   deepDeclined?: { why: 'hand-up-refused' | 'non-answer' };
@@ -470,7 +476,7 @@ export interface TaiTurnRoute {
   /** v6.8.6.3 Gate B (A05): the reply's dates and weekdays checked against the read; a mismatch and how it was handled. */
   dateGuard?: { sentences: number; interval: { start: string; end: string }; mismatch?: string; sentence?: string; action?: 'corrected' };
   /** v6.8.5 M7 — memories recalled for this turn (count only) and how they were found. */
-  memory?: { recalled: number; /** v6.8.8 Gate M2: 'none' when nothing was recalled (found nothing, or gave up) */ basis: 'embedding' | 'keyword' | 'none'; ms: number;
+  memory?: { recalled: number; /** v6.8.8.6 session 5B (R6): her memories of him, for an open question about him that recalled nothing */ aboutHim?: true; /** v6.8.8 Gate M2: 'none' when nothing was recalled (found nothing, or gave up) */ basis: 'embedding' | 'keyword' | 'none'; ms: number;
     /** v6.8.8 Gate M2 (item 3): recall gave up after this many ms and the turn went on without memory (never left out). */
     gaveUpAfterMs?: number;
     /** v6.8.8.6 session 4 (D7): LocAI's own action records packed with the memories (counted apart; never scored). */
@@ -614,9 +620,19 @@ export interface TaiSessionV1 {
   spend: TaiSpendBasisV1;
   privacy: TaiPrivacyV1;
   error?: TaiSessionErrorV1;
+  /** v6.8.8.6 session 5B R1: the conversation ended on its own (the quiet stretch), not by Ty and not by an error. */
+  ended?: TaiSessionEnded;
   /** Requested vs resolved provider model (Grok); null for local. v6.8.5.2: Gemini Live also records the session's
    *  model-card settings (`config`), fixed for the whole session. */
   model?: { requested: string; resolved: string | null; config?: TaiConfigReceiptV1 };
+}
+
+/** v6.8.8.6 session 5B R1: why a conversation ended on its own, and the line the stage shows. */
+export interface TaiSessionEnded { at: number; why: 'quiet'; idleSec: number; line: string }
+/** R1: her few words when the quiet stretch ends listening; the stage shows the same line. */
+export function quietEndLine(idleSec: number): string {
+  const m = Math.max(1, Math.round(idleSec / 60));
+  return `It's been quiet for ${m === 1 ? 'a minute' : `${m} minutes`}, so I've stopped listening.`;
 }
 
 /* ── Events: facts reported by adapters/controller. Every event carries the epoch it belongs to. ── */
@@ -630,7 +646,8 @@ export type TaiSessionEvent =
   | { type:'voice.warming'; epoch:number; at:number; warming:boolean; held?: string }
   | { type: 'response.speech-playback'; epoch: number; at: number; responseId: string; playback: TaiSpeechPlayback }
   | { type: 'mic.started'; epoch: number; at: number }
-  | { type: 'mic.stopped'; epoch: number; at: number; reason: 'stop' | 'timeout' | 'device-lost' | 'permission-revoked' | 'switch' | 'error' }
+  /** v6.8.8.6 session 5B R1: `idle` LocAI Voice ended listening after the quiet stretch (`idleSec`), not on a clock from the start. */
+  | { type: 'mic.stopped'; epoch: number; at: number; reason: 'stop' | 'timeout' | 'device-lost' | 'permission-revoked' | 'switch' | 'error' | 'idle'; idleSec?: number }
   | { type: 'user.speech-started'; epoch: number; at: number }
   | { type: 'user.partial'; epoch: number; at: number; turnId: string; text: string; source: TaiUtteranceSource; cumulative: true }
   /** v6.8.8.2 Gate F (F2): words shown as a partial turn were her own reply heard back; the partial leaves the screen. */
@@ -659,7 +676,7 @@ export type TaiSessionEvent =
   | { type: 'spend.updated'; epoch: number; at: number; spend: TaiSpendBasisV1 }
   | { type: 'error'; epoch: number; at: number; reason: string; retryable: boolean; hint?: string }
   | { type: 'recovering'; epoch: number; at: number; attempt: number }
-  | { type: 'session.stopped'; epoch: number; at: number; reason: string };
+  | { type: 'session.stopped'; epoch: number; at: number; reason: string; /** R1: why it ended, shown on the stage */ ended?: TaiSessionEnded };
 
 export const NO_SPEND: TaiSpendBasisV1 = {
   kind: 'none', ratePerMinuteUsd: null, elapsedMs: 0, estimateUsd: null, confidence: 'local-zero',
@@ -881,7 +898,7 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
     case 'recovering':
       return { ...s, state: 'recovering' };
     case 'session.stopped':
-      return { ...s, state: 'stopped', captureActive: false, playbackResponseId: null, endedAt: e.at, activeResponseId: null,
+      return { ...s, state: 'stopped', captureActive: false, playbackResponseId: null, endedAt: e.at, activeResponseId: null, ...(e.ended ? { ended: e.ended } : {}),
         turns: s.turns.map(t => (t.role === 'assistant' && (t.delivery === 'playing' || t.delivery === 'queued' || t.delivery === 'generated') ? { ...t, delivery: t.delivery === 'playing' ? 'interrupted' : 'cancelled', endedBy: t.endedBy ?? 'session-stopped', updatedAt: e.at } : t)) };
   }
 }

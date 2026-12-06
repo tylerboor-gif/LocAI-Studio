@@ -74,6 +74,9 @@ export interface TaiResponderContext {
   /** v6.8.8 U4: Qwen may hand this turn up with the typed hand-up (it needs current or online facts): the line rides
    *  her turn note. Set by the hybrid brain only on a turn LocAI could look up (router/conversation.ts). */
   currentFactsExit?: boolean;
+  /** v6.8.8.6 session 5B (R4c): nothing is looked up after this reply (no hand-up is offered): the deep seat is told it
+   *  cannot search or report back later (router/conversation.ts NO_LATER_LINE). */
+  noLaterLine?: boolean;
   /** v6.8.8 Gate A (item 8): the reply will be spoken aloud whatever the turn's origin (a typed turn in a voice
    *  conversation is spoken too), so the spoken-style line rides with it. */
   spokenReply?: boolean;
@@ -86,9 +89,9 @@ export interface TaiResponderContext {
   freshLookup?: (decision: { needsFreshInformation?: boolean; intent?: string; tier?: string;
     /** v6.8.8 P1a (item 6): this lookup serves a model's typed hand-up (not the routing decision). */
     handUp?: 'apple' | 'qwen';
-    /** v6.8.8.2 Gate F (F1): Ty said yes to the lookup she offered on the turn before: the query (and the bridge line) is
-     *  that offer's subject, his own question, never his reply ("Sure."). */
-    offered?: { subject: string; seat: 'apple' | 'deep' } },
+    /** v6.8.8.6 session 5B (R4): his turn answers her question or follows a search: the query writer decides whether a
+     *  search is asked at all (the five-word offer rule and the offered subject are retired). */
+    fromExchange?: boolean },
     /** v6.8.8 P1a (item 2): what the lookup did, so the turn's record says what happened, never a guessed cause. */
     report?: (outcome: FreshLookupOutcome) => void) => Promise<string | null>;
   /** v6.8.8.2 Gate F (F1): offered by browser/webLookup.ts withWebLookup while this conversation has pages read for a web

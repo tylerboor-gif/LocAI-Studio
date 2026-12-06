@@ -12,6 +12,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore, type ReactEleme
 import { Badge, Button, ButtonRow, ChipFilter, DetailPill, PageColumns, Stat, StatStrip, Surface, SurfaceHead } from './ui';
 import { JobRow, onToday, boardOrder } from './TaiJobs';
 import { ErrandRow, useOpenErrands } from './TaiErrands';
+import { ErrandPill } from './TaiErrandPill';
 import { standingCount, standingStateGet, standingStatePatch, type BoardNote, type OpenLoop } from '../utils/tai/standing/client';
 import { closeLoop, LOOP_OUTCOME_WORD, loopWhy, SUGGESTION_RULES, type Suggestion } from '../utils/tai/standing/board';
 import { acceptSuggestion, canCheckNow, checkNow, dismissSuggestionKind, lastBeat, subscribeBeat } from '../utils/tai/standing/live';
@@ -166,7 +167,7 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost 
       </Surface>
 
       <Surface aria-labelledby="tai-today-working-h" data-tai-today-working>
-        <SurfaceHead id="tai-today-working-h" title="TIA is working on" help="Her side of what is open: errands, and her jobs. Finished ones move to your day, with how they ended." />
+        <SurfaceHead id="tai-today-working-h" title="TIA is working on" help="Her side of what is open: errands, and her jobs. Finished ones move to your day, with how they ended." actions={<ErrandPill where="today" />} />
         {!working.length && !herLoops.length && !errands.length ? <p className="ui-list-meta" data-tai-today-working-empty>Nothing right now.</p> : <ul className="ui-list" data-tai-jobs-list>
           {errands.map(e => <ErrandRow key={e.id} e={e} onClosed={() => void reloadErrands()} />)}
           {herLoops.map(l => <li key={l.id} className="ui-list-row" data-tai-loop={l.id} data-state={l.state}>

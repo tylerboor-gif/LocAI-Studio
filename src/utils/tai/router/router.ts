@@ -9,7 +9,7 @@
 // Every decision is written as a record (inputs, choice, alternatives, timings, outcome later). Never spoken aloud.
 import { nativeInvoke, NativeCallError } from '../nativeClient';
 import { personaWrittenNamePattern } from '../personaRecord';
-import { continuesTopicOf, requestOf, actForMeOf, TURN_FACTS_INSTRUCTIONS, turnFactsSchema, DEFAULT_FAST_SET, DESK_ROUTER_SCHEMA, decisionPrompt, deskLookOf, deskRouterInstructions, hubFieldsOf, hubRouterInstructions, hubRouterSchema, ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, validateTypedRoute, type DecisionExchange, type Intent, type TypedRoute } from './intents';
+import { continuesTopicOf, requestOf, actForMeOf, ACT_CALL, ERRAND_INTENT, LIVE_ACT_ARRANGEMENT, type ActArrangement, TURN_FACTS_INSTRUCTIONS, turnFactsSchema, DEFAULT_FAST_SET, DESK_ROUTER_SCHEMA, decisionPrompt, deskLookOf, deskRouterInstructions, hubFieldsOf, hubRouterInstructions, hubRouterSchema, ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, validateTypedRoute, type DecisionExchange, type Intent, type TypedRoute } from './intents';
 import { queueDecisionRecord, routingRulesForRouter, onRoutingRulesChanged, learnedNow, learnedRead, type RoutingRules } from '../telemetry/client';
 import { modelConfigValues } from '../modelConfig';
 
@@ -71,6 +71,13 @@ export const appleTurnFacts: Facts = async (prompt, signal, exchange) => {
   try { guardrails = modelConfigValues().apple.guardrails; } catch { /* no stored settings: Default */ }
   const { result } = await nativeInvoke<{ values: Record<string, unknown>; ms: number }>('senses', 'appleModel', 'decide',
     { prompt: decisionPrompt(prompt, exchange), ...turnFactsRequest(!!exchange, exchange ? learnedNow().lessons?.text ?? null : null), temperature: 0, ...(guardrails && guardrails !== 'default' ? { guardrails } : {}) }, { signal, deadlineMs: 8000, trace: false });
+  return { values: result.values, ms: result.ms };
+};
+/** v6.8.8.6 session 5B R5 (arrangement `own-call`): "act for me" asked by a typed call of its own beside the decision. */
+export type ActAsk = (prompt: string, signal?: AbortSignal) => Promise<{ values: Record<string, unknown>; ms?: number }>;
+export const appleActCall: ActAsk = async (prompt, signal) => {
+  const { result } = await nativeInvoke<{ values: Record<string, unknown>; ms: number }>('senses', 'appleModel', 'decide',
+    { prompt: decisionPrompt(prompt, null), instructions: ACT_CALL.instructions, schema: ACT_CALL.schema, temperature: 0 }, { signal, deadlineMs: 8000, trace: false });
   return { values: result.values, ms: result.ms };
 };
 /* v6.8.8 P1b (item 1): the decision runs under Ty's guardrails setting too (before, always Default). LocAI Senses opens
@@ -168,7 +175,9 @@ export function effectiveFastSet(r: RoutingRules | null): Set<Intent> {
   return set;
 }
 
-export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?: () => Promise<RoutingRules>; record?: (d: Record<string, unknown>) => void; now?: () => number } = {}): TurnRouter {
+export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?: () => Promise<RoutingRules>; record?: (d: Record<string, unknown>) => void; now?: () => number;
+  /** R5: the act arrangement (default LIVE_ACT_ARRANGEMENT) and the own call's asker (default appleActCall). */ actArrangement?: ActArrangement | null; act?: ActAsk } = {}): TurnRouter {
+  const arrangement = deps.actArrangement === undefined ? LIVE_ACT_ARRANGEMENT : deps.actArrangement, actAsk = deps.act ?? appleActCall;
   const decide = deps.decide ?? appleDecide, facts = deps.facts ?? appleTurnFacts, getRules = deps.rules ?? routingRulesForRouter, record = deps.record ?? queueDecisionRecord, now = deps.now ?? (() => Date.now());
   let seq = 0;
   // v6.8.6.3 Gate A (§3.5): the fast path decides from the last routing rules read (pins, demotions) and refreshes them
@@ -215,9 +224,12 @@ export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?
     // K5: the decision reads the learned lessons when it starts; before the first rules read of this page has finished
     // that copy is empty (turn 1 decided with 186 instruction characters, not 375). The first read is awaited (bounded).
     if (!learnedRead()) await bounded;
-    const [d, r, f] = await Promise.allSettled([decide(text, context.signal, state.deskFact, state.hub, state.exchange ?? null), bounded, facts(text, context.signal, state.exchange ?? null)]);
+    const [d, r, f, a] = await Promise.allSettled([decide(text, context.signal, state.deskFact, state.hub, state.exchange ?? null), bounded, facts(text, context.signal, state.exchange ?? null),
+      arrangement === 'own-call' ? actAsk(text, context.signal) : Promise.resolve(null)]);
     const factValues = f.status === 'fulfilled' ? f.value.values : null, factsMs = f.status === 'fulfilled' && Number.isFinite(f.value.ms) ? Math.round(Number(f.value.ms)) : undefined;
-    const turnRequest = requestOf(factValues), turnContinues = state.exchange ? continuesTopicOf(factValues) : undefined, turnActs = actForMeOf(factValues);   // 5A F4
+    // R5: act for me, read from the arrangement in use (the facts' `act` request, the own call, or the decision's `errand`).
+    const turnRequest = requestOf(factValues), turnContinues = state.exchange ? continuesTopicOf(factValues) : undefined,
+      turnActs = actForMeOf(factValues, { arrangement, act: a.status === 'fulfilled' ? a.value?.values : null, route: d.status === 'fulfilled' ? d.value.values : null });
     const rules = (r.status === 'fulfilled' ? r.value : null) ?? cachedRules;
     if (d.status === 'rejected') {
       const e = d.reason as NativeCallError;
@@ -225,7 +237,8 @@ export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?
       if (e?.code === 'guardrail-refusal') return finish({ answer: 'qwen', tier: 'apple-model', intent: 'unknown', refusal: true, reason: "Apple's guardrails declined to classify this turn; Qwen answers." });
       return finish({ answer: 'qwen', tier: 'keyword-fallback', intent: keywordIntent(text), reason: `Apple's decision failed (${String(e?.message ?? e).slice(0, 120)}); keyword rules route this turn.` });
     }
-    const v = validateTypedRoute(d.value.values);
+    // R5 (arrangement `intent`): `errand` is read as act for me above; the routing itself treats it as unknown.
+    const v = validateTypedRoute(d.value.values?.intent === ERRAND_INTENT ? { ...d.value.values, intent: 'unknown' } : d.value.values);
     if (!v.ok) return finish({ answer: 'qwen', tier: 'apple-model', intent: 'unknown', schemaValid: false, reason: `Apple's decision did not match the schema (${v.problems[0]}); Qwen answers.` }, { decideMs: d.value.ms });
     const typed: TypedRoute = v.value;
     /* v6.8.8.3 G4: when the model abstains (intent unknown), the keyword rules' intent stands in when they have one: LocAI's

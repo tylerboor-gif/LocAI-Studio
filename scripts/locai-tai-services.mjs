@@ -65,6 +65,8 @@ const VERBS = {
   hello: () => ({}),
   voices: () => ({}),
   start: (c) => ({ locale: typeof c.locale === 'string' && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(c.locale) ? c.locale : 'en-US', maxSeconds: Number.isInteger(c.maxSeconds) ? Math.max(10, Math.min(1800, c.maxSeconds)) : 300,
+    /* v6.8.8.6 session 5B R1: a live conversation's quiet limit (no speech from him, no reply from her), 30 s to 1 h. */
+    ...(Number.isInteger(c.idleSeconds) ? { idleSeconds: Math.max(30, Math.min(3600, c.idleSeconds)) } : {}),
     /* v6.8.5 M9: ambient listening (LocAI Voice only; needs the owner's ambient-listening consent). */
     ...(c.ambient && typeof c.ambient === 'object' ? { ambient: { wakePhrases: (Array.isArray(c.ambient.wakePhrases) ? c.ambient.wakePhrases : []).filter(w => typeof w === 'string' && w.trim() && w.length <= 40 && !isOwnerNameAlone(w)).slice(0, 5) } } : {}),
     /* v6.8.6 Gate E: TAI's own microphone (a Core Audio UID; absent = the system default) and the echo-cancellation test. */

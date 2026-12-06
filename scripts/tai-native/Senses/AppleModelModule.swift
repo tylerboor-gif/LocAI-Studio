@@ -572,7 +572,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
         let recent = conv.turns.suffix(20).map { "\($0.role == "owner" ? "Ty" : "TIA"): \($0.text.prefix(600))" }.joined(separator: "\n")
         let earlier = conv.summary.map { "Earlier summary (notes on the start of this conversation; not Ty's words): \($0.prefix(1200))\n" } ?? ""
         let transcript = earlier + recent
-        let summarizer = appleMakeSession(instructions: "Summarize conversations faithfully and briefly. Keep facts Ty stated, open questions and decisions, including those from the earlier summary that still apply. No commentary.")
+        let summarizer = appleMakeSession(instructions: "Summarize conversations faithfully and briefly. Keep facts Ty stated, open questions and decisions, including those from the earlier summary that still apply. A web search that found nothing, and Ty correcting a word TIA heard or read wrong, are not things he wants or prefers: say them as what happened, or leave them out. No commentary.")
         let summary = try await appleRespondOnce(summarizer, prompt: "Summarize this conversation in under 120 words:\n\n\(transcript)", options: appleOptions(temperature: 0, maxTokens: 220))
         conv.summary = summary
         conv.compactions += 1
