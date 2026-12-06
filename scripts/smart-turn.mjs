@@ -15,7 +15,8 @@ import { turnModelPath } from './turn-setup.mjs';
 /** P(complete) at or above this: finished. Below: LocAI Voice holds the close. The trial's own line (turn-trial.mjs). */
 export const SMART_TURN_COMPLETE = 0.5;
 /** LocAI Voice's two bounds, mirrored here for the page, turn-1 and the tests (BargeIn.swift is the one that acts). */
-export const SMART_TURN_WAIT_MS = 100, SMART_TURN_HOLD_MS = 1500;
+// Session 4 (S1): the wait is 250 ms (was 100; the scorer answered in 80 to 104 ms on Ty's Mac).
+export const SMART_TURN_WAIT_MS = 250, SMART_TURN_HOLD_MS = 1500;
 export const SMART_TURN_RATE = 16000;
 export const smartTurnSettingsPath = (root) => join(root, '.locai', 'tai', 'smart-turn.json');
 

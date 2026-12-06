@@ -459,5 +459,39 @@
   "name": "continues_topic",
   "kind": "boolean",
   "description": "True if the message stays on the subject of the exchange before it: a follow-up about that subject, or Ty saying yes to what Tia offered or asked. False if it turns to a new subject, or says no to her offer."
- }
+ },
+ "requestNote": "v6.8.8.6 session 4 (S2): cases for the turn facts' request field (TURN_FACTS_INSTRUCTIONS, turnFactsSchema), apart from the 61 intent samples. Made-up text. A sample passes when the decision's request is one of `request`. route-1 asks each with the app's facts call; its intent score is unchanged.",
+ "requestSamples": [
+  {
+   "id": "q01",
+   "text": "Keep going.",
+   "exchange": {
+    "said": "Tell me about the history of sourdough.",
+    "reply": "Sourdough is one of the oldest leavened breads, going back thousands of years in Egypt. There is a lot more to it, including how it reached San Francisco. Want me to keep going?"
+   },
+   "request": [
+    "none",
+    "resume"
+   ]
+  },
+  {
+   "id": "q02",
+   "text": "Yes please, go on.",
+   "exchange": {
+    "said": "How do tides work?",
+    "reply": "Tides come mostly from the Moon's pull on the oceans, with the Sun adding a smaller pull. I can explain spring and neap tides too, if you like."
+   },
+   "request": [
+    "none",
+    "resume"
+   ]
+  },
+  {
+   "id": "q03",
+   "text": "Hang on, wait. Let me think about how to put this.",
+   "request": [
+    "hold"
+   ]
+  }
+ ]
 }

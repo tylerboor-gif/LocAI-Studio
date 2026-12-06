@@ -28,6 +28,7 @@ import { registerEarlyWork, takeEarly } from '../floor/earlyStart';
 import { loadQwenHeadStart } from '../localBrain';
 import { deskTurnIsMine } from '../senses/withDesk';
 import { noteRollingSummary } from '../memory/rollingSummary';
+import { sayHold, type appleHoldWriter } from '../floor/holdLine';
 import { asTurnJob, busyLine, JobBusy } from '../jobs/inTurn';
 import { deskSense, deskPreScreen, deskFactLine, type DeskSense } from '../senses/deskSense';
 import type { Brain } from '../contracts';
@@ -183,6 +184,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   hub?: HubSense | null;
   /** v6.8.8.2 E3: the "save this" flow (default save/saveThis.ts; null: off, tests). */
   save?: SaveThis | null;
+  /** v6.8.8.6 session 4 (S2): who writes her short line on a hold (default Apple on device, floor/holdLine.ts; null: silent, tests). */
+  holdLine?: typeof appleHoldWriter | null;
   /** v6.8.8.2 Gate F (F4): this brain's name as the Deep brain setting reads now (brains/deepBrainNames.ts hybridLabel). */
   label?: () => string }): HybridBrain {
   const { qwen, apple } = opts;
@@ -669,9 +672,14 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         context.onRoute?.({ answeredBy: decision.answer, requestGuard: 'answers-her-question', reason: `${decision.reason} The routing decision read a hold, but this turn answers her own question, so it is answered.` } as import('../sessionProtocol').TaiTurnRoute);
       } else if (decision.request === 'hold' && decision.tier === 'apple-model') {
         spec?.drop(); dropHead(true);
-        context.onRoute?.({ answeredBy: 'none', reason: 'The routing decision read this as a hold (Ty asked her to wait, or had not finished): no answer.' } as import('../sessionProtocol').TaiTurnRoute);
+        /* v6.8.8.6 session 4 (S2): a hold is never silence. She says once, in a word or two of her own, that she is waiting
+           (floor/holdLine.ts), and listens; his next words still join the turn. Silent only when the line could not be
+           written, the turn already resumed a hold, or LocAI Voice had not settled it; the route says which. */
+        context.onRoute?.({ answeredBy: 'none', reason: 'The routing decision read this as a hold (Ty asked her to wait): she says she is waiting and listens; no answer.' } as import('../sessionProtocol').TaiTurnRoute);
+        const held = await (opts.holdLine === null ? Promise.resolve({ line: '', outcome: 'no-voice' as const }) : sayHold(context, text, opts.holdLine ? { write: opts.holdLine } : {}));
+        if (!held.line) context.onRoute?.({ holdLine: held.outcome } as import('../sessionProtocol').TaiTurnRoute);
         brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'none' });
-        return settle('none', '');
+        return settle('none', held.line);
       }
       /* v6.8.8.2 E2: "what's waiting?" read by the typed decision (request waiting): the popover opens and she says what is
          open, as LocAI's own line (host-marked). E3: "save this" (request save): the save flow (save/saveThis.ts), which

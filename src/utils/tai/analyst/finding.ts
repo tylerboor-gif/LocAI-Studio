@@ -52,6 +52,8 @@ export interface Finding {
   /** v6.8.8.6 session 2 (Gate A7): what the proposal is about (one issue, one duplicate title, one job, one kind of
    *  housekeeping). At most one open or snoozed proposal per subject; ids may still carry commits or issue lists. */
   about?: string;
+  /** v6.8.8.6 session 4 (S4): when newer evidence was last added to this proposal. */
+  updatedAt?: number;
   title: string;
   /** one or two plain sentences, written by LocAI's template, never by the model */
   summary: string;
@@ -103,7 +105,23 @@ export function evidenceExists(evidence: readonly Evidence[], known: { issues?: 
    subject was proposed twice; and the cap of five counted open proposals only, so snoozing one ("Later") made room for a
    sixth. Now a proposal names its subject (`about`); a second one about the same subject is not written while the first
    is open or snoozed, and the cap counts snoozed ones too. A finding written before this gate is its own subject. */
-export const aboutOf = (f: Pick<Finding, 'id' | 'about'>): string => f.about ?? f.id;
+/* v6.8.8.6 session 4 (S4; Today showed "Issue #102 may already be done" twice, for b34c2d7 and 31d8c06). Cause: a
+   proposal written before Gate A7 has no `about`, so its subject was its id, which carries the commit; the same issue at a
+   newer commit (written with `about: issue:#102`) was a second subject. Now an "addressed" id names its issue's subject
+   whether or not `about` was written, and newer evidence is added to the open proposal (mergeEvidence) instead of a second
+   one being shown. */
+const legacyAbout = (id: string): string => { const m = /^addressed:#(\d+)@/.exec(id); return m ? `issue:#${m[1]}` : id; };
+export const aboutOf = (f: Pick<Finding, 'id' | 'about'>): string => f.about ?? legacyAbout(f.id);
+const evKey = (e: Evidence) => `${e.kind}:${e.ref}`;
+/** S4: the open proposal `into` with `newer`'s evidence added (newer first, each piece once) and its summary, which names
+ *  the newer evidence. Its id, state and first-seen time stay. Null when `newer` adds nothing. Pure. */
+export function mergeEvidence(into: Finding, newer: Finding): Finding | null {
+  const have = new Set(into.evidence.map(evKey));
+  const added = newer.evidence.filter(e => !have.has(evKey(e)));
+  if (!added.length) return null;
+  const evidence = [...newer.evidence, ...into.evidence.filter(e => !newer.evidence.some(n => evKey(n) === evKey(e)))];
+  return { ...into, evidence, summary: newer.summary, about: aboutOf(into), updatedAt: Math.max(newer.createdAt, into.updatedAt ?? 0) };
+}
 /** Does it take one of the five places? Open, or snoozed until the next conversation. */
 export const holdsPlace = (f: Pick<Finding, 'state'>) => f.state === 'open' || f.state === 'snoozed';
 /** Which proposals Today shows: open ones of a subject, newest first, one per subject, at most MAX_OPEN_PROPOSALS. Pure. */

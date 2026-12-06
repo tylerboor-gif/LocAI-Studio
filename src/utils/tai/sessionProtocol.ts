@@ -374,6 +374,8 @@ export interface TaiTurnRoute {
   requestGuard?: 'answers-her-question';
   /** v6.8.8.4 A3: these words resumed a turn the decision had read as a hold. */
   resumedHold?: boolean;
+  /** v6.8.8.6 session 4 (S2): on a hold, whether she said her own short "I'm waiting" line (floor/holdLine.ts), or why not. */
+  holdLine?: 'said' | 'not-written' | 'already-said' | 'unsettled' | 'no-voice';
   /** v6.8.8.4 A3: the host action the decision read on a turn LocAI Voice had not settled, not acted on (held instead). */
   hostDeferred?: 'waiting' | 'save' | 'hub';
   /** v6.8.8.2 Gate F (F1, F6): the decision's continues_topic field as it came (asked only with an exchange). */
@@ -464,6 +466,8 @@ export interface TaiTurnRoute {
   memory?: { recalled: number; /** v6.8.8 Gate M2: 'none' when nothing was recalled (found nothing, or gave up) */ basis: 'embedding' | 'keyword' | 'none'; ms: number;
     /** v6.8.8 Gate M2 (item 3): recall gave up after this many ms and the turn went on without memory (never left out). */
     gaveUpAfterMs?: number;
+    /** v6.8.8.6 session 4 (D7): LocAI's own action records packed with the memories (counted apart; never scored). */
+    actionRecords?: number;
     /** v6.8.8.2 D4: the learned fit applied (memories under `minScore` were not supplied). */
     fit?: { minScore: number; dropped: number };
     /** v6.8.8 M2b: which shared-word check ran: Apple's tagger (content words) or the word rule; why the tagger did not

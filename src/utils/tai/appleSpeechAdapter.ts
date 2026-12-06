@@ -1069,6 +1069,9 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     if (turn.echo || !turn.responded) return false;
     // Wake-word turns are each addressed to her on their own: ambient listening never joins one to the one before.
     if (turn.origin !== 'active-speech') return false;
+    /* v6.8.8.6 session 4 (S2): a held turn now gets her short "I'm waiting" line. His next words still continue it: while
+       the line plays, and within LATE_JOIN_MS of its end, as a silent hold did. */
+    if (turn.heldAt != null && turn.audibleAt != null) return turn.spokenEndAt == null || began - turn.spokenEndAt <= LATE_JOIN_MS;
     if (turn.audibleAt != null) {
       // Her reply already finished (a short question of hers, "Which camera?"): his next words answer it.
       if (turn.spokenEndAt != null && began >= turn.spokenEndAt) return false;

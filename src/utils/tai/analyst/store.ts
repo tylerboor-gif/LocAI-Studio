@@ -3,7 +3,7 @@
 // One store, persisted the way tickets are (IndexedDB through idb.ts; the backing is injectable for tests). It survives a
 // restart, is bounded (findings, judged pairs, remembered dismissals), and remembers what Ty dismissed so the same
 // proposal is never made again. A finding without evidence is refused here, whatever wrote it.
-import { aboutOf, hasEvidence, holdsPlace, type Finding, type FindingState, type FindingSubject } from './finding';
+import { aboutOf, hasEvidence, holdsPlace, mergeEvidence, type Finding, type FindingState, type FindingSubject } from './finding';
 
 export interface AnalystState {
   findings: Finding[];
@@ -51,9 +51,25 @@ export async function loadAnalyst(): Promise<AnalystState> {
       const raw = await backing.load();
       if (raw) { const v = JSON.parse(raw) as Partial<AnalystState>; s = { findings: Array.isArray(v.findings) ? v.findings.filter(hasEvidence) : [], dismissed: Array.isArray(v.dismissed) ? v.dismissed.map(String) : [], judged: v.judged && typeof v.judged === 'object' ? v.judged as Record<string, string> : {}, lastCleanupAt: typeof v.lastCleanupAt === 'number' ? v.lastCleanupAt : null }; }
     } catch { /* unreadable: start empty; the next save replaces it */ }
-    state = s; return s;
+    state = foldSameSubject(s); return state;
   })();
   return loading;
+}
+/** S4: proposals already stored twice for one subject (written before the subject rule) become one: the newest keeps
+ *  its place with the others' evidence added; the others' ids are remembered as known, so they are not proposed again. */
+export function foldSameSubject(s: AnalystState): AnalystState {
+  const keep = new Map<string, Finding>(), folded: string[] = [];
+  for (const f of [...s.findings].sort((a, b) => b.createdAt - a.createdAt)) {
+    if (!holdsPlace(f) || f.subject === 'model-packet') continue;
+    const k = `${f.subject}|${aboutOf(f)}`, first = keep.get(k);
+    if (!first) { keep.set(k, f); continue; }
+    const have = new Set(first.evidence.map(e => `${e.kind}:${e.ref}`));
+    keep.set(k, { ...first, about: aboutOf(first), evidence: [...first.evidence, ...f.evidence.filter(e => !have.has(`${e.kind}:${e.ref}`))] });
+    folded.push(f.id);
+  }
+  if (!folded.length) return s;
+  const gone = new Set(folded), byId = new Map([...keep.values()].map(f => [f.id, f]));
+  return { ...s, findings: s.findings.filter(f => !gone.has(f.id)).map(f => byId.get(f.id) ?? f), dismissed: [...s.dismissed, ...folded] };
 }
 /** The findings as held now (synchronous; empty until the store has loaded). */
 export const findingsNow = (): readonly Finding[] => state?.findings ?? [];
@@ -75,8 +91,13 @@ export async function writeFinding(f: Finding): Promise<boolean> {
   if (!hasEvidence(f)) return false;
   if (f.subject === 'model-packet') { await commit({ ...s, findings: [...s.findings.filter(x => x.id !== f.id), f] }); return true; }
   if (isKnown(s, f.id)) return false;
-  // Gate A7: one open (or snoozed) proposal per subject.
-  if (s.findings.some(x => x.subject === f.subject && holdsPlace(x) && aboutOf(x) === aboutOf(f))) return false;
+  // Gate A7: one open (or snoozed) proposal per subject. S4: newer evidence about it is added to that proposal.
+  const same = s.findings.find(x => x.subject === f.subject && holdsPlace(x) && aboutOf(x) === aboutOf(f));
+  if (same) {
+    const merged = mergeEvidence(same, f);
+    if (merged) await commit({ ...s, findings: s.findings.map(x => x === same ? merged : x), dismissed: [...s.dismissed, f.id] });
+    return false;
+  }
   await commit({ ...s, findings: [...s.findings, f] });
   return true;
 }

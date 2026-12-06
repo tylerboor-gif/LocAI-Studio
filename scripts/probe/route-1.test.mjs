@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { appCode, route1Variants, missMasks, missedIds, route1Metrics, run, ROUTE1_VARIANTS, ROUTE1_SAMPLES } from './probes/route1.mjs';
+import { appCode, route1Variants, missMasks, missedIds, route1Metrics, route1RequestMetrics, run, ROUTE1_VARIANTS, ROUTE1_SAMPLES } from './probes/route1.mjs';
 import { buildReceipt, sanitizeResult } from './receipt.mjs';
 import { loadProbeList, probeListProblems, KIT_ROOT } from './kit.mjs';
 
@@ -97,6 +97,29 @@ test('the whole result has at most 64 numbers or booleans with valid names, and 
   assert.deepEqual([rec.status, rec.code], ['pass', 'MEASURED']); assert.deepEqual(rec.metrics, metrics, 'buildReceipt keeps every metric');
 });
 
+test('route1RequestMetrics: a case is right when every sample is an allowed request; the miss mask names the others; counts stay in the receipt', () => {
+  const asks = ds.requestSamples;
+  assert.deepEqual(asks.map((c) => c.id), ['q01', 'q02', 'q03']);
+  assert.ok(!asks.some((c) => c.request.includes('hold') && c.id !== 'q03'), '"keep going" and "go on" are never allowed to be a hold');
+  assert.deepEqual(asks.find((c) => c.id === 'q03').request, ['hold']);
+  const rowsFor = (pick) => asks.flatMap((c) => [0, 1].map((s) => ({ id: c.id, ok: true, request: pick(c, s) })));
+  const allRight = route1RequestMetrics(rowsFor((c) => c.request[0]), asks);
+  assert.deepEqual(allRight, { requestCases: 3, requestCorrect: 3, requestMissMask: 0 });
+  // q01 wrong on one sample (a hold), q03 never answered by a hold: both missed; q02 right.
+  const some = route1RequestMetrics(rowsFor((c, s) => (c.id === 'q01' && s === 1 ? 'hold' : c.id === 'q03' ? 'none' : c.request[0])), asks);
+  assert.deepEqual([some.requestCases, some.requestCorrect, some.requestMissMask], [3, 1, 0b101]);
+  // a failed decision is a miss; a case with no rows at all is a miss
+  const failed = route1RequestMetrics(rowsFor((c) => c.request[0]).map((r) => (r.id === 'q02' ? { ...r, ok: false, request: null } : r)), asks);
+  assert.deepEqual([failed.requestCorrect, failed.requestMissMask], [2, 0b010]);
+  assert.deepEqual(route1RequestMetrics([], asks), { requestCases: 3, requestCorrect: 0, requestMissMask: 0b111 });
+  // with the intent metrics: at most 64, valid names, numbers only, and every one survives sanitizeResult
+  const metrics = { lessonsChars: LESSONS.length, ...route1Metrics(rowsWith(() => null), cases, route1Variants(app, LESSONS)), ...some };
+  assert.ok(Object.keys(metrics).length <= 64, `${Object.keys(metrics).length} metrics`);
+  for (const [k, v] of Object.entries(metrics)) { assert.match(k, KEY, k); assert.ok(typeof v === 'number' || typeof v === 'boolean', k); assert.ok(typeof v !== 'number' || Number.isFinite(v), k); }
+  assert.deepEqual(sanitizeResult('route1', { status: 'pass', code: 'MEASURED', metrics, durationMs: 5 }).metrics, metrics, 'sanitizeResult keeps the request metrics');
+  assert.equal(metrics.cases, 61, 'the intent counts are unchanged');
+});
+
 /** A fake LocAI Senses behind the launcher's invoke endpoint: availability, and a decision that answers the case's own intent. */
 function fakeSenses({ sink, wrongFor = () => false }) {
   const byText = new Map(cases.map((c) => [c.text, c]));
@@ -108,6 +131,8 @@ function fakeSenses({ sink, wrongFor = () => false }) {
       if (b.op === 'decide') {
         sink.push({ kind: 'decide', args: b.args });
         const c = byText.get(b.args.prompt);
+        const ask = c ? null : ds.requestSamples.find((q) => b.args.prompt.includes(q.text));   // a turn-facts call (S2): the allowed request
+        if (ask) return frame({ values: { request: (wrongFor(ask, b.args) ? 'hold' : ask.request[0]) }, ms: 100 });
         return frame({ values: { intent: wrongFor(c, b.args) ? 'unknown' : c?.intent }, ms: 100 });
       }
     }
@@ -121,8 +146,12 @@ test('run: with a fake decision twin it measures, asks exactly 61 x 5 x 2 decisi
   const out = { write: (t) => { log.push({ kind: 'say', text: String(t) }); } };
   const r = await run({ platform: 'linux', twin: true, root, app, lessons: LESSONS, out, fetchImpl: fakeSenses({ sink: log }) });
   assert.deepEqual([r.status, r.code], ['pass', 'MEASURED'], JSON.stringify(r));
-  const decides = log.filter((e) => e.kind === 'decide');
-  assert.equal(decides.length, 61 * 5 * 2);
+  const allDecides = log.filter((e) => e.kind === 'decide');
+  // v6.8.8.6 session 4 (S2): after the 610 intent decisions, the 3 request samples are asked twice each (6 turn-facts calls).
+  assert.equal(allDecides.length, 61 * 5 * 2 + 3 * 2);
+  const decides = allDecides.slice(0, 61 * 5 * 2), requestAsks = allDecides.slice(61 * 5 * 2);
+  assert.ok(requestAsks.every((d) => d.args.instructions.startsWith(app.TURN_FACTS_INSTRUCTIONS) && d.args.temperature === 0), 'the request samples use the turn-facts call, after the intent cases');
+  assert.deepEqual([r.metrics.requestCases, r.metrics.requestCorrect, r.metrics.requestMissMask], [3, 3, 0]);
   // the estimate line comes before the first decision, and says the number of decisions
   const firstDecide = log.findIndex((e) => e.kind === 'decide'), estimate = log.findIndex((e) => e.kind === 'say' && /610/.test(e.text));
   assert.ok(estimate >= 0 && estimate < firstDecide, 'the estimate line is printed before the first decision');

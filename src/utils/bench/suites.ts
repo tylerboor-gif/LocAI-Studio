@@ -472,6 +472,8 @@ const V688_REGRESSIONS: readonly string[] = [
   /* v6.8.8.6 session 3 Gate C (conversation and voice) */
   'tests/live-session/v6886-s3-gate-c-conversation.ts', // v6.8.8.6 s3 Gate C: resume (resumeReply, the request enum, the hybrid brain), route.silent, the lookup line's timing, deep-seat availability and early Qwen, a web read is not Hands, webAnswerBefore, the adapter's withdrawn acknowledgment and silent endings
   'tests/mounted-ui/v6886-s3-gate-c-cards.tsx', // v6.8.8.6 s3 Gate C mounted: the Smart Turn switch (toggle beside its label, posts the state, says what is true) and the Brains card's "Deep turns now" line
+  /* v6.8.8.6 session 4 Gate S (a hold is a line, the Hands projection follows a live task, one proposal per subject, the heard-word line) */
+  'tests/live-session/v6886-s4-gate-s.ts', // v6.8.8.6 s4 Gate S: holdLineText, sayHold's five outcomes, the hybrid brain's hold line (said once; silent records why), the request field text, the adapter joins a held turn's next words, no live Hands task adds nothing, aboutOf legacy, mergeEvidence, writeFinding merge, foldSameSubject on load, HEARD_WORD_LINE
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

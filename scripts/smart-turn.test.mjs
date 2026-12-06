@@ -13,7 +13,7 @@ const ask = (ints = [0, 100, -100]) => ({ askId: 'a1', pcm: b64(ints), rate: SMA
 const fakeScorer = (p) => async () => async () => ({ complete: p, ms: 7 });
 
 test('the numbers: complete at 0.5, wait 100 ms, hold 1,500 ms, 16 kHz', () => {
-  assert.deepEqual([SMART_TURN_COMPLETE, SMART_TURN_WAIT_MS, SMART_TURN_HOLD_MS, SMART_TURN_RATE], [0.5, 100, 1500, 16000]);
+  assert.deepEqual([SMART_TURN_COMPLETE, SMART_TURN_WAIT_MS, SMART_TURN_HOLD_MS, SMART_TURN_RATE], [0.5, 250, 1500, 16000]);
 });
 
 test('lastEightSeconds keeps the last 8 s, and pads zeros in front when shorter', () => {

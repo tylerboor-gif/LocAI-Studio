@@ -36,10 +36,15 @@ export const ABOUT_TY_FIELD = Object.freeze({ name: 'about_ty', kind: 'boolean',
    is a per-turn routing override read by the typed decision (send this turn to the deep seat); Qwen loads when Ty asks
    for him by name, as the typed decision reads it; a hold gets no answer; "what's waiting?" opens the drawer. One field
    for the four, so the decision grows once. No phrase list anywhere: the model reads the message. */
+/* v6.8.8.6 session 4 (S2, Ty's tai-mxbacz3g-sr88zx r3, r4: "Yes, please. Keep going, please." read as a hold three times).
+   Cause: hold read "he asks her to wait OR HAS NOT FINISHED", and "keep going" reads as "he has not finished" (a request
+   to go on); resume named only a reply he cut off, not one she offered to continue. Now hold is asking her to wait because
+   he is not done talking, and says that asking her to go on is never a hold; resume covers going on after her offer too.
+   The descriptions changed, not the choices; no phrase list. */
 export const REQUESTS = Object.freeze(['none', 'hold', 'deeper', 'qwen', 'waiting', 'save', 'resume'] as const);   // v6.8.8.6 s3 C4: resume
 export type TurnRequest = typeof REQUESTS[number];
 export const REQUEST_FIELD = Object.freeze({ name: 'request', kind: 'enum', choices: [...REQUESTS],
-  description: `What Ty asks of ${PERSONA_RECORD.spokenName} besides an answer. hold: he asks her to wait or has not finished. deeper: he asks her to think harder about it. qwen: he asks for Qwen, the local model. waiting: he asks what is waiting for him (ideas, changes, finished work). save: he asks her to save this conversation, notes, a plan or a write-up. resume: he asks her to go on with what she was saying when she was cut off. none: anything else; almost always none.` } as const);
+  description: `What Ty asks of ${PERSONA_RECORD.spokenName} besides an answer. hold: he asks her to wait and not answer yet, because he is not done talking. Asking her to go on, carry on or say more is never a hold. deeper: he asks her to think harder about it. qwen: he asks for Qwen, the local model. waiting: he asks what is waiting for him (ideas, changes, finished work). save: he asks her to save this conversation, notes, a plan or a write-up. resume: he asks her to go on with what she was saying, after he cut her off or after she offered to say more. none: anything else; almost always none.` } as const);
 /** The decision's `request` field: one of its choices, or none for anything else (an older decision has none). */
 export function requestOf(values: unknown): TurnRequest { const v = (values as Record<string, unknown> | null)?.request; return (REQUESTS as readonly unknown[]).includes(v) ? v as TurnRequest : 'none'; }
 

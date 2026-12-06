@@ -86,7 +86,10 @@ final class VoiceTurnEngine {
     var smartTurn: SmartTurnMode = .off
     /// The last 8 s the recognizer heard (16 kHz mono), from LocAI Voice's in-memory ring; nil when there is none.
     var smartAudio: () -> [Int16]? = { nil }
-    static let smartTurnWaitMs = 100
+    /// v6.8.8.6 session 4 (S1): 100 → 250. On Ty's Mac the scorer answered in 80 to 104 ms, so 5 of 9 asks at 100 ms
+    /// timed out. 250 ms is about 2.4× the slowest answer seen; an answer that comes sooner closes the turn at once, so
+    /// this raises only the worst case of a close it does not hold.
+    static let smartTurnWaitMs = 250
     static let smartTurnHoldMs = 1500
     static let smartTurnComplete = 0.5
     private var scoreAsk: (id: String, at: Double, timer: VoiceTimer)?
