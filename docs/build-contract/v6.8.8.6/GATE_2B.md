@@ -120,3 +120,8 @@ Rewritten tests are in `docs/TEST_DISPOSITION.md`, sections "v6.8.8.6 session 2B
 - `node scripts/preflight.mjs`: `PREFLIGHT_METADATA_PASS` on each gate's commit.
 - The gate tests, by path, in the container: pass.
 - No Swift changed this session. The CI Mac runs at the session's last push.
+
+## The CI Mac's first run failed, and the fix
+
+- Run 47586355563 on `fd5b8f26` failed on one test: `tests/mounted-ui/tai-companion.tsx`, `v681.tai.contained_no_authority` (plan.35.18). TIA's own components may not import navigation, senders, brokers, ledgers, the Hub or the Governor. Gate B2b's item 9 had made `src/components/tai/TaiCompanion.tsx` import the approvals store (`utils/toolApproval`). Everything else in the run passed.
+- Fix: the containment list was not widened. `TaiAppHost.tsx`, which already owns TIA's approvals, reads whether a review card waits and passes `approvalWaiting` in the conversation props; `TaiCompanion` only reads that. Mini still opens beside her with the card. `tai-companion.tsx` (16 proves), `v6886-s2b-mini-approvals.tsx`, `v6866-mini-navigation.tsx` and the other import-scan tests pass in the container; the CI Mac runs again on this push.

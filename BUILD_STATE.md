@@ -20,7 +20,7 @@ Started 12-05 from `main` at `fbb8d939` (v6.8.8.5 "Intake", PR #124). Plan: [PLA
 | Gate B2b (a length of time is a due time, the review card where he talks) | pushed `[skip ci]` at `9a671e49`; report [GATE_2B](docs/build-contract/v6.8.8.6/GATE_2B.md) |
 | Session 2B close | RESUME and BUILD_STATE written; the last push carries no skip marker so the CI Mac runs once. Ty's steps are next (RESUME) |
 
-CI: pending (filled in after the run)
+CI: run 47586355563 on `fd5b8f26` failed on one test (`tai-companion.tsx`, a forbidden import added by Gate B2b; GATE_2B, last section). The fix is pushed without a skip marker; its run: pending (filled in after the run).
 
 Previous run (session 2): run 47580245045 on `6b0d9486` was green, 14 pass, 0 fail, 0 not run (session 1's run had 2 not run), about 11 minutes. The quick lane planned from session 1's last green run (`0fe9154d`), not from main, and ran 322 files (312 in three shards, 10 alone), all exit 0, no reruns. Every new session 2 test file ran: the 7 `live-session` files, the 3 `mounted-ui` files and the node:test files (`claims`, `standing`, `reminders-create`, `recall-week`, `recall-0`, `notify-0`, `native-preflight`, `quick-lane`). The native line read "Native components ready: built LocAI Voice, LocAI Senses, LocAI Browser, LocAI Shape", so `NotifyModule.swift` and `RemindersModule.swift` compiled. The four native simulations ran. Not run: the LocAIEvals check (no full Xcode on the Mac, same as session 1) and the two Chromium checks (no browser change). Nothing was left to the grid.
 

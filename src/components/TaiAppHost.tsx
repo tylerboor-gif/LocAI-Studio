@@ -30,6 +30,7 @@ import { clearTaiStartAction, composerMountedCount, publishTaiStartAction, subsc
 import { createPortal } from 'react-dom';
 import { TAI_ROUTE_EVENT } from './tai/useTaiDock';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { getPendingApprovals, subscribeApprovals } from '../utils/toolApproval';   // v6.8.8.6 2B (B2b item 9)
 import { createTaiTranscriptRecorder } from '../utils/tai/transcriptStore';
 import { createSessionEvidence } from '../utils/tai/sessionEvidence';
 import { createLookRetention } from '../utils/tai/lookRetention';
@@ -691,7 +692,9 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
 
   /* Back to Test Lab: the slots its context and owner-evaluation panes portal into, a start error, the composer refresh. */
   const [contextEl, setContextEl] = useState<HTMLElement | null>(null), [lifecycleEl, setLifecycleEl] = useState<HTMLElement | null>(null);
-  const [diagnosticsEl, setDiagnosticsEl] = useState<HTMLElement | null>(null);   // v6.8.8.6 2B: the Diagnostics pill's place, below the TIA Native status
+  const [diagnosticsEl, setDiagnosticsEl] = useState<HTMLElement | null>(null);
+  // v6.8.8.6 2B (B2b item 9): whether a review card waits in TIA's approvals (Mini shows it when the stage is hidden).
+  const taiApprovalWaiting = useSyncExternalStore(subscribeApprovals, () => getPendingApprovals().some(a => a.provider === 'tai-local'));   // v6.8.8.6 2B: the Diagnostics pill's place, below the TIA Native status
   const composerRef = useRef(composer); useLayoutEffect(() => { composerRef.current = composer; });
   const [refreshComposer] = useState(() => () => composerRef.current.refresh());
   useLayoutEffect(() => { hostFacts.set({ error, contextEl, lifecycleEl, refreshComposer }); }, [error, contextEl, lifecycleEl, refreshComposer]);
@@ -793,7 +796,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           afterTurns: <><TaiThreadLine session={session} /><MinutesCards sessionId={session.sessionId} onOpen={setViewingMinutes} /><ScribeStatusRow /></>,
           // v6.8.6.3 Gate C: Voice engines moved from this siderail fold to the TAI Voice pill (one component, same store).
           // v6.8.8 Gate C: Listening & minutes left this rail for What TAI can do › Discover capabilities (below).
-          approvals: <TaiRetrievalApprovals />, tools: <LabComposerHelp m={composer} />,
+          approvals: <TaiRetrievalApprovals />, approvalWaiting: taiApprovalWaiting, tools: <LabComposerHelp m={composer} />,
           vision: <TaiVisionEvidence session={session} onAsk={text => { noteReplacingCause('replaced'); return controller.say(text); }} onStartLocal={() => startSession('qwen-local')} />,
           onSay: text => { noteReplacingCause('replaced'); void controller.say(text); },
           shortcutAsk: pendingShortcutQuestion, onOpenShortcuts: () => void openShortcut().catch(() => undefined),

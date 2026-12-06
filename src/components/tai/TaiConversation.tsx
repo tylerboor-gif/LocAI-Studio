@@ -80,6 +80,8 @@ export interface TaiConversationProps {
   renderComposer?: (presentation: 'full' | 'mini', opts?: { autoFocus?: boolean }) => ReactNode;
   tools?: ReactNode;
   approvals?:ReactNode;
+  /** v6.8.8.6 2B (B2b item 9): the host says a review card waits in `approvals` (Mini shows it beside her when docked). */
+  approvalWaiting?: boolean;
   /** v6.8.5.1 (#59) — Vision Evidence: inspect, confirm and grade one TIA look. Beside the conversation, never over TAI. */
   vision?: ReactNode;
   /** v6.8.5.2 — the host's read-only evidence panel for one look turn (the conversation holds no evidence UI of its own). */
