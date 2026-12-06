@@ -223,8 +223,17 @@ proves({ claim: undefined as never, id: 'v6886.s5b.r1.stage_line_says_the_conver
 const voiceSwift = readFileSync('scripts/tai-native/Voice/VoiceModule.swift', 'utf8');
 proves({ claim: undefined as never, id: 'v6886.s5b.r1.swift_live_capture_uses_a_quiet_timer_and_the_start_anchored_cap_is_ambient_or_scribe_only', evidence: 'source-static', sourceRef: 'VoiceModule.swift Listener.noteActivity / start' }, () => {
   assert.match(voiceSwift, /func noteActivity\(\)[\s\S]{0,400}idleLimitSeconds[\s\S]{0,600}stop\(reason: "idle"\)/, 'noteActivity re-arms a quiet-stretch deadline that stops with reason "idle"');
-  assert.match(voiceSwift, /if !scribeMode && ambient == nil \{[\s\S]{0,200}idleLimitSeconds = Listener\.clampIdle\(idleSeconds\)[\s\S]{0,80}noteActivity\(\)\s*\} else \{[\s\S]{0,300}max\(10, min\(maxSeconds, 1800\)\)/, 'the live branch sets the quiet limit; the max(10, min(maxSeconds, 1800)) deadline is only in the else (ambient or scribe) branch');
-  assert.equal((voiceSwift.match(/max\(10, min\(maxSeconds, 1800\)\)/g) ?? []).length, 1, 'that deadline appears once, in the else branch');
+  /* v6.8.8.6 session 5B CI fix: the promise, not one shape of the line. The live branch sets the quiet limit and re-arms it and arms
+     no timer of its own; the start-anchored deadline is only in the else (ambient or scribe) branch; `cap` is declared before the branch. */
+  const ifAt = voiceSwift.indexOf('if !scribeMode && ambient == nil {'); assert.ok(ifAt > 0, 'the live-capture branch exists');
+  const elseAt = voiceSwift.indexOf('} else {', ifAt); assert.ok(elseAt > ifAt, 'it has an else (ambient or scribe) branch');
+  const live = voiceSwift.slice(ifAt, elseAt);
+  const elseEnd = voiceSwift.indexOf('\n        }\n', elseAt), other = voiceSwift.slice(elseAt, elseEnd > 0 ? elseEnd : elseAt + 600);
+  assert.match(live, /idleLimitSeconds = Listener\.clampIdle\(idleSeconds\)/, 'the live branch sets the quiet limit'); assert.match(live, /noteActivity\(\)/, 'and starts it');
+  assert.ok(!/asyncAfter/.test(live) && !/captureDeadline/.test(live), 'the live branch arms no start-anchored timer');
+  const deadlineCall = 'asyncAfter(deadline: .now() + .seconds(cap), execute: deadline)';
+  assert.equal(voiceSwift.split(deadlineCall).length - 1, 1, 'the start-anchored deadline appears once'); assert.ok(other.includes(deadlineCall), 'and it is in the else (ambient or scribe) branch');
+  const capAt = voiceSwift.search(/\blet cap\b/); assert.ok(capAt > 0 && capAt < ifAt, '`let cap` is declared before the branch, so the scribe block below can read it');
 });
 
 /* ── R3b: the Swift simulation (K3a is rewritten in v6886-s5a-gate-k-voice.ts) ── */
@@ -248,12 +257,12 @@ check('k3g_his_how_over_her_last_half_second_stays_at_the_front_of_his_turn', 'h
   assert.ok((f[0].afterHerPlayback?.voicedAfterMs ?? 0) >= 200, `the voice after her end was measured (${f[0].afterHerPlayback?.voicedAfterMs} ms)`);
   assert.deepEqual(notes(r), [], 'no playback-part note'); assert.equal(r.counters['playbackTurnsKeptAfterHerEnd'], 1); assert.equal(r.counters['playbackTurnsSuppressed'] ?? 0, 0);
 });
-check('k3h_her_own_last_words_heard_over_her_playback_are_dropped_and_his_words_after_are_his_turn', 'her last words ("the bed") recognized over her last half second, then his voice and words after: only his words, droppedWords 2, a playback-part note', 'K3h (hisPartAfterPlayback: lead is hers → (rest, count))', () => {
+check('k3h_her_own_last_words_heard_over_her_playback_are_dropped_and_his_words_after_are_his_turn', 'her last words ("the bed") recognized over her last half second, then his voice and words after: only his words, droppedWords 2, an echo note for the partial then a playback-part note at the close', 'K3h (hisPartAfterPlayback: lead is hers → (rest, count))', () => {
   const r = row('K3h-her-own-last-words-over-her-playback-are-dropped');
   const f = finals(r); assert.equal(f.length, 1, `exactly one final: ${JSON.stringify(r.events)}`);
   assert.equal(f[0].text, 'which one costs less', 'only his words after her last words'); assert.ok(!/the bed/.test(f[0].text ?? ''), 'her words are not in his turn');
   assert.equal(f[0].afterHerPlayback?.droppedWords, 2, 'her two words were dropped');
-  const n = notes(r); assert.equal(n.length, 1, JSON.stringify(n)); assert.equal(n[0].reason, 'playback-part', 'the log says the playback part was dropped');
+  const n = notes(r); assert.deepEqual(n.map(x => x.reason), ['echo', 'playback-part'], `an echo note for her words arriving as a partial while she plays (BargeIn.result, unchanged by R3b), then one playback-part note at the close: ${JSON.stringify(n)}`); assert.equal(n[0].at, 13800, 'the echo note is the partial at 13800');
   assert.equal(r.counters['playbackTurnsKeptAfterHerEnd'], 1);
 });
 

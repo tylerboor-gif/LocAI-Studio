@@ -473,7 +473,7 @@ test('run: the calls themselves: routing as a turn asks it (variant d), the fact
   for (const e of rowsOf(sink, ['pcc'])) {
     assert.equal(e.url, `${LAUNCH}/tai/pcc/chat`); assert.equal(e.init.method, 'POST'); assert.equal(e.init.headers['x-locai-client'], 'locai-app'); assert.equal(e.init.redirect, 'error');
     const b = e.body; assert.deepEqual([b.purpose, b.temperature, b.maxTokens], ['probe', 0, 40]); assert.match(b.requestId, /^route1-query-/);
-    assert.deepEqual(b.messages, [{ role: 'system', content: `${app.QUERY_INSTRUCTIONS} ${app.QUERY_PCC_FORMAT}` }, { role: 'user', content: app.queryPrompt(e.case.text, e.case.exchange ?? {}) }]);
+    assert.deepEqual(b.messages, [{ role: String('system'), content: `${app.QUERY_INSTRUCTIONS} ${app.QUERY_PCC_FORMAT}` }, { role: 'user', content: app.queryPrompt(e.case.text, e.case.exchange ?? {}) }]);
   }
 });
 

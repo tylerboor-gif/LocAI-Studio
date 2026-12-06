@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os';
 import { createRoot } from 'react-dom/client';
 import { act } from 'react';
 import { TaiToday } from '../../src/components/TaiToday';
-import { TaiTermsCards, TermsCard, cardWords, CARD_RECENT_MS } from '../../src/components/TaiTermsCard';
+import { TaiTermsCards, TermsCard, cardWords, useBookings, CARD_RECENT_MS } from '../../src/components/TaiTermsCard';
 import { setStandingTransportForTests, type Booking, type Errand, type StandingState } from '../../src/utils/tai/standing/client';
 import { createJobQueue } from '../../src/utils/tai/jobs/queue';
 import { setAnalystBackingForTests, loadAnalyst } from '../../src/utils/tai/analyst/store';
@@ -211,15 +211,37 @@ try {
     bookings = [mk('b-asking', 'asking'), mk('b-changed', 'changed'), mk('b-unsure', 'uncertain'), mk('b-pay', 'payment'), mk('b-new', 'reserved', NOW - 5 * MIN), mk('b-old', 'reserved', NOW - CARD_RECENT_MS - 1), mk('b-edge', 'reserved', NOW - CARD_RECENT_MS + 1),
       mk('b-stopped', 'stopped'), mk('b-failed', 'failed'), mk('b-not', 'not-reserved')];
     posts.length = 0;
-    const m = await mountNode(<TaiTermsCards />);
+    // v6.8.8.6 session 5B CI fix: the host reads the bookings once and passes them down; the card list makes no launcher call of its own.
+    const calls: string[] = []; setStandingTransportForTests((async (u: string, i?: RequestInit) => { calls.push(String(u)); return stub(u, i); }) as typeof fetch);
+    const m = await mountNode(<TaiTermsCards bookings={bookings} />);
     try {
       const shown = qa(m.host, '[data-tai-terms-card]').map(c => `${c.getAttribute('data-tai-terms-card')}:${c.getAttribute('data-tai-terms-moment')}`);
       assert.deepEqual(shown, ['b-asking:ask', 'b-changed:changed', 'b-unsure:unsure', 'b-pay:pay', 'b-new:done', 'b-edge:done'], 'waiting on him or the page, and a reserved one under ten minutes old; not the older reserved, stopped, failed or not-reserved');
-    } finally { await m.unmount(); }
-    bookings = [mk('b-stopped', 'stopped'), mk('b-old', 'reserved', NOW - 11 * MIN)];
-    const m2 = await mountNode(<TaiTermsCards />); try { assert.equal(q(m2.host, '[data-tai-terms-cards]'), null, 'nothing to show: nothing rendered, not an empty box'); } finally { await m2.unmount(); }
-    setStandingTransportForTests((async () => ({ ok: false, status: 503, json: async () => ({ ok: false, code: 'booking-off' }) }) as Response) as typeof fetch);
-    try { const m3 = await mountNode(<TaiTermsCards />); try { assert.equal(q(m3.host, '[data-tai-terms-cards]'), null, 'a launcher with no booking offered: no cards, no error'); } finally { await m3.unmount(); } } finally { setStandingTransportForTests(stub); }
+      await settle(60); assert.deepEqual(calls, [], 'TaiTermsCards makes no launcher call of its own: it shows what the host passed');
+    } finally { await m.unmount(); setStandingTransportForTests(stub); }
+    const m2 = await mountNode(<TaiTermsCards bookings={[mk('b-stopped', 'stopped'), mk('b-old', 'reserved', NOW - 11 * MIN)]} />); try { assert.equal(q(m2.host, '[data-tai-terms-cards]'), null, 'nothing to show: nothing rendered, not an empty box'); } finally { await m2.unmount(); }
+    const m3 = await mountNode(<TaiTermsCards bookings={undefined as never} />); try { assert.equal(q(m3.host, '[data-tai-terms-cards]'), null, 'no list passed: no cards, no error'); } finally { await m3.unmount(); }
+    // A card's press asks the host to read again (onChanged), and does it once.
+    let changed = 0; bookings = [mk('b-asking', 'asking')];
+    const m4 = await mountNode(<TaiTermsCards bookings={bookings} onChanged={() => { changed++; }} />);
+    try { await click(q(m4.host, '[data-tai-terms-stop]')); assert.equal(changed, 1, 'a change made on a card tells the host to read the bookings again'); } finally { await m4.unmount(); }
+  });
+
+  await provesAsync({ ...C, id: 'v6886.s5b.g_useBookings_shows_no_card_and_does_not_throw_when_the_launcher_answers_empty_or_fails', sourceRef: 'TaiTermsCard.tsx useBookings (missing, failed or malformed bookings read)' }, async () => {
+    const Probe = ({ out }: { out: { n: number; seen: string[] } }) => { const { bookings: list } = useBookings(0); out.n = list.length; out.seen = list.map(b => b.id); return <TaiTermsCards bookings={list} />; };
+    const answers: Array<[string, () => Response | Promise<Response>]> = [
+      ['{} (no bookings list)', () => ({ ok: true, status: 200, json: async () => ({}) }) as Response], ['500', () => ({ ok: false, status: 500, json: async () => ({ ok: false }) }) as Response],
+      ['bookings is not a list', () => ({ ok: true, status: 200, json: async () => ({ bookings: 'nope' }) }) as Response], ['a malformed row', () => ({ ok: true, status: 200, json: async () => ({ bookings: [null, {}, { id: 'x' }] }) }) as Response],
+      ['the read throws', () => { throw new Error('launcher is down'); }]];
+    for (const [label, answer] of answers) {
+      setStandingTransportForTests((async () => answer()) as typeof fetch);
+      const out = { n: -1, seen: [] as string[] };
+      try { const m = await mountNode(<Probe out={out} />); try { await settle(60); assert.equal(out.n, 0, `${label}: no bookings`); assert.equal(q(m.host, '[data-tai-terms-cards]'), null, `${label}: no card, no error`); } finally { await m.unmount(); } }
+      finally { setStandingTransportForTests(stub); }
+    }
+    // And a good answer still shows its card (the hook is not just silent).
+    bookings = [book({ id: 'b-good', state: 'asking' })]; const good = { n: -1, seen: [] as string[] };
+    const mg = await mountNode(<Probe out={good} />); try { await settle(60); assert.deepEqual(good.seen, ['b-good']); assert.ok(q(mg.host, '[data-tai-terms-card="b-good"]')); } finally { await mg.unmount(); }
   });
 
   await provesAsync({ ...C, id: 'v6886.s5b.g_today_shows_the_go_on_button_only_for_a_ready_errand_that_wants_a_booking_has_days_and_a_plate_and_has_no_live_booking', sourceRef: 'TaiErrands.tsx ErrandRow data-tai-errand-book; TaiToday.tsx bookings.find' }, async () => {

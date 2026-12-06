@@ -58,7 +58,7 @@ const click = async (s: string) => {
 let paid = 0;
 globalThis.fetch = async (input: RequestInfo | URL) => {
   // v6.8.6.4: the persistent TAI host's loopback remote/trigger polls are refused but are not sends.
-  if (/^\/launcher\/tai\/(remote|triggers|standing\/notify\/clicks|pocket\/(voices|trace))(\/|\?|$)/.test(String(input))) throw new Error("launcher not running in this fixture"); /* v6.8.8.6 session 3 Gate N: the page's notification-click poll (loopback, ids only) is not a send */
+  if (/^\/launcher\/tai\/(remote|triggers|standing\/notify\/clicks|native\/status|standing\/bookings|pocket\/(voices|trace))(\/|\?|$)/.test(String(input))) throw new Error("launcher not running in this fixture"); /* v6.8.8.6 session 3 Gate N: the page's notification-click poll (loopback, ids only) is not a send */ /* v6.8.8.6 session 5B: the host's loopback reads at mount (R8 build status, G2 bookings), not sends */
   paid++;
   throw new Error("No calls permitted in navigation fixture");
 };

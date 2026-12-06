@@ -29,6 +29,11 @@ import type { ResolverInputs } from '../../src/utils/tai/capabilities/resolve';
 import { CLOUD_PREF_DEFAULTS } from '../../src/utils/tai/cloudPrefs';
 import { loadShortcutPrefs, resetShortcutPrefsForTests } from '../../src/utils/tai/shortcutPrefs';
 import '../../src/utils/tai/senses/calendar';
+/* v6.8.8.6 session 5B CI fix: the real Reminders reader registers `sense.reminders.read` when it is first loaded, and the standing layer's
+   start-up path loads it lazily (a dynamic import after the beat starts), which replaced this file's fixture executor part-way through
+   and sent the heartbeat's reminders read to the native launcher (HTTP 404: no reminders, so no ten-minute mark or reminder row). It is
+   loaded here, before the fixture executors below are registered, so it can only ever run first. */
+import '../../src/utils/tai/senses/readers';
 import type { MorningBrief } from '../../src/utils/tai/triggers/brief';
 import { loopWhy } from '../../src/utils/tai/standing/board';
 import { mergeLoops } from '../../scripts/tai-standing/state.mjs';
