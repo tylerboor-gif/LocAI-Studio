@@ -816,7 +816,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
             <p className="tai-fine" role="status" data-ttune-fixtures-state={fixtures ? 'on' : 'off'}>{fixtures ? 'On · rehearsal sessions are listed in the session rail.' : 'Off · only real conversations are listed.'}</p>
           </section></>}
         voiceDelivery={<><TaiVoiceDelivery voiceId={effectiveVoiceFor(preferredMode) ?? voiceIds['qwen-apple']} /><TaiPocketVoices activeVoiceId={personaVoice() ?? effectiveVoiceFor(preferredMode)} onUse={chooseHerVoice} /></>}
-        today={<TaiToday buildBrief={buildBriefNow} />}
+        today={<TaiToday buildBrief={buildBriefNow} readAloud={text => standingHostRef.current.say(text, { id: `today-brief-${Date.now()}`, name: 'TIA' })} />}
         memory={<div className="tai-memory-page" data-tai-memory-page><TaiMemoryPanel /></div>}
         capabilities={<TaiCapabilitiesWorkspace allowed={<TaiAllowed onOpenReaders={() => facts.requestView?.('tai-capabilities')} />} minutes={<TaiMinutesSettings cloudAvailable={cloudReady} />}
           keep={<TaiKeepSettings currentSessionId={session.sessionId} saveStatus={transcriptStatus} />} />}

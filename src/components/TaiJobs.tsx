@@ -4,7 +4,7 @@
 // one again (LocAI restarted before it finished; nothing re-runs by itself) or dismiss it. Reads the page's one queue;
 // starts nothing by itself. Built from the shared blocks.
 import { useEffect, useSyncExternalStore } from 'react';
-import { Button, ButtonRow, DetailPill, Surface, SurfaceHead } from './ui';
+import { Badge, Button, ButtonRow, DetailPill, Surface, SurfaceHead } from './ui';
 import { canRerun, dismissJob, loadOpenJobs, rerunJob, taiJobs, unseenJobs } from '../utils/tai/jobs/client';
 import type { Job, JobQueue, JobState } from '../utils/tai/jobs/queue';
 import { currentWork, subscribeExecution } from '../utils/tai/hands/events';
@@ -12,6 +12,8 @@ import { hubRowActions } from '../utils/tai/controls/seam';   // v6.8.7.5 Gate 8
 
 export const JOB_STATE_WORD: Readonly<Record<JobState, string>> = { queued: 'Waiting', running: 'Working', 'waiting-on-you': 'Waiting on you', done: 'Done', failed: 'Didn’t finish', cancelled: 'Cancelled' };
 export const JOB_ORIGIN_WORD: Readonly<Record<Job['origin'], string>> = { conversation: 'You asked', heartbeat: 'TIA’s own housekeeping', automation: 'An automation' };
+/** v6.8.8.6 session 3 (Gate T): the state tag. Coloured only for news: waiting on Ty amber, failed red. */
+export const JOB_STATE_TONE: Readonly<Record<JobState, 'neutral' | 'warn' | 'bad'>> = { queued: 'neutral', running: 'neutral', 'waiting-on-you': 'warn', done: 'neutral', failed: 'bad', cancelled: 'neutral' };
 const OPEN: readonly JobState[] = ['running', 'waiting-on-you', 'queued'];
 /** Open jobs first (working, waiting on Ty, queued), then the newest finished ones. Pure. */
 export function boardOrder(jobs: readonly Job[], limit = 12): Job[] {
@@ -52,10 +54,27 @@ export function TaiJobs({ queue = taiJobs, history = false, hideEmpty = false }:
   return <Surface className="tai-jobs" aria-labelledby="tai-jobs-h" data-tai-jobs>
     <SurfaceHead id="tai-jobs-h" title="What TIA is working on" help="Anything that takes longer than a moment is a job. One heavy job runs at a time, and a conversation always comes first." />
     {!jobs.length ? <p className="ui-list-meta" data-tai-jobs-empty>Nothing right now.</p> : <ul className="ui-list" data-tai-jobs-list>
-      {jobs.map(j => <li key={j.id} className="ui-list-row" data-tai-job={j.id} data-state={j.state} data-unseen={!j.seen && (j.state === 'done' || j.state === 'failed' || j.state === 'waiting-on-you') || undefined}>
+      {jobs.map(j => <JobRow key={j.id} j={j} queue={queue} />)}
+    </ul>}
+  </Surface>;
+}
+
+/** A step of a longer piece of work (an errand, from session 5): done, the one now, or still ahead. */
+export interface WorkStep { label: string; state: 'done' | 'now' | 'ahead' }
+const STEP_TONE: Readonly<Record<WorkStep['state'], 'good' | 'warn' | 'neutral'>> = { done: 'good', now: 'warn', ahead: 'neutral' };
+/** v6.8.8.6 session 3 (Gate T): the steps of a piece of work, as words in pills. No row passes any yet (an errand record
+ *  comes in session 5); the row can show them. */
+export function WorkSteps({ steps }: { steps: readonly WorkStep[] }) {
+  return <ol className="tai-work-steps" aria-label="Steps" data-tai-work-steps>{steps.map((s, i) => <li key={i} data-step-state={s.state}><Badge tone={STEP_TONE[s.state]}>{s.label}</Badge></li>)}</ol>;
+}
+/** One job's row: its title, its state, its progress line while it runs, its result when done, and its controls. Today
+ *  and TIA Activity share it. `steps`: optional steps of the work (none today). */
+export function JobRow({ j, queue = taiJobs, steps }: { j: Job; queue?: JobQueue; steps?: readonly WorkStep[] }) {
+  return <li className="ui-list-row" data-tai-job={j.id} data-state={j.state} data-unseen={!j.seen && (j.state === 'done' || j.state === 'failed' || j.state === 'waiting-on-you') || undefined}>
           <div>
-            <div className="ui-list-title">{j.title}</div>
-            <div className="ui-list-meta">{JOB_STATE_WORD[j.state]}{j.progress ? ` · ${j.progress}` : ''} · {JOB_ORIGIN_WORD[j.origin]}{j.heavy ? ' · heavy' : ''} · {when(j.endedAt ?? j.startedAt ?? j.createdAt)}</div>
+            <div className="ui-list-title"><Badge tone={JOB_STATE_TONE[j.state]} data-tai-job-state>{JOB_STATE_WORD[j.state]}</Badge> {j.title}</div>
+            <div className="ui-list-meta">{j.progress ? `${j.progress} · ` : ''}{JOB_ORIGIN_WORD[j.origin]}{j.heavy ? ' · heavy' : ''} · Started {when(j.startedAt ?? j.createdAt)}{j.endedAt ? ` · Ended ${when(j.endedAt)}` : ''}</div>
+            {steps?.length ? <WorkSteps steps={steps} /> : null}
             {j.state === 'failed' && j.error ? <div className="ui-list-meta">{j.error}</div> : null}
             {/* G2b: no caret folds on TIA's pages. A result he has not seen shows; a seen one opens from its pill. */}
             {j.state === 'done' && j.result && !j.inTurn && !j.hub ? (j.seen ? <DetailPill title="What she found"><p>{j.result}</p></DetailPill> : <div className="tai-job-result"><strong>What she found</strong><p>{j.result}</p></div>) : null}
@@ -72,9 +91,7 @@ export function TaiJobs({ queue = taiJobs, history = false, hideEmpty = false }:
             {!j.hub && j.state === 'waiting-on-you' && <Button size="sm" variant="quiet" data-tai-job-dismiss onClick={() => { dismissJob(j.id); }}>Dismiss</Button>}
             {(j.state === 'done' || j.state === 'failed') && !j.seen && <Button size="sm" variant="quiet" data-tai-job-seen onClick={() => { queue.mark(j.id, { seen: true }); }}>Got it</Button>}
           </ButtonRow>
-      </li>)}
-    </ul>}
-  </Surface>;
+      </li>;
 }
 
 /* v6.8.8 U1 (item 1) — what TIA is doing now, in one line, from her own board: a Hub job she started and its state, a job of

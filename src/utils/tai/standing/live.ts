@@ -46,6 +46,12 @@ export const STANDING_START_DELAY_MS = 30_000;
 let lastSummary: BeatSummary | null = null;
 const listeners = new Set<() => void>();
 export const lastBeat = () => lastSummary;
+/* v6.8.8.6 session 3 (Gate T): Today's "Check now" is one beat, as the timer would (heartbeat.ts beatNow). Null until the
+   standing layer has started (its start-up beat comes STANDING_START_DELAY_MS after LocAI opens). */
+let beatNowFn: (() => Promise<void>) | null = null;
+/** One beat now, as the timer would. False when the standing layer is not running yet (nothing was checked). */
+export async function checkNow(): Promise<boolean> { if (!beatNowFn) return false; await beatNowFn(); return true; }
+export const canCheckNow = () => beatNowFn != null;
 export const subscribeBeat = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 const announce = () => { for (const f of listeners) { try { f(); } catch { /* a reader never breaks the beat */ } } };
 
@@ -154,11 +160,14 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
     if (reason === 'timer') void import('../sleep/client').then(m => m.noteAfterSleep()).catch(() => undefined);
   };
   const hb = createHeartbeat({ load: async () => (await standingStateGet()).heartbeat, save: s => standingStatePatch({ heartbeat: s }), beat });
+  let started = false;
+  // Gate T: "Check now" before the start-up beat starts the heartbeat (its start is that first beat); after, one timer beat.
+  beatNowFn = async () => { if (!started) { started = true; clearTimeout(startTimer); await hb.start(); } else await hb.beatNow('timer'); };
   // TAI appearing reads nothing from the launcher (round 2): the standing layer's first read, the start-up beat, comes
   // STANDING_START_DELAY_MS after LocAI opens, once the page has settled. The idle-work switch is read then too.
   const startTimer = setTimeout(() => {
     void standingPrefsGet().then(p => setIdleWorkAllowed(p.idleWork !== false), () => undefined);
-    void hb.start();
+    if (!started) { started = true; void hb.start(); }
   }, o.startDelayMs ?? STANDING_START_DELAY_MS);
   (startTimer as { unref?: () => void }).unref?.();
   // C3 (the close): a page coming back into view or getting focus (after the Mac wakes) looks at the clock at once.
@@ -206,7 +215,7 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
   }).catch(() => undefined);
   const live = setInterval(() => { const c = host.conversation(); setConversationLive(c.live); idleSince = c.live ? null : idleSince ?? Date.now(); }, 5000);
   (live as { unref?: () => void }).unref?.();
-  return () => { clearTimeout(startTimer); hb.stop(); clock.stop(); offJobs(); offModels(); clearInterval(live); doc?.removeEventListener('visibilitychange', nudge); win?.removeEventListener('focus', nudge); win?.removeEventListener('pageshow', nudge); };
+  return () => { beatNowFn = null; clearTimeout(startTimer); hb.stop(); clock.stop(); offJobs(); offModels(); clearInterval(live); doc?.removeEventListener('visibilitychange', nudge); win?.removeEventListener('focus', nudge); win?.removeEventListener('pageshow', nudge); };
 }
 
 /** v6.8.8.5 session 3 (Gate C2): what she says when a provider lists a new chat model. */

@@ -833,6 +833,30 @@ body:has(.tai-dock[data-tai-whisper-open="true"]) .tai-open-node[data-anchor="mi
 .ui-detail-section { display: grid; gap: 8px; min-width: 0; }
 .ui-detail-section-head, .taui-minutes-section-head { margin: 0; font-size: 12.5px; font-weight: 650; color: var(--text); display: flex; align-items: center; gap: 6px; }
 .tai-job-result { display: grid; gap: 2px; font-size: 12.5px; }
+/* v6.8.8.6 session 3 (Gate T): Today, from the locked mock-up (docs/reference/tia-design/today.dc.html). */
+.tai-today { display: flex; flex-direction: column; gap: var(--ui-gap); min-width: 0; }
+.tai-today-tiles { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.tai-today-tile { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; }
+.tai-today-tile p { margin: 0; text-wrap: pretty; }
+.tai-today-tile-line { font-size: 13px; }
+.tai-today-counts { display: flex; flex-wrap: wrap; gap: 6px; }
+.tai-need .ui-list-title .ui-badge, .tai-jobs .ui-list-title .ui-badge, [data-tai-today-working] .ui-list-title .ui-badge { margin-right: 6px; vertical-align: 1px; }
+.tai-work-steps { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
+.tai-day { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.tai-day-row { display: grid; grid-template-columns: 64px 14px minmax(0, 1fr); gap: 10px; align-items: start; padding-bottom: 12px; position: relative; }
+.tai-day-row:not(:last-child)::after { content: ''; position: absolute; left: calc(64px + 10px + 6px); top: 16px; bottom: 0; width: 2px; background: var(--border, rgba(40, 44, 70, .16)); }
+.tai-day-time { font-size: 12.5px; font-weight: 600; color: var(--text-dim); font-variant-numeric: tabular-nums; padding-top: 1px; }
+.tai-day-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tai-day-text { font-weight: 500; text-wrap: pretty; }
+.tai-day-mark { width: 12px; height: 12px; margin-top: 3px; border-radius: 50%; box-sizing: border-box; background: var(--text-dim); z-index: 1; }
+/* Shape tells the kinds apart, not colour alone: a bar for "you last looked" and "now", a hollow ring for what is ahead,
+   a square for what closed, a diamond for what she said. */
+.tai-day-mark[data-kind="looked"], .tai-day-mark[data-kind="now"] { width: 14px; height: 4px; margin-top: 7px; border-radius: 2px; background: var(--text); }
+.tai-day-row[data-day-kind="looked"] .tai-day-text, .tai-day-row[data-day-kind="now"] .tai-day-text { font-weight: 700; }
+.tai-day-mark[data-kind="closed"] { border-radius: 3px; }
+.tai-day-mark[data-kind="said"] { border-radius: 2px; transform: rotate(45deg) scale(.85); background: var(--accent, #3340c4); }
+.tai-day-mark[data-kind="mark"], .tai-day-mark[data-kind="event"], .tai-day-mark[data-kind="reminder"] { background: transparent; border: 2px solid var(--text-dim); }
+.tai-day-mark[data-kind="mark"] { border-color: var(--accent, #3340c4); }
 .tai-job-result p, .tai-approval-scope pre { margin: 0; }
 
 /* v6.8.8.4 Gate B (6): the composer's commands, one line and a pill in the rail; the list opens in a popover. */

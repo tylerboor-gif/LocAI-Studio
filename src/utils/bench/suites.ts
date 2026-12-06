@@ -464,6 +464,9 @@ const V688_REGRESSIONS: readonly string[] = [
   /* v6.8.8.6 session 2B Gate B2b (a length of time from now is a due time, Mini approvals) */
   'tests/live-session/v6886-s2b-b2b-reminder-length.ts', // v6.8.8.6 2B B2b: lengthFromNow, due now plus the length, the card's Worked out line
   'tests/mounted-ui/v6886-s2b-mini-approvals.tsx', // v6.8.8.6 2B B2b mounted: Mini approvals
+  /* v6.8.8.6 session 3 Gate T (Today rebuilt from the locked mock-up) */
+  'tests/live-session/v6886-s3-today-rules.ts', // v6.8.8.6 s3 Gate T: standing/today.ts rules (one item once, Next up, Mail count, Your day, Closed this week), the beat's `ahead`, Check now before the layer starts
+  'tests/mounted-ui/v6886-s3-today.tsx', // v6.8.8.6 s3 Gate T mounted: the new Today (header, four readouts, brief tiles, Needs you, TIA is working on, Your day, Closed this week, every old action reachable)
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

@@ -55,22 +55,24 @@ const q = (h: Element, sel: string) => h.querySelector(sel) as HTMLElement | nul
 const qa = (h: Element, sel: string) => [...h.querySelectorAll(sel)] as HTMLElement[];
 const text = (el: Element | null) => el?.textContent ?? '';
 const click = async (el: Element | null) => { assert.ok(el, 'control present'); await act(async () => { (el as HTMLElement).click(); await settle(60); }); };
-const row = (h: Element, id: string) => qa(h, '[data-tai-loop]').find(r => r.getAttribute('data-tai-loop') === id) ?? null;
+// v6.8.8.6 s3 Gate T: Ty's open loops are the Yours rows of Needs you.
+const row = (h: Element, id: string) => qa(h, '[data-tai-need][data-tai-loop]').find(r => r.getAttribute('data-tai-loop') === id) ?? null;
 
 const stop = startStanding({ say: async () => 'unavailable', sayInConversation: async () => false, conversation: () => ({ live: false, replyActive: false, ownerSpeaking: false }), lastStopAt: () => null, openToday: () => undefined }, { startDelayMs: 0 });
 await settle(150);
 try {
-  await provesAsync({ ...C, id: 'v6886.s2b.a2.today_not_owed_loop_is_only_in_the_closed_pill_and_not_news', sourceRef: 'TaiToday Still open / Since last time / DetailPill data-tai-today-closed-all' }, async () => {
+  await provesAsync({ ...C, id: 'v6886.s2b.a2.today_not_owed_loop_is_only_in_the_closed_pill_and_not_news', sourceRef: 'TaiToday Needs you / Your day / Since readout / DetailPill data-tai-today-closed-all' }, async () => {
     const m = await mount(NOW - 10 * DAY);
     try {
       assert.equal(row(m.host, 'noticed:fact'), null, 'OLD: "Ty is in a long-term commitment." was a row of Still open as his to do; now it is not a row');
       assert.ok(row(m.host, 'noticed:bank') && row(m.host, 'noticed:fresh'), 'real open loops are still rows');
-      assert.doesNotMatch(text(q(m.host, '[data-tai-today-open]')), /long-term commitment/, 'not in Still open at all');
-      const lines = qa(m.host, '[data-tai-since-item]').map(text).join(' | ');
-      assert.doesNotMatch(lines, /long-term commitment/, 'not a New: or Closed: line of Since last time');
-      assert.match(lines, /Call the bank/, 'real loops still show in Since last time (the view is not empty)');
+      assert.doesNotMatch(text(q(m.host, '[data-tai-today-needs-list]')), /long-term commitment/, 'not in Needs you at all');
+      assert.doesNotMatch(text(q(m.host, '[data-tai-today-working]')), /long-term commitment/, 'nor in TIA is working on');
+      assert.doesNotMatch(text(q(m.host, '[data-tai-today-day]')), /long-term commitment/, 'not a Closed: line of Your day');
+      assert.match(text(q(m.host, '[data-tai-today-since]')), /2 changes/, 'Since counts the two real loops and not the fact (the view is not empty)');
+      assert.equal(text(q(m.host, '[data-tai-closed-count="not-owed"]')), '1 not something to do');
       const pill = q(m.host, '[data-tai-today-closed-all]')!;
-      assert.ok(pill, 'the closed-this-week pill holds it'); assert.match(text(pill), /All closed this week \(1\)/);
+      assert.ok(pill, 'the closed-this-week pill holds it'); assert.match(text(pill), /Show all 1/);
       await click(q(pill, 'button.ui-detail-pill'));
       const pop = document.querySelector('.ui-detail-popover');
       assert.match(text(pop), /Ty is in a long-term commitment\./); assert.match(text(pop), /Not something to do/, 'worded as not something to do, never Failed or "outcome not recorded"');
@@ -78,23 +80,23 @@ try {
     } finally { await m.unmount(); }
   });
 
-  await provesAsync({ ...C, id: 'v6886.s2b.a2.today_old_loop_asks_on_its_own_row_and_nothing_repeats_it', sourceRef: 'TaiToday LoopRow [data-tai-loop-ask] ← stillOnYourList; suggestions without loop-done' }, async () => {
+  await provesAsync({ ...C, id: 'v6886.s2b.a2.today_old_loop_asks_on_its_own_row_and_nothing_repeats_it', sourceRef: 'TaiToday NeedRow [data-tai-need-from] ← stillOnYourList; suggestions without loop-done' }, async () => {
     const m = await mount(NOW - DAY);
     try {
       const r = row(m.host, 'noticed:bank')!;
-      const ask = q(r, '[data-tai-loop-ask]')!;
-      assert.ok(ask, 'a loop three days old asks on its own row'); assert.match(text(ask), /Still on your list after three days\. Done with it\?/);
+      assert.match(text(q(r, '[data-tai-need-from]')), /Still on your list after three days\. Done with it\?/, 'a loop three days old asks on its own row');
       assert.ok(q(r, '[data-tai-loop-done]'), 'beside its Done button');
-      assert.equal(q(row(m.host, 'noticed:fresh')!, '[data-tai-loop-ask]'), null, 'a loop made an hour ago does not ask');
+      assert.doesNotMatch(text(q(row(m.host, 'noticed:fresh')!, '[data-tai-need-from]')), /Done with it\?/, 'a loop made an hour ago does not ask');
       const sug = qa(m.host, '[data-tai-suggestion]');
       assert.ok(!sug.some(s => /Call the bank|Still on your list|Done with it/.test(text(s))), 'OLD: the same loop showed again as a suggestion ("Still on your list: ... Done with it?")');
       assert.ok(sug.some(s => /Quit/.test(text(s))) === false, 'and no offer to quit Chrome, the page\'s own host (item 6, end to end through the real beat)');
-      assert.equal(qa(m.host, '[data-tai-today-loops] [data-tai-loop]').filter(x => /Call the bank/.test(text(x))).length, 1, 'the item shows once');
+      assert.equal(qa(m.host, '[data-tai-need]').filter(x => /Call the bank/.test(text(x))).length, 1, 'the item shows once');
+      assert.equal(sug.length, 0, 'and nothing on the page is a suggestion row');
       assert.equal((text(m.host).match(/Done with it\?/g) ?? []).length, 1, 'the question is asked once on the whole page');
       assert.doesNotMatch(text(m.host), /\.\./, 'OLD: "commitment.. Done with it?" doubled the full stop; no ".." anywhere on Today');
       await click(q(r, '[data-tai-loop-done]'));
       assert.deepEqual([state.loops.find(l => l.id === 'noticed:bank')!.state, state.loops.find(l => l.id === 'noticed:bank')!.closedBy], ['closed', 'ty'], 'Done on the row closes it');
-      assert.equal(q(row(m.host, 'noticed:bank')!, '[data-tai-loop-ask]'), null, 'a closed loop no longer asks');
+      assert.equal(row(m.host, 'noticed:bank'), null, 'a closed loop is no longer a row, so it no longer asks'); assert.doesNotMatch(text(m.host), /Done with it\?/);
     } finally { await m.unmount(); }
   });
 } finally { stop(); }

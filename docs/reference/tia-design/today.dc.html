@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TIA Today</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#1c2030;font-size:14px;line-height:1.45}
+a{color:#2d3350}a:hover{color:#11131c}
+button{font:inherit;cursor:pointer;border:0}
+.card{background:rgba(255,255,255,.6);backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.8);box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 10px 30px rgba(60,50,110,.10);border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:14px}
+.h{margin:0;font-size:16px;font-weight:600}
+.lbl{font-size:12px;font-weight:600;color:#4a5066;letter-spacing:.02em}
+.hint{font-size:12.5px;color:#4f556b;margin:0}
+.big{font-size:24px;font-weight:700;line-height:1.2}
+.pill{min-height:44px;padding:0 16px;border-radius:999px;font-weight:500;font-size:13px}
+.dark{background:#1d1f24;color:#fff}
+.quiet{background:rgba(255,255,255,.75);color:#262b3a;border:1px solid rgba(40,44,70,.16)}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.item{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;padding:14px;border-radius:14px;background:rgba(255,255,255,.62);border:1px solid rgba(40,44,70,.10)}
+.tag{padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600}
+.t{font-weight:600;font-size:14.5px}
+.time{flex:0 0 64px;font-size:12.5px;font-weight:600;color:#3d4358;font-variant-numeric:tabular-nums;padding-top:1px}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; padding: 20px 24px 48px; background: linear-gradient(120deg, #cfc8f2 0%, #dfe6f5 35%, #c9ece2 68%, #f6d3e2 100%)">
+<div style="max-width: 1392px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px">
+
+<div class="card" style="flex-direction: row; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 18px">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<h1 style="margin: 0; font-size: 22px; font-weight: 700">Today</h1>
+<span class="hint">Saturday, December 5 · last checked 4:17 pm · TIA keeps an eye on things only while LocAI is open</span>
+</div>
+<span style="flex: 1 1 40px"></span>
+<button class="pill quiet">Check now</button>
+<button class="pill dark" onClick="{{toggleBrief}}">{{briefButton}}</button>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px">
+<div class="card" style="gap: 2px; padding: 16px 18px"><span class="lbl">NEXT UP</span><span class="big">Dentist · 5:30 pm</span><p class="hint">She’ll tell you at 5:20</p></div>
+<div class="card" style="gap: 2px; padding: 16px 18px"><span class="lbl">NEEDS YOU</span><span class="big" style="color: #8a4b00">{{needCount}}</span><p class="hint">{{needHint}}</p></div>
+<div class="card" style="gap: 2px; padding: 16px 18px"><span class="lbl">TIA IS DOING</span><span class="big">2 things</span><p class="hint">1 running · 1 waiting on you</p></div>
+<div class="card" style="gap: 2px; padding: 16px 18px"><span class="lbl">SINCE YOU LAST LOOKED, 9:12 AM</span><span class="big">4 changes</span><p class="hint">1 failed · at least 10 new emails</p></div>
+</div>
+
+<sc-if value="{{briefOpen}}" hint-placeholder-val="{{false}}">
+<section class="card">
+<div class="row"><h2 class="h">Today’s brief</h2><span class="hint">Made 4:18 pm from what you’ve allowed TIA to read</span><span style="flex: 1 1 20px"></span><button class="pill quiet">Read it to me</button></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px">
+<div class="item" style="flex-direction: column; gap: 4px"><span class="lbl">CALENDAR</span><span>Dentist at 5:30 pm. Nothing else today.</span></div>
+<div class="item" style="flex-direction: column; gap: 4px"><span class="lbl">REMINDERS</span><span>2 due today: Stretch at 7:00 pm, Water the fig.</span></div>
+<div class="item" style="flex-direction: column; gap: 4px"><span class="lbl">MAIL</span><span>At least 10 new since 9:12 am. Counts only.</span></div>
+<div class="item" style="flex-direction: column; gap: 4px"><span class="lbl">NOTES</span><span style="color: #4f556b">Off, so not included.</span></div>
+</div>
+</section>
+</sc-if>
+
+<div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+<div style="flex: 999 1 620px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+
+<section class="card">
+<div class="row"><h2 class="h">Needs you</h2><span class="hint">One list. Nothing happens until you choose.</span></div>
+<div class="row" style="gap: 6px"><sc-for list="{{filters}}" as="f" hint-placeholder-count="4"><button class="pill" style="{{f.st}}" onClick="{{f.pick}}">{{f.label}}</button></sc-for></div>
+<sc-for list="{{needs}}" as="n" hint-placeholder-count="4">
+<div class="item">
+<div style="flex: 999 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+<div class="row" style="gap: 8px"><span class="tag" style="{{n.tagSt}}">{{n.kindWord}}</span><span class="t">{{n.title}}</span></div>
+<span class="hint">{{n.meta}}</span>
+<sc-if value="{{n.whyOpen}}" hint-placeholder-val="{{false}}"><p class="hint" style="padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.85); border: 1px solid rgba(40,44,70,.12)">{{n.why}}</p></sc-if>
+</div>
+<div class="row" style="gap: 6px"><button class="pill dark" onClick="{{n.act}}">{{n.a1}}</button><button class="pill quiet" onClick="{{n.later}}">{{n.a2}}</button><button class="pill quiet" onClick="{{n.toggleWhy}}">Why</button></div>
+</div>
+</sc-for>
+<sc-if value="{{noNeeds}}" hint-placeholder-val="{{false}}"><p class="hint">Nothing here needs you.</p></sc-if>
+</section>
+
+<section class="card">
+<div class="row"><h2 class="h">TIA is working on</h2><span class="hint">Live jobs and errands. Finished ones move to your day, with how they ended.</span></div>
+<div class="item">
+<div style="flex: 999 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+<div class="row" style="gap: 8px"><span class="tag" style="background: #dfe3ff; color: #1f2a7a">Running</span><span class="t">Gathering the facts on Gemini 4 Neon</span></div>
+<span class="hint">Started 4:02 pm · web pages and Apple on this Mac · no spend</span>
+<div role="img" aria-label="5 of 8 fields found" style="height: 8px; border-radius: 999px; background: rgba(40,44,70,.12)"><div style="width: 62%; height: 8px; border-radius: 999px; background: #3340c4"></div></div>
+<span class="hint">5 of 8 fields found</span>
+</div>
+<div class="row"><button class="pill quiet">Stop</button></div>
+</div>
+<div class="item">
+<div style="flex: 999 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 8px">
+<div class="row" style="gap: 8px"><span class="tag" style="background: #fdecc8; color: #7a4a00">Waiting on you</span><span class="t">Parking for the Chicago trip</span></div>
+<div class="row" style="gap: 6px">
+<span class="tag" style="background: #d3f2e3; color: #0b5c3c">Found the dates</span>
+<span class="tag" style="background: #d3f2e3; color: #0b5c3c">Chose Central</span>
+<span class="tag" style="background: #fdecc8; color: #7a4a00">Review the total</span>
+<span class="tag" style="background: rgba(40,44,70,.08); color: #3d4358">You pay</span>
+<span class="tag" style="background: rgba(40,44,70,.08); color: #3d4358">Confirmation</span>
+</div>
+<span class="hint">Dec 12 to Dec 15 · Central lot · she stops at the review page</span>
+</div>
+<div class="row"><button class="pill dark">Review</button><button class="pill quiet">Cancel it</button></div>
+</div>
+</section>
+
+</div>
+<div style="flex: 1 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+
+<section class="card">
+<div class="row"><h2 class="h">Your day</h2><span class="hint">What changed, and what’s ahead</span></div>
+<div style="display: flex; flex-direction: column">
+<sc-for list="{{day}}" as="d" hint-placeholder-count="9">
+<div style="display: flex; gap: 10px; align-items: stretch">
+<span class="time">{{d.time}}</span>
+<div style="flex: 0 0 14px; display: flex; flex-direction: column; align-items: center"><span aria-hidden="true" style="{{d.dotSt}}"></span><span aria-hidden="true" style="flex: 1 1 auto; width: 2px; background: rgba(40,44,70,.16)"></span></div>
+<div style="flex: 1 1 0; min-width: 0; padding-bottom: 14px; display: flex; flex-direction: column; gap: 3px">
+<div class="row" style="gap: 6px"><span style="{{d.textSt}}">{{d.text}}</span><sc-if value="{{d.hasBadge}}" hint-placeholder-val="{{false}}"><span class="tag" style="{{d.badgeSt}}">{{d.badge}}</span></sc-if></div>
+<sc-if value="{{d.hasNote}}" hint-placeholder-val="{{true}}"><span class="hint">{{d.note}}</span></sc-if>
+</div>
+</div>
+</sc-for>
+</div>
+</section>
+
+<section class="card">
+<div class="row"><h2 class="h">Closed this week</h2><span style="flex: 1 1 20px"></span><button class="pill quiet" onClick="{{toggleClosed}}">{{closedButton}}</button></div>
+<div class="row" style="gap: 6px">
+<span class="tag" style="background: rgba(40,44,70,.08); color: #262b3a">6 done</span>
+<span class="tag" style="background: #fbd9d9; color: #8a1414">1 failed</span>
+<span class="tag" style="background: rgba(40,44,70,.08); color: #262b3a">1 cancelled</span>
+<span class="tag" style="background: #fdecc8; color: #7a4a00">1 ended, outcome not recorded</span>
+</div>
+<sc-if value="{{closedOpen}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div class="item" style="padding: 10px 12px"><span style="flex: 1 1 200px">Tidy the guitar tabs</span><span class="tag" style="background: #fbd9d9; color: #8a1414">Failed</span></div>
+<div class="item" style="padding: 10px 12px"><span style="flex: 1 1 200px">Draft the Q4 notes</span><span class="tag" style="background: rgba(40,44,70,.08); color: #262b3a">Done</span></div>
+<div class="item" style="padding: 10px 12px"><span style="flex: 1 1 200px">Find the lease PDF</span><span class="tag" style="background: rgba(40,44,70,.08); color: #262b3a">Cancelled</span></div>
+<div class="item" style="padding: 10px 12px"><span style="flex: 1 1 200px">Summarise Tuesday’s call</span><span class="tag" style="background: #fdecc8; color: #7a4a00">Ended, outcome not recorded</span></div>
+</div>
+</sc-if>
+</section>
+
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1240}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { filter: 'all', gone: {}, why: null, brief: false, closed: false }; }
+  renderVals() {
+    const s = this.state;
+    const on = 'background:#1d1f24;color:#fff', off = 'background:rgba(255,255,255,.75);color:#262b3a;border:1px solid rgba(40,44,70,.16)';
+    const tags = { yours: ['Yours', 'background:#e3defa;color:#3a2a8a'], sugg: ['Suggestion', 'background:#d6ecf7;color:#0f4a6b'], idea: ['Idea', 'background:#ffe9c2;color:#7a4a00'] };
+    const all = [
+      { id: 'a', kind: 'yours', title: 'Send Mara the signed lease', meta: 'Noticed in what you said on Thursday · you said by Monday', a1: 'Done', a2: 'Remind me', why: 'On Thursday you told TIA you would send it by Monday. Nothing since says it was sent.' },
+      { id: 'b', kind: 'yours', title: 'Run “Tidy the guitar tabs” again?', meta: 'A restart interrupted it at 9:40 am', a1: 'Run it again', a2: 'Not now', why: 'Offered when a job you asked for was interrupted by a restart. It uses: Run it again, on the jobs board.' },
+      { id: 'c', kind: 'sugg', title: 'Quit Xcode to free some memory? (3.1 GB)', meta: 'Memory pressure is high · TIA still asks before quitting anything', a1: 'Ask TIA to quit it', a2: 'Not now', why: 'Offered when memory pressure is warning or critical and an app that is not part of LocAI uses 1.5 GB or more.' },
+      { id: 'd', kind: 'idea', title: 'Issue #102 may already be done', meta: 'Commit b34c2d7 (Nov 28) looks like it already does what #102 asks · evidence: #102, b34c2d7', a1: 'Open in Work Queue', a2: 'Dismiss', why: 'Found in GitHub while the Mac was idle: the commit touches the files the issue names and its message matches the request.' }
+    ];
+    const live = all.filter((n) => !s.gone[n.id]);
+    const count = (k) => live.filter((n) => n.kind === k).length;
+    const needs = live.filter((n) => s.filter === 'all' || n.kind === s.filter).map((n) => ({
+      ...n, kindWord: tags[n.kind][0], tagSt: tags[n.kind][1], whyOpen: s.why === n.id,
+      act: () => this.setState({ gone: { ...s.gone, [n.id]: true } }),
+      later: () => this.setState({ gone: { ...s.gone, [n.id]: true } }),
+      toggleWhy: () => this.setState({ why: s.why === n.id ? null : n.id })
+    }));
+    const filters = [['all', 'All ' + live.length], ['yours', 'Yours ' + count('yours')], ['sugg', 'Suggestions ' + count('sugg')], ['idea', 'Ideas ' + count('idea')]]
+      .map(([id, label]) => ({ label, st: s.filter === id ? on : off, pick: () => this.setState({ filter: id }) }));
+    const dot = (c, hollow) => 'flex:0 0 12px;width:12px;height:12px;border-radius:50%;box-sizing:border-box;margin-top:3px;' + (hollow ? 'background:transparent;border:2px solid ' + c : 'background:' + c);
+    const bar = 'flex:0 0 4px;width:14px;height:4px;border-radius:2px;margin-top:7px;background:#1d1f24';
+    const plain = 'font-weight:500', strong = 'font-weight:700';
+    const neutral = 'background:rgba(40,44,70,.08);color:#262b3a', bad = 'background:#fbd9d9;color:#8a1414';
+    const rows = [
+      ['9:12 am', bar, strong, 'You last looked', '', '', ''],
+      ['9:40 am', dot('#8a1414'), plain, 'Closed: Tidy the guitar tabs', 'Failed', bad, 'A restart interrupted it'],
+      ['10:05 am', dot('#3d4358'), plain, 'At least 10 new emails', '', '', 'Counts only'],
+      ['11:30 am', dot('#3d4358'), plain, 'Closed: Draft the Q4 notes', 'Done', neutral, ''],
+      ['1:15 pm', dot('#3340c4'), plain, 'TIA said: Lunch with Sam starts in 10 minutes.', '', '', 'Why she spoke: due in 10 minutes'],
+      ['4:17 pm', bar, strong, 'Now', '', '', ''],
+      ['5:20 pm', dot('#3340c4', true), plain, 'She’ll tell you about the dentist', '', '', 'A notification if LocAI’s page is closed'],
+      ['5:30 pm', dot('#3d4358', true), plain, 'Dentist', 'Calendar', neutral, ''],
+      ['7:00 pm', dot('#3d4358', true), plain, 'Stretch', 'Reminder', neutral, '']
+    ];
+    const day = rows.map(([time, dotSt, textSt, text, badge, badgeSt, note]) => ({ time, dotSt, textSt, text, badge, badgeSt, note, hasBadge: !!badge, hasNote: !!note }));
+    return {
+      needs, filters, day, noNeeds: needs.length === 0,
+      needCount: String(live.length), needHint: count('yours') + ' yours · ' + count('sugg') + ' suggestion · ' + count('idea') + ' idea',
+      briefOpen: s.brief, briefButton: s.brief ? 'Hide the brief' : 'Make today’s brief', toggleBrief: () => this.setState({ brief: !s.brief }),
+      closedOpen: s.closed, closedButton: s.closed ? 'Hide' : 'Show all 9', toggleClosed: () => this.setState({ closed: !s.closed })
+    };
+  }
+}
+</script>
+</body>
+</html>

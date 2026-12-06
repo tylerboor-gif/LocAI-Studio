@@ -18,7 +18,7 @@ import type { MacReading, OpenLoop, StandingState } from './client';
 import { changedLoops, droppedLoops, mailLine, sinceLastTime, type MailCount, suggest, updateLoops, type JobRow, type NoticedCommitment, type Suggestion } from './board';
 import type { BeatReason } from './heartbeat';
 import { DUE_SOON_MIN, type SpeakUpKind } from './speakUp';
-import { dueKey, dueMarks, type DueMark, type DueSource } from './dueClock';
+import { DUE_MARK_MS, DUE_MARKS_MAX, dueKey, dueMarks, type DueMark, type DueSource } from './dueClock';
 
 export interface BeatReads {
   state(): Promise<StandingState>;
@@ -46,7 +46,12 @@ export interface BeatActs {
   /** v6.8.8.6 B1: replace one source's ten-minute marks (only after a read that answered) */
   schedule?(source: DueSource, marks: DueMark[]): Promise<unknown>;
 }
-export interface BeatSummary { reason: BeatReason; at: number; since: number | null; mailCount: number | null; mailAtLeast?: boolean; remindersDue: number | null; events: number | null; loops: OpenLoop[]; suggestions: Suggestion[]; since_: string[]; offered: string[]; modelWoken: false }
+/** v6.8.8.6 session 3 (Gate T): a timed event or reminder still ahead today, and its ten-minute mark (when she tells him). */
+export interface AheadItem { source: DueSource; title: string; at: number; tellAt: number }
+export interface BeatSummary { reason: BeatReason; at: number; since: number | null; mailCount: number | null; mailAtLeast?: boolean; remindersDue: number | null; events: number | null; loops: OpenLoop[]; suggestions: Suggestion[]; since_: string[]; offered: string[]; modelWoken: false;
+  /** Gate T: what is timed and still ahead today, earliest first (Today's Next up and the rest of its day). Absent from a
+   *  summary made before this build. `reminders` false: the reminders read was off or failed (only events are listed). */
+  ahead?: AheadItem[]; aheadRead?: { calendar: boolean; reminders: boolean } }
 
 const startOfDay = (t: number) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
 const safe = async <T,>(f: () => Promise<T>): Promise<T | null> => { try { return await f(); } catch { return null; } };
@@ -97,5 +102,9 @@ export async function runBeat(reason: BeatReason, since: number | null, now: num
   }
   // Chatty: "Since last time" when Ty comes back (offered; the setting decides).
   if (o.comingBack && others.length) { offered.push('since-last-time'); await acts.speakUp(others.join(' '), 'since-last-time', { key: `since:${now}` }).catch(() => undefined); }
-  return { reason, at: now, since, mailCount: mail?.count ?? null, mailAtLeast: mail?.atLeast ?? false, remindersDue, events: events ? events.length : null, loops: loopsNow, suggestions, since_: lines, offered, modelWoken: false };
+  const ahead: AheadItem[] = [...upcoming.map(e => ({ source: 'calendar' as const, title: e.title.slice(0, 80), at: e.start })),
+    ...reminderTimes.filter(r => r.at > now).map(r => ({ source: 'reminders' as const, title: r.title.slice(0, 80), at: r.at }))]
+    .sort((a, b) => a.at - b.at).slice(0, DUE_MARKS_MAX).map(i => ({ ...i, tellAt: i.at - DUE_MARK_MS }));
+  return { reason, at: now, since, mailCount: mail?.count ?? null, mailAtLeast: mail?.atLeast ?? false, remindersDue, events: events ? events.length : null, loops: loopsNow, suggestions, since_: lines, offered, modelWoken: false,
+    ahead, aheadRead: { calendar: events != null, reminders: remindersRead != null && !!reads.remindersToday } };
 }

@@ -5,7 +5,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createRoot } from 'react-dom/client';
 import { act } from 'react';
-import { TaiProposals } from '../../src/components/TaiToday';
+import { TaiToday } from '../../src/components/TaiToday';
 import { NewModelsSpace } from '../../src/components/NewModelsSpace';
 import { setAnalystBackingForTests, loadAnalyst, writeFinding, findingsNow } from '../../src/utils/tai/analyst/store';
 import { DRAFT_KEPT_LINE, type ActionHost } from '../../src/utils/tai/analyst/actions';
@@ -42,39 +42,45 @@ const stopped: Finding = { id: 'job:job-a', subject: 'cleanup', kind: 'job-follo
   evidence: [{ kind: 'job', ref: 'job-a' }], actions: ['make-draft-job', 'file-as-ticket', 'dismiss'], job: { name: 'Redo: Tides', goal: 'Tides' }, ticket: { title: 'Hub job stopped: Tides', type: 'task', description: 'd' } };
 
 try {
-  await provesAsync({ ...C, id: 'v688.a.today_proposals_evidence_and_actions', sourceRef: 'TaiToday TaiProposals → analyst/actions.actOnProposal' }, async () => {
+  await provesAsync({ ...C, id: 'v688.a.today_proposals_evidence_and_actions', sourceRef: 'TaiToday Needs you › Idea rows (was TaiProposals) → analyst/actions.actOnProposal' }, async () => {
     await loadAnalyst(); await writeFinding(addressed); await writeFinding(stopped);
     const seen: string[] = []; let dirty = true;
     const host: ActionHost = {
       requestWorkQueueFocus: n => { seen.push(`focus:${n}`); }, ticketDraftDirty: async () => dirty, prefillTicket: t => { seen.push(`prefill:${t.title}`); }, openTicketSheet: () => { seen.push('sheet'); },
       openDraftJob: j => { seen.push(`draft:${j.name}`); return true; }, record: async e => { seen.push(`activity:${String((e.evidence as { action: string }).action)}`); },
     };
-    const m = await mount(<TaiProposals host={host} />);
+    // v6.8.8.6 s3 Gate T: TaiProposals is gone; TIA's proposals are the "Idea" rows of Today's one Needs you list (props: proposalHost).
+    const m = await mount(<TaiToday proposalHost={host} />);
     try {
-      assert.match(text(q(m.host, '#tai-today-proposals-h')), /TIA’s proposals/);
+      assert.match(text(q(m.host, '#tai-today-needs-h')), /Needs you/);
       const rows = qa(m.host, '[data-tai-proposal]');
+      assert.deepEqual(rows.map(r => r.getAttribute('data-kind')), ['idea', 'idea'], 'each proposal is an Idea row');
       assert.equal(rows.length, 2);
       const a = rows.find(r => r.getAttribute('data-tai-proposal') === addressed.id)!;
       assert.equal(q(a, 'a[data-tai-evidence="issue"]')!.getAttribute('href'), 'https://github.com/o/r/issues/13'); assert.equal(text(q(a, 'a[data-tai-evidence="issue"]')), '#13');
       assert.equal(q(a, 'a[data-tai-evidence="commit"]')!.getAttribute('href'), `https://github.com/o/r/commit/${SHA}`); assert.equal(text(q(a, 'a[data-tai-evidence="commit"]')), 'bbbbbbb');
-      assert.deepEqual(qa(a, '[data-tai-proposal-action]').map(b => b.getAttribute('data-tai-proposal-action')), ['open-in-work-queue', 'dismiss'], 'only the actions that fit');
+      assert.deepEqual(qa(a, '[data-tai-proposal-action]').map(b => b.getAttribute('data-tai-proposal-action')), ['open-in-work-queue', 'dismiss'], 'only the actions that fit (the main one, then the quiet Dismiss)');
       const s = rows.find(r => r.getAttribute('data-tai-proposal') === stopped.id)!;
       assert.ok(q(s, 'button[data-tai-evidence="job"]'), 'a job is a button that opens it');
-      assert.deepEqual(qa(s, '[data-tai-proposal-action]').map(b => b.textContent), ['Make a draft job', 'File as a ticket', 'Dismiss']);
+      assert.deepEqual(qa(s, '[data-tai-proposal-action]').map(b => b.textContent), ['Make a draft job', 'Dismiss'], 'the main action and Dismiss are on the row');
+      await click(q(s, '[data-tai-need-more] button.ui-detail-pill'));
+      assert.deepEqual(qa(document, '.ui-detail-popover [data-tai-proposal-action]').map(b => b.textContent), ['File as a ticket'], 'the other action is under More');
+      await click(document.querySelector('.ui-popover-backdrop'));
       assert.equal(qa(m.host, 'input[type="checkbox"], select, details').length, 0, 'no checkbox, native select or caret fold');
       // File as a ticket over Ty's own draft: kept, said on the proposal.
-      await click(q(s, '[data-tai-proposal-action="file-as-ticket"]'));
-      assert.equal(text(q(s, '[data-tai-proposal-note]')), DRAFT_KEPT_LINE); assert.ok(!seen.some(x => x.startsWith('prefill') || x === 'sheet'), 'the draft is not touched');
+      await click(q(s, '[data-tai-need-more] button.ui-detail-pill'));
+      await click(document.querySelector('.ui-detail-popover [data-tai-proposal-action="file-as-ticket"]'));
+      assert.equal(text(q(s, '[data-tai-need-note]')), DRAFT_KEPT_LINE); assert.ok(!seen.some(x => x.startsWith('prefill') || x === 'sheet'), 'the draft is not touched');
       dirty = false;
       await click(q(m.host, `[data-tai-proposal="${stopped.id}"] [data-tai-proposal-action="make-draft-job"]`));
       assert.ok(seen.includes('draft:Redo: Tides')); assert.equal(q(m.host, `[data-tai-proposal="${stopped.id}"]`), null, 'acted: it leaves the list');
       assert.match(text(q(m.host, '[data-tai-proposals-status]')), /hasn’t started/);
       await click(q(m.host, `[data-tai-proposal="${addressed.id}"] [data-tai-proposal-action="open-in-work-queue"]`));
       assert.ok(seen.includes('focus:13'));
-      assert.ok(q(m.host, '[data-tai-proposals-empty]'), 'nothing left to propose');
+      assert.ok(q(m.host, '[data-tai-today-needs-empty]'), 'nothing left to propose');
       assert.deepEqual(seen.filter(x => x.startsWith('activity:')), ['activity:file-as-ticket', 'activity:make-draft-job', 'activity:open-in-work-queue'], 'each press is recorded');
       assert.deepEqual(findingsNow().map(f => f.state).sort(), ['acted', 'acted']);
-    } finally { await m.unmount(); }
+    } finally { await m.unmount(); document.querySelectorAll('.ui-detail-popover').forEach(e => e.remove()); }
   });
 
   await provesAsync({ ...C, id: 'v688.a.new_models_card_packet', sourceRef: 'NewModelsSpace TiaPacket ← analyst/live.preparePacketFor; Confirm → confirmPacketPrices' }, async () => {

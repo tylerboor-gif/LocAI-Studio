@@ -127,8 +127,8 @@ await provesAsync({ claim: 'v688.u1.ended_hub_jobs_leave_today', id: 'v688.u1.en
     }); await settle();
     assert.deepEqual(ids(today), ['hub-open', own.job.id].sort(), 'accepted, rejected and stopped: gone from Today at once, no restart');
     assert.deepEqual(ids(history), ['hub-acc', 'hub-open', 'hub-rej', 'hub-stop', own.job.id].sort(), 'Activity history still lists them');
-    assert.match(history.q('[data-tai-job="hub-acc"]')!.textContent ?? '', /Done · Accepted by you\.[\s\S]*The result \(accepted\)/);
-    assert.match(history.q('[data-tai-job="hub-rej"]')!.textContent ?? '', /Cancelled · Rejected by you\./);
+    assert.match(history.q('[data-tai-job="hub-acc"]')!.textContent ?? '', /Done[\s\S]*Accepted by you\.[\s\S]*The result \(accepted\)/);
+    assert.match(history.q('[data-tai-job="hub-rej"]')!.textContent ?? '', /Cancelled.*Rejected by you\./);
     q.cancel(own.job.id, 'never-mind'); await settle();
     // v6.8.8 Gate C (item 6, Ty's decision 2026-11-20): a job of his own that Ty cancels now leaves Today too; history keeps it.
     assert.equal(today.q(`[data-tai-job="${own.job.id}"]`), null, 'a job of his own that Ty cancelled leaves Today at once');

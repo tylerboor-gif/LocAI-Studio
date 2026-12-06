@@ -47,12 +47,12 @@ export async function rerunJob(id: string): Promise<boolean> {
   return true;
 }
 /** Ty dismissed a card (an offered job he does not want, or a finished one he has read). */
-export function dismissJob(id: string): boolean {
-  const job = taiJobs.get(id);
+export function dismissJob(id: string, q: typeof taiJobs = taiJobs): boolean {   // v6.8.8.6 s3: the page's own queue (Today)
+  const job = q.get(id);
   if (!job) return false;
-  if (job.state === 'waiting-on-you') return !!taiJobs.mark(id, { state: 'cancelled', progress: 'Dismissed.', seen: true, offeredAgain: false });
-  if (job.state === 'queued' || job.state === 'running') return taiJobs.cancel(id, 'never-mind');
-  return !!taiJobs.mark(id, { seen: true });
+  if (job.state === 'waiting-on-you') return !!q.mark(id, { state: 'cancelled', progress: 'Dismissed.', seen: true, offeredAgain: false });
+  if (job.state === 'queued' || job.state === 'running') return q.cancel(id, 'never-mind');
+  return !!q.mark(id, { seen: true });
 }
 /** Finished or offered jobs Ty has not looked at yet (the badge on Mini TAI). */
 export const unseenJobs = (q: JobQueue = taiJobs): number => q.jobs().filter(j => !j.seen && j.origin === 'conversation' && (j.state === 'waiting-on-you' || ((j.state === 'done' || j.state === 'failed') && j.delivered !== 'spoken'))).length;
