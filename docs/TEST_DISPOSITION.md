@@ -1672,3 +1672,16 @@ The heavier step lives in `scripts/tai-store/sleepHeavy.mjs` and runs only in th
 | `tests/mounted-ui/v6886-s5b-errand-pill.tsx` | Keep (new), change-impact | R5: the errand pill beside the composer and on Today; shown only while no act arrangement is live; marks the next message. 2 cases. |
 | `tests/mounted-ui/tai-companion.tsx` | Keep (one proof added) | R8: the stage's line while the Mac apps build. |
 | `scripts/tai-native/evals/datasets/picks-up-where-left-off.json` (cases r01 and s09 added) | Keep | R6: the check-up's two new cases (what she knows about him; a spelled correction is not a preference). |
+
+## v6.8.8.6 session 5B, Gate G
+
+| File | Disposition | What it checks |
+|---|---|---|
+| `tests/live-session/v6886-s5b-gate-g-errand.ts` | Keep (new), change-impact | G2/G3: an errand's booking over the launcher, the terms digest and his yes bound to it, one booking id per errand, a press that is never repeated, `uncertain` and its later read, and the spoken yes counting only for the terms she read. 20 proofs. |
+| `tests/mounted-ui/v6886-s5b-terms-card.tsx` | Keep (new), change-impact | G2: the exact-terms card in its moments (ask, changed, unsure, reserved, payment) and the booking's steps under the errand on Today; never a second press. 11 proofs. |
+| `scripts/tai-native/step-runner.test.mjs` | Keep (new), change-impact | G1: the one step runner (observe, act, pressApproved, extract; site-changed and commit-tier refused). 14 proofs. |
+| `scripts/tai-native/practice-booking.test.mjs` | Keep (new), change-impact | The practice site's booking flow and its four scenarios. 9 proofs. |
+| `scripts/tai-standing/booking.test.mjs` | Keep (new), change-impact | G3: the errand's booking service (start, yes bound to a digest, press once, check). 17 proofs. |
+| `scripts/probe/site-0.test.mjs` | Keep (new), change-impact | G5: the site-0 probe stage reads one page and presses, types and selects nothing. 9 proofs. |
+| `scripts/tai-native/practice.test.mjs` (test 15) | Rewrite (rule 19) | The practice site's extra step is now "Check these details" (`DEFAULT_LABELS.confirm`), because the commit rules read "confirm" as a commit step. A proof was added that every practice label the runner presses is interact and pay is commit, seeds 1 to 200. 23 pass. |
+| `tests/live-session/v6886-s5a-gate-f.ts` (proof `f2_startErrand_finds_the_trip...`) | Rewrite (rule 19) | Pinned `ERRAND_SCHEMA` and `REVISE_SCHEMA` field lists; now the lists as Gate G left them. 21 pass. |

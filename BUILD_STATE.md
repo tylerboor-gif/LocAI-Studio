@@ -1,4 +1,4 @@
-# v6.8.8.6 "Errand" session 5B in progress on claude/exciting-lovelace-bouhrn (NOT RELEASED)
+# v6.8.8.6 "Errand" session 5B built on claude/exciting-lovelace-bouhrn (NOT RELEASED)
 
 Started 12-05 from `main` at `fbb8d939` (v6.8.8.5 "Intake", PR #124). Plan: [PLAN](docs/build-contract/v6.8.8.6/PLAN.md) (locked by Ty, 12-05). Session 5A kickoff: [SESSION_5A](docs/build-contract/v6.8.8.6/SESSION_5A.md). No builder merges. Earlier sessions are in the section below.
 
@@ -8,6 +8,8 @@ Started 12-05 from `main` at `fbb8d939` (v6.8.8.5 "Intake", PR #124). Plan: [PLA
 |---|---|
 | Session 5B setup | kickoff [SESSION_5B](docs/build-contract/v6.8.8.6/SESSION_5B.md) and the exact-terms card's locked mock-up (`docs/reference/tia-design/terms-card.dc.html`) saved at `a79e456b` `[skip ci]` |
 | Gate R (repairs from 5A's run: R1 a quiet stretch ends listening, not a clock; R2 her identity line under three measured arrangements, wrong or unspoken light replies leave Apple's session, a repeat of any earlier line is caught; R3 a turn kept after her playback is answered and keeps its first word; R4 one query writer; R5 three act arrangements, an errand pill until one qualifies; R6 what she knows about him; R7 `n1a` live, two candidates; R8 the stage says when the Mac apps build) | code `7d3b9907`, tests `754a208c` and `96cb102c`, report and registration in the Gate R push, all `[skip ci]`; report [GATE_R2](docs/build-contract/v6.8.8.6/GATE_R2.md). The Swift (LocAI Voice, LocAI Senses) compiles first on the CI Mac |
+| Gate G (the step loop joins the app: one runner, the exact-terms card, a booking bound to his yes and pressed once, the practice site's booking flow, site-0) | code `46771390`, tests `5b020d57` and `5ddcefc7`, report and registration in the Gate G push, all `[skip ci]`; report [GATE_G](docs/build-contract/v6.8.8.6/GATE_G.md) |
+| Session 5B close | RESUME and BUILD_STATE written; the last push carries no skip marker, after `node scripts/preflight.mjs --runs-ci`; the CI Mac's run is next. Ty's steps are next (RESUME) |
 
 ## Session 5A
 
@@ -17,8 +19,6 @@ Started 12-05 from `main` at `fbb8d939` (v6.8.8.5 "Intake", PR #124). Plan: [PLA
 | Gate K (carried corrections: `n1` live, two candidates for "waiting", his words after her playback, the heard-word check's outcome and instruction wordings, an accepted offer's subject, the first rules read before turn 1) | pushed `[skip ci]` at `d7b2b4b7`; report [GATE_K](docs/build-contract/v6.8.8.6/GATE_K.md) |
 | Gate F (one task she can carry: the errand record, the read plan, Spotlight filters, Vision tables, act for me) | code pushed `[skip ci]` at `a7a37fae`, tests at `9c118ce8`; report [GATE_F](docs/build-contract/v6.8.8.6/GATE_F.md) |
 | Session 5A close | Gate reports, RESUME and BUILD_STATE at `302fecaa`; the close commit carries no skip marker. CI: the CI Mac's run [47686274831](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/47686274831) on the close commit `1ba9c0cc` is green: 13 pass, 0 fail, 1 not run, about 13 minutes. The not-run check is the quick lane: it ran 292 files (three shards and 11 alone), all exit 0, no reruns, and ended ESCALATED (E1, a broad file changed: `suites.ts`, where this session's test files were registered), so a milestone run is required; the grid is Ty's to dispatch. LocAI Voice, Senses, Browser and Shape built; the four native simulations passed; the LocAIEvals check needs full Xcode (as before) and the two Chromium checks had no browser change. Whether Vision's table reader compiled on that Mac is not in the log. Ty's steps are next (RESUME) |
-
-Gate G (the step loop and the exact-terms card) is session 5B, with its own kickoff and a mock-up of the card; not started.
 
 ## Sessions 1 to 4B
 
