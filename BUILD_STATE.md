@@ -1,6 +1,6 @@
-# v6.8.8.6 "Errand" session 2B built on claude/exciting-lovelace-bouhrn (NOT RELEASED)
+# v6.8.8.6 "Errand" session 3 built on claude/exciting-lovelace-bouhrn (NOT RELEASED)
 
-Started 12-05 from `main` at `fbb8d939` (v6.8.8.5 "Intake", PR #124). Plan: [PLAN](docs/build-contract/v6.8.8.6/PLAN.md) (locked by Ty, 12-05); kickoffs: [SESSION_1](docs/build-contract/v6.8.8.6/SESSION_1.md), [SESSION_2](docs/build-contract/v6.8.8.6/SESSION_2.md), [SESSION_2B](docs/build-contract/v6.8.8.6/SESSION_2B.md). No builder merges.
+Started 12-05 from `main` at `fbb8d939` (v6.8.8.5 "Intake", PR #124). Plan: [PLAN](docs/build-contract/v6.8.8.6/PLAN.md) (locked by Ty, 12-05); kickoffs: [SESSION_1](docs/build-contract/v6.8.8.6/SESSION_1.md), [SESSION_2](docs/build-contract/v6.8.8.6/SESSION_2.md), [SESSION_2B](docs/build-contract/v6.8.8.6/SESSION_2B.md), [SESSION_3](docs/build-contract/v6.8.8.6/SESSION_3.md). No builder merges.
 
 | Gate | State |
 |---|---|
@@ -19,6 +19,11 @@ Started 12-05 from `main` at `fbb8d939` (v6.8.8.5 "Intake", PR #124). Plan: [PLA
 | Gate A2 (only something owed is a loop, never offer to quit LocAI's browser, one item once) | pushed `[skip ci]` at `d8b9031d`; report [GATE_2B](docs/build-contract/v6.8.8.6/GATE_2B.md) |
 | Gate B2b (a length of time is a due time, the review card where he talks) | pushed `[skip ci]` at `9a671e49`; report [GATE_2B](docs/build-contract/v6.8.8.6/GATE_2B.md) |
 | Session 2B close | RESUME and BUILD_STATE written; the last push carried no skip marker. CI run 47588097398 on `7dc7e3b7` is green: 10 pass, 0 fail, 0 not run, 144 quick-lane files, all session 2B files ran, `tai-companion.tsx` passed. Ty's steps are next (RESUME) |
+| Session 3 setup | kickoff [SESSION_3](docs/build-contract/v6.8.8.6/SESSION_3.md) saved at `e82952d5` `[skip ci]` |
+| Gate T (Today from the locked mock-up) | pushed `[skip ci]` at `ffc583fb`; report [GATE_T](docs/build-contract/v6.8.8.6/GATE_T.md) |
+| Gate N (timing carries: a notification click opens Today, backups withdrawn, notifications on TIA Activity) | pushed `[skip ci]` at `9b9165cc`; report [GATE_N](docs/build-contract/v6.8.8.6/GATE_N.md). `NotifyModule.swift` compiles first on the CI Mac. Its click poll's rejection on a body without clicks was fixed in Gate C |
+| Gate C (Smart Turn in the close, conversation and voice) | pushed `[skip ci]` at `27ca4228`; report [GATE_C](docs/build-contract/v6.8.8.6/GATE_C.md). `BargeIn.swift` and `VoiceModule.swift` compile first on the CI Mac; the hold itself has run nowhere yet (turn-1 on Ty's Mac) |
+| Session 3 close | RESUME and BUILD_STATE written; the last push carries no skip marker so the CI Mac runs once. CI: pending |
 
 CI: run 47586355563 on `fd5b8f26` failed on one test (`tai-companion.tsx`, a forbidden import added by Gate B2b; GATE_2B, last section). The fix is pushed without a skip marker; its run: 47588097398 on head `7dc7e3b7` is green (10 pass, 0 fail, 0 not run, receipt valid, 7 min 13 s job). The quick lane planned from the last green run `6b0d9486` and ran 144 files in 3 processes (151 s); `tests/mounted-ui/tai-companion.tsx` passed on its re-run. Every session 2B test file ran (all `v6886-s2b-*` files, `noticer-owed`, `host-app-owed`, and the rewritten rail-order, corrective-g2b, gate-e, gate6 and today tests); nothing was left unrun. Slowest: `v6886-s2b-nodes-colour.ts` 94 s, then `app-root.tsx` 21 s. The runner had 2.9 GiB free (under the 8 GiB warning).
 
