@@ -81,7 +81,7 @@ proves({ ...C, id: 'v6882.router5.the_decision_carries_request_after_about_ty', 
   assert.equal(ROUTER_VERSION, 8);   // v6.8.8.2 E3: the request field gained `save`; v6.8.8.3 G4: it moved to the turn's facts call
   const names = ROUTER_SCHEMA.fields.map(f => f.name);
   assert.ok(!names.includes('request'), 'G4: the routing decision no longer carries request');
-  assert.deepEqual(turnFactsSchema(false).fields.map(f => (f as { name: string }).name), ['request'], 'the facts call asks it');
+  assert.deepEqual(turnFactsSchema(false).fields.map(f => (f as { name: string }).name), ['request', 'act_for_me'], 'the facts call asks it, then (5A F4) whether he asks her to act for him');
   assert.deepEqual([...REQUEST_FIELD.choices], [...REQUESTS]);
   assert.ok(REQUESTS.includes('hold' as never) && REQUESTS.includes('deeper' as never) && REQUESTS.includes('qwen' as never) && REQUESTS.includes('none' as never));
   const ok = { intent: 'unknown', fast_lane_ok: false, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false };

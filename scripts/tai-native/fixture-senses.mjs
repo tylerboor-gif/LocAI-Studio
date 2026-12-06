@@ -240,30 +240,44 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
   };
 
   /** Names and metadata only, never contents, inside existing folders (depth ≤ 6). */
-  function walk(root, query, limit, out, depth = 0) {
+  function walk(root, query, limit, out, depth = 0, keep = () => true) {
     if (depth > 6 || out.length >= limit) return;
     let names; try { names = readdirSync(root); } catch { return; }
     for (const n of names) {
       if (out.length >= limit) return;
       if (n.startsWith('.')) continue;   // like Spotlight: nothing inside a dot-folder (or a dot-file) is indexed
       const p = join(root, n); let st; try { st = statSync(p); } catch { continue; }
-      if (n.toLowerCase().includes(query)) out.push({ path: p, name: basename(p), size: st.size, modified: st.mtime.toISOString(), contentType: st.isDirectory() ? 'public.folder' : 'public.data' });
-      if (st.isDirectory()) walk(p, query, limit, out, depth + 1);
+      const row = { path: p, name: basename(p), size: st.size, modified: st.mtime.toISOString(), contentType: st.isDirectory() ? 'public.folder' : 'public.data' };
+      if ((!query || n.toLowerCase().includes(query)) && keep(row, st)) out.push(row);
+      if (st.isDirectory()) walk(p, query, limit, out, depth + 1, keep);
     }
   }
   const spotlight = {
-    manifest: () => ({ id: 'spotlight', version: '1', operations: ['search'], readiness: 'ready', readinessReason: '', permission: 'not-required', reads: 'names-and-metadata-only', osGating: { minimum: '26.0' }, fixture: true }),
+    manifest: () => ({ id: 'spotlight', version: '2', operations: ['search'], filters: ['modifiedAfter', 'modifiedBefore', 'types', 'tags'], readiness: 'ready', readinessReason: '', permission: 'not-required', reads: 'names-and-metadata-only', osGating: { minimum: '26.0' }, fixture: true }),
     invoke(call) {
       if (call.op !== 'search') return call.fail('unknown-op', `spotlight has no operation ${call.op}.`, 'invalid');
-      const q = String(call.args.query ?? '').trim().toLowerCase();
-      if (!q || q.length > 200) return call.fail('invalid', 'search needs a name to look for.', 'invalid');
+      const q = String(call.args.query ?? '').trim().toLowerCase(), a = call.args;
+      // v6.8.8.6 5A F3: the filters, checked as SpotlightModule.swift checks them. The twin's files carry no Finder tags, and
+      // its content types are public.folder and public.data (both under public.item), so a tag filter finds nothing.
+      const date = (k) => (a[k] === undefined ? null : typeof a[k] === 'string' && Number.isFinite(Date.parse(a[k])) ? Date.parse(a[k]) : NaN);
+      const after = date('modifiedAfter'), before = date('modifiedBefore');
+      if (Number.isNaN(after) || Number.isNaN(before)) return call.fail('invalid', 'modifiedAfter and modifiedBefore are ISO dates.', 'invalid');
+      if (after != null && before != null && before < after) return call.fail('invalid', 'modifiedBefore is before modifiedAfter.', 'invalid');
+      const list = (k, ok) => (a[k] === undefined ? [] : Array.isArray(a[k]) && a[k].length <= 8 && a[k].every(x => typeof x === 'string' && ok(x)) ? a[k] : null);
+      const types = list('types', t => /^[A-Za-z0-9.-]{1,80}$/.test(t)), tags = list('tags', t => t.length > 0 && t.length <= 60);
+      if (!types) return call.fail('invalid', 'types are up to 8 content types, like public.pdf.', 'invalid');
+      if (!tags) return call.fail('invalid', 'tags are up to 8 Finder tag names.', 'invalid');
+      const filtered = after != null || before != null || types.length > 0 || tags.length > 0;
+      if ((!q && !filtered) || q.length > 200) return call.fail('invalid', 'search needs a name to look for, or a filter.', 'invalid');
+      const keep = (row, st) => (after == null || st.mtimeMs >= after) && (before == null || st.mtimeMs <= before)
+        && (!types.length || types.some(t => t === row.contentType || t === 'public.item')) && !tags.length;
       const scopes = call.args.scopes;
       if (!Array.isArray(scopes) || !scopes.length || scopes.length > 20) return call.fail('scopes', "search needs the owner's chosen folders.", 'refused');
       const dirs = scopes.map(s => resolve(String(s)));
       if (!dirs.every(d => { try { return statSync(d).isDirectory(); } catch { return false; } })) return call.fail('scopes', 'Every search scope must be an existing folder.', 'refused');
       const limit = Math.max(1, Math.min(Number(call.args.limit) || 25, 200)), out = [];
       const hidden = dirs.filter(d => d.split('/').some(c => c.startsWith('.') && c !== '.' && c !== '..'));
-      for (const d of dirs) if (!hidden.includes(d)) walk(d, q, limit, out);
+      for (const d of dirs) if (!hidden.includes(d)) walk(d, q, limit, out, 0, keep);
       call.finish({ results: out.filter(r => dirs.some(d => r.path === d || r.path.startsWith(`${d}/`))), complete: true, hiddenScopes: hidden.length, fixture: true });
     },
     shutdown() {},

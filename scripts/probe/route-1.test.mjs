@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { appCode, route1Variants, missMasks, missedIds, route1Metrics, route1RequestMetrics, wordingPrefix, requestMissedIds, route1RequestWinner, heardRight, heardPrefix, route1HeardMetrics, route1HeardWinner, factsSchemaIn, ROUTE1_FLOOR, run, ROUTE1_VARIANTS, ROUTE1_MEASURED, ROUTE1_SAMPLES } from './probes/route1.mjs';
+import { appCode, route1Variants, missMasks, missedIds, route1Metrics, route1RequestMetrics, wordingPrefix, requestMissedIds, route1RequestWinner, heardRight, heardPrefix, route1HeardMetrics, route1HeardWinner, factsSchemaIn, actPrefix, route1ActMetrics, route1ActWinner, ROUTE1_FLOOR, run, ROUTE1_VARIANTS, ROUTE1_MEASURED, ROUTE1_SAMPLES } from './probes/route1.mjs';
 import { buildReceipt, sanitizeResult } from './receipt.mjs';
 import { loadProbeList, probeListProblems, KIT_ROOT } from './kit.mjs';
 
@@ -100,6 +100,8 @@ test('the whole result has at most 64 numbers or booleans with valid names, and 
 });
 
 const WORDINGS = Object.keys(app.REQUEST_WORDINGS);
+const ACT_WORDINGS = Object.keys(app.ACT_WORDINGS);
+const acts = ds.actSamples;
 const asks = ds.requestSamples;
 const REQUESTS = ['none', 'hold', 'deeper', 'qwen', 'waiting', 'save', 'resume'];
 
@@ -170,14 +172,22 @@ test('route1RequestWinner: most correct; a tie keeps live, then the listed order
   assert.equal(route1RequestWinner({ reqN1Correct: 5 }, WORDINGS, 'n1'), null, 'no routing count: no winner');
 });
 
-test('factsSchemaIn swaps only the request field\'s description, and copies', () => {
+test('factsSchemaIn swaps only the request field\'s description, copies, and adds the act field only when an act wording is named (5A F4)', () => {
+  const notAct = (f) => f.name !== app.ACT_FIELD_NAME;
   for (const w of WORDINGS) for (const ex of [null, { said: 'a', reply: 'b' }]) {
-    const base = app.turnFactsSchema(!!ex), sch = factsSchemaIn(app, w, ex);
-    assert.equal(sch.name, base.name); assert.deepEqual(sch.fields.map((f) => f.name), base.fields.map((f) => f.name));
+    const base = app.turnFactsSchema(!!ex), baseFields = base.fields.filter(notAct), sch = factsSchemaIn(app, w, ex);
+    assert.equal(sch.name, base.name); assert.deepEqual(sch.fields.map((f) => f.name), baseFields.map((f) => f.name), 'without an act wording the schema has no act_for_me: the request part is measured as before');
     const f = sch.fields.find((x) => x.name === app.REQUEST_FIELD.name);
     assert.equal(f.description, app.REQUEST_WORDINGS[w], w); assert.deepEqual(f.choices, app.REQUEST_FIELD.choices);
-    for (const g of sch.fields.filter((x) => x.name !== f.name)) assert.deepEqual(g, base.fields.find((x) => x.name === g.name), `${g.name} unchanged`);
+    for (const g of sch.fields.filter((x) => x.name !== f.name)) assert.deepEqual(g, baseFields.find((x) => x.name === g.name), `${g.name} unchanged`);
     if (f.choices) assert.notEqual(f.choices, app.REQUEST_FIELD.choices, 'the choices are a copy');
+    for (const a of ACT_WORDINGS) {
+      const withAct = factsSchemaIn(app, w, ex, a), last = withAct.fields.at(-1);
+      assert.deepEqual(withAct.fields.map((x) => x.name), [...sch.fields.map((x) => x.name), 'act_for_me'], `${a}: the act field comes last, after the request and any exchange field`);
+      assert.deepEqual(last, { name: 'act_for_me', kind: 'boolean', description: app.ACT_WORDINGS[a] }, `${a}: the field carries that wording`);
+      assert.equal(withAct.fields.find((x) => x.name === app.REQUEST_FIELD.name).description, app.REQUEST_WORDINGS[w], 'the request wording is the one asked for');
+    }
+    assert.deepEqual(factsSchemaIn(app, w, ex, 'no-such-wording').fields.map((x) => x.name), sch.fields.map((x) => x.name), 'an unknown act wording adds nothing');
   }
   assert.equal(app.REQUEST_FIELD.description, app.REQUEST_WORDINGS[app.LIVE_REQUEST_WORDING]);
   assert.deepEqual(factsSchemaIn(app, 'n1', null).fields.map((f) => f.name), [app.REQUEST_FIELD.name]);
@@ -192,13 +202,15 @@ test('factsSchemaIn swaps only the request field\'s description, and copies', ()
 const messageOf = (prompt) => { const i = prompt.lastIndexOf('The message: '); return i >= 0 ? prompt.slice(i + 'The message: '.length) : prompt; };
 const wordingOf = (args) => { const d = args.schema.fields.find((f) => f.name === 'request')?.description; return WORDINGS.find((w) => app.REQUEST_WORDINGS[w] === d); };
 const HEARD_WORDINGS = Object.keys(app.HEARD_WORDINGS), heards = ds.heardSamples;
+const actWordingOf = (args) => { const d = args.schema.fields.find((f) => f.name === 'act_for_me')?.description; return ACT_WORDINGS.find((w) => app.ACT_WORDINGS[w] === d); };
 const heardWordingOf = (args) => HEARD_WORDINGS.find((w) => app.HEARD_WORDINGS[w] === args.instructions);
 /** What a correct on-device heard-word check answers for a sample: the misheard word and a fitting one, or nothing misheard. */
 const rightHeard = (c) => (c.heard == null ? { misheard: false, heard_word: '', fitting_word: '' } : { misheard: true, heard_word: c.heard, fitting_word: c.meant[0] });
 /** A fake LocAI Senses behind the launcher's invoke endpoint: availability, and a decision that answers the case's own intent.
  *  `wrongFor(c, args)` makes a routing decision unknown; `requestFor(ask, wording, args)` is the request the twin answers;
- *  `heardFor(sample, wording, args)` is what the heard-word check (schema HeardWord) answers; null fails the call. */
-function fakeSenses({ sink, wrongFor = () => false, requestFor = (ask) => ask.request[0], heardFor = (c) => rightHeard(c) }) {
+ *  `heardFor(sample, wording, args)` is what the heard-word check (schema HeardWord) answers; null fails the call.
+ *  `actFor(case, actWording, args)` is the act_for_me the twin answers when the call carries that field (5A F4). */
+function fakeSenses({ sink, wrongFor = () => false, requestFor = (ask) => ask.request[0], heardFor = (c) => rightHeard(c), actFor = (c) => c.act }) {
   const byText = new Map(cases.map((c) => [c.text, c]));
   const fetchImpl = async (url, init = {}) => {
     const u = new URL(url);
@@ -212,8 +224,9 @@ function fakeSenses({ sink, wrongFor = () => false, requestFor = (ask) => ask.re
           return values ? frame({ values, ms: 100 }) : new Response(`${JSON.stringify({ t: 'error', error: 'no answer' })}\n`);
         }
         if (b.args.schema.name === 'TaiTurnFacts') {   // a turn-facts call: find the case by its exact message, not a prefix (q03 is q02's first half)
-          const msg = messageOf(b.args.prompt), ask = asks.find((q) => q.text === msg);
-          return frame({ values: { request: ask ? requestFor(ask, wordingOf(b.args), b.args) : 'none' }, ms: 100 });
+          const msg = messageOf(b.args.prompt), ask = asks.find((q) => q.text === msg), act = acts.find((q) => q.text === msg);
+          const carriesAct = b.args.schema.fields.some((f) => f.name === 'act_for_me');   // the fake twin answers the act field only when the call asks it
+          return frame({ values: { request: ask ? requestFor(ask, wordingOf(b.args), b.args) : act ? act.request[0] : 'none', ...(carriesAct ? { act_for_me: act ? actFor(act, actWordingOf(b.args), b.args) : ask ? false : false } : {}) }, ms: 100 });
         }
         const c = byText.get(b.args.prompt);
         return frame({ values: { intent: wrongFor(c, b.args) ? 'unknown' : c?.intent }, ms: 100 });
@@ -232,19 +245,19 @@ test('messageOf finds the message even when q03 is a prefix of q02', () => {
   for (const q of asks) assert.equal(messageOf(app.decisionPrompt(q.text, q.exchange ?? null)), q.text, q.id);
 });
 
-test('run: with a fake decision twin it measures, asks 61 x 2 x 2 routing decisions (variants d and e), then 14 x 3 x 2 heard-word checks, then 24 x 3 x 2 request decisions, and says the estimate first', async () => {
+test('run: with a fake decision twin it measures, asks 61 x 2 x 2 routing decisions (variants d and e), then 14 x 3 x 2 heard-word checks, then 24 x 3 x 2 request decisions, then (24 + 20) x 2 x 2 act decisions, and says the estimate first', async () => {
   const { log, out } = cap(), variants = route1Variants(app, LESSONS);
   const r = await run({ platform: 'linux', twin: true, root, app, lessons: LESSONS, out, fetchImpl: fakeSenses({ sink: log }) });
   assert.deepEqual([r.status, r.code], ['pass', 'MEASURED'], JSON.stringify(r));
   const allDecides = log.filter((e) => e.kind === 'decide');
-  assert.equal(allDecides.length, 61 * 2 * 2 + 14 * 3 * 2 + 24 * 3 * 2);
-  const decides = allDecides.slice(0, 244), heardAsksSeen = allDecides.slice(244, 244 + 84), requestAsks = allDecides.slice(328);
+  assert.equal(allDecides.length, 61 * 2 * 2 + 14 * 3 * 2 + 24 * 3 * 2 + (24 + 20) * 2 * 2, '244 + 84 + 144 + 176 = 648 decisions');
+  const decides = allDecides.slice(0, 244), heardAsksSeen = allDecides.slice(244, 244 + 84), requestAsks = allDecides.slice(328, 472), actAsksSeen = allDecides.slice(472);
   assert.ok(decides.every((d) => d.args.schema.name !== 'TaiTurnFacts' && d.args.schema.name !== 'HeardWord'), 'the 244 routing decisions come first');
   assert.ok(heardAsksSeen.every((d) => d.args.schema.name === 'HeardWord'), 'then the 84 heard-word checks');
   assert.ok(requestAsks.every((d) => d.args.schema.name === 'TaiTurnFacts' && d.args.instructions.startsWith(app.TURN_FACTS_INSTRUCTIONS) && d.args.temperature === 0), 'then the request samples use the turn-facts call');
   // the estimate line comes before the first decision, and says the number of decisions
-  const firstDecide = log.findIndex((e) => e.kind === 'decide'), estimate = log.findIndex((e) => e.kind === 'say' && /472/.test(e.text));
-  assert.ok(estimate >= 0 && estimate < firstDecide, 'the estimate line (472 decisions) is printed before the first decision');
+  const firstDecide = log.findIndex((e) => e.kind === 'decide'), estimate = log.findIndex((e) => e.kind === 'say' && /648 on-device/.test(e.text));
+  assert.ok(estimate >= 0 && estimate < firstDecide, 'the estimate line (648 decisions) is printed before the first decision');
   // routing: case-major within a sample, each case asks a..e in turn
   const which = new Map(ROUTE1_VARIANTS.map((v) => [sigOf(variants[v]), v]));
   const order = decides.map((d) => ({ text: d.args.prompt, v: which.get(sigOf(d.args)) }));
@@ -268,6 +281,12 @@ test('run: with a fake decision twin it measures, asks 61 x 2 x 2 routing decisi
   for (const d of requestAsks) { const f = d.args.schema.fields.find((x) => x.name === 'request'); assert.equal(f.description, app.REQUEST_WORDINGS[wordingOf(d.args)]); assert.deepEqual(f.choices, REQUESTS); }
   // an exchange case carries the continues-topic field; one without does not
   for (const d of requestAsks) { const q = asks.find((x) => x.text === messageOf(d.args.prompt)); assert.equal(d.args.schema.fields.length, q.exchange ? 2 : 1, q.id); }
+  // act asks (5A F4): sample-major, then the 24 request cases and the 20 act cases, each under every act wording in turn, with the request wording that won (the live one here: a tie) and the act field last
+  assert.equal(actAsksSeen.length, 176); assert.ok(actAsksSeen.every((d) => d.args.schema.name === 'TaiTurnFacts' && actWordingOf(d.args) && wordingOf(d.args) === app.LIVE_REQUEST_WORDING), 'every act ask names an act wording and carries the winning request wording');
+  const actOrder = actAsksSeen.map((d) => ({ msg: messageOf(d.args.prompt), w: actWordingOf(d.args) })), actExpected = [];
+  for (let s = 0; s < 2; s++) for (const c of [...asks, ...acts]) for (const w of ACT_WORDINGS) actExpected.push({ msg: c.text, w });
+  assert.deepEqual(actOrder, actExpected, 'interleaved across act wordings: each case asks a1, a2 in turn');
+  for (const d of actAsksSeen) { assert.equal(d.args.temperature, 0); assert.equal(d.args.schema.fields.at(-1).name, 'act_for_me', 'the act field is the last field'); assert.equal(d.args.schema.fields.at(-1).kind, 'boolean'); }
   // metrics
   assert.equal(r.metrics.cases, 61); assert.equal(r.metrics.lessonsChars, LESSONS.length); assert.equal(r.metrics.requestCases, 24); assert.equal(r.metrics.heardCases, 14);
   for (const v of ROUTE1_VARIANTS) assert.deepEqual([r.metrics[`${v}Correct`], r.metrics[`${v}Right`], r.metrics[`${v}Failed`]], [61, 122, 0], v);
@@ -275,7 +294,8 @@ test('run: with a fake decision twin it measures, asks 61 x 2 x 2 routing decisi
   for (const w of HEARD_WORDINGS) { const p = heardPrefix(w); assert.deepEqual([r.metrics[`${p}Correct`], r.metrics[`${p}MissMask`], r.metrics[`${p}FirstFixed`], r.metrics[`${p}FirstNothing`], r.metrics[`${p}FirstFailed`], r.metrics[`${p}OverBound`]], [14, 0, 2, 0, 0, 0], `${w}: all 14 right, the bread question fixed on both samples`); }
   assert.deepEqual(['heardH0Correct', 'heardH1Correct', 'heardH2Correct'].map((k) => k in r.metrics), [true, true, true]);
   for (const [k, v] of Object.entries(r.metrics)) { assert.match(k, KEY, k); assert.ok(typeof v === 'number' && Number.isFinite(v), `${k} is a number only (a receipt carries no text)`); }
-  assert.equal(Object.keys(r.metrics).length, 54, 'lessonsChars, cases, 2 x 10 routing, requestCases, 3 x 2 request, heardCases, 3 x 8 heard');
+  assert.equal(r.metrics.actCases, 20); for (const w of ACT_WORDINGS) assert.deepEqual([r.metrics[`${actPrefix(w)}Correct`], r.metrics[`${actPrefix(w)}MissMask`], r.metrics[`${actPrefix(w)}RequestCorrect`]], [20, 0, 24], `${w}: all 20 act cases right, none missed, the 24 request cases still right beside it`);
+  assert.equal(Object.keys(r.metrics).length, 61, 'lessonsChars, cases, 2 x 10 routing, requestCases, 3 x 2 request, heardCases, 3 x 8 heard, actCases, 2 x 3 act');
   assert.ok(Object.keys(r.metrics).length <= RECEIPT_METRICS_MAX, `${Object.keys(r.metrics).length} metrics, at most ${RECEIPT_METRICS_MAX}`);
   assert.deepEqual(sanitizeResult('route1', { status: r.status, code: r.code, metrics: r.metrics, durationMs: 5 }).metrics, r.metrics, 'sanitizeResult keeps every metric');
   const identity = { commit: 'c'.repeat(40), tree: 'd'.repeat(40), dirty: false };
@@ -289,6 +309,9 @@ test('run: with a fake decision twin it measures, asks 61 x 2 x 2 routing decisi
   for (const w of HEARD_WORDINGS) assert.match(text, new RegExp(`heard wording ${w}( \\(live\\))?: 14/14, missed none; h01 \\(the bread question\\): fixed 2, nothing misheard 0, unusable 0, failed 0; median 100 ms, 0 over 2500 ms`), w);
   assert.match(text, /heard wording h0 \(live\)/); assert.doesNotMatch(text, /heard wording h1 \(live\)/);
   assert.match(text, /heard winner: h0, the live wording\. Change nothing\./);
+  for (const w of ACT_WORDINGS) assert.match(text, new RegExp(`act wording ${w}( \\(live\\))?: act 20/20, missed none; request beside it 24/24 \\(the request wording n1 alone: 24/24\\)`), w);
+  assert.match(text, /act wording a1 \(live\)/); assert.doesNotMatch(text, /act wording a2 \(live\)/);
+  assert.match(text, /act winner: a1, the live wording\. Change nothing\./);
 });
 
 test('run: the live wording wins a tie and the line says "Change nothing"', async () => {
@@ -429,6 +452,100 @@ test('run: a heard wording that answers more sentences right wins, and the line 
 test('run: not run off the Mac without the twin; the Mac check comes first', async () => {
   assert.deepEqual(await run({ platform: 'linux', root, app }), { status: 'not-run', code: 'PLATFORM' });
   assert.deepEqual(await run({ platform: 'win32', root, app, fetchImpl: async () => assert.fail('no call off the Mac') }), { status: 'not-run', code: 'PLATFORM' });
+});
+
+// 5A F4: the act part. A case is right when every sample's act_for_me is the case's; the request cases beside it are counted too.
+test('the act dataset: 10 act cases and 10 that stay false, unique ids, made-up, every one with its expected request, and none a copy of a request case', () => {
+  assert.equal(acts.length, 20); assert.equal(new Set(acts.map((c) => c.id)).size, 20, 'unique ids');
+  assert.equal(acts.filter((c) => c.act === true).length, 10); assert.equal(acts.filter((c) => c.act === false).length, 10);
+  assert.deepEqual(acts.slice(0, 10).map((c) => c.id), ['a01', 'a02', 'a03', 'a04', 'a05', 'a06', 'a07', 'a08', 'a09', 'a10']); assert.ok(acts.slice(0, 10).every((c) => c.act === true), 'a01 to a10 are acts');
+  assert.deepEqual(acts.slice(10).map((c) => c.id), ['b01', 'b02', 'b03', 'b04', 'b05', 'b06', 'b07', 'b08', 'b09', 'b10']); assert.ok(acts.slice(10).every((c) => c.act === false), 'b01 to b10 stay false');
+  for (const c of acts) { assert.equal(typeof c.act, 'boolean', c.id); assert.ok(c.text.length > 10, c.id); assert.ok(Array.isArray(c.request) && c.request.every((r) => REQUESTS.includes(r)), `${c.id} names a real request`); }
+  assert.ok(acts.some((c) => /^How do I /.test(c.text) && !c.act), 'a how-to question is false'); assert.ok(acts.some((c) => /story/i.test(c.text) && !c.act), 'a story is false'); assert.ok(acts.some((c) => /^Thanks/.test(c.text) && !c.act), 'thanks is false');
+  assert.ok(!acts.some((c) => asks.some((q) => q.text === c.text)), 'no act case is also a request case (the twin finds each by its text)');
+  assert.deepEqual(ACT_WORDINGS, ['a1', 'a2']); assert.equal(app.LIVE_ACT_WORDING, 'a1'); assert.deepEqual(ACT_WORDINGS.map(actPrefix), ['actA1', 'actA2']);
+});
+
+test('route1ActMetrics: an act case is right when every sample says its act; the mask names the others; the request cases beside it are counted', () => {
+  const rowsFor = (actOf, reqOf = (q) => q.request[0]) => [...acts.flatMap((c) => [0, 1].map((s) => ({ id: c.id, ok: true, act: actOf(c, s) }))), ...asks.flatMap((q) => [0, 1].map((s) => ({ id: q.id, ok: true, request: reqOf(q, s), act: false })))];
+  const right = route1ActMetrics(rowsFor((c) => c.act), acts, asks, 'actA1');
+  assert.deepEqual(right, { actA1Correct: 20, actA1MissMask: 0, actA1RequestCorrect: 24 });
+  const some = route1ActMetrics(rowsFor((c, s) => (c.id === 'a01' && s === 1 ? false : c.id === 'b02' ? true : c.act)), acts, asks, 'actA2');
+  assert.deepEqual([some.actA2Correct, some.actA2MissMask], [18, (1 << 0) | (1 << 11)], 'a01 wrong on one sample, b02 (index 11) on both');
+  assert.deepEqual(requestMissedIds(some.actA2MissMask, acts), ['a01', 'b02']);
+  const failed = route1ActMetrics(rowsFor((c) => c.act).map((r) => (r.id === 'a03' ? { ...r, ok: false, act: null } : r)), acts, asks, 'actA1');
+  assert.deepEqual([failed.actA1Correct, failed.actA1MissMask], [19, 1 << 2], 'a failed decision is a miss');
+  const none = route1ActMetrics([], acts, asks, 'actA1'); assert.deepEqual([none.actA1Correct, none.actA1MissMask, none.actA1RequestCorrect], [0, (2 ** 20 - 1) >>> 0, 0], 'no rows: every act case missed and no request case right');
+  // the act field lowering a request case is seen here, in the request count
+  const lowered = route1ActMetrics(rowsFor((c) => c.act, (q) => (q.id === 'q01' ? 'hold' : q.request[0])), acts, asks, 'actA1'); assert.equal(lowered.actA1RequestCorrect, 23, 'one request case lost beside the act field');
+  assert.equal(route1ActMetrics(rowsFor(() => false), acts, asks, 'actA1').actA1Correct, 10, 'answering false to everything is right only on the 10 false cases');
+});
+
+test('route1ActWinner: most act cases right among the wordings that keep the request cases; a tie keeps live; null when none qualifies or routing is below the floor', () => {
+  const m = (a1, a2, r1, r2, d = 55) => ({ dCorrect: d, actA1Correct: a1, actA2Correct: a2, actA1RequestCorrect: r1, actA2RequestCorrect: r2 });
+  assert.equal(route1ActWinner(m(18, 19, 24, 24), ACT_WORDINGS, 'a1', 24), 'a2', 'the more correct wins');
+  assert.equal(route1ActWinner(m(19, 19, 24, 24), ACT_WORDINGS, 'a1', 24), 'a1', 'a tie keeps the live wording');
+  assert.equal(route1ActWinner(m(19, 19, 24, 24), ACT_WORDINGS, 'a2', 24), 'a2', 'live is whatever the caller names');
+  assert.equal(route1ActWinner(m(19, 19, 24, 24), ACT_WORDINGS, null, 24), 'a1', 'no live wording (the field is off): listed order');
+  assert.equal(route1ActWinner(m(12, 19, 24, 23), ACT_WORDINGS, 'a1', 24), 'a1', 'a2 answers more act cases but lowers the request cases below the baseline: it is out');
+  assert.equal(route1ActWinner(m(20, 20, 23, 22), ACT_WORDINGS, 'a1', 24), null, 'neither keeps the request cases: none');
+  assert.equal(route1ActWinner(m(5, 5, 24, 24), ACT_WORDINGS, 'a1', 24), 'a1', 'a low act count still wins when it keeps the request cases (the line says what to read)');
+  assert.equal(route1ActWinner(m(20, 0, 22, 24, ROUTE1_FLOOR), ACT_WORDINGS, 'a1', 22), 'a1', '47 is not below the floor');
+  assert.equal(route1ActWinner(m(20, 0, 24, 24, ROUTE1_FLOOR - 1), ACT_WORDINGS, 'a1', 24), null, '46 is below it: no choice');
+  assert.equal(route1ActWinner({ actA1Correct: 20, actA1RequestCorrect: 24 }, ACT_WORDINGS, 'a1', 24), null, 'no routing count: no choice');
+  assert.equal(route1ActWinner(m(20, 20, 24, 24), ACT_WORDINGS, 'a1', 25), null, 'a baseline nobody reaches');
+});
+
+test('run: act lines name the live wording, and when another wording answers more act cases it names the one-line change', async () => {
+  // a2 is right on every act case; a1 misses a01 and a02 (reads them false)
+  const { log, out } = cap();
+  const r = await run({ platform: 'linux', twin: true, root, app, lessons: LESSONS, out, fetchImpl: fakeSenses({ sink: [], actFor: (c, w) => (w === 'a1' && ['a01', 'a02'].includes(c.id) ? false : c.act) }) });
+  assert.deepEqual([r.metrics.actA1Correct, r.metrics.actA2Correct], [18, 20]); assert.deepEqual(requestMissedIds(r.metrics.actA1MissMask, acts), ['a01', 'a02']); assert.equal(r.metrics.actA2MissMask, 0);
+  const text = sayLines(log);
+  assert.match(text, /act wording a1 \(live\): act 18\/20, missed a01 a02; request beside it 24\/24/); assert.match(text, /act wording a2: act 20\/20, missed none/);
+  assert.match(text, /act winner: a2\. The one-line change: in src\/utils\/tai\/router\/intents\.ts, LIVE_ACT_WORDING = 'a2'\./); assert.doesNotMatch(text, /act winner: a1/);
+  // the live wording ahead says "Change nothing"
+  const b = cap();
+  await run({ platform: 'linux', twin: true, root, app, lessons: LESSONS, out: b.out, fetchImpl: fakeSenses({ sink: [], actFor: (c, w) => (w === 'a2' && c.id === 'b01' ? true : c.act) }) });
+  assert.match(sayLines(b.log), /act winner: a1, the live wording\. Change nothing\./);
+});
+
+test('run: when no act wording keeps the request cases right, the line says the field goes off; with routing below the floor no act wording is chosen', async () => {
+  // under both act wordings the twin reads q01 as hold (the request cases fall by one below the 24 the request wording alone gets)
+  const variants = route1Variants(app, LESSONS), hasAct = (args) => args.schema.fields.some((f) => f.name === 'act_for_me');
+  const { log, out } = cap();
+  const r = await run({ platform: 'linux', twin: true, root, app, lessons: LESSONS, out, fetchImpl: fakeSenses({ sink: [], requestFor: (q, w, args) => (hasAct(args) && q.id === 'q01' ? 'hold' : q.request[0]) }) });
+  assert.deepEqual([r.metrics.actA1RequestCorrect, r.metrics.actA2RequestCorrect], [23, 23]); assert.equal(r.metrics.reqN1Correct, 24, 'the request wording alone is 24/24');
+  const text = sayLines(log); assert.match(text, /act: no wording keeps the request cases right\. The one-line change: in src\/utils\/tai\/router\/intents\.ts, LIVE_ACT_WORDING = null\./); assert.doesNotMatch(text, /act winner/);
+  assert.match(text, /act wording a1 \(live\): act 20\/20, missed none; request beside it 23\/24 \(the request wording n1 alone: 24\/24\)/);
+  // routing d below 47 of 61: no act choice, and the act cases are still measured
+  const isD = (args) => sigOf(args) === sigOf(variants.d), first20 = new Set(cases.slice(0, 20).map((c) => c.id));
+  const low = cap();
+  const rl = await run({ platform: 'linux', twin: true, root, app, lessons: LESSONS, out: low.out, fetchImpl: fakeSenses({ sink: [], wrongFor: (c, args) => isD(args) && first20.has(c.id) }) });
+  assert.equal(rl.metrics.dCorrect, 41); assert.equal(rl.metrics.actA1Correct, 20, 'still measured');
+  const lt = sayLines(low.log); assert.match(lt, /routing 41\/61 is below 47: no act wording is chosen on this run\. Change nothing\./); assert.doesNotMatch(lt, /act winner|LIVE_ACT_WORDING/);
+});
+
+test('run: with no request winner (routing below the floor) the act part asks with the live request wording; with the field off in the app the act part is not asked', async () => {
+  const variants = route1Variants(app, LESSONS), isD = (args) => sigOf(args) === sigOf(variants.d), first20 = new Set(cases.slice(0, 20).map((c) => c.id));
+  const sink = [];
+  await run({ platform: 'linux', twin: true, root, app, lessons: LESSONS, out: { write() {} }, fetchImpl: fakeSenses({ sink, wrongFor: (c, args) => isD(args) && first20.has(c.id), requestFor: (q, w) => (w === 'n1b' || q.request[0] !== 'none' ? q.request[0] : 'hold') }) });
+  const actAsksSeen = sink.filter((e) => e.kind === 'decide' && e.args.schema.name === 'TaiTurnFacts' && e.args.schema.fields.some((f) => f.name === 'act_for_me'));
+  assert.equal(actAsksSeen.length, 176); assert.ok(actAsksSeen.every((d) => wordingOf(d.args) === app.LIVE_REQUEST_WORDING), 'below the floor no request wording won, so the live one is used');
+  const off = { ...app, ACT_WORDINGS: {} }, s2 = [];
+  const r = await run({ platform: 'linux', twin: true, root, app: off, lessons: LESSONS, out: { write() {} }, fetchImpl: fakeSenses({ sink: s2 }) });
+  assert.equal(s2.filter((e) => e.kind === 'decide').length, 472, 'no act wordings: the 472 decisions of before'); assert.equal(r.metrics.actCases, undefined);
+});
+
+test('the receipt: with the act part the result carries 61 numbers, at most 64, every one surviving sanitizeResult and buildReceipt', async () => {
+  const r = await run({ platform: 'linux', twin: true, root, app, lessons: LESSONS, out: { write() {} }, fetchImpl: fakeSenses({ sink: [] }) });
+  const keys = Object.keys(r.metrics); assert.equal(keys.length, 61); assert.ok(keys.length <= RECEIPT_METRICS_MAX, `${keys.length} metrics, at most ${RECEIPT_METRICS_MAX}`);
+  for (const k of ['actCases', 'actA1Correct', 'actA1MissMask', 'actA1RequestCorrect', 'actA2Correct', 'actA2MissMask', 'actA2RequestCorrect']) assert.ok(k in r.metrics, k);
+  for (const [k, v] of Object.entries(r.metrics)) { assert.match(k, KEY, k); assert.ok(typeof v === 'number' && Number.isFinite(v), `${k} is a number only`); }
+  const result = { status: r.status, code: r.code, metrics: r.metrics, durationMs: 5 };
+  assert.deepEqual(sanitizeResult('route1', result).metrics, r.metrics, 'sanitizeResult keeps every metric');
+  const rec = buildReceipt({ identity: { commit: 'c'.repeat(40), tree: 'd'.repeat(40), dirty: false }, stage: 'route-1', probeListSha256: 'e'.repeat(64), mac: {}, startedAt: 1, finishedAt: 2, results: [{ id: 'route1', ...result }] }).results[0];
+  assert.deepEqual(rec.metrics, r.metrics, 'buildReceipt keeps every metric');
 });
 
 test('the route-1 stage runs the kit check, the launcher and route1, a darwin module probe', () => {
