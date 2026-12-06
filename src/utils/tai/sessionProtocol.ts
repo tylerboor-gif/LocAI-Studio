@@ -958,7 +958,26 @@ export function speechLabel(t: Pick<TaiAssistantTurnV1, 'speechPlayback'>): stri
 }
 /** v6.8.6.3 Stage 3 U.5: `label` is what a reader sees ("You · from iPhone" for a remote turn; the owner's own device
  *  label, never an id). `who` stays the plain speaker for styling and existing consumers. */
-export function transcriptLines(s: TaiSessionV1): Array<{ id: string; who: 'You' | 'TAI'; label: string; text: string; note: string }> {
+/** One transcript row. `folded`: the notes of replies she began and dropped before any sound, shown on demand on the
+ *  reply that followed (v6.8.8.6 session 4B). */
+export type TranscriptLine = { id: string; who: 'You' | 'TAI'; label: string; text: string; note: string; folded?: string[] };
+/* v6.8.8.6 session 4B (Ty's screenshot, 12-06): a reply she began and dropped before any sound of it was heard (interrupted
+   or cancelled, nothing reported heard) showed as a row of its own, "TIA …" with its note, between his turn and the reply
+   that answered it. Such a row is folded into the reply that follows it (when the next turn is hers): the row goes, and
+   its note stays on that reply, shown on demand. A dropped start with no reply after it keeps its row. Pure. */
+export function transcriptLines(s: TaiSessionV1): TranscriptLine[] {
+  const raw = transcriptRows(s), out: TranscriptLine[] = [];
+  let carry: string[] = [];
+  s.turns.forEach((t, i) => {
+    const line = raw[i], next = s.turns[i + 1];
+    const dropped = t.role === 'assistant' && (t.delivery === 'interrupted' || t.delivery === 'cancelled') && !(t.heardText ?? '').trim();
+    if (dropped && next?.role === 'assistant') { carry.push(line.note); return; }
+    out.push(carry.length && t.role === 'assistant' ? { ...line, folded: carry } : line);
+    if (t.role === 'assistant') carry = [];
+  });
+  return out;
+}
+function transcriptRows(s: TaiSessionV1): TranscriptLine[] {
   return s.turns.map(t => t.role === 'user'
     ? { id: t.id, who: 'You' as const, label: t.from ? `You · ${t.from}` : 'You', text: t.text, note: `${t.source === 'typed' ? 'typed' : t.recognizedOn === 'on-device' ? 'heard on this Mac' : t.source === 'gemini-transcribed' ? 'transcribed by Google' : 'transcribed by xAI'}${t.status === 'partial' ? s.state === 'stopped' || s.state === 'error' ? ' · partial recognition, not confirmed' : ' · listening…' : ''}` }
     : { id: t.id, who: 'TAI' as const, label: 'TIA', text: t.delivery === 'interrupted' || t.delivery === 'cancelled' ? t.heardText : t.heardText || t.generatedText,

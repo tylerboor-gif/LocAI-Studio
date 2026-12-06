@@ -33,6 +33,7 @@ import { TaiImageDrop, type TaiImageDropProps } from './TaiImageDrop';
 import { MiniConversation, MiniPreview, useFreshPreview, useMiniConversation } from './TaiMiniConversation';
 import { OPEN_MINI_COMPOSER, setMiniConversationOpen } from './deliveryBus';
 import { useTaiConversationParts, type TaiConversationProps } from './TaiConversation';
+import { useComposerClearance } from './stageLayout';
 import { horizon, HORIZON_DEFAULTS, lookMorph, sameAppearance, sanitizeTaiAppearance, type HorizonSettings, type HorizonVisionKind, type HorizonVisionStage, type TaiAppearance, type TaiQualityChoice } from './horizon/horizonBus';
 import { useTaiHorizon } from './horizon/useTaiHorizon';
 import { useTaiDock, type TaiDockMover } from './useTaiDock';
@@ -933,6 +934,9 @@ function TaiStage({ hidden = false, conversation, composerHeld = null, mode, sta
   hud?: ReactNode; honesty: ReactNode; lifecycle?: ReactNode; context?: ReactNode; renderSettings?: (content:ReactNode)=>ReactNode; workingMode?: ReactNode; setup?: ReactNode;
 }) {
   const parts = useTaiConversationParts(conversation);
+  // v6.8.8.6 4B: the transcript stays clear of the composer, however tall the composer is (stageLayout.ts says why).
+  const stageBox = useRef<HTMLDivElement | null>(null), conversationBox = useRef<HTMLDivElement | null>(null);
+  useComposerClearance(stageBox, conversationBox);
   const settings=<section className="tai-contextual-settings" aria-label="TIA contextual settings" data-tai-contextual-settings>
     {/* v6.8.8.6 Gate R, Ty's order (12-05; it replaces G2b's): 1 Working mode, 2 Conversation style, 3 the brain cards,
         4 the selected model's parameters, 5 the cost line and the "macOS recognizes and speaks…" text (what starting a
@@ -966,8 +970,8 @@ function TaiStage({ hidden = false, conversation, composerHeld = null, mode, sta
         {/* v6.8.3.2 reissue — the renderer readout sits in the stage's upper right, sized by its content. */}
         {hud && <div className="taui-hud-slot" data-taui-hud>{hud}</div>}
         {/* v6.8.7.1.3 (Ty): TAI's summary display, with the same controls as MiniTAI, floats just above the transcript. */}
-        <div className="taui-stage">{stageFrame}{liveView != null && <div className="taui-live-pop" data-taui-live-pop>{liveView}</div>}{parts.streamer}</div>
-        <div className="taui-conversation" aria-label="TIA conversation">
+        <div className="taui-stage" ref={stageBox}>{stageFrame}{liveView != null && <div className="taui-live-pop" data-taui-live-pop>{liveView}</div>}{parts.streamer}</div>
+        <div className="taui-conversation" aria-label="TIA conversation" ref={conversationBox}>
           {/* v6.8.5.2: while the Mini composer holds the one composer, this space keeps its height (the stage never moves). */}
           <div className="taui-composer" data-taui-composer-held={composerHeld != null ? '' : undefined} style={composerHeld != null ? { minHeight: composerHeld } : undefined}>
             {composerHeld != null ? <p className="tai-fine taui-composer-away">The composer is open beside the docked TIA.</p> : conversation.renderComposer ? conversation.renderComposer('full') : conversation.composer}

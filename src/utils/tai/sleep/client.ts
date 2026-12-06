@@ -77,7 +77,9 @@ export async function sleepNight(): Promise<NightReport | null> {
   const b = await r.json().catch(() => null) as { report?: NightReport } | null;
   return b?.report && typeof b.report === 'object' ? b.report : null;
 }
-export const sleepRunNow = (o: { heavy?: boolean } = {}) => call<{ ran: boolean; why?: string; finished?: boolean; yielded?: string; changes?: number; tookMs?: number; pccCalls?: number }>('run-now', o.heavy ? { heavy: true } : {});
+export const sleepRunNow = (o: { heavy?: boolean } = {}) => call<{ ran: boolean; why?: string; finished?: boolean; yielded?: string; passId?: string; changes?: number | string[]; tookMs?: number; pccCalls?: number }>('run-now', o.heavy ? { heavy: true } : {});
+/** How many changes a run made (the launcher answers with their ids; an older one with a count). Pure. */
+export const changesMade = (c: number | string[] | undefined): number => (Array.isArray(c) ? c.length : typeof c === 'number' ? c : 0);
 /* v6.8.8.6 session 4 (Gate E): the Hub's job lessons (src/utils/hubLessons.ts JobLesson, kept in this page's IndexedDB by
    telemetry.ts recordJobLesson) reach the launcher here: the heartbeat (standing/live.ts) posts them, at most 20, clipped,
    without their spend, when they changed. The night reads them as practice material for Hub-related turns. */

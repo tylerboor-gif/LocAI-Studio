@@ -12,6 +12,7 @@ import { createPortal } from 'react-dom';
 import { useEffect, useLayoutEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { postureFor, transcriptLines, READINESS_COPY, type TaiReadiness, type TaiSessionMode, type TaiSessionV1, type TaiTurnRoute } from '../../utils/tai/sessionProtocol';
 import {taiRuntimeVisual} from './taiModel';
+import { useStickToBottom } from './stageLayout';
 
 import type { TaiVoiceDiscovery as VoiceDiscovery } from '../../utils/tai/sessionProtocol';
 
@@ -464,6 +465,8 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const wakePanel = p.wakePhrases?.(live ? s.mode : picked) ?? null;
 
   const lines = transcriptLines(s);
+  // v6.8.8.6 4B: the stage transcript follows the newest line while he is at its bottom (stageLayout.ts says why).
+  const follow = useStickToBottom<HTMLOListElement>(`${lines.length}:${lines.at(-1)?.text.length ?? 0}:${lines.at(-1)?.note ?? ''}`);
   const lastReply = [...s.turns].reverse().find(t => t.role === 'assistant'), lastReplyId = lastReply?.role === 'assistant' ? lastReply.responseId : null;
   const pendingShortcut = live && p.shortcutAsk ? p.shortcutAsk(s.sessionId) : null;
   /* v6.8.5.2 — a look's evidence belongs to its own turn: "View vision evidence" opens the read-only panel for it. */
@@ -484,13 +487,15 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       <button type="button" className="locai-pill tai-pill-tertiary" onClick={() => p.onSay!('Not now.')}>Not now</button></div>}
     {turn.evidenceReceipts?.length ? <DetailPill title="Retrieval evidence">{turn.evidenceReceipts.map((r,i) => <p key={i}>{r}</p>)}{turn.governorRecommendation && <pre>{JSON.stringify(turn.governorRecommendation,null,2)}</pre>}</DetailPill> : null}
   </>; };
+  /* v6.8.8.6 4B: a reply she began and dropped before any sound is folded into the reply that followed; its detail on demand. */
+  const foldedPill = (l: { id: string; folded?: string[] }) => l.folded?.length ? <DetailPill title={`${l.folded.length} earlier start${l.folded.length === 1 ? '' : 's'} dropped`} data-tai-folded={l.folded.length}>{l.folded.map((n, i) => <p key={i} className="tai-fine">Began a reply and dropped it before any of it was heard: {n}</p>)}</DetailPill> : null;
   const inspector = inspect && p.renderVisionEvidence ? p.renderVisionEvidence(s, inspect, () => setInspect(null)) : null;
-  const streamer = <ol className="tai-streamer" aria-live="polite" aria-label="Live conversation" data-tai-streamer>{lines.map(l => <li key={l.id} data-who={l.who}{...(l.who !== 'TAI' && l.label !== l.who ? { 'data-from': l.label.slice(l.who.length + 3) } : {})}><strong>{l.label}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{turnExtras(l.id)}</li>)}{p.afterTurns}</ol>;
+  const streamer = <ol className="tai-streamer" aria-live="polite" aria-label="Live conversation" data-tai-streamer ref={follow.ref} onScroll={follow.onScroll}>{lines.map(l => <li key={l.id} data-who={l.who}{...(l.who !== 'TAI' && l.label !== l.who ? { 'data-from': l.label.slice(l.who.length + 3) } : {})}><strong>{l.label}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{foldedPill(l)}{turnExtras(l.id)}</li>)}{p.afterTurns}</ol>;
   const transcript = (
     <ol className="tai-transcript" aria-live="polite" aria-label="Conversation transcript">
       {lines.length === 0
         ? <li className="tai-empty">Type below or start a voice session. Plain text talks to TIA; “/” opens a destination.</li>
-        : lines.map((l) => <li key={l.id} data-who={l.who}{...(l.who !== 'TAI' && l.label !== l.who ? { 'data-from': l.label.slice(l.who.length + 3) } : {})}><strong>{l.label}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{turnExtras(l.id)}</li>)}
+        : lines.map((l) => <li key={l.id} data-who={l.who}{...(l.who !== 'TAI' && l.label !== l.who ? { 'data-from': l.label.slice(l.who.length + 3) } : {})}><strong>{l.label}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{foldedPill(l)}{turnExtras(l.id)}</li>)}
       {p.afterTurns}
     </ol>
   );

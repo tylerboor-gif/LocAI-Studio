@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button, ButtonRow, Surface, SurfaceHead } from './ui';
-import { SleepHistory } from './SleepHistory';
-import { sleepLine, sleepNight, sleepPause, sleepRunNow, sleepStatus, type SleepStatus } from '../utils/tai/sleep/client';
+import { SleepHistory, heavyWords, durationWords } from './SleepHistory';
+import { changesMade, sleepHistory, sleepLine, sleepNight, sleepPause, sleepRunNow, sleepStatus, type SleepStatus } from '../utils/tai/sleep/client';
 import { nightWords } from '../../scripts/tai-store/nightReport.mjs';
 import type { NightReport } from '../../scripts/tai-store/nightReport.mjs';
 
@@ -15,8 +15,23 @@ export function SleepHealth() {
   const pause = async (paused: boolean) => { try { setS(await sleepPause(paused)); } catch (e) { setErr((e as Error).message); } };
   const runNow = async () => {
     setNote('Running…');
-    try { const r = await sleepRunNow(); setNote(r.ran ? (r.finished ? `Done: ${r.changes ?? 0} change${r.changes === 1 ? '' : 's'}.` : `Stopped: ${r.yielded ?? 'yielded'}; it carries on later.`) : `Not run: ${r.why ?? 'not allowed now'}.`); }
+    try { const r = await sleepRunNow(); const n = changesMade(r.changes); setNote(r.ran ? (r.finished ? `Done: ${n} change${n === 1 ? '' : 's'}.` : `Stopped: ${r.yielded ?? 'yielded'}; it carries on later.`) : `Not run: ${r.why ?? 'not allowed now'}.`); }
     catch (e) { setNote((e as Error).message); }
+    void read();
+  };
+  /* v6.8.8.6 session 4B: the heavier step on request, as `node scripts/sleep-heavy.mjs` asks for it (POST run-now
+     { heavy: true }: the night's caps, never during a conversation). When the pass ends, what it did, in words. */
+  const runHeavy = async () => {
+    setNote('Running the heavier step… It stops if you start talking.');
+    try {
+      const r = await sleepRunNow({ heavy: true });
+      if (!r.ran) setNote(`Not run: ${r.why ?? 'not allowed now'}.`);
+      else {
+        const pass = r.passId ? (await sleepHistory(1).catch(() => ({ passes: [] as Awaited<ReturnType<typeof sleepHistory>>['passes'] }))).passes.find(p => p.passId === r.passId) : undefined;
+        const n = changesMade(r.changes), calls = r.pccCalls ?? 0;
+        setNote([`${r.finished ? 'Done' : `Stopped (${r.yielded ?? 'yielded'}); it carries on later`}: ${durationWords(r.tookMs ?? null)}, ${calls} private-cloud call${calls === 1 ? '' : 's'}, ${n} change${n === 1 ? '' : 's'}.`, heavyWords(pass?.heavy ?? null) ?? 'The heavier step did not run.'].join(' '));
+      }
+    } catch (e) { setNote((e as Error).message); }
     void read();
   };
   return (
@@ -28,6 +43,7 @@ export function SleepHealth() {
         <ButtonRow>
           <Button size="sm" variant="quiet" onClick={() => void pause(!s.paused)} data-sleep-pause>{s.paused ? 'Resume' : 'Pause'}</Button>
           <Button size="sm" variant="quiet" onClick={() => void runNow()} disabled={s.state === 'running' || s.paused || !s.idleWork} data-sleep-run-now>Run sleep now</Button>
+          <Button size="sm" variant="quiet" onClick={() => void runHeavy()} disabled={s.state === 'running' || s.paused || !s.idleWork} data-sleep-run-heavy>Run the heavier step now</Button>
         </ButtonRow>
       )}
       <SleepNight />
