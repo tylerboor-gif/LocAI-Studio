@@ -1,6 +1,6 @@
-# v6.8.8.6 "Errand" session 2 built on claude/exciting-lovelace-bouhrn (NOT RELEASED)
+# v6.8.8.6 "Errand" session 2B built on claude/exciting-lovelace-bouhrn (NOT RELEASED)
 
-Started 12-05 from `main` at `fbb8d939` (v6.8.8.5 "Intake", PR #124). Plan: [PLAN](docs/build-contract/v6.8.8.6/PLAN.md) (locked by Ty, 12-05); kickoffs: [SESSION_1](docs/build-contract/v6.8.8.6/SESSION_1.md), [SESSION_2](docs/build-contract/v6.8.8.6/SESSION_2.md). No builder merges.
+Started 12-05 from `main` at `fbb8d939` (v6.8.8.5 "Intake", PR #124). Plan: [PLAN](docs/build-contract/v6.8.8.6/PLAN.md) (locked by Ty, 12-05); kickoffs: [SESSION_1](docs/build-contract/v6.8.8.6/SESSION_1.md), [SESSION_2](docs/build-contract/v6.8.8.6/SESSION_2.md), [SESSION_2B](docs/build-contract/v6.8.8.6/SESSION_2B.md). No builder merges.
 
 | Gate | State |
 |---|---|
@@ -14,8 +14,15 @@ Started 12-05 from `main` at `fbb8d939` (v6.8.8.5 "Intake", PR #124). Plan: [PLA
 | Gate A (Today and her records tell the truth) | pushed `[skip ci]` at `52bb99ad`; report [GATE_A](docs/build-contract/v6.8.8.6/GATE_A.md). `MailModule.swift` compiles first on the CI Mac |
 | Gate B (timing, notifications, making a reminder) | pushed `[skip ci]` at `daa7bbd1`; report [GATE_B](docs/build-contract/v6.8.8.6/GATE_B.md). `notify-0` passed on Ty's Mac (issue #101). `NotifyModule.swift` and `RemindersModule.swift` compile first on the CI Mac |
 | Session 2 close | RESUME and BUILD_STATE written; the last push carries no skip marker so the CI Mac runs once. CI Mac run 47580245045 on `6b0d9486` was green (details below). Ty's steps are next (RESUME) |
+| Session 2B setup | kickoff [SESSION_2B](docs/build-contract/v6.8.8.6/SESSION_2B.md) saved in `ac56e455` `[skip ci]` |
+| Gate H2 (Check-up renders, solid Mini nodes, pink changes node, rail moves) | pushed `[skip ci]` at `ac56e455`; report [GATE_2B](docs/build-contract/v6.8.8.6/GATE_2B.md) |
+| Gate A2 (only something owed is a loop, never offer to quit LocAI's browser, one item once) | pushed `[skip ci]` at `d8b9031d`; report [GATE_2B](docs/build-contract/v6.8.8.6/GATE_2B.md) |
+| Gate B2b (a length of time is a due time, the review card where he talks) | pushed `[skip ci]` at `9a671e49`; report [GATE_2B](docs/build-contract/v6.8.8.6/GATE_2B.md) |
+| Session 2B close | RESUME and BUILD_STATE written; the last push carries no skip marker so the CI Mac runs once. Ty's steps are next (RESUME) |
 
-CI: run 47580245045 on `6b0d9486` was green, 14 pass, 0 fail, 0 not run (session 1's run had 2 not run), about 11 minutes. The quick lane planned from session 1's last green run (`0fe9154d`), not from main, and ran 322 files (312 in three shards, 10 alone), all exit 0, no reruns. Every new session 2 test file ran: the 7 `live-session` files, the 3 `mounted-ui` files and the node:test files (`claims`, `standing`, `reminders-create`, `recall-week`, `recall-0`, `notify-0`, `native-preflight`, `quick-lane`). The native line read "Native components ready: built LocAI Voice, LocAI Senses, LocAI Browser, LocAI Shape", so `NotifyModule.swift` and `RemindersModule.swift` compiled. The four native simulations ran. Not run: the LocAIEvals check (no full Xcode on the Mac, same as session 1) and the two Chromium checks (no browser change). Nothing was left to the grid.
+CI: pending (filled in after the run)
+
+Previous run (session 2): run 47580245045 on `6b0d9486` was green, 14 pass, 0 fail, 0 not run (session 1's run had 2 not run), about 11 minutes. The quick lane planned from session 1's last green run (`0fe9154d`), not from main, and ran 322 files (312 in three shards, 10 alone), all exit 0, no reruns. Every new session 2 test file ran: the 7 `live-session` files, the 3 `mounted-ui` files and the node:test files (`claims`, `standing`, `reminders-create`, `recall-week`, `recall-0`, `notify-0`, `native-preflight`, `quick-lane`). The native line read "Native components ready: built LocAI Voice, LocAI Senses, LocAI Browser, LocAI Shape", so `NotifyModule.swift` and `RemindersModule.swift` compiled. The four native simulations ran. Not run: the LocAIEvals check (no full Xcode on the Mac, same as session 1) and the two Chromium checks (no browser change). Nothing was left to the grid.
 
 **Last closed build:** v6.8.8.5 "Intake" ([CLOSEOUT](docs/build-contract/v6.8.8.5/CLOSEOUT.md)).
 
