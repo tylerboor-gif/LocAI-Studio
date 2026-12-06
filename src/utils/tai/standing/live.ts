@@ -241,7 +241,7 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
   let polling = false;
   const pollClicks = () => {
     if (polling) return; polling = true;
-    void notifyClicksPoll(pageHostApps()).then(r => { if (r.clicks.length) host.openToday(); }, () => undefined).finally(() => { polling = false; });
+    void notifyClicksPoll(pageHostApps()).then(r => { if (r?.clicks?.length) host.openToday(); }).catch(() => undefined).finally(() => { polling = false; });
   };
   const clicks = setInterval(pollClicks, CLICK_POLL_MS);
   (clicks as { unref?: () => void }).unref?.();

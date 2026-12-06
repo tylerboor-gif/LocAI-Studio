@@ -76,6 +76,24 @@ final class VoiceTurnEngine {
     var trace: (_ reason: String, _ playback: Bool, _ recognized: Bool, _ count: Int, _ echo: Bool, _ energyAge: Double?, _ emitted: Bool) -> Void = { _, _, _, _, _, _, _ in }
     /// v6.8.8.4 A4: told of each turn LocAI Voice closes and sends (its id and the close time), for the Smart Turn trial.
     var onClose: ((String, Double) -> Void)?
+
+    // ── v6.8.8.6 session 3 (Gate C1): Smart Turn in the close ────────────────────────────────────────────────────────────
+    // Before a quiet close, LocAI Voice asks the launcher (scripts/smart-turn.mjs) whether Ty sounded finished: one
+    // `turnScoreAsk` event with the last 8 s it heard, answered by the `turnScore` op. Finished (P ≥ 0.5): the turn closes.
+    // Not finished: the close is held until new speech (a result re-arms the close timer, as always) or smartTurnHoldMs.
+    // No answer within smartTurnWaitMs, or any failure: the turn closes as before. Off is the old path, untouched.
+    enum SmartTurnMode: Equatable { case off, on, unavailable(String) }
+    var smartTurn: SmartTurnMode = .off
+    /// The last 8 s the recognizer heard (16 kHz mono), from LocAI Voice's in-memory ring; nil when there is none.
+    var smartAudio: () -> [Int16]? = { nil }
+    static let smartTurnWaitMs = 100
+    static let smartTurnHoldMs = 1500
+    static let smartTurnComplete = 0.5
+    private var scoreAsk: (id: String, at: Double, timer: VoiceTimer)?
+    private var askSeq = 0
+    private var holding = false
+    /// This turn's Smart Turn facts (scored, score, scoreMs, held, holdEnded, unscored); reset with each new turn.
+    private var turnSmart: [String: Any] = [:]
     var bargeEnabled = true
 
     // ── v6.8.5.2 Gate D: conversational interruption (local LocAI Voice only) ────────────────────────────
@@ -772,6 +790,8 @@ final class VoiceTurnEngine {
         carriedPrefix = []
         turnContinues = false; turnVoicedBuffers = 0; closeFallback = nil; closeWaitSince = nil
         turnAsrSum = 0; turnAsrN = 0; turnAsrPeak = 0; turnFinalAudioEnd = nil
+        if let a = scoreAsk { a.timer.cancel(); scoreAsk = nil }   // Gate C1: an ask or a hold never outlives its turn
+        holding = false; turnSmart = [:]
     }
 
     /// One recognizer result. `audioStart`/`audioEnd` are the result's audio range in seconds when the recognizer reports it.
@@ -833,6 +853,9 @@ final class VoiceTurnEngine {
     /// The close timer: recognizer inactivity. Each result re-arms it.
     private func armCloseTimer(_ delayMs: Int, on: String) {
         turnTimer?.cancel()
+        // Gate C1: new speech ends a hold, and makes an ask in flight moot (he is still talking).
+        if let a = scoreAsk { a.timer.cancel(); scoreAsk = nil; note("smartAskDropped", ["turnId": turnId, "why": "speech"]) }
+        if holding { holding = false; turnSmart["holdEnded"] = "speech"; bump("smartTurn.holdEndedBySpeech"); note("smartHoldEnded", ["turnId": turnId, "by": "speech"]) }
         closeWaitSince = nil
         note("timerArmed", ["turnId": turnId, "ms": delayMs, "on": on])
         turnTimer = schedule(delayMs) { [weak self] in self?.closeWhenQuiet() }
@@ -861,7 +884,78 @@ final class VoiceTurnEngine {
         }
         if let since = closeWaitSince { note("closeWaited", ["turnId": turnId, "ms": Int(t - since)]) }
         closeWaitSince = nil
+        if askSmartTurn() { return }
         closeTurn()
+    }
+
+    /// Gate C1: ask Smart Turn before this close. True when an ask was sent (the close now waits for its answer, at most
+    /// smartTurnWaitMs); false when the turn should close now (off, unavailable, a turn heard over her reply, no audio).
+    private func askSmartTurn() -> Bool {
+        switch smartTurn {
+        case .off: return false
+        case .unavailable(let why): turnSmart["unscored"] = "unavailable:\(why)"; bump("smartTurn.unscored.unavailable"); return false
+        case .on: break
+        }
+        if cumulative().trimmingCharacters(in: .whitespaces).isEmpty { return false }
+        if turnDuringPlayback && !turnBargeConfirmed { turnSmart["unscored"] = "playback-turn"; return false }   // never held: closeTurn decides it
+        guard let pcm = smartAudio(), !pcm.isEmpty else { turnSmart["unscored"] = "no-audio"; bump("smartTurn.unscored.noAudio"); return false }
+        askSeq += 1
+        let id = "\(turnId)-s\(askSeq)", t = now()
+        var bytes = Data(capacity: pcm.count * 2)
+        for v in pcm { var le = v.littleEndian; withUnsafeBytes(of: &le) { bytes.append(contentsOf: $0) } }
+        let timer = schedule(VoiceTurnEngine.smartTurnWaitMs) { [weak self] in self?.smartTurnTimedOut(id) }
+        scoreAsk = (id, t, timer)
+        bump("smartTurn.asked")
+        note("smartAsk", ["turnId": turnId, "askId": id, "samples": pcm.count])
+        emit("turnScoreAsk", ["turnId": turnId, "askId": id, "rate": 16000, "pcm": bytes.base64EncodedString()])
+        return true
+    }
+    private func smartTurnTimedOut(_ id: String) {
+        guard let a = scoreAsk, a.id == id else { return }
+        scoreAsk = nil
+        turnSmart["unscored"] = "timeout"; bump("smartTurn.unscored.timeout")
+        note("smartAnswer", ["turnId": turnId, "askId": id, "outcome": "timeout"])
+        closeTurn()
+    }
+    /// The launcher's answer (`turnScore` op): P(complete), or why it could not score. An answer for an ask that is no
+    /// longer waiting (it timed out, or he spoke again) changes nothing.
+    func smartTurnAnswered(askId: String, complete: Double?, error: String?) {
+        guard let a = scoreAsk, a.id == askId else { bump("smartTurn.lateAnswers"); return }
+        a.timer.cancel(); scoreAsk = nil
+        let ms = Int(now() - a.at)
+        guard let p = complete, p.isFinite, error == nil else {
+            let why = String((error ?? "no-score").prefix(40))
+            turnSmart["unscored"] = "error:\(why)"; bump("smartTurn.unscored.error")
+            note("smartAnswer", ["turnId": turnId, "askId": askId, "outcome": "error", "ms": ms])
+            closeTurn(); return
+        }
+        turnSmart["scored"] = true; turnSmart["score"] = (p * 100).rounded() / 100; turnSmart["scoreMs"] = ms
+        turnSmart.removeValue(forKey: "unscored")
+        bump("smartTurn.scored")
+        let finished = p >= VoiceTurnEngine.smartTurnComplete
+        note("smartAnswer", ["turnId": turnId, "askId": askId, "outcome": finished ? "finished" : "not-finished", "ms": ms, "score": turnSmart["score"]!])
+        if finished { closeTurn(); return }
+        // Not finished: hold the close until new speech (armCloseTimer) or the bound.
+        holding = true; turnSmart["held"] = true; bump("smartTurn.held")
+        turnTimer?.cancel()
+        turnTimer = schedule(VoiceTurnEngine.smartTurnHoldMs) { [weak self] in self?.smartHoldBound() }
+    }
+    private func smartHoldBound() {
+        guard holding else { return }
+        holding = false; turnSmart["holdEnded"] = "bound"; bump("smartTurn.holdEndedByBound")
+        note("smartHoldEnded", ["turnId": turnId, "by": "bound"])
+        closeTurn()
+    }
+    /// What this close records about Smart Turn (the close note and the final event). Pure over the turn's facts.
+    private func smartFacts() -> [String: Any] {
+        if smartTurn == .off && turnSmart.isEmpty { return ["smartTurn": "off"] }
+        var r = turnSmart
+        let scored = (turnSmart["scored"] as? Bool) == true
+        r["smartTurn"] = scored ? "scored" : "unscored"
+        if !scored && r["unscored"] == nil { r["unscored"] = "not-asked" }   // closed another way (stop, a flush) before any ask
+        if r["held"] == nil { r["held"] = false }
+        if (r["held"] as? Bool) == true && r["holdEnded"] == nil { r["holdEnded"] = "closed" }
+        return r
     }
 
     /// A result that re-reports the audio of the last closed turn: identical words are absorbed (and settle a turn that
@@ -994,12 +1088,15 @@ final class VoiceTurnEngine {
         var fields: [String: Any] = ["turnId": turnId, "text": text, "provisional": provisional, "revision": turnRevision,
                                      "timing": timingFacts(closedOn: provisional ? "provisional" : "final")]
         if let s = turnAudioStart, let e = turnAudioEnd { fields["audioMs"] = [Int(s * 1000), Int(e * 1000)] }
+        let smart = smartFacts()
+        fields["smartTurn"] = smart   // Gate C1: scored or not, the score, held or not, how the hold ended
         let voicedAtClose = inputVoiced(at: now())
         if voicedAtClose { fields["closedWhileVoiced"] = true }   // v6.8.8.4 B1: memory does not learn from such a turn
         emit("final", fields)
         var closeNote: [String: Any] = ["turnId": turnId, "provisional": provisional, "revision": turnRevision, "chars": text.count,
                                         "audioStartMs": msOf(turnAudioStart), "audioEndMs": msOf(turnAudioEnd), "voiced": voicedAtClose]
         if let f = closeFallback { closeNote["fallback"] = f }
+        closeNote.merge(smart) { a, _ in a }
         closeNote.merge(asrLevelFields()) { a, _ in a }
         note("close", closeNote)
         onClose?(turnId, now())

@@ -130,6 +130,18 @@ export function turnMetrics(records, voiceEvents = null) {
     m.provisionalCloses = closes.filter((e) => e.provisional === true).length;
     m.closesWhileVoiced = closes.filter((e) => e.voiced === true).length;
     m.closesOnQuietFallback = closes.filter((e) => e.fallback === 'quiet-input').length;
+    // v6.8.8.6 session 3 (Gate C1): Smart Turn at each close (BargeIn.swift smartFacts): scored or not, held or not, how
+    // the hold ended, and why a close was not scored. Counts and milliseconds only.
+    m.smartTurnOffCloses = closes.filter((e) => e.smartTurn === 'off').length;
+    m.smartTurnScored = closes.filter((e) => e.smartTurn === 'scored').length;
+    m.smartTurnHeld = closes.filter((e) => e.held === true).length;
+    m.smartTurnHoldEndedBySpeech = closes.filter((e) => e.holdEnded === 'speech').length;
+    m.smartTurnHoldEndedByBound = closes.filter((e) => e.holdEnded === 'bound').length;
+    m.smartTurnUnscored = closes.filter((e) => e.smartTurn === 'unscored').length;
+    for (const [key, test] of [['Timeout', (u) => u === 'timeout'], ['Error', (u) => u.startsWith('error')], ['Unavailable', (u) => u.startsWith('unavailable')], ['PlaybackTurn', (u) => u === 'playback-turn'], ['NotAsked', (u) => u === 'not-asked'], ['NoAudio', (u) => u === 'no-audio']])
+      m[`smartTurnUnscored${key}`] = closes.filter((e) => typeof e.unscored === 'string' && test(e.unscored)).length;
+    put(m, 'smartTurnScoreMedianMs', median(closes.map((e) => e.scoreMs)));
+    m.smartTurnAsks = ev.filter((e) => e.kind === 'smartAsk').length;
     m.closeTimerFires = ev.filter((e) => e.kind === 'timerFired').length;
     m.nativeReopened = ev.filter((e) => e.kind === 'late' && e.outcome === 'reopened').length;
     m.nativeNewTurn = ev.filter((e) => e.kind === 'late' && e.outcome === 'newTurn').length;
@@ -207,5 +219,8 @@ export async function turnStep(ctx) {
   const m = turnMetrics(read.turns.filter((r) => r.at >= since), events);
   m.voiceLogRead = events != null;
   m.rereadLastRun = reread;
+  // Gate C1: the scorer's own numbers (its memory rise at load and its warm-up), as the launcher reports them.
+  const st = await launcher(ctx, '/tai/speech/smart-turn');
+  if (st.ok && st.body) { m.smartTurnEnabled = st.body.enabled === true ? 1 : 0; m.smartTurnAvailable = st.body.available === true ? 1 : 0; put(m, 'smartTurnLoadRssMb', st.body.loadRssMb); put(m, 'smartTurnWarmMs', st.body.warmMs); }
   return { ...turnVerdict(m), metrics: m };
 }

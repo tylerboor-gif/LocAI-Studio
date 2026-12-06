@@ -21,6 +21,13 @@ export function projectHandsTask(task: HandsTask | null, native: NativeExecution
 }
 /** Applied only inside local brain adapters, after cloud routing; taints later replies/history through the existing policy. */
 export async function withHandsTaskContext(text: string, context: TaiResponderContext, provider: 'apple' | 'qwen' = 'apple'): Promise<TaiResponderContext> {
+  /* v6.8.8.6 session 3 (C9; Ty's tai-mxawv8bv-ck4wap, "…what are 3 items that I should pack first?"). Cause: the web answer
+     asks the local model with the pages as its host data (browser/webLookup.ts answerFromDocs); this wrapper then read the
+     question's words, found "trip" in the joined sentence, added the Hands task to the pages and marked the reply as
+     answered from it (Hands source restriction, qwenResponder.ts "Answered from a bounded local Hands task projection").
+     A web answer is answered from the pages it read, from the host's own data items, never from the Hands task: nothing
+     is added and nothing is marked. */
+  if (context.hostData?.items.some(i => i.kind === 'web-passage')) return context;
   if (!relevant(text)) return context;
   recoverNativeExecution();
   let task: HandsTask | null = null;

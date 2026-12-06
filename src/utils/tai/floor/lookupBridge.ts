@@ -42,23 +42,28 @@ export async function appleBridgeWriter(question: string, signal: AbortSignal): 
   } finally { void nativeInvoke('senses', 'appleModel', 'close', { sessionId }, { deadlineMs: 3000, trace: false }).catch(() => undefined); }
 }
 
+/* v6.8.8.6 session 3 (C5): the line is WRITTEN from the moment the lookup starts, and SAID once the lookup has run
+   LOOKUP_BRIDGE_MS (or as soon as it is written, if later). Cause: Apple only began writing at 2 s, so the line came at
+   2 s plus its writing time (often 3–4 s), and a lookup that answered by then had no line at all. Still one line, hers
+   (first person), marked as LocAI's host text, never said once the answer's words have started. C2: never on a turn LocAI
+   Voice did not settle (he may not have finished his sentence). */
 export interface LookupBridge { /** The answer's first words are coming: no line from here on. Returns the line said, or ''. */ settle(): string }
 /** Starts the bridge for one lookup. `context.onText` gets the line (with a trailing space) when it is said. */
 export function startLookupBridge(context: TaiResponderContext, question: string, deps: { write?: typeof appleBridgeWriter; afterMs?: number; setTimer?: (fn: () => void, ms: number) => unknown; clearTimer?: (t: unknown) => void } = {}): LookupBridge {
   const spoken = !!context.spokenReply || (!!context.origin && context.origin !== 'typed');
-  let said = '', open = spoken && !!context.onText;
+  let said = '', open = spoken && !!context.onText && context.turnSettled !== false;
   const ac = new AbortController();
   const stop = () => { if (!ac.signal.aborted) ac.abort(); };
   context.signal?.addEventListener('abort', stop, { once: true });
   const set = deps.setTimer ?? ((fn, ms) => setTimeout(fn, ms)), clear = deps.clearTimer ?? (t => clearTimeout(t as ReturnType<typeof setTimeout>));
-  const timer = open ? set(() => {
-    if (!open) return;
-    void (deps.write ?? appleBridgeWriter)(question, ac.signal).then(line => {
-      if (!open || !line || ac.signal.aborted) return;
-      said = `${line} `;
-      context.onRoute?.({ host: { kind: 'status', leadChars: said.length }, lookupBridge: true } as import('../sessionProtocol').TaiTurnRoute);
-      context.onText?.(said);
-    }, () => undefined);
-  }, deps.afterMs ?? LOOKUP_BRIDGE_MS) : null;
+  let written: string | null = null, due = false;
+  const sayIfReady = () => {
+    if (!open || !due || !written || said || ac.signal.aborted) return;
+    said = `${written} `;
+    context.onRoute?.({ host: { kind: 'status', leadChars: said.length }, lookupBridge: true } as import('../sessionProtocol').TaiTurnRoute);
+    context.onText?.(said);
+  };
+  if (open) void (deps.write ?? appleBridgeWriter)(question, ac.signal).then(line => { written = line; sayIfReady(); }, () => undefined);
+  const timer = open ? set(() => { due = true; sayIfReady(); }, deps.afterMs ?? LOOKUP_BRIDGE_MS) : null;
   return { settle() { open = false; if (timer != null) clear(timer); stop(); context.signal?.removeEventListener('abort', stop); return said; } };
 }

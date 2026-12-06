@@ -353,6 +353,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     turnId?: string; lookOp?: number; settled?: Promise<void>;
     /** v6.8.6.3 Gate A (§3.2b/§3.5): playback timing from the helper's own events, and a hold (voice not ready). */
     startedAt?: number; firstAudioAt?: number; lastEndAt?: number; gaps?: number[]; played?: number; held?: string; heldSentences?: number; warming?: boolean;
+    /** v6.8.8.6 s3 (C3): a sentence of it was only a web address, shown and not spoken */ addressOnly?: boolean;
     /** v6.8.6.3 Gate S round 2 (CORR-01): a terminal event (heard, text-only, cancelled or error) was emitted for this reply. */
     terminal?: boolean;
     deliveries?: Array<{ text: string; delivered: (basis: 'spoken' | 'text-shown') => void; done: boolean }>;
@@ -553,6 +554,9 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       d.done = true; d.delivered(basis);
     }
   }
+  /** C2: the acknowledgment of a reply that has not sounded yet is withdrawn (his words came first). */
+  const quietAck = (why: string) => { const j = reply; if (j && current(j) && !j.started && !j.terminal && (j.ack?.state === 'waiting' || j.ack?.state === 'postponed')) { j.ack!.cancel(); noteVoiceDiagnostic({ at: now(), kind: 'held', voiceId, responseId: j.id, reason: `ack-withdrawn:${why}` }); } };
+  const silentCause = (j: Reply) => j.held ?? (j.addressOnly ? 'only-an-address' : !(j.texts ?? []).some(x => x.trim()) && !j.spoken?.text.trim() ? 'empty-reply' : 'no-audio');
   function finishReply(j: Reply) {
     if (!current(j) || j.terminal) return;
     j.terminal = true;
@@ -560,8 +564,11 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     { const t = j.turnId ? finals.get(j.turnId) : undefined; if (t && j.started) t.spokenEndAt = now(); }
     reportDelivery(j, j.started ? 'spoken' : 'text-shown');
     if (j.started) emit({ type: 'playback.ended', at: now(), responseId: j.id, heardText: j.heard, heardMs: j.heardMs, completed: true, basis: j.basis ?? 'synthesizer-reported-range' });
-    else emit({ type: 'response.text-only', at: now(), responseId: j.id, reason: j.held ?? 'no-audio' });
-    noteVoiceDiagnostic({ at: now(), kind: 'reply-ended', voiceId, responseId: j.id, reason: j.started ? 'heard' : `text-only:${j.held ?? 'no-audio'}`, ...(j.startedAt != null ? { ms: now() - j.startedAt } : {}) });
+    /* v6.8.8.6 session 3 (C3): a reply that made no sound says why, on its turn's route (the reducer). The causes: the
+       voice layer held it (j.held: her voice failed or was not ready, or the reply was silenced); it was only a web address
+       (shown, never spoken: D5); the model's text was empty; otherwise no audio came for it. */
+    else emit({ type: 'response.text-only', at: now(), responseId: j.id, reason: silentCause(j) });
+    noteVoiceDiagnostic({ at: now(), kind: 'reply-ended', voiceId, responseId: j.id, reason: j.started ? 'heard' : `text-only:${silentCause(j)}`, ...(j.startedAt != null ? { ms: now() - j.startedAt } : {}) });
   }
   /** v6.8.5.2 Gate D — tell LocAI Voice the owner's interruption policy and record what it confirmed. A build without the
    *  verb (or the legacy helper, which answers without forwarding) is `unavailable`: it behaves as Immediate cutoff. */
@@ -641,6 +648,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     // say (an address on its own) is reached, not spoken.
     const spoken = speakable(text);
     if (!spoken.text.trim()) {
+      if (text.trim()) j.addressOnly = true;
       if (ctx === j.context) { j.heard += text; emit({ type: 'playback.progress', at: now(), responseId: j.id, heardText: j.heard, heardMs: j.heardMs, basis: j.basis ?? 'synthesizer-reported-range' }); }
       if (final) await command({ cmd: 'replyEnd', replyId: j.id }).catch(() => undefined);
       return;
@@ -807,7 +815,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       // without sound was said: it counts as heard in full.
       { const t = finals.get(turnId);
         if (t && t.audibleAt == null && reply !== j) {
-          const said = (j.texts ?? []).some(x => x.trim()) || !!j.spoken?.text.trim();
+          const said = (j.texts ?? []).some(x => x.trim()) || !!j.spoken?.text.trim() || !!j.addressOnly;   // C3: an address shown counts as said
           if (said) t.audibleAt = now() - CONTINUATION_MS; else t.quietSince = now();
         } }
       // Checkpoint A (C7): how the acknowledgment plan ended, on the record of the reply that is still this turn's.
@@ -876,8 +884,16 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
         }
         activeUtterance = j.id;
         j.spoken = speakable(text);
-        // A reply that is nothing but an address: a short spoken pointer instead (all of it heard = the reply as written).
-        if (!j.spoken.text.trim()) { const note = 'The link is on screen.'; j.spoken = { text: note, original: text, map: [...Array<number>(note.length).fill(0), text.length], changed: true }; }
+        /* v6.8.8.6 session 3 (C3): a reply that is nothing but an address is shown, not spoken, and its route records why
+           (only-an-address). Before, she said "The link is on screen.", a line of LocAI's that was not always true (Ty). */
+        if (!j.spoken.text.trim()) {
+          j.addressOnly = !!text.trim();
+          if (ctx === j.context) { j.heard = text; emit({ type: 'playback.progress', at: now(), responseId: j.id, heardText: j.heard, heardMs: 0, basis: j.basis ?? 'synthesizer-reported-range' }); }
+          activeUtterance = null;
+          await command({ cmd: 'replyEnd', replyId: j.id }).catch(() => undefined);
+          finishReply(j);
+          return;
+        }
         await answerSoundDue(j); if (!current(j)) return;   // v6.8.7.4 D1.2
         markTurn(j.turnId, 'voiceRequest');
         await command({ cmd: 'speak', utteranceId: j.id, text: j.spoken.text, replyId: j.id, final: true, ...voiceFields(false) });
@@ -1363,7 +1379,10 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
         emit({ type: 'mic.stopped', at, reason: e.reason === 'device-lost' ? 'device-lost' : e.reason === 'timeout' ? 'timeout' : e.reason === 'error' ? 'error' : 'stop' }); break;
       // Provisional recognition is not confirmed barge-in. Partial events still
       // present the transcript; only the helper's energy/echo-qualified signal cancels.
-      case 'speechStarted': noteOwnerActivity(); void responder.prewarm?.().catch(() => undefined); break;   // v6.8.6.6 Gate 1e: background work yields while Ty speaks // v6.8.5: warm Apple's model while the owner is still speaking
+      /* v6.8.8.6 session 3 (C2): Ty speaking again before her reply made any sound: its acknowledgment is not said (it
+         would sound during his words; the C2 map's path 8: `acksOnReopenedTurns`). The reply itself is left to the one rule
+         (a join, or a new turn), which decides once his words close. */
+      case 'speechStarted': noteOwnerActivity(); quietAck('speech'); void responder.prewarm?.().catch(() => undefined); break;   // v6.8.6.6 Gate 1e: background work yields while Ty speaks // v6.8.5: warm Apple's model while the owner is still speaking
       case 'bargeIn':
         // A5: LocAI Voice confirmed speech over her as Ty interrupting: the words it was holding are his.
         for (const held of heldText.keys()) if (!finals.has(held)) { heldConfirmed.add(held); if (heldConfirmed.size > 50) heldConfirmed.delete(heldConfirmed.values().next().value!); }
@@ -1402,7 +1421,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       }
       // Gate A item 7 (B): LocAI Voice reopened a turn it had closed on provisional words (the recognizer re-reported its
       // audio with more words); it settles it again itself, so the browser's bound starts again.
-      case 'turnReopened': { const id = String(e.turnId), t = finals.get(id); if (t) t.reopenedAt = at; if (t?.cap && !t.responded) { if (t.settle) t.settle.reopens++; armHelperGuard(id, t); } break; }   // F10: counted; A3: when his continuation began
+      case 'turnReopened': { const id = String(e.turnId), t = finals.get(id); if (t) t.reopenedAt = at; if (reply?.turnId === id) quietAck('reopened'); if (t?.cap && !t.responded) { if (t.settle) t.settle.reopens++; armHelperGuard(id, t); } break; }   // F10: counted; A3: when his continuation began
       // v6.8.7.4 D1.4: LocAI Voice dropped a turn heard over TAI that was never an interruption: nothing begun on it is kept.
       // v6.8.8.4 A6: LocAI Voice judged the turn's audio hers (fromHer): nothing of it was shown or begun as his.
       case 'echoSuppressed': if (e.reason === 'her-sound' || e.reason === 'her-words' || e.reason === 'her-audio-again') {

@@ -363,4 +363,25 @@ await provesAsync({ ...C, id: 'v6886.s3n.the_page_asks_for_clicks_when_it_starts
   assert.equal(asked.length, after, 'stopped: no listener is left asking');
 });
 
+await provesAsync({ ...C, id: 'v6886.s3n.a_clicks_body_with_no_clicks_neither_throws_nor_opens_today', sourceRef: 'standing/live.startStanding pollClicks (r?.clicks?.length, catch)' }, async () => {
+  const unhandled: unknown[] = []; const onUnhandled = (e: unknown) => { unhandled.push(e); }; process.on('unhandledRejection', onUnhandled);
+  const bodies: unknown[] = [{ state: 'stopped' }, null, {}, { clicks: null }]; let next = 0;
+  setStandingTransportForTests((async (url: string) => {
+    const path = String(url).replace('/launcher/tai/standing/', '');
+    const ok = (b: unknown) => ({ ok: true, status: 200, json: async () => b }) as Response;
+    if (path.startsWith('notify/clicks')) return ok(bodies[Math.min(next++, bodies.length - 1)]);
+    if (path === 'prefs') return ok({ seeApps: true, speakUp: 'important', quietHours: null });
+    return ok({});
+  }) as typeof fetch);
+  let opened = 0; const settle = () => new Promise(r => setTimeout(r, 20));
+  const stop = startStanding({ ...host, openToday: () => { opened++; } }, { startDelayMs: 600_000 });
+  try {
+    await settle();
+    for (let i = 0; i < 3; i++) { (globalThis as unknown as EventTarget).dispatchEvent(new Event('focus')); await settle(); }
+    assert.ok(next >= 4, 'each shape of body was polled');
+    assert.equal(opened, 0, 'a body with no clicks opens nothing');
+    assert.deepEqual(unhandled, [], 'and rejects nothing');
+  } finally { stop(); setStandingTransportForTests(null); process.off('unhandledRejection', onUnhandled); }
+});
+
 finishEvidenceSuite('v6.8.8.6 session 3 Gate N — timing carries: reconcile, Activity rows, capability list, calendar read-back');

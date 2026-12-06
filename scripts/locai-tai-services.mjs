@@ -55,6 +55,7 @@ import { createCalibrationStore, calibrationDirFor } from './tai-store/calibrati
 import { createAppearanceStore, appearanceDirFor } from './tai-store/appearance.mjs';
 import { createGalleryPinStore, galleryPinFileFor } from './tai-store/gallery-pin.mjs';
 import { createSpeechFallbackLog } from './locai-speech-fallbacks.mjs';
+import { createSmartTurn } from './smart-turn.mjs';
 import { VOICE_TUNING_DEFAULTS, VOICE_TUNING_PARAMETERS, sameVoiceTuning, validateVoiceTuning, voiceTuningHash } from './tai-native/voice-tuning.mjs';
 /** v6.8.8.4 B1: why the voice layer was unsure of a turn of Ty's (memory/observer.ts); such a turn is never noticed. */
 const UNSURE_TURNS = new Set(['held-during-playback', 'suppressed-words', 'overlapping-audio', 'closed-while-voiced']);
@@ -403,7 +404,21 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   /* v6.8.5 M1 — the same speech verbs served by LocAI Voice.app through the broker. Events arrive as broker
      `event` frames and are delivered to the one subscriber exactly as the helper's stdout lines were. */
   let brokerError = '', brokerStarting = null;
-  native.supervisor.onEvent((e) => { if (e.app === 'voice' && e.module === 'voice') deliver(e.event); });
+  /* v6.8.8.6 session 3 (Gate C1): Smart Turn in the close. LocAI Voice asks before it closes a turn (`turnScoreAsk`, the
+     last 8 s it heard); the launcher scores it and answers with the `turnScore` op. The ask is never delivered to the page
+     and its audio is dropped after scoring. LocAI Voice closes as before when no answer comes within its wait. */
+  const smartTurn = createSmartTurn({ root: selfRoot, log });
+  const answerScore = (ev) => {
+    const askId = typeof ev?.askId === 'string' ? ev.askId.slice(0, 80) : '';
+    if (!askId) return;
+    void smartTurn.scoreAsk(ev).then((r) => native.supervisor.invoke('voice', 'voice', 'turnScore', { askId, ...r }, { deadlineMs: 1000, launch: false, record: false })).catch(() => undefined);
+  };
+  const pushSmartTurn = async () => { if (voiceReady()) await native.supervisor.invoke('voice', 'voice', 'smartTurn', smartTurn.forVoice(), { deadlineMs: 2000, launch: false, record: false }).catch(() => null); };
+  native.supervisor.onEvent((e) => {
+    if (e.app !== 'voice' || e.module !== 'voice') return;
+    if (e.event?.type === 'turnScoreAsk') { answerScore(e.event); return; }
+    deliver(e.event);
+  });
   let voiceWasReady = false;
   native.supervisor.onState((s) => {
     if (s.app !== 'voice') return;
@@ -938,6 +953,9 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       // v6.8.8.4 A4: the Smart Turn trial (off by default) is on only while Ty's switch file exists (npm run turn:trial -- on).
       if (verb === 'start' && !ambientStart) { const dir = join(selfRoot, '.locai', 'tai', 'turn-trial'); await native.supervisor.invoke('voice', 'voice', 'turnTrial', existsSync(join(dir, 'enabled')) ? { enabled: true, dir } : { enabled: false }, { deadlineMs: 2000, launch: false, record: false }).catch(() => null); }   // LocAI Voice resets its barge-in counters at each capture
       if (verb === 'start' && !ambientStart) await pushTuning();   // TAI Tuning: the owner's active values, also after LocAI Voice restarted
+      // Gate C1: Ty's Smart Turn switch, at each capture start. The model loads in the background the first time (the start
+      // never waits on it); LocAI Voice is told again once it is ready, and closes as before until then.
+      if (verb === 'start' && !ambientStart) { await pushSmartTurn(); if (smartTurn.state().enabled && !smartTurn.state().available) void smartTurn.ensure().then(pushSmartTurn, () => undefined); }
       if (ambientStart) {
         const a = native.consent.authorize('voice', 'start', fields, null);
         if (!a.ok) return { code: 403, body: { error: a.error, code: a.code } };
@@ -1176,7 +1194,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     }
     if (url.pathname.startsWith('/tai/telemetry/')) { try { return await telemetryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `Telemetry store unavailable: ${e.message}`, code: e.code ?? 'telemetry-unavailable' }); return true; } }
     const isGet = url.pathname === '/tai/speech/status' || url.pathname === '/tai/speech/events' || url.pathname === '/tai/speech/voices' || url.pathname === '/tai/speech/retained-stats' || url.pathname === '/tai/speech/voice-log' || url.pathname === '/tai/xai/broker-status'
-      || url.pathname === '/tai/speech/levels' || (url.pathname === '/tai/speech/tuning' && req.method === 'GET') || (url.pathname === '/tai/preferences/appearance' && req.method === 'GET') || (url.pathname === '/tai/preferences/gallery-pin' && req.method === 'GET');
+      || url.pathname === '/tai/speech/levels' || (url.pathname === '/tai/speech/tuning' && req.method === 'GET') || (url.pathname === '/tai/speech/smart-turn' && req.method === 'GET') || (url.pathname === '/tai/preferences/appearance' && req.method === 'GET') || (url.pathname === '/tai/preferences/gallery-pin' && req.method === 'GET');
     const g = guardRequest(req, { mutating: !isGet });
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
     if (url.pathname === '/tai/speech/status') { json(200, status()); return true; }
@@ -1188,6 +1206,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       return true;
     }
     if (url.pathname === '/tai/speech/tuning' && req.method === 'GET') { json(200, voicePath === 'broker' ? await readTuning() : { path: 'legacy', voiceRunning: false, parameters: VOICE_TUNING_PARAMETERS, defaults: { ...VOICE_TUNING_DEFAULTS }, note: 'TIA Tuning needs LocAI Voice; the legacy helper keeps its fixed values.' }); return true; }
+    if (url.pathname === '/tai/speech/smart-turn' && req.method === 'GET') { json(200, smartTurn.state()); return true; }
     if (url.pathname === '/tai/xai/broker-status') { json(200, brokerStatus(url.searchParams.get('browserKey') === '1')); return true; }
     if (url.pathname === '/tai/preferences/appearance' && req.method === 'GET') { json(200, appearanceStore().load()); return true; }
     if (url.pathname === '/tai/preferences/gallery-pin' && req.method === 'GET') { json(200, galleryPinStore().load()); return true; }
@@ -1216,6 +1235,13 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (error) { json(400, { error: 'Bad or oversized request.' }); return true; }
     if (url.pathname === '/tai/speech/command') { const r = await command(body); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/speech/tuning') { const r = await changeTuning(body); json(r.code, r.body); return true; }
+    // Gate C1: Ty's Smart Turn switch. Applies at once (LocAI Voice is told now; the model loads in the background).
+    if (url.pathname === '/tai/speech/smart-turn') {
+      if (typeof body?.enabled !== 'boolean') { json(422, { error: 'enabled must be true or false.' }); return true; }
+      smartTurn.setEnabled(body.enabled); await pushSmartTurn();
+      if (body.enabled) void smartTurn.ensure().then(pushSmartTurn, () => undefined);
+      json(200, smartTurn.state()); return true;
+    }
     if (url.pathname === '/tai/preferences/appearance') { const r = changeAppearance(body); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/preferences/gallery-pin') { const r = changeGalleryPin(body); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/xai/client-secret') { const r = await mintSecret(body); json(r.code, r.body); return true; }

@@ -35,6 +35,7 @@ import type { FreshLookupOutcome, TaiResponder, TaiResponderContext } from '../r
 import { noteRecall } from '../memory/usage';
 import { workingStateOf } from '../workingMode';
 import type { TaiTurnV1 } from '../sessionProtocol';
+import { unheardRest } from '../resumeReply';
 import { BRAIN_MANIFESTS } from './manifests';
 import { AppleGuardrailRefusal, AppleOverWindow, AppleUnavailable, APPLE_SUMMARY_MAX_CHARS, deliveredText, type AppleBrain, type AppleReplyRef } from './appleBrain';
 import { boundedExchange, type DecisionExchange } from '../router/intents';
@@ -700,6 +701,25 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         const line = await (opts.save ?? saveThis)(text, context, { write: (prompt, signal) => writeWithDeepSeat(prompt, context, signal) });
         brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'none' });
         return settle('none', line);
+      }
+      /* v6.8.8.6 session 3 (C4): "continue where you stopped", read by the typed decision (request resume; no phrase list).
+         She says the unheard rest of her last interrupted reply as she wrote it (generatedText after heardText, from the
+         sentence he was cut off in), with that reply's sources and intent on the route, so its pills show and a follow-up
+         about those pages is still a web follow-up. Nothing unheard (no interrupted reply, or he heard it all): answered as
+         any turn, and the route says so. Not on a turn LocAI Voice did not settle. */
+      if (decision.request === 'resume' && decision.tier === 'apple-model' && !unsettled) {
+        const rest = unheardRest(context.history);
+        if (rest) {
+          spec?.drop(); dropHead(true);
+          const was = rest.route;
+          context.onRoute?.({ answeredBy: 'none', tier: 'rules', request: 'resume', resumed: { responseId: rest.responseId, fromChar: rest.fromChar },
+            ...(was?.intent ? { intent: was.intent } : {}), ...(was?.webLookup ? { webLookup: was.webLookup } : {}),
+            reason: `The routing decision read "go on from where you stopped": the rest of her interrupted reply that Ty did not hear (${rest.text.length} characters), as she wrote it.` } as import('../sessionProtocol').TaiTurnRoute);
+          context.onText?.(rest.text);
+          brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'none' });
+          return settle('none', rest.text);
+        }
+        context.onRoute?.({ resumeNothing: true } as unknown as import('../sessionProtocol').TaiTurnRoute);
       }
       // v6.8.8.2 (B7, B9): "think harder" and Qwen by name reach the deep seat as the decision read them.
       if ((decision.request === 'deeper' || decision.request === 'qwen') && !unsettled) context = { ...context, routeRequest: decision.request };

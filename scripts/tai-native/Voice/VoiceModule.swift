@@ -488,10 +488,14 @@ final class Listener: @unchecked Sendable {
     var soundGate: SoundGate?
     /// v6.8.8.4 A4: the Smart Turn trial's recorder while the trial is on (TurnTrial.swift); nil otherwise (the default).
     var turnTrial: TurnTrialRecorder?
+    /// v6.8.8.6 session 3 (Gate C1): the last 8 s for Smart Turn in the close, in memory only (never written; the
+    /// recorder's writeClip is not called on it). Present only while Ty's switch is on and the launcher can score.
+    var smartRing: TurnTrialRecorder?
     lazy var turns: VoiceTurnEngine = {
         let t = VoiceTurnEngine(now: nowMs, schedule: { ms, body in MainQueueTimer(ms, body) }, emit: { type, fields in emit(type, fields) })
         t.audioClock = { micAudioClockMs?().map { Double($0) / 1000 } }   // v6.8.8.4 A6: her sound on the recognizer's clock
         t.onClose = { [weak self] id, at in self?.turnTrial?.writeClip(turnId: id, at: at) }
+        t.smartAudio = { [weak self] in self?.smartRing?.snapshot() }
         t.trace = { [weak self] reason, playback, recognized, count, echo, age, emitted in
             self?.traceInterruption(reason, playback: playback, recognized: recognized, count: count, echo: echo, energyAge: age, emitted: emitted)
         }
@@ -968,6 +972,10 @@ final class Listener: @unchecked Sendable {
             let n = Int(out.frameLength)
             if let p = out.int16ChannelData?[0] { trial.append(int16: p, count: n) } else if let p = out.floatChannelData?[0] { trial.append(float: p, count: n) }
         }
+        if let ring = smartRing, Int(out.format.sampleRate) == ring.rate, out.format.channelCount == 1 {   // Gate C1: the same input
+            let n = Int(out.frameLength)
+            if let p = out.int16ChannelData?[0] { ring.append(int16: p, count: n) } else if let p = out.floatChannelData?[0] { ring.append(float: p, count: n) }
+        }
         let heard = combinedLevel(outLevels)
         let channels = device.map { $0.rms }, dc = device.map { $0.dc }
         let outFrames = Double(out.frameLength), outRate = out.format.sampleRate
@@ -1110,7 +1118,7 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
 
     func manifest() -> [String: Any] {
         ["id": id, "version": version, "protocol": PROTOCOL,
-         "operations": ["hello", "voices", "inputs", "start", "stop", "speak", "playAudio", "replyEnd", "turnBoundary", "interrupt", "bargeIn", "bargeInStats", "voiceLog", "turnTrial", "ambientStats", "interruptionDiagnostics", "tuning", "levels", "interruptionPolicy", "scribeStart", "scribeStop", "scribeCancel", "scribeStatus"],
+         "operations": ["hello", "voices", "inputs", "start", "stop", "speak", "playAudio", "replyEnd", "turnBoundary", "interrupt", "bargeIn", "bargeInStats", "voiceLog", "turnTrial", "smartTurn", "turnScore", "ambientStats", "interruptionDiagnostics", "tuning", "levels", "interruptionPolicy", "scribeStart", "scribeStop", "scribeCancel", "scribeStatus"],
          "readiness": SpeechTranscriber.isAvailable ? "ready" : "unavailable",
          "readinessReason": SpeechTranscriber.isAvailable ? "" : "SpeechTranscriber is not available on this Mac",
          "permission": ["microphone": microphoneState()], "osGating": ["minimum": "26.0"]]
@@ -1215,6 +1223,20 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
                 listener.turnTrial = TurnTrialRecorder(dir: URL(fileURLWithPath: d))
             } else { listener.turnTrial = nil }
             call.finish(["enabled": listener.turnTrial != nil]); return
+        // v6.8.8.6 session 3 (Gate C1): Ty's Smart Turn switch, and whether the launcher can score. Off: no ring, no ask.
+        case "smartTurn":
+            let on = (cmd["enabled"] as? Bool) == true, able = (cmd["available"] as? Bool) == true
+            let why = String(((cmd["reason"] as? String) ?? "not-loaded").filter { $0.isLetter || $0.isNumber || $0 == "-" }.prefix(40))
+            listener.turns.smartTurn = !on ? .off : able ? .on : .unavailable(why)
+            if on && able { if listener.smartRing == nil { listener.smartRing = TurnTrialRecorder(dir: URL(fileURLWithPath: "/dev/null")) } } else { listener.smartRing = nil }
+            call.finish(["enabled": on, "available": on && able, "waitMs": VoiceTurnEngine.smartTurnWaitMs, "holdMs": VoiceTurnEngine.smartTurnHoldMs]); return
+        // Gate C1: the launcher's answer to one `turnScoreAsk`: P(complete), or why it could not score.
+        case "turnScore":
+            guard let ask = cmd["askId"] as? String, ask.count <= 80 else { call.fail("invalid", "turnScore needs askId", .invalid); return }
+            let p = (cmd["complete"] as? Double) ?? (cmd["complete"] as? Int).map(Double.init)
+            let err = (cmd["error"] as? String).map { String($0.prefix(40)) }
+            listener.turns.smartTurnAnswered(askId: ask, complete: p.flatMap { (0.0...1.0).contains($0) ? $0 : nil }, error: p == nil ? (err ?? "no-score") : err)
+            call.finish(["accepted": true]); return
         case "voiceLog":
             call.finish(listener.turns.eventLogSnapshot(afterSeq: (cmd["afterSeq"] as? Int) ?? 0)); return
         case "bargeInStats":

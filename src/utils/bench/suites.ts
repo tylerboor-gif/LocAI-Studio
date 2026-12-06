@@ -469,6 +469,9 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6886-s3-today.tsx', // v6.8.8.6 s3 Gate T mounted: the new Today (header, four readouts, brief tiles, Needs you, TIA is working on, Your day, Closed this week, every old action reachable)
   /* v6.8.8.6 session 3 Gate N (timing carries: stale native notifications reconciled, Activity rows, reminders in the capability list, calendar read-back) */
   'tests/live-session/v6886-s3-gate-n-notify.ts', // v6.8.8.6 s3 Gate N: dueClock reconcile (after a reload a deleted event's backup is cancelled; speak-up ids never touched), onNative events, notification Activity rows (ids pass the store, one row per notification, never a consent), recordNativeEvent, capabilityList reminders, calendar read-back (not-found / not-yet / verified)
+  /* v6.8.8.6 session 3 Gate C (conversation and voice) */
+  'tests/live-session/v6886-s3-gate-c-conversation.ts', // v6.8.8.6 s3 Gate C: resume (resumeReply, the request enum, the hybrid brain), route.silent, the lookup line's timing, deep-seat availability and early Qwen, a web read is not Hands, webAnswerBefore, the adapter's withdrawn acknowledgment and silent endings
+  'tests/mounted-ui/v6886-s3-gate-c-cards.tsx', // v6.8.8.6 s3 Gate C mounted: the Smart Turn switch (toggle beside its label, posts the state, says what is true) and the Brains card's "Deep turns now" line
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

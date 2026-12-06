@@ -321,6 +321,9 @@ export interface TaiTurnRoute {
   /** v6.8.8.2 Gate C (C2): text LocAI presented itself on this reply (a reminder, a brief, a status): the whole reply, or
    *  its first `leadChars` characters. Kept with the transcript; no history path gives it to a model (hostText.ts). */
   host?: { kind: 'reminder' | 'brief' | 'status' | 'locai'; whole?: boolean; leadChars?: number; /** v6.8.8.6 B5: where LocAI's text starts (after her own bridge); 0 or absent: at the start */ leadAt?: number };
+  /** v6.8.8.6 session 3 (C3): the reply made no sound, and why (the adapter's cause: only-an-address, empty-reply, no-audio,
+   *  or what the voice layer said when it held it). Absent: it sounded, or it was stopped (its delivery says how). */
+  silent?: string;
   /** v6.8.8.2 F5: Apple wrote one line while the lookup ran (said before the answer; LocAI's own text by the host mark). */
   lookupBridge?: true;
   /** v6.8.6.4 close (R64-04): the host quoted mail in this reply. The reducer marks the turn `mailDerived` (Gate 4c: restricted to this Mac). */
@@ -364,7 +367,9 @@ export interface TaiTurnRoute {
   /** v6.8.8 Gate A2 (A2-3): the decision's about_ty field as it came. */
   aboutTy?: boolean;
   /** v6.8.8.2 (router v5): the decision's request field as it came (none, hold, deeper, qwen, waiting). */
-  request?: 'none' | 'hold' | 'deeper' | 'qwen' | 'waiting' | 'save';
+  request?: 'none' | 'hold' | 'deeper' | 'qwen' | 'waiting' | 'save' | 'resume';
+  /** v6.8.8.6 session 3 (C4): this reply is the unheard rest of an interrupted one (resumeReply.ts): which, and from where. */
+  resumed?: { responseId: string; fromChar: number };
   /** v6.8.8.2 R5: a guard set the request aside: a hold read on a turn that answers her own question or offer. */
   requestGuard?: 'answers-her-question';
   /** v6.8.8.4 A3: these words resumed a turn the decision had read as a hold. */
@@ -806,7 +811,8 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
       return { ...s, activeResponseId: active ? null : s.activeResponseId,
         playbackResponseId: s.playbackResponseId === e.responseId ? null : s.playbackResponseId,
         state: (active || s.activeResponseId === null) && (s.state === 'responding' || s.state === 'speaking' || s.state === 'deciding') ? 'listening' : s.state,
-        turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: 'text-only', heardText: t.generatedText, heardMs: 0, heardBasis: 'text-shown', textOnlyReason: e.reason.slice(0, 80), updatedAt: e.at })) };
+        // v6.8.8.6 session 3 (C3): the turn's route records why nothing was heard.
+        turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: 'text-only', heardText: t.generatedText, heardMs: 0, heardBasis: 'text-shown', textOnlyReason: e.reason.slice(0, 80), ...(t.route ? { route: { ...t.route, silent: e.reason.slice(0, 80) } } : {}), updatedAt: e.at })) };
     }
     case 'playback.started': {
       const a = assistant(s, e.responseId);

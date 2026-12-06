@@ -208,16 +208,18 @@ await provesAsync({ ...C, id: 'v6882.f5.the_line_is_said_on_a_spoken_turn_only_a
       setTimer: fn => { timers.push(fn); return timers.length; }, clearTimer: t => cleared.push(t) });
     return { b, said, routes, timers, cleared, written };
   };
-  // A spoken turn: when the timer fires the line is said, with the host mark.
+  // A spoken turn (v6.8.8.6 s3 C5): the line is WRITTEN at once; it is said when the timer has fired and the text is written.
   const s = rig({ origin: 'active-speech' });
-  assert.equal(s.timers.length, 1); s.timers[0]!(); await wait(5);
+  assert.equal(s.timers.length, 1); assert.deepEqual(s.written, ['When do the Broncos play?'], 'the writer started with the lookup, not at the timer'); await wait(5);
+  assert.deepEqual(s.said, [], 'written but not due: not said yet');
+  s.timers[0]!(); await wait(5);
   assert.deepEqual(s.said, ['Checking the Broncos schedule. ']);
   assert.ok(s.routes.some(r => r.host?.kind === 'status' && r.host.leadChars === s.said[0]!.length), 'her own words, host-marked');
   assert.equal(s.b.settle(), 'Checking the Broncos schedule. ', 'settle reports what was said');
   // The answer's first words came before the timer: nothing is said.
   const q = rig({ origin: 'active-speech' });
   assert.equal(q.b.settle(), ''); assert.equal(q.cleared.length, 1, 'the timer was cleared');
-  q.timers[0]?.(); await wait(5); assert.deepEqual(q.said, []); assert.deepEqual(q.written, []);
+  q.timers[0]?.(); await wait(5); assert.deepEqual(q.said, []);
   // The line is written but the answer comes first: dropped.
   const late = rig({ origin: 'active-speech' }); late.timers[0]!(); late.b.settle(); await wait(5); assert.deepEqual(late.said, []);
   // A typed turn gets nothing.

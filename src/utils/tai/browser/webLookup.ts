@@ -311,7 +311,13 @@ const QUESTION = /\?\s*$|^(?:what|who|when|where|why|how|which|is|are|does|did|w
 /** Right after a web answer: TAI's previous reply in this conversation came from the pages, and they are still held. */
 export function webAnswerBefore(context: Pick<Turn, 'history' | 'sessionId'>): boolean {
   if (!recentDocs(context.sessionId)) return false;
-  const lastReply = [...(context.history ?? [])].reverse().find(t => t.role === 'assistant') as { route?: { intent?: string } } | undefined;
+  /* v6.8.8.6 session 3 (C4). Cause: when this turn is answered its own reply already stands in the history (response.started)
+     with no text and no route yet, so the newest assistant turn was always that empty reply and a follow-up was never
+     offered the pages. The previous reply is the newest one that said something or was routed, and a hold ("go on") is
+     not a reply to a question: it is passed over. */
+  const lastReply = [...(context.history ?? [])].reverse().find(t => t.role === 'assistant'
+    && ((t as { generatedText?: string }).generatedText?.trim() || (t as { route?: unknown }).route)
+    && (t as { route?: { request?: string } }).route?.request !== 'hold') as { route?: { intent?: string } } | undefined;
   return lastReply?.route?.intent === 'web';
 }
 /** A follow-up re-ranks the pages already read against the new question (no new search, no model-driven paging).

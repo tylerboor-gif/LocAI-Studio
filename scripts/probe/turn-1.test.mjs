@@ -218,3 +218,29 @@ test('the stage list', () => {
   assert.deepEqual(list.stages['turn-1'], ['kit-self-check', 'locai-launcher', 'native-apps-build', 'turn']);
   assert.equal(list.probes.turn.module, 'scripts/probe/probes/turn.mjs'); assert.equal(list.probes.turn.platform, 'darwin');
 });
+
+test('v6.8.8.6 s3 C1: Smart Turn at each close is counted from the close notes (made-up notes)', () => {
+  const ev = [
+    { kind: 'close', at: 1000, smartTurn: 'off' },
+    { kind: 'close', at: 2000, smartTurn: 'scored', score: 0.9, scoreMs: 40, held: false, holdEnded: undefined },
+    { kind: 'close', at: 3000, smartTurn: 'scored', score: 0.2, scoreMs: 50, held: true, holdEnded: 'speech' },
+    { kind: 'close', at: 4000, smartTurn: 'scored', score: 0.3, scoreMs: 60, held: true, holdEnded: 'bound' },
+    { kind: 'close', at: 5000, smartTurn: 'unscored', unscored: 'timeout', held: false },
+    { kind: 'close', at: 6000, smartTurn: 'unscored', unscored: 'error:score-failed', held: false },
+    { kind: 'close', at: 7000, smartTurn: 'unscored', unscored: 'unavailable:not-installed', held: false },
+    { kind: 'close', at: 8000, smartTurn: 'unscored', unscored: 'playback-turn', held: false },
+    { kind: 'close', at: 9000, smartTurn: 'unscored', unscored: 'not-asked', held: false },
+    { kind: 'close', at: 10000, smartTurn: 'unscored', unscored: 'no-audio', held: false },
+    { kind: 'smartAsk', at: 1990 }, { kind: 'smartAsk', at: 2990 }, { kind: 'smartAsk', at: 3990 },
+  ];
+  const m = turnMetrics(clean(), ev);
+  assert.equal(m.closes, 10);
+  assert.deepEqual([m.smartTurnOffCloses, m.smartTurnScored, m.smartTurnHeld, m.smartTurnHoldEndedBySpeech, m.smartTurnHoldEndedByBound], [1, 3, 2, 1, 1]);
+  assert.equal(m.smartTurnUnscored, 6);
+  assert.deepEqual([m.smartTurnUnscoredTimeout, m.smartTurnUnscoredError, m.smartTurnUnscoredUnavailable, m.smartTurnUnscoredPlaybackTurn, m.smartTurnUnscoredNotAsked, m.smartTurnUnscoredNoAudio], [1, 1, 1, 1, 1, 1]);
+  assert.equal(m.smartTurnScoreMedianMs, 50);
+  assert.equal(m.smartTurnAsks, 3);
+  const none = turnMetrics(clean(), [{ kind: 'close', at: 1 }]);
+  assert.deepEqual([none.smartTurnScored, none.smartTurnUnscored, none.smartTurnAsks], [0, 0, 0], 'a close note from before this build counts as nothing');
+  assert.equal('smartTurnScoreMedianMs' in none, false, 'no score time, no median');
+});

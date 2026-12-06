@@ -1,5 +1,5 @@
 import { TaiWorkspaceFrame } from './TaiWorkspaceFrame';
-import { Disclosure, PageColumns } from './ui';
+import { Disclosure, PageColumns, SettingRow, Toggle } from './ui';
 /**
  * v6.8.5 voice closure — TAI Tuning · Voice Calibration (GitHub #60). A full-width Test Lab workspace beside TAI
  * Companion: the same TAI (one controller, one LocAI Voice capture, one companion canvas, docked while this view is
@@ -14,7 +14,7 @@ import { Disclosure, PageColumns } from './ui';
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { APP_VERSION } from '../types';
-import { nativeStatus, speechRetainedStats, voiceLevels, voiceTuning, voiceTuningChange, type RetainedVoiceStats, type VoiceLevels, type VoiceTuningState } from '../utils/tai/nativeClient';
+import { nativeStatus, smartTurnSet, smartTurnState, speechRetainedStats, voiceLevels, voiceTuning, voiceTuningChange, type RetainedVoiceStats, type SmartTurnState, type VoiceLevels, type VoiceTuningState } from '../utils/tai/nativeClient';
 import { sessionModeName, type TaiSessionV1 } from '../utils/tai/sessionProtocol';
 import { VOICE_TUNING_CONTROLS, VOICE_TUNING_DEFAULTS, VOICE_TUNING_GROUPS, clampTuning, formatTuning, isExperimental, milliToDbfs, tuningProblems, type VoiceTuningControl, type VoiceTuningValues } from '../utils/tai/tuning/voiceTuning';
 import { CLOSURE_QUESTIONS, buildCalibrationReport, type OwnerAnswer, type TuningSession } from '../utils/tai/tuning/tuningSession';
@@ -196,7 +196,7 @@ function VoiceCalibration({ session, tuningSession, nav, voiceStudio, voiceEngin
         </>}
         side={<>
           {voiceDelivery}
-          <div className="ttune-voice-settings">{voiceEngines}<InterruptionPolicyCard session={session} live={sessionLive && localSession} onChange={onInterruptionPolicy} /></div>
+          <div className="ttune-voice-settings">{voiceEngines}<InterruptionPolicyCard session={session} live={sessionLive && localSession} onChange={onInterruptionPolicy} /><SmartTurnCard /></div>
           <section className="ttune-card ttune-controls" aria-labelledby="ttune-controls-title">
           <div className="ttune-card-head">
             <h3 id="ttune-controls-title">Calibration</h3>
@@ -352,6 +352,25 @@ function LiveReadings({ levels, retained, running, tuningSession }: { levels: Vo
 
 /** v6.8.5.2 Gate D — how TIA treats speech over her in the local voice options. Not speaker identification: only the
  *  words decide whether TIA is being addressed. Explicit Stop is immediate under both choices. */
+/* v6.8.8.6 session 3 (Gate C1): Smart Turn in the close, one switch beside the voice timing controls, on by default. Off is
+   exactly the close as before. It applies at once (the launcher tells LocAI Voice; the model loads in the background). */
+function SmartTurnCard() {
+  const [st, setSt] = useState<SmartTurnState | null>(null), [err, setErr] = useState<string | null>(null), [busy, setBusy] = useState(false);
+  useEffect(() => { let live = true; void smartTurnState().then(v => { if (live) setSt(v); }, e => { if (live) setErr(String((e as Error)?.message ?? e)); }); return () => { live = false; }; }, []);
+  const set = (on: boolean) => { setBusy(true); setErr(null); void smartTurnSet(on).then(setSt, e => setErr(String((e as Error)?.message ?? e))).finally(() => setBusy(false)); };
+  const on = st?.enabled ?? true;
+  const status = err ? `LocAI could not read this setting: ${err}`
+    : !st ? 'Reading…'
+    : !on ? 'Off: a turn closes after your pause, as before.'
+    : st.available ? `On: when you sound unfinished, TIA waits up to ${(st.holdMs / 1000).toFixed(1)} s more or until you speak again. Scoring adds at most ${st.waitMs} ms.`
+    : st.reasonWords ?? 'On: the model loads when you next start a conversation; until then turns close as before.';
+  return <section className="ttune-card ttune-smart-turn" aria-labelledby="ttune-smart-turn-title" data-ttune-smart-turn={on ? 'on' : 'off'}>
+    <div className="ttune-card-head"><h3 id="ttune-smart-turn-title">Ending your turn</h3></div>
+    <SettingRow label="Wait if I sound unfinished" help="Smart Turn listens to how your last words ended, on this Mac. Nothing is saved or sent."
+      control={<Toggle label="Wait if I sound unfinished" checked={on} disabled={busy || !st} onChange={set} />} />
+    <p className="ttune-fine" role="status" data-ttune-smart-turn-status>{status}</p>
+  </section>;
+}
 function InterruptionPolicyCard({ session, live, onChange }: { session: TaiSessionV1; live: boolean; onChange?: () => void }) {
   useSyncExternalStore(subscribeInterruptionPolicy, interruptionPolicyVersion);
   const policy = loadInterruptionPolicy();

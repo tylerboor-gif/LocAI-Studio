@@ -16,7 +16,7 @@ import { Button, Segmented, Toggle } from './ui';
 import { LOCAL_BRAIN_OPTIONS, loadLocalBrainPreference, saveLocalBrainPreference, subscribeLocalBrain, localBrainRevision } from '../utils/tai/localBrain';
 import { appleContextBasis } from '../utils/tai/appleContext';
 import { DEEP_BRAIN_SENTENCE } from '../utils/tai/brains/deepBrainNames';
-import { DEEP_BRAIN_OPTIONS, loadDeepBrain, saveDeepBrain, subscribeDeepBrain, deepBrainRevision, type DeepBrain } from '../utils/tai/brains/deepSeat';
+import { DEEP_BRAIN_OPTIONS, lastDeepNow, loadDeepBrain, saveDeepBrain, subscribeDeepBrain, subscribeDeepNow, deepBrainRevision, type DeepBrain } from '../utils/tai/brains/deepSeat';
 import { subscribeCloudPrefs, cloudPrefsRevision } from '../utils/tai/cloudPrefs';
 
 /** The nearest allowed step (the store refuses anything off-step rather than rounding it silently). */
@@ -112,7 +112,17 @@ function DeepBrainSetting() {
     <div className="taui-control-head"><span>Deep brain</span></div>
     <Segmented label="Deep brain" fill columns={2} value={value} tabs={DEEP_BRAIN_OPTIONS.map(o => ({ id: o.value, label: o.label }))} onChange={v => { saveDeepBrain(v); setValue(loadDeepBrain()); }} />
     <p className="tai-fine taui-control-note">{DEEP_BRAIN_HELP}</p>
+    <DeepNowLine />
   </div>;
+}
+/* v6.8.8.6 session 3 (C6): who answers deep turns now, as the last check found it (deepSeat availability), not the setting. */
+const DEEP_NOW_NAME = { pcc: "Apple's private cloud", apple: "Apple Intelligence on this Mac", qwen: 'Qwen' } as const;
+function DeepNowLine() {
+  const now = useSyncExternalStore(subscribeDeepNow, lastDeepNow, lastDeepNow);
+  const text = !now ? 'Who answers deep turns is checked when TIA starts.'
+    : now.brain ? `Deep turns now: ${DEEP_NOW_NAME[now.brain]}.${now.reason ? ` ${now.reason}` : ''}`
+    : now.reason ?? 'No deep brain is ready.';
+  return <p className="tai-fine taui-control-note" role="status" data-tai-deep-now={now?.brain ?? (now ? 'none' : 'unchecked')}>{text}</p>;
 }
 
 /** RESUME_AFTER_G2 G2b item 4 [T]: the rail's second section, after the selected brain's parameters: who answers ordinary

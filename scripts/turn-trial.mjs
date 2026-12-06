@@ -13,6 +13,9 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TURN_MODEL, turnModelPath } from './turn-setup.mjs';
+// v6.8.8.6 session 3 (Gate C1): the scorer and the 8 s window are shared with Smart Turn in the close (smart-turn.mjs).
+import { lastEightSeconds, scorer } from './smart-turn.mjs';
+export { lastEightSeconds };
 
 export const KEPT_TALKING_MS = 3000;
 export const trialDir = (root) => join(root, '.locai', 'tai', 'turn-trial');
@@ -39,12 +42,6 @@ export function wavSamples(buf) {
   }
   return null;
 }
-/** Pure: the last 8 s, zeros in front when shorter (Smart Turn judges the end of the speech). */
-export function lastEightSeconds(samples, rate = 16000) {
-  const n = 8 * rate;
-  if (samples.length >= n) return samples.slice(samples.length - n);
-  const out = new Float32Array(n); out.set(samples, n - samples.length); return out;
-}
 /** Pure: did Ty keep talking after this close? A recognizer result within KEPT_TALKING_MS after it (any turn). */
 export function keptTalking(events, closeAt) {
   return events.some((e) => e?.kind === 'result' && e.at > closeAt && e.at - closeAt <= KEPT_TALKING_MS);
@@ -64,20 +61,6 @@ export function trialCounts(rows) {
     closesModelWouldDelayWrongly: done.filter((r) => r.complete < 0.5).length, scoringMedianMs: ms.length ? ms[Math.floor(ms.length / 2)] : null };
 }
 
-async function scorer(modelPath) {
-  const ort = (await import('onnxruntime-node')).default ?? (await import('onnxruntime-node'));
-  const { WhisperFeatureExtractor } = await import('@huggingface/transformers');
-  const session = await ort.InferenceSession.create(modelPath);
-  const fe = new WhisperFeatureExtractor({ feature_size: 80, sampling_rate: 16000, hop_length: 160, chunk_length: 8, n_fft: 400, padding_value: 0, return_attention_mask: false, do_normalize: true, n_samples: 128000, nb_max_frames: 800 });
-  const input = session.inputNames[0], output = session.outputNames[0];
-  return async (samples) => {
-    const t0 = performance.now();
-    const f = await fe(lastEightSeconds(samples), { max_length: 128000 });
-    const out = await session.run({ [input]: new ort.Tensor('float32', f.input_features.data, f.input_features.dims) });
-    const v = Number(out[output].data[0]);
-    return { complete: v >= 0 && v <= 1 ? v : 1 / (1 + Math.exp(-v)), ms: Math.round(performance.now() - t0) };
-  };
-}
 function clearClips(root) {
   const dir = trialDir(root); let n = 0;
   if (existsSync(dir)) for (const f of readdirSync(dir)) if (f.endsWith('.wav')) { rmSync(join(dir, f), { force: true }); n++; }
