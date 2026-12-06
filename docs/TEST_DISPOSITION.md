@@ -1587,7 +1587,7 @@ Existing pins checked against this gate and unchanged: `tests/live-session/v688-
 
 ## v6.8.8.6 session 4, Gates E and M (the heavier overnight step, the night report)
 
-The heavier step lives in `scripts/tai-store/sleepHeavy.mjs` and runs only in the overnight window or on request (`npm run sleep:heavy`). `nightReport.mjs` and the `night-1` probe read the last 24 hours as counts and codes. Two older sleep tests started their clock inside the window and now start outside it. Not driven through a whole pass: the plan stop `cap`, a conversation starting mid heavy step, `set-lost` and `composed-failed` (all three are covered at `heavyFriction` level).
+The heavier step lives in `scripts/tai-store/sleepHeavy.mjs` and runs only in the overnight window or on request (`node scripts/sleep-heavy.mjs`). `nightReport.mjs` and the `night-1` probe read the last 24 hours as counts and codes. Two older sleep tests started their clock inside the window and now start outside it. Not driven through a whole pass: the plan stop `cap`, a conversation starting mid heavy step, `set-lost` and `composed-failed` (all three are covered at `heavyFriction` level).
 
 | File | Disposition | What it proves / what changed |
 |---|---|---|
@@ -1600,3 +1600,5 @@ The heavier step lives in `scripts/tai-store/sleepHeavy.mjs` and runs only in th
 | `scripts/tai-store/sleep-g0.test.mjs` | Rewrite (rule 19) | The test clock `START` moved from 02:00 to 14:00. It pins the light draft path; a pass inside the overnight window (01:00 to 06:00) now gives its first problem to the heavier step, so the plan's first step is a `heavy` step, not a `draft`. 14:00 is a quiet-time pass, which never plans the heavy step. |
 | `scripts/tai-store/sleep-learn-pass.test.mjs` | Rewrite (rule 19) | Same change: `START` moved from 02:00 to 14:00 so the pass still draws two private-cloud calls and writes the `draft-0` done row. The heavier step has its own pass test (`gate-e-heavy-pass.test.mjs`). |
 | `scripts/tai-store/night-report.test.mjs` (the not-kept assertion) | Rewrite (assertion) | `nightReport`'s `code()` now counts a value that is not a code (spaces, punctuation) as `other`, where it used to squash the text into letters. The not-kept assertion expects `other` for free text. |
+| `tests/live-session/v6886-s4-gate-d.ts` (one proof added) | Keep (extended, CI run 47609892175) | `memoryUse.d.mts` declares every export of `memoryUse.mjs`: the page's types cannot drift from the module, and the quick lane sees the declaration read (it was UNCOVERED). |
+| `tests/live-session/v6886-s4-gate-em.ts` (one proof added) | Keep (extended, CI run 47609892175) | `nightReport.d.mts` declares every export of `nightReport.mjs`, for the same reason. |

@@ -6,6 +6,8 @@
 // action records store. Every time is scripted; nothing reads today's date for a verdict. Made-up data. $0.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
+import * as declared from '../../scripts/tai-store/memoryUse.mjs';
 import { usedItems, correctionTarget, memoryWords, replyUsed } from '../../scripts/tai-store/memoryUse.mjs';
 import { usedMemories, correctedMemory, noteRecall, takeRecall, closeRecall, resetRecallsForTests, type RecalledItem } from '../../src/utils/tai/memory/usage';
 import { createMemoryObserver, SPOKEN_TURN_SETTLE_MS } from '../../src/utils/tai/memory/observer';
@@ -222,6 +224,15 @@ await provesAsync({ ...C, id: 'v6886.s4d.d7_route_memory_lists_memories_and_coun
   await withHit.respond(BUFFER_Q, { turnIndex: 3, currentTurnId: 'd7c', onRoute: (r: TaiTurnRoute) => routes.push(r) } as never);
   assert.equal('actionRecords' in routes[0]!.memory!, false, 'no records, no field');
   resetRecallsForTests();
+});
+
+/* v6.8.8.6 session 4 (CI run 47609892175): the page reads this module through its type declaration. The declaration must
+   name every export of the module, so the types never drift from the code (and the quick lane sees the declaration read). */
+proves({ claim: undefined as never, evidence: 'source-static', id: 'v6886.s4.d.memory_use_declaration_names_every_export', sourceRef: 'scripts/tai-store/memoryUse.d.mts against memoryUse.mjs' }, () => {
+  const d = readFileSync('scripts/tai-store/memoryUse.d.mts', 'utf8');
+  const named = new Set([...d.matchAll(/export (?:declare )?(?:function|const|interface|type) (\w+)/g)].map(m => m[1]));
+  const missing = Object.keys(declared).filter(k => !named.has(k));
+  assert.deepEqual(missing, [], 'scripts/tai-store/memoryUse.d.mts declares every export of scripts/tai-store/memoryUse.mjs');
 });
 
 finishEvidenceSuite('v6.8.8.6 session 4 Gate D — one measure of use, a correction goes to the memory it is about, a recall belongs to its turn, the action records stay out of the memory list');

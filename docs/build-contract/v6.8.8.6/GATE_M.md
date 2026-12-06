@@ -15,7 +15,7 @@ Base: `6b2ec3f0` (Gate S). Branch `claude/exciting-lovelace-bouhrn`. Pushed `[sk
 
 - `scripts/tai-store/nightReport.mjs` (pure; a `.d.mts` beside it). Over the last 24 hours: per pass, the steps, changes, private-cloud calls, yields, whether it finished, whether the heavy step ran and its stop code, and the top 3 not-kept codes; totals; changes by kind; memories made by source and kind (handover notes excluded); the noticer's conversations taken in against skipped (by code) and skipped as scripted (`memory.mjs` `scriptedSkips`). Counts and codes only, at most 64 metrics. A value that is not a code (spaces, punctuation) counts as `other`, so free text never reaches a metric name.
 - Probe stage `night-1` = `kit-self-check`, `locai-launcher`, `night1` (`scripts/probe/probes/night1.mjs`, reading `GET /tai/diagnostics/g0?part=night`; entries in `scripts/probe/probe-list.json`). About 1 minute, no owner step, 0 private-cloud calls.
-- `npm run sleep:heavy` (`scripts/sleep-heavy.mjs`) calls `POST /tai/sleep/run-now {heavy:true}`. It waits with no time limit of its own and prints how long it took, the private-cloud calls, and what the heavier step did. It does not run during a live conversation, while paused, or with idle work off (it says why). A conversation that starts meanwhile stops it. A requested pass mines even when nothing new arrived; candidates already tried are still skipped (question 12).
+- `node scripts/sleep-heavy.mjs` (`scripts/sleep-heavy.mjs`) calls `POST /tai/sleep/run-now {heavy:true}`. It waits with no time limit of its own and prints how long it took, the private-cloud calls, and what the heavier step did. It does not run during a live conversation, while paused, or with idle work off (it says why). A conversation that starts meanwhile stops it. A requested pass mines even when nothing new arrived; candidates already tried are still skipped (question 12).
 - Check-up › Health › Sleep: a "The last 24 hours" block in words (`nightWords`), in the existing `ins-sub` and `ins-fine` blocks, above the history. No new layout.
 
 ## Tests
@@ -27,7 +27,7 @@ Base: `6b2ec3f0` (Gate S). Branch `claude/exciting-lovelace-bouhrn`. Pushed `[sk
 
 ## Not built or not verified
 
-- The command and the probe have not run on a real launcher with real passes. The time of `npm run sleep:heavy` is an estimate (5 to 12 minutes) until Ty runs it.
+- The command and the probe have not run on a real launcher with real passes. The time of `node scripts/sleep-heavy.mjs` is an estimate (5 to 12 minutes) until Ty runs it.
 - `night-1` reads a store with little in it: Ty has not used her for days, and probe conversations are skipped by her memory-making on purpose, so zeros are expected, not a fault.
 
 ## Questions for Ty
@@ -35,3 +35,11 @@ Base: `6b2ec3f0` (Gate S). Branch `claude/exciting-lovelace-bouhrn`. Pushed `[sk
 | # | Question | Default taken |
 |---|---|---|
 | 12 | Should a requested heavy pass mine even when nothing new arrived? | Yes |
+
+## The command is `node scripts/sleep-heavy.mjs`, not an npm script
+
+The CI Mac's green run 47609892175 on `44b6bf2f` passed all 273 quick-lane files, but the lane read NOT RUN `ESCALATED`: an
+npm script line in `package.json` is a broad change (E1, the milestone lane), and the two new type declarations
+(`memoryUse.d.mts`, `nightReport.d.mts`) were reached by no test (UNCOVERED). The script line is gone (`package.json` is as
+it was at session start); Ty runs `node scripts/sleep-heavy.mjs`. Each declaration file now has a test that reads it by path
+and checks that it declares every export of its module (`gate-d-evidence.test.mjs`, `night-report.test.mjs`).

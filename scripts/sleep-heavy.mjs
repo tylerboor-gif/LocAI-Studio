@@ -1,6 +1,6 @@
 // ── scripts/sleep-heavy.mjs (v6.8.8.6 session 4, Gate M) — one overnight-style sleep pass, now, on request ──
 //
-//   npm run sleep:heavy
+//   node scripts/sleep-heavy.mjs
 //
 // Asks the running launcher for one pass with the heavier step (POST /tai/sleep/run-now { heavy: true }) and waits for it
 // to finish: no time limit of its own (house rule: no outer timeouts). The pass keeps the night's caps (3 drafted lessons a

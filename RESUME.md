@@ -2,13 +2,13 @@
 
 ## Ty's steps (about 53 to 60 minutes before step 8, all estimates, none measured on your Mac; $0; up to about 56 private-cloud calls)
 
-1. **Pull and restart (about 4 min; $0; 0 private-cloud calls).** GitHub Desktop: Fetch origin, then Pull origin on `claude/exciting-lovelace-bouhrn`. **No `npm install`**: `package.json` gained one script line (`sleep:heavy`) and no dependency; `package-lock.json` is unchanged. Quit LocAI and start it again with `npm run dev`. LocAI Voice rebuilds on start (`BargeIn.swift` changed).
+1. **Pull and restart (about 4 min; $0; 0 private-cloud calls).** GitHub Desktop: Fetch origin, then Pull origin on `claude/exciting-lovelace-bouhrn`. **No `npm install`**: `package.json` and `package-lock.json` are unchanged. Quit LocAI and start it again with `npm run dev`. LocAI Voice rebuilds on start (`BargeIn.swift` changed).
 2. **The heavy pass, then night-1 (about 6 to 13 min; $0; up to about 6 private-cloud calls, the first command only).** Do not talk to her while it runs; a conversation stops it. The command prints its true time and calls.
    ```bash
-   npm run sleep:heavy
+   node scripts/sleep-heavy.mjs
    npm run probe -- --stage night-1 --sha $(git rev-parse HEAD)
    ```
-   `sleep:heavy` is about 5 to 12 min (unmeasured). night-1 is about 1 min, no model call.
+   `sleep-heavy.mjs` is about 5 to 12 min (unmeasured). night-1 is about 1 min, no model call.
 3. **turn-1 (about 6 min; $0; about 6 private-cloud calls).** Smart Turn now has 250 ms to score:
    ```bash
    npm run probe -- --stage turn-1 --sha $(git rev-parse HEAD)

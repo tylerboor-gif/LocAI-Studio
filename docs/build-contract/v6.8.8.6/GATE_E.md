@@ -17,7 +17,7 @@ For one problem a night: two candidates (one general, one for that kind of turn)
 
 ## What was built
 
-- `scripts/tai-store/sleepHeavy.mjs`, wired in `sleep.mjs` as step kind `heavy`. It runs only in the overnight window (01:00 to 06:00) or on request (`npm run sleep:heavy`, see [GATE_M](GATE_M.md)); a quiet-time pass never plans it. One problem a night (`HEAVY_PROBLEMS_PER_NIGHT` 1), friction patterns only.
+- `scripts/tai-store/sleepHeavy.mjs`, wired in `sleep.mjs` as step kind `heavy`. It runs only in the overnight window (01:00 to 06:00) or on request (`node scripts/sleep-heavy.mjs`, see [GATE_M](GATE_M.md)); a quiet-time pass never plans it. One problem a night (`HEAVY_PROBLEMS_PER_NIGHT` 1), friction patterns only.
 - **Two candidates.** One private-cloud call drafts the fix (one field and its right value) and two candidates: A general, B for that kind of turn, each at most 2 example lines of at most 140 characters. Apple on device drafts when the private cloud may not. The draft counts as one of the night's 3 drafted lessons (the `dream` row carries `heavy: true`); its calls go through `pccAsk` (40 in 24 hours).
 - **All runs compared** on the same cases (the source turn and its variations): now, A, B. A part is supported when its arm fixed a case "now" got wrong and broke none. In a two-part candidate each part must do so alone. Supported parts are composed into one change, re-run (it must fix at least as many and break none) and checked on the routing set (losing nothing) before it is kept.
 - **Lesson library.** `.locai/tai/sleep/library.json`, looked up by kind and label (the 3 newest, never undone) before drafting. An entry is written for a kept change and marked undone on Undo.
@@ -26,7 +26,7 @@ For one problem a night: two candidates (one general, one for that kind of turn)
 - **The kept change.** Kind `decision-lesson` with `heavy: true`, `lessons[]` and `replay.heavy {cases, now, A, B, composed, set, supported, parts, proposed}`. Undo removes all its lessons.
 - **Check-up › Health › Sleep.** The proof line reads "Compared on N cases: X right as she is; general (A) fixed…, broke…; this kind (B)…; composed…; routing set of N lost none." (`proof.ts`). The label reads "Routing lesson · overnight step, N lessons" with Undo. The pass row says "Heavier step" in words (`SleepHistory.tsx` `heavyWords`).
 - **Stop codes:** `kept`, `nothing-to-try`, `no-draft`, `unsupported`, `composed-failed`, `set-lost`, `check-unavailable`, `cap`, `conversation`.
-- `src/utils/instructions/registry.ts` has an entry for `sleepHeavy.mjs` (layer fixed). `package.json` gained one script line, `sleep:heavy`; no dependency.
+- `src/utils/instructions/registry.ts` has an entry for `sleepHeavy.mjs` (layer fixed). `package.json` is unchanged (the heavy pass on request is `node scripts/sleep-heavy.mjs`, GATE_M).
 
 ## Tests
 
@@ -40,7 +40,7 @@ For one problem a night: two candidates (one general, one for that kind of turn)
 - Not driven through a whole pass: the plan stop `cap`; a conversation starting mid heavy step (the abort is tested at `heavyFriction` level); `set-lost` and `composed-failed` (also `heavyFriction` level).
 - Not built: habit candidates and failed practice steps keep their existing steps (`sleepHabits` `dreamTest`, `sleepPractice`); the heavy step takes friction patterns only (question 8).
 - Not built: nothing fills the `reference` evidence source.
-- Not verified: the step with a real Apple on-device model and the real private cloud. The time and calls of a real pass are unmeasured; `npm run sleep:heavy` on Ty's Mac prints them.
+- Not verified: the step with a real Apple on-device model and the real private cloud. The time and calls of a real pass are unmeasured; `node scripts/sleep-heavy.mjs` on Ty's Mac prints them.
 - Not verified on the Mac: the Hub lessons reaching the launcher from a real page. They are tested as a POST and as a client function.
 
 ## Questions for Ty

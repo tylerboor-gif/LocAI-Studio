@@ -1,4 +1,4 @@
-// v6.8.8.6 session 4 (Gate M): `npm run sleep:heavy` prints what the heavier pass did. heavyRunLines is pure; importing the
+// v6.8.8.6 session 4 (Gate M): `node scripts/sleep-heavy.mjs` prints what the heavier pass did. heavyRunLines is pure; importing the
 // module must not run main (it guards on argv), so this file never reaches the launcher. No network, no clock.
 import test from 'node:test';
 import assert from 'node:assert/strict';

@@ -4,6 +4,8 @@
 // in the writers' real shapes (sleep.mjs heavyStep: replay.heavy). Pure, $0, no network, no clock.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
+import * as declared from '../../scripts/tai-store/nightReport.mjs';
 import { proofLine } from '../../src/utils/tai/sleep/proof';
 import { heavyWords } from '../../src/components/SleepHistory';
 import { proves, finishEvidenceSuite } from '../support/evidence';
@@ -86,6 +88,15 @@ proves({ ...C, id: 'v6886.s4.em.heavy_words_mention_library_and_hub_lessons_when
   assert.ok(libOnly.includes('read 1 library lesson and 0 Hub job lessons'), libOnly);
   const none = heavyWords({ asked: false, window: true, stop: 'kept', libraryLookedUp: 0, hubLessonsRead: 0 })!;
   assert.ok(!/library|Hub/.test(none), 'nothing read, nothing said');
+});
+
+/* v6.8.8.6 session 4 (CI run 47609892175): the page reads this module through its type declaration. The declaration must
+   name every export of the module, so the types never drift from the code (and the quick lane sees the declaration read). */
+proves({ claim: undefined as never, evidence: 'source-static', id: 'v6886.s4.em.night_report_declaration_names_every_export', sourceRef: 'scripts/tai-store/nightReport.d.mts against nightReport.mjs' }, () => {
+  const d = readFileSync('scripts/tai-store/nightReport.d.mts', 'utf8');
+  const named = new Set([...d.matchAll(/export (?:declare )?(?:function|const|interface|type) (\w+)/g)].map(m => m[1]));
+  const missing = Object.keys(declared).filter(k => !named.has(k));
+  assert.deepEqual(missing, [], 'scripts/tai-store/nightReport.d.mts declares every export of scripts/tai-store/nightReport.mjs');
 });
 
 finishEvidenceSuite('v6.8.8.6 session 4 Gates E and M — a heavy change\'s proof line and the heavier step in words');

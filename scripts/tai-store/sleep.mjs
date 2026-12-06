@@ -689,7 +689,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       // S1: a rolling MINE_WINDOW_DAYS, every candidate tried remembered (skipped unless new evidence arrived).
       const st = readState();
       const learning = planLearning(recs, st, js.rows), { mined, draftsLeft } = learning;
-      /* Gate M: a pass Ty asks for (`npm run sleep:heavy`) is never quiet: it mines the window even with no new turn (each
+      /* Gate M: a pass Ty asks for (`node scripts/sleep-heavy.mjs`) is never quiet: it mines the window even with no new turn (each
          candidate already tried is still skipped unless new evidence arrived, so it re-tries nothing). */
       const quiet = learning.quiet && !heavy;
       // S3: which brains dream tonight. Lessons drafted from turns no rule turned into one go to the private cloud when
@@ -698,7 +698,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       /* G0.2 (bug 2): a quiet pass (no turn arrived since the last pass that mined) plans no learn or draft steps and
          makes no private-cloud calls; the fit and the watch still run. */
       /* v6.8.8.6 session 4 (Gate E): the heavier step runs only in the overnight window (or when Ty asks for one, Gate M's
-         `npm run sleep:heavy`), never in a quiet-time pass. It takes the night's first drafted problem; that turn is not
+         `node scripts/sleep-heavy.mjs`), never in a quiet-time pass. It takes the night's first drafted problem; that turn is not
          also drafted the light way. Its stop code is planned here when there is nothing for it. */
       const heavyWanted = heavy || inSleepWindow(now());
       const heavyPick = heavyWanted && !quiet ? mined.draftable[0] ?? null : null;
