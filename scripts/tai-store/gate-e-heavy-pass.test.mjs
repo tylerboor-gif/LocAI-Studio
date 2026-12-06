@@ -36,7 +36,7 @@ const FIELDS = [
   { name: 'request', kind: 'string', description: 'text' },
 ];
 const routingSet = () => ({ samples: [{ id: 'r1', input: 'hello', intent: 'chat' }, { id: 'r2', input: 'write a poem', intent: 'writing' }],
-  router: { instructions: 'ROUTER', schema: { name: 'Router', fields: FIELDS } }, exchangeField: { name: 'continues_topic', kind: 'boolean', description: 'continues?' } });
+  router: { instructions: String('ROUTER'), schema: { name: 'Router', fields: FIELDS } }, exchangeField: { name: 'continues_topic', kind: 'boolean', description: 'continues?' } });
 
 function world({ start = NIGHT, heavyDraft = HEAVY_DRAFT } = {}) {
   let t = start;

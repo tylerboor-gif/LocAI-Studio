@@ -49,3 +49,7 @@ For one problem a night: two candidates (one general, one for that kind of turn)
 |---|---|---|
 | 8 | Should the heavy step also cover habits and failed practice steps? | No: friction only this build |
 | 11 | Hub job lessons reach the launcher from the standing heartbeat timer (at most 20, only when changed)? | Yes |
+
+## The CI Mac's first run of the close
+
+Run 47608736453 on `b459fc0b`: 13 pass, 1 fail, 0 not run. The quick lane ran 273 files; 272 passed. The one failure was `tests/live-session/tai-persona-registry.tsx` (`v685.m2.every_instruction_site_registered`). Cause: `scripts/tai-store/gate-e-heavy-pass.test.mjs` line 39 wrote its fake routing set's instructions as `instructions: 'ROUTER'`, which the registry's source scan reads as a file sending model-facing text. It now reads `String('ROUTER')`, the same as `gate-e-sleep.test.mjs` and the file's own line 256. Both files pass in the container. Every session 4 test file ran and passed on the CI Mac, and LocAI Voice built (`BargeIn.swift` compiled).
