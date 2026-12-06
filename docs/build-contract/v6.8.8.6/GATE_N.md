@@ -48,6 +48,8 @@ The Swift side of the click (`didReceive`, `pending`); the `clicked` event's rou
 ## Found while testing Gate C, fixed there
 `live.ts` `pollClicks` threw on a clicks body with no `clicks` (an unhandled rejection that ended three mounted tests). It now reads `r?.clicks?.length` and catches; a proof was added to `v6886-s3-gate-n-notify.ts`. See GATE_C.md, "Found and fixed in this gate".
 
+The CI Mac run 47597877795 on 07972bed failed `v6853-tai-host-lifecycle.tsx`, `test-lab.tsx`, `tai-composer.tsx` and `tai-rail-legibility.tsx` because these fixtures counted the click poll (`GET /launcher/tai/standing/notify/clicks`) as a send. The fixtures now list it as a loopback poll, like `remote`, `triggers` and `pocket`. No product code changed.
+
 ## Questions for Ty
 | # | Question | Default taken |
 |---|---|---|
