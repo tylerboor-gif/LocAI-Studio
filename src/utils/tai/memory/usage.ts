@@ -56,3 +56,30 @@ export function takeRecall(turnId: string | undefined): { turnId: string; items:
 }
 /** Tests only. */
 export function resetRecallsForTests(): void { recalls.clear(); closed.clear(); }
+
+/* v6.8.8.6 session 4B (Gate C4, Ty agreed 12-06): she asks which memory. Session 4 recorded a correction that could mean
+   either of two memories as "Not sure which" and changed nothing. Now, when his correction comes right after a reply that
+   used two or more memories and his words do not single one out, her reply to it is a few-word question asking which
+   (askWhich.ts, written by Apple); his answer lands the correction (observer.ts). Nothing changes until he answers. Per
+   conversation, in this page only; nothing persisted. */
+export interface UsedBefore { turnId: string; items: Array<{ id: string; text: string }> }
+export interface WhichAsk { items: Array<{ id: string; text: string }>; replacement: string | null; usedOn: string; askedOn: string; at: number }
+/** How long his answer may take; after that the question lapses and nothing changes. */
+export const WHICH_OPEN_MS = 3 * 60_000;
+const usedLast = new Map<string, UsedBefore>(), whichOpen = new Map<string, WhichAsk>();
+/** The memories her latest reply in this conversation used (set when the reply completes; cleared when it used none). */
+export function noteUsedForNext(sessionId: string | undefined, v: UsedBefore | null): void {
+  if (!sessionId) return;
+  if (v && v.items.length) { usedLast.set(sessionId, v); bound(usedLast, 20); } else usedLast.delete(sessionId);
+}
+export const usedBefore = (sessionId: string | undefined): UsedBefore | null => (sessionId ? usedLast.get(sessionId) ?? null : null);
+export function openWhich(sessionId: string, w: WhichAsk): void { whichOpen.set(sessionId, w); bound(whichOpen, 20); }
+/** The open question in this conversation, or null (none, or lapsed). */
+export function peekWhich(sessionId: string | undefined, now = Date.now()): WhichAsk | null {
+  const w = sessionId ? whichOpen.get(sessionId) ?? null : null;
+  if (w && now - w.at > WHICH_OPEN_MS) { whichOpen.delete(sessionId!); return null; }
+  return w;
+}
+export function takeWhich(sessionId: string | undefined, now = Date.now()): WhichAsk | null { const w = peekWhich(sessionId, now); if (w) whichOpen.delete(sessionId!); return w; }
+/** Tests only. */
+export function resetWhichForTests(): void { usedLast.clear(); whichOpen.clear(); }

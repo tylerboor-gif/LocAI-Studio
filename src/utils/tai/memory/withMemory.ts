@@ -15,6 +15,7 @@ import { calendarReadRequest, calendarChangeRequest } from '../senses/calendarRa
 import { simpleTurn } from '../router/router';
 import type { TaiMemory } from '../contracts';
 import { closeRecall, noteRecall, pastConversationQuestion, type RecalledItem } from './usage';
+import { askWhichIfUnclear } from './askWhich';
 import { pointingSentence, recallQuery, topicLine, topicAfter, noteNextTopic, upcomingTopic } from './recallTopic';
 import { noteTurnRecallQuery } from '../telemetry/continuity';
 import { learnedNow } from '../telemetry/client';
@@ -199,6 +200,9 @@ export function withMemory<T extends TaiResponder>(responder: T, opts: { search?
     // definition) recalls nothing (round 2 R.2: "12 plus 30" was answered after memory commentary).
     const topic = topicLine(context.history, { turnId: context.currentTurnId, text });
     noteNextTopic(topicAfter(context.history, { turnId: context.currentTurnId, text }));
+    // v6.8.8.6 session 4B (Gate C4): a correction that could mean either of the memories her last reply used is answered by
+    // her asking which (askWhich.ts); nothing changes until he answers (observer.ts).
+    if (context.sessionId && !context.lookFirst) { const asked = await askWhichIfUnclear(text, context); if (asked != null) { closeRecall(context.currentTurnId); return asked; } }
     if (simpleTurn(text) || context.lookFirst) return responder.respond(text, context);   // C1: the desk answers a look, not memory
     // v6.8.7.4 D3: a short pointing sentence ("what is this?") with no topic recalls nothing; with a topic it recalls by it.
     // Checkpoint A (C4): a pointing sentence in a continued thread used to recall by the carried conversation's topic

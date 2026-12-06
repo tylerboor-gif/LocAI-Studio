@@ -470,6 +470,8 @@ export interface TaiTurnRoute {
     gaveUpAfterMs?: number;
     /** v6.8.8.6 session 4 (D7): LocAI's own action records packed with the memories (counted apart; never scored). */
     actionRecords?: number;
+    /** v6.8.8.6 session 4B (Gate C4): her reply asked which of this many memories his correction meant (memory/askWhich.ts). */
+    askedWhich?: number;
     /** v6.8.8.2 D4: the learned fit applied (memories under `minScore` were not supplied). */
     fit?: { minScore: number; dropped: number };
     /** v6.8.8 M2b: which shared-word check ran: Apple's tagger (content words) or the word rule; why the tagger did not
