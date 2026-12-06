@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TIA exact-terms card</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#1c2030;font-size:14px;line-height:1.45}
+a{color:#2d3350}a:hover{color:#11131c}
+button{font:inherit;cursor:pointer;border:0}
+.card{background:rgba(255,255,255,.6);backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.8);box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 10px 30px rgba(60,50,110,.10);border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:14px}
+.h{margin:0;font-size:16px;font-weight:600}
+.lbl{font-size:12px;font-weight:600;color:#4a5066;letter-spacing:.02em}
+.hint{font-size:12.5px;color:#4f556b;margin:0}
+.pill{min-height:44px;padding:0 16px;border-radius:999px;font-weight:500;font-size:13px}
+.dark{background:#1d1f24;color:#fff}
+.quiet{background:rgba(255,255,255,.75);color:#262b3a;border:1px solid rgba(40,44,70,.16)}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.tag{padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600}
+.term{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:10px 14px;border-radius:12px;background:rgba(255,255,255,.62);border:1px solid rgba(40,44,70,.10)}
+.term .k{flex:0 0 96px;font-size:12px;font-weight:600;color:#4a5066}
+.term .v{flex:1 1 180px;font-weight:600}
+.term .s{flex:0 0 auto;font-size:12px;color:#4f556b}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; padding: 20px 24px 48px; background: linear-gradient(120deg, #cfc8f2 0%, #dfe6f5 35%, #c9ece2 68%, #f6d3e2 100%)">
+<div style="max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px">
+
+<div class="card" style="padding: 14px 18px; gap: 10px">
+<div class="row"><h1 style="margin: 0; font-size: 20px; font-weight: 700">The exact-terms card</h1><span class="tag" style="background: #ffe9c2; color: #7a4a00">Mock-up · made-up trip and prices</span></div>
+<p class="hint">This strip is not part of the app. Pick a moment to see how the card looks then.</p>
+<div class="row">
+<sc-for list="{{states}}" as="st" hint-placeholder-count="5"><button class="pill" style="{{st.style}}" onClick="{{st.pick}}">{{st.label}}</button></sc-for>
+</div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+
+<section class="card" style="flex: 999 1 520px; min-width: 0; max-width: 640px" aria-label="Exact terms">
+<div class="row">
+<span class="tag" style="{{pillStyle}}">{{pillText}}</span>
+<span class="hint">Parking for your Chicago trip · practice site on this Mac</span>
+</div>
+<h2 style="margin: 0; font-size: 22px; font-weight: 700; line-height: 1.25">{{headline}}</h2>
+<p class="hint" style="font-size: 13.5px; color: #2d3350">{{sub}}</p>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div class="term"><span class="k">Lot</span><span class="v">Central · covered</span><span class="s">from the page</span></div>
+<div class="term"><span class="k">In</span><span class="v">Sat, Dec 12, 2026 · 6:00 am</span><span class="s">Calendar · you confirmed</span></div>
+<div class="term"><span class="k">Out</span><span class="v">Mon, Dec 14, 2026 · 9:30 pm</span><span class="s">Calendar · you confirmed</span></div>
+<div class="term"><span class="k">Vehicle</span><span class="v">DEMO-123</span><span class="s">you told her</span></div>
+<div class="term"><span class="k">Price</span><span class="v">$36.00 + $4.50 fees</span><span class="s">from the page</span></div>
+<div class="term" style="{{totalStyle}}"><span class="k">Total</span><span class="v" style="font-size: 20px">{{total}}</span><span class="s">{{totalNote}}</span></div>
+<div class="term"><span class="k">Cancelling</span><span class="v">Free until Fri, Dec 11 · 6:00 am</span><span class="s">from the page</span></div>
+</div>
+
+<sc-if value="{{isAsk}}" hint-placeholder-val="{{true}}">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<p class="hint">Yes lets her press one button, once: <strong>{{button}}</strong> on this page. If anything above changes first, she stops and asks again. She never types a card, a password or a code.</p>
+<div class="row">
+<button class="pill dark" onClick="{{approve}}">{{yesText}}</button>
+<button class="pill quiet">Change something</button>
+<button class="pill quiet" onClick="{{reset}}">Stop here</button>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isPay}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<p class="hint">The next button takes payment. That one is yours: she has filled nothing in and will not press it. Her browser is open on the page for you.</p>
+<div class="row">
+<button class="pill dark">Show me the page</button>
+<button class="pill quiet" onClick="{{reset}}">Stop here</button>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isUnsure}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<p class="hint">She pressed Reserve once at 2:41 pm and the page did not answer in time. She has not pressed again and will not. Booking 7Q2-A (the same one, however many times she checks).</p>
+<div class="row">
+<button class="pill dark" onClick="{{confirm}}">Check the page again</button>
+<button class="pill quiet">I’ll look myself</button>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isDone}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<p class="hint">Confirmation <strong>PRACTICE-4471</strong>, read from the page at 2:41 pm. Booking 7Q2-A · pressed once. She’ll match it to the confirmation email when it arrives.</p>
+<div class="row">
+<button class="pill quiet">Show what she did</button>
+<button class="pill quiet" onClick="{{reset}}">Start over (mock-up)</button>
+</div>
+</div>
+</sc-if>
+</section>
+
+<aside class="card" style="flex: 1 1 300px; min-width: 0; max-width: 420px" aria-label="Where it shows">
+<span class="lbl">ALSO ON TODAY · TIA IS WORKING ON</span>
+<div class="row"><span class="tag" style="{{pillStyle}}">{{pillText}}</span><span style="font-weight: 600">Book parking for the Chicago trip</span></div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{steps}}" as="step" hint-placeholder-count="5"><div class="row" style="gap: 8px"><span style="{{step.dot}}"></span><span style="{{step.text}}">{{step.label}}</span></div></sc-for>
+</div>
+<p class="hint">She says the same card out loud, in a sentence, and waits for your yes. A yes by voice counts only for the terms she just read.</p>
+</aside>
+
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { s: 'ask' }; }
+  renderVals() {
+    const s = this.state.s, set = (v) => () => this.setState({ s: v });
+    const on = 'background:#1d1f24;color:#fff', off = 'background:rgba(255,255,255,.75);color:#262b3a;border:1px solid rgba(40,44,70,.16)';
+    const states = [['ask', 'She asks'], ['changed', 'The price changed'], ['unsure', 'The page didn’t answer'], ['done', 'Reserved'], ['pay', 'A payment step']]
+      .map(([id, label]) => ({ label, style: s === id ? on : off, pick: set(id) }));
+    const amber = 'background:#fdecc8;color:#7a4a00', green = 'background:#d5f0dc;color:#14532d', blue = 'background:#d6ecf7;color:#0f4a6b';
+    const view = {
+      ask: ['Waiting on you', amber, 'Reserve this for $40.50?', 'These are the page’s terms right now. Nothing has been pressed.'],
+      changed: ['Waiting on you', amber, 'The total went up $2.50. Still reserve it?', 'It was $40.50 when you said yes. She stopped before pressing anything.'],
+      unsure: ['Not sure yet', blue, 'She can’t tell yet whether it went through.', 'One press, no answer from the page.'],
+      done: ['Reserved', green, 'Reserved for $40.50.', 'The page shows the same terms you approved.'],
+      pay: ['Yours to do', amber, 'Ready for you to pay $40.50.', 'Everything up to payment is done and matches what you approved.']
+    }[s];
+    const changed = s === 'changed';
+    const order = { ask: 2, changed: 2, unsure: 3, done: 5, pay: 4 }[s];
+    const steps = ['Found the trip', 'Found the lot and price', 'You approve the terms', 'Reserve', 'Confirmation read'].map((label, i) => {
+      const doneStep = i < order, now = i === order;
+      return { label,
+        dot: 'flex:0 0 10px;width:10px;height:10px;border-radius:50%;box-sizing:border-box;' + (doneStep ? 'background:#1d1f24' : now ? 'background:#b86a00' : 'border:2px solid #7b8198'),
+        text: now ? 'font-weight:700' : doneStep ? 'color:#2d3350' : 'color:#4f556b' };
+    });
+    return {
+      states, steps, pillText: view[0], pillStyle: view[1], headline: view[2], sub: view[3],
+      total: changed ? '$43.00' : '$40.50', totalNote: changed ? 'was $40.50 when you said yes' : 'from the page',
+      totalStyle: changed ? 'background:#fdecc8;border-color:#e0b25a' : '',
+      button: 'Reserve', yesText: changed ? 'Yes, reserve at $43.00' : 'Yes, press Reserve',
+      isAsk: s === 'ask' || changed, isPay: s === 'pay', isUnsure: s === 'unsure', isDone: s === 'done',
+      approve: set('done'), confirm: set('done'), reset: set('ask')
+    };
+  }
+}
+</script>
+</body>
+</html>
