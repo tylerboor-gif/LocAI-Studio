@@ -107,8 +107,28 @@ export const ROUTER_SCHEMA = Object.freeze({
  *  schema): what Ty asks of her besides an answer, and (only when the message continues an exchange) whether it stays on
  *  that exchange's subject. The routing decision no longer carries them. */
 export const TURN_FACTS_INSTRUCTIONS = `Read Ty's message to ${PERSONA_RECORD.spokenName} and fill in each field from what the message says. Use none when he asks for nothing besides an answer.`;
+/* v6.8.8.6 session 5A (Gate F4): "act for me". The turn facts gain one boolean: he asks her to do an errand for him, as
+   against asking how, telling her something or telling a story. It is read by the typed call, never by words, and only a
+   turn Apple's call marks true can start an errand (brains/hybridBrain.ts, errands/errand.ts). Two candidate wordings on
+   top of the request wording; route-1 measures them on 10 act cases and 10 that must stay false (routing-accuracy.json
+   actSamples), with the request field beside it: an act wording is kept only when the request cases right do not fall
+   and routing d stays at or above 47 of 61. LIVE_ACT_WORDING names the one in use (null: the field is not asked and no
+   errand starts by voice); the winner goes there by a one-line change. No phrase list. */
+export const ACT_FIELD_NAME = 'act_for_me';
+export const ACT_WORDINGS = Object.freeze({
+  /** On his behalf rather than an answer; how, questions, statements and stories are false. */
+  a1: `True when Ty asks ${PERSONA_RECORD.spokenName} to do a task for him herself, on his behalf, rather than to answer him. False when he asks how to do something, asks a question, tells her something or tells a story.`,
+  /** A job in his own things or on a website that she would have to act or look things up to do. */
+  a2: `True only when the message gives ${PERSONA_RECORD.spokenName} a job to carry out for Ty, in his own things (his calendar, mail or files) or on a website, that she would have to act or look things up to do. Asking how or what, statements, stories and thanks are false.`,
+} as const);
+export type ActWording = keyof typeof ACT_WORDINGS;
+/** The act wording in use (null: not asked). After Ty's route-1, the winner goes here (one line). */
+export const LIVE_ACT_WORDING: ActWording | null = 'a1';
+export const ACT_FIELD = LIVE_ACT_WORDING ? Object.freeze({ name: ACT_FIELD_NAME, kind: 'boolean', description: ACT_WORDINGS[LIVE_ACT_WORDING] } as const) : null;
+/** The turn facts' act_for_me: true only when the call said so (a failed call, or the field not asked, is false). */
+export function actForMeOf(values: unknown): boolean { return (values as Record<string, unknown> | null)?.[ACT_FIELD_NAME] === true; }
 export function turnFactsSchema(exchange: boolean): { name: string; fields: readonly unknown[] } {
-  return Object.freeze({ name: 'TaiTurnFacts', fields: exchange ? [REQUEST_FIELD, CONTINUES_TOPIC_FIELD] : [REQUEST_FIELD] });
+  return Object.freeze({ name: 'TaiTurnFacts', fields: [REQUEST_FIELD, ...(exchange ? [CONTINUES_TOPIC_FIELD] : []), ...(ACT_FIELD ? [ACT_FIELD] : [])] });
 }
 
 /* v6.8.8 Gate A2 (A2-2). Where the decision's text names her it writes "Tia", her spoken name read from the persona record

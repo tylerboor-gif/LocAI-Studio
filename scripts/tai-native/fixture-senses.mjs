@@ -106,13 +106,15 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
   };
 
   const vision = {
-    manifest: () => ({ id: 'vision', version: '1', operations: ['recognizeText'], readiness: 'ready', readinessReason: '', permission: 'not-required', consumes: 'image-source/1', osGating: { minimum: '26.0' }, fixture: true }),
+    manifest: () => ({ id: 'vision', version: '2', operations: ['recognizeText', 'recognizeTable'], tables: 'compiled', readiness: 'ready', readinessReason: '', permission: 'not-required', consumes: 'image-source/1', osGating: { minimum: '26.0' }, fixture: true }),
     invoke(call) {
-      if (call.op !== 'recognizeText') return call.fail('unknown-op', `vision has no operation ${call.op}.`, 'invalid');
+      if (call.op !== 'recognizeText' && call.op !== 'recognizeTable') return call.fail('unknown-op', `vision has no operation ${call.op}.`, 'invalid');
       const id = String(call.args.source ?? '');
       let img;
       try { img = id === 'fixture' ? { text: 'LOCAI VISION SMOKE', width: 640, height: 160 } : still(id, call.args); }
       catch (e) { return call.fail(e.code ?? 'vision-error', e.message ?? String(e), e.cls ?? 'error'); }
+      // v6.8.8.6 5A F3: the twin reads the image's lines as one table, a cell per run of two or more spaces (made-up shape).
+      if (call.op === 'recognizeTable') return call.finish({ tables: [{ rows: img.text.split('\n').map(l => l.split(/\s{2,}/)) }], source: id, width: img.width, height: img.height, captureMs: 3, recognizeMs: 9, kept: false, fixture: true });
       const lines = img.text.split('\n').map(text => ({ text, confidence: 0.98 }));
       call.finish({ lines, text: img.text, source: id, width: img.width, height: img.height, captureMs: 3, recognizeMs: 7, kept: false, ...(id === 'screen' ? { minimumTextHeight: 1 / 240, meanLuminance: 182, luminanceSpread: 41, tiles: 0 } : {}), fixture: true });
     },

@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactElement } from 'react';
 import { Badge, Button, ButtonRow, ChipFilter, DetailPill, PageColumns, Stat, StatStrip, Surface, SurfaceHead } from './ui';
 import { JobRow, onToday, boardOrder } from './TaiJobs';
+import { ErrandRow, useOpenErrands } from './TaiErrands';
 import { standingCount, standingStateGet, standingStatePatch, type BoardNote, type OpenLoop } from '../utils/tai/standing/client';
 import { closeLoop, LOOP_OUTCOME_WORD, loopWhy, SUGGESTION_RULES, type Suggestion } from '../utils/tai/standing/board';
 import { acceptSuggestion, canCheckNow, checkNow, dismissSuggestionKind, lastBeat, subscribeBeat } from '../utils/tai/standing/live';
@@ -56,6 +57,8 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost 
   const [checking, setChecking] = useState(false), [checkNote, setCheckNote] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [rowNotes, setRowNotes] = useState<Record<string, string>>({}), [status, setStatus] = useState(''), [busy, setBusy] = useState<string | null>(null);
+  // v6.8.8.6 session 5A (Gate F): the open errands, kept by the launcher (they survive a restart).
+  const { errands, reload: reloadErrands } = useOpenErrands(beat);
   const load = useCallback(async () => {
     try { const s = await standingStateGet(); setLoops(s.loops ?? []); setNotes(s.board ?? []); setSeenAt(prev => (prev === undefined ? s.todaySeenAt ?? null : prev)); } catch { /* the launcher is not reachable: nothing to list */ }
   }, []);
@@ -70,7 +73,10 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost 
   const counts = needCounts(needs);
   const shown = needs.filter(n => filter === 'all' || n.kind === filter);
   const working = boardOrder(workingJobs(jobs, onToday, needs)), herLoops = tiaLoops(loops, jobs);
-  const doing = doingCounts(working.filter(j => j.state !== 'done' && j.state !== 'failed' && j.state !== 'cancelled'), herLoops);
+  const jobDoing = doingCounts(working.filter(j => j.state !== 'done' && j.state !== 'failed' && j.state !== 'cancelled'), herLoops);
+  // An errand she is finding counts as running; one waiting on his answer, or ready to act, as waiting on him.
+  const errandsWaiting = errands.filter(e => e.state !== 'finding').length;
+  const doing = { total: jobDoing.total + errands.length, running: jobDoing.running + errands.length - errandsWaiting, waiting: jobDoing.waiting + errandsWaiting };
   const since = seenAt ?? new Date(new Date(now).setHours(0, 0, 0, 0)).getTime();
   const sinceNow = sinceSummary(loops, notes, since);
   const next = nextUp(beat?.ahead, now);
@@ -160,8 +166,9 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost 
       </Surface>
 
       <Surface aria-labelledby="tai-today-working-h" data-tai-today-working>
-        <SurfaceHead id="tai-today-working-h" title="TIA is working on" help="Her side of what is open, and her jobs. Finished ones move to your day, with how they ended." />
-        {!working.length && !herLoops.length ? <p className="ui-list-meta" data-tai-today-working-empty>Nothing right now.</p> : <ul className="ui-list" data-tai-jobs-list>
+        <SurfaceHead id="tai-today-working-h" title="TIA is working on" help="Her side of what is open: errands, and her jobs. Finished ones move to your day, with how they ended." />
+        {!working.length && !herLoops.length && !errands.length ? <p className="ui-list-meta" data-tai-today-working-empty>Nothing right now.</p> : <ul className="ui-list" data-tai-jobs-list>
+          {errands.map(e => <ErrandRow key={e.id} e={e} onClosed={() => void reloadErrands()} />)}
           {herLoops.map(l => <li key={l.id} className="ui-list-row" data-tai-loop={l.id} data-state={l.state}>
             <div>
               <div className="ui-list-title"><Badge>Doing</Badge> {l.what}</div>

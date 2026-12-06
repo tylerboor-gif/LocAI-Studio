@@ -1,0 +1,60 @@
+// ── TaiErrands.tsx (v6.8.8.6 session 5A, Gate F) — an errand on Today ──
+// Today's locked look (docs/reference/tia-design/today.dc.html) puts errands with her jobs under "TIA is working on": a
+// status pill, the errand's title, its steps as a row of pills (WorkSteps: green done, amber now, grey ahead), one line of
+// the terms she gathered, and two pills: Review (what she found, each with its source, what she tried and what changed; it
+// opens over the page) and Cancel it. The record is the launcher's (it survives a restart). In session 5A an errand ends at
+// "ready to act": nothing here presses anything on any page.
+import { useCallback, useEffect, useState } from 'react';
+import { Badge, Button, ButtonRow, DetailPill } from './ui';
+import { WorkSteps } from './TaiJobs';
+import { errandClose, errandsList, subscribeErrands, type Errand } from '../utils/tai/standing/client';
+import { errandStatus, errandSteps, fieldSaid, termsLine, FIELD_WORD, TRIP_FIELDS } from '../utils/tai/errands/record';
+
+const SOURCE_WORD: Readonly<Record<string, string>> = { calendar: 'Calendar', mail: 'Mail', shelf: 'Shelf', spotlight: 'Files', ty: 'You said' };
+const TRIED_WORD: Readonly<Record<string, string>> = { found: 'found', nothing: 'nothing found', unavailable: 'not available', 'not-approved': 'off, not read', failed: 'did not work', asked: 'asked you' };
+
+/** The open errands (newest first), kept current: read once, again on every beat, and whenever one is saved or closed. */
+export function useOpenErrands(beat: unknown): { errands: Errand[]; reload: () => Promise<void> } {
+  const [errands, setErrands] = useState<Errand[]>([]);
+  const reload = useCallback(async () => { try { setErrands((await errandsList()).errands.filter(e => e.state !== 'closed')); } catch { /* the launcher is not reachable: nothing to list */ } }, []);
+  useEffect(() => { void reload(); }, [reload, beat]);
+  useEffect(() => subscribeErrands(() => { void reload(); }), [reload]);
+  return { errands, reload };
+}
+
+export function ErrandRow({ e, onClosed }: { e: Errand; onClosed?: () => void }) {
+  const [note, setNote] = useState('');
+  const status = errandStatus(e), terms = termsLine(e);
+  const cancel = async () => {
+    try { await errandClose(e.id, 'cancelled', 'ty'); onClosed?.(); } catch (err) { setNote(`It was not cancelled: ${(err as Error).message}`); }
+  };
+  return <li className="ui-list-row" data-tai-errand={e.id} data-state={e.state}>
+    <div>
+      <div className="ui-list-title"><Badge tone={status.tone} data-tai-errand-state>{status.word}</Badge> {e.goal}</div>
+      <WorkSteps steps={errandSteps(e)} />
+      <div className="ui-list-meta" data-tai-errand-terms>{terms || 'Nothing found yet'}{e.state === 'ready' ? ' · ready to act; she presses nothing yet' : e.missing.length ? ` · needs ${e.missing.map(k => FIELD_WORD[k]).join(' and ')}` : ''}</div>
+      {note && <div className="ui-list-meta" role="status">{note}</div>}
+    </div>
+    <ButtonRow>
+      <DetailPill title="Review" data-tai-errand-review>
+        <div data-tai-errand-detail>
+          <p className="ui-list-meta">The details, and where each came from. A detail from a source counts once you say it is right.</p>
+          <ul className="ui-list" data-tai-errand-fields>{TRIP_FIELDS.map(k => {
+            const f = e.fields[k];
+            return <li key={k} className="ui-list-row" data-tai-errand-field={k}>
+              <div><div className="ui-list-title">{FIELD_WORD[k][0]!.toUpperCase() + FIELD_WORD[k].slice(1)}: {f ? fieldSaid(f) : 'not known yet'}</div>
+                {f && <div className="ui-list-meta">{SOURCE_WORD[f.from] ?? f.from}{f.confirmed ? ' · you confirmed it' : ' · not confirmed yet'}</div>}</div>
+            </li>;
+          })}</ul>
+          {e.evidence.length > 0 && <ul className="ui-list" data-tai-errand-evidence>{e.evidence.map(x => <li key={x.id} className="ui-list-row" data-tai-evidence-source={x.source}>
+            <div><div className="ui-list-title"><Badge>{SOURCE_WORD[x.source] ?? x.source}</Badge> {x.title}</div>
+              <div className="ui-list-meta">{[x.when, x.detail].filter(Boolean).join(' · ')}</div></div>
+          </li>)}</ul>}
+          <p className="ui-list-meta" data-tai-errand-tried>Looked in: {e.tried.length ? [...new Map(e.tried.map(t => [t.source ?? t.what, t])).values()].map(t => `${SOURCE_WORD[t.source ?? ''] ?? t.what}, ${TRIED_WORD[t.outcome] ?? t.outcome}`).join(' · ') : 'nothing yet'}.</p>
+          {e.revisions.length > 0 && <p className="ui-list-meta" data-tai-errand-revisions>Changed: {e.revisions.map(r => `${FIELD_WORD[r.field]} from ${r.from || 'nothing'} to ${r.to}`).join(' · ')}.</p>}
+        </div>
+      </DetailPill>
+      <Button size="sm" variant="quiet" data-tai-errand-cancel onClick={() => void cancel()}>Cancel it</Button>
+    </ButtonRow>
+  </li>;
+}

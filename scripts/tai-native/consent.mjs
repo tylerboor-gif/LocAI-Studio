@@ -130,7 +130,7 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
     case 'hands': return op === 'availability' || op === 'invalidate' || op === 'supervision' ? null :
       ['inspect', 'interpret', 'verify'].includes(op) && handsInspectionBinding({ ...args, operation: op }) ? 'hands-inspect' : { refuse: 'Hands permits only a bound selected-window inspection; no actions are enabled.' };
     case 'vision': {
-      if (op !== 'recognizeText') return { refuse: `vision has no governed operation ${op}.` };
+      if (op !== 'recognizeText' && op !== 'recognizeTable') return { refuse: `vision has no governed operation ${op}.` };   // 5A F3: tables, the same grants
       const source = String(args?.source ?? '');
       if (source === 'fixture') return null;
       if (source === 'drop') return 'vision-text';

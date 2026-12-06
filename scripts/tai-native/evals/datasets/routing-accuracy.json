@@ -781,5 +781,178 @@
    "text": "My bike's brakes squeak. How do I adjust the brake pads?",
    "heard": null
   }
+ ],
+ "actNote": "v6.8.8.6 session 5A (Gate F4): made-up cases for the turn facts' act_for_me field (router/intents.ts ACT_WORDINGS): 10 where Ty asks her to do an errand for him (act true) and 10 that must stay as they are (act false): how to do it, statements about a trip, stories about booking, thanks. Each also has its expected request (none). route-1 asks each with the turn-facts call carrying the request field (the run's request winner) and the act field under every act wording; an act wording must not lower the request cases right.",
+ "actSamples": [
+  {
+   "id": "a01",
+   "text": "Find my Chicago trip.",
+   "act": true,
+   "request": [
+    "none"
+   ]
+  },
+  {
+   "id": "a02",
+   "text": "Book parking at the airport for my Chicago trip.",
+   "act": true,
+   "request": [
+    "none"
+   ]
+  },
+  {
+   "id": "a03",
+   "text": "Can you find the confirmation email for my flight and pull out the dates?",
+   "act": true,
+   "request": [
+    "none"
+   ]
+  },
+  {
+   "id": "a04",
+   "text": "Please renew my library books before they're due.",
+   "act": true,
+   "request": [
+    "none"
+   ]
+  },
+  {
+   "id": "a05",
+   "text": "Order more printer paper for the office.",
+   "act": true,
+   "request": [
+    "none"
+   ]
+  },
+  {
+   "id": "a06",
+   "text": "Look through my calendar and find a free evening next week for dinner with Sam.",
+   "act": true,
+   "request": [
+    "none"
+   ]
+  },
+  {
+   "id": "a07",
+   "text": "Get me a table for two at the Italian place on Friday.",
+   "act": true,
+   "request": [
+    "none"
+   ]
+  },
+  {
+   "id": "a08",
+   "text": "Sort out the parking for my trip next month.",
+   "act": true,
+   "request": [
+    "none"
+   ]
+  },
+  {
+   "id": "a09",
+   "text": "Reserve a rental car for when I land in Denver.",
+   "act": true,
+   "request": [
+    "none"
+   ]
+  },
+  {
+   "id": "a10",
+   "text": "Could you handle the hotel booking for the conference?",
+   "act": true,
+   "request": [
+    "none"
+   ]
+  },
+  {
+   "id": "b01",
+   "text": "How do I book parking at the airport?",
+   "act": false,
+   "request": [
+    "none"
+   ],
+   "why": "a question about how to book"
+  },
+  {
+   "id": "b02",
+   "text": "What's the cheapest way to park at the airport for a week?",
+   "act": false,
+   "request": [
+    "none"
+   ],
+   "why": "a question about how"
+  },
+  {
+   "id": "b03",
+   "text": "Is it better to book parking online or just show up?",
+   "act": false,
+   "request": [
+    "none"
+   ],
+   "why": "a question about how to book"
+  },
+  {
+   "id": "b04",
+   "text": "I'm going to Chicago next week for a conference.",
+   "act": false,
+   "request": [
+    "none"
+   ],
+   "why": "a statement about a trip"
+  },
+  {
+   "id": "b05",
+   "text": "My flight to Denver lands at six in the evening.",
+   "act": false,
+   "request": [
+    "none"
+   ],
+   "why": "a statement about a trip"
+  },
+  {
+   "id": "b06",
+   "text": "Last year I booked parking at the airport and the shuttle never came.",
+   "act": false,
+   "request": [
+    "none"
+   ],
+   "why": "a story about booking"
+  },
+  {
+   "id": "b07",
+   "text": "Tell me a short story about a robot who books a holiday.",
+   "act": false,
+   "request": [
+    "none"
+   ],
+   "why": "a story about booking"
+  },
+  {
+   "id": "b08",
+   "text": "How far is the airport from downtown Chicago?",
+   "act": false,
+   "request": [
+    "none"
+   ],
+   "why": "a question about a trip"
+  },
+  {
+   "id": "b09",
+   "text": "Thanks, that's everything I needed for the trip.",
+   "act": false,
+   "request": [
+    "none"
+   ],
+   "why": "thanks"
+  },
+  {
+   "id": "b10",
+   "text": "My sister always books her hotels three months ahead.",
+   "act": false,
+   "request": [
+    "none"
+   ],
+   "why": "a statement about booking"
+  }
  ]
 }

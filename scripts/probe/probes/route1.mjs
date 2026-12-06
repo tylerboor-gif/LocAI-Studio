@@ -14,7 +14,8 @@
 // p90 ms, the instructions' characters and fields, and the ids missed as two bitmasks (a passing receipt carries numbers
 // only: `aMissLo` bit i is r(i+1) for r01–r31, `aMissHi` bit i is r(i+32) for r32–r61; `missedIds` decodes them). About
 // Session 5A (Gate K): 472 decisions (244 routing: variants d and e only; 144 request: 24 cases × 3 wordings × 2; 84
-// heard-word: 14 sentences × 3 wordings × 2), roughly 10 minutes, no spend; 54 receipt numbers.
+// heard-word: 14 sentences × 3 wordings × 2), roughly 10 minutes, no spend; 54 receipt numbers. Gate F adds act_for_me:
+// 176 (44 cases × 2 act wordings × 2), 648 in all, about 14 minutes; 61 receipt numbers.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { bundleApp, senses, appleReady, median } from './pickup-lib.mjs';
@@ -29,7 +30,7 @@ export const ROUTE1_VARIANTS = ROUTE1_MEASURED;
 export const ROUTE1_SAMPLES = 2;
 /** Seconds per on-device decision, from the check-up's median (1,377 ms) and the probe's own overhead. */
 export const SECONDS_PER_DECISION = 1.3;
-export const appCode = (root) => bundleApp(root, "export { ROUTER_SCHEMA, ROUTER_INSTRUCTIONS, REQUEST_FIELD, CONTINUES_TOPIC_FIELD, TURN_FACTS_INSTRUCTIONS, turnFactsSchema, decisionPrompt, REQUEST_WORDINGS, LIVE_REQUEST_WORDING } from './src/utils/tai/router/intents'; export { HEARD_WORDINGS, LIVE_HEARD_WORDING, HEARD_WORD_SCHEMA, HEARD_WORD_MS, heardOutcomeOf } from './src/utils/tai/browser/heardWord';", 'route1');
+export const appCode = (root) => bundleApp(root, "export { ROUTER_SCHEMA, ROUTER_INSTRUCTIONS, REQUEST_FIELD, CONTINUES_TOPIC_FIELD, TURN_FACTS_INSTRUCTIONS, turnFactsSchema, decisionPrompt, REQUEST_WORDINGS, LIVE_REQUEST_WORDING, ACT_WORDINGS, LIVE_ACT_WORDING, ACT_FIELD_NAME } from './src/utils/tai/router/intents'; export { HEARD_WORDINGS, LIVE_HEARD_WORDING, HEARD_WORD_SCHEMA, HEARD_WORD_MS, heardOutcomeOf } from './src/utils/tai/browser/heardWord';", 'route1');
 
 /* v6.8.8.6 session 5A (K4b): the heard-word check's own prompt, measured. The dataset's `heardSamples` (14 made-up spoken
    sentences: 7 with one misheard word, 7 with none; h01 is the shape of Ty's bread question) are asked with the app's own
@@ -84,10 +85,34 @@ export function route1RequestWinner(metrics, wordings, live, floor = ROUTE1_FLOO
   const score = (w) => metrics[`${wordingPrefix(w)}Correct`] ?? -1;
   return [...wordings].sort((a, b) => score(b) - score(a) || (b === live) - (a === live) || wordings.indexOf(a) - wordings.indexOf(b))[0] ?? null;
 }
-/** The schema of the turn-facts call with the request field in one wording. Pure. */
-export function factsSchemaIn(m, wording, exchange) {
-  const schema = m.turnFactsSchema(!!exchange);
-  return { name: schema.name, fields: schema.fields.map((f) => ({ ...f, ...(f.name === m.REQUEST_FIELD.name ? { description: m.REQUEST_WORDINGS[wording] } : {}), ...(f.choices ? { choices: [...f.choices] } : {}) })) };
+/** The schema of the turn-facts call with the request field in one wording, and (session 5A, F4) the act field in one act
+ *  wording, or without the act field (`act` null: the request part is measured as Ty's last run measured it). Pure. */
+export function factsSchemaIn(m, wording, exchange, act = null) {
+  const schema = m.turnFactsSchema(!!exchange), actName = m.ACT_FIELD_NAME ?? 'act_for_me';
+  const fields = schema.fields.filter((f) => f.name !== actName).map((f) => ({ ...f, ...(f.name === m.REQUEST_FIELD.name ? { description: m.REQUEST_WORDINGS[wording] } : {}), ...(f.choices ? { choices: [...f.choices] } : {}) }));
+  if (act && m.ACT_WORDINGS?.[act]) fields.push({ name: actName, kind: 'boolean', description: m.ACT_WORDINGS[act] });
+  return { name: schema.name, fields };
+}
+
+/* v6.8.8.6 session 5A (Gate F4): act_for_me, measured. Each case of actSamples (10 act, 10 that must stay false) and each
+   request case is asked with the turn-facts call carrying the request field in the run's request winner and the act field
+   in each act wording, interleaved, ROUTE1_SAMPLES times. Per act wording: act cases right (every sample's act_for_me is
+   the case's), their missed ids as a mask, and the request cases right with the act field present. Pure. */
+export const actPrefix = (w) => `act${String(w).charAt(0).toUpperCase()}${String(w).slice(1)}`;
+export function route1ActMetrics(rows, actCases, requestCases, prefix) {
+  const actMissed = actCases.filter((c) => { const mine = rows.filter((r) => r.id === c.id); return !mine.length || !mine.every((r) => r.ok && r.act === c.act); });
+  let mask = 0; for (const c of actMissed) { const i = actCases.indexOf(c); if (i >= 0 && i < 31) mask |= 1 << i; }
+  const req = route1RequestMetrics(rows.filter((r) => requestCases.some((c) => c.id === r.id)), requestCases, 'x');
+  return { [`${prefix}Correct`]: actCases.length - actMissed.length, [`${prefix}MissMask`]: mask >>> 0, [`${prefix}RequestCorrect`]: req.xCorrect };
+}
+/** The act wording with the most act cases right among those whose request cases right did not fall below the request
+ *  winner's own count; a tie keeps the live one, then listed order. Null when none qualifies or routing d is below the
+ *  floor (then the field is turned off by the one-line change: LIVE_ACT_WORDING = null). Pure. */
+export function route1ActWinner(metrics, wordings, live, requestBaseline, floor = ROUTE1_FLOOR) {
+  if (!(metrics.dCorrect >= floor)) return null;
+  const ok = wordings.filter((w) => (metrics[`${actPrefix(w)}RequestCorrect`] ?? -1) >= requestBaseline);
+  const score = (w) => metrics[`${actPrefix(w)}Correct`] ?? -1;
+  return [...ok].sort((a, b) => score(b) - score(a) || (b === live) - (a === live) || wordings.indexOf(a) - wordings.indexOf(b))[0] ?? null;
 }
 /** The live routing decision's floor (session 4's kickoff: 47 of 61 on 14e4520b). */
 export const ROUTE1_FLOOR = 47;
@@ -158,9 +183,10 @@ export async function run(ctx) {
   const lessons = typeof rules?.body?.lessons?.text === 'string' && rules.body.lessons.text.trim() ? rules.body.lessons.text : null;
   const variants = route1Variants(m, lessons), samples = ctx.samples ?? ROUTE1_SAMPLES;
   const asks = ds.requestSamples ?? [], wordings = Object.keys(m.REQUEST_WORDINGS ?? {}), live = m.LIVE_REQUEST_WORDING;
-  const heardTotal = (ds.heardSamples ?? []).length * Object.keys(m.HEARD_WORDINGS ?? {}).length * samples;
+  const heardTotal = (ds.heardSamples ?? []).length * Object.keys(m.HEARD_WORDINGS ?? {}).length * samples
+    + ((ds.actSamples ?? []).length && (ds.requestSamples ?? []).length ? ((ds.requestSamples ?? []).length + (ds.actSamples ?? []).length) * Object.keys(m.ACT_WORDINGS ?? {}).length * samples : 0);   // 5A F4: the act part
   const total = cases.length * ROUTE1_VARIANTS.length * samples, reqTotal = asks.length * wordings.length * samples;
-  say(ctx, `route-1: ${total + reqTotal + heardTotal} on-device decisions (${cases.length} cases × ${ROUTE1_VARIANTS.length} variants × ${samples}, then ${asks.length} request cases × ${wordings.length} wordings × ${samples}, then ${heardTotal} heard-word checks), about ${Math.round((total + reqTotal + heardTotal) * SECONDS_PER_DECISION / 60)} minutes. No spend; nothing leaves the Mac.`);
+  say(ctx, `route-1: ${total + reqTotal + heardTotal} on-device decisions (${cases.length} cases × ${ROUTE1_VARIANTS.length} variants × ${samples}, then ${asks.length} request cases × ${wordings.length} wordings × ${samples}, then ${heardTotal} heard-word and act decisions), about ${Math.round((total + reqTotal + heardTotal) * SECONDS_PER_DECISION / 60)} minutes. No spend; nothing leaves the Mac.`);
   const rows = [];
   // Interleaved: each case asks every variant in turn, so drift on the Mac falls on all five alike.
   for (let s = 0; s < samples; s++) for (const c of cases) for (const v of ROUTE1_VARIANTS) {
@@ -201,6 +227,26 @@ export async function run(ctx) {
     }
     const hw = route1HeardWinner(metrics, heardWordings, heardLive);
     say(ctx, hw === heardLive ? `  heard winner: ${hw}, the live wording. Change nothing.` : `  heard winner: ${hw}. The one-line change: in src/utils/tai/browser/heardWord.ts, LIVE_HEARD_WORDING = '${hw}'.`);
+  }
+  // Session 5A (F4): act_for_me beside the run's request winner (the live wording when none won), under every act wording.
+  const actAsks = ds.actSamples ?? [], actWordings = Object.keys(m.ACT_WORDINGS ?? {}), actLive = m.LIVE_ACT_WORDING ?? null;
+  if (actAsks.length && actWordings.length && asks.length) {
+    const reqWin = route1RequestWinner(metrics, wordings, live) ?? live, both = [...asks, ...actAsks], actRows = [];
+    for (let k = 0; k < samples; k++) for (const c of both) for (const w of actWordings) {
+      ctx.event?.(`sample ${k + 1}: ${c.id} act ${w}`);
+      const ex = c.exchange ?? null;
+      const r = await senses(ctx, 'appleModel', 'decide', { prompt: m.decisionPrompt(c.text, ex), instructions: `${m.TURN_FACTS_INSTRUCTIONS}${ex && lessons ? `\n${lessons}` : ''}`, schema: factsSchemaIn(m, reqWin, ex, w), temperature: 0 }, { deadlineMs: 15000 });
+      actRows.push({ wording: w, id: c.id, ok: r.ok, request: r.ok ? r.result?.values?.request ?? null : null, act: r.ok ? r.result?.values?.[m.ACT_FIELD_NAME] === true : null });
+    }
+    metrics.actCases = actAsks.length;
+    for (const w of actWordings) Object.assign(metrics, route1ActMetrics(actRows.filter((x) => x.wording === w), actAsks, asks, actPrefix(w)));
+    const base = metrics[`${wordingPrefix(reqWin)}Correct`];
+    for (const w of actWordings) { const p = actPrefix(w); say(ctx, `  act wording ${w}${w === actLive ? ' (live)' : ''}: act ${metrics[`${p}Correct`]}/${actAsks.length}, missed ${requestMissedIds(metrics[`${p}MissMask`], actAsks).join(' ') || 'none'}; request beside it ${metrics[`${p}RequestCorrect`]}/${asks.length} (the request wording ${reqWin} alone: ${base}/${asks.length})`); }
+    const aw = metrics.dCorrect >= ROUTE1_FLOOR ? route1ActWinner(metrics, actWordings, actLive, base) : undefined;
+    say(ctx, aw === undefined ? `  routing ${metrics.dCorrect}/${cases.length} is below ${ROUTE1_FLOOR}: no act wording is chosen on this run. Change nothing.`
+      : aw === null ? (actLive === null ? '  act: no wording keeps the request cases right; the field stays off. Change nothing.' : "  act: no wording keeps the request cases right. The one-line change: in src/utils/tai/router/intents.ts, LIVE_ACT_WORDING = null.")
+      : aw === actLive ? `  act winner: ${aw}, the live wording. Change nothing.`
+      : `  act winner: ${aw}. The one-line change: in src/utils/tai/router/intents.ts, LIVE_ACT_WORDING = '${aw}'.`);
   }
   const failed = rows.filter((r) => !r.ok).length;
   return { status: failed > rows.length / 4 ? 'fail' : 'pass', code: failed > rows.length / 4 ? 'DECISIONS_FAILED' : 'MEASURED', metrics };

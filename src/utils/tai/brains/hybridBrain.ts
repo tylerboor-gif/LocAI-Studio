@@ -22,6 +22,7 @@
 //
 // v6.8.8 U2 — a turn that continues the one before it (responder.ts `continues`) is judged, routed and answered as the
 // joined sentence.
+import { errandHooks, type ErrandHooks } from '../errands/errand';
 import { markTurn, timedWait } from '../telemetry/turnTimings';
 import { noteTurnPath, noteTurnDoing, whileTurnDoing } from '../floor/turnFloor';
 import { registerEarlyWork, takeEarly } from '../floor/earlyStart';
@@ -82,6 +83,8 @@ export interface RouteDecision {
   request?: import('../router/intents').TurnRequest;
   /** v6.8.8.2 Gate F (F1, router v7): the decision's continues_topic, asked only when it was given an exchange. */
   continuesTopic?: boolean;
+  /** v6.8.8.6 session 5A (Gate F4): the turn facts' act_for_me: he asks her to do an errand for him (not how to do it). */
+  actForMe?: boolean;
   /** v6.8.8.3 G4: the intent came from the model, or (it answered unknown) from LocAI's keyword rules. */
   intentFrom?: 'model' | 'fallback';
   schemaValid?: boolean;
@@ -186,6 +189,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   hub?: HubSense | null;
   /** v6.8.8.2 E3: the "save this" flow (default save/saveThis.ts; null: off, tests). */
   save?: SaveThis | null;
+  /** v6.8.8.6 session 5A (Gate F): errands (default errands/errand.ts; null: off, tests). */
+  errand?: ErrandHooks | null;
   /** v6.8.8.6 session 4 (S2): who writes her short line on a hold (default Apple on device, floor/holdLine.ts; null: silent, tests). */
   holdLine?: typeof appleHoldWriter | null;
   /** v6.8.8.2 Gate F (F4): this brain's name as the Deep brain setting reads now (brains/deepBrainNames.ts hybridLabel). */
@@ -316,6 +321,19 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       // Gate S R3 (CORR-03): with calendar reading unavailable, a calendar question is answered by LocAI's own sentence:
       // no model, so no event can be asserted from memory or history (Round 3: Qwen named a deleted event).
       const id = context.currentTurnId;   // v6.8.7.4 D0: every wait below is named in the turn record
+      /* v6.8.8.6 session 5A (Gate F1): his very next turn after her question about an errand is read against that errand
+         first (Apple on device, once): yes, a change ("actually Saturday"), drop it. The same errand is revised, never a
+         second one. Anything else goes on as any turn. */
+      const errands = opts.errand === null ? null : opts.errand ?? errandHooks;
+      if (errands?.follows(context)) {
+        const line = await errands.revise(text, context).catch(() => null);
+        if (line != null) {
+          markTurn(id, 'routeDecided');
+          context.onText?.(line);
+          brain.onEvent?.({ type: 'answered', decisionId: `errand-${Date.now().toString(36)}`, by: 'none' });
+          return settle('none', line);
+        }
+      }
       // v6.8.7.4 D4: a heavy job Ty asked for is running, and only one heavy thing runs at a time. Apple takes this turn
       // as a light one; if he cannot, or hands it up, LocAI says the job is still running. No look, no lookup, no Qwen.
       if (context.heavyBusy) {
@@ -738,6 +756,20 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           return settle('none', rest.text);
         }
         context.onRoute?.({ resumeNothing: true } as unknown as import('../sessionProtocol').TaiTurnRoute);
+      }
+      /* v6.8.8.6 session 5A (Gate F2, F4): he asks her to do an errand for him (the turn facts' act_for_me, read by Apple's
+         typed call, never by words). When it is one she can carry (it needs a trip's days), she finds the trip in the
+         sources he approved and says what she found, with each source, and what is missing; the errand is kept by the
+         launcher and shows on Today. Otherwise (null) the turn is answered as before. Not on a turn LocAI Voice did not
+         settle; nothing is pressed on any page. */
+      if (decision.actForMe && decision.tier === 'apple-model' && !unsettled && errands) {
+        const line = await errands.start(text, context).catch(() => null);
+        if (line != null) {
+          spec?.drop(); dropHead(true);
+          context.onText?.(line);
+          brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'none' });
+          return settle('none', line);
+        }
       }
       // v6.8.8.2 (B7, B9): "think harder" and Qwen by name reach the deep seat as the decision read them.
       if ((decision.request === 'deeper' || decision.request === 'qwen') && !unsettled) context = { ...context, routeRequest: decision.request };

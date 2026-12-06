@@ -394,6 +394,8 @@ export interface TaiTurnRoute {
     heard?: { heard: string; meant: string; asHeard: string } };
   /** v6.8.8.6 session 5A (K4a): the heard-word check on this turn's lookup: what it came to and its ms (`used`: its fitting
    *  word replaced the search; false with outcome `fixed`: it came after the search had returned), or why it was not asked. */
+  /** v6.8.8.6 session 5A (Gate F): this turn was an errand's (errands/errand.ts): its id and its state after the turn. */
+  errand?: { id: string; state: 'finding' | 'asking' | 'ready' | 'closed' };
   heardCheck?: { outcome: 'fixed' | 'nothing-misheard' | 'unusable' | 'late' | 'failed' | 'stopped' | 'not-asked'; ms?: number; used?: boolean; why?: 'typed' | 'explicit' | 'earlier-turn' | 'follow-up' };
   /** v6.8.8.2 Gate F (F1, F6): the deep seat declined (a hand-up the decision refused, or a non-answer) and no lookup ran. */
   deepDeclined?: { why: 'hand-up-refused' | 'non-answer' };

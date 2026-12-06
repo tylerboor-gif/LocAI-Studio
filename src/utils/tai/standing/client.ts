@@ -109,3 +109,30 @@ export function resetStandingClientForTests(): void { conversationLive = false; 
  *  named are the ones this page runs in, so the launcher can bring the right one forward on the next click. */
 export const notifyClicksPoll = (hosts: readonly string[]) => call<{ clicks: { id: string; at: number }[] }>(`notify/clicks${hosts.length ? `?${hosts.map(h => `host=${encodeURIComponent(h)}`).join('&')}` : ''}`);
 export const standingCount = (name: string) => { void call('count', { name }).catch(() => undefined); };
+
+/* v6.8.8.6 session 5A (Gate F1): an errand, one task she carries for Ty, kept by the launcher (scripts/tai-standing/
+   errands.mjs) so it survives a restart. The fields he confirmed or that she found and showed him, the evidence each came
+   from (with the source's own id), what is still missing and what she tried. Nothing here leaves the Mac. */
+export type ErrandField = 'destination' | 'leaves' | 'returns';
+export type EvidenceSource = 'calendar' | 'mail' | 'shelf' | 'spotlight' | 'ty';
+export type ErrandState = 'finding' | 'asking' | 'ready' | 'closed';
+export interface ErrandFieldValue { value: string; /** YYYY-MM-DD for a date field */ day?: string; from: EvidenceSource; evidenceId?: string; confirmed: boolean; at: number }
+export interface ErrandEvidence { id: string; source: EvidenceSource; title: string; when: string; detail: string; at: number }
+export interface ErrandTried { at: number; what: string; source?: EvidenceSource; outcome: 'found' | 'nothing' | 'unavailable' | 'not-approved' | 'failed' | 'asked'; detail: string }
+export interface ErrandRevision { at: number; field: ErrandField; from: string; to: string }
+export interface Errand {
+  id: string; goal: string; kind: 'trip' | 'other'; place: string; state: ErrandState;
+  outcome?: 'cancelled' | 'done' | 'not-owed'; closedAt?: number; closedBy?: 'ty' | 'tia';
+  fields: Partial<Record<ErrandField, ErrandFieldValue>>; missing: ErrandField[];
+  evidence: ErrandEvidence[]; tried: ErrandTried[]; revisions: ErrandRevision[];
+  createdAt: number; updatedAt: number; rev: number; sessionId: string;
+}
+/** A page that shows errands (Today) hears when one is saved or closed here. */
+const errandListeners = new Set<() => void>();
+export function subscribeErrands(f: () => void): () => void { errandListeners.add(f); return () => { errandListeners.delete(f); }; }
+const changed = <T>(p: Promise<T>) => p.then(r => { for (const f of [...errandListeners]) { try { f(); } catch { /* a listener never breaks a save */ } } return r; });
+export const errandsList = () => call<{ errands: Errand[] }>('errands');
+export const errandGet = (id: string) => call<{ errand: Errand | null }>(`errand?id=${encodeURIComponent(id)}`);
+/** Saves one record; `baseRev` is the revision it was read at (a stale write is refused with code http-409). */
+export const errandSave = (errand: Errand, baseRev?: number) => changed(call<{ ok: true; errand: Errand }>('errand', { errand, ...(baseRev != null ? { baseRev } : {}) }));
+export const errandClose = (id: string, outcome: 'cancelled' | 'done' | 'not-owed' = 'cancelled', by: 'ty' | 'tia' = 'ty') => changed(call<{ ok: true; errand: Errand }>('errand/close', { id, outcome, by }));
