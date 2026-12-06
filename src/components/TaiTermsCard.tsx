@@ -32,7 +32,8 @@ export function cardWords(b: Booking): { headline: string; sub: string } {
 /** Bookings for the page: read on mount, on a beat, and when one is changed here. */
 export function useBookings(beat: unknown): { bookings: Booking[]; reload: () => Promise<void> } {
   const [bookings, setBookings] = useState<Booking[]>([]);
-  const reload = useCallback(async () => { try { setBookings((await bookingsList()).bookings); } catch { /* no launcher booking here: none shown */ } }, []);
+  // A missing, failed or malformed bookings read shows no card: it never takes down the host that mounts it.
+  const reload = useCallback(async () => { try { const r = await bookingsList(); setBookings(Array.isArray(r?.bookings) ? r.bookings.filter(b => b && typeof b === "object" && b.terms && typeof b.state === "string") : []); } catch { setBookings([]); } }, []);
   useEffect(() => { void reload(); }, [reload, beat]);
   useEffect(() => subscribeErrands(() => void reload()), [reload]);
   return { bookings, reload };
@@ -90,11 +91,12 @@ export function TermsCard({ b, errand, onChanged }: { b: Booking; errand?: Erran
   );
 }
 
-/** The cards TIA's conversation shows: every booking still waiting on him or on the page, and one reserved in the last 10 minutes. */
+/** The cards TIA's conversation shows: every booking still waiting on him or on the page, and one reserved in the last 10
+ *  minutes. The host reads the bookings once (useBookings in TaiAppHost) and passes them down, so a card showing in Mini or
+ *  on the stage makes no launcher call of its own. */
 export const CARD_RECENT_MS = 10 * 60_000;
-export function TaiTermsCards({ beat = 0 }: { beat?: unknown }) {
-  const { bookings, reload } = useBookings(beat);
-  const shown = bookings.filter(b => b.state === 'asking' || b.state === 'changed' || b.state === 'uncertain' || b.state === 'payment' || (b.state === 'reserved' && Date.now() - b.updatedAt < CARD_RECENT_MS));
+export function TaiTermsCards({ bookings, onChanged }: { bookings: readonly Booking[]; onChanged?: () => void }) {
+  const shown = (Array.isArray(bookings) ? bookings : []).filter(b => b.state === 'asking' || b.state === 'changed' || b.state === 'uncertain' || b.state === 'payment' || (b.state === 'reserved' && Date.now() - b.updatedAt < CARD_RECENT_MS));
   if (!shown.length) return null;
-  return <div data-tai-terms-cards>{shown.map(b => <TermsCard key={b.id} b={b} onChanged={() => void reload()} />)}</div>;
+  return <div data-tai-terms-cards>{shown.map(b => <TermsCard key={b.id} b={b} onChanged={onChanged} />)}</div>;
 }

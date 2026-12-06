@@ -663,6 +663,8 @@ final class Listener: @unchecked Sendable {
         // v6.8.8.6 session 5B R1: a conversation never ends on a clock that runs from its start (tai-mxc8s1ad: "timeout"
         // 301 s after mic.started, mid-conversation). A live capture ends only after `idleSeconds` with no speech from him
         // and no reply from her (noteActivity re-arms it). Ambient listening keeps its 30-minute clamp; scribe mode its own cap.
+        // The cap of an ambient or scribe capture (the scribe block below reports it); a live capture has none.
+        let cap = scribeMode ? ScribeLimits.clamp(maxSeconds) : max(10, min(maxSeconds, 1800))
         if !scribeMode && ambient == nil {
             idleLimitSeconds = Listener.clampIdle(idleSeconds)
             noteActivity()
@@ -670,7 +672,6 @@ final class Listener: @unchecked Sendable {
             idleLimitSeconds = nil
             let deadline = DispatchWorkItem { [weak self] in Task { await self?.stop(reason: self?.scribe != nil ? "cap" : "timeout") } }
             captureDeadline = deadline
-            let cap = scribeMode ? ScribeLimits.clamp(maxSeconds) : max(10, min(maxSeconds, 1800))
             DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(cap), execute: deadline)
         }
         if let s = scribe {
