@@ -1508,3 +1508,10 @@ New:
 | `scripts/tai-standing/host-app-owed.test.mjs` | Keep (new), node:test | macSense marks the page's own browser `host` and protected (groupApps, cleanHostApps, readMacSense, macSenseText, GET /tai/standing/mac?host=); state.mjs keeps the `not-owed` outcome. |
 | `tests/live-session/v6874-gate6.ts` (`open_loops_and_suggestions`) | Rewrite (rule 19) | Was: noticed fixtures without `owed`, a commitment became a loop by category alone, suggestion kinds `['quit-app','rerun-job','loop-done']`. Now: fixtures are `owed: true`; kinds `['quit-app','rerun-job']`. |
 | `tests/mounted-ui/v6874-today.tsx` (`today_suggestions_accept_and_not_now`) | Rewrite (rule 19) | Was: 3 suggestions, the old loop's "Done with it?" a suggestion. Now: 2 suggestions, Not now leaves 1, and "Done with it?" is on the loop's row (Done there). |
+
+### v6.8.8.6 session 2B, Gate B2b
+
+| File | Disposition | What it proves / what changed |
+|---|---|---|
+| `tests/live-session/v6886-s2b-b2b-reminder-length.ts` | Keep (new), change-impact | `lengthFromNow`, a length of time from now is a due time (including spaced compounds like "twenty five minutes"), the card's Worked out line. |
+| `tests/mounted-ui/v6886-s2b-mini-approvals.tsx` | Keep (new), change-impact | B2b item 9: with TIA docked as Mini, a waiting reminder review card opens Mini's stack and shows there; Approve/Decline settle it; another provider's approval does not open Mini. |

@@ -25,6 +25,7 @@ import { deskPresence, deskPresenceStage } from '../../utils/tai/senses/deskPres
  */
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { getPendingApprovals, subscribeApprovals } from '../../utils/toolApproval';   // v6.8.8.6 2B (B2b item 9)
 import type * as THREE from 'three';
 import { subscribeTestLabEvents, recentTestLabEvents, type StampedTestLabEvent, type TestLabEvent } from '../../utils/testLab/events';
 import { TAI_CLUSTERS, buildTaiGraph, clusterForDestination, taiRuntimeVisual, withScribing, type TaiQuality, type TaiReaction } from './taiModel';
@@ -336,7 +337,13 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
     ?? (typeof doing === 'string' && doing ? doing : null) ?? browserStep ?? (typeof doing === 'string' ? null : doing ?? null);
   const preview = useFreshPreview(conversation?.session, previewAction);
   const previewOpen = canWhisper && !convoOpen && !!preview;
-  const stackOpen = whisperOpen || previewOpen;
+  /* v6.8.8.6 session 2B (Gate B2b item 9): a review card (a reminder, a calendar event) waits in TIA's approvals, which sit
+     under the stage's composer. With TIA docked as Mini the stage is hidden, so a request made by voice in Mini or typed in
+     Mini's composer waited for an answer Ty could not see ("Remind me to stretch in one minute" made nothing). While one
+     waits, Mini's own stack opens and shows it beside her, where he is talking; on the stage it stays under the composer. */
+  const pendingApprovals = useSyncExternalStore(subscribeApprovals, getPendingApprovals);
+  const approvalWaiting = canWhisper && !selected && !!conversation?.approvals && pendingApprovals.some(a => a.provider === 'tai-local');   // on the Companion page the stage shows it
+  const stackOpen = whisperOpen || previewOpen || approvalWaiting;
   useEffect(() => {
     if (!canWhisper) return;
     const open = () => openWhisper();
@@ -858,6 +865,7 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
                 if(typeof target?.closest==='function'&&target.closest('[data-tai-voice-popup], [data-composer-destination-popup]'))return;
                 if (e.key === 'Escape' && !e.currentTarget.querySelector('#tl-commands')) { e.preventDefault(); e.stopPropagation(); closeWhisper(); }
               }}>
+              {approvalWaiting && <div className="tai-mini-approvals" data-tai-mini-approvals>{conversation.approvals}</div>}
               {previewOpen && preview && <MiniPreview lines={preview} onOpen={() => { setMiniConversationOpen(true); openWhisper(); }} />}
               {whisperOpen && convoOpen && <MiniConversation session={conversation.session} action={working ? `Simulation · ${hands!.state}` : doing ?? null} liveView={liveView} />}
               {whisperOpen && (conversation.renderComposer ? conversation.renderComposer('mini', { autoFocus: true }) : conversation.composer)}
@@ -939,6 +947,8 @@ function TaiStage({ hidden = false, conversation, composerHeld = null, mode, sta
     {setup}
     {parts.tools()}
     {parts.wakePanel}
+    {parts.historyPanel}
+    {parts.diagnosticsPanel}
     {parts.usage}
   </section>;
   return (
@@ -947,8 +957,6 @@ function TaiStage({ hidden = false, conversation, composerHeld = null, mode, sta
         {context}
         {/* G2b: no caret folds on TIA's pages. What started open is shown; the rest opens from a pill, in a popover. */}
         <section className="taui-fold taui-readout ui-detail-section" data-taui-readout data-taui-visual-controls><h4 className="ui-detail-section-head">Visualization &amp; advanced graphics</h4>{controls}</section>
-    {parts.historyPanel}
-    {parts.diagnosticsPanel}
         {liveness}
         {/* v6.8.3.2 reissue — long copy and owner evaluation are disclosures, not permanent rail height. */}
         <DetailPill title="About this visualization" className="taui-fold taui-about" data-taui-about>{honesty}</DetailPill>

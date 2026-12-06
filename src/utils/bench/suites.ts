@@ -460,6 +460,10 @@ const V688_REGRESSIONS: readonly string[] = [
   /* v6.8.8.6 session 2B Gate A2 (open loops need owed, host app owed) */
   'tests/live-session/v6886-s2b-a2-loops-and-host.ts', // v6.8.8.6 2B A2: open loops and the host app by owed
   'tests/mounted-ui/v6886-s2b-today-owed.tsx', // v6.8.8.6 2B A2 mounted: Today with owed loops
+  //
+  /* v6.8.8.6 session 2B Gate B2b (a length of time from now is a due time, Mini approvals) */
+  'tests/live-session/v6886-s2b-b2b-reminder-length.ts', // v6.8.8.6 2B B2b: lengthFromNow, due now plus the length, the card's Worked out line
+  'tests/mounted-ui/v6886-s2b-mini-approvals.tsx', // v6.8.8.6 2B B2b mounted: Mini approvals
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

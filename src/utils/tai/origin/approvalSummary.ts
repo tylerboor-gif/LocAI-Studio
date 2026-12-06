@@ -15,6 +15,7 @@ export function approvalSummary(capability: Pick<TaiCapability, 'id' | 'title'>,
     const allDay = args.allDay === true, due = String(args.due ?? '');
     const dueText = !due ? 'No due date' : allDay ? new Date(due).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : when(due);
     const fields = [{ label: 'Reminder', value: String(args.title ?? '') }, { label: 'Due', value: dueText }, { label: 'List', value: String(args.list ?? '') || (args.listId ? 'The list you named' : 'Your default list') }];
+    if (args.workedOut) fields.push({ label: 'Worked out', value: String(args.workedOut).slice(0, 80) });   // v6.8.8.6 2B: "in 20 minutes, from 3:22 PM: 3:42 PM"
     if (args.said) fields.push({ label: 'Said in the meeting', value: `${String(args.said).slice(0, 80)} (not a date TIA could set exactly)` });
     return { text: `Make the reminder “${String(args.title ?? '').slice(0, 120)}”: ${dueText.toLowerCase() === 'no due date' ? 'no due date' : `due ${dueText}`}.`, fields };
   }

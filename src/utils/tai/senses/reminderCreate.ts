@@ -20,7 +20,8 @@ const REVIEW_MS = 5 * 60_000;
 const DAY = 86400000;
 
 /** Exactly what would be written. `listId` '' means the default Reminders list. `due` is ISO or null (no due date). */
-export interface ReminderPreview { title: string; listId: string; list: string; due: string | null; allDay: boolean; summary: string; /** words that could not be made a due time (shown on the card) */ said?: string }
+export interface ReminderPreview { title: string; listId: string; list: string; due: string | null; allDay: boolean; summary: string; /** words that could not be made a due time (shown on the card) */ said?: string;
+  /** v6.8.8.6 2B: a length of time from now and the exact time it gave ("in 20 minutes, from 3:22 PM: 3:42 PM"), on the card */ workedOut?: string }
 export interface MadeReminder { created: boolean; reminderId: string; title: string; list: string; listId: string; due?: string; allDay: boolean }
 
 const tidy = (t: string) => t.replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
@@ -50,21 +51,49 @@ function titleOf(original: string, cut: readonly string[]): string | null {
   return (phrase[0].toUpperCase() + phrase.slice(1)).slice(0, 200);
 }
 
+/* v6.8.8.6 session 2B (Gate B2b item 8): "Remind me to stretch in one minute" gave Ty no reminder he could use: the draft
+   read only a day and a clock time, so "in one minute", "in 20 minutes", "in an hour" stayed in the title and the reminder
+   had no due time. A length of time from now is a due time: now plus that length, to the nearest minute (Reminders keeps
+   minutes), and the card says the exact time it worked out and from when. */
+const COUNT: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+  fifteen: 15, twenty: 20, 'twenty-five': 25, thirty: 30, forty: 40, 'forty-five': 45, fifty: 50, sixty: 60, ninety: 90 };
+/** "in 20 minutes", "in an hour", "in half an hour", "in an hour and a half", "in 2 hours 30 minutes": minutes from now, and
+ *  the words said. Null when the text names no length of time. Pure. */
+export function lengthFromNow(t: string): { minutes: number; said: string } | null {
+  // "twenty five" and "twenty-five" alike: a tens word and a unit word add up.
+  const n = (w: string): number | null => { if (/^\d{1,4}$/.test(w)) return Number(w); if (COUNT[w] != null) return COUNT[w]!; const [t, u] = w.split(/[-\s]+/); const tv = t ? COUNT[t] : undefined, uv = u ? COUNT[u] : undefined; return tv != null && uv != null && tv >= 20 && tv % 10 === 0 && uv < 10 ? tv + uv : null; };
+  let m = /\bin\s+(?:about\s+)?half an hour\b/.exec(t);
+  if (m) return { minutes: 30, said: m[0] };
+  m = /\bin\s+(?:about\s+)?(a|an|one)\s+hour and a half\b/.exec(t);
+  if (m) return { minutes: 90, said: m[0] };
+  m = /\bin\s+(?:about\s+)?(\d{1,4}|[a-z]+(?:[-\s][a-z]+)?)\s*(hours?|hrs?|minutes?|mins?)\b(?:\s*(?:and\s+)?(\d{1,4}|[a-z]+(?:[-\s][a-z]+)?)\s*(minutes?|mins?)\b)?/.exec(t);
+  if (!m) return null;
+  const a = n(m[1]!), b = m[3] ? n(m[3]) : 0;
+  if (a == null || b == null || a <= 0) return null;
+  const minutes = (/^h/.test(m[2]!) ? a * 60 : a) + (m[3] ? b : 0);
+  return minutes > 0 && minutes <= 60 * 24 * 7 ? { minutes, said: m[0] } : null;
+}
+const clockOf = (d: Date) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+
 export type ReminderDraft =
-  | { kind: 'draft'; title: string; due: Date | null; allDay: boolean; listName: string | null }
+  | { kind: 'draft'; title: string; due: Date | null; allDay: boolean; listName: string | null; /** a length of time from now, as worked out */ workedOut?: string }
   | { kind: 'unclear'; missing: string[]; sentence: string };
 
 /** The exact reminder Ty asked for, or what is missing. Never writes; never guesses AM/PM or the title. A day with no time
  *  is an all-day reminder; a time with no day is today (said back on the card), or asked about once it has passed. Pure. */
 export function draftReminder(text: string, now = new Date()): ReminderDraft {
   const t = tidy(text).toLowerCase();
-  const day = dayOf(t, now), times = timesOf(t);
+  const span = lengthFromNow(t), day = span ? null : dayOf(t, now), times = span ? null : timesOf(t);
   const listName = /\b(?:on|to|in) (?:my|the) ([\w ]{1,30}?) list\b/i.exec(tidy(text))?.[1]?.trim() ?? null;
-  const title = titleOf(text, [day?.said, times?.said, listName ? `${listName} list` : undefined].filter((x): x is string => !!x));
+  const title = titleOf(text, [span?.said, day?.said, times?.said, listName ? `${listName} list` : undefined].filter((x): x is string => !!x));
   const missing: string[] = [];
   if (!title) missing.push('what the reminder should say');
   if (times?.start === 'ambiguous') missing.push('whether the time is AM or PM');
   if (missing.length) return { kind: 'unclear', missing, sentence: `I didn’t make a reminder yet: I need ${missing.join(' and ')}. For example: “Remind me to call the venue tomorrow at 3 PM.”` };
+  if (span) {
+    const due = new Date(Math.round((now.getTime() + span.minutes * 60_000) / 60_000) * 60_000);   // to the nearest minute (Reminders keeps minutes)
+    return { kind: 'draft', title: title!, due, allDay: false, listName, workedOut: `${span.said.replace(/^in\s+/, 'in ')}, from ${clockOf(now)}: ${clockOf(due)}` };
+  }
   if (!day && !times) return { kind: 'draft', title: title!, due: null, allDay: false, listName };
   const base = day?.day ?? new Date(now.getFullYear(), now.getMonth(), now.getDate());
   if (!times) {
@@ -79,13 +108,13 @@ export function draftReminder(text: string, now = new Date()): ReminderDraft {
 }
 
 /** Validate and describe a reminder before anything is written. Pure. */
-export function previewReminder(input: { title: string; due: Date | string | null; allDay?: boolean; listId?: string; list?: string; said?: string }): ReminderPreview {
+export function previewReminder(input: { title: string; due: Date | string | null; allDay?: boolean; listId?: string; list?: string; said?: string; workedOut?: string }): ReminderPreview {
   const title = input.title.trim();
   if (!title || title.length > 200) throw new Error('A reminder needs a title of up to 200 characters.');
   let due: string | null = null;
   if (input.due != null) { const d = new Date(input.due); if (!Number.isFinite(d.getTime())) throw new Error('The due time is not a date.'); due = d.toISOString(); }
   const allDay = due != null && input.allDay === true, list = input.list?.trim() || 'your default list';
-  return { title, listId: input.listId ?? '', list, due, allDay, summary: `${title} · ${due ? `due ${dueWords(due, allDay)}` : 'no due date'} · ${list}`, ...(input.said ? { said: input.said.slice(0, 80) } : {}) };
+  return { title, listId: input.listId ?? '', list, due, allDay, summary: `${title} · ${due ? `due ${dueWords(due, allDay)}` : 'no due date'} · ${list}`, ...(input.said ? { said: input.said.slice(0, 80) } : {}), ...(input.workedOut ? { workedOut: input.workedOut.slice(0, 80) } : {}) };
 }
 
 /** v6.8.8.6 B4: a minutes action item as a reminder to review. Its "when" (free words from the meeting) becomes a due time
@@ -104,7 +133,7 @@ export function reminderFromActionItem(item: { what: string; when?: string | nul
   return due.getTime() < now.getTime() ? asIs() : { preview: previewReminder({ title, due, allDay: false }), unresolved: null };
 }
 /** The reviewed fields. `list` is the list's name, shown on the card; the grant binds title, listId, due and allDay. */
-const bindOf = (p: ReminderPreview) => ({ title: p.title, listId: p.listId, list: p.list, due: p.due ?? '', allDay: p.allDay, ...(p.said ? { said: p.said } : {}) });
+const bindOf = (p: ReminderPreview) => ({ title: p.title, listId: p.listId, list: p.list, due: p.due ?? '', allDay: p.allDay, ...(p.said ? { said: p.said } : {}), ...(p.workedOut ? { workedOut: p.workedOut } : {}) });
 
 /* ── the capabilities' executors: the write (behind the per-use grant) and the read back by id ── */
 registerCapabilityExecutor('sense.reminders.create', async (args) => {
@@ -184,7 +213,7 @@ export function withReminderRequests<T extends TaiResponder>(responder: T, deps:
       if (!list) return say(context, `I didn’t make a reminder: I couldn’t find a Reminders list called “${d.listName}”. Say it again with another list, or leave the list out for your default one.`, 'Reminder request: list not found.');
     }
     let preview: ReminderPreview;
-    try { preview = previewReminder({ title: d.title, due: d.due, allDay: d.allDay, listId: list?.id ?? '', list: list?.name }); }
+    try { preview = previewReminder({ title: d.title, due: d.due, allDay: d.allDay, listId: list?.id ?? '', list: list?.name, ...(d.workedOut ? { workedOut: d.workedOut } : {}) }); }
     catch (e) { return say(context, `I didn’t make anything: ${(e as Error).message}`, 'Reminder request: draft invalid.'); }
     const out = await proposeReminder(preview, { turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal }, deps);
     return say(context, out.sentence, out.kind === 'made' ? 'Reminder made through the governed dispatcher.' : `Reminder not made (${out.why}).`);
