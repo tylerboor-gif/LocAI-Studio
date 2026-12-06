@@ -375,7 +375,7 @@ export interface TaiTurnRoute {
   /** v6.8.8.4 A3: these words resumed a turn the decision had read as a hold. */
   resumedHold?: boolean;
   /** v6.8.8.6 session 4 (S2): on a hold, whether she said her own short "I'm waiting" line (floor/holdLine.ts), or why not. */
-  holdLine?: 'said' | 'not-written' | 'already-said' | 'unsettled' | 'no-voice';
+  holdLine?: 'said' | 'not-written' | 'third-person' | 'already-said' | 'unsettled' | 'close-unfinished' | 'no-voice';
   /** v6.8.8.4 A3: the host action the decision read on a turn LocAI Voice had not settled, not acted on (held instead). */
   hostDeferred?: 'waiting' | 'save' | 'hub';
   /** v6.8.8.2 Gate F (F1, F6): the decision's continues_topic field as it came (asked only with an exchange). */
@@ -389,7 +389,9 @@ export interface TaiTurnRoute {
   offerAccepted?: { seat: 'apple' | 'deep'; ran: boolean; by: 'decision' | 'hand-up' };
   /** v6.8.8.2 Gate F (F1, F6): the web lookup's query (his words) and where it came from: this turn's words, the offered
    *  subject, or his earlier question (a reply that is not a request by itself); `followUp`: the pages already read. */
-  lookup?: { query: string; source: 'turn' | 'offer' | 'earlier-turn'; followUp: boolean };
+  lookup?: { query: string; source: 'turn' | 'offer' | 'earlier-turn'; followUp: boolean;
+    /** v6.8.8.6 session 4B (Gate W): the query used the fitting word for one he was heard to say (heardWord.ts). */
+    heard?: { heard: string; meant: string; asHeard: string } };
   /** v6.8.8.2 Gate F (F1, F6): the deep seat declined (a hand-up the decision refused, or a non-answer) and no lookup ran. */
   deepDeclined?: { why: 'hand-up-refused' | 'non-answer' };
   /** v6.8.8.2 Gate F (F1.5, F6): her reply was word for word her previous one. */

@@ -55,6 +55,8 @@ export interface TaiResponderContext {
   turnSettled?: boolean;
   /** v6.8.8.4 A3: these words resume a turn the decision read as a hold (he had not finished); the route records it. */
   resumedHold?: boolean;
+  /** v6.8.8.6 session 4B (Gate L): Smart Turn scored this turn's close as not finished. No hold line is said on it. */
+  closeUnfinished?: boolean;
   /** v6.8.7.4 D1.1: this request was started before LocAI decided who answers. Until `hold` resolves the responder shows,
    *  speaks, records and does nothing: no word is passed on and no approval is asked. Then it checks `signal` (a dropped
    *  head start is aborted). */

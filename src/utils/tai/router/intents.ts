@@ -36,15 +36,31 @@ export const ABOUT_TY_FIELD = Object.freeze({ name: 'about_ty', kind: 'boolean',
    is a per-turn routing override read by the typed decision (send this turn to the deep seat); Qwen loads when Ty asks
    for him by name, as the typed decision reads it; a hold gets no answer; "what's waiting?" opens the drawer. One field
    for the four, so the decision grows once. No phrase list anywhere: the model reads the message. */
-/* v6.8.8.6 session 4 (S2, Ty's tai-mxbacz3g-sr88zx r3, r4: "Yes, please. Keep going, please." read as a hold three times).
-   Cause: hold read "he asks her to wait OR HAS NOT FINISHED", and "keep going" reads as "he has not finished" (a request
-   to go on); resume named only a reply he cut off, not one she offered to continue. Now hold is asking her to wait because
-   he is not done talking, and says that asking her to go on is never a hold; resume covers going on after her offer too.
-   The descriptions changed, not the choices; no phrase list. */
+/* v6.8.8.6 session 4 (S2) changed hold to "he asks her to wait and not answer yet, because he is not done talking. Asking
+   her to go on, carry on or say more is never a hold", after "Yes, please. Keep going, please." read as a hold (Ty's
+   tai-mxbacz3g-sr88zx). On 3958837b that wording read ordinary asks as holds ("give me a short cliffhanger story about the
+   robot wars", tai-mxbzxsuj-fghbjb) and a trip statement as a hold; route-1 could not see it, its three request cases were
+   all holds or resumes. Session 4B (Gate Q): the wording is chosen by measurement. Each candidate is a whole description;
+   route-1 asks every one on the dataset's request cases (requestSamples, at least half of them `none`). LIVE_REQUEST_WORDING
+   names the one in use, so changing it after Ty's route-1 is a one-line change. No phrase list in any candidate. */
 export const REQUESTS = Object.freeze(['none', 'hold', 'deeper', 'qwen', 'waiting', 'save', 'resume'] as const);   // v6.8.8.6 s3 C4: resume
 export type TurnRequest = typeof REQUESTS[number];
-export const REQUEST_FIELD = Object.freeze({ name: 'request', kind: 'enum', choices: [...REQUESTS],
-  description: `What Ty asks of ${PERSONA_RECORD.spokenName} besides an answer. hold: he asks her to wait and not answer yet, because he is not done talking. Asking her to go on, carry on or say more is never a hold. deeper: he asks her to think harder about it. qwen: he asks for Qwen, the local model. waiting: he asks what is waiting for him (ideas, changes, finished work). save: he asks her to save this conversation, notes, a plan or a write-up. resume: he asks her to go on with what she was saying, after he cut her off or after she offered to say more. none: anything else; almost always none.` } as const);
+const TIA = PERSONA_RECORD.spokenName;
+const REQUEST_REST = `deeper: he asks her to think harder about it. qwen: he asks for Qwen, the local model. waiting: he asks what is waiting for him (ideas, changes, finished work). save: he asks her to save this conversation, notes, a plan or a write-up.`;
+export const REQUEST_WORDINGS = Object.freeze({
+  /** 14e4520b (live until session 4): answers ordinary asks; its known fault is reading "keep going" as a hold. */
+  w14e: `What Ty asks of ${TIA} besides an answer. hold: he asks her to wait or has not finished. ${REQUEST_REST} resume: he asks her to go on with what she was saying when she was cut off. none: anything else; almost always none.`,
+  /** Session 4 (3958837b): read ordinary asks as holds. */
+  s4: `What Ty asks of ${TIA} besides an answer. hold: he asks her to wait and not answer yet, because he is not done talking. Asking her to go on, carry on or say more is never a hold. ${REQUEST_REST} resume: he asks her to go on with what she was saying, after he cut her off or after she offered to say more. none: anything else; almost always none.`,
+  /** 4B candidate 1: none first and said in full; hold and resume only when that is all the message asks. */
+  n1: `What Ty asks of ${TIA} besides an answer. none: he asks a question, asks for something, tells her something or thanks her, and wants her reply; almost every message is none. hold: the whole message only asks her not to answer yet, because he will say more. resume: the whole message only asks her to go on with what she was saying or had offered to say. ${REQUEST_REST}`,
+  /** 4B candidate 2: 14e4520b's shape, with hold as asking her to wait before she answers and resume covering her offer. */
+  n2: `What Ty asks of ${TIA} besides an answer; almost always none. hold: he asks her to wait before she answers. resume: he asks her to continue what she was saying or had offered to say. ${REQUEST_REST} none: anything else, including any question, request, story or statement.`,
+} as const);
+export type RequestWording = keyof typeof REQUEST_WORDINGS;
+/** The wording in use. After Ty's route-1, the winner goes here (one line). */
+export const LIVE_REQUEST_WORDING: RequestWording = 'w14e';
+export const REQUEST_FIELD = Object.freeze({ name: 'request', kind: 'enum', choices: [...REQUESTS], description: REQUEST_WORDINGS[LIVE_REQUEST_WORDING] } as const);
 /** The decision's `request` field: one of its choices, or none for anything else (an older decision has none). */
 export function requestOf(values: unknown): TurnRequest { const v = (values as Record<string, unknown> | null)?.request; return (REQUESTS as readonly unknown[]).includes(v) ? v as TurnRequest : 'none'; }
 

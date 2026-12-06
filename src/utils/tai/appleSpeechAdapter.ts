@@ -27,6 +27,17 @@ import type { TaiAudioFormat, TaiSessionMode } from './sessionProtocol';
 import type { TaiAdapterConnectContext, TaiVoice, TaiVoiceAdapter } from './voiceAdapter';
 import { createFixtureResponder, type TaiResponder } from './responder';
 import { SpeechSegments, type FirstCut } from './speechSegments';
+
+/** Smart Turn's complete-probability at or above which LocAI Voice closes the turn (BargeIn.swift smartTurnComplete). */
+export const SMART_TURN_COMPLETE = 0.5;
+/** v6.8.8.6 session 4B (Gate L): from LocAI Voice's `final` event's `smartTurn` facts, whether Smart Turn scored this close
+ *  as not finished (true), as finished (false), or did not score it (null: off, unavailable, timed out, not asked). Pure. */
+export function smartCloseUnfinished(v: unknown): boolean | null {
+  const o = v && typeof v === 'object' ? v as Record<string, unknown> : null;
+  if (!o || o.scored !== true || typeof o.score !== 'number' || !Number.isFinite(o.score)) return null;
+  return o.score < SMART_TURN_COMPLETE;
+}
+
 /** v6.8.7.4 (C2, the close): a streamed reply's first piece may end at its first natural break once it has this many
  *  characters, so the voice starts without waiting for a whole long first sentence. */
 export const FIRST_BREAK_MIN_CHARS = 24;
@@ -408,6 +419,9 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     audibleAt?: number; quietSince?: number; reopenedAt?: number; heldAt?: number;
     /** v6.8.8.4 A3: when her answer to it finished sounding (her whole reply heard). */
     spokenEndAt?: number;
+    /** v6.8.8.6 session 4B (Gate L): Smart Turn scored its latest close as not finished (LocAI Voice's `final` smartTurn:
+     *  scored, score under SMART_TURN_COMPLETE). Such a turn gets no hold line: he may well go on. */
+    closeUnfinished?: boolean;
     /** v6.8.8.4 B1: the voice layer was unsure of it (memory never learns from it). */
     unsure?: TaiVoiceUnsure };
   const finals = new Map<string, SpokenTurn>();
@@ -766,8 +780,8 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
   }
   /** v6.8.8.4 A3: what the brain is told about the turn it answers: which turn these words continue (a barge-in after her
    *  reply was audible), whether LocAI Voice settled it (host actions wait for a settled turn), and that it resumes a hold. */
-  type TurnFacts = { continues?: { turnId: string; joined: string }; turnSettled?: boolean; resumedHold?: boolean };
-  const factsOf = (t: SpokenTurn): TurnFacts => ({ ...(t.continues ? { continues: t.continues } : {}), turnSettled: t.settledByVoice !== false });
+  type TurnFacts = { continues?: { turnId: string; joined: string }; turnSettled?: boolean; resumedHold?: boolean; closeUnfinished?: boolean };
+  const factsOf = (t: SpokenTurn): TurnFacts => ({ ...(t.continues ? { continues: t.continues } : {}), turnSettled: t.settledByVoice !== false, ...(t.closeUnfinished ? { closeUnfinished: true } : {}) });
   async function speakReply(userText: string, turnId: string, origin: TaiTurnOrigin, endedAt: number = now(), cause: UnheardReason = 'replaced', facts: TurnFacts = {}) {
     const waitingContext = ctx;
     // v6.8.7.4 D0: both waits are named in the turn record (telemetry/turnTimings.ts); a newer turn replacing a reply says so.
@@ -856,7 +870,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     };
     try {
       bindSignalToTurn(j.abort.signal, turnId);   // v6.8.6.3 Stage 3 F0.2: this reply's signal belongs to this turn's origin
-      const text = await responder.respond(userText, { turnIndex, origin, spokenReply: true /* Gate A (item 8): this adapter speaks every reply, typed turns too */, signal: j.abort.signal, currentTurnId: turnId, sessionId: c.sessionId, ...(continues ? { continues } : {}), ...(facts.turnSettled !== undefined ? { turnSettled: facts.turnSettled } : {}), ...(facts.resumedHold ? { resumedHold: true } : {}), onDelivery: (text, delivered) => { (j.deliveries ??= []).push({ text, delivered, done: false }); }, history: c.getConversation?.(), behaviorText: (c.getBehavior?.() ?? c.behavior)?.text,
+      const text = await responder.respond(userText, { turnIndex, origin, spokenReply: true /* Gate A (item 8): this adapter speaks every reply, typed turns too */, signal: j.abort.signal, currentTurnId: turnId, sessionId: c.sessionId, ...(continues ? { continues } : {}), ...(facts.turnSettled !== undefined ? { turnSettled: facts.turnSettled } : {}), ...(facts.closeUnfinished ? { closeUnfinished: true } : {}), ...(facts.resumedHold ? { resumedHold: true } : {}), onDelivery: (text, delivered) => { (j.deliveries ??= []).push({ text, delivered, done: false }); }, history: c.getConversation?.(), behaviorText: (c.getBehavior?.() ?? c.behavior)?.text,
         ...(responder.streaming ? { onText: (delta: string) => { if (!current(j)) return; j.firstTextAt ??= now(); emit({ type: 'response.generated', at: now(), responseId: j.id, text: delta, cumulative: false }); enqueue(buffer.push(delta)); } } : {}),
         onReceipt: receipt => { if (current(j)) emit({ type: 'response.local-receipt', at: now(), responseId: j.id, receipt }); },
         onEvidence: (receipts, recommendation) => { if (current(j)) emit({ type: 'response.evidence', at: now(), responseId: j.id, receipts, recommendation }); },
@@ -1005,6 +1019,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       if (!turn.responded) emit({ type: 'user.final', at, turnId: id, text, source: 'apple-transcribed', revision: true, voiceTiming: { ...(timing ?? { closedOn: 'final' }), revisions: turn.revisions } });
     } else if (timing?.settledBy) emit({ type: 'user.final', at, turnId: id, text, source: 'apple-transcribed', revision: true, voiceTiming: { ...timing, settleWaitMs: Math.max(0, at - turn.closedAt) } });
     const t0 = turn;
+    { const st = smartCloseUnfinished(e.smartTurn); if (st != null) t0.closeUnfinished = st; }   // Gate L: this close's Smart Turn verdict (the latest close wins)
     if (!t0.responded) {
       if (provisional) {
         // Closed on provisional words: the same audio may still grow. Reply once it settles, never twice. (Gate A item 7 B:

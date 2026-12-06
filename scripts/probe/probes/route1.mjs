@@ -9,10 +9,11 @@
 //   c  without continues_topic
 //   d  without both
 //   e  without both, and the instructions without the lessons (the pre-.2 instructions, 186 characters)
+// Then (session 4B, Gate Q) the request cases under every request wording (see route1RequestMetrics).
 // Per variant: cases right on both samples (of 61), decisions right (of 122), decisions answered `unknown`, the median and
 // p90 ms, the instructions' characters and fields, and the ids missed as two bitmasks (a passing receipt carries numbers
 // only: `aMissLo` bit i is r(i+1) for r01–r31, `aMissHi` bit i is r(i+32) for r32–r61; `missedIds` decodes them). About
-// 610 decisions, roughly 13 minutes, no spend.
+// 770 decisions (610 routing, 160 request: 20 cases × 4 wordings × 2), roughly 17 minutes, no spend.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { bundleApp, senses, appleReady, median } from './pickup-lib.mjs';
@@ -22,19 +23,39 @@ export const ROUTE1_VARIANTS = Object.freeze(['a', 'b', 'c', 'd', 'e']);
 export const ROUTE1_SAMPLES = 2;
 /** Seconds per on-device decision, from the check-up's median (1,377 ms) and the probe's own overhead. */
 export const SECONDS_PER_DECISION = 1.3;
-export const appCode = (root) => bundleApp(root, "export { ROUTER_SCHEMA, ROUTER_INSTRUCTIONS, REQUEST_FIELD, CONTINUES_TOPIC_FIELD, TURN_FACTS_INSTRUCTIONS, turnFactsSchema, decisionPrompt } from './src/utils/tai/router/intents';", 'route1');
+export const appCode = (root) => bundleApp(root, "export { ROUTER_SCHEMA, ROUTER_INSTRUCTIONS, REQUEST_FIELD, CONTINUES_TOPIC_FIELD, TURN_FACTS_INSTRUCTIONS, turnFactsSchema, decisionPrompt, REQUEST_WORDINGS, LIVE_REQUEST_WORDING } from './src/utils/tai/router/intents';", 'route1');
 
-/* v6.8.8.6 session 4 (S2): the dataset's `requestSamples` ("keep going" after her offer, a real "hang on, wait") are asked
-   with the app's own turn-facts call (TURN_FACTS_INSTRUCTIONS, turnFactsSchema, decisionPrompt with the exchange), on
-   device, ROUTE1_SAMPLES times each, after the 61 intent cases. They do not change the intent counts. A case is right when
-   every sample's request is one of its allowed values. Pure. */
-export function route1RequestMetrics(rows, samples) {
+/* v6.8.8.6 session 4B (Gate Q): the request field's wording is chosen by measurement. The dataset's `requestSamples` (20
+   cases, at least half `none`) are asked with the app's own turn-facts call (TURN_FACTS_INSTRUCTIONS, turnFactsSchema,
+   decisionPrompt with the exchange), on device, ROUTE1_SAMPLES times each, under every wording in intents.ts
+   REQUEST_WORDINGS (interleaved: each case asks every wording in turn). The request field sits in that call only: the live
+   routing decision (variant d) does not carry it, so a wording cannot move the 61 routing cases; d's count is printed beside
+   each wording as the floor. A case is right when every sample's request is its value. Pure. */
+export function route1RequestMetrics(rows, samples, prefix = 'request') {
   const ok = new Map(samples.map((c) => [c.id, c.request]));
   const right = (r) => r.ok && (ok.get(r.id) ?? []).includes(r.request);
   const missed = samples.filter((c) => { const mine = rows.filter((r) => r.id === c.id); return !mine.length || !mine.every(right); });
   let mask = 0; for (const c of missed) { const i = samples.indexOf(c); if (i >= 0 && i < 31) mask |= 1 << i; }
-  return { requestCases: samples.length, requestCorrect: samples.length - missed.length, requestMissMask: mask >>> 0 };
+  return { [`${prefix}Cases`]: samples.length, [`${prefix}Correct`]: samples.length - missed.length, [`${prefix}MissMask`]: mask >>> 0 };
 }
+/** A wording's metric prefix: `reqW14e`, `reqS4`, `reqN1`. Pure. */
+export const wordingPrefix = (w) => `req${String(w).charAt(0).toUpperCase()}${String(w).slice(1)}`;
+/** The request case ids a mask names, in dataset order. Pure. */
+export const requestMissedIds = (mask, samples) => samples.filter((_, i) => i < 31 && ((mask >>> i) & 1)).map((c) => c.id);
+/** The wording that gets the most request cases right; a tie keeps the live one, then the earlier listed. Null when the
+ *  live routing decision fell below the floor (then no wording is chosen on this run). Pure. */
+export function route1RequestWinner(metrics, wordings, live, floor = ROUTE1_FLOOR) {
+  if (!(metrics.dCorrect >= floor)) return null;
+  const score = (w) => metrics[`${wordingPrefix(w)}Correct`] ?? -1;
+  return [...wordings].sort((a, b) => score(b) - score(a) || (b === live) - (a === live) || wordings.indexOf(a) - wordings.indexOf(b))[0] ?? null;
+}
+/** The schema of the turn-facts call with the request field in one wording. Pure. */
+export function factsSchemaIn(m, wording, exchange) {
+  const schema = m.turnFactsSchema(!!exchange);
+  return { name: schema.name, fields: schema.fields.map((f) => ({ ...f, ...(f.name === m.REQUEST_FIELD.name ? { description: m.REQUEST_WORDINGS[wording] } : {}), ...(f.choices ? { choices: [...f.choices] } : {}) })) };
+}
+/** The live routing decision's floor (session 4's kickoff: 47 of 61 on 14e4520b). */
+export const ROUTE1_FLOOR = 47;
 
 /** The five variants' schema and instructions. `lessons`: the sleep pass's lessons slice a turn sends today (or null). Pure. */
 export function route1Variants(m, lessons) {
@@ -101,8 +122,9 @@ export async function run(ctx) {
   const rules = ctx.lessons !== undefined ? { body: { lessons: ctx.lessons == null ? null : { text: ctx.lessons } } } : await launcher(ctx, '/tai/telemetry/rules?changes=0');
   const lessons = typeof rules?.body?.lessons?.text === 'string' && rules.body.lessons.text.trim() ? rules.body.lessons.text : null;
   const variants = route1Variants(m, lessons), samples = ctx.samples ?? ROUTE1_SAMPLES;
-  const total = cases.length * ROUTE1_VARIANTS.length * samples;
-  say(ctx, `route-1: ${total} on-device decisions (${cases.length} cases × ${ROUTE1_VARIANTS.length} variants × ${samples}), about ${Math.round(total * SECONDS_PER_DECISION / 60)} minutes. No spend; nothing leaves the Mac.`);
+  const asks = ds.requestSamples ?? [], wordings = Object.keys(m.REQUEST_WORDINGS ?? {}), live = m.LIVE_REQUEST_WORDING;
+  const total = cases.length * ROUTE1_VARIANTS.length * samples, reqTotal = asks.length * wordings.length * samples;
+  say(ctx, `route-1: ${total + reqTotal} on-device decisions (${cases.length} cases × ${ROUTE1_VARIANTS.length} variants × ${samples}, then ${asks.length} request cases × ${wordings.length} wordings × ${samples}), about ${Math.round((total + reqTotal) * SECONDS_PER_DECISION / 60)} minutes. No spend; nothing leaves the Mac.`);
   const rows = [];
   // Interleaved: each case asks every variant in turn, so drift on the Mac falls on all five alike.
   for (let s = 0; s < samples; s++) for (const c of cases) for (const v of ROUTE1_VARIANTS) {
@@ -110,16 +132,23 @@ export async function run(ctx) {
     const r = await senses(ctx, 'appleModel', 'decide', { prompt: c.text, ...variants[v], temperature: 0 }, { deadlineMs: 15000 });
     rows.push({ variant: v, id: c.id, sample: s, ok: r.ok, intent: r.ok ? r.result?.values?.intent ?? null : null, ms: r.ok ? Number(r.result?.ms ?? r.totalMs) : NaN });
   }
-  const asks = ds.requestSamples ?? [], reqRows = [];
-  for (let k = 0; k < samples; k++) for (const c of asks) {
-    ctx.event?.(`sample ${k + 1}: ${c.id} request`);
-    const ex = c.exchange ?? null, schema = m.turnFactsSchema(!!ex);
-    const r = await senses(ctx, 'appleModel', 'decide', { prompt: m.decisionPrompt(c.text, ex), instructions: `${m.TURN_FACTS_INSTRUCTIONS}${ex && lessons ? `\n${lessons}` : ''}`, schema: { name: schema.name, fields: schema.fields.map((f) => ({ ...f, ...(f.choices ? { choices: [...f.choices] } : {}) })) }, temperature: 0 }, { deadlineMs: 15000 });
-    reqRows.push({ id: c.id, ok: r.ok, request: r.ok ? r.result?.values?.request ?? null : null });
+  const reqRows = [];
+  for (let k = 0; k < samples; k++) for (const c of asks) for (const w of wordings) {
+    ctx.event?.(`sample ${k + 1}: ${c.id} request ${w}`);
+    const ex = c.exchange ?? null;
+    const r = await senses(ctx, 'appleModel', 'decide', { prompt: m.decisionPrompt(c.text, ex), instructions: `${m.TURN_FACTS_INSTRUCTIONS}${ex && lessons ? `\n${lessons}` : ''}`, schema: factsSchemaIn(m, w, ex), temperature: 0 }, { deadlineMs: 15000 });
+    reqRows.push({ wording: w, id: c.id, ok: r.ok, request: r.ok ? r.result?.values?.request ?? null : null });
   }
-  const metrics = { lessonsChars: lessons ? lessons.length : 0, ...route1Metrics(rows, cases, variants), ...(asks.length ? route1RequestMetrics(reqRows, asks) : {}) };
+  const metrics = { lessonsChars: lessons ? lessons.length : 0, ...route1Metrics(rows, cases, variants) };
+  if (asks.length) { metrics.requestCases = asks.length; for (const w of wordings) { const r = route1RequestMetrics(reqRows.filter((x) => x.wording === w), asks, wordingPrefix(w)); delete r[`${wordingPrefix(w)}Cases`]; Object.assign(metrics, r); } }
   for (const v of ROUTE1_VARIANTS) say(ctx, `  ${v}: ${metrics[`${v}Correct`]}/${cases.length}, unknown ${metrics[`${v}Unknown`]}, median ${metrics[`${v}MedianMs`]} ms, missed ${missedIds(metrics[`${v}MissLo`], metrics[`${v}MissHi`]).join(' ') || 'none'}`);
-  if (asks.length) say(ctx, `  request: ${metrics.requestCorrect}/${asks.length} ("keep going" is not a hold; "hang on, wait" is)`);
+  if (asks.length) {
+    for (const w of wordings) say(ctx, `  request wording ${w}${w === live ? ' (live)' : ''}: routing ${metrics.dCorrect}/${cases.length} (the live decision, d, does not carry request), request ${metrics[`${wordingPrefix(w)}Correct`]}/${asks.length}, missed ${requestMissedIds(metrics[`${wordingPrefix(w)}MissMask`], asks).join(' ') || 'none'}`);
+    const win = route1RequestWinner(metrics, wordings, live);
+    say(ctx, win == null ? `  routing ${metrics.dCorrect}/${cases.length} is below ${ROUTE1_FLOOR}: no wording is chosen on this run.`
+      : win === live ? `  winner: ${win}, the live wording. Change nothing.`
+      : `  winner: ${win}. The one-line change: in src/utils/tai/router/intents.ts, LIVE_REQUEST_WORDING = '${win}'.`);
+  }
   const failed = rows.filter((r) => !r.ok).length;
   return { status: failed > rows.length / 4 ? 'fail' : 'pass', code: failed > rows.length / 4 ? 'DECISIONS_FAILED' : 'MEASURED', metrics };
 }

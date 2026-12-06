@@ -5,7 +5,7 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { holdLineText, sayHold, HOLD_LINE_WRITE_MS } from '../../src/utils/tai/floor/holdLine';
-import { REQUEST_FIELD } from '../../src/utils/tai/router/intents';
+import { REQUEST_FIELD, REQUEST_WORDINGS, LIVE_REQUEST_WORDING } from '../../src/utils/tai/router/intents';
 import { createHybridBrain, type RouteDecision } from '../../src/utils/tai/brains/hybridBrain';
 import type { TurnRouter } from '../../src/utils/tai/router/router';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
@@ -112,13 +112,20 @@ await provesAsync({ ...C, id: 'v6886.s4s.s2_a_silent_hold_brain_records_no_voice
   assert.equal(r.out, ''); assert.deepEqual(r.texts, []); assert.equal(r.route.holdLine, 'no-voice'); assert.equal(r.route.request, 'hold'); assert.equal(r.route.answeredBy, 'none');
 });
 
-/* ── S2: the decision field's text ── */
-proves({ ...C, id: 'v6886.s4s.s2_the_request_field_says_going_on_is_never_a_hold', sourceRef: 'router/intents.ts REQUEST_FIELD (the model\'s own input)' }, () => {
-  const d = REQUEST_FIELD.description;
-  assert.doesNotMatch(d, /has not finished/, 'OLD: hold read "or has not finished", which "keep going" matched');
-  assert.match(d, /going on[^.]*never a hold|never a hold/i); assert.match(d, /go on|carry on/);
-  assert.match(d, /after she offered/, 'resume covers going on after her offer');
-  assert.match(d, /hold: /); assert.match(d, /resume: /);
+/* ── S2 / 4B Gate Q: the decision field's text is the live wording; session 4's wording stays a candidate ── */
+proves({ ...C, id: 'v6886.s4s.s2_the_request_field_is_the_live_wording', sourceRef: 'router/intents.ts REQUEST_FIELD, REQUEST_WORDINGS, LIVE_REQUEST_WORDING (the model\'s own input)' }, () => {
+  assert.equal(LIVE_REQUEST_WORDING, 'w14e', 'the wording 14e4520b had is live until Ty\'s route-1 chooses another');
+  assert.equal(REQUEST_FIELD.description, REQUEST_WORDINGS[LIVE_REQUEST_WORDING]);
+  assert.deepEqual(Object.keys(REQUEST_WORDINGS), ['w14e', 's4', 'n1', 'n2']);
+  // w14e is character for character the description 14e4520b had (copied from that commit; no git history is read, so a shallow clone passes).
+  const AT_14E4520B = `What Ty asks of Tia besides an answer. hold: he asks her to wait or has not finished. deeper: he asks her to think harder about it. qwen: he asks for Qwen, the local model. waiting: he asks what is waiting for him (ideas, changes, finished work). save: he asks her to save this conversation, notes, a plan or a write-up. resume: he asks her to go on with what she was saying when she was cut off. none: anything else; almost always none.`;
+  assert.equal(REQUEST_WORDINGS.w14e, AT_14E4520B, 'w14e equals 14e4520b\'s description');
+  assert.match(REQUEST_WORDINGS.w14e, /hold: he asks her to wait or has not finished\./);
+  // s4 still holds session 4's wording (a candidate route-1 measures; it read ordinary asks as holds on 3958837b).
+  const s4 = REQUEST_WORDINGS.s4;
+  assert.match(s4, /Asking her to go on, carry on or say more is never a hold/); assert.match(s4, /after she offered to say more/);
+  assert.doesNotMatch(s4, /has not finished/);
+  for (const w of Object.values(REQUEST_WORDINGS)) { assert.match(w, /hold: /); assert.match(w, /resume: /); assert.match(w, /none: /); }
 });
 
 /* ── S2: the adapter joins his next words to a held turn whose line is audible ── */

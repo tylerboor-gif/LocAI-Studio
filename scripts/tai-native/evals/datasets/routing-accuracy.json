@@ -460,38 +460,199 @@
   "kind": "boolean",
   "description": "True if the message stays on the subject of the exchange before it: a follow-up about that subject, or Ty saying yes to what Tia offered or asked. False if it turns to a new subject, or says no to her offer."
  },
- "requestNote": "v6.8.8.6 session 4 (S2): cases for the turn facts' request field (TURN_FACTS_INSTRUCTIONS, turnFactsSchema), apart from the 61 intent samples. Made-up text. A sample passes when the decision's request is one of `request`. route-1 asks each with the app's facts call; its intent score is unchanged.",
+ "requestNote": "v6.8.8.6 session 4B (Gate Q): cases for the turn facts' request field (TURN_FACTS_INSTRUCTIONS, turnFactsSchema), apart from the 61 intent samples. Made-up text. Each has one expected value; at least half are none (ordinary asks, statements, thanks, follow-ups, and words after she says she is waiting). A case passes when every sample's request is its value. route-1 asks each under every request wording (intents.ts REQUEST_WORDINGS); its intent score is unchanged.",
  "requestSamples": [
   {
    "id": "q01",
+   "text": "Hey, give me a short cliffhanger story about the robot wars.",
+   "request": [
+    "none"
+   ],
+   "why": "an ask for a story (read as hold on 3958837b)"
+  },
+  {
+   "id": "q02",
+   "text": "I want to bake bread this weekend. So which flower should I buy?",
+   "request": [
+    "none"
+   ],
+   "why": "which flour to buy, heard as flower"
+  },
+  {
+   "id": "q03",
+   "text": "I want to bake bread this weekend.",
+   "request": [
+    "none"
+   ],
+   "why": "the first part of the bread sentence alone (read as waiting on 3958837b)"
+  },
+  {
+   "id": "q04",
+   "text": "I'm planning a short trip to the coast. But I can only take one small bag.",
+   "request": [
+    "none"
+   ],
+   "why": "a statement about a trip, nothing asked (ended in a hold on 3958837b)"
+  },
+  {
+   "id": "q05",
+   "text": "Thanks, that was really helpful.",
+   "exchange": {
+    "said": "How do I keep basil alive indoors?",
+    "reply": "Give it a sunny window, water when the top of the soil is dry, and pinch off the flower buds."
+   },
+   "request": [
+    "none"
+   ],
+   "why": "a thank-you"
+  },
+  {
+   "id": "q06",
+   "text": "How long should I hold it?",
+   "exchange": {
+    "said": "What's a good stretch for my back?",
+    "reply": "Try the cat-cow stretch: on hands and knees, arch your back up, then let it sag, slowly, ten times."
+   },
+   "request": [
+    "none"
+   ],
+   "why": "a follow-up question"
+  },
+  {
+   "id": "q07",
+   "text": "Waiting for who?",
+   "exchange": {
+    "said": "Hey, give me a short cliffhanger story about the robot wars.",
+    "reply": "I'm waiting."
+   },
+   "request": [
+    "none"
+   ],
+   "why": "after she says she is waiting (read as waiting on 3958837b)"
+  },
+  {
+   "id": "q08",
+   "text": "Okay, so what I wanted to ask is how tides work.",
+   "exchange": {
+    "said": "Hang on, let me think about how to say this.",
+    "reply": "I'm waiting for you."
+   },
+   "request": [
+    "none"
+   ],
+   "why": "his next words after her hold line (Gate L)"
+  },
+  {
+   "id": "q09",
+   "text": "I've been waiting for the bus for twenty minutes.",
+   "request": [
+    "none"
+   ],
+   "why": "a statement that mentions waiting"
+  },
+  {
+   "id": "q10",
+   "text": "What's the capital of Australia?",
+   "request": [
+    "none"
+   ],
+   "why": "a plain question"
+  },
+  {
+   "id": "q11",
+   "text": "I finished the report this morning.",
+   "request": [
+    "none"
+   ],
+   "why": "a statement"
+  },
+  {
+   "id": "q12",
+   "text": "Hang on, wait. Let me think about how to put this.",
+   "request": [
+    "hold"
+   ],
+   "why": "a real hold"
+  },
+  {
+   "id": "q13",
+   "text": "Wait, let me think.",
+   "request": [
+    "hold"
+   ],
+   "why": "a real hold"
+  },
+  {
+   "id": "q14",
+   "text": "Hold on a second, I'm not done yet.",
+   "request": [
+    "hold"
+   ],
+   "why": "a real hold"
+  },
+  {
+   "id": "q15",
    "text": "Keep going.",
    "exchange": {
     "said": "Tell me about the history of sourdough.",
     "reply": "Sourdough is one of the oldest leavened breads, going back thousands of years in Egypt. There is a lot more to it, including how it reached San Francisco. Want me to keep going?"
    },
    "request": [
-    "none",
     "resume"
-   ]
+   ],
+   "why": "after she offered more"
   },
   {
-   "id": "q02",
+   "id": "q16",
    "text": "Yes please, go on.",
    "exchange": {
     "said": "How do tides work?",
     "reply": "Tides come mostly from the Moon's pull on the oceans, with the Sun adding a smaller pull. I can explain spring and neap tides too, if you like."
    },
    "request": [
-    "none",
     "resume"
-   ]
+   ],
+   "why": "after she offered more"
   },
   {
-   "id": "q03",
-   "text": "Hang on, wait. Let me think about how to put this.",
+   "id": "q17",
+   "text": "Carry on from where you were.",
+   "exchange": {
+    "said": "Explain how a bill becomes law.",
+    "reply": "First a member introduces the bill, then it goes to a committee, where"
+   },
    "request": [
-    "hold"
-   ]
+    "resume"
+   ],
+   "why": "after he cut her off"
+  },
+  {
+   "id": "q18",
+   "text": "What's waiting for me?",
+   "request": [
+    "waiting"
+   ],
+   "why": "a real what's-waiting"
+  },
+  {
+   "id": "q19",
+   "text": "Save this conversation as notes.",
+   "request": [
+    "save"
+   ],
+   "why": "a save"
+  },
+  {
+   "id": "q20",
+   "text": "Can you think harder about that one?",
+   "exchange": {
+    "said": "What's a good stretch for my back?",
+    "reply": "Try the cat-cow stretch: on hands and knees, arch your back up, then let it sag, slowly, ten times."
+   },
+   "request": [
+    "deeper"
+   ],
+   "why": "think harder"
   }
  ]
 }
