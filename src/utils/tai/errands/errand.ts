@@ -6,7 +6,7 @@
 // things live. Calendar (calendar-read on): the next 90 days, events whose title or place names the place he said, the
 // earliest giving the days. Mail (mail-read on): messages whose subject names it (sender, subject and date only; no model
 // is given a message body, readers.ts). The Shelf (its active folders): its own search, verified against the files, no
-// word "shelf" needed. Spotlight (on, in the folders Ty chose): files whose name has it, changed in the last 90 days (F3's
+// word "shelf" needed. Spotlight (on, in the folders Ty chose): files whose name has it, changed in the last 120 days (F3's
 // date filter). Each source answers with what it found, nothing, or why it was not read, and that goes on the record's
 // `tried`. What she found is said with its source before anything is used, and a missing field is asked for, never
 // guessed. The record is the launcher's (standing/client.ts errands), so it survives a restart and shows on Today.
