@@ -13,7 +13,7 @@ import { setInsightsTransportForTests, callLine, type InsightsSummary } from '..
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 const domWindow = document.defaultView!;
 Object.assign(globalThis, { HTMLElement: domWindow.HTMLElement, Element: domWindow.Element, Node: domWindow.Node });
-const C = { claim: 'v6886.s6c_k5_skills_not_run', evidence: 'production-mount' as const };
+const C = { claim: undefined as never, evidence: 'production-mount' as const };
 const settle = (ms = 30) => new Promise(r => setTimeout(r, ms));
 const DAY = 86_400_000, NOW = Date.UTC(2026, 10, 12);
 const PCC_LINE = "Apple's private cloud did not answer; this skill was not scored";
