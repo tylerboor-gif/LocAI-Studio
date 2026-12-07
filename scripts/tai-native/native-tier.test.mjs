@@ -59,16 +59,16 @@ test('act.js on its own, with the rules not composed, fails closed: every press,
 test('BrowserModule.swift and the twin compose commit-rules.mjs ahead of act.js, build.mjs bundles it, and the host\'s tier is sent in act', () => {
   const swift = readFileSync(join(ROOT, 'scripts/tai-native/Browser/BrowserModule.swift'), 'utf8'), twin = readFileSync(join(ROOT, 'scripts/tai-native/fixture-browser.mjs'), 'utf8'), build = readFileSync(join(ROOT, 'scripts/tai-native/build.mjs'), 'utf8');
   assert.match(swift, /forResource: "commit-rules", withExtension: "mjs"/); assert.match(swift, /"tier": hostTier/);
-  assert.match(twin, /commit-rules\.mjs/); assert.match(twin, /tier: a\.tier === 'commit' \? 'commit' : 'interact'/, 'only a host\'s commit is commit; anything else is interact');
+  assert.match(twin, /commit-rules\.mjs/); assert.match(twin, /tier: a\.tier === 'commit' && acceptCommit \? 'commit' : 'interact'/, 'only a host\'s commit, in a browser started for the booking service, is commit; anything else is interact');
   assert.match(build, /'commit-rules\.mjs'\]/);
   const act = readFileSync(join(PAGE_DIR, 'act.js'), 'utf8');
   assert.ok(act.indexOf("'excluded-field'") < act.indexOf("'rules-missing'") && act.indexOf("'rules-missing'") < act.indexOf('nativeRefusal(shown'), 'order: excluded field, then rules missing, then the tier check');
 });
 
 /* ── through the twin ─────────────────────────────────────────────────────────────────────────────────────────── */
-async function twin(opts) {
+async function twin(opts, { commit = true } = {}) {   // session 6B (E5): a commit press is carried out only by the booking service's own browser
   const site = await startPracticeServer(opts);
-  const sup = createNativeSupervisor({ selfRoot: ROOT, mode: 'fixture', browserLoopback: true, platform: 'linux', log: () => {} });
+  const sup = createNativeSupervisor({ selfRoot: ROOT, mode: 'fixture', browserLoopback: true, browserCommit: commit, platform: 'linux', log: () => {} });
   const call = async (op, args = {}) => { try { const o = await sup.invoke('browser', 'browser', op, args, { deadlineMs: 20000 }); return o.result; } catch (e) { return { error: e?.code ?? String(e), message: e?.message }; } };
   await sup.ensure('browser');
   return { site, call, close: async () => { await sup.shutdown().catch(() => {}); await site.close(); } };
@@ -131,4 +131,69 @@ test('twin: observe gives the facts the new steps need: a field\'s placeholder a
     await t.call('open', { url: shape.page(0), taskId: 'nt' });
     assert.ok((await t.call('observe')).elements.some((e) => e.name === 'Go'));
   } finally { await t.close(); }
+});
+
+/* ── session 6B (E5): a commit press is carried out only by the booking service's own LocAI Browser ──────────────────── */
+test('E5 twin: started without --commit-presses, a press called commit on a commit-tier control is refused commit-tier in the page and no POST is sent; started with it, the same press goes once', async () => {
+  const plain = await twin({}, { commit: false });
+  try {
+    await plain.call('open', { url: `${plain.site.base}/practice/terms?${new URLSearchParams(Q)}`, taskId: 'nt' });
+    const r = await actOn(plain, 'Reserve', 'press', { tier: 'commit' });
+    assert.equal(r.error, 'commit-tier', `a browser not started for the booking service must check a step called commit as interact: ${JSON.stringify(r)}`); assert.match(r.message, /That step needs you/);
+    await new Promise((res) => setTimeout(res, 150));
+    assert.equal(posts(plain.site).length, 0, 'nothing reached the server');
+  } finally { await plain.close(); }
+  const booking = await twin({}, { commit: true });
+  try {
+    await booking.call('open', { url: `${booking.site.base}/practice/terms?${new URLSearchParams(Q)}`, taskId: 'nt' });
+    const ok = await actOn(booking, 'Reserve', 'press', { tier: 'commit' });
+    assert.ok(!ok.error, `the booking service's browser carries out a commit press: ${JSON.stringify(ok)}`);
+    for (let i = 0; i < 100 && posts(booking.site).length === 0; i++) await new Promise((res) => setTimeout(res, 20));
+    assert.equal(posts(booking.site).length, 1, 'sent once');
+  } finally { await booking.close(); }
+});
+
+test('E5 twin: a payment press is payment-is-his with or without --commit-presses, and nothing is sent', async () => {
+  for (const commit of [false, true]) {
+    const t = await twin({}, { commit });
+    try {
+      await t.call('open', { url: `${t.site.base}/practice/terms?${new URLSearchParams({ ...Q, scenario: 'book-pay' })}`, taskId: 'nt' });
+      for (const tier of ['commit', 'interact']) { const r = await actOn(t, 'Pay and reserve', 'press', { tier }); assert.equal(r.error, 'payment-is-his', `commit-presses ${commit}, tier ${tier}: ${JSON.stringify(r)}`); }
+      await new Promise((res) => setTimeout(res, 150));
+      assert.equal(posts(t.site).length, 0, `commit-presses ${commit}: nothing was sent`);
+    } finally { await t.close(); }
+  }
+});
+
+test('E5 supervisor to twin: the browser\'s manifest lists the commit tier only when the supervisor was given browserCommit (the launch argument reaches the app)', async () => {
+  for (const commit of [false, true]) {
+    const sup = createNativeSupervisor({ selfRoot: ROOT, mode: 'fixture', browserLoopback: true, browserCommit: commit, platform: 'linux', log: () => {} });
+    try {
+      await sup.ensure('browser');
+      const cap = await sup.refreshCapabilities('browser'), tiers = cap.manifest.find((m) => m.id === 'browser')?.tiers;
+      assert.deepEqual(tiers, commit ? ['read', 'interact', 'commit'] : ['read', 'interact'], `browserCommit ${commit}`);
+    } finally { await sup.shutdown().catch(() => {}); }
+  }
+});
+
+test('E5 supervisor: only the browser app, and only with browserCommit, is launched with --commit-presses (the line that builds the args), and only the booking service passes browserCommit', () => {
+  const sup = readFileSync(join(ROOT, 'scripts/tai-native/supervisor.mjs'), 'utf8'), services = readFileSync(join(ROOT, 'scripts/locai-tai-services.mjs'), 'utf8');
+  const line = sup.split('\n').find((l) => l.includes("const args = ['--socket', socket"));
+  assert.ok(line, 'the supervisor builds its launch args on one line');
+  assert.match(line, /app === 'browser' && browserCommit \? \['--commit-presses', '1'\] : \[\]/, 'the argument is added for the browser app only, and only with browserCommit');
+  assert.match(sup, /browserCommit = false,/, 'off unless asked');
+  const passes = services.split('\n').filter((l) => /createNativeSupervisor\(\{[^}]*browserCommit: true/.test(l));
+  assert.equal(passes.length, 1, 'exactly one supervisor in the launcher passes browserCommit'); assert.match(passes[0], /browserLoopback: siteId === 'practice'/, 'and it is the booking service\'s browser');
+  assert.equal(services.split('\n').filter((l) => /browserCommit/.test(l) && !/^\s*\/\//.test(l)).length, 1, 'no other line in the launcher sets it');
+});
+
+test('E5 Swift: LocAI Browser reads --commit-presses in main.swift and counts a call\'s tier commit only when browserAcceptsCommit (checked by text: no Swift toolchain here)', () => {
+  const main = readFileSync(join(ROOT, 'scripts/tai-native/Browser/main.swift'), 'utf8'), mod = readFileSync(join(ROOT, 'scripts/tai-native/Browser/BrowserModule.swift'), 'utf8');
+  assert.match(main, /browserAcceptsCommit = CommandLine\.arguments\.contains\("--commit-presses"\)/);
+  assert.match(mod, /var browserAcceptsCommit = false/, 'false until the launch argument says otherwise');
+  assert.match(mod, /let hostTier = \(call\.args\["tier"\] as\? String\) == "commit" && browserAcceptsCommit \? "commit" : "interact"/, 'hostTier is commit only with the launch argument');
+  assert.match(mod, /"tier": hostTier/, 'the checked tier is the one sent to act.js');
+  assert.match(mod, /"tiers": browserAcceptsCommit \? \["read", "interact", "commit"\] : \["read", "interact"\]/, 'the manifest says what it accepts');
+  const broker = readFileSync(join(ROOT, 'scripts/tai-native/fixture-broker.mjs'), 'utf8');
+  assert.match(broker, /acceptCommit: argv\.includes\('--commit-presses'\)/, 'the Linux twin broker reads the same argument');
 });

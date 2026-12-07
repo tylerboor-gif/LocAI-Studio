@@ -11,7 +11,7 @@ import {
   REQUESTS, REQUEST_FIELD, REQUEST_WORDINGS, ROUTER_SCHEMA, actForMeOf, intentFieldFor, requestFieldFor, requestOf, turnFactsSchema, validateTypedRoute, type ActArrangement,
 } from '../../src/utils/tai/router/intents';
 import { appleActCall, createTypedRouter, keywordIntent, type ActAsk, type Decide, type Facts } from '../../src/utils/tai/router/router';
-import { ERRAND_ARMED_MS, armErrand, errandArmed, errandArmedRevision, subscribeErrandArmed, takeErrandArmed } from '../../src/utils/tai/errands/armed';
+import { ERRAND_ARMED_MS, armErrand, errandArmed, errandArmedRevision, errandMissed, subscribeErrandArmed, takeErrandArmed } from '../../src/utils/tai/errands/armed';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
@@ -205,15 +205,15 @@ function hooks(o: Partial<{ follows: boolean; revise: string | null; start: stri
   const h: Hooks = { follows: () => { log.follows++; return o.follows === true; }, revise: async t => { log.revise.push(t); return o.revise ?? null; }, start: async t => { log.start.push(t); if (o.start instanceof Error) throw o.start; return o.start ?? null; } };
   return { h, log };
 }
-function brainRig(o: { errand?: Hooks | null; armed?: () => boolean; withArmed?: boolean } = {}) {
-  const seen = { apple: 0, qwen: 0, decide: 0 };
+function brainRig(o: { errand?: Hooks | null; armed?: () => boolean; missed?: () => boolean; withArmed?: boolean } = {}) {
+  const seen = { apple: 0, qwen: 0, decide: 0, lookups: 0 };
   const decide: Decide = (async () => { seen.decide++; return { values: BASE, ms: 2 }; }) as Decide;
   const facts: Facts = (async () => ({ values: { request: 'none' }, ms: 2 })) as Facts;
   const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }), lastReplyRef: () => null, discardReply: () => {}, respond: async (_t: string, c: TaiResponderContext) => { seen.apple++; c.onText?.('Apple answers.'); return 'Apple answers.'; } };
   const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {}, respond: async () => { seen.qwen++; return 'Qwen answers.'; } };
   const hybrid = createHybridBrain({ qwen: qwen as never, apple: apple as never, route: createTypedRouter({ decide, facts, rules: async () => ({ rules: [] }) as never, record: () => {} }), hub: null, localBrain: (() => ({ preference: 'automatic', windowBasis: 'runtime-reported' })) as never,
-    qwenHeadStart: () => false, assists: false, decisionHoldMs: 0, lateDecisionCapMs: 0, ...(o.errand !== undefined ? { errand: o.errand } : {}), ...(o.armed ? { errandArmed: o.armed } : {}) });
-  return { seen, ready: () => hybrid.prepare!(new AbortController().signal), ask: async (text: string, history: TaiTurnV1[] = []) => { const routes: Array<Record<string, any>> = [], texts: string[] = []; const out = await (hybrid as unknown as TaiResponder).respond(text, { turnIndex: history.length + 1, history, currentTurnId: 'u2', sessionId: 'r-brain', origin: 'typed', onRoute: (r: never) => { routes.push(r); }, onText: (t: string) => { texts.push(t); } } as never); return { out, routes, texts }; } };
+    qwenHeadStart: () => false, assists: false, decisionHoldMs: 0, lateDecisionCapMs: 0, ...(o.errand !== undefined ? { errand: o.errand } : {}), ...(o.armed ? { errandArmed: o.armed } : {}), ...(o.missed ? { errandMissed: o.missed } : {}) });
+  return { seen, ready: () => hybrid.prepare!(new AbortController().signal), ask: async (text: string, history: TaiTurnV1[] = []) => { const routes: Array<Record<string, any>> = [], texts: string[] = []; const out = await (hybrid as unknown as TaiResponder).respond(text, { turnIndex: history.length + 1, history, currentTurnId: 'u2', sessionId: 'r-brain', origin: 'typed', onRoute: (r: never) => { routes.push(r); }, onText: (t: string) => { texts.push(t); }, freshLookup: async () => { seen.lookups++; return null; } } as never); return { out, routes, texts }; } };
 }
 
 await provesAsync({ ...C, id: 'v6886.s5b.r5_the_pill_makes_his_next_message_an_errand_once_before_routing', sourceRef: 'brains/hybridBrain.ts errand start on takeErrandArmed (the default), ahead of the decision' }, async () => {
@@ -235,19 +235,77 @@ await provesAsync({ ...C, id: 'v6886.s5b.r5_the_pill_makes_his_next_message_an_e
   armErrand(false);
 });
 
-await provesAsync({ ...C, id: 'v6886.s5b.r5_the_pill_is_read_once_per_turn_and_a_hook_that_declines_or_fails_lets_the_turn_go_on', sourceRef: 'brains/hybridBrain.ts opts.errandArmed (read once), errand start null or throwing' }, async () => {
+await provesAsync({ ...C, id: 'v6886.s5b.r5_the_pill_is_read_once_per_turn_and_a_hook_that_declines_or_fails_ends_the_turn_with_her_asking', sourceRef: 'brains/hybridBrain.ts opts.errandArmed (read once), errand start null or throwing (session 6B E4: no longer goes on as any turn)' }, async () => {
   // opts.errandArmed is read exactly once for a turn, whatever the hook answers
+  const ASK = "I couldn't tell what errand you want from that. What would you like me to do?";
   for (const [why, start] of [['an errand line', 'Started.'], ['null', null], ['an error', new Error('store down')]] as const) {
-    let reads = 0; const { h, log } = hooks({ start }), r = brainRig({ errand: h, armed: () => { reads++; return true; } }); await r.ready();
+    let reads = 0; const { h, log } = hooks({ start }), r = brainRig({ errand: h, armed: () => { reads++; return true; }, missed: () => true }); await r.ready();
     const t = await r.ask('Find my Chicago trip'); assert.equal(reads, 1, `${why}: the mark is read once`); assert.deepEqual(log.start, ['Find my Chicago trip']);
-    assert.equal(t.out, typeof start === 'string' ? start : 'Apple answers.', `${why}: ${typeof start === 'string' ? 'her line answers' : 'the turn goes on as any turn'}`); assert.equal(r.seen.decide, typeof start === 'string' ? 0 : 1);
-    if (typeof start !== 'string') assert.equal(log.follows, 1, `${why}: the turn is then read against an open errand as before`);
+    // E4 (session 6B): a pressed pill whose message held no errand (null) or could not be read (an error) is never answered as any turn: she asks
+    assert.equal(t.out, typeof start === 'string' ? start : ASK, `${why}: ${typeof start === 'string' ? 'her line answers' : 'she asks what he wants done'}`);
+    assert.deepEqual([r.seen.decide, r.seen.apple, r.seen.qwen, r.seen.lookups], [0, 0, 0, 0], `${why}: no router decision, no model reply, no web lookup`);
+    assert.equal(log.follows, 0, `${why}: the turn ended; it is not read against an open errand`);
+    assert.ok(t.routes.every(x => x.answeredBy === 'none'), `${why}: answered by none: ${JSON.stringify(t.routes)}`);
   }
   // not armed: the hook is not asked
   let reads = 0; const n = hooks({ start: 'never' }), r2 = brainRig({ errand: n.h, armed: () => { reads++; return false; } }); await r2.ready();
   assert.equal((await r2.ask('Hello there')).out, 'Apple answers.'); assert.equal(reads, 1); assert.deepEqual(n.log.start, [], 'not armed: no errand');
   // errand hooks off: the mark is never an errand
   const off = brainRig({ errand: null, armed: () => true }); await off.ready(); assert.equal((await off.ask('Find my Chicago trip')).out, 'Apple answers.', 'null hooks: off even when pressed');
+  armErrand(false);
+});
+
+/* ── session 6B (E4): the pill's mark survives a missed read once ── */
+proves({ ...C, id: 'v6886.s6b.e4_errandMissed_brings_the_mark_back_with_its_press_time_once', sourceRef: 'errands/armed.ts errandMissed, takeErrandArmed, armErrand' }, () => {
+  const rev0 = errandArmedRevision();
+  // nothing taken: nothing comes back
+  armErrand(false, T0); assert.equal(errandMissed(T0), false, 'no mark was taken'); armErrand(true, T0); assert.equal(errandMissed(T0 + 1), false, 'a mark that is only pressed (not taken by a message) is not "missed"'); assert.equal(errandArmed(T0 + 1), true, 'and is left as it was');
+  // first miss: the mark comes back, once, with the original press time
+  armErrand(true, T0); assert.equal(takeErrandArmed(T0 + 5_000), true); assert.equal(errandArmed(T0 + 5_000), false, 'the message took it');
+  assert.equal(errandMissed(T0 + 5_000), true, 'the first miss: it stays for his next message'); assert.equal(errandArmed(T0 + 5_001), true, 'the mark is back');
+  assert.equal(errandArmed(T0 + ERRAND_ARMED_MS - 1), true, 'still on one millisecond before ten minutes after the PRESS'); assert.equal(errandArmed(T0 + ERRAND_ARMED_MS), false, 'it ends ERRAND_ARMED_MS after the press, not after the miss (the press time, not a fresh ten minutes)');
+  assert.ok(errandArmedRevision() > rev0, 'subscribers (the pills) are told it came back');
+  // the next message takes it again; a second miss ends it
+  assert.equal(takeErrandArmed(T0 + 20_000), true); assert.equal(errandMissed(T0 + 20_000), false, 'a second miss ends it'); assert.equal(errandArmed(T0 + 20_001), false, 'and the mark is gone'); assert.equal(takeErrandArmed(T0 + 20_001), false, 'the third message is an ordinary turn');
+  assert.equal(errandMissed(T0 + 20_002), false, 'and a miss with nothing taken stays false');
+  // a miss after a take that came in past the time: nothing to bring back
+  armErrand(true, T0); assert.equal(takeErrandArmed(T0 + ERRAND_ARMED_MS), false, 'expired'); assert.equal(errandMissed(T0 + ERRAND_ARMED_MS), false, 'an expired press is not brought back');
+  // taken in time, missed only after the ten minutes since the press: ends
+  armErrand(true, T0); assert.equal(takeErrandArmed(T0 + ERRAND_ARMED_MS - 1), true); assert.equal(errandMissed(T0 + ERRAND_ARMED_MS), false, 'the miss was read past ten minutes after the press: it ends'); assert.equal(errandArmed(T0 + ERRAND_ARMED_MS), false);
+  // a message taken just before the end brings the mark back with so little left that the next message finds it gone
+  armErrand(true, T0); assert.equal(takeErrandArmed(T0 + ERRAND_ARMED_MS - 10), true); assert.equal(errandMissed(T0 + ERRAND_ARMED_MS - 5), true); assert.equal(takeErrandArmed(T0 + ERRAND_ARMED_MS + 1), false, 'the next message past the end finds no mark');
+  // armErrand resets: a fresh press has its own one retry; pressing it off takes the retry away
+  armErrand(true, T0); takeErrandArmed(T0 + 1); errandMissed(T0 + 1); takeErrandArmed(T0 + 2); assert.equal(errandMissed(T0 + 2), false, 'used up');
+  armErrand(true, T0 + 100); assert.equal(takeErrandArmed(T0 + 101), true); assert.equal(errandMissed(T0 + 101), true, 'pressed again: one retry again');
+  armErrand(false, T0 + 102); assert.equal(errandArmed(T0 + 103), false, 'pressed off while it was back: gone'); assert.equal(errandMissed(T0 + 103), false, 'nothing left to miss');
+  armErrand(true, T0 + 200); takeErrandArmed(T0 + 201); armErrand(false, T0 + 202); assert.equal(errandMissed(T0 + 203), false, 'taking it back after it was taken leaves no retry');
+  armErrand(false, T0);
+});
+
+const TURN1 = 'my Chicago trip on the practice site, central lot.', TURN2 = 'Book parking for my Chicago trip on the practice site central lot';
+await provesAsync({ ...C, id: 'v6886.s6b.e4_a_marked_message_with_no_errand_asks_and_the_next_message_is_read_as_the_errand', sourceRef: 'brains/hybridBrain.ts errandMissed (session 6B E4), errands/armed.ts' }, async () => {
+  // Ty's 12-06 session: the clipped first message, then the full sentence. The clock is stepped; the real armed.ts runs.
+  let clock = T0 + 1_000; const answers: Array<string | null> = [null, 'Started the Chicago errand.'];
+  const { h, log } = hooks(); h.start = async t => { log.start.push(t); return answers.shift() ?? null; };
+  const r = brainRig({ errand: h, armed: () => takeErrandArmed(clock), missed: () => errandMissed(clock) }); await r.ready();
+  armErrand(true, T0);
+  const first = await r.ask(TURN1);
+  assert.deepEqual(log.start, [TURN1], 'his words went to the errand read'); assert.equal(first.out, "I couldn't tell what errand you want from that. What would you like me to do?"); assert.deepEqual(first.texts, [first.out]);
+  assert.ok(first.routes.some(x => x.answeredBy === 'none'), `answeredBy none: ${JSON.stringify(first.routes)}`); assert.ok(first.routes.every(x => x.answeredBy === 'none'), 'and by nothing else');
+  assert.deepEqual([r.seen.decide, r.seen.apple, r.seen.qwen, r.seen.lookups], [0, 0, 0, 0], 'no web lookup, no model reply, no router decision for the clipped message');
+  assert.equal(errandArmed(clock), true, 'the mark is back for the next message');
+  clock += 30_000;
+  const second = await r.ask(TURN2, [user('u1', TURN1)]);
+  assert.deepEqual(log.start, [TURN1, TURN2], 'the next message is passed to the errand read'); assert.equal(second.out, 'Started the Chicago errand.'); assert.equal(r.seen.decide, 0); assert.equal(errandArmed(clock), false, 'the errand started: the mark is gone');
+  // a second miss ends the mark: "I still couldn't tell", then an ordinary turn
+  armErrand(true, T0); answers.push(null, null); clock = T0 + 2_000;
+  const m1 = await r.ask(TURN1), m2 = await r.ask(TURN1);
+  assert.match(m1.out, /^I couldn't tell what errand you want/); assert.equal(m2.out, "I still couldn't tell what errand you want, so I've left it. Press Start an errand when you want me to take one on.");
+  assert.equal(errandArmed(clock), false, 'ended'); assert.deepEqual([r.seen.decide, r.seen.lookups], [0, 0]);
+  const plain = await r.ask('What is the capital of France?'); assert.equal(plain.out, 'Apple answers.', 'the third message is an ordinary turn'); assert.equal(r.seen.decide, 1);
+  // pressed more than ten minutes before the second message: the mark is gone and that message is an ordinary turn
+  armErrand(true, T0); answers.push(null); clock = T0 + 1_000; await r.ask(TURN1); clock = T0 + ERRAND_ARMED_MS;
+  const late = await r.ask(TURN2); assert.equal(late.out, 'Apple answers.', 'ten minutes after the press the mark has ended'); assert.deepEqual(log.start.slice(-1), [TURN1], 'the errand read was not asked again');
   armErrand(false);
 });
 

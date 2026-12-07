@@ -424,4 +424,45 @@ await provesAsync({ ...C, id: 'v6886.s6.h_values_signin_and_payment_replies_go_t
   const o5 = await reviseBooking('done', turnCtx('t3', [user('t2')]), say(w5, { about_booking: true, answer: 'yes' })); assert.deepEqual(seen, [['paid', 'booking-demo01']], 'after his payment she reads the page'); assert.ok(o5!.includes('Confirmation PR-1234'), o5!); assert.equal(w5.calls.yes.length, 0);
 });
 
+/* ── session 6B (E2): asking again for a booking the site already holds ── */
+await provesAsync({ ...C, id: 'v6886.s6b.e2_start_answering_already_says_already_reserved_with_the_confirmation_and_total_and_nothing_follows', sourceRef: 'errands/errand.ts goOn (already) → errands/booking.ts alreadyLine' }, async () => {
+  const held = reserved({ id: 'booking-demo01-parkrdu', terms: { ...TERMS, lot: 'Central · covered' } });
+  const w = world({ request: { goal: 'Find my Chicago trip and park', needs_trip: true, place: 'Chicago', wants_booking: true, plate: 'DEMO-123', site: 'parkrdu' }, replies: { TaiErrandReply: [CONFIRM] } });
+  await asked(w);
+  const e = stored(w);
+  // a turn before this one read terms aloud, so his next turn would have been a yes (the follow is open)
+  const open = world({ start: a => book({ errandId: a.errandId, site: 'parkrdu', siteName: 'ParkRDU' }) });
+  const first = await goOn({ ...e, booking: { wanted: true, site: 'parkrdu', vehicle: 'DEMO-123' } } as Errand, turnCtx('t2', [user('t1')]), open.deps);
+  assert.match(first, /Shall I press Reserve\?$/); assert.equal(followsBooking(turnCtx('t3', [user('t2')])), true, 'before: his next turn would be a yes to those terms');
+  // now the site answers that it already holds the booking
+  const routes: Array<Record<string, any>> = [], starts: unknown[] = [];
+  const deps: ErrandDeps = { ...w.deps, booking: { ...w.deps.booking!, start: (async (a: unknown) => { starts.push(a); return { ok: true, booking: held, already: true }; }) as never } };
+  const line = await goOn({ ...e, booking: { wanted: true, site: 'parkrdu', vehicle: 'DEMO-123' } } as Errand, turnCtx('t4', [user('t3')], routes), deps);
+  assert.ok(line.startsWith("That's already reserved on ParkRDU"), `the line says already reserved: ${line}`);
+  assert.ok(line.includes('Confirmation PR-1234, read from the page'), `the confirmation she read: ${line}`); assert.ok(line.includes('$40.50 in all'), `the total: ${line}`);
+  assert.ok(line.endsWith("I didn't press anything again."), line); assert.ok(!/Shall I press|Reserved\b/.test(line), 'never a new "Reserved" or a question to press');
+  assert.equal(starts.length, 1, 'one start call'); assert.deepEqual(w.calls.yes, [], 'her yes route was never called'); assert.deepEqual(open.calls.yes, [], 'and no yes at all');
+  assert.ok(routes.some(r => /already holds/.test(String(r.reason))), `the turn record says it was already held: ${JSON.stringify(routes)}`);
+  assert.equal(followsBooking(turnCtx('t5', [user('t4')])), false, 'nothing is open for his next turn: a "yes" there is not read as a yes to a booking');
+  // a pressed booking that may have reserved says so, once, and presses nothing
+  const unsure = reserved({ state: 'uncertain', confirmation: undefined });
+  const l2 = await goOn({ ...e, booking: { wanted: true, site: 'parkrdu' } } as Errand, turnCtx('t6', [user('t5')]), { ...w.deps, booking: { ...w.deps.booking!, start: (async () => ({ ok: true, booking: unsure, already: true })) as never } });
+  assert.match(l2, /^I already pressed Reserve once on ParkRDU for this trip and can't tell yet whether it went through, so I won't press it again\./); assert.equal(followsBooking(turnCtx('t7', [user('t6')])), false);
+  // an ordinary answer (no `already`) still reads as before
+  const norm = await goOn({ ...e, booking: { wanted: true, site: 'parkrdu' } } as Errand, turnCtx('t8', [user('t7')]), { ...w.deps, booking: { ...w.deps.booking!, start: (async () => ({ ok: true, booking: book({ site: 'parkrdu', siteName: 'ParkRDU' }) })) as never } });
+  assert.ok(!norm.startsWith("That's already"), norm);
+});
+
+/* ── session 6B (E3): no Mail search without a real address ── */
+await provesAsync({ ...C, id: 'v6886.s6b.e3_matchBookingEmail_searches_only_a_booking_with_an_https_origin', sourceRef: 'errands/errand.ts matchBookingEmail (origin https, not practice)' }, async () => {
+  const on = async () => ({ calendar: false, mail: true, spotlight: false, shelf: [] }) as ApprovedSources;
+  const run = async (b: Booking) => { resetEmailMatchForTests(); const searches: string[] = []; const out = await matchBookingEmail(b, { sources: on, search: (async (subject: string) => { searches.push(subject); return [mail({ subject: 'Receipt PR-1234' })]; }) as never, email: (async (id: string, m: unknown) => ({ ok: true, booking: { ...b, email: { ...(m as object), matchedAt: NOW } } })) as never }); return { out, searches }; };
+  const legacy = reserved(); delete (legacy as Partial<Booking>).site; delete (legacy as Partial<Booking>).siteName; delete (legacy as Partial<Booking>).origin;
+  const a = await run(legacy); assert.deepEqual([a.out, a.searches], [null, []], 'a record from before session 6 (no site, no origin) never searches Mail');
+  const b = await run(reserved({ site: 'practice', siteName: 'the practice site', origin: 'http://127.0.0.1:4100' })); assert.deepEqual([b.out, b.searches], [null, []], 'the practice site on a loopback http origin never searches Mail');
+  const noOrigin = reserved(); delete (noOrigin as Partial<Booking>).origin; const c = await run(noOrigin); assert.deepEqual([c.out, c.searches], [null, []], 'a site with no origin recorded never searches');
+  const d = await run(reserved({ origin: 'http://www.parkrdu.com/book' })); assert.deepEqual([d.out, d.searches], [null, []], 'http (not https) is not a real address');
+  const e = await run(reserved()); assert.deepEqual(e.searches, ['PR-1234'], 'parkrdu on an https origin does search, by the confirmation first'); assert.ok(e.out?.email, 'and matches');
+});
+
 finishEvidenceSuite('v6.8.8.6 session 5B Gate G (app side): 409 read as http-409, the booking calls, what she says per state, a yes only for the digest she read, no and change press nothing, a 409 on yes reads the terms again');

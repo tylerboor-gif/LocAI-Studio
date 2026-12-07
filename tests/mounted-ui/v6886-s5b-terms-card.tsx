@@ -343,6 +343,39 @@ try {
       assert.equal(qa(m.host, '[data-tai-terms-yes]').length, 0, 'no yes left to press twice');
     } finally { await m.unmount(); }
   });
+  /* ── session 6B (E1): one errand, one row, a booking per site ── */
+  await provesAsync({ ...C, id: 'v6886.s6b.e1_an_errand_with_a_booking_on_two_sites_is_one_row_with_both_sites_the_chosen_one_leading', sourceRef: 'TaiErrands.tsx ErrandRow bookings, bookingsInOrder (data-tai-booking-site); TaiToday.tsx bookings.filter' }, async () => {
+    const practice = book({ id: 'booking-book0001-practice', site: 'practice', siteName: 'the practice site', state: 'reserved', confirmation: 'PRACTICE-4471', confirmedBy: 'page', origin: 'http://127.0.0.1:1', updatedAt: NOW - HOUR });
+    const parkrdu = book({ id: 'booking-book0001-parkrdu', site: 'parkrdu', siteName: 'ParkRDU', state: 'asking', origin: 'https://www.parkrdu.com', updatedAt: NOW - 2 * MIN });
+    // he chose ParkRDU: its card leads; the practice site's booking is a line of its own with the site's name
+    seed([errand({ booking: { wanted: true, site: 'parkrdu', vehicle: 'DEMO-123' } })], [practice, parkrdu]);
+    let m = await mountToday();
+    try {
+      assert.equal(qa(m.host, `[data-tai-errand]`).length, 1, 'one row for the one errand');
+      const r = q(m.host, `[data-tai-errand="${ERRAND_ID}"]`)!;
+      assert.equal(card(r).getAttribute('data-tai-terms-card'), 'booking-book0001-parkrdu', 'the card is the chosen site\'s booking');
+      const other = qa(r, '[data-tai-booking-site]'); assert.deepEqual(other.map(x => x.getAttribute('data-tai-booking-site')), ['practice'], 'the other site is one line, with its site');
+      assert.equal(other[0]!.getAttribute('data-tai-booking-state'), 'reserved'); assert.match(text(other[0]!), /^the practice site: Reserved for \$40\.50\. Confirmation PRACTICE-4471, read from the page\./, 'it names the site and what happened there');
+      assert.equal(q(r, '[data-tai-errand-book]'), null, 'ParkRDU already has a live booking: no second way in');
+    } finally { await m.unmount(); }
+    // he chose the practice site: its (reserved) booking leads as a line, ParkRDU's card is the other
+    seed([errand({ booking: { wanted: true, site: 'practice', vehicle: 'DEMO-123' } })], [parkrdu, practice]);
+    m = await mountToday();
+    try {
+      const r = q(m.host, `[data-tai-errand="${ERRAND_ID}"]`)!;
+      assert.equal(qa(m.host, `[data-tai-errand]`).length, 1, 'still one row'); assert.equal(card(r).getAttribute('data-tai-terms-card'), 'booking-book0001-practice', 'the lead is the practice booking he chose');
+      assert.deepEqual(qa(r, '[data-tai-booking-site]').map(x => x.getAttribute('data-tai-booking-site')), ['parkrdu'], 'ParkRDU\'s booking is the one line'); assert.match(text(q(r, '[data-tai-booking-site="parkrdu"]')), /^ParkRDU: /);
+    } finally { await m.unmount(); }
+    // a trip reserved on the practice site, then wanted on ParkRDU: "Go on to ParkRDU" is offered (the practice booking is not ParkRDU's)
+    seed([errand({ booking: { wanted: true, site: 'parkrdu', vehicle: 'DEMO-123' } })], [practice]);
+    m = await mountToday();
+    try {
+      const r = q(m.host, `[data-tai-errand="${ERRAND_ID}"]`)!;
+      assert.equal(qa(r, '[data-tai-booking-site]').length, 0, 'one booking only: it leads, no extra line');
+      assert.match(text(q(r, '[data-tai-errand-book]')), /^Go on to ParkRDU$/, 'the practice site\'s booking does not hide the button for the site he chose now');
+    } finally { await m.unmount(); }
+  });
+
 } finally { /* the transport is replaced per test file run */ }
 
 finishEvidenceSuite('v6.8.8.6 session 5B Gate G (app side): the exact-terms card in its five moments, each term\'s source, the yes bound to the card\'s digest, the conversation\'s cards, and the errand\'s booking on Today');

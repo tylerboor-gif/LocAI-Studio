@@ -14,6 +14,10 @@ import { TaiToday } from '../../src/components/TaiToday';
 import { ErrandPill } from '../../src/components/TaiErrandPill';
 import { LIVE_ACT_ARRANGEMENT } from '../../src/utils/tai/router/intents';
 import { armErrand, errandArmed, takeErrandArmed } from '../../src/utils/tai/errands/armed';
+import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
+import { createTypedRouter, type Decide, type Facts } from '../../src/utils/tai/router/router';
+import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
+import { useState } from 'react';
 import { setStandingTransportForTests, type StandingState } from '../../src/utils/tai/standing/client';
 import { createJobQueue } from '../../src/utils/tai/jobs/queue';
 import { setAnalystBackingForTests, loadAnalyst } from '../../src/utils/tai/analyst/store';
@@ -24,7 +28,7 @@ Object.assign(globalThis, { HTMLElement: domWindow.HTMLElement, Element: domWind
 const C = { claim: undefined as never, evidence: 'production-mount' as const };
 const settle = (ms = 40) => new Promise(r => setTimeout(r, ms));
 const HOUR = 3_600_000, NOW = new Date(2026, 11, 6, 12).getTime();
-Date.now = () => NOW;
+let clock = NOW; Date.now = () => clock;   // fixed; the session-6B proof steps it
 
 const state: StandingState = { heartbeat: { lastBeatAt: null, lastReason: null, beats: 0 }, mailMarker: null, dismissals: {}, board: [], loops: [], todaySeenAt: NOW - 2 * HOUR };
 setStandingTransportForTests((async (url: string) => {
@@ -86,6 +90,49 @@ await provesAsync({ ...C, id: 'v6886.s5b.r5_the_two_pills_share_one_mark_and_the
     await act(async () => { armErrand(true); await settle(20); }); assert.equal(pill(m.host, 'today')!.getAttribute('aria-pressed'), 'true');
     await act(async () => { armErrand(false); await settle(20); }); assert.equal(pill(m.host, 'today')!.getAttribute('aria-pressed'), 'false');
   } finally { await act(async () => { armErrand(false); }); await m.unmount(); }
+});
+
+/* ── session 6B (E4): a TYPED message after the pill goes the way a spoken one does ── */
+const TURN1 = 'my Chicago trip on the practice site, central lot.', TURN2 = 'Book parking for my Chicago trip on the practice site central lot';
+await provesAsync({ ...C, id: 'v6886.s6b.e4_a_typed_message_after_the_pill_reaches_the_errand_start_asks_when_none_is_read_and_the_next_one_is_read_as_the_errand', sourceRef: 'TaiErrandPill.tsx, errands/armed.ts errandMissed, brains/hybridBrain.ts (typed turn → errand start; session 6B E4)' }, async () => {
+  armErrand(false); clock = NOW;
+  const seen = { apple: 0, qwen: 0, decide: 0, lookups: 0 }, starts: string[] = [], answers: Array<string | null> = [null, 'Started the Chicago errand.'];
+  const decide: Decide = (async () => { seen.decide++; return { values: {}, ms: 1 }; }) as unknown as Decide, facts: Facts = (async () => ({ values: { request: 'none' }, ms: 1 })) as Facts;
+  const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }), lastReplyRef: () => null, discardReply: () => {}, respond: async () => { seen.apple++; return 'Apple answers.'; } };
+  const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {}, respond: async () => { seen.qwen++; return 'Qwen answers.'; } };
+  const hybrid = createHybridBrain({ qwen: qwen as never, apple: apple as never, route: createTypedRouter({ decide, facts, rules: async () => ({ rules: [] }) as never, record: () => {} }), hub: null,
+    localBrain: (() => ({ preference: 'automatic', windowBasis: 'runtime-reported' })) as never, qwenHeadStart: () => false, assists: false, decisionHoldMs: 0, lateDecisionCapMs: 0,
+    errand: { follows: () => false, revise: async () => null, start: async (t: string) => { starts.push(t); return answers.shift() ?? null; } } });
+  await hybrid.prepare!(new AbortController().signal);
+  const lines: string[] = [], routes: Array<Record<string, unknown>> = []; let turns = 0;
+  /** The composer's own submit (typed), standing in for the app's composer: one typed turn through the real hybrid brain. */
+  const sendTyped = async (text: string) => { turns++; await (hybrid as unknown as TaiResponder).respond(text, { turnIndex: turns, history: [], currentTurnId: `typed-${turns}`, sessionId: 'pill-6b', origin: 'typed',
+    onRoute: (r: Record<string, unknown>) => { routes.push(r); }, onText: (t: string) => { lines.push(t); }, freshLookup: async () => { seen.lookups++; return null; } } as unknown as TaiResponderContext); };
+  const Composer = () => { const [box, setBox] = useState<HTMLInputElement | null>(null); return <div data-composer-typed><input data-composer-input ref={setBox} defaultValue="" /><button type="button" data-composer-send onClick={() => { if (box) { const t = box.value; box.value = ''; void sendTyped(t); } }}>Send</button></div>; };
+  const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+  await act(async () => { root.render(<><div data-composer-stand-in><ErrandPill where="composer" /><Composer /></div><TaiToday queue={createJobQueue({ persist: () => undefined })} /></>); await settle(100); });
+  const type = async (t: string) => {
+    (q(host, '[data-composer-input]') as HTMLInputElement).value = t;
+    await act(async () => { (q(host, '[data-composer-send]') as HTMLElement).click(); await settle(60); });
+  };
+  try {
+    // pill pressed, then TYPED text: it reaches the errand start; the errand read finds none
+    await click(pill(host, 'composer')); assert.equal(errandArmed(), true); assert.equal(pill(host, 'today')!.getAttribute('aria-pressed'), 'true');
+    clock += 1_000; await type(TURN1);
+    assert.deepEqual(starts, [TURN1], 'the typed text reached the errand start, as a spoken one would');
+    assert.deepEqual(lines, ["I couldn't tell what errand you want from that. What would you like me to do?"], 'her asking line shows');
+    assert.ok(routes.every(r => r.answeredBy === 'none'), `answered by none: ${JSON.stringify(routes)}`); assert.deepEqual([seen.lookups, seen.decide, seen.apple, seen.qwen], [0, 0, 0, 0], 'no search runs, no decision, no model reply');
+    assert.equal(errandArmed(), true, 'the mark is back'); assert.equal(pill(host, 'composer')!.getAttribute('aria-pressed'), 'true', 'and both pills show it again'); assert.equal(pill(host, 'today')!.getAttribute('aria-pressed'), 'true');
+    // the next typed message is read as the errand
+    clock += 30_000; await type(TURN2);
+    assert.deepEqual(starts, [TURN1, TURN2], 'the next typed message is passed to the errand start'); assert.equal(lines[1], 'Started the Chicago errand.'); assert.equal(seen.decide, 0); assert.equal(errandArmed(), false, 'the errand started: the mark is gone');
+    assert.equal(pill(host, 'today')!.getAttribute('aria-pressed'), 'false', 'both pills are back to unpressed'); assert.equal(pill(host, 'composer')!.getAttribute('aria-pressed'), 'false');
+    // a second miss ends it, and the typed message after that is an ordinary turn
+    answers.push(null, null); await click(pill(host, 'composer')); clock += 1_000; await type(TURN1); await type(TURN1);
+    assert.equal(lines[3], "I still couldn't tell what errand you want, so I've left it. Press Start an errand when you want me to take one on.");
+    assert.equal(errandArmed(), false); assert.equal(pill(host, 'today')!.getAttribute('aria-pressed'), 'false', 'a second miss ends the mark in the pills too');
+    assert.equal(seen.lookups, 0, 'no search ran at any point');
+  } finally { await act(async () => { armErrand(false); root.unmount(); }); host.remove(); document.querySelectorAll('.ui-detail-popover').forEach(e => e.remove()); }
 });
 
 finishEvidenceSuite('v6.8.8.6 session 5B Gate R: the errand pill on Today and beside the composer, one shared mark');

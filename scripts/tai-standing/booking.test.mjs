@@ -31,7 +31,7 @@ async function rig({ slowMs = 1500, intercept = null, dir = tmp(), pressWaitMs =
   const site = siteOverride ?? await startPracticeServer({ slowMs });
   const sups = [], log = [];
   const browser = async () => {
-    const sup = createNativeSupervisor({ selfRoot: ROOT, mode: 'fixture', browserLoopback: true, platform: 'linux', log: () => {} });
+    const sup = createNativeSupervisor({ selfRoot: ROOT, mode: 'fixture', browserLoopback: true, browserCommit: true, platform: 'linux', log: () => {} });
     sups.push(sup); await sup.ensure('browser');
     let seen = [];
     const call = async (op, args = {}) => {
@@ -82,9 +82,11 @@ test('changedTerms names the terms that differ; bookingIdFor is one id per erran
   assert.deepEqual(changedTerms(TERMS, { ...TERMS, fees: '$7.00', total: '$43.00' }), ['fees', 'total']);
   assert.deepEqual(changedTerms(TERMS, TERMS), []);
   assert.deepEqual(changedTerms(null, { lot: 'x' }), ['lot']);
-  assert.equal(bookingIdFor('errand-aaaa0001'), 'booking-errand-aaaa0001'); assert.equal(bookingIdFor('errand-aaaa0001'), bookingIdFor('errand-aaaa0001'));
-  assert.equal(bookingIdFor('a/b c..d'), 'booking-abcd');
-  assert.ok(bookingIdFor('x'.repeat(300)).length <= 'booking-'.length + 60);
+  assert.equal(bookingIdFor('errand-aaaa0001'), 'booking-errand-aaaa0001-practice', 'no site given: the practice site'); assert.equal(bookingIdFor('errand-aaaa0001', 'practice'), bookingIdFor('errand-aaaa0001'));
+  assert.equal(bookingIdFor('errand-aaaa0001', 'parkrdu'), 'booking-errand-aaaa0001-parkrdu', 'E1: one id per errand AND site');
+  assert.notEqual(bookingIdFor('errand-aaaa0001', 'parkrdu'), bookingIdFor('errand-aaaa0001', 'practice'));
+  assert.equal(bookingIdFor('a/b c..d'), 'booking-abcd-practice');
+  assert.ok(bookingIdFor('x'.repeat(300)).length <= 'booking-'.length + 60 + '-practice'.length);
   assert.deepEqual([...BOOKING_STATES], ['asking', 'step', 'needs', 'sign-in', 'changed', 'payment', 'uncertain', 'reserved', 'not-reserved', 'stopped', 'failed']);
   assert.equal(PRESS_WAIT_MS, 8000);
 });
@@ -115,7 +117,7 @@ test('book: start fills the days, picks the lot he confirmed and stops at the pl
   try {
     const s = await begin(r, 'errand-aaaa0001');
     assert.equal(s.ok, true); assert.equal(s.booking.state, 'step', JSON.stringify(s.booking));
-    assert.equal(s.booking.id, 'booking-errand-aaaa0001'); assert.equal(s.booking.site, 'practice');
+    assert.equal(s.booking.id, 'booking-errand-aaaa0001-practice'); assert.equal(s.booking.site, 'practice');
     assert.deepEqual(s.booking.control, { role: 'button', name: 'Continue' });
     assert.deepEqual(s.booking.fills, [{ label: 'Licence plate', key: 'plate', value: 'DEMO-123' }], 'the card shows what she will type before it is typed');
     assert.equal(s.booking.lotPicked, 'Central', 'H8: the lot he confirmed, by its name on the page');
@@ -139,7 +141,7 @@ test('book: start fills the days, picks the lot he confirmed and stops at the pl
     const again = await r.svc.yes({ id: s.booking.id, digest: a.booking.digest });
     assert.equal(again.booking.state, 'reserved'); assert.equal(posts(r.site).length, 1, 'yes again never presses again');
     const again2 = await begin(r, 'errand-aaaa0001');
-    assert.equal(again2.booking.state, 'reserved', 'start on a pressed booking returns it, never restarts'); assert.equal(posts(r.site).length, 1);
+    assert.equal(again2.booking.state, 'reserved', 'start on a pressed booking returns it, never restarts'); assert.equal(again2.already, true, 'E2: and says it was already there'); assert.equal(s.already, undefined, 'a fresh start does not'); assert.equal(posts(r.site).length, 1);
     assert.equal(r.svc.get(s.booking.id).confirmation, 'PRACTICE-4471');
     assert.equal(statSync(join(r.dir, 'bookings.json')).mode & 0o777, 0o600);
     assert.deepEqual(r.svc.playbooks.list(), [], 'the practice site\'s playbook is its own: nothing is learned from it');
@@ -154,7 +156,7 @@ test('book: a start needs no plate (she asks for it); an unreadable one is asked
   try {
     const s = await r.svc.start({ errandId: 'errand-nnnn0001', in: TRIP.in, out: TRIP.out });
     assert.equal(s.booking.state, 'needs', JSON.stringify(s.booking)); assert.deepEqual(s.booking.needs, ['plate']);
-    assert.equal(s.booking.id, 'booking-errand-nnnn0001');
+    assert.equal(s.booking.id, 'booking-errand-nnnn0001-practice');
     assert.equal((await r.svc.provide({ id: 'booking-none', values: { plate: 'DEMO-123' } })).code, 404);
     const bad = await r.svc.provide({ id: s.booking.id, values: { plate: '***' } });
     assert.equal(bad.booking.state, 'needs'); assert.deepEqual(bad.booking.needs, ['plate']); assert.equal(bad.booking.code, 'unreadable:plate');
@@ -169,7 +171,7 @@ test('book: a start needs no plate (she asks for it); an unreadable one is asked
 test('book: the final press is written to the store BEFORE it happens (a crash after the press cannot press twice)', async () => {
   let atPress = null;
   const r = await rig({ intercept: (op, args, seen) => {
-    if (op === 'act' && seen.find((e) => e.ref === args.ref)?.name === 'Reserve') atPress = fileOf(r.dir)['booking-errand-aaaa0002'];
+    if (op === 'act' && seen.find((e) => e.ref === args.ref)?.name === 'Reserve') atPress = fileOf(r.dir)['booking-errand-aaaa0002-practice'];
     return null;
   } });
   try {
@@ -339,7 +341,7 @@ test('check: the newest matching booking that no other record holds; another err
     const c = await r.svc.check({ id: b.id });
     assert.equal(c.booking.confirmation, 'PRACTICE-4472', `the second errand must get its own booking, not the first one's PRACTICE-4471 (got ${c.booking.confirmation})`);
     assert.equal(posts(r.site).length, 2);
-    assert.deepEqual(r.svc.list().map((x) => x.id).sort(), ['booking-errand-hhhh0001', 'booking-errand-hhhh0002']);
+    assert.deepEqual(r.svc.list().map((x) => x.id).sort(), ['booking-errand-hhhh0001-practice', 'booking-errand-hhhh0002-practice']);
   } finally { await r.close(); }
 });
 
@@ -398,7 +400,7 @@ function createWrapped(rg, post) {
   // a second service on the rig's site whose browser post-processes every answer
   const sups = [];
   const browser = async () => {
-    const sup = createNativeSupervisor({ selfRoot: ROOT, mode: 'fixture', browserLoopback: true, platform: 'linux', log: () => {} }); sups.push(sup); await sup.ensure('browser');
+    const sup = createNativeSupervisor({ selfRoot: ROOT, mode: 'fixture', browserLoopback: true, browserCommit: true, platform: 'linux', log: () => {} }); sups.push(sup); await sup.ensure('browser');
     const call = async (op, args = {}) => { try { const o = await sup.invoke('browser', 'browser', op, args, { deadlineMs: 20000 }); return post({ ok: true, result: o.result }, op); } catch (e) { return { ok: false, code: e?.code ?? 'error' }; } };
     return { call, close: async () => { await sup.shutdown().catch(() => {}); } };
   };
@@ -454,7 +456,7 @@ test('the playbook store: written whole per origin, mode 0600; a damaged file re
 test('standing routes: booking/start, yes, provide, go-on, paid, email, check, stop, show, GET booking, GET bookings; 409 and 404 pass through; guarded; 503 with no booking deps', async () => {
   const site = await startPracticeServer({ slowMs: 1500 }), sups = [], dir = tmp();
   const browser = async () => {
-    const sup = createNativeSupervisor({ selfRoot: ROOT, mode: 'fixture', browserLoopback: true, platform: 'linux', log: () => {} }); sups.push(sup); await sup.ensure('browser');
+    const sup = createNativeSupervisor({ selfRoot: ROOT, mode: 'fixture', browserLoopback: true, browserCommit: true, platform: 'linux', log: () => {} }); sups.push(sup); await sup.ensure('browser');
     return { call: async (op, args = {}) => { try { const o = await sup.invoke('browser', 'browser', op, args, { deadlineMs: 20000 }); return { ok: true, result: o.result }; } catch (e) { return { ok: false, code: e?.code ?? 'error' }; } }, close: async () => { await sup.shutdown().catch(() => {}); } };
   };
   const guard = (req) => (req.headers?.['x-locai-client'] === 'locai-app' ? { ok: true } : { ok: false, code: 403, error: 'no' });
@@ -526,6 +528,80 @@ test('keepSignedIn: her browser is opened with the site\'s kept data store only 
     await svc.start({ errandId: 'errand-qqqq0001', site: 'parkrdu', in: TRIP.in, out: TRIP.out });
     await svc.start({ errandId: 'errand-qqqq0002', in: TRIP.in, out: TRIP.out });
     assert.deepEqual(asked.map((o) => [o.site, o.origin, o.keepSignedIn]), [['parkrdu', 'https://parkrdu.com', true], ['practice', new URL(site.base).origin, false]]);
-    assert.equal(svc.get('booking-errand-qqqq0001').site, 'parkrdu'); assert.equal(svc.get('booking-errand-qqqq0001').code, 'open-stop-here', 'no network is used here: the open is stopped');
+    assert.equal(svc.get('booking-errand-qqqq0001-parkrdu').site, 'parkrdu'); assert.equal(svc.get('booking-errand-qqqq0001-parkrdu').code, 'open-stop-here', 'no network is used here: the open is stopped');
   } finally { await svc.shutdown(); await site.close(); }
+});
+
+/* ── session 6B (E1, E2): one booking per errand AND site ─────────────────────────────────────────────────────────── */
+/** A stand-in for ParkRDU's browser: it opens, shows one page with a Find link and a Reserve button, and records every call. It presses nothing. */
+function parkrduBrowser(calls) {
+  const PAGE = 'https://parkrdu.com/RaleighDurhamBooking/';
+  return async ({ site: siteId, origin }) => {
+    const call = async (op, args = {}) => {
+      calls.push({ site: siteId, origin, op, args });
+      if (op === 'open') return { ok: true, result: { url: args.url ?? PAGE } };
+      if (op === 'observe') return { ok: true, result: { url: PAGE, origin: 'https://parkrdu.com', observationId: 'ob-1', elements: [{ ref: 'e1', role: 'link', name: 'Find parking', enabled: true }] } };
+      if (op === 'extract') return { ok: true, result: { text: 'ParkRDU booking' } };
+      return { ok: true, result: {} };
+    };
+    return { call, close: async () => {} };
+  };
+}
+
+test('E1: a reserved practice booking, then start on the same errand with ParkRDU, is a booking of its own: id ending -parkrdu, from the site\'s first page, the practice booking untouched', async () => {
+  const r = await rig(), calls = [];
+  try {
+    const { first, terms } = await toTerms(r, 'errand-eeee0001');
+    const done = (await r.svc.yes({ id: first.id, digest: terms.digest })).booking;
+    assert.equal(done.state, 'reserved'); assert.equal(done.id, 'booking-errand-eeee0001-practice'); const before = JSON.stringify(r.svc.get(done.id));
+    const park = createBookingService({ dir: r.dir, site: async () => r.site, browser: parkrduBrowser(calls), decide, pressWaitMs: 150 });
+    try {
+      const p = await park.start({ errandId: 'errand-eeee0001', ...TRIP, site: 'parkrdu' });
+      assert.equal(p.ok, true); assert.equal(p.already, undefined, 'a different site is not "already"'); assert.equal(p.booking.id, 'booking-errand-eeee0001-parkrdu'); assert.match(p.booking.id, /-parkrdu$/);
+      assert.equal(p.booking.site, 'parkrdu'); assert.equal(p.booking.errandId, 'errand-eeee0001'); assert.notEqual(p.booking.state, 'reserved', 'the practice reservation is not ParkRDU\'s'); assert.equal(p.booking.confirmation, undefined); assert.equal(p.booking.finalPressAt, undefined);
+      assert.equal(p.booking.attempts, 1, 'a first attempt, not a continuation of the practice booking'); assert.deepEqual(p.booking.presses, [], 'nothing pressed on ParkRDU');
+      const opens = calls.filter((c) => c.op === 'open'); assert.equal(opens.length, 1); assert.equal(opens[0].args.url, 'https://parkrdu.com/RaleighDurhamBooking/', 'it began at the site\'s first page, not where the practice booking ended');
+      assert.equal(posts(r.site).length, 1, 'the practice site was pressed once (before) and not again');
+      assert.equal(JSON.stringify(r.svc.get(done.id)), before, 'the practice booking is exactly as it was');
+      assert.deepEqual(park.list().map((b) => [b.id, b.site]).sort(), [['booking-errand-eeee0001-parkrdu', 'parkrdu'], ['booking-errand-eeee0001-practice', 'practice']], 'two bookings, one per site');
+      const store = createBookingStore({ dir: r.dir });
+      assert.equal(store.forErrand('errand-eeee0001', 'practice').id, 'booking-errand-eeee0001-practice'); assert.equal(store.forErrand('errand-eeee0001', 'parkrdu').id, 'booking-errand-eeee0001-parkrdu'); assert.equal(store.forErrand('errand-eeee0001', 'nowhere'), null); assert.equal(store.forErrand('errand-other', 'practice'), null);
+      // the same trip on ParkRDU again is the same booking, not a third
+      const again = await park.start({ errandId: 'errand-eeee0001', ...TRIP, site: 'parkrdu' });
+      assert.equal(again.booking.id, 'booking-errand-eeee0001-parkrdu'); assert.equal(park.list().length, 2, 'the same trip stays one booking per site');
+      // and the practice site still says "already" for its own
+      const pr = await r.svc.start({ errandId: 'errand-eeee0001', ...TRIP }); assert.equal(pr.already, true); assert.equal(pr.booking.id, done.id); assert.equal(posts(r.site).length, 1);
+    } finally { await park.shutdown(); }
+  } finally { await r.close(); }
+});
+
+test('E1/E2: a booking stored under the old id `booking-<errand>` with no site is the practice site\'s: listed as practice, found by forErrand, and a start on it comes back already, pressing nothing', async () => {
+  const r = await rig({ dir: tmp() });
+  try {
+    const OLD = { id: 'booking-errand-oooo0009', errandId: 'errand-oooo0009', scenario: 'book', goal: '', values: { in: TRIP.in, out: TRIP.out }, personal: { plate: 'DEMO-123' }, trail: [], presses: [{ final: true }], state: 'reserved', terms: TERMS_STORED(), digest: 'd', control: { role: 'button', name: 'Reserve' }, fills: [],
+      confirmation: 'PRACTICE-4471', confirmedBy: 'page', pressedAt: 5, finalPressAt: 5, attempts: 1, createdAt: 1, updatedAt: 9 };
+    assert.equal('site' in OLD, false, 'made before session 6: no site field');
+    writeFileSync(join(r.dir, 'bookings.json'), JSON.stringify({ bookings: { [OLD.id]: OLD } }));
+    const store = createBookingStore({ dir: r.dir });
+    assert.equal(store.list()[0].site, 'practice'); assert.equal(store.list()[0].siteName, 'the practice site'); assert.equal(store.get(OLD.id).site, 'practice');
+    assert.equal(store.forErrand('errand-oooo0009', 'practice').id, 'booking-errand-oooo0009', 'found under the id it was made with'); assert.equal(store.forErrand('errand-oooo0009', 'parkrdu'), null, 'it is not ParkRDU\'s');
+    assert.notEqual(bookingIdFor('errand-oooo0009', 'practice'), OLD.id, 'today\'s id for it differs');
+    assert.deepEqual(r.svc.list().map((b) => [b.id, b.site]), [[OLD.id, 'practice']]);
+    const s = await r.svc.start({ errandId: 'errand-oooo0009', ...TRIP });
+    assert.equal(s.ok, true); assert.equal(s.already, true, 'already reserved'); assert.equal(s.booking.id, OLD.id, 'the same record, no second booking under the new id'); assert.equal(s.booking.state, 'reserved'); assert.equal(s.booking.confirmation, 'PRACTICE-4471');
+    assert.equal(posts(r.site).length, 0, 'nothing was pressed'); assert.equal(r.log.filter((c) => c.op === 'open').length, 0, 'and no browser was even opened');
+    assert.equal(r.svc.list().length, 1);
+  } finally { await r.close(); }
+});
+function TERMS_STORED() { return { lot: 'Central · covered', in: 'Sat, Dec 12, 2026 · 6:00 am', out: 'Mon, Dec 14, 2026 · 9:30 pm', vehicle: 'DEMO-123', price: '$36.00', fees: '$4.50', total: '$40.50', cancelling: 'Free until Fri, Dec 11, 2026 · 6:00 am' }; }
+
+test('E2: start answers already for a booking that is uncertain or has a final press, and for none that is merely asking or stopped', async () => {
+  const dir = tmp(), store = createBookingStore({ dir, now: () => 1000 });
+  const mkb = (n, over) => ({ id: bookingIdFor(`errand-ssss000${n}`, 'practice'), errandId: `errand-ssss000${n}`, site: 'practice', siteName: 'the practice site', scenario: 'book', values: { in: TRIP.in, out: TRIP.out }, personal: {}, trail: [], presses: [], terms: TERMS_STORED(), digest: 'd', control: null, fills: [], attempts: 1, createdAt: 1, ...over });
+  store.put(mkb(1, { state: 'uncertain', finalPressAt: 5, pressedAt: 5 })); store.put(mkb(2, { state: 'failed', finalPressAt: 5, pressedAt: 5, code: 'x' })); store.put(mkb(3, { state: 'reserved', confirmation: 'PRACTICE-1' }));
+  const r = await rig({ dir });
+  try {
+    for (const n of [1, 2, 3]) { const a = await r.svc.start({ errandId: `errand-ssss000${n}`, ...TRIP }); assert.equal(a.already, true, `booking ${n}: ${a.booking.state}`); assert.equal(a.booking.id, bookingIdFor(`errand-ssss000${n}`, 'practice')); }
+    assert.equal(posts(r.site).length, 0, 'nothing pressed by any of them'); assert.equal(r.log.length, 0, 'no browser call at all');
+  } finally { await r.close(); }
 });

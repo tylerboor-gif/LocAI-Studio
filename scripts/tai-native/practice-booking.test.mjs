@@ -117,7 +117,7 @@ test('book-slow records the booking at once and answers only after slowMs; the f
 /* ── the twin: a POST form's submit ───────────────────────────────────────────────────────────────────────────── */
 async function twin(opts) {
   const site = await startPracticeServer(opts), ops = [];
-  const sup = createNativeSupervisor({ selfRoot: ROOT, mode: 'fixture', browserLoopback: true, platform: 'linux', log: () => {} });
+  const sup = createNativeSupervisor({ selfRoot: ROOT, mode: 'fixture', browserLoopback: true, browserCommit: true, platform: 'linux', log: () => {} });
   const call = async (op, args = {}) => { try { const o = await sup.invoke('browser', 'browser', op, args, { deadlineMs: 20000 }); ops.push(op); return o.result; } catch (e) { return { error: e?.code ?? String(e) }; } };
   await sup.ensure('browser');
   return { site, call, ops, close: async () => { await sup.shutdown().catch(() => {}); await site.close(); } };
