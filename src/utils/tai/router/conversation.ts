@@ -55,7 +55,7 @@ export const QWEN_CURRENT_FACTS_LINE = `If answering correctly needs facts that 
 /** v6.8.8.6 session 5B (R4c): tai-mxc8s1ad r6 and r8, "I'll search the web… and report back", on turns where nothing was
  *  searched and nothing could run after her reply. The deep seat is told so on a turn it is not offered the hand-up. An
  *  instruction to the model; nothing reads her words for it. */
-export const NO_LATER_LINE = 'Nothing runs after this reply: you cannot search the web or check anything later on this turn, so never say you will look something up, get back to him or report back. Answer now from what you know, or say what you would need.';
+export const NO_LATER_LINE = 'Nothing runs after this reply: you cannot search the web or check anything later on this turn, so never say you will look something up, get back to him or report back. Answer now from what you know. If a right answer needs current or online facts you do not have, say so in a few words and offer to look it up; he can say yes.';
 
 const norm = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
 const words = (s: string) => norm(s).split(' ').filter(Boolean);

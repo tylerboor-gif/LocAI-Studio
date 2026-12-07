@@ -13,13 +13,23 @@
    device (a typed call) and the private cloud (one line back, read by the host). LIVE_QUERY_WRITER names the one in use;
    the winner goes there by a one-line change. Bounded (QUERY_WRITER_MS): a late or failed answer means his words as
    heard, and the route says so (`query.outcome`). No word list reads what he means. */
+/* v6.8.8.6 session 6B (C1). Whether to look has exactly two sources: the routing decision's needs-fresh field for this
+   turn, and his yes to a search she offered or his asking her to try a search again. On e31728bc (tai-mxchz042) he told
+   her he has ADHD, after a question of hers, and she searched it; then she searched it again when he asked her to
+   remember his trip. Cause: every turn after a reply of hers that asked him something went to this writer, and its
+   "search" alone started a lookup. The writer now says which kind of ask it read (`kind`): a question that needs the web,
+   a yes to her offer to look, a retry of her last search, or none; and the host starts a search outside a fresh-marked
+   turn only for a yes after a reply of hers that asked him something, or a retry after a search (`startsSearch`). Its
+   "no search" stands everywhere. A seat's hand-up no longer starts one (hybridBrain.ts): she offers instead. The private
+   cloud writes (route-1 on e31728bc: 22 of 25 at a median 667 ms, Apple 18 at 747 ms); a conversation that holds
+   private-source facts is written on the Mac (Apple), so nothing private leaves it. */
 import { nativeInvoke } from '../nativeClient';
 import { PERSONA_RECORD } from '../personaRecord';
 
 export const QUERY_WRITERS = Object.freeze(['apple', 'pcc'] as const);
 export type QueryWriterId = typeof QUERY_WRITERS[number];
 /** The writer in use. After Ty's route-1, the winner goes here (one line). */
-export const LIVE_QUERY_WRITER: QueryWriterId = 'apple';
+export const LIVE_QUERY_WRITER: QueryWriterId = 'pcc';
 /** How long a lookup waits for the query before it searches his words as heard. */
 export const QUERY_WRITER_MS = 2500;
 
@@ -30,16 +40,20 @@ export interface SearchExchange {
   /** The last search in this conversation, its words and whether it found something she could use. */ lastSearch?: { query: string; found: boolean } | null;
 }
 export type QueryOutcome = 'search' | 'no-search' | 'late' | 'failed' | 'unusable';
-export interface WrittenQuery { outcome: QueryOutcome; query: string | null; ms: number; by: QueryWriterId }
+/** C1: what kind of ask the writer read: a question that needs the web, a yes to her offer to look, a retry of her last search, or none. */
+export const QUERY_KINDS = Object.freeze(['question', 'yes', 'again', 'none'] as const);
+export type QueryKind = typeof QUERY_KINDS[number];
+export interface WrittenQuery { outcome: QueryOutcome; query: string | null; ms: number; by: QueryWriterId; /** C1 */ kind?: QueryKind }
 
 const TIA = PERSONA_RECORD.spokenName;
-export const QUERY_INSTRUCTIONS = `You write the web search for ${TIA}'s next lookup, from Ty's message and the exchange before it. The message was heard by speech recognition, so a word may be heard wrong; write what he means. Search when the message asks for something to be looked up: a question that needs current or online facts, a yes to her offer to look something up (search what she offered), or asking her to try again (search the same subject, worded better). A word he spelled out or corrected replaces the word he was heard saying. A message on a new subject searches only the new subject. No search when the message asks for none: a statement, thanks, a no, or anything answered without the web.`;
+export const QUERY_INSTRUCTIONS = `You write the web search for ${TIA}'s next lookup, from Ty's message and the exchange before it, and say what kind of ask it is. The message was heard by speech recognition, so a word may be heard wrong; write what he means. Search when the message asks for something to be looked up: a question that needs current or online facts, a yes to her offer to look something up (search what she offered), or asking her to try her last search again (search the same subject, worded better). A word he spelled out or corrected replaces the word he was heard saying. A message on a new subject searches only the new subject. No search when the message asks for none: telling her something about himself, asking her to remember something, answering a question of hers that did not offer to look anything up, thanks, a no, or anything answered without the web.`;
 export const QUERY_SCHEMA = Object.freeze({ name: 'TaiSearchQuery', fields: Object.freeze([
   Object.freeze({ name: 'search', kind: 'boolean', description: 'True when the message asks for something to be looked up now.' }),
+  Object.freeze({ name: 'asks', kind: 'enum', choices: [...QUERY_KINDS], description: `question: he asks something that needs current or online facts. yes: he says yes to ${TIA}'s offer to look something up. again: he asks her to try her last search again. none: he asks for no search.` }),
   Object.freeze({ name: 'query', kind: 'string', description: 'The web search words, at most twelve, as Ty means them. Empty when search is false.' }),
 ]) });
 /** The private cloud answers in one line, read by the host (it takes no schema). */
-export const QUERY_PCC_FORMAT = 'Reply with one line only: SEARCH: followed by the search words, or NO SEARCH.';
+export const QUERY_PCC_FORMAT = `Reply with one line only: SEARCH: and the search words, when he asks something that needs current or online facts; YES: and the search words, when he says yes to ${TIA}'s offer to look something up; AGAIN: and the search words, when he asks her to try her last search again; or NO SEARCH.`;
 
 /** The writer's prompt: the exchange, then his message. Pure. */
 export function queryPrompt(turn: string, ex: SearchExchange = {}): string {
@@ -51,19 +65,29 @@ export function queryPrompt(turn: string, ex: SearchExchange = {}): string {
 }
 
 /** A writer's answer, read by the host: the search to run, no search, or unusable. Pure. */
-export function writtenOf(values: unknown): { search: true; query: string } | { search: false } | null {
+export function writtenOf(values: unknown): { search: true; query: string; kind: QueryKind } | { search: false; kind: 'none' } | null {
   const o = values as Record<string, unknown> | null;
   if (!o || typeof o.search !== 'boolean') return null;
-  if (!o.search) return { search: false };
+  // C1: an answer with no kind (an older writer) reads as a question; a search the writer called none is no search.
+  const kind: QueryKind = (QUERY_KINDS as readonly unknown[]).includes(o.asks) ? o.asks as QueryKind : 'question';
+  if (!o.search || kind === 'none') return { search: false, kind: 'none' };
   const q = typeof o.query === 'string' ? o.query.replace(/\s+/g, ' ').trim().replace(/^["“]|["”]$/g, '').trim() : '';
-  return q.length >= 2 && q.length <= 200 ? { search: true, query: q } : null;
+  return q.length >= 2 && q.length <= 200 ? { search: true, query: q, kind } : null;
 }
-/** The private cloud's line as the same values. Pure. */
-export function pccLineValues(text: string): { search: boolean; query?: string } | null {
+/** The private cloud's line as the same values (its leading word is the kind). Pure. */
+export function pccLineValues(text: string): { search: boolean; query?: string; asks: QueryKind } | null {
   const line = String(text ?? '').trim().split('\n').map(l => l.trim()).find(Boolean) ?? '';
-  if (/^no search\b/i.test(line)) return { search: false };
-  const m = /^search:\s*(.+)$/i.exec(line);
-  return m ? { search: true, query: m[1] } : null;
+  if (/^no search\b/i.test(line)) return { search: false, asks: 'none' };
+  const m = /^(search|yes|again):\s*(.+)$/i.exec(line);
+  return m ? { search: true, query: m[2], asks: m[1].toLowerCase() === 'search' ? 'question' : m[1].toLowerCase() as QueryKind } : null;
+}
+/** C1: does the host start a search? On a turn the routing decision marked fresh, whenever the writer wrote one. On any
+ *  other turn only for a yes to her offer, after a reply of hers that asked him something (`herAsked`), or a retry after
+ *  a search (`lastSearch`); a question, a statement or a late, failed or unusable writer starts nothing there. Pure. */
+export function startsSearch(w: Pick<WrittenQuery, 'outcome' | 'kind'>, o: { fresh: boolean; herAsked: boolean; lastSearch: boolean }): boolean {
+  if (w.outcome !== 'search') return false;
+  if (o.fresh) return true;
+  return (w.kind === 'yes' && o.herAsked) || (w.kind === 'again' && o.lastSearch);
 }
 
 export type QueryAsk = (prompt: string, signal: AbortSignal) => Promise<unknown>;
@@ -102,6 +126,6 @@ export async function writeQuery(turn: string, ex: SearchExchange, deps: { write
     const ms = Math.max(0, now() - t0);
     if (got === 'late' || got === 'failed') return { outcome: got, query: null, ms, by };
     const w = writtenOf(got.v);
-    return !w ? { outcome: 'unusable', query: null, ms, by } : w.search ? { outcome: 'search', query: w.query, ms, by } : { outcome: 'no-search', query: null, ms, by };
+    return !w ? { outcome: 'unusable', query: null, ms, by } : w.search ? { outcome: 'search', query: w.query, ms, by, kind: w.kind } : { outcome: 'no-search', query: null, ms, by, kind: 'none' };
   } finally { if (timer) clearTimeout(timer); outer?.removeEventListener('abort', stop); }
 }

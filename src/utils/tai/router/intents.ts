@@ -91,7 +91,11 @@ export const ACT_FIELD_NAME = 'act_for_me';
 export const ACT_ARRANGEMENTS = Object.freeze(['request-choice', 'own-call', 'intent'] as const);
 export type ActArrangement = typeof ACT_ARRANGEMENTS[number];
 /** The arrangement in use (null: not asked). After Ty's route-1, the winner goes here (one line). */
-export const LIVE_ACT_ARRANGEMENT: ActArrangement | null = null;
+/* v6.8.8.6 session 6B (C4): `own-call` is live, as Ty's route-1 on e31728bc measured it: 9 of 10 errands, 8 of 10 stays,
+   request 22, routing 47, no added wait (the call runs beside the decision). A false start costs one more on-device read
+   (errands/errand.ts startErrand): an errand begins only when that read finds a task that needs a trip, and she says what
+   she found before doing anything. The errand pill stays as the explicit start. */
+export const LIVE_ACT_ARRANGEMENT: ActArrangement | null = 'own-call';
 /** The field as Ty's route-1 measured it (5A's a1), for the raw answers only. */
 export const ACT_FIELD_AS_MEASURED = Object.freeze({ name: ACT_FIELD_NAME, kind: 'boolean', description: `True when Ty asks ${TIA} to do a task for him herself, on his behalf, rather than to answer him. False when he asks how to do something, asks a question, tells her something or tells a story.` } as const);
 const ACT_WHAT = `he asks her to carry out a task for him herself, on his behalf (find, book, fill in or arrange something of his), rather than to answer him; asking how to do something, a question, telling her something, a story or thanks is not`;

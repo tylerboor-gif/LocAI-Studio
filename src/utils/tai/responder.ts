@@ -91,7 +91,10 @@ export interface TaiResponderContext {
     handUp?: 'apple' | 'qwen';
     /** v6.8.8.6 session 5B (R4): his turn answers her question or follows a search: the query writer decides whether a
      *  search is asked at all (the five-word offer rule and the offered subject are retired). */
-    fromExchange?: boolean },
+    fromExchange?: boolean;
+    /** v6.8.8.6 session 6B (C1): her reply before this turn asked him something (an offer to look among them). Only then can
+     *  his yes start a search outside a fresh-marked turn. */
+    herAsked?: boolean },
     /** v6.8.8 P1a (item 2): what the lookup did, so the turn's record says what happened, never a guessed cause. */
     report?: (outcome: FreshLookupOutcome) => void) => Promise<string | null>;
   /** v6.8.8.2 Gate F (F1): offered by browser/webLookup.ts withWebLookup while this conversation has pages read for a web

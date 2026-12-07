@@ -799,11 +799,14 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       const prevReply = [...(context.history ?? [])].reverse().find(t => t.role === 'assistant' && t.id !== context.currentTurnId && (t.generatedText.trim() || t.route)) as (TaiTurnV1 & { route?: { lookup?: { followUp?: boolean } } }) | undefined;
       const afterSearch = !!prevReply?.route?.lookup && prevReply.route.lookup.followUp !== true;
       let exchangeAsked = false, exchangeOutcome: FreshLookupOutcome | 'no-report' | null = null;
-      if (context.freshLookup && !context.hostRead && !unsettled && (answersHer || afterSearch)) {
+      /* v6.8.8.6 session 6B (C1): this path starts a search only for his yes to her offer or a retry (the writer says which,
+         queryWriter.ts startsSearch); telling her something, answering a question of hers that offered nothing, or asking
+         her to remember something never does. A turn the decision marked fresh is looked up by the fresh path below. */
+      if (context.freshLookup && !context.hostRead && !unsettled && (answersHer || afterSearch) && decision.needsFreshInformation !== true) {
         exchangeAsked = true;
         let told: FreshLookupOutcome | null = null;
         dropHead();
-        const web = await timedWait(id, 'web-lookup', context.freshLookup({ fromExchange: true }, o => { told = o; }));
+        const web = await timedWait(id, 'web-lookup', context.freshLookup({ fromExchange: true, herAsked: answersHer }, o => { told = o; }));
         exchangeOutcome = told ?? (web != null ? 'answered' : 'no-report');
         if (web != null) { spec?.drop(); dropHead(true); brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: decision.answer }); return settle(decision.answer, web); }
       }
@@ -882,16 +885,14 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         }
       };
       const handUpFact = (by: 'apple' | 'qwen', web: 'answered' | 'none' | 'not-offered') => context.onRoute?.({ handUp: { by, why: 'current-facts', web } } as import('../sessionProtocol').TaiTurnRoute);
+      /* v6.8.8.6 session 6B (C1): a seat's hand-up never starts a search (whether to look has two sources: the decision's
+         needs-fresh field and his yes to her offer or a retry). Apple's hand-up goes to the deep seat; the deep seat is not
+         offered the hand-up at all, and is told to say when it lacks current facts and offer to look (NO_LATER_LINE), so
+         his yes then searches through the query writer. */
       const lookUpForHandUp = async (by: 'apple' | 'qwen'): Promise<string | null> => {
-        if (!canLookUp || webAsked) { if (!canLookUp) lookupOutcome = 'not-offered'; handUpFact(by, canLookUp ? 'none' : 'not-offered'); return null; }   // already run this turn and empty, or no lookup on this turn
-        webAsked = true;
-        let told: FreshLookupOutcome | null = null;
-        dropHead();   // Gate T corrective (item 8): never a held head start while the lookup's answer is written
-        // R4: the query writer reads his turn and the exchange before it (a yes to her offer is read there).
-        const web = await timedWait(id, 'web-lookup', context.freshLookup!({ needsFreshInformation: true, handUp: by }, o => { told = o; }));
-        lookupOutcome = told ?? (web != null ? 'answered' : 'no-report');
-        handUpFact(by, web != null ? 'answered' : 'none');
-        return web;
+        lookupOutcome = canLookUp ? 'no-query' : 'not-offered';
+        handUpFact(by, canLookUp ? 'none' : 'not-offered');
+        return null;
       };
       /* v6.8.8.2 Gate F (F1): the pages read for the answer before are reused only when the typed decision says this turn
          continues that topic; otherwise the turn is a fresh one and gets its own lookup when it needs one (below). */
@@ -1034,7 +1035,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       // v6.8.8 U4: Qwen is given the typed hand-up only on a turn LocAI could still look up: never one with a picture, a
       // calendar or host read, or one whose lookup already came back empty. A head start carries what it was started with.
       // v6.8.8.2 Gate F (F1): his reply to her offer keeps the hand-up line however the decision's fresh call read it (Q6).
-      const qwenExit = taken ? taken.exit : canLookUp && !webAsked && !calendarAsk && !decidedNotFresh && decision.intent !== 'look' && decision.intent !== 'calendar';
+      const qwenExit = taken ? taken.exit : false;   // C1: the hand-up line is offered to no seat; a hand-up starts no search
       const qwenContext = taken ? null : withSenses(await assisted({ ...context, cloudAuto: undefined }), await timedWait(id, 'senses', senseTurn(calendarAsk ? 'calendar' : decision.intent, context, text)));
       // R4c: a turn not offered the hand-up is told nothing runs after its reply (it cannot search or report back later).
       const askQwen = (onText?: (d: string) => void): Promise<string> => taken ? taken.adopt(onText) : qwen.respond(text, { ...qwenContext!, ...(qwenExit ? { currentFactsExit: true } : { noLaterLine: true }), ...(onText ? { onText } : {}) });
@@ -1109,7 +1110,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     let live = false, sink = context.onText; const kept: Array<() => void> = [];
     const later = <A extends unknown[]>(fn: ((...a: A) => void) | undefined) => fn ? (...a: A) => { if (live) fn(...a); else kept.push(() => fn(...a)); } : undefined;
     // v6.8.8 U4: a head start is a turn LocAI could look up (it is never started with a host read), so it carries the hand-up line.
-    const exit = !!context.freshLookup && !context.hostRead;
+    const exit = false;   // v6.8.8.6 session 6B (C1): a hand-up starts no search, so no head start carries the hand-up line
     const ctx: TaiResponderContext = { ...context, signal: ac.signal, cloudAuto: undefined, hold, ...(exit ? { currentFactsExit: true } : {}),
       ...(context.onText ? { onText: (d: string) => { if (live) sink?.(d); else kept.push(() => sink?.(d)); } } : {}),
       onRoute: later(context.onRoute), onReceipt: later(context.onReceipt), onEvidence: later(context.onEvidence), onDelivery: later(context.onDelivery) };
