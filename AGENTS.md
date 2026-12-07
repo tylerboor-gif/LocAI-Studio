@@ -1,6 +1,6 @@
 # LocAI build authority
 
-v6.8.8.6 "Errand" is the candidate on `claude/exciting-lovelace-bouhrn`, closed in session 6B (its close report is `docs/build-contract/v6.8.8.6/CLOSEOUT.md`). It is waiting on Ty's steps in `RESUME.md` and his merge. v6.8.8.5 "Intake" is merged to `main` (PR #124). The Hub has changed LocAI's code twice: Gemini 4 Neon (#122) and GPT-6.2 Sol and Astra (#123). Older build folders are on `archive/build-contracts-to-v6.8.8.6` (v6.8.8.5's folder and v6.8.8.6's session 1 to 4B gate reports; earlier ones are on the earlier archive branches).
+v6.8.8.6 "Errand" is the candidate on `claude/exciting-lovelace-bouhrn`, closed in session 6B and corrected in session 6C (Gate K, report `docs/build-contract/v6.8.8.6/GATE_K6C.md`; its close report is `docs/build-contract/v6.8.8.6/CLOSEOUT.md`). It is still waiting on Ty's steps in `RESUME.md` and his merge. v6.8.8.5 "Intake" is merged to `main` (PR #124). The Hub has changed LocAI's code twice: Gemini 4 Neon (#122) and GPT-6.2 Sol and Astra (#123). Older build folders are on `archive/build-contracts-to-v6.8.8.6` (v6.8.8.5's folder and v6.8.8.6's session 1 to 4B gate reports; earlier ones are on the earlier archive branches).
 
 Always read: `docs/HOUSE_RULES.md` (it wins), `RESUME.md`, `docs/LocAI_CODEMAP.md`.
 Only when your gate touches it: `docs/TESTING.md` before writing or registering a test; `docs/DESIGN_RULES.md` before UI work; `docs/PROBE_KIT.md` before touching a probe.

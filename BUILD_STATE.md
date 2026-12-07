@@ -1,6 +1,15 @@
-# v6.8.8.6 "Errand" closed in session 6B, waiting on Ty (NOT RELEASED)
+# v6.8.8.6 "Errand" closed in session 6B, corrected in 6C, waiting on Ty (NOT RELEASED)
 
 Started 12-05 from `main` at `fbb8d939` (v6.8.8.5 "Intake", PR #124). Plan: [PLAN](docs/build-contract/v6.8.8.6/PLAN.md) (locked by Ty, 12-05). Session 5A kickoff: [SESSION_5A](docs/build-contract/v6.8.8.6/SESSION_5A.md). No builder merges. Earlier sessions are in the section below.
+
+## Session 6C
+
+Kickoff [SESSION_6C](docs/build-contract/v6.8.8.6/SESSION_6C.md). Base `200fc2b0`. Pull request #125.
+
+| Gate | State |
+|---|---|
+| Gate K (the close's corrective: K1 the measured settings, needs-fresh `trained`, own call off, router version 10; K2 the reminder said once in LocAI's words and never sent to a brain; K3 the errand card on Today; K4 the version 6.8.8.6 and the release notes; K5 the check-up says what happened in words, a failed private-cloud call records its numbers) | code `4b933394`, tests `d91e50ea`, `6c9df86d` and `cf1cf317`, the K5 carry and test disposition `25fd60d9`, the claim fix `5776b87d` (a one-line registration fix by the builder, rule 18); report [GATE_K6C](docs/build-contract/v6.8.8.6/GATE_K6C.md). No Swift changed, so the native builds read unchanged |
+| CI | `<<CI>>` (run, verdict, what the lane planned, how long it took) |
 
 ## Session 6B
 
