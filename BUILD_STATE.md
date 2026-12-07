@@ -9,6 +9,7 @@ Kickoff [SESSION_6B](docs/build-contract/v6.8.8.6/SESSION_6B.md). Base `1159df74
 | Gate | State |
 |---|---|
 | Gate E (the errand's two faults: E1 one booking per errand and site; E2 already reserved said as such; E3 no email match without an https address; E4 the pill's mark survives one missed read; E5 commit presses only in the booking service's browser; E6 long pages read in parts) | code `bca6b470` and `27fbecde`, tests `1524eef1`, report [GATE_E6B](docs/build-contract/v6.8.8.6/GATE_E6B.md), pushed `[skip ci]`. The Swift (`main.swift`, `BrowserModule.swift`) compiles first on the CI Mac |
+| Gate C (conversation, by design: C1 one way into a search, pcc live, lead-word rule deleted; C2 the check-up asks Apple's identity cases as a turn; C3 keep what he tells her, n1k and n1s candidates; C4 own-call live; C5 quiet-stretch setting; C6 capture start timing and settled "listening"; C7 noticer r5, n2/n7) | code `ad5c7d1f`, `85f55566`, `7d897cbb`, `a6f6cb14`, tests `4b7678cb` and `dab8e96e`, report [GATE_C6B](docs/build-contract/v6.8.8.6/GATE_C6B.md), pushed `[skip ci]`. The Swift (LocAI Voice, LocAI Senses, LocAIEvals) compiles first on the CI Mac |
 
 ## Session 6
 
