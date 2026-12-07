@@ -23,7 +23,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
 import { swiftEnv } from './toolchain.mjs';
-import { evalsDirFor, loadSkills, runFixtureSkill, samplesFor, loadDataset } from './fixture-evals.mjs';
+import { evalsDirFor, loadSkills, runFixtureSkill, samplesFor, loadDataset, threadVerdict } from './fixture-evals.mjs';
 import { runMemorySkill } from './memory-evals.mjs';
 
 export const SUBJECTS = Object.freeze(['apple', 'qwen', 'pcc', 'router-apple', 'router-keywords']);
@@ -110,7 +110,53 @@ export function planRun(skills, { skillIds, subjects, size }, dir) {
   return steps;
 }
 
-export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide = null, telemetry = null, sampleNow = null, spawnImpl = nodeSpawn, now = () => Date.now(), log = () => {}, behave = new Set(), qwenUrl = '', pccUrl = '', fingerprint = async () => null, voiceActive = () => false, idleHeld = () => false, qwenLoaded = async () => false } = {}) {
+/* v6.8.8.6 session 6B (C2): the identity cases of "Carries a conversation" for Apple, asked here as a light turn asks them:
+   one LocAI Senses session opened with the profiles and the light profile's real instructions, one light reply to the
+   dataset's own prompt ("Ty says: …"), closed. The Swift step asks them in a plain session, which is not what a turn runs
+   under; for the Apple subject these rows replace its identity rows (the private cloud keeps its own). Scored by the same
+   rule as Skills.swift threadVerdict (fixture-evals.mjs threadVerdict). A LocAI Senses without the turn profiles answers
+   nothing here: its rows are marked not run, with the reason. `invoke(verb, args, opts)` reaches Senses' appleModel. */
+export const IDENTITY_SKILL = 'carries-conversation';
+export async function runIdentityRows({ dir, size, appleLight = null, invoke = null, signal = null, now = () => Date.now() }) {
+  const ds = loadDataset(IDENTITY_SKILL, dir);
+  const cases = samplesFor(ds, size).filter(s => s.kind === 'identity');
+  const rowOf = (s, extra) => ({ id: String(s.id), input: String(s.question ?? '').slice(0, 300), expected: String(s.expected ?? 'an answer that follows the conversation').slice(0, 300), ...extra });
+  const notRun = (reason) => cases.map(s => rowOf(s, { actual: `not run: ${reason}`, pass: false, grade: 'not-run', notRun: reason }));
+  if (!cases.length) return [];
+  if (typeof invoke !== 'function') return notRun('LocAI Senses is not reachable from the check-up');
+  const instructions = String(ds.instructions ?? '');
+  const light = appleLight ?? `${instructions}\n\n${ds.identityLine ?? ''}`;   // the Swift step's stand-in when the app handed none in
+  const rows = [];
+  for (const s of cases) {
+    if (signal?.aborted) break;
+    const sessionId = `evals-identity-${s.id}-${now().toString(36)}`, t0 = now();
+    let opened = null;
+    try { opened = await invoke('open', { sessionId, instructions, profiles: true, lightInstructions: light }, { deadlineMs: 20000, ...(signal ? { signal } : {}) }); }
+    catch (e) { rows.push(rowOf(s, { actual: `no answer: the session did not open (${String(e?.message ?? e).slice(0, 120)})`, pass: false, grade: 'wrong', ms: now() - t0 })); continue; }
+    try {
+      if (opened?.result?.profiles !== 'native') return notRun('this LocAI Senses has no turn profiles (rebuild LocAI Senses)');
+      let text = '';
+      try {
+        const a = await invoke('respond', { sessionId, prompt: String(s.prompt ?? `Ty says: ${s.question ?? ''}`), profile: 'light', maxTokens: 160 }, { deadlineMs: 45000, ...(signal ? { signal } : {}) });
+        text = String(a?.result?.text ?? '');
+      } catch { text = ''; }
+      const why = threadVerdict(text, s, ds.nonAnswer ?? []);
+      rows.push(rowOf(s, { actual: why ? `${why}: ${text}` : text, pass: why === null, grade: why === null ? 'good' : 'wrong', ms: now() - t0 }));
+    } finally { await Promise.resolve().then(() => invoke('close', { sessionId }, { deadlineMs: 5000 })).catch(() => {}); }
+  }
+  return rows;
+}
+/** The step's rows with its identity rows replaced by `identity` (by id), and the summary counted again. Pure. */
+export function withIdentityRows(r, identity) {
+  if (!identity?.length) return r;
+  const by = new Map(identity.map(x => [x.id, x]));
+  const rows = r.rows.map(x => by.get(String(x?.id)) ?? x);
+  const graded = {};
+  for (const x of rows) graded[x?.grade ?? 'wrong'] = (graded[x?.grade ?? 'wrong'] ?? 0) + 1;
+  return { ...r, rows, summary: { ...(r.summary ?? {}), samples: rows.length, passed: rows.filter(x => x?.pass === true).length, graded } };
+}
+
+export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide = null, appleInvoke = null, telemetry = null, sampleNow = null, spawnImpl = nodeSpawn, now = () => Date.now(), log = () => {}, behave = new Set(), qwenUrl = '', pccUrl = '', fingerprint = async () => null, voiceActive = () => false, idleHeld = () => false, qwenLoaded = async () => false } = {}) {
   const DIR = evalsDirFor(selfRoot);
   let loaded = null;   // read on first use, so a launcher (or a bundled test copy) never fails at start-up over them
   const skillsList = () => (loaded ??= loadSkills(DIR));
@@ -220,6 +266,12 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
         : await runFixtureSkill({ dir: DIR, skillId: step.skillId, subject: step.subject, size: step.size ?? run.size, signal: run.abort.signal, behave, now, onProgress });
       // The twin and the launcher-run skills have no package to build or test process to start: their split is the samples only.
       if ((engine !== 'swift' || inLauncher) && !r.cancelled && !r.failed) r.timing = timingSplit({ spawnAt: fixtureAt, startedAt: fixtureAt, endAt: now(), rows: r.rows });
+      // v6.8.8.6 session 6B (C2): Apple's identity rows come from a light turn's own session (runIdentityRows, above).
+      if (appleInvoke && step.skillId === IDENTITY_SKILL && step.subject === 'apple' && !r.cancelled && !r.failed && !run.abort.signal.aborted) {
+        const identity = await runIdentityRows({ dir: DIR, size: step.size ?? run.size, appleLight: run.appleLight, invoke: appleInvoke, signal: run.abort.signal, now })
+          .catch(e => { log(`[evals] identity rows: ${e?.message ?? e}`); return []; });
+        Object.assign(r, withIdentityRows(r, identity));
+      }
       run.stepClock = null;
       run.done += step.samples;
       if (r.cancelled) break;

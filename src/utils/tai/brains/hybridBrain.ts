@@ -85,6 +85,8 @@ export interface RouteDecision {
   continuesTopic?: boolean;
   /** v6.8.8.6 session 5A (Gate F4): the turn facts' act_for_me: he asks her to do an errand for him (not how to do it). */
   actForMe?: boolean;
+  /** v6.8.8.6 session 6B (C2): the decision read a question about her (identity routing `about-her`); the deep seat answers. */
+  aboutHer?: boolean;
   /** v6.8.8.3 G4: the intent came from the model, or (it answered unknown) from LocAI's keyword rules. */
   intentFrom?: 'model' | 'fallback';
   schemaValid?: boolean;

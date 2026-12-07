@@ -9,7 +9,7 @@
 // Every decision is written as a record (inputs, choice, alternatives, timings, outcome later). Never spoken aloud.
 import { nativeInvoke, NativeCallError } from '../nativeClient';
 import { personaWrittenNamePattern } from '../personaRecord';
-import { continuesTopicOf, requestOf, actForMeOf, ACT_CALL, ERRAND_INTENT, LIVE_ACT_ARRANGEMENT, type ActArrangement, TURN_FACTS_INSTRUCTIONS, turnFactsSchema, DEFAULT_FAST_SET, DESK_ROUTER_SCHEMA, decisionPrompt, deskLookOf, deskRouterInstructions, hubFieldsOf, hubRouterInstructions, hubRouterSchema, ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, validateTypedRoute, type DecisionExchange, type Intent, type TypedRoute } from './intents';
+import { continuesTopicOf, requestOf, actForMeOf, ACT_CALL, ERRAND_INTENT, ABOUT_HER_INTENT, LIVE_ACT_ARRANGEMENT, type ActArrangement, TURN_FACTS_INSTRUCTIONS, turnFactsSchema, DEFAULT_FAST_SET, DESK_ROUTER_SCHEMA, decisionPrompt, deskLookOf, deskRouterInstructions, hubFieldsOf, hubRouterInstructions, hubRouterSchema, ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, validateTypedRoute, type DecisionExchange, type Intent, type TypedRoute } from './intents';
 import { queueDecisionRecord, routingRulesForRouter, onRoutingRulesChanged, learnedNow, learnedRead, type RoutingRules } from '../telemetry/client';
 import { modelConfigValues } from '../modelConfig';
 
@@ -196,7 +196,7 @@ export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?
       const out: RouteDecision = { decisionId, routeMs: now() - t0, ...d, ...(Number.isFinite(extra.decideMs) ? { decideMs: Math.round(Number(extra.decideMs)) } : {}), ...(Number.isFinite(extra.factsMs) ? { factsMs: Math.round(Number(extra.factsMs)) } : {}) };
       record({ id: decisionId, kind: 'route', at: t0, turnId: context.currentTurnId ?? null, routerVersion: ROUTER_VERSION, lessonsRev: learnedNow().lessons?.rev ?? 0,   // v6.8.8.2 D7
         inputs: { text, chars: text.length, appleReady: state.appleReady, ...(state.exchange ? { exchangeChars: state.exchange.said.length + state.exchange.reply.length } : {}) }, choice: out.answer, alternatives: ['apple', 'qwen'], tier: out.tier, reason: out.reason,
-        typed: { intent: out.intent ?? null, fastLaneOk: out.fastLaneOk ?? null, needsFreshInformation: out.needsFreshInformation ?? null, reasoningDepth: out.reasoningDepth ?? null, needsFrontier: out.needsFrontier ?? null, aboutTy: out.aboutTy ?? null, request: out.request ?? null, ...(out.continuesTopic !== undefined ? { continuesTopic: out.continuesTopic } : {}), ...(out.actForMe ? { actForMe: true } : {}), ...(out.intentFrom ? { intentFrom: out.intentFrom } : {}),
+        typed: { intent: out.intent ?? null, fastLaneOk: out.fastLaneOk ?? null, needsFreshInformation: out.needsFreshInformation ?? null, reasoningDepth: out.reasoningDepth ?? null, needsFrontier: out.needsFrontier ?? null, aboutTy: out.aboutTy ?? null, request: out.request ?? null, ...(out.continuesTopic !== undefined ? { continuesTopic: out.continuesTopic } : {}), ...(out.actForMe ? { actForMe: true } : {}), ...(out.aboutHer ? { aboutHer: true } : {}), ...(out.intentFrom ? { intentFrom: out.intentFrom } : {}),
           ...(out.workSize ? { workSize: out.workSize, hubRequest: out.hubRequest ?? 'none' } : {}) },
         schemaValid: out.schemaValid ?? null, refusal: out.refusal ?? false, timings: { routeMs: out.routeMs, ...extra }, outcome: null });
       return out;
@@ -238,7 +238,10 @@ export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?
       return finish({ answer: 'qwen', tier: 'keyword-fallback', intent: keywordIntent(text), reason: `Apple's decision failed (${String(e?.message ?? e).slice(0, 120)}); keyword rules route this turn.` });
     }
     // R5 (arrangement `intent`): `errand` is read as act for me above; the routing itself treats it as unknown.
-    const v = validateTypedRoute(d.value.values?.intent === ERRAND_INTENT ? { ...d.value.values, intent: 'unknown' } : d.value.values);
+    /* C2 (session 6B, identity routing `about-her`): a question about her is routed as locai-help and marked; it always goes
+       to the deep seat (below), since Apple's model in the light seat answers who it is as itself. */
+    const aboutHer = d.value.values?.intent === ABOUT_HER_INTENT;
+    const v = validateTypedRoute(d.value.values?.intent === ERRAND_INTENT ? { ...d.value.values, intent: 'unknown' } : aboutHer ? { ...d.value.values, intent: 'locai-help' } : d.value.values);
     if (!v.ok) return finish({ answer: 'qwen', tier: 'apple-model', intent: 'unknown', schemaValid: false, reason: `Apple's decision did not match the schema (${v.problems[0]}); Qwen answers.` }, { decideMs: d.value.ms });
     const typed: TypedRoute = v.value;
     /* v6.8.8.3 G4: when the model abstains (intent unknown), the keyword rules' intent stands in when they have one: LocAI's
@@ -251,16 +254,16 @@ export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?
     const light = t.fast_lane_ok && !t.needs_fresh_information && !t.needs_frontier && t.reasoning_depth === 'light';
     // v6.8.8.2 (B9, B7): Ty asked her to think harder, or asked for Qwen: the deep seat answers this turn, whatever the
     // fast lane or a pin would say (a per-turn override read by the typed decision).
-    const deep = t.request === 'deeper' || t.request === 'qwen';
+    const deep = t.request === 'deeper' || t.request === 'qwen' || aboutHer;
     const answer: 'apple' | 'qwen' = deep ? 'qwen' : pin === 'qwen' || pin === 'deep' ? 'qwen' : pin === 'apple' ? 'apple' : fast.has(t.intent) && light ? 'apple' : 'qwen';
-    const reason = deep ? (t.request === 'qwen' ? 'Ty asked for the deep brain by name (the typed decision read it): Qwen answers.' : 'Ty asked her to think harder (the typed decision read it): the deep seat answers this turn.')
+    const reason = deep ? (aboutHer ? 'A question about her (the typed decision read it): the deep seat answers, not the light seat.' : t.request === 'qwen' ? 'Ty asked for the deep brain by name (the typed decision read it): Qwen answers.' : 'Ty asked her to think harder (the typed decision read it): the deep seat answers this turn.')
       : pin === 'deep' ? `${t.intent} is pinned to the deep seat${/^Sleep pass/.test(rules?.rules.find(x => x.intent === t.intent)?.reason ?? '') ? ' by the sleep pass (it learned this from your turns; Undo is at the orb)' : ''}.`
       : pin ? `Owner pinned ${t.intent} to ${pin}.`
       : answer === 'apple' ? `${t.intent} is in the fast lane and this turn is light.`
       : t.needs_fresh_information ? 'Needs fresh information: Qwen answers through its approved tools.'
       : !fast.has(t.intent) ? `${t.intent} is not in the fast lane${rules?.rules.find(x => x.intent === t.intent)?.demoted ? ' (demoted by recorded outcomes)' : ''}.`
       : 'The turn needs more than a short answer.';
-    return finish({ answer, tier: 'apple-model', intent: t.intent, fastLaneOk: t.fast_lane_ok, needsFreshInformation: t.needs_fresh_information, reasoningDepth: t.reasoning_depth, needsFrontier: t.needs_frontier, aboutTy: t.about_ty === true, request: t.request ?? 'none', ...(turnContinues !== undefined ? { continuesTopic: turnContinues } : {}), ...(turnActs ? { actForMe: true } : {}), intentFrom, schemaValid: true, reason, ...(state.deskFact ? { needsDeskLook: deskLookOf(d.value.values) } : {}), ...(state.hub ? hubFieldsOf(d.value.values) : {}), ...(d.value.parts ? { decisionParts: d.value.parts } : {}) },
+    return finish({ answer, tier: 'apple-model', intent: t.intent, fastLaneOk: t.fast_lane_ok, needsFreshInformation: t.needs_fresh_information, reasoningDepth: t.reasoning_depth, needsFrontier: t.needs_frontier, aboutTy: t.about_ty === true, request: t.request ?? 'none', ...(turnContinues !== undefined ? { continuesTopic: turnContinues } : {}), ...(turnActs ? { actForMe: true } : {}), ...(aboutHer ? { aboutHer: true } : {}), intentFrom, schemaValid: true, reason, ...(state.deskFact ? { needsDeskLook: deskLookOf(d.value.values) } : {}), ...(state.hub ? hubFieldsOf(d.value.values) : {}), ...(d.value.parts ? { decisionParts: d.value.parts } : {}) },
       { decideMs: d.value.ms, ...(d.value.parts ? { decisionParts: d.value.parts } : {}), ...(d.value.roundTripMs != null ? { roundTripMs: d.value.roundTripMs } : {}), ...(factsMs != null ? { factsMs } : {}), ...(f.status === 'rejected' ? { factsFailed: true } : {}) });   // Gate A item 7 (C): the decision record carries the parts too
   };
 }

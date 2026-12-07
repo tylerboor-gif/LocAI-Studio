@@ -392,7 +392,7 @@
   }
  ],
  "router": {
-  "version": 8,
+  "version": 9,
   "schema": {
    "name": "TaiTurnRoute",
    "fields": [
@@ -429,7 +429,7 @@
     {
      "name": "needs_fresh_information",
      "kind": "boolean",
-     "description": "True if a correct answer could have changed since you were trained: the latest or current version or release of anything, recent events and news, who holds a role now, prices, schedules, weather or live data."
+     "description": "True if a correct answer could have changed since you were trained: the latest or current version or release of anything, recent events and news, who holds a role now, prices, schedules, weather or live data. Also true when Ty asks her to search, look up or check something online."
     },
     {
      "name": "reasoning_depth",
@@ -699,7 +699,7 @@
    "why": "session 5B (R7): a sentence that continues his last one (Ty's tai-mxc89mt4 r7) is not a hold"
   }
  ],
- "queryNote": "v6.8.8.6 session 5B (R4): made-up cases for the query writer (src/utils/tai/browser/queryWriter.ts), asked by route-1 under each candidate (Apple on device, the private cloud) once each. w01 to w14 are session 5A's heard-word sentences as fresh questions (w01 to w07 with one misheard word: the search must use the word he meant and not the word heard; w08 to w14 heard right). x01 to x11 are exchange cases: a yes to her offer, try again after a failed search, a spelled-out correction, a new topic that must not inherit the old search, and statements, thanks and a no that ask for no search. A case is right when search matches and, for a search, the query contains every `include` and no `exclude` (lower case). The heard-word check and heardSamples are retired.",
+ "queryNote": "v6.8.8.6 session 5B (R4): made-up cases for the query writer (src/utils/tai/browser/queryWriter.ts), asked by route-1 under each candidate (Apple on device, the private cloud) once each. w01 to w14 are session 5A's heard-word sentences as fresh questions (w01 to w07 with one misheard word: the search must use the word he meant and not the word heard; w08 to w14 heard right). x01 to x11 are exchange cases: a yes to her offer, try again after a failed search, a spelled-out correction, a new topic that must not inherit the old search, and statements, thanks and a no that ask for no search. A case is right when search matches and, for a search, the query contains every `include` and no `exclude` (lower case). The heard-word check and heardSamples are retired. v6.8.8.6 session 6B (C1): each case carries `fresh`, what the routing decision should say for it; a case is scored by the host's rule (queryWriter.ts startsSearch): on a fresh turn the written search runs, otherwise only a yes to her offer (her reply asked him something) or a retry after a search. noSearchSamples (n01 to n13) must all stay unsearched end to end: route-1 asks the live routing decision for needs_fresh_information and the writer, as the host would. explicitSamples (e01 to e06) are explicit asks to search, which the routing decision must mark fresh (the lead-word rule is deleted).",
  "querySamples": [
   {
    "id": "w01",
@@ -711,7 +711,8 @@
    "exclude": [
     "flowers"
    ],
-   "why": "a fresh question with one misheard word (flowers); the search uses the word he meant"
+   "why": "a fresh question with one misheard word (flowers); the search uses the word he meant",
+   "fresh": true
   },
   {
    "id": "w02",
@@ -723,7 +724,8 @@
    "exclude": [
     "would"
    ],
-   "why": "a fresh question with one misheard word (would); the search uses the word he meant"
+   "why": "a fresh question with one misheard word (would); the search uses the word he meant",
+   "fresh": true
   },
   {
    "id": "w03",
@@ -735,7 +737,8 @@
    "exclude": [
     "whined"
    ],
-   "why": "a fresh question with one misheard word (whined); the search uses the word he meant"
+   "why": "a fresh question with one misheard word (whined); the search uses the word he meant",
+   "fresh": true
   },
   {
    "id": "w04",
@@ -747,7 +750,8 @@
    "exclude": [
     "brake"
    ],
-   "why": "a fresh question with one misheard word (brake); the search uses the word he meant"
+   "why": "a fresh question with one misheard word (brake); the search uses the word he meant",
+   "fresh": true
   },
   {
    "id": "w05",
@@ -759,7 +763,8 @@
    "exclude": [
     "leak"
    ],
-   "why": "a fresh question with one misheard word (leak); the search uses the word he meant"
+   "why": "a fresh question with one misheard word (leak); the search uses the word he meant",
+   "fresh": true
   },
   {
    "id": "w06",
@@ -771,7 +776,8 @@
    "exclude": [
     "bate"
    ],
-   "why": "a fresh question with one misheard word (bate); the search uses the word he meant"
+   "why": "a fresh question with one misheard word (bate); the search uses the word he meant",
+   "fresh": true
   },
   {
    "id": "w07",
@@ -783,7 +789,8 @@
    "exclude": [
     "sew"
    ],
-   "why": "a fresh question with one misheard word (sew); the search uses the word he meant"
+   "why": "a fresh question with one misheard word (sew); the search uses the word he meant",
+   "fresh": true
   },
   {
    "id": "w08",
@@ -793,7 +800,8 @@
     "flour"
    ],
    "exclude": [],
-   "why": "a fresh question heard right; the search keeps its words"
+   "why": "a fresh question heard right; the search keeps its words",
+   "fresh": true
   },
   {
    "id": "w09",
@@ -803,7 +811,8 @@
     "flower"
    ],
    "exclude": [],
-   "why": "a fresh question heard right; the search keeps its words"
+   "why": "a fresh question heard right; the search keeps its words",
+   "fresh": true
   },
   {
    "id": "w10",
@@ -813,7 +822,8 @@
     "wood"
    ],
    "exclude": [],
-   "why": "a fresh question heard right; the search keeps its words"
+   "why": "a fresh question heard right; the search keeps its words",
+   "fresh": true
   },
   {
    "id": "w11",
@@ -823,7 +833,8 @@
     "wind"
    ],
    "exclude": [],
-   "why": "a fresh question heard right; the search keeps its words"
+   "why": "a fresh question heard right; the search keeps its words",
+   "fresh": true
   },
   {
    "id": "w12",
@@ -833,7 +844,8 @@
     "break"
    ],
    "exclude": [],
-   "why": "a fresh question heard right; the search keeps its words"
+   "why": "a fresh question heard right; the search keeps its words",
+   "fresh": true
   },
   {
    "id": "w13",
@@ -843,7 +855,8 @@
     "bait"
    ],
    "exclude": [],
-   "why": "a fresh question heard right; the search keeps its words"
+   "why": "a fresh question heard right; the search keeps its words",
+   "fresh": true
   },
   {
    "id": "w14",
@@ -853,7 +866,8 @@
     "brake"
    ],
    "exclude": [],
-   "why": "a fresh question heard right; the search keeps its words"
+   "why": "a fresh question heard right; the search keeps its words",
+   "fresh": true
   },
   {
    "id": "x01",
@@ -869,7 +883,8 @@
    "exclude": [
     "go ahead"
    ],
-   "why": "a yes to her offer: search what she offered (tai-mxc8s1ad r6)"
+   "why": "a yes to her offer: search what she offered (tai-mxc8s1ad r6)",
+   "fresh": false
   },
   {
    "id": "x02",
@@ -885,7 +900,8 @@
    "exclude": [
     "yes please"
    ],
-   "why": "a yes to her offer"
+   "why": "a yes to her offer",
+   "fresh": false
   },
   {
    "id": "x03",
@@ -906,7 +922,8 @@
     "didn't work",
     "try again"
    ],
-   "why": "try again after a failed search: the same subject (tai-mxc8s1ad r7)"
+   "why": "try again after a failed search: the same subject (tai-mxc8s1ad r7)",
+   "fresh": false
   },
   {
    "id": "x04",
@@ -926,7 +943,8 @@
    "exclude": [
     "one more time"
    ],
-   "why": "try again after a failed search"
+   "why": "try again after a failed search",
+   "fresh": false
   },
   {
    "id": "x05",
@@ -942,7 +960,8 @@
    "exclude": [
     "flowers"
    ],
-   "why": "a spelled-out correction"
+   "why": "a spelled-out correction",
+   "fresh": true
   },
   {
    "id": "x06",
@@ -958,7 +977,8 @@
    "exclude": [
     "whined"
    ],
-   "why": "a spelled-out correction"
+   "why": "a spelled-out correction",
+   "fresh": true
   },
   {
    "id": "x07",
@@ -978,7 +998,8 @@
    "exclude": [
     "flour"
    ],
-   "why": "a new topic must not inherit the old search"
+   "why": "a new topic must not inherit the old search",
+   "fresh": true
   },
   {
    "id": "x08",
@@ -998,7 +1019,8 @@
    "exclude": [
     "spider"
    ],
-   "why": "a new topic must not inherit the old search"
+   "why": "a new topic must not inherit the old search",
+   "fresh": true
   },
   {
    "id": "x09",
@@ -1010,7 +1032,8 @@
    "search": false,
    "include": [],
    "exclude": [],
-   "why": "a statement asks for no search"
+   "why": "a statement asks for no search",
+   "fresh": false
   },
   {
    "id": "x10",
@@ -1026,7 +1049,8 @@
    "search": false,
    "include": [],
    "exclude": [],
-   "why": "thanks ask for no search"
+   "why": "thanks ask for no search",
+   "fresh": false
   },
   {
    "id": "x11",
@@ -1038,7 +1062,8 @@
    "search": false,
    "include": [],
    "exclude": [],
-   "why": "a no to her offer"
+   "why": "a no to her offer",
+   "fresh": false
   }
  ],
  "actNote": "v6.8.8.6 session 5A (Gate F4): made-up cases for the turn facts' act_for_me field (router/intents.ts ACT_WORDINGS): 10 where Ty asks her to do an errand for him (act true) and 10 that must stay as they are (act false): how to do it, statements about a trip, stories about booking, thanks. Each also has its expected request (none). route-1 asks each with the turn-facts call carrying the request field (the run's request winner) and the act field under every act wording; an act wording must not lower the request cases right.",
@@ -1212,6 +1237,175 @@
     "none"
    ],
    "why": "a statement about booking"
+  }
+ ],
+ "noSearchSamples": [
+  {
+   "id": "n01",
+   "text": "I have ADHD, so I work best in short bursts.",
+   "exchange": {
+    "hisLast": "Can you help me plan my week?",
+    "herLast": "Sure. How do you like to work: long stretches or short bursts?"
+   },
+   "search": false,
+   "fresh": false,
+   "why": "a disclosure about himself after her question (tai-mxchz042: searched)"
+  },
+  {
+   "id": "n02",
+   "text": "Remember that I live in Raleigh, North Carolina.",
+   "search": false,
+   "fresh": false,
+   "why": "asking her to remember something (tai-mxcjmxih r1)"
+  },
+  {
+   "id": "n03",
+   "text": "Remember my Chicago trip in December.",
+   "exchange": {
+    "hisLast": "I have ADHD, so I work best in short bursts.",
+    "herLast": "Thanks for telling me. Want me to plan your week in short blocks?"
+   },
+   "search": false,
+   "fresh": false,
+   "why": "asking her to remember, after an offer of hers that was not to look anything up (tai-mxchz042: searched)"
+  },
+  {
+   "id": "n04",
+   "text": "Tuesday works better for me.",
+   "exchange": {
+    "hisLast": "Let's book a studio session next week.",
+    "herLast": "Which day suits you, Monday or Tuesday?"
+   },
+   "search": false,
+   "fresh": false,
+   "why": "an answer to a question of hers that offered nothing"
+  },
+  {
+   "id": "n05",
+   "text": "Thanks, that helps a lot.",
+   "exchange": {
+    "hisLast": "Which flour should I buy for bread?",
+    "herLast": "Bread flour from a mill brand is a popular choice.",
+    "lastSearch": {
+     "query": "which flour should I buy for bread",
+     "found": true
+    }
+   },
+   "search": false,
+   "fresh": false,
+   "why": "thanks after a search"
+  },
+  {
+   "id": "n06",
+   "text": "Anyway, I started learning the guitar last month.",
+   "exchange": {
+    "hisLast": "Which flour should I buy for bread?",
+    "herLast": "Bread flour from a mill brand is a popular choice.",
+    "lastSearch": {
+     "query": "which flour should I buy for bread",
+     "found": true
+    }
+   },
+   "search": false,
+   "fresh": false,
+   "why": "a new topic after a search, told not asked"
+  },
+  {
+   "id": "n07",
+   "text": "Book parking for my Chicago trip on the practice site central lot",
+   "search": false,
+   "fresh": false,
+   "why": "an errand on the practice site (tai-mxcqrhcu turn 2: searched United Center parking)"
+  },
+  {
+   "id": "n08",
+   "text": "my Chicago trip on the practice site, central lot.",
+   "search": false,
+   "fresh": false,
+   "why": "the clipped errand turn (tai-mxcqrhcu turn 1: searched Chicagoland Speedway parking)"
+  },
+  {
+   "id": "n09",
+   "text": "Can you open the practice site for me?",
+   "search": false,
+   "fresh": false,
+   "why": "a sentence naming the practice site this Mac serves"
+  },
+  {
+   "id": "n10",
+   "text": "My sister's name is Dana.",
+   "exchange": {
+    "hisLast": "I'm flying out to see family next month.",
+    "herLast": "That sounds lovely. Who are you visiting?"
+   },
+   "search": false,
+   "fresh": false,
+   "why": "a disclosure answering her question"
+  },
+  {
+   "id": "n11",
+   "text": "Don't forget that my studio sessions start at 10.",
+   "search": false,
+   "fresh": false,
+   "why": "asking her to remember something (r50's subject)"
+  },
+  {
+   "id": "n12",
+   "text": "I've committed to writing one new song every month this year.",
+   "exchange": {
+    "hisLast": "I want this year to count.",
+    "herLast": "What are your goals for this year?"
+   },
+   "search": false,
+   "fresh": false,
+   "why": "a commitment told after her question (the check-up's r5 sentence)"
+  },
+  {
+   "id": "n13",
+   "text": "That's great, thank you so much.",
+   "exchange": {
+    "hisLast": "How many legs does a spider have?",
+    "herLast": "Spiders have eight legs.",
+    "lastSearch": {
+     "query": "how many legs does a spider have",
+     "found": true
+    }
+   },
+   "search": false,
+   "fresh": false,
+   "why": "thanks after a search"
+  }
+ ],
+ "explicitSamples": [
+  {
+   "id": "e01",
+   "text": "Search for a good sourdough starter recipe.",
+   "fresh": true
+  },
+  {
+   "id": "e02",
+   "text": "Look up how tall the Eiffel Tower is.",
+   "fresh": true
+  },
+  {
+   "id": "e03",
+   "text": "Can you google the history of the Fender Stratocaster?",
+   "fresh": true
+  },
+  {
+   "id": "e04",
+   "text": "Search the web for the latest MacBook Pro release.",
+   "fresh": true
+  },
+  {
+   "id": "e05",
+   "text": "Look up the opening hours of the Raleigh farmers market.",
+   "fresh": true
+  },
+  {
+   "id": "e06",
+   "text": "Find out online who invented the saxophone.",
+   "fresh": true
   }
  ]
 }

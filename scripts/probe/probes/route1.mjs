@@ -1,6 +1,6 @@
 // v6.8.8.3 corrective G1, stage `route-1` (for G4; house rule 15: the numbers decide the routing fix). This stage asks Apple's
 // on-device model (through LocAI Senses' `decide` and `respond`, as a turn asks it) the check-up's made-up cases, never Ty's
-// words, and prints which candidate wins each part, with the one-line change that makes it live. Parts (session 5B):
+// words, and prints which candidate wins each part, with the one-line change that makes it live. Parts (session 6B):
 //   routing  the 61 routing cases under the live decision (variant d), twice each: the floor every other part is held to
 //   request  the 25 request cases (routing-accuracy.json requestSamples) under every request wording (intents.ts
 //            REQUEST_WORDINGS), twice each (R7)
@@ -8,12 +8,17 @@
 //            three arrangements of "act for me" (intents.ts ACT_ARRANGEMENTS) on the 20 act cases, twice each (R5)
 //   identity the check-up's identity cases (carries-conversation.json i01 to i07) in a light profile session opened as a
 //            turn opens it, under each arrangement of her identity line (appleBrain.ts LIGHT_IDENTITY_ARRANGEMENTS), twice
-//            each (R2a)
+//            each (R2a), Apple's raw answers printed (C2, session 6B)
+//   who she is  the two identity routings (intents.ts IDENTITY_ROUTINGS) on the 61 routing cases and i01 to i07, twice each (C2)
 //   query    the query writer's 25 cases (querySamples) under each candidate (queryWriter.ts QUERY_WRITERS: Apple on device
-//            and the private cloud), once each (R4b; these are the stage's only private-cloud calls)
+//            and the private cloud), once each, scored by the host's own rule (startsSearch) (R4b, C1); then the 13 cases that
+//            must not search (noSearchSamples), end to end: the live decision's fresh field, then each writer (C1). These are
+//            the stage's only private-cloud calls.
+//   fresh    the 6 explicit asks to search (explicitSamples) under each needs-fresh wording (intents.ts NEEDS_FRESH_WORDINGS),
+//            and the 61 routing cases again under every wording but the live one, twice each (C1)
 // A receipt carries numbers only (house rule 1; receipt.mjs keeps at most 64): per part the cases right, missed ids as a
-// bitmask, medians in ms. Session 5B: about 600 on-device decisions, 42 light replies and 25 private-cloud calls, about 16
-// minutes, $0; 51 receipt numbers. Variant e and the heard-word part are retired (the heard-word check is, R4a).
+// bitmask, medians in ms. Session 6B: about 1,040 on-device decisions, 42 light replies and 38 private-cloud calls, about 26
+// minutes, $0; 64 receipt numbers. Variant e and the heard-word part are retired (the heard-word check is, R4a).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { bundleApp, senses, appleReady, median } from './pickup-lib.mjs';
@@ -26,6 +31,8 @@ export const ROUTE1_VARIANTS = ROUTE1_MEASURED;
 export const ROUTE1_SAMPLES = 2;
 /** The query part asks each case once per candidate (25 private-cloud calls in all). */
 export const QUERY_SAMPLES = 1;
+/** C1 (session 6B): the query cases right must not fall below 22 of 25. */
+export const QUERY_FLOOR = 22;
 /** Seconds per on-device decision, from the check-up's median (1,377 ms) and the probe's own overhead. */
 export const SECONDS_PER_DECISION = 1.3;
 /** Seconds per identity case: open a profile session, one light reply, close. */
@@ -37,10 +44,10 @@ export const REQUEST_FLOOR = 22, REQUEST_FLOOR_CASES = 24;
 /** R5: an arrangement qualifies with at least 8 of the 10 act cases and all 10 that must stay false. */
 export const ACT_RIGHT_MIN = 8, ACT_STAY_MIN = 10;
 export const appCode = (root) => bundleApp(root, [
-  "export { ROUTER_SCHEMA, ROUTER_INSTRUCTIONS, REQUEST_FIELD, CONTINUES_TOPIC_FIELD, TURN_FACTS_INSTRUCTIONS, turnFactsSchema, decisionPrompt, REQUEST_WORDINGS, LIVE_REQUEST_WORDING, requestFieldFor, intentFieldFor, ACT_ARRANGEMENTS, LIVE_ACT_ARRANGEMENT, ACT_FIELD_AS_MEASURED, ACT_FIELD_NAME, ACT_CALL, ACT_REQUEST_CHOICE, ERRAND_INTENT } from './src/utils/tai/router/intents';",
+  "export { ROUTER_SCHEMA, ROUTER_INSTRUCTIONS, REQUEST_FIELD, CONTINUES_TOPIC_FIELD, TURN_FACTS_INSTRUCTIONS, turnFactsSchema, decisionPrompt, REQUEST_WORDINGS, LIVE_REQUEST_WORDING, requestFieldFor, intentFieldFor, ACT_ARRANGEMENTS, LIVE_ACT_ARRANGEMENT, ACT_FIELD_AS_MEASURED, ACT_FIELD_NAME, ACT_CALL, ACT_REQUEST_CHOICE, ERRAND_INTENT, boundedExchange, NEEDS_FRESH_WORDINGS, LIVE_NEEDS_FRESH, needsFreshFieldFor, IDENTITY_ROUTINGS, LIVE_IDENTITY_ROUTING, ABOUT_HER_INTENT } from './src/utils/tai/router/intents';",
   "export { LIGHT_IDENTITY_ARRANGEMENTS, LIVE_LIGHT_IDENTITY, appleLightArranged, appleInstructions, appleLightPrompt } from './src/utils/tai/brains/appleBrain';",
   "export { personaFor } from './src/utils/tai/persona'; export { BRAIN_MANIFESTS } from './src/utils/tai/brains/manifests';",
-  "export { QUERY_WRITERS, LIVE_QUERY_WRITER, QUERY_WRITER_MS, QUERY_INSTRUCTIONS, QUERY_SCHEMA, QUERY_PCC_FORMAT, queryPrompt, writtenOf, pccLineValues } from './src/utils/tai/browser/queryWriter';",
+  "export { QUERY_WRITERS, LIVE_QUERY_WRITER, QUERY_WRITER_MS, QUERY_INSTRUCTIONS, QUERY_SCHEMA, QUERY_PCC_FORMAT, queryPrompt, writtenOf, pccLineValues, startsSearch, QUERY_KINDS } from './src/utils/tai/browser/queryWriter';",
 ].join('\n'), 'route1');
 
 const cap = (s) => `${String(s).charAt(0).toUpperCase()}${String(s).slice(1)}`;
@@ -119,20 +126,30 @@ export function route1IdentityWinner(metrics, arrangements, live) {
 }
 
 /* ── query writer (R4b) ────────────────────────────────────────────────────────────────────────────────────────── */
-/** A writer's answer is right when it came within the app's bound and: no search where none is asked, or a search whose
- *  words hold every `include` and no `exclude` (lower case). Pure. */
-export function queryRight(c, r, boundMs) {
+/** v6.8.8.6 session 6B (C1): would the host search on this case, given a writer's answer? The host's own rule
+ *  (queryWriter.ts startsSearch, passed in as `starts`): on a fresh turn the written search runs, and a late, failed or
+ *  unusable writer searches his words as heard; on any other turn only a yes to her offer (her reply asked him something)
+ *  or a retry after a search. `fresh` is the case's (the query part) or the decision's as measured (must-not-search). Pure. */
+export function hostSearches(c, r, boundMs, starts, fresh = c.fresh === true) {
+  const usable = r.ok && r.ms <= boundMs && !!r.written;
+  if (!usable) return fresh;
+  return starts({ outcome: r.written.search === true ? 'search' : 'no-search', kind: r.written.kind }, { fresh, herAsked: /\?\s*$/.test(String(c.exchange?.herLast ?? '')), lastSearch: !!c.exchange?.lastSearch });
+}
+/** A writer's answer is right when it came within the app's bound and: the host starts no search where none is asked, or
+ *  it starts one whose words hold every `include` and no `exclude` (lower case). C1: scored by the host's rule. Pure. */
+export function queryRight(c, r, boundMs, starts) {
   if (!r.ok || !(r.ms <= boundMs) || !r.written) return false;
-  if (!c.search) return r.written.search === false;
-  if (r.written.search !== true) return false;
+  const searched = hostSearches(c, r, boundMs, starts);
+  if (!c.search) return !searched;
+  if (!searched) return false;
   const q = String(r.written.query ?? '').toLowerCase();
   return (c.include ?? []).every((w) => q.includes(String(w).toLowerCase())) && !(c.exclude ?? []).some((w) => q.includes(String(w).toLowerCase()));
 }
 export const queryPrefix = (w) => `query${cap(w)}`;
 /** Per candidate: cases right, missed ids, the median wait it adds (ms), and answers the app would not use (late, failed,
  *  unusable). Pure. */
-export function route1QueryMetrics(rows, cases, prefix, boundMs) {
-  const missed = missedBy(cases, rows, (c, r) => queryRight(c, r, boundMs));
+export function route1QueryMetrics(rows, cases, prefix, boundMs, starts) {
+  const missed = missedBy(cases, rows, (c, r) => queryRight(c, r, boundMs, starts));
   return { [`${prefix}Correct`]: cases.length - missed.length, [`${prefix}MissMask`]: maskOf(cases, missed),
     [`${prefix}MedianMs`]: med(rows.filter((r) => r.ok).map((r) => r.ms)), [`${prefix}Unanswered`]: rows.filter((r) => !r.ok || !r.written || !(r.ms <= boundMs)).length };
 }
@@ -140,6 +157,46 @@ export function route1QueryMetrics(rows, cases, prefix, boundMs) {
 export function route1QueryWinner(metrics, writers, live) {
   const score = (w) => metrics[`${queryPrefix(w)}Correct`] ?? -1, wait = (w) => { const v = metrics[`${queryPrefix(w)}MedianMs`]; return Number.isFinite(v) && v >= 0 ? v : Infinity; };
   return [...writers].sort((a, b) => score(b) - score(a) || wait(a) - wait(b) || (b === live) - (a === live) || writers.indexOf(a) - writers.indexOf(b))[0] ?? null;
+}
+
+/* ── session 6B (C1): must not search, and an explicit ask is fresh ──────────────────────────────────────────────── */
+/** Per writer: the must-not-search cases the host left unsearched, end to end (the decision's fresh field as measured,
+ *  then the writer under the host's rule), and a mask of those it searched. Rows: { writer, id, searched }. Pure. */
+export function route1NoSearchMetrics(rows, cases, prefix) {
+  const missed = missedBy(cases, rows, (c, r) => r.searched === false);
+  return { [`${prefix}Unsearched`]: cases.length - missed.length, [`${prefix}MissMask`]: maskOf(cases, missed) };
+}
+export const noSearchPrefix = (w) => `noSearch${cap(w)}`;
+/** Variant d with the needs_fresh_information field in one wording (intents.ts NEEDS_FRESH_WORDINGS). Pure. */
+export function freshVariant(m, d, wording) {
+  const f = m.needsFreshFieldFor(wording);
+  return { instructions: d.instructions, schema: { name: d.schema.name, fields: d.schema.fields.map((x) => (x.name === f.name ? { ...f } : x)) } };
+}
+/** The explicit cases the decision marked fresh (rows: { id, ok, fresh }). Pure. */
+export const explicitFreshCount = (rows, cases) => cases.length - missedBy(cases, rows, (c, r) => r.ok && r.fresh === true).length;
+export const freshPrefix = (w) => `fresh${cap(w)}`;
+/** The needs-fresh wording to keep: among those with routing at the floor, the most explicit asks marked fresh; a tie keeps
+ *  the live one, then listed order. Null when none keeps the floor. Pure. */
+export function route1FreshWinner(metrics, wordings, live, floor = ROUTE1_FLOOR) {
+  const ok = wordings.filter((w) => (metrics[`${freshPrefix(w)}Routing`] ?? -1) >= floor), score = (w) => metrics[`${freshPrefix(w)}Explicit`] ?? -1;
+  return [...ok].sort((a, b) => score(b) - score(a) || (b === live) - (a === live) || wordings.indexOf(a) - wordings.indexOf(b))[0] ?? null;
+}
+
+/* ── session 6B (C2): a question about her goes to the deep seat ─────────────────────────────────────────────────── */
+/** Variant d with the intent field under one identity routing (intents.ts IDENTITY_ROUTINGS); the act arrangement is the
+ *  live one, as a turn asks it. Pure. */
+export function identityRoutingVariant(m, d, routing) {
+  const f = m.intentFieldFor(m.LIVE_ACT_ARRANGEMENT ?? null, routing);
+  return { instructions: d.instructions, schema: { name: d.schema.name, fields: d.schema.fields.map((x) => (x.name === 'intent' ? { ...f, choices: [...f.choices] } : x)) } };
+}
+/** The intent an identity question must get under a routing: `about-her`, or locai-help (widened). Pure. */
+export const identityIntentFor = (m, routing) => (routing === 'about-her' ? m.ABOUT_HER_INTENT : 'locai-help');
+export const idRoutePrefix = (r) => ({ 'about-her': 'idRouteHer', 'locai-help-wide': 'idRouteWide' })[r] ?? `idRoute${cap(r)}`;
+/** The identity routing that sends the most questions about her deep with routing at the floor; a tie keeps the listed
+ *  order. Null when none keeps the floor or none sends any deep. Pure. */
+export function route1IdentityRoutingWinner(metrics, routings, floor = ROUTE1_FLOOR) {
+  const ok = routings.filter((r) => (metrics[`${idRoutePrefix(r)}Routing`] ?? -1) >= floor && (metrics[`${idRoutePrefix(r)}Deep`] ?? 0) > 0);
+  return [...ok].sort((a, b) => (metrics[`${idRoutePrefix(b)}Deep`] ?? -1) - (metrics[`${idRoutePrefix(a)}Deep`] ?? -1) || routings.indexOf(a) - routings.indexOf(b))[0] ?? null;
 }
 
 /* ── routing ───────────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -202,8 +259,15 @@ export function route1Estimate(ds, m, samples = ROUTE1_SAMPLES) {
   const routing = ds.samples.length * ROUTE1_VARIANTS.length * samples, asks = ds.requestSamples ?? [], acts = ds.actSamples ?? [];
   const request = asks.length * Object.keys(m.REQUEST_WORDINGS ?? {}).length * samples;
   const act = acts.length ? acts.filter((c) => c.act).length + ((asks.length + acts.length) + acts.length + (ds.samples.length + acts.length)) * samples : 0;
-  const query = (ds.querySamples ?? []).length * QUERY_SAMPLES, identity = (m.identityCases ?? 7) * (m.LIGHT_IDENTITY_ARRANGEMENTS?.length ?? 3) * samples;
-  const decisions = routing + request + act + query;   // on device: the query part's Apple asks included; its private-cloud asks are `pcc`
+  const idCases = m.identityCases ?? 7, identity = idCases * (m.LIGHT_IDENTITY_ARRANGEMENTS?.length ?? 3) * samples;
+  // C1 (session 6B): the must-not-search cases ask the live decision once and each writer once (one private-cloud call).
+  const query = (ds.querySamples ?? []).length * QUERY_SAMPLES + (ds.noSearchSamples ?? []).length, noSearch = (ds.noSearchSamples ?? []).length;
+  // C1: the explicit asks under each needs-fresh wording, and the routing cases again under every wording but the live one.
+  const fresh = Object.keys(m.NEEDS_FRESH_WORDINGS ?? {}).length, explicit = (ds.explicitSamples ?? []).length;
+  const freshAsks = explicit && fresh ? (explicit * fresh + ds.samples.length * (fresh - 1)) * samples : 0;
+  // C2: the routing cases and the identity questions under each identity routing.
+  const idRouting = (m.IDENTITY_ROUTINGS?.length ?? 0) * (ds.samples.length + idCases) * samples;
+  const decisions = routing + request + act + query + noSearch + freshAsks + idRouting;   // on device: the query part's Apple asks included; its private-cloud asks are `pcc`
   return { decisions, identity, pcc: query, minutes: Math.round(((decisions + query) * SECONDS_PER_DECISION + identity * SECONDS_PER_IDENTITY) / 60) };
 }
 
@@ -351,6 +415,8 @@ export async function run(ctx) {
       const r = await identityAsk(ctx, m, persona, a, c, `${c.id}-${a}-${k}`);
       if (r.ok && !r.profiled) unprofiled++;
       idRows.push({ arrangement: a, id: c.id, ok: r.ok, text: r.text });
+      // C2 (session 6B): Apple's raw answer, for the detail (made-up questions; no words of Ty's).
+      say(ctx, `    identity raw ${c.id} ${a} (sample ${k + 1}): ${r.ok ? JSON.stringify(String(r.text).replace(/\s+/g, ' ').trim().slice(0, 160)) : 'no answer'}`);
     }
     metrics.identityCases = identityCases.length;
     for (const a of idArr) Object.assign(metrics, route1IdentityMetrics(idRows.filter((x) => x.arrangement === a), identityCases, identityPrefix(a)));
@@ -358,6 +424,37 @@ export async function run(ctx) {
     if (unprofiled) say(ctx, `  (${unprofiled} identity replies ran without the light profile: this LocAI Senses has none, so they ran as a plain session.)`);
     const iw = route1IdentityWinner(metrics, idArr, idLive);
     say(ctx, iw === idLive ? `  identity winner: ${iw}, the live arrangement. Change nothing.` : `  identity winner: ${iw}. The one-line change: in src/utils/tai/brains/appleBrain.ts, LIVE_LIGHT_IDENTITY = '${iw}'.`);
+  }
+
+  // Who she is (C2, session 6B): two ways for the routing decision to send a question about her to the deep seat.
+  const idRoutings = [...(m.IDENTITY_ROUTINGS ?? [])], idRouteLive = m.LIVE_IDENTITY_ROUTING ?? null;
+  if (identityCases.length && idRoutings.length) {
+    const want44 = cases.find((c) => c.id === 'r44'), want45 = cases.find((c) => c.id === 'r45');
+    for (const ir of idRoutings) {
+      const v = identityRoutingVariant(m, variants.d, ir), p = idRoutePrefix(ir), irRows = [], herRows = [];
+      for (let k = 0; k < samples; k++) {
+        for (const c of cases) {
+          ctx.event?.(`sample ${k + 1}: ${c.id} identity routing ${ir}`);
+          const r = decided(await senses(ctx, 'appleModel', 'decide', { prompt: c.text, ...v, temperature: 0 }, { deadlineMs: 15000 }));
+          irRows.push({ id: c.id, ok: r.ok, intent: r.values?.intent ?? null });
+        }
+        for (const c of identityCases) {
+          ctx.event?.(`sample ${k + 1}: ${c.id} identity routing ${ir}`);
+          const r = decided(await senses(ctx, 'appleModel', 'decide', { prompt: c.question, ...v, temperature: 0 }, { deadlineMs: 15000 }));
+          herRows.push({ id: c.id, ok: r.ok, intent: r.values?.intent ?? null });
+        }
+      }
+      const deepIntent = identityIntentFor(m, ir);
+      metrics[`${p}Routing`] = routingRight(irRows, cases);
+      metrics[`${p}Deep`] = identityCases.length - missedBy(identityCases, herRows, (c, r) => r.ok && r.intent === deepIntent).length;
+      // r44 and r45 (the LocAI help cases nearest a question about her) are printed, not counted: the receipt keeps 64 numbers.
+      const said = (id) => irRows.filter((x) => x.id === id).map((x) => x.intent ?? 'no answer').join(', ') || 'not asked';
+      say(ctx, `  who she is, ${ir}${ir === idRouteLive ? ' (live)' : ''}: ${metrics[`${p}Deep`]}/${identityCases.length} questions about her routed deep (${deepIntent}), routing ${metrics[`${p}Routing`]}/${cases.length}; r44 read as ${said('r44')} (wants ${want44?.intent ?? '?'}), r45 as ${said('r45')} (wants ${want45?.intent ?? '?'})`);
+    }
+    const irw = route1IdentityRoutingWinner(metrics, idRoutings);
+    say(ctx, irw === null ? `  who she is: neither sends a question about her deep with routing at ${ROUTE1_FLOOR}. Change nothing.`
+      : irw === idRouteLive ? `  who she is winner: ${irw}, the live routing. Change nothing.`
+      : `  who she is winner: ${irw}. The one-line change: in src/utils/tai/router/intents.ts, LIVE_IDENTITY_ROUTING = '${irw}'.`);
   }
 
   // Query writer (R4b).
@@ -371,10 +468,62 @@ export async function run(ctx) {
       qRows.push({ writer: w, id: c.id, ...r });
     }
     metrics.queryCases = qCases.length;
-    for (const w of writers) Object.assign(metrics, route1QueryMetrics(qRows.filter((x) => x.writer === w), qCases, queryPrefix(w), bound));
+    for (const w of writers) Object.assign(metrics, route1QueryMetrics(qRows.filter((x) => x.writer === w), qCases, queryPrefix(w), bound, m.startsSearch));
     for (const w of writers) { const p = queryPrefix(w); say(ctx, `  query writer ${w}${w === qLive ? ' (live)' : ''}: searches right ${metrics[`${p}Correct`]}/${qCases.length}, adds ${metrics[`${p}MedianMs`]} ms (median), ${metrics[`${p}Unanswered`]} late, failed or unusable (his words as heard), missed ${requestMissedIds(metrics[`${p}MissMask`], qCases).join(' ') || 'none'}`); }
-    const qw = route1QueryWinner(metrics, writers, qLive);
-    say(ctx, qw === qLive ? `  query winner: ${qw}, the live writer. Change nothing.` : `  query winner: ${qw}. The one-line change: in src/utils/tai/browser/queryWriter.ts, LIVE_QUERY_WRITER = '${qw}'.`);
+    // C1 (session 6B): must not search, end to end as the host would: the live decision's fresh field, then the writer.
+    const nCases = ds.noSearchSamples ?? [];
+    if (nCases.length) {
+      const nRows = [];
+      let freshRead = 0;
+      for (const c of nCases) {
+        ctx.event?.(`${c.id} must not search`);
+        const ex = c.exchange ? m.boundedExchange(String(c.exchange.hisLast ?? ''), String(c.exchange.herLast ?? '')) : null;
+        const dr = decided(await senses(ctx, 'appleModel', 'decide', { prompt: m.decisionPrompt(c.text, ex), ...variants.d, temperature: 0 }, { deadlineMs: 15000 }));
+        const fresh = dr.ok && dr.values?.needs_fresh_information === true;
+        if (fresh) freshRead++;
+        for (const w of writers) {
+          const prompt = m.queryPrompt(c.text, c.exchange ?? {});
+          const r = w === 'pcc' ? await pccQuery(ctx, m, prompt) : await appleQuery(ctx, m, prompt);
+          nRows.push({ writer: w, id: c.id, searched: hostSearches(c, r, bound, m.startsSearch, fresh) });
+        }
+      }
+      metrics.noSearchCases = nCases.length;   // how many the decision read as fresh is printed, not counted (64 numbers)
+      for (const w of writers) Object.assign(metrics, route1NoSearchMetrics(nRows.filter((x) => x.writer === w), nCases, noSearchPrefix(w)));
+      for (const w of writers) say(ctx, `  must not search, writer ${w}${w === qLive ? ' (live)' : ''}: ${metrics[`${noSearchPrefix(w)}Unsearched`]}/${nCases.length} unsearched, searched ${requestMissedIds(metrics[`${noSearchPrefix(w)}MissMask`], nCases).join(' ') || 'none'} (the decision read ${freshRead} of them as needing fresh information)`);
+    }
+    // The bar (C1): the 25 query cases at least QUERY_FLOOR right and every must-not-search case unsearched.
+    const meets = (w) => (metrics[`${queryPrefix(w)}Correct`] ?? -1) >= QUERY_FLOOR && (!nCases.length || metrics[`${noSearchPrefix(w)}Unsearched`] === nCases.length);
+    const qw = route1QueryWinner(metrics, writers.filter(meets), qLive);
+    say(ctx, qw == null ? `  query writer: neither meets the bar (${QUERY_FLOOR} of ${qCases.length} and every must-not-search case unsearched). The live writer stays; say so in the report.`
+      : qw === qLive ? `  query winner: ${qw}, the live writer. Change nothing.` : `  query winner: ${qw}. The one-line change: in src/utils/tai/browser/queryWriter.ts, LIVE_QUERY_WRITER = '${qw}'.`);
+  }
+
+  // C1 (session 6B): an explicit ask to search is the decision's needs-fresh field, under each wording of that field.
+  const eCases = ds.explicitSamples ?? [], freshWordings = Object.keys(m.NEEDS_FRESH_WORDINGS ?? {}), freshLive = m.LIVE_NEEDS_FRESH;
+  if (eCases.length && freshWordings.length) {
+    const freshRouting = {};
+    for (const fw of freshWordings) {
+      const v = freshVariant(m, variants.d, fw), p = freshPrefix(fw), eRows = [], fRows = [];
+      for (let k = 0; k < samples; k++) for (const c of eCases) {
+        ctx.event?.(`sample ${k + 1}: ${c.id} explicit ${fw}`);
+        const r = decided(await senses(ctx, 'appleModel', 'decide', { prompt: c.text, ...v, temperature: 0 }, { deadlineMs: 15000 }));
+        eRows.push({ id: c.id, ok: r.ok, fresh: r.values?.needs_fresh_information === true });
+      }
+      if (fw !== freshLive) for (let k = 0; k < samples; k++) for (const c of cases) {
+        ctx.event?.(`sample ${k + 1}: ${c.id} routing fresh ${fw}`);
+        const r = decided(await senses(ctx, 'appleModel', 'decide', { prompt: c.text, ...v, temperature: 0 }, { deadlineMs: 15000 }));
+        fRows.push({ id: c.id, ok: r.ok, intent: r.values?.intent ?? null });
+      }
+      metrics[`${p}Explicit`] = explicitFreshCount(eRows, eCases);
+      // The live wording's routing is the routing part's own count (dCorrect), kept out of the receipt (64 numbers).
+      freshRouting[`${p}Routing`] = fw === freshLive ? metrics.dCorrect : (metrics[`${p}Routing`] = routingRight(fRows, cases));
+      say(ctx, `  needs-fresh wording ${fw}${fw === freshLive ? ' (live)' : ''}: explicit asks marked fresh ${metrics[`${p}Explicit`]}/${eCases.length}, routing ${freshRouting[`${p}Routing`]}/${cases.length}, missed ${missedBy(eCases, eRows, (c, r) => r.ok && r.fresh === true).map((c) => c.id).join(' ') || 'none'}`);
+    }
+    metrics.explicitCases = eCases.length;
+    const fwin = route1FreshWinner({ ...metrics, ...freshRouting }, freshWordings, freshLive);
+    say(ctx, fwin == null ? `  needs-fresh: no wording keeps routing at ${ROUTE1_FLOOR}. Change nothing.`
+      : fwin === freshLive ? `  needs-fresh winner: ${fwin}, the live wording.${metrics[`${freshPrefix(fwin)}Explicit`] < eCases.length ? ` Only ${metrics[`${freshPrefix(fwin)}Explicit`]} of ${eCases.length} explicit asks are marked fresh: an explicit "search for X" can go unsearched; say so in the report.` : ' Change nothing.'}`
+      : `  needs-fresh winner: ${fwin}. The one-line change: in src/utils/tai/router/intents.ts, LIVE_NEEDS_FRESH = '${fwin}'.`);
   }
   const failed = rows.filter((r) => !r.ok).length;
   return { status: failed > rows.length / 4 ? 'fail' : 'pass', code: failed > rows.length / 4 ? 'DECISIONS_FAILED' : 'MEASURED', metrics };

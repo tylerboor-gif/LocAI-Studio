@@ -16,7 +16,9 @@ import { PERSONA_RECORD } from '../personaRecord';
    Both routing datasets carry version 7. */
 /* v6.8.8.3 corrective G4: version 8. Variant d of Ty's route-1: `request` and `continues_topic` left the routing
    decision for the turn's facts call beside it (TURN_FACTS_INSTRUCTIONS, turnFactsSchema); the instructions are unchanged. */
-export const ROUTER_VERSION = 8;
+/* v6.8.8.6 session 6B (C1): version 9. needs_fresh_information's live description (NEEDS_FRESH_WORDINGS `asked`) adds an
+   explicit ask to search; both routing datasets carry version 9. */
+export const ROUTER_VERSION = 9;
 export const INTENTS = Object.freeze([
   'small-talk', 'quick-fact', 'definition', 'math', 'unit-conversion', 'writing-help', 'summarize', 'advice', 'planning',
   'technical', 'music-studio', 'calendar', 'weather', 'news', 'locai-help', 'model-advice', 'memory', 'unknown',
@@ -135,17 +137,49 @@ export function continuesTopicOf(values: unknown): boolean | undefined { const v
    live data", and Apple's decision read "the latest ChatGPT models" as not fresh (Ty's tai-mwqt6quq turn 1). Measured on
    Ty's Mac (afm-3 on d41f15ae, part afm3-fresh-field, 12 questions, 3 samples each): the old description 15 of 18 fresh
    right and 18 of 18 not-fresh right; this one 18 of 18 and 18 of 18. Adopted word for word. */
-/** R5 (arrangement `intent`): the intent field with the `errand` value and its sentence; otherwise as before. Pure. */
-export function intentFieldFor(arrangement: ActArrangement | null) {
-  const errand = arrangement === 'intent';
-  return { name: 'intent', kind: 'enum', choices: [...INTENTS, ...(errand ? [ERRAND_INTENT] : [])], description: `What Ty wants.${errand ? ` ${ERRAND_INTENT_LINE}` : ''} Use unknown when unsure.` } as const;
+/* v6.8.8.6 session 6B (C2): who she is. Measured on Ty's Mac (route-1 on e31728bc, identity 0 of 7 under last, first and
+   turn): where her identity line sits makes no difference; Apple's on-device model, in the light profile session a turn
+   opens, answers "who are you" as itself ("I'm an AI trained by Apple.", tai-mxchz042 r1). So a question about her is not
+   the light seat's to answer: the routing decision sends it to the deep seat. Two candidates, measured by route-1 with
+   variant d held at 47 of 61 (Ty's run picks; LIVE_IDENTITY_ROUTING is the one-line change):
+     about-her        an intent of its own for questions about her (outside the fast set; routed as locai-help, deep)
+     locai-help-wide  locai-help's description widened to cover her (r44 and r45, locai-help cases, already miss) */
+export const IDENTITY_ROUTINGS = Object.freeze(['about-her', 'locai-help-wide'] as const);
+export type IdentityRouting = typeof IDENTITY_ROUTINGS[number];
+/** The identity routing in use (null: neither; questions about her route as before). After Ty's route-1, the winner goes here (one line). */
+export const LIVE_IDENTITY_ROUTING: IdentityRouting | null = null;
+export const ABOUT_HER_INTENT = 'about-her';
+export const ABOUT_HER_LINE = `about-her: a question about ${TIA} herself: who or what she is, her name, who made her, what she can do.`;
+export const LOCAI_HELP_WIDE_LINE = `locai-help: questions about LocAI, how to use it, or about ${TIA} herself: who she is, her name, who made her, what she can do.`;
+/** R5 (arrangement `intent`): the intent field with the `errand` value and its sentence; C2: with the identity routing's
+ *  `about-her` value or locai-help's wider sentence; otherwise as before. Pure. */
+export function intentFieldFor(arrangement: ActArrangement | null, identity: IdentityRouting | null = LIVE_IDENTITY_ROUTING) {
+  const errand = arrangement === 'intent', her = identity === 'about-her', wide = identity === 'locai-help-wide';
+  const lines = [errand ? ERRAND_INTENT_LINE : '', her ? ABOUT_HER_LINE : '', wide ? LOCAI_HELP_WIDE_LINE : ''].filter(Boolean).map(l => ` ${l}`).join('');
+  return { name: 'intent', kind: 'enum', choices: [...INTENTS, ...(errand ? [ERRAND_INTENT] : []), ...(her ? [ABOUT_HER_INTENT] : [])], description: `What Ty wants.${lines} Use unknown when unsure.` } as const;
 }
+/* v6.8.8.6 session 6B (C1): whether to look has two sources, and the first is this field. The lead-word rule that read
+   "search for X" (webLookup.ts explicitWebQuery) is deleted, so an explicit ask to search must be this field's. Today's
+   description (`trained`) covers what could have changed since training, not an explicit ask about a settled subject
+   ("Look up how tall the Eiffel Tower is."). `asked` adds that sentence. route-1 measures both: the six explicit cases and
+   the 61 routing cases (held at 47); the verdict names the one-line change (LIVE_NEEDS_FRESH) if `asked` falls short. */
+export const NEEDS_FRESH_WORDINGS = Object.freeze({
+  /** P1b (item 2), measured 18 of 18 both ways on d41f15ae; live until session 6B. */
+  trained: 'True if a correct answer could have changed since you were trained: the latest or current version or release of anything, recent events and news, who holds a role now, prices, schedules, weather or live data.',
+  /** Session 6B (C1): also an explicit ask to search. */
+  asked: 'True if a correct answer could have changed since you were trained: the latest or current version or release of anything, recent events and news, who holds a role now, prices, schedules, weather or live data. Also true when Ty asks her to search, look up or check something online.',
+} as const);
+export type NeedsFreshWording = keyof typeof NEEDS_FRESH_WORDINGS;
+/** The wording in use. After Ty's route-1, a change goes here (one line). */
+export const LIVE_NEEDS_FRESH: NeedsFreshWording = 'asked';
+/** The needs_fresh_information field in one wording. Pure. */
+export const needsFreshFieldFor = (w: NeedsFreshWording) => ({ name: 'needs_fresh_information', kind: 'boolean', description: NEEDS_FRESH_WORDINGS[w] } as const);
 export const ROUTER_SCHEMA = Object.freeze({
   name: 'TaiTurnRoute',
   fields: [
     intentFieldFor(LIVE_ACT_ARRANGEMENT),
     { name: 'fast_lane_ok', kind: 'boolean', description: 'True only if a short, direct answer from a small on-device model is enough.' },
-    { name: 'needs_fresh_information', kind: 'boolean', description: 'True if a correct answer could have changed since you were trained: the latest or current version or release of anything, recent events and news, who holds a role now, prices, schedules, weather or live data.' },
+    needsFreshFieldFor(LIVE_NEEDS_FRESH),
     { name: 'reasoning_depth', kind: 'enum', choices: [...REASONING_DEPTHS], description: 'How much careful thought the answer needs.' },
     { name: 'needs_frontier', kind: 'boolean', description: 'True if only a frontier cloud model could answer well.' },
     // Gate A2 (A2-3): last, as measured. The desk's and the Hub's fields come after it when those are live.
