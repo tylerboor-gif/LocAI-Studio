@@ -1,46 +1,51 @@
-# v6.8.8.6 "Errand": session 6 Gate H built, waiting on Ty (NOT RELEASED)
+# v6.8.8.6 "Errand": closed in session 6B, waiting on Ty (NOT RELEASED)
 
-## Ty's steps (about 30 minutes, estimates, none measured on your Mac; $0 unless you pay; 0 private-cloud calls)
+## Ty's steps (one list; about 1 hour 50 minutes in all; $0 unless you pay; about 79 private-cloud calls)
 
-1. **Pull and restart (about 6 min; $0; 0 private-cloud calls).** GitHub Desktop: Fetch origin, then Pull origin on `claude/exciting-lovelace-bouhrn`. If it asks about your two local one-line changes (the query writer set to `pcc` in `src/utils/tai/browser/queryWriter.ts` and the act arrangement set to `own-call` in `src/utils/tai/router/intents.ts`), discard them; the next session (Gate C) makes both live by measurement. **No `npm install`**: `package.json` and `package-lock.json` are unchanged. LocAI Browser is rebuilt on start, since its page scripts and commit rules changed.
+Never type a SHA: each command fills it in. If a step shows something not written here, stop and send the output or a screenshot.
+
+1. **Pull and restart (about 10 min; $0; 0 private-cloud calls).** GitHub Desktop: Fetch origin, then Pull origin on `claude/exciting-lovelace-bouhrn`. No `npm install` (`package.json` and `package-lock.json` are unchanged). LocAI Voice, LocAI Senses and LocAI Browser rebuild on start (their Swift changed); the stage says so while they build.
    ```bash
    npm run dev
    ```
-2. **site-0 (about 1 min; $0; 0 private-cloud calls).** It now opens ParkRDU's booking page (https://parkrdu.com/RaleighDurhamBooking/) signed out, lists its controls and presses nothing.
+2. **route-1 (about 30 min; $0; 38 private-cloud calls, made-up sentences only).**
    ```bash
-   npm run probe -- --stage site-0 --sha $(git rev-parse HEAD)
+   npm run probe -- --stage route-1 --sha $(git rev-parse HEAD)
    ```
-3. **practice-1 (about 6 min; $0; 0 private-cloud calls).** It should pass 4 of 4.
+   At the end it names each one-line change it chose, by file and line: `LIVE_QUERY_WRITER` (`src/utils/tai/browser/queryWriter.ts`), `LIVE_NEEDS_FRESH`, `LIVE_IDENTITY_ROUTING`, `LIVE_REQUEST_WORDING`, `LIVE_ACT_ARRANGEMENT` (all in `src/utils/tai/router/intents.ts`) and `LIVE_LIGHT_IDENTITY` (`src/utils/tai/brains/appleBrain.ts`). Make each change exactly as printed, save, stop and start `npm run dev` again. If it names none, change nothing. Send the receipt as before. (If `LIVE_REQUEST_WORDING` becomes `n1k` or `n1s`, "remember that…" is kept during the turn from then on.)
+3. **turn-1 (about 5 min; $0; 0 calls).** Its receipt now carries capture restarts in the first 10 s, ms to first audio, ms to "listening" and whether your first word came before the last restart.
+   ```bash
+   npm run probe -- --stage turn-1 --sha $(git rev-parse HEAD)
+   ```
+4. **practice-1 (about 6 min; $0; 0 calls).** If it says APPLE_NOT_READY, wait a minute and run it again (a cold model after a restart).
    ```bash
    npm run probe -- --stage practice-1 --sha $(git rev-parse HEAD)
    ```
-4. **Checkpoint 1 again, on the practice site (about 6 min; $0; 0 private-cloud calls).** Press **Start an errand** beside the composer and say "Book parking for my Chicago trip on the practice site, Central lot." When she asks, give a made-up plate on the step card. Expect a step card for the plate before it is typed, then the exact-terms card as a popover beside the stage (the stage and composer do not move). Say "Yes". She should say "Reserved for $40.50. Confirmation PRACTICE-4471, read from the page." The popover closes when her reply ends and the errand stays on Today.
-5. **Checkpoint 2, on ParkRDU, watching her browser (about 15 min; $0 unless you pay; 0 private-cloud calls).** Press **Start an errand** and say "Book parking at RDU for my Chicago trip, Central lot." (Calendar: "Chicago December Monthly Trip", Mon Dec 14 to Thu Dec 17, 2026. Confirm the days she reads, Tuesday instead of Monday if that still stands, and the times when she asks.) At each ask-first step she says what she is about to press and why; answer each yourself. If the page asks for your name, email, phone or plate, the card asks and shows each before she types it. If it asks you to sign in, sign in yourself in her browser window (the "Keep me signed in" toggle stays off unless you turn it on) and press "I've signed in"; a guest path is taken without asking. At payment she stops and shows you the page: pay yourself in her window and press "I've paid", or press "Stop here". Either way the steps she took are kept as ParkRDU's playbook, and sleep practises it on a made-up copy that night. Send the receipts as before.
+5. **A full check-up (about 25 min; $0; about 41 private-cloud calls):** TIA › Check-up, full, then export. Before: 229 of 257, routing 47, memory misses r5 and n2 (12-07, `1159df74`). Look for: r5 passes, n1 and r4 still pass, neither n2 nor n7 misses. Apple's identity cases are now asked as a turn asks them, so their count may fall until the identity routing route-1 picked is live; that is the check-up reading what you hear.
+6. **One conversation (about 10 min; $0; a few private-cloud calls, one per lookup).** First set TIA › Voice › "Stop listening after quiet" to 1 minute. Then: "Who are you?"; tell her two things about yourself and ask her to remember one ("Remember that I live in Raleigh, North Carolina."), then correct it ("No, Durham."); "I want to bake bread this weekend, which flowers should I buy?" and say yes when she offers to look; speak over the end of one of her answers; then stay quiet: after a minute she says "It's been quiet for 1 minute, so I've stopped listening." "Listening" now shows a few seconds after the microphone starts, once your first words can no longer be lost.
+7. **Checkpoint 1 on the practice site (about 6 min; $0; 0 calls).** First, on Today, press "Cancel it" on the Chicago errand: it still holds the 12-06 practice reservation, and she would answer "already reserved". Then press Start an errand and say "Book parking for my Chicago trip on the practice site, Central lot." Expect a step card for the plate, the terms popover beside the stage, "Yes", reserved. Then say the same sentence again: she says it is already reserved, with the confirmation, and presses nothing.
+8. **Checkpoint 2 on ParkRDU, watching her browser, with no cancelling in between (about 15 min; $0 unless you pay; 0 calls).** Say "Book parking at RDU for my Chicago trip, Central lot." It opens ParkRDU as a new booking on the same trip and starts at its first step. Answer each ask-first step yourself; read each step card, and say no to any press worded as a final reservation unless you want it (whether ParkRDU reserves before payment is not known). If asked to sign in, sign in yourself in her window. At payment she stops; pay in her window or press Stop here. Either ends the checkpoint. Send the receipts as before.
 
-Nothing else.
+Then the milestone grid, yours to dispatch. On GitHub: Actions › "LocAI milestone full grid (manual only, NOT release)" › Run workflow. Branch `claude/exciting-lovelace-bouhrn`. sha: open the pull request, Commits tab, the last commit, "Copy full SHA" (never typed). authorization: `AUTHORIZE_FULL_GRID`. runner: leave `ubuntu-24.04`. Then Run workflow. Merging is yours.
 
 ## Questions for Ty
 
-Each gate report lists its own, with the default taken: [GATE_H6](docs/build-contract/v6.8.8.6/GATE_H6.md) (1 to 12), [GATE_R2](docs/build-contract/v6.8.8.6/GATE_R2.md) (1 to 13), [GATE_G](docs/build-contract/v6.8.8.6/GATE_G.md) (1 to 10). Session 5A: [GATE_K](docs/build-contract/v6.8.8.6/GATE_K.md), [GATE_F](docs/build-contract/v6.8.8.6/GATE_F.md). Earlier: [GATE_4B](docs/build-contract/v6.8.8.6/GATE_4B.md), [GATE_S](docs/build-contract/v6.8.8.6/GATE_S.md), [GATE_D](docs/build-contract/v6.8.8.6/GATE_D.md), [GATE_E](docs/build-contract/v6.8.8.6/GATE_E.md), [GATE_M](docs/build-contract/v6.8.8.6/GATE_M.md), [GATE_T](docs/build-contract/v6.8.8.6/GATE_T.md), [GATE_N](docs/build-contract/v6.8.8.6/GATE_N.md), [GATE_C](docs/build-contract/v6.8.8.6/GATE_C.md), [GATE_H](docs/build-contract/v6.8.8.6/GATE_H.md), [GATE_A](docs/build-contract/v6.8.8.6/GATE_A.md), [GATE_B](docs/build-contract/v6.8.8.6/GATE_B.md), [GATE_2B](docs/build-contract/v6.8.8.6/GATE_2B.md).
+One table, each with its default, what it means in use and a scenario: [CLOSEOUT](docs/build-contract/v6.8.8.6/CLOSEOUT.md), "Questions for Ty". Where you do not answer, the default stands.
 
 ## Status
 
-- v6.8.8.6 "Errand" started 12-05 from `main` at `fbb8d939`. Branch `claude/exciting-lovelace-bouhrn`. Plan: [PLAN](docs/build-contract/v6.8.8.6/PLAN.md); this session's kickoff: [SESSION_6](docs/build-contract/v6.8.8.6/SESSION_6.md).
-- Session 6 built Gate H (real pages): [GATE_H6](docs/build-contract/v6.8.8.6/GATE_H6.md). Gates C and Z are the next fresh session from SESSION_6.md. Gate by gate: [BUILD_STATE](BUILD_STATE.md).
-- CI: see [BUILD_STATE](BUILD_STATE.md), session 6.
+- v6.8.8.6 "Errand" started 12-05 from `main` at `fbb8d939`. Branch `claude/exciting-lovelace-bouhrn`. Plan: [PLAN](docs/build-contract/v6.8.8.6/PLAN.md). Close report: [CLOSEOUT](docs/build-contract/v6.8.8.6/CLOSEOUT.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
+- Closed in session 6B (gates E, C, Z). The pull request to `main` is opened by the builder after the close push's CI run is green; its run is named in BUILD_STATE.
+- Nothing from 6B has run on your Mac. The Swift (LocAI Voice, Senses, Browser, Evals) compiles first on the CI Mac.
 
 ## Carried
 
-- From v6.8.8.5: [CLOSEOUT](docs/build-contract/v6.8.8.5/CLOSEOUT.md), "Carried". The plan places them by session.
-- From session 2B: `memory/handoverNote.ts` `IN_PROGRESS_CATEGORIES` treats every commitment as in progress (GATE_2B, item 5); `changePitch` assumes a lesson has `fields` (GATE_2B, item 1).
-- Not built: habits and failed practice steps in the heavy step (friction only); nothing fills the `reference` evidence source; Vision's table reading has no page that calls it (GATE_F, question 11); ParkRDU past its first page is learned from Checkpoint 2.
-- Measured by Ty's run, not yet known: the request, act, identity and query winners (route-1); why Apple answers who it is with Apple's identity (route-1's identity part).
-- Not verified on Linux: the Swift (`BrowserModule.swift`, `BrowserCryptoKey.swift`) compiles first on the CI Mac, real WebKit and the kept per-site store, Apple's typed terms and step reads on a real page, the popover on Ty's screen.
+Written out in [CLOSEOUT](docs/build-contract/v6.8.8.6/CLOSEOUT.md), "Carried to v6.8.8.7". In short: the check-up's w03 and t02; habits and failed practice steps in the heavier overnight step; the `reference` evidence source; Vision's table reading has no caller; a general question still needs the word "shelf"; `IN_PROGRESS_CATEGORIES` and `changePitch`; two session 3 proposals; turn-1's split sentence; the restricted-conversation yes/no word rule; `learner.ts`'s "remember" rule until a keep wording is live; the page-side echo rules stay by your ruling.
 
 ## Continue here
 
-- Gates C and Z of SESSION_6.md are the next fresh session from the same kickoff. Read `docs/HOUSE_RULES.md`, this file, then `docs/LocAI_CODEMAP.md`. Never read `src/utils/hub.ts` or `HubWorkspace.tsx` whole.
+- Read `docs/HOUSE_RULES.md`, this file, then `docs/LocAI_CODEMAP.md`. Never read `src/utils/hub.ts` or `HubWorkspace.tsx` whole.
 - Before each push (rule 20): `npx tsc -b`, `node scripts/preflight.mjs`, and the tests you wrote or edited. Before the push meant to run CI: commit first, then `node scripts/preflight.mjs --runs-ci`. Never the quick lane in the container; the CI Mac is the lane.
 - Ty pulls the branch in GitHub Desktop; never ask him to check out a commit. Probe commands use `$(git rev-parse HEAD)`, never a typed SHA.
 - Sonnet and Opus split (rule 18): Sonnet runs tests, writes test files and paperwork, reads CI; the builder writes code.
-- Older build folders: https://github.com/tylerboor-gif/LocAI-Studio/tree/archive/build-contracts-to-v6.8.8.5/docs/build-contract
+- Older build folders: https://github.com/tylerboor-gif/LocAI-Studio/tree/archive/build-contracts-to-v6.8.8.6/docs/build-contract

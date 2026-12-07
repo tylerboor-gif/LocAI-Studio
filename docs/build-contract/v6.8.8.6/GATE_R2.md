@@ -1,6 +1,6 @@
 # v6.8.8.6 session 5B: Gate R, repairs
 
-Base: `ee3c34dc`. Branch `claude/exciting-lovelace-bouhrn`. Kickoff [SESSION_5B](SESSION_5B.md). Code is `7d3b9907`; tests are `754a208c`; this report is in this commit. Built and checked on Linux; nothing here is owner-Mac acceptance. (The session-1 [GATE_R](GATE_R.md) is a different gate.)
+Base: `ee3c34dc`. Branch `claude/exciting-lovelace-bouhrn`. Kickoff [SESSION_5B](SESSION_5B.md). Code is `7d3b9907`; tests are `754a208c`; this report is in this commit. Built and checked on Linux; nothing here is owner-Mac acceptance. (The session-1 [GATE_R](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.6/docs/build-contract/v6.8.8.6/GATE_R.md) is a different gate.)
 
 "route-1" is the probe Ty runs on his Mac that asks Apple's on-device model the same questions many times and counts right answers. "LocAI Voice" is the Mac app that listens and plays her voice.
 

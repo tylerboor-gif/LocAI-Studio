@@ -1,6 +1,6 @@
 # v6.8.8.6 session 6B: Gate E (session 6B): the errand's two faults
 
-Base: `1159df74`. Branch `gate-e-tests`. Kickoff [SESSION_6B](SESSION_6B.md). Code is `bca6b470` and `27fbecde`; tests are `1524eef1`; this report is in this commit. Built and checked on Linux; nothing here is owner-Mac acceptance. (The session-4 [GATE_E](GATE_E.md) is a different gate.)
+Base: `1159df74`. Branch `gate-e-tests`. Kickoff [SESSION_6B](SESSION_6B.md). Code is `bca6b470` and `27fbecde`; tests are `1524eef1`; this report is in this commit. Built and checked on Linux; nothing here is owner-Mac acceptance. (The session-4 [GATE_E](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.6/docs/build-contract/v6.8.8.6/GATE_E.md) is a different gate.)
 
 "LocAI Browser" is the Mac app that drives her own browser. "The practice site" is the made-up booking site the launcher serves. "The Linux twin" stands in for LocAI Browser's WebKit in tests. "The pill" is the Start an errand button beside the composer and on Today.
 

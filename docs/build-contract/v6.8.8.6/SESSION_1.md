@@ -5,7 +5,7 @@ Saved as written. The build's plan is [PLAN.md](PLAN.md) (locked by Ty, 2026-12-
 ---
 
 Start LocAI v6.8.8.6 "Errand" from `main` (`fbb8d939`, v6.8.8.5). Work on the branch this session gives you.
-Read `docs/HOUSE_RULES.md`, `docs/DESIGN_RULES.md`, `docs/reference/tia-design/README.md` and `docs/build-contract/v6.8.8.5/CLOSEOUT.md` ("Carried"). Create `docs/build-contract/v6.8.8.6/`, save this message there as `SESSION_1.md`, write RESUME.md and BUILD_STATE.md for the new build, and push (`[skip ci]`).
+Read `docs/HOUSE_RULES.md`, `docs/DESIGN_RULES.md`, `docs/reference/tia-design/README.md` and `https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.6/docs/build-contract/v6.8.8.5/CLOSEOUT.md` ("Carried"). Create `docs/build-contract/v6.8.8.6/`, save this message there as `SESSION_1.md`, write RESUME.md and BUILD_STATE.md for the new build, and push (`[skip ci]`).
 The build's aim (Ty): TIA and her functions optimized and poised to complete a real parking booking. This session is what he sees first: a CI lane he can trust, her settings rail in his order, and her showing what she is doing. *Additional user clarification*: The requested 'working' visual state refers to when she is searching info for the new model intake when 'Ask TIA to gather the facts' (previously no visual indicator of her working).
 How you work, all session:
 

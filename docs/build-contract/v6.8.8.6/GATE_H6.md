@@ -1,6 +1,6 @@
 # v6.8.8.6 session 6: Gate H (session 6): real pages
 
-Base: `e31728bc`. Branch `claude/exciting-lovelace-bouhrn`. Kickoff [SESSION_6](SESSION_6.md). Built and checked on Linux; nothing here is owner-Mac acceptance. (The session-1 [GATE_H](GATE_H.md) is a different gate.)
+Base: `e31728bc`. Branch `claude/exciting-lovelace-bouhrn`. Kickoff [SESSION_6](SESSION_6.md). Built and checked on Linux; nothing here is owner-Mac acceptance. (The session-1 [GATE_H](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.6/docs/build-contract/v6.8.8.6/GATE_H.md) is a different gate.)
 
 "LocAI Browser" is the Mac app that drives her own browser. "The practice site" is the made-up booking site the launcher serves. "The Linux twin" stands in for LocAI Browser's WebKit in tests. A "playbook" is the list of steps she learned for one site.
 
