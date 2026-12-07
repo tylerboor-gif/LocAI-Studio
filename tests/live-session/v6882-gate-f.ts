@@ -31,7 +31,7 @@ setWebEmbedderForTests(null);
 
 /* ── F1.1: router v7, the decision's continues_topic ── */
 proves({ ...C, id: 'v6882.f1.continues_topic_is_asked_only_with_an_exchange', sourceRef: 'router.ts decisionRequest / turnFactsRequest, intents.ts CONTINUES_TOPIC_FIELD / continuesTopicOf / validateTypedRoute' }, () => {
-  assert.equal(ROUTER_VERSION, 9);   // v6.8.8.3 G4: continues_topic left the decision for the turn's facts call (version 8); 6B C1: needs_fresh_information's wording adds an explicit ask to search (9)
+  assert.equal(ROUTER_VERSION, 10);   // v6.8.8.3 G4: continues_topic left the decision for the turn's facts call (version 8); 6B C1: needs_fresh_information's wording adds an explicit ask to search (9); 6C K1: the trained wording again, as a new number (10)
   const alone = decisionRequest(), withExchange = decisionRequest(undefined, undefined, null, true);
   const names = (r: { schema: { fields: readonly unknown[] } }) => r.schema.fields.map(f => (f as { name: string }).name);
   assert.ok(!names(alone).includes(CONTINUES_TOPIC_FIELD.name), 'a decision on the message alone does not ask it');

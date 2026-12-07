@@ -375,7 +375,7 @@ proves({ ...C, id: 'v6886.s5a.f2_errandHooks_are_the_pages_own_functions', sourc
 
 /* ── F4: act for me in the turn facts, and the router (rewritten in 5B Gate R, R5: a1 and a2 retired; three arrangements, none live) ── */
 proves({ ...C, id: 'v6886.s5a.f4_the_turn_facts_carry_no_act_field_and_act_for_me_is_read_from_the_arrangement', sourceRef: 'router/intents.ts turnFactsSchema, ACT_ARRANGEMENTS, LIVE_ACT_ARRANGEMENT, ACT_FIELD_AS_MEASURED, actForMeOf' }, () => {
-  assert.equal(ACT_FIELD_NAME, 'act_for_me'); assert.deepEqual([...ACT_ARRANGEMENTS], ['request-choice', 'own-call', 'intent']); assert.equal(LIVE_ACT_ARRANGEMENT, 'own-call', '6B C4: own-call is live, as Ty\'s route-1 on e31728bc measured it');
+  assert.equal(ACT_FIELD_NAME, 'act_for_me'); assert.deepEqual([...ACT_ARRANGEMENTS], ['request-choice', 'own-call', 'intent']); assert.equal(LIVE_ACT_ARRANGEMENT, null, '6C K1: none is live (own-call was live in 6B C4)');
   assert.deepEqual(turnFactsSchema(false).fields.map(f => (f as { name: string }).name), ['request'], 'the turn facts have no act_for_me field');
   assert.deepEqual(turnFactsSchema(true).fields.map(f => (f as { name: string }).name), ['request', 'continues_topic']);
   assert.equal(ACT_FIELD_AS_MEASURED.name, 'act_for_me'); assert.match(ACT_FIELD_AS_MEASURED.description, /False when/, 'the measured field (for the raw answers only) says what is false');

@@ -90,12 +90,12 @@ function rig(o: RigOptions = {}) {
 /* ── item 2: the fresh-information field ── */
 proves({ ...FRESH, id: 'v688.p1b.the_fresh_field_is_the_description_measured_on_tys_mac', sourceRef: 'router/intents.ts ROUTER_SCHEMA needs_fresh_information, ROUTER_VERSION; afm3-lib.mjs CANDIDATE_DESCRIPTION' }, () => {
   const field = ROUTER_SCHEMA.fields.find(f => f.name === 'needs_fresh_information')!;
-  // 6B C1: the live wording is `asked` (the measured candidate, then one sentence for an explicit ask to search); `trained` stays the measured one, word for word
+  // 6C K1: the live wording is `trained` again, the measured candidate word for word (6B C1's `asked` added one sentence for an explicit ask to search and cost routing on Ty's Mac, 43 of 61 against 47)
   assert.equal(NEEDS_FRESH_WORDINGS.trained, CANDIDATE_DESCRIPTION, 'the candidate afm-3 measured, word for word');
-  assert.equal(LIVE_NEEDS_FRESH, 'asked'); assert.equal(field.description, NEEDS_FRESH_WORDINGS.asked, 'the router asks the live wording');
-  assert.equal(field.description, `${CANDIDATE_DESCRIPTION} Also true when Ty asks her to search, look up or check something online.`, 'the live wording is the measured text and the one explicit-ask sentence');
+  assert.equal(LIVE_NEEDS_FRESH, 'trained'); assert.equal(field.description, NEEDS_FRESH_WORDINGS.trained, 'the router asks the live wording');
+  assert.equal(field.description, CANDIDATE_DESCRIPTION, 'the live wording is the measured text alone'); assert.equal(NEEDS_FRESH_WORDINGS.asked, `${CANDIDATE_DESCRIPTION} Also true when Ty asks her to search, look up or check something online.`, '`asked` stays defined: the measured text and the one explicit-ask sentence');
   assert.equal(field.kind, 'boolean');
-  assert.equal(ROUTER_VERSION, 9, 'a changed description is a new router version (3 from Gate A2: her name in the text, the about_ty field; 4 from v6.8.8.1 C3: the desk field gained scan; 5 from v6.8.8.2: the request field; 6 from v6.8.8.2 E3: its save choice; 7 from Gate F: the follow-up decision continues_topic field; 8 from v6.8.8.3 G4: request and continues_topic left the decision for the turn\'s facts call; 9 from v6.8.8.6 6B C1: needs_fresh_information adds an explicit ask to search)');
+  assert.equal(ROUTER_VERSION, 10, 'a changed description is a new router version (3 from Gate A2: her name in the text, the about_ty field; 4 from v6.8.8.1 C3: the desk field gained scan; 5 from v6.8.8.2: the request field; 6 from v6.8.8.2 E3: its save choice; 7 from Gate F: the follow-up decision continues_topic field; 8 from v6.8.8.3 G4: request and continues_topic left the decision for the turn\'s facts call; 9 from v6.8.8.6 6B C1: needs_fresh_information adds an explicit ask to search; 10 from 6C K1: the trained wording again)');
   assert.equal(FRESH_QUESTIONS.length, 6); assert.equal(STALE_QUESTIONS.length, 6);
 });
 

@@ -78,7 +78,7 @@ proves({ ...C, id: 'v6882.f2.words_already_in_the_answered_turn_are_no_turn_of_t
 
 /* ── router v5: the `request` field ── */
 proves({ ...C, id: 'v6882.router5.the_decision_carries_request_after_about_ty', sourceRef: 'router/intents.ts ROUTER_SCHEMA / turnFactsSchema / validateTypedRoute' }, () => {
-  assert.equal(ROUTER_VERSION, 9);   // 6B C1: needs_fresh_information adds an explicit ask to search; v6.8.8.2 E3: the request field gained `save`; v6.8.8.3 G4: it moved to the turn's facts call
+  assert.equal(ROUTER_VERSION, 10);   // 6C K1: trained again, a new number; 6B C1: needs_fresh_information adds an explicit ask to search; v6.8.8.2 E3: the request field gained `save`; v6.8.8.3 G4: it moved to the turn's facts call
   const names = ROUTER_SCHEMA.fields.map(f => f.name);
   assert.ok(!names.includes('request'), 'G4: the routing decision no longer carries request');
   assert.deepEqual(turnFactsSchema(false).fields.map(f => (f as { name: string }).name), ['request'], 'the facts call asks it (5B R5: no act_for_me field; the act arrangement is off until route-1 picks one)');

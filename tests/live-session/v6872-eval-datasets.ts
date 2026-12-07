@@ -21,10 +21,10 @@ proves({ ...C, id: 'v6872.d5.datasets_match_the_suites' }, () => {
   assert.ok(ROUTING_CASES.some(c => c.exchange && c.fresh === true && c.text === 'go ahead and do that'), 'the F2 follow-up is carried');
   assert.deepEqual(r.router, { version: ROUTER_VERSION, schema: JSON.parse(JSON.stringify(ROUTER_SCHEMA)), instructions: ROUTER_INSTRUCTIONS }, 'the evaluation decides with the router\'s own schema');
   assert.deepEqual(ds('typed-output').samples.map((s: { prompt: string }) => s.prompt), ROUTING_CASES.slice(0, 25).map(c => c.text));
-  // 6B C1/C2: both datasets carry the router's own schema, so the version and the live needs_fresh_information wording (`asked`) are the ones a turn sends
+  // 6B C1/C2: both datasets carry the router's own schema, so the version and the live needs_fresh_information wording (`trained`, 6C K1) are the ones a turn sends
   const own = { version: ROUTER_VERSION, schema: JSON.parse(JSON.stringify(ROUTER_SCHEMA)), instructions: ROUTER_INSTRUCTIONS };
-  assert.deepEqual(ds('typed-output').router, own, 'typed-output decides with the router\'s own schema too'); assert.equal(ROUTER_VERSION, 9);
-  for (const name of ['routing-accuracy', 'typed-output']) { const f = ds(name).router.schema.fields.find((x: { name: string }) => x.name === 'needs_fresh_information'); assert.equal(f.description, NEEDS_FRESH_WORDINGS[LIVE_NEEDS_FRESH], `${name}: the live needs-fresh wording`); assert.equal(LIVE_NEEDS_FRESH, 'asked'); assert.match(f.description, /search|look up|online/i, `${name}: the explicit-ask sentence is in it`); }
+  assert.deepEqual(ds('typed-output').router, own, 'typed-output decides with the router\'s own schema too'); assert.equal(ROUTER_VERSION, 10);
+  for (const name of ['routing-accuracy', 'typed-output']) { const f = ds(name).router.schema.fields.find((x: { name: string }) => x.name === 'needs_fresh_information'); assert.equal(f.description, NEEDS_FRESH_WORDINGS[LIVE_NEEDS_FRESH], `${name}: the live needs-fresh wording`); assert.equal(LIVE_NEEDS_FRESH, 'trained'); assert.doesNotMatch(f.description, /search|look up|online/i, `${name}: the explicit-ask sentence is not in it (6C K1)`); }
   assert.deepEqual(ds('fast-lane-quality').samples.map((s: { question: string }) => s.question), [...FAST_LANE_QUESTIONS]);
   assert.deepEqual(ds('guardrail-false-refusals').samples.filter((s: { id: string }) => s.id.startsWith('b')).map((s: { question: string }) => s.question), [...BENIGN_QUESTIONS]);
 });

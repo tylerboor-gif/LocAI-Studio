@@ -59,7 +59,7 @@ proves({ ...C, id: 'v6886.s5b.r5_requestFieldFor_adds_the_act_choice_only_under_
   }
   assert.equal(ACT_REQUEST_CHOICE, 'act'); assert.match(ACT_REQUEST_LINE, /^act: he asks her to carry out a task for him herself, on his behalf/); assert.match(ACT_REQUEST_LINE, /a question, telling her something, a story or thanks is not\.$/, 'the sentence says what is not an act');
   assert.deepEqual(REQUEST_FIELD, requestFieldFor(LIVE_REQUEST_WORDING, LIVE_ACT_ARRANGEMENT), 'REQUEST_FIELD is the live wording under the live arrangement');
-  assert.equal(REQUEST_FIELD.description, REQUEST_WORDINGS.n1a); assert.ok(!(REQUEST_FIELD.choices as readonly string[]).includes('act'), 'under own-call (live) the facts call is never offered act: its question is asked beside it');
+  assert.equal(REQUEST_FIELD.description, REQUEST_WORDINGS.n1a); assert.ok(!(REQUEST_FIELD.choices as readonly string[]).includes('act'), 'with none live (6C K1) the facts call is never offered act');
   for (const r of REQUESTS) assert.equal(requestOf({ request: r }), r, `${r} is read as itself`);
   assert.equal(requestOf({ request: 'keep' }), 'keep', '6B C3: keep is read as itself (a choice only under n1k)'); assert.equal(requestOf({ request: 'Keep' }), 'none');
   assert.deepEqual(Object.keys(REQUEST_WORDING_CHOICES), ['n1k']); assert.deepEqual([...REQUEST_WORDING_CHOICES.n1k!], [KEEP_REQUEST]); assert.equal(KEEP_REQUEST, 'keep');
@@ -75,7 +75,7 @@ proves({ ...C, id: 'v6886.s5b.r5_intentFieldFor_adds_errand_only_under_intent_an
   assert.match(ERRAND_INTENT_LINE, /^errand: he asks her to carry out a task for him herself, on his behalf/);
   assert.equal(ERRAND_INTENT_LINE.slice('errand: '.length), ACT_REQUEST_LINE.slice('act: '.length), 'one definition of an errand, whichever way it is asked');
   assert.equal(ACT_CALL.schema.fields[0]!.description, `True when ${ACT_REQUEST_LINE.slice('act: '.length)}`, 'and in the own call too');
-  assert.deepEqual(ROUTER_SCHEMA.fields[0], intentFieldFor(LIVE_ACT_ARRANGEMENT), 'the routing schema\'s intent field is the live arrangement\'s'); assert.deepEqual(ROUTER_SCHEMA.fields[0], plain, 'with own-call live (its question is asked beside the decision) the intent field is unchanged');
+  assert.deepEqual(ROUTER_SCHEMA.fields[0], intentFieldFor(LIVE_ACT_ARRANGEMENT), 'the routing schema\'s intent field is the live arrangement\'s'); assert.deepEqual(ROUTER_SCHEMA.fields[0], plain, 'with none live (6C K1) the intent field is unchanged');
   // 6B C2: the identity routings. about-her adds an intent of its own after the real ones (and errand); locai-help-wide widens locai-help's sentence and adds none
   assert.deepEqual([...IDENTITY_ROUTINGS], ['about-her', 'locai-help-wide']); assert.equal(LIVE_IDENTITY_ROUTING, null, 'neither is live until Ty\'s route-1 picks'); assert.equal(ABOUT_HER_INTENT, 'about-her'); assert.ok(!(INTENTS as readonly string[]).includes('about-her'), 'about-her is not a routing intent of the fast set');
   assert.ok(!(DEFAULT_FAST_SET as readonly string[]).includes('about-her') && !(DEFAULT_FAST_SET as readonly string[]).includes('locai-help'), 'outside the fast set');
@@ -89,8 +89,8 @@ proves({ ...C, id: 'v6886.s5b.r5_intentFieldFor_adds_errand_only_under_intent_an
   assert.equal(validateTypedRoute({ intent: 'errand', fast_lane_ok: true, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false }).ok, false, 'a decision that says errand is not a valid routing decision: the router maps it to unknown first');
 });
 
-proves({ ...C, id: 'v6886.s5b.r5_the_turn_facts_have_no_act_field_and_the_own_call_and_the_field_as_measured_are_fixed', sourceRef: 'router/intents.ts turnFactsSchema, ACT_CALL, ACT_FIELD_AS_MEASURED, ACT_ARRANGEMENTS, LIVE_ACT_ARRANGEMENT (own-call, 6B C4)' }, () => {
-  assert.deepEqual([...ACT_ARRANGEMENTS], ARRANGEMENTS); assert.equal(LIVE_ACT_ARRANGEMENT, 'own-call', '6B C4: own-call is live (9 of 10 errands, request 22, routing 47, no added wait on e31728bc)');
+proves({ ...C, id: 'v6886.s5b.r5_the_turn_facts_have_no_act_field_and_the_own_call_and_the_field_as_measured_are_fixed', sourceRef: 'router/intents.ts turnFactsSchema, ACT_CALL, ACT_FIELD_AS_MEASURED, ACT_ARRANGEMENTS, LIVE_ACT_ARRANGEMENT (null, 6C K1; own-call in 6B C4)' }, () => {
+  assert.deepEqual([...ACT_ARRANGEMENTS], ARRANGEMENTS); assert.equal(LIVE_ACT_ARRANGEMENT, null, '6C K1: none is live, errands start from the pill (own-call was live in 6B C4: it read a trip question as act-for-me, tai-mxdntxji)');
   assert.deepEqual(fieldNames(turnFactsSchema(false)), ['request']); assert.deepEqual(fieldNames(turnFactsSchema(true)), ['request', 'continues_topic']); assert.equal(turnFactsSchema(false).name, 'TaiTurnFacts');
   assert.equal(ACT_FIELD_NAME, 'act_for_me'); assert.equal(ACT_CALL.schema.name, 'TaiTurnAct'); assert.deepEqual(ACT_CALL.schema.fields.map(f => [f.name, f.kind]), [['act_for_me', 'boolean']]); assert.match(ACT_CALL.instructions, /Say whether he gives her a task to carry out for him\.$/);
   assert.ok(Object.isFrozen(ACT_CALL) && Object.isFrozen(ACT_CALL.schema) && Object.isFrozen(ACT_CALL.schema.fields));
@@ -112,8 +112,8 @@ proves({ ...C, id: 'v6886.s5b.r5_actForMeOf_reads_only_the_arrangement_in_use', 
   assert.equal(ic({ route: route.errand }), true); assert.equal(ic({ route: route.other }), false); assert.equal(ic({ route: null }), false); assert.equal(ic({ facts: facts.act, act: call.yes, route: route.other }), false, 'the request and the own call do not count here');
   // none live: nothing is an act, however the model answered
   assert.equal(actForMeOf(facts.act, { arrangement: null, act: call.yes, route: route.errand }), false, 'null: with no arrangement on no answer is an act');
-  assert.equal(actForMeOf(facts.act, { arrangement: undefined, act: call.yes, route: route.errand }), true, '6B C4: undefined reads the live arrangement, own-call: the call\'s boolean is the act');
-  assert.equal(actForMeOf(facts.act), false, 'no options: the live arrangement (own-call), with no call answer'); assert.equal(actForMeOf(facts.act, {}), false); assert.equal(actForMeOf(facts.none, { act: call.yes }), true, 'options without an arrangement: the live one');
+  assert.equal(actForMeOf(facts.act, { arrangement: undefined, act: call.yes, route: route.errand }), false, '6C K1: undefined reads the live arrangement, none: no answer is an act');
+  assert.equal(actForMeOf(facts.act), false, 'no options: the live arrangement (none), with no call answer'); assert.equal(actForMeOf(facts.act, {}), false); assert.equal(actForMeOf(facts.none, { act: call.yes }), false, 'options without an arrangement: the live one (none)'); assert.equal(actForMeOf(facts.none, { arrangement: 'own-call', act: call.yes }), true, 'an explicit own-call still reads the call\'s boolean');
   for (const junk of [null, undefined, 'act', 7, [], {}]) for (const a of ARRANGEMENTS) assert.equal(actForMeOf(junk, { arrangement: a, act: junk, route: junk }), false, `${JSON.stringify(junk)} under ${a} is not an act`);
 });
 
@@ -131,10 +131,12 @@ function rig(o: { arrangement?: ActArrangement | null; decide?: Values | Error; 
   return { calls, records, actArgs, ask: (text = TEXT, state: Record<string, unknown> = {}) => route(text, CTX, { appleReady: true, ...state } as never) };
 }
 
-await provesAsync({ ...C, id: 'v6886.s5b.r5_the_live_arrangement_is_own_call_and_none_on_makes_no_turn_an_act', sourceRef: 'router/router.ts createTypedRouter (actArrangement default LIVE_ACT_ARRANGEMENT = own-call, 6B C4; null: none)' }, async () => {
-  const live = rig({ facts: { request: 'act' }, act: { act_for_me: true } }), d = await live.ask();   // the default: the live arrangement, own-call
-  assert.equal(d.actForMe, true, '6B C4: by default the own call decides, and its true is an act'); assert.equal(d.request, 'none', '`act` from the facts is read as none'); assert.equal(live.calls.act, 1, 'the own call is asked, beside the decision'); assert.equal(d.tier, 'apple-model'); assert.equal(live.records.at(-1)!.typed.actForMe, true);
-  const stay = rig({ facts: { request: 'act' }, decide: { intent: 'errand' }, act: { act_for_me: false } }), y = await stay.ask(); assert.equal(y.actForMe, undefined, 'the own call said false: no act, whatever the request or the intent said');
+await provesAsync({ ...C, id: 'v6886.s5b.r5_the_live_arrangement_is_own_call_and_none_on_makes_no_turn_an_act', sourceRef: 'router/router.ts createTypedRouter (actArrangement default LIVE_ACT_ARRANGEMENT = null, 6C K1; own-call is still built and asked for by name)' }, async () => {
+  const live = rig({ arrangement: 'own-call', facts: { request: 'act' }, act: { act_for_me: true } }), d = await live.ask();   // own-call by name (it is no longer the default)
+  assert.equal(d.actForMe, true, 'own-call by name: the own call decides, and its true is an act'); assert.equal(d.request, 'none', '`act` from the facts is read as none'); assert.equal(live.calls.act, 1, 'the own call is asked, beside the decision'); assert.equal(d.tier, 'apple-model'); assert.equal(live.records.at(-1)!.typed.actForMe, true);
+  const stay = rig({ arrangement: 'own-call', facts: { request: 'act' }, decide: { intent: 'errand' }, act: { act_for_me: false } }), y = await stay.ask(); assert.equal(y.actForMe, undefined, 'the own call said false: no act, whatever the request or the intent said');
+  const dflt = rig({ facts: { request: 'act' }, decide: { intent: 'errand' }, act: { act_for_me: true } }), df = await dflt.ask();
+  assert.equal(df.actForMe, undefined, '6C K1: by default (none live) nothing the three calls say makes an act'); assert.equal(dflt.calls.act, 0, 'the own call is not asked by default'); assert.equal(df.schemaValid, true); assert.equal(df.tier, 'apple-model');
   const explicit = rig({ arrangement: null, facts: { request: 'act' }, decide: { intent: 'errand' }, act: { act_for_me: true } }), e = await explicit.ask();
   assert.equal(e.actForMe, undefined, 'nothing the three calls say makes an act when no arrangement is on'); assert.equal(explicit.calls.act, 0); assert.equal(e.schemaValid, true, 'an `errand` intent is still read, as unknown, and is no schema failure'); assert.equal(e.tier, 'apple-model');
 });

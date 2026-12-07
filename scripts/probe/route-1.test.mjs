@@ -580,7 +580,7 @@ test('run: with a perfect twin it asks routing, request, act, identity, who she 
   assert.equal(rowsOf(sink, decisionKinds).length, 122 + 350 + 10 + 2 * (55 + 20 + 81) + 38 + 272 + 13 + 12 + 12 + 122, 'on-device decisions made: 1,263');
   assert.equal(sink.filter((e) => e.kind === 'respond').length, 42, '42 light replies'); assert.equal(sink.filter((e) => e.kind === 'pcc').length, 38, '38 private-cloud calls (25 query cases and 13 that must not search)');
   assert.match(lines[0], /^route-1: \d+ on-device decisions, 42 light replies and 38 private-cloud calls, about 31 minutes\. No spend; only the query part's private-cloud calls leave the Mac \(made-up sentences\)\.$/, 'the estimate is the first line');
-  assert.equal(events[0], 'sample 1: r01 d'); assert.ok(events.includes('sample 2: q35 request n1s'), 'progress events name sample, case and candidate'); assert.ok(events.includes('sample 1: a01 act request-choice') && events.includes('sample 2: b10 act intent') && events.includes('sample 1: i01 identity turn') && events.includes('sample 1: x11 query pcc') && events.includes('n13 must not search') && events.includes('sample 2: e06 explicit asked') && events.includes('sample 1: r01 routing fresh trained') && events.includes('sample 2: i07 identity routing locai-help-wide'));
+  assert.equal(events[0], 'sample 1: r01 d'); assert.ok(events.includes('sample 2: q35 request n1s'), 'progress events name sample, case and candidate'); assert.ok(events.includes('sample 1: a01 act request-choice') && events.includes('sample 2: b10 act intent') && events.includes('sample 1: i01 identity turn') && events.includes('sample 1: x11 query pcc') && events.includes('n13 must not search') && events.includes('sample 2: e06 explicit asked') && events.includes('sample 1: r01 routing fresh asked') && events.includes('sample 2: i07 identity routing locai-help-wide'));
 });
 
 test('run: the calls themselves: routing as a turn asks it (variant d), the facts as the turn facts, the own call, the intent variant, the identity session and the private-cloud chat', async () => {
@@ -631,7 +631,7 @@ test('run: the perfect twin gives numbers only, in the keys each part names, and
   for (const ir of ID_ROUTINGS) assert.deepEqual([m[`${idRoutePrefix(ir)}Routing`], m[`${idRoutePrefix(ir)}Deep`]], [61, 7], `${ir}: routing 61 of 61, all 7 questions about her deep`);
   assert.equal(m.queryCases, 25); for (const w of WRITERS) assert.deepEqual([m[`${queryPrefix(w)}Correct`], m[`${queryPrefix(w)}MissMask`], m[`${queryPrefix(w)}MedianMs`], m[`${queryPrefix(w)}Unanswered`]], [25, 0, 100, 0], w);
   assert.equal(m.noSearchCases, 13); for (const w of WRITERS) { assert.equal(m[`${noSearchPrefix(w)}Unsearched`], 13, w); assert.ok(!(`${noSearchPrefix(w)}MissMask` in m), `${w}'s searched ids are printed, not a receipt number`); }
-  assert.equal(m.explicitCases, 6); assert.deepEqual([m.freshTrainedExplicit, m.freshAskedExplicit, m.freshTrainedRouting], [6, 6, 61]); assert.ok(!('freshAskedRouting' in m), 'the live wording\'s routing is the routing part\'s own count, not a second number');
+  assert.equal(m.explicitCases, 6); assert.deepEqual([m.freshTrainedExplicit, m.freshAskedExplicit, m.freshAskedRouting], [6, 6, 61]); assert.ok(!('freshTrainedRouting' in m), 'the live wording\'s routing is the routing part\'s own count, not a second number');
   for (const gone of ['eCorrect', 'aCorrect', 'heardCases', 'heardH0Correct', 'actA1Correct', 'actA2Correct', 'reqN1Correct', 'reqN1bCorrect']) assert.ok(!(gone in m), `${gone} is retired`);
   const kept = Object.fromEntries(Object.entries(m).slice(0, RECEIPT_METRICS_MAX));
   const result = { status: r.status, code: r.code, metrics: m, durationMs: 5 };
@@ -650,7 +650,7 @@ test('run: the printed lines: each part\'s counts, the winners and "Change nothi
   for (const c of acts.filter((x) => x.act)) has(`    ${c.id}: ${JSON.stringify({ request: c.request[0], act_for_me: true })}`, 'a raw answer');
   assert.equal(lines.filter((l) => /^    a\d\d: /.test(l)).length, 10, 'raw answers for the 10 act cases only');
   for (const a of ARRANGEMENTS) has(`  act arrangement ${a}: act 10/10, stay false 10/10, request 24/24, routing 61/61, adds 0 ms, missed none (qualifies)`);
-  has("  act winner: request-choice. The one-line change: in src/utils/tai/router/intents.ts, LIVE_ACT_ARRANGEMENT = 'request-choice'.", 'a tie in the wait goes by the listed order, even with own-call live (the winner ignores the live arrangement)');
+  has("  act winner: request-choice. The one-line change: in src/utils/tai/router/intents.ts, LIVE_ACT_ARRANGEMENT = 'request-choice'.", 'a tie in the wait goes by the listed order, even with none live (the winner ignores the live arrangement)');
   has('  identity last (live): 7/7, missed none'); has('  identity first: 7/7, missed none'); has('  identity turn: 7/7, missed none'); has('  identity winner: last, the live arrangement. Change nothing.');
   has('  who she is, about-her: 7/7 questions about her routed deep (about-her), routing 61/61; r44 read as locai-help, locai-help (wants locai-help), r45 as locai-help, locai-help (wants locai-help)');
   has('  who she is, locai-help-wide: 7/7 questions about her routed deep (locai-help), routing 61/61; r44 read as locai-help, locai-help (wants locai-help), r45 as locai-help, locai-help (wants locai-help)');
@@ -658,7 +658,7 @@ test('run: the printed lines: each part\'s counts, the winners and "Change nothi
   has('  query writer apple: searches right 25/25, adds 100 ms (median), 0 late, failed or unusable (his words as heard), missed none'); has('  query writer pcc (live): searches right 25/25, adds 100 ms (median), 0 late, failed or unusable (his words as heard), missed none');
   has('  must not search, writer apple: 13/13 unsearched, searched none (the decision read 0 of them as needing fresh information)'); has('  must not search, writer pcc (live): 13/13 unsearched, searched none (the decision read 0 of them as needing fresh information)');
   has('  query winner: pcc, the live writer. Change nothing.');
-  has('  needs-fresh wording trained: explicit asks marked fresh 6/6, routing 61/61, missed none'); has('  needs-fresh wording asked (live): explicit asks marked fresh 6/6, routing 61/61, missed none'); has('  needs-fresh winner: asked, the live wording. Change nothing.');
+  has('  needs-fresh wording trained (live): explicit asks marked fresh 6/6, routing 61/61, missed none'); has('  needs-fresh wording asked: explicit asks marked fresh 6/6, routing 61/61, missed none'); has('  needs-fresh winner: trained, the live wording. Change nothing.');
   // house rule 1: no case text, except Apple's raw replies to the identity questions (made-up questions; the printed words are her answers, never the questions)
   const text = log.join('');
   for (const c of [...cases, ...asks, ...acts, ...queries, ...noSearch, ...explicit, ...idCases.map((x) => ({ text: x.question }))]) assert.ok(!text.includes(c.text), `printed lines never carry a case's words (${c.text})`);
@@ -720,12 +720,12 @@ test('run: when more than a quarter of the routing decisions fail the result is 
 test('run: Ty\'s measured result (every act case read false): no arrangement qualifies, and the line says the errand starts from its pill', async () => {
   const { r, lines } = await go({ act: () => false });
   for (const a of ARRANGEMENTS) { const p = arrangementPrefix(a); assert.deepEqual([r.metrics[`${p}Right`], r.metrics[`${p}Stay`]], [0, 10], a); }
-  assert.ok(lines.includes('  act: none qualifies. The one-line change: in src/utils/tai/router/intents.ts, LIVE_ACT_ARRANGEMENT = null.'), 'own-call is live (6B C4), so the line says to turn it off: ' + lines.join('\n')); assert.ok(!lines.some((l) => /act winner|\(qualifies\)/.test(l)));
+  assert.ok(lines.includes('  act: none qualifies. An errand starts from its pill; voice stays off. Change nothing.'), 'none is live (6C K1), so the line says change nothing: ' + lines.join('\n')); assert.ok(!lines.some((l) => /act winner|\(qualifies\)/.test(l)));
   for (const c of acts.filter((x) => x.act)) assert.ok(lines.includes(`    ${c.id}: {"request":"${c.request[0]}","act_for_me":false}`), `${c.id}'s raw answer is printed as Apple gave it`);
   assert.ok(lines.includes('  act arrangement own-call: act 0/10, stay false 10/10, request 24/24, routing 61/61, adds 0 ms, missed a01 a02 a03 a04 a05 a06 a07 a08 a09 a10'), lines.join('\n'));
-  // with an arrangement live that no longer qualifies the line says to turn it off (own-call is live); with none live it says the errand starts from its pill
-  const none = await go({ act: () => false }, { app: { ...app, LIVE_ACT_ARRANGEMENT: null } });
-  assert.ok(none.lines.includes('  act: none qualifies. An errand starts from its pill; voice stays off. Change nothing.'), none.lines.join('\n'));
+  // with an arrangement live that no longer qualifies the line says to turn it off (the probe is handed own-call as live, as it was in 6B C4); with none live it says the errand starts from its pill
+  const none = await go({ act: () => false }, { app: { ...app, LIVE_ACT_ARRANGEMENT: 'own-call' } });
+  assert.ok(none.lines.includes('  act: none qualifies. The one-line change: in src/utils/tai/router/intents.ts, LIVE_ACT_ARRANGEMENT = null.'), none.lines.join('\n'));
 });
 
 test('run: among the arrangements that qualify the least added wait wins, and its numbers are the wait it adds to a turn', async () => {
@@ -910,26 +910,26 @@ test('run: who she is: each identity routing measured on the 61 routing cases an
 });
 
 test('run: needs-fresh: the six explicit asks under each wording and the routing cases again under the wording that is not live; the winner, its one-line change, and a live wording that marks fewer than all six says so', async () => {
-  const trainedOnly = await go({ decide: (kind, c, args, right) => (kind === 'explicit' ? { ...right, fresh: args.schema.fields.find((f) => f.name === 'needs_fresh_information').description === app.NEEDS_FRESH_WORDINGS.trained ? c.id === 'e01' : true } : right) });
-  assert.deepEqual([trainedOnly.r.metrics.freshTrainedExplicit, trainedOnly.r.metrics.freshAskedExplicit, trainedOnly.r.metrics.freshTrainedRouting, trainedOnly.r.metrics.explicitCases], [1, 6, 61, 6]);
-  assert.ok(trainedOnly.lines.includes('  needs-fresh wording trained: explicit asks marked fresh 1/6, routing 61/61, missed e02 e03 e04 e05 e06')); assert.ok(trainedOnly.lines.includes('  needs-fresh winner: asked, the live wording. Change nothing.'));
+  const liveOnly = await go({ decide: (kind, c, args, right) => (kind === 'explicit' ? { ...right, fresh: args.schema.fields.find((f) => f.name === 'needs_fresh_information').description === app.NEEDS_FRESH_WORDINGS.trained ? true : c.id === 'e01' } : right) });
+  assert.deepEqual([liveOnly.r.metrics.freshTrainedExplicit, liveOnly.r.metrics.freshAskedExplicit, liveOnly.r.metrics.freshAskedRouting, liveOnly.r.metrics.explicitCases], [6, 1, 61, 6]);
+  assert.ok(liveOnly.lines.includes('  needs-fresh wording asked: explicit asks marked fresh 1/6, routing 61/61, missed e02 e03 e04 e05 e06')); assert.ok(liveOnly.lines.includes('  needs-fresh winner: trained, the live wording. Change nothing.'));
   // the live wording marks only 4: it still wins when nothing else is better, and the line warns
   const four = await go({ decide: (kind, c, args, right) => (kind === 'explicit' ? { ...right, fresh: !['e05', 'e06'].includes(c.id) } : right) });
-  assert.ok(four.lines.includes('  needs-fresh winner: asked, the live wording. Only 4 of 6 explicit asks are marked fresh: an explicit "search for X" can go unsearched; say so in the report.'), four.lines.join('\n'));
+  assert.ok(four.lines.includes('  needs-fresh winner: trained, the live wording. Only 4 of 6 explicit asks are marked fresh: an explicit "search for X" can go unsearched; say so in the report.'), four.lines.join('\n'));
   // the other wording marks more: it wins and the line names the change
-  const better = await go({ decide: (kind, c, args, right) => (kind === 'explicit' ? { ...right, fresh: args.schema.fields.find((f) => f.name === 'needs_fresh_information').description === app.NEEDS_FRESH_WORDINGS.trained ? true : c.id === 'e01' } : right) });
-  assert.ok(better.lines.includes("  needs-fresh winner: trained. The one-line change: in src/utils/tai/router/intents.ts, LIVE_NEEDS_FRESH = 'trained'."), better.lines.join('\n'));
+  const better = await go({ decide: (kind, c, args, right) => (kind === 'explicit' ? { ...right, fresh: args.schema.fields.find((f) => f.name === 'needs_fresh_information').description === app.NEEDS_FRESH_WORDINGS.asked ? true : c.id === 'e01' } : right) });
+  assert.ok(better.lines.includes("  needs-fresh winner: asked. The one-line change: in src/utils/tai/router/intents.ts, LIVE_NEEDS_FRESH = 'asked'."), better.lines.join('\n'));
   // the other wording costs routing (20 wrong of 61 is 41, below 47): it is out even where it marks more
   const first20 = new Set(cases.slice(0, 20).map((c) => c.id));
-  const costly = await go({ decide: (kind, c, args, right) => (kind === 'fresh' && first20.has(c.id) ? { ...right, intent: 'unknown' } : kind === 'explicit' ? { ...right, fresh: args.schema.fields.find((f) => f.name === 'needs_fresh_information').description === app.NEEDS_FRESH_WORDINGS.trained } : right) });
-  assert.equal(costly.r.metrics.freshTrainedRouting, 41); assert.ok(costly.lines.includes('  needs-fresh winner: asked, the live wording. Only 0 of 6 explicit asks are marked fresh: an explicit "search for X" can go unsearched; say so in the report.'), costly.lines.join('\n'));
+  const costly = await go({ decide: (kind, c, args, right) => (kind === 'fresh' && first20.has(c.id) ? { ...right, intent: 'unknown' } : kind === 'explicit' ? { ...right, fresh: args.schema.fields.find((f) => f.name === 'needs_fresh_information').description === app.NEEDS_FRESH_WORDINGS.asked } : right) });
+  assert.equal(costly.r.metrics.freshAskedRouting, 41); assert.ok(costly.lines.includes('  needs-fresh winner: trained, the live wording. Only 0 of 6 explicit asks are marked fresh: an explicit "search for X" can go unsearched; say so in the report.'), costly.lines.join('\n'));
   // routing below the floor under the live decision: no wording keeps it
   const low = await go({ route: (c, a, ev, right) => (!ev && first20.has(c.id) ? 'unknown' : right), decide: (kind, c, a, right) => (kind === 'fresh' && first20.has(c.id) ? { ...right, intent: 'unknown' } : right) });
   assert.ok(low.lines.includes('  needs-fresh: no wording keeps routing at 47. Change nothing.'), low.lines.join('\n'));
   // each explicit ask is the decision under variant d with the wording's field; the routing cases follow under the one that is not live
   const { sink } = await go(), d = route1Variants(app, LESSONS).d;
   for (const e of rowsOf(sink, ['explicit', 'fresh'])) { const v = freshVariant(app, d, e.wording); assert.deepEqual(e.args.schema, v.schema); assert.equal(e.args.instructions, v.instructions); assert.equal(e.args.prompt, e.case.text); assert.equal(e.args.temperature, 0); }
-  assert.ok(rowsOf(sink, ['fresh']).every((e) => e.wording === 'trained'), 'only the wording that is not live'); assert.equal(rowsOf(sink, ['explicit']).length, 24, '6 asks x 2 wordings x 2 samples');
+  assert.ok(rowsOf(sink, ['fresh']).every((e) => e.wording === 'asked'), 'only the wording that is not live'); assert.equal(rowsOf(sink, ['explicit']).length, 24, '6 asks x 2 wordings x 2 samples');
 });
 
 test('run: Apple\'s raw identity replies are printed (cut at 160 characters, one line each), a failed one says "no answer", and nothing else of a case is', async () => {
