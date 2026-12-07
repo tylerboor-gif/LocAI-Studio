@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os';
 import { createRoot } from 'react-dom/client';
 import { act } from 'react';
 import { TaiToday } from '../../src/components/TaiToday';
-import { TaiTermsCards, TermsCard, cardWords, useBookings, CARD_RECENT_MS } from '../../src/components/TaiTermsCard';
+import { TaiTermsCards, TermsCard, cardWords, useBookings, termsShown, LINGER_NO_REPLY_MS } from '../../src/components/TaiTermsCard';
 import { setStandingTransportForTests, type Booking, type Errand, type StandingState } from '../../src/utils/tai/standing/client';
 import { createJobQueue } from '../../src/utils/tai/jobs/queue';
 import { setAnalystBackingForTests, loadAnalyst } from '../../src/utils/tai/analyst/store';
@@ -71,7 +71,7 @@ await loadAnalyst();
 const f = (value: string, from: 'ty' | 'calendar', confirmed: boolean, day?: string) => ({ value, ...(day ? { day } : {}), from, confirmed, at: NOW });
 const errand = (o: Partial<Errand> = {}): Errand => ({ id: ERRAND_ID, goal: 'Park for the Chicago trip', kind: 'trip', place: 'Chicago', state: 'ready',
   fields: { destination: f('Chicago', 'ty', true), leaves: f('2026-12-11', 'calendar', true, '2026-12-11'), returns: f('2026-12-13', 'calendar', true, '2026-12-13') },
-  missing: [], evidence: [], tried: [], revisions: [], createdAt: NOW, updatedAt: NOW, rev: 0, sessionId: 's1', booking: { wanted: true, vehicle: 'DEMO-123' }, ...o });
+  missing: [], evidence: [], tried: [], revisions: [], createdAt: NOW, updatedAt: NOW, rev: 0, sessionId: 's1', booking: { wanted: true, site: 'practice', vehicle: 'DEMO-123' }, ...o });
 const seed = (list: Errand[], bs: Booking[]) => { tick = NOW; store = createErrandStore({ dir: mkdtempSync(join(tmpdir(), 'locai-terms-errands-')), now: () => tick }); for (const e of list) { tick += 1000; store.save({ errand: e }); } tick += 1000; bookings = bs; posts.length = 0; yesStatus = 200; };
 
 const mountToday = async () => {
@@ -190,9 +190,10 @@ try {
     try {
       const c = card(m.host); assert.equal(c.getAttribute('data-tai-terms-moment'), 'pay');
       assert.equal(text(q(c, '[data-tai-terms-headline]')), 'Ready for you to pay $40.50.'); assert.equal(text(q(c, '[data-tai-terms-pill]')), 'Yours to do');
-      assert.deepEqual(buttons(c), ['Show me the page', 'Stop here']); assert.equal(q(c, '[data-tai-terms-yes]'), null, 'a payment step has no yes: that button is his to press');
+      assert.deepEqual(buttons(c), ['Show me the page', 'I\'ve paid', 'Stop here']); assert.equal(q(c, '[data-tai-terms-yes]'), null, 'a payment step has no yes: that button is his to press');
       assert.match(text(c), /she has filled nothing in and will not press it/);
       await click(q(c, '[data-tai-terms-show]')); assert.deepEqual(posts, [{ path: 'booking/show', body: { id: 'booking-demo01' } }], 'it shows him the page; it presses nothing');
+      await click(q(c, '[data-tai-terms-paid]')); assert.deepEqual(posts.at(-1), { path: 'booking/paid', body: { id: 'booking-demo01' } }, 'once he has paid himself, she reads the confirmation from the page (H6)');
     } finally { await m.unmount(); }
   });
 
@@ -206,20 +207,28 @@ try {
     } finally { await m.unmount(); }
   });
 
-  await provesAsync({ ...C, id: 'v6886.s5b.g_the_conversations_cards_show_only_what_waits_and_one_just_reserved', sourceRef: 'TaiTermsCard.tsx TaiTermsCards, useBookings, CARD_RECENT_MS' }, async () => {
-    const mk = (id: string, state: Booking['state'], updatedAt = NOW - MIN) => book({ id, state, updatedAt, errandId: `errand-${id}`, ...(state === 'changed' ? { was: { ...TERMS }, changed: ['total' as const], terms: { ...TERMS, total: '$43.00' } } : {}), ...(state === 'reserved' ? { confirmation: 'PR-1' } : {}) });
-    bookings = [mk('b-asking', 'asking'), mk('b-changed', 'changed'), mk('b-unsure', 'uncertain'), mk('b-pay', 'payment'), mk('b-new', 'reserved', NOW - 5 * MIN), mk('b-old', 'reserved', NOW - CARD_RECENT_MS - 1), mk('b-edge', 'reserved', NOW - CARD_RECENT_MS + 1),
-      mk('b-stopped', 'stopped'), mk('b-failed', 'failed'), mk('b-not', 'not-reserved')];
-    posts.length = 0;
-    // v6.8.8.6 session 5B CI fix: the host reads the bookings once and passes them down; the card list makes no launcher call of its own.
+  await provesAsync({ ...C, id: 'v6886.s5b.g_the_conversations_cards_show_what_waits_and_one_that_just_ended_until_her_reply_ends', sourceRef: 'TaiTermsCard.tsx termsShown, useTermsShown, TaiTermsCards, LINGER_NO_REPLY_MS' }, async () => {
+    // v6.8.8.6 session 6 (H9): the host chooses what shows (termsShown / useTermsShown); TaiTermsCards just renders what it is given.
+    const mk = (id: string, state: Booking['state'], extra: Partial<Booking> = {}) => book({ id, state, updatedAt: NOW - MIN, errandId: `errand-${id}`, ...(state === 'changed' ? { was: { ...TERMS }, changed: ['total' as const], terms: { ...TERMS, total: '$43.00' } } : {}), ...(state === 'reserved' ? { confirmation: 'PR-1', confirmedBy: 'page' as const } : {}), ...(state === 'step' ? { control: { role: 'button', name: 'Continue' }, fills: [{ label: 'Licence plate', key: 'plate', value: 'DEMO-123' }], purpose: 'continue' } : {}), ...(state === 'needs' ? { needs: ['inTime' as const] } : {}), ...extra });
+    const all = [mk('b-asking', 'asking'), mk('b-changed', 'changed'), mk('b-step', 'step'), mk('b-needs', 'needs'), mk('b-signin', 'sign-in', { origin: 'https://parkrdu.com' }), mk('b-pay', 'payment'), mk('b-unsure', 'uncertain'),
+      mk('b-reserved', 'reserved'), mk('b-stopped', 'stopped'), mk('b-failed', 'failed', { code: 'label-not-found' }), mk('b-not', 'not-reserved')];
+    const none = new Map<string, { sawReply: boolean; since: number }>();
+    assert.deepEqual(termsShown(all, none, NOW).map(b => b.id), ['b-asking', 'b-changed', 'b-step', 'b-needs', 'b-signin', 'b-pay', 'b-unsure'], 'what waits on him or on the page; an ended booking is not shown by itself (no age rule any more)');
+    assert.deepEqual(termsShown(all, new Map([['b-reserved', { sawReply: true, since: NOW - 60 * MIN }]]), NOW).map(b => b.id).slice(-1), ['b-reserved'], 'one that ended while shown stays while her reply about it is on');
+    assert.ok(!termsShown(all, new Map([['b-stopped', { sawReply: false, since: NOW - LINGER_NO_REPLY_MS - 1 }]]), NOW).some(b => b.id === 'b-stopped'), 'one that ended with no reply gives up after a short wait');
+    assert.ok(termsShown(all, new Map([['b-stopped', { sawReply: false, since: NOW - LINGER_NO_REPLY_MS + 1 }]]), NOW).some(b => b.id === 'b-stopped'), 'and not before it');
+    assert.deepEqual(termsShown(undefined as never, none, NOW), []); assert.deepEqual(termsShown([mk('b-old', 'reserved')], none, NOW), [], 'a booking that had already ended when the page loaded never opens it (no 10-minute memory)');
     const calls: string[] = []; setStandingTransportForTests((async (u: string, i?: RequestInit) => { calls.push(String(u)); return stub(u, i); }) as typeof fetch);
-    const m = await mountNode(<TaiTermsCards bookings={bookings} />);
+    posts.length = 0;
+    const m = await mountNode(<TaiTermsCards bookings={termsShown(all, none, NOW)} />);
     try {
       const shown = qa(m.host, '[data-tai-terms-card]').map(c => `${c.getAttribute('data-tai-terms-card')}:${c.getAttribute('data-tai-terms-moment')}`);
-      assert.deepEqual(shown, ['b-asking:ask', 'b-changed:changed', 'b-unsure:unsure', 'b-pay:pay', 'b-new:done', 'b-edge:done'], 'waiting on him or the page, and a reserved one under ten minutes old; not the older reserved, stopped, failed or not-reserved');
-      await settle(60); assert.deepEqual(calls, [], 'TaiTermsCards makes no launcher call of its own: it shows what the host passed');
+      assert.deepEqual(shown, ['b-asking:ask', 'b-changed:changed', 'b-step:step', 'b-needs:needs', 'b-signin:sign-in', 'b-pay:pay', 'b-unsure:unsure'], 'it shows exactly what it is given, each in its moment');
+      await settle(60); assert.equal(calls.filter(c => !c.includes('/prefs')).length, 0, 'TaiTermsCards makes no launcher call of its own (the sign-in card reads the keep-signed-in setting, nothing else)');
     } finally { await m.unmount(); setStandingTransportForTests(stub); }
-    const m2 = await mountNode(<TaiTermsCards bookings={[mk('b-stopped', 'stopped'), mk('b-old', 'reserved', NOW - 11 * MIN)]} />); try { assert.equal(q(m2.host, '[data-tai-terms-cards]'), null, 'nothing to show: nothing rendered, not an empty box'); } finally { await m2.unmount(); }
+    const m1 = await mountNode(<TaiTermsCards bookings={[mk('b-stopped', 'stopped'), mk('b-reserved', 'reserved')]} />);
+    try { assert.deepEqual(qa(m1.host, '[data-tai-terms-card]').map(c => c.getAttribute('data-tai-terms-moment')), ['stopped', 'done'], 'a booking it is given is shown, whatever its age: the host decided'); } finally { await m1.unmount(); }
+    const m2 = await mountNode(<TaiTermsCards bookings={[]} />); try { assert.equal(q(m2.host, '[data-tai-terms-cards]'), null, 'nothing to show: nothing rendered, not an empty box'); } finally { await m2.unmount(); }
     const m3 = await mountNode(<TaiTermsCards bookings={undefined as never} />); try { assert.equal(q(m3.host, '[data-tai-terms-cards]'), null, 'no list passed: no cards, no error'); } finally { await m3.unmount(); }
     // A card's press asks the host to read again (onChanged), and does it once.
     let changed = 0; bookings = [mk('b-asking', 'asking')];
@@ -248,8 +257,9 @@ try {
     const days = errand().fields;
     const cases: Array<[string, Errand, Booking[], boolean]> = [
       ['ready, wants it, days, plate, no booking', errand(), [], true],
-      ['no plate yet', errand({ booking: { wanted: true } }), [], false],
-      ['no wish', errand({ booking: { wanted: false, vehicle: 'DEMO-123' } }), [], false],
+      ['no plate yet: she asks for it on the page, so the button shows (v6.8.8.6 session 6)', errand({ booking: { wanted: true, site: 'practice' } }), [], true],
+      ['no site chosen yet: she asks which site first', errand({ booking: { wanted: true, vehicle: 'DEMO-123' } }), [], false],
+      ['no wish', errand({ booking: { wanted: false, site: 'practice', vehicle: 'DEMO-123' } }), [], false],
       ['no booking field at all', errand({ booking: undefined }), [], false],
       ['not ready (asking)', errand({ state: 'asking' }), [], false],
       ['no days', errand({ fields: { destination: days.destination! } }), [], false],
@@ -270,7 +280,7 @@ try {
     try {
       const b = q(m.host, '[data-tai-errand-book]')!; assert.equal(text(b), 'Go on to the practice site');
       await click(b);
-      assert.deepEqual(posts, [{ path: 'booking/start', body: { errandId: ERRAND_ID, in: '2026-12-11', out: '2026-12-13', plate: 'DEMO-123' } }], 'it starts the booking with the errand\'s own confirmed days and plate (one call), and presses nothing');
+      assert.deepEqual(posts, [{ path: 'booking/start', body: { errandId: ERRAND_ID, site: 'practice', in: '2026-12-11', out: '2026-12-13', goal: 'Park for the Chicago trip', plate: 'DEMO-123' } }], 'it starts the booking with the errand\'s own site, confirmed days, goal and plate (one call), and presses nothing');
       assert.ok(!posts.some(p => p.path === 'booking/yes'), 'the button is never a yes');
       assert.equal(q(m.host, '[data-tai-errand-book]'), null, 'once the booking exists the button is gone');
       assert.equal(card(m.host).getAttribute('data-tai-terms-moment'), 'ask', 'and its terms card is on the errand\'s row');
@@ -293,14 +303,21 @@ try {
         assert.deepEqual(qa(r, '[data-tai-errand-review], [data-tai-errand-cancel]').map(x => text(x)), ['Review', 'Cancel it'], `${name}: Review and Cancel it stay`);
       } finally { await m.unmount(); }
     }
-    for (const [name, b] of [['stopped', book({ state: 'stopped' })], ['not-reserved', book({ state: 'not-reserved' })], ['failed', book({ state: 'failed', code: 'label-not-found' })]] as const) {
+    // v6.8.8.6 session 6: a stop is a card too (moment `stopped`: her words, why, and for a failed one the page and "look again"); nothing is rendered as a plain line any more
+    const STOPS: Array<[string, Booking, string, string, string[], number]> = [
+      ['stopped', book({ state: 'stopped' }), 'She stopped here.', 'Nothing more was pressed.', [], 1],
+      ['not-reserved', book({ state: 'not-reserved' }), 'The page holds no booking for this.', 'Nothing more was pressed.', [], 3],
+      ['failed', book({ state: 'failed', code: 'label-not-found' }), 'She stopped on this page.', 'Why: label-not-found. Nothing more was pressed.', ['Show me the page', 'Look again and go on'], 1]];
+    for (const [name, b, headline, sub, btns, at] of STOPS) {
       seed([errand()], [b]);
       const m = await mountToday();
       try {
-        const r = q(m.host, `[data-tai-errand="${ERRAND_ID}"]`)!;
-        assert.equal(q(r, '[data-tai-terms-card]'), null, `${name}: no card`); const line = text(q(r, `[data-tai-booking-state="${name}"]`));
-        assert.ok(line.length > 10 && (name !== 'failed' || line.includes('label-not-found')), `${name}: her words from the record are shown: "${line}"`);
-        assert.deepEqual(stepsOf(r).length, 5, `${name}: the booking's five steps`);
+        const r = q(m.host, `[data-tai-errand="${ERRAND_ID}"]`)!, c = q(r, '[data-tai-terms-card]');
+        assert.ok(c, `${name}: a card`); assert.equal(c!.getAttribute('data-tai-terms-moment'), 'stopped', `${name}: the stopped moment`);
+        assert.equal(text(q(c!, '[data-tai-terms-headline]')), headline, `${name}: her words`); assert.ok(text(c!).includes(sub), `${name}: why, in her words: ${text(c!)}`);
+        assert.deepEqual(buttons(c!).filter(x => !['Review', 'Cancel it'].includes(x)), btns, `${name}: its buttons`); assert.equal(q(c!, '[data-tai-terms]'), null, `${name}: no terms rows, nothing to approve`); assert.equal(q(c!, '[data-tai-terms-yes]'), null, `${name}: never a yes`);
+        assert.equal(q(r, '[data-tai-booking-state]'), null, `${name}: a card, so no plain line`);
+        assert.deepEqual(stepsOf(r), STEPS(at), `${name}: the steps stop where she did (a not-reserved one was pressed once, so it is at Reserve)`);
       } finally { await m.unmount(); }
     }
     // a wish with no booking yet: the booking's steps from the start; no wish: the errand's own three

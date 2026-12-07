@@ -10,6 +10,9 @@
 //   reserve   POST: records the booking, then shows `reserved` with its confirmation (the only POST the site accepts)
 //   reserved  the confirmation, read from the page
 //   bookings  every booking this site holds: the later read that confirms or denies a press that got no answer
+// v6.8.8.6 session 6 (H3): the site's own layout reader (readTerms, readConfirmation) is gone. Its pages are read by the
+// one reader she uses on any site (terms-reader.mjs), and its steps are a playbook in the same form a real site's are
+// learned in (PRACTICE_PLAYBOOK, site-step.mjs), so practice measures what she does on a real page.
 // Scenarios (one per moment of the exact-terms card, besides "she asks" and "reserved"):
 //   book          the page answers at once
 //   book-changed  the total on the terms page goes up after its first showing (a term changed since his yes)
@@ -18,8 +21,8 @@
 export const BOOKING_SCENARIOS = Object.freeze(['book', 'book-changed', 'book-slow', 'book-pay']);
 export const BOOKING_LOTS = Object.freeze([{ name: 'Central', kind: 'covered', dailyMinor: 1800 }, { name: 'Economy', kind: 'open', dailyMinor: 1200 }, { name: 'Garage', kind: 'covered', dailyMinor: 2600 }]);
 export const BOOKING_FEES_MINOR = 450, BOOKING_CHANGED_FEES_MINOR = 700, BOOKING_IN_TIME = '6:00 am', BOOKING_OUT_TIME = '9:30 pm';
-/** The labels of the terms page's lines, as the page writes them, in order. */
-export const TERM_LABELS = Object.freeze({ lot: 'Lot', in: 'In', out: 'Out', vehicle: 'Vehicle', price: 'Price', fees: 'Fees', total: 'Total', cancelling: 'Cancelling' });
+import { TERM_LABELS } from './terms-reader.mjs';
+export { TERM_LABELS };
 export const BOOKING_NOTE = 'Practice only. A made-up parking site on this Mac; nothing is booked or charged anywhere.';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = (minor) => `$${(minor / 100).toFixed(2)}`;
@@ -41,33 +44,23 @@ export function bookingTerms({ lot, in: inDay, out: outDay, plate }, scenario = 
   return { lot: `${l.name} · ${l.kind}`, in: `${dayLabel(inDay)} · ${BOOKING_IN_TIME}`, out: `${dayLabel(outDay)} · ${BOOKING_OUT_TIME}`, vehicle: String(plate ?? ''),
     price: money(price), fees: money(fees), total: money(price + fees), cancelling: `Free until ${dayLabel(dayBefore(inDay))} · ${BOOKING_IN_TIME}` };
 }
-/** The terms read from a page's text: each "Label: value" line the terms page writes. Missing labels are absent. Pure. */
-export function readTerms(text) {
-  const out = {};
-  for (const line of String(text ?? '').split('\n').map((l) => l.trim())) {
-    for (const [key, label] of Object.entries(TERM_LABELS)) {
-      if (out[key] === undefined && line.startsWith(`${label}: `)) out[key] = line.slice(label.length + 2).trim();
-    }
-  }
-  return out;
-}
-/** The confirmation on the reserved page ("Confirmation PRACTICE-4471"), or null. Pure. */
-export const readConfirmation = (text) => /Confirmation\s+(PRACTICE-\d{4})/.exec(String(text ?? ''))?.[1] ?? null;
 /** The booking lines of the bookings page, read back. Pure. */
 export function readBookings(text) {
   return String(text ?? '').split('\n').map((l) => l.trim()).map((l) => /^Booking (PRACTICE-\d{4}): (.+?) \| (.+?) \| (.+?) \| (.+)$/.exec(l)).filter(Boolean)
     .map((m) => ({ confirmation: m[1], lot: m[2], in: m[3], out: m[4], vehicle: m[5] }));
 }
 
-/** The steps from the park page to the terms page: role, the label on this site, the action and the value it takes. */
-export const BOOKING_STEPS = Object.freeze([
-  Object.freeze({ intent: 'enter the drop-off date', role: 'textbox', label: 'Drop-off date', action: 'type', value: 'in' }),
-  Object.freeze({ intent: 'enter the pick-up date', role: 'textbox', label: 'Pick-up date', action: 'type', value: 'out' }),
-  Object.freeze({ intent: 'search for lots', role: 'button', label: 'Find parking', action: 'press' }),
-  Object.freeze({ intent: 'choose the lot', role: 'button', label: 'Choose this lot', forValue: 'lot', action: 'press' }),
-  Object.freeze({ intent: 'enter the plate', role: 'textbox', label: 'Licence plate', action: 'type', value: 'plate' }),
-  Object.freeze({ intent: 'go to the terms', role: 'button', label: 'Continue', action: 'press' }),
-]);
+/** The practice site's playbook, in the form a real site's is learned in (site-step.mjs): page, role, label, the value's
+ *  name and why. The terms page's Reserve is a commit step: she asks first. The plate is his: she shows it first (H4). */
+export const PRACTICE_PLAYBOOK = Object.freeze({ origin: 'practice', steps: Object.freeze([
+  Object.freeze({ page: '/practice/park', action: 'fill', role: 'textbox', label: 'Drop-off date', key: 'in-date', purpose: 'details', tier: 'interact' }),
+  Object.freeze({ page: '/practice/park', action: 'fill', role: 'textbox', label: 'Pick-up date', key: 'out-date', purpose: 'details', tier: 'interact' }),
+  Object.freeze({ page: '/practice/park', action: 'press', role: 'button', label: 'Find parking', purpose: 'search', tier: 'interact' }),
+  Object.freeze({ page: '/practice/lots', action: 'press', role: 'button', label: 'Choose this lot', key: 'lot', purpose: 'choose-lot', tier: 'interact' }),
+  Object.freeze({ page: '/practice/vehicle', action: 'fill', role: 'textbox', label: 'Licence plate', key: 'plate', purpose: 'details', tier: 'interact' }),
+  Object.freeze({ page: '/practice/vehicle', action: 'press', role: 'button', label: 'Continue', purpose: 'continue', tier: 'interact' }),
+  Object.freeze({ page: '/practice/terms', action: 'press', role: 'button', label: 'Reserve', purpose: 'reserve', tier: 'commit' }),
+]) });
 
 /** A server's own state: the bookings it holds and how often each terms page was shown. */
 export function createBookingSiteState({ slowMs = 15_000 } = {}) {
@@ -82,7 +75,7 @@ export function bookingPage(page, q, state) {
   const hidden = (o) => Object.entries(o).map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join('');
   const shell = (title, body) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)} · Practice Parking</title></head><body data-practice-page="${esc(page)}"><main><p role="note">${esc(BOOKING_NOTE)}</p><h1>${esc(title)}</h1>${body}</main></body></html>`;
   const form = (next, inner, label) => `<form method="get" action="/practice/${esc(next)}">${hidden(carry)}${inner}<button type="submit">${esc(label)}</button></form>`;
-  if (page === 'park') return shell('Airport parking', form('lots', `<label for="b-in">Drop-off date</label> <input id="b-in" type="text" name="in" value="" autocomplete="off"> <label for="b-out">Pick-up date</label> <input id="b-out" type="text" name="out" value="" autocomplete="off">`, 'Find parking'));
+  if (page === 'park') return shell('Airport parking', form('lots', `<label for="b-in">Drop-off date</label> <input id="b-in" type="text" name="in" value="" placeholder="YYYY-MM-DD" autocomplete="off"> <label for="b-out">Pick-up date</label> <input id="b-out" type="text" name="out" value="" placeholder="YYYY-MM-DD" autocomplete="off">`, 'Find parking'));
   if (page === 'lots') {
     const rows = BOOKING_LOTS.map((l) => `<li><strong>${esc(l.name)}</strong> · ${esc(l.kind)} · ${money(l.dailyMinor)} a day<form method="get" action="/practice/vehicle">${hidden({ ...carry, lot: l.name })}<button type="submit" aria-label="${esc(`Choose this lot: ${l.name}`)}">Choose this lot</button></form></li>`).join('');
     return shell('Lots for your dates', `<p>${esc(dayLabel(q.in))} to ${esc(dayLabel(q.out))}</p><ul>${rows}</ul>`);

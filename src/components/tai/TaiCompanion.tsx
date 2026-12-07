@@ -346,7 +346,9 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
      waits, Mini's own stack opens and shows it beside her, where he is talking; on the stage it stays under the composer. */
   // The host says whether one waits (conversation.approvalWaiting): TIA's components import no approval store (plan.35.18).
   const approvalWaiting = canWhisper && !selected && !!conversation?.approvals && conversation.approvalWaiting === true;   // on the Companion page the stage shows it
-  const stackOpen = whisperOpen || previewOpen || approvalWaiting;
+  // v6.8.8.6 session 6 (H9): the exact-terms card, in Mini, where he is talking (as the review card); the stage's is a popover.
+  const termsWaiting = canWhisper && !selected && !!conversation?.termsCard;
+  const stackOpen = whisperOpen || previewOpen || approvalWaiting || termsWaiting;
   useEffect(() => {
     if (!canWhisper) return;
     const open = () => openWhisper();
@@ -869,6 +871,7 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
                 if (e.key === 'Escape' && !e.currentTarget.querySelector('#tl-commands')) { e.preventDefault(); e.stopPropagation(); closeWhisper(); }
               }}>
               {approvalWaiting && <div className="tai-mini-approvals" data-tai-mini-approvals>{conversation.approvals}</div>}
+              {termsWaiting && <div className="tai-mini-approvals" data-tai-mini-terms>{conversation.termsCard}</div>}
               {previewOpen && preview && <MiniPreview lines={preview} onOpen={() => { setMiniConversationOpen(true); openWhisper(); }} />}
               {whisperOpen && convoOpen && <MiniConversation session={conversation.session} action={working ? `Simulation · ${hands!.state}` : doing ?? null} liveView={liveView} />}
               {whisperOpen && (conversation.renderComposer ? conversation.renderComposer('mini', { autoFocus: true }) : conversation.composer)}

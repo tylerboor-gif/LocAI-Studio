@@ -17,7 +17,7 @@ async function call<T>(path: string, body?: unknown, signal?: AbortSignal): Prom
 }
 
 export type SpeakUp = 'off' | 'important' | 'chatty';
-export interface StandingPrefs { seeApps: boolean; speakUp: SpeakUp; quietHours?: { start: string; end: string } | null; idleWork?: boolean }
+export interface StandingPrefs { seeApps: boolean; speakUp: SpeakUp; quietHours?: { start: string; end: string } | null; idleWork?: boolean; /** v6.8.8.6 session 6 (H5): sites (https origins) her browser keeps him signed in to; off unless he turns one on. */ keepSignedIn?: string[] }
 export const standingPrefsGet = () => call<StandingPrefs>('prefs');
 export const standingPrefsSave = (patch: Partial<StandingPrefs>) => call<StandingPrefs>('prefs', patch);
 
@@ -131,7 +131,8 @@ export interface Errand {
   createdAt: number; updatedAt: number; rev: number; sessionId: string;
   /** v6.8.8.6 session 5B (G1): he asked her to book something for the trip (read by Apple from his request), and the plate
    *  he gave for it. A ready errand with `wanted` goes on to the practice site. */
-  booking?: { wanted: boolean; vehicle?: string };
+  /** v6.8.8.6 session 6: `site` where to book, `lot` the lot he confirmed (H8), `inTime`/`outTime` HH:MM he gave. */
+  booking?: { wanted: boolean; vehicle?: string; site?: BookingSite; lot?: string; inTime?: string; outTime?: string };
 }
 /** A page that shows errands (Today) hears when one is saved or closed here. */
 const errandListeners = new Set<() => void>();
@@ -146,12 +147,24 @@ export const errandClose = (id: string, outcome: 'cancelled' | 'done' | 'not-owe
 /* v6.8.8.6 session 5B (G1–G4): an errand's booking on the practice site this Mac serves (scripts/tai-standing/booking.mjs).
    One booking id per errand; his yes names the digest of the exact terms, the one control and the page he was shown; a
    press with no answer in time is uncertain until a later read of the page confirms or denies it; never a second press. */
-export type BookingState = 'asking' | 'changed' | 'payment' | 'uncertain' | 'reserved' | 'not-reserved' | 'stopped' | 'failed';
+/** v6.8.8.6 session 6: `step` an ask-first step (a commit press that is not payment, or his values to type); `needs` a value
+ *  he has not given; `sign-in` the site wants him signed in (he does it himself, in her window). */
+export type BookingState = 'asking' | 'step' | 'needs' | 'sign-in' | 'changed' | 'payment' | 'uncertain' | 'reserved' | 'not-reserved' | 'stopped' | 'failed';
+export type BookingSite = 'practice' | 'parkrdu';
+/** A value he gives for a `needs` stop (the launcher checks each by its kind). */
+export type BookingNeed = 'inTime' | 'outTime' | 'lot' | 'plate' | 'name' | 'email' | 'phone';
+/** A value she will type on his yes, shown on the step card first (H4). */
+export interface BookingFill { label: string; key: string; value: string; select?: boolean }
 export type TermKey = 'lot' | 'in' | 'out' | 'vehicle' | 'price' | 'fees' | 'total' | 'cancelling';
 export const TERM_KEYS: readonly TermKey[] = Object.freeze(['lot', 'in', 'out', 'vehicle', 'price', 'fees', 'total', 'cancelling']);
 export interface Booking {
   id: string; errandId: string; scenario: string; state: BookingState;
-  terms: Record<TermKey, string>; digest: string; control: { role: string; name: string }; page: string;
+  /** Session 6: the site, its name, its origin; the step's why and the values she will type; what she still needs. */
+  site?: BookingSite; siteName?: string; origin?: string; purpose?: string; fills?: BookingFill[]; needs?: BookingNeed[]; lotPicked?: string;
+  values?: { in?: string; out?: string; inTime?: string; outTime?: string; lot?: string };
+  presses?: Array<{ at: number; control: { role: string; name: string }; page: string; final?: boolean }>; finalPressAt?: number; paidAt?: number;
+  email?: { from: string; subject: string; date: string; matchedAt: number };
+  terms: Record<TermKey, string>; digest: string; control: { role: string; name: string; context?: string } | null; page: string;
   /** `changed`: the terms he said yes to, and which ones differ now. */ was?: Record<TermKey, string>; changed?: TermKey[];
   pressedAt?: number; approvedDigest?: string; confirmation?: string; confirmedBy?: 'page' | 'later-read'; checkedAt?: number;
   code?: string; attempts: number; createdAt: number; updatedAt: number; askedAt?: number;
@@ -159,7 +172,12 @@ export interface Booking {
 type BookingAnswer = { ok: boolean; booking: Booking };
 export const bookingsList = () => call<{ bookings: Booking[] }>('bookings');
 export const bookingGet = (id: string) => call<{ booking: Booking | null }>(`booking?id=${encodeURIComponent(id)}`);
-export const bookingStart = (a: { errandId: string; in: string; out: string; plate: string; lot?: string; scenario?: string }) => changed(call<BookingAnswer>('booking/start', a));
+export const bookingStart = (a: { errandId: string; in: string; out: string; site?: BookingSite; plate?: string; lot?: string; inTime?: string; outTime?: string; goal?: string; scenario?: string }) => changed(call<BookingAnswer>('booking/start', a));
+/** Session 6: values he gave for a `needs` stop; he signed in himself (go on); he paid himself; the confirmation email matched. */
+export const bookingProvide = (id: string, values: Partial<Record<BookingNeed, string>>) => changed(call<BookingAnswer>('booking/provide', { id, values }));
+export const bookingGoOn = (id: string) => changed(call<BookingAnswer>('booking/go-on', { id }));
+export const bookingPaid = (id: string) => changed(call<BookingAnswer>('booking/paid', { id }));
+export const bookingEmail = (id: string, email: { from: string; subject: string; date: string }) => changed(call<BookingAnswer>('booking/email', { id, email }));
 /** His yes, bound to the digest of the terms he was shown (or read aloud). A yes for other terms is refused (409). */
 export const bookingYes = (id: string, digest: string) => changed(call<BookingAnswer>('booking/yes', { id, digest }));
 export const bookingCheck = (id: string) => changed(call<BookingAnswer>('booking/check', { id }));

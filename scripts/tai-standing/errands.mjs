@@ -12,6 +12,9 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+/** A time of day kept with an errand: the whole value is HH:MM on a real clock (00:00 to 23:59), never a cut-off string. */
+const clockOf = (v) => (typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : null);
+
 export const ERRANDS_SCHEMA = 'locai-tai-errands/1';
 export const ERRANDS_MAX = 50;
 export const CLOSED_KEEP_MS = 14 * 24 * 3600_000;
@@ -66,7 +69,10 @@ export function sanitizeErrand(raw) {
     evidence: list(raw.evidence, 20, sanitizeEvidence), tried: list(raw.tried, 30, sanitizeTried), revisions: list(raw.revisions, 30, sanitizeRevision),
     createdAt: num(raw.createdAt) ?? 0, updatedAt: num(raw.updatedAt) ?? 0, rev: Math.max(0, Math.floor(num(raw.rev) ?? 0)), sessionId: str(raw.sessionId, 80),
     // v6.8.8.6 session 5B (G1): he asked her to book something for the trip, and the plate he gave (letters, digits, spaces and dashes).
-    ...(raw.booking && typeof raw.booking === 'object' ? { booking: { wanted: raw.booking.wanted === true, ...(PLATE.test(str(raw.booking.vehicle, 16)) ? { vehicle: str(raw.booking.vehicle, 16) } : {}) } } : {}),
+    // v6.8.8.6 session 6: where to book (a site she knows), the lot and the times he confirmed (H8), kept with the errand.
+    ...(raw.booking && typeof raw.booking === 'object' ? { booking: { wanted: raw.booking.wanted === true, ...(PLATE.test(str(raw.booking.vehicle, 16)) ? { vehicle: str(raw.booking.vehicle, 16) } : {}),
+      ...(['practice', 'parkrdu'].includes(raw.booking.site) ? { site: raw.booking.site } : {}), ...(/^[\p{L}\p{N}][\p{L}\p{N} '&-]{0,39}$/u.test(str(raw.booking.lot, 40)) ? { lot: str(raw.booking.lot, 40) } : {}),
+      ...(clockOf(raw.booking.inTime) ? { inTime: clockOf(raw.booking.inTime) } : {}), ...(clockOf(raw.booking.outTime) ? { outTime: clockOf(raw.booking.outTime) } : {}) } } : {}),
   };
 }
 const PLATE = /^[A-Z0-9][A-Z0-9 -]{0,15}$/;

@@ -14,8 +14,10 @@
 //             (BrowserModule.swift act): after a press the runner reads the page until it has changed or the wait ends
 //   changed   what the press changed: the address, the page in place, or nothing (the caller decides what that means)
 //
-// The only press of a commit step is `pressApproved`: the exact-terms card's one control, once, after Ty's yes, on an
-// origin the caller allows (the practice site this Mac serves). Everything else is refused here.
+// The only press of a commit step is `pressApproved`: the step card's one control, once, after Ty's yes, on an origin the
+// caller allows for that one press (v6.8.8.6 session 6 H1: tai-standing/booking.mjs allows the booking's own site only
+// while his yes to that control on that page is being carried out). Everything else is refused here, and LocAI Browser
+// refuses it again inside the page (H2: act.js runs commit-rules.mjs `nativeRefusal` with the tier the host sends).
 import { classifyStep } from './commit-rules.mjs';
 
 export const NAV_WAIT_MS = 5000, NAV_POLL_MS = 100;
@@ -54,7 +56,8 @@ export function createStepRunner({ call, startUrl, taskId, telegraphMs = 0, now 
     if (ob.ok && !onSite(ob)) return { ok: false, code: 'site-changed' };
     return ob;
   }
-  const actRaw = (ob, control, kind, value) => call('act', { observationId: ob.result.observationId, ref: control.ref, kind, ...(value !== undefined ? { value } : {}), telegraphMs, expectedOrigin: origin, taskId });
+  // H2 (v6.8.8.6 session 6): the host's tier goes with every act, and LocAI Browser checks it again inside the page.
+  const actRaw = (ob, control, kind, value, tier = 'interact') => call('act', { observationId: ob.result.observationId, ref: control.ref, kind, ...(value !== undefined ? { value } : {}), telegraphMs, expectedOrigin: origin, taskId, tier });
   /** One interact step, after the host's checks. A commit-tier step is refused (`commit-tier`), never pressed. */
   async function act(ob, control, kind, value, tier = 'interact') {
     if (!onSite(ob)) return { ok: false, code: 'site-changed' };
@@ -70,7 +73,7 @@ export function createStepRunner({ call, startUrl, taskId, telegraphMs = 0, now 
     if (!onSite(ob)) return { ok: false, code: 'site-changed' };
     if (!allowPress(origin)) return { ok: false, code: 'commit-refused' };
     if (!fresh(ob)) return { ok: false, code: 'stale-observation' };
-    const a = await actRaw(ob, control, 'press');
+    const a = await actRaw(ob, control, 'press', undefined, 'commit');
     if (!a.ok) return a;
     let after = await call('observe'); s.reads++;
     for (let waited = 0; after.ok && after.result.url === ob.result.url && waited < waitMs; waited += NAV_POLL_MS) { await wait(NAV_POLL_MS); s.navWaits++; after = await call('observe'); s.reads++; }

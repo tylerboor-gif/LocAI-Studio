@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { KIT_ROOT, loadProbeList, probeListProblems } from './kit.mjs';
 import { run, site0Summary, SITE0_URL, SITE0_MAX_LABELS } from './probes/site0.mjs';
+import { PARKRDU_URL } from '../tai-native/site-step.mjs';
 import { startPracticeServer } from '../tai-native/practice-site.mjs';
 
 const el = (o = {}) => ({ ref: 'e1', role: 'button', name: 'Search', tag: 'button', enabled: true, excluded: false, submit: false, form: null, ...o });
@@ -61,7 +62,7 @@ test('site-0 is registered: its own stage lists the kit self-check and the probe
   const d = list.probes.site0;
   assert.deepEqual([d.kind, d.module, d.platform, d.detail], ['module', 'scripts/probe/probes/site0.mjs', 'darwin', true]);
   assert.ok(d.timeoutSec > 0 && d.timeoutSec <= 3600);
-  assert.equal(SITE0_URL, 'https://www.parkrdu.com/');
+  assert.equal(SITE0_URL, 'https://parkrdu.com/RaleighDurhamBooking/', 'the booking page, not a guess at the home page'); assert.equal(SITE0_URL, PARKRDU_URL);
 });
 
 test('run: not-run off a Mac without the twin; a real (non-twin) address must be https', async () => {

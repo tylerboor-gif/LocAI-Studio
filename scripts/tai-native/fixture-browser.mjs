@@ -14,6 +14,8 @@ import { checkBrowserUrl, originOf, BROWSER_LIMITS } from './browser-policy.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PAGE = Object.fromEntries(['setup', 'observe', 'extract', 'highlight', 'results', 'act'].map(n => [n, readFileSync(join(here, 'Browser', 'page', `${n}.js`), 'utf8')]));
+// v6.8.8.6 session 6 (H2): act.js runs after the one commit rule set, as BrowserModule.swift composes it.
+PAGE.act = `${`\n${readFileSync(join(here, 'commit-rules.mjs'), 'utf8')}`.replace(/\nexport /g, '\n')}\n${PAGE.act}`;
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 // A 1×1 JPEG and a 1×1 PNG: the twin has no renderer, so frames are fixed and say so.
 const TINY_JPEG = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k=', 'base64');
@@ -236,9 +238,9 @@ export function createBrowserTwin({ socketPath = '', allowLoopback = false, emit
           const target = kind === 'press' ? page.window.__locai?.observations?.[oid]?.refs?.[ref] : null;
           const nav = target ? navigationTarget(target, page) : null, post = target && !nav ? postTarget(target, page) : null;
           let r;
-          try { r = await run('act', { observationId: oid, ref, kind, value: String(a.value ?? '') }); }
+          try { r = await run('act', { observationId: oid, ref, kind, value: String(a.value ?? ''), tier: a.tier === 'commit' ? 'commit' : 'interact' }); }
           catch (e) { return call.fail('script-failed', String(e?.message ?? e), 'error'); }
-          if (r.error) return call.fail(r.error, r.error === 'site-ignored-input' ? 'The site ignored the input.' : `That step could not be done (${r.error}).`, 'refused');
+          if (r.error) return call.fail(r.error, r.error === 'site-ignored-input' ? 'The site ignored the input.' : r.error === 'commit-tier' ? 'That step needs you. The page makes it a commit step, so LocAI Browser did not do it.' : r.error === 'payment-is-his' ? 'That step takes payment. It is yours, so LocAI Browser did not do it.' : `That step could not be done (${r.error}).`, 'refused');
           if (nav) { const l = await load(nav); if (l.ok) history.push(page.url); else return call.fail(l.code, l.message, 'error'); }
           if (post) sendInBackground(post);
           return call.finish({ ...r, ...facts(), telegraphMs: telegraph, twin: true });

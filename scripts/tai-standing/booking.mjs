@@ -1,176 +1,388 @@
-// ── scripts/tai-standing/booking.mjs (v6.8.8.6 session 5B, G1–G4) — an errand's booking on the practice site ──
+// ── scripts/tai-standing/booking.mjs (v6.8.8.6 session 5B G1–G4; session 6 H1, H3–H8) — an errand's booking on a site ──
 //
-// The launcher's side of Checkpoint 1. An errand that is ready (5A) goes on to the practice site this Mac serves
-// (tai-native/practice-site.mjs, practice-booking.mjs) with the one step runner (tai-native/step-runner.mjs):
-//   start  the runner fills the steps up to the terms page and stops at its one commit control: the exact terms are read
-//          from the page and bound into a digest with that control and that page. State `asking` (or `payment` when the
-//          control takes a card: always Ty's to press; she fills nothing in).
-//   yes    his yes names the digest he was shown. The page is read again first: a term that changed means `changed`
-//          (nothing pressed; she asks again with the changed term marked). Otherwise the press is written down (one
-//          booking id across every attempt), then the control is pressed once and the page is waited for: the
-//          confirmation read from the page means `reserved`; no answer in time means `uncertain`.
-//   check  a later read of the site's bookings page confirms (`reserved`) or denies (`not-reserved`) an uncertain press.
-//          It never presses. Nothing ever presses a booking a second time: a written press is final.
-// Where she may press: only on the practice site's own origin, only this control, only after his yes. Everywhere else
-// the commit rules refuse as before (session 6 opens real pages). Made-up data only in tests and fixtures; the record
-// keeps the trip's days, the lot, the plate and the page's numbers, in .locai/tai/preferences/bookings.json (0600).
+// The launcher's side of a booking, on the practice site this Mac serves or on a real site (ParkRDU), with the one step
+// runner (tai-native/step-runner.mjs). One driver for every site:
+//   drive   page by page: the site's playbook, else Apple's pick among the page's controls (site-step.mjs), checked by
+//           the host. Dates, times and the lot he confirmed are filled and interact steps pressed as she goes. She stops:
+//             `step`     a commit step that is not payment (a date search that posts a form, "Continue", "Reserve"), or a
+//                        personal value to type (name, email, phone, plate): the card names that one control on that page
+//                        and every value she will type, and she says what she is about to press and why (H1, H4);
+//             `asking`   the same on a page that shows the terms: the exact-terms card (terms read by the one reader, H3);
+//             `needs`    a value he has not given (a time, the lot, his email): she asks;
+//             `sign-in`  the site wants him signed in: he signs in himself in her window (H5); she never sees a password;
+//             `payment`  a card or a pay button: always his. She has filled nothing into it and shows him the page.
+//   yes     his yes names the digest he was shown (that control, that page, those values, those terms). The page is read
+//           again first: anything different is `changed` (nothing typed or pressed). Otherwise she types the values he
+//           saw and presses that control once (a commit press is written down first; the site's own origin is allowed for
+//           that one press only), then drives on.
+//   paid    after his payment, the confirmation read from the page (H6); `email` later records the confirmation email
+//           matched by sender, subject and date (the app reads Mail; never a body).
+//   check   a later read: the practice site's bookings page, or the page as it is now. It never presses.
+// Every step taken is kept as the run's trail (role and label, never a value of his); a run that reached his payment or
+// a reservation becomes the site's playbook (H7), in site-playbooks.json. The real site is never visited in sleep.
+// Made-up data only in tests and fixtures. Records in .locai/tai/preferences/bookings.json (0600) on the Mac.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createStepRunner } from '../tai-native/step-runner.mjs';
 import { classifyStep, takesPayment } from '../tai-native/commit-rules.mjs';
-import { BOOKING_STEPS, BOOKING_SCENARIOS, readTerms, readConfirmation, readBookings, TERM_LABELS } from '../tai-native/practice-booking.mjs';
+import { BOOKING_SCENARIOS, PRACTICE_PLAYBOOK, readBookings } from '../tai-native/practice-booking.mjs';
+import { NOT_SHOWN, TERM_KEYS, readPage, showsTerms } from '../tai-native/terms-reader.mjs';
+import { BOOKING_SITES, MAX_STEPS_PER_PAGE, PERSONAL_KEYS, VALUE_WORDS, nextStep, pageGate, pathOf, playbookFrom, timeOf, trailStep } from '../tai-native/site-step.mjs';
 
-export const BOOKING_STATES = Object.freeze(['asking', 'changed', 'payment', 'uncertain', 'reserved', 'not-reserved', 'stopped', 'failed']);
+export const BOOKING_STATES = Object.freeze(['asking', 'step', 'needs', 'sign-in', 'changed', 'payment', 'uncertain', 'reserved', 'not-reserved', 'stopped', 'failed']);
 /** How long a press waits for the page to answer before it is `uncertain`. */
 export const PRESS_WAIT_MS = 8000;
+/** The most steps one drive takes before she stops and shows Ty the page. */
+export const MAX_DRIVE_STEPS = 40;
 const MAX_BOOKINGS = 30;
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 /** One booking per errand, across every attempt. */
 export const bookingIdFor = (errandId) => `booking-${String(errandId).replace(/[^A-Za-z0-9-]/g, '').slice(0, 60)}`;
-/** The digest his yes is bound to: the exact terms, that one control and that page. Pure. */
-export function termsDigest(terms, control, pageUrl) {
-  let path = ''; try { const u = new URL(pageUrl); path = `${u.origin}${u.pathname}`; } catch { path = ''; }
-  const t = Object.fromEntries(Object.keys(TERM_LABELS).map((k) => [k, String(terms?.[k] ?? '')]));
-  return createHash('sha256').update(JSON.stringify({ t, control: { role: control?.role ?? '', name: control?.name ?? '' }, page: path })).digest('hex').slice(0, 32);
+const pageKey = (pageUrl) => { try { const u = new URL(pageUrl); return `${u.origin}${u.pathname}`; } catch { return ''; } };
+/** The digest his yes is bound to: the terms (when the page shows them), that one control, that page, the values typed. Pure. */
+export function termsDigest(terms, control, pageUrl, fills = []) {
+  const t = Object.fromEntries(TERM_KEYS.map((k) => [k, String(terms?.[k] ?? '')]));
+  const f = (fills ?? []).map((x) => [String(x.label ?? ''), String(x.key ?? ''), String(x.value ?? '')]);
+  return createHash('sha256').update(JSON.stringify({ t, control: { role: control?.role ?? '', name: control?.name ?? '', context: control?.context ?? '' }, page: pageKey(pageUrl), f })).digest('hex').slice(0, 32);
 }
 /** Which terms differ between two readings. Pure. */
-export const changedTerms = (a, b) => Object.keys(TERM_LABELS).filter((k) => String(a?.[k] ?? '') !== String(b?.[k] ?? ''));
-const accessible = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+export const changedTerms = (a, b) => TERM_KEYS.filter((k) => String(a?.[k] ?? '') !== String(b?.[k] ?? ''));
+const blankTerms = () => Object.fromEntries(TERM_KEYS.map((k) => [k, NOT_SHOWN]));
+const squash = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 
-/** The store: one record per booking id, written whole (tmp + rename), 0600. */
+/* ── values he gives: each checked by its kind before it is kept (H4) ── */
+/** A value Ty gave for one key, checked; null when it is not one. Pure. */
+export function checkValue(key, said) {
+  const v = squash(said);
+  if (!v) return null;
+  if (key === 'plate') { const p = v.toUpperCase().replace(/[^A-Z0-9 -]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16); return /^[A-Z0-9]/.test(p) ? p : null; }
+  if (key === 'name') return /^[\p{L}][\p{L} .'-]{0,59}$/u.test(v) ? v : null;
+  if (key === 'email') return /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i.test(v) ? v : null;
+  if (key === 'phone') { const d = v.replace(/[^\d+]/g, ''); return /^\+?\d{7,15}$/.test(d) ? v.slice(0, 24) : null; }
+  if (key === 'inTime' || key === 'outTime') return timeOf(v);
+  if (key === 'lot') return /^[\p{L}\p{N}][\p{L}\p{N} '&-]{0,39}$/u.test(v) ? v : null;
+  return null;
+}
+export const NEED_KEYS = Object.freeze(['inTime', 'outTime', 'lot', ...PERSONAL_KEYS]);
+const needWord = (k) => (k === 'inTime' ? VALUE_WORDS['in-time'] : k === 'outTime' ? VALUE_WORDS['out-time'] : VALUE_WORDS[k] ?? k);
+export { needWord };
+
+/** The stores: one record per booking id, and one playbook per site origin; each written whole (tmp + rename), 0600. */
+function jsonFile(dir, name, key, keep) {
+  const file = join(dir, name);
+  const read = () => { try { const o = JSON.parse(readFileSync(file, 'utf8')); return o && typeof o[key] === 'object' ? o[key] : {}; } catch { return {}; } };
+  const write = (all) => { mkdirSync(dir, { recursive: true }); const tmp = `${file}.tmp`; writeFileSync(tmp, JSON.stringify({ [key]: keep(all) }, null, 1), { mode: 0o600 }); renameSync(tmp, file); };
+  return { file, read, write };
+}
 export function createBookingStore({ dir, now = () => Date.now() }) {
-  const file = join(dir, 'bookings.json');
-  const read = () => { try { const o = JSON.parse(readFileSync(file, 'utf8')); return o && typeof o.bookings === 'object' ? o.bookings : {}; } catch { return {}; } };
-  const write = (all) => {
-    mkdirSync(dir, { recursive: true });
-    const kept = Object.values(all).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_BOOKINGS);
-    const tmp = `${file}.tmp`; writeFileSync(tmp, JSON.stringify({ bookings: Object.fromEntries(kept.map((b) => [b.id, b])) }, null, 1), { mode: 0o600 }); renameSync(tmp, file);
-  };
+  const f = jsonFile(dir, 'bookings.json', 'bookings', (all) => Object.fromEntries(Object.values(all).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_BOOKINGS).map((b) => [b.id, b])));
   return {
-    get: (id) => read()[id] ?? null,
-    list: () => Object.values(read()).sort((a, b) => b.updatedAt - a.updatedAt),
-    put(b) { const all = read(); all[b.id] = { ...b, updatedAt: now() }; write(all); return all[b.id]; },
-    file, exists: () => existsSync(file),
+    get: (id) => f.read()[id] ?? null,
+    list: () => Object.values(f.read()).sort((a, b) => b.updatedAt - a.updatedAt),
+    put(b) { const all = f.read(); all[b.id] = { ...b, updatedAt: now() }; f.write(all); return all[b.id]; },
+    file: f.file, exists: () => existsSync(f.file),
   };
+}
+/** H7: a site's playbook, learned from the run Ty watched. Keyed by origin; the practice site's is its own (fixed). */
+export function createPlaybookStore({ dir }) {
+  const f = jsonFile(dir, 'site-playbooks.json', 'playbooks', (all) => all);
+  return { get: (origin) => f.read()[origin] ?? null, put(pb) { const all = f.read(); all[pb.origin] = pb; f.write(all); return pb; }, list: () => Object.values(f.read()), file: f.file };
 }
 
 /**
- * `site()` → { base, book(scenario) } (the practice server, one for the launcher's life). `browser()` → { call, close } (a
- * LocAI Browser of its own with loopback pages allowed; kept while a booking is open). `scenario`: which booking flow the
- * practice site serves (Checkpoint 1: `book`; the other moments for tests and Ty's own look).
+ * `site()` → { base, book(scenario) } (the practice server). `browser({ site, origin, keepSignedIn })` → { call, close }
+ * (a LocAI Browser of her own; for a site Ty asked her to keep signed in, its own kept data store). `decide(prompt,
+ * instructions, schema, signal)` is Apple on device (the reader and the picker). `keepSignedIn(origin)` is his per-site
+ * choice (off unless he turned it on). `scenario` picks the practice site's flow (tests and Ty's own look).
  */
-export function createBookingService({ dir, site, browser, now = () => Date.now(), pressWaitMs = PRESS_WAIT_MS, wait } = {}) {
-  const store = createBookingStore({ dir, now });
-  const open = new Map();   // booking id → { runner, b: browser }
+export function createBookingService({ dir, site, browser, decide = null, keepSignedIn = () => false, now = () => Date.now(), pressWaitMs = PRESS_WAIT_MS, wait } = {}) {
+  const store = createBookingStore({ dir, now }), playbooks = createPlaybookStore({ dir });
+  const open = new Map();   // booking id → { runner, b, call, armed }
   let busy = Promise.resolve();
   const serial = (f) => { const r = busy.then(f, f); busy = r.catch(() => undefined); return r; };
   const save = (b) => store.put(b);
 
-  async function runnerFor(id, url, s) {
-    const held = open.get(id);
+  async function startUrlFor(b) {
+    if (b.site === 'practice') return (await site()).book(BOOKING_SCENARIOS.includes(b.scenario) ? b.scenario : 'book');
+    return BOOKING_SITES[b.site]?.url ?? null;
+  }
+  async function runnerFor(b, url) {
+    const held = open.get(b.id);
     if (held) return held;
-    const b = await browser();
-    const runner = createStepRunner({ call: b.call, startUrl: url, taskId: id, now, ...(wait ? { wait } : {}), navWaitMs: pressWaitMs, allowPress: (origin) => origin === new URL(s.base).origin });
-    const h = { runner, b, call: b.call }; open.set(id, h); return h;
+    const origin = new URL(url).origin;
+    const br = await browser({ site: b.site, origin, keepSignedIn: b.site !== 'practice' && keepSignedIn(origin) === true });
+    const h = { b: br, call: br.call, armed: null };
+    // The runner may press a commit step only while his yes to that control on that page is being carried out.
+    h.runner = createStepRunner({ call: br.call, startUrl: url, taskId: b.id, now, ...(wait ? { wait } : {}), navWaitMs: pressWaitMs, allowPress: (o) => h.armed === o });
+    open.set(b.id, h); return h;
   }
   async function release(id) { const h = open.get(id); open.delete(id); await h?.b.close?.().catch?.(() => {}); }
-  /** The page's one commit control: exactly one control the rules put in Commit that submits a form. */
-  const commitControl = (ob) => { const c = (ob.result.elements ?? []).filter((e) => e.submit && e.enabled && classifyStep(e, 'press').tier === 'commit'); return c.length === 1 ? c[0] : null; };
-  /** Read the terms page as it is now: its terms, its one commit control, and the digest of the three. */
-  async function readTermsPage(h) {
-    const ob = await h.runner.observe();
-    if (!ob.ok) return { ok: false, code: ob.code ?? 'observe-failed' };
-    const control = commitControl(ob);
-    if (!control) return { ok: false, code: 'no-commit-control' };
-    const text = await h.runner.extract();
-    if (!text.ok) return { ok: false, code: 'extract-failed' };
-    const terms = readTerms(text.result?.text ?? '');
-    if (Object.keys(TERM_LABELS).some((k) => !terms[k])) return { ok: false, code: 'terms-incomplete' };
-    return { ok: true, ob, control, terms, digest: termsDigest(terms, control, ob.result.url) };
+  const playbookFor = (b, origin) => (b.site === 'practice' ? PRACTICE_PLAYBOOK : playbooks.get(origin));
+  const valuesOf = (b) => ({ ...(b.values ?? {}), personal: b.personal ?? {} });
+  const pageText = async (h) => { const t = await h.runner.extract(); return t.ok ? String(t.result?.text ?? '') : null; };
+  const termsOf = async (h) => { const text = await pageText(h); return text == null ? { ok: false, code: 'extract-failed' } : readPage({ text, decide }); };
+  /** Where she stops and he takes over: her window comes forward on the page. */
+  const showPage = async (h) => { try { await h.call('show', {}); } catch { /* shown or not, the state says it is his */ } };
+
+  /** A run that reached his payment or a reservation teaches the site's playbook (H7). Never the practice site's. */
+  function learn(b) {
+    if (b.site === 'practice' || !b.origin || !(b.trail ?? []).length) return;
+    playbooks.put(playbookFrom(b.origin, b.trail, now()));
+  }
+  const ended = (b, state, extra = {}) => { const x = save({ ...b, ...extra, state }); if (state === 'payment' || state === 'reserved') learn(x); return x; };
+
+  /** Drive page by page until a stop. `b` is the record; returns the saved record at its stop. */
+  async function drive(h, b0) {
+    let b = { ...b0, trail: [...(b0.trail ?? [])] };
+    let lastPath = null, onPage = 0, skip = new Set(), done = [], fills = [];
+    for (let n = 0; n < MAX_DRIVE_STEPS; n++) {
+      const ob = await h.runner.observe();
+      if (!ob.ok) return ended(b, 'failed', { code: ob.code ?? 'observe-failed' });
+      const path = pathOf(ob.result.url);
+      if (path !== lastPath || ob.result.url !== b.page) { if (path !== lastPath) { onPage = 0; skip = new Set(); done = []; fills = []; } lastPath = path; b = { ...b, page: ob.result.url }; }
+      if (++onPage > MAX_STEPS_PER_PAGE) { await showPage(h); return ended(b, 'failed', { code: 'stuck-on-page' }); }
+      const gate = pageGate(ob.result.elements);
+      if (gate === 'payment') return atPayment(h, b, ob);
+      const values = valuesOf(b);
+      let pick = await nextStep({ ob, origin: b.origin, values, goal: b.goal, done, skip, playbook: playbookFor(b, b.origin), decide });
+      if (gate === 'sign-in' && !(pick.kind === 'press' && pick.purpose === 'guest')) {
+        await showPage(h);
+        return ended(b, 'sign-in', { control: null, fills: [], code: null, askedAt: now() });
+      }
+      if (pick.kind === 'needs') return ended(b, 'needs', { needs: [...new Set(pick.keys)].filter((k) => NEED_KEYS.includes(k)), askedAt: now() });
+      if (pick.kind === 'none') {
+        if (fills.length) return askStep(h, b, ob, null, fills, 'details');   // his values, with nothing to press after them
+        await showPage(h);
+        return ended(b, 'failed', { code: `no-next-step:${pick.why}` });
+      }
+      const c = pick.control;
+      if (pick.kind === 'fill') {
+        skip.add(c.ref);
+        if (PERSONAL_KEYS.includes(pick.key)) { fills.push({ ref: c.ref, label: squash(c.name).slice(0, 60), key: pick.key, value: pick.value, select: !!pick.select }); done.push(`${VALUE_WORDS[pick.key]} goes in "${c.name}" (shown to Ty first)`); continue; }
+        const a = await h.runner.act(ob, c, pick.select ? 'select' : 'type', pick.value);
+        if (!a.ok) { await showPage(h); return ended(b, 'failed', { code: `fill-${a.code ?? 'failed'}` }); }
+        b.trail.push(trailStep(path, 'fill', c, pick.key, null, 'interact'));
+        done.push(`typed ${VALUE_WORDS[pick.key]} in "${c.name}"`);
+        continue;
+      }
+      // A press. Commit tier: payment is his; anything else she asks first. Personal values waiting: she asks first.
+      const tier = classifyStep(c, 'press').tier;
+      if (tier === 'commit' && takesPayment(c)) return atPayment(h, b, ob);
+      if (tier === 'commit' || fills.length) return askStep(h, b, ob, c, fills, pick.purpose, pick.key);
+      const a = await h.runner.act(ob, c, 'press');
+      if (!a.ok) { await showPage(h); return ended(b, 'failed', { code: `press-${a.code ?? 'failed'}` }); }
+      b.trail.push(trailStep(path, 'press', c, pick.key ?? null, pick.purpose, 'interact'));
+      if (pick.purpose === 'choose-lot') b.lotPicked = squash(c.context || c.name).slice(0, 60);   // H8: the lot as the page names it
+      skip.add(c.ref); done.push(`pressed "${c.name}"`);
+    }
+    await showPage(h);
+    return ended(b, 'failed', { code: 'too-many-steps' });
+  }
+  /** Stop and ask: that one control (or none), the values he will see typed, and the terms when the page shows them. */
+  async function askStep(h, b, ob, control, fills, purpose, key = null) {
+    const r = await termsOf(h);
+    if (r.ok && r.asksForPayment) return atPayment(h, b, ob, r);   // the safer reading: a page that asks for payment is his
+    const terms = r.ok ? r.terms : blankTerms(), withTerms = r.ok && showsTerms(r) && !!control;
+    const ctl = control ? { role: control.role, name: squash(control.name).slice(0, 80), ...(control.context ? { context: squash(control.context).slice(0, 60) } : {}) } : null;
+    const shown = fills.map(({ label, key: k, value, select }) => ({ label, key: k, value, ...(select ? { select: true } : {}) }));
+    return save({ ...b, state: withTerms ? 'asking' : 'step', terms, digest: termsDigest(terms, ctl, ob.result.url, shown), control: ctl, purpose: purpose ?? 'continue', ...(key ? { stepKey: key } : {}), fills: shown,
+      page: ob.result.url, needs: [], code: null, askedAt: now() });
+  }
+  /** His payment: she stops, fills nothing in, shows him the page, and keeps the terms it shows. */
+  async function atPayment(h, b, ob, read = null) {
+    const r = read ?? await termsOf(h);
+    await showPage(h);
+    return ended(b, 'payment', { terms: r.ok ? r.terms : blankTerms(), control: null, fills: [], page: ob.result.url, digest: '', askedAt: now() });
   }
 
-  /** start {errandId, in, out, plate, lot?, scenario?}: to the terms page and its stop. A booking already pressed is never restarted. */
+  /** start {errandId, site?, in, out, inTime?, outTime?, lot?, plate?, goal?, scenario?}: drive to the first stop. A booking
+   *  with a press that may have reserved is never started over (one booking id). */
   const start = (args = {}) => serial(async () => {
-    const errandId = String(args.errandId ?? '').slice(0, 80);
-    if (!errandId || !ISO.test(String(args.in)) || !ISO.test(String(args.out)) || !String(args.plate ?? '').trim()) return { ok: false, code: 422, error: 'A booking needs the errand, both days and the plate.' };
+    const errandId = String(args.errandId ?? '').slice(0, 80), siteId = BOOKING_SITES[args.site] ? args.site : 'practice';
+    if (!errandId || !ISO.test(String(args.in)) || !ISO.test(String(args.out))) return { ok: false, code: 422, error: 'A booking needs the errand and both days.' };
     const id = bookingIdFor(errandId), prev = store.get(id);
-    if (prev?.pressedAt) return { ok: true, booking: prev };   // one booking id: a press is never started over
-    const s = await site(), scenario = BOOKING_SCENARIOS.includes(args.scenario) ? args.scenario : 'book';
+    if (prev && (prev.finalPressAt || ['uncertain', 'reserved'].includes(prev.state))) return { ok: true, booking: prev };
+    const scenario = BOOKING_SCENARIOS.includes(args.scenario) ? args.scenario : 'book';
+    const personal = { ...(prev?.personal ?? {}) };
+    const plate = checkValue('plate', args.plate); if (plate) personal.plate = plate;
+    const values = { in: args.in, out: args.out, ...(checkValue('inTime', args.inTime) ? { inTime: checkValue('inTime', args.inTime) } : prev?.values?.inTime ? { inTime: prev.values.inTime } : {}),
+      ...(checkValue('outTime', args.outTime) ? { outTime: checkValue('outTime', args.outTime) } : prev?.values?.outTime ? { outTime: prev.values.outTime } : {}),
+      ...(checkValue('lot', args.lot ?? (siteId === 'practice' ? 'Central' : '')) ? { lot: checkValue('lot', args.lot ?? (siteId === 'practice' ? 'Central' : '')) } : prev?.values?.lot ? { lot: prev.values.lot } : {}) };
+    let b = { id, errandId, site: siteId, siteName: BOOKING_SITES[siteId].name, scenario, goal: squash(args.goal).slice(0, 120), values, personal, trail: [], presses: [], state: 'stopped',
+      terms: blankTerms(), digest: '', control: null, fills: [], attempts: (prev?.attempts ?? 0) + 1, createdAt: prev?.createdAt ?? now() };
     await release(id);
-    const h = await runnerFor(id, s.book(scenario), s);
-    const fail = (code) => { const b = save({ ...(prev ?? {}), id, errandId, scenario, state: 'failed', code, attempts: (prev?.attempts ?? 0) + 1, createdAt: prev?.createdAt ?? now() }); return { ok: true, booking: b }; };
+    const url = await startUrlFor(b);
+    if (!url) return { ok: true, booking: save({ ...b, state: 'failed', code: 'no-such-site' }) };
+    b = { ...b, origin: new URL(url).origin, page: url };
+    let h;
+    try { h = await runnerFor(b, url); } catch (e) { return { ok: true, booking: save({ ...b, state: 'failed', code: `browser-${String(e?.code ?? 'failed')}` }) }; }
     const opened = await h.runner.open();
-    if (!opened.ok) return fail(`open-${opened.code ?? 'failed'}`);
-    const values = { in: args.in, out: args.out, plate: String(args.plate).trim().slice(0, 16), lot: String(args.lot ?? 'Central').slice(0, 40) };
-    for (const step of BOOKING_STEPS) {
-      const ob = await h.runner.observe();
-      if (!ob.ok) return fail(ob.code ?? 'observe-failed');
-      const want = accessible(step.forValue ? `${step.label}: ${values[step.forValue]}` : step.label);
-      const found = (ob.result.elements ?? []).filter((e) => e.role === step.role && accessible(e.name) === want);
-      if (found.length !== 1) return fail(found.length ? 'label-ambiguous' : 'label-not-found');
-      const a = await h.runner.act(ob, found[0], step.action, step.value ? values[step.value] : undefined);
-      if (!a.ok) return fail(a.code ?? 'act-failed');
-    }
-    const r = await readTermsPage(h);
-    if (!r.ok) return fail(r.code);
-    const payment = takesPayment(r.control);
-    return { ok: true, booking: save({ id, errandId, scenario, state: payment ? 'payment' : 'asking', terms: r.terms, digest: r.digest, control: { role: r.control.role, name: r.control.name }, page: r.ob.result.url,
-      attempts: (prev?.attempts ?? 0) + 1, createdAt: prev?.createdAt ?? now(), askedAt: now() }) };
+    if (!opened.ok) return { ok: true, booking: save({ ...b, state: 'failed', code: `open-${opened.code ?? 'failed'}` }) };
+    return { ok: true, booking: await drive(h, b) };
   });
 
-  /** yes {id, digest}: his yes to the terms with that digest. Reads the page again; presses once, or says what changed. */
+  /** The step he said yes to, found on the page as it is now: its control, its fields, its terms, and their digest. */
+  async function stepNow(h, b) {
+    // A page whose address carries its form (a GET result) is loaded again, so a price the site changed since he looked is
+    // seen. A page reached by a post is read as it stands: loading it again could send the form a second time.
+    let reloaded = false; try { reloaded = !!new URL(b.page).search; } catch { reloaded = false; }
+    if (reloaded) { const back = await h.call('navigate', { url: b.page }); if (!back.ok) return { ok: false, code: 'navigate-failed' }; }
+    const ob = await h.runner.observe();
+    if (!ob.ok) return { ok: false, code: ob.code ?? 'observe-failed' };
+    const els = ob.result.elements ?? [];
+    const control = b.control ? els.filter((e) => e.role === b.control.role && squash(e.name).slice(0, 80) === b.control.name && (!b.control.context || squash(e.context).slice(0, 60) === b.control.context)) : [];
+    if (b.control && control.length !== 1) return { ok: false, code: control.length ? 'control-ambiguous' : 'control-gone', ob };
+    const fields = [];
+    for (const f of b.fills ?? []) {
+      const m = els.filter((e) => !e.excluded && squash(e.name).slice(0, 60) === f.label && ['textbox', 'searchbox', 'combobox'].includes(e.role));
+      if (m.length !== 1) return { ok: false, code: 'field-gone', ob };
+      fields.push({ ...f, control: m[0] });
+    }
+    const r = await termsOf(h);
+    if (r.ok && r.asksForPayment) return { ok: false, code: 'payment', ob, read: r };
+    const terms = r.ok ? r.terms : blankTerms();
+    const ctl = b.control ? { role: control[0].role, name: squash(control[0].name).slice(0, 80), ...(control[0].context ? { context: squash(control[0].context).slice(0, 60) } : {}) } : null;
+    return { ok: true, ob, control: control[0] ?? null, fields, terms, digest: termsDigest(terms, ctl, ob.result.url, b.fills ?? []) };
+  }
+
+  /** yes {id, digest}: his yes to the step with that digest. Reads the page again; types what he saw, presses once. */
   const yes = (args = {}) => serial(async () => {
     const b = store.get(String(args.id ?? ''));
     if (!b) return { ok: false, code: 404, error: 'No such booking.' };
-    if (b.pressedAt) return { ok: true, booking: b };   // never a second press
     if (b.state === 'payment') return { ok: false, code: 409, error: 'This step takes payment: it is yours to press.', booking: b };
-    if (!['asking', 'changed'].includes(b.state)) return { ok: false, code: 409, error: `The booking is ${b.state}.`, booking: b };
-    if (String(args.digest ?? '') !== b.digest) return { ok: false, code: 409, error: 'That yes was for other terms.', booking: b };
-    const s = await site(), h = open.get(b.id) ?? await runnerFor(b.id, b.page, s);
-    const back = await h.call('navigate', { url: b.page });   // the page again, as it is now (not the copy he saw)
-    if (!back.ok) return { ok: true, booking: save({ ...b, state: 'failed', code: 'navigate-failed' }) };
-    const r = await readTermsPage(h);
-    if (!r.ok) return { ok: true, booking: save({ ...b, state: 'failed', code: r.code }) };
-    if (r.digest !== b.digest) {
-      // A term (or the control, or the page) changed since his yes: nothing is pressed; she asks again with it marked.
-      return { ok: true, booking: save({ ...b, state: 'changed', was: b.terms, changed: changedTerms(b.terms, r.terms), terms: r.terms, digest: r.digest, control: { role: r.control.role, name: r.control.name }, askedAt: now() }) };
+    if (!['asking', 'step', 'changed'].includes(b.state)) return { ok: false, code: 409, error: `The booking is ${b.state}.`, booking: b };
+    if (String(args.digest ?? '') !== b.digest) return { ok: false, code: 409, error: 'That yes was for another step.', booking: b };
+    const h = open.get(b.id);
+    if (!h) return { ok: true, booking: save({ ...b, state: 'failed', code: 'page-closed' }) };   // her window closed: start again
+    const s = await stepNow(h, b);
+    if (!s.ok && s.code === 'payment') return { ok: true, booking: await atPayment(h, b, s.ob, s.read) };
+    if (!s.ok) { await showPage(h); return { ok: true, booking: save({ ...b, state: 'failed', code: s.code }) }; }
+    if (s.digest !== b.digest) {
+      // Something on the step changed since he saw it: nothing is typed or pressed; she asks again with it marked.
+      return { ok: true, booking: save({ ...b, state: 'changed', was: b.terms, changed: changedTerms(b.terms, s.terms), terms: s.terms, digest: s.digest, page: s.ob.result.url, askedAt: now() }) };
     }
-    // The press is written down before it happens: if anything goes wrong after this, the booking is uncertain, not retried.
-    const pressing = save({ ...b, state: 'uncertain', pressedAt: now(), approvedDigest: b.digest });
-    const p = await h.runner.pressApproved(r.ob, r.control, { waitMs: pressWaitMs });
+    const path = pathOf(s.ob.result.url);
+    let ob = s.ob;
+    const trail = [...(b.trail ?? [])];
+    for (const f of s.fields) {
+      const a = await h.runner.act(ob, f.control, f.select ? 'select' : 'type', f.value);
+      if (!a.ok) { await showPage(h); return { ok: true, booking: save({ ...b, state: 'failed', code: `fill-${a.code ?? 'failed'}` }) }; }
+      trail.push(trailStep(path, 'fill', f.control, f.key, null, 'interact'));
+    }
+    if (!s.control) return { ok: true, booking: await drive(h, { ...b, trail, fills: [] }) };
+    if (s.fields.length) { const again = await h.runner.observe(); if (!again.ok) return { ok: true, booking: save({ ...b, state: 'failed', code: again.code ?? 'observe-failed' }) }; ob = again; }
+    const control = (ob.result.elements ?? []).find((e) => e.role === s.control.role && squash(e.name) === squash(s.control.name) && squash(e.context) === squash(s.control.context)) ?? null;
+    if (!control) return { ok: true, booking: save({ ...b, state: 'failed', code: 'control-gone' }) };
+    // A press on a page that shows the terms (the exact-terms card) is the one that may reserve: a final press.
+    const commit = classifyStep(control, 'press').tier === 'commit', final = b.state === 'asking' || (b.state === 'changed' && !!b.terms?.total && b.terms.total !== NOT_SHOWN);
+    trail.push(trailStep(path, 'press', control, b.stepKey ?? null, b.purpose, commit ? 'commit' : 'interact'));
+    if (!commit) {
+      const a = await h.runner.act(ob, control, 'press');
+      if (!a.ok) { await showPage(h); return { ok: true, booking: save({ ...b, trail, state: 'failed', code: `press-${a.code ?? 'failed'}` }) }; }
+      return { ok: true, booking: await drive(h, { ...b, trail, fills: [] }) };
+    }
+    // A commit press, once: written down before it happens. If anything goes wrong after this, it is uncertain, never retried.
+    const at = now(), presses = [...(b.presses ?? []), { at, control: { role: control.role, name: squash(control.name).slice(0, 80) }, page: pageKey(ob.result.url), digest: b.digest, final }];
+    const pressing = save({ ...b, trail, presses, state: 'uncertain', pressedAt: at, approvedDigest: b.digest, ...(final ? { finalPressAt: at } : {}) });
+    h.armed = b.origin;
+    let p;
+    try { p = await h.runner.pressApproved(ob, control, { waitMs: pressWaitMs }); } finally { h.armed = null; }
     if (!p.ok) return { ok: true, booking: save({ ...pressing, code: p.code ?? 'press-failed' }) };
-    const text = p.after ? await h.runner.extract() : { ok: false };
-    const confirmation = text.ok ? readConfirmation(text.result?.text ?? '') : null;
-    if (confirmation) { await release(b.id); return { ok: true, booking: save({ ...pressing, state: 'reserved', confirmation, confirmedBy: 'page' }) }; }
-    return { ok: true, booking: save({ ...pressing, state: 'uncertain', code: 'no-answer' }) };
+    if (p.changed === 'none') return { ok: true, booking: save({ ...pressing, state: 'uncertain', code: 'no-answer' }) };
+    if (final) {
+      const r = await termsOf(h);
+      if (r.ok && r.confirmation) { await release(b.id); return { ok: true, booking: ended(pressing, 'reserved', { confirmation: r.confirmation, confirmedBy: 'page', code: null }) }; }
+    }
+    return { ok: true, booking: await drive(h, { ...pressing, state: 'step', fills: [], code: null }) };
   });
 
-  /** check {id}: a later read of the site's bookings page. Confirms or denies; never presses. */
+  /** provide {id, values}: values he gave for a `needs` stop (times, the lot, his details), each checked; then on. */
+  const provide = (args = {}) => serial(async () => {
+    const b = store.get(String(args.id ?? ''));
+    if (!b) return { ok: false, code: 404, error: 'No such booking.' };
+    if (b.state !== 'needs') return { ok: false, code: 409, error: `The booking is ${b.state}.`, booking: b };
+    const given = args.values && typeof args.values === 'object' ? args.values : {};
+    const values = { ...(b.values ?? {}) }, personal = { ...(b.personal ?? {}) }, bad = [];
+    for (const k of NEED_KEYS) {
+      if (given[k] == null || given[k] === '') continue;
+      const v = checkValue(k, given[k]);
+      if (!v) { bad.push(k); continue; }
+      if (PERSONAL_KEYS.includes(k)) personal[k] = v; else values[k] = v;
+    }
+    const next = { ...b, values, personal };
+    const still = (b.needs ?? []).filter((k) => !(PERSONAL_KEYS.includes(k) ? personal[k] : values[k]));
+    if (still.length || bad.length) return { ok: true, booking: save({ ...next, needs: [...new Set([...still, ...bad])], code: bad.length ? `unreadable:${bad.join(',')}` : null }) };
+    const h = open.get(b.id);
+    if (!h) return { ok: true, booking: save({ ...next, state: 'failed', code: 'page-closed' }) };
+    return { ok: true, booking: await drive(h, { ...next, needs: [], code: null }) };
+  });
+
+  /** goOn {id}: after he signed in himself in her window (or looked at a stop), she reads the page again and goes on. */
+  const goOn = (args = {}) => serial(async () => {
+    const b = store.get(String(args.id ?? ''));
+    if (!b) return { ok: false, code: 404, error: 'No such booking.' };
+    if (!['sign-in', 'failed'].includes(b.state) || b.finalPressAt) return { ok: false, code: 409, error: `The booking is ${b.state}.`, booking: b };
+    const h = open.get(b.id);
+    if (!h) return { ok: false, code: 409, error: 'Her browser is not open on that booking.', booking: b };
+    return { ok: true, booking: await drive(h, { ...b, code: null }) };
+  });
+
+  /** paid {id}: he paid himself in her window. She reads the confirmation from the page (H6); never presses. */
+  const paid = (args = {}) => serial(async () => {
+    const b = store.get(String(args.id ?? ''));
+    if (!b) return { ok: false, code: 404, error: 'No such booking.' };
+    if (b.state !== 'payment') return { ok: true, booking: b };
+    const h = open.get(b.id);
+    if (!h) return { ok: true, booking: save({ ...b, code: 'page-closed' }) };
+    const r = await termsOf(h);
+    if (!r.ok || !r.confirmation) return { ok: true, booking: save({ ...b, paidAt: b.paidAt ?? now(), code: 'no-confirmation-yet' }) };
+    await release(b.id);
+    const terms = Object.fromEntries(TERM_KEYS.map((k) => [k, r.terms[k] !== NOT_SHOWN ? r.terms[k] : b.terms?.[k] ?? NOT_SHOWN]));
+    return { ok: true, booking: ended(b, 'reserved', { paidAt: b.paidAt ?? now(), terms, confirmation: r.confirmation, confirmedBy: 'page', paidBy: 'ty', code: null }) };
+  });
+
+  /** email {id, email: {from, subject, date}}: the confirmation email the app matched (sender, subject, date; no body). */
+  const email = (args = {}) => serial(async () => {
+    const b = store.get(String(args.id ?? ''));
+    if (!b) return { ok: false, code: 404, error: 'No such booking.' };
+    const e = args.email ?? {};
+    if (b.state !== 'reserved' || !squash(e.subject) || !squash(e.from)) return { ok: false, code: 409, error: 'No reserved booking to match.', booking: b };
+    return { ok: true, booking: save({ ...b, email: { from: squash(e.from).slice(0, 120), subject: squash(e.subject).slice(0, 200), date: squash(e.date).slice(0, 40), matchedAt: now() } }) };
+  });
+
+  /** check {id}: a later read. The practice site's bookings page, or the page as it is now. Never presses. */
   const check = (args = {}) => serial(async () => {
     const b = store.get(String(args.id ?? ''));
     if (!b) return { ok: false, code: 404, error: 'No such booking.' };
     if (b.state !== 'uncertain') return { ok: true, booking: b };
-    const s = await site(), h = open.get(b.id) ?? await runnerFor(b.id, `${s.base}/practice/bookings`, s);
-    const went = await h.call('navigate', { url: `${s.base}/practice/bookings` });
-    if (!went.ok) return { ok: true, booking: save({ ...b, checkedAt: now(), code: 'check-failed' }) };
-    const text = await h.runner.extract();
-    if (!text.ok) return { ok: true, booking: save({ ...b, checkedAt: now(), code: 'check-failed' }) };
-    // The newest booking on the page with these exact terms that no other booking of hers already holds.
-    const held = new Set(store.list().filter((x) => x.id !== b.id && x.confirmation).map((x) => x.confirmation));
-    const hit = readBookings(text.result?.text ?? '').reverse().find((x) => !held.has(x.confirmation) && x.lot === b.terms.lot && x.in === b.terms.in && x.out === b.terms.out && x.vehicle === b.terms.vehicle);
-    await release(b.id);
-    return { ok: true, booking: save(hit ? { ...b, state: 'reserved', confirmation: hit.confirmation, confirmedBy: 'later-read', checkedAt: now() } : { ...b, state: 'not-reserved', checkedAt: now() }) };
+    if (b.site === 'practice') {
+      const s = await site(), h = open.get(b.id) ?? await runnerFor(b, `${s.base}/practice/bookings`);
+      const went = await h.call('navigate', { url: `${s.base}/practice/bookings` });
+      const text = went.ok ? await pageText(h) : null;
+      if (text == null) return { ok: true, booking: save({ ...b, checkedAt: now(), code: 'check-failed' }) };
+      // The newest booking on the page with these exact terms that no other booking of hers already holds.
+      const held = new Set(store.list().filter((x) => x.id !== b.id && x.confirmation).map((x) => x.confirmation));
+      const hit = readBookings(text).reverse().find((x) => !held.has(x.confirmation) && x.lot === b.terms.lot && x.in === b.terms.in && x.out === b.terms.out && x.vehicle === b.terms.vehicle);
+      await release(b.id);
+      return { ok: true, booking: hit ? ended(b, 'reserved', { confirmation: hit.confirmation, confirmedBy: 'later-read', checkedAt: now() }) : save({ ...b, state: 'not-reserved', checkedAt: now() }) };
+    }
+    const h = open.get(b.id);
+    if (!h) return { ok: true, booking: save({ ...b, checkedAt: now(), code: 'page-closed' }) };
+    const r = await termsOf(h);
+    if (r.ok && r.confirmation) { await release(b.id); return { ok: true, booking: ended(b, 'reserved', { confirmation: r.confirmation, confirmedBy: 'later-read', checkedAt: now() }) }; }
+    await showPage(h);
+    return { ok: true, booking: save({ ...b, checkedAt: now(), code: 'no-confirmation-on-page' }) };
   });
 
-  /** stop {id}: she stops here (nothing pressed); a pressed booking keeps its state. */
+  /** stop {id}: she stops here (nothing more is typed or pressed); a booking with a press that may have reserved keeps its state. */
   const stop = (args = {}) => serial(async () => {
     const b = store.get(String(args.id ?? ''));
     if (!b) return { ok: false, code: 404, error: 'No such booking.' };
     await release(b.id);
-    return { ok: true, booking: b.pressedAt ? b : save({ ...b, state: 'stopped' }) };
+    return { ok: true, booking: b.finalPressAt || ['uncertain', 'reserved'].includes(b.state) ? b : save({ ...b, state: 'stopped' }) };
   });
-  /** show {id}: bring her browser forward on the page (the payment step is his). */
+  /** show {id}: bring her browser forward on the page (a payment, a sign-in, a stop). */
   const show = (args = {}) => serial(async () => {
     const b = store.get(String(args.id ?? '')), h = b ? open.get(b.id) : null;
     if (!b || !h) return { ok: false, code: 404, error: 'Her browser is not open on that booking.' };
@@ -178,5 +390,5 @@ export function createBookingService({ dir, site, browser, now = () => Date.now(
     return r.ok ? { ok: true, booking: b } : { ok: false, code: 502, error: 'Her browser could not be shown.' };
   });
   async function shutdown() { for (const id of [...open.keys()]) await release(id); }
-  return { start, yes, check, stop, show, get: (id) => store.get(id), list: () => store.list(), shutdown, store };
+  return { start, yes, provide, goOn, paid, email, check, stop, show, get: (id) => store.get(id), list: () => store.list(), playbooks, shutdown, store };
 }

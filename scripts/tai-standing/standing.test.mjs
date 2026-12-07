@@ -114,7 +114,7 @@ test('quitting asks first, is bound to one app, is graceful, and is reported onl
 
 test('the preferences, the routes and the setting that hides app names', async () => {
   assert.deepEqual(sanitizeStandingPrefs({ seeApps: 'yes', speakUp: 'loud' }), DEFAULT_STANDING_PREFS);
-  assert.deepEqual(DEFAULT_STANDING_PREFS, { seeApps: true, speakUp: 'important', quietHours: null, idleWork: true }, 'seeing running apps is on by default; speaking up is Important only; no quiet hours until Ty sets them');
+  assert.deepEqual(DEFAULT_STANDING_PREFS, { seeApps: true, speakUp: 'important', quietHours: null, idleWork: true, keepSignedIn: [] }, 'seeing running apps is on by default; speaking up is Important only; no quiet hours until Ty sets them');
   const dir = mkdtempSync(join(tmpdir(), 'standing-'));
   const exec = execOf({ 'ps -A': PS, 'sysctl vm.swapusage': SWAP, 'pmset -g batt': BATT });
   const svc = createStandingService({ prefsDir: dir, health, guardRequest: (req) => (req.headers?.['x-locai-client'] === 'locai-app' ? { ok: true } : { ok: false, code: 403, error: 'no' }), readBoundedJson: async (req) => ({ body: req.body }), execFile: exec, statfs, platform: 'darwin' });
@@ -122,11 +122,29 @@ test('the preferences, the routes and the setting that hides app names', async (
   assert.equal((await svc.handle(new URL('http://x/tai/standing/mac'), { method: 'GET', headers: {} }, (code) => assert.equal(code, 403))), true, 'guarded');
   const mac = await call('GET', 'mac');
   assert.equal(mac.code, 200); assert.match(mac.body.text, /Google Chrome/);
-  assert.deepEqual((await call('POST', 'prefs', { seeApps: false })).body, { seeApps: false, speakUp: 'important', quietHours: null, idleWork: true });
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'standing.json'), 'utf8')).prefs, { seeApps: false, speakUp: 'important', quietHours: null, idleWork: true }, 'kept on this Mac');
+  assert.deepEqual((await call('POST', 'prefs', { seeApps: false })).body, { seeApps: false, speakUp: 'important', quietHours: null, idleWork: true, keepSignedIn: [] });
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'standing.json'), 'utf8')).prefs, { seeApps: false, speakUp: 'important', quietHours: null, idleWork: true, keepSignedIn: [] }, 'kept on this Mac');
   assert.doesNotMatch(JSON.stringify((await call('GET', 'mac')).body), /Chrome/, 'off: no names, also in the text');
   assert.equal((await call('POST', 'quit/ask', { app: 'Safari' })).body.code, 'apps-hidden', 'off: TAI cannot offer to quit what he cannot see');
   assert.equal((await call('GET', 'governor')).body.level, 'warning');
+});
+
+test('H5 (v6.8.8.6 session 6): keepSignedIn is off for every site; only https origins are kept, deduplicated, at most 20; the route keeps and reads them', async () => {
+  assert.deepEqual(sanitizeStandingPrefs({}).keepSignedIn, [], 'off by default');
+  assert.deepEqual(sanitizeStandingPrefs({ keepSignedIn: 'https://parkrdu.com' }).keepSignedIn, [], 'not a list is nothing');
+  const mixed = sanitizeStandingPrefs({ keepSignedIn: ['https://parkrdu.com', 'http://parkrdu.com', 'https://parkrdu.com/RaleighDurhamBooking/', 'https://parkrdu.com', 'ftp://example.com', 'not a url', 42, null, 'https://example.com:8443', 'https://test.example.com'] }).keepSignedIn;
+  assert.deepEqual(mixed, ['https://parkrdu.com', 'https://example.com:8443', 'https://test.example.com'], 'https origins only: no http, no path, no other scheme, no repeats');
+  const many = Array.from({ length: 30 }, (_, i) => `https://site${i}.example.com`);
+  assert.equal(sanitizeStandingPrefs({ keepSignedIn: many }).keepSignedIn.length, 20, 'at most 20 sites');
+  assert.deepEqual(sanitizeStandingPrefs({ keepSignedIn: many }).keepSignedIn, many.slice(0, 20), 'the first 20 are kept');
+  const dir = mkdtempSync(join(tmpdir(), 'standing-keep-'));
+  const svc = createStandingService({ prefsDir: dir, health, guardRequest: (req) => (req.headers?.['x-locai-client'] === 'locai-app' ? { ok: true } : { ok: false, code: 403, error: 'no' }), readBoundedJson: async (req) => ({ body: req.body }), platform: 'darwin' });
+  const call = async (method, path, body) => { let out; await svc.handle(new URL(`http://x/tai/standing/${path}`), { method, headers: { 'x-locai-client': 'locai-app' }, body }, (code, b) => { out = { code, body: b }; }); return out; };
+  assert.deepEqual((await call('GET', 'prefs')).body.keepSignedIn, []);
+  assert.deepEqual((await call('POST', 'prefs', { keepSignedIn: ['https://parkrdu.com', 'http://insecure.example.com'] })).body.keepSignedIn, ['https://parkrdu.com']);
+  assert.deepEqual((await call('POST', 'prefs', { seeApps: false })).body.keepSignedIn, ['https://parkrdu.com'], 'another setting leaves it');
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'standing.json'), 'utf8')).prefs.keepSignedIn, ['https://parkrdu.com'], 'kept on this Mac');
+  assert.deepEqual((await call('POST', 'prefs', { keepSignedIn: [] })).body.keepSignedIn, [], 'turned off again');
 });
 
 test('Gate 6: the standing state keeps a Mail line only as a count, a marker only as a date, and counts', async () => {

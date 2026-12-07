@@ -10,8 +10,12 @@
 //   Read      scroll (and every read operation: open, observe, extract…)
 //   Interact  press, type or select on a control that commits nothing (e.g. a GET search form with text inputs only)
 //   Commit    money, sending, posting, deleting, signing in, creating accounts, uploads, downloads → refused with
-//             "That step needs you." The only press of a commit step is the exact-terms card's one control, once, after
-//             Ty's yes, on the practice site this Mac serves (tai-standing/booking.mjs); nothing else overrides it.
+//             "That step needs you." The only press of a commit step is the step card's one control, once, after Ty's yes
+//             to that control on that page (tai-standing/booking.mjs, v6.8.8.6 session 6 H1); nothing else overrides it.
+//             A step that takes payment is never hers, with or without a yes (takesPayment).
+// v6.8.8.6 session 6 (H2): LocAI Browser runs this same file inside the page before every press, type or select
+// (Browser/page/act.js through BrowserModule.swift and the Linux twin, `nativeRefusal`), so it must stay a plain script:
+// no imports, only `export` before top-level declarations.
 
 export const COMMIT_REFUSAL = 'That step needs you.';
 /** D1's word list: an accessible name with any of these words (or phrases) is Commit. */
@@ -44,6 +48,19 @@ export function classifyStep(c, kind) {
   if (!c.enabled) commit.push('disabled');   // a disabled control is not TIA's to force
   return commit.length ? { tier: 'commit', rules: [...commit, ...interact] } : { tier: 'interact', rules: interact.length ? interact : ['interact-default'] };
 }
-/** G2: a commit step that takes payment or a secret (a card field, a password, a one-time code in its form) is Ty's to
- *  press, always; she fills nothing in. */
-export const takesPayment = (c) => !!c?.form?.sensitive || isExcludedField(c ?? {});
+/** Words in a control's name that mean the press spends money (a subset of COMMIT_WORDS): such a press is Ty's. */
+export const PAYMENT_WORDS = Object.freeze(['pay', 'buy', 'purchase', 'checkout', 'order', 'donate', 'subscribe']);
+const PAY_RE = new RegExp(`(^|[^a-z])(${PAYMENT_WORDS.join('|')})(?=$|[^a-z])`, 'i');
+/** G2, v6.8.8.6 session 6 (H1): a step that takes payment or a secret (a card field, a password or a one-time code in its
+ *  form, or a control named for paying) is Ty's to press, always; she fills nothing in. */
+export const takesPayment = (c) => !!c?.form?.sensitive || isExcludedField(c ?? {}) || PAY_RE.test(String(c?.name ?? ''));
+/** H2: the check LocAI Browser runs itself before a press, type or select (page/act.js runs this file, so it is these
+ *  rules, not a copy). `hostTier` is what the host called the step: a step the rules put in Commit is refused unless the
+ *  host called it commit (the card's one control after Ty's yes), and a payment step is refused whatever the host said. */
+export function nativeRefusal(c, kind, hostTier) {
+  if (kind === 'scroll') return null;
+  const d = classifyStep(c, kind);
+  if (d.tier === 'commit' && takesPayment(c)) return { error: 'payment-is-his', rules: d.rules };
+  if (d.tier === 'commit' && hostTier !== 'commit') return { error: 'commit-tier', rules: d.rules };
+  return null;
+}

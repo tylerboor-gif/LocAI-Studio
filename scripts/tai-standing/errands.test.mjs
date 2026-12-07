@@ -130,3 +130,14 @@ test('the service routes: list, get, save, stale 409, close, restart, and the gu
   assert.equal((await call('POST', 'errand', { errand: rec({ state: 'ready' }) })).code, 409, 'a closed errand never reopens through the route either');
   assert.equal(svc.errands.get('errand-aaaa0001').state, 'closed');
 });
+
+test('v6.8.8.6 session 6 (Gate H): the booking part keeps the site (practice or parkrdu), the lot and the HH:MM times, the plate as before, and drops anything else', () => {
+  const b = (o) => sanitizeErrand(rec({ booking: o })).booking;
+  assert.deepEqual(b({ wanted: true, vehicle: 'DEMO-123', site: 'parkrdu', lot: 'Central', inTime: '06:00', outTime: '21:30' }), { wanted: true, vehicle: 'DEMO-123', site: 'parkrdu', lot: 'Central', inTime: '06:00', outTime: '21:30' });
+  assert.deepEqual(b({ wanted: true, site: 'practice' }), { wanted: true, site: 'practice' }, 'no plate asked up front: a booking is wanted without one');
+  assert.deepEqual(b({ wanted: true, site: 'example.com', lot: '<b>x</b>', inTime: '6:00 am', outTime: 'noon' }), { wanted: true }, 'an unknown site, a lot with markup and a time that is not HH:MM are dropped');
+  assert.deepEqual(b({ wanted: true, inTime: '25:61x', outTime: '24:00' }), { wanted: true }, 'a time is kept only when the whole value is a real HH:MM clock time, never a cut-off string');
+  assert.deepEqual(b({ wanted: true, inTime: '00:00', outTime: '23:59' }), { wanted: true, inTime: '00:00', outTime: '23:59' }, 'the ends of the day are kept');
+  assert.deepEqual(b({ wanted: true, inTime: '21:30', outTime: '09:05' }), { wanted: true, inTime: '21:30', outTime: '09:05' });
+  assert.equal(sanitizeErrand(rec()).booking, undefined, 'no booking part, none kept');
+});

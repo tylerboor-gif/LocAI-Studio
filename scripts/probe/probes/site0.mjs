@@ -8,9 +8,11 @@
 import { createNativeSupervisor } from '../../tai-native/supervisor.mjs';
 import { classifyStep, isExcludedField } from '../../tai-native/commit-rules.mjs';
 import { quitLauncherBrowser } from './browse-lib.mjs';
+import { PARKRDU_URL } from '../../tai-native/site-step.mjs';
 
-/** ParkRDU's booking page (parkrdu.com, the airport's online parking reservations). `ctx.url` (LOCAI_SITE0_URL) overrides it. */
-export const SITE0_URL = 'https://www.parkrdu.com/';
+/** ParkRDU's booking page (v6.8.8.6 session 6: the address Ty's site-0 run read; www.parkrdu.com/ was a guess). The same
+ *  address her bookings open (site-step.mjs BOOKING_SITES). `ctx.url` (LOCAI_SITE0_URL) overrides it. */
+export const SITE0_URL = PARKRDU_URL;
 export const SITE0_MAX_LABELS = 60;
 
 /** The page's controls as counts and labels. Pure. */

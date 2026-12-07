@@ -1,5 +1,5 @@
 import { launcherClaims, registerActionClaimTransport } from '../utils/tai/capabilities/actionClaims';
-import { TaiTermsCards, useBookings } from './TaiTermsCard';
+import { TaiTermsCards, useBookings, useTermsShown } from './TaiTermsCard';
 import { watchNativeBuilding } from '../utils/tai/nativeBuilding';
 import { ErrandPill } from './TaiErrandPill';
 import { taiPrefGet, taiPrefSet } from '../utils/tai/prefsStore';
@@ -689,6 +689,10 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   useEffect(() => watchNativeBuilding(setNativeBuilding), []);
   // v6.8.8.6 session 5B (G2): the bookings, read once by the host (and again when an errand or booking changes here).
   const { bookings, reload: reloadBookings } = useBookings(0);
+  // v6.8.8.6 session 6 (H9): the card is a popover beside the stage (TaiDelivery) or, in Mini, where he is talking. It no
+  // longer sits in the stage's approvals slot, so it never shifts the stage or the composer.
+  const termsBookings = useTermsShown(bookings, replyInProgress(session));
+  const termsCard = termsBookings.length ? <TaiTermsCards bookings={termsBookings} onChanged={() => void reloadBookings()} /> : null;
   const composerControls = <>
     {composerHasVoice ? <VoicePill key={composerMode} compact label="Voice" mode={composerMode} value={effectiveVoiceFor(composerMode) ?? undefined} voices={composerVoices(voices[composerMode], pocketRoster)} settling={voices[composerMode] === undefined && voiceDiscovery[composerMode]?.state !== 'error'} discovery={voices[composerMode] === undefined && pocketRoster && voiceDiscovery[composerMode]?.state !== 'loading' ? { state: 'ready' } : voiceDiscovery[composerMode]} qwenOnlyVoices={qwenOnlyVoices}
       onOpen={() => loadVoices(composerMode)} onRefresh={() => loadVoices(composerMode, true)} onPick={id => chooseVoice(composerMode, id)}
@@ -742,7 +746,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       <TaiSayingNow />
       {/* v6.8.6.4 Gate 5: the signal bars hold steady once TAI's reply has started (text or audio). */}
       {/* v6.8.8.2 E2: Mini TIA's bubble carries her action line; the drawer carries the browser task's live view. */}
-      {taiMounted && <TaiDelivery session={session} hands={handsProp && HANDS_LIVE.includes(handsProp.state) ? `Simulation · ${handsProp.state}` : null} liveView={<BrowserLiveView onResume={() => { void submitTyped('go ahead'); }} />} />}
+      {taiMounted && <TaiDelivery session={session} termsCard={termsCard} hands={handsProp && HANDS_LIVE.includes(handsProp.state) ? `Simulation · ${handsProp.state}` : null} liveView={<BrowserLiveView onResume={() => { void submitTyped('go ahead'); }} />} />}
       {taiMounted && <TaiRemoteGlyph answering={!!session.activeResponseId && session.turns.some(t => t.role === 'assistant' && t.responseId === session.activeResponseId && (t.generatedText.length > 0 || t.delivery === 'playing'))} />}
       {/* RESUME_AFTER_G2 G2b item 4 [T]: below the settings, in Ty's order: Shortcuts, then Readiness, then TIA session usage last. */}
       {labActive && facts.usageRailEl && createPortal(<><TaiShortcutsPanel /><TaiReadinessReport report={readiness?.mode === composerMode ? readiness.report : null} checking={readiness?.mode === composerMode && readiness.checking} error={readiness?.mode === composerMode ? readiness.error : undefined} modeLabel={TRANSPORT_LABEL[composerMode] ?? composerMode} /><TaiRailStatus onOpenDiagnostics={openModelHealth} /><div ref={setDiagnosticsEl} data-tai-diagnostics-slot /><BackgroundPresenceRetiredNotice /><TaiSessionUsage session={session} /></>, facts.usageRailEl)}
@@ -806,7 +810,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           afterTurns: <><TaiThreadLine session={session} /><MinutesCards sessionId={session.sessionId} onOpen={setViewingMinutes} /><ScribeStatusRow /></>,
           // v6.8.6.3 Gate C: Voice engines moved from this siderail fold to the TAI Voice pill (one component, same store).
           // v6.8.8 Gate C: Listening & minutes left this rail for What TAI can do › Discover capabilities (below).
-          approvals: <><TaiRetrievalApprovals /><TaiTermsCards bookings={bookings} onChanged={() => void reloadBookings()} /></>, approvalWaiting: taiApprovalWaiting, tools: <LabComposerHelp m={composer} />,
+          approvals: <TaiRetrievalApprovals />, approvalWaiting: taiApprovalWaiting, termsCard, tools: <LabComposerHelp m={composer} />,
           vision: <TaiVisionEvidence session={session} onAsk={text => { noteReplacingCause('replaced'); return controller.say(text); }} onStartLocal={() => startSession('qwen-local')} />,
           onSay: text => { noteReplacingCause('replaced'); void controller.say(text); },
           shortcutAsk: pendingShortcutQuestion, onOpenShortcuts: () => void openShortcut().catch(() => undefined),

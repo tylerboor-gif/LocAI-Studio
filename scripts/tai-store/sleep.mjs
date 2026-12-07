@@ -29,6 +29,7 @@ import { FIT, recallFit, mineFriction, replayLesson, replayPin, lessonsSlice, wa
 import { heavyFriction, libraryStore, hubLessonsStore, hubRelated, libraryEntry, HEAVY_HUB_LESSONS } from './sleepHeavy.mjs';
 import { PCC_CALLS_PER_NIGHT, PCC_NIGHT_MS, privateCloudFor, brainsWords, mergeMessages, checkMerged, noteMessages, checkNoteLines, lessonMessages, checkLessonDraft, pairMessages, pairVerdict, afmUnsure, exchangePrompt, jsonIn, NOTE_MEMORIES_MAX, variationMessages, checkVariations, VARIATIONS, VARIATIONS_MUST_FIX, VARIATION_INSTRUCTIONS, VARIATION_SCHEMA } from './sleepDream.mjs';
 import { playbookStore, practiceStep, playbookWatch, PRACTICE_TASK, WATCH_RUNS as PLAYBOOK_WATCH_RUNS } from './sleepPractice.mjs';
+import { practiceShape } from '../tai-native/practice-shape.mjs';
 import { steeringPairs, steerPrompt, steerKey, habitCandidates, habitMessages, checkHabitDraft, habitsSlice, dreamTest, habitWatch, STEER_INSTRUCTIONS, STEER_SCHEMA, HABIT_DRAFT_INSTRUCTIONS, HABIT_DRAFT_SCHEMA, ABOUT_INSTRUCTIONS, ABOUT_SCHEMA, DREAM_ANSWER_SCHEMA, JUDGE_INSTRUCTIONS, JUDGE_SCHEMA, HABIT_FENCE, HABIT_WINDOW_DAYS, HABITS_PER_PASS, HABIT_LABELS_PER_PASS, HABIT_WATCH_TURNS, HABIT_MIN_CONVERSATIONS } from './sleepHabits.mjs';
 export { PCC_CALLS_PER_NIGHT };
 
@@ -437,6 +438,15 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
     const r = await practiceStep({ store, browser: practice.browser, choose: choosePick, propose: (messages) => pccAsk(passId, 'playbook', messages, signal), signal });
     if (r.unavailable) { journal.append({ type: 'practice-skipped', passId, at: now(), stepId, why: r.unavailable }); return []; }
     for (const run of r.runs) journal.append({ type: 'practice', passId, at: now(), stepId, task: PRACTICE_TASK, scenario: run.scenario, passed: run.passed, steps: run.steps, retries: run.retries, why: run.why, ...(run.commitPressed ? { commitPressed: true } : {}) });
+    // v6.8.8.6 session 6 (H7): each site playbook learned from a run Ty watched, practised on the practice site's copy of
+    // its shape (practice-shape.mjs). The real site is never visited in sleep; nothing is pressed past an interact step.
+    for (const pb of (practice.sitePlaybooks?.() ?? []).slice(0, 3)) {
+      if (signal?.aborted) break;
+      let b = null;
+      try { b = await practice.browser(); const run = await practiceShape({ b, playbook: pb }); journal.append({ type: 'practice', passId, at: now(), stepId, task: `site:${pb.origin}`, passed: run.passed, steps: run.steps, retries: 0, why: run.why }); }
+      catch (e) { journal.append({ type: 'practice-skipped', passId, at: now(), stepId, why: String(e?.code ?? e?.message ?? 'browser').slice(0, 60) }); }
+      finally { await Promise.resolve(b?.close?.()).catch(() => {}); }
+    }
     if (r.proposal) journal.append({ type: 'dream', passId, at: now(), stepId, what: 'playbook', proposed: 'pcc', verdict: r.change ? 'kept' : 'rejected', why: r.proposal.why ?? null });
     if (!r.change) return [];
     const written = store.write(r.change.playbook), rp = r.change.replay;

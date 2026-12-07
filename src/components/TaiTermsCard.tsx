@@ -7,15 +7,20 @@
  * Shown where TIA's approvals show and under the errand on Today. Built from the shared blocks (house rule 9).
  */
 import { useCallback, useEffect, useState } from 'react';
-import { Badge, Button, ButtonRow, Surface } from './ui';
-import { bookingCheck, bookingShow, bookingStop, bookingYes, bookingsList, subscribeErrands, TERM_KEYS, type Booking, type Errand, type TermKey } from '../utils/tai/standing/client';
-import { momentOf, termSource, type CardMoment } from '../utils/tai/errands/booking';
+import { Badge, Button, ButtonRow, Field, Surface, Toggle } from './ui';
+import { bookingCheck, bookingGoOn, bookingPaid, bookingProvide, bookingShow, bookingStop, bookingYes, bookingsList, standingPrefsGet, standingPrefsSave, subscribeErrands, TERM_KEYS, type Booking, type BookingNeed, type Errand, type TermKey } from '../utils/tai/standing/client';
+import { momentOf, NEED_WORD, PURPOSE_WORDS, termSource, WAITING_MOMENTS, type CardMoment } from '../utils/tai/errands/booking';
 
 const TERM_TITLE: Readonly<Record<TermKey, string>> = { lot: 'Lot', in: 'In', out: 'Out', vehicle: 'Vehicle', price: 'Price', fees: 'Fees', total: 'Total', cancelling: 'Cancelling' };
 const PILL: Readonly<Record<CardMoment, { word: string; tone: 'warn' | 'good' | 'neutral' }>> = {
   ask: { word: 'Waiting on you', tone: 'warn' }, changed: { word: 'Waiting on you', tone: 'warn' }, unsure: { word: 'Not sure yet', tone: 'neutral' },
   done: { word: 'Reserved', tone: 'good' }, pay: { word: 'Yours to do', tone: 'warn' },
+  // v6.8.8.6 session 6: an ask-first step (H1, H4), a value she needs, his sign-in (H5), a stop.
+  step: { word: 'Waiting on you', tone: 'warn' }, needs: { word: 'Waiting on you', tone: 'warn' }, 'sign-in': { word: 'Yours to do', tone: 'warn' }, stopped: { word: 'Stopped', tone: 'neutral' },
 };
+/** The site, under the pill. */
+export const siteLabel = (b: Booking) => (b.site === 'parkrdu' ? 'ParkRDU · parkrdu.com' : 'practice site on this Mac');
+const hostOf = (url: string) => { try { return new URL(url).host; } catch { return ''; } };
 /** The headline and the line under it, per moment. Pure (exported for tests). */
 export function cardWords(b: Booking): { headline: string; sub: string } {
   const t = b.terms, m = momentOf(b);
@@ -25,7 +30,11 @@ export function cardWords(b: Booking): { headline: string; sub: string } {
   }
   if (m === 'unsure') return { headline: 'She can’t tell yet whether it went through.', sub: 'One press, no answer from the page.' };
   if (m === 'done') return { headline: `Reserved for ${t.total}.`, sub: 'The page shows the same terms you approved.' };
-  if (m === 'pay') return { headline: `Ready for you to pay ${t.total}.`, sub: 'Everything up to payment is done and matches the terms here.' };
+  if (m === 'pay') return b.code === 'no-confirmation-yet' ? { headline: 'No confirmation on the page yet.', sub: 'Tell her when the page shows one; she reads it from the page.' } : { headline: t.total && t.total !== 'not shown' ? `Ready for you to pay ${t.total}.` : 'Ready for you to pay.', sub: 'Everything up to payment is done and matches the terms here.' };
+  if (m === 'step') return { headline: b.control ? `Press ${b.control.name}?` : 'Type these details?', sub: `${b.control ? `She would press it ${PURPOSE_WORDS[b.purpose ?? 'continue'] ?? PURPOSE_WORDS.continue}.` : 'Then she goes on.'} Nothing has been pressed.` };
+  if (m === 'needs') return { headline: 'She needs a detail to go on.', sub: 'She types only what you give her here, after you see it on this card.' };
+  if (m === 'sign-in') return { headline: 'This site wants you signed in.', sub: 'Sign in yourself in her window. She never sees or types your password.' };
+  if (m === 'stopped') return { headline: b.state === 'stopped' ? 'She stopped here.' : b.state === 'not-reserved' ? 'The page holds no booking for this.' : 'She stopped on this page.', sub: b.code ? `Why: ${b.code}. Nothing more was pressed.` : 'Nothing more was pressed.' };
   return { headline: `Reserve this for ${t.total}?`, sub: 'These are the page’s terms right now. Nothing has been pressed.' };
 }
 
@@ -51,10 +60,13 @@ export function TermsCard({ b, errand, onChanged }: { b: Booking; errand?: Erran
   };
   return (
     <Surface level={2} as="section" className="ui-terms-card" aria-label="Exact terms" data-tai-terms-card={b.id} data-tai-terms-moment={m}>
-      <div className="ui-list-title"><Badge tone={pill.tone} data-tai-terms-pill>{pill.word}</Badge> <span className="ui-list-meta">Parking for your trip · practice site on this Mac</span></div>
+      <div className="ui-list-title"><Badge tone={pill.tone} data-tai-terms-pill>{pill.word}</Badge> <span className="ui-list-meta">Parking for your trip · {siteLabel(b)}</span></div>
       <h3 className="ui-terms-headline" data-tai-terms-headline>{words.headline}</h3>
       <p className="ui-list-meta">{words.sub}</p>
-      <ul className="ui-list" data-tai-terms>
+      {m === 'step' && <StepRows b={b} />}
+      {m === 'needs' && <NeedsForm b={b} busy={busy} act={act} />}
+      {m === 'sign-in' && <SignIn b={b} busy={busy} act={act} />}
+      {TERMS_MOMENTS.includes(m) && <ul className="ui-list" data-tai-terms>
         {TERM_KEYS.map(k => {
           const changed = m === 'changed' && (b.changed ?? []).includes(k);
           return <li key={k} className="ui-list-row" data-tai-term={k} {...(changed ? { 'data-tai-term-changed': true } : {})}>
@@ -63,11 +75,23 @@ export function TermsCard({ b, errand, onChanged }: { b: Booking; errand?: Erran
             <div className="ui-list-meta">{changed ? <Badge tone="warn">was {b.was?.[k]}</Badge> : termSource(k, confirmedDays)}</div>
           </li>;
         })}
-      </ul>
-      {(m === 'ask' || m === 'changed') && <>
-        <p className="ui-list-meta">Yes lets her press one button, once: <strong>{b.control.name}</strong> on this page. If anything above changes first, she stops and asks again. She never types a card, a password or a code.</p>
+      </ul>}
+      {m === 'step' && <>
+        <p className="ui-list-meta">Yes lets her type what is shown here, then press one button, once{b.control ? <>: <strong>{b.control.name}</strong></> : ''} on this page. If anything changes first, she stops and asks again.</p>
         <ButtonRow>
-          <Button variant="primary" disabled={busy} data-tai-terms-yes onClick={() => void act(() => bookingYes(b.id, b.digest), 'She did not press it')}>{m === 'changed' ? `Yes, reserve at ${b.terms.total}` : `Yes, press ${b.control.name}`}</Button>
+          <Button variant="primary" disabled={busy} data-tai-step-yes onClick={() => void act(() => bookingYes(b.id, b.digest), 'She did not do it')}>{b.control ? `Yes, press ${b.control.name}` : 'Yes, type these'}</Button>
+          <Button variant="quiet" disabled={busy} data-tai-terms-show onClick={() => void act(() => bookingShow(b.id), 'Her browser could not be shown')}>Show me the page</Button>
+          <Button variant="quiet" disabled={busy} data-tai-terms-stop onClick={() => void act(() => bookingStop(b.id), 'She could not stop')}>Stop here</Button>
+        </ButtonRow>
+      </>}
+      {m === 'stopped' && b.state === 'failed' && <ButtonRow>
+        <Button variant="secondary" disabled={busy} data-tai-terms-show onClick={() => void act(() => bookingShow(b.id), 'Her browser could not be shown')}>Show me the page</Button>
+        <Button variant="quiet" disabled={busy} data-tai-terms-goon onClick={() => void act(() => bookingGoOn(b.id), 'She could not go on')}>Look again and go on</Button>
+      </ButtonRow>}
+      {(m === 'ask' || m === 'changed') && <>
+        <p className="ui-list-meta">Yes lets her press one button, once: <strong>{b.control?.name}</strong> on this page. If anything above changes first, she stops and asks again. She never types a card, a password or a code.</p>
+        <ButtonRow>
+          <Button variant="primary" disabled={busy} data-tai-terms-yes onClick={() => void act(() => bookingYes(b.id, b.digest), 'She did not press it')}>{m === 'changed' ? `Yes, reserve at ${b.terms.total}` : `Yes, press ${b.control?.name ?? 'it'}`}</Button>
           <Button variant="quiet" disabled={busy} data-tai-terms-change onClick={() => void act(async () => { await bookingStop(b.id); setNote('Stopped. Tell TIA what to change.'); }, 'She could not stop')}>Change something</Button>
           <Button variant="quiet" disabled={busy} data-tai-terms-stop onClick={() => void act(() => bookingStop(b.id), 'She could not stop')}>Stop here</Button>
         </ButtonRow>
@@ -76,27 +100,107 @@ export function TermsCard({ b, errand, onChanged }: { b: Booking; errand?: Erran
         <p className="ui-list-meta">The next button takes payment. That one is yours: she has filled nothing in and will not press it. Her browser is open on the page for you.</p>
         <ButtonRow>
           <Button variant="primary" disabled={busy} data-tai-terms-show onClick={() => void act(() => bookingShow(b.id), 'Her browser could not be shown')}>Show me the page</Button>
+          <Button variant="secondary" disabled={busy} data-tai-terms-paid onClick={() => void act(() => bookingPaid(b.id), 'She could not read the page')}>I've paid</Button>
           <Button variant="quiet" disabled={busy} data-tai-terms-stop onClick={() => void act(() => bookingStop(b.id), 'She could not stop')}>Stop here</Button>
         </ButtonRow>
       </>}
       {m === 'unsure' && <>
-        <p className="ui-list-meta" data-tai-terms-once>She pressed {b.control.name} once{b.pressedAt ? ` at ${new Date(b.pressedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''} and the page did not answer in time. She has not pressed again and will not. Booking <strong>{b.id}</strong> (the same one, however many times she checks).</p>
+        <p className="ui-list-meta" data-tai-terms-once>She pressed {b.control?.name ?? 'it'} once{b.pressedAt ? ` at ${new Date(b.pressedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''} and the page did not answer in time. She has not pressed again and will not. Booking <strong>{b.id}</strong> (the same one, however many times she checks).</p>
         <ButtonRow>
           <Button variant="primary" disabled={busy} data-tai-terms-check onClick={() => void act(() => bookingCheck(b.id), 'The page could not be read')}>Check the page again</Button>
         </ButtonRow>
       </>}
-      {m === 'done' && <p className="ui-list-meta" data-tai-terms-confirmation>Confirmation <strong>{b.confirmation}</strong>, read from the page{b.confirmedBy === 'later-read' ? ' when she checked it again' : ''}. Booking {b.id} · pressed once.</p>}
+      {m === 'done' && <p className="ui-list-meta" data-tai-terms-confirmation>Confirmation <strong>{b.confirmation}</strong>, read from the page{b.confirmedBy === 'later-read' ? ' when she checked it again' : ''}. Booking {b.id} · {b.paidAt ? 'you paid' : 'pressed once'}.</p>}
+      {m === 'done' && b.email && <p className="ui-list-meta" data-tai-terms-email>The confirmation email: “{b.email.subject}” from {b.email.from}{b.email.date ? `, ${b.email.date}` : ''}.</p>}
       {note && <p className="ui-list-meta" role="status">{note}</p>}
     </Surface>
   );
 }
 
-/** The cards TIA's conversation shows: every booking still waiting on him or on the page, and one reserved in the last 10
- *  minutes. The host reads the bookings once (useBookings in TaiAppHost) and passes them down, so a card showing in Mini or
- *  on the stage makes no launcher call of its own. */
-export const CARD_RECENT_MS = 10 * 60_000;
+/** The moments that show the exact terms (the locked mock-up's rows). */
+const TERMS_MOMENTS: readonly CardMoment[] = ['ask', 'changed', 'unsure', 'done', 'pay'];
+type Act = (f: () => Promise<unknown>, failed: string) => Promise<void>;
+/** H1, H4: the step she asks about: that page, that one control, and every value of his she will type first. */
+function StepRows({ b }: { b: Booking }) {
+  return <ul className="ui-list" data-tai-step>
+    <li className="ui-list-row"><div><div className="ui-list-meta">Page</div><div className="ui-list-title">{hostOf(b.page)}</div></div><div className="ui-list-meta">her browser</div></li>
+    {(b.fills ?? []).map(f => <li key={`${f.label}|${f.key}`} className="ui-list-row" data-tai-step-fill={f.key}><div><div className="ui-list-meta">{f.label}</div><div className="ui-list-title">{f.value}</div></div><div className="ui-list-meta">you told her</div></li>)}
+    {b.control && <li className="ui-list-row" data-tai-step-control><div><div className="ui-list-meta">Then she presses</div><div className="ui-list-title">{b.control.name}{b.control.context ? ` · ${b.control.context}` : ''}</div></div><div className="ui-list-meta">once</div></li>}
+  </ul>;
+}
+/** H4: the values she needs; he types them here (or says them). Each is checked by the launcher before it is kept. */
+function NeedsForm({ b, busy, act }: { b: Booking; busy: boolean; act: Act }) {
+  const [vals, setVals] = useState<Partial<Record<BookingNeed, string>>>({});
+  const needs = b.needs ?? [];
+  return <form data-tai-needs onSubmit={e => { e.preventDefault(); void act(() => bookingProvide(b.id, vals), 'She could not take that'); }}>
+    <ul className="ui-list">{needs.map(k => <li key={k} className="ui-list-row" data-tai-need={k}><label><span className="ui-list-meta">{NEED_WORD[k] ?? k}</span>
+      <Field width="md" value={vals[k] ?? ''} onChange={e => setVals(v => ({ ...v, [k]: e.target.value }))} placeholder={k.endsWith('Time') ? '6:00 am' : ''} autoComplete="off" /></label></li>)}</ul>
+    <ButtonRow>
+      <Button type="submit" variant="primary" disabled={busy || !needs.some(k => (vals[k] ?? '').trim())} data-tai-needs-give>Give these to TIA</Button>
+      <Button variant="quiet" disabled={busy} data-tai-terms-stop onClick={() => void act(() => bookingStop(b.id), 'She could not stop')}>Stop here</Button>
+    </ButtonRow>
+  </form>;
+}
+/** H5: he signs in himself in her window; "keep me signed in" for this site is his to turn on (off by default). */
+function SignIn({ b, busy, act }: { b: Booking; busy: boolean; act: Act }) {
+  const [kept, setKept] = useState<boolean | null>(null);
+  const origin = b.origin ?? '';
+  useEffect(() => { let on = true; standingPrefsGet().then(p => { if (on) setKept((p.keepSignedIn ?? []).includes(origin)); }, () => { if (on) setKept(false); }); return () => { on = false; }; }, [origin]);
+  const flip = (next: boolean) => void act(async () => { const p = await standingPrefsGet(); const list = (p.keepSignedIn ?? []).filter(o => o !== origin); await standingPrefsSave({ keepSignedIn: next ? [...list, origin] : list }); setKept(next); }, 'Not changed');
+  return <>
+    <div className="ui-list-row" data-tai-keep-signed-in><Toggle checked={kept === true} disabled={busy || kept === null || !origin.startsWith('https:')} onChange={flip} label={`Keep me signed in on ${hostOf(origin) || 'this site'}`} showLabel />
+      <span className="ui-list-meta">In her browser only. Off: she starts signed out each time.</span></div>
+    <ButtonRow>
+      <Button variant="primary" disabled={busy} data-tai-terms-show onClick={() => void act(() => bookingShow(b.id), 'Her browser could not be shown')}>Show me the page</Button>
+      <Button variant="secondary" disabled={busy} data-tai-signed-in onClick={() => void act(() => bookingGoOn(b.id), 'She could not go on')}>I've signed in</Button>
+      <Button variant="quiet" disabled={busy} data-tai-terms-stop onClick={() => void act(() => bookingStop(b.id), 'She could not stop')}>Stop here</Button>
+    </ButtonRow>
+  </>;
+}
+export { WAITING_MOMENTS };
+
+/** v6.8.8.6 session 6 (H9): which bookings TIA's conversation shows, as a popover beside the stage (or, in Mini, where he
+ *  is talking). One waiting on him opens it by itself and stays until he answers. One that ends while it is shown
+ *  (reserved, stopped, failed, not reserved) stays until her reply about it ends, then closes; the errand stays on Today.
+ *  A booking that had already ended when the page loaded never opens it. Pure (exported for tests). */
+export const LINGER_NO_REPLY_MS = 10_000;
+export function termsShown(bookings: readonly Booking[], lingering: ReadonlyMap<string, { sawReply: boolean; since: number }>, now: number): Booking[] {
+  return (Array.isArray(bookings) ? bookings : []).filter(b => {
+    const m = momentOf(b);
+    if (m && (WAITING_MOMENTS.includes(m) || m === 'unsure')) return true;
+    const l = lingering.get(b.id);
+    return !!l && (l.sawReply || now - l.since < LINGER_NO_REPLY_MS);
+  });
+}
+/** The hook behind it: watches the bookings and her reply (`replyActive`). */
+export function useTermsShown(bookings: readonly Booking[], replyActive: boolean): Booking[] {
+  const [lingering, setLingering] = useState<Map<string, { sawReply: boolean; since: number }>>(() => new Map());
+  const [waitingIds, setWaitingIds] = useState<Set<string>>(() => new Set());
+  const [, setTick] = useState(0);
+  // A booking that was waiting (or unsure) and now has ended lingers until her reply about it ends.
+  useEffect(() => {
+    const live = new Set<string>(), ended: string[] = [];
+    for (const b of bookings ?? []) { const m = momentOf(b); if (m && (WAITING_MOMENTS.includes(m) || m === 'unsure')) live.add(b.id); else if (waitingIds.has(b.id)) ended.push(b.id); }
+    if (ended.length) setLingering(prev => { const next = new Map(prev); for (const id of ended) next.set(id, { sawReply: replyActive, since: Date.now() }); return next; });
+    if ([...live].some(id => !waitingIds.has(id)) || [...waitingIds].some(id => !live.has(id))) setWaitingIds(live);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookings]);
+  useEffect(() => {
+    if (!lingering.size) return;
+    if (replyActive) { if ([...lingering.values()].some(l => !l.sawReply)) setLingering(prev => new Map([...prev].map(([id, l]) => [id, { ...l, sawReply: true }]))); return; }
+    // Her reply ended (or never started): a lingering card that saw her reply closes now; one that did not, after a short wait.
+    const done = [...lingering].filter(([, l]) => l.sawReply).map(([id]) => id);
+    if (done.length) { setLingering(prev => { const next = new Map(prev); for (const id of done) next.delete(id); return next; }); return; }
+    const t = setTimeout(() => { setLingering(prev => new Map([...prev].filter(([, l]) => Date.now() - l.since < LINGER_NO_REPLY_MS))); setTick(n => n + 1); }, LINGER_NO_REPLY_MS);
+    return () => clearTimeout(t);
+  }, [replyActive, lingering]);
+  return termsShown(bookings, lingering, Date.now());
+}
+
+/** The cards themselves, for the bookings `useTermsShown` chose (the host reads the bookings once and passes them down,
+ *  so a card in Mini or on the stage makes no launcher call of its own). */
 export function TaiTermsCards({ bookings, onChanged }: { bookings: readonly Booking[]; onChanged?: () => void }) {
-  const shown = (Array.isArray(bookings) ? bookings : []).filter(b => b.state === 'asking' || b.state === 'changed' || b.state === 'uncertain' || b.state === 'payment' || (b.state === 'reserved' && Date.now() - b.updatedAt < CARD_RECENT_MS));
+  const shown = (Array.isArray(bookings) ? bookings : []).filter(b => momentOf(b));
   if (!shown.length) return null;
   return <div data-tai-terms-cards>{shown.map(b => <TermsCard key={b.id} b={b} onChanged={onChanged} />)}</div>;
 }

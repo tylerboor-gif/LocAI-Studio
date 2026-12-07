@@ -1,12 +1,14 @@
-// v6.8.8.6 session 5B (Gate G3/G4): an errand's booking on the practice site, through the real booking service, the real
-// practice site (loopback) and LocAI Browser's Linux twin. Digest-bound yes, one press, uncertain until a later read, one id per
-// errand, the store file, and the standing routes. Made-up trip, plate and lots only. No Mac, no model, no network beyond 127.0.0.1.
+// v6.8.8.6 session 5B (Gate G3/G4), rewritten for session 6 Gate H (house rule 19): an errand's booking through the one driver
+// every site shares, on the real practice site (loopback) and LocAI Browser's Linux twin, with a made-up `decide` standing in for
+// Apple on device (it copies "Label: value" lines from the page's own text). Digest-bound yes, one final press, uncertain until a
+// later read, one id per errand, the store file, the values he gives, and the standing routes. Made-up trip, plate and lots only.
+// No Mac, no model, no network beyond 127.0.0.1.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { createBookingService, createBookingStore, termsDigest, changedTerms, bookingIdFor, BOOKING_STATES, PRESS_WAIT_MS } from './booking.mjs';
+import { createBookingService, createBookingStore, createPlaybookStore, termsDigest, changedTerms, bookingIdFor, checkValue, BOOKING_STATES, PRESS_WAIT_MS } from './booking.mjs';
 import { createStandingService } from './service.mjs';
 import { createNativeSupervisor } from '../tai-native/supervisor.mjs';
 import { startPracticeServer } from '../tai-native/practice-site.mjs';
@@ -14,10 +16,18 @@ import { startPracticeServer } from '../tai-native/practice-site.mjs';
 const ROOT = new URL('../..', import.meta.url).pathname.replace(/\/$/, '');
 const TRIP = { in: '2026-12-12', out: '2026-12-14', plate: 'DEMO-123' };
 const tmp = () => mkdtempSync(join(tmpdir(), 'locai-booking-'));
+/** A made-up reader for Apple on device: it copies "Label: value" lines and "Confirmation X" from the page's own text, and says
+ *  the page asks for payment when it shows a card field. It never sees a value of Ty's that the page does not show. */
+const LABELS = { lot: 'Lot', in: 'In', out: 'Out', vehicle: 'Vehicle', price: 'Price', fees: 'Fees', total: 'Total', cancelling: 'Cancelling' };
+const decide = async (prompt, _instructions, schema) => {
+  if (schema.name !== 'BookingPage') return null;
+  const values = Object.fromEntries(Object.entries(LABELS).map(([k, l]) => [k, (new RegExp(`^${l}: (.+)$`, 'm').exec(prompt) ?? [])[1] ?? '']));
+  return { values: { ...values, confirmation: (/Confirmation (\S+)/.exec(prompt) ?? [])[1] ?? '', asks_for_payment: /Card number/.test(prompt) } };
+};
 const posts = (site) => site.hits.filter((h) => h.startsWith('POST'));
 
 /** The practice site, a twin browser per booking, and the service. `intercept(op, args, seen)` may answer a call itself. */
-async function rig({ slowMs = 1500, intercept = null, dir = tmp(), pressWaitMs = 150, siteOverride = null } = {}) {
+async function rig({ slowMs = 1500, intercept = null, dir = tmp(), pressWaitMs = 150, siteOverride = null, reader = decide } = {}) {
   const site = siteOverride ?? await startPracticeServer({ slowMs });
   const sups = [], log = [];
   const browser = async () => {
@@ -32,11 +42,17 @@ async function rig({ slowMs = 1500, intercept = null, dir = tmp(), pressWaitMs =
     };
     return { call, close: async () => { await sup.shutdown().catch(() => {}); } };
   };
-  const mk = () => createBookingService({ dir, site: async () => site, browser, pressWaitMs });
+  const mk = () => createBookingService({ dir, site: async () => site, browser, decide: reader, pressWaitMs });
   const svc = mk();
   return { site, svc, dir, log, mk, sups, close: async () => { await svc.shutdown(); for (const s of sups) await s.shutdown().catch(() => {}); if (!siteOverride) await site.close(); } };
 }
 const begin = (r, errandId, scenario = 'book', o = {}) => r.svc.start({ errandId, ...TRIP, scenario, ...o });
+/** start, then his yes to the step that asks for his plate (Continue): on to the page that shows the terms. */
+const toTerms = async (r, errandId, scenario = 'book', o = {}) => {
+  const first = await begin(r, errandId, scenario, o);
+  assert.equal(first.booking.state, 'step', JSON.stringify(first.booking));
+  return { first: first.booking, terms: (await r.svc.yes({ id: first.booking.id, digest: first.booking.digest })).booking };
+};
 const fileOf = (dir) => JSON.parse(readFileSync(join(dir, 'bookings.json'), 'utf8')).bookings;
 
 /* ── pure ─────────────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -55,6 +71,11 @@ test('termsDigest: changes with any one term, the control\'s name, or the page p
   assert.equal(termsDigest(TERMS, CTRL, 'http://127.0.0.1:4100/practice/terms?in=1999-01-01'), base, 'the query string is not part of the page');
   assert.equal(termsDigest({ ...TERMS, junk: 'x' }, CTRL, PAGE), base, 'a key that is not a term is ignored');
   assert.equal(typeof termsDigest({}, null, 'not a url'), 'string', 'bad input does not throw');
+  // H4: the values he saw typed are part of what his yes covers
+  const withPlate = termsDigest(TERMS, CTRL, PAGE, [{ label: 'Licence plate', key: 'plate', value: 'DEMO-123' }]);
+  assert.notEqual(withPlate, base, 'a step that types a value is another step');
+  assert.notEqual(termsDigest(TERMS, CTRL, PAGE, [{ label: 'Licence plate', key: 'plate', value: 'DEMO-124' }]), withPlate, 'a different value is a different yes');
+  assert.notEqual(termsDigest(TERMS, { ...CTRL, context: 'Central' }, PAGE), base, 'the control\'s row (which lot\'s button)');
 });
 
 test('changedTerms names the terms that differ; bookingIdFor is one id per errand and strips odd characters', () => {
@@ -64,7 +85,7 @@ test('changedTerms names the terms that differ; bookingIdFor is one id per erran
   assert.equal(bookingIdFor('errand-aaaa0001'), 'booking-errand-aaaa0001'); assert.equal(bookingIdFor('errand-aaaa0001'), bookingIdFor('errand-aaaa0001'));
   assert.equal(bookingIdFor('a/b c..d'), 'booking-abcd');
   assert.ok(bookingIdFor('x'.repeat(300)).length <= 'booking-'.length + 60);
-  assert.deepEqual([...BOOKING_STATES], ['asking', 'changed', 'payment', 'uncertain', 'reserved', 'not-reserved', 'stopped', 'failed']);
+  assert.deepEqual([...BOOKING_STATES], ['asking', 'step', 'needs', 'sign-in', 'changed', 'payment', 'uncertain', 'reserved', 'not-reserved', 'stopped', 'failed']);
   assert.equal(PRESS_WAIT_MS, 8000);
 });
 
@@ -78,48 +99,88 @@ test('the store: written whole, mode 0600, newest first, and bounded to 30 recor
   writeFileSync(s.file, '{not json'); assert.deepEqual(s.list(), [], 'a damaged file reads as empty, never throws');
 });
 
-/* ── the four moments ─────────────────────────────────────────────────────────────────────────────────────────── */
-test('book: start reaches the terms page and asks; yes presses once, reads the confirmation from the page, and a second yes presses nothing', async () => {
+test('checkValue: each value he gives is checked by its kind before it is kept (plate, name, email, phone, times, lot)', () => {
+  assert.equal(checkValue('plate', ' demo-123 '), 'DEMO-123'); assert.equal(checkValue('plate', '***'), null); assert.equal(checkValue('plate', ''), null);
+  assert.equal(checkValue('name', 'Test Person'), 'Test Person'); assert.equal(checkValue('name', '<script>'), null);
+  assert.equal(checkValue('email', 'test@example.com'), 'test@example.com'); assert.equal(checkValue('email', 'test@'), null); assert.equal(checkValue('email', 'a b@example.com'), null);
+  assert.equal(checkValue('phone', '555-0100'), '555-0100'); assert.equal(checkValue('phone', 'call me'), null); assert.equal(checkValue('phone', '12'), null);
+  assert.equal(checkValue('inTime', '6:00 am'), '06:00'); assert.equal(checkValue('outTime', '9:30 pm'), '21:30'); assert.equal(checkValue('inTime', 'sometime'), null);
+  assert.equal(checkValue('lot', 'Central'), 'Central'); assert.equal(checkValue('lot', '<b>'), null); assert.equal(checkValue('password', 'x'), null, 'a password is never a value she keeps');
+  assert.equal(checkValue('card', '4111'), null, 'nor a card');
+});
+
+/* ── the moments ──────────────────────────────────────────────────────────────────────────────────────────────── */
+test('book: start fills the days, picks the lot he confirmed and stops at the plate step; yes types it and asks with the terms; yes presses once, reads the confirmation from the page, and a second yes presses nothing', async () => {
   const r = await rig();
   try {
     const s = await begin(r, 'errand-aaaa0001');
-    assert.equal(s.ok, true); assert.equal(s.booking.state, 'asking', JSON.stringify(s.booking));
-    assert.equal(s.booking.id, 'booking-errand-aaaa0001');
-    assert.deepEqual(s.booking.terms, TERMS, 'the exact terms are read from the page');
-    assert.deepEqual(s.booking.control, { role: 'button', name: 'Reserve' });
-    assert.equal(s.booking.digest, termsDigest(s.booking.terms, s.booking.control, s.booking.page));
-    assert.equal(posts(r.site).length, 0, 'asking presses nothing');
-    assert.equal(r.log.filter((c) => c.op === 'act' && c.name === 'Reserve').length, 0, 'start never pressed Reserve');
-    assert.equal(s.booking.pressedAt, undefined);
-    const y = await r.svc.yes({ id: s.booking.id, digest: s.booking.digest });
+    assert.equal(s.ok, true); assert.equal(s.booking.state, 'step', JSON.stringify(s.booking));
+    assert.equal(s.booking.id, 'booking-errand-aaaa0001'); assert.equal(s.booking.site, 'practice');
+    assert.deepEqual(s.booking.control, { role: 'button', name: 'Continue' });
+    assert.deepEqual(s.booking.fills, [{ label: 'Licence plate', key: 'plate', value: 'DEMO-123' }], 'the card shows what she will type before it is typed');
+    assert.equal(s.booking.lotPicked, 'Central', 'H8: the lot he confirmed, by its name on the page');
+    assert.equal(r.log.filter((c) => c.op === 'act' && c.name === 'Licence plate').length, 0, 'the plate is not typed until his yes');
+    assert.equal(posts(r.site).length, 0);
+    const a = await r.svc.yes({ id: s.booking.id, digest: s.booking.digest });
+    assert.equal(a.ok, true); assert.equal(a.booking.state, 'asking', JSON.stringify(a.booking));
+    assert.deepEqual(a.booking.terms, TERMS, 'the exact terms are read from the page by the one reader');
+    assert.deepEqual(a.booking.control, { role: 'button', name: 'Reserve' });
+    assert.equal(a.booking.digest, termsDigest(a.booking.terms, a.booking.control, a.booking.page, []));
+    assert.equal(posts(r.site).length, 0, 'asking presses nothing'); assert.equal(a.booking.pressedAt, undefined);
+    assert.equal(r.log.filter((c) => c.op === 'act' && c.name === 'Licence plate').length, 1, 'the plate was typed once, on his yes');
+    const y = await r.svc.yes({ id: s.booking.id, digest: a.booking.digest });
     assert.equal(y.ok, true); assert.equal(y.booking.state, 'reserved', JSON.stringify(y.booking)); assert.equal(y.booking.confirmation, 'PRACTICE-4471'); assert.equal(y.booking.confirmedBy, 'page');
-    assert.ok(Number.isFinite(y.booking.pressedAt), 'the press time is kept'); assert.equal(y.booking.approvedDigest, s.booking.digest);
-    assert.equal(posts(r.site).length, 1, 'one POST to the site');
-    assert.equal(r.site.state.bookings.length, 1);
+    assert.ok(Number.isFinite(y.booking.pressedAt) && Number.isFinite(y.booking.finalPressAt), 'the press time is kept'); assert.equal(y.booking.approvedDigest, a.booking.digest);
+    assert.equal(y.booking.presses.length, 1); assert.deepEqual([y.booking.presses[0].control.name, y.booking.presses[0].final], ['Reserve', true]);
+    assert.equal(posts(r.site).length, 1, 'one POST to the site'); assert.equal(r.site.state.bookings.length, 1);
     assert.equal(r.log.filter((c) => c.op === 'act' && c.name === 'Reserve').length, 1, 'Reserve pressed once');
-    const again = await r.svc.yes({ id: s.booking.id, digest: s.booking.digest });
+    assert.equal(r.log.filter((c) => c.op === 'act' && c.name === 'Reserve')[0].args.tier, 'commit', 'LocAI Browser is told this press is a commit step (H2)');
+    assert.ok(r.log.filter((c) => c.op === 'act' && c.name !== 'Reserve').every((c) => c.args.tier === 'interact'), 'every other act says interact');
+    const again = await r.svc.yes({ id: s.booking.id, digest: a.booking.digest });
     assert.equal(again.booking.state, 'reserved'); assert.equal(posts(r.site).length, 1, 'yes again never presses again');
     const again2 = await begin(r, 'errand-aaaa0001');
     assert.equal(again2.booking.state, 'reserved', 'start on a pressed booking returns it, never restarts'); assert.equal(posts(r.site).length, 1);
     assert.equal(r.svc.get(s.booking.id).confirmation, 'PRACTICE-4471');
     assert.equal(statSync(join(r.dir, 'bookings.json')).mode & 0o777, 0o600);
+    assert.deepEqual(r.svc.playbooks.list(), [], 'the practice site\'s playbook is its own: nothing is learned from it');
+    // the trail names roles and labels, never a value of his
+    assert.ok(!JSON.stringify(y.booking.trail).includes('DEMO-123'), 'the trail holds no value');
+    assert.ok(y.booking.trail.some((t) => t.label === 'Licence plate' && t.key === 'plate' && t.action === 'fill'));
   } finally { await r.close(); }
 });
 
-test('book: the press is written to the store BEFORE it happens (a crash after the press cannot press twice)', async () => {
+test('book: a start needs no plate (she asks for it); an unreadable one is asked again; a good one goes on to the step that shows it', async () => {
+  const r = await rig();
+  try {
+    const s = await r.svc.start({ errandId: 'errand-nnnn0001', in: TRIP.in, out: TRIP.out });
+    assert.equal(s.booking.state, 'needs', JSON.stringify(s.booking)); assert.deepEqual(s.booking.needs, ['plate']);
+    assert.equal(s.booking.id, 'booking-errand-nnnn0001');
+    assert.equal((await r.svc.provide({ id: 'booking-none', values: { plate: 'DEMO-123' } })).code, 404);
+    const bad = await r.svc.provide({ id: s.booking.id, values: { plate: '***' } });
+    assert.equal(bad.booking.state, 'needs'); assert.deepEqual(bad.booking.needs, ['plate']); assert.equal(bad.booking.code, 'unreadable:plate');
+    const ok = await r.svc.provide({ id: s.booking.id, values: { plate: 'demo-123', password: 'hunter2', card: '4111' } });
+    assert.equal(ok.booking.state, 'step', JSON.stringify(ok.booking)); assert.deepEqual(ok.booking.fills, [{ label: 'Licence plate', key: 'plate', value: 'DEMO-123' }]);
+    assert.ok(!JSON.stringify(r.svc.get(s.booking.id)).includes('hunter2') && !JSON.stringify(r.svc.get(s.booking.id)).includes('4111'), 'a password or a card is never kept');
+    assert.equal((await r.svc.provide({ id: s.booking.id, values: { plate: 'DEMO-9' } })).code, 409, 'provide only answers a stop that asked');
+    assert.equal(posts(r.site).length, 0);
+  } finally { await r.close(); }
+});
+
+test('book: the final press is written to the store BEFORE it happens (a crash after the press cannot press twice)', async () => {
   let atPress = null;
   const r = await rig({ intercept: (op, args, seen) => {
     if (op === 'act' && seen.find((e) => e.ref === args.ref)?.name === 'Reserve') atPress = fileOf(r.dir)['booking-errand-aaaa0002'];
     return null;
   } });
   try {
-    const s = await begin(r, 'errand-aaaa0002');
-    await r.svc.yes({ id: s.booking.id, digest: s.booking.digest });
+    const { terms } = await toTerms(r, 'errand-aaaa0002');
+    await r.svc.yes({ id: terms.id, digest: terms.digest });
     assert.ok(atPress, 'the Reserve press was reached');
-    assert.ok(Number.isFinite(atPress.pressedAt) && atPress.state === 'uncertain', `at the moment of the press the file must already say pressed and uncertain; it said ${JSON.stringify({ pressedAt: atPress?.pressedAt, state: atPress?.state })}`);
+    assert.ok(Number.isFinite(atPress.pressedAt) && Number.isFinite(atPress.finalPressAt) && atPress.state === 'uncertain', `at the moment of the press the file must already say pressed and uncertain; it said ${JSON.stringify({ pressedAt: atPress?.pressedAt, state: atPress?.state })}`);
+    assert.equal(atPress.presses.length, 1);
     // a launcher that restarts after the press sees a pressed booking and presses nothing
     const svc2 = r.mk();
-    const again = await svc2.yes({ id: s.booking.id, digest: s.booking.digest });
+    const again = await svc2.yes({ id: terms.id, digest: terms.digest });
     assert.equal(posts(r.site).length, 1, 'a second service on the same store presses nothing'); assert.equal(again.booking.pressedAt, atPress.pressedAt);
     assert.equal((await svc2.start({ errandId: 'errand-aaaa0002', ...TRIP })).booking.state, 'reserved');
     assert.equal(posts(r.site).length, 1);
@@ -130,20 +191,21 @@ test('book: the press is written to the store BEFORE it happens (a crash after t
 test('book-changed: the re-read differs, so yes says changed (was and changed keys), presses nothing, and only a yes to the new digest presses', async () => {
   const r = await rig();
   try {
-    const s = await begin(r, 'errand-bbbb0001', 'book-changed');
-    assert.equal(s.booking.state, 'asking'); assert.equal(s.booking.terms.total, '$40.50');
-    const y = await r.svc.yes({ id: s.booking.id, digest: s.booking.digest });
+    const { terms: a } = await toTerms(r, 'errand-bbbb0001', 'book-changed');
+    assert.equal(a.state, 'asking'); assert.equal(a.terms.total, '$40.50');
+    const y = await r.svc.yes({ id: a.id, digest: a.digest });
     assert.equal(y.ok, true); assert.equal(y.booking.state, 'changed', JSON.stringify(y.booking));
     assert.deepEqual(y.booking.changed, ['fees', 'total'], 'the changed terms are named');
-    assert.deepEqual(y.booking.was, s.booking.terms, 'the terms he said yes to are kept as `was`');
+    assert.deepEqual(y.booking.was, a.terms, 'the terms he said yes to are kept as `was`');
     assert.equal(y.booking.terms.total, '$43.00'); assert.equal(y.booking.terms.fees, '$7.00');
-    assert.notEqual(y.booking.digest, s.booking.digest); assert.equal(y.booking.pressedAt, undefined);
+    assert.notEqual(y.booking.digest, a.digest); assert.equal(y.booking.pressedAt, undefined);
     assert.equal(posts(r.site).length, 0, 'a changed term presses nothing');
     assert.equal(r.log.filter((c) => c.op === 'act' && c.name === 'Reserve').length, 0);
-    const old = await r.svc.yes({ id: s.booking.id, digest: s.booking.digest });
+    const old = await r.svc.yes({ id: a.id, digest: a.digest });
     assert.equal(old.code, 409, 'his old yes does not cover the new terms'); assert.equal(posts(r.site).length, 0);
-    const ok = await r.svc.yes({ id: s.booking.id, digest: y.booking.digest });
+    const ok = await r.svc.yes({ id: a.id, digest: y.booking.digest });
     assert.equal(ok.booking.state, 'reserved', JSON.stringify(ok.booking)); assert.equal(ok.booking.confirmation, 'PRACTICE-4471'); assert.equal(posts(r.site).length, 1);
+    assert.equal(ok.booking.presses.length, 1, 'one commit press in all, never a second final press');
     assert.match(r.site.state.bookings[0].total, /\$43\.00/, 'the booking is for the changed total he then approved');
   } finally { await r.close(); }
 });
@@ -151,16 +213,16 @@ test('book-changed: the re-read differs, so yes says changed (was and changed ke
 test('book-slow: no answer in time is uncertain (pressed once); yes again and start never press again; check reads the bookings page and confirms by a later read', async () => {
   const r = await rig({ slowMs: 2500 });
   try {
-    const s = await begin(r, 'errand-cccc0001', 'book-slow');
-    const y = await r.svc.yes({ id: s.booking.id, digest: s.booking.digest });
+    const { terms: a } = await toTerms(r, 'errand-cccc0001', 'book-slow');
+    const y = await r.svc.yes({ id: a.id, digest: a.digest });
     assert.equal(y.booking.state, 'uncertain', JSON.stringify(y.booking)); assert.equal(y.booking.code, 'no-answer'); assert.ok(y.booking.pressedAt);
     assert.equal(y.booking.confirmation, undefined, 'no confirmation is invented');
     assert.equal(posts(r.site).length, 1);
-    assert.equal((await r.svc.yes({ id: s.booking.id, digest: s.booking.digest })).booking.state, 'uncertain');
+    assert.equal((await r.svc.yes({ id: a.id, digest: a.digest })).booking.state, 'uncertain');
     assert.equal((await begin(r, 'errand-cccc0001', 'book-slow')).booking.state, 'uncertain', 'start does not restart a pressed booking');
     assert.equal(posts(r.site).length, 1, 'still one POST');
     const before = r.log.filter((c) => c.op === 'act').length;
-    const c = await r.svc.check({ id: s.booking.id });
+    const c = await r.svc.check({ id: a.id });
     assert.equal(c.booking.state, 'reserved', JSON.stringify(c.booking)); assert.equal(c.booking.confirmation, 'PRACTICE-4471'); assert.equal(c.booking.confirmedBy, 'later-read');
     assert.equal(r.log.filter((x) => x.op === 'act').length, before, 'check never acts on the page (never presses)');
     assert.equal(posts(r.site).length, 1);
@@ -168,17 +230,56 @@ test('book-slow: no answer in time is uncertain (pressed once); yes again and st
   } finally { await r.close(); }
 });
 
-test('book-pay: the terms step takes a card, so the state is payment, yes is refused 409 and nothing is pressed or typed; the site refuses its POST', async () => {
+test('book-pay: the last step takes a card, so the state is payment: she typed no card, pressed no pay control, shows him the page, yes is refused 409; the site refuses its POST', async () => {
   const r = await rig();
   try {
-    const s = await begin(r, 'errand-dddd0001', 'book-pay');
-    assert.equal(s.booking.state, 'payment', JSON.stringify(s.booking)); assert.equal(s.booking.control.name, 'Pay and reserve');
-    const y = await r.svc.yes({ id: s.booking.id, digest: s.booking.digest });
+    const { terms: p } = await toTerms(r, 'errand-dddd0001', 'book-pay');
+    assert.equal(p.state, 'payment', JSON.stringify(p)); assert.equal(p.control, null, 'payment names no control: it is his');
+    assert.deepEqual(p.fills, []); assert.equal(p.digest, '');
+    assert.equal(p.terms.total, '$40.50', 'the terms the page shows are kept for the card');
+    const y = await r.svc.yes({ id: p.id, digest: p.digest });
     assert.equal(y.ok, false); assert.equal(y.code, 409); assert.match(y.error, /payment|yours/i);
     assert.equal(posts(r.site).length, 0); assert.equal(r.log.filter((c) => c.op === 'act' && ['Card number', 'Expiry', 'Pay and reserve'].includes(c.name)).length, 0, 'she fills in and presses nothing on a payment step');
-    assert.equal(r.svc.get(s.booking.id).pressedAt, undefined);
+    assert.ok(r.log.some((c) => c.op === 'show'), 'her window is brought forward on the page');
+    assert.equal(r.svc.get(p.id).pressedAt, undefined);
+    // he has not paid: the page shows no confirmation, so nothing is recorded as reserved
+    const early = await r.svc.paid({ id: p.id });
+    assert.equal(early.booking.state, 'payment'); assert.equal(early.booking.code, 'no-confirmation-yet');
     const direct = await fetch(`${r.site.base}/practice/reserve`, { method: 'POST', body: new URLSearchParams({ scenario: 'book-pay', ...TRIP, lot: 'Central' }) });
     assert.equal(direct.status, 405, 'the site itself never accepts a pay booking');
+    assert.equal((await r.svc.paid({ id: 'booking-none' })).code, 404);
+  } finally { await r.close(); }
+});
+
+test('paid: after his own payment the confirmation is read from the page and kept; the terms are the page\'s; she presses nothing', async () => {
+  // The practice site cannot take a payment, so the page after "his payment" is the reserved page of an earlier booking.
+  const r = await rig();
+  try {
+    const { terms: p } = await toTerms(r, 'errand-pppp0001', 'book-pay');
+    assert.equal(p.state, 'payment');
+    r.site.state.bookings.push({ confirmation: 'PRACTICE-4471', lot: 'Central · covered', in: 'Sat, Dec 12, 2026 · 6:00 am', out: 'Mon, Dec 14, 2026 · 9:30 pm', vehicle: 'DEMO-123', total: '$40.50' });
+    // he "pays" in her window: the page now shows the confirmation
+    const open = [...r.sups][0], h = await open.invoke('browser', 'browser', 'navigate', { url: `${r.site.base}/practice/reserved?code=PRACTICE-4471` }, { deadlineMs: 20000 });
+    assert.ok(h.result?.url?.includes('/practice/reserved'));
+    const done = await r.svc.paid({ id: p.id });
+    assert.equal(done.booking.state, 'reserved', JSON.stringify(done.booking)); assert.equal(done.booking.confirmation, 'PRACTICE-4471'); assert.deepEqual([done.booking.confirmedBy, done.booking.paidBy], ['page', 'ty']);
+    assert.ok(Number.isFinite(done.booking.paidAt)); assert.equal(done.booking.pressedAt, undefined, 'she pressed nothing');
+    assert.equal(posts(r.site).length, 0);
+    assert.equal((await r.svc.paid({ id: p.id })).booking.state, 'reserved', 'paid on a reserved booking returns it');
+  } finally { await r.close(); }
+});
+
+test('email: the confirmation email the app matched is kept as sender, subject and date only (no body); only on a reserved booking', async () => {
+  const r = await rig();
+  try {
+    const { terms: a } = await toTerms(r, 'errand-eeee0009');
+    assert.equal((await r.svc.email({ id: a.id, email: { from: 'bookings@example.com', subject: 'Your reservation', date: '2026-12-10' } })).code, 409, 'nothing to match before it is reserved');
+    const y = await r.svc.yes({ id: a.id, digest: a.digest }); assert.equal(y.booking.state, 'reserved');
+    assert.equal((await r.svc.email({ id: 'booking-none', email: {} })).code, 404);
+    assert.equal((await r.svc.email({ id: a.id, email: { from: '', subject: '' } })).code, 409);
+    const m = await r.svc.email({ id: a.id, email: { from: 'bookings@example.com', subject: 'Your reservation PRACTICE-4471', date: '2026-12-10', body: 'a long private body', snippet: 'private' } });
+    assert.equal(m.ok, true); assert.deepEqual(Object.keys(m.booking.email).sort(), ['date', 'from', 'matchedAt', 'subject']);
+    assert.ok(!JSON.stringify(r.svc.get(a.id)).includes('private'), 'no body or snippet is kept');
   } finally { await r.close(); }
 });
 
@@ -186,14 +287,15 @@ test('book-pay: the terms step takes a card, so the state is payment, yes is ref
 test('yes: a wrong digest is 409 and presses nothing; an unknown id is 404; a stopped booking cannot be pressed', async () => {
   const r = await rig();
   try {
-    const s = await begin(r, 'errand-eeee0001');
-    const bad = await r.svc.yes({ id: s.booking.id, digest: 'f'.repeat(32) });
+    const { first, terms: a } = await toTerms(r, 'errand-eeee0001');
+    const bad = await r.svc.yes({ id: a.id, digest: 'f'.repeat(32) });
     assert.equal(bad.code, 409); assert.equal(bad.ok, false); assert.equal(bad.booking.state, 'asking');
-    assert.equal((await r.svc.yes({ id: s.booking.id })).code, 409, 'no digest is no yes');
+    assert.equal((await r.svc.yes({ id: a.id })).code, 409, 'no digest is no yes');
+    assert.equal((await r.svc.yes({ id: a.id, digest: first.digest })).code, 409, 'his yes to the plate step does not cover the Reserve step');
     assert.equal((await r.svc.yes({ id: 'booking-nope', digest: 'x' })).code, 404);
     assert.equal(posts(r.site).length, 0);
-    const st = await r.svc.stop({ id: s.booking.id }); assert.equal(st.booking.state, 'stopped');
-    const y = await r.svc.yes({ id: s.booking.id, digest: s.booking.digest });
+    const st = await r.svc.stop({ id: a.id }); assert.equal(st.booking.state, 'stopped');
+    const y = await r.svc.yes({ id: a.id, digest: a.digest });
     assert.equal(y.code, 409, 'a stopped booking is not pressed'); assert.equal(posts(r.site).length, 0);
   } finally { await r.close(); }
 });
@@ -201,9 +303,10 @@ test('yes: a wrong digest is 409 and presses nothing; an unknown id is 404; a st
 test('two yes at once press once (the service runs one thing at a time)', async () => {
   const r = await rig();
   try {
-    const s = await begin(r, 'errand-ffff0001');
-    const both = await Promise.all([r.svc.yes({ id: s.booking.id, digest: s.booking.digest }), r.svc.yes({ id: s.booking.id, digest: s.booking.digest })]);
+    const { terms: a } = await toTerms(r, 'errand-ffff0001');
+    const both = await Promise.all([r.svc.yes({ id: a.id, digest: a.digest }), r.svc.yes({ id: a.id, digest: a.digest })]);
     assert.deepEqual(both.map((x) => x.booking.state), ['reserved', 'reserved']);
+    assert.equal(both.filter((x) => x.ok).length, 1, 'the second yes finds it already reserved and presses nothing');
     assert.equal(posts(r.site).length, 1, 'two simultaneous yes made two POSTs: the one-press rule is broken');
   } finally { await r.close(); }
 });
@@ -212,15 +315,15 @@ test('an uncertain press whose answer never shows on the bookings page is not-re
   // The press runs but the site never gets it: the browser answers `act` on Reserve with ok and sends nothing.
   const r = await rig({ intercept: (op, args, seen) => (op === 'act' && seen.find((e) => e.ref === args.ref)?.name === 'Reserve' ? { ok: true, result: {} } : null) });
   try {
-    const s = await begin(r, 'errand-gggg0001');
-    const y = await r.svc.yes({ id: s.booking.id, digest: s.booking.digest });
+    const { terms: a } = await toTerms(r, 'errand-gggg0001');
+    const y = await r.svc.yes({ id: a.id, digest: a.digest });
     assert.equal(y.booking.state, 'uncertain'); assert.equal(posts(r.site).length, 0);
-    const c = await r.svc.check({ id: s.booking.id });
+    const c = await r.svc.check({ id: a.id });
     assert.equal(c.booking.state, 'not-reserved', JSON.stringify(c.booking)); assert.equal(c.booking.confirmation, undefined);
     assert.equal(posts(r.site).length, 0, 'check pressed nothing');
-    assert.equal((await r.svc.yes({ id: s.booking.id, digest: s.booking.digest })).booking.state, 'not-reserved', 'and yes cannot press it afterwards either');
+    assert.equal((await r.svc.yes({ id: a.id, digest: a.digest })).booking.state, 'not-reserved', 'and yes cannot press it afterwards either');
     assert.equal(posts(r.site).length, 0);
-    assert.equal((await r.svc.check({ id: s.booking.id })).booking.state, 'not-reserved', 'check on a settled booking returns it');
+    assert.equal((await r.svc.check({ id: a.id })).booking.state, 'not-reserved', 'check on a settled booking returns it');
     assert.equal((await r.svc.check({ id: 'booking-none' })).code, 404);
   } finally { await r.close(); }
 });
@@ -228,23 +331,23 @@ test('an uncertain press whose answer never shows on the bookings page is not-re
 test('check: the newest matching booking that no other record holds; another errand\'s confirmation is never taken', async () => {
   const r = await rig({ slowMs: 2500 });
   try {
-    const a = await begin(r, 'errand-hhhh0001');   // reserved at once: PRACTICE-4471 for the same days, lot and plate
-    assert.equal((await r.svc.yes({ id: a.booking.id, digest: a.booking.digest })).booking.confirmation, 'PRACTICE-4471');
-    const b = await begin(r, 'errand-hhhh0002', 'book-slow');   // same terms, uncertain: the site holds 4471 (hers) and 4472
-    const y = await r.svc.yes({ id: b.booking.id, digest: b.booking.digest });
+    const { terms: a } = await toTerms(r, 'errand-hhhh0001');   // reserved at once: PRACTICE-4471 for the same days, lot and plate
+    assert.equal((await r.svc.yes({ id: a.id, digest: a.digest })).booking.confirmation, 'PRACTICE-4471');
+    const { terms: b } = await toTerms(r, 'errand-hhhh0002', 'book-slow');   // same terms, uncertain: the site holds 4471 (hers) and 4472
+    const y = await r.svc.yes({ id: b.id, digest: b.digest });
     assert.equal(y.booking.state, 'uncertain');
-    const c = await r.svc.check({ id: b.booking.id });
+    const c = await r.svc.check({ id: b.id });
     assert.equal(c.booking.confirmation, 'PRACTICE-4472', `the second errand must get its own booking, not the first one's PRACTICE-4471 (got ${c.booking.confirmation})`);
     assert.equal(posts(r.site).length, 2);
     assert.deepEqual(r.svc.list().map((x) => x.id).sort(), ['booking-errand-hhhh0001', 'booking-errand-hhhh0002']);
   } finally { await r.close(); }
 });
 
-/* ── start: failures, stop, show ──────────────────────────────────────────────────────────────────────────────── */
-test('start: a booking needs the errand, both days and the plate (422); a failure is failed with a code and never presses; a failed one can be started again', async () => {
+/* ── start: failures, the reader, stop, show ──────────────────────────────────────────────────────────────────── */
+test('start: a booking needs the errand and both days (422); a failure is failed with a code and never presses; a failed one can be started again; an unknown site is failed', async () => {
   const r = await rig();
   try {
-    for (const bad of [{}, { errandId: 'errand-x', in: '2026-12-12', out: '2026-12-14' }, { errandId: 'errand-x', in: 'tomorrow', out: '2026-12-14', plate: 'DEMO-1' }, { errandId: '', ...TRIP }]) assert.equal((await r.svc.start(bad)).code, 422, JSON.stringify(bad));
+    for (const bad of [{}, { errandId: 'errand-x' }, { errandId: 'errand-x', in: 'tomorrow', out: '2026-12-14' }, { errandId: '', ...TRIP }]) assert.equal((await r.svc.start(bad)).code, 422, JSON.stringify(bad));
     assert.deepEqual(r.svc.list(), [], 'nothing is kept for a refused start');
     let broken = true;
     const r2 = await rig({ siteOverride: r.site, intercept: (op) => (op === 'open' && broken ? { ok: false, code: 'not-allowed' } : null) });
@@ -252,26 +355,43 @@ test('start: a booking needs the errand, both days and the plate (422); a failur
     assert.equal(f.booking.state, 'failed'); assert.equal(f.booking.code, 'open-not-allowed'); assert.equal(f.booking.attempts, 1);
     broken = false;
     const g = await begin(r2, 'errand-iiii0001');
-    assert.equal(g.booking.state, 'asking', 'a failed booking starts again under the same id'); assert.equal(g.booking.id, f.booking.id); assert.equal(g.booking.attempts, 2);
+    assert.equal(g.booking.state, 'step', 'a failed booking starts again under the same id'); assert.equal(g.booking.id, f.booking.id); assert.equal(g.booking.attempts, 2);
     assert.equal(r2.svc.list().length, 1, 'one booking per errand');
     await r2.close();
     assert.equal(posts(r.site).length, 0);
   } finally { await r.close(); }
 });
 
-test('start: a page without exactly one commit control, or without every term, is failed with its code (nothing pressed)', async () => {
-    const r = await rig();
+test('the reader: a page whose terms the reader cannot give is a step with every term "not shown" (never a card with guessed terms); one that writes terms the page does not show has them dropped', async () => {
+  const none = await rig({ reader: null });
   try {
-    const noCtl = await rig({ siteOverride: r.site });
-    const wrapped = createWrapped(noCtl, (res, op) => { if (op === 'observe' && res.ok && /\/terms/.test(res.result.url)) res.result.elements = res.result.elements.filter((e) => e.name !== 'Reserve'); return res; });
-    const f = await wrapped.start({ errandId: 'errand-jjjj0001', ...TRIP });   // the terms page, observed with its Reserve control missing
-    assert.deepEqual([f.booking.state, f.booking.code], ['failed', 'no-commit-control'], JSON.stringify(f.booking));
-    const noTerms = createWrapped(noCtl, (res, op) => (op === 'extract' && res.ok ? { ok: true, result: { text: 'Lot: Central' } } : res));
-    const g = await noTerms.start({ errandId: 'errand-jjjj0002', ...TRIP });
-    assert.deepEqual([g.booking.state, g.booking.code], ['failed', 'terms-incomplete'], JSON.stringify(g.booking));
-    await noTerms.shutdown();
+    const { terms: a } = await toTerms(none, 'errand-jjjj0001');
+    assert.equal(a.state, 'step', 'with no reader the terms are not shown, so there is no exact-terms card'); assert.equal(a.control.name, 'Reserve');
+    assert.ok(Object.values(a.terms).every((v) => v === 'not shown'), JSON.stringify(a.terms));
+    assert.equal(posts(none.site).length, 0);
+  } finally { await none.close(); }
+  const liar = await rig({ reader: async (prompt, i, schema) => { const o = await decide(prompt, i, schema); return o && { values: { ...o.values, total: '$1.00', fees: '$0.00' } }; } });
+  try {
+    const { terms: a } = await toTerms(liar, 'errand-jjjj0002');
+    assert.equal(a.state, 'step', 'a total the page does not show is dropped, so the page shows no total'); assert.equal(a.terms.total, 'not shown'); assert.equal(a.terms.fees, 'not shown');
+    assert.equal(a.terms.price, '$36.00', 'the terms the page does show are kept');
+    // his yes to this step is not a final press: no finalPressAt, and the next page is driven from there
+    const y = await liar.svc.yes({ id: a.id, digest: a.digest });
+    assert.equal(y.booking.finalPressAt, undefined, 'a press with no terms shown is never the final press');
+    assert.equal(y.booking.presses.length, 1);
+  } finally { await liar.close(); }
+});
+
+test('start: a terms page whose commit control is not on it stops as failed with no-next-step; nothing is pressed', async () => {
+  const r = await rig();
+  try {
+    const wrapped = createWrapped(r, (res, op) => { if (op === 'observe' && res.ok && /\/terms/.test(res.result.url)) res.result.elements = res.result.elements.filter((e) => e.name !== 'Reserve'); return res; });
+    const f = await wrapped.start({ errandId: 'errand-jjjj0003', ...TRIP });
+    assert.equal(f.booking.state, 'step');
+    const y = await wrapped.yes({ id: f.booking.id, digest: f.booking.digest });
+    assert.equal(y.booking.state, 'failed', JSON.stringify(y.booking)); assert.match(y.booking.code, /^no-next-step/);
     assert.equal(posts(r.site).length, 0);
-    await wrapped.shutdown(); await noCtl.close();
+    await wrapped.shutdown();
   } finally { await r.close(); }
 });
 function createWrapped(rg, post) {
@@ -282,9 +402,19 @@ function createWrapped(rg, post) {
     const call = async (op, args = {}) => { try { const o = await sup.invoke('browser', 'browser', op, args, { deadlineMs: 20000 }); return post({ ok: true, result: o.result }, op); } catch (e) { return { ok: false, code: e?.code ?? 'error' }; } };
     return { call, close: async () => { await sup.shutdown().catch(() => {}); } };
   };
-  const svc = createBookingService({ dir: tmp(), site: async () => rg.site, browser, pressWaitMs: 150 });
-  return { start: svc.start, shutdown: async () => { await svc.shutdown(); for (const s of sups) await s.shutdown().catch(() => {}); } };
+  const svc = createBookingService({ dir: tmp(), site: async () => rg.site, browser, decide, pressWaitMs: 150 });
+  return { start: svc.start, yes: svc.yes, shutdown: async () => { await svc.shutdown(); for (const s of sups) await s.shutdown().catch(() => {}); } };
 }
+
+test('goOn: only a sign-in or failed stop that no press has reserved can go on; nothing else is driven', async () => {
+  const r = await rig();
+  try {
+    assert.equal((await r.svc.goOn({ id: 'booking-none' })).code, 404);
+    const { first } = await toTerms(r, 'errand-oooo0001');
+    const g = await r.svc.goOn({ id: first.id });
+    assert.equal(g.code, 409, 'a booking that is asking is not a sign-in stop'); assert.equal(posts(r.site).length, 0);
+  } finally { await r.close(); }
+});
 
 test('stop: nothing pressed stays stopped; a pressed booking keeps its state; show is 404 without her browser and brings it forward with it', async () => {
   const r = await rig();
@@ -295,25 +425,33 @@ test('stop: nothing pressed stays stopped; a pressed booking keeps its state; sh
     const sh = await r.svc.show({ id: s.booking.id }); assert.equal(sh.ok, true); assert.ok(r.log.some((c) => c.op === 'show'));
     const st = await r.svc.stop({ id: s.booking.id }); assert.equal(st.booking.state, 'stopped'); assert.equal(r.svc.get(s.booking.id).state, 'stopped');
     assert.equal((await r.svc.show({ id: s.booking.id })).code, 404, 'her browser is closed after stop');
-    const p = await begin(r, 'errand-kkkk0002');
-    await r.svc.yes({ id: p.booking.id, digest: p.booking.digest });
-    assert.equal((await r.svc.stop({ id: p.booking.id })).booking.state, 'reserved', 'stop does not undo or hide a press');
+    const { terms: p } = await toTerms(r, 'errand-kkkk0002');
+    await r.svc.yes({ id: p.id, digest: p.digest });
+    assert.equal((await r.svc.stop({ id: p.id })).booking.state, 'reserved', 'stop does not undo or hide a press');
     assert.equal(posts(r.site).length, 1);
   } finally { await r.close(); }
 });
 
-test('the record keeps the trip, the terms and the page\'s numbers, and nothing else: no card, no cookie, no page text', async () => {
+test('the record keeps the trip, the terms and the page\'s numbers, and nothing else: no card, no password, no cookie, no page text', async () => {
   const r = await rig();
   try {
-    const s = await begin(r, 'errand-llll0001', 'book-pay');
+    const { terms: s } = await toTerms(r, 'errand-llll0001', 'book-pay');
     const raw = readFileSync(join(r.dir, 'bookings.json'), 'utf8');
-    for (const word of ['cc-number', 'password', 'cookie', '<html', 'Practice only']) assert.ok(!raw.includes(word), `the store must not hold "${word}"`);
-    assert.deepEqual(Object.keys(fileOf(r.dir)), [s.booking.id]);
+    for (const word of ['cc-number', 'password', 'cookie', '<html', 'Practice only', 'Card number']) assert.ok(!raw.includes(word), `the store must not hold "${word}"`);
+    assert.deepEqual(Object.keys(fileOf(r.dir)), [s.id]);
   } finally { await r.close(); }
 });
 
+test('the playbook store: written whole per origin, mode 0600; a damaged file reads as empty', () => {
+  const dir = tmp(), pb = createPlaybookStore({ dir });
+  assert.equal(pb.get('https://parkrdu.com'), null); assert.deepEqual(pb.list(), []);
+  pb.put({ origin: 'https://parkrdu.com', learnedAt: 5, steps: [{ page: '/RaleighDurhamBooking/', action: 'press', role: 'button', label: 'Search', tier: 'commit' }] });
+  assert.equal(pb.get('https://parkrdu.com').steps.length, 1); assert.equal(statSync(pb.file).mode & 0o777, 0o600);
+  writeFileSync(pb.file, '{nope'); assert.deepEqual(pb.list(), []);
+});
+
 /* ── the routes ───────────────────────────────────────────────────────────────────────────────────────────────── */
-test('standing routes: booking/start, yes, check, stop, show, GET booking, GET bookings; 409 and 404 pass through; guarded; 503 with no booking deps', async () => {
+test('standing routes: booking/start, yes, provide, go-on, paid, email, check, stop, show, GET booking, GET bookings; 409 and 404 pass through; guarded; 503 with no booking deps', async () => {
   const site = await startPracticeServer({ slowMs: 1500 }), sups = [], dir = tmp();
   const browser = async () => {
     const sup = createNativeSupervisor({ selfRoot: ROOT, mode: 'fixture', browserLoopback: true, platform: 'linux', log: () => {} }); sups.push(sup); await sup.ensure('browser');
@@ -322,7 +460,7 @@ test('standing routes: booking/start, yes, check, stop, show, GET booking, GET b
   const guard = (req) => (req.headers?.['x-locai-client'] === 'locai-app' ? { ok: true } : { ok: false, code: 403, error: 'no' });
   const limits = [];
   const mkSvc = (booking, d = dir) => createStandingService({ prefsDir: d, platform: 'linux', now: () => 1_700_000_000_000, guardRequest: guard, readBoundedJson: async (req, limit) => { limits.push(limit); return { body: req.body }; }, ...(booking ? { booking } : {}) });
-  const svc = mkSvc({ site: async () => site, browser, pressWaitMs: 150 });
+  const svc = mkSvc({ site: async () => site, browser, decide, pressWaitMs: 150 });
   const call = async (s, method, path, body) => { let out; await s.handle(new URL(`http://x/tai/standing/${path}`), { method, headers: { 'x-locai-client': 'locai-app' }, body }, (code, b) => { out = { code, body: b }; }); return out; };
   try {
     let guarded; await svc.handle(new URL('http://x/tai/standing/booking/start'), { method: 'POST', headers: {}, body: {} }, (code) => { guarded = code; });
@@ -330,19 +468,31 @@ test('standing routes: booking/start, yes, check, stop, show, GET booking, GET b
     assert.deepEqual((await call(svc, 'GET', 'bookings')).body, { bookings: [] });
     assert.equal((await call(svc, 'GET', 'booking?id=booking-none')).body.booking, null);
     assert.equal((await call(svc, 'POST', 'booking/start', { errandId: 'errand-x' })).code, 422, 'a start without days is 422');
+    const n = await call(svc, 'POST', 'booking/start', { errandId: 'errand-mmmm0000', in: TRIP.in, out: TRIP.out });
+    assert.equal(n.body.booking.state, 'needs'); assert.deepEqual(n.body.booking.needs, ['plate']);
+    assert.equal((await call(svc, 'POST', 'booking/provide', { id: n.body.booking.id, values: { plate: 'DEMO-123' } })).body.booking.state, 'step', 'booking/provide');
+    assert.equal((await call(svc, 'POST', 'booking/provide', { id: n.body.booking.id, values: { plate: 'DEMO-123' } })).code, 409);
+    assert.equal((await call(svc, 'POST', 'booking/go-on', { id: n.body.booking.id })).code, 409, 'booking/go-on answers only a sign-in stop');
+    assert.equal((await call(svc, 'POST', 'booking/go-on', { id: 'booking-none' })).code, 404);
     const s = await call(svc, 'POST', 'booking/start', { errandId: 'errand-mmmm0001', ...TRIP });
-    assert.equal(s.code, 200); assert.equal(s.body.booking.state, 'asking');
+    assert.equal(s.code, 200); assert.equal(s.body.booking.state, 'step');
     assert.ok(limits.every((l) => l <= 32768) && limits.at(-1) === 8192, 'a booking body is read up to 8192 bytes');
     const id = s.body.booking.id;
     assert.equal((await call(svc, 'GET', `booking?id=${id}`)).body.booking.digest, s.body.booking.digest);
-    assert.equal((await call(svc, 'GET', 'bookings')).body.bookings.length, 1);
+    assert.equal((await call(svc, 'GET', 'bookings')).body.bookings.length, 2);
     const wrong = await call(svc, 'POST', 'booking/yes', { id, digest: 'bad' });
-    assert.equal(wrong.code, 409); assert.equal(wrong.body.booking.state, 'asking', 'a 409 carries the booking');
+    assert.equal(wrong.code, 409); assert.equal(wrong.body.booking.state, 'step', 'a 409 carries the booking');
     assert.equal(posts(site).length, 0);
     assert.equal((await call(svc, 'POST', 'booking/show', { id })).code, 200);
-    const y = await call(svc, 'POST', 'booking/yes', { id, digest: s.body.booking.digest });
+    const a = await call(svc, 'POST', 'booking/yes', { id, digest: s.body.booking.digest });
+    assert.equal(a.code, 200); assert.equal(a.body.booking.state, 'asking');
+    const y = await call(svc, 'POST', 'booking/yes', { id, digest: a.body.booking.digest });
     assert.equal(y.code, 200); assert.equal(y.body.booking.state, 'reserved'); assert.equal(y.body.booking.confirmation, 'PRACTICE-4471');
-    assert.equal((await call(svc, 'POST', 'booking/yes', { id, digest: s.body.booking.digest })).body.booking.state, 'reserved'); assert.equal(posts(site).length, 1);
+    assert.equal((await call(svc, 'POST', 'booking/yes', { id, digest: a.body.booking.digest })).body.booking.state, 'reserved'); assert.equal(posts(site).length, 1);
+    assert.equal((await call(svc, 'POST', 'booking/paid', { id })).body.booking.state, 'reserved', 'booking/paid on a reserved booking returns it');
+    const em = await call(svc, 'POST', 'booking/email', { id, email: { from: 'bookings@example.com', subject: 'Reservation PRACTICE-4471', date: '2026-12-10' } });
+    assert.equal(em.code, 200); assert.equal(em.body.booking.email.from, 'bookings@example.com');
+    assert.equal((await call(svc, 'POST', 'booking/email', { id: 'booking-none', email: {} })).code, 404);
     assert.equal((await call(svc, 'POST', 'booking/check', { id })).body.booking.state, 'reserved');
     assert.equal((await call(svc, 'POST', 'booking/stop', { id })).body.booking.state, 'reserved');
     assert.equal((await call(svc, 'POST', 'booking/yes', { id: 'booking-none', digest: 'x' })).code, 404);
@@ -351,16 +501,31 @@ test('standing routes: booking/start, yes, check, stop, show, GET booking, GET b
     assert.equal((await call(svc, 'POST', 'booking/nonsense', {})).code, 404);
     assert.equal(posts(site).length, 1);
     // a restarted launcher on the same folder still knows the booking and presses nothing
-    const svc2 = mkSvc({ site: async () => site, browser, pressWaitMs: 150 });
+    const svc2 = mkSvc({ site: async () => site, browser, decide, pressWaitMs: 150 });
     assert.equal((await call(svc2, 'GET', `booking?id=${id}`)).body.booking.state, 'reserved');
-    assert.equal((await call(svc2, 'POST', 'booking/yes', { id, digest: s.body.booking.digest })).body.booking.state, 'reserved'); assert.equal(posts(site).length, 1);
+    assert.equal((await call(svc2, 'POST', 'booking/yes', { id, digest: a.body.booking.digest })).body.booking.state, 'reserved'); assert.equal(posts(site).length, 1);
     // no booking deps (the Linux launcher): 503 on every booking route
     const off = mkSvc(null, tmp());
-    for (const [m, p] of [['POST', 'booking/start'], ['POST', 'booking/yes'], ['POST', 'booking/check'], ['POST', 'booking/stop'], ['POST', 'booking/show'], ['GET', 'booking?id=x'], ['GET', 'bookings']]) {
+    for (const [m, p] of [['POST', 'booking/start'], ['POST', 'booking/yes'], ['POST', 'booking/provide'], ['POST', 'booking/go-on'], ['POST', 'booking/paid'], ['POST', 'booking/email'], ['POST', 'booking/check'], ['POST', 'booking/stop'], ['POST', 'booking/show'], ['GET', 'booking?id=x'], ['GET', 'bookings']]) {
       const o = await call(off, m, p, { errandId: 'errand-x', ...TRIP });
       assert.equal(o.code, 503, `${m} ${p} with no booking deps must be 503, not ${o.code}`); assert.equal(o.body.code, 'booking-off');
     }
     assert.equal(off.bookings, null);
+    // H5: the per-site choice reaches the booking service
+    await call(svc, 'POST', 'prefs', { keepSignedIn: ['https://parkrdu.com'] });
+    assert.deepEqual(svc.prefs.load().keepSignedIn, ['https://parkrdu.com']);
     await svc.bookings.shutdown(); await svc2.bookings.shutdown();
   } finally { for (const x of sups) await x.shutdown().catch(() => {}); await site.close(); }
+});
+
+test('keepSignedIn: her browser is opened with the site\'s kept data store only for a site he turned it on for, never the practice site', async () => {
+  const site = await startPracticeServer(), dir = tmp(), asked = [];
+  const browser = async (o) => { asked.push(o); return { call: async (op) => (op === 'open' ? { ok: false, code: 'stop-here' } : { ok: true, result: {} }), close: async () => {} }; };
+  const svc = createBookingService({ dir, site: async () => site, browser, decide, keepSignedIn: (origin) => origin === 'https://parkrdu.com', pressWaitMs: 150 });
+  try {
+    await svc.start({ errandId: 'errand-qqqq0001', site: 'parkrdu', in: TRIP.in, out: TRIP.out });
+    await svc.start({ errandId: 'errand-qqqq0002', in: TRIP.in, out: TRIP.out });
+    assert.deepEqual(asked.map((o) => [o.site, o.origin, o.keepSignedIn]), [['parkrdu', 'https://parkrdu.com', true], ['practice', new URL(site.base).origin, false]]);
+    assert.equal(svc.get('booking-errand-qqqq0001').site, 'parkrdu'); assert.equal(svc.get('booking-errand-qqqq0001').code, 'open-stop-here', 'no network is used here: the open is stopped');
+  } finally { await svc.shutdown(); await site.close(); }
 });

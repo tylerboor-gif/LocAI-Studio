@@ -173,7 +173,10 @@ function orbAnchor(): Anchor | null {
 }
 const anchorKey = (a: Anchor | null) => !a ? '' : a.mini ? `m${Math.round(a.orb.left)},${Math.round(a.orb.top)},${Math.round(a.orb.width)}` : `r${Math.round(a.ring.cx)},${Math.round(a.ring.cy)},${Math.round(a.ring.rh)}`;
 
-export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS }: { session: TaiSessionV1; /** tests only */ firstReadMs?: number;
+export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsCard = null }: { session: TaiSessionV1; /** tests only */ firstReadMs?: number;
+  /** v6.8.8.6 session 6 (H9): the exact-terms card(s) the host chose (useTermsShown). On the stage they open as a popover where
+   *  her ideas and changes open, by themselves, and stay until Ty answers; the ideas popover gives way meanwhile. In Mini
+   *  the host shows them where he is talking (as the review card), so nothing is drawn here. */ termsCard?: ReactNode | null;
   /** E2: a running simulation's line ("Simulation · acting"), from the host. */ hands?: string | null; /** U4: the browser task's live view is in Mini TIA's conversation (MiniConversation) now; kept for callers */ liveView?: ReactNode }) {
   useSyncExternalStore(subscribeFindings, findingsRevision, findingsRevision);
   const [changes, rereadChanges] = useSleepChanges(firstReadMs);
@@ -244,10 +247,11 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS }: { se
   const style = { ['--tai-ring' as string]: ring };
   const vw = window.innerWidth, vh = window.innerHeight;
   const composerTop = !anchor.mini ? (document.querySelector<HTMLElement>('[data-tai-stage] [data-composer], .tai-stage .tl-composer')?.getBoundingClientRect().top ?? null) : null;
-  const pop = !anchor.mini ? stagePopover(anchor.ring, { w: 340, vw, vh, composerTop }) : null;
+  const pop = !anchor.mini ? stagePopover(anchor.ring, { w: termsCard ? 380 : 340, vw, vh, composerTop }) : null;
   const drawerStyle = anchor.mini ? (({ x, y }) => ({ left: x, top: y }))(miniDrawer(anchor.orb, { vw, hard: hardAtOpen })) : { left: pop!.x, top: pop!.y, ['--tai-drawer-max' as string]: `${pop!.maxH}px` };
   const where = anchor.mini ? 'mini' : 'ring';
   const showChanges = open === 'all' || open === 'changes', showIdeas = open === 'all' || open === 'ideas';
+  const termsOnStage = !anchor.mini && !!termsCard;   // H9: while it is open, the ideas popover gives way
   return createPortal(<>
     {(['ideas', 'changes'] as const).map(kind => nodeLabel[kind] && (
       <button key={kind} ref={el => { nodeEls.current[kind] = el; }} type="button" className="tai-open-node" data-tai-open-node={kind} data-anchor={where} style={style}
@@ -255,7 +259,12 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS }: { se
         <span className="tai-open-node-hit" aria-hidden="true"><span className="tai-open-node-dot" /></span><span className="tai-open-node-label">{nodeLabel[kind]}</span>
       </button>
     ))}
-    {open && (
+    {termsOnStage && (
+      <div className="tai-drawer tai-terms-popover" data-tai-terms-popover data-anchor="ring" style={{ left: pop!.x, top: pop!.y, ['--tai-drawer-max' as string]: `${pop!.maxH}px` }} role="dialog" aria-label="Exact terms">
+        {termsCard}
+      </div>
+    )}
+    {open && !termsOnStage && (
       <div ref={card} className="tai-drawer" data-tai-drawer data-tai-drawer-list={open} data-anchor={where} style={drawerStyle} role="dialog" aria-label={open === 'ideas' ? 'Her ideas' : open === 'changes' ? 'What changed' : 'What is waiting'}>
         <Surface level={2}>
           <section aria-label="Open items" data-tai-drawer-items>

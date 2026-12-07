@@ -140,7 +140,7 @@ test('act: refuses site-changed and stale-observation without calling LocAI Brow
   assert.equal(b.acts().length, 0);
   const ok = await r.act(ob, ctl({ ref: 'e9', role: 'textbox', name: 'Plate', tag: 'input', submit: false }), 'type', 'DEMO-1');
   assert.equal(ok.ok, true);
-  assert.deepEqual(b.acts()[0].args, { observationId: ob.result.observationId, ref: 'e9', kind: 'type', value: 'DEMO-1', telegraphMs: 7, expectedOrigin: 'http://127.0.0.1:4100', taskId: 't-1' });
+  assert.deepEqual(b.acts()[0].args, { observationId: ob.result.observationId, ref: 'e9', kind: 'type', value: 'DEMO-1', telegraphMs: 7, expectedOrigin: 'http://127.0.0.1:4100', taskId: 't-1', tier: 'interact' });
   assert.equal(r.origin, 'http://127.0.0.1:4100');
 });
 
@@ -169,6 +169,7 @@ test('pressApproved: refused (commit-refused) unless allowPress(origin); then on
   assert.deepEqual([p.ok, p.pressed, p.changed], [true, true, 'url'], JSON.stringify(p));
   assert.deepEqual(asked, ['http://127.0.0.1:4100'], 'asked about the observed origin');
   assert.equal(b1.acts().length, 1); assert.equal(b1.acts()[0].args.kind, 'press'); assert.equal(b1.acts()[0].args.ref, 'e1');
+  assert.equal(b1.acts()[0].args.tier, 'commit', 'H2: the one approved press tells LocAI Browser it is a commit step; every other act says interact');
   assert.ok(p.after.result.url.includes('/reserved'));
   // another origin, then stale: refused before any press
   const b2 = scripted([page()]);

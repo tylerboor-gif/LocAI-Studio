@@ -287,17 +287,20 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     health, pocket, guardRequest, readBoundedJson, ownPids: standingPids, platform, now, log, ...(envValue('LOCAI_PAGE_URL') ? { pageUrl: envValue('LOCAI_PAGE_URL') } : {}),
     /* v6.8.8.6 session 5B (G1–G4): an errand's booking on the practice site. The launcher serves the made-up site on a
        loopback port of its own for its whole life (bookings are held in its memory), and a LocAI Browser of her own with
-       loopback pages allowed (as sleep practice uses; never Ty's browser, never a real site), started for a booking and
-       shut down when it ends. macOS with native apps only. */
+       loopback pages allowed (as sleep practice uses; never Ty's browser), started for a booking and shut down when it
+       ends. macOS with native apps only. Session 6 (H1–H8): also a real site (ParkRDU), with Apple on device reading the
+       terms and picking each step (`decide`), and for a site Ty asked to keep him signed in, her browser's kept data store
+       for that site (`keepSignedIn` on open; LocAI Browser, BrowserModule.swift). */
     booking: native.mode === 'fixture' || platform !== 'darwin' ? null : (() => {
       let sitePromise = null;
       return {
         site: () => (sitePromise ??= startPracticeServer()),
-        browser: async () => {
-          const sup = createNativeSupervisor({ selfRoot, mode: 'native', browserLoopback: true, platform, log: () => {} });
+        decide: (prompt, instructions, schema, signal) => noticeDecide(prompt, instructions, schema, signal),
+        browser: async ({ site: siteId = 'practice', origin = '', keepSignedIn = false } = {}) => {
+          const sup = createNativeSupervisor({ selfRoot, mode: 'native', browserLoopback: siteId === 'practice', platform, log: () => {} });
           const close = async () => { await sup.shutdown().catch(() => {}); };
           try { await sup.ensure('browser'); } catch (e) { await close(); throw e; }
-          const call = async (op, args = {}) => { try { const o = await sup.invoke('browser', 'browser', op, args, { deadlineMs: 20000 }); return { ok: true, result: o.result }; } catch (e) { return { ok: false, code: e?.code ?? 'error' }; } };
+          const call = async (op, args = {}) => { try { const o = await sup.invoke('browser', 'browser', op, op === 'open' && keepSignedIn ? { ...args, keepSignedIn: origin } : args, { deadlineMs: 20000 }); return { ok: true, result: o.result }; } catch (e) { return { ok: false, code: e?.code ?? 'error' }; } };
           return { call, close };
         },
       };
@@ -328,8 +331,10 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       const close = async () => { await sup.shutdown().catch(() => {}); await site.close().catch(() => {}); };
       try { await sup.ensure('browser'); } catch (e) { await close(); throw e; }
       const call = async (op, args = {}) => { try { const o = await sup.invoke('browser', 'browser', op, args, { deadlineMs: 20000 }); return { ok: true, result: o.result }; } catch (e) { return { ok: false, code: e?.code ?? 'error' }; } };
-      return { call, start: site.start, close };
-    } } });
+      return { call, start: site.start, shapeStart: site.shapeStart, close };
+    },
+    // v6.8.8.6 session 6 (H7): the site playbooks learned from runs Ty watched, practised on the practice site's copy.
+    sitePlaybooks: () => standing.bookings?.playbooks.list() ?? [] } });
   /* v6.8.6.5 Gate 1b: Background presence is removed (calendar triggers replace it). One read-only route remains for the
      one-time notice; LOCAI_TAI_BACKGROUND_DIR points tests at a fixture of the old saved state. */
   const backgroundRetired = createBackgroundRetiredRoute({ dir: envValue('LOCAI_TAI_BACKGROUND_DIR') || backgroundDirFor(selfRoot) });

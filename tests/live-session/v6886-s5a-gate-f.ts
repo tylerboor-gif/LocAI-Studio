@@ -265,7 +265,7 @@ await provesAsync({ ...C, id: 'v6886.s5a.f2_startErrand_finds_the_trip_says_each
   const d = world({ decide: () => null }); assert.equal(await startErrand('x', turnCtx('t5'), d.deps), null, 'Apple unavailable: null');
   const t = world(); t.deps.decide = async () => { throw new Error('model down'); }; assert.equal(await startErrand('x', turnCtx('t6'), t.deps), null, 'a throwing decision is null, never an error');
   // the schemas and the readyLine
-  assert.deepEqual(ERRAND_SCHEMA.fields.map(f => f.name), ['goal', 'needs_trip', 'place', 'wants_booking', 'plate'], '5B G1 added the booking wish and the plate to the request read'); assert.deepEqual(REVISE_SCHEMA.fields.map(f => f.name), ['about_errand', 'answer', 'destination', 'leaves', 'returns', 'plate'], '5B G1 added the plate to the reply read');
+  assert.deepEqual(ERRAND_SCHEMA.fields.map(f => f.name), ['goal', 'needs_trip', 'place', 'wants_booking', 'plate', 'site', 'lot', 'in_time', 'out_time'], '5B G1 added the booking wish and the plate to the request read; session 6 Gate H the site, lot and times'); assert.deepEqual(REVISE_SCHEMA.fields.map(f => f.name), ['about_errand', 'answer', 'destination', 'leaves', 'returns', 'plate', 'site', 'lot'], '5B G1 added the plate to the reply read; session 6 Gate H the site and lot');
   assert.match(readyLine({ ...e, fields: { ...e.fields, leaves: { ...e.fields.leaves!, confirmed: true } } }), /^Got it: Chicago · .* I won't book or press anything\.$/);
 });
 

@@ -72,3 +72,16 @@ export function resolveDay(said: string, o: { near?: string | null; today: strin
   }
   return null;
 }
+
+/** v6.8.8.6 session 6: a time of day he says ("6:30 pm", "18:30", "6pm") as HH:MM, or null. The same reading as the
+ *  launcher's (scripts/tai-native/site-step.mjs timeOf), which checks it again. Clock words only. Pure. */
+export function clockOf(said: unknown): string | null {
+  const t = String(said ?? '');
+  const m = /^\s*(\d{1,2})(?::(\d{2}))?\s*([ap])\.?\s*m\.?\s*$/i.exec(t) ?? /^\s*(\d{1,2}):(\d{2})\s*$/.exec(t);
+  if (!m) return null;
+  let h = Number(m[1]); const min = Number(m[2] ?? 0), ap = m[3]?.toLowerCase();
+  if (min > 59 || h > 23 || (ap && (h < 1 || h > 12))) return null;
+  if (ap === 'p' && h < 12) h += 12;
+  if (ap === 'a' && h === 12) h = 0;
+  return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+}

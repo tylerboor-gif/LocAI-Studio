@@ -19,7 +19,10 @@ import { createNotifyClicks } from './notifyClicks.mjs';
 
 export const STANDING_SCHEMA = 'locai-tai-standing/1';
 export const SPEAK_UP = Object.freeze(['off', 'important', 'chatty']);
-export const DEFAULT_STANDING_PREFS = Object.freeze({ seeApps: true, speakUp: 'important', quietHours: null, idleWork: true });
+/* v6.8.8.6 session 6 (H5): `keepSignedIn`, the sites (https origins) Ty asked her browser to keep him signed in to. Off
+   for every site unless he turns it on; her browser only; he signs in himself, she never sees or types a password. */
+export const DEFAULT_STANDING_PREFS = Object.freeze({ seeApps: true, speakUp: 'important', quietHours: null, idleWork: true, keepSignedIn: Object.freeze([]) });
+const httpsOrigin = (o) => { try { const u = new URL(String(o)); return u.protocol === 'https:' && u.origin === String(o) ? u.origin : null; } catch { return null; } };
 const HHMM = /^([01]?\d|2[0-3]):[0-5]\d$/;
 /** Gate 6: heavy idle work waits for this much time since Ty last used the keyboard or mouse. */
 export const IDLE_MIN_MS = 120_000;
@@ -34,6 +37,7 @@ export function sanitizeStandingPrefs(raw) {
     seeApps: typeof r.seeApps === 'boolean' ? r.seeApps : DEFAULT_STANDING_PREFS.seeApps,
     speakUp: SPEAK_UP.includes(r.speakUp) ? r.speakUp : DEFAULT_STANDING_PREFS.speakUp,
     idleWork: typeof r.idleWork === 'boolean' ? r.idleWork : DEFAULT_STANDING_PREFS.idleWork,
+    keepSignedIn: Array.isArray(r.keepSignedIn) ? [...new Set(r.keepSignedIn.map(httpsOrigin).filter(Boolean))].slice(0, 20) : [],
     quietHours: r.quietHours && typeof r.quietHours === 'object' && HHMM.test(r.quietHours.start) && HHMM.test(r.quietHours.end) && r.quietHours.start !== r.quietHours.end ? { start: r.quietHours.start, end: r.quietHours.end } : null,
   };
 }
@@ -65,7 +69,8 @@ export function createStandingService({ prefsDir, booking = null, health = null,
   const claims = createActionClaims({ dir: prefsDir, now });
   const errands = createErrandStore({ dir: prefsDir, now });   // v6.8.8.6 session 5A (F1)
   // v6.8.8.6 session 5B (G1–G4): an errand's booking on the practice site (null: not offered here, e.g. the Linux launcher).
-  const bookings = booking ? createBookingService({ dir: prefsDir, now, ...booking }) : null;
+  // v6.8.8.6 session 6: on any booking site she knows (H1), with his per-site "keep me signed in" (H5).
+  const bookings = booking ? createBookingService({ dir: prefsDir, now, keepSignedIn: (origin) => prefs.load().keepSignedIn.includes(origin), ...booking }) : null;
   const exec = execFile ?? nodeExecFile;
   const run = (cmd, args) => new Promise((resolve) => { try { exec(cmd, args, { timeout: 3000, maxBuffer: 1 << 20 }, (err, out) => resolve(err ? '' : String(out ?? ''))); } catch { resolve(''); } });
   /** Gate 6: may heavy idle work run now (the launcher's half: the Mac idle two minutes, memory normal, on power or above
@@ -117,14 +122,16 @@ export function createStandingService({ prefsDir, booking = null, health = null,
       if (p === 'errand' && !mutating) { json(200, { errand: errands.get(url.searchParams.get('id') ?? '') }); return true; }
       if (p === 'errand' && mutating) { const r = errands.save(body); json(r.ok ? 200 : r.code, r); return true; }
       if (p === 'errand/close' && mutating) { const r = errands.close(body.id, body.outcome, body.by); json(r.ok ? 200 : r.code, r); return true; }
-      // v6.8.8.6 session 5B (G1–G4): the booking. POST booking/start {errandId, in, out, plate, lot?, scenario?}; POST
-      // booking/yes {id, digest}; POST booking/check {id}; POST booking/stop {id}; POST booking/show {id}; GET booking?id=;
-      // GET bookings. A press happens only in booking/yes, once, on the practice site, for the digest he was shown.
+      // v6.8.8.6 session 5B (G1–G4), session 6 (H1–H8): the booking. POST booking/start {errandId, site?, in, out, inTime?,
+      // outTime?, lot?, plate?, goal?, scenario?}; POST booking/yes {id, digest}; booking/provide {id, values}; booking/go-on
+      // {id}; booking/paid {id}; booking/email {id, email}; booking/check, booking/stop, booking/show {id}; GET booking?id=;
+      // GET bookings. A commit press happens only in booking/yes, once, for the step he was shown (digest), on that site.
       if (p.startsWith('booking')) {
-        if (!bookings) { json(503, { ok: false, code: 'booking-off', error: 'Bookings run on the practice site of a Mac launcher only.' }); return true; }
+        if (!bookings) { json(503, { ok: false, code: 'booking-off', error: 'Bookings run on a Mac launcher only.' }); return true; }
         if (p === 'bookings' && !mutating) { json(200, { bookings: bookings.list() }); return true; }
         if (p === 'booking' && !mutating) { json(200, { booking: bookings.get(url.searchParams.get('id') ?? '') }); return true; }
-        const op = { 'booking/start': bookings.start, 'booking/yes': bookings.yes, 'booking/check': bookings.check, 'booking/stop': bookings.stop, 'booking/show': bookings.show }[p];
+        const op = { 'booking/start': bookings.start, 'booking/yes': bookings.yes, 'booking/provide': bookings.provide, 'booking/go-on': bookings.goOn, 'booking/paid': bookings.paid, 'booking/email': bookings.email,
+          'booking/check': bookings.check, 'booking/stop': bookings.stop, 'booking/show': bookings.show }[p];
         if (op && mutating) { const r = await op(body); json(r.ok ? 200 : r.code ?? 500, r); return true; }
       }
       if (p === 'board' && mutating) { const b = state.note(body); json(b ? 200 : 422, b ?? { error: 'Not kept: a board note needs text, and a Mail note is a count only.' }); return true; }

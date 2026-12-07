@@ -5,7 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createNativeSupervisor } from './supervisor.mjs';
 import { startPracticeServer, practiceHandler } from './practice-site.mjs';
-import { BOOKING_LOTS, BOOKING_NOTE, BOOKING_PAGES, BOOKING_SCENARIOS, BOOKING_STEPS, TERM_LABELS, bookingPage, bookingTerms, createBookingSiteState, dayLabel, readBookings, readConfirmation, readTerms } from './practice-booking.mjs';
+import { BOOKING_LOTS, BOOKING_NOTE, BOOKING_PAGES, BOOKING_SCENARIOS, PRACTICE_PLAYBOOK, TERM_LABELS, bookingPage, bookingTerms, createBookingSiteState, dayLabel, readBookings } from './practice-booking.mjs';
+import { TERM_KEYS, readPage } from './terms-reader.mjs';
 
 const ROOT = new URL('../..', import.meta.url).pathname.replace(/\/$/, '');
 const Q = { scenario: 'book', in: '2026-12-12', out: '2026-12-14', lot: 'Central', plate: 'DEMO-123' };
@@ -28,12 +29,15 @@ test('bookingTerms: the lot, days, plate, price per day, fees, total and the fre
   assert.deepEqual(BOOKING_LOTS.map((l) => l.name), ['Central', 'Economy', 'Garage']);
 });
 
-test('readTerms, readConfirmation and readBookings read what the pages write, and are empty on anything else', () => {
+test('the terms page is read by the one reader she uses on any site (terms-reader.mjs), and readBookings reads the bookings page back', async () => {
   const text = ['Your booking', ...Object.entries(TERM_LABELS).map(([k, l]) => `${l}: ${bookingTerms(Q)[k]}`)].join('\n');
-  assert.deepEqual(readTerms(text), bookingTerms(Q));
-  assert.deepEqual(readTerms('Lot: A\nLot: B\nTotal: $1.00'), { lot: 'A', total: '$1.00' }, 'the first line of a label wins; missing ones are absent');
-  assert.deepEqual(readTerms(null), {}); assert.deepEqual(readTerms('Lot:A'), {}, 'the label needs its colon and space');
-  assert.equal(readConfirmation('Reserved\nConfirmation PRACTICE-4471\nx'), 'PRACTICE-4471'); assert.equal(readConfirmation('Confirmation 4471'), null); assert.equal(readConfirmation(undefined), null);
+  // A made-up stand-in for Apple on device: it copies the labelled lines (the page's own words) and one value of its own.
+  const decide = async (prompt) => ({ values: { ...Object.fromEntries(Object.entries(TERM_LABELS).map(([k, l]) => [k, (new RegExp(`^${l}: (.+)$`, 'm').exec(prompt) ?? [])[1] ?? ''])), price: '$99.99' } });
+  const r = await readPage({ text, decide });
+  assert.equal(r.ok, true);
+  for (const k of TERM_KEYS.filter((k) => k !== 'price')) assert.equal(r.terms[k], bookingTerms(Q)[k], k);
+  assert.equal(r.terms.price, 'not shown', 'a price the model wrote that the page does not show is not kept'); assert.deepEqual(r.dropped, ['price']);
+  assert.deepEqual(Object.keys(r.terms), Object.keys(TERM_LABELS), 'the card\'s terms are the labelled lines, in order');
   assert.deepEqual(readBookings('Your bookings\nBooking PRACTICE-4471: Central · covered | Sat, Dec 12, 2026 · 6:00 am | Mon, Dec 14, 2026 · 9:30 pm | DEMO-123\nnoise\nBooking PRACTICE-4472: Garage · covered | a | b | DEMO-9'),
     [{ confirmation: 'PRACTICE-4471', lot: 'Central · covered', in: 'Sat, Dec 12, 2026 · 6:00 am', out: 'Mon, Dec 14, 2026 · 9:30 pm', vehicle: 'DEMO-123' }, { confirmation: 'PRACTICE-4472', lot: 'Garage · covered', in: 'a', out: 'b', vehicle: 'DEMO-9' }]);
   assert.deepEqual(readBookings('No bookings.'), []);
@@ -58,8 +62,9 @@ test('bookingPage: every page says it is practice; the flow is plain GET forms t
   const hostile = bookingPage('terms', { ...Q, plate: '"><img src=x>' }, createBookingSiteState());
   assert.ok(!hostile.includes('<img src=x>'), 'what a query carries is escaped');
   assert.equal(new Set(BOOKING_SCENARIOS).size, 4);
-  assert.deepEqual(BOOKING_STEPS.map((s) => [s.role, s.label, s.action]), [['textbox', 'Drop-off date', 'type'], ['textbox', 'Pick-up date', 'type'], ['button', 'Find parking', 'press'], ['button', 'Choose this lot', 'press'], ['textbox', 'Licence plate', 'type'], ['button', 'Continue', 'press']]);
-  assert.ok(Object.isFrozen(BOOKING_STEPS) && BOOKING_STEPS.every(Object.isFrozen));
+  assert.deepEqual(PRACTICE_PLAYBOOK.steps.map((s) => [s.page, s.role, s.label, s.action, s.tier]), [['/practice/park', 'textbox', 'Drop-off date', 'fill', 'interact'], ['/practice/park', 'textbox', 'Pick-up date', 'fill', 'interact'], ['/practice/park', 'button', 'Find parking', 'press', 'interact'], ['/practice/lots', 'button', 'Choose this lot', 'press', 'interact'], ['/practice/vehicle', 'textbox', 'Licence plate', 'fill', 'interact'], ['/practice/vehicle', 'button', 'Continue', 'press', 'interact'], ['/practice/terms', 'button', 'Reserve', 'press', 'commit']]);
+  assert.ok(Object.isFrozen(PRACTICE_PLAYBOOK) && Object.isFrozen(PRACTICE_PLAYBOOK.steps) && PRACTICE_PLAYBOOK.steps.every(Object.isFrozen));
+  assert.ok(bookingPage('park', Q, st).includes('placeholder="YYYY-MM-DD"'), 'the date inputs say the form they take');
 });
 
 test('the terms page counts its showings: the second showing of a book-changed page has the higher fees', () => {
@@ -126,7 +131,7 @@ test('twin: pressing a POST form\'s submit sends the form in the background and 
     await t.call('open', { url: termsUrl(t.site, 'book-slow'), taskId: 'tw-1' });
     const ob = await t.call('observe'), reserve = ob.elements.find((e) => e.name === 'Reserve');
     assert.ok(reserve?.submit && reserve.form?.method === 'post', 'the twin observes Reserve as a POST submit');
-    const a = await t.call('act', { observationId: ob.observationId, ref: reserve.ref, kind: 'press', taskId: 'tw-1', expectedOrigin: t.site.base });
+    const a = await t.call('act', { observationId: ob.observationId, ref: reserve.ref, kind: 'press', taskId: 'tw-1', expectedOrigin: t.site.base, tier: 'commit' });
     assert.ok(!a.error, JSON.stringify(a));
     const right = await t.call('observe');
     assert.match(right.url, /\/practice\/terms/, 'act did not wait: the page is still the terms page when it returns (the slow answer has not come)');
