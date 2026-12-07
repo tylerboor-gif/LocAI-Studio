@@ -500,6 +500,7 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6886-s5b-errand-pill.tsx', // v6.8.8.6 s5B Gate R5 mounted: the errand pill beside the composer and on Today's "TIA is working on" (shown only while no act arrangement is live, marks his next message)
   /* v6.8.8.6 session 5B Gate G (the step loop joins the app: her booking is bound to the exact terms he said yes to, pressed once, and never a second press) */
   'tests/mounted-ui/v6886-s6-gate-h-popover.tsx', // v6.8.8.6 s6 Gate H mounted: the stage popover opens by itself for a waiting moment and stays, Mini shows the terms, steps/needs/sign-in/stopped moments, ask-first step sentence
+  'tests/live-session/v6886-s6-gate-h-page-scripts.ts', // v6.8.8.6 s6 Gate H2: act.js refusal order and the twin's commit-tier / excluded-field (no POST), observe.js row context kept per observation id (a stale id refused), commit-rules.d.mts matches commit-rules.mjs's exports
   'tests/live-session/v6886-s5b-gate-g-errand.ts', // v6.8.8.6 s5B Gate G2/G3: an errand's booking over the launcher (start, yes bound to a digest, press once, check), termsSentence and his spoken yes bound to the digest she read, a 409 reads the current terms, one booking id per errand, never a second press
   'tests/mounted-ui/v6886-s5b-terms-card.tsx', // v6.8.8.6 s5B Gate G2 mounted: the exact-terms card (ask, changed, unsure, reserved, payment), its one primary pill, and the booking's five steps under the errand on Today
 ];
