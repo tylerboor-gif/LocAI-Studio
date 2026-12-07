@@ -54,7 +54,8 @@ export function pageParts(text, max = READER_MAX_CHARS, overlap = READER_OVERLAP
   for (let at = 0; at < t.length;) {
     let end = Math.min(t.length, at + max);
     if (end < t.length) {
-      const piece = t.slice(at, end), cut = Math.max(piece.lastIndexOf('\n'), piece.lastIndexOf(' ') > piece.length * 0.9 ? piece.lastIndexOf(' ') : -1);
+      // A line end past the part's middle, else a space past it (a page with no line ends), else the hard cut.
+      const piece = t.slice(at, end), nl = piece.lastIndexOf('\n'), cut = nl > max / 2 ? nl : piece.lastIndexOf(' ');
       if (cut > max / 2) end = at + cut + 1;
     }
     parts.push(t.slice(at, end));

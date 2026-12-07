@@ -56,6 +56,7 @@ export function changedSentence(b: Booking): string {
  *  Her words for THAT booking, from its record: what is held, its confirmation and terms. Nothing is pressed. */
 export function alreadyLine(b: Booking): string {
   const t = b.terms;
+  if (b.state !== 'reserved' && b.state !== 'uncertain') return `I already pressed ${b.control?.name ?? 'it'} once on ${siteOf(b)} for this trip, and it ended ${b.state === 'not-reserved' ? 'with no booking on the page' : `as ${b.state}`}${b.code ? ` (${b.code})` : ''}. I won't press it again; my window shows the page.`;
   if (b.state !== 'reserved') return `I already pressed ${b.control?.name ?? 'it'} once on ${siteOf(b)} for this trip and can't tell yet whether it went through, so I won't press it again. Booking ${b.id} is the same one however many times I check.`;
   const what = [shown(t.lot) ? said(t.lot).replace(' at ', ', ') : '', shown(t.in) ? `in ${said(t.in)}` : '', shown(t.out) ? `out ${said(t.out)}` : '', shown(t.vehicle) ? `for ${t.vehicle}` : ''].filter(Boolean);
   const money = shown(t.total) ? `, ${t.total} in all` : '';
