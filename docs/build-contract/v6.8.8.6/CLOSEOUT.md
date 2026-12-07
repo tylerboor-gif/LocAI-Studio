@@ -1,6 +1,6 @@
 # v6.8.8.6 "Errand" - close
 
-**NOT RELEASED. Candidate.** Closed in session 6B, corrected in session 6C (Gate K, [GATE_K6C](GATE_K6C.md)). The candidate tip is `5776b87d` (or the paperwork tip after it); its CI run is `<<CI>>`. The pull request to `main` is #125 (open). Built and checked on Linux and on the CI Mac. Most of it has not been tried on Ty's Mac since it was built. The milestone grid has not been run. It is Ty's to dispatch (RESUME).
+**NOT RELEASED. Candidate.** Closed in session 6B, corrected in session 6C (Gate K, [GATE_K6C](GATE_K6C.md)). The candidate tip is `5776b87d` (or the paperwork tip after it); its CI run is run [47928438897](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/47928438897) on `5776b87d`: **green** (receipt VALID, 13 pass, 0 fail, 1 not run, 3 not applicable; the quick lane ran 291 files, all passed, and reads ESCALATED E1 for the version number in `package.json` and `package-lock.json`, so the milestone grid is Ty's to dispatch). The pull request to `main` is #125 (open). Built and checked on Linux and on the CI Mac. Most of it has not been tried on Ty's Mac since it was built. The milestone grid has not been run. It is Ty's to dispatch (RESUME).
 
 Candidate: the tip of `claude/exciting-lovelace-bouhrn` after session 6C's push. Its CI run is named in [BUILD_STATE](../../../BUILD_STATE.md). The pull request from this branch to `main` is #125. Ty merges.
 

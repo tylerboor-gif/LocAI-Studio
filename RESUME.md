@@ -25,7 +25,7 @@ One table, each with its default, what it means in use and a scenario: [CLOSEOUT
 ## Status
 
 - v6.8.8.6 "Errand" started 12-05 from `main` at `fbb8d939`. Branch `claude/exciting-lovelace-bouhrn`. Plan: [PLAN](docs/build-contract/v6.8.8.6/PLAN.md). Close report: [CLOSEOUT](docs/build-contract/v6.8.8.6/CLOSEOUT.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
-- Closed in session 6B, corrected in session 6C (Gate K, [GATE_K6C](docs/build-contract/v6.8.8.6/GATE_K6C.md)). The green tip is `<<CI>>`. The pull request to `main` is #125.
+- Closed in session 6B, corrected in session 6C (Gate K, [GATE_K6C](docs/build-contract/v6.8.8.6/GATE_K6C.md)). The green tip is `5776b87d`, run [47928438897](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/47928438897) (green; the quick lane reads ESCALATED E1, the version number, so the grid is yours). The pull request to `main` is #125.
 - Nothing from 6C has run on your Mac. No Swift changed in 6C.
 
 ## Carried
