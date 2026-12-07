@@ -1240,6 +1240,8 @@ final class VoiceTurnEngine {
         }
         eventLog.append(e)
     }
+    /// v6.8.8.6 session 6B (C6): the capture's start timing (InputChoice.swift CaptureDiag.timing; numbers only).
+    func noteCaptureTiming(_ timing: [String: Any]) { note("captureTiming", timing) }
     private func msOf(_ seconds: Double?) -> Any { if let s = seconds { return Int((s * 1000).rounded()) } else { return NSNull() } }
     /// The input level's bucket, logged when it changes (at most every 400 ms) so a stall can be read against the
     /// sound that was there. `voiced` is the close rule's own reading (A2).

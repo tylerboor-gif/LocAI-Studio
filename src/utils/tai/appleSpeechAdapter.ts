@@ -256,8 +256,12 @@ export const wordlessFinalStats = { dropped: 0 };
  *  say a turn's words may be incomplete or re-reported, not that they are hers: memory skips them, the reply path does not. */
 export const UNSURE_NOT_ANSWERED: ReadonlySet<TaiVoiceUnsure> = new Set<TaiVoiceUnsure>(['held-during-playback']);
 /** v6.8.8.6 session 5B R1: a live conversation ends only after this long with no speech from him and no reply from her
- *  (LocAI Voice re-arms it on his words and on her reply). Not a clock from the start. A setting later. */
+ *  (LocAI Voice re-arms it on his words and on her reply). Not a clock from the start. Session 6B (C5): the default; Ty
+ *  sets the length in TIA › Voice (ttsPrefs quietMinutes: 1, 2, 5, 10 or 30 minutes), read once when a session connects,
+ *  so a session already listening keeps the length it started with. */
 export const LISTEN_IDLE_SECONDS = 300;
+/** C5: the quiet stretch for a session starting now, in seconds (Ty's setting; `opts` wins in tests). */
+export const quietSecondsNow = (): number => loadTtsPrefs().quietMinutes * 60;
 /** v6.8.8.6 session 5B R3a: LocAI Voice's K3 field on a final, read from its own fields only. Present: LocAI Voice judged
  *  the turn his after her playback ended, so the page does not hold it as words over her playback. */
 export function keptAfterHerPlayback(v: unknown): { droppedWords: number; voicedAfterMs: number } | null {
@@ -370,6 +374,11 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
   /* v6.8.6.1 Gate B: while this session lends LocAI Voice's microphone to scribe mode, capture events belong to the scribe
      session (scribeSession.ts), not to this conversation. `liveCapturing` tracks this session's own capture. */
   let scribeCapture = false, liveCapturing = false, hostLines = 0, detachScribe: (() => void) | null = null;
+  let idleInUse = opts.idleSeconds ?? LISTEN_IDLE_SECONDS;   // C5: fixed for the session when it connects
+  /* v6.8.8.6 session 6B (C6): when the session was asked for (wall-clock ms on this Mac; LocAI Voice times its start from
+     it), and whether this capture's LocAI Voice announced captureSettled (micStarted.settles): then "listening" (mic.started)
+     waits for it, so the stage never invites words a capture restart could still lose. */
+  let sessionAskedAt: number | null = null, awaitingSettle = false;
   type Reply = { id: string; abort: AbortController; context: TaiAdapterConnectContext; heard: string; heardMs: number; started: boolean; sequence: number; error?: unknown;
     /** v6.8.6.1 Gate F: the reply's sentences in order (for the one-sentence lookahead of a Qwen3-TTS voice). */
     texts?: string[]; prefetched?: Set<number>; basis?: 'proportional-estimate' | 'synthesizer-reported-range';
@@ -1393,7 +1402,10 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
         if (e.input && typeof e.input === 'object') { const i = e.input as Record<string, unknown>, v = (e.voiceProcessing ?? {}) as MicCapture['voiceProcessing'];
           noteMicCapture({ at, requested: typeof i.requested === 'string' ? i.requested : null, uid: typeof i.uid === 'string' ? i.uid : null, name: typeof i.name === 'string' ? i.name : null, reason: String(i.reason ?? ''), ...(typeof i.route === 'string' ? { route: i.route } : {}), streaming: false, voiceProcessing: { requested: v.requested === true, enabled: v.enabled === true, ...(typeof v.notEnabledReason === 'string' ? { notEnabledReason: v.notEnabledReason.slice(0, 80) } : {}) /* Gate A2 (A2-5): why echo cancellation was asked for and is not on, as LocAI Voice's code */, ...(v.error ? { error: String(v.error) } : {}) } }); }
         micClockChanged(typeof e.at === 'number' && Number.isFinite(e.at) && e.replayed !== true ? e.at : null);   // Gate A2 item 6: the audio clock's 0
-        emit({ type: 'mic.started', at }); break;
+        awaitingSettle = e.settles === true;   // C6: a LocAI Voice that says when capture is settled; "listening" waits for it
+        if (!awaitingSettle) emit({ type: 'mic.started', at });
+        break;
+      case 'captureSettled': if (awaitingSettle) { awaitingSettle = false; emit({ type: 'mic.started', at }); } break;   // C6
       // v6.8.6 Gate E: the owner's chosen microphone was not there at start, or went away mid-session: TAI falls back to the
       // system default once, records it, and keeps listening (never a silent substitution).
       case 'inputFallback': if (typeof e.requested === 'string' && e.requested) noteMicFallback(e.requested, String(e.reason ?? 'not-available')); break;
@@ -1401,7 +1413,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       case 'micStreaming': noteMicStreaming(); break;   // v6.8.6 round 5: audio really reached the recognizer
       case 'inputRecovered': micClockChanged(null); break;   // Gate A2 item 6: the audio clock paused while the input reopened
       case 'micStopped':
-        micClockChanged(null);
+        micClockChanged(null); awaitingSettle = false;
         noteAmbientEngagement(false);
         if (e.reason === 'device-lost' && lostInput && ctx && !ctx.signal.aborted) {
           const from = lostInput; lostInput = null; noteMicFallback(from, 'disconnected');
@@ -1412,7 +1424,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
         // v6.8.8.6 session 5B R1: LocAI Voice ended listening after the quiet stretch (no words from him, no reply from her).
         // She says so in a few words first; the session controller then ends the conversation (and keeps its record whole).
         if (e.reason === 'idle' && ctx && !ctx.signal.aborted) {
-          const c = ctx, idleSec = typeof e.idleSec === 'number' && Number.isFinite(e.idleSec) ? e.idleSec : (opts.idleSeconds ?? LISTEN_IDLE_SECONDS);
+          const c = ctx, idleSec = typeof e.idleSec === 'number' && Number.isFinite(e.idleSec) ? e.idleSec : idleInUse;
           void sayHostLine(c, quietEndLine(idleSec)).catch(() => undefined).then(() => emit({ type: 'mic.stopped', at: now(), reason: 'idle', idleSec }));
           break;
         }
@@ -1643,6 +1655,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       return voiceMenu(apple, pocket);   // v6.8.6.6 Gate 5d: Qwen3-TTS removed
     },
     async connect(c) {
+      sessionAskedAt = Date.now();   // C6: the start's timing runs from here
       ctx = c; voiceId = usableVoiceId(c.voiceId); sessionTag = Math.random().toString(36).slice(2, 8); for (const f of finals.values()) if (f.cap) clearTimeout(f.cap); finals.clear();
       heardReply = null; pastHeard = []; firstWordsAt.clear(); echoReleased.clear(); micAnchor = null; wordlessRecorded.clear();   // v6.8.8 Gate A item 7 (A); A2-6; F13
       clearOpen(); clearRevising(); ackSaid.clear(); startLagMeter(); widenResourceTimings(); lastPartialAt.clear(); partialFacts.clear(); ackBank.drop();   // v6.8.7.4 D1.2: the lines are prepared afresh for this voice below
@@ -1657,17 +1670,19 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       if (opts.mode && opts.mode !== 'apple-local' && runtime !== 'apple-speech' && !opts.allowFixtureSpeech)
         throw new Error('This local option requires the native Apple speech helper (LocAI Voice). Simulated audio cannot be presented as a genuine local session.');
       const fmt: TaiAudioFormat = { channels: 1, sampleRateHz: 16000, encoding: 'system' };
+      idleInUse = opts.idleSeconds ?? quietSecondsNow();   // C5: the length in use for this session, from Ty's setting now
       detachScribe?.(); detachScribe = scribeTransport(c);
       prepareAckLines(c);
       emit({ type: 'session.connected', at: now(), inputFormat: fmt, outputFormat: { channels: 1, sampleRateHz: 0, encoding: 'system' }, model: responder.model });
     },
     async startCapture() {
       if (ctx?.signal.aborted) return;
-      const ambient = ambientCapture(); captureAmbient = !!ambient; acknowledgedEpoch = null;   // v6.8.5 M9: armed by the owner → LocAI Voice passes on only addressed words
+      const ambient = ambientCapture(); captureAmbient = !!ambient; acknowledgedEpoch = null; awaitingSettle = false;   // v6.8.5 M9: armed by the owner → LocAI Voice passes on only addressed words
       // mode: a label the launcher keeps beside LocAI Voice's barge-in counts (Gate C); never forwarded to LocAI Voice.
       // R1: maxSeconds now bounds only ambient listening; a live conversation ends after idleSeconds with nothing said.
-      await command({ cmd: 'start', locale: opts.locale ?? 'en-US', maxSeconds: ambient?.maxSeconds ?? opts.maxCaptureSeconds ?? 300, ...(ambient ? { ambient: { wakePhrases: ambient.wakePhrases } } : { idleSeconds: opts.idleSeconds ?? LISTEN_IDLE_SECONDS }), ...(opts.mode ? { mode: opts.mode } : {}),
-        ...micStartFields() });   // v6.8.6 Gate E: the owner's microphone and echo-cancellation test, read at each mic start
+      const askedAt = sessionAskedAt ?? Date.now(); sessionAskedAt = null;   // C6: the first capture times from connect, a later one from here
+      await command({ cmd: 'start', locale: opts.locale ?? 'en-US', maxSeconds: ambient?.maxSeconds ?? opts.maxCaptureSeconds ?? 300, ...(ambient ? { ambient: { wakePhrases: ambient.wakePhrases } } : { idleSeconds: idleInUse }), ...(opts.mode ? { mode: opts.mode } : {}),
+        askedAt, ...micStartFields() });   // v6.8.6 Gate E: the owner's microphone and echo-cancellation test, read at each mic start
       await applyInterruptionPolicy();
     },
     /** v6.8.5.2 Gate D — send the owner's choice again (it applies from LocAI Voice's next decision). */

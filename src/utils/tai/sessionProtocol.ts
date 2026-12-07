@@ -634,7 +634,8 @@ export interface TaiSessionEnded { at: number; why: 'quiet'; idleSec: number; li
 /** R1: her few words when the quiet stretch ends listening; the stage shows the same line. */
 export function quietEndLine(idleSec: number): string {
   const m = Math.max(1, Math.round(idleSec / 60));
-  return `It's been quiet for ${m === 1 ? 'a minute' : `${m} minutes`}, so I've stopped listening.`;
+  // Session 6B (C5): the length in use for this session (Ty's setting), said in minutes; singular for 1.
+  return `It's been quiet for ${m === 1 ? '1 minute' : `${m} minutes`}, so I've stopped listening.`;
 }
 
 /* ── Events: facts reported by adapters/controller. Every event carries the epoch it belongs to. ── */

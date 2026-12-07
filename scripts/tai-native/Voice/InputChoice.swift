@@ -171,6 +171,13 @@ func configurationChangeAction(chosenUID: String?, available: [AudioInputInfo], 
     return "device-lost"
 }
 
+/// v6.8.8.6 session 6B (C6): how long, from now, until capture is settled: words handed to the recognizer from then on can
+/// no longer be lost to a settle restart, because configurationChangeAction restarts only within INPUT_SETTLE_MS of the
+/// last (re)start and at most 3 times. 0 = settled now. Listener.armSettled asks again after a restart moved the clock.
+func captureSettleWaitMs(msSinceStart: Int, restartsSoFar: Int) -> Int {
+    restartsSoFar >= 3 ? 0 : max(0, INPUT_SETTLE_MS + 1 - msSinceStart)
+}
+
 /// Whether to try engine.start() again, and after how long. Only an owner-chosen input that is still present gets
 /// retries (a Continuity microphone can take a few seconds to start running); at most 5 attempts, about 6 s in all.
 func engineStartRetryDelayMs(attempt: Int, chosenUID: String?, available: [AudioInputInfo]) -> Int? {
@@ -264,6 +271,44 @@ struct CaptureDiag {
     var playbackRouteSeparate = 0
     var playbackRouteRefused: String? = nil
     var playbackEndedByCapture = 0
+    /* v6.8.8.6 session 6B (C6): the start's timing on the Mac's clock, in ms since the session was asked for (the page's
+       askedAt, else the start command reaching LocAI Voice). stagesMs: when each start stage ended; firstFrameMs: the first
+       PCM handed to the recognizer; restartsMs: each capture restart (settle re-tap or reopen) when it ended;
+       lastRestartAudioMs: the recognizer's audio clock at the last restart's end; firstWordAudioMs: where his first
+       recognised word began on that clock; settledMs: capture settled ("listening" may be shown). Numbers only. */
+    var askedAtMs: Double? = nil
+    var stagesMs: [(stage: String, ms: Int)] = []
+    var firstFrameMs: Int? = nil
+    var restartsMs: [Int] = []
+    var lastRestartAudioMs: Int? = nil
+    var firstWordAudioMs: Int? = nil
+    var settledMs: Int? = nil
+
+    func sinceAsked(_ nowMs: Double) -> Int? { askedAtMs.map { max(0, Int((nowMs - $0).rounded())) } }
+    mutating func noteStage(_ stage: String, nowMs: Double) { if stagesMs.count < 12, let ms = sinceAsked(nowMs) { stagesMs.append((stage, ms)) } }
+    mutating func noteRestart(nowMs: Double, audioMs: Int) {
+        if restartsMs.count < 16, let ms = sinceAsked(nowMs) { restartsMs.append(ms) }
+        lastRestartAudioMs = audioMs
+    }
+    /// The first recognised word of the session only; true when this call recorded it.
+    mutating func noteFirstWord(audioMs: Int) -> Bool { guard firstWordAudioMs == nil else { return false }; firstWordAudioMs = audioMs; return true }
+    mutating func noteSettled(nowMs: Double) { if settledMs == nil { settledMs = sinceAsked(nowMs) } }
+    var restartsFirst10s: Int { restartsMs.filter { $0 <= 10_000 }.count }
+    /// Whether his first recognised word began before the last restart ended (nil until a word; false with no restart).
+    var firstWordBeforeLastRestart: Bool? {
+        guard let w = firstWordAudioMs else { return nil }
+        guard let r = lastRestartAudioMs else { return false }
+        return w < r
+    }
+    func timing() -> [String: Any] {
+        let opt: (Int?) -> Any = { v in v.map { $0 as Any } ?? NSNull() }
+        var stages: [String: Int] = [:]
+        for s in stagesMs where stages[s.stage] == nil { stages[s.stage] = s.ms }
+        return ["askedAt": askedAtMs.map { Int($0.rounded()) as Any } ?? NSNull(), "stagesMs": stages,
+                "askToFirstFrameMs": opt(firstFrameMs), "askToSettledMs": opt(settledMs), "restartsMs": restartsMs,
+                "restartsFirst10s": restartsFirst10s, "lastRestartAudioMs": opt(lastRestartAudioMs), "firstWordAudioMs": opt(firstWordAudioMs),
+                "firstWordBeforeLastRestart": firstWordBeforeLastRestart.map { $0 as Any } ?? NSNull()]
+    }
 
     mutating func notePlaybackRoute(_ route: String, refused: String?) {
         playbackRouteLast = route
@@ -287,7 +332,10 @@ struct CaptureDiag {
         if rms.isFinite { rawRmsMilli = max(rawRmsMilli, rms * 1000) }
     }
     mutating func noteConverterError(_ message: String) { converterErrors += 1; lastConverterError = String(message.prefix(300)) }
-    mutating func noteYield(frames: Int) { converterOutputFrames += frames; yieldedBuffers += 1; yieldedFrames += frames; if frames > 0 { streaming = true } }
+    mutating func noteYield(frames: Int, nowMs: Double? = nil) {
+        converterOutputFrames += frames; yieldedBuffers += 1; yieldedFrames += frames
+        if frames > 0 { streaming = true; if firstFrameMs == nil, let t = nowMs { firstFrameMs = sinceAsked(t) } }   // C6
+    }
 
     /// The latest tap buffer's format and each channel's level (0…1 scale; reuses the levels onBuffer already measured).
     mutating func noteTapChannels(rate: Double, channels: Int, peaks: [Double], rms: [Double]) {
@@ -354,6 +402,7 @@ struct CaptureDiag {
         d["playbackRouteSeparate"] = playbackRouteSeparate
         d["playbackRouteRefused"] = playbackRouteRefused.map { $0 as Any } ?? NSNull()
         d["playbackEndedByCapture"] = playbackEndedByCapture
+        d["timing"] = timing()   // v6.8.8.6 session 6B (C6)
         return d
     }
 }

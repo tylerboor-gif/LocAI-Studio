@@ -159,8 +159,26 @@ export function turnMetrics(records, voiceEvents = null) {
       if (['close', 'late', 'suppressed', 'boundary', 'segmentStart'].includes(e.kind)) last = null;
     }
     put(m, 'longestResultGapMs', gap);
+    Object.assign(m, captureStartMetrics(ev));
   }
   return m;
+}
+
+/** Pure (v6.8.8.6 session 6B, C6): the first conversation's start in LocAI Voice's own numbers (its `captureTiming` voice-log
+ *  rows, InputChoice.swift CaptureDiag.timing; the last row of the first capture is the fullest): capture restarts in the
+ *  first 10 s, ms from the session being asked for to the first audio reaching the recognizer and to "listening", each start
+ *  stage, and whether his first recognised word began before the last restart ended (1/0). Numbers only. */
+export function captureStartMetrics(ev) {
+  const rows = (Array.isArray(ev) ? ev : []).filter((e) => e?.kind === 'captureTiming');
+  const out = { captureTimingRows: rows.length };
+  if (!rows.length) return out;
+  const first = rows[0], t = rows.filter((e) => e.askedAt === first.askedAt).at(-1);
+  if (Number.isFinite(t.restartsFirst10s)) out.captureRestartsFirst10s = t.restartsFirst10s;
+  put(out, 'askToFirstFrameMs', t.askToFirstFrameMs);
+  put(out, 'askToListeningMs', t.askToSettledMs);
+  for (const [stage, ms] of Object.entries(t.stagesMs ?? {})) if (/^[a-z]{1,20}$/.test(stage)) put(out, `askTo${stage[0].toUpperCase()}${stage.slice(1)}Ms`, ms);
+  if (typeof t.firstWordBeforeLastRestart === 'boolean') out.firstWordBeforeLastRestart = t.firstWordBeforeLastRestart ? 1 : 0;
+  return out;
 }
 
 const sounded = (r) => Number.isFinite(r?.stages?.firstAudioOut);

@@ -463,6 +463,31 @@ final class Listener: @unchecked Sendable {
     private var diag = CaptureDiag()
     func withDiag(_ f: (inout CaptureDiag) -> Void) { diagLock.lock(); f(&diag); diagLock.unlock() }
     func diagnostics() -> [String: Any] { diagLock.lock(); defer { diagLock.unlock() }; return diag.dictionary() }
+    func captureTiming() -> [String: Any] { diagLock.lock(); defer { diagLock.unlock() }; return diag.timing() }
+    /// v6.8.8.6 session 6B (C6): captureSettled was sent for this capture; the pending check that sends it.
+    var settledClaimed = false
+    var settleCheck: DispatchWorkItem?
+    /// C6: the page shows "listening" only once capture is settled — PCM reaches the recognizer and no settle restart can
+    /// follow (InputChoice.swift captureSettleWaitMs) — so his first words are not lost to a restart. Asked again when a
+    /// restart moved the clock. Main queue. Its timing goes to the voice log and with the event (numbers only).
+    func armSettled() {
+        guard running, !settledClaimed else { return }
+        settleCheck?.cancel()
+        let epoch = captureEpoch
+        let wait = captureSettleWaitMs(msSinceStart: Int(Date().timeIntervalSince(startedAt) * 1000), restartsSoFar: settleRestarts)
+        let item = DispatchWorkItem { [weak self] in
+            guard let self, self.captureEpoch == epoch, self.running, !self.settledClaimed else { return }
+            if captureSettleWaitMs(msSinceStart: Int(Date().timeIntervalSince(self.startedAt) * 1000), restartsSoFar: self.settleRestarts) > 0 { self.armSettled(); return }
+            self.settledClaimed = true; self.settleCheck = nil
+            let t = nowMs()
+            self.withDiag { $0.noteSettled(nowMs: t) }
+            let timing = self.captureTiming()
+            self.turns.noteCaptureTiming(timing)
+            emit("captureSettled", ["timing": timing])
+        }
+        settleCheck = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(wait), execute: item)
+    }
     private var captureEpoch = 0
     var captureDeadline: DispatchWorkItem?
     /// v6.8.8.6 session 5B R1: a live conversation's quiet limit (no speech from him, no reply from her), seconds.
@@ -542,7 +567,8 @@ final class Listener: @unchecked Sendable {
         }
     }
 
-    func start(localeId: String, maxSeconds: Int, idleSeconds: Int = Listener.defaultIdleSeconds, ambientWake: [[String]]? = nil, inputUID: String? = nil, voiceProcessing: Bool = false, scribeMode: Bool = false) async {
+    func start(localeId: String, maxSeconds: Int, idleSeconds: Int = Listener.defaultIdleSeconds, ambientWake: [[String]]? = nil, inputUID: String? = nil, voiceProcessing: Bool = false, scribeMode: Bool = false, askedAt: Double? = nil) async {
+        let enteredMs = nowMs(), askedAtMs = askedAt ?? enteredMs   // v6.8.8.6 session 6B (C6): the session was asked for
         guard !running else { emit("error", ["code": "already-capturing", "message": "Microphone already captured by this helper"]); return }
         guard SpeechTranscriber.isAvailable else { emit("error", ["code": "transcriber-unavailable", "message": "SpeechTranscriber is not available on this Mac"]); return }
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
@@ -557,6 +583,7 @@ final class Listener: @unchecked Sendable {
             emit("permission", ["microphone": "denied"])
             emit("error", ["code": "microphone-denied", "message": "LocAI Voice is not allowed to use the microphone. Allow it in System Settings › Privacy & Security › Microphone, then start again."]); return
         }
+        let permissionMs = nowMs()
         guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: localeId)) else {
             emit("error", ["code": "locale-unsupported", "message": "\(localeId) is not supported by SpeechTranscriber"]); return
         }
@@ -570,10 +597,12 @@ final class Listener: @unchecked Sendable {
         guard let target = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [t]) else {
             emit("error", ["code": "no-format", "message": "No analyzer audio format"]); return
         }
+        let formatMs = nowMs()
         let (stream, cont) = AsyncStream.makeStream(of: AnalyzerInput.self)
         do { try await a.start(inputSequence: stream) } catch {
             emit("error", ["code": "analyzer-start", "message": "\(error)"]); return
         }
+        let analyzerMs = nowMs()
         captureEpoch += 1
         let epoch = captureEpoch
         transcriber = t; analyzer = a; input = cont
@@ -594,9 +623,15 @@ final class Listener: @unchecked Sendable {
         }
         self.route = route; chosenInputUID = route.preferredUID
         recoveries = 0; reroutes = 0
-        withDiag { d in d = CaptureDiag(); d.requestedUID = inputUID; d.route = route.effective }
+        withDiag { d in
+            d = CaptureDiag(); d.requestedUID = inputUID; d.route = route.effective
+            d.askedAtMs = askedAtMs; d.noteStage("helper", nowMs: enteredMs); d.noteStage("permission", nowMs: permissionMs)
+            d.noteStage("format", nowMs: formatMs); d.noteStage("analyzer", nowMs: analyzerMs)
+        }
+        settledClaimed = false; settleCheck?.cancel(); settleCheck = nil
         let graph = openInputGraph(route: route, voiceProcessing: voiceProcessing, target: target)
         if let failure = graph.failure { emit("error", failure); await stop(reason: "error"); return }
+        let graphMs = nowMs(); withDiag { $0.noteStage("graph", nowMs: graphMs) }
         let inFormat = engine.inputNode.outputFormat(forBus: 0)
         let actualInput = engineInputUID(engine)
         let inputReport: [String: Any] = ["requested": inputUID ?? NSNull(), "uid": actualInput ?? NSNull(), "name": available.first(where: { $0.uid == actualInput })?.name ?? NSNull(),
@@ -651,13 +686,14 @@ final class Listener: @unchecked Sendable {
         startedAt = Date(); settleRestarts = 0
         observeConfiguration(target: target)
         running = true
-        let startedInput = engineInputUID(engine)
-        withDiag { $0.noteBound("started", startedInput) }
+        let startedInput = engineInputUID(engine), engineMs = nowMs()
+        withDiag { $0.noteBound("started", startedInput); $0.noteStage("engine", nowMs: engineMs) }
         // "Engine started" is not "streaming": micStreaming follows once real PCM reaches the recognizer (onBuffer).
         emit("micStarted", ["sampleRate": inFormat.sampleRate, "channels": Int(inFormat.channelCount),
                             "analyzerSampleRate": target.sampleRate, "locale": locale.identifier(.bcp47),
                             "interleaved": device.interleaved, "sampleFormat": device.sampleFormat,
-                            "analyzerChannels": heard.channels, "analyzerSampleFormat": heard.sampleFormat, "input": inputReport, "voiceProcessing": graph.vpReport, "startAttempts": attempt + 1, "capture": diagnostics()])
+                            "analyzerChannels": heard.channels, "analyzerSampleFormat": heard.sampleFormat, "input": inputReport, "voiceProcessing": graph.vpReport, "startAttempts": attempt + 1, "capture": diagnostics(),
+                            "settles": true])   // C6: "listening" waits for captureSettled
         // Owner-Mac round 3/5: never a silent session — one recovery on a fresh graph, then the plain "no audio" message.
         watchForSilence(epoch: epoch, target: target)
         // v6.8.8.6 session 5B R1: a conversation never ends on a clock that runs from its start (tai-mxc8s1ad: "timeout"
@@ -702,7 +738,15 @@ final class Listener: @unchecked Sendable {
                         guard let self, self.captureEpoch == epoch, self.running || self.scribeStopping else { return }
                         if let s = self.scribe { s.result(text: text, isFinal: r.isFinal, audioStart: start.map { $0 + offsetSec }, audioEnd: end.map { $0 + offsetSec }) }   // scribe: segments, never turns
                         else if let a = self.ambient { a.result(text: text, isFinal: r.isFinal, audioStart: start, audioEnd: end) }   // ambient: only addressed words leave
-                        else { self.turns.result(text: text, isFinal: r.isFinal, audioStart: start, audioEnd: end); self.noteActivity() }   // R1: he spoke
+                        else {
+                            self.turns.result(text: text, isFinal: r.isFinal, audioStart: start, audioEnd: end); self.noteActivity()   // R1: he spoke
+                            // C6: where his first recognised word began, against the last capture restart (the voice log).
+                            if let start, text.contains(where: { !$0.isWhitespace }) {
+                                var first = false; let ms = Int((start * 1000).rounded())
+                                self.withDiag { first = $0.noteFirstWord(audioMs: ms) }
+                                if first { self.turns.noteCaptureTiming(self.captureTiming()) }
+                            }
+                        }
                     }
                 }
             } catch {
@@ -841,8 +885,8 @@ final class Listener: @unchecked Sendable {
         }
         startedAt = Date(); settleRestarts = 0
         observeConfiguration(target: target)
-        let bound = engineInputUID(engine)
-        withDiag { $0.noteBound("reopened-\(why)", bound) }
+        let bound = engineInputUID(engine), audioMs = Int((liveAudioSec * 1000).rounded()), t = nowMs()
+        withDiag { $0.noteBound("reopened-\(why)", bound); $0.noteRestart(nowMs: t, audioMs: audioMs) }   // C6
         emit("inputRecovered", ["why": why, "route": next.effective])
         return true
     }
@@ -893,6 +937,8 @@ final class Listener: @unchecked Sendable {
                         d.noteFormats(hwRate: hw.sampleRate, hwChannels: Int(hw.channelCount), nodeRate: out.sampleRate, nodeChannels: Int(out.channelCount))
                     }
                     if started {
+                        let audioMs = Int((self.liveAudioSec * 1000).rounded()), t = nowMs()
+                        self.withDiag { $0.noteRestart(nowMs: t, audioMs: audioMs) }   // C6
                         emit("inputSettled", ["restarts": self.settleRestarts, "boundUID": boundAfter ?? NSNull(), "chosenUID": self.chosenInputUID ?? NSNull(),
                                               "hwInputFormat": ["sampleRate": hw.sampleRate, "channels": Int(hw.channelCount)],
                                               "nodeOutputFormat": ["sampleRate": out.sampleRate, "channels": Int(out.channelCount)]]); return
@@ -1018,12 +1064,13 @@ final class Listener: @unchecked Sendable {
         input?.yield(AnalyzerInput(buffer: out))
         yieldedBuffers += 1
         let frames = Int(out.frameLength)
-        withDiag { $0.noteYield(frames: frames) }
+        let yieldMs = nowMs()
+        withDiag { $0.noteYield(frames: frames, nowMs: yieldMs) }
         // Round 5: "streaming" only now — real PCM reached the recognizer — once per graph.
         if !streamingClaimed {
             streamingClaimed = true
             let routeNow = route.effective
-            DispatchQueue.main.async { emit("micStreaming", ["route": routeNow]) }
+            DispatchQueue.main.async { [weak self] in emit("micStreaming", ["route": routeNow]); self?.armSettled() }
         }
     }
 
@@ -1073,7 +1120,7 @@ final class Listener: @unchecked Sendable {
         }
         running = false; captureEpoch += 1
         diagnosticsEnabled = false
-        captureDeadline?.cancel(); idleDeadline?.cancel(); idleDeadline = nil; idleLimitSeconds = nil; turns.reset()
+        captureDeadline?.cancel(); settleCheck?.cancel(); settleCheck = nil; idleDeadline?.cancel(); idleDeadline = nil; idleLimitSeconds = nil; turns.reset()
         ambient?.reset(); soundGate?.stop(); soundGate = nil
         tapActive = false   // round 4: no converter is rebuilt for a capture that has ended
         engine.inputNode.removeTap(onBus: 0)
@@ -1184,7 +1231,9 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             // v6.8.6.4 Gate 6 (echo experiment): which engine plays generated speech during this capture.
             // v6.8.8 close (F12): a route asked for by name is kept (the echo-route probe); otherwise she follows the capture.
             speaker.playbackRoute = playbackRouteRequest(cmd["playbackRoute"] as? String)
-            Task { @MainActor in await l.start(localeId: locale, maxSeconds: maxSeconds, idleSeconds: idleSeconds, ambientWake: wake, inputUID: inputUID, voiceProcessing: vp) }
+            // v6.8.8.6 session 6B (C6): when the page asked for the session (wall-clock ms on this Mac), for the start's timing.
+            let askedAt = (cmd["askedAt"] as? Double) ?? (cmd["askedAt"] as? Int).map(Double.init)
+            Task { @MainActor in await l.start(localeId: locale, maxSeconds: maxSeconds, idleSeconds: idleSeconds, ambientWake: wake, inputUID: inputUID, voiceProcessing: vp, askedAt: askedAt) }
         case "stop":
             let l = listener
             Task { @MainActor in await l.stop(reason: "stop") }
