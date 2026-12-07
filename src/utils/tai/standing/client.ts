@@ -169,7 +169,8 @@ export interface Booking {
   pressedAt?: number; approvedDigest?: string; confirmation?: string; confirmedBy?: 'page' | 'later-read'; checkedAt?: number;
   code?: string; attempts: number; createdAt: number; updatedAt: number; askedAt?: number;
 }
-type BookingAnswer = { ok: boolean; booking: Booking };
+/** `already` (session 6B, E2): booking/start found this errand's booking on that site already reserved or pressed; it is as it was. */
+type BookingAnswer = { ok: boolean; booking: Booking; already?: boolean };
 export const bookingsList = () => call<{ bookings: Booking[] }>('bookings');
 export const bookingGet = (id: string) => call<{ booking: Booking | null }>(`booking?id=${encodeURIComponent(id)}`);
 export const bookingStart = (a: { errandId: string; in: string; out: string; site?: BookingSite; plate?: string; lot?: string; inTime?: string; outTime?: string; goal?: string; scenario?: string }) => changed(call<BookingAnswer>('booking/start', a));

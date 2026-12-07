@@ -23,7 +23,7 @@
 // v6.8.8 U2 — a turn that continues the one before it (responder.ts `continues`) is judged, routed and answered as the
 // joined sentence.
 import { errandHooks, type ErrandHooks } from '../errands/errand';
-import { takeErrandArmed } from '../errands/armed';
+import { errandMissed, takeErrandArmed } from '../errands/armed';
 import { aboutHimRecall } from '../memory/withMemory';
 import { markTurn, timedWait } from '../telemetry/turnTimings';
 import { noteTurnPath, noteTurnDoing, whileTurnDoing } from '../floor/turnFloor';
@@ -207,6 +207,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   errand?: ErrandHooks | null;
   /** v6.8.8.6 session 5B (R5): the errand pill's mark, read once per turn (default errands/armed.ts takeErrandArmed). */
   errandArmed?: () => boolean;
+  /** v6.8.8.6 session 6B (E4): the marked message held no errand; true when the mark stays for his next message (errands/armed.ts errandMissed). */
+  errandMissed?: () => boolean;
   /** v6.8.8.6 session 5B (R6): her memories of him for an open question about him (default memory/withMemory.ts aboutHimRecall). */
   aboutHim?: (signal?: AbortSignal, turnId?: string) => Promise<import('../memory/withMemory').TurnMemory | null>;
   /** v6.8.8.6 session 4 (S2): who writes her short line on a hold (default Apple on device, floor/holdLine.ts; null: silent, tests). */
@@ -350,6 +352,19 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           brain.onEvent?.({ type: 'answered', decisionId: `errand-${Date.now().toString(36)}`, by: 'none' });
           return settle('none', line);
         }
+        /* v6.8.8.6 session 6B (E4): he pressed Start an errand, and the errand read found no errand in this message (or
+           could not read it). It is never answered as any turn (12-06, tai-mxcqrhcu: a clipped first turn became a web
+           search): she says so and asks, and his next message is read as the errand (the same press, the same ten
+           minutes). A second miss ends the mark. */
+        const stays = (opts.errandMissed ?? errandMissed)();
+        const ask = stays ? 'I couldn\'t tell what errand you want from that. What would you like me to do?'
+          : 'I still couldn\'t tell what errand you want, so I\'ve left it. Press Start an errand when you want me to take one on.';
+        context.onRoute?.({ answeredBy: 'none', tier: 'rules', host: { kind: 'status', whole: true },
+          reason: stays ? 'Ty pressed the errand pill; the errand read found no errand in his message. She asked what he wants done; his next message is read as the errand.'
+            : 'Ty pressed the errand pill; the errand read found no errand twice. The mark is gone.' } as import('../sessionProtocol').TaiTurnRoute);
+        context.onText?.(ask);
+        brain.onEvent?.({ type: 'answered', decisionId: `errand-${Date.now().toString(36)}`, by: 'none' });
+        return settle('none', ask);
       }
       if (errands?.follows(context)) {
         const line = await errands.revise(text, context).catch(() => null);

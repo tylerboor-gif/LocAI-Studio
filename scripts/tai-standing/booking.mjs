@@ -38,7 +38,13 @@ export const MAX_DRIVE_STEPS = 40;
 const MAX_BOOKINGS = 30;
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 /** One booking per errand, across every attempt. */
-export const bookingIdFor = (errandId) => `booking-${String(errandId).replace(/[^A-Za-z0-9-]/g, '').slice(0, 60)}`;
+// v6.8.8.6 session 6B (E1): a booking belongs to its errand AND its site, so a second site on the same trip is a booking of
+// its own. Bookings made before session 6B have the id `booking-<errand>` and, before session 6, no `site` at all (the
+// practice site was the only one); the store reads those as the practice site's (`withSite`) and `forErrand` finds them.
+const ERRAND_ID_PART = (errandId) => String(errandId).replace(/[^A-Za-z0-9-]/g, '').slice(0, 60);
+export const bookingIdFor = (errandId, site = 'practice') => `booking-${ERRAND_ID_PART(errandId)}-${String(site).replace(/[^a-z0-9]/g, '').slice(0, 20) || 'practice'}`;
+/** A stored record as it reads today: a record from before session 6 (no site) is the practice site's. Pure. */
+export const withSite = (b) => (b && typeof b === 'object' && !b.site ? { ...b, site: 'practice', siteName: BOOKING_SITES.practice.name } : b);
 const pageKey = (pageUrl) => { try { const u = new URL(pageUrl); return `${u.origin}${u.pathname}`; } catch { return ''; } };
 /** The digest his yes is bound to: the terms (when the page shows them), that one control, that page, the values typed. Pure. */
 export function termsDigest(terms, control, pageUrl, fills = []) {
@@ -78,8 +84,14 @@ function jsonFile(dir, name, key, keep) {
 export function createBookingStore({ dir, now = () => Date.now() }) {
   const f = jsonFile(dir, 'bookings.json', 'bookings', (all) => Object.fromEntries(Object.values(all).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_BOOKINGS).map((b) => [b.id, b])));
   return {
-    get: (id) => f.read()[id] ?? null,
-    list: () => Object.values(f.read()).sort((a, b) => b.updatedAt - a.updatedAt),
+    get: (id) => withSite(f.read()[id] ?? null),
+    list: () => Object.values(f.read()).map(withSite).sort((a, b) => b.updatedAt - a.updatedAt),
+    /** E1: the errand's booking on that site, under today's id or the id it was made with. */
+    forErrand(errandId, site) {
+      const all = f.read(), id = bookingIdFor(errandId, site);
+      if (all[id]) return withSite(all[id]);
+      return Object.values(all).map(withSite).filter((b) => b.errandId === errandId && b.site === site).sort((a, b) => b.updatedAt - a.updatedAt)[0] ?? null;
+    },
     put(b) { const all = f.read(); all[b.id] = { ...b, updatedAt: now() }; f.write(all); return all[b.id]; },
     file: f.file, exists: () => existsSync(f.file),
   };
@@ -196,13 +208,16 @@ export function createBookingService({ dir, site, browser, decide = null, keepSi
     return ended(b, 'payment', { terms: r.ok ? r.terms : blankTerms(), control: null, fills: [], page: ob.result.url, digest: '', askedAt: now() });
   }
 
-  /** start {errandId, site?, in, out, inTime?, outTime?, lot?, plate?, goal?, scenario?}: drive to the first stop. A booking
-   *  with a press that may have reserved is never started over (one booking id). */
+  /** start {errandId, site?, in, out, inTime?, outTime?, lot?, plate?, goal?, scenario?}: drive to the first stop. One
+   *  booking per errand and site (E1). A booking with a press that may have reserved is never started over: it comes back
+   *  as it is, with `already` (E2). */
   const start = (args = {}) => serial(async () => {
     const errandId = String(args.errandId ?? '').slice(0, 80), siteId = BOOKING_SITES[args.site] ? args.site : 'practice';
     if (!errandId || !ISO.test(String(args.in)) || !ISO.test(String(args.out))) return { ok: false, code: 422, error: 'A booking needs the errand and both days.' };
-    const id = bookingIdFor(errandId), prev = store.get(id);
-    if (prev && (prev.finalPressAt || ['uncertain', 'reserved'].includes(prev.state))) return { ok: true, booking: prev };
+    const prev = store.forErrand(errandId, siteId), id = prev?.id ?? bookingIdFor(errandId, siteId);
+    // E2: a booking on this site that may have reserved is never started over; the answer says it was already there, so
+    // her line is "already reserved", never a new "Reserved".
+    if (prev && (prev.finalPressAt || ['uncertain', 'reserved'].includes(prev.state))) return { ok: true, booking: prev, already: true };
     const scenario = BOOKING_SCENARIOS.includes(args.scenario) ? args.scenario : 'book';
     const personal = { ...(prev?.personal ?? {}) };
     const plate = checkValue('plate', args.plate); if (plate) personal.plate = plate;

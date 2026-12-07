@@ -21,7 +21,9 @@ const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 const TINY_JPEG = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k=', 'base64');
 const TINY_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
-export function createBrowserTwin({ socketPath = '', allowLoopback = false, emit = () => {}, now = () => Date.now(), fetchImpl = globalThis.fetch } = {}) {
+// v6.8.8.6 session 6B (E5): `acceptCommit` mirrors LocAI Browser's `--commit-presses` launch argument (the booking
+// service's own browser only); without it a step called commit is checked as interact.
+export function createBrowserTwin({ socketPath = '', allowLoopback = false, acceptCommit = false, emit = () => {}, now = () => Date.now(), fetchImpl = globalThis.fetch } = {}) {
   const exchangeDir = socketPath ? join(dirname(socketPath), 'x') : '';
   let page = null;               // { url, title, status, window, document }
   let history = [];
@@ -139,7 +141,7 @@ export function createBrowserTwin({ socketPath = '', allowLoopback = false, emit
   }
 
   const module = {
-    manifest: () => ({ id: 'browser', version: '1', operations: ['status', 'open', 'navigate', 'back', 'observe', 'stale', 'highlight', 'extract', 'results', 'act', 'snapshot', 'show', 'close', 'fetchPages'], readiness: 'ready', permission: 'not-required', osGating: { minimum: '26.0' }, app: 'browser', dataStore: 'non-persistent', httpsOnly: true, loopbackFixtures: allowLoopback, tiers: ['read', 'interact'], maxElements: BROWSER_LIMITS.maxElements, observationTtlMs: BROWSER_LIMITS.observationTtlMs, fixture: true, twin: true }),
+    manifest: () => ({ id: 'browser', version: '1', operations: ['status', 'open', 'navigate', 'back', 'observe', 'stale', 'highlight', 'extract', 'results', 'act', 'snapshot', 'show', 'close', 'fetchPages'], readiness: 'ready', permission: 'not-required', osGating: { minimum: '26.0' }, app: 'browser', dataStore: 'non-persistent', httpsOnly: true, loopbackFixtures: allowLoopback, tiers: acceptCommit ? ['read', 'interact', 'commit'] : ['read', 'interact'], maxElements: BROWSER_LIMITS.maxElements, observationTtlMs: BROWSER_LIMITS.observationTtlMs, fixture: true, twin: true }),
     async invoke(call) {
       const a = call.args ?? {};
       const opened = async (url) => {
@@ -238,7 +240,7 @@ export function createBrowserTwin({ socketPath = '', allowLoopback = false, emit
           const target = kind === 'press' ? page.window.__locai?.observations?.[oid]?.refs?.[ref] : null;
           const nav = target ? navigationTarget(target, page) : null, post = target && !nav ? postTarget(target, page) : null;
           let r;
-          try { r = await run('act', { observationId: oid, ref, kind, value: String(a.value ?? ''), tier: a.tier === 'commit' ? 'commit' : 'interact' }); }
+          try { r = await run('act', { observationId: oid, ref, kind, value: String(a.value ?? ''), tier: a.tier === 'commit' && acceptCommit ? 'commit' : 'interact' }); }
           catch (e) { return call.fail('script-failed', String(e?.message ?? e), 'error'); }
           if (r.error) return call.fail(r.error, r.error === 'site-ignored-input' ? 'The site ignored the input.' : r.error === 'commit-tier' ? 'That step needs you. The page makes it a commit step, so LocAI Browser did not do it.' : r.error === 'payment-is-his' ? 'That step takes payment. It is yours, so LocAI Browser did not do it.' : `That step could not be done (${r.error}).`, 'refused');
           if (nav) { const l = await load(nav); if (l.ok) history.push(page.url); else return call.fail(l.code, l.message, 'error'); }

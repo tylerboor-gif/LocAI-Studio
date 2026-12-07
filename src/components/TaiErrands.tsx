@@ -25,9 +25,17 @@ export function useOpenErrands(beat: unknown): { errands: Errand[]; reload: () =
   return { errands, reload };
 }
 
-export function ErrandRow({ e, onClosed, booking = null }: { e: Errand; onClosed?: () => void; /** v6.8.8.6 session 5B (G2) */ booking?: Booking | null }) {
+/** v6.8.8.6 session 6B (E1): the errand's bookings, one per site; the one on the site he chose now leads, then the newest. */
+export function bookingsInOrder(e: Errand, bookings: readonly Booking[]): Booking[] {
+  const chosen = (b: Booking) => Number((b.site ?? 'practice') === e.booking?.site);
+  return [...bookings].sort((a, b) => chosen(b) - chosen(a) || b.updatedAt - a.updatedAt);
+}
+const SITE_NAME = (b: Booking) => b.siteName || (b.site === 'parkrdu' ? 'ParkRDU' : 'The practice site');
+export function ErrandRow({ e, onClosed, bookings = [] }: { e: Errand; onClosed?: () => void; /** v6.8.8.6 session 5B (G2); session 6B (E1): each site's booking for this trip */ bookings?: readonly Booking[] }) {
+  const ordered = bookingsInOrder(e, bookings), booking = ordered[0] ?? null, others = ordered.slice(1);
+  const current = bookings.find(b => (b.site ?? 'practice') === e.booking?.site) ?? null;
   // v6.8.8.6 session 6 (H6): a reserved booking's confirmation email, matched by sender, subject and date (never a body).
-  useEffect(() => { if (booking?.state === 'reserved' && !booking.email) void matchBookingEmail(booking).then(b => { if (b) onClosed?.(); }, () => undefined); }, [booking, onClosed]);
+  useEffect(() => { for (const b of bookings) if (b.state === 'reserved' && !b.email) void matchBookingEmail(b).then(x => { if (x) onClosed?.(); }, () => undefined); }, [bookings, onClosed]);
   const [note, setNote] = useState('');
   const status = errandStatus(e), terms = termsLine(e);
   const cancel = async () => {
@@ -41,6 +49,7 @@ export function ErrandRow({ e, onClosed, booking = null }: { e: Errand; onClosed
       {note && <div className="ui-list-meta" role="status">{note}</div>}
       {booking && momentOf(booking) && <TermsCard b={booking} errand={e} onChanged={onClosed} />}
       {booking && !momentOf(booking) && <div className="ui-list-meta" data-tai-booking-state={booking.state}>{outcomeLine(booking)}</div>}
+      {others.map(b => <div key={b.id} className="ui-list-meta" data-tai-booking-site={b.site ?? 'practice'} data-tai-booking-state={b.state}>{SITE_NAME(b)}: {outcomeLine(b)}</div>)}
     </div>
     <ButtonRow>
       <DetailPill title="Review" data-tai-errand-review>
@@ -62,7 +71,7 @@ export function ErrandRow({ e, onClosed, booking = null }: { e: Errand; onClosed
         </div>
       </DetailPill>
       {/* v6.8.8.6 session 6: on the site he chose (ParkRDU or the practice site); values a page needs later she asks for then. */}
-      {e.state === 'ready' && e.booking?.wanted && e.booking.site && e.fields.leaves?.day && e.fields.returns?.day && (!booking || ['stopped', 'failed'].includes(booking.state)) &&
+      {e.state === 'ready' && e.booking?.wanted && e.booking.site && e.fields.leaves?.day && e.fields.returns?.day && (!current || ['stopped', 'failed'].includes(current.state)) &&
         <Button size="sm" variant="secondary" data-tai-errand-book onClick={() => { const k = e.booking!; void bookingStart({ errandId: e.id, site: k.site, in: e.fields.leaves!.day!, out: e.fields.returns!.day!, goal: e.goal, ...(k.vehicle ? { plate: k.vehicle } : {}), ...(k.lot ? { lot: k.lot } : {}), ...(k.inTime ? { inTime: k.inTime } : {}), ...(k.outTime ? { outTime: k.outTime } : {}) }).then(() => onClosed?.(), err => setNote(`${k.site === 'parkrdu' ? 'ParkRDU' : 'The practice site'} did not open: ${(err as Error).message}`)); }}>Go on to {e.booking.site === 'parkrdu' ? 'ParkRDU' : 'the practice site'}</Button>}
       <Button size="sm" variant="quiet" data-tai-errand-cancel onClick={() => void cancel()}>Cancel it</Button>
     </ButtonRow>

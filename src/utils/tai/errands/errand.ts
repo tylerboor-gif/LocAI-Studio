@@ -26,7 +26,7 @@ import { PERSONA_RECORD } from '../personaRecord';
 import { dayOf, sayDay, resolveDay, clockOf } from './days';
 import { newTripErrand, withFindings, withAnswer, termsLine, fieldSaid, missingOf, FIELD_WORD, TRIP_FIELDS } from './record';
 import { bookingStart, bookingYes, bookingStop, bookingGet, bookingProvide, bookingGoOn, bookingPaid, bookingEmail, type Booking, type BookingNeed, type BookingSite } from '../standing/client';
-import { outcomeLine, termsSentence, NEED_WORD } from './booking';
+import { alreadyLine, outcomeLine, termsSentence, NEED_WORD } from './booking';
 
 const TIA = PERSONA_RECORD.spokenName;
 export const ERRAND_DECIDE_MS = 8000;
@@ -352,9 +352,12 @@ export async function afterReady(e: Errand, ctx: TaiResponderContext, deps: Erra
 export async function goOn(e: Errand, ctx: TaiResponderContext, deps: ErrandDeps = {}, now = Date.now()): Promise<string> {
   const leaves = e.fields.leaves?.day, returns = e.fields.returns?.day, k = e.booking;
   if (!leaves || !returns || !k?.site) return readyLine(e);
-  let b: Booking;
-  try { b = (await bookingRoutes(deps).start({ errandId: e.id, site: k.site, in: leaves, out: returns, goal: e.goal, ...(k.vehicle ? { plate: k.vehicle } : {}), ...(k.lot ? { lot: k.lot } : {}), ...(k.inTime ? { inTime: k.inTime } : {}), ...(k.outTime ? { outTime: k.outTime } : {}) })).booking; }
+  let b: Booking, already = false;
+  try { ({ booking: b, already = false } = await bookingRoutes(deps).start({ errandId: e.id, site: k.site, in: leaves, out: returns, goal: e.goal, ...(k.vehicle ? { plate: k.vehicle } : {}), ...(k.lot ? { lot: k.lot } : {}), ...(k.inTime ? { inTime: k.inTime } : {}), ...(k.outTime ? { outTime: k.outTime } : {}) })); }
   catch (err) { routeOf(ctx, e, `The booking could not start on ${SITE_SAID[k.site]} (${String((err as { code?: string })?.code ?? 'error')}).`); return `${readyLine(e)} I couldn't open ${SITE_SAID[k.site]}, so nothing was booked.`; }
+  // E2: this site already holds a booking for the trip (reserved, or pressed and not yet known): she says so for that
+  // booking and opens nothing for his next turn; nothing was pressed.
+  if (already) { read = null; routeOf(ctx, e, `He asked again for a booking ${SITE_SAID[k.site]} already holds (${b.state}); nothing was pressed.`); return alreadyLine(b); }
   return bookingLine(b, ctx, `She went on to ${SITE_SAID[k.site]} with the errand: ${b.state}.`, e, now);
 }
 /** What his next turn answers: a step or the terms (yes presses that one step), values she asked for, his sign-in, his payment. */
@@ -419,7 +422,10 @@ const senderDomain = (from: string) => (/@([^\s>]+)/.exec(from)?.[1] ?? '').toLo
  *  it, then by the site's name from the site's own domain, since an hour before the booking; a message's sender, subject
  *  and date are compared, never its body. Kept on the booking (booking/email). Once per booking per page load. */
 export async function matchBookingEmail(b: Booking, deps: Pick<ReadDeps, 'sources'> & { search?: (subject: string, since: Date) => Promise<MailList['messages']>; email?: typeof bookingEmail } = {}): Promise<Booking | null> {
-  if (b.state !== 'reserved' || b.email || !b.confirmation || b.site === 'practice' || MATCHED_TRIED.has(b.id)) return null;
+  // E3 (session 6B): only a site with a real address sends a confirmation email: an https origin. The practice site (a
+  // loopback page with no email) and a booking from before session 6 (no site, no origin: Ty's 12-06 practice booking,
+  // which `b.site === 'practice'` did not catch) never start a Mail search.
+  if (b.state !== 'reserved' || b.email || !b.confirmation || !/^https:\/\/[^/]+/.test(b.origin ?? '') || b.site === 'practice' || MATCHED_TRIED.has(b.id)) return null;
   MATCHED_TRIED.add(b.id);
   const src = await (deps.sources ?? approvedSources)().catch(() => null);
   if (!src?.mail) return null;

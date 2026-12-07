@@ -20,6 +20,10 @@ import Security
 
 var browserExchangeDir = ""
 var browserAllowLoopback = false
+/// v6.8.8.6 session 6B (E5): true only when the launcher started this LocAI Browser for the booking service
+/// (`--commit-presses 1`, main.swift). Otherwise a step called `commit` is checked as `interact`, so a press the page makes
+/// commit is refused in the page whoever asked.
+var browserAcceptsCommit = false
 var browserEventSink: (([String: Any]) -> Void)?
 
 let BROWSER_MAX_ELEMENTS = 150
@@ -43,7 +47,7 @@ final class BrowserModule: BrokerModule {
         ["id": id, "version": version,
          "operations": ["status", "open", "navigate", "back", "observe", "stale", "highlight", "extract", "results", "act", "snapshot", "show", "close", "fetchPages"],
          "readiness": "ready", "permission": "not-required", "osGating": ["minimum": "26.0"], "app": "browser",
-         "dataStore": "non-persistent", "httpsOnly": true, "loopbackFixtures": browserAllowLoopback, "tiers": ["read", "interact"],
+         "dataStore": "non-persistent", "httpsOnly": true, "loopbackFixtures": browserAllowLoopback, "tiers": browserAcceptsCommit ? ["read", "interact", "commit"] : ["read", "interact"],
          "webCryptoKey": BrowserCryptoKey.hookAvailable ? "in-memory" : "hook-missing",
          "maxElements": BROWSER_MAX_ELEMENTS, "observationTtlMs": Int(BROWSER_OBSERVATION_TTL_MS)]
     }
@@ -423,7 +427,8 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
         let kind = (call.args["kind"] as? String) ?? "", value = (call.args["value"] as? String) ?? ""
         let telegraph = min(2000, max(0, (call.args["telegraphMs"] as? Int) ?? 700))
         let expectedOrigin = (call.args["expectedOrigin"] as? String) ?? "", expectedTask = (call.args["taskId"] as? String) ?? ""
-        let hostTier = (call.args["tier"] as? String) == "commit" ? "commit" : "interact"   // H2: what the host called the step
+        // H2: what the host called the step. E5: `commit` counts only in the booking service's own browser.
+        let hostTier = (call.args["tier"] as? String) == "commit" && browserAcceptsCommit ? "commit" : "interact"
         guard ["press", "type", "select", "scroll"].contains(kind) else { call.fail("invalid", "Unknown step kind.", .invalid); return }
         Task { @MainActor [weak self] in
             guard let self else { return }

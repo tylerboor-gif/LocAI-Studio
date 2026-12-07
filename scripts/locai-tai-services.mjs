@@ -297,7 +297,8 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
         site: () => (sitePromise ??= startPracticeServer()),
         decide: (prompt, instructions, schema, signal) => noticeDecide(prompt, instructions, schema, signal),
         browser: async ({ site: siteId = 'practice', origin = '', keepSignedIn = false } = {}) => {
-          const sup = createNativeSupervisor({ selfRoot, mode: 'native', browserLoopback: siteId === 'practice', platform, log: () => {} });
+          // Session 6B (E5): the booking service's own LocAI Browser is the only one started able to carry out a commit press.
+          const sup = createNativeSupervisor({ selfRoot, mode: 'native', browserLoopback: siteId === 'practice', browserCommit: true, platform, log: () => {} });
           const close = async () => { await sup.shutdown().catch(() => {}); };
           try { await sup.ensure('browser'); } catch (e) { await close(); throw e; }
           const call = async (op, args = {}) => { try { const o = await sup.invoke('browser', 'browser', op, op === 'open' && keepSignedIn ? { ...args, keepSignedIn: origin } : args, { deadlineMs: 20000 }); return { ok: true, result: o.result }; } catch (e) { return { ok: false, code: e?.code ?? 'error' }; } };

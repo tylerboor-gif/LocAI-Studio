@@ -52,6 +52,16 @@ export function changedSentence(b: Booking): string {
   const said2 = [...what, total].filter(Boolean);
   return said2.length ? `Something changed since you said yes: ${said2.join(', and ')}. I didn't press anything. Still go ahead${shown(b.terms.total) ? ` at ${b.terms.total}` : ''}?` : `The page changed since you said yes, so I didn't type or press anything. ${b.fills?.length || b.control ? stepSentence(b) : ''}`.trim();
 }
+/** v6.8.8.6 session 6B (E2): he asked again for a booking this site already holds (reserved, or pressed and not yet known).
+ *  Her words for THAT booking, from its record: what is held, its confirmation and terms. Nothing is pressed. */
+export function alreadyLine(b: Booking): string {
+  const t = b.terms;
+  if (b.state !== 'reserved') return `I already pressed ${b.control?.name ?? 'it'} once on ${siteOf(b)} for this trip and can't tell yet whether it went through, so I won't press it again. Booking ${b.id} is the same one however many times I check.`;
+  const what = [shown(t.lot) ? said(t.lot).replace(' at ', ', ') : '', shown(t.in) ? `in ${said(t.in)}` : '', shown(t.out) ? `out ${said(t.out)}` : '', shown(t.vehicle) ? `for ${t.vehicle}` : ''].filter(Boolean);
+  const money = shown(t.total) ? `, ${t.total} in all` : '';
+  const cancel = shown(t.cancelling) ? ` ${said(t.cancelling).replace(/^Free/, 'It is free to cancel')}.` : '';
+  return `That's already reserved on ${siteOf(b)}: ${what.length ? what.join(', ') : 'this trip'}${money}. Confirmation ${b.confirmation ?? 'not read'}, read from the page${b.confirmedBy === 'later-read' ? ' when I checked it again' : ''}.${cancel} I didn't press anything again.`.replace(/\s+/g, ' ').trim();
+}
 /** What she says after a press, a later read, a stop, a step, a value she needs, a sign-in or a payment step. */
 export function outcomeLine(b: Booking): string {
   switch (b.state) {

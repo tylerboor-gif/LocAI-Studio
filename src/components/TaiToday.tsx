@@ -171,7 +171,7 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost 
       <Surface aria-labelledby="tai-today-working-h" data-tai-today-working>
         <SurfaceHead id="tai-today-working-h" title="TIA is working on" help="Her side of what is open: errands, and her jobs. Finished ones move to your day, with how they ended." actions={<ErrandPill where="today" />} />
         {!working.length && !herLoops.length && !errands.length ? <p className="ui-list-meta" data-tai-today-working-empty>Nothing right now.</p> : <ul className="ui-list" data-tai-jobs-list>
-          {errands.map(e => <ErrandRow key={e.id} e={e} booking={bookings.find(b => b.errandId === e.id) ?? null} onClosed={() => void reloadErrands()} />)}
+          {errands.map(e => <ErrandRow key={e.id} e={e} bookings={bookings.filter(b => b.errandId === e.id)} onClosed={() => void reloadErrands()} />)}
           {herLoops.map(l => <li key={l.id} className="ui-list-row" data-tai-loop={l.id} data-state={l.state}>
             <div>
               <div className="ui-list-title"><Badge>Doing</Badge> {l.what}</div>

@@ -13,8 +13,14 @@ export const TERM_KEYS = Object.freeze(['lot', 'in', 'out', 'vehicle', 'price', 
 export const TERM_LABELS = Object.freeze({ lot: 'Lot', in: 'In', out: 'Out', vehicle: 'Vehicle', price: 'Price', fees: 'Fees', total: 'Total', cancelling: 'Cancelling' });
 /** A term the page does not show. */
 export const NOT_SHOWN = 'not shown';
-/** How much of the page's text the reader is given (Apple on device has a small window). */
+/** How much of the page's text the reader is given at once (Apple on device has a small window). */
 export const READER_MAX_CHARS = 6000;
+/* v6.8.8.6 session 6B (E6): a longer page is read in parts of at most READER_MAX_CHARS, cut at a line end where there is
+   one, each overlapping the one before by READER_OVERLAP_CHARS so a term on the cut is whole in one of them. At most
+   READER_MAX_PARTS calls; a page longer than that keeps its first parts and always its last, where a total or the
+   cancelling terms usually sit. Reading stops once every term is found. */
+export const READER_OVERLAP_CHARS = 300;
+export const READER_MAX_PARTS = 4;
 /** The longest value kept for one term. */
 export const TERM_MAX_CHARS = 160;
 
@@ -40,24 +46,62 @@ export function asWritten(value, pageText) {
   return squash(pageText).includes(v) ? v : null;
 }
 
+/** The page's text cut into parts of at most `max` characters, at a line end (else a space) past the part's middle,
+ *  each starting `overlap` characters before the last one ended. Pure. */
+export function pageParts(text, max = READER_MAX_CHARS, overlap = READER_OVERLAP_CHARS) {
+  const t = String(text ?? ''), parts = [];
+  if (t.length <= max) return [t];
+  for (let at = 0; at < t.length;) {
+    let end = Math.min(t.length, at + max);
+    if (end < t.length) {
+      const piece = t.slice(at, end), cut = Math.max(piece.lastIndexOf('\n'), piece.lastIndexOf(' ') > piece.length * 0.9 ? piece.lastIndexOf(' ') : -1);
+      if (cut > max / 2) end = at + cut + 1;
+    }
+    parts.push(t.slice(at, end));
+    if (end >= t.length) break;
+    at = Math.max(at + 1, end - overlap);
+  }
+  return parts;
+}
+
 /**
  * Read one page. `text` is the page's readable text (LocAI Browser's extract). `decide(prompt, instructions, schema,
  * signal)` → { values } | null is Apple on device. Returns { ok: true, terms, shown, notShown, dropped, confirmation,
- * asksForPayment } or { ok: false, code }. `dropped` names the terms the model gave that are not on the page as written.
+ * asksForPayment, parts, partsRead } or { ok: false, code }. `dropped` names the terms the model gave that are on the page
+ * as written in none of the parts read. Each value is checked against the part it was read from; the first part (in page
+ * order) that shows a term as written gives it. E6: a page longer than `maxChars` is read in parts (pageParts).
  */
-export async function readPage({ text, decide, signal = null, maxChars = READER_MAX_CHARS }) {
-  const body = String(text ?? '').slice(0, maxChars);
-  if (!body.trim()) return { ok: false, code: 'page-empty' };
+export async function readPage({ text, decide, signal = null, maxChars = READER_MAX_CHARS, maxParts = READER_MAX_PARTS }) {
+  const whole = String(text ?? '');
+  if (!whole.trim()) return { ok: false, code: 'page-empty' };
   if (typeof decide !== 'function') return { ok: false, code: 'reader-unavailable' };
-  let v = null;
-  try { v = (await decide(`The page's text:\n${body}`, TERMS_INSTRUCTIONS, TERMS_SCHEMA, signal))?.values ?? null; } catch { v = null; }
-  if (!v || typeof v !== 'object') return { ok: false, code: 'reader-unavailable' };
+  const all = pageParts(whole, maxChars), parts = all.length > maxParts ? [...all.slice(0, maxParts - 1), all[all.length - 1]] : all;
+  const found = {}, said = new Set();
+  let confirmation = null, asksForPayment = false, read = 0;
+  for (const [i, body] of parts.entries()) {
+    if (!body.trim()) continue;
+    let v = null;
+    const where = parts.length > 1 ? ` (part ${i + 1} of ${parts.length})` : '';
+    try { v = (await decide(`The page's text${where}:\n${body}`, TERMS_INSTRUCTIONS, TERMS_SCHEMA, signal))?.values ?? null; } catch { v = null; }
+    if (!v || typeof v !== 'object') continue;
+    read++;
+    for (const k of TERM_KEYS) {
+      const w = squash(v[k]);
+      if (w) said.add(k);
+      if (found[k]) continue;
+      const kept = asWritten(w, body);
+      if (kept) found[k] = kept;
+    }
+    confirmation ??= asWritten(v.confirmation, body);
+    asksForPayment ||= v.asks_for_payment === true;
+    if (TERM_KEYS.every((k) => found[k])) break;
+  }
+  if (!read) return { ok: false, code: 'reader-unavailable' };
   const terms = {}, shown = [], notShown = [], dropped = [];
   for (const k of TERM_KEYS) {
-    const said = squash(v[k]), kept = asWritten(said, body);
-    if (kept) { terms[k] = kept; shown.push(k); } else { terms[k] = NOT_SHOWN; notShown.push(k); if (said) dropped.push(k); }
+    if (found[k]) { terms[k] = found[k]; shown.push(k); } else { terms[k] = NOT_SHOWN; notShown.push(k); if (said.has(k)) dropped.push(k); }
   }
-  return { ok: true, terms, shown, notShown, dropped, confirmation: asWritten(v.confirmation, body), asksForPayment: v.asks_for_payment === true };
+  return { ok: true, terms, shown, notShown, dropped, confirmation, asksForPayment, parts: all.length, partsRead: read };
 }
 
 /** The page shows terms worth a card: a total as written. Pure. */
