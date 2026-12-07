@@ -53,6 +53,7 @@ const bridge: SpeechBridge = {
       commands.push(b);
       if (b.cmd === 'hello') setTimeout(() => push({ type: 'ready', transcriberAvailable: true, fixture: true }), 1);
       if (b.cmd === 'start') setTimeout(() => push({ type: 'micStarted', at: MIC_AT, ...(settles ? { settles: true } : {}) } as HelperEvent), 1);
+      if (b.cmd === 'speak') setTimeout(() => { push({ type: 'ttsStarted', utteranceId: b.utteranceId } as HelperEvent); push({ type: 'ttsEnded', utteranceId: b.utteranceId, heardText: b.text, heardMs: 15, completed: true } as HelperEvent); }, 1);
     }
     return { ok: true, status: 200, body: { ok: true, running: true } };
   },

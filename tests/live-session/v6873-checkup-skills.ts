@@ -76,7 +76,7 @@ await provesAsync({ ...C, id: 'v6873.checkup.memory_skills_catch_wrong_keeps_and
 
   // A decision that keeps nothing: nothing to recall.
   const none = await runMemorySkill({ skillId: 'remembers-correctly', size: 'full', dir: DIR, decide: async () => ({ values: { keep: false, text: '', kind: 'note', category: 'small-talk', subject: '' } }) });
-  assert.equal(none.summary!.passed, 0); assert.ok(none.rows!.every(r => r.actual === 'not kept'));
+  assert.equal(none.summary!.passed, 0); assert.ok(none.rows!.every(r => /^not kept( \(.+\))?$/.test(r.actual)), 'every row starts with "not kept" and names its reason in parentheses when the noticer gave one'); assert.ok(none.rows!.some(r => r.actual === 'not kept (not-worth-keeping)'), 'the noticer\'s reason for a keep-nothing decision is named');
 
   // Kept but not found again: the recall question has to find the very memory that was kept.
   const noticed = await noticeScripted(session as never, { decide: scriptedDecide(session) });
