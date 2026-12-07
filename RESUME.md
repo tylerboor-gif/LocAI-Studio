@@ -35,7 +35,7 @@ One table, each with its default, what it means in use and a scenario: [CLOSEOUT
 ## Status
 
 - v6.8.8.6 "Errand" started 12-05 from `main` at `fbb8d939`. Branch `claude/exciting-lovelace-bouhrn`. Plan: [PLAN](docs/build-contract/v6.8.8.6/PLAN.md). Close report: [CLOSEOUT](docs/build-contract/v6.8.8.6/CLOSEOUT.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
-- Closed in session 6B (gates E, C, Z). The pull request to `main` is opened by the builder after the close push's CI run is green; its run is named in BUILD_STATE.
+- Closed in session 6B (gates E, C, Z). The green tip is `8eb4d4de` (run 47887163451; the quick lane reads ESCALATED E1, so the milestone grid is yours to dispatch). Your steps use `$(git rev-parse HEAD)`, so no SHA is typed in them. The pull request to `main` is opened by the builder; the run is named in BUILD_STATE.
 - Nothing from 6B has run on your Mac. The Swift (LocAI Voice, Senses, Browser, Evals) compiles first on the CI Mac.
 
 ## Carried
