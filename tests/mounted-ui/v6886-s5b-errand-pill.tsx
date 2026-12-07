@@ -59,7 +59,7 @@ const pill = (h: Element, where: 'today' | 'composer') => q(h, `[data-tai-errand
 
 await provesAsync({ ...C, id: 'v6886.s5b.r5_today_shows_the_errand_pill_in_its_working_header_and_pressing_it_arms_the_next_message', sourceRef: 'TaiToday.tsx SurfaceHead actions → TaiErrandPill.tsx ErrandPill; errands/armed.ts' }, async () => {
   armErrand(false);
-  assert.equal(LIVE_ACT_ARRANGEMENT, null, 'the premise: no act arrangement is live, so the pill is shown (when one is, the pill goes and this test is rewritten)');
+  assert.equal(LIVE_ACT_ARRANGEMENT, 'own-call', '6B C4: own-call is live and the pill stays as the explicit start');
   const m = await mount();
   try {
     assert.equal(qa(m.host, '[data-tai-errand-pill="today"]').length, 1, 'one pill on Today'); assert.equal(qa(m.host, '[data-tai-errand-pill="composer"]').length, 1, 'one beside the composer');

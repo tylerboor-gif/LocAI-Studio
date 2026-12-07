@@ -31,7 +31,7 @@ setWebEmbedderForTests(null);
 
 /* ── F1.1: router v7, the decision's continues_topic ── */
 proves({ ...C, id: 'v6882.f1.continues_topic_is_asked_only_with_an_exchange', sourceRef: 'router.ts decisionRequest / turnFactsRequest, intents.ts CONTINUES_TOPIC_FIELD / continuesTopicOf / validateTypedRoute' }, () => {
-  assert.equal(ROUTER_VERSION, 8);   // v6.8.8.3 G4: continues_topic left the decision for the turn's facts call
+  assert.equal(ROUTER_VERSION, 9);   // v6.8.8.3 G4: continues_topic left the decision for the turn's facts call (version 8); 6B C1: needs_fresh_information's wording adds an explicit ask to search (9)
   const alone = decisionRequest(), withExchange = decisionRequest(undefined, undefined, null, true);
   const names = (r: { schema: { fields: readonly unknown[] } }) => r.schema.fields.map(f => (f as { name: string }).name);
   assert.ok(!names(alone).includes(CONTINUES_TOPIC_FIELD.name), 'a decision on the message alone does not ask it');
@@ -189,7 +189,8 @@ await provesAsync({ ...C, id: 'v6882.f1.pages_are_reused_only_when_the_decision_
     await nativeConsentArm('browser-read', { standing: true });
     const webReply = { id: 'a1', role: 'assistant', route: { answeredBy: 'qwen', intent: 'web' } } as unknown as TaiTurnV1;
     assert.equal(webAnswerBefore({ history: [webReply], sessionId: 'f1' }), false, 'no pages held yet');
-    await web.respond('search the web for lumen bridge', ctx());
+    // 6B C1: no lead-word rule; the decision's needs-fresh field starts the lookup (the writer is unreachable here: his words as heard)
+    await web.respond('lumen bridge', ctx()); await calls.at(-1)!.c.freshLookup!({ needsFreshInformation: true } as never);
     assert.equal(webAnswerBefore({ history: [webReply], sessionId: 'f1' }), true, 'pages held and her last turn came from them');
     assert.equal(webAnswerBefore({ history: [{ ...webReply, route: { answeredBy: 'qwen', intent: 'chat' } } as never], sessionId: 'f1' }), false, 'her last turn was not a web answer');
     assert.equal(webAnswerBefore({ history: [webReply], sessionId: 'another' }), false, 'another conversation holds no pages');
@@ -214,15 +215,16 @@ await provesAsync({ ...C, id: 'v6882.f1.the_lookup_query_is_what_the_writer_wrot
   const web = withWebLookup(brain);
   const earlier = { id: 'u0', role: 'user', text: SUBJECT, status: 'final' } as unknown as TaiTurnV1, reply = { id: 'a0', role: 'assistant', generatedText: OFFER, heardText: OFFER, delivery: 'heard' } as unknown as TaiTurnV1;
   const shown: string[] = [];
-  // The query writer is Apple's typed call: scripted from the message it is shown (the real writer is a probe on Ty's Mac).
-  setNativeTransportForTests((async (input: RequestInfo | URL, init?: RequestInit) => {
+  // The query writer is the private cloud (live since 6B C1): scripted from the message it is shown (the real writer is a probe on Ty's Mac).
+  const realFetch = globalThis.fetch;
+  const scripted = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    if (!String(input).endsWith('/tai/native/invoke')) return json({ capabilities: [], log: [] });
-    const b = JSON.parse(String(init?.body)); if (b.args?.schema?.name !== 'TaiSearchQuery') return json({ code: 'not-scripted' });
-    const prompt = String(b.args.prompt); shown.push(prompt);
-    const values = prompt.includes('It was a close game.') ? { search: false, query: '' } : prompt.endsWith('Sure.') ? { search: true, query: 'Super Bowl latest result and score' } : prompt.endsWith('today?') ? { search: true, query: 'weather in Pittsburgh today' } : { search: false, query: '' };
-    return new Response(JSON.stringify({ t: 'result', result: { values }, receipt: {} }) + '\n', { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } });
-  }) as typeof fetch);
+    if (!String(input).endsWith('/tai/pcc/chat')) return json({ capabilities: [], log: [] });
+    const prompt = String(JSON.parse(String(init?.body)).messages.at(-1).content); shown.push(prompt);
+    const line = prompt.includes('It was a close game.') ? 'NO SEARCH' : prompt.endsWith('Sure.') ? 'YES: Super Bowl latest result and score' : prompt.endsWith('today?') ? 'SEARCH: weather in Pittsburgh today' : 'NO SEARCH';
+    return new Response(`${JSON.stringify({ type: 'text', text: line })}\n${JSON.stringify({ type: 'done' })}\n`, { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } });
+  }) as typeof fetch;
+  setNativeTransportForTests(scripted); globalThis.fetch = scripted;
   try {
     const run = async (text: string, decision: Record<string, unknown>, history: TaiTurnV1[]) => {
       const routes: TaiTurnRoute[] = [];
@@ -230,7 +232,7 @@ await provesAsync({ ...C, id: 'v6882.f1.the_lookup_query_is_what_the_writer_wrot
       await seen.at(-1)!.freshLookup!(decision as never);
       return routes.find(r => r.lookup)?.lookup;
     };
-    const viaExchange = await run('Sure.', { fromExchange: true }, [earlier, reply]);
+    const viaExchange = await run('Sure.', { fromExchange: true, herAsked: true }, [earlier, reply]);
     assert.equal(viaExchange?.source, 'written'); assert.match(viaExchange!.query, /Super Bowl/); assert.ok(!/^sure$/i.test(viaExchange!.query), 'never his yes');
     assert.ok(shown[0].includes(SUBJECT) && shown[0].includes(OFFER), 'the writer was shown his question and her offer');
     const own = await run('What is the weather in Pittsburgh today?', { needsFreshInformation: true }, [earlier, reply]);
@@ -238,7 +240,7 @@ await provesAsync({ ...C, id: 'v6882.f1.the_lookup_query_is_what_the_writer_wrot
     // v6.8.8.4 A5, kept: a turn that is not a request and answers nothing she offered is not looked up as his earlier question (the writer says no search).
     const notAsked = await run('Sure.', { needsFreshInformation: true }, [earlier, { ...reply, generatedText: 'It was a close game.', heardText: 'It was a close game.' } as unknown as TaiTurnV1]);
     assert.equal(notAsked, undefined, 'her plain reply asked him nothing: the writer says no search, so nothing is looked up as his earlier question');
-  } finally { setNativeTransportForTests(null); }
+  } finally { setNativeTransportForTests(null); globalThis.fetch = realFetch; }
 });
 
 /* ── F2: her closing words heard back ── */

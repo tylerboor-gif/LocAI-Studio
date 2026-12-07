@@ -503,6 +503,9 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6886-s6-gate-h-page-scripts.ts', // v6.8.8.6 s6 Gate H2: act.js refusal order and the twin's commit-tier / excluded-field (no POST), observe.js row context kept per observation id (a stale id refused), commit-rules.d.mts matches commit-rules.mjs's exports
   'tests/live-session/v6886-s5b-gate-g-errand.ts', // v6.8.8.6 s5B Gate G2/G3: an errand's booking over the launcher (start, yes bound to a digest, press once, check), termsSentence and his spoken yes bound to the digest she read, a 409 reads the current terms, one booking id per errand, never a second press
   'tests/mounted-ui/v6886-s5b-terms-card.tsx', // v6.8.8.6 s5B Gate G2 mounted: the exact-terms card (ask, changed, unsure, reserved, payment), its one primary pill, and the booking's five steps under the errand on Today
+  'tests/live-session/v6886-s6b-gate-c-voice.ts', // v6.8.8.6 s6B Gate C5/C6: the quiet-stretch setting (quietMinutes 1/2/5/10/30, default 5; the adapter's idleSeconds at connect; kept mid-session; quietEndLine), "listening" after settled capture, askedAt in the start, the launcher's ten-minute window and the Swift settle/timing source (read, not run)
+  'tests/live-session/v6886-s6b-gate-c-keep.ts', // v6.8.8.6 s6B Gate C3: keepAsked per wording (n1k keep, n1s save-or-keep, n1a none), the reply seat's line per store outcome, the five-second wait and quiet failure, the one-turn memory of what was just kept, his message said back as a non-answer
+  'tests/mounted-ui/v6886-s6b-quiet-pills.tsx', // v6.8.8.6 s6B Gate C5 mounted: the quiet-stretch pills (five lengths, 5 selected by default, a click saves, the saved length shows on remount)
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
@@ -715,6 +718,7 @@ export const REQUIRES_SWIFT_TESTS: readonly string[] = [
   'tests/live-session/v6884-a6-native.ts',
   'tests/live-session/v6886-s5a-gate-k-voice.ts',
   'tests/live-session/v6886-s5b-gate-r-voice.ts',
+  'tests/live-session/v6886-s6b-gate-c-voice.ts',
 ];
 export const requiresSwift = (path: string) => REQUIRES_SWIFT_TESTS.includes(path.replace(/\\/g, '/'));
 

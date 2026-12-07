@@ -35,7 +35,7 @@ const LIGHT_REMARK = { ...base, intent: 'small-talk', fast_lane_ok: true, reason
 
 // Ty's 11-21 sequence (tai-mwqt6quq-gckrmc), written here: the question, Qwen's reply ending in an offer, the yes.
 const CHATGPT = 'What can you tell me about the latest ChatGPT models?';
-const OFFER = 'There are a few recent ones, each with different strengths. I can search the web for current info if you want.';
+const OFFER = 'There are a few recent ones, each with different strengths. Want me to search the web for current info?';   // 6B C1: her offer asks him (a yes searches only after a reply of hers that asked)
 const YES = 'Yeah, sure, go ahead.';
 const WEB = 'Looking that up. Here is what the pages say [W1].';
 
@@ -70,22 +70,18 @@ function rig(o: { apple?: (t: string) => string; qwen?: (t: string) => string; l
 }
 
 /* ── item 2: the current-facts reason says what happened ── */
-await provesAsync({ ...C, id: 'v688.p1a.the_current_facts_reason_is_set_after_the_lookup_from_what_it_did', sourceRef: 'hybridBrain.respond lookUpForHandUp (report) → currentFactsReason; webLookup.ts LookupResult.outcome, freshLookup(report)' }, async () => {
+await provesAsync({ ...C, id: 'v688.p1a.the_current_facts_reason_is_set_after_the_lookup_from_what_it_did', sourceRef: 'hybridBrain.respond lookUpForHandUp (no search, 6B C1) → currentFactsReason; webLookup.ts LookupResult.outcome, freshLookup(report)' }, async () => {
   const handsUp = () => CURRENT_FACTS_SENTINEL;
   // P1b: the decision calls the question light and not fresh (as it did under the old description), so Apple answers, and hands it up.
   const turn = async (lookup?: Lookup, extra: Partial<Ctx> = {}, noLookup = false) => { const r = rig({ apple: handsUp, lookup, noLookup, decide: () => LIGHT_FACT }); await r.ready(); return { ...(await r.ask('Has the capital of Australia changed this year?', extra)), r }; };
-  // Answered by the web: the turn's reply is the lookup's; the reason says so, and nobody else answered.
-  const a = await turn(async (_d, report) => { report?.('answered'); return WEB; });
-  assert.equal(a.out, WEB); assert.equal(a.r.asked.qwen.length, 0);
-  assert.equal(a.route.escalationReason, 'Apple handed this question up (it needs current or online facts); LocAI looked it up on the web and answered from the pages.');
-  // Web pages off: nothing was searched; Qwen answered.
-  const off = await turn(async (_d, report) => { report?.('off'); return null; });
-  assert.equal(off.route.answeredBy, 'apple-then-qwen');
-  assert.equal(off.route.escalationReason, 'Apple handed this question up (it needs current or online facts); web pages are off, so nothing was searched and Qwen answered.');
-  // Nothing found: LocAI searched, found nothing usable and said so (its words are the reply); it is not called "off".
-  const none = await turn(async (_d, report) => { report?.('nothing-found'); return 'Looking that up. I couldn’t get search results just now, so I won’t guess.'; });
-  assert.equal(none.r.asked.qwen.length, 0);
-  assert.equal(none.route.escalationReason, 'Apple handed this question up (it needs current or online facts); LocAI looked it up on the web, found nothing it could use, and said so.');
+  // 6B C1: Apple's hand-up starts no search whatever the lookup could do: the deep seat answers, and the record says nothing was searched.
+  for (const [label, lookup] of [['one that would answer', async (_d: Record<string, unknown>, report?: (o: FreshLookupOutcome) => void) => { report?.('answered'); return WEB; }], ['one that is off', async (_d: Record<string, unknown>, report?: (o: FreshLookupOutcome) => void) => { report?.('off'); return null; }], ['none', undefined]] as Array<[string, Lookup | undefined]>) {
+    const a = await turn(lookup);
+    assert.deepEqual(a.r.lookups, [], `${label}: a hand-up starts no lookup`); assert.equal(a.r.asked.qwen.length, 1, `${label}: the deep seat answered`); assert.equal(a.route.answeredBy, 'apple-then-qwen');
+    assert.equal(a.route.escalationReason, "Apple handed this question up (it needs current or online facts); its words gave LocAI nothing to search for, so Qwen answered.", label);
+    assert.deepEqual(a.route.handUp, { by: 'apple', why: 'current-facts', web: 'none' }, `${label}: the hand-up is on the record, with no web answer`);
+    assert.equal(a.r.asked.qwen[0]!.ctx.currentFactsExit, undefined, `${label}: the deep seat is not given the hand-up line`); assert.equal(a.r.asked.qwen[0]!.ctx.noLaterLine, true, `${label}: it is told nothing runs after its reply, and to offer`);
+  }
   // A turn that answers from something LocAI read for it (a host read, no lookup of its own): the reason says that, not
   // "web pages are off". P1b: such a turn takes no second decision; a read that is not web page text is Apple's light turn by rule.
   const inner = await turn(undefined, { hostRead: 'Answer from this note only.' }, true);
@@ -99,8 +95,8 @@ await provesAsync({ ...C, id: 'v688.p1a.the_current_facts_reason_is_set_after_th
   assert.deepEqual(pages.r.decided, []); assert.match(String(pages.route.reason), /LocAI read web pages for this turn/);
   // No answer and no report: no cause is claimed.
   const quiet = await turn(async () => null);
-  assert.equal(quiet.route.escalationReason, "Apple handed this question up (it needs current or online facts); LocAI's lookup gave no answer, so Qwen answered.");
-  for (const t of [a, off, none, inner, quiet]) assert.doesNotMatch(String(t.route.escalationReason), /web pages are off or there was nothing to look up/, 'the old guessed cause is gone');
+  assert.equal(quiet.route.escalationReason, "Apple handed this question up (it needs current or online facts); its words gave LocAI nothing to search for, so Qwen answered.");
+  for (const t of [quiet, inner]) assert.doesNotMatch(String(t.route.escalationReason), /web pages are off or there was nothing to look up/, 'the old guessed cause is gone');
 });
 
 /* ── item 3: one source for the working line ── */
@@ -198,7 +194,7 @@ await provesAsync({ ...C, id: 'v688.p1a.a_remark_carries_the_last_exchange_and_n
 });
 
 /* ── item 6: a hand-up's lookup asks the owner's real question ── */
-await provesAsync({ ...C, id: 'v688.p1a.tys_go_ahead_looks_up_the_chatgpt_question', sourceRef: 'withWebLookup(hybridBrain) → Apple hand-up → freshLookup({ handUp }) → writeQuery (exchange) → askFirst (restricted)' }, async () => {
+await provesAsync({ ...C, id: 'v688.p1a.tys_go_ahead_looks_up_the_chatgpt_question', sourceRef: 'withWebLookup(hybridBrain) → his yes after her asking offer → freshLookup({ fromExchange, herAsked }) → writeQuery (Apple: restricted, exchange; kind yes) → askFirst (restricted)' }, async () => {
   // Ty's 11-21 sequence. The conversation holds a private-source fact (a Mail turn), so LocAI asks first and shows the query:
   // the restricted path is unchanged, and it is where the query can be read without a network.
   // P1b: the decision reads "Yeah, sure, go ahead." as a light remark (so Apple answers it after Qwen's offer, and hands it up).
@@ -211,7 +207,7 @@ await provesAsync({ ...C, id: 'v688.p1a.tys_go_ahead_looks_up_the_chatgpt_questi
     if (path.endsWith('/tai/native/invoke')) {
       const b = JSON.parse(String(init?.body)); if (b.module !== 'appleModel' || b.op !== 'decide' || b.args?.schema?.name !== 'TaiSearchQuery') return json({ code: 'not-scripted' });
       writerPrompts.push(String(b.args.prompt));
-      return new Response(JSON.stringify({ t: 'result', result: { values: { search: true, query: 'latest ChatGPT models' } }, receipt: {} }) + '\n', { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } });
+      return new Response(JSON.stringify({ t: 'result', result: { values: { search: true, asks: 'yes', query: 'latest ChatGPT models' } }, receipt: {} }) + '\n', { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } });
     }
     return json({});
   }) as typeof fetch);
@@ -223,8 +219,8 @@ await provesAsync({ ...C, id: 'v688.p1a.tys_go_ahead_looks_up_the_chatgpt_questi
   const out = await wrapped.respond(YES, { turnIndex: 2, history: [...r.history], currentTurnId: 'u2', sessionId: 's-p1a', onRoute: (x: never) => { routes.push(x); }, onText: d => { shown.push(d); } } as never);
   assert.equal(out, askFirst('latest ChatGPT models'), 'the query is the one the writer wrote from the ChatGPT question, not "Yeah, sure, go ahead"');
   assert.ok(!out.includes(YES.replace(/\.$/, '')));
-  const route = Object.assign({}, ...routes);
-  assert.equal(route.escalationReason, 'Apple handed this question up (it needs current or online facts); this conversation holds private-source facts, so LocAI asked before searching.');
+  const route = Object.assign({}, ...routes) as { query?: { by?: string; outcome?: string; used?: string } };
+  assert.deepEqual([route.query?.by, route.query?.outcome], ['apple', 'search'], '6B C1: a conversation that holds private-source facts is written on the Mac, not by the private cloud');
   assert.ok(writerPrompts.length >= 1 && writerPrompts.every(p => p.includes(CHATGPT) && p.includes(OFFER) && p.includes(YES)), 'the writer read his yes with his question and her offer before it');
   } finally { setNativeTransportForTests(null); }
 });

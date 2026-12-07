@@ -14,7 +14,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import { createTypedRouter, appleDecide, deterministicIntent, type Decide } from '../../src/utils/tai/router/router';
-import { ROUTER_SCHEMA, ROUTER_VERSION, ROUTER_INSTRUCTIONS, DECISION_EXCHANGE_LIMITS, decisionPrompt, type DecisionExchange } from '../../src/utils/tai/router/intents';
+import { ROUTER_SCHEMA, ROUTER_VERSION, ROUTER_INSTRUCTIONS, NEEDS_FRESH_WORDINGS, LIVE_NEEDS_FRESH, DECISION_EXCHANGE_LIMITS, decisionPrompt, type DecisionExchange } from '../../src/utils/tai/router/intents';
 import { exchangeBefore } from '../../src/utils/tai/brains/hybridBrain';
 import { beginEarly } from '../../src/utils/tai/floor/earlyStart';
 import { DECISION_HOLD_MS, ROUTING_ARRANGEMENTS, staysWithThread, followsQwen, ABOUT_TY_TURN_LINE } from '../../src/utils/tai/router/conversation';
@@ -90,9 +90,12 @@ function rig(o: RigOptions = {}) {
 /* ── item 2: the fresh-information field ── */
 proves({ ...FRESH, id: 'v688.p1b.the_fresh_field_is_the_description_measured_on_tys_mac', sourceRef: 'router/intents.ts ROUTER_SCHEMA needs_fresh_information, ROUTER_VERSION; afm3-lib.mjs CANDIDATE_DESCRIPTION' }, () => {
   const field = ROUTER_SCHEMA.fields.find(f => f.name === 'needs_fresh_information')!;
-  assert.equal(field.description, CANDIDATE_DESCRIPTION, 'the candidate afm-3 measured, word for word');
+  // 6B C1: the live wording is `asked` (the measured candidate, then one sentence for an explicit ask to search); `trained` stays the measured one, word for word
+  assert.equal(NEEDS_FRESH_WORDINGS.trained, CANDIDATE_DESCRIPTION, 'the candidate afm-3 measured, word for word');
+  assert.equal(LIVE_NEEDS_FRESH, 'asked'); assert.equal(field.description, NEEDS_FRESH_WORDINGS.asked, 'the router asks the live wording');
+  assert.equal(field.description, `${CANDIDATE_DESCRIPTION} Also true when Ty asks her to search, look up or check something online.`, 'the live wording is the measured text and the one explicit-ask sentence');
   assert.equal(field.kind, 'boolean');
-  assert.equal(ROUTER_VERSION, 8, 'a changed description is a new router version (3 from Gate A2: her name in the text, the about_ty field; 4 from v6.8.8.1 C3: the desk field gained scan; 5 from v6.8.8.2: the request field; 6 from v6.8.8.2 E3: its save choice; 7 from Gate F: the follow-up decision continues_topic field; 8 from v6.8.8.3 G4: request and continues_topic left the decision for the turn\'s facts call)');
+  assert.equal(ROUTER_VERSION, 9, 'a changed description is a new router version (3 from Gate A2: her name in the text, the about_ty field; 4 from v6.8.8.1 C3: the desk field gained scan; 5 from v6.8.8.2: the request field; 6 from v6.8.8.2 E3: its save choice; 7 from Gate F: the follow-up decision continues_topic field; 8 from v6.8.8.3 G4: request and continues_topic left the decision for the turn\'s facts call; 9 from v6.8.8.6 6B C1: needs_fresh_information adds an explicit ask to search)');
   assert.equal(FRESH_QUESTIONS.length, 6); assert.equal(STALE_QUESTIONS.length, 6);
 });
 

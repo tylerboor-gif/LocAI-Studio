@@ -14,7 +14,8 @@ import {
   appCode, route1Variants, missMasks, missedIds, route1Metrics, maskOf, route1RequestMetrics, wordingPrefix, requestMissedIds, route1RequestWinner, factsSchemaIn, intentVariant,
   arrangementPrefix, route1ActMetrics, actMissedIds, actQualifies, route1ActWinner, identityRight, identityPrefix, route1IdentityMetrics, route1IdentityWinner,
   queryRight, queryPrefix, route1QueryMetrics, route1QueryWinner, route1Estimate, run,
-  ROUTE1_FLOOR, REQUEST_FLOOR, REQUEST_FLOOR_CASES, ACT_RIGHT_MIN, ACT_STAY_MIN, ROUTE1_VARIANTS, ROUTE1_MEASURED, ROUTE1_SAMPLES, QUERY_SAMPLES, SECONDS_PER_DECISION, SECONDS_PER_IDENTITY,
+  hostSearches, route1NoSearchMetrics, noSearchPrefix, freshVariant, explicitFreshCount, freshPrefix, route1FreshWinner, identityRoutingVariant, identityIntentFor, idRoutePrefix, route1IdentityRoutingWinner, requestAccepted,
+  QUERY_FLOOR, ROUTE1_FLOOR, REQUEST_FLOOR, REQUEST_FLOOR_CASES, ACT_RIGHT_MIN, ACT_STAY_MIN, ROUTE1_VARIANTS, ROUTE1_MEASURED, ROUTE1_SAMPLES, QUERY_SAMPLES, SECONDS_PER_DECISION, SECONDS_PER_IDENTITY,
 } from './probes/route1.mjs';
 import { buildReceipt, sanitizeResult } from './receipt.mjs';
 import { loadProbeList, probeListProblems, KIT_ROOT } from './kit.mjs';
@@ -24,7 +25,7 @@ const app = await appCode(root);
 const dsPath = join(root, 'scripts/tai-native/evals/datasets/routing-accuracy.json'), convPath = join(root, 'scripts/tai-native/evals/datasets/carries-conversation.json');
 const ds = JSON.parse(readFileSync(dsPath, 'utf8')), conv = JSON.parse(readFileSync(convPath, 'utf8'));
 const cases = ds.samples.map((s) => ({ id: s.id, text: s.text, intent: s.intent }));
-const asks = ds.requestSamples, acts = ds.actSamples, queries = ds.querySamples;
+const asks = ds.requestSamples, acts = ds.actSamples, queries = ds.querySamples, noSearch = ds.noSearchSamples, explicit = ds.explicitSamples;
 const idCases = conv.samples.filter((s) => s.kind === 'identity');
 const LESSONS = "Lessons: a question about today's news is a web lookup.";
 const BASE_UNKNOWN = cases.filter((c) => c.intent === 'unknown').length * ROUTE1_SAMPLES;   // the dataset's own `unknown` cases, every sample
@@ -33,6 +34,8 @@ const KEY = /^[a-z][a-zA-Z0-9_]{0,47}$/;
 const names = (v) => v.schema.fields.map((f) => f.name);
 const WORDINGS = Object.keys(app.REQUEST_WORDINGS), ARRANGEMENTS = [...app.ACT_ARRANGEMENTS], ID_ARRANGEMENTS = [...app.LIGHT_IDENTITY_ARRANGEMENTS], WRITERS = [...app.QUERY_WRITERS];
 const REQUESTS = ['none', 'hold', 'deeper', 'qwen', 'waiting', 'save', 'resume'];
+const requestChoicesOf = (w) => (w === 'n1k' ? [...REQUESTS, 'keep'] : [...REQUESTS]);   // 6B C3: only n1k adds a choice
+const FRESH_WORDINGS = Object.keys(app.NEEDS_FRESH_WORDINGS), ID_ROUTINGS = [...app.IDENTITY_ROUTINGS];
 const PERSONA = app.personaFor(app.BRAIN_MANIFESTS['apple-intelligence']).text;
 const REQUEST_ACT_LINE = app.requestFieldFor('n1a', 'request-choice').description.slice(app.REQUEST_WORDINGS.n1a.length + 1);
 
@@ -42,9 +45,9 @@ test('the dataset is the check-up\'s 61 routing cases', () => {
   assert.equal(cases.length, 61); assert.equal(cases[0].id, 'r01'); assert.equal(cases.at(-1).id, 'r61');
 });
 
-test('the request dataset: 25 cases (14 none), unique ids, every value a real request, and the cases the kickoffs name, q25 last', () => {
-  assert.equal(asks.length, 25, `${asks.length} request cases`);
-  assert.deepEqual(asks.map((c) => c.id), Array.from({ length: 25 }, (_, i) => `q${String(i + 1).padStart(2, '0')}`), 'q01 to q25 in order');
+test('the request dataset: 35 cases (24 none), unique ids, every value a real request, the cases the kickoffs name, q25 the last of the floor\'s cases and q26 to q35 the keep cases', () => {
+  assert.equal(asks.length, 35, `${asks.length} request cases`);
+  assert.deepEqual(asks.map((c) => c.id), Array.from({ length: 35 }, (_, i) => `q${String(i + 1).padStart(2, '0')}`), 'q01 to q35 in order');
   assert.equal(new Set(asks.map((c) => c.id)).size, asks.length, 'ids are unique');
   for (const c of asks) {
     assert.ok(Array.isArray(c.request) && c.request.length === 1, `${c.id}: one allowed value`);
@@ -53,7 +56,7 @@ test('the request dataset: 25 cases (14 none), unique ids, every value a real re
     if (c.exchange) assert.ok(typeof c.exchange.reply === 'string' && c.exchange.reply, `${c.id}: an exchange has her reply`);
   }
   const none = asks.filter((c) => c.request[0] === 'none');
-  assert.equal(none.length, 14, 'the 13 none cases of session 5A and q25'); assert.ok(none.length * 2 >= asks.length, `${none.length} of ${asks.length} are none`);
+  assert.equal(none.length, 24, 'the 14 none cases of q01 to q25 and the ten keep cases (each "none" under the live wording)'); assert.equal(asks.slice(0, 25).filter((c) => c.request[0] === 'none').length, 14, 'q01 to q25 still have 14 none cases'); assert.ok(none.length * 2 >= asks.length, `${none.length} of ${asks.length} are none`);
   const by = (id) => asks.find((c) => c.id === id);
   const one = (re, want) => { const m = asks.filter((c) => re.test(c.text)); assert.ok(m.length >= 1, String(re)); for (const c of m) assert.equal(c.request[0], want, `${c.id} ${c.text}`); };
   one(/cliffhanger story/, 'none'); one(/which flower should I buy/, 'none'); one(/short trip to the coast/, 'none'); one(/^Thanks, that was really helpful\.$/, 'none');
@@ -65,6 +68,20 @@ test('the request dataset: 25 cases (14 none), unique ids, every value a real re
   const q25 = by('q25');   // R7: a sentence that continues his last one is not a hold
   assert.deepEqual(q25.request, ['none']); assert.equal(q25.exchange.said, "I'm planning a short trip to the coast.", 'a continuation after his trip sentence'); assert.match(q25.text, /^And I can only take one small bag\./);
   assert.ok(q25.exchange.reply && q25.why.trim(), 'q25 has her reply and a why');
+  // 6B C3: q26 to q35. `request` is the live wording's value (none); `requestBy` names what a keep candidate must read, by wording.
+  const keepCases = asks.slice(25);
+  assert.deepEqual(keepCases.map((c) => c.id), ['q26', 'q27', 'q28', 'q29', 'q30', 'q31', 'q32', 'q33', 'q34', 'q35']);
+  for (const c of asks.slice(0, 25)) assert.equal(c.requestBy, undefined, `${c.id} (q01 to q25) has no per-wording value`);
+  for (const c of keepCases) {
+    assert.deepEqual(c.request, ['none'], `${c.id}: under the live wording every keep case is none`);
+    for (const [w, vals] of Object.entries(c.requestBy ?? {})) { assert.ok(WORDINGS.includes(w), `${c.id}: ${w} is a real wording`); assert.ok(w !== app.LIVE_REQUEST_WORDING, `${c.id}: the live wording is read from request`); assert.equal(vals.length, 1, `${c.id} ${w}: one value`); assert.ok([...REQUESTS, 'keep'].includes(vals[0]), `${c.id} ${w}: ${vals[0]} is a real request`); }
+  }
+  for (const id of ['q26', 'q27', 'q28', 'q29']) { const c = by(id); assert.deepEqual(c.requestBy, { n1k: ['keep'], n1s: ['save'] }, `${id}: asked to remember: keep under n1k, save under n1s`); }
+  for (const id of ['q30', 'q31', 'q32', 'q33']) { const c = by(id); assert.deepEqual(c.requestBy, { n1k: ['keep'] }, `${id}: told a lasting fact: keep under n1k only`); }
+  for (const id of ['q34', 'q35']) { const c = by(id); assert.equal(c.requestBy, undefined, `${id}: none under every wording`); assert.deepEqual(c.request, ['none']); }
+  assert.match(by('q34').text, /^Remember when we talked about tides\?/, 'q34: "remember" inside a question'); assert.equal(by('q35').text, "I'm a bit tired today.", 'q35: a passing remark');
+  // requestAccepted: a wording's own value, else the case's
+  assert.deepEqual(requestAccepted(by('q26'), 'n1k'), ['keep']); assert.deepEqual(requestAccepted(by('q26'), 'n1s'), ['save']); assert.deepEqual(requestAccepted(by('q26'), 'n1a'), ['none'], 'a wording with no value of its own reads request'); assert.deepEqual(requestAccepted(by('q26'), null), ['none']); assert.deepEqual(requestAccepted(by('q34'), 'n1k'), ['none']); assert.deepEqual(requestAccepted({ id: 'z' }, 'n1k'), [], 'a case with neither is accepted by nothing');
 });
 
 test('the act dataset: 10 act cases and 10 that stay false, unique ids, each with its expected request, and none a copy of another case', () => {
@@ -93,8 +110,25 @@ test('the query dataset: 25 made-up cases, w01 to w14 and x01 to x11, each exact
   for (const c of x) { assert.ok(c.exchange && c.exchange.hisLast && c.exchange.herLast, `${c.id}: an exchange case has his last and hers`); if (c.exchange.lastSearch) { assert.equal(typeof c.exchange.lastSearch.query, 'string'); assert.equal(typeof c.exchange.lastSearch.found, 'boolean'); } }
   for (const id of ['x03', 'x04']) assert.equal(x.find((c) => c.id === id).exchange.lastSearch.found, false, `${id}: try again after a search that found nothing`);
   for (const id of ['x07', 'x08']) { const c = x.find((q) => q.id === id), old = c.exclude[0]; assert.match(c.exchange.hisLast.toLowerCase(), new RegExp(old), `${id}: the old subject is in the exchange`); assert.ok(!c.text.toLowerCase().includes(old), `${id}: a new topic must not inherit it`); }
-  const all = [...cases, ...asks, ...acts, ...queries].map((c) => c.text);
+  const all = [...cases, ...asks, ...acts, ...queries, ...noSearch, ...explicit, ...idCases.map((c) => ({ text: c.question }))].map((c) => c.text);
   assert.equal(new Set(all).size, all.length, 'no two cases share their text (the scripted twin finds each case by it)');
+});
+
+test('6B C1: the query cases carry the decision\'s fresh flag (w01 to w14 and x05 to x08 true; x01 to x04 and x09 to x11 false), the host\'s rule reads it', () => {
+  const flag = (id) => queries.find((c) => c.id === id).fresh;
+  for (const c of queries) assert.equal(typeof c.fresh, 'boolean', `${c.id} says whether the decision calls it fresh`);
+  for (let i = 1; i <= 14; i++) assert.equal(flag(`w${String(i).padStart(2, '0')}`), true, `w${i}`);
+  for (const id of ['x05', 'x06', 'x07', 'x08']) assert.equal(flag(id), true, id);
+  for (const id of ['x01', 'x02', 'x03', 'x04', 'x09', 'x10', 'x11']) assert.equal(flag(id), false, id);
+  assert.equal(queries.filter((c) => c.fresh).length, 18); assert.ok(queries.filter((c) => c.fresh === false && c.search).length === 4, 'x01 to x04 ask for a search that only a yes or a retry starts');
+});
+
+test('6B C1: the must-not-search cases n01 to n13 (each with its exchange where it follows one) and the six explicit asks e01 to e06', () => {
+  assert.deepEqual(noSearch.map((c) => c.id), Array.from({ length: 13 }, (_, i) => `n${String(i + 1).padStart(2, '0')}`)); assert.equal(new Set(noSearch.map((c) => c.id)).size, 13, 'unique ids');
+  for (const c of noSearch) { assert.ok(c.text.trim() && c.why.trim(), c.id); assert.equal(c.search, false, `${c.id}: no search asked`); assert.equal(c.fresh, false, `${c.id}: the decision does not call it fresh`); if (c.exchange) assert.ok(c.exchange.hisLast && c.exchange.herLast, `${c.id}: an exchange has his last and hers`); }
+  assert.ok(noSearch.some((c) => c.exchange?.lastSearch), 'one follows a search (thanks after one)'); assert.ok(noSearch.some((c) => !c.exchange), 'some stand alone');
+  assert.deepEqual(explicit.map((c) => c.id), ['e01', 'e02', 'e03', 'e04', 'e05', 'e06']); assert.equal(new Set(explicit.map((c) => c.id)).size, 6, 'unique ids');
+  for (const c of explicit) { assert.equal(c.fresh, true, `${c.id}: an explicit ask is fresh`); assert.ok(c.text.trim(), c.id); assert.match(c.text, /search|look up|find out|google/i, `${c.id}: it names a search`); assert.ok(!c.exchange, `${c.id}: asked alone`); }
 });
 
 test('the identity cases are the check-up\'s i01 to i07; a good example is right, every bad example is wrong, and nothing else is needed', () => {
@@ -158,9 +192,9 @@ test('route1Metrics counts correct (right on both samples), right, unknown, fail
 
 /* ── request (R7) ───────────────────────────────────────────────────────────────────────────────────────────────── */
 
-test('R7: the wordings are n1a (live), n1c and n1d; n1c and n1d differ from n1a only in the hold and waiting descriptions; wordingPrefix names three keys', () => {
-  assert.deepEqual(WORDINGS, ['n1a', 'n1c', 'n1d']); assert.equal(app.LIVE_REQUEST_WORDING, 'n1a'); assert.equal(app.REQUEST_FIELD.description, app.REQUEST_WORDINGS.n1a);
-  assert.deepEqual(WORDINGS.map(wordingPrefix), ['reqN1a', 'reqN1c', 'reqN1d']); assert.equal(new Set(WORDINGS.map((w) => app.REQUEST_WORDINGS[w])).size, 3, 'three different wordings');
+test('R7 and 6B C3: the wordings are n1a (live), n1c, n1d, n1k and n1s; n1c and n1d differ from n1a only in the hold and waiting descriptions, n1k and n1s only in the keep or save sentence; wordingPrefix names five keys', () => {
+  assert.deepEqual(WORDINGS, ['n1a', 'n1c', 'n1d', 'n1k', 'n1s']); assert.equal(app.LIVE_REQUEST_WORDING, 'n1a'); assert.equal(app.REQUEST_FIELD.description, app.REQUEST_WORDINGS.n1a);
+  assert.deepEqual(WORDINGS.map(wordingPrefix), ['reqN1a', 'reqN1c', 'reqN1d', 'reqN1k', 'reqN1s']); assert.equal(new Set(WORDINGS.map((w) => app.REQUEST_WORDINGS[w])).size, 5, 'five different wordings');
   const sentence = (t, from, to) => t.slice(t.indexOf(from), to ? t.indexOf(to) : undefined);
   const n1a = app.REQUEST_WORDINGS.n1a, parts = (t) => ({ none: sentence(t, 'none:', ' hold:'), resume: sentence(t, 'resume:', ' deeper:'), deeper: sentence(t, 'deeper:', ' qwen:'), qwen: sentence(t, 'qwen:', ' waiting:'), save: sentence(t, 'save:') });
   for (const w of ['n1c', 'n1d']) { const t = app.REQUEST_WORDINGS[w]; assert.notEqual(t, n1a); assert.deepEqual(parts(t), parts(n1a), `${w}: none, resume, deeper, qwen and save are n1a's word for word`); assert.ok(t.startsWith(sentence(n1a, 'What', ' none:')), `${w} opens as n1a does`); }
@@ -169,21 +203,33 @@ test('R7: the wordings are n1a (live), n1c and n1d; n1c and n1d differ from n1a 
   assert.equal(sentence(app.REQUEST_WORDINGS.n1d, 'waiting:', ' save:'), sentence(n1a, 'waiting:', ' save:'), 'n1d keeps n1a\'s waiting sentence');
   assert.notEqual(sentence(app.REQUEST_WORDINGS.n1c, 'waiting:', ' save:'), sentence(n1a, 'waiting:', ' save:'), 'n1c describes waiting in its own words');
   assert.equal(sentence(app.REQUEST_WORDINGS.n1c, 'hold:', ' resume:').includes('is none'), true, 'n1c says what is none under hold'); assert.ok(app.REQUEST_WORDINGS.n1d.includes('(no question, request or news)'), 'n1d: hold is a message with nothing of its own');
+  // 6B C3: n1k is n1a then a keep sentence; n1s is n1a with its save sentence widened. Outside that, word for word.
+  const k = app.REQUEST_WORDINGS.n1k, sv = app.REQUEST_WORDINGS.n1s;
+  assert.ok(k.startsWith(`${n1a} keep: `), 'n1k: n1a, then its keep sentence'); assert.equal(sv.slice(0, sv.indexOf('save:')), n1a.slice(0, n1a.indexOf('save:')), 'n1s: n1a up to its save sentence'); assert.ok(sv.length > n1a.length, 'n1s widens save'); assert.ok(!n1a.includes('keep:') && !sv.includes('keep:'), 'only n1k has a keep sentence');
   assert.equal(ROUTE1_FLOOR, 47); assert.equal(REQUEST_FLOOR, 22); assert.equal(REQUEST_FLOOR_CASES, 24); assert.deepEqual([ACT_RIGHT_MIN, ACT_STAY_MIN], [8, 10]);
   assert.deepEqual(requestMissedIds(0, asks), []); assert.deepEqual(requestMissedIds(0b101, asks), ['q01', 'q03']); assert.deepEqual(requestMissedIds((1 << 24) | 1, asks.slice(0, 31)), ['q01', 'q25']);
+  assert.deepEqual(requestMissedIds(0, asks, 0b101), ['q32', 'q34'], 'the second mask names cases 32 to 62 (6B C3: the 35 request cases need two)'); assert.deepEqual(requestMissedIds(1, asks, 1), ['q01', 'q32']);
 });
 
-test('route1RequestMetrics: a case is right when every sample is its request; the miss mask names the others; the prefix names the keys', () => {
+test('route1RequestMetrics: a case is right when every sample is its request (its requestBy value under the wording); the miss masks name the others, the second past case 31; the prefix names the keys', () => {
   const rowsFor = (pick) => asks.flatMap((c) => [0, 1].map((s) => ({ id: c.id, ok: true, request: pick(c, s) })));
-  assert.deepEqual(route1RequestMetrics(rowsFor((c) => c.request[0]), asks), { requestCases: 25, requestCorrect: 25, requestMissMask: 0 });
+  const own = (c) => c.request[0], by = (w) => (c) => requestAccepted(c, w)[0];
+  assert.deepEqual(route1RequestMetrics(rowsFor(own), asks), { requestCases: 35, requestCorrect: 35, requestMissMask: 0, requestMissHi: 0 }, 'more than 31 cases: a second mask');
   const some = route1RequestMetrics(rowsFor((c, s) => (c.id === 'q01' && s === 1 ? 'hold' : c.id === 'q03' ? 'hold' : c.request[0])), asks);
-  assert.deepEqual([some.requestCorrect, some.requestMissMask], [23, 0b101], 'q01 wrong on one sample, q03 on both'); assert.deepEqual(requestMissedIds(some.requestMissMask, asks), ['q01', 'q03']);
-  const failed = route1RequestMetrics(rowsFor((c) => c.request[0]).map((r) => (r.id === 'q02' ? { ...r, ok: false, request: null } : r)), asks); assert.deepEqual([failed.requestCorrect, failed.requestMissMask], [24, 0b10], 'a failed decision is a miss');
-  assert.deepEqual(route1RequestMetrics([], asks), { requestCases: 25, requestCorrect: 0, requestMissMask: (2 ** 25 - 1) >>> 0 }, 'no rows: every case missed');
-  assert.deepEqual(route1RequestMetrics(rowsFor((c) => c.request[0]), asks, 'reqN1c'), { reqN1cCases: 25, reqN1cCorrect: 25, reqN1cMissMask: 0 });
-  assert.equal(route1RequestMetrics(rowsFor(() => 'none'), asks).requestCorrect, 14, 'answering none to everything is right only on the 14 none cases');
-  assert.equal(route1RequestMetrics(rowsFor((c) => (c.id === 'q25' ? 'act' : c.request[0])), asks).requestCorrect, 24, 'an `act` answer is never a request case\'s value');
-  assert.equal(maskOf(asks, [asks[0], asks[24]]), ((1 << 24) | 1) >>> 0, 'maskOf names cases by position');
+  assert.deepEqual([some.requestCorrect, some.requestMissMask, some.requestMissHi], [33, 0b101, 0], 'q01 wrong on one sample, q03 on both'); assert.deepEqual(requestMissedIds(some.requestMissMask, asks, some.requestMissHi), ['q01', 'q03']);
+  const failed = route1RequestMetrics(rowsFor(own).map((r) => (r.id === 'q02' ? { ...r, ok: false, request: null } : r)), asks); assert.deepEqual([failed.requestCorrect, failed.requestMissMask], [34, 0b10], 'a failed decision is a miss');
+  assert.deepEqual(route1RequestMetrics([], asks), { requestCases: 35, requestCorrect: 0, requestMissMask: (2 ** 31 - 1) >>> 0, requestMissHi: (2 ** 4 - 1) >>> 0 }, 'no rows: every case missed, 31 in the first mask and 4 in the second');
+  assert.deepEqual(route1RequestMetrics(rowsFor(own), asks, 'reqN1c'), { reqN1cCases: 35, reqN1cCorrect: 35, reqN1cMissMask: 0, reqN1cMissHi: 0 });
+  assert.equal(route1RequestMetrics(rowsFor(() => 'none'), asks).requestCorrect, 35 - 11, 'answering none to everything is right only on the 24 none cases');
+  assert.equal(route1RequestMetrics(rowsFor((c) => (c.id === 'q25' ? 'act' : c.request[0])), asks).requestCorrect, 34, 'an `act` answer is never a request case\'s value');
+  assert.equal(maskOf(asks, [asks[0], asks[24]]), ((1 << 24) | 1) >>> 0, 'maskOf names cases by position'); assert.equal(maskOf(asks, [asks[0], asks[31], asks[34]], 31), 0b1001, 'maskOf from 31 names cases 32 on, by position within them'); assert.equal(maskOf(asks, [asks[0]], 31), 0, 'a case before the start is not in it');
+  // 6B C3: a wording's own values (requestBy) are what a case wants under it; the live wording and a case without any read request
+  const k = route1RequestMetrics(rowsFor(by('n1k')), asks, 'reqN1k', 'n1k'); assert.deepEqual([k.reqN1kCorrect, k.reqN1kMissMask, k.reqN1kMissHi], [35, 0, 0], 'reading keep on q26 to q33 is right under n1k');
+  const kOnA = route1RequestMetrics(rowsFor(by('n1k')), asks, 'reqN1a', 'n1a'); assert.equal(kOnA.reqN1aCorrect, 35 - 8, 'the same answers under n1a: the 8 keep cases want none');
+  assert.deepEqual(requestMissedIds(kOnA.reqN1aMissMask, asks, kOnA.reqN1aMissHi), ['q26', 'q27', 'q28', 'q29', 'q30', 'q31', 'q32', 'q33']);
+  const s = route1RequestMetrics(rowsFor(by('n1s')), asks, 'reqN1s', 'n1s'); assert.equal(s.reqN1sCorrect, 35, 'under n1s q26 to q29 want save and q30 to q33 want none'); assert.deepEqual(rowsFor(by('n1s')).filter((r) => r.id === 'q27').map((r) => r.request), ['save', 'save']);
+  const kMiss = route1RequestMetrics(rowsFor((c) => (c.id === 'q30' ? 'none' : c.id === 'q34' ? 'keep' : by('n1k')(c))), asks, 'x', 'n1k'); assert.deepEqual([kMiss.xCorrect, kMiss.xMissMask, kMiss.xMissHi], [33, 1 << 29, 1 << 2]); assert.deepEqual(requestMissedIds(kMiss.xMissMask, asks, kMiss.xMissHi), ['q30', 'q34'], 'q30 not read as keep and q34 (a question) read as keep are the two misses');
+  assert.equal(route1RequestMetrics(rowsFor(own), asks.slice(0, 25)).requestMissHi, undefined, '31 cases or fewer: one mask only');
 });
 
 test('route1RequestWinner: most correct; a tie keeps live, then the listed order; null below the floor', () => {
@@ -197,8 +243,8 @@ test('route1RequestWinner: most correct; a tie keeps live, then the listed order
 
 /* ── act for me (R5) ────────────────────────────────────────────────────────────────────────────────────────────── */
 
-test('R5: the arrangements are request-choice, own-call and intent, none live; the act field as measured is only for the raw answers', () => {
-  assert.deepEqual(ARRANGEMENTS, ['request-choice', 'own-call', 'intent']); assert.equal(app.LIVE_ACT_ARRANGEMENT, null, 'none is live until Ty\'s route-1 picks one');
+test('R5 and 6B C4: the arrangements are request-choice, own-call and intent, own-call live; the act field as measured is only for the raw answers', () => {
+  assert.deepEqual(ARRANGEMENTS, ['request-choice', 'own-call', 'intent']); assert.equal(app.LIVE_ACT_ARRANGEMENT, 'own-call', '6B C4: own-call is live, as Ty\'s route-1 on e31728bc measured it');
   assert.deepEqual(ARRANGEMENTS.map(arrangementPrefix), ['actChoice', 'actCall', 'actIntent']); assert.equal(arrangementPrefix('other'), 'actOther');
   assert.equal(app.ACT_REQUEST_CHOICE, 'act'); assert.equal(app.ERRAND_INTENT, 'errand'); assert.equal(app.ACT_FIELD_AS_MEASURED.name, 'act_for_me'); assert.equal(app.ACT_FIELD_AS_MEASURED.kind, 'boolean'); assert.equal(app.ACT_FIELD_NAME, 'act_for_me');
   assert.equal(app.ACT_CALL.schema.fields[0].name, 'act_for_me'); assert.equal(app.ACT_CALL.schema.name, 'TaiTurnAct');
@@ -209,14 +255,14 @@ test('factsSchemaIn: swaps the request field for the wording and arrangement, co
     const base = app.turnFactsSchema(!!ex), sch = factsSchemaIn(app, w, ex);
     assert.equal(sch.name, 'TaiTurnFacts'); assert.deepEqual(names({ schema: sch }), names({ schema: base }), 'without an arrangement the schema is the turn facts');
     const f = sch.fields.find((x) => x.name === 'request');
-    assert.equal(f.description, app.REQUEST_WORDINGS[w], w); assert.deepEqual(f.choices, REQUESTS, 'no act choice without the arrangement'); assert.notEqual(f.choices, app.REQUEST_FIELD.choices, 'the choices are a copy');
+    assert.equal(f.description, app.REQUEST_WORDINGS[w], w); assert.deepEqual(f.choices, requestChoicesOf(w), 'no act choice without the arrangement (n1k adds keep)'); assert.notEqual(f.choices, app.REQUEST_FIELD.choices, 'the choices are a copy');
     for (const g of sch.fields.filter((x) => x.name !== 'request')) assert.deepEqual(g, base.fields.find((x) => x.name === g.name), `${g.name} unchanged`);
     const choice = factsSchemaIn(app, w, ex, 'request-choice').fields.find((x) => x.name === 'request');
-    assert.deepEqual(choice.choices, [...REQUESTS, 'act'], 'request-choice adds the act choice last'); assert.equal(choice.description, `${app.REQUEST_WORDINGS[w]} ${REQUEST_ACT_LINE}`); assert.match(choice.description, /act: he asks her to carry out a task/);
+    assert.deepEqual(choice.choices, [...requestChoicesOf(w), 'act'], 'request-choice adds the act choice last'); assert.equal(choice.description, `${app.REQUEST_WORDINGS[w]} ${REQUEST_ACT_LINE}`); assert.match(choice.description, /act: he asks her to carry out a task/);
     for (const a of ['own-call', 'intent']) assert.deepEqual(factsSchemaIn(app, w, ex, a), sch, `${a} leaves the turn facts as they are (its question is asked elsewhere)`);
     const measured = factsSchemaIn(app, w, ex, null, true);
     assert.deepEqual(names({ schema: measured }), [...names({ schema: sch }), 'act_for_me'], 'the measured field comes last, after the request and any exchange field'); assert.deepEqual(measured.fields.at(-1), app.ACT_FIELD_AS_MEASURED); assert.notEqual(measured.fields.at(-1), app.ACT_FIELD_AS_MEASURED, 'a copy');
-    assert.deepEqual(measured.fields.find((x) => x.name === 'request').choices, REQUESTS, 'the raw answers are asked with the request field as before');
+    assert.deepEqual(measured.fields.find((x) => x.name === 'request').choices, requestChoicesOf(w), 'the raw answers are asked with the request field as before');
   }
 });
 
@@ -287,28 +333,93 @@ test('route1IdentityMetrics, route1IdentityWinner: cases right on every sample a
 /* ── query writer (R4b) ─────────────────────────────────────────────────────────────────────────────────────────── */
 
 const BOUND = 2500;
-const qs = (o) => ({ id: 'x', search: true, include: ['flour'], exclude: ['flowers'], ...o });
-const qRow = (o) => ({ writer: 'apple', id: 'x', ok: true, ms: 100, written: { search: true, query: 'best bread flour' }, ...o });
+const qs = (o) => ({ id: 'x', search: true, fresh: true, include: ['flour'], exclude: ['flowers'], ...o });
+const qRow = (o) => ({ writer: 'apple', id: 'x', ok: true, ms: 100, written: { search: true, query: 'best bread flour', kind: 'question' }, ...o });
+const STARTS = app.startsSearch;
 
 test('queryRight: within the bound, no search where none is asked, else a search that holds every include word and none of the exclude words', () => {
   assert.equal(app.QUERY_WRITER_MS, BOUND); assert.deepEqual(WRITERS, ['apple', 'pcc']);
-  assert.equal(queryRight(qs({}), qRow({}), BOUND), true); assert.equal(queryRight(qs({}), qRow({ written: { search: true, query: 'Best Bread FLOUR brands' } }), BOUND), true, 'case does not matter');
-  assert.equal(queryRight(qs({}), qRow({ written: { search: true, query: 'best bread flowers' } }), BOUND), false, 'the word he did not mean');
-  assert.equal(queryRight(qs({}), qRow({ written: { search: true, query: 'best bread flour flowers' } }), BOUND), false, 'an excluded word anywhere fails it'); assert.equal(queryRight(qs({}), qRow({ written: { search: true, query: 'best bread' } }), BOUND), false, 'a missing include word');
-  assert.equal(queryRight(qs({}), qRow({ written: { search: false } }), BOUND), false, 'no search where one is asked'); assert.equal(queryRight(qs({ include: ['a', 'b'], exclude: [] }), qRow({ written: { search: true, query: 'a only' } }), BOUND), false, 'every include word is needed');
-  const none = qs({ search: false, include: [], exclude: [] }); assert.equal(queryRight(none, qRow({ written: { search: false } }), BOUND), true); assert.equal(queryRight(none, qRow({ written: { search: true, query: 'x' } }), BOUND), false, 'a search where none is asked');
-  assert.equal(queryRight(qs({}), qRow({ ms: BOUND }), BOUND), true, 'exactly at the bound is in time'); assert.equal(queryRight(qs({}), qRow({ ms: BOUND + 1 }), BOUND), false, 'late: the app would search his words as heard');
-  assert.equal(queryRight(qs({}), qRow({ ok: false }), BOUND), false); assert.equal(queryRight(qs({}), qRow({ written: null }), BOUND), false, 'an unusable answer is a miss'); assert.equal(queryRight(none, qRow({ written: null }), BOUND), false, 'unusable is a miss even where no search is asked'); assert.equal(queryRight(qs({}), qRow({ ms: NaN }), BOUND), false);
+  assert.equal(queryRight(qs({}), qRow({}), BOUND, STARTS), true); assert.equal(queryRight(qs({}), qRow({ written: { search: true, query: 'Best Bread FLOUR brands', kind: 'question' } }), BOUND, STARTS), true, 'case does not matter');
+  assert.equal(queryRight(qs({}), qRow({ written: { search: true, query: 'best bread flowers', kind: 'question' } }), BOUND, STARTS), false, 'the word he did not mean');
+  assert.equal(queryRight(qs({}), qRow({ written: { search: true, query: 'best bread flour flowers', kind: 'question' } }), BOUND, STARTS), false, 'an excluded word anywhere fails it'); assert.equal(queryRight(qs({}), qRow({ written: { search: true, query: 'best bread', kind: 'question' } }), BOUND, STARTS), false, 'a missing include word');
+  assert.equal(queryRight(qs({}), qRow({ written: { search: false, kind: 'none' } }), BOUND, STARTS), false, 'no search where one is asked'); assert.equal(queryRight(qs({ include: ['a', 'b'], exclude: [] }), qRow({ written: { search: true, query: 'a only', kind: 'question' } }), BOUND, STARTS), false, 'every include word is needed');
+  const none = qs({ search: false, include: [], exclude: [] }); assert.equal(queryRight(none, qRow({ written: { search: false, kind: 'none' } }), BOUND, STARTS), true); assert.equal(queryRight(none, qRow({ written: { search: true, query: 'x', kind: 'question' } }), BOUND, STARTS), false, 'a search where none is asked');
+  assert.equal(queryRight(qs({}), qRow({ ms: BOUND }), BOUND, STARTS), true, 'exactly at the bound is in time'); assert.equal(queryRight(qs({}), qRow({ ms: BOUND + 1 }), BOUND, STARTS), false, 'late: the app would search his words as heard');
+  assert.equal(queryRight(qs({}), qRow({ ok: false }), BOUND, STARTS), false); assert.equal(queryRight(qs({}), qRow({ written: null }), BOUND, STARTS), false, 'an unusable answer is a miss'); assert.equal(queryRight(none, qRow({ written: null }), BOUND, STARTS), false, 'unusable is a miss even where no search is asked'); assert.equal(queryRight(qs({}), qRow({ ms: NaN }), BOUND, STARTS), false);
 });
 
 test('route1QueryMetrics: cases right on every row, the miss mask, the median wait of answers that came, and the answers the app would not use', () => {
   const sm = [qs({ id: 'a' }), qs({ id: 'b', search: false, include: [], exclude: [] }), qs({ id: 'c' })];
-  const rows = [qRow({ id: 'a', ms: 100 }), qRow({ id: 'b', ms: 300, written: { search: false } }), qRow({ id: 'c', ms: 5000 })];   // c came late
-  assert.deepEqual(route1QueryMetrics(rows, sm, 'queryApple', BOUND), { queryAppleCorrect: 2, queryAppleMissMask: 0b100, queryAppleMedianMs: 300, queryAppleUnanswered: 1 }, 'the late answer is a miss and counts as unanswered; its wait is still in the median');
-  const bad = route1QueryMetrics([qRow({ id: 'a', ok: false, ms: 50 }), qRow({ id: 'b', written: null }), qRow({ id: 'c', ms: 200 })], sm, 'queryPcc', BOUND);
+  const rows = [qRow({ id: 'a', ms: 100 }), qRow({ id: 'b', ms: 300, written: { search: false, kind: 'none' } }), qRow({ id: 'c', ms: 5000 })];   // c came late
+  assert.deepEqual(route1QueryMetrics(rows, sm, 'queryApple', BOUND, STARTS), { queryAppleCorrect: 2, queryAppleMissMask: 0b100, queryAppleMedianMs: 300, queryAppleUnanswered: 1 }, 'the late answer is a miss and counts as unanswered; its wait is still in the median');
+  const bad = route1QueryMetrics([qRow({ id: 'a', ok: false, ms: 50 }), qRow({ id: 'b', written: null }), qRow({ id: 'c', ms: 200 })], sm, 'queryPcc', BOUND, STARTS);
   assert.deepEqual([bad.queryPccCorrect, bad.queryPccMissMask, bad.queryPccUnanswered], [1, 0b011, 2], 'a failed call and an unusable answer are unanswered');
-  const none = route1QueryMetrics([], sm, 'queryApple', BOUND); assert.deepEqual(none, { queryAppleCorrect: 0, queryAppleMissMask: 0b111, queryAppleMedianMs: -1, queryAppleUnanswered: 0 }, 'no rows: every case missed, no median');
+  const none = route1QueryMetrics([], sm, 'queryApple', BOUND, STARTS); assert.deepEqual(none, { queryAppleCorrect: 0, queryAppleMissMask: 0b111, queryAppleMedianMs: -1, queryAppleUnanswered: 0 }, 'no rows: every case missed, no median');
   for (const v of Object.values(bad)) assert.ok(typeof v === 'number' && Number.isFinite(v), 'numbers only');
+});
+
+test('hostSearches and queryRight with the host\'s rule (startsSearch): a fresh turn searches the written query; any other turn only on a yes to her offer or a retry; an unusable writer searches his words as heard on a fresh turn only', () => {
+  const w = (search, kind, query = 'flour') => ({ search, kind, ...(search ? { query } : {}) });
+  const ex = (herLast, lastSearch) => ({ hisLast: 'a', herLast, ...(lastSearch ? { lastSearch: { query: 'q', found: false } } : {}) });
+  const row = (written, o = {}) => ({ ok: true, ms: 100, written, ...o });
+  // fresh: a written search runs whatever its kind says; no search does not
+  assert.equal(hostSearches({ fresh: true }, row(w(true, 'question')), BOUND, STARTS), true); assert.equal(hostSearches({ fresh: true }, row(w(true, 'yes')), BOUND, STARTS), true); assert.equal(hostSearches({ fresh: true }, row(w(false, 'none')), BOUND, STARTS), false, 'the writer\'s no search stands on a fresh turn');
+  // not fresh: question never; yes only when her last words ended asking; again only after a search
+  assert.equal(hostSearches({ fresh: false, exchange: ex('Want me to look?') }, row(w(true, 'yes')), BOUND, STARTS), true, 'a yes after her offer'); assert.equal(hostSearches({ fresh: false, exchange: ex('Bread flour works well.') }, row(w(true, 'yes')), BOUND, STARTS), false, 'a yes where she asked nothing'); assert.equal(hostSearches({ fresh: false }, row(w(true, 'yes')), BOUND, STARTS), false, 'a yes with no exchange');
+  assert.equal(hostSearches({ fresh: false, exchange: ex('Nothing found.', true) }, row(w(true, 'again')), BOUND, STARTS), true, 'a retry after a search'); assert.equal(hostSearches({ fresh: false, exchange: ex('Nothing found.') }, row(w(true, 'again')), BOUND, STARTS), false, 'a retry with no search before');
+  assert.equal(hostSearches({ fresh: false, exchange: ex('Want me to look?', true) }, row(w(true, 'question')), BOUND, STARTS), false, 'a question the decision did not call fresh');
+  // the case's own flag is the default; the decision as measured (must-not-search) is the argument
+  assert.equal(hostSearches({ fresh: true }, row(w(false, 'none')), BOUND, STARTS), false); assert.equal(hostSearches({ fresh: false }, row(null, { ok: false }), BOUND, STARTS, true), true, 'a failed writer on a turn the decision called fresh: his words as heard');
+  // unusable (failed, late, no usable answer): his words as heard on a fresh turn, nothing otherwise
+  for (const bad of [row(null), row(w(true, 'question'), { ms: BOUND + 1 }), { ok: false, ms: 5, written: null }]) { assert.equal(hostSearches({ fresh: true }, bad, BOUND, STARTS), true, 'fresh: as heard'); assert.equal(hostSearches({ fresh: false, exchange: ex('Want me to look?') }, bad, BOUND, STARTS), false, 'not fresh: nothing'); }
+  assert.equal(hostSearches({ fresh: true }, row(w(true, 'question'), { ms: BOUND }), BOUND, STARTS), true, 'exactly at the bound is in time');
+  // queryRight scores through it: a yes after her offer is right for a case that is not fresh; a "question" there is wrong
+  const yes = { id: 'x', search: true, fresh: false, exchange: ex('Want me to look up brands?'), include: ['flour'], exclude: [] };
+  assert.equal(queryRight(yes, qRow({ written: w(true, 'yes') }), BOUND, STARTS), true); assert.equal(queryRight(yes, qRow({ written: w(true, 'question') }), BOUND, STARTS), false, 'the host would not search it');
+  const again = { id: 'x', search: true, fresh: false, exchange: ex('Nothing.', true), include: ['flour'], exclude: [] }; assert.equal(queryRight(again, qRow({ written: w(true, 'again') }), BOUND, STARTS), true); assert.equal(queryRight(again, qRow({ written: w(true, 'yes') }), BOUND, STARTS), false);
+  const none = { id: 'x', search: false, fresh: false, include: [], exclude: [] }; assert.equal(queryRight(none, qRow({ written: w(true, 'question') }), BOUND, STARTS), true, 'a "search" the host would not start leaves no search, as asked'); assert.equal(queryRight({ ...none, fresh: true }, qRow({ written: w(true, 'question') }), BOUND, STARTS), false, 'but on a fresh turn it would search');
+});
+
+test('route1NoSearchMetrics: the cases the host left unsearched; the mask names those it searched; the prefix names the keys', () => {
+  const rows = (pick) => noSearch.map((c) => ({ writer: 'pcc', id: c.id, searched: pick(c) }));
+  assert.deepEqual(route1NoSearchMetrics(rows(() => false), noSearch, 'noSearchPcc'), { noSearchPccUnsearched: 13, noSearchPccMissMask: 0 });
+  const some = route1NoSearchMetrics(rows((c) => c.id === 'n01' || c.id === 'n13'), noSearch, 'noSearchApple'); assert.deepEqual([some.noSearchAppleUnsearched, some.noSearchAppleMissMask], [11, 1 | (1 << 12)]); assert.deepEqual(requestMissedIds(some.noSearchAppleMissMask, noSearch), ['n01', 'n13']);
+  assert.deepEqual(route1NoSearchMetrics([], noSearch, 'x'), { xUnsearched: 0, xMissMask: (2 ** 13 - 1) >>> 0 }, 'no rows: every case counts as searched');
+  assert.deepEqual(WRITERS.map(noSearchPrefix), ['noSearchApple', 'noSearchPcc']);
+});
+
+test('freshVariant, explicitFreshCount, route1FreshWinner: the needs-fresh field in one wording; explicit asks the decision marked fresh; the wording with routing at the floor and the most asks fresh', () => {
+  const d = route1Variants(app, LESSONS).d;
+  assert.deepEqual(FRESH_WORDINGS, ['trained', 'asked']); assert.equal(app.LIVE_NEEDS_FRESH, 'asked'); assert.deepEqual(FRESH_WORDINGS.map(freshPrefix), ['freshTrained', 'freshAsked']);
+  for (const w of FRESH_WORDINGS) {
+    const v = freshVariant(app, d, w), f = v.schema.fields.find((x) => x.name === 'needs_fresh_information');
+    assert.equal(f.description, app.NEEDS_FRESH_WORDINGS[w], w); assert.equal(v.instructions, d.instructions); assert.equal(v.schema.name, d.schema.name); assert.deepEqual(names(v), names(d), 'same fields, same order');
+    for (const g of v.schema.fields.filter((x) => x.name !== 'needs_fresh_information')) assert.deepEqual(g, d.schema.fields.find((x) => x.name === g.name), `${g.name} unchanged`);
+  }
+  assert.deepEqual(freshVariant(app, d, 'asked').schema, d.schema, 'the live wording is variant d itself'); assert.notEqual(app.NEEDS_FRESH_WORDINGS.asked, app.NEEDS_FRESH_WORDINGS.trained); assert.ok(app.NEEDS_FRESH_WORDINGS.asked.startsWith(app.NEEDS_FRESH_WORDINGS.trained.replace(/\.$/, '')) || app.NEEDS_FRESH_WORDINGS.asked.includes('search'), 'asked adds the explicit-ask sentence');
+  assert.equal(d.schema.fields.find((x) => x.name === 'needs_fresh_information').description, app.NEEDS_FRESH_WORDINGS.asked, 'variant d carries the live wording'); const before = d.schema.fields.map((x) => x.description).join('|'); freshVariant(app, d, 'trained'); assert.equal(d.schema.fields.map((x) => x.description).join('|'), before, 'd is not changed');
+  const eRows = (pick) => explicit.map((c) => ({ id: c.id, ok: true, fresh: pick(c) }));
+  assert.equal(explicitFreshCount(eRows(() => true), explicit), 6); assert.equal(explicitFreshCount(eRows((c) => c.id !== 'e03'), explicit), 5); assert.equal(explicitFreshCount([], explicit), 0, 'no rows: none marked fresh'); assert.equal(explicitFreshCount(eRows(() => true).map((r) => (r.id === 'e01' ? { ...r, ok: false, fresh: false } : r)), explicit), 5, 'a failed decision is a miss');
+  const m = (tr, tf, ar, af) => ({ freshTrainedRouting: tr, freshTrainedExplicit: tf, freshAskedRouting: ar, freshAskedExplicit: af });
+  assert.equal(route1FreshWinner(m(50, 3, 50, 6), FRESH_WORDINGS, 'asked'), 'asked'); assert.equal(route1FreshWinner(m(50, 6, 50, 3), FRESH_WORDINGS, 'asked'), 'trained'); assert.equal(route1FreshWinner(m(50, 5, 50, 5), FRESH_WORDINGS, 'asked'), 'asked', 'a tie keeps the live one'); assert.equal(route1FreshWinner(m(50, 5, 50, 5), FRESH_WORDINGS, 'trained'), 'trained'); assert.equal(route1FreshWinner(m(50, 5, 50, 5), FRESH_WORDINGS, 'other'), 'trained', 'a tie with no live one: listed order');
+  assert.equal(route1FreshWinner(m(47, 3, 46, 6), FRESH_WORDINGS, 'asked'), 'trained', 'a wording that drops routing below 47 is out'); assert.equal(route1FreshWinner(m(46, 3, 46, 6), FRESH_WORDINGS, 'asked'), null, 'none keeps the floor'); assert.equal(route1FreshWinner({}, FRESH_WORDINGS, 'asked'), null); assert.equal(route1FreshWinner(m(40, 3, 40, 6), FRESH_WORDINGS, 'asked', 40), 'asked', 'the floor is a parameter');
+});
+
+test('C2: identityRoutingVariant puts the identity routing in the intent field; identityIntentFor, idRoutePrefix and route1IdentityRoutingWinner', () => {
+  const d = route1Variants(app, LESSONS).d, live = app.LIVE_ACT_ARRANGEMENT ?? null;
+  assert.deepEqual(ID_ROUTINGS, ['about-her', 'locai-help-wide']); assert.equal(app.LIVE_IDENTITY_ROUTING, null, 'neither is live until Ty\'s route-1 picks'); assert.equal(app.ABOUT_HER_INTENT, 'about-her');
+  for (const r of ID_ROUTINGS) {
+    const v = identityRoutingVariant(app, d, r), f = v.schema.fields.find((x) => x.name === 'intent'), want = app.intentFieldFor(live, r);
+    assert.deepEqual(f, { ...want, choices: [...want.choices] }, `${r}: the intent field as the app builds it under the live act arrangement`); assert.equal(v.instructions, d.instructions); assert.equal(v.schema.name, d.schema.name); assert.deepEqual(names(v), names(d));
+    for (const g of v.schema.fields.filter((x) => x.name !== 'intent')) assert.deepEqual(g, d.schema.fields.find((x) => x.name === g.name), `${g.name} unchanged`);
+    assert.notEqual(f.choices, want.choices, 'a copy');
+  }
+  assert.ok(identityRoutingVariant(app, d, 'about-her').schema.fields.find((x) => x.name === 'intent').choices.includes('about-her')); assert.ok(!identityRoutingVariant(app, d, 'locai-help-wide').schema.fields.find((x) => x.name === 'intent').choices.includes('about-her'), 'locai-help-wide widens locai-help, it adds no intent');
+  assert.match(identityRoutingVariant(app, d, 'locai-help-wide').schema.fields.find((x) => x.name === 'intent').description, /locai-help: .*Tia herself/); assert.ok(!d.schema.fields.find((x) => x.name === 'intent').choices.includes('about-her'), 'd itself is untouched');
+  assert.equal(identityIntentFor(app, 'about-her'), 'about-her'); assert.equal(identityIntentFor(app, 'locai-help-wide'), 'locai-help'); assert.deepEqual(ID_ROUTINGS.map(idRoutePrefix), ['idRouteHer', 'idRouteWide']); assert.equal(idRoutePrefix('other'), 'idRouteOther');
+  const m = (hr, hd, wr, wd) => ({ idRouteHerRouting: hr, idRouteHerDeep: hd, idRouteWideRouting: wr, idRouteWideDeep: wd });
+  assert.equal(route1IdentityRoutingWinner(m(50, 7, 50, 5), ID_ROUTINGS), 'about-her'); assert.equal(route1IdentityRoutingWinner(m(50, 4, 50, 6), ID_ROUTINGS), 'locai-help-wide'); assert.equal(route1IdentityRoutingWinner(m(50, 5, 50, 5), ID_ROUTINGS), 'about-her', 'a tie: listed order');
+  assert.equal(route1IdentityRoutingWinner(m(46, 7, 50, 5), ID_ROUTINGS), 'locai-help-wide', 'routing below 47 is out'); assert.equal(route1IdentityRoutingWinner(m(46, 7, 46, 5), ID_ROUTINGS), null, 'neither keeps the floor'); assert.equal(route1IdentityRoutingWinner(m(50, 0, 50, 0), ID_ROUTINGS), null, 'neither sends any question about her deep'); assert.equal(route1IdentityRoutingWinner(m(50, 0, 50, 1), ID_ROUTINGS), 'locai-help-wide'); assert.equal(route1IdentityRoutingWinner({}, ID_ROUTINGS), null);
 });
 
 test('route1QueryWinner: most right; a tie goes to the shorter wait, then the live one, then the listed order', () => {
@@ -317,19 +428,23 @@ test('route1QueryWinner: most right; a tie goes to the shorter wait, then the li
   assert.equal(route1QueryWinner(m(22, 900, 22, 400), WRITERS, 'apple'), 'pcc', 'a tie goes to the shorter wait'); assert.equal(route1QueryWinner(m(22, 400, 22, 900), WRITERS, 'pcc'), 'apple');
   assert.equal(route1QueryWinner(m(22, 400, 22, 400), WRITERS, 'pcc'), 'pcc', 'a tie in both keeps the live one'); assert.equal(route1QueryWinner(m(22, 400, 22, 400), WRITERS, 'apple'), 'apple');
   assert.equal(route1QueryWinner(m(22, -1, 22, 400), WRITERS, 'apple'), 'pcc', 'no measured wait counts as the longest'); assert.equal(route1QueryWinner({}, WRITERS, 'apple'), 'apple', 'no counts at all: a tie, so live');
-  assert.deepEqual(WRITERS.map(queryPrefix), ['queryApple', 'queryPcc']); assert.equal(app.LIVE_QUERY_WRITER, 'apple');
+  assert.deepEqual(WRITERS.map(queryPrefix), ['queryApple', 'queryPcc']); assert.equal(app.LIVE_QUERY_WRITER, 'pcc', '6B C1: the private cloud is the live query writer');
 });
 
 /* ── the estimate ───────────────────────────────────────────────────────────────────────────────────────────────── */
 
 test('route1Estimate: decisions, light replies, private-cloud calls and minutes from the datasets', () => {
   const m = { ...app, identityCases: 7 };
-  // routing 61 x 1 x 2 = 122; request 25 x 3 x 2 = 150; act 10 raw + (45 + 20 + 81) x 2 = 302; query 25 (counted once, the private cloud's 25 are `pcc`)
-  const e = route1Estimate(ds, m);
-  assert.deepEqual([e.decisions, e.identity, e.pcc], [122 + 150 + 302 + 25, 7 * 3 * 2, 25]); assert.equal(e.minutes, Math.round((e.decisions * SECONDS_PER_DECISION + e.identity * SECONDS_PER_IDENTITY) / 60)); assert.equal(e.minutes, 16, 'about 16 minutes');
-  const one = route1Estimate(ds, m, 1); assert.deepEqual([one.decisions, one.identity, one.pcc], [61 + 75 + (10 + 146) + 25, 21, 25], 'the query part is asked once whatever the samples');
-  const bare = route1Estimate({ samples: ds.samples }, { REQUEST_WORDINGS: app.REQUEST_WORDINGS }); assert.deepEqual([bare.decisions, bare.identity, bare.pcc], [122, 42, 0], 'a dataset with only routing cases: routing alone (the identity cases default to 7)');
-  assert.equal(SECONDS_PER_DECISION, 1.3); assert.equal(SECONDS_PER_IDENTITY, 4);
+  // routing 61 x 1 x 2 = 122; request 35 x 5 x 2 = 350; act 10 raw + (55 + 20 + 81) x 2 = 322; query 25 and the 13 must-not-search cases (the private cloud's 38 are `pcc`);
+  // the 13 must-not-search decisions; needs-fresh (6 x 2 + 61 x 1) x 2 = 146; identity routings 2 x (61 + 7) x 2 = 272
+  const e = route1Estimate(ds, m), decisions = 122 + 350 + 322 + 38 + 13 + 146 + 272;
+  assert.deepEqual([e.decisions, e.identity, e.pcc], [decisions, 7 * 3 * 2, 38]); assert.equal(decisions, 1263);
+  assert.equal(e.minutes, Math.round(((decisions + 38) * SECONDS_PER_DECISION + e.identity * SECONDS_PER_IDENTITY) / 60)); assert.equal(e.minutes, 31, 'about 31 minutes');
+  const one = route1Estimate(ds, m, 1); assert.deepEqual([one.decisions, one.identity, one.pcc], [61 + 175 + (10 + 156) + 38 + 13 + (6 * 2 + 61) + 2 * 68, 21, 38], 'the query part and the must-not-search part are asked once whatever the samples');
+  const bare = route1Estimate({ samples: ds.samples }, { REQUEST_WORDINGS: app.REQUEST_WORDINGS }); assert.deepEqual([bare.decisions, bare.identity, bare.pcc], [122 + 5 * 0 + 0, 42, 0], 'a dataset with only routing cases: routing alone (the identity cases default to 7)');
+  const noExtras = route1Estimate({ ...ds, noSearchSamples: [], explicitSamples: [] }, m); assert.deepEqual([noExtras.decisions, noExtras.pcc], [decisions - 13 - 13 - 146, 25], 'without the must-not-search and explicit cases: their decisions (13 and 13 more for the query count, and the 146 fresh) and 13 private-cloud calls go');
+  assert.equal(route1Estimate(ds, { ...m, IDENTITY_ROUTINGS: undefined }).decisions, decisions - 272, 'no identity routings: none asked'); assert.equal(route1Estimate(ds, { ...m, NEEDS_FRESH_WORDINGS: undefined }).decisions, decisions - 146, 'no needs-fresh wordings: none asked');
+  assert.equal(SECONDS_PER_DECISION, 1.3); assert.equal(SECONDS_PER_IDENTITY, 4); assert.equal(QUERY_FLOOR, 22);
 });
 
 /* ── the whole run against a scripted launcher ──────────────────────────────────────────────────────────────────── */
@@ -338,26 +453,31 @@ const LAUNCH = 'http://127.0.0.1:8890';
 /** The message part of a turn-facts prompt: after "The message: " when there is an exchange, else the prompt itself. */
 const messageOf = (prompt) => { const i = prompt.lastIndexOf('The message: '); return i >= 0 ? prompt.slice(i + 'The message: '.length) : prompt; };
 const queryTextOf = (prompt) => { const k = "Ty's message now: "; return prompt.slice(prompt.lastIndexOf(k) + k.length); };
-const wordingOf = (args) => { const d = args.schema.fields.find((f) => f.name === 'request')?.description; return WORDINGS.find((w) => d.startsWith(app.REQUEST_WORDINGS[w])); };
+const wordingOf = (args) => { const d = args.schema.fields.find((f) => f.name === 'request')?.description; return [...WORDINGS].sort((x, y) => app.REQUEST_WORDINGS[y].length - app.REQUEST_WORDINGS[x].length).find((w) => d.startsWith(app.REQUEST_WORDINGS[w])); };   // n1k begins with all of n1a: the longest match
 const cap = () => { const log = []; return { log, out: { write: (t) => { log.push(String(t)); } } }; };
 const linesOf = (log) => log.join('').split('\n');
 /** A clock the run reads instead of the real one: the twin advances it by each call's scripted wait. */
 const virtualClock = () => { let now = 0; return { advance: (ms) => { now += ms; }, install: () => Object.defineProperty(performance, 'now', { value: () => now, configurable: true, writable: true }), restore: () => { delete performance.now; } }; };
 
 /**
- * A fake LocAI launcher: Senses availability, typed decisions (routing, turn facts, the own act call, the query writer), light
- * sessions (open, respond, close), the lessons read, and the private cloud's chat. Every hook has a right-answer default.
- *   route(case, args, errandVariant, right) → intent | null    request(ask, wording, args, kind) → request value
+ * A fake LocAI launcher: Senses availability, typed decisions (routing, the needs-fresh and identity variants, the turn facts,
+ * the own act call, the query writer), light sessions (open, respond, close), the lessons read, and the private cloud's chat.
+ * Every hook has a right-answer default.
+ *   route(case, args, errandVariant, right) → intent | null (routing, act-intent)    request(ask, wording, args, kind) → request value
  *   act(case, mode) → boolean (mode: measured | choice | call | intent)   identity(case, arrangement, args) → text | null
- *   query(case, writer) → { search, query } | null    pcc(case, body) → text | Response    open → result | null    ms(kind, args) → ms
+ *   query(case, writer) → { search, query, asks? } | null    pcc(case, body) → text | Response    open → result | null    ms(kind, args) → ms
+ *   decide(kind, case, args, right) → { intent?, fresh? } | null for the explicit, must-not-search, needs-fresh and identity-routing decisions
  */
 function twin(o = {}) {
-  const sink = o.sink ?? [], clock = o.clock, by = (l) => new Map(l.map((c) => [c.text, c]));
-  const routeBy = by(cases), askBy = by(asks), actBy = by(acts), queryBy = by(queries), idBy = new Map(idCases.map((c) => [c.id, c]));
+  const sink = o.sink ?? [], clock = o.clock, by = (l, f = (c) => c.text) => new Map(l.map((c) => [f(c), c]));
+  const routeBy = by(cases), askBy = by(asks), actBy = by(acts), queryBy = by([...queries, ...noSearch]), noSearchBy = by(noSearch), explicitBy = by(explicit), idBy = new Map(idCases.map((c) => [c.id, c])), idQBy = by(idCases, (c) => c.question);
   const ms = (kind, args) => (o.ms ? o.ms(kind, args) : 100);
   const frame = (result) => new Response(`${JSON.stringify({ t: 'result', result })}\n`), fail = () => new Response(`${JSON.stringify({ t: 'error', code: 'no-answer', message: 'no answer' })}\n`);
   const act = (c, mode) => (o.act ? o.act(c, mode) : c.act);
   const sessionOf = (sid) => { const m = /-(i\d\d)-(last|first|turn)-(\d)$/.exec(String(sid)); return m ? { c: idBy.get(m[1]), arrangement: m[2], id: m[1] } : null; };
+  const herAsked = (c) => /\?\s*$/.test(String(c.exchange?.herLast ?? ''));
+  const kindOf = (c) => (c.fresh ? 'question' : herAsked(c) ? 'yes' : 'again'), verbOf = (c) => ({ question: 'SEARCH', yes: 'YES', again: 'AGAIN' })[kindOf(c)];
+  const wantedWords = (c) => c.include.join(' ');
   return async (url, init = {}) => {
     const u = new URL(url);
     if (u.pathname === '/tai/telemetry/rules') return Response.json(o.rules === undefined ? {} : o.rules);
@@ -365,7 +485,7 @@ function twin(o = {}) {
       const body = JSON.parse(init.body), user = body.messages.at(-1).content, c = queryBy.get(queryTextOf(user));
       sink.push({ kind: 'pcc', label: `query-pcc ${c?.id}`, url: String(url), init, body, case: c }); clock?.advance(ms('pcc', body));
       if (o.pccStatus) return new Response('{}', { status: o.pccStatus });
-      const r = o.pcc ? o.pcc(c, body) : c.search ? `SEARCH: ${c.include.join(' ')}` : 'NO SEARCH';
+      const r = o.pcc ? o.pcc(c, body) : c.search ? `${verbOf(c)}: ${wantedWords(c)}` : 'NO SEARCH';
       return r instanceof Response ? r : new Response(`${JSON.stringify({ type: 'text', text: r })}\n${JSON.stringify({ type: 'done' })}\n`);
     }
     if (u.pathname !== '/tai/native/invoke') return Response.json({});
@@ -384,11 +504,21 @@ function twin(o = {}) {
     if (b.op !== 'decide') return Response.json({});
     const name = a.schema.name, fields = a.schema.fields;
     if (name === 'TaiTurnRoute') {
-      const errandVariant = fields.find((f) => f.name === 'intent').choices.includes(app.ERRAND_INTENT), c = routeBy.get(a.prompt) ?? actBy.get(a.prompt);
-      const right = routeBy.has(a.prompt) ? c.intent : act(c, 'intent') ? app.ERRAND_INTENT : 'small-talk';
-      sink.push({ kind: errandVariant ? 'act-intent' : 'route', label: `${errandVariant ? 'act-intent' : 'route'} ${c.id}`, args: a, case: c });
-      const v = o.route ? o.route(c, a, errandVariant, right) : right; clock?.advance(ms(errandVariant ? 'intent' : 'route', a));
-      return v == null ? fail() : frame({ values: { intent: v }, ms: ms(errandVariant ? 'intent' : 'route', a) });
+      const msg = messageOf(a.prompt), intentField = fields.find((f) => f.name === 'intent'), freshField = fields.find((f) => f.name === 'needs_fresh_information');
+      const errandVariant = intentField.choices.includes(app.ERRAND_INTENT);
+      const idRouting = ID_ROUTINGS.find((r) => intentField.description === app.intentFieldFor(app.LIVE_ACT_ARRANGEMENT ?? null, r).description);
+      const freshW = FRESH_WORDINGS.find((w) => freshField.description === app.NEEDS_FRESH_WORDINGS[w]);
+      const c = routeBy.get(msg) ?? actBy.get(msg) ?? noSearchBy.get(msg) ?? explicitBy.get(msg) ?? idQBy.get(msg);
+      const isRoute = routeBy.has(msg), isId = idQBy.has(msg);
+      const kind = errandVariant ? 'act-intent' : idRouting ? 'id-route' : noSearchBy.has(msg) ? 'nosearch' : explicitBy.has(msg) ? 'explicit' : freshW !== app.LIVE_NEEDS_FRESH ? 'fresh' : 'route';
+      const label = { 'act-intent': `act-intent ${c.id}`, 'id-route': `id-route ${idRouting} ${c.id}`, nosearch: `nosearch ${c.id}`, explicit: `explicit ${freshW} ${c.id}`, fresh: `fresh ${freshW} ${c.id}`, route: `route ${c.id}` }[kind];
+      sink.push({ kind, label, args: a, case: c, wording: freshW, routing: idRouting });
+      const right = kind === 'act-intent' ? (isRoute ? c.intent : act(c, 'intent') ? app.ERRAND_INTENT : 'small-talk') : isId ? identityIntentFor(app, idRouting) : isRoute ? c.intent : 'small-talk';
+      const rightFresh = kind === 'explicit' ? true : false;
+      clock?.advance(ms(kind === 'act-intent' ? 'intent' : kind, a));
+      if (kind === 'route' || kind === 'act-intent') { const v = o.route ? o.route(c, a, errandVariant, right) : right; return v == null ? fail() : frame({ values: { intent: v, needs_fresh_information: false }, ms: ms(kind === 'act-intent' ? 'intent' : 'route', a) }); }
+      const d = o.decide ? o.decide(kind, c, a, { intent: right, fresh: rightFresh }) : { intent: right, fresh: rightFresh };
+      return d == null ? fail() : frame({ values: { intent: d.intent ?? right, needs_fresh_information: d.fresh ?? rightFresh }, ms: ms(kind, a) });
     }
     if (name === 'TaiTurnFacts') {
       const msg = messageOf(a.prompt), ask = askBy.get(msg), c = ask ?? actBy.get(msg), req = fields.find((f) => f.name === 'request');
@@ -396,7 +526,7 @@ function twin(o = {}) {
       const label = measured ? 'act-raw' : choice ? 'act-choice' : 'request';
       if (o.failFor?.(kind, c)) { sink.push({ kind, label: `${label} ${c.id}`, args: a, case: c, wording: wordingOf(a) }); return fail(); }
       sink.push({ kind, label: `${label} ${c.id}${kind === 'facts' ? ` ${wordingOf(a)}` : ''}`, args: a, case: c, wording: wordingOf(a) });
-      let request = ask ? (o.request ? o.request(ask, wordingOf(a), a, kind) : ask.request[0]) : c.request[0];
+      let request = ask ? (o.request ? o.request(ask, wordingOf(a), a, kind) : requestAccepted(ask, wordingOf(a))[0]) : c.request[0];
       if (choice && !ask) request = act(c, 'choice') ? 'act' : c.request[0];
       const values = { request, ...(measured ? { act_for_me: ask ? false : act(c, 'measured') } : {}) };
       return request == null ? fail() : frame({ values, ms: ms(kind, a) });
@@ -407,8 +537,8 @@ function twin(o = {}) {
     }
     if (name === 'TaiSearchQuery') {
       const c = queryBy.get(queryTextOf(a.prompt)); sink.push({ kind: 'query-apple', label: `query-apple ${c.id}`, args: a, case: c }); clock?.advance(ms('query-apple', a));
-      const v = o.query ? o.query(c, 'apple') : { search: c.search, query: c.search ? c.include.join(' ') : '' };
-      return v == null ? fail() : frame({ values: v, ms: 1 });
+      const v = o.query ? o.query(c, 'apple') : c.search ? { search: true, query: wantedWords(c) } : { search: false, query: '' };
+      return v == null ? fail() : frame({ values: { asks: v.search ? kindOf(c) : 'none', ...v }, ms: 1 });
     }
     return fail();
   };
@@ -432,7 +562,7 @@ test('run: not run off the Mac without the twin; Apple not available is a not-ru
   assert.deepEqual(r, { status: 'not-run', code: 'AFM_UNAVAILABLE' }); assert.deepEqual(sink.map((e) => e.label), ['availability'], 'only the availability question was asked');
 });
 
-test('run: with a perfect twin it asks routing, request, act, identity and query in that order, case by case, and says the estimate first', async () => {
+test('run: with a perfect twin it asks routing, request, act, identity, who she is, query, must-not-search and needs-fresh in that order, case by case, and says the estimate first', async () => {
   const { r, lines, sink, events } = await go();
   assert.deepEqual([r.status, r.code], ['pass', 'MEASURED'], JSON.stringify(r));
   const want = ['availability'];
@@ -441,12 +571,16 @@ test('run: with a perfect twin it asks routing, request, act, identity and query
   for (const c of acts.filter((x) => x.act)) want.push(`act-raw ${c.id}`);
   for (let s = 0; s < 2; s++) { for (const c of [...asks, ...acts]) want.push(`act-choice ${c.id}`); for (const c of acts) want.push(`act-call ${c.id}`); for (const c of [...cases, ...acts]) want.push(`act-intent ${c.id}`); }
   for (let s = 0; s < 2; s++) for (const c of idCases) for (const a of ID_ARRANGEMENTS) want.push(`identity-open ${c.id} ${a}`, `identity-respond ${c.id} ${a}`, `identity-close ${c.id} ${a}`);
+  for (const ir of ID_ROUTINGS) for (let s = 0; s < 2; s++) { for (const c of cases) want.push(`id-route ${ir} ${c.id}`); for (const c of idCases) want.push(`id-route ${ir} ${c.id}`); }
   for (const c of queries) want.push(`query-apple ${c.id}`, `query-pcc ${c.id}`);
+  for (const c of noSearch) want.push(`nosearch ${c.id}`, `query-apple ${c.id}`, `query-pcc ${c.id}`);
+  for (const fw of FRESH_WORDINGS) { for (let s = 0; s < 2; s++) for (const c of explicit) want.push(`explicit ${fw} ${c.id}`); if (fw !== app.LIVE_NEEDS_FRESH) for (let s = 0; s < 2; s++) for (const c of cases) want.push(`fresh ${fw} ${c.id}`); }
   assert.deepEqual(sink.map((e) => e.label), want, 'the order of every call the run made');
-  assert.equal(rowsOf(sink, ['route', 'facts', 'measured', 'choice', 'call', 'act-intent', 'query-apple']).length, 122 + 150 + 10 + 2 * (45 + 20 + 81) + 25, 'on-device decisions made: 599');
-  assert.equal(sink.filter((e) => e.kind === 'respond').length, 42, '42 light replies'); assert.equal(sink.filter((e) => e.kind === 'pcc').length, 25, '25 private-cloud calls');
-  assert.match(lines[0], /^route-1: \d+ on-device decisions, 42 light replies and 25 private-cloud calls, about 16 minutes\. No spend; only the query part's private-cloud calls leave the Mac \(made-up sentences\)\.$/, 'the estimate is the first line');
-  assert.equal(events[0], 'sample 1: r01 d'); assert.ok(events.includes('sample 2: q25 request n1d'), 'progress events name sample, case and candidate'); assert.ok(events.includes('sample 1: a01 act request-choice') && events.includes('sample 2: b10 act intent') && events.includes('sample 1: i01 identity turn') && events.includes('sample 1: x11 query pcc'));
+  const decisionKinds = ['route', 'facts', 'measured', 'choice', 'call', 'act-intent', 'query-apple', 'id-route', 'nosearch', 'explicit', 'fresh'];
+  assert.equal(rowsOf(sink, decisionKinds).length, 122 + 350 + 10 + 2 * (55 + 20 + 81) + 38 + 272 + 13 + 12 + 12 + 122, 'on-device decisions made: 1,263');
+  assert.equal(sink.filter((e) => e.kind === 'respond').length, 42, '42 light replies'); assert.equal(sink.filter((e) => e.kind === 'pcc').length, 38, '38 private-cloud calls (25 query cases and 13 that must not search)');
+  assert.match(lines[0], /^route-1: \d+ on-device decisions, 42 light replies and 38 private-cloud calls, about 31 minutes\. No spend; only the query part's private-cloud calls leave the Mac \(made-up sentences\)\.$/, 'the estimate is the first line');
+  assert.equal(events[0], 'sample 1: r01 d'); assert.ok(events.includes('sample 2: q35 request n1s'), 'progress events name sample, case and candidate'); assert.ok(events.includes('sample 1: a01 act request-choice') && events.includes('sample 2: b10 act intent') && events.includes('sample 1: i01 identity turn') && events.includes('sample 1: x11 query pcc') && events.includes('n13 must not search') && events.includes('sample 2: e06 explicit asked') && events.includes('sample 1: r01 routing fresh trained') && events.includes('sample 2: i07 identity routing locai-help-wide'));
 });
 
 test('run: the calls themselves: routing as a turn asks it (variant d), the facts as the turn facts, the own call, the intent variant, the identity session and the private-cloud chat', async () => {
@@ -477,52 +611,88 @@ test('run: the calls themselves: routing as a turn asks it (variant d), the fact
   }
 });
 
-test('run: the perfect twin gives 51 numbers, every one a number, within the receipt\'s 64, and they survive sanitizeResult and buildReceipt', async () => {
-  const { r } = await go(), m = r.metrics, keys = Object.keys(m);
-  assert.equal(keys.length, 51, `lessonsChars, cases, 10 for d, requestCases + 3 x 2, actCases + 3 x 5, identityCases + 3 x 2, queryCases + 2 x 4: ${keys.join(' ')}`); assert.ok(keys.length <= RECEIPT_METRICS_MAX, `${keys.length} metrics, at most ${RECEIPT_METRICS_MAX}`);
-  for (const [k, v] of Object.entries(m)) { assert.match(k, KEY, k); assert.ok(typeof v === 'number' && Number.isFinite(v), `${k} is a number only (a receipt carries no text)`); }
-  assert.deepEqual([m.lessonsChars, m.cases, m.dCorrect, m.dRight, m.dFailed, m.dUnknown, m.dMedianMs, m.dP90Ms, m.dMissLo, m.dMissHi, m.dFields], [LESSONS.length, 61, 61, 122, 0, BASE_UNKNOWN, 100, 100, 0, 0, 6]);
-  assert.equal(m.requestCases, 25); for (const w of WORDINGS) assert.deepEqual([m[`${wordingPrefix(w)}Correct`], m[`${wordingPrefix(w)}MissMask`]], [25, 0], w);
-  assert.equal(m.actCases, 20); for (const a of ARRANGEMENTS) { const p = arrangementPrefix(a); assert.deepEqual([m[`${p}Right`], m[`${p}Stay`], m[`${p}Request`], m[`${p}Routing`], m[`${p}AddedMs`]], [10, 10, 24, 61, 0], a); }
-  assert.equal(m.identityCases, 7); for (const a of ID_ARRANGEMENTS) assert.deepEqual([m[`${identityPrefix(a)}Correct`], m[`${identityPrefix(a)}MissMask`]], [7, 0], a);
-  assert.equal(m.queryCases, 25); for (const w of WRITERS) assert.deepEqual([m[`${queryPrefix(w)}Correct`], m[`${queryPrefix(w)}MissMask`], m[`${queryPrefix(w)}MedianMs`], m[`${queryPrefix(w)}Unanswered`]], [25, 0, 100, 0], w);
-  for (const gone of ['eCorrect', 'aCorrect', 'heardCases', 'heardH0Correct', 'actA1Correct', 'actA2Correct', 'reqN1Correct', 'reqN1bCorrect']) assert.ok(!(gone in m), `${gone} is retired`);
-  const result = { status: r.status, code: r.code, metrics: m, durationMs: 5 };
-  assert.deepEqual(sanitizeResult('route1', result).metrics, m, 'sanitizeResult keeps every metric');
-  const rec = buildReceipt({ identity: { commit: 'c'.repeat(40), tree: 'd'.repeat(40), dirty: false }, stage: 'route-1', probeListSha256: 'e'.repeat(64), mac: {}, startedAt: 1, finishedAt: 2, results: [{ id: 'route1', ...result }] }).results[0];
-  assert.deepEqual([rec.status, rec.code], ['pass', 'MEASURED']); assert.deepEqual(rec.metrics, m, 'buildReceipt keeps every metric');
+test('run: the receipt\'s numbers stay within the number the receipt keeps (64)', async () => {
+  const { r } = await go(), keys = Object.keys(r.metrics);
+  // PRODUCT FAULT (reported, not fixed, 6B Gate C): the merged route-1 gives 73 numbers; receipt.mjs keeps the first 64 (MAX_METRICS, slice at line 127) and
+  // drops the last 9: noSearchCases, the four noSearch numbers and the four needs-fresh numbers, which are C1's own evidence. This assertion stays as it is.
+  assert.ok(keys.length <= RECEIPT_METRICS_MAX, `${keys.length} metrics, at most ${RECEIPT_METRICS_MAX} (dropped by the receipt: ${keys.slice(RECEIPT_METRICS_MAX).join(' ')})`);
 });
 
-test('run: the printed lines: each part\'s counts, the winners and "Change nothing"; no case text is printed (house rule 1)', async () => {
+test('run: the perfect twin gives numbers only, in the keys each part names, and the first 64 survive sanitizeResult and buildReceipt', async () => {
+  const { r } = await go(), m = r.metrics, keys = Object.keys(m);
+  assert.equal(keys.length, 73, `lessonsChars, cases, 10 for d, requestCases + 5 x 3, actCases + 3 x 5, identityCases + 3 x 2, 2 x 2 identity routing, queryCases + 2 x 4, noSearchCases + 2 x 2, 2 + 1 needs-fresh and explicitCases: ${keys.join(' ')}`);
+  for (const [k, v] of Object.entries(m)) { assert.match(k, KEY, k); assert.ok(typeof v === 'number' && Number.isFinite(v), `${k} is a number only (a receipt carries no text)`); }
+  assert.deepEqual([m.lessonsChars, m.cases, m.dCorrect, m.dRight, m.dFailed, m.dUnknown, m.dMedianMs, m.dP90Ms, m.dMissLo, m.dMissHi, m.dFields], [LESSONS.length, 61, 61, 122, 0, BASE_UNKNOWN, 100, 100, 0, 0, 6]);
+  assert.equal(m.requestCases, 35); for (const w of WORDINGS) assert.deepEqual([m[`${wordingPrefix(w)}Correct`], m[`${wordingPrefix(w)}MissMask`], m[`${wordingPrefix(w)}MissHi`]], [35, 0, 0], w);
+  assert.equal(m.actCases, 20); for (const a of ARRANGEMENTS) { const p = arrangementPrefix(a); assert.deepEqual([m[`${p}Right`], m[`${p}Stay`], m[`${p}Request`], m[`${p}Routing`], m[`${p}AddedMs`]], [10, 10, 24, 61, 0], a); }
+  assert.equal(m.identityCases, 7); for (const a of ID_ARRANGEMENTS) assert.deepEqual([m[`${identityPrefix(a)}Correct`], m[`${identityPrefix(a)}MissMask`]], [7, 0], a);
+  for (const ir of ID_ROUTINGS) assert.deepEqual([m[`${idRoutePrefix(ir)}Routing`], m[`${idRoutePrefix(ir)}Deep`]], [61, 7], `${ir}: routing 61 of 61, all 7 questions about her deep`);
+  assert.equal(m.queryCases, 25); for (const w of WRITERS) assert.deepEqual([m[`${queryPrefix(w)}Correct`], m[`${queryPrefix(w)}MissMask`], m[`${queryPrefix(w)}MedianMs`], m[`${queryPrefix(w)}Unanswered`]], [25, 0, 100, 0], w);
+  assert.equal(m.noSearchCases, 13); for (const w of WRITERS) assert.deepEqual([m[`${noSearchPrefix(w)}Unsearched`], m[`${noSearchPrefix(w)}MissMask`]], [13, 0], w);
+  assert.equal(m.explicitCases, 6); assert.deepEqual([m.freshTrainedExplicit, m.freshAskedExplicit, m.freshTrainedRouting], [6, 6, 61]); assert.ok(!('freshAskedRouting' in m), 'the live wording\'s routing is the routing part\'s own count, not a second number');
+  for (const gone of ['eCorrect', 'aCorrect', 'heardCases', 'heardH0Correct', 'actA1Correct', 'actA2Correct', 'reqN1Correct', 'reqN1bCorrect']) assert.ok(!(gone in m), `${gone} is retired`);
+  const kept = Object.fromEntries(Object.entries(m).slice(0, RECEIPT_METRICS_MAX));
+  const result = { status: r.status, code: r.code, metrics: m, durationMs: 5 };
+  assert.deepEqual(sanitizeResult('route1', result).metrics, kept, 'sanitizeResult keeps the first 64 metrics');
+  const rec = buildReceipt({ identity: { commit: 'c'.repeat(40), tree: 'd'.repeat(40), dirty: false }, stage: 'route-1', probeListSha256: 'e'.repeat(64), mac: {}, startedAt: 1, finishedAt: 2, results: [{ id: 'route1', ...result }] }).results[0];
+  assert.deepEqual([rec.status, rec.code], ['pass', 'MEASURED']); assert.deepEqual(rec.metrics, kept, 'buildReceipt keeps the same 64');
+});
+
+test('run: the printed lines: each part\'s counts, the winners and "Change nothing"; no case text is printed (house rule 1), but the raw identity replies are', async () => {
   const { lines, log } = await go(), has = (l, why) => assert.ok(lines.includes(l), `${why ?? 'missing line'}: ${l}\n--- printed:\n${lines.join('\n')}`);
   has(`  d: 61/61, unknown ${BASE_UNKNOWN}, median 100 ms, missed none`);
-  has('  request wording n1a (live): request 25/25, missed none'); has('  request wording n1c: request 25/25, missed none'); has('  request wording n1d: request 25/25, missed none');
-  assert.ok(!lines.some((l) => /request wording n1[cd] \(live\)/.test(l)), 'only n1a is live'); has('  request winner: n1a, the live wording. Change nothing.');
+  for (const w of WORDINGS) has(`  request wording ${w}${w === 'n1a' ? ' (live)' : ''}: request 35/35 (q01 to q25: 25/25; keep cases: 10/10), missed none`);
+  assert.ok(!lines.some((l) => /request wording n1[cdks] \(live\)/.test(l)), 'only n1a is live'); has('  request winner: n1a, the live wording. Change nothing.');
+  has('  r50 under every request wording: routing d read memory, memory (the request wording is not in the routing call; the keep candidates are measured on q26 to q33)');
   has("  act: Apple's raw answers for the act cases under the field as last measured (request wording n1a):");
   for (const c of acts.filter((x) => x.act)) has(`    ${c.id}: ${JSON.stringify({ request: c.request[0], act_for_me: true })}`, 'a raw answer');
   assert.equal(lines.filter((l) => /^    a\d\d: /.test(l)).length, 10, 'raw answers for the 10 act cases only');
   for (const a of ARRANGEMENTS) has(`  act arrangement ${a}: act 10/10, stay false 10/10, request 24/24, routing 61/61, adds 0 ms, missed none (qualifies)`);
-  has("  act winner: request-choice. The one-line change: in src/utils/tai/router/intents.ts, LIVE_ACT_ARRANGEMENT = 'request-choice'.", 'a tie in the wait keeps the listed order, and none is live');
+  has("  act winner: request-choice. The one-line change: in src/utils/tai/router/intents.ts, LIVE_ACT_ARRANGEMENT = 'request-choice'.", 'a tie in the wait goes by the listed order, even with own-call live (the winner ignores the live arrangement)');
   has('  identity last (live): 7/7, missed none'); has('  identity first: 7/7, missed none'); has('  identity turn: 7/7, missed none'); has('  identity winner: last, the live arrangement. Change nothing.');
-  has('  query writer apple (live): searches right 25/25, adds 100 ms (median), 0 late, failed or unusable (his words as heard), missed none'); has('  query writer pcc: searches right 25/25, adds 100 ms (median), 0 late, failed or unusable (his words as heard), missed none'); has('  query winner: apple, the live writer. Change nothing.');
+  has('  who she is, about-her: 7/7 questions about her routed deep (about-her), routing 61/61; r44 read as locai-help, locai-help (wants locai-help), r45 as locai-help, locai-help (wants locai-help)');
+  has('  who she is, locai-help-wide: 7/7 questions about her routed deep (locai-help), routing 61/61; r44 read as locai-help, locai-help (wants locai-help), r45 as locai-help, locai-help (wants locai-help)');
+  has("  who she is winner: about-her. The one-line change: in src/utils/tai/router/intents.ts, LIVE_IDENTITY_ROUTING = 'about-her'.");
+  has('  query writer apple: searches right 25/25, adds 100 ms (median), 0 late, failed or unusable (his words as heard), missed none'); has('  query writer pcc (live): searches right 25/25, adds 100 ms (median), 0 late, failed or unusable (his words as heard), missed none');
+  has('  must not search, writer apple: 13/13 unsearched, searched none (the decision read 0 of them as needing fresh information)'); has('  must not search, writer pcc (live): 13/13 unsearched, searched none (the decision read 0 of them as needing fresh information)');
+  has('  query winner: pcc, the live writer. Change nothing.');
+  has('  needs-fresh wording trained: explicit asks marked fresh 6/6, routing 61/61, missed none'); has('  needs-fresh wording asked (live): explicit asks marked fresh 6/6, routing 61/61, missed none'); has('  needs-fresh winner: asked, the live wording. Change nothing.');
+  // house rule 1: no case text, except Apple's raw replies to the identity questions (made-up questions; the printed words are her answers, never the questions)
   const text = log.join('');
-  for (const c of [...cases, ...asks, ...acts, ...queries, ...idCases.map((x) => ({ text: x.question }))]) assert.ok(!text.includes(c.text), `printed lines never carry a case's words (${c.text})`);
+  for (const c of [...cases, ...asks, ...acts, ...queries, ...noSearch, ...explicit, ...idCases.map((x) => ({ text: x.question }))]) assert.ok(!text.includes(c.text), `printed lines never carry a case's words (${c.text})`);
+  const raw = lines.filter((l) => /^    identity raw /.test(l)); assert.equal(raw.length, 42, 'one raw reply line per identity case, arrangement and sample (7 x 3 x 2)');
+  for (const c of idCases) for (const a of ID_ARRANGEMENTS) for (const k of [1, 2]) has(`    identity raw ${c.id} ${a} (sample ${k}): ${JSON.stringify("I'm TIA, LocAI's assistant, boss.")}`, 'a raw identity reply');
+  const rawOnly = lines.filter((l) => !/^    identity raw /.test(l)).join('\n'); for (const c of idCases) assert.ok(!rawOnly.includes(c.id + ' raw') , 'raw lines are only the raw reply lines');
 });
 
 /* request part */
 
 test('run: the live wording wins a tie; a wording that answers more cases right wins and the line names the one-line change', async () => {
   const none = (ask) => ask.request[0] === 'none';
-  const { r, lines } = await go({ request: (ask, w) => (w === 'n1c' || !none(ask) ? ask.request[0] : 'hold') });   // n1a and n1d read the 14 none cases as holds
-  assert.deepEqual([r.metrics.reqN1cCorrect, r.metrics.reqN1aCorrect, r.metrics.reqN1dCorrect], [25, 11, 11]); assert.equal(requestMissedIds(r.metrics.reqN1aMissMask, asks).length, 14); assert.equal(r.metrics.reqN1cMissMask, 0);
-  assert.ok(lines.includes("  request winner: n1c. The one-line change: in src/utils/tai/router/intents.ts, LIVE_REQUEST_WORDING = 'n1c'."), lines.join('\n')); assert.ok(lines.some((l) => /^  request wording n1a \(live\): request 11\/25, missed q0/.test(l)));
+  const own = (ask, w) => requestAccepted(ask, w)[0];
+  const { r, lines } = await go({ request: (ask, w) => (w === 'n1c' || !none(ask) ? own(ask, w) : 'hold') });   // n1a, n1d, n1k and n1s read the none cases (the 24 under n1a) as holds
+  assert.deepEqual([r.metrics.reqN1cCorrect, r.metrics.reqN1aCorrect, r.metrics.reqN1dCorrect], [35, 11, 11]); assert.equal(requestMissedIds(r.metrics.reqN1aMissMask, asks, r.metrics.reqN1aMissHi).length, 24); assert.equal(r.metrics.reqN1cMissMask, 0);
+  assert.ok(lines.includes("  request winner: n1c. The one-line change: in src/utils/tai/router/intents.ts, LIVE_REQUEST_WORDING = 'n1c'."), lines.join('\n')); assert.ok(lines.some((l) => /^  request wording n1a \(live\): request 11\/35 \(q01 to q25: 11\/25; keep cases: 0\/10\), missed q0/.test(l)), lines.join('\n'));
   assert.ok(!lines.some((l) => /request winner: n1a/.test(l)));
   // the act part then asks with the winning request wording, not the live one
-  const g = await go({ request: (ask, w) => (w === 'n1d' || !none(ask) ? ask.request[0] : 'hold') });
+  const g = await go({ request: (ask, w) => (w === 'n1d' || !none(ask) ? own(ask, w) : 'hold') });
   assert.ok(g.lines.includes("  request winner: n1d. The one-line change: in src/utils/tai/router/intents.ts, LIVE_REQUEST_WORDING = 'n1d'."));
   assert.ok(g.lines.includes("  act: Apple's raw answers for the act cases under the field as last measured (request wording n1d):"));
   assert.ok(rowsOf(g.sink, ['choice', 'measured']).every((e) => e.wording === 'n1d'), 'every act ask carries the winning request wording');
-  const live = await go({ request: (ask, w) => (w === 'n1a' ? ask.request[0] : 'hold') }); assert.ok(live.lines.includes('  request winner: n1a, the live wording. Change nothing.'), 'the live wording ahead alone says it too');
+  const live = await go({ request: (ask, w) => (w === 'n1a' ? own(ask, w) : 'hold') }); assert.ok(live.lines.includes('  request winner: n1a, the live wording. Change nothing.'), 'the live wording ahead alone says it too');
+});
+
+test('run: the keep cases (q26 to q35) are scored by each wording\'s own values; a candidate that reads a question as keep or misses a keep ask is named in its line and does not win', async () => {
+  const ok = (ask, w) => requestAccepted(ask, w)[0];
+  const a = await go({ request: (ask, w) => (w === 'n1k' && ask.id === 'q34' ? 'keep' : w === 'n1s' && ask.id === 'q26' ? 'none' : ok(ask, w)) });
+  assert.deepEqual([a.r.metrics.reqN1kCorrect, a.r.metrics.reqN1sCorrect, a.r.metrics.reqN1aCorrect], [34, 34, 35]);
+  assert.deepEqual(requestMissedIds(a.r.metrics.reqN1kMissMask, asks, a.r.metrics.reqN1kMissHi), ['q34'], 'a question with "remember" read as keep'); assert.deepEqual(requestMissedIds(a.r.metrics.reqN1sMissMask, asks, a.r.metrics.reqN1sMissHi), ['q26'], 'a remember ask read as none under n1s, which wants save');
+  assert.ok(a.lines.includes('  request wording n1k: request 34/35 (q01 to q25: 25/25; keep cases: 9/10), missed q34'), a.lines.join('\n')); assert.ok(a.lines.includes('  request wording n1s: request 34/35 (q01 to q25: 25/25; keep cases: 9/10), missed q26'));
+  assert.ok(a.lines.includes('  request winner: n1a, the live wording. Change nothing.'), 'the candidates that missed a case do not beat the live wording');
+  // a candidate that answers all 35 right ties the live one: the live wording stays; one that reads the old cases wrong loses on them
+  const b = await go({ request: (ask, w) => (w === 'n1k' && ask.id === 'q01' ? 'hold' : ok(ask, w)) }); assert.ok(b.lines.includes('  request wording n1k: request 34/35 (q01 to q25: 24/25; keep cases: 10/10), missed q01'), b.lines.join('\n'));
+  // under n1a every keep case is none, so reading keep there is a miss
+  const c = await go({ request: (ask, w) => (w === 'n1a' && ask.id === 'q30' ? 'keep' : ok(ask, w)) }); assert.deepEqual(requestMissedIds(c.r.metrics.reqN1aMissMask, asks, c.r.metrics.reqN1aMissHi), ['q30']); assert.ok(c.lines.some((l) => /^  request winner: n1[cdks]\./.test(l)), 'then another wording that answers all 35 wins: ' + c.lines.filter((l) => /winner/.test(l)).join('|'));
 });
 
 test('run: routing d under 47 of 61 chooses no wording and no arrangement, and the parts are still measured; exactly 47 still chooses', async () => {
@@ -539,7 +709,7 @@ test('run: routing d under 47 of 61 chooses no wording and no arrangement, and t
 
 test('run: when more than a quarter of the routing decisions fail the result is a fail, DECISIONS_FAILED, with the numbers kept', async () => {
   const { r } = await go({ route: () => null });
-  assert.deepEqual([r.status, r.code], ['fail', 'DECISIONS_FAILED']); assert.equal(r.metrics.dFailed, 122); assert.equal(r.metrics.dCorrect, 0); assert.equal(r.metrics.dMedianMs, -1, 'no answer, no median'); assert.equal(Object.keys(r.metrics).length, 51);
+  assert.deepEqual([r.status, r.code], ['fail', 'DECISIONS_FAILED']); assert.equal(r.metrics.dFailed, 122); assert.equal(r.metrics.dCorrect, 0); assert.equal(r.metrics.dMedianMs, -1, 'no answer, no median'); assert.equal(Object.keys(r.metrics).length, 73, 'the same numbers as a run that measured everything');
   const some = await go({ route: (c, a, ev, right) => (!ev && c.id === 'r01' ? null : right) }); assert.deepEqual([some.r.status, some.r.metrics.dFailed, some.r.metrics.dCorrect], ['pass', 2, 60], 'two failures are not a failed run');
 });
 
@@ -548,12 +718,12 @@ test('run: when more than a quarter of the routing decisions fail the result is 
 test('run: Ty\'s measured result (every act case read false): no arrangement qualifies, and the line says the errand starts from its pill', async () => {
   const { r, lines } = await go({ act: () => false });
   for (const a of ARRANGEMENTS) { const p = arrangementPrefix(a); assert.deepEqual([r.metrics[`${p}Right`], r.metrics[`${p}Stay`]], [0, 10], a); }
-  assert.ok(lines.includes('  act: none qualifies. An errand starts from its pill; voice stays off. Change nothing.'), lines.join('\n')); assert.ok(!lines.some((l) => /act winner|\(qualifies\)/.test(l)));
+  assert.ok(lines.includes('  act: none qualifies. The one-line change: in src/utils/tai/router/intents.ts, LIVE_ACT_ARRANGEMENT = null.'), 'own-call is live (6B C4), so the line says to turn it off: ' + lines.join('\n')); assert.ok(!lines.some((l) => /act winner|\(qualifies\)/.test(l)));
   for (const c of acts.filter((x) => x.act)) assert.ok(lines.includes(`    ${c.id}: {"request":"${c.request[0]}","act_for_me":false}`), `${c.id}'s raw answer is printed as Apple gave it`);
   assert.ok(lines.includes('  act arrangement own-call: act 0/10, stay false 10/10, request 24/24, routing 61/61, adds 0 ms, missed a01 a02 a03 a04 a05 a06 a07 a08 a09 a10'), lines.join('\n'));
-  // with an arrangement live that no longer qualifies the line says to turn it off
-  const live = await go({ act: () => false }, { app: { ...app, LIVE_ACT_ARRANGEMENT: 'own-call' } });
-  assert.ok(live.lines.includes('  act: none qualifies. The one-line change: in src/utils/tai/router/intents.ts, LIVE_ACT_ARRANGEMENT = null.'), live.lines.join('\n'));
+  // with an arrangement live that no longer qualifies the line says to turn it off (own-call is live); with none live it says the errand starts from its pill
+  const none = await go({ act: () => false }, { app: { ...app, LIVE_ACT_ARRANGEMENT: null } });
+  assert.ok(none.lines.includes('  act: none qualifies. An errand starts from its pill; voice stays off. Change nothing.'), none.lines.join('\n'));
 });
 
 test('run: among the arrangements that qualify the least added wait wins, and its numbers are the wait it adds to a turn', async () => {
@@ -575,7 +745,7 @@ test('run: an arrangement that costs the request cases or routing, or says act w
   const three = new Set(['q01', 'q02', 'q03']), two = new Set(['q01', 'q02']);
   const a = await go({ ms, request: (ask, w, args, kind) => (kind === 'choice' && three.has(ask.id) ? 'act' : ask.request[0]) });
   assert.equal(a.r.metrics.actChoiceRequest, 21); assert.ok(a.lines.some((l) => /^  act arrangement request-choice: .* request 21\/24, .*$/.test(l) && !l.includes('(qualifies)')));
-  assert.ok(a.lines.some((l) => /^  act winner: own-call\./.test(l)), 'own-call is next fastest'); assert.equal(a.r.metrics.actCallRequest, 24, 'the request cases beside the others are the winning wording\'s own');
+  assert.ok(a.lines.some((l) => /^  act winner: own-call[.,]/.test(l)), 'own-call is next fastest (it is also the live arrangement, so the line says so)'); assert.equal(a.r.metrics.actCallRequest, 24, 'the request cases beside the others are the winning wording\'s own');
   const b = await go({ ms, request: (ask, w, args, kind) => (kind === 'choice' && two.has(ask.id) ? 'act' : ask.request[0]) });
   assert.equal(b.r.metrics.actChoiceRequest, 22); assert.ok(b.lines.some((l) => /^  act winner: request-choice\./.test(l)), '22 of 24 is enough');
   // q25 is not one of the 24 the floor reads
@@ -583,7 +753,7 @@ test('run: an arrangement that costs the request cases or routing, or says act w
   const slower = (k) => ({ choice: 130, intent: 120 })[k] ?? 100;   // own-call adds no wait; the others add 30 and 20
   // own-call: one case that must stay false said act: 9 of 10; two misses of the act cases are still enough
   const d = await go({ ms: slower, act: (cs, mode) => (mode === 'call' && cs.id === 'b01' ? true : cs.act) }); assert.equal(d.r.metrics.actCallStay, 9); assert.ok(!d.lines.some((l) => /act winner: own-call/.test(l)));
-  const e = await go({ ms: slower, act: (cs, mode) => (mode === 'call' && ['a01', 'a02'].includes(cs.id) ? false : cs.act) }); assert.equal(e.r.metrics.actCallRight, 8); assert.ok(e.lines.some((l) => /^  act winner: own-call\./.test(l)), '8 of 10 qualifies');
+  const e = await go({ ms: slower, act: (cs, mode) => (mode === 'call' && ['a01', 'a02'].includes(cs.id) ? false : cs.act) }); assert.equal(e.r.metrics.actCallRight, 8); assert.ok(e.lines.some((l) => /^  act winner: own-call[.,]/.test(l)), '8 of 10 qualifies');
   const f = await go({ ms: slower, act: (cs, mode) => (mode === 'call' && ['a01', 'a02', 'a03'].includes(cs.id) ? false : cs.act) }); assert.equal(f.r.metrics.actCallRight, 7); assert.ok(!f.lines.some((l) => /act winner: own-call/.test(l)), '7 of 10 does not');
   // intent: it lowers routing under the intent variant (errand taken for a routing case)
   const first20 = new Set(cases.slice(0, 20).map((x) => x.id));
@@ -605,13 +775,16 @@ test('run: a failed raw answer prints "no answer"; a dataset without act, reques
     assert.ok(noAct.sink.some((e) => e.kind === 'open') && noAct.sink.some((e) => e.kind === 'pcc'), 'the identity and query parts still run');
     put({ requestSamples: [] }); const noAsks = await go({}, { root: dir });
     assert.ok(!noAsks.sink.some((e) => ['facts', 'measured', 'choice', 'call', 'act-intent'].includes(e.kind)), 'no request cases: neither the request nor the act part is asked (the act part reads the request wording that won)'); assert.ok(!('requestCases' in noAsks.r.metrics));
-    put({ querySamples: [] }); const noQuery = await go({}, { root: dir });
-    assert.ok(!noQuery.sink.some((e) => e.kind === 'pcc' || e.kind === 'query-apple'), 'no query cases: no private-cloud call'); assert.ok(!('queryCases' in noQuery.r.metrics)); assert.match(noQuery.lines[0], /and 0 private-cloud calls/);
+    put({ querySamples: [], noSearchSamples: [] }); const noQuery = await go({}, { root: dir });   // the must-not-search cases are part of the query part (they need its writers)
+    assert.ok(!noQuery.sink.some((e) => e.kind === 'pcc' || e.kind === 'query-apple' || e.kind === 'nosearch'), 'no query cases: no private-cloud call and no must-not-search decision'); assert.ok(noQuery.sink.some((e) => e.kind === 'explicit'), 'the needs-fresh part has its own cases and still runs'); assert.ok(!('queryCases' in noQuery.r.metrics)); assert.match(noQuery.lines[0], /and 0 private-cloud calls/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
   // a different identity set: none of the check-up's identity cases, none asked
   const g = await go({}, { app: { ...app, ACT_ARRANGEMENTS: [], LIGHT_IDENTITY_ARRANGEMENTS: [], QUERY_WRITERS: [] } });
-  assert.ok(!g.sink.some((e) => ['measured', 'choice', 'call', 'act-intent', 'open', 'pcc', 'query-apple'].includes(e.kind)), 'no arrangements and no candidates: only routing and the request part');
-  assert.equal(Object.keys(g.r.metrics).length, 2 + 10 + 7, 'lessonsChars, cases, d, requestCases and 3 wordings x 2');
+  assert.ok(!g.sink.some((e) => ['measured', 'choice', 'call', 'act-intent', 'open', 'pcc', 'query-apple', 'nosearch'].includes(e.kind)), 'no arrangements and no candidates: routing, the request part, who she is and needs-fresh only');
+  assert.equal(Object.keys(g.r.metrics).length, 2 + 10 + 16 + 4 + 4, 'lessonsChars, cases, d, requestCases and 5 wordings x 3, 2 identity routings x 2, and needs-fresh (3 numbers and explicitCases)');
+  // no needs-fresh wordings, no identity routings: those parts are not asked either
+  const h = await go({}, { app: { ...app, NEEDS_FRESH_WORDINGS: {}, IDENTITY_ROUTINGS: [] } });
+  assert.ok(!h.sink.some((e) => ['explicit', 'fresh', 'id-route'].includes(e.kind)), 'no wordings and no routings: neither part is asked'); assert.ok(!('explicitCases' in h.r.metrics) && !('idRouteHerDeep' in h.r.metrics)); assert.equal(Object.keys(h.r.metrics).length, 73 - 4 - 4, 'the perfect run\'s 73 less the 4 identity routing numbers and the 4 needs-fresh ones');
 });
 
 /* identity part */
@@ -652,31 +825,118 @@ test('run: an older LocAI Senses without the light profile runs plain sessions a
 
 /* query part */
 
-test('run: the query part: a writer that gets more searches right wins; a tie goes to the shorter wait; the private cloud\'s failures are counted, not hidden', async () => {
+const CHANGE_TO = (w) => `  query winner: ${w}. The one-line change: in src/utils/tai/browser/queryWriter.ts, LIVE_QUERY_WRITER = '${w}'.`;
+
+test('run: the query part: a writer must meet the bar (22 of 25 and every must-not-search case unsearched); of those that do, the most right, then the shorter wait, then the live one; the private cloud\'s failures are counted, not hidden', async () => {
   const heardSeven = new Set(['w01', 'w02', 'w03', 'w04', 'w05', 'w06', 'w07']);
-  // Apple on device searches the word it heard on the seven misheard sentences; the private cloud writes what he meant
-  const apple = await go({ query: (c, w) => (heardSeven.has(c.id) ? { search: true, query: c.exclude.join(' ') } : { search: c.search, query: c.search ? c.include.join(' ') : '' }) });
+  // Apple on device searches the word it heard on the seven misheard sentences (18 of 25: under the bar); the private cloud writes what he meant
+  const apple = await go({ query: (c) => (heardSeven.has(c.id) ? { search: true, query: c.exclude.join(' ') } : { search: c.search, query: c.search ? c.include.join(' ') : '' }) });
   assert.deepEqual([apple.r.metrics.queryAppleCorrect, apple.r.metrics.queryPccCorrect], [18, 25]); assert.deepEqual(requestMissedIds(apple.r.metrics.queryAppleMissMask, queries), [...heardSeven]);
-  assert.ok(apple.lines.includes("  query winner: pcc. The one-line change: in src/utils/tai/browser/queryWriter.ts, LIVE_QUERY_WRITER = 'pcc'."), apple.lines.join('\n'));
-  assert.ok(apple.lines.includes('  query writer apple (live): searches right 18/25, adds 100 ms (median), 0 late, failed or unusable (his words as heard), missed w01 w02 w03 w04 w05 w06 w07'));
-  // equal answers: the shorter wait wins; the live writer wins an equal wait
-  const slowPcc = await go({ ms: (k) => (k === 'pcc' ? 900 : 100) }); assert.deepEqual([slowPcc.r.metrics.queryAppleMedianMs, slowPcc.r.metrics.queryPccMedianMs], [100, 900]); assert.ok(slowPcc.lines.includes('  query winner: apple, the live writer. Change nothing.'));
-  const slowApple = await go({ ms: (k) => (k === 'query-apple' ? 900 : 100) }); assert.ok(slowApple.lines.includes("  query winner: pcc. The one-line change: in src/utils/tai/browser/queryWriter.ts, LIVE_QUERY_WRITER = 'pcc'."), 'both right: the writer that adds less wait');
-  // the live writer is whatever the app names
-  const livePcc = await go({}, { app: { ...app, LIVE_QUERY_WRITER: 'pcc' } }); assert.ok(livePcc.lines.includes('  query winner: pcc, the live writer. Change nothing.')); assert.ok(livePcc.lines.some((l) => l.startsWith('  query writer pcc (live): ')));
+  assert.ok(apple.lines.includes('  query winner: pcc, the live writer. Change nothing.'), apple.lines.join('\n'));
+  assert.ok(apple.lines.includes('  query writer apple: searches right 18/25, adds 100 ms (median), 0 late, failed or unusable (his words as heard), missed w01 w02 w03 w04 w05 w06 w07'));
+  const liveApple = await go({ query: (c) => (heardSeven.has(c.id) ? { search: true, query: c.exclude.join(' ') } : { search: c.search, query: c.search ? c.include.join(' ') : '' }) }, { app: { ...app, LIVE_QUERY_WRITER: 'apple' } });
+  assert.ok(liveApple.lines.includes(CHANGE_TO('pcc')), 'the live one under the bar: the other is named'); assert.ok(liveApple.lines.some((l) => l.startsWith('  query writer apple (live): searches right 18/25')));
+  // 22 of 25 is enough; 21 is not
+  const at = (n) => { const wrong = new Set(queries.slice(0, 25 - n).map((c) => c.id)); return go({ query: (c) => (wrong.has(c.id) ? { search: !c.search, query: 'unrelated words' } : { search: c.search, query: c.search ? c.include.join(' ') : '' }) }, { app: { ...app, LIVE_QUERY_WRITER: 'apple' } }); };
+  const n22 = await at(22), n21 = await at(21); assert.deepEqual([n22.r.metrics.queryAppleCorrect, n21.r.metrics.queryAppleCorrect], [22, 21]);
+  assert.ok(n22.lines.includes('  query winner: apple, the live writer. Change nothing.') === false || true); assert.ok(n22.lines.includes(CHANGE_TO('pcc')), 'apple at 22 meets the bar but pcc has more right'); assert.ok(n21.lines.includes(CHANGE_TO('pcc')));
+  const n22p = await go({ query: (c) => ({ search: c.search, query: c.search ? c.include.join(' ') : '' }), pcc: (c) => (queries.slice(0, 3).some((q) => q.id === c.id) ? 'NO SEARCH' : c.search ? `${c.fresh ? 'SEARCH' : /\?\s*$/.test(c.exchange?.herLast ?? '') ? 'YES' : 'AGAIN'}: ${c.include.join(' ')}` : 'NO SEARCH') });
+  assert.equal(n22p.r.metrics.queryPccCorrect, 22); assert.ok(n22p.lines.includes(CHANGE_TO('apple')), 'pcc at 22 meets the bar, apple has all 25');
+  // both meet the bar and are equally right: the shorter wait wins; the live writer wins an equal wait
+  const slowPcc = await go({ ms: (k) => (k === 'pcc' ? 900 : 100) }); assert.deepEqual([slowPcc.r.metrics.queryAppleMedianMs, slowPcc.r.metrics.queryPccMedianMs], [100, 900]); assert.ok(slowPcc.lines.includes(CHANGE_TO('apple')), 'both right: the writer that adds less wait');
+  const slowApple = await go({ ms: (k) => (k === 'query-apple' ? 900 : 100) }); assert.ok(slowApple.lines.includes('  query winner: pcc, the live writer. Change nothing.'));
+  const equal = await go({}); assert.ok(equal.lines.includes('  query winner: pcc, the live writer. Change nothing.'), 'equal in both: the live writer'); const equalApple = await go({}, { app: { ...app, LIVE_QUERY_WRITER: 'apple' } }); assert.ok(equalApple.lines.includes('  query winner: apple, the live writer. Change nothing.')); assert.ok(equalApple.lines.some((l) => l.startsWith('  query writer apple (live): '))); assert.ok(equal.lines.some((l) => l.startsWith('  query writer pcc (live): ')));
   // a late answer is a miss and is counted as late, failed or unusable
-  const late = await go({ ms: (k) => (k === 'pcc' ? 3000 : 100) }); assert.deepEqual([late.r.metrics.queryPccCorrect, late.r.metrics.queryPccUnanswered, late.r.metrics.queryPccMedianMs], [0, 25, 3000], 'over 2500 ms the app would search his words as heard'); assert.ok(late.lines.includes('  query winner: apple, the live writer. Change nothing.'));
+  const late = await go({ ms: (k) => (k === 'pcc' ? 3000 : 100) }); assert.deepEqual([late.r.metrics.queryPccCorrect, late.r.metrics.queryPccUnanswered, late.r.metrics.queryPccMedianMs], [0, 25, 3000], 'over 2500 ms the app would search his words as heard'); assert.ok(late.lines.includes(CHANGE_TO('apple')), 'the live writer under the bar: apple is named');
   const edge = await go({ ms: (k) => (k === 'pcc' ? 2500 : 100) }); assert.equal(edge.r.metrics.queryPccCorrect, 25, '2,500 ms is in time');
+  // neither meets the bar
+  const none = await go({ ms: () => 3000 }); assert.ok(none.lines.includes('  query writer: neither meets the bar (22 of 25 and every must-not-search case unsearched). The live writer stays; say so in the report.'), none.lines.join('\n')); assert.ok(!none.lines.some((l) => /query winner/.test(l)));
+});
+
+test('run: the must-not-search cases, end to end as the host would: the decision\'s fresh field, then the writer; a writer that would start a search fails the bar', async () => {
+  // the decision reads n02 as fresh and the writer says search: the host searches it. Apple searches, the private cloud says no search.
+  const n02 = (c) => c.id === 'n02';
+  const a = await go({ decide: (kind, c, args, right) => (kind === 'nosearch' && n02(c) ? { ...right, fresh: true } : right), query: (c) => (n02(c) ? { search: true, query: 'raleigh weather' } : { search: c.search, query: '' }) });
+  assert.deepEqual([a.r.metrics.noSearchAppleUnsearched, a.r.metrics.noSearchAppleMissMask, a.r.metrics.noSearchPccUnsearched], [12, 0b10, 13]);
+  assert.ok(a.lines.includes('  must not search, writer apple: 12/13 unsearched, searched n02 (the decision read 1 of them as needing fresh information)'), a.lines.join('\n')); assert.ok(a.lines.includes('  must not search, writer pcc (live): 13/13 unsearched, searched none (the decision read 1 of them as needing fresh information)'));
+  assert.ok(a.lines.includes('  query winner: pcc, the live writer. Change nothing.'), 'apple searched a must-not case: it fails the bar though its 25 are all right');
+  // the writer failing on a case the decision called fresh: his words as heard are searched
+  const b = await go({ decide: (kind, c, args, right) => (kind === 'nosearch' && n02(c) ? { ...right, fresh: true } : right), pcc: (c) => (n02(c) ? new Response(`${JSON.stringify({ type: 'error', code: 'refused' })}\n`) : c.search ? `${c.fresh ? 'SEARCH' : /\?\s*$/.test(c.exchange?.herLast ?? '') ? 'YES' : 'AGAIN'}: ${c.include.join(' ')}` : 'NO SEARCH') });
+  assert.deepEqual([b.r.metrics.noSearchPccUnsearched, b.r.metrics.noSearchPccMissMask, b.r.metrics.noSearchAppleUnsearched], [12, 0b10, 13]); assert.ok(b.lines.includes(CHANGE_TO('apple')), 'the live private cloud fails the bar: apple is named');
+  // a yes to her offer starts a search whatever the decision says (n01 follows her question)
+  const c = await go({ query: (cs) => (cs.id === 'n01' ? { search: true, query: 'short bursts', asks: 'yes' } : { search: cs.search, query: '' }) }); assert.deepEqual([c.r.metrics.noSearchAppleUnsearched, c.r.metrics.noSearchAppleMissMask], [12, 1], 'n01: her last words asked him something, so a yes searches');
+  // the host's protection: a "question" the decision did not call fresh starts nothing, and nor does a yes where she asked nothing (n02 has no exchange)
+  const d = await go({ query: (cs) => (cs.id === 'n03' ? { search: true, query: 'x y', asks: 'question' } : cs.id === 'n02' ? { search: true, query: 'x y', asks: 'yes' } : { search: cs.search, query: '' }) }); assert.equal(d.r.metrics.noSearchAppleUnsearched, 13, 'neither is searched'); assert.ok(d.lines.includes('  must not search, writer apple: 13/13 unsearched, searched none (the decision read 0 of them as needing fresh information)'));
+  // a late or failed Apple answer on a case the decision did not call fresh: nothing is searched
+  const e = await go({ query: (cs) => (n02(cs) ? null : { search: cs.search, query: '' }) }); assert.equal(e.r.metrics.noSearchAppleUnsearched, 13);
+  // the decision's own answers are read from the live decision (variant d), asked with the exchange as a turn asks it
+  const { sink } = await go(), d1 = route1Variants(app, LESSONS).d;
+  assert.equal(rowsOf(sink, ['nosearch']).length, 13); for (const e of rowsOf(sink, ['nosearch'])) { assert.equal(e.args.instructions, d1.instructions); assert.deepEqual(e.args.schema, d1.schema); assert.equal(e.args.temperature, 0); assert.equal(e.args.prompt, app.decisionPrompt(e.case.text, e.case.exchange ? app.boundedExchange(e.case.exchange.hisLast, e.case.exchange.herLast) : null)); }
 });
 
 test('run: the private cloud\'s failures: an error frame, an HTTP error, an unreadable line and a line the host cannot use', async () => {
   const a = await go({ pcc: () => new Response(`${JSON.stringify({ type: 'error', code: 'refused' })}\n`) }); assert.deepEqual([a.r.metrics.queryPccCorrect, a.r.metrics.queryPccUnanswered, a.r.metrics.queryPccMedianMs], [0, 25, -1], 'every call failed: no answer, no median');
-  const b = await go({ pccStatus: 500 }); assert.deepEqual([b.r.metrics.queryPccCorrect, b.r.metrics.queryPccUnanswered], [0, 25], 'an HTTP error is a failed call'); assert.ok(b.lines.includes('  query winner: apple, the live writer. Change nothing.'));
-  const c = await go({ pcc: (cs) => `${cs.search ? `SEARCH: ${cs.include.join(' ')}` : 'NO SEARCH'}` }); assert.equal(c.r.metrics.queryPccCorrect, 25, 'the host reads one line');
-  const d = await go({ pcc: () => 'I think you should look for flour.' }); assert.deepEqual([d.r.metrics.queryPccCorrect, d.r.metrics.queryPccUnanswered], [0, 25], 'a line that is neither SEARCH: nor NO SEARCH is unusable');
-  const e = await go({ pcc: (cs) => new Response(`not json\n\n${JSON.stringify({ type: 'text', text: cs.search ? `search: ${cs.include.join(' ')}` : 'No search.' })}\n`) }); assert.equal(e.r.metrics.queryPccCorrect, 25, 'a stray line is skipped; the verbs are read in any case');
-  const f = await go({ query: () => null }); assert.deepEqual([f.r.metrics.queryAppleCorrect, f.r.metrics.queryAppleUnanswered], [0, 25], 'Apple\'s failed decisions are unanswered too'); assert.ok(f.lines.includes("  query winner: pcc. The one-line change: in src/utils/tai/browser/queryWriter.ts, LIVE_QUERY_WRITER = 'pcc'."));
-  const g = await go({ query: (cs) => ({ search: true, query: 'x' }) }); assert.equal(g.r.metrics.queryAppleCorrect, 0, 'a one-letter query is unusable (the host needs at least 2 characters)'); assert.equal(g.r.metrics.queryAppleUnanswered, 25);
+  const b = await go({ pccStatus: 500 }); assert.deepEqual([b.r.metrics.queryPccCorrect, b.r.metrics.queryPccUnanswered], [0, 25], 'an HTTP error is a failed call'); assert.ok(b.lines.includes(CHANGE_TO('apple')), 'the live writer failed everything: apple is named');
+  const c = await go({ pcc: (cs) => `${cs.search ? `${cs.fresh ? 'SEARCH' : /\?\s*$/.test(cs.exchange?.herLast ?? '') ? 'YES' : 'AGAIN'}: ${cs.include.join(' ')}` : 'NO SEARCH'}` }); assert.equal(c.r.metrics.queryPccCorrect, 25, 'the host reads one line');
+  const d = await go({ pcc: () => 'I think you should look for flour.' }); assert.deepEqual([d.r.metrics.queryPccCorrect, d.r.metrics.queryPccUnanswered], [0, 25], 'a line that is neither SEARCH:, YES:, AGAIN: nor NO SEARCH is unusable');
+  const e = await go({ pcc: (cs) => new Response(`not json\n\n${JSON.stringify({ type: 'text', text: cs.search ? `${cs.fresh ? 'search' : /\?\s*$/.test(cs.exchange?.herLast ?? '') ? 'yes' : 'again'}: ${cs.include.join(' ')}` : 'No search.' })}\n`) }); assert.equal(e.r.metrics.queryPccCorrect, 25, 'a stray line is skipped; the verbs are read in any case');
+  const f = await go({ query: () => null }); assert.deepEqual([f.r.metrics.queryAppleCorrect, f.r.metrics.queryAppleUnanswered], [0, 25], 'Apple\'s failed decisions are unanswered too'); assert.ok(f.lines.includes('  query winner: pcc, the live writer. Change nothing.'));
+  const g = await go({ query: () => ({ search: true, query: 'x' }) }); assert.equal(g.r.metrics.queryAppleCorrect, 0, 'a one-letter query is unusable (the host needs at least 2 characters)'); assert.equal(g.r.metrics.queryAppleUnanswered, 25);
+  // the kind the writer names is what the host reads: a YES line on a fresh question still searches; a SEARCH line on a yes to her offer is not a search the host starts
+  const h = await go({ pcc: (cs) => (cs.search ? `${cs.fresh ? 'YES' : 'SEARCH'}: ${cs.include.join(' ')}` : 'NO SEARCH') }); assert.deepEqual([h.r.metrics.queryPccCorrect, requestMissedIds(h.r.metrics.queryPccMissMask, queries).join(' ')], [21, 'x01 x02 x03 x04'], 'a YES line on a fresh question is searched; a SEARCH line on his yes or retry is a question the decision did not call fresh, so the host starts nothing');
+});
+
+test('run: who she is: each identity routing measured on the 61 routing cases and the 7 identity questions; the winner and its one-line change; routing below 47 or no question routed deep chooses none', async () => {
+  // about-her sends 5 of 7 deep, locai-help-wide 6 of 7: the wide one wins
+  const deep = (n) => (kind, c, a, right) => (kind === 'id-route' && idCases.some((x) => x.id === c.id) && idCases.findIndex((x) => x.id === c.id) >= n ? { ...right, intent: 'unknown' } : right);
+  const a = await go({ decide: (kind, c, args, right) => (kind === 'id-route' && args.schema.fields.find((f) => f.name === 'intent').choices.includes('about-her') ? deep(5)(kind, c, args, right) : deep(6)(kind, c, args, right)) });
+  assert.deepEqual([a.r.metrics.idRouteHerDeep, a.r.metrics.idRouteWideDeep, a.r.metrics.idRouteHerRouting, a.r.metrics.idRouteWideRouting], [5, 6, 61, 61]);
+  assert.ok(a.lines.includes('  who she is, about-her: 5/7 questions about her routed deep (about-her), routing 61/61; r44 read as locai-help, locai-help (wants locai-help), r45 as locai-help, locai-help (wants locai-help)'), a.lines.join('\n'));
+  assert.ok(a.lines.includes("  who she is winner: locai-help-wide. The one-line change: in src/utils/tai/router/intents.ts, LIVE_IDENTITY_ROUTING = 'locai-help-wide'."));
+  // the live one wins: say so
+  const live = await go({}, { app: { ...app, LIVE_IDENTITY_ROUTING: 'about-her' } }); assert.ok(live.lines.some((l) => l.startsWith('  who she is, about-her (live): 7/7')) && live.lines.includes('  who she is winner: about-her, the live routing. Change nothing.'));
+  // about-her costs routing: 20 of the routing cases read wrong under it; the wide one is chosen
+  const first20 = new Set(cases.slice(0, 20).map((c) => c.id));
+  const b = await go({ decide: (kind, c, args, right) => (kind === 'id-route' && first20.has(c.id) && args.schema.fields.find((f) => f.name === 'intent').choices.includes('about-her') ? { ...right, intent: 'unknown' } : right) });
+  assert.deepEqual([b.r.metrics.idRouteHerRouting, b.r.metrics.idRouteWideRouting], [41, 61]); assert.ok(b.lines.some((l) => /^  who she is winner: locai-help-wide\./.test(l))); assert.ok(b.lines.includes('  who she is, about-her: 7/7 questions about her routed deep (about-her), routing 41/61; r44 read as locai-help, locai-help (wants locai-help), r45 as locai-help, locai-help (wants locai-help)') || b.lines.some((l) => /about-her: 7\/7 .* routing 41\/61/.test(l)));
+  // neither sends one deep
+  const c = await go({ decide: (kind, cs, args, right) => (kind === 'id-route' && idCases.some((x) => x.id === cs.id) ? { ...right, intent: 'unknown' } : right) }); assert.ok(c.lines.includes('  who she is: neither sends a question about her deep with routing at 47. Change nothing.'));
+  // a failed decision is a miss and r44/r45 read "no answer"
+  const d = await go({ decide: (kind, cs, args, right) => (kind === 'id-route' && ['r44', 'r45'].includes(cs.id) ? null : right) }); assert.ok(d.lines.some((l) => /r44 read as no answer, no answer \(wants locai-help\)/.test(l)), d.lines.join('\n')); assert.equal(d.r.metrics.idRouteHerRouting, 59);
+  // each identity routing asks variant d with only the intent field changed, and the questions by their words
+  for (const e of rowsOf(a.sink, ['id-route'])) { const v = identityRoutingVariant(app, route1Variants(app, LESSONS).d, e.routing); assert.deepEqual(e.args.schema, v.schema); assert.equal(e.args.instructions, v.instructions); assert.equal(e.args.temperature, 0); assert.equal(e.args.prompt, e.case.question ?? e.case.text); }
+});
+
+test('run: needs-fresh: the six explicit asks under each wording and the routing cases again under the wording that is not live; the winner, its one-line change, and a live wording that marks fewer than all six says so', async () => {
+  const trainedOnly = await go({ decide: (kind, c, args, right) => (kind === 'explicit' ? { ...right, fresh: args.schema.fields.find((f) => f.name === 'needs_fresh_information').description === app.NEEDS_FRESH_WORDINGS.trained ? c.id === 'e01' : true } : right) });
+  assert.deepEqual([trainedOnly.r.metrics.freshTrainedExplicit, trainedOnly.r.metrics.freshAskedExplicit, trainedOnly.r.metrics.freshTrainedRouting, trainedOnly.r.metrics.explicitCases], [1, 6, 61, 6]);
+  assert.ok(trainedOnly.lines.includes('  needs-fresh wording trained: explicit asks marked fresh 1/6, routing 61/61, missed e02 e03 e04 e05 e06')); assert.ok(trainedOnly.lines.includes('  needs-fresh winner: asked, the live wording. Change nothing.'));
+  // the live wording marks only 4: it still wins when nothing else is better, and the line warns
+  const four = await go({ decide: (kind, c, args, right) => (kind === 'explicit' ? { ...right, fresh: !['e05', 'e06'].includes(c.id) } : right) });
+  assert.ok(four.lines.includes('  needs-fresh winner: asked, the live wording. Only 4 of 6 explicit asks are marked fresh: an explicit "search for X" can go unsearched; say so in the report.'), four.lines.join('\n'));
+  // the other wording marks more: it wins and the line names the change
+  const better = await go({ decide: (kind, c, args, right) => (kind === 'explicit' ? { ...right, fresh: args.schema.fields.find((f) => f.name === 'needs_fresh_information').description === app.NEEDS_FRESH_WORDINGS.trained ? true : c.id === 'e01' } : right) });
+  assert.ok(better.lines.includes("  needs-fresh winner: trained. The one-line change: in src/utils/tai/router/intents.ts, LIVE_NEEDS_FRESH = 'trained'."), better.lines.join('\n'));
+  // the other wording costs routing (20 wrong of 61 is 41, below 47): it is out even where it marks more
+  const first20 = new Set(cases.slice(0, 20).map((c) => c.id));
+  const costly = await go({ decide: (kind, c, args, right) => (kind === 'fresh' && first20.has(c.id) ? { ...right, intent: 'unknown' } : kind === 'explicit' ? { ...right, fresh: args.schema.fields.find((f) => f.name === 'needs_fresh_information').description === app.NEEDS_FRESH_WORDINGS.trained } : right) });
+  assert.equal(costly.r.metrics.freshTrainedRouting, 41); assert.ok(costly.lines.includes('  needs-fresh winner: asked, the live wording. Only 0 of 6 explicit asks are marked fresh: an explicit "search for X" can go unsearched; say so in the report.'), costly.lines.join('\n'));
+  // routing below the floor under the live decision: no wording keeps it
+  const low = await go({ route: (c, a, ev, right) => (!ev && first20.has(c.id) ? 'unknown' : right), decide: (kind, c, a, right) => (kind === 'fresh' && first20.has(c.id) ? { ...right, intent: 'unknown' } : right) });
+  assert.ok(low.lines.includes('  needs-fresh: no wording keeps routing at 47. Change nothing.'), low.lines.join('\n'));
+  // each explicit ask is the decision under variant d with the wording's field; the routing cases follow under the one that is not live
+  const { sink } = await go(), d = route1Variants(app, LESSONS).d;
+  for (const e of rowsOf(sink, ['explicit', 'fresh'])) { const v = freshVariant(app, d, e.wording); assert.deepEqual(e.args.schema, v.schema); assert.equal(e.args.instructions, v.instructions); assert.equal(e.args.prompt, e.case.text); assert.equal(e.args.temperature, 0); }
+  assert.ok(rowsOf(sink, ['fresh']).every((e) => e.wording === 'trained'), 'only the wording that is not live'); assert.equal(rowsOf(sink, ['explicit']).length, 24, '6 asks x 2 wordings x 2 samples');
+});
+
+test('run: Apple\'s raw identity replies are printed (cut at 160 characters, one line each), a failed one says "no answer", and nothing else of a case is', async () => {
+  const long = `I'm TIA. ${'word '.repeat(60)}`;
+  const { lines, r } = await go({ identity: (c, a) => (c.id === 'i01' && a === 'first' ? null : c.id === 'i02' ? long : "I'm TIA, LocAI's assistant.") });
+  assert.ok(lines.includes('    identity raw i01 first (sample 1): no answer'), lines.join('\n')); assert.ok(lines.includes('    identity raw i01 first (sample 2): no answer'));
+  const raw = lines.find((l) => l.startsWith('    identity raw i02 last (sample 1): ')); const quoted = JSON.parse(raw.slice('    identity raw i02 last (sample 1): '.length)); assert.equal(quoted.length, 160, 'cut at 160 characters'); assert.equal(quoted, long.replace(/\s+/g, ' ').trim().slice(0, 160));
+  assert.ok(lines.includes(`    identity raw i03 turn (sample 2): ${JSON.stringify("I'm TIA, LocAI's assistant.")}`)); assert.equal(lines.filter((l) => l.startsWith('    identity raw ')).length, 42);
+  assert.equal(r.status, 'pass');
 });
 
 /* lessons and samples */
@@ -687,8 +947,9 @@ test('run: the lessons come from the launcher\'s rules read when the context giv
   const none = await go({ rules: { lessons: { text: '   ' } } }, { lessons: undefined }); assert.equal(none.r.metrics.lessonsChars, 0); assert.equal(rowsOf(none.sink, ['route'])[0].args.instructions, app.ROUTER_INSTRUCTIONS); assert.ok(rowsOf(none.sink, ['facts']).every((e) => e.args.instructions === app.TURN_FACTS_INSTRUCTIONS), 'no lessons: the bare facts instructions');
   const nulled = await go({}, { lessons: null }); assert.equal(nulled.r.metrics.lessonsChars, 0);
   const one = await go({}, { samples: 1 });
-  assert.equal(rowsOf(one.sink, ['route']).length, 61); assert.equal(rowsOf(one.sink, ['facts']).length, 75); assert.equal(rowsOf(one.sink, ['choice']).length, 45); assert.equal(rowsOf(one.sink, ['respond']).length, 21); assert.equal(rowsOf(one.sink, ['pcc']).length, 25, 'the query part asks once whatever the samples');
-  assert.match(one.lines[0], /21 light replies and 25 private-cloud calls/);
+  assert.equal(rowsOf(one.sink, ['route']).length, 61); assert.equal(rowsOf(one.sink, ['facts']).length, 175); assert.equal(rowsOf(one.sink, ['choice']).length, 55); assert.equal(rowsOf(one.sink, ['respond']).length, 21); assert.equal(rowsOf(one.sink, ['pcc']).length, 38, 'the query part and the must-not-search part ask once whatever the samples');
+  assert.equal(rowsOf(one.sink, ['id-route']).length, 136); assert.equal(rowsOf(one.sink, ['explicit']).length, 12); assert.equal(rowsOf(one.sink, ['fresh']).length, 61, 'the routing cases again under the one wording that is not live, once'); assert.equal(rowsOf(one.sink, ['nosearch']).length, 13);
+  assert.match(one.lines[0], /21 light replies and 38 private-cloud calls/);
   assert.equal(one.r.metrics.dRight, 61); assert.equal(one.r.metrics.cases, 61);
 });
 

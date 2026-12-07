@@ -375,12 +375,12 @@ proves({ ...C, id: 'v6886.s5a.f2_errandHooks_are_the_pages_own_functions', sourc
 
 /* ── F4: act for me in the turn facts, and the router (rewritten in 5B Gate R, R5: a1 and a2 retired; three arrangements, none live) ── */
 proves({ ...C, id: 'v6886.s5a.f4_the_turn_facts_carry_no_act_field_and_act_for_me_is_read_from_the_arrangement', sourceRef: 'router/intents.ts turnFactsSchema, ACT_ARRANGEMENTS, LIVE_ACT_ARRANGEMENT, ACT_FIELD_AS_MEASURED, actForMeOf' }, () => {
-  assert.equal(ACT_FIELD_NAME, 'act_for_me'); assert.deepEqual([...ACT_ARRANGEMENTS], ['request-choice', 'own-call', 'intent']); assert.equal(LIVE_ACT_ARRANGEMENT, null, 'no arrangement is live until Ty\'s route-1 picks one');
+  assert.equal(ACT_FIELD_NAME, 'act_for_me'); assert.deepEqual([...ACT_ARRANGEMENTS], ['request-choice', 'own-call', 'intent']); assert.equal(LIVE_ACT_ARRANGEMENT, 'own-call', '6B C4: own-call is live, as Ty\'s route-1 on e31728bc measured it');
   assert.deepEqual(turnFactsSchema(false).fields.map(f => (f as { name: string }).name), ['request'], 'the turn facts have no act_for_me field');
   assert.deepEqual(turnFactsSchema(true).fields.map(f => (f as { name: string }).name), ['request', 'continues_topic']);
   assert.equal(ACT_FIELD_AS_MEASURED.name, 'act_for_me'); assert.match(ACT_FIELD_AS_MEASURED.description, /False when/, 'the measured field (for the raw answers only) says what is false');
   assert.equal(actForMeOf({ request: ACT_REQUEST_CHOICE }, { arrangement: 'request-choice' }), true); assert.equal(actForMeOf({ request: 'none' }, { arrangement: 'request-choice' }), false);
-  assert.equal(actForMeOf({ act_for_me: true }), false, 'with no arrangement live a boolean in the facts is never an act');
+  assert.equal(actForMeOf({ act_for_me: true }, { arrangement: null }), false, 'with no arrangement a boolean in the facts is never an act');
   for (const v of [null, undefined, {}, 'true', { request: 'act ' }, { act_for_me: 1 }]) assert.equal(actForMeOf(v, { arrangement: 'request-choice' }), false, `${JSON.stringify(v)} is not an act`);
 });
 

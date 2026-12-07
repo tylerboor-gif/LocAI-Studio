@@ -247,7 +247,8 @@ await provesAsync({ ...C, id: 'v6886.s3c.c4_web_answer_before_skips_the_reply_in
   const fixtures = await startFixtureServer();
   const L = await ttsLauncher('all-downloaded', { LOCAI_BROWSER_FIXTURES: '1', LOCAI_WEB_FIXTURE_ENGINES: fixtures.engineBase });
   setNativeTransportForTests(L.fetcher); forgetWebDocsForTests();
-  const brain = { source: 'qwen-local', label: 'q', respond: async (_t: string, c: TaiResponderContext) => (c.hostData ? 'From the pages [W1].' : 'model') } as unknown as TaiResponder;
+  let lastCtx: TaiResponderContext | null = null;
+  const brain = { source: 'qwen-local', label: 'q', respond: async (_t: string, c: TaiResponderContext) => { lastCtx = c; return c.hostData ? 'From the pages [W1].' : 'model'; } } as unknown as TaiResponder;
   const web = withWebLookup(brain);
   const T = (o: Record<string, unknown>) => ({ ...o }) as unknown as TaiTurnV1;
   const webReply = T({ id: 'a1', role: 'assistant', generatedText: 'From the pages.', route: { answeredBy: 'qwen', intent: 'web' } });
@@ -256,7 +257,8 @@ await provesAsync({ ...C, id: 'v6886.s3c.c4_web_answer_before_skips_the_reply_in
   try {
     await nativeConsentArm('browser-read', { standing: true });
     assert.equal(webAnswerBefore({ history: [user('u1'), webReply, user('u2'), inProgress], sessionId: 'c4' }), false, 'no pages held yet');
-    await web.respond('search the web for lumen bridge', { turnIndex: 1, sessionId: 'c4', history: [], onText: () => {}, onRoute: () => {} } as never);
+    await web.respond('lumen bridge', { turnIndex: 1, sessionId: 'c4', history: [], onText: () => {}, onRoute: () => {} } as never);
+    await (lastCtx as TaiResponderContext | null)!.freshLookup!({ needsFreshInformation: true } as never);   // 6B C1: the decision's fresh field starts the lookup
     assert.equal(webAnswerBefore({ history: [user('u1'), webReply, user('u2'), inProgress], sessionId: 'c4' }), true, 'pages held; the reply in progress (no text, no route) is passed over');
     assert.equal(webAnswerBefore({ history: [webReply], sessionId: 'c4' }), true, 'as before');
     const hold = T({ id: 'a3', role: 'assistant', generatedText: '', route: { answeredBy: 'none', request: 'hold' } });

@@ -1,5 +1,6 @@
-// v6.8.8.6 session 5B, Gate R — R7 and R5: the request wording is n1a with two candidates (n1c, n1d), and "act for me" is one of
-// three arrangements, none live (so no errand starts by voice and the errand pill starts one). Real modules: router/intents.ts
+// v6.8.8.6 session 5B, Gate R — R7 and R5: the request wording is n1a with four candidates (n1c, n1d; 6B C3: n1k, n1s), and "act for me" is
+// one of three arrangements (6B C4: own-call is live; the errand pill stays as the explicit start). 6B also: the identity routings (C2)
+// and the needs-fresh wordings (C1) of intents.ts, router.ts's about-her. Real modules: router/intents.ts
 // (requestFieldFor, intentFieldFor, actForMeOf, requestOf), router/router.ts createTypedRouter under each arrangement with stub
 // decide / facts / act calls, appleActCall against a scripted native transport, errands/armed.ts with a stepped clock, and the
 // hybrid brain taking the errand pill's mark once with stub errand hooks. The pill on Today and beside the composer is
@@ -7,6 +8,7 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import {
+  ABOUT_HER_INTENT, ABOUT_HER_LINE, IDENTITY_ROUTINGS, LIVE_IDENTITY_ROUTING, LOCAI_HELP_WIDE_LINE, NEEDS_FRESH_WORDINGS, LIVE_NEEDS_FRESH, needsFreshFieldFor, KEEP_REQUEST, REQUEST_WORDING_CHOICES, keepAsked, DEFAULT_FAST_SET,
   ACT_ARRANGEMENTS, ACT_CALL, ACT_FIELD_AS_MEASURED, ACT_FIELD_NAME, ACT_REQUEST_CHOICE, ACT_REQUEST_LINE, ERRAND_INTENT, ERRAND_INTENT_LINE, INTENTS, LIVE_ACT_ARRANGEMENT, LIVE_REQUEST_WORDING,
   REQUESTS, REQUEST_FIELD, REQUEST_WORDINGS, ROUTER_SCHEMA, actForMeOf, intentFieldFor, requestFieldFor, requestOf, turnFactsSchema, validateTypedRoute, type ActArrangement,
 } from '../../src/utils/tai/router/intents';
@@ -24,8 +26,8 @@ const fieldNames = (s: { fields: readonly unknown[] }) => s.fields.map(f => (f a
 const sentence = (t: string, from: string, to?: string) => t.slice(t.indexOf(from), to ? t.indexOf(to) : undefined);
 
 /* ── intents.ts: the request wordings (R7) ── */
-proves({ ...C, id: 'v6886.s5b.r7_the_wordings_are_n1a_live_n1c_and_n1d_sharing_n1as_other_sentences', sourceRef: 'router/intents.ts REQUEST_WORDINGS, LIVE_REQUEST_WORDING' }, () => {
-  assert.deepEqual(Object.keys(REQUEST_WORDINGS), ['n1a', 'n1c', 'n1d'], 'n1 and n1b are retired'); assert.equal(LIVE_REQUEST_WORDING, 'n1a');
+proves({ ...C, id: 'v6886.s5b.r7_the_wordings_are_n1a_live_n1c_n1d_n1k_and_n1s_sharing_n1as_other_sentences', sourceRef: 'router/intents.ts REQUEST_WORDINGS, LIVE_REQUEST_WORDING' }, () => {
+  assert.deepEqual(Object.keys(REQUEST_WORDINGS), ['n1a', 'n1c', 'n1d', 'n1k', 'n1s'], 'n1 and n1b are retired; 6B C3 adds n1k and n1s'); assert.equal(LIVE_REQUEST_WORDING, 'n1a', 'n1a stays live until Ty\'s route-1 picks');
   const a = REQUEST_WORDINGS.n1a, parts = (t: string) => ({ head: sentence(t, 'What', ' none:'), none: sentence(t, 'none:', ' hold:'), resume: sentence(t, 'resume:', ' deeper:'), deeper: sentence(t, 'deeper:', ' qwen:'), qwen: sentence(t, 'qwen:', ' waiting:'), save: sentence(t, 'save:') });
   for (const w of ['n1c', 'n1d'] as const) {
     const t = REQUEST_WORDINGS[w]; assert.notEqual(t, a, `${w} differs from n1a`);
@@ -35,20 +37,33 @@ proves({ ...C, id: 'v6886.s5b.r7_the_wordings_are_n1a_live_n1c_and_n1d_sharing_n
   assert.equal(sentence(REQUEST_WORDINGS.n1d, 'waiting:', ' save:'), sentence(a, 'waiting:', ' save:'), 'n1d keeps n1a\'s waiting sentence'); assert.notEqual(sentence(REQUEST_WORDINGS.n1c, 'waiting:', ' save:'), sentence(a, 'waiting:', ' save:'), 'n1c words waiting its own way');
   assert.notEqual(REQUEST_WORDINGS.n1c, REQUEST_WORDINGS.n1d); for (const w of Object.values(REQUEST_WORDINGS)) for (const k of ['none: ', 'hold: ', 'resume: ', 'deeper: ', 'qwen: ', 'waiting: ', 'save: ']) assert.ok(w.includes(k), `every wording names ${k.trim()}`);
   assert.ok(!(REQUESTS as readonly string[]).includes('act'), '`act` is never a request the turn can make; it is a choice only under request-choice');
+  // 6B C3: n1k adds a keep sentence after n1a's whole text; n1s widens only n1a's save sentence; neither changes anything else
+  const k = REQUEST_WORDINGS.n1k, sv = REQUEST_WORDINGS.n1s;
+  assert.ok(k.startsWith(`${a} keep: `), 'n1k is n1a word for word, then its keep sentence'); assert.equal(k.slice(a.length + 1).split('keep: ').length, 2, 'one keep sentence'); assert.match(k.slice(a.length + 1), /^keep: he asks her to remember something, or tells her a lasting fact about himself or his life to keep/);
+  assert.match(k, /a question, or something that matters only for now, is none\.$/, 'the keep sentence says what is not a keep');
+  assert.ok(!a.includes('keep:') && !REQUEST_WORDINGS.n1c.includes('keep:') && !REQUEST_WORDINGS.n1d.includes('keep:') && !sv.includes('keep:'), 'only n1k has a keep choice');
+  const outsideSave = (t: string) => t.slice(0, t.indexOf('save:')); assert.equal(outsideSave(sv), outsideSave(a), 'n1s matches n1a outside its save sentence');
+  assert.equal(sentence(a, 'save:'), 'save: he asks her to save this conversation, notes, a plan or a write-up.'); assert.equal(sentence(sv, 'save:'), 'save: he asks her to save this conversation, notes, a plan or a write-up, or to remember something he tells her about himself.');
+  assert.ok(sv.startsWith(outsideSave(a)) && sv.length > a.length, 'the widening only adds'); assert.equal(sentence(sv, 'save:').startsWith(sentence(a, 'save:').slice(0, -1)), true, 'n1s keeps n1a\'s words in its save sentence');
+  assert.equal(REQUEST_FIELD.description, REQUEST_WORDINGS.n1a, 'the live wording is n1a'); assert.notEqual(REQUEST_FIELD.description, k);
 });
 
 proves({ ...C, id: 'v6886.s5b.r5_requestFieldFor_adds_the_act_choice_only_under_request_choice_and_requestOf_reads_it_as_none', sourceRef: 'router/intents.ts requestFieldFor, REQUEST_FIELD, requestOf' }, () => {
   for (const w of Object.keys(REQUEST_WORDINGS) as Array<keyof typeof REQUEST_WORDINGS>) {
-    const plain = requestFieldFor(w, null); assert.deepEqual(plain, { name: 'request', kind: 'enum', choices: [...REQUESTS], description: REQUEST_WORDINGS[w] }, `${w}: with no arrangement the field is the wording and the requests`);
+    const plain = requestFieldFor(w, null), own = w === 'n1k' ? [...REQUESTS, 'keep'] : [...REQUESTS];   // 6B C3: only n1k adds a choice (keep)
+    assert.deepEqual(plain, { name: 'request', kind: 'enum', choices: own, description: REQUEST_WORDINGS[w] }, `${w}: with no arrangement the field is the wording and the requests (n1k also keep)`);
     for (const a of ['own-call', 'intent'] as const) assert.deepEqual(requestFieldFor(w, a), plain, `${w} under ${a}: the request field does not change (its question is asked elsewhere)`);
     const choice = requestFieldFor(w, 'request-choice');
-    assert.deepEqual([...choice.choices], [...REQUESTS, ACT_REQUEST_CHOICE], `${w}: request-choice adds act after the real requests`); assert.equal(choice.description, `${REQUEST_WORDINGS[w]} ${ACT_REQUEST_LINE}`, 'and its sentence after the wording');
+    assert.deepEqual([...choice.choices], [...own, ACT_REQUEST_CHOICE], `${w}: request-choice adds act after the real requests (and the wording's own choice)`); assert.equal(choice.description, `${REQUEST_WORDINGS[w]} ${ACT_REQUEST_LINE}`, 'and its sentence after the wording');
     assert.ok(Object.isFrozen(plain) && Object.isFrozen(choice), 'frozen'); assert.notEqual(plain.choices, choice.choices);
   }
   assert.equal(ACT_REQUEST_CHOICE, 'act'); assert.match(ACT_REQUEST_LINE, /^act: he asks her to carry out a task for him herself, on his behalf/); assert.match(ACT_REQUEST_LINE, /a question, telling her something, a story or thanks is not\.$/, 'the sentence says what is not an act');
   assert.deepEqual(REQUEST_FIELD, requestFieldFor(LIVE_REQUEST_WORDING, LIVE_ACT_ARRANGEMENT), 'REQUEST_FIELD is the live wording under the live arrangement');
-  assert.equal(REQUEST_FIELD.description, REQUEST_WORDINGS.n1a); assert.ok(!(REQUEST_FIELD.choices as readonly string[]).includes('act'), 'while no arrangement is live the facts call is never offered act');
+  assert.equal(REQUEST_FIELD.description, REQUEST_WORDINGS.n1a); assert.ok(!(REQUEST_FIELD.choices as readonly string[]).includes('act'), 'under own-call (live) the facts call is never offered act: its question is asked beside it');
   for (const r of REQUESTS) assert.equal(requestOf({ request: r }), r, `${r} is read as itself`);
+  assert.equal(requestOf({ request: 'keep' }), 'keep', '6B C3: keep is read as itself (a choice only under n1k)'); assert.equal(requestOf({ request: 'Keep' }), 'none');
+  assert.deepEqual(Object.keys(REQUEST_WORDING_CHOICES), ['n1k']); assert.deepEqual([...REQUEST_WORDING_CHOICES.n1k!], [KEEP_REQUEST]); assert.equal(KEEP_REQUEST, 'keep');
+  for (const w of ['n1a', 'n1c', 'n1d', 'n1s'] as const) assert.ok(!(requestFieldFor(w, null).choices as readonly string[]).includes('keep'), `${w} has no keep choice: requestFieldFor('n1k') adds keep and no other wording does`);
   for (const v of [{ request: 'act' }, { request: 'sing' }, { request: 'ACT' }, { request: null }, {}, null, undefined, 'act', 7]) assert.equal(requestOf(v), 'none', `${JSON.stringify(v)} reads as none: act is no request`);
 });
 
@@ -60,12 +75,22 @@ proves({ ...C, id: 'v6886.s5b.r5_intentFieldFor_adds_errand_only_under_intent_an
   assert.match(ERRAND_INTENT_LINE, /^errand: he asks her to carry out a task for him herself, on his behalf/);
   assert.equal(ERRAND_INTENT_LINE.slice('errand: '.length), ACT_REQUEST_LINE.slice('act: '.length), 'one definition of an errand, whichever way it is asked');
   assert.equal(ACT_CALL.schema.fields[0]!.description, `True when ${ACT_REQUEST_LINE.slice('act: '.length)}`, 'and in the own call too');
-  assert.deepEqual(ROUTER_SCHEMA.fields[0], intentFieldFor(LIVE_ACT_ARRANGEMENT), 'the routing schema\'s intent field is the live arrangement\'s'); assert.deepEqual(ROUTER_SCHEMA.fields[0], plain, 'with none live it is unchanged');
+  assert.deepEqual(ROUTER_SCHEMA.fields[0], intentFieldFor(LIVE_ACT_ARRANGEMENT), 'the routing schema\'s intent field is the live arrangement\'s'); assert.deepEqual(ROUTER_SCHEMA.fields[0], plain, 'with own-call live (its question is asked beside the decision) the intent field is unchanged');
+  // 6B C2: the identity routings. about-her adds an intent of its own after the real ones (and errand); locai-help-wide widens locai-help's sentence and adds none
+  assert.deepEqual([...IDENTITY_ROUTINGS], ['about-her', 'locai-help-wide']); assert.equal(LIVE_IDENTITY_ROUTING, null, 'neither is live until Ty\'s route-1 picks'); assert.equal(ABOUT_HER_INTENT, 'about-her'); assert.ok(!(INTENTS as readonly string[]).includes('about-her'), 'about-her is not a routing intent of the fast set');
+  assert.ok(!(DEFAULT_FAST_SET as readonly string[]).includes('about-her') && !(DEFAULT_FAST_SET as readonly string[]).includes('locai-help'), 'outside the fast set');
+  assert.deepEqual(intentFieldFor(null, null), plain, 'none: the field as before');
+  const her = intentFieldFor(null, 'about-her'); assert.deepEqual([...her.choices], [...INTENTS, 'about-her']); assert.equal(her.description, `What Ty wants. ${ABOUT_HER_LINE} Use unknown when unsure.`);
+  const wide = intentFieldFor(null, 'locai-help-wide'); assert.deepEqual([...wide.choices], [...INTENTS], 'locai-help-wide adds no choice'); assert.equal(wide.description, `What Ty wants. ${LOCAI_HELP_WIDE_LINE} Use unknown when unsure.`);
+  const herErrand = intentFieldFor('intent', 'about-her'); assert.deepEqual([...herErrand.choices], [...INTENTS, 'errand', 'about-her'], 'with the errand intent: errand first, then about-her'); assert.equal(herErrand.description, `What Ty wants. ${ERRAND_INTENT_LINE} ${ABOUT_HER_LINE} Use unknown when unsure.`);
+  const wideErrand = intentFieldFor('intent', 'locai-help-wide'); assert.deepEqual([...wideErrand.choices], [...INTENTS, 'errand']); assert.equal(wideErrand.description, `What Ty wants. ${ERRAND_INTENT_LINE} ${LOCAI_HELP_WIDE_LINE} Use unknown when unsure.`);
+  for (const a of ['request-choice', 'own-call'] as const) { assert.deepEqual(intentFieldFor(a, 'about-her'), her, `${a} with about-her is about-her alone`); assert.deepEqual(intentFieldFor(a, 'locai-help-wide'), wide); }
+  assert.match(ABOUT_HER_LINE, /^about-her: a question about Tia herself: who or what she is, her name, who made her, what she can do\.$/); assert.match(LOCAI_HELP_WIDE_LINE, /^locai-help: questions about LocAI, how to use it, or about Tia herself/);
   assert.equal(validateTypedRoute({ intent: 'errand', fast_lane_ok: true, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false }).ok, false, 'a decision that says errand is not a valid routing decision: the router maps it to unknown first');
 });
 
-proves({ ...C, id: 'v6886.s5b.r5_the_turn_facts_have_no_act_field_and_the_own_call_and_the_field_as_measured_are_fixed', sourceRef: 'router/intents.ts turnFactsSchema, ACT_CALL, ACT_FIELD_AS_MEASURED, ACT_ARRANGEMENTS, LIVE_ACT_ARRANGEMENT' }, () => {
-  assert.deepEqual([...ACT_ARRANGEMENTS], ARRANGEMENTS); assert.equal(LIVE_ACT_ARRANGEMENT, null, 'none is live until Ty\'s route-1 picks one');
+proves({ ...C, id: 'v6886.s5b.r5_the_turn_facts_have_no_act_field_and_the_own_call_and_the_field_as_measured_are_fixed', sourceRef: 'router/intents.ts turnFactsSchema, ACT_CALL, ACT_FIELD_AS_MEASURED, ACT_ARRANGEMENTS, LIVE_ACT_ARRANGEMENT (own-call, 6B C4)' }, () => {
+  assert.deepEqual([...ACT_ARRANGEMENTS], ARRANGEMENTS); assert.equal(LIVE_ACT_ARRANGEMENT, 'own-call', '6B C4: own-call is live (9 of 10 errands, request 22, routing 47, no added wait on e31728bc)');
   assert.deepEqual(fieldNames(turnFactsSchema(false)), ['request']); assert.deepEqual(fieldNames(turnFactsSchema(true)), ['request', 'continues_topic']); assert.equal(turnFactsSchema(false).name, 'TaiTurnFacts');
   assert.equal(ACT_FIELD_NAME, 'act_for_me'); assert.equal(ACT_CALL.schema.name, 'TaiTurnAct'); assert.deepEqual(ACT_CALL.schema.fields.map(f => [f.name, f.kind]), [['act_for_me', 'boolean']]); assert.match(ACT_CALL.instructions, /Say whether he gives her a task to carry out for him\.$/);
   assert.ok(Object.isFrozen(ACT_CALL) && Object.isFrozen(ACT_CALL.schema) && Object.isFrozen(ACT_CALL.schema.fields));
@@ -86,8 +111,9 @@ proves({ ...C, id: 'v6886.s5b.r5_actForMeOf_reads_only_the_arrangement_in_use', 
   const ic = (o: Record<string, unknown>) => actForMeOf((o.facts ?? null) as never, { arrangement: 'intent', act: o.act, route: o.route });
   assert.equal(ic({ route: route.errand }), true); assert.equal(ic({ route: route.other }), false); assert.equal(ic({ route: null }), false); assert.equal(ic({ facts: facts.act, act: call.yes, route: route.other }), false, 'the request and the own call do not count here');
   // none live: nothing is an act, however the model answered
-  for (const arrangement of [null, undefined] as const) assert.equal(actForMeOf(facts.act, { arrangement, act: call.yes, route: route.errand }), false, `${arrangement}: with no arrangement live no answer is an act`);
-  assert.equal(actForMeOf(facts.act), false, 'no options: the live arrangement, which is none'); assert.equal(actForMeOf(facts.act, {}), false);
+  assert.equal(actForMeOf(facts.act, { arrangement: null, act: call.yes, route: route.errand }), false, 'null: with no arrangement on no answer is an act');
+  assert.equal(actForMeOf(facts.act, { arrangement: undefined, act: call.yes, route: route.errand }), true, '6B C4: undefined reads the live arrangement, own-call: the call\'s boolean is the act');
+  assert.equal(actForMeOf(facts.act), false, 'no options: the live arrangement (own-call), with no call answer'); assert.equal(actForMeOf(facts.act, {}), false); assert.equal(actForMeOf(facts.none, { act: call.yes }), true, 'options without an arrangement: the live one');
   for (const junk of [null, undefined, 'act', 7, [], {}]) for (const a of ARRANGEMENTS) assert.equal(actForMeOf(junk, { arrangement: a, act: junk, route: junk }), false, `${JSON.stringify(junk)} under ${a} is not an act`);
 });
 
@@ -105,9 +131,10 @@ function rig(o: { arrangement?: ActArrangement | null; decide?: Values | Error; 
   return { calls, records, actArgs, ask: (text = TEXT, state: Record<string, unknown> = {}) => route(text, CTX, { appleReady: true, ...state } as never) };
 }
 
-await provesAsync({ ...C, id: 'v6886.s5b.r5_no_arrangement_live_no_turn_is_an_act_and_the_own_call_is_never_asked', sourceRef: 'router/router.ts createTypedRouter (actArrangement default LIVE_ACT_ARRANGEMENT = null)' }, async () => {
-  const live = rig({ facts: { request: 'act' }, act: { act_for_me: true } }), d = await live.ask();   // the default: the live arrangement, null
-  assert.equal(d.actForMe, undefined, 'by default no turn is an act'); assert.equal(d.request, 'none', '`act` from the facts is read as none'); assert.equal(live.calls.act, 0, 'the own call is not asked'); assert.equal(d.tier, 'apple-model'); assert.equal('actForMe' in live.records.at(-1)!.typed, false);
+await provesAsync({ ...C, id: 'v6886.s5b.r5_the_live_arrangement_is_own_call_and_none_on_makes_no_turn_an_act', sourceRef: 'router/router.ts createTypedRouter (actArrangement default LIVE_ACT_ARRANGEMENT = own-call, 6B C4; null: none)' }, async () => {
+  const live = rig({ facts: { request: 'act' }, act: { act_for_me: true } }), d = await live.ask();   // the default: the live arrangement, own-call
+  assert.equal(d.actForMe, true, '6B C4: by default the own call decides, and its true is an act'); assert.equal(d.request, 'none', '`act` from the facts is read as none'); assert.equal(live.calls.act, 1, 'the own call is asked, beside the decision'); assert.equal(d.tier, 'apple-model'); assert.equal(live.records.at(-1)!.typed.actForMe, true);
+  const stay = rig({ facts: { request: 'act' }, decide: { intent: 'errand' }, act: { act_for_me: false } }), y = await stay.ask(); assert.equal(y.actForMe, undefined, 'the own call said false: no act, whatever the request or the intent said');
   const explicit = rig({ arrangement: null, facts: { request: 'act' }, decide: { intent: 'errand' }, act: { act_for_me: true } }), e = await explicit.ask();
   assert.equal(e.actForMe, undefined, 'nothing the three calls say makes an act when no arrangement is on'); assert.equal(explicit.calls.act, 0); assert.equal(e.schemaValid, true, 'an `errand` intent is still read, as unknown, and is no schema failure'); assert.equal(e.tier, 'apple-model');
 });
@@ -153,6 +180,27 @@ await provesAsync({ ...C, id: 'v6886.s5b.r5_intent_reads_errand_from_the_decisio
   for (const a of ['request-choice', 'own-call', null] as const) { const r = rig({ arrangement: a, decide: { intent: 'errand' }, act: { act_for_me: false } }), z = await r.ask(); assert.equal(z.actForMe, undefined, `${a}: not an act`); assert.equal(z.schemaValid, true, `${a}: not a schema failure`); assert.equal(z.intent, want); }
   // a value that is no intent at all is still a schema failure (Qwen answers)
   const bad = rig({ arrangement: 'intent', decide: { intent: 'sing' } }), s = await bad.ask(); assert.equal(s.schemaValid, false); assert.equal(s.actForMe, undefined); assert.equal(s.answer, 'qwen');
+});
+
+await provesAsync({ ...C, id: 'v6886.s6b.c2_about_her_is_routed_as_locai_help_goes_deep_whatever_the_fast_set_or_pin_and_says_why', sourceRef: 'router/router.ts createTypedRouter (aboutHer: validated as locai-help, deep, RouteDecision.aboutHer; 6B C2)' }, async () => {
+  const rules = (rs: Array<{ intent: string; pin: 'apple' | 'qwen' | 'deep' | null; demoted: boolean }>) => (async () => ({ thresholds: { minSamples: 1, demoteRate: 1, windowTurns: 1 }, rules: rs.map(r => ({ ...r, updatedAt: 1, reason: null })), changes: [] }) as never);
+  const make = (decideValues: Values, rs: Parameters<typeof rules>[0] = []) => {
+    const records: Array<Record<string, any>> = [];
+    const route = createTypedRouter({ actArrangement: null, decide: (async () => ({ values: { ...BASE, ...decideValues }, ms: 3 })) as Decide, facts: (async () => ({ values: { request: 'none' }, ms: 2 })) as Facts, rules: rules(rs), record: d => { records.push(d); } });
+    return { records, ask: (text = 'Who are you?') => route(text, CTX, { appleReady: true } as never) };
+  };
+  // a light, fast turn that would be Apple's: about-her still goes deep, is read as locai-help and is marked
+  const her = make({ intent: 'about-her' }), d = await her.ask();
+  assert.equal(d.answer, 'qwen', 'a question about her is the deep seat\'s, not the light seat\'s'); assert.equal(d.intent, 'locai-help', 'validated as locai-help'); assert.equal(d.aboutHer, true); assert.equal(d.schemaValid, true); assert.equal(d.tier, 'apple-model');
+  assert.match(String(d.reason), /^A question about her \(the typed decision read it\): the deep seat answers, not the light seat\.$/); assert.equal(her.records.at(-1)!.typed.aboutHer, true, 'the decision record carries it'); assert.equal(her.records.at(-1)!.typed.intent, 'locai-help');
+  // whatever the fast set: even with locai-help pinned to Apple, and with a rule that demotes nothing
+  const pinned = make({ intent: 'about-her' }, [{ intent: 'locai-help', pin: 'apple', demoted: false }]), p = await pinned.ask(); assert.equal(p.answer, 'qwen', 'a pin to Apple does not hold it back'); assert.equal(p.aboutHer, true);
+  const deepPin = make({ intent: 'about-her' }, [{ intent: 'locai-help', pin: 'deep', demoted: false }]), q = await deepPin.ask(); assert.equal(q.answer, 'qwen'); assert.match(String(q.reason), /A question about her/, 'her reason, not the pin\'s');
+  // not about her: locai-help itself is unchanged and unmarked; a pin to Apple still holds for it
+  const help = make({ intent: 'locai-help' }, [{ intent: 'locai-help', pin: 'apple', demoted: false }]), h = await help.ask('How do I start a Hub job in LocAI?'); assert.equal(h.aboutHer, undefined, 'locai-help is not marked'); assert.equal(h.answer, 'apple', 'a pin to Apple holds for an ordinary locai-help turn'); assert.equal('aboutHer' in help.records.at(-1)!.typed, false);
+  const small = make({ intent: 'small-talk' }), sm = await small.ask('Good morning.'); assert.equal(sm.aboutHer, undefined); assert.equal(sm.answer, 'apple', 'must not change: an ordinary light turn is still Apple\'s');
+  // a made-up value is still a schema failure
+  const bad = make({ intent: 'about-hers' }), b = await bad.ask(); assert.equal(b.schemaValid, false); assert.equal(b.aboutHer, undefined);
 });
 
 await provesAsync({ ...C, id: 'v6886.s5b.r5_appleActCall_asks_the_typed_call_alone_with_his_words', sourceRef: 'router/router.ts appleActCall (native transport stub)' }, async () => {

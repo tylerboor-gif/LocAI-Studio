@@ -4,8 +4,7 @@
 // hybrid brain's typed route hands a fresh-information turn to the lookup. No model is real; $0; nothing leaves.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { withWebLookup, explicitWebQuery, freshQuery, splitPassages, rankWebPassages, setWebEmbedderForTests, webDataBlock, WEB_INSTRUCTION, askFirst } from '../../src/utils/tai/browser/webLookup';
-import { BROWSER_CONSENT_OFF } from '../../src/utils/tai/browser/browserIntent';
+import { withWebLookup, freshQuery, splitPassages, rankWebPassages, setWebEmbedderForTests, webDataBlock, WEB_INSTRUCTION, askFirst } from '../../src/utils/tai/browser/webLookup';
 import { setNativeTransportForTests, nativeConsentArm, type WebDoc } from '../../src/utils/tai/nativeClient';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import { calendarReadRequest, calendarToolRequest } from '../../src/utils/tai/senses/calendarRange';
@@ -19,13 +18,9 @@ import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 const C = { claim: undefined as never };
 setWebEmbedderForTests(null);   // words only here; meaning search is the Shelf's ranker, proven with its own fixtures
 
-proves({ ...C, id: 'v6871.g3.query_is_the_owners_words', evidence: 'production-behavior', sourceRef: 'webLookup.explicitWebQuery / freshQuery' }, () => {
-  assert.equal(explicitWebQuery('TAI, search the web for lumen bridge opening'), 'lumen bridge opening');
-  assert.equal(explicitWebQuery('look up the lumen bridge online'), 'the lumen bridge');
-  assert.equal(explicitWebQuery('google lumen bridge'), 'lumen bridge');
-  assert.equal(explicitWebQuery('what happened with the lumen bridge this week?'), null, 'a question is routed by the typed router, not by words');
-  assert.equal(explicitWebQuery('look up it'), null);
+proves({ ...C, id: 'v6871.g3.query_is_the_owners_words', evidence: 'production-behavior', sourceRef: 'webLookup.freshQuery (6B C1: the lead-word explicitWebQuery is gone)' }, () => {
   assert.equal(freshQuery('Hey TAI, what happened with the Lumen Bridge this week?'), 'what happened with the Lumen Bridge this week');
+  assert.equal(freshQuery('look up the lumen bridge online.'), 'look up the lumen bridge online', 'no wording is read out of his words: a search starts from the decision, and the writer\'s query is what is searched');
 });
 
 proves({ ...C, id: 'v6871.g3.passages_about_1200_chars', evidence: 'production-behavior', sourceRef: 'webLookup.splitPassages' }, () => {
@@ -61,12 +56,13 @@ await provesAsync({ ...C, id: 'v6871.g3.search_fetch_answer_with_sources', evide
   setNativeTransportForTests(L.fetcher);
   const seen: TaiResponderContext[] = [];
   const brain = { source: 'qwen-local', label: 'q', respond: async (_t: string, c: TaiResponderContext) => { seen.push(c); return c.hostData ? 'The Lumen Bridge opened to walkers on Tuesday [W1].' : 'model'; } } as unknown as TaiResponder;
-  const turn = async (text: string, extra: Partial<TaiResponderContext> = {}) => { const shown: string[] = [], routes: TaiTurnRoute[] = []; const out = await withWebLookup(brain).respond(text, { turnIndex: 1, sessionId: 's1', onText: (t: string) => shown.push(t), onRoute: (r: TaiTurnRoute) => routes.push(r), ...extra } as TaiResponderContext); return { out, shown, routes }; };
+  // 6B C1: a lookup starts from the decision's fresh field: the brain here is the one that, given the decision, calls freshLookup (its answer is the turn's, or the brain's own when none).
+  const turn = async (text: string, extra: Partial<TaiResponderContext> = {}) => { const shown: string[] = [], routes: TaiTurnRoute[] = []; const web = withWebLookup(brain); const ctx = { turnIndex: 1, sessionId: 's1', onText: (t: string) => shown.push(t), onRoute: (r: TaiTurnRoute) => routes.push(r), ...extra } as TaiResponderContext; const first = await web.respond(text, ctx); const looked = await seen.at(-1)!.freshLookup!({ needsFreshInformation: true } as never); const out = looked ?? first; return { out, shown, routes }; };
   try {
-    const off = await turn('search the web for lumen bridge');
-    assert.equal(off.out, BROWSER_CONSENT_OFF, 'web pages are off until the owner arms browser-read'); assert.equal(fixtures.hits.length, 0, 'nothing was loaded');
+    const off = await turn('lumen bridge');
+    assert.equal(off.out, 'model', 'web pages are off until the owner arms browser-read: the turn is answered as before'); assert.equal(fixtures.hits.length, 0, 'nothing was loaded');
     await nativeConsentArm('browser-read', { standing: true });
-    const r = await turn('TAI, search the web for lumen bridge');
+    const r = await turn('TAI, lumen bridge');
     // v6.8.8.1 B1 (F5): the floor says "Looking that up" when the answer is late; the reply text no longer does.
     assert.ok(!r.shown.some(t => /Looking that up/i.test(t)), 'the text never says "Looking that up"');
     assert.ok(fixtures.hits.some(h => h === '/engine-duckduckgo.html'), 'the engine page was opened in LocAI Browser');
@@ -114,7 +110,7 @@ await provesAsync({ ...C, id: 'v6871.g3.fresh_information_routes_to_the_web_and_
     assert.equal(fixtures.hits.length, hits, 'nothing searched before the owner said yes');
     assert.equal(await ask('no'), 'Okay, I won’t search.');
     assert.equal(fixtures.hits.length, hits);
-    assert.equal(await ask('search the web for lumen bridge', [mailTurn]), askFirst('lumen bridge'));
+    assert.equal(await ask('lumen bridge', [mailTurn]), askFirst('lumen bridge'));
     assert.doesNotMatch(await ask('yes'), /Looking that up|^Okay, I won/, 'after yes, the exact query shown is the one searched (an answer, not the announcement)');
     assert.ok(fixtures.hits.length > hits);
   } finally { setNativeTransportForTests(null); await L.close(); await fixtures.close(); }
@@ -125,11 +121,10 @@ await provesAsync({ ...C, id: 'v6871.g3.fresh_information_routes_to_the_web_and_
 // v6.8.8 P1b (item 3): that word list is removed. The question is claimed by none of LocAI's own rules, so it reaches the
 // typed decision, and it is looked up when the decision says it needs fresh information.
 const NEWS = ["what's this I hear about Gemini Hydrogen being released today?", 'any news on the lumen bridge?', 'was the new Pixel announced yesterday?', "what's the latest on the lumen bridge", 'Hey TAI, is the lumen bridge in the news?', 'what got launched this week by Apple?'];
-proves({ ...C, id: 'v68713.a_news_question_is_claimed_by_no_rule_and_reaches_the_typed_decision', evidence: 'production-behavior', sourceRef: 'senses/calendarRange.ts calendarReadRequest, calendarToolRequest; router/router.ts deterministicIntent; webLookup.explicitWebQuery' }, () => {
+proves({ ...C, id: 'v68713.a_news_question_is_claimed_by_no_rule_and_reaches_the_typed_decision', evidence: 'production-behavior', sourceRef: 'senses/calendarRange.ts calendarReadRequest, calendarToolRequest; router/router.ts deterministicIntent' }, () => {
   for (const q of NEWS) {
     assert.ok(!calendarReadRequest(q) && !calendarToolRequest(q), `the calendar rule does not claim it: ${q}`);
     assert.equal(deterministicIntent(q), null, `nor a simple-turn rule: ${q}`);
-    assert.equal(explicitWebQuery(q), null, `and no wording sends it to the web by itself: ${q}`);
   }
   // A question about the owner's calendar is still the calendar rule's.
   assert.ok(calendarReadRequest('anything on my calendar today?'));
@@ -174,7 +169,10 @@ await provesAsync({ ...C, id: 'v6871.g3.blocked_engines_never_guessed', evidence
   const brain = { source: 'qwen-local', label: 'q', respond: async () => { asked++; return 'model'; } } as unknown as TaiResponder;
   try {
     await nativeConsentArm('browser-read', { standing: true });
-    const out = await withWebLookup(brain).respond('search the web for lumen bridge', { turnIndex: 1, sessionId: 's3', onText: () => {}, onRoute: () => {} } as TaiResponderContext);
+    let fl: TaiResponderContext['freshLookup'];
+    const capture = { source: 'qwen-local', label: 'q', respond: async (_t: string, c: TaiResponderContext) => { fl = c.freshLookup; asked++; return 'model'; } } as unknown as TaiResponder;
+    await withWebLookup(capture).respond('lumen bridge', { turnIndex: 1, sessionId: 's3', onText: () => {}, onRoute: () => {} } as TaiResponderContext); asked = 0;
+    const out = await fl!({ needsFreshInformation: true } as never);
     assert.match(out, /^Every search engine asked LocAI Browser to prove it’s human, so I didn’t get results\. I don’t try those checks\.$/);
     assert.equal(asked, 0, 'no model guessed an answer');
   } finally { setNativeTransportForTests(null); await L.close(); await fixtures.close(); }

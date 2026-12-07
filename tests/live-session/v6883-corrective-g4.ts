@@ -19,7 +19,7 @@ const EXCHANGE = { said: 'earlier question', reply: 'earlier reply' };
 const rules = async () => ({ rules: [] }) as never;
 
 proves({ ...C, id: 'v6883.g4.the_routing_decision_has_no_request_or_continues_topic_and_its_instructions_are_unchanged', sourceRef: 'router.ts decisionRequest, intents.ts ROUTER_SCHEMA / ROUTER_VERSION' }, () => {
-  assert.equal(ROUTER_VERSION, 8);
+  assert.equal(ROUTER_VERSION, 9);   // 8 from this build's G4; 9 from 6B C1 (the fresh field's wording)
   const lessons = 'Example: "x" → intent: web';
   const reqs = [decisionRequest(), decisionRequest(undefined, undefined, null, true), decisionRequest('desk fact'), decisionRequest('desk fact', undefined, null, true), decisionRequest(undefined, HUB), decisionRequest(undefined, HUB, null, true), decisionRequest('desk fact', HUB, lessons, true)];
   for (const r of reqs) { const n = names(r); assert.ok(!n.includes(REQUEST_FIELD.name) && !n.includes(CONTINUES_TOPIC_FIELD.name), `no request or continues_topic in ${n.join(',')}`); }
@@ -154,4 +154,4 @@ await provesAsync({ ...C, id: 'v6884.b7.the_facts_calls_own_time_reaches_the_dec
   assert.equal(t.route.factsMs, 2, 'the turn\'s route carries it'); assert.equal(t.route.decideMs, 3);
 });
 
-finishEvidenceSuite('v6.8.8.3 corrective G4: request and continues_topic leave the routing decision for the facts call; the unknown-intent fallback; router version 8');
+finishEvidenceSuite('v6.8.8.3 corrective G4: request and continues_topic leave the routing decision for the facts call; the unknown-intent fallback; router version 8, now 9');

@@ -4,16 +4,18 @@
 // search before the `resume` request is read, "try again" after a search) around the real withWebLookup with stubbed seats and a
 // scripted decision, qwenResponder.ts qwenTurnNote with router/conversation.ts NO_LATER_LINE. The query writer is Apple's typed call
 // (schema TaiSearchQuery), answered by a scripted launcher; the web is the same launcher (every search answered at once, no page loads).
-// The real Apple writer and the private cloud one are measured by route-1 on Ty's Mac, not here. Made-up data only; no test reads
+// 6B (C1): the private cloud writer is live (the launcher's /tai/pcc/chat is scripted by the same world); the writer says which kind of
+// ask it read (question, yes, again, none) and the host's startsSearch decides. The real writers are measured by route-1 on Ty's Mac, not here. Made-up data only; no test reads
 // today's date; the writer's bound is shortened by the test (the setTimeout shim below), never waited on. $0, no network.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { existsSync, readFileSync } from 'node:fs';
-import { QUERY_WRITERS, LIVE_QUERY_WRITER, QUERY_WRITER_MS, QUERY_INSTRUCTIONS, QUERY_SCHEMA, QUERY_PCC_FORMAT, QUERY_ASKS, queryPrompt, writtenOf, pccLineValues, writeQuery, type QueryAsk, type SearchExchange } from '../../src/utils/tai/browser/queryWriter';
+import { QUERY_WRITERS, LIVE_QUERY_WRITER, QUERY_WRITER_MS, QUERY_INSTRUCTIONS, QUERY_SCHEMA, QUERY_PCC_FORMAT, QUERY_ASKS, QUERY_KINDS, queryPrompt, writtenOf, pccLineValues, startsSearch, writeQuery, type QueryAsk, type SearchExchange } from '../../src/utils/tai/browser/queryWriter';
 import { withWebLookup, searchExchangeOf, setWebEmbedderForTests, forgetWebDocsForTests } from '../../src/utils/tai/browser/webLookup';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import { createTypedRouter, type Decide, type Facts } from '../../src/utils/tai/router/router';
+import { LOOKUP_BRIDGE_MS } from '../../src/utils/tai/floor/lookupBridge';
 import { NO_LATER_LINE, QWEN_CURRENT_FACTS_LINE } from '../../src/utils/tai/router/conversation';
 import { qwenTurnNote } from '../../src/utils/tai/qwenResponder';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
@@ -22,8 +24,8 @@ import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const realSetTimeout = globalThis.setTimeout;
-// The writer's bound (QUERY_WRITER_MS, 2500) is shortened to a few ms wherever the real freshLookup runs it; its value is asserted below.
-(globalThis as { setTimeout: unknown }).setTimeout = ((f: () => void, ms?: number, ...a: unknown[]) => realSetTimeout(f, ms === QUERY_WRITER_MS ? 5 : ms, ...a)) as typeof setTimeout;
+// The writer's bound (QUERY_WRITER_MS, 2500) and the lookup bridge's wait (LOOKUP_BRIDGE_MS, 2000) are shortened to a few ms wherever the real freshLookup runs it; its value is asserted below.
+(globalThis as { setTimeout: unknown }).setTimeout = ((f: () => void, ms?: number, ...a: unknown[]) => realSetTimeout(f, ms === QUERY_WRITER_MS || ms === LOOKUP_BRIDGE_MS ? 5 : ms, ...a)) as typeof setTimeout;
 const settle = (ms = 30) => new Promise<void>(r => realSetTimeout(r, ms));
 setWebEmbedderForTests(null);
 
@@ -32,12 +34,12 @@ const aborted = (): AbortSignal => AbortSignal.abort();
 /* ── queryWriter.ts: the pure parts ── */
 proves({ ...C, id: 'v6886.s5b.r4_the_writers_the_live_one_and_the_bound', sourceRef: 'browser/queryWriter.ts QUERY_WRITERS, LIVE_QUERY_WRITER, QUERY_WRITER_MS, QUERY_ASKS' }, () => {
   assert.deepEqual([...QUERY_WRITERS], ['apple', 'pcc'], 'two candidates, the ones route-1 measures');
-  assert.ok(QUERY_WRITERS.includes(LIVE_QUERY_WRITER), 'the live writer is one of the candidates'); assert.equal(LIVE_QUERY_WRITER, 'apple');
+  assert.ok(QUERY_WRITERS.includes(LIVE_QUERY_WRITER), 'the live writer is one of the candidates'); assert.equal(LIVE_QUERY_WRITER, 'pcc', '6B C1: the private cloud writes (22 of 25 at 667 ms on e31728bc)');
   assert.equal(QUERY_WRITER_MS, 2500, 'a late writer means his words as heard after 2.5 s');
   assert.deepEqual(Object.keys(QUERY_ASKS).sort(), ['apple', 'pcc'], 'each candidate has its ask');
-  assert.deepEqual(QUERY_SCHEMA.fields.map(f => f.name), ['search', 'query']); assert.equal(QUERY_SCHEMA.name, 'TaiSearchQuery');
-  assert.match(QUERY_PCC_FORMAT, /SEARCH:/); assert.match(QUERY_PCC_FORMAT, /NO SEARCH/);
-  assert.match(QUERY_INSTRUCTIONS, /yes to her offer/, 'the writer is told what a yes to her offer means'); assert.match(QUERY_INSTRUCTIONS, /try again|trying again|ask(ing)? her to try again/i, 'and what asking her to try again means');
+  assert.deepEqual(QUERY_SCHEMA.fields.map(f => f.name), ['search', 'asks', 'query']); assert.deepEqual([...QUERY_KINDS], ['question', 'yes', 'again', 'none']); assert.deepEqual(QUERY_SCHEMA.fields.find(f => f.name === 'asks')?.choices, ['question', 'yes', 'again', 'none']); assert.equal(QUERY_SCHEMA.name, 'TaiSearchQuery');
+  assert.match(QUERY_PCC_FORMAT, /SEARCH:/); assert.match(QUERY_PCC_FORMAT, /YES:/); assert.match(QUERY_PCC_FORMAT, /AGAIN:/); assert.match(QUERY_PCC_FORMAT, /NO SEARCH/);
+  assert.match(QUERY_INSTRUCTIONS, /yes to her offer/, 'the writer is told what a yes to her offer means'); assert.match(QUERY_INSTRUCTIONS, /try her last search again/i, 'and what asking her to try again means'); assert.match(QUERY_INSTRUCTIONS, /No search when[^.]*telling her something about himself, asking her to remember something, answering a question of hers that did not offer to look anything up, thanks/, '6B C1: the must-not-search kinds are named to the writer');
 });
 proves({ ...C, id: 'v6886.s5b.r4_queryPrompt_is_the_exchange_then_his_message', sourceRef: 'browser/queryWriter.ts queryPrompt' }, () => {
   const ex: SearchExchange = { hisLast: 'Which flour do bakers use?', herLast: 'Bread flour, mostly. Want me to look up which brands they like?', lastSearch: { query: 'flour brands bakers', found: false } };
@@ -51,22 +53,47 @@ proves({ ...C, id: 'v6886.s5b.r4_queryPrompt_is_the_exchange_then_his_message', 
   const long = queryPrompt('m'.repeat(900), { hisLast: 'h'.repeat(900), herLast: 'r'.repeat(900), lastSearch: { query: 'q'.repeat(900), found: true } });
   assert.ok(!long.includes('h'.repeat(401)) && !long.includes('r'.repeat(601)) && !long.includes('q'.repeat(201)) && !long.includes('m'.repeat(601)), 'each part is cut to its bound');
 });
-proves({ ...C, id: 'v6886.s5b.r4_writtenOf_reads_the_values_the_host_trusts', sourceRef: 'browser/queryWriter.ts writtenOf' }, () => {
-  assert.deepEqual(writtenOf({ search: true, query: 'best bread flour brands' }), { search: true, query: 'best bread flour brands' });
-  assert.deepEqual(writtenOf({ search: false, query: 'ignored' }), { search: false }, 'no search: the query is ignored');
-  assert.deepEqual(writtenOf({ search: true, query: '“bread   flour\nbrands”' }), { search: true, query: 'bread flour brands' }, 'quotes taken off, white space folded');
-  assert.deepEqual(writtenOf({ search: true, query: '  bread flour  ' }), { search: true, query: 'bread flour' }, 'outer white space is trimmed');
+proves({ ...C, id: 'v6886.s5b.r4_writtenOf_reads_the_values_the_host_trusts', sourceRef: 'browser/queryWriter.ts writtenOf (kinds, 6B C1)' }, () => {
+  assert.deepEqual(writtenOf({ search: true, query: 'best bread flour brands' }), { search: true, query: 'best bread flour brands', kind: 'question' }, 'no kind reads as a question (an older writer)');
+  assert.deepEqual(writtenOf({ search: true, asks: 'question', query: 'tide table' }), { search: true, query: 'tide table', kind: 'question' });
+  assert.deepEqual(writtenOf({ search: true, asks: 'yes', query: 'flour brands' }), { search: true, query: 'flour brands', kind: 'yes' });
+  assert.deepEqual(writtenOf({ search: true, asks: 'again', query: 'flour brands' }), { search: true, query: 'flour brands', kind: 'again' });
+  assert.deepEqual(writtenOf({ search: true, asks: 'none', query: 'flour brands' }), { search: false, kind: 'none' }, 'a search the writer called none is no search');
+  assert.deepEqual(writtenOf({ search: true, asks: 'something else', query: 'flour brands' }), { search: true, query: 'flour brands', kind: 'question' }, 'an unknown kind reads as a question');
+  assert.deepEqual(writtenOf({ search: false, query: 'ignored' }), { search: false, kind: 'none' }, 'no search: the query is ignored');
+  assert.deepEqual(writtenOf({ search: false, asks: 'yes', query: 'ignored' }), { search: false, kind: 'none' }, 'search false stands whatever the kind');
+  assert.deepEqual(writtenOf({ search: true, query: '“bread   flour\nbrands”' }), { search: true, query: 'bread flour brands', kind: 'question' }, 'quotes taken off, white space folded');
+  assert.deepEqual(writtenOf({ search: true, query: '  bread flour  ' }), { search: true, query: 'bread flour', kind: 'question' }, 'outer white space is trimmed');
   for (const bad of [null, undefined, 'search', 7, {}, { query: 'x y' }, { search: 'yes', query: 'x y' }, { search: true }, { search: true, query: '' }, { search: true, query: 'a' }, { search: true, query: 5 }, { search: true, query: 'x'.repeat(201) }])
     assert.equal(writtenOf(bad), null, `${JSON.stringify(bad)?.slice(0, 40)} is unusable`);
-  assert.deepEqual(writtenOf({ search: true, query: 'x'.repeat(200) }), { search: true, query: 'x'.repeat(200) }, '200 characters is the limit and is kept');
+  assert.deepEqual(writtenOf({ search: true, query: 'x'.repeat(200) }), { search: true, query: 'x'.repeat(200), kind: 'question' }, '200 characters is the limit and is kept');
 });
-proves({ ...C, id: 'v6886.s5b.r4_pccLineValues_reads_the_private_clouds_one_line', sourceRef: 'browser/queryWriter.ts pccLineValues' }, () => {
-  assert.deepEqual(pccLineValues('SEARCH: tide table for the harbour'), { search: true, query: 'tide table for the harbour' });
-  assert.deepEqual(pccLineValues('search:tide table'), { search: true, query: 'tide table' }, 'case and the space after the colon do not matter');
-  assert.deepEqual(pccLineValues('NO SEARCH'), { search: false }); assert.deepEqual(pccLineValues('no search.'), { search: false });
-  assert.deepEqual(pccLineValues('\n\n  SEARCH: first line wins\nNO SEARCH'), { search: true, query: 'first line wins' }, 'the first non-empty line is read');
-  for (const bad of ['', '   ', 'Sure, I will search for that', 'SEARCH:', 'SEARCH:   ', null as unknown as string, undefined as unknown as string]) assert.equal(pccLineValues(bad), null, `${JSON.stringify(bad)} is unusable`);
-  assert.deepEqual(writtenOf(pccLineValues('SEARCH: tide table')), { search: true, query: 'tide table' });
+proves({ ...C, id: 'v6886.s5b.r4_pccLineValues_reads_the_private_clouds_one_line', sourceRef: 'browser/queryWriter.ts pccLineValues (SEARCH / YES / AGAIN / NO SEARCH, 6B C1)' }, () => {
+  assert.deepEqual(pccLineValues('SEARCH: tide table for the harbour'), { search: true, query: 'tide table for the harbour', asks: 'question' });
+  assert.deepEqual(pccLineValues('search:tide table'), { search: true, query: 'tide table', asks: 'question' }, 'case and the space after the colon do not matter');
+  assert.deepEqual(pccLineValues('YES: flour brands bakers like'), { search: true, query: 'flour brands bakers like', asks: 'yes' }, 'his yes to her offer');
+  assert.deepEqual(pccLineValues('Again: harbour tide table'), { search: true, query: 'harbour tide table', asks: 'again' }, 'a retry of her last search');
+  assert.deepEqual(pccLineValues('NO SEARCH'), { search: false, asks: 'none' }); assert.deepEqual(pccLineValues('no search.'), { search: false, asks: 'none' });
+  assert.deepEqual(pccLineValues('\n\n  SEARCH: first line wins\nNO SEARCH'), { search: true, query: 'first line wins', asks: 'question' }, 'the first non-empty line is read');
+  for (const bad of ['', '   ', 'Sure, I will search for that', 'SEARCH:', 'SEARCH:   ', 'MAYBE: tide table', null as unknown as string, undefined as unknown as string]) assert.equal(pccLineValues(bad), null, `${JSON.stringify(bad)} is unusable`);
+  assert.deepEqual(writtenOf(pccLineValues('SEARCH: tide table')), { search: true, query: 'tide table', kind: 'question' });
+  assert.deepEqual(writtenOf(pccLineValues('YES: tide table')), { search: true, query: 'tide table', kind: 'yes' }, 'the kind survives into the written answer');
+  assert.deepEqual(writtenOf(pccLineValues('AGAIN: tide table')), { search: true, query: 'tide table', kind: 'again' });
+  assert.deepEqual(writtenOf(pccLineValues('NO SEARCH')), { search: false, kind: 'none' });
+});
+proves({ ...C, id: 'v6886.s6b.c1_startsSearch_fresh_starts_any_search_otherwise_only_a_yes_after_her_offer_or_a_retry_after_a_search', sourceRef: 'browser/queryWriter.ts startsSearch (6B C1)' }, () => {
+  const s = (outcome: string, kind: string | undefined, fresh: boolean, herAsked: boolean, lastSearch: boolean) => startsSearch({ outcome, ...(kind ? { kind } : {}) } as never, { fresh, herAsked, lastSearch });
+  // a fresh-marked turn: whatever kind the writer wrote, a written search runs
+  for (const kind of ['question', 'yes', 'again']) for (const herAsked of [false, true]) for (const lastSearch of [false, true]) assert.equal(s('search', kind, true, herAsked, lastSearch), true, `fresh, ${kind}, herAsked ${herAsked}, lastSearch ${lastSearch}: searches`);
+  // not fresh: a question never starts one, a yes only after her offer, an again only with a search before it
+  for (const herAsked of [false, true]) for (const lastSearch of [false, true]) assert.equal(s('search', 'question', false, herAsked, lastSearch), false, `not fresh, a question, herAsked ${herAsked}, lastSearch ${lastSearch}: never`);
+  assert.equal(s('search', 'yes', false, true, false), true, 'a yes after her offer'); assert.equal(s('search', 'yes', false, true, true), true);
+  assert.equal(s('search', 'yes', false, false, false), false, 'a yes with no offer of hers asked'); assert.equal(s('search', 'yes', false, false, true), false, 'a last search is not an offer');
+  assert.equal(s('search', 'again', false, false, true), true, 'a retry after a search'); assert.equal(s('search', 'again', false, true, true), true);
+  assert.equal(s('search', 'again', false, true, false), false, 'a retry with no search before it'); assert.equal(s('search', 'again', false, false, false), false);
+  assert.equal(s('search', undefined, false, true, true), false, 'a search with no kind is not a yes or a retry');
+  // late, failed, unusable and no-search never start one, fresh or not
+  for (const outcome of ['late', 'failed', 'unusable', 'no-search']) for (const fresh of [false, true]) for (const kind of ['question', 'yes', 'again', 'none']) assert.equal(s(outcome, kind, fresh, true, true), false, `${outcome} (fresh ${fresh}, ${kind}) starts nothing here`);
 });
 
 /* ── writeQuery: each outcome, with a stepped clock ── */
@@ -76,11 +103,12 @@ await provesAsync({ ...C, id: 'v6886.s5b.r4_writeQuery_search_no_search_failed_a
   const ask = (reply: unknown | (() => never)): QueryAsk => async (prompt) => { shown.push(prompt); clock += 180; if (typeof reply === 'function') (reply as () => never)(); return reply; };
   const ex: SearchExchange = { herLast: 'Want me to look that up?' };
   const found = await writeQuery('Sure.', ex, { ask: ask({ search: true, query: 'bread flour brands' }), now });
-  assert.deepEqual(found, { outcome: 'search', query: 'bread flour brands', ms: 180, by: 'apple' }, 'a search: the written query, the ms the ask took, the default writer');
+  assert.deepEqual(found, { outcome: 'search', query: 'bread flour brands', ms: 180, by: 'pcc', kind: 'question' }, 'a search: the written query, its kind, the ms the ask took, the default writer (the private cloud)');
   assert.deepEqual(shown, [queryPrompt('Sure.', ex)], 'the ask was given the prompt from his message and the exchange');
-  clock = 5000; assert.deepEqual(await writeQuery('Thanks.', {}, { ask: ask({ search: false, query: '' }), now, writer: 'pcc' }), { outcome: 'no-search', query: null, ms: 180, by: 'pcc' }, 'no search, by the writer named');
+  clock = 2000; assert.deepEqual(await writeQuery('Sure.', ex, { ask: ask({ search: true, asks: 'yes', query: 'flour brands' }), now }), { outcome: 'search', query: 'flour brands', ms: 180, by: 'pcc', kind: 'yes' }, 'a yes is written as a yes');
+  clock = 5000; assert.deepEqual(await writeQuery('Thanks.', {}, { ask: ask({ search: false, query: '' }), now, writer: 'pcc' }), { outcome: 'no-search', query: null, ms: 180, by: 'pcc', kind: 'none' }, 'no search, by the writer named');
   clock = 5000; const failed = await writeQuery('x', {}, { ask: ask(() => { throw new Error('model down'); }), now });
-  assert.deepEqual(failed, { outcome: 'failed', query: null, ms: 180, by: 'apple' }, 'a throwing ask is failed, never thrown');
+  assert.deepEqual(failed, { outcome: 'failed', query: null, ms: 180, by: 'pcc' }, 'a throwing ask is failed, never thrown');
   clock = 0; assert.equal((await writeQuery('x', {}, { ask: () => Promise.reject(new Error('refused')), now })).outcome, 'failed', 'a rejecting ask is failed');
   for (const bad of [null, { search: true, query: '' }, { search: 'maybe' }, 'SEARCH: flour']) { clock = 0; const r = await writeQuery('x', {}, { ask: ask(bad), now }); assert.deepEqual([r.outcome, r.query], ['unusable', null], `${JSON.stringify(bad)} is unusable`); assert.equal(r.ms, 180); }
   clock = 900; const back = await writeQuery('x', {}, { ask: async () => { clock = 400; return { search: false }; }, now });
@@ -155,43 +183,57 @@ proves({ ...C, id: 'v6886.s5b.r4_searchExchangeOf_reads_what_he_heard_and_leaves
 
 /* ── the launcher: the writer's typed call and the web, scripted ── */
 type WriterSays = Record<string, unknown> | 'fail' | 'hang';
-function world(writer: (prompt: string) => WriterSays) {
-  const searches: string[] = [], prompts: string[] = [];
+type Wrote = { search: boolean; asks?: string; query: string };
+/** The private cloud's one line for what a scripted writer says (queryWriter.ts QUERY_PCC_FORMAT). */
+const pccLineOf = (v: Wrote): string => (v.search === false ? 'NO SEARCH' : `${({ yes: 'YES', again: 'AGAIN' } as Record<string, string>)[v.asks ?? ''] ?? 'SEARCH'}: ${v.query}`);
+interface WorldOpts { /** pages that load (their text), else every page fails to load */ pages?: boolean; /** Apple's bridge line (the on-device model's one short reply), else none is written */ bridge?: string; /** the search takes this long (ms) */ searchMs?: number }
+function world(writer: (prompt: string) => WriterSays, wo: WorldOpts = {}) {
+  const searches: string[] = [], prompts: string[] = [], by: Array<'apple' | 'pcc'> = [];
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input);
     if (path.endsWith('/tai/native/consent')) return json({ capabilities: [{ id: 'browser-read', armed: true }], log: [] });
-    if (path.endsWith('/web/search')) { const query = String(JSON.parse(String(init?.body)).query); searches.push(query); return json({ ok: true, engine: 'fixture', query, results: [{ title: query, url: `https://example.org/${encodeURIComponent(query)}`, snippet: query }], attempts: [{ engine: 'fixture', code: 'ok', ms: 1, count: 1 }], ms: 1 }); }
-    if (path.endsWith('/web/fetch')) { const urls = JSON.parse(String(init?.body)).urls as string[]; return json({ docs: urls.map(url => ({ url, code: 'load-failed' })), ms: 1 }); }
+    if (path.endsWith('/web/search')) { const query = String(JSON.parse(String(init?.body)).query); searches.push(query); if (wo.searchMs) await new Promise<void>(r => realSetTimeout(r, wo.searchMs)); return json({ ok: true, engine: 'fixture', query, results: [{ title: query, url: `https://example.org/${encodeURIComponent(query)}`, snippet: query }], attempts: [{ engine: 'fixture', code: 'ok', ms: 1, count: 1 }], ms: 1 }); }
+    if (path.endsWith('/web/fetch')) { const urls = JSON.parse(String(init?.body)).urls as string[]; return json({ docs: urls.map((url, i) => (wo.pages ? { docId: `d${i}`, url, title: `Page ${i}`, origin: 'https://example.org', text: `Made-up page text number ${i} about the lumen bridge.`, chars: 50, fullChars: 50, truncated: false, method: 'article', textSha256: 'a'.repeat(64), fetchedAt: 1, loadMs: 1, fetchMs: 1 } : { url, code: 'load-failed' })), ms: 1 }); }
+    if (path.endsWith('/tai/pcc/chat')) {   // 6B C1: the private cloud writes (live); one line back
+      const b = JSON.parse(String(init?.body)); const prompt = String(b.messages.at(-1).content);
+      prompts.push(prompt); by.push('pcc'); const says = writer(prompt);
+      if (says === 'fail') return json({ code: 'unavailable' }, 503);
+      if (says === 'hang') return new Promise<Response>((_res, rej) => init?.signal?.addEventListener('abort', () => rej(Object.assign(new Error('aborted'), { name: 'AbortError' }))));
+      return new Response(`${JSON.stringify({ type: 'text', text: pccLineOf(says as Wrote) })}\n${JSON.stringify({ type: 'done' })}\n`, { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } });
+    }
     if (path.endsWith('/tai/native/invoke')) {
       const b = JSON.parse(String(init?.body));
+      if (wo.bridge != null && b.module === 'appleModel' && (b.op === 'open' || b.op === 'close')) return new Response(JSON.stringify({ t: 'result', result: {}, receipt: {} }) + '\n', { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } });
+      if (wo.bridge != null && b.module === 'appleModel' && b.op === 'respond') return new Response(JSON.stringify({ t: 'result', result: { text: wo.bridge }, receipt: {} }) + '\n', { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } });
       if (b.module !== 'appleModel' || b.op !== 'decide' || b.args?.schema?.name !== 'TaiSearchQuery') return json({ code: 'not-scripted' }, 404);
-      prompts.push(String(b.args.prompt)); const says = writer(String(b.args.prompt));
+      prompts.push(String(b.args.prompt)); by.push('apple'); const says = writer(String(b.args.prompt));
       if (says === 'fail') return json({ code: 'model-unavailable' }, 503);
       if (says === 'hang') return new Promise<Response>((_res, rej) => init?.signal?.addEventListener('abort', () => rej(Object.assign(new Error('aborted'), { name: 'AbortError' }))));
       return new Response(JSON.stringify({ t: 'result', result: { values: says }, receipt: {} }) + '\n', { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } });
     }
     return json({}, 404);
   }) as typeof fetch;
-  return { searches, prompts, fetcher };
+  return { searches, prompts, by, fetcher };
 }
-const SEARCH = (query: string) => ({ search: true, query }), NOTHING = { search: false, query: '' };
+const SEARCH = (query: string) => ({ search: true, query }), YES = (query: string) => ({ search: true, asks: 'yes', query }), AGAIN = (query: string) => ({ search: true, asks: 'again', query }), NOTHING = { search: false, query: '' };
 
 /** A web-lookup wrapper over a brain that only keeps the context it was given: `freshLookup` is then called as the hybrid would. */
-function lookupRig(w: ReturnType<typeof world>, history: TaiTurnV1[] = []) {
+function lookupRig(w: ReturnType<typeof world>, history: TaiTurnV1[] = [], tag = 'r4') {
   forgetWebDocsForTests(); setNativeTransportForTests(w.fetcher);
+  const realFetch = globalThis.fetch; globalThis.fetch = w.fetcher;   // the private cloud writer asks through the global fetch
   const seen: TaiResponderContext[] = [];
   const brain = { source: 'qwen-local', label: 'q', respond: async (_t: string, c: TaiResponderContext) => { seen.push(c); return 'model'; } } as unknown as TaiResponder;
   const web = withWebLookup(brain);
   let n = 0;
   const fresh = async (text: string, decision: Record<string, unknown>, o: { signal?: AbortSignal } = {}) => {
     const routes: TaiTurnRoute[] = [], reports: string[] = []; const before = w.searches.length;
-    await web.respond(text, { turnIndex: ++n, sessionId: `r4-${n}`, history, currentTurnId: 'cur', onText: () => {}, onRoute: (r: TaiTurnRoute) => routes.push(r), ...(o.signal ? { signal: o.signal } : {}) } as TaiResponderContext);
+    await web.respond(text, { turnIndex: ++n, sessionId: `${tag}-${n}`, history, currentTurnId: 'cur', onText: () => {}, onRoute: (r: TaiTurnRoute) => routes.push(r), ...(o.signal ? { signal: o.signal } : {}) } as TaiResponderContext);
     const out = await seen.at(-1)!.freshLookup!(decision as never, (x: string) => reports.push(x));
     const route = Object.assign({}, ...routes) as Record<string, any>;
     return { out, reports, route, searched: w.searches.slice(before), lookups: routes.filter(r => r.lookup).map(r => r.lookup) };
   };
-  return { fresh, web, seen, done: () => setNativeTransportForTests(null) };
+  return { fresh, web, seen, done: () => { setNativeTransportForTests(null); globalThis.fetch = realFetch; } };
 }
 const OFFER_HISTORY = [user('u1', 'Which flour do bakers use for bread?'), her('a1', 'Mostly bread flour. Want me to look up which brands bakers like best?')];
 
@@ -205,17 +247,48 @@ await provesAsync({ ...C, id: 'v6886.s5b.r4_freshLookup_is_asked_only_for_a_fres
     assert.equal(notFresh.out, null); assert.equal(w.prompts.length, 0, 'a decision that says not fresh asks no writer');
   } finally { r.done(); }
 });
-await provesAsync({ ...C, id: 'v6886.s5b.r4_freshLookup_a_written_query_is_the_one_searched_and_the_route_says_so', sourceRef: 'webLookup.ts freshLookup (outcome search → route lookup.source written, query.used written)' }, async () => {
-  const w = world(() => SEARCH('best bread flour brands bakers')), r = lookupRig(w, OFFER_HISTORY);
+await provesAsync({ ...C, id: 'v6886.s5b.r4_freshLookup_a_written_query_is_the_one_searched_and_the_route_says_so', sourceRef: 'webLookup.ts freshLookup (outcome search → route lookup.source written, query.used written; 6B C1: by the private cloud)' }, async () => {
+  const w = world(p => (p.endsWith("Ty's message now: Sure, go ahead.") ? YES('best bread flour brands bakers') : SEARCH('best bread flour brands bakers'))), r = lookupRig(w, OFFER_HISTORY);
   try {
-    const t = await r.fresh('Sure, go ahead.', { fromExchange: true });
+    const t = await r.fresh('Sure, go ahead.', { fromExchange: true, herAsked: true });
     assert.deepEqual(t.searched, ['best bread flour brands bakers'], 'the search was the writer\'s query, never "sure go ahead"');
     assert.equal(t.lookups.length, 1); assert.deepEqual([t.lookups[0].query, t.lookups[0].source, t.lookups[0].followUp], ['best bread flour brands bakers', 'written', false]);
-    assert.deepEqual(Object.keys(t.route.query).sort(), ['by', 'ms', 'outcome', 'used']); assert.deepEqual([t.route.query.by, t.route.query.outcome, t.route.query.used], ['apple', 'search', 'written']); assert.ok(Number.isFinite(t.route.query.ms) && t.route.query.ms >= 0);
+    assert.deepEqual(Object.keys(t.route.query).sort(), ['by', 'ms', 'outcome', 'used']); assert.deepEqual([t.route.query.by, t.route.query.outcome, t.route.query.used], ['pcc', 'search', 'written']); assert.ok(Number.isFinite(t.route.query.ms) && t.route.query.ms >= 0);
     assert.ok(w.prompts[0].includes('Which flour do bakers use for bread?') && w.prompts[0].includes('Want me to look up which brands bakers like best?') && w.prompts[0].endsWith("Ty's message now: Sure, go ahead."), 'the writer read his turn before, her offer and his yes');
     const fresh = await r.fresh('which flour should I buy', { needsFreshInformation: true });
     assert.deepEqual(fresh.searched, ['best bread flour brands bakers'], 'a fresh turn is written the same way'); assert.equal(fresh.lookups[0].source, 'written');
   } finally { r.done(); }
+});
+await provesAsync({ ...C, id: 'v6886.s6b.c1_freshLookup_outside_a_fresh_turn_only_a_yes_after_her_offer_or_a_retry_searches', sourceRef: 'webLookup.ts freshLookup (startsSearch: fresh, herAsked, lastSearch; 6B C1)' }, async () => {
+  const ex = { fromExchange: true as const };
+  // the writer reads a question, or a statement it called a question: on an exchange turn that is no search
+  const asQuestion = world(() => SEARCH('adhd and working habits')), q = lookupRig(asQuestion, OFFER_HISTORY);
+  try {
+    for (const herAsked of [false, true]) { const t = await q.fresh('I have ADHD, so I work best in short bursts.', { ...ex, herAsked }); assert.deepEqual(t.searched, [], `a question-kind answer on an exchange turn starts no search (herAsked ${herAsked})`); assert.deepEqual(t.reports, ['no-query']); assert.equal(t.out, null); assert.equal(t.route.query.used, 'none'); assert.equal(t.lookups.length, 0); }
+    assert.equal(asQuestion.prompts.length, 2, 'the writer was asked each time');
+  } finally { q.done(); }
+  // a yes with no offer of hers (her reply asked him nothing): no search
+  const yes = world(() => YES('flour brands')), y = lookupRig(yes, OFFER_HISTORY);
+  try {
+    const t = await y.fresh('Yes.', { ...ex, herAsked: false }); assert.deepEqual(t.searched, [], 'a yes without a question of hers is no search'); assert.deepEqual(t.reports, ['no-query']);
+    const offered = await y.fresh('Yes.', { ...ex, herAsked: true }); assert.deepEqual(offered.searched, ['flour brands'], 'a yes after her offer searches what the writer wrote'); assert.deepEqual([offered.lookups[0].source, offered.route.query.used], ['written', 'written']);
+  } finally { y.done(); }
+  // a retry needs a search before it
+  const again = world(() => AGAIN('harbour tide table')), noSearchBefore = lookupRig(again, OFFER_HISTORY);
+  try { const t = await noSearchBefore.fresh('Try again.', ex); assert.deepEqual(t.searched, [], 'again with no search before it starts nothing'); } finally { noSearchBefore.done(); }
+  const after = lookupRig(world(() => AGAIN('harbour tide table')), [user('u1', 'Look up the harbour tide table'), her('a1', 'I found nothing.', { intent: 'web', lookup: { query: 'harbour tide table', source: 'written', followUp: false } })]);
+  try { const t = await after.fresh('Try again.', ex); assert.deepEqual(t.searched, ['harbour tide table'], 'a retry after her last search searches the written words'); } finally { after.done(); }
+});
+await provesAsync({ ...C, id: 'v6886.s6b.c1_a_restricted_conversation_is_written_by_apple_never_the_private_cloud', sourceRef: 'webLookup.ts freshLookup (turnIsRestricted → writeQuery writer apple, then asks first; 6B C1)' }, async () => {
+  const open = world(() => SEARCH('lumen bridge hours')), o = lookupRig(open, []);
+  try { const t = await o.fresh('When does the Lumen Bridge open?', { needsFreshInformation: true }); assert.deepEqual(open.by, ['pcc'], 'an ordinary conversation is written by the private cloud'); assert.deepEqual(t.searched, ['lumen bridge hours']); } finally { o.done(); }
+  const mail = { id: 'u0', role: 'user', text: 'read my mail', restrictedSources: ['mail'] } as unknown as TaiTurnV1;
+  const closed = world(() => SEARCH('lumen bridge hours')), c = lookupRig(closed, [mail, her('a0', 'You have one message.', { answeredBy: 'apple' })], 'c1-closed');
+  try {
+    const t = await c.fresh('When does the Lumen Bridge open?', { needsFreshInformation: true });
+    assert.deepEqual(closed.by, ['apple'], `a conversation that holds private-source facts is written on the Mac, never by the private cloud: ${JSON.stringify(closed.by)}`);
+    assert.deepEqual(t.searched, [], 'and it asks first with the exact query: nothing is searched'); assert.deepEqual(t.reports, ['asked-first']); assert.equal(t.out, 'Search the web for \u201clumen bridge hours\u201d?');
+  } finally { c.done(); }
 });
 await provesAsync({ ...C, id: 'v6886.s5b.r4_freshLookup_no_search_is_no_query_and_nothing_is_searched_on_any_turn', sourceRef: 'webLookup.ts freshLookup (no-search: any turn → report no-query, used none; v6.8.8.4 A5)' }, async () => {
   const w = world(() => NOTHING), r = lookupRig(w, OFFER_HISTORY);
@@ -258,18 +331,26 @@ await provesAsync({ ...C, id: 'v6886.s5b.r4_freshLookup_a_stopped_turn_searches_
     assert.deepEqual(t.searched, [], 'no search on an aborted turn'); assert.deepEqual(t.reports, ['stopped']); assert.equal(t.out, null);
   } finally { r.done(); }
 });
-await provesAsync({ ...C, id: 'v6886.s5b.r4_an_explicit_search_for_x_goes_through_the_writer_and_falls_back_to_his_words', sourceRef: 'webLookup.ts withWebLookup explicit path (writeQuery, fallback explicit)' }, async () => {
-  const ask = async (writer: (p: string) => WriterSays, text: string) => {
-    const w = world(writer), r = lookupRig(w, []), routes: TaiTurnRoute[] = [];
-    try { await r.web.respond(text, { turnIndex: 1, sessionId: 'r4-explicit', history: [], currentTurnId: 'cur', onText: () => {}, onRoute: (x: TaiTurnRoute) => routes.push(x) } as TaiResponderContext); return { w, route: Object.assign({}, ...routes) as Record<string, any> }; }
-    finally { r.done(); }
-  };
-  const written = await ask(() => SEARCH('lumen bridge flowers growing'), 'search the web for lumen bridge flours');
-  assert.deepEqual(written.w.searches, ['lumen bridge flowers growing'], 'the writer\'s query replaces the words heard');
-  assert.equal(written.route.lookup.source, 'written'); assert.equal(written.route.query.used, 'written'); assert.ok(written.w.prompts[0].endsWith("Ty's message now: search the web for lumen bridge flours"), 'the writer read his whole message');
-  for (const [label, writer] of [['failed', () => 'fail'], ['late', () => 'hang'], ['no-search', () => NOTHING]] as Array<[string, (p: string) => WriterSays]>) {
-    const t = await ask(writer, 'search the web for lumen bridge flowers');
-    assert.deepEqual(t.w.searches, ['lumen bridge flowers'], `${label}: the words after his lead-in, as heard`); assert.equal(t.route.lookup.source, 'as-heard'); assert.equal(t.route.query.used, 'as-heard');
+await provesAsync({ ...C, id: 'v6886.s6b.c1_search_for_x_is_the_decisions_fresh_field_the_lead_word_branch_is_gone', sourceRef: 'webLookup.ts withWebLookup (explicitWebQuery deleted; freshLookup on the decision), 6B C1' }, async () => {
+  assert.ok(!('explicitWebQuery' in (await import('../../src/utils/tai/browser/webLookup'))), 'explicitWebQuery is no longer exported');
+  const lead = 'search the web for lumen bridge flours';
+  // the turn itself starts nothing: no writer ask, no search, whatever the lead words say
+  const w = world(() => SEARCH('lumen bridge flowers growing')), r = lookupRig(w, []);
+  try {
+    const routes: TaiTurnRoute[] = [];
+    await r.web.respond(lead, { turnIndex: 1, sessionId: 'c1-lead', history: [], currentTurnId: 'cur', onText: () => {}, onRoute: (x: TaiTurnRoute) => routes.push(x) } as TaiResponderContext);
+    assert.deepEqual([w.searches, w.prompts], [[], []], 'a lead-word turn is not searched by itself: the routing decision decides');
+    assert.equal(routes.some(x => (x as { lookup?: unknown }).lookup), false, 'no lookup record');
+    // the decision NOT fresh: "search for X" does not search
+    const notFresh = await r.fresh(lead, { needsFreshInformation: false });
+    assert.deepEqual([notFresh.searched, w.prompts.length], [[], 0], 'with a decision that is not fresh, "search for X" does not search and the writer is not asked');
+    // the decision fresh: it does, with the writer's words (a misheard word fixed)
+    const fresh = await r.fresh(lead, { needsFreshInformation: true });
+    assert.deepEqual(fresh.searched, ['lumen bridge flowers growing'], 'with a fresh decision the writer\'s query is searched'); assert.equal(fresh.lookups[0].source, 'written'); assert.ok(w.prompts[0].endsWith(`Ty's message now: ${lead}`), 'the writer read his whole message');
+  } finally { r.done(); }
+  for (const [label, writer, used] of [['failed', () => 'fail', 'as-heard'], ['late', () => 'hang', 'as-heard']] as Array<[string, (p: string) => WriterSays, string]>) {
+    const ww = world(writer), rr = lookupRig(ww, []);
+    try { const t = await rr.fresh('search the web for lumen bridge flowers', { needsFreshInformation: true }); assert.deepEqual(t.searched, ['search the web for lumen bridge flowers'], `${label}: his words as heard on a fresh turn`); assert.equal(t.route.query.used, used); } finally { rr.done(); }
   }
 });
 
@@ -282,6 +363,7 @@ const AUTO = () => ({ preference: 'automatic', windowBasis: 'runtime-reported' }
 interface Seat { respond?: (t: string) => string }
 function hybridRig(o: { writer: (prompt: string) => WriterSays; decide: (text: string, exchange: unknown) => Vals; reply: (text: string, seat: 'apple' | 'qwen') => string; noLookup?: boolean }) {
   const w = world(o.writer); setNativeTransportForTests(w.fetcher); forgetWebDocsForTests();
+  const realFetch = globalThis.fetch; globalThis.fetch = w.fetcher;
   const asked: Array<{ seat: 'apple' | 'qwen'; text: string; ctx: TaiResponderContext }> = [];
   const decide: Decide = async (prompt, _s, _d, _h, exchange) => { const { continues_topic: _c, request: _r, ...v } = o.decide(prompt, exchange ?? null) as Record<string, unknown>; return { values: v, ms: 4 } as never; };
   const facts: Facts = async (prompt, _s, exchange) => { const v = o.decide(prompt, exchange ?? null) as Vals; return { values: { request: v.request ?? 'none', ...(exchange && v.continues_topic !== undefined ? { continues_topic: v.continues_topic } : {}) }, ms: 3 }; };
@@ -300,12 +382,12 @@ function hybridRig(o: { writer: (prompt: string) => WriterSays; decide: (text: s
     await settle(10);
     return { out, route, searched: w.searches.slice(before), seats: asked.slice(askedBefore) };
   };
-  return { ask, w, asked, ready: () => hybrid.prepare!(new AbortController().signal), done: () => setNativeTransportForTests(null) };
+  return { ask, w, asked, ready: () => hybrid.prepare!(new AbortController().signal), done: () => { setNativeTransportForTests(null); globalThis.fetch = realFetch; } };
 }
 const BREAD_Q = 'I want to bake bread this weekend. Which flour should I use?';
 const OFFER = 'Bread flour is the usual pick for a chewy loaf. Want me to look up which brands bakers like best?';
 const GO = 'Sure, go ahead.';
-const bakers = (prompt: string): WriterSays => (prompt.endsWith(`Ty's message now: ${GO}`) && prompt.includes('Want me to look up which brands') ? SEARCH('flour brands bakers like best') : NOTHING);
+const bakers = (prompt: string): WriterSays => (prompt.endsWith(`Ty's message now: ${GO}`) && prompt.includes('Want me to look up which brands') ? YES('flour brands bakers like best') : NOTHING);
 
 await provesAsync({ ...C, id: 'v6886.s5b.r4_sure_go_ahead_after_her_offer_searches_what_she_offered_even_read_as_resume', sourceRef: 'hybridBrain.ts exchange search before resume (answersHer → freshLookup({ fromExchange })), webLookup.ts freshLookup' }, async () => {
   // Ty's tai-mxc8s1ad: the decision reads his yes as request `resume` with nothing unheard; no offer was ever recorded for the deep seat's own question.
@@ -341,37 +423,37 @@ await provesAsync({ ...C, id: 'v6886.s5b.r4_a_turn_after_a_plain_reply_asks_the_
   } finally { r.done(); }
 });
 await provesAsync({ ...C, id: 'v6886.s5b.r4_try_again_after_a_failed_search_asks_the_writer_with_last_search_found_false', sourceRef: 'hybridBrain.ts afterSearch → freshLookup({ fromExchange }); webLookup.ts searchExchangeOf lastSearch' }, async () => {
-  const BRIDGE = 'Look up the opening hours of the Lumen Bridge.', AGAIN = "That didn't work. Can you try again?";
+  const BRIDGE = 'Look up the opening hours of the Lumen Bridge.', TRY_AGAIN = "That didn't work. Can you try again?";
   const writer = (p: string): WriterSays => (p.endsWith(`Ty's message now: ${BRIDGE}`) ? SEARCH('lumen bridge opening hours')
-    : p.endsWith(`Ty's message now: ${AGAIN}`) && p.includes('"lumen bridge opening hours"') && p.includes('found nothing she could use') ? SEARCH('lumen bridge visiting times schedule') : NOTHING);
+    : p.endsWith(`Ty's message now: ${TRY_AGAIN}`) && p.includes('"lumen bridge opening hours"') && p.includes('found nothing she could use') ? AGAIN('lumen bridge visiting times schedule') : NOTHING);
   const r = hybridRig({ writer, decide: t => (t === BRIDGE ? FRESH : { ...BASE, intent: 'unknown' }), reply: t => (t === BRIDGE ? 'I could not find anything on that.' : 'I will try to help.') });
   try {
     await r.ready();
     const first = await r.ask(BRIDGE);
     assert.deepEqual(first.searched, ['lumen bridge opening hours'], 'the first turn searched what the writer wrote'); assert.equal(first.route.webLookup, undefined, 'the pages gave no sources: it found nothing');
-    const again = await r.ask(AGAIN);
+    const again = await r.ask(TRY_AGAIN);
     assert.equal(r.w.prompts.length, 2); assert.match(r.w.prompts[1], /Her last web search: "lumen bridge opening hours" \(it found nothing she could use\)/, 'the writer was told the last search and that it found nothing');
     assert.ok(r.w.prompts[1].includes(BRIDGE) && r.w.prompts[1].includes('none of the pages would load'), `with his request and her reply (the host's own line when no page loaded): ${r.w.prompts[1]}`);
     assert.deepEqual(again.searched, ['lumen bridge visiting times schedule'], 'the retry searched the same subject worded better, not "That didn\'t work"');
     assert.ok(!again.searched.some(q => /didn.t work/i.test(q)));
   } finally { r.done(); }
 });
-await provesAsync({ ...C, id: 'v6886.s5b.r4_a_seat_not_offered_the_hand_up_carries_noLaterLine_and_one_offered_it_does_not', sourceRef: 'hybridBrain.ts askQwen (noLaterLine) / qwenExit (currentFactsExit)' }, async () => {
+await provesAsync({ ...C, id: 'v6886.s6b.c1_no_seat_is_offered_the_hand_up_and_a_hand_up_starts_no_search', sourceRef: 'hybridBrain.ts askQwen (noLaterLine always; currentFactsExit never), lookUpForHandUp (no search); 6B C1' }, async () => {
   const DEEP: Vals = { ...BASE, intent: 'reasoning', reasoning_depth: 'deep' };
-  // No lookup to offer (no web wrapper): the deep seat is not offered the hand-up and is told nothing runs after its reply
+  // No lookup to offer (no web wrapper): the deep seat is told nothing runs after its reply and is not given the hand-up line
   const none = hybridRig({ writer: () => NOTHING, decide: () => DEEP, reply: () => 'A considered answer.', noLookup: true });
   try {
     await none.ready(); const t = await none.ask('Explain how a sourdough starter works, step by step.');
     const q = t.seats.filter(s => s.seat === 'qwen'); assert.equal(q.length, 1, 'the deep seat answered');
-    assert.equal(q[0].ctx.noLaterLine, true, 'not offered the hand-up: told nothing runs after'); assert.equal(q[0].ctx.currentFactsExit, undefined, 'and not given the hand-up line');
+    assert.equal(q[0].ctx.noLaterLine, true, 'told nothing runs after'); assert.equal(q[0].ctx.currentFactsExit, undefined, 'and not given the hand-up line');
   } finally { none.done(); }
-  // A lookup is available and the decision wants fresh facts: the deep seat is offered the hand-up and is not told that
-  const offered = hybridRig({ writer: () => NOTHING, decide: () => ({ ...DEEP, needs_fresh_information: false, intent: 'reasoning' }), reply: () => 'A considered answer.' });
+  // A lookup IS available: the deep seat is still not offered the hand-up (6B C1: a hand-up starts no search)
+  const offered = hybridRig({ writer: () => SEARCH('must never be asked'), decide: () => DEEP, reply: () => 'A considered answer.' });
   try {
     await offered.ready(); const t = await offered.ask('Explain how a sourdough starter works, step by step.');
     const q = t.seats.filter(s => s.seat === 'qwen'); assert.equal(q.length, 1);
-    assert.equal(q[0].ctx.currentFactsExit === true || q[0].ctx.noLaterLine === true, true, 'one of the two lines is on the deep seat\'s context');
-    assert.equal(q[0].ctx.currentFactsExit === true && q[0].ctx.noLaterLine === true, false, 'never both');
+    assert.equal(q[0].ctx.noLaterLine, true, 'told it can offer to look, never to do it later'); assert.equal(q[0].ctx.currentFactsExit, undefined, 'the hand-up line is not offered even where a lookup exists');
+    assert.deepEqual([offered.w.prompts.length, t.searched], [0, []], 'nothing searched and the writer was not asked');
   } finally { offered.done(); }
 });
 
@@ -384,6 +466,7 @@ proves({ ...C, id: 'v6886.s5b.r4_qwenTurnNote_carries_NO_LATER_LINE_only_when_no
   assert.ok(both.includes(QWEN_CURRENT_FACTS_LINE) && !both.includes(NO_LATER_LINE), 'a turn that may hand up gets the hand-up line and never this one (they contradict)');
   assert.ok(note({ currentFacts: true }).includes(QWEN_CURRENT_FACTS_LINE) && !note({ currentFacts: true }).includes(NO_LATER_LINE));
   assert.match(NO_LATER_LINE, /cannot search the web/); assert.match(NO_LATER_LINE, /never say you will look something up/, 'the line says what not to promise');
+  assert.match(NO_LATER_LINE, /offer to look it up; he can say yes/, '6B C1: where it lacks current facts she says so and offers; his yes then searches through the writer');
   assert.notEqual(NO_LATER_LINE, QWEN_CURRENT_FACTS_LINE);
 });
 
@@ -395,6 +478,60 @@ proves({ ...C, evidence: 'source-static', id: 'v6886.s5b.r4_the_heard_word_check
   const web = code('src/utils/tai/browser/webLookup.ts'), hybrid = code('src/utils/tai/brains/hybridBrain.ts');
   for (const gone of ['heardWord', 'runHeardCheck', 'noteHeardNotAsked', 'handUpQuestion', 'HAND_UP_LOOK_BACK_TURNS']) assert.ok(!new RegExp(`\\b${gone}\\b`).test(web), `webLookup.ts code no longer has ${gone}`);
   for (const gone of ['OWN_SUBJECT_WORDS', 'pendingOffer', 'offerOpen', 'yesShaped', 'askedSubject', 'offerAccepted']) assert.ok(!new RegExp(`\\b${gone}\\b`).test(hybrid), `hybridBrain.ts code no longer has ${gone}`);
+});
+
+/* ── 6B C1: her lead line is never the whole reply; the exchange path is skipped when the decision is fresh ── */
+/** A spoken lookup (origin active-speech) through withWebLookup and the real freshLookup, with a scripted bridge writer and a slow search. */
+async function spoken(wo: WorldOpts, answer: string, tag: string) {
+  const w = world(() => SEARCH('lumen bridge'), wo); setNativeTransportForTests(w.fetcher); forgetWebDocsForTests();
+  const realFetch = globalThis.fetch; globalThis.fetch = w.fetcher;
+  const seen: TaiResponderContext[] = [];
+  const brain = { source: 'qwen-local', label: 'q', respond: async (_t: string, c: TaiResponderContext) => { seen.push(c); return c.hostData ? answer : 'model'; } } as unknown as TaiResponder;
+  const said: string[] = [], routes: TaiTurnRoute[] = [];
+  try {
+    await withWebLookup(brain).respond('lumen bridge', { turnIndex: 1, sessionId: tag, history: [], currentTurnId: tag, origin: 'active-speech', onText: (t: string) => said.push(t), onRoute: (r: TaiTurnRoute) => routes.push(r) } as TaiResponderContext);
+    const out = await seen.at(-1)!.freshLookup!({ needsFreshInformation: true } as never);
+    return { out, said, routes, searched: w.searches };
+  } finally { setNativeTransportForTests(null); globalThis.fetch = realFetch; }
+}
+const LEAD = 'Checking the lumen bridge for you.';
+await provesAsync({ ...C, id: 'v6886.s6b.c1_a_search_that_finds_no_page_after_the_bridge_line_was_said_ends_with_her_saying_so_after_the_lead', sourceRef: 'webLookup.ts lookUpTask (lead said, nothing of the answer said → the end is said after the lead via onText), lookupBridge.ts' }, async () => {
+  assert.equal(LOOKUP_BRIDGE_MS, 2000, 'the wait the shim shortens');
+  const r = await spoken({ bridge: LEAD, searchMs: 80 }, 'unused', 'c1-nopage');   // the search returns results; none of the pages load
+  assert.equal(r.said[0], `${LEAD} `, 'her bridge line was said first, with the space that follows it'); assert.ok(r.routes.some(x => (x as { lookupBridge?: boolean }).lookupBridge === true), 'marked as the host\'s own line');
+  const rest = 'I found results but none of the pages would load, so I won’t guess.';
+  assert.deepEqual(r.said, [`${LEAD} `, rest], 'then she says how it ended: the lead is never the whole reply'); assert.equal(r.out, `${LEAD} ${rest}`, 'the reply is the lead and the rest, as said');
+  assert.deepEqual(r.searched, ['lumen bridge']);
+  // no bridge line (it was not written): the lookup\'s own words are the reply and nothing is said twice
+  const none = await spoken({ searchMs: 80 }, 'unused', 'c1-nopage-2'); assert.deepEqual(none.said, [], 'no lead, nothing said by the lookup itself'); assert.equal(none.out, rest);
+});
+await provesAsync({ ...C, id: 'v6886.s6b.c1_an_empty_answer_from_pages_says_found_nothing_i_could_use_after_the_lead', sourceRef: 'webLookup.ts lookUpTaskInner (an empty answer is not an answer: "found nothing I could use"), lookUpTask (rest said after the lead)' }, async () => {
+  const r = await spoken({ bridge: LEAD, pages: true, searchMs: 80 }, '', 'c1-empty');
+  const text = 'I read 1 page for that but found nothing I could use, so I won’t guess.';   // the scripted search gives one result, so one page
+  assert.equal(r.said[0], `${LEAD} `); assert.deepEqual(r.said, [`${LEAD} `, text], 'the lead, then what the pages gave: nothing she could use'); assert.equal(r.out, `${LEAD} ${text}`);
+  assert.match(r.out ?? '', /found nothing I could use/); assert.doesNotMatch(r.out ?? '', /^model$/);
+  // a blank answer (spaces) is empty too, and with no lead the sentence stands alone
+  const blank = await spoken({ pages: true, searchMs: 10 }, '   \n', 'c1-empty-2'); assert.equal(blank.out, text); assert.deepEqual(blank.said, []);
+  // an answer that has words is said as it comes and is never followed by the ending
+  const ok = await spoken({ bridge: LEAD, pages: true, searchMs: 80 }, 'The bridge opened on Tuesday [W1].', 'c1-ok'); assert.doesNotMatch(ok.out ?? '', /found nothing/); assert.match(ok.out ?? '', /^Checking the lumen bridge for you\. /);
+});
+await provesAsync({ ...C, id: 'v6886.s6b.c1_a_turn_the_decision_calls_fresh_skips_the_exchange_path_and_is_searched_once_by_the_fresh_path', sourceRef: 'hybridBrain.ts exchange search (… && decision.needsFreshInformation !== true), webLookup.ts freshLookup' }, async () => {
+  const WEATHER = 'What is the weather in lumen city today?';
+  // after her offer (a reply that asked him something), a fresh question is written as a question and searched: the exchange path (where only a yes after her offer or a retry searches) was not taken first
+  const r = hybridRig({ writer: p => (p.endsWith(`Ty's message now: ${WEATHER}`) ? SEARCH('lumen city weather today') : NOTHING), decide: (t, ex) => (t === BREAD_Q ? LIGHT : { ...FRESH, ...(ex ? { continues_topic: false } : {}) }), reply: t => (t === BREAD_Q ? OFFER : 'It is mild in lumen city.') });
+  try {
+    await r.ready(); await r.ask(BREAD_Q);
+    const t = await r.ask(WEATHER);
+    assert.deepEqual(t.searched, ['lumen city weather today'], 'a fresh question after her offer is searched (the fresh path)'); assert.equal(r.w.prompts.length, 1, 'the writer was asked once, by the fresh path'); assert.deepEqual([t.route.lookup?.query, t.route.lookup?.source], ['lumen city weather today', 'written']);
+  } finally { r.done(); }
+  // the same turn with the decision NOT fresh: the exchange path asks, a question (not a yes to her offer) starts no search
+  const q = hybridRig({ writer: p => (p.endsWith(`Ty's message now: ${WEATHER}`) ? SEARCH('lumen city weather today') : NOTHING), decide: (t, ex) => (t === BREAD_Q ? LIGHT : { ...LIGHT, ...(ex ? { continues_topic: false } : {}) }), reply: t => (t === BREAD_Q ? OFFER : 'It is mild in lumen city.') });
+  try { await q.ready(); await q.ask(BREAD_Q); const t = await q.ask(WEATHER); assert.deepEqual(t.searched, [], 'not fresh and not a yes: nothing is searched'); assert.equal(q.w.prompts.length, 1, 'the exchange path asked the writer once'); } finally { q.done(); }
+  // must not change: a fresh question with no exchange still searches, and his yes to her offer still searches
+  const f = hybridRig({ writer: p => (p.endsWith(`Ty's message now: ${WEATHER}`) ? SEARCH('lumen city weather today') : NOTHING), decide: () => FRESH, reply: () => 'It is mild in lumen city.' });
+  try { await f.ready(); const t = await f.ask(WEATHER); assert.deepEqual(t.searched, ['lumen city weather today'], 'a fresh question still searches'); } finally { f.done(); }
+  const y = hybridRig({ writer: bakers, decide: (t, ex) => (t === BREAD_Q ? LIGHT : { ...BASE, request: 'resume', ...(ex ? { continues_topic: true } : {}) }), reply: t => (t === BREAD_Q ? OFFER : 'Happy to help.') });
+  try { await y.ready(); await y.ask(BREAD_Q); const t = await y.ask(GO); assert.deepEqual(t.searched, ['flour brands bakers like best'], 'a yes to her offer still searches (tai-mxc8s1ad)'); } finally { y.done(); }
 });
 
 finishEvidenceSuite('v6.8.8.6 session 5B Gate R4 — one query writer: its pure parts and outcomes, the exchange it reads, freshLookup\'s paths, his yes after her offer and "try again" searched, a no answered as before, the deep seat told nothing runs after its reply');

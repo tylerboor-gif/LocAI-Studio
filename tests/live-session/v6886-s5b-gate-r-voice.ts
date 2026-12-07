@@ -44,8 +44,8 @@ proves({ claim: undefined as never, id: 'v6886.s5b.r1.reducer_accepts_idle_stop_
   const plain = reduceTaiSession(afterIdle, { type: 'session.stopped', epoch: 1, at: at0 + 20, reason: 'stopped by owner' });
   assert.equal(plain.state, 'stopped'); assert.equal('ended' in plain, false, 'a stop without `ended` leaves no `ended` field');
   assert.equal(quietEndLine(300), "It's been quiet for 5 minutes, so I've stopped listening.");
-  assert.match(quietEndLine(60), /a minute/, 'sixty seconds is "a minute"'); assert.doesNotMatch(quietEndLine(60), /1 minutes/);
-  assert.match(quietEndLine(10), /a minute/, 'under a minute still reads "a minute", never "0 minutes"');
+  assert.match(quietEndLine(60), /1 minute/, '6B C5: sixty seconds is "1 minute"'); assert.doesNotMatch(quietEndLine(60), /1 minutes/); assert.match(quietEndLine(1800), /30 minutes/);
+  assert.match(quietEndLine(10), /1 minute/, 'under a minute still reads "1 minute", never "0 minutes"');
 });
 
 /* ── R1.2 the controller ── */

@@ -116,7 +116,7 @@ await provesAsync({ ...C, id: 'v6886.s4s.s2_a_silent_hold_brain_records_no_voice
 proves({ ...C, id: 'v6886.s4s.s2_the_request_field_is_the_live_wording', sourceRef: 'router/intents.ts REQUEST_FIELD, REQUEST_WORDINGS, LIVE_REQUEST_WORDING (the model\'s own input); rewritten in 5B Gate R (n1 and n1b retired)' }, () => {
   assert.equal(LIVE_REQUEST_WORDING, 'n1a', 'n1a won Ty\'s route-1 on ee3c34dc (22 of 24) and is live');
   assert.equal(REQUEST_FIELD.description, REQUEST_WORDINGS[LIVE_REQUEST_WORDING]);
-  assert.deepEqual(Object.keys(REQUEST_WORDINGS), ['n1a', 'n1c', 'n1d'], 'n1 and n1b are retired; n1c and n1d are the candidates');
+  assert.deepEqual(Object.keys(REQUEST_WORDINGS), ['n1a', 'n1c', 'n1d', 'n1k', 'n1s'], 'n1 and n1b are retired; n1c, n1d, n1k and n1s are the candidates');
   // n1a is character for character the description it was when route-1 measured it (no git history is read, so a shallow clone passes).
   const N1A_AT_ROUTE1 = `What Ty asks of Tia besides an answer. none: he asks a question, asks for something, tells her something or thanks her, and wants her reply; almost every message is none. hold: the message asks her for a moment before she answers, because he wants to think or will say more, and asks nothing else. resume: the whole message only asks her to go on with what she was saying or had offered to say. deeper: he asks her to think harder about it. qwen: he asks for Qwen, the local model. waiting: he asks to see or hear what she is keeping for him: ideas, changes and finished work. His own waiting, someone else's, or a question about something she said is none. save: he asks her to save this conversation, notes, a plan or a write-up.`;
   assert.equal(REQUEST_WORDINGS.n1a, N1A_AT_ROUTE1, 'n1a equals the description route-1 measured');
@@ -133,6 +133,8 @@ proves({ ...C, id: 'v6886.s4s.s2_the_request_field_is_the_live_wording', sourceR
     assert.doesNotMatch(t, /hold: the message asks her for a moment before she answers, because he wants to think or will say more, and asks nothing else\. resume/, `${w} describes hold in its own words`);
   }
   assert.notEqual(REQUEST_WORDINGS.n1c, REQUEST_WORDINGS.n1d, 'the two candidates differ from each other');
+  // 6B C3: n1k and n1s keep n1a's sentences outside the keep or save sentence (the whole of n1a around it is checked in 5B's route test).
+  for (const w of ['n1k', 'n1s'] as const) { const t = REQUEST_WORDINGS[w]; assert.notEqual(t, n1a, `${w} differs from n1a`); assert.ok(t.includes(none), `${w} keeps n1a's none sentence`); assert.ok(t.includes(resume), `${w} keeps n1a's resume sentence`); }
   for (const w of Object.values(REQUEST_WORDINGS)) { assert.match(w, /hold: /); assert.match(w, /resume: /); assert.match(w, /none: /); assert.match(w, /waiting: /); }
 });
 

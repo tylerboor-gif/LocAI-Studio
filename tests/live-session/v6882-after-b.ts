@@ -78,7 +78,7 @@ proves({ ...C, id: 'v6882.f2.words_already_in_the_answered_turn_are_no_turn_of_t
 
 /* ── router v5: the `request` field ── */
 proves({ ...C, id: 'v6882.router5.the_decision_carries_request_after_about_ty', sourceRef: 'router/intents.ts ROUTER_SCHEMA / turnFactsSchema / validateTypedRoute' }, () => {
-  assert.equal(ROUTER_VERSION, 8);   // v6.8.8.2 E3: the request field gained `save`; v6.8.8.3 G4: it moved to the turn's facts call
+  assert.equal(ROUTER_VERSION, 9);   // 6B C1: needs_fresh_information adds an explicit ask to search; v6.8.8.2 E3: the request field gained `save`; v6.8.8.3 G4: it moved to the turn's facts call
   const names = ROUTER_SCHEMA.fields.map(f => f.name);
   assert.ok(!names.includes('request'), 'G4: the routing decision no longer carries request');
   assert.deepEqual(turnFactsSchema(false).fields.map(f => (f as { name: string }).name), ['request'], 'the facts call asks it (5B R5: no act_for_me field; the act arrangement is off until route-1 picks one)');
@@ -171,19 +171,20 @@ await provesAsync({ ...C, id: 'v6882.f3.one_routing_decision_per_turn_is_shared'
 });
 
 /* ── F4: the typed decision's fresh-information call decides whether the deep seat is offered the hand-up ── */
-await provesAsync({ ...C, id: 'v6882.f4.not_fresh_means_no_hand_up_offered', sourceRef: 'hybridBrain.ts decidedNotFresh → qwenExit (currentFactsExit)' }, async () => {
+await provesAsync({ ...C, id: 'v6882.f4.not_fresh_means_no_hand_up_offered', sourceRef: 'hybridBrain.ts qwenExit (never: 6B C1, a hand-up starts no search), decidedNotFresh' }, async () => {
   const run = async (extra: Partial<RouteDecision>) => {
     const seen: TaiResponderContext[] = []; let lookups = 0;
     await ask(hybridWith(async () => decision({ answer: 'qwen', intent: 'unknown', ...extra }), seen), 'What do you think about the SM7B for recording vocals?', { freshLookup: async () => { lookups++; return null; } } as never);
-    return { exit: seen.at(-1)?.currentFactsExit === true, lookups };
+    return { exit: seen.at(-1)?.currentFactsExit === true, noLater: seen.at(-1)?.noLaterLine === true, lookups };
   };
-  assert.deepEqual(await run({ needsFreshInformation: false }), { exit: false, lookups: 0 }, 'Apple’s decision said not fresh: no hand-up line, no lookup');
+  assert.deepEqual(await run({ needsFreshInformation: false }), { exit: false, noLater: true, lookups: 0 }, 'Apple’s decision said not fresh: no hand-up line, no lookup');
+  // 6B C1: whether to look has two sources (the decision’s fresh field, his yes to her offer); a hand-up is neither, so the deep seat is offered no hand-up line on any turn
   const open = await run({});
-  assert.equal(open.exit, true, 'a decision that did not say: the hand-up is offered as before'); assert.equal(open.lookups, 0);
+  assert.deepEqual(open, { exit: false, noLater: true, lookups: 0 }, 'a decision that did not say: still no hand-up line (it would start nothing), and no lookup');
   const rules = await run({ tier: 'rules', needsFreshInformation: false });
-  assert.equal(rules.exit, true, 'only Apple’s own typed decision turns it off');
+  assert.deepEqual(rules, { exit: false, noLater: true, lookups: 0 }, 'a rules-tier turn is offered none either');
   const fresh = await run({ needsFreshInformation: true });
-  assert.equal(fresh.lookups, 1, 'a fresh decision runs the lookup');
+  assert.equal(fresh.lookups, 1, 'a fresh decision runs the lookup'); assert.equal(fresh.exit, false, 'and the deep seat is not offered the hand-up even then');
 });
 proves({ ...C, id: 'v6882.f4.the_web_answer_is_to_the_question_asked', sourceRef: 'browser/webLookup.ts WEB_INSTRUCTION' }, () => {
   assert.match(WEB_INSTRUCTION, /question as he asked it/);

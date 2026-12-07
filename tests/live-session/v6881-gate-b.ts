@@ -186,10 +186,10 @@ await provesAsync({ ...C, id: 'v6881.b7.a_named_detected_model_starts_the_facts_
     assert.equal(named.shown, "I started looking up GPT-9.9 Astra Fixture's facts.");
     assert.ok(named.routes.some(x => /GPT-9.9 Astra Fixture|gpt-9.9-astra-fixture/.test(x.reason ?? '') && /facts run/.test(x.reason ?? '')));
     assert.equal(fixtures.hits.length, 0, 'no web search was made');
-    // Ty's own words (an explicit "look up …", which takes the explicit-search branch before freshLookup) start it too.
+    // Ty's own words (an explicit "look up …") start it too; 6B C1: the lead-word branch is gone, so the decision's fresh field takes it through freshLookup like the first.
     const explicit = await ask("Can you look up GPT-9.9 Astra Fixture's facts?");
     assert.deepEqual(packetCalls, [{ model: 'gpt-9.9-astra-fixture' }, { model: 'gpt-9.9-astra-fixture' }], 'an explicit lookup naming it starts the same run');
-    assert.equal(explicit.out, "I started looking up GPT-9.9 Astra Fixture's facts.", 'its line is the reply; the inner model was not asked');
+    assert.equal(explicit.out, "I started looking up GPT-9.9 Astra Fixture's facts.|answered", 'its line is the reply; the inner model was not asked');
     assert.equal(fixtures.hits.length, 0, 'still no web search');
     // No detected model named: the ordinary fresh lookup runs as before.
     const plain = await ask('What happened with the lumen bridge this week?');

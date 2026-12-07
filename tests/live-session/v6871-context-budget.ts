@@ -127,7 +127,7 @@ await provesAsync({ ...C, id: 'v6871.g4.follow_ups_rerank_and_long_pages_noted_t
   const ctx = (history: TaiTurnV1[] = []) => ({ turnIndex: 1, sessionId: 's4', history, onText: () => {}, onRoute: (r: TaiTurnRoute) => routes.push(r) } as TaiResponderContext);
   try {
     await nativeConsentArm('browser-read', { standing: true });
-    await web.respond('search the web for lumen bridge', ctx());
+    await web.respond('lumen bridge', ctx()); await calls.at(-1)!.c.freshLookup!({ needsFreshInformation: true } as never);   // 6B C1: the decision's fresh field starts the lookup
     const fetchedBefore = fixtures.hits.filter(h => h.startsWith('/news-')).length;
     const webReply = { id: 'a1', role: 'assistant', route: { answeredBy: 'qwen', intent: 'web' } } as unknown as TaiTurnV1;
     const out = await web.respond('how long is the bridge?', ctx([webReply]));
