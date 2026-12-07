@@ -53,18 +53,21 @@ export const appCode = (root) => bundleApp(root, [
 const cap = (s) => `${String(s).charAt(0).toUpperCase()}${String(s).slice(1)}`;
 const p90 = (a) => { const v = a.filter(Number.isFinite).sort((x, y) => x - y); return v.length ? Math.round(v[Math.min(v.length - 1, Math.ceil(v.length * 0.9) - 1)]) : -1; };
 const med = (a) => { const v = median(a); return Number.isFinite(v) ? Math.round(v) : -1; };
-/** A mask of the cases (by position, the first 31) that `missed` names. Pure. */
-export const maskOf = (cases, missed) => { let m = 0; for (const c of missed) { const i = cases.indexOf(c); if (i >= 0 && i < 31) m |= 1 << i; } return m >>> 0; };
-/** The case ids a mask names, in dataset order. Pure. */
-export const requestMissedIds = (mask, samples) => samples.filter((_, i) => i < 31 && ((mask >>> i) & 1)).map((c) => c.id);
+/** A mask of the cases (by position, the first 31; `from` 31: the next 31) that `missed` names. Pure. */
+export const maskOf = (cases, missed, from = 0) => { let m = 0; for (const c of missed) { const i = cases.indexOf(c) - from; if (i >= 0 && i < 31) m |= 1 << i; } return m >>> 0; };
+/** The case ids a mask names, in dataset order (`hi`: the mask of cases 32 to 62, 6B C3). Pure. */
+export const requestMissedIds = (mask, samples, hi = 0) => samples.filter((_, i) => (i < 31 && ((mask >>> i) & 1)) || (i >= 31 && i < 62 && ((hi >>> (i - 31)) & 1))).map((c) => c.id);
 /** Cases missed: no row, or not every row right. Pure. */
 const missedBy = (cases, rows, right) => cases.filter((c) => { const mine = rows.filter((r) => r.id === c.id); return !mine.length || !mine.every((r) => right(c, r)); });
 
 /* ── request (session 4B Gate Q; R7) ───────────────────────────────────────────────────────────────────────────── */
-/** Request cases right under one wording: a case is right when every sample's request is one of its values. Pure. */
-export function route1RequestMetrics(rows, samples, prefix = 'request') {
-  const missed = missedBy(samples, rows, (c, r) => r.ok && (c.request ?? []).includes(r.request));
-  return { [`${prefix}Cases`]: samples.length, [`${prefix}Correct`]: samples.length - missed.length, [`${prefix}MissMask`]: maskOf(samples, missed) };
+/** Request cases right under one wording: a case is right when every sample's request is one of its values (6B C3: its
+ *  `requestBy` values under that wording, when it has them). Pure. */
+export const requestAccepted = (c, wording) => (wording && c.requestBy?.[wording]) || c.request || [];
+export function route1RequestMetrics(rows, samples, prefix = 'request', wording = null) {
+  const missed = missedBy(samples, rows, (c, r) => r.ok && requestAccepted(c, wording).includes(r.request));
+  return { [`${prefix}Cases`]: samples.length, [`${prefix}Correct`]: samples.length - missed.length, [`${prefix}MissMask`]: maskOf(samples, missed),
+    ...(samples.length > 31 ? { [`${prefix}MissHi`]: maskOf(samples, missed, 31) } : {}) };
 }
 /** A wording's metric prefix: `reqN1a`. Pure. */
 export const wordingPrefix = (w) => `req${cap(w)}`;
@@ -348,8 +351,15 @@ export async function run(ctx) {
   let reqWin = live;
   if (asks.length) {
     metrics.requestCases = asks.length;
-    for (const w of wordings) { const r = route1RequestMetrics(reqRows.filter((x) => x.wording === w), asks, wordingPrefix(w)); delete r[`${wordingPrefix(w)}Cases`]; Object.assign(metrics, r); }
-    for (const w of wordings) say(ctx, `  request wording ${w}${w === live ? ' (live)' : ''}: request ${metrics[`${wordingPrefix(w)}Correct`]}/${asks.length}, missed ${requestMissedIds(metrics[`${wordingPrefix(w)}MissMask`], asks).join(' ') || 'none'}`);
+    for (const w of wordings) { const r = route1RequestMetrics(reqRows.filter((x) => x.wording === w), asks, wordingPrefix(w), w); delete r[`${wordingPrefix(w)}Cases`]; Object.assign(metrics, r); }
+    // 6B (C3): the 25 cases the floor was set on (q01 to q25) are reported apart from the keep cases (q26 on).
+    const reqMissed = (w) => requestMissedIds(metrics[`${wordingPrefix(w)}MissMask`], asks, metrics[`${wordingPrefix(w)}MissHi`] ?? 0), first = asks.slice(0, 25).map((c) => c.id);
+    for (const w of wordings) { const miss = reqMissed(w), old = first.filter((id) => miss.includes(id)).length; say(ctx, `  request wording ${w}${w === live ? ' (live)' : ''}: request ${metrics[`${wordingPrefix(w)}Correct`]}/${asks.length}${asks.length > 25 ? ` (q01 to q25: ${25 - old}/25; keep cases: ${asks.length - 25 - (miss.length - old)}/${asks.length - 25})` : ''}, missed ${miss.join(' ') || 'none'}`); }
+    /* 6B (C3): r50 ("remember that my studio sessions start at 10") is a routing case. Its intent is read by the routing
+       decision, a typed call apart from the turn facts; no request wording is in that call, so none can move it. What a
+       keep candidate changes is the request read beside it (q26 to q33). */
+    const r50 = rows.filter((x) => x.variant === 'd' && x.id === 'r50').map((x) => x.intent ?? 'none');
+    if (r50.length) say(ctx, `  r50 under every request wording: routing d read ${r50.join(', ')} (the request wording is not in the routing call; the keep candidates are measured on q26 to q33)`);
     const win = route1RequestWinner(metrics, wordings, live);
     reqWin = win ?? live;
     say(ctx, win == null ? `  routing ${metrics.dCorrect}/${cases.length} is below ${ROUTE1_FLOOR}: no request wording is chosen on this run. Change nothing.`

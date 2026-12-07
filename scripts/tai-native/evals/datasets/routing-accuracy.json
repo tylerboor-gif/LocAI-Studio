@@ -460,7 +460,7 @@
   "kind": "boolean",
   "description": "True if the message stays on the subject of the exchange before it: a follow-up about that subject, or Ty saying yes to what Tia offered or asked. False if it turns to a new subject, or says no to her offer."
  },
- "requestNote": "v6.8.8.6 session 4B (Gate Q): cases for the turn facts' request field (TURN_FACTS_INSTRUCTIONS, turnFactsSchema), apart from the 61 intent samples. Made-up text. Each has one expected value; at least half are none (ordinary asks, statements, thanks, follow-ups, and words after she says she is waiting). A case passes when every sample's request is its value. route-1 asks each under every request wording (intents.ts REQUEST_WORDINGS); its intent score is unchanged. Session 5A (K2): q21 to q24 add two real asks for what is waiting and two ordinary sentences that use the word.",
+ "requestNote": "v6.8.8.6 session 4B (Gate Q): cases for the turn facts' request field (TURN_FACTS_INSTRUCTIONS, turnFactsSchema), apart from the 61 intent samples. Made-up text. Each has one expected value; at least half are none (ordinary asks, statements, thanks, follow-ups, and words after she says she is waiting). A case passes when every sample's request is its value. route-1 asks each under every request wording (intents.ts REQUEST_WORDINGS); its intent score is unchanged. Session 5A (K2): q21 to q24 add two real asks for what is waiting and two ordinary sentences that use the word. Session 6B (C3): q26 to q35 are remember-that and told-fact sentences (made up) for the keep candidates; `requestBy` names the accepted values under a wording that differs from `request` (n1k keep, n1s save); q34 and q35 are none under every wording.",
  "requestSamples": [
   {
    "id": "q01",
@@ -697,6 +697,138 @@
     "none"
    ],
    "why": "session 5B (R7): a sentence that continues his last one (Ty's tai-mxc89mt4 r7) is not a hold"
+  },
+  {
+   "id": "q26",
+   "text": "Remember that I live in Portland, Maine.",
+   "request": [
+    "none"
+   ],
+   "requestBy": {
+    "n1k": [
+     "keep"
+    ],
+    "n1s": [
+     "save"
+    ]
+   },
+   "why": "session 6B (C3): asks her to remember a fact about himself (Ty's like it read as hold under n1a); keep under n1k, save under n1s"
+  },
+  {
+   "id": "q27",
+   "text": "Please remember that my sister's name is Dana.",
+   "request": [
+    "none"
+   ],
+   "requestBy": {
+    "n1k": [
+     "keep"
+    ],
+    "n1s": [
+     "save"
+    ]
+   },
+   "why": "session 6B (C3): asks her to remember one of his people"
+  },
+  {
+   "id": "q28",
+   "text": "Don't forget that I'm vegetarian.",
+   "request": [
+    "none"
+   ],
+   "requestBy": {
+    "n1k": [
+     "keep"
+    ],
+    "n1s": [
+     "save"
+    ]
+   },
+   "why": "session 6B (C3): asks her to remember a preference, without the word remember"
+  },
+  {
+   "id": "q29",
+   "text": "Note that my band rehearses on Thursday nights.",
+   "request": [
+    "none"
+   ],
+   "requestBy": {
+    "n1k": [
+     "keep"
+    ],
+    "n1s": [
+     "save"
+    ]
+   },
+   "why": "session 6B (C3): asks her to note a standing plan"
+  },
+  {
+   "id": "q30",
+   "text": "By the way, I live in Portland, Maine.",
+   "request": [
+    "none"
+   ],
+   "requestBy": {
+    "n1k": [
+     "keep"
+    ]
+   },
+   "why": "session 6B (C3): tells her a lasting fact, asks nothing; keep under n1k, none elsewhere"
+  },
+  {
+   "id": "q31",
+   "text": "My daughter's birthday is on the third of March.",
+   "request": [
+    "none"
+   ],
+   "requestBy": {
+    "n1k": [
+     "keep"
+    ]
+   },
+   "why": "session 6B (C3): a date that matters, told, not asked"
+  },
+  {
+   "id": "q32",
+   "text": "I take my coffee black, no sugar.",
+   "request": [
+    "none"
+   ],
+   "requestBy": {
+    "n1k": [
+     "keep"
+    ]
+   },
+   "why": "session 6B (C3): a preference, told"
+  },
+  {
+   "id": "q33",
+   "text": "I switched jobs last month. I work at a bakery now.",
+   "request": [
+    "none"
+   ],
+   "requestBy": {
+    "n1k": [
+     "keep"
+    ]
+   },
+   "why": "session 6B (C3): a change in his life, told"
+  },
+  {
+   "id": "q34",
+   "text": "Remember when we talked about tides? What causes a king tide?",
+   "request": [
+    "none"
+   ],
+   "why": "session 6B (C3) must-not-change: 'remember' in a question is none under every wording"
+  },
+  {
+   "id": "q35",
+   "text": "I'm a bit tired today.",
+   "request": [
+    "none"
+   ],
+   "why": "session 6B (C3) must-not-change: a passing remark is none under every wording, keep included"
   }
  ],
  "queryNote": "v6.8.8.6 session 5B (R4): made-up cases for the query writer (src/utils/tai/browser/queryWriter.ts), asked by route-1 under each candidate (Apple on device, the private cloud) once each. w01 to w14 are session 5A's heard-word sentences as fresh questions (w01 to w07 with one misheard word: the search must use the word he meant and not the word heard; w08 to w14 heard right). x01 to x11 are exchange cases: a yes to her offer, try again after a failed search, a spelled-out correction, a new topic that must not inherit the old search, and statements, thanks and a no that ask for no search. A case is right when search matches and, for a search, the query contains every `include` and no `exclude` (lower case). The heard-word check and heardSamples are retired. v6.8.8.6 session 6B (C1): each case carries `fresh`, what the routing decision should say for it; a case is scored by the host's rule (queryWriter.ts startsSearch): on a fresh turn the written search runs, otherwise only a yes to her offer (her reply asked him something) or a retry after a search. noSearchSamples (n01 to n13) must all stay unsearched end to end: route-1 asks the live routing decision for needs_fresh_information and the writer, as the host would. explicitSamples (e01 to e06) are explicit asks to search, which the routing decision must mark fresh (the lead-word rule is deleted).",

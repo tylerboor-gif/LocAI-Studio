@@ -55,10 +55,15 @@ export interface ScriptedWindow { id: string; by: 'probe-kit' | 'speed-check'; s
 export const memoryScriptedOpen = (by: ScriptedWindow['by']) => call<{ window: ScriptedWindow }>('scripted', { action: 'open', by }).then(r => r.window);
 export const memoryScriptedClose = (id: string) => call<{ window: ScriptedWindow | null }>('scripted', { action: 'close', id }).then(r => r.window);
 /** A session ended: its owner turns are read on the Mac once it is idle (noticing), and its summary kept as an episode. */
-export interface EndedSession { sessionId: string; mode: string; startedAt: number; summary?: string; turns: Array<{ id: string; role: 'user' | 'assistant'; text: string; restricted?: boolean; /** v6.8.8.4 B1: why the voice layer was unsure of this turn (never noticed). */ unsure?: TaiVoiceUnsure }> }
+export interface EndedSession { sessionId: string; mode: string; startedAt: number; summary?: string; turns: Array<{ id: string; role: 'user' | 'assistant'; text: string; restricted?: boolean; /** v6.8.8.4 B1: why the voice layer was unsure of this turn (never noticed). */ unsure?: TaiVoiceUnsure; /** v6.8.8.6 6B (C3): kept in its turn (keepTold.ts); not noticed again */ kept?: true }> }
 export const memorySessionEnded = (session: EndedSession) => call<{ queued: number }>('session-ended', { session });
 export const memorySessionActive = (active: boolean) => call<Record<string, unknown>>('session-active', { active });
 export const memoryNoticeStatus = () => call<{ queued: number; running: boolean; active: boolean; last: Record<string, unknown> | null }>('notice-status');
+/** v6.8.8.6 session 6B (C3): keep what he told her in this turn, with the noticer's read and rules (noticer.mjs keepTold),
+ *  or (with `kept`, the memory she kept on his turn just before) his correction of it. */
+export interface KeepToldResult { kept: TaiMemory | null; refused?: string; duplicate?: boolean; corrected?: { id: string; text: string } | null; removed?: boolean }
+export const memoryKeepTold = (turn: { id: string; text: string }, o: { sessionId?: string; kept?: { id: string; text: string } | null; /** read only whether he corrects `kept` */ correctOnly?: boolean } = {}, signal?: AbortSignal) =>
+  call<KeepToldResult>('keep-told', { turn, ...(o.sessionId ? { sessionId: o.sessionId } : {}), ...(o.kept ? { kept: o.kept } : {}), ...(o.correctOnly ? { correctOnly: true } : {}) }, signal);
 export const memoryExport = () => call<Record<string, unknown>>('export');
 export const memoryPut = (memory: Omit<TaiMemory, 'id' | 'createdAt' | 'updatedAt'>, opts: { by?: 'owner' | 'tai' | 'verifier'; turnRef?: string } = {}) => call<{ memory: TaiMemory; duplicate: boolean; /** v6.8.8 Gate M: a put by 'tai' during a scripted run (memory is null) */ skipped?: string }>('put', { memory, ...opts });
 export const memoryUpdate = (id: string, patch: { text?: string; kind?: TaiMemory['kind'] }) => call<{ memory: TaiMemory }>('update', { id, ...patch }).then(r => r.memory);

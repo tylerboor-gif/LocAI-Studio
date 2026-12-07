@@ -15,6 +15,7 @@ import { deliveredText } from '../brains/appleBrain';
 import { scheduleHandoverNote } from './handoverNote';
 import { summaryToSave, takeRollingSummary, leftOutTurns, wordless } from './rollingSummary';
 import { isEchoOfReply, lastReplyBefore, echoStats } from './echo';
+import { keptInTurn, keepLive } from './keepTold';
 
 /** v6.8.8.4 A3 (was G3 (b) for a turn the browser's bound closed): any spoken turn may still have the rest of his
  *  sentence joined to it (appleSpeechAdapter.ts CONTINUATION_MS after her reply is audible, or LATE_JOIN_MS after a reply
@@ -29,7 +30,7 @@ type EndedTurn = EndedSession['turns'][number];
 /** Each turn's delivered words, and whether a private source touched it (every turn, echoes included). */
 function endedTurns(s: TaiSessionV1): EndedTurn[] {
   const eff = effectiveRestrictions(s.turns);
-  return s.turns.map(t => { const unsure = unsureOf(t); return { id: t.id, role: t.role, text: deliveredText(t).slice(0, 4000), ...((eff.get(t.id) ?? []).length ? { restricted: true } : {}), ...(unsure ? { unsure } : {}) }; }).filter(t => t.text);
+  return s.turns.map(t => { const unsure = unsureOf(t); return { id: t.id, role: t.role, text: deliveredText(t).slice(0, 4000), ...((eff.get(t.id) ?? []).length ? { restricted: true } : {}), ...(unsure ? { unsure } : {}), ...(t.role === 'user' && keptInTurn(t.id) ? { kept: true as const } : {}) }; }).filter(t => t.text);
 }
 /** v6.8.8.4 B1: why the voice layer was unsure of a turn of Ty's, from the turn's own record (appleSpeechAdapter sets it
  *  on voiceTiming); such a turn is not noticed on the Mac (noticer.mjs). Never from its words. */
@@ -75,6 +76,11 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
   };
   /** G3 (b): the session as of the latest event (a capped turn's lesson reads its text from here once the join window ends). */
   let latest: TaiSessionV1 | null = null;
+  /* v6.8.8.6 session 6B (C3): while a keep wording is live (memory/keepTold.ts keepLive), she may keep his turn herself
+     before her reply to it, so its lesson waits for that reply (or his next turn, or the end of the conversation) and is
+     skipped when she kept it (keptInTurn): never kept twice. Under n1a (live) every lesson runs at once, as before. */
+  const answeredTurns = new Set<string>(), afterReply = new Map<string, () => void>();
+  const runWaiting = (only?: string) => { for (const [id, f] of [...afterReply]) if (!only || id === only) { afterReply.delete(id); f(); } };
   const later = (f: () => Promise<unknown>) => { setTimeout(() => { void f().catch(() => undefined); }, 0); };   // never on the event path; a failure loses only that lesson
   return {
     observe(e: TaiSessionEvent, s: TaiSessionV1): void {
@@ -82,6 +88,7 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
       if (!LEARNING_MODES.has(s.mode)) return;
       if (e.type === 'session.connected') { later(() => active(true)); return; }
       if (e.type === 'session.stopped') {
+        runWaiting();
         pendingByReply.clear();
         if (sent.has(s.sessionId)) return;
         sent.add(s.sessionId); if (sent.size > 50) sent.delete(sent.values().next().value!);
@@ -98,6 +105,7 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
            his before it), never whichever recall came last. */
         const at = s.turns.findIndex(t => t.role === 'assistant' && t.responseId === e.responseId), reply = at >= 0 ? s.turns[at] : undefined;
         const asked = at > 0 ? [...s.turns.slice(0, at)].reverse().find(t => t.role === 'user') : undefined;
+        if (asked) { answeredTurns.add(asked.id); if (answeredTurns.size > 500) answeredTurns.delete(answeredTurns.values().next().value!); runWaiting(asked.id); }   // 6B C3
         const recall = takeRecall(asked?.id);
         if (!recall || !reply || reply.role !== 'assistant') { noteUsedForNext(s.sessionId, null); return; }
         // v6.8.8 close (F16): a reply to an echo or a wordless turn leaves nothing for his next turn to reinforce or correct.
@@ -145,6 +153,13 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
       if (isEchoOfReply(e.text, lastReplyBefore(s.turns, e.turnId, deliveredText))) { echoStats.live++; return; }
       // v6.8.8 close (F13): a turn with no words ("." from the recognizer) is never learned from, and decides no used memory.
       if (wordless(e.text)) return;
+      // 6B C3: under a keep wording, the rest waits for her reply to this turn; a turn she kept herself is not learned again.
+      if (!keepLive() || answeredTurns.has(e.turnId)) { if (!keptInTurn(e.turnId)) lesson(e, s); return; }
+      runWaiting();   // an earlier turn of his that got no reply: its lesson runs now
+      afterReply.set(e.turnId, () => { if (!keptInTurn(e.turnId)) lesson(e, s); });
+  }
+  /** His turn's lesson: a used memory waiting on it is reinforced or corrected; then it is learned from. */
+  function lesson(e: { turnId: string; text: string }, s: TaiSessionV1) {
       const text = e.text, was = takePending(s, e.turnId);
       /* v6.8.8.6 session 4B (Gate C4): she asked which memory his correction meant (askWhich.ts). His next turn answers:
          the memory his words single out gets the correction; when they still single out none, nothing changes and the

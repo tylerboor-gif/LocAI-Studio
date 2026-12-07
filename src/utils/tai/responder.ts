@@ -125,6 +125,9 @@ export interface TaiResponderContext {
   /** v6.8.8.6 B5: one line telling her to open with her own short acknowledgement and bridge, then a marker where LocAI
    *  shows a reminder Ty set word for word (triggers/nextConversation.ts). It carries no reminder text. */
   leadIn?: string;
+  /** v6.8.8.6 session 6B (C3): one line of what she just kept in his Memory (or changed) this turn, to say in a few words
+   *  (memory/keepTold.ts). Set by the hybrid brain only. */
+  kept?: string;
 }
 
 export interface TaiResponder {

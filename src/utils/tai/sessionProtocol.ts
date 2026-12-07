@@ -370,7 +370,7 @@ export interface TaiTurnRoute {
   /** v6.8.8 Gate A2 (A2-3): the decision's about_ty field as it came. */
   aboutTy?: boolean;
   /** v6.8.8.2 (router v5): the decision's request field as it came (none, hold, deeper, qwen, waiting). */
-  request?: 'none' | 'hold' | 'deeper' | 'qwen' | 'waiting' | 'save' | 'resume';
+  request?: 'none' | 'hold' | 'deeper' | 'qwen' | 'waiting' | 'save' | 'resume' | /** 6B C3: a candidate's choice (n1k) */ 'keep';
   /** v6.8.8.6 session 3 (C4): this reply is the unheard rest of an interrupted one (resumeReply.ts): which, and from where. */
   resumed?: { responseId: string; fromChar: number };
   /** v6.8.8.2 R5: a guard set the request aside: a hold read on a turn that answers her own question or offer. */
@@ -409,6 +409,8 @@ export interface TaiTurnRoute {
   deepDeclined?: { why: 'hand-up-refused' | 'non-answer' };
   /** v6.8.8.2 Gate F (F1.5, F6): her reply was word for word her previous one. */
   repeatedOwnLine?: true;
+  /** v6.8.8.6 session 6B (C3): what the in-turn keep did (memory/keepTold.ts): the memory kept or changed, or why not. */
+  kept?: { outcome: 'kept' | 'already' | 'corrected' | 'removed' | 'not-kept' | 'late' | 'failed'; memoryId?: string; refused?: string };
   /** v6.8.8.2 Gate S (S2): Apple's guardrails declined to answer this turn (the deep seat answered it). */
   guardrail?: { by: 'apple' };
   /** v6.8.8.2 D4: the handover note's list lines that fit this turn (sent), of how many. */
@@ -449,7 +451,7 @@ export interface TaiTurnRoute {
   /** v6.8.7.4 (measurement only, `onit-a`): on a follow-up Qwen answered by LocAI's rule, the typed decision run
    *  alongside and never used: Qwen's first words, the decision's time, and whether it landed before those words. */
   shadowDecision?: { firstWordsMs: number; decisionMs: number | null; arrivedBeforeFirstWords: boolean; wouldAnswer?: 'apple' | 'qwen' };
-  nonAnswer?: { by: 'apple' | 'qwen'; kind: 'sentinel' | 'current-facts' | 'wording' | 'clarifying' | 'clarifying-twice' | 'aside' | 'repeat' };
+  nonAnswer?: { by: 'apple' | 'qwen'; kind: 'sentinel' | 'current-facts' | 'wording' | 'clarifying' | 'clarifying-twice' | 'aside' | 'repeat' | /** 6B C3 */ 'his-words' };
   /** v6.8.8 U4: a model handed the turn up with the typed hand-up (it needs current or online facts), as codes: who,
    *  why, and what LocAI's lookup came to. `answered`: the lookup's answer is the turn's answer. `none`: web pages are
    *  off or nothing could be looked up, so the turn went on without the web. `not-offered`: this turn had no lookup. */

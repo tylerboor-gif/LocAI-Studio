@@ -46,7 +46,14 @@ export const ABOUT_TY_FIELD = Object.freeze({ name: 'about_ty', kind: 'boolean',
    route-1 asks every one on the dataset's request cases (requestSamples, at least half of them `none`). LIVE_REQUEST_WORDING
    names the one in use, so changing it after Ty's route-1 is a one-line change. No phrase list in any candidate. */
 export const REQUESTS = Object.freeze(['none', 'hold', 'deeper', 'qwen', 'waiting', 'save', 'resume'] as const);   // v6.8.8.6 s3 C4: resume
-export type TurnRequest = typeof REQUESTS[number];
+/* v6.8.8.6 session 6B (C3). Cause (Ty's 12-07 session): "Remember that I live in Raleigh, North Carolina." was read as a
+   hold under n1a. No choice of the request field fits a message that tells her something to keep: n1None names "tells her
+   something" as none, and n1a's hold is the nearest thing to "nothing to answer yet". Two candidates built on n1a, by
+   measurement as before: n1k adds a choice `keep` (its own sentence); n1s widens `save` to asking her to remember
+   something about himself. The rest is n1a's, word for word. `keep` is a choice only under a wording that lists it
+   (REQUEST_WORDING_CHOICES); LIVE_REQUEST_WORDING stays n1a until Ty's route-1 picks. */
+export const KEEP_REQUEST = 'keep';
+export type TurnRequest = typeof REQUESTS[number] | typeof KEEP_REQUEST;
 const TIA = PERSONA_RECORD.spokenName;
 /* v6.8.8.6 session 5A (K1): Ty's route-1 on 7dc27984 (issue #101) measured w14e 14 of 20, s4 14, n1 17, n2 17, routing d
    47 of 61; by the winner rule (a tie keeps the live one, then listed order) n1 won and is live. w14e, s4 and n2 lost and
@@ -63,7 +70,12 @@ const TIA = PERSONA_RECORD.spokenName;
    LIVE_REQUEST_WORDING. */
 const n1None = `none: he asks a question, asks for something, tells her something or thanks her, and wants her reply; almost every message is none.`;
 const n1Resume = `resume: the whole message only asks her to go on with what she was saying or had offered to say.`;
-const restWith = (waiting: string) => `deeper: he asks her to think harder about it. qwen: he asks for Qwen, the local model. ${waiting} save: he asks her to save this conversation, notes, a plan or a write-up.`;
+const n1aSave = 'save: he asks her to save this conversation, notes, a plan or a write-up.';
+const restWith = (waiting: string, save = n1aSave) => `deeper: he asks her to think harder about it. qwen: he asks for Qwen, the local model. ${waiting} ${save}`;
+/** 6B (C3) n1k: the keep choice's sentence, after save. */
+const n1kKeep = 'keep: he asks her to remember something, or tells her a lasting fact about himself or his life to keep (where he lives, his people, his work, what he prefers or has decided); a question, or something that matters only for now, is none.';
+/** 6B (C3) n1s: save also covers asking her to remember something. */
+const n1sSave = 'save: he asks her to save this conversation, notes, a plan or a write-up, or to remember something he tells her about himself.';
 const n1aWaiting = 'waiting: he asks to see or hear what she is keeping for him: ideas, changes and finished work. His own waiting, someone else\'s, or a question about something she said is none.';
 export const REQUEST_WORDINGS = Object.freeze({
   /** 5A candidate a, measured 22 of 24 (Ty's route-1 on ee3c34dc); live since session 5B. */
@@ -73,10 +85,20 @@ export const REQUEST_WORDINGS = Object.freeze({
   n1c: `What Ty asks of ${TIA} besides an answer. ${n1None} hold: the message asks her for a moment before she answers, because he wants to think or will say more, and asks nothing else; a message that asks something, tells her something or goes on with what he was saying is none. ${n1Resume} ${restWith('waiting: he asks to see or hear what she is keeping for him: ideas, changes and finished work. His own waiting, someone else\'s, or a question about something she said, such as who or what she is waiting for, is none.')}`,
   /** 5B candidate d: hold is a message with no content of its own besides asking her to wait. */
   n1d: `What Ty asks of ${TIA} besides an answer. ${n1None} hold: the message has nothing of its own (no question, request or news) and only asks her to wait while he thinks or before he says more. ${n1Resume} ${restWith(n1aWaiting)}`,
+  /** 6B (C3) candidate k: n1a and a choice `keep` (REQUEST_WORDING_CHOICES). */
+  n1k: `What Ty asks of ${TIA} besides an answer. ${n1None} hold: the message asks her for a moment before she answers, because he wants to think or will say more, and asks nothing else. ${n1Resume} ${restWith(n1aWaiting)} ${n1kKeep}`,
+  /** 6B (C3) candidate s: n1a with save widened to asking her to remember something about himself. */
+  n1s: `What Ty asks of ${TIA} besides an answer. ${n1None} hold: the message asks her for a moment before she answers, because he wants to think or will say more, and asks nothing else. ${n1Resume} ${restWith(n1aWaiting, n1sSave)}`,
 } as const);
 export type RequestWording = keyof typeof REQUEST_WORDINGS;
 /** The wording in use. After Ty's route-1, the winner goes here (one line). */
 export const LIVE_REQUEST_WORDING: RequestWording = 'n1a';
+/** 6B (C3): choices a wording adds to REQUESTS (only n1k: keep). */
+export const REQUEST_WORDING_CHOICES: Readonly<Partial<Record<RequestWording, readonly TurnRequest[]>>> = Object.freeze({ n1k: Object.freeze([KEEP_REQUEST] as const) });
+/** 6B (C3): whether a request means "keep what he told her" under a wording: keep itself, or save under n1s (the keep
+ *  module's judgement then decides between a memory and the save flow). Pure. */
+export const keepAsked = (request: TurnRequest | null | undefined, wording: RequestWording = LIVE_REQUEST_WORDING): 'keep' | 'save-or-keep' | null =>
+  request === KEEP_REQUEST && (REQUEST_WORDING_CHOICES[wording] ?? []).includes(KEEP_REQUEST) ? 'keep' : request === 'save' && wording === 'n1s' ? 'save-or-keep' : null;
 
 /* v6.8.8.6 session 5B (R5): "act for me" never fired. Ty's route-1 on ee3c34dc: a1 and a2 both 10 of 20, every act case
    answered false; with the boolean in the turn facts the request cases right fell from 22 to 16 (a1) and 17 (a2). Ty
@@ -115,11 +137,11 @@ export const ERRAND_INTENT_LINE = `errand: ${ACT_WHAT}.`;
 /** The request choices and description under an arrangement. Pure. */
 export function requestFieldFor(wording: RequestWording, arrangement: ActArrangement | null) {
   const act = arrangement === 'request-choice';
-  return Object.freeze({ name: 'request', kind: 'enum', choices: [...REQUESTS, ...(act ? [ACT_REQUEST_CHOICE] : [])], description: `${REQUEST_WORDINGS[wording]}${act ? ` ${ACT_REQUEST_LINE}` : ''}` } as const);
+  return Object.freeze({ name: 'request', kind: 'enum', choices: [...REQUESTS, ...(REQUEST_WORDING_CHOICES[wording] ?? []), ...(act ? [ACT_REQUEST_CHOICE] : [])], description: `${REQUEST_WORDINGS[wording]}${act ? ` ${ACT_REQUEST_LINE}` : ''}` } as const);
 }
 export const REQUEST_FIELD = requestFieldFor(LIVE_REQUEST_WORDING, LIVE_ACT_ARRANGEMENT);
 /** The decision's `request` field: one of its choices, or none for anything else (an older decision has none). */
-export function requestOf(values: unknown): TurnRequest { const v = (values as Record<string, unknown> | null)?.request; return (REQUESTS as readonly unknown[]).includes(v) ? v as TurnRequest : 'none'; }   // R5: `act` reads as none here
+export function requestOf(values: unknown): TurnRequest { const v = (values as Record<string, unknown> | null)?.request; return (REQUESTS as readonly unknown[]).includes(v) || v === KEEP_REQUEST ? v as TurnRequest : 'none'; }   // R5: `act` reads as none here; 6B C3: keep (a choice only under n1k)
 
 /* v6.8.8.2 Gate F (F1). Cause (Ty's tai-mwwut7lo-6nmjpy, "Is the Shure SM7B a good microphone…" after the Steelers
    answer): webLookup.ts followUp() treated any question within FOLLOW_UP_MS of a web answer as a follow-up whenever
@@ -303,6 +325,6 @@ export function validateTypedRoute(v: unknown): { ok: true; value: TypedRoute } 
   if (!(REASONING_DEPTHS as readonly string[]).includes(String(o.reasoning_depth))) problems.push(`reasoning_depth "${String(o.reasoning_depth)}" is not an ordinal level`);
   if (o.about_ty !== undefined && typeof o.about_ty !== 'boolean') problems.push('about_ty is not a boolean');
   if (o.continues_topic !== undefined && typeof o.continues_topic !== 'boolean') problems.push('continues_topic is not a boolean');
-  if (o.request !== undefined && !(REQUESTS as readonly unknown[]).includes(o.request)) problems.push(`request "${String(o.request)}" is not a choice`);
+  if (o.request !== undefined && ![...REQUESTS, ...(REQUEST_WORDING_CHOICES[LIVE_REQUEST_WORDING] ?? [])].includes(o.request as TurnRequest)) problems.push(`request "${String(o.request)}" is not a choice`);
   return problems.length ? { ok: false, problems } : { ok: true, value: o as unknown as TypedRoute };
 }

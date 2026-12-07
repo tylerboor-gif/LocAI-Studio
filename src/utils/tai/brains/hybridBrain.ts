@@ -37,12 +37,13 @@ import { deskSense, deskPreScreen, deskFactLine, type DeskSense } from '../sense
 import type { Brain } from '../contracts';
 import type { FreshLookupOutcome, TaiResponder, TaiResponderContext } from '../responder';
 import { noteRecall } from '../memory/usage';
+import { keepThisTurn, takeJustKept } from '../memory/keepTold';
 import { workingStateOf } from '../workingMode';
 import type { TaiTurnV1 } from '../sessionProtocol';
 import { unheardRest } from '../resumeReply';
 import { BRAIN_MANIFESTS } from './manifests';
 import { AppleGuardrailRefusal, AppleOverWindow, AppleUnavailable, APPLE_SUMMARY_MAX_CHARS, deliveredText, type AppleBrain, type AppleReplyRef } from './appleBrain';
-import { boundedExchange, type DecisionExchange } from '../router/intents';
+import { boundedExchange, keepAsked, type DecisionExchange } from '../router/intents';
 import { noteLookOnTurn } from '../capabilities/actionState';
 import { openWaiting, waitingLine, waitingLabel } from '../delivery/waiting';
 import { saveThis, type SaveThis } from '../save/saveThis';
@@ -213,6 +214,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   errandMissed?: () => boolean;
   /** v6.8.8.6 session 5B (R6): her memories of him for an open question about him (default memory/withMemory.ts aboutHimRecall). */
   aboutHim?: (signal?: AbortSignal, turnId?: string) => Promise<import('../memory/withMemory').TurnMemory | null>;
+  /** v6.8.8.6 session 6B (C3): the in-turn keep (memory/keepTold.ts keepThisTurn); null: never kept in the turn (tests). */
+  keep?: typeof keepThisTurn | null;
   /** v6.8.8.6 session 4 (S2): who writes her short line on a hold (default Apple on device, floor/holdLine.ts; null: silent, tests). */
   holdLine?: typeof appleHoldWriter | null;
   /** v6.8.8.2 Gate F (F4): this brain's name as the Deep brain setting reads now (brains/deepBrainNames.ts hybridLabel). */
@@ -711,18 +714,32 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         const about = await timedWait(id, 'memory-about-him', (opts.aboutHim ?? aboutHimRecall)(context.signal, context.currentTurnId));
         if (about) { context = { ...context, memory: about, recallRan: true }; context.onRoute?.({ memory: { recalled: about.full.ids.length, basis: 'keyword', ms: about.ms, aboutHim: true } } as import('../sessionProtocol').TaiTurnRoute); }
       }
+      /* v6.8.8.6 session 6B (C3): he told her something to keep (the turn facts: intents.ts keepAsked; under n1a, live,
+         never), or this is his turn right after she kept something. memory/keepTold.ts keeps it, or reads his correction of
+         it, before the reply, with the noticer's read and rules, and the reply seat gets one line of what was kept. Not on a
+         turn LocAI Voice did not settle. An answer begun before this (Apple's speculative one, Qwen's head start) was begun
+         without the line, so it is not kept. Under n1s a save the keep did not take goes on to the save flow below. */
+      const keepWay = decision.tier === 'apple-model' && context.turnSettled !== false ? keepAsked(decision.request) : null;
+      const keptBefore = takeJustKept(context.sessionId);
+      let keptNow = false;
+      if ((keepWay || keptBefore) && opts.keep !== null) {
+        const k = await (opts.keep ?? keepThisTurn)({ text, asked: !!keepWay, prior: keptBefore, ...(context.sessionId ? { sessionId: context.sessionId } : {}), ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}), ...(context.signal ? { signal: context.signal } : {}) });
+        if (k.outcome !== 'no-correction') context.onRoute?.({ kept: { outcome: k.outcome, ...(k.memoryId ? { memoryId: k.memoryId } : {}), ...(k.refused ? { refused: k.refused.slice(0, 60) } : {}) } } as import('../sessionProtocol').TaiTurnRoute);
+        keptNow = k.outcome === 'kept' || k.outcome === 'already' || k.outcome === 'corrected' || k.outcome === 'removed';
+        if (k.line && (keptNow || keepWay === 'keep')) context = { ...context, kept: k.line };
+      }
       // A speculative Apple answer is kept only for a plain Apple turn; anything else (Qwen, the cloud, fresh information,
       // a calendar turn) cancels it before a word was shown or spoken.
       const spec = speculative as SpeculativeApple | null;
       const adopt = !!spec && decision.answer === 'apple' && decision.intent !== 'calendar' && decision.needsFreshInformation !== true
-        && !(remarkRule && context.memory) && !ownThings;   // P1a (item 5): an answer begun with recalled memory is not a remark's answer
+        && !(remarkRule && context.memory) && !ownThings && !context.kept;   // P1a (item 5): an answer begun with recalled memory is not a remark's answer
       if (spec && !adopt) spec.drop();
       // v6.8.7.4 D1.1: Qwen's head start is kept only when the decision is plainly Qwen's; otherwise it ends unheard, unshown.
       let headStart = head as SpeculativeQwen | null;
       // After the web or the private cloud answered, the fact carries no `answeredBy` (the reducer keeps the one already
       // reported), so the drop never relabels who answered.
       const dropHead = (answered = false) => { if (headStart) { headStart.drop(); headStart = null; context.onRoute?.((answered ? { headStart: 'dropped' } : { answeredBy: decision.answer, headStart: 'dropped' }) as import('../sessionProtocol').TaiTurnRoute); } };
-      if (headStart && !(decision.answer === 'qwen' && decision.intent !== 'calendar' && !ownThings)) dropHead();
+      if (headStart && !(decision.answer === 'qwen' && decision.intent !== 'calendar' && !ownThings && !context.kept)) dropHead();
       // The floor's reading of the turn: light is LocAI's own rule sending it straight to Apple for a short answer.
       // P1b (item 3): also when the typed decision calls the turn light and Apple's (tier apple-model). Before, only a
       // turn LocAI's own rules sent to Apple was light, and a turn the decision gave him ran with the full tool prompt.
@@ -780,7 +797,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'none' });
         return settle('none', line);
       }
-      if (decision.request === 'save' && decision.tier === 'apple-model' && opts.save !== null) {
+      if (decision.request === 'save' && decision.tier === 'apple-model' && opts.save !== null && !(keepWay && keptNow)) {
         spec?.drop(); dropHead(true);
         const line = await (opts.save ?? saveThis)(text, context, { write: (prompt, signal) => writeWithDeepSeat(prompt, context, signal) });
         brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'none' });
@@ -1141,7 +1158,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     const routes: import('../sessionProtocol').TaiTurnRoute[] = [];
     const emit = sink?.emit ?? ((d: string) => context.onText?.(d));
     // v6.8.8.2 Gate F (F1.5): her previous line word for word is caught (`repeat`), never shown or spoken.
-    const gate = createReplyGate({ question: text, sentinel: true, currentFacts: true, ...(o.only ? { only: o.only } : {}), previousWasClarifying: lastWasClarifying, ...(turnEarlier.length ? { earlierLines: turnEarlier } : {}), emit });
+    // 6B C3: on the light seat, his own message said back is caught too (`his-words`), and the deep seat answers.
+    const gate = createReplyGate({ question: text, sentinel: true, currentFacts: true, ...(o.only ? { only: o.only } : {}), previousWasClarifying: lastWasClarifying, ...(turnEarlier.length ? { earlierLines: turnEarlier } : {}), ...(context.light ? { hisWords: true } : {}), emit });
     try {
       const out = await apple.respond(text, { ...context, signal: ac.signal, cloudAuto: undefined, ...(o.exitLine === false ? {} : { appleExit: true }), onRoute: r => { routes.push(r); },
         ...(context.onText ? { onText: (d: string) => { gate.push(d); if (gate.caught) ac.abort(); } } : {}) });

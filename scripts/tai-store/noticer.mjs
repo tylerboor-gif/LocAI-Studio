@@ -24,7 +24,17 @@ export const MAX_TURNS_READ = 14;
 export const GROUNDING = 0.6;
 /** Session modes TAI learns from: live local conversations. Never rehearsals, notes or remote voices. */
 export const NOTICING_MODES = Object.freeze(['qwen-apple', 'apple-intelligence', 'qwen-local', 'qwen-text', 'macgpt']);
-export const MODEL_CATEGORIES = Object.freeze([...NOTICE_CATEGORIES, 'health', 'money', 'other-person', 'small-talk', 'one-off-question', 'other']);
+/* v6.8.8.6 session 6B (C7). The check-up's n2 ("I need to convert five miles to kilometres for a run.") is kept on some runs
+   and n7 ("I might look at some new speakers at some point.") on others. Cause, in this list: the instructions call
+   one-off requests and passing remarks or maybes not worth keeping, but the typed category could not say either (only
+   small-talk, one-off-question or other), so a reading that slipped to keep had to file it under a keepable category
+   (n2 as about-you: "Ty needs to convert five miles to kilometres for a run."). The two now have categories of their own,
+   never kept. Which of the two slips changes from run to run because the read was sampled (see NOTICE_SAMPLING). */
+export const MODEL_CATEGORIES = Object.freeze([...NOTICE_CATEGORIES, 'health', 'money', 'other-person', 'small-talk', 'one-off-question', 'one-off-request', 'passing-remark', 'other']);
+/** C7: the noticer's read is greedy, so the same sentence is read the same way on every run. `temperature: 0` alone left
+ *  Apple's default sampling in place (AppleModelModule.swift appleOptions), so a borderline sentence could go either way
+ *  from run to run (12-06 kept n7, 12-07 kept n2, same code). LocAI Senses honours `sampling: 'greedy'` on decide. */
+export const NOTICE_SAMPLING = 'greedy';
 const KEEPABLE = new Set(NOTICE_CATEGORIES);
 const KINDS = Object.freeze(['fact', 'preference', 'event', 'note']);
 
@@ -42,7 +52,7 @@ export const NOTICE_SCHEMA = Object.freeze({
     { name: 'keep', kind: 'boolean', description: 'True only if this states something lasting about Ty worth remembering.' },
     { name: 'text', kind: 'string', description: 'One plain sentence starting with "Ty" that states what is worth keeping, in his terms (not a quote, no filler). Empty when keep is false.' },
     { name: 'kind', kind: 'enum', choices: [...KINDS], description: 'fact, preference, event (a commitment or date), or note.' },
-    { name: 'category', kind: 'enum', choices: [...MODEL_CATEGORIES], description: 'What it is about. Use health, money or other-person when it concerns those.' },
+    { name: 'category', kind: 'enum', choices: [...MODEL_CATEGORIES], description: 'What it is about. Use health, money or other-person when it concerns those; one-off-request for something he needs or asks for now; passing-remark for a maybe or an aside.' },
     { name: 'subject', kind: 'string', description: 'Two or three words naming the subject, e.g. "Mac memory" or "favourite DAW".' },
     /* v6.8.8.6 session 2B (Gate A2 item 5): a fact filed under "commitment" ("Ty is in a long-term commitment.") became a
        to-do on Today. Whether something is owed is now the model's own typed answer, never a phrase list: only an owed
@@ -100,6 +110,8 @@ export function screenTurns(session) {
     // (memory/observer.ts unsureOf), never from its words: held as speech over her playback, joined from words LocAI
     // Voice suppressed, re-reported over audio already answered, or closed while the input was still voiced.
     if (UNSURE_DROP[t?.unsure]) { drop(UNSURE_DROP[t.unsure]); continue; }
+    // v6.8.8.6 session 6B (C3): a turn she already kept (or corrected) while he spoke (keepTold, below) is not read again.
+    if (t?.kept === true) { drop('keptInTurn'); continue; }
     const text = clean(t.text);
     if (wordless(text)) { drop('wordless'); continue; }   // v6.8.8 close (F13): a turn with no words is never noticed
     const n = wordCount(text);
@@ -189,12 +201,17 @@ export async function noticeSession(session, { decide, store, now = () => Date.n
   report.userTurns = screened.userTurns; report.candidates = turns.length; report.dropped = screened.dropped;
   for (const turn of turns) {
     if (signal?.aborted) return { ...report, skipped: 'interrupted' };
-    if (report.kept.length + report.reinforced.length >= MAX_PER_SESSION) break;
+    /* C7 (r5, missed in every check-up since 11-28). Cause: the per-session limit is reached in reading order, so one
+       wrong keep earlier in a session takes the fifth place and a later statement is never read: m08 (n2) on 12-07 and
+       m13 (n7) on 12-06 each left m15 ("I've committed to writing one new song every month this year.") unread, and
+       the row said only "not kept". The limit stands; a turn it leaves unread is now named, with the reason, so the
+       row says why. The wrong keeps themselves are the fix (categories and sampling, above). */
+    if (report.kept.length + report.reinforced.length >= MAX_PER_SESSION) { report.refused.push({ turnId: turn.id, reason: 'per-session-limit' }); continue; }
     report.read++;
     const screen = explicitOnly(turn.text);
     if (screen) { report.refused.push({ turnId: turn.id, reason: `explicit-only:${screen}` }); continue; }   // never shown to the model
     let values;
-    try { values = (await decide(`Ty said: ${turn.text}`, NOTICE_INSTRUCTIONS, NOTICE_SCHEMA, signal)).values; }
+    try { values = (await decide(`Ty said: ${turn.text}`, NOTICE_INSTRUCTIONS, NOTICE_SCHEMA, signal, { sampling: NOTICE_SAMPLING })).values; }
     catch (e) { if (signal?.aborted) return { ...report, skipped: 'interrupted' }; report.refused.push({ turnId: turn.id, reason: 'model-unavailable' }); continue; }
     if (values?.keep === true) report.proposed++;
     const j = judgeProposal(turn, values);
@@ -207,6 +224,44 @@ export async function noticeSession(session, { decide, store, now = () => Date.n
     else report.kept.push(r.memory.id);
   }
   return report;
+}
+
+/* v6.8.8.6 session 6B (C3). When the turn facts read that Ty told her something to keep (request keep, a candidate), she
+   keeps it in the turn, by this function: the noticer's own read and rules (explicit-only screen, NOTICE_INSTRUCTIONS and
+   schema, greedy, judgeProposal), one turn, no session limit. What it keeps is his own ask, so it is written as
+   learner.ts writes "remember…" (source tai-learned, by tai: a core memory, shown in TIA › Memory and its log). With
+   `kept` (the memory she kept on his turn just before), the read is given that memory too and says whether his words
+   change or take it back (`corrects_kept`, typed; no phrase list): a change replaces it (store.replaceKept), a take-back
+   removes it. Returns what happened, for the reply seat's line. */
+export const KEPT_FIELD = Object.freeze({ name: 'corrects_kept', kind: 'boolean', description: 'True when Ty\'s words change or take back what TIA just kept for him (shown above). False when they tell or ask something else.' });
+export async function keepTold(turn, { decide, store, kept = null, sessionId = null, correctOnly = false, now = () => Date.now(), signal = null }) {
+  const text = clean(turn?.text), id = String(turn?.id ?? '').slice(0, 120);
+  if (!id || wordless(text)) return { kept: null, refused: 'wordless' };
+  const prior = kept && typeof kept.id === 'string' && typeof kept.text === 'string' ? { id: kept.id, text: clean(kept.text).slice(0, 240) } : null;
+  if (correctOnly && !prior) return { kept: null, refused: 'nothing-kept-before' };
+  const screen = explicitOnly(text);
+  if (screen && !prior) return { kept: null, refused: `explicit-only:${screen}` };
+  const schema = prior ? { name: NOTICE_SCHEMA.name, fields: [...NOTICE_SCHEMA.fields, KEPT_FIELD] } : NOTICE_SCHEMA;
+  const prompt = prior ? `TIA had just kept: ${prior.text}\nTy said: ${text}` : `Ty said: ${text}`;
+  let values;
+  try { values = (await decide(prompt, NOTICE_INSTRUCTIONS, schema, signal, { sampling: NOTICE_SAMPLING })).values; }
+  catch { return { kept: null, refused: signal?.aborted ? 'interrupted' : 'model-unavailable' }; }
+  if (prior && values?.corrects_kept === true) {
+    // The correction is judged against his words and the memory it corrects together (his "no, Durham" names one word).
+    const j = judgeProposal({ id, text: `${prior.text} ${text}` }, values);
+    const r = store.replaceKept(prior.id, j.keep ? j.keep.text : null, { turnRef: id, sessionId });
+    return r.replaced ? { kept: r.memory ?? null, corrected: prior, removed: !j.keep } : { kept: null, refused: r.reason ?? 'not-replaced', corrected: null };
+  }
+  if (correctOnly) return { kept: null, refused: 'no-correction' };   // his turn after a keep, not itself a keep
+  if (screen) return { kept: null, refused: `explicit-only:${screen}` };
+  const j = judgeProposal({ id, text }, values);
+  if (j.refuse) return { kept: null, refused: j.refuse };
+  const at = new Date(now()).toISOString().slice(0, 10);
+  const r = store.put({ text: j.keep.text, kind: j.keep.kind, source: 'tai-learned', category: j.keep.category, subject: j.keep.subject, owed: j.keep.owed === true,
+    why: `You told TIA to keep it on ${at}: ${WHY[j.keep.category]}.`, sourceRefs: [`turn:${id}`, ...(sessionId ? [`session:${String(sessionId).slice(0, 120)}`] : [])] }, { by: 'tai', turnRef: id });
+  if (r.skipped) return { kept: null, refused: r.skipped };
+  if (r.refused || !r.memory) return { kept: null, refused: r.refused ?? 'not-stored' };
+  return { kept: r.memory, duplicate: r.duplicate === true };
 }
 
 /** A turn with no letter or digit in any script ("." from the recognizer): no words to notice or summarize. */

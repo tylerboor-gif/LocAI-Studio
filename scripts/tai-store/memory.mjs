@@ -640,6 +640,27 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     const memory = get(id2); journal('put', { memory }); scheduleIndex([memory]);
     return { corrected: true, memory };
   }
+  /* v6.8.8.6 session 6B (C3): his correction right after she kept something he told her ("no, Durham"). Only the memory
+     she kept on his turn just before is changed this way (noticer.mjs keepTold): one TAI wrote from his ask (tai-learned)
+     less than KEPT_CORRECT_MS ago. A replacement is his own words again (core, the same category and subject); the old one
+     stays only in the log (superseded). No replacement: removed. Any other memory, or an older one, is refused here and
+     changes only by his hand or `correct`. */
+  const KEPT_CORRECT_MS = 10 * 60_000;
+  function replaceKept(id, replacement, { turnRef = null, sessionId = null } = {}) {
+    const old = get(String(id ?? '')), ref = creditRef(turnRef, sessionId);
+    if (!old || old.deletedAt || old.source !== 'tai-learned' || old.kind === 'episode' || old.kind === HANDOVER_KIND) return { replaced: false, reason: 'not-just-kept' };
+    if (!(now() - Number(old.createdAt) <= KEPT_CORRECT_MS)) return { replaced: false, reason: 'not-just-kept' };
+    if (scriptedOpenNow() && !probeRef(turnRef)) { skipScripted('tai', turnRef); return { replaced: false, reason: 'scripted-run' }; }
+    const text = typeof replacement === 'string' ? replacement.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
+    if (!text) { remove(old.id, { by: 'owner-correction' }); return { replaced: true, removed: true }; }
+    const id2 = `mem-${randomBytes(8).toString('hex')}`, t = now();
+    db.prepare('INSERT INTO memories (id, text, kind, source, created_at, updated_at, source_refs, tier, category, subject, why) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(id2, text, old.kind, 'tai-learned', t, t, JSON.stringify(ref ? [`turn:${ref}`] : []), old.tier ?? 'core', old.category ?? null, old.subject ?? null, 'You corrected what TIA had just kept for you.');
+    logLearned('learned', id2, null, text, 'owner-correction', ref);
+    supersede(old.id, id2, 'owner-correction', ref, text);
+    const memory = get(id2); journal('put', { memory }); scheduleIndex([memory]);
+    return { replaced: true, memory };
+  }
   /** v6.8.7.3 Checkpoint B (Ty: "leave it in and also add a setting"): whether the probe may age its own memory at
    *  all. Kept here on the Mac (this store's settings table), so the launcher refuses the route by itself, whatever
    *  the page does. Allowed until the owner turns it off. */
@@ -1017,7 +1038,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     } catch (e) { json(e.code === 'invalid' ? 422 : e.code === PROBE_AGING_OFF ? 403 : 500, { error: String(e?.message ?? e), code: e.code ?? 'error' }); return true; }
   }
 
-  return { handle, setSelfNames, indexWords, handoverGet, handoverPut, put, get, list, update, remove, search, reinforce, noteUse, correct, expire, forgetNoticed, pickedUpCounts, openScripted, closeScripted, scriptedWindows, scriptedOpenNow, startedScripted, scriptedSession, probeExpire, setProbeAging, setBackend, importFiles, status, exportAll, learnedLog, lifeRows, scriptedSkips, retiredByReason, logNotice, noticeLog, sleepRetire, sleepDemote, sleepRestore, sleepRewrite, index, idle: () => indexing ?? Promise.resolve(), close: () => store.close(), path: store.path, jsonlPath: store.jsonlPath };
+  return { handle, setSelfNames, indexWords, handoverGet, handoverPut, put, get, list, update, remove, search, reinforce, noteUse, correct, replaceKept, expire, forgetNoticed, pickedUpCounts, openScripted, closeScripted, scriptedWindows, scriptedOpenNow, startedScripted, scriptedSession, probeExpire, setProbeAging, setBackend, importFiles, status, exportAll, learnedLog, lifeRows, scriptedSkips, retiredByReason, logNotice, noticeLog, sleepRetire, sleepDemote, sleepRestore, sleepRewrite, index, idle: () => indexing ?? Promise.resolve(), close: () => store.close(), path: store.path, jsonlPath: store.jsonlPath };
 }
 
 /** The marker the pickup-memory probe puts on its scripted session and turn ids (and so on the source refs of every

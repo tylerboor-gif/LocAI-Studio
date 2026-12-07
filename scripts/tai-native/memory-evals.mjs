@@ -63,8 +63,12 @@ export async function scoreRemembers(samples, noticed, session) {
       recalled = r.hits.slice(0, RECALL_TOP).some(h => kept.some(k => k.id === h.memory.id));
     }
     const pass = kept.length > 0 && recalled;
+    // C7: why it was not kept, from the noticer's own report (a refusal reason, or the per-session limit and the turns
+    // that took the places), so the next run's row is the read GATE_D asked for.
+    const refused = noticed.report.refused.find(r => r.turnId === s.turnId)?.reason ?? null;
+    const took = refused === 'per-session-limit' ? noticed.kept.map(m => (m.sourceRefs ?? []).find(r => r.startsWith('turn:'))?.slice(5)).filter(Boolean).join(', ') : '';
     rows.push({ id: s.id, input: `${turnText(session, s.turnId)} · later: ${s.recall}`, expected: `kept (${s.kind}) and found again`,
-      actual: !kept.length ? 'not kept' : recalled ? `kept and found again: ${kept[0].text}` : `kept but not found again by ${basis === 'embedding' ? 'meaning' : 'keywords'}: ${kept[0].text}`,
+      actual: !kept.length ? `not kept${refused ? ` (${refused}${took ? `: kept first ${took}` : ''})` : ''}` : recalled ? `kept and found again: ${kept[0].text}` : `kept but not found again by ${basis === 'embedding' ? 'meaning' : 'keywords'}: ${kept[0].text}`,
       pass, grade: pass ? 'good' : 'wrong', ms: Date.now() - t0 });
   }
   return rows;

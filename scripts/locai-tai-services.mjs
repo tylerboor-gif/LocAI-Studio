@@ -43,7 +43,7 @@ import { createNativeSupervisor } from './tai-native/supervisor.mjs';
 import { startPracticeServer } from './tai-native/practice-site.mjs';
 import { createHealthSampler } from './tai-native/health.mjs';
 import { createMemoryStore, memoryDirFor } from './tai-store/memory.mjs';
-import { createNoticeQueue } from './tai-store/noticer.mjs';
+import { createNoticeQueue, keepTold } from './tai-store/noticer.mjs';
 import { createSleepService, sleepDirFor, SLEEP_REASON_STEPS } from './tai-store/sleep.mjs';
 import { memoryLife, sleepLearning, sleepWatch, cutoffs, noticeLogMetrics, retiredMetrics, recallWeek } from './tai-store/g0Diagnostics.mjs';
 import { nightReport, nightMetrics, NIGHT_WINDOW_MS } from './tai-store/nightReport.mjs';
@@ -241,9 +241,10 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
      reads the owner's own turns and proposes what is worth keeping; the session's summary is saved as an episode.
      Runs here on the Mac, never alongside a live conversation (noticer.mjs). LOCAI_TAI_NOTICE_IDLE_MS shortens the wait
      in tests and the probe. */
-  const noticeDecide = async (prompt, instructions, schema, signal) => {
+  // v6.8.8.6 session 6B (C7): `opts.sampling` 'greedy' (the noticer's read) is passed through; every other caller is as before.
+  const noticeDecide = async (prompt, instructions, schema, signal, opts = {}) => {
     await native.ready('senses');
-    const out = await native.supervisor.invoke('senses', 'appleModel', 'decide', { prompt, instructions, schema, temperature: 0 }, { deadlineMs: 20000, ...(signal ? { signal } : {}) });
+    const out = await native.supervisor.invoke('senses', 'appleModel', 'decide', { prompt, instructions, schema, temperature: 0, ...(opts?.sampling === 'greedy' ? { sampling: 'greedy' } : {}) }, { deadlineMs: 20000, ...(signal ? { signal } : {}) });
     return { values: out.result.values };
   };
   /* v6.8.7.3 D3 — TAI's saved conversations and preferences, kept on the Mac instead of in the browser. */
@@ -259,14 +260,24 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const noticeQueue = () => (notice ??= createNoticeQueue({ decide: noticeDecide, store: memoryStore(), now, log, idleMs: Number(envValue('LOCAI_TAI_NOTICE_IDLE_MS')) || 20_000, held: () => standing.governor.heldNow('apple') }));
   async function memoryNoticing(url, req, json) {
     const p = url.pathname.slice('/tai/memory/'.length);
-    if (!['session-ended', 'session-active', 'notice-status', 'notice-now'].includes(p)) return false;
+    if (!['session-ended', 'session-active', 'notice-status', 'notice-now', 'keep-told'].includes(p)) return false;
     const isGet = req.method === 'GET';
     const g = guardRequest(req, { mutating: !isGet }); if (!g.ok) { json(g.code, { error: g.error }); return true; }
     if (p === 'notice-status') { json(200, noticeQueue().status()); return true; }
     const { body, error } = await readBoundedJson(req, 2 * 1024 * 1024); if (error) { json(400, { error: 'Bad or oversized request.' }); return true; }
     if (p === 'session-active') { noticeQueue().setActive(body?.active === true); if (body?.active === true) sleep?.conversationStarted(); else sleep?.conversationActivity(); json(200, noticeQueue().status()); return true; }
     if (p === 'notice-now') { await noticeQueue().runNow(); json(200, noticeQueue().status()); return true; }
-    const s = body?.session, turns = Array.isArray(s?.turns) ? s.turns.slice(-400).map(t => ({ id: String(t?.id ?? '').slice(0, 120), role: t?.role === 'user' ? 'user' : 'assistant', text: String(t?.text ?? '').slice(0, 4000), restricted: t?.restricted === true, ...(UNSURE_TURNS.has(t?.unsure) ? { unsure: t.unsure } : {}) })) : [];
+    /* v6.8.8.6 session 6B (C3): one turn he told her to keep, kept now with the noticer's read and rules (noticer.mjs
+       keepTold), or his correction of what she kept on his turn just before (`kept`). On the Mac; nothing leaves it. */
+    if (p === 'keep-told') {
+      const t = body?.turn, k = body?.kept;
+      if (typeof t?.id !== 'string' || typeof t?.text !== 'string') { json(422, { error: 'A turn is needed.', code: 'invalid' }); return true; }
+      const out = await keepTold({ id: t.id.slice(0, 120), text: t.text.slice(0, 600) }, { decide: noticeDecide, store: memoryStore(), now,
+        kept: typeof k?.id === 'string' && typeof k?.text === 'string' ? { id: k.id.slice(0, 80), text: k.text.slice(0, 300) } : null,
+        sessionId: typeof body?.sessionId === 'string' ? body.sessionId.slice(0, 200) : null, correctOnly: body?.correctOnly === true });
+      json(200, out); return true;
+    }
+    const s = body?.session, turns = Array.isArray(s?.turns) ? s.turns.slice(-400).map(t => ({ id: String(t?.id ?? '').slice(0, 120), role: t?.role === 'user' ? 'user' : 'assistant', text: String(t?.text ?? '').slice(0, 4000), restricted: t?.restricted === true, ...(UNSURE_TURNS.has(t?.unsure) ? { unsure: t.unsure } : {}), ...(t?.kept === true ? { kept: true } : {}) })) : [];
     if (typeof s?.sessionId !== 'string' || !/^[\w:-]{1,200}$/.test(s.sessionId)) { json(422, { error: 'A session id is needed.', code: 'invalid' }); return true; }
     const startedAt = Number(s.startedAt) || now();
     // v6.8.8 Gate M (item 1): a conversation that started inside a scripted window (the probe kit, the speed check) is

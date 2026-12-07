@@ -97,8 +97,10 @@ func appleOptionsProblem(temperature: Any?, maxTokens: Any?) -> String? {
     return nil
 }
 
-func appleOptions(temperature: Double?, maxTokens: Int?) -> GenerationOptions {
-    GenerationOptions(temperature: temperature, maximumResponseTokens: maxTokens)
+func appleOptions(temperature: Double?, maxTokens: Int?, greedy: Bool = false) -> GenerationOptions {
+    // v6.8.8.6 session 6B (C7): greedy sampling on request (the noticer's read), so one sentence reads the same on every run.
+    if greedy { return GenerationOptions(sampling: .greedy, maximumResponseTokens: maxTokens) }
+    return GenerationOptions(temperature: temperature, maximumResponseTokens: maxTokens)
 }
 
 /// Stream a reply, calling `onSnapshot` (on the main actor) with the cumulative text so far. Returns the final text.
@@ -463,7 +465,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                 call.fail("invalid", "Every schema field needs a name and kind; enums need choices.", .invalid); return
             }
             let instructions = (a["instructions"] as? String) ?? ""
-            let options = appleOptions(temperature: (a["temperature"] as? Double) ?? 0, maxTokens: a["maxTokens"] as? Int)
+            let options = appleOptions(temperature: (a["temperature"] as? Double) ?? 0, maxTokens: a["maxTokens"] as? Int, greedy: (a["sampling"] as? String) == "greedy")
             // v6.8.8 P1b (item 1): the decision runs under Ty's guardrails setting too (before, always Default).
             // If the permissive model cannot give a typed decision (anything but a refusal or a cancel), it is asked once
             // more on Default, and the answer says which ran. A refusal is still a refusal.
