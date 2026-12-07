@@ -1,6 +1,14 @@
-# v6.8.8.6 "Errand" session 6 Gate H built on claude/exciting-lovelace-bouhrn (NOT RELEASED)
+# v6.8.8.6 "Errand" session 6B in progress: Gate E built on gate-e-tests (NOT RELEASED)
 
 Started 12-05 from `main` at `fbb8d939` (v6.8.8.5 "Intake", PR #124). Plan: [PLAN](docs/build-contract/v6.8.8.6/PLAN.md) (locked by Ty, 12-05). Session 5A kickoff: [SESSION_5A](docs/build-contract/v6.8.8.6/SESSION_5A.md). No builder merges. Earlier sessions are in the section below.
+
+## Session 6B
+
+Kickoff [SESSION_6B](docs/build-contract/v6.8.8.6/SESSION_6B.md). Base `1159df74`.
+
+| Gate | State |
+|---|---|
+| Gate E (the errand's two faults: E1 one booking per errand and site; E2 already reserved said as such; E3 no email match without an https address; E4 the pill's mark survives one missed read; E5 commit presses only in the booking service's browser; E6 long pages read in parts) | code `bca6b470` and `27fbecde`, tests `1524eef1`, report [GATE_E6B](docs/build-contract/v6.8.8.6/GATE_E6B.md), pushed `[skip ci]`. The Swift (`main.swift`, `BrowserModule.swift`) compiles first on the CI Mac |
 
 ## Session 6
 
