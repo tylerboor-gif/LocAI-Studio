@@ -124,7 +124,7 @@ await provesAsync({ ...C, id: 'v6886.s6.h_the_card_in_its_new_moments_step_needs
   m = await mount(<TermsCard b={book({ state: 'payment', code: 'no-confirmation-yet', control: null, digest: '' })} />);
   try { const c = m.host.querySelector('[data-tai-terms-card]')!; assert.equal(text(c.querySelector('[data-tai-terms-headline]')), 'No confirmation on the page yet.'); assert.equal(c.querySelector('[data-tai-terms-yes]'), null); } finally { await m.unmount(); }
   m = await mount(<TermsCard b={book({ state: 'reserved', confirmation: 'PR-1234', confirmedBy: 'page', paidAt: NOW, email: { from: 'bookings@example.com', subject: 'Your reservation PR-1234', date: '2026-12-10', matchedAt: NOW } })} />);
-  try { const c = m.host.querySelector('[data-tai-terms-card]')!; assert.match(text(c.querySelector('[data-tai-terms-confirmation]')), /you paid/); assert.match(text(c.querySelector('[data-tai-terms-email]')), /“Your reservation PR-1234” from bookings@example\.com, 2026-12-10/); } finally { await m.unmount(); }
+  try { const c = m.host.querySelector('[data-tai-terms-card]')!; assert.match(text(c.querySelector('[data-tai-terms-confirmation]')), /You paid\./); assert.match(text(c.querySelector('[data-tai-terms-email]')), /“Your reservation PR-1234” from bookings@example\.com, 2026-12-10/); } finally { await m.unmount(); }
   // the moments: which wait on him
   assert.deepEqual([...WAITING_MOMENTS], ['ask', 'changed', 'step', 'needs', 'sign-in', 'pay']); assert.equal(momentOf(book({ state: 'changed', terms: { ...NONE } })), 'step', 'a step whose page shows no terms that changed is asked again as a step');
 });

@@ -508,6 +508,7 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6886-s6b-quiet-pills.tsx', // v6.8.8.6 s6B Gate C5 mounted: the quiet-stretch pills (five lengths, 5 selected by default, a click saves, the saved length shows on remount)
   'tests/mounted-ui/v6886-s6c-k5-skills-not-run.tsx', // v6.8.8.6 s6C K5 mounted: a skill that could not run is one line with its calls' codes (never a score), a failed step is one line, no <pre> of the runner's output
   'tests/live-session/v6886-s6c-k5-call-facts.ts', // v6.8.8.6 s6C K5: pccCallFactsOf keeps a good call's numbers and codes and bounds or drops the rest
+  'tests/mounted-ui/v6886-s6c-errand-card.tsx', // v6.8.8.6 s6C K3 mounted: the errand card on Today (the whole Start-an-errand pill, stacked row with actions above the card, booking status badge and line, no internal id, Close this errand for a reserved one)
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

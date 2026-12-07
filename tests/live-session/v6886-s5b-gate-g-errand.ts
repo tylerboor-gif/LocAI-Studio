@@ -157,7 +157,7 @@ proves({ ...C, id: 'v6886.s5b.g_outcomeLine_for_each_booking_state', sourceRef: 
   assert.ok(res.includes('Reserved for $40.50') && res.includes('Confirmation PR-1234, read from the page.'), res); assert.ok(!res.includes('checked it again'));
   assert.ok(outcomeLine(book({ state: 'reserved', confirmation: 'PR-1234', confirmedBy: 'later-read' })).includes('read from the page when I checked it again'), 'a later read says so');
   const un = outcomeLine(book({ state: 'uncertain' }));
-  assert.ok(un.includes('pressed Reserve once') && un.includes("can't tell yet") && un.includes("won't press it again") && un.includes('Booking booking-demo01 is the same one'), `uncertain says once, not again, and the one id: ${un}`);
+  assert.ok(un.includes('pressed Reserve once') && un.includes("can't tell yet") && un.includes("won't press it again") && un.includes("It's the same booking however many times I check") && !un.includes('booking-demo01'), `uncertain says once, not again, and never speaks the booking id (K3): ${un}`);
   const nr = outcomeLine(book({ state: 'not-reserved' })); assert.ok(nr.includes('holds no booking') && nr.includes("won't press it again"), nr);
   const pay = outcomeLine(book({ state: 'payment' })); assert.ok(pay.includes('$40.50') && pay.includes('takes payment') && pay.includes('that one is yours') && pay.includes("filled nothing in"), pay);
   assert.equal(outcomeLine(book({ state: 'stopped' })), 'Okay, I stopped there. Nothing more was pressed.');
@@ -176,9 +176,11 @@ proves({ ...C, id: 'v6886.s5b.g_momentOf_termSource_and_bookingSteps', sourceRef
   assert.deepEqual(['step', 'needs', 'sign-in'].map(s => m(s as Booking['state'])), ['step', 'needs', 'sign-in'], 'the three Gate H moments');
   assert.equal(momentOf(book({ state: 'changed', terms: { ...TERMS, total: 'not shown' } })), 'step', 'a change on a page with no terms is asked again as a step');
   assert.deepEqual([...WAITING_MOMENTS], ['ask', 'changed', 'step', 'needs', 'sign-in', 'pay'], 'the moments that wait on Ty');
-  assert.equal(termSource('in', true), 'Calendar · you confirmed'); assert.equal(termSource('out', true), 'Calendar · you confirmed');
-  assert.equal(termSource('in', false), 'Calendar', 'days he has not confirmed are not said to be confirmed'); assert.equal(termSource('out', false), 'Calendar');
-  assert.equal(termSource('vehicle', true), 'you told her'); assert.equal(termSource('vehicle', false), 'you told her');
+  assert.equal(termSource('in', true), 'from Calendar, confirmed by you'); assert.equal(termSource('out', true), 'from Calendar, confirmed by you');
+  assert.equal(termSource('in', false), 'from Calendar', 'days he has not confirmed are not said to be confirmed'); assert.equal(termSource('out', false), 'from Calendar');
+  assert.equal(termSource('in', true, 'mail'), 'from Mail, confirmed by you'); assert.equal(termSource('out', false, 'mail'), 'from Mail', 'the days\' own source is named');
+  assert.equal(termSource('in', true, 'ty'), 'from you'); assert.equal(termSource('out', false, 'ty'), 'from you', 'days he said himself');
+  assert.equal(termSource('vehicle', true), 'from you'); assert.equal(termSource('vehicle', false), 'from you');
   for (const k of ['lot', 'price', 'fees', 'total', 'cancelling'] as const) assert.equal(termSource(k, true), 'from the page', k);
   const st = (b: Booking | null) => bookingSteps(b).map(s => s.state).join(',');
   assert.deepEqual(bookingSteps(null).map(s => s.label), ['Found the trip', 'Found the lot and price', 'You approve the terms', 'Reserve', 'Confirmation read']);

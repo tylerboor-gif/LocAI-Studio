@@ -4,7 +4,7 @@
 // (nothing is pressed anywhere). Made-up terms like the mock-up (Central · covered, DEMO-123, $36.00 + $4.50 = $40.50); the
 // page's clock is fixed; nothing depends on today's date. $0, no model, no network.
 //   · the five moments by booking state: asking, changed, uncertain, reserved, payment (headline, pill, rows, buttons),
-//   · each term's source (Calendar · you confirmed when his days are confirmed, you told her, from the page),
+//   · each term's source (from Calendar, confirmed by you when his days are confirmed; from you; from the page),
 //   · the yes button sends the card's own booking id and digest (the changed card's NEW digest), a refused yes says so,
 //   · TaiTermsCards shows only what waits on him or on the page, plus one reserved in the last 10 minutes,
 //   · an errand's row shows its booking's card and steps, and "Go on to the practice site" only when it is ready, wants a booking,
@@ -102,9 +102,9 @@ try {
       assert.deepEqual(qa(c, '[data-tai-term]').map(r => r.getAttribute('data-tai-term')), ['lot', 'in', 'out', 'vehicle', 'price', 'fees', 'total', 'cancelling'], 'all eight terms, in the mock-up\'s order');
       const val = (k: string) => text(q(rowOf(c, k), '.ui-list-title, .ui-terms-total'));
       assert.deepEqual(Object.fromEntries(['lot', 'in', 'out', 'vehicle', 'price', 'fees', 'total', 'cancelling'].map(k => [k, val(k)])), TERMS, 'each row shows the record\'s exact term, verbatim');
-      const src = (k: string) => text(rowOf(c, k).lastElementChild);
-      assert.equal(src('in'), 'Calendar · you confirmed', 'his days are confirmed on the errand'); assert.equal(src('out'), 'Calendar · you confirmed');
-      assert.equal(src('vehicle'), 'you told her'); for (const k of ['lot', 'price', 'fees', 'total', 'cancelling']) assert.equal(src(k), 'from the page', k);
+      const src = (k: string) => text(q(rowOf(c, k), '[data-tai-value-source]'));
+      assert.equal(src('in'), 'from Calendar, confirmed by you', 'his days are confirmed on the errand'); assert.equal(src('out'), 'from Calendar, confirmed by you');
+      assert.equal(src('vehicle'), 'from you'); for (const k of ['lot', 'price', 'fees', 'total', 'cancelling']) assert.equal(src(k), 'from the page', k);
       assert.equal(qa(c, '[data-tai-term-changed]').length, 0, 'no row is marked changed on an asking card');
       assert.deepEqual(buttons(c), ['Yes, press Reserve', 'Change something', 'Stop here'], 'one primary yes, then two quiet ones');
       assert.ok(q(c, '[data-tai-terms-yes]')!.className.includes('primary') || /primary/.test(q(c, '[data-tai-terms-yes]')!.outerHTML), 'the yes is the primary pill');
@@ -115,7 +115,7 @@ try {
     const unconfirmed = errand({ fields: { destination: f('Chicago', 'ty', true), leaves: f('2026-12-11', 'calendar', true, '2026-12-11'), returns: f('2026-12-13', 'calendar', false, '2026-12-13') } });
     for (const e of [unconfirmed, null]) {
       const m2 = await mountNode(<TermsCard b={book()} errand={e} />);
-      try { assert.equal(text(rowOf(card(m2.host), 'in').lastElementChild), 'Calendar', `${e ? 'one day not confirmed' : 'no errand'}: only "Calendar", not "you confirmed"`); assert.equal(text(rowOf(card(m2.host), 'out').lastElementChild), 'Calendar'); } finally { await m2.unmount(); }
+      try { assert.equal(text(q(rowOf(card(m2.host), 'in'), '[data-tai-value-source]')), 'from Calendar', `${e ? 'one day not confirmed' : 'no errand'}: only "from Calendar", not "confirmed by you"`); assert.equal(text(q(rowOf(card(m2.host), 'out'), '[data-tai-value-source]')), 'from Calendar'); } finally { await m2.unmount(); }
     }
     assert.deepEqual(cardWords(book()), { headline: 'Reserve this for $40.50?', sub: 'These are the page’s terms right now. Nothing has been pressed.' });
   });
@@ -144,7 +144,7 @@ try {
       assert.equal(text(q(c, '[data-tai-terms-headline]')), 'The total is $43.00 now. Still reserve it?', 'the headline names the NEW total');
       assert.match(text(c), /It was \$40\.50 when you said yes\. She stopped before pressing anything\./);
       assert.deepEqual(qa(c, '[data-tai-term-changed]').map(r => r.getAttribute('data-tai-term')), ['fees', 'total'], 'only the changed rows carry data-tai-term-changed');
-      assert.equal(text(rowOf(c, 'fees').lastElementChild), 'was $4.50', 'a changed row says what it was'); assert.equal(text(rowOf(c, 'total').lastElementChild), 'was $40.50');
+      assert.equal(text(q(rowOf(c, 'fees'), '[data-tai-value-source]')), 'was $4.50', 'a changed row says what it was'); assert.equal(text(q(rowOf(c, 'total'), '[data-tai-value-source]')), 'was $40.50');
       assert.equal(text(q(rowOf(c, 'fees'), '.ui-list-title')), '$7.00', 'and shows the new value'); assert.equal(text(q(rowOf(c, 'total'), '.ui-terms-total')), '$43.00');
       for (const k of ['lot', 'in', 'out', 'vehicle', 'price', 'cancelling']) { assert.equal(rowOf(c, k).hasAttribute('data-tai-term-changed'), false, `${k} did not change`); assert.ok(!/^was /.test(text(rowOf(c, k).lastElementChild)), `${k} has no "was" badge`); }
       assert.deepEqual(buttons(c), ['Yes, reserve at $43.00', 'Change something', 'Stop here'], 'the primary says the new total');
@@ -156,7 +156,7 @@ try {
     assert.equal(cardWords(lot).headline, 'A term changed. Still reserve it?', 'total unchanged: a plain headline');
   });
 
-  await provesAsync({ ...C, id: 'v6886.s5b.g_the_uncertain_card_shows_the_booking_id_says_once_and_offers_only_a_check', sourceRef: 'TaiTermsCard.tsx TermsCard (unsure)' }, async () => {
+  await provesAsync({ ...C, id: 'v6886.s5b.g_the_uncertain_card_says_once_and_no_booking_id_and_offers_only_a_check', sourceRef: 'TaiTermsCard.tsx TermsCard (unsure)' }, async () => {
     const u = book({ state: 'uncertain', pressedAt: NOW - 2 * MIN, code: 'no-answer' });
     seed([errand()], [u]);
     const m = await mountNode(<TermsCard b={u} errand={errand()} />);
@@ -164,7 +164,7 @@ try {
       const c = card(m.host); assert.equal(c.getAttribute('data-tai-terms-moment'), 'unsure');
       assert.equal(text(q(c, '[data-tai-terms-headline]')), 'She can’t tell yet whether it went through.'); assert.equal(text(q(c, '[data-tai-terms-pill]')), 'Not sure yet');
       assert.deepEqual(buttons(c), ['Check the page again'], 'one button: no yes, no second press');
-      const once = text(q(c, '[data-tai-terms-once]')); assert.match(once, /pressed Reserve once/); assert.match(once, /has not pressed again and will not/); assert.ok(once.includes('booking-demo01'), `the booking id is shown: ${once}`);
+      const once = text(q(c, '[data-tai-terms-once]')); assert.match(once, /pressed Reserve once/); assert.match(once, /has not pressed again and will not/); assert.ok(!once.includes('booking-demo01'), `the booking id is not shown (K3): ${once}`);
       assert.equal(q(c, '[data-tai-terms-yes]'), null, 'no yes button once she has pressed');
       await click(q(c, '[data-tai-terms-check]'));
       assert.deepEqual(posts, [{ path: 'booking/check', body: { id: 'booking-demo01' } }], 'it reads the page again for THIS booking; it presses nothing');
@@ -177,7 +177,7 @@ try {
     try {
       const c = card(m.host); assert.equal(c.getAttribute('data-tai-terms-moment'), 'done');
       assert.equal(text(q(c, '[data-tai-terms-headline]')), 'Reserved for $40.50.'); assert.equal(text(q(c, '[data-tai-terms-pill]')), 'Reserved');
-      assert.match(text(q(c, '[data-tai-terms-confirmation]')), /^Confirmation PR-1234, read from the page\. Booking booking-demo01 · pressed once\.$/);
+      assert.match(text(q(c, '[data-tai-terms-confirmation]')), /^Confirmation PR-1234, read from the page\. Pressed once\.$/);
       assert.deepEqual(buttons(c), [], 'a reserved card has no button at all');
     } finally { await m.unmount(); }
     const later = book({ state: 'reserved', confirmation: 'PR-1234', confirmedBy: 'later-read' });
@@ -300,7 +300,7 @@ try {
         const r = q(m.host, `[data-tai-errand="${ERRAND_ID}"]`)!;
         assert.deepEqual(stepsOf(r), STEPS(n), `${name}: the errand's steps are the booking's`); assert.equal(card(r).getAttribute('data-tai-terms-moment'), moment, `${name}: the card's moment`);
         assert.equal(q(r, '[data-tai-booking-state]'), null, `${name}: a card, so no plain line`); assert.equal(q(r, '[data-tai-errand-book]'), null, `${name}: no second way in`);
-        assert.deepEqual(qa(r, '[data-tai-errand-review], [data-tai-errand-cancel]').map(x => text(x)), ['Review', 'Cancel it'], `${name}: Review and Cancel it stay`);
+        assert.deepEqual(qa(r, '[data-tai-errand-review], [data-tai-errand-cancel]').map(x => text(x)), ['Review', name === 'reserved' ? 'Close this errand' : 'Cancel it'], `${name}: Review and the second action stay (a reserved errand is closed, not cancelled)`);
       } finally { await m.unmount(); }
     }
     // v6.8.8.6 session 6: a stop is a card too (moment `stopped`: her words, why, and for a failed one the page and "look again"); nothing is rendered as a plain line any more
@@ -355,7 +355,7 @@ try {
       const r = q(m.host, `[data-tai-errand="${ERRAND_ID}"]`)!;
       assert.equal(card(r).getAttribute('data-tai-terms-card'), 'booking-book0001-parkrdu', 'the card is the chosen site\'s booking');
       const other = qa(r, '[data-tai-booking-site]'); assert.deepEqual(other.map(x => x.getAttribute('data-tai-booking-site')), ['practice'], 'the other site is one line, with its site');
-      assert.equal(other[0]!.getAttribute('data-tai-booking-state'), 'reserved'); assert.match(text(other[0]!), /^the practice site: Reserved for \$40\.50\. Confirmation PRACTICE-4471, read from the page\./, 'it names the site and what happened there');
+      assert.equal(other[0]!.getAttribute('data-tai-booking-state'), 'reserved'); assert.match(text(other[0]!), /^The practice site: Reserved for \$40\.50\. Confirmation PRACTICE-4471, read from the page\./, 'it names the site and what happened there');
       assert.equal(q(r, '[data-tai-errand-book]'), null, 'ParkRDU already has a live booking: no second way in');
     } finally { await m.unmount(); }
     // he chose the practice site: its (reserved) booking leads as a line, ParkRDU's card is the other
