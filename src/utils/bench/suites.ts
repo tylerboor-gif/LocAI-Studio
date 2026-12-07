@@ -506,6 +506,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6886-s6b-gate-c-voice.ts', // v6.8.8.6 s6B Gate C5/C6: the quiet-stretch setting (quietMinutes 1/2/5/10/30, default 5; the adapter's idleSeconds at connect; kept mid-session; quietEndLine), "listening" after settled capture, askedAt in the start, the launcher's ten-minute window and the Swift settle/timing source (read, not run)
   'tests/live-session/v6886-s6b-gate-c-keep.ts', // v6.8.8.6 s6B Gate C3: keepAsked per wording (n1k keep, n1s save-or-keep, n1a none), the reply seat's line per store outcome, the five-second wait and quiet failure, the one-turn memory of what was just kept, his message said back as a non-answer
   'tests/mounted-ui/v6886-s6b-quiet-pills.tsx', // v6.8.8.6 s6B Gate C5 mounted: the quiet-stretch pills (five lengths, 5 selected by default, a click saves, the saved length shows on remount)
+  'tests/mounted-ui/v6886-s6c-k5-skills-not-run.tsx', // v6.8.8.6 s6C K5 mounted: a skill that could not run is one line with its calls' codes (never a score), a failed step is one line, no <pre> of the runner's output
+  'tests/live-session/v6886-s6c-k5-call-facts.ts', // v6.8.8.6 s6C K5: pccCallFactsOf keeps a good call's numbers and codes and bounds or drops the rest
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
