@@ -8,8 +8,8 @@ Kickoff [SESSION_6](docs/build-contract/v6.8.8.6/SESSION_6.md). Base `e31728bc`.
 
 | Gate | State |
 |---|---|
-| Gate H (real pages: H1 ask-first commit steps on one driver for any site; H2 the tier check inside LocAI Browser; H3 one terms reader, the practice site's layout reader gone; H4 personal fields asked on the step card; H5 keep me signed in, per site, off by default; H6 after payment, the confirmation read and the email matched once; H7 a playbook per site, practised in sleep on made-up shapes; H8 the lot he confirms; H9 the terms card as a popover; house rule 21) | pushed `[skip ci]`; report [GATE_H6](docs/build-contract/v6.8.8.6/GATE_H6.md). The Swift (`BrowserModule.swift`, `BrowserCryptoKey.swift`) compiles first on the CI Mac |
-| Gates C and Z | not started (next session, from the same kickoff) |
+| Gate H (real pages: H1 ask-first commit steps on one driver for any site; H2 the tier check inside LocAI Browser; H3 one terms reader, the practice site's layout reader gone; H4 personal fields asked on the step card; H5 keep me signed in, per site, off by default; H6 after payment, the confirmation read and the email matched once; H7 a playbook per site, practised in sleep on made-up shapes; H8 the lot he confirms; H9 the terms card as a popover; house rule 21) | pushed `[skip ci]` at `fcefdbf1`; report [GATE_H6](docs/build-contract/v6.8.8.6/GATE_H6.md). The Swift (`BrowserModule.swift`, `BrowserCryptoKey.swift`) compiles first on the CI Mac |
+| Gates C and Z | not started. The session closed after Gate H (context above half, as the kickoff says); C and Z are the next fresh session from the same kickoff |
 | Session 6 close | RESUME and BUILD_STATE written. The session's closing push runs CI; its run and verdict are added when green. |
 | CI | CI: pending (closing push) |
 
