@@ -392,7 +392,7 @@
   }
  ],
  "router": {
-  "version": 9,
+  "version": 10,
   "schema": {
    "name": "TaiTurnRoute",
    "fields": [
@@ -429,7 +429,7 @@
     {
      "name": "needs_fresh_information",
      "kind": "boolean",
-     "description": "True if a correct answer could have changed since you were trained: the latest or current version or release of anything, recent events and news, who holds a role now, prices, schedules, weather or live data. Also true when Ty asks her to search, look up or check something online."
+     "description": "True if a correct answer could have changed since you were trained: the latest or current version or release of anything, recent events and news, who holds a role now, prices, schedules, weather or live data."
     },
     {
      "name": "reasoning_depth",

@@ -26,7 +26,8 @@ export function withoutHost(text: string, host: HostText | null): string {
   if (!host) return text;
   if (host.whole) return '';
   const n = Number.isInteger(host.leadChars) && host.leadChars! > 0 ? host.leadChars! : 0;
-  // v6.8.8.6 B5: LocAI's text may sit after her own bridge ("…, but first, a reminder you set: …"): only that span is cut.
+  // v6.8.8.6 B5: LocAI's text may sit after her own bridge: only that span is cut. 6C (K2) retired the bridge; turns stored
+  // from 12-05 to 12-07 still carry leadAt, so it is still read.
   const at = Number.isInteger(host.leadAt) && host.leadAt! > 0 ? host.leadAt! : 0;
   if (!n) return text;
   return at ? `${text.slice(0, at).trimEnd()} ${text.slice(at + n).trimStart()}`.trim() : text.slice(n).trimStart();

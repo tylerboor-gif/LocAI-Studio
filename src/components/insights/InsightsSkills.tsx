@@ -5,6 +5,7 @@
 import { useMemo } from 'react';
 import { Button, ButtonRow, Surface, SurfaceHead, Toggle, Trend, Verdict as VerdictBlock } from '../ui';
 import { downloadTelemetryExport } from '../../utils/tai/telemetry/client';
+import { callLine } from '../../utils/tai/insights/client';
 import { overviewView } from '../../utils/tai/insights/view';
 import { skillMeaning } from '../../utils/tai/insights/verdicts';
 import { agreementLine, engineLabel, judgeAgreementOf, keywordResult, skillRows, ROUTING_SKILL, type SkillColumn } from '../../utils/tai/insights/skillsView';
@@ -91,12 +92,18 @@ export function InsightsSkills({ summary, error, reload, model, visible, open }:
           <p className="ins-line-label">The last check-up had errors</p>
           {(checkup.failed.failures?.length ?? 0) === 0 && <p className="ins-fine">{checkup.failed.reason ?? 'No reason was recorded.'}</p>}
           <ul className="ins-fine">{(checkup.failed.failures ?? []).map(f => <li key={`${f.skillId}:${f.subject}`} data-sk-failure-step={`${f.skillId}:${f.subject}`}>
-            {checkup.list?.subjects?.[f.subject] ?? f.subject} · {checkup.list?.skills.find(k => k.id === f.skillId)?.name ?? f.skillId}: {f.reason}{f.detail ? <pre className="sk-failed-detail">{f.detail}</pre> : null}
+            {checkup.list?.subjects?.[f.subject] ?? f.subject} · {checkup.list?.skills.find(k => k.id === f.skillId)?.name ?? f.skillId}: {f.reason}
           </li>)}</ul>
           <Button variant="quiet" size="sm" onClick={() => void checkup.dismissFailed()} data-sk-failed-dismiss>Dismiss</Button>
         </div>}
         {!checkup.running && checkup.run?.pccCalls && checkup.run.results?.some(x => x.subject === 'pcc') && <ul className="ins-fine" data-sk-pcc-results>
-          {checkup.run.results.filter(x => x.subject === 'pcc').map(x => <li key={x.skillId} data-sk-pcc-result={x.skillId}>{checkup.list?.skills.find(k => k.id === x.skillId)?.name ?? x.skillId} · private cloud {x.passed} of {x.samples}</li>)}
+          {checkup.run.results.filter(x => x.subject === 'pcc').map(x => <li key={x.skillId} data-sk-pcc-result={x.skillId}>{checkup.list?.skills.find(k => k.id === x.skillId)?.name ?? x.skillId} · private cloud {x.passed} of {x.samples}{x.notRun ? ` · ${x.notRun} not run (the call failed: ${(x.calls ?? []).map(callLine).join('; ') || 'no receipt'})` : ''}</li>)}
+        </ul>}
+        {/* v6.8.8.6 session 6C (K5): a skill that could not run says so in one line, with what its calls got back; it is not scored. */}
+        {!checkup.running && (checkup.run?.notRun?.length ?? 0) > 0 && <ul className="ins-fine" data-sk-not-run>
+          {checkup.run!.notRun!.map(n => <li key={`${n.skillId}:${n.subject}`} data-sk-not-run-step={`${n.skillId}:${n.subject}`}>
+            {checkup.list?.subjects?.[n.subject] ?? n.subject} · {checkup.list?.skills.find(k => k.id === n.skillId)?.name ?? n.skillId}: {n.reason}.{n.calls?.length ? ` ${n.calls.length} ${n.calls.length === 1 ? 'call' : 'calls'}: ${n.calls.map(callLine).join('; ')}.` : ''}
+          </li>)}
         </ul>}
         {checkup.running && checkup.run && <progress className="sk-progress" max={checkup.run.total ?? 0} value={checkup.run.done} aria-label="Check-up progress" data-sk-progress />}
       </Surface>

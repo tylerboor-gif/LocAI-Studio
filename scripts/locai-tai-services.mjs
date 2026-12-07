@@ -201,7 +201,9 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const evalsAppleInvoke = evalsEngine === 'swift' ? async (verb, args, opts) => { await native.ready('senses'); return native.supervisor.invoke('senses', 'appleModel', verb, args, opts); } : null;
   const evals = createEvalsService({ selfRoot, engine: evalsEngine, noticeDecide: (...a) => noticeDecide(...a), appleInvoke: evalsAppleInvoke, log, voiceActive: () => voiceLive, idleHeld: () => standing.governor.heldNow('checkup'), telemetry: telemetryStore, sampleNow: (x) => health.record(x),
     // v6.8.8.3 Gate A: the check-up asks Qwen only while he is loaded (or when Ty switches him in).
-    qwenLoaded: async () => Number.isInteger((await qwen?.status?.())?.pid) });
+    qwenLoaded: async () => Number.isInteger((await qwen?.status?.())?.pid),
+    // v6.8.8.6 session 6C (K5): the private cloud's kept receipts, so a step whose calls failed says what came back (read at run time).
+    pccReceipts: () => { try { return pcc.receipts(); } catch { return []; } } });
   /* v6.8.5 M7 — TAI's memory store (node:sqlite). Its apple-nl embeddings go through LocAI Senses under the owner's
      Language consent, like any other governed call; without them, search is by keyword and says so. */
   let memory = null;

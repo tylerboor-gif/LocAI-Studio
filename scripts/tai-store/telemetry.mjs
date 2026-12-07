@@ -49,7 +49,9 @@ const MIGRATIONS = [
 ];
 /** v6.8.7.2 D10: the bench table's kinds. `evaluation` is a check-up run (Apple's Evaluations or LocAI's own checker). */
 // v6.8.8.3 Gate A: `evaluation-failure` = a check-up step that failed, kept with its error (before, a failed step left no record).
-export const BENCH_KINDS = Object.freeze(['benchmark', 'probe', 'micro-bench', 'perf', 'evaluation', 'evaluation-failure']);
+// v6.8.8.6 session 6C (K5): `evaluation-not-run` = a check-up step that could not run (the model did not answer), kept with
+// its line and its failed calls in numbers and codes; it is never scored as wrong.
+export const BENCH_KINDS = Object.freeze(['benchmark', 'probe', 'micro-bench', 'perf', 'evaluation', 'evaluation-failure', 'evaluation-not-run']);
 /** v6.8.8.2 Gate C (C8d): the Desk Lab's record suites, listed once per session in the unfiltered bench list. */
 export const DESK_SUITES = Object.freeze(['hands-workspace', 'hands-native']);
 export const DESK_SESSIONS_LISTED = 20;
@@ -426,7 +428,11 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
      failed could not be read from it. Each row now carries the question (`input`), what a pass needed (`expected`) and
      what TIA gave (`actual`), as the engine stored them (bounded there: Core.swift 300/300/2,000 characters), and the
      run's own counts (`runMetrics`, e.g. turnsRead, kept, refused). The export is a download on the Mac; nothing is posted. */
-  const CHECKUP_COLS = ['runId', 'at', 'size', 'skillId', 'subject', 'engine', 'judge', 'runSamples', 'runPassed', 'runMs', 'runMetrics', 'sampleId', 'pass', 'grade', 'ms', 'scores', 'judgeMissing', 'firstWordsMs', 'judgeMs', 'input', 'expected', 'actual'];
+  /* v6.8.8.6 session 6C (K5): a step's failed private-cloud calls (`calls`: code, HTTP status, finish reason, bytes received,
+     ms, one call per `;`), a sample whose call failed (grade `not-run`) and a step that could not run (grade `not-run`,
+     its line in `actual`). Numbers and codes only. */
+  const CHECKUP_COLS = ['runId', 'at', 'size', 'skillId', 'subject', 'engine', 'judge', 'runSamples', 'runPassed', 'runMs', 'runMetrics', 'sampleId', 'pass', 'grade', 'ms', 'scores', 'judgeMissing', 'firstWordsMs', 'judgeMs', 'input', 'expected', 'actual', 'calls'];
+  const callsCell = (calls) => (Array.isArray(calls) && calls.length ? calls.map((c) => `code=${c?.code ?? 'error'} status=${c?.httpStatus ?? 'none'} finish=${c?.finishReason ?? 'none'} bytes=${c?.bytes ?? 0} ms=${c?.ms ?? 'none'}`).join('; ') : null);
   const textCell = (v) => (typeof v === 'string' ? v.slice(0, 2000) : v == null ? null : JSON.stringify(v).slice(0, 2000));
   // v6.8.8.3 corrective G2: `runId` keeps one check-up run (Check-up › Skills › "Export this run").
   const ofRun = (run, runId) => !runId || (run.runId ?? run.id) === runId;
@@ -436,20 +442,26 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
       if (!ofRun(run, runId)) continue;
       const head = { runId: run.runId ?? run.id, at: run.at, size: run.size ?? null, skillId: run.suiteId, subject: run.subject ?? null, engine: run.engine ?? null, judge: run.judge ?? null,
         runSamples: run.summary?.samples ?? null, runPassed: run.summary?.passed ?? null, runMs: run.timing?.totalMs ?? run.timing?.ms ?? null,
-        runMetrics: run.summary?.metrics && typeof run.summary.metrics === 'object' ? Object.entries(run.summary.metrics).filter(([, v]) => typeof v === 'number' || typeof v === 'boolean').map(([k, v]) => `${k}=${v}`).join(' ') || null : null };
+        runMetrics: run.summary?.metrics && typeof run.summary.metrics === 'object' ? Object.entries(run.summary.metrics).filter(([, v]) => typeof v === 'number' || typeof v === 'boolean').map(([k, v]) => `${k}=${v}`).join(' ') || null : null,
+        calls: callsCell(run.calls) };
       const samples = Array.isArray(run.samples) ? run.samples : [];
-      if (!samples.length) { out.push(head); continue; }
+      for (const id of Array.isArray(run.notRun) ? run.notRun : []) out.push({ ...head, sampleId: id, pass: null, grade: 'not-run' });
+      if (!samples.length) { if (!run.notRun?.length) out.push(head); continue; }
       for (const s of samples) out.push({ ...head, sampleId: s?.id ?? null, pass: s?.pass ?? null, grade: s?.grade ?? null, ms: Number.isFinite(s?.ms) ? Math.round(s.ms) : null,
         scores: s?.scores && Object.keys(s.scores).length ? Object.entries(s.scores).map(([k, v]) => `${k}=${v}`).join(' ') : null, judgeMissing: s?.judgeMissing ?? null,
         firstWordsMs: Number.isFinite(s?.timing?.firstMs) ? Math.round(s.timing.firstMs) : null, judgeMs: Number.isFinite(s?.timing?.judgeMs) ? Math.round(s.timing.judgeMs) : null,
         input: textCell(s?.input), expected: textCell(s?.expected), actual: textCell(s?.actual) });
+    }
+    for (const step of benchByKind({ kind: 'evaluation-not-run', limit: 200 })) {
+      if (!ofRun(step, runId)) continue;
+      out.push({ runId: step.runId ?? step.id, at: step.at, size: step.size ?? null, skillId: step.suiteId, subject: step.subject ?? null, engine: step.engine ?? null, grade: 'not-run', actual: textCell(step.reason), calls: callsCell(step.calls) });
     }
     return out;
   }
   function exportData(kind, format, runId = null) {
     if (kind === 'checkup') {
       if (format === 'csv') return [CHECKUP_COLS.join(','), ...checkupRows(runId).map((r) => CHECKUP_COLS.map((c) => csvCell(r[c])).join(','))].join('\n') + '\n';
-      return { schema: 'locai-tai-checkup-export/1', kind, exportedAt: new Date(now()).toISOString(), fingerprints: fingerprints(), ...(runId ? { runId } : {}), rows: benchByKind({ kind: 'evaluation', limit: 1000 }).filter((r) => ofRun(r, runId)), failures: benchByKind({ kind: 'evaluation-failure', limit: 200 }).filter((r) => ofRun(r, runId)) };
+      return { schema: 'locai-tai-checkup-export/1', kind, exportedAt: new Date(now()).toISOString(), fingerprints: fingerprints(), ...(runId ? { runId } : {}), rows: benchByKind({ kind: 'evaluation', limit: 1000 }).filter((r) => ofRun(r, runId)), failures: benchByKind({ kind: 'evaluation-failure', limit: 200 }).filter((r) => ofRun(r, runId)), notRun: benchByKind({ kind: 'evaluation-not-run', limit: 200 }).filter((r) => ofRun(r, runId)) };
     }
     const rows = kind === 'bench' ? bench({ limit: 500 }) : turns({ limit: 1000 });
     if (format === 'csv') {

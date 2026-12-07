@@ -86,7 +86,7 @@ export function searchExchangeOf(history: TaiResponderContext['history'], curren
 }
 /** R4: the route's record of how this turn's query was written. */
 const noteQuery = (context: TaiResponderContext, w: WrittenQuery, used: 'written' | 'as-heard' | 'none') =>
-  context.onRoute?.({ query: { by: w.by, outcome: w.outcome, ms: w.ms, used } } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
+  context.onRoute?.({ query: { by: w.by, outcome: w.outcome, ms: w.ms, used, ...(w.call ? { call: w.call } : {}) } } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
 
 /* v6.8.8 P1b (item 3): the news lookup before routing is removed, with its word lists (NEWS_CUE, and the OWNER_THINGS
    list that guarded it). Cause: it was a trigger-word list deciding which turns are looked up. A question about news, a

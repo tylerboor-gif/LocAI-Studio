@@ -90,6 +90,16 @@ export type TaiUtteranceSource = 'typed' | 'apple-transcribed' | 'xai-transcribe
 export type TaiResponderSource = 'gemini-live' | 'xai-realtime' | 'qwen-local' | 'fixture' | 'local-echo' | 'apple-intelligence' | 'qwen-apple' | 'macgpt';
 
 /** Local runtime facts, not an owner-hardware performance acceptance or provider invoice. */
+/** v6.8.8.6 session 6C (K5): what came back from a private-cloud call that did not answer, numbers and codes only (the
+ *  launcher's receipt: scripts/locai-pcc-service.mjs callFacts): why, the HTTP status, the finish reason, the bytes
+ *  received and the time. So a limit can be told from a dropped stream. */
+export interface PccCallFacts { code: string; httpStatus: number | null; finishReason: string | null; bytes: number; ms: number | null }
+/** 6C (K5): a call's facts as the page received them, bounded and typed (anything else is dropped). Pure. */
+export function pccCallFactsOf(v: unknown): PccCallFacts | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const o = v as Record<string, unknown>, int = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.round(x) : null);
+  return { code: typeof o.code === 'string' ? o.code.slice(0, 40) : 'error', httpStatus: int(o.httpStatus), finishReason: typeof o.finishReason === 'string' ? o.finishReason.slice(0, 32) : null, bytes: int(o.bytes) ?? 0, ms: int(o.ms) };
+}
 export interface TaiLocalGenerationReceipt {
   /** v6.8.7.1 Gate 4 (D5): the context packer's record for this request (context/budget.ts). */
   contextManifest?: ContextManifest;
@@ -134,6 +144,8 @@ export interface TaiLocalGenerationReceipt {
   mlxActiveMemoryGb?: number;
   cancelLatencyMs?: number;
   finishReason?: string;
+  /** v6.8.8.6 session 6C (K5): a private-cloud deep turn whose call did not answer: what came back. */
+  pccCall?: PccCallFacts;
   /** v6.8.5.1 — present only on a look turn: scalar facts about the one image Qwen received, never its pixels. */
   image?: TaiImageReceipt;
   /** v6.8.5.3 Gate E corrective — the prior conversation this request actually carried (after client bounds): counts
@@ -323,7 +335,7 @@ export interface TaiTurnRoute {
   deepError?: string;
   /** v6.8.8.2 Gate C (C2): text LocAI presented itself on this reply (a reminder, a brief, a status): the whole reply, or
    *  its first `leadChars` characters. Kept with the transcript; no history path gives it to a model (hostText.ts). */
-  host?: { kind: 'reminder' | 'brief' | 'status' | 'locai'; whole?: boolean; leadChars?: number; /** v6.8.8.6 B5: where LocAI's text starts (after her own bridge); 0 or absent: at the start */ leadAt?: number };
+  host?: { kind: 'reminder' | 'brief' | 'status' | 'locai'; whole?: boolean; leadChars?: number; /** v6.8.8.6 B5: where LocAI's text starts (after her own bridge); 0 or absent: at the start. No longer written since 6C (K2); read for turns stored before it */ leadAt?: number };
   /** v6.8.8.6 session 3 (C3): the reply made no sound, and why (the adapter's cause: only-an-address, empty-reply, no-audio,
    *  or what the voice layer said when it held it). Absent: it sounded, or it was stopped (its delivery says how). */
   silent?: string;
@@ -403,7 +415,7 @@ export interface TaiTurnRoute {
   booking?: { id: string; state: string };
   /** v6.8.8.6 session 5B (R4): how this turn's query was written: which writer, what it came to, its ms, and what was searched
    *  (`written`, his words `as-heard`, or `none`). The heard-word check (`heardCheck`, below) is retired; older records keep it. */
-  query?: { by: 'apple' | 'pcc'; outcome: 'search' | 'no-search' | 'late' | 'failed' | 'unusable'; ms: number; used: 'written' | 'as-heard' | 'none' };
+  query?: { by: 'apple' | 'pcc'; outcome: 'search' | 'no-search' | 'late' | 'failed' | 'unusable'; ms: number; used: 'written' | 'as-heard' | 'none'; /** 6C (K5): a failed private-cloud writer's call */ call?: PccCallFacts };
   heardCheck?: { outcome: 'fixed' | 'nothing-misheard' | 'unusable' | 'late' | 'failed' | 'stopped' | 'not-asked'; ms?: number; used?: boolean; why?: 'typed' | 'explicit' | 'earlier-turn' | 'follow-up' };
   /** v6.8.8.2 Gate F (F1, F6): the deep seat declined (a hand-up the decision refused, or a non-answer) and no lookup ran. */
   deepDeclined?: { why: 'hand-up-refused' | 'non-answer' };

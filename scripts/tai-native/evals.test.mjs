@@ -115,7 +115,7 @@ test('the swift engine runs `swift test --filter` per skill and reads its result
   const m = await call(missing, 'POST', '/tai/evals/run', { skills: ['latency'], subjects: ['apple'] });
   await missing.wait();
   const pm = await call(missing, 'GET', `/tai/evals/progress?runId=${m.body.runId}`);
-  assert.equal(pm.body.state, 'failed'); assert.match(pm.body.reason, /swift-missing/); assert.equal(pm.body.failures[0].reason, 'swift-missing', 'the failed step names its own error');
+  assert.equal(pm.body.state, 'failed'); assert.match(pm.body.reason, /swift tool was not found/); assert.equal(pm.body.failures[0].reason, "Xcode's swift tool was not found on this Mac, so this skill was not run", 'the failed step says so in words, not a code');
 });
 
 test('routes need the LocAI client header; samples keep LocAI processes only and follow retention', async () => {
@@ -183,7 +183,7 @@ test('the swift engine stores the time split and a reason for every missing judg
         child.stdout.emit('data', 'LOCAI-EVAL {"done":3,"total":3}\n');
         writeFileSync(opts.env.LOCAI_EVALS_OUT, JSON.stringify({ engine: 'apple-evaluations', judge: 'apple-on-device', summary: { samples: 3, passed: 1, graded: { good: 1, wrong: 2 } }, samples: [
           { id: 'f01', pass: true, grade: 'good', scores: { correct: 5 }, timing: { sessionMs: 5, firstWordsMs: 400, generationMs: 2000, judgeMs: 3000 } },
-          { id: 'f05', pass: false, grade: 'wrong', actual: '(the model call failed)', judgeMissing: 'model-call-failed:answer-too-long' },
+          { id: 'f05', pass: false, grade: 'wrong', actual: 'a clipped answer', judgeMissing: 'model-call-failed:answer-too-long' },
           { id: 'f09', pass: false, grade: 'wrong', timing: { generationMs: 1000 } },
         ] }));
       });

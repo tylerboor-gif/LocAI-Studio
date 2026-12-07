@@ -5,8 +5,10 @@
  * the booking's one id shown); reserved (the confirmation read from the page); a payment step (his to press). The yes
  * pill sends the digest of the terms on this card: his yes is bound to these exact terms, that control and that page.
  * Shown where TIA's approvals show and under the errand on Today. Built from the shared blocks (house rule 9).
+ * v6.8.8.6 session 6C (K3e, K3g): no internal id on the card (the booking is "the same booking", never its id), and each
+ * value's source sits beside the value, in one voice ("from the page", "from Calendar, confirmed by you", "from you").
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Badge, Button, ButtonRow, Field, Surface, Toggle } from './ui';
 import { bookingCheck, bookingGoOn, bookingPaid, bookingProvide, bookingShow, bookingStop, bookingYes, bookingsList, standingPrefsGet, standingPrefsSave, subscribeErrands, TERM_KEYS, type Booking, type BookingNeed, type Errand, type TermKey } from '../utils/tai/standing/client';
 import { momentOf, NEED_WORD, PURPOSE_WORDS, termSource, WAITING_MOMENTS, type CardMoment } from '../utils/tai/errands/booking';
@@ -54,6 +56,7 @@ export function TermsCard({ b, errand, onChanged }: { b: Booking; errand?: Erran
   if (!m) return null;
   const pill = PILL[m], words = cardWords(b);
   const confirmedDays = !!errand?.fields.leaves?.confirmed && !!errand?.fields.returns?.confirmed;
+  const daysFrom = errand?.fields.leaves?.from ?? 'calendar';
   const act = async (f: () => Promise<unknown>, failed: string) => {
     setBusy(true); setNote('');
     try { await f(); onChanged?.(); } catch (err) { setNote(`${failed} (${String((err as { code?: string })?.code ?? (err as Error)?.message ?? 'error')}).`); } finally { setBusy(false); }
@@ -69,10 +72,9 @@ export function TermsCard({ b, errand, onChanged }: { b: Booking; errand?: Erran
       {TERMS_MOMENTS.includes(m) && <ul className="ui-list" data-tai-terms>
         {TERM_KEYS.map(k => {
           const changed = m === 'changed' && (b.changed ?? []).includes(k);
-          return <li key={k} className="ui-list-row" data-tai-term={k} {...(changed ? { 'data-tai-term-changed': true } : {})}>
-            <div><div className="ui-list-meta">{TERM_TITLE[k]}</div>
-              <div className={k === 'total' ? 'ui-terms-total' : 'ui-list-title'}>{b.terms[k]}</div></div>
-            <div className="ui-list-meta">{changed ? <Badge tone="warn">was {b.was?.[k]}</Badge> : termSource(k, confirmedDays)}</div>
+          return <li key={k} className="ui-list-row ui-list-row--stacked" data-tai-term={k} {...(changed ? { 'data-tai-term-changed': true } : {})}>
+            <div className="ui-list-meta">{TERM_TITLE[k]}</div>
+            <ValueSource value={b.terms[k]} total={k === 'total'} source={changed ? <Badge tone="warn">was {b.was?.[k]}</Badge> : termSource(k, confirmedDays, daysFrom)} />
           </li>;
         })}
       </ul>}
@@ -105,27 +107,31 @@ export function TermsCard({ b, errand, onChanged }: { b: Booking; errand?: Erran
         </ButtonRow>
       </>}
       {m === 'unsure' && <>
-        <p className="ui-list-meta" data-tai-terms-once>She pressed {b.control?.name ?? 'it'} once{b.pressedAt ? ` at ${new Date(b.pressedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''} and the page did not answer in time. She has not pressed again and will not. Booking <strong>{b.id}</strong> (the same one, however many times she checks).</p>
+        <p className="ui-list-meta" data-tai-terms-once>She pressed {b.control?.name ?? 'it'} once{b.pressedAt ? ` at ${new Date(b.pressedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''} and the page did not answer in time. She has not pressed again and will not. It is the same booking however many times she checks.</p>
         <ButtonRow>
           <Button variant="primary" disabled={busy} data-tai-terms-check onClick={() => void act(() => bookingCheck(b.id), 'The page could not be read')}>Check the page again</Button>
         </ButtonRow>
       </>}
-      {m === 'done' && <p className="ui-list-meta" data-tai-terms-confirmation>Confirmation <strong>{b.confirmation}</strong>, read from the page{b.confirmedBy === 'later-read' ? ' when she checked it again' : ''}. Booking {b.id} · {b.paidAt ? 'you paid' : 'pressed once'}.</p>}
+      {m === 'done' && <p className="ui-list-meta" data-tai-terms-confirmation>Confirmation <strong>{b.confirmation}</strong>, read from the page{b.confirmedBy === 'later-read' ? ' when she checked it again' : ''}. {b.paidAt ? 'You paid.' : 'Pressed once.'}</p>}
       {m === 'done' && b.email && <p className="ui-list-meta" data-tai-terms-email>The confirmation email: “{b.email.subject}” from {b.email.from}{b.email.date ? `, ${b.email.date}` : ''}.</p>}
       {note && <p className="ui-list-meta" role="status">{note}</p>}
     </Surface>
   );
 }
 
+/** K3g: a value with its source beside it, on one line (wrapping under it only when the card is narrow). */
+function ValueSource({ value, source, total = false }: { value: ReactNode; source: ReactNode; total?: boolean }) {
+  return <div className="ui-value-source"><span className={total ? 'ui-terms-total' : 'ui-list-title'}>{value}</span><span className="ui-list-meta" data-tai-value-source>{source}</span></div>;
+}
 /** The moments that show the exact terms (the locked mock-up's rows). */
 const TERMS_MOMENTS: readonly CardMoment[] = ['ask', 'changed', 'unsure', 'done', 'pay'];
 type Act = (f: () => Promise<unknown>, failed: string) => Promise<void>;
 /** H1, H4: the step she asks about: that page, that one control, and every value of his she will type first. */
 function StepRows({ b }: { b: Booking }) {
   return <ul className="ui-list" data-tai-step>
-    <li className="ui-list-row"><div><div className="ui-list-meta">Page</div><div className="ui-list-title">{hostOf(b.page)}</div></div><div className="ui-list-meta">her browser</div></li>
-    {(b.fills ?? []).map(f => <li key={`${f.label}|${f.key}`} className="ui-list-row" data-tai-step-fill={f.key}><div><div className="ui-list-meta">{f.label}</div><div className="ui-list-title">{f.value}</div></div><div className="ui-list-meta">you told her</div></li>)}
-    {b.control && <li className="ui-list-row" data-tai-step-control><div><div className="ui-list-meta">Then she presses</div><div className="ui-list-title">{b.control.name}{b.control.context ? ` · ${b.control.context}` : ''}</div></div><div className="ui-list-meta">once</div></li>}
+    <li className="ui-list-row ui-list-row--stacked"><div className="ui-list-meta">Page</div><ValueSource value={hostOf(b.page)} source="in her browser" /></li>
+    {(b.fills ?? []).map(f => <li key={`${f.label}|${f.key}`} className="ui-list-row ui-list-row--stacked" data-tai-step-fill={f.key}><div className="ui-list-meta">{f.label}</div><ValueSource value={f.value} source="from you" /></li>)}
+    {b.control && <li className="ui-list-row ui-list-row--stacked" data-tai-step-control><div className="ui-list-meta">Then she presses</div><ValueSource value={`${b.control.name}${b.control.context ? ` · ${b.control.context}` : ''}`} source="once" /></li>}
   </ul>;
 }
 /** H4: the values she needs; he types them here (or says them). Each is checked by the launcher before it is kept. */

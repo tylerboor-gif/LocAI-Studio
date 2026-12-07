@@ -228,9 +228,18 @@ export function createPccUsageLog({ dir, now = () => Date.now() }) {
   };
 }
 
+/** v6.8.8.6 session 6C (K5): what came back from a call that did not answer, in numbers and codes only: why (the receipt's
+ *  code), the HTTP status, the finish reason, the bytes received and the time. The check-up's row and the turn record carry
+ *  it, so the next run can tell a limit from a dropped stream. Pure. */
+export function callFacts(receipt) {
+  return { code: String(receipt?.error?.code ?? (receipt?.ok ? 'ok' : 'error')).slice(0, 40), httpStatus: Number.isInteger(receipt?.httpStatus) ? receipt.httpStatus : null,
+    finishReason: typeof receipt?.finishReason === 'string' ? receipt.finishReason.slice(0, 32) : null, bytes: Number.isFinite(receipt?.bytes) ? receipt.bytes : 0, ms: Number.isFinite(receipt?.totalMs) ? receipt.totalMs : null };
+}
+
 /** Reads one Server-Sent-Events stream of chat.completion.chunk objects. Calls onText for each content delta and onTool
- *  for each tool call's name; resolves {finishReason, chunks, toolCalls}. */
-export async function readChatStream(body, { onText = () => {}, onTool = () => {}, signal } = {}) {
+ *  for each tool call's name; resolves {finishReason, chunks, toolCalls, sawDone}. v6.8.8.6 6C (K5): `onBytes` is told
+ *  the size of each piece read, as it arrives (so a stream that breaks still says how much came back). */
+export async function readChatStream(body, { onText = () => {}, onTool = () => {}, onBytes = () => {}, signal } = {}) {
   const reader = body.getReader(), dec = new TextDecoder();
   let buf = '', finishReason = null, chunks = 0, toolCalls = 0, done = false;
   const handle = (line) => {
@@ -251,6 +260,7 @@ export async function readChatStream(body, { onText = () => {}, onTool = () => {
       if (signal?.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
       const { value, done: end } = await reader.read();
       if (end) break;
+      onBytes(value?.byteLength ?? 0);
       buf += dec.decode(value, { stream: true });
       let i;
       while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i).replace(/\r$/, ''); buf = buf.slice(i + 1); handle(line); if (done) break; }
@@ -526,7 +536,7 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
   /** One call (A2). Resolves {text, receipt}; never throws. `onText` receives each piece of text as it arrives. */
   async function chat({ messages, model = 'pcc', maxTokens, temperature, tools, signal, onText = () => {}, onTool = () => {}, purpose = 'turn', requestId = null, image = null }) {
     const at = now(), id = requestId ?? `pcc-${at.toString(36)}`;
-    const receipt = { id: String(id).slice(0, 100), at, model, purpose: PURPOSES.has(purpose) ? purpose : 'turn', ok: false, httpStatus: null, firstTextMs: null, totalMs: null, promptChars: 0, outputChars: 0, finishReason: null, toolCalls: 0, error: null };
+    const receipt = { id: String(id).slice(0, 100), at, model, purpose: PURPOSES.has(purpose) ? purpose : 'turn', ok: false, httpStatus: null, firstTextMs: null, totalMs: null, promptChars: 0, outputChars: 0, finishReason: null, toolCalls: 0, bytes: 0, error: null };
     const finish = (extra = {}) => { Object.assign(receipt, extra, { totalMs: now() - at }); receipts.push(receipt); if (receipts.length > RECEIPTS_KEPT) receipts.shift(); return receipt; };
     const clean = cleanMessages(messages);
     if (!clean) return { text: '', receipt: finish({ error: { code: 'bad-request', body: 'messages must be 1–80 {role, content} with at most 200,000 characters' } }) };
@@ -545,10 +555,10 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
       const r = await fetchImpl(`http://127.0.0.1:${port}/v1/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'text/event-stream' }, body: JSON.stringify(body), signal: ctl.signal });
       receipt.httpStatus = r.status;
       if (!r.ok || !r.body) {
-        const err = (await r.text().catch(() => '')).slice(0, 200);
-        return { text: '', receipt: finish({ error: { code: `http-${r.status}`, body: err } }) };
+        const all = await r.text().catch(() => '');
+        return { text: '', receipt: finish({ bytes: Buffer.byteLength(all), error: { code: `http-${r.status}`, body: all.slice(0, 200) } }) };
       }
-      const s = await readChatStream(r.body, { signal: ctl.signal, onText: (t) => { if (receipt.firstTextMs === null) receipt.firstTextMs = now() - at; text += t; onText(t); }, onTool: (n) => onTool(n) });
+      const s = await readChatStream(r.body, { signal: ctl.signal, onBytes: (n) => { receipt.bytes += n; }, onText: (t) => { if (receipt.firstTextMs === null) receipt.firstTextMs = now() - at; text += t; onText(t); }, onTool: (n) => onTool(n) });
       return { text, receipt: finish({ ok: s.sawDone || !!s.finishReason, finishReason: s.finishReason, toolCalls: s.toolCalls, outputChars: text.length, ...(s.sawDone || s.finishReason ? {} : { error: { code: 'stream-ended-early', body: '' } }) }) };
     } catch (e) {
       const aborted = e?.name === 'AbortError' || ctl.signal.aborted;
@@ -596,11 +606,17 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     const { receipt } = await chat({ messages: body.messages, model: PCC_MODELS.includes(body.model) ? body.model : 'pcc', maxTokens: body.maxTokens, temperature: body.temperature, tools, signal: ctl.signal, image,
       purpose: body.purpose, requestId: body.requestId, onText: (text) => send({ type: 'text', text }), onTool: (name) => send({ type: 'tool-call', name }) });
     res.off('close', gone);
-    send(receipt.ok ? { type: 'done', receipt } : { type: 'error', code: receipt.error?.code ?? 'error', message: receipt.error?.body ?? '', receipt });
+    send(receipt.ok ? { type: 'done', receipt } : { type: 'error', code: receipt.error?.code ?? 'error', message: receipt.error?.body ?? '', receipt, call: callFacts(receipt) });
     if (!res.destroyed && !res.writableEnded) res.end();
     return true;
   }
 
+  /** 6C (K5): a call refused before it reached Apple, kept like any receipt. */
+  function refused(body, code) {
+    const at = now();
+    receipts.push({ id: String(body?.requestId ?? `pcc-${at.toString(36)}`).slice(0, 100), at, model: 'pcc', purpose: PURPOSES.has(body?.purpose) ? body.purpose : 'turn', ok: false, httpStatus: null, firstTextMs: null, totalMs: 0, promptChars: 0, outputChars: 0, finishReason: null, toolCalls: 0, bytes: 0, error: { code, body: '' } });
+    if (receipts.length > RECEIPTS_KEPT) receipts.shift();
+  }
   /** v6.8.8.2 Gate B: the deep seat's call. The page's PCC responder is Qwen's own (the same persona, capability list,
    *  note, memory, history, turn note, web passages), so this speaks the Qwen worker's stream: started, text, metrics,
    *  completed, or error / cancelled, each with the requestId. Text is never stored; the receipt and usage log are chat()'s. */
@@ -612,8 +628,10 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     if (!clean) { json(422, { error: 'messages must be 1–80 {role, content}.', code: 'bad-request' }); return true; }
     const fit = fitMessages(clean.messages);
     if (!fit) { json(413, { error: `The prompt is over the private cloud's ${PCC_PROMPT_BUDGET_CHARS.toLocaleString('en-US')}-character budget even without earlier turns.`, code: 'too-long' }); return true; }
-    if (state !== 'ready') { json(503, { error: reason ?? `fm serve is ${state}.`, code: 'not-running' }); return true; }
-    if (pccCheck.available === false) { json(503, { error: "Apple's private cloud is not available to fm serve here.", code: 'pcc-unavailable' }); return true; }
+    // 6C (K5): a call refused here never reached Apple; it is still kept as a receipt (its code, no status, 0 bytes), so a
+    // check-up step or a turn that made it can say what happened.
+    if (state !== 'ready') { refused(body, 'not-running'); json(503, { error: reason ?? `fm serve is ${state}.`, code: 'not-running' }); return true; }
+    if (pccCheck.available === false) { refused(body, 'pcc-unavailable'); json(503, { error: "Apple's private cloud is not available to fm serve here.", code: 'pcc-unavailable' }); return true; }
     /* v6.8.8.2 B6: a picture is named by the confirmed slot's reference and hash (the page never sends the bytes); the slot is
        single use: taken here whether or not the call succeeds, and its bytes are wiped once sent. */
     let image = null;
@@ -638,7 +656,7 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     send({ type: 'metrics', firstTextMs: receipt.firstTextMs, totalMs: receipt.totalMs, promptChars: receipt.promptChars, outputChars: receipt.outputChars, droppedTurns: fit.dropped, httpStatus: receipt.httpStatus });
     if (receipt.ok) send({ type: 'completed', finishReason: receipt.finishReason });
     else if (receipt.error?.code === 'aborted') send({ type: 'cancelled' });
-    else send({ type: 'error', code: receipt.error?.code ?? 'error', message: `Apple's private cloud did not answer (${receipt.error?.code ?? 'error'}${receipt.httpStatus ? `, HTTP ${receipt.httpStatus}` : ''}).`, httpStatus: receipt.httpStatus });
+    else send({ type: 'error', code: receipt.error?.code ?? 'error', message: `Apple's private cloud did not answer (${receipt.error?.code ?? 'error'}${receipt.httpStatus ? `, HTTP ${receipt.httpStatus}` : ''}).`, httpStatus: receipt.httpStatus, call: callFacts(receipt) });
     if (!res.destroyed && !res.writableEnded) res.end();
     return true;
   }
@@ -661,5 +679,7 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
       osascriptSync(closeWindowScript(w.id)); forgetWindow();
     }
   }
-  return { handle, start, stop, status, chat, readAppleQuota, usage, setQuotaReader(f) { quotaReader = f; }, shutdown };
+  /** 6C (K5): the kept receipts (at most RECEIPTS_KEPT), oldest first; the check-up reads the ones its step made. */
+  const receiptsKept = () => receipts.map(r => ({ ...r }));
+  return { handle, start, stop, status, chat, receipts: receiptsKept, readAppleQuota, usage, setQuotaReader(f) { quotaReader = f; }, shutdown };
 }

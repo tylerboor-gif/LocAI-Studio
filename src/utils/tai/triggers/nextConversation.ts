@@ -1,10 +1,10 @@
 // Prepared notices are host data, never prompt instructions. Reminders lead the answer; briefs are retrieved explicitly
 // or offered on a greeting. Consumption follows actual text display / reported spoken range, not model generation.
-// v6.8.8.6 session 2 (Gate B5): a reminder no longer cuts in before she has said a word. She acknowledges Ty and bridges in
-// her own words (her brain writes it: the turn's `leadIn` line asks for one short sentence and a marker, and carries no
-// reminder text), then LocAI gives the reminder exactly, marked as LocAI's (`route.host` with `leadAt`), then she answers.
-// The reminder text never reaches a model. A brain that writes no marker within LEAD_MAX_CHARS (or one with no leadIn,
-// such as a cloud lane) gets the reminder first, as before: the reminder is never lost or reworded.
+// v6.8.8.6 session 6C (K2): the reminder bridge of session 2 (B5) is gone. It asked the answering brain for a sentence of
+// its own and a marker; Apple's light session kept that reply in its own transcript and wrote the same sentence and the
+// marker on the next two turns, with no reminder due (tai-mxdntxji). A due reminder is LocAI's line first, word for word,
+// marked as LocAI's (`route.host`), then her answer. No brain is asked to write anything for it, and neither the reminder
+// nor a marker enters a brain's prompt or transcript.
 import { timedWait } from '../telemetry/turnTimings';
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import { triggerNotices, consumeTriggerNotice, presentTriggerNotice, type TriggerNotice } from './client';
@@ -14,11 +14,6 @@ const REST = /^\s*(?:yes|yeah|yep|sure|ok(?:ay)?|please|go on|tell me(?: the res
 const ASK = /\b(?:morning brief|my brief|read (?:me )?(?:my|the) brief|what'?s my brief)\b/i;
 /* v6.8.6.4 Gate 4 (#96): an automation's outcome is spoken only when the owner asks for it or greets TIA. */
 const UPDATES = /\b(?:any (?:updates|news)|what(?:'?s| is) (?:waiting|pending)|anything (?:waiting|pending|new)|what did my (?:automations?|triggers?) do|automation (?:updates|status))\b/i;
-/** v6.8.8.6 B5: where LocAI puts the reminder in her reply, and the turn's line that asks her for the bridge. */
-export const REMINDER_MARK = '[[reminder]]';
-export const REMINDER_LEAD_LINE = `A reminder Ty set is due now. LocAI shows it to him word for word where you write ${REMINDER_MARK}. Begin with one short sentence of your own that acknowledges what Ty just said and tells him you have a reminder for him first; then write ${REMINDER_MARK} on its own; then answer Ty. Do not repeat or reword the reminder.`;
-/** Her bridge is short: no marker within this many characters means none is coming, and the reminder leads as before. */
-export const LEAD_MAX_CHARS = 280;
 /** The reminder as LocAI shows it inside her reply. Pure. */
 export const reminderBlock = (text: string) => `Reminder: ${text.trim()}`;
 /** The longest a turn waits for the list of prepared notices (ms). */
@@ -92,35 +87,13 @@ export function withTriggerNotices<T extends TaiResponder>(responder: T, deps: {
       return { ...t, generatedText, heardText: generatedText ? t.heardText : '' };
     }).filter(t => t.role !== 'assistant' || !!t.generatedText);
     if (!n || brief(n) || status(n)) return responder.respond(text, { ...context, history });
-    // B5: her bridge, then the reminder (exact, LocAI's), then her answer. Her text is held only until the marker or
-    // LEAD_MAX_CHARS, so a brain without a bridge still has the reminder first.
+    // K2: LocAI's line first (before the model runs, so a long answer cannot bury it), then her answer as she writes it.
     const block = `${reminderBlock(n.text)}\n\n`;
-    let held = '', placed: { bridge: string } | null = null, fresh = false;   // fresh: nothing of her answer shown since the block
-    const emit = context.onText;
-    const place = (bridge: string) => {
-      placed = { bridge };
-      const lead = bridge ? `${bridge} ` : '';
-      present(n, block.trim(), context);
-      context.onRoute?.(hostFact({ kind: kindOf(n), leadChars: block.length, ...(lead ? { leadAt: lead.length } : {}) }));   // C2: only the reminder is LocAI's
-      emit?.(`${lead}${block}`); fresh = true;
-    };
-    const clean = (t: string) => t.split(REMINDER_MARK).join('');
-    const take = (delta: string) => {
-      if (placed) { let d = clean(delta); if (fresh) d = d.replace(/^\s+/, ''); if (d) { fresh = false; emit?.(d); } return; }
-      held += delta;
-      const i = held.indexOf(REMINDER_MARK);
-      if (i >= 0) { const rest = clean(held.slice(i + REMINDER_MARK.length)).replace(/^\s+/, ''); place(held.slice(0, i).trim()); if (rest) { fresh = false; emit?.(rest); } return; }
-      if (held.length > LEAD_MAX_CHARS) { const all = clean(held).replace(/^\s+/, ''); place(''); if (all) { fresh = false; emit?.(all); } }
-    };
-    const answer = await responder.respond(text, { ...context, history, leadIn: REMINDER_LEAD_LINE, onText: take });
-    // The reply as a whole, the same way (a brain that did not stream, or ended before the marker).
-    // A bridge is only what came before a marker within LEAD_MAX_CHARS; otherwise her whole reply follows the reminder.
-    const i = answer.indexOf(REMINDER_MARK);
-    const streamed = placed as { bridge: string } | null;
-    const bridge = streamed ? streamed.bridge : i >= 0 && i <= LEAD_MAX_CHARS ? answer.slice(0, i).trim() : '';
-    const after = clean(bridge && i >= 0 ? answer.slice(i + REMINDER_MARK.length) : answer).trim();
-    if (!streamed) { place(bridge); if (after) emit?.(after); }
-    return `${bridge ? `${bridge} ` : ''}${block}${after}`;
+    present(n, block.trim(), context);
+    context.onRoute?.(hostFact({ kind: kindOf(n), leadChars: block.length }));   // C2: the lead is LocAI's, the rest hers
+    context.onText?.(block);
+    const answer = await responder.respond(text, { ...context, history });
+    return `${block}${answer}`;
   };
   return wrapped;
 }

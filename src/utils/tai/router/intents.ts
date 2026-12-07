@@ -18,7 +18,10 @@ import { PERSONA_RECORD } from '../personaRecord';
    decision for the turn's facts call beside it (TURN_FACTS_INSTRUCTIONS, turnFactsSchema); the instructions are unchanged. */
 /* v6.8.8.6 session 6B (C1): version 9. needs_fresh_information's live description (NEEDS_FRESH_WORDINGS `asked`) adds an
    explicit ask to search; both routing datasets carry version 9. */
-export const ROUTER_VERSION = 9;
+/* v6.8.8.6 session 6C (K1): version 10. The live needs-fresh description is `trained` again (the text of version 8):
+   Ty's route-1 on 200fc2b measured routing 43 of 61 under `asked` and 47 under `trained`; explicit asks 6 of 6 and 5 of 6.
+   A new number, not 8 again, so a result is never read against a decision asked with the other text. */
+export const ROUTER_VERSION = 10;
 export const INTENTS = Object.freeze([
   'small-talk', 'quick-fact', 'definition', 'math', 'unit-conversion', 'writing-help', 'summarize', 'advice', 'planning',
   'technical', 'music-studio', 'calendar', 'weather', 'news', 'locai-help', 'model-advice', 'memory', 'unknown',
@@ -119,7 +122,10 @@ export type ActArrangement = typeof ACT_ARRANGEMENTS[number];
    request 22, routing 47, no added wait (the call runs beside the decision). A false start costs one more on-device read
    (errands/errand.ts startErrand): an errand begins only when that read finds a task that needs a trip, and she says what
    she found before doing anything. The errand pill stays as the explicit start. */
-export const LIVE_ACT_ARRANGEMENT: ActArrangement | null = 'own-call';
+/* v6.8.8.6 session 6C (K1): none again. Live, own-call read "what are 3 items that I should pack first?" (a question
+   about a trip) as act-for-me, opened an errand and took his next turn as its answer (tai-mxdntxji, 12-07). Errands start
+   from the pill only; the pill stays visible. Act-for-me without the pill is carried to v6.8.8.7. */
+export const LIVE_ACT_ARRANGEMENT: ActArrangement | null = null;
 /** The field as Ty's route-1 measured it (5A's a1), for the raw answers only. */
 export const ACT_FIELD_AS_MEASURED = Object.freeze({ name: ACT_FIELD_NAME, kind: 'boolean', description: `True when Ty asks ${TIA} to do a task for him herself, on his behalf, rather than to answer him. False when he asks how to do something, asks a question, tells her something or tells a story.` } as const);
 const ACT_WHAT = `he asks her to carry out a task for him herself, on his behalf (find, book, fill in or arrange something of his), rather than to answer him; asking how to do something, a question, telling her something, a story or thanks is not`;
@@ -192,8 +198,10 @@ export const NEEDS_FRESH_WORDINGS = Object.freeze({
   asked: 'True if a correct answer could have changed since you were trained: the latest or current version or release of anything, recent events and news, who holds a role now, prices, schedules, weather or live data. Also true when Ty asks her to search, look up or check something online.',
 } as const);
 export type NeedsFreshWording = keyof typeof NEEDS_FRESH_WORDINGS;
-/** The wording in use. After Ty's route-1, a change goes here (one line). */
-export const LIVE_NEEDS_FRESH: NeedsFreshWording = 'asked';
+/** The wording in use. */
+/* v6.8.8.6 session 6C (K1): `trained`, as Ty's route-1 on 200fc2b measured it: routing 47 of 61 (43 under `asked`),
+   explicit asks 5 of 6 (6 of 6 under `asked`). The routing floor wins; the explicit case it misses is a measured cost. */
+export const LIVE_NEEDS_FRESH: NeedsFreshWording = 'trained';
 /** The needs_fresh_information field in one wording. Pure. */
 export const needsFreshFieldFor = (w: NeedsFreshWording) => ({ name: 'needs_fresh_information', kind: 'boolean', description: NEEDS_FRESH_WORDINGS[w] } as const);
 export const ROUTER_SCHEMA = Object.freeze({

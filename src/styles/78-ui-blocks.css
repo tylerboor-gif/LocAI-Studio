@@ -51,10 +51,13 @@
 }
 .ui-surface--1 { background: var(--ui-glass-1); -webkit-backdrop-filter: var(--ui-blur); backdrop-filter: var(--ui-blur); }
 .ui-surface--2 { background: var(--ui-glass-2); border-radius: var(--ui-radius-sm); padding: 14px 16px; box-shadow: inset 0 1px 0 var(--ui-glass-edge), 0 1px 2px rgba(0, 0, 0, 0.06); }
-.ui-surface-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+/* v6.8.8.6 session 6C (K3b): the title and its description take the head's width beside the actions; when the card is too
+   narrow for both, the actions move under them (never squeezing the text into a narrow column). */
+.ui-surface-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.ui-surface-head > div:first-child { flex: 1 1 18rem; min-width: 0; }
 .ui-surface-title { font-size: 15px; font-weight: 650; letter-spacing: -0.005em; margin: 0; }
 h4.ui-surface-title { font-size: 13.5px; }
-.ui-surface-help { margin: 3px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text-dim); max-width: 68ch; }
+.ui-surface-help { margin: 3px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text-dim); text-wrap: pretty; }   /* K3b: the card's width (DESIGN_RULES), no 68ch cap */
 .ui-surface-actions { display: flex; gap: 8px; flex-wrap: wrap; flex-shrink: 0; }
 .ui-stack { display: grid; gap: var(--ui-gap); min-width: 0; }
 .ui-grid-2 { display: grid; gap: var(--ui-gap); grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
@@ -325,6 +328,10 @@ h4.ui-surface-title { font-size: 13.5px; }
 .ui-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .ui-list-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; padding: 10px 0; border-top: 1px solid var(--ui-glass-border); }
 .ui-list-row:first-child { border-top: 0; }
+/* v6.8.8.6 session 6C (K3c, K3g): a row whose parts stack at full width (an errand: title, actions, steps, its card), and a
+   value with its source beside it. */
+.ui-list-row--stacked { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 6px; }
+.ui-value-source { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
 .ui-list-title { font-size: 13.5px; font-weight: 580; }
 .ui-list-meta { font-size: 12px; color: var(--text-dim); }
 /* v6.8.8 Gate T: a row's buttons side by side (a voice's Play and Use), and a list's credits shown open (no fold). */

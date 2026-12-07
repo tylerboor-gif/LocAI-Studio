@@ -2,7 +2,8 @@
 /* route-1 on ee3c34dc: "act for me" never fired (a1 and a2: every act case false). Until one of the three measured
    arrangements qualifies (router/intents.ts LIVE_ACT_ARRANGEMENT), no errand starts by voice: Ty presses the errand pill
    beside the composer or on Today, and his next message is read as an errand (the hybrid brain takes the mark once). The
-   mark lasts ERRAND_ARMED_MS; pressing the pill again takes it back. Nothing reads his words to decide it. */
+   mark lasts ERRAND_ARMED_MS; pressing the pill again takes it back. Nothing reads his words to decide it.
+   6B made own-call live; 6C (K1) set it back to none: errands start from the pill only. */
 export const ERRAND_ARMED_MS = 10 * 60_000;
 let armedAt: number | null = null, revision = 0;
 /* v6.8.8.6 session 6B (E4): the press behind the mark the last message took, and whether that press already had its one

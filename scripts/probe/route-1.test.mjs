@@ -243,8 +243,8 @@ test('route1RequestWinner: most correct; a tie keeps live, then the listed order
 
 /* ── act for me (R5) ────────────────────────────────────────────────────────────────────────────────────────────── */
 
-test('R5 and 6B C4: the arrangements are request-choice, own-call and intent, own-call live; the act field as measured is only for the raw answers', () => {
-  assert.deepEqual(ARRANGEMENTS, ['request-choice', 'own-call', 'intent']); assert.equal(app.LIVE_ACT_ARRANGEMENT, 'own-call', '6B C4: own-call is live, as Ty\'s route-1 on e31728bc measured it');
+test('R5 and 6B C4: the arrangements are request-choice, own-call and intent, none live (6C K1); the act field as measured is only for the raw answers', () => {
+  assert.deepEqual(ARRANGEMENTS, ['request-choice', 'own-call', 'intent']); assert.equal(app.LIVE_ACT_ARRANGEMENT, null, '6C K1: none is live, an errand starts from the pill (own-call was live in 6B C4)');
   assert.deepEqual(ARRANGEMENTS.map(arrangementPrefix), ['actChoice', 'actCall', 'actIntent']); assert.equal(arrangementPrefix('other'), 'actOther');
   assert.equal(app.ACT_REQUEST_CHOICE, 'act'); assert.equal(app.ERRAND_INTENT, 'errand'); assert.equal(app.ACT_FIELD_AS_MEASURED.name, 'act_for_me'); assert.equal(app.ACT_FIELD_AS_MEASURED.kind, 'boolean'); assert.equal(app.ACT_FIELD_NAME, 'act_for_me');
   assert.equal(app.ACT_CALL.schema.fields[0].name, 'act_for_me'); assert.equal(app.ACT_CALL.schema.name, 'TaiTurnAct');
@@ -390,14 +390,14 @@ test('route1NoSearchMetrics: the cases the host left unsearched; the mask names 
 
 test('freshVariant, explicitFreshCount, route1FreshWinner: the needs-fresh field in one wording; explicit asks the decision marked fresh; the wording with routing at the floor and the most asks fresh', () => {
   const d = route1Variants(app, LESSONS).d;
-  assert.deepEqual(FRESH_WORDINGS, ['trained', 'asked']); assert.equal(app.LIVE_NEEDS_FRESH, 'asked'); assert.deepEqual(FRESH_WORDINGS.map(freshPrefix), ['freshTrained', 'freshAsked']);
+  assert.deepEqual(FRESH_WORDINGS, ['trained', 'asked']); assert.equal(app.LIVE_NEEDS_FRESH, 'trained', '6C K1: trained is live again (route-1 on 200fc2b: routing 47 trained, 43 asked)'); assert.deepEqual(FRESH_WORDINGS.map(freshPrefix), ['freshTrained', 'freshAsked']);
   for (const w of FRESH_WORDINGS) {
     const v = freshVariant(app, d, w), f = v.schema.fields.find((x) => x.name === 'needs_fresh_information');
     assert.equal(f.description, app.NEEDS_FRESH_WORDINGS[w], w); assert.equal(v.instructions, d.instructions); assert.equal(v.schema.name, d.schema.name); assert.deepEqual(names(v), names(d), 'same fields, same order');
     for (const g of v.schema.fields.filter((x) => x.name !== 'needs_fresh_information')) assert.deepEqual(g, d.schema.fields.find((x) => x.name === g.name), `${g.name} unchanged`);
   }
-  assert.deepEqual(freshVariant(app, d, 'asked').schema, d.schema, 'the live wording is variant d itself'); assert.notEqual(app.NEEDS_FRESH_WORDINGS.asked, app.NEEDS_FRESH_WORDINGS.trained); assert.ok(app.NEEDS_FRESH_WORDINGS.asked.startsWith(app.NEEDS_FRESH_WORDINGS.trained.replace(/\.$/, '')) || app.NEEDS_FRESH_WORDINGS.asked.includes('search'), 'asked adds the explicit-ask sentence');
-  assert.equal(d.schema.fields.find((x) => x.name === 'needs_fresh_information').description, app.NEEDS_FRESH_WORDINGS.asked, 'variant d carries the live wording'); const before = d.schema.fields.map((x) => x.description).join('|'); freshVariant(app, d, 'trained'); assert.equal(d.schema.fields.map((x) => x.description).join('|'), before, 'd is not changed');
+  assert.deepEqual(freshVariant(app, d, 'trained').schema, d.schema, 'the live wording is variant d itself'); assert.notEqual(app.NEEDS_FRESH_WORDINGS.asked, app.NEEDS_FRESH_WORDINGS.trained); assert.ok(app.NEEDS_FRESH_WORDINGS.asked.startsWith(app.NEEDS_FRESH_WORDINGS.trained.replace(/\.$/, '')) || app.NEEDS_FRESH_WORDINGS.asked.includes('search'), 'asked adds the explicit-ask sentence');
+  assert.equal(d.schema.fields.find((x) => x.name === 'needs_fresh_information').description, app.NEEDS_FRESH_WORDINGS.trained, 'variant d carries the live wording'); const before = d.schema.fields.map((x) => x.description).join('|'); freshVariant(app, d, 'asked'); assert.equal(d.schema.fields.map((x) => x.description).join('|'), before, 'd is not changed');
   const eRows = (pick) => explicit.map((c) => ({ id: c.id, ok: true, fresh: pick(c) }));
   assert.equal(explicitFreshCount(eRows(() => true), explicit), 6); assert.equal(explicitFreshCount(eRows((c) => c.id !== 'e03'), explicit), 5); assert.equal(explicitFreshCount([], explicit), 0, 'no rows: none marked fresh'); assert.equal(explicitFreshCount(eRows(() => true).map((r) => (r.id === 'e01' ? { ...r, ok: false, fresh: false } : r)), explicit), 5, 'a failed decision is a miss');
   const m = (tr, tf, ar, af) => ({ freshTrainedRouting: tr, freshTrainedExplicit: tf, freshAskedRouting: ar, freshAskedExplicit: af });

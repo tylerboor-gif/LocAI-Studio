@@ -57,7 +57,7 @@ export function changedSentence(b: Booking): string {
 export function alreadyLine(b: Booking): string {
   const t = b.terms;
   if (b.state !== 'reserved' && b.state !== 'uncertain') return `I already pressed ${b.control?.name ?? 'it'} once on ${siteOf(b)} for this trip, and it ended ${b.state === 'not-reserved' ? 'with no booking on the page' : `as ${b.state}`}${b.code ? ` (${b.code})` : ''}. I won't press it again; my window shows the page.`;
-  if (b.state !== 'reserved') return `I already pressed ${b.control?.name ?? 'it'} once on ${siteOf(b)} for this trip and can't tell yet whether it went through, so I won't press it again. Booking ${b.id} is the same one however many times I check.`;
+  if (b.state !== 'reserved') return `I already pressed ${b.control?.name ?? 'it'} once on ${siteOf(b)} for this trip and can't tell yet whether it went through, so I won't press it again. It's the same booking however many times I check.`;
   const what = [shown(t.lot) ? said(t.lot).replace(' at ', ', ') : '', shown(t.in) ? `in ${said(t.in)}` : '', shown(t.out) ? `out ${said(t.out)}` : '', shown(t.vehicle) ? `for ${t.vehicle}` : ''].filter(Boolean);
   const money = shown(t.total) ? `, ${t.total} in all` : '';
   const cancel = shown(t.cancelling) ? ` ${said(t.cancelling).replace(/^Free/, 'It is free to cancel')}.` : '';
@@ -67,7 +67,7 @@ export function alreadyLine(b: Booking): string {
 export function outcomeLine(b: Booking): string {
   switch (b.state) {
     case 'reserved': return `${shown(b.terms.total) ? `Reserved for ${b.terms.total}` : 'Reserved'}. Confirmation ${b.confirmation}, read from the page${b.confirmedBy === 'later-read' ? ' when I checked it again' : ''}.`;
-    case 'uncertain': return `I pressed ${b.control?.name ?? 'it'} once and the page didn't answer in time, so I can't tell yet whether it went through. I won't press it again. Booking ${b.id} is the same one however many times I check.`;
+    case 'uncertain': return `I pressed ${b.control?.name ?? 'it'} once and the page didn't answer in time, so I can't tell yet whether it went through. I won't press it again. It's the same booking however many times I check.`;
     case 'not-reserved': return `I checked the page: it holds no booking for this. I pressed ${b.control?.name ?? 'it'} once and I won't press it again.`;
     case 'payment': return b.code === 'no-confirmation-yet'
       ? 'I don\'t see a confirmation on the page yet. Tell me when the page shows one and I\'ll read it.'
@@ -90,9 +90,31 @@ export function momentOf(b: Booking): CardMoment | null {
 }
 /** The moments that wait on Ty (the popover opens by itself for these and stays until he answers). */
 export const WAITING_MOMENTS: readonly CardMoment[] = Object.freeze(['ask', 'changed', 'step', 'needs', 'sign-in', 'pay']);
-/** Where each term came from: the page, Calendar and confirmed, or he told her. */
-export function termSource(k: TermKey, confirmedDays: boolean): string {
-  return k === 'in' || k === 'out' ? (confirmedDays ? 'Calendar · you confirmed' : 'Calendar') : k === 'vehicle' ? 'you told her' : 'from the page';
+/** Where each term came from, in one voice (6C, K3g): from the page, from Calendar (and confirmed by him), or from him.
+ *  The days name where the errand found them (`daysFrom`, the errand's field; Calendar when not known). */
+const DAYS_FROM: Readonly<Record<string, string>> = Object.freeze({ calendar: 'Calendar', mail: 'Mail', shelf: 'the Shelf', spotlight: 'your files' });
+export function termSource(k: TermKey, confirmedDays: boolean, daysFrom = 'calendar'): string {
+  if (k === 'vehicle') return 'from you';
+  if (k !== 'in' && k !== 'out') return 'from the page';
+  if (daysFrom === 'ty') return 'from you';
+  return `from ${DAYS_FROM[daysFrom] ?? 'Calendar'}${confirmedDays ? ', confirmed by you' : ''}`;
+}
+/** v6.8.8.6 session 6C (K3d): an errand's badge and line once it has a booking on the site he chose: that booking's state
+ *  there. (The errand's own state says "ready to act" whatever its booking did, so a reserved trip read "Ready to act;
+ *  she presses nothing yet" above "Reserved; pressed once".) Pure. */
+export function bookingStatus(b: Booking): { word: string; tone: 'neutral' | 'warn' | 'good' | 'bad'; line: string } {
+  const on = siteOf(b);
+  switch (b.state) {
+    case 'reserved': return { word: `Reserved on ${on}`, tone: 'good', line: b.paidAt ? 'you paid' : 'she pressed once' };
+    case 'asking': case 'changed': case 'step': return { word: 'Waiting for your yes', tone: 'warn', line: `on ${on}; nothing pressed yet` };
+    case 'needs': return { word: 'Waiting for a detail', tone: 'warn', line: `on ${on}; she needs ${list((b.needs ?? []).map(k => NEED_WORD[k] ?? k)) || 'a detail'}` };
+    case 'sign-in': return { word: 'Waiting for you to sign in', tone: 'warn', line: `on ${on}, in her window` };
+    case 'payment': return { word: 'Stopped at payment', tone: 'warn', line: `on ${on}; payment is yours` };
+    case 'uncertain': return { word: 'Not sure it went through', tone: 'neutral', line: `on ${on}; she pressed once and won't press again` };
+    case 'not-reserved': return { word: `Not reserved on ${on}`, tone: 'neutral', line: 'the page holds no booking for this' };
+    case 'failed': return { word: `Stopped on ${on}`, tone: 'bad', line: 'it did not finish; nothing more was pressed' };
+    default: return { word: `Stopped on ${on}`, tone: 'neutral', line: 'nothing more was pressed' };
+  }
 }
 /** The errand's steps once a booking exists (Today and the card's aside): found the trip; found the lot and price; his
  *  approval of the terms; the press; the confirmation read. */

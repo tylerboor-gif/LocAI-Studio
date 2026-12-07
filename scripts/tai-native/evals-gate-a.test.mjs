@@ -73,7 +73,9 @@ test('a failing step is recorded with its error and the run goes on; the run end
   assert.equal(p.state, 'failed');
   assert.equal(p.failures.length, 1);
   assert.deepEqual([p.failures[0].skillId, p.failures[0].subject], ['fast-lane-quality', 'apple']);
-  assert.match(p.failures[0].detail, /cannot find type FooBar/, 'the Swift error tail is kept');
+  assert.equal(p.failures[0].reason, 'The check stopped (code 1) before it wrote a result');
+  assert.equal('detail' in p.failures[0], false, 'no runner output rides on the failure');
+  assert.doesNotMatch(JSON.stringify(p), /FooBar|swift test exited/, 'the runner\'s own lines never reach the screen');
   assert.match(p.reason, /1 of the steps failed/);
   assert.ok(p.results.length >= 1, 'steps after the failure still ran and reported');
   assert.ok(seen.some(s => s.skill === 'context'), 'the run did not stop at the failing step');
@@ -82,7 +84,8 @@ test('a failing step is recorded with its error and the run goes on; the run end
   // the failure is a bench row of its own kind, and the checkup export carries it
   const rows = tel.benchByKind({ kind: 'evaluation-failure' });
   assert.equal(rows.length, 1); assert.equal(rows[0].runId, r.body.runId); assert.equal(rows[0].subject, 'apple');
-  assert.match(rows[0].detail, /FooBar/);
+  assert.equal(rows[0].reason, 'The check stopped (code 1) before it wrote a result'); assert.equal('detail' in rows[0], false);
+  assert.doesNotMatch(JSON.stringify(rows[0]), /FooBar/);
   const exp = tel.exportData('checkup', 'json');
   assert.equal(exp.failures.length, 1); assert.ok(exp.rows.length >= 1);
 });

@@ -25,6 +25,7 @@
    private-source facts is written on the Mac (Apple), so nothing private leaves it. */
 import { nativeInvoke } from '../nativeClient';
 import { PERSONA_RECORD } from '../personaRecord';
+import { pccCallFactsOf, type PccCallFacts } from '../sessionProtocol';
 
 export const QUERY_WRITERS = Object.freeze(['apple', 'pcc'] as const);
 export type QueryWriterId = typeof QUERY_WRITERS[number];
@@ -43,7 +44,9 @@ export type QueryOutcome = 'search' | 'no-search' | 'late' | 'failed' | 'unusabl
 /** C1: what kind of ask the writer read: a question that needs the web, a yes to her offer to look, a retry of her last search, or none. */
 export const QUERY_KINDS = Object.freeze(['question', 'yes', 'again', 'none'] as const);
 export type QueryKind = typeof QUERY_KINDS[number];
-export interface WrittenQuery { outcome: QueryOutcome; query: string | null; ms: number; by: QueryWriterId; /** C1 */ kind?: QueryKind }
+export interface WrittenQuery { outcome: QueryOutcome; query: string | null; ms: number; by: QueryWriterId; /** C1 */ kind?: QueryKind; /** 6C (K5): a failed private-cloud call's facts */ call?: PccCallFacts }
+/** 6C (K5): a writer that failed carries what its call got back (the private cloud's numbers and codes), when it knows. */
+export class QueryCallFailed extends Error { constructor(readonly call: PccCallFacts | undefined, code: string) { super(code); this.name = 'QueryCallFailed'; } }
 
 const TIA = PERSONA_RECORD.spokenName;
 export const QUERY_INSTRUCTIONS = `You write the web search for ${TIA}'s next lookup, from Ty's message and the exchange before it, and say what kind of ask it is. The message was heard by speech recognition, so a word may be heard wrong; write what he means. Search when the message asks for something to be looked up: a question that needs current or online facts, a yes to her offer to look something up (search what she offered), or asking her to try her last search again (search the same subject, worded better). A word he spelled out or corrected replaces the word he was heard saying. A message on a new subject searches only the new subject. No search when the message asks for none: telling her something about himself, asking her to remember something, answering a question of hers that did not offer to look anything up, thanks, a no, or anything answered without the web.`;
@@ -102,14 +105,14 @@ export const pccQueryAsk: QueryAsk = async (prompt, signal) => {
   const r = await fetch('/launcher/tai/pcc/chat', { method: 'POST', signal, headers: { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' },
     body: JSON.stringify({ requestId: `query-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, purpose: 'turn', temperature: 0, maxTokens: 40,
       messages: [{ role: 'system', content: `${QUERY_INSTRUCTIONS} ${QUERY_PCC_FORMAT}` }, { role: 'user', content: prompt }] }) });
-  if (!r.ok) throw new Error(`private cloud ${r.status}`);
-  let text = '', failed = '';
+  if (!r.ok) throw new QueryCallFailed({ code: `http-${r.status}`, httpStatus: r.status, finishReason: null, bytes: 0, ms: null }, `private cloud ${r.status}`);
+  let text = '', failed = '', call: PccCallFacts | undefined;
   for (const line of (await r.text()).split('\n')) {
     if (!line.trim()) continue;
-    const e = JSON.parse(line) as { type?: string; text?: string; code?: string };
-    if (e.type === 'text') text += e.text ?? ''; else if (e.type === 'error') failed = e.code ?? 'error';
+    const e = JSON.parse(line) as { type?: string; text?: string; code?: string; call?: unknown };
+    if (e.type === 'text') text += e.text ?? ''; else if (e.type === 'error') { failed = e.code ?? 'error'; call = pccCallFactsOf(e.call); }
   }
-  if (failed) throw new Error(failed);
+  if (failed) throw new QueryCallFailed(call, failed);
   return pccLineValues(text);
 };
 export const QUERY_ASKS: Record<QueryWriterId, QueryAsk> = { apple: appleQueryAsk, pcc: pccQueryAsk };
@@ -122,9 +125,11 @@ export async function writeQuery(turn: string, ex: SearchExchange, deps: { write
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<'late'>(res => { timer = setTimeout(() => { ac.abort(); res('late'); }, deps.boundMs ?? QUERY_WRITER_MS); });
   try {
-    const got = await Promise.race([ask(queryPrompt(turn, ex), ac.signal).then(v => ({ v }), () => 'failed' as const), late]);
+    let call: PccCallFacts | undefined;
+    const got = await Promise.race([ask(queryPrompt(turn, ex), ac.signal).then(v => ({ v }), (e: unknown) => { if (e instanceof QueryCallFailed) call = e.call; return 'failed' as const; }), late]);
     const ms = Math.max(0, now() - t0);
-    if (got === 'late' || got === 'failed') return { outcome: got, query: null, ms, by };
+    if (got === 'late') return { outcome: got, query: null, ms, by };
+    if (got === 'failed') return { outcome: got, query: null, ms, by, ...(call ? { call } : {}) };
     const w = writtenOf(got.v);
     return !w ? { outcome: 'unusable', query: null, ms, by } : w.search ? { outcome: 'search', query: w.query, ms, by, kind: w.kind } : { outcome: 'no-search', query: null, ms, by, kind: 'none' };
   } finally { if (timer) clearTimeout(timer); outer?.removeEventListener('abort', stop); }

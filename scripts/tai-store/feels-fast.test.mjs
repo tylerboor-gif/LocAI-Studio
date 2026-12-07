@@ -105,8 +105,8 @@ test('the check-up export has one line per question with its score and time, and
   for (let i = 0; i < 600; i++) tel.putBench({ id: `hands-${i}`, kind: 'probe', suiteId: 'hands-workspace', at: T - i, event: 'desk-object', metrics: {} });   // a busy Desk Lab session
   const lines = tel.exportData('checkup', 'csv').trim().split('\n');
   assert.equal(lines.length, 3, 'a flood of Desk Lab rows no longer pushes check-ups out of the export');
-  assert.equal(lines[1], 'r1,' + (T - 1000) + ',quick,web-faithfulness,qwen,locai-checker,apple-on-device,2,1,9000,,w01,true,good,2100,faithful=5,,800,1200,,,');   // runMetrics, then the question's text, are empty when none was stored
-  assert.match(lines[2], /,w03,false,wrong,1900,,rule-failed-not-judged,{5}$/);
+  assert.equal(lines[1], 'r1,' + (T - 1000) + ',quick,web-faithfulness,qwen,locai-checker,apple-on-device,2,1,9000,,w01,true,good,2100,faithful=5,,800,1200,,,,');   // runMetrics, the question's text and the calls cell are empty when none was stored
+  assert.match(lines[2], /,w03,false,wrong,1900,,rule-failed-not-judged,{6}$/);
   const json = tel.exportData('checkup', 'json');
   assert.equal(json.rows.length, 1); assert.equal(json.schema, 'locai-tai-checkup-export/1');
 });
