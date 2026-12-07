@@ -888,7 +888,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
          was nothing to look up" whatever then happened. On Ty's "of Australia?" turn the web answered and the record
          still carried it: the pages' answer is written through this brain again (webLookup.ts answerFromDocs, with a
          host read and no lookup of its own), Apple handed that inner turn up too, and its reason stayed on the turn. */
-      let lookupOutcome: FreshLookupOutcome | 'not-offered' | 'no-report' | null = exchangeOutcome;
+      let lookupOutcome: FreshLookupOutcome | 'not-offered' | 'no-report' | 'hand-up' | null = exchangeOutcome;
       const currentFactsReason = (): string => {
         const head = 'Apple handed this question up (it needs current or online facts)';
         switch (lookupOutcome) {
@@ -899,6 +899,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           case 'asked-first': return `${head}; this conversation holds private-source facts, so LocAI asked before searching.`;
           case 'off': return `${head}; web pages are off, so nothing was searched and Qwen answered.`;
           case 'no-query': return `${head}; its words gave LocAI nothing to search for, so Qwen answered.`;
+          case 'hand-up': return `${head}; a hand-up starts no search (session 6B, C1), so the deep seat answered and offers to look it up if he wants.`;
           case 'not-offered': return context.hostRead ? `${head}; this turn answers from what LocAI read for it and has no lookup of its own, so Qwen answered from the same.` : `${head}; this conversation has no web lookup, so Qwen answered.`;
           default: return `${head}; LocAI's lookup gave no answer, so Qwen answered.`;
         }
@@ -909,7 +910,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
          offered the hand-up at all, and is told to say when it lacks current facts and offer to look (NO_LATER_LINE), so
          his yes then searches through the query writer. */
       const lookUpForHandUp = async (by: 'apple' | 'qwen'): Promise<string | null> => {
-        lookupOutcome = canLookUp ? 'no-query' : 'not-offered';
+        lookupOutcome = canLookUp ? 'hand-up' : 'not-offered';
         handUpFact(by, canLookUp ? 'none' : 'not-offered');
         return null;
       };

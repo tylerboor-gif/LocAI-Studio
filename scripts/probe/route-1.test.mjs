@@ -611,24 +611,26 @@ test('run: the calls themselves: routing as a turn asks it (variant d), the fact
   }
 });
 
+/* The missed ids past case 31 and the searched must-not-search ids are not receipt numbers (the receipt keeps 64); the run prints them. */
+function missedIn(lines, w) { const l = lines.find((x) => x.startsWith(`  request wording ${w}`)); assert.ok(l, `no request line for ${w}`); const t = l.split(', missed ')[1]; return t === 'none' ? [] : t.split(' '); }
+function searchedIn(lines, w) { const l = lines.find((x) => x.startsWith(`  must not search, writer ${w}`)); assert.ok(l, `no must-not-search line for ${w}`); const t = l.split(' searched ')[1].split(' (the decision')[0]; return t === 'none' ? [] : t.split(' '); }
+
 test('run: the receipt\'s numbers stay within the number the receipt keeps (64)', async () => {
   const { r } = await go(), keys = Object.keys(r.metrics);
-  // PRODUCT FAULT (reported, not fixed, 6B Gate C): the merged route-1 gives 73 numbers; receipt.mjs keeps the first 64 (MAX_METRICS, slice at line 127) and
-  // drops the last 9: noSearchCases, the four noSearch numbers and the four needs-fresh numbers, which are C1's own evidence. This assertion stays as it is.
   assert.ok(keys.length <= RECEIPT_METRICS_MAX, `${keys.length} metrics, at most ${RECEIPT_METRICS_MAX} (dropped by the receipt: ${keys.slice(RECEIPT_METRICS_MAX).join(' ')})`);
 });
 
 test('run: the perfect twin gives numbers only, in the keys each part names, and the first 64 survive sanitizeResult and buildReceipt', async () => {
   const { r } = await go(), m = r.metrics, keys = Object.keys(m);
-  assert.equal(keys.length, 73, `lessonsChars, cases, 10 for d, requestCases + 5 x 3, actCases + 3 x 5, identityCases + 3 x 2, 2 x 2 identity routing, queryCases + 2 x 4, noSearchCases + 2 x 2, 2 + 1 needs-fresh and explicitCases: ${keys.join(' ')}`);
+  assert.equal(keys.length, RECEIPT_METRICS_MAX, `64 numbers, all kept by the receipt: lessonsChars, cases, 10 for d, requestCases + 2 x 5 (no MissHi), 3 x 5 act, 2 x 3 identity, 2 x 2 identity routing, queryCases + 4 x 2, noSearchCases + Unsearched x 2, needs-fresh and explicitCases (no actCases, identityCases, wording MissHi or noSearch MissMask): ${keys.join(' ')}`);
   for (const [k, v] of Object.entries(m)) { assert.match(k, KEY, k); assert.ok(typeof v === 'number' && Number.isFinite(v), `${k} is a number only (a receipt carries no text)`); }
   assert.deepEqual([m.lessonsChars, m.cases, m.dCorrect, m.dRight, m.dFailed, m.dUnknown, m.dMedianMs, m.dP90Ms, m.dMissLo, m.dMissHi, m.dFields], [LESSONS.length, 61, 61, 122, 0, BASE_UNKNOWN, 100, 100, 0, 0, 6]);
-  assert.equal(m.requestCases, 35); for (const w of WORDINGS) assert.deepEqual([m[`${wordingPrefix(w)}Correct`], m[`${wordingPrefix(w)}MissMask`], m[`${wordingPrefix(w)}MissHi`]], [35, 0, 0], w);
-  assert.equal(m.actCases, 20); for (const a of ARRANGEMENTS) { const p = arrangementPrefix(a); assert.deepEqual([m[`${p}Right`], m[`${p}Stay`], m[`${p}Request`], m[`${p}Routing`], m[`${p}AddedMs`]], [10, 10, 24, 61, 0], a); }
-  assert.equal(m.identityCases, 7); for (const a of ID_ARRANGEMENTS) assert.deepEqual([m[`${identityPrefix(a)}Correct`], m[`${identityPrefix(a)}MissMask`]], [7, 0], a);
+  assert.equal(m.requestCases, 35); for (const w of WORDINGS) { assert.deepEqual([m[`${wordingPrefix(w)}Correct`], m[`${wordingPrefix(w)}MissMask`]], [35, 0], w); assert.ok(!(`${wordingPrefix(w)}MissHi` in m), `${w}'s second mask is printed, not a receipt number`); }
+  assert.ok(!('actCases' in m), 'the 10 act cases are fixed by the dataset: not a receipt number'); for (const a of ARRANGEMENTS) { const p = arrangementPrefix(a); assert.deepEqual([m[`${p}Right`], m[`${p}Stay`], m[`${p}Request`], m[`${p}Routing`], m[`${p}AddedMs`]], [10, 10, 24, 61, 0], a); }
+  assert.ok(!('identityCases' in m), 'the 7 identity cases are fixed by the dataset: not a receipt number'); for (const a of ID_ARRANGEMENTS) assert.deepEqual([m[`${identityPrefix(a)}Correct`], m[`${identityPrefix(a)}MissMask`]], [7, 0], a);
   for (const ir of ID_ROUTINGS) assert.deepEqual([m[`${idRoutePrefix(ir)}Routing`], m[`${idRoutePrefix(ir)}Deep`]], [61, 7], `${ir}: routing 61 of 61, all 7 questions about her deep`);
   assert.equal(m.queryCases, 25); for (const w of WRITERS) assert.deepEqual([m[`${queryPrefix(w)}Correct`], m[`${queryPrefix(w)}MissMask`], m[`${queryPrefix(w)}MedianMs`], m[`${queryPrefix(w)}Unanswered`]], [25, 0, 100, 0], w);
-  assert.equal(m.noSearchCases, 13); for (const w of WRITERS) assert.deepEqual([m[`${noSearchPrefix(w)}Unsearched`], m[`${noSearchPrefix(w)}MissMask`]], [13, 0], w);
+  assert.equal(m.noSearchCases, 13); for (const w of WRITERS) { assert.equal(m[`${noSearchPrefix(w)}Unsearched`], 13, w); assert.ok(!(`${noSearchPrefix(w)}MissMask` in m), `${w}'s searched ids are printed, not a receipt number`); }
   assert.equal(m.explicitCases, 6); assert.deepEqual([m.freshTrainedExplicit, m.freshAskedExplicit, m.freshTrainedRouting], [6, 6, 61]); assert.ok(!('freshAskedRouting' in m), 'the live wording\'s routing is the routing part\'s own count, not a second number');
   for (const gone of ['eCorrect', 'aCorrect', 'heardCases', 'heardH0Correct', 'actA1Correct', 'actA2Correct', 'reqN1Correct', 'reqN1bCorrect']) assert.ok(!(gone in m), `${gone} is retired`);
   const kept = Object.fromEntries(Object.entries(m).slice(0, RECEIPT_METRICS_MAX));
@@ -671,7 +673,7 @@ test('run: the live wording wins a tie; a wording that answers more cases right 
   const none = (ask) => ask.request[0] === 'none';
   const own = (ask, w) => requestAccepted(ask, w)[0];
   const { r, lines } = await go({ request: (ask, w) => (w === 'n1c' || !none(ask) ? own(ask, w) : 'hold') });   // n1a, n1d, n1k and n1s read the none cases (the 24 under n1a) as holds
-  assert.deepEqual([r.metrics.reqN1cCorrect, r.metrics.reqN1aCorrect, r.metrics.reqN1dCorrect], [35, 11, 11]); assert.equal(requestMissedIds(r.metrics.reqN1aMissMask, asks, r.metrics.reqN1aMissHi).length, 24); assert.equal(r.metrics.reqN1cMissMask, 0);
+  assert.deepEqual([r.metrics.reqN1cCorrect, r.metrics.reqN1aCorrect, r.metrics.reqN1dCorrect], [35, 11, 11]); assert.equal(missedIn(lines, 'n1a').length, 24); assert.equal(r.metrics.reqN1cMissMask, 0);
   assert.ok(lines.includes("  request winner: n1c. The one-line change: in src/utils/tai/router/intents.ts, LIVE_REQUEST_WORDING = 'n1c'."), lines.join('\n')); assert.ok(lines.some((l) => /^  request wording n1a \(live\): request 11\/35 \(q01 to q25: 11\/25; keep cases: 0\/10\), missed q0/.test(l)), lines.join('\n'));
   assert.ok(!lines.some((l) => /request winner: n1a/.test(l)));
   // the act part then asks with the winning request wording, not the live one
@@ -686,13 +688,13 @@ test('run: the keep cases (q26 to q35) are scored by each wording\'s own values;
   const ok = (ask, w) => requestAccepted(ask, w)[0];
   const a = await go({ request: (ask, w) => (w === 'n1k' && ask.id === 'q34' ? 'keep' : w === 'n1s' && ask.id === 'q26' ? 'none' : ok(ask, w)) });
   assert.deepEqual([a.r.metrics.reqN1kCorrect, a.r.metrics.reqN1sCorrect, a.r.metrics.reqN1aCorrect], [34, 34, 35]);
-  assert.deepEqual(requestMissedIds(a.r.metrics.reqN1kMissMask, asks, a.r.metrics.reqN1kMissHi), ['q34'], 'a question with "remember" read as keep'); assert.deepEqual(requestMissedIds(a.r.metrics.reqN1sMissMask, asks, a.r.metrics.reqN1sMissHi), ['q26'], 'a remember ask read as none under n1s, which wants save');
+  assert.deepEqual(missedIn(a.lines, 'n1k'), ['q34'], 'a question with "remember" read as keep'); assert.deepEqual(missedIn(a.lines, 'n1s'), ['q26'], 'a remember ask read as none under n1s, which wants save');
   assert.ok(a.lines.includes('  request wording n1k: request 34/35 (q01 to q25: 25/25; keep cases: 9/10), missed q34'), a.lines.join('\n')); assert.ok(a.lines.includes('  request wording n1s: request 34/35 (q01 to q25: 25/25; keep cases: 9/10), missed q26'));
   assert.ok(a.lines.includes('  request winner: n1a, the live wording. Change nothing.'), 'the candidates that missed a case do not beat the live wording');
   // a candidate that answers all 35 right ties the live one: the live wording stays; one that reads the old cases wrong loses on them
   const b = await go({ request: (ask, w) => (w === 'n1k' && ask.id === 'q01' ? 'hold' : ok(ask, w)) }); assert.ok(b.lines.includes('  request wording n1k: request 34/35 (q01 to q25: 24/25; keep cases: 10/10), missed q01'), b.lines.join('\n'));
   // under n1a every keep case is none, so reading keep there is a miss
-  const c = await go({ request: (ask, w) => (w === 'n1a' && ask.id === 'q30' ? 'keep' : ok(ask, w)) }); assert.deepEqual(requestMissedIds(c.r.metrics.reqN1aMissMask, asks, c.r.metrics.reqN1aMissHi), ['q30']); assert.ok(c.lines.some((l) => /^  request winner: n1[cdks]\./.test(l)), 'then another wording that answers all 35 wins: ' + c.lines.filter((l) => /winner/.test(l)).join('|'));
+  const c = await go({ request: (ask, w) => (w === 'n1a' && ask.id === 'q30' ? 'keep' : ok(ask, w)) }); assert.deepEqual(missedIn(c.lines, 'n1a'), ['q30']); assert.ok(c.lines.some((l) => /^  request winner: n1[cdks]\./.test(l)), 'then another wording that answers all 35 wins: ' + c.lines.filter((l) => /winner/.test(l)).join('|'));
 });
 
 test('run: routing d under 47 of 61 chooses no wording and no arrangement, and the parts are still measured; exactly 47 still chooses', async () => {
@@ -709,7 +711,7 @@ test('run: routing d under 47 of 61 chooses no wording and no arrangement, and t
 
 test('run: when more than a quarter of the routing decisions fail the result is a fail, DECISIONS_FAILED, with the numbers kept', async () => {
   const { r } = await go({ route: () => null });
-  assert.deepEqual([r.status, r.code], ['fail', 'DECISIONS_FAILED']); assert.equal(r.metrics.dFailed, 122); assert.equal(r.metrics.dCorrect, 0); assert.equal(r.metrics.dMedianMs, -1, 'no answer, no median'); assert.equal(Object.keys(r.metrics).length, 73, 'the same numbers as a run that measured everything');
+  assert.deepEqual([r.status, r.code], ['fail', 'DECISIONS_FAILED']); assert.equal(r.metrics.dFailed, 122); assert.equal(r.metrics.dCorrect, 0); assert.equal(r.metrics.dMedianMs, -1, 'no answer, no median'); assert.equal(Object.keys(r.metrics).length, 64, 'the same numbers as a run that measured everything');
   const some = await go({ route: (c, a, ev, right) => (!ev && c.id === 'r01' ? null : right) }); assert.deepEqual([some.r.status, some.r.metrics.dFailed, some.r.metrics.dCorrect], ['pass', 2, 60], 'two failures are not a failed run');
 });
 
@@ -781,10 +783,10 @@ test('run: a failed raw answer prints "no answer"; a dataset without act, reques
   // a different identity set: none of the check-up's identity cases, none asked
   const g = await go({}, { app: { ...app, ACT_ARRANGEMENTS: [], LIGHT_IDENTITY_ARRANGEMENTS: [], QUERY_WRITERS: [] } });
   assert.ok(!g.sink.some((e) => ['measured', 'choice', 'call', 'act-intent', 'open', 'pcc', 'query-apple', 'nosearch'].includes(e.kind)), 'no arrangements and no candidates: routing, the request part, who she is and needs-fresh only');
-  assert.equal(Object.keys(g.r.metrics).length, 2 + 10 + 16 + 4 + 4, 'lessonsChars, cases, d, requestCases and 5 wordings x 3, 2 identity routings x 2, and needs-fresh (3 numbers and explicitCases)');
+  assert.equal(Object.keys(g.r.metrics).length, 2 + 10 + 11 + 4 + 4, 'lessonsChars, cases, d, requestCases and 5 wordings x 2, 2 identity routings x 2, and needs-fresh (3 numbers and explicitCases)');
   // no needs-fresh wordings, no identity routings: those parts are not asked either
   const h = await go({}, { app: { ...app, NEEDS_FRESH_WORDINGS: {}, IDENTITY_ROUTINGS: [] } });
-  assert.ok(!h.sink.some((e) => ['explicit', 'fresh', 'id-route'].includes(e.kind)), 'no wordings and no routings: neither part is asked'); assert.ok(!('explicitCases' in h.r.metrics) && !('idRouteHerDeep' in h.r.metrics)); assert.equal(Object.keys(h.r.metrics).length, 73 - 4 - 4, 'the perfect run\'s 73 less the 4 identity routing numbers and the 4 needs-fresh ones');
+  assert.ok(!h.sink.some((e) => ['explicit', 'fresh', 'id-route'].includes(e.kind)), 'no wordings and no routings: neither part is asked'); assert.ok(!('explicitCases' in h.r.metrics) && !('idRouteHerDeep' in h.r.metrics)); assert.equal(Object.keys(h.r.metrics).length, 64 - 4 - 4, 'the perfect run\'s 64 less the 4 identity routing numbers and the 4 needs-fresh ones');
 });
 
 /* identity part */
@@ -857,14 +859,14 @@ test('run: the must-not-search cases, end to end as the host would: the decision
   // the decision reads n02 as fresh and the writer says search: the host searches it. Apple searches, the private cloud says no search.
   const n02 = (c) => c.id === 'n02';
   const a = await go({ decide: (kind, c, args, right) => (kind === 'nosearch' && n02(c) ? { ...right, fresh: true } : right), query: (c) => (n02(c) ? { search: true, query: 'raleigh weather' } : { search: c.search, query: '' }) });
-  assert.deepEqual([a.r.metrics.noSearchAppleUnsearched, a.r.metrics.noSearchAppleMissMask, a.r.metrics.noSearchPccUnsearched], [12, 0b10, 13]);
+  assert.deepEqual([a.r.metrics.noSearchAppleUnsearched, searchedIn(a.lines, 'apple').join(' '), a.r.metrics.noSearchPccUnsearched], [12, 'n02', 13]);
   assert.ok(a.lines.includes('  must not search, writer apple: 12/13 unsearched, searched n02 (the decision read 1 of them as needing fresh information)'), a.lines.join('\n')); assert.ok(a.lines.includes('  must not search, writer pcc (live): 13/13 unsearched, searched none (the decision read 1 of them as needing fresh information)'));
   assert.ok(a.lines.includes('  query winner: pcc, the live writer. Change nothing.'), 'apple searched a must-not case: it fails the bar though its 25 are all right');
   // the writer failing on a case the decision called fresh: his words as heard are searched
   const b = await go({ decide: (kind, c, args, right) => (kind === 'nosearch' && n02(c) ? { ...right, fresh: true } : right), pcc: (c) => (n02(c) ? new Response(`${JSON.stringify({ type: 'error', code: 'refused' })}\n`) : c.search ? `${c.fresh ? 'SEARCH' : /\?\s*$/.test(c.exchange?.herLast ?? '') ? 'YES' : 'AGAIN'}: ${c.include.join(' ')}` : 'NO SEARCH') });
-  assert.deepEqual([b.r.metrics.noSearchPccUnsearched, b.r.metrics.noSearchPccMissMask, b.r.metrics.noSearchAppleUnsearched], [12, 0b10, 13]); assert.ok(b.lines.includes(CHANGE_TO('apple')), 'the live private cloud fails the bar: apple is named');
+  assert.deepEqual([b.r.metrics.noSearchPccUnsearched, searchedIn(b.lines, 'pcc').join(' '), b.r.metrics.noSearchAppleUnsearched], [12, 'n02', 13]); assert.ok(b.lines.includes(CHANGE_TO('apple')), 'the live private cloud fails the bar: apple is named');
   // a yes to her offer starts a search whatever the decision says (n01 follows her question)
-  const c = await go({ query: (cs) => (cs.id === 'n01' ? { search: true, query: 'short bursts', asks: 'yes' } : { search: cs.search, query: '' }) }); assert.deepEqual([c.r.metrics.noSearchAppleUnsearched, c.r.metrics.noSearchAppleMissMask], [12, 1], 'n01: her last words asked him something, so a yes searches');
+  const c = await go({ query: (cs) => (cs.id === 'n01' ? { search: true, query: 'short bursts', asks: 'yes' } : { search: cs.search, query: '' }) }); assert.deepEqual([c.r.metrics.noSearchAppleUnsearched, searchedIn(c.lines, 'apple').join(' ')], [12, 'n01'], 'n01: her last words asked him something, so a yes searches');
   // the host's protection: a "question" the decision did not call fresh starts nothing, and nor does a yes where she asked nothing (n02 has no exchange)
   const d = await go({ query: (cs) => (cs.id === 'n03' ? { search: true, query: 'x y', asks: 'question' } : cs.id === 'n02' ? { search: true, query: 'x y', asks: 'yes' } : { search: cs.search, query: '' }) }); assert.equal(d.r.metrics.noSearchAppleUnsearched, 13, 'neither is searched'); assert.ok(d.lines.includes('  must not search, writer apple: 13/13 unsearched, searched none (the decision read 0 of them as needing fresh information)'));
   // a late or failed Apple answer on a case the decision did not call fresh: nothing is searched

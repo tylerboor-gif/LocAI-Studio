@@ -17,8 +17,8 @@
 //   fresh    the 6 explicit asks to search (explicitSamples) under each needs-fresh wording (intents.ts NEEDS_FRESH_WORDINGS),
 //            and the 61 routing cases again under every wording but the live one, twice each (C1)
 // A receipt carries numbers only (house rule 1; receipt.mjs keeps at most 64): per part the cases right, missed ids as a
-// bitmask, medians in ms. Session 6B: about 1,040 on-device decisions, 42 light replies and 38 private-cloud calls, about 26
-// minutes, $0; 64 receipt numbers. Variant e and the heard-word part are retired (the heard-word check is, R4a).
+// bitmask, medians in ms. Session 6B: about 1,200 on-device decisions, 42 light replies and 38 private-cloud calls, about 30
+// minutes, $0 (the run prints its own estimate first); 64 receipt numbers. Variant e and the heard-word part are retired (the heard-word check is, R4a).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { bundleApp, senses, appleReady, median } from './pickup-lib.mjs';
@@ -536,5 +536,9 @@ export async function run(ctx) {
       : `  needs-fresh winner: ${fwin}. The one-line change: in src/utils/tai/router/intents.ts, LIVE_NEEDS_FRESH = '${fwin}'.`);
   }
   const failed = rows.filter((r) => !r.ok).length;
+  /* v6.8.8.6 session 6B: the receipt keeps 64 numbers (receipt.mjs MAX_METRICS) and drops the rest silently. These nine
+     are read in the lines printed above instead (each wording's missed ids past case 31, each writer's searched ids among
+     the must-not-search cases) or are fixed by the dataset (10 act cases, 7 identity cases), so they leave the numbers. */
+  for (const k of Object.keys(metrics)) if (/^req[A-Z]\w*MissHi$/.test(k) || /^noSearch[A-Z]\w*MissMask$/.test(k) || k === 'actCases' || k === 'identityCases') delete metrics[k];
   return { status: failed > rows.length / 4 ? 'fail' : 'pass', code: failed > rows.length / 4 ? 'DECISIONS_FAILED' : 'MEASURED', metrics };
 }

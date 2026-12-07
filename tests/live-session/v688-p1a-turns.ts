@@ -78,7 +78,7 @@ await provesAsync({ ...C, id: 'v688.p1a.the_current_facts_reason_is_set_after_th
   for (const [label, lookup] of [['one that would answer', async (_d: Record<string, unknown>, report?: (o: FreshLookupOutcome) => void) => { report?.('answered'); return WEB; }], ['one that is off', async (_d: Record<string, unknown>, report?: (o: FreshLookupOutcome) => void) => { report?.('off'); return null; }], ['none', undefined]] as Array<[string, Lookup | undefined]>) {
     const a = await turn(lookup);
     assert.deepEqual(a.r.lookups, [], `${label}: a hand-up starts no lookup`); assert.equal(a.r.asked.qwen.length, 1, `${label}: the deep seat answered`); assert.equal(a.route.answeredBy, 'apple-then-qwen');
-    assert.equal(a.route.escalationReason, "Apple handed this question up (it needs current or online facts); its words gave LocAI nothing to search for, so Qwen answered.", label);
+    assert.equal(a.route.escalationReason, "Apple handed this question up (it needs current or online facts); a hand-up starts no search (session 6B, C1), so the deep seat answered and offers to look it up if he wants.", label);
     assert.deepEqual(a.route.handUp, { by: 'apple', why: 'current-facts', web: 'none' }, `${label}: the hand-up is on the record, with no web answer`);
     assert.equal(a.r.asked.qwen[0]!.ctx.currentFactsExit, undefined, `${label}: the deep seat is not given the hand-up line`); assert.equal(a.r.asked.qwen[0]!.ctx.noLaterLine, true, `${label}: it is told nothing runs after its reply, and to offer`);
   }
@@ -95,7 +95,7 @@ await provesAsync({ ...C, id: 'v688.p1a.the_current_facts_reason_is_set_after_th
   assert.deepEqual(pages.r.decided, []); assert.match(String(pages.route.reason), /LocAI read web pages for this turn/);
   // No answer and no report: no cause is claimed.
   const quiet = await turn(async () => null);
-  assert.equal(quiet.route.escalationReason, "Apple handed this question up (it needs current or online facts); its words gave LocAI nothing to search for, so Qwen answered.");
+  assert.equal(quiet.route.escalationReason, "Apple handed this question up (it needs current or online facts); a hand-up starts no search (session 6B, C1), so the deep seat answered and offers to look it up if he wants.");
   for (const t of [quiet, inner]) assert.doesNotMatch(String(t.route.escalationReason), /web pages are off or there was nothing to look up/, 'the old guessed cause is gone');
 });
 
