@@ -38,7 +38,7 @@ A missing row reads as not built.
 
 ## Follow-up (after run 47963009171 was green): F1 to F3
 
-One push. A missing row reads as not built.
+One push, `2faf3ff7`; CI run [47966709505](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/47966709505) **green** (receipt VALID, 10 pass, 0 fail, 7 not applicable; quick lane PASS, 60 of 60, planned from the last green run `a71e759d`, 17.8 s). Before the push, besides the tests written or edited: the instruction-registry test (`tai-persona-registry.tsx`) and the model-integration completeness test (`v6884-integration-gaps.ts`) passed. A missing row reads as not built.
 
 | Item | Status |
 |---|---|
