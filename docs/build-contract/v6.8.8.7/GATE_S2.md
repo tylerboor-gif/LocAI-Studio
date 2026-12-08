@@ -6,7 +6,13 @@ Base: `4039c6ca` (session 1's tip). Branch `claude/inspiring-einstein-cg57ph`. K
 
 ## Commits and CI
 
-CI_TABLE
+| Gate | Commit | CI |
+|---|---|---|
+| Setup | `8957db36` and the paperwork commits after the last run, `[skip ci]` | none |
+| A | `b3ee68f1` | run [47980753754](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/47980753754): FAIL, 168 of 170, read once: `sleep.test.mjs` and `sleepPractice.test.mjs` built their stand-in private cloud without the launcher's `plan`, so sleep read "no account" (the launcher always gives it one). Fixed in the tests at `cce830a4` (rule 19 rows in TEST_DISPOSITION); every script test then ran here: 1,780, the one failure Gate T's own (pushed with T) |
+| D (with A's fix) | `cce830a4`, `28527823` | run [47983939855](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/47983939855) **green** (Gate A's green too): receipt VALID, 13 pass, 0 fail, 1 not run: the quick lane passed 325 of 325 and was marked ESCALATED for one UNCOVERED file, `scripts/tai-native/fixture-shortcuts.mjs` (the made-up shortcut list the native shortcuts simulation reads; it now lists "TAI Cloud Pro"; the simulation passed 22 of 22), for the milestone grid; 6 deferred; from the last green `2faf3ff7`; 14 min |
+| T | `5ee71b3c` | run [47985922250](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/47985922250) **green**: receipt VALID, 10 pass, 0 fail; quick lane PASS, 207 files (3 shards, 7 alone, 1 rerun), 318 s; `v6865-live-beats-background.ts` failed beside other lane processes and passed alone (timing under load; advised for SERIAL_TESTS); 11.6 min |
+| J | `01273018` | run [47987671840](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/47987671840) **green**, the session's last code commit: receipt VALID, 10 pass, 0 fail, 7 not applicable (no native or browser change; LocAIEvals needs full Xcode); quick lane PASS, 54 of 54, 0 escalations, 1 deferred, 122 s; 8.3 min |
 
 Before each push (rule 20, and this kickoff): `npx tsc -b`, `node scripts/preflight.mjs --runs-ci` (PREFLIGHT_METADATA_PASS), the tests written or edited, the model-facing registry test (`tai-persona-registry.tsx`) and the completeness test (`v6884-integration-gaps.ts`), and the design lint. The quick lane was not run here (the CI Mac is the lane).
 
