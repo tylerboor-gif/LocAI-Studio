@@ -44,13 +44,13 @@ test('contextsFor: the turns before it in its own conversation only, her reply f
   const records = [rec('Who are you?', 'I am her.'), rec('Who am I?', 'You are him.'), rec('What do you know about me?', 'A lot.'),
     rec('What is the tallest mountain in Europe?', 'Elbrus.'), rec('Name anything you remember about me.', 'First cut, never sounded.', false), { ...rec('Name anything you remember about me.', 'The sounded one.'), at: 90 }];
   const cs = contextsFor(script, records, 0);
-  assert.equal(cs.length, 24, 'one context for each scripted turn');
+  assert.equal(cs.length, script.length, 'one context for each scripted turn');
   assert.deepEqual(cs[0].before, [], 'the first turn has nothing before it');
   assert.deepEqual(cs[3].before.map((x) => x.said), [script[0].text, script[1].text, script[2].text], 'a4 is given a1 to a3, in order');
   assert.deepEqual(cs[3].before.map((x) => x.reply), ['I am her.', 'You are him.', 'A lot.'], 'her replies come from the records');
-  assert.deepEqual(cs[4].before, [], 'b1 opens a new conversation: nothing from conversation a leaks in');
-  assert.deepEqual(cs[5].before.map((x) => x.said), [script[4].text], 'b2 sees b1 only');
-  assert.equal(cs[5].before[0].reply, 'Elbrus.', 'a reply is found by the sentence it answers');
+  assert.deepEqual(cs[5].before, [], 'b1 opens a new conversation: nothing from conversation a leaks in');
+  assert.deepEqual(cs[6].before.map((x) => x.said), [script[5].text], 'b2 sees b1 only');
+  assert.equal(cs[6].before[0].reply, 'Elbrus.', 'a reply is found by the sentence it answers');
   const a4 = contextsFor(script, [rec('Name anything you remember about me.', 'unsounded first', false), rec('Name anything you remember about me.', 'sounded', true)], 0);
   assert.equal(a4.find((c) => c.turn.id === 'b1').before.length, 0, 'conversation b never sees a4');
   const noRecords = contextsFor(script);
@@ -70,7 +70,7 @@ test('verbatim and queryOf', () => {
 
 test('readerMetrics: right, the miss mask, median, calls, failures, look-ups and rewritten queries', () => {
   const rows = script.map((t) => ({ id: t.id, ok: true, act: t.act, ms: 100, calls: 1 }));
-  assert.deepEqual(readerMetrics(rows, script, 'pcc'), { pccCases: 24, pccRight: 24, pccMissMask: 0, pccCalls: 24, pccFailed: 0, pccMedianMs: 100, pccLookUps: 3 }, 'a perfect reader: all right, no mask, three look-ups, no query numbers without queries');
+  assert.deepEqual(readerMetrics(rows, script, 'pcc'), { pccCases: 28, pccRight: 28, pccMissMask: 0, pccCalls: 28, pccFailed: 0, pccMedianMs: 100, pccLookUps: 3 }, 'a perfect reader: all right, no mask, three look-ups, no query numbers without queries');
   const idx = (id) => script.findIndex((t) => t.id === id);
   rows[idx('a1')] = { id: 'a1', ok: true, act: 'look_up', ms: 300, calls: 2 };       // wrong act
   rows[idx('b1')] = { id: 'b1', ok: false, ms: 9000, calls: 1 };                     // failed
@@ -78,9 +78,9 @@ test('readerMetrics: right, the miss mask, median, calls, failures, look-ups and
   rows[idx('h2')] = { id: 'h2', ok: true, act: 'look_up', ms: 200, calls: 1, query: 'Has Apple released a new MacBook this month?' };   // verbatim
   rows[idx('h3')] = { id: 'h3', ok: true, act: 'look_up', ms: 200, calls: 1, query: '' };   // no query text: not counted as rewritten
   const m = readerMetrics(rows, script, 'pcc');
-  assert.equal(m.pccRight, 22, 'two cases are not right: the wrong act (a1) and the failure (b1); the rewritten and empty-query look-ups still named the right act');
+  assert.equal(m.pccRight, 26, 'two cases are not right: the wrong act (a1) and the failure (b1); the rewritten and empty-query look-ups still named the right act');
   assert.equal(m.pccMissMask, ((1 << idx('a1')) | (1 << idx('b1'))) >>> 0, 'the mask holds bit i for script position i of each miss');
-  assert.equal(m.pccCalls, 25, 'calls add up each row\'s calls (a1 made two)');
+  assert.equal(m.pccCalls, 29, 'calls add up each row\'s calls (a1 made two)');
   assert.equal(m.pccFailed, 1, 'one failed row');
   assert.equal(m.pccMedianMs, 100, 'the median of the rows that answered (the 9000 ms failure is left out; the 300 and 200 ms rows do not move the middle)');
   assert.equal(m.pccLookUps, 3, 'look-ups are counted over the look-up cases only (a1 is not one)');
@@ -88,7 +88,7 @@ test('readerMetrics: right, the miss mask, median, calls, failures, look-ups and
   for (const v of Object.values(m)) assert.equal(typeof v, 'number', 'numbers only');
   const none = readerMetrics(script.map((t) => ({ id: t.id, ok: false, ms: 5 })), script, 'qwen');
   assert.equal(none.qwenMedianMs, -1, 'no answered row: the median is -1, not NaN');
-  assert.equal(none.qwenRight, 0); assert.equal(none.qwenMissMask, 0xFFFFFF, 'all 24 bits set when all are missed');
+  assert.equal(none.qwenRight, 0); assert.equal(none.qwenMissMask, 0x0FFFFFFF, 'all 28 bits set when all are missed');
   assert.equal(readerMetrics([], script, 'x').xRight, 0, 'a row that is absent is a miss');
 });
 
@@ -107,12 +107,12 @@ test('runPcc: ready, a look_up tool line on look-up cases and nothing otherwise:
   const s = stub({ chat: (b) => { const last = b.messages.at(-1).content; return lookUps.has(last) ? [{ type: 'tool', name: 'look_up', arguments: JSON.stringify({ query: last }) }, { type: 'done' }] : [{ type: 'text', text: 'Sure.' }, { type: 'done' }]; } });
   const r = await runPcc(base({ fetchImpl: s.fetchImpl }));
   assert.equal(r.status, 'pass'); assert.equal(r.code, 'MEASURED');
-  assert.equal(r.metrics.pccCases, 24); assert.equal(r.metrics.pccFailed, 0, 'every call answered');
-  assert.equal(r.metrics.pccRight, 20, 'the 17 answer cases and the 3 look-ups are right; the calendar, remember, errand and wait cases got no tool, so they are missed');
-  assert.equal(r.metrics.asked, 24, 'one call for each sentence');
+  assert.equal(r.metrics.pccCases, 28); assert.equal(r.metrics.pccFailed, 0, 'every call answered');
+  assert.equal(r.metrics.pccRight, 22, 'the 19 answer cases and the 3 look-ups are right; the calendar, remember, errand and wait cases got no tool, so they are missed');
+  assert.equal(r.metrics.asked, 28, 'one call for each sentence');
   assert.equal(r.metrics.pccLookUps, 3, 'three look-up cases looked up');
   assert.equal(r.metrics.pccQueryRewritten, 0, 'his sentence was the query word for word');
-  assert.equal(s.log.chat.length, 24, 'exactly 24 private-cloud requests');
+  assert.equal(s.log.chat.length, 28, 'exactly 28 private-cloud requests');
   for (const b of s.log.chat) {
     assert.deepEqual(b.tools.map((t) => t.function.name), ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait'], 'every request carries the five tools');
     assert.equal(b.purpose, 'probe', 'logged as a probe call');
@@ -121,9 +121,9 @@ test('runPcc: ready, a look_up tool line on look-up cases and nothing otherwise:
   for (const v of Object.values(r.metrics)) assert.ok(typeof v === 'number' || typeof v === 'boolean', 'metrics are numbers or booleans only');
 });
 
-test('v6.8.8.7 s2: runPcc asks the account for all 24 calls first; a refusal sends nothing and names why', async () => {
+test('v6.8.8.7 s2: runPcc asks the account for all 28 calls first; a refusal sends nothing and names why', async () => {
   const ok = stub(); await runPcc(base({ fetchImpl: ok.fetchImpl }));
-  assert.deepEqual(ok.log.plan, [{ purpose: 'probe', planned: 24, route: 'pcc' }], 'one plan question for the whole run, before any call');
+  assert.deepEqual(ok.log.plan, [{ purpose: 'probe', planned: 28, route: 'pcc' }], 'one plan question for the whole run, before any call');
   const no = stub({ plan: () => ({ allowed: false, why: 'check-budget', line: 'The checks have used their share.' }) });
   const r = await runPcc(base({ fetchImpl: no.fetchImpl }));
   assert.deepEqual([r.status, r.code], ['not-run', 'ALLOWANCE_CHECK_BUDGET']); assert.equal(no.log.chat.length, 0, 'no private-cloud request');
@@ -134,7 +134,7 @@ test('runPcc: every call failing with Apple\'s rate limit stops after three and 
   const r = await runPcc(base({ fetchImpl: s.fetchImpl }));
   assert.equal(r.status, 'not-run', 'a limit is not a failure of the candidate');
   assert.equal(r.code, 'PCC_RATE_LIMITED', "Apple's own code");
-  assert.equal(s.log.chat.length, 3, 'asked exactly three times, not 24');
+  assert.equal(s.log.chat.length, 3, 'asked exactly three times, not 28');
   assert.equal(r.metrics.asked, 3); assert.equal(r.metrics.pccFailed, 3);
 });
 
@@ -142,7 +142,7 @@ test('runPcc: a call that answers after two failures keeps the run going', async
   let n = 0; const s = stub({ chat: () => (++n <= 2 ? [{ type: 'error', code: 'upstream' }] : [{ type: 'text', text: 'ok' }, { type: 'done' }]) });
   const r = await runPcc(base({ fetchImpl: s.fetchImpl }));
   assert.equal(r.status, 'pass', 'the stop is for three failures in a row before any answer only');
-  assert.equal(s.log.chat.length, 24); assert.equal(r.metrics.pccFailed, 2);
+  assert.equal(s.log.chat.length, 28); assert.equal(r.metrics.pccFailed, 2);
 });
 
 test('runPcc: not ready, not running and not a Mac are not run, with no call', async () => {
@@ -179,13 +179,13 @@ test("runToday: the decision and facts by sentence; the calendar sentence is rig
   } });
   const r = await runToday(base({ fetchImpl: s.fetchImpl }));
   assert.equal(r.status, 'pass'); assert.equal(r.code, 'MEASURED');
-  assert.equal(r.metrics.todayCases, 24);
-  assert.equal(r.metrics.todayRight, 22, 'all but the remember and errand cases: the live reading never starts either');
+  assert.equal(r.metrics.todayCases, 28);
+  assert.equal(r.metrics.todayRight, 24, 'all but the two remember and two errand cases: the live reading never starts either');
   const idx = (id) => script.findIndex((t) => t.id === id);
-  assert.equal(r.metrics.todayMissMask, ((1 << idx('c1')) | (1 << idx('k1'))) >>> 0, 'the missed are c1 (remember) and k1 (errand) only; the calendar sentence is not among them');
+  assert.equal(r.metrics.todayMissMask, ((1 << idx('c1')) | (1 << idx('k1')) | (1 << idx('l1')) | (1 << idx('n1'))) >>> 0, 'the missed are c1 and l1 (remember), k1 and n1 (errand) only; the calendar sentence is not among them');
   assert.equal(s.log.decide.some((b) => sentenceOf(b) === "What's on my calendar today?"), false, 'the calendar sentence made no model call');
-  assert.equal(s.log.decide.length, 46, 'two on-device decisions for each of the other 23 sentences');
-  assert.equal(r.metrics.todayCalls, 46, 'the calls counted match the calls made');
+  assert.equal(s.log.decide.length, 54, 'two on-device decisions for each of the other 27 sentences');
+  assert.equal(r.metrics.todayCalls, 54, 'the calls counted match the calls made');
   assert.equal(s.log.chat.length, 0, 'no private-cloud call');
   for (const v of Object.values(r.metrics)) assert.ok(typeof v === 'number' || typeof v === 'boolean', 'numbers or booleans only');
 });
@@ -195,7 +195,7 @@ test('runToday: failed decisions are counted as misses; Apple unavailable is not
   const failing = async (url, init) => (String(url).endsWith('/tai/native/invoke') && JSON.parse(init.body).op === 'decide' ? ndjson([{ t: 'error', code: 'model-failed' }]) : orig(url, init));
   const r = await runToday(base({ fetchImpl: failing }));
   assert.equal(r.metrics.todayRight, 1, 'only the calendar sentence is right, by the rule');
-  assert.equal(r.metrics.todayFailed, 23, 'every sentence that needed the model failed');
+  assert.equal(r.metrics.todayFailed, 27, 'every sentence that needed the model failed');
   assert.equal(r.metrics.todayMedianMs, 0, 'the only answered row is the rule\'s, which took no time');
   const off = await runToday(base({ fetchImpl: stub({ apple: 'unavailable' }).fetchImpl }));
   assert.deepEqual([off.status, off.code], ['not-run', 'AFM_UNAVAILABLE']);

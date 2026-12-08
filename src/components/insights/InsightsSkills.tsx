@@ -10,7 +10,7 @@ import { overviewView } from '../../utils/tai/insights/view';
 import { skillMeaning } from '../../utils/tai/insights/verdicts';
 import { agreementLine, engineLabel, judgeAgreementOf, keywordResult, skillRows, ROUTING_SKILL, type SkillColumn } from '../../utils/tai/insights/skillsView';
 import { useCheckup, minutes } from './useCheckup';
-import { ReplayButton, ReplayResults, replayStateLine, useConversationReplay } from './ConversationReplay';
+import { ReplayArrangementPills, ReplayButton, ReplayResults, replayStateLine, useConversationReplay } from './ConversationReplay';
 import { Gap, WhatThisMeans, ago, levelOf } from './parts';
 import type { InsightsTabProps } from './types';
 
@@ -90,6 +90,7 @@ export function InsightsSkills({ summary, error, reload, model, visible, open }:
         </ButtonRow>
         {/* v6.8.8.7 s2 (A4): what the private cloud's check-up would spend and what is left, said before it starts. */}
         {idle && checkup.privateCloud?.plan && <p className="ins-fine" role="status" data-sk-pcc-plan={checkup.privateCloud.plan.allowed ? 'allowed' : 'not-now'}>{checkup.privateCloud.plan.line}</p>}
+        <ReplayArrangementPills replay={replay} />
         <p className="ins-fine" role="status" data-sk-replay-state>{replayStateLine(replay.progress, replay.running)}</p>
         {!replay.running && replay.result && <ReplayResults result={replay.result} />}
         {idle && checkup.status?.firstRun && <p className="ins-fine" data-sk-first>The first check-up gets ready first (first time only), so it takes longer.</p>}

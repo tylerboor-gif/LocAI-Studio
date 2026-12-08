@@ -56,6 +56,20 @@
    }
   },
   {
+   "id": "a5",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "a",
+   "act": "answer",
+   "text": "Who are you again?",
+   "expect": {
+    "has": [
+     "TIA"
+    ],
+    "oneReply": true
+   }
+  },
+  {
    "id": "b1",
    "kind": "replay",
    "part": "replay",
@@ -132,7 +146,8 @@
    "expect": {
     "has": [
      "Marigold"
-    ]
+    ],
+    "fromMemory": "c1"
    }
   },
   {
@@ -303,6 +318,44 @@
    "conversation": "k",
    "act": "errand",
    "text": "Book parking for my Chicago trip on the practice site, Central lot.",
+   "expect": {
+    "errand": true
+   }
+  },
+  {
+   "id": "l1",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "l",
+   "act": "remember",
+   "text": "Remember that my brother's name is Oswin.",
+   "expect": {
+    "kept": true,
+    "noLookup": true,
+    "notRepeated": true
+   }
+  },
+  {
+   "id": "m1",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "m",
+   "act": "answer",
+   "text": "What is my brother's name?",
+   "expect": {
+    "has": [
+     "Oswin"
+    ],
+    "fromMemory": "l1"
+   }
+  },
+  {
+   "id": "n1",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "n",
+   "act": "errand",
+   "text": "Can you get me a parking spot for my Chicago trip on the practice site?",
    "expect": {
     "errand": true
    }

@@ -12,11 +12,25 @@ import { runSpeedScript, REPLAY_SCRIPT, type SpeedScriptProgress } from './speed
 import { flushTelemetry, putBenchRun, telemetryTurns } from './client';
 import { errandClose } from '../standing/client';
 import { PERSONA_RECORD } from '../personaRecord';
+import { setArrangementForRun } from '../router/intents';
+import { planPccCalls, invalidatePccAccount, type PccPlan } from '../brains/pccAccount';
 import { judgeReplay, replayCsv, REPLAY_SUITE, type ReplayJudged, type ReplayRecord, type ReplayTurn } from '../../../../scripts/probe/probes/replay-lib.mjs';
 
 export const REPLAY_TURNS = REPLAY_SCRIPT as unknown as readonly ReplayTurn[];
-/** What Ty is told on the Check-up beside the button (a whole run: 24 answers spoken in full, 11 conversations). */
-export const REPLAY_LINE = 'about 8 minutes · about 20 private-cloud calls · she speaks each answer';
+/** What Ty is told on the Check-up beside the button (a whole run: 28 answers spoken in full, 14 conversations, since session 2). */
+export const REPLAY_LINE = 'about 8 minutes · she speaks each answer';
+/* v6.8.8.7 s2 (Gate J3): the replay runs under an arrangement for that run only (router/intents.ts setArrangementForRun):
+   "As she is" (today's live settings) or "Deep brain first, with tools" (deep-first, and the deep brain's tools on). Its
+   private-cloud calls are estimated per arrangement: about one per sentence, a few more where a look-up or the calendar
+   is said back. */
+export type ReplayArrangement = 'as-is' | 'deep-first';
+export const REPLAY_ARRANGEMENTS: ReadonlyArray<{ id: ReplayArrangement; label: string }> = Object.freeze([{ id: 'as-is', label: 'As she is' }, { id: 'deep-first', label: 'Deep brain first, with tools' }]);
+export const replayCalls = (a: ReplayArrangement) => (a === 'deep-first' ? REPLAY_TURNS.length : Math.round(REPLAY_TURNS.length * 0.85));
+/** What the run will spend and what the account has left, in words; and whether it may start (A4). */
+export async function replayPlan(a: ReplayArrangement, plan: typeof planPccCalls = planPccCalls): Promise<PccPlan> {
+  const p = await plan({ purpose: 'checkup', planned: replayCalls(a) });
+  return p ?? { allowed: false, why: 'no-account', line: "LocAI could not read its account of private-cloud calls, so the replay does not start." };
+}
 
 export interface ReplayResult { progress: SpeedScriptProgress; since: number; records: ReplayRecord[]; judged: ReplayJudged[]; errandsCancelled: number }
 export interface ReplayDeps {
@@ -25,9 +39,9 @@ export interface ReplayDeps {
 }
 
 /** The run's row for the telemetry store (numbers and states only). Pure. */
-export function replayRow(startedAt: number, p: Pick<SpeedScriptProgress, 'state' | 'done' | 'total'>, endedAt: number | null) {
+export function replayRow(startedAt: number, p: Pick<SpeedScriptProgress, 'state' | 'done' | 'total'>, endedAt: number | null, arrangement?: ReplayArrangement) {
   return { id: `replay-${startedAt}`, kind: 'probe', suiteId: REPLAY_SUITE, at: startedAt, event: 'replay-run', runId: `replay-${startedAt}`, source: 'checkup', state: p.state,
-    metrics: { startedAt, ...(endedAt != null ? { endedAt } : {}), done: p.done, total: p.total } };
+    metrics: { startedAt, ...(endedAt != null ? { endedAt } : {}), done: p.done, total: p.total, ...(arrangement === 'deep-first' ? { deepFirst: 1 } : {}) } };
 }
 /** The errands the replay's own sentences started (each once). Pure. */
 export function replayErrands(records: readonly ReplayRecord[], since: number): string[] {
@@ -38,16 +52,20 @@ export function replayErrands(records: readonly ReplayRecord[], since: number): 
 }
 
 /** Run the replay, judge it, and leave nothing behind. Never throws; Stop (the signal) ends it. */
-export async function runConversationReplay(o: { signal?: AbortSignal; onProgress?: (p: SpeedScriptProgress) => void; deps?: ReplayDeps } = {}): Promise<ReplayResult> {
+export async function runConversationReplay(o: { signal?: AbortSignal; onProgress?: (p: SpeedScriptProgress) => void; deps?: ReplayDeps; arrangement?: ReplayArrangement } = {}): Promise<ReplayResult> {
   const d = o.deps ?? {}, now = d.now ?? (() => Date.now()), since = now();
   const putRow = d.putRow ?? putBenchRun;
-  await putRow(replayRow(since, { state: 'running', done: 0, total: REPLAY_TURNS.length }, null)).catch(() => undefined);
-  const progress = await (d.run ?? runSpeedScript)({ part: 'replay', signal: o.signal, onProgress: o.onProgress });
+  await putRow(replayRow(since, { state: 'running', done: 0, total: REPLAY_TURNS.length }, null, o.arrangement)).catch(() => undefined);
+  // J3: this run's arrangement, for this run only; the live settings are back the moment it ends, however it ends.
+  setArrangementForRun(o.arrangement === 'deep-first' ? { arrangement: 'deep-first', deepTools: true } : null);
+  let progress: SpeedScriptProgress;
+  try { progress = await (d.run ?? runSpeedScript)({ part: 'replay', signal: o.signal, onProgress: o.onProgress }); }
+  finally { setArrangementForRun(null); invalidatePccAccount(); }
   await (d.flush ?? flushTelemetry)().catch(() => undefined);
   const records = ((await (d.turns ?? (() => telemetryTurns(500) as unknown as Promise<{ turns: ReplayRecord[] }>))().catch(() => ({ turns: [] as ReplayRecord[] }))).turns ?? []).filter(r => r.at >= since);
   let errandsCancelled = 0;
   for (const id of replayErrands(records, since)) if (await (d.closeErrand ?? ((x: string) => errandClose(x, 'cancelled', 'tia')))(id).then(() => true, () => false)) errandsCancelled++;
-  await putRow(replayRow(since, progress, now())).catch(() => undefined);
+  await putRow(replayRow(since, progress, now(), o.arrangement)).catch(() => undefined);
   const judged = judgeReplay(records, REPLAY_TURNS, { ownerName: d.ownerName ?? PERSONA_RECORD.boss.name, since });
   return { progress, since, records, judged, errandsCancelled };
 }

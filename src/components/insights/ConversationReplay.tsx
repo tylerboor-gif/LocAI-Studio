@@ -4,30 +4,47 @@
 // ends it. When it is done: how many sentences she got right, each sentence's pass or miss with the reason in words (in a
 // popover: the page never grows), and Export (Ty's own CSV download; texts stay on the Mac until he sends it).
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Badge, Button, DetailPill, Stat } from '../ui';
+import { Badge, Button, DetailPill, Segmented, Stat } from '../ui';
 import { missLine, type ReplayJudged } from '../../../scripts/probe/probes/replay-lib.mjs';
-import { REPLAY_LINE, REPLAY_TURNS, replayExport, runConversationReplay, type ReplayResult } from '../../utils/tai/telemetry/replay';
+import { REPLAY_ARRANGEMENTS, REPLAY_LINE, REPLAY_TURNS, replayCalls, replayExport, replayPlan, runConversationReplay, type ReplayArrangement, type ReplayResult } from '../../utils/tai/telemetry/replay';
+import type { PccPlan } from '../../utils/tai/brains/pccAccount';
 import type { SpeedScriptProgress } from '../../utils/tai/telemetry/speedScript';
 
-export interface ReplayRun { progress: SpeedScriptProgress | null; result: ReplayResult | null; running: boolean; start: () => void; stop: () => void }
-export function useConversationReplay(run: typeof runConversationReplay = runConversationReplay): ReplayRun {
+/* v6.8.8.7 s2 (Gate J3): the run's arrangement (two pills), and the account's plan for it in words: what it will spend and
+   what is left. It does not start when the account forbids it (the private cloud at its limit, the checks' budget spent, or
+   conversation's reserve). */
+export interface ReplayRun { progress: SpeedScriptProgress | null; result: ReplayResult | null; running: boolean; start: () => void; stop: () => void;
+  arrangement: ReplayArrangement; setArrangement: (a: ReplayArrangement) => void; plan: PccPlan | null }
+export function useConversationReplay(run: typeof runConversationReplay = runConversationReplay, plan: typeof replayPlan = replayPlan): ReplayRun {
   const [progress, setProgress] = useState<SpeedScriptProgress | null>(null), [result, setResult] = useState<ReplayResult | null>(null), [running, setRunning] = useState(false);
+  const [arrangement, setArrangement] = useState<ReplayArrangement>('as-is'), [planNow, setPlan] = useState<PccPlan | null>(null);
   const stopper = useRef<AbortController | null>(null);
   useEffect(() => () => stopper.current?.abort(), []);
+  useEffect(() => { let live = true; setPlan(null); void plan(arrangement).then(p => { if (live) setPlan(p); }); return () => { live = false; }; }, [arrangement, running, plan]);
   const start = () => {
-    if (running) return;
+    if (running || !planNow?.allowed) return;
     const ac = new AbortController(); stopper.current = ac;
     setRunning(true); setResult(null); setProgress(null);
-    void run({ signal: ac.signal, onProgress: setProgress }).then(r => { setResult(r); setProgress(r.progress); }, () => undefined).finally(() => setRunning(false));
+    void run({ signal: ac.signal, onProgress: setProgress, arrangement }).then(r => { setResult(r); setProgress(r.progress); }, () => undefined).finally(() => setRunning(false));
   };
-  return { progress, result, running, start, stop: () => stopper.current?.abort() };
+  return { progress, result, running, start, stop: () => stopper.current?.abort(), arrangement, setArrangement, plan: planNow };
 }
 
 /** The button for the check-up row. */
 export function ReplayButton({ replay, disabled }: { replay: ReplayRun; disabled: boolean }) {
   return replay.running
     ? <Button variant="quiet" onClick={replay.stop} data-sk-replay-stop>Stop the replay</Button>
-    : <Button variant="secondary" disabled={disabled} onClick={replay.start} data-sk-replay-start>Conversation replay</Button>;
+    : <Button variant="secondary" disabled={disabled || !replay.plan?.allowed} onClick={replay.start} data-sk-replay-start title={replay.plan?.line}>Conversation replay</Button>;
+}
+/** J3: the run's arrangement, as two pills, and what it will spend, under the check-up row. */
+export function ReplayArrangementPills({ replay }: { replay: ReplayRun }) {
+  if (replay.running) return null;
+  const a = replay.arrangement, calls = replayCalls(a);
+  return <div className="sk-replay-arrangement" data-sk-replay-arrangement={a}>
+    <Segmented label="Conversation replay runs" value={a} tabs={REPLAY_ARRANGEMENTS.map(x => ({ id: x.id, label: x.label }))} onChange={replay.setArrangement} />
+    <p className="ins-fine" role="status" data-sk-replay-plan={!replay.plan ? 'reading' : replay.plan.allowed ? 'allowed' : 'not-now'}>
+      {`${a === 'deep-first' ? 'Deep brain first, with tools (for this run only)' : 'As she is'}: about ${calls} private-cloud calls. `}{replay.plan ? replay.plan.line : 'Reading what is left…'}</p>
+  </div>;
 }
 
 const took = (ms?: number) => (ms == null ? '' : ` It took ${ms < 90_000 ? `${Math.round(ms / 1000)} seconds` : `${(ms / 60_000).toFixed(1)} minutes`}.`);

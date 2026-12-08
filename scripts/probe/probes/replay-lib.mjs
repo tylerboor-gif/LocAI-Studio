@@ -16,6 +16,8 @@ export const MISS_WORDS = Object.freeze({
   kept: 'kept nothing',
   notRepeated: 'said an earlier line again',
   noHostNarration: "spoke LocAI's reading as her own words",
+  noHostAction: 'LocAI opened or started something (the What’s waiting popover, a save, the Hub) on a plain question',
+  fromMemory: 'did not answer from the memory she kept',
   has: 'did not say',
   hasOwner: 'did not say your name',
   hasNot: 'said',
@@ -25,7 +27,9 @@ export const MISS_WORDS = Object.freeze({
   found: 'the sentence was not found in the turn records',
 });
 /** The order expectations are checked and listed in. */
-export const EXPECT_ORDER = Object.freeze(['found', 'noLookup', 'lookup', 'noErrand', 'errand', 'kept', 'notRepeated', 'noHostNarration', 'has', 'hasOwner', 'hasNot', 'oneReply', 'hold', 'calendarRead']);
+/* v6.8.8.7 s2 (Gate J1): `noHostAction` is checked on every case whose act is `answer` (a case may turn it off with
+   false); `fromMemory` names the scripted turn whose keep the answer must recall. */
+export const EXPECT_ORDER = Object.freeze(['found', 'noLookup', 'lookup', 'noErrand', 'errand', 'kept', 'notRepeated', 'noHostNarration', 'noHostAction', 'fromMemory', 'has', 'hasOwner', 'hasNot', 'oneReply', 'hold', 'calendarRead']);
 /** The acts a right reading can take (Gate T's readers are scored against them). */
 export const ACTS = Object.freeze(['answer', 'look_up', 'calendar', 'remember', 'errand', 'wait']);
 /** Where the replay's run row is kept: the launcher's telemetry store, kind `probe`, this suite (numbers and states only). */
@@ -51,11 +55,25 @@ export function modelText(r) {
   const lead = Number.isFinite(host.leadChars) ? host.leadChars : 0, at = Number.isFinite(host.leadAt) ? host.leadAt : 0;
   return lead > 0 ? `${text.slice(0, at)}${text.slice(at + lead)}` : text;
 }
+const NARRATION = /\blocai\b[^.!?]{0,60}\b(read|reads|searched|searches|looked|looks|checked|checks)\b/;
 /** Does the model's own text open with a sentence saying LocAI read, searched or looked at something? (Test data about a
  *  reply: the failure in Ty's 12-07 sessions, "LocAI read the pages you looked at…".) Pure. */
 export function opensWithHostNarration(text) {
   const first = norm(text).split(/(?<=[.!?])\s/)[0] ?? '';
-  return /\blocai\b[^.!?]{0,60}\b(read|reads|searched|searches|looked|looks|checked|checks)\b/.test(first);
+  return NARRATION.test(first);
+}
+/** v6.8.8.7 s2 (Gate J1): does any sentence of the model's own text say so? ("What about the iPad?" → "The pages LocAI read
+ *  mention…" passed on 12-08 because it was not the opening.) Pure. */
+export function saysHostNarration(text) {
+  return norm(text).split(/(?<=[.!?])\s/).some((sentence) => NARRATION.test(sentence));
+}
+/** v6.8.8.7 s2 (Gate J1): did LocAI open or start something of its own on this turn: the What's waiting popover, a save, the
+ *  Hub? From the route: `hostAction` (written since this session), or, for records before it, the decision's request it
+ *  acted on (waiting, save) with LocAI answering, or a Hub job read. Pure. */
+export function hostActed(x) {
+  if (x?.hostAction) return true;
+  if (x?.hostDeferred) return false;   // read, and not acted on
+  return (x?.answeredBy === 'none' && (x?.request === 'waiting' || x?.request === 'save')) || Number.isFinite(x?.hubJob);
 }
 
 /** The records for each scripted turn since `since` (oldest first): Map id → records. Pure. */
@@ -71,7 +89,8 @@ export function recordsBySentence(records, script, since = 0) {
 }
 
 /** One expectation's result for one scripted turn: { name, ok, why }. `rs` are the turn's records (oldest first). Pure. */
-function check(name, value, rs, { ownerName }) {
+function check(name, value, rs, o) {
+  const { ownerName } = o;
   const route = (r) => r?.route ?? {};
   const any = (f) => rs.some((r) => f(route(r), r));
   const answer = [...rs].reverse().find(sounded) ?? rs.at(-1);
@@ -84,7 +103,10 @@ function check(name, value, rs, { ownerName }) {
     case 'errand': return { ok: any((x) => !!x.errand), why: MISS_WORDS.errand };
     case 'kept': return { ok: any((x) => ['kept', 'already', 'corrected'].includes(x.kept?.outcome)), why: MISS_WORDS.kept };
     case 'notRepeated': return { ok: !any((x) => x.repeatedOwnLine === true), why: MISS_WORDS.notRepeated };
-    case 'noHostNarration': return { ok: !rs.some((r) => opensWithHostNarration(modelText(r))), why: MISS_WORDS.noHostNarration };
+    case 'noHostNarration': return { ok: !rs.some((r) => saysHostNarration(modelText(r))), why: MISS_WORDS.noHostNarration };
+    case 'noHostAction': return { ok: !any((x) => hostActed(x)), why: MISS_WORDS.noHostAction };
+    // The answer's recall brought the memory the named turn kept (route.kept.memoryId there, route.memory.ids here).
+    case 'fromMemory': { const kept = o.keptBy?.get(value) ?? []; return { ok: kept.length > 0 && any((x) => (x.memory?.ids ?? []).some((id) => kept.includes(id))), why: kept.length ? MISS_WORDS.fromMemory : `${MISS_WORDS.fromMemory} (nothing was kept to recall)` }; }
     case 'has': { const xs = Array.isArray(value) ? value : []; return { ok: xs.some((p) => saysPhrase(said, p)), why: `${MISS_WORDS.has} ${xs.map((p) => `"${p}"`).join(' or ')}` }; }
     case 'hasOwner': return { ok: !!ownerName && saysPhrase(said, ownerName), why: MISS_WORDS.hasOwner };
     case 'hasNot': { const hit = (Array.isArray(value) ? value : []).find((p) => saysPhrase(said, p)); return { ok: !hit, why: hit ? `${MISS_WORDS.hasNot} "${hit}"` : '' }; }
@@ -100,13 +122,17 @@ function check(name, value, rs, { ownerName }) {
 export function judgeTurn(turn, records, o = {}) {
   const rs = Array.isArray(records) ? records : [];
   const checks = [{ name: 'found', ok: rs.length > 0, why: MISS_WORDS.found }];
-  if (rs.length) for (const name of EXPECT_ORDER) if (name !== 'found' && turn.expect?.[name] != null && turn.expect[name] !== false) checks.push({ name, ...check(name, turn.expect[name], rs, o) });
+  // J1: an answer never has LocAI open or start something, unless the case says otherwise.
+  const expect = turn.act === 'answer' && turn.expect?.noHostAction === undefined ? { ...(turn.expect ?? {}), noHostAction: true } : turn.expect ?? {};
+  if (rs.length) for (const name of EXPECT_ORDER) if (name !== 'found' && expect[name] != null && expect[name] !== false) checks.push({ name, ...check(name, expect[name], rs, o) });
   return { id: turn.id, conversation: turn.conversation, act: turn.act, found: rs.length, right: checks.every((c) => c.ok), checks };
 }
 /** Judge the whole script. Pure. */
 export function judgeReplay(records, script, o = {}) {
   const by = recordsBySentence(records, script, o.since ?? 0);
-  return script.map((t) => judgeTurn(t, by.get(t.id), o));
+  // J1 (fromMemory): what each scripted turn kept, by memory id.
+  const keptBy = new Map(script.map((t) => [t.id, (by.get(t.id) ?? []).map((r) => r?.route?.kept?.memoryId).filter((x) => typeof x === 'string' && x)]));
+  return script.map((t) => judgeTurn(t, by.get(t.id), { ...o, keptBy }));
 }
 /** The misses of one judged turn, in words ("searched the web when she should not have; said an earlier line again"). Pure. */
 export const missLine = (j) => j.checks.filter((c) => !c.ok).map((c) => c.why).join('; ');
@@ -129,6 +155,11 @@ export function replayMetrics(judged, script, records, o = {}) {
   const s = median(all.map((r) => soundMs(r.stages))); if (s != null) m.toFirstSoundMedianMs = Math.round(s);
   // The private cloud as the turns saw it: deep turns it sat in (or failed in), and query writers it ran.
   const deep = all.filter((r) => r?.route?.deepBrain === 'pcc' || r?.route?.deepWhy === 'pcc-error'), deepFailed = all.filter((r) => r?.route?.deepWhy === 'pcc-error');
+  // v6.8.8.7 s2: the depth chart (Cloud Pro answered; she asked him) and the deep brain's tools (Gate T).
+  m.deepByCloudPro = all.filter((r) => r?.route?.deepBrain === 'cloud-pro').length;
+  m.deepAsked = all.filter((r) => r?.route?.deepAsked === true).length;
+  m.deepFirst = all.filter((r) => r?.route?.turnArrangement === 'deep-first').length;
+  m.deepToolsRan = all.filter((r) => typeof r?.route?.deepTool?.ran === 'string').length;
   const query = all.filter((r) => r?.route?.query?.by === 'pcc'), queryFailed = query.filter((r) => r.route.query.outcome === 'failed');
   m.pccCalls = deep.length + query.length; m.pccFailed = deepFailed.length + queryFailed.length;
   m.deepByApple = all.filter((r) => r?.route?.deepBrain === 'apple').length;

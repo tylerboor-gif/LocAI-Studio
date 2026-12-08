@@ -83,4 +83,15 @@ export function accountDetail(a: PccAccount | null, appleGauge: string | null, n
   if (appleGauge) parts.push(`Apple's gauge for apps, which does not count this route: ${appleGauge}`);
   return parts.join(' · ');
 }
+/** v6.8.8.7 s2 (Gate A4, J3): may a check spend `planned` private-cloud calls now? The launcher's plan, in words (what it
+ *  will spend and what is left, or why not). Null when the launcher does not answer: then nothing may start. */
+export interface PccPlan { allowed: boolean; why: string | null; line: string }
+export async function planPccCalls(o: { purpose: 'checkup' | 'probe'; planned: number }): Promise<PccPlan | null> {
+  try {
+    const r = await fetchImpl('/launcher/tai/pcc/plan', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ purpose: o.purpose, planned: o.planned }) });
+    if (!r.ok) return null;
+    const p = await r.json() as PccPlan;
+    return typeof p?.allowed === 'boolean' && typeof p.line === 'string' ? { allowed: p.allowed, why: p.why ?? null, line: p.line } : null;
+  } catch { return null; }
+}
 export function resetPccAccountForTests(): void { cache = null; cacheAt = 0; revision = 0; setMeanwhileWords(null); }

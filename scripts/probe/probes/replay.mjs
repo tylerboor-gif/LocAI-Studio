@@ -27,6 +27,16 @@ export function lastRun(rows) {
     .sort((a, b) => b.metrics.startedAt - a.metrics.startedAt)[0];
   return r ? { state: String(r.state ?? 'unknown'), startedAt: r.metrics.startedAt, endedAt: Number.isFinite(r.metrics.endedAt) ? r.metrics.endedAt : null, done: r.metrics.done ?? 0, total: r.metrics.total ?? 0 } : null;
 }
+/** v6.8.8.7 s2 (Gate J2): the stored run the stricter judge is measured on first, with no call: the replay of 12-08 that
+ *  ended at about 02:27 UTC on 4039c6ca (21 of 24 under session 1's judge). The newest run that started before this
+ *  moment is that run. */
+export const BASELINE_BEFORE = Date.UTC(2026, 11, 8, 2, 40);
+/** The newest replay run that started before `t`, or null. Pure. */
+export function runBefore(rows, t) {
+  const r = (Array.isArray(rows) ? rows : []).filter((x) => x?.suiteId === REPLAY_SUITE && x?.event === 'replay-run' && Number.isFinite(x?.metrics?.startedAt) && x.metrics.startedAt < t)
+    .sort((a, b) => b.metrics.startedAt - a.metrics.startedAt)[0];
+  return r ? { state: String(r.state ?? 'unknown'), startedAt: r.metrics.startedAt, endedAt: Number.isFinite(r.metrics.endedAt) ? r.metrics.endedAt : null, done: r.metrics.done ?? 0, total: r.metrics.total ?? 0 } : null;
+}
 /** The run's records: those inside its window. Pure. */
 export const inWindow = (records, run, now) => (Array.isArray(records) ? records : []).filter((r) => r?.at >= run.startedAt && r.at <= (run.endedAt ?? now) + AFTER_END_MS);
 
@@ -35,16 +45,30 @@ const ownerNameOf = async (root) => (await bundleApp(root, "import { PERSONA_REC
 
 export async function run(ctx) {
   (ctx.out ?? process.stdout).write(`${STAGE_ESTIMATE}\n`);
-  const rows = await launcher(ctx, `/tai/telemetry/bench?suite=${REPLAY_SUITE}&limit=20`);
+  return judgeStored(ctx, (runs) => lastRun(runs));
+}
+/** v6.8.8.7 s2 (Gate J2): step `replay-baseline`: the stored run of 12-08 re-judged with this build's judge, no call. Its
+ *  sentences are the ones that run had (the four added since read as not found and are not counted in `right`'s base:
+ *  `scriptCases` says how many the run could have had). */
+export async function runBaseline(ctx) {
+  return judgeStored(ctx, (runs) => runBefore(runs, BASELINE_BEFORE), { baseline: true });
+}
+async function judgeStored(ctx, pick, o = {}) {
+  const rows = await launcher(ctx, `/tai/telemetry/bench?suite=${REPLAY_SUITE}&limit=50`);
   if (rows.notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };
   if (!rows.ok) return { status: 'fail', code: `HTTP_${rows.status || 'ERROR'}` };
-  const runRow = lastRun(rows.body?.runs);
-  if (!runRow) return { status: 'not-run', code: 'NO_REPLAY_RUN' };
+  const runRow = pick(rows.body?.runs);
+  if (!runRow) return { status: 'not-run', code: o.baseline ? 'NO_BASELINE_RUN' : 'NO_REPLAY_RUN' };
   const read = await readTurns(ctx, 1000); if (read.notRun) return read.notRun;
   const script = ctx.replayScript ?? loadReplayScript(ctx.root), records = inWindow(read.turns, runRow, (ctx.now ?? Date.now)());
   const ownerName = ctx.ownerName ?? await ownerNameOf(ctx.root).catch(() => '');
   const judged = judgeReplay(records, script, { ownerName, since: runRow.startedAt });
   const metrics = { ...replayMetrics(judged, script, records, { since: runRow.startedAt }), runDone: runRow.done, runTotal: runRow.total, runStopped: runRow.state === 'stopped',
     ...(runRow.endedAt != null ? { runMs: Math.max(0, Math.round(runRow.endedAt - runRow.startedAt)) } : {}), ownerNameRead: !!ownerName };
+  if (o.baseline) {
+    // The run of 12-08 had the 24 sentences of session 1; the added ones were never said in it.
+    const had = judged.filter((j) => j.found > 0).length;
+    return { status: runRow.state === 'finished' ? 'pass' : 'fail', code: runRow.state === 'finished' ? 'BASELINE_RESCORED' : 'BASELINE_RUN_NOT_FINISHED', metrics: { ...metrics, scriptCases: had } };
+  }
   return { ...replayVerdict(metrics, runRow), metrics };
 }

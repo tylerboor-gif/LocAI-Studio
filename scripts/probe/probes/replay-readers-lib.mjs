@@ -9,7 +9,7 @@
 //          the tool it called, or `answer`. If its calls fail, its step is NOT RUN with the code Apple gave (P1).
 //   qwen   only if Qwen is already loaded, never loaded for this. LocAI's Qwen worker takes no tools by design
 //          (locai-qwen-worker.py: "no tools or media"), so this step reports why it could not run.
-// Numbers only on the receipt (right of 24, the missed cases as a bitmask, median ms, calls, failures, and for look-up
+// Numbers only on the receipt (right of the replay's sentences, the missed cases as a bitmask, median ms, calls, failures, and for look-up
 // cases how many queries were not his sentence word for word). The made-up sentences and acts print on the terminal.
 import { bundleApp, senses, appleReady, median, codeOf } from './pickup-lib.mjs';
 import { launcher, LAUNCHER, planCalls, allowanceNotRun } from './launcher-client.mjs';

@@ -23,9 +23,9 @@ const judge = (expect, records, o = {}) => judgeTurn(turnOf(expect), records, o)
 const check = (j, name) => j.checks.find((c) => c.name === name);
 
 /* ── a. the script ─────────────────────────────────────────────────────────────────────────────────────────── */
-test('the script has 24 turns with unique ids and known acts and expectations', () => {
-  assert.equal(script.length, 24);
-  assert.equal(new Set(script.map((t) => t.id)).size, 24, 'ids are unique');
+test('the script has 28 turns with unique ids and known acts and expectations', () => {
+  assert.equal(script.length, 28);
+  assert.equal(new Set(script.map((t) => t.id)).size, 28, 'ids are unique');
   for (const t of script) {
     assert.equal(t.kind, 'replay', `${t.id} kind`);
     assert.equal(t.part, 'replay', `${t.id} part`);
@@ -83,7 +83,7 @@ test('noHostNarration', () => {
   const lead = 'LocAI read the pages you looked at.';
   const inHost = R({ response: `${lead} The plums are ripe.`, route: { host: { leadChars: lead.length, leadAt: 0 } } });
   assert.equal(check(judge({ noHostNarration: true }, [inHost]), 'noHostNarration').ok, true, 'the words inside the host lead are LocAI\'s, not hers');
-  assert.equal(check(judge({ noHostNarration: true }, [R({ response: 'The plums are ripe. LocAI read the pages you looked at.' })]), 'noHostNarration').ok, true, 'a later sentence is not an opening');
+  assert.equal(check(judge({ noHostNarration: true }, [R({ response: 'The plums are ripe. LocAI read the pages you looked at.' })]), 'noHostNarration').ok, false, 'v6.8.8.7 s2 (J1): a later sentence of her own text counts too');
   assert.equal(modelText(inHost), ' The plums are ripe.');
   assert.equal(opensWithHostNarration('LocAI searched the web for plums.'), true);
 });
@@ -162,7 +162,7 @@ test('replayMetrics counts found, right, masks, conversations, misses, cancelled
 test('replayMetrics of a clean run has no misses', () => {
   const records = everyRecord();
   const m = replayMetrics(judgeReplay(records, script, { since: T0, ownerName: 'Zed' }), script, records, { since: T0 });
-  assert.equal(m.found, 24); assert.equal(m.foundOnce, 24); assert.equal(m.notFoundMask, 0);
+  assert.equal(m.found, 28); assert.equal(m.foundOnce, 28); assert.equal(m.notFoundMask, 0);
   assert.equal(m.pccCalls, 0);
   for (const [k, v] of Object.entries(m)) assert.equal(typeof v, 'number', `metric ${k} is a number`);
 });
@@ -227,7 +227,7 @@ test('run: pass with numbers only when every sentence has exactly one record in 
   const res = await run(ctxWith((u) => (u.includes('/bench') ? { runs: [runRow(T0, { endedAt: T0 + 50_000 })] } : { turns: records })));
   assert.equal(res.status, 'pass', JSON.stringify(res));
   assert.equal(res.code, 'EVERY_SENTENCE_FOUND_ONCE');
-  assert.equal(res.metrics.cases, 24); assert.equal(res.metrics.foundOnce, 24);
+  assert.equal(res.metrics.cases, 28); assert.equal(res.metrics.foundOnce, 28);
   assert.equal(res.metrics.ownerNameRead, true);
   for (const [k, v] of Object.entries(res.metrics)) assert.ok(typeof v === 'number' || typeof v === 'boolean', `metric ${k} is not text`);
 });

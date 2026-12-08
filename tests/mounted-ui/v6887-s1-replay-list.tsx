@@ -1,4 +1,4 @@
-// v6.8.8.7 session 1, Gate R mounted: the conversation replay on the Check-up. The result reads "N of 24" with an Export button;
+// v6.8.8.7 session 1, Gate R mounted: the conversation replay on the Check-up. The result reads "N of 28" with an Export button;
 // "Each sentence" opens a popover listing each sentence by numbered conversation with a Pass or Miss badge and, for a miss, the
 // reason in words, never an internal id. The state line reads idle/running/finished/stopped, and the button sits in the
 // check-up's button row with the idle line shown. Made-up data, stubbed launcher, no model.
@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client';
 import { InsightsSkills } from '../../src/components/insights/InsightsSkills';
 import { ReplayResults, replayStateLine } from '../../src/components/insights/ConversationReplay';
 import type { InsightsTabProps } from '../../src/components/insights/types';
+import { setPccAccountTransportForTests, resetPccAccountForTests } from '../../src/utils/tai/brains/pccAccount';
 import { setInsightsTransportForTests, type InsightsSummary } from '../../src/utils/tai/insights/client';
 import { REPLAY_TURNS, type ReplayResult } from '../../src/utils/tai/telemetry/replay';
 import { MISS_WORDS } from '../../scripts/probe/probes/replay-lib.mjs';
@@ -21,7 +22,7 @@ const DAY = 86_400_000, NOW = Date.UTC(2026, 10, 12);
 
 const judgedFor = (t: (typeof REPLAY_TURNS)[number], over: Partial<ReplayResult['judged'][number]> = {}) => ({ id: t.id, conversation: t.conversation, act: t.act, found: 0, right: false, checks: [{ name: 'found', ok: false, why: MISS_WORDS.found }], ...over });
 const result = (): ReplayResult => ({
-  progress: { done: 24, total: 24, state: 'finished', part: 'replay', elapsedMs: 300_000 }, since: NOW, records: [], errandsCancelled: 0,
+  progress: { done: 28, total: 28, state: 'finished', part: 'replay', elapsedMs: 300_000 }, since: NOW, records: [], errandsCancelled: 0,
   judged: REPLAY_TURNS.map(t => t.id === 'b1' ? judgedFor(t, { found: 1, right: true, checks: [{ name: 'found', ok: true, why: '' }, { name: 'has', ok: true, why: '' }] })
     : t.id === 'a3' ? judgedFor(t, { found: 1, right: false, checks: [{ name: 'found', ok: true, why: '' }, { name: 'noLookup', ok: false, why: MISS_WORDS.noLookup }] })
     : judgedFor(t)),
@@ -40,16 +41,16 @@ await provesAsync({ ...C, id: 'v6887.s1.replay.results_stat_and_each_sentence_po
   const m = await mountNode(<ReplayResults result={result()} />);
   try {
     const root = q(m.host, '[data-sk-replay-result]')!;
-    assert.match(root.textContent ?? '', /1 of 24/, 'the Stat reads how many sentences she got right out of 24');
+    assert.match(root.textContent ?? '', /1 of 28/, 'the Stat reads how many sentences she got right out of 28');
     assert.ok(q(m.host, '[data-sk-replay-export]'), 'Export sits beside the Stat');
     assert.equal(document.querySelector('[data-sk-replay-list]'), null, 'the list is not on the page until Ty opens it');
     await click(q(m.host, '.ui-detail-pill'));
     const list = document.querySelector('[data-sk-replay-list]') as HTMLElement | null;
     assert.ok(list, 'clicking "Each sentence" opens the list');
     const heads = [...list!.querySelectorAll('h4')].map(h => h.textContent);
-    assert.deepEqual(heads, Array.from({ length: 11 }, (_, i) => `Conversation ${i + 1}`), 'conversations are numbered as they ran');
+    assert.deepEqual(heads, Array.from({ length: 14 }, (_, i) => `Conversation ${i + 1}`), 'conversations are numbered as they ran');
     const rows = [...list!.querySelectorAll('[data-sk-replay-row]')];
-    assert.equal(rows.length, 24, 'every sentence is listed');
+    assert.equal(rows.length, 28, 'every sentence is listed');
     const pass = rows.find(r => (r.textContent ?? '').includes('What is the tallest mountain in Europe?'))!;
     assert.equal(pass.getAttribute('data-sk-replay-row'), 'pass', 'the answered sentence is a pass');
     assert.match(pass.textContent ?? '', /Pass/, 'it carries a Pass badge');
@@ -58,13 +59,13 @@ await provesAsync({ ...C, id: 'v6887.s1.replay.results_stat_and_each_sentence_po
     const miss = rows.find(r => (r.textContent ?? '').includes('What do you know about me?'))!;
     assert.match(miss.textContent ?? '', /Miss/, 'the other sentence carries a Miss badge');
     assert.equal(miss.querySelector('[data-sk-replay-why]')?.textContent, 'searched the web when she should not have', 'a miss gives its reason in words');
-    assert.equal(list!.querySelectorAll('[data-sk-replay-why]').length, 23, 'the not-found sentences each say why, the pass does not');
+    assert.equal(list!.querySelectorAll('[data-sk-replay-why]').length, 27, 'the not-found sentences each say why, the pass does not');
     assert.ok(!ID_WORDS.test(`${root.textContent}${list!.textContent}`), 'no internal id or check name shows in the rendered text');
   } finally { await m.unmount(); document.querySelectorAll('.ui-detail-popover').forEach(e => e.remove()); }
 });
 
 await provesAsync({ ...C, id: 'v6887.s1.replay.state_line_words', sourceRef: 'src/components/insights/ConversationReplay.tsx replayStateLine' }, async () => {
-  assert.equal(replayStateLine(null, false), 'Conversation replay: about 8 minutes · about 20 private-cloud calls · she speaks each answer.', 'idle line says what a run costs');
+  assert.equal(replayStateLine(null, false), 'Conversation replay: about 8 minutes · she speaks each answer.', 'idle line says what a run costs');
   assert.match(replayStateLine(null, true), /starting/i, 'pressed but no progress yet reads as starting');
   assert.match(replayStateLine({ done: 2, total: 24, state: 'running', part: 'replay' }, true), /sentence 3 of 24/, 'running reads the sentence now being said');
   assert.match(replayStateLine({ done: 24, total: 24, state: 'finished', part: 'replay', elapsedMs: 300_000 }, false), /done: 24 of 24 sentences said\. It took 5\.0 minutes\./, 'finished says how many and how long');
@@ -81,6 +82,7 @@ const summary = (): InsightsSummary => ({
   hardware: [{ at: NOW, memoryPressure: 'normal', thermalState: 'nominal', lowPowerMode: false, totalMemBytes: null, freeMemBytes: null, otherBytes: null, processes: {}, osBuild: '27A100' }],
   skills: [],
 });
+setPccAccountTransportForTests(((async (url: string) => ({ ok: true, status: 200, json: async () => ({ allowed: true, why: null, line: 'Plenty left.' }) }) as Response)) as typeof fetch);
 setInsightsTransportForTests((async (url: string) => {
   const path = String(url).replace('/launcher', '');
   const ok = (b: unknown) => ({ ok: true, status: 200, json: async () => b }) as Response;
@@ -98,9 +100,10 @@ await provesAsync({ ...C, id: 'v6887.s1.replay.button_in_checkup_row_and_idle_li
     assert.equal((btn!.textContent ?? '').trim(), 'Conversation replay', 'the button says what it is');
     assert.equal(btn!.closest('[role="group"]'), q(m.host, '[data-sk-start-quick]')!.closest('[role="group"]'), 'it sits in the same button row as the quick check-up');
     assert.equal((btn as HTMLButtonElement).disabled, false, 'it is ready while nothing else runs');
-    assert.equal(q(m.host, '[data-sk-replay-state]')?.textContent, 'Conversation replay: about 8 minutes · about 20 private-cloud calls · she speaks each answer.', 'the idle line is shown');
+    assert.equal(q(m.host, '[data-sk-replay-state]')?.textContent, 'Conversation replay: about 8 minutes · she speaks each answer.', 'the idle line is shown');
     assert.equal(q(m.host, '[data-sk-replay-result]'), null, 'no result before a run');
   } finally { await m.unmount(); }
 });
 
+setPccAccountTransportForTests(null); resetPccAccountForTests();
 finishEvidenceSuite('v6887-s1-replay-list');
