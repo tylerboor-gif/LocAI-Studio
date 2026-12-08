@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { serveResult, speedResult, imageResult, sizeResult, toolsResult, systemResult, quotaAfterResult, qwenColdResult, fillerMessages, realSizeMessages, appCode, REAL_QUESTION, FIRST_TEXT_LIMIT_MS, MIN_LARGEST_CHARS } from './probes/pcc1-lib.mjs';
+import { pccCall, serveResult, speedResult, imageResult, sizeResult, toolsResult, systemResult, quotaAfterResult, qwenColdResult, fillerMessages, realSizeMessages, appCode, REAL_QUESTION, FIRST_TEXT_LIMIT_MS, MIN_LARGEST_CHARS } from './probes/pcc1-lib.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const rc = (o = {}) => ({ ok: true, httpStatus: 200, firstTextMs: 500, totalMs: 900, outputChars: 100, toolCalls: 0, finishReason: 'stop', error: null, ...o });
@@ -157,4 +157,12 @@ test('qwenColdResult: the cold load time against 8 s; not installed and not runn
   assert.equal(qwenColdResult({ notRunning: true }).code, 'LOCAI_NOT_RUNNING');
   assert.equal(qwenColdResult({ notInstalled: true }).status, 'not-run');
   assert.equal(qwenColdResult({ ready: false, failed: true, reason: 'boom' }).code, 'QWEN_FAILED');
+});
+
+test('v6.8.8.7 s1 P2: pccCall counts the route\'s whole {type:"tool"} lines (the old "tool-call" line no longer counts)', async () => {
+  const ndjson = [{ type: 'text', text: 'Hi' }, { type: 'tool', name: 'look_up', arguments: '{"q":"cats"}' }, { type: 'tool', name: 'second', arguments: '{}' }, { type: 'tool-call', name: 'old_style' }, { type: 'done', receipt: rc({ toolCalls: 2 }) }].map(o => JSON.stringify(o)).join('\n') + '\n';
+  const heard = [];
+  const r = await pccCall({ fetchImpl: async () => new Response(ndjson, { status: 200 }), onText: t => heard.push(t) }, { requestId: 'x', messages: [] });
+  assert.equal(r.tools, 2, 'two whole tool lines are counted; the retired "tool-call" type is not');
+  assert.equal(r.pieces, 1); assert.equal(r.ok, true); assert.deepEqual(heard, ['Hi']);
 });

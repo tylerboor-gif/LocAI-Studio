@@ -32,7 +32,9 @@
  * Routes (the launcher's guard: loopback Host and Origin, X-LocAI-Client):
  *   GET  /tai/pcc/status     supervisor state, the last receipts, today and what was learned
  *   POST /tai/pcc/chat       {requestId, messages, model?, maxTokens?, temperature?, tools?, purpose?} → NDJSON:
- *                            {type:'text',text} … {type:'tool-call',name} … {type:'done',receipt} | {type:'error',code,message,receipt}
+ *                            {type:'text',text} … {type:'tool',name,arguments} … {type:'done',receipt} | {type:'error',code,message,receipt,call}
+ *                            (v6.8.8.7 s1 P2: a tool call is sent once it is whole, its arguments bounded to TOOL_ARGUMENTS_CHARS;
+ *                            at most MAX_TOOLS tools of MAX_TOOLS_CHARS are passed on)
  *   POST /tai/pcc/cancel     {requestId}
  *   POST /tai/pcc/usage      {ok, via:'shortcut', httpStatus?}   a shortcut-lane call, logged with Apple's state read now
  *   GET  /tai/pcc/quota      Apple's quota state, read now (the probe's before and after)
@@ -228,33 +230,66 @@ export function createPccUsageLog({ dir, now = () => Date.now() }) {
   };
 }
 
-/** v6.8.8.6 session 6C (K5): what came back from a call that did not answer, in numbers and codes only: why (the receipt's
- *  code), the HTTP status, the finish reason, the bytes received and the time. The check-up's row and the turn record carry
- *  it, so the next run can tell a limit from a dropped stream. Pure. */
+/** v6.8.8.6 session 6C (K5): what came back from a call that did not answer: why (the receipt's code), the HTTP status, the
+ *  finish reason, the bytes received and the time. The check-up's row and the turn record carry it, so the next run can
+ *  tell a limit from a dropped stream. v6.8.8.7 s1 (P1): and what Apple said (`message`, at most MESSAGE_CHARS), when it
+ *  said anything: the check-up's line, the turn record and Health show it in words. Probe receipts keep codes and numbers
+ *  only (they never read `message`). Pure. */
+export const MESSAGE_CHARS = 200;
 export function callFacts(receipt) {
+  const message = !receipt?.ok && typeof receipt?.error?.body === 'string' && receipt.error.body.trim() ? receipt.error.body.trim().slice(0, MESSAGE_CHARS) : null;
   return { code: String(receipt?.error?.code ?? (receipt?.ok ? 'ok' : 'error')).slice(0, 40), httpStatus: Number.isInteger(receipt?.httpStatus) ? receipt.httpStatus : null,
-    finishReason: typeof receipt?.finishReason === 'string' ? receipt.finishReason.slice(0, 32) : null, bytes: Number.isFinite(receipt?.bytes) ? receipt.bytes : 0, ms: Number.isFinite(receipt?.totalMs) ? receipt.totalMs : null };
+    finishReason: typeof receipt?.finishReason === 'string' ? receipt.finishReason.slice(0, 32) : null, bytes: Number.isFinite(receipt?.bytes) ? receipt.bytes : 0, ms: Number.isFinite(receipt?.totalMs) ? receipt.totalMs : null,
+    ...(message ? { message } : {}) };
+}
+
+/** v6.8.8.7 s1 (P2): a whole tool call's arguments are kept up to this many characters. */
+export const TOOL_ARGUMENTS_CHARS = 4000;
+/** v6.8.8.7 s1 (P2): at most this many tools, of at most this many characters in all, are passed on to Apple. */
+export const MAX_TOOLS = 8, MAX_TOOLS_CHARS = 8192;
+/** v6.8.8.7 s1 (P1): an object in the stream that is not a chat chunk (Apple's error, or anything else): its type or code and
+ *  the first MESSAGE_CHARS characters of its message. Pure. */
+export function streamProblem(j) {
+  const e = j?.error && typeof j.error === 'object' ? j.error : null;
+  const code = String(e?.code ?? e?.type ?? j?.code ?? j?.type ?? j?.object ?? (typeof j?.error === 'string' ? 'error' : 'not-a-chunk')).slice(0, 40);
+  const raw = e?.message ?? (typeof j?.error === 'string' ? j.error : null) ?? j?.message ?? j?.detail ?? JSON.stringify(j);
+  return { code, message: String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, MESSAGE_CHARS) };
 }
 
 /** Reads one Server-Sent-Events stream of chat.completion.chunk objects. Calls onText for each content delta and onTool
- *  for each tool call's name; resolves {finishReason, chunks, toolCalls, sawDone}. v6.8.8.6 6C (K5): `onBytes` is told
- *  the size of each piece read, as it arrives (so a stream that breaks still says how much came back). */
+ *  once for each whole tool call (v6.8.8.7 s1, P2: its name and its arguments, gathered piece by piece by index, bounded
+ *  to TOOL_ARGUMENTS_CHARS; whole when the stream finishes); resolves {finishReason, chunks, toolCalls, sawDone, problem,
+ *  head}. v6.8.8.6 6C (K5): `onBytes` is told the size of each piece read, as it arrives. v6.8.8.7 s1 (P1): a line that is
+ *  not a chat chunk (Apple's error object, on a `data:` line or alone) is kept as `problem` ({code, message}), the first
+ *  one only; `head` is the first MESSAGE_CHARS characters of what arrived, for a stream that said nothing readable. */
 export async function readChatStream(body, { onText = () => {}, onTool = () => {}, onBytes = () => {}, signal } = {}) {
   const reader = body.getReader(), dec = new TextDecoder();
-  let buf = '', finishReason = null, chunks = 0, toolCalls = 0, done = false;
+  let buf = '', finishReason = null, chunks = 0, done = false, problem = null, head = '', sent = false;
+  const calls = [];   // { name, args } by the stream's index
   const handle = (line) => {
-    if (!line.startsWith('data:')) return;
-    const data = line.slice(5).trim();
+    if (!line.trim()) return;
+    if (head.length < MESSAGE_CHARS) head = `${head}${head ? ' ' : ''}${line.trim()}`.slice(0, MESSAGE_CHARS);
+    const sse = line.startsWith('data:'), data = sse ? line.slice(5).trim() : line.trim();
     if (data === '[DONE]') { done = true; return; }
     let j; try { j = JSON.parse(data); } catch { return; }
+    if (!j || typeof j !== 'object') return;
+    // A chat chunk carries `choices` (a usage-only chunk has none in it); anything else is not a chunk.
+    if (!Array.isArray(j.choices) && j.object !== 'chat.completion.chunk') { if (!problem) problem = streamProblem(j); return; }
     chunks++;
-    const c = j?.choices?.[0];
+    const c = Array.isArray(j.choices) ? j.choices[0] : null;
     if (!c) return;
     const text = c.delta?.content;
     if (typeof text === 'string' && text) onText(text);
-    for (const t of Array.isArray(c.delta?.tool_calls) ? c.delta.tool_calls : []) { if (t?.function?.name) { toolCalls++; onTool(String(t.function.name).slice(0, 64)); } }
+    for (const t of Array.isArray(c.delta?.tool_calls) ? c.delta.tool_calls : []) {
+      const name = typeof t?.function?.name === 'string' && t.function.name ? t.function.name.slice(0, 64) : null;
+      const at = Number.isInteger(t?.index) ? t.index : name ? calls.length : Math.max(0, calls.length - 1);
+      const call = calls[at] ?? (calls[at] = { name: null, args: '' });
+      if (name && !call.name) call.name = name;
+      if (typeof t?.function?.arguments === 'string') call.args = (call.args + t.function.arguments).slice(0, TOOL_ARGUMENTS_CHARS);
+    }
     if (c.finish_reason) finishReason = String(c.finish_reason).slice(0, 32);
   };
+  const whole = () => { if (sent) return; sent = true; for (const k of calls) if (k?.name) onTool(k.name, k.args); };
   try {
     while (!done) {
       if (signal?.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
@@ -266,8 +301,9 @@ export async function readChatStream(body, { onText = () => {}, onTool = () => {
       while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i).replace(/\r$/, ''); buf = buf.slice(i + 1); handle(line); if (done) break; }
     }
     if (!done && buf.trim()) handle(buf.trim());
+    if (done || finishReason) whole();
   } finally { await reader.cancel().catch(() => {}); }
-  return { finishReason, chunks, toolCalls, sawDone: done };
+  return { finishReason, chunks, toolCalls: calls.filter(k => k?.name).length, sawDone: done, problem, head };
 }
 
 /** Validates a chat request's messages: an array of {role, content}, total text bounded. */
@@ -558,8 +594,13 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
         const all = await r.text().catch(() => '');
         return { text: '', receipt: finish({ bytes: Buffer.byteLength(all), error: { code: `http-${r.status}`, body: all.slice(0, 200) } }) };
       }
-      const s = await readChatStream(r.body, { signal: ctl.signal, onBytes: (n) => { receipt.bytes += n; }, onText: (t) => { if (receipt.firstTextMs === null) receipt.firstTextMs = now() - at; text += t; onText(t); }, onTool: (n) => onTool(n) });
-      return { text, receipt: finish({ ok: s.sawDone || !!s.finishReason, finishReason: s.finishReason, toolCalls: s.toolCalls, outputChars: text.length, ...(s.sawDone || s.finishReason ? {} : { error: { code: 'stream-ended-early', body: '' } }) }) };
+      const s = await readChatStream(r.body, { signal: ctl.signal, onBytes: (n) => { receipt.bytes += n; }, onText: (t) => { if (receipt.firstTextMs === null) receipt.firstTextMs = now() - at; text += t; onText(t); }, onTool: (n, a) => onTool(n, a) });
+      /* v6.8.8.7 s1 (P1): a stream that ended with no finish reason and no [DONE] keeps what Apple said: its error object's
+         message, or failing that (with no text) the first characters of what arrived. Before, the body was empty, so the
+         failed calls of 12-07 (HTTP 200, 321 bytes) said nothing of why. */
+      const said = s.problem?.message || (text ? '' : s.head);
+      return { text, receipt: finish({ ok: s.sawDone || !!s.finishReason, finishReason: s.finishReason, toolCalls: s.toolCalls, outputChars: text.length,
+        ...(s.sawDone || s.finishReason ? {} : { error: { code: 'stream-ended-early', body: said, ...(s.problem ? { apple: s.problem.code } : {}) } }) }) };
     } catch (e) {
       const aborted = e?.name === 'AbortError' || ctl.signal.aborted;
       return { text, receipt: finish({ outputChars: text.length, error: { code: aborted ? 'aborted' : 'transport', body: aborted ? '' : String(e?.message ?? e).slice(0, 200) } }) };
@@ -595,7 +636,7 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     if (url.pathname !== '/tai/pcc/chat') { json(404, { error: 'Unknown private-cloud route.' }); return true; }
     if (typeof body?.requestId !== 'string' || !REQUEST_ID.test(body.requestId)) { json(422, { error: 'A bounded request identity is required.' }); return true; }
     if (inFlight.has(body.requestId)) { json(409, { error: 'That request is already running.', code: 'duplicate' }); return true; }
-    const tools = Array.isArray(body.tools) && body.tools.length <= 4 && JSON.stringify(body.tools).length <= 4096 ? body.tools : undefined;
+    const tools = Array.isArray(body.tools) && body.tools.length <= MAX_TOOLS && JSON.stringify(body.tools).length <= MAX_TOOLS_CHARS ? body.tools : undefined;
     const ctl = new AbortController();
     const gone = () => { if (!res.writableEnded) ctl.abort(); };
     res.on('close', gone);
@@ -604,7 +645,7 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     // v6.8.8.2 B6: a probe's synthetic picture (pcc1-image): PNG or JPEG, base64, inside this request's bound.
     const image = body.image && IMAGE_MIME.has(body.image.mime) && typeof body.image.base64 === 'string' && /^[A-Za-z0-9+/=]+$/.test(body.image.base64) ? { mime: body.image.mime, base64: body.image.base64 } : null;
     const { receipt } = await chat({ messages: body.messages, model: PCC_MODELS.includes(body.model) ? body.model : 'pcc', maxTokens: body.maxTokens, temperature: body.temperature, tools, signal: ctl.signal, image,
-      purpose: body.purpose, requestId: body.requestId, onText: (text) => send({ type: 'text', text }), onTool: (name) => send({ type: 'tool-call', name }) });
+      purpose: body.purpose, requestId: body.requestId, onText: (text) => send({ type: 'text', text }), onTool: (name, args) => send({ type: 'tool', name, arguments: String(args ?? '') }) });
     res.off('close', gone);
     send(receipt.ok ? { type: 'done', receipt } : { type: 'error', code: receipt.error?.code ?? 'error', message: receipt.error?.body ?? '', receipt, call: callFacts(receipt) });
     if (!res.destroyed && !res.writableEnded) res.end();
@@ -656,7 +697,8 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     send({ type: 'metrics', firstTextMs: receipt.firstTextMs, totalMs: receipt.totalMs, promptChars: receipt.promptChars, outputChars: receipt.outputChars, droppedTurns: fit.dropped, httpStatus: receipt.httpStatus });
     if (receipt.ok) send({ type: 'completed', finishReason: receipt.finishReason });
     else if (receipt.error?.code === 'aborted') send({ type: 'cancelled' });
-    else send({ type: 'error', code: receipt.error?.code ?? 'error', message: `Apple's private cloud did not answer (${receipt.error?.code ?? 'error'}${receipt.httpStatus ? `, HTTP ${receipt.httpStatus}` : ''}).`, httpStatus: receipt.httpStatus, call: callFacts(receipt) });
+    // v6.8.8.7 s1 (P1): what Apple said comes first, so a turn's record (deepError, bounded) keeps it.
+    else { const said = callFacts(receipt).message; send({ type: 'error', code: receipt.error?.code ?? 'error', message: `Apple's private cloud did not answer${said ? `: "${said}"` : ''} (${receipt.error?.code ?? 'error'}${receipt.httpStatus ? `, HTTP ${receipt.httpStatus}` : ''}).`, httpStatus: receipt.httpStatus, call: callFacts(receipt) }); }
     if (!res.destroyed && !res.writableEnded) res.end();
     return true;
   }

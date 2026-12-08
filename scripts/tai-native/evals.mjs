@@ -96,7 +96,10 @@ export function explainMissingJudge(rows, judged) {
    exits 1 with no result file. With the private cloud not answering, every call fails at once, so the step ended in about
    half a second, and the screen printed the runner's own error lines. Now the launcher reads the private cloud's receipts
    for the calls the step made (purpose `checkup`, from the step's start) and records them as the step's failed calls; a
-   sample whose call failed (the Swift's own marker) leaves the score instead of counting as wrong. No Swift changed. */
+   sample whose call failed (the Swift's own marker) leaves the score instead of counting as wrong. No Swift changed.
+   v6.8.8.7 s1 (P3): the Swift now writes such a run's rows (each marked with its call's code and message) instead of
+   throwing, so the "no result file but failed receipts" reading is retired; the receipts still give each failed call's
+   numbers (HTTP status, finish reason, bytes, time) and Apple's words, which the Swift's row does not have. */
 export const PCC_NOT_RUN_LINE = "Apple's private cloud did not answer; this skill was not scored";
 export const MODEL_NOT_RUN_LINE = 'The model did not answer; this skill was not scored';
 /** The Swift's marker for a sample whose model call failed (AppleEvaluation.swift). */
@@ -275,7 +278,8 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
         // The runner's own output goes to the launcher's log only; the screen never prints it.
         log(`[evals] ${step.skillId} (${step.subject}): swift test exited ${code} with no result\n${tail.split('\n').filter(l => /error|fail/i.test(l)).slice(-4).join('\n')}`);
         if (code === -1) return { failed: true, reason: "Xcode's swift tool was not found on this Mac, so this skill was not run" };
-        if (calls.length) return { notRun: true, reason: PCC_NOT_RUN_LINE, calls };
+        /* v6.8.8.7 s1 (P3): a step whose calls all failed now writes its rows (AppleEvaluation.swift), so no result file is
+           a real failure, never read as "the private cloud did not answer" from receipts (6C's reading here is retired). */
         return { failed: true, reason: `The check stopped (code ${code}) before it wrote a result` };
       }
       const r = JSON.parse(readFileSync(file, 'utf8'));

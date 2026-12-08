@@ -239,6 +239,8 @@ public struct Row: Sendable {
     public var timing: [String: Double] = [:]
     /// v6.8.7.3 Gate 0: for a judged skill, why there is no judge score (never left blank).
     public var judgeMissing: String? = nil
+    /// v6.8.8.7 s1 (P3): a sample whose model call failed: the call's code and what it said (at most 200 characters).
+    public var callFailed: [String: String]? = nil
     public init(id: String, input: String, expected: String, actual: String, pass: Bool, grade: String, ms: Double? = nil, scores: [String: Double] = [:]) {
         self.id = id; self.input = input; self.expected = expected; self.actual = actual; self.pass = pass; self.grade = grade; self.ms = ms; self.scores = scores
     }
@@ -248,6 +250,7 @@ public struct Row: Sendable {
         if !scores.isEmpty { o["scores"] = scores }
         if !timing.isEmpty { o["timing"] = timing.mapValues { Int($0.rounded()) } }
         if let judgeMissing { o["judgeMissing"] = judgeMissing }
+        if let callFailed { o["callFailed"] = callFailed.mapValues { String($0.prefix(200)) } }
         return o
     }
 }

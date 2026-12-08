@@ -103,7 +103,7 @@ export async function pccCall(ctx, body, timeoutMs = 120_000) {
       if (!line.trim()) continue;
       let j; try { j = JSON.parse(line); } catch { continue; }
       if (j.type === 'text') { pieces++; if (typeof j.text === 'string') ctx.onText?.(j.text); }
-      if (j.type === 'tool-call') tools++;
+      if (j.type === 'tool') tools++;   // v6.8.8.7 s1 (P2): a whole tool call (was 'tool-call', its name only)
       if (j.type === 'done' || j.type === 'error') receipt = j.receipt ?? null;
     }
     return { ok: !!receipt?.ok, status: r.status, receipt, pieces, tools };

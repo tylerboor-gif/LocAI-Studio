@@ -16,7 +16,7 @@ export type PccRoute = 'tty' | 'window' | 'plain';
 export interface PccRouteCheck { route: PccRoute; ok: boolean; httpStatus: number | null; code: string; detail?: string }
 export type AppleQuotaState = 'below-limit' | 'approaching-limit' | 'limit-reached';
 export interface PccReceipt { id: string; at: number; model: 'pcc' | 'system'; purpose: string; ok: boolean; httpStatus: number | null; firstTextMs: number | null; totalMs: number | null;
-  promptChars: number; outputChars: number; finishReason: string | null; toolCalls: number; error: { code: string; body: string } | null }
+  promptChars: number; outputChars: number; finishReason: string | null; toolCalls: number; error: { code: string; body: string; /** v6.8.8.7 s1 (P1): the type or code of Apple's own error object */ apple?: string } | null }
 export interface PccToday { sleepCalls?: number; liveCalls?: number; /** v6.8.8.4 B4: check-ups, probes and tests (absent from an older launcher). */ checkCalls?: number; calls: number; answered: number; viaServe: number; viaShortcut: number; appleState: AppleQuotaState | null; appleStateAt: number | null; lastChangedAt: number | null; resetAt: number | null }
 export interface PccLearned { learnedFrom: number; periods: number; beforeApproaching: number | null; beforeReached: number | null; approachingSamples: number; reachedSamples: number }
 export interface PccServeStatus {
@@ -76,8 +76,18 @@ export function pccServeLine(s: PccServeStatus, now = Date.now()): string {
   return `${s.reason ?? `fm serve is ${s.state}`}${s.lastExit ? ` (last exit ${s.lastExit.signal ?? s.lastExit.code} at ${when(s.lastExit.at, now)})` : ''}`;
 }
 
-/** Health › "Private cloud today": calls today, Apple's state and when it last changed, and what LocAI has learned. */
-export function privateCloudTodayLine(s: Pick<PccServeStatus, 'usage'> | null, now = Date.now()): string {
+/** v6.8.8.7 s1 (P1): the last call that did not answer and what Apple said, in words (from the launcher's kept receipts),
+ *  or null when the last call answered or Apple said nothing readable. Pure. */
+export function lastFailureLine(receipts: readonly PccReceipt[] | undefined, now = Date.now()): string | null {
+  const last = [...(receipts ?? [])].filter(r => r && r.model === 'pcc').sort((a, b) => a.at - b.at).at(-1);
+  if (!last || last.ok || !last.error) return null;
+  const said = String(last.error.body ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  return `Last call did not answer ${when(last.at, now)}: ${said ? `Apple said "${said}"` : 'Apple said nothing readable'} (${last.error.code}${last.httpStatus ? `, HTTP ${last.httpStatus}` : ''})`;
+}
+
+/** Health › "Private cloud today": calls today, Apple's state and when it last changed, and what LocAI has learned.
+ *  v6.8.8.7 s1 (P1): and, when the last call failed, what Apple said. */
+export function privateCloudTodayLine(s: Pick<PccServeStatus, 'usage'> & Partial<Pick<PccServeStatus, 'receipts'>> | null, now = Date.now()): string {
   const u = s?.usage;
   if (!u) return 'Private cloud today: not known (LocAI is not answering).';
   const t = u.today, calls = t.calls === 1 ? '1 call' : `${t.calls} calls`;
@@ -92,5 +102,7 @@ export function privateCloudTodayLine(s: Pick<PccServeStatus, 'usage'> | null, n
     const fit = [l.beforeApproaching != null ? `about ${l.beforeApproaching} calls before "approaching"` : null, l.beforeReached != null ? `about ${l.beforeReached} before "reached"` : null].filter(Boolean).join(', ');
     parts.push(`${fit} (learned from ${l.learnedFrom} day${l.learnedFrom === 1 ? '' : 's'}; LocAI's own calls only)`);
   } else parts.push("Apple has not changed its state on any day LocAI has counted, so how many calls fit is not known yet");
+  const failed = lastFailureLine(s?.receipts, now);
+  if (failed) parts.push(failed);
   return parts.join(' · ');
 }

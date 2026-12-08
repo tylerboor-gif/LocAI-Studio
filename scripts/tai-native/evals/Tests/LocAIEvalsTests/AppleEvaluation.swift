@@ -43,6 +43,8 @@ final class Store: @unchecked Sendable {
     private var metrics: [Int: [Metric]] = [:]
     // v6.8.7.3 Gate 0: per sample, why its model call or its judge call failed, and how long the judge took.
     private var callErrors: [Int: String] = [:]
+    // v6.8.8.7 s1 (P3): per sample, what the failed model call said (its error in words, at most 200 characters).
+    private var callMessages: [Int: String] = [:]
     private var judgeErrors: [Int: String] = [:]
     private var judgeTimes: [Int: Double] = [:]
     private var firstError: String?
@@ -55,11 +57,12 @@ final class Store: @unchecked Sendable {
         Report.progress(n, total)
     }
     func failed(_ i: Int, _ e: Error) {
-        let n: Int = lock.withLock { if firstError == nil { firstError = String(describing: e) }; callErrors[i] = failureCode(e); done += 1; return done }
+        let n: Int = lock.withLock { if firstError == nil { firstError = String(describing: e) }; callErrors[i] = failureCode(e); callMessages[i] = String(String(describing: e).prefix(200)); done += 1; return done }
         Report.progress(n, total)
     }
     func judged(_ i: Int, ms: Double, error: Error?) { lock.withLock { judgeTimes[i] = ms; if let error { judgeErrors[i] = failureCode(error) } } }
     func callError(_ i: Int) -> String? { lock.withLock { callErrors[i] } }
+    func callMessage(_ i: Int) -> String? { lock.withLock { callMessages[i] } }
     func judgeError(_ i: Int) -> String? { lock.withLock { judgeErrors[i] } }
     func judgeMs(_ i: Int) -> Double? { lock.withLock { judgeTimes[i] } }
     func add(_ i: Int, _ m: [Metric]) { lock.withLock { metrics[i, default: []] += m } }
@@ -213,6 +216,8 @@ func runWithAppleEvaluations(_ c: EvalConfig) async throws -> (rows: [Row], metr
             // v6.8.7.3 Gate 0: a sample whose model call failed says why, and (judged skills) why it has no judge score.
             let code = store.callError(i) ?? "no-answer"
             if JUDGE_DIMENSIONS[c.skillId] != nil { failed.judgeMissing = "model-call-failed:" + code }
+            // v6.8.8.7 s1 (P3): the failed call's facts on its row: its code and what it said.
+            failed.callFailed = ["code": code, "message": store.callMessage(i) ?? ""]
             rows.append(failed)
             continue
         }
@@ -237,8 +242,10 @@ func runWithAppleEvaluations(_ c: EvalConfig) async throws -> (rows: [Row], metr
         rows.append(row)
         metrics.merge(o.metrics) { _, b in b }
     }
-    // Every sample's model call failed: say why, as the checker did, instead of reporting an all-wrong run.
-    if rows.allSatisfy({ $0.actual == "(the model call failed)" }), let e = store.error { throw EvalError.unavailable(e) }
+    /* v6.8.8.7 s1 (P3): a run whose samples all failed writes its rows like any other: each marked "(the model call failed)"
+       with its call's code and message. Before, it threw here, so `swift test` exited 1 with no result file and the
+       check-up could only guess why (session 6C read the private cloud's receipts in the launcher instead). The launcher
+       counts such rows as not run, never as wrong (evals.mjs scoredOnly). */
     if !toolShare.isEmpty { metrics["toolsPercentagePass"] = toolShare.reduce(0, +) / Double(toolShare.count) }
     metrics["inferenceFailures"] = Double(result.errors.inferenceFailureCount)
     metrics["evaluatorFailures"] = Double(result.errors.evaluatorFailureCount)

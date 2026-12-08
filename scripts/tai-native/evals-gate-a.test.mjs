@@ -90,9 +90,10 @@ test('a failing step is recorded with its error and the run goes on; the run end
   assert.equal(exp.failures.length, 1); assert.ok(exp.rows.length >= 1);
 });
 
-/* v6.8.8.6 session 6C (K5). Cause: AppleEvaluation.swift throws when every sample's model call failed, so there is no result
-   file and `swift test` exits 1 in about half a second. With no failed private-cloud receipts in the step's window it is a
-   failure in one plain line; with them the private cloud did not answer and the step is not run (never wrong). */
+/* v6.8.8.6 session 6C (K5), rewritten v6.8.8.7 session 1 (P3). AppleEvaluation.swift no longer throws when every sample's
+   model call failed: it writes the rows, each marked (the model call failed) with its call's code and message. A step whose
+   rows are all marked is not run (never wrong), with the failed check-up receipts of its window as its calls. A step that
+   wrote no result at all is a failure, whatever the receipts say (the old reading from receipts is retired). */
 function noResultStandIn() {
   return (cmd, args, opts) => {
     const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill() {} });
@@ -100,17 +101,29 @@ function noResultStandIn() {
     return child;
   };
 }
+/** A stand-in whose Swift writes a result file with every row marked as a failed call (and callFailed facts), then exits 0. */
+function allCallsFailedStandIn() {
+  return (cmd, args, opts) => {
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill() {} });
+    setTimeout(() => {
+      const rows = ['a', 'b'].map(id => ({ id, pass: false, grade: 'wrong', actual: '(the model call failed)', callFailed: { code: 'stream-ended-early', message: 'Apple said stop' } }));
+      writeFileSync(opts.env.LOCAI_EVALS_OUT, JSON.stringify({ engine: 'apple-evaluations', summary: { samples: 2, passed: 0, graded: { wrong: 2 } }, samples: rows }));
+      child.emit('exit', 0);
+    }, 2);
+    return child;
+  };
+}
 const T0 = 5_000_000;   // a fixed made-up clock; nothing here reads today's date
+const checkupReceipts = () => [
+  { purpose: 'checkup', ok: false, at: T0 - 1, httpStatus: 500, finishReason: null, bytes: 1, totalMs: 1, error: { code: 'before-the-step' } },   // before the window
+  { purpose: 'turn', ok: false, at: T0 + 1, httpStatus: 500, finishReason: null, bytes: 1, totalMs: 1, error: { code: 'a-turn' } },              // not the check-up
+  { purpose: 'checkup', ok: false, at: T0 + 2, httpStatus: 429, finishReason: null, bytes: 87, totalMs: 412, error: { code: 'http-429', body: '  Too many requests today  ' } },
+  { purpose: 'checkup', ok: false, at: T0 + 3, httpStatus: 200, finishReason: null, bytes: 321, totalMs: 9000, error: { code: 'stream-ended-early', body: '' } },
+];
 
-test('a private-cloud step with no result and failed check-up receipts in its window is not run, with its calls; not a failure', async () => {
+test('a private-cloud step whose result has every row marked as a failed call is not run, with its window\'s failed receipts as calls (message when Apple said one); not a failure', async () => {
   const selfRoot = rootOf(), tel = createTelemetryStore({ dir: tmp() });
-  const receipts = [
-    { purpose: 'checkup', ok: false, at: T0 - 1, httpStatus: 500, finishReason: null, bytes: 1, totalMs: 1, error: { code: 'before-the-step' } },   // before the window
-    { purpose: 'turn', ok: false, at: T0 + 1, httpStatus: 500, finishReason: null, bytes: 1, totalMs: 1, error: { code: 'a-turn' } },              // not the check-up
-    { purpose: 'checkup', ok: false, at: T0 + 2, httpStatus: 429, finishReason: null, bytes: 87, totalMs: 412, error: { code: 'http-429', body: 'raw body text' } },
-    { purpose: 'checkup', ok: false, at: T0 + 3, httpStatus: 200, finishReason: 'length', bytes: 1024, totalMs: 9000, error: { code: 'stream-ended-early' } },
-  ];
-  const svc = createEvalsService({ engine: 'swift', selfRoot, telemetry: tel, spawnImpl: noResultStandIn(), now: () => T0, pccReceipts: () => receipts });
+  const svc = createEvalsService({ engine: 'swift', selfRoot, telemetry: tel, spawnImpl: allCallsFailedStandIn(), now: () => T0, pccReceipts: checkupReceipts });
   const r = await call(svc, 'POST', '/tai/evals/run', { skills: ['fast-lane-quality'], subjects: ['pcc'], size: 'quick' });
   await svc.wait();
   const p = (await call(svc, 'GET', `/tai/evals/progress?runId=${r.body.runId}`)).body;
@@ -118,13 +131,26 @@ test('a private-cloud step with no result and failed check-up receipts in its wi
   assert.equal(p.failures, undefined, 'it is not counted as a failure');
   assert.equal(p.notRun.length, 1);
   assert.deepEqual([p.notRun[0].skillId, p.notRun[0].subject, p.notRun[0].reason], ['fast-lane-quality', 'pcc', PCC_NOT_RUN_LINE]);
-  assert.deepEqual(p.notRun[0].calls, [{ code: 'http-429', httpStatus: 429, finishReason: null, bytes: 87, ms: 412 }, { code: 'stream-ended-early', httpStatus: 200, finishReason: 'length', bytes: 1024, ms: 9000 }]);
+  assert.deepEqual(p.notRun[0].calls, [{ code: 'http-429', httpStatus: 429, finishReason: null, bytes: 87, ms: 412, message: 'Too many requests today' }, { code: 'stream-ended-early', httpStatus: 200, finishReason: null, bytes: 321, ms: 9000 }],
+    'the in-window failed check-up receipts, the message trimmed where the receipt had a body and absent where its body was empty');
   assert.deepEqual(p.results, [], 'nothing was scored');
-  assert.doesNotMatch(JSON.stringify(p), /raw body text|Every sample|swift test exited/, 'neither the receipt body nor the runner\'s output reaches the screen');
   assert.equal((await call(svc, 'GET', '/tai/evals/status')).body.failed, null, 'no failed run is kept');
   const stored = tel.benchByKind({ kind: 'evaluation-not-run' });
   assert.equal(stored.length, 1); assert.equal(stored[0].runId, r.body.runId); assert.equal(stored[0].reason, PCC_NOT_RUN_LINE); assert.equal(stored[0].calls.length, 2);
-  assert.equal(tel.benchByKind({ kind: 'evaluation-failure' }).length, 0); assert.equal(tel.benchByKind({ kind: 'evaluation' }).length, 0);
+  assert.equal(tel.benchByKind({ kind: 'evaluation-failure' }).length, 0, 'not stored as a failure'); assert.equal(tel.benchByKind({ kind: 'evaluation' }).length, 0, 'nor as a score');
+});
+
+test('a private-cloud step with NO result file is a failure ("The check stopped (code 1) before it wrote a result") even with failed check-up receipts in its window', async () => {
+  const selfRoot = rootOf(), tel = createTelemetryStore({ dir: tmp() });
+  const svc = createEvalsService({ engine: 'swift', selfRoot, telemetry: tel, spawnImpl: noResultStandIn(), now: () => T0, pccReceipts: checkupReceipts });
+  const r = await call(svc, 'POST', '/tai/evals/run', { skills: ['fast-lane-quality'], subjects: ['pcc'], size: 'quick' });
+  await svc.wait();
+  const p = (await call(svc, 'GET', `/tai/evals/progress?runId=${r.body.runId}`)).body;
+  assert.equal(p.state, 'failed', 'the old reading (receipts mean the private cloud did not answer) is retired');
+  assert.equal(p.notRun, undefined, 'not a not-run');
+  assert.deepEqual(p.failures.map(f => [f.skillId, f.subject, f.reason]), [['fast-lane-quality', 'pcc', 'The check stopped (code 1) before it wrote a result']]);
+  assert.doesNotMatch(JSON.stringify(p), /Too many requests|Every sample/, 'neither the receipt text nor the runner\'s output reaches the screen');
+  assert.equal(tel.benchByKind({ kind: 'evaluation-failure' }).length, 1); assert.equal(tel.benchByKind({ kind: 'evaluation-not-run' }).length, 0);
 });
 
 test('a step with no result and no failed receipts is a failure in one plain line; the tail goes to the log, never the result', async () => {

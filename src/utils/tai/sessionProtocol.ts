@@ -93,12 +93,15 @@ export type TaiResponderSource = 'gemini-live' | 'xai-realtime' | 'qwen-local' |
 /** v6.8.8.6 session 6C (K5): what came back from a private-cloud call that did not answer, numbers and codes only (the
  *  launcher's receipt: scripts/locai-pcc-service.mjs callFacts): why, the HTTP status, the finish reason, the bytes
  *  received and the time. So a limit can be told from a dropped stream. */
-export interface PccCallFacts { code: string; httpStatus: number | null; finishReason: string | null; bytes: number; ms: number | null }
+export interface PccCallFacts { code: string; httpStatus: number | null; finishReason: string | null; bytes: number; ms: number | null;
+  /** v6.8.8.7 s1 (P1): what Apple said, in its words (at most 200 characters), when it said anything. */
+  message?: string }
 /** 6C (K5): a call's facts as the page received them, bounded and typed (anything else is dropped). Pure. */
 export function pccCallFactsOf(v: unknown): PccCallFacts | undefined {
   if (!v || typeof v !== 'object') return undefined;
   const o = v as Record<string, unknown>, int = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.round(x) : null);
-  return { code: typeof o.code === 'string' ? o.code.slice(0, 40) : 'error', httpStatus: int(o.httpStatus), finishReason: typeof o.finishReason === 'string' ? o.finishReason.slice(0, 32) : null, bytes: int(o.bytes) ?? 0, ms: int(o.ms) };
+  const message = typeof o.message === 'string' ? o.message.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
+  return { code: typeof o.code === 'string' ? o.code.slice(0, 40) : 'error', httpStatus: int(o.httpStatus), finishReason: typeof o.finishReason === 'string' ? o.finishReason.slice(0, 32) : null, bytes: int(o.bytes) ?? 0, ms: int(o.ms), ...(message ? { message } : {}) };
 }
 export interface TaiLocalGenerationReceipt {
   /** v6.8.7.1 Gate 4 (D5): the context packer's record for this request (context/budget.ts). */

@@ -7,7 +7,7 @@ import { PassThrough } from 'node:stream';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { serveFlags, readBanner, backoffFor, learnThresholds, todayOf, createPccUsageLog, readChatStream, createPccService, RESTART_BACKOFF_MS, USAGE_KEEP_DAYS } from './locai-pcc-service.mjs';
+import { callFacts, MESSAGE_CHARS, TOOL_ARGUMENTS_CHARS, MAX_TOOLS, MAX_TOOLS_CHARS, serveFlags, readBanner, backoffFor, learnThresholds, todayOf, createPccUsageLog, readChatStream, createPccService, RESTART_BACKOFF_MS, USAGE_KEEP_DAYS } from './locai-pcc-service.mjs';
 
 const DAY = 86_400_000;
 const tmp = (p) => mkdtempSync(join(tmpdir(), p));
@@ -502,4 +502,146 @@ test('capability route: a verdict word is stored and /tai/pcc/status reports it 
   // It survives a new service on the same folder (kept on this Mac).
   const again = createPccService({ selfRoot: r.dir, dir: r.dir, platform: 'darwin', exists: () => true, spawnImpl: () => fakeChild(), fetchImpl: async () => new Response('ok'), setTimer: () => ({ unref() {} }), clearTimer() {} });
   assert.equal(again.status().image, 'refused');
+});
+
+/* ── v6.8.8.7 session 1, Gate P: what the private cloud really said ── */
+const toolDelta = (tool_calls, finish = null) => chunk({ tool_calls }, finish);
+const sink = () => { const lines = []; const res = Object.assign(new EventEmitter(), { writeHead() {}, flushHeaders() {}, write(s) { lines.push(...String(s).split('\n').filter(Boolean).map(l => JSON.parse(l))); }, end() { this.writableEnded = true; }, writableEnded: false, destroyed: false }); return { res, lines }; };
+
+test('P1 readChatStream: the first line that is not a chat chunk is kept as the problem (a data: line or a bare JSON line); chunks count only chat chunks', async () => {
+  const sse = await readChatStream(sseBody([chunk({ content: 'Hi' }), 'data: {"error":{"message":"The model is   busy\\nright now","type":"overloaded"}}\n\n', 'data: {"error":{"message":"a second error","type":"other"}}\n\n']));
+  assert.deepEqual(sse.problem, { code: 'overloaded', message: 'The model is busy right now' }, 'Apple\'s error object on a data: line: its type and its message with whitespace collapsed');
+  assert.equal(sse.chunks, 1, 'only the real chat chunk is counted');
+  assert.equal(sse.finishReason, null); assert.equal(sse.sawDone, false);
+  const bare = await readChatStream(sseBody(['{"error":{"message":"No capacity","code":"capacity"}}\n']));
+  assert.deepEqual(bare.problem, { code: 'capacity', message: 'No capacity' }, 'a bare JSON line (no data: prefix) is read too, the code over the type');
+  assert.equal(bare.chunks, 0);
+  const long = await readChatStream(sseBody([`data: ${JSON.stringify({ error: { message: 'w'.repeat(500), type: 't' } })}\n\n`]));
+  assert.equal(MESSAGE_CHARS, 200); assert.equal(long.problem.message.length, 200, 'the message is bounded to 200 characters');
+  const good = await readChatStream(sseBody([chunk({ content: 'ok' }, 'stop'), 'data: [DONE]\n\n']));
+  assert.equal(good.problem, null, 'a clean stream has no problem');
+});
+
+test('P1 readChatStream: head is the first 200 characters of what arrived when nothing parses', async () => {
+  const none = await readChatStream(sseBody(['Service temporarily unavailable, please try again\n', '<html>' + 'z'.repeat(400) + '</html>\n']));
+  assert.equal(none.problem, null, 'lines that are not JSON are not a problem object');
+  assert.equal(none.chunks, 0);
+  assert.equal(none.head.length, 200, 'bounded to 200');
+  assert.ok(none.head.startsWith('Service temporarily unavailable, please try again <html>'), 'the lines in order, joined by a space');
+  assert.equal((await readChatStream(sseBody([]))).head, '', 'nothing arrived: empty');
+});
+
+/** Starts a ready service whose chat reply is the given pieces; returns what its chat() made of them. */
+async function chatOver(pieces, opts = {}) {
+  const r = rig({ port: PORT, fetchImpl: okFetch(pieces) });
+  await r.svc.start();
+  const tools = [], out = await r.svc.chat({ messages: [{ role: 'user', content: 'hi' }], requestId: 'p1', onTool: (n, a) => tools.push([n, a]), ...opts });
+  await r.svc.stop();
+  return { ...out, tools };
+}
+
+test('P1 chat: a stream that ends with no finish reason and no [DONE] says what Apple said (stream-ended-early)', async () => {
+  const withProblem = await chatOver([chunk({ content: 'Part of an ans' }), 'data: {"error":{"message":"Apple stopped this one","type":"server_error"}}\n\n']);
+  assert.equal(withProblem.receipt.ok, false);
+  assert.deepEqual(withProblem.receipt.error, { code: 'stream-ended-early', body: 'Apple stopped this one', apple: 'server_error' }, 'Apple\'s message and its code, even though text had arrived');
+  const noText = await chatOver(['Gateway timeout upstream\n']);
+  assert.deepEqual(noText.receipt.error, { code: 'stream-ended-early', body: 'Gateway timeout upstream' }, 'no text and no problem: the head of what arrived, and no apple code');
+  const textOnly = await chatOver([chunk({ content: 'Some words' })]);
+  assert.deepEqual(textOnly.receipt.error, { code: 'stream-ended-early', body: '' }, 'text arrived and Apple said nothing: empty, never the head of the answer itself');
+  assert.ok(!JSON.stringify(textOnly.receipt).includes('Some words'), 'the reply text is not in the receipt');
+  const ok = await chatOver(SSE);
+  assert.equal(ok.receipt.ok, true); assert.equal(ok.receipt.error, null, 'an answered call has no error');
+});
+
+test('P1 callFacts: message is what the receipt\'s error body said, only for a failed receipt with a body', async () => {
+  const { receipt } = await chatOver(['data: {"error":{"message":"  Apple said this  "}}\n\n']);
+  assert.equal(callFacts(receipt).message, 'Apple said this', 'a failed receipt\'s body, trimmed');
+  assert.equal('message' in callFacts({ ok: false, error: { code: 'x', body: '' } }), false, 'an empty body says nothing');
+  assert.equal('message' in callFacts({ ok: true, error: { code: 'x', body: 'stale' } }), false, 'an answered receipt says nothing');
+});
+
+test('P2 readChatStream: a tool call\'s arguments are gathered by index across pieces and sent once, whole, when the stream finishes', async () => {
+  const calls = [];
+  const s = await readChatStream(sseBody([
+    toolDelta([{ index: 0, id: 'c1', function: { name: 'probe_time_of_day', arguments: '{"zo' } }, { index: 1, function: { name: 'second_tool', arguments: '{"a":' } }]),
+    toolDelta([{ index: 1, function: { arguments: '1}' } }, { index: 0, function: { arguments: 'ne":"x"}' } }]),
+    chunk({}, 'tool_calls'), 'data: [DONE]\n\n']), { onTool: (n, a) => calls.push([n, a]) });
+  assert.deepEqual(calls, [['probe_time_of_day', '{"zone":"x"}'], ['second_tool', '{"a":1}']], 'each call once, its pieces joined in order, interleaved indexes kept apart');
+  assert.equal(s.toolCalls, 2); assert.equal(s.finishReason, 'tool_calls');
+  // no index: a name starts a new call, no name and no index continues the last one
+  const loose = [];
+  await readChatStream(sseBody([toolDelta([{ function: { name: 'first', arguments: '{"k":' } }]), toolDelta([{ function: { arguments: '"v"}' } }]), toolDelta([{ function: { name: 'next', arguments: '{}' } }]), chunk({}, 'stop')]), { onTool: (n, a) => loose.push([n, a]) });
+  assert.deepEqual(loose, [['first', '{"k":"v"}'], ['next', '{}']], 'with no index, a name starts a call and a nameless piece continues the last');
+});
+
+test('P2 readChatStream: arguments are bounded to 4000 characters; a piece with arguments but no name makes no call', async () => {
+  assert.equal(TOOL_ARGUMENTS_CHARS, 4000);
+  const calls = [];
+  const s = await readChatStream(sseBody([toolDelta([{ index: 0, function: { name: 'big', arguments: 'a'.repeat(3000) } }]), toolDelta([{ index: 0, function: { arguments: 'b'.repeat(3000) } }]), chunk({}, 'tool_calls')]), { onTool: (n, a) => calls.push([n, a]) });
+  assert.equal(calls.length, 1); assert.equal(calls[0][1].length, 4000, 'cut at 4000 characters');
+  assert.equal(calls[0][1], 'a'.repeat(3000) + 'b'.repeat(1000), 'the first 4000 characters, in order');
+  const nameless = [];
+  const n = await readChatStream(sseBody([toolDelta([{ index: 0, function: { arguments: '{}' } }]), chunk({}, 'stop')]), { onTool: (x, a) => nameless.push([x, a]) });
+  assert.deepEqual(nameless, []); assert.equal(n.toolCalls, 0, 'toolCalls counts calls with a name only');
+});
+
+test('P2 readChatStream: a stream that broke off reports no tool call', async () => {
+  const calls = [];
+  const broke = await readChatStream(sseBody([toolDelta([{ index: 0, function: { name: 'half', arguments: '{"x":' } }])]), { onTool: (n, a) => calls.push([n, a]) });
+  assert.deepEqual(calls, [], 'no finish reason and no [DONE]: the half call is never reported');
+  assert.equal(broke.toolCalls, 1, 'it is still counted as seen');
+  const done = [];
+  await readChatStream(sseBody([toolDelta([{ index: 0, function: { name: 'whole', arguments: '{}' } }]), 'data: [DONE]\n\n']), { onTool: (n, a) => done.push([n, a]) });
+  assert.deepEqual(done, [['whole', '{}']], '[DONE] alone finishes it');
+});
+
+test('P2 chat: the receipt\'s toolCalls counts the named calls and onTool gets name and arguments', async () => {
+  const { receipt, tools } = await chatOver([toolDelta([{ index: 0, function: { name: 'look_up', arguments: '{"q":"cats"}' } }]), chunk({}, 'tool_calls'), 'data: [DONE]\n\n']);
+  assert.deepEqual(tools, [['look_up', '{"q":"cats"}']]); assert.equal(receipt.toolCalls, 1); assert.equal(receipt.ok, true);
+});
+
+test('P2 the chat route sends {type:"tool", name, arguments} once per whole call, never "tool-call"', async () => {
+  const r = rig({ port: PORT, fetchImpl: okFetch([toolDelta([{ index: 0, function: { name: 'look_up', arguments: '{"q":' } }]), toolDelta([{ index: 0, function: { arguments: '"dogs"}' } }]), chunk({}, 'tool_calls'), 'data: [DONE]\n\n']) });
+  await r.svc.start();
+  const { res, lines } = sink();
+  await call(r.svc, 'POST', '/tai/pcc/chat', { requestId: 'p2-route', messages: [{ role: 'user', content: 'hi' }] }, undefined, res);
+  assert.deepEqual(lines.filter(l => l.type === 'tool'), [{ type: 'tool', name: 'look_up', arguments: '{"q":"dogs"}' }], 'one line, whole arguments');
+  assert.equal(lines.some(l => l.type === 'tool-call'), false, 'the old line type is gone');
+  assert.equal(lines.at(-1).type, 'done');
+  await r.svc.stop();
+});
+
+test('P2 the chat route passes on at most 8 tools of at most 8192 characters; more are dropped and the call goes on without tools', async () => {
+  assert.equal(MAX_TOOLS, 8); assert.equal(MAX_TOOLS_CHARS, 8192);
+  const tool = (n, pad = 0) => ({ type: 'function', function: { name: `t${n}`, description: 'd'.repeat(pad), parameters: { type: 'object', properties: {} } } });
+  async function sent(tools, id) {
+    const bodies = [];
+    const r = rig({ port: PORT, fetchImpl: async (url, init) => { if (String(url).endsWith('/health')) return new Response('ok'); bodies.push(JSON.parse(init.body)); return new Response(sseBody(SSE), { status: 200 }); } });
+    await r.svc.start();
+    const { res, lines } = sink();
+    await call(r.svc, 'POST', '/tai/pcc/chat', { requestId: id, messages: [{ role: 'user', content: 'hi' }], tools }, undefined, res);
+    await r.svc.stop();
+    assert.equal(bodies.length, 1, 'the call itself still goes to Apple'); assert.equal(lines.at(-1).type, 'done', 'and answers');
+    return bodies[0];
+  }
+  const eight = Array.from({ length: 8 }, (_, i) => tool(i));
+  assert.equal((await sent(eight, 'p2-eight')).tools.length, 8, 'eight tools pass');
+  assert.equal('tools' in await sent([...eight, tool(8)], 'p2-nine'), false, 'a ninth drops them all');
+  // the character bound, at the exact edge
+  const base = JSON.stringify([tool(0)]).length, edge = [tool(0, 8192 - base)];
+  assert.equal(JSON.stringify(edge).length, 8192, 'the test\'s own tool is exactly 8192 characters');
+  assert.equal((await sent(edge, 'p2-edge')).tools.length, 1, '8192 characters pass');
+  const over = [tool(0, 8193 - base)];
+  assert.equal(JSON.stringify(over).length, 8193);
+  assert.equal('tools' in await sent(over, 'p2-over'), false, '8193 characters drop the tools');
+});
+
+test('P1 generate: the error line says what Apple said, first, with its code and HTTP status; as before when Apple said nothing', async () => {
+  const run = async (pieces, id) => { const r = rig({ port: PORT, fetchImpl: okFetch(pieces) }); await r.svc.start(); const { res, lines } = sink(); await call(r.svc, 'POST', '/tai/pcc/generate', { requestId: id, messages: [{ role: 'user', content: 'hi' }] }, undefined, res); await r.svc.stop(); return lines.find(l => l.type === 'error'); };
+  const said = await run(['data: {"error":{"message":"Daily limit reached","type":"quota"}}\n\n'], 'p1-said');
+  assert.equal(said.message, 'Apple\'s private cloud did not answer: "Daily limit reached" (stream-ended-early, HTTP 200).');
+  assert.equal(said.code, 'stream-ended-early'); assert.equal(said.call.message, 'Daily limit reached', 'the call facts carry it too');
+  const silent = await run([chunk({ content: 'Some words' })], 'p1-silent');
+  assert.equal(silent.message, 'Apple\'s private cloud did not answer (stream-ended-early, HTTP 200).', 'no words from Apple: the old line');
+  assert.equal('message' in silent.call, false);
 });

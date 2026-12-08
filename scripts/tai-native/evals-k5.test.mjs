@@ -14,15 +14,24 @@ import { createTelemetryStore, BENCH_KINDS } from '../tai-store/telemetry.mjs';
 const T = 1_700_000_000_000;   // a fixed made-up clock; nothing here reads today's date
 const rec = (over = {}) => ({ purpose: 'checkup', ok: false, at: T + 10, httpStatus: 429, finishReason: null, bytes: 87, totalMs: 412, error: { code: 'http-429', body: 'slow down' }, ...over });
 
-test('callFacts: code, status, finish reason, bytes and ms, as numbers and codes only', () => {
-  assert.deepEqual(callFacts(rec()), { code: 'http-429', httpStatus: 429, finishReason: null, bytes: 87, ms: 412 });
+test('callFacts: code, status, finish reason, bytes and ms as numbers and codes; a message only on a failed receipt with a body (v6.8.8.7 s1 P1)', () => {
+  assert.deepEqual(callFacts(rec({ error: { code: 'http-429' } })), { code: 'http-429', httpStatus: 429, finishReason: null, bytes: 87, ms: 412 }, 'no body: no message');
   assert.deepEqual(callFacts({ ok: true, httpStatus: 200, finishReason: 'stop', bytes: 2048, totalMs: 900 }), { code: 'ok', httpStatus: 200, finishReason: 'stop', bytes: 2048, ms: 900 });
   assert.deepEqual(callFacts({ ok: false }), { code: 'error', httpStatus: null, finishReason: null, bytes: 0, ms: null }, 'a receipt with nothing on it reads as an error with nothing known');
   assert.deepEqual(callFacts(undefined), { code: 'error', httpStatus: null, finishReason: null, bytes: 0, ms: null });
   assert.equal(callFacts({ error: { code: 'c'.repeat(100) }, finishReason: 'f'.repeat(100) }).code.length, 40);
   assert.equal(callFacts({ finishReason: 'f'.repeat(100) }).finishReason.length, 32);
-  assert.deepEqual(Object.keys(callFacts(rec())), ['code', 'httpStatus', 'finishReason', 'bytes', 'ms']);
-  assert.ok(!JSON.stringify(callFacts(rec())).includes('slow down'), 'the error body text is not carried');
+  assert.deepEqual(Object.keys(callFacts(rec({ error: { code: 'x' } }))), ['code', 'httpStatus', 'finishReason', 'bytes', 'ms']);
+  // the message: Apple's words on a failed receipt, trimmed and bounded
+  const said = callFacts(rec());
+  assert.equal(said.message, 'slow down', 'a failed receipt with a body carries it');
+  assert.deepEqual(Object.keys(said), ['code', 'httpStatus', 'finishReason', 'bytes', 'ms', 'message']);
+  assert.equal(callFacts(rec({ error: { code: 'x', body: '   padded words \n ' } })).message, 'padded words', 'trimmed');
+  assert.equal(callFacts(rec({ error: { code: 'x', body: 'm'.repeat(500) } })).message.length, 200, 'bounded to 200 characters');
+  assert.equal('message' in callFacts(rec({ error: { code: 'x', body: '' } })), false, 'an empty body: no message');
+  assert.equal('message' in callFacts(rec({ error: { code: 'x', body: '  \n ' } })), false, 'a blank body: no message');
+  assert.equal('message' in callFacts(rec({ error: { code: 'x' } })), false, 'no body: no message');
+  assert.equal('message' in callFacts({ ok: true, httpStatus: 200, finishReason: 'stop', bytes: 1, totalMs: 1, error: { body: 'left over' } }), false, 'an ok receipt never carries one');
 });
 
 test('readChatStream: onBytes is told each piece read, so a stream that breaks still says how much came back', async () => {

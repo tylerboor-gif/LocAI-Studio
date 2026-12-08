@@ -75,7 +75,7 @@ export interface EvalsStatus { engine: 'swift' | 'fixture'; ready: boolean; firs
 /** One step of a check-up that failed: which and why, in one line (6C, K5: the runner's own output stays in the launcher's log). */
 export interface EvalFailure { skillId: string; subject: string; reason: string; at: number }
 /** v6.8.8.6 session 6C (K5): a failed private-cloud call, in numbers and codes (scripts/locai-pcc-service.mjs callFacts). */
-export interface EvalCall { code: string; httpStatus: number | null; finishReason: string | null; bytes: number; ms: number | null }
+export interface EvalCall { code: string; httpStatus: number | null; finishReason: string | null; bytes: number; ms: number | null; /** v6.8.8.7 s1 (P1): what Apple said */ message?: string }
 /** 6C (K5): a step that could not run: its one line and its failed calls. Counted as not run, never as wrong. */
 export interface EvalNotRun { skillId: string; subject: string; reason: string; calls?: EvalCall[]; at: number }
 export interface EvalProgress { runId: string; state: 'running' | 'done' | 'cancelled' | 'failed' | 'yielded'; reason?: string | null; size: string; engine: string; preparing?: boolean; pccCalls?: number;
@@ -83,7 +83,8 @@ export interface EvalProgress { runId: string; state: 'running' | 'done' | 'canc
   results?: Array<{ skillId: string; subject: string; passed: number; samples: number; graded: Record<string, number> | null; engine: string; /** 6C (K5): samples whose call failed */ notRun?: number; calls?: EvalCall[] }>;
   failures?: EvalFailure[]; /** 6C (K5) */ notRun?: EvalNotRun[] }
 /** 6C (K5): one failed call as a line of numbers and codes. Pure. */
-export const callLine = (c: EvalCall) => `${c.code}${c.httpStatus != null ? ` · HTTP ${c.httpStatus}` : ''} · finish ${c.finishReason ?? 'none'} · ${c.bytes} bytes · ${c.ms != null ? `${c.ms} ms` : 'time not known'}`;
+/** v6.8.8.7 s1 (P1): Apple's own words come first, when it said anything. */
+export const callLine = (c: EvalCall) => `${c.message ? `Apple said "${c.message}" · ` : ''}${c.code}${c.httpStatus != null ? ` · HTTP ${c.httpStatus}` : ''} · finish ${c.finishReason ?? 'none'} · ${c.bytes} bytes · ${c.ms != null ? `${c.ms} ms` : 'time not known'}`;
 export const evalsStatus = () => get<EvalsStatus>('/tai/evals/status');
 export const evalsList = () => get<EvalsList>('/tai/evals/list');
 /** v6.8.8 Gate A (item 4): a check-up carries Apple's light profile's real instructions, so the identity cases of "Carries
