@@ -164,8 +164,8 @@ export function ReplicaPanel({ stage, onSelectAnother, keepSlot, onAsk }: { stag
         : rep.notes ? 'TIA’s notes on it.' : 'Enlarged for you. TIA looks when you ask about it, hand it to her, or press a button below.'} />
       {rep.notes && rep.notes.split(/\n{2,}/).map((p, i) => <p key={i} className="ui-note" data-replica-notes>{p}</p>)}
       <ButtonRow>
-        <Button size="sm" disabled={look.phase === 'looking'} onClick={() => onAsk ? onAsk(QUESTIONS.what) : void stage.ask(QUESTIONS.what)} data-replica-ask="what">Ask TAI what this is</Button>
-        <Button size="sm" disabled={look.phase === 'looking'} onClick={() => onAsk ? onAsk(QUESTIONS.label) : void stage.ask(QUESTIONS.label)} data-replica-ask="label">Ask TAI to read the label</Button>
+        <Button size="sm" disabled={look.phase === 'looking'} onClick={() => onAsk ? onAsk(QUESTIONS.what) : void stage.ask(QUESTIONS.what)} data-replica-ask="what">Ask TIA what this is</Button>
+        <Button size="sm" disabled={look.phase === 'looking'} onClick={() => onAsk ? onAsk(QUESTIONS.label) : void stage.ask(QUESTIONS.label)} data-replica-ask="label">Ask TIA to read the label</Button>
       </ButtonRow>
     </Surface>}
   </div>;

@@ -21,6 +21,21 @@ export async function readDroppedImageText(dataUri: string, opts: { signal?: Abo
   return (await nativeInvoke<RecognizedText>('senses', 'vision', 'recognizeText', { source: 'drop', path }, { consentRef: grant.consentRef, signal: opts.signal, deadlineMs: DEADLINE_MS })).result;
 }
 
+/** v6.8.8.6 session 5A (Gate F3): Apple Vision's table reading, beside the text reading. Each table as rows of cell texts.
+ *  The same per-use approval as reading text (an image Ty gave her); nothing is kept. A LocAI Senses build without the table
+ *  reader answers `tables-not-compiled` (VisionTables.swift). */
+export interface RecognizedTables { tables: Array<{ rows: string[][] }>; source: string; width: number; height: number; captureMs: number; recognizeMs: number; kept: false }
+export async function readDroppedImageTables(dataUri: string, opts: { signal?: AbortSignal } = {}): Promise<RecognizedTables> {
+  if (!/^data:image\/(png|jpeg|webp);base64,/.test(dataUri)) throw new Error('Only PNG, JPEG or WebP images can be read.');
+  const grant = await nativeConsentGrant('vision-text');
+  const { path } = await nativeExchangeImage(dataUri);
+  return (await nativeInvoke<RecognizedTables>('senses', 'vision', 'recognizeTable', { source: 'drop', path }, { consentRef: grant.consentRef, signal: opts.signal, deadlineMs: DEADLINE_MS })).result;
+}
+/** A table as plain text, a row a line, cells joined by " | " (bounded), for her to read out or quote as data. Pure. */
+export function tableText(t: { rows: string[][] }, maxRows = 50): string {
+  return t.rows.slice(0, maxRows).map(r => r.map(c => c.replace(/\s+/g, ' ').trim()).join(' | ')).join('\n');
+}
+
 /** Displays and windows the owner can choose for one capture. */
 export async function screenTargets(): Promise<{ targets: Array<{ kind: 'display' | 'window'; id: string; label: string; named?: string }>; permission: string }> {
   return (await nativeInvoke<{ targets: Array<{ kind: 'display' | 'window'; id: string; label: string; named?: string }>; permission: string }>('senses', 'imageSource', 'targets', {}, { deadlineMs: 15000 })).result;

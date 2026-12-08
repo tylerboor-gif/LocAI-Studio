@@ -22,7 +22,8 @@ export const MIN_MACOS = '26.0';
 
 const sensesSources = (nativeDir) => ['Shared/BrokerCore.swift', ...readdirSync(join(nativeDir, 'Senses')).filter(f => f.endsWith('.swift')).sort().map(f => `Senses/${f}`)];
 const browserSources = (nativeDir) => ['Shared/BrokerCore.swift', ...readdirSync(join(nativeDir, 'Browser')).filter(f => f.endsWith('.swift')).sort().map(f => `Browser/${f}`)];
-const browserResources = (nativeDir) => readdirSync(join(nativeDir, 'Browser', 'page')).filter(f => f.endsWith('.js')).sort().map(f => `Browser/page/${f}`);
+// v6.8.8.6 session 6 (H2): the one commit rule set rides with the page scripts; act.js runs after it (BrowserModule.swift).
+const browserResources = (nativeDir) => [...readdirSync(join(nativeDir, 'Browser', 'page')).filter(f => f.endsWith('.js')).sort().map(f => `Browser/page/${f}`), 'commit-rules.mjs'];
 export const APPS = Object.freeze({
   voice: { bundle: 'LocAI Voice.app', exe: 'LocAIVoice', id: 'local.locai.voice', plist: 'Voice/Info.plist', sources: (_nativeDir) => ['Shared/BrokerCore.swift', 'Voice/Ambient.swift', 'Voice/AudioInputs.swift', 'Voice/BargeIn.swift', 'Voice/GeneratedPlayback.swift', 'Voice/InputChoice.swift', 'Voice/Scribe.swift', 'Voice/SignalMeter.swift', 'Voice/SoundGate.swift', 'Voice/TurnTrial.swift', 'Voice/VoiceModule.swift', 'Voice/main.swift'] },
   senses: { bundle: 'LocAI Senses.app', exe: 'LocAISenses', id: 'local.locai.senses', plist: 'Senses/Info.plist', sources: sensesSources },
@@ -131,6 +132,19 @@ export async function turnProfileFlags(selfRoot, app, sdkFlags, target, run) {
   const firstError = String((r.stdout ?? '') + (r.stderr ?? '')).split('\n').find(l => /error:/.test(l)) ?? null;
   return r.code === 0 ? { flags: ['-D', 'LOCAI_TURN_PROFILES'], checked: true, compiled: true } : { flags: [], checked: true, compiled: false, firstError: firstError ? scrub(firstError).slice(0, 300) : null };
 }
+/** v6.8.8.6 session 5A (F3): Apple Vision's table reading (Senses/VisionTables.swift) uses spellings not yet proven on the
+ *  owner's SDK. The file depends on nothing else in LocAI Senses, so it is typechecked by itself first; only if it compiles
+ *  is `-D LOCAI_VISION_TABLES` passed. A wrong spelling can never stop LocAI Senses building: recognizeTable then answers
+ *  "tables-not-compiled". */
+export const VISION_TABLES_SOURCE = 'Senses/VisionTables.swift';
+export async function visionTablesFlags(selfRoot, app, target, run) {
+  if (app !== 'senses') return { flags: [], checked: false };
+  const file = join(nativeDirFor(selfRoot), VISION_TABLES_SOURCE);
+  if (!existsSync(file)) return { flags: [], checked: false };
+  const r = await run('xcrun', ['swiftc', '-typecheck', '-parse-as-library', '-swift-version', '5', '-target', target, '-D', 'LOCAI_VISION_TABLES', file], { timeout: 120000 });
+  const firstError = String((r.stdout ?? '') + (r.stderr ?? '')).split('\n').find(l => /error:/.test(l)) ?? null;
+  return r.code === 0 ? { flags: ['-D', 'LOCAI_VISION_TABLES'], checked: true, compiled: true } : { flags: [], checked: true, compiled: false, firstError: firstError ? scrub(firstError).slice(0, 300) : null };
+}
 /** v6.8.8.1 B9 (F11): the first word's own audio range (`.audioTimeRange` on a live result) is read with a spelling not yet
  *  proven on the owner's SDK. It is typechecked by itself first; only if it compiles is `-D LOCAI_SPEECH_TIME_RANGE` passed
  *  to LocAI Voice, so a wrong spelling can never stop it building (it then keeps the result's overall range, as before). */
@@ -190,10 +204,12 @@ async function buildOne(selfRoot, app, facts, run) {
   const pcc = await pccProfileFlags(selfRoot, app, flags, target, run);   // v6.8.8 P0: the probe-only profile, only if it typechecks
   const turnProfiles = await turnProfileFlags(selfRoot, app, flags, target, run);   // v6.8.8 P1b: the turn profiles, only if they typecheck
   const timeRange = await speechTimeRangeFlags(selfRoot, app, target, run);   // v6.8.8.1 B9: the first word's audio range, only if it typechecks
-  const compile = await run('swiftc', ['-O', '-swift-version', '5', '-target', target, ...flags, ...pcc.flags, ...turnProfiles.flags, ...timeRange.flags, '-module-name', spec.exe, '-o', join(macos, spec.exe), ...sources], { timeout: 600000 });
+  const tables = await visionTablesFlags(selfRoot, app, target, run);   // v6.8.8.6 5A F3: Vision's table reading, only if it typechecks
+  const compile = await run('swiftc', ['-O', '-swift-version', '5', '-target', target, ...flags, ...pcc.flags, ...turnProfiles.flags, ...timeRange.flags, ...tables.flags, '-module-name', spec.exe, '-o', join(macos, spec.exe), ...sources], { timeout: 600000 });
   const result = { built: false, sourceHash: sourceHash(selfRoot, app), bundleId: spec.id, target, sdkFlags: flags, ...(pcc.checked ? { pccProfile: { compiled: pcc.compiled, ...(pcc.firstError ? { firstError: pcc.firstError } : {}) } } : {}),
     ...(turnProfiles.checked ? { turnProfiles: { compiled: turnProfiles.compiled, ...(turnProfiles.firstError ? { firstError: turnProfiles.firstError } : {}) } } : {}),
-    ...(timeRange.checked ? { speechTimeRange: { compiled: timeRange.compiled, ...(timeRange.firstError ? { firstError: timeRange.firstError } : {}) } } : {}), platform: platformStampOf(facts), compilerExit: compile.code, compilerOutput: scrub(compile.stdout + compile.stderr + (compile.error ?? '')), ms: 0 };
+    ...(timeRange.checked ? { speechTimeRange: { compiled: timeRange.compiled, ...(timeRange.firstError ? { firstError: timeRange.firstError } : {}) } } : {}),
+    ...(tables.checked ? { visionTables: { compiled: tables.compiled, ...(tables.firstError ? { firstError: tables.firstError } : {}) } } : {}), platform: platformStampOf(facts), compilerExit: compile.code, compilerOutput: scrub(compile.stdout + compile.stderr + (compile.error ?? '')), ms: 0 };
   if (compile.code !== 0) { result.ms = Date.now() - started; result.error = 'Swift compile failed; compilerOutput has the details.'; return result; }
   writeFileSync(join(stage, 'Contents', 'Info.plist'), readFileSync(join(nativeDir, spec.plist)));
   writeFileSync(join(stage, 'Contents', 'PkgInfo'), 'APPL????');

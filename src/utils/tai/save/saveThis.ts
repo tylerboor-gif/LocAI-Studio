@@ -11,6 +11,7 @@ import type { TaiResponderContext } from '../responder';
 import type { TaiTurnRoute, TaiTurnV1 } from '../sessionProtocol';
 import { nativeInvoke, launcherPost } from '../nativeClient';
 import { dispatchCapability } from '../capabilities/dispatch';
+import { whileWorking } from '../hands/events';
 import { saveMarkdownToProject } from '../scribe/minutesDelivery';
 import { NOTES_SHORTCUT, runShortcut } from '../senses/shortcuts';
 
@@ -61,7 +62,9 @@ export function conversationMarkdown(history: readonly TaiTurnV1[], title: strin
 export function documentTitle(doc: string, fallback: string): string { const m = /^#\s+(.+)$/m.exec(doc); return clip(m?.[1] ?? fallback, 80) || fallback; }
 export const fileNameFor = (title: string) => `${title.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'TIA'}.md`;
 
-export const saveThis: SaveThis = async (text, context, deps) => {
+/** v6.8.8.6 Gate V (V1): she shows working while she writes and saves it. */
+export const saveThis: SaveThis = (text, context, deps) => whileWorking(`save:${context.currentTurnId ?? Date.now()}`, 'Saving this', () => saveThisNow(text, context, deps));
+const saveThisNow: SaveThis = async (text, context, deps) => {
   const say = (line: string, reason: string, ran = false) => {
     context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason, host: { kind: 'status', whole: true }, ...(ran ? {} : {}) } as TaiTurnRoute);
     context.onText?.(line); return line;

@@ -6,19 +6,29 @@
 //     and goes to the board if the moment never comes); never while taking minutes; Stop stops it (it is spoken through
 //     the Say path, which Stop ends, and a line queued before a Stop is dropped);
 //   · in a live conversation the line is said in it; otherwise through the Say path;
-//   · everything not spoken goes to the board and a notification that opens Today (never Mail text).
+//   · everything not spoken goes to the board and a notification (never Mail text).
+// v6.8.8.6 session 2 (Gate B2; notify-0 PASSED on Ty's Mac): the notification is native, from LocAI Senses (notify.show),
+// so it is a real macOS notification, also when LocAI's page is in the background. The speak-up setting and quiet hours
+// decide: Off or quiet hours shows none. notificationText's rule holds (never Mail text). The browser notification is the
+// fallback only when LocAI Senses cannot be reached. Clicking a native one brings LocAI Senses forward, which has no
+// window: it does not open Today in this build (the browser fallback still does).
+// Gate B1: the ten-minute marks are scheduled by dueClock.ts from each calendar and reminders read.
 // It runs only while LocAI is open and says so on Today.
 import { dispatchCapability } from '../capabilities/dispatch';
 import type { CalendarEvent } from '../senses/calendar';
 import type { MailList, RemindersRead } from '../senses/readers';
-import { taiJobs } from '../jobs/client';
+import { jobsList, taiJobs } from '../jobs/client';
 import { memoryList } from '../memory/client';
 import { scribing } from '../scribe/scribeSession';
 import { createHeartbeat, type BeatReason } from './heartbeat';
 import { runBeat, type BeatSummary } from './beat';
-import { decideSpeakUp, notificationText, speaksFor, type SpeakUpKind } from './speakUp';
+import { mailCountOf } from './board';
+import { decideSpeakUp, DUE_SOON_MIN, inQuiet, notificationText, speaksFor, type SpeakUpKind } from './speakUp';
+import { createDueClock, dueLine, dueNotice, notifyId, type NativeEvent } from './dueClock';
+import { recordNotify, recordWithdrawn } from './notifyActivity';
+import { nativeInvoke } from '../nativeClient';
 import { providerCompanyName } from '../../providerNames';   // v6.8.8.5 session 4 (Gate D): one name table for every provider
-import { setIdleWorkAllowed, standingCount, boardNote, idleCheck, macReading, setConversationLive, standingPrefsGet, standingStateGet, standingStatePatch, type StandingPrefs } from './client';
+import { setIdleWorkAllowed, standingCount, boardNote, idleCheck, macReading, notifyClicksPoll, pageHostApps, setConversationLive, standingPrefsGet, standingStateGet, standingStatePatch, type StandingPrefs } from './client';
 
 export interface StandingHost {
   /** Say one line through the Say path (sayAloud). Resolves to how it ended. */
@@ -31,12 +41,20 @@ export interface StandingHost {
   openToday(): void;
 }
 export const SPEAK_WAIT_MS = 1500, SPEAK_TRIES = 40;
+/** How often the page asks the launcher for notification clicks (Gate N). */
+export const CLICK_POLL_MS = 5000;
 /** The start-up beat comes this long after LocAI opens (TAI appearing reads nothing from the launcher). */
 export const STANDING_START_DELAY_MS = 30_000;
 
 let lastSummary: BeatSummary | null = null;
 const listeners = new Set<() => void>();
 export const lastBeat = () => lastSummary;
+/* v6.8.8.6 session 3 (Gate T): Today's "Check now" is one beat, as the timer would (heartbeat.ts beatNow). Null until the
+   standing layer has started (its start-up beat comes STANDING_START_DELAY_MS after LocAI opens). */
+let beatNowFn: (() => Promise<void>) | null = null;
+/** One beat now, as the timer would. False when the standing layer is not running yet (nothing was checked). */
+export async function checkNow(): Promise<boolean> { if (!beatNowFn) return false; await beatNowFn(); return true; }
+export const canCheckNow = () => beatNowFn != null;
 export const subscribeBeat = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 const announce = () => { for (const f of listeners) { try { f(); } catch { /* a reader never breaks the beat */ } } };
 
@@ -44,13 +62,43 @@ let prefsCache: { p: StandingPrefs; at: number } | null = null;
 const prefs = async () => { if (prefsCache && Date.now() - prefsCache.at < 30_000) return prefsCache.p; const p = await standingPrefsGet().catch(() => ({ seeApps: true, speakUp: 'important' as const, quietHours: null })); prefsCache = { p: p as StandingPrefs, at: Date.now() }; return prefsCache.p; };
 export function forgetStandingPrefs() { prefsCache = null; }
 
-function notify(text: string, host: StandingHost): void {
+/** Show one line as a native notification now, or at a time. True when macOS accepted it. */
+export async function nativeNotify(id: string, body: string, atIso?: string): Promise<boolean> {
+  const { result } = await nativeInvoke<{ shown?: boolean; scheduled?: boolean }>('senses', 'notify', 'show', { id: notifyId(id), body: body.slice(0, 200), ...(atIso ? { at: atIso } : {}) }, { deadlineMs: 8000 });
+  return result.shown === true || result.scheduled === true;
+}
+export async function nativeNotifyCancel(id: string): Promise<void> { await nativeInvoke('senses', 'notify', 'cancel', { id: notifyId(id) }, { deadlineMs: 8000 }); }
+/** v6.8.8.6 session 3 (Gate N): TIA's notifications still waiting in macOS (ids and times; never the text). Null when
+ *  Senses could not say (an older Senses without `pending`, or not running). */
+export async function nativeNotifyPending(): Promise<{ id: string; at?: string | null }[] | null> {
+  const { result } = await nativeInvoke<{ items?: { id: string; at?: string | null }[] }>('senses', 'notify', 'pending', {}, { deadlineMs: 8000 });
+  return Array.isArray(result.items) ? result.items : null;
+}
+/** The ten-minute mark's words for TIA Activity: why a backup notification was scheduled. */
+export const DUE_BACKUP_WHY = 'The ten-minute mark, as a backup in case LocAI was closed or asleep.';
+/** A due-clock backup, scheduled or withdrawn, as its TIA Activity row. */
+export function recordNativeEvent(e: NativeEvent, now = Date.now()): Promise<unknown> {
+  return e.kind === 'scheduled'
+    ? recordNotify({ id: e.mark.id, body: dueNotice(e.mark), why: DUE_BACKUP_WHY, at: now, showAt: e.showAt, path: 'native', ok: e.ok })
+    : e.showAt != null ? recordWithdrawn(e.id, e.showAt, e.why) : Promise.resolve();
+}
+/** Whether a notification may be shown at this time: the speak-up setting is not Off and the time is outside quiet hours. */
+export const notificationsAllowed = (p: Pick<StandingPrefs, 'speakUp' | 'quietHours'>, at: Date) => p.speakUp !== 'off' && !inQuiet(p.quietHours ?? null, at);
+
+async function notify(text: string, host: StandingHost, key: string, why: string): Promise<void> {
+  if (!notificationsAllowed(await prefs(), new Date())) { standingCount('notificationsHeld'); return; }
+  const id = notifyId(`speakup-${key}`);
+  if (await nativeNotify(id, text).catch(() => false)) { standingCount('notificationsShown'); void recordNotify({ id, body: text, why, at: Date.now(), path: 'native', ok: true }); return; }
+  if (browserNotify(text, host)) void recordNotify({ id, body: text, why, at: Date.now(), path: 'browser', ok: true });
+}
+function browserNotify(text: string, host: StandingHost): boolean {
   try {
     const N = (globalThis as { Notification?: typeof Notification }).Notification;
-    if (!N || N.permission !== 'granted') return;
+    if (!N || N.permission !== 'granted') return false;
     const n = new N('TIA', { body: text }); standingCount('notificationsShown');
     n.onclick = () => { standingCount('notificationsOpened'); try { window.focus(); } catch { /* not focusable */ } host.openToday(); n.close(); };
-  } catch { /* notifications are best effort */ }
+    return true;
+  } catch { return false; /* notifications are best effort */ }
 }
 
 /** Offer one line to speak up. Returns what happened: spoken, board, or dropped (Stop). */
@@ -66,12 +114,12 @@ export async function speakUp(host: StandingHost, text: string, kind: SpeakUpKin
     const d = decideSpeakUp({ setting: p.speakUp, kind, quiet: p.quietHours ?? null, at: new Date(), scribing: scribing(), replyActive: c.live && c.replyActive, ownerSpeaking: c.live && c.ownerSpeaking, atMac, dueInMin: o.dueInMin, fromMail: o.fromMail });
     if (d.act === 'wait' && tries < SPEAK_TRIES) { await wait(SPEAK_WAIT_MS); continue; }
     if (d.act === 'speak') {
-      const ok = c.live ? await host.sayInConversation(text).catch(() => false) : (await host.say(text, { id: `speakup-${o.key}`.slice(0, 80), name: 'TAI' }).catch(() => 'unavailable')) === 'spoken';
+      const ok = c.live ? await host.sayInConversation(text).catch(() => false) : (await host.say(text, { id: `speakup-${o.key}`.slice(0, 80), name: 'TIA' }).catch(() => 'unavailable')) === 'spoken';
       if (ok) { standingCount('spoke'); await boardNote({ kind: 'notice', text, why: `TIA said this: ${d.why}` }).catch(() => undefined); return 'spoken'; }
     }
     // A Mail line is boarded by the beat itself as a count ("3 new emails since 2:14 pm"); here only the notification, count-only.
     if (!o.fromMail) await boardNote({ kind: 'notice', text, why: d.act === 'speak' ? 'could not be spoken' : d.why }).catch(() => undefined);
-    standingCount('boarded'); notify(notificationText(text, !!o.fromMail, o.mailCount), host);
+    standingCount('boarded'); await notify(notificationText(text, !!o.fromMail, o.mailCount), host, o.key, d.act === 'speak' ? `${d.why}; it could not be said aloud` : d.why);
     return 'board';
   }
 }
@@ -85,43 +133,62 @@ const ran = async <T,>(id: string, args: Record<string, unknown>, why: string): 
 
 export function startStanding(host: StandingHost, o: { startDelayMs?: number } = {}): () => void {
   const announced = new Set<string>();
+  // B1: the ten-minute marks. Offered once (the key is shared with the beat); the native backup is withdrawn when the
+  // page handles the mark itself.
+  const clock = createDueClock({
+    now: () => Date.now(),
+    setTimer: (f, ms) => { const t = setTimeout(f, ms); (t as { unref?: () => void }).unref?.(); return t; },
+    clearTimer: h => clearTimeout(h as ReturnType<typeof setTimeout>),
+    offer: async m => { if (announced.has(m.key)) return; announced.add(m.key); standingCount('dueMarksOffered'); await speakUp(host, dueLine(m, Date.now()), 'due-soon', { dueInMin: Math.min(DUE_SOON_MIN, (m.dueAt - Date.now()) / 60_000), key: m.key }   /* a timer a millisecond early is still at the mark */); },
+    nativeAllowed: async at => notificationsAllowed(await prefs(), new Date(at)),
+    showNative: (id, body, atIso) => nativeNotify(id, body, atIso),
+    cancelNative: id => nativeNotifyCancel(id),
+    listNative: () => nativeNotifyPending(),
+    onNative: e => { void recordNativeEvent(e); },
+  });
   let idleSince: number | null = null;
   const beat = async (reason: BeatReason, since: number | null) => {
     const now = Date.now();
     standingCount(reason === 'start-up' ? 'beatsStartUp' : reason === 'wake' ? 'beatsWake' : 'beatsTimer');
     const comingBack = reason === 'wake' || reason === 'start-up';
+    let remindersOnce: Promise<RemindersRead | null> | null = null;
+    const remindersToday = () => (remindersOnce ??= ran<RemindersRead>('sense.reminders.read', { scope: 'today' }, 'The heartbeat: reminders due today'));
     lastSummary = await runBeat(reason, since, now, {
       state: () => standingStateGet(),
       mac: () => macReading().catch(() => null),
       calendar: async () => (await ran<{ events: CalendarEvent[] }>('sense.calendar.read', { start: isoDay(now), end: isoDay(now) }, 'The heartbeat: what is next today'))?.events ?? null,
-      remindersDueToday: async () => (await ran<RemindersRead>('sense.reminders.read', { scope: 'today' }, 'The heartbeat: reminders due today'))?.counts.today ?? null,
-      mailSince: async (sinceIso) => {
-        const m = await ran<MailList>('sense.mail.read', { mode: 'recent', since: sinceIso }, 'The heartbeat: how many new emails (a count only)');
-        if (!m) return null;
-        const after = m.messages.filter(x => x.date && Date.parse(x.date) > Date.parse(sinceIso));
-        const newest = after.map(x => x.date!).sort().at(-1) ?? null;
-        return { count: after.length, newest };   // headers are dropped here: only the count and a date leave this function
+      remindersDueToday: async () => (await remindersToday())?.counts.today ?? null,
+      remindersToday: async () => { const r = await remindersToday(); return r ? { count: r.counts.today, items: r.items } : null; },
+      mailSince: async (sinceIso, markers) => {
+        const sinceByAccount = Object.entries(markers).map(([id, at]) => `${id}@${at}`).join(',');
+        const m = await ran<MailList>('sense.mail.read', { mode: 'recent', since: sinceIso, ...(sinceByAccount ? { sinceByAccount } : {}) }, 'The heartbeat: how many new emails (a count only)');
+        return m ? mailCountOf(m, sinceIso, markers) : null;   // headers are dropped here: only counts and dates leave this function
       },
       jobs: () => taiJobs.jobs(),
-      noticed: async () => (await memoryList({ limit: 200 })).filter(m => m.category === 'commitment' && !m.deletedAt).map(m => ({ id: m.id, text: m.text, createdAt: Date.parse(String(m.createdAt)) || now })),
+      jobHistory: () => jobsList({ limit: 200 }),
+      noticed: async () => (await memoryList({ limit: 200 })).filter(m => m.category === 'commitment' && !m.deletedAt).map(m => ({ id: m.id, text: m.text, createdAt: Date.parse(String(m.createdAt)) || now, owed: m.owed ?? null })),   // 2B: owed decides
     }, {
       patch: p => standingStatePatch(p),
       note: n => boardNote(n),
       speakUp: (text, kind, o) => speakUp(host, text, kind, o ?? { key: String(now) }),
+      schedule: (source, marks) => clock.sync(source, marks),
     }, { announced, comingBack });
     announce();
     // v6.8.8 Gate A: a timer beat may look for clean-up proposals (analyst/downtime.ts decides: at most every 6 hours,
     // no conversation live, idle work allowed, the Mac idle, GitHub connected). Read only; it starts nothing.
     if (reason === 'timer') void import('../analyst/live').then(m => m.cleanupOnBeat(reason)).then(() => announce(), () => undefined);
     // v6.8.8.2 Gate D: after the sleep pass changed memories, the handover note is rewritten from the cleaned set.
-    if (reason === 'timer') void import('../sleep/client').then(m => m.noteAfterSleep()).catch(() => undefined);
+    if (reason === 'timer') void import('../sleep/client').then(m => { void m.shareHubLessons().catch(() => undefined); return m.noteAfterSleep(); }).catch(() => undefined);   // Gate E: the Hub's job lessons reach the night
   };
   const hb = createHeartbeat({ load: async () => (await standingStateGet()).heartbeat, save: s => standingStatePatch({ heartbeat: s }), beat });
+  let started = false;
+  // Gate T: "Check now" before the start-up beat starts the heartbeat (its start is that first beat); after, one timer beat.
+  beatNowFn = async () => { if (!started) { started = true; clearTimeout(startTimer); await hb.start(); } else await hb.beatNow('timer'); };
   // TAI appearing reads nothing from the launcher (round 2): the standing layer's first read, the start-up beat, comes
   // STANDING_START_DELAY_MS after LocAI opens, once the page has settled. The idle-work switch is read then too.
   const startTimer = setTimeout(() => {
     void standingPrefsGet().then(p => setIdleWorkAllowed(p.idleWork !== false), () => undefined);
-    void hb.start();
+    if (!started) { started = true; void hb.start(); }
   }, o.startDelayMs ?? STANDING_START_DELAY_MS);
   (startTimer as { unref?: () => void }).unref?.();
   // C3 (the close): a page coming back into view or getting focus (after the Mac wakes) looks at the clock at once.
@@ -167,9 +234,22 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
     look();
     offModels = md.subscribeDiscoveries(look);
   }).catch(() => undefined);
+  /* v6.8.8.6 session 3 (Gate N): a click on one of her notifications opens Today. Senses tells the launcher (a broker
+     event); the launcher brings this page's browser forward and keeps the click; the page collects it here, every
+     CLICK_POLL_MS and at once when it comes into view or gets focus, and opens Today. The poll also tells the launcher
+     this page is open (with no page open, the launcher opens LocAI at Today itself: ?open=tia-today). */
+  let polling = false;
+  const pollClicks = () => {
+    if (polling) return; polling = true;
+    void notifyClicksPoll(pageHostApps()).then(r => { if (r?.clicks?.length) host.openToday(); }).catch(() => undefined).finally(() => { polling = false; });
+  };
+  const clicks = setInterval(pollClicks, CLICK_POLL_MS);
+  (clicks as { unref?: () => void }).unref?.();
+  doc?.addEventListener('visibilitychange', pollClicks); win?.addEventListener('focus', pollClicks);
+  pollClicks();
   const live = setInterval(() => { const c = host.conversation(); setConversationLive(c.live); idleSince = c.live ? null : idleSince ?? Date.now(); }, 5000);
   (live as { unref?: () => void }).unref?.();
-  return () => { clearTimeout(startTimer); hb.stop(); offJobs(); offModels(); clearInterval(live); doc?.removeEventListener('visibilitychange', nudge); win?.removeEventListener('focus', nudge); win?.removeEventListener('pageshow', nudge); };
+  return () => { beatNowFn = null; clearTimeout(startTimer); hb.stop(); clock.stop(); offJobs(); offModels(); clearInterval(live); clearInterval(clicks); doc?.removeEventListener('visibilitychange', nudge); win?.removeEventListener('focus', nudge); win?.removeEventListener('pageshow', nudge); doc?.removeEventListener('visibilitychange', pollClicks); win?.removeEventListener('focus', pollClicks); };
 }
 
 /** v6.8.8.5 session 3 (Gate C2): what she says when a provider lists a new chat model. */
@@ -221,7 +301,8 @@ export async function acceptSuggestion(s: import('./board').Suggestion): Promise
   standingCount('suggestionsAccepted');
   if (s.action.kind === 'quit-app') { suggestionHost?.submitTyped(`Quit ${s.action.app}`); return !!suggestionHost; }   // TAI still asks for a yes
   if (s.action.kind === 'rerun-job') return rerunJob(s.action.jobId);
-  const st = await standingStateGet(); await standingStatePatch({ loops: closeLoop(st.loops, s.action.loopId, Date.now()) }); return true;
+  const loopId = s.action.loopId;
+  const st = await standingStateGet(); await standingStatePatch({ loops: closeLoop(st.loops, loopId, Date.now()).filter(l => l.id === loopId) }); standingCount('loopsClosed'); return true;
 }
 export async function dismissSuggestionKind(kind: string): Promise<void> {
   const { dismissSuggestion } = await import('./board');

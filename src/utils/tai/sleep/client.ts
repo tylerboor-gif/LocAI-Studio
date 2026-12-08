@@ -2,6 +2,8 @@
 // Health's "Sleep" line and its buttons, the changes it made (with Why and Undo, for Gate E's pill and drawer), and the
 // handover note's rewrite once the pass says the cleaned set is ready. The pass itself runs in the launcher.
 
+import type { NightReport } from '../../../../scripts/tai-store/nightReport.mjs';
+
 type Fetch = typeof fetch;
 let fetchImpl: Fetch = (...a) => fetch(...a);
 export function setSleepTransportForTests(f: Fetch | null): void { fetchImpl = f ?? ((...a) => fetch(...a)); }
@@ -27,8 +29,13 @@ export interface SleepChange {
   intent?: string; pin?: string; lesson?: { id: string; text: string; fields: Record<string, unknown> }; undoneWhy?: string; proven?: boolean;
   /** v6.8.8.3 Gate E6: a working habit: its category, the sentence and the seat it applies to. */
   habit?: { id: string; category: string; direction?: string; intent?: string | null; seat: 'deep' | 'apple'; text: string };
-  replay?: { keep: boolean; sources: { n: number; before: number; after: number }; set: { n: number; before?: number; after?: number; lost: string[]; gained: string[] }; guardrail: string };
+  replay?: { keep: boolean; sources: { n: number; before: number; after: number }; set: { n: number; before?: number; after?: number; lost: string[]; gained: string[] }; guardrail: string; /** Gate E */ heavy?: HeavyReplay };
+  /** v6.8.8.6 session 4 (Gate E): a change the heavier overnight step composed (every lesson it added; Undo removes all). */
+  heavy?: boolean; lessons?: Array<{ id: string; text: string; fields: Record<string, unknown> }>;
 }
+/** Gate E: what the heavier step compared. `now`: cases right as she is; A, B and composed: against "now". */
+export interface HeavyArm { fixed: number; broke: number; unrun: number; right: number }
+export interface HeavyReplay { cases: number; now: number; A: HeavyArm; B: HeavyArm; composed: HeavyArm; set: { lost: number; unrun: number; n: number | null }; supported: number; parts: Array<{ arm: 'A' | 'B'; text: string }>; proposed: string }
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
   const r = await fetchImpl(`/launcher/tai/sleep/${path}`, body === undefined ? { headers: HEADERS } : { method: 'POST', headers: HEADERS, body: JSON.stringify(body) });
@@ -47,9 +54,11 @@ export interface SleepPass {
   /** Each candidate the pass judged: its kind, and the bar it missed when it was not kept. */
   verdicts: Array<{ kind: string; kept: boolean; why: string | null }>;
   changes: Array<Pick<SleepChange, 'id' | 'at' | 'kind' | 'step' | 'reason' | 'text'> & { brains: SleepChange['brains'] | null; intent: string | null; pin: string | null; lesson: SleepChange['lesson'] | null;
-    habit: SleepChange['habit'] | null; replay: SleepChange['replay'] | null; evidence: Record<string, unknown> | null;
+    habit: SleepChange['habit'] | null; heavy?: boolean; lessons?: SleepChange['lessons']; replay: SleepChange['replay'] | null; evidence: Record<string, unknown> | null;
     watch: { seen: number; of: number; verdict: string } | null; proven: boolean; undoneAt: number | null; undoneBy: string | null; undoneWhy: string | null }>;
   practice: Array<{ scenario: string | null; passed: boolean; steps: number | null; retries: number | null; why: string | null }>;
+  /** v6.8.8.6 session 4 (Gate E/M): null for a light pass; for an overnight-style pass, what its heavier step did. */
+  heavy?: { asked: boolean; window: boolean; stop: string | null; label?: string | null; candidates?: number; arms?: number; cases?: number; decisions?: number; supported?: number; kept?: number; libraryLookedUp?: number; libraryWritten?: number; hubLessonsRead?: number; proposed?: string } | null;
 }
 export const sleepHistory = (days = 7) => call<{ days: number; watchTurns: number; passes: SleepPass[] }>(`history?days=${days}`).then(r => ({ days: r?.days ?? days, watchTurns: r?.watchTurns ?? 25, passes: Array.isArray(r?.passes) ? r.passes : [] }));
 /** v6.8.8.3 corrective G2: Ty's current working habits, for Memory › Working habits. */
@@ -61,7 +70,30 @@ export const sleepHabitDelete = (changeId: string) => call<{ ok: boolean; code?:
 export const sleepUndo = (changeId: string) => call<{ ok: boolean; already?: boolean; code?: string }>('undo', { changeId });
 export const sleepSeen = (ids?: string[]) => call<{ ok: boolean; unseen: number }>('seen', ids ? { ids } : {});
 export const sleepPause = (paused: boolean) => call<SleepStatus>('pause', { paused });
-export const sleepRunNow = () => call<{ ran: boolean; why?: string; finished?: boolean; yielded?: string; changes?: number }>('run-now', {});
+/** v6.8.8.6 session 4 (Gate M): the last 24 hours of sleep, as counts and codes (the night-1 probe's own read). */
+export async function sleepNight(): Promise<NightReport | null> {
+  const r = await fetchImpl('/launcher/tai/diagnostics/g0?part=night', { headers: HEADERS });
+  if (!r.ok) return null;
+  const b = await r.json().catch(() => null) as { report?: NightReport } | null;
+  return b?.report && typeof b.report === 'object' ? b.report : null;
+}
+export const sleepRunNow = (o: { heavy?: boolean } = {}) => call<{ ran: boolean; why?: string; finished?: boolean; yielded?: string; passId?: string; changes?: number | string[]; tookMs?: number; pccCalls?: number }>('run-now', o.heavy ? { heavy: true } : {});
+/** How many changes a run made (the launcher answers with their ids; an older one with a count). Pure. */
+export const changesMade = (c: number | string[] | undefined): number => (Array.isArray(c) ? c.length : typeof c === 'number' ? c : 0);
+/* v6.8.8.6 session 4 (Gate E): the Hub's job lessons (src/utils/hubLessons.ts JobLesson, kept in this page's IndexedDB by
+   telemetry.ts recordJobLesson) reach the launcher here: the heartbeat (standing/live.ts) posts them, at most 20, clipped,
+   without their spend, when they changed. The night reads them as practice material for Hub-related turns. */
+let sharedHub = '';
+export async function shareHubLessons(read: () => Promise<Array<{ jobId: string; jobName: string; at: number; ended: string; applies: string; lessons: string[]; evidence: string[] }>> = async () => (await import('../../telemetry')).getJobLessons()): Promise<'shared' | 'same' | 'failed'> {
+  let list; try { list = (await read()).slice(-20); } catch { return 'failed'; }
+  const key = list.map(l => `${l.jobId}@${l.at}`).join('|');
+  if (!list.length || key === sharedHub) return 'same';   // nothing to share: no request at all
+  const clip = (x: unknown, n: number) => String(x ?? '').slice(0, n);
+  try {
+    await call('hub-lessons', { lessons: list.map(l => ({ jobId: clip(l.jobId, 80), jobName: clip(l.jobName, 80), at: l.at, ended: l.ended, applies: clip(l.applies, 200), lessons: (l.lessons ?? []).slice(0, 3).map(x => clip(x, 200)), evidence: (l.evidence ?? []).slice(0, 3).map(x => clip(x, 200)) })) });
+    sharedHub = key; return 'shared';
+  } catch { return 'failed'; }
+}
 export const sleepNoteDone = () => call<{ ok: boolean }>('note-done', {});
 
 const WHY_WORDS: Record<string, string> = {

@@ -12,7 +12,7 @@ import { Button, ButtonRow, Card, CardGrid, ChipFilter, Field, Segmented, Stat, 
 import { sleepHabits, sleepHabitDelete, sleepUndo, type WorkingHabit } from '../utils/tai/sleep/client';
 import { TaiHandoverNote } from './TaiHandoverNote';   // v6.8.7.4 D3
 
-const ACTION: Record<LearnedEntry['action'], string> = { learned: 'Learned', noticed: 'Noticed', reinforced: 'Came up again', promoted: 'Now known', corrected: 'Corrected', superseded: 'Replaced', expired: 'Faded', deleted: 'Deleted', skipped: 'Skipped', consolidated: 'Tidied while asleep', demoted: 'Now fades', restored: 'Put back' };
+const ACTION: Record<LearnedEntry['action'], string> = { learned: 'Learned', noticed: 'Noticed', reinforced: 'Came up again', promoted: 'Now known', corrected: 'Corrected', superseded: 'Replaced', expired: 'Faded', deleted: 'Deleted', skipped: 'Skipped', consolidated: 'Tidied while asleep', demoted: 'Now fades', restored: 'Put back', unclear: 'Not sure which' };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 /** v6.8.8 Gate M (item 2): what the forget button removes, counted before Ty presses it. */
 export function forgetLine(c: PickedUpCounts): string {

@@ -80,6 +80,11 @@ export function createNativeSupervisor({
   launchImpl = null, fixtureArgs = [], heartbeatMs = HEARTBEAT_MS, heartbeatTimeoutMs = HEARTBEAT_TIMEOUT_MS,
   helloTimeoutMs = HELLO_TIMEOUT_MS, backoff = BACKOFF, platform = process.platform, crashReportDir = CRASH_REPORT_DIR,
   browserLoopback = false,
+  /* v6.8.8.6 session 6B (E5): LocAI Browser honours a step the host calls `commit` only when its own launcher started it for
+     the booking service (`--commit-presses 1`). The launch argument is set by the process that starts the app; nothing a
+     caller sends over the socket can set it. The launcher's main supervisor (the app's ordinary route: search this site,
+     open a page, interact) never passes it. */
+  browserCommit = false,
 } = {}) {
   let dir = null, server = null, listening = null, seq = 0, launchSeq = 0;
   const apps = new Map();          // name → state
@@ -241,7 +246,7 @@ export function createNativeSupervisor({
 
   function defaultLaunch(app, { socket, tokenFile }) {
     // v6.8.7.1: LocAI Browser may load loopback http only when started for the fixture pages (browser-sim, tests).
-    const args = ['--socket', socket, '--token-file', tokenFile, '--app', app, ...(app === 'browser' && browserLoopback ? ['--allow-loopback', '1'] : [])];
+    const args = ['--socket', socket, '--token-file', tokenFile, '--app', app, ...(app === 'browser' && browserLoopback ? ['--allow-loopback', '1'] : []), ...(app === 'browser' && browserCommit ? ['--commit-presses', '1'] : [])];
     if (mode === 'fixture') {
       const child = spawn(process.execPath, [join(nativeDirFor(selfRoot), 'fixture-broker.mjs'), ...args, ...fixtureArgs], { stdio: ['ignore', 'ignore', 'pipe'], env: { PATH: process.env.PATH, HOME: process.env.HOME } });
       child.stderr.on('data', (d) => log(`[tai-native:fixture] ${String(d).trim().slice(0, 300)}`));

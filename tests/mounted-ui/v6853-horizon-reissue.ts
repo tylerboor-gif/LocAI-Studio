@@ -53,7 +53,7 @@ await provesAsync({ claim: undefined as never, id: 'v6853.ee.hot_ring_and_dot_in
   const dock = readFileSync('src/components/tai/horizon/dockRing.ts', 'utf8');
   assert.match(dock, /hot = ambientHot\(st\.state, st\.micOn\)/); assert.match(dock, /ctx\.arc\(c, c - rh,/, 'Mini: the same dot on its ring');
   const comp = readFileSync('src/components/tai/TaiCompanion.tsx', 'utf8');
-  assert.match(comp, /setRuntime\(ambientMic==='hot'\?\{\.\.\.runtime,micOn:false,state:'rest'\}:runtime\)/, 'the core stays calm: live listening\'s red core is not reproduced');
+  assert.match(comp, /setRuntime\(ambientMic==='hot'\?\{\.\.\.runtime,micOn:false,state:work\?'processing':'rest'\}:runtime\)/, 'the core stays calm: live listening\'s red core is not reproduced');
   assert.match(comp, /● Ambient microphone on · listening for/); assert.match(comp, /◌ Ambient armed · microphone off/);
   const base=newTaiSession({sessionId:'ambient-disclosure',mode:'apple-local',at:1});
   function Composer({capture,armed=false}:{capture:boolean;armed?:boolean}){const m=useLabComposer({active:true,onNavigate:async()=> 'committed',onSay:async()=>{}});return React.createElement(LabComposer,{m,quick:true,conversationHint:'Fixture',liveStatus:taiSessionPresentation({...base,state:'listening',captureActive:capture},armed?'armed':'hot')});}

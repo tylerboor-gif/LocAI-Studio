@@ -453,7 +453,23 @@ function retiredLabNavigation<T extends { page?: string; space?: string }>(saved
   if (saved.page === 'hub-decision-lab' && loadLabView().lens !== 'governor') return { ...saved, page: 'tia-checkup', space: 'hub' };
   return saved;
 }
+/** v6.8.8.6 session 3 (Gate N): LocAI opened by a click on one of TIA's notifications while no page was open (the launcher
+ *  opens `?open=tia-today`, scripts/tai-standing/notifyClicks.mjs) starts on Today. Read once, then taken off the address,
+ *  so a reload returns to wherever Ty went next. */
+let openedAt: { page?: Page; space?: SpaceId | 'kimi' } | null | undefined;
+function openRequest(): { page?: Page; space?: SpaceId | 'kimi' } | null {
+  if (openedAt !== undefined) return openedAt;
+  openedAt = null;
+  try {
+    const u = new URL(window.location.href);
+    if (u.searchParams.get('open') !== 'tia-today') return null;
+    u.searchParams.delete('open'); window.history.replaceState(window.history.state, '', u.pathname + u.search + u.hash);
+    openedAt = { page: 'tia-today' as Page, space: 'hub' };
+  } catch { /* no address to read */ }
+  return openedAt;
+}
 function lastNavigation(): { page?: Page; space?: SpaceId | 'kimi'; welcome?: boolean } {
+  const asked = openRequest(); if (asked) return { ...asked, welcome: false };
   try { const saved = JSON.parse(sessionStorage.getItem('locai-navigation-v1') || '{}'); return saved && typeof saved === 'object' ? retiredLabNavigation(canonicalNavigation(saved)) : {}; } catch { return {}; }
 }
 export default function App() {

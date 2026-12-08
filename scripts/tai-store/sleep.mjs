@@ -23,11 +23,14 @@ import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { wordSimilarity, NEAR_DUPLICATE, subjectKey } from './memory.mjs';
 import { grounding, GROUNDING, inventedSpecifics } from './noticer.mjs';
+import { replyUsed } from './memoryUse.mjs';
 import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
-import { FIT, recallFit, mineFriction, replayLesson, replayPin, lessonsSlice, watchdog, previousInSession, frictionOf, SIGNALS, SIGNALS_NEW_ONLY, REMEDY, MINE_WINDOW_DAYS, LESSON_TEXT_CHARS, LESSONS_PER_NIGHT, candidateKey, lessonIntent, WATCH_TURNS, replayVariations } from './sleepLearn.mjs';
+import { FIT, recallFit, mineFriction, replayLesson, replayPin, lessonsSlice, watchdog, previousInSession, frictionOf, SIGNALS, SIGNALS_NEW_ONLY, REMEDY, MINE_WINDOW_DAYS, LESSON_TEXT_CHARS, LESSONS_PER_NIGHT, candidateKey, lessonIntent, WATCH_TURNS, replayVariations, UNAVAILABLE, caseOk } from './sleepLearn.mjs';
+import { heavyFriction, libraryStore, hubLessonsStore, hubRelated, libraryEntry, HEAVY_HUB_LESSONS } from './sleepHeavy.mjs';
 import { PCC_CALLS_PER_NIGHT, PCC_NIGHT_MS, privateCloudFor, brainsWords, mergeMessages, checkMerged, noteMessages, checkNoteLines, lessonMessages, checkLessonDraft, pairMessages, pairVerdict, afmUnsure, exchangePrompt, jsonIn, NOTE_MEMORIES_MAX, variationMessages, checkVariations, VARIATIONS, VARIATIONS_MUST_FIX, VARIATION_INSTRUCTIONS, VARIATION_SCHEMA } from './sleepDream.mjs';
 import { playbookStore, practiceStep, playbookWatch, PRACTICE_TASK, WATCH_RUNS as PLAYBOOK_WATCH_RUNS } from './sleepPractice.mjs';
-import { steeringPairs, steerPrompt, steerKey, habitCandidates, habitMessages, checkHabitDraft, habitsSlice, dreamTest, habitWatch, STEER_INSTRUCTIONS, STEER_SCHEMA, HABIT_DRAFT_INSTRUCTIONS, HABIT_DRAFT_SCHEMA, ABOUT_INSTRUCTIONS, ABOUT_SCHEMA, DREAM_ANSWER_SCHEMA, JUDGE_INSTRUCTIONS, JUDGE_SCHEMA, HABIT_FENCE, HABIT_WINDOW_DAYS, HABITS_PER_PASS, HABIT_LABELS_PER_PASS, HABIT_WATCH_TURNS } from './sleepHabits.mjs';
+import { practiceShape } from '../tai-native/practice-shape.mjs';
+import { steeringPairs, steerPrompt, steerKey, habitCandidates, habitMessages, checkHabitDraft, habitsSlice, dreamTest, habitWatch, STEER_INSTRUCTIONS, STEER_SCHEMA, HABIT_DRAFT_INSTRUCTIONS, HABIT_DRAFT_SCHEMA, ABOUT_INSTRUCTIONS, ABOUT_SCHEMA, DREAM_ANSWER_SCHEMA, JUDGE_INSTRUCTIONS, JUDGE_SCHEMA, HABIT_FENCE, HABIT_WINDOW_DAYS, HABITS_PER_PASS, HABIT_LABELS_PER_PASS, HABIT_WATCH_TURNS, HABIT_MIN_CONVERSATIONS } from './sleepHabits.mjs';
 export { PCC_CALLS_PER_NIGHT };
 
 export const SLEEP_WINDOW = Object.freeze({ startHour: 1, endHour: 6 });   // [default] 01:00–06:00, local time
@@ -135,7 +138,10 @@ export function planConsolidation({ memories, turns = [], scriptedWindows = [], 
   for (const t of turns ?? []) {
     const o = t?.outcome;
     if (!o || !(o.ownerCorrection || o.reaskedWithin30s)) continue;
-    for (const s of t?.route?.contextManifest?.supplied ?? []) if (byId.has(s?.id)) { if (!blamed.has(s.id)) blamed.set(s.id, []); blamed.get(s.id).push(String(t.turnId ?? '').slice(0, 80)); }
+    /* v6.8.8.6 session 4 (D1): only a memory the reply used (memoryUse.mjs replyUsed, the page's own measure) is blamed.
+       Before, every memory the turn was given was demoted, used or not. A record without its reply blames none. */
+    const said = String(t?.text?.response ?? '');
+    for (const s of t?.route?.contextManifest?.supplied ?? []) if (byId.has(s?.id) && said && replyUsed(said, byId.get(s.id).text)) { if (!blamed.has(s.id)) blamed.set(s.id, []); blamed.get(s.id).push(String(t.turnId ?? '').slice(0, 80)); }
   }
   for (const [id, turnIds] of blamed) if (byId.get(id).tier === 'known') add({ kind: 'demote-corrected', memoryId: id, turnIds: turnIds.slice(0, 5) }, [id]);
   // 7. AFM screens pairs the measure cannot settle (similar, same category): the same fact, or one contradicting the other.
@@ -219,6 +225,8 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
   let running = null, ctl = null, lastYield = null, ticker = null;
   /** S2b: the replay's "before" results per schema shape, for the pass in hand (keyed inside by the live lessons slice). */
   const baselines = new Map();
+  // v6.8.8.6 session 4 (Gate E): the lesson library and the Hub's job lessons the page shares (sleepHeavy.mjs).
+  const library = libraryStore(dir), hubLessons = hubLessonsStore(dir);
 
   const conversationAt = () => { const st = readState(); const latest = (() => { try { return turns()?.[0]?.at ?? null; } catch { return null; } })(); return Math.max(st.lastConversationAt ?? 0, latest ?? 0) || null; };
   const gate = (scheduled) => mayRun({ now: now(), live: !!conversationLive(), critical: !!critical(), idleWork: idleWork() !== false, paused: readState().paused, lastConversationAt: conversationAt(), scheduled });
@@ -249,7 +257,9 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
   const afmPair = async (x, y, signal) => { const v = await afmValues(`First: ${x}\nSecond: ${y}`, SCREEN_INSTRUCTIONS, SCREEN_SCHEMA, signal); return pairVerdict(v); };
   /** S1: a candidate tried, with its replay verdict, remembered (skipped later unless new evidence arrives). */
   // G0.2: keyed by what the candidate is about (sleepLearn.mjs candidateKey), never its wording.
-  const rememberTried = (c, verdict) => { const t = readState().tried ?? {}; t[c.key ?? candidateKey(c)] = { at: now(), keep: !!verdict?.keep, ...(c.fields ? { fields: Object.keys(c.fields) } : {}) }; const keys = Object.keys(t); for (const k of keys.slice(0, Math.max(0, keys.length - 500))) delete t[k]; writeState({ tried: t }); };
+  /* v6.8.8.6 session 4 (D4, D5): a verdict that is pending (a check could not run) or interrupted (a conversation started,
+     or the pass yielded) is not evidence: the candidate is not remembered as tried, so a later pass tries it again. */
+  const rememberTried = (c, verdict) => { if (verdict?.pending || verdict?.interrupted) return; const t = readState().tried ?? {}; t[c.key ?? candidateKey(c)] = { at: now(), keep: !!verdict?.keep, ...(c.fields ? { fields: Object.keys(c.fields) } : {}) }; const keys = Object.keys(t); for (const k of keys.slice(0, Math.max(0, keys.length - 500))) delete t[k]; writeState({ tried: t }); };
 
   /** The pass the journal has not finished (it resumes there), and when the last one finished. */
   function journalState() {
@@ -324,13 +334,14 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
         if (!text) continue;
         const asked = await pccAsk(passId, 'variations', variationMessages({ text }), signal);
         let list = asked.text != null ? checkVariations(asked.text, { text }) : [], by = 'pcc';
-        if (list.length < VARIATIONS) { by = 'afm'; const v = await afmValues(`The message: ${text}`, VARIATION_INSTRUCTIONS, VARIATION_SCHEMA, signal).catch(() => null); list = v ? checkVariations(v, { text }) : list; }
+        if (list.length < VARIATIONS) { by = 'afm'; const v = await afmValues(`The message: ${text}`, VARIATION_INSTRUCTIONS, VARIATION_SCHEMA, signal).catch(e => { if (signal?.aborted) throw e; return null; });   /* D5: a cut-off call is not evidence */ list = v ? checkVariations(v, { text }) : list; }
         journal.append({ type: 'dream', passId, at: now(), stepId, what: 'variations', proposed: list.length ? by : 'none', verdict: list.length >= VARIATIONS_MUST_FIX ? 'written' : 'none', turnId: r.turnId, variations: list });
         const p = prevOf?.get(r);
         variations.push(list.map(t => ({ text: topic && p ? exchangePrompt(t, { said: String(p.text?.prompt ?? '').slice(0, 300), reply: String(p.text?.response ?? '').slice(-500) }) : t })));
       }
       const varied = await replayVariations({ lesson: c, variations, decide, instructions: set.router.instructions, schema, live, signal, mustFix: VARIATIONS_MUST_FIX });
-      verdict.variations = { n: varied.n, fixed: varied.fixed, mustFix: varied.mustFix };
+      verdict.variations = { n: varied.n, fixed: varied.fixed, mustFix: varied.mustFix, ...(varied.unavailable ? { unavailable: varied.unavailable } : {}) };
+      if (varied.pending) return { result: [], verdict: { ...verdict, keep: false, pending: true, why: 'check-unavailable' } };
       if (!varied.keep) return { result: [], verdict: { ...verdict, keep: false, why: varied.n ? 'variations-not-fixed' : 'no-variations' } };
       const lesson = { id: `lsn-${randomBytes(4).toString('hex')}`, text: c.text, fields: c.fields, intent: c.intent, at: now(), proven: false, candidateId: c.id };
       const { kept, dropped } = lessonsSlice([...live, lesson]);
@@ -357,7 +368,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       if (signal?.aborted) return [];
       if (Object.prototype.hasOwnProperty.call(labels, p.nextTurnId) || asked >= HABIT_LABELS_PER_PASS) continue;
       asked++;
-      const v = await afmValues(steerPrompt(p), STEER_INSTRUCTIONS, STEER_SCHEMA, signal).catch(() => undefined);
+      const v = await afmValues(steerPrompt(p), STEER_INSTRUCTIONS, STEER_SCHEMA, signal).catch(e => { if (signal?.aborted) throw e; return undefined; });
       if (v === undefined) continue;   // Apple did not answer: asked again another night
       labels[p.nextTurnId] = steerKey(p, v);
     }
@@ -367,6 +378,12 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
     const candidates = habitCandidates(pairs.map(pair => ({ pair, label: labels[pair.nextTurnId] ?? null })), { now: now(), known: live, dismissed: st.dismissed ?? [] })
       .filter(c => !(st.tried ?? {})[c.key] || (st.tried[c.key].evidenceAt ?? 0) < c.evidenceAt);
     const out = [];
+    /* v6.8.8.6 session 4 (D5). Before, every Apple call here ended in .catch(() => null), which also swallowed a call cut
+       off by a conversation starting: the dream test then read an empty answer or a 'same' judgment, and the habit was
+       remembered as rejected until newer evidence came. Now a cut-off call ends the step (the pass yields; nothing is
+       recorded and it runs again later), and a call that failed is unavailable: the candidate waits, not rejected. */
+    const cut = (e) => { if (signal?.aborted) throw e; return UNAVAILABLE; };
+    const waits = (c, why) => journal.append({ type: 'dream', passId, at: now(), stepId, what: 'habit', verdict: 'waiting', why, key: c.key });
     for (const c of candidates.slice(0, HABITS_PER_PASS)) {
       if (signal?.aborted) break;
       const cloud = await pccNow();
@@ -374,17 +391,22 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       // The sentence: the private cloud writes it when it may, Apple on device otherwise.
       const drafted = await pccAsk(passId, 'habit', habitMessages(c), signal);
       let text = drafted.text != null ? checkHabitDraft(drafted.text) : null, proposed = 'pcc';
-      if (!text) { proposed = 'afm'; text = checkHabitDraft(await afmValues(habitMessages(c)[1].content, HABIT_DRAFT_INSTRUCTIONS, HABIT_DRAFT_SCHEMA, signal).catch(() => null)); }
+      if (!text) { proposed = 'afm'; const v = await afmValues(habitMessages(c)[1].content, HABIT_DRAFT_INSTRUCTIONS, HABIT_DRAFT_SCHEMA, signal).catch(cut); if (v === UNAVAILABLE) { waits(c, 'check-unavailable:draft'); continue; } text = checkHabitDraft(v); }
       const fail = (why, extra = {}) => { journal.append({ type: 'dream', passId, at: now(), stepId, what: 'habit', proposed: text ? proposed : 'none', verdict: 'rejected', why, key: c.key, ...extra }); const t = readState().tried ?? {}; t[c.key] = { at: now(), keep: false, evidenceAt: c.evidenceAt }; writeState({ tried: t }); };
       if (!text) { fail('no-draft'); continue; }
-      const about = (await afmValues(text, ABOUT_INSTRUCTIONS, ABOUT_SCHEMA, signal).catch(() => null))?.about;
+      const aboutV = await afmValues(text, ABOUT_INSTRUCTIONS, ABOUT_SCHEMA, signal).catch(cut);
+      if (aboutV === UNAVAILABLE) { waits(c, 'check-unavailable:about'); continue; }
+      const about = aboutV?.about;
       if (about !== c.category) { fail(`about:${String(about ?? 'unknown').slice(0, 24)}`); continue; }
       const answer = c.seat === 'apple'
-        ? async (system, question) => (await afmValues(question, system, DREAM_ANSWER_SCHEMA, signal).catch(() => null))?.answer ?? ''
+        ? async (system, question) => { const v = await afmValues(question, system, DREAM_ANSWER_SCHEMA, signal).catch(cut); return v === UNAVAILABLE ? '' : v?.answer ?? ''; }
         : async (system, question) => (await pccAsk(passId, 'habit-dream', [{ role: 'system', content: system }, { role: 'user', content: question }], signal)).text ?? '';
-      const judge = async (prompt) => (await afmValues(prompt, JUDGE_INSTRUCTIONS, JUDGE_SCHEMA, signal).catch(() => null))?.better ?? 'same';
+      const judge = async (prompt) => { const v = await afmValues(prompt, JUDGE_INSTRUCTIONS, JUDGE_SCHEMA, signal).catch(cut); return v === UNAVAILABLE ? null : v?.better ?? 'same'; };
       const test = await dreamTest({ habit: text, fence: HABIT_FENCE, sources: c.sources, answer, judge });
-      if (!test.keep) { fail('dream-test', { pairs: test.pairs, withWins: test.withWins, withoutWins: test.withoutWins }); continue; }
+      if (signal?.aborted) break;   // D5: a test cut short by a conversation is not evidence
+      // D6: comparisons from fewer than two conversations decide nothing yet: the candidate waits for more.
+      if (test.conversations < HABIT_MIN_CONVERSATIONS) { waits(c, `too-few-conversations:${test.conversations}`); continue; }
+      if (!test.keep) { fail('dream-test', { pairs: test.pairs, withWins: test.withWins, withoutWins: test.withoutWins, conversations: test.conversations }); continue; }
       const habit = { id: `hab-${randomBytes(4).toString('hex')}`, key: c.key, category: c.category, direction: c.direction, intent: c.intent, seat: c.seat, text, at: now(), proven: false };
       const all = [...live, habit], slice = habitsSlice(all, c.seat);
       const keptIds = new Set([...slice.kept.map(h => h.id), ...all.filter(h => h.seat !== c.seat).map(h => h.id)]);
@@ -393,7 +415,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       journal.append({ type: 'dream', passId, at: now(), stepId, what: 'habit', proposed, judged: 'afm', verdict: 'kept', key: c.key, pairs: test.pairs, withWins: test.withWins });
       out.push(record({ kind: 'working-habit', passId, stepId, intent: c.intent, habit, candidateId: c.key, candidateKey: c.key, text,
         reason: `Ty steered the same way (${c.category}, ${c.direction}) in ${c.conversations} conversations this week.`,
-        evidence: { turnIds: c.sources.map(p => p.turnId), conversations: c.conversations, pairs: test.pairs, withWins: test.withWins, withoutWins: test.withoutWins, seat: c.seat }, brains: proposed === 'pcc' ? BRAINS.pccAfm : BRAINS.afmAfm }));
+        evidence: { turnIds: c.sources.map(p => p.turnId), conversations: c.conversations, judgedConversations: test.conversations, pairs: test.pairs, withWins: test.withWins, withoutWins: test.withoutWins, seat: c.seat }, brains: proposed === 'pcc' ? BRAINS.pccAfm : BRAINS.afmAfm }));
       for (const d of slice.dropped) out.push(record({ kind: 'working-habit', passId, stepId, intent: d.intent, habit: d, removed: true, text: d.text, reason: 'The habits layer is full; the oldest unproven habit left first.' }));
     }
     return out;
@@ -416,6 +438,15 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
     const r = await practiceStep({ store, browser: practice.browser, choose: choosePick, propose: (messages) => pccAsk(passId, 'playbook', messages, signal), signal });
     if (r.unavailable) { journal.append({ type: 'practice-skipped', passId, at: now(), stepId, why: r.unavailable }); return []; }
     for (const run of r.runs) journal.append({ type: 'practice', passId, at: now(), stepId, task: PRACTICE_TASK, scenario: run.scenario, passed: run.passed, steps: run.steps, retries: run.retries, why: run.why, ...(run.commitPressed ? { commitPressed: true } : {}) });
+    // v6.8.8.6 session 6 (H7): each site playbook learned from a run Ty watched, practised on the practice site's copy of
+    // its shape (practice-shape.mjs). The real site is never visited in sleep; nothing is pressed past an interact step.
+    for (const pb of (practice.sitePlaybooks?.() ?? []).slice(0, 3)) {
+      if (signal?.aborted) break;
+      let b = null;
+      try { b = await practice.browser(); const run = await practiceShape({ b, playbook: pb }); journal.append({ type: 'practice', passId, at: now(), stepId, task: `site:${pb.origin}`, passed: run.passed, steps: run.steps, retries: 0, why: run.why }); }
+      catch (e) { journal.append({ type: 'practice-skipped', passId, at: now(), stepId, why: String(e?.code ?? e?.message ?? 'browser').slice(0, 60) }); }
+      finally { await Promise.resolve(b?.close?.()).catch(() => {}); }
+    }
     if (r.proposal) journal.append({ type: 'dream', passId, at: now(), stepId, what: 'playbook', proposed: 'pcc', verdict: r.change ? 'kept' : 'rejected', why: r.proposal.why ?? null });
     if (!r.change) return [];
     const written = store.write(r.change.playbook), rp = r.change.replay;
@@ -447,6 +478,68 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
     return out;
   }
 
+  /** Gate E: one heavy step for one friction problem (sleepHeavy.mjs heavyFriction), with this pass's calls. */
+  async function heavyStep(step, passId, signal) {
+    const stepId = step.id, all = turns() ?? [], r = all.find(x => x.turnId === step.turnId), set = routingSet();
+    const note = (row) => journal.append({ type: 'heavy', passId, at: now(), stepId, ...row });
+    const text = String(r?.text?.prompt ?? '').replace(/\s+/g, ' ').trim();
+    // continues_topic is asked with an exchange in its own call (router G4); the heavy step corrects the routing decision's own fields.
+    const fields = lessonFields().filter(f => f.name !== 'continues_topic');
+    if (!r || !text || text.length > LESSON_TEXT_CHARS || !fields.length || !decide || !set?.router) { note({ stop: 'nothing-to-try', why: !decide || !set?.router ? 'no-model' : 'no-turn' }); step.verdict = { keep: false, why: 'nothing-to-try' }; return []; }
+    const p = previousInSession(all).get(r), exchange = p ? { said: String(p.text?.prompt ?? '').slice(0, 300), reply: String(p.text?.response ?? '').slice(-500) } : null;
+    const decided = { intent: r.route?.intent, fast_lane_ok: r.route?.fastLaneOk, needs_fresh_information: r.route?.needsFreshInformation, reasoning_depth: r.route?.reasoningDepth, needs_frontier: r.route?.needsFrontier, about_ty: r.route?.aboutTy };
+    const label = String(r.route?.intent ?? 'unknown');
+    const lib = library.lookup('friction', label), hub = hubRelated(r) ? hubLessons.read().slice(-HEAVY_HUB_LESSONS) : [];
+    const live = readLessons().lessons, schema = set.router.schema;
+    const ask = async (t, lessons) => {
+      const extra = lessonsSlice([...live, ...lessons]).text, ins = extra ? `${set.router.instructions}\n${extra}` : set.router.instructions;
+      try { return (await decide(t, ins, schema, signal))?.values ?? null; } catch (e) { if (signal?.aborted) throw e; return null; }
+    };
+    const variations = async (t) => {
+      const asked = await pccAsk(passId, 'variations', variationMessages({ text: t }), signal);
+      let list = asked.text != null ? checkVariations(asked.text, { text: t }) : [];
+      if (list.length < VARIATIONS) { const v = await afmValues(`The message: ${t}`, VARIATION_INSTRUCTIONS, VARIATION_SCHEMA, signal).catch(e => { if (signal?.aborted) throw e; return null; }); list = v ? checkVariations(v, { text: t }) : list; }
+      return list;
+    };
+    const draftOnDevice = async () => {
+      const enums = fields.filter(f => f.kind === 'enum'), choices = [...new Set(enums.flatMap(f => f.choices ?? []))];
+      const v = await afmValues(`${text}\nThe decision said: ${JSON.stringify(decided)}\nThis went wrong: ${step.signals.join(', ')}.`,
+        'You review one routing decision that went wrong. Choose the one field that should have been different and its right value. Choose field none when no field was wrong.',
+        { name: 'LessonDraft', fields: [{ name: 'field', kind: 'enum', choices: ['none', ...fields.map(f => f.name)], description: 'The field that should have differed.' },
+          { name: 'boolean_value', kind: 'boolean', description: 'Its right value, when the field is true or false.' }, ...(choices.length ? [{ name: 'choice_value', kind: 'enum', choices, description: 'Its right value, when the field is a choice.' }] : [])] }, signal).catch(e => { if (signal?.aborted) throw e; return null; });
+      const f = fields.find(x => x.name === v?.field);
+      const got = f ? checkLessonDraft(JSON.stringify({ field: f.name, value: f.kind === 'boolean' ? v?.boolean_value : v?.choice_value }), { fields, decided }) : null;
+      return got?.ok ? { fix: got.fields, A: [text], B: [text] } : null;   // without the private cloud both candidates are his own words: a weaker test, said in the proof
+    };
+    const setCheck = async (lessons) => {
+      const lost = []; let unrun = 0;
+      for (const c of set.samples ?? []) {
+        const input = c.input ?? c.text, key = `heavy\u0000${c.id}`;
+        if (!baselines.has(key)) { const v = await ask(input, []); if (v === null) { unrun++; continue; } baselines.set(key, caseOk(c, v)); }
+        const after = await ask(input, lessons);
+        if (after === null) { unrun++; continue; }
+        if (baselines.get(key) && !caseOk(c, after)) lost.push(c.id);
+      }
+      return { lost, unrun, n: (set.samples ?? []).length };
+    };
+    const out = await heavyFriction({ problem: { text, decided, signals: step.signals, exchange, turnId: r.turnId, intent: step.intent ?? null }, fields, label, library: lib, hub,
+      draft: (messages) => pccAsk(passId, 'heavy', messages, signal), draftOnDevice, variations, ask, setCheck, signal });
+    const f = out.facts;
+    journal.append({ type: 'dream', passId, at: now(), stepId, what: 'lesson', heavy: true, proposed: f.proposed, verdict: f.candidates ? 'drafted' : 'none', why: f.candidates ? null : out.why ?? out.stop });   // counts as one of the night's drafts
+    note({ stop: out.stop, label, candidates: f.candidates, arms: f.arms, cases: f.cases, decisions: f.decisions, supported: f.supported, kept: f.kept, libraryLookedUp: f.libraryLookedUp, hubLessonsRead: f.hubLessonsRead, libraryWritten: out.stop === 'kept' ? 1 : 0, proposed: f.proposed });
+    step.verdict = { keep: out.stop === 'kept', why: out.stop, heavy: true, ...(out.stop === 'check-unavailable' ? { pending: true } : {}) };
+    if (out.stop !== 'kept') return [];
+    const at = now(), lessons = out.keep.lines.map(t => ({ id: `lsn-${randomBytes(4).toString('hex')}`, text: t, fields: out.keep.fix, intent: step.intent ?? null, at, proven: false, candidateId: step.key }));
+    const { kept, dropped } = lessonsSlice([...live, ...lessons]);
+    if (!lessons.every(l => kept.some(k => k.id === l.id))) { note({ stop: 'composed-failed', why: 'no-room' }); step.verdict = { keep: false, why: 'no-room', heavy: true }; return []; }
+    writeLessons(kept);
+    const change = record({ kind: 'decision-lesson', passId, stepId, intent: step.intent ?? null, lesson: lessons[0], lessons, heavy: true, candidateId: step.key, candidateKey: step.key,
+      reason: `The night compared two candidate lessons for a "${label}" turn that went wrong (${step.signals.join(', ')}) and kept the parts the comparison supported.`,
+      replay: { heavy: { cases: f.cases, now: f.compared.now, A: f.compared.A, B: f.compared.B, composed: f.composed, set: f.set, supported: f.supported, parts: out.keep.parts, proposed: f.proposed } },
+      evidence: { turnIds: [r.turnId], sources: f.evidence }, brains: f.proposed === 'pcc' ? BRAINS.pccAfm : BRAINS.afmAfm });
+    library.add(libraryEntry({ kept: out.keep, problem: { turnId: r.turnId }, label, changeId: change.id, facts: f, at }));
+    return [change, ...dropped.map(d => record({ kind: 'decision-lesson', passId, stepId, intent: d.intent, lesson: d, removed: true, reason: 'The lessons slice is full; the oldest unproven lesson left first.' }))];
+  }
   /** S3: the fields of the routing decision a lesson may correct (the routing set's own schema, and continues_topic). */
   function lessonFields() {
     const set = routingSet();
@@ -562,6 +655,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
         writeState({ fit: { ...fit, at: now() } });
         return [];
       }
+      case 'heavy': { const made = await heavyStep(step, passId, signal); rememberTried({ key: step.key }, step.verdict); return made; }
       case 'learn': { const { result, verdict } = await learn(step.candidate, passId, step.id, signal); step.verdict = verdict; rememberTried(step.candidate, verdict); return result; }
       case 'draft': {
         /* S3: a lesson drafted from a turn whose record shows a lesson signal no rule turned into a lesson: the private
@@ -590,7 +684,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
   }
 
   /** One pass: resume the open one or plan a new one, then step by step until done or told to yield. */
-  async function pass({ scheduled = true } = {}) {
+  async function pass({ scheduled = true, heavy = false } = {}) {
     const js = journalState();
     let plan = js.open, done = js.done;
     if (!plan) {
@@ -604,21 +698,32 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       // D4–D7: what fits a turn, the friction as candidates (each replayed, then kept or dropped), and the watchdog.
       // S1: a rolling MINE_WINDOW_DAYS, every candidate tried remembered (skipped unless new evidence arrived).
       const st = readState();
-      const { mined, quiet, draftsLeft } = planLearning(recs, st, js.rows);
+      const learning = planLearning(recs, st, js.rows), { mined, draftsLeft } = learning;
+      /* Gate M: a pass Ty asks for (`node scripts/sleep-heavy.mjs`) is never quiet: it mines the window even with no new turn (each
+         candidate already tried is still skipped unless new evidence arrived, so it re-tries nothing). */
+      const quiet = learning.quiet && !heavy;
       // S3: which brains dream tonight. Lessons drafted from turns no rule turned into one go to the private cloud when
       // it may write, otherwise to Apple on device; the note is rewritten when this pass changed memory.
       const cloud = await pccNow();
       /* G0.2 (bug 2): a quiet pass (no turn arrived since the last pass that mined) plans no learn or draft steps and
          makes no private-cloud calls; the fit and the watch still run. */
+      /* v6.8.8.6 session 4 (Gate E): the heavier step runs only in the overnight window (or when Ty asks for one, Gate M's
+         `node scripts/sleep-heavy.mjs`), never in a quiet-time pass. It takes the night's first drafted problem; that turn is not
+         also drafted the light way. Its stop code is planned here when there is nothing for it. */
+      const heavyWanted = heavy || inSleepWindow(now());
+      const heavyPick = heavyWanted && !quiet ? mined.draftable[0] ?? null : null;
+      const drafts = heavyPick ? mined.draftable.slice(1) : mined.draftable;
+      const heavyPlan = !heavyWanted ? null : { asked: heavy, window: inSleepWindow(now()), ...(heavyPick ? {} : { stop: quiet ? 'nothing-to-try' : draftsLeft <= 0 ? 'cap' : 'nothing-to-try' }) };
       steps.push({ id: 'fit', kind: 'fit' }, ...(quiet ? [] : mined.candidates.map((c, i) => ({ id: `learn-${i}`, kind: 'learn', candidate: c }))),
-        ...(quiet ? [] : mined.draftable.map((d, i) => ({ id: `draft-${i}`, kind: 'draft', turnId: d.turnId, signals: d.signals, intent: d.intent, key: d.key }))),
+        ...(heavyPick ? [{ id: 'heavy', kind: 'heavy', turnId: heavyPick.turnId, signals: heavyPick.signals, intent: heavyPick.intent, key: heavyPick.key }] : []),
+        ...(quiet ? [] : drafts.map((d, i) => ({ id: `draft-${i}`, kind: 'draft', turnId: d.turnId, signals: d.signals, intent: d.intent, key: d.key }))),
         ...(quiet ? [] : [{ id: 'habits', kind: 'habits' }]),   // E6: working habits, from this week's steering
         ...(practice ? [{ id: 'practice', kind: 'practice' }] : []),   // Gate F: practice runs every pass (proposals only when the private cloud may write)
         { id: 'watch', kind: 'watch' }, { id: 'note', kind: 'note' });
       const looked = { turns: mined.turns, memories: mems.filter(m => !m.deletedAt && m.kind !== 'handover').length };
       if (!quiet) writeState({ minedUpTo: now(), lastMined: { turns: mined.turns, candidates: mined.candidates.length, at: now(), windowDays: MINE_WINDOW_DAYS, signals: mined.signals, seen: mined.seen, skipped: mined.skipped } });
       plan = journal.append({ type: 'plan', passId: `sleep-${dayKey(now())}-${randomBytes(3).toString('hex')}`, at: now(), steps,
-        summary: { looked, quiet, candidates: quiet ? 0 : mined.candidates.length, drafts: quiet ? 0 : mined.draftable.length, draftsLeft, unjudgeable: mined.unjudgeable, signals: mined.signals, seen: mined.seen, skipped: mined.skipped, privateCloud: { available: cloud.available && !quiet, why: quiet ? 'no-new-turns' : cloud.why } } });
+        summary: { looked, quiet, ...(heavyPlan ? { heavy: heavyPlan } : {}), candidates: quiet ? 0 : mined.candidates.length, drafts: quiet ? 0 : mined.draftable.length, draftsLeft, unjudgeable: mined.unjudgeable, signals: mined.signals, seen: mined.seen, skipped: mined.skipped, privateCloud: { available: cloud.available && !quiet, why: quiet ? 'no-new-turns' : cloud.why } } });
       const may = cloud.available && !quiet, why = quiet ? 'no-new-turns' : cloud.why;
       journal.append({ type: 'brains', passId: plan.passId, at: now(), privateCloud: may, why, line: may ? 'private cloud available: on-device + private cloud' : `private cloud unavailable (${why}): on-device only` });
       done = new Set();
@@ -657,11 +762,11 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
     return { ran: true, finished: true, passId: plan.passId, changes: all, madeNow: made };
   }
 
-  async function run({ scheduled = true } = {}) {
+  async function run({ scheduled = true, heavy = false } = {}) {
     if (running) return running;
     const g = gate(scheduled);
     if (!g.ok) return { ran: false, why: g.why };
-    running = pass({ scheduled }).finally(() => { running = null; ctl = null; });
+    running = pass({ scheduled, heavy }).finally(() => { running = null; ctl = null; });
     return running;
   }
 
@@ -688,12 +793,15 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
           looked: { turns: sum.looked?.turns ?? null, memories: sum.looked?.memories ?? null },
           found: { candidates: sum.candidates ?? 0, drafts: sum.drafts ?? 0, unjudgeable: sum.unjudgeable ?? 0, signals: sum.signals ?? {} },
           privateCloud: { available: sum.privateCloud?.available === true, why: sum.privateCloud?.why ?? null, calls: 0 }, verdicts: [], yields: 0, changes: [], practice: [],
-          stepKinds: Object.fromEntries((Array.isArray(r.steps) ? r.steps : []).map(x => [x.id, x.kind])) });
+          stepKinds: Object.fromEntries((Array.isArray(r.steps) ? r.steps : []).map(x => [x.id, x.kind])),
+          // Gate E/M: overnight-style or light, and what the heavy step did (null: this pass had none).
+          heavy: sum.heavy ? { asked: sum.heavy.asked === true, window: sum.heavy.window === true, stop: sum.heavy.stop ?? null } : null });
         continue;
       }
       const p = passes.get(r.passId);
       if (!p) continue;
       if (r.type === 'pcc') p.privateCloud.calls++;
+      else if (r.type === 'heavy') p.heavy = { ...(p.heavy ?? { asked: false, window: false }), stop: r.stop ?? null, label: r.label ?? null, candidates: r.candidates ?? 0, arms: r.arms ?? 0, cases: r.cases ?? 0, decisions: r.decisions ?? 0, supported: r.supported ?? 0, kept: r.kept ?? 0, libraryLookedUp: r.libraryLookedUp ?? 0, libraryWritten: r.libraryWritten ?? 0, hubLessonsRead: r.hubLessonsRead ?? 0, proposed: r.proposed ?? 'none' };
       else if (r.type === 'yield') p.yields++;
       else if (r.type === 'done' && r.verdict) p.verdicts.push({ kind: p.stepKinds[r.stepId] ?? 'step', kept: r.verdict.keep === true, why: r.verdict.keep === true ? null : String(r.verdict.why ?? 'not-kept').slice(0, 60) });
       else if (r.type === 'practice') p.practice.push({ scenario: r.scenario ?? null, passed: r.passed === true, steps: r.steps ?? null, retries: r.retries ?? null, why: r.why ?? null });
@@ -708,7 +816,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       else if (c.kind === 'working-habit' && !c.undoneAt && !c.removed) { const w = habitWatch({ change: c, records: recs }); watch = { seen: w.after.n, of: HABIT_WATCH_TURNS, verdict: c.proven ? 'proven' : w.verdict }; }
       else if (c.kind === 'playbook' && !c.undoneAt) { const w = playbookWatch({ change: c, runs: practiceRuns() }); watch = { seen: w.after.n, of: PLAYBOOK_WATCH_RUNS, verdict: c.proven ? 'proven' : w.verdict, ...(w.after.rate != null ? { passRate: Math.round(w.after.rate * 100) } : {}) }; }
       else if (learned && c.watch) watch = c.watch;
-      p.changes.push({ id: c.id, at: c.at, kind: c.kind, step: c.step, reason: c.reason, text: c.text ?? null, brains: c.brains ?? null, intent: c.intent ?? null, pin: c.pin ?? null, lesson: c.lesson ?? null, habit: c.habit ?? null,
+      p.changes.push({ id: c.id, at: c.at, kind: c.kind, step: c.step, reason: c.reason, text: c.text ?? null, brains: c.brains ?? null, intent: c.intent ?? null, pin: c.pin ?? null, lesson: c.lesson ?? null, habit: c.habit ?? null, ...(c.heavy ? { heavy: true, lessons: Array.isArray(c.lessons) ? c.lessons : [] } : {}),
         replay: c.replay ?? null, evidence: c.evidence ?? null, watch, proven: c.proven === true, undoneAt: c.undoneAt ?? null, undoneBy: c.undoneBy ?? null, undoneWhy: c.undoneWhy ?? null });
     }
     return { days, watchTurns: WATCH_TURNS, passes: [...passes.values()].map(({ stepKinds, ...p }) => p).sort((a, b) => b.startedAt - a.startedAt) };
@@ -736,7 +844,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
         if (now_?.pin && now_.pin !== 'deep') return { ok: false, code: 'changed-since' };
         try { setPin?.(c.intent, 'auto', `Undone (${by}): ${c.reason}`.slice(0, 300)); } catch { return { ok: false, code: 'pin-store' }; }
       } else if (c.removed) return { ok: false, code: 'not-undoable' };
-      else writeLessons(readLessons().lessons.filter(l => l.id !== c.lesson?.id));
+      else { const ids = new Set([c.lesson?.id, ...(Array.isArray(c.lessons) ? c.lessons.map(l => l.id) : [])].filter(Boolean)); writeLessons(readLessons().lessons.filter(l => !ids.has(l.id))); if (c.heavy) library.markUndone(changeId, now()); }   // Gate E: a composed change leaves whole, and its library entry with it
       changes.append({ type: 'undo', changeId, at: now(), by, ...(why ? { why } : {}) });
       if (by === 'owner' && c.candidateId) writeState({ dismissed: [...(readState().dismissed ?? []), c.candidateId, ...(c.candidateKey && c.candidateKey !== c.candidateId ? [c.candidateKey] : [])].slice(-300) });
       return { ok: true };
@@ -849,7 +957,11 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
     if (isGet) { json(404, { error: 'Unknown sleep route.' }); return true; }
     const { body, error } = await readBoundedJson(req, 64 * 1024);
     if (error) { json(400, { error: 'Bad request.' }); return true; }
-    if (p === 'run-now') { json(200, await run({ scheduled: false })); return true; }
+    /* Gate M: `{ heavy: true }` asks for one overnight-style pass now, outside the window, with the same caps; it still never
+       runs while a conversation is live, paused, or with idle work off (the gate is the same). */
+    if (p === 'run-now') { const t0 = now(); const r = await run({ scheduled: false, heavy: body?.heavy === true }); json(200, { ...r, ...(body?.heavy === true ? { tookMs: Math.max(0, now() - t0), pccCalls: r?.passId ? journal.rows().filter(x => x.type === 'pcc' && x.passId === r.passId).length : 0 } : {}) }); return true; }
+    // Gate E: the page shares its Hub job lessons (src/utils/hubLessons.ts, kept in IndexedDB) as practice material for the night.
+    if (p === 'hub-lessons') { json(200, hubLessons.put(body?.lessons)); return true; }
     if (p === 'pause') { const paused = body?.paused === true; writeState({ paused }); if (paused) ctl?.abort(); json(200, status()); return true; }
     if (p === 'undo') { const r = undo(String(body?.changeId ?? '')); json(r.ok ? 200 : r.code === 'not-found' ? 404 : 409, r); return true; }
     // v6.8.8.3 corrective G2: Delete a working habit from Memory. Like Undo it removes the habit; unlike Undo it does not

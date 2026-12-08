@@ -11,6 +11,8 @@ guard let browserArgs = BrokerArgs.parse(CommandLine.arguments) else {
 }
 browserExchangeDir = (browserArgs.socket as NSString).deletingLastPathComponent + "/x"
 browserAllowLoopback = CommandLine.arguments.contains("--allow-loopback")
+// v6.8.8.6 session 6B (E5): started for the booking service only (supervisor.mjs browserCommit); see BrowserModule.act.
+browserAcceptsCommit = CommandLine.arguments.contains("--commit-presses")
 let browserApplication = NSApplication.shared
 _ = browserApplication.setActivationPolicy(.regular)
 let browserRuntime = BrokerRuntime(app: "browser", modules: [SystemModule(app: "browser"), BrowserModule()])

@@ -83,7 +83,7 @@ export function TaiShortcutsPanel() {
     </header>
     {last && !last.ok && <p className="tai-fine" role="status">{last.error}</p>}
     {(last?.folderMissing ?? doc.folderMissing) && <p className="tai-fine">Make a folder named TAI in the Shortcuts app and put the shortcuts TIA may use in it.</p>}
-    <ul className="tai-shortcut-list" aria-label="TAI’s reserved shortcuts">
+    <ul className="tai-shortcut-list" aria-label="TIA’s reserved shortcuts">
       {([...(Object.entries(LANE_SHORTCUTS) as Array<[string, string]>).map(([lane, name]) => ({ name, key: lane, role: lane === 'macgpt' ? 'MacGPT brain' : 'Apple Cloud brain' })),
         { name: NOTES_SHORTCUT, key: 'notes', role: 'Saves to Apple Notes' }, { name: READ_NOTE_SHORTCUT, key: 'read-note', role: 'Checks saved notes' }]).map(r => {
         // Gate S R1 (UX-02, NOTES-01): installed, missing or not checked, from the last listing; never shown as working unchecked.

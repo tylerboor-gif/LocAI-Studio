@@ -27,7 +27,7 @@ export interface MemoryStatus {
   /** v6.8.7.3 Checkpoint B: whether the memory probe may age its own test memory (kept and enforced on the Mac). */
   probeAging?: boolean;
 }
-export interface LearnedEntry { id: number; at: number; action: 'learned' | 'noticed' | 'reinforced' | 'promoted' | 'corrected' | 'superseded' | 'expired' | 'deleted' | /** v6.8.8 Gate M: refused during a scripted run */ 'skipped' | /** v6.8.8.2 Gate D: the sleep pass and its undo */ 'consolidated' | 'demoted' | 'restored'; memoryId: string; before: string | null; after: string | null; by: string; turnRef: string | null;
+export interface LearnedEntry { id: number; at: number; action: 'learned' | 'noticed' | 'reinforced' | 'promoted' | 'corrected' | 'superseded' | 'expired' | 'deleted' | /** v6.8.8 Gate M: refused during a scripted run */ 'skipped' | /** v6.8.8.2 Gate D: the sleep pass and its undo */ 'consolidated' | 'demoted' | 'restored' | /** v6.8.8.6 session 4 (D3): a correction that did not say which memory */ 'unclear'; memoryId: string; before: string | null; after: string | null; by: string; turnRef: string | null;
   /** v6.8.7.3 D2: the memory's tier now (null once deleted), why it was kept and when it fades. */
   tier?: 'core' | 'known' | 'noticed' | null; why?: string | null; expiresAt?: number | null; category?: string | null; kind?: string | null; reinforcedCount?: number }
 export interface MemorySearchResult { basis: 'embedding' | 'keyword'; model: string | null; hits: MemoryHit[]; /** v6.8.6.5 Gate 5 */ fallback?: string; waitedMs?: number;
@@ -38,10 +38,13 @@ export const memoryStatus = () => call<MemoryStatus>('status');
 export const memoryList = (opts: { includeDeleted?: boolean; limit?: number } = {}) => call<{ memories: TaiMemory[] }>(`list?limit=${opts.limit ?? 500}${opts.includeDeleted ? '&deleted=1' : ''}`).then(r => r.memories);
 export const learnedLog = (limit = 100, tier?: 'core' | 'known' | 'noticed') => call<{ log: LearnedEntry[] }>(`learned?limit=${limit}${tier ? `&tier=${tier}` : ''}`).then(r => r.log);
 /** v6.8.7.3 D2: TIA used these memories (reinforce: the owner's next turn was not a correction; confirmed: checked in passing). */
-export const memoryUsed = (ids: string[], opts: { reinforce?: boolean; confirmed?: boolean; turnRef?: string; /** v6.8.8 Gate M: when the conversation started (a scripted one reinforces nothing) */ sessionStartedAt?: number } = {}) => call<{ memories: TaiMemory[]; skipped?: string }>('used', { ids, ...opts }).then(r => r.memories);
+export const memoryUsed = (ids: string[], opts: { reinforce?: boolean; confirmed?: boolean; turnRef?: string; /** v6.8.8 Gate M: when the conversation started (a scripted one reinforces nothing) */ sessionStartedAt?: number; /** v6.8.8.6 session 4 (D2): credit is keyed by conversation and turn */ sessionId?: string } = {}) => call<{ memories: TaiMemory[]; skipped?: string }>('used', { ids, ...opts }).then(r => r.memories);
 /** "That's wrong" / "forget that" (no replacement) deletes it; "no, it's …" replaces it. */
 /** v6.8.8 Gate M2: `sessionStartedAt` (when the conversation started): a correction from a scripted conversation is skipped. */
-export const memoryCorrect = (id: string, replacement: string | null, turnRef?: string, sessionStartedAt?: number) => call<{ corrected: boolean; removed?: boolean; memory?: TaiMemory; reason?: string; skipped?: string }>('correct', { id, replacement, ...(turnRef ? { turnRef } : {}), ...(Number.isFinite(sessionStartedAt) ? { sessionStartedAt } : {}) });
+/** v6.8.8.6 session 4 (D2, D3): `turnRef` is the turn the memory was used on; `o.sessionId` keys it; `o.heardOn` is his turn
+ *  that corrected it. `id` null with `o.unclear` (the used memories): his words did not say which, so nothing changes and
+ *  the store records that it was unclear. */
+export const memoryCorrect = (id: string | null, replacement: string | null, turnRef?: string, sessionStartedAt?: number, o: { sessionId?: string; heardOn?: string; unclear?: string[] } = {}) => call<{ corrected: boolean; removed?: boolean; memory?: TaiMemory; reason?: string; skipped?: string }>('correct', { id, replacement, ...(turnRef ? { turnRef } : {}), ...(Number.isFinite(sessionStartedAt) ? { sessionStartedAt } : {}), ...(o.sessionId ? { sessionId: o.sessionId } : {}), ...(o.heardOn ? { heardOn: o.heardOn } : {}), ...(o.unclear?.length ? { unclear: o.unclear.slice(0, 12) } : {}) });
 /** v6.8.8 Gate M (item 2): what the forget button would remove — everything TIA picked up by herself. */
 export interface PickedUpCounts { noticed: number; known: number; episodes: number }
 export const memoryPickedUpCounts = () => call<PickedUpCounts>('forget-noticed');
@@ -52,10 +55,15 @@ export interface ScriptedWindow { id: string; by: 'probe-kit' | 'speed-check'; s
 export const memoryScriptedOpen = (by: ScriptedWindow['by']) => call<{ window: ScriptedWindow }>('scripted', { action: 'open', by }).then(r => r.window);
 export const memoryScriptedClose = (id: string) => call<{ window: ScriptedWindow | null }>('scripted', { action: 'close', id }).then(r => r.window);
 /** A session ended: its owner turns are read on the Mac once it is idle (noticing), and its summary kept as an episode. */
-export interface EndedSession { sessionId: string; mode: string; startedAt: number; summary?: string; turns: Array<{ id: string; role: 'user' | 'assistant'; text: string; restricted?: boolean; /** v6.8.8.4 B1: why the voice layer was unsure of this turn (never noticed). */ unsure?: TaiVoiceUnsure }> }
+export interface EndedSession { sessionId: string; mode: string; startedAt: number; summary?: string; turns: Array<{ id: string; role: 'user' | 'assistant'; text: string; restricted?: boolean; /** v6.8.8.4 B1: why the voice layer was unsure of this turn (never noticed). */ unsure?: TaiVoiceUnsure; /** v6.8.8.6 6B (C3): kept in its turn (keepTold.ts); not noticed again */ kept?: true }> }
 export const memorySessionEnded = (session: EndedSession) => call<{ queued: number }>('session-ended', { session });
 export const memorySessionActive = (active: boolean) => call<Record<string, unknown>>('session-active', { active });
 export const memoryNoticeStatus = () => call<{ queued: number; running: boolean; active: boolean; last: Record<string, unknown> | null }>('notice-status');
+/** v6.8.8.6 session 6B (C3): keep what he told her in this turn, with the noticer's read and rules (noticer.mjs keepTold),
+ *  or (with `kept`, the memory she kept on his turn just before) his correction of it. */
+export interface KeepToldResult { kept: TaiMemory | null; refused?: string; duplicate?: boolean; corrected?: { id: string; text: string } | null; removed?: boolean }
+export const memoryKeepTold = (turn: { id: string; text: string }, o: { sessionId?: string; kept?: { id: string; text: string } | null; /** read only whether he corrects `kept` */ correctOnly?: boolean } = {}, signal?: AbortSignal) =>
+  call<KeepToldResult>('keep-told', { turn, ...(o.sessionId ? { sessionId: o.sessionId } : {}), ...(o.kept ? { kept: o.kept } : {}), ...(o.correctOnly ? { correctOnly: true } : {}) }, signal);
 export const memoryExport = () => call<Record<string, unknown>>('export');
 export const memoryPut = (memory: Omit<TaiMemory, 'id' | 'createdAt' | 'updatedAt'>, opts: { by?: 'owner' | 'tai' | 'verifier'; turnRef?: string } = {}) => call<{ memory: TaiMemory; duplicate: boolean; /** v6.8.8 Gate M: a put by 'tai' during a scripted run (memory is null) */ skipped?: string }>('put', { memory, ...opts });
 export const memoryUpdate = (id: string, patch: { text?: string; kind?: TaiMemory['kind'] }) => call<{ memory: TaiMemory }>('update', { id, ...patch }).then(r => r.memory);

@@ -26,7 +26,17 @@ export function withoutHost(text: string, host: HostText | null): string {
   if (!host) return text;
   if (host.whole) return '';
   const n = Number.isInteger(host.leadChars) && host.leadChars! > 0 ? host.leadChars! : 0;
-  return n ? text.slice(n).trimStart() : text;
+  // v6.8.8.6 B5: LocAI's text may sit after her own bridge: only that span is cut. 6C (K2) retired the bridge; turns stored
+  // from 12-05 to 12-07 still carry leadAt, so it is still read.
+  const at = Number.isInteger(host.leadAt) && host.leadAt! > 0 ? host.leadAt! : 0;
+  if (!n) return text;
+  return at ? `${text.slice(0, at).trimEnd()} ${text.slice(at + n).trimStart()}`.trim() : text.slice(n).trimStart();
+}
+/** How much of a heard range is hers: the bridge before LocAI's span, and what follows it once the span was heard. */
+function heardWithoutHost(heard: string, host: HostText): string {
+  const n = host.leadChars ?? 0, at = host.leadAt ?? 0;
+  if (heard.length <= at) return heard;
+  return heard.length > at + n ? withoutHost(heard, host) : heard.slice(0, at).trimEnd();
 }
 
 /** The turn as a model may read it: a host-only reply becomes empty; a reminder before her answer is dropped. User turns
@@ -37,7 +47,7 @@ export function modelTurn<T extends TaiTurnV1>(t: T): T {
   const generatedText = withoutHost(t.generatedText ?? '', host);
   const heard = t.heardText ?? '';
   // What was heard is cut the same way: a heard range shorter than the host lead heard none of her answer.
-  const heardText = host.whole ? '' : heard.length > (host.leadChars ?? 0) ? withoutHost(heard, host) : '';
+  const heardText = host.whole ? '' : heardWithoutHost(heard, host);
   return { ...t, generatedText, heardText };
 }
 

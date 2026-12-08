@@ -237,7 +237,7 @@ await provesAsync({ claim: 'v688.gatec.cancelled_leaves_today', id: 'v688.gatec.
     assert.deepEqual(ids(today), [c, d].sort(), 'Stop also counts as Ty’s cancel; a job cancelled because its turn ended is not his, and stays');
     assert.match(today.q(`[data-tai-job="${c}"]`)!.textContent ?? '', /Cancelled/);
     assert.deepEqual(ids(history), [a, b, c, d].sort(), 'Activity history still lists every one');
-    assert.match(history.q(`[data-tai-job="${a}"]`)!.textContent ?? '', /Cancelled · Cancelled\./);
+    assert.match(history.q(`[data-tai-job="${a}"]`)!.textContent ?? '', /Cancelled.*Cancelled\. · You asked.*Started/);
   } finally { await today.unmount(); await history.unmount(); q.stopAll(); }
 });
 

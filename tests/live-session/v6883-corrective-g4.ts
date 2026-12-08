@@ -19,7 +19,7 @@ const EXCHANGE = { said: 'earlier question', reply: 'earlier reply' };
 const rules = async () => ({ rules: [] }) as never;
 
 proves({ ...C, id: 'v6883.g4.the_routing_decision_has_no_request_or_continues_topic_and_its_instructions_are_unchanged', sourceRef: 'router.ts decisionRequest, intents.ts ROUTER_SCHEMA / ROUTER_VERSION' }, () => {
-  assert.equal(ROUTER_VERSION, 8);
+  assert.equal(ROUTER_VERSION, 10);   // 8 from this build's G4; 9 from 6B C1 (the fresh field's wording); 10 from 6C K1 (trained again)
   const lessons = 'Example: "x" → intent: web';
   const reqs = [decisionRequest(), decisionRequest(undefined, undefined, null, true), decisionRequest('desk fact'), decisionRequest('desk fact', undefined, null, true), decisionRequest(undefined, HUB), decisionRequest(undefined, HUB, null, true), decisionRequest('desk fact', HUB, lessons, true)];
   for (const r of reqs) { const n = names(r); assert.ok(!n.includes(REQUEST_FIELD.name) && !n.includes(CONTINUES_TOPIC_FIELD.name), `no request or continues_topic in ${n.join(',')}`); }
@@ -35,7 +35,7 @@ proves({ ...C, id: 'v6883.g4.the_routing_decision_has_no_request_or_continues_to
 proves({ ...C, id: 'v6883.g4.the_facts_call_asks_request_and_with_an_exchange_continues_topic_with_lessons_only_then', sourceRef: 'router.ts turnFactsRequest, intents.ts turnFactsSchema / TURN_FACTS_INSTRUCTIONS' }, () => {
   const L = 'LESSONS: continues_topic examples';
   const alone = turnFactsRequest(false), joined = turnFactsRequest(true, L);
-  assert.deepEqual(names(alone), ['request']); assert.equal(alone.schema.name, 'TaiTurnFacts');
+  assert.deepEqual(names(alone), ['request']); assert.equal(alone.schema.name, 'TaiTurnFacts');   // 5B R5: the facts call has no act_for_me field; "act" is a choice of request only under an arrangement
   assert.deepEqual(names(joined), ['request', 'continues_topic']);
   assert.deepEqual(alone.schema.fields, [REQUEST_FIELD]); assert.deepEqual(joined.schema.fields, [REQUEST_FIELD, CONTINUES_TOPIC_FIELD]);
   assert.equal(alone.instructions, TURN_FACTS_INSTRUCTIONS);
@@ -154,4 +154,4 @@ await provesAsync({ ...C, id: 'v6884.b7.the_facts_calls_own_time_reaches_the_dec
   assert.equal(t.route.factsMs, 2, 'the turn\'s route carries it'); assert.equal(t.route.decideMs, 3);
 });
 
-finishEvidenceSuite('v6.8.8.3 corrective G4: request and continues_topic leave the routing decision for the facts call; the unknown-intent fallback; router version 8');
+finishEvidenceSuite('v6.8.8.3 corrective G4: request and continues_topic leave the routing decision for the facts call; the unknown-intent fallback; router version 8, now 9');

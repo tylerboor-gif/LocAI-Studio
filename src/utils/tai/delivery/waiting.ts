@@ -13,6 +13,6 @@ export function openWaiting(): boolean { try { return opener?.() === true; } cat
 /** Her line, from what is open now and whether it was opened. Pure. */
 export function waitingLine(l: string | null, opened: boolean): string {
   if (!l) return 'Nothing is waiting for you right now.';
-  return opened ? `Here's what's waiting: ${l}. I've opened it for you.` : `What's waiting: ${l}. It's on the pill by my orb.`;
+  return opened ? `Here's what's waiting: ${l}. I've opened it for you.` : `What's waiting: ${l}. It's on the lit nodes in my network.`;
 }
 export function __resetWaitingForTests(): void { label = null; opener = null; }

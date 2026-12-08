@@ -463,8 +463,52 @@ final class Listener: @unchecked Sendable {
     private var diag = CaptureDiag()
     func withDiag(_ f: (inout CaptureDiag) -> Void) { diagLock.lock(); f(&diag); diagLock.unlock() }
     func diagnostics() -> [String: Any] { diagLock.lock(); defer { diagLock.unlock() }; return diag.dictionary() }
+    func captureTiming() -> [String: Any] { diagLock.lock(); defer { diagLock.unlock() }; return diag.timing() }
+    /// v6.8.8.6 session 6B (C6): captureSettled was sent for this capture; the pending check that sends it.
+    var settledClaimed = false
+    var settleCheck: DispatchWorkItem?
+    /// C6: the page shows "listening" only once capture is settled — PCM reaches the recognizer and no settle restart can
+    /// follow (InputChoice.swift captureSettleWaitMs) — so his first words are not lost to a restart. Asked again when a
+    /// restart moved the clock. Main queue. Its timing goes to the voice log and with the event (numbers only).
+    func armSettled() {
+        guard running, !settledClaimed else { return }
+        settleCheck?.cancel()
+        let epoch = captureEpoch
+        let wait = captureSettleWaitMs(msSinceStart: Int(Date().timeIntervalSince(startedAt) * 1000), restartsSoFar: settleRestarts)
+        let item = DispatchWorkItem { [weak self] in
+            guard let self, self.captureEpoch == epoch, self.running, !self.settledClaimed else { return }
+            if captureSettleWaitMs(msSinceStart: Int(Date().timeIntervalSince(self.startedAt) * 1000), restartsSoFar: self.settleRestarts) > 0 { self.armSettled(); return }
+            self.settledClaimed = true; self.settleCheck = nil
+            let t = nowMs()
+            self.withDiag { $0.noteSettled(nowMs: t) }
+            let timing = self.captureTiming()
+            self.turns.noteCaptureTiming(timing)
+            emit("captureSettled", ["timing": timing])
+        }
+        settleCheck = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(wait), execute: item)
+    }
     private var captureEpoch = 0
     var captureDeadline: DispatchWorkItem?
+    /// v6.8.8.6 session 5B R1: a live conversation's quiet limit (no speech from him, no reply from her), seconds.
+    static let defaultIdleSeconds = 300
+    static func clampIdle(_ s: Int) -> Int { max(30, min(s, 3600)) }
+    var idleLimitSeconds: Int?
+    var idleDeadline: DispatchWorkItem?
+    /// R1: something happened in the conversation (his words were recognized, or her reply began, played or ended): the
+    /// quiet stretch starts again from now. Main queue only. A live capture only; ambient and scribe keep their own caps.
+    func noteActivity() {
+        guard running, let secs = idleLimitSeconds else { return }
+        idleDeadline?.cancel()
+        let epoch = captureEpoch
+        let w = DispatchWorkItem { [weak self] in
+            guard let self, self.captureEpoch == epoch, self.running else { return }
+            emit("listeningIdle", ["idleSec": secs])
+            Task { await self.stop(reason: "idle") }
+        }
+        idleDeadline = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(secs), execute: w)
+    }
     var diagnosticsEnabled = false
     var diagnosticCount = 0
     /// v6.8.5 voice closure: the capture's device layout and the recognizer's, as scalars (TAI Tuning, levels op).
@@ -488,10 +532,14 @@ final class Listener: @unchecked Sendable {
     var soundGate: SoundGate?
     /// v6.8.8.4 A4: the Smart Turn trial's recorder while the trial is on (TurnTrial.swift); nil otherwise (the default).
     var turnTrial: TurnTrialRecorder?
+    /// v6.8.8.6 session 3 (Gate C1): the last 8 s for Smart Turn in the close, in memory only (never written; the
+    /// recorder's writeClip is not called on it). Present only while Ty's switch is on and the launcher can score.
+    var smartRing: TurnTrialRecorder?
     lazy var turns: VoiceTurnEngine = {
         let t = VoiceTurnEngine(now: nowMs, schedule: { ms, body in MainQueueTimer(ms, body) }, emit: { type, fields in emit(type, fields) })
         t.audioClock = { micAudioClockMs?().map { Double($0) / 1000 } }   // v6.8.8.4 A6: her sound on the recognizer's clock
         t.onClose = { [weak self] id, at in self?.turnTrial?.writeClip(turnId: id, at: at) }
+        t.smartAudio = { [weak self] in self?.smartRing?.snapshot() }
         t.trace = { [weak self] reason, playback, recognized, count, echo, age, emitted in
             self?.traceInterruption(reason, playback: playback, recognized: recognized, count: count, echo: echo, energyAge: age, emitted: emitted)
         }
@@ -519,7 +567,8 @@ final class Listener: @unchecked Sendable {
         }
     }
 
-    func start(localeId: String, maxSeconds: Int, ambientWake: [[String]]? = nil, inputUID: String? = nil, voiceProcessing: Bool = false, scribeMode: Bool = false) async {
+    func start(localeId: String, maxSeconds: Int, idleSeconds: Int = Listener.defaultIdleSeconds, ambientWake: [[String]]? = nil, inputUID: String? = nil, voiceProcessing: Bool = false, scribeMode: Bool = false, askedAt: Double? = nil) async {
+        let enteredMs = nowMs(), askedAtMs = askedAt ?? enteredMs   // v6.8.8.6 session 6B (C6): the session was asked for
         guard !running else { emit("error", ["code": "already-capturing", "message": "Microphone already captured by this helper"]); return }
         guard SpeechTranscriber.isAvailable else { emit("error", ["code": "transcriber-unavailable", "message": "SpeechTranscriber is not available on this Mac"]); return }
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
@@ -534,6 +583,7 @@ final class Listener: @unchecked Sendable {
             emit("permission", ["microphone": "denied"])
             emit("error", ["code": "microphone-denied", "message": "LocAI Voice is not allowed to use the microphone. Allow it in System Settings › Privacy & Security › Microphone, then start again."]); return
         }
+        let permissionMs = nowMs()
         guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: localeId)) else {
             emit("error", ["code": "locale-unsupported", "message": "\(localeId) is not supported by SpeechTranscriber"]); return
         }
@@ -547,10 +597,12 @@ final class Listener: @unchecked Sendable {
         guard let target = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [t]) else {
             emit("error", ["code": "no-format", "message": "No analyzer audio format"]); return
         }
+        let formatMs = nowMs()
         let (stream, cont) = AsyncStream.makeStream(of: AnalyzerInput.self)
         do { try await a.start(inputSequence: stream) } catch {
             emit("error", ["code": "analyzer-start", "message": "\(error)"]); return
         }
+        let analyzerMs = nowMs()
         captureEpoch += 1
         let epoch = captureEpoch
         transcriber = t; analyzer = a; input = cont
@@ -571,9 +623,15 @@ final class Listener: @unchecked Sendable {
         }
         self.route = route; chosenInputUID = route.preferredUID
         recoveries = 0; reroutes = 0
-        withDiag { d in d = CaptureDiag(); d.requestedUID = inputUID; d.route = route.effective }
+        withDiag { d in
+            d = CaptureDiag(); d.requestedUID = inputUID; d.route = route.effective
+            d.askedAtMs = askedAtMs; d.noteStage("helper", nowMs: enteredMs); d.noteStage("permission", nowMs: permissionMs)
+            d.noteStage("format", nowMs: formatMs); d.noteStage("analyzer", nowMs: analyzerMs)
+        }
+        settledClaimed = false; settleCheck?.cancel(); settleCheck = nil
         let graph = openInputGraph(route: route, voiceProcessing: voiceProcessing, target: target)
         if let failure = graph.failure { emit("error", failure); await stop(reason: "error"); return }
+        let graphMs = nowMs(); withDiag { $0.noteStage("graph", nowMs: graphMs) }
         let inFormat = engine.inputNode.outputFormat(forBus: 0)
         let actualInput = engineInputUID(engine)
         let inputReport: [String: Any] = ["requested": inputUID ?? NSNull(), "uid": actualInput ?? NSNull(), "name": available.first(where: { $0.uid == actualInput })?.name ?? NSNull(),
@@ -628,20 +686,30 @@ final class Listener: @unchecked Sendable {
         startedAt = Date(); settleRestarts = 0
         observeConfiguration(target: target)
         running = true
-        let startedInput = engineInputUID(engine)
-        withDiag { $0.noteBound("started", startedInput) }
+        let startedInput = engineInputUID(engine), engineMs = nowMs()
+        withDiag { $0.noteBound("started", startedInput); $0.noteStage("engine", nowMs: engineMs) }
         // "Engine started" is not "streaming": micStreaming follows once real PCM reaches the recognizer (onBuffer).
         emit("micStarted", ["sampleRate": inFormat.sampleRate, "channels": Int(inFormat.channelCount),
                             "analyzerSampleRate": target.sampleRate, "locale": locale.identifier(.bcp47),
                             "interleaved": device.interleaved, "sampleFormat": device.sampleFormat,
-                            "analyzerChannels": heard.channels, "analyzerSampleFormat": heard.sampleFormat, "input": inputReport, "voiceProcessing": graph.vpReport, "startAttempts": attempt + 1, "capture": diagnostics()])
+                            "analyzerChannels": heard.channels, "analyzerSampleFormat": heard.sampleFormat, "input": inputReport, "voiceProcessing": graph.vpReport, "startAttempts": attempt + 1, "capture": diagnostics(),
+                            "settles": true])   // C6: "listening" waits for captureSettled
         // Owner-Mac round 3/5: never a silent session — one recovery on a fresh graph, then the plain "no audio" message.
         watchForSilence(epoch: epoch, target: target)
-        let deadline = DispatchWorkItem { [weak self] in Task { await self?.stop(reason: self?.scribe != nil ? "cap" : "timeout") } }
-        captureDeadline = deadline
-        // Live and ambient captures keep their 30-minute clamp; scribe mode has its own cap (default 3 h, at most 4 h).
+        // v6.8.8.6 session 5B R1: a conversation never ends on a clock that runs from its start (tai-mxc8s1ad: "timeout"
+        // 301 s after mic.started, mid-conversation). A live capture ends only after `idleSeconds` with no speech from him
+        // and no reply from her (noteActivity re-arms it). Ambient listening keeps its 30-minute clamp; scribe mode its own cap.
+        // The cap of an ambient or scribe capture (the scribe block below reports it); a live capture has none.
         let cap = scribeMode ? ScribeLimits.clamp(maxSeconds) : max(10, min(maxSeconds, 1800))
-        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(cap), execute: deadline)
+        if !scribeMode && ambient == nil {
+            idleLimitSeconds = Listener.clampIdle(idleSeconds)
+            noteActivity()
+        } else {
+            idleLimitSeconds = nil
+            let deadline = DispatchWorkItem { [weak self] in Task { await self?.stop(reason: self?.scribe != nil ? "cap" : "timeout") } }
+            captureDeadline = deadline
+            DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(cap), execute: deadline)
+        }
         if let s = scribe {
             if let at = ScribeLimits.warnAt(cap) {
                 let warn = DispatchWorkItem { emit("scribeWarning", ["kind": "cap-approaching", "remainingSec": ScribeLimits.warnBeforeSeconds, "capSec": cap]) }
@@ -670,7 +738,15 @@ final class Listener: @unchecked Sendable {
                         guard let self, self.captureEpoch == epoch, self.running || self.scribeStopping else { return }
                         if let s = self.scribe { s.result(text: text, isFinal: r.isFinal, audioStart: start.map { $0 + offsetSec }, audioEnd: end.map { $0 + offsetSec }) }   // scribe: segments, never turns
                         else if let a = self.ambient { a.result(text: text, isFinal: r.isFinal, audioStart: start, audioEnd: end) }   // ambient: only addressed words leave
-                        else { self.turns.result(text: text, isFinal: r.isFinal, audioStart: start, audioEnd: end) }
+                        else {
+                            self.turns.result(text: text, isFinal: r.isFinal, audioStart: start, audioEnd: end); self.noteActivity()   // R1: he spoke
+                            // C6: where his first recognised word began, against the last capture restart (the voice log).
+                            if let start, text.contains(where: { !$0.isWhitespace }) {
+                                var first = false; let ms = Int((start * 1000).rounded())
+                                self.withDiag { first = $0.noteFirstWord(audioMs: ms) }
+                                if first { self.turns.noteCaptureTiming(self.captureTiming()) }
+                            }
+                        }
                     }
                 }
             } catch {
@@ -809,8 +885,8 @@ final class Listener: @unchecked Sendable {
         }
         startedAt = Date(); settleRestarts = 0
         observeConfiguration(target: target)
-        let bound = engineInputUID(engine)
-        withDiag { $0.noteBound("reopened-\(why)", bound) }
+        let bound = engineInputUID(engine), audioMs = Int((liveAudioSec * 1000).rounded()), t = nowMs()
+        withDiag { $0.noteBound("reopened-\(why)", bound); $0.noteRestart(nowMs: t, audioMs: audioMs) }   // C6
         emit("inputRecovered", ["why": why, "route": next.effective])
         return true
     }
@@ -861,6 +937,8 @@ final class Listener: @unchecked Sendable {
                         d.noteFormats(hwRate: hw.sampleRate, hwChannels: Int(hw.channelCount), nodeRate: out.sampleRate, nodeChannels: Int(out.channelCount))
                     }
                     if started {
+                        let audioMs = Int((self.liveAudioSec * 1000).rounded()), t = nowMs()
+                        self.withDiag { $0.noteRestart(nowMs: t, audioMs: audioMs) }   // C6
                         emit("inputSettled", ["restarts": self.settleRestarts, "boundUID": boundAfter ?? NSNull(), "chosenUID": self.chosenInputUID ?? NSNull(),
                                               "hwInputFormat": ["sampleRate": hw.sampleRate, "channels": Int(hw.channelCount)],
                                               "nodeOutputFormat": ["sampleRate": out.sampleRate, "channels": Int(out.channelCount)]]); return
@@ -968,6 +1046,10 @@ final class Listener: @unchecked Sendable {
             let n = Int(out.frameLength)
             if let p = out.int16ChannelData?[0] { trial.append(int16: p, count: n) } else if let p = out.floatChannelData?[0] { trial.append(float: p, count: n) }
         }
+        if let ring = smartRing, Int(out.format.sampleRate) == ring.rate, out.format.channelCount == 1 {   // Gate C1: the same input
+            let n = Int(out.frameLength)
+            if let p = out.int16ChannelData?[0] { ring.append(int16: p, count: n) } else if let p = out.floatChannelData?[0] { ring.append(float: p, count: n) }
+        }
         let heard = combinedLevel(outLevels)
         let channels = device.map { $0.rms }, dc = device.map { $0.dc }
         let outFrames = Double(out.frameLength), outRate = out.format.sampleRate
@@ -982,12 +1064,13 @@ final class Listener: @unchecked Sendable {
         input?.yield(AnalyzerInput(buffer: out))
         yieldedBuffers += 1
         let frames = Int(out.frameLength)
-        withDiag { $0.noteYield(frames: frames) }
+        let yieldMs = nowMs()
+        withDiag { $0.noteYield(frames: frames, nowMs: yieldMs) }
         // Round 5: "streaming" only now — real PCM reached the recognizer — once per graph.
         if !streamingClaimed {
             streamingClaimed = true
             let routeNow = route.effective
-            DispatchQueue.main.async { emit("micStreaming", ["route": routeNow]) }
+            DispatchQueue.main.async { [weak self] in emit("micStreaming", ["route": routeNow]); self?.armSettled() }
         }
     }
 
@@ -1037,7 +1120,7 @@ final class Listener: @unchecked Sendable {
         }
         running = false; captureEpoch += 1
         diagnosticsEnabled = false
-        captureDeadline?.cancel(); turns.reset()
+        captureDeadline?.cancel(); settleCheck?.cancel(); settleCheck = nil; idleDeadline?.cancel(); idleDeadline = nil; idleLimitSeconds = nil; turns.reset()
         ambient?.reset(); soundGate?.stop(); soundGate = nil
         tapActive = false   // round 4: no converter is rebuilt for a capture that has ended
         engine.inputNode.removeTap(onBus: 0)
@@ -1110,7 +1193,7 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
 
     func manifest() -> [String: Any] {
         ["id": id, "version": version, "protocol": PROTOCOL,
-         "operations": ["hello", "voices", "inputs", "start", "stop", "speak", "playAudio", "replyEnd", "turnBoundary", "interrupt", "bargeIn", "bargeInStats", "voiceLog", "turnTrial", "ambientStats", "interruptionDiagnostics", "tuning", "levels", "interruptionPolicy", "scribeStart", "scribeStop", "scribeCancel", "scribeStatus"],
+         "operations": ["hello", "voices", "inputs", "start", "stop", "speak", "playAudio", "replyEnd", "turnBoundary", "interrupt", "bargeIn", "bargeInStats", "voiceLog", "turnTrial", "smartTurn", "turnScore", "ambientStats", "interruptionDiagnostics", "tuning", "levels", "interruptionPolicy", "scribeStart", "scribeStop", "scribeCancel", "scribeStatus"],
          "readiness": SpeechTranscriber.isAvailable ? "ready" : "unavailable",
          "readinessReason": SpeechTranscriber.isAvailable ? "" : "SpeechTranscriber is not available on this Mac",
          "permission": ["microphone": microphoneState()], "osGating": ["minimum": "26.0"]]
@@ -1136,6 +1219,7 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
         case "start":
             let locale = (cmd["locale"] as? String).flatMap { $0.count <= 20 ? $0 : nil } ?? "en-US"
             let maxSeconds = cmd["maxSeconds"] as? Int ?? 300
+            let idleSeconds = cmd["idleSeconds"] as? Int ?? Listener.defaultIdleSeconds   // R1: a live conversation's quiet limit
             // v6.8.5 M9: {ambient: {wakePhrases: ["hey tai", "tai"]}} — the launcher allows it only while the owner armed it.
             let wake: [[String]]? = (cmd["ambient"] as? [String: Any]).map { a in
                 ((a["wakePhrases"] as? [String]) ?? []).prefix(5).map { words(String($0.prefix(40))) }.filter { !$0.isEmpty && $0 != ["ty"] }   // the owner's name alone never wakes TAI (Gate D)
@@ -1147,7 +1231,9 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             // v6.8.6.4 Gate 6 (echo experiment): which engine plays generated speech during this capture.
             // v6.8.8 close (F12): a route asked for by name is kept (the echo-route probe); otherwise she follows the capture.
             speaker.playbackRoute = playbackRouteRequest(cmd["playbackRoute"] as? String)
-            Task { @MainActor in await l.start(localeId: locale, maxSeconds: maxSeconds, ambientWake: wake, inputUID: inputUID, voiceProcessing: vp) }
+            // v6.8.8.6 session 6B (C6): when the page asked for the session (wall-clock ms on this Mac), for the start's timing.
+            let askedAt = (cmd["askedAt"] as? Double) ?? (cmd["askedAt"] as? Int).map(Double.init)
+            Task { @MainActor in await l.start(localeId: locale, maxSeconds: maxSeconds, idleSeconds: idleSeconds, ambientWake: wake, inputUID: inputUID, voiceProcessing: vp, askedAt: askedAt) }
         case "stop":
             let l = listener
             Task { @MainActor in await l.stop(reason: "stop") }
@@ -1176,6 +1262,7 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             speaker.ambientTurnId = cmd["ambientTurnId"] as? String
             speaker.speak(id: uid, text: text, voiceId: cmd["voiceId"] as? String, rate: (cmd["rate"] as? Double).map { Float($0) },
                           replyId: reply, final: (cmd["final"] as? Bool) == true)
+            let l = listener; DispatchQueue.main.async { l.noteActivity() }   // R1: her reply is activity
         // v6.8.6.1 Gate F: one chunk of a generated (Qwen3-TTS) sentence from the launcher; LocAI Voice plays it and reports
         // the same playback facts as speak. The first chunk carries the sentence text; "last" closes the sentence.
         case "playAudio":
@@ -1197,12 +1284,15 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             speaker.playGenerated(id: uid, text: text, replyId: (cmd["replyId"] as? String).flatMap { $0.count <= 80 ? $0 : nil }, final: (cmd["final"] as? Bool) == true,
                                   sampleRate: rate, pcm: pcm, seq: seq, last: (cmd["last"] as? Bool) == true, failed: (cmd["failed"] as? Bool) == true,
                                   speed: Float((cmd["speed"] as? Double) ?? 1))
+            let l = listener; DispatchQueue.main.async { l.noteActivity() }   // R1: her reply is activity
         // v6.8.7.4 round 3 (K1): LocAI names a turn's end (its reply began, or LocAI closed it); see VoiceTurnEngine.turnBoundary.
         case "turnBoundary":
             guard let id = cmd["turnId"] as? String, id.count <= 80 else { call.fail("bad-turn", "turnBoundary needs a short turnId", .invalid); return }
             listener.turns.turnBoundary(turnId: id, why: (cmd["why"] as? String) == "closed" ? "closed" : "answered")
+            let l = listener; DispatchQueue.main.async { l.noteActivity() }   // R1: his turn closed or her reply began
         case "replyEnd":
             if let reply = cmd["replyId"] as? String, reply.count <= 80 { listener.turns.replyEnded(replyId: reply) }
+            do { let l = listener; DispatchQueue.main.async { l.noteActivity() } }   // R1: her reply ended: the quiet stretch starts now
             if let turn = cmd["ambientTurnId"] as? String, turn.count <= 80 { listener.ambient?.replyEnded(turnId: turn) }
         case "ambientStats":
             let stats: [String: Any] = listener.ambient?.stats() ?? ["counters": [String: Int](), "sinceVoiceStarted": listener.ambientTotals.counts, "armed": false,
@@ -1215,6 +1305,20 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
                 listener.turnTrial = TurnTrialRecorder(dir: URL(fileURLWithPath: d))
             } else { listener.turnTrial = nil }
             call.finish(["enabled": listener.turnTrial != nil]); return
+        // v6.8.8.6 session 3 (Gate C1): Ty's Smart Turn switch, and whether the launcher can score. Off: no ring, no ask.
+        case "smartTurn":
+            let on = (cmd["enabled"] as? Bool) == true, able = (cmd["available"] as? Bool) == true
+            let why = String(((cmd["reason"] as? String) ?? "not-loaded").filter { $0.isLetter || $0.isNumber || $0 == "-" }.prefix(40))
+            listener.turns.smartTurn = !on ? .off : able ? .on : .unavailable(why)
+            if on && able { if listener.smartRing == nil { listener.smartRing = TurnTrialRecorder(dir: URL(fileURLWithPath: "/dev/null")) } } else { listener.smartRing = nil }
+            call.finish(["enabled": on, "available": on && able, "waitMs": VoiceTurnEngine.smartTurnWaitMs, "holdMs": VoiceTurnEngine.smartTurnHoldMs]); return
+        // Gate C1: the launcher's answer to one `turnScoreAsk`: P(complete), or why it could not score.
+        case "turnScore":
+            guard let ask = cmd["askId"] as? String, ask.count <= 80 else { call.fail("invalid", "turnScore needs askId", .invalid); return }
+            let p = (cmd["complete"] as? Double) ?? (cmd["complete"] as? Int).map(Double.init)
+            let err = (cmd["error"] as? String).map { String($0.prefix(40)) }
+            listener.turns.smartTurnAnswered(askId: ask, complete: p.flatMap { (0.0...1.0).contains($0) ? $0 : nil }, error: p == nil ? (err ?? "no-score") : err)
+            call.finish(["accepted": true]); return
         case "voiceLog":
             call.finish(listener.turns.eventLogSnapshot(afterSeq: (cmd["afterSeq"] as? Int) ?? 0)); return
         case "bargeInStats":

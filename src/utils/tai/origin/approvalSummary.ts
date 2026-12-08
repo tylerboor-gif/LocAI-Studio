@@ -11,6 +11,14 @@ export function approvalSummary(capability: Pick<TaiCapability, 'id' | 'title'>,
     if (args.notes) fields.push({ label: 'Notes', value: String(args.notes).slice(0, 200) });
     return { text: `Add “${String(args.title ?? '').slice(0, 120)}” to your calendar: ${when(args.start)} – ${when(args.end)}.`, fields };
   }
+  if (capability.id === 'sense.reminders.create') {   // v6.8.8.6 B3
+    const allDay = args.allDay === true, due = String(args.due ?? '');
+    const dueText = !due ? 'No due date' : allDay ? new Date(due).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : when(due);
+    const fields = [{ label: 'Reminder', value: String(args.title ?? '') }, { label: 'Due', value: dueText }, { label: 'List', value: String(args.list ?? '') || (args.listId ? 'The list you named' : 'Your default list') }];
+    if (args.workedOut) fields.push({ label: 'Worked out', value: String(args.workedOut).slice(0, 80) });   // v6.8.8.6 2B: "in 20 minutes, from 3:22 PM: 3:42 PM"
+    if (args.said) fields.push({ label: 'Said in the meeting', value: `${String(args.said).slice(0, 80)} (not a date TIA could set exactly)` });
+    return { text: `Make the reminder “${String(args.title ?? '').slice(0, 120)}”: ${dueText.toLowerCase() === 'no due date' ? 'no due date' : `due ${dueText}`}.`, fields };
+  }
   if (capability.id === 'sense.calendar.delete-created') return { text: 'Delete one event TIA added.', fields: [{ label: 'Event', value: String(args.eventId ?? '').slice(0, 80) }] };
   const fields = Object.entries(args).slice(0, 8).map(([k, v]) => ({ label: k.slice(0, 40), value: (typeof v === 'string' ? v : JSON.stringify(v) ?? '').slice(0, 200) }));
   return { text: `${capability.title}: ${JSON.stringify(args).slice(0, 400)}`, fields };

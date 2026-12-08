@@ -32,7 +32,7 @@ proves({ ...C, id: 'v6883.e4.passLine_and_proofLine_and_durations_in_words', sou
   assert.match(proofLine(change()), /^Replay on Apple: 2 of 2 source turns right \(was 0\); routing set 52 of 61, lost none\.$/);
   assert.match(proofLine(change({ replay: { keep: true, guardrail: 'x', sources: { n: 1, before: 0, after: 1 }, set: { n: 61, lost: ['r9'], gained: [] } } })), /1 source turn right.*routing set \? of 61, lost 1\./);
   assert.match(proofLine(change({ kind: 'working-habit', replay: null, evidence: { conversations: 2, pairs: 3, withWins: 3 } })), /Dream test: the answer with the habit won 3 of 3; seen in 2 conversations\./);
-  assert.match(proofLine(change({ kind: 'routing-pin', replay: null, evidence: { light: { n: 6, rate: 0.33 }, deep: { n: 4, rate: 0 } } })), /Evidence: trouble on 33% of 6 light turns, 0% of 4 deep turns\./);
+  assert.match(proofLine(change({ kind: 'routing-pin', replay: null, evidence: { turnIds: ['t1'], rates: { light: { turns: 6, rate: 0.33 }, deep: { turns: 4, rate: 0 }, windowDays: 7 } } })), /Evidence: trouble on 33% of 6 light turns, 0% of 4 deep turns, over 7 days\./);   // v6.8.8.6 2B: a pin's evidence is evidence.rates (sleep.mjs:296), not evidence.light
   assert.equal(proofLine(change({ replay: null, evidence: null })), 'drafted from a turn that went wrong (re-asked)', 'else the reason');
 });
 

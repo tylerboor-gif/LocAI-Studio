@@ -103,7 +103,7 @@ await provesAsync({ ...C, id: 'v6875.gate8.a_hub_job_on_today_with_its_result_ca
   try {
     const row = () => m.q('[data-tai-job="hub-j1"]')!;
     assert.equal(row().getAttribute('data-state'), 'waiting-on-you'); assert.match(row().textContent ?? '', /Hub job: Countdown page/);
-    assert.match(row().textContent ?? '', /Waiting on you · Waiting on you: Writer asks: “Which colour\?”/);
+    assert.match(row().textContent ?? '', /Waiting on you.*Hub job: Countdown page.*Waiting on you: Writer asks: “Which colour\?” · You asked · Started/);
     assert.equal(row().querySelector('[data-tai-job-rerun]'), null, 'never offered as "Run it again"'); assert.equal(row().querySelector('[data-tai-job-dismiss]'), null); assert.equal(row().querySelector('[data-tai-job-cancel]'), null);
     await act(async () => { (row().querySelector('[data-tai-job-open-hub]') as HTMLButtonElement).click(); await settle(); });
     assert.deepEqual(opened, ['j1'], 'the link opens that job in the Hub');

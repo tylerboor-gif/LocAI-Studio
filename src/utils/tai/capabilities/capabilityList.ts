@@ -15,6 +15,9 @@ export const possible = (c: TaiCapability) => c.enabled && c.effect !== 'spend' 
 export const PHRASE: Record<string, string> = {
   'sense.calendar.read': 'read Ty’s calendar up to 90 days ahead, on this Mac',
   'sense.calendar.create': 'add an event to Ty’s calendar from a preview Ty confirms',
+  // v6.8.8.6 session 3 (Gate N): reminders were missing, so she did not know she could read or make them.
+  'sense.reminders.read': 'read Ty’s open reminders on this Mac: all, overdue, or due today',
+  'sense.reminders.create': 'make one reminder in Reminders from a review card Ty confirms',
   'sense.spotlight.search': 'find files by name in the folders Ty chose (never their contents)',
   'sense.look': 'look at one screen or camera capture Ty asks for and confirms',
   'sense.desk.look': 'look at the desk, or at the object Ty points at, holds or hands you, while the Desk Lab is on',
@@ -64,6 +67,6 @@ export function unavailable(snapshot: CapabilitySnapshot): Array<{ id: string; w
   return snapshot.entries.filter(c => PHRASE[c.id] && !INTERNAL.has(c.id) && !usable(c) && c.effect !== 'spend').map(c => ({ id: c.id, what: SHORT_WHAT[c.id] ?? c.title.toLowerCase(),
     why: !c.enabled ? 'switched off' : c.access && c.access.localConsent !== 'on' ? 'not turned on today' : c.readiness === 'not-set-up' ? 'not set up' : 'not ready' }));
 }
-const SHORT_WHAT: Record<string, string> = { 'sense.calendar.read': 'reading the calendar', 'sense.calendar.create': 'adding calendar events', 'sense.spotlight.search': 'finding files', 'sense.look': 'looking at the screen or camera',
+const SHORT_WHAT: Record<string, string> = { 'sense.calendar.read': 'reading the calendar', 'sense.calendar.create': 'adding calendar events', 'sense.reminders.read': 'reading reminders', 'sense.reminders.create': 'making reminders', 'sense.spotlight.search': 'finding files', 'sense.look': 'looking at the screen or camera',
   'minutes.notes-send': 'saving to Apple Notes', 'cloud.apple-cloud': 'Apple Cloud', 'retrieval.weather': 'weather', 'scribe.start': 'taking minutes', 'memory.remember': 'remembering things', 'projects.files.list': 'looking in Projects' };
 

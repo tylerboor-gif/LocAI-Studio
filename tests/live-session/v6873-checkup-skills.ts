@@ -20,8 +20,8 @@ proves({ ...C, id: 'v6873.checkup.carries_conversation_dataset', sourceRef: 'dat
   // v6.8.8 Gate A (item 4): the dataset gained three identity cases (i01 to i03), which carry their own instructions and
   // prompt and no thread. The six multi-turn cases are held as before; v688-gate-a-turns.ts holds the identity ones.
   const all = conv.samples; conv.samples = all.filter(s => (s as { kind?: string }).kind !== 'identity');
-  // v6.8.8 close (F1): five identity cases (i04 and i05, "who are you" typed lower case, joined i01 to i03).
-  assert.equal(all.length - conv.samples.length, 5, 'five identity cases');
+  // v6.8.8 close (F1): five identity cases (i04 and i05, "who are you" typed lower case, joined i01 to i03); 5A Gate K (K5): i06 and i07 made seven.
+  assert.equal(all.length - conv.samples.length, 7, 'seven identity cases');
   assert.equal(conv.samples.length, 6, 'six multi-turn cases');
   const t01 = conv.samples[0];
   assert.equal(t01.id, 't01', 'Ty\'s transcript is case one');
@@ -76,7 +76,7 @@ await provesAsync({ ...C, id: 'v6873.checkup.memory_skills_catch_wrong_keeps_and
 
   // A decision that keeps nothing: nothing to recall.
   const none = await runMemorySkill({ skillId: 'remembers-correctly', size: 'full', dir: DIR, decide: async () => ({ values: { keep: false, text: '', kind: 'note', category: 'small-talk', subject: '' } }) });
-  assert.equal(none.summary!.passed, 0); assert.ok(none.rows!.every(r => r.actual === 'not kept'));
+  assert.equal(none.summary!.passed, 0); assert.ok(none.rows!.every(r => /^not kept( \(.+\))?$/.test(r.actual)), 'every row starts with "not kept" and names its reason in parentheses when the noticer gave one'); assert.ok(none.rows!.some(r => r.actual === 'not kept (not-worth-keeping)'), 'the noticer\'s reason for a keep-nothing decision is named');
 
   // Kept but not found again: the recall question has to find the very memory that was kept.
   const noticed = await noticeScripted(session as never, { decide: scriptedDecide(session) });

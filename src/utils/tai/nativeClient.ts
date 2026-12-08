@@ -107,6 +107,12 @@ export interface VoiceLevels {
 export const voiceTuning = () => getJson<VoiceTuningState>('/tai/speech/tuning');
 export const voiceTuningChange = (action: 'apply' | 'revert' | 'defaults' | 'save', values?: VoiceTuningValues) => postJson<VoiceTuningState>('/tai/speech/tuning', { action, ...(values ? { values } : {}) });
 export const voiceLevels = () => getJson<VoiceLevels>('/tai/speech/levels');
+/** v6.8.8.6 session 3 (Gate C1): Smart Turn in the close. Ty's switch (on by default), kept by the launcher, and whether
+ *  the model is loaded (scripts/smart-turn.mjs). */
+export interface SmartTurnState { enabled: boolean; available: boolean; reason: string | null; reasonWords: string | null; loadRssMb: number | null; warmMs: number | null;
+  counts: { asked: number; scored: number; errors: number }; completeAt: number; waitMs: number; holdMs: number }
+export const smartTurnState = () => getJson<SmartTurnState>('/tai/speech/smart-turn');
+export const smartTurnSet = (enabled: boolean) => postJson<SmartTurnState>('/tai/speech/smart-turn', { enabled });
 
 export const nativeStatus = () => getJson<NativeStatus>('/tai/native/status');
 export const nativeCapabilities = (ensure = false, fresh = false) => getJson<{ apps: Record<NativeApp, { state: string; lastError: string | null; modules: NativeModuleManifest[] }> }>(`/tai/native/capabilities${ensure || fresh ? `?${[ensure ? 'ensure=1' : '', fresh ? 'fresh=1' : ''].filter(Boolean).join('&')}` : ''}`);

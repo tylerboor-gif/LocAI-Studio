@@ -18,6 +18,7 @@ import { TRANSCRIPT_RETENTION_DAYS, loadTranscript, type ScribeSegment } from '.
 import { clockLabel, fmtDuration, minutesMarkdown, type MeetingMinutes } from '../utils/tai/scribe/minutes';
 import { exportMinutesMarkdown, exportTranscriptMarkdown, transcriptMarkdown, loadMinutes, minutesTranscriptStatus, moveMinutes, notesReadiness, sendMinutesToNotes, transcriptLinkText, useMinutesRecords, type MinutesRecord } from '../utils/tai/scribe/minutesDelivery';
 import { NOTES_SHORTCUT } from '../utils/tai/senses/shortcuts';
+import { proposeReminder, reminderFromActionItem } from '../utils/tai/senses/reminderCreate';
 import { DetailPill, SettingRow, Toggle } from './ui';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -113,6 +114,7 @@ export function MinutesCard({ record, minutes: injected, onOpen }: { record: Min
   const [note, setNote] = useState('');
   const [moving, setMoving] = useState(false), [dest, setDest] = useState(record.projectName ?? '');
   const [full, setFull] = useState<readonly ScribeSegment[] | null>(null), [retained, setRetained] = useState(false);
+  const [remindBusy, setRemindBusy] = useState<number | null>(null);   // v6.8.8.6 B4 (above the early return: hook order)
   useEffect(() => { if (!injected) void loadMinutes(record.id).then(setM); }, [record.id, injected]);
   useEffect(() => { if (m) void minutesTranscriptStatus(m).then(s => { setTranscript(transcriptLinkText(s)); setRetained(s.state === 'retained'); }); }, [m]);
   useEffect(() => { void notesReadiness().then(setNotes); }, []);
@@ -123,6 +125,15 @@ export function MinutesCard({ record, minutes: injected, onOpen }: { record: Min
   const send = async (repeat = false) => { setBusy('notes'); const r = await sendMinutesToNotes(m.id, { again: repeat }); setNote(r.text); setBusy(''); setAgain(r.outcome === 'duplicate'); if (r.outcome === 'missing') setNotes({ ready: false, reason: `Set up “${NOTES_SHORTCUT}” to enable` }); };
   const move = async () => { if (!dest.trim()) return; setBusy('move'); const r = await moveMinutes(m.id, dest.trim()); setBusy(''); setMoving(false); setNote(r ? `Moved to ${r.projectName}.` : 'Could not move the minutes.'); };
   const notesDisabled = !notes?.ready || busy !== '';
+  // v6.8.8.6 B4: an action item becomes a reminder only through its review card (TIA's approvals), never by itself.
+  const remind = async (a: MeetingMinutes['actionItems'][number], i: number) => {
+    setRemindBusy(i);
+    const { preview, unresolved } = reminderFromActionItem(a);
+    setNote(unresolved ? `Review the reminder in TIA’s approvals. “${unresolved}” isn’t a date I can set exactly, so it has no due date.` : 'Review the reminder in TIA’s approvals.');
+    try { setNote((await proposeReminder(preview, { why: `Make a reminder from the minutes “${m.title.slice(0, 60)}” (your click)` })).sentence); }
+    catch (e) { setNote(`No reminder was made: ${(e as Error).message}`); }
+    finally { setRemindBusy(null); }
+  };
   return (
     <article className="taui-minutes-card" data-minutes-card={m.id} aria-label={`Minutes: ${m.title}`}>
       <header className="taui-minutes-head">
@@ -131,7 +142,7 @@ export function MinutesCard({ record, minutes: injected, onOpen }: { record: Min
       </header>
       <p className="taui-minutes-summary">{m.summary}</p>
       <Section title="Decisions" items={m.decisions} empty="None recorded" />
-      <Section title="Action items" items={m.actionItems} empty="None recorded" render={(a: MeetingMinutes['actionItems'][number]) => <><span>{a.what}</span> <span className="tai-chip is-passive" data-owner={a.who === 'Unassigned' ? 'unassigned' : 'named'}>{a.who}</span>{a.when && <span className="tai-chip is-passive">{a.when}</span>} <time className="tai-fine">{clockLabel(a.at)}</time></>} />
+      <Section title="Action items" items={m.actionItems} empty="None recorded" render={(a: MeetingMinutes['actionItems'][number], i: number) => <><span>{a.what}</span> <span className="tai-chip is-passive" data-owner={a.who === 'Unassigned' ? 'unassigned' : 'named'}>{a.who}</span>{a.when && <span className="tai-chip is-passive">{a.when}</span>} <time className="tai-fine">{clockLabel(a.at)}</time> <button type="button" className="locai-pill tai-pill-tertiary" data-minutes-action="remind" disabled={remindBusy !== null} onClick={() => void remind(a, i)}>{remindBusy === i ? 'Waiting for your review…' : 'Make a reminder'}</button></>} />
       <Section title="Open questions" items={m.openQuestions} empty="None recorded" />
       <div className="locai-pill-group taui-minutes-actions">
         {onOpen && <button type="button" className="locai-pill tai-pill-primary" onClick={() => onOpen(m)}>Open</button>}

@@ -1,4 +1,4 @@
-import { learnedNow } from '../telemetry/client';
+import { learnedNow, readLearned } from '../telemetry/client';
 import { loadHandoverNote } from '../memory/handoverNote';
 import { withHandsTaskContext, handsTaskState } from '../hands/taskContext';
 import { markTurn, timedWait, noteTurnWait } from '../telemetry/turnTimings';
@@ -55,7 +55,10 @@ export interface AppleBrain extends Brain {
   /** v6.8.8 Gate T corrective (item 4): take a reply LocAI did not use (a hand-up word, a non-answer, an answer begun
    *  alongside a decision and dropped) out of the history Apple sees (LocAI Senses `discard`; the profile session's
    *  historyTransform leaves it out). The turn is then one Apple did not answer, so it is caught up on it as text. */
-  discardReply?(ref: AppleReplyRef | null): void;
+  /** `wrong` (v6.8.8.6 session 5B R2b): the reply was never an answer (its line came back word for word to another
+   *  message): it leaves Apple's history and is not offered back in the catch-up either. Default: it is offered back as
+   *  what was delivered (a cut-off reply as the words he heard). */
+  discardReply?(ref: AppleReplyRef | null, o?: { wrong?: boolean }): void;
   /** v6.8.6.5 Gate 4a (R64-02): the last turn's catch-up coverage. */
   readonly lastCatchUp: { supplied: number; partial: number; omitted: number; omittedIds: string[] } | null;
   readonly readiness: AppleReadiness | null;
@@ -99,8 +102,33 @@ export const NO_TOOLS_NEEDED_LINE = 'Answer directly. No tools are needed for th
 export const APPLE_IDENTITY_LINE = `Asked who or what you are, you say you are ${PERSONA_RECORD.writtenName}, LocAI's assistant. Apple's on-device model is only what you run on: never say you are Apple's AI or that Apple developed you.`;
 /** The instructions an Apple session is opened with: the persona, then the identity line. */
 export const appleInstructions = (personaText: string) => `${personaText}\n\n${APPLE_IDENTITY_LINE}`;
-/** The light profile's fixed instructions: the light persona, the identity line, the no-tools sentence. */
-export const appleLightInstructions = (lightPersonaText: string) => `${appleInstructions(lightPersonaText)}\n\n${NO_TOOLS_NEEDED_LINE}`;
+/* v6.8.8.6 session 5B (R2a): tai-mxc8s1ad r1 "Who are you?" was answered "I'm an AI trained by Apple." on the light
+   profile with the identity line in its instructions (fixedTokens 770), and on 7dc27984 "I'm the foundation model."
+   Where and how her identity reaches the light session is chosen by measurement: route-1's identity part asks the
+   check-up's identity cases (i01 to i07) in a light profile session opened as a turn opens it, under each arrangement:
+     last  the live one: the light persona, then the identity line, then the no-tools sentence
+     first the identity line opens the instructions, before the persona
+     turn  the identity line is the light profile's line for every light turn (LocAI Senses `lightTurnLine`), next to his
+           words, and not in the fixed instructions
+   LIVE_LIGHT_IDENTITY names the one in use; the winner goes there by a one-line change. */
+export const LIGHT_IDENTITY_ARRANGEMENTS = Object.freeze(['last', 'first', 'turn'] as const);
+export type LightIdentity = typeof LIGHT_IDENTITY_ARRANGEMENTS[number];
+export const LIVE_LIGHT_IDENTITY: LightIdentity = 'last';
+/** The light profile's fixed instructions under an arrangement, and the line each light turn carries (only `turn`). Pure. */
+export function appleLightArranged(lightPersonaText: string, arrangement: LightIdentity = LIVE_LIGHT_IDENTITY): { instructions: string; turnLine?: string } {
+  if (arrangement === 'first') return { instructions: `${APPLE_IDENTITY_LINE}\n\n${lightPersonaText}\n\n${NO_TOOLS_NEEDED_LINE}` };
+  if (arrangement === 'turn') return { instructions: `${lightPersonaText}\n\n${NO_TOOLS_NEEDED_LINE}`, turnLine: APPLE_IDENTITY_LINE };
+  return { instructions: `${appleInstructions(lightPersonaText)}\n\n${NO_TOOLS_NEEDED_LINE}` };
+}
+/** The light profile's fixed instructions in the live arrangement. */
+export const appleLightInstructions = (lightPersonaText: string) => appleLightArranged(lightPersonaText).instructions;
+/** What the light profile reads on a light turn, as LocAI Senses composes it (fixed instructions, then the turn line). */
+export const appleLightAsRead = (lightPersonaText: string, arrangement: LightIdentity = LIVE_LIGHT_IDENTITY) => { const a = appleLightArranged(lightPersonaText, arrangement); return a.turnLine ? `${a.instructions}\n\n${a.turnLine}` : a.instructions; };
+/** K5 (session 5A): the light instructions the last Apple session in this page opened with (persona with its capability
+ *  facts, the handover note and the learned habits), so the check-up's identity cases ask under what a light turn really
+ *  runs under. Null until a session opened with them. */
+let openedLight: string | null = null;
+export const appleLightOpened = () => openedLight;
 /* v6.8.8 P1b (item 1) — one Apple session per conversation, with profiles.
    Cause: this brain kept two native sessions per conversation, one with the tools and a tool-less light one, and each
    was caught up on the other's turns by re-sending them as text. On Ty's Mac (afm-3 on d41f15ae, TAI's real size) one
@@ -143,6 +171,9 @@ export interface AppleSeen { ids: Set<string>; ownReplyAfter: string | null }
 export const APPLE_CATCH_UP = Object.freeze({ maxTurns: 8, get maxChars() { return sliceChars('apple', 'history'); } });
 /** v6.8.6.5 Gate 4a (R64-01): the most the summarizer is given. Callers pack whole turns under it and claim only those. */
 export const APPLE_SUMMARY_MAX_CHARS = 20_000;
+/** v6.8.8.6 session 5B (R6): what every summary of a conversation is told about a failed lookup and his correction of her
+ *  (the same sentence as scripts/tai-store/noticer.mjs SUMMARY_NOT_WANTS, which the launcher's episode summary uses). */
+export const SUMMARY_NOT_WANTS = 'A web search that found nothing, and Ty correcting a word TIA heard or read wrong, are not things he wants or prefers: say them as what happened, or leave them out.';
 /** What a turn delivered, as a model may read it. v6.8.8.2 Gate C (C2): LocAI's own host text is left out (hostText.ts):
  *  Apple's catch-up, the follow-up exchange and the noticer (memory/observer.ts) all read turns through here. */
 export function deliveredText(turn: TaiTurnV1): string {
@@ -175,7 +206,12 @@ export function appleCatchUpDetail(history: readonly TaiTurnV1[], seen: AppleSee
        of Apple's history) the block held "TIA: <her words>" and the prompt "Ty says: <the same words>". Apple's own
        transcript has no labels (LocAI Senses keeps prompts and replies as entries). Her lines are now said to her as
        hers ("You replied:"), as the persona speaks to her, and no line carries her name as a speaker. */
-    if (text) missed.push({ id: t.id, line: t.role === 'user' ? `${PERSONA_RECORD.boss.name} said: ${text}` : `You replied: ${text}` }); else empty.push(t.id);
+    /* v6.8.8.6 session 5B (R6): the carried summary of the conversation before (memory/thread.ts, a user-role turn that
+       labels itself "TIA's own summary of it, not Ty's words") was given to Apple as "Ty said: Earlier conversation…", so his
+       words seemed to be her summary, and she recited it to "Tell me any facts you remember about me." It goes in as the
+       note it is. */
+    const carried = t.id.startsWith('carried-summary:');
+    if (text) missed.push({ id: t.id, line: carried ? text : t.role === 'user' ? `${PERSONA_RECORD.boss.name} said: ${text}` : `You replied: ${text}` }); else empty.push(t.id);
   }
   const kept: Array<{ id: string; line: string; cut: boolean }> = []; let chars = 0;
   // v6.8.7.3 D1: the last question and answer are carried in full (they are what a follow-up is about); older lines keep
@@ -240,8 +276,8 @@ interface AppleSlot { kind: 'tools' | 'light'; id: string | null; hash: string; 
 
 /** v6.8.8 U3 (item 4b): a light turn's prompt, as one pure function, so the probe part `light-facts` asks Apple's model
  *  with exactly the prompt a light turn sends. Parts in order; empty ones are left out; Ty's words come last. */
-export function appleLightPrompt(p: { catchUp?: string; dateLine?: string; notNow?: string; hostRead?: string; memory?: string; hostData?: string; working?: string; continues?: boolean; appleExit?: boolean; /** Gate A2 (A2-3) */ aboutTy?: boolean }, userText: string): string {
-  return `${[p.catchUp, p.dateLine, p.notNow, p.hostRead, p.memory, p.hostData, p.working, p.continues ? CONTINUED_TURN_LINE : '', p.aboutTy ? ABOUT_TY_TURN_LINE : '', p.appleExit ? APPLE_EXIT_LINE : ''].filter(Boolean).map(x => `${x}\n\n`).join('')}Ty says: ${userText}`;
+export function appleLightPrompt(p: { catchUp?: string; dateLine?: string; notNow?: string; hostRead?: string; memory?: string; hostData?: string; working?: string; continues?: boolean; appleExit?: boolean; /** Gate A2 (A2-3) */ aboutTy?: boolean; /** 6B C3 */ kept?: string }, userText: string): string {
+  return `${[p.catchUp, p.dateLine, p.notNow, p.hostRead, p.memory, p.hostData, p.working, p.continues ? CONTINUED_TURN_LINE : '', p.aboutTy ? ABOUT_TY_TURN_LINE : '', p.appleExit ? APPLE_EXIT_LINE : '', p.kept].filter(Boolean).map(x => `${x}\n\n`).join('')}Ty says: ${userText}`;
 }
 export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManifest; sessionPrefix?: string; refusalAsReply?: boolean; config?: () => TaiConfigValues['apple']; tools?: boolean; toolDeadlineMs?: number;
   /** v6.8.7: refuse (AppleOverWindow) instead of sending a packed request over Apple's window, so the caller's fallback answers. */
@@ -287,10 +323,11 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
   const undoSeen = new WeakMap<AppleReplyRef, () => void>();
   const brain: AppleBrain = {
     lastReplyRef: () => lastReply,
-    discardReply(ref) {
+    discardReply(ref, o = {}) {
       if (!ref || ref.discarded) return;
       ref.discarded = true;
-      undoSeen.get(ref)?.(); undoSeen.delete(ref);
+      if (!o.wrong) undoSeen.get(ref)?.();
+      undoSeen.delete(ref);
       // An older LocAI Senses has no `discard`: the call fails and nothing else changes.
       void invoke('senses', 'appleModel', 'discard', { sessionId: ref.sessionId, replyKey: ref.key }, { deadlineMs: 5000, trace: false }).catch(() => undefined);
     },
@@ -320,7 +357,8 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       // opened without it, so the first turn that brought the note found different instructions and closed and reopened
       // the session on the turn's own path (14.3 s on a light turn in Ty's desk session; 0 on turns with no note).
       let noteTimer: ReturnType<typeof setTimeout> | undefined;
-      const note = await Promise.race([(opts.loadNote ?? defaultNote)().catch(() => undefined), new Promise<undefined>(r => { noteTimer = setTimeout(() => r(undefined), 800); })]);
+      // K5: the learned habits are read first too (bounded, beside the note), so the session never opens without them.
+      const [note] = await Promise.all([Promise.race([(opts.loadNote ?? defaultNote)().catch(() => undefined), new Promise<undefined>(r => { noteTimer = setTimeout(() => r(undefined), 800); })]), readLearned(800)]);
       clearTimeout(noteTimer);
       await open(main, behaviorText, signal, false, note);
       // v6.8.7.4 Gate 1: the light session is opened now too, so a light turn finds it open and warm. If it cannot open,
@@ -336,7 +374,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       // v6.8.6.6 Gate 1e: the signal it is given carries a preemption when Ty speaks or types; aborting the call
       // cancels it in LocAI Senses (the end-to-end abort path), so Apple's model is released, then the summary resumes.
       const { result } = await withPriority(RESOURCES.appleModel, 'background', (s) => invoke<{ values: { summary?: unknown }; ms: number }>('senses', 'appleModel', 'decide', {
-        prompt: `Summarize this earlier part of a conversation in under 120 words. Keep facts Ty stated, open questions and decisions.\n\n${text.slice(0, APPLE_SUMMARY_MAX_CHARS)}`,
+        prompt: `Summarize this earlier part of a conversation in under 120 words. Keep facts Ty stated, open questions and decisions. ${SUMMARY_NOT_WANTS}\n\n${text.slice(0, APPLE_SUMMARY_MAX_CHARS)}`,
         instructions: APPLE_COMPACTION_INSTRUCTIONS, schema: { name: 'Compaction', fields: [{ name: 'summary', kind: 'string', description: 'The summary.' }] }, temperature: 0 },
         { signal: s, deadlineMs: 15000, trace: false }), { signal });
       return { summary: String(result.values.summary ?? ''), ms: result.ms };
@@ -430,12 +468,13 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
          a LocAI Senses build that does not take the line, the prompt carries it as before. */
       /* v6.8.8 Gate A2 (A2-3): the about-Ty line rides the same way (a turn line of the light profile where LocAI Senses
          takes one, else in the prompt), so it is for that turn only where it can be. */
-      const turnLines = [context.aboutTy ? ABOUT_TY_TURN_LINE : '', context.appleExit ? APPLE_EXIT_LINE : ''].filter(Boolean);
+      // R2a: under the `turn` arrangement her identity is the first line of every light turn.
+      const turnLines = [isLight ? appleLightArranged('').turnLine ?? '' : '', context.aboutTy ? ABOUT_TY_TURN_LINE : '', context.appleExit ? APPLE_EXIT_LINE : ''].filter(Boolean);
       const linesInInstructions = profiled && isLight && !!s.turnLine && turnLines.length > 0;
       const exitInInstructions = linesInInstructions && !!context.appleExit;
       const prompt = isLight
-        ? appleLightPrompt({ catchUp, dateLine: lightDateLine(userText), notNow, hostRead: context.hostRead, memory: context.memory?.compact.text, hostData: context.hostData?.text, working: workingMode === 'conversation' ? '' : working, continues: !!context.continues, aboutTy: !!context.aboutTy && !linesInInstructions, appleExit: !!context.appleExit && !exitInInstructions }, userText)
-        : `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? `${shortNowLine()}\n\n` : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${notNow ? `${notNow}\n\n` : ''}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}${context.hostData ? `${context.hostData.text}\n\n` : ''}${working ? `${working}\n\n` : ''}${context.continues ? `${CONTINUED_TURN_LINE}\n\n` : ''}${context.aboutTy ? `${ABOUT_TY_TURN_LINE}\n\n` : ''}${context.appleExit ? `${APPLE_EXIT_LINE}\n\n` : ''}Ty says: ${userText}`;
+        ? appleLightPrompt({ catchUp, dateLine: lightDateLine(userText), notNow, hostRead: context.hostRead, memory: context.memory?.compact.text, hostData: context.hostData?.text, working: workingMode === 'conversation' ? '' : working, continues: !!context.continues, aboutTy: !!context.aboutTy && !linesInInstructions, appleExit: !!context.appleExit && !exitInInstructions, ...(context.kept ? { kept: context.kept } : {}) }, userText)
+        : `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? `${shortNowLine()}\n\n` : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${notNow ? `${notNow}\n\n` : ''}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}${context.hostData ? `${context.hostData.text}\n\n` : ''}${working ? `${working}\n\n` : ''}${context.continues ? `${CONTINUED_TURN_LINE}\n\n` : ''}${context.aboutTy ? `${ABOUT_TY_TURN_LINE}\n\n` : ''}${context.appleExit ? `${APPLE_EXIT_LINE}\n\n` : ''}${context.kept ? `${context.kept}\n\n` : ''}Ty says: ${userText}`;
       const requestBudget = estimateAppleRequest({ prompt, instructions: linesInInstructions ? `${instructions}\n\n${turnLines.join('\n\n')}` : instructions, tools: tools.decls, outputTokens: gen?.maxTokens ?? undefined });
       if (requestBudget.currentRequestOverBudget && opts.refuseOverWindow?.()) throw new AppleOverWindow(requestBudget.inputTokens + requestBudget.reservedOutputTokens, requestBudget.contextTokens);
       // v6.8.6.5 Gate 5: an owner-facing Apple reply goes ahead of background summaries on Apple's model.
@@ -480,7 +519,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       undoSeen.set(ref, () => { if (context.currentTurnId && seen.ownReplyAfter === context.currentTurnId) { seen.ownReplyAfter = ownBefore; if (!sawBefore) seen.ids.delete(context.currentTurnId); } });
       if (signal.aborted) brain.discardReply!(ref);   // finished after its caller had already let it go
       /* v6.8.6.5 Gate 4b: "what the model saw" for this Apple call (metadata only). */
-      void recordModelSaw({ surface: 'tai', label: 'TAI · Apple Intelligence (on-device)', provider: 'apple-intelligence', model: `apple-on-device · macOS ${osBuild}`, ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}),
+      void recordModelSaw({ surface: 'tai', label: 'TIA · Apple Intelligence (on-device)', provider: 'apple-intelligence', model: `apple-on-device · macOS ${osBuild}`, ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}),
         supplied: [...catchUpDetail.supplied.map(id => ({ id, kind: 'conversation-turn', revision: 'unknown', chars: null, extent: 'full' as const })), ...catchUpDetail.partial.map(id => ({ id, kind: 'conversation-turn', revision: 'unknown', chars: null, extent: 'partial' as const })),
           ...(context.memory?.compact.ids ?? []).map(id => ({ id, kind: 'tai-memory', revision: 'unknown', chars: null, extent: 'full' as const })),
           ...(context.hostRead ? [{ id: 'host-read', kind: 'host-read', revision: 'unknown', chars: context.hostRead.length, extent: 'full' as const }] : []),
@@ -603,6 +642,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     if (s.kind === 'tools') {
       // What LocAI Senses says it opened, never what was asked.
       s.profiles = askProfiles && result?.profiles === 'native'; s.lightInstructions = s.profiles ? lightInstructions : undefined; s.turnLine = s.profiles && result?.turnLine === true;
+      if (lightInstructions && lightPersona) openedLight = appleLightAsRead(lightPersona.text);   // R2a: as the light turn reads it
       profilesNotRun = s.profiles ? null : askProfiles ? profilesNotRunReason(result?.profiles) : profilesStopped;
     }
     // v6.8.7.4 Gate 1: every (re)open is prewarmed at once, never awaited by the turn that opened it.

@@ -3,7 +3,12 @@ import { readHandsTaskForContext, handsPresence, subscribeHandsPresence, type Ha
 import { NATIVE_DUMMY_PLAN, nativeExecutionPresence, recoverNativeExecution, subscribeNativeExecution, type NativeExecutionView } from './nativeExecution';
 import { actionRecords } from '../capabilities/actionRecords';
 import type { TaiResponderContext } from '../responder';
-const relevant = (text: string) => /\b(?:parking|booking|reservation|covered|trip|this task|where were we|what (?:are you|am I) looking at|resume (?:the |this )?(?:task|rehearsal|simulation))\b/i.test(text);
+/* v6.8.8.6 session 4 (S3). The keyword regex `relevant` (parking, booking, trip, "where were we"…) no longer takes part in
+   the choice. Cause (Ty's packing question, GATE_C C9): it added the Hands projection, and its source restriction, to an
+   ordinary question that said "trip". Now the projection is added only when there is a Hands task to project: a task
+   started in this app (the pilot's live host) or a native rehearsal the host has a record of. A task kept only in storage
+   from an earlier run is not projected into ordinary turns. Nothing reads his words. */
+export function handsTaskOpen(): boolean { recoverNativeExecution(); return !!handsPresence() || !!nativeExecutionPresence(); }
 export function projectHandsTask(task: HandsTask | null, native: NativeExecutionView | null, now = Date.now()) {
   if (!task && !native) return null;
   const terms = task?.tripPreparation?.terms;
@@ -21,8 +26,15 @@ export function projectHandsTask(task: HandsTask | null, native: NativeExecution
 }
 /** Applied only inside local brain adapters, after cloud routing; taints later replies/history through the existing policy. */
 export async function withHandsTaskContext(text: string, context: TaiResponderContext, provider: 'apple' | 'qwen' = 'apple'): Promise<TaiResponderContext> {
-  if (!relevant(text)) return context;
-  recoverNativeExecution();
+  /* v6.8.8.6 session 3 (C9; Ty's tai-mxawv8bv-ck4wap, "…what are 3 items that I should pack first?"). Cause: the web answer
+     asks the local model with the pages as its host data (browser/webLookup.ts answerFromDocs); this wrapper then read the
+     question's words, found "trip" in the joined sentence, added the Hands task to the pages and marked the reply as
+     answered from it (Hands source restriction, qwenResponder.ts "Answered from a bounded local Hands task projection").
+     A web answer is answered from the pages it read, from the host's own data items, never from the Hands task: nothing
+     is added and nothing is marked. */
+  if (context.hostData?.items.some(i => i.kind === 'web-passage')) return context;
+  void text;
+  if (!handsTaskOpen()) return context;
   let task: HandsTask | null = null;
   try { task=await readHandsTaskForContext(); } catch { /* unknown remains unknown */ }
   context.signal?.throwIfAborted();

@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { buildReceipt, COMMENT_BUDGET, extractReceipt, payloadHash, privacyFindings, receiptShapeProblems, renderComment, sanitizeResult, scrubText } from './receipt.mjs';
 import { KIT_ROOT, loadProbeList, runModuleProbe, runNpmProbe } from './kit.mjs';
 import { simFields, metricKey } from './probes/browser-sim-mac.mjs';
-import { summarize as quickSummary } from './probes/ci-quick-lane.mjs';
+import { summarize as quickSummary, carriedFiles, failedFiles, freeGiB } from './probes/ci-quick-lane.mjs';
 import { tscErrors, firstError } from './probes/ci-lib.mjs';
 import { run as runSwiftTests, requiresSwiftFiles } from './probes/ci-swift-tests.mjs';
 import { run as runNativeBuild } from './probes/native-apps-build.mjs';
@@ -135,7 +135,11 @@ test('the ci and sandbox-ci stages: every directive step, detail on, and sandbox
   for (const id of ['ci-typecheck', 'ci-build', 'native-apps-build', 'browser-sim-mac', 'ci-swift-tests', 'ci-quick-lane', ...list.stages['browse-a']]) assert.ok(ci.includes(id), `ci runs ${id}`);
   for (const id of ci) assert.equal(list.probes[id].detail === true || id === 'kit-self-check', true, `${id} reports failure detail`);
   for (const id of ['locai-launcher', 'capture-shield-gallery']) assert.ok(!sb.includes(id), `sandbox-ci leaves out ${id}`);
-  assert.deepEqual(sb, ci.filter(id => !['locai-launcher', 'capture-shield-gallery'].includes(id)));
+  // v6.8.8.5 Gate X (X5, 40e1c693) added the CI VM browser lane to sandbox-ci only: every `ci-browser-` step, and none in ci.
+  const browser = sb.filter(id => id.startsWith('ci-browser-'));
+  assert.deepEqual(browser.slice().sort(), ['ci-browser-hub-entry', 'ci-browser-ownership']);
+  assert.ok(!ci.some(id => id.startsWith('ci-browser-')), 'ci has no browser-lane step');
+  assert.deepEqual(sb.filter(id => !id.startsWith('ci-browser-')), ci.filter(id => !['locai-launcher', 'capture-shield-gallery'].includes(id)));
   assert.equal(JSON.parse(readFileSync(join(KIT_ROOT, 'scripts/probe/probe-list.json'), 'utf8')).probes['native-apps-build'].kind, 'module');
 });
 
@@ -187,6 +191,33 @@ test('quick lane base: green (ancestor of HEAD) first, then the push before, the
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('quick lane base: `none` plans from where the branch left main (fork), else the before; a usable green still wins; baseCovers', async () => {
+  const { quickLaneBase, baseCovers, BASE_WORDS } = await import('./probes/ci-quick-lane.mjs');
+  const { spawnSync } = await import('node:child_process');
+  const git = (cwd, ...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { cwd, encoding: 'utf8' }).stdout.trim();
+  const dir = mkdtempSync(join(tmpdir(), 'locai-fork-'));
+  try {
+    git(dir, 'init', '-q', '-b', 'main'); git(dir, 'commit', '-q', '--allow-empty', '-m', 'a');
+    const a = git(dir, 'rev-parse', 'HEAD');
+    git(dir, 'checkout', '-q', '-b', 'work'); git(dir, 'commit', '-q', '--allow-empty', '-m', 'b'); const b = git(dir, 'rev-parse', 'HEAD');
+    git(dir, 'commit', '-q', '--allow-empty', '-m', 'c'); const c = git(dir, 'rev-parse', 'HEAD');
+    // No origin/main yet: `none` falls back to the push's before (or null).
+    assert.deepEqual(quickLaneBase({ LOCAI_QUICK_GREEN_BASE: 'none', LOCAI_QUICK_BASE: c }, dir), { sha: c, from: 'before' }, 'none without origin/main: the before');
+    assert.equal(quickLaneBase({ LOCAI_QUICK_GREEN_BASE: 'none' }, dir), null, 'none without origin/main or before');
+    git(dir, 'update-ref', 'refs/remotes/origin/main', a);
+    assert.deepEqual(quickLaneBase({ LOCAI_QUICK_GREEN_BASE: 'none', LOCAI_QUICK_BASE: c }, dir), { sha: a, from: 'fork' }, 'none with origin/main: the merge-base, not the before');
+    assert.deepEqual(quickLaneBase({ LOCAI_QUICK_GREEN_BASE: 'none' }, dir), { sha: a, from: 'fork' }, 'none alone');
+    assert.deepEqual(quickLaneBase({ LOCAI_QUICK_GREEN_BASE: b, LOCAI_QUICK_BASE: c }, dir), { sha: b, from: 'green' }, 'a usable green wins');
+    assert.deepEqual(quickLaneBase({ LOCAI_QUICK_BASE: c }, dir), { sha: c, from: 'before' }, 'no green variable: the before, fork unused');
+    assert.deepEqual(quickLaneBase({ LOCAI_QUICK_GREEN_BASE: '', LOCAI_QUICK_BASE: c }, dir), { sha: c, from: 'before' }, 'empty green (history unreadable): the before');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+  assert.equal(baseCovers({ sha: 'x', from: 'green' }), true);
+  assert.equal(baseCovers({ sha: 'x', from: 'fork' }), true);
+  assert.equal(baseCovers({ sha: 'x', from: 'before' }), false, 'a push before covers that push alone');
+  assert.equal(baseCovers(null), true, 'origin/main covers it all');
+  assert.deepEqual(Object.keys(BASE_WORDS).sort(), ['before', 'fork', 'green']);
+});
+
 test('ci-quick-lane metrics: baseLastGreen and slow1Ms..slow20Ms (slowest first, numbers only) survive the receipt', async () => {
   const { summarize } = await import('./probes/ci-quick-lane.mjs');
   const rows = Array.from({ length: 25 }, (_, i) => ({ file: `tests/t${i}.ts`, status: 'PASS', ms: (i * 37) % 101 + 1 })).concat([{ file: 'tests/noms.ts', status: 'PASS' }, { file: 'tests/nan.ts', status: 'PASS', ms: 'x' }]);
@@ -225,7 +256,7 @@ test('v6.8.8.5 G0: ci and sandbox-ci both run the preflight and the four native 
   const named = Object.entries(list.probes).filter(([, d]) => d.module === 'scripts/probe/probes/ci-native-sim.mjs').map(([, d]) => d.simulation).sort();
   assert.deepEqual(named, ['ambient', 'bargein', 'shortcuts', 'voice-input']);
   const sb = list.stages['sandbox-ci'], ci = list.stages.ci;
-  assert.deepEqual(sb, ci.filter(id => !['locai-launcher', 'capture-shield-gallery'].includes(id)));
+  assert.deepEqual(sb.filter(id => !id.startsWith('ci-browser-')), ci.filter(id => !['locai-launcher', 'capture-shield-gallery'].includes(id)));
 });
 
 test('v6.8.8.5 G0: probeListProblems rejects a bad simulation value and accepts a good one', async () => {
@@ -363,4 +394,27 @@ test('v6.8.8.5 A7: the ci and sandbox-ci stages both list ci-model-integration, 
   assert.equal(list.probes['ci-model-integration'].detail, true);
   assert.equal(list.probes['ci-model-integration'].detailOnPass, true, 'its detail (which model passed) is kept on a pass row');
   assert.equal(list.probes['ci-model-integration'].module, 'scripts/probe/probes/ci-model-integration.mjs');
+});
+
+// ── v6.8.8.6 Gate 0 (items 1 and 6): carried files, failed files, free disk ──────────────────────────────────────
+test('carriedFiles: commas and whitespace, de-duplicated, only paths under tests/ or scripts/', () => {
+  const env = { LOCAI_QUICK_CARRY: 'tests/a/one.ts, tests/b/two.tsx\nscripts/x.test.mjs,tests/a/one.ts ../etc src/x.ts /tests/abs.ts' };
+  assert.deepEqual(carriedFiles(env), ['tests/a/one.ts', 'tests/b/two.tsx', 'scripts/x.test.mjs']);
+  assert.deepEqual(carriedFiles({}), []);
+  assert.deepEqual(carriedFiles({ LOCAI_QUICK_CARRY: '' }), []);
+});
+
+test('failedFiles: FAILED rows only, never the hygiene or boot-check rows', () => {
+  const rows = [
+    { file: 'tests/a.ts', status: 'FAILED' }, { file: 'tests/b.ts', status: 'FLAKY' }, { file: 'tests/c.ts', status: 'KNOWN' }, { file: 'tests/d.ts', status: 'PASS' },
+    { file: 'scripts/check-no-artifacts.mjs', status: 'FAILED' }, { file: 'scripts/boot-check.mjs', status: 'FAILED' }, { file: 'scripts/q.test.mjs', status: 'FAILED' },
+  ];
+  assert.deepEqual(failedFiles({ rows }), ['tests/a.ts', 'scripts/q.test.mjs']);
+  assert.deepEqual(failedFiles(null), []);
+});
+
+test('freeGiB: GiB to one decimal from an injected statfs, null when statfs throws', () => {
+  assert.equal(freeGiB('/x', () => ({ bavail: 3 * 2 ** 18, bsize: 4096 })), 3);
+  assert.equal(freeGiB('/x', () => ({ bavail: 1.26 * 2 ** 30 / 4096, bsize: 4096 })), 1.3);
+  assert.equal(freeGiB('/x', () => { throw new Error('nope'); }), null);
 });

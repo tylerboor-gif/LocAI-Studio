@@ -1,0 +1,99 @@
+// ── nightReport.mjs (v6.8.8.6 session 4, Gate M) — the last night, as counts and codes ──
+// Probe stage night-1 reads it (GET /tai/diagnostics/g0?part=night) and Check-up › Health › Sleep says it in words. One
+// report from the stores, changing nothing: each sleep pass in the window (steps, changes, private-cloud calls, times it
+// stopped for a conversation, the heavier step's stop code, the codes of what was not kept), the memories made in the
+// window by source and kind, and the conversations the noticer took in against those it skipped (as scripted, or for
+// its mode, or interrupted). Never a word of memory or turn text, never an id: counts, codes and booleans (house rule 1).
+// Pure: every input is passed in, and `now` is the caller's clock.
+
+export const NIGHT_WINDOW_MS = 24 * 3_600_000;
+export const NIGHT_PASSES_SHOWN = 4;   // passes listed one by one (receipt metrics are bounded at 64)
+const METRIC = /^[a-z][a-zA-Z0-9_]{0,47}$/;
+const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+const code = (v) => { const s = String(v ?? 'unknown'); return /^[A-Za-z][A-Za-z0-9:_-]{0,39}$/.test(s) ? s : 'other'; };   // a code, never squashed text
+const bump = (o, k, n = 1) => { o[k] = (o[k] ?? 0) + n; return o; };
+const pascal = (s) => String(s ?? '').split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join('') || 'None';
+
+/**
+ * @param passes sleep.history().passes (any order); @param memories store.list({ includeDeleted: true }) rows;
+ * @param noticeRows store.noticeLog({ since }) rows; @param scripted store.scriptedSkips({ since }) → { noticer, tai }.
+ */
+export function nightReport({ passes = [], memories = [], noticeRows = [], scripted = null, now = Date.now(), windowMs = NIGHT_WINDOW_MS } = {}) {
+  const since = now - windowMs;
+  const inWindow = (Array.isArray(passes) ? passes : []).filter((p) => p && num(p.startedAt) >= since).sort((a, b) => num(b.startedAt) - num(a.startedAt));
+  const changesByKind = {};
+  const list = inWindow.map((p) => {
+    const changes = Array.isArray(p.changes) ? p.changes : [];
+    for (const c of changes) bump(changesByKind, code(c?.kind));
+    const notKept = {};
+    for (const v of Array.isArray(p.verdicts) ? p.verdicts : []) if (v && v.kept !== true) bump(notKept, code(v.why));
+    return {
+      startedAt: num(p.startedAt), finished: p.finished === true, quiet: p.quiet === true, steps: num(p.steps), yields: num(p.yields),
+      pccCalls: num(p.privateCloud?.calls), changes: changes.length, undone: changes.filter((c) => c?.undoneAt).length,
+      heavy: p.heavy ? { asked: p.heavy.asked === true, stop: p.heavy.stop ? code(p.heavy.stop) : null } : null, notKept,
+    };
+  });
+  const made = (Array.isArray(memories) ? memories : []).filter((m) => m && num(m.createdAt) >= since && m.kind !== 'handover');
+  const bySource = {}, byKind = {};
+  for (const m of made) { bump(bySource, code(m.source)); bump(byKind, code(m.kind)); }
+  const rows = (Array.isArray(noticeRows) ? noticeRows : []).filter((r) => r && num(r.at) >= since);
+  const skippedBy = {};
+  for (const r of rows) if (r.skipped) bump(skippedBy, code(r.skipped));
+  const takenIn = rows.filter((r) => !r.skipped);
+  return {
+    since, windowMs,
+    passes: list,
+    totals: { passes: list.length, finished: list.filter((p) => p.finished).length, quiet: list.filter((p) => p.quiet).length, heavy: list.filter((p) => p.heavy).length,
+      changes: list.reduce((n, p) => n + p.changes, 0), undone: list.reduce((n, p) => n + p.undone, 0), pccCalls: list.reduce((n, p) => n + p.pccCalls, 0), yields: list.reduce((n, p) => n + p.yields, 0) },
+    changesByKind,
+    memoriesMade: { total: made.length, live: made.filter((m) => !m.deletedAt).length, bySource, byKind },
+    noticer: {
+      takenIn: takenIn.length, kept: takenIn.reduce((n, r) => n + num(r.kept), 0), reinforced: takenIn.reduce((n, r) => n + num(r.reinforced), 0),
+      // a conversation skipped as scripted never reaches the noticer's own log: the memory store counts it (memory.mjs scriptedSession)
+      skippedScripted: num(scripted?.noticer), skipped: skippedBy,
+    },
+  };
+}
+
+/** The report as receipt metrics: camelCase names, numbers and booleans, at most 64 (63 plus `metricsDropped`). Pure. */
+export function nightMetrics(r) {
+  const out = {};
+  const t = r?.totals ?? {};
+  out.passesN = num(t.passes); out.passesFinished = num(t.finished); out.passesQuiet = num(t.quiet); out.passesHeavy = num(t.heavy);
+  out.changesN = num(t.changes); out.changesUndone = num(t.undone); out.pccCalls = num(t.pccCalls); out.yields = num(t.yields);
+  const mm = r?.memoriesMade ?? {};
+  out.memoriesMade = num(mm.total); out.memoriesMadeLive = num(mm.live);
+  for (const [k, v] of Object.entries(mm.bySource ?? {})) out[`madeSource${pascal(k)}`.slice(0, 48)] = num(v);
+  for (const [k, v] of Object.entries(mm.byKind ?? {})) out[`madeKind${pascal(k)}`.slice(0, 48)] = num(v);
+  const n = r?.noticer ?? {};
+  out.noticerTookIn = num(n.takenIn); out.noticerKept = num(n.kept); out.noticerReinforced = num(n.reinforced); out.noticerSkippedScripted = num(n.skippedScripted);
+  for (const [k, v] of Object.entries(n.skipped ?? {})) out[`noticerSkipped${pascal(k)}`.slice(0, 48)] = num(v);
+  for (const [k, v] of Object.entries(r?.changesByKind ?? {})) out[`changeKind${pascal(k)}`.slice(0, 48)] = num(v);
+  (Array.isArray(r?.passes) ? r.passes : []).slice(0, NIGHT_PASSES_SHOWN).forEach((p, i) => {
+    const pre = `p${i + 1}`;
+    out[`${pre}Steps`] = num(p.steps); out[`${pre}Changes`] = num(p.changes); out[`${pre}PccCalls`] = num(p.pccCalls); out[`${pre}Yields`] = num(p.yields);
+    out[`${pre}Finished`] = p.finished === true; out[`${pre}Heavy`] = !!p.heavy;
+    if (p.heavy?.stop) out[`${pre}HeavyStop${pascal(p.heavy.stop)}`.slice(0, 48)] = true;
+    for (const [k, v] of Object.entries(p.notKept ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 3)) out[`${pre}NotKept${pascal(k)}`.slice(0, 48)] = num(v);
+  });
+  const ok = Object.entries(out).filter(([k, v]) => METRIC.test(k) && (typeof v === 'boolean' || Number.isFinite(v)));
+  return ok.length <= 64 ? Object.fromEntries(ok) : { ...Object.fromEntries(ok.slice(0, 63)), metricsDropped: ok.length - 63 };
+}
+
+const HEAVY_STOP_WORDS = { kept: 'kept a change', 'nothing-to-try': 'had nothing to work on', 'no-draft': 'drafted nothing', unsupported: 'found no supported edit', 'composed-failed': 'failed its re-run',
+  'set-lost': 'would have cost the routing set a case', 'check-unavailable': 'could not run a check and waits', cap: 'found the night’s drafts used up', conversation: 'stopped for a conversation' };
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** The report in words, a few sentences for Check-up › Health › Sleep. Pure. */
+export function nightWords(r) {
+  const t = r?.totals ?? {};
+  if (!num(t.passes)) return ['No sleep pass in the last 24 hours.'];
+  const lines = [];
+  const quiet = num(t.quiet), heavyPass = (r.passes ?? []).find((p) => p.heavy);
+  lines.push(`${plural(num(t.passes), 'pass', 'passes')} in the last 24 hours${quiet ? ` (${quiet} quiet)` : ''}: ${plural(num(t.changes), 'change')}${num(t.undone) ? `, ${num(t.undone)} undone` : ''}, ${plural(num(t.pccCalls), 'private-cloud call')}${num(t.yields) ? `, stopped ${plural(num(t.yields), 'time')} for a conversation` : ''}.`);
+  if (heavyPass) lines.push(`The heavier step ${HEAVY_STOP_WORDS[heavyPass.heavy.stop] ?? (heavyPass.heavy.stop ? `stopped (${heavyPass.heavy.stop})` : 'did not finish')}.`);
+  const mm = r.memoriesMade ?? {};
+  lines.push(num(mm.total) ? `She made ${plural(num(mm.total), 'memory', 'memories')} (${Object.entries(mm.bySource ?? {}).map(([k, v]) => `${v} ${k}`).join(', ')}).` : 'She made no new memory.');
+  const n = r.noticer ?? {}, other = Object.values(n.skipped ?? {}).reduce((a, b) => a + num(b), 0);
+  lines.push(`The noticer took in ${plural(num(n.takenIn), 'conversation')} and kept ${plural(num(n.kept), 'memory', 'memories')}; it skipped ${num(n.skippedScripted)} as scripted${other ? ` and ${other} for other reasons` : ''}.`);
+  return lines;
+}

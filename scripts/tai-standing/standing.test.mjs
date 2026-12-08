@@ -114,7 +114,7 @@ test('quitting asks first, is bound to one app, is graceful, and is reported onl
 
 test('the preferences, the routes and the setting that hides app names', async () => {
   assert.deepEqual(sanitizeStandingPrefs({ seeApps: 'yes', speakUp: 'loud' }), DEFAULT_STANDING_PREFS);
-  assert.deepEqual(DEFAULT_STANDING_PREFS, { seeApps: true, speakUp: 'important', quietHours: null, idleWork: true }, 'seeing running apps is on by default; speaking up is Important only; no quiet hours until Ty sets them');
+  assert.deepEqual(DEFAULT_STANDING_PREFS, { seeApps: true, speakUp: 'important', quietHours: null, idleWork: true, keepSignedIn: [] }, 'seeing running apps is on by default; speaking up is Important only; no quiet hours until Ty sets them');
   const dir = mkdtempSync(join(tmpdir(), 'standing-'));
   const exec = execOf({ 'ps -A': PS, 'sysctl vm.swapusage': SWAP, 'pmset -g batt': BATT });
   const svc = createStandingService({ prefsDir: dir, health, guardRequest: (req) => (req.headers?.['x-locai-client'] === 'locai-app' ? { ok: true } : { ok: false, code: 403, error: 'no' }), readBoundedJson: async (req) => ({ body: req.body }), execFile: exec, statfs, platform: 'darwin' });
@@ -122,11 +122,29 @@ test('the preferences, the routes and the setting that hides app names', async (
   assert.equal((await svc.handle(new URL('http://x/tai/standing/mac'), { method: 'GET', headers: {} }, (code) => assert.equal(code, 403))), true, 'guarded');
   const mac = await call('GET', 'mac');
   assert.equal(mac.code, 200); assert.match(mac.body.text, /Google Chrome/);
-  assert.deepEqual((await call('POST', 'prefs', { seeApps: false })).body, { seeApps: false, speakUp: 'important', quietHours: null, idleWork: true });
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'standing.json'), 'utf8')).prefs, { seeApps: false, speakUp: 'important', quietHours: null, idleWork: true }, 'kept on this Mac');
+  assert.deepEqual((await call('POST', 'prefs', { seeApps: false })).body, { seeApps: false, speakUp: 'important', quietHours: null, idleWork: true, keepSignedIn: [] });
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'standing.json'), 'utf8')).prefs, { seeApps: false, speakUp: 'important', quietHours: null, idleWork: true, keepSignedIn: [] }, 'kept on this Mac');
   assert.doesNotMatch(JSON.stringify((await call('GET', 'mac')).body), /Chrome/, 'off: no names, also in the text');
   assert.equal((await call('POST', 'quit/ask', { app: 'Safari' })).body.code, 'apps-hidden', 'off: TAI cannot offer to quit what he cannot see');
   assert.equal((await call('GET', 'governor')).body.level, 'warning');
+});
+
+test('H5 (v6.8.8.6 session 6): keepSignedIn is off for every site; only https origins are kept, deduplicated, at most 20; the route keeps and reads them', async () => {
+  assert.deepEqual(sanitizeStandingPrefs({}).keepSignedIn, [], 'off by default');
+  assert.deepEqual(sanitizeStandingPrefs({ keepSignedIn: 'https://parkrdu.com' }).keepSignedIn, [], 'not a list is nothing');
+  const mixed = sanitizeStandingPrefs({ keepSignedIn: ['https://parkrdu.com', 'http://parkrdu.com', 'https://parkrdu.com/RaleighDurhamBooking/', 'https://parkrdu.com', 'ftp://example.com', 'not a url', 42, null, 'https://example.com:8443', 'https://test.example.com'] }).keepSignedIn;
+  assert.deepEqual(mixed, ['https://parkrdu.com', 'https://example.com:8443', 'https://test.example.com'], 'https origins only: no http, no path, no other scheme, no repeats');
+  const many = Array.from({ length: 30 }, (_, i) => `https://site${i}.example.com`);
+  assert.equal(sanitizeStandingPrefs({ keepSignedIn: many }).keepSignedIn.length, 20, 'at most 20 sites');
+  assert.deepEqual(sanitizeStandingPrefs({ keepSignedIn: many }).keepSignedIn, many.slice(0, 20), 'the first 20 are kept');
+  const dir = mkdtempSync(join(tmpdir(), 'standing-keep-'));
+  const svc = createStandingService({ prefsDir: dir, health, guardRequest: (req) => (req.headers?.['x-locai-client'] === 'locai-app' ? { ok: true } : { ok: false, code: 403, error: 'no' }), readBoundedJson: async (req) => ({ body: req.body }), platform: 'darwin' });
+  const call = async (method, path, body) => { let out; await svc.handle(new URL(`http://x/tai/standing/${path}`), { method, headers: { 'x-locai-client': 'locai-app' }, body }, (code, b) => { out = { code, body: b }; }); return out; };
+  assert.deepEqual((await call('GET', 'prefs')).body.keepSignedIn, []);
+  assert.deepEqual((await call('POST', 'prefs', { keepSignedIn: ['https://parkrdu.com', 'http://insecure.example.com'] })).body.keepSignedIn, ['https://parkrdu.com']);
+  assert.deepEqual((await call('POST', 'prefs', { seeApps: false })).body.keepSignedIn, ['https://parkrdu.com'], 'another setting leaves it');
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'standing.json'), 'utf8')).prefs.keepSignedIn, ['https://parkrdu.com'], 'kept on this Mac');
+  assert.deepEqual((await call('POST', 'prefs', { keepSignedIn: [] })).body.keepSignedIn, [], 'turned off again');
 });
 
 test('Gate 6: the standing state keeps a Mail line only as a count, a marker only as a date, and counts', async () => {
@@ -184,4 +202,81 @@ test('answer 5: noticing waits while the governor holds Apple\'s on-device work,
 
 test('answer 2: the launcher\'s approval for a quit lasts about 15 seconds', async () => {
   assert.equal(QUIT_APPROVAL_MS, 15_000);
+});
+
+/* ── v6.8.8.6 session 2, Gate A: loops merge by id, Mail "At least", the Today time, per-account markers ── */
+const L = (o) => ({ id: 'job:1', what: 'Look up train times', owner: 'tai', due: null, from: 'job', ref: '1', state: 'open', createdAt: 100, ...o });
+
+test('A3 mergeLoops: merged by id, never a swap; a loop absent from a patch is kept', async () => {
+  const { mergeLoops } = await import('./state.mjs');
+  const cur = [L({ id: 'job:1' }), L({ id: 'job:2', what: 'Second', createdAt: 200 })];
+  const out = mergeLoops(cur, [L({ id: 'job:3', what: 'Third', createdAt: 300 })]);
+  assert.deepEqual(out.map((l) => l.id), ['job:1', 'job:2', 'job:3'], 'old behaviour: the patch replaced the whole list, so a beat built from nothing wiped it');
+  assert.deepEqual(mergeLoops(cur, []).map((l) => l.id), ['job:1', 'job:2'], 'an empty patch changes nothing');
+});
+
+test('A3 mergeLoops: a closed loop never reopens, in either order of two windows', async () => {
+  const { mergeLoops } = await import('./state.mjs');
+  const open = L(), closed = L({ state: 'closed', outcome: 'done', closedAt: 500, closedBy: 'tia' });
+  const a = mergeLoops(mergeLoops([open], [closed]), [open]);          // window 1 closes it, window 2 still holds the stale open copy
+  const b = mergeLoops(mergeLoops([open], [open]), [closed]);          // the other order
+  for (const out of [a, b]) { assert.equal(out.length, 1); assert.equal(out[0].state, 'closed', 'old behaviour: the later write won, so a stale open copy reopened it'); assert.equal(out[0].outcome, 'done'); }
+});
+
+test('A3 mergeLoops: Ty\'s close wins over any later write; a known outcome replaces unknown; drop removes only closed', async () => {
+  const { mergeLoops } = await import('./state.mjs');
+  const ty = L({ state: 'closed', outcome: 'done', closedAt: 500, closedBy: 'ty' });
+  assert.equal(mergeLoops([ty], [L({ state: 'closed', outcome: 'failed', closedAt: 600, closedBy: 'tia' })])[0].closedBy, 'ty', 'a later close by TIA does not replace Ty\'s');
+  assert.equal(mergeLoops([ty], [L()])[0].state, 'closed', 'nor does an open copy');
+  const tia = L({ state: 'closed', outcome: 'done', closedAt: 500, closedBy: 'tia' });
+  assert.equal(mergeLoops([tia], [L({ state: 'closed', outcome: 'failed', closedAt: 600, closedBy: 'tia' })])[0].outcome, 'done', 'between two of TIA\'s closes the first stands');
+  assert.equal(mergeLoops([tia], [ty])[0].closedBy, 'ty', 'Ty closing it after TIA did replaces it');
+  const unk = L({ state: 'closed', outcome: 'unknown', closedAt: 500, closedBy: 'tia' });
+  assert.equal(mergeLoops([unk], [L({ state: 'closed', outcome: 'failed', closedAt: 600, closedBy: 'tia' })])[0].outcome, 'failed', 'a recorded outcome replaces unknown');
+  const open = L({ id: 'job:9', what: 'Still going' });
+  assert.deepEqual(mergeLoops([tia, open], [], ['job:1', 'job:9']).map((l) => l.id), ['job:9'], 'drop removes the closed one and never an open one');
+});
+
+test('A3 mergeLoops: over the cap the oldest closed go first, an open loop is never dropped for room', async () => {
+  const { mergeLoops, LOOPS_MAX } = await import('./state.mjs');
+  assert.equal(LOOPS_MAX, 300);
+  const many = Array.from({ length: LOOPS_MAX + 5 }, (_, i) => L({ id: `job:${i}`, what: `n${i}`, createdAt: i, ...(i < LOOPS_MAX ? { state: 'closed', outcome: 'done', closedAt: 1000 + i, closedBy: 'tia' } : {}) }));
+  const out = mergeLoops([], many);
+  assert.equal(out.length, LOOPS_MAX);
+  assert.deepEqual(out.filter((l) => l.state === 'open').length, 5, 'all five open loops stay');
+  assert.ok(!out.some((l) => l.id === 'job:0'), 'the oldest closed one went first');
+});
+
+test('A1 sanitizeLoop: a legacy done loop is closed with outcome unknown; outcome and closedBy are checked', async () => {
+  const { sanitizeLoop } = await import('./state.mjs');
+  const legacy = sanitizeLoop({ id: 'job:1', what: 'x', state: 'done', closedAt: 5 });
+  assert.equal(legacy.state, 'closed'); assert.equal(legacy.outcome, 'unknown', 'nothing recorded how it ended');
+  const bad = sanitizeLoop({ id: 'job:2', what: 'x', state: 'closed', outcome: 'exploded', closedBy: 'Sam' });
+  assert.equal(bad.outcome, 'unknown'); assert.ok(!('closedBy' in bad));
+  const open = sanitizeLoop({ id: 'job:3', what: 'x', state: 'open', outcome: 'done', closedBy: 'ty', closedAt: 9 });
+  assert.equal(open.state, 'open'); assert.ok(!('outcome' in open) && !('closedBy' in open) && !('closedAt' in open), 'an open loop carries no close fields');
+});
+
+test('A4 MAIL_COUNT_LINE accepts "At least N new emails since …" and nothing that names a sender', async () => {
+  const { MAIL_COUNT_LINE } = await import('./state.mjs');
+  assert.ok(MAIL_COUNT_LINE.test('At least 3 new emails since 2:14 pm.'));
+  assert.ok(MAIL_COUNT_LINE.test('3 new emails since 2:14 pm.'));
+  assert.ok(!MAIL_COUNT_LINE.test('At least 3 new emails from Sam since 2:14 pm.'), 'a sender is never a count');
+  assert.ok(!MAIL_COUNT_LINE.test('At least many new emails since 2:14 pm.'));
+});
+
+test('A4/A8 the state keeps todaySeenAt as a number and mailMarkers as account id and date only; patch merges loops', async () => {
+  const { createStandingState } = await import('./state.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'standing-gate-a-'));
+  const st = createStandingState({ dir, now: () => 5000 });
+  assert.equal(st.patch({ todaySeenAt: 1_700_000_000_000 }).todaySeenAt, 1_700_000_000_000);
+  assert.equal(st.patch({ todaySeenAt: 'yesterday' }).todaySeenAt, null, 'not a number: dropped');
+  const m = st.patch({ mailMarkers: { 'acct:abc-1': '2026-11-17T14:00:00Z', 'acct:bad': 'Sam wrote', 'sam@example.test': '2026-11-17T14:00:00Z', 'acct:x y': '2026-11-17T14:00:00Z' } }).mailMarkers;
+  assert.deepEqual(m, { 'acct:abc-1': '2026-11-17T14:00:00.000Z' }, 'only acct:<id> keys with a date survive');
+  st.patch({ loops: [L({ id: 'job:1' }), L({ id: 'job:2', what: 'Two', createdAt: 200 })] });
+  const s = st.patch({ loops: [L({ id: 'job:1', state: 'closed', outcome: 'failed', closedAt: 700, closedBy: 'tia' })] });
+  assert.deepEqual(s.loops.map((l) => [l.id, l.state, l.outcome ?? null]), [['job:1', 'closed', 'failed'], ['job:2', 'open', null]], 'old behaviour: a patch with one loop swapped the list and lost job:2');
+  const t = st.patch({ loops: [L({ id: 'job:1' })] });
+  assert.equal(t.loops.find((l) => l.id === 'job:1').state, 'closed', 'a stale open copy does not reopen it');
+  assert.deepEqual(st.patch({ dropLoops: ['job:1', 'job:2'] }).loops.map((l) => l.id), ['job:2'], 'dropLoops removes closed only');
 });

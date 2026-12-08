@@ -36,7 +36,7 @@ const ID = (s: string) => `v6885.b.${s}`;
 console.warn = () => {};
 
 // Gate N: A is the permanent unwired fixture (on no roster, no record), not the real gemini-4-neon, which the Hub's job integrated: the real Neon has zero gaps now.
-const A: IntegrationTarget = { provider: 'gemini', model: 'gemini-4-unwired-fixture' }, B: IntegrationTarget = { provider: 'gemini', model: 'gemini-4-xenon' }, C: IntegrationTarget = { provider: 'openai', model: 'gpt-6.1-terra' };
+const A: IntegrationTarget = { provider: 'gemini', model: 'gemini-4-unwired-fixture' }, B: IntegrationTarget = { provider: 'gemini', model: 'gemini-9.9-xenon-fixture' }, C: IntegrationTarget = { provider: 'openai', model: 'gpt-6.1-terra' };
 const SHA = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
 const TEST_A = 'tests/provider-wire/gemini-neon-request-shape.ts', TEST_B = 'tests/provider-wire/gemini-xenon-request-shape.ts';
 const row = (id: string, result: CiCheckRow['result'], code = 'OK', detail?: Record<string, string>): CiCheckRow => ({ id, result, code, ...(detail ? { detail } : {}) });
@@ -51,7 +51,7 @@ const integrationRow = (results: Array<[string, 'passed' | 'failed' | 'missing']
 const BASE_ROWS = [row('ci-typecheck', 'passed'), row('ci-build', 'passed'), row('ci-preflight', 'passed')];
 const REQUIRED_AB = [...requiredChecksFor({ build: { integrates: [A, B] } })];
 const run = (checks: CiCheckRow[], over: Partial<CiRun> = {}): CiRun => ({ state: 'green', sha: SHA, runId: 47001234567, url: 'https://github.com/o/r/actions/runs/47001234567', evidence: 'receipt', checks, required: REQUIRED_AB, ...over });
-const A_PASSED_B_FAILED = integrationRow([[A.model, 'passed'], [B.model, 'failed']], { file1: TEST_B, file1Assertion: `expected 'gemini-4-xenon-typo' to equal 'gemini-4-xenon'`, file1LastLine: 'AssertionError' });
+const A_PASSED_B_FAILED = integrationRow([[A.model, 'passed'], [B.model, 'failed']], { file1: TEST_B, file1Assertion: `expected 'gemini-9.9-xenon-fixture-typo' to equal 'gemini-9.9-xenon-fixture'`, file1LastLine: 'AssertionError' });
 
 /* ── B1 · one job, one file, a section a model ─────────────────────────────────────────────────────────────────────────────── */
 proves({ claim, id: ID('b1.integration_job_for_two_models_is_one_file_with_a_section_each_and_names_both'), evidence: 'production-behavior', sourceRef: 'modelIntake.integrationJob([a, b])' }, () => {
@@ -60,29 +60,29 @@ proves({ claim, id: ID('b1.integration_job_for_two_models_is_one_file_with_a_sec
   assert.deepEqual(one.integrates, [A], 'one model is a list of one');
   assert.deepEqual(integrationJob([A]).files![0].name, 'wire-in-gemini-4-unwired-fixture.md', 'a list of one is the same job');
   const job = integrationJob([A, B]);
-  assert.equal(job.name, 'Integrate 2 models: gemini-4-unwired-fixture and gemini-4-xenon');
+  assert.equal(job.name, 'Integrate 2 models: gemini-4-unwired-fixture and gemini-9.9-xenon-fixture');
   assert.equal(job.files!.length, 1, 'one file for both'); assert.equal(job.files![0].name, 'wire-in-2-models.md');
   assert.deepEqual(job.integrates, [A, B], 'the list is the job\'s models, in order');
   assert.equal(job.target, 'locai'); assert.equal(job.review, true);
-  assert.ok(job.ask.includes('gemini-4-unwired-fixture') && job.ask.includes('gemini-4-xenon'), 'the ask lists each model');
+  assert.ok(job.ask.includes('gemini-4-unwired-fixture') && job.ask.includes('gemini-9.9-xenon-fixture'), 'the ask lists each model');
   assert.match(job.ask, /Plan one writing task per model/); assert.match(job.ask, /wire-in-2-models\.md, one section per model/);
   const text = job.files![0].text;
   assert.equal(job.files![0].bytes, new TextEncoder().encode(text).length);
   const heads = text.split('\n').filter(l => /^## Wire in /.test(l));
   assert.equal(heads.length, 2, `one section a model; headings are demoted one level under the file's own: ${text.split('\n').filter(l => /^#+ /.test(l)).slice(0, 12)}`);
-  assert.ok(heads[0].includes('gemini-4-unwired-fixture') && heads[1].includes('gemini-4-xenon'), 'in order');
+  assert.ok(heads[0].includes('gemini-4-unwired-fixture') && heads[1].includes('gemini-9.9-xenon-fixture'), 'in order');
   assert.equal(text.split('\n').filter(l => /^# /.test(l)).length, 1, 'the file has exactly one top heading');
   /* the acceptance lines: each model's own, each naming it, both completeness lines */
-  const forA = job.acceptance.filter(l => l.includes('gemini-4-unwired-fixture')), forB = job.acceptance.filter(l => l.includes('gemini-4-xenon'));
+  const forA = job.acceptance.filter(l => l.includes('gemini-4-unwired-fixture')), forB = job.acceptance.filter(l => l.includes('gemini-9.9-xenon-fixture'));
   assert.ok(forA.length >= 3 && forB.length >= 3, `each model has acceptance lines naming it: ${forA.length}, ${forB.length}`);
   assert.equal(forA.length + forB.length, job.acceptance.length, 'every line names one model');
   assert.ok(forA.length <= 6 && forB.length <= 6, 'at most max(3, floor(12 / 2)) = 6 each');
-  assert.match(forA.at(-1)!, /The completeness test \(.*\) passes for gemini-4-unwired-fixture: it has zero integration gaps\./); assert.match(forB.at(-1)!, /passes for gemini-4-xenon/);
+  assert.match(forA.at(-1)!, /The completeness test \(.*\) passes for gemini-4-unwired-fixture: it has zero integration gaps\./); assert.match(forB.at(-1)!, /passes for gemini-9.9-xenon-fixture/);
   assert.equal(briefLines(makeBrief(job.ask, job.acceptance)).length, 1 + job.acceptance.length);
   /* three models: 4 each; a known model with no gaps has only its completeness line */
   const three = integrationJob([A, B, { provider: 'gemini', model: 'gemini-4-argon' }]);
-  assert.equal(three.name, 'Integrate 3 models: gemini-4-unwired-fixture, gemini-4-xenon and gemini-4-argon');
-  for (const m of ['gemini-4-unwired-fixture', 'gemini-4-xenon']) assert.equal(three.acceptance.filter(l => l.includes(m)).length, 4, `max(3, floor(12 / 3)) = 4 lines for ${m}`);
+  assert.equal(three.name, 'Integrate 3 models: gemini-4-unwired-fixture, gemini-9.9-xenon-fixture and gemini-4-argon');
+  for (const m of ['gemini-4-unwired-fixture', 'gemini-9.9-xenon-fixture']) assert.equal(three.acceptance.filter(l => l.includes(m)).length, 4, `max(3, floor(12 / 3)) = 4 lines for ${m}`);
   assert.deepEqual(integrationJob([C, A]).acceptance.filter(l => l.includes('gpt-6.1-terra')).length, 1, 'a model with zero gaps has its completeness line only');
   assert.throws(() => integrationJob([]), /Pick at least one model/, 'no model is not a job');
 });
@@ -100,7 +100,7 @@ proves({ claim, id: ID('b1.integration_targets_reads_a_saved_single_object_and_a
 /* ── B2 · each model has its own outcome ──────────────────────────────────────────────────────────────────────────────────── */
 proves({ claim, id: ID('b2.required_checks_name_each_models_own_request_shape_test'), evidence: 'production-behavior', sourceRef: 'hubCiLane.requiredChecksFor' }, () => {
   assert.deepEqual(requiredChecksFor({ build: null }), ['ci-typecheck', 'ci-build', 'ci-preflight'], 'a change that integrates nothing');
-  assert.deepEqual(requiredChecksFor({ build: { integrates: [A, B] } }), ['ci-typecheck', 'ci-build', 'ci-preflight', 'ci-model-integration', 'ci-model-integration:gemini-4-unwired-fixture', 'ci-model-integration:gemini-4-xenon'], 'the check, then one per model, in order');
+  assert.deepEqual(requiredChecksFor({ build: { integrates: [A, B] } }), ['ci-typecheck', 'ci-build', 'ci-preflight', 'ci-model-integration', 'ci-model-integration:gemini-4-unwired-fixture', 'ci-model-integration:gemini-9.9-xenon-fixture'], 'the check, then one per model, in order');
   assert.deepEqual(requiredChecksFor({ build: { integrates: [A] } }).slice(3), ['ci-model-integration', 'ci-model-integration:gemini-4-unwired-fixture'], 'one model: the check and its own');
   assert.equal(requiredChecksFor({ build: { integrates: [A, B, C] } }).length, 3 + 1 + 3);
   assert.ok(requiredChecksFor({ build: { integrates: Array.from({ length: 8 }, (_, i) => ({ provider: 'gemini', model: `m-${i}` })) } }).length <= 12, 'the publisher accepts at most 12 required checks: 8 models fit (3 + 1 + 8)');
@@ -154,8 +154,8 @@ proves({ claim, id: ID('b2.model_outcomes_say_wired_or_open_with_the_reason'), e
   assert.match(modelOutcomes(targets, run([...BASE_ROWS, row('ci-model-integration', 'not run', 'STAGE_STOPPED')]))[0].why, /did not run \(STAGE_STOPPED\)/);
   assert.deepEqual(modelOutcomes(targets, null).map(o => [o.state, o.why]), [['open', 'no CI run has checked it yet'], ['open', 'no CI run has checked it yet']]);
   assert.deepEqual(modelOutcomes(targets, run(BASE_ROWS)).map(o => o.state), ['open', 'open'], 'a run with no model row: both open');
-  assert.equal(modelOutcomeLine(out), 'gemini-4-unwired-fixture wired in (its request-shape test passed on CI); gemini-4-xenon open (its request-shape test failed on CI)');
-  assert.deepEqual(modelLinesIn(A_PASSED_B_FAILED), ['gemini-4-xenon: its request-shape test failed'], 'only a model that did not pass has a line');
+  assert.equal(modelOutcomeLine(out), 'gemini-4-unwired-fixture wired in (its request-shape test passed on CI); gemini-9.9-xenon-fixture open (its request-shape test failed on CI)');
+  assert.deepEqual(modelLinesIn(A_PASSED_B_FAILED), ['gemini-9.9-xenon-fixture: its request-shape test failed'], 'only a model that did not pass has a line');
   assert.deepEqual(modelLinesIn(integrationRow([[A.model, 'missing']])), ['gemini-4-unwired-fixture: its request-shape test file does not exist']);
   /* from a job: the last receipt that has a CI run; none run is all open; a saved single object reads as one model */
   const receipt = (ci: CiRun | null, sha = SHA) => ({ gate: 'ci-1', at: 1, passed: ci?.state === 'green', wip: true, applied: false, scripts: [], checksPassed: 0, checksFailed: 0, changed: 1, publication: 'pushed', sha, ...(ci ? { ci: { state: ci.state, runId: ci.runId, evidence: ci.evidence, checks: ci.checks, required: ci.required } } : {}) });
@@ -172,21 +172,21 @@ proves({ claim, id: ID('b2.model_outcomes_say_wired_or_open_with_the_reason'), e
 proves({ claim, id: ID('b2.ci_failures_lists_the_failing_model_first_and_a_model_the_row_does_not_name_is_a_failure'), evidence: 'production-behavior', sourceRef: 'hubCiLane.ciFailures (modelLinesIn, NO_REQUEST_SHAPE_TEST) / ciFailureText' }, () => {
   const red = ciFailures(run([...BASE_ROWS, A_PASSED_B_FAILED], { state: 'red' }))!;
   assert.deepEqual(red.failed.map(f => [f.id, f.code]), [['ci-model-integration', 'INTEGRATION_TESTS_FAILED']]);
-  assert.equal(red.failed[0].lines[0], 'gemini-4-xenon: its request-shape test failed', 'the model that did not pass is the first line');
-  assert.ok(red.failed[0].lines.some(l => l.includes(TEST_B) && l.includes("expected 'gemini-4-xenon-typo'")), 'then the failing file\'s line');
+  assert.equal(red.failed[0].lines[0], 'gemini-9.9-xenon-fixture: its request-shape test failed', 'the model that did not pass is the first line');
+  assert.ok(red.failed[0].lines.some(l => l.includes(TEST_B) && l.includes("expected 'gemini-9.9-xenon-fixture-typo'")), 'then the failing file\'s line');
   assert.ok(!red.failed[0].lines.some(l => l.startsWith('gemini-4-unwired-fixture:')), 'a model that passed has no line');
   assert.deepEqual(red.failed[0].files, [TEST_B], 'the files the repair reads: the failing test\'s, not the passing one\'s');
-  assert.match(ciFailureText(red), /gemini-4-xenon: its request-shape test failed/);
+  assert.match(ciFailureText(red), /gemini-9.9-xenon-fixture: its request-shape test failed/);
   /* a model the passing row does not name: the check passed without it */
   const unnamed = ciFailures(run([...BASE_ROWS, integrationRow([[A.model, 'passed']])]))!;
-  assert.deepEqual(unnamed.failed.map(f => [f.id, f.code]), [['ci-model-integration:gemini-4-xenon', 'NO_REQUEST_SHAPE_TEST']], 'only B, which the row does not name');
-  assert.deepEqual(unnamed.failed[0].files, ['src/utils/modelIntegration.ts'], 'it points at the registry'); assert.match(unnamed.failed[0].lines[0], /^gemini-4-xenon: no request-shape test is registered for it on this commit \(add its entry to REQUEST_SHAPE_TESTS in src\/utils\/modelIntegration\.ts/);
+  assert.deepEqual(unnamed.failed.map(f => [f.id, f.code]), [['ci-model-integration:gemini-9.9-xenon-fixture', 'NO_REQUEST_SHAPE_TEST']], 'only B, which the row does not name');
+  assert.deepEqual(unnamed.failed[0].files, ['src/utils/modelIntegration.ts'], 'it points at the registry'); assert.match(unnamed.failed[0].lines[0], /^gemini-9.9-xenon-fixture: no request-shape test is registered for it on this commit \(add its entry to REQUEST_SHAPE_TESTS in src\/utils\/modelIntegration\.ts/);
   assert.equal(ciFailures(run([...BASE_ROWS, integrationRow([[A.model, 'passed'], [B.model, 'passed']])])), null, 'both passed: nothing failed');
   assert.equal(ciFailures(run([...BASE_ROWS, integrationRow([[A.model, 'passed']])], { required: requiredChecksFor({ build: { integrates: [A] } }) })), null, 'a job that integrates only A does not need B');
   assert.equal(ciFailures({ ...run([...BASE_ROWS, integrationRow([[A.model, 'passed']])]), required: undefined }), null, 'no required list: nothing to hold the row to');
   /* a red run's failure and a missing model together: the row's own failure first */
   const both = ciFailures(run([...BASE_ROWS.slice(0, 2), row('ci-typecheck', 'failed', 'TYPECHECK_FAILED', { error1: 'src/a.ts(1,1): error TS6133: x' }), integrationRow([[A.model, 'passed'], [B.model, 'missing']])], { state: 'red' }))!;
-  assert.ok(both.failed.some(f => f.id === 'ci-typecheck') && both.failed.find(f => f.id === MODEL_INTEGRATION_CHECK)!.lines[0] === 'gemini-4-xenon: its request-shape test file does not exist');
+  assert.ok(both.failed.some(f => f.id === 'ci-typecheck') && both.failed.find(f => f.id === MODEL_INTEGRATION_CHECK)!.lines[0] === 'gemini-9.9-xenon-fixture: its request-shape test file does not exist');
 });
 
 /* CI green for the commit, the check passed, but B has no request-shape test: the writer's to fix, so a failure (a repair runs), not "inconclusive" */
@@ -206,7 +206,7 @@ await provesAsync({ claim, id: ID('b2.green_ci_with_a_model_that_has_no_request_
   launcher(run([...BASE_ROWS, integrationRow([[A.model, 'passed']])]));
   const r = await ciVerifyCodeChange('job1', 'g', undefined, fast);
   assert.equal(r.passed, false); assert.equal(r.inconclusive, undefined, 'a failure the repair works on, not "inconclusive: unavailable" (which waits for a Recheck)');
-  assert.equal(r.target, `ci:${SHA.slice(0, 10)}`); assert.match(r.detail, /gemini-4-xenon: no request-shape test is registered/);
+  assert.equal(r.target, `ci:${SHA.slice(0, 10)}`); assert.match(r.detail, /gemini-9.9-xenon-fixture: no request-shape test is registered/);
   /* any other incomplete run (a required check that did not run at all) stays inconclusive */
   launcher(run(BASE_ROWS.slice(0, 2)));
   const other = await ciVerifyCodeChange('job1', 'g', undefined, fast);
@@ -215,7 +215,7 @@ await provesAsync({ claim, id: ID('b2.green_ci_with_a_model_that_has_no_request_
   assert.equal((await ciVerifyCodeChange('job1', 'g', undefined, fast)).passed, true, 'both models passed: green');
   launcher(run([...BASE_ROWS, A_PASSED_B_FAILED], { state: 'red' }));
   const redRun = await ciVerifyCodeChange('job1', 'g', undefined, fast);
-  assert.equal(redRun.passed, false); assert.equal(redRun.inconclusive, undefined); assert.match(redRun.detail, /gemini-4-xenon: its request-shape test failed/, 'a red run says which model');
+  assert.equal(redRun.passed, false); assert.equal(redRun.inconclusive, undefined); assert.match(redRun.detail, /gemini-9.9-xenon-fixture: its request-shape test failed/, 'a red run says which model');
 });
 } finally { setGitHubTransportForTests(null); }
 
@@ -234,18 +234,18 @@ proves({ claim, id: ID('b2.candidate_is_not_ready_while_a_model_is_open_and_its_
   const allGreen = candidateSummary(candidateJob([A, B], [...BASE_ROWS, integrationRow([[A.model, 'passed'], [B.model, 'passed']])]));
   assert.equal(allGreen.ready, true, `both wired, CI green, the checker passed: ready: ${allGreen.headline}`);
   assert.match(allGreen.headline, /^Ready for your review: CI green on the CI Mac for a1b2c3d4e5/);
-  assert.match(candidateSummaryText(allGreen), /Models: gemini-4-unwired-fixture wired in \(its request-shape test passed on CI\); gemini-4-xenon wired in \(its request-shape test passed on CI\)\./);
+  assert.match(candidateSummaryText(allGreen), /Models: gemini-4-unwired-fixture wired in \(its request-shape test passed on CI\); gemini-9.9-xenon-fixture wired in \(its request-shape test passed on CI\)\./);
   /* B open: the run is red for B's required check, and the summary says so (a green run with the row naming only A is the same) */
   for (const [label, checks, state] of [['red, B failed', [...BASE_ROWS, A_PASSED_B_FAILED], 'red'], ['green workflow, the row names only A', [...BASE_ROWS, integrationRow([[A.model, 'passed']])], 'green']] as const) {
     const s = candidateSummary(candidateJob([A, B], [...checks], state));
     assert.equal(s.ready, false, `not ready while B is open (${label})`);
-    assert.match(s.headline, /^Offered as a draft, not ready: gemini-4-xenon is not wired in \(/, `the headline names B (${label}): ${s.headline}`);
-    assert.doesNotMatch(s.headline, /gemini-4-unwired-fixture is not wired|gemini-4-unwired-fixture, gemini-4-xenon/, 'and not A, which is done');
+    assert.match(s.headline, /^Offered as a draft, not ready: gemini-9.9-xenon-fixture is not wired in \(/, `the headline names B (${label}): ${s.headline}`);
+    assert.doesNotMatch(s.headline, /gemini-4-unwired-fixture is not wired|gemini-4-unwired-fixture, gemini-9.9-xenon-fixture/, 'and not A, which is done');
     assert.deepEqual(s.models!.map(m => [m.model, m.state]), [[A.model, 'wired'], [B.model, 'open']]);
-    assert.match(candidateSummaryText(s), /Models: gemini-4-unwired-fixture wired in \(its request-shape test passed on CI\); gemini-4-xenon open \(.+\)\./, `the text carries "Models:" (${label})`);
+    assert.match(candidateSummaryText(s), /Models: gemini-4-unwired-fixture wired in \(its request-shape test passed on CI\); gemini-9.9-xenon-fixture open \(.+\)\./, `the text carries "Models:" (${label})`);
   }
   const neither = candidateSummary(candidateJob([A, B], [...BASE_ROWS, integrationRow([[A.model, 'failed'], [B.model, 'failed']])], 'red'));
-  assert.match(neither.headline, /gemini-4-unwired-fixture, gemini-4-xenon are not wired in/, 'two open models: "are"');
+  assert.match(neither.headline, /gemini-4-unwired-fixture, gemini-9.9-xenon-fixture are not wired in/, 'two open models: "are"');
   /* a job that integrates nothing has no Models line */
   const plain = candidateJob([], [...BASE_ROWS]); (plain.build as { integrates?: unknown }).integrates = undefined;
   const p = candidateSummary(plain); assert.deepEqual(p.models, []); assert.doesNotMatch(candidateSummaryText(p), /Models:/);
@@ -254,7 +254,7 @@ proves({ claim, id: ID('b2.candidate_is_not_ready_while_a_model_is_open_and_its_
 });
 
 /* ── the repair ────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
-const BEFORE_B = '', AFTER_B = `import { strict as assert } from 'node:assert';\nassert.equal(body.model, 'gemini-4-xenon-typo');\n`;
+const BEFORE_B = '', AFTER_B = `import { strict as assert } from 'node:assert';\nassert.equal(body.model, 'gemini-9.9-xenon-fixture-typo');\n`;
 const diffB = unifiedDiff(TEST_B, BEFORE_B, AFTER_B), diffA = unifiedDiff(TEST_A, '', `assert.equal(body.model, 'gemini-4-unwired-fixture');\nA_ONLY_HUNK();\n`);
 function changeOf(): CodeChangeRecord {
   const j = candidateJob([A, B], [...BASE_ROWS, A_PASSED_B_FAILED], 'red');
@@ -265,14 +265,14 @@ proves({ claim, id: ID('b2.repair_prompt_with_two_models_scopes_the_repair_to_th
   const f = ciFailures(run([...BASE_ROWS, A_PASSED_B_FAILED], { state: 'red' }))!;
   const outcomes = modelOutcomes([A, B], run([...BASE_ROWS, A_PASSED_B_FAILED], { state: 'red' }));
   const prompt = ciRepairEvidence(changeOf(), f, [], ciFailureText, outcomes);
-  assert.match(prompt, /MODELS IN THIS JOB\. Still open \(work only on these\): gemini-4-xenon \(its request-shape test failed on CI\)\. Done \(do not read or write their files again\): gemini-4-unwired-fixture\./, `the prompt names the open model and the done one: ${prompt.slice(0, 800)}`);
-  assert.ok(prompt.includes('gemini-4-xenon: its request-shape test failed'), 'it carries the failing line');
+  assert.match(prompt, /MODELS IN THIS JOB\. Still open \(work only on these\): gemini-9.9-xenon-fixture \(its request-shape test failed on CI\)\. Done \(do not read or write their files again\): gemini-4-unwired-fixture\./, `the prompt names the open model and the done one: ${prompt.slice(0, 800)}`);
+  assert.ok(prompt.includes('gemini-9.9-xenon-fixture: its request-shape test failed'), 'it carries the failing line');
   const shown = /```diff\n([\s\S]*?)\n```/.exec(prompt)?.[1] ?? assert.fail('the prompt has a diff section');
   assert.ok(shown.includes(TEST_B) && !shown.includes('A_ONLY_HUNK') && !shown.includes(`+++ b/${TEST_A}`), 'the diff shown is the open model\'s file, not the done one\'s');
   assert.ok(prompt.includes(`Other files this change touches (not named by a failing check; read one only if the fix needs it): ${TEST_A}.`), 'A\'s file is named by path only');
   /* every model open: all listed, nothing done */
   const none = ciRepairEvidence(changeOf(), f, [], ciFailureText, modelOutcomes([A, B], run([...BASE_ROWS, integrationRow([[A.model, 'failed'], [B.model, 'failed']])], { state: 'red' })));
-  assert.match(none, /Still open \(work only on these\): gemini-4-unwired-fixture \([^)]*\); gemini-4-xenon \([^)]*\)\.(?! Done)/, 'two open: both named, no "Done"');
+  assert.match(none, /Still open \(work only on these\): gemini-4-unwired-fixture \([^)]*\); gemini-9.9-xenon-fixture \([^)]*\)\.(?! Done)/, 'two open: both named, no "Done"');
   /* one model, or none: no scope line (the prompt is as it was) */
   const one = ciRepairEvidence(changeOf(), f, [], ciFailureText, outcomes.slice(1));
   assert.doesNotMatch(one, /MODELS IN THIS JOB/, 'one model: nothing to scope');
@@ -327,15 +327,15 @@ proves({ claim, id: ID('b3.earlier_task_notes_carry_notes_and_files_not_raw_resu
 proves({ claim, id: ID('b3.model_of_task_and_estimate_by_model_split_the_estimate_per_model_and_shared'), evidence: 'production-behavior', sourceRef: 'hubCiLane.modelOfTask / estimateByModel' }, () => {
   const T = (title: string, estimateUsd: number, detail = '', over: Partial<HubTask> = {}): HubTask => task(title, { title, detail, estimateUsd, status: 'todo', ...over });
   assert.equal(modelOfTask([A, B], { title: 'Wire in gemini-4-unwired-fixture: contract' }), 'gemini-4-unwired-fixture');
-  assert.equal(modelOfTask([A, B], { title: 'Write the test', detail: 'Add tests/x.ts for GEMINI-4-XENON.' }), 'gemini-4-xenon', 'the detail counts, in any case');
-  assert.equal(modelOfTask([A, B], { title: 'Read facts for gemini-4-unwired-fixture and gemini-4-xenon' }), undefined, 'a task naming both is shared');
+  assert.equal(modelOfTask([A, B], { title: 'Write the test', detail: 'Add tests/x.ts for GEMINI-9.9-XENON-FIXTURE.' }), 'gemini-9.9-xenon-fixture', 'the detail counts, in any case');
+  assert.equal(modelOfTask([A, B], { title: 'Read facts for gemini-4-unwired-fixture and gemini-9.9-xenon-fixture' }), undefined, 'a task naming both is shared');
   assert.equal(modelOfTask([A, B], { title: 'Verify zero gaps' }), undefined, 'a task naming neither is shared');
   assert.equal(modelOfTask([], { title: 'gemini-4-unwired-fixture' }), undefined);
-  const tasks = [T('Read facts for both: gemini-4-unwired-fixture, gemini-4-xenon', 0.9), T('Wire in gemini-4-unwired-fixture', 0.6), T("Write gemini-4-unwired-fixture's test", 0.4), T('Wire in gemini-4-xenon', 0.7), T("Write gemini-4-xenon's test", 0.5), T('Verify', 0.3), T('Repair of the xenon test', 0.2, '', { repairOfTaskId: 'x' })];
+  const tasks = [T('Read facts for both: gemini-4-unwired-fixture, gemini-9.9-xenon-fixture', 0.9), T('Wire in gemini-4-unwired-fixture', 0.6), T("Write gemini-4-unwired-fixture's test", 0.4), T('Wire in gemini-9.9-xenon-fixture', 0.7), T("Write gemini-9.9-xenon-fixture's test", 0.5), T('Verify', 0.3), T('Repair of the xenon test', 0.2, '', { repairOfTaskId: 'x' })];
   const by = estimateByModel({ build: { integrates: [A, B] }, tasks });
   const usd = (m: string | null) => by.find(x => x.model === m)!.usd;
-  assert.deepEqual(by.map(x => x.model), ['gemini-4-unwired-fixture', 'gemini-4-xenon', null], 'each model, then the shared rest');
-  assert.ok(Math.abs(usd('gemini-4-unwired-fixture') - 1.0) < 1e-9 && Math.abs(usd('gemini-4-xenon') - 1.2) < 1e-9 && Math.abs(usd(null) - 1.4) < 1e-9, `${JSON.stringify(by)}: neon 0.6 + 0.4; xenon 0.7 + 0.5; shared 0.9 + 0.3 + 0.2`);
+  assert.deepEqual(by.map(x => x.model), ['gemini-4-unwired-fixture', 'gemini-9.9-xenon-fixture', null], 'each model, then the shared rest');
+  assert.ok(Math.abs(usd('gemini-4-unwired-fixture') - 1.0) < 1e-9 && Math.abs(usd('gemini-9.9-xenon-fixture') - 1.2) < 1e-9 && Math.abs(usd(null) - 1.4) < 1e-9, `${JSON.stringify(by)}: neon 0.6 + 0.4; xenon 0.7 + 0.5; shared 0.9 + 0.3 + 0.2`);
   assert.ok(Math.abs(by.reduce((n, x) => n + x.usd, 0) - tasks.reduce((n, t) => n + (t.estimateUsd ?? 0), 0)) < 1e-9, 'the parts add up to the job\'s estimate');
   assert.deepEqual(estimateByModel({ build: { integrates: [A] }, tasks }), [], 'one model: no split');
   assert.deepEqual(estimateByModel({ build: null, tasks }), [], 'a job that integrates nothing: no split');

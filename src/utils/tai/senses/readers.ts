@@ -27,7 +27,9 @@ export type ReminderScope = 'all' | 'overdue' | 'today';
 /** v6.8.6.6 Gate 2b: `ref` is `<account id>/<message id>` (never an account position); `accountId` is `acct:<Mail account id>`. */
 export interface MailMessage { ref: string; account: string; accountId?: string; accountName?: string; subject: string; from: string; date?: string; unread: boolean }
 /** v6.8.6.6 final corrective: one account's outcome. `status` is `ok` or a code (`mailbox-unresolved`, `identity-missing`, `identity-ambiguous`, `identity-mismatch`, `permission`, `mail-error`...); a failed account is never a count of zero. */
-export interface MailAccountResult { accountId: string; kind: string; name: string; status: string; stage?: 'resolve' | 'fetch'; inbox?: number; returned?: number; windowExhausted?: boolean }
+export interface MailAccountResult { accountId: string; kind: string; name: string; status: string; stage?: 'resolve' | 'fetch'; inbox?: number; returned?: number; windowExhausted?: boolean;
+  /** v6.8.8.6 session 2 (Gate A4), dated reads only: how many messages since this account's marker, and the newest one's date. */
+  inRange?: number; newest?: string }
 export interface MailTimings { queueWaitMs?: number; accountsMs?: number; mailboxMs?: number; fetchMs?: number; totalMs?: number }
 /** `coverage`: `complete` (every account asked about answered), `partial` (some did not, or the window ran out). A read that no account answered is an error, never a MailList. */
 export interface MailList { messages: MailMessage[]; mode: MailMode; unread: number; matched: number; accounts: string[]; accountIds?: string[]; failures?: string[]; ms?: number; coverage?: 'complete' | 'partial'; accountResults?: MailAccountResult[]; windowExhausted?: boolean; scope?: { kind: string; dated: boolean }; timings?: MailTimings }
@@ -50,12 +52,14 @@ registerCapabilityExecutor('sense.reminders.read', async (args, { signal }) => {
   const { result, receipt } = await nativeInvoke<RemindersRead>('senses', 'reminders', 'read', { scope, limit: 30 }, { signal, deadlineMs: 15000 });
   return { value: { ...result, ms: receipt.ms }, evidence: { count: result.items.length } };
 });
+/** v6.8.8.6 session 2 (Gate A4): one marker per account, "acct:<id>@<ISO>,...", checked here (ids and dates only). */
+const markersArg = (v: unknown): string => typeof v !== 'string' ? '' : v.split(',').slice(0, 20).filter(p => /^acct:[A-Za-z0-9-]{1,64}@\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:\d{2})$/.test(p)).join(',');
 registerCapabilityExecutor('sense.mail.read', async (args, { signal }) => {
   const mode: MailMode = args.mode === 'unread' || args.mode === 'search' ? args.mode : 'recent';
   const clip = (v: unknown) => typeof v === 'string' ? v.trim().slice(0, 80) : '';
   const iso = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:\d{2})$/.test(v) ? v : '';
   const kind = args.kind === 'icloud' || args.kind === 'gmail' ? args.kind : '';
-  const { result, receipt } = await nativeInvoke<MailList>('senses', 'mail', 'list', { mode, limit: 10, ...(clip(args.sender) ? { sender: clip(args.sender) } : {}), ...(clip(args.subject) ? { subject: clip(args.subject) } : {}), ...(kind ? { kind } : {}), ...(iso(args.since) ? { since: iso(args.since) } : {}), ...(iso(args.until) ? { until: iso(args.until) } : {}) }, { signal, deadlineMs: MAIL_LIST_DEADLINE_MS });
+  const { result, receipt } = await nativeInvoke<MailList>('senses', 'mail', 'list', { mode, limit: 10, ...(clip(args.sender) ? { sender: clip(args.sender) } : {}), ...(clip(args.subject) ? { subject: clip(args.subject) } : {}), ...(kind ? { kind } : {}), ...(iso(args.since) ? { since: iso(args.since) } : {}), ...(iso(args.until) ? { until: iso(args.until) } : {}), ...(markersArg(args.sinceByAccount) ? { sinceByAccount: markersArg(args.sinceByAccount) } : {}) }, { signal, deadlineMs: MAIL_LIST_DEADLINE_MS });
   return { value: { ...result, ms: receipt.ms }, evidence: { count: result.messages.length } };
 });
 registerCapabilityExecutor('sense.mail.message', async (args, { signal }) => {

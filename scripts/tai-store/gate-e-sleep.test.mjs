@@ -105,7 +105,7 @@ test('E5: replayVariations keeps a lesson only when at least 2 of 3 variations o
   r = await replayVariations({ ...base, variations: [], decide: ok(new Set()) }); assert.deepEqual([r.keep, r.n], [false, 0]);
   const seen = []; await replayVariations({ ...base, live: [{ id: 'z', text: 'the other', fields: { intent: 'web' }, at: 1 }], variations: [g('a1', 'a2')], decide: async (p, ins) => { seen.push(ins); return { values: {} }; } });
   assert.ok(seen.every((i) => i.startsWith('R\n') && i.includes(lessonLine(lesson))), 'asked with the lesson in the instructions, beside the live ones');
-  r = await replayVariations({ ...base, variations: [g('a1', 'a2')], decide: async () => { throw new Error('model down'); } }); assert.equal(r.keep, false, 'an error is a miss');
+  r = await replayVariations({ ...base, variations: [g('a1', 'a2')], decide: async () => { throw new Error('model down'); } }); assert.deepEqual([r.keep, r.pending, r.unavailable], [false, true, 2], 'v6.8.8.6 D4: an error is a check that could not run (pending), not a miss');
   const ac = new AbortController(); ac.abort();
   await assert.rejects(replayVariations({ ...base, signal: ac.signal, variations: [g('a1', 'a2')], decide: async () => { throw new Error('aborted'); } }), /aborted/, 'an abort is not swallowed');
 });
@@ -191,14 +191,14 @@ test('E6: the evidence is the same steering in at least 2 separate conversations
 });
 
 test('E6: the dream test keeps a habit only when the "with" answers win (and more than "without")', async () => {
-  const sources = [1, 2, 3].map((n) => ({ asked: `q${n}`, said: 's' }));
+  const sources = [1, 2, 3].map((n) => ({ asked: `q${n}`, said: 's', sessionId: n === 3 ? 'c2' : 'c1' }));   // v6.8.8.6 D6: the pairs come from two conversations
   const answer = async (system) => (system.includes(HABIT_FENCE) ? 'short' : 'long and rambling');
   const judgeFor = (winner) => async (prompt) => { const a = /Answer A: (.*)\n/.exec(prompt)[1], b = /Answer B: (.*)$/.exec(prompt)[1]; const shortIs = a === 'short' ? 'a' : b === 'short' ? 'b' : null; return winner === 'with' ? shortIs : winner === 'without' ? (shortIs === 'a' ? 'b' : 'a') : 'same'; };
   let r = await dreamTest({ habit: 'Keep it short.', fence: HABIT_FENCE, sources, answer, judge: judgeFor('with') });
   assert.deepEqual([r.keep, r.pairs, r.withWins, r.withoutWins], [true, 3, 3, 0], 'position does not decide it: "with" is A on even sources and B on odd ones');
   r = await dreamTest({ habit: 'Keep it short.', fence: HABIT_FENCE, sources, answer, judge: judgeFor('without') }); assert.deepEqual([r.keep, r.withWins, r.withoutWins], [false, 0, 3]);
   r = await dreamTest({ habit: 'Keep it short.', fence: HABIT_FENCE, sources, answer, judge: judgeFor('same') }); assert.deepEqual([r.keep, r.withWins], [false, 0], 'a tie is not a win');
-  let n = 0; r = await dreamTest({ habit: 'x', fence: HABIT_FENCE, sources: [1, 2, 3, 4].map((i) => ({ asked: `q${i}`, said: 's' })), answer, judge: async (p) => { n++; const a = /Answer A: (.*)\n/.exec(p)[1]; return n <= 2 ? (a === 'short' ? 'a' : 'b') : 'same'; } });
+  let n = 0; r = await dreamTest({ habit: 'x', fence: HABIT_FENCE, sources: [1, 2, 3, 4].map((i) => ({ asked: `q${i}`, said: 's', sessionId: `c${i % 2}` })), answer, judge: async (p) => { n++; const a = /Answer A: (.*)\n/.exec(p)[1]; return n <= 2 ? (a === 'short' ? 'a' : 'b') : 'same'; } });
   assert.equal(r.keep, false, '2 of 4 is not more than half');
   r = await dreamTest({ habit: 'x', fence: HABIT_FENCE, sources, answer: async () => '', judge: judgeFor('with') }); assert.deepEqual([r.keep, r.pairs], [false, 0], 'no answers, no pairs, no habit');
   // the habit text reaches the answer only inside the fence

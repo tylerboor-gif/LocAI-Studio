@@ -33,6 +33,7 @@ import { TaiImageDrop, type TaiImageDropProps } from './TaiImageDrop';
 import { MiniConversation, MiniPreview, useFreshPreview, useMiniConversation } from './TaiMiniConversation';
 import { OPEN_MINI_COMPOSER, setMiniConversationOpen } from './deliveryBus';
 import { useTaiConversationParts, type TaiConversationProps } from './TaiConversation';
+import { useComposerClearance } from './stageLayout';
 import { horizon, HORIZON_DEFAULTS, lookMorph, sameAppearance, sanitizeTaiAppearance, type HorizonSettings, type HorizonVisionKind, type HorizonVisionStage, type TaiAppearance, type TaiQualityChoice } from './horizon/horizonBus';
 import { useTaiHorizon } from './horizon/useTaiHorizon';
 import { useTaiDock, type TaiDockMover } from './useTaiDock';
@@ -229,18 +230,25 @@ export interface TaiCompanionProps {
   /** v6.8.8 A2-5 — the host's own message when a start it made could not start, or the microphone could not be turned on
    *  in a typed session (cleared at the next start). Shown as Mini TIA's one line by the mic control. */
   micStartError?: string;
+  /** v6.8.8.6 session 5B (R8): the host's line while LocAI's Mac apps build at start (null: none). */
+  nativeBuilding?: string | null;
+  /** v6.8.8.6 Gate V (V1) — a long job she is doing outside a turn (hands/events.ts currentWork: gathering a model's facts,
+   *  writing minutes, a Hub job she started, the sleep pass, a read, "save this", a web lookup). While it runs and she is
+   *  otherwise at rest, the stage and Mini TIA show the look of a turn's "doing" (processing). Presentation only. */
+  working?: { id: string; caption: string } | null;
 }
 
 /** v6.8.8 A2-5 — Mini TIA's line by the mic control: the host's start error, else why the last voice session ended with an
  *  error (the controller's own message). One line, bounded; never a word Ty said. Null when all is well. */
 export const MIC_START_LINE_MAX = 160;
 export function micStartLine(s: TaiConversationProps['session'] | undefined, hostError = ''): string | null {
-  const text = hostError.trim() ? hostError : s && s.mode !== 'text' && s.error && ['idle', 'stopped', 'error'].includes(s.state) ? s.error.reason : '';
+  const text = hostError.trim() ? hostError : s && s.mode !== 'text' && s.error && ['idle', 'stopped', 'error'].includes(s.state) ? s.error.reason
+    : s && s.mode !== 'text' && s.ended && s.state === 'stopped' ? s.ended.line : '';   // v6.8.8.6 session 5B R1: ended after a quiet stretch
   const one = text.replace(/\s+/g, ' ').trim();
   return !one ? null : one.length > MIC_START_LINE_MAX ? `${one.slice(0, MIC_START_LINE_MAX - 1).trimEnd()}…` : one;
 }
 
-export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, liveView, active, stageVisible = true, stageHost, selected, onOpenCompanion, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, workingMode, setup, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey, micStartError }: TaiCompanionProps) {
+export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, liveView, active, stageVisible = true, stageHost, selected, onOpenCompanion, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, workingMode, setup, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey, micStartError, nativeBuilding = null, working: work = null }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   const [mode, setModeState] = useState<TaiMode>(session.mode);
   const look = useSyncExternalStore(subscribeLook, getLook, getLook);
@@ -332,7 +340,15 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
     ?? (typeof doing === 'string' && doing ? doing : null) ?? browserStep ?? (typeof doing === 'string' ? null : doing ?? null);
   const preview = useFreshPreview(conversation?.session, previewAction);
   const previewOpen = canWhisper && !convoOpen && !!preview;
-  const stackOpen = whisperOpen || previewOpen;
+  /* v6.8.8.6 session 2B (Gate B2b item 9): a review card (a reminder, a calendar event) waits in TIA's approvals, which sit
+     under the stage's composer. With TIA docked as Mini the stage is hidden, so a request made by voice in Mini or typed in
+     Mini's composer waited for an answer Ty could not see ("Remind me to stretch in one minute" made nothing). While one
+     waits, Mini's own stack opens and shows it beside her, where he is talking; on the stage it stays under the composer. */
+  // The host says whether one waits (conversation.approvalWaiting): TIA's components import no approval store (plan.35.18).
+  const approvalWaiting = canWhisper && !selected && !!conversation?.approvals && conversation.approvalWaiting === true;   // on the Companion page the stage shows it
+  // v6.8.8.6 session 6 (H9): the exact-terms card, in Mini, where he is talking (as the review card); the stage's is a popover.
+  const termsWaiting = canWhisper && !selected && !!conversation?.termsCard;
+  const stackOpen = whisperOpen || previewOpen || approvalWaiting || termsWaiting;
   useEffect(() => {
     if (!canWhisper) return;
     const open = () => openWhisper();
@@ -540,7 +556,10 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
   const sessionRuntime=withScribing(taiRuntimeVisual(conversation?.session),scribingNow);
   const working = hands && ['preparing', 'observing', 'planning', 'acting', 'verifying'].includes(hands.state);
   const attention = hands && ['awaiting owner approval', 'owner takeover', 'paused/stopped', 'uncertain', 'failed', 'unavailable'].includes(hands.state);
-  const runtime = hands && !sessionRuntime.speaking && !scribingNow ? { ...sessionRuntime, state: working ? 'processing' as const : attention ? 'interrupted' as const : sessionRuntime.state } : sessionRuntime;
+  const handsRuntime = hands && !sessionRuntime.speaking && !scribingNow ? { ...sessionRuntime, state: working ? 'processing' as const : attention ? 'interrupted' as const : sessionRuntime.state } : sessionRuntime;
+  /* v6.8.8.6 V1: a job she is doing shows as a turn's "doing" while she is otherwise at rest. Listening, speaking, a turn of
+     her own, scribing and a simulation keep their own look; it ends when the job does (done or stopped). */
+  const runtime = work && handsRuntime.state === 'rest' && !handsRuntime.micOn ? { ...handsRuntime, state: 'processing' as const } : handsRuntime;
   /* v6.8.8 U1 (item 1) — the status spot says what TIA is really doing. It showed the Hands simulation's line whenever the
      host had one, and the host keeps a finished one (pilot.ts handsPresence: any started task; nativeExecution keeps its
      last view), so Mini TAI said "Simulation · completed" with "Stop simulation" while she was doing real work. Now the
@@ -555,10 +574,10 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
   const ambientMic: 'hot' | 'armed' | null = ambient?.armed && !ambient?.engaged ? (runtime.micOn && ['listening', 'rest', 'transcribing'].includes(runtime.state) ? 'hot' : 'armed') : null;
   const stageConversation = useMemo(() => conversation && { ...conversation, ambientMic }, [conversation, ambientMic]);
   useEffect(()=>{
-    sceneRef.current?.setRuntime(ambientMic==='hot'?{...runtime,micOn:false,state:'rest'}:runtime);
+    sceneRef.current?.setRuntime(ambientMic==='hot'?{...runtime,micOn:false,state:work?'processing':'rest'}:runtime);
     host.dataset.taiRuntime=runtime.state;host.dataset.taiMic=runtime.micOn?'on':'off';
     host.dataset.taiAmbient=ambientMic==='hot'?'hot':ambient?.armed?'on':'off';
-  },[conversation?.session,stats,host,ambient?.armed,ambientMic,scribingNow,hands]);
+  },[conversation?.session,stats,host,ambient?.armed,ambientMic,scribingNow,hands,work]);
   useEffect(() => { sceneRef.current?.setActive(running); }, [running, stats]);
   // v6.8.3.5 — event horizon V4: publishes TAI's existing facts; owns no authority.
   const horizonFault = useTaiHorizon({ active, selected, running, visualReady: canWebgl && !failed && firstFrame, host, mode, runtime, reduced, settings: hz, sceneRef, frameRef, dockRef, dockEl, session: conversation?.session, ambient: !!ambient?.armed && !ambient?.engaged });
@@ -777,7 +796,7 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
   // v6.8.7.1.3 (Ty): on the full stage the summary display is a popover above the running transcript (TaiStage), so the
   // stage rail keeps only the status lines; the stage-less panel keeps it here as before.
   const livenessLines = (
-          <>{handsStatus}{handsStop}<p className="tai-liveness" role="status" data-tai-liveness={fallback ? 'fallback' : firstFrame ? 'ready' : mode === 'closed' ? 'closed' : 'starting'}>
+          <>{handsStatus}{handsStop}{nativeBuilding && <p className="tai-liveness" role="status" data-tai-native-building>{nativeBuilding}</p>}<p className="tai-liveness" role="status" data-tai-liveness={fallback ? 'fallback' : firstFrame ? 'ready' : mode === 'closed' ? 'closed' : 'starting'}>
             {fallback ? 'Still network · 3D unavailable' : mode === 'closed' ? 'Renderer closed' : firstFrame ? 'First frame rendered · local visualization' : 'Starting visualization…'}
           </p></>
   );
@@ -851,6 +870,8 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
                 if(typeof target?.closest==='function'&&target.closest('[data-tai-voice-popup], [data-composer-destination-popup]'))return;
                 if (e.key === 'Escape' && !e.currentTarget.querySelector('#tl-commands')) { e.preventDefault(); e.stopPropagation(); closeWhisper(); }
               }}>
+              {approvalWaiting && <div className="tai-mini-approvals" data-tai-mini-approvals>{conversation.approvals}</div>}
+              {termsWaiting && <div className="tai-mini-approvals" data-tai-mini-terms>{conversation.termsCard}</div>}
               {previewOpen && preview && <MiniPreview lines={preview} onOpen={() => { setMiniConversationOpen(true); openWhisper(); }} />}
               {whisperOpen && convoOpen && <MiniConversation session={conversation.session} action={working ? `Simulation · ${hands!.state}` : doing ?? null} liveView={liveView} />}
               {whisperOpen && (conversation.renderComposer ? conversation.renderComposer('mini', { autoFocus: true }) : conversation.composer)}
@@ -867,6 +888,7 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
             </span>
           )}
           {startLine && <span className="tai-dock-status" role="alert" data-tai-dock-start-error title={startLine}>{startLine}</span>}
+          {nativeBuilding && !startLine && <span className="tai-dock-status" role="status" data-tai-native-building>{nativeBuilding}</span>}
           {handsStop}
           {/* v6.8.8.2 E2: the browser task's live view is in the drawer the bubble opens, its state line in the bubble. */}
           <div className="tai-dock-actions" role="group" aria-label="Mini TIA controls">
@@ -919,16 +941,24 @@ function TaiStage({ hidden = false, conversation, composerHeld = null, mode, sta
   hud?: ReactNode; honesty: ReactNode; lifecycle?: ReactNode; context?: ReactNode; renderSettings?: (content:ReactNode)=>ReactNode; workingMode?: ReactNode; setup?: ReactNode;
 }) {
   const parts = useTaiConversationParts(conversation);
+  // v6.8.8.6 4B: the transcript stays clear of the composer, however tall the composer is (stageLayout.ts says why).
+  const stageBox = useRef<HTMLDivElement | null>(null), conversationBox = useRef<HTMLDivElement | null>(null);
+  useComposerClearance(stageBox, conversationBox);
   const settings=<section className="tai-contextual-settings" aria-label="TIA contextual settings" data-tai-contextual-settings>
-    {/* RESUME_AFTER_G2 G2b item 4, Ty's order (it replaces Gate C's): 1. TIA · intelligence & session (Working mode,
-        Conversation style, TIA's local brain with its own notes and the session, the selected brain's parameters);
-        2. the local brain setting and Deep brain; 3. How TIA is set up; 4. Tools, then Wake phrases. Shortcuts,
-        Readiness and the session's usage follow in the rail's usage slot (TaiAppHost), in that order. */}
-    <h3>TIA · intelligence &amp; session</h3>{workingMode}{parts.stylePanel}{parts.interrupt}{parts.sessionPanel}{parts.parametersPanel}
+    {/* v6.8.8.6 Gate R, Ty's order (12-05; it replaces G2b's): 1 Working mode, 2 Conversation style, 3 the brain cards,
+        4 the selected model's parameters, 5 the cost line and the "macOS recognizes and speaks…" text (what starting a
+        session needs), 6 Conversations and history · Activity, 7 Brains then How TIA is set up, 8 one Tools section,
+        9 Wake phrases; Shortcuts, Readiness and the session's usage follow in the rail's usage slot (TaiAppHost). */}
+    <h3>TIA · intelligence &amp; session</h3>{workingMode}{parts.stylePanel}{parts.interrupt}{parts.cardsPanel}{parts.parametersPanel}
+    {/* v6.8.8.6 session 2B (Ty): Conversations and history · Activity moved below Wake phrases (just above Shortcuts), and the
+        Diagnostics pill below the TIA Native status (TaiAppHost's diagnostics slot). Everything else keeps Gate R's order. */}
+    {parts.sessionStartPanel}
     {parts.brainSettingsPanel}
     {setup}
     {parts.tools()}
     {parts.wakePanel}
+    {parts.historyPanel}
+    {parts.diagnosticsPanel}
     {parts.usage}
   </section>;
   return (
@@ -947,8 +977,8 @@ function TaiStage({ hidden = false, conversation, composerHeld = null, mode, sta
         {/* v6.8.3.2 reissue — the renderer readout sits in the stage's upper right, sized by its content. */}
         {hud && <div className="taui-hud-slot" data-taui-hud>{hud}</div>}
         {/* v6.8.7.1.3 (Ty): TAI's summary display, with the same controls as MiniTAI, floats just above the transcript. */}
-        <div className="taui-stage">{stageFrame}{liveView != null && <div className="taui-live-pop" data-taui-live-pop>{liveView}</div>}{parts.streamer}</div>
-        <div className="taui-conversation" aria-label="TIA conversation">
+        <div className="taui-stage" ref={stageBox}>{stageFrame}{liveView != null && <div className="taui-live-pop" data-taui-live-pop>{liveView}</div>}{parts.streamer}</div>
+        <div className="taui-conversation" aria-label="TIA conversation" ref={conversationBox}>
           {/* v6.8.5.2: while the Mini composer holds the one composer, this space keeps its height (the stage never moves). */}
           <div className="taui-composer" data-taui-composer-held={composerHeld != null ? '' : undefined} style={composerHeld != null ? { minHeight: composerHeld } : undefined}>
             {composerHeld != null ? <p className="tai-fine taui-composer-away">The composer is open beside the docked TIA.</p> : conversation.renderComposer ? conversation.renderComposer('full') : conversation.composer}

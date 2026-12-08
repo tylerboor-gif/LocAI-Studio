@@ -24,7 +24,7 @@ import { isQwenVoice, isPocketVoice } from './ttsPrefs';
 import { ensureVoiceWarm, checkVoiceReadiness, type VoiceReadiness } from './voiceReadiness';
 import { nativeConsent, nativeEnsure, nativeInvoke, nativeStatus, type NativeApp, type NativeAppStatus, type NativeStatus, type NativeConsentCapability } from './nativeClient';
 
-export type ReadinessItemId = 'transport' | 'senses' | 'voice-app' | 'qwen' | 'apple' | 'tai-voice' | 'calendar' | 'microphone';
+export type ReadinessItemId = 'transport' | 'senses' | 'voice-app' | 'qwen' | 'apple' | 'tai-voice' | 'calendar' | 'microphone' | 'notifications';
 export type ReadinessItemState = 'ready' | 'warming' | 'degraded' | 'unavailable' | 'not-needed' | 'unknown';
 export interface ReadinessItem { id: ReadinessItemId; label: string; state: ReadinessItemState; reason?: string; action?: string; ms: number; started?: boolean }
 export interface ReadinessReport {
@@ -53,6 +53,8 @@ export interface ReadinessDeps {
   /** Gate S round 3 (READY-01): the selected option's own availability (launcher, helper, credential), the check the
    *  composer button used to run ALONE. It is one item of this report now, never the whole answer. No provider call. */
   transportAvailability?: () => Promise<{ available: boolean | null; reason?: string; state?: string }>;
+  /** v6.8.8.6 B2: macOS's notification permission for LocAI Senses (read only; asking happens on the first notification). */
+  notifyPermission?: () => Promise<string>;
   now: () => number;
   sleep: (ms: number) => Promise<void>;
 }
@@ -70,6 +72,7 @@ const productionDeps = (): ReadinessDeps => ({
   warmVoice: (voiceId) => ensureVoiceWarm(voiceId),
   checkVoice: (voiceId) => checkVoiceReadiness(voiceId),
   prewarmApple: async () => { await nativeInvoke('senses', 'appleModel', 'prewarm', {}, { deadlineMs: 5000, trace: false }); },
+  notifyPermission: async () => (await nativeInvoke<{ permission: string }>('senses', 'notify', 'status', {}, { deadlineMs: 5000, trace: false })).result.permission,
   now: () => Date.now(),
   sleep: (ms) => new Promise(r => setTimeout(r, ms)),
 });
@@ -182,10 +185,23 @@ export async function checkTaiReadiness(opts: { mode: TaiSessionMode; voiceId: s
     return a.value.available === true ? { id: 'transport', label: 'Selected option', state: 'ready', ...(a.value.reason ? { reason: a.value.reason } : {}) }
       : { id: 'transport', label: 'Selected option', state: a.value.available === false ? 'unavailable' : 'unknown', reason: a.value.reason ?? a.value.state };
   }) : null;
+  // v6.8.8.6 B2: TIA's notifications come from LocAI Senses. Shown for what it is; it never changes the overall answer.
+  const sensesUp = senses.state === 'ready' || (status.ok && status.value.apps?.senses?.state === 'ready');
+  const notifications: ReadinessItem = !d.notifyPermission ? notNeeded('notifications', 'Notifications', 'Not checked here.') : !sensesUp
+    ? { id: 'notifications', label: 'Notifications', state: 'unknown', reason: 'LocAI Senses is not running, so its notification permission could not be read.', ms: 0 }
+    : await timed(async (): Promise<Omit<ReadinessItem, 'ms'>> => {
+      const r = await within(d.notifyPermission!(), dl.consentMs);
+      if (!r.ok) return { id: 'notifications', label: 'Notifications', state: 'unknown', reason: r.timeout ? 'LocAI Senses did not answer in time.' : r.error };
+      const p = r.value;
+      return p === 'granted' || p === 'provisional' || p === 'ephemeral' ? { id: 'notifications', label: 'Notifications', state: 'ready', reason: 'Allowed for LocAI Senses.' }
+        : p === 'not-determined' ? { id: 'notifications', label: 'Notifications', state: 'degraded', reason: 'Not asked yet: macOS asks the first time TIA shows one.' }
+        : p === 'denied' ? { id: 'notifications', label: 'Notifications', state: 'degraded', reason: 'Turned off for LocAI Senses: TIA’s lines stay on Today only.', action: 'Allow them in System Settings › Notifications › LocAI Senses.' }
+        : { id: 'notifications', label: 'Notifications', state: 'unknown', reason: `macOS reports “${p}”.` };
+    });
   const microphone: ReadinessItem = { id: 'microphone', label: 'Microphone', state: 'not-needed', reason: 'Not opened. It starts only when you start listening.', ms: 0 };
-  const items = [...(transport ? [transport] : []), senses, voiceApp, qwen, apple, ttsVoice, calendar, microphone];
-  const needed = items.filter(i => i.state !== 'not-needed' && i.id !== 'calendar');
+  const items = [...(transport ? [transport] : []), senses, voiceApp, qwen, apple, ttsVoice, calendar, microphone, notifications];
+  const needed = items.filter(i => i.state !== 'not-needed' && i.id !== 'calendar' && i.id !== 'notifications');
   const overall: ReadinessReport['overall'] = needed.some(i => i.state === 'unavailable' && i.id !== 'apple') || (mode === 'apple-intelligence' && apple.state === 'unavailable') ? 'not-ready'
-    : items.some(i => i.state === 'warming' || i.state === 'degraded' || i.state === 'unknown' || i.state === 'unavailable') ? 'partial' : 'ready';
+    : items.some(i => i.id !== 'notifications' && (i.state === 'warming' || i.state === 'degraded' || i.state === 'unknown' || i.state === 'unavailable')) ? 'partial' : 'ready';
   return { at: t0, mode, ms: d.now() - t0, items, overall, guarantees: { microphone: 'not-opened', conversation: 'not-started', consent: 'not-changed', cloud: 'not-contacted' } };
 }

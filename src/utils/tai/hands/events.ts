@@ -62,11 +62,49 @@ export function publishExecution(patch: Partial<ExecutionView> & { taskId: strin
   const base: ExecutionView = execution && execution.taskId === patch.taskId ? execution
     : { taskId: patch.taskId, actor: 'TAI', goal: '', step: 0, caption: '', environment: 'browser', origin: '', title: '', state: 'working', frameId: null, frameAt: null, highlight: null, updatedAt: 0 };
   execution = { ...base, ...patch, actor: 'TAI', updatedAt: Date.now() };
-  for (const fn of [...executionListeners]) { try { fn(); } catch { /* a view */ } }
+  changedExecution();
   return execution;
 }
 export function clearExecution(taskId?: string) {
   if (taskId && execution?.taskId !== taskId) return;
   execution = null;
+  changedExecution();
+}
+/** A task that ended without saying how (an error, Stop between steps) is shown as stopped, not left working. */
+export function settleExecution(taskId: string, caption = 'Stopped.'): void {
+  if (execution?.taskId === taskId && execution.state === 'working') publishExecution({ taskId, state: 'stopped', caption });
+}
+
+/* ── v6.8.8.6 Gate V (V1): one working state ───────────────────────────────────────────────────────────────────────────
+ * Ty, 12-02: "TIA should show her 'working' visual state when she is doing a job like this." The view above is one slot:
+ * the browser task Mini TIA and the live view show. Her other long jobs (gathering a model's facts, writing minutes, a
+ * Hub job she started, practice and the sleep pass, a mail, reminders, contacts or calendar read, "save this") mark
+ * themselves here, beside it, through the same listeners. `currentWork()` is what she is working on now: the working
+ * view first, else the newest job; null when nothing is. The stage and Mini TIA show the look of a turn's "doing"
+ * (`processing`) while it is not null (TaiCompanion's `working`). In memory only; nothing is stored. */
+export interface WorkingNow { id: string; caption: string; since: number }
+const jobs = new Map<string, { caption: string; since: number }>();
+let working: WorkingNow | null = null;
+function changedExecution() {
+  const e = execution && execution.state === 'working' ? { id: execution.taskId, caption: execution.caption || execution.goal, since: execution.updatedAt } : null;
+  let next: WorkingNow | null = e;
+  if (!next) for (const [id, j] of jobs) if (!next || j.since >= next.since) next = { id, caption: j.caption, since: j.since };
+  // The same object while nothing a reader shows has changed (useSyncExternalStore compares snapshots by reference).
+  if (!(next && working && next.id === working.id && next.caption === working.caption) && !(next === null && working === null)) working = next;
   for (const fn of [...executionListeners]) { try { fn(); } catch { /* a view */ } }
 }
+export const currentWork = (): WorkingNow | null => working;
+/** Mark a job as working (again: its caption changes). `id` is the job's own; the same id ends it. */
+export function beginWork(id: string, caption: string): void {
+  const j = jobs.get(id);
+  if (j && j.caption === caption) return;
+  jobs.set(id, { caption, since: j?.since ?? Date.now() });
+  changedExecution();
+}
+export function endWork(id: string): void { if (jobs.delete(id)) changedExecution(); }
+/** Runs `work` marked as working, and ends the mark however it ends. Same value, same error. */
+export async function whileWorking<T>(id: string, caption: string, work: () => Promise<T>): Promise<T> {
+  beginWork(id, caption);
+  try { return await work(); } finally { endWork(id); }
+}
+export function resetWorkForTests(): void { jobs.clear(); execution = null; working = null; }

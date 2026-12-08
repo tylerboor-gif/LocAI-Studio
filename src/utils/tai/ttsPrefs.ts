@@ -20,8 +20,11 @@ const KEY = 'locai:tai:voice-engines:v1';
  *   keepReady          "Keep TAI ready while LocAI is open" (on by default): TAI's parts are prepared in the background and
  *                      re-prepared after an unload or a mode switch, and the voice's idle-unload timer is paused. Off: the
  *                      behavior of v6.8.6.4 (parts load when first needed; idle unload applies). */
-export interface TtsPrefs { fallbackAppleVoice: string | null; firstAudioMs: number; idleUnloadMin: number; speed: number; warmWaitMs: number; appleWhileWarming: boolean; pocketPreload: 'start' | 'first-session'; keepReady: boolean }
-export const TTS_DEFAULTS: Readonly<TtsPrefs> = Object.freeze({ fallbackAppleVoice: null, firstAudioMs: 1500, idleUnloadMin: 10, speed: 1, warmWaitMs: 3000, appleWhileWarming: false, pocketPreload: 'first-session', keepReady: true });
+/** v6.8.8.6 session 6B (C5): the quiet stretch that ends listening, in minutes (TIA › Voice); one of QUIET_MINUTES. */
+export const QUIET_MINUTES = Object.freeze([1, 2, 5, 10, 30] as const);
+export type QuietMinutes = typeof QUIET_MINUTES[number];
+export interface TtsPrefs { fallbackAppleVoice: string | null; firstAudioMs: number; idleUnloadMin: number; speed: number; warmWaitMs: number; appleWhileWarming: boolean; pocketPreload: 'start' | 'first-session'; keepReady: boolean; quietMinutes: QuietMinutes }
+export const TTS_DEFAULTS: Readonly<TtsPrefs> = Object.freeze({ fallbackAppleVoice: null, firstAudioMs: 1500, idleUnloadMin: 10, speed: 1, warmWaitMs: 3000, appleWhileWarming: false, pocketPreload: 'first-session', keepReady: true, quietMinutes: 5 });
 export const SPEED_MIN = 0.75, SPEED_MAX = 1.5;
 /** AVSpeechUtterance's default rate is 0.5 (its range is 0–1); TIA's speed scales it. 1.0× sends no rate (unchanged path). */
 export const appleRateFor = (speed: number): number | null => speed === 1 ? null : Math.max(0.1, Math.min(1, 0.5 * speed));
@@ -37,6 +40,7 @@ function normalize(v: Partial<TtsPrefs>): TtsPrefs {
     appleWhileWarming: v.appleWhileWarming === true,
     pocketPreload: v.pocketPreload === 'start' ? 'start' : 'first-session',
     keepReady: v.keepReady !== false,
+    quietMinutes: (QUIET_MINUTES as readonly unknown[]).includes(v.quietMinutes) ? v.quietMinutes as QuietMinutes : TTS_DEFAULTS.quietMinutes,
   };
 }
 export function loadTtsPrefs(): TtsPrefs {

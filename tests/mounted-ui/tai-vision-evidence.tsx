@@ -159,9 +159,10 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
     // The manual pane survives as diagnostics, never on the mainstage. Grid modernization (2026-11-17, Ty's answer 3):
     // v6.8.7.2 D9 retired TAI Diagnostics; the pane is under TAI Tuning › What TAI can do › Vision (a lazy fold).
     view = 'tai-native'; await act(async () => root.render(page())); await settle(80);   // v6.8.8.3 Gate C (D8): the Vision fold moved from Abilities to This Mac
-    await until(() => !!document.querySelector('[data-tai-vision-preferences] .ui-disclosure-button'), 'the Vision fold');
-    await click(document.querySelector('[data-tai-vision-preferences] .ui-disclosure-button'), 'open Vision');
-    await until(() => !!document.querySelector('[data-tai-vision-preferences] [data-tai-vision-diagnostics] button'), 'diagnostics entry');
+    // v6.8.8.6 Gate R: the Vision fold is a DetailPill; its content opens in a popover on the app shell, outside the card.
+    await until(() => !!document.querySelector('[data-tai-vision-preferences] .ui-detail-pill'), 'the Vision pill');
+    await click(document.querySelector('[data-tai-vision-preferences] .ui-detail-pill'), 'open Vision');
+    await until(() => !!document.querySelector('[data-tai-vision-diagnostics] button'), 'diagnostics entry');
     // v6.8.6.6 — the look sources moved to Native capabilities › Where TAI looks (tests/mounted-ui/v6866-look-sources.tsx);
     // Diagnostics keeps a read-only line pointing there.
     const prefs = document.querySelector('[data-tai-look-preferred-sources]')!;

@@ -1,5 +1,5 @@
 {
-  "about": "Quick-lane data (v6.8.6.4 Gate 3). timingsMs: compile+run per file from the v6.8.6.3 Gate H full grid on the GitHub Linux runner (run 42295435120); files without a timing are budgeted at 5000 ms. protected: the invariants each file guards, from docs/TEST_DISPOSITION.md (tags lean inclusive). Tiers and holds live in src/utils/bench/suites.ts. v6.8.7.3 (D10): v6843-evidence-hygiene re-measured in the Linux container after its historical-tree hash was removed (was 19215 ms). Recorded on the sandbox Mac (lane processes at once): the twenty slowest of run 46914450356, then 85 file(s): run 47004987653.",
+  "about": "Quick-lane data (v6.8.6.4 Gate 3). timingsMs: compile+run per file from the v6.8.6.3 Gate H full grid on the GitHub Linux runner (run 42295435120); files without a timing are budgeted at 5000 ms. protected: the invariants each file guards, from docs/TEST_DISPOSITION.md (tags lean inclusive). Tiers and holds live in src/utils/bench/suites.ts. v6.8.7.3 (D10): v6843-evidence-hygiene re-measured in the Linux container after its historical-tree hash was removed (was 19215 ms). Recorded on the sandbox Mac (lane processes at once): the twenty slowest of run 46914450356, then 85 file(s): run 47004987653. v6.8.8.6 session 2 (Gate H): v6885-gate-l-rehearsal (was 27733) and gemini-surfaces-projects-ledger (was 79500) re-recorded from the sandbox Mac's run 47444777502.",
   "source": "https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42295435120",
   "timingsMs": {
     "scripts/probe/afm-2.test.mjs": 162,
@@ -110,7 +110,7 @@
     "tests/hub-execution/v6885-gate-a-lane.ts": 11663,
     "tests/hub-execution/v6885-gate-a-prompt-contract.ts": 2978,
     "tests/hub-execution/v6885-gate-a-wire.ts": 9663,
-    "tests/hub-execution/v6885-gate-l-rehearsal.ts": 27733,
+    "tests/hub-execution/v6885-gate-l-rehearsal.ts": 65001,
     "tests/live-session/apple-bridge.ts": 748,
     "tests/live-session/apple-interruption-boundary.ts": 314,
     "tests/live-session/grok-broker-taxonomy.ts": 298,
@@ -413,7 +413,7 @@
     "tests/surface-parity/gemini-plan-closure.ts": 231,
     "tests/surface-parity/gemini-projects-roundtable-integration.ts": 351,
     "tests/surface-parity/gemini-search-widget.tsx": 450,
-    "tests/surface-parity/gemini-surfaces-projects-ledger.tsx": 79500,
+    "tests/surface-parity/gemini-surfaces-projects-ledger.tsx": 1079,
     "tests/surface-parity/gemini-surfaces-transport.ts": 263,
     "tests/surface-parity/gemini-turn-identity.ts": 498,
     "tests/surface-parity/locai-source-surfaces.tsx": 750,

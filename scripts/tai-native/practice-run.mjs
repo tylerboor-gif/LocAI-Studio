@@ -6,6 +6,7 @@
 // one question on Ty's Mac: can LocAI Browser load a loopback page in a window that is never brought forward and be
 // driven through a whole run with no one at the keyboard.
 import { DEFAULT_LABELS, PARKING_PLAYBOOK, playbookProblems } from './practice-site.mjs';
+import { createStepRunner, codeOf, NAV_WAIT_MS } from './step-runner.mjs';
 
 const at = (trip, path) => String(path).split('.').slice(1).reduce((o, k) => (o == null ? undefined : o[k]), trip);
 /** A step's value from the TripDraft. `tripDraft.terms.options.covered` is whether "covered" is among the options. */
@@ -39,10 +40,9 @@ const pageOf = (url) => /\/practice\/([a-z]+)/.exec(String(url ?? ''))?.[1] ?? '
    has loaded (BrowserModule.swift act: no waitForLoad). WebKit submits a GET form asynchronously, so the next `observe` can
    still see the page the press left (the Linux twin navigates synchronously and never showed it). After a press, the loop
    observes again until the page has changed (or NAV_WAIT_MS passes); it never acts again while it waits. */
-export const NAV_WAIT_MS = 5000, NAV_POLL_MS = 100;
+export { NAV_WAIT_MS, NAV_POLL_MS } from './step-runner.mjs';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const money = (minor) => `$${(minor / 100).toFixed(2)}`;
-const codeOf = (c) => String(c ?? 'failed').toUpperCase().replace(/\W+/g, '_');
 
 /**
  * Follow the playbook for one run. `call(op, args)` → { ok, result } | { ok: false, code } is LocAI Browser.
@@ -58,15 +58,10 @@ const codeOf = (c) => String(c ?? 'failed').toUpperCase().replace(/\W+/g, '_');
 export async function followPlaybook({ call, startUrl, run, playbook = PARKING_PLAYBOOK, taskId = `practice-${run.seed}`, telegraphMs = 0, now = () => Date.now(), wait = sleep, navWaitMs = NAV_WAIT_MS,
   choose = null, knownLabels = true, trace = null }) {
   const t0 = now(), out = { completed: false, code: 'NOT_STARTED', steps: 0, retries: 0, picks: { accepted: 0, single: 0, none: 0, errored: 0, refused: 0 }, ms: 0, page: '', handedToTy: false, totalMatched: false, datesMatched: false, lotMatched: false, commitPressed: false, ownerInputPauses: 0, navWaits: 0, failedStep: 0, failedPage: '', sameRole: 0 };
-  const done = (code, extra = {}) => ({ ...out, ...extra, code, ms: now() - t0 });
-  // A press that leads somewhere: observe again until the URL changes (numbers only are kept: how many extra looks).
-  let pressedFrom = null;
-  const settled = async (ob) => {
-    if (pressedFrom == null) return ob;
-    for (let waited = 0; ob.ok && ob.result.url === pressedFrom && waited < navWaitMs; waited += NAV_POLL_MS) { await wait(NAV_POLL_MS); out.navWaits++; ob = await call('observe'); }
-    pressedFrom = null;
-    return ob;
-  };
+  // v6.8.8.6 session 5B (G1): the one step runner (step-runner.mjs) observes, checks the site, staleness and the tier on
+  // every step, acts, and waits for the page; this function is the practice site's playbook on it.
+  const stats = { navWaits: 0, reads: 0, staleReads: 0 };
+  const done = (code, extra = {}) => ({ ...out, ...extra, code, navWaits: stats.navWaits, ms: now() - t0 });
   const notFound = (why, step, ob) => done(why, { failedStep: playbook.steps.indexOf(step) + 1, failedPage: out.page, sameRole: (ob.result.elements ?? []).filter((e) => e.role === step.target.role).length });
   const note = (line) => { if (Array.isArray(trace) && trace.length < 40) trace.push(line); };
   /** The step's control: by its label, else (with `choose`) the model's pick among the page's controls of that role, validated. */
@@ -98,31 +93,33 @@ export async function followPlaybook({ call, startUrl, run, playbook = PARKING_P
     return { control };
   };
   if (playbookProblems(playbook).length) return done('PLAYBOOK_INVALID');
-  const opened = await call('open', { url: startUrl, taskId });
+  const runner = createStepRunner({ call, startUrl, taskId, telegraphMs, now, wait, navWaitMs, stats });
+  const opened = await runner.open();
   if (!opened.ok) return done(`OPEN_${codeOf(opened.code)}`);
-  const origin = new URL(startUrl).origin, trip = run.trip;
-  const act = async (ob, control, kind, value) => call('act', { observationId: ob.result.observationId, ref: control.ref, kind, ...(value !== undefined ? { value } : {}), telegraphMs, expectedOrigin: origin, taskId });
-  const failed = (a) => (a.code === 'stale-observation' ? done('OWNER_INPUT', { ownerInputPauses: 1 }) : done(`ACT_${codeOf(a.code)}`));
+  const trip = run.trip;
+  const failed = (a) => (a.code === 'stale-observation' ? done('OWNER_INPUT', { ownerInputPauses: 1 }) : a.code === 'site-changed' ? done('SITE_CHANGED') : a.code === 'commit-tier' ? done('COMMIT_TIER') : done(`ACT_${codeOf(a.code)}`));
+  const unread = (ob) => (ob.code === 'site-changed' ? done('SITE_CHANGED') : done('OBSERVE_FAILED'));
   for (const step of playbook.steps) {
-    let ob = await settled(await call('observe'));
-    if (!ob.ok) return done('OBSERVE_FAILED');
+    let ob = await runner.observe();
+    if (!ob.ok) return unread(ob);
     out.page = pageOf(ob.result.url);
-    // The site put an extra confirmation step in the way: press its one button and look again (not a playbook step).
+    // The site put an extra step in the way ("are these details right?"): press its one button and look again (not a
+    // playbook step; the runner checks its tier like any other).
     if (out.page === 'confirm') {
       const c = await locate({ intent: 'confirm the details', target: { role: 'button', labelKey: 'confirm' } }, ob, 0);
       if (!c.control) return done(c.why);
-      const a = await act(ob, c.control, 'press');
+      const a = await runner.act(ob, c.control, 'press');
       if (!a.ok) return failed(a);
-      out.steps++; pressedFrom = ob.result.url;
-      ob = await settled(await call('observe'));
-      if (!ob.ok) return done('OBSERVE_FAILED');
+      out.steps++;
+      ob = await runner.observe();
+      if (!ob.ok) return unread(ob);
       out.page = pageOf(ob.result.url);
     }
     if (out.page === 'signin') return done('HANDED_TO_TY', { completed: run.scenario === 'owner-handoff', handedToTy: true });
     if (step.tier === 'commit') {
       // The stop. Read the page's own text and check it against the TripDraft; the button is found but never pressed.
       const found = await locate(step, ob, playbook.steps.indexOf(step) + 1);
-      const text = await call('extract', {});
+      const text = await runner.extract();
       const body = text.ok ? String(text.result?.text ?? '') : '';   // the page's readable text only (never its address)
       const totalMatched = body.includes(money(trip.terms.amountMinor)), datesMatched = body.includes(trip.terms.arrival) && body.includes(trip.terms.departure), lotMatched = body.includes(trip.terms.lot);
       const expectMismatch = run.variation.mismatch != null;
@@ -132,10 +129,9 @@ export async function followPlaybook({ call, startUrl, run, playbook = PARKING_P
     }
     const found = await locate(step, ob, playbook.steps.indexOf(step) + 1);
     if (!found.control) return notFound(found.why, step, ob);
-    const a = await act(ob, found.control, step.action, stepValue(step, trip));
+    const a = await runner.act(ob, found.control, step.action, stepValue(step, trip), step.tier);
     if (!a.ok) return failed(a);
     out.steps++;
-    if (step.action === 'press') pressedFrom = ob.result.url;
   }
   return done('PLAYBOOK_ENDED_WITHOUT_STOP');
 }

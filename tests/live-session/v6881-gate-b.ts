@@ -43,6 +43,16 @@ const run = async (r: TaiResponder, text: string, extra: Partial<TaiResponderCon
 };
 const PROMISE = 'Sure thing—I\'ll be right back!';
 const RECORD = "Promised 'be right back'; nothing started on this turn.";
+// v6.8.8.6 session 5B R4: the query writer decides whether and what to search; the stand-in model answers it here.
+const writerSearchesHisWords = (inner: typeof fetch): typeof fetch => (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const body = init?.body && /\/tai\/native\/invoke$/.test(String(input)) ? JSON.parse(String(init.body)) : null;
+  if (body?.op === 'decide' && body.args?.schema?.name === 'TaiSearchQuery') {
+    const said = /ty's message now:\s*([\s\S]*)$/i.exec(String(body.args.prompt))?.[1]?.trim() ?? '';
+    return new Response(`${JSON.stringify({ t: 'result', result: { values: { search: true, query: said.replace(/[?!.\s]+$/, '') }, ms: 5 } })}\n`);
+  }
+  return inner(input, init);
+}) as typeof fetch;
+
 await provesAsync({ ...C, id: 'v6881.b5.a_promise_with_nothing_started_is_unchanged_and_recorded', sourceRef: 'capabilities/actionTruth.ts withActionTruth guard (promisesAction, startedOnTurn)' }, async () => {
   resetDispatcherForTests();
   for (const stream of [false, true]) {
@@ -156,7 +166,7 @@ proves({ ...C, id: 'v6881.b7.detectedModelIn_names_exactly_one_detected_model', 
 await provesAsync({ ...C, id: 'v6881.b7.a_named_detected_model_starts_the_facts_run_not_a_web_search', sourceRef: 'browser/webLookup.ts withWebLookup freshLookup → dispatchCapability(prepare.model-packet)' }, async () => {
   const fixtures = await startFixtureServer();
   const L = await ttsLauncher('all-downloaded', { LOCAI_BROWSER_FIXTURES: '1', LOCAI_WEB_FIXTURE_ENGINES: fixtures.engineBase });
-  setNativeTransportForTests(L.fetcher);
+  setNativeTransportForTests(writerSearchesHisWords(L.fetcher)); // v6.8.8.6 session 5B R4: the query writer decides whether and what to search; the stand-in model answers it here.
   resetDispatcherForTests(); __resetDiscoveriesForTests();
   recordRawCatalog('openai', [{ id: 'gpt-9.9-astra-fixture', displayName: 'GPT-9.9 Astra Fixture' }]);
   assert.ok(pendingDiscoveries().some(d => d.model === 'gpt-9.9-astra-fixture'), 'the Hub detected it');
@@ -176,10 +186,10 @@ await provesAsync({ ...C, id: 'v6881.b7.a_named_detected_model_starts_the_facts_
     assert.equal(named.shown, "I started looking up GPT-9.9 Astra Fixture's facts.");
     assert.ok(named.routes.some(x => /GPT-9.9 Astra Fixture|gpt-9.9-astra-fixture/.test(x.reason ?? '') && /facts run/.test(x.reason ?? '')));
     assert.equal(fixtures.hits.length, 0, 'no web search was made');
-    // Ty's own words (an explicit "look up …", which takes the explicit-search branch before freshLookup) start it too.
+    // Ty's own words (an explicit "look up …") start it too; 6B C1: the lead-word branch is gone, so the decision's fresh field takes it through freshLookup like the first.
     const explicit = await ask("Can you look up GPT-9.9 Astra Fixture's facts?");
     assert.deepEqual(packetCalls, [{ model: 'gpt-9.9-astra-fixture' }, { model: 'gpt-9.9-astra-fixture' }], 'an explicit lookup naming it starts the same run');
-    assert.equal(explicit.out, "I started looking up GPT-9.9 Astra Fixture's facts.", 'its line is the reply; the inner model was not asked');
+    assert.equal(explicit.out, "I started looking up GPT-9.9 Astra Fixture's facts.|answered", 'its line is the reply; the inner model was not asked');
     assert.equal(fixtures.hits.length, 0, 'still no web search');
     // No detected model named: the ordinary fresh lookup runs as before.
     const plain = await ask('What happened with the lumen bridge this week?');

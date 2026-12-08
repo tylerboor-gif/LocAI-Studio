@@ -28,12 +28,12 @@ function tree(entries, { present = null, completeness = 'tests/a/complete.ts' } 
   return dir;
 }
 const outcomes = failing => async f => (failing[f] ? { exitCode: 1, timedOut: false, output: `PASS earlier\nFAIL ${f.replace(/\W+/g, '.')} — expected 'a' to equal 'b'\nAssertionError: the last line of ${f}` } : { exitCode: 0, timedOut: false, output: '' });
-const ENTRIES = [['tests/a/one.ts', ['gemini-4-neon', 'gemini-4-argon']], ['tests/a/two.ts', ['gemini-4-xenon']]];
+const ENTRIES = [['tests/a/one.ts', ['gemini-4-neon', 'gemini-4-argon']], ['tests/a/two.ts', ['gemini-9.9-xenon-fixture']]];
 
 test('requestShapeEntries reads each entry: its file and its models, in order', () => {
   const dir = tree(ENTRIES);
   try {
-    assert.deepEqual(requestShapeEntries(dir), [{ file: 'tests/a/one.ts', models: ['gemini-4-neon', 'gemini-4-argon'] }, { file: 'tests/a/two.ts', models: ['gemini-4-xenon'] }]);
+    assert.deepEqual(requestShapeEntries(dir), [{ file: 'tests/a/one.ts', models: ['gemini-4-neon', 'gemini-4-argon'] }, { file: 'tests/a/two.ts', models: ['gemini-9.9-xenon-fixture'] }]);
     assert.deepEqual(integrationTestFiles(dir), ['tests/a/complete.ts', 'tests/a/one.ts', 'tests/a/two.ts'], 'the completeness test first');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
@@ -51,7 +51,7 @@ test('a pass names every model, passed, first in the detail, and the file counts
     const ran = [];
     const r = await run({ root: dir }, { runFile: async f => { ran.push(f); return { exitCode: 0, timedOut: false, output: '' }; } });
     assert.equal(r.status, 'pass'); assert.equal(r.code, 'OK');
-    assert.deepEqual(r.detail, { model1: 'gemini-4-neon', model2: 'gemini-4-argon', model3: 'gemini-4-xenon', model1Result: 'passed', model2Result: 'passed', model3Result: 'passed' }, 'the probe returns its detail on a pass');
+    assert.deepEqual(r.detail, { model1: 'gemini-4-neon', model2: 'gemini-4-argon', model3: 'gemini-9.9-xenon-fixture', model1Result: 'passed', model2Result: 'passed', model3Result: 'passed' }, 'the probe returns its detail on a pass');
     assert.deepEqual(r.metrics, { files: 3, passed: 3, failed: 0, missing: 0 });
     assert.deepEqual(ran, ['tests/a/complete.ts', 'tests/a/one.ts', 'tests/a/two.ts'], 'each file ran once');
   } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -62,7 +62,7 @@ test('one model\'s test fails: that model is failed, the other passed, and the f
   try {
     const r = await run({ root: dir }, { runFile: outcomes({ 'tests/a/two.ts': true }) });
     assert.equal(r.status, 'fail'); assert.equal(r.code, 'INTEGRATION_TESTS_FAILED');
-    assert.equal(r.detail.model3, 'gemini-4-xenon'); assert.equal(r.detail.model3Result, 'failed', 'xenon: its request-shape test failed');
+    assert.equal(r.detail.model3, 'gemini-9.9-xenon-fixture'); assert.equal(r.detail.model3Result, 'failed', 'xenon: its request-shape test failed');
     assert.equal(r.detail.model1Result, 'passed', 'neon passed'); assert.equal(r.detail.model2Result, 'passed', 'argon passed');
     assert.deepEqual(Object.keys(r.detail), ['model1', 'model2', 'model3', 'model1Result', 'model2Result', 'model3Result', 'file1', 'file1Assertion', 'file1LastLine'], 'the models first, then the failing files');
     assert.equal(r.detail.file1, 'tests/a/two.ts'); assert.match(r.detail.file1Assertion, /^FAIL tests\.a\.two\.ts — expected 'a' to equal 'b'/); assert.match(r.detail.file1LastLine, /the last line of tests\/a\/two\.ts/);
@@ -90,11 +90,11 @@ test('a model whose test file is not in the tree is "missing", nothing is run fo
 });
 
 test('a model named twice is listed once, in its first place; at most 12 models are named', async () => {
-  const dup = tree([['tests/a/one.ts', ['gemini-4-neon']], ['tests/a/two.ts', ['gemini-4-neon', 'gemini-4-xenon']]]);
+  const dup = tree([['tests/a/one.ts', ['gemini-4-neon']], ['tests/a/two.ts', ['gemini-4-neon', 'gemini-9.9-xenon-fixture']]]);
   const many = tree([['tests/a/big.ts', Array.from({ length: 14 }, (_, i) => `m-${String(i + 1).padStart(2, '0')}`)]]);
   try {
     const d = await run({ root: dup }, { runFile: outcomes({}) });
-    assert.deepEqual([d.detail.model1, d.detail.model2, d.detail.model3], ['gemini-4-neon', 'gemini-4-xenon', undefined], 'neon once, in first place');
+    assert.deepEqual([d.detail.model1, d.detail.model2, d.detail.model3], ['gemini-4-neon', 'gemini-9.9-xenon-fixture', undefined], 'neon once, in first place');
     const m = await run({ root: many }, { runFile: outcomes({}) });
     assert.equal(m.detail.model12, 'm-12'); assert.equal(m.detail.model12Result, 'passed'); assert.equal(m.detail.model13, undefined, 'the 13th is not named');
     assert.equal(Object.keys(m.detail).filter(k => /^model\d+$/.test(k)).length, 12);
@@ -124,13 +124,13 @@ test('produceReceipt: a detailOnPass probe keeps its detail on a pass and the re
     const bytes = Buffer.from(JSON.stringify(list));
     const ok = detail => async () => ({ status: 'pass', code: 'OK', metrics: { files: 3 }, detail });
     const overrides = { 'kit-self-check': async () => ({ status: 'pass', code: 'OK' }),
-      'ci-model-integration': ok({ model1: 'gemini-4-neon', model1Result: 'passed', model2: 'gemini-4-xenon', model2Result: 'passed' }),
+      'ci-model-integration': ok({ model1: 'gemini-4-neon', model1Result: 'passed', model2: 'gemini-9.9-xenon-fixture', model2Result: 'passed' }),
       'ci-typecheck': ok({ error1: 'never kept: a pass' }) };
     const refused = async () => { const e = new TypeError('fetch failed'); e.cause = { code: 'ECONNREFUSED' }; throw e; };
     const made = await produceReceipt({ root: dir, stage: 'bfix', platform: 'linux', fetchImpl: refused, overrides, readList: () => bytes });
     const receipt = made.entry.receipt ?? made.receipt;
     const row = id => receipt.results.find(r => r.id === id);
-    assert.deepEqual(row('ci-model-integration').detail, { model1: 'gemini-4-neon', model1Result: 'passed', model2: 'gemini-4-xenon', model2Result: 'passed' }, 'the detailOnPass probe keeps each model\'s result on a pass row');
+    assert.deepEqual(row('ci-model-integration').detail, { model1: 'gemini-4-neon', model1Result: 'passed', model2: 'gemini-9.9-xenon-fixture', model2Result: 'passed' }, 'the detailOnPass probe keeps each model\'s result on a pass row');
     assert.ok(!('detail' in row('ci-typecheck')), 'a plain detail probe drops its detail on a pass');
     assert.ok(!('detail' in row('kit-self-check')));
     assert.deepEqual(receiptShapeProblems(receipt), [], 'the receipt validates');

@@ -99,13 +99,15 @@ func visionFixtureImage() -> CGImage? {
 
 final class VisionModule: BrokerModule {
     let id = "vision"
-    let version = "1"
+    let version = "2"   // v6.8.8.6 session 5A (F3): recognizeTable beside recognizeText
     func manifest() -> [String: Any] {
-        ["id": id, "version": version, "operations": ["recognizeText"], "readiness": "ready", "readinessReason": "",
+        ["id": id, "version": version, "operations": ["recognizeText", "recognizeTable"], "tables": visionTablesCompiled() ? "compiled" : "not-compiled", "readiness": "ready", "readinessReason": "",
          "permission": "not-required", "consumes": "image-source/1", "osGating": ["minimum": "26.0"]]
     }
     func invoke(_ call: BrokerCall) {
-        guard call.op == "recognizeText" else { call.fail("unknown-op", "vision has no operation \(call.op).", .invalid); return }
+        guard call.op == "recognizeText" || call.op == "recognizeTable" else { call.fail("unknown-op", "vision has no operation \(call.op).", .invalid); return }
+        // F3: the table reader is asked before any image is taken, so a build without it captures nothing.
+        if call.op == "recognizeTable" && !visionTablesCompiled() { call.fail("tables-not-compiled", "This build of LocAI Senses has no table reader (its spellings did not typecheck on this SDK).", .unavailable); return }
         let sourceId = call.args["source"] as? String ?? ""
         let fast = (call.args["fast"] as? Bool) == true
         Task { @MainActor in
@@ -120,6 +122,13 @@ final class VisionModule: BrokerModule {
                     image = try await source.still(call.args)
                 }
                 let captureMs = Int(Date().timeIntervalSince(started) * 1000)
+                if call.op == "recognizeTable" {
+                    let tables = try await visionReadTables(image)
+                    call.finish(["tables": tables.map { ["rows": $0] }, "source": sourceId, "width": image.width, "height": image.height, "captureMs": captureMs,
+                                 "recognizeMs": Int(Date().timeIntervalSince(started) * 1000) - captureMs, "kept": false],
+                                receiptExtra: ["tableCount": tables.count, "source": sourceId])
+                    return
+                }
                 let minHeight: Float? = sourceId == "screen" ? SCREEN_MINIMUM_TEXT_HEIGHT : nil
                 var tiles = 0
                 let lines: [(text: String, confidence: Float)]

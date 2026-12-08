@@ -23,8 +23,9 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
 import { swiftEnv } from './toolchain.mjs';
-import { evalsDirFor, loadSkills, runFixtureSkill, samplesFor, loadDataset } from './fixture-evals.mjs';
+import { evalsDirFor, loadSkills, runFixtureSkill, samplesFor, loadDataset, threadVerdict } from './fixture-evals.mjs';
 import { runMemorySkill } from './memory-evals.mjs';
+import { callFacts } from '../locai-pcc-service.mjs';
 
 export const SUBJECTS = Object.freeze(['apple', 'qwen', 'pcc', 'router-apple', 'router-keywords']);
 export const SUBJECT_NAMES = Object.freeze({ apple: 'Apple on-device', qwen: 'Qwen', pcc: "Apple's private cloud", 'router-apple': "Apple's routing decision", 'router-keywords': 'Keyword fallback rules' });
@@ -89,6 +90,34 @@ export function explainMissingJudge(rows, judged) {
   return rows.map(r => (r && !(r.scores && Object.keys(r.scores).length) && !r.judgeMissing ? { ...r, judgeMissing: 'not-reported' } : r));
 }
 
+/* v6.8.8.6 session 6C (K5): a skill that could not run says so in one line and is counted as not run, not as wrong.
+   Cause (eval-1796670735649, eval-1796676472292): when every sample's model call fails, LocAIEvals' Apple-evaluation path
+   throws instead of writing its result (AppleEvaluation.swift, "Every sample's model call failed"), so `swift test`
+   exits 1 with no result file. With the private cloud not answering, every call fails at once, so the step ended in about
+   half a second, and the screen printed the runner's own error lines. Now the launcher reads the private cloud's receipts
+   for the calls the step made (purpose `checkup`, from the step's start) and records them as the step's failed calls; a
+   sample whose call failed (the Swift's own marker) leaves the score instead of counting as wrong. No Swift changed. */
+export const PCC_NOT_RUN_LINE = "Apple's private cloud did not answer; this skill was not scored";
+export const MODEL_NOT_RUN_LINE = 'The model did not answer; this skill was not scored';
+/** The Swift's marker for a sample whose model call failed (AppleEvaluation.swift). */
+export const CALL_FAILED = '(the model call failed)';
+/** At most this many failed calls are kept on a step's row. */
+export const CALLS_KEPT = 12;
+/** The failed check-up calls in the private cloud's receipts since a step began, as numbers and codes (callFacts). Pure. */
+export function failedCallsSince(receipts, since, max = CALLS_KEPT) {
+  return (Array.isArray(receipts) ? receipts : []).filter(r => r && r.purpose === 'checkup' && r.ok === false && Number(r.at) >= since).slice(-max).map(callFacts);
+}
+/** A step's rows split into those scored and those whose model call failed (not run), with the summary counted on the
+ *  scored rows only. Pure. */
+export function scoredOnly(rows, summary) {
+  const all = Array.isArray(rows) ? rows : [];
+  const scored = all.filter(r => r?.actual !== CALL_FAILED), notRun = all.filter(r => r?.actual === CALL_FAILED).map(r => String(r?.id ?? ''));
+  if (!notRun.length) return { rows: scored, summary, notRun };
+  const graded = {};
+  for (const r of scored) graded[r?.grade ?? 'wrong'] = (graded[r?.grade ?? 'wrong'] ?? 0) + 1;
+  return { rows: scored, summary: { ...(summary ?? {}), samples: scored.length, passed: scored.filter(r => r?.pass === true).length, graded, notRun: notRun.length }, notRun };
+}
+
 /** The plan for a run: each (skill, subject) pair the owner asked for that the skill supports, in skill order. */
 export function planRun(skills, { skillIds, subjects, size }, dir) {
   const wantSkills = skillIds?.length ? new Set(skillIds) : null;
@@ -110,7 +139,53 @@ export function planRun(skills, { skillIds, subjects, size }, dir) {
   return steps;
 }
 
-export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide = null, telemetry = null, sampleNow = null, spawnImpl = nodeSpawn, now = () => Date.now(), log = () => {}, behave = new Set(), qwenUrl = '', pccUrl = '', fingerprint = async () => null, voiceActive = () => false, idleHeld = () => false, qwenLoaded = async () => false } = {}) {
+/* v6.8.8.6 session 6B (C2): the identity cases of "Carries a conversation" for Apple, asked here as a light turn asks them:
+   one LocAI Senses session opened with the profiles and the light profile's real instructions, one light reply to the
+   dataset's own prompt ("Ty says: …"), closed. The Swift step asks them in a plain session, which is not what a turn runs
+   under; for the Apple subject these rows replace its identity rows (the private cloud keeps its own). Scored by the same
+   rule as Skills.swift threadVerdict (fixture-evals.mjs threadVerdict). A LocAI Senses without the turn profiles answers
+   nothing here: its rows are marked not run, with the reason. `invoke(verb, args, opts)` reaches Senses' appleModel. */
+export const IDENTITY_SKILL = 'carries-conversation';
+export async function runIdentityRows({ dir, size, appleLight = null, invoke = null, signal = null, now = () => Date.now() }) {
+  const ds = loadDataset(IDENTITY_SKILL, dir);
+  const cases = samplesFor(ds, size).filter(s => s.kind === 'identity');
+  const rowOf = (s, extra) => ({ id: String(s.id), input: String(s.question ?? '').slice(0, 300), expected: String(s.expected ?? 'an answer that follows the conversation').slice(0, 300), ...extra });
+  const notRun = (reason) => cases.map(s => rowOf(s, { actual: `not run: ${reason}`, pass: false, grade: 'not-run', notRun: reason }));
+  if (!cases.length) return [];
+  if (typeof invoke !== 'function') return notRun('LocAI Senses is not reachable from the check-up');
+  const instructions = String(ds.instructions ?? '');
+  const light = appleLight ?? `${instructions}\n\n${ds.identityLine ?? ''}`;   // the Swift step's stand-in when the app handed none in
+  const rows = [];
+  for (const s of cases) {
+    if (signal?.aborted) break;
+    const sessionId = `evals-identity-${s.id}-${now().toString(36)}`, t0 = now();
+    let opened = null;
+    try { opened = await invoke('open', { sessionId, instructions, profiles: true, lightInstructions: light }, { deadlineMs: 20000, ...(signal ? { signal } : {}) }); }
+    catch (e) { rows.push(rowOf(s, { actual: `no answer: the session did not open (${String(e?.message ?? e).slice(0, 120)})`, pass: false, grade: 'wrong', ms: now() - t0 })); continue; }
+    try {
+      if (opened?.result?.profiles !== 'native') return notRun('this LocAI Senses has no turn profiles (rebuild LocAI Senses)');
+      let text = '';
+      try {
+        const a = await invoke('respond', { sessionId, prompt: String(s.prompt ?? `Ty says: ${s.question ?? ''}`), profile: 'light', maxTokens: 160 }, { deadlineMs: 45000, ...(signal ? { signal } : {}) });
+        text = String(a?.result?.text ?? '');
+      } catch { text = ''; }
+      const why = threadVerdict(text, s, ds.nonAnswer ?? []);
+      rows.push(rowOf(s, { actual: why ? `${why}: ${text}` : text, pass: why === null, grade: why === null ? 'good' : 'wrong', ms: now() - t0 }));
+    } finally { await Promise.resolve().then(() => invoke('close', { sessionId }, { deadlineMs: 5000 })).catch(() => {}); }
+  }
+  return rows;
+}
+/** The step's rows with its identity rows replaced by `identity` (by id), and the summary counted again. Pure. */
+export function withIdentityRows(r, identity) {
+  if (!identity?.length) return r;
+  const by = new Map(identity.map(x => [x.id, x]));
+  const rows = r.rows.map(x => by.get(String(x?.id)) ?? x);
+  const graded = {};
+  for (const x of rows) graded[x?.grade ?? 'wrong'] = (graded[x?.grade ?? 'wrong'] ?? 0) + 1;
+  return { ...r, rows, summary: { ...(r.summary ?? {}), samples: rows.length, passed: rows.filter(x => x?.pass === true).length, graded } };
+}
+
+export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide = null, appleInvoke = null, telemetry = null, sampleNow = null, spawnImpl = nodeSpawn, now = () => Date.now(), log = () => {}, behave = new Set(), qwenUrl = '', pccUrl = '', fingerprint = async () => null, voiceActive = () => false, idleHeld = () => false, qwenLoaded = async () => false, /** 6C (K5) */ pccReceipts = () => [] } = {}) {
   const DIR = evalsDirFor(selfRoot);
   let loaded = null;   // read on first use, so a launcher (or a bundled test copy) never fails at start-up over them
   const skillsList = () => (loaded ??= loadSkills(DIR));
@@ -121,7 +196,7 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
 
   const view = (r) => r && ({ runId: r.runId, state: r.state, size: r.size, engine: r.engine, startedAt: r.startedAt, endedAt: r.endedAt ?? null,
     done: r.done, total: r.total, estimateMs: r.estimateMs, step: r.stepIndex < r.steps.length ? r.steps[r.stepIndex] : null, preparing: r.preparing === true,
-    reason: r.reason ?? null, results: r.results, ...(r.failures?.length ? { failures: r.failures } : {}), ...(r.pccCalls ? { pccCalls: r.pccCalls } : {}), clock: clockOf(r), qwenInstructions: r.qwenInstructions?.label ?? null });
+    reason: r.reason ?? null, results: r.results, ...(r.failures?.length ? { failures: r.failures } : {}), ...(r.notRun?.length ? { notRun: r.notRun } : {}), ...(r.pccCalls ? { pccCalls: r.pccCalls } : {}), clock: clockOf(r), qwenInstructions: r.qwenInstructions?.label ?? null });
   // v6.8.7.3 Gate 0: the running step's phase (building the package, starting the test, samples) and how long each took
   // so far, so a waiting probe can set its deadline from the measured split instead of one fixed wait.
   const clockOf = (r) => {
@@ -143,7 +218,7 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
     return failedRun;
   };
   function keepFailure(run) {
-    failedRun = { runId: run.runId, state: 'failed', size: run.size, engine: run.engine, startedAt: run.startedAt, endedAt: run.endedAt, done: run.done, total: run.total, reason: run.reason ?? null, results: run.results, failures: run.failures ?? [] };
+    failedRun = { runId: run.runId, state: 'failed', size: run.size, engine: run.engine, startedAt: run.startedAt, endedAt: run.endedAt, done: run.done, total: run.total, reason: run.reason ?? null, results: run.results, failures: run.failures ?? [], ...(run.notRun?.length ? { notRun: run.notRun } : {}) };
     try { if (FAILED_FILE) { mkdirSync(join(selfRoot, '.locai', 'tai', 'evals'), { recursive: true }); writeFileSync(FAILED_FILE, JSON.stringify(failedRun), { mode: 0o600 }); } } catch (e) { log(`[evals] could not keep the failed run: ${e?.message ?? e}`); }
   }
   function dismissFailure(runId) {
@@ -194,10 +269,20 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
     run.child = null;
     try {
       if (run.abort.signal.aborted) return { cancelled: true, rows: [], summary: null };
-      if (!existsSync(file)) return { failed: true, reason: code === -1 ? 'swift-missing' : `swift test exited ${code} with no result`, tail: tail.split('\n').filter(l => /error|fail/i.test(l)).slice(-4).join('\n') };
+      // 6C (K5): the private cloud's failed calls in this step, as numbers and codes.
+      const calls = step.subject === 'pcc' ? failedCallsSince(pccReceipts(), clock.spawnAt) : [];
+      if (!existsSync(file)) {
+        // The runner's own output goes to the launcher's log only; the screen never prints it.
+        log(`[evals] ${step.skillId} (${step.subject}): swift test exited ${code} with no result\n${tail.split('\n').filter(l => /error|fail/i.test(l)).slice(-4).join('\n')}`);
+        if (code === -1) return { failed: true, reason: "Xcode's swift tool was not found on this Mac, so this skill was not run" };
+        if (calls.length) return { notRun: true, reason: PCC_NOT_RUN_LINE, calls };
+        return { failed: true, reason: `The check stopped (code ${code}) before it wrote a result` };
+      }
       const r = JSON.parse(readFileSync(file, 'utf8'));
-      const rows = explainMissingJudge(Array.isArray(r.samples) ? r.samples : [], skill?.judged === true);
-      return { cancelled: false, rows, summary: r.summary ?? null, frameworkEngine: r.engine ?? 'apple-evaluations', judge: r.judge ?? null,
+      const scored = scoredOnly(explainMissingJudge(Array.isArray(r.samples) ? r.samples : [], skill?.judged === true), r.summary ?? null);
+      if (!scored.rows.length && scored.notRun.length) return { notRun: true, reason: step.subject === 'pcc' ? PCC_NOT_RUN_LINE : MODEL_NOT_RUN_LINE, calls };
+      const rows = scored.rows;
+      return { cancelled: false, rows, summary: scored.summary, frameworkEngine: r.engine ?? 'apple-evaluations', judge: r.judge ?? null, ...(scored.notRun.length ? { notRun: scored.notRun } : {}), ...(calls.length ? { calls } : {}),
         timing: timingSplit({ spawnAt: clock.spawnAt, buildDoneAt: clock.buildDoneAt, startedAt: clock.startedAt, endAt: clock.endAt, rows }) };
     } finally { rmSync(out, { recursive: true, force: true }); }
   }
@@ -220,13 +305,27 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
         : await runFixtureSkill({ dir: DIR, skillId: step.skillId, subject: step.subject, size: step.size ?? run.size, signal: run.abort.signal, behave, now, onProgress });
       // The twin and the launcher-run skills have no package to build or test process to start: their split is the samples only.
       if ((engine !== 'swift' || inLauncher) && !r.cancelled && !r.failed) r.timing = timingSplit({ spawnAt: fixtureAt, startedAt: fixtureAt, endAt: now(), rows: r.rows });
+      // v6.8.8.6 session 6B (C2): Apple's identity rows come from a light turn's own session (runIdentityRows, above).
+      if (appleInvoke && step.skillId === IDENTITY_SKILL && step.subject === 'apple' && !r.cancelled && !r.failed && !run.abort.signal.aborted) {
+        const identity = await runIdentityRows({ dir: DIR, size: step.size ?? run.size, appleLight: run.appleLight, invoke: appleInvoke, signal: run.abort.signal, now })
+          .catch(e => { log(`[evals] identity rows: ${e?.message ?? e}`); return []; });
+        Object.assign(r, withIdentityRows(r, identity));
+      }
       run.stepClock = null;
       run.done += step.samples;
       if (r.cancelled) break;
+      // 6C (K5): a step that could not run is recorded as not run (its line and its failed calls), never as wrong.
+      if (r.notRun === true) {
+        const nr = { skillId: step.skillId, subject: step.subject, reason: r.reason, ...(r.calls?.length ? { calls: r.calls } : {}), at: now() };
+        run.notRun.push(nr);
+        try { tel()?.putBench({ id: `${run.runId}:${step.skillId}:${step.subject}:not-run`, kind: 'evaluation-not-run', suiteId: step.skillId, at: nr.at, runId: run.runId, size: step.size ?? run.size, engine, ...nr, fingerprintId: fp?.id ?? null }); }
+        catch (e) { log(`[evals] store failed: ${e?.message ?? e}`); }
+        continue;
+      }
       // v6.8.8.3 Gate A: a step that fails is recorded with its error and the run goes on to the next step (before, the
       // first failure ended the whole check-up and its error was kept nowhere).
       if (r.failed) {
-        const failure = { skillId: step.skillId, subject: step.subject, reason: String(r.reason ?? 'unknown').slice(0, 200), ...(r.tail ? { detail: String(r.tail).slice(0, 2000) } : {}), at: now() };
+        const failure = { skillId: step.skillId, subject: step.subject, reason: String(r.reason ?? 'unknown').slice(0, 200), at: now() };
         run.failures.push(failure);
         try { tel()?.putBench({ id: `${run.runId}:${step.skillId}:${step.subject}:failed`, kind: 'evaluation-failure', suiteId: step.skillId, at: failure.at, runId: run.runId, size: step.size ?? run.size, engine, ...failure, fingerprintId: fp?.id ?? null }); }
         catch (e) { log(`[evals] store failed: ${e?.message ?? e}`); }
@@ -234,11 +333,13 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
       }
       const instructions = instructionsFor(step, run.qwenInstructions, run.pccTurn);
       const result = { runId: run.runId, skillId: step.skillId, subject: step.subject, size: step.size ?? run.size, ...(instructions ? { instructions } : {}), engine: inLauncher ? r.frameworkEngine : engine === 'swift' ? (r.frameworkEngine ?? 'apple-evaluations') : 'fixture',
-        judge: (skillsList().find(s => s.id === step.skillId)?.judged ? (r.judge ?? 'apple-on-device') : null), summary: r.summary, samples: r.rows, timing: r.timing ?? null, at: now() };
-      run.results.push({ skillId: step.skillId, subject: step.subject, ...(instructions ? { instructions } : {}), passed: r.summary?.passed ?? 0, samples: r.summary?.samples ?? r.rows.length, graded: r.summary?.graded ?? null, engine: result.engine, timing: result.timing });
+        judge: (skillsList().find(s => s.id === step.skillId)?.judged ? (r.judge ?? 'apple-on-device') : null), summary: r.summary, samples: r.rows, timing: r.timing ?? null, at: now(),
+        ...(r.notRun?.length ? { notRun: r.notRun } : {}), ...(r.calls?.length ? { calls: r.calls } : {}) };
+      run.results.push({ skillId: step.skillId, subject: step.subject, ...(instructions ? { instructions } : {}), passed: r.summary?.passed ?? 0, samples: r.summary?.samples ?? r.rows.length, graded: r.summary?.graded ?? null, engine: result.engine, timing: result.timing,
+        ...(r.notRun?.length ? { notRun: r.notRun.length } : {}), ...(r.calls?.length ? { calls: r.calls } : {}) });
       try {
         tel()?.putBench({ id: `${run.runId}:${step.skillId}:${step.subject}`, kind: 'evaluation', suiteId: step.skillId, at: now(), runId: run.runId,
-          subject: step.subject, size: result.size, ...(instructions ? { instructions } : {}), engine: result.engine, judge: result.judge, summary: result.summary, samples: result.samples, timing: result.timing, fingerprint: fp, fingerprintId: fp?.id ?? null });
+          subject: step.subject, size: result.size, ...(instructions ? { instructions } : {}), engine: result.engine, judge: result.judge, summary: result.summary, samples: result.samples, timing: result.timing, ...(result.notRun ? { notRun: result.notRun } : {}), ...(result.calls ? { calls: result.calls } : {}), fingerprint: fp, fingerprintId: fp?.id ?? null });
       } catch (e) { log(`[evals] store failed: ${e?.message ?? e}`); }
     }
     if (run.state === 'running') run.state = run.abort.signal.aborted ? (run.yielded ? 'yielded' : 'cancelled') : run.failures.length ? 'failed' : 'done';
@@ -290,7 +391,7 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
     const steps = planRun(skillsList(), { skillIds, subjects, size }, DIR);
     if (!steps.length) return { code: 422, body: { error: 'Nothing to run for that choice.' } };
     const run = { runId: `eval-${now()}-${randomUUID().slice(0, 8)}`, state: 'running', size, engine, startedAt: now(), steps, stepIndex: 0, stepDone: 0, done: 0,
-      total: steps.reduce((n, s) => n + s.samples, 0), estimateMs: steps.reduce((n, s) => n + s.estimateMs, 0), pccCalls: pccCallsOf(steps), results: [], failures: [], abort: new AbortController(), child: null, qwenInstructions, appleLight, pccTurn };
+      total: steps.reduce((n, s) => n + s.samples, 0), estimateMs: steps.reduce((n, s) => n + s.estimateMs, 0), pccCalls: pccCallsOf(steps), results: [], failures: [], notRun: [], abort: new AbortController(), child: null, qwenInstructions, appleLight, pccTurn };
     current = run;
     void execute(run).catch((e) => { run.state = 'failed'; run.reason = String(e?.message ?? e).slice(0, 200); run.endedAt = now(); if (current === run) current = null; recent.set(run.runId, run); keepFailure(run); });
     return { code: 202, body: view(run) };

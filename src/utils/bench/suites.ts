@@ -432,6 +432,84 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6882-gate-e-delivery.tsx',    // v6.8.8.2 Gates D and E (page): the open-items pill, the Mini TIA drawer and ribbon, Later, the sleep pass's Undo, Health's Sleep line
   'tests/mounted-ui/v6882-ui-notes.tsx',          // v6.8.8.2 Gate E UI notes U2-U5: the bubble opens the composer conversation, the ideas neuron bus, the hybrid card's deep seat, theme tokens
   'tests/live-session/v6882-gate-f.ts',            // v6.8.8.2 Gate F: router v7 continues_topic and his yes to her offer, a line never said twice, her closing words heard back, a device named by sound and an empty frame taken again, the deep brain named as what sat in it
+  /* v6.8.8.6 Gate R (card voice and the settings rail order) */
+  'tests/live-session/v6886-gate-r-card-voice-line.ts', // v6.8.8.6 Gate R: cardVoiceLine (src/utils/tai/modelConfig.ts) pure proofs, one voice line per brain card
+  'tests/mounted-ui/v6886-gate-r-rail-order.tsx', // v6.8.8.6 Gate R mounted: TIA's settings rail order per brain card (TestLab, TaiCompanion, TaiConversation, TaiModelSettings, TaiAppHost)
+  /* v6.8.8.6 Gate V (one working state, two neurons, the notify probe) */
+  'tests/live-session/v6886-gate-v-working.ts', // v6.8.8.6 Gate V1: currentWork / whileWorking / settleExecution, dispatcher reads, save this, scribe phases, packet runs, Hub work lines, the sleep watcher
+  'tests/mounted-ui/v6886-gate-v-nodes.tsx', // v6.8.8.6 Gate V2 mounted: the changes neuron's place, the per-kind bus, TaiDelivery's two nodes, TaiDoingLine, TaiCompanion's working look
+  /* v6.8.8.6 session 2 Gate A (the standing layer tells the truth) */
+  'tests/live-session/v6886-s2-gate-a-claims.ts', // v6.8.8.6 s2 Gate A: action claims
+  'tests/live-session/v6886-s2-gate-a-records.ts', // v6.8.8.6 s2 Gate A: records
+  'tests/live-session/v6886-s2-gate-a-proposals.ts', // v6.8.8.6 s2 Gate A: proposals
+  'tests/live-session/v6886-s2-gate-a-standing.ts', // v6.8.8.6 s2 Gate A (A1-A4): loops close with an outcome, Mail counts per account
+  'tests/mounted-ui/v6886-s2-today.tsx', // v6.8.8.6 s2 Gate A mounted: Today's closed loops and since-last-time notes
+  /* v6.8.8.6 session 2 Gate H (Mini drawer) */
+  'tests/mounted-ui/v6886-s2-mini-drawer-hold.tsx', // v6.8.8.6 s2 Gate H (Mini drawer): she holds her spot while her drawer is open (useTaiDock + TaiDelivery mounted), her drawer and nodes are not obstacles, miniDrawer flips to a clear side
+  /* v6.8.8.6 session 2 Gate B (ten-minute marks, native notifications, reminders create, the reminder bridge) */
+  'tests/live-session/v6886-s2-gate-b-timing.ts', // v6.8.8.6 s2 Gate B (B1, B2): ten-minute marks on time (dueClock, beat), native notifications (live.speakUp/notify), the readiness Notifications item
+  'tests/live-session/v6886-s2-gate-b-bridge.ts', // v6.8.8.6 s2 Gate B (B5): her bridge, LocAI's exact reminder, her answer; no history path gives the reminder to a model
+  'tests/live-session/v6886-s2-gate-b-reminders.ts', // v6.8.8.6 s2 Gate B3: reminders create (draft, review, grant, write, read back) through the real launcher and fixture broker
+  'tests/mounted-ui/v6886-s2-minutes-remind.tsx', // v6.8.8.6 s2 Gate B4 mounted: Make a reminder on a minutes action item
+  /* v6.8.8.6 session 2B Gate H2 (Check-up proof lines, Mini's solid nodes, the pink changes node, the rail) */
+  'tests/live-session/v6886-s2b-sleep-proof.ts', // v6.8.8.6 2B H2 (1a): sleep/proof.ts proofLine for one record of every kind the launcher writes, and malformed ones (the playbook replay crash)
+  'tests/mounted-ui/v6886-s2b-sleep-history.tsx', // v6.8.8.6 2B H2 (1b) mounted: SleepHistory with a change of every kind and malformed records; each proof line, RowGuard
+  'tests/live-session/v6886-s2b-delivery-pitch.ts', // v6.8.8.6 2B H2 (1c): TaiDelivery changePitch for a lesson change without sources never throws
+  'tests/live-session/v6886-s2b-nodes-colour.ts', // v6.8.8.6 2B H2 (2, 3): Mini's nodes solid and the stage's hollow (78-ui-blocks.css), OPEN_COLOR.changes #ff4fa3, no cyan left in src
+  'tests/mounted-ui/v6886-s2b-rail-diagnostics.tsx', // v6.8.8.6 2B H2 (4) mounted: the Diagnostics pill in the usage rail's slot, beside the history link in the stacked view
+  /* v6.8.8.6 session 2B Gate A2 (open loops need owed, host app owed) */
+  'tests/live-session/v6886-s2b-a2-loops-and-host.ts', // v6.8.8.6 2B A2: open loops and the host app by owed
+  'tests/mounted-ui/v6886-s2b-today-owed.tsx', // v6.8.8.6 2B A2 mounted: Today with owed loops
+  //
+  /* v6.8.8.6 session 2B Gate B2b (a length of time from now is a due time, Mini approvals) */
+  'tests/live-session/v6886-s2b-b2b-reminder-length.ts', // v6.8.8.6 2B B2b: lengthFromNow, due now plus the length, the card's Worked out line
+  'tests/mounted-ui/v6886-s2b-mini-approvals.tsx', // v6.8.8.6 2B B2b mounted: Mini approvals
+  /* v6.8.8.6 session 3 Gate T (Today rebuilt from the locked mock-up) */
+  'tests/live-session/v6886-s3-today-rules.ts', // v6.8.8.6 s3 Gate T: standing/today.ts rules (one item once, Next up, Mail count, Your day, Closed this week), the beat's `ahead`, Check now before the layer starts
+  'tests/mounted-ui/v6886-s3-today.tsx', // v6.8.8.6 s3 Gate T mounted: the new Today (header, four readouts, brief tiles, Needs you, TIA is working on, Your day, Closed this week, every old action reachable)
+  /* v6.8.8.6 session 3 Gate N (timing carries: stale native notifications reconciled, Activity rows, reminders in the capability list, calendar read-back) */
+  'tests/live-session/v6886-s3-gate-n-notify.ts', // v6.8.8.6 s3 Gate N: dueClock reconcile (after a reload a deleted event's backup is cancelled; speak-up ids never touched), onNative events, notification Activity rows (ids pass the store, one row per notification, never a consent), recordNativeEvent, capabilityList reminders, calendar read-back (not-found / not-yet / verified)
+  /* v6.8.8.6 session 3 Gate C (conversation and voice) */
+  'tests/live-session/v6886-s3-gate-c-conversation.ts', // v6.8.8.6 s3 Gate C: resume (resumeReply, the request enum, the hybrid brain), route.silent, the lookup line's timing, deep-seat availability and early Qwen, a web read is not Hands, webAnswerBefore, the adapter's withdrawn acknowledgment and silent endings
+  'tests/mounted-ui/v6886-s3-gate-c-cards.tsx', // v6.8.8.6 s3 Gate C mounted: the Smart Turn switch (toggle beside its label, posts the state, says what is true) and the Brains card's "Deep turns now" line
+  /* v6.8.8.6 session 4 Gate S (a hold is a line, the Hands projection follows a live task, one proposal per subject, the heard-word line) */
+  'tests/live-session/v6886-s4-gate-s.ts', // v6.8.8.6 s4 Gate S: holdLineText, sayHold's five outcomes, the hybrid brain's hold line (said once; silent records why), the request field text, the adapter joins a held turn's next words, no live Hands task adds nothing, aboutOf legacy, mergeEvidence, writeFinding merge, foldSameSubject on load, HEARD_WORD_LINE
+  /* v6.8.8.6 session 4 Gate D (evidence: one measure of use, corrections go to the memory they are about, a recall belongs to its turn, action records stay out of the memory list) */
+  'tests/live-session/v6886-s4-gate-d.ts', // v6.8.8.6 s4 Gate D: usedMemories == usedItems on one case set, correctedMemory (one, two, ambiguous), per-turn recall (closed turn drops a late one), the observer credits the turn the memory was used on with sessionId and calls correct(null, …, {unclear}) when ambiguous, recordedActionLines open window, route.memory splits memories from action records
+  /* v6.8.8.6 session 4 Gates E and M (the heavier overnight step and the night report, UI side) */
+  'tests/live-session/v6886-s4-gate-em.ts', // v6.8.8.6 s4 Gates E/M: proofLine of a heavy decision-lesson (Compared on N cases, the arms, routing set lost none), the old Replay on Apple line unchanged, a malformed heavy replay falls back to the reason; SleepHistory heavyWords (null, kept, unsupported, library and Hub lessons read)
+  /* v6.8.8.6 session 4B Gate L (the hold line speaks to him, not about him, and waits for a finished close) */
+  'tests/live-session/v6886-s4b-gate-l.ts', // v6.8.8.6 s4B Gate L: refersToHimInThirdPerson (pronoun forms and his name true, second person false), sayHold third-person is silent (no onText, no route host) and a line to him is said, close-unfinished is silent before the writer is asked (and unsettled comes first), holdPrompt and HOLD_INSTRUCTIONS never refer to the speaker in the third person, smartCloseUnfinished (scored under 0.5 true, at or over false, anything else null), a `final` event's smartTurn reaches the responder context as closeUnfinished
+  /* v6.8.8.6 session 4B Gates W and C4 (a misheard word reaches the lookup; she asks which memory) */
+  'tests/live-session/v6886-s4b-gate-wc.ts', // v6.8.8.6 s4B Gates W/C4 (the heardFix/startHeardCheck cases were retired in 5B Gate R4, replaced by v6886-s5b-gate-r-query.ts): whichQuestion, usage.ts which state and its lapse, askWhichIfUnclear (asks, silent cases, writer too slow/unusable), withMemory returns the question, observer (a spoken correction finds its memory when her reply completes first; after she asks which his answer lands it; an answer naming neither is unclear with both ids; a lapsed question is ordinary), and the write-query / fresh-lookup cases
+  'tests/mounted-ui/v6886-s4b-stage-transcript.tsx', // v6.8.8.6 s4B small items: composerClearance and nearBottom cases; the real stage in a stubbed layout sets --taui-composer-clear on mount, on a ResizeObserver callback and on a window resize, and disconnects on unmount; the streamer follows a new line at the bottom, stays after he scrolls up, follows again back at the bottom and follows a growing last line; 78-ui-blocks.css reads the variable for the transcript and the live pop
+  'tests/mounted-ui/v6886-s4b-transcript-fold.tsx', // v6.8.8.6 s4B small items: transcriptLines folds an interrupted or cancelled reply with nothing heard into the reply that follows (one TIA line, folded notes in order), keeps one with heard text, one at the end and one with his turn between; the stage shows one TIA row with a data-tai-folded pill ("N earlier start(s) dropped") that opens to the note
+  'tests/mounted-ui/v6886-s4b-sleep-heavy-button.tsx', // v6.8.8.6 s4B small items: "Run the heavier step now" beside "Run sleep now", disabled like it; posts run-now {heavy:true}; the note gives time, private-cloud calls, changes (an id array or a count) and the heavier step's words from that pass by passId; a refused run says "Not run: <why>"; changesMade
+  /* v6.8.8.6 session 5A Gate K (the heard-word check says what it came to, an offer is about the turn it was made on, the first decision carries the lessons, his words after her reply ended) */
+  'tests/live-session/v6886-s5a-gate-k.ts', // v6.8.8.6 s5A Gate K5 (K4's heard-word cases were retired in 5B Gate R4): readLearned/learnedRead/setLearnedForTests, the default router's first decision carries the lessons when the rules read lands inside RULES_READ_BOUND_MS and does not hold the turn past it or on a failing read, Apple's session opens with the learned habits (prepare reads once, bounded), appleLightOpened and the check-up's light instructions; "Sure, go ahead." searches what she offered (the real hybrid brain)
+  'tests/live-session/v6886-s5a-gate-k-voice.ts', // v6.8.8.6 s5A Gate K3 (Swift sim, group K3): a playback turn followed by his voice after her end is one final of his words only (afterHerPlayback droppedWords/voicedAfterMs, 'playback-part' note, playbackTurnsKeptAfterHerEnd), no voice / a blip under 200 ms / room-level input / her own last words again are dropped as before (playbackTurnsSuppressed, voicedAfterMs on the note), a confirmed barge-in unchanged
+  /* v6.8.8.6 session 5B Gate R (a conversation ends after a quiet stretch and says so; a final kept as his after her playback is answered) */
+  'tests/live-session/v6886-s5b-gate-r-voice.ts', // v6.8.8.6 s5B Gate R1/R3: idle mic.stopped + session.ended + quietEndLine, controller ends on idle only, Apple adapter idleSeconds + quiet line before mic.stopped, recorder collects on idle/error/device-lost, micStartLine, Swift source quiet timer, keptAfterHerPlayback answered not withheld; Swift sim rows K3g/K3h (NOT RUN without a toolchain)
+  'tests/live-session/v6886-s5b-gate-r-memory.ts', // v6.8.8.6 s5B Gate R2b/R6: an accepted reply kept by his turn id and left out when not spoken whole or said word for word again, the REPEAT gate judges every earlier line of hers, aboutHimRecall (her memories of him when recall found nothing), the carried summary as a note, SUMMARY_NOT_WANTS and the noticer's correction rule
+  'tests/live-session/v6886-s5b-gate-r-query.ts', // v6.8.8.6 s5B Gate R4: the one query writer (queryWriter.ts) - the 25 w/x cases, a late/failed/unusable answer searches as heard on a fresh turn and nothing on an exchange turn, the route's query and lookup.source, the deep seat told nothing runs after its reply
+  'tests/live-session/v6886-s5b-gate-r-route.ts', // v6.8.8.6 s5B Gate R2a/R5/R7 route-1 pieces: request wordings (n1a live, n1c, n1d), act arrangements, identity arrangements, the query part, the 51-number receipt
+  /* v6.8.8.6 session 5A Gate F (one task she can carry: an errand kept by the launcher, found in the sources Ty approved, revised by a correction, shown on Today; act_for_me in the turn facts; Spotlight filters and Vision tables) */
+  'tests/live-session/v6886-s5a-gate-f.ts', // v6.8.8.6 s5A Gate F1/F2/F4: resolveDay ("actually Saturday" after Fri Dec 11 is Sat Dec 12), record rules, findTrip reads only approved sources (a missing field is asked, never guessed), a correction revises the same errand and survives a restart (real launcher store), 409 retry, return before departure refused, act_for_me in the facts and router, hybridBrain errand hooks
+  'tests/live-session/v6886-s5a-gate-f-senses.ts', // v6.8.8.6 s5A Gate F3: spotlightFilterArgs, a filter-only Spotlight search through the real dispatcher (a bad filter is never sent), the fixture Spotlight twin v2 filters, tableText and readDroppedImageTables through the real launcher, consent ledger and fixture vision twin
+  'tests/mounted-ui/v6886-s5a-today-errand.tsx', // v6.8.8.6 s5A Gate F1 mounted: errands first under "TIA is working on" (status, steps, terms, Review with source and evidence, Cancel it closes the launcher record, a failed cancel keeps the row), the "TIA is doing" readout counts them
+  'tests/mounted-ui/v6886-s5b-errand-pill.tsx', // v6.8.8.6 s5B Gate R5 mounted: the errand pill beside the composer and on Today's "TIA is working on" (shown only while no act arrangement is live, marks his next message)
+  /* v6.8.8.6 session 5B Gate G (the step loop joins the app: her booking is bound to the exact terms he said yes to, pressed once, and never a second press) */
+  'tests/mounted-ui/v6886-s6-gate-h-popover.tsx', // v6.8.8.6 s6 Gate H mounted: the stage popover opens by itself for a waiting moment and stays, Mini shows the terms, steps/needs/sign-in/stopped moments, ask-first step sentence
+  'tests/live-session/v6886-s6-gate-h-page-scripts.ts', // v6.8.8.6 s6 Gate H2: act.js refusal order and the twin's commit-tier / excluded-field (no POST), observe.js row context kept per observation id (a stale id refused), commit-rules.d.mts matches commit-rules.mjs's exports
+  'tests/live-session/v6886-s5b-gate-g-errand.ts', // v6.8.8.6 s5B Gate G2/G3: an errand's booking over the launcher (start, yes bound to a digest, press once, check), termsSentence and his spoken yes bound to the digest she read, a 409 reads the current terms, one booking id per errand, never a second press
+  'tests/mounted-ui/v6886-s5b-terms-card.tsx', // v6.8.8.6 s5B Gate G2 mounted: the exact-terms card (ask, changed, unsure, reserved, payment), its one primary pill, and the booking's five steps under the errand on Today
+  'tests/live-session/v6886-s6b-gate-c-voice.ts', // v6.8.8.6 s6B Gate C5/C6: the quiet-stretch setting (quietMinutes 1/2/5/10/30, default 5; the adapter's idleSeconds at connect; kept mid-session; quietEndLine), "listening" after settled capture, askedAt in the start, the launcher's ten-minute window and the Swift settle/timing source (read, not run)
+  'tests/live-session/v6886-s6b-gate-c-keep.ts', // v6.8.8.6 s6B Gate C3: keepAsked per wording (n1k keep, n1s save-or-keep, n1a none), the reply seat's line per store outcome, the five-second wait and quiet failure, the one-turn memory of what was just kept, his message said back as a non-answer
+  'tests/mounted-ui/v6886-s6b-quiet-pills.tsx', // v6.8.8.6 s6B Gate C5 mounted: the quiet-stretch pills (five lengths, 5 selected by default, a click saves, the saved length shows on remount)
+  'tests/mounted-ui/v6886-s6c-k5-skills-not-run.tsx', // v6.8.8.6 s6C K5 mounted: a skill that could not run is one line with its calls' codes (never a score), a failed step is one line, no <pre> of the runner's output
+  'tests/live-session/v6886-s6c-k5-call-facts.ts', // v6.8.8.6 s6C K5: pccCallFactsOf keeps a good call's numbers and codes and bounds or drops the rest
+  'tests/mounted-ui/v6886-s6c-errand-card.tsx', // v6.8.8.6 s6C K3 mounted: the errand card on Today (the whole Start-an-errand pill, stacked row with actions above the card, booking status badge and line, no internal id, Close this errand for a reserved one)
+  'tests/live-session/v6886-s6c-k5-call-carried.ts', // v6.8.8.6 s6C K5: a failed private-cloud call's facts ride on the written query (writeQuery, the route's query field) and on the Qwen-seat receipt (pccCall, onReceipt before the throw)
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
@@ -642,6 +720,9 @@ export const REQUIRES_SWIFT_TESTS: readonly string[] = [
   'tests/live-session/tai-voice-bargein.ts',
   'tests/live-session/v6884-turn-native.ts',
   'tests/live-session/v6884-a6-native.ts',
+  'tests/live-session/v6886-s5a-gate-k-voice.ts',
+  'tests/live-session/v6886-s5b-gate-r-voice.ts',
+  'tests/live-session/v6886-s6b-gate-c-voice.ts',
 ];
 export const requiresSwift = (path: string) => REQUIRES_SWIFT_TESTS.includes(path.replace(/\\/g, '/'));
 

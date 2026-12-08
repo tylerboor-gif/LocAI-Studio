@@ -371,7 +371,7 @@ export async function idleStep(ctx) {
 
 /* ── part: onit-b-heartbeat ── */
 export const BEAT_EVERY_MS = 15 * 60_000;
-export const MAIL_NOTE = /^\d{1,4} new emails? since /;
+export const MAIL_NOTE = /^(?:At least )?\d{1,4} new emails? since /;   // v6.8.8.6 session 2 (Gate A4): "At least N" too
 export const COUNTERS = Object.freeze(['beatsStartUp', 'beatsWake', 'beatsTimer', 'spoke', 'boarded', 'droppedByStop', 'notificationsShown', 'notificationsOpened', 'suggestionsAccepted', 'suggestionsDismissed', 'loopsClosed']);
 /** Which of the four reasons a spoken note gives (the note's `why`, never its text): you set it, due in N minutes, a job you asked for finished, Chatty. */
 // v6.8.8 Gate A2 (item 9, Ty 11-22): new notes say "TIA said this:"; notes written before keep "TAI said this:".

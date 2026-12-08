@@ -90,6 +90,16 @@ export type TaiUtteranceSource = 'typed' | 'apple-transcribed' | 'xai-transcribe
 export type TaiResponderSource = 'gemini-live' | 'xai-realtime' | 'qwen-local' | 'fixture' | 'local-echo' | 'apple-intelligence' | 'qwen-apple' | 'macgpt';
 
 /** Local runtime facts, not an owner-hardware performance acceptance or provider invoice. */
+/** v6.8.8.6 session 6C (K5): what came back from a private-cloud call that did not answer, numbers and codes only (the
+ *  launcher's receipt: scripts/locai-pcc-service.mjs callFacts): why, the HTTP status, the finish reason, the bytes
+ *  received and the time. So a limit can be told from a dropped stream. */
+export interface PccCallFacts { code: string; httpStatus: number | null; finishReason: string | null; bytes: number; ms: number | null }
+/** 6C (K5): a call's facts as the page received them, bounded and typed (anything else is dropped). Pure. */
+export function pccCallFactsOf(v: unknown): PccCallFacts | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const o = v as Record<string, unknown>, int = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.round(x) : null);
+  return { code: typeof o.code === 'string' ? o.code.slice(0, 40) : 'error', httpStatus: int(o.httpStatus), finishReason: typeof o.finishReason === 'string' ? o.finishReason.slice(0, 32) : null, bytes: int(o.bytes) ?? 0, ms: int(o.ms) };
+}
 export interface TaiLocalGenerationReceipt {
   /** v6.8.7.1 Gate 4 (D5): the context packer's record for this request (context/budget.ts). */
   contextManifest?: ContextManifest;
@@ -134,6 +144,8 @@ export interface TaiLocalGenerationReceipt {
   mlxActiveMemoryGb?: number;
   cancelLatencyMs?: number;
   finishReason?: string;
+  /** v6.8.8.6 session 6C (K5): a private-cloud deep turn whose call did not answer: what came back. */
+  pccCall?: PccCallFacts;
   /** v6.8.5.1 — present only on a look turn: scalar facts about the one image Qwen received, never its pixels. */
   image?: TaiImageReceipt;
   /** v6.8.5.3 Gate E corrective — the prior conversation this request actually carried (after client bounds): counts
@@ -227,6 +239,9 @@ export interface TaiVoiceTiming {
     | /** v6.8.8.2 R6: a continuation inside LocAI Voice's late-final window joined the turn; the reply to the half was stopped and the whole is answered once */ 'joined';
   /** v6.8.8.2 F2: the final dropped the partial's first words; they were put back in front of it. */
   keptBeginning?: true;
+  /** v6.8.8.6 session 5B R3a: LocAI Voice kept this turn as his after her playback ended (K3): how many words heard over
+   *  her playback it dropped as hers (0 when they were not her words, R3b) and how long his voice lasted after her end. */
+  afterHerPlayback?: { droppedWords: number; voicedAfterMs: number };
   /** v6.8.8.3 G3 (a): the browser's bound closed this turn at a pause, and the rest of his sentence (heard after it, not her
    *  words) was joined to it; the reply to the half was stopped and the whole answered once. */
   joinedAfterCap?: true;
@@ -320,7 +335,10 @@ export interface TaiTurnRoute {
   deepError?: string;
   /** v6.8.8.2 Gate C (C2): text LocAI presented itself on this reply (a reminder, a brief, a status): the whole reply, or
    *  its first `leadChars` characters. Kept with the transcript; no history path gives it to a model (hostText.ts). */
-  host?: { kind: 'reminder' | 'brief' | 'status' | 'locai'; whole?: boolean; leadChars?: number };
+  host?: { kind: 'reminder' | 'brief' | 'status' | 'locai'; whole?: boolean; leadChars?: number; /** v6.8.8.6 B5: where LocAI's text starts (after her own bridge); 0 or absent: at the start. No longer written since 6C (K2); read for turns stored before it */ leadAt?: number };
+  /** v6.8.8.6 session 3 (C3): the reply made no sound, and why (the adapter's cause: only-an-address, empty-reply, no-audio,
+   *  or what the voice layer said when it held it). Absent: it sounded, or it was stopped (its delivery says how). */
+  silent?: string;
   /** v6.8.8.2 F5: Apple wrote one line while the lookup ran (said before the answer; LocAI's own text by the host mark). */
   lookupBridge?: true;
   /** v6.8.6.4 close (R64-04): the host quoted mail in this reply. The reducer marks the turn `mailDerived` (Gate 4c: restricted to this Mac). */
@@ -364,11 +382,15 @@ export interface TaiTurnRoute {
   /** v6.8.8 Gate A2 (A2-3): the decision's about_ty field as it came. */
   aboutTy?: boolean;
   /** v6.8.8.2 (router v5): the decision's request field as it came (none, hold, deeper, qwen, waiting). */
-  request?: 'none' | 'hold' | 'deeper' | 'qwen' | 'waiting' | 'save';
+  request?: 'none' | 'hold' | 'deeper' | 'qwen' | 'waiting' | 'save' | 'resume' | /** 6B C3: a candidate's choice (n1k) */ 'keep';
+  /** v6.8.8.6 session 3 (C4): this reply is the unheard rest of an interrupted one (resumeReply.ts): which, and from where. */
+  resumed?: { responseId: string; fromChar: number };
   /** v6.8.8.2 R5: a guard set the request aside: a hold read on a turn that answers her own question or offer. */
   requestGuard?: 'answers-her-question';
   /** v6.8.8.4 A3: these words resumed a turn the decision had read as a hold. */
   resumedHold?: boolean;
+  /** v6.8.8.6 session 4 (S2): on a hold, whether she said her own short "I'm waiting" line (floor/holdLine.ts), or why not. */
+  holdLine?: 'said' | 'not-written' | 'third-person' | 'already-said' | 'unsettled' | 'close-unfinished' | 'no-voice';
   /** v6.8.8.4 A3: the host action the decision read on a turn LocAI Voice had not settled, not acted on (held instead). */
   hostDeferred?: 'waiting' | 'save' | 'hub';
   /** v6.8.8.2 Gate F (F1, F6): the decision's continues_topic field as it came (asked only with an exchange). */
@@ -382,11 +404,25 @@ export interface TaiTurnRoute {
   offerAccepted?: { seat: 'apple' | 'deep'; ran: boolean; by: 'decision' | 'hand-up' };
   /** v6.8.8.2 Gate F (F1, F6): the web lookup's query (his words) and where it came from: this turn's words, the offered
    *  subject, or his earlier question (a reply that is not a request by itself); `followUp`: the pages already read. */
-  lookup?: { query: string; source: 'turn' | 'offer' | 'earlier-turn'; followUp: boolean };
+  lookup?: { query: string; /** v6.8.8.6 session 5B (R4): `written` by the query writer, `as-heard` his words (the writer was late, failed or unusable); older records: turn, offer, earlier-turn */ source: 'turn' | 'offer' | 'earlier-turn' | 'written' | 'as-heard'; followUp: boolean;
+    /** v6.8.8.6 session 4B (Gate W): the query used the fitting word for one he was heard to say (heardWord.ts). */
+    heard?: { heard: string; meant: string; asHeard: string } };
+  /** v6.8.8.6 session 5A (K4a): the heard-word check on this turn's lookup: what it came to and its ms (`used`: its fitting
+   *  word replaced the search; false with outcome `fixed`: it came after the search had returned), or why it was not asked. */
+  /** v6.8.8.6 session 5A (Gate F): this turn was an errand's (errands/errand.ts): its id and its state after the turn. */
+  errand?: { id: string; state: 'finding' | 'asking' | 'ready' | 'closed' };
+  /** v6.8.8.6 session 5B (G2): this turn moved an errand's booking on the practice site: its id and its state after the turn. */
+  booking?: { id: string; state: string };
+  /** v6.8.8.6 session 5B (R4): how this turn's query was written: which writer, what it came to, its ms, and what was searched
+   *  (`written`, his words `as-heard`, or `none`). The heard-word check (`heardCheck`, below) is retired; older records keep it. */
+  query?: { by: 'apple' | 'pcc'; outcome: 'search' | 'no-search' | 'late' | 'failed' | 'unusable'; ms: number; used: 'written' | 'as-heard' | 'none'; /** 6C (K5): a failed private-cloud writer's call */ call?: PccCallFacts };
+  heardCheck?: { outcome: 'fixed' | 'nothing-misheard' | 'unusable' | 'late' | 'failed' | 'stopped' | 'not-asked'; ms?: number; used?: boolean; why?: 'typed' | 'explicit' | 'earlier-turn' | 'follow-up' };
   /** v6.8.8.2 Gate F (F1, F6): the deep seat declined (a hand-up the decision refused, or a non-answer) and no lookup ran. */
   deepDeclined?: { why: 'hand-up-refused' | 'non-answer' };
   /** v6.8.8.2 Gate F (F1.5, F6): her reply was word for word her previous one. */
   repeatedOwnLine?: true;
+  /** v6.8.8.6 session 6B (C3): what the in-turn keep did (memory/keepTold.ts): the memory kept or changed, or why not. */
+  kept?: { outcome: 'kept' | 'already' | 'corrected' | 'removed' | 'not-kept' | 'late' | 'failed'; memoryId?: string; refused?: string };
   /** v6.8.8.2 Gate S (S2): Apple's guardrails declined to answer this turn (the deep seat answered it). */
   guardrail?: { by: 'apple' };
   /** v6.8.8.2 D4: the handover note's list lines that fit this turn (sent), of how many. */
@@ -427,7 +463,7 @@ export interface TaiTurnRoute {
   /** v6.8.7.4 (measurement only, `onit-a`): on a follow-up Qwen answered by LocAI's rule, the typed decision run
    *  alongside and never used: Qwen's first words, the decision's time, and whether it landed before those words. */
   shadowDecision?: { firstWordsMs: number; decisionMs: number | null; arrivedBeforeFirstWords: boolean; wouldAnswer?: 'apple' | 'qwen' };
-  nonAnswer?: { by: 'apple' | 'qwen'; kind: 'sentinel' | 'current-facts' | 'wording' | 'clarifying' | 'clarifying-twice' | 'aside' | 'repeat' };
+  nonAnswer?: { by: 'apple' | 'qwen'; kind: 'sentinel' | 'current-facts' | 'wording' | 'clarifying' | 'clarifying-twice' | 'aside' | 'repeat' | /** 6B C3 */ 'his-words' };
   /** v6.8.8 U4: a model handed the turn up with the typed hand-up (it needs current or online facts), as codes: who,
    *  why, and what LocAI's lookup came to. `answered`: the lookup's answer is the turn's answer. `none`: web pages are
    *  off or nothing could be looked up, so the turn went on without the web. `not-offered`: this turn had no lookup. */
@@ -456,14 +492,20 @@ export interface TaiTurnRoute {
   /** v6.8.6.3 Gate B (A05): the reply's dates and weekdays checked against the read; a mismatch and how it was handled. */
   dateGuard?: { sentences: number; interval: { start: string; end: string }; mismatch?: string; sentence?: string; action?: 'corrected' };
   /** v6.8.5 M7 — memories recalled for this turn (count only) and how they were found. */
-  memory?: { recalled: number; /** v6.8.8 Gate M2: 'none' when nothing was recalled (found nothing, or gave up) */ basis: 'embedding' | 'keyword' | 'none'; ms: number;
+  memory?: { recalled: number; /** v6.8.8.6 session 5B (R6): her memories of him, for an open question about him that recalled nothing */ aboutHim?: true; /** v6.8.8 Gate M2: 'none' when nothing was recalled (found nothing, or gave up) */ basis: 'embedding' | 'keyword' | 'none'; ms: number;
     /** v6.8.8 Gate M2 (item 3): recall gave up after this many ms and the turn went on without memory (never left out). */
     gaveUpAfterMs?: number;
+    /** v6.8.8.6 session 4 (D7): LocAI's own action records packed with the memories (counted apart; never scored). */
+    actionRecords?: number;
+    /** v6.8.8.6 session 4B (Gate C4): her reply asked which of this many memories his correction meant (memory/askWhich.ts). */
+    askedWhich?: number;
     /** v6.8.8.2 D4: the learned fit applied (memories under `minScore` were not supplied). */
     fit?: { minScore: number; dropped: number };
     /** v6.8.8 M2b: which shared-word check ran: Apple's tagger (content words) or the word rule; why the tagger did not
      *  run (`tagFailed`); `reason` when the turn had no noun, name or adjective, so nothing was recalled by similarity. */
     gate?: 'tagger' | 'words'; tagFailed?: 'timeout' | 'error'; reason?: 'no content words';
+    /** v6.8.6.5 / v6.8.8.6 B6: why recall answered by keyword: the query embedding was slow, or the language helper did not answer. */
+    fallback?: string;
     /** v6.8.5.3 Gate E reissue (2.4) — WHICH memories were recalled, by their store ids only (never text), so a look
      *  answer can be checked against what memory was in its prompt. */
     ids?: string[];
@@ -594,9 +636,20 @@ export interface TaiSessionV1 {
   spend: TaiSpendBasisV1;
   privacy: TaiPrivacyV1;
   error?: TaiSessionErrorV1;
+  /** v6.8.8.6 session 5B R1: the conversation ended on its own (the quiet stretch), not by Ty and not by an error. */
+  ended?: TaiSessionEnded;
   /** Requested vs resolved provider model (Grok); null for local. v6.8.5.2: Gemini Live also records the session's
    *  model-card settings (`config`), fixed for the whole session. */
   model?: { requested: string; resolved: string | null; config?: TaiConfigReceiptV1 };
+}
+
+/** v6.8.8.6 session 5B R1: why a conversation ended on its own, and the line the stage shows. */
+export interface TaiSessionEnded { at: number; why: 'quiet'; idleSec: number; line: string }
+/** R1: her few words when the quiet stretch ends listening; the stage shows the same line. */
+export function quietEndLine(idleSec: number): string {
+  const m = Math.max(1, Math.round(idleSec / 60));
+  // Session 6B (C5): the length in use for this session (Ty's setting), said in minutes; singular for 1.
+  return `It's been quiet for ${m === 1 ? '1 minute' : `${m} minutes`}, so I've stopped listening.`;
 }
 
 /* ── Events: facts reported by adapters/controller. Every event carries the epoch it belongs to. ── */
@@ -610,7 +663,8 @@ export type TaiSessionEvent =
   | { type:'voice.warming'; epoch:number; at:number; warming:boolean; held?: string }
   | { type: 'response.speech-playback'; epoch: number; at: number; responseId: string; playback: TaiSpeechPlayback }
   | { type: 'mic.started'; epoch: number; at: number }
-  | { type: 'mic.stopped'; epoch: number; at: number; reason: 'stop' | 'timeout' | 'device-lost' | 'permission-revoked' | 'switch' | 'error' }
+  /** v6.8.8.6 session 5B R1: `idle` LocAI Voice ended listening after the quiet stretch (`idleSec`), not on a clock from the start. */
+  | { type: 'mic.stopped'; epoch: number; at: number; reason: 'stop' | 'timeout' | 'device-lost' | 'permission-revoked' | 'switch' | 'error' | 'idle'; idleSec?: number }
   | { type: 'user.speech-started'; epoch: number; at: number }
   | { type: 'user.partial'; epoch: number; at: number; turnId: string; text: string; source: TaiUtteranceSource; cumulative: true }
   /** v6.8.8.2 Gate F (F2): words shown as a partial turn were her own reply heard back; the partial leaves the screen. */
@@ -639,7 +693,7 @@ export type TaiSessionEvent =
   | { type: 'spend.updated'; epoch: number; at: number; spend: TaiSpendBasisV1 }
   | { type: 'error'; epoch: number; at: number; reason: string; retryable: boolean; hint?: string }
   | { type: 'recovering'; epoch: number; at: number; attempt: number }
-  | { type: 'session.stopped'; epoch: number; at: number; reason: string };
+  | { type: 'session.stopped'; epoch: number; at: number; reason: string; /** R1: why it ended, shown on the stage */ ended?: TaiSessionEnded };
 
 export const NO_SPEND: TaiSpendBasisV1 = {
   kind: 'none', ratePerMinuteUsd: null, elapsedMs: 0, estimateUsd: null, confidence: 'local-zero',
@@ -804,7 +858,8 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
       return { ...s, activeResponseId: active ? null : s.activeResponseId,
         playbackResponseId: s.playbackResponseId === e.responseId ? null : s.playbackResponseId,
         state: (active || s.activeResponseId === null) && (s.state === 'responding' || s.state === 'speaking' || s.state === 'deciding') ? 'listening' : s.state,
-        turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: 'text-only', heardText: t.generatedText, heardMs: 0, heardBasis: 'text-shown', textOnlyReason: e.reason.slice(0, 80), updatedAt: e.at })) };
+        // v6.8.8.6 session 3 (C3): the turn's route records why nothing was heard.
+        turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: 'text-only', heardText: t.generatedText, heardMs: 0, heardBasis: 'text-shown', textOnlyReason: e.reason.slice(0, 80), ...(t.route ? { route: { ...t.route, silent: e.reason.slice(0, 80) } } : {}), updatedAt: e.at })) };
     }
     case 'playback.started': {
       const a = assistant(s, e.responseId);
@@ -860,7 +915,7 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
     case 'recovering':
       return { ...s, state: 'recovering' };
     case 'session.stopped':
-      return { ...s, state: 'stopped', captureActive: false, playbackResponseId: null, endedAt: e.at, activeResponseId: null,
+      return { ...s, state: 'stopped', captureActive: false, playbackResponseId: null, endedAt: e.at, activeResponseId: null, ...(e.ended ? { ended: e.ended } : {}),
         turns: s.turns.map(t => (t.role === 'assistant' && (t.delivery === 'playing' || t.delivery === 'queued' || t.delivery === 'generated') ? { ...t, delivery: t.delivery === 'playing' ? 'interrupted' : 'cancelled', endedBy: t.endedBy ?? 'session-stopped', updatedAt: e.at } : t)) };
   }
 }
@@ -942,7 +997,26 @@ export function speechLabel(t: Pick<TaiAssistantTurnV1, 'speechPlayback'>): stri
 }
 /** v6.8.6.3 Stage 3 U.5: `label` is what a reader sees ("You · from iPhone" for a remote turn; the owner's own device
  *  label, never an id). `who` stays the plain speaker for styling and existing consumers. */
-export function transcriptLines(s: TaiSessionV1): Array<{ id: string; who: 'You' | 'TAI'; label: string; text: string; note: string }> {
+/** One transcript row. `folded`: the notes of replies she began and dropped before any sound, shown on demand on the
+ *  reply that followed (v6.8.8.6 session 4B). */
+export type TranscriptLine = { id: string; who: 'You' | 'TAI'; label: string; text: string; note: string; folded?: string[] };
+/* v6.8.8.6 session 4B (Ty's screenshot, 12-06): a reply she began and dropped before any sound of it was heard (interrupted
+   or cancelled, nothing reported heard) showed as a row of its own, "TIA …" with its note, between his turn and the reply
+   that answered it. Such a row is folded into the reply that follows it (when the next turn is hers): the row goes, and
+   its note stays on that reply, shown on demand. A dropped start with no reply after it keeps its row. Pure. */
+export function transcriptLines(s: TaiSessionV1): TranscriptLine[] {
+  const raw = transcriptRows(s), out: TranscriptLine[] = [];
+  let carry: string[] = [];
+  s.turns.forEach((t, i) => {
+    const line = raw[i], next = s.turns[i + 1];
+    const dropped = t.role === 'assistant' && (t.delivery === 'interrupted' || t.delivery === 'cancelled') && !(t.heardText ?? '').trim();
+    if (dropped && next?.role === 'assistant') { carry.push(line.note); return; }
+    out.push(carry.length && t.role === 'assistant' ? { ...line, folded: carry } : line);
+    if (t.role === 'assistant') carry = [];
+  });
+  return out;
+}
+function transcriptRows(s: TaiSessionV1): TranscriptLine[] {
   return s.turns.map(t => t.role === 'user'
     ? { id: t.id, who: 'You' as const, label: t.from ? `You · ${t.from}` : 'You', text: t.text, note: `${t.source === 'typed' ? 'typed' : t.recognizedOn === 'on-device' ? 'heard on this Mac' : t.source === 'gemini-transcribed' ? 'transcribed by Google' : 'transcribed by xAI'}${t.status === 'partial' ? s.state === 'stopped' || s.state === 'error' ? ' · partial recognition, not confirmed' : ' · listening…' : ''}` }
     : { id: t.id, who: 'TAI' as const, label: 'TIA', text: t.delivery === 'interrupted' || t.delivery === 'cancelled' ? t.heardText : t.heardText || t.generatedText,

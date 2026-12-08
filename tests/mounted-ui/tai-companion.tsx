@@ -269,6 +269,18 @@ await provesAsync({ claim: 'plan.35.18', id: "v681.tai.reacts_to_real_events", e
   await act(async () => m.root.unmount()); m.el.remove();
 });
 
+await provesAsync({ claim: 'plan.35.18', id: "v6886.s5b.r8_native_building_line_shows_on_the_stage_when_given_and_not_otherwise", evidence: ["production-mount", "production-behavior"], sourceRef: "TaiCompanion nativeBuilding (data-tai-native-building)" }, async () => {
+  __resetTaiSessionForTests();
+  await cleanup();
+  const LINE = "Building LocAI's Mac apps (LocAI Voice). She can listen and look once they are built.";
+  const el = document.createElement("div"); document.body.append(el); const root = createRoot(el);
+  await act(async () => root.render(<TaiCompanion active selected webgl={false} nativeBuilding={LINE} />)); await settle();
+  assert.equal(q("[data-tai-native-building]")?.textContent, LINE, "the host's line is on the stage's liveness lines");
+  await act(async () => root.render(<TaiCompanion active selected webgl={false} nativeBuilding={null} />)); await settle();
+  assert.equal(q("[data-tai-native-building]"), null, "no line from the host: nothing is drawn");
+  await act(async () => root.unmount()); el.remove();
+});
+
 await provesAsync({ claim: 'plan.35.18', id: "v681.tai.fallback_and_accessibility", evidence: ["production-mount", "production-behavior"], sourceRef: "TaiCompanion WebGL fallback, aria, keyboard rotate, calm motion" }, async () => {
   __resetTaiSessionForTests();
   await cleanup();
@@ -378,8 +390,12 @@ proves({ claim: 'plan.35.18', id: "v681.tai.contained_no_authority", evidence: "
     '../ui',
     /* v6.8.8.2 U3/U4: the delivery layer's shared state (plain module state, imports nothing) and Mini TIA's conversation
        view (React and sessionProtocol only, checked below). No transport, ledger or navigation. */
-    './deliveryBus', './TaiMiniConversation']);
+    './deliveryBus', './TaiMiniConversation',
+    /* v6.8.8.6 session 4B: the stage transcript's layout (its clearance above the composer, following the newest line). React
+       only, checked below. */
+    './stageLayout']);
   assert.deepEqual(imports.filter((i) => !allowed.test(i) && !v635.has(i)), [], "no navigation, sender, broker, ledger, Hub or Governor imports");
+  assert.deepEqual([...readFileSync('src/components/tai/stageLayout.ts', 'utf8').matchAll(/from\s+['"]([^'"]+)['"]/g)].map((m) => m[1]), ['react'], 'stageLayout.ts imports React only');
   assert.doesNotMatch(readFileSync('src/components/ui/index.tsx','utf8'), /fetch\(|inferenceFetch|recordLedger|onNavigate|from\s+['"](?!react(?:-dom)?['"])/, 'shared UI blocks are a pure view: React only (react-dom for the popover portal), no transport or navigation');
   // v6.8.8 D2 (Ty, 2026-11-20: one switch on TAI's panels): the switch may import the shared UI blocks, and only them; they
   // are asserted a pure view just above. Still no transport, ledger or navigation.

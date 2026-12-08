@@ -89,6 +89,30 @@ export const clusterIndex = (id: TaiClusterId) => TAI_CLUSTERS.findIndex(c => c.
 
 // ── Seeded graph ────────────────────────────────────────────────────────────
 
+/* ── v6.8.8.6 Gate V (V2): the second neuron, for changes ─────────────────────────────────────────────────────────────
+ * Ty, 12-02: its place "should be randomized… just not right next to the existing neuron". The ideas neuron stays where it
+ * is (upper right, towards the front). The changes neuron is a node with edges at least three hops from it: not it, not a
+ * neighbour, not two hops away. Which one is chosen once per page load as a direction (taiScene.ts), and each build of the
+ * network (a quality change makes a new one) takes the eligible node nearest that direction, so it keeps its place. */
+export const CHANGES_MIN_HOPS = 3;
+/** The nodes the changes neuron may be: with edges, and at least CHANGES_MIN_HOPS from the ideas neuron (or with no path
+ *  to it). Pure. */
+export function changesCandidates(g: Pick<TaiGraph, 'n' | 'adj'>, ideaIdx: number): number[] {
+  const d = ideaIdx >= 0 ? hopDistances(g as TaiGraph, ideaIdx) : new Int16Array(g.n).fill(-1), out: number[] = [];
+  for (let i = 0; i < g.n; i++) if (i !== ideaIdx && g.adj[i]!.length && (d[i] === -1 || d[i]! >= CHANGES_MIN_HOPS)) out.push(i);
+  return out;
+}
+/** Of the candidates, the one whose direction from the centre is nearest `towards` (any length). -1 when none. Pure. */
+export function pickChangesNode(g: Pick<TaiGraph, 'n' | 'pos' | 'adj'>, ideaIdx: number, towards: readonly [number, number, number]): number {
+  let best = -1, bd = -Infinity;
+  for (const i of changesCandidates(g, ideaIdx)) {
+    const x = g.pos[i * 3]!, y = g.pos[i * 3 + 1]!, z = g.pos[i * 3 + 2]!, l = Math.hypot(x, y, z) || 1;
+    const dot = (x * towards[0] + y * towards[1] + z * towards[2]) / l;
+    if (dot > bd) { bd = dot; best = i; }
+  }
+  return best;
+}
+
 /** mulberry32 — small, fast, deterministic. Same seed → same network on every load. */
 export function seededRandom(seed: number): () => number {
   let a = seed >>> 0;

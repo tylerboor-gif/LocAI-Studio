@@ -4,8 +4,8 @@
  * warming. A reply never switches voices: without the opt-in, a reply whose voice is not ready in time is shown as text.
  */
 import { useEffect, useSyncExternalStore } from 'react';
-import { loadTtsPrefs, saveTtsPrefs, subscribeTtsPrefs, ttsPrefsRevision, isQwenVoice, SPEED_MIN, SPEED_MAX } from '../utils/tai/ttsPrefs';
-import { Surface, SurfaceHead, SettingRow, Toggle, Select, Button } from './ui';
+import { loadTtsPrefs, saveTtsPrefs, subscribeTtsPrefs, ttsPrefsRevision, isQwenVoice, SPEED_MIN, SPEED_MAX, QUIET_MINUTES, type QuietMinutes } from '../utils/tai/ttsPrefs';
+import { Surface, SurfaceHead, SettingRow, Toggle, Select, Button, Segmented } from './ui';
 import { checkVoiceReadiness, ensureVoiceWarm, lastVoiceReadiness, subscribeVoiceReadiness, voiceReadinessLabel, voiceReadinessRevision } from '../utils/tai/voiceReadiness';
 
 export function TaiVoiceDelivery({ voiceId }: { voiceId?: string | null }) {
@@ -31,6 +31,12 @@ export function TaiVoiceDelivery({ voiceId }: { voiceId?: string | null }) {
       <span className="ui-setting-help" id="tai-voice-speed-help" data-tai-voice-speed-help>Applies to every voice, Pocket voices included, from TIA’s next sentence.</span>
     </label>
     {p.speed !== 1 && <Button size="sm" variant="quiet" onClick={() => saveTtsPrefs({ speed: 1 })}>Reset to 1×</Button>}
+    {/* v6.8.8.6 session 6B (C5): the quiet stretch that ends listening, as a row of pills (Segmented: a radio group, no
+        caret, no dropdown). Applied to the next conversation; one already listening keeps its length. */}
+    <SettingRow label="Stop listening after quiet" data-tai-voice-quiet={p.quietMinutes}
+      help="How long nothing is said, by you or by her, before she stops listening. From your next conversation."
+      control={<Segmented label="Minutes of quiet before TIA stops listening" value={String(p.quietMinutes)} onChange={v => saveTtsPrefs({ quietMinutes: Number(v) as QuietMinutes })}
+        tabs={QUIET_MINUTES.map(m => ({ id: String(m), label: `${m} min`, title: `${m} minute${m === 1 ? '' : 's'}${m === 5 ? ' (default)' : ''}` }))} />} />
     <SettingRow label="TIA’s voice" help={<span className="tai-voice-ready" data-tai-voice-ready={state}><span className="tai-chip" data-state={state === 'ready' || state === 'apple' ? 'ready' : state === 'warming' || state === 'cold' || state === 'loaded' ? 'checking' : state === 'unavailable' ? 'failed' : 'unknown'}>{qwen ? voiceReadinessLabel(ready) : 'Ready (Apple voice)'}</span></span>}
       control={qwen && state !== 'ready' && state !== 'warming' ? <Button size="sm" onClick={() => void ensureVoiceWarm(voiceId)}>Load it now</Button> : null} />
     {qwen && <>

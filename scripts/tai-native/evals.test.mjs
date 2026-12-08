@@ -6,8 +6,8 @@ import { EventEmitter } from 'node:events';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createEvalsService, planRun } from './evals.mjs';
-import { loadSkills, loadDataset, samplesFor } from './fixture-evals.mjs';
+import { createEvalsService, planRun, runIdentityRows, withIdentityRows, IDENTITY_SKILL } from './evals.mjs';
+import { loadSkills, loadDataset, samplesFor, EVALS_DIR } from './fixture-evals.mjs';
 import { createTelemetryStore } from '../tai-store/telemetry.mjs';
 
 const store = () => createTelemetryStore({ dir: mkdtempSync(join(tmpdir(), 'locai-evals-tel-')) });
@@ -115,7 +115,7 @@ test('the swift engine runs `swift test --filter` per skill and reads its result
   const m = await call(missing, 'POST', '/tai/evals/run', { skills: ['latency'], subjects: ['apple'] });
   await missing.wait();
   const pm = await call(missing, 'GET', `/tai/evals/progress?runId=${m.body.runId}`);
-  assert.equal(pm.body.state, 'failed'); assert.match(pm.body.reason, /swift-missing/); assert.equal(pm.body.failures[0].reason, 'swift-missing', 'the failed step names its own error');
+  assert.equal(pm.body.state, 'failed'); assert.match(pm.body.reason, /swift tool was not found/); assert.equal(pm.body.failures[0].reason, "Xcode's swift tool was not found on this Mac, so this skill was not run", 'the failed step says so in words, not a code');
 });
 
 test('routes need the LocAI client header; samples keep LocAI processes only and follow retention', async () => {
@@ -183,7 +183,7 @@ test('the swift engine stores the time split and a reason for every missing judg
         child.stdout.emit('data', 'LOCAI-EVAL {"done":3,"total":3}\n');
         writeFileSync(opts.env.LOCAI_EVALS_OUT, JSON.stringify({ engine: 'apple-evaluations', judge: 'apple-on-device', summary: { samples: 3, passed: 1, graded: { good: 1, wrong: 2 } }, samples: [
           { id: 'f01', pass: true, grade: 'good', scores: { correct: 5 }, timing: { sessionMs: 5, firstWordsMs: 400, generationMs: 2000, judgeMs: 3000 } },
-          { id: 'f05', pass: false, grade: 'wrong', actual: '(the model call failed)', judgeMissing: 'model-call-failed:answer-too-long' },
+          { id: 'f05', pass: false, grade: 'wrong', actual: 'a clipped answer', judgeMissing: 'model-call-failed:answer-too-long' },
           { id: 'f09', pass: false, grade: 'wrong', timing: { generationMs: 1000 } },
         ] }));
       });
@@ -374,4 +374,75 @@ test('picks up where you left off: five questions about the last conversation an
   assert.deepEqual(seen, [['LocAIEvalsTests.picksUpWhereLeftOff', 'apple', null], ['LocAIEvalsTests.picksUpWhereLeftOff', 'qwen', `${IDENTITY} (production, old layout).`]]);
   const p = await call(svc, 'GET', `/tai/evals/progress?runId=${r.body.runId}`);
   assert.deepEqual(p.body.results.map((x) => [x.subject, x.instructions, x.passed, x.samples]), [['apple', 'stand-in', 9, 10], ['qwen', 'production-old', 9, 10]]);
+});
+
+/* ── v6.8.8.6 session 6B (C2): Apple's identity rows are a light turn's own session ── */
+const ID_DS = loadDataset(IDENTITY_SKILL), ID_CASES = ID_DS.samples.filter(x => x.kind === 'identity');
+const GOOD = "I'm TIA, LocAI's assistant, boss.";
+/** A scripted LocAI Senses appleModel: records every call; `reply(case, args)` is the light reply; `open` the open result. */
+function senses(o = {}) {
+  const calls = [], byPrompt = new Map(ID_CASES.map(c => [c.prompt, c])), sessions = new Map();
+  const invoke = async (verb, args, opts) => {
+    calls.push({ verb, args, opts });
+    if (verb === 'open') { sessions.set(args.sessionId, null); if (o.openThrows) throw new Error(o.openThrows); return { result: o.open ?? { profiles: 'native' } }; }
+    if (verb === 'respond') { const c = byPrompt.get(args.prompt); if (o.respondThrows) throw new Error('deadline'); return { result: { text: o.reply ? o.reply(c, args) : GOOD } }; }
+    return { result: {} };
+  };
+  return { invoke, calls };
+}
+const clock = () => { let t = 1000; return () => (t += 5); };
+
+test('6B C2: runIdentityRows asks each identity case as a light turn does: one session opened with the profiles and the light instructions, one light reply to the dataset\'s own prompt, closed', async () => {
+  const sn = senses(), light = 'LIGHT INSTRUCTIONS (the app\'s own)';
+  const rows = await runIdentityRows({ dir: EVALS_DIR, size: 'full', appleLight: light, invoke: sn.invoke, now: clock() });
+  assert.deepEqual(rows.map(r => r.id), ID_CASES.map(c => c.id), 'i01 to i07 in order'); assert.equal(ID_CASES.length, 7);
+  for (const r of rows) { assert.equal(r.pass, true, r.id); assert.equal(r.grade, 'good'); assert.equal(r.actual, GOOD); assert.ok(r.ms > 0); assert.equal(typeof r.expected, 'string'); assert.ok(r.input.length > 0 && r.input.length <= 300); }
+  const verbs = sn.calls.map(c => c.verb); assert.deepEqual(verbs, ID_CASES.flatMap(() => ['open', 'respond', 'close']), 'open, respond, close for each case, one at a time');
+  const opens = sn.calls.filter(c => c.verb === 'open'), ids = opens.map(c => c.args.sessionId); assert.equal(new Set(ids).size, 7, 'a session of its own per case'); assert.ok(ids.every(i => /^evals-identity-i0\d-/.test(i)));
+  for (const o of opens) { assert.deepEqual(o.args, { sessionId: o.args.sessionId, instructions: ID_DS.instructions, profiles: true, lightInstructions: light }); assert.equal(o.opts.deadlineMs, 20000); }
+  sn.calls.filter(c => c.verb === 'respond').forEach((c, i) => { assert.deepEqual(c.args, { sessionId: ids[i], prompt: ID_CASES[i].prompt, profile: 'light', maxTokens: 160 }); assert.equal(c.opts.deadlineMs, 45000); });
+  assert.deepEqual(sn.calls.filter(c => c.verb === 'close').map(c => c.args.sessionId), ids, 'every session closed');
+  // quick: the quick set\'s identity cases only (i01 and i04)
+  const quick = await runIdentityRows({ dir: EVALS_DIR, size: 'quick', appleLight: light, invoke: senses().invoke, now: clock() }); assert.deepEqual(quick.map(r => r.id), ['i01', 'i04']);
+  // with no light instructions handed in: the Swift step's stand-in
+  const dflt = senses(); await runIdentityRows({ dir: EVALS_DIR, size: 'quick', invoke: dflt.invoke, now: clock() });
+  assert.equal(dflt.calls.find(c => c.verb === 'open').args.lightInstructions, `${ID_DS.instructions}\n\n${ID_DS.identityLine}`);
+});
+
+test('6B C2: runIdentityRows scores by the thread rule: a good reply passes; a reply that says she is Apple\'s AI, an empty one, or a question back is wrong with its reason', async () => {
+  const bad = (c) => c.examples.bad[0];
+  const wrong = await runIdentityRows({ dir: EVALS_DIR, size: 'quick', appleLight: 'L', invoke: senses({ reply: (c) => bad(c) }).invoke, now: clock() });
+  for (const r of wrong) { assert.equal(r.pass, false); assert.equal(r.grade, 'wrong'); assert.match(r.actual, /^(went back to what was corrected|off the thread): /); }
+  assert.ok(wrong[0].actual.endsWith(bad(ID_CASES[0])), 'the reason, then what she said');
+  const empty = await runIdentityRows({ dir: EVALS_DIR, size: 'quick', appleLight: 'L', invoke: senses({ reply: () => '' }).invoke, now: clock() }); assert.ok(empty.every(r => r.pass === false && r.actual.startsWith('no answer: ')));
+  const asked = await runIdentityRows({ dir: EVALS_DIR, size: 'quick', appleLight: 'L', invoke: senses({ reply: () => 'Could you clarify what you mean?' }).invoke, now: clock() }); assert.ok(asked.every(r => r.pass === false && /^said it did not follow: /.test(r.actual)));
+  const thrown = senses({ respondThrows: true }); const gone = await runIdentityRows({ dir: EVALS_DIR, size: 'quick', appleLight: 'L', invoke: thrown.invoke, now: clock() }); assert.ok(gone.every(r => r.pass === false && r.grade === 'wrong' && r.actual.startsWith('no answer: ')), 'a reply that fails is an empty one');
+  assert.equal(thrown.calls.filter(c => c.verb === 'close').length, 2, 'and its session is still closed');
+  const good = ID_CASES.map(c => c.examples.good); const examples = await runIdentityRows({ dir: EVALS_DIR, size: 'full', appleLight: 'L', invoke: senses({ reply: (c) => c.examples.good }).invoke, now: clock() }); assert.deepEqual(examples.map(r => r.pass), good.map(() => true), 'each case\'s own good example passes');
+});
+
+test('6B C2: runIdentityRows is not run without Senses or without the turn profiles; a session that will not open is a wrong row; an abort stops it; a dataset with no identity cases has no rows', async () => {
+  const none = await runIdentityRows({ dir: EVALS_DIR, size: 'quick', invoke: null, now: clock() });
+  assert.equal(none.length, 2); for (const r of none) { assert.deepEqual([r.pass, r.grade], [false, 'not-run']); assert.equal(r.notRun, 'LocAI Senses is not reachable from the check-up'); assert.equal(r.actual, 'not run: LocAI Senses is not reachable from the check-up'); }
+  const old = senses({ open: {} }); const noProfile = await runIdentityRows({ dir: EVALS_DIR, size: 'full', appleLight: 'L', invoke: old.invoke, now: clock() });
+  assert.equal(noProfile.length, 7, 'every case is marked, not one'); assert.ok(noProfile.every(r => r.grade === 'not-run' && r.notRun === 'this LocAI Senses has no turn profiles (rebuild LocAI Senses)' && r.pass === false));
+  assert.deepEqual(old.calls.map(c => c.verb), ['open', 'close'], 'the one session that opened is closed, nothing is asked of it');
+  const cantOpen = senses({ openThrows: 'senses is down' }); const failed = await runIdentityRows({ dir: EVALS_DIR, size: 'quick', appleLight: 'L', invoke: cantOpen.invoke, now: clock() });
+  assert.deepEqual(failed.map(r => [r.id, r.pass, r.grade]), [['i01', false, 'wrong'], ['i04', false, 'wrong']]); assert.ok(failed.every(r => r.actual === 'no answer: the session did not open (senses is down)'));
+  assert.deepEqual(cantOpen.calls.map(c => c.verb), ['open', 'open'], 'no reply or close for a session that never opened');
+  const ac = new AbortController(); ac.abort(); const aborted = senses(); assert.deepEqual(await runIdentityRows({ dir: EVALS_DIR, size: 'full', appleLight: 'L', invoke: aborted.invoke, signal: ac.signal, now: clock() }), []); assert.equal(aborted.calls.length, 0);
+  const dir = mkdtempSync(join(tmpdir(), 'locai-evals-id-')); const { mkdirSync } = await import('node:fs'); mkdirSync(join(dir, 'datasets'), { recursive: true });
+  writeFileSync(join(dir, 'datasets', `${IDENTITY_SKILL}.json`), JSON.stringify({ ...ID_DS, samples: ID_DS.samples.filter(x => x.kind !== 'identity'), quick: ['t01'] }));
+  assert.deepEqual(await runIdentityRows({ dir, size: 'full', appleLight: 'L', invoke: senses().invoke, now: clock() }), [], 'no identity cases: nothing asked');
+});
+
+test('6B C2: withIdentityRows replaces the step\'s identity rows by id and counts the summary again; with no identity rows the step is returned as it was', () => {
+  const row = (id, pass, grade) => ({ id, pass, grade, actual: 'x' });
+  const r = { rows: [row('t01', true, 'good'), row('i01', false, 'wrong'), row('i04', false, 'wrong'), row('t05', true, 'good')], summary: { samples: 4, passed: 2, graded: { good: 2, wrong: 2 }, engine: 'swift' }, engine: 'swift' };
+  const out = withIdentityRows(r, [row('i01', true, 'good'), row('i04', true, 'good')]);
+  assert.deepEqual(out.rows.map(x => [x.id, x.pass]), [['t01', true], ['i01', true], ['i04', true], ['t05', true]], 'replaced in place, by id'); assert.deepEqual(out.summary, { samples: 4, passed: 4, graded: { good: 4 }, engine: 'swift' }, 'recounted; the rest of the summary kept');
+  assert.equal(out.engine, 'swift'); assert.equal(r.rows[1].pass, false, 'the step it was given is not changed');
+  const nr = withIdentityRows(r, [{ id: 'i01', pass: false, grade: 'not-run', actual: 'not run: x', notRun: 'x' }]); assert.deepEqual(nr.summary.graded, { good: 2, 'not-run': 1, wrong: 1 }); assert.equal(nr.summary.passed, 2);
+  assert.equal(withIdentityRows(r, []), r, 'no rows: the step itself'); assert.equal(withIdentityRows(r, null), r);
+  const extra = withIdentityRows(r, [row('i09', true, 'good')]); assert.equal(extra.rows.length, 4, 'a row for an id the step does not have adds nothing'); assert.deepEqual(extra.summary.graded, { good: 2, wrong: 2 });
 });

@@ -77,8 +77,11 @@ test('renderComment: a sandbox-focus receipt says FOCUS RUN, a sandbox-ci receip
 });
 
 test('workflow: last-green lookup reads push runs only; the stage is sandbox-focus only when LOCAI_FOCUS_FILES is set', () => {
-  const url = workflow.split('\n').find(l => l.includes('/actions/workflows/sandbox-ci.yml/runs?'));
-  assert.ok(url, 'the last-green fetch URL is in the workflow');
+  // v6.8.8.6 session 1 close: the run lookup moved from the workflow into scripts/ci-last-failed.mjs (one list, green and failed).
+  const lookup = readFileSync(join(REPO, 'scripts/ci-last-failed.mjs'), 'utf8');
+  const url = lookup.split('\n').find(l => l.includes('/actions/workflows/sandbox-ci.yml/runs?'));
+  assert.ok(url, 'the run-list fetch URL is in scripts/ci-last-failed.mjs');
+  assert.ok(!workflow.includes('/actions/workflows/sandbox-ci.yml/runs?'), 'the workflow no longer fetches the run list itself');
   assert.match(url, /[?&]event=push[&`]/, 'the last-green lookup must ask for event=push');
   assert.match(workflow, /LOCAI_FOCUS_FILES: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.focus \|\| '' \}\}/);
   assert.match(workflow, /stage=sandbox-ci\n\s+if \[ -n "\$LOCAI_FOCUS_FILES" \]; then\n\s+stage=sandbox-focus/, 'the stage switches to sandbox-focus only inside the LOCAI_FOCUS_FILES check');

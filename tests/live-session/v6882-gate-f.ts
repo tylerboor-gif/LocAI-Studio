@@ -1,5 +1,5 @@
 // v6.8.8.2 Gate F (Ty's 11-26 pass): F1 web lookups and offers (router v7 continues_topic, the pages reused only when the
-// decision says so, his yes to her offer looks up the offered subject, a hand-up on that yes is not refused, her own line
+// decision says so, his yes to her offer is read by the query writer (5B R4: no offer state), her own line
 // never said twice), F2 her closing words heard back, F3 looks (a device named by sound, the camera kept for the
 // conversation, an empty frame taken again), F4 the deep brain named as what sat in it. Each case is built from the shape of
 // the turn that failed (record fields, timings, device lists), never from Ty's words. Real modules; models, the web, the
@@ -31,7 +31,7 @@ setWebEmbedderForTests(null);
 
 /* ── F1.1: router v7, the decision's continues_topic ── */
 proves({ ...C, id: 'v6882.f1.continues_topic_is_asked_only_with_an_exchange', sourceRef: 'router.ts decisionRequest / turnFactsRequest, intents.ts CONTINUES_TOPIC_FIELD / continuesTopicOf / validateTypedRoute' }, () => {
-  assert.equal(ROUTER_VERSION, 8);   // v6.8.8.3 G4: continues_topic left the decision for the turn's facts call
+  assert.equal(ROUTER_VERSION, 10);   // v6.8.8.3 G4: continues_topic left the decision for the turn's facts call (version 8); 6B C1: needs_fresh_information's wording adds an explicit ask to search (9); 6C K1: the trained wording again, as a new number (10)
   const alone = decisionRequest(), withExchange = decisionRequest(undefined, undefined, null, true);
   const names = (r: { schema: { fields: readonly unknown[] } }) => r.schema.fields.map(f => (f as { name: string }).name);
   assert.ok(!names(alone).includes(CONTINUES_TOPIC_FIELD.name), 'a decision on the message alone does not ask it');
@@ -72,7 +72,7 @@ type Vals = typeof BASE & { continues_topic?: boolean };
 const FRESH: Vals = { ...BASE, intent: 'news', needs_fresh_information: true, reasoning_depth: 'light' };
 const LIGHT: Vals = { ...BASE, intent: 'quick-fact', fast_lane_ok: true, reasoning_depth: 'light' };
 const AUTO = () => ({ preference: 'automatic', windowBasis: 'runtime-reported' }) as never;
-interface Rig { decide?: (text: string, exchange: unknown) => Vals; lookup?: (d: Record<string, unknown>) => string | null; apple?: (t: string, n: number) => string; qwen?: (t: string, n: number) => string }
+interface Rig { decide?: (text: string, exchange: unknown) => Vals; lookup?: (d: Record<string, unknown>, text: string) => string | null; apple?: (t: string, n: number) => string; qwen?: (t: string, n: number) => string }
 function rig(o: Rig = {}) {
   const lookups: Array<Record<string, unknown>> = [], asked = { apple: [] as string[], qwen: [] as string[] }, exchanges: unknown[] = [];
   // v6.8.8.3 G4: continues_topic (and request) come from the turn's facts call, not the decision; the scripted values split here.
@@ -87,7 +87,7 @@ function rig(o: Rig = {}) {
   const history: TaiTurnV1[] = []; let n = 0;
   const ask = async (text: string) => {
     const id = `u${++n}`, routes: Array<Record<string, unknown>> = [], heard: string[] = [];
-    const freshLookup = async (d: Record<string, unknown>, report?: (x: string) => void) => { lookups.push(d); const r = o.lookup ? o.lookup(d) : null; if (r != null) heard.push(r); report?.(r != null ? 'answered' : 'no-report'); return r; };
+    const freshLookup = async (d: Record<string, unknown>, report?: (x: string) => void) => { lookups.push(d); const r = o.lookup ? o.lookup(d, text) : null; if (r != null) heard.push(r); report?.(r != null ? 'answered' : 'no-report'); return r; };
     const out = await brain.respond(text, { turnIndex: n, history: [...history], currentTurnId: id, sessionId: 's', onRoute: (r: never) => { routes.push(r); }, onText: (d: string) => { heard.push(d); }, freshLookup } as never);
     history.push({ id, role: 'user', source: 'typed', recognizedOn: 'none', text, status: 'final', startedAt: n * 1000, updatedAt: n * 1000, revisions: 0 } as TaiTurnV1,
       { id: `a${n}`, role: 'assistant', generatedText: out, heardText: out, delivery: 'heard' } as never);
@@ -99,42 +99,44 @@ const SUBJECT = 'Which team won the most recent Super Bowl and what was the scor
 const OFFER = 'I can not check live results from here. Do you want me to look it up on the web?';
 const PAGES = 'The pages say it ended 31 to 20 [W1].';
 /** Turn 1: a fresh question whose lookup gave nothing (web pages off) and whose reply asks him. */
-const offered = (extra: Rig = {}) => rig({ decide: (t, ex) => (t === SUBJECT ? FRESH : { ...BASE, ...(ex ? { continues_topic: true } : {}) }), lookup: d => (d.offered ? PAGES : null), qwen: t => (t === SUBJECT ? OFFER : 'Qwen answered it.'), apple: t => (t === SUBJECT ? OFFER : 'Apple answered it.'), ...extra });
+const offered = (extra: Rig = {}) => rig({ decide: (t, ex) => (t === SUBJECT ? FRESH : { ...BASE, ...(ex ? { continues_topic: true } : {}) }), lookup: (d, t) => (d.fromExchange && t !== 'No, never mind.' ? PAGES : null), qwen: t => (t === SUBJECT ? OFFER : 'Qwen answered it.'), apple: t => (t === SUBJECT ? OFFER : 'Apple answered it.'), ...extra });
 
-await provesAsync({ ...C, id: 'v6882.f1.a_reply_that_asks_after_an_unanswered_lookup_is_an_offer_and_his_yes_looks_up_its_subject', sourceRef: 'hybridBrain.ts settle (pendingOffer), respond (yesShaped → freshLookup({ offered }))' }, async () => {
+/* v6.8.8.6 session 5B (R4): her offer is no longer state the brain keeps (pendingOffer, the offered subject, offerAccepted are retired).
+   His turn after a reply of hers that asked him something goes to the query writer with that exchange (`freshLookup({ fromExchange })`);
+   the stub lookup here plays the writer's verdict: it answers his yes, and returns nothing for his no (the writer said no-search). */
+await provesAsync({ ...C, id: 'v6882.f1.a_reply_that_asks_is_answered_by_an_exchange_search_on_his_yes_never_a_kept_offer', sourceRef: 'hybridBrain.ts respond (answersHer → freshLookup({ fromExchange }))' }, async () => {
   const r = offered(); await r.ready();
   const first = await r.ask(SUBJECT);
-  assert.deepEqual(first.route.offer && Object.keys(first.route.offer).sort(), ['seat', 'subject'], 'the offer is on the turn’s route');
-  assert.equal(first.route.offer.subject, SUBJECT);
+  assert.equal(first.route.offer, undefined, 'no offer is kept on the route any more: her reply is read as it is, on his next turn');
+  assert.equal(r.lookups.filter(d => d.fromExchange).length, 0, 'the first turn is no exchange turn');
   const yes = await r.ask('Sure.');
-  const withOffer = r.lookups.filter(d => d.offered);
-  assert.equal(withOffer.length, 1, 'his yes ran one lookup of the offered subject');
-  assert.equal((withOffer[0]!.offered as { subject: string }).subject, SUBJECT, 'the query is his question, not his reply');
-  assert.equal(yes.out, PAGES); assert.equal(yes.route.offerAccepted.by, 'decision'); assert.equal(yes.route.offerAccepted.ran, true);
-  assert.deepEqual(r.exchanges.at(-1), { said: SUBJECT, reply: OFFER }, 'the decision was given the offer to read his reply against');
+  const fromExchange = r.lookups.filter(d => d.fromExchange);
+  assert.equal(fromExchange.length, 1, 'his yes to a reply that asked him ran one exchange search (the writer reads her offer there, not the brain)');
+  assert.equal(yes.out, PAGES, 'the search answered his yes'); assert.equal(yes.route.offerAccepted, undefined, 'no offerAccepted record: the route says how the query was written instead');
+  assert.equal(r.lookups.length, 2, 'the first turn’s own fresh lookup and the exchange search, no third (webAsked: not asked again this turn)');
+  assert.deepEqual(r.exchanges.at(-1), { said: SUBJECT, reply: OFFER }, 'the decision was given her question to read his reply against');
 });
-await provesAsync({ ...C, id: 'v6882.f1.his_no_or_a_new_subject_is_no_yes_and_the_offer_lapses_after_one_turn', sourceRef: 'hybridBrain.ts offerOpen, continues_topic false; pendingOffer only on his very next turn' }, async () => {
-  // The decision reads his reply as turning away (continues_topic false): nothing is looked up.
+await provesAsync({ ...C, id: 'v6882.f1.his_no_is_answered_as_before_and_a_later_sure_after_a_plain_reply_asks_nothing', sourceRef: 'hybridBrain.ts respond (exchange search: writer says no-search → answered as before; endsAsking of her last reply)' }, async () => {
+  // His no: the exchange search is asked (the writer reads it), says no-search, and the turn is answered by a seat as any turn.
   const no = offered({ decide: (t, ex) => (t === SUBJECT ? FRESH : { ...BASE, ...(ex ? { continues_topic: false } : {}) }) }); await no.ready();
   await no.ask(SUBJECT); const declined = await no.ask('No, never mind.');
-  assert.equal(no.lookups.filter(d => d.offered).length, 0); assert.equal(declined.route.offerAccepted, undefined);
-  // A turn in between: a later "Sure." is no answer to an offer from two turns back.
+  assert.equal(no.lookups.filter(d => d.fromExchange).length, 1, 'the writer was asked once on his no'); assert.notEqual(declined.out, PAGES, 'a no is not answered with pages');
+  assert.ok(declined.out === 'Qwen answered it.' || declined.out === 'Apple answered it.', 'a seat answered it as any turn');
+  // A turn in between: her reply to it did not ask him anything, so a later "Sure." is no answer to her and starts no exchange search.
   const late = offered(); await late.ready();
-  await late.ask(SUBJECT); await late.ask('Tell me about the weather in March'); const sure = await late.ask('Sure.');
-  assert.equal(late.lookups.filter(d => d.offered).length, 0, 'the offer was open for his next turn only'); assert.equal(sure.route.offerAccepted, undefined);
-  // A decision that never saw continues_topic (no exchange recorded, or keyword tier) never counts as a yes.
-  const unknown = offered({ decide: (t, ex) => (t === SUBJECT ? FRESH : { ...BASE }) }); await unknown.ready();
-  await unknown.ask(SUBJECT); await unknown.ask('Sure.');
-  assert.equal(unknown.lookups.filter(d => d.offered).length, 0, 'continues_topic absent is not true');
+  await late.ask(SUBJECT); await late.ask('Tell me about the weather in March'); const before = late.lookups.filter(d => d.fromExchange).length;
+  const sure = await late.ask('Sure.');
+  assert.equal(late.lookups.filter(d => d.fromExchange).length, before, 'her last reply asked nothing and followed no search: no exchange search on "Sure."');
+  assert.notEqual(sure.out, PAGES);
 });
-await provesAsync({ ...C, id: 'v6882.f1.the_deep_seats_hand_up_on_his_yes_is_looked_up_even_when_the_decision_said_not_fresh', sourceRef: 'hybridBrain.ts decidedNotFresh / yesShaped (F4 exception), offered on the hand-up' }, async () => {
+await provesAsync({ ...C, id: 'v6882.f1.the_deep_seats_own_offer_is_answered_on_his_yes_even_when_the_decision_said_not_fresh', sourceRef: 'hybridBrain.ts respond (exchange search before resume and before F4); qwenHandedUp refused for decidedNotFresh' }, async () => {
   const handUp = (extra: Rig = {}) => offered({ decide: (t, ex) => (t === SUBJECT ? FRESH : { ...BASE, ...(ex ? { continues_topic: false } : {}) }),
     qwen: t => (t === SUBJECT ? OFFER : CURRENT_FACTS_SENTINEL), ...extra });
   const r = handUp(); await r.ready();
   await r.ask(SUBJECT); const yes = await r.ask('Yes please.');
-  const lk = r.lookups.filter(d => d.offered);
-  assert.equal(lk.length, 1, 'her hand-up on his yes was not refused for the decision’s not-fresh call'); assert.equal((lk[0]!.offered as { subject: string }).subject, SUBJECT);
-  assert.equal(yes.route.offerAccepted?.by, 'hand-up'); assert.equal(yes.route.deepDeclined, undefined);
+  const lk = r.lookups.filter(d => d.fromExchange);
+  assert.equal(lk.length, 1, 'his yes to the deep seat’s own offer was searched, whatever the decision’s not-fresh call said'); assert.equal(yes.out, PAGES);
+  assert.equal(yes.route.deepDeclined, undefined); assert.deepEqual(r.asked.qwen, [SUBJECT], 'the deep seat was not asked again on his yes: the search answered it');
   // The refusal still holds for a turn that is a complete request of its own: a hand-up on it, decided not fresh, looks nothing up.
   const own = handUp(); await own.ready();
   const t = await own.ask('Explain how a transformer steps down mains voltage.');
@@ -187,7 +189,8 @@ await provesAsync({ ...C, id: 'v6882.f1.pages_are_reused_only_when_the_decision_
     await nativeConsentArm('browser-read', { standing: true });
     const webReply = { id: 'a1', role: 'assistant', route: { answeredBy: 'qwen', intent: 'web' } } as unknown as TaiTurnV1;
     assert.equal(webAnswerBefore({ history: [webReply], sessionId: 'f1' }), false, 'no pages held yet');
-    await web.respond('search the web for lumen bridge', ctx());
+    // 6B C1: no lead-word rule; the decision's needs-fresh field starts the lookup (the writer is unreachable here: his words as heard)
+    await web.respond('lumen bridge', ctx()); await calls.at(-1)!.c.freshLookup!({ needsFreshInformation: true } as never);
     assert.equal(webAnswerBefore({ history: [webReply], sessionId: 'f1' }), true, 'pages held and her last turn came from them');
     assert.equal(webAnswerBefore({ history: [{ ...webReply, route: { answeredBy: 'qwen', intent: 'chat' } } as never], sessionId: 'f1' }), false, 'her last turn was not a web answer');
     assert.equal(webAnswerBefore({ history: [webReply], sessionId: 'another' }), false, 'another conversation holds no pages');
@@ -205,28 +208,39 @@ await provesAsync({ ...C, id: 'v6882.f1.pages_are_reused_only_when_the_decision_
     assert.ok(routes.some(r => r.lookup?.followUp === true), 'the route says the pages were reused');
   } finally { setNativeTransportForTests(null); await L.close(); await fixtures.close(); }
 });
-await provesAsync({ ...C, id: 'v6882.f1.the_lookup_query_is_the_offered_subject_or_his_earlier_request_never_his_yes', sourceRef: 'webLookup.ts withWebLookup freshLookup: decision.offered, handUpQuestion, route.lookup {query, source}' }, async () => {
+await provesAsync({ ...C, id: 'v6882.f1.the_lookup_query_is_what_the_writer_wrote_never_his_yes', sourceRef: 'webLookup.ts withWebLookup freshLookup → queryWriter.writeQuery, route.lookup {query, source}' }, async () => {
   forgetWebDocsForTests();
   const seen: TaiResponderContext[] = [];
   const brain = { source: 'qwen-local', label: 'q', respond: async (_t: string, c: TaiResponderContext) => { seen.push(c); return 'model'; } } as unknown as TaiResponder;
   const web = withWebLookup(brain);
   const earlier = { id: 'u0', role: 'user', text: SUBJECT, status: 'final' } as unknown as TaiTurnV1, reply = { id: 'a0', role: 'assistant', generatedText: OFFER, heardText: OFFER, delivery: 'heard' } as unknown as TaiTurnV1;
-  const run = async (text: string, decision: Record<string, unknown>, history: TaiTurnV1[]) => {
-    const routes: TaiTurnRoute[] = [];
-    await web.respond(text, { turnIndex: 2, sessionId: 'q', history, currentTurnId: 'u1', onText: () => {}, onRoute: (r: TaiTurnRoute) => routes.push(r) } as TaiResponderContext);
-    await seen.at(-1)!.freshLookup!(decision as never);
-    return routes.find(r => r.lookup)?.lookup;
-  };
-  const viaOffer = await run('Sure.', { needsFreshInformation: true, offered: { subject: SUBJECT, seat: 'deep' } }, [earlier, reply]);
-  assert.equal(viaOffer?.source, 'offer'); assert.match(viaOffer!.query, /Super Bowl/); assert.ok(!/^sure$/i.test(viaOffer!.query));
-  // v6.8.8.4 A5: his earlier question is asked only for a turn that answers her (a yes to her offer, or a hand-up). A turn that
-  // is not a request and answers nothing she said is not looked up (v6884-a5-lookup.ts covers it), so no route records a lookup.
-  const viaHandUp = await run('Sure.', { needsFreshInformation: true, handUp: 'qwen' }, [earlier, reply]);
-  assert.equal(viaHandUp?.source, 'earlier-turn', 'a hand-up on a reply that is not a request asks his earlier question'); assert.match(viaHandUp!.query, /Super Bowl/);
-  const notAsked = await run('Sure.', { needsFreshInformation: true }, [earlier, reply]);
-  assert.equal(notAsked, undefined, 'a reply that is not a request and answers nothing she offered is not looked up as his earlier question');
-  const own = await run('What is the weather in Pittsburgh today?', { needsFreshInformation: true }, [earlier, reply]);
-  assert.equal(own?.source, 'turn'); assert.match(own!.query, /weather in Pittsburgh/);
+  const shown: string[] = [];
+  // The query writer is the private cloud (live since 6B C1): scripted from the message it is shown (the real writer is a probe on Ty's Mac).
+  const realFetch = globalThis.fetch;
+  const scripted = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    if (!String(input).endsWith('/tai/pcc/chat')) return json({ capabilities: [], log: [] });
+    const prompt = String(JSON.parse(String(init?.body)).messages.at(-1).content); shown.push(prompt);
+    const line = prompt.includes('It was a close game.') ? 'NO SEARCH' : prompt.endsWith('Sure.') ? 'YES: Super Bowl latest result and score' : prompt.endsWith('today?') ? 'SEARCH: weather in Pittsburgh today' : 'NO SEARCH';
+    return new Response(`${JSON.stringify({ type: 'text', text: line })}\n${JSON.stringify({ type: 'done' })}\n`, { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } });
+  }) as typeof fetch;
+  setNativeTransportForTests(scripted); globalThis.fetch = scripted;
+  try {
+    const run = async (text: string, decision: Record<string, unknown>, history: TaiTurnV1[]) => {
+      const routes: TaiTurnRoute[] = [];
+      await web.respond(text, { turnIndex: 2, sessionId: 'q', history, currentTurnId: 'u1', onText: () => {}, onRoute: (r: TaiTurnRoute) => routes.push(r) } as TaiResponderContext);
+      await seen.at(-1)!.freshLookup!(decision as never);
+      return routes.find(r => r.lookup)?.lookup;
+    };
+    const viaExchange = await run('Sure.', { fromExchange: true, herAsked: true }, [earlier, reply]);
+    assert.equal(viaExchange?.source, 'written'); assert.match(viaExchange!.query, /Super Bowl/); assert.ok(!/^sure$/i.test(viaExchange!.query), 'never his yes');
+    assert.ok(shown[0].includes(SUBJECT) && shown[0].includes(OFFER), 'the writer was shown his question and her offer');
+    const own = await run('What is the weather in Pittsburgh today?', { needsFreshInformation: true }, [earlier, reply]);
+    assert.equal(own?.source, 'written'); assert.match(own!.query, /weather in Pittsburgh/);
+    // v6.8.8.4 A5, kept: a turn that is not a request and answers nothing she offered is not looked up as his earlier question (the writer says no search).
+    const notAsked = await run('Sure.', { needsFreshInformation: true }, [earlier, { ...reply, generatedText: 'It was a close game.', heardText: 'It was a close game.' } as unknown as TaiTurnV1]);
+    assert.equal(notAsked, undefined, 'her plain reply asked him nothing: the writer says no search, so nothing is looked up as his earlier question');
+  } finally { setNativeTransportForTests(null); globalThis.fetch = realFetch; }
 });
 
 /* ── F2: her closing words heard back ── */

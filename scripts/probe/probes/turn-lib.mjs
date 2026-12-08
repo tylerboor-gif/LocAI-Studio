@@ -130,6 +130,18 @@ export function turnMetrics(records, voiceEvents = null) {
     m.provisionalCloses = closes.filter((e) => e.provisional === true).length;
     m.closesWhileVoiced = closes.filter((e) => e.voiced === true).length;
     m.closesOnQuietFallback = closes.filter((e) => e.fallback === 'quiet-input').length;
+    // v6.8.8.6 session 3 (Gate C1): Smart Turn at each close (BargeIn.swift smartFacts): scored or not, held or not, how
+    // the hold ended, and why a close was not scored. Counts and milliseconds only.
+    m.smartTurnOffCloses = closes.filter((e) => e.smartTurn === 'off').length;
+    m.smartTurnScored = closes.filter((e) => e.smartTurn === 'scored').length;
+    m.smartTurnHeld = closes.filter((e) => e.held === true).length;
+    m.smartTurnHoldEndedBySpeech = closes.filter((e) => e.holdEnded === 'speech').length;
+    m.smartTurnHoldEndedByBound = closes.filter((e) => e.holdEnded === 'bound').length;
+    m.smartTurnUnscored = closes.filter((e) => e.smartTurn === 'unscored').length;
+    for (const [key, test] of [['Timeout', (u) => u === 'timeout'], ['Error', (u) => u.startsWith('error')], ['Unavailable', (u) => u.startsWith('unavailable')], ['PlaybackTurn', (u) => u === 'playback-turn'], ['NotAsked', (u) => u === 'not-asked'], ['NoAudio', (u) => u === 'no-audio']])
+      m[`smartTurnUnscored${key}`] = closes.filter((e) => typeof e.unscored === 'string' && test(e.unscored)).length;
+    put(m, 'smartTurnScoreMedianMs', median(closes.map((e) => e.scoreMs)));
+    m.smartTurnAsks = ev.filter((e) => e.kind === 'smartAsk').length;
     m.closeTimerFires = ev.filter((e) => e.kind === 'timerFired').length;
     m.nativeReopened = ev.filter((e) => e.kind === 'late' && e.outcome === 'reopened').length;
     m.nativeNewTurn = ev.filter((e) => e.kind === 'late' && e.outcome === 'newTurn').length;
@@ -147,8 +159,26 @@ export function turnMetrics(records, voiceEvents = null) {
       if (['close', 'late', 'suppressed', 'boundary', 'segmentStart'].includes(e.kind)) last = null;
     }
     put(m, 'longestResultGapMs', gap);
+    Object.assign(m, captureStartMetrics(ev));
   }
   return m;
+}
+
+/** Pure (v6.8.8.6 session 6B, C6): the first conversation's start in LocAI Voice's own numbers (its `captureTiming` voice-log
+ *  rows, InputChoice.swift CaptureDiag.timing; the last row of the first capture is the fullest): capture restarts in the
+ *  first 10 s, ms from the session being asked for to the first audio reaching the recognizer and to "listening", each start
+ *  stage, and whether his first recognised word began before the last restart ended (1/0). Numbers only. */
+export function captureStartMetrics(ev) {
+  const rows = (Array.isArray(ev) ? ev : []).filter((e) => e?.kind === 'captureTiming');
+  const out = { captureTimingRows: rows.length };
+  if (!rows.length) return out;
+  const first = rows[0], t = rows.filter((e) => e.askedAt === first.askedAt).at(-1);
+  if (Number.isFinite(t.restartsFirst10s)) out.captureRestartsFirst10s = t.restartsFirst10s;
+  put(out, 'askToFirstFrameMs', t.askToFirstFrameMs);
+  put(out, 'askToListeningMs', t.askToSettledMs);
+  for (const [stage, ms] of Object.entries(t.stagesMs ?? {})) if (/^[a-z]{1,20}$/.test(stage)) put(out, `askTo${stage[0].toUpperCase()}${stage.slice(1)}Ms`, ms);
+  if (typeof t.firstWordBeforeLastRestart === 'boolean') out.firstWordBeforeLastRestart = t.firstWordBeforeLastRestart ? 1 : 0;
+  return out;
 }
 
 const sounded = (r) => Number.isFinite(r?.stages?.firstAudioOut);
@@ -207,5 +237,8 @@ export async function turnStep(ctx) {
   const m = turnMetrics(read.turns.filter((r) => r.at >= since), events);
   m.voiceLogRead = events != null;
   m.rereadLastRun = reread;
+  // Gate C1: the scorer's own numbers (its memory rise at load and its warm-up), as the launcher reports them.
+  const st = await launcher(ctx, '/tai/speech/smart-turn');
+  if (st.ok && st.body) { m.smartTurnEnabled = st.body.enabled === true ? 1 : 0; m.smartTurnAvailable = st.body.available === true ? 1 : 0; put(m, 'smartTurnLoadRssMb', st.body.loadRssMb); put(m, 'smartTurnWarmMs', st.body.warmMs); }
   return { ...turnVerdict(m), metrics: m };
 }

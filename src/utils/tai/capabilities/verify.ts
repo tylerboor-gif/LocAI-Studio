@@ -82,6 +82,7 @@ export function postcheckArgs(c: TaiCapability, actArgs: Record<string, unknown>
   if (id === 'sense.calendar.read') return dayRange(actArgs.start);
   if (id === 'notes.read') return { title: firstLine(actArgs.body ?? actArgs.input) };
   if (id === 'projects.file.read') return { fileId: String(evidence?.fileId ?? '') };
+  if (id === 'sense.reminders.created-status') return { reminderIds: [String(evidence?.reminderId ?? '')] };
   if (id.startsWith('shortcut:')) return { input: String(actArgs.input ?? '') };
   return {};
 }
@@ -166,7 +167,7 @@ export function clearRecordingIssue(activityId: string): void { for (const [k, v
 /** The one line TIA says when an outcome is not Verified (never for Verified). Plain, about the act. */
 export function followUpLine(c: Pick<TaiCapability, 'id' | 'title'>, outcome: VerificationOutcome): string | null {
   if (outcome === 'verified') return null;
-  const what = c.id === 'minutes.notes-send' ? 'that note landed in Notes' : c.id === 'sense.calendar.create' ? 'that event is on your calendar' : c.id === 'minutes.project-save' ? 'the minutes are in the project' : `${c.title} worked`;
+  const what = c.id === 'minutes.notes-send' ? 'that note landed in Notes' : c.id === 'sense.calendar.create' ? 'that event is on your calendar' : c.id === 'sense.reminders.create' ? 'that reminder is in Reminders' : c.id === 'minutes.project-save' ? 'the minutes are in the project' : `${c.title} worked`;
   if (outcome === 'failed') return `${c.title} didn’t work. It’s in your Activity list.`;
   if (outcome === 'needs-owner-look') return `Something about ${c.title} needs your look: what I found isn’t exactly what you asked for. It’s in your Activity list.`;
   return `I couldn’t confirm ${what}. It’s in your Activity list.`;

@@ -157,7 +157,7 @@ async function runCloudLaneNow(lane: CloudLane, text: string, context: TaiRespon
   }, deps.bridgeDelayMs ?? BRIDGE_DELAY_MS) : null;
   /* v6.8.6.5 Gate 4b: "what the model saw" for this cloud call (metadata only), recorded as it leaves the Mac. */
   void recordModelSaw({
-    surface: 'tai', label: `TAI · ${LANE_LABEL[lane]}`, provider: lane, model: name, ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}),
+    surface: 'tai', label: `TIA · ${LANE_LABEL[lane]}`, provider: lane, model: name, ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}),
     supplied: [...(prompt.includedTurnIds ?? []).map(id => ({ id, kind: 'conversation-turn', revision: 'unknown', chars: null, extent: 'full' as const })),
       ...(prompt.memoryIncluded ? ((prompt.memoryForm === 'full' ? context.memory?.full.ids : context.memory?.compact.ids) ?? []).map(id => ({ id, kind: 'tai-memory', revision: 'unknown', chars: null, extent: 'full' as const })) : []),
       { id: context.currentTurnId ?? 'current-turn', kind: 'current-turn', revision: 'unknown', chars: text.length, extent: 'full' as const }],

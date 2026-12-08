@@ -132,7 +132,7 @@ await provesAsync({ ...C, id: 'v6873.d4.quiet_hours_not_spoken_kept_for_next_con
   const shown: string[] = [];
   const consumed: string[] = [];
   const out = await withTriggerNotices(brain, { consume: async (id: string) => { consumed.push(id); }, now: () => clock }).respond('What is the weather?', { turnIndex: 1, onText: (x: string) => shown.push(x) } as TaiResponderContext);
-  assert.match(out, /^It was your quiet time .*“Stand up and stretch\.”\n\nIt is sunny\.$/, 'it leads the next conversation');
+  assert.match(out, /^Reminder: It was your quiet time .*“Stand up and stretch\.”\n\nIt is sunny\.$/, 'it leads the next conversation (v6.8.8.6 B5: as LocAI\'s exact "Reminder: …" block when her brain writes no bridge)');
   assert.deepEqual(consumed, [n[0].id]);
   await enableTrigger(t.id, false);
 });

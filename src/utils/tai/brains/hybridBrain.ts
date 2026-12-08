@@ -22,28 +22,34 @@
 //
 // v6.8.8 U2 — a turn that continues the one before it (responder.ts `continues`) is judged, routed and answered as the
 // joined sentence.
+import { errandHooks, type ErrandHooks } from '../errands/errand';
+import { errandMissed, takeErrandArmed } from '../errands/armed';
+import { aboutHimRecall } from '../memory/withMemory';
 import { markTurn, timedWait } from '../telemetry/turnTimings';
 import { noteTurnPath, noteTurnDoing, whileTurnDoing } from '../floor/turnFloor';
 import { registerEarlyWork, takeEarly } from '../floor/earlyStart';
 import { loadQwenHeadStart } from '../localBrain';
 import { deskTurnIsMine } from '../senses/withDesk';
 import { noteRollingSummary } from '../memory/rollingSummary';
+import { sayHold, type appleHoldWriter } from '../floor/holdLine';
 import { asTurnJob, busyLine, JobBusy } from '../jobs/inTurn';
 import { deskSense, deskPreScreen, deskFactLine, type DeskSense } from '../senses/deskSense';
 import type { Brain } from '../contracts';
 import type { FreshLookupOutcome, TaiResponder, TaiResponderContext } from '../responder';
 import { noteRecall } from '../memory/usage';
+import { keepThisTurn, takeJustKept } from '../memory/keepTold';
 import { workingStateOf } from '../workingMode';
 import type { TaiTurnV1 } from '../sessionProtocol';
+import { unheardRest } from '../resumeReply';
 import { BRAIN_MANIFESTS } from './manifests';
 import { AppleGuardrailRefusal, AppleOverWindow, AppleUnavailable, APPLE_SUMMARY_MAX_CHARS, deliveredText, type AppleBrain, type AppleReplyRef } from './appleBrain';
-import { boundedExchange, type DecisionExchange } from '../router/intents';
+import { boundedExchange, keepAsked, type DecisionExchange } from '../router/intents';
 import { noteLookOnTurn } from '../capabilities/actionState';
 import { openWaiting, waitingLine, waitingLabel } from '../delivery/waiting';
 import { saveThis, type SaveThis } from '../save/saveThis';
 import { localBrainChoice, conversationRoutingActive, type LocalBrainPolicy } from '../localBrain';
 import { deterministicIntent } from '../router/router';
-import { followsQwen, staysWithThread, completeRequest, clarifyingReply, endsAsking, createReplyGate, nonAnswer, sameLine, DECISION_HOLD_MS, LATE_DECISION_CAP_MS, type NonAnswer, type RoutingArrangement } from '../router/conversation';
+import { followsQwen, staysWithThread, completeRequest, clarifyingReply, endsAsking, createReplyGate, nonAnswer, sameLine, earlierLinesFor, DECISION_HOLD_MS, LATE_DECISION_CAP_MS, type NonAnswer, type RoutingArrangement } from '../router/conversation';
 import type { HybridSenses, SenseTurn } from '../senses/senseContext';
 import { lookFor, lookRequest, lookClarifying } from '../senses/look';
 import { lookChoiceOwnsTurn } from '../senses/lookDirect';
@@ -52,6 +58,7 @@ import { calendarReadRequest, calendarChangeRequest, calendarReplyContradicts, c
 import { hostReadCalendar, answerFromHostRead, HOST_READ_FAILED } from '../senses/hostFirst';
 import { effectiveRestrictions } from '../sourcePolicy';
 import { hubSense, type HubFact, type HubSense } from '../controls/seam';
+import { modelTurn } from '../hostText';
 
 export type AnsweredBy = 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'none';
 export type RouteTier = 'rules' | 'apple-model' | 'keyword-fallback';
@@ -77,6 +84,10 @@ export interface RouteDecision {
   request?: import('../router/intents').TurnRequest;
   /** v6.8.8.2 Gate F (F1, router v7): the decision's continues_topic, asked only when it was given an exchange. */
   continuesTopic?: boolean;
+  /** v6.8.8.6 session 5A (Gate F4): the turn facts' act_for_me: he asks her to do an errand for him (not how to do it). */
+  actForMe?: boolean;
+  /** v6.8.8.6 session 6B (C2): the decision read a question about her (identity routing `about-her`); the deep seat answers. */
+  aboutHer?: boolean;
   /** v6.8.8.3 G4: the intent came from the model, or (it answered unknown) from LocAI's keyword rules. */
   intentFrom?: 'model' | 'fallback';
   schemaValid?: boolean;
@@ -129,8 +140,9 @@ const turnText = (t: TaiTurnV1) => (t.role === 'user' ? t.text : t.generatedText
 /** v6.8.6.4 Gate 4 (TAI06): what the summary is made from is what Ty actually got. An interrupted or cancelled
  *  reply contributes only what was heard, marked as interrupted; text that was generated but never delivered is not
  *  summarised as something TAI said. */
-const summaryLine = (t: TaiTurnV1) => t.role === 'user' ? `Ty: ${t.text}`
-  : t.delivery === 'cancelled' || t.delivery === 'interrupted' ? (t.heardText ? `TIA (interrupted after): ${t.heardText}` : '') : `TIA: ${t.generatedText}`;
+/* v6.8.8.6 B5: read through modelTurn, so text LocAI presented (a reminder, a brief) is never summarised as hers. */
+const summaryLine = (t0: TaiTurnV1) => { const t = modelTurn(t0); return t.role === 'user' ? `Ty: ${t.text}`
+  : t.delivery === 'cancelled' || t.delivery === 'interrupted' ? (t.heardText ? `TIA (interrupted after): ${t.heardText}` : '') : t.generatedText?.trim() ? `TIA: ${t.generatedText}` : ''; };
 /** v6.8.6.4 Gate 4 (TAI08): where a cached summary still applies when the oldest turns have scrolled out of the history
  *  (the conversation window moved). The summary covered `cached` in order; it carries over when the older turns now
  *  start somewhere inside `cached` and follow it from there. Returns how many of `older` it covers, or -1. */
@@ -165,6 +177,20 @@ export interface HybridBrain extends Brain {
   onEvent?: (e: HybridEvent) => void;
 }
 
+/** v6.8.8.6 session 5B R2: her lines in a conversation, each with the message of his it answered. `unspoken`: the reply
+ *  was cut off or never played (its delivery ended cancelled or interrupted), so he did not hear it whole. */
+export interface HerExchange { askedId: string; asked: string; line: string; unspoken: boolean }
+export function herExchanges(history: readonly TaiTurnV1[], currentTurnId?: string): HerExchange[] {
+  const out: HerExchange[] = [];
+  let his: TaiTurnV1 | null = null;
+  for (const t of history) {
+    if (t.id === currentTurnId) continue;
+    if (t.role === 'user') { his = t; continue; }
+    if (t.role !== 'assistant' || !his) continue;
+    out.push({ askedId: his.id, asked: deliveredText(his), line: deliveredText(t), unspoken: t.delivery === 'cancelled' || t.delivery === 'interrupted' });
+  }
+  return out;
+}
 export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain; route?: TurnRouter; assists?: boolean; senses?: HybridSenses;
   /** v6.8.7 decision 4: TAI's local brain preference and Apple's window basis, read each turn. Absent: the typed route decides. */
   localBrain?: () => LocalBrainPolicy;
@@ -180,6 +206,18 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   hub?: HubSense | null;
   /** v6.8.8.2 E3: the "save this" flow (default save/saveThis.ts; null: off, tests). */
   save?: SaveThis | null;
+  /** v6.8.8.6 session 5A (Gate F): errands (default errands/errand.ts; null: off, tests). */
+  errand?: ErrandHooks | null;
+  /** v6.8.8.6 session 5B (R5): the errand pill's mark, read once per turn (default errands/armed.ts takeErrandArmed). */
+  errandArmed?: () => boolean;
+  /** v6.8.8.6 session 6B (E4): the marked message held no errand; true when the mark stays for his next message (errands/armed.ts errandMissed). */
+  errandMissed?: () => boolean;
+  /** v6.8.8.6 session 5B (R6): her memories of him for an open question about him (default memory/withMemory.ts aboutHimRecall). */
+  aboutHim?: (signal?: AbortSignal, turnId?: string) => Promise<import('../memory/withMemory').TurnMemory | null>;
+  /** v6.8.8.6 session 6B (C3): the in-turn keep (memory/keepTold.ts keepThisTurn); null: never kept in the turn (tests). */
+  keep?: typeof keepThisTurn | null;
+  /** v6.8.8.6 session 4 (S2): who writes her short line on a hold (default Apple on device, floor/holdLine.ts; null: silent, tests). */
+  holdLine?: typeof appleHoldWriter | null;
   /** v6.8.8.2 Gate F (F4): this brain's name as the Deep brain setting reads now (brains/deepBrainNames.ts hybridLabel). */
   label?: () => string }): HybridBrain {
   const { qwen, apple } = opts;
@@ -202,18 +240,28 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   let turnSaid = '', lastExchange: DecisionExchange | null = null;
   // v6.8.8 U3 (item 7): the turn whose reply was answered from a desk look, and the last turn that reached this brain.
   let deskLookTurn: string | null = null, lastTurn: string | null = null;
-  /* v6.8.8.2 Gate F (F1, F6). Her offer of a web lookup, read from the turn's own state, never from her words: on Ty's turn a
-     seat asked for the web (Apple's typed hand-up, the deep seat's sentinel, or the decision's fresh call), no lookup
-     answered it, and her reply asked him something (by its form, endsAsking). `subject`: his own question on that turn.
-     It is open only on his very next turn (the turn before that one is the turn it was made on). */
-  let pendingOffer: { subject: string; seat: 'apple' | 'deep'; turnId: string } | null = null;
-  // This turn's state for settle(): a seat's unmet call for the web, the turn's id and route, her previous line.
-  let turnWeb: { subject: string; seat: 'apple' | 'deep' } | null = null, turnIdNow: string | undefined, turnRoute: ((r: import('../sessionProtocol').TaiTurnRoute) => void) | undefined, turnPrevLine = '';
+  /* v6.8.8.6 session 5B (R4c): her offer is no longer kept as state. Cause (tai-mxc8s1ad r5): an offer was recorded only
+     when a seat's call for the web went unmet on that turn, so the deep seat's own "Want me to look?" was never one, and
+     his "Sure, go ahead." searched nothing. His turn after any reply of hers that asked him something, and after a search,
+     now goes to the query writer with that exchange (webLookup.ts freshLookup, `fromExchange`), which reads her words. */
+  // This turn's state for settle(): the turn's route, her earlier lines.
+  let turnRoute: ((r: import('../sessionProtocol').TaiTurnRoute) => void) | undefined, turnEarlier: string[] = [], turnExchanges: HerExchange[] = [];
+  /* v6.8.8.6 session 5B R2b: tai-mxc8s1ad. Apple's light session keeps its own transcript; the light profile sees its last
+     eight entries. r1's wrong line "I'm an AI trained by Apple." was accepted, so it stayed there, and the model said it
+     again to r4, r9 and r11 (r2's repeat was caught and left out, r1 itself never was). A reply cut off or never spoken
+     stayed there whole too, as if he had heard it. Each Apple reply this brain accepted is kept here by his turn's id; a
+     reply that was not spoken whole, and an earlier reply whose line came back word for word to a different message (so
+     the line is the model's own, not an answer), are taken out of the session she answers from (appleBrain discardReply;
+     the catch-up then gives her what he really heard). */
+  const appleRefs = new Map<string, AppleReplyRef>();
+  const keepAppleRef = (turnId: string | undefined, ref: AppleReplyRef | null | undefined) => {
+    if (!turnId || !ref) return;
+    appleRefs.set(turnId, ref); if (appleRefs.size > 60) appleRefs.delete(appleRefs.keys().next().value!);
+  };
+  const leaveOut = (turnId: string, o: { wrong?: boolean } = {}) => { const ref = appleRefs.get(turnId); if (ref) { apple.discardReply?.(ref, o); appleRefs.delete(turnId); } };
   const settle = (by: AnsweredBy, reply: string) => {
     lastAnsweredBy = by; lastWasClarifying = clarifyingReply(reply); lastExchange = boundedExchange(turnSaid, reply);
-    if (reply && turnPrevLine && sameLine(reply, turnPrevLine)) turnRoute?.({ repeatedOwnLine: true } as import('../sessionProtocol').TaiTurnRoute);   // F6
-    pendingOffer = turnWeb && turnIdNow && endsAsking(reply) ? { ...turnWeb, turnId: turnIdNow } : null;
-    if (pendingOffer) turnRoute?.({ offer: { seat: pendingOffer.seat, subject: pendingOffer.subject } } as import('../sessionProtocol').TaiTurnRoute);
+    if (reply && turnEarlier.some(l => sameLine(reply, l))) turnRoute?.({ repeatedOwnLine: true } as import('../sessionProtocol').TaiTurnRoute);   // F6, R2c
     return reply;
   };
   /* v6.8.7.4 D1.4: the typed decision may begin on a partial transcript that has stopped changing (floor/earlyStart.ts).
@@ -275,17 +323,12 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       const text = context.continues?.joined ?? said, continuing = !!context.continues;
       turnSaid = text;
       // v6.8.8.2 Gate F (F1, F6): this turn's state for settle(), and the offer she made on his turn before, if any.
-      turnWeb = null; turnIdNow = context.currentTurnId; turnRoute = context.onRoute;
-      const priorReply = [...(context.history ?? [])].reverse().find(t => t.role === 'assistant' && t.id !== context.currentTurnId);
-      turnPrevLine = priorReply ? deliveredText(priorReply) : '';
-      const hisTurnBefore = [...(context.history ?? [])].reverse().find(t => t.role === 'user' && t.id !== context.currentTurnId);
-      const offerOpen = pendingOffer && hisTurnBefore?.id === pendingOffer.turnId ? pendingOffer : null;
-      // His reply to her offer, not a request by itself ("Sure.", "Yes, please"): the lookup asks the offered subject.
-      const yesShaped = !!offerOpen && !completeRequest(text);
-      /** What this turn is about, in his own words: the turn's words when they are a request, the offered subject when they
-       *  answer her offer, else his last request before (at most two turns back), else the turn's words. */
-      const askedSubject = (): string => (completeRequest(text) ? text : offerOpen ? offerOpen.subject
-        : [...(context.history ?? [])].reverse().filter(t => t.role === 'user' && t.id !== context.currentTurnId).slice(0, 2).map(t => deliveredText(t)).find(t => completeRequest(t)) ?? text).slice(0, 300);
+      turnRoute = context.onRoute;
+      // R2c: her earlier lines in this conversation, each with the message it answered (a repeat is judged against the ones
+      // that answered a different message). R2b: a reply of Apple's that was not spoken whole leaves Apple's session now.
+      turnExchanges = herExchanges(context.history ?? [], context.currentTurnId);
+      turnEarlier = earlierLinesFor(text, turnExchanges);
+      for (const x of turnExchanges) if (x.unspoken) leaveOut(x.askedId);
       // v6.8.5.1: a turn carrying an owner-approved look goes to Qwen. Apple's model cannot see pixels (D25).
       // v6.8.5.1 (D1): finding files runs LocAI's Spotlight route, which only the Qwen conductor offers.
       // v6.8.5.2: so does the answer to "Screen or camera?" (the Qwen responder owns that host question).
@@ -300,6 +343,43 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       // Gate S R3 (CORR-03): with calendar reading unavailable, a calendar question is answered by LocAI's own sentence:
       // no model, so no event can be asserted from memory or history (Round 3: Qwen named a deleted event).
       const id = context.currentTurnId;   // v6.8.7.4 D0: every wait below is named in the turn record
+      /* v6.8.8.6 session 5A (Gate F1): his very next turn after her question about an errand is read against that errand
+         first (Apple on device, once): yes, a change ("actually Saturday"), drop it. The same errand is revised, never a
+         second one. Anything else goes on as any turn. */
+      const errands = opts.errand === null ? null : opts.errand ?? errandHooks;
+      /* v6.8.8.6 session 5B (R5): his message after the errand pill (errands/armed.ts) is an errand, whatever the typed
+         decision would say; the mark is taken once. With no measured arrangement live, this is how an errand starts. */
+      if (errands && (opts.errandArmed ?? takeErrandArmed)()) {
+        const line = await errands.start(text, context).catch(() => null);
+        if (line != null) {
+          context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: 'Ty pressed the errand pill: his message started an errand.' } as import('../sessionProtocol').TaiTurnRoute);
+          context.onText?.(line);
+          brain.onEvent?.({ type: 'answered', decisionId: `errand-${Date.now().toString(36)}`, by: 'none' });
+          return settle('none', line);
+        }
+        /* v6.8.8.6 session 6B (E4): he pressed Start an errand, and the errand read found no errand in this message (or
+           could not read it). It is never answered as any turn (12-06, tai-mxcqrhcu: a clipped first turn became a web
+           search): she says so and asks, and his next message is read as the errand (the same press, the same ten
+           minutes). A second miss ends the mark. */
+        const stays = (opts.errandMissed ?? errandMissed)();
+        const ask = stays ? 'I couldn\'t tell what errand you want from that. What would you like me to do?'
+          : 'I still couldn\'t tell what errand you want, so I\'ve left it. Press Start an errand when you want me to take one on.';
+        context.onRoute?.({ answeredBy: 'none', tier: 'rules', host: { kind: 'status', whole: true },
+          reason: stays ? 'Ty pressed the errand pill; the errand read found no errand in his message. She asked what he wants done; his next message is read as the errand.'
+            : 'Ty pressed the errand pill; the errand read found no errand twice. The mark is gone.' } as import('../sessionProtocol').TaiTurnRoute);
+        context.onText?.(ask);
+        brain.onEvent?.({ type: 'answered', decisionId: `errand-${Date.now().toString(36)}`, by: 'none' });
+        return settle('none', ask);
+      }
+      if (errands?.follows(context)) {
+        const line = await errands.revise(text, context).catch(() => null);
+        if (line != null) {
+          markTurn(id, 'routeDecided');
+          context.onText?.(line);
+          brain.onEvent?.({ type: 'answered', decisionId: `errand-${Date.now().toString(36)}`, by: 'none' });
+          return settle('none', line);
+        }
+      }
       // v6.8.7.4 D4: a heavy job Ty asked for is running, and only one heavy thing runs at a time. Apple takes this turn
       // as a light one; if he cannot, or hands it up, LocAI says the job is still running. No look, no lookup, no Qwen.
       if (context.heavyBusy) {
@@ -629,18 +709,37 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
          is not kept, because it was begun without the line. Every other turn escalates as before P1b item 4. */
       let ownThings = decision.aboutTy === true && decision.needsFreshInformation !== true;
       if (ownThings) context = { ...context, aboutTy: true };
+      // v6.8.8.6 session 5B (R6): a question about him whose recall supplied nothing is answered from her memories of him.
+      if (ownThings && !context.memory) {
+        const about = await timedWait(id, 'memory-about-him', (opts.aboutHim ?? aboutHimRecall)(context.signal, context.currentTurnId));
+        if (about) { context = { ...context, memory: about, recallRan: true }; context.onRoute?.({ memory: { recalled: about.full.ids.length, basis: 'keyword', ms: about.ms, aboutHim: true } } as import('../sessionProtocol').TaiTurnRoute); }
+      }
+      /* v6.8.8.6 session 6B (C3): he told her something to keep (the turn facts: intents.ts keepAsked; under n1a, live,
+         never), or this is his turn right after she kept something. memory/keepTold.ts keeps it, or reads his correction of
+         it, before the reply, with the noticer's read and rules, and the reply seat gets one line of what was kept. Not on a
+         turn LocAI Voice did not settle. An answer begun before this (Apple's speculative one, Qwen's head start) was begun
+         without the line, so it is not kept. Under n1s a save the keep did not take goes on to the save flow below. */
+      const keepWay = decision.tier === 'apple-model' && context.turnSettled !== false ? keepAsked(decision.request) : null;
+      const keptBefore = takeJustKept(context.sessionId);
+      let keptNow = false;
+      if ((keepWay || keptBefore) && opts.keep !== null) {
+        const k = await (opts.keep ?? keepThisTurn)({ text, asked: !!keepWay, prior: keptBefore, ...(context.sessionId ? { sessionId: context.sessionId } : {}), ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}), ...(context.signal ? { signal: context.signal } : {}) });
+        if (k.outcome !== 'no-correction') context.onRoute?.({ kept: { outcome: k.outcome, ...(k.memoryId ? { memoryId: k.memoryId } : {}), ...(k.refused ? { refused: k.refused.slice(0, 60) } : {}) } } as import('../sessionProtocol').TaiTurnRoute);
+        keptNow = k.outcome === 'kept' || k.outcome === 'already' || k.outcome === 'corrected' || k.outcome === 'removed';
+        if (k.line && (keptNow || keepWay === 'keep')) context = { ...context, kept: k.line };
+      }
       // A speculative Apple answer is kept only for a plain Apple turn; anything else (Qwen, the cloud, fresh information,
       // a calendar turn) cancels it before a word was shown or spoken.
       const spec = speculative as SpeculativeApple | null;
       const adopt = !!spec && decision.answer === 'apple' && decision.intent !== 'calendar' && decision.needsFreshInformation !== true
-        && !(remarkRule && context.memory) && !ownThings;   // P1a (item 5): an answer begun with recalled memory is not a remark's answer
+        && !(remarkRule && context.memory) && !ownThings && !context.kept;   // P1a (item 5): an answer begun with recalled memory is not a remark's answer
       if (spec && !adopt) spec.drop();
       // v6.8.7.4 D1.1: Qwen's head start is kept only when the decision is plainly Qwen's; otherwise it ends unheard, unshown.
       let headStart = head as SpeculativeQwen | null;
       // After the web or the private cloud answered, the fact carries no `answeredBy` (the reducer keeps the one already
       // reported), so the drop never relabels who answered.
       const dropHead = (answered = false) => { if (headStart) { headStart.drop(); headStart = null; context.onRoute?.((answered ? { headStart: 'dropped' } : { answeredBy: decision.answer, headStart: 'dropped' }) as import('../sessionProtocol').TaiTurnRoute); } };
-      if (headStart && !(decision.answer === 'qwen' && decision.intent !== 'calendar' && !ownThings)) dropHead();
+      if (headStart && !(decision.answer === 'qwen' && decision.intent !== 'calendar' && !ownThings && !context.kept)) dropHead();
       // The floor's reading of the turn: light is LocAI's own rule sending it straight to Apple for a short answer.
       // P1b (item 3): also when the typed decision calls the turn light and Apple's (tier apple-model). Before, only a
       // turn LocAI's own rules sent to Apple was light, and a turn the decision gave him ran with the full tool prompt.
@@ -666,9 +765,14 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         context.onRoute?.({ answeredBy: decision.answer, requestGuard: 'answers-her-question', reason: `${decision.reason} The routing decision read a hold, but this turn answers her own question, so it is answered.` } as import('../sessionProtocol').TaiTurnRoute);
       } else if (decision.request === 'hold' && decision.tier === 'apple-model') {
         spec?.drop(); dropHead(true);
-        context.onRoute?.({ answeredBy: 'none', reason: 'The routing decision read this as a hold (Ty asked her to wait, or had not finished): no answer.' } as import('../sessionProtocol').TaiTurnRoute);
+        /* v6.8.8.6 session 4 (S2): a hold is never silence. She says once, in a word or two of her own, that she is waiting
+           (floor/holdLine.ts), and listens; his next words still join the turn. Silent only when the line could not be
+           written, the turn already resumed a hold, or LocAI Voice had not settled it; the route says which. */
+        context.onRoute?.({ answeredBy: 'none', reason: 'The routing decision read this as a hold (Ty asked her to wait): she says she is waiting and listens; no answer.' } as import('../sessionProtocol').TaiTurnRoute);
+        const held = await (opts.holdLine === null ? Promise.resolve({ line: '', outcome: 'no-voice' as const }) : sayHold(context, text, opts.holdLine ? { write: opts.holdLine } : {}));
+        if (!held.line) context.onRoute?.({ holdLine: held.outcome } as import('../sessionProtocol').TaiTurnRoute);
         brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'none' });
-        return settle('none', '');
+        return settle('none', held.line);
       }
       /* v6.8.8.2 E2: "what's waiting?" read by the typed decision (request waiting): the popover opens and she says what is
          open, as LocAI's own line (host-marked). E3: "save this" (request save): the save flow (save/saveThis.ts), which
@@ -693,11 +797,65 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'none' });
         return settle('none', line);
       }
-      if (decision.request === 'save' && decision.tier === 'apple-model' && opts.save !== null) {
+      if (decision.request === 'save' && decision.tier === 'apple-model' && opts.save !== null && !(keepWay && keptNow)) {
         spec?.drop(); dropHead(true);
         const line = await (opts.save ?? saveThis)(text, context, { write: (prompt, signal) => writeWithDeepSeat(prompt, context, signal) });
         brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'none' });
         return settle('none', line);
+      }
+      /* v6.8.8.6 session 3 (C4): "continue where you stopped", read by the typed decision (request resume; no phrase list).
+         She says the unheard rest of her last interrupted reply as she wrote it (generatedText after heardText, from the
+         sentence he was cut off in), with that reply's sources and intent on the route, so its pills show and a follow-up
+         about those pages is still a web follow-up. Nothing unheard (no interrupted reply, or he heard it all): answered as
+         any turn, and the route says so. Not on a turn LocAI Voice did not settle. */
+      /* v6.8.8.6 session 5B (R4, R4c). tai-mxc8s1ad r6: "Sure, go ahead." after her "Want me to look?" was read as resume,
+         nothing was searched, and the deep seat said it would search and report back; r7: "That didn't work. Can you try
+         again?" was searched as those words. Causes: an offer was state that only a seat's unmet web call could set (the
+         deep seat's own offer never was one), and the resume request was read before any offer. His turn after a reply
+         of hers that asked him something, or after a search, now goes to the query writer first, with that exchange; it
+         returns the search (what she offered, the same subject worded better, the word he spelled out) or that none is
+         asked, and only then are resume and the rest read. */
+      const prevReply = [...(context.history ?? [])].reverse().find(t => t.role === 'assistant' && t.id !== context.currentTurnId && (t.generatedText.trim() || t.route)) as (TaiTurnV1 & { route?: { lookup?: { followUp?: boolean } } }) | undefined;
+      const afterSearch = !!prevReply?.route?.lookup && prevReply.route.lookup.followUp !== true;
+      let exchangeAsked = false, exchangeOutcome: FreshLookupOutcome | 'no-report' | null = null;
+      /* v6.8.8.6 session 6B (C1): this path starts a search only for his yes to her offer or a retry (the writer says which,
+         queryWriter.ts startsSearch); telling her something, answering a question of hers that offered nothing, or asking
+         her to remember something never does. A turn the decision marked fresh is looked up by the fresh path below. */
+      if (context.freshLookup && !context.hostRead && !unsettled && (answersHer || afterSearch) && decision.needsFreshInformation !== true) {
+        exchangeAsked = true;
+        let told: FreshLookupOutcome | null = null;
+        dropHead();
+        const web = await timedWait(id, 'web-lookup', context.freshLookup({ fromExchange: true, herAsked: answersHer }, o => { told = o; }));
+        exchangeOutcome = told ?? (web != null ? 'answered' : 'no-report');
+        if (web != null) { spec?.drop(); dropHead(true); brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: decision.answer }); return settle(decision.answer, web); }
+      }
+      if (decision.request === 'resume' && decision.tier === 'apple-model' && !unsettled) {
+        const rest = unheardRest(context.history);
+        if (rest) {
+          spec?.drop(); dropHead(true);
+          const was = rest.route;
+          context.onRoute?.({ answeredBy: 'none', tier: 'rules', request: 'resume', resumed: { responseId: rest.responseId, fromChar: rest.fromChar },
+            ...(was?.intent ? { intent: was.intent } : {}), ...(was?.webLookup ? { webLookup: was.webLookup } : {}),
+            reason: `The routing decision read "go on from where you stopped": the rest of her interrupted reply that Ty did not hear (${rest.text.length} characters), as she wrote it.` } as import('../sessionProtocol').TaiTurnRoute);
+          context.onText?.(rest.text);
+          brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'none' });
+          return settle('none', rest.text);
+        }
+        context.onRoute?.({ resumeNothing: true } as unknown as import('../sessionProtocol').TaiTurnRoute);
+      }
+      /* v6.8.8.6 session 5A (Gate F2, F4): he asks her to do an errand for him (the turn facts' act_for_me, read by Apple's
+         typed call, never by words). When it is one she can carry (it needs a trip's days), she finds the trip in the
+         sources he approved and says what she found, with each source, and what is missing; the errand is kept by the
+         launcher and shows on Today. Otherwise (null) the turn is answered as before. Not on a turn LocAI Voice did not
+         settle; nothing is pressed on any page. */
+      if (decision.actForMe && decision.tier === 'apple-model' && !unsettled && errands) {
+        const line = await errands.start(text, context).catch(() => null);
+        if (line != null) {
+          spec?.drop(); dropHead(true);
+          context.onText?.(line);
+          brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'none' });
+          return settle('none', line);
+        }
       }
       // v6.8.8.2 (B7, B9): "think harder" and Qwen by name reach the deep seat as the decision read them.
       if ((decision.request === 'deeper' || decision.request === 'qwen') && !unsettled) context = { ...context, routeRequest: decision.request };
@@ -724,13 +882,13 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
          answer is the turn's. `canLookUp`: this turn has a lookup to run. `webAsked`: it was already run this turn (web
          pages off or nothing to look up), so it is not offered or run a second time. */
       const canLookUp = !!context.freshLookup && !context.hostRead;
-      let webAsked = false;
+      let webAsked = exchangeAsked;   // R4: the query writer already read this turn (it asked for no search, or found nothing)
       /* v6.8.8 P1a (item 2): what the lookup for a hand-up did, from the lookup itself, set after it ran. Cause: the
          current-facts reason was written when Apple handed up, before any lookup, and said "web pages are off or there
          was nothing to look up" whatever then happened. On Ty's "of Australia?" turn the web answered and the record
          still carried it: the pages' answer is written through this brain again (webLookup.ts answerFromDocs, with a
          host read and no lookup of its own), Apple handed that inner turn up too, and its reason stayed on the turn. */
-      let lookupOutcome: FreshLookupOutcome | 'not-offered' | 'no-report' | null = null;
+      let lookupOutcome: FreshLookupOutcome | 'not-offered' | 'no-report' | 'hand-up' | null = exchangeOutcome;
       const currentFactsReason = (): string => {
         const head = 'Apple handed this question up (it needs current or online facts)';
         switch (lookupOutcome) {
@@ -741,39 +899,21 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           case 'asked-first': return `${head}; this conversation holds private-source facts, so LocAI asked before searching.`;
           case 'off': return `${head}; web pages are off, so nothing was searched and Qwen answered.`;
           case 'no-query': return `${head}; its words gave LocAI nothing to search for, so Qwen answered.`;
+          case 'hand-up': return `${head}; a hand-up starts no search (session 6B, C1), so the deep seat answered and offers to look it up if he wants.`;
           case 'not-offered': return context.hostRead ? `${head}; this turn answers from what LocAI read for it and has no lookup of its own, so Qwen answered from the same.` : `${head}; this conversation has no web lookup, so Qwen answered.`;
           default: return `${head}; LocAI's lookup gave no answer, so Qwen answered.`;
         }
       };
       const handUpFact = (by: 'apple' | 'qwen', web: 'answered' | 'none' | 'not-offered') => context.onRoute?.({ handUp: { by, why: 'current-facts', web } } as import('../sessionProtocol').TaiTurnRoute);
+      /* v6.8.8.6 session 6B (C1): a seat's hand-up never starts a search (whether to look has two sources: the decision's
+         needs-fresh field and his yes to her offer or a retry). Apple's hand-up goes to the deep seat; the deep seat is not
+         offered the hand-up at all, and is told to say when it lacks current facts and offer to look (NO_LATER_LINE), so
+         his yes then searches through the query writer. */
       const lookUpForHandUp = async (by: 'apple' | 'qwen'): Promise<string | null> => {
-        if (!canLookUp || webAsked) { if (!canLookUp) lookupOutcome = 'not-offered'; handUpFact(by, canLookUp ? 'none' : 'not-offered'); return null; }   // already run this turn and empty, or no lookup on this turn
-        webAsked = true;
-        let told: FreshLookupOutcome | null = null;
-        dropHead();   // Gate T corrective (item 8): never a held head start while the lookup's answer is written
-        // v6.8.8.2 Gate F (F1): a seat's hand-up on his reply to her offer is his yes, read by that seat: the offered subject.
-        const offered = yesShaped && offerOpen ? { subject: offerOpen.subject, seat: offerOpen.seat } : undefined;
-        const web = await timedWait(id, 'web-lookup', context.freshLookup!({ needsFreshInformation: true, handUp: by, ...(offered ? { offered } : {}) }, o => { told = o; }));
-        lookupOutcome = told ?? (web != null ? 'answered' : 'no-report');
-        handUpFact(by, web != null ? 'answered' : 'none');
-        if (offered) context.onRoute?.({ offerAccepted: { seat: offered.seat, ran: web != null, by: 'hand-up' } } as import('../sessionProtocol').TaiTurnRoute);
-        if (web == null && (lookupOutcome as string) !== 'asked-first') turnWeb = { seat: by === 'apple' ? 'apple' : 'deep', subject: askedSubject() };
-        return web;
+        lookupOutcome = canLookUp ? 'hand-up' : 'not-offered';
+        handUpFact(by, canLookUp ? 'none' : 'not-offered');
+        return null;
       };
-      /* v6.8.8.2 Gate F (F1, Ty's tai-mwwut7lo-6nmjpy). His yes to her offer, read by the typed decision: his reply on the
-         turn after she offered (not a request by itself) and the decision says it stays on that subject (continues_topic).
-         The lookup asks the offered subject, and its bridge line names it. Cause: after her offer Ty said "Sure." and the
-         lookup searched "sure", because the query came from his reply. Ty's ruling (Q6): his yes counts whatever the
-         decision's fresh call says (the F4 exception now covers an accepted offer from either seat). */
-      if (yesShaped && offerOpen && canLookUp && decision.tier === 'apple-model' && decision.continuesTopic === true) {
-        spec?.drop(); dropHead();
-        webAsked = true;
-        let told: FreshLookupOutcome | null = null;
-        const web = await timedWait(id, 'web-lookup', context.freshLookup!({ needsFreshInformation: true, offered: { subject: offerOpen.subject, seat: offerOpen.seat } }, o => { told = o; }));
-        lookupOutcome = told ?? (web != null ? 'answered' : 'no-report');
-        context.onRoute?.({ offerAccepted: { seat: offerOpen.seat, ran: web != null, by: 'decision' } } as import('../sessionProtocol').TaiTurnRoute);
-        if (web != null) { dropHead(true); brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: decision.answer }); return settle(decision.answer, web); }
-      }
       /* v6.8.8.2 Gate F (F1): the pages read for the answer before are reused only when the typed decision says this turn
          continues that topic; otherwise the turn is a fresh one and gets its own lookup when it needs one (below). */
       if (context.webFollowUp && !webAsked && !context.hostRead && decision.tier === 'apple-model' && decision.continuesTopic === true) {
@@ -781,7 +921,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         const f = await context.webFollowUp();
         if (f != null) { spec?.drop(); dropHead(true); brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: decision.answer }); return settle(decision.answer, f); }
       }
-      if (context.freshLookup && decision.needsFreshInformation === true && !context.hostRead) {
+      if (context.freshLookup && decision.needsFreshInformation === true && !context.hostRead && !exchangeAsked) {
         /* v6.8.8 Gate T corrective (item 8). Ty's 11-22 turn "What can you tell me about the latest ChatGPT models?":
            the decision asked for fresh information, two pages were read, the reply was only "Looking that up." and no
            answer followed. Cause, from the code (his receipt was not read here): the turn followed one Qwen answered, so
@@ -796,7 +936,6 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         const web = await timedWait(id, 'web-lookup', context.freshLookup(decision, o => { told = o; }));
         lookupOutcome = told ?? (web != null ? 'answered' : 'no-report');
         if (web != null) { dropHead(true); brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: decision.answer }); return settle(decision.answer, web); }
-        if ((lookupOutcome as string) !== 'asked-first') turnWeb = { seat: decision.answer === 'apple' ? 'apple' : 'deep', subject: askedSubject() };   // F1: an offer, if her reply asks
       }
       if (context.cloudAuto && !adopt && decision.intent !== 'look' && !ownThings) {   // a turn with a picture never goes up; nor one only Ty can answer (Gate A2: about_ty)
         const cloud = await timedWait(id, 'private-cloud', context.cloudAuto(decision, 'route'));
@@ -814,6 +953,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           // Gate S round 3 (TOOLS-01): only the calendar tool may run, and the model is told to read now rather than answer
           // from earlier turns (round 2 B.4: right after a host-first read of the same day, Apple answered without the tool).
           const out = await apple.respond(text, { ...context, cloudAuto: undefined, toolFocus: 'calendar', onText: undefined, onRoute: (r) => { if (r.tools) tools = r.tools; context.onRoute?.(r); } });
+          keepAppleRef(context.currentTurnId, apple.lastReplyRef?.() ?? null);   // R2b (a hand-up word below takes it out again)
           const reads = tools.filter(t => t.capability === 'sense.calendar.read' && (t.outcome === 'ok' || t.outcome === 'repeat'));
           if (reads.length) context.onRoute?.({ answeredBy: 'apple', read: 'model-tool' });   // v6.8.6.3: receipts say how the read happened
           // Gate S R2: the held reply must agree with what was read: a year or month outside every read range (and today)
@@ -915,9 +1055,10 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       // v6.8.8 U4: Qwen is given the typed hand-up only on a turn LocAI could still look up: never one with a picture, a
       // calendar or host read, or one whose lookup already came back empty. A head start carries what it was started with.
       // v6.8.8.2 Gate F (F1): his reply to her offer keeps the hand-up line however the decision's fresh call read it (Q6).
-      const qwenExit = taken ? taken.exit : canLookUp && !webAsked && !calendarAsk && (!decidedNotFresh || yesShaped) && decision.intent !== 'look' && decision.intent !== 'calendar';
+      const qwenExit = taken ? taken.exit : false;   // C1: the hand-up line is offered to no seat; a hand-up starts no search
       const qwenContext = taken ? null : withSenses(await assisted({ ...context, cloudAuto: undefined }), await timedWait(id, 'senses', senseTurn(calendarAsk ? 'calendar' : decision.intent, context, text)));
-      const askQwen = (onText?: (d: string) => void): Promise<string> => taken ? taken.adopt(onText) : qwen.respond(text, { ...qwenContext!, ...(qwenExit ? { currentFactsExit: true } : {}), ...(onText ? { onText } : {}) });
+      // R4c: a turn not offered the hand-up is told nothing runs after its reply (it cannot search or report back later).
+      const askQwen = (onText?: (d: string) => void): Promise<string> => taken ? taken.adopt(onText) : qwen.respond(text, { ...qwenContext!, ...(qwenExit ? { currentFactsExit: true } : { noLaterLine: true }), ...(onText ? { onText } : {}) });
       const by = escalationReason ? 'apple-then-qwen' : 'qwen';
       const answeredByQwen = () => {
         context.onRoute?.({ answeredBy: by, ...(qwen.model ? { answeredModel: qwen.model } : {}), ...(escalationReason ? { escalationReason } : {}), ...(overWindow ? { contextOverflow: true, reason: `${overWindow.message} Qwen answered.` } : {}) });
@@ -932,18 +1073,16 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
          did before U4. That second ask happens only after a hand-up LocAI could not serve. */
       const qwenHandedUp = async (): Promise<string> => {
         context.onRoute?.({ answeredBy: by, nonAnswer: { by: 'qwen', kind: 'current-facts' } });
-        /* v6.8.8.2 Gate F (F1.3, Ty's ruling Q6): F4's refusal does not apply to his yes to her offer, from either seat:
-           "Want me to search the web for…? Yes, please." then the sentinel, and F4 refused it because the decision said not
-           fresh. Now his reply to her offer is looked up (the offered subject). */
-        const refused = decidedNotFresh && !yesShaped;
+        /* R4: his yes to her offer is read by the query writer before any seat answers (the exchange search, above); a
+           hand-up on a turn the decision called not fresh is refused here, as F4 refused it. */
+        const refused = decidedNotFresh;
         const web = refused ? null : await lookUpForHandUp('qwen');
         if (refused) {
           context.onRoute?.({ handUp: { by: 'qwen', why: 'current-facts', web: 'none' }, deepDeclined: { why: 'hand-up-refused' }, reason: 'The deep seat handed this up for the web, but the routing decision said it needs no fresh information: nothing was looked up, and it was asked again without the hand-up.' } as import('../sessionProtocol').TaiTurnRoute);
-          turnWeb = { seat: 'deep', subject: askedSubject() };
         }
         if (web != null) { brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by, ...(escalationReason ? { escalationReason } : {}) }); return settle(by, web); }
         const again = qwenContext ?? withSenses(await assisted({ ...context, cloudAuto: undefined }), await timedWait(id, 'senses', senseTurn(calendarAsk ? 'calendar' : decision.intent, context, text)));
-        const out = await qwen.respond(text, again);
+        const out = await qwen.respond(text, { ...again, noLaterLine: true });   // R4c
         answeredByQwen();
         return settle(by, out);
       };
@@ -991,7 +1130,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     let live = false, sink = context.onText; const kept: Array<() => void> = [];
     const later = <A extends unknown[]>(fn: ((...a: A) => void) | undefined) => fn ? (...a: A) => { if (live) fn(...a); else kept.push(() => fn(...a)); } : undefined;
     // v6.8.8 U4: a head start is a turn LocAI could look up (it is never started with a host read), so it carries the hand-up line.
-    const exit = !!context.freshLookup && !context.hostRead;
+    const exit = false;   // v6.8.8.6 session 6B (C1): a hand-up starts no search, so no head start carries the hand-up line
     const ctx: TaiResponderContext = { ...context, signal: ac.signal, cloudAuto: undefined, hold, ...(exit ? { currentFactsExit: true } : {}),
       ...(context.onText ? { onText: (d: string) => { if (live) sink?.(d); else kept.push(() => sink?.(d)); } } : {}),
       onRoute: later(context.onRoute), onReceipt: later(context.onReceipt), onEvidence: later(context.onEvidence), onDelivery: later(context.onDelivery) };
@@ -1020,14 +1159,21 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     const routes: import('../sessionProtocol').TaiTurnRoute[] = [];
     const emit = sink?.emit ?? ((d: string) => context.onText?.(d));
     // v6.8.8.2 Gate F (F1.5): her previous line word for word is caught (`repeat`), never shown or spoken.
-    const gate = createReplyGate({ question: text, sentinel: true, currentFacts: true, ...(o.only ? { only: o.only } : {}), previousWasClarifying: lastWasClarifying, ...(turnPrevLine ? { previousLine: turnPrevLine } : {}), emit });
+    // 6B C3: on the light seat, his own message said back is caught too (`his-words`), and the deep seat answers.
+    const gate = createReplyGate({ question: text, sentinel: true, currentFacts: true, ...(o.only ? { only: o.only } : {}), previousWasClarifying: lastWasClarifying, ...(turnEarlier.length ? { earlierLines: turnEarlier } : {}), ...(context.light ? { hisWords: true } : {}), emit });
     try {
       const out = await apple.respond(text, { ...context, signal: ac.signal, cloudAuto: undefined, ...(o.exitLine === false ? {} : { appleExit: true }), onRoute: r => { routes.push(r); },
         ...(context.onText ? { onText: (d: string) => { gate.push(d); if (gate.caught) ac.abort(); } } : {}) });
       const ref = apple.lastReplyRef?.() ?? null;   // this reply, in Apple's own history
       const caught = gate.end(out);
-      if (caught) { apple.discardReply?.(ref); return { caught }; }   // a hand-up or a non-answer: Apple never sees it again
+      if (caught) {
+        apple.discardReply?.(ref);   // a hand-up or a non-answer: Apple never sees it again
+        // R2b: a line that came back word for word to a different message was never an answer: its earlier copies leave too.
+        if (caught.kind === 'repeat') for (const x of turnExchanges) if (sameLine(out, x.line)) leaveOut(x.askedId, { wrong: true });
+        return { caught };
+      }
       for (const r of routes) (sink?.route ?? context.onRoute)?.(r);
+      keepAppleRef(context.currentTurnId, ref);
       return { out, ref };
     } catch (e) {
       if (gate.caught && !outer?.aborted) return { caught: gate.caught };

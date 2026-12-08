@@ -3,7 +3,7 @@
 // simulation the same way the grid does (runNativeSimulation in scripts/preflight.mjs). On a push that did not change
 // scripts/tai-native/ the step is NOT APPLICABLE · NATIVE_UNCHANGED, naming the base it compared against.
 import { spawnSync } from 'node:child_process';
-import { quickLaneBase } from './ci-quick-lane.mjs';
+import { BASE_WORDS, quickLaneBase } from './ci-quick-lane.mjs';
 
 export const NATIVE_PATH = 'scripts/tai-native/';
 
@@ -15,7 +15,7 @@ export const NATIVE_PATH = 'scripts/tai-native/';
 export function nativeChanged(root, env = process.env, git = (args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' })) {
   const base = quickLaneBase(env, root);
   const ref = base?.sha ?? 'origin/main';
-  const from = base ? (base.from === 'green' ? 'last green run' : 'push before') : 'origin/main';
+  const from = base ? BASE_WORDS[base.from] : 'origin/main';
   const r = git(['diff', '--name-only', ref, 'HEAD', '--', NATIVE_PATH]);
   if (r.status !== 0) return { changed: true, base: `${from} (unreadable)`, files: 0 };
   const files = String(r.stdout ?? '').split('\n').filter(Boolean);

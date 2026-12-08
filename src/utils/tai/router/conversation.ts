@@ -52,6 +52,10 @@ export const APPLE_EXIT_LINE = `If a good answer needs more than a sentence or t
    up online, a well-known microphone included. The line now names facts that change over time, and says that what she
    knows she answers herself. Only the instruction changed; nothing about her reply is scripted. */
 export const QWEN_CURRENT_FACTS_LINE = `If answering correctly needs facts that change over time and that you do not have (the latest version or release of something, news, who holds a role now, prices, schedules, live data), or Ty says yes to a web lookup you offered, reply with exactly ${CURRENT_FACTS_SENTINEL} and nothing else: LocAI then looks it up on the web. Anything you know, answer yourself from your own knowledge.`;
+/** v6.8.8.6 session 5B (R4c): tai-mxc8s1ad r6 and r8, "I'll search the web… and report back", on turns where nothing was
+ *  searched and nothing could run after her reply. The deep seat is told so on a turn it is not offered the hand-up. An
+ *  instruction to the model; nothing reads her words for it. */
+export const NO_LATER_LINE = 'Nothing runs after this reply: you cannot search the web or check anything later on this turn, so never say you will look something up, get back to him or report back. Answer now from what you know. If a right answer needs current or online facts you do not have, say so in a few words and offer to look it up; he can say yes.';
 
 const norm = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
 const words = (s: string) => norm(s).split(' ').filter(Boolean);
@@ -121,7 +125,7 @@ export function clarifyingReply(reply: string): boolean {
   return s.length > 0 && reply.trim().length <= 280 && s.every(x => x.endsWith('?'));
 }
 
-export type NonAnswerKind = 'sentinel' | 'current-facts' | 'wording' | 'clarifying' | 'clarifying-twice' | 'aside' | 'repeat';
+export type NonAnswerKind = 'sentinel' | 'current-facts' | 'wording' | 'clarifying' | 'clarifying-twice' | 'aside' | 'repeat' | 'his-words';
 /* v6.8.8.2 Gate C (C3). Cause (turn apple-r2-aa4rci, 11-24, typed "Give me a second."): Apple's reply was
    "(No information available at the moment. Please check later.)". No such text is in LocAI (searched src and scripts):
    it is Apple's own output. The turn was a late decision's placeholder (C1), so Apple answered as a light turn with its
@@ -150,15 +154,41 @@ const asksForWeb = (reply: string) => reply.toUpperCase().includes(CURRENT_FACTS
    words only on such a turn. A reply that is, word for word, the line she said last is now a non-answer (`repeat`): held
    while it could still become that line, caught at its end, never shown or spoken. Her own two lines are compared; no
    word list. */
-export const REPEAT: NonAnswer = Object.freeze({ kind: 'repeat', reason: 'said her previous line again, word for word' });
+export const REPEAT: NonAnswer = Object.freeze({ kind: 'repeat', reason: 'said one of her earlier lines again, word for word, to a different message' });
+/* v6.8.8.6 session 5B R2c: tai-mxc8s1ad r1 "I'm an AI trained by Apple." came back word for word to r4, r9 and r11; the
+   check above caught r2 only, because it compared her previous line alone. Every earlier line of hers in this conversation
+   that answered a different message is now compared (`earlierLines`); the caller leaves out a line that answered the same
+   words again. Still her own lines against her own line; no word list. */
+/* v6.8.8.6 session 6B (C3). Cause (Ty's 12-07 session, "Remember that I live in Raleigh, North Carolina." on the light
+   seat): her reply opened with his own sentence, word for word, and went on with a calendar line. The light profile keeps
+   only the last eight turns and may call no tool, so a message that only tells her something gives the small model
+   nothing to answer but the message itself, which it said back. A reply whose opening sentences are, as sameLine judges
+   them, the whole of his message (at least HIS_WORDS_MIN words, so a "Good morning." said back is still a greeting) is
+   now a non-answer (`his-words`), caught where her own earlier line is caught; the deep seat answers. A reply that quotes
+   some of his words inside an answer is not his message and is not caught. His words against her words; no word list. */
+export const HIS_WORDS: NonAnswer = Object.freeze({ kind: 'his-words', reason: 'said his own message back to him, word for word' });
+export const HIS_WORDS_MIN = 4;
+/** Whether a reply (or the reply so far) opens with his whole message, word for word. Pure. */
+export function opensWithHisWords(reply: string, his: string | undefined): boolean {
+  if (!his || norm(his).split(' ').filter(Boolean).length < HIS_WORDS_MIN) return false;
+  const k = sentences(his).length, r = sentences(reply);
+  return k > 0 && r.length >= k && sameLine(r.slice(0, k).join(' '), his);
+}
+/** R2c: her earlier lines, each with what it answered: the ones a repeat is judged against for this message. */
+export function earlierLinesFor(message: string, exchanges: ReadonlyArray<{ asked: string; line: string }>): string[] {
+  return exchanges.filter(x => x.line.trim() && !sameLine(x.asked, message)).map(x => x.line);
+}
 /** Two lines of hers are the same words (case, spacing and the closing stop aside). */
 export const sameLine = (a: string, b: string) => { const x = norm(a).replace(/[.!?…\s]+$/, ''), y = norm(b).replace(/[.!?…\s]+$/, ''); return !!x && x === y; };
 /** The reply so far could still be her previous line (a prefix of it, or all of it: held to the end, where it is judged). */
-const mayRepeat = (held: string, previous?: string) => { if (!previous) return false; const h = norm(held), p = norm(previous); return h.length > 0 && p.startsWith(h) && h.length <= p.length; };
-export function nonAnswer(question: string, reply: string, o: { sentinel?: boolean; currentFacts?: boolean; only?: 'hand-ups'; previousWasClarifying?: boolean; /** Gate F (F1.5) */ previousLine?: string } = {}): NonAnswer | null {
+const mayRepeatOne = (held: string, previous: string) => { const h = norm(held), p = norm(previous); return h.length > 0 && p.startsWith(h) && h.length <= p.length; };
+const mayRepeat = (held: string, lines: readonly string[]) => lines.some(p => mayRepeatOne(held, p));
+const linesOf = (o: { previousLine?: string; earlierLines?: readonly string[] }) => [...(o.earlierLines ?? []), ...(o.previousLine ? [o.previousLine] : [])];
+export function nonAnswer(question: string, reply: string, o: { sentinel?: boolean; currentFacts?: boolean; only?: 'hand-ups'; previousWasClarifying?: boolean; /** Gate F (F1.5) */ previousLine?: string; /** R2c */ earlierLines?: readonly string[]; /** 6B C3: judge his message said back */ hisWords?: boolean } = {}): NonAnswer | null {
   const r = reply.trim();
   if (!r) return null;
-  if (o.previousLine && sameLine(r, o.previousLine)) return REPEAT;
+  if (linesOf(o).some(l => sameLine(r, l))) return REPEAT;
+  if (o.hisWords && opensWithHisWords(r, question)) return HIS_WORDS;
   if (o.currentFacts && asksForWeb(r)) return CURRENT_FACTS;
   if (o.sentinel && (isSentinel(r) || r.toUpperCase().includes(APPLE_EXIT_SENTINEL))) return { kind: 'sentinel', reason: 'handed the question up: it needs more than a short answer' };
   if (o.only === 'hand-ups') return null;
@@ -180,8 +210,9 @@ export interface ReplyGate { push(delta: string): void; end(full?: string): NonA
 /* v6.8.8 U4: `currentFacts` also catches the typed hand-up. `only: 'hand-ups'` is the gate on a reply that was not held
    before U4 (Qwen's, when the private cloud is not in play): it holds the first characters only while they could still
    become a hand-up word, releases the moment they cannot, and judges nothing else. */
-export function createReplyGate(o: { question: string; sentinel?: boolean; currentFacts?: boolean; only?: 'hand-ups'; previousWasClarifying?: boolean; /** Gate F (F1.5): her last delivered line */ previousLine?: string; emit: (delta: string) => void }): ReplyGate {
+export function createReplyGate(o: { question: string; sentinel?: boolean; currentFacts?: boolean; only?: 'hand-ups'; previousWasClarifying?: boolean; /** Gate F (F1.5): her last delivered line */ previousLine?: string; /** R2c: her earlier lines that answered other messages */ earlierLines?: readonly string[]; /** 6B C3: catch his message said back */ hisWords?: boolean; emit: (delta: string) => void }): ReplyGate {
   let held = '', open = false, caught: NonAnswer | null = null;
+  const lines = linesOf(o), his = o.hisWords && norm(o.question).split(' ').filter(Boolean).length >= HIS_WORDS_MIN ? o.question : '';
   const complete = completeRequest(o.question);
   const release = () => { open = true; if (held) o.emit(held); held = ''; };
   const judgeEarly = () => {
@@ -196,7 +227,11 @@ export function createReplyGate(o: { question: string; sentinel?: boolean; curre
       if (letters === APPLE_EXIT_SENTINEL || h.toUpperCase().includes(APPLE_EXIT_SENTINEL)) { caught = { kind: 'sentinel', reason: 'handed the question up: it needs more than a short answer' }; return; }
       if (APPLE_EXIT_SENTINEL.startsWith(letters) && h.length <= APPLE_EXIT_SENTINEL.length + 4) return;   // may still become the sentinel
     }
-    if (mayRepeat(h, o.previousLine)) return;   // F1.5: may still be her previous line, word for word (judged at its end)
+    if (mayRepeat(h, lines)) return;   // F1.5, R2c: may still be one of her earlier lines, word for word (judged at its end)
+    if (his) {   // 6B C3: his message said back is caught once its sentences are out; held while it could still be that
+      if (opensWithHisWords(h, his)) { caught = HIS_WORDS; return; }
+      if (mayRepeatOne(h, his)) return;
+    }
     if (o.only === 'hand-ups') { release(); return; }
     // C3: a reply that opens a bracket is held while it could still be only a bracketed note (judged at its end).
     if ((h.startsWith('(') || h.startsWith('[')) && h.length < GATE_MAX_HOLD_CHARS) {
@@ -223,7 +258,7 @@ export function createReplyGate(o: { question: string; sentinel?: boolean; curre
       if (caught) return caught;
       if (open) return null;
       const text = held || full || '';
-      caught = nonAnswer(o.question, text, { sentinel: o.sentinel, currentFacts: o.currentFacts, only: o.only, previousWasClarifying: o.previousWasClarifying, previousLine: o.previousLine });
+      caught = nonAnswer(o.question, text, { sentinel: o.sentinel, currentFacts: o.currentFacts, only: o.only, previousWasClarifying: o.previousWasClarifying, earlierLines: lines, hisWords: !!his });
       if (caught) return caught;
       if (held) release(); else open = true;
       return null;

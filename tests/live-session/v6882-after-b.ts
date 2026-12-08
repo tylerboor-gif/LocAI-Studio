@@ -78,10 +78,10 @@ proves({ ...C, id: 'v6882.f2.words_already_in_the_answered_turn_are_no_turn_of_t
 
 /* ── router v5: the `request` field ── */
 proves({ ...C, id: 'v6882.router5.the_decision_carries_request_after_about_ty', sourceRef: 'router/intents.ts ROUTER_SCHEMA / turnFactsSchema / validateTypedRoute' }, () => {
-  assert.equal(ROUTER_VERSION, 8);   // v6.8.8.2 E3: the request field gained `save`; v6.8.8.3 G4: it moved to the turn's facts call
+  assert.equal(ROUTER_VERSION, 10);   // 6C K1: trained again, a new number; 6B C1: needs_fresh_information adds an explicit ask to search; v6.8.8.2 E3: the request field gained `save`; v6.8.8.3 G4: it moved to the turn's facts call
   const names = ROUTER_SCHEMA.fields.map(f => f.name);
   assert.ok(!names.includes('request'), 'G4: the routing decision no longer carries request');
-  assert.deepEqual(turnFactsSchema(false).fields.map(f => (f as { name: string }).name), ['request'], 'the facts call asks it');
+  assert.deepEqual(turnFactsSchema(false).fields.map(f => (f as { name: string }).name), ['request'], 'the facts call asks it (5B R5: no act_for_me field; the act arrangement is off until route-1 picks one)');
   assert.deepEqual([...REQUEST_FIELD.choices], [...REQUESTS]);
   assert.ok(REQUESTS.includes('hold' as never) && REQUESTS.includes('deeper' as never) && REQUESTS.includes('qwen' as never) && REQUESTS.includes('none' as never));
   const ok = { intent: 'unknown', fast_lane_ok: false, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false };
@@ -171,19 +171,20 @@ await provesAsync({ ...C, id: 'v6882.f3.one_routing_decision_per_turn_is_shared'
 });
 
 /* ── F4: the typed decision's fresh-information call decides whether the deep seat is offered the hand-up ── */
-await provesAsync({ ...C, id: 'v6882.f4.not_fresh_means_no_hand_up_offered', sourceRef: 'hybridBrain.ts decidedNotFresh → qwenExit (currentFactsExit)' }, async () => {
+await provesAsync({ ...C, id: 'v6882.f4.not_fresh_means_no_hand_up_offered', sourceRef: 'hybridBrain.ts qwenExit (never: 6B C1, a hand-up starts no search), decidedNotFresh' }, async () => {
   const run = async (extra: Partial<RouteDecision>) => {
     const seen: TaiResponderContext[] = []; let lookups = 0;
     await ask(hybridWith(async () => decision({ answer: 'qwen', intent: 'unknown', ...extra }), seen), 'What do you think about the SM7B for recording vocals?', { freshLookup: async () => { lookups++; return null; } } as never);
-    return { exit: seen.at(-1)?.currentFactsExit === true, lookups };
+    return { exit: seen.at(-1)?.currentFactsExit === true, noLater: seen.at(-1)?.noLaterLine === true, lookups };
   };
-  assert.deepEqual(await run({ needsFreshInformation: false }), { exit: false, lookups: 0 }, 'Apple’s decision said not fresh: no hand-up line, no lookup');
+  assert.deepEqual(await run({ needsFreshInformation: false }), { exit: false, noLater: true, lookups: 0 }, 'Apple’s decision said not fresh: no hand-up line, no lookup');
+  // 6B C1: whether to look has two sources (the decision’s fresh field, his yes to her offer); a hand-up is neither, so the deep seat is offered no hand-up line on any turn
   const open = await run({});
-  assert.equal(open.exit, true, 'a decision that did not say: the hand-up is offered as before'); assert.equal(open.lookups, 0);
+  assert.deepEqual(open, { exit: false, noLater: true, lookups: 0 }, 'a decision that did not say: still no hand-up line (it would start nothing), and no lookup');
   const rules = await run({ tier: 'rules', needsFreshInformation: false });
-  assert.equal(rules.exit, true, 'only Apple’s own typed decision turns it off');
+  assert.deepEqual(rules, { exit: false, noLater: true, lookups: 0 }, 'a rules-tier turn is offered none either');
   const fresh = await run({ needsFreshInformation: true });
-  assert.equal(fresh.lookups, 1, 'a fresh decision runs the lookup');
+  assert.equal(fresh.lookups, 1, 'a fresh decision runs the lookup'); assert.equal(fresh.exit, false, 'and the deep seat is not offered the hand-up even then');
 });
 proves({ ...C, id: 'v6882.f4.the_web_answer_is_to_the_question_asked', sourceRef: 'browser/webLookup.ts WEB_INSTRUCTION' }, () => {
   assert.match(WEB_INSTRUCTION, /question as he asked it/);
@@ -208,16 +209,18 @@ await provesAsync({ ...C, id: 'v6882.f5.the_line_is_said_on_a_spoken_turn_only_a
       setTimer: fn => { timers.push(fn); return timers.length; }, clearTimer: t => cleared.push(t) });
     return { b, said, routes, timers, cleared, written };
   };
-  // A spoken turn: when the timer fires the line is said, with the host mark.
+  // A spoken turn (v6.8.8.6 s3 C5): the line is WRITTEN at once; it is said when the timer has fired and the text is written.
   const s = rig({ origin: 'active-speech' });
-  assert.equal(s.timers.length, 1); s.timers[0]!(); await wait(5);
+  assert.equal(s.timers.length, 1); assert.deepEqual(s.written, ['When do the Broncos play?'], 'the writer started with the lookup, not at the timer'); await wait(5);
+  assert.deepEqual(s.said, [], 'written but not due: not said yet');
+  s.timers[0]!(); await wait(5);
   assert.deepEqual(s.said, ['Checking the Broncos schedule. ']);
   assert.ok(s.routes.some(r => r.host?.kind === 'status' && r.host.leadChars === s.said[0]!.length), 'her own words, host-marked');
   assert.equal(s.b.settle(), 'Checking the Broncos schedule. ', 'settle reports what was said');
   // The answer's first words came before the timer: nothing is said.
   const q = rig({ origin: 'active-speech' });
   assert.equal(q.b.settle(), ''); assert.equal(q.cleared.length, 1, 'the timer was cleared');
-  q.timers[0]?.(); await wait(5); assert.deepEqual(q.said, []); assert.deepEqual(q.written, []);
+  q.timers[0]?.(); await wait(5); assert.deepEqual(q.said, []);
   // The line is written but the answer comes first: dropped.
   const late = rig({ origin: 'active-speech' }); late.timers[0]!(); late.b.settle(); await wait(5); assert.deepEqual(late.said, []);
   // A typed turn gets nothing.

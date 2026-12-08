@@ -84,6 +84,8 @@ function part(key: keyof typeof PERSONA_PARTS): string {
 }
 
 /** Where the brain runs and how the owner hears it, as facts. Never claims a capability the brain lacks. */
+/** S5: a word the recognizer may have misheard. */
+export const HEARD_WORD_LINE = 'If a word makes his sentence odd and a word that sounds the same fits, take the fitting word and say which you took.';
 export function brainFacts(brain: PersonaInputs['brain'], _rendering: PersonaRendering = 'full'): string[] {
   const facts: string[] = [];
   // v6.8.6.2 Gate G: "does not leave it" is qualified: an approved look-up sends only its own details to the service it
@@ -103,7 +105,10 @@ export function brainFacts(brain: PersonaInputs['brain'], _rendering: PersonaRen
   else if (brain.residency === 'apple-cloud' && brain.version === 'fm-serve') facts.push("This reply is written in Apple's Private Cloud Compute, reached through fm serve on this Mac; this turn's text left this Mac for Apple's cloud. Quick answers come from Apple's on-device model on this Mac. Which model writes the deeper replies is Ty's Deep brain setting in TIA, not something you change or offer in conversation. LocAI reads web pages and Ty's sources for you.");
   else if (brain.residency === 'apple-cloud') facts.push("This reply is written in Apple's Private Cloud Compute, through Ty's TAI Cloud shortcut; this turn's text left this Mac for Apple's cloud. You cannot see images or browse the web here.");
   else if (brain.residency === 'third-party-cloud-via-apple') facts.push("This reply is written by OpenAI's ChatGPT through Apple's ChatGPT integration (Ty's TAI ChatGPT shortcut); this turn's text left this Mac for OpenAI. You cannot see images or browse the web here.");
-  if (brain.speech === 'apple-native') facts.push('You hear Ty by speech recognition on this Mac; replies are spoken aloud.');
+  /* v6.8.8.6 session 4 (S5; "flours" heard as "flowers", and she looked up edible flowers). Said once, in general, to every
+     brain that hears him through speech recognition; no list of words. A lookup's query stays his words as heard
+     (browser/webLookup.ts freshQuery has no model; GATE_S says why the answering brain is told instead). */
+  if (brain.speech === 'apple-native') facts.push(`You hear Ty by speech recognition on this Mac; replies are spoken aloud. ${HEARD_WORD_LINE}`);
   else if (brain.speech === 'xai-native' || brain.speech === 'google-native') facts.push('Ty speaks with you live, and your replies are spoken aloud.');
   else facts.push('Ty types to you and reads your replies.');
   return facts;

@@ -230,7 +230,7 @@ try {
     assert.equal(ran, 0, 'nothing on render');
     await act(async () => { r.root.findAll(n => n.type === 'button' && n.props['data-tai-readiness-check'] !== undefined)[0].props.onClick(); }); await settle(50);
     assert.equal(ran, 1); assert.match(text(r.root), /She is not listening/);
-    assert.equal(r.root.findAll(n => n.props['data-tai-readiness-item'] !== undefined && typeof n.type === 'string').length, 7);
+    assert.equal(r.root.findAll(n => n.props['data-tai-readiness-item'] !== undefined && typeof n.type === 'string').length, 8, 'v6.8.8.6 B2: eight parts, the Notifications item is the new one (old: 7)');
     await act(async () => r.unmount());
   });
 

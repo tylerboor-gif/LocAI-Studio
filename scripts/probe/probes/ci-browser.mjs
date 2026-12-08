@@ -12,7 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { quickLaneBase } from './ci-quick-lane.mjs';
+import { BASE_WORDS, quickLaneBase } from './ci-quick-lane.mjs';
 
 export const PLAYWRIGHT_VERSION = '1.63.0';
 export const BROWSER_PATHS = {
@@ -25,7 +25,7 @@ export const BROWSER_PATHS = {
 export function browserChanged(root, which, env = process.env, git = (args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' })) {
   const base = quickLaneBase(env, root);
   const ref = base?.sha ?? 'origin/main';
-  const from = base ? (base.from === 'green' ? 'last green run' : 'push before') : 'origin/main';
+  const from = base ? BASE_WORDS[base.from] : 'origin/main';
   const r = git(['diff', '--name-only', ref, 'HEAD', '--', ...BROWSER_PATHS[which]]);
   if (r.status !== 0) return { changed: true, base: `${from} (unreadable)`, files: [] };
   const files = String(r.stdout ?? '').split('\n').filter(Boolean);

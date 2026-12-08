@@ -6,7 +6,7 @@ import { workingProfileFrom, workingStateOf, workingGuidance, noteWorkingState }
 import { recordModelSaw, requestDigest } from '../knowing/modelSaw';
 import type { TaiResponder, TaiResponderContext } from './responder';
 import { splitCapabilityFacts, QWEN_TURN_NOTE_HEADER, spokenStyleLine, HANDOVER_HEADER } from './persona';
-import { ABOUT_TY_TURN_LINE, CONTINUED_TURN_LINE, QWEN_CURRENT_FACTS_LINE } from './router/conversation';
+import { ABOUT_TY_TURN_LINE, CONTINUED_TURN_LINE, NO_LATER_LINE, QWEN_CURRENT_FACTS_LINE } from './router/conversation';
 export { qwenCheckupInstructions } from './qwenPrompt';
 import { nowLine } from './now';
 import { PCC_DEEP_MANIFEST } from './brains/manifests';
@@ -18,7 +18,7 @@ import { subscribeInstructionOverrides } from '../instructions/store';
 import type { CapabilityFact } from './contracts';
 import type { WorkingProfile } from './workingMode';
 import type { BrainManifest } from './contracts';
-import type { TaiImageReceipt, TaiLocalGenerationReceipt, TaiTurnV1 } from './sessionProtocol';
+import { pccCallFactsOf, type TaiImageReceipt, type TaiLocalGenerationReceipt, type TaiTurnV1 } from './sessionProtocol';
 import { holdOpen, whileOpen } from '../launcherPool';
 import { takeLookOrder, discardCapture, type LookBrain, type CaptureSource } from './senses/look';
 import { finishLook, lookInstruction, lookProgress, lookRefusalText, takeLook, lookFor, lookRequest, lookOperationSignal, askLookSource, lookClarifying, lookClarificationAnswer, endLookClarification, lookQuestionFor, type ArmedLook, type LookSubject } from './senses/look';
@@ -164,8 +164,8 @@ export function qwenOwnerWords(content: string): string {
   return at >= 0 ? content.slice(at + 2 + QWEN_OWNER_LABEL.length) : content;
 }
 /** This turn's LocAI note: instructions and facts that change on their own. Empty parts are left out. */
-export function qwenTurnNote(p: { working?: WorkingProfile; now: string; facts?: readonly CapabilityFact[]; look?: string; hostRead?: string; /** v6.8.8 U2: the turn continues the one before it */ continued?: boolean; /** v6.8.8 U3: the reply will be read aloud: the persona's spoken-style line */ spoken?: string; /** v6.8.8 U4: LocAI can look this turn up: Qwen's typed hand-up line */ currentFacts?: boolean; /** v6.8.8 Gate A2 (A2-3): a question about Ty himself */ aboutTy?: boolean }): string {
-  const parts = [p.working && p.working !== 'conversation' ? workingGuidance(p.working) : '', p.now, (p.facts ?? []).map(f => f.sentence).join(' '), p.look ?? '', p.hostRead ?? '', p.continued ? CONTINUED_TURN_LINE : '', p.spoken ?? '', p.aboutTy ? ABOUT_TY_TURN_LINE : '', p.currentFacts ? QWEN_CURRENT_FACTS_LINE : ''].filter(Boolean);
+export function qwenTurnNote(p: { working?: WorkingProfile; now: string; facts?: readonly CapabilityFact[]; look?: string; hostRead?: string; /** v6.8.8 U2: the turn continues the one before it */ continued?: boolean; /** v6.8.8 U3: the reply will be read aloud: the persona's spoken-style line */ spoken?: string; /** v6.8.8 U4: LocAI can look this turn up: Qwen's typed hand-up line */ currentFacts?: boolean; /** R4c: nothing runs after this reply */ noLater?: boolean; /** v6.8.8 Gate A2 (A2-3): a question about Ty himself */ aboutTy?: boolean; /** 6B C3: what she just kept (memory/keepTold.ts) */ kept?: string }): string {
+  const parts = [p.working && p.working !== 'conversation' ? workingGuidance(p.working) : '', p.now, (p.facts ?? []).map(f => f.sentence).join(' '), p.look ?? '', p.hostRead ?? '', p.continued ? CONTINUED_TURN_LINE : '', p.spoken ?? '', p.aboutTy ? ABOUT_TY_TURN_LINE : '', p.currentFacts ? QWEN_CURRENT_FACTS_LINE : p.noLater ? NO_LATER_LINE : '', p.kept ?? ''].filter(Boolean);
   return `${QWEN_TURN_NOTE_HEADER}\n${parts.join('\n\n')}`;
 }
 
@@ -412,9 +412,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         // rode only with turns Ty spoke, so a typed question answered aloud had no spoken-style line at all.
         ...(context.spokenReply || (context.origin && context.origin !== 'typed') ? { spoken: spokenStyleLine() } : {}),
         // v6.8.8 U4 (item 1): on a turn LocAI could look up, Qwen is told he may hand it up for the web (never with a picture or a host read).
-        ...(context.currentFactsExit && !look && !context.hostRead ? { currentFacts: true } : {}),
+        ...(context.currentFactsExit && !look && !context.hostRead ? { currentFacts: true } : context.noLaterLine && !look ? { noLater: true } : {}),
         // v6.8.8 Gate A2 (A2-3): a question about Ty himself: answer only from what he told her.
-        ...(context.aboutTy && !look ? { aboutTy: true } : {}) });
+        ...(context.aboutTy && !look ? { aboutTy: true } : {}), ...(context.kept ? { kept: context.kept } : {}) });
       const said = look ? lookText : userText;
       /* v6.8.8.2 B6 (Ty, 11-25): a picture goes to Apple's private cloud when it takes pictures and may be used, otherwise
          to Apple's on-device model, never to Qwen from here. The picture Apple gets is the preview Ty confirmed (its hash
@@ -549,6 +549,8 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
             const t = Number(e.sampling.temperature), p = Number(e.sampling.topP), n = Number(e.sampling.maxTokens);
             if ([t, p, n].every(Number.isFinite)) receipt = { ...receipt, sampling: { temperature: t, topP: p, maxTokens: n, ...(sampling ? { configHash: sampling.configId } : {}) } };
           }
+          // 6C (K5): a private-cloud call that did not answer leaves what came back on the turn's receipt (numbers and codes).
+          if (e.type === 'error' && pcc && e.call) { const call = pccCallFactsOf(e.call); if (call) { receipt = { ...receipt, pccCall: call }; context.onReceipt?.(receipt); } }
           if (e.type === 'error') throw new Error(String(e.message ?? 'Local inference failed.'));
           if (e.type === 'cancelled') throw abortError();
           if (e.type === 'text') {
@@ -626,7 +628,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
            summary's lineage, recalled memory, host reads; omissions with reasons; a digest of the request. Only a request that
            was actually sent is recorded. */
         if (requestSent) void recordModelSaw({
-          surface: 'tai', label: pcc ? "TAI · Apple's private cloud (deep seat)" : 'TAI · Qwen (local)', provider: 'qwen-local', model: identity?.id ?? 'unknown', ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}),
+          surface: 'tai', label: pcc ? "TIA · Apple's private cloud (deep seat)" : 'TIA · Qwen (local)', provider: 'qwen-local', model: identity?.id ?? 'unknown', ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}),
           supplied: [
             ...sentHistoryIds.filter(id => !receipt.workerHistory || receipt.workerHistory.turnIds.includes(id)).map(id => ({ id, kind: id === 'assist-summary' ? 'summary' : 'conversation-turn', revision: 'unknown', chars: null, extent: 'full' as const })),
             ...(context.memory?.full.ids ?? []).map(id => ({ id, kind: 'tai-memory', revision: 'unknown', chars: null, extent: 'full' as const })),

@@ -5,6 +5,11 @@
 //   read           open reminders, all lists by default minus the lists the owner left out (the launcher adds those from
 //                  its consent ledger, whatever the caller asked). scope: all | overdue | today. Counts in the receipt.
 // Reminder details go to LocAI on this Mac; receipts carry counts only.
+// v6.8.8.6 session 2 (Gate B3): one write, `create`: one reminder Ty confirmed on a review card (the launcher's per-use
+// grant `reminders-create` is bound to exactly its title, list and due time; consent.mjs). Nothing is completed, edited or
+// deleted. `createdStatus` reads back, by id, only reminders this app created since it started (the check after the
+// write); any other id is answered "not ours", unread. A timed reminder gets one alarm at its due time, as the Reminders
+// app does when a time is set; an all-day one gets none.
 import EventKit
 import Foundation
 
@@ -21,13 +26,22 @@ func remindersPermission() -> String {
 
 final class RemindersModule: BrokerModule {
     let id = "reminders"
-    let version = "1"
+    let version = "2"
     private lazy var store = EKEventStore()
     private let iso = ISO8601DateFormatter()
+    /// Ids (calendarItemIdentifier) of the reminders this app created since it started. Grants nothing by itself.
+    private var created = Set<String>()
 
     func manifest() -> [String: Any] {
-        ["id": id, "version": version, "operations": ["requestAccess", "lists", "read"], "readiness": "ready", "readinessReason": "",
-         "permission": ["reminders": remindersPermission()], "osGating": ["minimum": "26.0"], "writes": "none"]
+        ["id": id, "version": version, "operations": ["requestAccess", "lists", "read", "create", "createdStatus"], "readiness": "ready", "readinessReason": "",
+         "permission": ["reminders": remindersPermission()], "osGating": ["minimum": "26.0"], "writes": "create-only-after-review"]
+    }
+
+    private func row(_ r: EKReminder) -> [String: Any] {
+        var out: [String: Any] = ["reminderId": r.calendarItemIdentifier, "title": r.title ?? "", "list": r.calendar?.title ?? "", "listId": r.calendar?.calendarIdentifier ?? "",
+                                  "completed": r.isCompleted, "allDay": r.dueDateComponents != nil && r.dueDateComponents?.hour == nil]
+        if let c = r.dueDateComponents, let d = Calendar.current.date(from: c) { out["due"] = iso.string(from: d) }
+        return out
     }
 
     private func fetchOpen(_ lists: [EKCalendar], _ done: @escaping ([EKReminder]) -> Void) {
@@ -78,8 +92,47 @@ final class RemindersModule: BrokerModule {
                 let counts: [String: Any] = ["open": open.count, "overdue": open.filter(isOverdue).count, "today": open.filter(isToday).count]
                 DispatchQueue.main.async { call.finish(["items": items, "scope": scope, "counts": counts, "lists": lists.count, "truncated": picked.count > items.count], receiptExtra: ["count": items.count]) }
             }
+        case "create":
+            let p = remindersPermission()
+            guard p == "granted" || p == "write-only" else { call.fail("permission", "Reminders access is \(p) for LocAI Senses.", .denied); return }
+            guard call.args["consentRef"] is String else { call.fail("consent", "Making a reminder needs your confirmation.", .refused); return }
+            guard let title = (call.args["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty, title.count <= 200 else {
+                call.fail("invalid", "A reminder needs a title of up to 200 characters.", .invalid); return
+            }
+            let listId = (call.args["listId"] as? String) ?? ""
+            let list: EKCalendar? = listId.isEmpty ? store.defaultCalendarForNewReminders() : store.calendar(withIdentifier: listId)
+            guard let list, list.allowedEntityTypes.contains(.reminder) else { call.fail("invalid", "That Reminders list was not found.", .invalid); return }
+            let allDay = (call.args["allDay"] as? Bool) ?? false
+            var dueDate: Date? = nil
+            if let due = call.args["due"] as? String, !due.isEmpty {
+                guard let d = parseISODate(due) else { call.fail("invalid", "The due time is not an ISO date.", .invalid); return }
+                dueDate = d
+            }
+            let r = EKReminder(eventStore: store)
+            r.title = title
+            r.calendar = list
+            if let d = dueDate {
+                r.dueDateComponents = Calendar.current.dateComponents(allDay ? [.year, .month, .day] : [.year, .month, .day, .hour, .minute], from: d)
+                if !allDay { r.addAlarm(EKAlarm(absoluteDate: d)) }
+            }
+            do {
+                try store.save(r, commit: true)
+                created.insert(r.calendarItemIdentifier)
+                var out = row(r); out["created"] = true
+                call.finish(out, receiptExtra: ["count": 1])
+            } catch { call.fail("save-failed", "The reminder could not be saved: \(error)", .error) }
+        case "createdStatus":
+            guard remindersPermission() == "granted" else { call.fail("permission", "Reminders access is \(remindersPermission()) for LocAI Senses.", .denied); return }
+            let asked = Array(((call.args["reminderIds"] as? [String]) ?? []).prefix(20))
+            let rows: [[String: Any]] = asked.map { rid in
+                guard created.contains(rid) else { return ["reminderId": rid, "ours": false] }
+                guard let r = store.calendarItem(withIdentifier: rid) as? EKReminder else { return ["reminderId": rid, "ours": true, "exists": false] }
+                var out = row(r); out["ours"] = true; out["exists"] = true
+                return out
+            }
+            call.finish(["items": rows], receiptExtra: ["count": rows.count])
         default:
-            call.fail("unsupported", "reminders has no operation \(call.op). It reads only.", .invalid)
+            call.fail("unsupported", "reminders has no operation \(call.op). It reads, and makes one reminder you confirmed.", .invalid)
         }
     }
 }

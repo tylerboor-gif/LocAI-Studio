@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { TURN_SENTENCES, sentenceOf, sentencesOf, waitParts, turnMetrics, turnVerdict, turnStep } from './probes/turn-lib.mjs';
+import { TURN_SENTENCES, sentenceOf, sentencesOf, waitParts, turnMetrics, turnVerdict, turnStep, captureStartMetrics } from './probes/turn-lib.mjs';
 import { sanitizeResult } from './receipt.mjs';
 import { loadProbeList, KIT_ROOT } from './kit.mjs';
 
@@ -217,4 +217,56 @@ test('the stage list', () => {
   const { list } = loadProbeList(KIT_ROOT);
   assert.deepEqual(list.stages['turn-1'], ['kit-self-check', 'locai-launcher', 'native-apps-build', 'turn']);
   assert.equal(list.probes.turn.module, 'scripts/probe/probes/turn.mjs'); assert.equal(list.probes.turn.platform, 'darwin');
+});
+
+test('v6.8.8.6 s3 C1: Smart Turn at each close is counted from the close notes (made-up notes)', () => {
+  const ev = [
+    { kind: 'close', at: 1000, smartTurn: 'off' },
+    { kind: 'close', at: 2000, smartTurn: 'scored', score: 0.9, scoreMs: 40, held: false, holdEnded: undefined },
+    { kind: 'close', at: 3000, smartTurn: 'scored', score: 0.2, scoreMs: 50, held: true, holdEnded: 'speech' },
+    { kind: 'close', at: 4000, smartTurn: 'scored', score: 0.3, scoreMs: 60, held: true, holdEnded: 'bound' },
+    { kind: 'close', at: 5000, smartTurn: 'unscored', unscored: 'timeout', held: false },
+    { kind: 'close', at: 6000, smartTurn: 'unscored', unscored: 'error:score-failed', held: false },
+    { kind: 'close', at: 7000, smartTurn: 'unscored', unscored: 'unavailable:not-installed', held: false },
+    { kind: 'close', at: 8000, smartTurn: 'unscored', unscored: 'playback-turn', held: false },
+    { kind: 'close', at: 9000, smartTurn: 'unscored', unscored: 'not-asked', held: false },
+    { kind: 'close', at: 10000, smartTurn: 'unscored', unscored: 'no-audio', held: false },
+    { kind: 'smartAsk', at: 1990 }, { kind: 'smartAsk', at: 2990 }, { kind: 'smartAsk', at: 3990 },
+  ];
+  const m = turnMetrics(clean(), ev);
+  assert.equal(m.closes, 10);
+  assert.deepEqual([m.smartTurnOffCloses, m.smartTurnScored, m.smartTurnHeld, m.smartTurnHoldEndedBySpeech, m.smartTurnHoldEndedByBound], [1, 3, 2, 1, 1]);
+  assert.equal(m.smartTurnUnscored, 6);
+  assert.deepEqual([m.smartTurnUnscoredTimeout, m.smartTurnUnscoredError, m.smartTurnUnscoredUnavailable, m.smartTurnUnscoredPlaybackTurn, m.smartTurnUnscoredNotAsked, m.smartTurnUnscoredNoAudio], [1, 1, 1, 1, 1, 1]);
+  assert.equal(m.smartTurnScoreMedianMs, 50);
+  assert.equal(m.smartTurnAsks, 3);
+  const none = turnMetrics(clean(), [{ kind: 'close', at: 1 }]);
+  assert.deepEqual([none.smartTurnScored, none.smartTurnUnscored, none.smartTurnAsks], [0, 0, 0], 'a close note from before this build counts as nothing');
+  assert.equal('smartTurnScoreMedianMs' in none, false, 'no score time, no median');
+});
+
+/* ── v6.8.8.6 session 6B (C6): the first conversation's start, from LocAI Voice's own captureTiming rows ── */
+const timing = (o) => ({ kind: 'captureTiming', askedAt: 1000, restartsFirst10s: 0, askToFirstFrameMs: 300, askToSettledMs: null, stagesMs: { helper: 5, permission: 20 }, firstWordBeforeLastRestart: null, ...o });
+
+test('captureStartMetrics: no rows gives only the count of rows; the first session\'s last row gives the numbers; booleans are 1 or 0', () => {
+  assert.deepEqual(captureStartMetrics([]), { captureTimingRows: 0 }); assert.deepEqual(captureStartMetrics(undefined), { captureTimingRows: 0 }); assert.deepEqual(captureStartMetrics([{ kind: 'turn' }]), { captureTimingRows: 0 }, 'other rows are not timing rows');
+  // the first capture reports three times as it goes (first frame, settled, first word); the last of them is the fullest
+  const rows = [timing({}), timing({ askToSettledMs: 900, restartsFirst10s: 2, stagesMs: { helper: 5, permission: 20, engine: 410 } }), timing({ askToSettledMs: 900, restartsFirst10s: 2, stagesMs: { helper: 5, permission: 20, engine: 410 }, firstWordBeforeLastRestart: true })];
+  assert.deepEqual(captureStartMetrics(rows), { captureTimingRows: 3, captureRestartsFirst10s: 2, askToFirstFrameMs: 300, askToListeningMs: 900, askToHelperMs: 5, askToPermissionMs: 20, askToEngineMs: 410, firstWordBeforeLastRestart: 1 });
+  assert.equal(captureStartMetrics([timing({ firstWordBeforeLastRestart: false })]).firstWordBeforeLastRestart, 0, 'false is 0'); assert.ok(!('firstWordBeforeLastRestart' in captureStartMetrics([timing({})])), 'no word yet: no number');
+  // a second capture (another askedAt) is not the first session\'s
+  const two = [timing({ askToSettledMs: 700 }), timing({ askedAt: 5000, askToSettledMs: 111, restartsFirst10s: 3 })]; const m = captureStartMetrics(two); assert.equal(m.askToListeningMs, 700); assert.equal(m.captureRestartsFirst10s, 0); assert.equal(m.captureTimingRows, 2);
+  // numbers only: a stage with a bad name or a non-number is dropped; nothing text comes out
+  const odd = captureStartMetrics([timing({ stagesMs: { engine: 12, 'bad name': 3, Upper: 4, longer_than_twenty_chars_stage: 5, word: 'text' }, askToFirstFrameMs: 'soon', restartsFirst10s: 'many' })]);
+  assert.deepEqual(odd, { captureTimingRows: 1, askToEngineMs: 12 }); for (const v of Object.values(odd)) assert.equal(typeof v, 'number');
+  assert.equal(captureStartMetrics([timing({ askToFirstFrameMs: 12.6 })]).askToFirstFrameMs, 13, 'rounded');
+});
+
+test('turnMetrics carries the start numbers beside the turn\'s own when the voice log has timing rows, and none when it has none', () => {
+  const ev = [{ kind: 'result', at: 1 }, { kind: 'close', at: 2 }, timing({ askToSettledMs: 800, restartsFirst10s: 1, firstWordBeforeLastRestart: false })];
+  const m = turnMetrics(clean(), ev);
+  assert.deepEqual([m.captureTimingRows, m.captureRestartsFirst10s, m.askToFirstFrameMs, m.askToListeningMs, m.firstWordBeforeLastRestart], [1, 1, 300, 800, 0], 'the first conversation\'s start');
+  assert.ok('closeTimerFires' in m, 'beside the turn numbers');
+  const bare = turnMetrics(clean(), [{ kind: 'result', at: 1 }, { kind: 'close', at: 2 }]); assert.equal(bare.captureTimingRows, 0); assert.ok(!('askToListeningMs' in bare), 'no timing row: no start numbers');
+  assert.ok(!('captureTimingRows' in turnMetrics(clean())), 'no voice log at all: none of the voice-log numbers');
 });

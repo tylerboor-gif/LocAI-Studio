@@ -92,7 +92,7 @@ async function session() {
     if (op === 'act') s.acts.push(args);
     try { const o = await sup.invoke('browser', 'browser', op, args, { deadlineMs: 20000 }); if (op === 'observe') s.seen = o.result.elements ?? []; return { ok: true, result: o.result }; } catch (e) { return { ok: false, code: e?.code ?? 'error' }; }
   };
-  s.b = { call: s.call, start: site.start, close: async () => { s.closed++; } };
+  s.b = { call: s.call, start: site.start, shapeStart: site.shapeStart, close: async () => { s.closed++; } };
   s.shutdown = async () => { await sup.shutdown().catch(() => {}); await site.close(); };
   /** the model, right every time: it reads the run that is open */
   s.choose = async ({ intent, names }) => {
@@ -263,7 +263,7 @@ test('playbookWatch: watching under WATCH_RUNS runs, revert when the pass rate d
 
 /* ══ sleep.mjs with a `practice` dep ═════════════════════════════════════════════════════════════════════════════════ */
 const at2 = new Date(2026, 10, 25, 2).getTime();
-function sleepWorld(s, { withPractice = true, pcc = true, browser = null } = {}) {
+function sleepWorld(s, { withPractice = true, pcc = true, browser = null, sitePlaybooks = null } = {}) {
   let t = at2;
   const now = () => t, dir = tmp(), pdir = join(tmp(), 'playbooks');
   const memory = createMemoryStore({ dir: tmp(), now });
@@ -276,7 +276,7 @@ function sleepWorld(s, { withPractice = true, pcc = true, browser = null } = {})
   const sent = [];
   const cloud = pcc ? { ready: () => true, quota: async () => ({ appleState: 'below-limit' }), chat: async ({ messages }) => { sent.push(messages); return { text: JSON.stringify({ step: 3, label: s.X }), receipt: { ok: true, totalMs: 5 } }; } } : null;
   const svc = createSleepService({ dir, memory: () => memory, turns: () => [], decide, now, autoTick: false, pcc: cloud,
-    ...(withPractice ? { practice: { dir: pdir, browser: browser ?? (async () => s.b) } } : {}) });
+    ...(withPractice ? { practice: { dir: pdir, browser: browser ?? (async () => s.b), ...(sitePlaybooks ? { sitePlaybooks } : {}) } } : {}) });
   const rows = () => readFileSync(join(dir, 'journal.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   return { svc, dir, pdir, sent, rows, store: playbookStore(pdir), advance: (ms) => { t += ms; }, now };
 }
@@ -398,5 +398,51 @@ test('sleep watchdog: a kept playbook change is reverted when practice passes le
         assert.equal(w.svc.history().passes.flatMap((p) => p.changes).find((x) => x.id === c.id).watch.verdict, 'proven');
       }
     }
+  } finally { await s.shutdown(); }
+});
+
+/* ══ v6.8.8.6 session 6 (Gate H7): the site playbooks practised on the practice site's copy of their shape ══════════════ */
+const SITE_PB = (origin) => ({ origin, learnedAt: 5, steps: [
+  { page: '/book/', action: 'fill', role: 'textbox', label: 'Entry Date', key: 'in-date', tier: 'interact' },
+  { page: '/book/', action: 'press', role: 'button', label: 'Search', purpose: 'search', tier: 'commit' },
+  { page: '/book/products', action: 'press', role: 'button', label: 'Book Now', key: 'lot', purpose: 'choose-lot', tier: 'commit' },
+] });
+
+test('sleep practises up to three learned site playbooks on the copy of their shape after the practice step: a "practice" row per site named site:<origin>, nothing pressed, each browser closed, the real site never visited', async () => {
+  const s = await session(), sc = scenarioSeeds(); s.X = sc.X;
+  try {
+    const w = sleepWorld(s, { sitePlaybooks: () => ['https://a.example.com', 'https://b.example.com', 'https://c.example.com', 'https://d.example.com'].map(SITE_PB) });
+    const closedBefore = s.closed;
+    const r = await withRandom(draw(...runsSeq(sc.failing, sc.fine), ...sc.held), () => w.svc.run({ scheduled: false }));
+    assert.deepEqual([r.ran, r.finished], [true, true], JSON.stringify(r));
+    const rows = w.rows().filter((x) => x.type === 'practice'), site = rows.filter((x) => String(x.task).startsWith('site:'));
+    assert.deepEqual(site.map((x) => x.task), ['site:https://a.example.com', 'site:https://b.example.com', 'site:https://c.example.com'], 'the first three, in order');
+    assert.ok(site.every((x) => x.passed === true && x.steps === 3 && x.retries === 0 && x.why === null), JSON.stringify(site[0]));
+    assert.equal(rows.filter((x) => x.task === PRACTICE_TASK).length, PRACTICE_RUNS_PER_PASS, 'the practice site\'s own runs are as before');
+    assert.ok(rows.findIndex((x) => x.task === 'site:https://a.example.com') > rows.findLastIndex((x) => x.task === PRACTICE_TASK), 'after the practice step\'s runs');
+    assert.equal(s.closed - closedBefore >= 3, true, 'each copy\'s browser was closed');
+    assert.equal(posts(s), 0, 'a commit step on a copy is never pressed');
+    assert.ok(s.opens.every((u) => u.startsWith(s.site.base)), 'every page opened is on the practice server: the real site is never visited');
+    // the watch counts the practice site's own runs only
+    assert.ok(w.svc.history().passes[0].practice.every((x) => x.scenario !== undefined));
+  } finally { await s.shutdown(); }
+});
+
+test('sleep: a site playbook whose copy cannot be opened is journalled practice-skipped with a short reason; one that fails to find a step is a failed "practice" row; no playbooks, no rows', async () => {
+  const s = await session(), sc = scenarioSeeds(); s.X = sc.X;
+  try {
+    let n = 0;
+    const w = sleepWorld(s, { sitePlaybooks: () => [SITE_PB('https://a.example.com')], browser: async () => { if (n++ >= 1) throw Object.assign(new Error('LocAI Browser is not built'), { code: 'not-built' }); return s.b; } });
+    await withRandom(draw(...runsSeq(sc.failing, sc.fine), ...sc.held), () => w.svc.run({ scheduled: false }));
+    const skipped = w.rows().filter((x) => x.type === 'practice-skipped'); assert.deepEqual(skipped.map((x) => x.why), ['not-built']);
+    assert.equal(w.rows().filter((x) => x.type === 'practice' && String(x.task).startsWith('site:')).length, 0);
+    const bare = sleepWorld(s, {});
+    await withRandom(draw(...runsSeq(sc.failing, sc.fine), ...sc.held), () => bare.svc.run({ scheduled: false }));
+    assert.equal(bare.rows().filter((x) => String(x.task ?? '').startsWith('site:')).length, 0, 'with no site playbooks nothing is practised');
+    const hidden = { origin: 'https://z.example.com', learnedAt: 1, steps: [{ page: '/p', action: 'press', role: 'button', label: 'Go', tier: 'interact' }] };
+    const w3 = sleepWorld(s, { sitePlaybooks: () => [hidden], browser: async () => ({ ...s.b, call: async (op, a) => { const o = await s.call(op, a); if (op === 'observe' && o.ok) o.result.elements = []; return o; } }) });
+    await withRandom(draw(...runsSeq(sc.failing, sc.fine), ...sc.held), () => w3.svc.run({ scheduled: false }));
+    const failed = w3.rows().filter((x) => x.type === 'practice' && x.task === 'site:https://z.example.com');
+    assert.deepEqual(failed.map((x) => [x.passed, x.why]), [[false, 'not-found:1:button']]);
   } finally { await s.shutdown(); }
 });

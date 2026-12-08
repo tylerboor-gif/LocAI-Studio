@@ -12,6 +12,7 @@ import { createPortal } from 'react-dom';
 import { useEffect, useLayoutEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { postureFor, transcriptLines, READINESS_COPY, type TaiReadiness, type TaiSessionMode, type TaiSessionV1, type TaiTurnRoute } from '../../utils/tai/sessionProtocol';
 import {taiRuntimeVisual} from './taiModel';
+import { useStickToBottom } from './stageLayout';
 
 import type { TaiVoiceDiscovery as VoiceDiscovery } from '../../utils/tai/sessionProtocol';
 
@@ -80,6 +81,11 @@ export interface TaiConversationProps {
   renderComposer?: (presentation: 'full' | 'mini', opts?: { autoFocus?: boolean }) => ReactNode;
   tools?: ReactNode;
   approvals?:ReactNode;
+  /** v6.8.8.6 2B (B2b item 9): the host says a review card waits in `approvals` (Mini shows it beside her when docked). */
+  approvalWaiting?: boolean;
+  /** v6.8.8.6 session 6 (H9): the exact-terms card(s) the host chose; Mini shows them where he is talking (the stage shows
+   *  them as a popover, TaiDelivery). Null when none. */
+  termsCard?: ReactNode | null;
   /** v6.8.5.1 (#59) — Vision Evidence: inspect, confirm and grade one TIA look. Beside the conversation, never over TAI. */
   vision?: ReactNode;
   /** v6.8.5.2 — the host's read-only evidence panel for one look turn (the conversation holds no evidence UI of its own). */
@@ -90,11 +96,16 @@ export interface TaiConversationProps {
   /** v6.8.5.2 — curated model cards (replaces the session dropdown) and the host's settings panel for one mode. */
   cards?: TaiModelCardView[];
   modelSettings?: (mode: TaiSessionMode, live: boolean) => ReactNode;
+  /** v6.8.8.6 Gate R: the selected model's own tools, shown first in the rail's one Tools section. */
+  modelTools?: (mode: TaiSessionMode) => ReactNode;
   /** RESUME_AFTER_G2 G2b item 4 [T]: the rail's second section (TIA's local brain setting and Deep brain) and its wake
    *  phrases (after Tools), for the chosen (or live) mode; the host decides which modes have them. */
   brainSettings?: (mode: TaiSessionMode) => ReactNode;
   wakePhrases?: (mode: TaiSessionMode) => ReactNode;
   historyPanel?: ReactNode;
+  /** v6.8.8.6 2B (H2 item 4): where the Diagnostics pill goes (the host's slot below the TIA Native status). Absent: it
+   *  stays beside the history link (the stacked view). */
+  diagnosticsSlot?: HTMLElement | null;
   usagePanel?:ReactNode;
   /** v6.8.6.1 Gate D — items after the turns in the live conversation (the minutes cards), and the host's
    *  "Voice engines" settings section. (v6.8.8 Gate C: "Listening & minutes" left the rail for What TIA can do.) */
@@ -345,8 +356,11 @@ export function useTaiConversationParts(p: TaiConversationProps) {
         {p.voiceEnginesPanel&&<section data-tai-voice-engines-fold><h4 className="taui-open-head">Voice engines</h4>{p.voiceEnginesPanel}</section>}
   </>;
   const hasDiagnostics = !!p.voiceEnginesPanel || (showSessionFacts && s.turns.some(t => t.role === 'assistant' && (t.generationReceipt || t.route?.apple)));
-  const sessionPanel = (
-    <div className="taui-session" data-taui-session>
+  /* v6.8.8.6 Gate R (Ty, 12-05): the session's parts are three, so the rail can put them in his order: the brain cards
+     (3); after the selected model's parameters (4), the cost line and the "macOS recognizes and speaks…" text with the
+     rest of what starting a session needs (5); then "Conversations and history · Activity" (6). Each keeps its content. */
+  const cardsPanel = (
+    <div className="taui-session taui-session-brains" data-taui-session="cards">
       {live && (s.spend.kind==='xai-realtime-minute' || s.spend.kind==='gemini-live-tokens') && <div className="tai-session-countdown" data-tai-countdown role="timer" aria-label={s.spend.kind==='gemini-live-tokens'?'Google session time':'Grok session time'}>
         <strong>{s.spend.capMs?`${fmtClock(Math.max(0,s.spend.capMs-s.spend.elapsedMs))} remaining`:'Duration cap unknown'}</strong>
         <span>{fmtClock(s.spend.elapsedMs)} elapsed{s.spend.capMs?` · ${fmtClock(s.spend.capMs)} approved limit`:''}</span>
@@ -363,6 +377,10 @@ export function useTaiConversationParts(p: TaiConversationProps) {
         {cards.filter(c=>c.family==='cloud').map(brainCard)}
         <div className="locai-pill-group taui-model-other" role="radiogroup" aria-label="Without a model">{(['text','fixture','apple-local'] as const).filter(m=>p.transports.some(t=>t.mode===m)).map(m=><button key={m} type="button" role="radio" aria-checked={(live?nextPick:picked)===m} {...optionAttrs(m)} className={`locai-pill${(live?nextPick:picked)===m?' on':''}`} onClick={()=>choose(m)}>{m==='text'?'Notes only':m==='fixture'?'Fixture (diagnostics)':'Fixture · Apple voice (diagnostics)'}</button>)}</div>
       </div>
+    </div>
+  );
+  const sessionStartPanel = (
+    <div className="taui-session taui-session-start" data-taui-session="start">
       {!live&&google&&<div className="locai-pill-group taui-caps" role="radiogroup" aria-label="Google session duration" data-google-duration>{CAPS.map(c=><button key={c} type="button" role="radio" aria-checked={capMin===c} className={`btn ${capMin===c?'btn-primary':'btn-ghost'}`} style={{flex:1,padding:'4px 0',fontSize:9}} onClick={()=>{setCapMin(c);clearApproval();}}>{c} min</button>)}</div>}
       {!live && transport && transport.mode !== 'text' && (
         <div className={`tai-disclosure${paid ? ' paid' : ''}`} data-tai-disclosure={transport.mode}>
@@ -414,7 +432,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       {live&&<p className="tai-fine" data-tai-active-profile data-tai-voice-applies>Active: {cards.find(c=>c.modes.some(m=>m.mode===s.mode))?.title ?? s.mode}{s.billing ? ` · ${s.billing.tier}` : ''} · voice {s.voice.label??s.voice.id??'provider default'}.{nextPick!==s.mode?` Next session: ${cards.find(c=>c.modes.some(m=>m.mode===nextPick))?.title ?? nextPick} — stop this session to switch; nothing switches on its own.`:' Session settings apply to your next session.'}</p>}
       {!p.composerOwnsControls&&<div className="taui-voices">
         {p.transports.filter(t => t.mode===(live?s.mode:picked) && ['apple-local','qwen-local','apple-intelligence','qwen-apple','macgpt','xai-realtime','gemini-live-free','gemini-live-paid'].includes(t.mode)).map(t => (
-          <VoicePill key={t.mode} label={t.mode==='qwen-local'?'Qwen speech · Apple':['qwen-apple','apple-intelligence','macgpt'].includes(t.mode)?'Apple voice':t.mode==='apple-local'?'Apple fixture speech':t.mode.startsWith('gemini-live-')?'Gemini native voice':'Grok voice'} mode={t.mode} value={p.voiceIds[t.mode]} voices={p.voices[t.mode]} discovery={p.voiceDiscovery?.[t.mode]} qwenOnlyVoices={p.qwenOnlyVoices}
+          <VoicePill key={t.mode} label={['qwen-local','qwen-apple','apple-intelligence','macgpt'].includes(t.mode)?'TIA’s voice':t.mode==='apple-local'?'Apple fixture speech':t.mode.startsWith('gemini-live-')?'Gemini native voice':'Grok voice'} mode={t.mode} value={p.voiceIds[t.mode]} voices={p.voices[t.mode]} discovery={p.voiceDiscovery?.[t.mode]} qwenOnlyVoices={p.qwenOnlyVoices}
             onOpen={()=>p.onLoadVoices(t.mode)} onRefresh={()=>p.onLoadVoices(t.mode,true)} onPick={id=>p.onVoice(t.mode,id)}/>
         ))}
       </div>}
@@ -427,18 +445,32 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       {showSessionFacts && s.spend.kind==='gemini-live-tokens' && <p className="tai-fine" data-google-usage>{s.billing?.tier==='free' ? 'Free session' : 'Token billing'} · {s.providerUsage?.length??0} usage reports from Google · session total Unknown until reconciled{s.recovery?.canResume ? ' · resumable with a new approval' : ''}.</p>}
       {/* v6.8.8 Gate A2 (A2-5): a start that could not start says why where Ty pressed, even when another transport is picked now. */}
       {s.error && (showSessionFacts || !live) && <p role="alert" className="tai-error">{s.error.reason}{s.error.hint ? ` — ${s.error.hint}` : ''}</p>}
+      {s.ended && !s.error && !live && <p role="status" className="tai-fine" data-tai-session-ended={s.ended.why}>{s.ended.line}</p>}
       {showSessionFacts && (s.mode === 'qwen-local' || s.mode === 'qwen-text') && <p className="tai-fine" data-tai-intelligence>Intelligence: Qwen3.5-4B on this Mac · speech: {s.mode==='qwen-text'?'off · no microphone':'Apple'} · read-only retrieval requires approval; recommendations never dispatch.</p>}
-      {(p.historyPanel || hasDiagnostics) && <div className="locai-pill-group taui-session-links" data-tai-history-fold>{p.historyPanel}
-        {hasDiagnostics && <button type="button" className="locai-pill" data-tai-diagnostics aria-haspopup="dialog" onClick={() => setDiagnosticsOpen(true)}>Diagnostics</button>}</div>}
-      {diagnosticsOpen && <Popover title="Diagnostics" label="Session diagnostics" className="taui-diagnostics" onClose={() => setDiagnosticsOpen(false)}>{diagnosticsBody}</Popover>}
     </div>
   );
+  const diagnosticsPill = hasDiagnostics ? <>
+    <button type="button" className="locai-pill" data-tai-diagnostics aria-haspopup="dialog" onClick={() => setDiagnosticsOpen(true)}>Diagnostics</button>
+    {diagnosticsOpen && <Popover title="Diagnostics" label="Session diagnostics" className="taui-diagnostics" onClose={() => setDiagnosticsOpen(false)}>{diagnosticsBody}</Popover>}
+  </> : null;
+  // v6.8.8.6 2B (H2 item 4): in the stage's rail the Diagnostics pill sits below the TIA Native status (the host's slot).
+  const diagnosticsPanel = p.diagnosticsSlot && diagnosticsPill ? createPortal(<div className="locai-pill-group taui-session-links" data-tai-diagnostics-row>{diagnosticsPill}</div>, p.diagnosticsSlot) : null;
+  const inlineDiagnostics = !p.diagnosticsSlot && hasDiagnostics;
+  const historyPanel = (p.historyPanel || inlineDiagnostics) ? (
+    <div className="taui-session taui-session-history" data-taui-session="history">
+      <div className="locai-pill-group taui-session-links" data-tai-history-fold>{p.historyPanel}{inlineDiagnostics && diagnosticsPill}</div>
+    </div>
+  ) : null;
+  /** The stacked view (no stage): the same three parts, in the same order. */
+  const sessionPanel = <>{cardsPanel}{sessionStartPanel}{historyPanel}</>;
   /* The session's usage, when the app has no usage slot in its rail (the host otherwise places it there, last). */
   const usage = p.usagePanel ? <section className="taui-usage" data-tai-usage-context={showSessionFacts ? 'current-session' : 'previous-session'}><h4 className="taui-open-head">TIA session usage</h4>{p.usagePanel}</section> : null;
   const brainSettingsPanel = p.brainSettings?.(live ? s.mode : picked) ?? null;
   const wakePanel = p.wakePhrases?.(live ? s.mode : picked) ?? null;
 
   const lines = transcriptLines(s);
+  // v6.8.8.6 4B: the stage transcript follows the newest line while he is at its bottom (stageLayout.ts says why).
+  const follow = useStickToBottom<HTMLOListElement>(`${lines.length}:${lines.at(-1)?.text.length ?? 0}:${lines.at(-1)?.note ?? ''}`);
   const lastReply = [...s.turns].reverse().find(t => t.role === 'assistant'), lastReplyId = lastReply?.role === 'assistant' ? lastReply.responseId : null;
   const pendingShortcut = live && p.shortcutAsk ? p.shortcutAsk(s.sessionId) : null;
   /* v6.8.5.2 — a look's evidence belongs to its own turn: "View vision evidence" opens the read-only panel for it. */
@@ -459,26 +491,30 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       <button type="button" className="locai-pill tai-pill-tertiary" onClick={() => p.onSay!('Not now.')}>Not now</button></div>}
     {turn.evidenceReceipts?.length ? <DetailPill title="Retrieval evidence">{turn.evidenceReceipts.map((r,i) => <p key={i}>{r}</p>)}{turn.governorRecommendation && <pre>{JSON.stringify(turn.governorRecommendation,null,2)}</pre>}</DetailPill> : null}
   </>; };
+  /* v6.8.8.6 4B: a reply she began and dropped before any sound is folded into the reply that followed; its detail on demand. */
+  const foldedPill = (l: { id: string; folded?: string[] }) => l.folded?.length ? <DetailPill title={`${l.folded.length} earlier start${l.folded.length === 1 ? '' : 's'} dropped`} data-tai-folded={l.folded.length}>{l.folded.map((n, i) => <p key={i} className="tai-fine">Began a reply and dropped it before any of it was heard: {n}</p>)}</DetailPill> : null;
   const inspector = inspect && p.renderVisionEvidence ? p.renderVisionEvidence(s, inspect, () => setInspect(null)) : null;
-  const streamer = <ol className="tai-streamer" aria-live="polite" aria-label="Live conversation" data-tai-streamer>{lines.map(l => <li key={l.id} data-who={l.who}{...(l.who !== 'TAI' && l.label !== l.who ? { 'data-from': l.label.slice(l.who.length + 3) } : {})}><strong>{l.label}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{turnExtras(l.id)}</li>)}{p.afterTurns}</ol>;
+  const streamer = <ol className="tai-streamer" aria-live="polite" aria-label="Live conversation" data-tai-streamer ref={follow.ref} onScroll={follow.onScroll}>{lines.map(l => <li key={l.id} data-who={l.who}{...(l.who !== 'TAI' && l.label !== l.who ? { 'data-from': l.label.slice(l.who.length + 3) } : {})}><strong>{l.label}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{foldedPill(l)}{turnExtras(l.id)}</li>)}{p.afterTurns}</ol>;
   const transcript = (
     <ol className="tai-transcript" aria-live="polite" aria-label="Conversation transcript">
       {lines.length === 0
         ? <li className="tai-empty">Type below or start a voice session. Plain text talks to TIA; “/” opens a destination.</li>
-        : lines.map((l) => <li key={l.id} data-who={l.who}{...(l.who !== 'TAI' && l.label !== l.who ? { 'data-from': l.label.slice(l.who.length + 3) } : {})}><strong>{l.label}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{turnExtras(l.id)}</li>)}
+        : lines.map((l) => <li key={l.id} data-who={l.who}{...(l.who !== 'TAI' && l.label !== l.who ? { 'data-from': l.label.slice(l.who.length + 3) } : {})}><strong>{l.label}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{foldedPill(l)}{turnExtras(l.id)}</li>)}
       {p.afterTurns}
     </ol>
   );
 
-  /* G2b item 4 [T]: Tools is a section of the rail (after How TIA is set up), shown, not folded. */
+  /* G2b item 4 [T]: Tools is a section of the rail (after How TIA is set up), shown, not folded.
+     v6.8.8.6 Gate R (Ty, 12-05: "Model tools" and "Tools" were "separate and redundant"): one section. The selected
+     model's own tools come first, then the composer's commands. */
   const tools = (extra?: ReactNode) => (
     <section className="tai-tools" data-tai-tools aria-labelledby={`${consentHelp}-tools`}>
       <h4 className="taui-open-head" id={`${consentHelp}-tools`}>Tools</h4>
-      <div className="tai-tools-body">{p.tools}{extra}</div>
+      <div className="tai-tools-body">{p.modelTools?.(live ? s.mode : picked)}{p.tools}{extra}</div>
     </section>
   );
 
-  return { status, interrupt, sessionPanel, stylePanel, parametersPanel, brainSettingsPanel, wakePanel, usage, transcript, streamer, tools, live, posture, inspector };
+  return { status, interrupt, sessionPanel, cardsPanel, sessionStartPanel, historyPanel, diagnosticsPanel, stylePanel, parametersPanel, brainSettingsPanel, wakePanel, usage, transcript, streamer, tools, live, posture, inspector };
 }
 
 /** Stacked composition (used when TAI is not hosted on its stage layout). */
@@ -487,7 +523,7 @@ export function TaiConversation(p: TaiConversationProps) {
   return (
     <section className="tai-conversation" aria-label="TIA conversation">
       {parts.status}
-      {parts.stylePanel}{parts.sessionPanel}{parts.parametersPanel}{parts.brainSettingsPanel}
+      {parts.stylePanel}{parts.cardsPanel}{parts.parametersPanel}{parts.sessionStartPanel}{parts.historyPanel}{parts.brainSettingsPanel}
       {parts.transcript}
       {p.composer}
       {p.approvals}

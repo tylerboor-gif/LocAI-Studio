@@ -16,8 +16,8 @@ await provesAsync({...C,id:'corrective.reminder_leads_and_interrupted_stays_pend
  let consume=0,observed:((basis:'spoken'|'text-shown')=>void)|null=null;const chunks:string[]=[];
  const r=withTriggerNotices(brain,{notices:async()=>[notice],consume:async()=>{consume++;},present:async()=>{}});
  const ctx={turnIndex:1,onText:(s:string)=>chunks.push(s),onDelivery:(_text:string,cb:typeof observed)=>{observed=cb;}};
- await r.respond('Tell me what you can do',ctx);assert.ok(chunks.join('').startsWith('Stretch your legs.'));assert.equal(consume,0,'generation/presentation alone never consumes speech');
- chunks.length=0;await r.respond('Another question',ctx);assert.ok(chunks.join('').startsWith('Stretch your legs.'),'unheard/interrupted notice remains recoverable');
+ await r.respond('Tell me what you can do',ctx);assert.ok(chunks.join('').startsWith('Reminder: Stretch your legs.'),'B5: with a brain that writes no bridge, LocAI\'s exact "Reminder: …" block still leads (old: bare reminder text)');assert.equal(consume,0,'generation/presentation alone never consumes speech');
+ chunks.length=0;await r.respond('Another question',ctx);assert.ok(chunks.join('').startsWith('Reminder: Stretch your legs.'),'unheard/interrupted notice remains recoverable');
  observed!('spoken');await Promise.resolve();assert.equal(consume,1);chunks.length=0;await r.respond('What is on my calendar?',ctx);assert.equal(chunks.join(''),'The ordinary answer.','consumed notice cannot contaminate another turn');
 });
 await provesAsync({...C,id:'corrective.brief_only_explicit_or_greeting_and_consumed_once'},async()=>{

@@ -99,7 +99,7 @@ export function readAddressed(values: Record<string, unknown>, c: AddressedCandi
 }
 export function addressedFinding(c: AddressedCandidate, now: number): Finding {
   return {
-    id: c.key, subject: 'cleanup', kind: 'issue-addressed', code: 'addressed', createdAt: now, state: 'open',
+    id: c.key, about: `issue:#${c.issue.number}`, subject: 'cleanup', kind: 'issue-addressed', code: 'addressed', createdAt: now, state: 'open',
     title: `Issue #${c.issue.number} may already be done`,
     summary: `Commit ${shortSha(c.commit.sha)} (${day(c.commit.date)}) looks like it already does what issue #${c.issue.number} asks. Check it in Work Queue and resolve or close it there.`,
     evidence: [issueEv(c.issue), commitEv(c.commit)], actions: ['open-in-work-queue', 'dismiss'], focusIssue: c.issue.number,
@@ -110,8 +110,8 @@ export function addressedFinding(c: AddressedCandidate, now: number): Finding {
 export function housekeepingFindings(issues: readonly IssueRead[], now: number): Finding[] {
   const open = issues.filter(i => !i.isIndex);
   const out: Finding[] = [];
-  const base = (id: string, code: string, title: string, summary: string, ev: IssueRead[]): Finding => ({
-    id, subject: 'cleanup', kind: 'housekeeping', code, title, summary, createdAt: now, state: 'open', evidence: ev.map(issueEv),
+  const base = (id: string, code: string, title: string, summary: string, ev: IssueRead[], about: string = code): Finding => ({
+    id, about, subject: 'cleanup', kind: 'housekeeping', code, title, summary, createdAt: now, state: 'open', evidence: ev.map(issueEv),
     actions: ['open-in-work-queue', 'dismiss'], focusIssue: ev[0]?.number,
   });
   // Same title: likely duplicates.
@@ -121,7 +121,7 @@ export function housekeepingFindings(issues: readonly IssueRead[], now: number):
     if (group.length < 2) continue;
     const g = [...group].sort((a, b) => a.number - b.number).slice(0, 5);
     out.push(base(`duplicate:${list(g.map(i => i.number))}`, 'duplicate-title', `Issues ${list(g.map(i => i.number))} have the same title`,
-      `Open issues ${list(g.map(i => i.number))} are all titled “${clip(g[0].title, 80)}”. One may be a duplicate; check them in Work Queue.`, [...g].reverse()));
+      `Open issues ${list(g.map(i => i.number))} are all titled “${clip(g[0].title, 80)}”. One may be a duplicate; check them in Work Queue.`, [...g].reverse(), `duplicate:${normaliseTitle(g[0].title)}`));
   }
   // No label or milestone, while the repository uses them (at least half the open issues have one).
   const tagged = open.filter(i => i.labels.length || i.milestone);
@@ -148,7 +148,7 @@ export function jobFinding(j: JobRead, now: number, touches: string[] | null): F
   const ev: Evidence[] = [{ kind: 'job', ref: j.id, title: clip(j.name, 200), date: new Date(j.finishedAt ?? j.updatedAt).toISOString() }];
   const files = touches?.length ? `\n\nFiles this is likely to touch: ${touches.slice(0, 20).join(', ')}` : '';
   return {
-    id: `job:${j.id}`, subject: 'cleanup', kind: 'job-follow-up', code: 'stopped-job', createdAt: now, state: 'open',
+    id: `job:${j.id}`, about: `job:${j.id}`, subject: 'cleanup', kind: 'job-follow-up', code: 'stopped-job', createdAt: now, state: 'open',
     title: `“${clip(j.name, 80)}” stopped and wasn’t run again`,
     summary: `The Hub job “${clip(j.name, 80)}” stopped on ${day(j.finishedAt ?? j.updatedAt)} and no later job did the same work. A draft can redo it; nothing starts until you run it.`,
     evidence: ev, actions: ['make-draft-job', 'file-as-ticket', 'dismiss'],

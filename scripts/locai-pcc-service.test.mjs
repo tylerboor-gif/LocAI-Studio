@@ -435,6 +435,32 @@ test('generate: Qwen\'s stream from the private cloud (started with fm serve\'s 
   await r.svc.stop();
 });
 
+test('6C K5: generate\'s 503 refusals (not-running, pcc-unavailable) keep a receipt, and receipts() hands out a copy', async () => {
+  const sink = () => Object.assign(new EventEmitter(), { writeHead() {}, flushHeaders() {}, write() {}, end() {}, writableEnded: false, destroyed: false });
+  const ask = { requestId: 'k5-refused', purpose: 'turn', messages: [{ role: 'user', content: 'hi' }] };
+  // not ready: refused as not-running, kept
+  const down = rig({ port: PORT });
+  const out0 = await call(down.svc, 'POST', '/tai/pcc/generate', ask, undefined, sink());
+  assert.equal(out0.code, 503); assert.equal(out0.body.code, 'not-running');
+  const kept0 = down.svc.receipts();
+  assert.equal(kept0.length, 1); assert.equal(down.fetches.length, 0, 'nothing reached Apple');
+  assert.deepEqual([kept0[0].id, kept0[0].ok, kept0[0].purpose, kept0[0].httpStatus, kept0[0].bytes, kept0[0].totalMs, kept0[0].error], ['k5-refused', false, 'turn', null, 0, 0, { code: 'not-running', body: '' }]);
+  // ready but the private cloud is refused in this context: refused as pcc-unavailable, kept
+  const noPcc = rig({ port: PORT, checkContext: true, tty: true, fetchImpl: routeFetch(() => true), osascript: async () => ({ code: 1, stdout: '', stderr: 'execution error: Not authorized to send Apple events to Terminal. (-1743)' }) });
+  const s = await noPcc.svc.start();
+  assert.equal(s.state, 'ready'); assert.equal(s.pccCheck.available, false);
+  const out1 = await call(noPcc.svc, 'POST', '/tai/pcc/generate', { ...ask, requestId: 'k5-nopcc', purpose: 'not-a-purpose' }, undefined, sink());
+  assert.equal(out1.code, 503); assert.equal(out1.body.code, 'pcc-unavailable');
+  const kept1 = noPcc.svc.receipts().filter(r => r.id === 'k5-nopcc');
+  assert.equal(kept1.length, 1); assert.deepEqual([kept1[0].ok, kept1[0].purpose, kept1[0].httpStatus, kept1[0].bytes, kept1[0].error], [false, 'turn', null, 0, { code: 'pcc-unavailable', body: '' }], 'a purpose it does not know reads as turn');
+  // receipts() is a copy: changing what it returned changes nothing inside the service
+  const copy = down.svc.receipts();
+  copy[0].ok = true; copy[0].error.code = 'changed'; copy.length = 0;
+  const again = down.svc.receipts();
+  assert.equal(again.length, 1); assert.equal(again[0].ok, false); assert.equal(down.svc.receipts()[0].id, 'k5-refused');
+  await noPcc.svc.stop();
+});
+
 /* ── v6.8.8.2 after Gate B: pictures (B6) and the prompt budget (B8) ── */
 test('withImage: the picture goes beside the text of the LAST user message; without a picture or a user message nothing changes', async () => {
   const { withImage } = await import('./locai-pcc-service.mjs');

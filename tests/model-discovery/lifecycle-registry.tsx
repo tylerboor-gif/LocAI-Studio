@@ -27,7 +27,7 @@ proves({ claim: 'models.lifecycle_registry', id: 'v6666.d.reconcile_states', evi
   assert.equal(life('xai', 'grok-code-fast-1'), 'retired');
   assert.equal(life('openai', 'gpt-4o-mini'), 'ignored');
   assert.equal(life('openai', 'text-embedding-3-large'), 'ignored');
-  assert.equal(life('openai', 'gpt-7-nova'), 'new');
+  assert.equal(life('openai', 'gpt-9.9-nova-fixture'), 'new');
 });
 
 proves({ claim: 'models.tombstones', id: 'v6666.d.tombstones_never_resurrect', evidence: 'production-behavior', sourceRef: 'modelDiscovery.ts tombstoneModel / reconcileRawId tombstone-first' }, () => {
@@ -36,11 +36,11 @@ proves({ claim: 'models.tombstones', id: 'v6666.d.tombstones_never_resurrect', e
   recordRawCatalog('xai', ['grok-code-fast-1', 'grok-4.7']);
   assert.ok(tombstones().some(t => t.model === 'grok-code-fast-1'));
   // An id retired at runtime (not in any seed) stays dead even though the provider keeps listing it.
-  tombstoneModel('openai', 'gpt-7-nova', { source: 'owner: retired after qualification', replacement: 'gpt-6-sol' });
-  const fresh = recordRawCatalog('openai', ['gpt-7-nova', 'gpt-7-nova'], { now: 5 });
+  tombstoneModel('openai', 'gpt-9.9-nova-fixture', { source: 'owner: retired after qualification', replacement: 'gpt-6-sol' });
+  const fresh = recordRawCatalog('openai', ['gpt-9.9-nova-fixture', 'gpt-9.9-nova-fixture'], { now: 5 });
   assert.deepEqual(fresh, [], 'a retired slug is never New');
-  assert.equal(discoveries().find(d => d.model === 'gpt-7-nova')!.lifecycle, 'retired');
-  assert.ok(!pendingDiscoveries().some(d => d.model === 'gpt-7-nova' || d.model === 'grok-code-fast-1'), 'no Learn & Integrate for retired ids');
+  assert.equal(discoveries().find(d => d.model === 'gpt-9.9-nova-fixture')!.lifecycle, 'retired');
+  assert.ok(!pendingDiscoveries().some(d => d.model === 'gpt-9.9-nova-fixture' || d.model === 'grok-code-fast-1'), 'no Learn & Integrate for retired ids');
 });
 
 proves({ claim: 'models.discovery_roster_boundary', id: 'v6666.reissue.stored_backlog_no_selector_cycle', evidence: 'production-behavior', sourceRef: 'modelDiscovery.pendingDiscoveries → supportedCatalogIds (independent of modelRoster)' }, () => {
@@ -81,7 +81,7 @@ proves({ claim: 'models.lifecycle_transitions', id: 'v6666.reissue.alias_clears_
 });
 
 proves({ claim: 'models.lifecycle_transitions', id: 'v6666.reissue.retired_fields_clear', evidence: 'production-behavior', sourceRef: 'modelDiscovery.canonicalDiscovery clears all reconciliation-owned optional fields' }, () => {
-  loadLegacy([stored('openai', 'gpt-7-nova', { lifecycle: 'retired', modelClass: 'chat', sunsetAt: '2020-01-01', replacement: 'old', lifecycleSource: 'old retirement' })]);
+  loadLegacy([stored('openai', 'gpt-9.9-nova-fixture', { lifecycle: 'retired', modelClass: 'chat', sunsetAt: '2020-01-01', replacement: 'old', lifecycleSource: 'old retirement' })]);
   const d = discoveries()[0];
   assert.equal(d.lifecycle, 'new');
   for (const field of ['sunsetAt', 'replacement', 'lifecycleSource'] as const) {
@@ -91,13 +91,13 @@ proves({ claim: 'models.lifecycle_transitions', id: 'v6666.reissue.retired_field
 });
 
 proves({ claim: 'models.lifecycle_transitions', id: 'v6666.reissue.reads_do_not_save', evidence: 'production-behavior', sourceRef: 'modelDiscovery.pendingDiscoveries → canonicalDiscovery / save idempotence' }, () => {
-  loadLegacy([stored('openai', 'gpt-7-nova', { lifecycle: 'alias', aliasOf: 'old' })]);
+  loadLegacy([stored('openai', 'gpt-9.9-nova-fixture', { lifecycle: 'alias', aliasOf: 'old' })]);
   let writes = 0; let notices = 0;
   const original = localStorage.setItem.bind(localStorage);
   localStorage.setItem = (k, v) => { if (k === discoveryKey) writes++; original(k, v); };
   const off = subscribeDiscoveries(() => { notices++; });
   try {
-    assert.deepEqual(pendingDiscoveries().map(d => d.model), ['gpt-7-nova']);
+    assert.deepEqual(pendingDiscoveries().map(d => d.model), ['gpt-9.9-nova-fixture']);
     const settledWrites = writes; const settledNotices = notices;
     for (let i = 0; i < 5; i++) pendingDiscoveries();
     assert.equal(writes, settledWrites, 'repeat reads never save');
@@ -106,12 +106,12 @@ proves({ claim: 'models.lifecycle_transitions', id: 'v6666.reissue.reads_do_not_
 });
 
 proves({ claim: 'models.lifecycle_transitions', id: 'v6666.reissue.subscriber_no_recursive_notify', evidence: 'production-behavior', sourceRef: 'modelDiscovery.load migration → save → subscribeDiscoveries(pendingDiscoveries)' }, () => {
-  loadLegacy([stored('openai', 'gpt-7-nova', { lifecycle: 'alias', aliasOf: 'old' })]);
+  loadLegacy([stored('openai', 'gpt-9.9-nova-fixture', { lifecycle: 'alias', aliasOf: 'old' })]);
   let notices = 0;
   const off = subscribeDiscoveries(() => {
     notices++;
     assert.ok(notices < 3, 'subscriber cannot recursively notify itself');
-    assert.deepEqual(pendingDiscoveries().map(d => d.model), ['gpt-7-nova']);
+    assert.deepEqual(pendingDiscoveries().map(d => d.model), ['gpt-9.9-nova-fixture']);
   });
   try { pendingDiscoveries(); assert.equal(notices, 1, 'one migration notification, then convergence'); }
   finally { off(); }
@@ -123,15 +123,15 @@ proves({ claim: 'models.lifecycle_registry', id: 'v6666.reissue.legacy_migration
   assert.equal(tombstones().length, 0, 'reconciliation alone does not write a tombstone');
   loadLegacy([
     stored('xai', 'grok-code-fast-1'),
-    stored('openai', 'gpt-7-nova', { lifecycle: 'deprecated', sunsetAt: '2020-01-01', lifecycleSource: 'old' }),
+    stored('openai', 'gpt-9.9-nova-fixture', { lifecycle: 'deprecated', sunsetAt: '2020-01-01', lifecycleSource: 'old' }),
     stored('openai', 'gpt-6-sol-2026-09-22', { lifecycle: 'supported', state: 'supported', replacement: 'old' }),
   ]);
-  assert.deepEqual(pendingDiscoveries().map(d => d.model), ['gpt-7-nova']);
+  assert.deepEqual(pendingDiscoveries().map(d => d.model), ['gpt-9.9-nova-fixture']);
   assert.ok(tombstones().some(t => t.model === 'grok-code-fast-1'), 'stored retired seed is durably migrated');
   const migrated = JSON.parse(localStorage.getItem(discoveryKey)!);
-  assert.equal(migrated.find((d: { model: string }) => d.model === 'gpt-7-nova').sunsetAt, undefined);
+  assert.equal(migrated.find((d: { model: string }) => d.model === 'gpt-9.9-nova-fixture').sunsetAt, undefined);
   assert.equal(migrated.find((d: { model: string }) => d.model === 'gpt-6-sol-2026-09-22').replacement, undefined);
-  assert.deepEqual(pendingDiscoveries().map(d => d.model), ['gpt-7-nova'], 'second read is stable');
+  assert.deepEqual(pendingDiscoveries().map(d => d.model), ['gpt-9.9-nova-fixture'], 'second read is stable');
 });
 
 proves({ claim: 'models.non_chat_discovery', id: 'v6666.d.non_chat_alerts', evidence: 'production-behavior', sourceRef: 'modelDiscovery.ts recordRawCatalog + pendingDiscoveries ← ALERTING_CLASSES' }, () => {
@@ -156,7 +156,7 @@ proves({ claim: 'models.non_chat_discovery', id: 'v6666.d.non_chat_alerts', evid
 
 proves({ claim: 'models.lifecycle_registry', id: 'v6666.d.backlog_migration', evidence: 'production-behavior', sourceRef: 'modelDiscovery.ts load() re-reconciles stored records' }, () => {
   // v6.6.6.5 stored discoveries with no lifecycle — the "74 new models" backlog shape.
-  const legacy = ['gpt-6-sol-2026-09-22', 'kimi-k2.5', 'gemini-2.5-flash-image', 'gemini-flash-latest', 'gpt-4o-audio-preview', 'gpt-7-nova']
+  const legacy = ['gpt-6-sol-2026-09-22', 'kimi-k2.5', 'gemini-2.5-flash-image', 'gemini-flash-latest', 'gpt-4o-audio-preview', 'gpt-9.9-nova-fixture']
     .map((model, i) => ({ provider: model.startsWith('gpt') ? 'openai' : model.startsWith('kimi') ? 'kimi' : 'gemini', model, firstSeenAt: i, lastSeenAt: i, source: 'raw-catalog', state: 'discovered' }));
   __resetDiscoveriesForTests();
   localStorage.setItem('locai:model-discovery:v1', JSON.stringify(legacy));
@@ -164,9 +164,9 @@ proves({ claim: 'models.lifecycle_registry', id: 'v6666.d.backlog_migration', ev
   const byModel = Object.fromEntries(discoveries().map(d => [d.model, d.lifecycle]));
   assert.deepEqual(byModel, {
     'gpt-6-sol-2026-09-22': 'alias', 'kimi-k2.5': 'retired', 'gemini-2.5-flash-image': 'deprecated',
-    'gemini-flash-latest': 'alias', 'gpt-4o-audio-preview': 'ignored', 'gpt-7-nova': 'new',
+    'gemini-flash-latest': 'alias', 'gpt-4o-audio-preview': 'ignored', 'gpt-9.9-nova-fixture': 'new',
   });
-  assert.deepEqual(pendingDiscoveries().map(d => d.model), ['gpt-7-nova'], 'six stored "new" records collapse to the one genuinely new model');
+  assert.deepEqual(pendingDiscoveries().map(d => d.model), ['gpt-9.9-nova-fixture'], 'six stored "new" records collapse to the one genuinely new model');
 });
 
 await provesAsync({ claim: 'models.new_model_indicator', id: 'v6666.d.indicator_new_only', evidence: 'production-mount', sourceRef: 'src/components/NewModelsIndicator.tsx + NewModelsSpace.tsx ← pendingDiscoveries / nonChatDiscoveries' }, async () => {

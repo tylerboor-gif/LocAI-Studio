@@ -729,7 +729,7 @@ func herAudio(_ id: String, summary: String, endAt: Double, ambient: Float = 0.0
     let keep = Set(["partial", "final", "turnReopened", "echoSuppressed", "bargeIn", "speechStarted", "lateResultAbsorbed"])
     let events = simEvents.filter { keep.contains($0.type) }.map { e -> [String: Any] in
         var f: [String: Any] = ["type": e.type, "atMs": Int(e.at)]
-        for k in ["turnId", "provisional", "settledBy", "revision", "held", "from", "reason", "afterResponse", "final", "chars", "text"] { if let v = e.fields[k] { f[k] = v } }
+        for k in ["turnId", "provisional", "settledBy", "revision", "held", "from", "reason", "afterResponse", "final", "chars", "text", "afterHerPlayback"] { if let v = e.fields[k] { f[k] = v } }
         return f
     }
     let logKinds = Set(["close", "settle", "late", "suppressed", "timerFired", "boundary", "closeWaited"])
@@ -856,3 +856,86 @@ a6Rows.append(["turnTakingScenario": "A6f-ends-her-speech", "summary": "VoiceTur
 for row in a6Rows {
     if let data = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]), let text = String(data: data, encoding: .utf8) { print(text) }
 }
+
+// v6.8.8.6 session 5A Gate K3 (his words after her reply ended): a turn that began while her reply played used to be dropped whole at its
+// close ("playback-turn") unless a barge-in was confirmed. Ty's tai-mxc402og-ylqwq6 apple-u8: an 8-character result while r7 played, r7's
+// last segment ended, about 2.2 s later he spoke about 5.2 s at 10 to 50 milli, the results grew to 79 characters, and all of it was
+// dropped. Now the words after the playback part are his turn when live voice at his level lasted the energy hold time after her
+// playback ended (and the turn was not yielded to, and those words are not hers again). The timings are the log's shape; the words are
+// neutral stand-ins (house rule 1). The audio clock is the wall clock + 60 ms. tests/live-session/v6886-s5a-gate-k-voice.ts asserts the rows.
+let k3HerS1 = "Those are three kinds of lamp and each one has its own base and shade."
+let k3HerS2 = "The tall one suits a desk and the round one suits a table by the bed."
+let k3Her: [HerSeg] = [HerSeg(id: "apple-r7-s1", reply: "apple-r7", text: k3HerS1, start: 2_000, end: 8_000, final: false),
+                       HerSeg(id: "apple-r7-s2", reply: "apple-r7", text: k3HerS2, start: 8_020, end: 14_238, final: true)]
+/// The turn's first part, over her reply: "so which" (8 characters) at 8_000 and again at ~9_800, ~11_600, ~13_400 and, after her end + the 600 ms grace, at 15_000.
+let k3Start: [TTResult] = [8_000, 9_800, 11_600, 13_400, 15_000].map { TTResult(at: $0, text: "so which", final: false, start: 6.1, end: ($0 + 60) / 1000) }
+/// His words after it, growing from ~17_000 to a final at 21_800: cumulative text starting with the same two playback words.
+func k3Growth(_ his: [String]) -> [TTResult] {
+    let steps = 7, first = 17_000.0, last = 21_100.0
+    var out: [TTResult] = []
+    for i in 1...steps {
+        let n = max(1, Int((Double(his.count) * Double(i) / Double(steps)).rounded()))
+        let at = first + (last - first) * Double(i - 1) / Double(steps - 1)
+        out.append(TTResult(at: at, text: "so which " + his.prefix(n).joined(separator: " "), final: false, start: 6.1, end: (at + 60) / 1000))
+    }
+    out.append(TTResult(at: 21_800, text: "so which " + his.joined(separator: " "), final: true, start: 16.5, end: 21.86))
+    return out
+}
+let k3His = "I plan to repaint the garden shed before the autumn rain comes back in".split(separator: " ").map(String.init)   // 70 characters; with "so which " 79
+let k3HerAgain = "a table by the bed".split(separator: " ").map(String.init)   // her own last words again
+var k3Rows: [[String: Any]] = []
+// K3a: his voice after her end (16_451 to 21_652 at 0.03): his words only, one final.
+k3Rows.append(herAudio("K3a-his-words-after-her-end", summary: "A turn begins with 8 characters while her reply plays (\"so which\": not her words); her reply ends; he speaks about 5.2 s at his level; the turn grows to 79 characters: one final of the whole turn, the part heard over her playback kept at its front as his (session 5B R3b: afterHerPlayback droppedWords 0, no playback-part note).", endAt: 26_000,
+    voice: [ttBurst(16_451, 21_652, 0.03)], results: k3Start + k3Growth(k3His), segs: k3Her))
+// K3b: the same results with no voiced buffers at all (ambient only): dropped whole as before (the log's u12 to u15 shape).
+k3Rows.append(herAudio("K3b-no-voice-after-her-end-dropped-as-before", summary: "The same turn with no live voice after her reply ended (ambient only): dropped as a playback turn, no final.", endAt: 26_000,
+    voice: [], results: k3Start + k3Growth(k3His), segs: k3Her))
+// K3b2: only her words re-reported after her end, no voice: dropped as before, nothing new.
+k3Rows.append(herAudio("K3b2-only-the-playback-words-again-no-voice", summary: "The playback words re-reported after her end and nothing more, no voice: dropped as a playback turn.", endAt: 22_000,
+    voice: [], results: k3Start, segs: k3Her))
+// K3c: voice after her end, but the words after the playback part are her own last words again: dropped as before.
+k3Rows.append(herAudio("K3c-her-last-words-again-with-voice-dropped-as-before", summary: "Live voice after her end, but the words after the two playback words are the end of her own sentence again: dropped as a playback turn.", endAt: 26_000,
+    voice: [ttBurst(16_451, 21_652, 0.03)], results: k3Start + [
+        TTResult(at: 17_000, text: "so which a table", final: false, start: 6.1, end: 17.06), TTResult(at: 18_500, text: "so which a table by", final: false, start: 6.1, end: 18.56),
+        TTResult(at: 20_000, text: "so which a table by the bed", final: false, start: 6.1, end: 20.06), TTResult(at: 21_800, text: "so which a table by the bed", final: true, start: 16.5, end: 21.86)], segs: k3Her))
+// K3d: a short voiced blip after her end, under the 200 ms hold (two buffers, 171 ms): dropped as before.
+k3Rows.append(herAudio("K3d-short-voiced-blip-after-her-end-dropped-as-before", summary: "One short voiced blip (under 200 ms) after her end; the turn grows with his words: dropped as a playback turn.", endAt: 26_000,
+    voice: [ttBurst(16_451, 16_600, 0.03)], results: k3Start + k3Growth(k3His), segs: k3Her))
+// K3e: input at the room's own level after her end (0.0015, under the 0.002 absolute minimum his level can fall to): no voice counted, dropped.
+k3Rows.append(herAudio("K3e-voice-at-the-room-floor-after-her-end-dropped-as-before", summary: "Input at the room's own level after her end (0.0015, under the 0.002 minimum): not his voice, dropped as a playback turn.", endAt: 26_000,
+    voice: [ttBurst(16_451, 21_652, 0.0015)], results: k3Start + k3Growth(k3His), segs: k3Her))
+// K3f: his voice during her playback past the gate (a confirmed barge-in): unchanged, his turn as before (A6e3 is its shape); kept here beside the new cases.
+k3Rows.append(herAudio("K3f-a-confirmed-barge-in-is-still-his", summary: "He talks over her sentence at a level above the gate, with recognised words: bargeIn, then his final (no afterHerPlayback: the whole turn is his).", endAt: 14_000, ambient: 0.003,
+    voice: [ttBurst(3_000, 5_000, 0.08)],
+    results: [TTResult(at: 3_600, text: "how", final: false, start: 3.0, end: 3.6), TTResult(at: 3_900, text: "how about", final: false, start: 3.0, end: 3.9), TTResult(at: 4_400, text: "how about reverb", final: true, start: 3.0, end: 4.4)],
+    segs: [HerSeg(id: "apple-r3-s1", reply: "apple-r3", text: "Here are ten tips for recording vocals at home. First, pick a quiet room with soft furnishings.", start: 1_000, end: 9_000, final: true)],
+    script: { e in
+        simOnEmit = { type, _ in
+            guard type == "bargeIn" else { return }
+            simAfter(30, SimWork { e.e.stopAcknowledged(cause: nil); e.e.segmentEnded(utteranceId: "apple-r3-s1", completed: false) })
+        }
+    }))
+// v6.8.8.6 session 5B R3b, from Ty's tai-mxc89mt4 apple-u2: her reply ended at 14_238; his "how" (not a word of her reply) was recognized over her
+// last half second, his voice ran 14_900 to 17_500 at 0.03 and the results grew to the whole question. Before: "how" was dropped as the playback part
+// and "many legs does a spider have" was all that was left. Now the part heard over her playback is dropped only when it is her words.
+func k3Grow(_ lead: String, _ his: [String], at times: [Double], finalAt: Double) -> [TTResult] {
+    var out: [TTResult] = []
+    for (i, at) in times.enumerated() { out.append(TTResult(at: at, text: lead + " " + his.prefix(i + 1).joined(separator: " "), final: false, start: 13.5, end: (at + 60) / 1000)) }
+    out.append(TTResult(at: finalAt, text: lead + " " + his.joined(separator: " "), final: true, start: 13.5, end: (finalAt + 60) / 1000))
+    return out
+}
+k3Rows.append(herAudio("K3g-his-how-over-her-last-half-second-stays-his", summary: "His \"how\" (not her words) is recognized over her last half second; her reply ends at 14_238; his voice runs 14_900 to 17_500; the results grow to \"how many legs does a spider have\": one final with the whole question, afterHerPlayback droppedWords 0.", endAt: 22_000,
+    voice: [ttBurst(14_900, 17_500, 0.03)],
+    results: [TTResult(at: 13_800, text: "how", final: false, start: 13.5, end: 13.86)] + [
+        TTResult(at: 14_900, text: "how many", final: false, start: 13.5, end: 14.96), TTResult(at: 15_700, text: "how many legs", final: false, start: 13.5, end: 15.76),
+        TTResult(at: 16_500, text: "how many legs does a", final: false, start: 13.5, end: 16.56), TTResult(at: 17_100, text: "how many legs does a spider", final: false, start: 13.5, end: 17.16),
+        TTResult(at: 17_800, text: "how many legs does a spider have", final: true, start: 13.5, end: 17.86)], segs: k3Her))
+// K3h: the part heard over her playback IS her own last words (recognized over her last half second): it is dropped, his words after are his turn.
+k3Rows.append(herAudio("K3h-her-own-last-words-over-her-playback-are-dropped", summary: "Her own last words (\"the bed\") are recognized over her last half second; her reply ends; his voice and words follow: the final is only his words, afterHerPlayback droppedWords 2, a playback-part note.", endAt: 22_000,
+    voice: [ttBurst(14_900, 17_500, 0.03)],
+    results: [TTResult(at: 13_800, text: "the bed", final: false, start: 13.5, end: 13.86)]
+        + k3Grow("the bed", "which one costs less".split(separator: " ").map(String.init), at: [14_900, 15_900, 16_700, 17_200], finalAt: 17_800), segs: k3Her))
+for row in k3Rows {
+    if let data = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]), let text = String(data: data, encoding: .utf8) { print(text) }
+}
+

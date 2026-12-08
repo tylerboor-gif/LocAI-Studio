@@ -54,12 +54,13 @@ test('planConsolidation: scripted, host text, grounding, duplicates, outdated an
     m('o1', 'Ty is working on the album Harbour Lights.', { subject: 'album', category: 'project', createdAt: 10, source: 'tai-learned', tier: 'core' }),
     m('o2', 'Ty is now calling the album Night Ferry.', { subject: 'album', category: 'project', createdAt: 20, source: 'tai-learned', tier: 'core' }),
     m('bad', 'Ty drinks his coffee black.', { tier: 'known', source: 'owner', sourceRefs: [] }),
+    m('quiet', 'Ty owns a red bicycle for weekend rides.', { tier: 'known', source: 'owner', sourceRefs: [] }),   // v6.8.8.6 D1: supplied to the corrected turn, never used by its reply
   ];
   const turns = [
     { turnId: 't1', sessionId: 's1', text: { prompt: 'I might look at some new speakers at some point.', response: '' } },
     { turnId: 't2', sessionId: 's1', text: { prompt: 'I mix on the studio monitors at night, and I prefer Logic over Ableton for mixing.', response: '' } },
     { turnId: 't3', sessionId: 's2', route: { host: { kind: 'reminder', whole: true } }, text: { prompt: '', response: 'Stretch your legs, you have been sitting an hour.' } },
-    { turnId: 't4', sessionId: 's3', outcome: { ownerCorrection: true }, route: { contextManifest: { supplied: [{ id: 'bad', kind: 'memory' }] } }, text: { prompt: 'No, I take milk.', response: '' } },
+    { turnId: 't4', sessionId: 's3', outcome: { ownerCorrection: true }, route: { contextManifest: { supplied: [{ id: 'bad', kind: 'memory' }, { id: 'quiet', kind: 'memory' }] } }, text: { prompt: 'No, I take milk.', response: 'You take your coffee black, so no milk in it.' } },
   ];
   const steps = planConsolidation({ memories, turns, scriptedWindows: [{ id: 'w', startedAt: 4000, endedAt: 6000 }] });
   const by = Object.fromEntries(steps.map(s => [s.memoryId, s]));
@@ -69,6 +70,7 @@ test('planConsolidation: scripted, host text, grounding, duplicates, outdated an
   assert.equal(by.d2.kind, 'merge-duplicate'); assert.equal(by.d2.keptId, 'd1', 'the stronger one stays');
   assert.equal(by.o1.kind, 'supersede-outdated'); assert.equal(by.o1.keptId, 'o2', 'the later one on the same subject stays');
   assert.equal(by.bad.kind, 'demote-corrected'); assert.deepEqual(by.bad.turnIds, ['t4']);
+  assert.equal(by.quiet, undefined, 'v6.8.8.6 D1: a memory the corrected turn was given but the reply did not use is not blamed');
   const ids = steps.flatMap(s => [s.memoryId, s.keptId, s.otherId].filter(Boolean));
   assert.equal(new Set(steps.map(s => s.memoryId)).size, steps.length);
   assert.ok(!steps.some(s => s.memoryId === 'd1' || s.memoryId === 'o2'), 'a kept memory is never also dropped'); assert.ok(ids.length);
@@ -102,7 +104,7 @@ test('a pass applies consolidation, logs each change with its reason, and Undo p
 });
 
 test('Undo is refused when the memory changed since, so it never overwrites a newer edit', async () => {
-  const turns = [{ turnId: 't', sessionId: 's', outcome: { reaskedWithin30s: true }, route: { contextManifest: { supplied: [{ id: 'later', kind: 'memory' }] } }, text: { prompt: 'what?' } }];
+  const turns = [{ turnId: 't', sessionId: 's', outcome: { reaskedWithin30s: true }, route: { contextManifest: { supplied: [{ id: 'later', kind: 'memory' }] } }, text: { prompt: 'what?', response: 'You drink your coffee black.' } }];   // v6.8.8.6 D1: only a memory the reply used is blamed
   const w2 = world({ turns });
   const k = owner(w2.store, 'Ty drinks his coffee black.', { source: 'imported' });
   turns[0].route.contextManifest.supplied[0].id = k.id;

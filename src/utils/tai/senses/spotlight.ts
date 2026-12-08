@@ -2,19 +2,34 @@
 import { nativeInvoke } from '../nativeClient';
 import { registerCapabilityExecutor } from '../capabilities/dispatch';
 
-export interface SpotlightResult { path: string; name: string; size?: number; modified?: string; contentType?: string }
+export interface SpotlightResult { path: string; name: string; size?: number; modified?: string; contentType?: string; /** v6.8.8.6 5A */ tags?: string[] }
+/** v6.8.8.6 session 5A (Gate F3): filters beside the name, all inside the chosen folders. A date is a file's last change
+ *  (ISO); a type is a content type, a parent type taking all of its kinds ("public.image"); a tag is a Finder tag name. */
+export interface SpotlightFilters { modifiedAfter?: string; modifiedBefore?: string; types?: string[]; tags?: string[] }
+const ISO = /^\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:\d{2})$/;
+/** The filters in some args, kept only when well formed (as LocAI Senses checks them). Pure. */
+export function spotlightFilterArgs(a: Record<string, unknown>): SpotlightFilters {
+  const date = (v: unknown) => (typeof v === 'string' && ISO.test(v) && Number.isFinite(Date.parse(v)) ? v : undefined);
+  const list = (v: unknown, ok: (s: string) => boolean) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && ok(x)).slice(0, 8) : []);
+  const types = list(a.types, t => /^[A-Za-z0-9.-]{1,80}$/.test(t)), tags = list(a.tags, t => t.length > 0 && t.length <= 60 && !/[\u0000-\u001f]/.test(t));
+  const after = date(a.modifiedAfter), before = date(a.modifiedBefore);
+  return { ...(after ? { modifiedAfter: after } : {}), ...(before && (!after || Date.parse(before) >= Date.parse(after)) ? { modifiedBefore: before } : {}), ...(types.length ? { types } : {}), ...(tags.length ? { tags } : {}) };
+}
+const hasFilter = (f: SpotlightFilters) => !!(f.modifiedAfter || f.modifiedBefore || f.types?.length || f.tags?.length);
 /** Search the chosen folders (the launcher fills them in from the consent ledger when `scopes` is omitted). */
-export async function spotlightSearch(query: string, opts: { scopes?: string[]; limit?: number; signal?: AbortSignal } = {}): Promise<{ results: SpotlightResult[]; complete: boolean; hiddenScopes?: number; ms: number }> {
-  const { result, receipt } = await nativeInvoke<{ results: SpotlightResult[]; complete: boolean; hiddenScopes?: number }>('senses', 'spotlight', 'search', { query, limit: opts.limit ?? 25, ...(opts.scopes ? { scopes: opts.scopes } : {}) }, { signal: opts.signal, deadlineMs: 20000 });
+export async function spotlightSearch(query: string, opts: { scopes?: string[]; limit?: number; signal?: AbortSignal } & SpotlightFilters = {}): Promise<{ results: SpotlightResult[]; complete: boolean; hiddenScopes?: number; ms: number }> {
+  const filters = spotlightFilterArgs(opts as Record<string, unknown>);
+  const { result, receipt } = await nativeInvoke<{ results: SpotlightResult[]; complete: boolean; hiddenScopes?: number }>('senses', 'spotlight', 'search', { query, limit: opts.limit ?? 25, ...filters, ...(opts.scopes ? { scopes: opts.scopes } : {}) }, { signal: opts.signal, deadlineMs: 20000 });
   return { ...result, ms: receipt.ms };
 }
 
 /* v6.8.6.2 — the default binding of capability `sense.spotlight.search` (the Apple model's tool path; the Qwen conductor
    injects its own, behind its card). The launcher fills in exactly the folders the owner armed. */
 registerCapabilityExecutor('sense.spotlight.search', async (args, { signal }) => {
-  const query = String(args.query ?? '').trim().slice(0, 100);
-  if (query.length < 2) throw new Error('A file search needs at least two letters of a name.');
-  const r = await spotlightSearch(query, { limit: 20, signal });
+  const query = String(args.query ?? '').trim().slice(0, 100), filters = spotlightFilterArgs(args);
+  // F3: a filter (a date, a type or a tag) may stand in for the name.
+  if (query.length < 2 && !hasFilter(filters)) throw new Error('A file search needs at least two letters of a name, or a date, type or tag.');
+  const r = await spotlightSearch(query.length < 2 ? '' : query, { limit: 20, signal, ...filters });
   return { value: r, evidence: { count: r.results.length } };
 });
 

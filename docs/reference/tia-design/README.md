@@ -4,6 +4,9 @@ Two interactive mockups that Ty approved as **the reference for TIA's page conte
 
 - `abilities.dc.html`: TIA › Abilities. The pattern for **a page of many settings and toggles**.
 - `activity.dc.html`: TIA › Activity. The pattern for **a page of lists and history**.
+- `mini-nodes.dc.html` (added v6.8.8.6 Gate V, 12-05): Mini TIA's two neurons, ideas (warm) and changes (bright pink `#ff4fa3` since v6.8.8.6 session 2B; `#7fe3ff` before, which is her resting cyan; Mini's nodes are solid). Ty chose **A, two neurons in her network**: no label until hover, focus or click; they ride the orb and dim behind it. B (two fixed rim points) was not chosen. The source of the Design canvas `Tk39ft9dgx4cG6fVv8as2h`.
+
+- `today.dc.html` (added v6.8.8.6 session 3, 12-05): TIA › Today, locked by Ty for Gate T. The header row with Check now and Make today's brief; four readouts (Next up, Needs you, TIA is doing, Since you last looked); the brief as tiles; one Needs you list (Yours, Suggestion, Idea) with chip filters; TIA is working on; Your day as a timeline; Closed this week. Built in `src/components/TaiToday.tsx` from the shared blocks.
 
 Ty's own live examples of good UI in LocAI, to read alongside them: **Check-up › Health** and **Hub › Global Ledger**.
 

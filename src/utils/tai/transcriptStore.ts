@@ -140,7 +140,9 @@ export function createTaiTranscriptRecorder(onStatus?:(message:string)=>void,opt
     queue=task.catch(e=>{onStatus?.(`Transcript not saved: ${e instanceof Error?e.message:String(e)}`);});return task;
   };
   return{observe(e:TaiSessionEvent,s:TaiSessionV1){opts.evidence?.observe(e,s);if(!s.turns.length||['spend.updated','recovering','session.recovery'].includes(e.type))return;
-      const terminal=e.type==='session.stopped'||e.type==='error';pending.set(s.sessionId,{s,terminal:terminal||!!pending.get(s.sessionId)?.terminal});
+      // v6.8.8.6 session 5B R1: an ended conversation is retained whole however it ended (stopped, an error, or listening that
+      // ended on its own): the launcher's readings (commit, LocAI Voice's log) are collected then, not only on Stop.
+      const terminal=e.type==='session.stopped'||e.type==='error'||(e.type==='mic.stopped'&&e.reason!=='switch'&&e.reason!=='stop');pending.set(s.sessionId,{s,terminal:terminal||!!pending.get(s.sessionId)?.terminal});
       if(terminal||e.type==='playback.ended')void flush().catch(()=>undefined);
       else if(!timer){timer=setTimeout(()=>void flush().catch(()=>undefined),250);}
     },flush,

@@ -49,6 +49,11 @@ export interface Finding {
   kind: FindingKind;
   /** a short code naming what was found (e.g. 'addressed', 'duplicate-title', 'unlabelled', 'stale', 'stopped-job') */
   code: string;
+  /** v6.8.8.6 session 2 (Gate A7): what the proposal is about (one issue, one duplicate title, one job, one kind of
+   *  housekeeping). At most one open or snoozed proposal per subject; ids may still carry commits or issue lists. */
+  about?: string;
+  /** v6.8.8.6 session 4 (S4): when newer evidence was last added to this proposal. */
+  updatedAt?: number;
   title: string;
   /** one or two plain sentences, written by LocAI's template, never by the model */
   summary: string;
@@ -95,9 +100,47 @@ export function evidenceExists(evidence: readonly Evidence[], known: { issues?: 
   });
 }
 
-/** Which proposals Today shows: open ones of a subject, newest first, at most MAX_OPEN_PROPOSALS. Pure. */
+/* v6.8.8.6 session 2 (Gate A7). Causes (read at 0f9c92b5): a proposal's id carried a commit ("addressed:#12@abc1234") or
+   an issue list ("duplicate:#3, #5"), so the same issue at a newer commit, or one more duplicate, was a new id and the same
+   subject was proposed twice; and the cap of five counted open proposals only, so snoozing one ("Later") made room for a
+   sixth. Now a proposal names its subject (`about`); a second one about the same subject is not written while the first
+   is open or snoozed, and the cap counts snoozed ones too. A finding written before this gate is its own subject. */
+/* v6.8.8.6 session 4 (S4; Today showed "Issue #102 may already be done" twice, for b34c2d7 and 31d8c06). Cause: a
+   proposal written before Gate A7 has no `about`, so its subject was its id, which carries the commit; the same issue at a
+   newer commit (written with `about: issue:#102`) was a second subject. Now an "addressed" id names its issue's subject
+   whether or not `about` was written, and newer evidence is added to the open proposal (mergeEvidence) instead of a second
+   one being shown. */
+const legacyAbout = (id: string): string => { const m = /^addressed:#(\d+)@/.exec(id); return m ? `issue:#${m[1]}` : id; };
+export const aboutOf = (f: Pick<Finding, 'id' | 'about'>): string => f.about ?? legacyAbout(f.id);
+const evKey = (e: Evidence) => `${e.kind}:${e.ref}`;
+/** S4: the open proposal `into` with `newer`'s evidence added (newer first, each piece once) and its summary, which names
+ *  the newer evidence. Its id, state and first-seen time stay. Null when `newer` adds nothing. Pure. */
+export function mergeEvidence(into: Finding, newer: Finding): Finding | null {
+  const have = new Set(into.evidence.map(evKey));
+  const added = newer.evidence.filter(e => !have.has(evKey(e)));
+  if (!added.length) return null;
+  const evidence = [...newer.evidence, ...into.evidence.filter(e => !newer.evidence.some(n => evKey(n) === evKey(e)))];
+  return { ...into, evidence, summary: newer.summary, about: aboutOf(into), updatedAt: Math.max(newer.createdAt, into.updatedAt ?? 0) };
+}
+/** Does it take one of the five places? Open, or snoozed until the next conversation. */
+export const holdsPlace = (f: Pick<Finding, 'state'>) => f.state === 'open' || f.state === 'snoozed';
+/** Which proposals Today shows: open ones of a subject, newest first, one per subject, at most MAX_OPEN_PROPOSALS. Pure. */
 export function openProposals(all: readonly Finding[], subject: FindingSubject = 'cleanup'): Finding[] {
-  return all.filter(f => f.subject === subject && f.state === 'open').sort((a, b) => b.createdAt - a.createdAt).slice(0, MAX_OPEN_PROPOSALS);
+  const seen = new Set<string>();
+  return all.filter(f => f.subject === subject && f.state === 'open').sort((a, b) => b.createdAt - a.createdAt)
+    .filter(f => { const k = aboutOf(f); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, MAX_OPEN_PROPOSALS);
+}
+/** Gate A8: why a proposal is on Today, shown on demand. From what LocAI checked, never the model's words. */
+export function proposalWhy(f: Pick<Finding, 'code' | 'evidence' | 'createdAt'>): string {
+  const when = new Date(f.createdAt).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  const what: Record<string, string> = {
+    addressed: 'TIA read the issue and a later commit, and her check (citing both) said the commit already does what the issue asks.',
+    'duplicate-title': 'These open issues have the same title once case and punctuation are ignored.',
+    unlabelled: 'Most open issues in this repository have a label or milestone, and these have neither.',
+    stale: `These open issues have not changed in over ${STALE_DAYS} days.`,
+    'stopped-job': 'This Hub job stopped before it finished, and no later job did the same work.',
+  };
+  return `${what[f.code] ?? 'TIA found this while the Mac was idle.'} Found ${when}, from ${f.evidence.length} piece${f.evidence.length === 1 ? '' : 's'} of evidence.`;
 }
 
 /** How a GitHub-linked evidence item reads as a link label: "#12", "abc1234", "job 3f2a…", "W1". */

@@ -142,8 +142,8 @@ await provesAsync({ ...C, id: 'v6882.c2.the_trigger_wrapper_reports_the_host_fac
   };
   // A reminder before an unrelated answer: the first leadChars characters are LocAI's.
   const lead = await run(notice('n1', 'reminder', 'Please rotate the laundry.'), 'What is the weather?');
-  assert.equal(lead.out, 'Please rotate the laundry.\n\nIt is sunny.');
-  assert.deepEqual(lead.host, [{ kind: 'reminder', leadChars: 'Please rotate the laundry.\n\n'.length }]);
+  assert.equal(lead.out, 'Reminder: Please rotate the laundry.\n\nIt is sunny.', 'v6.8.8.6 B5: LocAI\'s block is "Reminder: …" (old: the bare text)');
+  assert.deepEqual(lead.host, [{ kind: 'reminder', leadChars: 'Reminder: Please rotate the laundry.\n\n'.length }]);
   assert.equal(modelOf(lead.out, lead.host[0]), 'It is sunny.');
   // A notice-only reply (a greeting): the whole reply is LocAI's.
   const whole = await run(notice('n2', 'reminder', 'Please rotate the laundry.'), 'Hello TAI');

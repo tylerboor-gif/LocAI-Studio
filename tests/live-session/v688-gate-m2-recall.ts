@@ -158,12 +158,12 @@ await provesAsync({ ...TYPED, id: 'v688.m2.a_typed_turn_is_learned_reinforces_an
   send({ type: 'user.typed', turnId: 't2', text: 'How big should my buffer be?' });
   reply('r2', 'On your 16 GB Mac, 256 is fine.'); await flush();
   send({ type: 'user.typed', turnId: 't3', text: 'And for mixing?' }); await flush();
-  assert.deepEqual(calls.filter(c => c[0] === 'used').at(-1), ['used', ['n1'], { reinforce: true, turnRef: 't3', sessionStartedAt: s.startedAt }], 'a typed turn reinforces');
+  assert.deepEqual(calls.filter(c => c[0] === 'used').at(-1), ['used', ['n1'], { reinforce: true, turnRef: 't2', sessionStartedAt: s.startedAt, sessionId: 'tai-m2-typed' }], 'a typed turn reinforces, credited to the turn (t2) the memory was used on (v6.8.8.6 D2)');
   // A typed correction fixes it on the spot, and says when the conversation started (a scripted one is skipped).
   noteRecall('t3', [{ id: 'n1', text: 'The owner works on a 16 GB Mac.', tier: 'noticed' }]);
   reply('r3', 'For mixing on the 16 GB Mac, 1024.'); await flush();
   send({ type: 'user.typed', turnId: 't4', text: "No, it's a 32 GB Mac", from: 'from iPhone' }); await flush();
-  assert.deepEqual(calls.find(c => c[0] === 'correct'), ['correct', 'n1', "it's a 32 GB Mac", 't4', s.startedAt], 'a typed correction (here from the paired iPhone) corrects');
+  assert.deepEqual(calls.find(c => c[0] === 'correct'), ['correct', 'n1', "it's a 32 GB Mac", 't3', s.startedAt, { sessionId: 'tai-m2-typed', heardOn: 't4' }], 'a typed correction (here from the paired iPhone) corrects the memory, on the turn it was used on (t3), heard on t4 (v6.8.8.6 D2)');
   assert.ok(!calls.some(c => c[0] === 'learn' && c[1] === 't4'), 'and is not also learned');
   // One turn is handled once, whichever event carries it.
   send({ type: 'user.typed', turnId: 't1', text: 'Remember that my studio monitors are Mackie Thump Pro XLs' }); await flush();

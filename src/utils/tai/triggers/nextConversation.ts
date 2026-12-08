@@ -1,5 +1,10 @@
 // Prepared notices are host data, never prompt instructions. Reminders lead the answer; briefs are retrieved explicitly
 // or offered on a greeting. Consumption follows actual text display / reported spoken range, not model generation.
+// v6.8.8.6 session 6C (K2): the reminder bridge of session 2 (B5) is gone. It asked the answering brain for a sentence of
+// its own and a marker; Apple's light session kept that reply in its own transcript and wrote the same sentence and the
+// marker on the next two turns, with no reminder due (tai-mxdntxji). A due reminder is LocAI's line first, word for word,
+// marked as LocAI's (`route.host`), then her answer. No brain is asked to write anything for it, and neither the reminder
+// nor a marker enters a brain's prompt or transcript.
 import { timedWait } from '../telemetry/turnTimings';
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import { triggerNotices, consumeTriggerNotice, presentTriggerNotice, type TriggerNotice } from './client';
@@ -9,6 +14,8 @@ const REST = /^\s*(?:yes|yeah|yep|sure|ok(?:ay)?|please|go on|tell me(?: the res
 const ASK = /\b(?:morning brief|my brief|read (?:me )?(?:my|the) brief|what'?s my brief)\b/i;
 /* v6.8.6.4 Gate 4 (#96): an automation's outcome is spoken only when the owner asks for it or greets TIA. */
 const UPDATES = /\b(?:any (?:updates|news)|what(?:'?s| is) (?:waiting|pending)|anything (?:waiting|pending|new)|what did my (?:automations?|triggers?) do|automation (?:updates|status))\b/i;
+/** The reminder as LocAI shows it inside her reply. Pure. */
+export const reminderBlock = (text: string) => `Reminder: ${text.trim()}`;
 /** The longest a turn waits for the list of prepared notices (ms). */
 export const NOTICE_WAIT_MS = 150;
 export function withTriggerNotices<T extends TaiResponder>(responder: T, deps: { notices?: () => Promise<TriggerNotice[]>; consume?: (id: string, basis?: string) => Promise<unknown>; present?: (id: string) => Promise<unknown>; refreshMs?: number; now?: () => number; waitMs?: number } = {}): T {
@@ -80,12 +87,13 @@ export function withTriggerNotices<T extends TaiResponder>(responder: T, deps: {
       return { ...t, generatedText, heardText: generatedText ? t.heardText : '' };
     }).filter(t => t.role !== 'assistant' || !!t.generatedText);
     if (!n || brief(n) || status(n)) return responder.respond(text, { ...context, history });
-    const prefix = `${n.text}\n\n`;
-    present(n, n.text, context);
-    context.onRoute?.(hostFact({ kind: kindOf(n), leadChars: prefix.length }));   // C2: the lead is LocAI's, the rest hers
-    context.onText?.(prefix); // before the model runs: the reminder cannot be buried by a long answer
+    // K2: LocAI's line first (before the model runs, so a long answer cannot bury it), then her answer as she writes it.
+    const block = `${reminderBlock(n.text)}\n\n`;
+    present(n, block.trim(), context);
+    context.onRoute?.(hostFact({ kind: kindOf(n), leadChars: block.length }));   // C2: the lead is LocAI's, the rest hers
+    context.onText?.(block);
     const answer = await responder.respond(text, { ...context, history });
-    return `${prefix}${answer}`;
+    return `${block}${answer}`;
   };
   return wrapped;
 }

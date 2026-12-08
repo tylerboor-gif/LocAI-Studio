@@ -129,6 +129,9 @@ export const MIGRATIONS = [
       refused TEXT NOT NULL DEFAULT '{}', dropped TEXT NOT NULL DEFAULT '{}', skipped TEXT, episode TEXT);
     CREATE INDEX IF NOT EXISTS notice_sessions_at ON notice_sessions(at);`);
   },
+  // v6.8.8.6 session 2B (Gate A2 item 5): whether a memory says Ty still owes an action (the noticer's typed `owed`):
+  // 1 owed, 0 not, NULL not judged (every memory before this build). Only an owed commitment becomes an open loop.
+  (db) => { addColumns(db, 'memories', [['owed', 'INTEGER']]); },
 ];
 
 /* ── v6.8.7.5 Gate A (item 5): the rewrite of what the system itself wrote about Ty, to "Ty" ─────────────────────────
@@ -290,7 +293,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
   const setSetting = (k, v) => db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, JSON.stringify(v));
   const row = (r) => r && ({ id: r.id, text: r.text, kind: r.kind, source: r.source, createdAt: r.created_at, updatedAt: r.updated_at, sourceRefs: JSON.parse(r.source_refs), ...(r.deleted_at ? { deletedAt: r.deleted_at } : {}),
     tier: r.tier ?? 'known', reinforcedCount: r.reinforced_count ?? 0, lastUsedAt: r.last_used_at ?? null, expiresAt: r.expires_at ?? null, ...(r.superseded_by ? { supersededBy: r.superseded_by } : {}),
-    category: r.category ?? null, subject: r.subject ?? null, why: r.why ?? null, confirmedAt: r.confirmed_at ?? null });
+    category: r.category ?? null, subject: r.subject ?? null, why: r.why ?? null, confirmedAt: r.confirmed_at ?? null, owed: r.owed == null ? null : r.owed === 1 });
   const journal = (op, data) => store.jsonl({ at: now(), op, ...data });
   const backend = () => setting('backend', embedder ? 'apple-nl' : 'keyword');
   const currentModel = () => setting('model', null);
@@ -331,6 +334,12 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     return db.prepare('SELECT at, mode, user_turns, candidates, read, proposed, kept, reinforced, refused, dropped, skipped, episode FROM notice_sessions WHERE at >= ? ORDER BY id DESC LIMIT ?').all(since, Math.max(1, Math.min(500, limit)))
       .map(r => ({ at: r.at, mode: r.mode, userTurns: r.user_turns, candidates: r.candidates, read: r.read, proposed: r.proposed, kept: r.kept, reinforced: r.reinforced, refused: JSON.parse(r.refused), dropped: JSON.parse(r.dropped), skipped: r.skipped, episode: r.episode }));
   }
+  /** v6.8.8.6 session 4 (Gate M, night-1): conversations skipped as scripted since `since`, by who skipped them (counts only). */
+  function scriptedSkips({ since = 0 } = {}) {
+    const out = { noticer: 0, tai: 0 };
+    for (const r of db.prepare("SELECT by, COUNT(*) AS n FROM learned WHERE action = 'skipped' AND after = ? AND at >= ? GROUP BY by").all(SCRIPTED_SKIPPED, Math.max(0, Number(since) || 0))) if (r.by === 'noticer' || r.by === 'tai') out[r.by] = r.n;
+    return out;
+  }
   function lifeRows({ since = 0 } = {}) {
     return db.prepare("SELECT at, action, memory_id, by, CASE WHEN action = 'consolidated' THEN after ELSE NULL END AS reason FROM learned WHERE at >= ? AND action IN ('expired', 'deleted', 'superseded', 'consolidated', 'noticed', 'learned', 'reinforced', 'promoted', 'restored') ORDER BY id")
       .all(Math.max(0, Number(since) || 0)).map(r => ({ at: r.at, action: r.action, memoryId: r.memory_id, by: r.by, ...(r.reason != null ? { reason: r.reason } : {}) }));
@@ -351,7 +360,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     if (!source) throw invalid(`source must be one of ${MEMORY_SOURCES.join(', ')}.`);
     const refs = Array.isArray(m?.sourceRefs) ? m.sourceRefs.filter(r => typeof r === 'string' && r.length <= 200).slice(0, 20) : [];
     const short = (x, n) => typeof x === 'string' && x.trim() ? x.replace(/\s+/g, ' ').trim().slice(0, n) : null;
-    return { text, kind, source, refs, category: short(m?.category, 40), subject: short(m?.subject, 80), why: short(m?.why, 200) };
+    return { text, kind, source, refs, category: short(m?.category, 40), subject: short(m?.subject, 80), why: short(m?.why, 200), owed: typeof m?.owed === 'boolean' ? (m.owed ? 1 : 0) : null };
   }
   /** The tier a new memory lands in: who wrote it decides, never the caller's say-so alone. */
   function tierFor(v, by) {
@@ -398,8 +407,8 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     }
     const id = typeof m?.id === 'string' && /^[\w-]{6,64}$/.test(m.id) && m.id !== HANDOVER_ID ? m.id : `mem-${randomBytes(8).toString('hex')}`, t = now();
     const createdAt = v.kind === 'episode' && Number.isFinite(m?.createdAt) && m.createdAt > 0 && m.createdAt <= t ? Math.floor(m.createdAt) : t;
-    db.prepare('INSERT INTO memories (id, text, kind, source, created_at, updated_at, source_refs, import_key, tier, expires_at, category, subject, why) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(id, v.text, v.kind, v.source, createdAt, t, JSON.stringify(v.refs), importKey, tier, tier === 'noticed' ? t + NOTICED_TTL_MS : null, v.category, v.subject, v.why);
+    db.prepare('INSERT INTO memories (id, text, kind, source, created_at, updated_at, source_refs, import_key, tier, expires_at, category, subject, why, owed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(id, v.text, v.kind, v.source, createdAt, t, JSON.stringify(v.refs), importKey, tier, tier === 'noticed' ? t + NOTICED_TTL_MS : null, v.category, v.subject, v.why, v.owed);
     if (v.source === 'tai-learned' || v.source === 'tai-verified' || v.source === 'tai-noticed') logLearned(tier === 'noticed' ? 'noticed' : 'learned', id, null, v.text, by, turnRef);
     for (const old of pendingSupersede.splice(0)) supersede(old, id, by, turnRef, v.text);
     if (v.kind === 'episode') trimEpisodes();
@@ -446,7 +455,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
      The sleep pass merges, supersedes, re-grounds and demotes on its own (Ty: "let her rip"), so every change keeps the
      whole row it changed. `restore` puts that row back exactly. Each change and each undo is in the "TIA learned" log
      with its reason. The snapshot holds the memory's text and lives only on this Mac (the sleep pass's change log). */
-  const COLUMNS = ['text', 'kind', 'source', 'created_at', 'updated_at', 'deleted_at', 'source_refs', 'import_key', 'tier', 'reinforced_count', 'last_used_at', 'expires_at', 'superseded_by', 'category', 'subject', 'why', 'confirmed_at'];
+  const COLUMNS = ['text', 'kind', 'source', 'created_at', 'updated_at', 'deleted_at', 'source_refs', 'import_key', 'tier', 'reinforced_count', 'last_used_at', 'expires_at', 'superseded_by', 'category', 'subject', 'why', 'confirmed_at', 'owed'];
   const rawRow = (id) => db.prepare('SELECT * FROM memories WHERE id = ?').get(String(id)) ?? null;
   const snapshotOf = (r) => ({ id: r.id, ...Object.fromEntries(COLUMNS.map(c => [c, r[c] ?? null])) });
   /** Retire one memory for a reason (a duplicate, outdated, not in Ty's words, a scripted run, LocAI's own text). Its row
@@ -566,6 +575,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     const t = Number(at);
     return Number.isFinite(t) && scriptedWindows().some(w => t >= w.startedAt && t <= (w.endedAt ?? Infinity));
   }
+  const CORRECTION_UNCLEAR = 'You corrected something TIA said, but not which memory, so nothing was changed.';
   const probeRef = (ref) => typeof ref === 'string' && ref.startsWith(PROBE_MARKER);
   /** One "TAI learned" line per refusal: no memory, no text but the fixed line. */
   const skipScripted = (by, ref = null) => logLearned('skipped', '', null, SCRIPTED_SKIPPED, by, typeof ref === 'string' ? ref.slice(0, 120) : null);
@@ -579,8 +589,13 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
   }
   /** TAI used these memories in a reply. `reinforce`: the owner's next turn was not a correction. `confirmed`: TAI
    *  checked a noticed memory in passing (he does that once). */
-  function noteUse(ids, { reinforce: doReinforce = false, confirmed = false, turnRef = null, sessionStartedAt = null } = {}) {
-    const out = [];
+  /* v6.8.8.6 session 4 (D2): credit is keyed by conversation and turn. The page sends the turn the memory was used on
+     (`turnRef`) and its conversation (`sessionId`); the log keeps both (`<turn>@<conversation>`, the probe's marker stays in
+     front), and a memory is reinforced at most once for one turn of one conversation, however often the page reports it. */
+  const creditRef = (turnRef, sessionId) => (typeof turnRef === 'string' && turnRef ? (sessionId ? `${turnRef}@${String(sessionId).slice(0, 60)}` : turnRef) : null)?.slice(0, 120) ?? null;
+  const creditedOn = (id, ref) => !!ref && !!db.prepare("SELECT 1 FROM learned WHERE memory_id = ? AND turn_ref = ? AND action IN ('reinforced', 'promoted') LIMIT 1").get(id, ref);
+  function noteUse(ids, { reinforce: doReinforce = false, confirmed = false, turnRef: turn = null, sessionStartedAt = null, sessionId = null } = {}) {
+    const out = [], turnRef = creditRef(turn, sessionId);
     // Gate M: no reinforcement and no confirming from a scripted conversation (it never corrects TAI). Without the
     // conversation's start, the safer reading: refused while a window is open. The memory probe's own turns are exempt.
     if ((doReinforce || confirmed) && !probeRef(turnRef) && (sessionStartedAt != null && Number.isFinite(Number(sessionStartedAt)) ? startedScripted(sessionStartedAt) : scriptedOpenNow())) {
@@ -591,19 +606,26 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
       const m = get(String(id));
       if (!m || m.deletedAt || m.kind === HANDOVER_KIND) continue;
       db.prepare('UPDATE memories SET last_used_at = ?, confirmed_at = COALESCE(confirmed_at, ?) WHERE id = ?').run(now(), confirmed ? now() : null, m.id);
-      out.push(doReinforce ? reinforce(m.id, 'used-uncorrected', { turnRef }) : get(m.id));
+      out.push(doReinforce && !creditedOn(m.id, turnRef) ? reinforce(m.id, 'used-uncorrected', { turnRef }) : get(m.id));
     }
     return out.filter(Boolean);
   }
   /** "That's wrong" / "forget that" deletes on the spot; "no, it's …" replaces: the correction is kept as the owner's
    *  own words (known), and the wrong memory stays only in the log. Core memories are changed only by the owner's hand. */
-  function correct(id, { replacement = null, turnRef = null, sessionStartedAt = null } = {}) {
+  function correct(id, { replacement = null, turnRef: turn = null, sessionStartedAt = null, sessionId = null, unclear = null } = {}) {
+    const turnRef = creditRef(turn, sessionId);
     // v6.8.8 Gate M2 (item 2): typed turns now correct too, and the speed check types its sentences. A correction from a
     // conversation that started inside a scripted window is not Ty's: skipped and logged, like reinforcement. Without the
     // conversation's start (not sent by the page's observer) a correction is never refused (Gate M: Ty's own).
     if (sessionStartedAt != null && Number.isFinite(Number(sessionStartedAt)) && !probeRef(turnRef) && startedScripted(sessionStartedAt)) {
       skipScripted('tai', turnRef);
       return { corrected: false, skipped: 'scripted-run' };
+    }
+    /* v6.8.8.6 session 4 (D3): his words did not say which of the memories the reply used was wrong. Nothing is changed
+       (never all of them, never the first); the log says so, with the candidates. */
+    if (!id && Array.isArray(unclear) && unclear.length) {
+      logLearned('unclear', '', unclear.map(String).slice(0, 12).join(' '), CORRECTION_UNCLEAR, 'owner-correction', turnRef);
+      return { corrected: false, reason: 'unclear-which' };
     }
     const old = get(String(id));
     if (!old || old.deletedAt || old.kind === HANDOVER_KIND) return { corrected: false };
@@ -617,6 +639,27 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     supersede(old.id, id2, 'owner-correction', turnRef, newText);
     const memory = get(id2); journal('put', { memory }); scheduleIndex([memory]);
     return { corrected: true, memory };
+  }
+  /* v6.8.8.6 session 6B (C3): his correction right after she kept something he told her ("no, Durham"). Only the memory
+     she kept on his turn just before is changed this way (noticer.mjs keepTold): one TAI wrote from his ask (tai-learned)
+     less than KEPT_CORRECT_MS ago. A replacement is his own words again (core, the same category and subject); the old one
+     stays only in the log (superseded). No replacement: removed. Any other memory, or an older one, is refused here and
+     changes only by his hand or `correct`. */
+  const KEPT_CORRECT_MS = 10 * 60_000;
+  function replaceKept(id, replacement, { turnRef = null, sessionId = null } = {}) {
+    const old = get(String(id ?? '')), ref = creditRef(turnRef, sessionId);
+    if (!old || old.deletedAt || old.source !== 'tai-learned' || old.kind === 'episode' || old.kind === HANDOVER_KIND) return { replaced: false, reason: 'not-just-kept' };
+    if (!(now() - Number(old.createdAt) <= KEPT_CORRECT_MS)) return { replaced: false, reason: 'not-just-kept' };
+    if (scriptedOpenNow() && !probeRef(turnRef)) { skipScripted('tai', turnRef); return { replaced: false, reason: 'scripted-run' }; }
+    const text = typeof replacement === 'string' ? replacement.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
+    if (!text) { remove(old.id, { by: 'owner-correction' }); return { replaced: true, removed: true }; }
+    const id2 = `mem-${randomBytes(8).toString('hex')}`, t = now();
+    db.prepare('INSERT INTO memories (id, text, kind, source, created_at, updated_at, source_refs, tier, category, subject, why) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(id2, text, old.kind, 'tai-learned', t, t, JSON.stringify(ref ? [`turn:${ref}`] : []), old.tier ?? 'core', old.category ?? null, old.subject ?? null, 'You corrected what TIA had just kept for you.');
+    logLearned('learned', id2, null, text, 'owner-correction', ref);
+    supersede(old.id, id2, 'owner-correction', ref, text);
+    const memory = get(id2); journal('put', { memory }); scheduleIndex([memory]);
+    return { replaced: true, memory };
   }
   /** v6.8.7.3 Checkpoint B (Ty: "leave it in and also add a setting"): whether the probe may age its own memory at
    *  all. Kept here on the Mac (this store's settings table), so the launcher refuses the route by itself, whatever
@@ -846,7 +889,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     // `recent` (only with `kinds`) returns the newest of those kinds by date; no embedding is needed.
     if (recent === true && kinds) return { basis: 'recent', model: null, hits: [...all].sort((x, y) => y.createdAt - x.createdAt).slice(0, cap).map(m => ({ memory: m, score: 1, basis: 'recent' })) };
     let qv = Array.isArray(vector) && model ? { v: vector, model } : null;
-    let slow = false;
+    let slow = false, helperDown = false;
     if (!qv && backend() === 'apple-nl' && embedder && q.trim()) {
       // v6.8.6.4 Gate 4 (TAI10): recall never waits behind indexing (a full re-index after a macOS update can take minutes).
       // The query is embedded now; memories not yet embedded are still found by keyword, below.
@@ -856,7 +899,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
         const out = await Promise.race([embedQuery(q), new Promise((resolve) => { timer = setTimeout(() => resolve(null), queryWaitMs); })]);
         if (out === null) { prio.keywordFallbacks++; slow = true; }
         else if (out.model === currentModel()) qv = { v: out.vectors[0], model: out.model };
-      } catch (e) { log(`[tai-memory] query embedding unavailable: ${e.message}`); }
+      } catch (e) { helperDown = true; log(`[tai-memory] query embedding unavailable: ${e.message}`); }   // v6.8.8.6 B6: recorded (embedder-unavailable)
       finally { clearTimeout(timer); prio.queryWaitMs.push(now() - t0); if (prio.queryWaitMs.length > 200) prio.queryWaitMs.shift(); }
     }
     const gate = kinds ? null : await turnGate(aboutText, q, tagging, t0);
@@ -871,7 +914,9 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
         return { basis: 'embedding', model: qv.model, hits: rank([...embedded, ...extra]).slice(0, cap), ...(pending.length ? { notYetIndexed: pending.length } : {}), ...said };
       }
     }
-    return { basis: 'keyword', model: null, hits: rank(keywordHits(q, live)).slice(0, cap), ...(slow ? { fallback: 'query-embedding-slow', waitedMs: queryWaitMs } : {}), ...said };
+    /* v6.8.8.6 session 2 (B6): the language helper (LocAI Senses' embedder) not answering at all was only logged; the
+       turn record could not tell it from an ordinary keyword recall. Now it says `embedder-unavailable` (probe recall-0). */
+    return { basis: 'keyword', model: null, hits: rank(keywordHits(q, live)).slice(0, cap), ...(helperDown ? { fallback: 'embedder-unavailable' } : slow ? { fallback: 'query-embedding-slow', waitedMs: queryWaitMs } : {}), ...said };
   }
   /** v6.8.7.3 D2: core first, then similarity weighted by tier and recency (a memory used or updated lately counts a
    *  little more). `score` stays the raw similarity; `rank` is what ordered the hits. */
@@ -973,14 +1018,14 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
       if (p === 'update') { json(200, { memory: update(String(body?.id ?? ''), { text: body?.text, kind: body?.kind }) }); return true; }
       if (p === 'remove') { json(200, remove(String(body?.id ?? ''))); return true; }
       if (p === 'search') { noteSelfNames(body?.selfNames); json(200, await search({ text: body?.text, limit: body?.limit, kinds: Array.isArray(body?.kinds) ? body.kinds.filter(k => MEMORY_KINDS.includes(k)) : null, recent: body?.recent === true, vector: body?.vector ?? null, model: typeof body?.model === 'string' ? body.model : null, about: typeof body?.about === 'string' ? body.about : null })); return true; }
-      if (p === 'used') { const memories = noteUse(body?.ids, { reinforce: body?.reinforce === true, confirmed: body?.confirmed === true, turnRef: typeof body?.turnRef === 'string' ? body.turnRef.slice(0, 120) : null, sessionStartedAt: Number.isFinite(body?.sessionStartedAt) ? body.sessionStartedAt : null }); json(200, { memories: [...memories], ...(memories.skipped ? { skipped: memories.skipped } : {}) }); return true; }
+      if (p === 'used') { const memories = noteUse(body?.ids, { reinforce: body?.reinforce === true, confirmed: body?.confirmed === true, turnRef: typeof body?.turnRef === 'string' ? body.turnRef.slice(0, 120) : null, sessionStartedAt: Number.isFinite(body?.sessionStartedAt) ? body.sessionStartedAt : null, sessionId: typeof body?.sessionId === 'string' ? body.sessionId : null }); json(200, { memories: [...memories], ...(memories.skipped ? { skipped: memories.skipped } : {}) }); return true; }
       // Gate M: the probe kit and the speed check open a window when they start and close it when they end.
       if (p === 'scripted') {
         if (body?.action === 'open') { json(200, { window: openScripted(body?.by) }); return true; }
         if (body?.action === 'close') { json(200, { window: closeScripted(body?.id) }); return true; }
         throw invalid('action must be open or close.');
       }
-      if (p === 'correct') { json(200, correct(String(body?.id ?? ''), { replacement: body?.replacement ?? null, turnRef: typeof body?.turnRef === 'string' ? body.turnRef.slice(0, 120) : null, sessionStartedAt: Number.isFinite(body?.sessionStartedAt) ? body.sessionStartedAt : null })); return true; }
+      if (p === 'correct') { json(200, correct(body?.id == null ? null : String(body.id), { replacement: body?.replacement ?? null, turnRef: typeof body?.turnRef === 'string' ? body.turnRef.slice(0, 120) : null, sessionStartedAt: Number.isFinite(body?.sessionStartedAt) ? body.sessionStartedAt : null, sessionId: typeof body?.sessionId === 'string' ? body.sessionId : null, unclear: Array.isArray(body?.unclear) ? body.unclear : null })); return true; }
       if (p === 'forget-noticed') { json(200, forgetNoticed()); return true; }
       if (p === 'self-names') { json(200, setSelfNames(body?.names)); return true; }
       if (p === 'probe-expire') { json(200, probeExpire(String(body?.id ?? ''))); return true; }
@@ -993,7 +1038,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     } catch (e) { json(e.code === 'invalid' ? 422 : e.code === PROBE_AGING_OFF ? 403 : 500, { error: String(e?.message ?? e), code: e.code ?? 'error' }); return true; }
   }
 
-  return { handle, setSelfNames, indexWords, handoverGet, handoverPut, put, get, list, update, remove, search, reinforce, noteUse, correct, expire, forgetNoticed, pickedUpCounts, openScripted, closeScripted, scriptedWindows, scriptedOpenNow, startedScripted, scriptedSession, probeExpire, setProbeAging, setBackend, importFiles, status, exportAll, learnedLog, lifeRows, retiredByReason, logNotice, noticeLog, sleepRetire, sleepDemote, sleepRestore, sleepRewrite, index, idle: () => indexing ?? Promise.resolve(), close: () => store.close(), path: store.path, jsonlPath: store.jsonlPath };
+  return { handle, setSelfNames, indexWords, handoverGet, handoverPut, put, get, list, update, remove, search, reinforce, noteUse, correct, replaceKept, expire, forgetNoticed, pickedUpCounts, openScripted, closeScripted, scriptedWindows, scriptedOpenNow, startedScripted, scriptedSession, probeExpire, setProbeAging, setBackend, importFiles, status, exportAll, learnedLog, lifeRows, scriptedSkips, retiredByReason, logNotice, noticeLog, sleepRetire, sleepDemote, sleepRestore, sleepRewrite, index, idle: () => indexing ?? Promise.resolve(), close: () => store.close(), path: store.path, jsonlPath: store.jsonlPath };
 }
 
 /** The marker the pickup-memory probe puts on its scripted session and turn ids (and so on the source refs of every

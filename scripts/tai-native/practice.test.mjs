@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { createNativeSupervisor } from './supervisor.mjs';
 import { practiceRun, practicePage, practiceReview, practiceHandler, startPracticeServer, rng, playbookProblems, PARKING_PLAYBOOK, PRACTICE_SCENARIOS, PRACTICE_NOTE, DEFAULT_LABELS } from './practice-site.mjs';
 import { followPlaybook, findControl, stepValue, stepLabels } from './practice-run.mjs';
+import { classifyStep } from './commit-rules.mjs';
 import { run as practice1, renamingSeeds } from '../probe/probes/practice1.mjs';
 import { run as practice0, RUNS } from '../probe/probes/practice0.mjs';
 import { buildReceipt } from '../probe/receipt.mjs';
@@ -290,11 +291,26 @@ test('Gate F format: target.labels passes playbookProblems; selector-like names 
   assert.ok(refused(['']) && refused(['   ']) && refused([7]) && refused(['x'.repeat(61)]) && refused('Start date') && refused({}), 'empty, non-string, too long, not a list');
   assert.ok(!refused(['x'.repeat(60)]), '60 characters is the limit');
   assert.ok(playbookProblems(pbOf(lblStep(['ok']), step({ intent: '' }))).includes('step 2: no intent') && !refused(['ok']), 'the step number is named and the rest still reads');
-  assert.deepEqual(DEFAULT_LABELS, { search: 'Find parking', choose: 'Choose this lot', review: 'Review booking', confirm: 'Confirm details', pay: 'Pay and book' });
+  assert.deepEqual(DEFAULT_LABELS, { search: 'Find parking', choose: 'Choose this lot', review: 'Review booking', confirm: 'Check these details', pay: 'Pay and book' }, 'the confirm button is not "Confirm details": the commit rules read "confirm" as Commit (v6.8.8.6 5B)');
   assert.ok(Object.isFrozen(DEFAULT_LABELS));
   for (const s of seeds) for (const [k, v] of Object.entries(practiceRun(s).variation.labels)) assert.ok(typeof v === 'string' && v, `${s} ${k}`);
   assert.deepEqual(stepLabels(PARKING_PLAYBOOK.steps[2], practiceRun(1), false), ['Find parking'], 'a labelKey is its default name when the run\'s names are not known');
   assert.deepEqual(stepLabels({ target: { role: 'button', label: 'A', labels: ['B', 'C'] } }, practiceRun(1), false), ['A', 'B', 'C']);
+});
+
+/* v6.8.8.6 5B (rule 19): the extra-step button was renamed because the commit rules read "confirm" as Commit. Every button the
+   runner presses on the practice site (search, choose, review, confirm) must stay Interact for every seed, or practice-1
+   could not pass 4 of 4; the pay step is the one Commit. */
+test('every practice-site label the runner presses is Interact under the commit rules for every seed 1-200; the pay label is Commit', () => {
+  const press = (name) => classifyStep({ ref: 'e1', role: 'button', name, tag: 'button', enabled: true, excluded: false, submit: true, form: { method: 'get', sensitive: false, onlyTextInputs: true, actionOrigin: null } }, 'press').tier;
+  for (const s of seeds) {
+    const { labels } = practiceRun(s).variation;
+    for (const k of ['search', 'choose', 'review', 'confirm']) {
+      const name = k === 'choose' ? `${labels[k]}: North Deck` : labels[k];
+      assert.equal(press(name), 'interact', `seed ${s}: the ${k} button "${name}" must be Interact or the runner refuses it as commit-tier and the run cannot finish`);
+    }
+    assert.equal(press(labels.pay), 'commit', `seed ${s}: the pay button "${labels.pay}" must be Commit: it is the stop`);
+  }
 });
 
 /* seeds and a stand-in for the model that always picks right (it reads the run through the call wrapper) */

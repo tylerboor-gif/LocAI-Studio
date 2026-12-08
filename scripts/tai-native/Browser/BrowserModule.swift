@@ -20,6 +20,10 @@ import Security
 
 var browserExchangeDir = ""
 var browserAllowLoopback = false
+/// v6.8.8.6 session 6B (E5): true only when the launcher started this LocAI Browser for the booking service
+/// (`--commit-presses 1`, main.swift). Otherwise a step called `commit` is checked as `interact`, so a press the page makes
+/// commit is refused in the page whoever asked.
+var browserAcceptsCommit = false
 var browserEventSink: (([String: Any]) -> Void)?
 
 let BROWSER_MAX_ELEMENTS = 150
@@ -43,7 +47,7 @@ final class BrowserModule: BrokerModule {
         ["id": id, "version": version,
          "operations": ["status", "open", "navigate", "back", "observe", "stale", "highlight", "extract", "results", "act", "snapshot", "show", "close", "fetchPages"],
          "readiness": "ready", "permission": "not-required", "osGating": ["minimum": "26.0"], "app": "browser",
-         "dataStore": "non-persistent", "httpsOnly": true, "loopbackFixtures": browserAllowLoopback, "tiers": ["read", "interact"],
+         "dataStore": "non-persistent", "httpsOnly": true, "loopbackFixtures": browserAllowLoopback, "tiers": browserAcceptsCommit ? ["read", "interact", "commit"] : ["read", "interact"],
          "webCryptoKey": BrowserCryptoKey.hookAvailable ? "in-memory" : "hook-missing",
          "maxElements": BROWSER_MAX_ELEMENTS, "observationTtlMs": Int(BROWSER_OBSERVATION_TTL_MS)]
     }
@@ -67,6 +71,8 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
     private var webView: WKWebView?
     private let world = WKContentWorld.world(name: "locai")
     private var taskId = ""
+    /// v6.8.8.6 session 6 (H5): the site whose kept data store this window uses ("" for none: a fresh, empty store).
+    private var keptSite = ""
     private var navigationRevision = 0
     private var ownerRevision = 0
     private var ownerInputs = 0
@@ -111,6 +117,14 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
     private func script(_ name: String) -> String? {
         if let s = scripts[name] { return s }
         guard let url = Bundle.main.url(forResource: name, withExtension: "js"), let s = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        // v6.8.8.6 session 6 (H2): act.js runs after the one commit rule set (scripts/tai-native/commit-rules.mjs, a bundle
+        // resource), so the press is checked here with the same rules the host used. Without the rules, act.js refuses.
+        if name == "act" {
+            guard let r = Bundle.main.url(forResource: "commit-rules", withExtension: "mjs"), let rules = try? String(contentsOf: r, encoding: .utf8) else { return nil }
+            let body = ("\n" + rules).replacingOccurrences(of: "\nexport ", with: "\n") + "\n" + s
+            scripts[name] = body
+            return body
+        }
         scripts[name] = s
         return s
     }
@@ -119,7 +133,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
     private func ensureWebView() -> WKWebView? {
         if let wv = webView { return wv }
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = browserNewDataStore()   // v6.8.7.1.3: in-memory WebCrypto master key attached
+        config.websiteDataStore = keptSite.isEmpty ? browserNewDataStore() : browserSiteDataStore(keptSite)   // v6.8.7.1.3: in-memory WebCrypto master key attached; H5: a site's kept store only when Ty turned it on
         if let setup = script("setup") {
             config.userContentController.addUserScript(WKUserScript(source: setup, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: world))
         }
@@ -200,7 +214,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
         f["recentRefusals"] = Array(refusals.suffix(10))
         f["windowFocused"] = window?.isKeyWindow ?? false
         f["windowTitle"] = window?.title ?? ""
-        f["dataStore"] = "non-persistent"
+        f["dataStore"] = keptSite.isEmpty ? "non-persistent" : "kept-for-site"
         f["lastOwnerInputAt"] = lastOwnerInputMs > 0 ? (Int(lastOwnerInputMs) as Any) : (NSNull() as Any)
         f["monitorInstalled"] = monitor != nil
         f["monitorEventsSeen"] = monitorEventsSeen
@@ -289,9 +303,13 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
     private func open(_ call: BrokerCall) {
         guard let url = checked(call) else { return }
         let task = String(((call.args["taskId"] as? String) ?? "").prefix(100))
+        // H5: a kept store only for the very site being opened, over https, when the host passes it (Ty turned it on).
+        let keep = (call.args["keepSignedIn"] as? String) ?? ""
+        let kept = !keep.isEmpty && url.scheme?.lowercased() == "https" && browserOrigin(url) == keep ? keep : ""
         // A new task starts with a fresh, empty data store: nothing from the previous task's pages is kept.
-        if webView != nil && task != taskId { closeWindow(reason: "new-task") }
+        if webView != nil && (task != taskId || kept != keptSite) { closeWindow(reason: "new-task") }
         taskId = task
+        keptSite = kept
         guard let wv = ensureWebView() else { call.fail("unavailable", "LocAI Browser could not open its window.", .unavailable); return }
         load(url, into: wv, call: call)
     }
@@ -398,7 +416,9 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
     }
 
     /// v6.8.7.1 D2 (Gate 5, Interact tier): one script-driven step on an element of a CURRENT observation. The host has
-    /// already decided the tier (commitRules.ts) and the launcher checked the task's `browser-interact` approval, bound to
+    /// already decided the tier (commit-rules.mjs); v6.8.8.6 session 6 (H2) checks it again inside the page with the same
+    /// rules (act.js after commit-rules.mjs) and refuses a commit step the host called interact, and every payment step.
+    /// The launcher checked the task's `browser-interact` approval, bound to
     /// this task and origin. Here: the page must still be that task and origin; the ring is drawn; the telegraph delay
     /// passes (LocAI's Stop cancels this call during it); staleness is checked again; then act.js runs. No coordinate
     /// clicks, no synthesized mouse or key events.
@@ -407,6 +427,8 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
         let kind = (call.args["kind"] as? String) ?? "", value = (call.args["value"] as? String) ?? ""
         let telegraph = min(2000, max(0, (call.args["telegraphMs"] as? Int) ?? 700))
         let expectedOrigin = (call.args["expectedOrigin"] as? String) ?? "", expectedTask = (call.args["taskId"] as? String) ?? ""
+        // H2: what the host called the step. E5: `commit` counts only in the booking service's own browser.
+        let hostTier = (call.args["tier"] as? String) == "commit" && browserAcceptsCommit ? "commit" : "interact"
         guard ["press", "type", "select", "scroll"].contains(kind) else { call.fail("invalid", "Unknown step kind.", .invalid); return }
         Task { @MainActor [weak self] in
             guard let self else { return }
@@ -426,9 +448,12 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
                 call.fail("stale-observation", "The page changed during the pause (\(why)). Nothing was done.", .refused, details: ["stale": why]); return
             }
             do {
-                var r = try await self.runScript("act", ["observationId": oid, "ref": ref, "kind": kind, "value": value])
+                var r = try await self.runScript("act", ["observationId": oid, "ref": ref, "kind": kind, "value": value, "tier": hostTier])
                 if call.finished { return }
-                if let e = r["error"] as? String { call.fail(e, e == "site-ignored-input" ? "The site ignored the input." : "That step could not be done (\(e)).", .refused); return }
+                if let e = r["error"] as? String {
+                    let why = e == "site-ignored-input" ? "The site ignored the input." : e == "commit-tier" ? "That step needs you. The page makes it a commit step, so LocAI Browser did not do it." : e == "payment-is-his" ? "That step takes payment. It is yours, so LocAI Browser did not do it." : "That step could not be done (\(e))."
+                    call.fail(e, why, .refused, details: ["rules": (r["rules"] as? [String]) ?? []]); return
+                }
                 for (k, v) in self.pageFacts() { r[k] = v }
                 r["telegraphMs"] = telegraph
                 call.finish(r)

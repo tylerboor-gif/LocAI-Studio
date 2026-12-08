@@ -2,7 +2,8 @@
 // Arguments: observationId (string), maxElements (number). Lists visible interactive elements with ephemeral refs.
 // Excluded fields (password, file, card, one-time code) are listed without a value, and are never typed into.
 const L = window.__locai || (window.__locai = { domRevision: 0, observations: {}, order: [], ring: null, mine: new WeakSet() });
-const SEL = 'a[href],button,input,select,textarea,[role=button],[role=link],[role=checkbox],[role=radio],[role=tab],[role=menuitem],[role=combobox],[role=searchbox]';
+// v6.8.8.6 session 6 (H3, H8): a site's own drop-down lists their entries as options (ParkRDU's times are not native selects).
+const SEL = 'a[href],button,input,select,textarea,[role=button],[role=link],[role=checkbox],[role=radio],[role=tab],[role=menuitem],[role=combobox],[role=searchbox],[role=option],[role=menuitemradio]';
 const vw = window.innerWidth || 0, vh = window.innerHeight || 0, layout = vw > 0 && vh > 0;
 const clean = (s, n) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, n);
 const lower = (el, a) => String(el.getAttribute(a) || '').toLowerCase();
@@ -61,8 +62,17 @@ const hidden = (el, r) => {
   }
   return false;
 };
+/* v6.8.8.6 session 6 (H8): the row or card a button, link or option sits in, by its heading or first words, so "Book now"
+   beside "Central" can be told from "Book now" beside "Economy". The page's own words; never a value of Ty's. */
+const contextOf = (el) => {
+  const box = el.closest && el.closest('li,tr,article,fieldset,[role=row],[role=listitem],[role=article],[class*=card],[class*=Card],[class*=product],[class*=Product]');
+  if (!box || box === el) return '';
+  const head = box.querySelector('h1,h2,h3,h4,h5,h6,strong,b,legend,th,[class*=title],[class*=Title],[class*=name],[class*=Name]');
+  const t = clean(head && head !== el && !el.contains(head) ? head.textContent : box.textContent, 80);
+  return t === nameOf(el) ? '' : t;
+};
 const all = [...document.querySelectorAll(SEL)];
-const elements = [], refs = {};
+const elements = [], refs = {}, items = {};
 let visibleTotal = 0;
 for (const el of all) {
   const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
@@ -75,6 +85,9 @@ for (const el of all) {
   const item = { ref, role: roleOf(el), name: nameOf(el), tag, enabled: !el.disabled && lower(el, 'aria-disabled') !== 'true', excluded };
   if (tag === 'input') item.inputType = lower(el, 'type') || 'text';
   if (tag === 'input' && el.getAttribute('autocomplete')) item.autocomplete = lower(el, 'autocomplete');
+  if ((tag === 'input' || tag === 'textarea') && el.getAttribute('placeholder')) item.placeholder = clean(el.getAttribute('placeholder'), 60);
+  if (tag === 'select') item.options = [...el.options].slice(0, 60).map(o => clean(o.textContent, 40));
+  if (['button', 'link', 'option', 'menuitem', 'menuitemradio', 'radio'].includes(item.role)) { const c = contextOf(el); if (c) item.context = c; }
   if (!excluded && (tag === 'input' || tag === 'textarea' || tag === 'select') && !['submit', 'button', 'image', 'reset'].includes(item.inputType || '')) item.value = clean(el.value, 200);
   if (r) item.bounds = { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
   item.inViewport = !layout || !r ? true : r.bottom > 0 && r.right > 0 && r.top < vh && r.left < vw;
@@ -82,10 +95,12 @@ for (const el of all) {
   if (isSubmit(el)) item.submit = true;
   const ff = formFacts(el); if (ff) item.form = ff;
   elements.push(item);
+  items[ref] = item;
 }
 const text = String((document.body && (document.body.innerText || document.body.textContent)) || '');
 let h = 0x811c9dc5; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
-L.observations[observationId] = { refs, domRevision: L.domRevision, url: location.href };
+// H2: the facts the host was shown are kept with the refs, so act.js checks the tier on exactly what the host classified.
+L.observations[observationId] = { refs, items, domRevision: L.domRevision, url: location.href };
 L.order.push(observationId);
 while (L.order.length > 3) delete L.observations[L.order.shift()];
 return { url: location.href, title: clean(document.title, 300), textHash: h.toString(16).padStart(8, '0'), textChars: text.length, elements, count: elements.length, visibleTotal, truncated: visibleTotal > elements.length, domRevision: L.domRevision };

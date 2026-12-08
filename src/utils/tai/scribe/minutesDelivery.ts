@@ -124,7 +124,7 @@ export async function sendMinutesToNotes(id: string, opts: { again?: boolean } =
   const m = await loadMinutes(id), r = records.find(x => x.id === id);
   if (!m || !r) return { outcome: 'failed', text: 'I couldn’t find those minutes.' };
   const ready = await notesReadiness(true);
-  if (!ready.ready) return { outcome: 'missing', text: `${ready.reason ?? 'The Notes shortcut is not set up'}. The recipe is in TAI’s Shortcuts panel.` };
+  if (!ready.ready) return { outcome: 'missing', text: `${ready.reason ?? 'The Notes shortcut is not set up'}. The recipe is in TIA’s Shortcuts panel.` };
   try {
     const body = minutesMarkdown(m);
     const run = await dispatchCapability({ id: 'minutes.notes-send', args: { body, title: m.title }, requestedBy: 'owner-intent', why: `Copy the minutes of ${m.title} to Notes`, readinessCheckedByBinding: true,

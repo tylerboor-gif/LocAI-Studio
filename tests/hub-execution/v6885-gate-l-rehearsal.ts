@@ -770,7 +770,7 @@ try {
         lists both as wired. The numbers it prints ("REHEARSAL two models …") are the cost per model and in total. */
   for (const real of [false, true]) await provesAsync({ claim: undefined as never, id: real ? 'v6885.s3g0.two_models_one_job_with_seats_that_stop_at_15_of_16_calls_and_report_remaining_take_two_turns_a_task_and_no_limit_stops_it' : 'v6885.b6.two_models_one_job_one_fails_ci_the_repair_works_only_on_it_and_the_draft_lists_both', evidence: ['production-callsite', 'wire-request', 'production-behavior'],
     sourceRef: 'integrationJob([A,B]) → hubCommands.start → planJob → approveBuild (requiredChecksFor) → runTask ×6 → push → CI red for B (modelOutcomes) → requestScopedRepair (ciRepairEvidence models) → push → CI green → checker → draft (candidateSummary Models)' }, async () => {
-    const A = { provider: 'gemini', model: 'gemini-4-neon' }, B = { provider: 'gemini', model: 'gemini-4-xenon' };
+    const A = { provider: 'gemini', model: 'gemini-4-neon' }, B = { provider: 'gemini', model: 'gemini-9.9-xenon-fixture' };
     /* Gate B's own exports, imported here (like the extra cases above), so this file builds and its other cases run on a tree from before Gate B */
     const { integrationTargets, jobModelOutcomes, modelOfTask, estimateByModel, modelOutcomeLine } = await import('../../src/utils/hubCiLane') as any;
     let brief!: ReturnType<typeof integrationJob>;
@@ -779,7 +779,7 @@ try {
     assert.equal(typeof integrationTargets, 'function', 'hubCiLane.integrationTargets exists: a job holds a list of models');
     const TEST_A = 'tests/provider-wire/gemini-neon-request-shape.ts', TEST_B = 'tests/provider-wire/gemini-xenon-request-shape.ts';
     const REG = ['src/utils/modelIntegration.ts', 'src/utils/bench/suites.ts'], ENGINE = 'src/utils/geminiInteractionsEngine.ts';
-    const ATTACH = 'wire-in-2-models.md', TYPO = `  assert.equal(body.model, 'gemini-4-xenon-typo');`;
+    const ATTACH = 'wire-in-2-models.md', TYPO = `  assert.equal(body.model, 'gemini-9.9-xenon-fixture-typo');`;
     const edit2 = (path: string, model: string): Call => { const c = editOf(path); return { name: c.name, args: { ...c.args, new_text: String(c.args.new_text).replace(/\/\/ gemini-4-neon: wired here from wire-in-gemini-4-neon\.md \(rehearsal edit\)/, `// ${model}: wired here from ${ATTACH} (rehearsal edit)`) } }; };
     const testText = (model: string, id: string, wrongId?: string) => NEW_TEST_TEXT.replace(/gemini-4-neon/g, model).replace('gemini-neon.request_shape', `${id}.request_shape`).replace(`assert.equal(body.model, '${model}');`, wrongId ? TYPO.trim() : `assert.equal(body.model, '${model}');`).replace('gemini-neon-request-shape', id);
     /* The real single-model plan's per-model work, once for each model (L7's tasks 2, 3 and 4: the contract, price and lifecycle files, the code registries and surfaces, the
@@ -792,16 +792,16 @@ try {
     const F_A = [...PATHS2, ...PATHS3], F_B = F_A;
     const perModel = (m: IntegrationTargetLike, i: number) => [1, 2, 3].map(k => ({ title: `${R[k].title} (${m.model})`, detail: `For ${m.model}: ${asModel(R[k].detail, m.model)}`, role: 'writer', dependsOn: [k === 1 ? (i === 0 ? `${R[0].title} for both models` : `${R[3].title} (${A.model})`) : `${R[k - 1].title} (${m.model})`] }));
     const tasks = [
-      { title: `${R[0].title} for both models`, detail: `${asModel(R[0].detail, A.model)} The attachment has one section for each of gemini-4-neon and gemini-4-xenon; read both.`, role: 'vv', dependsOn: [] },
+      { title: `${R[0].title} for both models`, detail: `${asModel(R[0].detail, A.model)} The attachment has one section for each of gemini-4-neon and gemini-9.9-xenon-fixture; read both.`, role: 'vv', dependsOn: [] },
       ...perModel(A, 0), ...perModel(B, 1),
-      { title: 'Verify zero gaps for both models by reading code', detail: `${asModel(R[4].detail, A.model)} Do this for gemini-4-neon and for gemini-4-xenon. The two request-shape tests are ${TEST_A} and ${TEST_B}.`, role: 'vv', dependsOn: [`${R[3].title} (${B.model})`] },
+      { title: 'Verify zero gaps for both models by reading code', detail: `${asModel(R[4].detail, A.model)} Do this for gemini-4-neon and for gemini-9.9-xenon-fixture. The two request-shape tests are ${TEST_A} and ${TEST_B}.`, role: 'vv', dependsOn: [`${R[3].title} (${B.model})`] },
     ];
     const lines = briefLines(makeBrief(brief.ask, brief.acceptance));
     const covers = (pred: (l: string) => boolean) => lines.map((l, i) => [l, i + 1] as const).filter(([l]) => pred(l)).map(([, n]) => n);
-    const forB = covers(l => /gemini-4-xenon/.test(l)), forA = covers(l => /gemini-4-neon/.test(l) && !/gemini-4-xenon/.test(l)), rest = covers(l => !/gemini-4-(x)?neon/.test(l) || (/gemini-4-neon/.test(l) && /gemini-4-xenon/.test(l)));
+    const forB = covers(l => /gemini-9.9-xenon-fixture/.test(l)), forA = covers(l => /gemini-4-neon/.test(l) && !/gemini-9.9-xenon-fixture/.test(l)), rest = covers(l => !/gemini-4-(x)?neon/.test(l) || (/gemini-4-neon/.test(l) && /gemini-9.9-xenon-fixture/.test(l)));
     const planned = { tasks: tasks.map(t => ({ ...t, requiresAudio: false })), acceptanceCriteria: [
       { id: 'AC-1', statement: 'gemini-4-neon is wired in with its request-shape test.', evidenceKind: 'content', verification: 'Read the diff.', required: true, mechanism: 'reviewer', covers: forA },
-      { id: 'AC-2', statement: 'gemini-4-xenon is wired in with its request-shape test.', evidenceKind: 'content', verification: 'Read the diff.', required: true, mechanism: 'reviewer', covers: forB },
+      { id: 'AC-2', statement: 'gemini-9.9-xenon-fixture is wired in with its request-shape test.', evidenceKind: 'content', verification: 'Read the diff.', required: true, mechanism: 'reviewer', covers: forB },
       { id: 'AC-3', statement: 'Both models are in the one job and nothing else changed.', evidenceKind: 'content', verification: 'Read the diff.', required: true, mechanism: 'reviewer', covers: rest } ].filter(c => c.covers.length) };
     assert.ok(forA.length && forB.length, 'the brief names each model in its own lines');
     const rw2 = (paths: string[], model: string): Call[] => paths.flatMap(p => [READ(p), edit2(p, model)]);
@@ -827,7 +827,7 @@ try {
     const scripts: Script[] = real ? scripts0.map((sc, i) => (i === 0 || i === scripts0.length - 1 ? sc : realSeat(sc))) : scripts0;
     for (const p of [...F_A, ...REG, ENGINE, 'src/data/integrationGrandfather.ts', 'tests/exact-models/v6884-integration-gaps.ts']) sourceOf(p);
     /* the receipts: the first run is red for B only (A passed); the second is green for both */
-    const RED = [...greenWithIntegration([]).slice(0, -1), integrationRow([{ model: A.model, result: 'passed' }, { model: B.model, result: 'failed' }], { file: TEST_B, assertion: `expected 'gemini-4-xenon-typo' to equal 'gemini-4-xenon'`, lastLine: 'AssertionError [ERR_ASSERTION]: expected values to be strictly equal' })];
+    const RED = [...greenWithIntegration([]).slice(0, -1), integrationRow([{ model: A.model, result: 'passed' }, { model: B.model, result: 'failed' }], { file: TEST_B, assertion: `expected 'gemini-9.9-xenon-fixture-typo' to equal 'gemini-9.9-xenon-fixture'`, lastLine: 'AssertionError [ERR_ASSERTION]: expected values to be strictly equal' })];
     /* the repair seat (OpenAI, writer): it can only fix what its prompt shows it */
     let rn = 0, rstep = 0, repairPrompt = '', repairRequests = 0; const repairCalls: Call[] = [];
     const at: { taken?: boolean; sha1?: string | null; red?: any; kept?: any; outcomes?: any[]; summary?: any; text?: string; actions?: string[]; natives?: number; pr?: unknown; thread?: string } = {};
@@ -836,7 +836,7 @@ try {
       const body = JSON.parse(String(init?.body ?? '{}')), text = JSON.stringify(body); rn++;
       const items: any[] = Array.isArray(body.input) ? body.input : [];
       if (!items.some(i => i?.type === 'function_call_output')) { rstep = 0; if (!repairRequests++) { repairPrompt = flat(body); snapshot(); r.state.ci = 'green'; } } else rstep++;
-      const fix = /^\+(  assert\.equal\(body\.model, 'gemini-4-xenon-typo'\);)$/m.exec(repairPrompt)?.[1];
+      const fix = /^\+(  assert\.equal\(body\.model, 'gemini-9.9-xenon-fixture-typo'\);)$/m.exec(repairPrompt)?.[1];
       const calls: Call[] = [READ(TEST_B), ...(fix ? [{ name: 'workspace_edit', args: { path: TEST_B, old_text: fix, new_text: fix.replace('-typo', '') } }] : [])];
       if (rstep < calls.length) { repairCalls.push(calls[rstep]); return openaiReply(`b6-r${rn}`, { calls: [calls[rstep]] }, tokensOf(text.length), 60); }
       return openaiReply(`b6-r${rn}`, { text: calls.length > 1 ? 'Corrected the model id the xenon test asserts, and nothing else.' : 'I could not tell what CI failed on, so I changed nothing.' }, tokensOf(text.length), 60);
@@ -870,11 +870,11 @@ try {
       assert.match(at.outcomes![1].why, /request-shape test failed on CI/);
       assert.ok(at.kept?.failed[0]?.lines[0].startsWith(`${B.model}: its request-shape test failed`), `the kept failure names B first: ${JSON.stringify(at.kept)}`);
       assert.ok(at.kept.failed[0].files.includes(TEST_B) && !at.kept.failed[0].files.includes(TEST_A), 'and B\'s file, not A\'s');
-      assert.equal(at.summary.ready, false, 'no "Ready" while B is open'); assert.match(at.summary.headline, /gemini-4-xenon is not wired in/); assert.doesNotMatch(at.summary.headline, /gemini-4-neon is not/);
-      assert.match(at.text!, /Models: gemini-4-neon wired in \([^)]*\); gemini-4-xenon open \([^)]*failed on CI\)\./, `the summary says both models: ${at.text}`);
+      assert.equal(at.summary.ready, false, 'no "Ready" while B is open'); assert.match(at.summary.headline, /gemini-9.9-xenon-fixture is not wired in/); assert.doesNotMatch(at.summary.headline, /gemini-4-neon is not/);
+      assert.match(at.text!, /Models: gemini-4-neon wired in \([^)]*\); gemini-9.9-xenon-fixture open \([^)]*failed on CI\)\./, `the summary says both models: ${at.text}`);
       assert.equal(at.pr, undefined, 'no draft pull request exists while B is open'); assert.ok(!at.actions!.some(a => a === 'preview-pr' || a === 'approve-pr'), `no draft was previewed or approved: ${at.actions}`); assert.equal(at.natives, 1, 'only the grant dialog has been shown');
       /* the repair prompt */
-      assert.match(repairPrompt, /MODELS IN THIS JOB\. Still open \(work only on these\): gemini-4-xenon \(its request-shape test failed on CI\)\. Done \(do not read or write their files again\): gemini-4-neon\./, `the repair prompt says B is open and A is done: ${repairPrompt.slice(0, 900)}`);
+      assert.match(repairPrompt, /MODELS IN THIS JOB\. Still open \(work only on these\): gemini-9.9-xenon-fixture \(its request-shape test failed on CI\)\. Done \(do not read or write their files again\): gemini-4-neon\./, `the repair prompt says B is open and A is done: ${repairPrompt.slice(0, 900)}`);
       assert.ok(repairPrompt.includes(`${B.model}: its request-shape test failed`) && repairPrompt.includes(TEST_B), 'it carries the failing line and B\'s file');
       const diffBlock = /```diff\n([\s\S]*?)```/.exec(repairPrompt)?.[1] ?? '';
       const shownFiles = [...diffBlock.matchAll(/^\+\+\+ b\/(\S+)/gm)].map(m => m[1]);
@@ -884,11 +884,11 @@ try {
       assert.deepEqual(repairCalls.map(c => String(c.args.path)), [TEST_B, TEST_B], 'the repair seat read and edited B\'s test file and no other');
       const sha2 = r.state.pushedSha!; assert.notEqual(sha2, sha1, 'the repair was pushed as a new commit');
       assert.deepEqual(r.f.git(r.f.remote, ['diff', '--numstat', sha1, sha2]).split('\n').filter(Boolean), [`1\t1\t${TEST_B}`], 'the repair changed B\'s test file, one line, and nothing of A\'s');
-      assert.ok(r.f.git(r.f.remote, ['show', `${sha2}:${TEST_B}`]).includes(`assert.equal(body.model, 'gemini-4-xenon');`), 'the typo is fixed');
+      assert.ok(r.f.git(r.f.remote, ['show', `${sha2}:${TEST_B}`]).includes(`assert.equal(body.model, 'gemini-9.9-xenon-fixture');`), 'the typo is fixed');
       const last = J(id).build!.receipts.at(-1)!; assert.deepEqual([last.ci?.state, last.passed, last.sha, last.publication], ['green', true, sha2, 'pushed']);
       const out2 = jobModelOutcomes(J(id)); assert.deepEqual(out2.map(o => [o.model, o.state]), [[A.model, 'wired'], [B.model, 'wired']], `both wired after the green run: ${JSON.stringify(out2)}`);
       const sum2 = candidateSummary(J(id)), text2 = candidateSummaryText(sum2);
-      assert.equal(sum2.ready, true, sum2.headline); assert.match(text2, /Models: gemini-4-neon wired in \([^)]*passed on CI\); gemini-4-xenon wired in \([^)]*passed on CI\)\./, `the draft lists both as wired: ${text2}`);
+      assert.equal(sum2.ready, true, sum2.headline); assert.match(text2, /Models: gemini-4-neon wired in \([^)]*passed on CI\); gemini-9.9-xenon-fixture wired in \([^)]*passed on CI\)\./, `the draft lists both as wired: ${text2}`);
       assert.deepEqual([J(id).build!.pr!.draft, J(id).build!.pr!.sha], [true, sha2]); assert.equal(r.natives.length, 2, 'the second dialog is the draft');
       assert.equal(J(id).codeJob?.change?.ciFailures ?? null, null, 'a green run clears what failed');
       assert.equal(J(id).tasks.filter(t => t.repairOfTaskId).length, 1, 'exactly one repair ran');

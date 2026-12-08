@@ -97,8 +97,10 @@ func appleOptionsProblem(temperature: Any?, maxTokens: Any?) -> String? {
     return nil
 }
 
-func appleOptions(temperature: Double?, maxTokens: Int?) -> GenerationOptions {
-    GenerationOptions(temperature: temperature, maximumResponseTokens: maxTokens)
+func appleOptions(temperature: Double?, maxTokens: Int?, greedy: Bool = false) -> GenerationOptions {
+    // v6.8.8.6 session 6B (C7): greedy sampling on request (the noticer's read), so one sentence reads the same on every run.
+    if greedy { return GenerationOptions(sampling: .greedy, maximumResponseTokens: maxTokens) }
+    return GenerationOptions(temperature: temperature, maximumResponseTokens: maxTokens)
 }
 
 /// Stream a reply, calling `onSnapshot` (on the main actor) with the cumulative text so far. Returns the final text.
@@ -463,7 +465,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                 call.fail("invalid", "Every schema field needs a name and kind; enums need choices.", .invalid); return
             }
             let instructions = (a["instructions"] as? String) ?? ""
-            let options = appleOptions(temperature: (a["temperature"] as? Double) ?? 0, maxTokens: a["maxTokens"] as? Int)
+            let options = appleOptions(temperature: (a["temperature"] as? Double) ?? 0, maxTokens: a["maxTokens"] as? Int, greedy: (a["sampling"] as? String) == "greedy")
             // v6.8.8 P1b (item 1): the decision runs under Ty's guardrails setting too (before, always Default).
             // If the permissive model cannot give a typed decision (anything but a refusal or a cancel), it is asked once
             // more on Default, and the answer says which ran. A refusal is still a refusal.
@@ -572,7 +574,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
         let recent = conv.turns.suffix(20).map { "\($0.role == "owner" ? "Ty" : "TIA"): \($0.text.prefix(600))" }.joined(separator: "\n")
         let earlier = conv.summary.map { "Earlier summary (notes on the start of this conversation; not Ty's words): \($0.prefix(1200))\n" } ?? ""
         let transcript = earlier + recent
-        let summarizer = appleMakeSession(instructions: "Summarize conversations faithfully and briefly. Keep facts Ty stated, open questions and decisions, including those from the earlier summary that still apply. No commentary.")
+        let summarizer = appleMakeSession(instructions: "Summarize conversations faithfully and briefly. Keep facts Ty stated, open questions and decisions, including those from the earlier summary that still apply. A web search that found nothing, and Ty correcting a word TIA heard or read wrong, are not things he wants or prefers: say them as what happened, or leave them out. No commentary.")
         let summary = try await appleRespondOnce(summarizer, prompt: "Summarize this conversation in under 120 words:\n\n\(transcript)", options: appleOptions(temperature: 0, maxTokens: 220))
         conv.summary = summary
         conv.compactions += 1

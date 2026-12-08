@@ -22,7 +22,7 @@ await provesAsync({ ...C, id: 'v6874.d4.jobs_board_and_badge', sourceRef: 'compo
   await act(async () => { q.submit<string>({ kind: 'web-lookup', title: 'Looking up ferry times', origin: 'conversation', heavy: true }, ctl => { ctl.progress('Reading the second page.'); return new Promise<string>(r => { release = r; }); }, { result: v => v }); });
   await settle();
   const row = () => board.root.findByProps({ 'data-tai-jobs-list': true });
-  assert.match(text(row()), /Looking up ferry times/); assert.match(text(row()), new RegExp(`${JOB_STATE_WORD.running} · Reading the second page\\. · You asked · heavy`));
+  assert.match(text(row()), /Looking up ferry times/); assert.match(text(row()), new RegExp(`${JOB_STATE_WORD.running}.*Looking up ferry times.*Reading the second page\\. · You asked · heavy · Started`));
   assert.equal(board.root.findAllByProps({ 'data-tai-job-cancel': true }).length >= 1, true, 'a running job can be cancelled');
   await act(async () => { release('The first ferry is at 7:10.'); }); await settle();
   assert.match(text(row()), /Done/); assert.match(text(row()), /The first ferry is at 7:10\./, 'a finished job of its own shows what he found');
@@ -33,12 +33,12 @@ await provesAsync({ ...C, id: 'v6874.d4.jobs_board_and_badge', sourceRef: 'compo
   // A job LocAI's restart interrupted: offered, with Dismiss; nothing ran it.
   const offered: Job = { id: 'job-old-1234', kind: 'no-such-kind', title: 'Looking up tides', state: 'waiting-on-you', progress: 'LocAI restarted before this finished. Run it again?', result: null, origin: 'conversation', heavy: true, createdAt: 1, startedAt: null, endedAt: null, sessionId: null, turnId: null, activityIds: [], error: null, delivered: null, seen: false, offeredAgain: true, restricted: false };
   await act(async () => { q.adopt([offered]); }); await settle();
-  assert.match(text(row()), /Waiting on you · LocAI restarted before this finished\. Run it again\?/);
+  assert.match(text(row()), /Waiting on you.*Looking up tides.*LocAI restarted before this finished\. Run it again\?/);
   assert.equal(boardOrder(q.jobs())[0]!.id, 'job-old-1234', 'open jobs come first');
   assert.match(text(badge.root), /^1$/);
   assert.equal(board.root.findAllByProps({ 'data-tai-job-rerun': true }).length, 0, 'a kind with no way to start again offers only Dismiss');
   await act(async () => { q.mark('job-old-1234', { state: 'cancelled', progress: 'Dismissed.', seen: true }); }); await settle();
-  assert.match(text(row()), /Cancelled · Dismissed\./);
+  assert.match(text(row()), /Cancelled.*Looking up tides.*Dismissed\./);
   await act(async () => { board.unmount(); badge.unmount(); });
 });
 

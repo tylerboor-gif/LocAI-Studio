@@ -85,16 +85,16 @@ const job = (p: Partial<Job>): Job => ({ id: 'j', kind: 'web-lookup', title: 'Lo
 
 proves({ ...C, id: 'v6874.g6.open_loops_and_suggestions', sourceRef: 'standing/board.updateLoops / closeLoop / suggest / dismissSuggestion / sinceLastTime' }, () => {
   const now = 10 * 86_400_000;
-  let loops = updateLoops([], now, { jobs: [job({ id: 'j1' })], noticed: [{ id: 'm1', text: 'Send Sam the invoice', createdAt: now - 4 * 86_400_000 }] });
+  let loops = updateLoops([], now, { jobs: [job({ id: 'j1' })], noticed: [{ id: 'm1', text: 'Send Sam the invoice', createdAt: now - 4 * 86_400_000, owed: true }] });   // v6.8.8.6 2B (A2 item 5): was no `owed`; only an owed commitment is a loop now
   assert.deepEqual(loops.map(l => [l.id, l.owner, l.from, l.state]), [['job:j1', 'tai', 'job', 'open'], ['noticed:m1', 'ty', 'noticed', 'open']], 'TAI\'s promise (a job) and a commitment noticed in Ty\'s words');
   loops = updateLoops(loops, now + 1, { jobs: [job({ id: 'j1', state: 'done' })], noticed: [] });
-  assert.equal(loops.find(l => l.id === 'job:j1')!.state, 'done', 'it closes when the job finishes');
-  loops = closeLoop(loops, 'noticed:m1', now + 2); assert.equal(loops.find(l => l.id === 'noticed:m1')!.state, 'done', 'or when Ty says so');
+  assert.deepEqual([loops.find(l => l.id === 'job:j1')!.state, loops.find(l => l.id === 'job:j1')!.outcome], ['closed', 'done'], 'it closes (outcome done) when the job finishes');   // v6.8.8.6 s2 A1: closed + outcome, was state "done"
+  loops = closeLoop(loops, 'noticed:m1', now + 2); assert.deepEqual([loops.find(l => l.id === 'noticed:m1')!.state, loops.find(l => l.id === 'noticed:m1')!.closedBy], ['closed', 'ty'], 'or when Ty says so');
   // Suggestions: at most three, only existing capabilities, a kind dismissed twice is not offered for a week.
   const mac = { seeApps: true, memoryPressure: 'warning', topByMemory: [{ name: 'LocAI', bytes: 4e9, ours: true, protected: true, processes: 2 }, { name: 'Google Chrome', bytes: 3e9, ours: false, protected: false, processes: 9 }] } as unknown as MacReading;
-  const openOld = updateLoops([], now, { jobs: [], noticed: [{ id: 'm2', text: 'Call the bank', createdAt: now - 5 * 86_400_000 }] });
+  const openOld = updateLoops([], now, { jobs: [], noticed: [{ id: 'm2', text: 'Call the bank', createdAt: now - 5 * 86_400_000, owed: true }] });
   let s = suggest({ now, mac, jobs: [job({ id: 'j2', state: 'waiting-on-you' })], loops: openOld, dismissals: {} });
-  assert.deepEqual(s.map(x => x.kind), ['quit-app', 'rerun-job', 'loop-done']); assert.ok(s.length <= MAX_SUGGESTIONS);
+  assert.deepEqual(s.map(x => x.kind), ['quit-app', 'rerun-job']);   // v6.8.8.6 2B (A2 item 7): was [..., 'loop-done']; the old-loop offer rides on the loop's own row now assert.ok(s.length <= MAX_SUGGESTIONS);
   assert.deepEqual(s[0]!.action, { kind: 'quit-app', app: 'Google Chrome' }, 'never LocAI\'s own parts');
   let d = dismissSuggestion({}, 'quit-app', now); s = suggest({ now, mac, jobs: [], loops: [], dismissals: d }); assert.equal(s[0]?.kind, 'quit-app', 'dismissed once: still offered');
   d = dismissSuggestion(d, 'quit-app', now + 1); assert.equal(suggest({ now: now + 2, mac, jobs: [], loops: [], dismissals: d }).length, 0, 'twice: not for a week');

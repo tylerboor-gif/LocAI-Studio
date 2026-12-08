@@ -32,8 +32,10 @@ import { policyNeedsAsk, SPEND_REFUSAL, policyEffect, recordsActivity } from './
 import { setConsentChangeListener } from '../nativeClient';
 import { LOOK_SENSE_IDS } from '../remote/remoteContext';
 import { setActionState, type TaiActionState } from './actionState';
+import { whileWorking } from '../hands/events';
 import { resolveOrigin, nonLocalInFlight, originLabel, type TurnOrigin } from '../origin/turnOrigin';
 import { ActionIntentError, DuplicateActionError, beginAction, existingActionSentence, findAction, finishAction, isUncertainError, paramsDigest, type ActionRecord } from './actionRecords';
+import { actionClaimTransport, claimAsRecord, claimSentence } from './actionClaims';
 
 export type RequestedBy = 'owner-intent' | 'apple-tool-call' | 'conductor' | 'system';
 /** v6.8.6.6 Gate 2a: `uncertain` — the action was attempted and its effect cannot be confirmed (a timeout, a cancel mid-run). */
@@ -247,6 +249,13 @@ function refusalFor(c: TaiCapability, req: DispatchRequest, letTaiDecide: boolea
   return null;
 }
 
+/* v6.8.8.6 Gate V (V1): a read of Ty's mail, reminders, contacts or calendar is a job she is doing, so she shows it working
+   (hands/events.ts) for as long as its executor runs, wherever the read was asked from (a reader, a brain's tool call).
+   A read the dispatcher refuses or that waits for approval never runs, so it never shows. */
+const READ_WORK: Readonly<Record<string, string>> = Object.freeze({
+  'sense.mail.read': 'Reading Mail', 'sense.mail.message': 'Reading Mail', 'sense.reminders.read': 'Reading Reminders',
+  'sense.contacts.read': 'Reading Contacts', 'sense.calendar.read': 'Reading the calendar' });
+let readSeq = 0;
 export async function dispatchCapability<T = unknown>(request: DispatchRequest): Promise<DispatchOutcome<T>> {
   const t0 = performance.now(), at = Date.now(), activityId = newActivityId(at);
   // v6.8.6.3 Gate D / Stage 3 F0.2: provenance and remote/trigger rules come from the origin bound to THIS request's turn
@@ -255,6 +264,8 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
   const remote = origin.kind === 'remote' ? origin : null, trigger = origin.kind === 'trigger' ? origin : null;
   const req: DispatchRequest = { ...request, origin: originLabel(origin), remoteLookAllowed: !!remote?.lookSenses };
   let waited = 0, execMs = 0, queuedMs = 0, journaled = false;
+  /** Gate A5: the action id this run claimed at the launcher (its outcome is written there too). */
+  let claimed: string | null = null;
   const args = structuredClone(req.args ?? {});
   let approvalValidate: (() => Promise<void>) | undefined;
   const confirmationExpiry = req.confirmation ? confirmations.get(req.confirmation)?.expiresAt : undefined;
@@ -309,6 +320,10 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
   if (actionId && actionId !== activityId) {
     const prior = findAction(actionId);
     if (prior) return done('duplicate', existingActionSentence(prior), c, { existingAction: prior, actionId });
+    // v6.8.8.6 session 2 (Gate A5): another window or browser may hold it at the launcher (read only here; the claim is
+    // taken immediately before execution). A failed read is not a refusal yet: the claim below decides.
+    const held = await actionClaimTransport()?.read(actionId).catch(() => null);
+    if (held) return done('duplicate', claimSentence(held), c, { existingAction: claimAsRecord(held), actionId });
   }
   // F0.2 fail closed: while a remote or trigger turn is in flight, a request that names no turn cannot be attributed. If
   // it would need an approval or look at the Mac, it is refused rather than guessed (an owner click on the Mac carries
@@ -402,9 +417,23 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
     // v6.8.6.6 Gate 2a: the intent first, durably — what was approved, the exact parameters, by whom, and when the attempt
     // started. No durable intent, no action. Another tab or an earlier page holding the same id stops this run here.
     if (actionId && recordsActivity(c.effect)) {
+      // v6.8.8.6 session 2 (Gate A5): the launcher's claim first. The first claim wins; anyone after gets its record and
+      // does not run. No claim (the launcher did not answer), no action.
+      const claims = actionClaimTransport();
+      if (claims) {
+        let answer: Awaited<ReturnType<typeof claims.claim>>;
+        try { answer = await claims.claim({ actionId, capabilityId: c.id, title: c.title, paramsDigest: paramsDigest(args) }); }
+        catch (e) { return done('refused', `I couldn't claim ${c.title} at LocAI's launcher before doing it, so I didn't do it. Nothing was changed. ${String((e as Error)?.message ?? e).slice(0, 120)}`.slice(0, 400), c, { actionId }, approval); }
+        if (!answer.ok) return done('duplicate', claimSentence(answer.existing), c, { existingAction: claimAsRecord(answer.existing), actionId }, approval);
+        claimed = actionId;
+      }
       try {
         beginAction({ actionId, activityId, capabilityId: c.id, title: c.title, paramsDigest: paramsDigest(args), params: briefArgs(args), approval: approval ? { by: approval.by, at: approval.at, policy: approval.policy } : null, attemptedAt: Date.now(), turnId: req.turnId ?? null });
       } catch (e) {
+        // The launcher's claim is ours but the browser record could not be written: the action does not run, and the claim
+        // is closed as failed so it never reads as uncertain.
+        if (claimed) void actionClaimTransport()?.finish(claimed, 'failed', 'its browser record could not be written; it did not run').catch(() => undefined);
+        claimed = null;
         if (e instanceof DuplicateActionError) return done('duplicate', existingActionSentence(e.existing), c, { existingAction: e.existing, actionId }, approval);
         const why = e instanceof ActionIntentError ? e.message : String((e as Error)?.message ?? e);
         return done('refused', `I couldn't save a record of ${c.title} before doing it, so I didn't do it. Nothing was changed. ${why}`.slice(0, 400), c, { actionId }, approval);
@@ -420,12 +449,16 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
     // After the run, the outcome: completed / failed / uncertain. A failed outcome write is said, never hidden.
     const outcome = (o: 'completed' | 'failed' | 'uncertain', detail: string | null) => {
       if (!actionId || !recordsActivity(c!.effect)) return {};
+      // Gate A5: the launcher's claim gets the same outcome. A failed write leaves it reading "uncertain": never re-run.
+      if (claimed) void actionClaimTransport()?.finish(claimed, o, detail).catch(() => undefined);
       const ok = finishAction(actionId, o, detail);
       return ok ? { actionId, outcomeRecorded: true } : { actionId, outcomeRecorded: false };
     };
     const unrecorded = (r: { outcomeRecorded?: boolean }, text: string) => r.outcomeRecorded === false ? `${text} I couldn't record the outcome, so it shows as uncertain in TIA Activity.` : text;
     try {
-      const result = await exec(args, { capability: c, request: req, signal: req.signal }) as ExecResult<T>;
+      const capability = c, caption = READ_WORK[c.id];
+      const run = () => exec(args, { capability, request: req, signal: req.signal });
+      const result = await (caption ? whileWorking(`read:${c.id}:${++readSeq}`, caption, run) : run()) as ExecResult<T>;
       execMs = performance.now() - e0;
       const o = outcome('completed', null);
       return done('ran', unrecorded(o, `${c.title} ran.`), c, { result, ...o }, approval);

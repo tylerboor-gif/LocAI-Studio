@@ -43,9 +43,10 @@ import { createNativeSupervisor } from './tai-native/supervisor.mjs';
 import { startPracticeServer } from './tai-native/practice-site.mjs';
 import { createHealthSampler } from './tai-native/health.mjs';
 import { createMemoryStore, memoryDirFor } from './tai-store/memory.mjs';
-import { createNoticeQueue } from './tai-store/noticer.mjs';
+import { createNoticeQueue, keepTold } from './tai-store/noticer.mjs';
 import { createSleepService, sleepDirFor, SLEEP_REASON_STEPS } from './tai-store/sleep.mjs';
-import { memoryLife, sleepLearning, sleepWatch, cutoffs, noticeLogMetrics, retiredMetrics } from './tai-store/g0Diagnostics.mjs';
+import { memoryLife, sleepLearning, sleepWatch, cutoffs, noticeLogMetrics, retiredMetrics, recallWeek } from './tai-store/g0Diagnostics.mjs';
+import { nightReport, nightMetrics, NIGHT_WINDOW_MS } from './tai-store/nightReport.mjs';
 import { createBrowserStore, browserStoreDirFor } from './tai-store/browser-store.mjs';
 import { createObjectStore, objectsDirFor } from './tai-store/objects.mjs';
 import { scansDirFor } from './tai-native/sharp-model.mjs';
@@ -55,6 +56,7 @@ import { createCalibrationStore, calibrationDirFor } from './tai-store/calibrati
 import { createAppearanceStore, appearanceDirFor } from './tai-store/appearance.mjs';
 import { createGalleryPinStore, galleryPinFileFor } from './tai-store/gallery-pin.mjs';
 import { createSpeechFallbackLog } from './locai-speech-fallbacks.mjs';
+import { createSmartTurn } from './smart-turn.mjs';
 import { VOICE_TUNING_DEFAULTS, VOICE_TUNING_PARAMETERS, sameVoiceTuning, validateVoiceTuning, voiceTuningHash } from './tai-native/voice-tuning.mjs';
 /** v6.8.8.4 B1: why the voice layer was unsure of a turn of Ty's (memory/observer.ts); such a turn is never noticed. */
 const UNSURE_TURNS = new Set(['held-during-playback', 'suppressed-words', 'overlapping-audio', 'closed-while-voiced']);
@@ -63,6 +65,11 @@ const VERBS = {
   hello: () => ({}),
   voices: () => ({}),
   start: (c) => ({ locale: typeof c.locale === 'string' && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(c.locale) ? c.locale : 'en-US', maxSeconds: Number.isInteger(c.maxSeconds) ? Math.max(10, Math.min(1800, c.maxSeconds)) : 300,
+    /* v6.8.8.6 session 5B R1: a live conversation's quiet limit (no speech from him, no reply from her), 30 s to 1 h. */
+    ...(Number.isInteger(c.idleSeconds) ? { idleSeconds: Math.max(30, Math.min(3600, c.idleSeconds)) } : {}),
+    /* v6.8.8.6 session 6B (C6): when the page asked for the session (wall-clock ms on this Mac), so LocAI Voice can time its
+       start from it. A time within the last ten minutes only; a number, nothing else. */
+    ...(Number.isFinite(c.askedAt) && c.askedAt <= Date.now() + 1000 && Date.now() - c.askedAt <= 600000 ? { askedAt: Math.round(c.askedAt) } : {}),
     /* v6.8.5 M9: ambient listening (LocAI Voice only; needs the owner's ambient-listening consent). */
     ...(c.ambient && typeof c.ambient === 'object' ? { ambient: { wakePhrases: (Array.isArray(c.ambient.wakePhrases) ? c.ambient.wakePhrases : []).filter(w => typeof w === 'string' && w.trim() && w.length <= 40 && !isOwnerNameAlone(w)).slice(0, 5) } } : {}),
     /* v6.8.6 Gate E: TAI's own microphone (a Core Audio UID; absent = the system default) and the echo-cancellation test. */
@@ -190,9 +197,13 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const evalsEngine = envValue('LOCAI_TAI_EVALS_ENGINE') === 'fixture' || native.mode === 'fixture' || platform !== 'darwin' ? 'fixture' : 'swift';
   const health = createHealthSampler({ supervisor: native.supervisor, qwen, telemetry: telemetryStore, platform });
   // v6.8.7.3 D2: the memory skills ask Apple's model the same way noticing does (noticeDecide, below; read at run time).
-  const evals = createEvalsService({ selfRoot, engine: evalsEngine, noticeDecide: (...a) => noticeDecide(...a), log, voiceActive: () => voiceLive, idleHeld: () => standing.governor.heldNow('checkup'), telemetry: telemetryStore, sampleNow: (x) => health.record(x),
+  // v6.8.8.6 session 6B (C2): on the Mac, Apple's identity cases are asked through LocAI Senses as a light turn asks them.
+  const evalsAppleInvoke = evalsEngine === 'swift' ? async (verb, args, opts) => { await native.ready('senses'); return native.supervisor.invoke('senses', 'appleModel', verb, args, opts); } : null;
+  const evals = createEvalsService({ selfRoot, engine: evalsEngine, noticeDecide: (...a) => noticeDecide(...a), appleInvoke: evalsAppleInvoke, log, voiceActive: () => voiceLive, idleHeld: () => standing.governor.heldNow('checkup'), telemetry: telemetryStore, sampleNow: (x) => health.record(x),
     // v6.8.8.3 Gate A: the check-up asks Qwen only while he is loaded (or when Ty switches him in).
-    qwenLoaded: async () => Number.isInteger((await qwen?.status?.())?.pid) });
+    qwenLoaded: async () => Number.isInteger((await qwen?.status?.())?.pid),
+    // v6.8.8.6 session 6C (K5): the private cloud's kept receipts, so a step whose calls failed says what came back (read at run time).
+    pccReceipts: () => { try { return pcc.receipts(); } catch { return []; } } });
   /* v6.8.5 M7 — TAI's memory store (node:sqlite). Its apple-nl embeddings go through LocAI Senses under the owner's
      Language consent, like any other governed call; without them, search is by keyword and says so. */
   let memory = null;
@@ -232,9 +243,10 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
      reads the owner's own turns and proposes what is worth keeping; the session's summary is saved as an episode.
      Runs here on the Mac, never alongside a live conversation (noticer.mjs). LOCAI_TAI_NOTICE_IDLE_MS shortens the wait
      in tests and the probe. */
-  const noticeDecide = async (prompt, instructions, schema, signal) => {
+  // v6.8.8.6 session 6B (C7): `opts.sampling` 'greedy' (the noticer's read) is passed through; every other caller is as before.
+  const noticeDecide = async (prompt, instructions, schema, signal, opts = {}) => {
     await native.ready('senses');
-    const out = await native.supervisor.invoke('senses', 'appleModel', 'decide', { prompt, instructions, schema, temperature: 0 }, { deadlineMs: 20000, ...(signal ? { signal } : {}) });
+    const out = await native.supervisor.invoke('senses', 'appleModel', 'decide', { prompt, instructions, schema, temperature: 0, ...(opts?.sampling === 'greedy' ? { sampling: 'greedy' } : {}) }, { deadlineMs: 20000, ...(signal ? { signal } : {}) });
     return { values: out.result.values };
   };
   /* v6.8.7.3 D3 — TAI's saved conversations and preferences, kept on the Mac instead of in the browser. */
@@ -250,14 +262,24 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const noticeQueue = () => (notice ??= createNoticeQueue({ decide: noticeDecide, store: memoryStore(), now, log, idleMs: Number(envValue('LOCAI_TAI_NOTICE_IDLE_MS')) || 20_000, held: () => standing.governor.heldNow('apple') }));
   async function memoryNoticing(url, req, json) {
     const p = url.pathname.slice('/tai/memory/'.length);
-    if (!['session-ended', 'session-active', 'notice-status', 'notice-now'].includes(p)) return false;
+    if (!['session-ended', 'session-active', 'notice-status', 'notice-now', 'keep-told'].includes(p)) return false;
     const isGet = req.method === 'GET';
     const g = guardRequest(req, { mutating: !isGet }); if (!g.ok) { json(g.code, { error: g.error }); return true; }
     if (p === 'notice-status') { json(200, noticeQueue().status()); return true; }
     const { body, error } = await readBoundedJson(req, 2 * 1024 * 1024); if (error) { json(400, { error: 'Bad or oversized request.' }); return true; }
     if (p === 'session-active') { noticeQueue().setActive(body?.active === true); if (body?.active === true) sleep?.conversationStarted(); else sleep?.conversationActivity(); json(200, noticeQueue().status()); return true; }
     if (p === 'notice-now') { await noticeQueue().runNow(); json(200, noticeQueue().status()); return true; }
-    const s = body?.session, turns = Array.isArray(s?.turns) ? s.turns.slice(-400).map(t => ({ id: String(t?.id ?? '').slice(0, 120), role: t?.role === 'user' ? 'user' : 'assistant', text: String(t?.text ?? '').slice(0, 4000), restricted: t?.restricted === true, ...(UNSURE_TURNS.has(t?.unsure) ? { unsure: t.unsure } : {}) })) : [];
+    /* v6.8.8.6 session 6B (C3): one turn he told her to keep, kept now with the noticer's read and rules (noticer.mjs
+       keepTold), or his correction of what she kept on his turn just before (`kept`). On the Mac; nothing leaves it. */
+    if (p === 'keep-told') {
+      const t = body?.turn, k = body?.kept;
+      if (typeof t?.id !== 'string' || typeof t?.text !== 'string') { json(422, { error: 'A turn is needed.', code: 'invalid' }); return true; }
+      const out = await keepTold({ id: t.id.slice(0, 120), text: t.text.slice(0, 600) }, { decide: noticeDecide, store: memoryStore(), now,
+        kept: typeof k?.id === 'string' && typeof k?.text === 'string' ? { id: k.id.slice(0, 80), text: k.text.slice(0, 300) } : null,
+        sessionId: typeof body?.sessionId === 'string' ? body.sessionId.slice(0, 200) : null, correctOnly: body?.correctOnly === true });
+      json(200, out); return true;
+    }
+    const s = body?.session, turns = Array.isArray(s?.turns) ? s.turns.slice(-400).map(t => ({ id: String(t?.id ?? '').slice(0, 120), role: t?.role === 'user' ? 'user' : 'assistant', text: String(t?.text ?? '').slice(0, 4000), restricted: t?.restricted === true, ...(UNSURE_TURNS.has(t?.unsure) ? { unsure: t.unsure } : {}), ...(t?.kept === true ? { kept: true } : {}) })) : [];
     if (typeof s?.sessionId !== 'string' || !/^[\w:-]{1,200}$/.test(s.sessionId)) { json(422, { error: 'A session id is needed.', code: 'invalid' }); return true; }
     const startedAt = Number(s.startedAt) || now();
     // v6.8.8 Gate M (item 1): a conversation that started inside a scripted window (the probe kit, the speed check) is
@@ -280,7 +302,30 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const standingPids = () => { const out = [process.pid]; try { for (const a of Object.values(native.supervisor?.status?.()?.apps ?? {})) if (Number.isInteger(a?.pid)) out.push(a.pid); } catch { /* none */ }
     try { const q = qwen?.pid?.(); if (Number.isInteger(q)) out.push(q); } catch { /* none */ } return out; };
   const standing = createStandingService({ prefsDir: envValue('LOCAI_TAI_PREFERENCES_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-standing-')) : appearanceDirFor(selfRoot)),
-    health, pocket, guardRequest, readBoundedJson, ownPids: standingPids, platform, now });
+    health, pocket, guardRequest, readBoundedJson, ownPids: standingPids, platform, now, log, ...(envValue('LOCAI_PAGE_URL') ? { pageUrl: envValue('LOCAI_PAGE_URL') } : {}),
+    /* v6.8.8.6 session 5B (G1–G4): an errand's booking on the practice site. The launcher serves the made-up site on a
+       loopback port of its own for its whole life (bookings are held in its memory), and a LocAI Browser of her own with
+       loopback pages allowed (as sleep practice uses; never Ty's browser), started for a booking and shut down when it
+       ends. macOS with native apps only. Session 6 (H1–H8): also a real site (ParkRDU), with Apple on device reading the
+       terms and picking each step (`decide`), and for a site Ty asked to keep him signed in, her browser's kept data store
+       for that site (`keepSignedIn` on open; LocAI Browser, BrowserModule.swift). */
+    booking: native.mode === 'fixture' || platform !== 'darwin' ? null : (() => {
+      let sitePromise = null;
+      return {
+        site: () => (sitePromise ??= startPracticeServer()),
+        decide: (prompt, instructions, schema, signal) => noticeDecide(prompt, instructions, schema, signal),
+        browser: async ({ site: siteId = 'practice', origin = '', keepSignedIn = false } = {}) => {
+          // Session 6B (E5): the booking service's own LocAI Browser is the only one started able to carry out a commit press.
+          const sup = createNativeSupervisor({ selfRoot, mode: 'native', browserLoopback: siteId === 'practice', browserCommit: true, platform, log: () => {} });
+          const close = async () => { await sup.shutdown().catch(() => {}); };
+          try { await sup.ensure('browser'); } catch (e) { await close(); throw e; }
+          const call = async (op, args = {}) => { try { const o = await sup.invoke('browser', 'browser', op, op === 'open' && keepSignedIn ? { ...args, keepSignedIn: origin } : args, { deadlineMs: 20000 }); return { ok: true, result: o.result }; } catch (e) { return { ok: false, code: e?.code ?? 'error' }; } };
+          return { call, close };
+        },
+      };
+    })() });
+  // v6.8.8.6 session 3 (Gate N): LocAI Senses says when Ty clicks one of TIA's notifications; Today opens.
+  native.supervisor?.onEvent?.((e) => { if (e.app === 'senses' && e.module === 'notify' && e.event?.kind === 'clicked') void standing.notifyClicks.clicked(e.event.id).then((how) => { if (how !== 'ignored') standing.state.count('notificationsOpened'); }, () => undefined); });
   /* v6.8.8.2 Gate D: the sleep pass. It yields to any conversation (voice, or a typed session the memory observer reports)
      and waits only under critical memory pressure (the governor holds 'apple' work only then). Idle work off, or Ty's
      Pause in Health, keeps it stopped. AFM screens with the noticer's own typed decide. Not in fixture mode. */
@@ -305,8 +350,10 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       const close = async () => { await sup.shutdown().catch(() => {}); await site.close().catch(() => {}); };
       try { await sup.ensure('browser'); } catch (e) { await close(); throw e; }
       const call = async (op, args = {}) => { try { const o = await sup.invoke('browser', 'browser', op, args, { deadlineMs: 20000 }); return { ok: true, result: o.result }; } catch (e) { return { ok: false, code: e?.code ?? 'error' }; } };
-      return { call, start: site.start, close };
-    } } });
+      return { call, start: site.start, shapeStart: site.shapeStart, close };
+    },
+    // v6.8.8.6 session 6 (H7): the site playbooks learned from runs Ty watched, practised on the practice site's copy.
+    sitePlaybooks: () => standing.bookings?.playbooks.list() ?? [] } });
   /* v6.8.6.5 Gate 1b: Background presence is removed (calendar triggers replace it). One read-only route remains for the
      one-time notice; LOCAI_TAI_BACKGROUND_DIR points tests at a fixture of the old saved state. */
   const backgroundRetired = createBackgroundRetiredRoute({ dir: envValue('LOCAI_TAI_BACKGROUND_DIR') || backgroundDirFor(selfRoot) });
@@ -401,7 +448,21 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   /* v6.8.5 M1 — the same speech verbs served by LocAI Voice.app through the broker. Events arrive as broker
      `event` frames and are delivered to the one subscriber exactly as the helper's stdout lines were. */
   let brokerError = '', brokerStarting = null;
-  native.supervisor.onEvent((e) => { if (e.app === 'voice' && e.module === 'voice') deliver(e.event); });
+  /* v6.8.8.6 session 3 (Gate C1): Smart Turn in the close. LocAI Voice asks before it closes a turn (`turnScoreAsk`, the
+     last 8 s it heard); the launcher scores it and answers with the `turnScore` op. The ask is never delivered to the page
+     and its audio is dropped after scoring. LocAI Voice closes as before when no answer comes within its wait. */
+  const smartTurn = createSmartTurn({ root: selfRoot, log });
+  const answerScore = (ev) => {
+    const askId = typeof ev?.askId === 'string' ? ev.askId.slice(0, 80) : '';
+    if (!askId) return;
+    void smartTurn.scoreAsk(ev).then((r) => native.supervisor.invoke('voice', 'voice', 'turnScore', { askId, ...r }, { deadlineMs: 1000, launch: false, record: false })).catch(() => undefined);
+  };
+  const pushSmartTurn = async () => { if (voiceReady()) await native.supervisor.invoke('voice', 'voice', 'smartTurn', smartTurn.forVoice(), { deadlineMs: 2000, launch: false, record: false }).catch(() => null); };
+  native.supervisor.onEvent((e) => {
+    if (e.app !== 'voice' || e.module !== 'voice') return;
+    if (e.event?.type === 'turnScoreAsk') { answerScore(e.event); return; }
+    deliver(e.event);
+  });
   let voiceWasReady = false;
   native.supervisor.onState((s) => {
     if (s.app !== 'voice') return;
@@ -936,6 +997,9 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       // v6.8.8.4 A4: the Smart Turn trial (off by default) is on only while Ty's switch file exists (npm run turn:trial -- on).
       if (verb === 'start' && !ambientStart) { const dir = join(selfRoot, '.locai', 'tai', 'turn-trial'); await native.supervisor.invoke('voice', 'voice', 'turnTrial', existsSync(join(dir, 'enabled')) ? { enabled: true, dir } : { enabled: false }, { deadlineMs: 2000, launch: false, record: false }).catch(() => null); }   // LocAI Voice resets its barge-in counters at each capture
       if (verb === 'start' && !ambientStart) await pushTuning();   // TAI Tuning: the owner's active values, also after LocAI Voice restarted
+      // Gate C1: Ty's Smart Turn switch, at each capture start. The model loads in the background the first time (the start
+      // never waits on it); LocAI Voice is told again once it is ready, and closes as before until then.
+      if (verb === 'start' && !ambientStart) { await pushSmartTurn(); if (smartTurn.state().enabled && !smartTurn.state().available) void smartTurn.ensure().then(pushSmartTurn, () => undefined); }
       if (ambientStart) {
         const a = native.consent.authorize('voice', 'start', fields, null);
         if (!a.ok) return { code: 403, body: { error: a.error, code: a.code } };
@@ -1062,7 +1126,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   }
   async function mintSecret(body) {
     if (now() - lastMint < 3000) return { code: 429, body: { kind: 'broker', error: 'One client secret per 3 s.' } };
-    if (body?.purpose !== 'tai-live-session') return { code: 422, body: { kind: 'broker', error: 'Secrets are minted only for an owner-started TAI Live Session.' } };
+    if (body?.purpose !== 'tai-live-session') return { code: 422, body: { kind: 'broker', error: 'Secrets are minted only for an owner-started TIA Live Session.' } };
     const envKey = envValue('XAI_API_KEY');
     const key = envKey || (typeof body.apiKey === 'string' ? body.apiKey.trim() : '');
     if (!key) return { code: 412, body: { kind: 'broker', error: 'No xAI key available. Connect xAI in LocAI or set XAI_API_KEY in .env; nothing was sent.' } };
@@ -1134,6 +1198,13 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
           const rows = sleep.diagnosticsRows();
           json(200, { part, metrics: part === 'sleep-learning' ? sleepLearning({ journal: rows.journal, now: t }) : sleepWatch({ changes: rows.changes, turns: turns() }) });
         } else if (part === 'cutoffs') json(200, { part, metrics: cutoffs({ turns: turns(), now: t }) });
+        else if (part === 'recall') json(200, { part, metrics: recallWeek({ turns: turns(), now: t }) });   // v6.8.8.6 B6 (stage recall-0)
+        else if (part === 'night') {   // v6.8.8.6 session 4 Gate M (stage night-1, and Check-up › Health › Sleep): the last 24 hours, counts and codes
+          if (!sleep) { json(503, { error: 'The sleep pass does not run in fixture mode.', code: 'sleep-off' }); return true; }
+          const store = memoryStore(), since = t - NIGHT_WINDOW_MS;
+          const report = nightReport({ passes: sleep.history({ days: 2 }).passes, memories: store.list({ includeDeleted: true, limit: 10_000 }), noticeRows: store.noticeLog({ since, limit: 500 }), scripted: store.scriptedSkips({ since }), now: t });
+          json(200, { part, metrics: nightMetrics(report), report });
+        }
         else json(404, { error: 'Unknown part.', code: 'unknown-part' });
       } catch (e) { json(503, { error: 'Diagnostics unavailable.', code: String(e?.code ?? 'unavailable').slice(0, 40) }); }
       return true;
@@ -1173,7 +1244,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     }
     if (url.pathname.startsWith('/tai/telemetry/')) { try { return await telemetryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `Telemetry store unavailable: ${e.message}`, code: e.code ?? 'telemetry-unavailable' }); return true; } }
     const isGet = url.pathname === '/tai/speech/status' || url.pathname === '/tai/speech/events' || url.pathname === '/tai/speech/voices' || url.pathname === '/tai/speech/retained-stats' || url.pathname === '/tai/speech/voice-log' || url.pathname === '/tai/xai/broker-status'
-      || url.pathname === '/tai/speech/levels' || (url.pathname === '/tai/speech/tuning' && req.method === 'GET') || (url.pathname === '/tai/preferences/appearance' && req.method === 'GET') || (url.pathname === '/tai/preferences/gallery-pin' && req.method === 'GET');
+      || url.pathname === '/tai/speech/levels' || (url.pathname === '/tai/speech/tuning' && req.method === 'GET') || (url.pathname === '/tai/speech/smart-turn' && req.method === 'GET') || (url.pathname === '/tai/preferences/appearance' && req.method === 'GET') || (url.pathname === '/tai/preferences/gallery-pin' && req.method === 'GET');
     const g = guardRequest(req, { mutating: !isGet });
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
     if (url.pathname === '/tai/speech/status') { json(200, status()); return true; }
@@ -1185,6 +1256,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       return true;
     }
     if (url.pathname === '/tai/speech/tuning' && req.method === 'GET') { json(200, voicePath === 'broker' ? await readTuning() : { path: 'legacy', voiceRunning: false, parameters: VOICE_TUNING_PARAMETERS, defaults: { ...VOICE_TUNING_DEFAULTS }, note: 'TIA Tuning needs LocAI Voice; the legacy helper keeps its fixed values.' }); return true; }
+    if (url.pathname === '/tai/speech/smart-turn' && req.method === 'GET') { json(200, smartTurn.state()); return true; }
     if (url.pathname === '/tai/xai/broker-status') { json(200, brokerStatus(url.searchParams.get('browserKey') === '1')); return true; }
     if (url.pathname === '/tai/preferences/appearance' && req.method === 'GET') { json(200, appearanceStore().load()); return true; }
     if (url.pathname === '/tai/preferences/gallery-pin' && req.method === 'GET') { json(200, galleryPinStore().load()); return true; }
@@ -1213,6 +1285,13 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (error) { json(400, { error: 'Bad or oversized request.' }); return true; }
     if (url.pathname === '/tai/speech/command') { const r = await command(body); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/speech/tuning') { const r = await changeTuning(body); json(r.code, r.body); return true; }
+    // Gate C1: Ty's Smart Turn switch. Applies at once (LocAI Voice is told now; the model loads in the background).
+    if (url.pathname === '/tai/speech/smart-turn') {
+      if (typeof body?.enabled !== 'boolean') { json(422, { error: 'enabled must be true or false.' }); return true; }
+      smartTurn.setEnabled(body.enabled); await pushSmartTurn();
+      if (body.enabled) void smartTurn.ensure().then(pushSmartTurn, () => undefined);
+      json(200, smartTurn.state()); return true;
+    }
     if (url.pathname === '/tai/preferences/appearance') { const r = changeAppearance(body); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/preferences/gallery-pin') { const r = changeGalleryPin(body); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/xai/client-secret') { const r = await mintSecret(body); json(r.code, r.body); return true; }

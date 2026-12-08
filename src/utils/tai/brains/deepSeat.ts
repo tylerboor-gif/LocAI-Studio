@@ -69,6 +69,16 @@ const deepListeners = new Set<() => void>();
 export const subscribeDeepBrain = (f: () => void) => { deepListeners.add(f); return () => { deepListeners.delete(f); }; };
 export const deepBrainRevision = () => deepRevision;
 
+/* v6.8.8.6 session 3 (C6): which brain answers deep turns right now, as the last availability check found it, for the
+   model card. Cause: availability() said "ready" whenever nothing was ready (its last line), and the card only named the
+   setting ("Apple's private cloud") even when Apple on device or Qwen would answer. */
+export interface DeepNow { brain: DeepAnswerer | null; reason: string | null; at: number }
+let deepNow: DeepNow | null = null;
+const deepNowListeners = new Set<() => void>();
+export const lastDeepNow = () => deepNow;
+export const subscribeDeepNow = (f: () => void) => { deepNowListeners.add(f); return () => { deepNowListeners.delete(f); }; };
+function noteDeepNow(brain: DeepAnswerer | null, reason: string | null): void { deepNow = { brain, reason, at: Date.now() }; for (const f of [...deepNowListeners]) { try { f(); } catch { /* a reader never breaks the check */ } } }
+
 export type QuotaLevel = 'plenty' | 'low' | 'spent' | 'unknown';
 /** B7: who answers this deep turn, and why. Pure. */
 export function chooseDeep(i: { setting: DeepBrain; text: string; context: Pick<TaiResponderContext, 'routeIntent' | 'routeRequest'>; preference: LocalBrainPreference; quota: QuotaLevel; pccReady: boolean; image?: boolean;
@@ -158,14 +168,24 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
     get model() { return lastBrain === 'qwen' ? d.qwen.model : lastBrain === 'apple' && d.apple ? d.apple.model : d.pcc.model; },
     get lastBrain() { return lastBrain; },
     get qwenPrepared() { return qwenPrepared; },
+    /* C6: the truth, in the order respond() would choose: the private cloud (when the cloud is allowed), then Apple on
+       device, then Qwen (the fallback only when no Apple responder was given). Not ready when none of them is; the last
+       answer is kept for the model card (lastDeepNow). A brain without an availability check is taken as ready. */
     async availability() {
+      type Avail = { available: boolean; reason?: string; state?: import('../sessionProtocol').TaiReadiness };
+      const check = async (r: TaiResponder | undefined): Promise<Avail> => (r?.availability ? await r.availability().catch((e: unknown): Avail => ({ available: false, reason: String((e as Error)?.message ?? e).slice(0, 160) })) : { available: !!r });
       if (setting() === 'pcc') {
-        if (d.pcc.availability) { const a = await d.pcc.availability(); if (a.available) return a; }
-        if (d.apple?.availability) { const a = await d.apple.availability(); if (a.available) return a; }
-        if (!d.apple && d.qwen.availability) return d.qwen.availability();
-        return { available: true, state: 'ready' as const };
+        let why: string | null = d.cloudAllowed?.() === false ? 'Nothing may leave this Mac now (zero egress, or the cloud settings cannot be read).' : null;
+        if (!why) { const a = await check(d.pcc); if (a.available) { noteDeepNow('pcc', null); return { available: true, state: 'ready' as const }; } why = a.reason ?? 'The private cloud is not reachable.'; }
+        const fallback = d.apple ? 'apple' as const : 'qwen' as const, b = await check(d.apple ?? d.qwen);
+        if (b.available) { noteDeepNow(fallback, why); return { available: true, state: 'ready' as const, reason: why }; }
+        const reason = `No deep brain is ready. ${why} ${b.reason ?? ''}`.trim();
+        noteDeepNow(null, reason);
+        return { available: false, state: b.state ?? 'unavailable' as const, reason };
       }
-      return d.qwen.availability ? d.qwen.availability() : { available: true, state: 'ready' as const };
+      const q = await check(d.qwen);
+      noteDeepNow(q.available ? 'qwen' : null, q.available ? null : q.reason ?? 'Qwen is not ready.');
+      return q.available ? { available: true, state: q.state ?? 'ready' as const } : { available: false, state: q.state ?? 'unavailable' as const, reason: q.reason ?? 'Qwen is not ready.' };
     },
     async prepare(signal) {
       closed = false;
@@ -188,8 +208,15 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
     async respond(text, context) {
       const signal = context.signal ?? new AbortController().signal;
       const s = setting(), cloudAllowed = d.cloudAllowed?.() !== false;
+      /* v6.8.8.6 session 3 (C7): Qwen by setting, by preference or by Ty's asking is decided before anything is awaited.
+         Cause: the quota read and ensurePcc (the private cloud's start, seconds when fm serve is cold) ran first for every
+         turn, so "ask Qwen" waited on a cloud it was never going to use. chooseDeep's Qwen rules read none of them. */
+      const early = chooseDeep({ setting: s, text, context, preference: preference(), quota: 'unknown', pccReady: false, cloudAllowed });
+      if (early.brain === 'qwen') return askQwen(text, context, early.why);
       const quota = s === 'pcc' && cloudAllowed ? await quotaLevel() : 'unknown';
-      const pccReady = s === 'pcc' && cloudAllowed && await ensurePcc(signal);
+      // C8: a quota already low or spent sends the turn to Apple on device (chooseDeep reads the quota first), so the
+      // private cloud's start is not waited on for it.
+      const pccReady = s === 'pcc' && cloudAllowed && quota !== 'low' && quota !== 'spent' && await ensurePcc(signal);
       const pick = chooseDeep({ setting: s, text, context, preference: preference(), quota, pccReady, cloudAllowed });
       if (pick.brain === 'qwen') return askQwen(text, context, pick.why);
       if (pick.brain === 'apple') return askApple(text, context, pick.why);

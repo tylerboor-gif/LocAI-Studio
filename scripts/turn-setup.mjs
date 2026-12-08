@@ -10,7 +10,7 @@
 // file 0600; .locai/ is git-ignored. Nothing is bundled or committed.
 import { createHash, randomBytes } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const TURN_MODEL = Object.freeze({ repo: 'pipecat-ai/smart-turn-v3', revision: 'f766f81d3cfdf7737ac64aad813d91bbfd56bf93', file: 'smart-turn-v3.2-cpu.onnx',
@@ -49,7 +49,10 @@ export async function setupTurnModel({ root, fetchImpl = fetch, log = console.lo
   return { ok: true, code: 'INSTALLED', sha256 };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+/* v6.8.8.6 session 3 (Gate C): run only as this file itself. Cause: scripts/smart-turn.mjs imports turnModelPath, and in a
+   bundled test the bundle is both argv[1] and import.meta.url, so the installer ran inside the test and went to the
+   network (house rule 5: LocAI never downloads a model; Ty runs this himself). */
+if (process.argv[1] === fileURLToPath(import.meta.url) && basename(process.argv[1]) === 'turn-setup.mjs') {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
   const r = await setupTurnModel({ root });
   process.exitCode = r.ok ? 0 : 1;

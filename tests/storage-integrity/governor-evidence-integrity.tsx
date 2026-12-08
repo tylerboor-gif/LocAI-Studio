@@ -149,7 +149,7 @@ proves({ claim: ['plan.35.4','v682.governor.v681_integrity_preserved'], id: "v68
 const lensConnections = (["openai", "gemini", "anthropic"] as const).map((id) => ({ ...governorContext.connections[0], id, name: id })) as ProviderConnection[];
 const lensCatalogs = {
   openai: [{ id: A, label: "GPT-6.1 Sol" }, { id: B, label: "GPT-5.5" }, { id: "gpt-9.9-unprofiled", label: "GPT-9.9 (unprofiled)" }],
-  gemini: [{ id: "gemini-3.5-flash", label: "Gemini 3.5 Flash" }, { id: "gemini-3.5-pro", label: "Gemini 3.5 Pro (unpriced)" }, { id: "gemini-3.1-flash-image", label: "Gemini 3.1 Flash Image" }],
+  gemini: [{ id: "gemini-3.5-flash", label: "Gemini 3.5 Flash" }, { id: "gemini-9.9-pro-fixture", label: "Gemini 9.9 Pro fixture (unpriced)" }, { id: "gemini-3.1-flash-image", label: "Gemini 3.1 Flash Image" }],
   anthropic: [{ id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" }],
 };
 const lensCandidates = Object.entries(lensCatalogs).flatMap(([provider, rows]) => rows.map((r) => ({ provider: provider as "openai", id: r.id, label: r.label })));

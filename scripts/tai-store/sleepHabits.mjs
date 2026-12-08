@@ -70,6 +70,15 @@ export function steerKey(pair, values) {
   return { category: values.category, direction: values.direction, intent: values.category === 'verbosity' ? pair.intent : null,
     key: `habit|${values.category}|${values.direction}|${values.category === 'verbosity' ? pair.intent : '*'}|${pair.seat}` };
 }
+/* v6.8.8.6 session 4 (D6): the dream test's sources are taken one conversation at a time (the first pair of each, then the
+   second of each…), so the pairs it compares can come from more than one conversation. Before, the first three pairs,
+   which could all be one conversation's. Pure. */
+export function spreadSources(pairs, n) {
+  const by = new Map(); for (const p of pairs) { const k = String(p.sessionId ?? ''); if (!by.has(k)) by.set(k, []); by.get(k).push(p); }
+  const lists = [...by.values()], out = [];
+  for (let i = 0; out.length < n && lists.some((l) => l.length > i); i++) for (const l of lists) if (l[i] && out.length < n) out.push(l[i]);
+  return out;
+}
 /** Labelled pairs grouped; a group is evidence when it spans HABIT_MIN_CONVERSATIONS conversations within the window. */
 export function habitCandidates(labelled, { now = Date.now(), known = [], dismissed = [] } = {}) {
   const groups = new Map();
@@ -83,7 +92,7 @@ export function habitCandidates(labelled, { now = Date.now(), known = [], dismis
     const conversations = new Set(g.pairs.map((p) => p.sessionId)).size;
     if (conversations < HABIT_MIN_CONVERSATIONS || dismissed.includes(g.key) || known.some((h) => h.key === g.key)) continue;
     const seat = g.pairs.every((p) => p.seat === 'apple') ? 'apple' : 'deep';
-    out.push({ kind: 'working-habit', key: g.key, category: g.category, direction: g.direction, intent: g.intent, seat, conversations, sources: g.pairs.slice(0, HABIT_MAX_SOURCES), evidenceAt: Math.max(...g.pairs.map((p) => p.at)) });
+    out.push({ kind: 'working-habit', key: g.key, category: g.category, direction: g.direction, intent: g.intent, seat, conversations, sources: spreadSources(g.pairs, HABIT_MAX_SOURCES), evidenceAt: Math.max(...g.pairs.map((p) => p.at)) });
   }
   return out.sort((a, b) => b.conversations - a.conversations || b.evidenceAt - a.evidenceAt);
 }
@@ -125,17 +134,24 @@ export const judgePrompt = (p, a, b) => `Ty asked: ${p.asked.slice(0, 300)}\nTy 
 /** Run the dream test. `answer(system, question)` is the seat's own brain; `judge(prompt)` is Apple's typed judge. The
  *  "with" answer is A on even sources and B on odd ones, so position never decides it. Kept only if "with" wins more
  *  than half the pairs and more than "without". */
+/* v6.8.8.6 session 4 (D5, D6). D6: one usable pair could make a habit live (pairs > 0 and it won more than half). A habit
+   now needs usable comparisons from at least HABIT_MIN_CONVERSATIONS separate conversations (`conversations`, from the
+   pairs that were judged). D5: an answer or a judgment that could not be had (the caller returns null: the call failed or
+   was cut off) is no comparison at all: the pair is not counted, rather than counted as a loss ('same'). */
 export async function dreamTest({ habit, fence, sources, answer, judge }) {
   let withWins = 0, withoutWins = 0, pairs = 0;
+  const seen = new Set();
   for (let i = 0; i < sources.length; i++) {
     const p = sources[i];
     const plain = await answer(dreamSystem(null, fence), p.asked), shaped = await answer(dreamSystem(habit, fence), p.asked);
     if (!clean(plain) || !clean(shaped)) continue;
     const withIsA = i % 2 === 0, better = await judge(judgePrompt(p, withIsA ? shaped : plain, withIsA ? plain : shaped));
-    pairs++;
+    if (better == null) continue;
+    pairs++; seen.add(String(p.sessionId ?? ''));
     if (better === (withIsA ? 'a' : 'b')) withWins++; else if (better === (withIsA ? 'b' : 'a')) withoutWins++;
   }
-  return { keep: pairs > 0 && withWins > pairs / 2 && withWins > withoutWins, pairs, withWins, withoutWins };
+  const conversations = seen.size;
+  return { keep: conversations >= HABIT_MIN_CONVERSATIONS && withWins > pairs / 2 && withWins > withoutWins, pairs, withWins, withoutWins, conversations };
 }
 
 /** The watch for a habit: the re-ask and correction rate of its seat's turns (its intent's, for verbosity) over the

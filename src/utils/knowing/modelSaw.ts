@@ -172,7 +172,7 @@ export function surfaceOf(label: string): SawSurface {
   if (/^projects?\b/.test(l) || l === 'projects') return 'projects';
   if (/roundtable/.test(l)) return 'roundtable';
   if (/\bhub\b/.test(l)) return 'hub';
-  if (/\btai\b|apple cloud|macgpt/.test(l)) return 'tai';
+  if (/\bt(?:ai|ia)\b|apple cloud|macgpt/.test(l)) return 'tai';   // v6.8.8.6 session 2 (A9): labels now read TIA
   if (/compare/.test(l)) return 'other';
   return 'chat';
 }

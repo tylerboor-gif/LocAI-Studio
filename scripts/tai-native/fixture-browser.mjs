@@ -14,12 +14,16 @@ import { checkBrowserUrl, originOf, BROWSER_LIMITS } from './browser-policy.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PAGE = Object.fromEntries(['setup', 'observe', 'extract', 'highlight', 'results', 'act'].map(n => [n, readFileSync(join(here, 'Browser', 'page', `${n}.js`), 'utf8')]));
+// v6.8.8.6 session 6 (H2): act.js runs after the one commit rule set, as BrowserModule.swift composes it.
+PAGE.act = `${`\n${readFileSync(join(here, 'commit-rules.mjs'), 'utf8')}`.replace(/\nexport /g, '\n')}\n${PAGE.act}`;
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 // A 1×1 JPEG and a 1×1 PNG: the twin has no renderer, so frames are fixed and say so.
 const TINY_JPEG = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k=', 'base64');
 const TINY_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
-export function createBrowserTwin({ socketPath = '', allowLoopback = false, emit = () => {}, now = () => Date.now(), fetchImpl = globalThis.fetch } = {}) {
+// v6.8.8.6 session 6B (E5): `acceptCommit` mirrors LocAI Browser's `--commit-presses` launch argument (the booking
+// service's own browser only); without it a step called commit is checked as interact.
+export function createBrowserTwin({ socketPath = '', allowLoopback = false, acceptCommit = false, emit = () => {}, now = () => Date.now(), fetchImpl = globalThis.fetch } = {}) {
   const exchangeDir = socketPath ? join(dirname(socketPath), 'x') : '';
   let page = null;               // { url, title, status, window, document }
   let history = [];
@@ -118,8 +122,26 @@ export function createBrowserTwin({ socketPath = '', allowLoopback = false, emit
     } catch { return null; }
   }
 
+  /** v6.8.8.6 session 5B (G3): a POST form's submit, as WebKit does it: the form is sent in the background and the page
+   *  the answer leads to (after its redirect) is loaded when it comes; `act` does not wait for it (BrowserModule.swift act
+   *  returns when the click has run). Loopback pages only, as everything the twin loads. */
+  function postTarget(el, pg) {
+    const submit = (el.tagName === 'BUTTON' && (!el.getAttribute('type') || el.getAttribute('type') === 'submit')) || (el.tagName === 'INPUT' && ['submit', 'image'].includes(String(el.getAttribute('type')).toLowerCase()));
+    const form = submit ? el.closest('form') : null;
+    if (!form || String(form.getAttribute('method') || 'get').toLowerCase() !== 'post') return null;
+    try {
+      const body = new URLSearchParams();
+      for (const f of form.querySelectorAll('input[name],select[name],textarea[name]')) if (!['submit', 'button', 'image', 'file'].includes(String(f.getAttribute('type')).toLowerCase())) body.set(f.getAttribute('name'), String(f.value ?? ''));
+      return { url: new URL(form.getAttribute('action') || pg.url, pg.url).href, body: body.toString() };
+    } catch { return null; }
+  }
+  function sendInBackground(post) {
+    void fetch(post.url, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: post.body, redirect: 'follow' })
+      .then(async (r) => { if (r.ok && page) { const l = await load(r.url); if (l.ok) history.push(page.url); } }, () => undefined);
+  }
+
   const module = {
-    manifest: () => ({ id: 'browser', version: '1', operations: ['status', 'open', 'navigate', 'back', 'observe', 'stale', 'highlight', 'extract', 'results', 'act', 'snapshot', 'show', 'close', 'fetchPages'], readiness: 'ready', permission: 'not-required', osGating: { minimum: '26.0' }, app: 'browser', dataStore: 'non-persistent', httpsOnly: true, loopbackFixtures: allowLoopback, tiers: ['read', 'interact'], maxElements: BROWSER_LIMITS.maxElements, observationTtlMs: BROWSER_LIMITS.observationTtlMs, fixture: true, twin: true }),
+    manifest: () => ({ id: 'browser', version: '1', operations: ['status', 'open', 'navigate', 'back', 'observe', 'stale', 'highlight', 'extract', 'results', 'act', 'snapshot', 'show', 'close', 'fetchPages'], readiness: 'ready', permission: 'not-required', osGating: { minimum: '26.0' }, app: 'browser', dataStore: 'non-persistent', httpsOnly: true, loopbackFixtures: allowLoopback, tiers: acceptCommit ? ['read', 'interact', 'commit'] : ['read', 'interact'], maxElements: BROWSER_LIMITS.maxElements, observationTtlMs: BROWSER_LIMITS.observationTtlMs, fixture: true, twin: true }),
     async invoke(call) {
       const a = call.args ?? {};
       const opened = async (url) => {
@@ -216,12 +238,13 @@ export function createBrowserTwin({ socketPath = '', allowLoopback = false, emit
           if (call.done || call.finished) { try { await run('highlight', { observationId: oid, ref, clear: true }); } catch { /* page gone */ } return; }
           if (kind !== 'scroll') { const why = ownerRevision !== ownerAtStart ? 'owner-input' : staleReason(oid); if (why) return call.fail('stale-observation', `The page changed during the pause (${why}). Nothing was done.`, 'refused'); }
           const target = kind === 'press' ? page.window.__locai?.observations?.[oid]?.refs?.[ref] : null;
-          const nav = target ? navigationTarget(target, page) : null;
+          const nav = target ? navigationTarget(target, page) : null, post = target && !nav ? postTarget(target, page) : null;
           let r;
-          try { r = await run('act', { observationId: oid, ref, kind, value: String(a.value ?? '') }); }
+          try { r = await run('act', { observationId: oid, ref, kind, value: String(a.value ?? ''), tier: a.tier === 'commit' && acceptCommit ? 'commit' : 'interact' }); }
           catch (e) { return call.fail('script-failed', String(e?.message ?? e), 'error'); }
-          if (r.error) return call.fail(r.error, r.error === 'site-ignored-input' ? 'The site ignored the input.' : `That step could not be done (${r.error}).`, 'refused');
+          if (r.error) return call.fail(r.error, r.error === 'site-ignored-input' ? 'The site ignored the input.' : r.error === 'commit-tier' ? 'That step needs you. The page makes it a commit step, so LocAI Browser did not do it.' : r.error === 'payment-is-his' ? 'That step takes payment. It is yours, so LocAI Browser did not do it.' : `That step could not be done (${r.error}).`, 'refused');
           if (nav) { const l = await load(nav); if (l.ok) history.push(page.url); else return call.fail(l.code, l.message, 'error'); }
+          if (post) sendInBackground(post);
           return call.finish({ ...r, ...facts(), telegraphMs: telegraph, twin: true });
         }
         default: return call.fail('unknown-op', `LocAI Browser has no operation ${call.op}.`, 'invalid');

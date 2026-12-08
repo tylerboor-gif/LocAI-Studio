@@ -29,9 +29,11 @@ export const MEMORY_HEADERS = Object.freeze({
 // v6.8.6.2 Gate S R4 (FINAL-01): LocAI's own verified action records are not "past notes that may be out of date": they
 // say what LocAI did, with the verifier's proof. They come first, under their own header, with each record's Activity
 // outcome and any later repeat the duplicate guard stopped (Round 4: after a declined repeat, Qwen denied a verified save).
+// v6.8.8.6 session 2 (Gate A6): the browser's action records join them (withMemory.recordedActionLines); one whose outcome
+// is not known is said to be uncertain.
 const RECORDS_HEADER = {
-  full: "What LocAI did (its own verified action records): these are authoritative about whether LocAI did these things, so answer from them when asked. A later repeat that was stopped as a duplicate or that Ty declined does not undo an earlier action. They do not say what is in Notes or on the calendar right now:",
-  compact: "What LocAI did (verified records; authoritative about these past actions, not about what exists now; a declined repeat does not undo them):",
+  full: "What LocAI did (its own verified action records): these are authoritative about whether LocAI did these things, so answer from them when asked. A later repeat that was stopped as a duplicate or that Ty declined does not undo an earlier action. They do not say what is in Notes or on the calendar right now. A record whose outcome is not known means it is uncertain whether it happened: say that, never that it was done:",
+  compact: "What LocAI did (verified records; authoritative about these past actions, not about what exists now; a declined repeat does not undo them; an unknown outcome means uncertain, never done):",
 } as const;
 /** One verified action record for packing: the memory id and its full line (memory text + Activity facts). */
 export interface ActionRecord { id: string; line: string }

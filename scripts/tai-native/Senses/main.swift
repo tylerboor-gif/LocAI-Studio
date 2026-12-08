@@ -10,4 +10,5 @@ guard let args = BrokerArgs.parse(CommandLine.arguments) else {
 }
 sensesExchangeDir = (args.socket as NSString).deletingLastPathComponent + "/x"   // created 0700 by the launcher (M6)
 let runtime = BrokerRuntime(app: "senses", modules: sensesModules())
+sensesEventSink = { module, body in runtime.event(module, body) }   // v6.8.8.6 session 3 (Gate N): a notification click
 runtime.run(args)

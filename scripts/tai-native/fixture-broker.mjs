@@ -208,7 +208,7 @@ function scribeSpeech(text) {
   scribeTail('');
 }
 const voice = {
-  manifest: () => ({ id: 'voice', version: '1', protocol: 'locai-tai-speech/1', operations: ['hello', 'voices', 'inputs', 'start', 'stop', 'speak', 'replyEnd', 'turnBoundary', 'interrupt', 'bargeIn', 'bargeInStats', 'voiceLog', 'turnTrial', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'interruptionPolicy', 'scribeStart', 'scribeStop', 'scribeCancel', 'scribeStatus', 'playAudio', 'simulate'], readiness: 'ready', readinessReason: '', permission: { microphone: 'granted' }, osGating: { minimum: '26.0' }, fixture: true }),
+  manifest: () => ({ id: 'voice', version: '1', protocol: 'locai-tai-speech/1', operations: ['hello', 'voices', 'inputs', 'start', 'stop', 'speak', 'replyEnd', 'turnBoundary', 'interrupt', 'bargeIn', 'bargeInStats', 'voiceLog', 'turnTrial', 'smartTurn', 'turnScore', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'interruptionPolicy', 'scribeStart', 'scribeStop', 'scribeCancel', 'scribeStatus', 'playAudio', 'simulate'], readiness: 'ready', readinessReason: '', permission: { microphone: 'granted' }, osGating: { minimum: '26.0' }, fixture: true }),
   invoke(call) {
     const c = call.args;
     switch (call.op) {
@@ -302,6 +302,9 @@ const voice = {
       case 'turnBoundary': bump(`turnBoundary.${c.why === 'closed' ? 'closed' : 'answered'}`); break;   // K1: the twin of VoiceTurnEngine.turnBoundary (no recognizer here)
       case 'bargeInStats': { const stats = { counters: { ...bargeCounters }, noiseFloorMilli: 5, lastThresholdMilli: 20, peakPlaybackRmsMilli: 0, tuningRevision: voiceTuning.appliedRevision, basis: 'scalar counts from LocAI Voice; no words or audio', fixture: true }; voiceEvent('bargeInStats', stats); return call.finish(stats); }
       case 'turnTrial': return call.finish({ enabled: false, fixture: true });   // v6.8.8.4 A4: no microphone here
+      // v6.8.8.6 session 3 (Gate C1): no microphone here, so nothing is ever asked; the switch is acknowledged.
+      case 'smartTurn': return call.finish({ enabled: call.args?.enabled === true, available: false, fixture: true });
+      case 'turnScore': return call.finish({ accepted: true, fixture: true });
       case 'voiceLog': return call.finish({ events: [], seq: 0, capacity: 4000, dropped: 0, basis: "LocAI Voice's turn events with times and counts; no words or audio", fixture: true });   // v6.8.8.4 A1: no recognizer here, so no turn events
       case 'interruptionDiagnostics': voiceEvent('interruptionDiagnostics', { enabled: c.enabled === true, maxEvents: 128 }); break;
       case 'tuning': {
@@ -426,6 +429,14 @@ const FIXTURE_INTENT_HINTS = {
 };
 function fixtureDecision(prompt, fields) {
   const p = String(prompt).toLowerCase(), out = {};
+  // v6.8.8.6 session 5B (R4): the query writer's typed call (TaiSearchQuery): the twin answers it as it answers
+  // needs_fresh_information, from his message now (the line after "Ty's message now:"): a search of his words when they
+  // read as fresh, else no search.
+  if (fields.some(f => f.name === 'search') && fields.some(f => f.name === 'query')) {
+    const said = /ty's message now:\s*([\s\S]*)$/i.exec(String(prompt))?.[1]?.trim() ?? String(prompt);
+    const fresh = FRESH.test(said.toLowerCase());
+    return { search: fresh, query: fresh ? said.replace(/[?!.\s]+$/, '') : '' };
+  }
   for (const f of fields) {
     if (prompt.includes('SCHEMA-INVALID') && f.kind === 'enum') { out[f.name] = 'not-a-choice'; continue; }
     if (f.kind === 'boolean') out[f.name] = f.name === 'needs_fresh_information' ? FRESH.test(p) : f.name === 'fast_lane_ok' ? (p.length < 160 && !DEEP.test(p) && !FRESH.test(p)) : f.name === 'needs_frontier' ? /\bfrontier|proof|legal|medical\b/.test(p) : false;
@@ -615,8 +626,8 @@ const appleModel = {
 const senses = createSensesTwins({ behave, socketPath, now });
 // v6.8.7.1: LocAI Browser's twin (loopback fixture pages only when started with --allow-loopback, as the app is).
 // Loaded only for the browser app: voice and senses twins never import linkedom (a copied scripts folder may not have it).
-const browser = app === 'browser' ? (await import('./fixture-browser.mjs')).createBrowserTwin({ socketPath, allowLoopback: argv.includes('--allow-loopback'), emit: (event) => send({ t: 'event', module: 'browser', event }), now }) : null;
-export const FIXTURE_MODULES = { ...(browser ? { browser: [system, browser] } : {}), voice: [voice, system], senses: [system, appleModel, senses.imageSource, senses.vision, senses.language, senses.calendar, senses.spotlight, senses.shortcuts, senses.volume, senses.handPose, senses.objectLift, senses.contacts, senses.privateCloud] };   // v6.8.6.6: volume (Gate 3a), handPose (Gate 6); v6.8.7.3 D7: objectLift
+const browser = app === 'browser' ? (await import('./fixture-browser.mjs')).createBrowserTwin({ socketPath, allowLoopback: argv.includes('--allow-loopback'), acceptCommit: argv.includes('--commit-presses'), emit: (event) => send({ t: 'event', module: 'browser', event }), now }) : null;
+export const FIXTURE_MODULES = { ...(browser ? { browser: [system, browser] } : {}), voice: [voice, system], senses: [system, appleModel, senses.imageSource, senses.vision, senses.language, senses.calendar, senses.spotlight, senses.shortcuts, senses.volume, senses.handPose, senses.objectLift, senses.contacts, senses.privateCloud, senses.notify, senses.reminders] };   // v6.8.8.6 B3: reminders (its create runs through the real launcher in tests)   // v6.8.6.6: volume (Gate 3a), handPose (Gate 6); v6.8.7.3 D7: objectLift
 const modules = FIXTURE_MODULES[app] ?? [system];
 
 let welcomed = false, pending = '';

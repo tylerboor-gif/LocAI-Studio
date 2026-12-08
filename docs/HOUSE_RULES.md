@@ -22,6 +22,7 @@ These are the permanent rules every build inherits, starting with v6.8.6.4 (rule
 18. **Sonnet subagents run tests, write test files and paperwork, and read CI; the builder writes code and reads back failures only.**
 19. **A build that deletes or replaces code deletes or rewrites the tests pinned to it in the same gate, and lists each in TEST_DISPOSITION.md.**
 20. **Testing (v6.8.8.5 session 2).** While coding: `npx tsc -b` and only the test files being written or changed. Before a push: `npx tsc -b`, `node scripts/preflight.mjs`, and the tests written or edited; the quick lane is not run in the container, the CI Mac is the lane. One code push per gate; paperwork after a green code tip goes up with `[skip ci]`, and "done" is the green run on the last code commit, named by SHA. A push made to learn something from the Mac runs nothing in the container beyond typecheck. A red run is read once and fixed from its output; no plain re-runs, and a failing test says why in its own message. No outer timeouts on a lane or a test run; a test's timeout is never raised to pass it. No test depends on today's date.
+21. **No bolted-on patches, in any development from now on (Ty, 12-06).** Each fix resolves the issue at its cause, improves TIA and lifts the experience as a whole. Where the cause is a model's behaviour, the fix is chosen by a measured run on Ty's Mac.
 
 ## How the rules are used
 

@@ -53,18 +53,47 @@ jobs:
       # end, but a run that is cut off (a newer push cancels it: `cancel-in-progress`, or the 90-minute limit) never reaches
       # that cleanup, so every cut-off run leaves its folders behind on this runner. This step removes LocAI's own leftover
       # folders (older than an hour, so never a running job's) and prints the disk, so the next full disk names itself.
-      - name: Runner disk (LocAI's leftovers from cut-off runs)
+      # v6.8.8.6 Gate 0 (item 6): the runner warned of under 8 GiB free on 12-04. This step also frees the caches the lane
+      # itself grows run after run and never reads back old: npm's download cache (`npm ci` refills only this lock's
+      # packages), and Swift's module and package caches and Xcode's build folders not touched for a week (swiftc rebuilds
+      # what it needs). Playwright's pinned install (~/.locai-playwright) is kept: the browser lane installs it once. The
+      # free space is printed before and after, and the probe step prints it again as the quick lane starts.
+      - name: Runner disk (LocAI's leftovers and old caches)
         shell: bash
         run: |
           set +e; set -uo pipefail   # a cleanup that cannot remove a folder must not end the job
           T="${TMPDIR:-/tmp}"
-          echo "disk before:"; df -h "$T" "$GITHUB_WORKSPACE" 2>/dev/null
+          gib() { df -k "$1" 2>/dev/null | awk 'NR==2 {printf "%.1f GiB", $4/1048576}'; }
+          size() { du -sk "$@" 2>/dev/null | awk '{s+=$1} END {printf "%.1f GiB", s/1048576}'; }
+          echo "free before: $(gib "$T") (temp folder's disk)"; df -h "$T" "$GITHUB_WORKSPACE" 2>/dev/null
           echo "LocAI leftovers in the temp folder (older than an hour): $(find "$T" -maxdepth 1 -name 'locai-*' -mmin +60 2>/dev/null | wc -l | tr -d ' ') folders, $(find "$T" -maxdepth 1 -name 'locai-*' -mmin +60 -exec du -sk {} + 2>/dev/null | awk '{s+=$1} END {printf "%.1f GiB", s/1048576}')"
           find "$T" -maxdepth 1 -name 'locai-*' -mmin +60 -exec rm -rf {} + 2>/dev/null
+          NPM_CACHE="$(npm config get cache 2>/dev/null || echo "$HOME/.npm")/_cacache"
+          if [ -d "$NPM_CACHE" ]; then
+            NPM_KB=$(du -sk "$NPM_CACHE" 2>/dev/null | awk '{print $1}')
+            echo "npm download cache: $(size "$NPM_CACHE")"
+            [ "${NPM_KB:-0}" -gt 2097152 ] && { echo "  over 2 GiB: cleared (npm ci refills this lock's packages)"; npm cache clean --force >/dev/null 2>&1; }
+          fi
+          USER_CACHE="$(getconf DARWIN_USER_CACHE_DIR 2>/dev/null)"
+          for d in "${USER_CACHE:+${USER_CACHE}clang/ModuleCache}" "$HOME/Library/Caches/org.swift.swiftpm" "$HOME/Library/Developer/Xcode/DerivedData"; do
+            [ -n "$d" ] && [ -d "$d" ] || continue
+            OLD=$(find "$d" -mindepth 1 -maxdepth 1 -mtime +7 2>/dev/null | wc -l | tr -d ' ')
+            echo "$d: $(size "$d"), ${OLD} entries untouched for a week removed"
+            find "$d" -mindepth 1 -maxdepth 1 -mtime +7 -exec rm -rf {} + 2>/dev/null
+          done
           echo "largest in the temp folder now:"; du -sk "$T"/* 2>/dev/null | sort -rn | head -8
-          echo "disk after:"; df -h "$T" "$GITHUB_WORKSPACE" 2>/dev/null
+          # v6.8.8.6 session 1 close (Ty, 12-05): read only, nothing deleted. The ten largest folders under the runner's work
+          # directory (two levels down) and its caches (one level down), so the next run says where the disk went.
+          W="$(dirname "${RUNNER_WORKSPACE:-$GITHUB_WORKSPACE}")"
+          echo "ten largest folders under the runner's work directory ($W) and its caches (read only):"
+          { find "$W" -mindepth 2 -maxdepth 2 -type d -exec du -sk {} + 2>/dev/null
+            for c in "$HOME/Library/Caches" "${RUNNER_TOOL_CACHE:-}" "${USER_CACHE:-}" "$(npm config get cache 2>/dev/null)"; do
+              [ -n "$c" ] && [ -d "$c" ] && find "$c" -mindepth 1 -maxdepth 1 -type d -exec du -sk {} + 2>/dev/null
+            done; } | sort -t "$(printf '\t')" -k1,1rn | awk -F '\t' '!seen[$2]++' | head -10 | awk -F '\t' '{printf "  %7.2f GiB  %s\n", $1/1048576, $2}'
+          echo "free after: $(gib "$T") (temp folder's disk)"; df -h "$T" "$GITHUB_WORKSPACE" 2>/dev/null
+          echo "**Runner disk:** $(gib "$T") free after LocAI's cleanup" >> "$GITHUB_STEP_SUMMARY"
           FREE_KB=$(df -k "$T" 2>/dev/null | awk 'NR==2 {print $4}')
-          [ -n "${FREE_KB:-}" ] && [ "$FREE_KB" -lt 8388608 ] && echo "::warning::the runner has under 8 GiB free after removing LocAI's leftovers; the quick lane may run out of disk"
+          [ -n "${FREE_KB:-}" ] && [ "$FREE_KB" -lt 8388608 ] && echo "::warning::the runner has under 8 GiB free after removing LocAI's leftovers and old caches; the quick lane may run out of disk"
           exit 0
       # v6.8.7.2 Gate 0: the plan's pre-flight (is Apple's Evaluations framework usable from the command line?) and the
       # SDK dump the evaluation engine is coded against. Both print to this log only and never fail the job.
@@ -146,18 +175,17 @@ jobs:
           done
           echo '::error::No installed Python has a ready-made Pillow 11.3.0 (Qwen-fixture tests need it)'; exit 1
       # v6.8.8.3 corrective G5 (item 2): the quick lane plans from the branch's last commit with a green sandbox run, so
-      # commits pushed with [skip ci] in between are covered too. Read-only (this workflow's run history); when it cannot
-      # be read, the push's "before" (then origin/main) is used as before. The probe checks it is an ancestor of HEAD.
-      - name: The branch's last green sandbox run
+      # commits pushed with [skip ci] in between are covered too. v6.8.8.6 session 1 close (run 47562079350): only a green
+      # run whose own lane covered the whole branch counts; with none, the lane plans from where the branch left main
+      # (LOCAI_QUICK_GREEN_BASE=none). v6.8.8.6 Gate 0 (item 1): every test file that failed in this branch's most recent
+      # finished sandbox run runs again in this run's quick lane, whatever this push changed. Read-only: this workflow's run
+      # history and those runs' kept artifacts. It never fails the job; what it cannot read is said in the log.
+      - name: The branch's last sandbox runs (the lane's base, and failed tests run again)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ github.ref_name }}
-        run: |
-          set -uo pipefail
-          sha=$(node -e 'const [repo, branch, token, api] = process.argv.slice(1); fetch(`${api}/repos/${repo}/actions/workflows/sandbox-ci.yml/runs?branch=${encodeURIComponent(branch)}&event=push&status=success&per_page=1`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" } }).then(r => r.ok ? r.json() : null).then(j => console.log(j?.workflow_runs?.[0]?.head_sha ?? "")).catch(() => console.log(""))' "$GITHUB_REPOSITORY" "$BRANCH" "$GH_TOKEN" "$GITHUB_API_URL")
-          echo "Last green sandbox run on $BRANCH: ${sha:-none}"
-          echo "LOCAI_QUICK_GREEN_BASE=$sha" >> "$GITHUB_ENV"
+        run: node scripts/ci-last-failed.mjs
       - name: Probe stage sandbox-ci (no post)
         shell: bash
         env:
@@ -165,6 +193,8 @@ jobs:
           # not the whole branch since main. ci-quick-lane.mjs falls back to origin/main when it is absent or unknown.
           LOCAI_QUICK_BASE: ${{ github.event_name == 'push' && github.event.before || '' }}
           LOCAI_FOCUS_FILES: ${{ github.event_name == 'workflow_dispatch' && inputs.focus || '' }}
+          # Gate 0 (item 1): the quick lane writes the files this run failed beside the receipt; the branch's next run reads them.
+          LOCAI_QUICK_FAILED_OUT: ${{ env.OUT }}/quick-lane-failed.json
         run: |
           set -uo pipefail
           stage=sandbox-ci

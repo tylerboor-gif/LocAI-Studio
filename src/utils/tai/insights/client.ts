@@ -72,12 +72,18 @@ export interface EvalsList { skills: EvalSkill[]; subjects: Record<string, strin
 export interface EvalsStatus { engine: 'swift' | 'fixture'; ready: boolean; firstRun: boolean; running: EvalProgress | null;
   /** v6.8.8.3 Gate A: the last check-up that failed, kept until Ty dismisses it. */
   failed?: EvalProgress | null }
-/** One step of a check-up that failed: which, why, and the tool's own last error lines. */
-export interface EvalFailure { skillId: string; subject: string; reason: string; detail?: string; at: number }
+/** One step of a check-up that failed: which and why, in one line (6C, K5: the runner's own output stays in the launcher's log). */
+export interface EvalFailure { skillId: string; subject: string; reason: string; at: number }
+/** v6.8.8.6 session 6C (K5): a failed private-cloud call, in numbers and codes (scripts/locai-pcc-service.mjs callFacts). */
+export interface EvalCall { code: string; httpStatus: number | null; finishReason: string | null; bytes: number; ms: number | null }
+/** 6C (K5): a step that could not run: its one line and its failed calls. Counted as not run, never as wrong. */
+export interface EvalNotRun { skillId: string; subject: string; reason: string; calls?: EvalCall[]; at: number }
 export interface EvalProgress { runId: string; state: 'running' | 'done' | 'cancelled' | 'failed' | 'yielded'; reason?: string | null; size: string; engine: string; preparing?: boolean; pccCalls?: number;
   done: number; total?: number; steps?: Array<{ skillId: string; subject: string; samples: number; estimateMs: number }>;
-  results?: Array<{ skillId: string; subject: string; passed: number; samples: number; graded: Record<string, number> | null; engine: string }>;
-  failures?: EvalFailure[] }
+  results?: Array<{ skillId: string; subject: string; passed: number; samples: number; graded: Record<string, number> | null; engine: string; /** 6C (K5): samples whose call failed */ notRun?: number; calls?: EvalCall[] }>;
+  failures?: EvalFailure[]; /** 6C (K5) */ notRun?: EvalNotRun[] }
+/** 6C (K5): one failed call as a line of numbers and codes. Pure. */
+export const callLine = (c: EvalCall) => `${c.code}${c.httpStatus != null ? ` · HTTP ${c.httpStatus}` : ''} · finish ${c.finishReason ?? 'none'} · ${c.bytes} bytes · ${c.ms != null ? `${c.ms} ms` : 'time not known'}`;
 export const evalsStatus = () => get<EvalsStatus>('/tai/evals/status');
 export const evalsList = () => get<EvalsList>('/tai/evals/list');
 /** v6.8.8 Gate A (item 4): a check-up carries Apple's light profile's real instructions, so the identity cases of "Carries
@@ -85,8 +91,14 @@ export const evalsList = () => get<EvalsList>('/tai/evals/list');
  *  uses the dataset's stand-in. */
 async function appleLightForEvals(): Promise<string | undefined> {
   try {
-    const [{ personaFor }, { BRAIN_MANIFESTS }, { appleLightInstructions }] = await Promise.all([import('../persona'), import('../brains/manifests'), import('../brains/appleBrain')]);
-    return appleLightInstructions(personaFor(BRAIN_MANIFESTS['apple-intelligence']).text);
+    const [{ personaFor }, { BRAIN_MANIFESTS }, { appleLightAsRead, appleLightOpened }, { learnedNow, readLearned }, { loadTaiBehavior }] = await Promise.all([import('../persona'), import('../brains/manifests'), import('../brains/appleBrain'), import('../telemetry/client'), import('../behaviorPrefs')]);
+    /* K5 (session 5A): the light instructions a session really opened with (its facts, note and learned habits); before
+       any session opened, the light persona with the behaviour text and the learned habits, as a session would open now.
+       Before, the persona alone: the check-up asked "Who are you?" under instructions no light turn runs under. */
+    const opened = appleLightOpened();
+    if (opened) return opened;
+    await readLearned(800);
+    return appleLightAsRead(personaFor(BRAIN_MANIFESTS['apple-intelligence'], loadTaiBehavior().text, undefined, undefined, learnedNow().habits?.apple || undefined).text);   // R2a: as a light turn reads it
   } catch { return undefined; }
 }
 /** v6.8.8.2 Gate A: the private cloud is checked in Qwen's (deep) seat, so it gets Qwen's real instructions for the owner's

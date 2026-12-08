@@ -13,7 +13,8 @@
 // in the exchange directory and output classification as the Swift runner.
 //
 // --behave (tests only): no-camera · calendar-denied · screen-denied · blank-look ·
-//   shortcuts-no-folder · shortcuts-cli-missing · cloud-slow · cloud-fail · cloud-empty · cloud-hang · cloud-rtf · shortcuts-hb-fast
+//   shortcuts-no-folder · shortcuts-cli-missing · cloud-slow · cloud-fail · cloud-empty · cloud-hang · cloud-rtf · shortcuts-hb-fast ·
+//   notify-denied · notify-post-fails
 import { readFileSync, rmSync, readdirSync, statSync, writeFileSync, existsSync, renameSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { dirname, join, resolve, basename } from 'node:path';
@@ -105,13 +106,15 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
   };
 
   const vision = {
-    manifest: () => ({ id: 'vision', version: '1', operations: ['recognizeText'], readiness: 'ready', readinessReason: '', permission: 'not-required', consumes: 'image-source/1', osGating: { minimum: '26.0' }, fixture: true }),
+    manifest: () => ({ id: 'vision', version: '2', operations: ['recognizeText', 'recognizeTable'], tables: 'compiled', readiness: 'ready', readinessReason: '', permission: 'not-required', consumes: 'image-source/1', osGating: { minimum: '26.0' }, fixture: true }),
     invoke(call) {
-      if (call.op !== 'recognizeText') return call.fail('unknown-op', `vision has no operation ${call.op}.`, 'invalid');
+      if (call.op !== 'recognizeText' && call.op !== 'recognizeTable') return call.fail('unknown-op', `vision has no operation ${call.op}.`, 'invalid');
       const id = String(call.args.source ?? '');
       let img;
       try { img = id === 'fixture' ? { text: 'LOCAI VISION SMOKE', width: 640, height: 160 } : still(id, call.args); }
       catch (e) { return call.fail(e.code ?? 'vision-error', e.message ?? String(e), e.cls ?? 'error'); }
+      // v6.8.8.6 5A F3: the twin reads the image's lines as one table, a cell per run of two or more spaces (made-up shape).
+      if (call.op === 'recognizeTable') return call.finish({ tables: [{ rows: img.text.split('\n').map(l => l.split(/\s{2,}/)) }], source: id, width: img.width, height: img.height, captureMs: 3, recognizeMs: 9, kept: false, fixture: true });
       const lines = img.text.split('\n').map(text => ({ text, confidence: 0.98 }));
       call.finish({ lines, text: img.text, source: id, width: img.width, height: img.height, captureMs: 3, recognizeMs: 7, kept: false, ...(id === 'screen' ? { minimumTextHeight: 1 / 240, meanLuminance: 182, luminanceSpread: 41, tiles: 0 } : {}), fixture: true });
     },
@@ -237,30 +240,44 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
   };
 
   /** Names and metadata only, never contents, inside existing folders (depth ≤ 6). */
-  function walk(root, query, limit, out, depth = 0) {
+  function walk(root, query, limit, out, depth = 0, keep = () => true) {
     if (depth > 6 || out.length >= limit) return;
     let names; try { names = readdirSync(root); } catch { return; }
     for (const n of names) {
       if (out.length >= limit) return;
       if (n.startsWith('.')) continue;   // like Spotlight: nothing inside a dot-folder (or a dot-file) is indexed
       const p = join(root, n); let st; try { st = statSync(p); } catch { continue; }
-      if (n.toLowerCase().includes(query)) out.push({ path: p, name: basename(p), size: st.size, modified: st.mtime.toISOString(), contentType: st.isDirectory() ? 'public.folder' : 'public.data' });
-      if (st.isDirectory()) walk(p, query, limit, out, depth + 1);
+      const row = { path: p, name: basename(p), size: st.size, modified: st.mtime.toISOString(), contentType: st.isDirectory() ? 'public.folder' : 'public.data' };
+      if ((!query || n.toLowerCase().includes(query)) && keep(row, st)) out.push(row);
+      if (st.isDirectory()) walk(p, query, limit, out, depth + 1, keep);
     }
   }
   const spotlight = {
-    manifest: () => ({ id: 'spotlight', version: '1', operations: ['search'], readiness: 'ready', readinessReason: '', permission: 'not-required', reads: 'names-and-metadata-only', osGating: { minimum: '26.0' }, fixture: true }),
+    manifest: () => ({ id: 'spotlight', version: '2', operations: ['search'], filters: ['modifiedAfter', 'modifiedBefore', 'types', 'tags'], readiness: 'ready', readinessReason: '', permission: 'not-required', reads: 'names-and-metadata-only', osGating: { minimum: '26.0' }, fixture: true }),
     invoke(call) {
       if (call.op !== 'search') return call.fail('unknown-op', `spotlight has no operation ${call.op}.`, 'invalid');
-      const q = String(call.args.query ?? '').trim().toLowerCase();
-      if (!q || q.length > 200) return call.fail('invalid', 'search needs a name to look for.', 'invalid');
+      const q = String(call.args.query ?? '').trim().toLowerCase(), a = call.args;
+      // v6.8.8.6 5A F3: the filters, checked as SpotlightModule.swift checks them. The twin's files carry no Finder tags, and
+      // its content types are public.folder and public.data (both under public.item), so a tag filter finds nothing.
+      const date = (k) => (a[k] === undefined ? null : typeof a[k] === 'string' && Number.isFinite(Date.parse(a[k])) ? Date.parse(a[k]) : NaN);
+      const after = date('modifiedAfter'), before = date('modifiedBefore');
+      if (Number.isNaN(after) || Number.isNaN(before)) return call.fail('invalid', 'modifiedAfter and modifiedBefore are ISO dates.', 'invalid');
+      if (after != null && before != null && before < after) return call.fail('invalid', 'modifiedBefore is before modifiedAfter.', 'invalid');
+      const list = (k, ok) => (a[k] === undefined ? [] : Array.isArray(a[k]) && a[k].length <= 8 && a[k].every(x => typeof x === 'string' && ok(x)) ? a[k] : null);
+      const types = list('types', t => /^[A-Za-z0-9.-]{1,80}$/.test(t)), tags = list('tags', t => t.length > 0 && t.length <= 60);
+      if (!types) return call.fail('invalid', 'types are up to 8 content types, like public.pdf.', 'invalid');
+      if (!tags) return call.fail('invalid', 'tags are up to 8 Finder tag names.', 'invalid');
+      const filtered = after != null || before != null || types.length > 0 || tags.length > 0;
+      if ((!q && !filtered) || q.length > 200) return call.fail('invalid', 'search needs a name to look for, or a filter.', 'invalid');
+      const keep = (row, st) => (after == null || st.mtimeMs >= after) && (before == null || st.mtimeMs <= before)
+        && (!types.length || types.some(t => t === row.contentType || t === 'public.item')) && !tags.length;
       const scopes = call.args.scopes;
       if (!Array.isArray(scopes) || !scopes.length || scopes.length > 20) return call.fail('scopes', "search needs the owner's chosen folders.", 'refused');
       const dirs = scopes.map(s => resolve(String(s)));
       if (!dirs.every(d => { try { return statSync(d).isDirectory(); } catch { return false; } })) return call.fail('scopes', 'Every search scope must be an existing folder.', 'refused');
       const limit = Math.max(1, Math.min(Number(call.args.limit) || 25, 200)), out = [];
       const hidden = dirs.filter(d => d.split('/').some(c => c.startsWith('.') && c !== '.' && c !== '..'));
-      for (const d of dirs) if (!hidden.includes(d)) walk(d, q, limit, out);
+      for (const d of dirs) if (!hidden.includes(d)) walk(d, q, limit, out, 0, keep);
       call.finish({ results: out.filter(r => dirs.some(d => r.path === d || r.path.startsWith(`${d}/`))), complete: true, hiddenScopes: hidden.length, fixture: true });
     },
     shutdown() {},
@@ -275,15 +292,40 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       { title: 'Renew the domain', listId: 'list-home', list: 'Home', due: iso(t0 + 17 * 3600000), allDay: false, priority: 0 },
       { title: 'Buy strings', listId: 'list-home', list: 'Home', due: iso(t0), allDay: true, priority: 0 },
       { title: 'Book the Chicago hotel', listId: 'list-travel', list: 'Travel', due: iso(t0 + 9 * dayMs), allDay: true, priority: 0 },
-      { title: 'Back up the NAS', listId: 'list-home', list: 'Home', priority: 0 }]; };
+      { title: 'Back up the NAS', listId: 'list-home', list: 'Home', priority: 0 },
+      ...[...remindersMade.values()].filter(r => !r.completed).map(({ reminderId: _id, completed: _c, ...r }) => ({ ...r, priority: 0 }))]; };
+  // v6.8.8.6 session 2 (Gate B3): `create` and `createdStatus`, as RemindersModule.swift. A made reminder joins later reads.
+  // behave: reminders-create-fails (the save throws), reminders-readback-missing (the read-back does not find it).
+  const remindersMade = new Map();
+  const REMINDER_LISTS = [['list-studio', 'Studio'], ['list-home', 'Home'], ['list-travel', 'Travel']];
+  let reminderSeq = 0;
   const reminders = {
-    manifest: () => ({ id: 'reminders', version: '1', operations: ['requestAccess', 'lists', 'read'], readiness: 'ready', readinessReason: '', permission: { reminders: remindersPermission }, osGating: { minimum: '26.0' }, writes: 'none', fixture: true }),
+    manifest: () => ({ id: 'reminders', version: '2', operations: ['requestAccess', 'lists', 'read', 'create', 'createdStatus'], readiness: 'ready', readinessReason: '', permission: { reminders: remindersPermission }, osGating: { minimum: '26.0' }, writes: 'create-only-after-review', fixture: true }),
+    made: () => [...remindersMade.values()],
     invoke(call) {
       if (call.op === 'requestAccess') { if (remindersPermission === 'not-requested') remindersPermission = 'granted'; return call.finish({ permission: remindersPermission, fixture: true }); }
-      if (call.op !== 'lists' && call.op !== 'read') return call.fail('unsupported', `reminders has no operation ${call.op}. It reads only.`, 'invalid');
+      if (!['lists', 'read', 'create', 'createdStatus'].includes(call.op)) return call.fail('unsupported', `reminders has no operation ${call.op}. It reads, and makes one reminder you confirmed.`, 'invalid');
       if (remindersPermission !== 'granted') return call.fail('permission', `Reminders access is ${remindersPermission} for LocAI Senses.`, 'denied');
+      if (call.op === 'create') {
+        if (typeof call.args.consentRef !== 'string') return call.fail('consent', 'Making a reminder needs your confirmation.', 'refused');
+        const title = String(call.args.title ?? '').trim();
+        if (!title || title.length > 200) return call.fail('invalid', 'A reminder needs a title of up to 200 characters.', 'invalid');
+        const listId = String(call.args.listId ?? '') || 'list-home', list = REMINDER_LISTS.find(([id]) => id === listId);
+        if (!list) return call.fail('invalid', 'That Reminders list was not found.', 'invalid');
+        const due = call.args.due ? Date.parse(call.args.due) : null;
+        if (call.args.due && !Number.isFinite(due)) return call.fail('invalid', 'The due time is not an ISO date.', 'invalid');
+        if (behave.has('reminders-create-fails')) return call.fail('save-failed', 'The reminder could not be saved: fixture failure', 'error');
+        const allDay = call.args.allDay === true;
+        const row = { reminderId: `fixture-reminder-${++reminderSeq}`, title, list: list[1], listId, completed: false, allDay, ...(due != null ? { due: iso(allDay ? new Date(due).setHours(0, 0, 0, 0) : Math.floor(due / 60000) * 60000) } : {}) };
+        remindersMade.set(row.reminderId, row);
+        return call.finish({ ...row, created: true, fixture: true });
+      }
+      if (call.op === 'createdStatus') {
+        const asked = (Array.isArray(call.args.reminderIds) ? call.args.reminderIds : []).slice(0, 20).map(String);
+        return call.finish({ items: asked.map(id => { const r = remindersMade.get(id); if (!r) return { reminderId: id, ours: false }; return behave.has('reminders-readback-missing') ? { reminderId: id, ours: true, exists: false } : { ...r, ours: true, exists: true }; }), fixture: true });
+      }
       const all = reminderItems(), t0 = startOfToday(), n = now();
-      if (call.op === 'lists') { const lists = [['list-studio', 'Studio'], ['list-home', 'Home'], ['list-travel', 'Travel']].map(([id, name]) => ({ id, name, open: all.filter(r => r.listId === id).length })); return call.finish({ lists, fixture: true }); }
+      if (call.op === 'lists') { const lists = REMINDER_LISTS.map(([id, name]) => ({ id, name, open: all.filter(r => r.listId === id).length })); return call.finish({ lists, fixture: true }); }
       const excluded = new Set(Array.isArray(call.args.excludeLists) ? call.args.excludeLists : []);
       const scope = ['all', 'overdue', 'today'].includes(call.args.scope) ? call.args.scope : 'all', limit = Math.max(1, Math.min(Number(call.args.limit) || 30, 100));
       const open = all.filter(r => !excluded.has(r.listId)).map(r => { const d = r.due ? Date.parse(r.due) : null;
@@ -329,7 +371,11 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         if (mode === 'search' && !sender && !subject) return call.fail('invalid', 'A mail search needs a sender or a subject.', 'invalid');
         // v6.8.6.6 final corrective (mirrors MailModule.swift): the owner's scope (one kind, a date range) is applied INSIDE the read.
         const onlyKind = ['icloud', 'gmail'].includes(call.args.kind) ? call.args.kind : null;
-        const since = call.args.since ? Date.parse(call.args.since) : null, until = call.args.until ? Date.parse(call.args.until) : null, dated = since != null || until != null;
+        const since = call.args.since ? Date.parse(call.args.since) : null, until = call.args.until ? Date.parse(call.args.until) : null;
+        // v6.8.8.6 session 2 (Gate A4; mirrors MailModule.swift): one marker per account, "acct:<id>@<iso>,...".
+        const sinceByAccount = Object.fromEntries(String(call.args.sinceByAccount ?? '').split(',').slice(0, 20).map(p => { const at = p.indexOf('@'); return [p.slice(0, at), Date.parse(p.slice(at + 1))]; }).filter(([k, t]) => k.startsWith('acct:') && Number.isFinite(t)));
+        const dated = since != null || until != null || Object.keys(sinceByAccount).length > 0;
+        // behave: mail-window-<kind> (more messages since the marker than the read's window holds: windowExhausted)
         const chosen = allowed.filter(a => !onlyKind || a.kind === onlyKind);
         if (!chosen.length) { const what = onlyKind === 'icloud' ? 'iCloud' : onlyKind === 'gmail' ? 'Gmail' : 'Mail'; return call.fail('no-authorized-account', ambiguous.length ? `More than one ${what} account exists and none is chosen for TIA, so I didn't read anything.` : `No ${what} account is switched on for TIA, so I didn't read anything.`, 'refused'); }
         let unread = 0, matched = 0, windowExhausted = false; const out = [], results = [], failures = ambiguous.map(k => `ambiguous-${k}`);
@@ -340,11 +386,15 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
           if (behave.has(`mail-fail-${a.kind}`)) { failures.push('mail-error'); results.push({ ...row, status: 'mail-error', stage: 'fetch' }); continue; }
           if (behave.has(`mail-no-inbox-${a.kind}`)) { failures.push('mailbox-unresolved'); results.push({ ...row, status: 'mailbox-unresolved', stage: 'resolve' }); continue; }
           const box = behave.has(`mail-empty-${a.kind}`) ? [] : (inbox[a.box] ?? []);
-          const inRange = box.filter(m => { const t = now() - m.at * 3600000; return (since == null || t >= since) && (until == null || t <= until); });
+          const accSince = sinceByAccount[`acct:${a.id}`] ?? since;
+          const inRange = box.filter(m => { const t = now() - m.at * 3600000; return (accSince == null || t >= accSince) && (until == null || t <= until); });
+          const exhausted = dated && behave.has(`mail-window-${a.kind}`);
+          if (exhausted) windowExhausted = true;
           const hit = inRange.filter(m => mode === 'unread' ? m.unread : mode === 'search' ? (!sender || m.from.toLowerCase().includes(sender)) && (!subject || m.subject.toLowerCase().includes(subject)) : true);
           unread += (dated ? inRange : box).filter(m => m.unread).length; matched += hit.length;
           for (const m of hit) out.push({ ref: `${a.id}/${m.id}`, account: a.kind, accountId: `acct:${a.id}`, accountName: a.name, subject: m.subject, from: m.from, unread: m.unread, date: iso(now() - m.at * 3600000) });
-          results.push({ ...row, status: 'ok', inbox: box.length, returned: hit.length });
+          const newest = inRange.length ? iso(Math.max(...inRange.map(m => now() - m.at * 3600000))) : null;
+          results.push({ ...row, status: 'ok', inbox: box.length, returned: hit.length, ...(exhausted ? { windowExhausted: true } : {}), ...(dated ? { inRange: inRange.length, ...(newest ? { newest } : {}) } : {}) });
         }
         if (!results.some(r => r.status === 'ok')) { const first = failures.find(f => !f.startsWith('ambiguous-')) ?? 'mail-error'; return call.fail(first, `Mail could not be read: ${first}. I won't guess what is in your inbox.`, 'unavailable'); }
         out.sort((x, y) => y.date.localeCompare(x.date));
@@ -714,7 +764,46 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     shutdown() {},
   };
 
-  return { imageSource, vision, language, calendar, spotlight, shortcuts: createShortcutsTwin({ behave, exchangeDir }), reminders, mail, volume, handPose, objectLift, contacts, privateCloud };
+  // v6.8.8.6 Gate V (V3) — twin of NotifyModule.swift (PROBE ONLY, notify-0). behave: notify-denied (Ty said Don't
+  // Allow, or it is off in System Settings), notify-post-fails (macOS refused the request). Otherwise: asked once, allowed,
+  // posted. Nothing is shown on Linux; the probe asks Ty whether a banner appeared.
+  let notifyPermission = behave.has('notify-denied') ? 'denied' : 'not-determined';
+  // v6.8.8.6 session 2 (Gate B2): `show` {id, body, at?} and `cancel` {id}, as NotifyModule.swift. `notifyShown` keeps what
+  // the twin was asked to show (ids, times and lines; tests read it through the broker's fixture hooks).
+  const notifyShown = new Map();
+  const tiaId = (raw) => (typeof raw === 'string' && raw.length > 0 && raw.length <= 120 && /^[A-Za-z0-9.:_-]+$/.test(raw) ? `locai-tia-${raw}` : null);
+  const notify = {
+    manifest: () => ({ id: 'notify', version: '3', operations: ['status', 'post', 'show', 'cancel', 'pending'], readiness: 'ready', readinessReason: '', permission: { notifications: notifyPermission }, osGating: { minimum: '26.0' }, writes: 'notifications', probeOnly: false, fixture: true }),
+    shown: () => [...notifyShown.values()],
+    invoke(call) {
+      if (call.op === 'status') return call.finish({ permission: notifyPermission, fixture: true });
+      if (call.op === 'show') {
+        const id = tiaId(call.args.id), body = String(call.args.body ?? '').slice(0, 200).trim();
+        if (!id) return call.fail('invalid', 'A notification needs an id.', 'invalid');
+        if (!body) return call.fail('invalid', 'A notification needs a line to show.', 'invalid');
+        const at = call.args.at != null ? Date.parse(call.args.at) : null;
+        if (call.args.at != null && !Number.isFinite(at)) return call.fail('invalid', 'The time is not an ISO date.', 'invalid');
+        if (notifyPermission === 'not-determined') notifyPermission = 'granted';
+        if (notifyPermission !== 'granted') return call.finish({ shown: false, scheduled: false, permission: notifyPermission, fixture: true });
+        const later = at != null && at - now() > 1000;
+        notifyShown.set(id, { id, title: 'TIA', body, at: later ? new Date(at).toISOString() : null });
+        return call.finish({ shown: !later, scheduled: later, permission: notifyPermission, id, fixture: true });
+      }
+      if (call.op === 'cancel') { const id = tiaId(call.args.id); if (!id) return call.fail('invalid', 'Which notification? It needs an id.', 'invalid'); notifyShown.delete(id); return call.finish({ cancelled: true, id, fixture: true }); }
+      // v6.8.8.6 session 3 (Gate N): the ones still waiting to fire, ids and times only.
+      if (call.op === 'pending') return call.finish({ items: [...notifyShown.values()].filter(n => n.at).map(n => ({ id: n.id.replace(/^locai-tia-/, ''), at: new Date(n.at).toISOString() })), fixture: true });   // `at` is ISO, as Senses sends it
+      if (call.op !== 'post') return call.fail('unsupported', `notify has no operation ${call.op}.`, 'invalid');
+      const before = notifyPermission;
+      if (before === 'not-determined') notifyPermission = 'granted';
+      const granted = notifyPermission === 'granted';
+      if (!granted) return call.finish({ before, granted: false, after: notifyPermission, posted: false, askError: 1, fixture: true });
+      if (behave.has('notify-post-fails')) return call.finish({ before, granted, after: notifyPermission, posted: false, postError: 1, fixture: true });
+      return call.finish({ before, granted, after: notifyPermission, posted: true, fixture: true });
+    },
+    shutdown() {},
+  };
+
+  return { imageSource, vision, language, calendar, spotlight, shortcuts: createShortcutsTwin({ behave, exchangeDir }), reminders, mail, volume, handPose, objectLift, contacts, privateCloud, notify };
 }
 
 /** v6.8.7.3 D7 — a small synthetic cut-out for the objectLift twin: an ellipse on a transparent ground, its colour set

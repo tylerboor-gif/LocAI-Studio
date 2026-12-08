@@ -11,6 +11,7 @@
 import Foundation
 import WebKit
 import Security
+import CryptoKit
 
 final class BrowserCryptoKey: NSObject, @unchecked Sendable {
     static let shared = BrowserCryptoKey()
@@ -85,6 +86,18 @@ final class BrowserCryptoKey: NSObject, @unchecked Sendable {
 /// A new non-persistent data store for LocAI Browser, with the in-memory WebCrypto master key attached.
 func browserNewDataStore() -> WKWebsiteDataStore {
     let store = WKWebsiteDataStore.nonPersistent()
+    BrowserCryptoKey.shared.attach(to: store)
+    return store
+}
+
+/// v6.8.8.6 session 6 (H5): her browser's kept data store for one site Ty asked her to keep him signed in to. Off for
+/// every site unless he turned it on; one store per site origin (its identifier is derived from the origin), so a
+/// sign-in on one site is never seen by another, and nothing of Ty's own browsers is used. He signs in himself in her
+/// window; she never sees or types a password. The same in-memory WebCrypto master key is attached (no keychain).
+func browserSiteDataStore(_ origin: String) -> WKWebsiteDataStore {
+    let d = Array(SHA256.hash(data: Data(("locai-keep-signed-in:" + origin).utf8)))
+    let id = UUID(uuid: (d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], d[8], d[9], d[10], d[11], d[12], d[13], d[14], d[15]))
+    let store = WKWebsiteDataStore(forIdentifier: id)
     BrowserCryptoKey.shared.attach(to: store)
     return store
 }

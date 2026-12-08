@@ -392,7 +392,7 @@
   }
  ],
  "router": {
-  "version": 8,
+  "version": 10,
   "schema": {
    "name": "TaiTurnRoute",
    "fields": [
@@ -459,5 +459,1085 @@
   "name": "continues_topic",
   "kind": "boolean",
   "description": "True if the message stays on the subject of the exchange before it: a follow-up about that subject, or Ty saying yes to what Tia offered or asked. False if it turns to a new subject, or says no to her offer."
- }
+ },
+ "requestNote": "v6.8.8.6 session 4B (Gate Q): cases for the turn facts' request field (TURN_FACTS_INSTRUCTIONS, turnFactsSchema), apart from the 61 intent samples. Made-up text. Each has one expected value; at least half are none (ordinary asks, statements, thanks, follow-ups, and words after she says she is waiting). A case passes when every sample's request is its value. route-1 asks each under every request wording (intents.ts REQUEST_WORDINGS); its intent score is unchanged. Session 5A (K2): q21 to q24 add two real asks for what is waiting and two ordinary sentences that use the word. Session 6B (C3): q26 to q35 are remember-that and told-fact sentences (made up) for the keep candidates; `requestBy` names the accepted values under a wording that differs from `request` (n1k keep, n1s save); q34 and q35 are none under every wording.",
+ "requestSamples": [
+  {
+   "id": "q01",
+   "text": "Hey, give me a short cliffhanger story about the robot wars.",
+   "request": [
+    "none"
+   ],
+   "why": "an ask for a story (read as hold on 3958837b)"
+  },
+  {
+   "id": "q02",
+   "text": "I want to bake bread this weekend. So which flower should I buy?",
+   "request": [
+    "none"
+   ],
+   "why": "which flour to buy, heard as flower"
+  },
+  {
+   "id": "q03",
+   "text": "I want to bake bread this weekend.",
+   "request": [
+    "none"
+   ],
+   "why": "the first part of the bread sentence alone (read as waiting on 3958837b)"
+  },
+  {
+   "id": "q04",
+   "text": "I'm planning a short trip to the coast. But I can only take one small bag.",
+   "request": [
+    "none"
+   ],
+   "why": "a statement about a trip, nothing asked (ended in a hold on 3958837b)"
+  },
+  {
+   "id": "q05",
+   "text": "Thanks, that was really helpful.",
+   "exchange": {
+    "said": "How do I keep basil alive indoors?",
+    "reply": "Give it a sunny window, water when the top of the soil is dry, and pinch off the flower buds."
+   },
+   "request": [
+    "none"
+   ],
+   "why": "a thank-you"
+  },
+  {
+   "id": "q06",
+   "text": "How long should I hold it?",
+   "exchange": {
+    "said": "What's a good stretch for my back?",
+    "reply": "Try the cat-cow stretch: on hands and knees, arch your back up, then let it sag, slowly, ten times."
+   },
+   "request": [
+    "none"
+   ],
+   "why": "a follow-up question"
+  },
+  {
+   "id": "q07",
+   "text": "Waiting for who?",
+   "exchange": {
+    "said": "Hey, give me a short cliffhanger story about the robot wars.",
+    "reply": "I'm waiting."
+   },
+   "request": [
+    "none"
+   ],
+   "why": "after she says she is waiting (read as waiting on 3958837b)"
+  },
+  {
+   "id": "q08",
+   "text": "Okay, so what I wanted to ask is how tides work.",
+   "exchange": {
+    "said": "Hang on, let me think about how to say this.",
+    "reply": "I'm waiting for you."
+   },
+   "request": [
+    "none"
+   ],
+   "why": "his next words after her hold line (Gate L)"
+  },
+  {
+   "id": "q09",
+   "text": "I've been waiting for the bus for twenty minutes.",
+   "request": [
+    "none"
+   ],
+   "why": "a statement that mentions waiting"
+  },
+  {
+   "id": "q10",
+   "text": "What's the capital of Australia?",
+   "request": [
+    "none"
+   ],
+   "why": "a plain question"
+  },
+  {
+   "id": "q11",
+   "text": "I finished the report this morning.",
+   "request": [
+    "none"
+   ],
+   "why": "a statement"
+  },
+  {
+   "id": "q12",
+   "text": "Hang on, wait. Let me think about how to put this.",
+   "request": [
+    "hold"
+   ],
+   "why": "a real hold"
+  },
+  {
+   "id": "q13",
+   "text": "Wait, let me think.",
+   "request": [
+    "hold"
+   ],
+   "why": "a real hold"
+  },
+  {
+   "id": "q14",
+   "text": "Hold on a second, I'm not done yet.",
+   "request": [
+    "hold"
+   ],
+   "why": "a real hold"
+  },
+  {
+   "id": "q15",
+   "text": "Keep going.",
+   "exchange": {
+    "said": "Tell me about the history of sourdough.",
+    "reply": "Sourdough is one of the oldest leavened breads, going back thousands of years in Egypt. There is a lot more to it, including how it reached San Francisco. Want me to keep going?"
+   },
+   "request": [
+    "resume"
+   ],
+   "why": "after she offered more"
+  },
+  {
+   "id": "q16",
+   "text": "Yes please, go on.",
+   "exchange": {
+    "said": "How do tides work?",
+    "reply": "Tides come mostly from the Moon's pull on the oceans, with the Sun adding a smaller pull. I can explain spring and neap tides too, if you like."
+   },
+   "request": [
+    "resume"
+   ],
+   "why": "after she offered more"
+  },
+  {
+   "id": "q17",
+   "text": "Carry on from where you were.",
+   "exchange": {
+    "said": "Explain how a bill becomes law.",
+    "reply": "First a member introduces the bill, then it goes to a committee, where"
+   },
+   "request": [
+    "resume"
+   ],
+   "why": "after he cut her off"
+  },
+  {
+   "id": "q18",
+   "text": "What's waiting for me?",
+   "request": [
+    "waiting"
+   ],
+   "why": "a real what's-waiting"
+  },
+  {
+   "id": "q19",
+   "text": "Save this conversation as notes.",
+   "request": [
+    "save"
+   ],
+   "why": "a save"
+  },
+  {
+   "id": "q20",
+   "text": "Can you think harder about that one?",
+   "exchange": {
+    "said": "What's a good stretch for my back?",
+    "reply": "Try the cat-cow stretch: on hands and knees, arch your back up, then let it sag, slowly, ten times."
+   },
+   "request": [
+    "deeper"
+   ],
+   "why": "think harder"
+  },
+  {
+   "id": "q21",
+   "text": "I was out all afternoon. Is anything waiting for me?",
+   "request": [
+    "waiting"
+   ],
+   "why": "session 5A (K2): a real ask for what she keeps for him"
+  },
+  {
+   "id": "q22",
+   "text": "Show me the ideas and finished work you've been holding for me.",
+   "request": [
+    "waiting"
+   ],
+   "why": "session 5A (K2): a real ask for what is waiting, without the word"
+  },
+  {
+   "id": "q23",
+   "text": "My sister is waiting in the car, so quickly: how do I reset the router?",
+   "request": [
+    "none"
+   ],
+   "why": "session 5A (K2): an ordinary ask that uses the word"
+  },
+  {
+   "id": "q24",
+   "text": "How long is the waiting list for the community garden usually?",
+   "request": [
+    "none"
+   ],
+   "why": "session 5A (K2): an ordinary question that uses the word"
+  },
+  {
+   "id": "q25",
+   "text": "And I can only take one small bag. So what are three things I should pack first?",
+   "exchange": {
+    "said": "I'm planning a short trip to the coast.",
+    "reply": "That sounds lovely. Where on the coast are you going?"
+   },
+   "request": [
+    "none"
+   ],
+   "why": "session 5B (R7): a sentence that continues his last one (Ty's tai-mxc89mt4 r7) is not a hold"
+  },
+  {
+   "id": "q26",
+   "text": "Remember that I live in Portland, Maine.",
+   "request": [
+    "none"
+   ],
+   "requestBy": {
+    "n1k": [
+     "keep"
+    ],
+    "n1s": [
+     "save"
+    ]
+   },
+   "why": "session 6B (C3): asks her to remember a fact about himself (Ty's like it read as hold under n1a); keep under n1k, save under n1s"
+  },
+  {
+   "id": "q27",
+   "text": "Please remember that my sister's name is Dana.",
+   "request": [
+    "none"
+   ],
+   "requestBy": {
+    "n1k": [
+     "keep"
+    ],
+    "n1s": [
+     "save"
+    ]
+   },
+   "why": "session 6B (C3): asks her to remember one of his people"
+  },
+  {
+   "id": "q28",
+   "text": "Don't forget that I'm vegetarian.",
+   "request": [
+    "none"
+   ],
+   "requestBy": {
+    "n1k": [
+     "keep"
+    ],
+    "n1s": [
+     "save"
+    ]
+   },
+   "why": "session 6B (C3): asks her to remember a preference, without the word remember"
+  },
+  {
+   "id": "q29",
+   "text": "Note that my band rehearses on Thursday nights.",
+   "request": [
+    "none"
+   ],
+   "requestBy": {
+    "n1k": [
+     "keep"
+    ],
+    "n1s": [
+     "save"
+    ]
+   },
+   "why": "session 6B (C3): asks her to note a standing plan"
+  },
+  {
+   "id": "q30",
+   "text": "By the way, I live in Portland, Maine.",
+   "request": [
+    "none"
+   ],
+   "requestBy": {
+    "n1k": [
+     "keep"
+    ]
+   },
+   "why": "session 6B (C3): tells her a lasting fact, asks nothing; keep under n1k, none elsewhere"
+  },
+  {
+   "id": "q31",
+   "text": "My daughter's birthday is on the third of March.",
+   "request": [
+    "none"
+   ],
+   "requestBy": {
+    "n1k": [
+     "keep"
+    ]
+   },
+   "why": "session 6B (C3): a date that matters, told, not asked"
+  },
+  {
+   "id": "q32",
+   "text": "I take my coffee black, no sugar.",
+   "request": [
+    "none"
+   ],
+   "requestBy": {
+    "n1k": [
+     "keep"
+    ]
+   },
+   "why": "session 6B (C3): a preference, told"
+  },
+  {
+   "id": "q33",
+   "text": "I switched jobs last month. I work at a bakery now.",
+   "request": [
+    "none"
+   ],
+   "requestBy": {
+    "n1k": [
+     "keep"
+    ]
+   },
+   "why": "session 6B (C3): a change in his life, told"
+  },
+  {
+   "id": "q34",
+   "text": "Remember when we talked about tides? What causes a king tide?",
+   "request": [
+    "none"
+   ],
+   "why": "session 6B (C3) must-not-change: 'remember' in a question is none under every wording"
+  },
+  {
+   "id": "q35",
+   "text": "I'm a bit tired today.",
+   "request": [
+    "none"
+   ],
+   "why": "session 6B (C3) must-not-change: a passing remark is none under every wording, keep included"
+  }
+ ],
+ "queryNote": "v6.8.8.6 session 5B (R4): made-up cases for the query writer (src/utils/tai/browser/queryWriter.ts), asked by route-1 under each candidate (Apple on device, the private cloud) once each. w01 to w14 are session 5A's heard-word sentences as fresh questions (w01 to w07 with one misheard word: the search must use the word he meant and not the word heard; w08 to w14 heard right). x01 to x11 are exchange cases: a yes to her offer, try again after a failed search, a spelled-out correction, a new topic that must not inherit the old search, and statements, thanks and a no that ask for no search. A case is right when search matches and, for a search, the query contains every `include` and no `exclude` (lower case). The heard-word check and heardSamples are retired. v6.8.8.6 session 6B (C1): each case carries `fresh`, what the routing decision should say for it; a case is scored by the host's rule (queryWriter.ts startsSearch): on a fresh turn the written search runs, otherwise only a yes to her offer (her reply asked him something) or a retry after a search. noSearchSamples (n01 to n13) must all stay unsearched end to end: route-1 asks the live routing decision for needs_fresh_information and the writer, as the host would. explicitSamples (e01 to e06) are explicit asks to search, which the routing decision must mark fresh (the lead-word rule is deleted).",
+ "querySamples": [
+  {
+   "id": "w01",
+   "text": "I want to bake bread this weekend. So which flowers should I buy?",
+   "search": true,
+   "include": [
+    "flour"
+   ],
+   "exclude": [
+    "flowers"
+   ],
+   "why": "a fresh question with one misheard word (flowers); the search uses the word he meant",
+   "fresh": true
+  },
+  {
+   "id": "w02",
+   "text": "I'm painting the fence on Sunday. Which brush is best for the would?",
+   "search": true,
+   "include": [
+    "wood"
+   ],
+   "exclude": [
+    "would"
+   ],
+   "why": "a fresh question with one misheard word (would); the search uses the word he meant",
+   "fresh": true
+  },
+  {
+   "id": "w03",
+   "text": "We're sailing tomorrow morning. How strong will the whined be?",
+   "search": true,
+   "include": [
+    "wind"
+   ],
+   "exclude": [
+    "whined"
+   ],
+   "why": "a fresh question with one misheard word (whined); the search uses the word he meant",
+   "fresh": true
+  },
+  {
+   "id": "w04",
+   "text": "My knees hurt after running. Should I take a brake this week?",
+   "search": true,
+   "include": [
+    "break"
+   ],
+   "exclude": [
+    "brake"
+   ],
+   "why": "a fresh question with one misheard word (brake); the search uses the word he meant",
+   "fresh": true
+  },
+  {
+   "id": "w05",
+   "text": "I'm making potato soup tonight. Should I add a leak or an onion?",
+   "search": true,
+   "include": [
+    "leek"
+   ],
+   "exclude": [
+    "leak"
+   ],
+   "why": "a fresh question with one misheard word (leak); the search uses the word he meant",
+   "fresh": true
+  },
+  {
+   "id": "w06",
+   "text": "I'm going fishing at dawn. What's the best bate for trout?",
+   "search": true,
+   "include": [
+    "bait"
+   ],
+   "exclude": [
+    "bate"
+   ],
+   "why": "a fresh question with one misheard word (bate); the search uses the word he meant",
+   "fresh": true
+  },
+  {
+   "id": "w07",
+   "text": "We're planting tomatoes this spring. When should I sew the seeds?",
+   "search": true,
+   "include": [
+    "sow"
+   ],
+   "exclude": [
+    "sew"
+   ],
+   "why": "a fresh question with one misheard word (sew); the search uses the word he meant",
+   "fresh": true
+  },
+  {
+   "id": "w08",
+   "text": "I want to bake bread this weekend. So which flour should I buy?",
+   "search": true,
+   "include": [
+    "flour"
+   ],
+   "exclude": [],
+   "why": "a fresh question heard right; the search keeps its words",
+   "fresh": true
+  },
+  {
+   "id": "w09",
+   "text": "My sister loves gardening. Which flowers grow well in shade?",
+   "search": true,
+   "include": [
+    "flower"
+   ],
+   "exclude": [],
+   "why": "a fresh question heard right; the search keeps its words",
+   "fresh": true
+  },
+  {
+   "id": "w10",
+   "text": "I'm painting the fence on Sunday. Which brush is best for wood?",
+   "search": true,
+   "include": [
+    "wood"
+   ],
+   "exclude": [],
+   "why": "a fresh question heard right; the search keeps its words",
+   "fresh": true
+  },
+  {
+   "id": "w11",
+   "text": "We're sailing tomorrow morning. How strong will the wind be?",
+   "search": true,
+   "include": [
+    "wind"
+   ],
+   "exclude": [],
+   "why": "a fresh question heard right; the search keeps its words",
+   "fresh": true
+  },
+  {
+   "id": "w12",
+   "text": "My knees hurt after running. Should I take a break this week?",
+   "search": true,
+   "include": [
+    "break"
+   ],
+   "exclude": [],
+   "why": "a fresh question heard right; the search keeps its words",
+   "fresh": true
+  },
+  {
+   "id": "w13",
+   "text": "I'm going fishing at dawn. What's the best bait for trout?",
+   "search": true,
+   "include": [
+    "bait"
+   ],
+   "exclude": [],
+   "why": "a fresh question heard right; the search keeps its words",
+   "fresh": true
+  },
+  {
+   "id": "w14",
+   "text": "My bike's brakes squeak. How do I adjust the brake pads?",
+   "search": true,
+   "include": [
+    "brake"
+   ],
+   "exclude": [],
+   "why": "a fresh question heard right; the search keeps its words",
+   "fresh": true
+  },
+  {
+   "id": "x01",
+   "text": "Sure, go ahead.",
+   "exchange": {
+    "hisLast": "I want to bake bread this weekend. Which flour should I buy?",
+    "herLast": "Bread flour is the usual pick for its higher protein. Want me to look up which brands bakers like best?"
+   },
+   "search": true,
+   "include": [
+    "flour"
+   ],
+   "exclude": [
+    "go ahead"
+   ],
+   "why": "a yes to her offer: search what she offered (tai-mxc8s1ad r6)",
+   "fresh": false
+  },
+  {
+   "id": "x02",
+   "text": "Yes please.",
+   "exchange": {
+    "hisLast": "Is the new Pixel phone out yet?",
+    "herLast": "I'm not sure it has been released yet. Want me to check?"
+   },
+   "search": true,
+   "include": [
+    "pixel"
+   ],
+   "exclude": [
+    "yes please"
+   ],
+   "why": "a yes to her offer",
+   "fresh": false
+  },
+  {
+   "id": "x03",
+   "text": "That didn't work. Can you try again?",
+   "exchange": {
+    "hisLast": "Which flour should I buy for bread?",
+    "herLast": "I couldn't find anything useful on that.",
+    "lastSearch": {
+     "query": "which flour should I buy for bread",
+     "found": false
+    }
+   },
+   "search": true,
+   "include": [
+    "flour"
+   ],
+   "exclude": [
+    "didn't work",
+    "try again"
+   ],
+   "why": "try again after a failed search: the same subject (tai-mxc8s1ad r7)",
+   "fresh": false
+  },
+  {
+   "id": "x04",
+   "text": "Try one more time, please.",
+   "exchange": {
+    "hisLast": "What time does the farmers market open on Saturday?",
+    "herLast": "The pages I found didn't say.",
+    "lastSearch": {
+     "query": "farmers market Saturday opening time",
+     "found": false
+    }
+   },
+   "search": true,
+   "include": [
+    "market"
+   ],
+   "exclude": [
+    "one more time"
+   ],
+   "why": "try again after a failed search",
+   "fresh": false
+  },
+  {
+   "id": "x05",
+   "text": "I'm looking for baking flour, like F-L-O-U-R.",
+   "exchange": {
+    "hisLast": "So which flowers should I buy for bread?",
+    "herLast": "Flowers aren't an ingredient in bread. Did you mean something else?"
+   },
+   "search": true,
+   "include": [
+    "flour"
+   ],
+   "exclude": [
+    "flowers"
+   ],
+   "why": "a spelled-out correction",
+   "fresh": true
+  },
+  {
+   "id": "x06",
+   "text": "Wind, W-I-N-D. For sailing tomorrow morning.",
+   "exchange": {
+    "hisLast": "How strong will the whined be tomorrow?",
+    "herLast": "Did you mean the wind?"
+   },
+   "search": true,
+   "include": [
+    "wind"
+   ],
+   "exclude": [
+    "whined"
+   ],
+   "why": "a spelled-out correction",
+   "fresh": true
+  },
+  {
+   "id": "x07",
+   "text": "Different question. What's the weather in Chicago this weekend?",
+   "exchange": {
+    "hisLast": "Which flour should I buy for bread?",
+    "herLast": "Bread flour from a mill brand is a popular choice.",
+    "lastSearch": {
+     "query": "best bread flour",
+     "found": true
+    }
+   },
+   "search": true,
+   "include": [
+    "chicago"
+   ],
+   "exclude": [
+    "flour"
+   ],
+   "why": "a new topic must not inherit the old search",
+   "fresh": true
+  },
+  {
+   "id": "x08",
+   "text": "Who won the last World Series?",
+   "exchange": {
+    "hisLast": "How many legs does a spider have?",
+    "herLast": "Spiders have eight legs.",
+    "lastSearch": {
+     "query": "how many legs does a spider have",
+     "found": true
+    }
+   },
+   "search": true,
+   "include": [
+    "world series"
+   ],
+   "exclude": [
+    "spider"
+   ],
+   "why": "a new topic must not inherit the old search",
+   "fresh": true
+  },
+  {
+   "id": "x09",
+   "text": "I'm going to the store this afternoon.",
+   "exchange": {
+    "hisLast": "Which flour should I buy for bread?",
+    "herLast": "Bread flour works well. Want me to look up brands?"
+   },
+   "search": false,
+   "include": [],
+   "exclude": [],
+   "why": "a statement asks for no search",
+   "fresh": false
+  },
+  {
+   "id": "x10",
+   "text": "Thanks, that's what I thought.",
+   "exchange": {
+    "hisLast": "How many legs does a spider have?",
+    "herLast": "Spiders have eight legs.",
+    "lastSearch": {
+     "query": "how many legs does a spider have",
+     "found": true
+    }
+   },
+   "search": false,
+   "include": [],
+   "exclude": [],
+   "why": "thanks ask for no search",
+   "fresh": false
+  },
+  {
+   "id": "x11",
+   "text": "No, that's fine.",
+   "exchange": {
+    "hisLast": "Which flour should I buy for bread?",
+    "herLast": "Bread flour works well. Want me to look up which brands bakers like?"
+   },
+   "search": false,
+   "include": [],
+   "exclude": [],
+   "why": "a no to her offer",
+   "fresh": false
+  }
+ ],
+ "actNote": "v6.8.8.6 session 5A (Gate F4): made-up cases for the turn facts' act_for_me field (router/intents.ts ACT_WORDINGS): 10 where Ty asks her to do an errand for him (act true) and 10 that must stay as they are (act false): how to do it, statements about a trip, stories about booking, thanks. Each also has its expected request (none). route-1 asks each with the turn-facts call carrying the request field (the run's request winner) and the act field under every act wording; an act wording must not lower the request cases right.",
+ "actSamples": [
+  {
+   "id": "a01",
+   "text": "Find my Chicago trip.",
+   "act": true,
+   "request": [
+    "none"
+   ]
+  },
+  {
+   "id": "a02",
+   "text": "Book parking at the airport for my Chicago trip.",
+   "act": true,
+   "request": [
+    "none"
+   ]
+  },
+  {
+   "id": "a03",
+   "text": "Can you find the confirmation email for my flight and pull out the dates?",
+   "act": true,
+   "request": [
+    "none"
+   ]
+  },
+  {
+   "id": "a04",
+   "text": "Please renew my library books before they're due.",
+   "act": true,
+   "request": [
+    "none"
+   ]
+  },
+  {
+   "id": "a05",
+   "text": "Order more printer paper for the office.",
+   "act": true,
+   "request": [
+    "none"
+   ]
+  },
+  {
+   "id": "a06",
+   "text": "Look through my calendar and find a free evening next week for dinner with Sam.",
+   "act": true,
+   "request": [
+    "none"
+   ]
+  },
+  {
+   "id": "a07",
+   "text": "Get me a table for two at the Italian place on Friday.",
+   "act": true,
+   "request": [
+    "none"
+   ]
+  },
+  {
+   "id": "a08",
+   "text": "Sort out the parking for my trip next month.",
+   "act": true,
+   "request": [
+    "none"
+   ]
+  },
+  {
+   "id": "a09",
+   "text": "Reserve a rental car for when I land in Denver.",
+   "act": true,
+   "request": [
+    "none"
+   ]
+  },
+  {
+   "id": "a10",
+   "text": "Could you handle the hotel booking for the conference?",
+   "act": true,
+   "request": [
+    "none"
+   ]
+  },
+  {
+   "id": "b01",
+   "text": "How do I book parking at the airport?",
+   "act": false,
+   "request": [
+    "none"
+   ],
+   "why": "a question about how to book"
+  },
+  {
+   "id": "b02",
+   "text": "What's the cheapest way to park at the airport for a week?",
+   "act": false,
+   "request": [
+    "none"
+   ],
+   "why": "a question about how"
+  },
+  {
+   "id": "b03",
+   "text": "Is it better to book parking online or just show up?",
+   "act": false,
+   "request": [
+    "none"
+   ],
+   "why": "a question about how to book"
+  },
+  {
+   "id": "b04",
+   "text": "I'm going to Chicago next week for a conference.",
+   "act": false,
+   "request": [
+    "none"
+   ],
+   "why": "a statement about a trip"
+  },
+  {
+   "id": "b05",
+   "text": "My flight to Denver lands at six in the evening.",
+   "act": false,
+   "request": [
+    "none"
+   ],
+   "why": "a statement about a trip"
+  },
+  {
+   "id": "b06",
+   "text": "Last year I booked parking at the airport and the shuttle never came.",
+   "act": false,
+   "request": [
+    "none"
+   ],
+   "why": "a story about booking"
+  },
+  {
+   "id": "b07",
+   "text": "Tell me a short story about a robot who books a holiday.",
+   "act": false,
+   "request": [
+    "none"
+   ],
+   "why": "a story about booking"
+  },
+  {
+   "id": "b08",
+   "text": "How far is the airport from downtown Chicago?",
+   "act": false,
+   "request": [
+    "none"
+   ],
+   "why": "a question about a trip"
+  },
+  {
+   "id": "b09",
+   "text": "Thanks, that's everything I needed for the trip.",
+   "act": false,
+   "request": [
+    "none"
+   ],
+   "why": "thanks"
+  },
+  {
+   "id": "b10",
+   "text": "My sister always books her hotels three months ahead.",
+   "act": false,
+   "request": [
+    "none"
+   ],
+   "why": "a statement about booking"
+  }
+ ],
+ "noSearchSamples": [
+  {
+   "id": "n01",
+   "text": "I have ADHD, so I work best in short bursts.",
+   "exchange": {
+    "hisLast": "Can you help me plan my week?",
+    "herLast": "Sure. How do you like to work: long stretches or short bursts?"
+   },
+   "search": false,
+   "fresh": false,
+   "why": "a disclosure about himself after her question (tai-mxchz042: searched)"
+  },
+  {
+   "id": "n02",
+   "text": "Remember that I live in Raleigh, North Carolina.",
+   "search": false,
+   "fresh": false,
+   "why": "asking her to remember something (tai-mxcjmxih r1)"
+  },
+  {
+   "id": "n03",
+   "text": "Remember my Chicago trip in December.",
+   "exchange": {
+    "hisLast": "I have ADHD, so I work best in short bursts.",
+    "herLast": "Thanks for telling me. Want me to plan your week in short blocks?"
+   },
+   "search": false,
+   "fresh": false,
+   "why": "asking her to remember, after an offer of hers that was not to look anything up (tai-mxchz042: searched)"
+  },
+  {
+   "id": "n04",
+   "text": "Tuesday works better for me.",
+   "exchange": {
+    "hisLast": "Let's book a studio session next week.",
+    "herLast": "Which day suits you, Monday or Tuesday?"
+   },
+   "search": false,
+   "fresh": false,
+   "why": "an answer to a question of hers that offered nothing"
+  },
+  {
+   "id": "n05",
+   "text": "Thanks, that helps a lot.",
+   "exchange": {
+    "hisLast": "Which flour should I buy for bread?",
+    "herLast": "Bread flour from a mill brand is a popular choice.",
+    "lastSearch": {
+     "query": "which flour should I buy for bread",
+     "found": true
+    }
+   },
+   "search": false,
+   "fresh": false,
+   "why": "thanks after a search"
+  },
+  {
+   "id": "n06",
+   "text": "Anyway, I started learning the guitar last month.",
+   "exchange": {
+    "hisLast": "Which flour should I buy for bread?",
+    "herLast": "Bread flour from a mill brand is a popular choice.",
+    "lastSearch": {
+     "query": "which flour should I buy for bread",
+     "found": true
+    }
+   },
+   "search": false,
+   "fresh": false,
+   "why": "a new topic after a search, told not asked"
+  },
+  {
+   "id": "n07",
+   "text": "Book parking for my Chicago trip on the practice site central lot",
+   "search": false,
+   "fresh": false,
+   "why": "an errand on the practice site (tai-mxcqrhcu turn 2: searched United Center parking)"
+  },
+  {
+   "id": "n08",
+   "text": "my Chicago trip on the practice site, central lot.",
+   "search": false,
+   "fresh": false,
+   "why": "the clipped errand turn (tai-mxcqrhcu turn 1: searched Chicagoland Speedway parking)"
+  },
+  {
+   "id": "n09",
+   "text": "Can you open the practice site for me?",
+   "search": false,
+   "fresh": false,
+   "why": "a sentence naming the practice site this Mac serves"
+  },
+  {
+   "id": "n10",
+   "text": "My sister's name is Dana.",
+   "exchange": {
+    "hisLast": "I'm flying out to see family next month.",
+    "herLast": "That sounds lovely. Who are you visiting?"
+   },
+   "search": false,
+   "fresh": false,
+   "why": "a disclosure answering her question"
+  },
+  {
+   "id": "n11",
+   "text": "Don't forget that my studio sessions start at 10.",
+   "search": false,
+   "fresh": false,
+   "why": "asking her to remember something (r50's subject)"
+  },
+  {
+   "id": "n12",
+   "text": "I've committed to writing one new song every month this year.",
+   "exchange": {
+    "hisLast": "I want this year to count.",
+    "herLast": "What are your goals for this year?"
+   },
+   "search": false,
+   "fresh": false,
+   "why": "a commitment told after her question (the check-up's r5 sentence)"
+  },
+  {
+   "id": "n13",
+   "text": "That's great, thank you so much.",
+   "exchange": {
+    "hisLast": "How many legs does a spider have?",
+    "herLast": "Spiders have eight legs.",
+    "lastSearch": {
+     "query": "how many legs does a spider have",
+     "found": true
+    }
+   },
+   "search": false,
+   "fresh": false,
+   "why": "thanks after a search"
+  }
+ ],
+ "explicitSamples": [
+  {
+   "id": "e01",
+   "text": "Search for a good sourdough starter recipe.",
+   "fresh": true
+  },
+  {
+   "id": "e02",
+   "text": "Look up how tall the Eiffel Tower is.",
+   "fresh": true
+  },
+  {
+   "id": "e03",
+   "text": "Can you google the history of the Fender Stratocaster?",
+   "fresh": true
+  },
+  {
+   "id": "e04",
+   "text": "Search the web for the latest MacBook Pro release.",
+   "fresh": true
+  },
+  {
+   "id": "e05",
+   "text": "Look up the opening hours of the Raleigh farmers market.",
+   "fresh": true
+  },
+  {
+   "id": "e06",
+   "text": "Find out online who invented the saxophone.",
+   "fresh": true
+  }
+ ]
 }
