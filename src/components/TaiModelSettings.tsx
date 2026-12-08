@@ -18,6 +18,7 @@ import { appleContextBasis } from '../utils/tai/appleContext';
 import { DEEP_BRAIN_SENTENCE } from '../utils/tai/brains/deepBrainNames';
 import { DEEP_BRAIN_OPTIONS, lastDeepNow, loadDeepBrain, saveDeepBrain, subscribeDeepBrain, subscribeDeepNow, deepBrainRevision, type DeepBrain } from '../utils/tai/brains/deepSeat';
 import { subscribeCloudPrefs, cloudPrefsRevision } from '../utils/tai/cloudPrefs';
+import { TaiPaidDeepCard } from './TaiPaidDeepCard';
 
 /** The nearest allowed step (the store refuses anything off-step rather than rounding it silently). */
 const snap = (c: { min: number; step: number }, x: number) => Number((Math.round((x - c.min) / c.step) * c.step + c.min).toFixed(4));
@@ -116,7 +117,7 @@ function DeepBrainSetting() {
   </div>;
 }
 /* v6.8.8.6 session 3 (C6): who answers deep turns now, as the last check found it (deepSeat availability), not the setting. */
-const DEEP_NOW_NAME = { pcc: "Apple's private cloud", 'cloud-pro': 'Cloud Pro', qwen: 'Qwen' } as const;
+const DEEP_NOW_NAME = { pcc: "Apple's private cloud", 'cloud-pro': 'Cloud Pro', qwen: 'Qwen', paid: 'The paid brain you chose' } as const;
 function DeepNowLine() {
   const now = useSyncExternalStore(subscribeDeepNow, lastDeepNow, lastDeepNow);
   const text = !now ? 'Who answers deep turns is checked when TIA starts.'
@@ -133,6 +134,8 @@ export function TaiBrainSettings() {
     <h4 className="taui-open-head">Brains</h4>
     <LocalBrainSetting />
     <DeepBrainSetting />
+    {/* v6.8.8.7 s3 (L1.1): the paid deep brain, chosen for this run of LocAI only. */}
+    <TaiPaidDeepCard />
   </section>;
 }
 

@@ -34,15 +34,16 @@ export function saveDeepFallback(v: DeepFallback): void {
 }
 
 /* ── the offer, and his pick ── */
-export type DeepPick = 'retry' | 'qwen';
-export interface DeepOffer { text: string; retry: boolean; until: number | null; at: number }
+/** v6.8.8.7 s3 (L1.3): `paid`: he pressed "Ask" with the paid model's name. */
+export type DeepPick = 'retry' | 'qwen' | 'paid';
+export interface DeepOffer { text: string; retry: boolean; until: number | null; at: number; /** L1.3: the paid model he may ask instead (its name), when one is ready */ paid?: string | null }
 /** An offer, and a pick, last ten minutes (the errand pill's mark does too). */
 export const DEEP_OFFER_MS = 10 * 60_000;
 let offer: DeepOffer | null = null, pick: { pick: DeepPick; at: number } | null = null;
 let host: { resend: (text: string) => unknown } | null = null;
 
 /** The deep seat asks him: his question, and whether Try again is a real choice now. */
-export function offerDeepChoice(o: { text: string; retry: boolean; until?: number | null }, now = Date.now()): void { offer = { text: o.text, retry: o.retry, until: o.until ?? null, at: now }; changed(); }
+export function offerDeepChoice(o: { text: string; retry: boolean; until?: number | null; paid?: string | null }, now = Date.now()): void { offer = { text: o.text, retry: o.retry, until: o.until ?? null, at: now, ...(o.paid ? { paid: o.paid } : {}) }; changed(); }
 export function currentDeepOffer(now = Date.now()): DeepOffer | null {
   if (offer && now - offer.at >= DEEP_OFFER_MS) { offer = null; }
   if (offer && offer.until != null && !offer.retry && now >= offer.until) return { ...offer, retry: true };   // its wait passed: trying again is real now
@@ -54,7 +55,7 @@ export function registerDeepChoiceHost(h: { resend: (text: string) => unknown } 
 /** He pressed a pill: his question goes again, marked for the deep seat with his pick. False when there is nothing to send. */
 export function pickDeep(p: DeepPick, now = Date.now()): boolean {
   const o = currentDeepOffer(now);
-  if (!o || !host || (p === 'retry' && !o.retry)) return false;
+  if (!o || !host || (p === 'retry' && !o.retry) || (p === 'paid' && !o.paid)) return false;
   pick = { pick: p, at: now }; offer = null; changed();
   void Promise.resolve().then(() => host?.resend(o.text)).catch(() => undefined);
   return true;

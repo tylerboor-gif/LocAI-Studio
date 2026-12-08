@@ -112,7 +112,7 @@ export interface TaiResponderContext {
   /** v6.8.8.7 s2 (Gate T3): the turn went straight to the deep seat (`deep-first`): no on-device decision was asked. */
   deepFirst?: true;
   /** v6.8.8.7 s2 (Gate D2): he pressed a pill after she asked who should answer (deepChoice.ts): Ask Qwen, or Try again. */
-  deepPick?: 'retry' | 'qwen';
+  deepPick?: 'retry' | 'qwen' | /** v6.8.8.7 s3 (L1.3) */ 'paid';
   /** v6.8.6.3 Gate B (§4.2): what LocAI read for this turn before the model ran (host-first), as plain lines with the
    *  exact days read. The brain answers from it; its reply is checked against it (A05). */
   hostRead?: string;

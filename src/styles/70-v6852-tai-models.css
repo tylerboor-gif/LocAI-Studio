@@ -29,6 +29,8 @@
 .taui-model-settings{display:grid;gap:8px;min-width:0;margin-top:8px;padding-top:8px;border-top:1px solid var(--border)}
 .taui-model-settings{--card-accent:var(--accent)}
 .taui-model-settings[data-provider="apple"]{--card-accent:#d97757}.taui-model-settings[data-provider="qwen"]{--card-accent:#7c5cff}
+/* v6.8.8.7 s3 (L1.1): the paid deep brain's card, Claude's clay */
+.taui-model-settings[data-provider="claude"]{--card-accent:#d97757}
 .taui-model-settings[data-provider="hybrid"]{--card-accent:#0e9384}.taui-model-settings[data-provider="xai"]{--card-accent:#6b7280}.taui-model-settings[data-provider="gemini"]{--card-accent:#3b82f6}
 .taui-model-facts{margin:0}
 .taui-model-section{display:grid;gap:8px;min-width:0}

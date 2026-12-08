@@ -1,4 +1,6 @@
 import { loadCloudPrefs } from './cloudPrefs';
+import { paidAsk, paidChoice, paidName, paidReadiness } from './brains/paidBrain';   // v6.8.8.7 s3 (L1)
+import { setPaidQueryAsk, pccLineValues, QUERY_LINE_SYSTEM } from './browser/queryWriter';
 import { createAppleBrain } from './brains/appleBrain';
 import { asQwenBrain } from './brains/qwenBrain';
 import { createDeepSeat, loadDeepBrain } from './brains/deepSeat';
@@ -109,14 +111,18 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     // v6.8.8.2 B6: a picture may go to the private cloud only while nothing blocks the cloud (zero egress, unreadable settings).
     const pictureToCloud = () => !cloudBlockedReason(loadCloudPrefs());
     const senses = opts.senses ?? createSenseContext();   // one sense context for the hybrid and the deep brain's tools
-    const responderOf = (transport: 'qwen-local' | 'pcc' | 'cloud-pro', brain?: BrainManifest) => opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts, transport, brain, pictureToCloud }) : createQwenResponder({ getSampling: sampling, capabilityFacts, transport, brain, pictureToCloud });
+    const responderOf = (transport: 'qwen-local' | 'pcc' | 'cloud-pro' | 'paid', brain?: BrainManifest) => opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts, transport, brain, pictureToCloud }) : createQwenResponder({ getSampling: sampling, capabilityFacts, transport, brain, pictureToCloud });
     // v6.8.8.2 Gate B: the deep seat. The private cloud by default (Ty, 11-24), Qwen on demand and as every fallback.
     // After Gate B (Ty, 11-25, B7): the private cloud's fallback is Apple on device (resident), never Qwen; Qwen loads only
     // when Ty picks him. B9: the one control (Deep brain) decides; zero egress or unreadable settings keep everything here.
     // v6.8.8.7 s2 (Gate D): Apple on device no longer takes deep turns (its separate `deep` session is gone). When the
     // private cloud cannot answer, the depth chart (deepChoice.ts) decides: Cloud Pro (the "TAI Cloud Pro" shortcut, given
     // the private cloud's own prompt), then Qwen or Ty's choice. Who is limited is read from LocAI's account (A2).
+    // v6.8.8.7 s3 (L1): the paid deep brain he chose (for this run of LocAI only) is a fourth transport on the private cloud's
+    // pattern: the same prompt, through the inference broker on his own key. It writes queries too, while it can answer.
+    setPaidQueryAsk(async (prompt, signal) => pccLineValues(await paidAsk(QUERY_LINE_SYSTEM(), prompt, signal)));
     const qwen = asQwenBrain(createDeepSeat({ pcc: responderOf('pcc', PCC_DEEP_MANIFEST), qwen: responderOf('qwen-local'), cloudPro: responderOf('cloud-pro', PCC_DEEP_MANIFEST),
+      paid: responderOf('paid', PCC_DEEP_MANIFEST), paidState: () => { const r = paidReadiness(); return { chosen: !!paidChoice(), name: paidName(), ready: r.ready, ...(r.ready ? {} : { why: r.why }), withheld: null }; },
       preference: () => loadLocalBrainPreference(), limit: async () => (await readPccAccount())?.routes.pcc.limited?.until ?? null,
       cloudAllowed: () => !cloudBlockedReason(loadCloudPrefs()), toolDeps: { senses } }));   // T2: read_calendar reads through the turn's senses
     // v6.8.7 decision 4: one deterministic local-brain policy for the route and for Apple's over-window refusal.

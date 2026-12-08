@@ -105,12 +105,12 @@ await provesAsync({ ...C, id: 'v6887.s2.d2.cloud_pro_failing_makes_her_ask_and_t
   let t = await said1(seat, 'Why is my mix muddy?');
   assert.ok(t.routes.some(r => r.answeredBy === 'none' && r.deepAsked === true && (r.host as { whole?: boolean } | undefined)?.whole === true && typeof r.cloudProError === 'string'), 'the route says she asked, whole line host-marked, with Cloud Pro\'s error');
   assert.equal(t.out, t.said[0]); assert.match(t.out, /Cloud Pro couldn't answer either/);
-  assert.deepEqual(offers, [{ text: 'Why is my mix muddy?', retry: true, until: null }], 'the offer holds his question, retry real');
+  assert.deepEqual(offers, [{ text: 'Why is my mix muddy?', retry: true, until: null, paid: null }], 'the offer holds his question, retry real');
   assert.equal(seat.lastBrain, null);
   // a limit: nothing is sent until its wait has passed, so retry is not offered
   b = brains({ proFails: true }); ({ seat, offers } = seatOf(b, { limit: () => UNTIL }));
   t = await said1(seat, 'Why is my mix muddy?');
-  assert.deepEqual(offers, [{ text: 'Why is my mix muddy?', retry: false, until: UNTIL }]);
+  assert.deepEqual(offers, [{ text: 'Why is my mix muddy?', retry: false, until: UNTIL, paid: null }]);
   assert.ok(!b.calls.includes('pcc:respond'));
   // no Cloud Pro at all (not wired): the same ask, without naming it
   b = brains(); ({ seat, offers } = seatOf(b, { limit: () => UNTIL, noPro: true }));

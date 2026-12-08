@@ -20,5 +20,8 @@ export function DeepChoicePills() {
       title="Ask Apple's private cloud your question again.">Try again</button>}
     <button type="button" className="btn btn-ghost taui-voice-pill" data-tai-deep-choice="qwen" onClick={() => pickDeep('qwen')}
       title="Qwen answers your question on this Mac (he loads first if he is not loaded).">Ask Qwen</button>
+    {/* v6.8.8.7 s3 (L1.3): the paid model you chose (or the one picked on its card), on your own key. */}
+    {offer.paid && <button type="button" className="btn btn-ghost taui-voice-pill" data-tai-deep-choice="paid" onClick={() => pickDeep('paid')}
+      title={`${offer.paid} answers your question, on your own key (it costs money).`}>Ask {offer.paid}</button>}
   </>;
 }

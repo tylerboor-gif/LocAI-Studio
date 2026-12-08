@@ -172,7 +172,7 @@ await provesAsync({ claim: ['v6852.live_settings', 'v6852.model_cards'], id: 'v6
 
 provesStatic({ claim: ['v6852.model_cards'], id: 'v6852.c1.provider_accents_are_scoped_to_the_settings_rail', sourceRef: 'src/styles/70-v6852-tai-models.css' }, () => {
   const css = readFileSync('src/styles/70-v6852-tai-models.css', 'utf8');
-  const accentRules = css.split('}').filter(r => /--card-accent:#/.test(r));
+  const accentRules = css.replace(/\/\*[\s\S]*?\*\//g, '').split('}').filter(r => /--card-accent:#/.test(r));
   assert.ok(accentRules.length >= 6);
   // v6.8.8 D2 (Ty, 2026-11-20: a switch's "on" colour on TAI's panels follows the selected card): the same colours are also
   // set on the app shell by `data-tai-brain`, and only the switch track reads them there (91-v688-d2.css)

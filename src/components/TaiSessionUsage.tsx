@@ -3,6 +3,7 @@ import {geminiLiveRatesLabel} from '../utils/tai/geminiLiveProtocol';
 import {brainOfTurn} from '../utils/tai/conversationBrains';
 import {TRANSPORT_LABEL} from '../utils/tai/host';
 import {DetailPill} from './ui';
+import {paidSpend,paidSpendWords} from '../utils/tai/brains/paidBrain';
 const money=(n:number|null|undefined)=>n==null?'Unknown':`$${n.toFixed(n>0&&n<.01?6:2)}`;
 const elapsed=(ms:number)=>`${Math.floor(ms/60000)}:${String(Math.floor(ms%60000/1000)).padStart(2,'0')}`;
 /** Read-only projection of this controller session. No second ledger, inferred invoice or usage aggregation. */
@@ -19,7 +20,10 @@ export function TaiSessionUsage({session:s}:{session:TaiSessionV1}) {
     <h3 className="srail-group-head">TIA session usage</h3>
     {!active?<p className="srail-fine">Idle / No current TIA usage. Previous session records remain in local history.</p>:<>
       <p className="srail-fine" data-tai-usage-brain>Last answered by {who}</p>
-      {local?(brain==='Private cloud'
+      {/* v6.8.8.7 s3 (L1.4): a reply the paid brain gave costs money: its model, tokens and cost, and the session's spend. */}
+      {local&&(last?.route as {deepBrain?:string}|undefined)?.deepBrain==='paid'
+        ?<><strong data-tai-usage-paid>{brain} · on your own key · {money(r?.paid?.costUsd)}</strong><p className="srail-fine">{r?.paid?`${r.paid.inputTokens??'Unknown'} tokens in, ${r.paid.outputTokens??'Unknown'} out for the last reply. `:''}Paid deep brain: {paidSpendWords(paidSpend())}.</p></>
+      :local?(brain==='Private cloud'
         ?<><strong>Apple’s private cloud · $0 to LocAI</strong><p className="srail-fine">Apple’s daily limit applies; its quota and status are in Check-up › Health.</p></>
         :qwen?<><strong>Qwen on this Mac · zero external inference API charge</strong><p className="srail-fine">Hardware energy/compute costs are not measured or claimed free.</p><dl><dt>Output tokens</dt><dd>{r?.outputTokens??'Unknown'}</dd><dt>First generated token</dt><dd>{r?.firstGeneratedTokenMs==null?'Unknown':`${r.firstGeneratedTokenMs} ms`}</dd><dt>Completion</dt><dd>{r?.completionMs==null?'Unknown':`${r.completionMs} ms`}</dd><dt>MLX peak allocation</dt><dd data-tai-usage-mlx>{r?.mlxPeakMemoryGb==null?'Unknown':`${r.mlxPeakMemoryGb} GB`}</dd></dl></>
         :<><strong>On this Mac · zero external inference API charge</strong><p className="srail-fine">Hardware energy/compute costs are not measured or claimed free.</p></>):
