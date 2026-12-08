@@ -1,33 +1,35 @@
-# v6.8.8.7 "Everyday": session 2 built, waiting on Ty (NOT RELEASED)
+# v6.8.8.7 "Everyday": session 3 built, waiting on Ty (NOT RELEASED)
 
-## Ty's steps (one list; about 12 minutes; $0; about 28 private-cloud calls, once)
+## Ty's steps (one list; about 16 minutes; a few cents; about 32 private-cloud calls)
 
 Never type a SHA: the command fills it in. You edit no file. If a step shows something not written here, stop and send a screenshot.
 
-1. **Get the new code and restart (about 3 min; $0; no private-cloud calls).** In GitHub Desktop: Fetch origin, make sure the branch is `claude/inspiring-einstein-cg57ph`, then Pull origin. Nothing needs installing, and no Mac app needs rebuilding. Then start LocAI as usual:
+1. **Get the new code and restart (about 3 min; $0; 1 or 2 private-cloud calls).** In GitHub Desktop: Fetch origin, make sure the branch is `claude/inspiring-einstein-cg57ph`, then Pull origin. Nothing needs installing, and no Mac app needs rebuilding. Then start LocAI as usual:
    ```bash
    npm run dev
    ```
-2. **The conversation replay, with the deep brain first (about 8 min; $0; about 28 private-cloud calls).** In TIA, open Check-up. Under the check-up buttons, choose the pill **Deep brain first, with tools**. The line under it says how many calls the run will spend and how many are left. If it says the replay cannot start now, stop and send a screenshot of that line. Otherwise press **Conversation replay** and let it finish: she answers 28 made-up questions out loud, in 14 conversations. Then press **Export** beside the result. This setting is for this one run; afterwards she is as she was. Anything she kept during the run is removed when it ends, and any errand it started is cancelled.
-3. **The stage (about 1 min; $0; no private-cloud calls).** It reads the replay you just ran, and your earlier replay from the night of 12-07 judged again with the stricter checks. It asks "Post it?" before it posts anything.
+   Afterwards the Terminal window named "LocAI private cloud" should be open. If LocAI says it is not, send a screenshot.
+2. **The conversation replay, with the deep brain first (about 8 min; $0; about 28 private-cloud calls).** In TIA, open Check-up and choose the pill **Deep brain first, with tools**. If it says the budget is used, press **Run it anyway**: it costs no money, the run spends the same 28 calls, and they show as yours on the Private cloud use page. Press **Conversation replay**, let it finish, then press **Export** beside the result.
+3. **The stage (about 1 min; $0; no private-cloud calls).** It reads the replay you just ran. It asks "Post it?" before it posts anything.
    ```bash
    npm run probe -- --stage replay-1 --sha $(git rev-parse HEAD)
    ```
-4. **Send the planner the export from step 2 (no calls).** Then look at the chip at the top of TIA's tab ("Private cloud: … of about 140", or "at its limit") and hover over it. Say whether what it says is true to what happened today.
+4. **One paid conversation (about 3 min; a few cents; a few private-cloud calls).** This needs a Gemini or Claude key already in Accounts. In TIA's side panel, under Brains, on the **Paid deep brain** card, turn on **Answers deep turns** (Gemini 4 Hydrogen is already picked). Ask one question that needs thinking; she says "Gemini 4 Hydrogen is answering." Then ask her to find a file on your Mac. The paid brain may not see your files yet, so LocAI says so and Apple's private cloud answers. Next, in Abilities, on the **Find files** card, turn on **The paid brain may see this** and ask again: now the paid brain answers. End the conversation and export it.
+5. **Look at the numbers (about 1 min; $0; no calls).** Open Check-up › Health › **Private cloud use** and look at the chip at the top of TIA's tab. Say whether the numbers match what happened today. Send the planner both exports.
 
 ## Questions for Ty
 
-One table, each with its default, what you would notice and an example: [GATE_S2](docs/build-contract/v6.8.8.7/GATE_S2.md), "Questions for Ty" (S2-1 to S2-5). Where you do not answer, the default stands.
+One table, each with its default, what you would notice and an example: [GATE_S3](docs/build-contract/v6.8.8.7/GATE_S3.md), "Questions for Ty" (S3-1 to S3-4). Where you do not answer, the default stands.
 
 ## Status
 
-- Session 2 (12-08) built the allowance account (Gate A), the depth chart (Gate D), the deep brain's tools and "deep brain first" (Gate T, **built behind two settings that stay off**), and the stricter judge with the replay's two arrangements (Gate J). Report [GATE_S2](docs/build-contract/v6.8.8.7/GATE_S2.md), kickoff [SESSION_2](docs/build-contract/v6.8.8.7/SESSION_2.md), gate by gate [BUILD_STATE](BUILD_STATE.md).
-- What changed for you now (live): the chip tells you LocAI's own count of private-cloud calls and the limit; when the private cloud is at its limit or down, Cloud Pro answers, and if it can't she says so and you choose (Try again, or Ask Qwen) with pills beside the message box. Your standing choice is in Abilities › Brains & Hub. Apple's on-device model no longer answers deep questions. Check-ups, sleep and probes now share 40 calls a day and leave conversation at least 60.
-- Session 1: [GATE_S1](docs/build-contract/v6.8.8.7/GATE_S1.md). v6.8.8.6 "Errand" is merged to `main` (PR #125); still open from it: the milestone grid on its merge and Checkpoints 1 and 2 ([CLOSEOUT](docs/build-contract/v6.8.8.6/CLOSEOUT.md)).
+- Session 3 (12-08) built the honest allowance (Gate F: refused calls counted apart, conversation's reserve, "Run it anyway", the Private cloud use page, proving the Terminal window, the query writer and nothing found), the paid deep brain (Gate L1) and what it may see (Gate L2). **L3 is left out** (the paid brain's own tools and her five tools on it). The deep brain's tools and "deep brain first" stay off until your replay is read, and the arrangement stays split. Report [GATE_S3](docs/build-contract/v6.8.8.7/GATE_S3.md), kickoff [SESSION_3](docs/build-contract/v6.8.8.7/SESSION_3.md), gate by gate [BUILD_STATE](BUILD_STATE.md).
+- What changed for you now: the chip counts answered calls and shows refusals beside them; a new "Private cloud use" page; a Paid deep brain card that is off until you turn it on (held in memory only, gone at restart) and a "The paid brain may see this" switch on each place she reads for you, all off.
+- Session 2: [GATE_S2](docs/build-contract/v6.8.8.7/GATE_S2.md); session 1: [GATE_S1](docs/build-contract/v6.8.8.7/GATE_S1.md). v6.8.8.6 "Errand" is merged to `main` (PR #125); still open from it: the milestone grid on its merge and Checkpoints 1 and 2 ([CLOSEOUT](docs/build-contract/v6.8.8.6/CLOSEOUT.md)).
 
 ## Carried
 
-The plan's roadmap ([PLAN](docs/build-contract/v6.8.8.7/PLAN.md), "The roadmap, so nothing is lost"). Session 3 decides from Ty's replay whether "deep brain first, with tools" goes live, and adds the paid deep brain (and to the choice when the private cloud cannot answer).
+The plan's roadmap ([PLAN](docs/build-contract/v6.8.8.7/PLAN.md), "The roadmap, so nothing is lost"). Session 4 decides from Ty's replay whether "deep brain first, with tools" goes live. L3, the paid brain's own tools and her five tools on it, is carried to session 4 or v6.8.8.8, as PLAN's roadmap says.
 
 ## Continue here
 
