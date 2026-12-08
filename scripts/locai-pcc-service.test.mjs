@@ -540,10 +540,10 @@ async function chatOver(pieces, opts = {}) {
   return { ...out, tools };
 }
 
-test('P1 chat: a stream that ends with no finish reason and no [DONE] says what Apple said (stream-ended-early)', async () => {
+test('P1 chat: with no [DONE] and no finish reason, Apple\'s error object is apple-error with its code; nothing readable is stream-ended-early with the head; text alone is stream-ended-early with an empty body', async () => {
   const withProblem = await chatOver([chunk({ content: 'Part of an ans' }), 'data: {"error":{"message":"Apple stopped this one","type":"server_error"}}\n\n']);
   assert.equal(withProblem.receipt.ok, false);
-  assert.deepEqual(withProblem.receipt.error, { code: 'stream-ended-early', body: 'Apple stopped this one', apple: 'server_error' }, 'Apple\'s message and its code, even though text had arrived');
+  assert.deepEqual(withProblem.receipt.error, { code: 'apple-error', body: 'Apple stopped this one', apple: 'server_error' }, 'Apple\'s message and its code, even though text had arrived');
   const noText = await chatOver(['Gateway timeout upstream\n']);
   assert.deepEqual(noText.receipt.error, { code: 'stream-ended-early', body: 'Gateway timeout upstream' }, 'no text and no problem: the head of what arrived, and no apple code');
   const textOnly = await chatOver([chunk({ content: 'Some words' })]);
@@ -551,6 +551,44 @@ test('P1 chat: a stream that ends with no finish reason and no [DONE] says what 
   assert.ok(!JSON.stringify(textOnly.receipt).includes('Some words'), 'the reply text is not in the receipt');
   const ok = await chatOver(SSE);
   assert.equal(ok.receipt.ok, true); assert.equal(ok.receipt.error, null, 'an answered call has no error');
+});
+
+test('F1 chat: an error object is not ok even when [DONE] or a finish reason came after it; Apple\'s message and code are kept', async () => {
+  const err = 'data: {"error":{"message":"Made-up capacity trouble","type":"busy"}}\n\n';
+  const afterDone = await chatOver([chunk({ content: 'Half' }), err, 'data: [DONE]\n\n']);
+  assert.equal(afterDone.receipt.ok, false, '[DONE] after an error object does not make the call ok');
+  assert.deepEqual(afterDone.receipt.error, { code: 'apple-error', body: 'Made-up capacity trouble', apple: 'busy' });
+  const afterFinish = await chatOver([chunk({ content: 'Half' }), err, chunk({}, 'stop')]);
+  assert.equal(afterFinish.receipt.ok, false, 'a finish reason after an error object does not make the call ok');
+  assert.equal(afterFinish.receipt.finishReason, 'stop', 'the finish reason is still reported');
+  assert.deepEqual(afterFinish.receipt.error, { code: 'apple-error', body: 'Made-up capacity trouble', apple: 'busy' });
+  const bare = await chatOver(['{"status":"overloaded"}\n', 'data: [DONE]\n\n']);
+  assert.equal(bare.receipt.ok, false, 'a JSON object with no error message is still not a chat chunk');
+  assert.equal(bare.receipt.error.code, 'apple-error');
+  assert.equal(bare.receipt.error.body, '{"status":"overloaded"}', 'with no message and no text, the head of what arrived');
+  assert.deepEqual(callFacts(afterDone.receipt).message, 'Made-up capacity trouble', 'callFacts carries the message of that receipt');
+});
+
+test('F1 chat: a usage-only chunk (empty choices, or object chat.completion.chunk) followed by [DONE] is a chunk, not a problem; the call stays ok', async () => {
+  const usage = `data: ${JSON.stringify({ object: 'chat.completion.chunk', choices: [], usage: { prompt_tokens: 3, completion_tokens: 2 } })}\n\n`;
+  const noChoices = `data: ${JSON.stringify({ choices: [], usage: { prompt_tokens: 3 } })}\n\n`;
+  const a = await chatOver([chunk({ content: 'Fine' }), chunk({}, 'stop'), usage, 'data: [DONE]\n\n']);
+  assert.equal(a.receipt.ok, true); assert.equal(a.receipt.error, null, 'object chat.completion.chunk with no choices is no problem');
+  const b = await chatOver([chunk({ content: 'Fine' }), noChoices, 'data: [DONE]\n\n']);
+  assert.equal(b.receipt.ok, true); assert.equal(b.receipt.error, null, 'a chunk with empty choices is no problem');
+  assert.equal(b.text, 'Fine');
+});
+
+test('F1 the chat route sends type error (not done) with apple-error and Apple\'s message for an error object followed by [DONE]', async () => {
+  const r = rig({ port: PORT, fetchImpl: okFetch([chunk({ content: 'Half' }), 'data: {"error":{"message":"Made-up route trouble","type":"busy"}}\n\n', 'data: [DONE]\n\n']) });
+  await r.svc.start();
+  const { res, lines } = sink();
+  await call(r.svc, 'POST', '/tai/pcc/chat', { requestId: 'f1-route', messages: [{ role: 'user', content: 'hi' }] }, undefined, res);
+  await r.svc.stop();
+  assert.equal(lines.some(l => l.type === 'done'), false, 'no done line');
+  const last = lines.at(-1);
+  assert.equal(last.type, 'error'); assert.equal(last.code, 'apple-error'); assert.equal(last.message, 'Made-up route trouble');
+  assert.equal(last.call.message, 'Made-up route trouble', 'the call facts carry it too');
 });
 
 test('P1 callFacts: message is what the receipt\'s error body said, only for a failed receipt with a body', async () => {
@@ -611,7 +649,7 @@ test('P2 the chat route sends {type:"tool", name, arguments} once per whole call
   await r.svc.stop();
 });
 
-test('P2 the chat route passes on at most 8 tools of at most 8192 characters; more are dropped and the call goes on without tools', async () => {
+test('F2 the chat route passes on 8 tools and exactly 8192 characters; a 9th tool, 8193 characters or a non-array is a 422 too-many-tools and fm serve receives nothing', async () => {
   assert.equal(MAX_TOOLS, 8); assert.equal(MAX_TOOLS_CHARS, 8192);
   const tool = (n, pad = 0) => ({ type: 'function', function: { name: `t${n}`, description: 'd'.repeat(pad), parameters: { type: 'object', properties: {} } } });
   async function sent(tools, id) {
@@ -619,28 +657,40 @@ test('P2 the chat route passes on at most 8 tools of at most 8192 characters; mo
     const r = rig({ port: PORT, fetchImpl: async (url, init) => { if (String(url).endsWith('/health')) return new Response('ok'); bodies.push(JSON.parse(init.body)); return new Response(sseBody(SSE), { status: 200 }); } });
     await r.svc.start();
     const { res, lines } = sink();
-    await call(r.svc, 'POST', '/tai/pcc/chat', { requestId: id, messages: [{ role: 'user', content: 'hi' }], tools }, undefined, res);
+    const out = await call(r.svc, 'POST', '/tai/pcc/chat', { requestId: id, messages: [{ role: 'user', content: 'hi' }], tools }, undefined, res);
+    const receipts = r.svc.status().receipts.length;
     await r.svc.stop();
-    assert.equal(bodies.length, 1, 'the call itself still goes to Apple'); assert.equal(lines.at(-1).type, 'done', 'and answers');
-    return bodies[0];
+    return { bodies, lines, out, receipts };
   }
+  const passes = async (tools, id, n, why) => { const x = await sent(tools, id); assert.equal(x.bodies.length, 1, `${why}: the call goes to Apple`); assert.equal(x.bodies[0].tools.length, n, why); assert.equal(x.lines.at(-1).type, 'done', `${why}: and answers`); };
+  const refused = async (tools, id, why) => {
+    const x = await sent(tools, id);
+    assert.equal(x.out.code, 422, `${why}: HTTP 422`); assert.equal(x.out.body.code, 'too-many-tools', why);
+    assert.equal(typeof x.out.body.error, 'string', `${why}: a plain sentence`); assert.ok(x.out.body.error.length > 10);
+    assert.equal(x.bodies.length, 0, `${why}: fm serve receives nothing`); assert.equal(x.lines.length, 0, `${why}: no stream`); assert.equal(x.receipts, 0, `${why}: no receipt`);
+  };
   const eight = Array.from({ length: 8 }, (_, i) => tool(i));
-  assert.equal((await sent(eight, 'p2-eight')).tools.length, 8, 'eight tools pass');
-  assert.equal('tools' in await sent([...eight, tool(8)], 'p2-nine'), false, 'a ninth drops them all');
-  // the character bound, at the exact edge
+  await passes(eight, 'f2-eight', 8, 'eight tools pass');
+  await refused([...eight, tool(8)], 'f2-nine', 'a ninth tool');
   const base = JSON.stringify([tool(0)]).length, edge = [tool(0, 8192 - base)];
   assert.equal(JSON.stringify(edge).length, 8192, 'the test\'s own tool is exactly 8192 characters');
-  assert.equal((await sent(edge, 'p2-edge')).tools.length, 1, '8192 characters pass');
+  await passes(edge, 'f2-edge', 1, '8192 characters pass');
   const over = [tool(0, 8193 - base)];
   assert.equal(JSON.stringify(over).length, 8193);
-  assert.equal('tools' in await sent(over, 'p2-over'), false, '8193 characters drop the tools');
+  await refused(over, 'f2-over', '8193 characters');
+  await refused({ not: 'an array' }, 'f2-object', 'a non-array');
+  await refused('t0', 'f2-string', 'a string');
+  const empty = await sent([], 'f2-empty');
+  assert.equal(empty.bodies.length, 1, 'an empty array means no tools: the call goes on'); assert.equal('tools' in empty.bodies[0], false, 'and no tools field is sent');
+  const none = await sent(null, 'f2-null');
+  assert.equal(none.bodies.length, 1, 'null means no tools'); assert.equal('tools' in none.bodies[0], false);
 });
 
-test('P1 generate: the error line says what Apple said, first, with its code and HTTP status; as before when Apple said nothing', async () => {
+test('P1 generate: the error line says what Apple said, first, with its apple-error code and HTTP status; as before (stream-ended-early) when Apple said nothing', async () => {
   const run = async (pieces, id) => { const r = rig({ port: PORT, fetchImpl: okFetch(pieces) }); await r.svc.start(); const { res, lines } = sink(); await call(r.svc, 'POST', '/tai/pcc/generate', { requestId: id, messages: [{ role: 'user', content: 'hi' }] }, undefined, res); await r.svc.stop(); return lines.find(l => l.type === 'error'); };
   const said = await run(['data: {"error":{"message":"Daily limit reached","type":"quota"}}\n\n'], 'p1-said');
-  assert.equal(said.message, 'Apple\'s private cloud did not answer: "Daily limit reached" (stream-ended-early, HTTP 200).');
-  assert.equal(said.code, 'stream-ended-early'); assert.equal(said.call.message, 'Daily limit reached', 'the call facts carry it too');
+  assert.equal(said.message, 'Apple\'s private cloud did not answer: "Daily limit reached" (apple-error, HTTP 200).');
+  assert.equal(said.code, 'apple-error'); assert.equal(said.call.message, 'Daily limit reached', 'the call facts carry it too');
   const silent = await run([chunk({ content: 'Some words' })], 'p1-silent');
   assert.equal(silent.message, 'Apple\'s private cloud did not answer (stream-ended-early, HTTP 200).', 'no words from Apple: the old line');
   assert.equal('message' in silent.call, false);

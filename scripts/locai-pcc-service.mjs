@@ -598,9 +598,11 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
       /* v6.8.8.7 s1 (P1): a stream that ended with no finish reason and no [DONE] keeps what Apple said: its error object's
          message, or failing that (with no text) the first characters of what arrived. Before, the body was empty, so the
          failed calls of 12-07 (HTTP 200, 321 bytes) said nothing of why. */
-      const said = s.problem?.message || (text ? '' : s.head);
-      return { text, receipt: finish({ ok: s.sawDone || !!s.finishReason, finishReason: s.finishReason, toolCalls: s.toolCalls, outputChars: text.length,
-        ...(s.sawDone || s.finishReason ? {} : { error: { code: 'stream-ended-early', body: said, ...(s.problem ? { apple: s.problem.code } : {}) } }) }) };
+      /* v6.8.8.7 s1 follow-up (F1): a stream in which Apple sent an object that is not a chat chunk (its error) is not
+         ok, even with [DONE] or a finish reason after it; the receipt carries Apple's message and code. */
+      const said = s.problem?.message || (text ? '' : s.head), ended = s.sawDone || !!s.finishReason;
+      const error = s.problem ? { code: 'apple-error', body: said, apple: s.problem.code } : ended ? null : { code: 'stream-ended-early', body: said };
+      return { text, receipt: finish({ ok: !error, finishReason: s.finishReason, toolCalls: s.toolCalls, outputChars: text.length, ...(error ? { error } : {}) }) };
     } catch (e) {
       const aborted = e?.name === 'AbortError' || ctl.signal.aborted;
       return { text, receipt: finish({ outputChars: text.length, error: { code: aborted ? 'aborted' : 'transport', body: aborted ? '' : String(e?.message ?? e).slice(0, 200) } }) };
@@ -636,7 +638,13 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     if (url.pathname !== '/tai/pcc/chat') { json(404, { error: 'Unknown private-cloud route.' }); return true; }
     if (typeof body?.requestId !== 'string' || !REQUEST_ID.test(body.requestId)) { json(422, { error: 'A bounded request identity is required.' }); return true; }
     if (inFlight.has(body.requestId)) { json(409, { error: 'That request is already running.', code: 'duplicate' }); return true; }
-    const tools = Array.isArray(body.tools) && body.tools.length <= MAX_TOOLS && JSON.stringify(body.tools).length <= MAX_TOOLS_CHARS ? body.tools : undefined;
+    /* v6.8.8.7 s1 follow-up (F2): tools over the bound are refused, never dropped. Before, the call went on without them,
+       so a reader asked with tools was answered as if it had none and nothing said why. */
+    if (body.tools !== undefined && body.tools !== null) {
+      const ok = Array.isArray(body.tools) && body.tools.length <= MAX_TOOLS && JSON.stringify(body.tools).length <= MAX_TOOLS_CHARS;
+      if (!ok) { json(422, { error: `At most ${MAX_TOOLS} tools, of at most ${MAX_TOOLS_CHARS.toLocaleString('en-US')} characters in all, can go to the private cloud; nothing was sent.`, code: 'too-many-tools' }); return true; }
+    }
+    const tools = Array.isArray(body.tools) && body.tools.length ? body.tools : undefined;
     const ctl = new AbortController();
     const gone = () => { if (!res.writableEnded) ctl.abort(); };
     res.on('close', gone);
