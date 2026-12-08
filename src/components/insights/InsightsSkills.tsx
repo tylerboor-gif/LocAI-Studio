@@ -10,6 +10,7 @@ import { overviewView } from '../../utils/tai/insights/view';
 import { skillMeaning } from '../../utils/tai/insights/verdicts';
 import { agreementLine, engineLabel, judgeAgreementOf, keywordResult, skillRows, ROUTING_SKILL, type SkillColumn } from '../../utils/tai/insights/skillsView';
 import { useCheckup, minutes } from './useCheckup';
+import { ReplayButton, ReplayResults, replayStateLine, useConversationReplay } from './ConversationReplay';
 import { Gap, WhatThisMeans, ago, levelOf } from './parts';
 import type { InsightsTabProps } from './types';
 
@@ -58,6 +59,8 @@ function Column({ col, open }: { col: SkillColumn; open: InsightsTabProps['open'
 
 export function InsightsSkills({ summary, error, reload, model, visible, open }: InsightsTabProps) {
   const checkup = useCheckup(visible, reload);
+  // v6.8.8.7 Gate R: the conversation replay, in the check-up row (one runs at a time).
+  const replay = useConversationReplay();
   const routingShown = !!summary && (checkup.list?.skills?.some(s => s.id === ROUTING_SKILL) ?? summary.skills.some(h => h.skillId === ROUTING_SKILL)) && model !== 'qwen';
   const routingSize = summary?.skills.find(h => h.skillId === ROUTING_SKILL && h.subject === 'router-apple')?.runs[0]?.size ?? 'quick';
   const keywords = useMemo(() => (visible && routingShown ? keywordResult(routingSize) : null), [visible, routingShown, routingSize]);
@@ -67,7 +70,7 @@ export function InsightsSkills({ summary, error, reload, model, visible, open }:
 
   if (error) return <Gap>{error}</Gap>;
   if (!summary) return <Gap>Reading how each skill is doing…</Gap>;
-  const idle = !checkup.running;
+  const idle = !checkup.running && !replay.running;
   return (
     <div className="sk-page" data-ins-skills>
       <Surface data-sk-run>
@@ -81,9 +84,12 @@ export function InsightsSkills({ summary, error, reload, model, visible, open }:
           {checkup.privateCloud && checkup.privateCloud.calls > 0 && <Button variant="secondary" disabled={!idle || !checkup.status} onClick={() => void checkup.startPrivateCloud()} data-sk-start-pcc
             title="Asks Apple's private cloud the quick questions of six skills, through macOS's fm serve. Each answer spends one call of Apple's daily allowance.">
             Check-up · Private cloud · about {checkup.privateCloud.calls} calls · {minutes(checkup.privateCloud.estimateMs)}</Button>}
+          <ReplayButton replay={replay} disabled={!idle} />
           {checkup.running && <Button variant="quiet" onClick={() => void checkup.cancel()} data-sk-cancel>Stop</Button>}
           <Button variant="quiet" disabled={!summary.lastCheckup} onClick={() => void downloadTelemetryExport('checkup', 'csv', `locai-tai-checkups-${new Date().toISOString().slice(0, 10)}.csv`)} data-sk-export-all>Export all</Button>
         </ButtonRow>
+        <p className="ins-fine" role="status" data-sk-replay-state>{replayStateLine(replay.progress, replay.running)}</p>
+        {!replay.running && replay.result && <ReplayResults result={replay.result} />}
         {idle && checkup.status?.firstRun && <p className="ins-fine" data-sk-first>The first check-up gets ready first (first time only), so it takes longer.</p>}
         <div className="sk-with-qwen"><span className="ui-setting-label">Also check Qwen</span><Toggle label="Also check Qwen" checked={checkup.withQwen} onChange={checkup.setWithQwen} disabled={!idle} data-sk-with-qwen />
           <span className="ins-fine">{checkup.qwenLoaded ? 'Qwen is loaded now.' : 'Qwen is not loaded; switching this on loads him for the check-up.'}</span></div>

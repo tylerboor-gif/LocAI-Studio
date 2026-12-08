@@ -44,7 +44,15 @@ const MAX_TEXT = 2000, MAX_MEMORIES = 10000, EMBED_BATCH = 32;
    session-ended queues nothing for the noticer, and 'used' with reinforce or confirmed is refused; while one is open,
    a put by 'tai' is refused. Each refusal is one "TAI learned" line. Ty's own actions (an owner put, an edit, a delete,
    a correction) are never refused. The memory probe's own marked records (PROBE_MARKER) are exempt. */
-export const SCRIPTED_BY = Object.freeze(['probe-kit', 'speed-check']);
+/* v6.8.8.7 session 1 (Gate R): a `replay` window (TIA › Check-up › Conversation replay) is a scripted window like the
+   others, with one difference: the replay measures whether she keeps what he tells her to keep ("I need you to remember
+   that…", a made-up fact), so inside it a put by 'tai' of his explicit ask (source tai-learned: the in-turn keep or
+   learner.ts) is stored, and the window records the id of each memory it let in. Closing the window removes each of them
+   again, so a replay leaves nothing behind. A memory that was already there (a duplicate) is not recorded and stays. The
+   noticer, reinforcement and every other put by 'tai' are refused as in any scripted window. */
+export const SCRIPTED_BY = Object.freeze(['probe-kit', 'speed-check', 'replay']);
+/** At most this many memories one replay window lets in (the replay asks for one). */
+export const REPLAY_KEEPS_MAX = 8;
 export const SCRIPTED_MAX_MS = 2 * 3_600_000;
 export const SCRIPTED_SKIPPED = 'Skipped: a scripted run';
 const SCRIPTED_KEEP = 50;
@@ -373,7 +381,8 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
   function put(m, { by = 'owner', turnRef = null } = {}) {
     const v = validate(m);
     // Gate M: what TAI would learn by himself while a scripted run is going on is not learned (never the owner's own put).
-    if (by === 'tai' && scriptedOpenNow() && !probeRef(turnRef)) { skipScripted('tai', turnRef); return { memory: null, duplicate: false, skipped: 'scripted-run' }; }
+    const replay = by === 'tai' && !probeRef(turnRef) ? replayLetIn(v) : null;
+    if (by === 'tai' && !replay && scriptedOpenNow() && !probeRef(turnRef)) { skipScripted('tai', turnRef); return { memory: null, duplicate: false, skipped: 'scripted-run' }; }
     if (v.source === 'tai-verified') {
       if (by !== 'verifier') throw invalid('Only LocAI’s verifier writes a verified-outcome memory.');
       const cited = v.refs.filter(r => r.startsWith('activity:')).map(r => r.slice('activity:'.length));
@@ -415,6 +424,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     const memory = get(id);
     journal('put', { memory });
     scheduleIndex([memory]);
+    if (replay) noteReplayKeep(replay, id);
     return { memory, duplicate: false };
   }
 
@@ -562,12 +572,32 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     setSetting('scriptedWindows', [...scriptedWindows(), w].slice(-SCRIPTED_KEEP));
     return w;
   }
-  /** Close one window by its id (closing a closed or unknown one changes nothing). */
+  /** Close one window by its id (closing a closed or unknown one changes nothing). A replay window removes the memories
+   *  it let in (`removed`: how many). */
   function closeScripted(id) {
     const ws = scriptedWindows(), w = ws.find(x => x.id === String(id ?? ''));
     if (!w) return null;
-    if (w.endedAt == null) { w.endedAt = now(); setSetting('scriptedWindows', ws); }
+    if (w.endedAt == null) {
+      w.endedAt = now();
+      if (w.by === 'replay') w.removed = (Array.isArray(w.kept) ? w.kept : []).filter(k => remove(k, { by: 'tai', reason: 'scripted-run' }).removed).length;
+      setSetting('scriptedWindows', ws);
+    }
     return w;
+  }
+  /** Session 1 (Gate R): the open replay window a put by 'tai' of his explicit ask may go into, or null. Only when every
+   *  open window is a replay window (any other scripted run refuses as before) and it has room. */
+  function replayLetIn(v) {
+    if (v.source !== 'tai-learned' || v.kind === 'episode') return null;
+    const open = scriptedWindows().filter(w => w.endedAt == null);
+    if (!open.length || open.some(w => w.by !== 'replay')) return null;
+    const w = open.at(-1);
+    return (w.kept?.length ?? 0) < REPLAY_KEEPS_MAX ? w.id : null;
+  }
+  function noteReplayKeep(windowId, memoryId) {
+    const ws = scriptedWindows(), w = ws.find(x => x.id === windowId);
+    if (!w || w.endedAt != null) return;
+    w.kept = [...(Array.isArray(w.kept) ? w.kept : []), memoryId].slice(0, REPLAY_KEEPS_MAX);
+    setSetting('scriptedWindows', ws);
   }
   const scriptedOpenNow = () => scriptedWindows().some(w => w.endedAt == null);
   /** Whether a conversation that started at `at` started inside a window (it is a scripted conversation). */

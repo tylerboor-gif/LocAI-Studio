@@ -510,6 +510,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6886-s6c-k5-call-facts.ts', // v6.8.8.6 s6C K5: pccCallFactsOf keeps a good call's numbers and codes and bounds or drops the rest
   'tests/mounted-ui/v6886-s6c-errand-card.tsx', // v6.8.8.6 s6C K3 mounted: the errand card on Today (the whole Start-an-errand pill, stacked row with actions above the card, booking status badge and line, no internal id, Close this errand for a reserved one)
   'tests/live-session/v6886-s6c-k5-call-carried.ts', // v6.8.8.6 s6C K5: a failed private-cloud call's facts ride on the written query (writeQuery, the route's query field) and on the Qwen-seat receipt (pccCall, onReceipt before the throw)
+  'tests/live-session/v6887-s1-replay-run.ts', // v6.8.8.7 s1 Gate R: the conversation replay run (one end before each new conversation, 24 sentences in order, whole answers never ended, window opened by replay and closed, Stop; rows, errands cancelled once, older records ignored, judged 24)
+  'tests/mounted-ui/v6887-s1-replay-list.tsx', // v6.8.8.7 s1 Gate R mounted: the replay result (N of 24, Each sentence popover by numbered conversation with Pass/Miss and the reason in words, no internal id), the state line, and the button in the check-up row
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

@@ -110,6 +110,15 @@ Does TIA let Ty finish a sentence? Steps: `kit-self-check`, `locai-launcher`, `n
 - Posts numbers, true/false and codes only. A record's text is compared with the fixed sentences inside the probe and never leaves it.
 - **With the Smart Turn trial on** (v6.8.8.6 Gate V, V3): the stage itself does not change. Before it, `npm run turn:setup` (once; about 8 MB from Hugging Face, checked against its pinned hash) and `npm run turn:trial -- on`; the trial records only in a voice conversation started after it is on, so the stage's new conversation is the one recorded. After it, `npm run turn:trial` scores the clips, prints five counts (closes scored, kept talking, the model would have held, it would have delayed wrongly, median ms), deletes the clips and turns the trial off. An empty clip folder after the stage means LocAI Voice's input was not 16 kHz mono on that microphone (VoiceModule.swift feeds the recorder only then).
 
+## Stage `replay-1` (v6.8.8.7 session 1)
+
+The conversation replay, read back: the one measure of conversation every later session of v6.8.8.7 is held to. Steps: `kit-self-check`, `locai-launcher`, `replay` (`scripts/probe/probes/replay.mjs`; the judge `replay-lib.mjs`, shared with the Check-up screen; tests `scripts/probe/replay-1.test.mjs`). Gates T and C add their parts to the same stage. **About 4 minutes; $0; it says its estimate first.**
+
+- **Ty does first:** TIA › Check-up › **Conversation replay** (about 8 minutes, about 20 private-cloud calls, she speaks each answer). It types 24 made-up sentences (`scripts/probe/replay-script.json`) in 11 conversations through the real conversation and lists each with a pass or a miss and why; Export gives his own CSV. Anything it kept is removed when it ends, and an errand it started is cancelled.
+- **It measures,** from the run's row (telemetry store, kind `probe`, suite `conversation-replay`) and LocAI's turn records in its window: cases found, found once and right, `missMask` and `notFoundMask` (bit n = the script's sentence n), right per conversation (`convARight` …), misses per expectation (`missedNoLookup` …), replies cancelled before sound, the median time to first sound, private-cloud calls the turns made and failed, and how the run ended.
+- **Pass** `EVERY_SENTENCE_FOUND_ONCE`. **Fail** `RUN_STOPPED`, `RUN_NOT_FINISHED`, `RUN_FAILED`, `SOME_SENTENCES_NOT_FOUND`, `SOME_SENTENCES_ANSWERED_TWICE`. **Not run** `NO_REPLAY_RUN`, `LOCAI_NOT_RUNNING`. The verdict is about the run; her score (`right`) is the number later sessions must beat.
+- Numbers and true/false only. A record's text is compared inside the judge and never leaves the Mac.
+
 ## Stage `notify-0` (v6.8.8.6 Gate V, V3)
 
 Can a LocAI app ask for notification permission and post one local notification, with no paid Apple developer account? Steps: `kit-self-check`, `locai-launcher`, `native-apps-build`, `notify` (`scripts/probe/probes/notify.mjs`; module `notify` in LocAI Senses, `scripts/tai-native/Senses/NotifyModule.swift`; tests `scripts/probe/notify-0.test.mjs`). **About 2 minutes; no money; no private-cloud call.**

@@ -51,7 +51,9 @@ export const memoryPickedUpCounts = () => call<PickedUpCounts>('forget-noticed')
 /** One button: forget everything TIA picked up by herself (noticed, now known, and conversation summaries). */
 export const memoryForgetNoticed = () => call<{ removed: number } & PickedUpCounts>('forget-noticed', {});
 /** v6.8.8 Gate M (item 1): a scripted run (the speed check) opens a window while it types, and closes it when it ends. */
-export interface ScriptedWindow { id: string; by: 'probe-kit' | 'speed-check'; startedAt: number; endedAt: number | null }
+/** v6.8.8.7 session 1 (Gate R): `replay` (the conversation replay) lets his explicit "remember…" in, records each memory it
+ *  let in (`kept`), and removes them when it closes (`removed`: how many; memory.mjs). */
+export interface ScriptedWindow { id: string; by: 'probe-kit' | 'speed-check' | 'replay'; startedAt: number; endedAt: number | null; kept?: string[]; removed?: number }
 export const memoryScriptedOpen = (by: ScriptedWindow['by']) => call<{ window: ScriptedWindow }>('scripted', { action: 'open', by }).then(r => r.window);
 export const memoryScriptedClose = (id: string) => call<{ window: ScriptedWindow | null }>('scripted', { action: 'close', id }).then(r => r.window);
 /** A session ended: its owner turns are read on the Mac once it is idle (noticing), and its summary kept as an episode. */
