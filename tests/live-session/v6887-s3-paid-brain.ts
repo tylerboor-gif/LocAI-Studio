@@ -2,20 +2,20 @@
 // private cloud's responder shape, with stand-in engines (Gemini's geminiTurn and Claude's sendClaudeMessage are injected through
 // `engines`; keys are set by setPaidKeysForTests) and stand-in seat brains. Made-up questions, made-up keys, no clock reads of
 // today's date, no network, no provider call. $0.
-// Proves: the models are every Gemini record and every non-retired Claude record with the settings each allows; Hydrogen is the
+// Proves: the models are the line-up (P4) with the settings each record allows; Hydrogen is the
 // default; the choice is session-only and validated (a level or output the record refuses throws) and never written to storage
 // (not `locai:tai:deep-brain:v1`, not the cloud prefs); readiness (not chosen, no key, ready); paidGenerate through each stand-in
 // engine (started, text, metrics with the receipt, completed; advisory budget on the trace; spend noted; Gemini's tier sent; an
 // error before any word is `error`; Stop is `cancelled`); paidAsk; the deep seat's order and lines (paid first and says whose
 // answer it is once; a failure before a word makes LocAI say so once and the chart goes on; a failure after words is final; no
-// key and withheld are said once; Qwen setting, qwen-first and his Ask Qwen pick beat it; a picture stays with the private
+// key and withheld are said once; qwen-first, his Ask Qwen pick and asking for Qwen beat it (the Qwen setting does not, with the card chosen); a picture stays with the private
 // cloud; zero egress never touches it); the offer carries `paid` and the pill is refused without it; availability and the query
 // writer chain put it first.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { GEMINI_EXACT_CONTRACTS } from '../../src/data/geminiArgonContract';
 import { contractsOf } from '../../src/data/exactModelContracts';
-import { paidModels, paidModelOf, setPaidChoice, paidChoice, paidReadiness, paidName, paidGenerate, paidAsk, paidSpend, paidSpendWords, paidBudget, setPaidKeysForTests, resetPaidBrainForTests, loadGeminiKeyTier, saveGeminiKeyTier, GEMINI_KEY_TIER_KEY, PAID_DEFAULT_MODEL, paidIdentity, type PaidReceipt } from '../../src/utils/tai/brains/paidBrain';
+import { paidModels, paidModelOf, setPaidChoice, paidChoice, paidReadiness, paidName, paidGenerate, paidAsk, paidSpend, paidSpendWords, paidBudget, setPaidKeysForTests, resetPaidBrainForTests, loadGeminiKeyTier, saveGeminiKeyTier, GEMINI_KEY_TIER_KEY, PAID_DEFAULT_MODEL, PAID_LINEUP, paidIdentity, type PaidReceipt } from '../../src/utils/tai/brains/paidBrain';
 import { createDeepSeat, chooseDeep, askLine, paidAnsweringLine, paidCannotLine, DEEP_BRAIN_KEY } from '../../src/utils/tai/brains/deepSeat';
 import { currentDeepOffer, offerDeepChoice, pickDeep, registerDeepChoiceHost, resetDeepChoiceForTests, takeDeepPick } from '../../src/utils/tai/brains/deepChoice';
 import { deepLabelOf, deepBrainOf } from '../../src/utils/tai/brains/deepBrainNames';
@@ -62,17 +62,20 @@ const readStream = async (res: Response) => {
 const body = (text = 'Why does my mix sound muddy?') => ({ requestId: 'req-1', messages: [{ role: 'system', content: 'You are TIA.' }, { role: 'user', content: text }] });
 
 /* ── the models ── */
-proves({ ...C, id: 'v6887.s3.l1.the_models_are_every_gemini_record_and_every_live_claude_record_with_their_settings', sourceRef: 'brains/paidBrain.ts paidModels' }, () => {
+// v6.8.8.7 s4 (P4, rewritten from "every record"): paidModels is the line-up only, in Ty's order, each with its own record's settings.
+proves({ ...C, id: 'v6887.s3.l1.the_models_are_the_lineup_in_its_order_with_their_records_settings', sourceRef: 'brains/paidChoice.ts paidModels, PAID_LINEUP' }, () => {
   const all = paidModels();
-  assert.deepEqual(all.filter(m => m.provider === 'gemini').map(m => m.id), GEMINI_EXACT_CONTRACTS.map(c => c.id), 'every Gemini record, in order');
+  assert.deepEqual(all.map(m => m.id), [...PAID_LINEUP], 'the line-up, in its order, nothing else');
+  assert.deepEqual(all.map(m => m.id), ['gemini-4-argon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5', 'claude-fable-5-2']);
   const claudeIds = contractsOf('anthropic').filter(c => c.lifecycle !== 'retired').map(c => c.model);
-  assert.deepEqual(all.filter(m => m.provider === 'anthropic').map(m => m.id), claudeIds, 'every Claude record that is not retired');
-  assert.ok(claudeIds.length > 0 && !contractsOf('anthropic').filter(c => c.lifecycle === 'retired').some(c => all.some(m => m.id === c.model)), 'a retired one is not offered');
+  assert.ok(all.filter(m => m.provider === 'anthropic').every(m => claudeIds.includes(m.id)), 'every Claude one has a live record');
+  assert.ok(!contractsOf('anthropic').filter(c => c.lifecycle === 'retired').some(c => all.some(m => m.id === c.model)), 'a retired one is not offered');
+  assert.ok(all.filter(m => m.provider === 'gemini').every(m => GEMINI_EXACT_CONTRACTS.some(c => c.id === m.id)), 'every Gemini one has its record');
   for (const m of all) {
     assert.ok(m.label && m.maxOutput > 0 && m.levels.length > 0 && m.levels.includes(m.defaultLevel), `${m.id}: a label, an output cap, levels with its default among them`);
     assert.equal(m.levelName, m.provider === 'gemini' ? 'Thinking' : 'Effort');
   }
-  const g = GEMINI_EXACT_CONTRACTS[0]!, m0 = all[0]!;
+  const g = GEMINI_EXACT_CONTRACTS.find(c => c.id === all[0]!.id)!, m0 = all[0]!;
   assert.deepEqual([m0.maxOutput, [...m0.levels], m0.defaultLevel], [g.synchronousOutput, [...g.thinkingLevels], g.defaultThinking]);
   assert.equal(PAID_DEFAULT_MODEL, 'gemini-4-hydrogen'); assert.ok(paidModelOf('gemini-4-hydrogen'), 'Hydrogen has a record');
   assert.equal(paidModelOf('gpt-nope'), undefined); assert.equal(paidModelOf(null), undefined);
@@ -85,7 +88,7 @@ proves({ ...C, id: 'v6887.s3.l1.the_choice_is_this_run_only_validated_and_never_
   assert.equal(paidChoice(), null, 'nothing is chosen until he turns it on');
   const heard: number[] = []; // revision moves on a change (the card reads it)
   setPaidChoice({ model: h.id, level: h.defaultLevel, maxOutput: 4096 }); heard.push(1);
-  assert.deepEqual(paidChoice(), { model: h.id, level: h.defaultLevel, maxOutput: 4096 }); assert.equal(paidName(), h.label);
+  assert.deepEqual(paidChoice(), { model: h.id, level: h.defaultLevel, maxOutput: 4096, tools: [] }, 'no hosted tool is on until he turns one on (P7)'); assert.equal(paidName(), h.label);
   setPaidChoice({ model: c.id, level: c.defaultLevel, maxOutput: Math.min(2048, c.maxOutput) }); assert.equal(paidModelOf(paidChoice()!.model)!.provider, 'anthropic');
   assert.equal(storageDump(), before, 'choosing wrote nothing: no key of localStorage changed');
   assert.equal(localStorage.getItem(DEEP_BRAIN_KEY), null, 'not the Deep brain setting');
@@ -300,7 +303,12 @@ await provesAsync({ ...C, id: 'v6887.s3.l1.no_key_and_withheld_are_said_once_the
 });
 
 await provesAsync({ ...C, id: 'v6887.s3.l1.qwen_his_pick_a_picture_and_zero_egress_come_before_the_paid_brain', sourceRef: 'brains/deepSeat.ts respond (early Qwen checks, image, cloudAllowed)' }, async () => {
-  let s = seatOf({ setting: 'qwen' }); await turn(s.seat, Q); assert.ok(!s.calls.some(c => c.startsWith('paid:respond')) && s.calls.includes('qwen:respond'), 'Deep brain on Qwen: the paid brain does not answer');
+  // v6.8.8.7 s4 (P1, rewritten): with the paid card chosen the Deep brain setting no longer pre-empts it; with it not chosen the setting still holds.
+  let s = seatOf({ setting: 'qwen' }); await turn(s.seat, Q); assert.ok(s.calls.includes('paid:respond') && !s.calls.includes('qwen:respond'), 'paid card chosen, Deep brain on Qwen: the paid brain answers');
+  s = seatOf({ setting: 'qwen', chosen: false, ready: false, why: 'not-chosen' }); await turn(s.seat, Q); assert.ok(!s.calls.some(c => c.startsWith('paid:respond')) && s.calls.includes('qwen:respond'), 'no paid card, Deep brain on Qwen: Qwen answers');
+  for (const o of [{ ready: false, why: 'no-key' }, { withheld: 'your calendar' }, { paidFails: 'before' }] as Opt[]) {
+    s = seatOf({ setting: 'qwen', ...o }); await turn(s.seat, Q); assert.ok(!s.calls.includes('pcc:respond') && s.calls.includes('qwen:respond'), `paid card chosen but it cannot answer (${Object.keys(o).join(', ')}): the chart goes on under the setting, so Qwen answers, never the private cloud`);
+  }
   s = seatOf({ preference: 'qwen-first' }); await turn(s.seat, Q); assert.ok(!s.calls.includes('paid:respond') && s.calls.includes('qwen:respond'), 'qwen-first wins');
   s = seatOf(); await turn(s.seat, Q, { deepPick: 'qwen' } as never); assert.ok(!s.calls.includes('paid:respond') && s.calls.includes('qwen:respond'), 'his Ask Qwen pick wins');
   s = seatOf(); await turn(s.seat, 'Ask Qwen why my mix is muddy.'); assert.ok(!s.calls.includes('paid:respond'), 'asking for Qwen by name wins');

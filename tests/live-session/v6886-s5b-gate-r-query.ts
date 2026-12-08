@@ -15,6 +15,7 @@ import { withWebLookup, searchExchangeOf, COULD_NOT_LOOK_LINE, setWebEmbedderFor
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import { createTypedRouter, type Decide, type Facts } from '../../src/utils/tai/router/router';
+import { setArrangementForRun } from '../../src/utils/tai/router/intents';
 import { LOOKUP_BRIDGE_MS } from '../../src/utils/tai/floor/lookupBridge';
 import { NO_LATER_LINE, QWEN_CURRENT_FACTS_LINE } from '../../src/utils/tai/router/conversation';
 import { qwenTurnNote } from '../../src/utils/tai/qwenResponder';
@@ -361,13 +362,16 @@ const FRESH: Vals = { ...BASE, intent: 'news', needs_fresh_information: true, re
 const LIGHT: Vals = { ...BASE, intent: 'quick-fact', fast_lane_ok: true, reasoning_depth: 'light' };
 const AUTO = () => ({ preference: 'automatic', windowBasis: 'runtime-reported' }) as never;
 interface Seat { respond?: (t: string) => string }
-function hybridRig(o: { writer: (prompt: string) => WriterSays; decide: (text: string, exchange: unknown) => Vals; reply: (text: string, seat: 'apple' | 'qwen') => string; noLookup?: boolean }) {
+/* v6.8.8.7 s4 (P10, Gate P): her offer is no longer any reply that ends with a question. The writer reads his next turn only when her
+   last reply was made on a turn that wanted the web and got none (route.webWanted) or a search was just made. A reply that is
+   an offer in these rigs is marked as the real turn marks it (the seat's route says webWanted); `unmarked` leaves it plain. */
+function hybridRig(o: { writer: (prompt: string) => WriterSays; decide: (text: string, exchange: unknown) => Vals; reply: (text: string, seat: 'apple' | 'qwen') => string; noLookup?: boolean; unmarked?: boolean }) {
   const w = world(o.writer); setNativeTransportForTests(w.fetcher); forgetWebDocsForTests();
   const realFetch = globalThis.fetch; globalThis.fetch = w.fetcher;
   const asked: Array<{ seat: 'apple' | 'qwen'; text: string; ctx: TaiResponderContext }> = [];
   const decide: Decide = async (prompt, _s, _d, _h, exchange) => { const { continues_topic: _c, request: _r, ...v } = o.decide(prompt, exchange ?? null) as Record<string, unknown>; return { values: v, ms: 4 } as never; };
   const facts: Facts = async (prompt, _s, exchange) => { const v = o.decide(prompt, exchange ?? null) as Vals; return { values: { request: v.request ?? 'none', ...(exchange && v.continues_topic !== undefined ? { continues_topic: v.continues_topic } : {}) }, ms: 3 }; };
-  const seat = (name: 'apple' | 'qwen') => async (t: string, c: TaiResponderContext) => { asked.push({ seat: name, text: t, ctx: c }); const a = o.reply(t, name); c.onText?.(a); return a; };
+  const seat = (name: 'apple' | 'qwen') => async (t: string, c: TaiResponderContext) => { asked.push({ seat: name, text: t, ctx: c }); const a = o.reply(t, name); if (a === OFFER && !o.unmarked) c.onRoute?.({ webWanted: true } as never); c.onText?.(a); return a; };
   const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }), lastReplyRef: () => null, discardReply: () => {}, respond: seat('apple') };
   const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {}, respond: seat('qwen') };
   const hybrid = createHybridBrain({ qwen: qwen as never, apple: apple as never, route: createTypedRouter({ decide, facts, rules: async () => ({ rules: [] }) as never, record: () => {} }),
@@ -413,6 +417,28 @@ await provesAsync({ ...C, id: 'v6886.s5b.r4_a_no_to_her_offer_asks_the_writer_on
     assert.deepEqual(no.searched, [], 'nothing was searched'); assert.equal(no.out, 'Alright, enjoy the baking.', 'a seat answered it as any turn'); assert.equal(no.seats.length, 1);
     assert.deepEqual([no.route.query?.outcome, no.route.query?.used], ['no-search', 'none']);
   } finally { r.done(); }
+});
+await provesAsync({ ...C, id: 'v6887.s4.p10_a_question_of_hers_that_offered_nothing_asks_the_writer_nothing', sourceRef: 'hybridBrain.ts exchange search (writerAsked: herOffered is her last route.webWanted, not any question)' }, async () => {
+  // Her reply ends with the same question, but its turn did not want the web and got none (no webWanted): it is no offer, so his yes is not read by the writer.
+  const r = hybridRig({ unmarked: true, writer: bakers, decide: (t, ex) => (t === BREAD_Q ? LIGHT : { ...BASE, request: 'resume', ...(ex ? { continues_topic: true } : {}) }), reply: t => (t === BREAD_Q ? OFFER : 'Happy to help with the loaf.') });
+  try {
+    await r.ready(); await r.ask(BREAD_Q);
+    const yes = await r.ask(GO);
+    assert.equal(r.w.prompts.length, 0, 'the writer was not asked: her question was no offer'); assert.deepEqual(yes.searched, [], 'nothing was searched');
+  } finally { r.done(); }
+});
+await provesAsync({ ...C, id: 'v6887.s4.p10_with_the_deep_brains_tools_on_the_writer_is_not_asked_and_a_fresh_turn_goes_to_the_deep_seat', sourceRef: 'hybridBrain.ts (deepToolsOn: a fresh turn answers qwen, the exchange and fresh paths ask no writer)' }, async () => {
+  const WEATHER = 'What is the weather in lumen city today?';
+  const off = hybridRig({ writer: p => (p.endsWith(`Ty's message now: ${WEATHER}`) ? SEARCH('lumen city weather today') : NOTHING), decide: () => FRESH, reply: () => 'It is mild in lumen city.' });
+  try { await off.ready(); const t = await off.ask(WEATHER); assert.deepEqual(t.searched, ['lumen city weather today'], 'tools off (today): the fresh path asks the writer and searches'); assert.equal(off.w.prompts.length, 1); } finally { off.done(); }
+  const on = hybridRig({ writer: () => SEARCH('must never be asked'), decide: () => FRESH, reply: () => 'The deep seat looked it up itself.' });
+  setArrangementForRun({ arrangement: 'split', deepTools: true });
+  try {
+    await on.ready(); const t = await on.ask(WEATHER);
+    assert.equal(on.w.prompts.length, 0, 'tools on: the writer is not asked'); assert.deepEqual(t.searched, [], 'and nothing is searched by LocAI\'s own fresh path');
+    assert.equal(t.route.answeredBy, 'qwen', 'the fresh turn goes to the deep seat (its look_up is the lookup), not a search of LocAI\'s own'); assert.ok(t.seats.some(x => x.seat === 'qwen')); assert.equal(t.out, 'The deep seat looked it up itself.');
+    const yes = await on.ask(GO); assert.equal(on.w.prompts.length, 0, 'nor on his next turn');
+  } finally { setArrangementForRun(null); on.done(); }
 });
 await provesAsync({ ...C, id: 'v6886.s5b.r4_a_turn_after_a_plain_reply_asks_the_writer_nothing', sourceRef: 'hybridBrain.ts exchange search is only after a reply that asked him or after a search' }, async () => {
   const r = hybridRig({ writer: () => SEARCH('must never be asked'), decide: () => LIGHT, reply: () => 'A plain statement, nothing asked.' });

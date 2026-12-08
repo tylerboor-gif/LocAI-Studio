@@ -10,6 +10,7 @@ import { createRoot } from 'react-dom/client';
 import { TiaQuotaChip } from '../../src/components/TiaQuotaChip';
 import { PrivateCloudToday } from '../../src/components/PrivateCloudToday';
 import { accountChipWords, accountLine, accountDetail, invalidatePccAccount, setMeanwhileWords, setPccAccountTransportForTests, resetPccAccountForTests, type PccAccount } from '../../src/utils/tai/brains/pccAccount';
+import { PROVIDER_GLYPH } from '../../src/providerTints';
 import { setPccServeTransportForTests } from '../../src/utils/tai/brains/pccServe';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
 
@@ -33,7 +34,7 @@ await provesAsync({ ...C, id: 'v6887.s2.a3.chip_counted_says_62_of_about_140_and
   resetPccAccountForTests(); setPccAccountTransportForTests(served(() => acct({ used: 62, answered: 62, byKind: { conversation: 40, sleep: 10, checks: 12 } })));
   const m = await mountChip();
   try {
-    assert.match(m.chip().textContent!, /^Private cloud: 62 of about 140$/);
+    assert.equal(m.chip().textContent!, `${PROVIDER_GLYPH.apple} 62 of about 140`);
     assert.equal(m.chip().getAttribute('data-tia-quota-chip'), 'counted');
     const title = m.chip().getAttribute('title')!;
     assert.match(title, /62 answered in the last 24 hours, of about 140/); assert.match(title, /outside estimate/, 'the figure is said to be an estimate until learned');
@@ -45,7 +46,7 @@ await provesAsync({ ...C, id: 'v6887.s2.a3.chip_learned_limit_says_where_it_was_
   resetPccAccountForTests(); setPccAccountTransportForTests(served(() => acct({ used: 30, answered: 30, limit: { value: 90, basis: 'learned', at: NOW - 3_600_000, from: 4 } })));
   const m = await mountChip();
   try {
-    assert.match(m.chip().textContent!, /^Private cloud: 30 of about 90$/);
+    assert.equal(m.chip().textContent!, `${PROVIDER_GLYPH.apple} 30 of about 90`);
     const title = m.chip().getAttribute('title')!;
     assert.match(title, /learned on this Mac/); assert.doesNotMatch(title, /outside estimate/);
   } finally { await m.unmount(); setPccAccountTransportForTests(null); resetPccAccountForTests(); }
@@ -57,7 +58,7 @@ await provesAsync({ ...C, id: 'v6887.s2.a3.chip_limited_says_since_when_until_wh
   setPccAccountTransportForTests(served(() => acct({ used: 140, limited: { since, lastAt: since, until, refusals: 1 } })));
   const m = await mountChip();
   try {
-    assert.match(m.chip().textContent!, /^Private cloud: at its limit$/); assert.equal(m.chip().getAttribute('data-tia-quota-chip'), 'limited');
+    assert.equal(m.chip().textContent!, `${PROVIDER_GLYPH.apple} at its limit`); assert.equal(m.chip().getAttribute('data-tia-quota-chip'), 'limited');
     const title = m.chip().getAttribute('title')!;
     assert.ok(title.includes(`at its limit since ${clock(since)}`), title);
     assert.ok(title.includes(`Trying again about ${clock(until)}`), title);
@@ -70,10 +71,10 @@ await provesAsync({ ...C, id: 'v6887.s2.a3.chip_unknown_when_the_launcher_does_n
   resetPccAccountForTests(); setPccAccountTransportForTests(served(() => current));
   const m = await mountChip();
   try {
-    assert.match(m.chip().textContent!, /^Private cloud: not known$/); assert.equal(m.chip().getAttribute('data-tia-quota-chip'), 'unknown');
+    assert.equal(m.chip().textContent!, `${PROVIDER_GLYPH.apple} not known`); assert.equal(m.chip().getAttribute('data-tia-quota-chip'), 'unknown');
     assert.match(m.chip().getAttribute('title')!, /cannot be read right now/);
     current = acct({ used: 7, answered: 7 }); await act(async () => { invalidatePccAccount(); }); await settle(120);
-    assert.match(m.chip().textContent!, /^Private cloud: 7 of about 140$/, 'a change reads again without a reload');
+    assert.equal(m.chip().textContent!, `${PROVIDER_GLYPH.apple} 7 of about 140`, 'a change reads again without a reload');
   } finally { await m.unmount(); setPccAccountTransportForTests(null); resetPccAccountForTests(); }
 });
 

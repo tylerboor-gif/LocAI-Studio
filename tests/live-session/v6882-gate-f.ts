@@ -90,7 +90,7 @@ function rig(o: Rig = {}) {
     const freshLookup = async (d: Record<string, unknown>, report?: (x: string) => void) => { lookups.push(d); const r = o.lookup ? o.lookup(d, text) : null; if (r != null) heard.push(r); report?.(r != null ? 'answered' : 'no-report'); return r; };
     const out = await brain.respond(text, { turnIndex: n, history: [...history], currentTurnId: id, sessionId: 's', onRoute: (r: never) => { routes.push(r); }, onText: (d: string) => { heard.push(d); }, freshLookup } as never);
     history.push({ id, role: 'user', source: 'typed', recognizedOn: 'none', text, status: 'final', startedAt: n * 1000, updatedAt: n * 1000, revisions: 0 } as TaiTurnV1,
-      { id: `a${n}`, role: 'assistant', generatedText: out, heardText: out, delivery: 'heard' } as never);
+      { id: `a${n}`, role: 'assistant', generatedText: out, heardText: out, delivery: 'heard', route: Object.assign({}, ...routes) } as never);   // v6.8.8.7 s4 (P10): her turn's route is kept, as the real one is; the writer reads his next turn after her offer (route.webWanted)
     return { out, route: Object.assign({}, ...routes) as Record<string, any> };
   };
   return { ask, lookups, asked, exchanges, ready: () => brain.prepare!(new AbortController().signal) };

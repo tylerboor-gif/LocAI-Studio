@@ -9,6 +9,7 @@ import { TiaQuotaChip } from '../../src/components/TiaQuotaChip';
 import { LocalSurfaceHeader } from '../../src/components/LocalSurfaceHeader';
 import { BannerSlot } from '../../src/components/TipsSlot';
 import { accountChipWords, accountDetail, invalidatePccAccount, setPccAccountTransportForTests, resetPccAccountForTests, type PccAccount } from '../../src/utils/tai/brains/pccAccount';
+import { PROVIDER_GLYPH } from '../../src/providerTints';
 import { APPLE_STATE_WORDS } from '../../src/utils/tai/brains/pccQuota';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
@@ -46,17 +47,17 @@ await provesAsync({ claim: undefined as never, id: 'v6883.b.chip_shows_the_priva
     await act(async () => root.render(<TiaQuotaChip />)); await settle(120);
     const chip = () => host.querySelector('[data-tia-quota-chip]') as HTMLElement;
     assert.ok(chip(), 'the chip is there');
-    assert.match(chip().textContent!, /^Private cloud: 2 of about 140$/, 'it names the private cloud and what is known');
+    assert.equal(chip().textContent!, `${PROVIDER_GLYPH.apple} 2 of about 140`, 'Apple\'s mark and what is known (no words "Private cloud:")');
     assert.doesNotMatch(chip().textContent!, /\$|spend|session/i, 'she costs nothing in money: no dollar figure');
     // the cloud refuses for its limit: the chip follows without a reload
     current = acct({ used: 140, limited: { since: Date.now(), lastAt: Date.now(), until: Date.now() + 1_800_000, refusals: 1 } });
     await act(async () => { invalidatePccAccount(); }); await settle(120);
-    assert.match(chip().textContent!, /^Private cloud: at its limit$/);
+    assert.equal(chip().textContent!, `${PROVIDER_GLYPH.apple} at its limit`);
     assert.equal(chip().getAttribute('data-tia-quota-chip'), 'limited');
     // the launcher does not answer: said, never made up
     current = null;
     await act(async () => { invalidatePccAccount(); }); await settle(120);
-    assert.match(chip().textContent!, /^Private cloud: not known$/);
+    assert.equal(chip().textContent!, `${PROVIDER_GLYPH.apple} not known`);
   } finally { await act(async () => root.unmount()); host.remove(); setPccAccountTransportForTests(null); resetPccAccountForTests(); }
 });
 

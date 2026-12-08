@@ -62,7 +62,7 @@ proves({ claim: ['v6852.model_config_contract'], id: 'v6852.c2.persisted_version
 
 proves({ claim: ['v6852.model_config_contract', 'v6852.live_settings'], id: 'v6852.c2.cards_and_gemini_activity_fields_are_exact', evidence: 'production-behavior', sourceRef: 'modelConfig MODEL_CARDS / cardForMode / geminiActivityDetection; gemini-live-wire geminiLiveSetup/geminiActivityProblem' }, () => {
   /* v6.8.6 F2 — the seventh card, `macgpt`, is intentional: it sits after the Apple-side cards, before the cloud voices. */
-  assert.deepEqual(MODEL_CARDS.map(c => c.id), ['apple-intelligence', 'qwen', 'qwen-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid']);
+  assert.deepEqual(MODEL_CARDS.map(c => c.id), ['apple-intelligence', 'qwen', 'qwen-apple', 'paid-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid']);   // v6.8.8.7 s4 P1: Apple + Paid Cloud directly after Qwen + Apple
   assert.equal(cardForMode('qwen-text'), 'qwen'); assert.equal(cardForMode('qwen-local'), 'qwen'); assert.equal(cardForMode('fixture'), null); assert.equal(cardForMode('text'), null);
   /* v6.8.6 F2 — MacGPT: maps from its own session mode, is explicit-only, invents no controls, keeps its egress disclosure. */
   const macgpt = MODEL_CARDS.find(c => c.id === 'macgpt')!;

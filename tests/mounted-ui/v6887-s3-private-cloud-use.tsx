@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client';
 import { PrivateCloudUse, useRowWords } from '../../src/components/PrivateCloudUse';
 import { TiaQuotaChip } from '../../src/components/TiaQuotaChip';
 import { useCsv, setPccAccountTransportForTests, resetPccAccountForTests, accountChipWords, accountLine, accountDetail, type PccUse, type PccAccount, type UseCounts } from '../../src/utils/tai/brains/pccAccount';
+import { PROVIDER_GLYPH } from '../../src/providerTints';
 import { peekPendingLabView, takePendingLabView } from '../../src/utils/tai/insights/labNav';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
 const domWindow = document.defaultView!;
@@ -108,7 +109,7 @@ await provesAsync({ ...C, id: 'v6887.s3.f1.chip_says_answered_and_refused_is_a_b
     try {
       const chip = q(m.host, '[data-tia-quota-chip]')!;
       assert.equal(chip.tagName, 'BUTTON', 'the chip is a button'); assert.equal(chip.getAttribute('data-tia-quota-chip'), attr);
-      assert.equal(chip.textContent, `Private cloud: ${words}`);
+      assert.equal(chip.textContent, `${PROVIDER_GLYPH.apple} ${words}`, 'Apple\'s mark, then the count: the words "Private cloud:" are gone (P3)');
       assert.match(chip.getAttribute('title')!, /Check-up › Health › Private cloud use/, 'the title leads to the use view');
       if (attr === 'down') assert.match(chip.getAttribute('title')!, new RegExp(a.down!.line.slice(0, 30).replace(/[()“”]/g, '.')), 'the down line is the title\'s first words');
       takePendingLabView(); await click(chip);
