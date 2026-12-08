@@ -15,7 +15,9 @@ import { judgeReplay, replayMetrics, replayVerdict, REPLAY_SUITE } from './repla
 
 export const loadReplayScript = (root) => JSON.parse(readFileSync(join(root, 'scripts', 'probe', 'replay-script.json'), 'utf8')).turns;
 /** What the whole stage costs, said before anything runs (the reader comparison and the three lanes are its later steps). */
-export const STAGE_ESTIMATE = "replay-1: reads the last conversation replay (no model call), then asks today's reading and the private cloud with tools about the replay's 24 sentences (about 48 on-device decisions and 24 private-cloud calls), then Apple's cloud three ways (3 calls). About 4 minutes, $0, about 27 private-cloud calls if they answer; made-up sentences only.";
+/* v6.8.8.7 s2 (Gate A4): by default the stage reads the last replay only and spends no call; the readers and the three ways to
+   Apple's cloud run only when asked for (--with-calls), each asking the launcher's account first. */
+export const STAGE_ESTIMATE = "replay-1: reads the last conversation replay. About 1 minute, $0, no private-cloud call. (With --with-calls it also asks today's reading and the private cloud with tools about the replay's sentences, and tries Apple's cloud three ways: about 4 minutes and about 30 private-cloud calls, each part only when LocAI's account allows it.)";
 /** Records are written as each reply ends; the window runs a little past the run's end so the last one is in it. */
 export const AFTER_END_MS = 60_000;
 

@@ -101,7 +101,7 @@ function worstBody() {
     candidates: { byKind: { 'routing-pin': 1, 'decision-lesson': 2 }, skipped: { pinned: 0, taught: 1, dismissed: 0, tried: 2 }, draftable: 3, unjudgeable: 2, quiet: false, draftsLeft: 2, draftsUsed: 1,
       misses: Array.from({ length: 7 }, (_, i) => ({ intent: `intent-${i}`, turns: 10 + i, appleShare: 0.5, frictionRate: 0.2, missed: ['rate', 'worse', 'turns'], text: PLANTED })) },
     fit: { used: 11, unused: 4, minScore: 0.35, basis: PLANTED, needed: 10 },
-    privateCloud: { reachable: true, mayWrite: false, callsLeft: 15, perNight: 15, used: 0, appleState: 'approaching-limit', why: 'quota-approaching' },
+    privateCloud: { reachable: true, mayWrite: false, callsLeft: 15, perNight: 15, used: 0, appleState: 'approaching-limit', why: 'limited' },
     passes: Array.from({ length: 10 }, (_, i) => ({ at: NOW - (10 - i) * HOUR, steps: 9, changes: 2, yields: 0, brains: PLANTED, candidates: 2, kept: 1, pccCalls: 1, text: PLANTED })),
     windowDays: 7, notes: PLANTED, memoryTexts: [PLANTED], turnText: PLANTED,
   };
@@ -228,7 +228,7 @@ test('the listed exceptions each become what they say: pNAgoH, passesYields, the
   assert.equal(all.missIntent6Turns, 16);
   // the private cloud's words become true/false flags
   assert.equal(all.pccStateApproachingLimit, true); assert.equal(all.pccStateBelowLimit, false); assert.equal(all.pccStateLimitReached, false);
-  assert.equal(all.pccWhyQuotaApproaching, true); assert.equal(all.pccWhyNightlyCap, false);
+  assert.equal(all.pccWhyLimited, true); assert.equal(all.pccWhyNightlyCap, false);
   assert.ok(!('fitBasis' in all));
 });
 

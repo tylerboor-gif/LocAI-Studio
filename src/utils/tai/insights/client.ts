@@ -66,7 +66,7 @@ export const recordDeskLabHealth = (reading: { runId: string; analysisPerSecond?
 export interface EvalSkill { id: string; name: string; subjects: string[]; judged: boolean; quickMs: number; fullMs: number }
 export interface EvalsList { skills: EvalSkill[]; subjects: Record<string, string>; estimates: Record<'quick' | 'full', number>;
   /** v6.8.8.2 Gate A: "Check-up · Private cloud": its time and the calls of Apple's allowance it spends (absent from an older launcher). */
-  privateCloud?: { estimateMs: number; calls: number; skills: string[] };
+  privateCloud?: { estimateMs: number; calls: number; skills: string[]; /** v6.8.8.7 s2 (A4): whether the account allows it now, in words */ plan?: { allowed: boolean; line: string } };
   /** v6.8.8.3 Gate A: what a check-up asks by default, and whether Qwen is loaded now (absent from an older launcher). */
   defaultSubjects?: string[]; qwenLoaded?: boolean }
 export interface EvalsStatus { engine: 'swift' | 'fixture'; ready: boolean; firstRun: boolean; running: EvalProgress | null;
@@ -78,7 +78,7 @@ export interface EvalFailure { skillId: string; subject: string; reason: string;
 export interface EvalCall { code: string; httpStatus: number | null; finishReason: string | null; bytes: number; ms: number | null; /** v6.8.8.7 s1 (P1): what Apple said */ message?: string }
 /** 6C (K5): a step that could not run: its one line and its failed calls. Counted as not run, never as wrong. */
 export interface EvalNotRun { skillId: string; subject: string; reason: string; calls?: EvalCall[]; at: number }
-export interface EvalProgress { runId: string; state: 'running' | 'done' | 'cancelled' | 'failed' | 'yielded'; reason?: string | null; size: string; engine: string; preparing?: boolean; pccCalls?: number;
+export interface EvalProgress { runId: string; state: 'running' | 'done' | 'cancelled' | 'failed' | 'yielded'; reason?: string | null; size: string; engine: string; preparing?: boolean; pccCalls?: number; /** v6.8.8.7 s2 (A4): what the run spends of the private cloud and what is left, in words */ pccPlanLine?: string;
   done: number; total?: number; steps?: Array<{ skillId: string; subject: string; samples: number; estimateMs: number }>;
   results?: Array<{ skillId: string; subject: string; passed: number; samples: number; graded: Record<string, number> | null; engine: string; /** 6C (K5): samples whose call failed */ notRun?: number; calls?: EvalCall[] }>;
   failures?: EvalFailure[]; /** 6C (K5) */ notRun?: EvalNotRun[] }

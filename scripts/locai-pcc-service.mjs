@@ -36,8 +36,10 @@
  *                            (v6.8.8.7 s1 P2: a tool call is sent once it is whole, its arguments bounded to TOOL_ARGUMENTS_CHARS;
  *                            at most MAX_TOOLS tools of MAX_TOOLS_CHARS are passed on)
  *   POST /tai/pcc/cancel     {requestId}
- *   POST /tai/pcc/usage      {ok, via:'shortcut', httpStatus?}   a shortcut-lane call, logged with Apple's state read now
+ *   POST /tai/pcc/usage      {ok, via:'shortcut', httpStatus?, route?, limit?, code?, purpose?}   a shortcut call, logged with Apple's state read now
  *   GET  /tai/pcc/quota      Apple's quota state, read now (the probe's before and after)
+ *   GET  /tai/pcc/account    v6.8.8.7 s2 (Gate A): the account of the last 24 hours per route (locai-pcc-account.mjs)
+ *   POST /tai/pcc/plan       {purpose, planned, route?}: may a check spend that many calls now, in words (A4)
  *   POST /tai/pcc/restart    the owner's restart (Native capabilities)
  */
 import { spawn as nodeSpawn, execFile, execFileSync } from 'node:child_process';
@@ -45,6 +47,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, ren
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { guardRequest, readBoundedJson, portAnswers } from './locai-local-services.mjs';
+import { accountOf, planCheck, mayCall, isLimitReceipt } from './locai-pcc-account.mjs';
 
 export const FM_PATHS = Object.freeze(['/usr/bin/fm', '/usr/local/bin/fm', '/opt/homebrew/bin/fm']);
 /** `fm serve`'s own default (Ty's Terminal, 11-24) and the port LocAI owns for it when `--port` is offered. */
@@ -197,7 +200,10 @@ export function learnThresholds(rows) {
 /** The usage log (A3): one JSON line per PCC call, 60 days kept. Rows hold no text. */
 export function createPccUsageLog({ dir, now = () => Date.now() }) {
   const file = join(dir, 'usage.jsonl');
-  let pruneDay = null;
+  let pruneDay = null, cache = null;
+  /* v6.8.8.7 s2: every call now reads the account before it goes (A2, A4), so the rows are kept in memory once read; this
+     process is the only writer, and a prune or a write keeps the copy true. */
+  const rows = () => { cache ??= read(); return cache.slice(); };
   const read = () => {
     if (!existsSync(file)) return [];
     const out = [];
@@ -213,6 +219,7 @@ export function createPccUsageLog({ dir, now = () => Date.now() }) {
     const tmp = `${file}.tmp`;
     writeFileSync(tmp, keep.map(r => JSON.stringify(r)).join('\n') + (keep.length ? '\n' : ''), { mode: 0o600 });
     renameSync(tmp, file);
+    cache = keep;
   };
   return {
     file,
@@ -220,13 +227,20 @@ export function createPccUsageLog({ dir, now = () => Date.now() }) {
       mkdirSync(dir, { recursive: true });
       const clean = { at: Number.isFinite(row.at) ? row.at : now(), ok: row.ok === true, httpStatus: Number.isInteger(row.httpStatus) ? row.httpStatus : null,
         appleState: APPLE_STATES.has(row.appleState) ? row.appleState : null, resetAt: Number.isFinite(row.resetAt) ? row.resetAt : null,
-        via: row.via === 'shortcut' ? 'shortcut' : 'serve', ...(PURPOSES.has(row.purpose) ? { purpose: row.purpose } : {}) };
+        via: row.via === 'shortcut' ? 'shortcut' : 'serve', ...(PURPOSES.has(row.purpose) ? { purpose: row.purpose } : {}),
+        // v6.8.8.7 s2 (Gate A): which allowance the call spent (the "TAI Cloud Pro" shortcut has its own), whether Apple
+        // refused it for its limit, and Apple's own code when it failed (a code, never text).
+        ...(row.route === 'cloud-pro' ? { route: 'cloud-pro' } : {}), ...(row.limit === true ? { limit: true } : {}),
+        ...(!row.ok && typeof row.code === 'string' && row.code ? { code: row.code.replace(/[^\w.:-]/g, '').slice(0, 40) } : {}) };
       appendFileSync(file, JSON.stringify(clean) + '\n', { mode: 0o600 });
+      if (cache) cache.push(clean);
       try { prune(); } catch { /* pruning is best effort */ }
       return clean;
     },
-    rows: read,
-    summary() { const rows = read(); return { today: todayOf(rows, now()), learned: learnThresholds(rows), keptDays: USAGE_KEEP_DAYS }; },
+    rows,
+    /** v6.8.8.7 s2 (Gate A1): the account of the last 24 hours, per route. */
+    account() { return accountOf(rows(), now()); },
+    summary() { const all = rows(); return { today: todayOf(all, now()), learned: learnThresholds(all), keptDays: USAGE_KEEP_DAYS, account: accountOf(all, now()) }; },
   };
 }
 
@@ -565,6 +579,9 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     } catch (e) { return { appleState: null, resetAt: null, problem: String(e?.message ?? e).slice(0, 80) }; }
   }
   async function logUsage(row) {
+    // v6.8.8.7 s2 (A2): a limit refusal is written at once, so the very next call already finds the route limited (Apple's
+    // gauge, read just after a call, can take seconds and does not count this route anyway).
+    if (row.limit === true) { try { return usage.append({ ...row, appleState: null, resetAt: null }); } catch { return null; } }
     const q = await readAppleQuota();
     try { return usage.append({ ...row, appleState: q.appleState, resetAt: q.resetAt }); } catch { return null; }
   }
@@ -580,6 +597,14 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     if (!PCC_MODELS.includes(model)) return { text: '', receipt: finish({ error: { code: 'bad-request', body: 'model must be pcc or system' } }) };
     if (state !== 'ready' || !port) return { text: '', receipt: finish({ error: { code: 'not-running', body: reason ?? `fm serve is ${state}` } }) };
     if (inFlight.size >= MAX_IN_FLIGHT) return { text: '', receipt: finish({ error: { code: 'busy', body: `At most ${MAX_IN_FLIGHT} private-cloud calls at once.` } }) };
+    /* v6.8.8.7 s2 (A2, A4): a route at its limit takes nothing until its wait has passed, and then a conversation turn goes
+       first; a check (sleep, a check-up, a probe) takes a call only inside the checks' budget and above conversation's
+       reserve. Refused here, nothing reaches Apple and nothing is logged as a call. The on-device model is not counted. */
+    if (model === 'pcc') {
+      let may = { ok: true };
+      try { may = mayCall(usage.account(), { purpose: receipt.purpose, route: 'pcc' }); } catch { /* an unreadable log never blocks a turn */ }
+      if (!may.ok) return { text: '', receipt: finish({ error: { code: may.code, body: may.message } }) };
+    }
     const ctl = new AbortController();
     const onAbort = () => ctl.abort();
     if (signal) { if (signal.aborted) ctl.abort(); else signal.addEventListener('abort', onAbort, { once: true }); }
@@ -609,26 +634,29 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     } finally {
       inFlight.delete(receipt.id);
       signal?.removeEventListener?.('abort', onAbort);
-      if (model === 'pcc') void logUsage({ at, ok: receipt.ok, httpStatus: receipt.httpStatus, via: 'serve', purpose: receipt.purpose });
+      if (model === 'pcc') void logUsage({ at, ok: receipt.ok, httpStatus: receipt.httpStatus, via: 'serve', purpose: receipt.purpose, limit: isLimitReceipt(receipt), code: receipt.error?.apple ?? receipt.error?.code });
     }
   }
 
   async function handle(url, req, json, res) {
     if (!url.pathname.startsWith('/tai/pcc/')) return false;
-    const get = url.pathname === '/tai/pcc/status' || url.pathname === '/tai/pcc/quota';
+    const get = url.pathname === '/tai/pcc/status' || url.pathname === '/tai/pcc/quota' || url.pathname === '/tai/pcc/account';
     const g = guardRequest(req, { mutating: !get });
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
     if (url.pathname === '/tai/pcc/status') { json(200, status()); return true; }
     if (url.pathname === '/tai/pcc/quota') { json(200, await readAppleQuota()); return true; }
+    if (url.pathname === '/tai/pcc/account') { json(200, usage.account()); return true; }
     const { body, error } = await readBoundedJson(req, 512 * 1024);
     if (error) { json(error === 'too-large' ? 413 : 400, { error: error === 'too-large' ? 'The request is over 512 KB.' : 'Invalid JSON.' }); return true; }
     if (url.pathname === '/tai/pcc/restart') { await stop(); json(202, await start()); return true; }
     if (url.pathname === '/tai/pcc/cancel') { const c = inFlight.get(String(body?.requestId ?? '')); c?.abort(); json(200, { ok: true, matched: !!c }); return true; }
     if (url.pathname === '/tai/pcc/usage') {
       if (body?.via !== 'shortcut' || typeof body?.ok !== 'boolean') { json(422, { error: 'A shortcut-lane call names via "shortcut" and ok true or false.' }); return true; }
-      json(200, { ok: true, row: await logUsage({ at: now(), ok: body.ok, httpStatus: Number.isInteger(body.httpStatus) ? body.httpStatus : null, via: 'shortcut', purpose: PURPOSES.has(body.purpose) ? body.purpose : 'turn' }) });
+      json(200, { ok: true, row: await logUsage({ at: now(), ok: body.ok, httpStatus: Number.isInteger(body.httpStatus) ? body.httpStatus : null, via: 'shortcut', purpose: PURPOSES.has(body.purpose) ? body.purpose : 'turn',
+        route: body.route === 'cloud-pro' ? 'cloud-pro' : 'pcc', limit: body.ok === false && body.limit === true, code: typeof body.code === 'string' ? body.code : undefined }) });
       return true;
     }
+    if (url.pathname === '/tai/pcc/plan') { json(200, plan(body)); return true; }
     if (url.pathname === '/tai/pcc/generate') return generate(body, json, res);
     if (url.pathname === '/tai/pcc/capability') {
       // v6.8.8.2 B6: pcc-1's pcc1-image records what the private cloud does with a picture (a word; nothing else).
@@ -660,6 +688,12 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     return true;
   }
 
+  /** v6.8.8.7 s2 (A4): may a check spend `planned` calls on a route now? In words, said before it starts. */
+  function plan(body) {
+    const planned = Number.isInteger(body?.planned) && body.planned >= 0 && body.planned <= 500 ? body.planned : 1;
+    try { return planCheck(usage.account(), { purpose: PURPOSES.has(body?.purpose) ? body.purpose : 'probe', planned, route: body?.route === 'cloud-pro' ? 'cloud-pro' : 'pcc', upTo: body?.upTo === true }); }
+    catch { return { allowed: false, why: 'no-account', line: 'LocAI could not read its account of private-cloud calls, so nothing was sent.' }; }
+  }
   /** 6C (K5): a call refused before it reached Apple, kept like any receipt. */
   function refused(body, code) {
     const at = now();
@@ -731,5 +765,5 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
   }
   /** 6C (K5): the kept receipts (at most RECEIPTS_KEPT), oldest first; the check-up reads the ones its step made. */
   const receiptsKept = () => receipts.map(r => ({ ...r }));
-  return { handle, start, stop, status, chat, receipts: receiptsKept, readAppleQuota, usage, setQuotaReader(f) { quotaReader = f; }, shutdown };
+  return { handle, start, stop, status, chat, receipts: receiptsKept, readAppleQuota, usage, plan, setQuotaReader(f) { quotaReader = f; }, shutdown };
 }

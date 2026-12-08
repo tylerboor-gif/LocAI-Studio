@@ -1,19 +1,23 @@
-// ── TiaQuotaChip (v6.8.8.3 Gate B) — the top-bar chip on TIA's tab ──
-// TIA costs nothing in money, so her tab shows the state of Apple's private cloud allowance where the other tabs show
-// session spend. It reads the same quota the rail's line reads (brains/pccQuota.ts); it never spends a call.
+// ── TiaQuotaChip (v6.8.8.3 Gate B; v6.8.8.7 session 2, Gate A3) — the top-bar chip on TIA's tab ──
+// TIA costs nothing in money, so her tab shows her allowance on Apple's private cloud where the other tabs show session
+// spend. Since v6.8.8.7 it says what LocAI knows from its own account of its calls (brains/pccAccount.ts): how many of
+// about how many in the last 24 hours, and whose figure that is; when the private cloud is at its limit, since when, when
+// it is tried again and who answers meanwhile. Apple's own gauge does not count this route, so it is not the chip's.
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { readPccQuota, pccQuotaLine, subscribePccQuota, pccQuotaRevision, APPLE_STATE_WORDS, type PccQuota } from '../utils/tai/brains/pccQuota';
-
-/** The chip's words for a quota reading. Apple's own state when it can be read; LocAI's count otherwise. */
-export function tiaQuotaWords(q: PccQuota | null): string {
-  if (!q) return 'checking…';
-  if (q.level === 'plenty' || q.level === 'low' || q.level === 'spent') return APPLE_STATE_WORDS[q.level];
-  return q.countToday === 1 ? 'used once today' : `used ${q.countToday} times today`;
-}
+import { readPccAccount, accountChipWords, accountLine, subscribePccAccount, pccAccountRevision, type PccAccount } from '../utils/tai/brains/pccAccount';
 
 export function TiaQuotaChip() {
-  const revision = useSyncExternalStore(subscribePccQuota, pccQuotaRevision, pccQuotaRevision);
-  const [quota, setQuota] = useState<PccQuota | null>(null);
-  useEffect(() => { let live = true; void readPccQuota().then(q => { if (live) setQuota(q); }).catch(() => undefined); return () => { live = false; }; }, [revision]);
-  return <span data-tia-quota-chip={quota?.level ?? 'reading'} style={{ whiteSpace: 'nowrap' }} title={quota ? pccQuotaLine(quota) : "Apple's private cloud: checking how much is left"}>Private cloud: <strong>{tiaQuotaWords(quota)}</strong></span>;
+  const revision = useSyncExternalStore(subscribePccAccount, pccAccountRevision, pccAccountRevision);
+  const [account, setAccount] = useState<PccAccount | null | 'reading'>('reading');
+  useEffect(() => {
+    let live = true;
+    const read = () => void readPccAccount().then(a => { if (live) setAccount(a); });
+    read();
+    // The limit's wait ends on its own clock: read again each minute so "at its limit" does not outlive it.
+    const t = setInterval(read, 60_000);
+    return () => { live = false; clearInterval(t); };
+  }, [revision]);
+  const a = account === 'reading' ? null : account;
+  return <span data-tia-quota-chip={account === 'reading' ? 'reading' : !a ? 'unknown' : a.routes.pcc.limited ? 'limited' : 'counted'} style={{ whiteSpace: 'nowrap' }}
+    title={account === 'reading' ? "Apple's private cloud: reading LocAI's account of its calls" : accountLine(a)}>Private cloud: <strong>{account === 'reading' ? 'checking…' : accountChipWords(a)}</strong></span>;
 }

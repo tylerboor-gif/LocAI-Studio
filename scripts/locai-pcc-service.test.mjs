@@ -695,3 +695,142 @@ test('P1 generate: the error line says what Apple said, first, with its apple-er
   assert.equal(silent.message, 'Apple\'s private cloud did not answer (stream-ended-early, HTTP 200).', 'no words from Apple: the old line');
   assert.equal('message' in silent.call, false);
 });
+
+/* ── v6.8.8.7 session 2, Gate A: the allowance account in the launcher (A1, A2, A4) ── */
+const LIMIT_STREAM = ['data: {"error":{"message":"Too many requests","code":429}}\n\n'];
+/** A ready service whose fm serve is a recorder: `reply()` gives the pieces for each request that reaches it. */
+async function accountRig(reply = () => SSE) {
+  const reached = [];
+  const r = rig({ port: PORT, fetchImpl: async (url, init) => { if (String(url).endsWith('/health')) return new Response('ok'); reached.push(JSON.parse(init.body)); return new Response(sseBody(reply(reached.length)), { status: 200 }); } });
+  await r.svc.start();
+  const chatVia = async (body) => { const { res, lines } = sink(); const out = await call(r.svc, 'POST', '/tai/pcc/chat', { messages: [{ role: 'user', content: 'hi' }], ...body }, undefined, res); return { out, lines, last: lines.at(-1) }; };
+  return { ...r, reached, chatVia };
+}
+const rowsOf = (r) => r.svc.usage.rows();
+
+test('A2 a 429 from Apple (the stream\'s error object with code 429) is logged at once as a limit row; the next probe and the next turn are refused with code limited and nothing reaches fm serve', async () => {
+  const r = await accountRig((n) => (n === 1 ? LIMIT_STREAM : SSE));
+  const first = await r.chatVia({ requestId: 'a2-first', purpose: 'turn' });
+  assert.equal(first.last.type, 'error'); assert.equal(r.reached.length, 1);
+  const rows = rowsOf(r);
+  assert.equal(rows.length, 1, 'logged without waiting for Apple\'s gauge'); assert.equal(rows[0].limit, true); assert.equal(rows[0].ok, false); assert.equal(rows[0].via, 'serve'); assert.equal(rows[0].code, '429');
+  assert.equal(rows[0].appleState, null, 'Apple\'s gauge was not asked');
+  assert.ok(r.svc.usage.account().routes.pcc.limited, 'the account says limited now');
+  for (const purpose of ['probe', 'turn']) {
+    const again = await r.chatVia({ requestId: `a2-${purpose}`, purpose });
+    assert.equal(r.reached.length, 1, `${purpose}: nothing reached fm serve`);
+    assert.equal(again.last.type, 'error'); assert.equal(again.last.code, 'limited', purpose);
+    assert.match(again.last.message, /at its limit.*nothing is sent until about /);
+  }
+  assert.equal(rowsOf(r).length, 1, 'a refused call is not logged as a call');
+  assert.equal(r.svc.status().usage.account.routes.pcc.limited.refusals, 1, 'status().usage.account carries it');
+  await r.svc.stop();
+});
+
+test('A2 an HTTP 429 answer is a limit row too; a plain stream-ended-early and an HTTP 500 are not', async () => {
+  const mk = async (status, pieces) => { const r = rig({ port: PORT, fetchImpl: async (url) => (String(url).endsWith('/health') ? new Response('ok') : new Response(sseBody(pieces), { status })) }); await r.svc.start(); const { res } = sink(); await call(r.svc, 'POST', '/tai/pcc/chat', { requestId: 'x', messages: [{ role: 'user', content: 'hi' }] }, undefined, res); await r.svc.stop(); return r.svc.usage.rows(); };
+  const http429 = await mk(429, ['{"error":"slow down"}\n']);
+  assert.equal(http429.length, 1); assert.equal(http429[0].limit, true); assert.equal(http429[0].httpStatus, 429);
+  const early = await mk(200, [chunk({ content: 'Some words' })]);
+  assert.equal(early[0].ok, false); assert.equal('limit' in early[0], false, 'a stream that ended early is not a refusal for the limit');
+  const five = await mk(500, ['oops\n']);
+  assert.equal(five[0].ok, false); assert.equal('limit' in five[0], false);
+});
+
+test('A2 system-model calls are not gated and not logged: a limited route does not stop the on-device model', async () => {
+  const r = await accountRig((n) => (n === 1 ? LIMIT_STREAM : SSE));
+  await r.chatVia({ requestId: 's-first', purpose: 'turn' });
+  assert.ok(r.svc.usage.account().routes.pcc.limited);
+  const sys = await r.chatVia({ requestId: 's-sys', model: 'system', purpose: 'probe' });
+  assert.equal(sys.last.type, 'done'); assert.equal(r.reached.length, 2, 'it reached fm serve');
+  assert.equal(r.reached[1].model, 'system'); assert.equal(rowsOf(r).length, 1, 'and made no usage row');
+  await r.svc.stop();
+});
+
+test('A2 after the wait only a turn goes first: with the limit row 31 minutes old a probe is refused turn-first and a turn goes', async () => {
+  const r = await accountRig();
+  const old = Date.now() - 31 * 60_000;
+  for (let i = 0; i < 20; i++) r.svc.usage.append({ at: old - 60_000 * (20 - i), ok: true, via: 'serve', purpose: 'turn' });
+  r.svc.usage.append({ at: old, ok: false, limit: true, via: 'serve', purpose: 'turn', code: '429' });
+  const probe = await r.chatVia({ requestId: 'tf-probe', purpose: 'probe' });
+  assert.equal(probe.last.code, 'turn-first'); assert.equal(r.reached.length, 0);
+  const turn = await r.chatVia({ requestId: 'tf-turn', purpose: 'turn' });
+  assert.equal(turn.last.type, 'done'); assert.equal(r.reached.length, 1, 'the turn went to Apple');
+  const acct = r.svc.usage.account().routes.pcc;
+  assert.equal(acct.turnFirst, false, 'it answered: the run is over'); assert.equal(acct.limited, null);
+  await r.svc.stop();
+});
+
+test('A4 a check beyond the budget or under the reserve is refused before it reaches fm serve, with the plan\'s code', async () => {
+  const r = await accountRig();
+  const at = Date.now() - 60_000;
+  for (let i = 0; i < 40; i++) r.svc.usage.append({ at: at - i, ok: true, via: 'serve', purpose: 'checkup' });
+  const budget = await r.chatVia({ requestId: 'b-probe', purpose: 'probe' });
+  assert.equal(budget.last.code, 'check-budget'); assert.equal(r.reached.length, 0);
+  const turn = await r.chatVia({ requestId: 'b-turn', purpose: 'turn' });
+  assert.equal(turn.last.type, 'done', 'conversation does not draw on the checks\' budget');
+  const r2 = await accountRig();
+  for (let i = 0; i < 80; i++) r2.svc.usage.append({ at: at - i, ok: true, via: 'serve', purpose: 'turn' });
+  assert.equal((await r2.chatVia({ requestId: 'r-probe', purpose: 'probe' })).last.code, 'reserve'); assert.equal(r2.reached.length, 0);
+  await r.svc.stop(); await r2.svc.stop();
+});
+
+// v6.8.8.7 s2 (Gate A1): /tai/pcc/account is a GET route (pccAccount.ts readPccAccount reads it with a plain GET).
+test('A1 GET /tai/pcc/account answers the account, and refuses a caller without the client header', async () => {
+  const r = rig({ port: PORT, fetchImpl: okFetch(SSE) });
+  r.svc.usage.append({ at: Date.now() - 1000, ok: true, via: 'serve', purpose: 'turn' });
+  r.svc.usage.append({ at: Date.now() - 900, ok: true, via: 'shortcut', purpose: 'sleep' });
+  r.svc.usage.append({ at: Date.now() - 800, ok: true, via: 'shortcut', purpose: 'probe', route: 'cloud-pro' });
+  const a = await call(r.svc, 'GET', '/tai/pcc/account');
+  assert.equal(a.code, 200);
+  assert.deepEqual(a.body.routes.pcc.byKind, { conversation: 1, sleep: 1, checks: 0 }); assert.equal(a.body.routes['cloud-pro'].used, 1);
+  assert.equal(a.body.routes.pcc.limit.value, 140); assert.equal(a.body.checks.budget, 40);
+  assert.equal((await call(r.svc, 'GET', '/tai/pcc/account', undefined, { host: '127.0.0.1:5173' })).code, 403);
+});
+
+test('A1 the account the launcher keeps: usage.account() splits by kind and route, and status().usage carries it', () => {
+  const r = rig({ port: PORT, fetchImpl: okFetch(SSE) });
+  r.svc.usage.append({ at: Date.now() - 1000, ok: true, via: 'serve', purpose: 'turn' });
+  r.svc.usage.append({ at: Date.now() - 900, ok: true, via: 'shortcut', purpose: 'sleep' });
+  r.svc.usage.append({ at: Date.now() - 800, ok: true, via: 'shortcut', purpose: 'probe', route: 'cloud-pro' });
+  const a = r.svc.usage.account();
+  assert.deepEqual(a.routes.pcc.byKind, { conversation: 1, sleep: 1, checks: 0 }); assert.equal(a.routes['cloud-pro'].used, 1); assert.equal(a.routes['cloud-pro'].byKind.checks, 1);
+  assert.equal(a.routes.pcc.limit.value, 140); assert.equal(a.checks.budget, 40); assert.equal(a.checks.used, 2, 'the sleep call and the Cloud Pro probe share the budget');
+  assert.deepEqual(r.svc.status().usage.account.routes.pcc.byKind, a.routes.pcc.byKind);
+});
+
+test('A4 POST /tai/pcc/plan answers allowed or the reason, in words; planned out of range reads as 1; upTo shrinks to what fits; cloud-pro is its own route', async () => {
+  const r = rig({ port: PORT, fetchImpl: okFetch(SSE) });
+  const ok = await call(r.svc, 'POST', '/tai/pcc/plan', { purpose: 'probe', planned: 3 });
+  assert.equal(ok.code, 200); assert.equal(ok.body.allowed, true); assert.equal(ok.body.planned, 3); assert.match(ok.body.line, /will spend up to 3 calls/);
+  assert.equal((await call(r.svc, 'POST', '/tai/pcc/plan', { purpose: 'probe', planned: 9999 })).body.planned, 1, 'over 500 reads as 1');
+  assert.equal((await call(r.svc, 'POST', '/tai/pcc/plan', { purpose: 'probe', planned: 41 })).body.why, 'check-budget');
+  assert.equal((await call(r.svc, 'POST', '/tai/pcc/plan', { purpose: 'sleep', planned: 16 })).body.why, 'sleep-cap');
+  const up = await call(r.svc, 'POST', '/tai/pcc/plan', { purpose: 'sleep', planned: 40, upTo: true });
+  assert.equal(up.body.allowed, true); assert.equal(up.body.planned, 15, 'sleep\'s share');
+  const pro = await call(r.svc, 'POST', '/tai/pcc/plan', { purpose: 'probe', planned: 1, route: 'cloud-pro' });
+  assert.match(pro.body.line, /Cloud Pro/); assert.equal(pro.body.limit, 50);
+  r.svc.usage.append({ at: Date.now() - 600_000, ok: false, limit: true, via: 'serve', purpose: 'turn', code: '429' });
+  const lim = await call(r.svc, 'POST', '/tai/pcc/plan', { purpose: 'probe', planned: 1 });
+  assert.deepEqual([lim.body.allowed, lim.body.why], [false, 'limited']);
+  assert.equal((await call(r.svc, 'POST', '/tai/pcc/plan', { purpose: 'probe', planned: 1, route: 'cloud-pro' })).body.allowed, true, 'the other route is not limited');
+  assert.equal(r.svc.plan({ purpose: 'probe', planned: 1 }).allowed, false, 'the service\'s own plan() answers the same');
+  assert.equal((await call(r.svc, 'POST', '/tai/pcc/plan', { purpose: 'probe', planned: 1 }, { host: '127.0.0.1:5173' })).code, 403);
+});
+
+test('A1 POST /tai/pcc/usage with route cloud-pro lands on that route; limit and code are kept only for a failed call; no route is pcc', async () => {
+  const r = rig({ port: PORT, fetchImpl: okFetch(SSE), readQuota: async () => ({ state: 'below-limit', resetAtMs: null }) });
+  const pro = await call(r.svc, 'POST', '/tai/pcc/usage', { via: 'shortcut', ok: true, purpose: 'probe', route: 'cloud-pro' });
+  assert.equal(pro.code, 200); assert.equal(pro.body.row.route, 'cloud-pro');
+  await call(r.svc, 'POST', '/tai/pcc/usage', { via: 'shortcut', ok: true, purpose: 'turn' });
+  const a = r.svc.usage.account();
+  assert.equal(a.routes['cloud-pro'].used, 1); assert.equal(a.routes.pcc.used, 1); assert.equal(a.routes['cloud-pro'].byKind.checks, 1);
+  assert.equal(rowsOf(r).find(x => x.purpose === 'turn').route, undefined, 'a pcc row carries no route field');
+  const limit = await call(r.svc, 'POST', '/tai/pcc/usage', { via: 'shortcut', ok: false, limit: true, code: 'http-429', route: 'cloud-pro', purpose: 'probe' });
+  assert.equal(limit.body.row.limit, true); assert.equal(limit.body.row.code, 'http-429');
+  assert.ok(r.svc.usage.account().routes['cloud-pro'].limited, 'Cloud Pro is limited');
+  assert.equal(r.svc.usage.account().routes.pcc.limited, null, 'the private cloud is not');
+  const notLimit = await call(r.svc, 'POST', '/tai/pcc/usage', { via: 'shortcut', ok: true, limit: true, code: 'x' });
+  assert.equal('limit' in notLimit.body.row, false, 'an answered call is never a limit'); assert.equal('code' in notLimit.body.row, false, 'and has no code');
+  assert.equal((await call(r.svc, 'POST', '/tai/pcc/usage', { via: 'serve', ok: true })).code, 422);
+});

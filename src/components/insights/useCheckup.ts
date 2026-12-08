@@ -50,7 +50,7 @@ export function useCheckup(visible: boolean, onFinished?: () => void) {
 
   const estimate = (size: 'quick' | 'full') => minutes(list?.estimates?.[size]);
   const stateLine = !run ? null
-    : run.state === 'running' ? (run.preparing || status?.firstRun ? 'Getting ready (first time only)…' : `Checking… ${run.done} of ${run.total ?? run.steps?.reduce((n, s) => n + s.samples, 0) ?? '?'} questions`)
+    : run.state === 'running' ? `${run.preparing || status?.firstRun ? 'Getting ready (first time only)…' : `Checking… ${run.done} of ${run.total ?? run.steps?.reduce((n, s) => n + s.samples, 0) ?? '?'} questions`}${run.pccPlanLine ? ` ${run.pccPlanLine}` : ''}`
     : run.state === 'done' ? 'Check-up finished.'
     : run.state === 'cancelled' ? 'Check-up stopped. Nothing more was run.'
     : run.state === 'yielded' ? 'Check-up paused for your voice conversation. Start it again when you are done.'

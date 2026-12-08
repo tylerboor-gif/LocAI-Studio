@@ -17,12 +17,13 @@ const quiet = () => ({ write() {} });
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const ndjson = (lines, status = 200) => new Response(`${lines.map((l) => JSON.stringify(l)).join('\n')}\n`, { status });
 /** A launcher stand-in that records every request. `chat(body)` returns the NDJSON lines of one private-cloud answer. */
-function stub({ status = { state: 'ready' }, chat = () => [{ type: 'text', text: 'Fine.' }, { type: 'done' }], decide = () => ({}), apple = 'available' } = {}) {
-  const log = { urls: [], chat: [], decide: [], invoke: [] };
+function stub({ status = { state: 'ready' }, chat = () => [{ type: 'text', text: 'Fine.' }, { type: 'done' }], decide = () => ({}), apple = 'available', plan = () => ({ allowed: true, line: 'It may spend calls.' }) } = {}) {
+  const log = { urls: [], chat: [], decide: [], invoke: [], plan: [] };
   const fetchImpl = async (url, init = {}) => {
     const path = String(url).replace('http://127.0.0.1:8890', ''); log.urls.push(path);
     const body = init.body ? JSON.parse(init.body) : null;
     if (path === '/tai/pcc/status') return json(status);
+    if (path === '/tai/pcc/plan') { log.plan.push(body); return json(plan(body)); }
     if (path === '/tai/pcc/chat') { log.chat.push(body); return ndjson(chat(body)); }
     if (path === '/tai/local/status') return json(stub.local ?? {});
     if (path === '/tai/native/invoke') {
@@ -118,6 +119,14 @@ test('runPcc: ready, a look_up tool line on look-up cases and nothing otherwise:
     assert.equal(b.messages[0].role, 'system'); assert.ok(b.messages[0].content.includes('2026-03-04'), "the system paragraph has the fixed clock's date, not today's");
   }
   for (const v of Object.values(r.metrics)) assert.ok(typeof v === 'number' || typeof v === 'boolean', 'metrics are numbers or booleans only');
+});
+
+test('v6.8.8.7 s2: runPcc asks the account for all 24 calls first; a refusal sends nothing and names why', async () => {
+  const ok = stub(); await runPcc(base({ fetchImpl: ok.fetchImpl }));
+  assert.deepEqual(ok.log.plan, [{ purpose: 'probe', planned: 24, route: 'pcc' }], 'one plan question for the whole run, before any call');
+  const no = stub({ plan: () => ({ allowed: false, why: 'check-budget', line: 'The checks have used their share.' }) });
+  const r = await runPcc(base({ fetchImpl: no.fetchImpl }));
+  assert.deepEqual([r.status, r.code], ['not-run', 'ALLOWANCE_CHECK_BUDGET']); assert.equal(no.log.chat.length, 0, 'no private-cloud request');
 });
 
 test('runPcc: every call failing with Apple\'s rate limit stops after three and is not run PCC_RATE_LIMITED', async () => {

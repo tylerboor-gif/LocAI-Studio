@@ -1,13 +1,13 @@
 // v6.8.8.7 session 1, Gate P1: what the private cloud really said, as the page shows it. Made-up data, a fixed clock, no network.
 // Proves: pccCallFactsOf keeps Apple's words (bounded, whitespace collapsed) and drops a non-string; the check-up's callLine
-// starts with them; lastFailureLine names the newest private-cloud call that did not answer, in words; privateCloudTodayLine
-// adds it only when that last call failed.
+// starts with them; lastFailureLine names the newest private-cloud call that did not answer, in words. (v6.8.8.7 s2: the
+// page joins it to "Private cloud today" in PrivateCloudToday.tsx: mounted in v6887-s2-allowance-chip.tsx.)
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { proves, finishEvidenceSuite } from '../support/evidence';
 import { pccCallFactsOf } from '../../src/utils/tai/sessionProtocol';
 import { callLine, type EvalCall } from '../../src/utils/tai/insights/client';
-import { lastFailureLine, privateCloudTodayLine, type PccReceipt } from '../../src/utils/tai/brains/pccServe';
+import { lastFailureLine, type PccReceipt } from '../../src/utils/tai/brains/pccServe';
 
 const C = { claim: undefined as never };
 const NOW = new Date(2026, 10, 28, 15, 0).getTime();            // a fixed made-up clock
@@ -47,14 +47,10 @@ proves({ ...C, id: 'v6887.s1.p1_last_failure_line_names_the_newest_call_that_did
   assert.equal(lastFailureLine([receipt({ at: AT, model: 'system', error: { code: 'x', body: 'on-device' } })], NOW), null, 'a failed system receipt alone is ignored');
 });
 
-proves({ ...C, id: 'v6887.s1.p1_private_cloud_today_adds_the_failure_only_when_the_last_call_failed', evidence: 'production-behavior', sourceRef: 'pccServe.ts privateCloudTodayLine' }, () => {
-  const usage = { today: { calls: 3, answered: 2, viaServe: 3, viaShortcut: 0, appleState: 'below-limit' as const, appleStateAt: NOW, lastChangedAt: null, resetAt: null }, learned: { learnedFrom: 0, periods: 0, beforeApproaching: null, beforeReached: null, approachingSamples: 0, reachedSamples: 0 } };
-  const plain = privateCloudTodayLine({ usage }, NOW);
-  assert.ok(!plain.includes('Last call'), 'no receipts: no failure part');
-  assert.equal(privateCloudTodayLine({ usage, receipts: [receipt({ ok: true, error: null })] }, NOW), plain, 'the last call answered: the line is exactly the plain one');
-  const failed = privateCloudTodayLine({ usage, receipts: [receipt()] }, NOW);
-  assert.equal(failed, `${plain} · Last call did not answer ${clock(AT)}: Apple said "Daily limit reached" (stream-ended-early, HTTP 200)`, 'the failure is the last part, after a separator');
-  assert.equal(privateCloudTodayLine(null, NOW), 'Private cloud today: not known (LocAI is not answering).', 'with no usage there is no failure part either');
+proves({ ...C, id: 'v6887.s1.p1_private_cloud_today_adds_the_failure_only_when_the_last_call_failed', evidence: 'production-behavior', sourceRef: 'pccServe.ts lastFailureLine (the page joins it after accountDetail)' }, () => {
+  assert.equal(lastFailureLine([receipt({ ok: true, error: null })], NOW), null, 'the last call answered: no failure part to add');
+  assert.equal(lastFailureLine(undefined, NOW), null, 'no receipts: no failure part');
+  assert.match(lastFailureLine([receipt()], NOW)!, /^Last call did not answer .*Apple said "Daily limit reached"/, 'the last call failed: the part the page appends');
 });
 
 finishEvidenceSuite('v6887-s1-pcc-said');

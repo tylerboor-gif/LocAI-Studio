@@ -4,7 +4,7 @@ import { asQwenBrain } from './brains/qwenBrain';
 import { createDeepSeat, loadDeepBrain } from './brains/deepSeat';
 import { hybridLabel } from './brains/deepBrainNames';
 import { cloudBlockedReason } from './cloudPrefs';
-import { readPccQuota } from './brains/pccQuota';
+import { readPccAccount } from './brains/pccAccount';
 import { PCC_DEEP_MANIFEST } from './brains/manifests';
 import type { BrainManifest } from './contracts';
 import { createHybridBrain, type TurnRouter, type HybridEvent } from './brains/hybridBrain';
@@ -114,7 +114,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     // when Ty picks him. B9: the one control (Deep brain) decides; zero egress or unreadable settings keep everything here.
     const qwen = asQwenBrain(createDeepSeat({ pcc: responderOf('pcc', PCC_DEEP_MANIFEST), qwen: responderOf('qwen-local'),
       apple: createAppleBrain({ sessionPrefix: 'deep', refusalAsReply: true, config: apple, tools: true }),
-      preference: () => loadLocalBrainPreference(), quota: async () => (await readPccQuota()).level,
+      preference: () => loadLocalBrainPreference(), quota: async () => { const a = await readPccAccount(); return !a ? 'unknown' : a.routes.pcc.limited ? 'spent' : 'plenty'; },   // v6.8.8.7 s2 (A2): LocAI's account, not Apple's gauge
       cloudAllowed: () => !cloudBlockedReason(loadCloudPrefs()) }));
     // v6.8.7 decision 4: one deterministic local-brain policy for the route and for Apple's over-window refusal.
     const localBrain = (): LocalBrainPolicy => ({ preference: loadLocalBrainPreference(), windowBasis: appleContextBasis() });

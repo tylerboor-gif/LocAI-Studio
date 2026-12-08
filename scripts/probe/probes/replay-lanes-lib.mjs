@@ -8,7 +8,7 @@
 // private-cloud calls. Each shortcut call is logged in LocAI's private-cloud usage (via shortcut, purpose probe), as the
 // app logs its own. Never the answer's text: only whether it was the one word asked for.
 import { senses, codeOf } from './pickup-lib.mjs';
-import { launcher, LAUNCHER } from './launcher-client.mjs';
+import { launcher, LAUNCHER, planCalls, allowanceNotRun } from './launcher-client.mjs';
 
 export const PROMPT = 'Reply with the single word ready.';
 export const CLOUD = 'TAI Cloud', CLOUD_PRO = 'TAI Cloud Pro';
@@ -43,6 +43,8 @@ export async function hasShortcut(ctx, name) {
 
 export async function runPccLane(ctx) {
   if (ctx.platform !== 'darwin' && !ctx.twin) return { status: 'not-run', code: 'PLATFORM' };
+  const allow = await planCalls(ctx, { planned: 1 });   // v6.8.8.7 s2 (A4)
+  if (!allow.allowed) return allowanceNotRun(allow);
   const f = ctx.fetchImpl ?? fetch, t0 = performance.now();
   try {
     const r = await f(`${LAUNCHER}/tai/pcc/chat`, { method: 'POST', headers: { 'x-locai-client': 'locai-app', 'content-type': 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(DEADLINE_MS),
@@ -61,11 +63,14 @@ async function runShortcutLane(ctx, name) {
   const has = await hasShortcut(ctx, name);
   if (has.notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };
   if (has.found === false) return { status: 'not-run', code: 'SHORTCUT_NOT_ON_THIS_MAC' };
+  // v6.8.8.7 s2 (A4): "TAI Cloud Pro" spends Cloud Pro's own allowance; "TAI Cloud" the private cloud's.
+  const route = name === CLOUD_PRO ? 'cloud-pro' : 'pcc', allow = await planCalls(ctx, { planned: 1, route });
+  if (!allow.allowed) return allowanceNotRun(allow);
   ctx.event?.(`running the ${name} shortcut`);
   const r = await senses(ctx, 'shortcuts', 'run', { name, inputText: PROMPT, deadlineMs: DEADLINE_MS }, { deadlineMs: DEADLINE_MS + 5000 });
   const out = shortcutLaneResult(r);
   // Logged like the app's own shortcut-lane calls, so "Private cloud today" counts it (only when it ran).
-  if (!r.notRunning && r.ok) await launcher(ctx, '/tai/pcc/usage', { via: 'shortcut', ok: out.status === 'pass', purpose: 'probe' }).catch(() => undefined);
+  if (!r.notRunning && r.ok) await launcher(ctx, '/tai/pcc/usage', { via: 'shortcut', ok: out.status === 'pass', purpose: 'probe', route }).catch(() => undefined);
   return { ...out, metrics: { ...(out.metrics ?? {}), listed: has.found === true } };
 }
 export const runCloudLane = (ctx) => runShortcutLane(ctx, CLOUD);

@@ -81,13 +81,15 @@ export function InsightsSkills({ summary, error, reload, model, visible, open }:
           <Button variant="primary" disabled={!idle || !checkup.status} onClick={() => void checkup.start('quick')} data-sk-start-quick>Quick check-up · {checkup.estimate('quick')}</Button>
           <Button variant="secondary" disabled={!idle || !checkup.status} onClick={() => void checkup.start('full')} data-sk-start-full>Full check-up · {checkup.estimate('full')}</Button>
           {/* v6.8.8.2 Gate A: Apple's private cloud alone, never part of the runs above; its cost in calls is on the button. */}
-          {checkup.privateCloud && checkup.privateCloud.calls > 0 && <Button variant="secondary" disabled={!idle || !checkup.status} onClick={() => void checkup.startPrivateCloud()} data-sk-start-pcc
-            title="Asks Apple's private cloud the quick questions of six skills, through macOS's fm serve. Each answer spends one call of Apple's daily allowance.">
+          {checkup.privateCloud && checkup.privateCloud.calls > 0 && <Button variant="secondary" disabled={!idle || !checkup.status || checkup.privateCloud.plan?.allowed === false} onClick={() => void checkup.startPrivateCloud()} data-sk-start-pcc
+            title={checkup.privateCloud.plan?.line || "Asks Apple's private cloud the quick questions of six skills, through macOS's fm serve. Each answer spends one call of its allowance."}>
             Check-up · Private cloud · about {checkup.privateCloud.calls} calls · {minutes(checkup.privateCloud.estimateMs)}</Button>}
           <ReplayButton replay={replay} disabled={!idle} />
           {checkup.running && <Button variant="quiet" onClick={() => void checkup.cancel()} data-sk-cancel>Stop</Button>}
           <Button variant="quiet" disabled={!summary.lastCheckup} onClick={() => void downloadTelemetryExport('checkup', 'csv', `locai-tai-checkups-${new Date().toISOString().slice(0, 10)}.csv`)} data-sk-export-all>Export all</Button>
         </ButtonRow>
+        {/* v6.8.8.7 s2 (A4): what the private cloud's check-up would spend and what is left, said before it starts. */}
+        {idle && checkup.privateCloud?.plan && <p className="ins-fine" role="status" data-sk-pcc-plan={checkup.privateCloud.plan.allowed ? 'allowed' : 'not-now'}>{checkup.privateCloud.plan.line}</p>}
         <p className="ins-fine" role="status" data-sk-replay-state>{replayStateLine(replay.progress, replay.running)}</p>
         {!replay.running && replay.result && <ReplayResults result={replay.result} />}
         {idle && checkup.status?.firstRun && <p className="ins-fine" data-sk-first>The first check-up gets ready first (first time only), so it takes longer.</p>}

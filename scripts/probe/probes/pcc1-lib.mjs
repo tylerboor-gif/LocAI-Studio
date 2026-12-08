@@ -10,7 +10,7 @@
 // The real-size prompt is Qwen's own, built from the app's code (persona, capability list, handover note, recalled
 // memories in Qwen's full form, a six-turn history, the turn note) with synthetic memories, note and history written
 // here: never Ty's. Results are numbers, booleans and codes; never a prompt or a reply.
-import { launcher } from './launcher-client.mjs';
+import { launcher, planCalls, allowanceNotRun } from './launcher-client.mjs';
 import { PICTURES, pictureImage, answerHits } from './onit-a-apple-picture-pictures.mjs';
 import { bundleApp } from './pickup-lib.mjs';
 
@@ -181,11 +181,15 @@ export function quotaAfterResult(before, after, spent) {
 
 /* ── the steps (ctx: the kit's; ctx.pcc1 carries what earlier steps learned within one run) ── */
 const shared = (ctx) => (ctx.pcc1 ??= globalThis.__locaiPcc1 ??= { spent: 0, before: null, prompt: null });
-const readyOr = async (ctx) => { const s = await launcher(ctx, '/tai/pcc/status'); if (s.notRunning) return { notRun: { status: 'not-run', code: 'LOCAI_NOT_RUNNING' } }; if (s.body?.state !== 'ready') return { notRun: { status: 'not-run', code: 'SERVE_NOT_RUNNING', detail: { state: String(s.body?.state ?? 'unknown') } } }; return {}; };
+/* v6.8.8.7 s2 (Gate A4): the stage asks the account once, in its first step, for its whole spend; a step that spends finds
+   the answer here and does not run when it was no. */
+const PCC1_CALLS = 11;
+const readyOr = async (ctx) => { const sh = shared(ctx); sh.allowance ??= await planCalls(ctx, { planned: PCC1_CALLS }); if (!sh.allowance.allowed) return { notRun: allowanceNotRun(sh.allowance) }; const s = await launcher(ctx, '/tai/pcc/status'); if (s.notRunning) return { notRun: { status: 'not-run', code: 'LOCAI_NOT_RUNNING' } }; if (s.body?.state !== 'ready') return { notRun: { status: 'not-run', code: 'SERVE_NOT_RUNNING', detail: { state: String(s.body?.state ?? 'unknown') } } }; return {}; };
 async function realPrompt(ctx) { const sh = shared(ctx); if (!sh.prompt) sh.prompt = realSizeMessages(ctx.app ?? await appCode(ctx.root)); return sh.prompt; }
 
 export async function runServe(ctx) {
   ctx.out?.write?.(`  ${CALLS_LINE}\n`);
+  shared(ctx).allowance = await planCalls(ctx, { planned: PCC1_CALLS });
   ctx.event?.('reading fm serve and Apple\'s quota');
   const s = await launcher(ctx, '/tai/pcc/status');
   const q = s.ok ? (await launcher(ctx, '/tai/pcc/quota')).body : null;

@@ -39,6 +39,8 @@ export function probeListProblems(list) {
     if ('detail' in (d ?? {}) && typeof d.detail !== 'boolean') p.push(`${id}: detail must be true or false`);
     if ('freezes' in (d ?? {}) && typeof d.freezes !== 'boolean') p.push(`${id}: freezes must be true or false`);
     if ('setup' in (d ?? {}) && typeof d.setup !== 'boolean') p.push(`${id}: setup must be true or false`);
+    /* v6.8.8.7 s2 (Gate A4): a step that spends Apple's cloud only when asked for (--with-calls, or --only naming it). */
+    if ('withCalls' in (d ?? {}) && typeof d.withCalls !== 'boolean') p.push(`${id}: withCalls must be true or false`);
     /* v6.8.8.5 Gate 0: a native-simulation step names its simulation (scripts/probe/probes/ci-native-sim.mjs). */
     if ('simulation' in (d ?? {}) && !/^[a-z][a-z-]{1,30}$/.test(d.simulation ?? '')) p.push(`${id}: simulation must be a simulation name`);
   }
@@ -219,7 +221,7 @@ export async function closeScriptedWindow(fetchImpl, id) {
   return !!r?.ok;
 }
 
-export async function runStage({ root, stage, list, identity, platform = process.platform, exec = defaultExec, spawnImpl, ask = null, fetchImpl, logDir, overrides = {}, now = () => performance.now(), onResult = () => {}, out, only = null }) {
+export async function runStage({ root, stage, list, identity, platform = process.platform, exec = defaultExec, spawnImpl, ask = null, fetchImpl, logDir, overrides = {}, now = () => performance.now(), onResult = () => {}, out, only = null, withCalls = false }) {
   const ids = list.stages[stage];
   if (!ids) throw new Error(`Unknown stage "${stage}". Stages: ${Object.keys(list.stages).join(', ')}`);
   const problem = onlyProblem(list, stage, only);
@@ -239,6 +241,7 @@ export async function runStage({ root, stage, list, identity, platform = process
     let r;
     if (stoppedBy) r = { status: 'not-run', code: 'STAGE_STOPPED', detail: { after: stoppedBy } };
     else if (only?.length && !only.includes(id) && !isSetupStep(def)) r = { status: 'not-run', code: 'NOT_SELECTED' };
+    else if (def.withCalls === true && !withCalls && !only?.includes(id)) r = { status: 'not-run', code: 'ASKED_FOR_ONLY', detail: { how: 'runs only with --with-calls (a model-reading or private-cloud part, not in the stage by default)' } };
     else if (def.platform !== 'any' && def.platform !== platform) r = { status: 'not-run', code: 'PLATFORM' };
     else if ((def.requires ?? []).some(tool => !hasTool(tool, exec))) r = { status: 'not-run', code: 'TOOLCHAIN_MISSING' };
     else if (overrides[id]) { try { r = await overrides[id]({ root, identity, platform, exec, ask, fetchImpl, event: () => {}, note: () => {} }); } catch (e) { r = { status: 'fail', code: 'PROBE_THREW', detail: { error: String(e?.message ?? e) } }; } }
@@ -273,7 +276,7 @@ export function keepUnposted(path) {
 }
 
 /** Everything up to (not including) posting: identity, probes, receipt, comment, privacy check, outbox. */
-export async function produceReceipt({ root, stage, expectedCommit = null, issue = null, platform = process.platform, exec = defaultExec, spawnImpl, ask, fetchImpl, overrides, clock = () => new Date(), onResult, readList, out, only = null }) {
+export async function produceReceipt({ root, stage, expectedCommit = null, issue = null, platform = process.platform, exec = defaultExec, spawnImpl, ask, fetchImpl, overrides, clock = () => new Date(), onResult, readList, out, only = null, withCalls = false }) {
   const { list, sha256: probeListSha256 } = loadProbeList(root, readList ? { read: readList } : undefined);
   if (!list.stages[stage]) throw new Error(`Unknown stage "${stage}". Stages: ${Object.keys(list.stages).join(', ')}`);
   const problem = onlyProblem(list, stage, only);   // before anything runs or is written
@@ -283,7 +286,7 @@ export async function produceReceipt({ root, stage, expectedCommit = null, issue
   const allowDirty = (list.stageAllowances?.[stage] ?? []).includes('DIRTY_TREE'), statusBefore = allowDirty ? gitStatusLines(root, exec) : null;
   const startedAt = clock().toISOString();
   const logDir = join(root, '.locai', 'probe', 'logs', `${startedAt.replace(/[:.]/g, '-')}-${stage}`);
-  const results = await runStage({ root, stage, list, identity, platform, exec, spawnImpl, ask, fetchImpl, logDir, overrides, onResult, only, ...(out ? { out } : {}) });
+  const results = await runStage({ root, stage, list, identity, platform, exec, spawnImpl, ask, fetchImpl, logDir, overrides, onResult, only, withCalls, ...(out ? { out } : {}) });
   // Re-read git after the probes: a probe that changed the tree must not produce a VALID receipt.
   const after = gitIdentity(root, { exec });
   if (after.commit !== id.commit || after.dirty) identity.dirty = true;

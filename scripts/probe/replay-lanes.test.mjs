@@ -8,11 +8,12 @@ const quiet = () => ({ write() {} });
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
 const ndjson = (lines, status = 200) => new Response(`${lines.map((l) => JSON.stringify(l)).join('\n')}\n`, { status });
 /** A launcher stand-in that records every request. `names`: the shortcuts on this Mac; `run`: the shortcut's result. */
-function stub({ names = [CLOUD], run = { outcome: 'ok', text: 'ready', ms: 812, exitCode: 0 }, chat = [{ type: 'text', text: 'ready' }, { type: 'done', receipt: { httpStatus: 200, bytes: 5 } }], chatStatus = 200 } = {}) {
-  const log = { urls: [], runs: [], lists: [], usage: [], chat: [] };
+function stub({ names = [CLOUD], run = { outcome: 'ok', text: 'ready', ms: 812, exitCode: 0 }, chat = [{ type: 'text', text: 'ready' }, { type: 'done', receipt: { httpStatus: 200, bytes: 5 } }], chatStatus = 200, plan = { allowed: true, line: 'It may spend 1 call.' } } = {}) {
+  const log = { urls: [], runs: [], lists: [], usage: [], chat: [], plan: [] };
   const fetchImpl = async (url, init = {}) => {
     const path = String(url).replace('http://127.0.0.1:8890', ''); log.urls.push(path);
     const body = init.body ? JSON.parse(init.body) : null;
+    if (path === '/tai/pcc/plan') { log.plan.push(body); return json(plan); }
     if (path === '/tai/pcc/chat') { log.chat.push(body); return ndjson(chat, chatStatus); }
     if (path === '/tai/pcc/usage') { log.usage.push(body); return json({ ok: true }); }
     if (path === '/tai/native/invoke') {
@@ -90,18 +91,19 @@ test('runCloudLane when listed: one run with the fixed prompt, one usage line (v
   assert.equal(s.log.runs.length, 1, 'one run');
   assert.equal(s.log.runs[0].args.name, CLOUD); assert.equal(s.log.runs[0].args.inputText, PROMPT, 'the fixed made-up prompt');
   assert.equal(PROMPT, 'Reply with the single word ready.', 'the prompt is the one the paperwork names');
-  assert.deepEqual(s.log.usage, [{ via: 'shortcut', ok: true, purpose: 'probe' }], 'logged once, as the app logs its own shortcut calls');
+  assert.deepEqual(s.log.usage, [{ via: 'shortcut', ok: true, purpose: 'probe', route: 'pcc' }], 'logged once, as the app logs its own shortcut calls');
   assert.equal(r.metrics.listed, true); textless(r.metrics);
   assert.ok(!JSON.stringify(r).includes('"text"'), "the answer's text is nowhere in the result");
   const pro = stub({ names: [CLOUD, CLOUD_PRO] }); const p = await runCloudProLane(base(pro));
-  assert.equal(pro.log.runs[0].args.name, CLOUD_PRO, 'Pro runs the Pro shortcut'); assert.equal(p.status, 'pass'); assert.equal(pro.log.usage.length, 1);
+  assert.equal(pro.log.runs[0].args.name, CLOUD_PRO, 'Pro runs the Pro shortcut'); assert.equal(p.status, 'pass'); assert.deepEqual(pro.log.usage, [{ via: 'shortcut', ok: true, purpose: 'probe', route: 'cloud-pro' }], 'Cloud Pro is logged on its own route');
+  assert.deepEqual(pro.log.plan, [{ purpose: 'probe', planned: 1, route: 'cloud-pro' }], 'the plan was asked on Cloud Pro\'s route first');
 });
 
 test('runCloudLane: a shortcut that ran and failed is logged as not ok; one that never ran is not logged', async () => {
   const s = stub({ run: { outcome: 'failed', text: '', ms: 40, exitCode: 1 } });
   const r = await runCloudLane(base(s));
   assert.deepEqual([r.status, r.code], ['fail', 'SHORTCUT_FAILED']);
-  assert.deepEqual(s.log.usage, [{ via: 'shortcut', ok: false, purpose: 'probe' }], 'the failed call still counts as a call, once');
+  assert.deepEqual(s.log.usage, [{ via: 'shortcut', ok: false, purpose: 'probe', route: 'pcc' }], 'the failed call still counts as a call, once');
   const t = stub({ run: { error: 'denied' } });
   const e = await runCloudLane(base(t));
   assert.equal(e.status, 'fail'); assert.equal(t.log.runs.length, 1);
@@ -124,5 +126,15 @@ test('runPccLane: one call with the fixed prompt, answered; refused with Apple\'
   const http = await runPccLane(base(stub({ chatStatus: 500 })));
   assert.deepEqual([http.status, http.code], ['fail', 'PCC_HTTP_500'], 'a non-OK HTTP status');
   const down = await runPccLane(base(stub(), { fetchImpl: async () => { throw Object.assign(new TypeError('x'), { cause: { code: 'ECONNREFUSED' } }); } }));
-  assert.deepEqual([down.status, down.code], ['not-run', 'LOCAI_NOT_RUNNING']);
+  assert.deepEqual([down.status, down.code], ['not-run', 'ALLOWANCE_LOCAI_NOT_RUNNING'], 'no launcher: the plan could not be asked, so nothing is sent');
+});
+
+test('v6.8.8.7 s2: a refused plan means nothing is sent or logged on any lane, and the code names why', async () => {
+  const no = { allowed: false, why: 'limited', line: 'The private cloud is at its limit.' };
+  const a = stub({ plan: no }); const r = await runPccLane(base(a));
+  assert.deepEqual([r.status, r.code], ['not-run', 'ALLOWANCE_LIMITED']); assert.equal(a.log.chat.length, 0, 'no call');
+  const b = stub({ plan: { allowed: false, why: 'turn-first' } }); const c = await runCloudLane(base(b));
+  assert.deepEqual([c.status, c.code], ['not-run', 'ALLOWANCE_TURN_FIRST']); assert.equal(b.log.runs.length, 0, 'the shortcut is not run'); assert.equal(b.log.usage.length, 0, 'nothing logged');
+  const d = await runPccLane(base(stub(), { fetchImpl: async (u) => (String(u).endsWith('/tai/pcc/plan') ? json({}, 404) : json({})) }));
+  assert.deepEqual([d.status, d.code], ['not-run', 'ALLOWANCE_NO_ACCOUNT'], 'a launcher with no plan route allows nothing');
 });

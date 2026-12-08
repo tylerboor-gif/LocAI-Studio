@@ -481,6 +481,7 @@ function twin(o = {}) {
   return async (url, init = {}) => {
     const u = new URL(url);
     if (u.pathname === '/tai/telemetry/rules') return Response.json(o.rules === undefined ? {} : o.rules);
+    if (u.pathname === '/tai/pcc/plan') { o.planLog?.push(JSON.parse(init.body)); return Response.json(o.plan ?? { allowed: true, line: 'It may spend the calls.' }); }   // v6.8.8.7 s2 (A4): the account's answer, not a measured call
     if (u.pathname === '/tai/pcc/chat') {
       const body = JSON.parse(init.body), user = body.messages.at(-1).content, c = queryBy.get(queryTextOf(user));
       sink.push({ kind: 'pcc', label: `query-pcc ${c?.id}`, url: String(url), init, body, case: c }); clock?.advance(ms('pcc', body));
@@ -962,4 +963,18 @@ test('the route-1 stage runs the kit check, the launcher and route1, a darwin mo
   assert.deepEqual(list.stages['route-1'], ['kit-self-check', 'locai-launcher', 'route1']);
   assert.equal(list.probes.route1.module, 'scripts/probe/probes/route1.mjs'); assert.equal(list.probes.route1.platform, 'darwin');
   assert.deepEqual(probeListProblems(loadProbeList(KIT_ROOT).list), []);
+});
+
+test('v6.8.8.7 s2 (A4): the query part asks the account for its private-cloud calls first; a refusal leaves the private cloud writer out (no call) and Apple\'s on-device writer is still measured', async () => {
+  const planLog = [];
+  const yes = await go({ planLog });
+  assert.equal(planLog.length, 1, 'asked once'); assert.equal(planLog[0].route, 'pcc'); assert.equal(planLog[0].purpose, 'probe');
+  assert.equal(planLog[0].planned, route1Estimate(ds, { ...app, identityCases: idCases.length }, ROUTE1_SAMPLES).pcc, 'for exactly the calls it estimates');
+  assert.ok(rowsOf(yes.sink, ['pcc']).length > 0, 'allowed: the private cloud was called');
+  const refusedLog = [];
+  const no = await go({ planLog: refusedLog, plan: { allowed: false, why: 'limited', line: 'The private cloud is at its limit.' } });
+  assert.equal(refusedLog.length, 1);
+  assert.equal(rowsOf(no.sink, ['pcc']).length, 0, 'refused: not one call reached the private cloud');
+  assert.ok(no.lines.some((l) => l.includes('The private cloud is at its limit.')), 'it said why, before spending');
+  assert.ok(rowsOf(no.sink, ['availability']).length > 0 && no.r.metrics.queryAppleCorrect !== undefined, 'the on-device parts still ran');
 });

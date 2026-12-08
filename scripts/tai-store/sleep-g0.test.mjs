@@ -53,7 +53,7 @@ const rejecting = async () => ({ values: { intent: 'chat', needs_fresh_informati
 /** A private cloud whose draft names another field each call (so a draft's own id never repeats). */
 function pccCycling({ reply = null, appleState = 'below-limit' } = {}) {
   const calls = [], drafts = [{ field: 'needs_fresh_information', value: true }, { field: 'intent', value: 'web' }, { field: 'continues_topic', value: true }, { field: 'intent', value: 'writing' }];
-  return { calls, ready: () => true, quota: async () => ({ appleState }),
+  return { calls, ready: () => true, quota: async () => ({ appleState }), plan: async () => ({ allowed: appleState === 'below-limit', why: 'limited', line: 'Sleep may use up to 15 more calls.' }),
     chat: async ({ messages }) => { calls.push(messages); return { text: isVariationsAsk(messages) ? variationsReply(messages) : reply ? reply(calls.length) : JSON.stringify(drafts[(calls.length - 1) % drafts.length]), receipt: { ok: true, totalMs: 3 } }; } };
 }
 

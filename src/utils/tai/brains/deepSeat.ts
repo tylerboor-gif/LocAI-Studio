@@ -23,6 +23,7 @@ import type { LocalBrainPreference } from '../localBrain';
 import { lookFor, lookRequest, lookClarifying } from '../senses/look';
 
 import { loadCloudPrefs, saveCloudPrefs } from '../cloudPrefs';
+import { invalidatePccAccount } from './pccAccount';
 
 /** The setting: who holds the deep seat. */
 export type DeepBrain = 'pcc' | 'qwen';
@@ -34,7 +35,7 @@ export const DEEP_BRAIN_OPTIONS: ReadonlyArray<{ value: DeepBrain; label: string
 /** [default] B4: Qwen is stopped after ten minutes unused while the private cloud holds the deep seat. */
 export const QWEN_IDLE_STOP_MS = 10 * 60_000;
 /** B7: the once-a-day line names Apple on device, not Qwen. */
-export const QUOTA_FALLBACK_LINE = "Apple's private cloud is getting low, so Apple's on-device model is answering for now.";
+export const QUOTA_FALLBACK_LINE = "Apple's private cloud is at its limit for now, so Apple's on-device model is answering.";
 /** B7: said once each time Qwen is loaded for a turn. */
 export const QWEN_LOADING_LINE = 'Loading Qwen.';
 const QUOTA_LINE_DAY_KEY = 'locai:tai:deep-quota-line:v1';
@@ -104,7 +105,8 @@ export interface DeepSeatDeps {
   setting?: () => DeepBrain; preference?: () => LocalBrainPreference;
   /** House rule 1: may anything leave this Mac for Apple's private cloud now (no zero egress, settings readable)? */
   cloudAllowed?: () => boolean;
-  /** Apple's quota level now (pccQuota.ts readPccQuota). */
+  /** v6.8.8.7 s2 (A2): the private cloud's level from LocAI's own account (pccAccount.ts): `spent` while it is limited.
+   *  Apple's gauge (pccQuota.ts) does not count fm serve, so it no longer decides who answers. */
   quota?: () => Promise<QuotaLevel>;
   now?: () => number; idleStopMs?: number;
 }
@@ -232,6 +234,7 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
       try {
         return await d.pcc.respond(text, { ...context, hold: undefined, onText: t => { if (t) spoke = true; context.onText?.(t); } });
       } catch (e) {
+        invalidatePccAccount();   // v6.8.8.7 s2 (A2): a failed call may have been Apple's refusal for the limit; the chip and the next turn read it fresh
         if (signal.aborted || (e as Error)?.name === 'AbortError' || spoke || pick.why === 'image') throw e;   // Ty stopped it, words were out, or a look (its own refusal)
         return askApple(text, context, 'pcc-error', { deepError: String((e as Error)?.message ?? e).slice(0, 160) });
       }

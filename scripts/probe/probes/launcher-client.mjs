@@ -25,3 +25,15 @@ export async function pocketVoice(ctx) {
   return { voiceId: v.id, installed: (r.body.voices ?? []).filter(x => x.installed).length, listed: (r.body.voices ?? []).length };
 }
 export const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+/** v6.8.8.7 s2 (Gate A4): before a probe spends Apple's cloud, it asks the launcher's account whether it may spend `planned`
+ *  calls on that route now, and says the answer in words (what it will spend and what is left, or why not). An older
+ *  launcher without the account, or one that does not answer, allows nothing. */
+export async function planCalls(ctx, { planned, route = 'pcc', purpose = 'probe' }) {
+  const r = await launcher(ctx, '/tai/pcc/plan', { purpose, planned, route });
+  const p = r.notRunning ? { allowed: false, why: 'locai-not-running', line: 'LocAI is not running, so nothing was sent.' }
+    : r.ok && typeof r.body?.allowed === 'boolean' ? r.body : { allowed: false, why: 'no-account', line: "LocAI could not read its account of private-cloud calls, so nothing was sent." };
+  try { (ctx.out ?? process.stdout).write(`  ${p.line}\n`); } catch { /* no terminal */ }
+  return p;
+}
+/** The step's result when the account did not allow it: NOT RUN with the account's reason as its code. Pure. */
+export const allowanceNotRun = (p) => ({ status: 'not-run', code: `ALLOWANCE_${String(p?.why ?? 'no-account').toUpperCase().replace(/[^A-Z0-9]+/g, '_').slice(0, 40)}` });

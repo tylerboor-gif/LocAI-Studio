@@ -59,7 +59,7 @@ export function frictionMetrics(b) {
 }
 
 const APPLE_STATES = ['below-limit', 'approaching-limit', 'limit-reached'];
-const PCC_WHY = ['below-limit', 'fm-serve-not-ready', 'quota-approaching', 'quota-reached', 'quota-unknown', 'nightly-cap', 'not-wired'];
+const PCC_WHY = ['within-budget', 'fm-serve-not-ready', 'limited', 'turn-first', 'check-budget', 'sleep-cap', 'reserve', 'no-account', 'nightly-cap', 'not-wired'];   // v6.8.8.7 s2 (A4): the launcher's plan decides, not Apple's gauge
 /** sleep1-learning: consolidation steps, candidates (by kind, skipped, draftable, unjudgeable), the misses (up to four
  *  intents: the decision's own intent names), the memory fit, and the private cloud (its quota state and why it may not
  *  write, as true/false flags: a receipt carries no words). */

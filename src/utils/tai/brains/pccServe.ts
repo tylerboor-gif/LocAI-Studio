@@ -4,7 +4,6 @@
 // the usage log counts every private-cloud call, whichever way it went), and the plain lines both pages show. Nothing
 // here sends a prompt; Gate A changes nothing about how TIA answers.
 
-import { APPLE_STATE_WORDS } from './pccQuota';
 type Fetch = typeof fetch;
 let fetchImpl: Fetch = (...a) => fetch(...a);
 export function setPccServeTransportForTests(f: Fetch | null): void { fetchImpl = f ?? ((...a) => fetch(...a)); }
@@ -23,7 +22,7 @@ export interface PccServeStatus {
   state: PccServeState; reason: string | null; fm: string | null; flags: { port: boolean; host: boolean } | null; port: number | null; pid: number | null; owned: boolean;
   startedAt: number | null; readyAt: number | null; upMs: number | null; restarts: number; lastExit: { at: number; code: number | string | null; signal: string | null } | null;
   lastHealthAt: number | null; lastHealthOk: boolean | null; inFlight: number; receipts: PccReceipt[];
-  usage: { today: PccToday; learned: PccLearned; keptDays: number } | null;
+  usage: { today: PccToday; learned: PccLearned; keptDays: number; /** v6.8.8.7 s2 (Gate A): absent from an older launcher. */ account?: import('./pccAccount').PccAccount } | null;
   /** Absent from a launcher older than A1b. */
   route?: PccRoute | null; routeLine?: string | null;
   pccCheck?: { available: boolean | null; via: PccRoute | null; checkedAt: number | null; checking: boolean; tried: PccRouteCheck[] };
@@ -51,8 +50,6 @@ export function notePccShortcutCall(ok: boolean): void {
 /** Shortcut outcomes where the shortcut ran (so Apple's private cloud may have been asked); the others never left LocAI. */
 export const SHORTCUT_REACHED_CLOUD = Object.freeze(['ok', 'failed', 'timed-out', 'runner-lost', 'non-text']);
 
-/** Apple's state in the one wording LocAI uses everywhere (pccQuota.ts APPLE_STATE_WORDS). */
-const STATE_WORDS: Record<AppleQuotaState, string> = { 'below-limit': APPLE_STATE_WORDS.plenty, 'approaching-limit': APPLE_STATE_WORDS.low, 'limit-reached': APPLE_STATE_WORDS.spent };
 const time = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 const when = (t: number, now: number) => (new Date(t).toDateString() === new Date(now).toDateString() ? time(t) : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + time(t));
 
@@ -83,26 +80,4 @@ export function lastFailureLine(receipts: readonly PccReceipt[] | undefined, now
   if (!last || last.ok || !last.error) return null;
   const said = String(last.error.body ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
   return `Last call did not answer ${when(last.at, now)}: ${said ? `Apple said "${said}"` : 'Apple said nothing readable'} (${last.error.code}${last.httpStatus ? `, HTTP ${last.httpStatus}` : ''})`;
-}
-
-/** Health › "Private cloud today": calls today, Apple's state and when it last changed, and what LocAI has learned.
- *  v6.8.8.7 s1 (P1): and, when the last call failed, what Apple said. */
-export function privateCloudTodayLine(s: Pick<PccServeStatus, 'usage'> & Partial<Pick<PccServeStatus, 'receipts'>> | null, now = Date.now()): string {
-  const u = s?.usage;
-  if (!u) return 'Private cloud today: not known (LocAI is not answering).';
-  const t = u.today, calls = t.calls === 1 ? '1 call' : `${t.calls} calls`;
-  // v6.8.8.3 Gate E2 / v6.8.8.4 B4: the day's calls by what they were for: conversation, check-ups and probes, sleep
-  // (each part absent from an older launcher; none is made up).
-  const check = t.checkCalls, talk = t.liveCalls ?? (t.sleepCalls != null ? t.calls - t.sleepCalls - (check ?? 0) : null);
-  const split = t.calls && t.sleepCalls != null ? `: ${talk} in conversation${check != null ? `, ${check} in check-ups and probes` : ''}, ${t.sleepCalls} while she slept` : '';
-  const parts = [`Private cloud today: ${calls}${split}${t.calls && t.answered !== t.calls ? ` (${t.answered} answered)` : ''}`];
-  parts.push(t.appleState ? `Apple: ${STATE_WORDS[t.appleState]}${t.lastChangedAt ? `, changed ${when(t.lastChangedAt, now)}` : ''}` : "Apple's state not read yet");
-  const l = u.learned;
-  if (l.learnedFrom > 0) {
-    const fit = [l.beforeApproaching != null ? `about ${l.beforeApproaching} calls before "approaching"` : null, l.beforeReached != null ? `about ${l.beforeReached} before "reached"` : null].filter(Boolean).join(', ');
-    parts.push(`${fit} (learned from ${l.learnedFrom} day${l.learnedFrom === 1 ? '' : 's'}; LocAI's own calls only)`);
-  } else parts.push("Apple has not changed its state on any day LocAI has counted, so how many calls fit is not known yet");
-  const failed = lastFailureLine(s?.receipts, now);
-  if (failed) parts.push(failed);
-  return parts.join(' · ');
 }

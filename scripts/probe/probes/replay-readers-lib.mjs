@@ -12,7 +12,7 @@
 // Numbers only on the receipt (right of 24, the missed cases as a bitmask, median ms, calls, failures, and for look-up
 // cases how many queries were not his sentence word for word). The made-up sentences and acts print on the terminal.
 import { bundleApp, senses, appleReady, median, codeOf } from './pickup-lib.mjs';
-import { launcher, LAUNCHER } from './launcher-client.mjs';
+import { launcher, LAUNCHER, planCalls, allowanceNotRun } from './launcher-client.mjs';
 import { readTurns } from './onit-lib.mjs';
 import { recordsBySentence, REPLAY_SUITE } from './replay-lib.mjs';
 import { lastRun, inWindow, loadReplayScript } from './replay.mjs';
@@ -134,6 +134,9 @@ export async function runPcc(ctx) {
   const m = ctx.app ?? await appCode(ctx.root);
   const { script, contexts, withReplies } = await replayContexts(ctx), today = todayIso(ctx);
   say(ctx, `The private cloud with the candidate's tools: one call per sentence (${script.length} private-cloud calls, made-up sentences).`);
+  // v6.8.8.7 s2 (Gate A4): only when the account allows it; the launcher also stops it at Apple's first refusal for the limit.
+  const allow = await planCalls(ctx, { planned: script.length });
+  if (!allow.allowed) return allowanceNotRun(allow);
   const rows = [];
   for (const c of contexts) {
     ctx.event?.(`pcc ${c.turn.id}`);

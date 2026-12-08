@@ -188,7 +188,8 @@ export function withIdentityRows(r, identity) {
   return { ...r, rows, summary: { ...(r.summary ?? {}), samples: rows.length, passed: rows.filter(x => x?.pass === true).length, graded } };
 }
 
-export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide = null, appleInvoke = null, telemetry = null, sampleNow = null, spawnImpl = nodeSpawn, now = () => Date.now(), log = () => {}, behave = new Set(), qwenUrl = '', pccUrl = '', fingerprint = async () => null, voiceActive = () => false, idleHeld = () => false, qwenLoaded = async () => false, /** 6C (K5) */ pccReceipts = () => [] } = {}) {
+export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide = null, appleInvoke = null, telemetry = null, sampleNow = null, spawnImpl = nodeSpawn, now = () => Date.now(), log = () => {}, behave = new Set(), qwenUrl = '', pccUrl = '', fingerprint = async () => null, voiceActive = () => false, idleHeld = () => false, qwenLoaded = async () => false, /** 6C (K5) */ pccReceipts = () => [],
+  /** v6.8.8.7 s2 (Gate A4): may a check-up spend that many private-cloud calls now, in words (the launcher's account). */ pccPlan = null } = {}) {
   const DIR = evalsDirFor(selfRoot);
   let loaded = null;   // read on first use, so a launcher (or a bundled test copy) never fails at start-up over them
   const skillsList = () => (loaded ??= loadSkills(DIR));
@@ -199,7 +200,7 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
 
   const view = (r) => r && ({ runId: r.runId, state: r.state, size: r.size, engine: r.engine, startedAt: r.startedAt, endedAt: r.endedAt ?? null,
     done: r.done, total: r.total, estimateMs: r.estimateMs, step: r.stepIndex < r.steps.length ? r.steps[r.stepIndex] : null, preparing: r.preparing === true,
-    reason: r.reason ?? null, results: r.results, ...(r.failures?.length ? { failures: r.failures } : {}), ...(r.notRun?.length ? { notRun: r.notRun } : {}), ...(r.pccCalls ? { pccCalls: r.pccCalls } : {}), clock: clockOf(r), qwenInstructions: r.qwenInstructions?.label ?? null });
+    reason: r.reason ?? null, results: r.results, ...(r.failures?.length ? { failures: r.failures } : {}), ...(r.notRun?.length ? { notRun: r.notRun } : {}), ...(r.pccCalls ? { pccCalls: r.pccCalls } : {}), ...(r.pccPlanLine ? { pccPlanLine: r.pccPlanLine } : {}), clock: clockOf(r), qwenInstructions: r.qwenInstructions?.label ?? null });
   // v6.8.7.3 Gate 0: the running step's phase (building the package, starting the test, samples) and how long each took
   // so far, so a waiting probe can set its deadline from the measured split instead of one fixed wait.
   const clockOf = (r) => {
@@ -358,7 +359,7 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
     if (current === run) current = null;
   }
 
-  function start(body) {
+  async function start(body) {
     if (current) return { code: 409, body: { error: 'A check-up is already running.', code: 'busy', runId: current.runId } };
     const size = SIZES.has(body?.size) ? body.size : 'quick';
     const skillIds = Array.isArray(body?.skills) ? body.skills.filter(x => typeof x === 'string') : typeof body?.skillId === 'string' ? [body.skillId] : [];
@@ -392,10 +393,24 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
     if (voiceActive()) return { code: 409, body: { error: 'TIA is in a voice conversation; start the check-up when it ends.', code: 'voice-active' } };
     // v6.8.7.4 Gate 5 (the memory governor): a check-up nobody asked for waits while memory is under pressure. One Ty starts runs.
     if (body?.startedBy === 'idle' && idleHeld()) return { code: 409, body: { error: 'Memory is under pressure; TIA\'s own check-up waits until it is normal.', code: 'memory-pressure' } };
-    const steps = planRun(skillsList(), { skillIds, subjects, size }, DIR);
+    let steps = planRun(skillsList(), { skillIds, subjects, size }, DIR);
     if (!steps.length) return { code: 422, body: { error: 'Nothing to run for that choice.' } };
+    /* v6.8.8.7 s2 (Gate A4): a run that asks Apple's private cloud says first what it will spend and what is left, and does
+       not start when the account forbids it (the route is limited, the checks' budget is spent, or it would leave
+       conversation less than its reserve). Once it runs, the launcher refuses its calls the moment Apple refuses for the
+       limit, so it stops spending at the first refusal. */
+    let pccNeeded = pccCallsOf(steps), pccPlanLine = null;
+    if (pccNeeded > 0 && pccPlan) {
+      const p = await Promise.resolve().then(() => pccPlan(pccNeeded)).catch(() => ({ allowed: false, line: 'LocAI could not read its account of private-cloud calls, so nothing was sent.' }));
+      if (!p?.allowed) {
+        // The on-device parts of a mixed run still run; the private cloud's are left out and the line says why.
+        const rest = steps.filter(st => st.subject !== 'pcc');
+        if (!rest.length) return { code: 409, body: { error: p?.line ?? 'Not now: the private cloud allowance does not allow it.', code: 'allowance' } };
+        steps = rest; pccNeeded = 0; pccPlanLine = `Apple's private cloud is left out of this check-up. ${p?.line ?? ''}`.trim();
+      } else pccPlanLine = p.line ?? null;
+    }
     const run = { runId: `eval-${now()}-${randomUUID().slice(0, 8)}`, state: 'running', size, engine, startedAt: now(), steps, stepIndex: 0, stepDone: 0, done: 0,
-      total: steps.reduce((n, s) => n + s.samples, 0), estimateMs: steps.reduce((n, s) => n + s.estimateMs, 0), pccCalls: pccCallsOf(steps), results: [], failures: [], notRun: [], abort: new AbortController(), child: null, qwenInstructions, appleLight, pccTurn };
+      total: steps.reduce((n, s) => n + s.samples, 0), estimateMs: steps.reduce((n, s) => n + s.estimateMs, 0), pccCalls: pccNeeded, ...(pccPlanLine ? { pccPlanLine } : {}), results: [], failures: [], notRun: [], abort: new AbortController(), child: null, qwenInstructions, appleLight, pccTurn };
     current = run;
     void execute(run).catch((e) => { run.state = 'failed'; run.reason = String(e?.message ?? e).slice(0, 200); run.endedAt = now(); if (current === run) current = null; recent.set(run.runId, run); keepFailure(run); });
     return { code: 202, body: view(run) };
@@ -439,7 +454,10 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
       if (p === 'status') { json(200, { engine, ready: engine === 'fixture' || packageBuilt(), firstRun: engine === 'swift' && !packageBuilt(), running: current ? progressOf(current) : null, failed: lastFailed() ?? null }); return true; }
       if (p === 'list') { json(200, { skills: skillsList().map(s => ({ id: s.id, name: s.name, subjects: s.subjects, judged: s.judged, quickMs: s.quickMs, fullMs: s.fullMs, ...(s.runner ? { runner: s.runner } : {}) })), subjects: SUBJECT_NAMES, defaultSubjects: DEFAULT_SUBJECTS, qwenLoaded: await Promise.resolve().then(qwenLoaded).catch(() => false) === true, estimates: { quick: planRun(skillsList(), { size: 'quick' }, DIR).reduce((n, s) => n + s.estimateMs, 0), full: planRun(skillsList(), { size: 'full' }, DIR).reduce((n, s) => n + s.estimateMs, 0) },
         // v6.8.8.2 Gate A: "Check-up · Private cloud" shows its time and the calls it spends before it starts.
-        privateCloud: (() => { const steps = planRun(skillsList(), { subjects: ['pcc'], size: 'quick' }, DIR); return { estimateMs: steps.reduce((n, s) => n + s.estimateMs, 0), calls: pccCallsOf(steps), skills: steps.map(s => s.skillId) }; })() }); return true; }
+        privateCloud: await (async () => { const steps = planRun(skillsList(), { subjects: ['pcc'], size: 'quick' }, DIR), calls = pccCallsOf(steps);
+          // v6.8.8.7 s2 (A4): and whether the account allows it now, in words.
+          const plan = pccPlan && calls > 0 ? await Promise.resolve().then(() => pccPlan(calls)).catch(() => null) : null;
+          return { estimateMs: steps.reduce((n, s) => n + s.estimateMs, 0), calls, skills: steps.map(s => s.skillId), ...(plan ? { plan: { allowed: plan.allowed === true, line: String(plan.line ?? '') } } : {}) }; })() }); return true; }
       if (p === 'progress') { const id = url.searchParams.get('runId'); const r = current?.runId === id ? current : recent.get(id); if (!r) { json(404, { error: 'No such run.' }); return true; } json(200, progressOf(r)); return true; }
       if (p === 'result') {
         const id = url.searchParams.get('runId') ?? '';
@@ -454,7 +472,7 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
     }
     const { body, error } = await readBoundedJson(req, 160 * 1024);   // v6.8.7.4: room for Qwen's instructions
     if (error) { json(400, { error: 'Bad request.' }); return true; }
-    if (p === 'run') { const r = start(body); json(r.code, r.body); return true; }
+    if (p === 'run') { const r = await start(body); json(r.code, r.body); return true; }
     if (p === 'owner-set') { const r = ownerAdd(body); json(r.code, r.body); return true; }
     if (p === 'dismiss') { json(200, { dismissed: dismissFailure(typeof body?.runId === 'string' ? body.runId : '') }); return true; }
     if (p === 'cancel') { json(200, { cancelled: cancel(typeof body?.runId === 'string' ? body.runId : '') }); return true; }

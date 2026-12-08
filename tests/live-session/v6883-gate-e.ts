@@ -11,7 +11,7 @@ import { createAppleBrain } from '../../src/utils/tai/brains/appleBrain';
 import { routingRulesForRouter, learnedNow, setTelemetryTransportForTests } from '../../src/utils/tai/telemetry/client';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { changePitch } from '../../src/components/TaiDelivery';
-import { privateCloudTodayLine, type PccServeStatus } from '../../src/utils/tai/brains/pccServe';
+import { accountDetail, type PccAccount } from '../../src/utils/tai/brains/pccAccount';
 import type { SleepChange } from '../../src/utils/tai/sleep/client';
 import { HABIT_FENCE } from '../../scripts/tai-store/sleepHabits.mjs';
 import { PCC_CALLS_PER_NIGHT } from '../../scripts/tai-store/sleepDream.mjs';
@@ -130,21 +130,21 @@ proves({ ...C, id: 'v6883.e6.the_pill_says_a_habit_in_its_own_words', sourceRef:
   assert.doesNotMatch(p.pitch + p.why, /persona|tone|personality/i, 'it never claims to change who she is');
 });
 
-proves({ ...C, id: 'v6883.e2.the_private_clouds_day_is_split_into_sleeps_calls_and_the_live_ones', sourceRef: 'pccServe.ts privateCloudTodayLine ← locai-pcc-service.mjs todayOf' }, () => {
+
+/* v6.8.8.7 s2 (Gate A3): a made-up account, as the launcher's /tai/pcc/account sends it. */
+const acct = (pcc: Record<string, unknown> = {}, pro: Record<string, unknown> = {}): PccAccount => {
+  const route = (r: string, o: Record<string, unknown>) => ({ route: r, used: 0, answered: 0, byKind: { conversation: 0, sleep: 0, checks: 0 }, refusals: [], limit: { value: r === 'pcc' ? 140 : 50, basis: 'outside-estimate', at: null, from: 0 }, left: 0, limited: null, turnFirst: false, reserve: r === 'pcc' ? 60 : 20, ...o });
+  return { at: 0, windowMs: 86_400_000, routes: { pcc: route('pcc', pcc), 'cloud-pro': route('cloud-pro', pro) }, checks: { used: 3, budget: 40, left: 37, sleepUsed: 1, sleepCap: 15, sleepLeft: 14 } } as unknown as PccAccount;
+};
+
+proves({ ...C, id: 'v6883.e2.the_private_clouds_day_is_split_into_sleeps_calls_and_the_live_ones', sourceRef: 'pccAccount.ts accountDetail ← locai-pcc-account.mjs byKind (replaced privateCloudTodayLine, v6.8.8.7 s2)' }, () => {
   const now = new Date(2026, 10, 28, 15).getTime();
-  const usage = (today: Record<string, unknown>) => ({ usage: { today: { calls: 0, answered: 0, viaServe: 0, viaShortcut: 0, appleState: 'below-limit', appleStateAt: now, lastChangedAt: null, resetAt: null, ...today }, learned: { learnedFrom: 0, beforeApproaching: null, beforeReached: null } } }) as unknown as Pick<PccServeStatus, 'usage'>;
-  // v6.8.8.4 B4: three buckets when the launcher sends checkCalls; the two-bucket line is what an older launcher gets.
-  const split = privateCloudTodayLine(usage({ calls: 12, answered: 12, sleepCalls: 9, liveCalls: 3 }), now);
-  assert.match(split, /Private cloud today: 12 calls: 3 in conversation, 9 while she slept/, 'no checkCalls: no check part');
-  assert.doesNotMatch(split, /check-ups and probes/);
-  assert.match(privateCloudTodayLine(usage({ calls: 12, answered: 12, sleepCalls: 6, checkCalls: 3, liveCalls: 3 }), now), /Private cloud today: 12 calls: 3 in conversation, 3 in check-ups and probes, 6 while she slept/);
-  assert.match(privateCloudTodayLine(usage({ calls: 4, answered: 4, sleepCalls: 0, checkCalls: 4, liveCalls: 0 }), now), /4 calls: 0 in conversation, 4 in check-ups and probes, 0 while she slept/, 'a day of check-ups only is not called conversation');
-  assert.match(privateCloudTodayLine(usage({ calls: 1, answered: 1, sleepCalls: 1, liveCalls: 0 }), now), /1 call: 0 in conversation, 1 while she slept/);
-  assert.doesNotMatch(privateCloudTodayLine(usage({ calls: 4, answered: 4 }), now), /while she slept/, 'an older launcher sends no split: none is made up');
-  assert.doesNotMatch(privateCloudTodayLine(usage({ calls: 0, answered: 0, sleepCalls: 0, liveCalls: 0 }), now), /while she slept/, 'no calls, no split');
-  assert.match(privateCloudTodayLine(usage({ calls: 5, answered: 5, sleepCalls: 2 }), now), /3 in conversation, 2 while she slept/, 'live calls are the rest when only the sleep count is sent');
-  assert.match(privateCloudTodayLine(usage({ calls: 7, answered: 7, sleepCalls: 2, checkCalls: 3 }), now), /2 in conversation, 3 in check-ups and probes, 2 while she slept/, 'live calls are what is left after sleep and check-ups');
-  assert.equal(PCC_CALLS_PER_NIGHT, 40, 'sleep\'s budget is 40 calls in 24 hours');
+  const day = (conversation: number, checks: number, sleep: number) => accountDetail(acct({ used: conversation + checks + sleep, byKind: { conversation, checks, sleep } }), null, now);
+  assert.match(day(3, 3, 6), /last 24 hours: 12 calls: 3 in conversation, 3 in check-ups and probes, 6 while she slept/);
+  assert.match(day(0, 4, 0), /4 calls: 0 in conversation, 4 in check-ups and probes, 0 while she slept/, 'a day of check-ups only is not called conversation');
+  assert.match(day(0, 0, 1), /1 call: 0 in conversation, 0 in check-ups and probes, 1 while she slept/);
+  assert.match(day(2, 3, 2), /7 calls: 2 in conversation, 3 in check-ups and probes, 2 while she slept/, 'every kind is counted by itself');
+  assert.equal(PCC_CALLS_PER_NIGHT, 15, 'sleep\'s share is at most 15 of the checks\' 40 in 24 hours');
 });
 
 finishEvidenceSuite('v6.8.8.3 Gate E page side: working habits reach the deep seat and Apple\'s light answers only, never the routing decision or the persona; the pill\'s words; the private cloud\'s day split');
