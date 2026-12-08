@@ -47,7 +47,7 @@ proves({ ...C, id: 'v6884.b4.the_start_up_check_line_is_dropped_once_fm_serve_an
 
 /* v6.8.8.7 s2 (Gate A3): a made-up account, as the launcher's /tai/pcc/account sends it. */
 const acct = (pcc: Record<string, unknown> = {}, pro: Record<string, unknown> = {}): PccAccount => {
-  const route = (r: string, o: Record<string, unknown>) => ({ route: r, used: 0, answered: 0, byKind: { conversation: 0, sleep: 0, checks: 0 }, refusals: [], limit: { value: r === 'pcc' ? 140 : 50, basis: 'outside-estimate', at: null, from: 0 }, left: 0, limited: null, turnFirst: false, reserve: r === 'pcc' ? 60 : 20, ...o });
+  const route = (r: string, o: Record<string, unknown>) => ({ route: r, used: 0, answered: 0, refused: 0, notReached: 0, byKind: { conversation: 0, sleep: 0, checks: 0, overrides: 0, proving: 0 }, refusals: [], limit: { value: r === 'pcc' ? 140 : 50, basis: 'outside-estimate', at: null, from: 0 }, left: 0, limited: null, turnFirst: false, reserve: r === 'pcc' ? 77 : 28, ...o });
   return { at: 0, windowMs: 86_400_000, routes: { pcc: route('pcc', pcc), 'cloud-pro': route('cloud-pro', pro) }, checks: { used: 3, budget: 40, left: 37, sleepUsed: 1, sleepCap: 15, sleepLeft: 14 } } as unknown as PccAccount;
 };
 
@@ -55,8 +55,9 @@ proves({ ...C, id: 'v6882.a.private_cloud_today_line', sourceRef: 'brains/pccAcc
   assert.ok(/not known/.test(accountDetail(null, null)), 'no account: not known');
   const now = 1_700_000_000_000;
   const plain = accountDetail(acct({ used: 3, answered: 2, byKind: { conversation: 3, sleep: 0, checks: 0 } }), null, now);
-  assert.ok(plain.includes('3 calls'), plain);
-  assert.ok(/1 call(?!s)/.test(accountDetail(acct({ used: 1, byKind: { conversation: 1, sleep: 0, checks: 0 } }), null, now)));
+  assert.ok(plain.includes('2 answered: 3 in conversation'), plain);   // v6.8.8.7 s3 F1: the day is what Apple answered
+  const refusedDay = accountDetail(acct({ used: 4, answered: 4, refused: 9, notReached: 2, byKind: { conversation: 3, sleep: 0, checks: 0, overrides: 1, proving: 0 } }), null, now);
+  assert.ok(refusedDay.includes('4 answered: 3 in conversation, 0 in check-ups and probes, 0 while she slept, 1 you ran anyway; 9 refused; 2 never reached Apple (its Terminal window was not open)'), refusedDay);
   assert.ok(/outside estimate/.test(plain) && /about 140 fit/.test(plain), 'no learned limit: the estimate is said as one');
   const learned = accountDetail(acct({ used: 4, limit: { value: 90, basis: 'learned', at: now - 3_600_000, from: 4 } }), null, now);
   assert.ok(learned.includes('about 90 fit') && /learned on this Mac/.test(learned) && !/outside estimate\b.*about 90/.test(learned), learned);

@@ -53,7 +53,7 @@ await provesAsync({ ...C, id: 'v6871.g3.ranked_against_the_question', evidence: 
 await provesAsync({ ...C, id: 'v6871.g3.search_fetch_answer_with_sources', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'withWebLookup → dispatchCapability(web.search, web.fetch) → /tai/native/web/* → browser-web.mjs → LocAI Browser twin (results.js, extract.js)' }, async () => {
   const fixtures = await startFixtureServer();
   const L = await ttsLauncher('all-downloaded', { LOCAI_BROWSER_FIXTURES: '1', LOCAI_WEB_FIXTURE_ENGINES: fixtures.engineBase });
-  setNativeTransportForTests(L.fetcher);
+  setNativeTransportForTests(writerSearchesHisWords(L.fetcher)); // v6.8.8.7 s3 F6: no writer, no search (his words as heard are never searched); the stand-in model writes it here.
   const seen: TaiResponderContext[] = [];
   const brain = { source: 'qwen-local', label: 'q', respond: async (_t: string, c: TaiResponderContext) => { seen.push(c); return c.hostData ? 'The Lumen Bridge opened to walkers on Tuesday [W1].' : 'model'; } } as unknown as TaiResponder;
   // 6B C1: a lookup starts from the decision's fresh field: the brain here is the one that, given the decision, calls freshLookup (its answer is the turn's, or the brain's own when none).
@@ -164,7 +164,7 @@ await provesAsync({ ...C, id: 'v68713.news_question_looked_up_when_the_decision_
 await provesAsync({ ...C, id: 'v6871.g3.blocked_engines_never_guessed', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'withWebLookup → web.search → every engine engine-blocked → LocAI\'s own sentence; no model' }, async () => {
   const fixtures = await startFixtureServer();
   const L = await ttsLauncher('all-downloaded', { LOCAI_BROWSER_FIXTURES: '1', LOCAI_WEB_FIXTURE_ENGINES: `${fixtures.engineBase}/engine-blocked.html?e=` });
-  setNativeTransportForTests(L.fetcher);
+  setNativeTransportForTests(writerSearchesHisWords(L.fetcher)); // v6.8.8.7 s3 F6: the stand-in model writes the search.
   let asked = 0;
   const brain = { source: 'qwen-local', label: 'q', respond: async () => { asked++; return 'model'; } } as unknown as TaiResponder;
   try {

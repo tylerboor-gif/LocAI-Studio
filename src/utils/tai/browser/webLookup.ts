@@ -37,6 +37,7 @@ import { withPriority } from '../../knowing/workPriority';
 import { webSourcesOf, siteName } from './webSources';
 import { noteTurnDoing } from '../floor/turnFloor';
 import { startsSearch, writeQuery, type SearchExchange, type WrittenQuery } from './queryWriter';
+import { lastSearchOf, noteSearched } from './searchedNow';
 import { deliveredText } from '../brains/appleBrain';
 
 // v6.8.8.1 B1 (F5): the reply text no longer starts "Looking that up." The floor says that line when the answer is not
@@ -79,14 +80,12 @@ export function searchExchangeOf(history: TaiResponderContext['history'], curren
     if (t.role === 'assistant' && herLast === undefined && deliveredText(t).trim()) herLast = deliveredText(t).trim();
     else if (t.role === 'user' && herLast !== undefined) { hisLast = deliveredText(t).trim() || undefined; break; }
   }
-  const replies = turns.filter(t => t.role === 'assistant').slice(-3).reverse() as Array<{ route?: { lookup?: { query?: string; followUp?: boolean }; intent?: string; webLookup?: { sources?: unknown[] } } }>;
-  const searched = replies.find(r => typeof r.route?.lookup?.query === 'string' && r.route.lookup.followUp !== true);
-  const lastSearch = searched ? { query: searched.route!.lookup!.query!, found: searched.route?.intent === 'web' && (searched.route.webLookup?.sources?.length ?? 0) > 0 } : null;
+  const lastSearch = lastSearchOf(turns);   // v6.8.8.7 s3 (F6): one reading, shared with what the answering brain is told
   return { ...(hisLast ? { hisLast } : {}), ...(herLast ? { herLast } : {}), lastSearch };
 }
 /** R4: the route's record of how this turn's query was written. */
 const noteQuery = (context: TaiResponderContext, w: WrittenQuery, used: 'written' | 'as-heard' | 'none') =>
-  context.onRoute?.({ query: { by: w.by, outcome: w.outcome, ms: w.ms, used, ...(w.call ? { call: w.call } : {}) } } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
+  context.onRoute?.({ query: { by: w.by, outcome: w.outcome, ms: w.ms, used, ...(w.tried?.length ? { tried: w.tried } : {}), ...(w.call ? { call: w.call } : {}) } } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
 
 /* v6.8.8 P1b (item 3): the news lookup before routing is removed, with its word lists (NEWS_CUE, and the OWNER_THINGS
    list that guarded it). Cause: it was a trigger-word list deciding which turns are looked up. A question about news, a
@@ -198,6 +197,8 @@ const pendingQueries = new Map<string, { query: string; at: number }>();
 const YES = /^\s*(?:yes|yeah|yep|sure|ok(?:ay)?|go ahead|please do|do it)\b[\s,.!]*(?:please)?[\s.!]*$/i;
 const NO = /^\s*(?:no|nope|don'?t|do not|cancel|never ?mind)\b/i;
 export const askFirst = (q: string) => `Search the web for “${q}”?`;
+/** v6.8.8.7 s3 (F6): LocAI's line when no brain could write the search for a turn that wanted one (marked as LocAI's). */
+export const COULD_NOT_LOOK_LINE = "I couldn't look that up just now.";
 
 /** Restricted sources in this conversation (Mail, Reminders, Contacts, Shelf, Hands facts): the query is shown first. */
 export function turnIsRestricted(context: Turn): boolean {
@@ -463,14 +464,22 @@ export function withWebLookup<T extends TaiResponder>(responder: T): T {
            something) or his asking her to try her last search again; the writer says which (startsSearch). A conversation
            that holds private-source facts is written on the Mac (Apple), never by the private cloud. */
         const fresh = decision.needsFreshInformation === true, ex = searchExchangeOf(context.history, context.currentTurnId);
-        const w = await writeQuery(asked, ex, { signal: context.signal, ...(turnIsRestricted(context) ? { writer: 'apple' as const } : {}) });
+        const w = await writeQuery(asked, ex, { signal: context.signal, ...(context.sessionId ? { conversation: context.sessionId } : {}), ...(turnIsRestricted(context) ? { writer: 'apple' as const } : {}) });
         if (context.signal?.aborted) { report?.('stopped'); return null; }
         /* The writer's "no search" stands on every turn (v6.8.8.4 A5: a statement the decision marked fresh is answered as
            said, never looked up). Only a late, failed or unusable writer leaves his words as heard, on a fresh turn or a
            hand-up; an exchange turn then searches nothing (no one asked for a search there). */
-        const asHeard = w.outcome === 'late' || w.outcome === 'failed' || w.outcome === 'unusable';
-        const wanted = startsSearch(w, { fresh, herAsked: decision.herAsked === true, lastSearch: !!ex.lastSearch }) ? w.query! : asHeard && fresh ? asked : '';
-        noteQuery(context, w, wanted && w.outcome === 'search' ? 'written' : wanted ? 'as-heard' : 'none');
+        /* v6.8.8.7 s3 (F6): his sentence as heard is never searched on its own. On 12-08 "Yes, please…" after her offer was
+           searched as "Yes, please" because the only writer (the private cloud) could not answer. The writer is now asked of
+           the chart (writeQuery); when no writer could read the turn, a turn that wanted a search searches nothing and she
+           says, in LocAI's own marked line, that she could not look it up just now. */
+        const noWriter = w.outcome === 'late' || w.outcome === 'failed' || w.outcome === 'unusable';
+        const wanted = startsSearch(w, { fresh, herAsked: decision.herAsked === true, lastSearch: !!ex.lastSearch }) ? w.query! : '';
+        noteQuery(context, w, wanted ? 'written' : 'none');
+        if (!wanted && noWriter && fresh) {
+          context.onRoute?.({ host: { kind: 'status', whole: true } } as Parameters<NonNullable<Turn['onRoute']>>[0]);
+          context.onText?.(COULD_NOT_LOOK_LINE); report?.('no-query'); return COULD_NOT_LOOK_LINE;
+        }
         if (!wanted) { report?.('no-query'); return null; }
         /* v6.8.8.1 B7. Cause: only Apple's model could start a model-facts run (prepare.model-packet is one of its tools,
            capabilities/bindings.ts); a turn Qwen answered had no way to it, so "look up GPT-6.2 Astra's facts" became a
@@ -485,6 +494,8 @@ export function withWebLookup<T extends TaiResponder>(responder: T): T {
         if (turnIsRestricted(context)) { pendingQueries.set(key, { query: q, at: Date.now() }); context.onText?.(askFirst(q)); report?.('asked-first'); return askFirst(q); }
         const r = await lookUp(responder, wanted, q, context);
         report?.(r.outcome);
+        // F6: a search that found nothing she could use is told to whoever answers next, as data (browser/searchedNow.ts).
+        if (r.outcome === 'nothing-found') noteSearched(context.currentTurnId, { query: q, found: false });
         return r.answered ? r.text : null;   // web pages off: the turn is answered as before
       },
     });

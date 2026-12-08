@@ -205,7 +205,9 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     // v6.8.8.6 session 6C (K5): the private cloud's kept receipts, so a step whose calls failed says what came back (read at run time).
     pccReceipts: () => { try { return pcc.receipts(); } catch { return []; } },
     // v6.8.8.7 s2 (Gate A4): a run that asks the private cloud checks the account first and says what it will spend.
-    pccPlan: (planned) => pcc.plan({ purpose: 'checkup', planned }) });
+    pccPlan: (planned) => pcc.plan({ purpose: 'checkup', planned }),
+    // v6.8.8.7 s3 (F3): Ty's "Run it anyway" for a check-up the budget refused, and its end when the run ends.
+    pccOverride: (planned) => pcc.override({ kind: 'checkup', planned }), pccOverrideEnd: () => pcc.endOverride('checkup') });
   /* v6.8.5 M7 — TAI's memory store (node:sqlite). Its apple-nl embeddings go through LocAI Senses under the owner's
      Language consent, like any other governed call; without them, search is by keyword and says so. */
   let memory = null;

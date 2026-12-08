@@ -56,15 +56,15 @@ export function resetCloudProForTests(): void { readyCache = null; }
 const ndjson = (lines: readonly object[]) => new Response(lines.map(l => JSON.stringify(l)).join('\n') + '\n', { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } });
 const refusal = (status: number, code: string, error: string) => new Response(JSON.stringify({ error, code }), { status, headers: { 'Content-Type': 'application/json' } });
 /** The launcher's account hears of each call that may have reached Apple (best effort, never awaited by the reply). */
-function logCall(ok: boolean, limit: boolean, code: string | null): void {
+function logCall(ok: boolean, limit: boolean, code: string | null, conversation?: string): void {
   void fetch('/launcher/tai/pcc/usage', { method: 'POST', headers: { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ via: 'shortcut', route: 'cloud-pro', ok, purpose: 'turn', ...(limit ? { limit: true } : {}), ...(code ? { code } : {}) }) }).catch(() => undefined).finally(() => invalidatePccAccount());
+    body: JSON.stringify({ via: 'shortcut', route: 'cloud-pro', ok, purpose: 'turn', ...(limit ? { limit: true } : {}), ...(code ? { code } : {}), ...(conversation ? { conversation } : {}) }) }).catch(() => undefined).finally(() => invalidatePccAccount());
 }
 
 export interface CloudProDeps { run?: typeof runShortcut; log?: typeof logCall; limited?: () => Promise<boolean> }
 /** The responder's `generate` call for Cloud Pro: the deep seat's request in, the deep seat's stream out (started, text,
  *  metrics, completed), or a refusal the responder reads as any failed request. Never throws but for Stop. */
-export async function cloudProGenerate(body: { requestId: string; messages: Message[] }, signal: AbortSignal | undefined, deps: CloudProDeps = {}): Promise<Response> {
+export async function cloudProGenerate(body: { requestId: string; messages: Message[]; /** v6.8.8.7 s3 (F4) */ conversation?: string }, signal: AbortSignal | undefined, deps: CloudProDeps = {}): Promise<Response> {
   const limited = deps.limited ?? (async () => !!(await readPccAccount().catch(() => null))?.routes['cloud-pro']?.limited);
   if (await limited()) return refusal(503, 'limited', 'Cloud Pro is at its limit; nothing was sent.');
   const fit = cloudProText(body.messages);
@@ -73,7 +73,7 @@ export async function cloudProGenerate(body: { requestId: string; messages: Mess
   try {
     const r = await (deps.run ?? runShortcut)(CLOUD_PRO_SHORTCUT, fit.text, { auth: { kind: 'lane', lane: 'cloud-pro' }, signal, deadlineMs: CLOUD_PRO_DEADLINE_MS });
     const text = r.outcome === 'ok' && typeof r.text === 'string' ? r.text.trim() : '';
-    (deps.log ?? logCall)(!!text, false, text ? null : r.outcome);
+    (deps.log ?? logCall)(!!text, false, text ? null : r.outcome, body.conversation);
     if (!text) return refusal(502, r.outcome === 'non-text' ? 'non-text' : 'empty', 'Cloud Pro answered with nothing LocAI can say.');
     const ms = Date.now() - started;
     return ndjson([{ requestId: body.requestId, type: 'started', identity: CLOUD_PRO_IDENTITY, droppedTurns: fit.dropped, promptChars: fit.text.length },
@@ -85,7 +85,28 @@ export async function cloudProGenerate(body: { requestId: string; messages: Mess
     // A refusal for its limit is read from Apple's own error output (the "TAI Cloud" lane's reading, pccQuota.ts).
     const limit = looksLikeQuotaError(lost?.result.stderr);
     // Every run that may have reached Apple is counted: the shortcut ran (an error exit included), not one refused before it.
-    if (limit || outcome === 'nonzero-exit' || (SHORTCUT_REACHED_CLOUD as readonly string[]).includes(outcome)) (deps.log ?? logCall)(false, limit, limit ? 'quota' : outcome);
+    if (limit || outcome === 'nonzero-exit' || (SHORTCUT_REACHED_CLOUD as readonly string[]).includes(outcome)) (deps.log ?? logCall)(false, limit, limit ? 'quota' : outcome, body.conversation);
     return refusal(502, limit ? 'limited' : outcome, limit ? 'Cloud Pro refused for its limit.' : `Cloud Pro did not answer (${outcome}).`);
+  }
+}
+
+/** v6.8.8.7 s3 (F6): a short one-text ask of Cloud Pro (the query writer's line), counted on its own route. Throws when it
+ *  is limited, not set up, or answers nothing; the caller hands on to the next writer. */
+export async function cloudProAsk(text: string, signal: AbortSignal, conversation?: string, deps: CloudProDeps = {}): Promise<string> {
+  const limited = deps.limited ?? (async () => !!(await readPccAccount().catch(() => null))?.routes['cloud-pro']?.limited);
+  if (await limited()) throw new Error('Cloud Pro is at its limit.');
+  const ready = await cloudProReadiness();
+  if (!ready.ready) throw new Error(ready.reason);
+  try {
+    const r = await (deps.run ?? runShortcut)(CLOUD_PRO_SHORTCUT, text, { auth: { kind: 'lane', lane: 'cloud-pro' }, signal, deadlineMs: CLOUD_PRO_DEADLINE_MS });
+    const out = r.outcome === 'ok' && typeof r.text === 'string' ? r.text.trim() : '';
+    (deps.log ?? logCall)(!!out, false, out ? null : r.outcome, conversation);
+    if (!out) throw new Error(`Cloud Pro answered with nothing (${r.outcome}).`);
+    return out;
+  } catch (e) {
+    if (signal.aborted) throw new DOMException('Cloud Pro cancelled', 'AbortError');
+    const lost = e instanceof ShortcutRunError ? e : null;
+    if (lost) { const limit = looksLikeQuotaError(lost.result.stderr); if (limit || lost.outcome === 'nonzero-exit' || (SHORTCUT_REACHED_CLOUD as readonly string[]).includes(lost.outcome)) (deps.log ?? logCall)(false, limit, limit ? 'quota' : lost.outcome, conversation); }
+    throw e;
   }
 }

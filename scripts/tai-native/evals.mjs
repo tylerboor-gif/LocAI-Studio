@@ -189,7 +189,8 @@ export function withIdentityRows(r, identity) {
 }
 
 export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide = null, appleInvoke = null, telemetry = null, sampleNow = null, spawnImpl = nodeSpawn, now = () => Date.now(), log = () => {}, behave = new Set(), qwenUrl = '', pccUrl = '', fingerprint = async () => null, voiceActive = () => false, idleHeld = () => false, qwenLoaded = async () => false, /** 6C (K5) */ pccReceipts = () => [],
-  /** v6.8.8.7 s2 (Gate A4): may a check-up spend that many private-cloud calls now, in words (the launcher's account). */ pccPlan = null } = {}) {
+  /** v6.8.8.7 s2 (Gate A4): may a check-up spend that many private-cloud calls now, in words (the launcher's account). */ pccPlan = null,
+  /** v6.8.8.7 s3 (F3): Ty's "Run it anyway" for a check-up the budget refused (a grant for that many calls), and its end. */ pccOverride = null, pccOverrideEnd = null } = {}) {
   const DIR = evalsDirFor(selfRoot);
   let loaded = null;   // read on first use, so a launcher (or a bundled test copy) never fails at start-up over them
   const skillsList = () => (loaded ??= loadSkills(DIR));
@@ -347,6 +348,7 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
           subject: step.subject, size: result.size, ...(instructions ? { instructions } : {}), engine: result.engine, judge: result.judge, summary: result.summary, samples: result.samples, timing: result.timing, ...(result.notRun ? { notRun: result.notRun } : {}), ...(result.calls ? { calls: result.calls } : {}), fingerprint: fp, fingerprintId: fp?.id ?? null });
       } catch (e) { log(`[evals] store failed: ${e?.message ?? e}`); }
     }
+    if (run.override) { try { pccOverrideEnd?.(); } catch { /* the grant also ends on its own clock */ } }
     if (run.state === 'running') run.state = run.abort.signal.aborted ? (run.yielded ? 'yielded' : 'cancelled') : run.failures.length ? 'failed' : 'done';
     if (run.state === 'failed' && !run.reason) run.reason = failureLine(run.failures);
     run.endedAt = now();
@@ -399,9 +401,15 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
        not start when the account forbids it (the route is limited, the checks' budget is spent, or it would leave
        conversation less than its reserve). Once it runs, the launcher refuses its calls the moment Apple refuses for the
        limit, so it stops spending at the first refusal. */
-    let pccNeeded = pccCallsOf(steps), pccPlanLine = null;
+    let pccNeeded = pccCallsOf(steps), pccPlanLine = null, overridden = false;
     if (pccNeeded > 0 && pccPlan) {
-      const p = await Promise.resolve().then(() => pccPlan(pccNeeded)).catch(() => ({ allowed: false, line: 'LocAI could not read its account of private-cloud calls, so nothing was sent.' }));
+      let p = await Promise.resolve().then(() => pccPlan(pccNeeded)).catch(() => ({ allowed: false, line: 'LocAI could not read its account of private-cloud calls, so nothing was sent.' }));
+      /* v6.8.8.7 s3 (F3): Ty pressed "Run it anyway" (body.override) on a check-up the budget refused: the launcher grants
+         this run's calls once (never past Apple's limit) and logs them as his override. */
+      if (!p?.allowed && p?.overridable && body?.override === true && pccOverride) {
+        const g = await Promise.resolve().then(() => pccOverride(pccNeeded)).catch(() => null);
+        if (g?.granted) { p = { allowed: true, line: g.line }; overridden = true; }
+      }
       if (!p?.allowed) {
         // The on-device parts of a mixed run still run; the private cloud's are left out and the line says why.
         const rest = steps.filter(st => st.subject !== 'pcc');
@@ -410,7 +418,7 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
       } else pccPlanLine = p.line ?? null;
     }
     const run = { runId: `eval-${now()}-${randomUUID().slice(0, 8)}`, state: 'running', size, engine, startedAt: now(), steps, stepIndex: 0, stepDone: 0, done: 0,
-      total: steps.reduce((n, s) => n + s.samples, 0), estimateMs: steps.reduce((n, s) => n + s.estimateMs, 0), pccCalls: pccNeeded, ...(pccPlanLine ? { pccPlanLine } : {}), results: [], failures: [], notRun: [], abort: new AbortController(), child: null, qwenInstructions, appleLight, pccTurn };
+      total: steps.reduce((n, s) => n + s.samples, 0), estimateMs: steps.reduce((n, s) => n + s.estimateMs, 0), pccCalls: pccNeeded, ...(pccPlanLine ? { pccPlanLine } : {}), ...(overridden ? { override: true } : {}), results: [], failures: [], notRun: [], abort: new AbortController(), child: null, qwenInstructions, appleLight, pccTurn };
     current = run;
     void execute(run).catch((e) => { run.state = 'failed'; run.reason = String(e?.message ?? e).slice(0, 200); run.endedAt = now(); if (current === run) current = null; recent.set(run.runId, run); keepFailure(run); });
     return { code: 202, body: view(run) };
@@ -457,7 +465,7 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
         privateCloud: await (async () => { const steps = planRun(skillsList(), { subjects: ['pcc'], size: 'quick' }, DIR), calls = pccCallsOf(steps);
           // v6.8.8.7 s2 (A4): and whether the account allows it now, in words.
           const plan = pccPlan && calls > 0 ? await Promise.resolve().then(() => pccPlan(calls)).catch(() => null) : null;
-          return { estimateMs: steps.reduce((n, s) => n + s.estimateMs, 0), calls, skills: steps.map(s => s.skillId), ...(plan ? { plan: { allowed: plan.allowed === true, line: String(plan.line ?? '') } } : {}) }; })() }); return true; }
+          return { estimateMs: steps.reduce((n, s) => n + s.estimateMs, 0), calls, skills: steps.map(s => s.skillId), ...(plan ? { plan: { allowed: plan.allowed === true, line: String(plan.line ?? ''), ...(plan.overridable ? { overridable: true, overrideLine: String(plan.overrideLine ?? '') } : {}) } } : {}) }; })() }); return true; }
       if (p === 'progress') { const id = url.searchParams.get('runId'); const r = current?.runId === id ? current : recent.get(id); if (!r) { json(404, { error: 'No such run.' }); return true; } json(200, progressOf(r)); return true; }
       if (p === 'result') {
         const id = url.searchParams.get('runId') ?? '';

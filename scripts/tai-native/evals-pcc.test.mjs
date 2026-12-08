@@ -158,3 +158,38 @@ test('A4 a run with no private-cloud steps never asks the plan', async () => {
   assert.equal(r.code, 202); assert.equal(asked, 0); assert.equal('pccPlanLine' in r.body, false);
   await svc.wait();
 });
+
+/* ── v6.8.8.7 session 3, Gate F3: "Run it anyway" for a private-cloud check-up the budget refused ── */
+const OVER = { allowed: false, why: 'check-budget', overridable: true, overrideLine: 'Run it anyway: it would spend 12 calls of Apple\'s private cloud and leave conversation about 90 of about 140.', line: 'This check would spend 12 calls, but sleep, check-ups and probes have 3 of their 40 left in the last 24 hours. Nothing was sent.' };
+
+test('F3 the list carries overridable and its line on a refused plan that can be overridden, and not on one that cannot', async () => {
+  const l = await call(createEvalsService({ engine: 'fixture', pccPlan: async () => OVER }), 'GET', '/tai/evals/list');
+  assert.deepEqual(l.body.privateCloud.plan, { allowed: false, line: OVER.line, overridable: true, overrideLine: OVER.overrideLine });
+  const lim = await call(createEvalsService({ engine: 'fixture', pccPlan: async () => NO }), 'GET', '/tai/evals/list');
+  assert.deepEqual(lim.body.privateCloud.plan, { allowed: false, line: NO.line }, 'a limit has no way round it');
+});
+
+test('F3 override: true on a refused, overridable plan asks for a grant for that many calls, runs the private cloud, and ends the grant when the run ends', async () => {
+  const asked = [], ended = [];
+  const svc = createEvalsService({ engine: 'fixture', pccPlan: async () => OVER, pccOverride: async (n) => { asked.push(n); return { granted: true, line: 'Running it anyway, on your word.' }; }, pccOverrideEnd: () => { ended.push(1); } });
+  const list = await call(svc, 'GET', '/tai/evals/list');
+  const r = await call(svc, 'POST', '/tai/evals/run', { subjects: ['pcc'], size: 'quick', override: true });
+  assert.equal(r.code, 202); assert.deepEqual(asked, [list.body.privateCloud.calls]); assert.equal(r.body.pccPlanLine, 'Running it anyway, on your word.');
+  assert.equal(ended.length, 0, 'not ended while it runs'); await svc.wait();
+  const p = await call(svc, 'GET', `/tai/evals/progress?runId=${r.body.runId}`);
+  assert.equal(p.body.state, 'done'); assert.equal(p.body.results.length, 6, 'the private cloud ran');
+  assert.equal(ended.length, 1, 'the grant ended with the run');
+});
+
+test('F3 without override: true, or when the launcher does not grant, or for a limit, the refusal stands and no grant is asked or ended', async () => {
+  const asked = [], ended = [];
+  const mk = (plan, over) => createEvalsService({ engine: 'fixture', pccPlan: async () => plan, pccOverride: async (n) => { asked.push(n); return over; }, pccOverrideEnd: () => { ended.push(1); } });
+  const a = await call(mk(OVER, { granted: true, line: 'x' }), 'POST', '/tai/evals/run', { subjects: ['pcc'], size: 'quick' });
+  assert.equal(a.code, 409); assert.equal(a.body.code, 'allowance'); assert.equal(asked.length, 0, 'no press, no grant asked');
+  const b = await call(mk(OVER, { granted: false, why: 'limited', line: 'x' }), 'POST', '/tai/evals/run', { subjects: ['pcc'], size: 'quick', override: true });
+  assert.equal(b.code, 409); assert.equal(asked.length, 1);
+  const c = await call(mk(NO, { granted: true, line: 'x' }), 'POST', '/tai/evals/run', { subjects: ['pcc'], size: 'quick', override: true });
+  assert.equal(c.code, 409); assert.equal(asked.length, 1, 'a limit is not overridable, so it is never asked');
+  const d = await call(mk(OVER, null), 'POST', '/tai/evals/run', { subjects: ['pcc'], size: 'quick', override: 'yes' });
+  assert.equal(d.code, 409, 'only true counts'); assert.equal(ended.length, 0);
+});

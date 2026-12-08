@@ -16,8 +16,8 @@ globalThis.fetch = (async () => { throw new Error('No launcher in this test: the
 const settle = async (ms = 60) => { await act(async () => { await new Promise(r => setTimeout(r, ms)); }); };
 /* v6.8.8.7 s2 (Gate A3): the chip reads LocAI's account, not Apple's gauge. A made-up account, as the launcher sends it. */
 const acct = (pcc: Record<string, unknown> = {}): PccAccount => {
-  const route = (r: string, o: Record<string, unknown>) => ({ route: r, used: 0, answered: 0, byKind: { conversation: 0, sleep: 0, checks: 0 }, refusals: [], limit: { value: r === 'pcc' ? 140 : 50, basis: 'outside-estimate', at: null, from: 0 }, left: 0, limited: null, turnFirst: false, reserve: r === 'pcc' ? 60 : 20, ...o });
-  return { at: 0, windowMs: 86_400_000, routes: { pcc: route('pcc', pcc), 'cloud-pro': route('cloud-pro', {}) }, checks: { used: 0, budget: 40, left: 40, sleepUsed: 0, sleepCap: 15, sleepLeft: 15 } } as unknown as PccAccount;
+  const route = (r: string, o: Record<string, unknown>) => ({ route: r, used: 0, answered: 0, byKind: { conversation: 0, sleep: 0, checks: 0, overrides: 0, proving: 0 }, refusals: [], limit: { value: r === 'pcc' ? 140 : 50, basis: 'outside-estimate', at: null, from: 0 }, left: 0, limited: null, turnFirst: false, reserve: r === 'pcc' ? 60 : 20, ...o });
+  return { at: 0, windowMs: 86_400_000, routes: { pcc: route('pcc', { answered: pcc.used ?? 0, ...pcc }), 'cloud-pro': route('cloud-pro', {}) }, checks: { used: 0, budget: 40, left: 40, sleepUsed: 0, sleepCap: 15, sleepLeft: 15 } } as unknown as PccAccount;
 };
 const serving = (get: () => PccAccount | null): typeof fetch => (async () => { const a = get(); return a ? new Response(JSON.stringify(a), { status: 200 }) : new Response('{}', { status: 503 }); }) as unknown as typeof fetch;
 

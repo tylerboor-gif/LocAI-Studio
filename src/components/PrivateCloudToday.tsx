@@ -16,7 +16,7 @@ export function PrivateCloudToday({ className = 'ui-setting-help' }: { className
     void readPccQuota().then(q => { if (live && q.basis === 'apple' && q.level !== 'unknown') setGauge(APPLE_STATE_WORDS[q.level]); }).catch(() => undefined);
     return () => { live = false; };
   }, []);
-  const account = status && status !== 'error' ? status.usage?.account ?? null : null;
+  const account = status && status !== 'error' && status.usage?.account ? { ...status.usage.account, down: status.down ?? null } : null;
   const failed = status && status !== 'error' ? lastFailureLine(status.receipts) : null;
   return <p className={className} role="status" data-private-cloud-today={status === null ? 'reading' : !account ? 'unknown' : account.routes.pcc.used}>
     {status === null ? 'Private cloud today: reading…' : `${accountDetail(account, gauge)}${failed ? ` · ${failed}` : ''}`}</p>;

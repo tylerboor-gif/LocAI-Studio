@@ -13,7 +13,7 @@ import { flushTelemetry, putBenchRun, telemetryTurns } from './client';
 import { errandClose } from '../standing/client';
 import { PERSONA_RECORD } from '../personaRecord';
 import { setArrangementForRun } from '../router/intents';
-import { planPccCalls, invalidatePccAccount, type PccPlan } from '../brains/pccAccount';
+import { planPccCalls, invalidatePccAccount, endPccOverride, type PccPlan } from '../brains/pccAccount';
 import { judgeReplay, replayCsv, REPLAY_SUITE, type ReplayJudged, type ReplayRecord, type ReplayTurn } from '../../../../scripts/probe/probes/replay-lib.mjs';
 
 export const REPLAY_TURNS = REPLAY_SCRIPT as unknown as readonly ReplayTurn[];
@@ -35,7 +35,7 @@ export async function replayPlan(a: ReplayArrangement, plan: typeof planPccCalls
 export interface ReplayResult { progress: SpeedScriptProgress; since: number; records: ReplayRecord[]; judged: ReplayJudged[]; errandsCancelled: number }
 export interface ReplayDeps {
   run?: typeof runSpeedScript; turns?: () => Promise<{ turns: ReplayRecord[] }>; flush?: () => Promise<void>;
-  putRow?: (row: Record<string, unknown>) => Promise<unknown>; closeErrand?: (id: string) => Promise<unknown>; now?: () => number; ownerName?: string;
+  putRow?: (row: Record<string, unknown>) => Promise<unknown>; closeErrand?: (id: string) => Promise<unknown>; now?: () => number; ownerName?: string; endOverride?: typeof endPccOverride;
 }
 
 /** The run's row for the telemetry store (numbers and states only). Pure. */
@@ -52,7 +52,8 @@ export function replayErrands(records: readonly ReplayRecord[], since: number): 
 }
 
 /** Run the replay, judge it, and leave nothing behind. Never throws; Stop (the signal) ends it. */
-export async function runConversationReplay(o: { signal?: AbortSignal; onProgress?: (p: SpeedScriptProgress) => void; deps?: ReplayDeps; arrangement?: ReplayArrangement } = {}): Promise<ReplayResult> {
+export async function runConversationReplay(o: { signal?: AbortSignal; onProgress?: (p: SpeedScriptProgress) => void; deps?: ReplayDeps; arrangement?: ReplayArrangement;
+  /** v6.8.8.7 s3 (F3): the run was granted on Ty's "Run it anyway"; its grant ends with it. */ override?: boolean } = {}): Promise<ReplayResult> {
   const d = o.deps ?? {}, now = d.now ?? (() => Date.now()), since = now();
   const putRow = d.putRow ?? putBenchRun;
   await putRow(replayRow(since, { state: 'running', done: 0, total: REPLAY_TURNS.length }, null, o.arrangement)).catch(() => undefined);
@@ -60,7 +61,7 @@ export async function runConversationReplay(o: { signal?: AbortSignal; onProgres
   setArrangementForRun(o.arrangement === 'deep-first' ? { arrangement: 'deep-first', deepTools: true } : null);
   let progress: SpeedScriptProgress;
   try { progress = await (d.run ?? runSpeedScript)({ part: 'replay', signal: o.signal, onProgress: o.onProgress }); }
-  finally { setArrangementForRun(null); invalidatePccAccount(); }
+  finally { setArrangementForRun(null); if (o.override) await (d.endOverride ?? endPccOverride)('replay'); invalidatePccAccount(); }
   await (d.flush ?? flushTelemetry)().catch(() => undefined);
   const records = ((await (d.turns ?? (() => telemetryTurns(500) as unknown as Promise<{ turns: ReplayRecord[] }>))().catch(() => ({ turns: [] as ReplayRecord[] }))).turns ?? []).filter(r => r.at >= since);
   let errandsCancelled = 0;

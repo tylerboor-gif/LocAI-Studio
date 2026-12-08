@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { accountOf, routeAccount, planCheck, mayCall, isLimitReceipt, waitAfter, kindOf, routeOf, usedWords,
-  OUTSIDE_ESTIMATE, RESERVE, CHECK_BUDGET, SLEEP_CAP, LIMIT_WAIT_FIRST_MS, LIMIT_WAIT_MAX_MS, WINDOW_MS } from './locai-pcc-account.mjs';
+  OUTSIDE_ESTIMATE, CONVERSATION_SHARE, reserveFor, KINDS, kindOfRow, useOf, CHECK_BUDGET, SLEEP_CAP, LIMIT_WAIT_FIRST_MS, LIMIT_WAIT_MAX_MS, WINDOW_MS } from './locai-pcc-account.mjs';
 
 const MIN = 60_000, HOUR = 3_600_000, T0 = Date.UTC(2026, 10, 28, 6, 0, 0);   // a fixed made-up clock
 /** n answered calls on a route, one a minute from `from`. */
@@ -12,14 +12,18 @@ const refused = (at, over = {}) => ({ at, ok: false, limit: true, code: 'limited
 
 test('constants: the outside estimates, the reserves, the checks\' budget and the waits', () => {
   assert.deepEqual({ ...OUTSIDE_ESTIMATE }, { pcc: 140, 'cloud-pro': 50 });
-  assert.deepEqual({ ...RESERVE }, { pcc: 60, 'cloud-pro': 20 });
+  assert.equal(CONVERSATION_SHARE, 0.55);
+  assert.deepEqual([reserveFor(140), reserveFor(50), reserveFor(0)], [77, 28, 0], 'conversation keeps more than half: 77 of about 140, 28 of about 50');
+  assert.equal(reserveFor(100), 55, 'reserveFor is exact for 100'); assert.equal(reserveFor(140), 77); assert.equal(reserveFor(50), 28);
+  assert.deepEqual([...KINDS], ['conversation', 'sleep', 'checks', 'overrides', 'proving']);
   assert.equal(CHECK_BUDGET, 40); assert.equal(SLEEP_CAP, 15);
   assert.equal(LIMIT_WAIT_FIRST_MS, 30 * MIN); assert.equal(LIMIT_WAIT_MAX_MS, 4 * HOUR); assert.equal(WINDOW_MS, 24 * HOUR);
 });
 
 test('kindOf and routeOf: what a call was for and which route it spent', () => {
   for (const p of ['turn', 'escalation', 'none', undefined, 'something-new']) assert.equal(kindOf(p), 'conversation', String(p));
-  assert.equal(kindOf('sleep'), 'sleep');
+  assert.equal(kindOf('sleep'), 'sleep'); assert.equal(kindOf('prove'), 'proving');
+  assert.equal(kindOfRow({ purpose: 'probe', override: true }), 'overrides', 'a call under Run it anyway is an override whatever it was for'); assert.equal(kindOfRow({ purpose: 'probe' }), 'checks'); assert.equal(kindOfRow({ purpose: 'prove' }), 'proving');
   for (const p of ['checkup', 'probe', 'test']) assert.equal(kindOf(p), 'checks', p);
   assert.equal(routeOf({ route: 'cloud-pro' }), 'cloud-pro'); assert.equal(routeOf({ route: 'pcc' }), 'pcc'); assert.equal(routeOf({}), 'pcc', 'an older row has no route: it is pcc'); assert.equal(routeOf(null), 'pcc');
 });
@@ -38,12 +42,13 @@ test('accountOf: the day split by kind (conversation, sleep, checks), counting o
     ...answered(1, { from: now - 6 * HOUR, purpose: 'checkup' }), ...answered(2, { from: now - 5 * HOUR, purpose: 'probe' }), { at: now - 4 * HOUR, ok: false, purpose: 'test' },
   ];
   const a = accountOf(rows, now), r = a.routes.pcc;
-  assert.deepEqual(r.byKind, { conversation: 6, sleep: 4, checks: 4 });
-  assert.equal(r.used, 14); assert.equal(r.answered, 13, 'the failed test call was a call, not an answer');
-  assert.equal(r.left, 140 - 14); assert.equal(r.reserve, 60);
+  assert.deepEqual(r.byKind, { conversation: 6, sleep: 4, checks: 3, overrides: 0, proving: 0 });
+  assert.equal(r.used, 13); assert.equal(r.answered, 13, 'used is what Apple answered'); assert.equal(r.refused, 1, 'the failed test call is refused, kept beside, never added in');
+  assert.deepEqual(r.refusedByKind, { conversation: 0, sleep: 0, checks: 1, overrides: 0, proving: 0 });
+  assert.equal(r.left, 140 - 13); assert.equal(r.reserve, 77);
   assert.equal(a.at, now); assert.equal(a.windowMs, WINDOW_MS);
-  assert.deepEqual(a.checks, { used: 8, budget: 40, left: 32, sleepUsed: 4, sleepCap: 15, sleepLeft: 11 });
-  assert.deepEqual(accountOf([], now).routes.pcc.byKind, { conversation: 0, sleep: 0, checks: 0 });
+  assert.deepEqual(a.checks, { used: 7, budget: 40, left: 33, sleepUsed: 4, sleepCap: 15, sleepLeft: 11 });
+  assert.deepEqual(accountOf([], now).routes.pcc.byKind, { conversation: 0, sleep: 0, checks: 0, overrides: 0, proving: 0 });
   assert.equal(accountOf(null, now).routes.pcc.used, 0, 'no rows, or not a list: an empty account');
   assert.equal(accountOf([{ at: 'x', ok: true }, null, { ok: true }].filter(Boolean), now).routes.pcc.used, 0, 'a row with no time is not counted');
 });
@@ -59,8 +64,8 @@ test('cloud-pro rows count on their own route; the checks\' budget is shared by 
   const now = T0 + HOUR + 10 * MIN;
   const rows = [...answered(5, { route: 'cloud-pro', purpose: 'probe' }), ...answered(7, { from: T0 + 10 * MIN }), refused(T0 + HOUR, { route: 'cloud-pro' })];
   const a = accountOf(rows, now);
-  assert.equal(a.routes['cloud-pro'].used, 6); assert.equal(a.routes.pcc.used, 7);
-  assert.equal(a.routes['cloud-pro'].reserve, 20);
+  assert.equal(a.routes['cloud-pro'].used, 5, 'the refusal is not an answered call'); assert.equal(a.routes['cloud-pro'].refused, 1); assert.equal(a.routes.pcc.used, 7);
+  assert.equal(a.routes['cloud-pro'].reserve, 3, 'its limit is learned as 5, so its reserve is 55% of 5, rounded up');
   assert.ok(a.routes['cloud-pro'].limited, 'Cloud Pro refused: Cloud Pro is limited'); assert.equal(a.routes.pcc.limited, null, 'the private cloud is not');
   assert.equal(a.routes['cloud-pro'].limit.basis, 'learned'); assert.equal(a.routes['cloud-pro'].limit.value, 5, 'learned from its own answered calls only: the seven private-cloud answers do not count');
   assert.equal(a.routes.pcc.limit.basis, 'outside-estimate', 'a Cloud Pro refusal teaches the private cloud nothing');
@@ -146,18 +151,18 @@ test('refusals: each limit refusal of the last 24 hours with the count that stoo
   const rows = [...answered(8), refused(T0 + 20 * MIN, { purpose: 'probe' }), refused(T0 + HOUR), refused(T0 - 30 * HOUR)];
   const r = routeAccount(rows, 'pcc', now);
   assert.deepEqual(r.refusals, [{ at: T0 + 20 * MIN, stood: 8, purpose: 'checks' }, { at: T0 + HOUR, stood: 8, purpose: 'conversation' }], 'the older refusal is outside the window');
-  assert.equal(r.used, 10, 'a refusal is a row, so it is a call');
+  assert.equal(r.used, 8, 'a refusal is not an answer'); assert.equal(r.refused, 2);
 });
 
 test('planCheck: allowed, in words, with what it will spend and what is left', () => {
-  const now = T0 + 5 * HOUR, a = accountOf(answered(62), now);
+  const now = T0 + 5 * HOUR, a = accountOf(answered(40), now);
   const p = planCheck(a, { purpose: 'probe', planned: 3 });
   assert.equal(p.allowed, true); assert.equal(p.why, null); assert.equal(p.planned, 3);
-  assert.deepEqual([p.used, p.limit, p.basis, p.reserve, p.checksLeft, p.sleepLeft], [62, 140, 'outside-estimate', 60, 40, 15]);
-  assert.match(p.line, /^This check will spend up to 3 calls of Apple's private cloud: 62 used in the last 24 hours, of about 140 by an outside estimate/);
-  assert.match(p.line, /checks have 40 of 40 left; conversation keeps at least 60\.$/);
+  assert.deepEqual([p.used, p.limit, p.basis, p.reserve, p.checksLeft, p.sleepLeft], [40, 140, 'outside-estimate', 77, 40, 15]);
+  assert.match(p.line, /^This check will spend up to 3 calls of Apple's private cloud: 40 answered in the last 24 hours, of about 140 by an outside estimate/);
+  assert.match(p.line, /checks have 40 of 40 left; conversation keeps at least 77\.$/);
   assert.match(planCheck(a, { purpose: 'sleep', planned: 1 }).line, /^Sleep will spend up to 1 call of /);
-  assert.match(usedWords(a.routes.pcc), /^62 used in the last 24 hours, of about 140 by an outside estimate \(LocAI has not learned/);
+  assert.match(usedWords(a.routes.pcc), /^40 answered in the last 24 hours, of about 140 by an outside estimate \(LocAI has not learned/);
 });
 
 test('planCheck refuses: limited, turn-first, check-budget, sleep-cap and reserve, each with its reason and nothing sent', () => {
@@ -176,32 +181,32 @@ test('planCheck refuses: limited, turn-first, check-budget, sleep-cap and reserv
   const cap = planCheck(slept, { purpose: 'sleep', planned: 4 });
   assert.deepEqual([cap.allowed, cap.why], [false, 'sleep-cap']); assert.match(cap.line, /Sleep would spend 4 calls, but it has 3 of its 15 left/);
   assert.equal(planCheck(slept, { purpose: 'probe', planned: 4 }).allowed, true, 'the sleep cap is sleep\'s alone');
-  // reserve: 140 - used - planned must stay at least 60. used is conversation (not the checks' budget) so only the reserve bites.
-  const busy = accountOf(answered(79), T0 + 5 * HOUR);
-  assert.equal(planCheck(busy, { purpose: 'probe', planned: 1 }).allowed, true, '140 - 79 - 1 = 60: exactly the reserve');
-  const res = planCheck(accountOf(answered(80), T0 + 5 * HOUR), { purpose: 'probe', planned: 1 });
-  assert.deepEqual([res.allowed, res.why], [false, 'reserve']); assert.match(res.line, /would leave conversation 59 under the limit.*conversation keeps at least 60\. Nothing was sent\.$/);
-  // the reserve follows the learned limit: 30 answered then a refusal teaches 30, so a check would leave less than 60
+  // reserve: 140 - used - planned must stay at least 77. used is conversation (not the checks' budget) so only the reserve bites.
+  const busy = accountOf(answered(62), T0 + 5 * HOUR);
+  assert.equal(planCheck(busy, { purpose: 'probe', planned: 1 }).allowed, true, '140 - 62 - 1 = 77: exactly the reserve');
+  const res = planCheck(accountOf(answered(63), T0 + 5 * HOUR), { purpose: 'probe', planned: 1 });
+  assert.deepEqual([res.allowed, res.why], [false, 'reserve']); assert.match(res.line, /would leave conversation 76 under the limit.*conversation keeps at least 77\. Nothing was sent\.$/);
+  // the reserve follows the learned limit: 30 answered then a refusal teaches 30, so a check would leave less than the reserve
   const learned = accountOf([...answered(30), refused(T0 + 40 * MIN)], T0 + 40 * MIN + 31 * MIN + 60 * MIN);
   assert.equal(learned.routes.pcc.limit.value, 30);
   assert.equal(planCheck({ ...learned, routes: { ...learned.routes, pcc: { ...learned.routes.pcc, turnFirst: false } } }, { purpose: 'probe', planned: 1 }).why, 'reserve');
-  // Cloud Pro has its own reserve of 20 of about 50
-  assert.equal(planCheck(accountOf(answered(29, { route: 'cloud-pro' }), T0 + 5 * HOUR), { purpose: 'probe', planned: 1, route: 'cloud-pro' }).allowed, true, '50 - 29 - 1 = 20');
-  assert.equal(planCheck(accountOf(answered(30, { route: 'cloud-pro' }), T0 + 5 * HOUR), { purpose: 'probe', planned: 1, route: 'cloud-pro' }).why, 'reserve');
+  // Cloud Pro has its own reserve of 28 of about 50
+  assert.equal(planCheck(accountOf(answered(21, { route: 'cloud-pro' }), T0 + 5 * HOUR), { purpose: 'probe', planned: 1, route: 'cloud-pro' }).allowed, true, '50 - 21 - 1 = 28');
+  assert.equal(planCheck(accountOf(answered(22, { route: 'cloud-pro' }), T0 + 5 * HOUR), { purpose: 'probe', planned: 1, route: 'cloud-pro' }).why, 'reserve');
   // no account, no route: nothing is sent
   assert.deepEqual([planCheck(null, {}).allowed, planCheck(null, {}).why], [false, 'no-account']);
   assert.equal(planCheck(lim, { purpose: 'probe', route: 'nowhere' }).why, 'no-account');
 });
 
 test('planCheck upTo: sleep spends what fits, at most what it asked for', () => {
-  const a = accountOf([...answered(5, { purpose: 'sleep' }), ...answered(60, { from: T0 + HOUR })], T0 + 5 * HOUR);   // sleep left 10, checks left 35, room 140-65-60=15
+  const a = accountOf([...answered(5, { purpose: 'sleep' }), ...answered(40, { from: T0 + HOUR })], T0 + 5 * HOUR);   // sleep left 10, checks left 35, room 140-45-77=18
   assert.equal(planCheck(a, { purpose: 'sleep', planned: 15, upTo: true }).planned, 10, 'sleep\'s own share is the smallest');
   assert.equal(planCheck(a, { purpose: 'sleep', planned: 4, upTo: true }).planned, 4, 'never more than asked');
   assert.equal(planCheck(a, { purpose: 'sleep', planned: 15, upTo: true }).allowed, true);
   const tight = accountOf([...answered(30, { purpose: 'sleep', from: T0 }), ...answered(0)], T0 + 5 * HOUR);
   const none = planCheck(tight, { purpose: 'sleep', planned: 15, upTo: true });
   assert.equal(none.allowed, false, 'check-budget is spent: not even one'); assert.equal(none.why, 'sleep-cap');
-  const reserveTight = accountOf(answered(79, { from: T0 }), T0 + 5 * HOUR);   // room = 140 - 79 - 60 = 1
+  const reserveTight = accountOf(answered(62, { from: T0 }), T0 + 5 * HOUR);   // room = 140 - 62 - 77 = 1
   assert.equal(planCheck(reserveTight, { purpose: 'sleep', planned: 15, upTo: true }).planned, 1);
   assert.equal(planCheck(reserveTight, { purpose: 'sleep', planned: 15, upTo: true }).allowed, true);
   assert.equal(planCheck(a, { purpose: 'turn', planned: 15, upTo: true }).planned, 15, 'upTo does not shrink a conversation call');
@@ -231,6 +236,10 @@ test('mayCall: a limited route takes nothing; a check takes one call only when p
   const sleepSpent = accountOf(answered(15, { purpose: 'sleep' }), T0 + 5 * HOUR);
   assert.equal(mayCall(sleepSpent, { purpose: 'sleep' }).code, 'sleep-cap'); assert.equal(mayCall(sleepSpent, { purpose: 'probe' }).ok, true);
   assert.equal(mayCall(accountOf(answered(80), T0 + 5 * HOUR), { purpose: 'test' }).code, 'reserve');
+  assert.deepEqual(mayCall(spent, { purpose: 'probe', override: true }), { ok: true }, 'a check on Ty\'s word is let through');
+  assert.equal(mayCall(lim, { purpose: 'probe', override: true }).code, 'limited', 'but never past a limit');
+  assert.deepEqual(mayCall(lim, { purpose: 'prove' }), { ok: true }, 'the launcher\'s own proving call is never refused, a limit included');
+  assert.deepEqual(mayCall(spent, { purpose: 'prove' }), { ok: true });
 });
 
 test('isLimitReceipt: HTTP 429, Apple\'s error naming 429 or a rate limit; not a plain stream-ended-early, an answered call or nothing', () => {
@@ -246,4 +255,94 @@ test('isLimitReceipt: HTTP 429, Apple\'s error naming 429 or a rate limit; not a
   assert.equal(isLimitReceipt({ ok: false, error: { code: 'apple-error', apple: '4290' } }), false, '429 as part of a longer number is not 429');
   assert.equal(isLimitReceipt({ ok: true, httpStatus: 429 }), false, 'an answered call is never a refusal');
   assert.equal(isLimitReceipt(null), false); assert.equal(isLimitReceipt(undefined), false); assert.equal(isLimitReceipt({}), false, 'no ok flag reads as not ok but has no code: not a limit');
+});
+
+test('F1 the count is answered calls: refused and not-reached rows sit beside it, never added in; usedWords says so', () => {
+  const now = T0 + 5 * HOUR;
+  const rows = [...answered(62), ...Array.from({ length: 9 }, (_, i) => ({ at: T0 + 2 * HOUR + i * MIN, ok: false, purpose: 'turn', code: 'http-500' })),
+    ...Array.from({ length: 4 }, (_, i) => ({ at: T0 + 3 * HOUR + i * MIN, ok: false, purpose: 'turn', code: 'not-in-this-context' }))];
+  const r = routeAccount(rows, 'pcc', now);
+  assert.deepEqual([r.used, r.answered, r.refused, r.notReached], [62, 62, 9, 4], 'the closed-window rows are not a call Apple saw and not a refusal');
+  assert.equal(r.left, 78);
+  assert.equal(usedWords(r), '62 answered in the last 24 hours, of about 140 by an outside estimate (LocAI has not learned this Mac\'s figure yet) \u00b7 9 refused');
+  assert.equal(usedWords({ ...r, refused: 0 }).includes('refused'), false);
+  assert.equal(r.limit.basis, 'outside-estimate', 'a refusal that is not a limit teaches no limit');
+});
+
+test('F1 five kinds: overrides and proving rows are their own kinds and are not drawn from the checks\' budget', () => {
+  const now = T0 + 5 * HOUR;
+  const rows = [...answered(2, { purpose: 'probe' }), ...answered(3, { purpose: 'probe', from: T0 + HOUR }).map(r => ({ ...r, override: true })), ...answered(2, { purpose: 'prove', from: T0 + 2 * HOUR }),
+    { at: T0 + 3 * HOUR, ok: false, purpose: 'prove', code: 'not-in-this-context' }, { at: T0 + 4 * HOUR, ok: false, purpose: 'probe', override: true, code: 'http-500' }];
+  const a = accountOf(rows, now), r = a.routes.pcc;
+  assert.deepEqual(r.byKind, { conversation: 0, sleep: 0, checks: 2, overrides: 3, proving: 2 });
+  assert.deepEqual(r.refusedByKind, { conversation: 0, sleep: 0, checks: 0, overrides: 1, proving: 0 });
+  assert.equal(r.notReached, 1);
+  assert.equal(a.checks.used, 2, 'only answered sleep and checks rows are drawn from the budget'); assert.equal(a.checks.left, 38);
+});
+
+test('F1 a proving refusal is no part of a limit run, and a limit learned counts only answered calls', () => {
+  const t = T0 + HOUR, rows = [...answered(10), { at: t, ok: false, limit: true, purpose: 'prove', code: 'limited' }];
+  const r = routeAccount(rows, 'pcc', t + MIN);
+  assert.equal(r.limited, null); assert.equal(r.limit.basis, 'outside-estimate');
+});
+
+test('F2 reserve: 77 of about 140, 28 of about 50; a learned limit changes the reserve', () => {
+  const now = T0 + 5 * HOUR, a = accountOf([...answered(10), ...answered(10, { route: 'cloud-pro' })], now);
+  assert.equal(a.routes.pcc.reserve, 77); assert.equal(a.routes['cloud-pro'].reserve, 28);
+  const t = T0 + 3 * HOUR, l = accountOf([...answered(60), refused(t)], t + 6 * HOUR);
+  assert.equal(l.routes.pcc.limit.value, 60); assert.equal(l.routes.pcc.reserve, 33, 'a learned 60 keeps 33');
+});
+
+test('F3 planCheck: only the budget and the reserve refuse in a way Ty can override, with what it would leave; never a limit, never sleep', () => {
+  const now = T0 + 5 * HOUR;
+  const budget = planCheck(accountOf(answered(40, { purpose: 'probe' }), now), { purpose: 'probe', planned: 3 });
+  assert.equal(budget.why, 'check-budget'); assert.equal(budget.overridable, true); assert.equal(budget.leftAfter, 140 - 40 - 3);
+  assert.equal(budget.overrideLine, 'Run it anyway: it would spend 3 calls of Apple\'s private cloud and leave conversation about 97 of about 140.');
+  const res = planCheck(accountOf(answered(63), now), { purpose: 'checkup', planned: 1 });
+  assert.equal(res.why, 'reserve'); assert.equal(res.overridable, true); assert.match(res.overrideLine, /^Run it anyway: it would spend 1 call of .* leave conversation about 76 of about 140\.$/);
+  const t = T0 + 30 * MIN, base = answered(20);
+  assert.equal(planCheck(accountOf([...base, refused(t)], t + 5 * MIN), { purpose: 'probe' }).overridable, undefined, 'limited');
+  assert.equal(planCheck(accountOf([...base, refused(t)], t + 40 * MIN), { purpose: 'probe' }).overridable, undefined, 'turn-first');
+  const sleepRes = planCheck(accountOf(answered(63), now), { purpose: 'sleep', planned: 1 });
+  assert.equal(sleepRes.why, 'reserve'); assert.equal(sleepRes.overridable, undefined, 'sleep is never overridden');
+  assert.equal(planCheck(accountOf(answered(15, { purpose: 'sleep' }), now), { purpose: 'sleep', planned: 1 }).overridable, undefined, 'sleep-cap');
+  assert.equal(planCheck(accountOf(answered(10), now), { purpose: 'probe' }).overridable, undefined, 'an allowed plan has none');
+});
+
+const day = (y, mo, d, h = 12) => new Date(y, mo, d, h, 0, 0).getTime();   // local clock, so the day names are the machine's
+test('F4 useOf: one row per day newest first with answered/refused/notReached by route and kind; days outside the range or with no call are left out', () => {
+  const now = day(2026, 10, 28, 15);
+  const rows = [
+    { at: day(2026, 10, 28, 9), ok: true, purpose: 'turn' }, { at: day(2026, 10, 28, 10), ok: false, purpose: 'turn', code: 'http-500' }, { at: day(2026, 10, 28, 11), ok: false, purpose: 'turn', code: 'not-in-this-context' },
+    { at: day(2026, 10, 28, 12), ok: true, purpose: 'probe', override: true }, { at: day(2026, 10, 28, 13), ok: true, purpose: 'turn', route: 'cloud-pro' },
+    { at: day(2026, 10, 26, 9), ok: true, purpose: 'sleep' },
+    { at: day(2026, 8, 1, 9), ok: true, purpose: 'turn' },                // more than 30 days back
+    { at: now + 60_000, ok: true, purpose: 'turn' },                      // after now
+  ];
+  const u = useOf(rows, now);
+  assert.equal(u.days, 30); assert.equal(u.at, now); assert.equal(u.today, '2026-11-28');
+  assert.deepEqual(u.dayRows.map(d => [d.day, d.calls]), [['2026-11-28', 5], ['2026-11-26', 1]]);
+  const p = u.dayRows[0].routes.pcc;
+  assert.deepEqual([p.answered, p.refused, p.notReached], [2, 1, 1]);
+  assert.deepEqual(p.byKind.conversation, { answered: 1, refused: 1 }); assert.deepEqual(p.byKind.overrides, { answered: 1, refused: 0 });
+  assert.deepEqual(u.dayRows[0].routes['cloud-pro'].byKind.conversation, { answered: 1, refused: 0 });
+  assert.deepEqual(u.dayRows[1].routes.pcc.byKind.sleep, { answered: 1, refused: 0 });
+  assert.equal(useOf(rows, now, { days: 100 }).dayRows.length, 3, 'a longer range reaches the older day');
+  assert.deepEqual(useOf(null, now).dayRows, []);
+});
+
+test('F4 useOf: today\'s conversations by id, newest first; unnamed rows group by what they were for', () => {
+  const now = day(2026, 10, 28, 18);
+  const rows = [
+    { at: day(2026, 10, 28, 8), ok: true, purpose: 'turn', conversation: 'sess-a' }, { at: day(2026, 10, 28, 9), ok: true, purpose: 'turn', conversation: 'sess-a' },
+    { at: day(2026, 10, 28, 10), ok: false, purpose: 'turn', conversation: 'sess-b', code: 'http-500' },
+    { at: day(2026, 10, 28, 11), ok: true, purpose: 'turn' }, { at: day(2026, 10, 28, 12), ok: true, purpose: 'sleep' }, { at: day(2026, 10, 28, 13), ok: true, purpose: 'probe' },
+    { at: day(2026, 10, 27, 12), ok: true, purpose: 'turn', conversation: 'sess-old' },
+  ];
+  const c = useOf(rows, now).conversations;
+  assert.deepEqual(c.map(x => x.id), ['(checks)', '(sleep)', '(no conversation named)', 'sess-b', 'sess-a'], 'newest first call first');
+  assert.deepEqual(c.map(x => x.named), [false, false, false, true, true]);
+  const a = c.find(x => x.id === 'sess-a');
+  assert.deepEqual([a.calls, a.first, a.last], [2, day(2026, 10, 28, 8), day(2026, 10, 28, 9)]); assert.equal(a.routes.pcc.answered, 2);
+  assert.deepEqual(c.find(x => x.id === 'sess-b').routes.pcc.byKind.conversation, { answered: 0, refused: 1 });
 });

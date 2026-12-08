@@ -133,17 +133,17 @@ proves({ ...C, id: 'v6883.e6.the_pill_says_a_habit_in_its_own_words', sourceRef:
 
 /* v6.8.8.7 s2 (Gate A3): a made-up account, as the launcher's /tai/pcc/account sends it. */
 const acct = (pcc: Record<string, unknown> = {}, pro: Record<string, unknown> = {}): PccAccount => {
-  const route = (r: string, o: Record<string, unknown>) => ({ route: r, used: 0, answered: 0, byKind: { conversation: 0, sleep: 0, checks: 0 }, refusals: [], limit: { value: r === 'pcc' ? 140 : 50, basis: 'outside-estimate', at: null, from: 0 }, left: 0, limited: null, turnFirst: false, reserve: r === 'pcc' ? 60 : 20, ...o });
+  const route = (r: string, o: Record<string, unknown>) => ({ route: r, used: 0, answered: 0, refused: 0, notReached: 0, byKind: { conversation: 0, sleep: 0, checks: 0, overrides: 0, proving: 0 }, refusals: [], limit: { value: r === 'pcc' ? 140 : 50, basis: 'outside-estimate', at: null, from: 0 }, left: 0, limited: null, turnFirst: false, reserve: r === 'pcc' ? 77 : 28, ...o });
   return { at: 0, windowMs: 86_400_000, routes: { pcc: route('pcc', pcc), 'cloud-pro': route('cloud-pro', pro) }, checks: { used: 3, budget: 40, left: 37, sleepUsed: 1, sleepCap: 15, sleepLeft: 14 } } as unknown as PccAccount;
 };
 
 proves({ ...C, id: 'v6883.e2.the_private_clouds_day_is_split_into_sleeps_calls_and_the_live_ones', sourceRef: 'pccAccount.ts accountDetail ← locai-pcc-account.mjs byKind (replaced privateCloudTodayLine, v6.8.8.7 s2)' }, () => {
   const now = new Date(2026, 10, 28, 15).getTime();
-  const day = (conversation: number, checks: number, sleep: number) => accountDetail(acct({ used: conversation + checks + sleep, byKind: { conversation, checks, sleep } }), null, now);
-  assert.match(day(3, 3, 6), /last 24 hours: 12 calls: 3 in conversation, 3 in check-ups and probes, 6 while she slept/);
-  assert.match(day(0, 4, 0), /4 calls: 0 in conversation, 4 in check-ups and probes, 0 while she slept/, 'a day of check-ups only is not called conversation');
-  assert.match(day(0, 0, 1), /1 call: 0 in conversation, 0 in check-ups and probes, 1 while she slept/);
-  assert.match(day(2, 3, 2), /7 calls: 2 in conversation, 3 in check-ups and probes, 2 while she slept/, 'every kind is counted by itself');
+  const day = (conversation: number, checks: number, sleep: number) => accountDetail(acct({ used: conversation + checks + sleep, answered: conversation + checks + sleep, byKind: { conversation, checks, sleep, overrides: 0, proving: 0 } }), null, now);
+  assert.match(day(3, 3, 6), /last 24 hours: 12 answered: 3 in conversation, 3 in check-ups and probes, 6 while she slept/);
+  assert.match(day(0, 4, 0), /4 answered: 0 in conversation, 4 in check-ups and probes, 0 while she slept/, 'a day of check-ups only is not called conversation');
+  assert.match(day(0, 0, 1), /1 answered: 0 in conversation, 0 in check-ups and probes, 1 while she slept/);
+  assert.match(day(2, 3, 2), /7 answered: 2 in conversation, 3 in check-ups and probes, 2 while she slept/, 'every kind is counted by itself');
   assert.equal(PCC_CALLS_PER_NIGHT, 15, 'sleep\'s share is at most 15 of the checks\' 40 in 24 hours');
 });
 

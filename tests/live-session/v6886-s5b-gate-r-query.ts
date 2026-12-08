@@ -11,7 +11,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { existsSync, readFileSync } from 'node:fs';
 import { QUERY_WRITERS, LIVE_QUERY_WRITER, QUERY_WRITER_MS, QUERY_INSTRUCTIONS, QUERY_SCHEMA, QUERY_PCC_FORMAT, QUERY_ASKS, QUERY_KINDS, queryPrompt, writtenOf, pccLineValues, startsSearch, writeQuery, type QueryAsk, type SearchExchange } from '../../src/utils/tai/browser/queryWriter';
-import { withWebLookup, searchExchangeOf, setWebEmbedderForTests, forgetWebDocsForTests } from '../../src/utils/tai/browser/webLookup';
+import { withWebLookup, searchExchangeOf, COULD_NOT_LOOK_LINE, setWebEmbedderForTests, forgetWebDocsForTests } from '../../src/utils/tai/browser/webLookup';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import { createTypedRouter, type Decide, type Facts } from '../../src/utils/tai/router/router';
@@ -33,10 +33,10 @@ const aborted = (): AbortSignal => AbortSignal.abort();
 
 /* ── queryWriter.ts: the pure parts ── */
 proves({ ...C, id: 'v6886.s5b.r4_the_writers_the_live_one_and_the_bound', sourceRef: 'browser/queryWriter.ts QUERY_WRITERS, LIVE_QUERY_WRITER, QUERY_WRITER_MS, QUERY_ASKS' }, () => {
-  assert.deepEqual([...QUERY_WRITERS], ['apple', 'pcc'], 'two candidates, the ones route-1 measures');
+  assert.deepEqual([...QUERY_WRITERS], ['apple', 'pcc', 'cloud-pro', 'paid'], 's3 F6: Apple, and the writers the depth chart can ask (the private cloud, Cloud Pro, the paid brain)');
   assert.ok(QUERY_WRITERS.includes(LIVE_QUERY_WRITER), 'the live writer is one of the candidates'); assert.equal(LIVE_QUERY_WRITER, 'pcc', '6B C1: the private cloud writes (22 of 25 at 667 ms on e31728bc)');
   assert.equal(QUERY_WRITER_MS, 2500, 'a late writer means his words as heard after 2.5 s');
-  assert.deepEqual(Object.keys(QUERY_ASKS).sort(), ['apple', 'pcc'], 'each candidate has its ask');
+  assert.deepEqual(Object.keys(QUERY_ASKS).sort(), ['apple', 'cloud-pro', 'paid', 'pcc'], 'each candidate has its ask');
   assert.deepEqual(QUERY_SCHEMA.fields.map(f => f.name), ['search', 'asks', 'query']); assert.deepEqual([...QUERY_KINDS], ['question', 'yes', 'again', 'none']); assert.deepEqual(QUERY_SCHEMA.fields.find(f => f.name === 'asks')?.choices, ['question', 'yes', 'again', 'none']); assert.equal(QUERY_SCHEMA.name, 'TaiSearchQuery');
   assert.match(QUERY_PCC_FORMAT, /SEARCH:/); assert.match(QUERY_PCC_FORMAT, /YES:/); assert.match(QUERY_PCC_FORMAT, /AGAIN:/); assert.match(QUERY_PCC_FORMAT, /NO SEARCH/);
   assert.match(QUERY_INSTRUCTIONS, /yes to her offer/, 'the writer is told what a yes to her offer means'); assert.match(QUERY_INSTRUCTIONS, /try her last search again/i, 'and what asking her to try again means'); assert.match(QUERY_INSTRUCTIONS, /No search when[^.]*telling her something about himself, asking her to remember something, answering a question of hers that did not offer to look anything up, thanks/, '6B C1: the must-not-search kinds are named to the writer');
@@ -103,12 +103,12 @@ await provesAsync({ ...C, id: 'v6886.s5b.r4_writeQuery_search_no_search_failed_a
   const ask = (reply: unknown | (() => never)): QueryAsk => async (prompt) => { shown.push(prompt); clock += 180; if (typeof reply === 'function') (reply as () => never)(); return reply; };
   const ex: SearchExchange = { herLast: 'Want me to look that up?' };
   const found = await writeQuery('Sure.', ex, { ask: ask({ search: true, query: 'bread flour brands' }), now });
-  assert.deepEqual(found, { outcome: 'search', query: 'bread flour brands', ms: 180, by: 'pcc', kind: 'question' }, 'a search: the written query, its kind, the ms the ask took, the default writer (the private cloud)');
+  assert.deepEqual(found, { outcome: 'search', query: 'bread flour brands', ms: 180, by: 'pcc', kind: 'question', tried: ['pcc'] }, 'a search: the written query, its kind, the ms the ask took, the default writer (the private cloud)');
   assert.deepEqual(shown, [queryPrompt('Sure.', ex)], 'the ask was given the prompt from his message and the exchange');
-  clock = 2000; assert.deepEqual(await writeQuery('Sure.', ex, { ask: ask({ search: true, asks: 'yes', query: 'flour brands' }), now }), { outcome: 'search', query: 'flour brands', ms: 180, by: 'pcc', kind: 'yes' }, 'a yes is written as a yes');
-  clock = 5000; assert.deepEqual(await writeQuery('Thanks.', {}, { ask: ask({ search: false, query: '' }), now, writer: 'pcc' }), { outcome: 'no-search', query: null, ms: 180, by: 'pcc', kind: 'none' }, 'no search, by the writer named');
+  clock = 2000; assert.deepEqual(await writeQuery('Sure.', ex, { ask: ask({ search: true, asks: 'yes', query: 'flour brands' }), now }), { outcome: 'search', query: 'flour brands', ms: 180, by: 'pcc', kind: 'yes', tried: ['pcc'] }, 'a yes is written as a yes');
+  clock = 5000; assert.deepEqual(await writeQuery('Thanks.', {}, { ask: ask({ search: false, query: '' }), now, writer: 'pcc' }), { outcome: 'no-search', query: null, ms: 180, by: 'pcc', kind: 'none', tried: ['pcc'] }, 'no search, by the writer named');
   clock = 5000; const failed = await writeQuery('x', {}, { ask: ask(() => { throw new Error('model down'); }), now });
-  assert.deepEqual(failed, { outcome: 'failed', query: null, ms: 180, by: 'pcc' }, 'a throwing ask is failed, never thrown');
+  assert.deepEqual(failed, { outcome: 'failed', query: null, ms: 180, by: 'pcc', tried: ['pcc'] }, 'a throwing ask is failed, never thrown');
   clock = 0; assert.equal((await writeQuery('x', {}, { ask: () => Promise.reject(new Error('refused')), now })).outcome, 'failed', 'a rejecting ask is failed');
   for (const bad of [null, { search: true, query: '' }, { search: 'maybe' }, 'SEARCH: flour']) { clock = 0; const r = await writeQuery('x', {}, { ask: ask(bad), now }); assert.deepEqual([r.outcome, r.query], ['unusable', null], `${JSON.stringify(bad)} is unusable`); assert.equal(r.ms, 180); }
   clock = 900; const back = await writeQuery('x', {}, { ask: async () => { clock = 400; return { search: false }; }, now });
@@ -253,7 +253,7 @@ await provesAsync({ ...C, id: 'v6886.s5b.r4_freshLookup_a_written_query_is_the_o
     const t = await r.fresh('Sure, go ahead.', { fromExchange: true, herAsked: true });
     assert.deepEqual(t.searched, ['best bread flour brands bakers'], 'the search was the writer\'s query, never "sure go ahead"');
     assert.equal(t.lookups.length, 1); assert.deepEqual([t.lookups[0].query, t.lookups[0].source, t.lookups[0].followUp], ['best bread flour brands bakers', 'written', false]);
-    assert.deepEqual(Object.keys(t.route.query).sort(), ['by', 'ms', 'outcome', 'used']); assert.deepEqual([t.route.query.by, t.route.query.outcome, t.route.query.used], ['pcc', 'search', 'written']); assert.ok(Number.isFinite(t.route.query.ms) && t.route.query.ms >= 0);
+    assert.deepEqual(Object.keys(t.route.query).sort(), ['by', 'ms', 'outcome', 'tried', 'used']); assert.deepEqual([t.route.query.by, t.route.query.outcome, t.route.query.used], ['pcc', 'search', 'written']); assert.ok(Number.isFinite(t.route.query.ms) && t.route.query.ms >= 0);
     assert.ok(w.prompts[0].includes('Which flour do bakers use for bread?') && w.prompts[0].includes('Want me to look up which brands bakers like best?') && w.prompts[0].endsWith("Ty's message now: Sure, go ahead."), 'the writer read his turn before, her offer and his yes');
     const fresh = await r.fresh('which flour should I buy', { needsFreshInformation: true });
     assert.deepEqual(fresh.searched, ['best bread flour brands bakers'], 'a fresh turn is written the same way'); assert.equal(fresh.lookups[0].source, 'written');
@@ -300,16 +300,16 @@ await provesAsync({ ...C, id: 'v6886.s5b.r4_freshLookup_no_search_is_no_query_an
     }
   } finally { r.done(); }
 });
-await provesAsync({ ...C, id: 'v6886.s5b.r4_freshLookup_late_failed_unusable_search_his_words_on_a_fresh_turn_or_hand_up', sourceRef: 'webLookup.ts freshLookup (late / failed / unusable → as-heard)' }, async () => {
+await provesAsync({ ...C, id: 'v6886.s5b.r4_freshLookup_late_failed_unusable_search_nothing_and_say_so_on_a_fresh_turn', sourceRef: 'webLookup.ts freshLookup (late / failed / unusable → nothing searched, COULD_NOT_LOOK_LINE; v6.8.8.7 s3 F6)' }, async () => {
+  // v6.8.8.7 s3 F6: his sentence as heard is never searched. A fresh turn no writer could read searches nothing and is answered by LocAI's own line.
   const cases: Array<[string, (p: string) => WriterSays, string]> = [['late', () => 'hang', 'late'], ['failed', () => 'fail', 'failed'], ['unusable', () => ({ search: true, query: '' }), 'unusable']];
   for (const [label, writer, outcome] of cases) {
     const w = world(writer), r = lookupRig(w, []);
     try {
       const fresh = await r.fresh('Which flour is best for sourdough bread?', { needsFreshInformation: true });
-      assert.deepEqual(fresh.searched, ['Which flour is best for sourdough bread'], `${label}: his words as heard (the question mark off), on a fresh turn`);
-      assert.deepEqual([fresh.lookups[0].source, fresh.route.query.outcome, fresh.route.query.used], ['as-heard', outcome, 'as-heard']);
-      const handUp = await r.fresh('Which flour is best for rye bread?', { needsFreshInformation: true, handUp: 'apple' });
-      assert.deepEqual(handUp.searched, ['Which flour is best for rye bread'], `${label}: his words as heard on a hand-up`); assert.equal(handUp.lookups[0].source, 'as-heard');
+      assert.deepEqual(fresh.searched, [], `${label}: his words as heard are not searched`); assert.equal(fresh.lookups.length, 0);
+      assert.equal(fresh.out, COULD_NOT_LOOK_LINE, `${label}: LocAI says it could not look that up`); assert.deepEqual(fresh.reports, ['no-query']);
+      assert.deepEqual([fresh.route.query.outcome, fresh.route.query.used], [outcome, 'none']); assert.deepEqual(fresh.route.host, { kind: 'status', whole: true }, 'the line is marked as LocAI\'s own');
     } finally { r.done(); }
   }
 });
@@ -348,9 +348,9 @@ await provesAsync({ ...C, id: 'v6886.s6b.c1_search_for_x_is_the_decisions_fresh_
     const fresh = await r.fresh(lead, { needsFreshInformation: true });
     assert.deepEqual(fresh.searched, ['lumen bridge flowers growing'], 'with a fresh decision the writer\'s query is searched'); assert.equal(fresh.lookups[0].source, 'written'); assert.ok(w.prompts[0].endsWith(`Ty's message now: ${lead}`), 'the writer read his whole message');
   } finally { r.done(); }
-  for (const [label, writer, used] of [['failed', () => 'fail', 'as-heard'], ['late', () => 'hang', 'as-heard']] as Array<[string, (p: string) => WriterSays, string]>) {
+  for (const [label, writer] of [['failed', () => 'fail'], ['late', () => 'hang']] as Array<[string, (p: string) => WriterSays]>) {
     const ww = world(writer), rr = lookupRig(ww, []);
-    try { const t = await rr.fresh('search the web for lumen bridge flowers', { needsFreshInformation: true }); assert.deepEqual(t.searched, ['search the web for lumen bridge flowers'], `${label}: his words as heard on a fresh turn`); assert.equal(t.route.query.used, used); } finally { rr.done(); }
+    try { const t = await rr.fresh('search the web for lumen bridge flowers', { needsFreshInformation: true }); assert.deepEqual(t.searched, [], `${label}: his words as heard are never searched`); assert.equal(t.route.query.used, 'none'); assert.equal(t.out, COULD_NOT_LOOK_LINE); } finally { rr.done(); }
   }
 });
 

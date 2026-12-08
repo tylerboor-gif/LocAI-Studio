@@ -38,13 +38,14 @@ import { loadDeepFallback, offerDeepChoice, type DeepFallback } from './deepChoi
 import { deepToolsOn } from '../router/intents';
 import { TURN_TOOLS, TURN_TOOLS_RULE } from '../turn/tools';
 import { runDeepTool, type DeepToolCall, type DeepToolDeps } from '../turn/deepTools';
+import { setQueryWriterChain, type QueryWriterId } from '../browser/queryWriter';
 
 /** The setting: who holds the deep seat. */
 export type DeepBrain = 'pcc' | 'qwen';
 /** Who answered a deep turn: the private cloud, Cloud Pro (D1, when the private cloud cannot), or Qwen. */
 export type DeepAnswerer = 'pcc' | 'qwen' | 'cloud-pro';
 /** Why. `limited`: the private cloud is at its limit in LocAI's account (A2); `chosen-qwen`: he pressed Ask Qwen (D2). */
-export type DeepWhy = 'private-cloud' | 'setting' | 'cloud-off' | 'image' | 'asked-qwen' | 'qwen-first' | 'chosen-qwen' | 'limited' | 'serve-down' | 'pcc-error';
+export type DeepWhy = 'private-cloud' | 'setting' | 'cloud-off' | 'image' | 'asked-qwen' | 'qwen-first' | 'chosen-qwen' | 'limited' | 'serve-down' | 'pcc-error' | /** v6.8.8.7 s3 (F5): its Terminal window is not open */ 'window-closed';
 export const DEEP_BRAIN_KEY = 'locai:tai:deep-brain:v1';
 export const DEEP_BRAIN_OPTIONS: ReadonlyArray<{ value: DeepBrain; label: string }> = [{ value: 'pcc', label: 'Private cloud' }, { value: 'qwen', label: 'Qwen' }];
 /** [default] B4: Qwen is stopped after ten minutes unused while the private cloud holds the deep seat. */
@@ -110,8 +111,12 @@ const abortError = () => new DOMException('Deep seat cancelled', 'AbortError');
 
 /* ── D2: her words when the private cloud cannot answer (LocAI's own lines, host-marked; never given to a model) ── */
 const clock = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-type CannotWhy = 'limited' | 'serve-down' | 'pcc-error' | 'cloud-off';
+type CannotWhy = 'limited' | 'serve-down' | 'pcc-error' | 'cloud-off' | 'window-closed';
+/* v6.8.8.7 s3 (F5): on 12-08 every deep turn got fm's "not available in this context" (the private cloud's Terminal
+   window was not open) in about 10 ms and she said "Apple's private cloud didn't answer that" each time. That is the
+   private cloud down, not a failed answer: the launcher starts its route choice again (the window) and she says so. */
 const cannot = (why: CannotWhy, until: number | null) => why === 'limited' ? `Apple's private cloud is at its limit${until ? ` until about ${clock(until)}` : ''}`
+  : why === 'window-closed' ? "Apple's private cloud needs its own Terminal window, which isn't open; LocAI is reopening it"
   : why === 'serve-down' ? "Apple's private cloud isn't running right now" : why === 'cloud-off' ? 'Nothing may leave this Mac right now' : "Apple's private cloud didn't answer that";
 /** The one line when the answering brain changes. Pure. */
 export function switchLine(to: DeepAnswerer, why: CannotWhy | null, until: number | null): string {
@@ -124,7 +129,7 @@ export function askLine(why: CannotWhy, until: number | null, o: { cloudProTried
   return o.retry ? `${head} You can try again, or have Qwen answer on this Mac: the choice is beside the message box.`
     : `${head} You can have Qwen answer on this Mac (the choice is beside the message box)${until ? `, or ask again after about ${clock(until)}` : ''}.`;
 }
-const CANNOT = new Set<DeepWhy>(['limited', 'serve-down', 'pcc-error', 'cloud-off']);
+const CANNOT = new Set<DeepWhy>(['limited', 'serve-down', 'pcc-error', 'cloud-off', 'window-closed']);
 
 export interface DeepSeatDeps {
   pcc: TaiResponder; qwen: TaiResponder;
@@ -152,6 +157,16 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
   setMeanwhileWords(() => {
     const f = fallback(), pro = f !== 'ask' && cloudProKnown !== false && !!d.cloudPro;
     return pro ? 'Cloud Pro answers deep questions meanwhile.' : f === 'cloud-pro-qwen' ? 'Qwen answers deep questions meanwhile, on this Mac.' : 'She asks you meanwhile: try again later, or Qwen on this Mac.';
+  });
+  /* v6.8.8.7 s3 (F6): the query writer is asked of the chart's brains that can answer now, in the chart's order (the
+     private cloud when it is not limited and its launcher says it is up; Cloud Pro when the standing choice allows it and
+     its shortcut is ready); Apple's typed writer is asked after them (queryWriter.ts). Qwen never writes queries. */
+  setQueryWriterChain(async () => {
+    const out: QueryWriterId[] = [];
+    if (setting() !== 'pcc' || d.cloudAllowed?.() === false) return out;
+    if (!(await limitNow())) { const a = await (d.pcc.availability?.() ?? Promise.resolve({ available: true })).catch(() => ({ available: false })); if (a.available) out.push('pcc'); }
+    if (fallback() !== 'ask' && d.cloudPro) { const a = await (d.cloudPro.availability?.() ?? Promise.resolve({ available: true })).catch(() => ({ available: false })); if (a.available) out.push('cloud-pro'); }
+    return out;
   });
   const stopQwenLater = () => {
     if (idle) clearTimeout(idle);
@@ -307,8 +322,8 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
         pccPrepared = false;   // D4: a failed call forgets "ready"; the next turn reads the launcher's status again
         invalidatePccAccount();   // A2: a failed call may have been Apple's refusal for the limit; the chip and the next turn read it fresh
         if (signal.aborted || (e as Error)?.name === 'AbortError' || spoke || pick.why === 'image') throw e;   // Ty stopped it, words were out, or a look (its own refusal)
-        const limited = await limitNow();
-        return whenPccCannot(text, context, limited ? 'limited' : 'pcc-error', limited, { deepError: String((e as Error)?.message ?? e).slice(0, 160) });
+        const limited = await limitNow(), windowClosed = (e as { code?: unknown })?.code === 'not-in-this-context';
+        return whenPccCannot(text, context, limited ? 'limited' : windowClosed ? 'window-closed' : 'pcc-error', limited, { deepError: String((e as Error)?.message ?? e).slice(0, 160) });
       }
       if (!calls.length) return lead + out;
       try { return lead + await (d.runTool ?? runDeepTool)({ text, words: out, calls, context: { ...context, hold: undefined, onText }, seat: d.pcc, ...(d.toolDeps ? { deps: d.toolDeps } : {}) }); }

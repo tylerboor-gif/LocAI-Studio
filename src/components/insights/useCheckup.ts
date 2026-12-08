@@ -42,9 +42,10 @@ export function useCheckup(visible: boolean, onFinished?: () => void) {
   }, [list, withQwen]);
   const dismissFailed = useCallback(async () => { const id = failed?.runId; setFailed(null); setError(null); if (id) await evalsDismiss(id).catch(() => undefined); }, [failed]);
   /** v6.8.8.2 Gate A: "Check-up · Private cloud": Apple's private cloud alone, quick size. */
-  const startPrivateCloud = useCallback(async () => {
+  const startPrivateCloud = useCallback(async (o: { override?: boolean } = {}) => {
     setError(null);
-    try { setRun(await evalsRun({ size: 'quick', subjects: ['pcc'] })); } catch (e) { setError(String((e as Error)?.message ?? e)); }
+    // v6.8.8.7 s3 (F3): "Run it anyway" sends his override; the launcher grants this run's calls once.
+    try { setRun(await evalsRun({ size: 'quick', subjects: ['pcc'], ...(o.override ? { override: true } : {}) })); } catch (e) { setError(String((e as Error)?.message ?? e)); }
   }, []);
   const cancel = useCallback(async () => { if (runId) { await evalsCancel(runId).catch(() => undefined); const p = await evalsProgress(runId).catch(() => null); if (p) setRun(p); } }, [runId]);
 

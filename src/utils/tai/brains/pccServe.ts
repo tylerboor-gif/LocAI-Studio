@@ -27,6 +27,8 @@ export interface PccServeStatus {
   route?: PccRoute | null; routeLine?: string | null;
   pccCheck?: { available: boolean | null; via: PccRoute | null; checkedAt: number | null; checking: boolean; tried: PccRouteCheck[] };
   window?: { title: string; id: number; pid: number } | null;
+  /** v6.8.8.7 s3 (F5): while the private cloud's Terminal window is not open. */
+  down?: import('./pccAccount').PccAccount['down'];
 }
 
 export async function pccServeStatus(signal?: AbortSignal): Promise<PccServeStatus> {

@@ -335,7 +335,7 @@ export interface TaiTurnRoute {
   /** v6.8.8.2 B6: who looked at this turn's picture. */
   pictureBy?: 'pcc' | 'apple-on-device' | 'qwen';
   /** v6.8.8.7 s2 (Gate D): `limited` (LocAI's account) and `chosen-qwen` (his pill); `quota-*` are kept for older records. */
-  deepWhy?: 'private-cloud' | 'setting' | 'cloud-off' | 'image' | 'asked-qwen' | 'qwen-first' | 'chosen-qwen' | 'limited' | 'quota-approaching' | 'quota-reached' | 'serve-down' | 'pcc-error';
+  deepWhy?: 'private-cloud' | 'setting' | 'cloud-off' | 'image' | 'asked-qwen' | 'qwen-first' | 'chosen-qwen' | 'limited' | 'quota-approaching' | 'quota-reached' | 'serve-down' | 'pcc-error' | /** v6.8.8.7 s3 (F5) */ 'window-closed';
   deepError?: string;
   /** v6.8.8.7 s2 (Gate T2): the tools the deep brain called this turn, the one LocAI ran, and how it went. */
   deepTool?: { called: string[]; ran: string | null; outcome?: string };
@@ -431,7 +431,7 @@ export interface TaiTurnRoute {
   booking?: { id: string; state: string };
   /** v6.8.8.6 session 5B (R4): how this turn's query was written: which writer, what it came to, its ms, and what was searched
    *  (`written`, his words `as-heard`, or `none`). The heard-word check (`heardCheck`, below) is retired; older records keep it. */
-  query?: { by: 'apple' | 'pcc'; outcome: 'search' | 'no-search' | 'late' | 'failed' | 'unusable'; ms: number; used: 'written' | 'as-heard' | 'none'; /** 6C (K5): a failed private-cloud writer's call */ call?: PccCallFacts };
+  query?: { by: 'apple' | 'pcc' | /** v6.8.8.7 s3 (F6) */ 'cloud-pro' | 'paid'; /** F6: the writers asked, in order */ tried?: Array<'apple' | 'pcc' | 'cloud-pro' | 'paid'>; outcome: 'search' | 'no-search' | 'late' | 'failed' | 'unusable'; ms: number; used: 'written' | 'as-heard' | 'none'; /** 6C (K5): a failed private-cloud writer's call */ call?: PccCallFacts };
   heardCheck?: { outcome: 'fixed' | 'nothing-misheard' | 'unusable' | 'late' | 'failed' | 'stopped' | 'not-asked'; ms?: number; used?: boolean; why?: 'typed' | 'explicit' | 'earlier-turn' | 'follow-up' };
   /** v6.8.8.2 Gate F (F1, F6): the deep seat declined (a hand-up the decision refused, or a non-answer) and no lookup ran. */
   deepDeclined?: { why: 'hand-up-refused' | 'non-answer' };

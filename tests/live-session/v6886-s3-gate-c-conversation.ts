@@ -248,7 +248,13 @@ await provesAsync({ ...C, id: 'v6886.s3c.c9_a_web_read_is_never_marked_hands_and
 await provesAsync({ ...C, id: 'v6886.s3c.c4_web_answer_before_skips_the_reply_in_progress_and_a_hold', sourceRef: 'browser/webLookup.ts webAnswerBefore' }, async () => {
   const fixtures = await startFixtureServer();
   const L = await ttsLauncher('all-downloaded', { LOCAI_BROWSER_FIXTURES: '1', LOCAI_WEB_FIXTURE_ENGINES: fixtures.engineBase });
-  setNativeTransportForTests(L.fetcher); forgetWebDocsForTests();
+  // v6.8.8.7 s3 F6: his words as heard are never searched; the stand-in model writes the search (his words, the question mark off).
+  const writes = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const body = init?.body && /\/tai\/native\/invoke$/.test(String(input)) ? JSON.parse(String(init.body)) : null;
+    if (body?.op === 'decide' && body.args?.schema?.name === 'TaiSearchQuery') { const said = /ty's message now:\s*([\s\S]*)$/i.exec(String(body.args.prompt))?.[1]?.trim() ?? ''; return new Response(`${JSON.stringify({ t: 'result', result: { values: { search: true, query: said.replace(/[?!.\s]+$/, '') }, ms: 5 } })}\n`); }
+    return L.fetcher(input, init);
+  }) as typeof fetch;
+  setNativeTransportForTests(writes); forgetWebDocsForTests();
   let lastCtx: TaiResponderContext | null = null;
   const brain = { source: 'qwen-local', label: 'q', respond: async (_t: string, c: TaiResponderContext) => { lastCtx = c; return c.hostData ? 'From the pages [W1].' : 'model'; } } as unknown as TaiResponder;
   const web = withWebLookup(brain);

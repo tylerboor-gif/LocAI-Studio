@@ -11,7 +11,7 @@
 // withWebLookup over the fixture web twin; the brain and the typed decision are stand-ins. $0, no network beyond loopback.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { withWebLookup, forgetWebDocsForTests, setWebEmbedderForTests } from '../../src/utils/tai/browser/webLookup';
+import { withWebLookup, COULD_NOT_LOOK_LINE, forgetWebDocsForTests, setWebEmbedderForTests } from '../../src/utils/tai/browser/webLookup';
 import { setNativeTransportForTests, nativeConsentArm } from '../../src/utils/tai/nativeClient';
 import { ttsLauncher } from '../support/v6861-tts-launcher';
 import { startFixtureServer } from '../../scripts/tai-native/browser-fixtures.mjs';
@@ -116,11 +116,11 @@ await provesAsync({ ...C, id: 'v6884.a5.after_a_web_answer_only_a_turn_that_answ
     const handUpOwn = await turn('How wide is the lumen bridge?', {}, [earlier, offerReply]);
     assert.equal(handUpOwn.lookup?.source, 'written'); assert.match(handUpOwn.lookup!.query, /How wide is the lumen bridge/);
 
-    // The writer unavailable: a fresh turn or a hand-up searches his words as heard; an exchange turn (nobody asked for a search) searches nothing
+    // The writer unavailable (v6.8.8.7 s3 F6): his words as heard are never searched, on a fresh turn or not; a fresh turn is answered by LocAI's own line, an exchange turn (nobody asked for a search) searches nothing
     wrapped(() => 'fail');
     before = fixtures.hits.length;
     const asHeard = await turn('How tall is the lumen bridge?', {}, history);
-    assert.equal(asHeard.lookup?.source, 'as-heard'); assert.match(asHeard.lookup!.query, /How tall is the lumen bridge/); assert.ok(asHeard.hits > before);
+    assert.equal(asHeard.lookup, undefined, 'no writer: nothing searched'); assert.equal(asHeard.hits, before); assert.equal(asHeard.out, COULD_NOT_LOOK_LINE); assert.deepEqual(asHeard.reports, ['no-query']);
     before = fixtures.hits.length;
     const noWriterYes = await turn('Sure.', { fromExchange: true, needsFreshInformation: false }, [earlier, offerReply]);
     assert.equal(noWriterYes.out, null); assert.deepEqual(noWriterYes.reports, ['no-query']); assert.equal(noWriterYes.lookup, undefined); assert.equal(noWriterYes.hits, before, 'no writer, no search on a yes: never "sure"');

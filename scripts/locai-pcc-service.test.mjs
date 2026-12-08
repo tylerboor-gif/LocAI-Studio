@@ -317,7 +317,7 @@ test('tty route: fm serve\'s stdin is the launcher\'s own terminal, output still
   assert.deepEqual(s.pccCheck.tried.map(t => [t.route, t.code]), [['tty', 'ok']]);
   const pccCalls = r.fetches.filter(u => String(u).endsWith('/v1/chat/completions'));
   assert.equal(pccCalls.length, 1, 'exactly one check call');
-  assert.equal(r.svc.status().receipts.at(-1).purpose, 'test');
+  assert.equal(r.svc.status().receipts.at(-1).purpose, 'prove', 'the proving call is its own purpose, never a check');
   assert.match(s.routeLine, /LocAI's own Terminal session/);
   assert.equal(r.scripts.length, 0, 'no Terminal window when the tty route works');
   await r.svc.stop();
@@ -783,7 +783,7 @@ test('A1 GET /tai/pcc/account answers the account, and refuses a caller without 
   r.svc.usage.append({ at: Date.now() - 800, ok: true, via: 'shortcut', purpose: 'probe', route: 'cloud-pro' });
   const a = await call(r.svc, 'GET', '/tai/pcc/account');
   assert.equal(a.code, 200);
-  assert.deepEqual(a.body.routes.pcc.byKind, { conversation: 1, sleep: 1, checks: 0 }); assert.equal(a.body.routes['cloud-pro'].used, 1);
+  assert.deepEqual(a.body.routes.pcc.byKind, { conversation: 1, sleep: 1, checks: 0, overrides: 0, proving: 0 }); assert.equal(a.body.routes['cloud-pro'].used, 1);
   assert.equal(a.body.routes.pcc.limit.value, 140); assert.equal(a.body.checks.budget, 40);
   assert.equal((await call(r.svc, 'GET', '/tai/pcc/account', undefined, { host: '127.0.0.1:5173' })).code, 403);
 });
@@ -794,7 +794,7 @@ test('A1 the account the launcher keeps: usage.account() splits by kind and rout
   r.svc.usage.append({ at: Date.now() - 900, ok: true, via: 'shortcut', purpose: 'sleep' });
   r.svc.usage.append({ at: Date.now() - 800, ok: true, via: 'shortcut', purpose: 'probe', route: 'cloud-pro' });
   const a = r.svc.usage.account();
-  assert.deepEqual(a.routes.pcc.byKind, { conversation: 1, sleep: 1, checks: 0 }); assert.equal(a.routes['cloud-pro'].used, 1); assert.equal(a.routes['cloud-pro'].byKind.checks, 1);
+  assert.deepEqual(a.routes.pcc.byKind, { conversation: 1, sleep: 1, checks: 0, overrides: 0, proving: 0 }); assert.equal(a.routes['cloud-pro'].used, 1); assert.equal(a.routes['cloud-pro'].byKind.checks, 1);
   assert.equal(a.routes.pcc.limit.value, 140); assert.equal(a.checks.budget, 40); assert.equal(a.checks.used, 2, 'the sleep call and the Cloud Pro probe share the budget');
   assert.deepEqual(r.svc.status().usage.account.routes.pcc.byKind, a.routes.pcc.byKind);
 });
@@ -904,5 +904,166 @@ test('T1 generate: a second call with the tool exchange reaches fm serve; 9 tool
   const out = await call(r.svc, 'POST', '/tai/pcc/generate', { requestId: 't1-nine', messages: [{ role: 'user', content: 'hi' }], tools: nine }, undefined, b.res);
   assert.equal(out.code, 422); assert.equal(out.body.code, 'too-many-tools');
   assert.equal(bodies.length, 1, 'fm serve received nothing more'); assert.equal(b.lines.length, 0);
+  await r.svc.stop();
+});
+
+/* ── v6.8.8.7 session 3, Gate F: the account counts answers (F1), Run it anyway (F3), the use view (F4), the proving call and
+      the private cloud's closed window (F5) ── */
+const settle = async (r, n) => { for (let i = 0; i < 80 && r.svc.usage.rows().length < n; i++) await new Promise(res => setTimeout(res, 10)); return r.svc.usage.rows(); };
+const windowOsa = (state = { alive: true }) => async (script, { dir }) => { if (/do script/.test(script)) { writeFileSync(join(dir, 'terminal.pid'), '5150\n'); return { code: 0, stdout: '321', stderr: '' }; } return { code: 0, stdout: 'true', stderr: '' }; };
+const addRows = (r, n, row) => { const at = Date.now() - 60_000; for (let i = 0; i < n; i++) r.svc.usage.append({ at: at - i, ok: true, via: 'serve', ...row }); };
+
+test('F5 with the check budget spent, a start still reaches the window route: the proving call is never refused by the account', async () => {
+  const r = rig({ port: PORT, checkContext: true, tty: true, fetchImpl: routeFetch(n => n === 1), pidAlive: (pid) => pid === 5150, osascript: windowOsa() });
+  addRows(r, 45, { purpose: 'checkup' });   // the checks' budget (40) is spent
+  assert.equal(r.svc.usage.account().checks.left, 0);
+  const s = await r.svc.start();
+  assert.equal(s.state, 'ready'); assert.equal(s.route, 'window', 'the tty route got fm\'s context refusal and the window route was tried');
+  assert.equal(s.pccCheck.available, true); assert.deepEqual(s.pccCheck.tried.map(t => [t.route, t.code]), [['tty', 'not-in-this-context'], ['window', 'ok']]);
+  const pccCalls = r.fetches.filter(u => String(u).endsWith('/v1/chat/completions'));
+  assert.equal(pccCalls.length, 2, 'one proving call on each route, none held back in the launcher');
+  const rows = await settle(r, 47);
+  const prove = rows.filter(x => x.purpose === 'prove');
+  assert.equal(prove.length, 2, 'both proving calls are logged under their own purpose');
+  assert.deepEqual(prove.map(x => x.ok), [false, true]); assert.equal(prove[0].code, 'not-in-this-context'); assert.equal('limit' in prove[0], false, 'a closed window is not a refusal for the limit');
+  assert.equal(r.svc.usage.account().checks.left, 0, 'proving is drawn from no budget');
+  r.svc.shutdown();
+});
+
+test('F5 the proving call goes even when the route is limited, and at most once per route per start', async () => {
+  const r = rig({ port: PORT, checkContext: true, tty: true, fetchImpl: routeFetch(() => false) });
+  const t = Date.now() - 5 * 60_000;
+  for (let i = 0; i < 20; i++) r.svc.usage.append({ at: t - 60_000 * (20 - i), ok: true, via: 'serve', purpose: 'turn' });
+  r.svc.usage.append({ at: t, ok: false, limit: true, via: 'serve', purpose: 'turn', code: '429' });
+  assert.ok(r.svc.usage.account().routes.pcc.limited);
+  const s = await r.svc.start();
+  assert.equal(s.pccCheck.available, true, 'it reached Apple: the proving call is how the route is known');
+  assert.equal(r.fetches.filter(u => String(u).endsWith('/v1/chat/completions')).length, 1);
+  await r.svc.stop();
+});
+
+test('F5 a proving call that did not reach Apple does not mark the route proved', async () => {
+  const r = rig({ port: PORT, checkContext: true, tty: true, fetchImpl: async (url) => (String(url).endsWith('/health') ? new Response('ok') : new Response('busy', { status: 500 })) });
+  const s = await r.svc.start();
+  assert.equal(s.route, 'tty'); assert.equal(s.pccCheck.available, null, 'not marked proved');
+  assert.equal(s.pccCheck.tried.at(-1).proved, false); assert.equal(s.pccCheck.tried.at(-1).code, 'http-500');
+  await r.svc.stop();
+});
+
+test('F5 reachedApple: an answer, a limit refusal or Apple\'s own error reached it; fm\'s refusal, a launcher refusal and a transport error did not', async () => {
+  const { reachedApple } = await import('./locai-pcc-service.mjs');
+  assert.equal(reachedApple({ ok: true }), true); assert.equal(reachedApple({ ok: false, httpStatus: 429 }), true); assert.equal(reachedApple({ ok: false, error: { code: 'apple-error' } }), true);
+  assert.equal(reachedApple({ ok: false, httpStatus: 503, error: { code: 'http-503', body: REFUSED_503 } }), false); assert.equal(reachedApple({ ok: false, error: { code: 'check-budget' } }), false);
+  assert.equal(reachedApple({ ok: false, error: { code: 'error' } }), false); assert.equal(reachedApple(null), false);
+});
+
+/** A started tty-route service that answers pcc until `close()`; then fm refuses with its 503 until a Terminal window is opened. */
+async function liveRig() {
+  let closed = false;
+  const reached = [];
+  const osa = async (script, o) => { if (/do script/.test(script)) closed = false; return windowOsa()(script, o); };
+  const r = rig({ port: PORT, checkContext: true, tty: true, pidAlive: (pid) => pid === 5150, osascript: osa,
+    fetchImpl: async (url, init) => { if (String(url).endsWith('/health')) return new Response('ok'); reached.push(JSON.parse(init.body)); if (closed) return new Response(JSON.stringify({ error: { message: REFUSED_503 } }), { status: 503 }); return new Response(sseBody(SSE), { status: 200 }); } });
+  const s = await r.svc.start();
+  const chatVia = async (body) => { const { res, lines } = sink(); await call(r.svc, 'POST', '/tai/pcc/chat', { messages: [{ role: 'user', content: 'hi' }], ...body }, undefined, res); return lines.at(-1); };
+  return { ...r, s, reached, chatVia, close: () => { closed = true; } };
+}
+const waitFor = async (f) => { for (let i = 0; i < 200 && !f(); i++) await new Promise(res => setTimeout(res, 10)); };
+
+test('F5 a live call refused with "not available in this context": code not-in-this-context, not a limit; the route choice starts again once (tty to window) and `down` says so', async () => {
+  const r = await liveRig();
+  assert.equal(r.s.route, 'tty'); assert.equal(r.s.down, null);
+  r.close();
+  const refused = await r.chatVia({ requestId: 'f5-live', purpose: 'turn', conversation: 'sess-1' });
+  assert.equal(refused.type, 'error'); assert.equal(refused.code, 'not-in-this-context');
+  const d = r.svc.status().down;
+  assert.equal(d.why, 'not-in-this-context'); assert.equal(d.reopening, true); assert.match(d.line, /needs its own Terminal window.*is reopening it/s);
+  const row = (await settle(r, 2)).find(x => x.purpose === 'turn');
+  assert.equal(row.code, 'not-in-this-context'); assert.equal('limit' in row, false); assert.equal(row.conversation, 'sess-1');
+  const acct = await call(r.svc, 'GET', '/tai/pcc/account');
+  assert.equal(acct.body.down.why, 'not-in-this-context', 'the account carries it for the chip');
+  assert.equal(acct.body.routes.pcc.notReached, 1); assert.equal(acct.body.routes.pcc.refused, 0); assert.equal(acct.body.routes.pcc.limited, null);
+  await waitFor(() => r.svc.status().route === 'window' && r.svc.status().pccCheck.available === true && r.svc.status().down === null);
+  assert.equal(r.svc.status().route, 'window', 'the next route is the window'); assert.equal(r.svc.status().down, null, 'proved again: no longer down');
+  assert.ok(r.scripts.some(x => /do script/.test(x)), 'the window was opened');
+  r.svc.shutdown();
+});
+
+test('F5 a second context refusal in the same start sets available false and stops reopening (it goes round once only)', async () => {
+  const r = await liveRig();
+  r.close(); await r.chatVia({ requestId: 'f5-a' });
+  await waitFor(() => r.svc.status().route === 'window' && r.svc.status().pccCheck.available === true);
+  const windows = r.scripts.filter(x => /do script/.test(x)).length;
+  r.close();
+  assert.equal((await r.chatVia({ requestId: 'f5-b' })).code, 'not-in-this-context');
+  const st = r.svc.status();
+  assert.equal(st.pccCheck.available, false); assert.equal(st.down.reopening, false); assert.match(st.down.line, /tried to reopen it once and could not/);
+  assert.equal(r.scripts.filter(x => /do script/.test(x)).length, windows, 'no second window is opened');
+  r.svc.shutdown();
+});
+
+test('F3 POST /tai/pcc/override grants only when planCheck refused for the budget or the reserve; calls under it go and are logged override:true; it ends with its calls or by hand', async () => {
+  const r = await accountRig();
+  assert.equal((await call(r.svc, 'POST', '/tai/pcc/override', { kind: 'checkup', planned: 3 })).body.why, 'not-needed', 'an allowed plan needs none');
+  assert.equal((await call(r.svc, 'POST', '/tai/pcc/override', { kind: 'nope', planned: 3 })).body.why, 'bad-request');
+  addRows(r, 40, { purpose: 'checkup' });
+  assert.equal((await r.chatVia({ requestId: 'o-no', purpose: 'probe' })).last.code, 'check-budget'); assert.equal(r.reached.length, 0);
+  const g = await call(r.svc, 'POST', '/tai/pcc/override', { kind: 'probe', planned: 2 });
+  assert.equal(g.code, 200); assert.equal(g.body.granted, true); assert.match(g.body.line, /Running it anyway.*up to 2 calls/);
+  assert.equal((await r.chatVia({ requestId: 'o-1', purpose: 'probe' })).last.type, 'done');
+  assert.equal((await r.chatVia({ requestId: 'o-2', purpose: 'probe' })).last.type, 'done');
+  assert.equal((await r.chatVia({ requestId: 'o-3', purpose: 'probe' })).last.code, 'check-budget', 'the grant is used up');
+  assert.equal(r.reached.length, 2);
+  const over = (await settle(r, 42)).filter(x => x.override === true);
+  assert.equal(over.length, 2); assert.ok(over.every(x => x.purpose === 'probe' && x.ok));
+  const acct = r.svc.usage.account().routes.pcc;
+  assert.equal(acct.byKind.overrides, 2); assert.equal(r.svc.usage.account().checks.used, 40, 'his override is not drawn from the checks\' budget');
+  assert.equal((await call(r.svc, 'POST', '/tai/pcc/override', { kind: 'checkup', planned: 2 })).body.granted, true);
+  assert.equal((await call(r.svc, 'POST', '/tai/pcc/override/end', { kind: 'checkup' })).body.ended, true);
+  assert.equal((await r.chatVia({ requestId: 'o-4', purpose: 'checkup' })).last.code, 'check-budget', 'ended by hand');
+  assert.equal((await call(r.svc, 'POST', '/tai/pcc/override/end', { kind: 'checkup' })).body.ended, false);
+  await r.svc.stop();
+});
+
+test('F3 a grant is never given for a limit, and a limited route still refuses a call under one', async () => {
+  const r = await accountRig();
+  const t = Date.now() - 5 * 60_000;
+  for (let i = 0; i < 20; i++) r.svc.usage.append({ at: t - 60_000 * (20 - i), ok: true, via: 'serve', purpose: 'checkup' });
+  r.svc.usage.append({ at: t, ok: false, limit: true, via: 'serve', purpose: 'turn', code: '429' });
+  const g = await call(r.svc, 'POST', '/tai/pcc/override', { kind: 'checkup', planned: 1 });
+  assert.equal(g.body.granted, false); assert.equal(g.body.why, 'limited');
+  assert.equal((await r.chatVia({ requestId: 'ol', purpose: 'checkup' })).last.code, 'limited'); assert.equal(r.reached.length, 0);
+  await r.svc.stop();
+});
+
+test('F3 a grant ends after two hours; the replay grant covers turn calls and Cloud Pro rows from /tai/pcc/usage', async () => {
+  const r = await accountRig();
+  addRows(r, 40, { purpose: 'checkup' });
+  assert.equal((await call(r.svc, 'POST', '/tai/pcc/override', { kind: 'replay', planned: 3 })).body.granted, true);
+  assert.equal((await r.chatVia({ requestId: 'rp-1', purpose: 'turn' })).last.type, 'done');
+  const used = await call(r.svc, 'POST', '/tai/pcc/usage', { via: 'shortcut', ok: true, purpose: 'turn', route: 'cloud-pro' });
+  assert.equal(used.body.row.override, true, 'a Cloud Pro row logged during the replay is part of it');
+  await call(r.svc, 'POST', '/tai/pcc/override/end', { kind: 'replay' });
+  const after = await call(r.svc, 'POST', '/tai/pcc/usage', { via: 'shortcut', ok: true, purpose: 'turn' });
+  assert.equal('override' in after.body.row, false, 'after the grant, a turn is an ordinary one');
+  await r.svc.stop();
+});
+
+test('F4 usage rows keep a conversation id only when it is an id; GET /tai/pcc/use answers days and conversations', async () => {
+  const r = await accountRig();
+  const a = await r.chatVia({ requestId: 'u-1', purpose: 'turn', conversation: 'sess-abc_1.2:3' });
+  assert.equal(a.last.type, 'done');
+  await r.chatVia({ requestId: 'u-2', purpose: 'turn', conversation: 'has spaces and <html>' });
+  await r.chatVia({ requestId: 'u-3', purpose: 'turn', conversation: 'x'.repeat(65) });
+  const rows = await settle(r, 3);
+  assert.deepEqual(rows.map(x => x.conversation), ['sess-abc_1.2:3', undefined, undefined]);
+  const viaUsage = await call(r.svc, 'POST', '/tai/pcc/usage', { via: 'shortcut', ok: true, route: 'cloud-pro', conversation: 'sess-abc_1.2:3' });
+  assert.equal(viaUsage.body.row.conversation, 'sess-abc_1.2:3');
+  const use = await call(r.svc, 'GET', '/tai/pcc/use');
+  assert.equal(use.code, 200); assert.equal(use.body.days, 30); assert.ok(Array.isArray(use.body.dayRows) && use.body.dayRows.length >= 1);
+  const named = use.body.conversations.find(c => c.id === 'sess-abc_1.2:3');
+  assert.equal(named.calls, 2); assert.equal(named.routes.pcc.answered, 1); assert.equal(named.routes['cloud-pro'].answered, 1);
+  assert.ok(use.body.conversations.some(c => c.id === '(no conversation named)'));
+  assert.equal((await call(r.svc, 'GET', '/tai/pcc/use', undefined, { host: '127.0.0.1:5173' })).code, 403);
   await r.svc.stop();
 });

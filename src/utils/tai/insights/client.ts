@@ -66,7 +66,7 @@ export const recordDeskLabHealth = (reading: { runId: string; analysisPerSecond?
 export interface EvalSkill { id: string; name: string; subjects: string[]; judged: boolean; quickMs: number; fullMs: number }
 export interface EvalsList { skills: EvalSkill[]; subjects: Record<string, string>; estimates: Record<'quick' | 'full', number>;
   /** v6.8.8.2 Gate A: "Check-up · Private cloud": its time and the calls of Apple's allowance it spends (absent from an older launcher). */
-  privateCloud?: { estimateMs: number; calls: number; skills: string[]; /** v6.8.8.7 s2 (A4): whether the account allows it now, in words */ plan?: { allowed: boolean; line: string } };
+  privateCloud?: { estimateMs: number; calls: number; skills: string[]; /** v6.8.8.7 s2 (A4): whether the account allows it now, in words */ plan?: { allowed: boolean; line: string; /** v6.8.8.7 s3 (F3) */ overridable?: boolean; overrideLine?: string } };
   /** v6.8.8.3 Gate A: what a check-up asks by default, and whether Qwen is loaded now (absent from an older launcher). */
   defaultSubjects?: string[]; qwenLoaded?: boolean }
 export interface EvalsStatus { engine: 'swift' | 'fixture'; ready: boolean; firstRun: boolean; running: EvalProgress | null;
@@ -121,14 +121,14 @@ async function pccTurnForEvals(): Promise<{ system: string; prefix: string; web?
     return t.system.trim() ? { system: t.system.slice(0, 64_000), prefix: t.prefix.slice(0, 8_000), ...(t.web ? { web: { note: t.web.note.slice(0, 8_000), owner: t.web.owner.slice(0, 200) } } : {}) } : undefined;
   } catch { return undefined; }
 }
-export const evalsRun = async (o: { skillIds?: string[]; subjects?: string[]; size: 'quick' | 'full' }) => {
+export const evalsRun = async (o: { skillIds?: string[]; subjects?: string[]; size: 'quick' | 'full'; /** v6.8.8.7 s3 (F3): Ty's "Run it anyway" */ override?: boolean }) => {
   const appleLightInstructions = await appleLightForEvals();
   // v6.8.8.2 Gate C (C8b): every check-up runs Qwen (and the private cloud) under her real instructions, as her turns do;
   // before, the app's check-up gave Qwen the short stand-in and only the probe's runs gave the real ones (each result's
   // `instructions` says which).
   const qwenInstructions = o.subjects?.some(s => s === 'qwen' || s === 'pcc') ? await qwenInstructionsForEvals() : undefined;
   const pccTurn = o.subjects?.includes('pcc') ? await pccTurnForEvals() : undefined;
-  return post<EvalProgress>('/tai/evals/run', { skills: o.skillIds, subjects: o.subjects, size: o.size, ...(appleLightInstructions ? { appleLightInstructions } : {}), ...(qwenInstructions ? { qwenInstructions } : {}), ...(pccTurn ? { pccTurn } : {}) });
+  return post<EvalProgress>('/tai/evals/run', { skills: o.skillIds, subjects: o.subjects, size: o.size, ...(o.override ? { override: true } : {}), ...(appleLightInstructions ? { appleLightInstructions } : {}), ...(qwenInstructions ? { qwenInstructions } : {}), ...(pccTurn ? { pccTurn } : {}) });
 };
 export const evalsProgress = (runId: string) => get<EvalProgress>(`/tai/evals/progress?runId=${encodeURIComponent(runId)}`);
 export const evalsDismiss = (runId: string) => post<{ dismissed: boolean }>('/tai/evals/dismiss', { runId });

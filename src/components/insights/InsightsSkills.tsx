@@ -90,6 +90,11 @@ export function InsightsSkills({ summary, error, reload, model, visible, open }:
         </ButtonRow>
         {/* v6.8.8.7 s2 (A4): what the private cloud's check-up would spend and what is left, said before it starts. */}
         {idle && checkup.privateCloud?.plan && <p className="ins-fine" role="status" data-sk-pcc-plan={checkup.privateCloud.plan.allowed ? 'allowed' : 'not-now'}>{checkup.privateCloud.plan.line}</p>}
+        {/* v6.8.8.7 s3 (F3): refused by the budget, never by Apple's limit: what it would spend and leave, and a pill to run it that once. */}
+        {idle && checkup.privateCloud?.plan && !checkup.privateCloud.plan.allowed && checkup.privateCloud.plan.overridable && <div className="sk-replay-anyway" data-sk-pcc-anyway>
+          <p className="ins-fine" role="status">{checkup.privateCloud.plan.overrideLine}</p>
+          <Button variant="secondary" size="sm" disabled={!checkup.status} onClick={() => void checkup.startPrivateCloud({ override: true })} data-sk-pcc-run-anyway>Run it anyway</Button>
+        </div>}
         <ReplayArrangementPills replay={replay} />
         <p className="ins-fine" role="status" data-sk-replay-state>{replayStateLine(replay.progress, replay.running)}</p>
         {!replay.running && replay.result && <ReplayResults result={replay.result} />}

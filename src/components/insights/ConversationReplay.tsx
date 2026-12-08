@@ -7,27 +7,38 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, DetailPill, Segmented, Stat } from '../ui';
 import { missLine, type ReplayJudged } from '../../../scripts/probe/probes/replay-lib.mjs';
 import { REPLAY_ARRANGEMENTS, REPLAY_LINE, REPLAY_TURNS, replayCalls, replayExport, replayPlan, runConversationReplay, type ReplayArrangement, type ReplayResult } from '../../utils/tai/telemetry/replay';
-import type { PccPlan } from '../../utils/tai/brains/pccAccount';
+import { overridePccCalls, type PccPlan } from '../../utils/tai/brains/pccAccount';
 import type { SpeedScriptProgress } from '../../utils/tai/telemetry/speedScript';
 
 /* v6.8.8.7 s2 (Gate J3): the run's arrangement (two pills), and the account's plan for it in words: what it will spend and
    what is left. It does not start when the account forbids it (the private cloud at its limit, the checks' budget spent, or
    conversation's reserve). */
+/* v6.8.8.7 s3 (F3): when the checks' budget or conversation's reserve refuses the run (never Apple's limit), the line says
+   what it would spend and what would be left for conversation, and a pill runs it that once; its calls are logged as his
+   override. */
 export interface ReplayRun { progress: SpeedScriptProgress | null; result: ReplayResult | null; running: boolean; start: () => void; stop: () => void;
-  arrangement: ReplayArrangement; setArrangement: (a: ReplayArrangement) => void; plan: PccPlan | null }
-export function useConversationReplay(run: typeof runConversationReplay = runConversationReplay, plan: typeof replayPlan = replayPlan): ReplayRun {
+  arrangement: ReplayArrangement; setArrangement: (a: ReplayArrangement) => void; plan: PccPlan | null; runAnyway: () => void; overrideLine: string | null }
+export function useConversationReplay(run: typeof runConversationReplay = runConversationReplay, plan: typeof replayPlan = replayPlan, override: typeof overridePccCalls = overridePccCalls): ReplayRun {
   const [progress, setProgress] = useState<SpeedScriptProgress | null>(null), [result, setResult] = useState<ReplayResult | null>(null), [running, setRunning] = useState(false);
   const [arrangement, setArrangement] = useState<ReplayArrangement>('as-is'), [planNow, setPlan] = useState<PccPlan | null>(null);
   const stopper = useRef<AbortController | null>(null);
+  const [overrideLine, setOverrideLine] = useState<string | null>(null);
   useEffect(() => () => stopper.current?.abort(), []);
   useEffect(() => { let live = true; setPlan(null); void plan(arrangement).then(p => { if (live) setPlan(p); }); return () => { live = false; }; }, [arrangement, running, plan]);
-  const start = () => {
-    if (running || !planNow?.allowed) return;
+  const begin = (granted: boolean) => {
     const ac = new AbortController(); stopper.current = ac;
     setRunning(true); setResult(null); setProgress(null);
-    void run({ signal: ac.signal, onProgress: setProgress, arrangement }).then(r => { setResult(r); setProgress(r.progress); }, () => undefined).finally(() => setRunning(false));
+    void run({ signal: ac.signal, onProgress: setProgress, arrangement, ...(granted ? { override: true } : {}) }).then(r => { setResult(r); setProgress(r.progress); }, () => undefined).finally(() => setRunning(false));
   };
-  return { progress, result, running, start, stop: () => stopper.current?.abort(), arrangement, setArrangement, plan: planNow };
+  const start = () => { if (running || !planNow?.allowed) return; setOverrideLine(null); begin(false); };
+  const runAnyway = () => {
+    if (running || planNow?.allowed || !planNow?.overridable) return;
+    void override({ kind: 'replay', planned: replayCalls(arrangement) }).then(g => {
+      setOverrideLine(g ? g.line : 'LocAI could not read its account of private-cloud calls, so the replay does not start.');
+      if (g?.granted) begin(true);
+    });
+  };
+  return { progress, result, running, start, stop: () => stopper.current?.abort(), arrangement, setArrangement, plan: planNow, runAnyway, overrideLine };
 }
 
 /** The button for the check-up row. */
@@ -44,6 +55,11 @@ export function ReplayArrangementPills({ replay }: { replay: ReplayRun }) {
     <Segmented label="Conversation replay runs" value={a} tabs={REPLAY_ARRANGEMENTS.map(x => ({ id: x.id, label: x.label }))} onChange={replay.setArrangement} />
     <p className="ins-fine" role="status" data-sk-replay-plan={!replay.plan ? 'reading' : replay.plan.allowed ? 'allowed' : 'not-now'}>
       {`${a === 'deep-first' ? 'Deep brain first, with tools (for this run only)' : 'As she is'}: about ${calls} private-cloud calls. `}{replay.plan ? replay.plan.line : 'Reading what is left…'}</p>
+    {replay.plan && !replay.plan.allowed && replay.plan.overridable && <div className="sk-replay-anyway" data-sk-replay-anyway>
+      <p className="ins-fine" role="status">{replay.plan.overrideLine}</p>
+      <Button variant="secondary" size="sm" onClick={replay.runAnyway} data-sk-replay-run-anyway>Run it anyway</Button>
+    </div>}
+    {replay.overrideLine && <p className="ins-fine" role="status" data-sk-replay-override>{replay.overrideLine}</p>}
   </div>;
 }
 
