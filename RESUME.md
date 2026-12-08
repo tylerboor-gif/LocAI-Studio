@@ -16,8 +16,6 @@ Never type a SHA: each command fills it in. You edit no file. If a step shows so
    ```
 5. **Send the planner the export from step 3.** The receipt posts itself (it asks "Post it?" first).
 
-The CI Mac: the self-hosted runner lost contact with GitHub at about 00:44 UTC on 12-08, so this branch's CI runs wait in the queue until the CI VM is back on.
-
 ## Questions for Ty
 
 One table, each with its default, what it means in use and a scenario: [GATE_S1](docs/build-contract/v6.8.8.7/GATE_S1.md), "Questions for Ty" (S1-1 to S1-5). Where you do not answer, the default stands.
@@ -25,7 +23,7 @@ One table, each with its default, what it means in use and a scenario: [GATE_S1]
 ## Status
 
 - v6.8.8.7 started 12-08 from `d8f76b07`. Plan [PLAN](docs/build-contract/v6.8.8.7/PLAN.md), kickoff [SESSION_1](docs/build-contract/v6.8.8.7/SESSION_1.md), report [GATE_S1](docs/build-contract/v6.8.8.7/GATE_S1.md), gate by gate [BUILD_STATE](BUILD_STATE.md).
-- Session 1 built the measure (the conversation replay and stage `replay-1`) and got the facts session 2 needs (what the private cloud says when it fails; tool calls whole; who reads a turn best; three ways to Apple's cloud). Nothing she says or does changed.
+- Session 1 built the measure (the conversation replay and stage `replay-1`) and got the facts session 2 needs (what the private cloud says when it fails; tool calls whole; who reads a turn best; three ways to Apple's cloud). Nothing she says or does changed. CI is green on `a71e759d`, run [47963009171](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/47963009171) (quick lane PASS, 242 of 242).
 - v6.8.8.6 "Errand" is merged to `main` (PR #125). Still open from it: the milestone grid on its merge and Checkpoints 1 and 2 (booking on the practice site and on ParkRDU); [CLOSEOUT](docs/build-contract/v6.8.8.6/CLOSEOUT.md).
 
 ## Carried
