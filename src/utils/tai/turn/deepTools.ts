@@ -1,0 +1,91 @@
+// ── turn/deepTools.ts (v6.8.8.7 session 2, Gate T2) — LocAI runs what the deep brain called (built, not live) ──
+// With LIVE_DEEP_TOOLS on (router/intents.ts; off until Ty's replay is read), a turn the private cloud answers carries the
+// five tools of turn/tools.ts. What it calls is the reading of the turn, and LocAI runs it through what already exists:
+//   look_up(query)       the web lookup with the model's own query (browser/webLookup.ts lookUp: the query writer is not
+//                        asked, one call fewer); its answer from the pages is the second call, through the same seat;
+//   read_calendar(from,to) the host-first calendar read for those days (senses/hostFirst.ts), answered from that read
+//                        under the date guard;
+//   remember(fact)       the in-turn keep (memory/keepTold.ts keepThisTurn): shown in TIA › Memory, correctable on his next
+//                        turn as today;
+//   start_errand(request) errands/errand.ts startErrand; its line is LocAI's, host-marked;
+//   wait()               her hold line (floor/holdLine.ts).
+// If the model's turn has words and a tool call, her words are the reply and no second call is made, unless the result
+// has to be said (a lookup, the calendar). One tool is run per turn: the first of the five it called (turn/tools.ts
+// actOfToolCalls), the others are recorded, not run. Cloud Pro and Qwen take no tools.
+import type { TaiResponder, TaiResponderContext } from '../responder';
+import type { TaiTurnRoute } from '../sessionProtocol';
+import { TOOL_ACT } from './tools';
+import { lookUp, freshQuery } from '../browser/webLookup';
+import { rangeOfDays, hostReadCalendarDays, answerFromHostRead, HOST_READ_FAILED } from '../senses/hostFirst';
+import type { HybridSenses } from '../senses/senseContext';
+import { keepThisTurn } from '../memory/keepTold';
+import { startErrand } from '../errands/errand';
+import { sayHold } from '../floor/holdLine';
+
+export interface DeepToolCall { id: string; name: string; arguments: string }
+export interface DeepToolDeps {
+  lookUp?: typeof lookUp; readCalendar?: typeof hostReadCalendarDays; answerFromRead?: typeof answerFromHostRead; senses?: HybridSenses;
+  keep?: typeof keepThisTurn; startErrand?: typeof startErrand; hold?: typeof sayHold; now?: () => Date;
+}
+/** A call's arguments as an object (a model's JSON can be broken: then none). Pure. */
+export function toolArgs(raw: string): Record<string, unknown> {
+  try { const v = JSON.parse(String(raw ?? '')); return v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {}; } catch { return {}; }
+}
+const str = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
+/** The call LocAI runs: the first one that is one of the five. Pure. */
+export const firstKnownCall = (calls: readonly DeepToolCall[]): DeepToolCall | null => calls.find(c => Object.prototype.hasOwnProperty.call(TOOL_ACT, c.name)) ?? null;
+
+/**
+ * Run the deep brain's tool call for this turn and return the reply. `words` is what the model already said in the same
+ * turn (already shown and spoken); `seat` is the private cloud's own responder, asked again only when the result has to be
+ * said (with tools off: the second call never calls a tool).
+ */
+export async function runDeepTool(o: { text: string; words: string; calls: readonly DeepToolCall[]; context: TaiResponderContext; seat: TaiResponder; deps?: DeepToolDeps }): Promise<string> {
+  const { text, words, context, seat } = o, d = o.deps ?? {};
+  const call = firstKnownCall(o.calls);
+  const route = (r: Partial<TaiTurnRoute>) => context.onRoute?.({ answeredBy: 'qwen', ...r } as TaiTurnRoute);
+  if (!call) { route({ deepTool: { called: o.calls.map(c => c.name.slice(0, 40)).slice(0, 4), ran: null } }); return words; }
+  const args = toolArgs(call.arguments), again: TaiResponderContext = { ...context, turnTools: undefined, cloudAuto: undefined };
+  const said = (rest: string) => (words && rest ? `${words} ${rest}` : words || rest);
+  route({ deepTool: { called: o.calls.map(c => c.name.slice(0, 40)).slice(0, 4), ran: call.name } });
+  switch (call.name) {
+    case 'look_up': {
+      // The model's own query (bounded); his sentence only when it gave none.
+      const query = str(args.query, 300) || freshQuery(text);
+      const r = await (d.lookUp ?? lookUp)(seat, text, query, again);
+      route({ deepTool: { called: [call.name], ran: call.name, outcome: r.outcome } });
+      if (!r.answered && r.text) context.onText?.(r.text);
+      return said(r.text);
+    }
+    case 'read_calendar': {
+      const range = rangeOfDays(str(args.from, 10), str(args.to, 10), (d.now ?? (() => new Date()))());
+      const hr = await (d.readCalendar ?? hostReadCalendarDays)(range, d.senses, context.signal);
+      if (hr.kind === 'read') return said(await (d.answerFromRead ?? answerFromHostRead)(seat, text, again, hr.read, { answeredBy: 'qwen' }));
+      if (hr.kind === 'blocked') { route({ host: { kind: 'status', whole: !words } }); context.onText?.(hr.sentence); return said(hr.sentence); }
+      return said(await seat.respond(text, { ...again, hostRead: HOST_READ_FAILED }));
+    }
+    case 'remember': {
+      const fact = str(args.fact, 500) || text;
+      const k = await (d.keep ?? keepThisTurn)({ text: fact, asked: true, prior: null, ...(context.sessionId ? { sessionId: context.sessionId } : {}), ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}), ...(context.signal ? { signal: context.signal } : {}) });
+      if (k.outcome !== 'no-correction') route({ kept: { outcome: k.outcome, ...(k.memoryId ? { memoryId: k.memoryId } : {}), ...(k.refused ? { refused: k.refused.slice(0, 60) } : {}) } });
+      if (words) return words;
+      // No words yet: the seat says what was kept (the keep's own line, as a turn with a keep gets it today).
+      return seat.respond(text, { ...again, ...(k.line ? { kept: k.line } : {}) });
+    }
+    case 'start_errand': {
+      const line = await (d.startErrand ?? startErrand)(str(args.request, 300) || text, context).catch(() => null);
+      if (line == null) return words || seat.respond(text, again);   // no errand she could read: answered as any turn
+      if (words) return words;   // her words are the reply; the errand shows on Today
+      route({ host: { kind: 'status', whole: true }, reason: 'The deep brain started an errand: LocAI said so.' });
+      context.onText?.(line);
+      return line;
+    }
+    case 'wait': {
+      if (words) return words;
+      const held = await (d.hold ?? sayHold)(context, text);
+      if (!held.line) route({ holdLine: held.outcome });
+      return held.line;
+    }
+    default: return words;
+  }
+}

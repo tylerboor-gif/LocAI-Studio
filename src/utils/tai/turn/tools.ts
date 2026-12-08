@@ -3,8 +3,9 @@
 // This file is that answerer's short list of tools and its one paragraph, in the OpenAI function format `fm serve` takes.
 // Session 1 only measures it: the probe stage replay-1 (scripts/probe/probes/replay-readers-lib.mjs) asks the private
 // cloud with these tools about the conversation replay's sentences and scores the tool it called against each sentence's
-// `act`, beside today's reading (the typed decision and the turn facts, mapped by `todaysAct` below). Nothing in a turn
-// imports this file: she says and does nothing differently.
+// `act`, beside today's reading (the typed decision and the turn facts, mapped by `todaysAct` below).
+// v6.8.8.7 session 2 (Gate T2): the deep seat gives these tools to the private cloud when LIVE_DEEP_TOOLS is on (off until
+// Ty's replay is read; router/intents.ts), and turn/deepTools.ts runs what it calls.
 import { PERSONA_RECORD } from '../personaRecord';
 import { actForMeOf, keepAsked, requestOf, type ActArrangement } from '../router/intents';
 
@@ -28,6 +29,9 @@ export const TURN_TOOLS = Object.freeze([
 /** The tool each act is, and back. */
 export const TOOL_ACT: Readonly<Record<string, TurnAct>> = Object.freeze({ look_up: 'look_up', read_calendar: 'calendar', remember: 'remember', start_errand: 'errand', wait: 'wait' });
 
+/** v6.8.8.7 s2 (Gate T2): the rule beside the tools when the deep brain answers a turn with them (its persona and the
+ *  turn's note already say who she is). */
+export const TURN_TOOLS_RULE = `Use one of your tools only when it is needed; otherwise answer ${him} directly. Never look something up that he only wants to talk about. Never start an errand for a question. When he asks you to remember something about himself, keep it with remember.`;
 /** The one paragraph beside the tools. */
 export const TURN_TOOLS_INSTRUCTION = `You are ${PERSONA_RECORD.spokenName}, ${him}'s assistant in LocAI. Answer ${him} directly unless a tool is needed. Never look something up that he only wants to talk about. Never start an errand for a question.`;
 

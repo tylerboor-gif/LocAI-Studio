@@ -35,6 +35,9 @@ import { lookFor, lookRequest, lookClarifying } from '../senses/look';
 import { loadCloudPrefs, saveCloudPrefs } from '../cloudPrefs';
 import { invalidatePccAccount, setMeanwhileWords } from './pccAccount';
 import { loadDeepFallback, offerDeepChoice, type DeepFallback } from './deepChoice';
+import { deepToolsOn } from '../router/intents';
+import { TURN_TOOLS, TURN_TOOLS_RULE } from '../turn/tools';
+import { runDeepTool, type DeepToolCall, type DeepToolDeps } from '../turn/deepTools';
 
 /** The setting: who holds the deep seat. */
 export type DeepBrain = 'pcc' | 'qwen';
@@ -135,6 +138,9 @@ export interface DeepSeatDeps {
   limit?: () => Promise<number | null>;
   /** D2: the standing choice (deepChoice.ts) and the offer to him. */
   fallback?: () => DeepFallback; offer?: typeof offerDeepChoice;
+  /** T2: whether the private cloud gets the deep brain's tools this turn (default router/intents.ts deepToolsOn: off until
+   *  Ty's replay is read), and what runs them (turn/deepTools.ts). */
+  tools?: () => boolean; toolDeps?: DeepToolDeps; runTool?: typeof runDeepTool;
   now?: () => number; idleStopMs?: number;
 }
 export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastBrain: DeepAnswerer | null; readonly qwenPrepared: boolean } {
@@ -287,16 +293,30 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
       // B6: a picture turn's own responder says on the route who looked (the private cloud or Apple on device).
       context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'pcc', deepWhy: pick.why });
       lastBrain = 'pcc';
+      /* T2 (built, not live): with the deep brain's tools on, the private cloud may call one of turn/tools.ts's five, and
+         LocAI runs it through what exists (turn/deepTools.ts). Not on a picture, and not on a turn LocAI already read
+         something for (it answers from that). */
+      const withTools = pick.why !== 'image' && !context.hostRead && !context.hostData && (d.tools ?? deepToolsOn)();
+      const calls: DeepToolCall[] = [];
+      const onText = (t: string) => { if (t) { if (!spoke && back && pick.why !== 'image') lead = say(context, back); spoke = true; } context.onText?.(t); };
+      let out: string;
       try {
-        const out = await d.pcc.respond(text, { ...context, hold: undefined, onText: t => { if (t) { if (!spoke && back && pick.why !== 'image') lead = say(context, back); spoke = true; } context.onText?.(t); } });
+        out = await d.pcc.respond(text, { ...context, hold: undefined, onText, ...(withTools ? { turnTools: { tools: TURN_TOOLS, rule: TURN_TOOLS_RULE, onCall: c => { calls.push(c); } } } : {}) });
         if (pick.why !== 'image') lastDeep = 'pcc';
-        return lead + out;
       } catch (e) {
         pccPrepared = false;   // D4: a failed call forgets "ready"; the next turn reads the launcher's status again
         invalidatePccAccount();   // A2: a failed call may have been Apple's refusal for the limit; the chip and the next turn read it fresh
         if (signal.aborted || (e as Error)?.name === 'AbortError' || spoke || pick.why === 'image') throw e;   // Ty stopped it, words were out, or a look (its own refusal)
         const limited = await limitNow();
         return whenPccCannot(text, context, limited ? 'limited' : 'pcc-error', limited, { deepError: String((e as Error)?.message ?? e).slice(0, 160) });
+      }
+      if (!calls.length) return lead + out;
+      try { return lead + await (d.runTool ?? runDeepTool)({ text, words: out, calls, context: { ...context, hold: undefined, onText }, seat: d.pcc, ...(d.toolDeps ? { deps: d.toolDeps } : {}) }); }
+      catch (e) {
+        if (signal.aborted || (e as Error)?.name === 'AbortError') throw e;
+        // The tool could not run: her words stand, or the private cloud answers the turn without tools.
+        context.onRoute?.({ answeredBy: 'qwen', deepTool: { called: calls.map(c => c.name.slice(0, 40)).slice(0, 4), ran: null, outcome: 'failed' } });
+        return lead + (out.trim() ? out : await d.pcc.respond(text, { ...context, hold: undefined, onText }));
       }
     },
   };

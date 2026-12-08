@@ -35,6 +35,8 @@
  *                            {type:'text',text} … {type:'tool',name,arguments} … {type:'done',receipt} | {type:'error',code,message,receipt,call}
  *                            (v6.8.8.7 s1 P2: a tool call is sent once it is whole, its arguments bounded to TOOL_ARGUMENTS_CHARS;
  *                            at most MAX_TOOLS tools of MAX_TOOLS_CHARS are passed on)
+ *   POST /tai/pcc/generate   the deep seat's call (Qwen's stream protocol); v6.8.8.7 s2 (T1): tools? as /chat, and the
+ *                            messages may carry the model's tool call and the tool's result; {type:'tool',name,arguments,id}
  *   POST /tai/pcc/cancel     {requestId}
  *   POST /tai/pcc/usage      {ok, via:'shortcut', httpStatus?, route?, limit?, code?, purpose?}   a shortcut call, logged with Apple's state read now
  *   GET  /tai/pcc/quota      Apple's quota state, read now (the probe's before and after)
@@ -83,17 +85,24 @@ export function withImage(messages, image) {
 }
 /** What the page's PCC responder checks in place of Qwen's worker identity (`started` and status). */
 export const PCC_IDENTITY = Object.freeze({ id: 'apple-private-cloud-compute', configSha256: 'fm-serve', runtime: 'fm-serve', runtimeVersion: 'macos-27', fixture: false });
-/** Fit Qwen-shaped messages to the budget: the system message and the last (Ty's turn) always stay; the oldest of the turns
- *  between go first. Pure. Returns null when even those two are over the budget. */
+/** One message's size: its text and, for an assistant's tool call (v6.8.8.7 s2, T1), the call itself. Pure. */
+export const messageChars = (m) => (typeof m.content === 'string' ? m.content.length : 0) + (Array.isArray(m.tool_calls) ? JSON.stringify(m.tool_calls).length : 0);
+/** Fit Qwen-shaped messages to the budget: the system message and the tail always stay; the oldest of the turns between go
+ *  first. The tail is Ty's turn (the last user message) and, on a second call (v6.8.8.7 s2, T1), the model's tool call
+ *  and the tool's result after it. The kept history always begins with one of his turns, so an answer, a tool call or a
+ *  tool's result never stands without what it answered. Pure. Returns null when even the system and the tail are over. */
 export function fitMessages(messages, budget = PCC_PROMPT_BUDGET_CHARS) {
-  const size = (ms) => ms.reduce((n, m) => n + m.content.length, 0);
+  const size = (ms) => ms.reduce((n, m) => n + messageChars(m), 0);
   if (!messages.length) return null;
-  const head = messages[0].role === 'system' ? [messages[0]] : [], last = messages.at(-1), middle = messages.slice(head.length, -1);
+  const head = messages[0].role === 'system' ? [messages[0]] : [];
+  const lastUser = messages.map(m => m.role).lastIndexOf('user');
+  const from = lastUser >= head.length ? lastUser : messages.length - 1;
+  const tail = messages.slice(from), middle = messages.slice(head.length, from);
   let kept = middle.slice(), dropped = 0;
-  while (kept.length && size([...head, ...kept, last]) > budget) { kept.shift(); dropped++; }
-  // A lone assistant turn left at the front has lost the question it answered: it goes too.
-  while (kept.length && kept[0].role === 'assistant') { kept.shift(); dropped++; }
-  const out = [...head, ...kept, last];
+  while (kept.length && size([...head, ...kept, ...tail]) > budget) { kept.shift(); dropped++; }
+  // Anything left at the front that is not his turn has lost the question it answered: it goes too.
+  while (kept.length && kept[0].role !== 'user') { kept.shift(); dropped++; }
+  const out = [...head, ...kept, ...tail];
   return size(out) > budget ? null : { messages: out, dropped, chars: size(out) };
 }
 /** Purposes a call may name (they label receipts and the usage log; nothing else). */
@@ -297,13 +306,14 @@ export async function readChatStream(body, { onText = () => {}, onTool = () => {
     for (const t of Array.isArray(c.delta?.tool_calls) ? c.delta.tool_calls : []) {
       const name = typeof t?.function?.name === 'string' && t.function.name ? t.function.name.slice(0, 64) : null;
       const at = Number.isInteger(t?.index) ? t.index : name ? calls.length : Math.max(0, calls.length - 1);
-      const call = calls[at] ?? (calls[at] = { name: null, args: '' });
+      const call = calls[at] ?? (calls[at] = { name: null, args: '', id: null });
       if (name && !call.name) call.name = name;
+      if (typeof t?.id === 'string' && t.id && !call.id) call.id = t.id.slice(0, 64);   // v6.8.8.7 s2 (T1): a second call names it
       if (typeof t?.function?.arguments === 'string') call.args = (call.args + t.function.arguments).slice(0, TOOL_ARGUMENTS_CHARS);
     }
     if (c.finish_reason) finishReason = String(c.finish_reason).slice(0, 32);
   };
-  const whole = () => { if (sent) return; sent = true; for (const k of calls) if (k?.name) onTool(k.name, k.args); };
+  const whole = () => { if (sent) return; sent = true; for (const [i, k] of calls.entries()) if (k?.name) onTool(k.name, k.args, k.id ?? `call_${i}`); };
   try {
     while (!done) {
       if (signal?.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
@@ -320,16 +330,35 @@ export async function readChatStream(body, { onText = () => {}, onTool = () => {
   return { finishReason, chunks, toolCalls: calls.filter(k => k?.name).length, sawDone: done, problem, head };
 }
 
-/** Validates a chat request's messages: an array of {role, content}, total text bounded. */
+/** v6.8.8.7 s2 (T1): one tool call as an assistant message carries it (OpenAI format), bounded; null when it is not one. */
+function cleanToolCall(c) {
+  const name = c?.function?.name, args = c?.function?.arguments;
+  if (!c || typeof c !== 'object' || typeof c.id !== 'string' || !/^[\w.:-]{1,64}$/.test(c.id) || typeof name !== 'string' || !/^[a-z_][a-z0-9_]{0,63}$/i.test(name) || typeof args !== 'string' || args.length > TOOL_ARGUMENTS_CHARS) return null;
+  return { id: c.id, type: 'function', function: { name, arguments: args } };
+}
+/** Validates a chat request's messages: an array of {role, content}, total text bounded. v6.8.8.7 s2 (T1): an assistant
+ *  message may be a tool call (`tool_calls`, its text empty), and a `tool` message carries one call's result
+ *  (`tool_call_id`); a tool message stands only after the assistant message that made that call (or the call's other
+ *  results). Anything else is refused whole. */
 export function cleanMessages(messages, maxChars = 200_000) {
   if (!Array.isArray(messages) || !messages.length || messages.length > 80) return null;
-  let total = 0;
+  let total = 0, open = new Set();
   const out = [];
   for (const m of messages) {
-    if (!m || typeof m !== 'object' || !ROLES.has(m.role) || typeof m.content !== 'string') return null;
-    total += m.content.length;
+    if (!m || typeof m !== 'object' || !ROLES.has(m.role)) return null;
+    const calls = m.role === 'assistant' && Array.isArray(m.tool_calls) && m.tool_calls.length ? m.tool_calls.map(cleanToolCall) : null;
+    if (calls && (calls.length > MAX_TOOLS || calls.some(c => !c))) return null;
+    const content = typeof m.content === 'string' ? m.content : calls && (m.content === null || m.content === undefined) ? '' : null;
+    if (content === null) return null;
+    if (m.role === 'tool') {
+      if (typeof m.tool_call_id !== 'string' || !open.has(m.tool_call_id)) return null;
+      out.push({ role: 'tool', tool_call_id: m.tool_call_id, content });
+    } else {
+      open = calls ? new Set(calls.map(c => c.id)) : new Set();
+      out.push(calls ? { role: 'assistant', content, tool_calls: calls } : { role: m.role, content });
+    }
+    total += messageChars(out.at(-1));
     if (total > maxChars) return null;
-    out.push({ role: m.role, content: m.content });
   }
   return { messages: out, chars: total };
 }
@@ -619,7 +648,7 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
         const all = await r.text().catch(() => '');
         return { text: '', receipt: finish({ bytes: Buffer.byteLength(all), error: { code: `http-${r.status}`, body: all.slice(0, 200) } }) };
       }
-      const s = await readChatStream(r.body, { signal: ctl.signal, onBytes: (n) => { receipt.bytes += n; }, onText: (t) => { if (receipt.firstTextMs === null) receipt.firstTextMs = now() - at; text += t; onText(t); }, onTool: (n, a) => onTool(n, a) });
+      const s = await readChatStream(r.body, { signal: ctl.signal, onBytes: (n) => { receipt.bytes += n; }, onText: (t) => { if (receipt.firstTextMs === null) receipt.firstTextMs = now() - at; text += t; onText(t); }, onTool: (n, a, id) => onTool(n, a, id) });
       /* v6.8.8.7 s1 (P1): a stream that ended with no finish reason and no [DONE] keeps what Apple said: its error object's
          message, or failing that (with no text) the first characters of what arrived. Before, the body was empty, so the
          failed calls of 12-07 (HTTP 200, 321 bytes) said nothing of why. */
@@ -681,7 +710,7 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     // v6.8.8.2 B6: a probe's synthetic picture (pcc1-image): PNG or JPEG, base64, inside this request's bound.
     const image = body.image && IMAGE_MIME.has(body.image.mime) && typeof body.image.base64 === 'string' && /^[A-Za-z0-9+/=]+$/.test(body.image.base64) ? { mime: body.image.mime, base64: body.image.base64 } : null;
     const { receipt } = await chat({ messages: body.messages, model: PCC_MODELS.includes(body.model) ? body.model : 'pcc', maxTokens: body.maxTokens, temperature: body.temperature, tools, signal: ctl.signal, image,
-      purpose: body.purpose, requestId: body.requestId, onText: (text) => send({ type: 'text', text }), onTool: (name, args) => send({ type: 'tool', name, arguments: String(args ?? '') }) });
+      purpose: body.purpose, requestId: body.requestId, onText: (text) => send({ type: 'text', text }), onTool: (name, args, id) => send({ type: 'tool', name, arguments: String(args ?? ''), id }) });
     res.off('close', gone);
     send(receipt.ok ? { type: 'done', receipt } : { type: 'error', code: receipt.error?.code ?? 'error', message: receipt.error?.body ?? '', receipt, call: callFacts(receipt) });
     if (!res.destroyed && !res.writableEnded) res.end();
@@ -709,6 +738,13 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     if (inFlight.has(body.requestId)) { json(409, { error: 'That request is already running.', code: 'duplicate' }); return true; }
     const clean = cleanMessages(body.messages);
     if (!clean) { json(422, { error: 'messages must be 1–80 {role, content}.', code: 'bad-request' }); return true; }
+    /* v6.8.8.7 s2 (T1): the deep seat's route carries the tools it is given (the chat route's bound: refused over it, never
+       dropped) and sends each whole tool call back; a second call carries the model's tool call and the tool's result. */
+    if (body.tools !== undefined && body.tools !== null) {
+      const ok = Array.isArray(body.tools) && body.tools.length <= MAX_TOOLS && JSON.stringify(body.tools).length <= MAX_TOOLS_CHARS;
+      if (!ok) { json(422, { error: `At most ${MAX_TOOLS} tools, of at most ${MAX_TOOLS_CHARS.toLocaleString('en-US')} characters in all, can go to the private cloud; nothing was sent.`, code: 'too-many-tools' }); return true; }
+    }
+    const tools = Array.isArray(body.tools) && body.tools.length ? body.tools : undefined;
     const fit = fitMessages(clean.messages);
     if (!fit) { json(413, { error: `The prompt is over the private cloud's ${PCC_PROMPT_BUDGET_CHARS.toLocaleString('en-US')}-character budget even without earlier turns.`, code: 'too-long' }); return true; }
     // 6C (K5): a call refused here never reached Apple; it is still kept as a receipt (its code, no status, 0 bytes), so a
@@ -733,11 +769,12 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' }); res.flushHeaders?.();
     const send = (o) => { if (!res.destroyed && !res.writableEnded) res.write(JSON.stringify({ requestId, ...o }) + '\n'); };
     send({ type: 'started', identity: PCC_IDENTITY, sampling: { temperature: temperature ?? 0.7, topP: typeof body.topP === 'number' ? body.topP : 1, maxTokens }, droppedTurns: fit.dropped, promptChars: fit.chars });
-    const { receipt } = await chat({ messages: fit.messages, model: 'pcc', maxTokens, temperature, signal: ctl.signal, purpose: PURPOSES.has(body.purpose) ? body.purpose : 'turn', requestId, image, onText: (text) => send({ type: 'text', text }) });
+    const { receipt } = await chat({ messages: fit.messages, model: 'pcc', maxTokens, temperature, tools, signal: ctl.signal, purpose: PURPOSES.has(body.purpose) ? body.purpose : 'turn', requestId, image, onText: (text) => send({ type: 'text', text }),
+      onTool: (name, args, id) => send({ type: 'tool', name, arguments: String(args ?? ''), id }) });
     image = null;
     res.off('close', gone);
     send({ type: 'metrics', firstTextMs: receipt.firstTextMs, totalMs: receipt.totalMs, promptChars: receipt.promptChars, outputChars: receipt.outputChars, droppedTurns: fit.dropped, httpStatus: receipt.httpStatus });
-    if (receipt.ok) send({ type: 'completed', finishReason: receipt.finishReason });
+    if (receipt.ok) send({ type: 'completed', finishReason: receipt.finishReason, toolCalls: receipt.toolCalls });
     else if (receipt.error?.code === 'aborted') send({ type: 'cancelled' });
     // v6.8.8.7 s1 (P1): what Apple said comes first, so a turn's record (deepError, bounded) keeps it.
     else { const said = callFacts(receipt).message; send({ type: 'error', code: receipt.error?.code ?? 'error', message: `Apple's private cloud did not answer${said ? `: "${said}"` : ''} (${receipt.error?.code ?? 'error'}${receipt.httpStatus ? `, HTTP ${receipt.httpStatus}` : ''}).`, httpStatus: receipt.httpStatus, call: callFacts(receipt) }); }

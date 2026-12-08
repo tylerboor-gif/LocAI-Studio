@@ -202,6 +202,24 @@ export type NeedsFreshWording = keyof typeof NEEDS_FRESH_WORDINGS;
 /* v6.8.8.6 session 6C (K1): `trained`, as Ty's route-1 on 200fc2b measured it: routing 47 of 61 (43 under `asked`),
    explicit asks 5 of 6 (6 of 6 under `asked`). The routing floor wins; the explicit case it misses is a measured cost. */
 export const LIVE_NEEDS_FRESH: NeedsFreshWording = 'trained';
+/* ── v6.8.8.7 session 2, Gate T: the deep brain with tools, and the deep brain first (built, not live) ──
+   Two measured settings. Neither goes live until Ty's conversation replay under "Deep brain first, with tools" is read
+   (build rule 2: no setting or arrangement goes live without its replay number). Both stay at today's values. */
+/** With it on, a turn the private cloud answers carries the five tools of turn/tools.ts and LocAI runs what it calls
+ *  (turn/deepTools.ts). Off: the private cloud answers as before, with no tools. */
+export const LIVE_DEEP_TOOLS: boolean = false;
+/** `split` (today): the on-device decision and turn facts read the turn, and the deep seat answers what they send it.
+ *  `deep-first`: a turn none of LocAI's own rules owns goes straight to the deep seat with its tools (hybridBrain.ts);
+ *  while the private cloud is limited, or under conversation's reserve, that turn is `split`. */
+export type TurnArrangement = 'split' | 'deep-first';
+export const TURN_ARRANGEMENTS: readonly TurnArrangement[] = Object.freeze(['split', 'deep-first']);
+export const LIVE_TURN_ARRANGEMENT: TurnArrangement = 'split';
+/* The conversation replay (J3) runs under an arrangement for that run only: it sets this while it runs and clears it after. */
+let runArrangement: { arrangement: TurnArrangement; deepTools: boolean } | null = null;
+export function setArrangementForRun(a: { arrangement: TurnArrangement; deepTools: boolean } | null): void { runArrangement = a; }
+/** What a turn runs under now: the replay's arrangement while one runs, else the live settings. */
+export const turnArrangement = (): TurnArrangement => runArrangement?.arrangement ?? LIVE_TURN_ARRANGEMENT;
+export const deepToolsOn = (): boolean => runArrangement?.deepTools ?? LIVE_DEEP_TOOLS;
 /** The needs_fresh_information field in one wording. Pure. */
 export const needsFreshFieldFor = (w: NeedsFreshWording) => ({ name: 'needs_fresh_information', kind: 'boolean', description: NEEDS_FRESH_WORDINGS[w] } as const);
 export const ROUTER_SCHEMA = Object.freeze({

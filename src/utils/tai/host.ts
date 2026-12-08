@@ -108,6 +108,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   const hybridBrain = () => {
     // v6.8.8.2 B6: a picture may go to the private cloud only while nothing blocks the cloud (zero egress, unreadable settings).
     const pictureToCloud = () => !cloudBlockedReason(loadCloudPrefs());
+    const senses = opts.senses ?? createSenseContext();   // one sense context for the hybrid and the deep brain's tools
     const responderOf = (transport: 'qwen-local' | 'pcc' | 'cloud-pro', brain?: BrainManifest) => opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts, transport, brain, pictureToCloud }) : createQwenResponder({ getSampling: sampling, capabilityFacts, transport, brain, pictureToCloud });
     // v6.8.8.2 Gate B: the deep seat. The private cloud by default (Ty, 11-24), Qwen on demand and as every fallback.
     // After Gate B (Ty, 11-25, B7): the private cloud's fallback is Apple on device (resident), never Qwen; Qwen loads only
@@ -117,10 +118,12 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     // the private cloud's own prompt), then Qwen or Ty's choice. Who is limited is read from LocAI's account (A2).
     const qwen = asQwenBrain(createDeepSeat({ pcc: responderOf('pcc', PCC_DEEP_MANIFEST), qwen: responderOf('qwen-local'), cloudPro: responderOf('cloud-pro', PCC_DEEP_MANIFEST),
       preference: () => loadLocalBrainPreference(), limit: async () => (await readPccAccount())?.routes.pcc.limited?.until ?? null,
-      cloudAllowed: () => !cloudBlockedReason(loadCloudPrefs()) }));
+      cloudAllowed: () => !cloudBlockedReason(loadCloudPrefs()), toolDeps: { senses } }));   // T2: read_calendar reads through the turn's senses
     // v6.8.7 decision 4: one deterministic local-brain policy for the route and for Apple's over-window refusal.
     const localBrain = (): LocalBrainPolicy => ({ preference: loadLocalBrainPreference(), windowBasis: appleContextBasis() });
-    const hybrid = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'hybrid', refusalAsReply: false, config: apple, tools: true, refuseOverWindow: () => appleFirstActive(localBrain()) }), route, senses: opts.senses ?? createSenseContext(), localBrain, label: () => hybridLabel(loadDeepBrain()) });   // v6.8.8.2 Gate F (F4)
+    const hybrid = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'hybrid', refusalAsReply: false, config: apple, tools: true, refuseOverWindow: () => appleFirstActive(localBrain()) }), route, senses, localBrain, label: () => hybridLabel(loadDeepBrain()),   // v6.8.8.2 Gate F (F4)
+      // v6.8.8.7 s2 (T3): deep-first only while the private cloud holds the seat, may be used, is not limited and is above conversation's reserve.
+      deepFirstReady: async () => { if (loadDeepBrain() !== 'pcc' || cloudBlockedReason(loadCloudPrefs())) return false; const r = (await readPccAccount())?.routes.pcc; return !!r && !r.limited && r.limit.value - r.used > r.reserve; } });
     hybrid.onEvent = opts.onHybridEvent;
     return hybrid;
   };

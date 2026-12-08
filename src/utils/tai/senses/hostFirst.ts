@@ -40,6 +40,30 @@ export async function hostReadCalendar(text: string, senses: HybridSenses | unde
   return { kind: 'read', read: { range, events, ms, text: calendarRangeText(events, range.start, range.end, range.isDefault) } };
 }
 
+/** v6.8.8.7 s2 (Gate T2): the same governed read for the days a model's `read_calendar(from, to)` named (YYYY-MM-DD,
+ *  his calendar's own days; at most 31 days; a day that does not parse reads the next 7 days from today). Pure range, then
+ *  the dispatcher as above. */
+export function rangeOfDays(from: string, to: string, now = new Date()): CalendarRange {
+  const day = (v: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v ?? '').trim()); if (!m) return null; const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])); return Number.isNaN(d.getTime()) || d.getMonth() !== Number(m[2]) - 1 ? null : d; };
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()), a = day(from), b0 = day(to) ?? a;
+  if (!a) return { start: today, end: new Date(today.getFullYear(), today.getMonth(), today.getDate() + 7), label: 'the next 7 days', isDefault: true };
+  const b = b0 && b0 >= a ? b0 : a, last = new Date(Math.min(b.getTime(), new Date(a.getFullYear(), a.getMonth(), a.getDate() + 30).getTime()));
+  const fmt = (d: Date) => d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  return { start: a, end: new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1), label: last.getTime() === a.getTime() ? fmt(a) : `${fmt(a)} to ${fmt(last)}`, isDefault: false };
+}
+export async function hostReadCalendarDays(range: CalendarRange, senses: HybridSenses | undefined, signal?: AbortSignal): Promise<HostReadResult> {
+  const blocked = senses?.calendarBlocked ? await senses.calendarBlocked().catch(() => null) : null;
+  if (blocked) return { kind: 'blocked', sentence: blocked };
+  const run = await dispatchCapability<{ events: CalendarEvent[]; ms: number }>({ id: 'sense.calendar.read', requestedBy: 'system', signal,
+    args: { start: range.start.toISOString(), end: range.end.toISOString() }, why: `Calendar for ${range.label} (the deep brain asked)` });
+  if (run.status !== 'ran') {
+    if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
+    return { kind: 'failed', reason: run.reason };
+  }
+  const { events, ms } = run.result!.value;
+  return { kind: 'read', read: { range, events, ms, text: calendarRangeText(events, range.start, range.end, range.isDefault) } };
+}
+
 /** What the brain is told with a host read: the read itself, its exact days, and how to use it. */
 export function hostReadInstruction(read: HostCalendarRead): string {
   return `${read.text}\nThis is exactly the days Ty asked about${read.range.isDefault ? ' (no day was named, so the next 7 days)' : ` (${read.range.label})`}. Answer only from this read, in plain spoken sentences. Name days and dates exactly as they appear above; do not add events, days or dates that are not listed.`;

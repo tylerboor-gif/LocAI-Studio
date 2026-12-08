@@ -44,7 +44,7 @@ import type { TaiTurnV1 } from '../sessionProtocol';
 import { unheardRest } from '../resumeReply';
 import { BRAIN_MANIFESTS } from './manifests';
 import { AppleGuardrailRefusal, AppleOverWindow, AppleUnavailable, APPLE_SUMMARY_MAX_CHARS, deliveredText, type AppleBrain, type AppleReplyRef } from './appleBrain';
-import { boundedExchange, keepAsked, type DecisionExchange } from '../router/intents';
+import { boundedExchange, keepAsked, turnArrangement, type DecisionExchange } from '../router/intents';
 import { noteLookOnTurn } from '../capabilities/actionState';
 import { openWaiting, waitingLine, waitingLabel } from '../delivery/waiting';
 import { saveThis, type SaveThis } from '../save/saveThis';
@@ -203,6 +203,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   desk?: Pick<DeskSense, 'fact' | 'look' | 'nameRequest' | 'refusal'> & Partial<Pick<DeskSense, 'decided' | 'prepare' | 'scan'>>;
   /** v6.8.7.4 D1.1: start Qwen alongside the typed decision after a turn he answered (default: the saved setting). */
   qwenHeadStart?: () => boolean;
+  /** v6.8.8.7 s2 (Gate T3): may this turn go deep-first now? The private cloud holds the deep seat, the cloud may be used,
+   *  it is not limited and conversation is above its reserve (host.ts, from LocAI's account). Absent: never. */
+  deepFirstReady?: () => Promise<boolean>;
   /** v6.8.7.5 Gate 8: the Hub as the turn sees it (default: the one the app registered, controls/seam.ts; none: no Hub). */
   hub?: HubSense | null;
   /** v6.8.8.2 E3: the "save this" flow (default save/saveThis.ts; null: off, tests). */
@@ -494,6 +497,20 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       // The Hub's fact rides the decision only while the Hub is in play, and only for a turn Ty made here.
       const hubLine = hub && unrecognised && preScreen === 'none' && hub.mine(context) ? hub.fact() : null;   // v6.8.8.1 C3: never on a look
       const hubFact: HubFact | null = hubLine && hubLine.inPlay !== false ? hubLine : null;
+      /* v6.8.8.7 s2 (Gate T3, built, not live: router/intents.ts LIVE_TURN_ARRANGEMENT stays `split`). Under `deep-first`, a
+         turn none of LocAI's own rules owns (the errand pill and its follow-up, a heavy job and calendar host-first are
+         above; a picture, a file search, a calendar tool turn and a deterministic rule are not `unrecognised`; the desk
+         and the Hub while in play are checked here) goes straight to the deep seat, which may answer with its tools; the
+         on-device decision and turn facts are not asked for it. While the private cloud is limited, or under
+         conversation's reserve, the turn is `split`. */
+      if (turnArrangement() === 'deep-first' && unrecognised && preScreen === 'none' && !deskFact && !hubFact && opts.deepFirstReady && await opts.deepFirstReady().catch(() => false)) {
+        const decisionId = `deep-${Date.now().toString(36)}`;
+        noteTurnPath(id, 'slow'); markTurn(id, 'routeDecided');
+        context.onRoute?.({ decisionId, answeredBy: 'qwen', tier: 'rules', turnArrangement: 'deep-first', reason: "Deep brain first: no rule of LocAI's owns this turn, so the deep brain answers it, with its tools; no on-device decision was asked." } as import('../sessionProtocol').TaiTurnRoute);
+        const out = await qwen.respond(text, await assisted({ ...context, cloudAuto: undefined, deepFirst: true }));
+        brain.onEvent?.({ type: 'answered', decisionId, by: 'qwen' });
+        return settle('qwen', out);
+      }
       const preferred = localRoute(text, policy), active = !!policy && conversationRoutingActive(policy) && appleReady;
       /* v6.8.8 P1b (item 3): a follow-up is read from the conversation's state: the turn before was answered by Qwen or
          the cloud, who then holds the thread. The typed decision still judges this turn (it runs alongside Qwen's head
@@ -688,6 +705,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           (speculative as SpeculativeApple | null)?.drop(); (head as SpeculativeQwen | null)?.drop();
           noteTurnPath(id, 'slow'); markTurn(id, 'routeDecided');
           brain.onEvent?.({ type: 'routed', decision: hubRead });
+          context.onRoute?.({ hostAction: 'hub' } as import('../sessionProtocol').TaiTurnRoute);   // v6.8.8.7 s2 (J1): the Hub acted
           context.onRoute?.({ decisionId: hubRead.decisionId, tier: hubRead.tier, intent: 'hub', answeredBy: 'none',
             reason: `The routing decision read this as ${hubRead.workSize === 'job' && (hubRead.hubRequest ?? 'none') === 'none' ? 'work for the Hub’s crew (a job, by the amount of work)' : `about a Hub job (${hubRead.hubRequest})`}: LocAI acted through the Hub’s own commands and said what happened; no model wrote the reply.` });
           context.onText?.(said);
@@ -808,7 +826,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       if (decision.request === 'waiting' && decision.tier === 'apple-model') {
         spec?.drop(); dropHead(true);
         const opened = openWaiting(), line = waitingLine(waitingLabel(), opened);
-        context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: `The routing decision read "what's waiting": ${opened ? 'the popover opened' : 'said where it is'}.`, host: { kind: 'status', whole: true } } as import('../sessionProtocol').TaiTurnRoute);
+        context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: `The routing decision read "what's waiting": ${opened ? 'the popover opened' : 'said where it is'}.`, host: { kind: 'status', whole: true }, ...(opened ? { hostAction: 'waiting' } : {}) } as import('../sessionProtocol').TaiTurnRoute);   // v6.8.8.7 s2 (J1): what LocAI did
         context.onText?.(line);
         brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'none' });
         return settle('none', line);
@@ -816,6 +834,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       if (decision.request === 'save' && decision.tier === 'apple-model' && opts.save !== null && !(keepWay && keptNow)) {
         spec?.drop(); dropHead(true);
         const line = await (opts.save ?? saveThis)(text, context, { write: (prompt, signal) => writeWithDeepSeat(prompt, context, signal) });
+        context.onRoute?.({ hostAction: 'save' } as import('../sessionProtocol').TaiTurnRoute);   // v6.8.8.7 s2 (J1): the save flow started
         brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'none' });
         return settle('none', line);
       }

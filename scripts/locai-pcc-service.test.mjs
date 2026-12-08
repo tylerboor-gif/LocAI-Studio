@@ -643,7 +643,7 @@ test('P2 the chat route sends {type:"tool", name, arguments} once per whole call
   await r.svc.start();
   const { res, lines } = sink();
   await call(r.svc, 'POST', '/tai/pcc/chat', { requestId: 'p2-route', messages: [{ role: 'user', content: 'hi' }] }, undefined, res);
-  assert.deepEqual(lines.filter(l => l.type === 'tool'), [{ type: 'tool', name: 'look_up', arguments: '{"q":"dogs"}' }], 'one line, whole arguments');
+  assert.deepEqual(lines.filter(l => l.type === 'tool'), [{ type: 'tool', name: 'look_up', arguments: '{"q":"dogs"}', id: 'call_0' }], 'one line, whole arguments');
   assert.equal(lines.some(l => l.type === 'tool-call'), false, 'the old line type is gone');
   assert.equal(lines.at(-1).type, 'done');
   await r.svc.stop();
@@ -833,4 +833,76 @@ test('A1 POST /tai/pcc/usage with route cloud-pro lands on that route; limit and
   const notLimit = await call(r.svc, 'POST', '/tai/pcc/usage', { via: 'shortcut', ok: true, limit: true, code: 'x' });
   assert.equal('limit' in notLimit.body.row, false, 'an answered call is never a limit'); assert.equal('code' in notLimit.body.row, false, 'and has no code');
   assert.equal((await call(r.svc, 'POST', '/tai/pcc/usage', { via: 'serve', ok: true })).code, 422);
+});
+
+/* ── v6.8.8.7 session 2, Gate T (T1): the deep seat's tool exchange ── */
+const tcall = (id, name = 'look_up', args = '{"query":"dogs"}') => ({ id, type: 'function', function: { name, arguments: args } });
+
+test('T1 cleanMessages: accepts the model\'s tool call and the tool\'s result; refuses a tool message without its call, with an unknown id, or after a user message', async () => {
+  const { cleanMessages } = await import('./locai-pcc-service.mjs');
+  const ask = { role: 'user', content: 'Ty asks about dogs.' };
+  const made = { role: 'assistant', content: '', tool_calls: [tcall('c1')] };
+  const ok = cleanMessages([ask, made, { role: 'tool', tool_call_id: 'c1', content: 'Dogs are mammals.' }]);
+  assert.ok(ok, 'the exchange is accepted');
+  assert.deepEqual(ok.messages[1], { role: 'assistant', content: '', tool_calls: [tcall('c1')] });
+  assert.deepEqual(ok.messages[2], { role: 'tool', tool_call_id: 'c1', content: 'Dogs are mammals.' });
+  assert.ok(cleanMessages([ask, { ...made, content: null }, { role: 'tool', tool_call_id: 'c1', content: 'x' }]), 'null content on a call is read as empty');
+  assert.equal(cleanMessages([ask, { role: 'tool', tool_call_id: 'c1', content: 'x' }]), null, 'no call before it');
+  assert.equal(cleanMessages([ask, made, { role: 'tool', tool_call_id: 'zzz', content: 'x' }]), null, 'an unknown id');
+  assert.equal(cleanMessages([ask, made, { role: 'user', content: 'and?' }, { role: 'tool', tool_call_id: 'c1', content: 'x' }]), null, 'after a user message');
+  assert.equal(cleanMessages([ask, made, { role: 'tool', content: 'x' }]), null, 'no tool_call_id');
+  assert.equal(cleanMessages([ask, { role: 'assistant', content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'look up!', arguments: '{}' } }] }]), null, 'a bad tool name');
+});
+
+test('T1 fitMessages: a tool exchange in the tail keeps his turn, the call and the result; older turns go; the kept middle never starts with a non-user message', async () => {
+  const { fitMessages, messageChars } = await import('./locai-pcc-service.mjs');
+  const m = (role, n, c = 'x') => ({ role, content: c.repeat(n) });
+  const call = { role: 'assistant', content: '', tool_calls: [tcall('c1')] };
+  assert.ok(messageChars(call) > 0, 'a call has a size');
+  const result = { role: 'tool', tool_call_id: 'c1', content: 'r'.repeat(50) };
+  const all = [m('system', 100), m('user', 200, 'a'), m('assistant', 200, 'b'), m('user', 200, 'c'), m('assistant', 200, 'd'), m('user', 50, 'e'), call, result];
+  const f = fitMessages(all, 600);
+  assert.deepEqual(f.messages.slice(-3).map(x => x.role), ['user', 'assistant', 'tool'], 'his turn, the call and the result are kept');
+  assert.equal(f.messages.at(-3).content[0], 'e');
+  assert.equal(f.dropped, 4, 'every older turn went');
+  assert.equal(fitMessages(all, 10_000).messages.length, 8, 'nothing dropped when it fits');
+  // a budget that keeps one old pair: the kept middle starts with a user message
+  const g = fitMessages(all, 100 + 400 + 50 + messageChars(call) + 50 + 10);
+  assert.equal(g.messages[1].role, 'user'); assert.equal(g.messages[1].content[0], 'c');
+  assert.ok(g.chars <= 100 + 400 + 50 + messageChars(call) + 50 + 10);
+  // an assistant left at the front of the middle goes
+  const h = fitMessages([m('system', 10), m('user', 100, 'a'), m('assistant', 10, 'b'), m('user', 10, 'e'), call, result], 10 + 10 + messageChars(call) + 50 + 15);
+  assert.ok(h.messages.slice(1).every((x, i, a) => i > 0 || x.role === 'user'), 'starts with a user turn');
+});
+
+test('T1 generate: tools go to fm serve\'s body and each whole call streams back as {type:"tool", name, arguments, id}; the completed line counts it', async () => {
+  const bodies = [];
+  const pieces = [toolDelta([{ index: 0, id: 'call_abc', function: { name: 'look_up', arguments: '{"query":' } }]), toolDelta([{ index: 0, function: { arguments: '"dogs"}' } }]), chunk({}, 'tool_calls'), 'data: [DONE]\n\n'];
+  const r = rig({ port: PORT, fetchImpl: async (url, init) => { if (String(url).endsWith('/health')) return new Response('ok'); bodies.push(JSON.parse(init.body)); return new Response(sseBody(pieces), { status: 200 }); } });
+  await r.svc.start();
+  const { res, lines } = sink();
+  const tools = [{ type: 'function', function: { name: 'look_up', description: 'd', parameters: { type: 'object', properties: {} } } }];
+  await call(r.svc, 'POST', '/tai/pcc/generate', { requestId: 't1-gen', messages: [{ role: 'user', content: 'hi' }], tools }, undefined, res);
+  assert.equal(bodies.length, 1); assert.deepEqual(bodies[0].tools, tools);
+  assert.deepEqual(lines.filter(l => l.type === 'tool'), [{ requestId: 't1-gen', type: 'tool', name: 'look_up', arguments: '{"query":"dogs"}', id: 'call_abc' }]);
+  assert.equal(lines.at(-1).type, 'completed'); assert.equal(lines.at(-1).toolCalls, 1);
+  await r.svc.stop();
+});
+
+test('T1 generate: a second call with the tool exchange reaches fm serve; 9 tools is a 422 too-many-tools and nothing is sent', async () => {
+  const bodies = [];
+  const r = rig({ port: PORT, fetchImpl: async (url, init) => { if (String(url).endsWith('/health')) return new Response('ok'); bodies.push(JSON.parse(init.body)); return new Response(sseBody(SSE), { status: 200 }); } });
+  await r.svc.start();
+  const second = { requestId: 't1-two', messages: [{ role: 'user', content: 'hi' }, { role: 'assistant', content: '', tool_calls: [tcall('c1')] }, { role: 'tool', tool_call_id: 'c1', content: 'Dogs.' }] };
+  const a = sink();
+  await call(r.svc, 'POST', '/tai/pcc/generate', second, undefined, a.res);
+  assert.equal(bodies.length, 1);
+  assert.deepEqual(bodies[0].messages.map(x => x.role), ['user', 'assistant', 'tool']);
+  assert.equal(a.lines.at(-1).type, 'completed');
+  const nine = Array.from({ length: 9 }, (_, i) => ({ type: 'function', function: { name: `t${i}`, parameters: { type: 'object', properties: {} } } }));
+  const b = sink();
+  const out = await call(r.svc, 'POST', '/tai/pcc/generate', { requestId: 't1-nine', messages: [{ role: 'user', content: 'hi' }], tools: nine }, undefined, b.res);
+  assert.equal(out.code, 422); assert.equal(out.body.code, 'too-many-tools');
+  assert.equal(bodies.length, 1, 'fm serve received nothing more'); assert.equal(b.lines.length, 0);
+  await r.svc.stop();
 });

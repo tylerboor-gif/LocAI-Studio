@@ -339,6 +339,8 @@ export interface TaiTurnRoute {
   deepError?: string;
   /** v6.8.8.7 s2 (Gate T2): the tools the deep brain called this turn, the one LocAI ran, and how it went. */
   deepTool?: { called: string[]; ran: string | null; outcome?: string };
+  /** v6.8.8.7 s2 (Gate J1): LocAI opened or started something of its own on this turn (the replay judges it on answers). */
+  hostAction?: 'waiting' | 'save' | 'hub';
   /** v6.8.8.7 s2 (Gate T3): the turn arrangement this turn ran under, when it was not `split`. */
   turnArrangement?: 'deep-first';
   /** v6.8.8.7 s2 (Gate D3): this light reply carried what LocAI read, so it was taken out of Apple's session once delivered. */
