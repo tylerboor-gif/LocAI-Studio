@@ -26,6 +26,9 @@ import { mailCountOf } from './board';
 import { decideSpeakUp, DUE_SOON_MIN, inQuiet, notificationText, speaksFor, type SpeakUpKind } from './speakUp';
 import { createDueClock, dueLine, dueNotice, notifyId, type NativeEvent } from './dueClock';
 import { startTimers, chime, noteDueCountdown } from './timers';   // v6.8.8.7 s4 (Gate C)
+import { gatherStartBrief, writeStartBrief, startBriefWanted, showStartBrief, LAST_OPEN_KEY } from './startBrief';   // v6.8.8.7 s4 (Gate D1)
+import { triggersView } from '../triggers/client';
+import { waitingLabel } from '../delivery/waiting';
 import { recordNotify, recordWithdrawn } from './notifyActivity';
 import { nativeInvoke } from '../nativeClient';
 import { providerCompanyName } from '../../providerNames';   // v6.8.8.5 session 4 (Gate D): one name table for every provider
@@ -40,6 +43,8 @@ export interface StandingHost {
   /** the time of Ty's last Stop (sayAloud's lastSayStopAt), so a line queued before it is never spoken */
   lastStopAt(): number | null;
   openToday(): void;
+  /** v6.8.8.7 s4 (D1): writes the start brief on this Mac (Apple on device, no tools); absent: LocAI's own wording. */
+  composeBrief?(prompt: string): Promise<string>;
 }
 export const SPEAK_WAIT_MS = 1500, SPEAK_TRIES = 40;
 /** How often the page asks the launcher for notification clicks (Gate N). */
@@ -132,7 +137,45 @@ const ran = async <T,>(id: string, args: Record<string, unknown>, why: string): 
   return r.status === 'ran' ? (r.result!.value as T) : null;
 };
 
-export function startStanding(host: StandingHost, o: { startDelayMs?: number } = {}): () => void {
+/** v6.8.8.7 s4 (D1): the start brief comes this long after LocAI opens (the page settles; what is waiting is known). */
+export const START_BRIEF_DELAY_MS = 12_000;
+let startBriefDone = false;
+/** D1: once per start of LocAI, only when something was missed: gathered by the host, written on device, said through the
+ *  Say path (never in a conversation's transcript). D2: in quiet hours, or while a conversation is live, Mini TIA shows it. */
+export async function runStartBrief(host: StandingHost, md: Pick<typeof import('../../modelDiscovery'), 'freshDiscoveries'>, now = Date.now()): Promise<'spoken' | 'shown' | 'none'> {
+  if (startBriefDone) return 'none';
+  startBriefDone = true;
+  const lastOpen = readLastOpen();
+  keepLastOpen();
+  const { facts, modelKeys } = await gatherStartBrief({
+    now: () => now, lastOpenAt: () => lastOpen,
+    missedRuns: async () => (await triggersView()).runs.filter(r => r.status === 'missed').map(r => ({ name: r.name, scheduledFor: r.scheduledFor, finishedAt: r.finishedAt })),
+    remindersDue: async (from, to) => ((await ran<RemindersRead>('sense.reminders.read', { scope: 'overdue' }, 'The start brief: reminders that came due while LocAI was closed'))?.items ?? [])
+      .filter(i => i.due && !i.allDay && Date.parse(i.due) >= from && Date.parse(i.due) <= to).map(i => i.title),
+    calendarToday: async () => (await ran<{ events: CalendarEvent[] }>('sense.calendar.read', { start: isoDay(now), end: isoDay(now) }, 'The start brief: what is next today'))?.events ?? null,
+    waiting: () => waitingLabel(),
+    newModels: () => md.freshDiscoveries().filter(d => d.modelClass === 'chat' && !modelSaid(d.provider, d.model)).map(d => ({ name: d.facts?.displayName || d.model, key: `${d.provider}:${d.model}` })),
+  });
+  if (!startBriefWanted(facts)) return 'none';
+  const { text } = await writeStartBrief(facts, host.composeBrief);
+  if (!text) return 'none';
+  const p = await prefs(), c = host.conversation();
+  const said = !inQuiet(p.quietHours ?? null, new Date(now)) && !c.live && (await host.say(text, { id: 'start-brief', name: 'TIA' }).catch(() => 'unavailable')) === 'spoken';
+  if (!said) showStartBrief(text, now);
+  for (const k of modelKeys) { const [provider, ...rest] = k.split(':'); markModelSaid(provider!, rest.join(':')); }
+  standingCount(said ? 'startBriefSpoken' : 'startBriefShown');
+  return said ? 'spoken' : 'shown';
+}
+const readLastOpen = (): number | null => { try { const v = Number(localStorage.getItem(LAST_OPEN_KEY)); return Number.isFinite(v) && v > 0 ? v : null; } catch { return null; } };
+let lastOpenTimer: ReturnType<typeof setInterval> | null = null;
+function keepLastOpen(): void {
+  const write = () => { try { localStorage.setItem(LAST_OPEN_KEY, String(Date.now())); } catch { /* storage unavailable */ } };
+  write(); if (lastOpenTimer) return;
+  lastOpenTimer = setInterval(write, 60_000); (lastOpenTimer as { unref?: () => void }).unref?.();
+}
+export function resetStartBriefForTests(): void { startBriefDone = false; if (lastOpenTimer) clearInterval(lastOpenTimer); lastOpenTimer = null; showStartBrief(null); }
+
+export function startStanding(host: StandingHost, o: { startDelayMs?: number; /** tests only */ briefDelayMs?: number } = {}): () => void {
   const announced = new Set<string>();
   // B1: the ten-minute marks. Offered once (the key is shared with the beat); the native backup is withdrawn when the
   // page handles the mark itself.
@@ -232,8 +275,11 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
           .finally(() => { offering.delete(id); });
       }
     };
-    look();
-    offModels = md.subscribeDiscoveries(look);
+    /* v6.8.8.7 s4 (D1): at LocAI's start the new-model line folds into the brief (once per start, only when something was
+       missed); after it, a model listed later is said on its own as before. */
+    void new Promise(r => { const t = setTimeout(r, o.briefDelayMs ?? START_BRIEF_DELAY_MS); (t as { unref?: () => void }).unref?.(); })
+      .then(() => runStartBrief(host, md)).catch(() => undefined)
+      .finally(() => { look(); offModels = md.subscribeDiscoveries(look); });
   }).catch(() => undefined);
   /* v6.8.8.6 session 3 (Gate N): a click on one of her notifications opens Today. Senses tells the launcher (a broker
      event); the launcher brings this page's browser forward and keeps the click; the page collects it here, every

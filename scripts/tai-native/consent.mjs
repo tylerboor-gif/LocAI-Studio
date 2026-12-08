@@ -74,6 +74,9 @@ export const CONSENT_CAPABILITIES = Object.freeze({
   // steps on that origin only, ends with the task (or after 30 minutes), and is never remembered across tasks. Commit
   // steps (money, sending, posting, deleting, signing in, accounts, uploads, downloads) are refused before this.
   'browser-interact': { kind: 'per-use', label: 'Let TIA type and press on one site for one task', how: 'Asked once per task and site; ends with the task. Paying, sending, posting, deleting and signing in are never done by TIA', perTask: true },
+  // v6.8.8.7 s4 (D3): his one yes to "Hey TIA" while LocAI is open, kept as a standing consent (a record of his choice; it
+  // reads nothing). While it stands, LocAI arms ambient listening at start and again when it ends.
+  'hey-tia': { kind: 'standing', label: 'Listen for "Hey TIA" while LocAI is open', how: 'Until you turn it off; ambient listening is armed again whenever it ends while LocAI is open' },
   'ambient-listening': { kind: 'standing', label: 'Ambient listening: TIA hears "Hey TIA" while armed', how: 'You arm it each time; it turns off after 30 minutes (or your choice), when Test Lab is hidden, when LocAI closes and at the end of the day', defaultMinutes: 30 },
 });
 
@@ -204,7 +207,7 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
       if (existsSync(standingFile)) {
         const doc = JSON.parse(readFileSync(standingFile, 'utf8'));
         for (const [cap, v] of Object.entries(doc?.consents ?? {})) {
-          if ((!STANDING_READS.includes(cap) && cap !== 'save-folder') || !v || typeof v !== 'object' || !Number.isFinite(v.armedAt)) continue;
+          if ((!STANDING_READS.includes(cap) && cap !== 'save-folder' && cap !== 'hey-tia') || !v || typeof v !== 'object' || !Number.isFinite(v.armedAt)) continue;
           const scopes = Array.isArray(v.scopes) ? v.scopes.filter(x => typeof x === 'string' && x.startsWith('/')).map(x => resolve(x)).slice(0, 20) : null;
           if (CONSENT_CAPABILITIES[cap].needsScopes && !scopes?.length) continue;
           const accounts = CONSENT_CAPABILITIES[cap].needsAccounts ? cleanKinds(v.accounts) : null;
@@ -248,7 +251,7 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
      *  keeps it on until the owner turns it off. */
     arm(cap, { minutes, scopes, accounts, exclude, standing: keep = false } = {}) {
       if (!known(cap) || CONSENT_CAPABILITIES[cap].kind !== 'standing') return { error: `${cap} is not something you arm; it is asked each time.` };
-      if (keep && !STANDING_READS.includes(cap) && cap !== 'save-folder') return { error: `${CONSENT_CAPABILITIES[cap].label} cannot stay on: only reading senses can.` };
+      if (keep && !STANDING_READS.includes(cap) && cap !== 'save-folder' && cap !== 'hey-tia') return { error: `${CONSENT_CAPABILITIES[cap].label} cannot stay on: only reading senses can.` };
       let folders;
       if (CONSENT_CAPABILITIES[cap].needsScopes) {
         folders = Array.isArray(scopes) ? scopes.filter(s => typeof s === 'string' && s.startsWith('/') && s.length <= 1024).map(s => resolve(s)).slice(0, 20) : [];

@@ -1,4 +1,5 @@
 import { launcherClaims, registerActionClaimTransport } from '../utils/tai/capabilities/actionClaims';
+import { readHeyTia, subscribeHeyTia, heyTiaRevision, heyTiaRearms, heyTiaWantsListening, HEY_TIA_MINUTES } from '../utils/tai/ambient/heyTia';   // v6.8.8.7 s4 (D3)
 import { TaiTermsCards, useBookings, useTermsShown } from './TaiTermsCard';
 import { watchNativeBuilding } from '../utils/tai/nativeBuilding';
 import { ErrandPill } from './TaiErrandPill';
@@ -64,7 +65,7 @@ import type { RadialContext, RadialSource, RehearsalReceipt } from './RadialSend
 import { TaiCompanion, type TaiCompanionProps } from './tai/TaiCompanion';
 import { readDroppedImageText } from '../utils/tai/senses/vision';
 import { createMemoryObserver } from '../utils/tai/memory/observer';
-import { armAmbient, getAmbient } from '../utils/tai/ambient/ambient';
+import { armAmbient, getAmbient, armedPhrases, loadWakeSetup } from '../utils/tai/ambient/ambient';
 import { useAmbientLifecycle } from '../utils/tai/ambient/useAmbientLifecycle';
 import { BackgroundPresenceRetiredNotice, AmbientListeningSetting } from './TaiAlwaysOnPanel';
 import { TaiReadinessReport } from './TaiReadinessCheck';
@@ -395,6 +396,8 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     conversation: () => { const s = controller.getSnapshot(), last = s.turns.at(-1); return { live: !!s.sessionId && !ENDED.includes(s.state), replyActive: replyInProgress(s), ownerSpeaking: !!last && last.role === 'user' && last.status !== 'final' }; },
     lastStopAt: () => lastSayStopAt(),
     openToday: () => facts.requestView?.('tai-today'),
+    // v6.8.8.7 s4 (D1): the start brief is written on this Mac (Apple on device, no tools), as Today's brief is.
+    composeBrief: async prompt => { briefBrain.current ??= createAppleBrain({ sessionPrefix: 'trigger', tools: false, refusalAsReply: false }); return briefBrain.current.respond(prompt, { turnIndex: 0, history: [] } as never); },
   };
   useEffect(() => { registerSuggestionHost({ submitTyped: (t: string) => submitTyped(t) }); return () => registerSuggestionHost(null); }, [submitTyped]);
   // v6.8.8.7 s2 (Gate D2): a pill after "the private cloud could not answer" sends his question again through the composer's turn.
@@ -409,7 +412,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   }, []);
   // v6.8.8.6 session 2 (Gate A5): every action that changes something is claimed at the launcher before it runs.
   useEffect(() => { registerActionClaimTransport(launcherClaims); return () => registerActionClaimTransport(null); }, []);
-  useEffect(() => (taiMounted ? startStanding({ say: (t, o) => standingHostRef.current.say(t, o), sayInConversation: t => standingHostRef.current.sayInConversation(t), conversation: () => standingHostRef.current.conversation(), lastStopAt: () => standingHostRef.current.lastStopAt(), openToday: () => standingHostRef.current.openToday() }) : undefined), [taiMounted]);
+  useEffect(() => (taiMounted ? startStanding({ say: (t, o) => standingHostRef.current.say(t, o), sayInConversation: t => standingHostRef.current.sayInConversation(t), conversation: () => standingHostRef.current.conversation(), lastStopAt: () => standingHostRef.current.lastStopAt(), openToday: () => standingHostRef.current.openToday(), composeBrief: p => standingHostRef.current.composeBrief!(p) }) : undefined), [taiMounted]);
   useEffect(() => startRemoteRelay({
     submit: (text, origin) => submitTypedTurn(controller, text, { preferredMode: preferredModeRef.current, label: TRANSPORT_LABEL[preferredModeRef.current], starting: typedStartingRef, origin,
       start: async (mode) => { await startSessionRef.current?.(mode, undefined, { capture: false }); } }),
@@ -618,6 +621,19 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     return () => window.removeEventListener('keydown', emergencyStop, true);
   }, [controller, ownerStop]);
   const canArm = AMBIENT_MODES.has(preferredMode) && !live && !sessionBusy;
+  /* v6.8.8.7 s4 (D3): "Hey TIA" while LocAI is open. With his standing yes, ambient listening is armed at start and again
+     whenever it ends while LocAI is open (its time, the day, a conversation that ended, leaving TIA's pages), unless he
+     turned it off himself. One try a minute at most, so a refusal never loops. */
+  useSyncExternalStore(subscribeHeyTia, heyTiaRevision, heyTiaRevision);
+  useEffect(() => { void readHeyTia(); }, []);
+  const heyTiaTriedAt = useRef(0), heyTiaWasArmed = useRef(false);
+  useEffect(() => {
+    if (heyTiaWasArmed.current && !ambient.armed && ambient.endedBy) heyTiaRearms(ambient.endedBy);
+    heyTiaWasArmed.current = ambient.armed;
+    if (!taiMounted || ambient.armed || !canArm || !heyTiaWantsListening() || Date.now() - heyTiaTriedAt.current < 60_000) return;
+    heyTiaTriedAt.current = Date.now();
+    void armAmbientListening({ wakePhrases: armedPhrases(loadWakeSetup().phrases), minutes: HEY_TIA_MINUTES });
+  });
   const armAmbientListening = async (o: { wakePhrases: string[]; minutes: number }) => {
     setAmbientError('');
     if (!AMBIENT_MODES.has(preferredMode)) { setAmbientError('Choose a local voice option first.'); return; }

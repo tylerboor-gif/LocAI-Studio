@@ -22,7 +22,9 @@ export const STANDING_SCHEMA = 'locai-tai-standing/1';
 export const SPEAK_UP = Object.freeze(['off', 'important', 'chatty']);
 /* v6.8.8.6 session 6 (H5): `keepSignedIn`, the sites (https origins) Ty asked her browser to keep him signed in to. Off
    for every site unless he turns it on; her browser only; he signs in himself, she never sees or types a password. */
-export const DEFAULT_STANDING_PREFS = Object.freeze({ seeApps: true, speakUp: 'important', quietHours: null, idleWork: true, keepSignedIn: Object.freeze([]) });
+/** v6.8.8.7 s4 (D2): quiet hours until he sets his own: 10 pm to 8 am. `quietSet` says he chose (his times, or off). */
+export const DEFAULT_QUIET_HOURS = Object.freeze({ start: '22:00', end: '08:00' });
+export const DEFAULT_STANDING_PREFS = Object.freeze({ seeApps: true, speakUp: 'important', quietHours: DEFAULT_QUIET_HOURS, quietSet: false, idleWork: true, keepSignedIn: Object.freeze([]) });
 const httpsOrigin = (o) => { try { const u = new URL(String(o)); return u.protocol === 'https:' && u.origin === String(o) ? u.origin : null; } catch { return null; } };
 const HHMM = /^([01]?\d|2[0-3]):[0-5]\d$/;
 /** Gate 6: heavy idle work waits for this much time since Ty last used the keyboard or mouse. */
@@ -39,7 +41,8 @@ export function sanitizeStandingPrefs(raw) {
     speakUp: SPEAK_UP.includes(r.speakUp) ? r.speakUp : DEFAULT_STANDING_PREFS.speakUp,
     idleWork: typeof r.idleWork === 'boolean' ? r.idleWork : DEFAULT_STANDING_PREFS.idleWork,
     keepSignedIn: Array.isArray(r.keepSignedIn) ? [...new Set(r.keepSignedIn.map(httpsOrigin).filter(Boolean))].slice(0, 20) : [],
-    quietHours: r.quietHours && typeof r.quietHours === 'object' && HHMM.test(r.quietHours.start) && HHMM.test(r.quietHours.end) && r.quietHours.start !== r.quietHours.end ? { start: r.quietHours.start, end: r.quietHours.end } : null,
+    quietHours: r.quietHours && typeof r.quietHours === 'object' && HHMM.test(r.quietHours.start) && HHMM.test(r.quietHours.end) && r.quietHours.start !== r.quietHours.end ? { start: r.quietHours.start, end: r.quietHours.end } : r.quietSet === true ? null : { ...DEFAULT_QUIET_HOURS },
+    quietSet: r.quietSet === true,
   };
 }
 

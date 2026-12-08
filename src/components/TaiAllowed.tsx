@@ -20,7 +20,7 @@ const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 export function TaiAllowed(_: { onOpenReaders?: () => void } = {}) {
   const [prefs, setPrefs] = useState<StandingPrefs | null>(null);
   const [error, setError] = useState('');
-  const [quiet, setQuiet] = useState({ start: '22:00', end: '07:00' });
+  const [quiet, setQuiet] = useState({ start: '22:00', end: '08:00' });   // v6.8.8.7 s4 (D2): the default, 10 pm to 8 am
   // v6.8.7.5 Gate 8: the two dollar limits for Hub jobs TIA starts. Unset until set here; TIA has no way to change them.
   useSyncExternalStore(subscribeHubLimits, hubLimitsRevision, hubLimitsRevision);
   const limits = loadHubLimits();
@@ -40,7 +40,7 @@ export function TaiAllowed(_: { onOpenReaders?: () => void } = {}) {
     catch (e) { setError(`That couldn’t be saved: ${(e as Error).message}`); }
   };
   const hours = prefs?.quietHours ?? null;
-  const saveHours = (next: { start: string; end: string }) => { setQuiet(next); if (hours && HHMM.test(next.start) && HHMM.test(next.end)) void save({ quietHours: next }); };
+  const saveHours = (next: { start: string; end: string }) => { setQuiet(next); if (hours && HHMM.test(next.start) && HHMM.test(next.end)) void save({ quietHours: next, quietSet: true }); };
 
   // v6.8.8.3 corrective G2: one card each (the switch on its title line, the description under it, choices inside).
   const onOff = (on: boolean) => <span className="tai-chip" data-state={on ? 'ready' : 'unknown'}>{on ? 'On' : 'Off'}</span>;
@@ -54,8 +54,8 @@ export function TaiAllowed(_: { onOpenReaders?: () => void } = {}) {
       <span data-tai-allowed-select="speak-up"><Segmented label="Speaking up" tabs={SPEAK_TABS} value={prefs?.speakUp ?? 'important'} disabled={!prefs} onChange={(v: SpeakUp) => void save({ speakUp: v })} /></span>
     </Card>
     <Card data-tai-allowed-row="quiet-hours" title="Quiet hours" status={onOff(!!hours)}
-      control={<Toggle label="Quiet hours" checked={!!hours} disabled={!prefs} showState={false} onChange={on => void save({ quietHours: on ? (HHMM.test(quiet.start) && HHMM.test(quiet.end) ? quiet : { start: '22:00', end: '07:00' }) : null })} data-tai-allowed-toggle="quiet-hours" />}
-      description="She doesn’t speak up in these hours; what she would have said waits for you in Today. A timer you set still rings and speaks.">
+      control={<Toggle label="Quiet hours" checked={!!hours} disabled={!prefs} showState={false} onChange={on => void save({ quietHours: on ? (HHMM.test(quiet.start) && HHMM.test(quiet.end) ? quiet : { start: '22:00', end: '08:00' }) : null, quietSet: true })} data-tai-allowed-toggle="quiet-hours" />}
+      description={`${prefs?.quietSet ? '' : 'Until you set your own: 10 pm to 8 am. '}She doesn’t speak up in these hours; what she would have said waits for you in Today, and a brief at LocAI’s start shows in Mini TIA instead. A timer you set still rings and speaks.`}>
       {hours && <ButtonRow data-tai-allowed-row="quiet-times"><Field width="sm" aria-label="Quiet from" value={quiet.start} placeholder="22:00" onChange={e => saveHours({ ...quiet, start: e.target.value })} data-tai-allowed-quiet="start" />
         <span className="tai-fine">until</span><Field width="sm" aria-label="Quiet until" value={quiet.end} placeholder="07:00" onChange={e => saveHours({ ...quiet, end: e.target.value })} data-tai-allowed-quiet="end" /></ButtonRow>}
       {hours && (!HHMM.test(quiet.start) || !HHMM.test(quiet.end)) && <p className="ui-note" role="status" data-tai-allowed-quiet-bad>Use hours and minutes like 22:00. The last good times are kept until then.</p>}

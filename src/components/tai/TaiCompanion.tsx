@@ -30,7 +30,7 @@ import { subscribeTestLabEvents, recentTestLabEvents, type StampedTestLabEvent, 
 import { TAI_CLUSTERS, buildTaiGraph, clusterForDestination, taiRuntimeVisual, withScribing, type TaiQuality, type TaiReaction } from './taiModel';
 import type { TaiScene, TaiStats, TaiHover } from './taiScene';
 import { TaiImageDrop, type TaiImageDropProps } from './TaiImageDrop';
-import { MiniConversation, MiniPreview, useFreshPreview, useMiniConversation } from './TaiMiniConversation';
+import { MiniBrief, MiniConversation, MiniPreview, useFreshPreview, useMiniConversation } from './TaiMiniConversation';
 import { OPEN_MINI_COMPOSER, setMiniConversationOpen } from './deliveryBus';
 import { useTaiConversationParts, type TaiConversationProps } from './TaiConversation';
 import { useComposerClearance } from './stageLayout';
@@ -870,6 +870,8 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
                 if(typeof target?.closest==='function'&&target.closest('[data-tai-voice-popup], [data-composer-destination-popup]'))return;
                 if (e.key === 'Escape' && !e.currentTarget.querySelector('#tl-commands')) { e.preventDefault(); e.stopPropagation(); closeWhisper(); }
               }}>
+              {/* v6.8.8.7 s4 (D2): the start brief in quiet hours */}
+              <MiniBrief />
               {approvalWaiting && <div className="tai-mini-approvals" data-tai-mini-approvals>{conversation.approvals}</div>}
               {termsWaiting && <div className="tai-mini-approvals" data-tai-mini-terms>{conversation.termsCard}</div>}
               {previewOpen && preview && <MiniPreview lines={preview} onOpen={() => { setMiniConversationOpen(true); openWhisper(); }} />}

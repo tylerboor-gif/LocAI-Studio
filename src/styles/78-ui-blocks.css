@@ -923,3 +923,6 @@ body:has(.tai-dock[data-tai-whisper-open="true"]) .tai-open-node[data-anchor="mi
 .tai-countdown-pill[data-tai-countdown="due"] { padding-right: 10px; }
 .tai-countdown-cancel { width: 20px; height: 20px; border-radius: 50%; border: 0; background: transparent; color: var(--text-dim); cursor: pointer; font: inherit; line-height: 1; }
 .tai-countdown-cancel:hover, .tai-countdown-cancel:focus-visible { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
+/* v6.8.8.7 s4 (D2): the start brief in Mini TIA's dialog during quiet hours. */
+.tai-mini-brief { display: grid; gap: 6px; }
+.tai-mini-brief-text { margin: 0; font-size: 13px; line-height: 1.45; text-wrap: pretty; }

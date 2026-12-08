@@ -17,7 +17,7 @@ async function call<T>(path: string, body?: unknown, signal?: AbortSignal): Prom
 }
 
 export type SpeakUp = 'off' | 'important' | 'chatty';
-export interface StandingPrefs { seeApps: boolean; speakUp: SpeakUp; quietHours?: { start: string; end: string } | null; idleWork?: boolean; /** v6.8.8.6 session 6 (H5): sites (https origins) her browser keeps him signed in to; off unless he turns one on. */ keepSignedIn?: string[] }
+export interface StandingPrefs { seeApps: boolean; speakUp: SpeakUp; quietHours?: { start: string; end: string } | null; /** v6.8.8.7 s4 (D2): he chose them (his times, or off); else the default 10 pm to 8 am stands */ quietSet?: boolean; idleWork?: boolean; /** v6.8.8.6 session 6 (H5): sites (https origins) her browser keeps him signed in to; off unless he turns one on. */ keepSignedIn?: string[] }
 export const standingPrefsGet = () => call<StandingPrefs>('prefs');
 export const standingPrefsSave = (patch: Partial<StandingPrefs>) => call<StandingPrefs>('prefs', patch);
 

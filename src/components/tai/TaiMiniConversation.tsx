@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { transcriptLines, type TaiSessionV1 } from '../../utils/tai/sessionProtocol';
 import { miniConversationOpen, setMiniConversationOpen, subscribeMiniConversation } from './deliveryBus';
 import { Button } from '../ui';
+import { startBriefShown, subscribeStartBrief, startBriefRevision, showStartBrief } from '../../utils/tai/standing/startBrief';
 
 export const MINI_CONVO_IDLE_MS = 120_000;
 /** v6.8.8.4 Gate B (5): how long the preview stays after the last change while she is not speaking. */
@@ -68,4 +69,16 @@ export function MiniConversation({ session, action = null, liveView = null, now 
       {action && <p className="tai-mini-convo-action" role="status" data-tai-mini-convo-action>{action}</p>}
     </section>
   );
+}
+
+/* v6.8.8.7 s4 (D2): during quiet hours (or while a conversation was live) the start brief is not spoken: Mini TIA shows it
+   in her dialog until he closes it. Her line, not a conversation turn: nothing of it enters a transcript. */
+export function MiniBrief() {
+  useSyncExternalStore(subscribeStartBrief, startBriefRevision, startBriefRevision);
+  const b = startBriefShown();
+  if (!b) return null;
+  return <section className="tai-mini-convo tai-mini-brief" data-tai-mini-brief aria-label="Your brief">
+    <p className="tai-mini-brief-text"><span className="tai-drawer-who">TIA</span> {b.text}</p>
+    <Button variant="quiet" size="sm" onClick={() => showStartBrief(null)} data-tai-mini-brief-close>Got it</Button>
+  </section>;
 }
