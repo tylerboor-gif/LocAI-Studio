@@ -132,8 +132,16 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     // v6.8.7 decision 4: one deterministic local-brain policy for the route and for Apple's over-window refusal.
     const localBrain = (): LocalBrainPolicy => ({ preference: loadLocalBrainPreference(), windowBasis: appleContextBasis() });
     const hybrid = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'hybrid', refusalAsReply: false, config: apple, tools: true, refuseOverWindow: () => appleFirstActive(localBrain()) }), route, senses, localBrain, label: () => hybridLabel(loadDeepBrain()),   // v6.8.8.2 Gate F (F4)
-      // v6.8.8.7 s2 (T3): deep-first only while the private cloud holds the seat, may be used, is not limited and is above conversation's reserve.
-      deepFirstReady: async () => { if (loadDeepBrain() !== 'pcc' || cloudBlockedReason(loadCloudPrefs())) return false; const r = (await readPccAccount())?.routes.pcc; return !!r && !r.limited && r.limit.value - r.used > r.reserve; } });
+      /* v6.8.8.7 s4 (M2): "deep brain first" applies whenever the deep brain can answer: a paid model selected (and its key
+         there), or the private cloud up and not limited. Conversation's reserve holds back checks only, never how she
+         answers (on 12-08 it sent every replay turn to split at 97 of about 140). */
+      deepFirstReady: async () => {
+        if (cloudBlockedReason(loadCloudPrefs())) return false;
+        if (paidChoice()) return paidReadiness().ready;
+        if (loadDeepBrain() !== 'pcc') return false;
+        const a = await readPccAccount(), r = a?.routes.pcc;
+        return !!r && !r.limited && !a?.down;
+      } });
     hybrid.onEvent = opts.onHybridEvent;
     return hybrid;
   };

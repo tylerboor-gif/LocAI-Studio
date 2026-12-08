@@ -251,7 +251,7 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
     /* v6.8.8.7 s4 (P8): under the same setting as the private cloud's, the paid brain is given her turn tools as its
        engine's client tools; what it calls is run by turn/deepTools.ts with the paid brain as the seat, as the private
        cloud's is. Not on a turn LocAI already read something for. */
-    const withTools = !context.hostRead && !context.hostData && (d.tools ?? deepToolsOn)();
+    const withTools = !context.hostRead && !context.hostData && (d.tools ?? (() => deepToolsOn('paid')))();   // M4: the paid model's own setting
     const calls: DeepToolCall[] = [];
     const onText = (t: string) => { if (t) { if (change && !lead) lead = say(context, change); spoke = true; } context.onText?.(t); };
     try {
@@ -401,7 +401,7 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
         /* T2 (built, not live): with the deep brain's tools on, the private cloud may call one of turn/tools.ts's five, and
            LocAI runs it through what exists (turn/deepTools.ts). Not on a picture, and not on a turn LocAI already read
            something for (it answers from that). */
-        const withTools = pick.why !== 'image' && !context.hostRead && !context.hostData && (d.tools ?? deepToolsOn)();
+        const withTools = pick.why !== 'image' && !context.hostRead && !context.hostData && (d.tools ?? (() => deepToolsOn('pcc')))();   // M4: the private cloud's own setting
         const calls: DeepToolCall[] = [];
         const onText = (t: string) => { if (t) { if (!spoke && back && pick.why !== 'image') lead = say(context, back); spoke = true; } context.onText?.(t); };
         let out: string;

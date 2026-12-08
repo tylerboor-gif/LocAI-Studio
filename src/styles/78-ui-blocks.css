@@ -907,3 +907,7 @@ body:has(.tai-dock[data-tai-whisper-open="true"]) .tai-open-node[data-anchor="mi
 .ui-terms-headline { margin: 0; font-size: 1.25rem; font-weight: 700; line-height: 1.25; }
 .ui-terms-total { font-size: 1.2rem; font-weight: 700; }
 .ui-terms-card [data-tai-term-changed] { background: color-mix(in srgb, var(--ui-warn, #e0b25a) 18%, transparent); border-radius: 10px; padding-left: 8px; padding-right: 8px; }
+/* v6.8.8.7 s4 (M1): each check that costs private-cloud calls is one row: its button, "Run it anyway" beside it, the cost
+   line under it. M5: Ty's trial switch is a row of its own. */
+.sk-check-row { display: grid; gap: 4px; padding: 8px 0; border-top: 1px solid var(--border); min-width: 0; }
+.sk-check-row .ui-button-row { margin: 0; }

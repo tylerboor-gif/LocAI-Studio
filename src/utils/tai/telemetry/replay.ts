@@ -13,6 +13,9 @@ import { flushTelemetry, putBenchRun, telemetryTurns } from './client';
 import { errandClose } from '../standing/client';
 import { PERSONA_RECORD } from '../personaRecord';
 import { setArrangementForRun } from '../router/intents';
+import { paidChoice, paidModelOf } from '../brains/paidChoice';
+import { priceFor } from '../../pricing';
+import { estimateTextRequestUsd } from '../../inferenceBroker';
 import { planPccCalls, invalidatePccAccount, endPccOverride, type PccPlan } from '../brains/pccAccount';
 import { judgeReplay, replayCsv, REPLAY_SUITE, type ReplayJudged, type ReplayRecord, type ReplayTurn } from '../../../../scripts/probe/probes/replay-lib.mjs';
 
@@ -26,8 +29,29 @@ export const REPLAY_LINE = 'about 8 minutes · she speaks each answer';
 export type ReplayArrangement = 'as-is' | 'deep-first';
 export const REPLAY_ARRANGEMENTS: ReadonlyArray<{ id: ReplayArrangement; label: string }> = Object.freeze([{ id: 'as-is', label: 'As she is' }, { id: 'deep-first', label: 'Deep brain first, with tools' }]);
 export const replayCalls = (a: ReplayArrangement) => (a === 'deep-first' ? REPLAY_TURNS.length : Math.round(REPLAY_TURNS.length * 0.85));
-/** What the run will spend and what the account has left, in words; and whether it may start (A4). */
-export async function replayPlan(a: ReplayArrangement, plan: typeof planPccCalls = planPccCalls): Promise<PccPlan> {
+/* v6.8.8.7 s4 (M3): the run holds its arrangement whoever sits in the deep seat: the private cloud, or the paid model while
+   "Apple + Paid Cloud" is selected. The line above the button says which brain that is and what the run will cost: calls
+   of the private cloud's allowance, or dollars from the model's price record (about this size of prompt and answer: the
+   replay's prompts carry her persona, memory and the conversation; a spoken answer is short). */
+export const REPLAY_PAID_INPUT_CHARS = 12_000, REPLAY_PAID_OUTPUT_TOKENS = 600;
+export interface ReplaySeat { brain: 'pcc' | 'paid'; name: string; model: string | null; usdEach: number | null }
+/** Who sits in the deep seat for the run, and a paid answer's price by its record. */
+export function replaySeat(): ReplaySeat {
+  const c = paidChoice(), m = c ? paidModelOf(c.model) : undefined;
+  if (!m) return { brain: 'pcc', name: "Apple's private cloud", model: null, usdEach: null };
+  const usdEach = estimateTextRequestUsd({ inputChars: REPLAY_PAID_INPUT_CHARS, maxOutputTokens: REPLAY_PAID_OUTPUT_TOKENS, rate: priceFor(m.provider, m.id).rate });
+  return { brain: 'paid', name: m.label, model: m.id, usdEach };
+}
+/** The line above the button: the arrangement, the brain in the deep seat and what the run will cost. Pure over the seat. */
+export function replayCostLine(a: ReplayArrangement, seat: ReplaySeat): string {
+  const how = a === 'deep-first' ? 'Deep brain first, with tools (for this run only)' : 'As she is', n = replayCalls(a);
+  if (seat.brain === 'paid') return `${how}, on ${seat.name}: about ${n} answers, ${seat.usdEach == null ? 'its price is not in its record' : `about $${(seat.usdEach * n).toFixed(2)} by its price record`}; no private-cloud calls.`;
+  return `${how}, on ${seat.name}: about ${n} private-cloud calls.`;
+}
+/** What the run will spend and what the account has left, in words; and whether it may start (A4). With the paid model in
+ *  the seat no private-cloud call is planned, so the account is not asked (M3). */
+export async function replayPlan(a: ReplayArrangement, plan: typeof planPccCalls = planPccCalls, seat: ReplaySeat = replaySeat()): Promise<PccPlan> {
+  if (seat.brain === 'paid') return { allowed: true, why: null, line: 'It spends money on your own key, not the private cloud\'s allowance.' };
   const p = await plan({ purpose: 'checkup', planned: replayCalls(a) });
   return p ?? { allowed: false, why: 'no-account', line: "LocAI could not read its account of private-cloud calls, so the replay does not start." };
 }
@@ -41,7 +65,7 @@ export interface ReplayDeps {
 /** The run's row for the telemetry store (numbers and states only). Pure. */
 export function replayRow(startedAt: number, p: Pick<SpeedScriptProgress, 'state' | 'done' | 'total'>, endedAt: number | null, arrangement?: ReplayArrangement) {
   return { id: `replay-${startedAt}`, kind: 'probe', suiteId: REPLAY_SUITE, at: startedAt, event: 'replay-run', runId: `replay-${startedAt}`, source: 'checkup', state: p.state,
-    metrics: { startedAt, ...(endedAt != null ? { endedAt } : {}), done: p.done, total: p.total, ...(arrangement === 'deep-first' ? { deepFirst: 1 } : {}) } };
+    metrics: { startedAt, ...(endedAt != null ? { endedAt } : {}), done: p.done, total: p.total, ...(arrangement === 'deep-first' ? { deepFirst: 1 } : {}), ...(paidChoice() ? { paidSeat: 1 } : {}) } };
 }
 /** The errands the replay's own sentences started (each once). Pure. */
 export function replayErrands(records: readonly ReplayRecord[], since: number): string[] {

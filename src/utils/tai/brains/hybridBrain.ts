@@ -44,7 +44,7 @@ import type { TaiTurnV1 } from '../sessionProtocol';
 import { unheardRest } from '../resumeReply';
 import { BRAIN_MANIFESTS } from './manifests';
 import { AppleGuardrailRefusal, AppleOverWindow, AppleUnavailable, APPLE_SUMMARY_MAX_CHARS, deliveredText, type AppleBrain, type AppleReplyRef } from './appleBrain';
-import { boundedExchange, keepAsked, turnArrangement, deepToolsOn, type DecisionExchange } from '../router/intents';
+import { boundedExchange, keepAsked, turnArrangement, deepToolsOn, arrangementHeld, type DecisionExchange } from '../router/intents';
 import { writerAsked } from '../browser/queryWriter';
 import { noteLookOnTurn } from '../capabilities/actionState';
 import { openWaiting, waitingLine, waitingLabel } from '../delivery/waiting';
@@ -504,7 +504,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
          and the Hub while in play are checked here) goes straight to the deep seat, which may answer with its tools; the
          on-device decision and turn facts are not asked for it. While the private cloud is limited, or under
          conversation's reserve, the turn is `split`. */
-      if (turnArrangement() === 'deep-first' && unrecognised && preScreen === 'none' && !deskFact && !hubFact && opts.deepFirstReady && await opts.deepFirstReady().catch(() => false)) {
+      // v6.8.8.7 s4 (M3): a replay's arrangement holds for its whole run, whoever sits in the deep seat (deepFirstReady is
+      // not asked then: the deep seat and its chart answer, and each turn records who did).
+      if (turnArrangement() === 'deep-first' && unrecognised && preScreen === 'none' && !deskFact && !hubFact && opts.deepFirstReady && (arrangementHeld() || await opts.deepFirstReady().catch(() => false))) {
         const decisionId = `deep-${Date.now().toString(36)}`;
         noteTurnPath(id, 'slow'); markTurn(id, 'routeDecided');
         context.onRoute?.({ decisionId, answeredBy: 'qwen', tier: 'rules', turnArrangement: 'deep-first', reason: "Deep brain first: no rule of LocAI's owns this turn, so the deep brain answers it, with its tools; no on-device decision was asked." } as import('../sessionProtocol').TaiTurnRoute);

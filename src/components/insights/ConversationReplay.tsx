@@ -3,10 +3,11 @@
 // answer), then judges each turn record with the one judge the probe stage `replay-1` uses (telemetry/replay.ts). Stop
 // ends it. When it is done: how many sentences she got right, each sentence's pass or miss with the reason in words (in a
 // popover: the page never grows), and Export (Ty's own CSV download; texts stay on the Mac until he sends it).
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Badge, Button, DetailPill, Segmented, Stat } from '../ui';
 import { missLine, type ReplayJudged } from '../../../scripts/probe/probes/replay-lib.mjs';
-import { REPLAY_ARRANGEMENTS, REPLAY_LINE, REPLAY_TURNS, replayCalls, replayExport, replayPlan, runConversationReplay, type ReplayArrangement, type ReplayResult } from '../../utils/tai/telemetry/replay';
+import { REPLAY_ARRANGEMENTS, REPLAY_LINE, REPLAY_TURNS, replayCalls, replayCostLine, replayExport, replayPlan, replaySeat, runConversationReplay, type ReplayArrangement, type ReplayResult } from '../../utils/tai/telemetry/replay';
+import { subscribePaidChoice, paidChoiceRevision } from '../../utils/tai/brains/paidChoice';
 import { overridePccCalls, type PccPlan } from '../../utils/tai/brains/pccAccount';
 import type { SpeedScriptProgress } from '../../utils/tai/telemetry/speedScript';
 
@@ -24,7 +25,8 @@ export function useConversationReplay(run: typeof runConversationReplay = runCon
   const stopper = useRef<AbortController | null>(null);
   const [overrideLine, setOverrideLine] = useState<string | null>(null);
   useEffect(() => () => stopper.current?.abort(), []);
-  useEffect(() => { let live = true; setPlan(null); void plan(arrangement).then(p => { if (live) setPlan(p); }); return () => { live = false; }; }, [arrangement, running, plan]);
+  const seatRevision = useSyncExternalStore(subscribePaidChoice, paidChoiceRevision, paidChoiceRevision);   // M3: the seat changed, so the plan did
+  useEffect(() => { let live = true; setPlan(null); void plan(arrangement).then(p => { if (live) setPlan(p); }); return () => { live = false; }; }, [arrangement, running, plan, seatRevision]);
   const begin = (granted: boolean) => {
     const ac = new AbortController(); stopper.current = ac;
     setRunning(true); setResult(null); setProgress(null);
@@ -47,20 +49,28 @@ export function ReplayButton({ replay, disabled }: { replay: ReplayRun; disabled
     ? <Button variant="quiet" onClick={replay.stop} data-sk-replay-stop>Stop the replay</Button>
     : <Button variant="secondary" disabled={disabled || !replay.plan?.allowed} onClick={replay.start} data-sk-replay-start title={replay.plan?.line}>Conversation replay</Button>;
 }
-/** J3: the run's arrangement, as two pills, and what it will spend, under the check-up row. */
+/** J3: the run's arrangement, as two pills, and (M3) the line above the button: which brain sits in the deep seat and what
+ *  the run will cost, then what the account says. */
 export function ReplayArrangementPills({ replay }: { replay: ReplayRun }) {
+  useSyncExternalStore(subscribePaidChoice, paidChoiceRevision, paidChoiceRevision);
   if (replay.running) return null;
-  const a = replay.arrangement, calls = replayCalls(a);
-  return <div className="sk-replay-arrangement" data-sk-replay-arrangement={a}>
+  const a = replay.arrangement;
+  return <div className="sk-replay-arrangement" data-sk-replay-arrangement={a} data-sk-replay-seat={replaySeat().brain}>
     <Segmented label="Conversation replay runs" value={a} tabs={REPLAY_ARRANGEMENTS.map(x => ({ id: x.id, label: x.label }))} onChange={replay.setArrangement} />
     <p className="ins-fine" role="status" data-sk-replay-plan={!replay.plan ? 'reading' : replay.plan.allowed ? 'allowed' : 'not-now'}>
-      {`${a === 'deep-first' ? 'Deep brain first, with tools (for this run only)' : 'As she is'}: about ${calls} private-cloud calls. `}{replay.plan ? replay.plan.line : 'Reading what is left…'}</p>
-    {replay.plan && !replay.plan.allowed && replay.plan.overridable && <div className="sk-replay-anyway" data-sk-replay-anyway>
-      <p className="ins-fine" role="status">{replay.plan.overrideLine}</p>
-      <Button variant="secondary" size="sm" onClick={replay.runAnyway} data-sk-replay-run-anyway>Run it anyway</Button>
-    </div>}
-    {replay.overrideLine && <p className="ins-fine" role="status" data-sk-replay-override>{replay.overrideLine}</p>}
+      {`${replayCostLine(a, replaySeat())} `}{replay.plan ? replay.plan.line : 'Reading what is left…'}</p>
   </div>;
+}
+/** M1 (Ty, 12-08): "Run it anyway" sits on the replay's own row, beside its (blocked) button; one per check. */
+export function ReplayRunAnyway({ replay }: { replay: ReplayRun }) {
+  if (replay.running || !replay.plan || replay.plan.allowed || !replay.plan.overridable) return null;
+  return <Button variant="secondary" size="sm" onClick={replay.runAnyway} data-sk-replay-run-anyway>Run it anyway</Button>;
+}
+/** M1: under that row, what running it anyway would spend and leave, and what came of pressing it. */
+export function ReplayOverrideLines({ replay }: { replay: ReplayRun }) {
+  const offer = !replay.running && replay.plan && !replay.plan.allowed && replay.plan.overridable ? replay.plan.overrideLine : null;
+  return <>{offer && <p className="ins-fine" role="status" data-sk-replay-anyway>{offer}</p>}
+    {replay.overrideLine && <p className="ins-fine" role="status" data-sk-replay-override>{replay.overrideLine}</p>}</>;
 }
 
 const took = (ms?: number) => (ms == null ? '' : ` It took ${ms < 90_000 ? `${Math.round(ms / 1000)} seconds` : `${(ms / 60_000).toFixed(1)} minutes`}.`);

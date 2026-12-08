@@ -10,7 +10,8 @@ import { overviewView } from '../../utils/tai/insights/view';
 import { skillMeaning } from '../../utils/tai/insights/verdicts';
 import { agreementLine, engineLabel, judgeAgreementOf, keywordResult, skillRows, ROUTING_SKILL, type SkillColumn } from '../../utils/tai/insights/skillsView';
 import { useCheckup, minutes } from './useCheckup';
-import { ReplayArrangementPills, ReplayButton, ReplayResults, replayStateLine, useConversationReplay } from './ConversationReplay';
+import { ReplayArrangementPills, ReplayButton, ReplayOverrideLines, ReplayResults, ReplayRunAnyway, replayStateLine, useConversationReplay } from './ConversationReplay';
+import { DeepTrialSwitch } from './DeepTrial';
 import { Gap, WhatThisMeans, ago, levelOf } from './parts';
 import type { InsightsTabProps } from './types';
 
@@ -80,22 +81,36 @@ export function InsightsSkills({ summary, error, reload, model, visible, open }:
         <ButtonRow>
           <Button variant="primary" disabled={!idle || !checkup.status} onClick={() => void checkup.start('quick')} data-sk-start-quick>Quick check-up · {checkup.estimate('quick')}</Button>
           <Button variant="secondary" disabled={!idle || !checkup.status} onClick={() => void checkup.start('full')} data-sk-start-full>Full check-up · {checkup.estimate('full')}</Button>
-          {/* v6.8.8.2 Gate A: Apple's private cloud alone, never part of the runs above; its cost in calls is on the button. */}
-          {checkup.privateCloud && checkup.privateCloud.calls > 0 && <Button variant="secondary" disabled={!idle || !checkup.status || checkup.privateCloud.plan?.allowed === false} onClick={() => void checkup.startPrivateCloud()} data-sk-start-pcc
-            title={checkup.privateCloud.plan?.line || "Asks Apple's private cloud the quick questions of six skills, through macOS's fm serve. Each answer spends one call of its allowance."}>
-            Check-up · Private cloud · about {checkup.privateCloud.calls} calls · {minutes(checkup.privateCloud.estimateMs)}</Button>}
-          <ReplayButton replay={replay} disabled={!idle} />
           {checkup.running && <Button variant="quiet" onClick={() => void checkup.cancel()} data-sk-cancel>Stop</Button>}
           <Button variant="quiet" disabled={!summary.lastCheckup} onClick={() => void downloadTelemetryExport('checkup', 'csv', `locai-tai-checkups-${new Date().toISOString().slice(0, 10)}.csv`)} data-sk-export-all>Export all</Button>
         </ButtonRow>
-        {/* v6.8.8.7 s2 (A4): what the private cloud's check-up would spend and what is left, said before it starts. */}
-        {idle && checkup.privateCloud?.plan && <p className="ins-fine" role="status" data-sk-pcc-plan={checkup.privateCloud.plan.allowed ? 'allowed' : 'not-now'}>{checkup.privateCloud.plan.line}</p>}
-        {/* v6.8.8.7 s3 (F3): refused by the budget, never by Apple's limit: what it would spend and leave, and a pill to run it that once. */}
-        {idle && checkup.privateCloud?.plan && !checkup.privateCloud.plan.allowed && checkup.privateCloud.plan.overridable && <div className="sk-replay-anyway" data-sk-pcc-anyway>
-          <p className="ins-fine" role="status">{checkup.privateCloud.plan.overrideLine}</p>
-          <Button variant="secondary" size="sm" disabled={!checkup.status} onClick={() => void checkup.startPrivateCloud({ override: true })} data-sk-pcc-run-anyway>Run it anyway</Button>
+        {/* v6.8.8.7 s4 (M1, Ty 12-08: two "Run it anyway" buttons, "neither in spots that really make sense"): each check that
+            costs private-cloud calls is its own row: its button, "Run it anyway" beside it when the budget refuses it, and
+            the cost line under that row. One per check; nothing floats between rows. */}
+        {checkup.privateCloud && checkup.privateCloud.calls > 0 && <div className="sk-check-row" data-sk-check-row="pcc">
+          <ButtonRow>
+            {/* v6.8.8.2 Gate A: Apple's private cloud alone, never part of the runs above; its cost in calls is on the button. */}
+            <Button variant="secondary" disabled={!idle || !checkup.status || checkup.privateCloud.plan?.allowed === false} onClick={() => void checkup.startPrivateCloud()} data-sk-start-pcc
+              title={checkup.privateCloud.plan?.line || "Asks Apple's private cloud the quick questions of six skills, through macOS's fm serve. Each answer spends one call of its allowance."}>
+              Check-up · Private cloud · about {checkup.privateCloud.calls} calls · {minutes(checkup.privateCloud.estimateMs)}</Button>
+            {idle && checkup.privateCloud.plan && !checkup.privateCloud.plan.allowed && checkup.privateCloud.plan.overridable &&
+              <Button variant="secondary" size="sm" disabled={!checkup.status} onClick={() => void checkup.startPrivateCloud({ override: true })} data-sk-pcc-run-anyway>Run it anyway</Button>}
+          </ButtonRow>
+          {/* v6.8.8.7 s2 (A4): what it would spend and what is left, said before it starts; F3: refused by the budget (never
+              Apple's limit), what running it anyway would spend and leave. */}
+          {idle && checkup.privateCloud.plan && <p className="ins-fine" role="status" data-sk-pcc-plan={checkup.privateCloud.plan.allowed ? 'allowed' : 'not-now'}>{checkup.privateCloud.plan.line}</p>}
+          {idle && checkup.privateCloud.plan && !checkup.privateCloud.plan.allowed && checkup.privateCloud.plan.overridable && <p className="ins-fine" role="status" data-sk-pcc-anyway>{checkup.privateCloud.plan.overrideLine}</p>}
         </div>}
-        <ReplayArrangementPills replay={replay} />
+        <div className="sk-check-row" data-sk-check-row="replay">
+          <ReplayArrangementPills replay={replay} />
+          <ButtonRow>
+            <ReplayButton replay={replay} disabled={!idle} />
+            <ReplayRunAnyway replay={replay} />
+          </ButtonRow>
+          <ReplayOverrideLines replay={replay} />
+        </div>
+        {/* M5: his own trial of "deep brain first, with tools", for this run of LocAI only. */}
+        <DeepTrialSwitch />
         <p className="ins-fine" role="status" data-sk-replay-state>{replayStateLine(replay.progress, replay.running)}</p>
         {!replay.running && replay.result && <ReplayResults result={replay.result} />}
         {idle && checkup.status?.firstRun && <p className="ins-fine" data-sk-first>The first check-up gets ready first (first time only), so it takes longer.</p>}
