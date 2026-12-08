@@ -45,7 +45,7 @@ export function readerMessages(text: string, before: readonly ReaderTurn[], toda
 }
 /** The candidate's act: the first tool it called that is one of the five, or `answer` when it called none. Pure. */
 export function actOfToolCalls(calls: ReadonlyArray<{ name: string }>): TurnAct {
-  for (const c of calls) { const a = TOOL_ACT[c?.name]; if (a) return a; }
+  for (const c of calls) { const a = typeof c?.name === 'string' && Object.prototype.hasOwnProperty.call(TOOL_ACT, c.name) ? TOOL_ACT[c.name] : undefined; if (a) return a; }
   return 'answer';
 }
 
