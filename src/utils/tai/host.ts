@@ -1,5 +1,7 @@
 import { loadCloudPrefs } from './cloudPrefs';
 import { paidAsk, paidChoice, paidName, paidReadiness } from './brains/paidBrain';   // v6.8.8.7 s3 (L1)
+import { withheldOf, paidLaneRow } from './brains/paidSight';   // v6.8.8.7 s3 (L2)
+import { cloudSafeHistory } from './sourcePolicy';
 import { setPaidQueryAsk, pccLineValues, QUERY_LINE_SYSTEM } from './browser/queryWriter';
 import { createAppleBrain } from './brains/appleBrain';
 import { asQwenBrain } from './brains/qwenBrain';
@@ -122,7 +124,9 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     // pattern: the same prompt, through the inference broker on his own key. It writes queries too, while it can answer.
     setPaidQueryAsk(async (prompt, signal) => pccLineValues(await paidAsk(QUERY_LINE_SYSTEM(), prompt, signal)));
     const qwen = asQwenBrain(createDeepSeat({ pcc: responderOf('pcc', PCC_DEEP_MANIFEST), qwen: responderOf('qwen-local'), cloudPro: responderOf('cloud-pro', PCC_DEEP_MANIFEST),
-      paid: responderOf('paid', PCC_DEEP_MANIFEST), paidState: () => { const r = paidReadiness(); return { chosen: !!paidChoice(), name: paidName(), ready: r.ready, ...(r.ready ? {} : { why: r.why }), withheld: null }; },
+      paid: responderOf('paid', PCC_DEEP_MANIFEST), paidState: (c) => { const r = paidReadiness(); return { chosen: !!paidChoice(), name: paidName(), ready: r.ready, ...(r.ready ? {} : { why: r.why }), withheld: withheldOf(c.readFrom)?.words ?? null }; },   // L2: this turn's sources he left off
+      // L2: the writer quotes the last exchange; lineage is read over the whole conversation, then the last four turns are checked.
+      paidMayWrite: (h) => { const all = h ?? [], recent = new Set(all.slice(-4).map(t => t.id)); return !cloudSafeHistory(all, paidLaneRow(), { paid: true }).withheld.some(w => recent.has(w.id)); },
       preference: () => loadLocalBrainPreference(), limit: async () => (await readPccAccount())?.routes.pcc.limited?.until ?? null,
       cloudAllowed: () => !cloudBlockedReason(loadCloudPrefs()), toolDeps: { senses } }));   // T2: read_calendar reads through the turn's senses
     // v6.8.7 decision 4: one deterministic local-brain policy for the route and for Apple's over-window refusal.

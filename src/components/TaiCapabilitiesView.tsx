@@ -12,7 +12,9 @@
  */
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { TaiReadersPanel } from './TaiReadersPanel';   // v6.8.6.4 Gate 7
-import { DeepFallbackCard } from './TaiDeepFallback';   // v6.8.8.7 s2 (Gate D2): the depth chart's standing choice
+import { DeepFallbackCard } from './TaiDeepFallback';
+import { PaidSightToggle, TaiPaidSightCard } from './TaiPaidSight';   // v6.8.8.7 s3 (L2.2)
+import { PAID_SIGHT_OF_CAPABILITY } from '../utils/tai/brains/paidSight';   // v6.8.8.7 s2 (Gate D2): the depth chart's standing choice
 import { Button, ButtonRow, Card, CardGrid, Popover, Segmented, Stat, StatStrip, TextArea, Toggle } from './ui';
 import { AbilityStatus, MacAccessNote, capabilityFacts, inTopList, macBlocked, standingReadOf } from './TaiCapabilityRow';
 import type { TaiCapability } from '../utils/tai/contracts';
@@ -147,6 +149,8 @@ export function TaiCapabilitiesView({ minutes, group = 'all', below }: { minutes
         </ButtonRow>
       </Popover>}
       {minutes && c.id === MINUTES_ROW && minutesPill(() => setMinutesOpen(true))}
+      {/* v6.8.8.7 s3 (L2.2): one toggle, off: may a paid deep brain he chooses see this source? */}
+      {PAID_SIGHT_OF_CAPABILITY[c.id] && <PaidSightToggle source={PAID_SIGHT_OF_CAPABILITY[c.id]!} />}
     </Card>;
   };
 
@@ -178,7 +182,7 @@ export function TaiCapabilitiesView({ minutes, group = 'all', below }: { minutes
     {showing('accounts') && section('accounts', <CardGrid><TaiReadersPanel entries={snap.entries} only="accounts" onChanged={() => void refresh()} letDecide={snap.letTaiDecide} />{cardsOf('accounts').map(row)}</CardGrid>)}
     {showing('mac') && section('mac', <CardGrid>{cardsOf('mac').map(row)}{minutes && !snap.entries.some(e => e.id === MINUTES_ROW) && <Card title="Listening & minutes" description="Take minutes, where they go, and how long scribing runs.">{minutesPill(() => setMinutesOpen(true))}</Card>}</CardGrid>)}
     {showing('web') && section('web', <CardGrid><TaiReadersPanel entries={snap.entries} only="web" onChanged={() => void refresh()} letDecide={snap.letTaiDecide} />{cardsOf('web').map(row)}</CardGrid>)}
-    {showing('brains') && section('brains', <CardGrid>{cardsOf('brains').map(row)}<DeepFallbackCard /></CardGrid>)}
+    {showing('brains') && section('brains', <CardGrid>{cardsOf('brains').map(row)}<DeepFallbackCard /><TaiPaidSightCard /></CardGrid>)}
     {showing('own') && below && section('own', below('own'))}
     {showing('keep') && below && section('keep', below('keep'))}
     <p className="tai-fine tai-capabilities-asof">As of {new Date(snap.asOf).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })} · <Button size="sm" variant="quiet" disabled={busy} onClick={() => void refresh()} data-tai-capabilities-refresh>{busy ? 'Checking…' : 'Refresh'}</Button> · <TaiDeliveryHelp /></p>

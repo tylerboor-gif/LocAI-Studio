@@ -219,7 +219,7 @@ await provesAsync({ claim: undefined as never, id: 'v6883.g2.abilities_cards_tog
     const cards = qa('[data-tai-capability]'); assert.ok(cards.length >= 15, `${cards.length} cards`);
     const ids = cards.map(c => c.dataset.taiCapability).filter(id => id !== 'sense.mail.read');
     assert.equal(new Set(ids).size, ids.length, 'one card per ability');
-    for (const c of cards) { assert.ok(c.classList.contains('ui-card'), `${c.dataset.taiCapability} is a Card`); if (c.querySelector('[role="switch"]')) assert.ok(c.querySelector(':scope > .ui-card-head [role="switch"]'), `${c.dataset.taiCapability}: toggle in the head`); }
+    for (const c of cards) { assert.ok(c.classList.contains('ui-card'), `${c.dataset.taiCapability} is a Card`); if (Array.from(c.querySelectorAll('[role="switch"]')).some(s => !s.closest('[data-tai-paid-sight]'))) assert.ok(c.querySelector(':scope > .ui-card-head [role="switch"]'), `${c.dataset.taiCapability}: toggle in the head`); }
     const cal = cardOf('sense.calendar.read')!;
     assert.equal(qa('[data-tai-ability-status]', q('.ui-card-head', cal)!).length, 1, 'one status chip beside the title and the toggle');
     assert.ok(q(':scope > .ui-card-text', cal), 'the description is on its own line'); assert.equal(qa('input[type="checkbox"], select', host).length, 0, 'no checkbox, no native select');

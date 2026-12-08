@@ -151,6 +151,8 @@ export interface DeepSeatDeps {
   pcc: TaiResponder; qwen: TaiResponder;
   /** L1: the paid deep brain (qwenResponder.ts transport `paid`), and what the chart knows of it for this turn. */
   paid?: TaiResponder; paidState?: (context: TaiResponderContext) => PaidSeatState;
+  /** L2: may the paid brain write the search (the writer quotes the last exchange): nothing in those turns is withheld from it. */
+  paidMayWrite?: (history: TaiResponderContext['history']) => boolean;
   /** D1: Cloud Pro, the private cloud's understudy (the "TAI Cloud Pro" shortcut). Without it the chart goes on to ask or Qwen. */
   cloudPro?: TaiResponder;
   setting?: () => DeepBrain; preference?: () => LocalBrainPreference;
@@ -188,7 +190,7 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
     if (d.cloudAllowed?.() === false) return out;
     // L1: the paid brain he chose writes first, when it can answer and may see what the writer reads (L2).
     const p = d.paid && d.paidState ? d.paidState({ turnIndex: 0, history: lastHistory }) : null;
-    if (p?.chosen && p.ready && !p.withheld) out.push('paid');
+    if (p?.chosen && p.ready && !p.withheld && (d.paidMayWrite?.(lastHistory) ?? true)) out.push('paid');
     if (setting() !== 'pcc') return out;
     if (!(await limitNow())) { const a = await (d.pcc.availability?.() ?? Promise.resolve({ available: true })).catch(() => ({ available: false })); if (a.available) out.push('pcc'); }
     if (fallback() !== 'ask' && d.cloudPro) { const a = await (d.cloudPro.availability?.() ?? Promise.resolve({ available: true })).catch(() => ({ available: false })); if (a.available) out.push('cloud-pro'); }
@@ -350,11 +352,17 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
       if (d.paid && d.paidState && early.why !== 'image' && cloudAllowed && (context.deepPick === 'paid' || d.paidState(context).chosen)) {
         const p = d.paidState(context), name = p.name ?? 'The paid brain';
         let note: string | null = null;
-        if (p.withheld) note = paidCannotLine(name, 'withheld', p.withheld);
+        if (p.withheld) { note = paidCannotLine(name, 'withheld', p.withheld); context.onRoute?.({ answeredBy: 'qwen', paidWithheld: p.withheld }); }
         else if (!p.ready) note = p.why === 'no-key' ? paidCannotLine(name, 'no-key') : null;
         else {
           try { return await askPaid(text, context, context.deepPick === 'paid' ? 'chosen-paid' : 'paid-chosen', name); }
-          catch (e) { if (signal.aborted || (e as Error)?.name === 'AbortError' || (e as { spoke?: boolean })?.spoke) throw e; note = paidCannotLine(name, 'failed'); context.onRoute?.({ answeredBy: 'qwen', paidError: String((e as Error)?.message ?? e).slice(0, 160) }); }
+          catch (e) {
+            if (signal.aborted || (e as Error)?.name === 'AbortError' || (e as { spoke?: boolean })?.spoke) throw e;
+            // L2.3: the responder refused before sending: this turn needs a source he left off.
+            const w = (e as { code?: string; withheld?: string }).code === 'withheld' ? (e as { withheld?: string }).withheld ?? null : null;
+            note = w ? paidCannotLine(name, 'withheld', w) : paidCannotLine(name, 'failed');
+            context.onRoute?.({ answeredBy: 'qwen', ...(w ? { paidWithheld: w } : { paidError: String((e as Error)?.message ?? e).slice(0, 160) }) });
+          }
         }
         if (note && note !== paidNoteSaid) { paidLead = say(context, note); paidNoteSaid = note; }
         if (lastDeep === 'paid') lastDeep = null;   // the chart goes on: the next brain is a change, said with its words

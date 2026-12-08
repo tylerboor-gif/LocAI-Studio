@@ -42,7 +42,7 @@ export async function withHandsTaskContext(text: string, context: TaiResponderCo
   const projection=projectHandsTask(task,currentNative?.state==='confirmed'&&task?.tripPreparation?null:currentNative);if(!projection)return context;
   const prior=context.onRoute; let marked=false;
   const mark=()=>{if(!marked){marked=true;prior?.({answeredBy:provider,reason:"Local Hands task projection supplied; no action authority.",restrictedSources:["hands"]});}};
-  return {...context,hostData:{text:[context.hostData?.text,projection.text].filter(Boolean).join('\n\n'),items:[...(context.hostData?.items??[]),{id:projection.id,kind:'hands-task',revision:projection.revision,chars:projection.text.length,extent:'partial'}]},
+  return {...context,readFrom:[...new Set([...(context.readFrom??[]),'hands' as const])],hostData:{text:[context.hostData?.text,projection.text].filter(Boolean).join('\n\n'),items:[...(context.hostData?.items??[]),{id:projection.id,kind:'hands-task',revision:projection.revision,chars:projection.text.length,extent:'partial'}]},
     onText:context.onText?delta=>{mark();context.onText!(delta);}:undefined,
     onRoute:route=>prior?.({...route,restrictedSources:[...new Set([...(route.restrictedSources??[]),'hands' as const])]})};
 }

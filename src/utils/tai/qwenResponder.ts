@@ -30,6 +30,8 @@ import { packContext, sliceChars } from './context/budget';
 import { cloudProGenerate, cloudProReadiness, CLOUD_PRO_IDENTITY } from './brains/cloudPro';   // v6.8.8.7 s2 (Gate D1)
 import { searchedNothing, searchedNothingLine } from './browser/searchedNow';   // v6.8.8.7 s3 (F6)
 import { paidGenerate, paidReadiness, paidIdentity, type PaidReceipt } from './brains/paidBrain';   // v6.8.8.7 s3 (L1)
+import { paidLaneRow, withheldOf } from './brains/paidSight';   // v6.8.8.7 s3 (L2)
+import { cloudSafeHistory, type PaidSeeable } from './sourcePolicy';
 
 export const QWEN_LOCAL_MODEL = 'mlx-community/Qwen3.5-4B-MLX-4bit';
 /** v6.8.5.3 Gate E reissue — a new request waits (bounded) for this responder's previous request to end, then retries a
@@ -356,6 +358,19 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
     },
     async respond(userText: string, context: TaiResponderContext) {
       if (context.continues) userText = context.continues.joined;   // v6.8.8 U2: a continued turn is answered as the whole sentence
+      /* v6.8.8.7 s3 (Gate L2): the paid deep brain sees only what Ty lets it see, enforced here where its request is packed.
+         A turn that needs a source he left off is refused before anything is sent (the deep seat goes on in the chart and
+         says so once); earlier turns that carried a withheld source are left out; her memory pack and the handover note
+         (her memory of him) go only when memory is on. The turn's record says what it was sent and what was withheld. */
+      if (paid) {
+        const row = paidLaneRow(), now = withheldOf(context.readFrom, row);
+        if (now) throw Object.assign(new Error(`The paid brain may not see ${now.words}.`), { code: 'withheld', withheld: now.words, sources: now.sources });
+        const safe = cloudSafeHistory(context.history, row, { paid: true }), memoryOn = row.memory === true;
+        const sent: PaidSeeable[] = [...new Set([...(context.readFrom ?? []), ...(memoryOn && context.memory?.full.text ? ['memory' as const] : [])])];
+        const withheld = [...new Set([...safe.withheld.flatMap(w => w.sources), ...(!memoryOn && (context.memory?.full.text || context.handoverNote) ? ['memory' as const] : [])])];
+        context.onRoute?.({ answeredBy: 'qwen', paidSent: { sources: sent, withheld, turnsLeftOut: safe.withheld.length } });
+        context = { ...context, history: safe.history, ...(memoryOn ? {} : { memory: undefined, handoverNote: undefined, handoverNoteCompact: undefined }) };
+      }
       const turnId = context.currentTurnId;   // v6.8.7.4 D0: waits and moments named in the turn record
       // v6.8.7.4 D2: a new turn cancels any warm-up in flight (the launcher also yields a prime to a reply).
       const warm = lastWarm; lastWarm = null;   // Checkpoint A (C5): the warm read this turn found, for its record

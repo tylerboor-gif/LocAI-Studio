@@ -75,7 +75,8 @@ export async function answerFromHostRead(brain: TaiResponder, text: string, cont
   const guardRead: CalendarRead = { start: read.range.start, end: read.range.end, events: read.events, label: read.range.label };
   const guard = createCalendarReplyGuard(guardRead, t => context.onText?.(t));
   const route = (r: TaiTurnRoute) => context.onRoute?.({ ...r, read: 'host-first' });
-  await brain.respond(text, { ...context, hostRead: hostReadInstruction(read), onText: guard.onText, onRoute: route, cloudAuto: undefined });
+  // v6.8.8.7 s3 (L2.1): this turn carries the calendar (the paid deep brain may not see it unless Ty lets it).
+  await brain.respond(text, { ...context, hostRead: hostReadInstruction(read), readFrom: [...new Set([...(context.readFrom ?? []), 'calendar' as const])], onText: guard.onText, onRoute: route, cloudAuto: undefined });
   const shown = guard.finish();
   const dateGuard: NonNullable<TaiTurnRoute['dateGuard']> = { sentences: guard.sentencesChecked, interval: { start: read.range.start.toISOString(), end: read.range.end.toISOString() },
     ...(guard.mismatch ? { mismatch: guard.mismatch.problem, sentence: guard.mismatch.sentence, action: 'corrected' as const } : {}) };

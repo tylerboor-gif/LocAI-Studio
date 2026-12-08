@@ -113,6 +113,9 @@ export interface TaiResponderContext {
   deepFirst?: true;
   /** v6.8.8.7 s2 (Gate D2): he pressed a pill after she asked who should answer (deepChoice.ts): Ask Qwen, or Try again. */
   deepPick?: 'retry' | 'qwen' | /** v6.8.8.7 s3 (L1.3) */ 'paid';
+  /** v6.8.8.7 s3 (L2): the sources LocAI read for this turn (set where the host reads them); the paid deep brain answers it
+   *  only when Ty lets it see every one of them. */
+  readFrom?: readonly import('./sourcePolicy').PaidSeeable[];
   /** v6.8.6.3 Gate B (§4.2): what LocAI read for this turn before the model ran (host-first), as plain lines with the
    *  exact days read. The brain answers from it; its reply is checked against it (A05). */
   hostRead?: string;

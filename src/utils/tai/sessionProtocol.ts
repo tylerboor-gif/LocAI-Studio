@@ -202,6 +202,22 @@ export interface TaiAudioFormat { channels: 1 | 2; sampleRateHz: number; encodin
 /** v6.8.6.5 Gate 4c: a private source whose content (or anything derived from it) may not leave this Mac without its own
  *  permission. Set by the host when it reads the source, inherited by every local answer made with it in context. */
 export type TaiRestrictedSource = 'mail' | 'reminders' | 'contacts' | 'shelf' | 'hands';
+/** v6.8.8.7 s3 (Gate L2.1): the other sources a turn may carry, marked so that the paid deep brain (and nothing else) can
+ *  leave them out unless Ty lets it see them. They change nothing for the private cloud, Cloud Pro or MacGPT (those read
+ *  `restrictedSources` only). */
+export type TaiPaidSource = 'calendar' | 'notes' | 'spotlight' | 'desk' | 'look' | 'errand' | 'memory';
+/** What a turn's route says LocAI read or used for it, as paid-brain sources: the host's calendar read or the deep brain's
+ *  calendar tool, a look or a picture, the desk, an errand, a recalled or kept memory, a file search. Pure. */
+export function paidSourcesOfRoute(r: Partial<TaiTurnRoute> | undefined): TaiPaidSource[] {
+  if (!r) return [];
+  const out = new Set<TaiPaidSource>((r as { paidSources?: TaiPaidSource[] }).paidSources ?? []);
+  if (r.senses?.some(x => x.kind === 'calendar') || (r.intent === 'calendar' && r.read === 'host-first') || r.deepTool?.ran === 'read_calendar') out.add('calendar');
+  if (r.pictureBy || r.intent === 'look') out.add('look');
+  if (typeof r.intent === 'string' && r.intent.startsWith('desk')) out.add('desk');
+  if (r.errand) out.add('errand');
+  if ((r.memory?.recalled ?? 0) > 0 || (r.kept && r.kept.outcome !== 'not-kept' && r.kept.outcome !== 'failed' && r.kept.outcome !== 'late')) out.add('memory');
+  return [...out];
+}
 export interface TaiUserTurnV1 {
   id: string;
   role: 'user';
@@ -209,6 +225,8 @@ export interface TaiUserTurnV1 {
   mailDerived?: boolean;
   /** v6.8.6.5 Gate 4c: private sources this turn's content derives from (see `sourcePolicy.ts`). */
   restrictedSources?: TaiRestrictedSource[];
+  /** v6.8.8.7 s3 (L2.1): the other sources it carries, for the paid deep brain's packing only. */
+  paidSources?: TaiPaidSource[];
   source: TaiUtteranceSource;
   /** Where speech was recognized. `typed` turns are `none`. */
   recognizedOn: 'none' | 'on-device' | 'remote-provider';
@@ -275,6 +293,8 @@ export interface TaiAssistantTurnV1 {
   /** v6.8.6.5 Gate 4c: private sources this reply derives from: what the host read for it, plus (for a local answer) every
    *  restriction in the conversation it was made with. Paraphrase never removes a restriction. */
   restrictedSources?: TaiRestrictedSource[];
+  /** v6.8.8.7 s3 (L2.1): the other sources it carries (sessionProtocol `paidSourcesOfRoute`), for the paid deep brain's packing only. */
+  paidSources?: TaiPaidSource[];
   responseId: string;
   source: TaiResponderSource;
   model?: { requested: string; resolved: string | null };
@@ -344,6 +364,11 @@ export interface TaiTurnRoute {
   deepError?: string;
   /** v6.8.8.7 s3 (L1.3): the paid brain he chose did not answer (before any word); the chart went on. */
   paidError?: string;
+  /** v6.8.8.7 s3 (L2.4): what the paid brain was sent (the sources this turn carried to it) and what was withheld from it
+   *  (sources of earlier turns left out, her memory while memory is off), so the use view and a later lesson can tell. */
+  paidSent?: { sources: string[]; withheld: string[]; turnsLeftOut: number };
+  /** L2.3: the paid brain he chose may not see what this turn needs (in words); the next brain in the chart answered. */
+  paidWithheld?: string;
   /** v6.8.8.7 s2 (Gate T2): the tools the deep brain called this turn, the one LocAI ran, and how it went. */
   deepTool?: { called: string[]; ran: string | null; outcome?: string };
   /** v6.8.8.7 s2 (Gate J1): LocAI opened or started something of its own on this turn (the replay judges it on answers). */
@@ -368,6 +393,8 @@ export interface TaiTurnRoute {
   mailDerived?: boolean;
   /** v6.8.6.5 Gate 4c: private sources the host read for this reply. */
   restrictedSources?: TaiRestrictedSource[];
+  /** v6.8.8.7 s3 (L2.1): the other sources it carries (sessionProtocol `paidSourcesOfRoute`), for the paid deep brain's packing only. */
+  paidSources?: TaiPaidSource[];
   /** v6.8.7.1 Gate 4 (D5): the context packer's record for the model call (context/budget.ts): what was supplied,
    *  omitted and cut, per slice, and whether the token counts were exact or estimated. */
   contextManifest?: ContextManifest;
@@ -852,7 +879,9 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
       const answeredBy = e.route.answeredBy ?? a.route?.answeredBy;
       const inherited = answeredBy === 'cloud' ? [] : s.turns.slice(0, Math.max(0, at)).flatMap(t => [...(t.restrictedSources ?? []), ...(t.mailDerived ? ['mail' as const] : [])]);
       const restricted = [...new Set([...(a.restrictedSources ?? []), ...(e.route.restrictedSources ?? []), ...(e.route.mailDerived ? ['mail' as const] : []), ...inherited])];
-      return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, route: inBrainTerms({ ...t.route, ...e.route }, s.mode), ...(e.route.answeredModel ? { model: e.route.answeredModel } : {}), ...(e.route.mailDerived || t.mailDerived ? { mailDerived: true } : {}), ...(restricted.length ? { restrictedSources: restricted } : {}), updatedAt: e.at })) };
+      // v6.8.8.7 s3 (L2.1): the paid brain's sources this reply carries, from its route (lineage is applied when it is packed).
+      return { ...s, turns: upsertAssistant(s, e.responseId, t => { const paid = [...new Set([...(t.paidSources ?? []), ...paidSourcesOfRoute({ ...t.route, ...e.route })])];
+        return { ...t, route: inBrainTerms({ ...t.route, ...e.route }, s.mode), ...(e.route.answeredModel ? { model: e.route.answeredModel } : {}), ...(e.route.mailDerived || t.mailDerived ? { mailDerived: true } : {}), ...(restricted.length ? { restrictedSources: restricted } : {}), ...(paid.length ? { paidSources: paid } : {}), updatedAt: e.at }; }) };
     }
     case 'response.evidence': {
       const a = assistant(s, e.responseId);

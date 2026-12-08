@@ -76,7 +76,7 @@ try {
       assert.ok(rows.length >= 15, `${rows.length} rows`);
       // v6.8.8.3 corrective G2: every ability is the shared Card, its switch on the title line (inside .ui-card-head)
       for (const r of rows) assert.ok(r.classList.contains('ui-card'), `${r.getAttribute('data-tai-capability')} is the shared Card`);
-      for (const r of rows) if (r.querySelector('[role="switch"]')) assert.ok(r.querySelector('.ui-card-head [role="switch"]'), `${r.getAttribute('data-tai-capability')}: its switch is on the title line, beside its label`);
+      for (const r of rows) if (Array.from(r.querySelectorAll('[role="switch"]')).some(s => !s.closest('[data-tai-paid-sight]'))) assert.ok(r.querySelector('.ui-card-head [role="switch"]'), `${r.getAttribute('data-tai-capability')}: its switch is on the title line, beside its label`);
       assert.equal(qa('li.tai-capability-row, .tai-capability-main').length, 0, 'no hand-built row');
       assert.equal(qa('[data-tai-capabilities] .locai-pill').length, 0, 'no raw pill button');
       assert.equal(qa('input[type="checkbox"], select').length, 0, 'no raw checkbox or native dropdown');
@@ -94,7 +94,7 @@ try {
       for (const id of ['sense.reminders.read', 'sense.contacts.read', 'browser.open']) assert.equal(qa(`[data-tai-ability-group="${id === "browser.open" ? "web" : "accounts"}"] [data-tai-capability="${id}"]`).length, 1, `${id}: one card, in its group`);
       assert.ok(below.includes('sense.calendar.read') && below.includes('sense.spotlight.search'));
       // one LocAI needs: Always on, no switch
-      assert.match(rowText('memory.recall'), /Always on/); assert.equal(sw('memory.recall'), null);
+      assert.match(rowText('memory.recall'), /Always on/); assert.equal(qa('[data-tai-capability="memory.recall"] [role="switch"]').filter(x => !x.closest('[data-tai-paid-sight]')).length, 0, 'no switch of its own (the paid-sight toggle is not one)');
       // everything else: one "enabled" switch; its card says how it asks
       assert.match(rowText('sense.calendar.create'), /Asks (first|every time)/); assert.ok(sw('sense.calendar.create'));
       assert.equal(writes().length, 0, 'opening the page changes no permission');

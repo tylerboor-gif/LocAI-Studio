@@ -58,7 +58,7 @@ function prune(index:TaiHistoryIndex,at:number,writes:Record<string,IdbValue|nul
 /** Explicit projection. Future adapter audio/secret/opaque handle fields cannot enter the archive accidentally. */
 export function taiTranscriptRecord(s:TaiSessionV1,at=Date.now(),evidence?:TaiSessionEvidenceV1):TaiTranscriptRecord {
   if(!validId(s.sessionId))throw new Error('Invalid TAI session identity');
-  const marks=(t:TaiTurnV1)=>({...(t.restrictedSources?.length?{restrictedSources:[...t.restrictedSources]}:{}),...(t.mailDerived?{mailDerived:true as const}:{})});
+  const marks=(t:TaiTurnV1)=>({...(t.restrictedSources?.length?{restrictedSources:[...t.restrictedSources]}:{}),...(t.paidSources?.length?{paidSources:[...t.paidSources]}:{}),...(t.mailDerived?{mailDerived:true as const}:{})});   // v6.8.8.7 s3 (L2): the paid brain's sources are kept too
   const turns:TaiTurnV1[]=s.turns.map(t=>t.role==='user'?{...marks(t),
     id:t.id,role:'user',source:t.source,recognizedOn:t.recognizedOn,text:t.text,status:t.status,startedAt:t.startedAt,updatedAt:t.updatedAt,revisions:t.revisions,transcriptionReceipt:t.transcriptionReceipt,...(t.from?{from:t.from.slice(0,60)}:{}),
   }:{...marks(t),id:t.id,role:'assistant',responseId:t.responseId,source:t.source,model:t.model,speechSource:t.speechSource,generationReceipt:t.generationReceipt,
