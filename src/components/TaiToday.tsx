@@ -13,6 +13,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore, type ReactEleme
 import { Badge, Button, ButtonRow, ChipFilter, DetailPill, PageColumns, Stat, StatStrip, Surface, SurfaceHead } from './ui';
 import { JobRow, onToday, boardOrder } from './TaiJobs';
 import { ErrandRow, useOpenErrands } from './TaiErrands';
+import { timersNow, readTimers, cancelTimer, clockLeft, subscribeCountdowns, countdownsRevision } from '../utils/tai/standing/timers';   // v6.8.8.7 s4 (C4)
 import { ErrandPill } from './TaiErrandPill';
 import { standingCount, standingStateGet, standingStatePatch, type BoardNote, type OpenLoop } from '../utils/tai/standing/client';
 import { closeLoop, LOOP_OUTCOME_WORD, loopWhy, SUGGESTION_RULES, type Suggestion } from '../utils/tai/standing/board';
@@ -48,6 +49,11 @@ export interface TaiTodayProps {
 }
 
 export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost }: TaiTodayProps) {
+  // v6.8.8.7 s4 (C4): running timers, read from the launcher when Today opens, ticking each second while any runs.
+  useSyncExternalStore(subscribeCountdowns, countdownsRevision, countdownsRevision);
+  const timers = timersNow(), [clockNow, setClockNow] = useState(() => Date.now());
+  useEffect(() => { void readTimers(); }, []);
+  useEffect(() => { if (!timers.length) return; const t = setInterval(() => setClockNow(Date.now()), 1000); return () => clearInterval(t); }, [timers.length]);
   const beat = useSyncExternalStore(subscribeBeat, lastBeat, lastBeat);
   useSyncExternalStore(queue.subscribe, () => queue.version, () => queue.version);
   useSyncExternalStore(subscribeFindings, findingsRevision, findingsRevision);
@@ -170,7 +176,15 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost 
 
       <Surface aria-labelledby="tai-today-working-h" data-tai-today-working>
         <SurfaceHead id="tai-today-working-h" title="TIA is working on" help="Her side of what is open: errands, and her jobs. Finished ones move to your day, with how they ended." actions={<ErrandPill where="today" />} />
-        {!working.length && !herLoops.length && !errands.length ? <p className="ui-list-meta" data-tai-today-working-empty>Nothing right now.</p> : <ul className="ui-list" data-tai-jobs-list>
+        {!working.length && !herLoops.length && !errands.length && !timers.length ? <p className="ui-list-meta" data-tai-today-working-empty>Nothing right now.</p> : <ul className="ui-list" data-tai-jobs-list>
+          {/* v6.8.8.7 s4 (C4): the timers he set, running now (the launcher holds them). */}
+          {timers.map(t => <li key={t.id} className="ui-list-row" data-tai-today-timer={t.id}>
+            <div>
+              <div className="ui-list-title"><Badge>Timer</Badge> {t.label ? `${t.label[0]!.toUpperCase()}${t.label.slice(1)}` : 'A timer'}</div>
+              <div className="ui-list-meta">{clockLeft(t.endsAt - clockNow)} left · ends {new Date(t.endsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</div>
+            </div>
+            <ButtonRow><Button size="sm" variant="quiet" data-tai-today-timer-cancel onClick={() => void cancelTimer({ id: t.id })}>Cancel</Button></ButtonRow>
+          </li>)}
           {errands.map(e => <ErrandRow key={e.id} e={e} bookings={bookings.filter(b => b.errandId === e.id)} onClosed={() => void reloadErrands()} />)}
           {herLoops.map(l => <li key={l.id} className="ui-list-row" data-tai-loop={l.id} data-state={l.state}>
             <div>

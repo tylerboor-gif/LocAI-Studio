@@ -22,6 +22,7 @@ import { keepThisTurn } from '../memory/keepTold';
 import { startErrand } from '../errands/errand';
 import { sayHold } from '../floor/holdLine';
 import { runMacCommand, cleanAppName, MEDIA_APPS, MEDIA_ACTIONS, type MacCommand, type MediaApp, type MediaAction } from '../mac/commands';
+import { timerMinutes, timerLabel } from '../mac/macCommand';
 
 export interface DeepToolCall { id: string; name: string; arguments: string }
 export interface DeepToolDeps {
@@ -90,7 +91,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
     }
     /* v6.8.8.7 s4 (H1 to H3): a Mac command the deep brain called runs where the on-device command read's runs
        (mac/commands.ts): through the dispatcher, his "Asks first" / "On her own" pill deciding, LocAI's own marked line. */
-    case 'open_app': case 'control_media': case 'run_shortcut': {
+    case 'open_app': case 'control_media': case 'run_shortcut': case 'set_timer': case 'cancel_timer': case 'time_left': {
       const cmd = macCommandOf(call.name, args);
       if (!cmd) return words || seat.respond(text, again);   // a call LocAI cannot read: answered as any turn
       const line = await (d.mac ?? runMacCommand)(cmd, context, 'conductor');
@@ -106,6 +107,9 @@ export function macCommandOf(name: string, args: Record<string, unknown>): MacCo
     const app = String(args.app ?? '').trim().toLowerCase(), action = String(args.action ?? '').trim().toLowerCase();
     return (MEDIA_APPS as readonly string[]).includes(app) && (MEDIA_ACTIONS as readonly string[]).includes(action) ? { kind: 'media', app: app as MediaApp, action: action as MediaAction } : null;
   }
+  if (name === 'set_timer') { const minutes = timerMinutes(args.minutes); return minutes ? { kind: 'set_timer', minutes, label: timerLabel(args.label) } : null; }
+  if (name === 'cancel_timer') return { kind: 'cancel_timer', label: timerLabel(args.label) };
+  if (name === 'time_left') return { kind: 'time_left' };
   if (name === 'run_shortcut') { const n = str(args.name, 120); return n ? { kind: 'shortcut', name: n, input: str(args.input, 2000) || null } : null; }
   return null;
 }

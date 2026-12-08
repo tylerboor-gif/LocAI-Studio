@@ -8,7 +8,21 @@ export type MediaAction = typeof MEDIA_ACTIONS[number];
 export type MacCommand =
   | { kind: 'open_app'; name: string }
   | { kind: 'media'; app: MediaApp; action: MediaAction }
-  | { kind: 'shortcut'; name: string; input?: string | null };
+  | { kind: 'shortcut'; name: string; input?: string | null }
+  /* v6.8.8.7 s4 (C1, C5): the timer: set (minutes, and a label when he gave one), cancel (by its label, or the only one),
+     how long is left. */
+  | { kind: 'set_timer'; minutes: number; label?: string | null }
+  | { kind: 'cancel_timer'; label?: string | null }
+  | { kind: 'time_left' };
+/** Minutes a timer may run: from 5 seconds to 24 hours. */
+export const TIMER_MIN_MINUTES = 5 / 60, TIMER_MAX_MINUTES = 24 * 60;
+/** A timer's minutes as given (a number, or a numeric string), or null when out of range. Pure. */
+export function timerMinutes(v: unknown): number | null {
+  const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v.trim()) : NaN;
+  return Number.isFinite(n) && n >= TIMER_MIN_MINUTES && n <= TIMER_MAX_MINUTES ? n : null;
+}
+/** A timer's label: at most 40 characters on one line, or null. Pure. */
+export const timerLabel = (v: unknown): string | null => { const s = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().replace(/\btimer$/i, '').trim().slice(0, 40) : ''; return s || null; };
 /** An app name as it may be sent to LocAI Senses: trimmed, one line, no path, at most 80 characters, else null. Pure. */
 export function cleanAppName(v: unknown): string | null {
   const s = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().replace(/\.app$/i, '') : '';

@@ -25,6 +25,7 @@ import { runBeat, type BeatSummary } from './beat';
 import { mailCountOf } from './board';
 import { decideSpeakUp, DUE_SOON_MIN, inQuiet, notificationText, speaksFor, type SpeakUpKind } from './speakUp';
 import { createDueClock, dueLine, dueNotice, notifyId, type NativeEvent } from './dueClock';
+import { startTimers, chime, noteDueCountdown } from './timers';   // v6.8.8.7 s4 (Gate C)
 import { recordNotify, recordWithdrawn } from './notifyActivity';
 import { nativeInvoke } from '../nativeClient';
 import { providerCompanyName } from '../../providerNames';   // v6.8.8.5 session 4 (Gate D): one name table for every provider
@@ -85,8 +86,8 @@ export function recordNativeEvent(e: NativeEvent, now = Date.now()): Promise<unk
 /** Whether a notification may be shown at this time: the speak-up setting is not Off and the time is outside quiet hours. */
 export const notificationsAllowed = (p: Pick<StandingPrefs, 'speakUp' | 'quietHours'>, at: Date) => p.speakUp !== 'off' && !inQuiet(p.quietHours ?? null, at);
 
-async function notify(text: string, host: StandingHost, key: string, why: string): Promise<void> {
-  if (!notificationsAllowed(await prefs(), new Date())) { standingCount('notificationsHeld'); return; }
+async function notify(text: string, host: StandingHost, key: string, why: string, kind?: SpeakUpKind): Promise<void> {
+  if (kind !== 'timer' && !notificationsAllowed(await prefs(), new Date())) { standingCount('notificationsHeld'); return; }   // C3: a timer he set is never held
   const id = notifyId(`speakup-${key}`);
   if (await nativeNotify(id, text).catch(() => false)) { standingCount('notificationsShown'); void recordNotify({ id, body: text, why, at: Date.now(), path: 'native', ok: true }); return; }
   if (browserNotify(text, host)) void recordNotify({ id, body: text, why, at: Date.now(), path: 'browser', ok: true });
@@ -119,7 +120,7 @@ export async function speakUp(host: StandingHost, text: string, kind: SpeakUpKin
     }
     // A Mail line is boarded by the beat itself as a count ("3 new emails since 2:14 pm"); here only the notification, count-only.
     if (!o.fromMail) await boardNote({ kind: 'notice', text, why: d.act === 'speak' ? 'could not be spoken' : d.why }).catch(() => undefined);
-    standingCount('boarded'); await notify(notificationText(text, !!o.fromMail, o.mailCount), host, o.key, d.act === 'speak' ? `${d.why}; it could not be said aloud` : d.why);
+    standingCount('boarded'); await notify(notificationText(text, !!o.fromMail, o.mailCount), host, o.key, d.act === 'speak' ? `${d.why}; it could not be said aloud` : d.why, kind);
     return 'board';
   }
 }
@@ -139,7 +140,7 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
     now: () => Date.now(),
     setTimer: (f, ms) => { const t = setTimeout(f, ms); (t as { unref?: () => void }).unref?.(); return t; },
     clearTimer: h => clearTimeout(h as ReturnType<typeof setTimeout>),
-    offer: async m => { if (announced.has(m.key)) return; announced.add(m.key); standingCount('dueMarksOffered'); await speakUp(host, dueLine(m, Date.now()), 'due-soon', { dueInMin: Math.min(DUE_SOON_MIN, (m.dueAt - Date.now()) / 60_000), key: m.key }   /* a timer a millisecond early is still at the mark */); },
+    offer: async m => { if (announced.has(m.key)) return; announced.add(m.key); standingCount('dueMarksOffered'); noteDueCountdown(m); /* C2: the same pill as a timer */ await speakUp(host, dueLine(m, Date.now()), 'due-soon', { dueInMin: Math.min(DUE_SOON_MIN, (m.dueAt - Date.now()) / 60_000), key: m.key }   /* a timer a millisecond early is still at the mark */); },
     nativeAllowed: async at => notificationsAllowed(await prefs(), new Date(at)),
     showNative: (id, body, atIso) => nativeNotify(id, body, atIso),
     cancelNative: id => nativeNotifyCancel(id),
@@ -247,9 +248,12 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
   (clicks as { unref?: () => void }).unref?.();
   doc?.addEventListener('visibilitychange', pollClicks); win?.addEventListener('focus', pollClicks);
   pollClicks();
+  // v6.8.8.7 s4 (C1, C3): his timers ring here at zero: a short sound, her line as something he set (it waits for him or
+  // her to finish, as a Say does; quiet hours do not silence it); the native notification is the backup.
+  const offTimers = startTimers({ chime, speak: (text, key) => speakUp(host, text, 'timer', { key }) });
   const live = setInterval(() => { const c = host.conversation(); setConversationLive(c.live); idleSince = c.live ? null : idleSince ?? Date.now(); }, 5000);
   (live as { unref?: () => void }).unref?.();
-  return () => { beatNowFn = null; clearTimeout(startTimer); hb.stop(); clock.stop(); offJobs(); offModels(); clearInterval(live); clearInterval(clicks); doc?.removeEventListener('visibilitychange', nudge); win?.removeEventListener('focus', nudge); win?.removeEventListener('pageshow', nudge); doc?.removeEventListener('visibilitychange', pollClicks); win?.removeEventListener('focus', pollClicks); };
+  return () => { beatNowFn = null; clearTimeout(startTimer); hb.stop(); clock.stop(); offTimers(); offJobs(); offModels(); clearInterval(live); clearInterval(clicks); doc?.removeEventListener('visibilitychange', nudge); win?.removeEventListener('focus', nudge); win?.removeEventListener('pageshow', nudge); doc?.removeEventListener('visibilitychange', pollClicks); win?.removeEventListener('focus', pollClicks); };
 }
 
 /** v6.8.8.5 session 3 (Gate C2): what she says when a provider lists a new chat model. */

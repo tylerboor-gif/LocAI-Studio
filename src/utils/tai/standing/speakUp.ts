@@ -13,7 +13,9 @@
 export type SpeakUpSetting = 'off' | 'important' | 'chatty';
 export type SpeakUpKind = 'set-by-ty' | 'job-finished' | 'due-soon' | 'suggestion' | 'since-last-time' | 'mail' | 'other'
   /* v6.8.8.5 session 3 (Gate C2): a provider listed a chat model LocAI has not wired in (Ty asked her to notice them). */
-  | 'new-model';
+  | 'new-model'
+  /* v6.8.8.7 s4 (C3): a timer Ty set reached zero. Something he set: quiet hours do not silence it. */
+  | 'timer';
 export interface SpeakUpFacts {
   setting: SpeakUpSetting; kind: SpeakUpKind;
   /** quiet hours as "HH:MM"–"HH:MM" (may wrap past midnight), or null */
@@ -40,6 +42,7 @@ export function inQuiet(q: SpeakUpFacts['quiet'], at: Date): boolean {
 export function speaksFor(f: Pick<SpeakUpFacts, 'setting' | 'kind' | 'atMac' | 'dueInMin'>): string | null {
   if (f.setting === 'off') return null;
   if (f.kind === 'set-by-ty') return 'you set it';
+  if (f.kind === 'timer') return 'you set a timer';
   if (f.kind === 'job-finished' && f.atMac) return 'a job you asked for finished while you were at the Mac';
   if (f.kind === 'new-model') return 'a provider listed a new model';
   if (f.kind === 'due-soon' && f.dueInMin != null && f.dueInMin <= DUE_SOON_MIN && f.dueInMin >= 0) return `due in ${Math.max(1, Math.round(f.dueInMin))} minute${Math.round(f.dueInMin) === 1 ? '' : 's'}`;
@@ -51,7 +54,7 @@ export function decideSpeakUp(f: SpeakUpFacts): SpeakUpDecision {
   if (!why) return { act: 'board', why: f.setting === 'off' ? 'Speaking up is off.' : 'Not one of the cases TIA speaks up for.' };
   if (f.fromMail) return { act: 'board', why: 'Mail is never read out unasked.' };
   if (f.scribing) return { act: 'board', why: 'TIA is taking minutes.' };
-  if (inQuiet(f.quiet, f.at)) return { act: 'board', why: 'Quiet hours.' };
+  if (inQuiet(f.quiet, f.at) && f.kind !== 'timer') return { act: 'board', why: 'Quiet hours.' };   // C3: a timer he set still rings
   if (f.replyActive || f.ownerSpeaking) return { act: 'wait', why: f.ownerSpeaking ? 'You are talking.' : 'TIA is answering.' };
   return { act: 'speak', why };
 }

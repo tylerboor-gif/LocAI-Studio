@@ -13,6 +13,7 @@ import { createQuitApp } from './quitApp.mjs';
 import { createStandingState } from './state.mjs';
 import { createActionClaims } from './claims.mjs';
 import { createErrandStore } from './errands.mjs';
+import { createTimerStore } from './timers.mjs';   // v6.8.8.7 s4 (C1)
 import { execFile as nodeExecFile } from 'node:child_process';
 import { parsePower } from './macSense.mjs';
 import { createNotifyClicks } from './notifyClicks.mjs';
@@ -68,6 +69,7 @@ export function createStandingService({ prefsDir, booking = null, health = null,
   const state = createStandingState({ dir: prefsDir, now });
   const claims = createActionClaims({ dir: prefsDir, now });
   const errands = createErrandStore({ dir: prefsDir, now });   // v6.8.8.6 session 5A (F1)
+  const timers = createTimerStore({ dir: prefsDir, now });   // v6.8.8.7 s4 (C1): his timers, kept across a reload
   // v6.8.8.6 session 5B (G1–G4): an errand's booking on the practice site (null: not offered here, e.g. the Linux launcher).
   // v6.8.8.6 session 6: on any booking site she knows (H1), with his per-site "keep me signed in" (H5).
   const bookings = booking ? createBookingService({ dir: prefsDir, now, keepSignedIn: (origin) => prefs.load().keepSignedIn.includes(origin), ...booking }) : null;
@@ -121,6 +123,12 @@ export function createStandingService({ prefsDir, booking = null, health = null,
       if (p === 'errands' && !mutating) { json(200, { errands: errands.list() }); return true; }
       if (p === 'errand' && !mutating) { json(200, { errand: errands.get(url.searchParams.get('id') ?? '') }); return true; }
       if (p === 'errand' && mutating) { const r = errands.save(body); json(r.ok ? 200 : r.code, r); return true; }
+      // v6.8.8.7 s4 (C1): timers. GET timers: every one not yet rung, soonest first; POST timer {seconds, label?} (at most
+      // five); POST timer/cancel {id? | label?}; POST timer/rung {id} (the page rang it).
+      if (p === 'timers' && !mutating) { json(200, { timers: timers.list(), at: now() }); return true; }
+      if (p === 'timer' && mutating) { const r = timers.set(body); json(r.ok ? 200 : r.code, r); return true; }
+      if (p === 'timer/cancel' && mutating) { const r = timers.cancel(body); json(r.ok ? 200 : r.code, r); return true; }
+      if (p === 'timer/rung' && mutating) { json(200, timers.rung(String(body?.id ?? ''))); return true; }
       if (p === 'errand/close' && mutating) { const r = errands.close(body.id, body.outcome, body.by); json(r.ok ? 200 : r.code, r); return true; }
       // v6.8.8.6 session 5B (G1–G4), session 6 (H1–H8): the booking. POST booking/start {errandId, site?, in, out, inTime?,
       // outTime?, lot?, plate?, goal?, scenario?}; POST booking/yes {id, digest}; booking/provide {id, values}; booking/go-on
@@ -143,5 +151,5 @@ export function createStandingService({ prefsDir, booking = null, health = null,
       json(404, { error: 'Unknown standing route.' }); return true;
     } catch (e) { json(500, { error: String(e?.message ?? e).slice(0, 160) }); return true; }
   }
-  return { handle, prefs, sense, governor, quit, state, claims, errands, bookings, idleCheck, notifyClicks };
+  return { handle, prefs, sense, governor, quit, state, claims, errands, timers, bookings, idleCheck, notifyClicks };
 }

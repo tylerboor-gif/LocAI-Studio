@@ -12,7 +12,7 @@
 //   · The deep brain keeps the same tools (turn/tools.ts).
 import { PERSONA_RECORD } from '../personaRecord';
 import { deepTrialOn } from './intents';
-import { MEDIA_APPS, MEDIA_ACTIONS, cleanAppName, type MacCommand, type MediaAction, type MediaApp } from '../mac/macCommand';
+import { MEDIA_APPS, MEDIA_ACTIONS, cleanAppName, timerMinutes, timerLabel, type MacCommand, type MediaAction, type MediaApp } from '../mac/macCommand';
 
 export const COMMAND_READ_ARRANGEMENTS = Object.freeze(['own-call', 'turn-facts'] as const);
 export type CommandReadArrangement = typeof COMMAND_READ_ARRANGEMENTS[number];
@@ -24,8 +24,8 @@ export const TRIAL_COMMAND_READ: CommandReadArrangement = 'own-call';
 export const commandReadNow = (): CommandReadArrangement | null => LIVE_COMMAND_READ ?? (deepTrialOn() ? TRIAL_COMMAND_READ : null);
 
 const TIA = PERSONA_RECORD.spokenName, HIM = PERSONA_RECORD.boss.name;
-/** The commands the read can name (C5 adds the timer's). */
-export const COMMAND_KINDS = Object.freeze(['none', 'open_app', 'media', 'shortcut'] as const);
+/** The commands the read can name (C5: and the timer's). */
+export const COMMAND_KINDS = Object.freeze(['none', 'open_app', 'media', 'shortcut', 'set_timer', 'cancel_timer', 'time_left'] as const);
 export type CommandKind = typeof COMMAND_KINDS[number];
 /** The one instruction of its own call. */
 export const COMMAND_CALL_INSTRUCTIONS = `Read ${HIM}'s message to ${TIA}. Say whether he tells her to do something on his Mac right now, and what. Use none for anything else.`;
@@ -34,10 +34,12 @@ export const COMMAND_CALL_INSTRUCTIONS = `Read ${HIM}'s message to ${TIA}. Say w
 export function commandFields(shortcuts: readonly string[] = []) {
   const kinds = COMMAND_KINDS.filter(k => k !== 'shortcut' || shortcuts.length);
   return Object.freeze([
-    Object.freeze({ name: 'command', kind: 'enum', choices: [...kinds], description: `none unless ${HIM} tells ${TIA} to do one of these on his Mac now. open_app: open an app. media: play, pause, skip ahead or go back in Music, TV or Spotify.${shortcuts.length ? ' shortcut: do what one of his shortcuts in the shortcut field does.' : ''} A question about apps, music or shortcuts, something he mentions in passing, or a request for anything else is none.` }),
+    Object.freeze({ name: 'command', kind: 'enum', choices: [...kinds], description: `none unless ${HIM} tells ${TIA} to do one of these on his Mac now. open_app: open an app. media: play, pause, skip ahead or go back in Music, TV or Spotify.${shortcuts.length ? ' shortcut: do what one of his shortcuts in the shortcut field does.' : ''} set_timer: start a timer. cancel_timer: cancel a timer. time_left: how long is left on his timer. A question about apps, music, timers or shortcuts, something he mentions in passing, or a request for anything else is none.` }),
     Object.freeze({ name: 'app_name', kind: 'string', description: 'For open_app: the app\'s name as he said it. Otherwise empty.' }),
     Object.freeze({ name: 'media_app', kind: 'enum', choices: ['none', ...MEDIA_APPS], description: 'For media: which app; music when he names none. Otherwise none.' }),
     Object.freeze({ name: 'media_action', kind: 'enum', choices: ['none', ...MEDIA_ACTIONS], description: 'For media: play, pause, next or previous. Otherwise none.' }),
+    Object.freeze({ name: 'minutes', kind: 'number', description: 'For set_timer: how long, in minutes (a minute and a half is 1.5). Otherwise 0.' }),
+    Object.freeze({ name: 'timer_label', kind: 'string', description: 'For set_timer or cancel_timer: what the timer is for, when he says (tea, pasta). Otherwise empty.' }),
     ...(shortcuts.length ? [Object.freeze({ name: 'shortcut', kind: 'enum', choices: ['none', ...shortcuts], description: 'For shortcut: the one of his shortcuts that does what he asks. Otherwise none.' })] : []),
   ]);
 }
@@ -53,6 +55,9 @@ export function commandOf(values: unknown, shortcuts: readonly string[] = []): M
       return (MEDIA_ACTIONS as readonly unknown[]).includes(v.media_action) ? { kind: 'media', app, action: v.media_action as MediaAction } : null;
     }
     case 'shortcut': return typeof v.shortcut === 'string' && shortcuts.includes(v.shortcut) ? { kind: 'shortcut', name: v.shortcut } : null;
+    case 'set_timer': { const minutes = timerMinutes(v.minutes); return minutes ? { kind: 'set_timer', minutes, label: timerLabel(v.timer_label) } : null; }
+    case 'cancel_timer': return { kind: 'cancel_timer', label: timerLabel(v.timer_label) };
+    case 'time_left': return { kind: 'time_left' };
     default: return null;
   }
 }

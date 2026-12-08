@@ -18,8 +18,12 @@ import { confirmsRun, declinesRun } from '../shortcutIntents';
 import { askShortcutRun } from '../ownerShortcuts';
 
 import { MEDIA_APPS, MEDIA_ACTIONS, cleanAppName, type MacCommand, type MediaApp } from './macCommand';
+import { setTimer, cancelTimer, timersNow, readTimers, leftLine, durationWords } from '../standing/timers';
 export { MEDIA_APPS, MEDIA_ACTIONS, cleanAppName, type MacCommand, type MediaApp, type MediaAction } from './macCommand';
 export const APP_OPEN_CAPABILITY = 'mac.app.open', MEDIA_CAPABILITY = 'mac.media.control';
+/** v6.8.8.7 s4 (C1): his timers, LocAI's own (effect configure: they change nothing outside LocAI). */
+export const TIMER_SET_CAPABILITY = 'timer.set', TIMER_CANCEL_CAPABILITY = 'timer.cancel';
+type ActCommand = Exclude<MacCommand, { kind: 'shortcut' } | { kind: 'time_left' }>;
 const MEDIA_NAME: Record<MediaApp, string> = { music: 'Music', tv: 'TV', spotify: 'Spotify' };
 
 /* ── the two executors (the dispatcher runs them; nothing else does) ── */
@@ -36,14 +40,33 @@ registerCapabilityExecutor(MEDIA_CAPABILITY, async (args, { signal }) => {
   return { value: result, evidence: { done: result.done === true, app, action } };
 });
 
-/** The dispatcher's id and arguments for a command (a shortcut has its own path). Pure. */
-export function commandCall(cmd: Exclude<MacCommand, { kind: 'shortcut' }>): { id: string; args: Record<string, unknown>; asked: string; what: string } {
+registerCapabilityExecutor(TIMER_SET_CAPABILITY, async (args) => {
+  const r = await setTimer(Number(args.minutes) * 60, typeof args.label === 'string' ? args.label : null);
+  if (!r.ok) throw new Error(r.error);
+  return { value: { timer: r.timer }, evidence: { seconds: Math.round((r.timer.endsAt - r.timer.setAt) / 1000), labelled: !!r.timer.label } };
+});
+registerCapabilityExecutor(TIMER_CANCEL_CAPABILITY, async (args) => {
+  const r = await cancelTimer({ ...(typeof args.label === 'string' && args.label ? { label: args.label } : {}) });
+  return { value: r, evidence: { cancelled: r.ok } };
+});
+
+/** The dispatcher's id and arguments for a command (a shortcut and "how long is left" have their own paths). Pure. */
+export function commandCall(cmd: ActCommand): { id: string; args: Record<string, unknown>; asked: string; what: string } {
+  if (cmd.kind === 'set_timer') { const w = durationWords(cmd.minutes * 60_000); return { id: TIMER_SET_CAPABILITY, args: { minutes: cmd.minutes, ...(cmd.label ? { label: cmd.label } : {}) }, asked: `Set a timer for ${w}?`, what: `Set ${cmd.label ? `a ${cmd.label} timer` : 'a timer'} for ${w}` }; }
+  if (cmd.kind === 'cancel_timer') return { id: TIMER_CANCEL_CAPABILITY, args: { ...(cmd.label ? { label: cmd.label } : {}) }, asked: `Cancel ${cmd.label ? `the ${cmd.label} timer` : 'the timer'}?`, what: `Cancel ${cmd.label ? `the ${cmd.label} timer` : 'the timer'}` };
   if (cmd.kind === 'open_app') return { id: APP_OPEN_CAPABILITY, args: { name: cmd.name }, asked: `Open ${cmd.name}?`, what: `Open ${cmd.name}` };
   const app = MEDIA_NAME[cmd.app], verb = cmd.action === 'next' ? 'Skip to the next one' : cmd.action === 'previous' ? 'Go back to the previous one' : cmd.action === 'play' ? 'Play' : 'Pause';
   return { id: MEDIA_CAPABILITY, args: { app: cmd.app, action: cmd.action }, asked: `${verb} in ${app}?`, what: `${verb} in ${app}` };
 }
 /** LocAI's line for what happened. Pure. */
-export function doneLine(cmd: Exclude<MacCommand, { kind: 'shortcut' }>, value: Record<string, unknown> | null): string {
+export function doneLine(cmd: ActCommand, value: Record<string, unknown> | null): string {
+  if (cmd.kind === 'set_timer') { const t = value?.timer as { label?: string; endsAt: number; setAt: number } | undefined; const w = durationWords(t ? t.endsAt - t.setAt : cmd.minutes * 60_000); return t?.label ? `${t.label[0]!.toUpperCase()}${t.label.slice(1)} timer set for ${w}.` : `Timer set for ${w}.`; }
+  if (cmd.kind === 'cancel_timer') {
+    const r = value as { ok?: boolean; timer?: { label?: string }; error?: string; timers?: Array<{ label?: string }> } | null;
+    if (r?.ok) return r.timer?.label ? `Cancelled the ${r.timer.label} timer.` : 'Cancelled the timer.';
+    const list = r?.timers ?? [];
+    return list.length > 1 ? `Which one: ${list.map(t => t.label || 'the one without a name').join(', or ')}?` : 'No timer is running.';
+  }
   if (cmd.kind === 'open_app') {
     if (value?.ambiguous && Array.isArray(value.names) && value.names.length) return `Which one: ${(value.names as string[]).slice(0, 4).join(', or ')}?`;
     return `${String(value?.app ?? cmd.name)} is open.`;
@@ -53,7 +76,7 @@ export function doneLine(cmd: Exclude<MacCommand, { kind: 'shortcut' }>, value: 
 }
 
 /** A pending "Asks first" question, bound to one conversation and one exact command; it lapses after two minutes. */
-const pending = new Map<string, { cmd: Exclude<MacCommand, { kind: 'shortcut' }>; expiresAt: number }>();
+const pending = new Map<string, { cmd: ActCommand; expiresAt: number }>();
 export const pendingMacCommand = (sessionId: string | undefined, now = Date.now()) => { const p = pending.get(sessionId ?? ''); return p && p.expiresAt > now ? p.cmd : null; };
 export function resetMacCommandsForTests(): void { pending.clear(); }
 
@@ -73,6 +96,8 @@ export async function runMacCommand(cmd: MacCommand, context: TaiResponderContex
     const line = (deps.askShortcut ?? askShortcutRun)(cmd.name, cmd.input ?? null, context);
     return say(context, line, cmd, 'asked', by);
   }
+  // C1: how long is left: a read of LocAI's own timers, said at once.
+  if (cmd.kind === 'time_left') { await readTimers().catch(() => null); return say(context, leftLine(timersNow(), (deps.now ?? Date.now)()), cmd, 'done', by); }
   const call = commandCall(cmd);
   if (!confirmation) {
     const c = (await (deps.snapshot ?? dispatchSnapshot)(call.id).catch(() => null))?.entries.find(e => e.id === call.id);

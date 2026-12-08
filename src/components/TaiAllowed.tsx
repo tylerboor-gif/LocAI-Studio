@@ -55,7 +55,7 @@ export function TaiAllowed(_: { onOpenReaders?: () => void } = {}) {
     </Card>
     <Card data-tai-allowed-row="quiet-hours" title="Quiet hours" status={onOff(!!hours)}
       control={<Toggle label="Quiet hours" checked={!!hours} disabled={!prefs} showState={false} onChange={on => void save({ quietHours: on ? (HHMM.test(quiet.start) && HHMM.test(quiet.end) ? quiet : { start: '22:00', end: '07:00' }) : null })} data-tai-allowed-toggle="quiet-hours" />}
-      description="She doesn’t speak up in these hours; what she would have said waits for you in Today.">
+      description="She doesn’t speak up in these hours; what she would have said waits for you in Today. A timer you set still rings and speaks.">
       {hours && <ButtonRow data-tai-allowed-row="quiet-times"><Field width="sm" aria-label="Quiet from" value={quiet.start} placeholder="22:00" onChange={e => saveHours({ ...quiet, start: e.target.value })} data-tai-allowed-quiet="start" />
         <span className="tai-fine">until</span><Field width="sm" aria-label="Quiet until" value={quiet.end} placeholder="07:00" onChange={e => saveHours({ ...quiet, end: e.target.value })} data-tai-allowed-quiet="end" /></ButtonRow>}
       {hours && (!HHMM.test(quiet.start) || !HHMM.test(quiet.end)) && <p className="ui-note" role="status" data-tai-allowed-quiet-bad>Use hours and minutes like 22:00. The last good times are kept until then.</p>}
