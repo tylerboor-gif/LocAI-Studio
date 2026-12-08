@@ -114,7 +114,7 @@ test('quitting asks first, is bound to one app, is graceful, and is reported onl
 
 test('the preferences, the routes and the setting that hides app names', async () => {
   assert.deepEqual(sanitizeStandingPrefs({ seeApps: 'yes', speakUp: 'loud' }), DEFAULT_STANDING_PREFS);
-  assert.deepEqual(DEFAULT_STANDING_PREFS, { seeApps: true, speakUp: 'important', quietHours: null, idleWork: true, keepSignedIn: [] }, 'seeing running apps is on by default; speaking up is Important only; no quiet hours until Ty sets them');
+  assert.deepEqual(DEFAULT_STANDING_PREFS, { seeApps: true, speakUp: 'important', quietHours: { start: '22:00', end: '08:00' }, quietSet: false, idleWork: true, keepSignedIn: [] }, 'seeing running apps is on by default; speaking up is Important only; quiet hours are 10 pm to 8 am until Ty sets his own');
   const dir = mkdtempSync(join(tmpdir(), 'standing-'));
   const exec = execOf({ 'ps -A': PS, 'sysctl vm.swapusage': SWAP, 'pmset -g batt': BATT });
   const svc = createStandingService({ prefsDir: dir, health, guardRequest: (req) => (req.headers?.['x-locai-client'] === 'locai-app' ? { ok: true } : { ok: false, code: 403, error: 'no' }), readBoundedJson: async (req) => ({ body: req.body }), execFile: exec, statfs, platform: 'darwin' });
@@ -122,8 +122,8 @@ test('the preferences, the routes and the setting that hides app names', async (
   assert.equal((await svc.handle(new URL('http://x/tai/standing/mac'), { method: 'GET', headers: {} }, (code) => assert.equal(code, 403))), true, 'guarded');
   const mac = await call('GET', 'mac');
   assert.equal(mac.code, 200); assert.match(mac.body.text, /Google Chrome/);
-  assert.deepEqual((await call('POST', 'prefs', { seeApps: false })).body, { seeApps: false, speakUp: 'important', quietHours: null, idleWork: true, keepSignedIn: [] });
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'standing.json'), 'utf8')).prefs, { seeApps: false, speakUp: 'important', quietHours: null, idleWork: true, keepSignedIn: [] }, 'kept on this Mac');
+  assert.deepEqual((await call('POST', 'prefs', { seeApps: false })).body, { seeApps: false, speakUp: 'important', quietHours: { start: '22:00', end: '08:00' }, quietSet: false, idleWork: true, keepSignedIn: [] });
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'standing.json'), 'utf8')).prefs, { seeApps: false, speakUp: 'important', quietHours: { start: '22:00', end: '08:00' }, quietSet: false, idleWork: true, keepSignedIn: [] }, 'kept on this Mac');
   assert.doesNotMatch(JSON.stringify((await call('GET', 'mac')).body), /Chrome/, 'off: no names, also in the text');
   assert.equal((await call('POST', 'quit/ask', { app: 'Safari' })).body.code, 'apps-hidden', 'off: TAI cannot offer to quit what he cannot see');
   assert.equal((await call('GET', 'governor')).body.level, 'warning');

@@ -102,16 +102,16 @@ await provesAsync({ ...C, id: 'v6874.g6.allowed_speak_up_and_quiet_hours_save_an
     assert.equal(prefs.speakUp, 'chatty'); assert.equal(opts().find(o => o.getAttribute('aria-checked') === 'true')!.textContent, 'Chatty');
     assert.equal(attr(m.host, 'data-tai-allowed-quiet', 'start'), null, 'no times while quiet hours are off');
     await click(toggle(m.host, 'quiet-hours'));
-    assert.deepEqual(prefs.quietHours, { start: '22:00', end: '07:00' }); assert.equal(on(m.host, 'quiet-hours'), true);
+    assert.deepEqual(prefs.quietHours, { start: '22:00', end: '08:00' }, 'turned on: 10 pm to 8 am (v6.8.8.7 D2)'); assert.equal(prefs.quietSet, true, 'his choice is kept as his'); assert.equal(on(m.host, 'quiet-hours'), true);
     await type(attr(m.host, 'data-tai-allowed-quiet', 'start'), '23:30');
-    assert.deepEqual(prefs.quietHours, { start: '23:30', end: '07:00' });
+    assert.deepEqual(prefs.quietHours, { start: '23:30', end: '08:00' });
     await type(attr(m.host, 'data-tai-allowed-quiet', 'end'), '8');
-    assert.deepEqual(prefs.quietHours, { start: '23:30', end: '07:00' }, 'a half-typed time is not saved');
+    assert.deepEqual(prefs.quietHours, { start: '23:30', end: '08:00' }, 'a half-typed time is not saved');
     assert.ok(m.host.querySelector('[data-tai-allowed-quiet-bad]'), 'it says what to type');
     await type(attr(m.host, 'data-tai-allowed-quiet', 'end'), '06:45');
     assert.deepEqual(prefs.quietHours, { start: '23:30', end: '06:45' });
     await click(toggle(m.host, 'quiet-hours'));
-    assert.equal(prefs.quietHours, null, 'turned off: saved as null'); assert.equal(on(m.host, 'quiet-hours'), false);
+    assert.equal(prefs.quietHours, null, 'turned off: saved as null'); assert.equal(prefs.quietSet, true, 'and off is his choice too: the default does not come back'); assert.equal(on(m.host, 'quiet-hours'), false);
     assert.equal(attr(m.host, 'data-tai-allowed-quiet', 'start'), null);
   } finally { await m.unmount(); }
 });

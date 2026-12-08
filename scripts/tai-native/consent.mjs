@@ -374,7 +374,8 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
           byDefault: !!s?.byDefault, scopes: s?.scopes ?? null, accounts: s?.accounts ?? null, exclude: s?.exclude ?? null, pendingGrants: [...grants.values()].filter(g => g.capability === id && g.expiresAt > t).length,
           lastUse: last ? { at: last.at, action: last.action, reason: last.reason ?? null } : null,
           // v6.8.6.3 Gate B: on until the owner turns it off, since when, when it was last used (kept across restarts).
-          standing: !!s?.standing, canStand: STANDING_READS.includes(id), armedAt: s?.armedAt ?? null, lastUsedAt: lastUsed.get(id) ?? null };
+          standing: !!s?.standing, canStand: STANDING_READS.includes(id) || id === 'hey-tia',   // v6.8.8.7 s4 (D3): his Hey TIA yes stays
+          armedAt: s?.armedAt ?? null, lastUsedAt: lastUsed.get(id) ?? null };
       });
     },
     /** v6.8.7.1 Gate 5: a browser task ended (done, stopped or replaced): its Interact approval ends with it. */

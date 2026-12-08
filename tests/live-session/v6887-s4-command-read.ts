@@ -38,18 +38,18 @@ proves({ ...C, id: 'v6887.s4.h5.commandOf_reads_each_kind_and_refuses_what_the_h
   assert.equal(commandOf({ command: 'shortcut', shortcut: 'Morning Mode' }), null, 'with no list, none');
   assert.equal(commandOf({ command: 'shortcut', shortcut: 'morning mode' }, NAMES), null, 'the exact name only');
   assert.equal(commandOf({ command: 'shortcut', shortcut: 'none' }, NAMES), null);
-  for (const v of [{ command: 'none' }, { command: 'quit_app', app_name: 'Music' }, { command: 'set_timer', minutes: 5 }, { app_name: 'Music' }, {}, null, undefined, 'open_app', 7, []]) assert.equal(commandOf(v, NAMES), null, `${JSON.stringify(v)} is none`);
+  for (const v of [{ command: 'none' }, { command: 'quit_app', app_name: 'Music' }, { command: 'set_timer', minutes: 0 }, { command: 'set_timer', minutes: 'soon' }, { command: 'set_timer', minutes: 2000 }, { app_name: 'Music' }, {}, null, undefined, 'open_app', 7, []]) assert.equal(commandOf(v, NAMES), null, `${JSON.stringify(v)} is none`);
 });
 
 proves({ ...C, id: 'v6887.s4.h5.the_fields_and_the_kinds_are_what_is_built_so_far', sourceRef: 'router/commandRead.ts commandFields, commandSchema, COMMAND_KINDS, COMMAND_READ_ARRANGEMENTS' }, () => {
-  assert.deepEqual([...COMMAND_READ_ARRANGEMENTS], ['own-call', 'turn-facts']); assert.deepEqual([...COMMAND_KINDS], ['none', 'open_app', 'media', 'shortcut'], 'the timer\'s kinds are Gate C\'s, not here yet');
+  assert.deepEqual([...COMMAND_READ_ARRANGEMENTS], ['own-call', 'turn-facts']); assert.deepEqual([...COMMAND_KINDS], ['none', 'open_app', 'media', 'shortcut', 'set_timer', 'cancel_timer', 'time_left'], 'the timer\'s three kinds are named by the read (Gate C5)');
   const none = commandFields(), some = commandFields(NAMES);
-  assert.deepEqual(none.map(f => f.name), ['command', 'app_name', 'media_app', 'media_action'], 'no shortcuts: no shortcut field'); assert.deepEqual(some.map(f => f.name), ['command', 'app_name', 'media_app', 'media_action', 'shortcut']);
-  assert.deepEqual((none[0] as { choices: string[] }).choices, ['none', 'open_app', 'media'], 'no shortcut choice without a shortcut'); assert.deepEqual((some[0] as { choices: string[] }).choices, ['none', 'open_app', 'media', 'shortcut']);
-  assert.deepEqual((some[4] as { choices: string[] }).choices, ['none', ...NAMES], 'his exact names, and none');
+  assert.deepEqual(none.map(f => f.name), ['command', 'app_name', 'media_app', 'media_action', 'minutes', 'timer_label'], 'no shortcuts: no shortcut field'); assert.deepEqual(some.map(f => f.name), ['command', 'app_name', 'media_app', 'media_action', 'minutes', 'timer_label', 'shortcut']);
+  assert.deepEqual((none[0] as { choices: string[] }).choices, ['none', 'open_app', 'media', 'set_timer', 'cancel_timer', 'time_left'], 'no shortcut choice without a shortcut'); assert.deepEqual((some[0] as { choices: string[] }).choices, ['none', 'open_app', 'media', 'shortcut', 'set_timer', 'cancel_timer', 'time_left']);
+  assert.deepEqual((some[6] as { choices: string[] }).choices, ['none', ...NAMES], 'his exact names, and none');
   assert.deepEqual((some[2] as { choices: string[] }).choices, ['none', 'music', 'tv', 'spotify']); assert.deepEqual((some[3] as { choices: string[] }).choices, ['none', 'play', 'pause', 'next', 'previous'], 'she can press four things and quit nothing');
   assert.equal(commandSchema(NAMES).name, 'TaiMacCommand'); assert.deepEqual(commandSchema(NAMES).fields, some); assert.ok(COMMAND_CALL_INSTRUCTIONS.length < 200, 'one short instruction');
-  assert.match(String((none[0] as { description: string }).description), /A question about apps, music or shortcuts, something he mentions in passing, or a request for anything else is none/, 'what must not act is said in the field');
+  assert.match(String((none[0] as { description: string }).description), /A question about apps, music, timers or shortcuts, something he mentions in passing, or a request for anything else is none/, 'what must not act is said in the field');
   // it is added to the turn facts' fields for the second candidate, never replacing one
   const base = turnFactsSchema(false).fields.map(f => f.name), added = turnFactsRequest(false, null, some).schema.fields.map(f => (f as { name: string }).name);
   assert.deepEqual(added, [...base, ...some.map(f => f.name)]); assert.deepEqual(turnFactsRequest(false, null).schema.fields.map(f => (f as { name: string }).name), base, 'no extra: the facts as before');
@@ -97,7 +97,7 @@ await provesAsync({ ...C, id: 'v6887.s4.h5.turn_facts_passes_the_fields_to_the_f
   assert.equal(r.calls.command, 0, 'no call of its own'); assert.equal(r.calls.facts, 1); assert.deepEqual(r.extras, [commandFields(NAMES)], 'the facts call carries the fields, with his names');
   assert.deepEqual(d.command, { kind: 'shortcut', name: 'Morning Mode' }); assert.equal(d.commandRead, 'turn-facts'); assert.equal(r.records.at(-1)!.typed.commandRead, 'turn-facts'); assert.equal(r.records.at(-1)!.timings.commandMs, undefined, 'only the own call has a time of its own');
   const none = rig({ way: 'turn-facts', facts: { command: 'none' } }), n = await none.ask('Tell me about Morning Mode.'); assert.equal(n.command, undefined);
-  const bare = rig({ way: 'turn-facts', names: [] }); await bare.ask(); assert.deepEqual(bare.extras[0]!.map(f => (f as { name: string }).name), ['command', 'app_name', 'media_app', 'media_action'], 'no shortcuts: no shortcut field');
+  const bare = rig({ way: 'turn-facts', names: [] }); await bare.ask(); assert.deepEqual(bare.extras[0]!.map(f => (f as { name: string }).name), ['command', 'app_name', 'media_app', 'media_action', 'minutes', 'timer_label'], 'no shortcuts: no shortcut field');
   const own = rig({ way: 'own-call', facts: { command: 'open_app', app_name: 'Music' } }), o = await own.ask(); assert.equal(o.command, undefined, 'under own-call the facts\' fields are not read');
 });
 
@@ -170,8 +170,8 @@ await provesAsync({ ...C, id: 'v6887.s4.h.the_deep_seat_gives_the_private_cloud_
   const build = (toolList?: () => ReturnType<typeof turnToolsNow>) => createDeepSeat({ pcc, qwen: other, apple: other, setting: () => 'pcc', fallback: () => 'ask', limit: async () => null, cloudAllowed: () => true, offer: () => {}, tools: () => true, runTool: (async () => 'x') as never, ...(toolList ? { toolList } : {}) } as never);
   const ask = (seat: ReturnType<typeof build>) => seat.respond('Why is my mix muddy?', { onText: () => {}, onRoute: () => {}, signal: new AbortController().signal } as unknown as TaiResponderContext);
   await ask(build()); assert.deepEqual(seen[0], TURN_TOOLS.map(t => t.function.name), 'no list given: the five');
-  await ask(build(() => turnToolsNow({ shortcuts: [{ name: 'Morning Mode', approval: 'ask' }] }))); assert.deepEqual(seen[1], ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait', 'open_app', 'control_media', 'run_shortcut'], 'the five, her Mac commands, his shortcuts');
-  await ask(build(() => turnToolsNow())); assert.deepEqual(seen[2]!.slice(5), ['open_app', 'control_media'], 'no shortcuts: no shortcut tool');
+  await ask(build(() => turnToolsNow({ shortcuts: [{ name: 'Morning Mode', approval: 'ask' }] }))); assert.deepEqual(seen[1], ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait', 'open_app', 'control_media', 'set_timer', 'cancel_timer', 'time_left', 'run_shortcut'], 'the five, her Mac commands, the timer\'s three, his shortcuts');
+  await ask(build(() => turnToolsNow())); assert.deepEqual(seen[2]!.slice(5), ['open_app', 'control_media', 'set_timer', 'cancel_timer', 'time_left'], 'no shortcuts: no shortcut tool');
 });
 
 finishEvidenceSuite('v6.8.8.7 s4 Gate H5: the on-device command read (commandOf, the router\'s asks, the hybrid running it)');

@@ -21,7 +21,11 @@ import { buildReceipt, sanitizeResult } from './receipt.mjs';
 import { loadProbeList, probeListProblems, KIT_ROOT } from './kit.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
-const app = await appCode(root);
+const appReal = await appCode(root);
+/* The probe asks a query writer on this Mac (Apple, on device) or through the private cloud's chat; the two other writers the app
+   now lists (cloud-pro, paid) need an account call the probe never makes. The run is driven with the two it can ask. */
+const PROBED_WRITERS = ['apple', 'pcc'];
+const app = { ...appReal, QUERY_WRITERS: Object.freeze([...PROBED_WRITERS]) };
 const dsPath = join(root, 'scripts/tai-native/evals/datasets/routing-accuracy.json'), convPath = join(root, 'scripts/tai-native/evals/datasets/carries-conversation.json');
 const ds = JSON.parse(readFileSync(dsPath, 'utf8')), conv = JSON.parse(readFileSync(convPath, 'utf8'));
 const cases = ds.samples.map((s) => ({ id: s.id, text: s.text, intent: s.intent }));
@@ -338,7 +342,7 @@ const qRow = (o) => ({ writer: 'apple', id: 'x', ok: true, ms: 100, written: { s
 const STARTS = app.startsSearch;
 
 test('queryRight: within the bound, no search where none is asked, else a search that holds every include word and none of the exclude words', () => {
-  assert.equal(app.QUERY_WRITER_MS, BOUND); assert.deepEqual(WRITERS, ['apple', 'pcc']);
+  assert.equal(app.QUERY_WRITER_MS, BOUND); assert.deepEqual(WRITERS, PROBED_WRITERS); assert.deepEqual([...appReal.QUERY_WRITERS], ['apple', 'pcc', 'cloud-pro', 'paid'], 'the app lists four writers; the first two are the ones the probe measures'); assert.deepEqual(appReal.QUERY_WRITERS.slice(0, 2), PROBED_WRITERS);
   assert.equal(queryRight(qs({}), qRow({}), BOUND, STARTS), true); assert.equal(queryRight(qs({}), qRow({ written: { search: true, query: 'Best Bread FLOUR brands', kind: 'question' } }), BOUND, STARTS), true, 'case does not matter');
   assert.equal(queryRight(qs({}), qRow({ written: { search: true, query: 'best bread flowers', kind: 'question' } }), BOUND, STARTS), false, 'the word he did not mean');
   assert.equal(queryRight(qs({}), qRow({ written: { search: true, query: 'best bread flour flowers', kind: 'question' } }), BOUND, STARTS), false, 'an excluded word anywhere fails it'); assert.equal(queryRight(qs({}), qRow({ written: { search: true, query: 'best bread', kind: 'question' } }), BOUND, STARTS), false, 'a missing include word');

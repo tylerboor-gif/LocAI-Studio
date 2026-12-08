@@ -1,0 +1,76 @@
+# v6.8.8.7 "Everyday", session 4: the paid brain as Ty designed it, a true measurement, her hands on the Mac, the countdown and her day (Gates P, M, H, C and D)
+
+Base: `c5290f21` (session 3's tip). Branch `claude/inspiring-einstein-cg57ph`. Kickoff [SESSION_4](SESSION_4.md); plan [PLAN](PLAN.md). Built and checked on Linux; nothing here is owner-Mac acceptance. All five gates are built, with Ty's mid-session addition (the on-device command read, rows H5 and C5). Everything new that changes how she behaves is off or in memory only until Ty's own run: "deep brain first, with tools" and the command read turn on only through his trial switch, and the settings' defaults are unchanged.
+
+"The private cloud" is Apple's Private Cloud Compute through `fm serve`. "The paid brain" is a Gemini or Claude model Ty picks as the card "Apple + Paid Cloud", through his own key. "The command read" is the on-device read of a spoken command (open an app, play music, set a timer).
+
+## Commits and CI
+
+| Gate | Commit | CI |
+|---|---|---|
+| Setup | SESSION_4.md saved in Gate P's commit | none |
+| P | code `2f18b7d8`, tests `cf143522` | run [48133643135](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/48133643135) (sandbox-ci) **green**: receipt VALID, 10 pass, 0 fail, 0 not run, 7 not applicable; quick lane 390 files, 390 passed, 0 escalations, 8 deferred, 507 s; typecheck 0 errors, Swift tests 19 of 19, preflight 750 tests, model integration 8 of 8, browser simulation 32 of 32, design lint pass; about 15.5 min (18:43:38Z to 18:59:19Z) |
+| M | code `68766c8c`, fixes and tests `b2f06128` | run [48138970830](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/48138970830) **green** (19:10:49Z to 19:18:52Z) |
+| H | code `f3b20bc0`, tests `9f4e96a8` | run [48143098222](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/48143098222) **green** (19:31:45Z to 19:44:08Z): receipt counts 19 of 19 files of 755 tests, 8 of 8, 310 of 310, 0 escalations. Its log shows "Native components ready: built LocAI Voice, LocAI Senses (39,840 ms), LocAI Browser, LocAI Shape", so the CI Mac's native build compiled Senses with the new Apps and Media modules; the four native simulations passed |
+| C and D | code `b30b90c9` (C) and `eef7d762` (D), their tests, two probe fixes and this paperwork, in one push (Ty, 12-08) | pending: the run on the C and D push |
+
+The two probe fixes: `scripts/probe/probes/route1.mjs` (the query part now measures only the two writers the probe can ask, Apple and the private cloud; session 3 added Cloud Pro and the paid brain to the writers, they were asked as Apple and pushed the step over the receipt's 64 numbers) and `scripts/tai-native/consent.mjs` (`hey-tia` reports that it can stand).
+
+Before each push (rule 20, and the kickoff): `npx tsc -b`, `node scripts/preflight.mjs --runs-ci`, the tests written or edited, the model-facing registry test and the completeness test, the Accounts and Abilities composition tests, and the design lint. The quick lane was not run here (the CI Mac is the lane).
+
+## Scope, item by item
+
+A missing row reads as not built.
+
+| Item | Status |
+|---|---|
+| P1 | built as written, with one difference. "Apple + Paid Cloud" is its own card, right under "Apple + Private Cloud"; selecting it is the choice (held in memory only: after a restart the card before is selected). Its settings show under the list only while it is selected; the "Paid deep brain" block and its toggle under Brains are gone and "Apple + Private Cloud" shows nothing paid. Difference: with this card selected, the Deep brain setting "Qwen" no longer keeps the paid brain quiet, because selecting the card is the explicit choice; his "Qwen first", "Ask Qwen" and asking for Qwen still win (question S4-4; it replaces session 3's S3-3 default) |
+| P2 | built as written: the side rail's accents and the chip on TIA's tab take the provider's tint (Gemini cobalt, Claude clay) while the card is selected, and return when another is |
+| P3 | built as written: the top bar's own glyphs moved out of the app shell into one shared set that the shell and the chip both use; the chip shows Apple's mark before the private cloud's count and the provider's mark before the paid spend. The words "Private cloud:" left the chip |
+| P4 | built as written: Gemini 4 Argon, Carbon, Hydrogen, Neon and Claude Sonnet 5.5, Opus 5.5, Haiku 5.5, Fable 5.2, as pills in that order; Hydrogen and Sonnet 5.5 pre-selected; older models are not listed |
+| P5 | built as written: one card, "What the paid brain may see" (Abilities › Brains and the Hub): one sentence, an "Every source" control, one row per source (11), all off. The toggle and paragraph inside each source card are gone; each carries a small "Paid brain: off" or "on" tag in its title that opens that card, so every card keeps the row's height |
+| P6 | built as written: turning a source on turns Zero-egress off and the card says so in one line; turning Zero-egress on turns every source off and they stay off afterwards; while Zero-egress is on the paid card cannot be selected and says why |
+| P7 | built differently in one respect: the chosen model's own tools show as toggles under the card, all off; on, they go to the engine and the tool's cost shows on the turn's receipt (Claude's web search is priced from its service rate). Offered: Gemini's Google Search, Read a page, Run code, Google Maps; Claude's Web search, Read a page, Run code. Not offered, and why: computer use (the kickoff), function calling (that is P8), the file-search store and MCP servers (each needs something he has not set up), tool search (a loading mode, not a tool) |
+| P8 | built as written: her turn tools go to the paid brain as the engine's client tools, run by the same code as the private cloud's under the same setting (held per deep brain, M4); the first tool call ends the paid turn, LocAI runs the tool, and the turn's cost comes from the broker's settled rows |
+| P9 | built as written: one row per paid call (kept 30 days on this Mac); a conversation in which a paid model answered carries its dollars in the transcript's spend block, the Private cloud use page shows "Paid brain: $x (model, n calls)" on day and conversation rows and a "Paid brain today" figure, and the session usage line says what the conversation cost. No line says "$0" or "local" for it |
+| P10 | built as written: the query writer is asked only when the routing decision marked the turn as needing fresh facts, or the exchange before holds her offer to look or a search just made (read from state, never from words). With the turn tools on, a fresh turn goes to the deep brain and `look_up` replaces the writer. For the made-up ten-turn conversation: writer calls 7 to 4; calls per conversation 17 to 14 for the private cloud and 17 to 14 for the paid brain |
+| M1 | built as written: "Run it anyway" sits on the row of the check it overrides, beside that check's blocked button, with the cost line under the row; one per check (the private cloud check-up and the conversation replay) |
+| M2 | built as written: "deep brain first" applies whenever the deep brain can answer (the private cloud up and not limited, or a paid model selected); one pure rule, and the reserve is no longer read there (it holds back checks only) |
+| M3 | built as written: a replay holds its arrangement for the whole run, whoever sits in the deep seat; the line above the button names that brain and the cost (calls, or dollars from the model's record: Hydrogen about $0.009 an answer, about $0.25 for the 28). A paid run does not ask the private cloud's account. Also: "As she is" now holds today's live settings, so the trial never colours it |
+| M4 | built as written: the two settings are kept per deep brain (the private cloud; a paid model), both still off and split; each brain reads its own |
+| M5 | built as written: Check-up has one toggle, "Deep brain first, with tools: try it", off, this run of LocAI only; on, his own conversations run that way and the chip reads "· trying deep brain first". It changes no default. It also turns on the command read (H5) |
+| H1 | built as written (Swift not compiled here; see "What Ty's Mac must confirm"): LocAI Senses has a new Apps module that opens an app by its name (exact name, then a unique start of one); never quits, hides or closes. One ability, "open an app", Asks first by default, through the governed dispatcher, recorded in Activity, offered to the deep brain as a tool |
+| H2 | built as written: a Media module for play, pause, next and previous in Music, TV and Spotify, through one script runner now in the shared folder (Mail's runner moved there; no second one). The Apple Events line in Senses' property list now names Mail, Music, TV and Spotify and what she does in each. Nothing else in those apps |
+| H3 | built as written, with one note: his approved shortcuts reach the deep brain as a tool with their names and his "Run freely" or "Ask first" choice, through the existing approval path. Every shortcut run is still confirmed with its exact input (v6.8.6.6 Gate 4b), even a "Run freely" one; the tool tells the deep brain his choice (question S4-2) |
+| H4 | built as written: a new read lists the calendars (name and account); the "Read your calendar" card shows them as pills, all on until he turns one off; a calendar turned off is never read, by her, for the brief or for the heartbeat |
+| H5 | built as written (Ty's addition, 12-08): an on-device read of a spoken command, written once for both abilities and timers. Off until his run; his trial switch (M5) turns it on, and then the on-device model decides which tool a command means, never a word list. Probe step `replay-commands` in stage `replay-1`, on device only, no private-cloud call, about 4 minutes: 22 commands, 6 timer commands and 22 sentences that must not act, two candidates. Under "deep brain first" (the trial) turns go straight to the deep brain's tools; the command read runs on the other path, when "deep brain first" is not ready (question S4-3). The launcher's bound on tools rose from 8 to 12 and its size from 8,192 to 12,288 characters (11 tools with his shortcuts) |
+| C1 | built as written: `set_timer` (optional label), `cancel_timer` and `time_left` as turn tools; timers are held by the launcher (they survive a reload), up to five at once, from 5 seconds to 24 hours, a label up to 40 characters; two abilities (`timer.set`, `timer.cancel`) |
+| C2 | built differently: the rim is an arc drawn just outside the horizon's ring (an overlay), not inside the horizon's shader; the pills sit under the ring on her stage and above Mini TIA's orb, each with the label, the time left and a way to cancel; with more than one the rim follows the soonest. The ten-minute mark for an event or a reminder joins as "Title · in 8 min". Why: the horizon is drawn by a WebGL shader; an arc placed from the ring's measured position (the same geometry the ideas node reads) shows the countdown without changing how the horizon is drawn |
+| C3 | built as written: a short two-tone chime, her spoken line through the Say path as something Ty set (it waits like a Say; quiet hours never silence a timer, and the setting's line says so), and the native notification as the backup, withdrawn when the page rings. A timer that ended while LocAI was closed rings once at the next start and says when it finished |
+| C4 | built as written: Today › "TIA is working on" lists the running timers, each with Cancel. |
+| C5 | built as written (Ty's addition): the command read names `set_timer`, `cancel_timer` and `time_left`; the probe step carries the 6 timer sentences |
+| D1 | built as written: once per start, 12 seconds after LocAI opens, and only when a reminder or Say came due while LocAI was closed, or a new model was listed; a brief of at most about 20 seconds: what came due, the next timed event today, how many things are waiting, and any new model (the separate new-model line folded into it). Gathered by the host, written on device (checked: within 320 characters and times only from the facts, else LocAI's own words), said through the Say path, never in a transcript |
+| D2 | built as written: quiet hours are one visible setting with a default of 10 pm to 8 am until he sets his own (the card says so); TIA › Voice shows the hours and a Change pill. During quiet hours, or a live conversation, the brief is not spoken: Mini TIA shows it in her dialog with "Got it" |
+| D3 | built as written: TIA › Voice has a toggle, "Listen for 'Hey TIA' while LocAI is open"; on (after his one yes, kept as a standing consent `hey-tia`), ambient listening is armed at start and again when it ends (240 minutes a time; the end of the day still ends it, then it is armed again), and leaving TIA's pages no longer ends it. His own "off" holds until the next start. Everything not addressed to her is dropped in LocAI Voice as today; the microphone's state on screen stays true |
+
+## Known
+
+- Not built, found on the way: a React warning "Cannot update a component while rendering a different component" appears in one test with Hey TIA on; it is not a failure.
+- Not built: the standing code has a circular import (timers and live import each other; functions only).
+- Not covered by a test: the due clock's offer calling the countdown inside the start of standing, and the brief on Mini TIA inside its stack (tested on its own).
+- Not built: on the hybrid, a decision that carries a Mac command drops Apple's speculative answer (Apple's on-device model ran once and nothing of it was said; the deep brain is not asked).
+
+## What Ty's Mac must confirm
+
+- Swift was not compiled here: the Apps module, the Media module, the moved script runner and the Calendar module's new calendars read. The CI Mac's native build passed on `9f4e96a8` (run 48143098222: the log shows LocAI Senses built in 39.8 s); it did not run the new modules.
+- Whether `fm serve` accepts 11 tools. The tests' stand-in takes 12, the launcher's bound is now 12.
+- macOS asks once per app (Music, TV, Spotify) for permission to be controlled.
+
+## Questions for Ty
+
+| # | What I am asking | Default taken | What you would notice | Example |
+|---|---|---|---|---|
+| S4-1 | Should opening an app and the music controls ask first until you switch them to "On her own"? | Yes, she asks first | A short question before she acts | "Open Music? Say yes, or no." You say yes and Music opens |
+| S4-2 | Should a shortcut you set to "Run freely" run without her asking when you name what it does? | No, she still asks each time (as today) | She reads the shortcut back and waits | "Turn the yurt lights on" gets "Run Yurt Lights On with no input? Say yes" |
+| S4-3 | While you try "deep brain first", should the on-device command read also run first? | No: the deep brain's own tools handle commands then | Commands take the deep brain's route, a little slower | "Pause the music" goes to the deep brain, which presses pause |
+| S4-4 | When a paid model's card is selected and your Deep brain setting is Qwen, should the paid model answer? | Yes: the card is your choice | The paid model answers although Deep brain says Qwen | You pick "Apple + Paid Cloud" with Gemini; Gemini answers deep turns |

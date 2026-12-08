@@ -1,4 +1,4 @@
-# v6.8.8.7 "Everyday", session 3: the paid deep brain (NOT RELEASED)
+# v6.8.8.7 "Everyday", session 4: the paid brain as Ty designed it, her hands, the countdown, her day (NOT RELEASED)
 
 Started 12-08 from `d8f76b07` (the head of pull request #125, v6.8.8.6; `main` is its merge, `6abe4a90`, same tree). Branch `claude/inspiring-einstein-cg57ph`. Plan: [PLAN](docs/build-contract/v6.8.8.7/PLAN.md). Kickoff: [SESSION_1](docs/build-contract/v6.8.8.7/SESSION_1.md). Report: [GATE_S1](docs/build-contract/v6.8.8.7/GATE_S1.md). No builder merges. Nothing she says or does changes in this session.
 
@@ -13,6 +13,21 @@ Started 12-08 from `d8f76b07` (the head of pull request #125, v6.8.8.6; `main` i
 | Gate C (C1 steps `replay-lane-pcc`, `replay-lane-cloud`, `replay-lane-cloud-pro`) | code and tests `9c1fad40`; CI fix `a71e759d` (code). CI: the session's run below |
 | CI | Run [47963009171](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/47963009171) on `a71e759d`: **green**. Queued 0 min, ran 10.9 min (01:29:42 to 01:40:34 UTC). Receipt VALID: 14 pass, 0 fail, 0 not run, 3 not applicable (LocAIEvals needs full Xcode, so P3's Swift is not compiled here; two browser checks, browser unchanged). The four Mac apps read unchanged (skipped, as no app's Swift changed); the barge-in, ambient, voice-input and shortcuts native simulations passed; the Swift-only test files passed. **What the lane planned:** from where the branch left `main` (`6abe4a90`), so all four gates; 242 files (241 in three shards of 77, 79 and 79, then 6 alone; the 2 that failed on the run before were run again), 0 escalations, 3 milestone-tier files deferred. All 242 passed: PASS. **How long:** the lane took 300 s; the slowest file was `v6886-s2b-nodes-colour.ts` at 103 s (it reads `src/styles`), then `v6874-floor.ts` 41 s and `v6873-bargein-matrix.ts` 28 s. Before it, run [47960250730](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/47960250730) on `9c1fad40` (all four gates, after the CI Mac came back at 01:15): FAIL, read once, 240 of 242: `v6887-s1-turn-tools.ts` (`actOfToolCalls` took an inherited name such as `toString` for a tool) and `tai-persona-registry.tsx` (`turn/tools.ts` and `replay-readers-lib.mjs` carry model-facing text without a registry entry); both fixed in the code at `a71e759d`. Gate R's own run 47958225980 never started (the CI Mac was offline) and was cancelled by the next push. |
 | Follow-up (F1 Apple's error is a failed call; F2 tools over the bound refused with 422; F3 every scripted window closes itself, by its run, its time limit or the launcher's start) | code and tests `2faf3ff7`. CI: run [47966709505](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/47966709505) on `2faf3ff7`: **green**. Queued 0 min, ran 5.6 min (01:56:19 to 02:01:54 UTC). Receipt VALID: 10 pass, 0 fail, 0 not run, 7 not applicable (LocAIEvals needs full Xcode; the four native simulations, nothing under `scripts/tai-native/` changed; two browser checks, browser unchanged). **What the lane planned:** from the last green run, `a71e759d`, so this push alone; 60 files (59 in three shards, then 0 alone; one more as rerun bookkeeping), 0 escalations, 0 deferred; all 60 passed: PASS. **How long:** the lane took 17.8 s; the slowest file was `tests/work-queue/remote-lane.ts` at 9.5 s, then `sleepPractice.test.mjs` 5.3 s. |
+
+## Session 4
+
+Kickoff [SESSION_4](docs/build-contract/v6.8.8.7/SESSION_4.md). Base `c5290f21`. Report: [GATE_S4](docs/build-contract/v6.8.8.7/GATE_S4.md). Built and checked on Linux; nothing here is owner-Mac acceptance. All five gates are built, with Ty's mid-session addition (the on-device command read, H5 and C5). Swift was not compiled here; the CI Mac's native build passed on `9f4e96a8`.
+
+| Gate | State |
+|---|---|
+| Setup | SESSION_4.md saved in Gate P's commit |
+| Gate P (the paid brain as its own card "Apple + Paid Cloud", the rail's tint and the shared glyphs, the line-up, one "may see" card, Zero-egress agreeing, the model's tools, her turn tools on it, spend told truly, one call for a search) | code `2f18b7d8`, tests `cf143522`. Run [48133643135](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/48133643135): **green**. Receipt VALID, 10 pass, 0 fail, 0 not run, 7 not applicable. Quick lane 390 of 390, 0 escalations, 8 deferred, 507 s. Typecheck 0 errors, Swift tests 19 of 19, preflight 750, model integration 8 of 8, browser simulation 32 of 32, design lint pass. About 15.5 min |
+| Gate M (a true measurement, the trial switch) | code `68766c8c`, fixes and tests `b2f06128`. Run [48138970830](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/48138970830): **green** (19:10:49Z to 19:18:52Z) |
+| Gate H (open an app, music controls, shortcuts by what he asked for, which calendars, the on-device command read) | code `f3b20bc0`, tests `9f4e96a8`. Run [48143098222](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/48143098222): **green** (19:31:45Z to 19:44:08Z). 19 of 19 files of 755 tests, 8 of 8, 310 of 310, 0 escalations. Native components built, including Senses (39.8 s) |
+| Gate C (the countdown) | code `b30b90c9`; tests, two probe fixes and the paperwork in the one push with Gate D (Ty, 12-08). CI: pending, the run on the C and D push |
+| Gate D (her day: the brief, quiet hours, "Hey TIA") | code `eef7d762`. CI: pending, the run on the C and D push |
+
+Open: Ty's steps in [RESUME](RESUME.md); what his Mac must confirm (the new Swift, `fm serve` at 11 tools, macOS's prompt for Music, TV and Spotify) is in GATE_S4.
 
 ## Session 3
 

@@ -15,9 +15,9 @@ await provesAsync({claim:['v6861.tts_playback'],id:'v6866.f.voice_settings_witho
  assert.equal(host.querySelector('[role="radiogroup"]'),null,'no engine choice');
  assert.doesNotMatch(host.textContent??'',/Qwen/,'nothing says Qwen');
  assert.match(host.textContent??'',/Kyutai Pocket TTS/);
- assert.equal(host.querySelectorAll('.ui-setting-row').length,4,'fallback voice, first-audio limit, keep ready, idle unload');
+ assert.equal(host.querySelectorAll('.ui-setting-row').length,6,'fallback voice, first-audio limit, Hey TIA, quiet hours, keep ready, idle unload (v6.8.8.7 D2, D3)');
  assert.equal(host.querySelector('select, input[type="checkbox"]'),null,'shared blocks only');
- const sw=host.querySelector('[role="switch"]') as HTMLElement;assert.equal(sw.getAttribute('aria-checked'),'true');
+ const sw=[...host.querySelectorAll('[role="switch"]')].find(x=>/Keep TIA ready/.test(x.getAttribute('aria-label')??x.textContent??'')) as HTMLElement;assert.ok(sw,'the keep-ready switch (Hey TIA has its own)');assert.equal(sw.getAttribute('aria-checked'),'true');
  await act(async()=>sw.click());assert.equal(loadTtsPrefs().keepReady,false);assert.equal(changed,1);
  await act(async()=>root.unmount());resetTtsPrefsForTests();
 });

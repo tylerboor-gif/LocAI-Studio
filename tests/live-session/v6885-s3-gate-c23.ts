@@ -13,7 +13,7 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { speaksFor, decideSpeakUp, type SpeakUpSetting, type SpeakUpKind } from '../../src/utils/tai/standing/speakUp';
-import { startStanding, newModelLine, modelSaid, type StandingHost } from '../../src/utils/tai/standing/live';
+import { startStanding, runStartBrief, newModelLine, modelSaid, type StandingHost } from '../../src/utils/tai/standing/live';
 import { recordRawCatalog, pendingDiscoveries, freshDiscoveries, packetFor, learnAndIntegrate, updatePacketFact, PACKET_FIELD_KIND, type PacketField, __resetDiscoveriesForTests } from '../../src/utils/modelDiscovery';
 import { integrationJob, markReady, parameterRows, intakeStage, readinessMissing, __resetIntakeForTests } from '../../src/utils/modelIntake';
 import { intakeFromWords } from '../../src/utils/tai/controls/taiIntake';
@@ -34,6 +34,10 @@ import { JOB_STATE_WORD } from '../../src/components/TaiJobs';
 import type { HubJob } from '../../src/utils/hub';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
+
+/* v6.8.8.7 s4 (D1): at LocAI's start the new-model line folds into the start brief (once per start, tested in v6887-s4-her-day.ts). These proofs are
+   about the per-model look that follows it, so the start's brief is spent first (nothing was missed, no model is fresh yet). */
+await runStartBrief({ say: async () => 'spoken', sayInConversation: async () => true, conversation: () => ({ live: false, replyActive: false, ownerSpeaking: false }), lastStopAt: () => null, openToday: () => {} }, { freshDiscoveries: () => [] });
 const claim = undefined as never;
 const ID = (s: string) => `v6885.s3.c23.${s}`;
 console.warn = () => {};
@@ -63,7 +67,7 @@ await provesAsync({ claim, id: ID('c2.she_notices_a_new_chat_model_once_across_t
   recordRawCatalog('gemini', ['gemini-flash-latest']);   // v6.8.8.5 Gate D: Google's first read is a baseline (a known id here); the list below is a later read, so its model is news
   recordRawCatalog('gemini', ['gemini-flash-latest', 'gemini-4-noticeone']);
   assert.ok(freshDiscoveries().some(d => d.model === 'gemini-4-noticeone'), 'a fresh discovery: listed, not wired in, not yet looked at');
-  const stop = startStanding(host, { startDelayMs: 3_600_000 });
+  const stop = startStanding(host, { startDelayMs: 3_600_000, briefDelayMs: 0 });
   await sleep(120);
   const one = spoken.filter(t => t.includes('gemini-4-noticeone'));
   assert.equal(one.length, 1, `said once on start: ${JSON.stringify(spoken)}`);
@@ -83,12 +87,12 @@ await provesAsync({ claim, id: ID('c2.she_notices_a_new_chat_model_once_across_t
   stop();
   // a "reload": a new standing layer on the same Mac does not say the same model again
   const again: string[] = [];
-  const stop2 = startStanding({ ...host, say: async t => { again.push(t); return 'spoken'; }, sayInConversation: async t => { again.push(t); return true; } }, { startDelayMs: 3_600_000 });
+  const stop2 = startStanding({ ...host, say: async t => { again.push(t); return 'spoken'; }, sayInConversation: async t => { again.push(t); return true; } }, { startDelayMs: 3_600_000, briefDelayMs: 0 });
   await sleep(120); stop2();
   assert.deepEqual(again.filter(t => /noticeone|noticetwo/.test(t)), [], 'said once per model, across reloads');
   // a model that is not a chat model is not announced
   recordRawCatalog('gemini', ['gemini-4-noticeone', 'gemini-4-noticetwo', 'imagen-9-noticepic']);
-  const stop3 = startStanding(host, { startDelayMs: 3_600_000 }); await sleep(120); stop3();
+  const stop3 = startStanding(host, { startDelayMs: 3_600_000, briefDelayMs: 0 }); await sleep(120); stop3();
   assert.equal(spoken.filter(t => t.includes('noticepic')).length, 0, 'only chat models (the ones the Squad can use) are announced');
   // unsubscribed on stop: a look after stop says nothing
   const n = spoken.length; recordRawCatalog('gemini', ['gemini-4-noticelate']); await sleep(80);

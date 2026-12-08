@@ -470,7 +470,10 @@ export async function run(ctx) {
   }
 
   // Query writer (R4b).
-  const qCases = ds.querySamples ?? [], writers = [...(m.QUERY_WRITERS ?? [])].filter((w) => w !== 'pcc' || pccAllowed), qLive = m.LIVE_QUERY_WRITER, bound = m.QUERY_WRITER_MS ?? 2500;
+  /* v6.8.8.7 s4: the probe can ask two of the app's writers (Apple's typed writer, the private cloud's line); Cloud Pro and
+     the paid brain were added to QUERY_WRITERS in session 3 and were being asked here as Apple. Only the two it can ask are
+     measured (the receipt keeps 64 numbers). */
+  const qCases = ds.querySamples ?? [], writers = [...(m.QUERY_WRITERS ?? [])].filter((w) => w === 'apple' || (w === 'pcc' && pccAllowed)), qLive = m.LIVE_QUERY_WRITER, bound = m.QUERY_WRITER_MS ?? 2500;
   if (qCases.length && writers.length) {
     const qRows = [];
     for (let k = 0; k < QUERY_SAMPLES; k++) for (const c of qCases) for (const w of writers) {

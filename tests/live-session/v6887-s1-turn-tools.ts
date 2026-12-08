@@ -25,7 +25,7 @@ proves({ ...C, id: 'v6887.s1.t1_the_five_tools_have_the_function_shape_and_fit_t
   const everyTool = turnToolsNow({ shortcuts: [{ name: 'Morning', approval: 'free' }] }).map((t) => t.function.name);
   for (const [tool, act] of Object.entries(TOOL_ACT)) assert.ok(everyTool.includes(tool) && (TURN_ACTS.includes(act) || act === 'command'), `${tool} is one of her tools and maps to a known act`);
   assert.deepEqual(Object.keys(TOOL_ACT).sort(), [...everyTool].sort(), 'one act for each tool she can be given');
-  assert.deepEqual(Object.entries(TOOL_ACT).filter(([, a]) => a === 'command').map(([t]) => t).sort(), ['control_media', 'open_app', 'run_shortcut'], 'the Mac commands and shortcuts are the command act');
+  assert.deepEqual(Object.entries(TOOL_ACT).filter(([, a]) => a === 'command').map(([t]) => t).sort(), ['cancel_timer', 'control_media', 'open_app', 'run_shortcut', 'set_timer', 'time_left'], 'the Mac commands, the timer\'s three and his shortcuts are the command act');
   assert.equal(Object.keys(TOOL_ACT).filter((t) => TURN_TOOLS.some((x) => x.function.name === t)).length, 5, 'one act for each of the five');
 });
 

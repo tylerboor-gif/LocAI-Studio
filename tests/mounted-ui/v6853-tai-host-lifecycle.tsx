@@ -5,7 +5,7 @@
 // Whisper Dock summon/Escape with focus return; nothing started by Mini appearing; ambient listening still disarms when
 // Test Lab is left even though the host persists. Stub GL (jsdom has no WebGL); no provider, microphone or pixels claimed.
 import '../support/setup';
-import { setFixtureTransports } from '../../src/utils/tai/voicePrefs';
+import { setFixtureTransports, saveTaiTransportPreference, loadTaiTransportPreference } from '../../src/utils/tai/voicePrefs';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -14,18 +14,22 @@ import TaiAppHost from '../../src/components/TaiAppHost';
 import { TestLab } from '../../src/pages/TestLab';
 import { idbPutStrict } from '../../src/utils/idb';
 import { armAmbient, getAmbient, resetAmbientForTests } from '../../src/utils/tai/ambient/ambient';
+import { resetHeyTiaForTests, heyTiaOn, HEY_TIA_MINUTES } from '../../src/utils/tai/ambient/heyTia';
 import { __resetTaiSessionForTests } from '../../src/components/tai/TaiCompanion';
 import { TAI_ROUTE_EVENT, __resetTaiDockForTests } from '../../src/components/tai/useTaiDock';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const calls: string[] = [];
+let heyTiaYes = false;
 // v6.8.6.4: the host's own loopback polls (Remote TAI relay, triggers) run by design since v6.8.6.3; they are not session or provider calls.
 // v6.8.6.5 Checkpoint B: the host also reads Pocket's own voice roster at startup (a loopback read; nothing is sent anywhere).
-const HOST_POLLS = /^(GET \/launcher\/tai\/(remote\/(inbox|stop)|triggers|standing\/notify\/clicks|native\/status|standing\/bookings|pocket\/voices)(\?|$)|POST \/launcher\/tai\/pocket\/trace$)/;   // + keep-ready's loopback trace (ids and state words, to the launcher only); v6.8.8.6 session 3 Gate N: the page's notification-click poll (loopback, ids only) is not a send; /* v6.8.8.6 session 5B: the host's loopback reads at mount (R8 build status, G2 bookings), not sends */
+/* v6.8.8.7 s4: + his timers (C1, read at start) and the consent ledger read for his Hey TIA yes (D3): loopback reads, nothing sent. */
+const HOST_POLLS = /^(GET \/launcher\/tai\/(remote\/(inbox|stop)|triggers|standing\/notify\/clicks|standing\/timers|native\/consent|native\/status|standing\/bookings|pocket\/voices)(\?|$)|POST \/launcher\/tai\/pocket\/trace$)/;   // + keep-ready's loopback trace (ids and state words, to the launcher only); v6.8.8.6 session 3 Gate N: the page's notification-click poll (loopback, ids only) is not a send; /* v6.8.8.6 session 5B: the host's loopback reads at mount (R8 build status, G2 bookings), not sends */
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = String(input); calls.push(`${init?.method ?? 'GET'} ${url}`);
   assert.ok(url.startsWith('/launcher/'), `no provider endpoint: ${url}`);
   if (url.endsWith('/tai/native/consent/arm')) return Response.json({ ok: true, expiresAt: Date.now() + 600_000 });
+  if (url.endsWith('/tai/native/consent') && !init?.method) return Response.json(heyTiaYes ? { capabilities: [{ id: 'hey-tia', kind: 'standing', armed: true, standing: true }], log: [] } : { ok: true });   // v6.8.8.7 s4 (D3): his standing yes to "Hey TIA", when a test says he gave it
   return Response.json({ ok: true });
 }) as typeof fetch;
 
@@ -158,6 +162,29 @@ await provesAsync({ claim: undefined as never, id: 'v6853.a.persistent_host_acro
     remove(TAI_ROUTE_EVENT, onRouted);
     await act(async () => root.unmount()); el.remove();
   }
+});
+
+/* v6.8.8.7 s4 (D3): "Hey TIA" while LocAI is open. The host reads his standing yes at start and, with it, arms ambient listening
+   itself (one try a minute at most); without it, the host arms nothing. The arming is the same call his own Arm makes (the
+   ambient consent), asked for HEY_TIA_MINUTES. */
+await provesAsync({ claim: undefined as never, id: 'v6887.s4.d3.the_host_arms_ambient_listening_at_start_only_with_his_standing_yes_and_only_once', evidence: ['production-mount', 'production-behavior'], sourceRef: 'TaiAppHost.tsx (readHeyTia, heyTiaWantsListening, armAmbientListening minutes HEY_TIA_MINUTES)' }, async () => {
+  const armsOf = () => calls.filter(c => c.startsWith('POST ') && c.endsWith('/tai/native/consent/arm'));
+  const bodies: Array<Record<string, unknown>> = [];
+  const wrapped = globalThis.fetch; globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => { if (String(input).endsWith('/tai/native/consent/arm') && init?.body) bodies.push(JSON.parse(String(init.body))); return wrapped(input, init); }) as typeof fetch;
+  const mountHost = async () => { const el = createElement('div'); document.body.append(el); const root = createRoot(el); await act(async () => root.render(<TaiAppHost route="hub" onNavigate={async () => {}} companion={{ webgl: true, createRenderer: make }} />)); await settle(300); return { unmount: async () => { await act(async () => root.unmount()); el.remove(); } }; };
+  const modeWas = loadTaiTransportPreference(); saveTaiTransportPreference('qwen-apple');   // a local voice option: the ones ambient listening works with
+  try {
+    // no yes: nothing is armed behind his back
+    heyTiaYes = false; resetHeyTiaForTests(); resetAmbientForTests(); calls.length = 0; bodies.length = 0;
+    let h = await mountHost(); assert.equal(heyTiaOn(), false); assert.equal(armsOf().length, 0, 'without his yes the host arms nothing'); assert.equal(getAmbient().armed, false); await h.unmount();
+    // his yes: armed at start, for the long time, once
+    heyTiaYes = true; resetHeyTiaForTests(); resetAmbientForTests(); calls.length = 0; bodies.length = 0;
+    h = await mountHost(); assert.equal(heyTiaOn(), true, 'the host read his standing yes from the ledger');
+    assert.equal(armsOf().length, 1, `armed once: ${calls.join(', ')}`); assert.equal(bodies[0]!.capability, 'ambient-listening'); assert.equal(bodies[0]!.minutes, HEY_TIA_MINUTES, 'for the long time, not 30 minutes');
+    assert.equal(getAmbient().armed, true, 'the microphone state on screen is true: ambient says it is armed');
+    await settle(400); assert.equal(armsOf().length, 1, 'and it does not loop');
+    await h.unmount();
+  } finally { saveTaiTransportPreference(modeWas); globalThis.fetch = wrapped; heyTiaYes = false; resetHeyTiaForTests(); resetAmbientForTests(); }
 });
 
 finishEvidenceSuite('v6.8.5.3 Gate A — persistent TAI host across routes (stub GL; no provider, microphone, GPU or Mac layout claimed)');

@@ -64,7 +64,7 @@ test('the step is in stage replay-1, runs by default (on device: no private-clou
 });
 
 const ndjson = (lines) => new Response(`${lines.map((l) => JSON.stringify(l)).join('\n')}\n`);
-const cases = () => [...ds.commands, ...ds.stays.map((c) => ({ ...c, want: null }))];
+const cases = () => [...ds.commands, ...ds.timers, ...ds.stays.map((c) => ({ ...c, want: null }))];
 /** A launcher stand-in: Apple is available; a decide that carries the command fields answers `answer(text, kind)`; others answer {}. */
 function twin(answer) {
   const log = { decide: [] };
@@ -81,17 +81,18 @@ function twin(answer) {
   };
   return { fetchImpl, log };
 }
-const valuesOf = (want) => !want ? { command: 'none' } : want.kind === 'open_app' ? { command: 'open_app', app_name: want.name } : want.kind === 'media' ? { command: 'media', media_app: want.app, media_action: want.action } : { command: 'shortcut', shortcut: want.name };
+const valuesOf = (want) => !want ? { command: 'none' } : want.kind === 'open_app' ? { command: 'open_app', app_name: want.name } : want.kind === 'media' ? { command: 'media', media_app: want.app, media_action: want.action }
+  : want.kind === 'set_timer' ? { command: 'set_timer', minutes: want.minutes, timer_label: want.label ? 'tea' : '' } : want.kind === 'cancel_timer' || want.kind === 'time_left' ? { command: want.kind } : { command: 'shortcut', shortcut: want.name };
 const lines = () => { const out = []; return { out: { write: (t) => out.push(t) }, out_: out }; };
 
 test('run with a perfect twin: both candidates read every command, no false start, a winner is named with its one-line change, and the numbers are numbers only', async () => {
   const wants = new Map(cases().map((c) => [c.text, c.want])), t = twin((text) => valuesOf(wants.get(text)));
   const o = lines(), r = await run({ platform: 'darwin', root, app, out: o.out, fetchImpl: t.fetchImpl, commandSamples: ds });
-  assert.equal(r.status, 'pass'); assert.equal(r.code, 'MEASURED'); assert.equal(r.metrics.commandCases, ds.commands.length + ds.stays.length, 'the timers wait for Gate C: the read does not name them yet');
-  for (const p of ['cmdCall', 'cmdFacts']) { assert.equal(r.metrics[`${p}Right`], ds.commands.length, `${p}: every command right`); assert.equal(r.metrics[`${p}Commands`], ds.commands.length); assert.equal(r.metrics[`${p}FalseStarts`], 0); assert.equal(r.metrics[`${p}Stays`], ds.stays.length); assert.equal(r.metrics[`${p}Failed`], 0); }
+  assert.equal(r.status, 'pass'); assert.equal(r.code, 'MEASURED'); assert.equal(r.metrics.commandCases, ds.commands.length + ds.timers.length + ds.stays.length, 'the timer sentences are part of the run now that the read names set_timer (C5)');
+  for (const p of ['cmdCall', 'cmdFacts']) { assert.equal(r.metrics[`${p}Right`], ds.commands.length + ds.timers.length, `${p}: every command right`); assert.equal(r.metrics[`${p}Commands`], ds.commands.length + ds.timers.length); assert.equal(r.metrics[`${p}FalseStarts`], 0); assert.equal(r.metrics[`${p}Stays`], ds.stays.length); assert.equal(r.metrics[`${p}Failed`], 0); }
   for (const [k, v] of Object.entries(r.metrics)) assert.equal(typeof v, 'number', `${k} is a number`);
   const said = o.out_.join(''); assert.match(said, /command read winner: (own-call|turn-facts)\. The one-line change: in src\/utils\/tai\/router\/commandRead\.ts, LIVE_COMMAND_READ = '(own-call|turn-facts)'\./); assert.ok(!said.includes('Open Music.'), 'the sentences are not printed');
-  assert.equal(t.log.decide.length, (ds.commands.length + ds.stays.length) * 4, 'four on-device asks a sentence: the decision, the facts, the own call, the facts with the fields');
+  assert.equal(t.log.decide.length, (ds.commands.length + ds.timers.length + ds.stays.length) * 4, 'four on-device asks a sentence: the decision, the facts, the own call, the facts with the fields');
   const withNames = t.log.decide.filter((b) => (b.args.schema.fields ?? []).some((f) => f.name === 'shortcut')); assert.ok(withNames.length > 0 && withNames.every((b) => b.args.schema.fields.find((f) => f.name === 'shortcut').choices.includes('Morning Mode')), 'his (made-up) shortcut names are given to the read');
 });
 
@@ -104,8 +105,18 @@ test('run with a trigger-happy twin: a false start disqualifies it, neither wins
 
 test('run: every answer failing is a fail with its numbers kept; no Apple or no Mac is not-run, never a pass', async () => {
   const down = async (url, init = {}) => { const b = JSON.parse(init.body ?? '{}'); return b.op === 'availability' ? ndjson([{ t: 'result', result: { state: 'available' } }]) : ndjson([{ t: 'error', code: 'error', message: 'no' }]); };
-  const r = await run({ platform: 'darwin', root, app, out: lines().out, fetchImpl: down, commandSamples: { ...ds, commands: ds.commands.slice(0, 2), stays: ds.stays.slice(0, 2) } });
+  const r = await run({ platform: 'darwin', root, app, out: lines().out, fetchImpl: down, commandSamples: { ...ds, commands: ds.commands.slice(0, 2), timers: [], stays: ds.stays.slice(0, 2) } });
   assert.equal(r.status, 'fail'); assert.equal(r.code, 'DECISIONS_FAILED'); assert.equal(r.metrics.commandCases, 4);
   const linux = await run({ platform: 'linux', root, app, out: lines().out, commandSamples: ds }); assert.deepEqual(linux, { status: 'not-run', code: 'PLATFORM' });
   const unavailable = await run({ platform: 'darwin', root, app, out: lines().out, commandSamples: ds, fetchImpl: async () => ndjson([{ t: 'result', result: { state: 'unavailable' } }]) }); assert.deepEqual(unavailable, { status: 'not-run', code: 'AFM_UNAVAILABLE' });
+});
+
+test('C5: the dataset\'s timer sentences are in the run when the read names set_timer, and left out when it does not', async () => {
+  assert.ok(app.COMMAND_KINDS.includes('set_timer') && app.COMMAND_KINDS.includes('cancel_timer') && app.COMMAND_KINDS.includes('time_left'));
+  assert.ok(ds.timers.some(c => c.want.kind === 'set_timer') && ds.timers.some(c => c.want.kind === 'cancel_timer') && ds.timers.some(c => c.want.kind === 'time_left'), 'the made-up timer sentences cover all three');
+  const mk = (kinds) => ({ ...app, COMMAND_KINDS: kinds });
+  const small = { ...ds, commands: ds.commands.slice(0, 1), stays: ds.stays.slice(0, 1) };
+  const withKinds = async (kinds) => { const t = twin(() => ({ command: 'none' })); await run({ platform: 'darwin', root, app: mk(kinds), out: lines().out, fetchImpl: t.fetchImpl, commandSamples: small }); return t.log.decide.length / 4; };
+  assert.equal(await withKinds(app.COMMAND_KINDS), 1 + ds.timers.length + 1, 'timers in');
+  assert.equal(await withKinds(['none', 'open_app', 'media', 'shortcut']), 2, 'timers out while the read does not name them');
 });
