@@ -1,4 +1,18 @@
-# v6.8.8.6 "Errand" closed in session 6B, corrected in 6C, waiting on Ty (NOT RELEASED)
+# v6.8.8.7 "Everyday", session 1: measure before anything changes (NOT RELEASED)
+
+Started 12-08 from `d8f76b07` (the head of pull request #125, v6.8.8.6; `main` is its merge, `6abe4a90`, same tree). Branch `claude/inspiring-einstein-cg57ph`. Plan: [PLAN](docs/build-contract/v6.8.8.7/PLAN.md). Kickoff: [SESSION_1](docs/build-contract/v6.8.8.7/SESSION_1.md). Report: [GATE_S1](docs/build-contract/v6.8.8.7/GATE_S1.md). No builder merges. Nothing she says or does changes in this session.
+
+## Session 1
+
+| Gate | State |
+|---|---|
+| Setup | the kickoff and the plan saved at `e034643a` `[skip ci]` |
+| Gate R (the conversation replay: R1 the 24-case script; R2 TIA › Check-up › Conversation replay, its list and its export; R3 stage `replay-1`, step `replay`, one judge; R4 tests) | code and tests `f5dad132`. CI: run 47958225980 stayed queued (the CI Mac lost contact at about 00:44 UTC) and was replaced by the `9c1fad40` push |
+| Gate P (P1 what Apple said reaches the check-up, the turn record and Health; P2 tool calls arrive whole, 8 tools of 8,192 characters; P3 the check-up writes all-failed rows, 6C's no-result reading retired) | code and tests `d0105acc`. The Swift (LocAIEvals) is compiled first on Ty's Mac by his next check-up. CI: covered by the run on `9c1fad40` |
+| Gate T (T1 the candidate's tools, `turn/tools.ts`; T2 steps `replay-today`, `replay-pcc`, `replay-qwen`; T3 tests) | code and tests `292e80da`. CI: covered by the run on `9c1fad40` |
+| Gate C (C1 steps `replay-lane-pcc`, `replay-lane-cloud`, `replay-lane-cloud-pro`) | code and tests `9c1fad40`. CI: the run on `9c1fad40` (planned from the last green run, `5776b87d`, so it covers all four gates) is queued until the CI VM is back; what the lane planned and how long it took go here when it has run |
+
+# v6.8.8.6 "Errand" (merged to `main` by Ty, PR #125)
 
 Started 12-05 from `main` at `fbb8d939` (v6.8.8.5 "Intake", PR #124). Plan: [PLAN](docs/build-contract/v6.8.8.6/PLAN.md) (locked by Ty, 12-05). Session 5A kickoff: [SESSION_5A](docs/build-contract/v6.8.8.6/SESSION_5A.md). No builder merges. Earlier sessions are in the section below.
 
