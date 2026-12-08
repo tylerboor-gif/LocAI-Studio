@@ -24,6 +24,7 @@
 // joined sentence.
 import { errandHooks, type ErrandHooks } from '../errands/errand';
 import { errandMissed, takeErrandArmed } from '../errands/armed';
+import { takeDeepPick, type DeepPick } from './deepChoice';
 import { aboutHimRecall } from '../memory/withMemory';
 import { markTurn, timedWait } from '../telemetry/turnTimings';
 import { noteTurnPath, noteTurnDoing, whileTurnDoing } from '../floor/turnFloor';
@@ -210,6 +211,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   errand?: ErrandHooks | null;
   /** v6.8.8.6 session 5B (R5): the errand pill's mark, read once per turn (default errands/armed.ts takeErrandArmed). */
   errandArmed?: () => boolean;
+  /** v6.8.8.7 s2 (Gate D2): his pick from the pills after she asked who should answer, read once per turn (default deepChoice.ts takeDeepPick). */
+  deepPick?: () => DeepPick | null;
   /** v6.8.8.6 session 6B (E4): the marked message held no errand; true when the mark stays for his next message (errands/armed.ts errandMissed). */
   errandMissed?: () => boolean;
   /** v6.8.8.6 session 5B (R6): her memories of him for an open question about him (default memory/withMemory.ts aboutHimRecall). */
@@ -371,6 +374,17 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         brain.onEvent?.({ type: 'answered', decisionId: `errand-${Date.now().toString(36)}`, by: 'none' });
         return settle('none', ask);
       }
+      /* v6.8.8.7 s2 (Gate D2): the private cloud could not answer, she asked him who should, and he pressed a pill: his
+         question came again, marked with his pick (deepChoice.ts). LocAI's own rule: that one message goes straight to the
+         deep seat (Qwen, or the private cloud again), as the errand pill's message goes to the errand. No model reads it. */
+      const deepPick = (opts.deepPick ?? takeDeepPick)();
+      if (deepPick) {
+        const decisionId = `pick-${Date.now().toString(36)}`;
+        context.onRoute?.({ decisionId, answeredBy: 'qwen', tier: 'rules', reason: deepPick === 'qwen' ? 'Ty pressed Ask Qwen after the private cloud could not answer: Qwen answers his question.' : 'Ty pressed Try again after the private cloud could not answer: it is asked again.' } as import('../sessionProtocol').TaiTurnRoute);
+        const out = await qwen.respond(text, await assisted({ ...context, cloudAuto: undefined, deepPick }));
+        brain.onEvent?.({ type: 'answered', decisionId, by: 'qwen' });
+        return settle('qwen', out);
+      }
       if (errands?.follows(context)) {
         const line = await errands.revise(text, context).catch(() => null);
         if (line != null) {
@@ -417,6 +431,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           if (useApple) {
             try {
               const out = await answerFromHostRead(apple, text, { ...context, cloudAuto: undefined }, hr.read, { ...facts, answeredBy: 'apple' });
+              // v6.8.8.7 s2 (Gate D3): LocAI's calendar read never stays in Apple's session; the catch-up gives her what he heard.
+              apple.discardReply?.(apple.lastReplyRef?.() ?? null); context.onRoute?.({ appleLeftOut: 'host-read' } as import('../sessionProtocol').TaiTurnRoute);
               brain.onEvent?.({ type: 'answered', decisionId, by: 'apple' });
               return out;
             } catch (e) {
@@ -1173,7 +1189,12 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         return { caught };
       }
       for (const r of routes) (sink?.route ?? context.onRoute)?.(r);
-      keepAppleRef(context.currentTurnId, ref);
+      /* v6.8.8.7 s2 (Gate D3): a light turn that carried what LocAI read (a host read, host data) is taken out of Apple's
+         session once delivered (discardReply), so LocAI's reading never stays in Apple's memory of the conversation; the
+         catch-up then gives her the reply as he heard it. Before, what LocAI read stayed in her transcript, written into the
+         prompt, and could come back as her own words. */
+      if (context.hostRead || context.hostData) { apple.discardReply?.(ref); context.onRoute?.({ appleLeftOut: 'host-read' } as import('../sessionProtocol').TaiTurnRoute); }
+      else keepAppleRef(context.currentTurnId, ref);
       return { out, ref };
     } catch (e) {
       if (gate.caught && !outer?.aborted) return { caught: gate.caught };

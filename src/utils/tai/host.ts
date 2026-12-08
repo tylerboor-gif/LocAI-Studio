@@ -108,13 +108,15 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   const hybridBrain = () => {
     // v6.8.8.2 B6: a picture may go to the private cloud only while nothing blocks the cloud (zero egress, unreadable settings).
     const pictureToCloud = () => !cloudBlockedReason(loadCloudPrefs());
-    const responderOf = (transport: 'qwen-local' | 'pcc', brain?: BrainManifest) => opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts, transport, brain, pictureToCloud }) : createQwenResponder({ getSampling: sampling, capabilityFacts, transport, brain, pictureToCloud });
+    const responderOf = (transport: 'qwen-local' | 'pcc' | 'cloud-pro', brain?: BrainManifest) => opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts, transport, brain, pictureToCloud }) : createQwenResponder({ getSampling: sampling, capabilityFacts, transport, brain, pictureToCloud });
     // v6.8.8.2 Gate B: the deep seat. The private cloud by default (Ty, 11-24), Qwen on demand and as every fallback.
     // After Gate B (Ty, 11-25, B7): the private cloud's fallback is Apple on device (resident), never Qwen; Qwen loads only
     // when Ty picks him. B9: the one control (Deep brain) decides; zero egress or unreadable settings keep everything here.
-    const qwen = asQwenBrain(createDeepSeat({ pcc: responderOf('pcc', PCC_DEEP_MANIFEST), qwen: responderOf('qwen-local'),
-      apple: createAppleBrain({ sessionPrefix: 'deep', refusalAsReply: true, config: apple, tools: true }),
-      preference: () => loadLocalBrainPreference(), quota: async () => { const a = await readPccAccount(); return !a ? 'unknown' : a.routes.pcc.limited ? 'spent' : 'plenty'; },   // v6.8.8.7 s2 (A2): LocAI's account, not Apple's gauge
+    // v6.8.8.7 s2 (Gate D): Apple on device no longer takes deep turns (its separate `deep` session is gone). When the
+    // private cloud cannot answer, the depth chart (deepChoice.ts) decides: Cloud Pro (the "TAI Cloud Pro" shortcut, given
+    // the private cloud's own prompt), then Qwen or Ty's choice. Who is limited is read from LocAI's account (A2).
+    const qwen = asQwenBrain(createDeepSeat({ pcc: responderOf('pcc', PCC_DEEP_MANIFEST), qwen: responderOf('qwen-local'), cloudPro: responderOf('cloud-pro', PCC_DEEP_MANIFEST),
+      preference: () => loadLocalBrainPreference(), limit: async () => (await readPccAccount())?.routes.pcc.limited?.until ?? null,
       cloudAllowed: () => !cloudBlockedReason(loadCloudPrefs()) }));
     // v6.8.7 decision 4: one deterministic local-brain policy for the route and for Apple's over-window refusal.
     const localBrain = (): LocalBrainPolicy => ({ preference: loadLocalBrainPreference(), windowBasis: appleContextBasis() });

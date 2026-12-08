@@ -33,8 +33,8 @@ import { deepLabelOf, hybridLabel, reasonInBrainTerms, type DeepBrainValue } fro
  *  turn cut short, a rules line) records none. On a hybrid session the reasons now read in the seat the Deep brain setting
  *  names when the route records none; a route that records Qwen, or the setting on Qwen, keeps the word. */
 const inBrainTerms = <R extends { reason?: string; escalationReason?: string; deepBrain?: unknown }>(r: R, mode?: TaiSessionMode): R => {
-  const seat = r.deepBrain === 'pcc' || r.deepBrain === 'apple' || r.deepBrain === 'qwen' ? r.deepBrain as DeepBrainValue : mode === 'qwen-apple' ? hybridSeat() : null;
-  if (seat !== 'pcc' && seat !== 'apple') return r;
+  const seat = r.deepBrain === 'pcc' || r.deepBrain === 'apple' || r.deepBrain === 'qwen' || r.deepBrain === 'cloud-pro' ? r.deepBrain as DeepBrainValue : mode === 'qwen-apple' ? hybridSeat() : null;
+  if (seat !== 'pcc' && seat !== 'apple' && seat !== 'cloud-pro') return r;
   const as = { deepBrain: seat };
   return { ...r, ...(r.reason ? { reason: reasonInBrainTerms(r.reason, as) } : {}), ...(r.escalationReason ? { escalationReason: reasonInBrainTerms(r.escalationReason, as) } : {}) };
 };
@@ -49,7 +49,7 @@ export function setHybridSeat(f: () => 'pcc' | 'qwen') { hybridSeatNow = f; }
 export function sessionModeName(s: Pick<TaiSessionV1, 'mode' | 'turns'>): string | null {
   if (s.mode !== 'qwen-apple') return null;
   let seat: DeepBrainValue | null = null;
-  for (const t of s.turns) if (t.role === 'assistant') { const b = (t.route as { deepBrain?: unknown } | undefined)?.deepBrain; if (b === 'pcc' || b === 'qwen' || b === 'apple') seat = b; }
+  for (const t of s.turns) if (t.role === 'assistant') { const b = (t.route as { deepBrain?: unknown } | undefined)?.deepBrain; if (b === 'pcc' || b === 'qwen' || b === 'apple' || b === 'cloud-pro') seat = b; }
   return hybridLabel(seat == null ? hybridSeat() : seat === 'qwen' ? 'qwen' : 'pcc');
 }
 export type BudgetRoute = 'apple' | 'qwen';
@@ -329,13 +329,24 @@ export interface TaiTurnRoute {
   answeredBy: 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'none';
   /** v6.8.8.2 Gate B: who sat in the deep seat for this turn (the private cloud or Qwen), and why. After Gate B (B7):
    *  'apple' is Apple's on-device model answering as the private cloud's fallback (or looking at a picture, B6). */
-  deepBrain?: 'pcc' | 'qwen' | 'apple';
+  deepBrain?: 'pcc' | 'qwen' | 'apple' | 'cloud-pro';
   /** v6.8.8.2 B7: Qwen was loaded for this turn (she said "Loading Qwen."). */
   qwenLoaded?: true;
   /** v6.8.8.2 B6: who looked at this turn's picture. */
   pictureBy?: 'pcc' | 'apple-on-device' | 'qwen';
-  deepWhy?: 'private-cloud' | 'setting' | 'cloud-off' | 'image' | 'asked-qwen' | 'qwen-first' | 'quota-approaching' | 'quota-reached' | 'serve-down' | 'pcc-error';
+  /** v6.8.8.7 s2 (Gate D): `limited` (LocAI's account) and `chosen-qwen` (his pill); `quota-*` are kept for older records. */
+  deepWhy?: 'private-cloud' | 'setting' | 'cloud-off' | 'image' | 'asked-qwen' | 'qwen-first' | 'chosen-qwen' | 'limited' | 'quota-approaching' | 'quota-reached' | 'serve-down' | 'pcc-error';
   deepError?: string;
+  /** v6.8.8.7 s2 (Gate T2): the tools the deep brain called this turn, the one LocAI ran, and how it went. */
+  deepTool?: { called: string[]; ran: string | null; outcome?: string };
+  /** v6.8.8.7 s2 (Gate T3): the turn arrangement this turn ran under, when it was not `split`. */
+  turnArrangement?: 'deep-first';
+  /** v6.8.8.7 s2 (Gate D3): this light reply carried what LocAI read, so it was taken out of Apple's session once delivered. */
+  appleLeftOut?: 'host-read';
+  /** v6.8.8.7 s2 (Gate D2): no brain of the depth chart answered and she asked him who should (the pills). */
+  deepAsked?: true;
+  /** v6.8.8.7 s2 (Gate D1): what Cloud Pro's call said when it did not answer (the chart went on). */
+  cloudProError?: string;
   /** v6.8.8.2 Gate C (C2): text LocAI presented itself on this reply (a reminder, a brief, a status): the whole reply, or
    *  its first `leadChars` characters. Kept with the transcript; no history path gives it to a model (hostText.ts). */
   host?: { kind: 'reminder' | 'brief' | 'status' | 'locai'; whole?: boolean; leadChars?: number; /** v6.8.8.6 B5: where LocAI's text starts (after her own bridge); 0 or absent: at the start. No longer written since 6C (K2); read for turns stored before it */ leadAt?: number };

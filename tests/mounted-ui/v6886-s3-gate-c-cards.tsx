@@ -83,13 +83,17 @@ await provesAsync({ ...C, id: 'v6886.s3c.c6_the_brains_card_names_who_answers_de
   try {
     await act(async () => root.render(<TaiBrainSettings />)); await settle();
     assert.equal(line().getAttribute('data-tai-deep-now'), 'unchecked'); assert.match(line().textContent!, /checked when TIA starts/);
-    const seat = (pcc: boolean, apple: boolean) => createDeepSeat({ pcc: r('pcc', { available: pcc, reason: 'The private cloud is not reachable.' }), qwen: r('qwen', { available: true }), apple: r('apple', { available: apple, reason: 'Apple Intelligence is off.' }), setting: () => 'pcc' });
+    // v6.8.8.7 s2 (Gate D): Apple on device no longer takes deep turns; the card names the private cloud, Cloud Pro (the chart's first fallback), Qwen, or that she asks.
+    const seat = (pcc: boolean, pro: boolean, fallback: 'ask' | 'cloud-pro-ask' | 'cloud-pro-qwen' = 'cloud-pro-ask', qwen = true) => createDeepSeat({ pcc: r('pcc', { available: pcc, reason: 'The private cloud is not reachable.' }), qwen: r('qwen', { available: qwen }), cloudPro: r('pro', { available: pro, reason: 'Cloud Pro is not set up.' }), setting: () => 'pcc', fallback: () => fallback });
     await act(async () => { await seat(true, true).availability!(); }); await settle();
     assert.equal(line().getAttribute('data-tai-deep-now'), 'pcc'); assert.equal(line().textContent, "Deep turns now: Apple's private cloud.");
     await act(async () => { await seat(false, true).availability!(); }); await settle();
-    assert.equal(line().getAttribute('data-tai-deep-now'), 'apple'); assert.equal(line().textContent, 'Deep turns now: Apple Intelligence on this Mac. The private cloud is not reachable.');
-    await act(async () => { await seat(false, false).availability!(); }); await settle();
-    assert.equal(line().getAttribute('data-tai-deep-now'), 'none'); assert.match(line().textContent!, /^No deep brain is ready\./);
+    assert.equal(line().getAttribute('data-tai-deep-now'), 'cloud-pro'); assert.equal(line().textContent, 'Deep turns now: Cloud Pro. The private cloud is not reachable.');
+    await act(async () => { await seat(false, false, 'cloud-pro-qwen').availability!(); }); await settle();
+    assert.equal(line().getAttribute('data-tai-deep-now'), 'qwen'); assert.equal(line().textContent, 'Deep turns now: Qwen. The private cloud is not reachable.');
+    await act(async () => { await seat(false, true, 'ask').availability!(); }); await settle();
+    assert.equal(line().getAttribute('data-tai-deep-now'), 'none', '"Ask me": nobody is named, she asks'); assert.match(line().textContent!, /^The private cloud is not reachable\. She will ask you who answers/);
+    assert.ok(!/Apple Intelligence/.test(line().textContent!), 'Apple on device is not a deep brain');
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
 finishEvidenceSuite('v6.8.8.6 session 3 Gate C — the Smart Turn switch and who answers deep turns, mounted');

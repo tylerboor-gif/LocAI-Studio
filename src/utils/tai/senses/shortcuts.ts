@@ -16,8 +16,10 @@ import { redactText } from '../../redact';
 import { shortcutApproval, shortcutIdentity } from '../shortcutPrefs';
 
 export const TAI_SHORTCUTS_FOLDER = 'TAI';
-/** The reserved shortcut names behind TIA's two cloud brains. The owner names their shortcuts exactly this. */
-export const LANE_SHORTCUTS = Object.freeze({ 'apple-cloud': 'TAI Cloud', macgpt: 'TAI ChatGPT' } as const);
+/** The reserved shortcut names behind TIA's cloud brains. The owner names their shortcuts exactly this.
+ *  v6.8.8.7 s2 (Gate D1): "TAI Cloud Pro", the same shortcut with its Use Model action set to Cloud Pro, answers deep turns
+ *  when Apple's private cloud cannot (brains/cloudPro.ts); Apple's fm tool has no Cloud Pro model. */
+export const LANE_SHORTCUTS = Object.freeze({ 'apple-cloud': 'TAI Cloud', macgpt: 'TAI ChatGPT', 'cloud-pro': 'TAI Cloud Pro' } as const);
 export type ShortcutLane = keyof typeof LANE_SHORTCUTS;
 export const isLaneShortcut = (name: string) => (Object.values(LANE_SHORTCUTS) as string[]).includes(name);
 /** v6.8.6.1 Gate D — the owner's Notes shortcut: a reserved lane like "TAI Cloud". It copies minutes into Apple Notes,
@@ -85,7 +87,7 @@ export function runRefusal(name: string, auth: ShortcutAuthorization, now = Date
   if (auth.kind === 'notes') return name === NOTES_SHORTCUT ? null : 'The Notes lane runs only “TAI Save to Notes”.';
   if (auth.kind === 'read-note') return name === READ_NOTE_SHORTCUT ? null : 'The note verifier runs only “TAI Read Note”.';
   if (name === READ_NOTE_SHORTCUT) return '“TAI Read Note” is TAI’s note verifier; it runs only to check a saved note.';
-  if (isLaneShortcut(name)) return 'TAI Cloud and TAI ChatGPT are TAI’s brains, not tools.';
+  if (isLaneShortcut(name)) return 'TAI Cloud, TAI Cloud Pro and TAI ChatGPT are TAI’s brains, not tools.';
   if (name === NOTES_SHORTCUT) return '“TAI Save to Notes” is TAI’s minutes lane; it runs from a minutes card, not as a tool.';
   const approval = shortcutApproval(name);
   // v6.8.6.6 Gate 4b: macOS gives no fingerprint of a shortcut's definition, so an approved shortcut ("Ask first", or an

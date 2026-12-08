@@ -12,11 +12,11 @@
      name follows the Deep brain setting: "Apple Intelligence + private cloud" or "Qwen + Apple Intelligence".
    - turn source 'qwen-local' and the internal names stay (out of scope: about 30 files).
    Every display and receipt reads the brain through the functions below. */
-export type DeepBrainValue = 'pcc' | 'qwen' | 'apple';
+export type DeepBrainValue = 'pcc' | 'qwen' | 'apple' | 'cloud-pro';   // v6.8.8.7 s2 (D1): Cloud Pro; 'apple' stays for older records and pictures
 /** The brain's name, as a label ("Private cloud") and in a sentence ("Apple's private cloud"). */
-export const DEEP_BRAIN_LABEL: Readonly<Record<DeepBrainValue, string>> = Object.freeze({ pcc: 'Private cloud', qwen: 'Qwen', apple: 'Apple on device' });
-export const DEEP_BRAIN_SENTENCE: Readonly<Record<DeepBrainValue, string>> = Object.freeze({ pcc: "Apple's private cloud", qwen: 'Qwen', apple: "Apple's on-device model" });
-const valid = (v: unknown): v is DeepBrainValue => v === 'pcc' || v === 'qwen' || v === 'apple';
+export const DEEP_BRAIN_LABEL: Readonly<Record<DeepBrainValue, string>> = Object.freeze({ pcc: 'Private cloud', qwen: 'Qwen', apple: 'Apple on device', 'cloud-pro': 'Cloud Pro' });
+export const DEEP_BRAIN_SENTENCE: Readonly<Record<DeepBrainValue, string>> = Object.freeze({ pcc: "Apple's private cloud", qwen: 'Qwen', apple: "Apple's on-device model", 'cloud-pro': 'Cloud Pro' });
+const valid = (v: unknown): v is DeepBrainValue => v === 'pcc' || v === 'qwen' || v === 'apple' || v === 'cloud-pro';
 /** Who sat in the deep seat for a route: its `deepBrain`, else `fallback` (the setting, for a turn still deciding), else
  *  null: nothing recorded says who (never a guess). */
 export function deepBrainOf(route: { deepBrain?: unknown } | null | undefined, fallback?: DeepBrainValue | null): DeepBrainValue | null {

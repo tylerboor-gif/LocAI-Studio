@@ -163,12 +163,12 @@ await provesAsync({ claim: ['v686.owner_shortcuts'], id: 'v686.d.panel', evidenc
     assert.equal(listed(), before + 1);
     const rows = m.root.findAll(n => n.props['data-tai-shortcut'] !== undefined && typeof n.type === 'string');
     assert.deepEqual(rows.map(r => r.props['data-tai-shortcut']), ['Morning Brief', 'A very long shortcut name that should truncate with its full name reachable']);
-    assert.deepEqual(m.root.findAll(n => n.props['data-tai-shortcut-brain'] !== undefined && typeof n.type === 'string').map(n => n.props['data-tai-shortcut-brain']), ['apple-cloud', 'macgpt'], 'lanes shown as brains');
+    assert.deepEqual(m.root.findAll(n => n.props['data-tai-shortcut-brain'] !== undefined && typeof n.type === 'string').map(n => n.props['data-tai-shortcut-brain']), ['apple-cloud', 'macgpt', 'cloud-pro'], 'lanes shown as brains (v6.8.8.7 s2 D1: Cloud Pro is the third)');
     assert.equal(m.root.findByProps({ 'data-tai-shortcuts-folder': 'ready' }).children.join(''), 'TAI folder found');
     assert.equal(rows[0].findAll(n => n.props.className === 'tai-chip' && typeof n.type === 'string')[0].children.join(''), 'Discovered · not approved');
     // v6.8.6.1 Gate D added the reserved "TAI Save to Notes" lane row after the two brains, so the owner's rows start at 3.
     // v6.8.6.2 (PROGRESS R-04) added the reserved verifier "TAI Read Note" after it, so they start at 4.
-    const long = m.root.findAll(n => n.props.className === 'tai-shortcut-name' && typeof n.type === 'string')[5];
+    const long = m.root.findAll(n => n.props.className === 'tai-shortcut-name' && typeof n.type === 'string')[6];   // v6.8.8.7 s2 (D1): "TAI Cloud Pro" is a third brain row, so the owner's rows start at 5
     assert.equal(long.props.title, 'A very long shortcut name that should truncate with its full name reachable', 'the full name is reachable');
     const ask = rows[0].findAll(n => n.type === 'button' && n.children.join('') === 'Approved · confirm each run')[0];
     await act(async () => ask.props.onClick());

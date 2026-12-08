@@ -103,7 +103,7 @@ function SectionControls({ section, values, live, startedWith, onSet, onRestore,
 /** v6.8.8.2 Gate B — who sits in the deep seat of Qwen + Apple. Read at each turn; no new session mode. */
 /* v6.8.8.2 after Gate B (Ty, 11-25): B9 makes this the one control for Apple's private cloud (the three-way Apple Cloud
    switch is retired); B7 makes Apple on device its fallback and Qwen on demand; B6 sends pictures to it when it takes them. */
-export const DEEP_BRAIN_HELP = "Private cloud: questions that need thought, and pictures you show her, go to Apple's Private Cloud Compute (through fm serve on this Mac), which may read your Mail, Calendar, Contacts, Reminders, Notes and what TIA sees. When it is low, down or can't take a picture, Apple's on-device model answers. Qwen loads only when you pick him here, choose Qwen first, or ask for Qwen. Qwen: everything stays on this Mac. Zero egress keeps everything on this Mac either way.";
+export const DEEP_BRAIN_HELP = "Private cloud: questions that need thought, and pictures you show her, go to Apple's Private Cloud Compute (through fm serve on this Mac), which may read your Mail, Calendar, Contacts, Reminders, Notes and what TIA sees. When it is at its limit or down, Abilities › Brains & Hub says who answers instead: Cloud Pro, Qwen, or she asks you. Qwen loads only when you pick him here, choose Qwen first, or ask for Qwen. Qwen: everything stays on this Mac. Zero egress keeps everything on this Mac either way.";
 /* RESUME_AFTER_G2 G2b item 4 [T]: a segmented control (Private cloud · Qwen), not a caret menu, with its explanation under it. */
 function DeepBrainSetting() {
   useSyncExternalStore(subscribeCloudPrefs, cloudPrefsRevision);
@@ -116,7 +116,7 @@ function DeepBrainSetting() {
   </div>;
 }
 /* v6.8.8.6 session 3 (C6): who answers deep turns now, as the last check found it (deepSeat availability), not the setting. */
-const DEEP_NOW_NAME = { pcc: "Apple's private cloud", apple: "Apple Intelligence on this Mac", qwen: 'Qwen' } as const;
+const DEEP_NOW_NAME = { pcc: "Apple's private cloud", 'cloud-pro': 'Cloud Pro', qwen: 'Qwen' } as const;
 function DeepNowLine() {
   const now = useSyncExternalStore(subscribeDeepNow, lastDeepNow, lastDeepNow);
   const text = !now ? 'Who answers deep turns is checked when TIA starts.'

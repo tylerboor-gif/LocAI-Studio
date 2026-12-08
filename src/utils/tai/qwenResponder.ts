@@ -27,6 +27,7 @@ import { directLook, readLookChoice, appleLookChoiceReader, type LookChoiceReade
 import { askApplePictureAnySize, fittedFromDataUri, type ApplePictureOutcome, type PictureImage } from './bench/applePicture';
 import { PERSONA_RECORD } from './personaRecord';
 import { packContext, sliceChars } from './context/budget';
+import { cloudProGenerate, cloudProReadiness, CLOUD_PRO_IDENTITY } from './brains/cloudPro';   // v6.8.8.7 s2 (Gate D1)
 
 export const QWEN_LOCAL_MODEL = 'mlx-community/Qwen3.5-4B-MLX-4bit';
 /** v6.8.5.3 Gate E reissue — a new request waits (bounded) for this responder's previous request to end, then retries a
@@ -178,7 +179,10 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
   capabilityFacts?: () => readonly import('./contracts').CapabilityFact[];
   /** v6.8.8.2 Gate B: 'pcc' answers through Apple's private cloud (fm serve, the launcher's `/tai/pcc/` routes) with this
    *  responder's whole prompt; no launch, stop or warm-up. Default: the local Qwen worker. */
-  transport?: 'qwen-local' | 'pcc';
+  transport?: 'qwen-local' | 'pcc' | 'cloud-pro';
+  /** v6.8.8.7 s2 (Gate D1): `cloud-pro` sends this same prompt (the private cloud's) to the "TAI Cloud Pro" shortcut as one
+   *  text (brains/cloudPro.ts) and reads its whole reply as the stream's one text. Tests inject `cloudPro`. */
+  cloudPro?: { generate: (body: { requestId: string; messages: Message[] }, signal?: AbortSignal) => Promise<Response>; readiness: () => Promise<import('./brains/cloudPro').CloudProReady> };
   /** v6.8.8.2 B6 (pcc transport): may this turn's picture go to Apple's private cloud (house rule 1: zero egress keeps it
    *  here)? It goes there only when also fm serve reported that the private cloud takes pictures (pcc-1, pcc1-image);
    *  otherwise Apple's on-device model looks (respondImage through LocAI Senses). */
@@ -190,7 +194,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
   /** v6.8.8.2 R4: reads Ty's reply to "Which camera?" when the rules cannot (tests inject; null: rules only). */
   lookChoiceReader?: LookChoiceReader | null } = {}): TaiResponder {
   const fetchImpl = opts.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
-  const pcc = opts.transport === 'pcc';
+  const pro = opts.transport === 'cloud-pro';
+  const pcc = opts.transport === 'pcc' || pro;   // Cloud Pro gets exactly what the private cloud gets
+  const proDeps = opts.cloudPro ?? { generate: cloudProGenerate, readiness: () => cloudProReadiness() };
   /* v6.8.8.2 R1: a look names the brain that will receive its picture (lookBrain), and the capture is gated on that brain
      alone, here and in the launcher: the private cloud when it takes pictures and may be used, otherwise Apple on device;
      Qwen only in Qwen's own transport. The capture, its preview and Ty's confirmation are the same as ever. */
@@ -244,7 +250,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
     const t = setTimeout(() => { done(); resolve(); }, ms);
     signal.addEventListener('abort', stop, { once: true }); if (signal.aborted) stop();
   });
-  const call = (path: string, body?: unknown, signal?: AbortSignal) => fetchImpl(`/launcher/tai/${pcc ? 'pcc' : 'local'}/${path === 'generate' || !pcc ? path : 'status'}`, {
+  const call = (path: string, body?: unknown, signal?: AbortSignal): Promise<Response> => pro
+    ? (path === 'generate' ? proDeps.generate(body as { requestId: string; messages: Message[] }, signal) : Promise.resolve(new Response(JSON.stringify({ state: 'ready' }), { status: 200 })))   // a shortcut has no worker to ask or cancel: Stop aborts its run
+    : fetchImpl(`/launcher/tai/${pcc ? 'pcc' : 'local'}/${path === 'generate' || !pcc ? path : 'status'}`, {
     headers: HEADERS, method: body === undefined ? 'GET' : 'POST', ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal,
   });
   const status = async (signal?: AbortSignal) => {
@@ -253,6 +261,12 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
     return r.json();
   };
   const pccPrepare = async (signal: AbortSignal) => {
+    if (pro) {
+      const r = await proDeps.readiness();
+      if (!r.ready) throw new Error(r.reason);
+      identity = CLOUD_PRO_IDENTITY as unknown as Identity; prepared = true; pccTakesPictures = false;   // a shortcut takes text only
+      return;
+    }
     const s = await status(signal).catch(() => null) as { state?: string; reason?: string; pccCheck?: { available?: boolean | null }; image?: string | null } | null;
     if (!s) throw new Error('The LocAI launcher is not reachable for the private cloud.');
     if (s.state !== 'ready') throw new Error(s.reason ?? `fm serve is ${s.state ?? 'not running'}.`);
@@ -382,7 +396,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       if (requested === 'ask') { noteLookOnTurn(turnId); askLookSource(); return hostReply('Screen or camera?', 'Look requested without a source: asked which one. Nothing selected or captured.'); }
       if (requested) { const said = await runLook(requested, lookQuestionFor(userText, requested)); if (said !== null) return said; }
       // v6.8.8.2 Gate F (F4): a private-cloud turn's receipt names fm serve, never Qwen (brains/deepBrainNames.ts).
-      const rt = deepReceiptRuntime(pcc);
+      const rt = deepReceiptRuntime(pcc);   // v6.8.8.7 s2 (D1): a Cloud Pro receipt keeps the private cloud's runtime fields; its modelId names Cloud Pro
       const requestId = `${rt.prefix}-${globalThis.crypto.randomUUID()}`;
       // v6.8.5.1 — an armed look (diagnostics pane → Look) is taken by this turn only: one image, by reference, then gone.
       look ??= takeLook(userText);
@@ -542,7 +556,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
           const e = JSON.parse(line);
           if (e.requestId !== requestId) throw new Error('Local stream identity mismatch.');
           if (finished || !['started','context','text','metrics','completed','error','cancelled'].includes(e.type)) throw new Error('Unexpected local stream state.');
-          if (e.type === 'started' && (pcc ? !pccIdentity(e.identity) : (e.identity?.id !== identity?.id || e.identity?.configSha256 !== identity?.configSha256 || e.identity?.runtime !== 'mlx-vlm' || e.identity?.runtimeVersion !== '0.7.8' || e.identity?.fixture !== false)))
+          if (e.type === 'started' && (pcc ? !(pro ? e.identity?.id === CLOUD_PRO_IDENTITY.id && e.identity?.fixture === false : pccIdentity(e.identity)) : (e.identity?.id !== identity?.id || e.identity?.configSha256 !== identity?.configSha256 || e.identity?.runtime !== 'mlx-vlm' || e.identity?.runtimeVersion !== '0.7.8' || e.identity?.fixture !== false)))
             throw new Error('Local generation identity changed after readiness.');
           if (e.type === 'started' && e.sampling && typeof e.sampling === 'object') {
             // What the worker actually runs with (it validates; nothing is assumed from what was asked).
@@ -628,7 +642,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
            summary's lineage, recalled memory, host reads; omissions with reasons; a digest of the request. Only a request that
            was actually sent is recorded. */
         if (requestSent) void recordModelSaw({
-          surface: 'tai', label: pcc ? "TIA · Apple's private cloud (deep seat)" : 'TIA · Qwen (local)', provider: 'qwen-local', model: identity?.id ?? 'unknown', ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}),
+          surface: 'tai', label: pro ? 'TIA · Cloud Pro (deep seat)' : pcc ? "TIA · Apple's private cloud (deep seat)" : 'TIA · Qwen (local)', provider: 'qwen-local', model: identity?.id ?? 'unknown', ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}),
           supplied: [
             ...sentHistoryIds.filter(id => !receipt.workerHistory || receipt.workerHistory.turnIds.includes(id)).map(id => ({ id, kind: id === 'assist-summary' ? 'summary' : 'conversation-turn', revision: 'unknown', chars: null, extent: 'full' as const })),
             ...(context.memory?.full.ids ?? []).map(id => ({ id, kind: 'tai-memory', revision: 'unknown', chars: null, extent: 'full' as const })),

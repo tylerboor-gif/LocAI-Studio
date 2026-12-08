@@ -2,6 +2,8 @@ import { launcherClaims, registerActionClaimTransport } from '../utils/tai/capab
 import { TaiTermsCards, useBookings, useTermsShown } from './TaiTermsCard';
 import { watchNativeBuilding } from '../utils/tai/nativeBuilding';
 import { ErrandPill } from './TaiErrandPill';
+import { DeepChoicePills } from './TaiDeepChoice';
+import { registerDeepChoiceHost } from '../utils/tai/brains/deepChoice';
 import { taiPrefGet, taiPrefSet } from '../utils/tai/prefsStore';
 import { observeVoiceStartFailure } from '../utils/tai/voiceStartFailure';   // v6.8.8 Gate A2 (A2-5): a voice start that could not start is in TIA Activity
 import { setPacketRunner } from '../utils/tai/analyst/runs';
@@ -393,6 +395,8 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     openToday: () => facts.requestView?.('tai-today'),
   };
   useEffect(() => { registerSuggestionHost({ submitTyped: (t: string) => submitTyped(t) }); return () => registerSuggestionHost(null); }, [submitTyped]);
+  // v6.8.8.7 s2 (Gate D2): a pill after "the private cloud could not answer" sends his question again through the composer's turn.
+  useEffect(() => { registerDeepChoiceHost({ resend: (t: string) => submitTyped(t) }); return () => registerDeepChoiceHost(null); }, [submitTyped]);
   // v6.8.8 D2 (cause J): Mini TAI's placements, counted by the dock (tai/dockStats.ts), written as one numbers-only
   // `tai-dock` row every few seconds while there are any (the probe stage desk-3, part dock, reads them).
   useEffect(() => {
@@ -702,6 +706,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       : <button className="btn btn-ghost taui-voice-pill" disabled title="This transport has no spoken voice.">Voice · text only</button>}
     {['qwen-local', 'apple-intelligence', 'qwen-apple', 'macgpt'].includes(composerMode) && <MicPill live={composerLive} />}
     <ErrandPill where="composer" />
+    <DeepChoicePills />
     <ComposerReadiness mode={composerMode} readiness={composerReport?.checking ? 'checking' : undefined} reason={composerStatus} onProbe={() => void checkReadiness(composerMode).catch(() => undefined)} />
   </>;
 

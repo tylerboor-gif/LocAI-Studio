@@ -106,6 +106,13 @@ export interface TaiResponderContext {
   routeIntent?: string;
   /** v6.8.8.2 (router v5): the typed decision's `request` when Ty asked her to think harder or asked for Qwen. */
   routeRequest?: 'deeper' | 'qwen';
+  /** v6.8.8.7 s2 (Gate T2): the tools the private cloud may call this turn (turn/tools.ts), the one rule beside them, and
+   *  where each whole call goes. Only the private cloud's responder reads it; Cloud Pro and Qwen take no tools. */
+  turnTools?: { tools: readonly unknown[]; rule: string; onCall: (c: { id: string; name: string; arguments: string }) => void };
+  /** v6.8.8.7 s2 (Gate T3): the turn went straight to the deep seat (`deep-first`): no on-device decision was asked. */
+  deepFirst?: true;
+  /** v6.8.8.7 s2 (Gate D2): he pressed a pill after she asked who should answer (deepChoice.ts): Ask Qwen, or Try again. */
+  deepPick?: 'retry' | 'qwen';
   /** v6.8.6.3 Gate B (§4.2): what LocAI read for this turn before the model ran (host-first), as plain lines with the
    *  exact days read. The brain answers from it; its reply is checked against it (A05). */
   hostRead?: string;
