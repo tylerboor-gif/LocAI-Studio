@@ -43,6 +43,8 @@ export interface ShortcutPrefsDoc { version: 1; shortcuts: KnownShortcut[]; list
   letTaiDecide?: boolean; capabilitiesOff?: string[];
   /** v6.8.8.3 corrective G2: reads Ty set to "Asks first": TIA's model may not call them on her own (stricter only). */
   capabilitiesAsk?: string[];
+  /** v6.8.8.7 s4 (H): abilities that act (open an app, the media controls) Ty set to "On her own". */
+  capabilitiesFree?: string[];
   /** v6.8.7.5 Gate 8 — capabilities that are off until the owner turns them on (the Hub): the ids switched ON. */
   capabilitiesOn?: string[];
   /** v6.8.6.2 Gate E — capabilities whose verified outcomes the owner does not want remembered. */
@@ -76,6 +78,7 @@ export function loadShortcutPrefs(): ShortcutPrefsDoc {
           ...(Array.isArray(v.capabilitiesOn) ? { capabilitiesOn: v.capabilitiesOn.filter((x: unknown) => typeof x === 'string' && x.length <= 200).slice(0, 200) } : {}),
           ...(Array.isArray(v.capabilitiesOff) ? { capabilitiesOff: v.capabilitiesOff.filter((x: unknown) => typeof x === 'string' && x.length <= 200).slice(0, 200) } : {}),
           ...(Array.isArray(v.capabilitiesAsk) ? { capabilitiesAsk: v.capabilitiesAsk.filter((x: unknown) => typeof x === 'string' && x.length <= 200).slice(0, 200) } : {}),
+          ...(Array.isArray(v.capabilitiesFree) ? { capabilitiesFree: v.capabilitiesFree.filter((x: unknown) => typeof x === 'string' && x.length <= 200).slice(0, 200) } : {}),
           ...(v.reservedPresent && typeof v.reservedPresent === 'object' ? { reservedPresent: Object.fromEntries(Object.entries(v.reservedPresent as Record<string, unknown>).filter(([k, x]) => k.length <= 100 && typeof x === 'boolean').slice(0, 10)) as Record<string, boolean> } : {}),
           ...(Array.isArray(v.verifiedMemoryOff) ? { verifiedMemoryOff: v.verifiedMemoryOff.filter((x: unknown) => typeof x === 'string' && x.length <= 200).slice(0, 200) } : {}) }
       : empty();
@@ -146,10 +149,12 @@ export function setCapabilitySwitch(id: string, on: boolean): void {
    would otherwise ask (sends, deletes and spending always ask; rule 2). */
 export const capabilityAsksFirst = (id: string) => (loadShortcutPrefs().capabilitiesAsk ?? []).includes(id);
 export function setCapabilityAsksFirst(id: string, ask: boolean): void {
-  const doc = loadShortcutPrefs(), set = new Set(doc.capabilitiesAsk ?? []);
-  if (ask) set.add(id); else set.delete(id);
-  save({ ...doc, capabilitiesAsk: [...set].slice(0, 200) });
+  const doc = loadShortcutPrefs(), set = new Set(doc.capabilitiesAsk ?? []), free = new Set(doc.capabilitiesFree ?? []);
+  if (ask) { set.add(id); free.delete(id); } else { set.delete(id); free.add(id); }   // v6.8.8.7 s4 (H): On her own is remembered for abilities that act
+  save({ ...doc, capabilitiesAsk: [...set].slice(0, 200), capabilitiesFree: [...free].slice(0, 200) });
 }
+/** v6.8.8.7 s4 (H): an ability that acts (effect create) runs on her own only when Ty set it so. */
+export const capabilityOnHerOwn = (id: string) => (loadShortcutPrefs().capabilitiesFree ?? []).includes(id);
 /** A shortcut's own switch (absent = on). */
 export const shortcutSwitchOn = (name: string) => loadShortcutPrefs().shortcuts.find(s => s.name === name)?.enabled !== false;
 export function setShortcutSwitch(name: string, on: boolean): void {

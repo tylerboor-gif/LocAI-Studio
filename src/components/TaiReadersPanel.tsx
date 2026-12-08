@@ -20,6 +20,7 @@ import type { TaiCapability } from '../utils/tai/contracts';
 import { nativeConsent, nativeConsentArm, nativeConsentDisarm, type NativeConsentCapability } from '../utils/tai/nativeClient';
 import { capabilitySwitchOn, setCapabilitySwitch, subscribeShortcutPrefs, shortcutPrefsRevision } from '../utils/tai/shortcutPrefs';
 import { mailAccounts, reminderLists, requestRemindersAccess, type MailAccount } from '../utils/tai/senses/readers';
+import { calendarList, type CalendarInfo } from '../utils/tai/senses/calendar';
 
 type Lists = Array<{ id: string; name: string; open: number }>;
 const KIND_LABEL: Record<string, string> = { icloud: 'iCloud', gmail: 'Gmail' };
@@ -110,4 +111,23 @@ export function TaiReadersPanel({ onChanged, entries, only = 'accounts', letDeci
       {macNote(CONTACTS[0]!)}{runs(CONTACTS[0]!, contactsOn)}
     </Card>
   </>;
+}
+
+/* v6.8.8.7 s4 (H4): which calendars she reads. The "Read your calendar" card shows the Mac's calendars as pills (name, and
+   the account when two share a name), as the Reminders card shows its lists; all on until he turns one off. A calendar
+   turned off is never read, by her or for the brief: the launcher's consent ledger leaves it out of every calendar read. */
+export function CalendarPills({ onChanged }: { onChanged?: () => void }) {
+  const [cals, setCals] = useState<CalendarInfo[] | null>(null), [why, setWhy] = useState(''), [excluded, setExcluded] = useState<string[]>([]);
+  const refresh = useCallback(async () => {
+    try { const c = await nativeConsent(); setExcluded(c.capabilities.find(x => x.id === 'calendar-read')?.exclude ?? []); } catch { /* the pills show what macOS lists */ }
+    try { setCals(await calendarList()); setWhy(''); } catch (e) { setCals(null); setWhy((e as Error).message); }
+  }, []);
+  useEffect(() => { void refresh(); }, [refresh]);
+  const set = async (next: string[]) => { try { await nativeConsentArm('calendar-read', { standing: true, exclude: next }); setWhy(''); } catch (e) { setWhy((e as Error).message); } await refresh(); onChanged?.(); };
+  if (why) return <p className="ui-note" data-tai-calendar-why>{why}</p>;
+  if (!cals?.length) return null;
+  const shared = (c: CalendarInfo) => cals.filter(x => x.name === c.name).length > 1;
+  return <div className="ui-chipfilter tai-reader-lists" role="group" aria-label="Calendars she may read" data-tai-calendar-lists>{cals.map(c => { const inc = !excluded.includes(c.id);
+    return <button key={c.id} type="button" className={`ui-chip${inc ? ' is-selected' : ''}`} aria-pressed={inc} aria-label={`Include ${c.name}${c.account ? ` (${c.account})` : ''}`} title={c.account || undefined} data-tai-calendar={c.id}
+      onClick={() => void set(inc ? [...excluded, c.id] : excluded.filter(x => x !== c.id))}>{c.name}{shared(c) && c.account ? ` · ${c.account}` : ''}</button>; })}</div>;
 }

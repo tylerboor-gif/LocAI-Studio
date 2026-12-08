@@ -354,6 +354,8 @@ export interface TaiTurnRoute {
   deepBrain?: 'pcc' | 'qwen' | 'apple' | 'cloud-pro' | /** v6.8.8.7 s3 (L1) */ 'paid';
   /** v6.8.8.7 s3 (L1.4): the paid model that answered (its name), and what it used and cost (the turn's own record). */
   paidModel?: string;
+  /** v6.8.8.7 s4 (H5, C5): a Mac command LocAI ran (or asked about): which, what came of it, and who read it (the on-device command read or the deep brain's tool). */
+  macCommand?: { kind: string; outcome: string; by: 'command-read' | 'deep-brain' };
   /** v6.8.8.7 s4 (P10): this turn wanted the web and the web did not answer it, so her reply may offer to look (hybridBrain.ts). */
   webWanted?: boolean;
   paidSpend?: { provider: 'gemini' | 'anthropic'; model: string; inputTokens: number | null; outputTokens: number | null; costUsd: number | null; tools?: { on: string[]; used: Array<{ tool: string; count: number }>; usd: number | null } };

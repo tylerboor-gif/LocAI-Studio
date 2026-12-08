@@ -130,13 +130,17 @@ function switchOf(d: DeclaredCapability, inp: ResolverInputs): { on: boolean; so
   return { on: !(inp.shortcuts.capabilitiesOff ?? []).includes(d.id), source: 'capability switches' };
 }
 
+/** His pill on a create ability: On her own (free), Asks first (ask), or not chosen yet (null: the declared default). */
+const ownerCreateChoice = (id: string, inp: ResolverInputs): 'free' | 'ask' | null =>
+  (inp.shortcuts.capabilitiesAsk ?? []).includes(id) ? 'ask' : (inp.shortcuts.capabilitiesFree ?? []).includes(id) ? 'free' : null;
 function fromDeclared(d: DeclaredCapability, inp: ResolverInputs): TaiCapability {
   const { readinessFrom: _r, consentFrom: _c, defaultChoice, switchFrom: _s, ...base } = d;
   const ready = readinessOf(d, inp), consent = consentOf(d, inp), sw = switchOf(d, inp);
   const approval = d.effect === 'read'
     ? deriveApproval({ effect: d.effect, consentInPlace: consent.inPlace, existingCard: consent.card })
     : d.effect === 'spend' ? deriveApproval({ effect: d.effect, ownerSpendLimits: d.id === HUB_CAPABILITY_ID && !missingLimit(inp.hubLimits ?? loadHubLimits()) })
-    : deriveApproval({ effect: d.effect, defaultChoice, ownerStricter: d.consentFrom.kind === 'card' ? 'ask' : null, choiceSource: consent.source });
+    /* v6.8.8.7 s4 (H): a create ability's "Asks first" / "On her own" pill is the owner's choice (it was the declared default only). */
+    : deriveApproval({ effect: d.effect, defaultChoice, ownerChoice: d.effect === 'create' ? ownerCreateChoice(d.id, inp) : null, ownerStricter: d.consentFrom.kind === 'card' ? 'ask' : null, choiceSource: consent.source });
   const access = accessOf(d, inp);
   return { ...base, readiness: ready.readiness, ...(ready.reason ? { readinessReason: ready.reason } : {}), approval, enabled: sw.on, ...(access ? { access } : {}),
     sources: { readiness: ready.source, approval: consent.source, enabled: sw.source, cost: d.cost.ref ?? 'declared', ...(d.cost.ref?.startsWith('brain:') ? { model: d.cost.ref } : {}) } };

@@ -21,11 +21,13 @@ import type { HybridSenses } from '../senses/senseContext';
 import { keepThisTurn } from '../memory/keepTold';
 import { startErrand } from '../errands/errand';
 import { sayHold } from '../floor/holdLine';
+import { runMacCommand, cleanAppName, MEDIA_APPS, MEDIA_ACTIONS, type MacCommand, type MediaApp, type MediaAction } from '../mac/commands';
 
 export interface DeepToolCall { id: string; name: string; arguments: string }
 export interface DeepToolDeps {
   lookUp?: typeof lookUp; readCalendar?: typeof hostReadCalendarDays; answerFromRead?: typeof answerFromHostRead; senses?: HybridSenses;
   keep?: typeof keepThisTurn; startErrand?: typeof startErrand; hold?: typeof sayHold; now?: () => Date;
+  /** v6.8.8.7 s4 (H): her Mac commands (mac/commands.ts runMacCommand: the dispatcher, his pill, LocAI's line). */ mac?: typeof runMacCommand;
 }
 /** A call's arguments as an object (a model's JSON can be broken: then none). Pure. */
 export function toolArgs(raw: string): Record<string, unknown> {
@@ -86,6 +88,24 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       if (!held.line) route({ holdLine: held.outcome });
       return held.line;
     }
+    /* v6.8.8.7 s4 (H1 to H3): a Mac command the deep brain called runs where the on-device command read's runs
+       (mac/commands.ts): through the dispatcher, his "Asks first" / "On her own" pill deciding, LocAI's own marked line. */
+    case 'open_app': case 'control_media': case 'run_shortcut': {
+      const cmd = macCommandOf(call.name, args);
+      if (!cmd) return words || seat.respond(text, again);   // a call LocAI cannot read: answered as any turn
+      const line = await (d.mac ?? runMacCommand)(cmd, context, 'conductor');
+      return words ? `${words} ${line}` : line;
+    }
     default: return words;
   }
+}
+/** A Mac tool call's command, or null when its arguments do not name one. Pure. */
+export function macCommandOf(name: string, args: Record<string, unknown>): MacCommand | null {
+  if (name === 'open_app') { const n = cleanAppName(args.name); return n ? { kind: 'open_app', name: n } : null; }
+  if (name === 'control_media') {
+    const app = String(args.app ?? '').trim().toLowerCase(), action = String(args.action ?? '').trim().toLowerCase();
+    return (MEDIA_APPS as readonly string[]).includes(app) && (MEDIA_ACTIONS as readonly string[]).includes(action) ? { kind: 'media', app: app as MediaApp, action: action as MediaAction } : null;
+  }
+  if (name === 'run_shortcut') { const n = str(args.name, 120); return n ? { kind: 'shortcut', name: n, input: str(args.input, 2000) || null } : null; }
+  return null;
 }

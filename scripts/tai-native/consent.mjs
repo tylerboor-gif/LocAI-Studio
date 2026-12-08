@@ -52,7 +52,7 @@ export const CONSENT_CAPABILITIES = Object.freeze({
   // lifted cut-out reaches the local model only when the owner enlarges it.
   'desk-lab':        { kind: 'per-use',  label: 'Desk Lab: track your hands and lift an object you hold up', how: 'Only while the Desk Lab is running; it stops on Stop, when you leave, or when the screen locks. Frames stay on this Mac and aren’t saved. TIA sees a still only when you enlarge an object you lifted', purposes: ['desk-lab'] },
   'language':        { kind: 'standing', label: 'Recognise language and names in text TIA already has', how: 'On until you turn it off', defaultArmed: true },
-  'calendar-read':   { kind: 'standing', label: 'Read upcoming calendar events', how: 'You turn it on for today, or until you turn it off' },
+  'calendar-read':   { kind: 'standing', label: 'Read upcoming calendar events', how: 'All calendars unless you leave some out; read only', excludes: true },   // v6.8.8.7 s4 (H4)
   'calendar-create': { kind: 'per-use',  label: 'Create one calendar event you confirmed', how: 'Only after you confirm a preview card' },
   // v6.8.6.2 Gate E: the undo of an event TAI created (never any other event), asked every time.
   'calendar-delete': { kind: 'per-use',  label: 'Delete one event TIA created, after you confirm', how: 'Asked every time; only events TIA created' },
@@ -164,8 +164,12 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
     case 'reminders': return op === 'requestAccess' || op === 'lists' || op === 'createdStatus' ? null : op === 'read' ? 'reminders-read' : op === 'create' ? 'reminders-create' : { refuse: `reminders has no governed operation ${op}.` };
     case 'contacts': return op === 'requestAccess' ? null : op === 'search' || op === 'contact' ? 'contacts-read' : { refuse: `contacts has no governed operation ${op}.` };
     case 'mail': return op === 'accounts' ? null : op === 'list' || op === 'message' ? 'mail-read' : { refuse: `mail has no governed operation ${op}.` };
-    case 'calendar': return op === 'requestAccess' ? null : op === 'upcoming' ? 'calendar-read' : op === 'create' ? 'calendar-create' : op === 'deleteCreated' ? 'calendar-delete' : op === 'createdStatus' ? null : { refuse: `calendar has no governed operation ${op}.` };
+    case 'calendar': return op === 'requestAccess' || op === 'calendars' ? null : op === 'upcoming' ? 'calendar-read' : op === 'create' ? 'calendar-create' : op === 'deleteCreated' ? 'calendar-delete' : op === 'createdStatus' ? null : { refuse: `calendar has no governed operation ${op}.` };
     case 'voice': return op === 'start' && args?.ambient ? 'ambient-listening' : null;   // M9: only ambient capture is governed here
+    // v6.8.8.7 s4 (H1, H2): opening an app and the media controls are governed by TIA's dispatcher (his "Asks first" / "On
+    // her own" pill); the ledger only refuses an operation those modules do not have.
+    case 'apps': return op === 'open' || op === 'find' ? null : { refuse: `apps has no governed operation ${op}.` };
+    case 'media': return op === 'control' ? null : { refuse: `media has no governed operation ${op}.` };
     case 'files': return op === 'saveMarkdown' ? 'save-folder' : { refuse: `files has no governed operation ${op}.` };   // v6.8.8.2 E3
     case 'spotlight': {
       if (op !== 'search') return { refuse: `spotlight has no governed operation ${op}.` };

@@ -13,6 +13,11 @@ export interface CalendarPreview { title: string; start: string; end: string; no
 export async function requestCalendarAccess(): Promise<string> {
   return (await nativeInvoke<{ permission: string }>('senses', 'calendar', 'requestAccess', {}, { deadlineMs: 120000 })).result.permission;
 }
+/** v6.8.8.7 s4 (H4): the Mac's calendars (id, name, account) for "Read your calendar"'s pills. Names only; no event is read. */
+export interface CalendarInfo { id: string; name: string; account: string }
+export async function calendarList(): Promise<CalendarInfo[]> {
+  return (await nativeInvoke<{ calendars: CalendarInfo[] }>('senses', 'calendar', 'calendars', {}, { deadlineMs: 15000 })).result.calendars ?? [];
+}
 export async function upcomingEvents(opts: { days?: number; limit?: number; signal?: AbortSignal; start?: Date; end?: Date } = {}): Promise<{ events: CalendarEvent[]; ms: number }> {
   // v6.8.6.2: an optional start/end range (at most 90 days). Without one: the v6.8.5 "next N days from now".
   const range = opts.start && opts.end ? clampCalendarRange(opts.start, opts.end) : null;

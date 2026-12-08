@@ -13,7 +13,7 @@
 import type { TaiResponder, TaiResponderContext } from './responder';
 import type { TaiCloudRoute } from './sessionProtocol';
 import { shortcutRequest, matchShortcut, confirmsRun, declinesRun } from './shortcutIntents';
-import { runShortcut, listTaiShortcuts, confirmShortcutRun, isReservedShortcut, LANE_SHORTCUTS, NOTES_SHORTCUT, READ_NOTE_SHORTCUT, ShortcutRunError, type ShortcutRunResult } from './senses/shortcuts';
+import { runShortcut, listTaiShortcuts, confirmShortcutRun, isReservedShortcut, shortcutsForTools, LANE_SHORTCUTS, NOTES_SHORTCUT, READ_NOTE_SHORTCUT, ShortcutRunError, type ShortcutRunResult } from './senses/shortcuts';
 import { loadShortcutPrefs, recordShortcutListing, shortcutToolCard, type ShortcutApproval } from './shortcutPrefs';
 import { nativeConsent } from './nativeClient';
 
@@ -43,6 +43,19 @@ const pendingAsk = new Map<string, { name: string; input: string | null; expires
 export function resetOwnerShortcutsForTests() { pendingAsk.clear(); }
 export const pendingShortcutQuestion = (sessionId: string | undefined, now = Date.now()) => { const p = pendingAsk.get(sessionId ?? ''); return p && p.expiresAt > now ? p.name : null; };
 
+/* v6.8.8.7 s4 (H3, H5): one of his approved shortcuts, named by the deep brain's tool (turn/tools.ts run_shortcut) or the
+   on-device command read (router/commandRead.ts), goes through this same Ask-first path: every run is confirmed with its
+   exact input (v6.8.6.6 Gate 4b: macOS cannot tell LocAI when a shortcut was edited), and his next "yes" (or the Run chip)
+   runs it through withShortcuts below. No new approval path. */
+/** Ask to run one approved shortcut by its exact name (the reader names it); returns her line (the caller says it). */
+export function askShortcutRun(name: string, input: string | null, context: TaiResponderContext, now = Date.now()): string {
+  const m = shortcutsForTools().find(s => s.name.toLowerCase() === String(name ?? '').trim().toLowerCase());
+  if (!m) return `I don’t have an approved shortcut called ${String(name ?? '').slice(0, 80)}.`;
+  pendingAsk.set(context.sessionId ?? '', { name: m.name, input: input ? input.slice(0, 24000) : null, expiresAt: now + 120000 });
+  return `Run ${m.name} ${input ? `with “${input.slice(0, 200)}”` : 'with no input'}? Say yes, or tap Run.`;
+}
+
+export { shortcutsForTools };
 export interface DiscoverySummary { ok: boolean; folderMissing: boolean; total: number; fresh: string[]; missing: string[]; error?: string }
 /** List the TAI folder and record it (lane shortcuts are brains, not tools, and are left out of the tool list). */
 export async function discoverTaiShortcuts(list: typeof listTaiShortcuts = listTaiShortcuts, now = Date.now()): Promise<DiscoverySummary> {

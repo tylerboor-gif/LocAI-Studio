@@ -20,7 +20,8 @@ export const nativeDirFor = (selfRoot) => join(selfRoot, 'scripts', 'tai-native'
 export const SIGNING_IDENTITY = 'LocAI Local Code Signing';
 export const MIN_MACOS = '26.0';
 
-const sensesSources = (nativeDir) => ['Shared/BrokerCore.swift', ...readdirSync(join(nativeDir, 'Senses')).filter(f => f.endsWith('.swift')).sort().map(f => `Senses/${f}`)];
+// v6.8.8.7 s4 (H2): the one AppleScript runner (Mail's reads and the media controls) is Shared, compiled into Senses.
+const sensesSources = (nativeDir) => ['Shared/BrokerCore.swift', 'Shared/AppleScriptRunner.swift', ...readdirSync(join(nativeDir, 'Senses')).filter(f => f.endsWith('.swift')).sort().map(f => `Senses/${f}`)];
 const browserSources = (nativeDir) => ['Shared/BrokerCore.swift', ...readdirSync(join(nativeDir, 'Browser')).filter(f => f.endsWith('.swift')).sort().map(f => `Browser/${f}`)];
 // v6.8.8.6 session 6 (H2): the one commit rule set rides with the page scripts; act.js runs after it (BrowserModule.swift).
 const browserResources = (nativeDir) => [...readdirSync(join(nativeDir, 'Browser', 'page')).filter(f => f.endsWith('.js')).sort().map(f => `Browser/page/${f}`), 'commit-rules.mjs'];

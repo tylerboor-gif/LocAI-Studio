@@ -169,6 +169,18 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     inputs: { type: 'object', fields: [{ name: 'ref', kind: 'string', required: true, description: 'A message from a mail read.', maxChars: 80 }] },
     outputs: { type: 'text', maxChars: 600 }, effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
     readinessFrom: { kind: 'native', app: 'senses', module: 'mail' }, consentFrom: { kind: 'ledger', id: 'mail-read' }, switchFrom: 'not-switchable' },
+  /* v6.8.8.7 s4 (Gate H1, H2): her hands on the Mac. Each runs through this dispatcher (mac/commands.ts), whether the
+     on-device command read or the deep brain's tool asked; "Asks first" (the default) or "On her own" is Ty's pill. */
+  { id: 'mac.app.open', title: 'Open an app', description: 'Opens an app on this Mac by its name when you ask. She never quits, hides or closes one.', method: 'native-sense',
+    binding: { app: 'senses', module: 'apps', op: 'open', handler: 'mac.app.open' },
+    inputs: { type: 'object', fields: [{ name: 'name', kind: 'string', required: true, description: 'The app’s name, as it shows in Applications.', maxChars: 80 }] },
+    outputs: { type: 'text', maxChars: 200 }, effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
+    readinessFrom: { kind: 'native', app: 'senses', module: 'apps' }, consentFrom: { kind: 'none-needed' }, defaultChoice: 'ask', switchFrom: 'capability' },
+  { id: 'mac.media.control', title: 'Play and pause music or video', description: 'Play, pause, next and previous in Music, TV or Spotify when you ask; nothing else in those apps. macOS asks you once per app.', method: 'native-sense',
+    binding: { app: 'senses', module: 'media', op: 'control', handler: 'mac.media.control' },
+    inputs: { type: 'object', fields: [{ name: 'app', kind: 'enum', required: true, description: 'Which app.', choices: ['music', 'tv', 'spotify'] }, { name: 'action', kind: 'enum', required: true, description: 'What to press.', choices: ['play', 'pause', 'next', 'previous'] }] },
+    outputs: { type: 'text', maxChars: 200 }, effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
+    readinessFrom: { kind: 'native', app: 'senses', module: 'media' }, consentFrom: { kind: 'none-needed' }, defaultChoice: 'ask', switchFrom: 'capability' },
   { id: 'sense.look', title: 'Look at your screen or camera', description: 'One capture you asked for and confirmed, read on this Mac and discarded after TIA answers.', method: 'native-sense',
     binding: { app: 'senses', module: 'imageSource', op: 'look', handler: 'sense.look' }, inputs: { type: 'object', fields: [{ name: 'source', kind: 'enum', required: true, description: 'screen or camera', choices: ['screen', 'camera'] }] }, outputs: { type: 'file', mime: 'image/jpeg' },
     effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,

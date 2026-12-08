@@ -10,12 +10,12 @@ import { PERSONA_RECORD } from '../personaRecord';
 import { actForMeOf, keepAsked, requestOf, type ActArrangement } from '../router/intents';
 
 /** What a right reading of a turn does (scripts/probe/replay-script.json `act`). */
-export type TurnAct = 'answer' | 'look_up' | 'calendar' | 'remember' | 'errand' | 'wait';
+export type TurnAct = 'answer' | 'look_up' | 'calendar' | 'remember' | 'errand' | 'wait' | /** v6.8.8.7 s4 (H, C): a Mac command */ 'command';
 export const TURN_ACTS: readonly TurnAct[] = Object.freeze(['answer', 'look_up', 'calendar', 'remember', 'errand', 'wait']);
 
-const fn = (name: string, description: string, properties: Record<string, { type: 'string'; description: string }> = {}) => Object.freeze({
+const fn = (name: string, description: string, properties: Record<string, { type: 'string' | 'number'; description: string }> = {}, optional: readonly string[] = []) => Object.freeze({
   type: 'function' as const,
-  function: Object.freeze({ name, description, parameters: Object.freeze({ type: 'object' as const, properties: Object.freeze(properties), required: Object.freeze(Object.keys(properties)) }) }),
+  function: Object.freeze({ name, description, parameters: Object.freeze({ type: 'object' as const, properties: Object.freeze(properties), required: Object.freeze(Object.keys(properties).filter(k => !optional.includes(k))) }) }),
 });
 const him = PERSONA_RECORD.boss.name;
 /** The five tools. No tool at all is the sixth choice: answer him directly. */
@@ -26,12 +26,32 @@ export const TURN_TOOLS = Object.freeze([
   fn('start_errand', `${him} asked you to do something for him that takes steps on a site (book, order, reserve).`, { request: { type: 'string', description: 'What he asked you to do, in one sentence.' } }),
   fn('wait', `${him} asked you to hold on.`),
 ]);
+/* v6.8.8.7 s4 (Gate H): her hands on the Mac, as tools for the deep brain (the same commands the on-device command read
+   reads; both run through mac/commands.ts and the dispatcher, whose "Asks first" / "On her own" pill decides). */
+export const MAC_TOOLS = Object.freeze([
+  fn('open_app', `Open an app on ${him}'s Mac when he asks you to open it. Never to quit, hide or close one.`, { name: { type: 'string', description: 'The app\'s name, as it shows in Applications.' } }),
+  fn('control_media', `Play, pause, skip to the next or go back to the previous in Music, TV or Spotify when ${him} asks.`, { app: { type: 'string', description: 'music, tv or spotify.' }, action: { type: 'string', description: 'play, pause, next or previous.' } }),
+]);
+/** H3: his approved shortcuts as one tool, with their names and his "Run freely" or "Ask first" choice. LocAI confirms
+ *  every run with him (his existing Ask-first path). Null when he has none. Pure. */
+export function shortcutTool(list: ReadonlyArray<{ name: string; approval: 'free' | 'ask' }>) {
+  const shown = list.slice(0, 20), names = shown.map(s => `${s.name} (${s.approval === 'free' ? 'run freely' : 'ask first'})`).join('; ').slice(0, 900);
+  return shown.length ? fn('run_shortcut', `Run one of ${him}'s approved shortcuts by its exact name when what he asks for is what it does: ${names}. LocAI asks him to confirm the run.`,
+    { name: { type: 'string', description: 'The shortcut\'s exact name from the list.' }, input: { type: 'string', description: 'Text to give it, only when he said some.' } }, ['input']) : null;
+}
+type TurnTool = ReturnType<typeof fn>;
+/** The deep brain's tools this turn: the five, her Mac commands, and his shortcuts when he has approved any. Pure over its inputs. */
+export function turnToolsNow(o: { shortcuts?: ReadonlyArray<{ name: string; approval: 'free' | 'ask' }>; extra?: readonly TurnTool[] } = {}): TurnTool[] {
+  const sc = shortcutTool(o.shortcuts ?? []);
+  return [...TURN_TOOLS, ...MAC_TOOLS, ...(sc ? [sc] : []), ...(o.extra ?? [])];
+}
 /** The tool each act is, and back. */
-export const TOOL_ACT: Readonly<Record<string, TurnAct>> = Object.freeze({ look_up: 'look_up', read_calendar: 'calendar', remember: 'remember', start_errand: 'errand', wait: 'wait' });
+export const TOOL_ACT: Readonly<Record<string, TurnAct>> = Object.freeze({ look_up: 'look_up', read_calendar: 'calendar', remember: 'remember', start_errand: 'errand', wait: 'wait',
+  open_app: 'command', control_media: 'command', run_shortcut: 'command' });
 
 /** v6.8.8.7 s2 (Gate T2): the rule beside the tools when the deep brain answers a turn with them (its persona and the
  *  turn's note already say who she is). */
-export const TURN_TOOLS_RULE = `Use one of your tools only when it is needed; otherwise answer ${him} directly. Never look something up that he only wants to talk about. Never start an errand for a question. When he asks you to remember something about himself, keep it with remember.`;
+export const TURN_TOOLS_RULE = `Use one of your tools only when it is needed; otherwise answer ${him} directly. Never look something up that he only wants to talk about. Never start an errand for a question. When he asks you to remember something about himself, keep it with remember. When he asks you to open an app, play or pause music, or do what one of his shortcuts does, use that tool; a question about apps or music is answered, not acted on.`;
 /** The one paragraph beside the tools. */
 export const TURN_TOOLS_INSTRUCTION = `You are ${PERSONA_RECORD.spokenName}, ${him}'s assistant in LocAI. Answer ${him} directly unless a tool is needed. Never look something up that he only wants to talk about. Never start an errand for a question.`;
 

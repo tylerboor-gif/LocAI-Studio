@@ -46,6 +46,7 @@ import { BRAIN_MANIFESTS } from './manifests';
 import { AppleGuardrailRefusal, AppleOverWindow, AppleUnavailable, APPLE_SUMMARY_MAX_CHARS, deliveredText, type AppleBrain, type AppleReplyRef } from './appleBrain';
 import { boundedExchange, keepAsked, turnArrangement, deepToolsOn, arrangementHeld, type DecisionExchange } from '../router/intents';
 import { writerAsked } from '../browser/queryWriter';
+import { runMacCommand } from '../mac/commands';
 import { noteLookOnTurn } from '../capabilities/actionState';
 import { openWaiting, waitingLine, waitingLabel } from '../delivery/waiting';
 import { saveThis, type SaveThis } from '../save/saveThis';
@@ -65,6 +66,8 @@ import { modelTurn } from '../hostText';
 export type AnsweredBy = 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'none';
 export type RouteTier = 'rules' | 'apple-model' | 'keyword-fallback';
 export interface RouteDecision {
+  /** v6.8.8.7 s4 (H5, C5): his Mac command, read on device beside the decision (router/commandRead.ts), and how it was read. */
+  command?: import('../mac/macCommand').MacCommand; commandRead?: 'own-call' | 'turn-facts';
   decisionId: string;
   answer: 'apple' | 'qwen';
   tier: RouteTier;
@@ -207,6 +210,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   /** v6.8.8.7 s2 (Gate T3): may this turn go deep-first now? The private cloud holds the deep seat, the cloud may be used,
    *  it is not limited and conversation is above its reserve (host.ts, from LocAI's account). Absent: never. */
   deepFirstReady?: () => Promise<boolean>;
+  /** v6.8.8.7 s4 (H5): runs a Mac command the on-device read named (default mac/commands.ts runMacCommand). */
+  macCommand?: (cmd: import('../mac/macCommand').MacCommand, context: TaiResponderContext, by: 'owner-intent') => Promise<string>;
   /** v6.8.7.5 Gate 8: the Hub as the turn sees it (default: the one the app registered, controls/seam.ts; none: no Hub). */
   hub?: HubSense | null;
   /** v6.8.8.2 E3: the "save this" flow (default save/saveThis.ts; null: off, tests). */
@@ -727,6 +732,17 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           : (decided as RouteDecision).needsFreshInformation === true && deepToolsOn() && decided.intent !== 'look'
             ? { ...decided, answer: 'qwen' as const, reason: `${decided.reason} Fresh facts with the deep brain's tools on: it looks them up itself.` }
             : decided;
+      /* v6.8.8.7 s4 (H5, C5): his Mac command, read on this Mac beside the decision. LocAI runs it through the dispatcher
+         (his "Asks first" / "On her own" pill decides) and says what it did in its own marked line; no deep brain is asked
+         and nothing leaves the Mac. Not on a turn LocAI Voice did not settle (his next words join it). */
+      if (decision.command && context.turnSettled !== false) {
+        (speculative as SpeculativeApple | null)?.drop(); (head as SpeculativeQwen | null)?.drop();
+        noteTurnPath(id, 'slow'); markTurn(id, 'routeDecided');
+        brain.onEvent?.({ type: 'routed', decision });
+        const said = await timedWait(id, 'mac-command', (opts.macCommand ?? runMacCommand)(decision.command, context, 'owner-intent'));
+        brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'none' });
+        return settle('none', said);
+      }
       // v6.8.8 P1a (item 4): the responders read the decision's intent for the working state (planning), never the words.
       if (decision.intent) context = { ...context, routeIntent: decision.intent };
       /* v6.8.8 P1b (item 4): an honest "I don't know" about Ty is an answer. Cause: on Ty's 11-21 turn "What am I building

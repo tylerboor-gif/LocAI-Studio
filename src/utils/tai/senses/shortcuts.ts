@@ -13,7 +13,7 @@
 // A shortcut's text output is the answer: empty output is a failed run. stderr is bounded natively and redacted here.
 import { nativeInvoke, NativeCallError, type NativeReceipt } from '../nativeClient';
 import { redactText } from '../../redact';
-import { shortcutApproval, shortcutIdentity } from '../shortcutPrefs';
+import { shortcutApproval, shortcutIdentity, loadShortcutPrefs, shortcutToolCard, type ShortcutApproval } from '../shortcutPrefs';
 
 export const TAI_SHORTCUTS_FOLDER = 'TAI';
 /** The reserved shortcut names behind TIA's cloud brains. The owner names their shortcuts exactly this.
@@ -36,6 +36,12 @@ export const RESERVED_RECIPES: Readonly<Record<string, readonly string[]>> = Obj
   [READ_NOTE_SHORTCUT]: Object.freeze(['Receive Text from Nowhere → If there’s no input: Stop and Respond.', 'Get Text from Shortcut Input.', 'Find Notes where Name contains Text (the result of the step above), sorted by Last Modified Date, Latest First, Limit 1.', 'Get Details of Notes: Body.', 'Get Text from Body.', 'Stop and Output Text. Turn on Provide Output.']),
 });
 export const isReservedShortcut = (name: string) => isLaneShortcut(name) || name === NOTES_SHORTCUT || name === READ_NOTE_SHORTCUT;
+/** v6.8.8.7 s4 (H3, H5): his approved shortcuts a reader may name (the deep brain's tool, the on-device command read):
+ *  approved, in the TAI folder, switched on, taking no file, not one of LocAI's own lanes. With his choice. */
+export function shortcutsForTools(): Array<{ name: string; approval: ShortcutApproval }> {
+  return loadShortcutPrefs().shortcuts.filter(s => s.approval && !s.missing && s.enabled !== false && !isReservedShortcut(s.name) && shortcutToolCard(s.name)?.input !== 'file')
+    .map(s => ({ name: s.name, approval: s.approval as ShortcutApproval })).slice(0, 40);
+}
 /** A name that can never exist in the folder: the Gate S failure-handling check runs it to see the typed failure. */
 export const SMOKE_MISSING_SHORTCUT = 'LocAI smoke · no such shortcut';
 export const SHORTCUT_LIMITS = Object.freeze({ maxInputChars: 24000, defaultDeadlineMs: 120000, maxDeadlineMs: 300000, watchdogMs: 5000, stderrChars: 4096 });

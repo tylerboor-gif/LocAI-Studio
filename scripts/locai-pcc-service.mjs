@@ -278,7 +278,9 @@ export function callFacts(receipt) {
 /** v6.8.8.7 s1 (P2): a whole tool call's arguments are kept up to this many characters. */
 export const TOOL_ARGUMENTS_CHARS = 4000;
 /** v6.8.8.7 s1 (P2): at most this many tools, of at most this many characters in all, are passed on to Apple. */
-export const MAX_TOOLS = 8, MAX_TOOLS_CHARS = 8192;
+/* v6.8.8.7 s4 (Gate H, C): her tools grew from five to the five, her Mac commands, his shortcuts and the timer's three (11);
+   the bound rises to fit them. What fm serve accepts at this size is for Ty's run to confirm (the tests' stand-in takes it). */
+export const MAX_TOOLS = 12, MAX_TOOLS_CHARS = 12288;
 /** v6.8.8.7 s1 (P1): an object in the stream that is not a chat chunk (Apple's error, or anything else): its type or code and
  *  the first MESSAGE_CHARS characters of its message. Pure. */
 export function streamProblem(j) {

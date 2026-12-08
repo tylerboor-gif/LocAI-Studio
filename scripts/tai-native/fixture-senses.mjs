@@ -32,6 +32,10 @@ const CAMERA_SMOKE_PURPOSE = 'owner-smoke';
 const CAMERA_LOOK_PURPOSE = 'owner-look';
 const LOOK_FIXTURES = join(dirname(fileURLToPath(import.meta.url)), 'fixture-look');
 
+/** v6.8.8.7 s4 (H4): the twin's calendars: id, name, account. */
+export const FIXTURE_CALENDARS = Object.freeze([['cal-studio', 'Studio', 'iCloud'], ['cal-home', 'Home', 'iCloud'], ['cal-travel', 'Travel', 'Gmail']]);
+/** v6.8.8.7 s4 (H1): the twin's apps. */
+export const FIXTURE_APPS = Object.freeze(['Music', 'Safari', 'Notes', 'Calendar', 'Logic Pro', 'Shortcuts', 'TV', 'Spotify', 'Finder']);
 export function createSensesTwins({ behave = new Set(), socketPath = '', now = () => Date.now(), calendarDir = socketPath ? dirname(socketPath) : '' } = {}) {
   const exchangeDir = socketPath ? join(dirname(socketPath), 'x') : '';
   const camera = behave.has('no-camera') ? [] : [{ id: 'fixture-camera-1', label: 'FaceTime HD Camera (fixture)', kind: 'built-in' },
@@ -182,24 +186,31 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     return asked;
   };
   const calendar = {
-    manifest: () => ({ id: 'calendar', version: '3', operations: ['requestAccess', 'upcoming', 'create', 'deleteCreated', 'createdStatus'], readiness: 'ready', readinessReason: '', permission: { calendar: calendarPermission }, osGating: { minimum: '26.0' }, writes: 'create-only-after-preview', fixture: true }),
+    manifest: () => ({ id: 'calendar', version: '3', operations: ['requestAccess', 'calendars', 'upcoming', 'create', 'deleteCreated', 'createdStatus'], readiness: 'ready', readinessReason: '', permission: { calendar: calendarPermission }, osGating: { minimum: '26.0' }, writes: 'create-only-after-preview', fixture: true }),
     invoke(call) {
       const a = call.args;
       reload();
       if (call.op === 'requestAccess') { if (calendarPermission === 'not-requested') { calendarPermission = 'granted'; if (permFile) writeFileSync(permFile, JSON.stringify({ permission: calendarPermission })); } return call.finish({ permission: calendarPermission, fixture: true }); }
+      // v6.8.8.7 s4 (H4): like the Swift module, the calendars (id, name, account), and `upcoming` never reads one left out.
+      if (call.op === 'calendars') {
+        if (calendarPermission !== 'granted') return call.fail('permission', `Calendar access is ${calendarPermission} for LocAI Senses.`, 'denied');
+        return call.finish({ calendars: FIXTURE_CALENDARS.map(([id, name, account]) => ({ id, name, account })), fixture: true });
+      }
       if (call.op === 'upcoming') {
         if (calendarPermission !== 'granted') return call.fail('permission', `Calendar access is ${calendarPermission} for LocAI Senses.`, 'denied');
         const t = Math.floor(now() / 3600000) * 3600000 + 3600000;
-        const base = [{ title: 'Mix review with Sam', start: iso(t), end: iso(t + 3600000), allDay: false, calendar: 'Studio', location: 'Room B' },
+        const leftOut = new Set((Array.isArray(a.excludeLists) ? a.excludeLists : []).map(id => FIXTURE_CALENDARS.find(c => c[0] === id)?.[1]).filter(Boolean));
+        const base0 = [{ title: 'Mix review with Sam', start: iso(t), end: iso(t + 3600000), allDay: false, calendar: 'Studio', location: 'Room B' },
           { title: 'Vocal session', start: iso(t + 26 * 3600000), end: iso(t + 29 * 3600000), allDay: false, calendar: 'Studio', location: '' },
           { title: 'Invoice day', start: iso(t + 72 * 3600000), end: iso(t + 73 * 3600000), allDay: true, calendar: 'Home', location: '' }, ...created];
+        const base = base0.filter(e => !leftOut.has(e.calendar));
         const days = Math.max(1, Math.min(Number(a.days) || 7, 31)), limit = Math.max(1, Math.min(Number(a.limit) || 10, 50));
         // v6.8.6.2: an optional start/end range (at most 90 days); without one, the v6.8.5 "next N days from now".
         if (a.start != null || a.end != null) {
           const s = Date.parse(a.start), e = Date.parse(a.end);
           if (!Number.isFinite(s) || !Number.isFinite(e) || !(e > s) || e - s > 90 * 86400000) return call.fail('invalid', 'upcoming needs a start before its end, at most 90 days apart (ISO 8601).', 'invalid');
           const far = [{ title: 'Chicago trip', start: iso(t + 20 * 86400000), end: iso(t + 20 * 86400000 + 7200000), allDay: false, calendar: 'Travel', location: "O'Hare" }];
-          return call.finish({ events: [...base, ...far].filter(x => Date.parse(x.end) > s && Date.parse(x.start) < e).sort((x, y) => Date.parse(x.start) - Date.parse(y.start)).slice(0, limit), start: iso(s), end: iso(e), fixture: true });
+          return call.finish({ events: [...base, ...far.filter(e => !leftOut.has(e.calendar))].filter(x => Date.parse(x.end) > s && Date.parse(x.start) < e).sort((x, y) => Date.parse(x.start) - Date.parse(y.start)).slice(0, limit), start: iso(s), end: iso(e), fixture: true });
         }
         return call.finish({ events: base.filter(e => Date.parse(e.start) <= now() + days * 86400000).sort((x, y) => Date.parse(x.start) - Date.parse(y.start)).slice(0, limit), days, fixture: true });
       }
@@ -803,7 +814,37 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     shutdown() {},
   };
 
-  return { imageSource, vision, language, calendar, spotlight, shortcuts: createShortcutsTwin({ behave, exchangeDir }), reminders, mail, volume, handPose, objectLift, contacts, privateCloud, notify };
+  /* v6.8.8.7 s4 (H1, H2): apps (open by name, never quit) and media (play, pause, next, previous in Music, TV, Spotify), as
+     AppsModule.swift and MediaModule.swift answer. `opened` and `pressed` are what the twin did (tests read them). */
+  const opened = [], pressed = [];
+  const apps = {
+    manifest: () => ({ id: 'apps', version: '1', operations: ['open', 'find'], readiness: 'ready', readinessReason: '', permission: {}, osGating: { minimum: '26.0' }, writes: 'opens-an-app-only (never quits, hides or closes one)', fixture: true }),
+    opened,
+    invoke(call) {
+      const name = String(call.args?.name ?? '').trim().replace(/\.app$/i, ''), k = name.toLowerCase();
+      if (!k || name.length > 80 || name.includes('/')) return call.fail('invalid', 'Which app? Its name is needed.', 'invalid');
+      const exact = FIXTURE_APPS.find(x => x.toLowerCase() === k), found = exact ? [exact] : FIXTURE_APPS.filter(x => x.toLowerCase().startsWith(k));
+      if (call.op === 'find') return call.finish({ matches: found.slice(0, 5).map(n => ({ name: n, path: `/Applications/${n}.app` })), fixture: true });
+      if (call.op !== 'open') return call.fail('unknown-op', `apps has no operation ${call.op}.`, 'invalid');
+      if (!found.length) return call.fail('not-found', `There is no app named ${name} on this Mac.`, 'unavailable');
+      if (found.length > 1) return call.finish({ opened: false, ambiguous: true, names: found.slice(0, 5), fixture: true });
+      opened.push(found[0]);
+      return call.finish({ opened: true, app: found[0], path: `/Applications/${found[0]}.app`, running: true, fixture: true });
+    },
+  };
+  const media = {
+    manifest: () => ({ id: 'media', version: '1', operations: ['control'], apps: ['music', 'spotify', 'tv'], actions: ['next', 'pause', 'play', 'previous'], readiness: 'ready', readinessReason: '', permission: { automation: 'asked-on-first-use, once per app' }, osGating: { minimum: '26.0' }, writes: 'play-pause-next-previous-only', fixture: true }),
+    pressed,
+    invoke(call) {
+      const app = String(call.args?.app ?? '').toLowerCase(), action = String(call.args?.action ?? '').toLowerCase();
+      if (call.op !== 'control') return call.fail('unknown-op', `media has no operation ${call.op}.`, 'invalid');
+      if (!['music', 'tv', 'spotify'].includes(app) || !['play', 'pause', 'next', 'previous'].includes(action)) return call.fail('invalid', 'She can play, pause, skip or go back in Music, TV or Spotify only.', 'invalid');
+      if (behave.has('media-denied')) return call.fail('permission', `macOS has not allowed LocAI Senses to control ${app}.`, 'denied');
+      pressed.push({ app, action });
+      return call.finish({ done: true, app, action, fixture: true });
+    },
+  };
+  return { imageSource, vision, language, calendar, spotlight, shortcuts: createShortcutsTwin({ behave, exchangeDir }), reminders, mail, volume, handPose, objectLift, contacts, privateCloud, notify, apps, media };
 }
 
 /** v6.8.7.3 D7 — a small synthetic cut-out for the objectLift twin: an ellipse on a transparent ground, its colour set
