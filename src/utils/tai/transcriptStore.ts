@@ -1,5 +1,6 @@
 /** TAI text records in LocAI's existing strict IndexedDB KV substrate. No new database, audio or money authority. */
 import {conversationBrains} from './conversationBrains';
+import { conversationSpendBlock } from './brains/paidSpend';   // v6.8.8.7 s4 (P9): a paid conversation's spend, never "$0, local"
 import type { IdbValue } from '../idb';
 import { taiStoreGetStrict as idbGetStrict, taiStoreAtomicUpdate as idbAtomicUpdate } from './macStore';   // v6.8.7.3 D3: on the Mac once imported
 import type { TaiSessionV1, TaiSessionEvent, TaiTurnV1 } from './sessionProtocol';
@@ -66,7 +67,7 @@ export function taiTranscriptRecord(s:TaiSessionV1,at=Date.now(),evidence?:TaiSe
     playbackStartedAt:t.playbackStartedAt,stopLatencyMs:t.stopLatencyMs,...(t.endedBy?{endedBy:t.endedBy}:{}),...(t.route?{route:t.route}:{}),...(t.interruptions?{interruptions:t.interruptions}:{}),cancelledRemotely:t.cancelledRemotely,evidenceReceipts:t.evidenceReceipts,governorRecommendation:t.governorRecommendation});
   return structuredClone({version:1,retainedAt:at,rawAudioPersisted:false,restrictionsKept:true,session:{version:s.version,sessionId:s.sessionId,mode:s.mode,voice:s.voice,state:s.state,epoch:s.epoch,
     startedAt:s.startedAt,endedAt:s.endedAt,inputFormat:s.inputFormat,outputFormat:s.outputFormat,turns,activeResponseId:s.activeResponseId,
-    captureActive:s.captureActive,playbackResponseId:s.playbackResponseId,model:s.model,behaviorHash:s.behaviorHash,...(s.interruptionPolicy?{interruptionPolicy:s.interruptionPolicy}:{}),privacy:{...s.privacy,rawAudioPersisted:false},spend:s.spend,
+    captureActive:s.captureActive,playbackResponseId:s.playbackResponseId,model:s.model,behaviorHash:s.behaviorHash,...(s.interruptionPolicy?{interruptionPolicy:s.interruptionPolicy}:{}),privacy:{...s.privacy,rawAudioPersisted:false},spend:conversationSpendBlock(s.sessionId,s.spend),
     error:s.error,billing:s.billing,providerUsage:s.providerUsage,economicRequestId:s.economicRequestId},...(evidence?{evidence:projectEvidence(evidence)}:{})});
 }
 export async function taiHistoryIndex():Promise<TaiHistoryIndex>{return decode(await idbGetStrict(INDEX));}

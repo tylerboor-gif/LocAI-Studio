@@ -472,7 +472,8 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       historyFloor = prior.floor;
       // K3: a cut-short last reply is noted here, in this turn's own message, never by rewriting the reply.
       // v6.8.8.7 s2 (Gate T2): the private cloud (never Cloud Pro, never a look) may be given the deep brain's tools this turn.
-      const turnTools = pcc && !pro && !paid && !look && context.turnTools ? context.turnTools : null;
+      // v6.8.8.7 s4 (P8): the paid brain too, as its engine's client tools (brains/paidBrain.ts paidGenerate).
+      const turnTools = pcc && !pro && !look && context.turnTools ? context.turnTools : null;
       const blocks = [prior.trailingNote ?? '', note, turnTools?.rule ?? '', context.memory?.full.text ?? '', !look && context.hostData ? context.hostData.text : ''].filter(Boolean);
       const finalText = blocks.length ? `${blocks.join('\n\n')}\n\n${QWEN_OWNER_LABEL}${said}` : said;
       const messages: Message[] = [...(system ? [{ role: 'system' as const, content: system }] : []), ...prior.messages, { role: 'user', content: finalText }];
@@ -627,7 +628,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
             if (typeof m?.finishReason === 'string') receipt.finishReason = m.finishReason;
             // L1.4: a paid turn's model, tokens and cost go on its receipt and its route (the turn's own record).
             if (paid && e.type === 'metrics' && e.paid && typeof e.paid === 'object') {
-              const p = e.paid as PaidReceipt, rec = { provider: p.provider, model: p.model, inputTokens: p.inputTokens, outputTokens: p.outputTokens, costUsd: p.costUsd };
+              const p = e.paid as PaidReceipt, rec = { provider: p.provider, model: p.model, inputTokens: p.inputTokens, outputTokens: p.outputTokens, costUsd: p.costUsd, ...(p.tools ? { tools: p.tools } : {}) };
               receipt = { ...receipt, paid: rec }; context.onRoute?.({ answeredBy: 'qwen', paidSpend: rec });
             }
             if (e.type === 'context' && Array.isArray(e.retainedIndexes)) {

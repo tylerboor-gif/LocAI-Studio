@@ -12,12 +12,13 @@
  */
 import { taiPrefGet, taiPrefSet } from './prefsStore';
 import { engineOfVoice } from './ttsPrefs';
+import { paidChoice } from './brains/paidChoice';
 import type { TaiSessionMode, TaiConfigReceiptV1 } from './sessionProtocol';
 
 export const MODEL_CONFIG_SCHEMA = 'locai.tai.modelConfig/1';
 const STORAGE_KEY = 'locai.tai.modelConfig.v1';
 
-export type TaiModelCardId = 'apple-intelligence' | 'qwen' | 'qwen-apple' | 'macgpt' | 'xai-realtime' | 'gemini-live-free' | 'gemini-live-paid';
+export type TaiModelCardId = 'apple-intelligence' | 'qwen' | 'qwen-apple' | /** v6.8.8.7 s4 (P1) */ 'paid-apple' | 'macgpt' | 'xai-realtime' | 'gemini-live-free' | 'gemini-live-paid';
 export type TaiConfigSection = 'apple' | 'qwen' | 'geminiFree' | 'geminiPaid';
 export type ControlState = 'wired' | 'fixed' | 'unwired' | 'unsupported' | 'sdk-dependent';
 export type ControlBinding = 'turn' | 'session';
@@ -99,6 +100,12 @@ export const MODEL_CARDS: readonly TaiModelCard[] = [
   { id: 'qwen-apple', title: 'Qwen + Apple', family: 'hybrid', residency: 'On this Mac', egress: 'Stays on this Mac unless Apple Cloud answers (text only)', voice: 'Her voice', model: 'Route: Apple answers quick turns, Qwen the rest; deep ones may go to Apple Cloud',
     sections: ['apple', 'qwen'], note: 'A route between the two local models, not a third model. Each turn records which one answered.',
     facts: [{ label: 'Routing', state: 'fixed', value: 'LocAI typed router', basis: 'Looks and file search always go to Qwen.' }], tools: [] },
+  /* v6.8.8.7 s4 (P1, Ty 12-08): "Apple + Paid Cloud", directly under "Apple + Private Cloud". Selecting it is the choice: the
+     paid model he picks answers deep turns (brains/paidChoice.ts). Its settings show under the list only while it is
+     selected (TaiPaidCloudSettings). It owns the same session mode as the hybrid; the choice is for this run of LocAI only. */
+  { id: 'paid-apple', title: 'Apple + Paid Cloud', family: 'hybrid', residency: "This Mac and the paid model's cloud", egress: 'Deep turns go to the paid model you pick, on your own key; what it may see is in Abilities', voice: 'Her voice',
+    model: 'Apple on this Mac answers quick turns; the paid model you pick answers the rest',
+    sections: ['apple'], note: 'For this run of LocAI only: after a restart the card you had before is selected. Each turn records which one answered and what it cost.', facts: [], tools: [] },
   /* v6.8.6 Gate B — MacGPT: the owner's "TAI ChatGPT" shortcut (Use Model → ChatGPT extension). Selectable, never automatic. */
   { id: 'macgpt', title: 'MacGPT', family: 'cloud', residency: 'ChatGPT via Apple Intelligence', egress: 'Each turn’s text goes to OpenAI via Apple’s ChatGPT integration', voice: 'Her voice', model: 'Your “TAI ChatGPT” shortcut · ChatGPT via Apple Intelligence',
     sections: [], note: '$0 to LocAI · daily limit applies. Never chosen automatically; if it fails, TIA answers on this Mac and says so.',
@@ -127,7 +134,7 @@ export const MODEL_CARDS: readonly TaiModelCard[] = [
    only as the stand-in while Pocket warms, when that is turned on in TIA Voice, or when the voice chosen is an Apple voice
    (or "System default"). Each card that speaks with her voice says the voice that will speak. Grok and Gemini speak with
    their own voices. Pure: the host passes the voice that effectiveVoice.ts resolves for the card's mode. */
-export const HER_VOICE_CARDS: readonly TaiModelCardId[] = ['apple-intelligence', 'qwen', 'qwen-apple', 'macgpt'];
+export const HER_VOICE_CARDS: readonly TaiModelCardId[] = ['apple-intelligence', 'qwen', 'qwen-apple', 'paid-apple', 'macgpt'];
 /** The voice's name: the one given, else the id's last part (`pocket:alba` → Alba; `com.apple.voice.compact.en-US.Samantha` → Samantha). */
 const voiceNameOf = (id: string, name?: string | null) => name?.trim() || (id.split(/[:.]/).pop() || id).replace(/^\w/, c => c.toUpperCase());
 export function cardVoiceLine(cardId: string, o: { voiceId: string | null; voiceName?: string | null; appleWhileWarming: boolean }): string {
@@ -145,6 +152,7 @@ export const SECTION_LABEL: Record<TaiConfigSection, string> = { apple: 'Apple I
 /** The card a session mode belongs to (rehearsal and notes have none). */
 export function cardForMode(mode: TaiSessionMode): TaiModelCardId | null {
   if (mode === 'qwen-local' || mode === 'qwen-text') return 'qwen';
+  if (mode === 'qwen-apple' && paidChoice()) return 'paid-apple';   // v6.8.8.7 s4 (P1): the paid card shares the hybrid's mode
   return (['apple-intelligence', 'qwen-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'] as const).find(m => m === mode) ?? null;
 }
 

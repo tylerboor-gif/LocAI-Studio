@@ -13,8 +13,8 @@
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { TaiReadersPanel } from './TaiReadersPanel';   // v6.8.6.4 Gate 7
 import { DeepFallbackCard } from './TaiDeepFallback';
-import { PaidSightToggle, TaiPaidSightCard } from './TaiPaidSight';   // v6.8.8.7 s3 (L2.2)
-import { PAID_SIGHT_OF_CAPABILITY } from '../utils/tai/brains/paidSight';   // v6.8.8.7 s2 (Gate D2): the depth chart's standing choice
+import { PaidSightTag, TaiPaidSightCard } from './TaiPaidSight';   // v6.8.8.7 s4 (P5): one card, and a tag on each source's card
+import { PAID_SIGHT_OF_CAPABILITY, setZeroEgress } from '../utils/tai/brains/paidSight';   // v6.8.8.7 s2 (Gate D2): the depth chart's standing choice
 import { Button, ButtonRow, Card, CardGrid, Popover, Segmented, Stat, StatStrip, TextArea, Toggle } from './ui';
 import { AbilityStatus, MacAccessNote, capabilityFacts, inTopList, macBlocked, standingReadOf } from './TaiCapabilityRow';
 import type { TaiCapability } from '../utils/tai/contracts';
@@ -135,7 +135,7 @@ export function TaiCapabilitiesView({ minutes, group = 'all', below }: { minutes
       : <span className="tai-chip is-passive" title="LocAI needs this one; it has no switch">Always on</span>;
     const folderCount = findFiles && on && scopes?.length ? (saveFolder ? `Saves into ${scopes[0]}` : `${plural(scopes.length, 'folder')} chosen`) : null;
     return <Card key={c.id} className="tai-capability-row" data-tai-capability={c.id} data-enabled={on ? 'on' : 'off'}
-      title={<span className="tai-capability-title">{c.title}</span>} status={<AbilityStatus c={c} />} control={control} data-tai-callable={callable || undefined}
+      title={<span className="tai-capability-title">{c.title}{PAID_SIGHT_OF_CAPABILITY[c.id] && <> <PaidSightTag source={PAID_SIGHT_OF_CAPABILITY[c.id]!} /></>}</span>} status={<AbilityStatus c={c} />} control={control} data-tai-callable={callable || undefined}
       description={c.description} foot={<span className="tai-capability-facts">{capabilityFacts(c, [folderCount])}</span>}>
       {on && <RunsChoice c={c} letDecide={snap.letTaiDecide} />}
       {c.access && <MacAccessNote c={c} onAsked={() => void refresh()} />}
@@ -149,8 +149,6 @@ export function TaiCapabilitiesView({ minutes, group = 'all', below }: { minutes
         </ButtonRow>
       </Popover>}
       {minutes && c.id === MINUTES_ROW && minutesPill(() => setMinutesOpen(true))}
-      {/* v6.8.8.7 s3 (L2.2): one toggle, off: may a paid deep brain he chooses see this source? */}
-      {PAID_SIGHT_OF_CAPABILITY[c.id] && <PaidSightToggle source={PAID_SIGHT_OF_CAPABILITY[c.id]!} />}
     </Card>;
   };
 
@@ -221,7 +219,7 @@ export function ZeroEgressControls() {
     </div>}
     <Card className="tai-capabilities-decide" data-tai-zero-egress={p.zeroEgress ? 'on' : 'off'} title="Zero-egress"
       status={<span className="tai-chip" data-state={p.zeroEgress ? 'ready' : 'unknown'}>{p.zeroEgress ? 'On' : 'Off'}</span>} foot="Overrides every cloud switch"
-      description={p.zeroEgress ? 'Nothing TIA does leaves this Mac: no Apple Cloud, no MacGPT, no weather look-ups, and cloud voice sessions do not connect. Your other cloud settings are kept for when you turn this off.' : 'Off: your cloud settings below decide (Apple Cloud, MacGPT and approved look-ups).'}
-      control={<Toggle label="Zero-egress" checked={p.zeroEgress} onChange={on => saveCloudPrefs({ zeroEgress: on })} showState={false} />} />
+      description={p.zeroEgress ? 'Nothing TIA does leaves this Mac: no Apple Cloud, no MacGPT, no paid model, no weather look-ups, and cloud voice sessions do not connect. What the paid brain may see is all off and stays off.' : 'Off: your cloud settings below decide (Apple Cloud, MacGPT and approved look-ups).'}
+      control={<Toggle label="Zero-egress" checked={p.zeroEgress} onChange={on => setZeroEgress(on)} showState={false} />} />
   </>;
 }

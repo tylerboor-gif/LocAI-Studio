@@ -122,7 +122,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     // the private cloud's own prompt), then Qwen or Ty's choice. Who is limited is read from LocAI's account (A2).
     // v6.8.8.7 s3 (L1): the paid deep brain he chose (for this run of LocAI only) is a fourth transport on the private cloud's
     // pattern: the same prompt, through the inference broker on his own key. It writes queries too, while it can answer.
-    setPaidQueryAsk(async (prompt, signal) => pccLineValues(await paidAsk(QUERY_LINE_SYSTEM(), prompt, signal)));
+    setPaidQueryAsk(async (prompt, signal, conversation) => pccLineValues(await paidAsk(QUERY_LINE_SYSTEM(), prompt, signal, {}, conversation)));
     const qwen = asQwenBrain(createDeepSeat({ pcc: responderOf('pcc', PCC_DEEP_MANIFEST), qwen: responderOf('qwen-local'), cloudPro: responderOf('cloud-pro', PCC_DEEP_MANIFEST),
       paid: responderOf('paid', PCC_DEEP_MANIFEST), paidState: (c) => { const r = paidReadiness(); return { chosen: !!paidChoice(), name: paidName(), ready: r.ready, ...(r.ready ? {} : { why: r.why }), withheld: withheldOf(c.readFrom)?.words ?? null }; },   // L2: this turn's sources he left off
       // L2: the writer quotes the last exchange; lineage is read over the whole conversation, then the last four turns are checked.

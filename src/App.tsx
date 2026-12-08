@@ -235,7 +235,7 @@ import { loadNotes, saveNotes, putNote, excerpt, entryScope, type NoteMap, type 
 import { WelcomeLauncher } from './components/WelcomeLauncher';
 import { navFor, type CompareMode as NavCompareMode } from './nav';
 import { promptScopeKey, promptInScope, scopeLabel, entryOnTab, type ScopeBreadth } from './utils/promptScope';
-import { PROVIDER_TINT } from './providerTints';
+import { PROVIDER_TINT, PROVIDER_GLYPH } from './providerTints';
 import { presetsFor } from './utils/systemPrompts';
 import { historyTarget, historyTargetSpace } from './utils/historyRouting';
 import type { ProviderRecipe } from './types';
@@ -3624,39 +3624,39 @@ export default function App() {
                 eligible seat, including DeepSeek / GLM / Qwen. */}
             {(activeSpace === 'compare' || activeSpace === 'roundtable') ? (
               <span style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-                <span title="xAI session spend">𝕏 <strong>{formatCost(sessionSpend)}</strong></span>
+                <span title="xAI session spend">{PROVIDER_GLYPH.xai} <strong>{formatCost(sessionSpend)}</strong></span>
                 <span style={{ color: 'var(--border)' }}>·</span>
-                <span title="GPT session spend" style={{ color: PROVIDER_TINT.gpt }}>G <strong>{formatCost(gptSessionSpend)}</strong></span>
+                <span title="GPT session spend" style={{ color: PROVIDER_TINT.gpt }}>{PROVIDER_GLYPH.gpt} <strong>{formatCost(gptSessionSpend)}</strong></span>
                 <span style={{ color: 'var(--border)' }}>·</span>
-                <span title="Gemini session spend" style={{ color: PROVIDER_TINT.gemini }}>✦ <strong>{formatCost(geminiSessionSpend)}</strong></span>
+                <span title="Gemini session spend" style={{ color: PROVIDER_TINT.gemini }}>{PROVIDER_GLYPH.gemini} <strong>{formatCost(geminiSessionSpend)}</strong></span>
                 {kimiKey && (
                   <>
                     <span style={{ color: 'var(--border)' }}>·</span>
-                    <span title="Kimi session spend" style={{ color: PROVIDER_TINT.kimi }}>K <strong>{formatCost(kimiSessionSpend)}</strong></span>
+                    <span title="Kimi session spend" style={{ color: PROVIDER_TINT.kimi }}>{PROVIDER_GLYPH.kimi} <strong>{formatCost(kimiSessionSpend)}</strong></span>
                   </>
                 )}
                 {claudeKey && (
                   <>
                     <span style={{ color: 'var(--border)' }}>·</span>
-                    <span title="Claude session spend" style={{ color: PROVIDER_TINT.anthropic }}>C <strong>{formatCost(claudeSessionSpend)}</strong></span>
+                    <span title="Claude session spend" style={{ color: PROVIDER_TINT.anthropic }}>{PROVIDER_GLYPH.anthropic} <strong>{formatCost(claudeSessionSpend)}</strong></span>
                   </>
                 )}
                 {deepseekKey && (
                   <>
                     <span style={{ color: 'var(--border)' }}>·</span>
-                    <span title="DeepSeek session spend" style={{ color: PROVIDER_TINT.deepseek }}>D <strong>{formatCost(deepseekSessionSpend)}</strong></span>
+                    <span title="DeepSeek session spend" style={{ color: PROVIDER_TINT.deepseek }}>{PROVIDER_GLYPH.deepseek} <strong>{formatCost(deepseekSessionSpend)}</strong></span>
                   </>
                 )}
                 {zaiKey && (
                   <>
                     <span style={{ color: 'var(--border)' }}>·</span>
-                    <span title="GLM session spend" style={{ color: PROVIDER_TINT.zai }}>Z <strong>{formatCost(zaiSessionSpend)}</strong></span>
+                    <span title="GLM session spend" style={{ color: PROVIDER_TINT.zai }}>{PROVIDER_GLYPH.zai} <strong>{formatCost(zaiSessionSpend)}</strong></span>
                   </>
                 )}
                 {alibabaKey && (
                   <>
                     <span style={{ color: 'var(--border)' }}>·</span>
-                    <span title="Qwen session spend" style={{ color: PROVIDER_TINT.alibaba }}>Q <strong>{formatCost(alibabaSessionSpend)}</strong></span>
+                    <span title="Qwen session spend" style={{ color: PROVIDER_TINT.alibaba }}>{PROVIDER_GLYPH.alibaba} <strong>{formatCost(alibabaSessionSpend)}</strong></span>
                   </>
                 )}
               </span>

@@ -107,6 +107,15 @@ export function startsSearch(w: Pick<WrittenQuery, 'outcome' | 'kind'>, o: { fre
   return (w.kind === 'yes' && o.herAsked) || (w.kind === 'again' && o.lastSearch);
 }
 
+/** v6.8.8.7 s4 (P10, Ty 12-08: each paid turn made two paid calls). Whether the writer is asked for a turn at all: when the
+ *  routing decision marked it as needing fresh facts, when the exchange before it holds her offer to look (her last reply
+ *  was made on a turn that wanted the web and got none: route.webWanted), or when a search was just made. Never for every
+ *  deep turn, and any other question of hers is not an offer. With the deep brain's turn tools on, its look_up replaces
+ *  the writer (hybridBrain.ts). Pure. */
+export function writerAsked(o: { fresh: boolean; herOffered: boolean; afterSearch: boolean }): boolean {
+  return o.fresh || o.herOffered || o.afterSearch;
+}
+
 export type QueryAsk = (prompt: string, signal: AbortSignal, /** v6.8.8.7 s3 (F4): the conversation, for the account */ conversation?: string) => Promise<unknown>;
 /** The one-line form a brain without a schema answers in (the private cloud, Cloud Pro, the paid brain). */
 export const QUERY_LINE_SYSTEM = () => `${QUERY_INSTRUCTIONS} ${QUERY_PCC_FORMAT}`;

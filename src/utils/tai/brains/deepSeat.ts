@@ -248,11 +248,24 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
     const change = lastDeep !== 'paid' ? paidAnsweringLine(name) : '';
     let lead = '', spoke = false;
     context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'paid', deepWhy: why, paidModel: name });
+    /* v6.8.8.7 s4 (P8): under the same setting as the private cloud's, the paid brain is given her turn tools as its
+       engine's client tools; what it calls is run by turn/deepTools.ts with the paid brain as the seat, as the private
+       cloud's is. Not on a turn LocAI already read something for. */
+    const withTools = !context.hostRead && !context.hostData && (d.tools ?? deepToolsOn)();
+    const calls: DeepToolCall[] = [];
+    const onText = (t: string) => { if (t) { if (change && !lead) lead = say(context, change); spoke = true; } context.onText?.(t); };
     try {
-      const out = await d.paid!.respond(text, { ...context, hold: undefined, onText: t => { if (t) { if (change && !lead) lead = say(context, change); spoke = true; } context.onText?.(t); } });
+      const out = await d.paid!.respond(text, { ...context, hold: undefined, onText, ...(withTools ? { turnTools: { tools: TURN_TOOLS, rule: TURN_TOOLS_RULE, onCall: c => { calls.push(c); } } } : {}) });
       lastBrain = 'paid'; lastDeep = 'paid'; paidNoteSaid = null;
-      return lead + out;
-    } catch (e) { if (spoke) Object.assign(e as object, { spoke: true }); throw e; }
+      if (!calls.length) return lead + out;
+      if (change && !lead) lead = say(context, change);
+      try { return lead + await (d.runTool ?? runDeepTool)({ text, words: out, calls, context: { ...context, hold: undefined, onText }, seat: d.paid!, ...(d.toolDeps ? { deps: d.toolDeps } : {}) }); }
+      catch (e) {
+        if (signal.aborted || (e as Error)?.name === 'AbortError') throw e;
+        context.onRoute?.({ answeredBy: 'qwen', deepTool: { called: calls.map(c => c.name.slice(0, 40)).slice(0, 4), ran: null, outcome: 'failed' } });
+        return lead + (out.trim() ? out : await d.paid!.respond(text, { ...context, hold: undefined, onText }));
+      }
+    } catch (e) { if (spoke || calls.length) Object.assign(e as object, { spoke: true }); throw e; }
   }
   /** D2: the private cloud cannot answer this turn: Cloud Pro if the chart allows it and it can, then Qwen or his choice. */
   async function whenPccCannot(text: string, context: TaiResponderContext, why: CannotWhy, until: number | null, extra: Record<string, unknown> = {}): Promise<string> {
@@ -341,7 +354,11 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
       const s = setting(), cloudAllowed = d.cloudAllowed?.() !== false;
       /* v6.8.8.6 session 3 (C7): Qwen by setting, by preference, by his pick or by his asking is decided before anything
          is awaited (the account read and the private cloud's status are not waited on for a turn that will not use them). */
-      const early = chooseDeep({ setting: s, text, context, preference: preference(), limited: false, pccReady: true, cloudAllowed: true });
+      /* v6.8.8.7 s4 (P1): selecting "Apple + Paid Cloud" is the choice, so the Deep brain setting (Qwen) does not pre-empt it;
+         his "Qwen first", his Ask Qwen pick and his asking for Qwen still do. If the paid brain cannot answer, the chart
+         goes on under the setting as before. */
+      const paidCard = !!d.paid && !!d.paidState && cloudAllowed && d.paidState(context).chosen;
+      const early = chooseDeep({ setting: paidCard ? 'pcc' : s, text, context, preference: preference(), limited: false, pccReady: true, cloudAllowed: true });
       if (early.brain === 'qwen') return askQwen(text, context, early.why);
       lastHistory = context.history ?? [];
       /* L1.3: when he has chosen the paid brain (or pressed "Ask" with its name), it answers this deep turn first; a picture

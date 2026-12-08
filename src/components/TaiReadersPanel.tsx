@@ -11,7 +11,7 @@
 // help at the row's full width. One switch per capability, meaning "TIA may use this": it reads On only when the
 // capability switch is set and LocAI's consent is armed; On arms the consent and sets the switch, Off clears the switch
 // and disarms. Mail is turned on by its account switches (no second master switch; "Turn Mail reading off" is gone).
-import { PaidSightToggle } from './TaiPaidSight';
+import { PaidSightTag } from './TaiPaidSight';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { Card, Toggle, Button } from './ui';
 import { RunsChoice } from './TaiCapabilitiesView';
@@ -79,7 +79,7 @@ export function TaiReadersPanel({ onChanged, entries, only = 'accounts', letDeci
     </Card>;
   return <>
     {error && <p className="ui-alert" role="alert" data-tai-readers>{error}</p>}
-    <Card className="tai-capability-row" data-tai-readers data-tai-capability="sense.reminders.read" data-enabled={remOn ? 'on' : 'off'} title="Reminders" status={status(REMINDERS[0]!, remOn)}
+    <Card className="tai-capability-row" data-tai-readers data-tai-capability="sense.reminders.read" data-enabled={remOn ? 'on' : 'off'} title={<>Reminders <PaidSightTag source="reminders" /></>} status={status(REMINDERS[0]!, remOn)}
       control={<Toggle label="Read your reminders" checked={remOn} showState={false} onChange={on => void setReminders(on)} data-tai-reader-toggle="reminders" />}
       description={remOn ? `Ask “what’s on my list?” or “anything due today?”.${lists?.length ? ' Pick the lists she may read.' : ''}` : 'Off. TIA can’t see your reminders.'}
       foot={remOn ? (excluded.length ? `${excluded.length} list${excluded.length === 1 ? '' : 's'} left out` : 'all lists') : undefined}>
@@ -90,26 +90,24 @@ export function TaiReadersPanel({ onChanged, entries, only = 'accounts', letDeci
         return <button key={l.id} type="button" className={`ui-chip${inc ? ' is-selected' : ''}`} aria-pressed={inc} aria-label={`Include ${l.name}`} data-tai-reader-list={l.id}
           onClick={() => void setExcluded(inc ? [...excluded, l.id] : excluded.filter(x => x !== l.id))}>{l.name}<span className="ui-chip-count">{l.open}</span></button>; })}</div>}
       {runs(REMINDERS[0]!, remOn)}
-      <PaidSightToggle source="reminders" />{/* v6.8.8.7 s3 (L2.2) */}
     </Card>
     {!accounts && <Card title="Mail" status={<span className="tai-chip is-passive">{mailWhy ? 'Mail not open' : 'Checking'}</span>} control={<Toggle label="Read Mail" checked={false} disabled showState={false} onChange={() => undefined} data-tai-reader-toggle="mail-checking" />}
       description={mailWhy ? `${mailWhy} Open the Mail app and ask again. LocAI never opens it for you.` : 'Checking the Mail app…'} foot={<Button variant="quiet" size="sm" disabled={busy} onClick={() => void refresh()}>{busy ? 'Checking…' : 'Check again'}</Button>} />}
     {accounts && !supported.length && <Card title="Mail" status={<span className="tai-chip is-passive">No account</span>} description="No iCloud or Gmail account in the Mail app. Add one in Mail › Settings › Accounts; it shows up here when you check again." data-tai-reader-mail-none
       foot={<Button variant="quiet" size="sm" disabled={busy} onClick={() => void refresh()}>{busy ? 'Checking…' : 'Check again'}</Button>} />}
-    {supported.map((a, i) => {
+    {supported.map(a => {
       const on = accountOn(a), label = `Read Mail: ${a.name || KIND_LABEL[a.kind]}${a.name && a.name !== KIND_LABEL[a.kind] ? ` (${KIND_LABEL[a.kind]})` : ''}`;
-      return <Card key={a.id} className="tai-capability-row" data-tai-capability="sense.mail.read" data-tai-mail-account={a.id} data-enabled={on ? 'on' : 'off'} title={`Mail: ${a.name || KIND_LABEL[a.kind]}`} status={status(MAIL[0]!, on)}
+      return <Card key={a.id} className="tai-capability-row" data-tai-capability="sense.mail.read" data-tai-mail-account={a.id} data-enabled={on ? 'on' : 'off'} title={<>{`Mail: ${a.name || KIND_LABEL[a.kind]}`} <PaidSightTag source="mail" /></>} status={status(MAIL[0]!, on)}
         control={<Toggle label={label} checked={on} showState={false} onChange={next => void setAccount(a, next)} data-tai-reader-toggle={`mail-${a.id}`} data-tai-reader-kind={a.kind} />}
-        description={on ? 'Ask “any new email?”, “emails from Sam” or “summarize the email from Sam”.' : 'Off. TIA can’t see this account.'} foot="counts only in Activity">{runs(MAIL[0]!, on)}{i === 0 && <PaidSightToggle source="mail" />}{/* v6.8.8.7 s3 (L2.2): once, on the first account's card */}</Card>;
+        description={on ? 'Ask “any new email?”, “emails from Sam” or “summarize the email from Sam”.' : 'Off. TIA can’t see this account.'} foot="counts only in Activity">{runs(MAIL[0]!, on)}</Card>;
     })}
     {ambiguousKinds.length > 0 && <p className="ui-note" role="status" data-tai-reader-ambiguous>You switched on {ambiguousKinds.map(k => KIND_LABEL[k]).join(' and ')} before LocAI told accounts apart, and Mail now has more than one. TIA reads none of them until you switch on the ones she may read.</p>}
     {others.length > 0 && <p className="ui-note" data-tai-reader-other>{others.length} other Mail account{others.length === 1 ? '' : 's'} (not iCloud or Gmail) {others.length === 1 ? 'is' : 'are'} never read in this build.</p>}
     {/* v6.8.6.6 Gate 4a: Contacts, read only, by stable identifier. macOS asks for Contacts access the first time. */}
-    <Card className="tai-capability-row" data-tai-capability="sense.contacts.read" data-enabled={contactsOn ? 'on' : 'off'} title="Contacts" status={status(CONTACTS[0]!, contactsOn)}
+    <Card className="tai-capability-row" data-tai-capability="sense.contacts.read" data-enabled={contactsOn ? 'on' : 'off'} title={<>Contacts <PaidSightTag source="contacts" /></>} status={status(CONTACTS[0]!, contactsOn)}
       control={<Toggle label="Read your contacts" checked={contactsOn} showState={false} onChange={on => void turn(CONTACTS, on, () => nativeConsentArm('contacts-read', { standing: true }), () => nativeConsentDisarm('contacts-read'))} data-tai-reader-toggle="contacts" />}
       description={contactsOn ? '“What’s Sam’s number?” Two people with the same name: she asks which.' : 'Off. TIA can’t look anyone up.'}>
       {macNote(CONTACTS[0]!)}{runs(CONTACTS[0]!, contactsOn)}
-      <PaidSightToggle source="contacts" />{/* v6.8.8.7 s3 (L2.2) */}
     </Card>
   </>;
 }

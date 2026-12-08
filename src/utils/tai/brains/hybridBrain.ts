@@ -44,7 +44,8 @@ import type { TaiTurnV1 } from '../sessionProtocol';
 import { unheardRest } from '../resumeReply';
 import { BRAIN_MANIFESTS } from './manifests';
 import { AppleGuardrailRefusal, AppleOverWindow, AppleUnavailable, APPLE_SUMMARY_MAX_CHARS, deliveredText, type AppleBrain, type AppleReplyRef } from './appleBrain';
-import { boundedExchange, keepAsked, turnArrangement, type DecisionExchange } from '../router/intents';
+import { boundedExchange, keepAsked, turnArrangement, deepToolsOn, type DecisionExchange } from '../router/intents';
+import { writerAsked } from '../browser/queryWriter';
 import { noteLookOnTurn } from '../capabilities/actionState';
 import { openWaiting, waitingLine, waitingLabel } from '../delivery/waiting';
 import { saveThis, type SaveThis } from '../save/saveThis';
@@ -719,7 +720,11 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         // Gate S R1 (CAL-02): Apple without its calendar tool cannot read the calendar, so it never answers a calendar turn.
         : decided.intent === 'calendar' && decided.answer === 'apple' && !appleTools.includes('calendar_read')
           ? { ...decided, answer: 'qwen' as const, reason: `${decided.reason} Calendar: Apple has no calendar tool now, so Qwen answers from LocAI's read.` }
-          : decided;
+          /* v6.8.8.7 s4 (P10): with the deep brain's turn tools on, its own look_up replaces the query writer: a turn that
+             needs fresh facts goes to the deep seat, which searches with its own words (one call, not two). */
+          : (decided as RouteDecision).needsFreshInformation === true && deepToolsOn() && decided.intent !== 'look'
+            ? { ...decided, answer: 'qwen' as const, reason: `${decided.reason} Fresh facts with the deep brain's tools on: it looks them up itself.` }
+            : decided;
       // v6.8.8 P1a (item 4): the responders read the decision's intent for the working state (planning), never the words.
       if (decision.intent) context = { ...context, routeIntent: decision.intent };
       /* v6.8.8 P1b (item 4): an honest "I don't know" about Ty is an answer. Cause: on Ty's 11-21 turn "What am I building
@@ -852,11 +857,15 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
          asked, and only then are resume and the rest read. */
       const prevReply = [...(context.history ?? [])].reverse().find(t => t.role === 'assistant' && t.id !== context.currentTurnId && (t.generatedText.trim() || t.route)) as (TaiTurnV1 & { route?: { lookup?: { followUp?: boolean } } }) | undefined;
       const afterSearch = !!prevReply?.route?.lookup && prevReply.route.lookup.followUp !== true;
+      /* v6.8.8.7 s4 (P10): her offer to look, from state, not words: her last reply was made on a turn that wanted the web
+         and got none (route.webWanted), so she was told to say so and offer. Any other question of hers is not an offer. */
+      const herOffered = answersHer && (prevReply?.route as { webWanted?: boolean } | undefined)?.webWanted === true;
+      const toolsLook = deepToolsOn();
       let exchangeAsked = false, exchangeOutcome: FreshLookupOutcome | 'no-report' | null = null;
       /* v6.8.8.6 session 6B (C1): this path starts a search only for his yes to her offer or a retry (the writer says which,
          queryWriter.ts startsSearch); telling her something, answering a question of hers that offered nothing, or asking
          her to remember something never does. A turn the decision marked fresh is looked up by the fresh path below. */
-      if (context.freshLookup && !context.hostRead && !unsettled && (answersHer || afterSearch) && decision.needsFreshInformation !== true) {
+      if (context.freshLookup && !context.hostRead && !unsettled && !toolsLook && writerAsked({ fresh: false, herOffered, afterSearch }) && decision.needsFreshInformation !== true) {
         exchangeAsked = true;
         let told: FreshLookupOutcome | null = null;
         dropHead();
@@ -947,6 +956,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       const lookUpForHandUp = async (by: 'apple' | 'qwen'): Promise<string | null> => {
         lookupOutcome = canLookUp ? 'hand-up' : 'not-offered';
         handUpFact(by, canLookUp ? 'none' : 'not-offered');
+        context.onRoute?.({ webWanted: true } as import('../sessionProtocol').TaiTurnRoute);   // P10: she offers to look; his yes goes to the writer
         return null;
       };
       /* v6.8.8.2 Gate F (F1): the pages read for the answer before are reused only when the typed decision says this turn
@@ -956,7 +966,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         const f = await context.webFollowUp();
         if (f != null) { spec?.drop(); dropHead(true); brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: decision.answer }); return settle(decision.answer, f); }
       }
-      if (context.freshLookup && decision.needsFreshInformation === true && !context.hostRead && !exchangeAsked) {
+      if (context.freshLookup && decision.needsFreshInformation === true && !context.hostRead && !exchangeAsked && !toolsLook) {
         /* v6.8.8 Gate T corrective (item 8). Ty's 11-22 turn "What can you tell me about the latest ChatGPT models?":
            the decision asked for fresh information, two pages were read, the reply was only "Looking that up." and no
            answer followed. Cause, from the code (his receipt was not read here): the turn followed one Qwen answered, so
@@ -970,6 +980,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         let told: FreshLookupOutcome | null = null;
         const web = await timedWait(id, 'web-lookup', context.freshLookup(decision, o => { told = o; }));
         lookupOutcome = told ?? (web != null ? 'answered' : 'no-report');
+        // P10: the turn wanted the web and the web did not answer it: whoever answers says so and may offer to look.
+        if (web == null && (told as FreshLookupOutcome | null) !== 'nothing-found') context.onRoute?.({ webWanted: true } as import('../sessionProtocol').TaiTurnRoute);
         if (web != null) { dropHead(true); brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: decision.answer }); return settle(decision.answer, web); }
       }
       if (context.cloudAuto && !adopt && decision.intent !== 'look' && !ownThings) {   // a turn with a picture never goes up; nor one only Ty can answer (Gate A2: about_ty)

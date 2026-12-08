@@ -15,10 +15,12 @@ import { AppleCloudSettings, MacGptSettings } from './TaiCloudLanes';
 import { Button, Segmented, Toggle } from './ui';
 import { LOCAL_BRAIN_OPTIONS, loadLocalBrainPreference, saveLocalBrainPreference, subscribeLocalBrain, localBrainRevision } from '../utils/tai/localBrain';
 import { appleContextBasis } from '../utils/tai/appleContext';
+import { accentOfCard } from '../utils/tai/brainAccent';
 import { DEEP_BRAIN_SENTENCE } from '../utils/tai/brains/deepBrainNames';
 import { DEEP_BRAIN_OPTIONS, lastDeepNow, loadDeepBrain, saveDeepBrain, subscribeDeepBrain, subscribeDeepNow, deepBrainRevision, type DeepBrain } from '../utils/tai/brains/deepSeat';
 import { subscribeCloudPrefs, cloudPrefsRevision } from '../utils/tai/cloudPrefs';
-import { TaiPaidDeepCard } from './TaiPaidDeepCard';
+import { TaiPaidCloudSettings } from './TaiPaidCloudSettings';
+import { subscribePaidChoice, paidChoiceRevision } from '../utils/tai/brains/paidChoice';
 
 /** The nearest allowed step (the store refuses anything off-step rather than rounding it silently). */
 const snap = (c: { min: number; step: number }, x: number) => Number((Math.round((x - c.min) / c.step) * c.step + c.min).toFixed(4));
@@ -29,6 +31,7 @@ export function TaiModelSettings({ mode, live, startedWith }: { mode: TaiSession
   useSyncExternalStore(subscribeModelConfig, modelConfigVersion);
   useSyncExternalStore(subscribeModelCapabilities, modelCapabilitiesVersion);
   useSyncExternalStore(subscribeDeepBrain, deepBrainRevision);
+  useSyncExternalStore(subscribePaidChoice, paidChoiceRevision);   // v6.8.8.7 s4 (P1): the paid card selected or left
   const cardId = cardForMode(mode), found = MODEL_CARDS.find(c => c.id === cardId), card = found ? modelCardFor(found, loadDeepBrain()) : undefined;   // v6.8.8.2 U5
   const [error, setError] = useState('');
   if (!card) return <section className="taui-model-settings" data-tai-model-settings="none"><p className="tai-fine">{mode === 'text' ? 'Notes only: no model, nothing to configure.' : 'Rehearsal: fixture dialogue, nothing to configure.'}</p></section>;
@@ -41,15 +44,17 @@ export function TaiModelSettings({ mode, live, startedWith }: { mode: TaiSession
   };
   /* v6.8.8.6 Gate R (Ty, 12-05: "no strays, no orphaned text"): the section has its own heading, and the model's facts
      line is the description under it, not a paragraph floating above the controls. */
-  return <section className="taui-model-settings" data-tai-model-settings={card.id} data-provider={card.id === 'xai-realtime' ? 'xai' : card.id.startsWith('gemini') ? 'gemini' : card.id === 'qwen-apple' ? 'hybrid' : card.id === 'qwen' ? 'qwen' : 'apple'} aria-label={`${card.title} settings`}>
+  return <section className="taui-model-settings" data-tai-model-settings={card.id} data-provider={card.id === 'paid-apple' ? accentOfCard('paid-apple') : card.id === 'xai-realtime' ? 'xai' : card.id.startsWith('gemini') ? 'gemini' : card.id === 'qwen-apple' ? 'hybrid' : card.id === 'qwen' ? 'qwen' : 'apple'} aria-label={`${card.title} settings`}>
     <h4 className="taui-open-head" id={`tai-params-${card.id}`}>{card.title} · parameters</h4>
     <p className="tai-fine taui-model-facts"><strong>{card.residency}</strong> · {card.egress} · {card.model}. {card.note}</p>
+    {/* v6.8.8.7 s4 (P1): the paid model's own settings first, under the list only while its card is selected. */}
+    {card.id === 'paid-apple' && <TaiPaidCloudSettings />}
     {sections.map(section => <SectionControls key={section} section={section} values={values} live={live} startedWith={startedWith ?? null} onSet={(k, v) => set(section, k, v)} onRestore={() => { try { restoreSectionDefaults(section); setError(''); } catch (e) { setError(String(e)); } }} multiple={sections.length > 1} />)}
     {sections.length < card.sections.length && <p className="tai-fine" data-tai-qwen-params-elsewhere>Qwen’s parameters are on the Qwen card; they apply here too when Qwen answers.</p>}
     {!card.sections.length && <p className="tai-fine" data-tai-model-no-controls>No generation settings are adjustable for this model here.</p>}
     {card.facts.length > 0 && <dl className="taui-model-truth" aria-label="Other settings">{card.facts.map(f => <Fact key={f.label} f={f} />)}</dl>}
     {/* v6.8.6 Gate B: TAI's Shortcuts cloud lanes. Apple Cloud is an escalation inside the local modes; MacGPT is its own card. */}
-    {card.id === 'macgpt' ? <MacGptSettings /> : card.family !== 'cloud' && card.id !== 'qwen-apple' && <AppleCloudSettings />}
+    {card.id === 'macgpt' ? <MacGptSettings /> : card.family !== 'cloud' && card.id !== 'qwen-apple' && card.id !== 'paid-apple' && <AppleCloudSettings />}
     {restored.length > 0 && <p className="tai-fine" role="status">Saved settings for {restored.join(', ')} were not valid and the defaults are in use.</p>}
     {error && <p className="tn-error" role="alert">{error}</p>}
   </section>;
@@ -134,8 +139,6 @@ export function TaiBrainSettings() {
     <h4 className="taui-open-head">Brains</h4>
     <LocalBrainSetting />
     <DeepBrainSetting />
-    {/* v6.8.8.7 s3 (L1.1): the paid deep brain, chosen for this run of LocAI only. */}
-    <TaiPaidDeepCard />
   </section>;
 }
 

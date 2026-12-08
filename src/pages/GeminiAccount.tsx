@@ -7,7 +7,7 @@ import { SpendLedger } from '../components/SpendLedger';
 import type { CatalogResult } from '../utils/gemini';
 import { ApiConsole } from '../components/ApiConsole';
 import { GeminiLiveProfileManager } from '../components/GeminiLiveProfileManager';
-import { GeminiKeyTierSetting } from '../components/TaiPaidDeepCard';
+import { GeminiKeyTierSetting } from '../components/TaiPaidCloudSettings';
 
 interface Props {
   onOpenConnections?:()=>void;

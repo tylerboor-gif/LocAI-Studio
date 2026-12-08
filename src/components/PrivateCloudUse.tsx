@@ -7,6 +7,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, ButtonRow, DetailPill, HueLegend, StackedBars, Stat, StatStrip, Surface, SurfaceHead } from './ui';
 import { readPccUse, useCsv, USE_KINDS, type AccountRoute, type PccUse, type UseCounts, type UseRow } from '../utils/tai/brains/pccAccount';
+import { paidSpendRows, paidDayOf, paidUseWords, spendOf, usdWords, type PaidSpendRow } from '../utils/tai/brains/paidSpend';
+import { paidModelOf } from '../utils/tai/brains/paidChoice';
 
 const ROUTES: ReadonlyArray<{ route: AccountRoute; label: string }> = [{ route: 'pcc', label: 'Private cloud' }, { route: 'cloud-pro', label: 'Cloud Pro' }];
 const sum = (row: UseRow, f: (c: UseCounts) => number) => ROUTES.reduce((n, r) => n + f(row.routes[r.route]), 0);
@@ -30,7 +32,13 @@ function download(text: string, name: string) {
   a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function PrivateCloudUse({ read = readPccUse }: { read?: typeof readPccUse }) {
+/* v6.8.8.7 s4 (P9): a conversation in which a paid model answered carries its spend here too, on its day and its row. */
+const labelOf = (model: string) => paidModelOf(model)?.label ?? model;
+const paidWordsOf = (rows: readonly PaidSpendRow[]) => paidUseWords(rows, labelOf);
+
+export function PrivateCloudUse({ read = readPccUse, paidRows = paidSpendRows }: { read?: typeof readPccUse; paidRows?: () => PaidSpendRow[] }) {
+  const paid = useMemo(() => paidRows(), [paidRows]);
+  const paidOnDay = (day: string) => paid.filter(r => paidDayOf(r.at) === day);
   const [use, setUse] = useState<PccUse | null | 'reading'>('reading');
   const [picked, setPicked] = useState<string | null>(null);
   useEffect(() => { let live = true; void read().then(u => { if (live) setUse(u); }); return () => { live = false; }; }, [read]);
@@ -48,19 +56,26 @@ export function PrivateCloudUse({ read = readPccUse }: { read?: typeof readPccUs
           <StatStrip>
             <Stat label="Private cloud today" value={today?.routes.pcc.answered ?? 0} hint={`answered · ${today?.routes.pcc.refused ?? 0} refused`} tone={(today?.routes.pcc.refused ?? 0) > 0 ? 'warn' : 'neutral'} data-use-today-pcc />
             <Stat label="Cloud Pro today" value={today?.routes['cloud-pro'].answered ?? 0} hint={`answered · ${today?.routes['cloud-pro'].refused ?? 0} refused`} tone={(today?.routes['cloud-pro'].refused ?? 0) > 0 ? 'warn' : 'neutral'} data-use-today-pro />
+            {paidOnDay(u.today).length > 0 && <Stat label="Paid brain today" value={usdWords(spendOf(paidOnDay(u.today)).usd)} hint={`${spendOf(paidOnDay(u.today)).turns} calls on your own key`} data-use-today-paid />}
           </StatStrip>
           {days.length > 0 && <>
             <StackedBars days={days} selected={picked ?? u.today} onPick={setPicked} label="Calls per day, the last 30 days" />
             <HueLegend label="What the bars show" items={[{ hue: 'good', label: 'Answered' }, { hue: 'bad', label: 'Refused' }]} />
           </>}
-          {shown ? <ul className="ins-fine" data-use-day={shown.day}>{[`${longDay(shown.day)}:`, ...useRowWords(shown)].map((l, i) => <li key={i}>{l}</li>)}</ul>
+          {shown ? <ul className="ins-fine" data-use-day={shown.day}>{[`${longDay(shown.day)}:`, ...useRowWords(shown), ...[paidWordsOf(paidOnDay(shown.day))].filter((x): x is string => !!x)].map((l, i) => <li key={i}>{l}</li>)}</ul>
             : <p className="ins-fine" role="status">No calls in the last {u.days} days.</p>}
           <ButtonRow>
             <DetailPill title="Day by day" hint={`The last ${u.days} days`} data-use-days>
-              {u.dayRows.length ? <ul className="ins-fine">{u.dayRows.map(d => <li key={d.day} data-use-day-row={d.day}><strong>{longDay(d.day)}</strong>: {useRowWords(d).join(' · ') || 'no calls'}</li>)}</ul> : <p className="ins-fine">No calls in the last {u.days} days.</p>}
+              {u.dayRows.length ? <ul className="ins-fine">{u.dayRows.map(d => <li key={d.day} data-use-day-row={d.day}><strong>{longDay(d.day)}</strong>: {[...useRowWords(d), paidWordsOf(paidOnDay(d.day))].filter(Boolean).join(' · ') || 'no calls'}</li>)}</ul> : <p className="ins-fine">No calls in the last {u.days} days.</p>}
             </DetailPill>
             <DetailPill title="Today's conversations" hint="One row per conversation, and LocAI's own calls" data-use-conversations>
-              {u.conversations.length ? <ul className="ins-fine">{u.conversations.map(c => <li key={c.id} data-use-conversation={c.id}><strong>{c.named ? `Conversation from ${clock(c.first)}` : c.id.replace(/[()]/g, '')}</strong>{c.named ? ` (until ${clock(c.last)})` : ''}: {useRowWords(c).join(' · ')}</li>)}</ul> : <p className="ins-fine">No calls today.</p>}
+              {(() => {
+                const todays = paidOnDay(u.today), only = [...new Set(todays.map(r => r.conversation).filter((x): x is string => !!x))].filter(id => !u.conversations.some(c => c.id === id));
+                return u.conversations.length || only.length ? <ul className="ins-fine">
+                  {u.conversations.map(c => <li key={c.id} data-use-conversation={c.id}><strong>{c.named ? `Conversation from ${clock(c.first)}` : c.id.replace(/[()]/g, '')}</strong>{c.named ? ` (until ${clock(c.last)})` : ''}: {[...useRowWords(c), paidWordsOf(todays.filter(r => r.conversation === c.id))].filter(Boolean).join(' · ')}</li>)}
+                  {only.map(id => { const rows = todays.filter(r => r.conversation === id); return <li key={id} data-use-conversation={id}><strong>Conversation from {clock(rows[0]!.at)}</strong> (until {clock(rows.at(-1)!.at)}): {paidWordsOf(rows)}</li>; })}
+                </ul> : <p className="ins-fine">No calls today.</p>;
+              })()}
             </DetailPill>
             <Button variant="quiet" size="sm" onClick={() => download(useCsv(u), `locai-private-cloud-use-${u.today}.csv`)} data-use-export>Export</Button>
           </ButtonRow>

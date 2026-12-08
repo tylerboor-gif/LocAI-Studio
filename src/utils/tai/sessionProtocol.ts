@@ -150,7 +150,7 @@ export interface TaiLocalGenerationReceipt {
   /** v6.8.8.6 session 6C (K5): a private-cloud deep turn whose call did not answer: what came back. */
   pccCall?: PccCallFacts;
   /** v6.8.8.7 s3 (L1.4): a paid deep turn: its model, tokens and cost (null when the provider gave no price). */
-  paid?: { provider: 'gemini' | 'anthropic'; model: string; inputTokens: number | null; outputTokens: number | null; costUsd: number | null };
+  paid?: { provider: 'gemini' | 'anthropic'; model: string; inputTokens: number | null; outputTokens: number | null; costUsd: number | null; tools?: { on: string[]; used: Array<{ tool: string; count: number }>; usd: number | null } };
   /** v6.8.5.1 — present only on a look turn: scalar facts about the one image Qwen received, never its pixels. */
   image?: TaiImageReceipt;
   /** v6.8.5.3 Gate E corrective — the prior conversation this request actually carried (after client bounds): counts
@@ -354,7 +354,9 @@ export interface TaiTurnRoute {
   deepBrain?: 'pcc' | 'qwen' | 'apple' | 'cloud-pro' | /** v6.8.8.7 s3 (L1) */ 'paid';
   /** v6.8.8.7 s3 (L1.4): the paid model that answered (its name), and what it used and cost (the turn's own record). */
   paidModel?: string;
-  paidSpend?: { provider: 'gemini' | 'anthropic'; model: string; inputTokens: number | null; outputTokens: number | null; costUsd: number | null };
+  /** v6.8.8.7 s4 (P10): this turn wanted the web and the web did not answer it, so her reply may offer to look (hybridBrain.ts). */
+  webWanted?: boolean;
+  paidSpend?: { provider: 'gemini' | 'anthropic'; model: string; inputTokens: number | null; outputTokens: number | null; costUsd: number | null; tools?: { on: string[]; used: Array<{ tool: string; count: number }>; usd: number | null } };
   /** v6.8.8.2 B7: Qwen was loaded for this turn (she said "Loading Qwen."). */
   qwenLoaded?: true;
   /** v6.8.8.2 B6: who looked at this turn's picture. */
@@ -622,7 +624,7 @@ export type TaiHeardBasis = 'synthesizer-reported-range' | 'played-to-completion
 
 /** Live spend basis. Local media is `local-zero`; Grok is a DERIVED elapsed-time estimate, never a settled invoice. */
 export interface TaiSpendBasisV1 {
-  kind: 'none' | 'local-zero' | 'xai-realtime-minute' | 'gemini-live-tokens';
+  kind: 'none' | 'local-zero' | 'xai-realtime-minute' | 'gemini-live-tokens' | /** v6.8.8.7 s4 (P9): a paid deep brain answered in it */ 'paid-turns';
   /** Published base rate (USD / minute) when metered; null when not metered or unknown. */
   ratePerMinuteUsd: number | null;
   elapsedMs: number;
