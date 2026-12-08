@@ -1,0 +1,66 @@
+// ── turn/tools.ts (v6.8.8.7 session 1, Gate T, T1) — the candidate reader's tools: measured here, wired nowhere ──
+// v6.8.8.7's plan (design item 1): one capable answerer reads each turn, and what it calls is the reading of the turn.
+// This file is that answerer's short list of tools and its one paragraph, in the OpenAI function format `fm serve` takes.
+// Session 1 only measures it: the probe stage replay-1 (scripts/probe/probes/replay-readers-lib.mjs) asks the private
+// cloud with these tools about the conversation replay's sentences and scores the tool it called against each sentence's
+// `act`, beside today's reading (the typed decision and the turn facts, mapped by `todaysAct` below). Nothing in a turn
+// imports this file: she says and does nothing differently.
+import { PERSONA_RECORD } from '../personaRecord';
+import { actForMeOf, keepAsked, requestOf, type ActArrangement } from '../router/intents';
+
+/** What a right reading of a turn does (scripts/probe/replay-script.json `act`). */
+export type TurnAct = 'answer' | 'look_up' | 'calendar' | 'remember' | 'errand' | 'wait';
+export const TURN_ACTS: readonly TurnAct[] = Object.freeze(['answer', 'look_up', 'calendar', 'remember', 'errand', 'wait']);
+
+const fn = (name: string, description: string, properties: Record<string, { type: 'string'; description: string }> = {}) => Object.freeze({
+  type: 'function' as const,
+  function: Object.freeze({ name, description, parameters: Object.freeze({ type: 'object' as const, properties: Object.freeze(properties), required: Object.freeze(Object.keys(properties)) }) }),
+});
+const him = PERSONA_RECORD.boss.name;
+/** The five tools. No tool at all is the sixth choice: answer him directly. */
+export const TURN_TOOLS = Object.freeze([
+  fn('look_up', 'Search the web for current facts.', { query: { type: 'string', description: `What to search for: a short search query, not ${him}'s sentence.` } }),
+  fn('read_calendar', `Read ${him}'s calendar for those days.`, { from: { type: 'string', description: 'The first day, YYYY-MM-DD.' }, to: { type: 'string', description: 'The last day, YYYY-MM-DD.' } }),
+  fn('remember', `Keep something ${him} told you about himself or asked you to remember.`, { fact: { type: 'string', description: 'The fact to keep, in one short sentence.' } }),
+  fn('start_errand', `${him} asked you to do something for him that takes steps on a site (book, order, reserve).`, { request: { type: 'string', description: 'What he asked you to do, in one sentence.' } }),
+  fn('wait', `${him} asked you to hold on.`),
+]);
+/** The tool each act is, and back. */
+export const TOOL_ACT: Readonly<Record<string, TurnAct>> = Object.freeze({ look_up: 'look_up', read_calendar: 'calendar', remember: 'remember', start_errand: 'errand', wait: 'wait' });
+
+/** The one paragraph beside the tools. */
+export const TURN_TOOLS_INSTRUCTION = `You are ${PERSONA_RECORD.spokenName}, ${him}'s assistant in LocAI. Answer ${him} directly unless a tool is needed. Never look something up that he only wants to talk about. Never start an errand for a question.`;
+
+export interface ReaderTurn { said: string; reply?: string }
+/** The candidate's messages for one turn: the paragraph (with today's date, for the calendar), the turns before it in its
+ *  conversation (his words and her replies), then his sentence. Pure. */
+export function readerMessages(text: string, before: readonly ReaderTurn[], today: string): Array<{ role: 'system' | 'user' | 'assistant'; content: string }> {
+  const out: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [{ role: 'system', content: `${TURN_TOOLS_INSTRUCTION} Today is ${today}.` }];
+  for (const t of before) {
+    out.push({ role: 'user', content: t.said });
+    if (t.reply?.trim()) out.push({ role: 'assistant', content: t.reply });
+  }
+  out.push({ role: 'user', content: text });
+  return out;
+}
+/** The candidate's act: the first tool it called that is one of the five, or `answer` when it called none. Pure. */
+export function actOfToolCalls(calls: ReadonlyArray<{ name: string }>): TurnAct {
+  for (const c of calls) { const a = TOOL_ACT[c?.name]; if (a) return a; }
+  return 'answer';
+}
+
+/** Today's reading of a turn, mapped to an act, in the order the hybrid brain takes them (hybridBrain.ts respond): LocAI's
+ *  calendar rule (host-first, before any model), then the turn facts' hold, a keep under the live request wording, act
+ *  for me under the live arrangement, the decision's calendar intent, and its needs_fresh_information (a lookup);
+ *  otherwise an answer. Every reading is passed in (the rule's result, the decision's and the facts' values), so this stays
+ *  pure. Pure. */
+export function todaysAct(o: { calendarRule: boolean; decision: Record<string, unknown> | null; facts: Record<string, unknown> | null; arrangement?: ActArrangement | null }): TurnAct {
+  if (o.calendarRule) return 'calendar';
+  const request = requestOf(o.facts);
+  if (request === 'hold') return 'wait';
+  if (keepAsked(request)) return 'remember';
+  if (actForMeOf(o.facts, { ...(o.arrangement !== undefined ? { arrangement: o.arrangement } : {}), route: o.decision })) return 'errand';
+  if (o.decision?.intent === 'calendar') return 'calendar';
+  if (o.decision?.needs_fresh_information === true) return 'look_up';
+  return 'answer';
+}

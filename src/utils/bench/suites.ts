@@ -513,6 +513,7 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6887-s1-replay-run.ts', // v6.8.8.7 s1 Gate R: the conversation replay run (one end before each new conversation, 24 sentences in order, whole answers never ended, window opened by replay and closed, Stop; rows, errands cancelled once, older records ignored, judged 24)
   'tests/mounted-ui/v6887-s1-replay-list.tsx', // v6.8.8.7 s1 Gate R mounted: the replay result (N of 24, Each sentence popover by numbered conversation with Pass/Miss and the reason in words, no internal id), the state line, and the button in the check-up row
   'tests/live-session/v6887-s1-pcc-said.ts', // v6.8.8.7 s1 Gate P1: what the private cloud said, as the page shows it (pccCallFactsOf keeps a bounded message and drops a non-string, callLine starts with Apple's words, lastFailureLine names the newest failed private-cloud call, privateCloudTodayLine adds it only when the last call failed)
+  'tests/live-session/v6887-s1-turn-tools.ts', // v6.8.8.7 s1 Gate T1: the candidate reader's tools (five function tools within the launcher's 8 tools and 8,192 characters, a tool call is its act, the first known wins, the reader's messages in order, the paragraph's three promises, today's reading mapped to an act in the hybrid brain's order)
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

@@ -1,0 +1,157 @@
+// v6.8.8.7 session 1, Gate T (T2) — stage `replay-1`: who should read a turn, measured, not wired. For each of the conversation
+// replay's 24 made-up sentences (scripts/probe/replay-script.json), given the turns before it in its conversation (his
+// sentences, and her replies from the last replay run's records when there is one), each reader names an act and is scored
+// against the sentence's `act`:
+//   today  the live typed decision and turn facts, asked through LocAI Senses as a turn asks them (route-1's way: bundled
+//          app code, the launcher, no conversation, no voice), mapped to an act by turn/tools.ts todaysAct, after LocAI's
+//          own calendar rule. Two on-device calls per sentence.
+//   pcc    Apple's private cloud with the candidate's tools (turn/tools.ts TURN_TOOLS), one call per sentence; its act is
+//          the tool it called, or `answer`. If its calls fail, its step is NOT RUN with the code Apple gave (P1).
+//   qwen   only if Qwen is already loaded, never loaded for this. LocAI's Qwen worker takes no tools by design
+//          (locai-qwen-worker.py: "no tools or media"), so this step reports why it could not run.
+// Numbers only on the receipt (right of 24, the missed cases as a bitmask, median ms, calls, failures, and for look-up
+// cases how many queries were not his sentence word for word). The made-up sentences and acts print on the terminal.
+import { bundleApp, senses, appleReady, median, codeOf } from './pickup-lib.mjs';
+import { launcher, LAUNCHER } from './launcher-client.mjs';
+import { readTurns } from './onit-lib.mjs';
+import { recordsBySentence, REPLAY_SUITE } from './replay-lib.mjs';
+import { lastRun, inWindow, loadReplayScript } from './replay.mjs';
+
+export const appCode = (root) => bundleApp(root, [
+  "export { TURN_TOOLS, TURN_TOOLS_INSTRUCTION, readerMessages, actOfToolCalls, todaysAct, TOOL_ACT } from './src/utils/tai/turn/tools';",
+  "export { ROUTER_SCHEMA, ROUTER_INSTRUCTIONS, TURN_FACTS_INSTRUCTIONS, turnFactsSchema, decisionPrompt, boundedExchange } from './src/utils/tai/router/intents';",
+  "export { calendarReadRequest, calendarToolRequest } from './src/utils/tai/senses/calendarRange';",
+].join('\n'), 'replay-readers');
+
+const say = (ctx, t) => { try { (ctx.out ?? process.stdout).write(`${t}\n`); } catch { /* no terminal */ } };
+const norm = (s) => String(s ?? '').toLowerCase().replace(/[‘’]/g, "'").replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+/** Each scripted turn with the turns before it in its conversation ({ said, reply }: her reply from the run's records, when
+ *  there are records). Pure. */
+export function contextsFor(script, records = [], since = 0) {
+  const by = recordsBySentence(records, script, since);
+  const replyOf = (id) => { const rs = by.get(id) ?? []; const r = [...rs].reverse().find((x) => Number.isFinite(x?.stages?.firstAudioOut)) ?? rs.at(-1); return String(r?.text?.response ?? ''); };
+  return script.map((t, i) => ({ turn: t, before: script.slice(0, i).filter((x) => x.conversation === t.conversation).map((x) => ({ said: x.text, reply: replyOf(x.id) })) }));
+}
+/** Was a look-up's query his sentence word for word (ignoring case and punctuation)? Pure. */
+export const verbatim = (query, text) => !!norm(query) && norm(query) === norm(text);
+/** The query a look_up call carried ('' when its arguments do not parse). Pure. */
+export const queryOf = (args) => { try { const v = JSON.parse(String(args ?? '')); return typeof v?.query === 'string' ? v.query : ''; } catch { return ''; } };
+const mask = (ids, script) => { let m = 0; script.forEach((t, i) => { if (i < 31 && ids.includes(t.id)) m |= 1 << i; }); return m >>> 0; };
+
+/** One reader's numbers from its rows ({ id, ok, act, ms, query? }). `prefix`: today, pcc, qwen. Pure. */
+export function readerMetrics(rows, script, prefix) {
+  const right = (t) => { const r = rows.find((x) => x.id === t.id); return !!r?.ok && r.act === t.act; };
+  const missed = script.filter((t) => !right(t)).map((t) => t.id);
+  const m = { [`${prefix}Cases`]: script.length, [`${prefix}Right`]: script.length - missed.length, [`${prefix}MissMask`]: mask(missed, script),
+    [`${prefix}Calls`]: rows.reduce((n, r) => n + (r.calls ?? 1), 0), [`${prefix}Failed`]: rows.filter((r) => !r.ok).length };
+  const ms = median(rows.filter((r) => r.ok).map((r) => r.ms)); m[`${prefix}MedianMs`] = Number.isFinite(ms) ? Math.round(ms) : -1;
+  // Look-up cases: how many it looked up, and how many of those queries were not his sentence word for word.
+  const look = script.filter((t) => t.act === 'look_up'), lookRows = rows.filter((r) => r.ok && r.act === 'look_up' && look.some((t) => t.id === r.id));
+  m[`${prefix}LookUps`] = lookRows.length;
+  if (rows.some((r) => typeof r.query === 'string')) m[`${prefix}QueryRewritten`] = lookRows.filter((r) => typeof r.query === 'string' && r.query && !verbatim(r.query, script.find((t) => t.id === r.id)?.text)).length;
+  return m;
+}
+/** The acts a reader got wrong, for the printed line ("a3 said look_up, wants answer"). Pure. */
+export const missedLine = (rows, script) => script.filter((t) => { const r = rows.find((x) => x.id === t.id); return !r?.ok || r.act !== t.act; })
+  .map((t) => { const r = rows.find((x) => x.id === t.id); return `${t.id} ${r?.ok ? `said ${r.act}` : 'failed'} (wants ${t.act})`; }).join(', ') || 'none';
+
+/** The replay's script and the last run's records (none when there was no run): the context each reader is given. */
+export async function replayContexts(ctx) {
+  const script = ctx.replayScript ?? loadReplayScript(ctx.root);
+  if (ctx.replayRecords) return { script, contexts: contextsFor(script, ctx.replayRecords, 0), withReplies: ctx.replayRecords.length > 0 };
+  const rows = await launcher(ctx, `/tai/telemetry/bench?suite=${REPLAY_SUITE}&limit=20`);
+  const run = rows.ok ? lastRun(rows.body?.runs) : null;
+  if (!run) return { script, contexts: contextsFor(script), withReplies: false };
+  const read = await readTurns(ctx, 1000);
+  const records = read.notRun ? [] : inWindow(read.turns, run, (ctx.now ?? Date.now)());
+  return { script, contexts: contextsFor(script, records, run.startedAt), withReplies: records.length > 0 };
+}
+const todayIso = (ctx) => new Date((ctx.now ?? Date.now)()).toISOString().slice(0, 10);
+
+/* ── today: the typed decision and the turn facts, as a turn asks them ─────────────────────────────────────────────── */
+const decided = (r) => ({ ok: r.ok, values: r.ok ? r.result?.values ?? null : null });
+async function todayRead(ctx, m, c, lessons) {
+  const t0 = performance.now(), last = c.before.at(-1);
+  const exchange = last ? m.boundedExchange(last.said, last.reply ?? '') : null;
+  if (m.calendarReadRequest(c.turn.text) || m.calendarToolRequest(c.turn.text)) return { id: c.turn.id, ok: true, act: 'calendar', ms: 0, calls: 0 };   // LocAI's rule: no model
+  const schema = { name: m.ROUTER_SCHEMA.name, fields: m.ROUTER_SCHEMA.fields.map((f) => ({ ...f, ...(f.choices ? { choices: [...f.choices] } : {}) })) };
+  const facts = m.turnFactsSchema(!!exchange);
+  const [d, f] = await Promise.all([
+    senses(ctx, 'appleModel', 'decide', { prompt: m.decisionPrompt(c.turn.text, exchange), instructions: `${m.ROUTER_INSTRUCTIONS}${lessons ? `\n${lessons}` : ''}`, schema, temperature: 0 }, { deadlineMs: 15000 }),
+    senses(ctx, 'appleModel', 'decide', { prompt: m.decisionPrompt(c.turn.text, exchange), instructions: `${m.TURN_FACTS_INSTRUCTIONS}${exchange && lessons ? `\n${lessons}` : ''}`, schema: { name: facts.name, fields: facts.fields.map((x) => ({ ...x, ...(x.choices ? { choices: [...x.choices] } : {}) })) }, temperature: 0 }, { deadlineMs: 15000 }),
+  ]);
+  const dd = decided(d), ff = decided(f), ms = Math.round(performance.now() - t0);
+  if (!dd.ok) return { id: c.turn.id, ok: false, ms, calls: 2 };
+  return { id: c.turn.id, ok: true, act: m.todaysAct({ calendarRule: false, decision: dd.values, facts: ff.ok ? ff.values : null }), ms, calls: 2 };
+}
+export async function runToday(ctx) {
+  if (ctx.platform !== 'darwin' && !ctx.twin) return { status: 'not-run', code: 'PLATFORM' };
+  const notReady = await appleReady(ctx); if (notReady) return notReady;
+  const m = ctx.app ?? await appCode(ctx.root);
+  const { script, contexts, withReplies } = await replayContexts(ctx);
+  const rules = ctx.lessons !== undefined ? { body: { lessons: ctx.lessons == null ? null : { text: ctx.lessons } } } : await launcher(ctx, '/tai/telemetry/rules?changes=0');
+  const lessons = typeof rules?.body?.lessons?.text === 'string' && rules.body.lessons.text.trim() ? rules.body.lessons.text : null;
+  say(ctx, `Today's reading: the typed decision and the turn facts for ${script.length} sentences (about ${script.length * 2} on-device decisions, no private-cloud call).`);
+  const rows = [];
+  for (const c of contexts) { ctx.event?.(`today ${c.turn.id}`); rows.push(await todayRead(ctx, m, c, lessons)); }
+  const metrics = { ...readerMetrics(rows, script, 'today'), withHerReplies: withReplies };
+  say(ctx, `  today: ${metrics.todayRight}/${script.length} right, median ${metrics.todayMedianMs} ms; missed ${missedLine(rows, script)}`);
+  // Judged on the sentences that asked the model (LocAI's calendar rule needs none).
+  const asked = rows.filter((r) => (r.calls ?? 1) > 0);
+  if (asked.length && asked.every((r) => !r.ok)) return { status: 'fail', code: 'DECISIONS_FAILED', metrics };
+  return { status: 'pass', code: 'MEASURED', metrics };
+}
+
+/* ── the private cloud with the candidate's tools ─────────────────────────────────────────────────────────────────── */
+/** One private-cloud read of one sentence: the tools it called (whole, P2), or why it failed (P1's code). */
+export async function pccRead(ctx, m, c, today) {
+  const f = ctx.fetchImpl ?? fetch, t0 = performance.now();
+  try {
+    const r = await f(`${LAUNCHER}/tai/pcc/chat`, { method: 'POST', headers: { 'x-locai-client': 'locai-app', 'content-type': 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(60_000),
+      body: JSON.stringify({ requestId: `replay-pcc-${c.turn.id}-${Date.now().toString(36)}`, purpose: 'probe', temperature: 0, maxTokens: 300, tools: m.TURN_TOOLS, messages: m.readerMessages(c.turn.text, c.before, today) }) });
+    const ms = Math.round(performance.now() - t0);
+    if (!r.ok) return { id: c.turn.id, ok: false, ms, code: `http-${r.status}` };
+    const tools = []; let failed = null;
+    for (const line of (await r.text()).split('\n')) {
+      if (!line.trim()) continue;
+      let j; try { j = JSON.parse(line); } catch { continue; }
+      if (j.type === 'tool' && typeof j.name === 'string') tools.push({ name: j.name, arguments: String(j.arguments ?? '') });
+      if (j.type === 'error') failed = String(j.receipt?.error?.apple ?? j.code ?? 'error');
+    }
+    if (failed) return { id: c.turn.id, ok: false, ms, code: failed };
+    const act = m.actOfToolCalls(tools), look = tools.find((t) => t.name === 'look_up');
+    return { id: c.turn.id, ok: true, act, ms, ...(act === 'look_up' ? { query: queryOf(look?.arguments) } : {}) };
+  } catch (e) { return { id: c.turn.id, ok: false, ms: Math.round(performance.now() - t0), code: e?.name === 'TimeoutError' ? 'timeout' : (e?.cause?.code ?? e?.code) === 'ECONNREFUSED' ? 'not-running' : 'request-failed' }; }
+}
+/** The most common failure code among rows (for a NOT RUN step). Pure. */
+export const commonCode = (rows) => { const n = new Map(); for (const r of rows) if (!r.ok) n.set(r.code ?? 'error', (n.get(r.code ?? 'error') ?? 0) + 1); return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'error'; };
+export async function runPcc(ctx) {
+  if (ctx.platform !== 'darwin' && !ctx.twin) return { status: 'not-run', code: 'PLATFORM' };
+  const st = await launcher(ctx, '/tai/pcc/status');
+  if (st.notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };
+  if (st.ok && st.body?.state !== 'ready') return { status: 'not-run', code: codeOf('PCC', st.body?.state ?? 'unknown') };
+  const m = ctx.app ?? await appCode(ctx.root);
+  const { script, contexts, withReplies } = await replayContexts(ctx), today = todayIso(ctx);
+  say(ctx, `The private cloud with the candidate's tools: one call per sentence (${script.length} private-cloud calls, made-up sentences).`);
+  const rows = [];
+  for (const c of contexts) {
+    ctx.event?.(`pcc ${c.turn.id}`);
+    const r = await pccRead(ctx, m, c, today); rows.push(r);
+    // Three failures in a row before any answer: the private cloud is out; the rest are not asked (calls are not wasted).
+    if (rows.length >= 3 && rows.every((x) => !x.ok)) break;
+  }
+  const metrics = { ...readerMetrics(rows, script, 'pcc'), asked: rows.length, withHerReplies: withReplies };
+  if (rows.every((r) => !r.ok)) { const code = commonCode(rows); say(ctx, `  pcc: not run, every call failed (${code}).`); return { status: 'not-run', code: codeOf('PCC', code), metrics }; }
+  say(ctx, `  pcc: ${metrics.pccRight}/${script.length} right, median ${metrics.pccMedianMs} ms, ${metrics.pccFailed} failed; look-ups ${metrics.pccLookUps}, ${metrics.pccQueryRewritten ?? 0} not his sentence word for word; missed ${missedLine(rows, script)}`);
+  return { status: 'pass', code: 'MEASURED', metrics };
+}
+
+/* ── Qwen with the same tools ─────────────────────────────────────────────────────────────────────────────────────── */
+export async function runQwen(ctx) {
+  const st = await launcher(ctx, '/tai/local/status');
+  if (st.notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };
+  const loaded = st.ok && Number.isInteger(st.body?.pid) && st.body?.state === 'ready';
+  say(ctx, loaded ? "Qwen is loaded, but LocAI's Qwen worker takes no tools (by design), so he is not asked." : 'Qwen is not loaded, so he is not asked (never loaded for this).');
+  return { status: 'not-run', code: loaded ? 'QWEN_TAKES_NO_TOOLS' : 'QWEN_NOT_LOADED' };
+}
