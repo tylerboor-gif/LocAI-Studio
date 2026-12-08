@@ -7,7 +7,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import { createTypedRouter, type Decide, type Facts } from '../../src/utils/tai/router/router';
-import { setArrangementForRun } from '../../src/utils/tai/router/intents';
+import { setArrangementForRun, setDeepTrial } from '../../src/utils/tai/router/intents';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
@@ -45,15 +45,17 @@ await provesAsync({ ...C, id: 'v6887.s2.t3.deep_first_sends_an_ordinary_turn_to_
 });
 
 await provesAsync({ ...C, id: 'v6887.s2.t3.not_ready_or_split_the_router_is_asked_as_before', sourceRef: 'hybridBrain.ts respond (deepFirstReady false; split)' }, async () => {
+  /* v6.8.8.7 s4 (M3): a replay's held arrangement no longer asks deepFirstReady (that is proved in v6887-s4-measure.ts); the
+     readiness still decides for Ty's own trial (M5), which is not held. */
   try {
-    setArrangementForRun({ arrangement: 'deep-first', deepTools: true });
+    setDeepTrial(true);
     const h = await build(async () => false);
     const t = await h.turn('Why is my mix muddy in the low mids?');
     assert.ok(h.seen.decide + h.seen.facts >= 1, 'the router is called'); assert.ok(!t.routes.some(r => r.turnArrangement === 'deep-first'));
     assert.ok(h.qwenCtx.every(c => (c as { deepFirst?: boolean }).deepFirst === undefined), 'no turn is marked deepFirst');
     const thrown = await build(async () => { throw new Error('account unreadable'); });
     await thrown.turn('Why is my mix muddy in the low mids?'); assert.ok(thrown.seen.decide + thrown.seen.facts >= 1, 'a readiness that throws is not ready');
-  } finally { setArrangementForRun(null); }
+  } finally { setDeepTrial(false); }
   // the live arrangement (split) never asks deepFirstReady
   let asked = 0; const h = await build(async () => { asked++; return true; });
   await h.turn('Why is my mix muddy in the low mids?');

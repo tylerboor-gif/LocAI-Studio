@@ -98,7 +98,7 @@ await provesAsync({ ...C, id: 'v6887.s1.replay.button_in_checkup_row_and_idle_li
     const btn = q(m.host, '[data-sk-replay-start]');
     assert.ok(btn, 'the Conversation replay button is on the Skills page');
     assert.equal((btn!.textContent ?? '').trim(), 'Conversation replay', 'the button says what it is');
-    assert.equal(btn!.closest('[role="group"]'), q(m.host, '[data-sk-start-quick]')!.closest('[role="group"]'), 'it sits in the same button row as the quick check-up');
+    assert.equal(btn!.closest('[data-sk-check-row]'), q(m.host, '[data-sk-check-row="replay"]'), 'it sits in the replay\'s own row (v6.8.8.7 s4 M1; it was in the quick check-up\'s button row)');
     assert.equal((btn as HTMLButtonElement).disabled, false, 'it is ready while nothing else runs');
     assert.equal(q(m.host, '[data-sk-replay-state]')?.textContent, 'Conversation replay: about 8 minutes · she speaks each answer.', 'the idle line is shown');
     assert.equal(q(m.host, '[data-sk-replay-result]'), null, 'no result before a run');

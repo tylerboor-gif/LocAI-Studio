@@ -23,7 +23,7 @@ const call = (name: string, args: Record<string, unknown> | string = {}, id = `c
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 proves({ ...C, id: 'v6887.s2.t2.both_settings_are_off_and_split_and_follow_the_run_then_return', sourceRef: 'router/intents.ts LIVE_DEEP_TOOLS, LIVE_TURN_ARRANGEMENT, setArrangementForRun' }, () => {
-  assert.equal(LIVE_DEEP_TOOLS, false); assert.equal(LIVE_TURN_ARRANGEMENT, 'split'); assert.deepEqual([...TURN_ARRANGEMENTS], ['split', 'deep-first']);
+  assert.deepEqual(LIVE_DEEP_TOOLS, { pcc: false, paid: false }); assert.deepEqual(LIVE_TURN_ARRANGEMENT, { pcc: 'split', paid: 'split' });   // v6.8.8.7 s4 M4: one value per deep brain, today's values assert.deepEqual([...TURN_ARRANGEMENTS], ['split', 'deep-first']);
   assert.equal(deepToolsOn(), false); assert.equal(turnArrangement(), 'split');
   try {
     setArrangementForRun({ arrangement: 'deep-first', deepTools: true });

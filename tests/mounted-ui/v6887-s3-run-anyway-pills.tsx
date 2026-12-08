@@ -6,7 +6,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ReplayArrangementPills, ReplayButton, useConversationReplay } from '../../src/components/insights/ConversationReplay';
+import { ReplayArrangementPills, ReplayButton, ReplayOverrideLines, ReplayRunAnyway, useConversationReplay } from '../../src/components/insights/ConversationReplay';
 import { InsightsSkills } from '../../src/components/insights/InsightsSkills';
 import type { InsightsTabProps } from '../../src/components/insights/types';
 import { REPLAY_TURNS, replayCalls, type ReplayArrangement, type runConversationReplay } from '../../src/utils/tai/telemetry/replay';
@@ -26,7 +26,7 @@ const LIMITED: PccPlan = { allowed: false, why: 'limited', line: 'Apple\'s priva
 
 function Harness({ run, plan, override }: { run: typeof runConversationReplay; plan: (a: ReplayArrangement) => Promise<PccPlan>; override: (o: { kind: 'checkup' | 'probe' | 'replay'; planned: number }) => Promise<PccOverride | null> }) {
   const replay = useConversationReplay(run, plan as never, override as never);
-  return <div><ReplayArrangementPills replay={replay} /><ReplayButton replay={replay} disabled={false} /></div>;
+  return <div><ReplayArrangementPills replay={replay} /><ReplayButton replay={replay} disabled={false} /><ReplayRunAnyway replay={replay} /><ReplayOverrideLines replay={replay} /></div>;   // v6.8.8.7 s4 M1: the anyway button and its lines moved out of the pills
 }
 const mount = async (node: React.ReactNode) => {
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);

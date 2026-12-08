@@ -1944,3 +1944,19 @@ Gate P made the paid brain a card ("Apple + Paid Cloud"), removed the "Answers d
 | `tests/mounted-ui/v6887-s2-allowance-chip.tsx`, `v6887-s3-private-cloud-use.tsx`, `v6883-gate-b.tsx` | Rewrite (the chip's text), rule 19 | The chip reads Apple's mark and the count; the words "Private cloud:" are gone. |
 | `tests/mounted-ui/tai-model-cards.tsx`, `tests/storage-integrity/tai-model-config.ts` | Rewrite (one list each), rule 19 | `paid-apple` sits directly after `qwen-apple`. |
 | `tests/live-session/v6886-s5b-gate-r-query.ts`, `v6882-gate-f.ts`, `v688-p1a-turns.ts` | Rewrite (rigs and three assertions), rule 19 | A question of hers is no longer an offer: the writer reads his next turn only after a reply made on a turn that wanted the web and got none (`route.webWanted`), or just after a search. The rigs keep her turn's route and mark the offer as the real turn does; new proofs: a question that offered nothing asks no writer, and with the deep brain's tools on the writer is not asked and a fresh turn goes to the deep seat. |
+
+## v6.8.8.7 session 4, Gate M
+
+Gate M made each check that costs private-cloud calls its own row in TIA › Check-up (one "Run it anyway" beside its button), let the replay's deep seat be the paid model (priced from its record, no account call), held a replay's arrangement for its whole run, kept the deep-tools and turn-arrangement settings per deep brain, and added Ty's trial switch.
+
+| File | Disposition | What it checks / what replaced what |
+|---|---|---|
+| `tests/live-session/v6887-s4-measure.ts` | Keep (new), change-impact | M3 to M5 (see `src/utils/bench/suites.ts`). M2 is proved through `deepFirstReadyOf` (host.ts), the pure rule `deepFirstReady` calls; M5 includes that an "As she is" run holds the live settings under the trial. |
+| `tests/mounted-ui/v6887-s4-checkup-rows.tsx` | Keep (new), change-impact | M1, M3 and M5 mounted (see `suites.ts`). |
+| `tests/live-session/v6887-s2-deep-tools.ts` | Rewrite (one assertion, proof `v6887.s2.t2.both_settings_are_off_and_split_and_follow_the_run_then_return`), rule 19 | `LIVE_DEEP_TOOLS` and `LIVE_TURN_ARRANGEMENT` are records per deep brain (`{ pcc, paid }`); the pins are `{ pcc: false, paid: false }` and `{ pcc: 'split', paid: 'split' }`, today's values. |
+| `tests/live-session/v6887-s2-replay-arrangement.ts` | Rewrite (one constant, three proofs), rule 19 | The live values are read from the private cloud's entry of each record (no paid choice is set in that file). |
+| `tests/live-session/v6887-s2-deep-first.ts` | Rewrite (one proof, `v6887.s2.t3.not_ready_or_split_the_router_is_asked_as_before`), rule 19 | A replay's held arrangement no longer asks `deepFirstReady` (it holds whoever sits in the deep seat), so "not ready" is proved through Ty's trial, which is not held; the held case is proved in `v6887-s4-measure.ts`. |
+| `tests/mounted-ui/v6887-s3-run-anyway-pills.tsx` | Rewrite (the harness), rule 19 | "Run it anyway" and its lines left `ReplayArrangementPills` (new `ReplayRunAnyway`, `ReplayOverrideLines`); the harness mounts them beside the button. Every assertion is unchanged. |
+| `tests/mounted-ui/v6887-s1-replay-list.tsx` | Rewrite (one assertion, proof `v6887.s1.replay.button_in_checkup_row_and_idle_line`), rule 19 | The replay button now sits in its own row (`data-sk-check-row="replay"`), not in the quick check-up's button row. |
+
+**Ran and passed unchanged** (pinned to something Gate M touched): `live-session/v6886-s5b-gate-r-query.ts`, `v6887-s1-replay-run.ts`, `v6887-s3-run-anyway.ts`, `v6887-s4-paid-brain.ts`, `tai-persona-registry.tsx`; `exact-models/v6884-integration-gaps.ts`; `mounted-ui/v6872-insights-skills.tsx`, `v6886-s6c-k5-skills-not-run.tsx`, `v6887-s2-replay-pills.tsx`, `v6887-s2-allowance-chip.tsx`, `v6887-s4-paid-card.tsx`, `tai-rail-rehome.tsx`, `app-root.tsx`, `v6883-corrective-g2.tsx`, `v688-k2-capability-rows.tsx`.

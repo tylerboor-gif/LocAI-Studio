@@ -82,6 +82,18 @@ export const TRANSPORT_LABEL: Record<TaiSessionMode, string> = { text: 'Notes on
 Object.defineProperty(TRANSPORT_LABEL, 'qwen-apple', { get: () => hybridLabel(loadDeepBrain()), enumerable: true, configurable: true });
 setHybridSeat(() => loadDeepBrain());
 
+/** v6.8.8.7 s4 (M2): "deep brain first" applies whenever the deep brain can answer: not while the cloud is blocked (zero
+ *  egress); with a paid model selected, when it is ready (its key is there); else the private cloud holds the seat, is not
+ *  limited and its launcher is not down. Conversation's reserve holds back checks only, never how she answers. Pure. */
+export function deepFirstReadyOf(i: { blocked: boolean; paidChosen: boolean; paidReady: boolean; deepSetting: 'pcc' | 'qwen';
+  account: { down?: unknown; routes: { pcc: { limited?: unknown } } } | null }): boolean {
+  if (i.blocked) return false;
+  if (i.paidChosen) return i.paidReady;
+  if (i.deepSetting !== 'pcc') return false;
+  const r = i.account?.routes.pcc;
+  return !!r && !r.limited && !i.account?.down;
+}
+
 /** v6.8.6.3 Gate A (A04): Zero-egress means nothing leaves this Mac, so a cloud voice session does not connect. */
 const zeroEgressBlocksSession = () => loadCloudPrefs().zeroEgress ? 'Zero-egress is on, so nothing leaves this Mac: this cloud voice session was not connected. Turn Zero-egress off in What TIA can do to use it.' : null;
 export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: TaiSessionV1) => void; getXaiApiKey?: () => string | undefined; getEvidenceContext?: () => EvidenceContext; route?: TurnRouter; onHybridEvent?: (e: HybridEvent) => void; senses?: HybridSenses;
@@ -135,13 +147,8 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
       /* v6.8.8.7 s4 (M2): "deep brain first" applies whenever the deep brain can answer: a paid model selected (and its key
          there), or the private cloud up and not limited. Conversation's reserve holds back checks only, never how she
          answers (on 12-08 it sent every replay turn to split at 97 of about 140). */
-      deepFirstReady: async () => {
-        if (cloudBlockedReason(loadCloudPrefs())) return false;
-        if (paidChoice()) return paidReadiness().ready;
-        if (loadDeepBrain() !== 'pcc') return false;
-        const a = await readPccAccount(), r = a?.routes.pcc;
-        return !!r && !r.limited && !a?.down;
-      } });
+      deepFirstReady: async () => deepFirstReadyOf({ blocked: !!cloudBlockedReason(loadCloudPrefs()), paidChosen: !!paidChoice(), paidReady: paidReadiness().ready,
+        deepSetting: loadDeepBrain(), account: paidChoice() || loadDeepBrain() !== 'pcc' ? null : await readPccAccount() }) });
     hybrid.onEvent = opts.onHybridEvent;
     return hybrid;
   };

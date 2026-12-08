@@ -12,7 +12,7 @@ import { runSpeedScript, REPLAY_SCRIPT, type SpeedScriptProgress } from './speed
 import { flushTelemetry, putBenchRun, telemetryTurns } from './client';
 import { errandClose } from '../standing/client';
 import { PERSONA_RECORD } from '../personaRecord';
-import { setArrangementForRun } from '../router/intents';
+import { setArrangementForRun, deepSeatNow, LIVE_TURN_ARRANGEMENT, LIVE_DEEP_TOOLS } from '../router/intents';
 import { paidChoice, paidModelOf } from '../brains/paidChoice';
 import { priceFor } from '../../pricing';
 import { estimateTextRequestUsd } from '../../inferenceBroker';
@@ -82,7 +82,9 @@ export async function runConversationReplay(o: { signal?: AbortSignal; onProgres
   const putRow = d.putRow ?? putBenchRun;
   await putRow(replayRow(since, { state: 'running', done: 0, total: REPLAY_TURNS.length }, null, o.arrangement)).catch(() => undefined);
   // J3: this run's arrangement, for this run only; the live settings are back the moment it ends, however it ends.
-  setArrangementForRun(o.arrangement === 'deep-first' ? { arrangement: 'deep-first', deepTools: true } : null);
+  /* v6.8.8.7 s4 (M5): "As she is" holds today's live settings for the seat in use, so Ty's trial (if on) never colours it. */
+  const seat = deepSeatNow();
+  setArrangementForRun(o.arrangement === 'deep-first' ? { arrangement: 'deep-first', deepTools: true } : { arrangement: LIVE_TURN_ARRANGEMENT[seat], deepTools: LIVE_DEEP_TOOLS[seat] });
   let progress: SpeedScriptProgress;
   try { progress = await (d.run ?? runSpeedScript)({ part: 'replay', signal: o.signal, onProgress: o.onProgress }); }
   finally { setArrangementForRun(null); if (o.override) await (d.endOverride ?? endPccOverride)('replay'); invalidatePccAccount(); }
