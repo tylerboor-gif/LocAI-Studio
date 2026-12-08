@@ -649,8 +649,8 @@ test('P2 the chat route sends {type:"tool", name, arguments} once per whole call
   await r.svc.stop();
 });
 
-test('F2 the chat route passes on 8 tools and exactly 8192 characters; a 9th tool, 8193 characters or a non-array is a 422 too-many-tools and fm serve receives nothing', async () => {
-  assert.equal(MAX_TOOLS, 8); assert.equal(MAX_TOOLS_CHARS, 8192);
+test('F2 the chat route passes on MAX_TOOLS (12) tools and exactly MAX_TOOLS_CHARS (12288) characters; one tool more, one character more or a non-array is a 422 too-many-tools and fm serve receives nothing', async () => {
+  assert.equal(MAX_TOOLS, 12); assert.equal(MAX_TOOLS_CHARS, 12288);
   const tool = (n, pad = 0) => ({ type: 'function', function: { name: `t${n}`, description: 'd'.repeat(pad), parameters: { type: 'object', properties: {} } } });
   async function sent(tools, id) {
     const bodies = [];
@@ -669,15 +669,15 @@ test('F2 the chat route passes on 8 tools and exactly 8192 characters; a 9th too
     assert.equal(typeof x.out.body.error, 'string', `${why}: a plain sentence`); assert.ok(x.out.body.error.length > 10);
     assert.equal(x.bodies.length, 0, `${why}: fm serve receives nothing`); assert.equal(x.lines.length, 0, `${why}: no stream`); assert.equal(x.receipts, 0, `${why}: no receipt`);
   };
-  const eight = Array.from({ length: 8 }, (_, i) => tool(i));
-  await passes(eight, 'f2-eight', 8, 'eight tools pass');
-  await refused([...eight, tool(8)], 'f2-nine', 'a ninth tool');
-  const base = JSON.stringify([tool(0)]).length, edge = [tool(0, 8192 - base)];
-  assert.equal(JSON.stringify(edge).length, 8192, 'the test\'s own tool is exactly 8192 characters');
-  await passes(edge, 'f2-edge', 1, '8192 characters pass');
-  const over = [tool(0, 8193 - base)];
-  assert.equal(JSON.stringify(over).length, 8193);
-  await refused(over, 'f2-over', '8193 characters');
+  const eight = Array.from({ length: MAX_TOOLS }, (_, i) => tool(i));
+  await passes(eight, 'f2-eight', MAX_TOOLS, 'the most tools pass');
+  await refused([...eight, tool(MAX_TOOLS)], 'f2-nine', 'one tool more');
+  const base = JSON.stringify([tool(0)]).length, edge = [tool(0, MAX_TOOLS_CHARS - base)];
+  assert.equal(JSON.stringify(edge).length, MAX_TOOLS_CHARS, 'the test\'s own tool is exactly the limit');
+  await passes(edge, 'f2-edge', 1, 'the most characters pass');
+  const over = [tool(0, MAX_TOOLS_CHARS + 1 - base)];
+  assert.equal(JSON.stringify(over).length, MAX_TOOLS_CHARS + 1);
+  await refused(over, 'f2-over', 'one character more');
   await refused({ not: 'an array' }, 'f2-object', 'a non-array');
   await refused('t0', 'f2-string', 'a string');
   const empty = await sent([], 'f2-empty');
@@ -889,7 +889,7 @@ test('T1 generate: tools go to fm serve\'s body and each whole call streams back
   await r.svc.stop();
 });
 
-test('T1 generate: a second call with the tool exchange reaches fm serve; 9 tools is a 422 too-many-tools and nothing is sent', async () => {
+test('T1 generate: a second call with the tool exchange reaches fm serve; one tool more than MAX_TOOLS is a 422 too-many-tools and nothing is sent', async () => {
   const bodies = [];
   const r = rig({ port: PORT, fetchImpl: async (url, init) => { if (String(url).endsWith('/health')) return new Response('ok'); bodies.push(JSON.parse(init.body)); return new Response(sseBody(SSE), { status: 200 }); } });
   await r.svc.start();
@@ -899,7 +899,7 @@ test('T1 generate: a second call with the tool exchange reaches fm serve; 9 tool
   assert.equal(bodies.length, 1);
   assert.deepEqual(bodies[0].messages.map(x => x.role), ['user', 'assistant', 'tool']);
   assert.equal(a.lines.at(-1).type, 'completed');
-  const nine = Array.from({ length: 9 }, (_, i) => ({ type: 'function', function: { name: `t${i}`, parameters: { type: 'object', properties: {} } } }));
+  const nine = Array.from({ length: MAX_TOOLS + 1 }, (_, i) => ({ type: 'function', function: { name: `t${i}`, parameters: { type: 'object', properties: {} } } }));
   const b = sink();
   const out = await call(r.svc, 'POST', '/tai/pcc/generate', { requestId: 't1-nine', messages: [{ role: 'user', content: 'hi' }], tools: nine }, undefined, b.res);
   assert.equal(out.code, 422); assert.equal(out.body.code, 'too-many-tools');

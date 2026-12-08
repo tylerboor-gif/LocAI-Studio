@@ -4,10 +4,10 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { proves, finishEvidenceSuite } from '../support/evidence';
-import { TURN_TOOLS, TOOL_ACT, TURN_TOOLS_INSTRUCTION, TURN_ACTS, readerMessages, actOfToolCalls, todaysAct } from '../../src/utils/tai/turn/tools';
+import { TURN_TOOLS, turnToolsNow, TOOL_ACT, TURN_TOOLS_INSTRUCTION, TURN_ACTS, readerMessages, actOfToolCalls, todaysAct } from '../../src/utils/tai/turn/tools';
 
 const C = { claim: undefined as never };
-const MAX_TOOLS = 8, MAX_TOOLS_CHARS = 8192;   // the launcher's own limits (scripts/locai-pcc-service.mjs), past which it drops the tools
+const MAX_TOOLS = 12, MAX_TOOLS_CHARS = 12288;   // the launcher's own limits (scripts/locai-pcc-service.mjs; raised in s4 Gate H for her Mac commands and shortcuts), past which it drops the tools
 
 proves({ ...C, id: 'v6887.s1.t1_the_five_tools_have_the_function_shape_and_fit_the_launchers_limits', evidence: 'production-behavior', sourceRef: 'turn/tools.ts TURN_TOOLS' }, () => {
   assert.deepEqual(TURN_TOOLS.map((t) => t.function.name), ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait'], 'five tools, in this order');
@@ -21,8 +21,12 @@ proves({ ...C, id: 'v6887.s1.t1_the_five_tools_have_the_function_shape_and_fit_t
   for (const t of TURN_TOOLS) assert.deepEqual([...t.function.parameters.required].sort(), Object.keys(t.function.parameters.properties).sort(), `${t.function.name}: every property is required, none is left out`);
   assert.ok(TURN_TOOLS.length <= MAX_TOOLS, 'no more tools than the launcher passes on');
   assert.ok(JSON.stringify(TURN_TOOLS).length <= MAX_TOOLS_CHARS, `under ${MAX_TOOLS_CHARS} characters, or the launcher drops every tool`);
-  for (const [tool, act] of Object.entries(TOOL_ACT)) assert.ok(TURN_TOOLS.some((t) => t.function.name === tool) && TURN_ACTS.includes(act), `${tool} is one of the five and maps to a known act`);
-  assert.equal(Object.keys(TOOL_ACT).length, 5, 'one act for each tool');
+  // v6.8.8.7 s4 (Gate H): her Mac commands and his shortcuts joined the five (MAC_TOOLS, shortcutTool), each mapped to the act 'command'.
+  const everyTool = turnToolsNow({ shortcuts: [{ name: 'Morning', approval: 'free' }] }).map((t) => t.function.name);
+  for (const [tool, act] of Object.entries(TOOL_ACT)) assert.ok(everyTool.includes(tool) && (TURN_ACTS.includes(act) || act === 'command'), `${tool} is one of her tools and maps to a known act`);
+  assert.deepEqual(Object.keys(TOOL_ACT).sort(), [...everyTool].sort(), 'one act for each tool she can be given');
+  assert.deepEqual(Object.entries(TOOL_ACT).filter(([, a]) => a === 'command').map(([t]) => t).sort(), ['control_media', 'open_app', 'run_shortcut'], 'the Mac commands and shortcuts are the command act');
+  assert.equal(Object.keys(TOOL_ACT).filter((t) => TURN_TOOLS.some((x) => x.function.name === t)).length, 5, 'one act for each of the five');
 });
 
 proves({ ...C, id: 'v6887.s1.t1_a_tool_call_is_its_act_and_no_call_is_an_answer', evidence: 'production-behavior', sourceRef: 'turn/tools.ts actOfToolCalls' }, () => {

@@ -160,7 +160,7 @@ test('LocAI Senses compiles the private-cloud profile only behind the build\'s s
   assert.match(body, /^@MainActor func afm2PccRespond\(\) async throws -> String \{\n#if LOCAI_PCC_PROFILE\n/);
   assert.doesNotMatch(swift, /call\.args/, 'the caller\'s arguments are never read');
   assert.match(swift, /static let maxCallsPerRun = 2/);
-  assert.match(readFileSync('scripts/tai-native/Senses/SensesModules.swift', 'utf8'), /AFM2ProbeModule\(\)\]/);
+  assert.match(readFileSync('scripts/tai-native/Senses/SensesModules.swift', 'utf8'), /AFM2ProbeModule\(\)(, \w+\(\))*\]/);   // v6.8.8.7 s4 (Gate H): AppsModule and MediaModule follow it in the list
   // Nothing in the app calls it.
   assert.equal(readFileSync('src/utils/tai/nativeClient.ts', 'utf8').includes('afm2Probe'), false);
 });
