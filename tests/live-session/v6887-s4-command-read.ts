@@ -10,7 +10,7 @@
 // says LocAI's line, and asks neither the light seat nor the deep seat; a turn LocAI Voice did not settle does not run it.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { COMMAND_READ_ARRANGEMENTS, COMMAND_KINDS, LIVE_COMMAND_READ, TRIAL_COMMAND_READ, COMMAND_CALL_INSTRUCTIONS, commandFields, commandOf, commandReadNow, commandSchema } from '../../src/utils/tai/router/commandRead';
+import { COMMAND_READ_ARRANGEMENTS, COMMAND_KINDS, LIVE_COMMAND_READ, COMMAND_CALL_INSTRUCTIONS, commandFields, commandOf, commandReadNow, commandSchema } from '../../src/utils/tai/router/commandRead';
 import { createTypedRouter, turnFactsRequest, type CommandAsk, type Decide, type Facts } from '../../src/utils/tai/router/router';
 import { setDeepTrial, turnFactsSchema } from '../../src/utils/tai/router/intents';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
@@ -57,10 +57,10 @@ proves({ ...C, id: 'v6887.s4.h5.the_fields_and_the_kinds_are_what_is_built_so_fa
   assert.deepEqual(added, [...base, ...some.map(f => f.name)]); assert.deepEqual(turnFactsRequest(false, null).schema.fields.map(f => (f as { name: string }).name), base, 'no extra: the facts as before');
 });
 
-proves({ ...C, id: 'v6887.s4.h5.the_read_is_off_until_ty_s_run_and_on_under_his_trial_switch', sourceRef: 'router/commandRead.ts commandReadNow (LIVE_COMMAND_READ ?? deepTrialOn → TRIAL_COMMAND_READ)' }, () => {
+proves({ ...C, id: 'v6887.s4.h5.the_read_is_off_by_default_and_his_trial_switch_does_not_turn_it_on', sourceRef: 'router/commandRead.ts commandReadNow (LIVE_COMMAND_READ only; v6.8.8.7 s5 F13 retired TRIAL_COMMAND_READ)' }, () => {
   setDeepTrial(false);
-  assert.equal(LIVE_COMMAND_READ, null, 'nothing is live until Ty\'s run names a winner'); assert.equal(commandReadNow(), null, 'off by default'); assert.equal(TRIAL_COMMAND_READ, 'own-call');
-  setDeepTrial(true); assert.equal(commandReadNow(), 'own-call', 'his trial switch turns it on, as its own call'); setDeepTrial(false); assert.equal(commandReadNow(), null, 'and off with it');
+  assert.equal(LIVE_COMMAND_READ, null, 'nothing is live until Ty\'s run names a winner'); assert.equal(commandReadNow(), null, 'off by default');
+  setDeepTrial(true); assert.equal(commandReadNow(), null, 'F13: his trial switch no longer turns it on'); setDeepTrial(false); assert.equal(commandReadNow(), null, 'and off without it');
 });
 
 /* ── the router ── */

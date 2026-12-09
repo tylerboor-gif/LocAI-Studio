@@ -10,6 +10,7 @@ import { strict as assert } from 'node:assert';
 import { LIVE_DEEP_TOOLS, LIVE_TURN_ARRANGEMENT, TURN_ARRANGEMENTS, setArrangementForRun, turnArrangement, deepToolsOn } from '../../src/utils/tai/router/intents';
 import { runDeepTool, firstKnownCall, toolArgs, type DeepToolCall, type DeepToolDeps } from '../../src/utils/tai/turn/deepTools';
 import { TURN_TOOLS, TURN_TOOLS_RULE } from '../../src/utils/tai/turn/tools';
+import { resetKeepToldForTests } from '../../src/utils/tai/memory/keepTold';
 import { rangeOfDays } from '../../src/utils/tai/senses/hostFirst';
 import { createDeepSeat } from '../../src/utils/tai/brains/deepSeat';
 import { createQwenResponder, PCC_IDENTITY } from '../../src/utils/tai/qwenResponder';
@@ -104,9 +105,10 @@ await provesAsync({ ...C, id: 'v6887.s2.t2.read_calendar_reads_exactly_the_days_
 await provesAsync({ ...C, id: 'v6887.s2.t2.remember_keeps_the_models_fact_and_words_win', sourceRef: 'turn/deepTools.ts runDeepTool remember' }, async () => {
   const r = rig();
   assert.equal(await r.run([call('remember', { fact: 'Ty likes green tea.' })], 'Got it, I will remember.'), 'Got it, I will remember.');
-  const k = r.seen.keep![0] as Record<string, unknown>; assert.equal(k.text, 'Ty likes green tea.'); assert.equal(k.asked, true); assert.equal(k.sessionId, 's-1');
+  const k = r.seen.keep![0] as Record<string, unknown>; assert.equal(k.text, 'Ty likes green tea.'); assert.equal(k.asked, true); assert.equal(k.explicit, true, 'F9: his ask is carried'); assert.equal(k.sessionId, 's-1');
   assert.ok(!r.log.includes('seat'), 'with her words, no second call');
   assert.ok(r.routes.some(x => x.kept?.outcome === 'kept'));
+  resetKeepToldForTests();   // v6.8.8.7 s5 F9: the same fact in the same conversation is not carried twice, so this turn starts clean
   const none = rig();
   assert.equal(await none.run([call('remember', { fact: 'Ty likes green tea.' })], ''), 'seat says');
   assert.equal(none.seatCtx[0]!.kept, 'Kept: he likes tea.', 'with no words the seat is asked with `kept`'); assert.equal(none.seatCtx[0]!.turnTools, undefined, 'and without tools');

@@ -64,8 +64,9 @@ export const memoryNoticeStatus = () => call<{ queued: number; running: boolean;
 /** v6.8.8.6 session 6B (C3): keep what he told her in this turn, with the noticer's read and rules (noticer.mjs keepTold),
  *  or (with `kept`, the memory she kept on his turn just before) his correction of it. */
 export interface KeepToldResult { kept: TaiMemory | null; refused?: string; duplicate?: boolean; corrected?: { id: string; text: string } | null; removed?: boolean }
-export const memoryKeepTold = (turn: { id: string; text: string }, o: { sessionId?: string; kept?: { id: string; text: string } | null; /** read only whether he corrects `kept` */ correctOnly?: boolean } = {}, signal?: AbortSignal) =>
-  call<KeepToldResult>('keep-told', { turn, ...(o.sessionId ? { sessionId: o.sessionId } : {}), ...(o.kept ? { kept: o.kept } : {}), ...(o.correctOnly ? { correctOnly: true } : {}) }, signal);
+export const memoryKeepTold = (turn: { id: string; text: string }, o: { sessionId?: string; kept?: { id: string; text: string } | null; /** read only whether he corrects `kept` */ correctOnly?: boolean;
+  /** v6.8.8.7 s5 (F9): he asked her to keep it (her remember tool): the keeper's explicit-only screen lets it through */ explicit?: boolean } = {}, signal?: AbortSignal) =>
+  call<KeepToldResult>('keep-told', { turn, ...(o.sessionId ? { sessionId: o.sessionId } : {}), ...(o.kept ? { kept: o.kept } : {}), ...(o.correctOnly ? { correctOnly: true } : {}), ...(o.explicit ? { explicit: true } : {}) }, signal);
 export const memoryExport = () => call<Record<string, unknown>>('export');
 export const memoryPut = (memory: Omit<TaiMemory, 'id' | 'createdAt' | 'updatedAt'>, opts: { by?: 'owner' | 'tai' | 'verifier'; turnRef?: string } = {}) => call<{ memory: TaiMemory; duplicate: boolean; /** v6.8.8 Gate M: a put by 'tai' during a scripted run (memory is null) */ skipped?: string }>('put', { memory, ...opts });
 export const memoryUpdate = (id: string, patch: { text?: string; kind?: TaiMemory['kind'] }) => call<{ memory: TaiMemory }>('update', { id, ...patch }).then(r => r.memory);

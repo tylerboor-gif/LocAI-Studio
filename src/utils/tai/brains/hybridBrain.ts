@@ -514,7 +514,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       if (turnArrangement() === 'deep-first' && unrecognised && preScreen === 'none' && !deskFact && !hubFact && opts.deepFirstReady && (arrangementHeld() || await opts.deepFirstReady().catch(() => false))) {
         const decisionId = `deep-${Date.now().toString(36)}`;
         /* v6.8.8.7 s5 (F7, Ty 12-08): with the command read on, the turn is read on this Mac first: a command is run by
-           LocAI and no deep brain is asked; none, the turn goes on to the deep brain. One after the other, never both. */
+           LocAI and no deep brain is asked; none, the turn goes on to the deep brain. One after the other, never both.
+           F13: the read is not live in this build (router/commandRead.ts LIVE_COMMAND_READ null, and his trial switch no
+           longer turns it on), so readCommandsFirst returns null at once and the deep brain's tools run his commands. */
         const first = context.turnSettled !== false ? await timedWait(id, 'command-first', (opts.commandFirst ?? readCommandsFirst)(text, context.signal)).catch(e => { if (context.signal?.aborted) throw e; return null; }) : null;
         if (first) context.onRoute?.({ commandFirst: { way: first.way, ms: first.ms, command: first.commands[0]?.kind ?? 'none' } } as import('../sessionProtocol').TaiTurnRoute);
         if (first?.commands.length) {

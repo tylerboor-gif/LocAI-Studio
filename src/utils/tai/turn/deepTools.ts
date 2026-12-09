@@ -16,13 +16,16 @@
 // called run, in the order called, each through the dispatcher with its own pill, said in one marked line
 // (mac/commands.ts runMacCommands); any other call is recorded as not run (`deepTool.notRun`).
 // v6.8.8.7 s5 (F4): answer_errand(): his message answers the question an errand waits on; the errand reads it.
+// v6.8.8.7 s5 (F9): remember carries his explicit ask to the keeper; a keep not kept gets LocAI's own line saying why (at
+// the reply's end, host-marked), and the same fact is not carried to the keeper again in that conversation. (F10): wait
+// always sets the hold, with or without her words.
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiTurnRoute } from '../sessionProtocol';
 import { TOOL_ACT } from './tools';
 import { lookUp, freshQuery } from '../browser/webLookup';
 import { rangeOfDays, hostReadCalendarDays, answerFromHostRead, HOST_READ_FAILED } from '../senses/hostFirst';
 import type { HybridSenses } from '../senses/senseContext';
-import { keepThisTurn } from '../memory/keepTold';
+import { keepThisTurn, askedBefore, noteAsked, notKeptLine } from '../memory/keepTold';
 import { startErrand, errandHooks } from '../errands/errand';
 import { sayHold } from '../floor/holdLine';
 import { runMacCommands, cleanAppName, MEDIA_APPS, MEDIA_ACTIONS, type MacCommand, type MediaApp, type MediaAction } from '../mac/commands';
@@ -35,6 +38,10 @@ export interface DeepToolDeps {
   /** v6.8.8.7 s4 (H), s5 (F6): her Mac commands (mac/commands.ts runMacCommands: the dispatcher, each pill, LocAI's line). */ mac?: typeof runMacCommands;
   /** v6.8.8.7 s5 (F4): the errand's own read of his answer (errands/errand.ts errandHooks.revise). */ reviseErrand?: (text: string, ctx: TaiResponderContext) => Promise<string | null>;
 }
+/** v6.8.8.7 s5 (F9): the seat's line when the keeper did not keep it, and on a later turn that carries the same fact again. */
+const NOT_KEPT_LINE = 'Ty told you something to keep, and it was not kept. LocAI says why right after you. Do not say you kept it; answer him briefly.';
+const KEPT_BEFORE_LINE = "You already kept this in Ty's Memory earlier in this conversation. Say in a few words that you have it, then answer anything else he said.";
+const NOT_KEPT_BEFORE_LINE = 'Ty asked you to keep this earlier in this conversation; it was not kept, and LocAI told him why. Do not say you kept it and do not offer to try again; answer anything else he said briefly.';
 /** v6.8.8.7 s5 (F6): the tools that are Mac commands. */
 export const MAC_COMMAND_TOOLS: ReadonlySet<string> = new Set(['open_app', 'control_media', 'run_shortcut', 'set_timer', 'cancel_timer', 'time_left']);
 /** A call's arguments as an object (a model's JSON can be broken: then none). Pure. */
@@ -81,11 +88,29 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
     }
     case 'remember': {
       const fact = str(args.fact, 500) || text;
-      const k = await (d.keep ?? keepThisTurn)({ text: fact, asked: true, prior: null, ...(context.sessionId ? { sessionId: context.sessionId } : {}), ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}), ...(context.signal ? { signal: context.signal } : {}) });
+      /* v6.8.8.7 s5 (F9): a fact her tool already carried in this conversation is not carried again; what the keeper did
+         then stands (LocAI already said why, when it did not keep it). */
+      const before = askedBefore(context.sessionId, fact);
+      if (before) {
+        route({ kept: before.kept ? { outcome: 'already', ...(before.memoryId ? { memoryId: before.memoryId } : {}) } : { outcome: 'not-kept', refused: 'asked-before' } });
+        return words || seat.respond(text, { ...again, kept: before.kept ? KEPT_BEFORE_LINE : NOT_KEPT_BEFORE_LINE });
+      }
+      // F9: the call made from his request is his explicit ask, carried to the keeper's explicit-only screen.
+      const k = await (d.keep ?? keepThisTurn)({ text: fact, asked: true, explicit: true, prior: null, ...(context.sessionId ? { sessionId: context.sessionId } : {}), ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}), ...(context.signal ? { signal: context.signal } : {}) });
+      noteAsked(context.sessionId, fact, k);
       if (k.outcome !== 'no-correction') route({ kept: { outcome: k.outcome, ...(k.memoryId ? { memoryId: k.memoryId } : {}), ...(k.refused ? { refused: k.refused.slice(0, 60) } : {}) } });
-      if (words) return words;
-      // No words yet: the seat says what was kept (the keep's own line, as a turn with a keep gets it today).
-      return seat.respond(text, { ...again, ...(k.line ? { kept: k.line } : {}) });
+      const why = notKeptLine(k);
+      if (!why) {
+        if (words) return words;
+        // No words yet: the seat says what was kept (the keep's own line, as a turn with a keep gets it today).
+        return seat.respond(text, { ...again, ...(k.line ? { kept: k.line } : {}) });
+      }
+      // Not kept: her words (or the seat's, told it was not kept), then LocAI's own line saying why, marked as LocAI's at
+      // the end of the reply (route.host.tailChars: never given back to a model as hers).
+      const hers = words || await seat.respond(text, { ...again, kept: k.line || NOT_KEPT_LINE });
+      context.onRoute?.({ host: { kind: 'status', tailChars: why.length }, reason: `Her remember tool was called and the keeper did not keep it (${k.refused ?? k.outcome}): LocAI said why in its own line.` } as TaiTurnRoute);
+      context.onText?.(hers ? ` ${why}` : why);
+      return hers ? `${hers} ${why}` : why;
     }
     case 'start_errand': {
       const line = await (d.startErrand ?? startErrand)(str(args.request, 300) || text, context).catch(() => null);
@@ -96,6 +121,10 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       return line;
     }
     case 'wait': {
+      /* v6.8.8.7 s5 (F10). Cause (Ty's receipts on ffdb8c4c): with words beside the call, they were returned before anything
+         held the turn, and without them only her line was said: the hold itself (request hold, answered by none, which the
+         voice adapter reads to join his next words to the turn) was never set by this tool. Now it is set first, always. */
+      context.onRoute?.({ answeredBy: 'none', request: 'hold', reason: 'The deep brain called wait: she holds the turn and listens; his next words join it.' } as TaiTurnRoute);
       if (words) return words;
       const held = await (d.hold ?? sayHold)(context, text);
       if (!held.line) route({ holdLine: held.outcome });

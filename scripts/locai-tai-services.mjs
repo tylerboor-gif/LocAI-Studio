@@ -280,7 +280,8 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       if (typeof t?.id !== 'string' || typeof t?.text !== 'string') { json(422, { error: 'A turn is needed.', code: 'invalid' }); return true; }
       const out = await keepTold({ id: t.id.slice(0, 120), text: t.text.slice(0, 600) }, { decide: noticeDecide, store: memoryStore(), now,
         kept: typeof k?.id === 'string' && typeof k?.text === 'string' ? { id: k.id.slice(0, 80), text: k.text.slice(0, 300) } : null,
-        sessionId: typeof body?.sessionId === 'string' ? body.sessionId.slice(0, 200) : null, correctOnly: body?.correctOnly === true });
+        sessionId: typeof body?.sessionId === 'string' ? body.sessionId.slice(0, 200) : null, correctOnly: body?.correctOnly === true,
+        /* v6.8.8.7 s5 (F9): he asked her to keep it (her remember tool, called from his request) */ explicit: body?.explicit === true });
       json(200, out); return true;
     }
     const s = body?.session, turns = Array.isArray(s?.turns) ? s.turns.slice(-400).map(t => ({ id: String(t?.id ?? '').slice(0, 120), role: t?.role === 'user' ? 'user' : 'assistant', text: String(t?.text ?? '').slice(0, 4000), restricted: t?.restricted === true, ...(UNSURE_TURNS.has(t?.unsure) ? { unsure: t.unsure } : {}), ...(t?.kept === true ? { kept: true } : {}) })) : [];

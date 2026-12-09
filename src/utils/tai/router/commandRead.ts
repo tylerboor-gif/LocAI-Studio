@@ -7,21 +7,22 @@
 // with Zero-egress on and with the private cloud at its limit.
 //   · Two candidates, measured before either is live (probe stage route-1, part `commands`, on device only, at no cost to
 //     the private cloud's allowance): `own-call` (its own typed call) and `turn-facts` (its fields added to the turn-facts
-//     call). LIVE_COMMAND_READ names the one in use; null (until Ty's run): off. His trial switch (M5, "Deep brain first,
-//     with tools: try it") turns it on with the rest, as TRIAL_COMMAND_READ.
+//     call). LIVE_COMMAND_READ names the one in use; null: off.
+//   · v6.8.8.7 s5 (F13): not set live in this build. Ty's run on 12-08 (probe stage route-1, part `commands`): its own call
+//     18 of 28 right, 2 false starts of 22, 1 of 8 pairs, 878 ms added; in the turn-facts call 18, 6, 0, 1,227 ms. Live on
+//     his Mac it read "30 seconds" as 30 minutes and asked "Open Notes?" after "play a song". His trial switch no longer
+//     turns it on (it did as TRIAL_COMMAND_READ, retired here); the probe step stays. Her Mac commands go through the deep
+//     brain's tools (turn/tools.ts). Carried to v6.8.8.8.
 //   · The deep brain keeps the same tools (turn/tools.ts).
 import { PERSONA_RECORD } from '../personaRecord';
-import { deepTrialOn } from './intents';
 import { MEDIA_APPS, MEDIA_ACTIONS, cleanAppName, timerMinutes, timerLabel, type MacCommand, type MediaAction, type MediaApp } from '../mac/macCommand';
 
 export const COMMAND_READ_ARRANGEMENTS = Object.freeze(['own-call', 'turn-facts'] as const);
 export type CommandReadArrangement = typeof COMMAND_READ_ARRANGEMENTS[number];
-/** The arrangement in use; null: not read (off until Ty's run). After his run the winner goes here (one line). */
+/** The arrangement in use; null: not read (F13: not live in this build; a winner, when one is measured, goes here). */
 export const LIVE_COMMAND_READ: CommandReadArrangement | null = null;
-/** [default] What his trial switch turns on: its own call (it leaves the turn facts as measured). */
-export const TRIAL_COMMAND_READ: CommandReadArrangement = 'own-call';
-/** Whether the command read is asked this turn, and how. */
-export const commandReadNow = (): CommandReadArrangement | null => LIVE_COMMAND_READ ?? (deepTrialOn() ? TRIAL_COMMAND_READ : null);
+/** Whether the command read is asked this turn, and how: only as LIVE_COMMAND_READ says (his trial switch does not turn it on). */
+export const commandReadNow = (): CommandReadArrangement | null => LIVE_COMMAND_READ;
 
 const TIA = PERSONA_RECORD.spokenName, HIM = PERSONA_RECORD.boss.name;
 /** The commands the read can name (C5: and the timer's). */

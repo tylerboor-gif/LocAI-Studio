@@ -554,6 +554,7 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6887-s5-replay-gate.ts', // v6.8.8.7 s5 Gate U3: one replay gate (reminders, Says, the start brief and a timer's ring wait while a replay runs and are said once after it, however it ends; a Stop during the replay does not drop a waiting Say)
   'tests/mounted-ui/v6887-s5-countdown-inside.tsx', // v6.8.8.7 s5 Gate U4 mounted: the countdown pills inside the horizon at 12 o'clock (stage and Mini TIA), never below the ring or in the composer; the rim ticks only while a timer runs and motion is not still (Calm or reduced motion: off); the stylesheet rules
   'tests/mounted-ui/v6887-s5-spoken-level.tsx', // v6.8.8.7 s5 Gate U5: the paid card starts at the lowest level its record allows (spokenLevel; Hydrogen and Sonnet 5.5 high to low), his choice this run wins, and the card's note says so
+  'tests/live-session/v6887-s5-explicit-keep.ts', // v6.8.8.7 s5 Gates F9, F10, F13: remember carries his ask; a keep not kept is said in LocAI's own line (host tail); one ask per fact; wait always holds; the command read stays off
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

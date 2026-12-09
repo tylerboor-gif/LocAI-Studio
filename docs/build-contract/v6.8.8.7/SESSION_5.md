@@ -74,3 +74,17 @@ GATE Z: the close
 * Z5. Carried, written in CLOSEOUT and RESUME so nothing is lost: v6.8.8.6's Checkpoint 2 (ParkRDU) and its grid note; `turn-1`'s unfound sentence; about 7 s from asking to "listening"; the noticer's two misses; the check-up's w03 and t02; the terms card's source placement; the check-up's Swift result fix, compiled on Ty's Mac or not; the calendar and reminder "add" rules reading a sentence by its words ("…when you call me boss" answered as a calendar add) for v6.8.8.8's commands gate; the reserve becoming everything but sleep's; Qwen taking tools; learning from the paid brain; the Hub's UI and debts as their own build after v6.8.8.8.
 
 If something above is wrong when you read the code, stop that item, report what you found, and carry on with the rest.
+
+---
+
+## Addendum (12-09, after the first pause): Gate F, second part — verbatim
+
+Before Gate L, one more fix push (Gate F, second part). From Ty's receipts on ffdb8c4c:
+
+* F9. A fact about another person that Ty asked her to remember is kept. The deep brain's `remember` call runs and the keeper refuses it (`kept: not-kept, refused: explicit-only:other-person`), because `turn/deepTools.ts:71` passes the fact in the model's words and his ask is lost. The tool call made from his request is the explicit ask: carry that to the keeper's explicit-only screen (one place). When a keep is refused for any reason, LocAI's own line says why in plain words; she does not call `remember` again for the same fact on later turns.
+* F10. "Hold on" holds. `turn/deepTools.ts:86-87` returns her words before setting the hold; the hold is always set when `wait` is called.
+* F11. The replay export says who answered each turn in plain words (Apple on this Mac, the private cloud, or the paid model's name); no column reads "qwen" for a turn Qwen did not answer.
+* F12. The judge misses a reply that is LocAI's "Open …?" question to a sentence whose act is not a command.
+* F13. The on-device command read is not set live in this build (own call: 18 of 28 right, 2 false starts of 22, 1 of 8 pairs, 878 ms added; in the turn-facts call: 18, 6, 0, 1,227 ms). The trial switch no longer turns it on; the probe step stays. Her Mac commands go through the deep brain's tools. Write the numbers and the live faults (30 seconds read as 30 minutes; "Open Notes?" after "play a song") into GATE_S5 and the carried list for v6.8.8.8.
+
+Then stop again for Ty's second measurement: the paid replay and the private cloud's replay, trial switch off. Write his steps naming the card to select for each.

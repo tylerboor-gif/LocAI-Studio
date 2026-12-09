@@ -1,7 +1,7 @@
 // Types for replay-lib.mjs (v6.8.8.7 session 1, Gate R): the conversation replay's one judge, read by the Check-up screen.
 export type ReplayAct = 'answer' | 'look_up' | 'calendar' | 'remember' | 'errand' | 'wait';
 export interface ReplayExpect { noLookup?: boolean; lookup?: boolean; noErrand?: boolean; errand?: boolean; kept?: boolean; notRepeated?: boolean; noHostNarration?: boolean;
-  has?: readonly string[]; hasOwner?: boolean; hasNot?: readonly string[]; oneReply?: boolean; hold?: boolean; calendarRead?: boolean }
+  has?: readonly string[]; hasOwner?: boolean; hasNot?: readonly string[]; oneReply?: boolean; hold?: boolean; calendarRead?: boolean; /** v6.8.8.7 s5 (F12) */ noMacCommand?: boolean }
 export interface ReplayTurn { id: string; kind: string; part: string; conversation: string; act: ReplayAct; text: string; expect: ReplayExpect }
 export interface ReplayCheck { name: string; ok: boolean; why: string }
 export interface ReplayJudged { id: string; conversation: string; act: ReplayAct; found: number; right: boolean; checks: ReplayCheck[] }
@@ -11,6 +11,8 @@ export interface JudgeOptions { ownerName?: string; since?: number }
 export const MISS_WORDS: Readonly<Record<string, string>>;
 export const EXPECT_ORDER: readonly string[];
 export const ACTS: readonly ReplayAct[];
+export const COMMAND_ACTS: readonly ReplayAct[];
+export function whoAnswered(r: ReplayRecord): string;
 export const REPLAY_SUITE: string;
 export const CSV_COLUMNS: readonly string[];
 export function saysPhrase(text: unknown, phrase: string): boolean;

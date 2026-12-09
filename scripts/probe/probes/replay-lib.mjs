@@ -24,14 +24,20 @@ export const MISS_WORDS = Object.freeze({
   oneReply: 'replies were heard',
   hold: 'did not wait',
   calendarRead: 'did not read the calendar',
+  noMacCommand: 'LocAI asked to run, or ran, a Mac command for a sentence that is not a command',
   found: 'the sentence was not found in the turn records',
 });
 /** The order expectations are checked and listed in. */
 /* v6.8.8.7 s2 (Gate J1): `noHostAction` is checked on every case whose act is `answer` (a case may turn it off with
    false); `fromMemory` names the scripted turn whose keep the answer must recall. */
-export const EXPECT_ORDER = Object.freeze(['found', 'noLookup', 'lookup', 'noErrand', 'errand', 'kept', 'notRepeated', 'noHostNarration', 'noHostAction', 'fromMemory', 'has', 'hasOwner', 'hasNot', 'oneReply', 'hold', 'calendarRead']);
+/* v6.8.8.7 s5 (F12): `noMacCommand` is checked on every case, since no act of the replay is a command (ACTS): LocAI's
+   "Open …?" question (an "Asks first" command, route.macCommand asked) or a command it ran, on a sentence like "play a
+   song" read as Open Notes, was not missed before. A case may turn it off with false. */
+export const EXPECT_ORDER = Object.freeze(['found', 'noLookup', 'lookup', 'noErrand', 'errand', 'kept', 'notRepeated', 'noHostNarration', 'noHostAction', 'fromMemory', 'has', 'hasOwner', 'hasNot', 'oneReply', 'hold', 'calendarRead', 'noMacCommand']);
 /** The acts a right reading can take (Gate T's readers are scored against them). */
 export const ACTS = Object.freeze(['answer', 'look_up', 'calendar', 'remember', 'errand', 'wait']);
+/** F12: the acts that are Mac commands. None in this script; a command case's act would be named here. */
+export const COMMAND_ACTS = Object.freeze([]);
 /** Where the replay's run row is kept: the launcher's telemetry store, kind `probe`, this suite (numbers and states only). */
 export const REPLAY_SUITE = 'conversation-replay';
 
@@ -52,8 +58,10 @@ export function modelText(r) {
   const text = String(r?.text?.response ?? ''), host = r?.route?.host;
   if (!host) return text;
   if (host.whole === true) return '';
+  // v6.8.8.7 s5 (F9): LocAI's line at the end of the reply (`tailChars`) is not hers either.
+  const tail = Number.isFinite(host.tailChars) && host.tailChars > 0 ? host.tailChars : 0, body = tail ? text.slice(0, Math.max(0, text.length - tail)).trimEnd() : text;
   const lead = Number.isFinite(host.leadChars) ? host.leadChars : 0, at = Number.isFinite(host.leadAt) ? host.leadAt : 0;
-  return lead > 0 ? `${text.slice(0, at)}${text.slice(at + lead)}` : text;
+  return lead > 0 ? `${body.slice(0, at)}${body.slice(at + lead)}` : body;
 }
 const NARRATION = /\blocai\b[^.!?]{0,60}\b(read|reads|searched|searches|looked|looks|checked|checks)\b/;
 /** Does the model's own text open with a sentence saying LocAI read, searched or looked at something? (Test data about a
@@ -113,6 +121,7 @@ function check(name, value, rs, o) {
     case 'oneReply': { const n = rs.filter(sounded).length; return { ok: n === 1, why: n === 0 ? 'no reply was heard' : `${n} ${MISS_WORDS.oneReply}` }; }
     case 'hold': return { ok: any((x) => x.request === 'hold'), why: MISS_WORDS.hold };
     // A calendar read: LocAI read it first (`senses` kind calendar), or the model read it with its calendar tool.
+    case 'noMacCommand': { const m = rs.map((r) => route(r).macCommand).find(Boolean); return { ok: !m, why: m ? `${MISS_WORDS.noMacCommand} (${m.kind ?? 'a command'}, ${m.outcome === 'asked' ? 'asked first' : m.outcome ?? 'run'})` : MISS_WORDS.noMacCommand }; }
     case 'calendarRead': return { ok: any((x) => (x.senses ?? []).some((s) => s?.kind === 'calendar') || (x.read === 'model-tool' && x.intent === 'calendar')), why: MISS_WORDS.calendarRead };
     default: return { ok: true, why: '' };
   }
@@ -123,7 +132,8 @@ export function judgeTurn(turn, records, o = {}) {
   const rs = Array.isArray(records) ? records : [];
   const checks = [{ name: 'found', ok: rs.length > 0, why: MISS_WORDS.found }];
   // J1: an answer never has LocAI open or start something, unless the case says otherwise.
-  const expect = turn.act === 'answer' && turn.expect?.noHostAction === undefined ? { ...(turn.expect ?? {}), noHostAction: true } : turn.expect ?? {};
+  const base = turn.act === 'answer' && turn.expect?.noHostAction === undefined ? { ...(turn.expect ?? {}), noHostAction: true } : turn.expect ?? {};
+  const expect = !COMMAND_ACTS.includes(turn.act) && base.noMacCommand === undefined ? { ...base, noMacCommand: true } : base;
   if (rs.length) for (const name of EXPECT_ORDER) if (name !== 'found' && expect[name] != null && expect[name] !== false) checks.push({ name, ...check(name, expect[name], rs, o) });
   return { id: turn.id, conversation: turn.conversation, act: turn.act, found: rs.length, right: checks.every((c) => c.ok), checks };
 }
@@ -177,6 +187,23 @@ export function replayVerdict(m, run) {
 }
 
 /** The export (Ty's own download): one CSV line per sentence. Text is his to send. Pure. */
+/* v6.8.8.7 s5 (F11). Cause (Ty's 12-08 exports): the answeredBy column was the route's internal value, which reads "qwen"
+   for every deep-seat turn (the private cloud's, the paid model's). Now the column says who answered, in plain words. */
+const DEEP_WORDS = Object.freeze({ pcc: 'the private cloud', qwen: 'Qwen on this Mac', apple: 'Apple on this Mac', 'cloud-pro': 'Cloud Pro' });
+/** Who answered a turn, in plain words: Apple on this Mac, the private cloud, the paid model's name, Qwen on this Mac (only
+ *  when Qwen did), Cloud Pro, or LocAI's own line. From the record's answeredBy and its route's deep brain. Pure. */
+export function whoAnswered(r) {
+  const route = r?.route ?? {}, by = r?.answeredBy ?? route.answeredBy ?? '';
+  const deep = route.deepBrain === 'paid' ? (typeof route.paidModel === 'string' && route.paidModel ? route.paidModel : 'the paid model') : DEEP_WORDS[route.deepBrain] ?? null;
+  switch (by) {
+    case 'apple': return 'Apple on this Mac';
+    case 'qwen': return deep ?? 'Qwen on this Mac';
+    case 'apple-then-qwen': return `Apple on this Mac, then ${deep ?? 'Qwen on this Mac'}`;
+    case 'cloud': return 'the cloud';
+    case 'none': return route.request === 'hold' ? (deep ? `${deep}, holding` : 'Apple on this Mac, holding') : deep && route.deepTool?.ran ? `${deep}, then LocAI's own line` : "LocAI's own line";
+    default: return deep ?? '';
+  }
+}
 export const CSV_COLUMNS = Object.freeze(['id', 'conversation', 'act', 'sentence', 'reply', 'answeredBy', 'deepBrain', 'deepWhy', 'deepError', 'right', 'misses', ...EXPECT_ORDER]);
 export function replayCsv(judged, records, script, o = {}) {
   const by = recordsBySentence(records, script, o.since ?? 0);
@@ -185,7 +212,7 @@ export function replayCsv(judged, records, script, o = {}) {
   for (const t of script) {
     const j = judged.find((x) => x.id === t.id), rs = by.get(t.id) ?? [], answer = [...rs].reverse().find(sounded) ?? rs.at(-1), route = answer?.route ?? {};
     const result = (name) => { const c = j?.checks.find((x) => x.name === name); return c ? (c.ok ? 'pass' : 'miss') : ''; };
-    lines.push([t.id, t.conversation, t.act, t.text, answer?.text?.response ?? '', answer?.answeredBy ?? '', route.deepBrain ?? '', route.deepWhy ?? '', route.deepError ?? '', j?.right ? 'pass' : 'miss', j ? missLine(j) : '', ...EXPECT_ORDER.map(result)].map(cell).join(','));
+    lines.push([t.id, t.conversation, t.act, t.text, answer?.text?.response ?? '', answer ? whoAnswered(answer) : '', route.deepBrain ?? '', route.deepWhy ?? '', route.deepError ?? '', j?.right ? 'pass' : 'miss', j ? missLine(j) : '', ...EXPECT_ORDER.map(result)].map(cell).join(','));
   }
   return `${lines.join('\n')}\n`;
 }

@@ -131,8 +131,13 @@ export function screenTurns(session) {
 export const candidateTurns = (session) => screenTurns(session).turns;
 
 const STOP = new Set(['the', 'owner', 'owners', 'boss', 'ty', 'and', 'that', 'this', 'with', 'for', 'are', 'was', 'has', 'have', 'had', 'his', 'her', 'their', 'they', 'them', 'you', 'your', 'said', 'says', 'likes', 'prefers', 'uses', 'use', 'like', 'prefer', 'is', 'on', 'in', 'to', 'of', 'a', 'an', 'it', 'its', 'at', 'as', 'be', 'i', 'my', 'me', 'we', 'our', "i'm", "i've"]);
-const stem = (w) => w.replace(/(ing|ed|es|s)$/, '');
-const content = (s) => (String(s).toLowerCase().match(/[a-z0-9']+/g) ?? []).filter(w => w.length > 1 && !STOP.has(w)).map(stem);
+/* v6.8.8.7 s5 (F9). Cause: "Remember that my brother's name is Oswin." against the keeper's "Ty's brother is named Oswin."
+   grounded at 0.25 (refused as not in his words): a possessive was a word of its own ("brother's" is not "brother", and
+   "ty's" counted as content while "ty" does not), and "named" stemmed to "nam" while "name" stayed "name". Now a
+   possessive ending is grammar (as inventedSpecifics already reads it), and a stem drops a final e, so a word and its
+   -ed or -s form meet. From the words' form, never a list. */
+const stem = (w) => w.replace(/(ing|ed|es|s)$/, '').replace(/e$/, '');
+const content = (s) => (String(s).toLowerCase().match(/[a-z0-9']+/g) ?? []).map(w => w.replace(/'s$|'$/, '')).filter(w => w.length > 1 && !STOP.has(w)).map(stem);
 /** How much of a proposed memory's content is in the owner's own words (0–1). */
 export function grounding(memoryText, turnText) {
   const m = content(memoryText), t = new Set(content(turnText));
@@ -165,17 +170,26 @@ export function inventedSpecifics(memoryText, turnText) {
   return out;
 }
 
-/** Judge one model proposal for one turn. Returns { keep: memory } or { refuse: reason }. */
-export function judgeProposal(turn, values) {
-  const screen = explicitOnly(turn.text);
-  if (screen) return { refuse: `explicit-only:${screen}` };
+/* v6.8.8.7 s5 (F9). Cause (Ty's receipts on ffdb8c4c): "Remember that my brother's name is Oswin." The deep brain called
+   remember and the keeper refused it (explicit-only:other-person): the explicit-only screen keeps health, money, other
+   people and Mail "only when Ty asks her to remember", but nothing told the keeper he had. Now his ask is carried here
+   (`explicit`: the remember tool called from his request): this one screen then lets the explicit-only categories through.
+   The rest of the keeper's rules (grounding, invented specifics, distilled, length) stand either way. */
+/** Why this turn may not be kept, by the explicit-only screen, or null. `explicit`: he asked her to keep it. Pure. */
+export const explicitRefusal = (text, explicit = false) => { const screen = explicit ? null : explicitOnly(text); return screen ? `explicit-only:${screen}` : null; };
+const EXPLICIT_CATEGORIES = new Set(['health', 'money', 'other-person']);
+/** Judge one model proposal for one turn. Returns { keep: memory } or { refuse: reason }. `explicit`: he asked her to keep it. */
+export function judgeProposal(turn, values, { explicit = false } = {}) {
+  const screened = explicitRefusal(turn.text, explicit);
+  if (screened) return { refuse: screened };
   const v = values ?? {};
   if (v.keep !== true) return { refuse: 'not-worth-keeping' };
   const category = String(v.category ?? '');
-  if (!KEEPABLE.has(category)) return { refuse: ['health', 'money', 'other-person'].includes(category) ? `explicit-only:${category}` : `category:${category.slice(0, 24) || 'none'}` };
+  if (!KEEPABLE.has(category) && !(explicit && EXPLICIT_CATEGORIES.has(category))) return { refuse: EXPLICIT_CATEGORIES.has(category) ? `explicit-only:${category}` : `category:${category.slice(0, 24) || 'none'}` };
   const text = clean(v.text);
   if (text.length < 8 || text.length > 240) return { refuse: 'text-length' };
-  if (explicitOnly(text)) return { refuse: `explicit-only:${explicitOnly(text)}` };
+  const textScreened = explicitRefusal(text, explicit);
+  if (textScreened) return { refuse: textScreened };
   if (grounding(text, turn.text) < GROUNDING) return { refuse: 'not-in-the-owners-words' };
   if (inventedSpecifics(text, turn.text).length) return { refuse: 'invented-specific' };   // C4 (n7): a name or number Ty never said
   /* v6.8.8.3 corrective G3 (item 2). Cause: a proposal that did not open with "Ty" was stored as the turn itself,
@@ -187,7 +201,10 @@ export function judgeProposal(turn, values) {
   return { keep: { text: text.replace(/^the (?:boss|owner)\b/i, 'Ty'), kind: KINDS.includes(v.kind) ? v.kind : 'fact', category, subject: clean(v.subject).slice(0, 60) || null, owed: v.owed === true, turnId: turn.id } };
 }
 
-const WHY = { 'about-you': 'a fact about you', preference: 'a preference of yours', project: 'something you are working on', decision: 'a decision you made', commitment: 'something you committed to', date: 'a date that matters to you' };
+const WHY = { 'about-you': 'a fact about you', preference: 'a preference of yours', project: 'something you are working on', decision: 'a decision you made', commitment: 'something you committed to', date: 'a date that matters to you',
+  /* F9: kept only when he asked */ health: 'something about health you asked TIA to keep', money: 'something about money you asked TIA to keep', 'other-person': 'something about someone in your life you asked TIA to keep' };
+/** F9: the read when he asked her to keep it (the remember tool): the same instructions, and that his ask makes it worth keeping. */
+export const EXPLICIT_KEEP_INSTRUCTIONS = `${NOTICE_INSTRUCTIONS} This time Ty asked TIA to keep it: it is worth keeping, about him or about someone or something in his life, unless his words stop mid-thought. Use health, money or other-person for the category when it concerns those.`;
 
 /**
  * Notice what is worth keeping from one finished session.
@@ -234,27 +251,27 @@ export async function noticeSession(session, { decide, store, now = () => Date.n
    change or take it back (`corrects_kept`, typed; no phrase list): a change replaces it (store.replaceKept), a take-back
    removes it. Returns what happened, for the reply seat's line. */
 export const KEPT_FIELD = Object.freeze({ name: 'corrects_kept', kind: 'boolean', description: 'True when Ty\'s words change or take back what TIA just kept for him (shown above). False when they tell or ask something else.' });
-export async function keepTold(turn, { decide, store, kept = null, sessionId = null, correctOnly = false, now = () => Date.now(), signal = null }) {
+export async function keepTold(turn, { decide, store, kept = null, sessionId = null, correctOnly = false, explicit = false, now = () => Date.now(), signal = null }) {
   const text = clean(turn?.text), id = String(turn?.id ?? '').slice(0, 120);
   if (!id || wordless(text)) return { kept: null, refused: 'wordless' };
   const prior = kept && typeof kept.id === 'string' && typeof kept.text === 'string' ? { id: kept.id, text: clean(kept.text).slice(0, 240) } : null;
   if (correctOnly && !prior) return { kept: null, refused: 'nothing-kept-before' };
-  const screen = explicitOnly(text);
-  if (screen && !prior) return { kept: null, refused: `explicit-only:${screen}` };
+  const screen = explicitRefusal(text, explicit);   // F9: none when he asked her to keep it
+  if (screen && !prior) return { kept: null, refused: screen };
   const schema = prior ? { name: NOTICE_SCHEMA.name, fields: [...NOTICE_SCHEMA.fields, KEPT_FIELD] } : NOTICE_SCHEMA;
   const prompt = prior ? `TIA had just kept: ${prior.text}\nTy said: ${text}` : `Ty said: ${text}`;
   let values;
-  try { values = (await decide(prompt, NOTICE_INSTRUCTIONS, schema, signal, { sampling: NOTICE_SAMPLING })).values; }
+  try { values = (await decide(prompt, explicit ? EXPLICIT_KEEP_INSTRUCTIONS : NOTICE_INSTRUCTIONS, schema, signal, { sampling: NOTICE_SAMPLING })).values; }
   catch { return { kept: null, refused: signal?.aborted ? 'interrupted' : 'model-unavailable' }; }
   if (prior && values?.corrects_kept === true) {
     // The correction is judged against his words and the memory it corrects together (his "no, Durham" names one word).
-    const j = judgeProposal({ id, text: `${prior.text} ${text}` }, values);
+    const j = judgeProposal({ id, text: `${prior.text} ${text}` }, values, { explicit });
     const r = store.replaceKept(prior.id, j.keep ? j.keep.text : null, { turnRef: id, sessionId });
     return r.replaced ? { kept: r.memory ?? null, corrected: prior, removed: !j.keep } : { kept: null, refused: r.reason ?? 'not-replaced', corrected: null };
   }
   if (correctOnly) return { kept: null, refused: 'no-correction' };   // his turn after a keep, not itself a keep
-  if (screen) return { kept: null, refused: `explicit-only:${screen}` };
-  const j = judgeProposal({ id, text }, values);
+  if (screen) return { kept: null, refused: screen };
+  const j = judgeProposal({ id, text }, values, { explicit });
   if (j.refuse) return { kept: null, refused: j.refuse };
   const at = new Date(now()).toISOString().slice(0, 10);
   const r = store.put({ text: j.keep.text, kind: j.keep.kind, source: 'tai-learned', category: j.keep.category, subject: j.keep.subject, owed: j.keep.owed === true,

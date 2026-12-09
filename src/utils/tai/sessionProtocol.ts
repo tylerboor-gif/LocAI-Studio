@@ -399,7 +399,8 @@ export interface TaiTurnRoute {
   cloudProError?: string;
   /** v6.8.8.2 Gate C (C2): text LocAI presented itself on this reply (a reminder, a brief, a status): the whole reply, or
    *  its first `leadChars` characters. Kept with the transcript; no history path gives it to a model (hostText.ts). */
-  host?: { kind: 'reminder' | 'brief' | 'status' | 'locai'; whole?: boolean; leadChars?: number; /** v6.8.8.6 B5: where LocAI's text starts (after her own bridge); 0 or absent: at the start. No longer written since 6C (K2); read for turns stored before it */ leadAt?: number };
+  host?: { kind: 'reminder' | 'brief' | 'status' | 'locai'; whole?: boolean; leadChars?: number; /** v6.8.8.6 B5: where LocAI's text starts (after her own bridge); 0 or absent: at the start. No longer written since 6C (K2); read for turns stored before it */ leadAt?: number;
+    /** v6.8.8.7 s5 (F9): LocAI's own line at the end of the reply, after her words: its last `tailChars` characters */ tailChars?: number };
   /** v6.8.8.6 session 3 (C3): the reply made no sound, and why (the adapter's cause: only-an-address, empty-reply, no-audio,
    *  or what the voice layer said when it held it). Absent: it sounded, or it was stopped (its delivery says how). */
   silent?: string;
@@ -901,7 +902,9 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
       const paidEgress = e.route.paidSpend?.provider && (s.privacy.egress === 'none' || s.privacy.egress.startsWith('paid-')) ? PAID_EGRESS[e.route.paidSpend.provider] : null;
       if (paidEgress && paidEgress !== s.privacy.egress) s = { ...s, privacy: { ...s.privacy, egress: paidEgress } };
       return { ...s, turns: upsertAssistant(s, e.responseId, t => { const paid = [...new Set([...(t.paidSources ?? []), ...paidSourcesOfRoute({ ...t.route, ...e.route })])];
-        return { ...t, route: inBrainTerms({ ...t.route, ...e.route }, s.mode), ...(e.route.answeredModel ? { model: e.route.answeredModel } : {}), ...(e.route.mailDerived || t.mailDerived ? { mailDerived: true } : {}), ...(restricted.length ? { restrictedSources: restricted } : {}), ...(paid.length ? { paidSources: paid } : {}), updatedAt: e.at }; }) };
+        // v6.8.8.7 s5 (F9): LocAI's marks on one turn add up (a lead before her words and a line after them).
+        const host = t.route?.host && e.route.host ? { host: { ...t.route.host, ...e.route.host } } : {};
+        return { ...t, route: inBrainTerms({ ...t.route, ...e.route, ...host }, s.mode), ...(e.route.answeredModel ? { model: e.route.answeredModel } : {}), ...(e.route.mailDerived || t.mailDerived ? { mailDerived: true } : {}), ...(restricted.length ? { restrictedSources: restricted } : {}), ...(paid.length ? { paidSources: paid } : {}), updatedAt: e.at }; }) };
     }
     case 'response.evidence': {
       const a = assistant(s, e.responseId);
