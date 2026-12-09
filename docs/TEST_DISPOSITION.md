@@ -2106,6 +2106,8 @@ The errand that comes back (D1), the false correction (D2), calculate (D3), what
 | `tests/live-session/v6888-s1-tool-record.ts` | Rewrite (counts), rule 19 | 30 cases; the last receipt number is `ranCodes25to30` (a full six cases); `runDone`/`runTotal` 30. |
 | `tests/live-session/v6888-s1-replay-sealed.ts` | see Gate B, controller mark | |
 | `tests/live-session/v6887-s5-errand-waits.ts` | Rewrite (one list), rule 19 | The deep seat's default list is the five and `calculate` (then `answer_errand` while one waits). |
+| `tests/live-session/v6887-s1-replay-run.ts` | Rewrite (counts), rule 19 | 28 → 30, D3 added o1, o2: the replay is 30 sentences in 15 conversations (one literal each, the rest read `REPLAY_SCRIPT.length`); one end before each new conversation, finish and judged counts follow the script. |
+| `tests/mounted-ui/v6887-s1-replay-list.tsx` | Rewrite (counts), rule 19 | 28 → 30, D3 added o1, o2: the Stat reads "1 of 30", the list has 30 rows under conversation headings counted from the script (15); the not-found reasons read `REPLAY_TURNS.length - 1` (29, all but the one pass). |
 | `tests/live-session/v6887-s2-deep-tools.ts` | Rewrite (one list), rule 19 | The tools a seat passes are the five and `calculate`. |
 | `tests/live-session/v6887-s4-command-read.ts` | Rewrite (lists), rule 19 | The default list, the list with a shortcut and the list without read `calculate` after the five. |
 | `tests/live-session/v6887-s4-hands.ts` | Rewrite (lists), rule 19 | `turnToolsNow()` is the five, `calculate`, her Mac commands and the timers; with a shortcut tool it is 12 (the launcher's limit). |
