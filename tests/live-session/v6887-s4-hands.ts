@@ -28,7 +28,7 @@ import { CLOUD_PREF_DEFAULTS } from '../../src/utils/tai/cloudPrefs';
 import { loadShortcutPrefs, recordShortcutListing, resetShortcutPrefsForTests, setCapabilityAsksFirst, setShortcutApproval, setShortcutSwitch, setShortcutToolCard, capabilityAsksFirst, capabilityOnHerOwn } from '../../src/utils/tai/shortcutPrefs';
 import { shortcutsForTools } from '../../src/utils/tai/senses/shortcuts';
 import { askShortcutRun, pendingShortcutQuestion, resetOwnerShortcutsForTests } from '../../src/utils/tai/ownerShortcuts';
-import { MAC_TOOLS, TIMER_TOOLS, TURN_TOOLS, TOOL_ACT, shortcutTool, turnToolsNow } from '../../src/utils/tai/turn/tools';
+import { MAC_TOOLS, TIMER_TOOLS, TURN_TOOLS, CALCULATE_TOOL, TOOL_ACT, shortcutTool, turnToolsNow } from '../../src/utils/tai/turn/tools';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
@@ -171,7 +171,7 @@ proves({ ...C, id: 'v6887.s4.h12.names_are_cleaned_and_each_command_has_its_own_
 /* ── H3: his shortcuts as a tool, and every run asked ── */
 fresh();
 await provesAsync({ ...C, id: 'v6887.s4.h3.shortcuts_for_tools_are_his_approved_present_switched_on_non_file_ones_and_the_tool_names_them_with_his_choice', sourceRef: 'senses/shortcuts.ts shortcutsForTools; turn/tools.ts shortcutTool, turnToolsNow, TOOL_ACT' }, async () => {
-  assert.equal(shortcutTool([]), null, 'no shortcut, no tool'); assert.deepEqual(turnToolsNow().map(t => t.function.name), [...TURN_TOOLS, ...MAC_TOOLS, ...TIMER_TOOLS].map(t => t.function.name), 'without shortcuts: the five, her two Mac commands and the timer\'s three');
+  assert.equal(shortcutTool([]), null, 'no shortcut, no tool'); assert.deepEqual(turnToolsNow().map(t => t.function.name), [...TURN_TOOLS, CALCULATE_TOOL, ...MAC_TOOLS, ...TIMER_TOOLS].map(t => t.function.name), 'without shortcuts: the five, calculate, her two Mac commands and the timer\'s three');
   recordShortcutListing(['Yurt Lights On', 'Yurt Lights Off', 'Untrusted One', 'Takes A File', 'Switched Off', 'TAI Cloud', 'Went Missing'], false, 1);
   for (const n of ['Yurt Lights On', 'Takes A File', 'Switched Off', 'TAI Cloud', 'Went Missing']) setShortcutApproval(n, 'free'); setShortcutApproval('Yurt Lights Off', 'ask');
   setShortcutToolCard('Takes A File', { input: 'file', output: 'nothing', effect: 'read', at: 1 }); setShortcutSwitch('Switched Off', false);
@@ -183,17 +183,17 @@ await provesAsync({ ...C, id: 'v6887.s4.h3.shortcuts_for_tools_are_his_approved_
   const tool = shortcutTool(shortcutsForTools())!; assert.equal(tool.function.name, 'run_shortcut'); assert.match(tool.function.description, /Yurt Lights On \(run freely\); Yurt Lights Off \(ask first\)/);
   assert.match(tool.function.description, /Those marked run freely run at once; LocAI asks him to confirm the others/); assert.deepEqual(tool.function.parameters.required, ['name'], 'the name is required, the input is not'); assert.deepEqual(Object.keys(tool.function.parameters.properties), ['name', 'input']);
   for (const hidden of ['Untrusted One', 'Takes A File', 'Switched Off', 'TAI Cloud', 'Went Missing']) assert.doesNotMatch(tool.function.description, new RegExp(hidden), `${hidden} is not offered`);
-  assert.deepEqual(turnToolsNow({ shortcuts: shortcutsForTools() }).map(t => t.function.name), ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait', 'open_app', 'control_media', 'set_timer', 'cancel_timer', 'time_left', 'run_shortcut']);
+  assert.deepEqual(turnToolsNow({ shortcuts: shortcutsForTools() }).map(t => t.function.name), ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait', 'calculate', 'open_app', 'control_media', 'set_timer', 'cancel_timer', 'time_left', 'run_shortcut']);
   assert.deepEqual(MAC_TOOLS.map(t => [t.function.name, [...t.function.parameters.required]]), [['open_app', ['name']], ['control_media', ['app', 'action']]]);
   for (const t of ['open_app', 'control_media', 'run_shortcut']) assert.equal(TOOL_ACT[t], 'command', `${t} is a command, not an answer`);
   assert.match(MAC_TOOLS[0]!.function.description, /Never to quit, hide or close one/, 'the tool says she never quits');
 });
 
 await provesAsync({ ...C, id: 'v6887.s4.h3.twenty_shortcuts_keep_the_tool_list_inside_the_launchers_bound', sourceRef: 'turn/tools.ts turnToolsNow (20 shortcuts shown, names under 900 characters); scripts/locai-pcc-service.mjs MAX_TOOLS, MAX_TOOLS_CHARS' }, async () => {
-  assert.equal(MAX_TOOLS, 12); assert.equal(MAX_TOOLS_CHARS, 12288);
+  assert.equal(MAX_TOOLS, 13, 'v6.8.8.8 s1 D3: calculate joins the five, so the whole list (with an errand\'s answer_errand) is 13'); assert.equal(MAX_TOOLS_CHARS, 12288);
   const many = Array.from({ length: 30 }, (_, i) => ({ name: `Scene ${String(i).padStart(2, '0')}`, approval: (i % 2 ? 'free' : 'ask') as 'free' | 'ask' }));
   const list = turnToolsNow({ shortcuts: many }), json = JSON.stringify(list);
-  assert.equal(list.length, 11, 'the five, two Mac commands, the timer\'s three and one shortcut tool: one tool, however many shortcuts'); assert.ok(list.length <= MAX_TOOLS, 'no more tools than the launcher passes on'); assert.ok(json.length <= MAX_TOOLS_CHARS, `${json.length} characters, under ${MAX_TOOLS_CHARS}, or the launcher drops every tool`);
+  assert.equal(list.length, 12, 'the five, calculate, two Mac commands, the timer\'s three and one shortcut tool: one tool, however many shortcuts'); assert.ok(list.length <= MAX_TOOLS, 'no more tools than the launcher passes on'); assert.ok(json.length <= MAX_TOOLS_CHARS, `${json.length} characters, under ${MAX_TOOLS_CHARS}, or the launcher drops every tool`);
   const names = shortcutTool(many)!.function.description; assert.ok(names.includes('Scene 19 ('), 'twenty are named'); assert.ok(!names.includes('Scene 20'), 'the twenty-first is not');
   const wide = shortcutTool(Array.from({ length: 20 }, (_, i) => ({ name: `${'W'.repeat(120)}${i}`, approval: 'ask' as const })))!;
   assert.ok(JSON.stringify([...turnToolsNow({ extra: [wide] })]).length <= MAX_TOOLS_CHARS, 'even twenty very long names fit (the names are cut at 900 characters)');

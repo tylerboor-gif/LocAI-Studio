@@ -55,27 +55,35 @@ export function errandAnswerTool(question: string | null | undefined) {
   return q ? fn('answer_errand', `Call this only when ${him}'s message answers this question LocAI asked him about an errand: "${q}". Not for anything else.`) : null;
 }
 type TurnTool = ReturnType<typeof fn>;
+/* v6.8.8.8 s1 (D3): arithmetic is LocAI's. The deep brain hands LocAI the expression; turn/calculate.ts works it out exactly
+   (no eval) and the result is handed back for her to say ("17 times 23, plus 9" was 399). Offered to every deep brain that
+   takes tools, beside the five. */
+export const CALCULATE_TOOL = fn('calculate', `Work out arithmetic exactly. Write the sum with numbers, + - * /, parentheses, % (a number of hundredths: 15% of 80 is 15% * 80) and ^ for powers. LocAI gives you the result to tell ${him}.`,
+  { expression: { type: 'string', description: 'The arithmetic only, for example (17 * 23) + 9.' } });
+/** v6.8.8.8 s1 (D3): the one line the tools' rule gains for it. */
+export const CALCULATE_RULE = 'For arithmetic, calculate; do not work it out yourself.';
 /** The deep brain's tools this turn: the five, her Mac commands, his shortcuts when he has approved any, and the errand's
  *  answer while one waits. Pure over its inputs. */
 export function turnToolsNow(o: { shortcuts?: ReadonlyArray<{ name: string; approval: 'free' | 'ask' }>; extra?: readonly TurnTool[]; errandQuestion?: string | null } = {}): TurnTool[] {
   const sc = shortcutTool(o.shortcuts ?? []), ea = errandAnswerTool(o.errandQuestion);
-  return [...TURN_TOOLS, ...MAC_TOOLS, ...TIMER_TOOLS, ...(sc ? [sc] : []), ...(ea ? [ea] : []), ...(o.extra ?? [])];
+  return [...TURN_TOOLS, CALCULATE_TOOL, ...MAC_TOOLS, ...TIMER_TOOLS, ...(sc ? [sc] : []), ...(ea ? [ea] : []), ...(o.extra ?? [])];
 }
 /** The tool each act is, and back. */
 export const TOOL_ACT: Readonly<Record<string, TurnAct>> = Object.freeze({ look_up: 'look_up', read_calendar: 'calendar', remember: 'remember', start_errand: 'errand', answer_errand: 'errand', wait: 'wait',
-  open_app: 'command', control_media: 'command', run_shortcut: 'command', set_timer: 'command', cancel_timer: 'command', time_left: 'command' });
+  open_app: 'command', control_media: 'command', run_shortcut: 'command', set_timer: 'command', cancel_timer: 'command', time_left: 'command',
+  /** v6.8.8.8 s1 (D3): working out a sum is answering him */ calculate: 'answer' });
 
 /** v6.8.8.7 s2 (Gate T2): the rule beside the tools when the deep brain answers a turn with them (its persona and the
  *  turn's note already say who she is). */
-export const TURN_TOOLS_RULE = `Use one of your tools only when it is needed; otherwise answer ${him} directly. Answer what you already know yourself; look up only what may have changed or what you cannot know. Never look something up that he only wants to talk about. Never start an errand for a question. When he asks you to keep or remember anything, about anyone, call remember, once for each thing: LocAI says whether it was kept, so never call it again for something he asked earlier. When he asks you to hold on or wait, call wait and answer nothing in words. When he asks you to open an app, play or pause music, set or cancel a timer, or do what one of his shortcuts does, use that tool; when he asks for two of these at once, call both, in his order. A question about apps, music or timers is answered, not acted on.`;
+export const TURN_TOOLS_RULE = `Use one of your tools only when it is needed; otherwise answer ${him} directly. Answer what you already know yourself; look up only what may have changed or what you cannot know. Never look something up that he only wants to talk about. Never start an errand for a question. When he asks you to keep or remember anything, about anyone, call remember, once for each thing: LocAI says whether it was kept, so never call it again for something he asked earlier. When he asks you to hold on or wait, call wait and answer nothing in words. When he asks you to open an app, play or pause music, set or cancel a timer, or do what one of his shortcuts does, use that tool; when he asks for two of these at once, call both, in his order. A question about apps, music or timers is answered, not acted on. ${CALCULATE_RULE}`;
 /** The one paragraph beside the tools. */
 export const TURN_TOOLS_INSTRUCTION = `You are ${PERSONA_RECORD.spokenName}, ${him}'s assistant in LocAI. Answer ${him} directly unless a tool is needed. Answer what you already know yourself; look up only what may have changed or what you cannot know. Never look something up that he only wants to talk about. Never start an errand for a question.`;
 
 export interface ReaderTurn { said: string; reply?: string }
 /** The candidate's messages for one turn: the paragraph (with today's date, for the calendar), the turns before it in its
  *  conversation (his words and her replies), then his sentence. Pure. */
-export function readerMessages(text: string, before: readonly ReaderTurn[], today: string): Array<{ role: 'system' | 'user' | 'assistant'; content: string }> {
-  const out: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [{ role: 'system', content: `${TURN_TOOLS_INSTRUCTION} Today is ${today}.` }];
+export function readerMessages(text: string, before: readonly ReaderTurn[], today: string, /** v6.8.8.8 s1 (D4): a line the tools bring (CALCULATE_RULE when calculate is offered) */ rule = ''): Array<{ role: 'system' | 'user' | 'assistant'; content: string }> {
+  const out: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [{ role: 'system', content: `${TURN_TOOLS_INSTRUCTION}${rule ? ` ${rule}` : ''} Today is ${today}.` }];
   for (const t of before) {
     out.push({ role: 'user', content: t.said });
     if (t.reply?.trim()) out.push({ role: 'assistant', content: t.reply });

@@ -342,7 +342,7 @@ proves({ ...C, id: ID('the_deep_brains_timer_tools_are_a_shortcut_list_inside_th
   assert.deepEqual(TIMER_TOOLS.map(t => t.function.name), ['set_timer', 'cancel_timer', 'time_left']);
   assert.deepEqual(TIMER_TOOLS.map(t => [...t.function.parameters.required]), [['minutes'], [], []], 'only the minutes are required; a label is only when he said');
   const list = turnToolsNow({ shortcuts: [{ name: 'Morning Mode', approval: 'ask' }] }), json = JSON.stringify(list);
-  assert.equal(list.length, TURN_TOOLS.length + MAC_TOOLS.length + TIMER_TOOLS.length + 1, '11 tools with a shortcut list'); assert.equal(list.length, 11); assert.ok(list.length <= MAX_TOOLS, 'no more than the launcher passes on'); assert.ok(json.length <= MAX_TOOLS_CHARS, `${json.length} characters`);
+  assert.equal(list.length, TURN_TOOLS.length + 1 + MAC_TOOLS.length + TIMER_TOOLS.length + 1, '12 tools with a shortcut list (the five, calculate, ...)'); assert.equal(list.length, 12); assert.ok(list.length <= MAX_TOOLS, 'no more than the launcher passes on'); assert.ok(json.length <= MAX_TOOLS_CHARS, `${json.length} characters`);
   for (const t of ['set_timer', 'cancel_timer', 'time_left']) assert.equal(TOOL_ACT[t], 'command');
   assert.deepEqual(macCommandOf('set_timer', { minutes: 10, label: 'tea timer' }), { kind: 'set_timer', minutes: 10, label: 'tea' }); assert.deepEqual(macCommandOf('set_timer', { minutes: '5' }), { kind: 'set_timer', minutes: 5, label: null });
   for (const bad of [{}, { minutes: 0 }, { minutes: 3000 }, { minutes: 'a while' }]) assert.equal(macCommandOf('set_timer', bad), null, JSON.stringify(bad));

@@ -649,8 +649,8 @@ test('P2 the chat route sends {type:"tool", name, arguments} once per whole call
   await r.svc.stop();
 });
 
-test('F2 the chat route passes on MAX_TOOLS (12) tools and exactly MAX_TOOLS_CHARS (12288) characters; one tool more, one character more or a non-array is a 422 too-many-tools and fm serve receives nothing', async () => {
-  assert.equal(MAX_TOOLS, 12); assert.equal(MAX_TOOLS_CHARS, 12288);
+test('F2 the chat route passes on MAX_TOOLS (13) tools and exactly MAX_TOOLS_CHARS (12288) characters; one tool more, one character more or a non-array is a 422 too-many-tools and fm serve receives nothing', async () => {
+  assert.equal(MAX_TOOLS, 13, 'v6.8.8.8 s1 D3: calculate joins the five, so the whole list is 13'); assert.equal(MAX_TOOLS_CHARS, 12288);
   const tool = (n, pad = 0) => ({ type: 'function', function: { name: `t${n}`, description: 'd'.repeat(pad), parameters: { type: 'object', properties: {} } } });
   async function sent(tools, id) {
     const bodies = [];

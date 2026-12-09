@@ -169,8 +169,8 @@ export function qwenOwnerWords(content: string): string {
   return at >= 0 ? content.slice(at + 2 + QWEN_OWNER_LABEL.length) : content;
 }
 /** This turn's LocAI note: instructions and facts that change on their own. Empty parts are left out. */
-export function qwenTurnNote(p: { working?: WorkingProfile; now: string; facts?: readonly CapabilityFact[]; look?: string; hostRead?: string; /** v6.8.8 U2: the turn continues the one before it */ continued?: boolean; /** v6.8.8 U3: the reply will be read aloud: the persona's spoken-style line */ spoken?: string; /** v6.8.8 U4: LocAI can look this turn up: Qwen's typed hand-up line */ currentFacts?: boolean; /** R4c: nothing runs after this reply */ noLater?: boolean; /** v6.8.8 Gate A2 (A2-3): a question about Ty himself */ aboutTy?: boolean; /** 6B C3: what she just kept (memory/keepTold.ts) */ kept?: string; /** v6.8.8.7 s3 (F6): a search that just ran and found nothing she could use (data) */ searched?: string }): string {
-  const parts = [p.working && p.working !== 'conversation' ? workingGuidance(p.working) : '', p.now, (p.facts ?? []).map(f => f.sentence).join(' '), p.look ?? '', p.hostRead ?? '', p.continued ? CONTINUED_TURN_LINE : '', p.spoken ?? '', p.aboutTy ? ABOUT_TY_TURN_LINE : '', p.currentFacts ? QWEN_CURRENT_FACTS_LINE : p.noLater ? NO_LATER_LINE : '', p.kept ?? '', p.searched ?? ''].filter(Boolean);
+export function qwenTurnNote(p: { working?: WorkingProfile; now: string; facts?: readonly CapabilityFact[]; look?: string; hostRead?: string; /** v6.8.8 U2: the turn continues the one before it */ continued?: boolean; /** v6.8.8 U3: the reply will be read aloud: the persona's spoken-style line */ spoken?: string; /** v6.8.8 U4: LocAI can look this turn up: Qwen's typed hand-up line */ currentFacts?: boolean; /** R4c: nothing runs after this reply */ noLater?: boolean; /** v6.8.8 Gate A2 (A2-3): a question about Ty himself */ aboutTy?: boolean; /** 6B C3: what she just kept (memory/keepTold.ts) */ kept?: string; /** v6.8.8.7 s3 (F6): a search that just ran and found nothing she could use (data) */ searched?: string; /** v6.8.8.8 s1 (D3): the sum LocAI worked out for her calculate tool */ calculated?: string }): string {
+  const parts = [p.working && p.working !== 'conversation' ? workingGuidance(p.working) : '', p.now, (p.facts ?? []).map(f => f.sentence).join(' '), p.look ?? '', p.hostRead ?? '', p.continued ? CONTINUED_TURN_LINE : '', p.spoken ?? '', p.aboutTy ? ABOUT_TY_TURN_LINE : '', p.currentFacts ? QWEN_CURRENT_FACTS_LINE : p.noLater ? NO_LATER_LINE : '', p.kept ?? '', p.searched ?? '', p.calculated ?? ''].filter(Boolean);
   return `${QWEN_TURN_NOTE_HEADER}\n${parts.join('\n\n')}`;
 }
 
@@ -458,6 +458,8 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         ...(context.currentFactsExit && !look && !context.hostRead ? { currentFacts: true } : context.noLaterLine && !look ? { noLater: true } : {}),
         // v6.8.8 Gate A2 (A2-3): a question about Ty himself: answer only from what he told her.
         ...(context.aboutTy && !look ? { aboutTy: true } : {}), ...(context.kept ? { kept: context.kept } : {}),
+        // v6.8.8.8 s1 (D3): the sum LocAI worked out for her calculate tool, handed back for her to say.
+        ...(context.calculated ? { calculated: context.calculated } : {}),
         // v6.8.8.7 s3 (F6): a search that just ran (this turn, or one of her last three replies) and found nothing she could use.
         ...(() => { const f = look ? null : searchedNothing(context.currentTurnId, context.history); return f ? { searched: searchedNothingLine(f) } : {}; })() });
       const said = look ? lookText : userText;

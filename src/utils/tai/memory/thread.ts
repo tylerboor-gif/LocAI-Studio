@@ -16,6 +16,7 @@ import { clockTime } from './handoverNote';
 import { leftOutTurns } from './rollingSummary';
 import { modelTurn } from '../hostText';
 import { replayRunning } from '../telemetry/replayGate';
+import { errandsList, type Errand } from '../standing/client';
 
 export const THREAD_WINDOW_MS = 4 * 3_600_000;
 export const CARRIED_TURNS = 2;
@@ -36,6 +37,8 @@ export interface ThreadDeps {
   /** The saved summary (episode) of a conversation, or null. */
   summary?: (sessionId: string) => Promise<string | null>;
   now?: () => number;
+  /** v6.8.8.8 s1 (D1): the errands as the store has them now (default standing/client.ts errandsList). */
+  errands?: () => Promise<{ errands: Errand[] }>;
 }
 
 /** Ty's last own local conversation other than `excluding` (the one starting now), or null.
@@ -66,8 +69,35 @@ export async function savedSummary(sessionId: string): Promise<string | null> {
 const delivered = (turn: TaiTurnV1) => { const t = modelTurn(turn); return t.role === 'user' ? (t.status === 'final' ? t.text.trim() : '') : (t.delivery === 'cancelled' || t.delivery === 'interrupted' ? (t.heardText ?? '').trim() : t.generatedText.trim()); };
 const marks = (sources: readonly TaiRestrictedSource[]) => (sources.length ? { restrictedSources: [...sources] } : {});
 
+/* v6.8.8.8 s1 (D1). Cause (the private cloud's replay of 12-09: "Who are you?" and "Remember that my brother's name is
+   Oswin." were answered with a parking errand's question from the conversation before): an errand's turn is LocAI's own
+   line (host-marked whole, errands/errand.ts routeOf), so the carry left it out as nothing she said, and carried Ty's
+   request alone. The new conversation opened on an errand request with no answer, and the deep brain started it again
+   (start_errand found the same open errand and asked its question). An exchange whose reply was an errand's or a
+   booking's turn, and the message of his it answered, is never carried; while an errand of that conversation is open,
+   one line of LocAI's says it is waiting in Today, and never asks her to carry it on. */
+/** The turn ids of the earlier conversation's errand exchanges (the errand's or booking's turn, and the user turn it
+ *  answered), and the errand ids they name. Pure. */
+export function errandExchanges(turns: readonly TaiTurnV1[]): { ids: Set<string>; errandIds: Set<string> } {
+  const ids = new Set<string>(), errandIds = new Set<string>();
+  turns.forEach((t, i) => {
+    if (t.role !== 'assistant' || !(t.route?.errand?.id || t.route?.booking?.id)) return;
+    ids.add(t.id);
+    if (t.route.errand?.id) errandIds.add(t.route.errand.id);
+    for (let j = i - 1; j >= 0; j--) { const u = turns[j]!; if (u.role === 'user') { ids.add(u.id); break; } if (u.role === 'assistant' && ids.has(u.id)) break; }
+  });
+  return { ids, errandIds };
+}
+/** What a new conversation is told about an open errand of the earlier one: it is waiting in Today. Never a question and
+ *  never an ask to carry it on. */
+export const ERRAND_WAITING_LINE = 'LocAI\u2019s note, not Ty\u2019s words: an errand he asked for in that conversation is waiting in Today.';
+/** Is an errand of the earlier conversation still open (one its turns name, or one started in it)? Pure. */
+export function errandOpenFrom(prior: Pick<PriorConversation, 'sessionId'>, named: ReadonlySet<string>, errands: readonly Errand[] | null): boolean {
+  return !!errands?.some(e => e.state !== 'closed' && (named.has(e.id) || e.sessionId === prior.sessionId));
+}
+
 /** The earlier conversation as starting history, or null when it ended more than four hours ago (or cannot be carried). */
-export function carryThread(prior: PriorConversation | null, summary: string | null, now: number): CarriedThread | null {
+export function carryThread(prior: PriorConversation | null, summary: string | null, now: number, /** D1: is an errand of it still open (read by resolveThread) */ errandOpen = false): CarriedThread | null {
   if (!prior || !prior.restrictionsKnown) return null;
   const gap = now - prior.endedAt;
   if (gap < 0 || gap > THREAD_WINDOW_MS) return null;
@@ -79,7 +109,9 @@ export function carryThread(prior: PriorConversation | null, summary: string | n
      that is wordless or an echo of her reply before it, and every reply that answered one, is never carried
      (rollingSummary.ts leftOutTurns, with echo.ts's measure); the last turns are taken from what is left. */
   const skip = leftOutTurns(prior.turns.filter(t => !!delivered(t)), delivered);
-  const last = prior.turns.filter(t => !!delivered(t) && !skip.has(t.id)).slice(-CARRIED_TURNS);
+  // D1: an errand's exchange is never carried as his words (see errandExchanges).
+  const errands = errandExchanges(prior.turns);
+  const last = prior.turns.filter(t => !!delivered(t) && !skip.has(t.id) && !errands.ids.has(t.id)).slice(-CARRIED_TURNS);
   const turns: TaiTurnV1[] = [];
   const s = summary?.replace(/\s+/g, ' ').trim();
   if (s) turns.push({ id: `carried-summary:${prior.sessionId}`, role: 'user', source: 'typed', recognizedOn: 'none', status: 'final', revisions: 0, startedAt: prior.endedAt, updatedAt: prior.endedAt,
@@ -89,6 +121,13 @@ export function carryThread(prior: PriorConversation | null, summary: string | n
     turns.push(t.role === 'user'
       ? { id: `carried:${t.id}`, role: 'user', source: t.source, recognizedOn: t.recognizedOn, status: 'final', revisions: 0, startedAt: t.startedAt, updatedAt: t.updatedAt, text: `(From the earlier conversation that ended at ${at}) ${delivered(t)}`, ...marks(own) }
       : { id: `carried:${t.id}`, role: 'assistant', responseId: `carried:${t.responseId}`, source: t.source, generatedText: delivered(t), heardText: delivered(t), heardMs: 0, delivery: 'heard', startedAt: t.startedAt, updatedAt: t.updatedAt, ...marks(own) } as TaiTurnV1);
+  }
+  // D1: while an errand of that conversation is open, LocAI's one line says it waits in Today (with the restrictions of
+  // the turns it stands for).
+  if (errands.ids.size && errandOpen) {
+    const own = [...new Set([...errands.ids].flatMap(id => eff.get(id) ?? []))];
+    turns.push({ id: `carried-errand:${prior.sessionId}`, role: 'user', source: 'typed', recognizedOn: 'none', status: 'final', revisions: 0, startedAt: prior.endedAt, updatedAt: prior.endedAt,
+      text: `(From the earlier conversation that ended at ${at}) ${ERRAND_WAITING_LINE}`, ...marks(own) });
   }
   if (!turns.length) return null;
   return { fromSessionId: prior.sessionId, endedAt: prior.endedAt, gapMinutes: Math.round(gap / 60_000), turns, carriedTurns: last.length, summarized: !!s };
@@ -102,5 +141,8 @@ export async function resolveThread(sessionId: string | undefined, deps: ThreadD
   const prior = await lastOwnConversation(sessionId, deps).catch(() => null);
   if (!prior || now - prior.endedAt > THREAD_WINDOW_MS || now < prior.endedAt) return { thread: null, prior };
   const summary = await (deps.summary ?? savedSummary)(prior.sessionId).catch(() => null);
-  return { thread: carryThread(prior, summary, now), prior };
+  // D1: an errand exchange's line is said only while one of its errands is open (an unread store: not said).
+  const named = errandExchanges(prior.turns);
+  const open = named.ids.size ? errandOpenFrom(prior, named.errandIds, await (deps.errands ?? errandsList)().then(r => r.errands, () => null)) : false;
+  return { thread: carryThread(prior, summary, now, open), prior };
 }

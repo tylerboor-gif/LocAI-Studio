@@ -36,9 +36,10 @@ import { loadCloudPrefs, saveCloudPrefs } from '../cloudPrefs';
 import { invalidatePccAccount, setMeanwhileWords } from './pccAccount';
 import { loadDeepFallback, offerDeepChoice, type DeepFallback } from './deepChoice';
 import { deepToolsOn } from '../router/intents';
-import { TURN_TOOLS, TURN_TOOLS_RULE, errandAnswerTool } from '../turn/tools';
-/** The five, and the errand's answer while one waits (F4); host.ts gives the whole list. */
-const defaultTools = (c?: TaiResponderContext): TurnToolList => { const ea = errandAnswerTool(c?.errandQuestion); return ea ? [...TURN_TOOLS, ea] : TURN_TOOLS; };
+import { TURN_TOOLS, TURN_TOOLS_RULE, CALCULATE_TOOL, errandAnswerTool } from '../turn/tools';
+/** The five, calculate (v6.8.8.8 s1 D3: offered to every deep brain), and the errand's answer while one waits (F4); host.ts
+ *  gives the whole list. */
+const defaultTools = (c?: TaiResponderContext): TurnToolList => { const ea = errandAnswerTool(c?.errandQuestion); return [...TURN_TOOLS, CALCULATE_TOOL, ...(ea ? [ea] : [])]; };
 type TurnToolList = ReadonlyArray<typeof TURN_TOOLS[number]>;
 import { runDeepTool, type DeepToolCall, type DeepToolDeps } from '../turn/deepTools';
 import { setQueryWriterChain, type QueryWriterId } from '../browser/queryWriter';

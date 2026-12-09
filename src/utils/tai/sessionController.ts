@@ -18,7 +18,6 @@ import {
   hybridPaid, PAID_EGRESS,   // v6.8.8.7 s5 (U2)
 } from './sessionProtocol';
 import type { TaiAdapterEvent, TaiVoiceAdapter } from './voiceAdapter';
-import { replayRunning } from './telemetry/replayGate';   // v6.8.8.8 s1 (B1): a conversation started under the replay carries its mark
 
 export interface TaiPaidConsent {
   /** The exact published base rate the owner saw and accepted. Must match the adapter disclosure. */
@@ -50,6 +49,9 @@ export interface TaiTimers {
 
 export interface TaiSessionControllerOptions {
   adapters: Partial<Record<TaiSessionMode, () => TaiVoiceAdapter>>;
+  /** v6.8.8.8 s1 (B1): is the conversation replay running (the host passes telemetry/replayGate.ts replayRunning; the
+   *  controller layer imports nothing of the host's)? A conversation started while it is carries the replay's mark. */
+  replayMark?: () => boolean;
   /** Accepted (non-stale) events, after reduction. Presentation/observation only. */
   observe?: (event: TaiSessionEvent, session: TaiSessionV1) => void;
   /** Final connection facts; the host owns durable accounting. No audio or transcript. */
@@ -94,7 +96,7 @@ export class TaiSessionController {
     this.now = opts.now ?? (() => Date.now());
     this.newId = opts.newId ?? (p => `${p}-${this.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
     this.timers = opts.timers ?? defaultTimers;
-    this.session = newTaiSession({ sessionId: this.newId('tai'), mode: 'text', at: this.now(), replay: replayRunning() });
+    this.session = newTaiSession({ sessionId: this.newId('tai'), mode: 'text', at: this.now(), replay: this.opts.replayMark?.() === true });
   }
 
   /* ── observable store (useSyncExternalStore-compatible) ── */
@@ -197,7 +199,7 @@ export class TaiSessionController {
       await this.stopNow('switch');
       if (requestedRevision !== this.stopRevision) { adapter?.dispose(); return this.session; }
       const epoch = ++this.epochSeq;
-      this.session = newTaiSession({ sessionId: this.newId('tai'), mode, at: this.now(), epoch, voice: { adapter: mode, id: opts.voiceId ?? null, label: null }, replay: replayRunning() });
+      this.session = newTaiSession({ sessionId: this.newId('tai'), mode, at: this.now(), epoch, voice: { adapter: mode, id: opts.voiceId ?? null, label: null }, replay: this.opts.replayMark?.() === true });
       this.session.behaviorHash = opts.behavior?.hash;
       this.liveBehavior = opts.behavior;
       if (adapter?.disclosure.egress === 'google-live') this.session.billing = { provider:'gemini',profileId:adapter.disclosure.profileId!,tier:adapter.disclosure.tier ?? 'unknown',costClass:adapter.disclosure.costClass ?? 'unknown',modality:'tokens',entitlement:'unverified',pricingAsOf:adapter.disclosure.rateAsOf };

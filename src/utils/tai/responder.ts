@@ -138,6 +138,9 @@ export interface TaiResponderContext {
   /** v6.8.8.6 session 6B (C3): one line of what she just kept in his Memory (or changed) this turn, to say in a few words
    *  (memory/keepTold.ts). Set by the hybrid brain only. */
   kept?: string;
+  /** v6.8.8.8 s1 (D3): the sum LocAI worked out for her calculate tool this turn, to give him (turn/calculate.ts). Set by
+   *  turn/deepTools.ts only. */
+  calculated?: string;
 }
 
 export interface TaiResponder {

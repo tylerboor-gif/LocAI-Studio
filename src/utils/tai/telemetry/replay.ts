@@ -24,7 +24,7 @@ import { planPccCalls, invalidatePccAccount, endPccOverride, type PccPlan } from
 import { judgeReplay, replayCsv, REPLAY_SUITE, type ReplayJudged, type ReplayRecord, type ReplayTurn } from '../../../../scripts/probe/probes/replay-lib.mjs';
 
 export const REPLAY_TURNS = REPLAY_SCRIPT as unknown as readonly ReplayTurn[];
-/** What Ty is told on the Check-up beside the button (a whole run: 28 answers spoken in full, 14 conversations, since session 2). */
+/** What Ty is told on the Check-up beside the button (a whole run: 30 answers spoken in full, 15 conversations, since v6.8.8.8 s1 D3). */
 export const REPLAY_LINE = 'about 8 minutes · she speaks each answer';
 /* v6.8.8.7 s2 (Gate J3): the replay runs under an arrangement for that run only (router/intents.ts setArrangementForRun):
    "As she is" (today's live settings) or "Deep brain first, with tools" (deep-first, and the deep brain's tools on). Its

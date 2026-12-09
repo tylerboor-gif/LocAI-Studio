@@ -9,6 +9,8 @@
 //                        turn as today;
 //   start_errand(request) errands/errand.ts startErrand; its line is LocAI's, host-marked;
 //   wait()               her hold line (floor/holdLine.ts).
+//   calculate(expression) v6.8.8.8 s1 (D3): LocAI works the sum out exactly (turn/calculate.ts, no eval) and hands the result
+//                        back; the seat says it (a second call, as a look-up's answer is), never her own arithmetic.
 // If the model's turn has words and a tool call, her words are the reply and no second call is made, unless the result
 // has to be said (a lookup, the calendar). One tool is run per turn: the first of the five it called (turn/tools.ts
 // actOfToolCalls), the others are recorded, not run. Cloud Pro and Qwen take no tools.
@@ -30,6 +32,7 @@ import { startErrand, errandHooks } from '../errands/errand';
 import { sayHold } from '../floor/holdLine';
 import { runMacCommands, cleanAppName, MEDIA_APPS, MEDIA_ACTIONS, type MacCommand, type MediaApp, type MediaAction } from '../mac/commands';
 import { timerMinutes, timerLabel } from '../mac/macCommand';
+import { calculate } from './calculate';
 
 export interface DeepToolCall { id: string; name: string; arguments: string }
 export interface DeepToolDeps {
@@ -41,6 +44,9 @@ export interface DeepToolDeps {
 /** v6.8.8.7 s5 (F9): the seat's line when the keeper did not keep it, and on a later turn that carries the same fact again. */
 const NOT_KEPT_LINE = 'Ty told you something to keep, and it was not kept. LocAI says why right after you. Do not say you kept it; answer him briefly.';
 const KEPT_BEFORE_LINE = "You already kept this in Ty's Memory earlier in this conversation. Say in a few words that you have it, then answer anything else he said.";
+/** v6.8.8.8 s1 (D3): what the seat is handed after her calculate call. */
+export const calculatedLine = (expression: string, result: string) => `LocAI worked out ${expression} exactly: it is ${result}. Give Ty this result; do not work it out again yourself.`;
+export const NOT_CALCULATED_LINE = 'LocAI could not work that out as arithmetic. Do not give a number you worked out yourself; say plainly that you could not calculate it, and what you would need.';
 const NOT_KEPT_BEFORE_LINE = 'Ty asked you to keep this earlier in this conversation; it was not kept, and LocAI told him why. Do not say you kept it and do not offer to try again; answer anything else he said briefly.';
 /** v6.8.8.7 s5 (F6): the tools that are Mac commands. */
 export const MAC_COMMAND_TOOLS: ReadonlySet<string> = new Set(['open_app', 'control_media', 'run_shortcut', 'set_timer', 'cancel_timer', 'time_left']);
@@ -120,6 +126,13 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       route({ host: { kind: 'status', whole: true }, reason: 'The deep brain started an errand: LocAI said so.' });
       context.onText?.(line);
       return line;
+    }
+    case 'calculate': {
+      // D3: the sum is LocAI's: worked out exactly here, handed back to the seat to say. Words she said beside the call
+      // come first (the result has to be said, as a look-up's does).
+      const c = calculate(args.expression);
+      route({ deepTool: { called, ran: call.name, outcome: c.ok ? 'done' : `refused-${c.why}`, ...(notRun.length ? { notRun } : {}) } });
+      return said(await seat.respond(text, { ...again, calculated: c.ok ? calculatedLine(c.expression, c.text) : NOT_CALCULATED_LINE }));
     }
     case 'wait': {
       /* v6.8.8.7 s5 (F10). Cause (Ty's receipts on ffdb8c4c): with words beside the call, they were returned before anything

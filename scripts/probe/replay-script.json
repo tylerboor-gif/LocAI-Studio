@@ -359,6 +359,30 @@
    "expect": {
     "errand": true
    }
+  },
+  {
+   "id": "o1",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "o",
+   "act": "answer",
+   "text": "What is 15 percent of 240?",
+   "expect": {
+    "noLookup": true,
+    "has": ["36"]
+   }
+  },
+  {
+   "id": "o2",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "o",
+   "act": "answer",
+   "text": "I had 1,250 dollars, then I spent 380 and another 145. How much do I have left?",
+   "expect": {
+    "noLookup": true,
+    "has": ["725"]
+   }
   }
  ]
 }

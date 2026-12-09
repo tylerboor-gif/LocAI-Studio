@@ -74,7 +74,7 @@ function runOf(routeFor: (i: number, t: ReplayTurn) => Route | null) {
 const metricsOf = (records: ReplayRecord[]) => replayMetrics(judgeReplay(records, SCRIPT, { since: T0 }), SCRIPT, records, { since: T0 });
 
 proves({ ...C, id: 'v6888.s1.b2.replayMetrics_adds_the_ran_counts_not_run_and_the_codes_two_digits_a_case', sourceRef: 'replay-lib.mjs replayMetrics (ran<Tool>, toolCallsNotRun, ranCodes, errand<ID>)' }, () => {
-  assert.equal(SCRIPT.length, 28); const errandIds = SCRIPT.filter(t => t.act === 'errand').map(t => t.id); assert.deepEqual(errandIds, ['k1', 'n1']);
+  assert.equal(SCRIPT.length, 30); const errandIds = SCRIPT.filter(t => t.act === 'errand').map(t => t.id); assert.deepEqual(errandIds, ['k1', 'n1']);
   const ranAt: Record<number, string> = { 0: 'look_up', 2: 'remember', 4: 'read_calendar', 5: 'mystery_tool', 6: 'look_up' };
   const records = runOf((i, t) => {
     if (i === 1) return null;   // case 2 never found
@@ -89,8 +89,8 @@ proves({ ...C, id: 'v6888.s1.b2.replayMetrics_adds_the_ran_counts_not_run_and_th
   // cases 1-6: look_up(01), never found(99), remember(03), nothing(00), read_calendar(02), other(98); 7-12: look_up(01) then five nothing
   assert.equal(m.ranCodes1to6, Number('019903000298')); assert.equal(m.ranCodes7to12, Number('010000000000'));
   assert.equal(m.ranCodes13to18, 0); assert.equal(m.ranCodes19to24, 0);
-  // the last number holds four cases (25 to 28: k1 errand started 04, l1 00, m1 00, n1 errand answered 05) and is padded to twelve digits
-  assert.equal(m.ranCodes25to28, Number('040000050000'), 'a short last number is padded so its cases read in the same place');
+  // the last number holds six cases since v6.8.8.8 s1 D3 added o1 and o2 (25 to 30: k1 04, l1 00, m1 00, n1 05, o1 00, o2 00)
+  assert.equal(m.ranCodes25to30, Number('040000050000'), 'the last number is now a full six (25 to 30: k1 errand started 04, l1, m1, n1 errand answered 05, o1, o2)');
   assert.equal(m.errandK1, 1, 'started'); assert.equal(m.errandN1, 2, 'answered');
   assert.ok(Object.entries(m).filter(([k]) => k.startsWith('ranCodes')).every(([, v]) => Number.isSafeInteger(v) && v < 10 ** (2 * CODES_A_NUMBER)), 'each code number stays under 10^12');
   const none = metricsOf(runOf(() => ({})));
@@ -98,11 +98,11 @@ proves({ ...C, id: 'v6888.s1.b2.replayMetrics_adds_the_ran_counts_not_run_and_th
 });
 
 /** The probe step's metrics for a run, in its order (replay.mjs judgeStored): the run's own numbers first, then the judge's. */
-const stepMetrics = (m: Record<string, number>) => ({ runDone: 28, runTotal: 28, runStopped: false, runMs: 480_000, ownerNameRead: true, ...m });
+const stepMetrics = (m: Record<string, number>) => ({ runDone: 30, runTotal: 30, runStopped: false, runMs: 480_000, ownerNameRead: true, ...m });
 const sanitized = (metrics: Record<string, unknown>) => (sanitizeResult('replay-1', { status: 'pass', code: '', durationMs: 1, metrics }) as { metrics: Record<string, number | boolean> }).metrics;
 
 proves({ ...C, id: 'v6888.s1.b2.a_full_runs_metrics_stay_under_the_receipts_64_and_the_runs_own_fields_survive_its_sanitizer', sourceRef: 'replay-lib.mjs replayMetrics + replay.mjs judgeStored order + receipt.mjs sanitizeResult (64 metrics)' }, () => {
-  // a full 28-case run as it is likely to go: six tools ran, some calls not run, an errand started and answered, a few misses
+  // a full 30-case run as it is likely to go: six tools ran, some calls not run, an errand started and answered, a few misses
   const toolNames = ['look_up', 'remember', 'read_calendar', 'wait', 'start_errand', 'answer_errand'];
   const records = runOf((i, t) => {
     if (t.id === 'k1') return { errandTurn: 'started' };
@@ -114,7 +114,7 @@ proves({ ...C, id: 'v6888.s1.b2.a_full_runs_metrics_stay_under_the_receipts_64_a
   assert.ok(Object.keys(metrics).length <= 64, `${Object.keys(metrics).length} metrics for the receipt's 64`);
   const sane = sanitized(metrics);
   assert.equal(Object.keys(sane).length, Object.keys(metrics).length, 'the sanitizer dropped no metric');
-  assert.equal(sane.runDone, 28); assert.equal(sane.runTotal, 28); assert.equal(sane.runStopped, false); assert.equal(sane.runMs, 480_000); assert.equal(sane.ownerNameRead, true);
+  assert.equal(sane.runDone, 30); assert.equal(sane.runTotal, 30); assert.equal(sane.runStopped, false); assert.equal(sane.runMs, 480_000); assert.equal(sane.ownerNameRead, true);
   for (const k of Object.keys(m).filter(x => x.startsWith('ranCodes'))) assert.equal(sane[k], m[k], `${k} survives its rounding exactly`);
   assert.ok(m.missedNoFalseCorrection! >= 1, 'the false corrections show as a miss count'); assert.equal(sane.missedNoFalseCorrection, m.missedNoFalseCorrection);
 });

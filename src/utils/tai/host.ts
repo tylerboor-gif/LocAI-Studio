@@ -33,6 +33,7 @@ import { withMicChoice } from './micIntent';
 import { withCalendarRequests } from './senses/calendarIntent';
 import { withReminderRequests } from './senses/reminderCreate';
 import { withActionTruth } from './capabilities/actionTruth';
+import { replayRunning } from './telemetry/replayGate';
 import { withTriggerNotices } from './triggers/nextConversation';
 import { withScribe } from './scribe/scribeSession';
 import { withObjects } from './objects/objectTurns';   // v6.8.7.3 D8: spoken object turns while the Desk Lab runs (keep, show me my …, forget)
@@ -185,7 +186,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   // v6.8.5: the session controller is frozen authority (v6.8.4.2 preserved hashes), so the new on-device modes get
   // the same "an adapter error ends the session" rule as qwen-local here, from the observer, instead of inside it.
   const endsOnError = new Set<TaiSessionMode>(['apple-intelligence', 'qwen-apple', 'macgpt']);
-  const controller: TaiSessionController = new TaiSessionController({ adapters: factories, onClosed: recordVoiceReceipt, egressBlocked: zeroEgressBlocksSession, observe: (e, s) => {
+  const controller: TaiSessionController = new TaiSessionController({ adapters: factories, replayMark: replayRunning /* v6.8.8.8 s1 (B1) */, onClosed: recordVoiceReceipt, egressBlocked: zeroEgressBlocksSession, observe: (e, s) => {
     opts.observe?.(e, s);
     if (e.type === 'error' && s.state === 'error' && endsOnError.has(s.mode)) queueMicrotask(() => void controller.stop('Adapter connection ended'));
   } });

@@ -10,6 +10,8 @@
 // (by the index entry, or by the record's session).
 import '../support/setup';
 import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { newTaiSession, type TaiSessionV1, type TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
 import { saveTaiTranscript, loadTaiTranscript, taiHistoryIndex, type TaiHistoryIndex, type TaiTranscriptRecord } from '../../src/utils/tai/transcriptStore';
@@ -40,17 +42,38 @@ proves({ ...C, id: 'v6888.s1.b1.a_session_carries_the_replay_mark_only_when_it_i
 
 await provesAsync({ ...C, id: 'v6888.s1.b1.the_controllers_sessions_carry_the_mark_while_the_replay_runs_and_not_after', sourceRef: 'sessionController.ts constructor and start (newTaiSession replay: replayRunning())' }, async () => {
   assert.equal(replayRunning(), false);
-  const before = new TaiSessionController({ adapters: {} });
+  const before = new TaiSessionController({ adapters: {}, replayMark: replayRunning });
   assert.equal('replay' in before.getSnapshot(), false, 'built with no replay running: no mark');
   await underReplay(async () => {
-    const built = new TaiSessionController({ adapters: {} });
+    const built = new TaiSessionController({ adapters: {}, replayMark: replayRunning });
     assert.equal(built.getSnapshot().replay, true, 'built while the replay runs: the first session carries the mark');
     const started = await built.start('text');
     assert.equal(started.replay, true, 'a session started while the replay runs carries the mark');
     await built.stop('done');
   });
-  const after = new TaiSessionController({ adapters: {} }); const s = await after.start('text');
+  const after = new TaiSessionController({ adapters: {}, replayMark: replayRunning }); const s = await after.start('text');
   assert.equal('replay' in s, false, 'started after the replay ended: no mark'); await after.stop('done');
+});
+
+await provesAsync({ ...C, id: 'v6888.s1.b1.the_controllers_mark_follows_the_replayMark_it_is_given_and_none_given_means_no_mark', sourceRef: 'sessionController.ts TaiSessionControllerOptions.replayMark' }, async () => {
+  let on = false; const stub = new TaiSessionController({ adapters: {}, replayMark: () => on });
+  assert.equal('replay' in stub.getSnapshot(), false, 'the stub says no: no mark');
+  on = true; const s1 = await stub.start('text'); assert.equal(s1.replay, true, 'the stub says yes at start: the mark'); await stub.stop('done');
+  on = false; const s2 = await stub.start('text'); assert.equal('replay' in s2, false, 'the stub says no again: none'); await stub.stop('done');
+  // no replayMark given (every caller but the host): never a mark, even while the replay runs
+  await underReplay(async () => { const bare = new TaiSessionController({ adapters: {} }); assert.equal('replay' in bare.getSnapshot(), false); const s = await bare.start('text'); assert.equal('replay' in s, false, 'no option, no mark'); await bare.stop('done'); });
+  // a mark that is truthy but not true is not the mark
+  const odd = new TaiSessionController({ adapters: {}, replayMark: (() => 1) as never }); assert.equal('replay' in odd.getSnapshot(), false);
+});
+
+proves({ ...C, evidence: 'source-static' as const, id: 'v6888.s1.b1.the_host_hands_the_controller_replayRunning_and_the_controller_imports_nothing_of_telemetry', sourceRef: 'host.ts createTaiController (replayMark), sessionController.ts imports (source scan)' }, () => {
+  const read = (f: string) => readFileSync(join(process.cwd(), 'src', 'utils', 'tai', f), 'utf8');
+  const host = read('host.ts'), ctl = read('sessionController.ts');
+  assert.match(host, /new TaiSessionController\(\{[^\n]*replayMark: replayRunning\b/, 'host.ts constructs the controller with replayMark: replayRunning');
+  assert.match(host, /import \{ replayRunning \} from '\.\/telemetry\/replayGate'/, 'and imports it from the gate');
+  const imports = ctl.split('\n').filter(l => /^\s*(import\b|\} from )/.test(l) || /^\s*export .* from /.test(l)).join('\n');
+  assert.ok(!/telemetry/.test(imports), 'sessionController.ts imports nothing from telemetry/'); assert.ok(!/replayRunning|replayGate/.test(ctl.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter(l => !/^\s*\/\//.test(l) && !/^\s*\*/.test(l)).join('\n')), 'no use of the gate in code');
+  assert.equal((ctl.match(/replay: this\.opts\.replayMark\?\.\(\) === true/g) ?? []).length, 2, 'both newTaiSession calls read the option');
 });
 
 await provesAsync({ ...C, id: 'v6888.s1.b1.a_saved_record_and_its_history_entry_carry_the_mark_and_one_without_it_carries_none', sourceRef: 'transcriptStore.ts taiTranscriptRecord, saveTaiTranscript' }, async () => {

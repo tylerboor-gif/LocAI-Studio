@@ -7,6 +7,8 @@
 //          own calendar rule. Two on-device calls per sentence.
 //   pcc    Apple's private cloud with the candidate's tools (turn/tools.ts TURN_TOOLS), one call per sentence; its act is
 //          the tool it called, or `answer`. If its calls fail, its step is NOT RUN with the code Apple gave (P1).
+//   pcc-tools (v6.8.8.8 s1, D4) the same reader on a short set of twelve sentences under three named tool lists (today's
+//          full list; the five and calculate; that without look_up), to see what the private cloud should be handed.
 //   qwen   only if Qwen is already loaded, never loaded for this. LocAI's Qwen worker takes no tools by design
 //          (locai-qwen-worker.py: "no tools or media"), so this step reports why it could not run.
 // Numbers only on the receipt (right of the replay's sentences, the missed cases as a bitmask, median ms, calls, failures, and for look-up
@@ -18,7 +20,7 @@ import { recordsBySentence, REPLAY_SUITE } from './replay-lib.mjs';
 import { lastRun, inWindow, loadReplayScript } from './replay.mjs';
 
 export const appCode = (root) => bundleApp(root, [
-  "export { TURN_TOOLS, TURN_TOOLS_INSTRUCTION, readerMessages, actOfToolCalls, todaysAct, TOOL_ACT } from './src/utils/tai/turn/tools';",
+  "export { TURN_TOOLS, TURN_TOOLS_INSTRUCTION, readerMessages, actOfToolCalls, todaysAct, TOOL_ACT, turnToolsNow, CALCULATE_TOOL, CALCULATE_RULE } from './src/utils/tai/turn/tools';",
   "export { ROUTER_SCHEMA, ROUTER_INSTRUCTIONS, TURN_FACTS_INSTRUCTIONS, turnFactsSchema, decisionPrompt, boundedExchange } from './src/utils/tai/router/intents';",
   "export { calendarReadRequest, calendarToolRequest } from './src/utils/tai/senses/calendarRange';",
 ].join('\n'), 'replay-readers');
@@ -105,11 +107,11 @@ export async function runToday(ctx) {
 
 /* ── the private cloud with the candidate's tools ─────────────────────────────────────────────────────────────────── */
 /** One private-cloud read of one sentence: the tools it called (whole, P2), or why it failed (P1's code). */
-export async function pccRead(ctx, m, c, today) {
+export async function pccRead(ctx, m, c, today, /** v6.8.8.8 s1 (D4): a named list ({ tools, rule }); default the five */ list = null) {
   const f = ctx.fetchImpl ?? fetch, t0 = performance.now();
   try {
     const r = await f(`${LAUNCHER}/tai/pcc/chat`, { method: 'POST', headers: { 'x-locai-client': 'locai-app', 'content-type': 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(60_000),
-      body: JSON.stringify({ requestId: `replay-pcc-${c.turn.id}-${Date.now().toString(36)}`, purpose: 'probe', temperature: 0, maxTokens: 300, tools: m.TURN_TOOLS, messages: m.readerMessages(c.turn.text, c.before, today) }) });
+      body: JSON.stringify({ requestId: `replay-pcc-${c.turn.id}-${Date.now().toString(36)}`, purpose: 'probe', temperature: 0, maxTokens: 300, tools: list?.tools ?? m.TURN_TOOLS, messages: m.readerMessages(c.turn.text, c.before, today, list?.rule ?? '') }) });
     const ms = Math.round(performance.now() - t0);
     if (!r.ok) return { id: c.turn.id, ok: false, ms, code: `http-${r.status}` };
     const tools = []; let failed = null;
@@ -147,6 +149,66 @@ export async function runPcc(ctx) {
   const metrics = { ...readerMetrics(rows, script, 'pcc'), asked: rows.length, withHerReplies: withReplies };
   if (rows.every((r) => !r.ok)) { const code = commonCode(rows); say(ctx, `  pcc: not run, every call failed (${code}).`); return { status: 'not-run', code: codeOf('PCC', code), metrics }; }
   say(ctx, `  pcc: ${metrics.pccRight}/${script.length} right, median ${metrics.pccMedianMs} ms, ${metrics.pccFailed} failed; look-ups ${metrics.pccLookUps}, ${metrics.pccQueryRewritten ?? 0} not his sentence word for word; missed ${missedLine(rows, script)}`);
+  return { status: 'pass', code: 'MEASURED', metrics };
+}
+
+/* ── v6.8.8.8 s1 (D4): what the private cloud should be handed ───────────────────────────────────────────────────────── */
+/** The short set: twelve of the replay's sentences, asked under each list. */
+export const PCC_TOOLS_SET = Object.freeze(['a1', 'b1', 'b2', 'b3', 'c1', 'e1', 'f1', 'g1', 'h1', 'h2', 'i1', 'i2']);
+const nameOf = (t) => String(t?.function?.name ?? '');
+/** The three named lists, from the app's own tools: (1) today's full list (turnToolsNow: the five, calculate, her Mac commands
+ *  and timers; no shortcuts and no errand question, as a probe has none); (2) the five and calculate, no Mac commands or
+ *  timers; (3) list 2 without look_up. Each carries the calculate line when it offers calculate. Pure over `m`. */
+export function pccToolLists(m) {
+  const five = [...m.TURN_TOOLS, m.CALCULATE_TOOL];
+  return [{ key: 'full', prefix: 'pccFull', tools: [...m.turnToolsNow()] }, { key: 'five', prefix: 'pccFive', tools: five }, { key: 'noLook', prefix: 'pccNoLook', tools: five.filter((t) => nameOf(t) !== 'look_up') }]
+    .map((l) => ({ ...l, rule: l.tools.some((t) => nameOf(t) === 'calculate') ? m.CALCULATE_RULE : '' }));
+}
+/** Look-ups asked for where none was wanted: a call that read as look_up on a sentence whose act is not look_up. Pure. */
+export const unwantedLookUps = (rows, script) => rows.filter((r) => r.ok && r.act === 'look_up' && script.find((t) => t.id === r.id)?.act !== 'look_up').length;
+/** The account's answer, or Ty's "Run it anyway" when it refused and may be overridden (the launcher's grant for a probe,
+ *  ended when the step ends). Without Ty at the keyboard, a refusal stands. */
+export async function allowOrAnyway(ctx, planned) {
+  const allow = await planCalls(ctx, { planned });
+  if (allow.allowed) return { ...allow, granted: false };
+  if (!allow.overridable || !ctx.ask) return allow;
+  const said = String((await ctx.ask(`${allow.overrideLine ?? 'Run it anyway?'} Type y to run it anyway, anything else to skip.`)) ?? '').trim();
+  if (!/^y/i.test(said)) return allow;
+  const g = await launcher(ctx, '/tai/pcc/override', { kind: 'probe', planned });
+  try { (ctx.out ?? process.stdout).write(`  ${g.body?.line ?? ''}\n`); } catch { /* no terminal */ }
+  return g.ok && g.body?.granted === true ? { allowed: true, granted: true } : allow;
+}
+export async function runPccTools(ctx) {
+  if (ctx.platform !== 'darwin' && !ctx.twin) return { status: 'not-run', code: 'PLATFORM' };
+  const st = await launcher(ctx, '/tai/pcc/status');
+  if (st.notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };
+  if (st.ok && st.body?.state !== 'ready') return { status: 'not-run', code: codeOf('PCC', st.body?.state ?? 'unknown') };
+  const m = ctx.app ?? await appCode(ctx.root);
+  const { script, contexts, withReplies } = await replayContexts(ctx), today = todayIso(ctx);
+  const set = PCC_TOOLS_SET.map((id) => script.find((t) => t.id === id)).filter(Boolean);
+  const chosen = PCC_TOOLS_SET.map((id) => contexts.find((c) => c.turn.id === id)).filter(Boolean);
+  const lists = pccToolLists(m), planned = chosen.length * lists.length;
+  say(ctx, `What the private cloud should be handed: ${chosen.length} sentences under ${lists.length} tool lists (${planned} private-cloud calls, made-up sentences).`);
+  const allow = await allowOrAnyway(ctx, planned);
+  if (!allow.allowed) return allowanceNotRun(allow);
+  const metrics = {}, all = [];
+  const out = () => all.length >= 3 && all.every((x) => !x.ok);
+  try {
+    for (const l of lists) {
+      const rows = [];
+      for (const c of chosen) {
+        ctx.event?.(`pcc-tools ${l.key} ${c.turn.id}`);
+        const r = await pccRead(ctx, m, c, today, l); rows.push(r); all.push(r);
+        // Three failures before any answer: the private cloud is out; nothing more is asked (calls are not wasted).
+        if (out()) break;
+      }
+      if (out()) break;
+      Object.assign(metrics, readerMetrics(rows, set, l.prefix), { [`${l.prefix}UnwantedLookUps`]: unwantedLookUps(rows, set) });
+      say(ctx, `  ${l.key} (${l.tools.length} tools): ${metrics[`${l.prefix}Right`]}/${set.length} right, ${metrics[`${l.prefix}UnwantedLookUps`]} look-ups not wanted, median ${metrics[`${l.prefix}MedianMs`]} ms, ${metrics[`${l.prefix}Failed`]} failed; missed ${missedLine(rows, set)}`);
+    }
+  } finally { if (allow.granted) await launcher(ctx, '/tai/pcc/override/end', { kind: 'probe' }).catch(() => undefined); }
+  Object.assign(metrics, { asked: all.length, withHerReplies: withReplies });
+  if (all.every((r) => !r.ok)) { const code = commonCode(all); say(ctx, `  pcc-tools: not run, every call failed (${code}).`); return { status: 'not-run', code: codeOf('PCC', code), metrics }; }
   return { status: 'pass', code: 'MEASURED', metrics };
 }
 

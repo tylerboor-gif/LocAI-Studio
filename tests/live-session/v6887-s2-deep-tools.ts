@@ -128,7 +128,7 @@ await provesAsync({ ...C, id: 'v6887.s2.t2.start_errand_wait_and_unknown', sourc
 });
 
 // ── the deep seat ──
-const FIVE = TURN_TOOLS.map(t => t.function.name);
+const FIVE = [...TURN_TOOLS.map(t => t.function.name), 'calculate'];   // v6.8.8.8 s1 D3: the five and calculate
 function seatRig(o: { onText?: string; callsMade?: DeepToolCall[]; runTool?: (a: any) => Promise<string>; tools?: boolean } = {}) {
   const pccCtx: TaiResponderContext[] = [], runs: Array<{ calls: DeepToolCall[]; words: string }> = [];
   const pcc = { source: 'qwen-local', label: 'pcc', streaming: true, model: { requested: 'p', resolved: 'p' }, prepare: async () => {}, availability: async () => ({ available: true }), close: async () => {},

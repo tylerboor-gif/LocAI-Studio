@@ -5,11 +5,12 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
+import { MAX_TOOLS, MAX_TOOLS_CHARS } from '../../scripts/locai-pcc-service.mjs';
 import { proves, provesStatic, finishEvidenceSuite } from '../support/evidence';
 import { TURN_TOOLS, turnToolsNow, TOOL_ACT, TURN_TOOLS_INSTRUCTION, TURN_TOOLS_RULE, TURN_ACTS, readerMessages, actOfToolCalls, todaysAct } from '../../src/utils/tai/turn/tools';
 
 const C = { claim: undefined as never };
-const MAX_TOOLS = 12, MAX_TOOLS_CHARS = 12288;   // the launcher's own limits (scripts/locai-pcc-service.mjs; raised in s4 Gate H for her Mac commands and shortcuts), past which it drops the tools
+// the launcher's own limits (scripts/locai-pcc-service.mjs; raised in s4 Gate H, and to 13 in v6.8.8.8 s1 D3), past which it drops the tools: imported, so this stand-in refuses what the real call refuses
 
 proves({ ...C, id: 'v6887.s1.t1_the_five_tools_have_the_function_shape_and_fit_the_launchers_limits', evidence: 'production-behavior', sourceRef: 'turn/tools.ts TURN_TOOLS' }, () => {
   assert.deepEqual(TURN_TOOLS.map((t) => t.function.name), ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait'], 'five tools, in this order');

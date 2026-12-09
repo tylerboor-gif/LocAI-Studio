@@ -219,8 +219,10 @@ let asked: { errandId: string; turnId: string; at: number; line: string; session
 /** G2: the terms she last read aloud: his spoken yes is for these (this digest) only. */
 let read: { bookingId: string; digest: string; turnId: string; at: number; kind: 'yes' | 'values' | 'signed-in' | 'paid'; needs: BookingNeed[]; line: string; sessionId: string | null } | null = null;
 const askAgain = (ctx: TaiResponderContext, errandId: string, line: string, at: number) => { asked = ctx.currentTurnId ? { errandId, turnId: ctx.currentTurnId, at, line, sessionId: ctx.sessionId ?? null } : null; };
+/* v6.8.8.8 s1 (D1): a question waits only in the conversation it was asked in: a turn with no conversation, or a question
+   asked with none, never matches (before, null matched null, so a sessionless turn was offered any sessionless question). */
 const waitsHere = (q: { turnId: string; at: number; sessionId: string | null } | null, ctx: TaiResponderContext, now: number) =>
-  !!q && now - q.at <= ERRAND_FOLLOW_MS && q.sessionId === (ctx.sessionId ?? null) && q.turnId !== ctx.currentTurnId;
+  !!q && !!q.sessionId && now - q.at <= ERRAND_FOLLOW_MS && q.sessionId === ctx.sessionId && q.turnId !== ctx.currentTurnId;
 /** F4: the question an errand waits on in this conversation (the terms she read, else her errand question), or null. */
 export function errandQuestion(ctx: TaiResponderContext, now = Date.now()): string | null {
   return waitsHere(read, ctx, now) ? read!.line : waitsHere(asked, ctx, now) ? asked!.line : null;

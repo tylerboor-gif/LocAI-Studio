@@ -171,9 +171,9 @@ await provesAsync({ ...C, id: 'v6887.s4.h.the_deep_seat_gives_the_private_cloud_
   const other = { source: 'qwen-local', label: 'o', streaming: true, model: { requested: 'o', resolved: 'o' }, prepare: async () => {}, respond: async () => 'other' } as unknown as TaiResponder;
   const build = (toolList?: () => ReturnType<typeof turnToolsNow>) => createDeepSeat({ pcc, qwen: other, apple: other, setting: () => 'pcc', fallback: () => 'ask', limit: async () => null, cloudAllowed: () => true, offer: () => {}, tools: () => true, runTool: (async () => 'x') as never, ...(toolList ? { toolList } : {}) } as never);
   const ask = (seat: ReturnType<typeof build>) => seat.respond('Why is my mix muddy?', { onText: () => {}, onRoute: () => {}, signal: new AbortController().signal } as unknown as TaiResponderContext);
-  await ask(build()); assert.deepEqual(seen[0], TURN_TOOLS.map(t => t.function.name), 'no list given: the five');
-  await ask(build(() => turnToolsNow({ shortcuts: [{ name: 'Morning Mode', approval: 'ask' }] }))); assert.deepEqual(seen[1], ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait', 'open_app', 'control_media', 'set_timer', 'cancel_timer', 'time_left', 'run_shortcut'], 'the five, her Mac commands, the timer\'s three, his shortcuts');
-  await ask(build(() => turnToolsNow())); assert.deepEqual(seen[2]!.slice(5), ['open_app', 'control_media', 'set_timer', 'cancel_timer', 'time_left'], 'no shortcuts: no shortcut tool');
+  await ask(build()); assert.deepEqual(seen[0], [...TURN_TOOLS.map(t => t.function.name), 'calculate'], 'no list given: the five and calculate (v6.8.8.8 s1 D3)');
+  await ask(build(() => turnToolsNow({ shortcuts: [{ name: 'Morning Mode', approval: 'ask' }] }))); assert.deepEqual(seen[1], ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait', 'calculate', 'open_app', 'control_media', 'set_timer', 'cancel_timer', 'time_left', 'run_shortcut'], 'the five, calculate, her Mac commands, the timer\'s three, his shortcuts');
+  await ask(build(() => turnToolsNow())); assert.deepEqual(seen[2]!.slice(6), ['open_app', 'control_media', 'set_timer', 'cancel_timer', 'time_left'], 'no shortcuts: no shortcut tool');
 });
 
 finishEvidenceSuite('v6.8.8.7 s4 Gate H5: the on-device command read (commandOf, the router\'s asks, the hybrid running it)');

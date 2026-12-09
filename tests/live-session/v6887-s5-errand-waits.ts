@@ -136,7 +136,7 @@ await provesAsync({ ...C, id: 'v6887.s5.f4.under_deep_brain_first_the_question_a
       const seat = createDeepSeat({ pcc, qwen: other, apple: other, setting: () => 'pcc', fallback: () => 'ask', limit: async () => null, cloudAllowed: () => true, offer: () => {}, tools: () => true, runTool: (async () => 'x') as never, ...(toolList ? { toolList } : {}) } as never);
       return seat.respond('Why is my mix muddy?', { onText: () => {}, onRoute: () => {}, signal: new AbortController().signal, ...c } as unknown as TaiResponderContext).then(() => got[0]!);
     };
-    const FIVE = TURN_TOOLS.map(t => t.function.name);
+    const FIVE = [...TURN_TOOLS.map(t => t.function.name), 'calculate'];   // v6.8.8.8 s1 D3: the five and calculate
     assert.deepEqual(await seatTools({}), FIVE, 'no question: the five'); assert.deepEqual(await seatTools({ errandQuestion: 'Which day do you leave?' }), [...FIVE, 'answer_errand'], 'a question waits: the five and answer_errand');
     const host = (c?: TaiResponderContext) => turnToolsNow({ errandQuestion: c?.errandQuestion });
     assert.ok((await seatTools({ errandQuestion: 'Which day do you leave?' }, host)).includes('answer_errand')); assert.ok(!(await seatTools({}, host)).includes('answer_errand'));
