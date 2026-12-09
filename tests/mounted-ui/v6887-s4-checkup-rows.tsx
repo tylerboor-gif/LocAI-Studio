@@ -142,4 +142,21 @@ await provesAsync({ ...C, id: 'v6887.s4.m5.the_checkup_toggle_is_off_flips_the_t
   } finally { await m.unmount(); clean(); }
 });
 
+await provesAsync({ ...C, id: 'v6887.s5.l4.the_trial_line_names_the_private_cloud_and_the_chip_hides_the_trial_with_the_paid_card_selected', sourceRef: 'insights/DeepTrial.tsx data-sk-deep-trial-line, TiaQuotaChip deepTrialApplies' }, async () => {
+  clean(); serve({ pcc: OK, replay: OK });
+  const m = await mount(<><TiaQuotaChip /><InsightsSkills {...props} /></>);
+  try {
+    const sw = () => q(m.host, '[data-sk-deep-trial] [role="switch"]') as HTMLElement, line = () => q(m.host, '[data-sk-deep-trial-line]')?.textContent ?? '';
+    for (const on of [false, true]) {
+      if (on) await click(sw());
+      assert.match(line(), /private cloud only/i, `${on ? 'on' : 'off'}: the line says it is for the private cloud only`); assert.match(line(), /Apple \+ Paid Cloud/, 'and that with Apple + Paid Cloud she already works this way'); assert.match(line(), /already works this way/);
+    }
+    assert.equal(q(m.host, '[data-tia-deep-trial]')?.textContent, ' · trying deep brain first', 'trial on, no paid card: the chip says so');
+    await act(async () => { selectPaidCard(true); await settle(); });
+    assert.equal(deepTrialOn(), true); assert.equal(q(m.host, '[data-tia-deep-trial]'), null, 'trial on with the paid card selected: the chip does not say it (it changes nothing there)');
+    await act(async () => { selectPaidCard(false); await settle(); });
+    assert.equal(q(m.host, '[data-tia-deep-trial]')?.textContent, ' · trying deep brain first', 'the paid card cleared: the private cloud is in the seat and the chip says so again');
+  } finally { await m.unmount(); clean(); }
+});
+
 finishEvidenceSuite('v6.8.8.7 s4 Gate M mounted: the Check-up rows, Run it anyway once per row, the trial switch and the chip');

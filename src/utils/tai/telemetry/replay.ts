@@ -11,6 +11,8 @@
 import { runSpeedScript, REPLAY_SCRIPT, type SpeedScriptProgress } from './speedScript';
 import { flushTelemetry, putBenchRun, telemetryTurns } from './client';
 import { errandClose } from '../standing/client';
+import { memoryList, memoryRemove } from '../memory/client';
+import type { TaiMemory } from '../contracts/memory';
 import { clearErrandQuestions } from '../errands/errand';
 import { replayStarted, replayEnded } from './replayGate';
 import { PERSONA_RECORD } from '../personaRecord';
@@ -58,10 +60,12 @@ export async function replayPlan(a: ReplayArrangement, plan: typeof planPccCalls
   return p ?? { allowed: false, why: 'no-account', line: "LocAI could not read its account of private-cloud calls, so the replay does not start." };
 }
 
-export interface ReplayResult { progress: SpeedScriptProgress; since: number; records: ReplayRecord[]; judged: ReplayJudged[]; errandsCancelled: number }
+export interface ReplayResult { progress: SpeedScriptProgress; since: number; records: ReplayRecord[]; judged: ReplayJudged[]; errandsCancelled: number;
+  /** v6.8.8.7 s5 (L5): the memories the run kept, withdrawn when it ended. */ memoriesWithdrawn: number }
 export interface ReplayDeps {
   run?: typeof runSpeedScript; turns?: () => Promise<{ turns: ReplayRecord[] }>; flush?: () => Promise<void>;
   putRow?: (row: Record<string, unknown>) => Promise<unknown>; closeErrand?: (id: string) => Promise<unknown>; now?: () => number; ownerName?: string; endOverride?: typeof endPccOverride;
+  /** L5: the memory store's list (deleted ones left out) and its removal. */ memories?: () => Promise<TaiMemory[]>; removeMemory?: (id: string) => Promise<boolean>;
 }
 
 /** The run's row for the telemetry store (numbers and states only). Pure. */
@@ -77,6 +81,22 @@ export function replayErrands(records: readonly ReplayRecord[], since: number): 
   return [...new Set(ids)];
 }
 
+/* v6.8.8.7 s5 (L5, Ty 12-09). Cause: the store's replay window removes what it let in when it closes (memory.mjs), but a
+   keep it did not record stayed in Ty's Memory: a correction's replacement, a keep that finished after the window closed,
+   one past its limit. The replay itself now withdraws, in the finally that withdraws its errands, every memory it kept:
+   each memory its own sentences' records name as kept or corrected, and every memory written from his ask (tai-learned)
+   between the run's start and its end (inside the replay window no other keep of hers is let in). A memory that was
+   already there (a duplicate, `already`) is never touched. */
+/** The memories the run kept, each once. Pure. */
+export function replayMemories(records: readonly ReplayRecord[], since: number, memories: readonly TaiMemory[], until: number): string[] {
+  const texts = new Set(REPLAY_TURNS.map(t => t.text.trim().toLowerCase()));
+  const named = records.filter(r => r.at >= since && texts.has(String(r.text?.prompt ?? '').trim().toLowerCase()))
+    .map(r => (r.route as { kept?: { outcome?: unknown; memoryId?: unknown } } | null | undefined)?.kept)
+    .filter(k => (k?.outcome === 'kept' || k?.outcome === 'corrected') && typeof k.memoryId === 'string' && !!k.memoryId).map(k => k!.memoryId as string);
+  const written = memories.filter(m => !m.deletedAt && m.source === 'tai-learned' && m.createdAt >= since && m.createdAt <= until).map(m => m.id);
+  return [...new Set([...named, ...written])];
+}
+
 /** Run the replay, judge it, and leave nothing behind. Never throws; Stop (the signal) ends it. */
 export async function runConversationReplay(o: { signal?: AbortSignal; onProgress?: (p: SpeedScriptProgress) => void; deps?: ReplayDeps; arrangement?: ReplayArrangement;
   /** v6.8.8.7 s3 (F3): the run was granted on Ty's "Run it anyway"; its grant ends with it. */ override?: boolean } = {}): Promise<ReplayResult> {
@@ -90,7 +110,7 @@ export async function runConversationReplay(o: { signal?: AbortSignal; onProgres
   let progress: SpeedScriptProgress;
   /* v6.8.8.7 s5 (F4): a replay leaves no errand open when it ends, however it ends (finished, stopped or failed): the
      errands its own sentences started are withdrawn here, and no errand question waits for his next turn. */
-  let records: ReplayRecord[] = [], errandsCancelled = 0;
+  let records: ReplayRecord[] = [], errandsCancelled = 0, memoriesWithdrawn = 0;
   replayStarted();   // U3: her standing speech waits until the replay ends (telemetry/replayGate.ts)
   try { progress = await (d.run ?? runSpeedScript)({ part: 'replay', signal: o.signal, onProgress: o.onProgress }); }
   finally {
@@ -99,11 +119,14 @@ export async function runConversationReplay(o: { signal?: AbortSignal; onProgres
     records = ((await (d.turns ?? (() => telemetryTurns(500) as unknown as Promise<{ turns: ReplayRecord[] }>))().catch(() => ({ turns: [] as ReplayRecord[] }))).turns ?? []).filter(r => r.at >= since);
     for (const id of replayErrands(records, since)) if (await (d.closeErrand ?? ((x: string) => errandClose(x, 'cancelled', 'tia')))(id).then(() => true, () => false)) errandsCancelled++;
     clearErrandQuestions();
+    // L5: and every memory it kept.
+    const kept = (await (d.memories ?? (() => memoryList({ limit: 10000 })))().catch(() => [] as TaiMemory[])) ?? [];
+    for (const id of replayMemories(records, since, kept, now())) if (await (d.removeMemory ?? memoryRemove)(id).then(r => r !== false, () => false)) memoriesWithdrawn++;
     replayEnded();
   }
   await putRow(replayRow(since, progress, now(), o.arrangement)).catch(() => undefined);
   const judged = judgeReplay(records, REPLAY_TURNS, { ownerName: d.ownerName ?? PERSONA_RECORD.boss.name, since });
-  return { progress, since, records, judged, errandsCancelled };
+  return { progress, since, records, judged, errandsCancelled, memoriesWithdrawn };
 }
 
 /** Ty's export: one CSV line per sentence (the sentence, her reply, who answered, the deep brain and why, each check). */

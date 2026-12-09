@@ -4,8 +4,8 @@
 // Session 1 only measures it: the probe stage replay-1 (scripts/probe/probes/replay-readers-lib.mjs) asks the private
 // cloud with these tools about the conversation replay's sentences and scores the tool it called against each sentence's
 // `act`, beside today's reading (the typed decision and the turn facts, mapped by `todaysAct` below).
-// v6.8.8.7 session 2 (Gate T2): the deep seat gives these tools to the private cloud when LIVE_DEEP_TOOLS is on (off until
-// Ty's replay is read; router/intents.ts), and turn/deepTools.ts runs what it calls.
+// v6.8.8.7 session 2 (Gate T2): the deep seat gives these tools to the deep brain when LIVE_DEEP_TOOLS is on (on for the paid model since s5 L1;
+// off for the private cloud; router/intents.ts), and turn/deepTools.ts runs what it calls.
 import { PERSONA_RECORD } from '../personaRecord';
 import { actForMeOf, keepAsked, requestOf, type ActArrangement } from '../router/intents';
 

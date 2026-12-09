@@ -74,7 +74,7 @@ await provesAsync({ ...C, id: ID('the_gate_is_a_flag_and_a_wait_that_resolves_at
 
 /* ── replay.ts starts and ends it, however the run goes ── */
 const FIN = { state: 'finished', done: 28, total: 28 };
-const depsOf = (run: () => Promise<unknown>, seen: { during?: boolean } = {}): ReplayDeps => ({ run: (async () => { seen.during = replayRunning(); return run(); }) as never, turns: async () => ({ turns: [] }), flush: async () => undefined, putRow: async () => undefined, closeErrand: async () => undefined, now: () => 1_000_000, ownerName: 'Madeup Person' });
+const depsOf = (run: () => Promise<unknown>, seen: { during?: boolean } = {}): ReplayDeps => ({ run: (async () => { seen.during = replayRunning(); return run(); }) as never, turns: async () => ({ turns: [] }), flush: async () => undefined, putRow: async () => undefined, closeErrand: async () => undefined, memories: async () => [], removeMemory: async () => true, now: () => 1_000_000, ownerName: 'Madeup Person' });
 await provesAsync({ ...C, id: ID('replay_ts_holds_the_gate_while_the_run_goes_and_ends_it_when_it_finishes_or_throws'), sourceRef: 'telemetry/replay.ts runConversationReplay (replayStarted before try, replayEnded in finally)' }, async () => {
   clean();
   const seen: { during?: boolean } = {};

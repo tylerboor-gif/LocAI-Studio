@@ -8,7 +8,7 @@ import { readPccAccount, accountChipWords, accountLine, subscribePccAccount, pcc
 import { requestLabView } from '../utils/tai/insights/labNav';
 import { paidChoice, paidName, paidModelOf, paidSpendOfModel, paidSpendByModel, paidSpendWords, usdWords, subscribePaidChoice, paidChoiceRevision, subscribePaidSpend, paidSpendRevision } from '../utils/tai/brains/paidBrain';
 import { PROVIDER_GLYPH } from '../providerTints';
-import { deepTrialOn, subscribeDeepTrial, deepTrialRevision } from '../utils/tai/router/intents';
+import { deepTrialApplies, subscribeDeepTrial, deepTrialRevision } from '../utils/tai/router/intents';
 
 export function TiaQuotaChip() {
   const revision = useSyncExternalStore(subscribePccAccount, pccAccountRevision, pccAccountRevision);
@@ -27,7 +27,7 @@ export function TiaQuotaChip() {
   useSyncExternalStore(subscribePaidSpend, paidSpendRevision, paidSpendRevision);
   // v6.8.8.7 s4 (M5): while his trial of "deep brain first, with tools" is on, the chip says so.
   useSyncExternalStore(subscribeDeepTrial, deepTrialRevision, deepTrialRevision);
-  const trial = deepTrialOn();
+  const trial = deepTrialApplies();   // L4: only where it changes something (the private cloud's seat)
   /* v6.8.8.7 s5 (U1): the selected model's own dollars beside its own provider's mark (not the run's total); when another
      paid model also answered this run, the hover line lists each with its own figure. */
   const c = paidChoice(), paid = c ? { name: paidName() ?? 'Paid brain', spend: paidSpendOfModel(c.model), glyph: PROVIDER_GLYPH[paidModelOf(c.model)?.provider === 'anthropic' ? 'anthropic' : 'gemini'] } : null;

@@ -169,7 +169,7 @@ await provesAsync({ ...C, id: 'v6887.s5.f4.the_replays_finally_withdraws_its_err
   for (const how of ['throws', 'stopped', 'finished'] as const) {
     const w = world(); await waiting(w); assert.ok(errandQuestion(ctx('conv-A', 'a-2'), NOW), `${how}: the premise: a question waits`);
     const closed: string[] = [], log: string[] = [];
-    const deps = { now: () => SINCE, putRow: async () => undefined, flush: async () => { log.push('flush'); }, turns: async () => ({ turns: [rec(SINCE + 5, 'err-r1'), rec(SINCE + 6, 'err-r1'), rec(SINCE - 5, 'err-old')] }), closeErrand: async (id: string) => { closed.push(id); }, ownerName: 'Madeup Person',
+    const deps = { now: () => SINCE, putRow: async () => undefined, flush: async () => { log.push('flush'); }, turns: async () => ({ turns: [rec(SINCE + 5, 'err-r1'), rec(SINCE + 6, 'err-r1'), rec(SINCE - 5, 'err-old')] }), closeErrand: async (id: string) => { closed.push(id); }, memories: async () => [], removeMemory: async () => true, ownerName: 'Madeup Person',
       run: (async () => { log.push('run'); if (how === 'throws') throw new Error('the run broke'); return { state: how, done: 3, total: 28 }; }) as never };
     const result = await runConversationReplay({ deps }).then(r => ({ r }), e => ({ e: String(e.message) }));
     if (how === 'throws') assert.equal((result as { e: string }).e, 'the run broke', 'the failure still reaches its caller'); else assert.equal((result as { r: { progress: { state: string } } }).r.progress.state, how);

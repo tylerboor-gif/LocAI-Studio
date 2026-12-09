@@ -49,7 +49,7 @@ await provesAsync({ ...C, id: 'v6887.s3.f3.override_and_its_end_post_to_the_laun
 });
 
 const SINCE = 1_000_000;
-const deps = (ended: string[], run?: () => Promise<unknown>): ReplayDeps => ({ now: () => SINCE, putRow: async () => undefined, flush: async () => undefined, turns: async () => ({ turns: [] }), closeErrand: async () => undefined, ownerName: 'Madeup Person',
+const deps = (ended: string[], run?: () => Promise<unknown>): ReplayDeps => ({ now: () => SINCE, putRow: async () => undefined, flush: async () => undefined, turns: async () => ({ turns: [] }), closeErrand: async () => undefined, memories: async () => [], removeMemory: async () => true, ownerName: 'Madeup Person',
   endOverride: (async (k: string) => { ended.push(k); }) as never,
   run: (async () => (run ? run() : { state: 'finished', done: 28, total: 28 })) as never });
 await provesAsync({ ...C, id: 'v6887.s3.f3.the_replay_ends_its_grant_however_it_ends_and_only_when_run_anyway', sourceRef: 'telemetry/replay.ts runConversationReplay (override)' }, async () => {

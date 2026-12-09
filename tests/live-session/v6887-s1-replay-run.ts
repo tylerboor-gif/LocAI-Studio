@@ -105,7 +105,7 @@ await provesAsync({ ...C, id: 'v6887.s1.replay.rows_errands_and_judging', source
       rec(T('k1'), SINCE - 5, { errandId: 'err-old' }),         // before the start: ignored
       rec('What is for dinner at my house?', SINCE + 40, { errandId: 'err-other' }),  // not a replay sentence: not ours to cancel
     ] as never[] }; },
-    closeErrand: async id => { closed.push(id); },
+    closeErrand: async id => { closed.push(id); }, memories: async () => [], removeMemory: async () => true,
     ownerName: 'Madeup Person',
   };
   const res = await runConversationReplay({ deps });
@@ -132,7 +132,7 @@ await provesAsync({ ...C, id: 'v6887.s1.replay.rows_errands_and_judging', source
 await provesAsync({ ...C, id: 'v6887.s1.replay.failures_never_throw', sourceRef: 'telemetry/replay.runConversationReplay' }, async () => {
   const rows: Array<Record<string, any>> = [];
   const res = await runConversationReplay({ deps: { now: () => SINCE, putRow: async r => { rows.push(r as never); }, run: (async () => ({ state: 'stopped', done: 5, total: 28 })) as never,
-    flush: async () => { throw new Error('flush down'); }, turns: async () => { throw new Error('store down'); }, closeErrand: async () => undefined, ownerName: 'Madeup Person' } });
+    flush: async () => { throw new Error('flush down'); }, turns: async () => { throw new Error('store down'); }, closeErrand: async () => undefined, memories: async () => [], removeMemory: async () => true, ownerName: 'Madeup Person' } });
   assert.equal(res.progress.state, 'stopped', 'a stopped run stays stopped');
   assert.equal(rows.at(-1)!.state, 'stopped', 'the final row says stopped');
   assert.equal(res.judged.length, 28, 'with no records every sentence is still judged (as not found)');

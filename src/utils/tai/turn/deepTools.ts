@@ -1,5 +1,5 @@
-// ── turn/deepTools.ts (v6.8.8.7 session 2, Gate T2) — LocAI runs what the deep brain called (built, not live) ──
-// With LIVE_DEEP_TOOLS on (router/intents.ts; off until Ty's replay is read), a turn the private cloud answers carries the
+// ── turn/deepTools.ts (v6.8.8.7 session 2, Gate T2) — LocAI runs what the deep brain called (live for the paid model since s5 L1) ──
+// With LIVE_DEEP_TOOLS on (router/intents.ts; on for the paid model since s5 L1, off for the private cloud), a turn the deep brain answers carries the
 // five tools of turn/tools.ts. What it calls is the reading of the turn, and LocAI runs it through what already exists:
 //   look_up(query)       the web lookup with the model's own query (browser/webLookup.ts lookUp: the query writer is not
 //                        asked, one call fewer); its answer from the pages is the second call, through the same seat;

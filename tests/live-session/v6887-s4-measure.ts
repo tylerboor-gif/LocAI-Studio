@@ -154,7 +154,7 @@ proves({ ...C, id: 'v6887.s4.m2.deep_first_ready_truth_table', sourceRef: 'host.
 /* ── M4: the two records, the seat, and what a turn reads ── */
 proves({ ...C, id: 'v6887.s4.m4.the_two_records_keep_todays_values_per_deep_brain_and_cannot_be_changed', sourceRef: 'router/intents.ts LIVE_DEEP_TOOLS, LIVE_TURN_ARRANGEMENT, DEEP_SEAT_BRAINS' }, () => {
   assert.deepEqual([...DEEP_SEAT_BRAINS], ['pcc', 'paid']);
-  assert.deepEqual(LIVE_DEEP_TOOLS, { pcc: false, paid: false }); assert.deepEqual(LIVE_TURN_ARRANGEMENT, { pcc: 'split', paid: 'split' });
+  assert.deepEqual(LIVE_DEEP_TOOLS, { pcc: false, paid: true }); assert.deepEqual(LIVE_TURN_ARRANGEMENT, { pcc: 'split', paid: 'deep-first' });   // v6.8.8.7 s5 L1: the paid model's are live
   assert.ok(Object.isFrozen(LIVE_DEEP_TOOLS) && Object.isFrozen(LIVE_TURN_ARRANGEMENT), 'a setting is changed in the code, by a replay number, never at run time');
   for (const b of DEEP_SEAT_BRAINS) { clean(); assert.equal(deepToolsOn(b), LIVE_DEEP_TOOLS[b]); assert.equal(turnArrangement(b), LIVE_TURN_ARRANGEMENT[b], `${b}: with nothing set a turn reads its brain's record`); }
 });
@@ -171,7 +171,8 @@ proves({ ...C, id: 'v6887.s4.m4.the_deep_seat_in_use_follows_the_paid_choice_and
     setArrangementForRun({ arrangement: 'deep-first', deepTools: true }); selectPaidCard(true);
     assert.equal(turnArrangement(), 'deep-first'); assert.equal(deepToolsOn(), true);
     setArrangementForRun(null); setDeepTrial(false);
-    assert.equal(turnArrangement(), 'split'); assert.equal(deepToolsOn(), false, 'back to the records with the run and trial gone, paid choice or not');
+    assert.equal(turnArrangement(), 'deep-first'); assert.equal(deepToolsOn(), true, 'back to the records with the run and trial gone: the paid card is still chosen, so its live values (s5 L1)');
+    selectPaidCard(false); assert.equal(turnArrangement(), 'split'); assert.equal(deepToolsOn(), false, 'and the private cloud\'s with no paid choice');
   } finally { clean(); }
 });
 
@@ -189,7 +190,7 @@ await provesAsync({ ...C, id: 'v6887.s4.m4.the_deep_seat_reads_the_tools_setting
     await ask(); assert.deepEqual([sawPcc, sawPaid], [[false], []], 'the private cloud answers, its record says no tools');
     setDeepTrial(true); await ask(); assert.deepEqual([sawPcc, sawPaid], [[false, true], []], 'the trial gives the private cloud her tools');
     selectPaidCard(true); await ask(); assert.deepEqual([sawPcc.length, sawPaid], [2, [true]], 'and the paid model, once it is in the seat');
-    setDeepTrial(false); await ask(); assert.deepEqual(sawPaid, [true, false], 'trial off: the paid model\'s own record, no tools');
+    setDeepTrial(false); await ask(); assert.deepEqual(sawPaid, [true, true], 'trial off: the paid model\'s own record, tools on (s5 L1)');
   } finally { clean(); }
 });
 
@@ -201,9 +202,9 @@ proves({ ...C, id: 'v6887.s4.m5.the_trial_is_memory_only_notifies_and_changes_no
     assert.equal(deepTrialOn(), false, 'off to begin with');
     setDeepTrial(true);
     assert.equal(deepTrialOn(), true); assert.equal(turnArrangement('pcc'), 'deep-first'); assert.equal(turnArrangement('paid'), 'deep-first'); assert.equal(deepToolsOn('pcc'), true); assert.equal(deepToolsOn('paid'), true);
-    assert.deepEqual(LIVE_DEEP_TOOLS, { pcc: false, paid: false }, 'no record changed'); assert.deepEqual(LIVE_TURN_ARRANGEMENT, { pcc: 'split', paid: 'split' });
+    assert.deepEqual(LIVE_DEEP_TOOLS, { pcc: false, paid: true }, 'no record changed'); assert.deepEqual(LIVE_TURN_ARRANGEMENT, { pcc: 'split', paid: 'deep-first' });
     assert.equal(storageDump(), before, 'nothing is written anywhere: for this run of LocAI only'); assert.equal(arrangementHeld(), false, 'it is not a held arrangement');
-    setDeepTrial(false); assert.equal(deepToolsOn('pcc'), false); assert.equal(turnArrangement('paid'), 'split');
+    setDeepTrial(false); assert.equal(deepToolsOn('pcc'), false); assert.equal(turnArrangement('pcc'), 'split'); assert.equal(turnArrangement('paid'), 'deep-first', 'the paid model\'s is live whatever the trial');
     assert.equal(seen.length, 2, 'each change notifies once'); assert.ok(seen[1]! > seen[0]!, 'with a new revision');
     off(); setDeepTrial(true); assert.equal(seen.length, 2, 'a reader that left is not told');
   } finally { clean(); }
@@ -227,17 +228,17 @@ await provesAsync({ ...C, id: 'v6887.s4.m5.the_trial_turns_an_ordinary_turn_deep
   } finally { clean(); }
 });
 
-await provesAsync({ ...C, id: 'v6887.s4.m5.an_as_is_run_sees_split_and_tools_off_even_under_the_trial_and_the_trial_survives_it', sourceRef: 'telemetry/replay.ts runConversationReplay (as-is holds the live settings)' }, async () => {
+await provesAsync({ ...C, id: 'v6887.s4.m5.an_as_is_run_sees_the_live_values_of_its_seat_even_under_the_trial_and_the_trial_survives_it', sourceRef: 'telemetry/replay.ts runConversationReplay (as-is holds the live settings)' }, async () => {
   clean();
   try {
     const seen: Array<[string, boolean, boolean]> = [];
-    const deps = (): ReplayDeps => ({ now: () => 1_000_000, putRow: async () => undefined, flush: async () => undefined, turns: async () => ({ turns: [] }), closeErrand: async () => undefined, ownerName: 'Madeup Person',
+    const deps = (): ReplayDeps => ({ now: () => 1_000_000, putRow: async () => undefined, flush: async () => undefined, turns: async () => ({ turns: [] }), closeErrand: async () => undefined, memories: async () => [], removeMemory: async () => true, ownerName: 'Madeup Person',
       run: (async () => { seen.push([turnArrangement(), deepToolsOn(), arrangementHeld()]); return { state: 'finished', done: REPLAY_TURNS.length, total: REPLAY_TURNS.length }; }) as never });
     setDeepTrial(true);
     await runConversationReplay({ arrangement: 'as-is', deps: deps() });
     await runConversationReplay({ deps: deps() });
     selectPaidCard(true); await runConversationReplay({ arrangement: 'as-is', deps: deps() }); selectPaidCard(false);
-    assert.deepEqual(seen, [['split', false, true], ['split', false, true], ['split', false, true]], 'as she is: split, tools off, whatever the trial or the seat');
+    assert.deepEqual(seen, [['split', false, true], ['split', false, true], ['deep-first', true, true]], 'as she is: the live values of the seat in use (s5 L1: private cloud split and off, the paid model deep-first with tools), whatever the trial');
     await runConversationReplay({ arrangement: 'deep-first', deps: deps() }); assert.deepEqual(seen[3], ['deep-first', true, true]);
     assert.equal(deepTrialOn(), true, 'his trial is still on after the runs'); assert.equal(arrangementHeld(), false, 'and nothing is held after them'); assert.equal(turnArrangement(), 'deep-first', 'his own conversations are in his trial again');
   } finally { clean(); }

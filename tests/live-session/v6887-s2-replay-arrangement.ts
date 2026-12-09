@@ -15,7 +15,7 @@ const live = () => [turnArrangement(), deepToolsOn()];
 const LIVE = [LIVE_TURN_ARRANGEMENT.pcc, LIVE_DEEP_TOOLS.pcc];   // v6.8.8.7 s4 M4: the records are per deep brain; no paid choice here, so the private cloud's
 /** Fake deps whose run captures what a turn would see. */
 const deps = (seen: Array<(string | boolean)[]>, run?: () => Promise<unknown>): ReplayDeps => ({
-  now: () => SINCE, putRow: async () => undefined, flush: async () => undefined, turns: async () => ({ turns: [] }), closeErrand: async () => undefined, ownerName: 'Madeup Person',
+  now: () => SINCE, putRow: async () => undefined, flush: async () => undefined, turns: async () => ({ turns: [] }), closeErrand: async () => undefined, memories: async () => [], removeMemory: async () => true, ownerName: 'Madeup Person',
   run: (async () => { seen.push(live() as never); return run ? run() : { state: 'finished', done: REPLAY_TURNS.length, total: REPLAY_TURNS.length }; }) as never,
 });
 

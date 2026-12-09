@@ -503,7 +503,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       // The Hub's fact rides the decision only while the Hub is in play, and only for a turn Ty made here.
       const hubLine = hub && unrecognised && preScreen === 'none' && hub.mine(context) ? hub.fact() : null;   // v6.8.8.1 C3: never on a look
       const hubFact: HubFact | null = hubLine && hubLine.inPlay !== false ? hubLine : null;
-      /* v6.8.8.7 s2 (Gate T3, built, not live: router/intents.ts LIVE_TURN_ARRANGEMENT stays `split`). Under `deep-first`, a
+      /* v6.8.8.7 s2 (Gate T3; live for the paid model since s5 L1, router/intents.ts LIVE_TURN_ARRANGEMENT; the private cloud stays `split`). Under `deep-first`, a
          turn none of LocAI's own rules owns (the errand pill and its follow-up, a heavy job and calendar host-first are
          above; a picture, a file search, a calendar tool turn and a deterministic rule are not `unrecognised`; the desk
          and the Hub while in play are checked here) goes straight to the deep seat, which may answer with its tools; the
