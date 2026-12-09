@@ -18,10 +18,15 @@ import {
   QUERY_FLOOR, ROUTE1_FLOOR, REQUEST_FLOOR, REQUEST_FLOOR_CASES, ACT_RIGHT_MIN, ACT_STAY_MIN, ROUTE1_VARIANTS, ROUTE1_MEASURED, ROUTE1_SAMPLES, QUERY_SAMPLES, SECONDS_PER_DECISION, SECONDS_PER_IDENTITY,
 } from './probes/route1.mjs';
 import { buildReceipt, sanitizeResult } from './receipt.mjs';
+import { decideSchemaProblem } from '../tai-native/apple-decide-kinds.mjs';
 import { loadProbeList, probeListProblems, KIT_ROOT } from './kit.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
-const app = await appCode(root);
+const appReal = await appCode(root);
+/* The probe asks a query writer on this Mac (Apple, on device) or through the private cloud's chat; the two other writers the app
+   now lists (cloud-pro, paid) need an account call the probe never makes. The run is driven with the two it can ask. */
+const PROBED_WRITERS = ['apple', 'pcc'];
+const app = { ...appReal, QUERY_WRITERS: Object.freeze([...PROBED_WRITERS]) };
 const dsPath = join(root, 'scripts/tai-native/evals/datasets/routing-accuracy.json'), convPath = join(root, 'scripts/tai-native/evals/datasets/carries-conversation.json');
 const ds = JSON.parse(readFileSync(dsPath, 'utf8')), conv = JSON.parse(readFileSync(convPath, 'utf8'));
 const cases = ds.samples.map((s) => ({ id: s.id, text: s.text, intent: s.intent }));
@@ -338,7 +343,7 @@ const qRow = (o) => ({ writer: 'apple', id: 'x', ok: true, ms: 100, written: { s
 const STARTS = app.startsSearch;
 
 test('queryRight: within the bound, no search where none is asked, else a search that holds every include word and none of the exclude words', () => {
-  assert.equal(app.QUERY_WRITER_MS, BOUND); assert.deepEqual(WRITERS, ['apple', 'pcc']);
+  assert.equal(app.QUERY_WRITER_MS, BOUND); assert.deepEqual(WRITERS, PROBED_WRITERS); assert.deepEqual([...appReal.QUERY_WRITERS], ['apple', 'pcc', 'cloud-pro', 'paid'], 'the app lists four writers; the first two are the ones the probe measures'); assert.deepEqual(appReal.QUERY_WRITERS.slice(0, 2), PROBED_WRITERS);
   assert.equal(queryRight(qs({}), qRow({}), BOUND, STARTS), true); assert.equal(queryRight(qs({}), qRow({ written: { search: true, query: 'Best Bread FLOUR brands', kind: 'question' } }), BOUND, STARTS), true, 'case does not matter');
   assert.equal(queryRight(qs({}), qRow({ written: { search: true, query: 'best bread flowers', kind: 'question' } }), BOUND, STARTS), false, 'the word he did not mean');
   assert.equal(queryRight(qs({}), qRow({ written: { search: true, query: 'best bread flour flowers', kind: 'question' } }), BOUND, STARTS), false, 'an excluded word anywhere fails it'); assert.equal(queryRight(qs({}), qRow({ written: { search: true, query: 'best bread', kind: 'question' } }), BOUND, STARTS), false, 'a missing include word');
@@ -481,6 +486,7 @@ function twin(o = {}) {
   return async (url, init = {}) => {
     const u = new URL(url);
     if (u.pathname === '/tai/telemetry/rules') return Response.json(o.rules === undefined ? {} : o.rules);
+    if (u.pathname === '/tai/pcc/plan') { o.planLog?.push(JSON.parse(init.body)); return Response.json(o.plan ?? { allowed: true, line: 'It may spend the calls.' }); }   // v6.8.8.7 s2 (A4): the account's answer, not a measured call
     if (u.pathname === '/tai/pcc/chat') {
       const body = JSON.parse(init.body), user = body.messages.at(-1).content, c = queryBy.get(queryTextOf(user));
       sink.push({ kind: 'pcc', label: `query-pcc ${c?.id}`, url: String(url), init, body, case: c }); clock?.advance(ms('pcc', body));
@@ -502,6 +508,8 @@ function twin(o = {}) {
     }
     if (b.op === 'close') { const s = sessionOf(a.sessionId); sink.push({ kind: 'close', label: `identity-close ${s?.id} ${s?.arrangement}`, args: a }); return frame({}); }
     if (b.op !== 'decide') return Response.json({});
+    // v6.8.8.7 s5 (F2): LocAI Senses refuses a schema it cannot take (a number field, an enum with no choices) as `invalid`; so does this stand-in.
+    const problem = decideSchemaProblem(a.schema); if (problem) return new Response(`${JSON.stringify({ t: 'error', code: 'invalid', message: problem })}\n`);
     const name = a.schema.name, fields = a.schema.fields;
     if (name === 'TaiTurnRoute') {
       const msg = messageOf(a.prompt), intentField = fields.find((f) => f.name === 'intent'), freshField = fields.find((f) => f.name === 'needs_fresh_information');
@@ -955,6 +963,17 @@ test('run: the lessons come from the launcher\'s rules read when the context giv
   assert.equal(one.r.metrics.dRight, 61); assert.equal(one.r.metrics.cases, 61);
 });
 
+test('F2 (v6.8.8.7 s5): the scripted launcher refuses what LocAI Senses refuses, and every decide the whole run sends is one it takes', async () => {
+  const { r, sink } = await go();
+  assert.deepEqual([r.status, r.code], ['pass', 'MEASURED']);
+  const sent = sink.filter((e) => e.args?.schema);
+  assert.ok(sent.length > 100, 'the run asked many typed decisions');
+  for (const e of sent) assert.equal(decideSchemaProblem(e.args.schema), null, `${e.label}: ${decideSchemaProblem(e.args.schema)}`);
+  const refuse = twin({ sink: [], clock: null }), ask = (schema) => refuse('http://127.0.0.1:8890/tai/native/invoke', { body: JSON.stringify({ op: 'decide', args: { prompt: 'x', schema } }) }).then((x) => x.text());
+  assert.match(await ask({ name: 'T', fields: [{ name: 'minutes', kind: 'number' }] }), /"code":"invalid"/, 'a number field is invalid');
+  assert.match(await ask({ name: 'T', fields: [{ name: 'a', kind: 'enum', choices: [] }] }), /"code":"invalid"/, 'an enum with no choices is invalid');
+});
+
 /* the stage */
 
 test('the route-1 stage runs the kit check, the launcher and route1, a darwin module probe', () => {
@@ -962,4 +981,18 @@ test('the route-1 stage runs the kit check, the launcher and route1, a darwin mo
   assert.deepEqual(list.stages['route-1'], ['kit-self-check', 'locai-launcher', 'route1']);
   assert.equal(list.probes.route1.module, 'scripts/probe/probes/route1.mjs'); assert.equal(list.probes.route1.platform, 'darwin');
   assert.deepEqual(probeListProblems(loadProbeList(KIT_ROOT).list), []);
+});
+
+test('v6.8.8.7 s2 (A4): the query part asks the account for its private-cloud calls first; a refusal leaves the private cloud writer out (no call) and Apple\'s on-device writer is still measured', async () => {
+  const planLog = [];
+  const yes = await go({ planLog });
+  assert.equal(planLog.length, 1, 'asked once'); assert.equal(planLog[0].route, 'pcc'); assert.equal(planLog[0].purpose, 'probe');
+  assert.equal(planLog[0].planned, route1Estimate(ds, { ...app, identityCases: idCases.length }, ROUTE1_SAMPLES).pcc, 'for exactly the calls it estimates');
+  assert.ok(rowsOf(yes.sink, ['pcc']).length > 0, 'allowed: the private cloud was called');
+  const refusedLog = [];
+  const no = await go({ planLog: refusedLog, plan: { allowed: false, why: 'limited', line: 'The private cloud is at its limit.' } });
+  assert.equal(refusedLog.length, 1);
+  assert.equal(rowsOf(no.sink, ['pcc']).length, 0, 'refused: not one call reached the private cloud');
+  assert.ok(no.lines.some((l) => l.includes('The private cloud is at its limit.')), 'it said why, before spending');
+  assert.ok(rowsOf(no.sink, ['availability']).length > 0 && no.r.metrics.queryAppleCorrect !== undefined, 'the on-device parts still ran');
 });

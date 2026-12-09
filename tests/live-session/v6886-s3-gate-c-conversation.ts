@@ -11,7 +11,7 @@ import { newTaiSession, reduceTaiSession, type TaiSessionEvent, type TaiTurnRout
 import { createHybridBrain, type RouteDecision } from '../../src/utils/tai/brains/hybridBrain';
 import type { TurnRouter } from '../../src/utils/tai/router/router';
 import { startLookupBridge, LOOKUP_BRIDGE_MS } from '../../src/utils/tai/floor/lookupBridge';
-import { createDeepSeat, lastDeepNow, subscribeDeepNow, type QuotaLevel } from '../../src/utils/tai/brains/deepSeat';
+import { createDeepSeat, lastDeepNow, subscribeDeepNow } from '../../src/utils/tai/brains/deepSeat';
 import { DUMMY_PARKING, HandsPilot } from '../../src/utils/tai/hands/pilot';
 import { withHandsTaskContext } from '../../src/utils/tai/hands/taskContext';
 import { withWebLookup, webAnswerBefore, forgetWebDocsForTests, setWebEmbedderForTests } from '../../src/utils/tai/browser/webLookup';
@@ -153,72 +153,74 @@ proves({ ...C, id: 'v6886.s3c.c5_the_line_is_written_at_once_and_said_when_due_a
   });
 });
 
-/* ── C6/C7/C8: the deep seat ── */
-function brains(o: { pcc?: boolean | string; apple?: boolean | string; qwen?: boolean | string } = {}) {
+/* ── C6/C7/C8: the deep seat (v6.8.8.7 s2 Gate D rewrote these: Apple on device no longer takes deep turns; Cloud Pro, Qwen or her question do) ── */
+function brains(o: { pcc?: boolean | string; pro?: boolean | string; qwen?: boolean | string } = {}) {
   const calls: string[] = [];
   const avail = (v: boolean | string | undefined) => v === undefined || v === true ? { available: true, state: 'ready' as const } : v === false ? { available: false, state: 'unavailable' as const, reason: 'not ready' } : { available: false, state: 'unavailable' as const, reason: v };
-  const responder = (name: 'pcc' | 'qwen' | 'apple'): TaiResponder => ({ source: 'qwen-local', label: name, streaming: true, model: { requested: name, resolved: name },
+  const responder = (name: 'pcc' | 'qwen' | 'pro', key: 'pcc' | 'qwen' | 'pro' = name): TaiResponder => ({ source: 'qwen-local', label: name, streaming: true, model: { requested: name, resolved: name },
     async prepare() { calls.push(`${name}:prepare`); }, async close() { calls.push(`${name}:close`); },
-    async availability() { return avail(o[name]); },
+    async availability() { return avail(o[key]); },
     async respond(_t, c) { calls.push(`${name}:respond`); c.onText?.(`${name} says hi`); return `${name} says hi`; } });
-  return { calls, pcc: responder('pcc'), qwen: responder('qwen'), apple: responder('apple') };
+  return { calls, pcc: responder('pcc'), qwen: responder('qwen'), cloudPro: responder('pro') };
 }
+const UNTIL_C = new Date(2027, 0, 11, 15, 30).getTime();   // a fixed made-up clock
 await provesAsync({ ...C, id: 'v6886.s3c.c6_availability_reports_what_is_true_and_the_card_can_say_who_answers', sourceRef: 'brains/deepSeat.ts availability, lastDeepNow, subscribeDeepNow' }, async () => {
-  const seat = (b: ReturnType<typeof brains>, extra: Record<string, unknown> = {}) => createDeepSeat({ pcc: b.pcc, qwen: b.qwen, apple: b.apple, setting: () => 'pcc', quota: async () => 'plenty', ...extra });
+  const seat = (b: ReturnType<typeof brains>, extra: Record<string, unknown> = {}) => createDeepSeat({ pcc: b.pcc, qwen: b.qwen, cloudPro: b.cloudPro, setting: () => 'pcc', fallback: () => 'cloud-pro-ask', ...extra });
   let notified = 0; const off = subscribeDeepNow(() => { notified++; });
   // The private cloud, when it is ready.
   let a = await seat(brains()).availability!();
   assert.deepEqual([a.available, a.state], [true, 'ready']); assert.equal(lastDeepNow()!.brain, 'pcc'); assert.equal(lastDeepNow()!.reason, null); assert.ok(notified >= 1, 'a reader is told');
-  // The cloud not ready: Apple on device, with the reason.
+  // The cloud not ready: Cloud Pro, with the reason.
   a = await seat(brains({ pcc: 'The private cloud is not reachable.' })).availability!();
-  assert.equal(a.available, true); assert.equal(lastDeepNow()!.brain, 'apple'); assert.equal(lastDeepNow()!.reason, 'The private cloud is not reachable.');
-  // The cloud not allowed (zero egress): Apple; the cloud is not even asked.
+  assert.equal(a.available, true); assert.equal(lastDeepNow()!.brain, 'cloud-pro'); assert.equal(lastDeepNow()!.reason, 'The private cloud is not reachable.');
+  // At its limit in LocAI's account: Cloud Pro, and the private cloud is not even asked.
+  a = await seat(brains({ pcc: false }), { limit: async () => UNTIL_C }).availability!();
+  assert.equal(lastDeepNow()!.brain, 'cloud-pro'); assert.match(lastDeepNow()!.reason!, /at its limit until about/);
+  // The cloud not allowed (zero egress): neither the private cloud nor Cloud Pro is asked; she asks him.
   a = await seat(brains(), { cloudAllowed: () => false }).availability!();
-  assert.equal(lastDeepNow()!.brain, 'apple'); assert.match(lastDeepNow()!.reason!, /Nothing may leave this Mac/);
-  // No Apple responder given: Qwen is the fallback.
-  const noApple = brains({ pcc: false });
-  a = await createDeepSeat({ pcc: noApple.pcc, qwen: noApple.qwen, setting: () => 'pcc', quota: async () => 'plenty' }).availability!();
+  assert.equal(a.available, true); assert.equal(lastDeepNow()!.brain, null); assert.match(lastDeepNow()!.reason!, /Nothing may leave this Mac/); assert.match(lastDeepNow()!.reason!, /She will ask you who answers/);
+  // "Cloud Pro, then Qwen" with Cloud Pro not set up: Qwen is the fallback.
+  a = await seat(brains({ pcc: false, pro: 'Cloud Pro is not set up.' }), { fallback: () => 'cloud-pro-qwen' }).availability!();
   assert.equal(a.available, true); assert.equal(lastDeepNow()!.brain, 'qwen');
-  // Nothing ready: not available, and it says so (it used to say ready).
-  a = await seat(brains({ pcc: false, apple: 'Apple Intelligence is off.' })).availability!();
-  assert.equal(a.available, false); assert.match(a.reason!, /^No deep brain is ready\./); assert.match(a.reason!, /Apple Intelligence is off\./);
-  assert.equal(lastDeepNow()!.brain, null); assert.match(lastDeepNow()!.reason!, /^No deep brain is ready\./);
+  // "Ask me": Cloud Pro is not consulted, and she can still answer every turn by asking (it used to say "no deep brain is ready").
+  a = await seat(brains({ pcc: false }), { fallback: () => 'ask' }).availability!();
+  assert.equal(a.available, true); assert.equal(lastDeepNow()!.brain, null); assert.match(lastDeepNow()!.reason!, /She will ask you who answers/);
+  // Nothing ready with the default choice: she asks him, and the card says so.
+  a = await seat(brains({ pcc: false, pro: 'Cloud Pro is not set up.' })).availability!();
+  assert.equal(a.available, true); assert.equal(lastDeepNow()!.brain, null); assert.match(lastDeepNow()!.reason!, /She will ask you who answers/);
   // A check that throws is a "not ready", never a throw.
   const boom = brains(); boom.pcc.availability = async () => { throw new Error('fm serve is gone'); };
-  a = await seat(boom).availability!(); assert.equal(a.available, true); assert.equal(lastDeepNow()!.brain, 'apple'); assert.match(lastDeepNow()!.reason!, /fm serve is gone/);
+  a = await seat(boom).availability!(); assert.equal(a.available, true); assert.equal(lastDeepNow()!.brain, 'cloud-pro'); assert.match(lastDeepNow()!.reason!, /fm serve is gone/);
   // Qwen in the seat by setting: his own availability.
   a = await createDeepSeat({ ...brains({ qwen: 'The model is not installed.' }), setting: () => 'qwen' }).availability!();
   assert.equal(a.available, false); assert.equal(a.reason, 'The model is not installed.'); assert.equal(lastDeepNow()!.brain, null);
   a = await createDeepSeat({ ...brains(), setting: () => 'qwen' }).availability!(); assert.equal(a.available, true); assert.equal(lastDeepNow()!.brain, 'qwen');
   off();
 });
-await provesAsync({ ...C, id: 'v6886.s3c.c7_ask_qwen_does_not_wait_for_the_quota_or_the_private_cloud', sourceRef: 'brains/deepSeat.ts respond: early chooseDeep before quotaLevel / ensurePcc' }, async () => {
-  const b = brains(); let quotaReads = 0;
-  const seat = createDeepSeat({ pcc: b.pcc, qwen: b.qwen, apple: b.apple, setting: () => 'pcc', quota: async () => { quotaReads++; return 'plenty'; } });
+await provesAsync({ ...C, id: 'v6886.s3c.c7_ask_qwen_does_not_wait_for_the_limit_read_or_the_private_cloud', sourceRef: 'brains/deepSeat.ts respond: early chooseDeep before limit() / ensurePcc' }, async () => {
+  const b = brains(); let limitReads = 0;
+  const seat = createDeepSeat({ pcc: b.pcc, qwen: b.qwen, cloudPro: b.cloudPro, setting: () => 'pcc', limit: async () => { limitReads++; return null; } });
   const routes: Array<Record<string, any>> = [];
   const out = await seat.respond('Ask Qwen why the sky is blue.', { onRoute: r => routes.push(r as Record<string, any>), onText: () => {} } as never);
   assert.ok(out.endsWith('qwen says hi'));
-  assert.equal(quotaReads, 0, 'OLD: the quota was read first'); assert.ok(!b.calls.includes('pcc:prepare'), 'OLD: the private cloud was started first');
+  assert.equal(limitReads, 0, 'OLD: the account was read first'); assert.ok(!b.calls.includes('pcc:prepare'), 'OLD: the private cloud was started first');
   assert.ok(routes.some(r => r.deepBrain === 'qwen' && r.deepWhy === 'asked-qwen'));
-  // The typed decision naming Qwen is the same.
-  await seat.respond('Anything.', { routeRequest: 'qwen', onRoute: () => {}, onText: () => {} } as never); assert.equal(quotaReads, 0); assert.ok(!b.calls.includes('pcc:prepare'));
-  // A turn that may use the cloud still reads the quota and starts it.
+  // The typed decision naming Qwen, and his pick, are the same.
+  await seat.respond('Anything.', { routeRequest: 'qwen', onRoute: () => {}, onText: () => {} } as never); assert.equal(limitReads, 0); assert.ok(!b.calls.includes('pcc:prepare'));
+  await seat.respond('Anything.', { deepPick: 'qwen', onRoute: () => {}, onText: () => {} } as never); assert.equal(limitReads, 0); assert.ok(!b.calls.includes('pcc:prepare'));
+  // A turn that may use the cloud still reads the account and starts it.
   const ok = await seat.respond('Why is my mix muddy?', { onRoute: () => {}, onText: () => {} } as never);
-  assert.equal(ok, 'pcc says hi'); assert.equal(quotaReads, 1); assert.ok(b.calls.includes('pcc:prepare'));
+  assert.ok(ok.endsWith('pcc says hi')); assert.equal(limitReads, 1); assert.ok(b.calls.includes('pcc:prepare'));
 });
-await provesAsync({ ...C, id: 'v6886.s3c.c8_a_low_or_spent_quota_does_not_wait_for_the_private_cloud_to_start', sourceRef: 'brains/deepSeat.ts respond: pccReady skips ensurePcc when quota is low or spent' }, async () => {
-  for (const quota of ['low', 'spent'] as QuotaLevel[]) {
-    const b = brains(), routes: Array<Record<string, any>> = [];
-    const seat = createDeepSeat({ pcc: b.pcc, qwen: b.qwen, apple: b.apple, setting: () => 'pcc', quota: async () => quota });
-    const out = await seat.respond('Why is my mix muddy?', { onRoute: r => routes.push(r as Record<string, any>), onText: () => {} } as never);
-    assert.ok(out.endsWith('apple says hi'), `${quota}: Apple on device answers`);
-    assert.ok(!b.calls.includes('pcc:prepare') && !b.calls.includes('pcc:respond'), `${quota}: the private cloud was not started`);
-    assert.ok(routes.some(r => r.deepBrain === 'apple' && /quota/.test(String(r.deepWhy))), `${quota}: the route says why`);
-  }
-  for (const quota of ['plenty', 'unknown'] as QuotaLevel[]) {
-    const b = brains(); const seat = createDeepSeat({ pcc: b.pcc, qwen: b.qwen, apple: b.apple, setting: () => 'pcc', quota: async () => quota });
-    await seat.respond('Why is my mix muddy?', { onRoute: () => {}, onText: () => {} } as never); assert.ok(b.calls.includes('pcc:prepare'), `${quota}: the cloud is started as before`);
-  }
+await provesAsync({ ...C, id: 'v6886.s3c.c8_a_limited_private_cloud_does_not_wait_for_the_private_cloud_to_start', sourceRef: 'brains/deepSeat.ts respond: pccReady skips ensurePcc while limited' }, async () => {
+  const b = brains(), routes: Array<Record<string, any>> = [];
+  const seat = createDeepSeat({ pcc: b.pcc, qwen: b.qwen, cloudPro: b.cloudPro, setting: () => 'pcc', fallback: () => 'cloud-pro-ask', limit: async () => UNTIL_C });
+  const out = await seat.respond('Why is my mix muddy?', { onRoute: r => routes.push(r as Record<string, any>), onText: () => {} } as never);
+  assert.ok(out.endsWith('pro says hi'), 'Cloud Pro answers while the private cloud is limited');
+  assert.ok(!b.calls.includes('pcc:prepare') && !b.calls.includes('pcc:respond'), 'the private cloud was not started');
+  assert.ok(routes.some(r => r.deepBrain === 'cloud-pro' && r.deepWhy === 'limited'), 'the route says why');
+  const b2 = brains(); const seat2 = createDeepSeat({ pcc: b2.pcc, qwen: b2.qwen, cloudPro: b2.cloudPro, setting: () => 'pcc', limit: async () => null });
+  await seat2.respond('Why is my mix muddy?', { onRoute: () => {}, onText: () => {} } as never); assert.ok(b2.calls.includes('pcc:prepare'), 'not limited: the cloud is started as before');
 });
 
 /* ── C9: a web read is never given the Hands projection ── */
@@ -246,7 +248,13 @@ await provesAsync({ ...C, id: 'v6886.s3c.c9_a_web_read_is_never_marked_hands_and
 await provesAsync({ ...C, id: 'v6886.s3c.c4_web_answer_before_skips_the_reply_in_progress_and_a_hold', sourceRef: 'browser/webLookup.ts webAnswerBefore' }, async () => {
   const fixtures = await startFixtureServer();
   const L = await ttsLauncher('all-downloaded', { LOCAI_BROWSER_FIXTURES: '1', LOCAI_WEB_FIXTURE_ENGINES: fixtures.engineBase });
-  setNativeTransportForTests(L.fetcher); forgetWebDocsForTests();
+  // v6.8.8.7 s3 F6: his words as heard are never searched; the stand-in model writes the search (his words, the question mark off).
+  const writes = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const body = init?.body && /\/tai\/native\/invoke$/.test(String(input)) ? JSON.parse(String(init.body)) : null;
+    if (body?.op === 'decide' && body.args?.schema?.name === 'TaiSearchQuery') { const said = /ty's message now:\s*([\s\S]*)$/i.exec(String(body.args.prompt))?.[1]?.trim() ?? ''; return new Response(`${JSON.stringify({ t: 'result', result: { values: { search: true, query: said.replace(/[?!.\s]+$/, '') }, ms: 5 } })}\n`); }
+    return L.fetcher(input, init);
+  }) as typeof fetch;
+  setNativeTransportForTests(writes); forgetWebDocsForTests();
   let lastCtx: TaiResponderContext | null = null;
   const brain = { source: 'qwen-local', label: 'q', respond: async (_t: string, c: TaiResponderContext) => { lastCtx = c; return c.hostData ? 'From the pages [W1].' : 'model'; } } as unknown as TaiResponder;
   const web = withWebLookup(brain);

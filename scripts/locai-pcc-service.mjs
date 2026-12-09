@@ -32,10 +32,16 @@
  * Routes (the launcher's guard: loopback Host and Origin, X-LocAI-Client):
  *   GET  /tai/pcc/status     supervisor state, the last receipts, today and what was learned
  *   POST /tai/pcc/chat       {requestId, messages, model?, maxTokens?, temperature?, tools?, purpose?} → NDJSON:
- *                            {type:'text',text} … {type:'tool-call',name} … {type:'done',receipt} | {type:'error',code,message,receipt}
+ *                            {type:'text',text} … {type:'tool',name,arguments} … {type:'done',receipt} | {type:'error',code,message,receipt,call}
+ *                            (v6.8.8.7 s1 P2: a tool call is sent once it is whole, its arguments bounded to TOOL_ARGUMENTS_CHARS;
+ *                            at most MAX_TOOLS tools of MAX_TOOLS_CHARS are passed on)
+ *   POST /tai/pcc/generate   the deep seat's call (Qwen's stream protocol); v6.8.8.7 s2 (T1): tools? as /chat, and the
+ *                            messages may carry the model's tool call and the tool's result; {type:'tool',name,arguments,id}
  *   POST /tai/pcc/cancel     {requestId}
- *   POST /tai/pcc/usage      {ok, via:'shortcut', httpStatus?}   a shortcut-lane call, logged with Apple's state read now
+ *   POST /tai/pcc/usage      {ok, via:'shortcut', httpStatus?, route?, limit?, code?, purpose?}   a shortcut call, logged with Apple's state read now
  *   GET  /tai/pcc/quota      Apple's quota state, read now (the probe's before and after)
+ *   GET  /tai/pcc/account    v6.8.8.7 s2 (Gate A): the account of the last 24 hours per route (locai-pcc-account.mjs)
+ *   POST /tai/pcc/plan       {purpose, planned, route?}: may a check spend that many calls now, in words (A4)
  *   POST /tai/pcc/restart    the owner's restart (Native capabilities)
  */
 import { spawn as nodeSpawn, execFile, execFileSync } from 'node:child_process';
@@ -43,6 +49,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, ren
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { guardRequest, readBoundedJson, portAnswers } from './locai-local-services.mjs';
+import { accountOf, planCheck, mayCall, isLimitReceipt, useOf } from './locai-pcc-account.mjs';
 
 export const FM_PATHS = Object.freeze(['/usr/bin/fm', '/usr/local/bin/fm', '/opt/homebrew/bin/fm']);
 /** `fm serve`'s own default (Ty's Terminal, 11-24) and the port LocAI owns for it when `--port` is offered. */
@@ -78,21 +85,30 @@ export function withImage(messages, image) {
 }
 /** What the page's PCC responder checks in place of Qwen's worker identity (`started` and status). */
 export const PCC_IDENTITY = Object.freeze({ id: 'apple-private-cloud-compute', configSha256: 'fm-serve', runtime: 'fm-serve', runtimeVersion: 'macos-27', fixture: false });
-/** Fit Qwen-shaped messages to the budget: the system message and the last (Ty's turn) always stay; the oldest of the turns
- *  between go first. Pure. Returns null when even those two are over the budget. */
+/** One message's size: its text and, for an assistant's tool call (v6.8.8.7 s2, T1), the call itself. Pure. */
+export const messageChars = (m) => (typeof m.content === 'string' ? m.content.length : 0) + (Array.isArray(m.tool_calls) ? JSON.stringify(m.tool_calls).length : 0);
+/** Fit Qwen-shaped messages to the budget: the system message and the tail always stay; the oldest of the turns between go
+ *  first. The tail is Ty's turn (the last user message) and, on a second call (v6.8.8.7 s2, T1), the model's tool call
+ *  and the tool's result after it. The kept history always begins with one of his turns, so an answer, a tool call or a
+ *  tool's result never stands without what it answered. Pure. Returns null when even the system and the tail are over. */
 export function fitMessages(messages, budget = PCC_PROMPT_BUDGET_CHARS) {
-  const size = (ms) => ms.reduce((n, m) => n + m.content.length, 0);
+  const size = (ms) => ms.reduce((n, m) => n + messageChars(m), 0);
   if (!messages.length) return null;
-  const head = messages[0].role === 'system' ? [messages[0]] : [], last = messages.at(-1), middle = messages.slice(head.length, -1);
+  const head = messages[0].role === 'system' ? [messages[0]] : [];
+  const lastUser = messages.map(m => m.role).lastIndexOf('user');
+  const from = lastUser >= head.length ? lastUser : messages.length - 1;
+  const tail = messages.slice(from), middle = messages.slice(head.length, from);
   let kept = middle.slice(), dropped = 0;
-  while (kept.length && size([...head, ...kept, last]) > budget) { kept.shift(); dropped++; }
-  // A lone assistant turn left at the front has lost the question it answered: it goes too.
-  while (kept.length && kept[0].role === 'assistant') { kept.shift(); dropped++; }
-  const out = [...head, ...kept, last];
+  while (kept.length && size([...head, ...kept, ...tail]) > budget) { kept.shift(); dropped++; }
+  // Anything left at the front that is not his turn has lost the question it answered: it goes too.
+  while (kept.length && kept[0].role !== 'user') { kept.shift(); dropped++; }
+  const out = [...head, ...kept, ...tail];
   return size(out) > budget ? null : { messages: out, dropped, chars: size(out) };
 }
 /** Purposes a call may name (they label receipts and the usage log; nothing else). */
-const PURPOSES = new Set(['turn', 'escalation', 'probe', 'checkup', 'sleep', 'test']);
+const PURPOSES = new Set(['turn', 'escalation', 'probe', 'checkup', 'sleep', 'test', /* v6.8.8.7 s3 (F5): the launcher's own proving call at start */ 'prove']);
+/** v6.8.8.7 s3 (F4): a conversation's id as the usage log keeps it (an id, never text). Pure. */
+export const conversationIdOf = (v) => (typeof v === 'string' && /^[\w.:-]{1,64}$/.test(v) ? v : null);
 
 export const pccDirFor = (selfRoot) => join(selfRoot, '.locai', 'tai', 'pcc');
 
@@ -102,6 +118,9 @@ export const ROUTES = Object.freeze(['tty', 'window', 'plain']);
 /** The one tiny call each start spends to prove `pcc` answers on a route. */
 export const CONTEXT_CHECK = Object.freeze({ messages: Object.freeze([Object.freeze({ role: 'user', content: 'Reply with the single word OK.' })]), maxTokens: 5 });
 /** fm's refusal when it is not attached to a terminal (Ty's Mac, 11-25). Read from fm's error, never from TIA's words. */
+/** v6.8.8.7 s3 (F5): did a call reach Apple? It answered, Apple refused it for its limit, or Apple's own error object came
+ *  back in the stream. A call refused in the launcher, a transport error or fm's own refusal did not. Pure. */
+export const reachedApple = (receipt) => !!receipt && (receipt.ok === true || isLimitReceipt(receipt) || receipt.error?.code === 'apple-error');
 export const isContextRefusal = (receipt) => receipt?.httpStatus === 503 && /not available in this context|use the terminal app/i.test(String(receipt?.error?.body ?? ''));
 const shq = (v) => `'${String(v).replace(/'/g, `'\\''`)}'`;
 const asq = (v) => `"${String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
@@ -195,7 +214,10 @@ export function learnThresholds(rows) {
 /** The usage log (A3): one JSON line per PCC call, 60 days kept. Rows hold no text. */
 export function createPccUsageLog({ dir, now = () => Date.now() }) {
   const file = join(dir, 'usage.jsonl');
-  let pruneDay = null;
+  let pruneDay = null, cache = null;
+  /* v6.8.8.7 s2: every call now reads the account before it goes (A2, A4), so the rows are kept in memory once read; this
+     process is the only writer, and a prune or a write keeps the copy true. */
+  const rows = () => { cache ??= read(); return cache.slice(); };
   const read = () => {
     if (!existsSync(file)) return [];
     const out = [];
@@ -211,6 +233,7 @@ export function createPccUsageLog({ dir, now = () => Date.now() }) {
     const tmp = `${file}.tmp`;
     writeFileSync(tmp, keep.map(r => JSON.stringify(r)).join('\n') + (keep.length ? '\n' : ''), { mode: 0o600 });
     renameSync(tmp, file);
+    cache = keep;
   };
   return {
     file,
@@ -218,43 +241,90 @@ export function createPccUsageLog({ dir, now = () => Date.now() }) {
       mkdirSync(dir, { recursive: true });
       const clean = { at: Number.isFinite(row.at) ? row.at : now(), ok: row.ok === true, httpStatus: Number.isInteger(row.httpStatus) ? row.httpStatus : null,
         appleState: APPLE_STATES.has(row.appleState) ? row.appleState : null, resetAt: Number.isFinite(row.resetAt) ? row.resetAt : null,
-        via: row.via === 'shortcut' ? 'shortcut' : 'serve', ...(PURPOSES.has(row.purpose) ? { purpose: row.purpose } : {}) };
+        via: row.via === 'shortcut' ? 'shortcut' : 'serve', ...(PURPOSES.has(row.purpose) ? { purpose: row.purpose } : {}),
+        // v6.8.8.7 s2 (Gate A): which allowance the call spent (the "TAI Cloud Pro" shortcut has its own), whether Apple
+        // refused it for its limit, and Apple's own code when it failed (a code, never text).
+        ...(row.route === 'cloud-pro' ? { route: 'cloud-pro' } : {}), ...(row.limit === true ? { limit: true } : {}),
+        // v6.8.8.7 s3 (F3, F4): a call made under Ty's "Run it anyway", and the conversation a call was for (its id).
+        ...(row.override === true ? { override: true } : {}), ...(conversationIdOf(row.conversation) ? { conversation: row.conversation } : {}),
+        ...(!row.ok && typeof row.code === 'string' && row.code ? { code: row.code.replace(/[^\w.:-]/g, '').slice(0, 40) } : {}) };
       appendFileSync(file, JSON.stringify(clean) + '\n', { mode: 0o600 });
+      if (cache) cache.push(clean);
       try { prune(); } catch { /* pruning is best effort */ }
       return clean;
     },
-    rows: read,
-    summary() { const rows = read(); return { today: todayOf(rows, now()), learned: learnThresholds(rows), keptDays: USAGE_KEEP_DAYS }; },
+    rows,
+    /** v6.8.8.7 s2 (Gate A1): the account of the last 24 hours, per route. */
+    account() { return accountOf(rows(), now()); },
+    summary() { const all = rows(); return { today: todayOf(all, now()), learned: learnThresholds(all), keptDays: USAGE_KEEP_DAYS, account: accountOf(all, now()) }; },
+    /** v6.8.8.7 s3 (F4): the use view: a row per day for the last 30 days, a row per conversation today. */
+    use(o) { return useOf(rows(), now(), o); },
   };
 }
 
-/** v6.8.8.6 session 6C (K5): what came back from a call that did not answer, in numbers and codes only: why (the receipt's
- *  code), the HTTP status, the finish reason, the bytes received and the time. The check-up's row and the turn record carry
- *  it, so the next run can tell a limit from a dropped stream. Pure. */
+/** v6.8.8.6 session 6C (K5): what came back from a call that did not answer: why (the receipt's code), the HTTP status, the
+ *  finish reason, the bytes received and the time. The check-up's row and the turn record carry it, so the next run can
+ *  tell a limit from a dropped stream. v6.8.8.7 s1 (P1): and what Apple said (`message`, at most MESSAGE_CHARS), when it
+ *  said anything: the check-up's line, the turn record and Health show it in words. Probe receipts keep codes and numbers
+ *  only (they never read `message`). Pure. */
+export const MESSAGE_CHARS = 200;
 export function callFacts(receipt) {
+  const message = !receipt?.ok && typeof receipt?.error?.body === 'string' && receipt.error.body.trim() ? receipt.error.body.trim().slice(0, MESSAGE_CHARS) : null;
   return { code: String(receipt?.error?.code ?? (receipt?.ok ? 'ok' : 'error')).slice(0, 40), httpStatus: Number.isInteger(receipt?.httpStatus) ? receipt.httpStatus : null,
-    finishReason: typeof receipt?.finishReason === 'string' ? receipt.finishReason.slice(0, 32) : null, bytes: Number.isFinite(receipt?.bytes) ? receipt.bytes : 0, ms: Number.isFinite(receipt?.totalMs) ? receipt.totalMs : null };
+    finishReason: typeof receipt?.finishReason === 'string' ? receipt.finishReason.slice(0, 32) : null, bytes: Number.isFinite(receipt?.bytes) ? receipt.bytes : 0, ms: Number.isFinite(receipt?.totalMs) ? receipt.totalMs : null,
+    ...(message ? { message } : {}) };
+}
+
+/** v6.8.8.7 s1 (P2): a whole tool call's arguments are kept up to this many characters. */
+export const TOOL_ARGUMENTS_CHARS = 4000;
+/** v6.8.8.7 s1 (P2): at most this many tools, of at most this many characters in all, are passed on to Apple. */
+/* v6.8.8.7 s4 (Gate H, C): her tools grew from five to the five, her Mac commands, his shortcuts and the timer's three (11);
+   the bound rises to fit them. What fm serve accepts at this size is for Ty's run to confirm (the tests' stand-in takes it). */
+export const MAX_TOOLS = 12, MAX_TOOLS_CHARS = 12288;
+/** v6.8.8.7 s1 (P1): an object in the stream that is not a chat chunk (Apple's error, or anything else): its type or code and
+ *  the first MESSAGE_CHARS characters of its message. Pure. */
+export function streamProblem(j) {
+  const e = j?.error && typeof j.error === 'object' ? j.error : null;
+  const code = String(e?.code ?? e?.type ?? j?.code ?? j?.type ?? j?.object ?? (typeof j?.error === 'string' ? 'error' : 'not-a-chunk')).slice(0, 40);
+  const raw = e?.message ?? (typeof j?.error === 'string' ? j.error : null) ?? j?.message ?? j?.detail ?? JSON.stringify(j);
+  return { code, message: String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, MESSAGE_CHARS) };
 }
 
 /** Reads one Server-Sent-Events stream of chat.completion.chunk objects. Calls onText for each content delta and onTool
- *  for each tool call's name; resolves {finishReason, chunks, toolCalls, sawDone}. v6.8.8.6 6C (K5): `onBytes` is told
- *  the size of each piece read, as it arrives (so a stream that breaks still says how much came back). */
+ *  once for each whole tool call (v6.8.8.7 s1, P2: its name and its arguments, gathered piece by piece by index, bounded
+ *  to TOOL_ARGUMENTS_CHARS; whole when the stream finishes); resolves {finishReason, chunks, toolCalls, sawDone, problem,
+ *  head}. v6.8.8.6 6C (K5): `onBytes` is told the size of each piece read, as it arrives. v6.8.8.7 s1 (P1): a line that is
+ *  not a chat chunk (Apple's error object, on a `data:` line or alone) is kept as `problem` ({code, message}), the first
+ *  one only; `head` is the first MESSAGE_CHARS characters of what arrived, for a stream that said nothing readable. */
 export async function readChatStream(body, { onText = () => {}, onTool = () => {}, onBytes = () => {}, signal } = {}) {
   const reader = body.getReader(), dec = new TextDecoder();
-  let buf = '', finishReason = null, chunks = 0, toolCalls = 0, done = false;
+  let buf = '', finishReason = null, chunks = 0, done = false, problem = null, head = '', sent = false;
+  const calls = [];   // { name, args } by the stream's index
   const handle = (line) => {
-    if (!line.startsWith('data:')) return;
-    const data = line.slice(5).trim();
+    if (!line.trim()) return;
+    if (head.length < MESSAGE_CHARS) head = `${head}${head ? ' ' : ''}${line.trim()}`.slice(0, MESSAGE_CHARS);
+    const sse = line.startsWith('data:'), data = sse ? line.slice(5).trim() : line.trim();
     if (data === '[DONE]') { done = true; return; }
     let j; try { j = JSON.parse(data); } catch { return; }
+    if (!j || typeof j !== 'object') return;
+    // A chat chunk carries `choices` (a usage-only chunk has none in it); anything else is not a chunk.
+    if (!Array.isArray(j.choices) && j.object !== 'chat.completion.chunk') { if (!problem) problem = streamProblem(j); return; }
     chunks++;
-    const c = j?.choices?.[0];
+    const c = Array.isArray(j.choices) ? j.choices[0] : null;
     if (!c) return;
     const text = c.delta?.content;
     if (typeof text === 'string' && text) onText(text);
-    for (const t of Array.isArray(c.delta?.tool_calls) ? c.delta.tool_calls : []) { if (t?.function?.name) { toolCalls++; onTool(String(t.function.name).slice(0, 64)); } }
+    for (const t of Array.isArray(c.delta?.tool_calls) ? c.delta.tool_calls : []) {
+      const name = typeof t?.function?.name === 'string' && t.function.name ? t.function.name.slice(0, 64) : null;
+      const at = Number.isInteger(t?.index) ? t.index : name ? calls.length : Math.max(0, calls.length - 1);
+      const call = calls[at] ?? (calls[at] = { name: null, args: '', id: null });
+      if (name && !call.name) call.name = name;
+      if (typeof t?.id === 'string' && t.id && !call.id) call.id = t.id.slice(0, 64);   // v6.8.8.7 s2 (T1): a second call names it
+      if (typeof t?.function?.arguments === 'string') call.args = (call.args + t.function.arguments).slice(0, TOOL_ARGUMENTS_CHARS);
+    }
     if (c.finish_reason) finishReason = String(c.finish_reason).slice(0, 32);
   };
+  const whole = () => { if (sent) return; sent = true; for (const [i, k] of calls.entries()) if (k?.name) onTool(k.name, k.args, k.id ?? `call_${i}`); };
   try {
     while (!done) {
       if (signal?.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
@@ -266,20 +336,40 @@ export async function readChatStream(body, { onText = () => {}, onTool = () => {
       while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i).replace(/\r$/, ''); buf = buf.slice(i + 1); handle(line); if (done) break; }
     }
     if (!done && buf.trim()) handle(buf.trim());
+    if (done || finishReason) whole();
   } finally { await reader.cancel().catch(() => {}); }
-  return { finishReason, chunks, toolCalls, sawDone: done };
+  return { finishReason, chunks, toolCalls: calls.filter(k => k?.name).length, sawDone: done, problem, head };
 }
 
-/** Validates a chat request's messages: an array of {role, content}, total text bounded. */
+/** v6.8.8.7 s2 (T1): one tool call as an assistant message carries it (OpenAI format), bounded; null when it is not one. */
+function cleanToolCall(c) {
+  const name = c?.function?.name, args = c?.function?.arguments;
+  if (!c || typeof c !== 'object' || typeof c.id !== 'string' || !/^[\w.:-]{1,64}$/.test(c.id) || typeof name !== 'string' || !/^[a-z_][a-z0-9_]{0,63}$/i.test(name) || typeof args !== 'string' || args.length > TOOL_ARGUMENTS_CHARS) return null;
+  return { id: c.id, type: 'function', function: { name, arguments: args } };
+}
+/** Validates a chat request's messages: an array of {role, content}, total text bounded. v6.8.8.7 s2 (T1): an assistant
+ *  message may be a tool call (`tool_calls`, its text empty), and a `tool` message carries one call's result
+ *  (`tool_call_id`); a tool message stands only after the assistant message that made that call (or the call's other
+ *  results). Anything else is refused whole. */
 export function cleanMessages(messages, maxChars = 200_000) {
   if (!Array.isArray(messages) || !messages.length || messages.length > 80) return null;
-  let total = 0;
+  let total = 0, open = new Set();
   const out = [];
   for (const m of messages) {
-    if (!m || typeof m !== 'object' || !ROLES.has(m.role) || typeof m.content !== 'string') return null;
-    total += m.content.length;
+    if (!m || typeof m !== 'object' || !ROLES.has(m.role)) return null;
+    const calls = m.role === 'assistant' && Array.isArray(m.tool_calls) && m.tool_calls.length ? m.tool_calls.map(cleanToolCall) : null;
+    if (calls && (calls.length > MAX_TOOLS || calls.some(c => !c))) return null;
+    const content = typeof m.content === 'string' ? m.content : calls && (m.content === null || m.content === undefined) ? '' : null;
+    if (content === null) return null;
+    if (m.role === 'tool') {
+      if (typeof m.tool_call_id !== 'string' || !open.has(m.tool_call_id)) return null;
+      out.push({ role: 'tool', tool_call_id: m.tool_call_id, content });
+    } else {
+      open = calls ? new Set(calls.map(c => c.id)) : new Set();
+      out.push(calls ? { role: 'assistant', content, tool_calls: calls } : { role: m.role, content });
+    }
+    total += messageChars(out.at(-1));
     if (total > maxChars) return null;
-    out.push({ role: m.role, content: m.content });
   }
   return { messages: out, chars: total };
 }
@@ -306,6 +396,15 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
   /* A1b: the route in use, the ones left to try this start, what each check said, and the window when there is one. */
   let route = null, routePlan = [], checkedRoute = null, childExited = null, win = null, winTimer = null, closing = null;
   let pccCheck = { available: null, via: null, checkedAt: null, checking: false, tried: [] };
+  /* v6.8.8.7 s3 (F5): the routes this start has spent its one proving call on, whether a live "not available in this
+     context" has already sent the route choice round again this start (once), and what LocAI says while the private
+     cloud's Terminal is not open (the chip and Health read it from the account and the status). */
+  let proveTried = new Set(), reopened = false, down = null;
+  /* v6.8.8.7 s3 (F3): Ty's "Run it anyway": one grant per kind of run (a check-up, a probe, a replay), for the calls its
+     plan named, ended by the run or after GRANT_MS. Calls under it are let through the budget and the reserve (never a
+     limit) and are logged as his override. */
+  const grants = new Map();
+  const grantFor = (purpose) => { const key = purpose === 'turn' ? 'replay' : purpose; const g = grants.get(key); if (!g) return null; if (g.left <= 0 || now() > g.until) { grants.delete(key); return null; } return g; };
   const windowAllowed = () => platform === 'darwin' && !envValue('CI') && !envValue('GITHUB_ACTIONS') && envValue('LOCAI_PCC_TERMINAL') !== 'off';
   const planRoutes = () => [...(checkContext ? ['tty', ...(windowAllowed() ? ['window'] : [])] : ['tty']), 'plain'];
   const receipts = [];
@@ -438,20 +537,53 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     }
     return launch();
   }
-  /** Ready on a route: one tiny pcc call proves it once per start; fm's "not in this context" refusal moves on. */
+  /** Ready on a route: one tiny pcc call proves it once per start; fm's "not in this context" refusal moves on.
+   *  v6.8.8.7 s3 (F5 addition). Cause on 12-08: the proving call was purpose `test`, a check, so with the checks' budget at
+   *  0 of 40 the account refused it before it left the launcher; that refusal was not fm's context refusal, so the first
+   *  route (tty) was kept as if proved, the "LocAI private cloud" window never opened, and every call got HTTP 503. Now the
+   *  proving call is its own purpose (`prove`): never budgeted, never held back by the reserve or a limit, at most one per
+   *  route per start, logged under its own name; and a route is proved only by a call that reached Apple (it answered, or
+   *  Apple refused it with its own code). */
   async function becameReady() {
     state = 'ready'; reason = null; readyAt = now(); healthFails = 0; scheduleHealth();
     log(`fm serve ready on 127.0.0.1:${port}${route === 'tty' ? " (attached to LocAI's Terminal)" : route === 'window' ? ` (in the “${WINDOW_TITLE}” window)` : ''}.`);
-    if (route === 'plain' || !checkContext || checkedRoute === route) return status();
+    if (route === 'plain' || !checkContext || checkedRoute === route || proveTried.has(route)) return status();
+    proveTried.add(route);
     pccCheck.checking = true;
-    const { receipt } = await chat({ messages: CONTEXT_CHECK.messages, model: 'pcc', maxTokens: CONTEXT_CHECK.maxTokens, purpose: 'test', requestId: `pcc-context-${route}-${now().toString(36)}` });
+    const { receipt } = await chat({ messages: CONTEXT_CHECK.messages, model: 'pcc', maxTokens: CONTEXT_CHECK.maxTokens, purpose: 'prove', requestId: `pcc-prove-${route}-${now().toString(36)}` });
     pccCheck.checking = false; pccCheck.checkedAt = now();
-    const refused = isContextRefusal(receipt);
-    const entry = { route, ok: receipt.ok, httpStatus: receipt.httpStatus, code: receipt.ok ? 'ok' : refused ? 'not-in-this-context' : String(receipt.error?.code ?? 'error').slice(0, 40) };
+    const refused = isContextRefusal(receipt), reached = reachedApple(receipt);
+    const entry = { route, ok: receipt.ok, httpStatus: receipt.httpStatus, code: receipt.ok ? 'ok' : refused ? 'not-in-this-context' : String(receipt.error?.code ?? 'error').slice(0, 40), ...(reached ? {} : { proved: false }) };
     if (refused && wanted) { log(`Apple's private cloud refused fm serve on the ${route} route ("not available in this context"); trying the next.`); await stopNow(); return advance(entry); }
     pccCheck.tried.push(entry);
-    checkedRoute = route; pccCheck.via = route; pccCheck.available = receipt.ok ? true : null;
+    if (!reached) { log(`The proving call on the ${route} route did not reach Apple (${entry.code}); the route is not marked proved.`); return status(); }
+    checkedRoute = route; pccCheck.via = route; pccCheck.available = true; down = null;
     return status();
+  }
+
+  /* v6.8.8.7 s3 (F5): a live call refused with "not available in this context" means the private cloud's Terminal is not
+     open: the private cloud is down, not a failed answer. The route choice starts again, once per start (the next route:
+     the "LocAI private cloud" window); until fm serve is ready and proved there, nothing more is sent (generate refuses).
+     It is not a refusal for the limit (the account keeps it apart: it never reached Apple). */
+  function reopenAfterContextRefusal() {
+    if (!wanted || route === 'plain') return;
+    if (reopened) {
+      pccCheck.available = false;
+      down = { why: 'not-in-this-context', at: now(), reopening: false, line: `Apple's private cloud needs its own Terminal window (“${WINDOW_TITLE}”), and it is not open; LocAI tried to reopen it once and could not. Press Restart beside the private cloud in This Mac, or quit LocAI and start it again.` };
+      log(down.line); return;
+    }
+    reopened = true;
+    down = { why: 'not-in-this-context', at: now(), reopening: true, line: `Apple's private cloud needs its own Terminal window (“${WINDOW_TITLE}”), and it is not open; LocAI is reopening it.` };
+    log(down.line);
+    const was = route, plan = planRoutes();
+    state = 'starting'; reason = down.line;
+    void (async () => {
+      await stopNow();
+      routePlan = plan.slice(plan.indexOf(was) + 1);
+      checkedRoute = null;
+      await advance({ route: was, ok: false, httpStatus: 503, code: 'not-in-this-context', live: true });
+      if (state !== 'ready' || pccCheck.available === false) down = { ...down, reopening: false, line: `Apple's private cloud needs its own Terminal window (“${WINDOW_TITLE}”), and LocAI could not reopen it. Press Restart beside the private cloud in This Mac, or quit LocAI and start it again.` };
+    })().catch(() => undefined);
   }
 
   async function launch() {
@@ -517,7 +649,7 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
   function status() {
     return { state, reason, fm: fmPath, flags, port, pid: child?.pid ?? win?.pid ?? null, owned: !!(child || win), startedAt, readyAt, upMs: readyAt ? now() - readyAt : null,
       restarts, lastExit, lastHealthAt, lastHealthOk, banner, inFlight: inFlight.size, receipts: receipts.slice(-12), usage: (() => { try { return usage.summary(); } catch { return null; } })(),
-      route, routeLine: routeWords(route, pccCheck.available), pccCheck: { ...pccCheck, tried: pccCheck.tried.slice(-6) }, window: win ? { title: WINDOW_TITLE, id: win.id, pid: win.pid } : null,
+      route, down, routeLine: routeWords(route, pccCheck.available), pccCheck: { ...pccCheck, tried: pccCheck.tried.slice(-6) }, window: win ? { title: WINDOW_TITLE, id: win.id, pid: win.pid } : null,
       image: PICTURE_VERDICTS.includes(readCaps().image) ? readCaps().image : null, promptBudgetChars: PCC_PROMPT_BUDGET_CHARS };
   }
   async function readAppleQuota() {
@@ -529,12 +661,15 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     } catch (e) { return { appleState: null, resetAt: null, problem: String(e?.message ?? e).slice(0, 80) }; }
   }
   async function logUsage(row) {
+    // v6.8.8.7 s2 (A2): a limit refusal is written at once, so the very next call already finds the route limited (Apple's
+    // gauge, read just after a call, can take seconds and does not count this route anyway).
+    if (row.limit === true) { try { return usage.append({ ...row, appleState: null, resetAt: null }); } catch { return null; } }
     const q = await readAppleQuota();
     try { return usage.append({ ...row, appleState: q.appleState, resetAt: q.resetAt }); } catch { return null; }
   }
 
   /** One call (A2). Resolves {text, receipt}; never throws. `onText` receives each piece of text as it arrives. */
-  async function chat({ messages, model = 'pcc', maxTokens, temperature, tools, signal, onText = () => {}, onTool = () => {}, purpose = 'turn', requestId = null, image = null }) {
+  async function chat({ messages, model = 'pcc', maxTokens, temperature, tools, signal, onText = () => {}, onTool = () => {}, purpose = 'turn', requestId = null, image = null, conversation = null }) {
     const at = now(), id = requestId ?? `pcc-${at.toString(36)}`;
     const receipt = { id: String(id).slice(0, 100), at, model, purpose: PURPOSES.has(purpose) ? purpose : 'turn', ok: false, httpStatus: null, firstTextMs: null, totalMs: null, promptChars: 0, outputChars: 0, finishReason: null, toolCalls: 0, bytes: 0, error: null };
     const finish = (extra = {}) => { Object.assign(receipt, extra, { totalMs: now() - at }); receipts.push(receipt); if (receipts.length > RECEIPTS_KEPT) receipts.shift(); return receipt; };
@@ -544,6 +679,17 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     if (!PCC_MODELS.includes(model)) return { text: '', receipt: finish({ error: { code: 'bad-request', body: 'model must be pcc or system' } }) };
     if (state !== 'ready' || !port) return { text: '', receipt: finish({ error: { code: 'not-running', body: reason ?? `fm serve is ${state}` } }) };
     if (inFlight.size >= MAX_IN_FLIGHT) return { text: '', receipt: finish({ error: { code: 'busy', body: `At most ${MAX_IN_FLIGHT} private-cloud calls at once.` } }) };
+    /* v6.8.8.7 s2 (A2, A4): a route at its limit takes nothing until its wait has passed, and then a conversation turn goes
+       first; a check (sleep, a check-up, a probe) takes a call only inside the checks' budget and above conversation's
+       reserve. Refused here, nothing reaches Apple and nothing is logged as a call. The on-device model is not counted. */
+    let grant = null;
+    if (model === 'pcc') {
+      grant = receipt.purpose === 'prove' ? null : grantFor(receipt.purpose);
+      let may = { ok: true };
+      try { may = mayCall(usage.account(), { purpose: receipt.purpose, route: 'pcc', override: !!grant }); } catch { /* an unreadable log never blocks a turn */ }
+      if (!may.ok) return { text: '', receipt: finish({ error: { code: may.code, body: may.message } }) };
+      if (grant) grant.left--;
+    }
     const ctl = new AbortController();
     const onAbort = () => ctl.abort();
     if (signal) { if (signal.aborted) ctl.abort(); else signal.addEventListener('abort', onAbort, { once: true }); }
@@ -556,36 +702,55 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
       receipt.httpStatus = r.status;
       if (!r.ok || !r.body) {
         const all = await r.text().catch(() => '');
-        return { text: '', receipt: finish({ bytes: Buffer.byteLength(all), error: { code: `http-${r.status}`, body: all.slice(0, 200) } }) };
+        const got = finish({ bytes: Buffer.byteLength(all), error: { code: `http-${r.status}`, body: all.slice(0, 200) } });
+        // F5: fm's "not available in this context" is the private cloud down (its Terminal is not open), said by its code.
+        if (isContextRefusal(got)) { got.error.code = 'not-in-this-context'; if (receipt.purpose !== 'prove') reopenAfterContextRefusal(); }
+        return { text: '', receipt: got };
       }
-      const s = await readChatStream(r.body, { signal: ctl.signal, onBytes: (n) => { receipt.bytes += n; }, onText: (t) => { if (receipt.firstTextMs === null) receipt.firstTextMs = now() - at; text += t; onText(t); }, onTool: (n) => onTool(n) });
-      return { text, receipt: finish({ ok: s.sawDone || !!s.finishReason, finishReason: s.finishReason, toolCalls: s.toolCalls, outputChars: text.length, ...(s.sawDone || s.finishReason ? {} : { error: { code: 'stream-ended-early', body: '' } }) }) };
+      const s = await readChatStream(r.body, { signal: ctl.signal, onBytes: (n) => { receipt.bytes += n; }, onText: (t) => { if (receipt.firstTextMs === null) receipt.firstTextMs = now() - at; text += t; onText(t); }, onTool: (n, a, id) => onTool(n, a, id) });
+      /* v6.8.8.7 s1 (P1): a stream that ended with no finish reason and no [DONE] keeps what Apple said: its error object's
+         message, or failing that (with no text) the first characters of what arrived. Before, the body was empty, so the
+         failed calls of 12-07 (HTTP 200, 321 bytes) said nothing of why. */
+      /* v6.8.8.7 s1 follow-up (F1): a stream in which Apple sent an object that is not a chat chunk (its error) is not
+         ok, even with [DONE] or a finish reason after it; the receipt carries Apple's message and code. */
+      const said = s.problem?.message || (text ? '' : s.head), ended = s.sawDone || !!s.finishReason;
+      const error = s.problem ? { code: 'apple-error', body: said, apple: s.problem.code } : ended ? null : { code: 'stream-ended-early', body: said };
+      return { text, receipt: finish({ ok: !error, finishReason: s.finishReason, toolCalls: s.toolCalls, outputChars: text.length, ...(error ? { error } : {}) }) };
     } catch (e) {
       const aborted = e?.name === 'AbortError' || ctl.signal.aborted;
       return { text, receipt: finish({ outputChars: text.length, error: { code: aborted ? 'aborted' : 'transport', body: aborted ? '' : String(e?.message ?? e).slice(0, 200) } }) };
     } finally {
       inFlight.delete(receipt.id);
       signal?.removeEventListener?.('abort', onAbort);
-      if (model === 'pcc') void logUsage({ at, ok: receipt.ok, httpStatus: receipt.httpStatus, via: 'serve', purpose: receipt.purpose });
+      if (model === 'pcc') void logUsage({ at, ok: receipt.ok, httpStatus: receipt.httpStatus, via: 'serve', purpose: receipt.purpose, limit: isLimitReceipt(receipt), code: receipt.error?.apple ?? receipt.error?.code, override: !!grant, conversation });
     }
   }
 
   async function handle(url, req, json, res) {
     if (!url.pathname.startsWith('/tai/pcc/')) return false;
-    const get = url.pathname === '/tai/pcc/status' || url.pathname === '/tai/pcc/quota';
+    const get = url.pathname === '/tai/pcc/status' || url.pathname === '/tai/pcc/quota' || url.pathname === '/tai/pcc/account' || url.pathname === '/tai/pcc/use';
     const g = guardRequest(req, { mutating: !get });
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
     if (url.pathname === '/tai/pcc/status') { json(200, status()); return true; }
     if (url.pathname === '/tai/pcc/quota') { json(200, await readAppleQuota()); return true; }
+    // F5: the account carries what LocAI says while the private cloud's Terminal is not open (the chip reads it).
+    if (url.pathname === '/tai/pcc/account') { json(200, { ...usage.account(), down }); return true; }
+    if (url.pathname === '/tai/pcc/use') { json(200, usage.use()); return true; }
     const { body, error } = await readBoundedJson(req, 512 * 1024);
     if (error) { json(error === 'too-large' ? 413 : 400, { error: error === 'too-large' ? 'The request is over 512 KB.' : 'Invalid JSON.' }); return true; }
     if (url.pathname === '/tai/pcc/restart') { await stop(); json(202, await start()); return true; }
     if (url.pathname === '/tai/pcc/cancel') { const c = inFlight.get(String(body?.requestId ?? '')); c?.abort(); json(200, { ok: true, matched: !!c }); return true; }
     if (url.pathname === '/tai/pcc/usage') {
       if (body?.via !== 'shortcut' || typeof body?.ok !== 'boolean') { json(422, { error: 'A shortcut-lane call names via "shortcut" and ok true or false.' }); return true; }
-      json(200, { ok: true, row: await logUsage({ at: now(), ok: body.ok, httpStatus: Number.isInteger(body.httpStatus) ? body.httpStatus : null, via: 'shortcut', purpose: PURPOSES.has(body.purpose) ? body.purpose : 'turn' }) });
+      const purpose = PURPOSES.has(body.purpose) && body.purpose !== 'prove' ? body.purpose : 'turn', g = grantFor(purpose);
+      if (g) g.left--;
+      json(200, { ok: true, row: await logUsage({ at: now(), ok: body.ok, httpStatus: Number.isInteger(body.httpStatus) ? body.httpStatus : null, via: 'shortcut', purpose,
+        route: body.route === 'cloud-pro' ? 'cloud-pro' : 'pcc', limit: body.ok === false && body.limit === true, code: typeof body.code === 'string' ? body.code : undefined, override: !!g, conversation: body.conversation }) });
       return true;
     }
+    if (url.pathname === '/tai/pcc/plan') { json(200, plan(body)); return true; }
+    if (url.pathname === '/tai/pcc/override') { json(200, override(body)); return true; }
+    if (url.pathname === '/tai/pcc/override/end') { json(200, { ended: endOverride(body?.kind) }); return true; }
     if (url.pathname === '/tai/pcc/generate') return generate(body, json, res);
     if (url.pathname === '/tai/pcc/capability') {
       // v6.8.8.2 B6: pcc-1's pcc1-image records what the private cloud does with a picture (a word; nothing else).
@@ -595,7 +760,13 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     if (url.pathname !== '/tai/pcc/chat') { json(404, { error: 'Unknown private-cloud route.' }); return true; }
     if (typeof body?.requestId !== 'string' || !REQUEST_ID.test(body.requestId)) { json(422, { error: 'A bounded request identity is required.' }); return true; }
     if (inFlight.has(body.requestId)) { json(409, { error: 'That request is already running.', code: 'duplicate' }); return true; }
-    const tools = Array.isArray(body.tools) && body.tools.length <= 4 && JSON.stringify(body.tools).length <= 4096 ? body.tools : undefined;
+    /* v6.8.8.7 s1 follow-up (F2): tools over the bound are refused, never dropped. Before, the call went on without them,
+       so a reader asked with tools was answered as if it had none and nothing said why. */
+    if (body.tools !== undefined && body.tools !== null) {
+      const ok = Array.isArray(body.tools) && body.tools.length <= MAX_TOOLS && JSON.stringify(body.tools).length <= MAX_TOOLS_CHARS;
+      if (!ok) { json(422, { error: `At most ${MAX_TOOLS} tools, of at most ${MAX_TOOLS_CHARS.toLocaleString('en-US')} characters in all, can go to the private cloud; nothing was sent.`, code: 'too-many-tools' }); return true; }
+    }
+    const tools = Array.isArray(body.tools) && body.tools.length ? body.tools : undefined;
     const ctl = new AbortController();
     const gone = () => { if (!res.writableEnded) ctl.abort(); };
     res.on('close', gone);
@@ -604,13 +775,37 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     // v6.8.8.2 B6: a probe's synthetic picture (pcc1-image): PNG or JPEG, base64, inside this request's bound.
     const image = body.image && IMAGE_MIME.has(body.image.mime) && typeof body.image.base64 === 'string' && /^[A-Za-z0-9+/=]+$/.test(body.image.base64) ? { mime: body.image.mime, base64: body.image.base64 } : null;
     const { receipt } = await chat({ messages: body.messages, model: PCC_MODELS.includes(body.model) ? body.model : 'pcc', maxTokens: body.maxTokens, temperature: body.temperature, tools, signal: ctl.signal, image,
-      purpose: body.purpose, requestId: body.requestId, onText: (text) => send({ type: 'text', text }), onTool: (name) => send({ type: 'tool-call', name }) });
+      purpose: body.purpose === 'prove' ? 'turn' : body.purpose, requestId: body.requestId, conversation: conversationIdOf(body.conversation), onText: (text) => send({ type: 'text', text }), onTool: (name, args, id) => send({ type: 'tool', name, arguments: String(args ?? ''), id }) });
     res.off('close', gone);
     send(receipt.ok ? { type: 'done', receipt } : { type: 'error', code: receipt.error?.code ?? 'error', message: receipt.error?.body ?? '', receipt, call: callFacts(receipt) });
     if (!res.destroyed && !res.writableEnded) res.end();
     return true;
   }
 
+  /** v6.8.8.7 s2 (A4): may a check spend `planned` calls on a route now? In words, said before it starts. */
+  function plan(body) {
+    const planned = Number.isInteger(body?.planned) && body.planned >= 0 && body.planned <= 500 ? body.planned : 1;
+    try { return planCheck(usage.account(), { purpose: PURPOSES.has(body?.purpose) ? body.purpose : 'probe', planned, route: body?.route === 'cloud-pro' ? 'cloud-pro' : 'pcc', upTo: body?.upTo === true }); }
+    catch { return { allowed: false, why: 'no-account', line: 'LocAI could not read its account of private-cloud calls, so nothing was sent.' }; }
+  }
+  /* v6.8.8.7 s3 (F3): "Run it anyway". A check the account refused for the checks' budget or conversation's reserve (never
+     for Apple's limit) is let through that once, for the calls its plan named, on Ty's press; its calls are logged as his
+     override. kind: 'checkup' | 'probe' | 'replay' (the replay's own turns are conversation turns, purpose 'turn'). */
+  const GRANT_MS = 2 * 3_600_000;
+  function override(body) {
+    const kind = ['checkup', 'probe', 'replay'].includes(body?.kind) ? body.kind : null;
+    const planned = Number.isInteger(body?.planned) && body.planned >= 1 && body.planned <= 500 ? body.planned : null;
+    if (!kind || !planned) return { granted: false, why: 'bad-request', line: 'An override names the run (a check-up, a probe or the replay) and its calls.' };
+    let p;
+    try { p = planCheck(usage.account(), { purpose: kind === 'replay' ? 'checkup' : kind, planned, route: 'pcc' }); }
+    catch { return { granted: false, why: 'no-account', line: 'LocAI could not read its account of private-cloud calls, so nothing was sent.' }; }
+    if (p.allowed) return { granted: false, why: 'not-needed', line: p.line };
+    if (!p.overridable) return { granted: false, why: p.why, line: p.line };
+    grants.set(kind, { kind, left: planned, until: now() + GRANT_MS, at: now() });
+    log(`Ty's override: ${kind} may spend ${planned} private-cloud calls past the checks' budget.`);
+    return { granted: true, why: null, line: `Running it anyway, on your word: up to ${planned} calls, leaving conversation about ${p.leftAfter} of about ${p.limit}.`, leftAfter: p.leftAfter };
+  }
+  const endOverride = (kind) => grants.delete(String(kind ?? ''));
   /** 6C (K5): a call refused before it reached Apple, kept like any receipt. */
   function refused(body, code) {
     const at = now();
@@ -626,6 +821,13 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     if (inFlight.has(body.requestId)) { json(409, { error: 'That request is already running.', code: 'duplicate' }); return true; }
     const clean = cleanMessages(body.messages);
     if (!clean) { json(422, { error: 'messages must be 1–80 {role, content}.', code: 'bad-request' }); return true; }
+    /* v6.8.8.7 s2 (T1): the deep seat's route carries the tools it is given (the chat route's bound: refused over it, never
+       dropped) and sends each whole tool call back; a second call carries the model's tool call and the tool's result. */
+    if (body.tools !== undefined && body.tools !== null) {
+      const ok = Array.isArray(body.tools) && body.tools.length <= MAX_TOOLS && JSON.stringify(body.tools).length <= MAX_TOOLS_CHARS;
+      if (!ok) { json(422, { error: `At most ${MAX_TOOLS} tools, of at most ${MAX_TOOLS_CHARS.toLocaleString('en-US')} characters in all, can go to the private cloud; nothing was sent.`, code: 'too-many-tools' }); return true; }
+    }
+    const tools = Array.isArray(body.tools) && body.tools.length ? body.tools : undefined;
     const fit = fitMessages(clean.messages);
     if (!fit) { json(413, { error: `The prompt is over the private cloud's ${PCC_PROMPT_BUDGET_CHARS.toLocaleString('en-US')}-character budget even without earlier turns.`, code: 'too-long' }); return true; }
     // 6C (K5): a call refused here never reached Apple; it is still kept as a receipt (its code, no status, 0 bytes), so a
@@ -650,13 +852,15 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' }); res.flushHeaders?.();
     const send = (o) => { if (!res.destroyed && !res.writableEnded) res.write(JSON.stringify({ requestId, ...o }) + '\n'); };
     send({ type: 'started', identity: PCC_IDENTITY, sampling: { temperature: temperature ?? 0.7, topP: typeof body.topP === 'number' ? body.topP : 1, maxTokens }, droppedTurns: fit.dropped, promptChars: fit.chars });
-    const { receipt } = await chat({ messages: fit.messages, model: 'pcc', maxTokens, temperature, signal: ctl.signal, purpose: PURPOSES.has(body.purpose) ? body.purpose : 'turn', requestId, image, onText: (text) => send({ type: 'text', text }) });
+    const { receipt } = await chat({ messages: fit.messages, model: 'pcc', maxTokens, temperature, tools, signal: ctl.signal, purpose: PURPOSES.has(body.purpose) && body.purpose !== 'prove' ? body.purpose : 'turn', requestId, image, conversation: conversationIdOf(body.conversation), onText: (text) => send({ type: 'text', text }),
+      onTool: (name, args, id) => send({ type: 'tool', name, arguments: String(args ?? ''), id }) });
     image = null;
     res.off('close', gone);
     send({ type: 'metrics', firstTextMs: receipt.firstTextMs, totalMs: receipt.totalMs, promptChars: receipt.promptChars, outputChars: receipt.outputChars, droppedTurns: fit.dropped, httpStatus: receipt.httpStatus });
-    if (receipt.ok) send({ type: 'completed', finishReason: receipt.finishReason });
+    if (receipt.ok) send({ type: 'completed', finishReason: receipt.finishReason, toolCalls: receipt.toolCalls });
     else if (receipt.error?.code === 'aborted') send({ type: 'cancelled' });
-    else send({ type: 'error', code: receipt.error?.code ?? 'error', message: `Apple's private cloud did not answer (${receipt.error?.code ?? 'error'}${receipt.httpStatus ? `, HTTP ${receipt.httpStatus}` : ''}).`, httpStatus: receipt.httpStatus, call: callFacts(receipt) });
+    // v6.8.8.7 s1 (P1): what Apple said comes first, so a turn's record (deepError, bounded) keeps it.
+    else { const said = callFacts(receipt).message; send({ type: 'error', code: receipt.error?.code ?? 'error', message: `Apple's private cloud did not answer${said ? `: "${said}"` : ''} (${receipt.error?.code ?? 'error'}${receipt.httpStatus ? `, HTTP ${receipt.httpStatus}` : ''}).`, httpStatus: receipt.httpStatus, call: callFacts(receipt) }); }
     if (!res.destroyed && !res.writableEnded) res.end();
     return true;
   }
@@ -664,6 +868,7 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
   async function start() {
     wanted = true; attempt = 0; clearTimers(); if (child || win) return status();
     routePlan = planRoutes(); route = null; checkedRoute = null; pccCheck = { available: null, via: null, checkedAt: null, checking: false, tried: [] };
+    proveTried = new Set(); reopened = false; down = null;
     return launch();
   }
   async function stop() { wanted = false; clearTimers(); for (const c of inFlight.values()) c.abort(); await stopNow(); if (!['missing', 'unsupported', 'refused'].includes(state)) state = 'stopped'; return status(); }
@@ -681,5 +886,5 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
   }
   /** 6C (K5): the kept receipts (at most RECEIPTS_KEPT), oldest first; the check-up reads the ones its step made. */
   const receiptsKept = () => receipts.map(r => ({ ...r }));
-  return { handle, start, stop, status, chat, receipts: receiptsKept, readAppleQuota, usage, setQuotaReader(f) { quotaReader = f; }, shutdown };
+  return { handle, start, stop, status, chat, receipts: receiptsKept, readAppleQuota, usage, plan, override, endOverride, setQuotaReader(f) { quotaReader = f; }, shutdown };
 }

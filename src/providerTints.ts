@@ -40,6 +40,13 @@ export const PROVIDER_TINT = {
   alibaba: '#ff6a00',
 } as const;
 
+/** v6.8.8.7 s4 (P3): each provider's mark in the shared top bar's row of spend chips (they were written inline in App.tsx).
+ *  The one glyph set: the top bar's chips and the chip on TIA's tab both read it. `apple` is Apple's own mark (it draws on
+ *  a Mac), for the private cloud's count. */
+export const PROVIDER_GLYPH = {
+  xai: '𝕏', gpt: 'G', gemini: '✦', kimi: 'K', anthropic: 'C', deepseek: 'D', zai: 'Z', alibaba: 'Q', apple: '\uF8FF',
+} as const;
+
 /** Lighter companion tints — model suffixes, sublabels, secondary marks. */
 export const PROVIDER_TINT_SOFT = {
   xai: '#9ca3af',

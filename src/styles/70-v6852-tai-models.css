@@ -29,6 +29,8 @@
 .taui-model-settings{display:grid;gap:8px;min-width:0;margin-top:8px;padding-top:8px;border-top:1px solid var(--border)}
 .taui-model-settings{--card-accent:var(--accent)}
 .taui-model-settings[data-provider="apple"]{--card-accent:#d97757}.taui-model-settings[data-provider="qwen"]{--card-accent:#7c5cff}
+/* v6.8.8.7 s3 (L1.1): the paid deep brain's card, Claude's clay */
+.taui-model-settings[data-provider="claude"]{--card-accent:#d97757}
 .taui-model-settings[data-provider="hybrid"]{--card-accent:#0e9384}.taui-model-settings[data-provider="xai"]{--card-accent:#6b7280}.taui-model-settings[data-provider="gemini"]{--card-accent:#3b82f6}
 .taui-model-facts{margin:0}
 .taui-model-section{display:grid;gap:8px;min-width:0}
@@ -65,3 +67,14 @@
 .taui-brain-settings .taui-control+.taui-control{margin-top:10px}
 .taui-session-links{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .taui-diagnostics .tai-tools-body{display:grid;gap:4px}
+/* v6.8.8.7 s4 (P2): "Apple + Paid Cloud" wears its provider's tint, Gemini cobalt or Claude clay, on its card, on the whole
+   side rail (the app shell's data-tai-brain) and on the chip on TIA's tab; another card selected, they return. */
+.taui-model-card[data-provider="claude"],.app-shell[data-tai-brain="claude"]{--card-accent:#d97757}
+.taui-style-tint[data-provider="claude"]{--card-accent:#d97757}.taui-style-tint[data-provider="gemini"]{--card-accent:#3b82f6}
+/* P6: the paid card while Zero-egress is on: it says why and cannot be chosen. */
+.taui-model-card[data-blocked]>.taui-model-pick{opacity:.62;cursor:not-allowed}
+/* P5: the small tag on a source's card, and the rows of the one "What the paid brain may see" card. */
+.tai-paid-sight-tag{font:inherit;font-size:10px;font-weight:600;padding:1px 7px;border-radius:999px;cursor:pointer;vertical-align:middle;border:1px solid var(--border);background:transparent;color:var(--text-dim)}
+.tai-paid-sight-tag.is-on{border-color:var(--card-accent,var(--accent));color:var(--text)}
+.tai-paid-sight-rows{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px 14px;min-width:0}
+.tai-paid-sight-row{min-width:0}

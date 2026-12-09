@@ -31,7 +31,50 @@ export function takeJustKept(sessionId: string | undefined): JustKept | null {
   if (!sessionId) return null;
   const k = justKept.get(sessionId) ?? null; justKept.delete(sessionId); return k;
 }
-export function resetKeepToldForTests(): void { justKept.clear(); keptTurns.clear(); }
+export function resetKeepToldForTests(): void { justKept.clear(); keptTurns.clear(); askedFacts.clear(); }
+
+/* v6.8.8.7 s5 (F9). When a keep is refused, LocAI's own line says why, in plain words (notKeptLine), and a fact her remember
+   tool already carried in this conversation is not carried again on a later turn (askedBefore / noteAsked): the keeper is
+   asked once per fact, and what it did then stands. A fact is the same when its words are (case, spacing and punctuation
+   aside). Bounded; nothing is saved. */
+type Asked = { kept: boolean; memoryId?: string };
+const askedFacts = new Map<string, Map<string, Asked>>();
+const factKey = (fact: string) => fact.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/** What this conversation's remember tool did with this fact before (kept or not, and the memory), or null (not yet). */
+export function askedBefore(sessionId: string | undefined, fact: string): Asked | null {
+  const k = factKey(fact);
+  return sessionId && k ? askedFacts.get(sessionId)?.get(k) ?? null : null;
+}
+/** Note what the keeper did with a fact her tool carried. Not noted when the keeper did not answer (late, failed): a later
+ *  turn may carry it again. */
+export function noteAsked(sessionId: string | undefined, fact: string, k: Pick<KeptTurn, 'outcome' | 'memoryId'>): void {
+  const key = factKey(fact);
+  if (!sessionId || !key || k.outcome === 'late' || k.outcome === 'failed' || k.outcome === 'no-correction') return;
+  const m = askedFacts.get(sessionId) ?? new Map<string, Asked>();
+  m.set(key, { kept: k.outcome !== 'not-kept', ...(k.memoryId ? { memoryId: k.memoryId } : {}) }); bound(m, 50); askedFacts.set(sessionId, m); bound(askedFacts, 20);
+}
+const ABOUT: Record<string, string> = { health: 'health', money: 'money', 'other-person': 'someone else', mail: 'your mail' };
+/** Why the keeper did not keep it, in plain words for Ty. Pure. */
+export function whyNotKept(outcome: KeptTurn['outcome'], refused?: string): string {
+  if (outcome === 'late') return 'your Memory did not answer in time, so it may still have been kept';
+  if (outcome === 'failed') return 'LocAI could not reach your Memory';
+  const r = refused ?? '';
+  if (r.startsWith('explicit-only:')) return `it is about ${ABOUT[r.slice(14)] ?? 'something private'}, and LocAI keeps that only when you ask`;
+  if (r === 'not-worth-keeping') return "Apple's model on this Mac did not read it as something lasting to keep";
+  if (r.startsWith('category:')) return "Apple's model on this Mac read it as something for now, not something lasting";
+  if (r === 'text-length') return 'it came out too short or too long to keep as one memory';
+  if (r === 'not-in-the-owners-words') return 'what was written down was not in your own words';
+  if (r === 'invented-specific') return 'what was written down named something you did not say';
+  if (r === 'not-distilled' || r === 'fragment') return 'it could not be written as one plain sentence';
+  if (r === 'wordless') return 'there were no words in it to keep';
+  if (r === 'model-unavailable') return "Apple's model on this Mac did not answer";
+  if (r === 'interrupted') return 'the turn was stopped first';
+  if (r === 'scripted-run') return 'this is a scripted run, and LocAI keeps nothing from one';
+  return 'your Memory refused it';
+}
+/** LocAI's own line when a keep was refused, or null when it was kept (or nothing was asked). Pure. */
+export const notKeptLine = (k: Pick<KeptTurn, 'outcome' | 'refused'>): string | null =>
+  k.outcome === 'not-kept' || k.outcome === 'late' || k.outcome === 'failed' ? `Keeping that didn't happen: ${whyNotKept(k.outcome, k.refused)}.` : null;
 
 export interface KeptTurn {
   /** The line the reply seat is given (empty: none). */
@@ -56,7 +99,8 @@ export function keptLine(r: KeepToldResult, asked: boolean): KeptTurn {
 export type KeepToldCall = typeof memoryKeepTold;
 /** Keep what he told her in this turn (`asked`: the turn facts read a keep), and read a correction of the memory she kept
  *  on his turn just before (`prior`). Waits at most KEEP_WAIT_MS. Never throws. */
-export async function keepThisTurn(o: { sessionId?: string; turnId?: string; text: string; asked: boolean; prior: JustKept | null; signal?: AbortSignal; call?: KeepToldCall; waitMs?: number }): Promise<KeptTurn> {
+export async function keepThisTurn(o: { sessionId?: string; turnId?: string; text: string; asked: boolean; prior: JustKept | null; signal?: AbortSignal; call?: KeepToldCall; waitMs?: number;
+  /** v6.8.8.7 s5 (F9): her remember tool, called from his request: his explicit ask, carried to the keeper's explicit-only screen */ explicit?: boolean }): Promise<KeptTurn> {
   if (!o.turnId || (!o.asked && !o.prior)) return { line: '', outcome: 'no-correction' };
   const ac = new AbortController(), onAbort = () => ac.abort();
   if (o.signal?.aborted) ac.abort(); else o.signal?.addEventListener('abort', onAbort, { once: true });
@@ -64,7 +108,7 @@ export async function keepThisTurn(o: { sessionId?: string; turnId?: string; tex
   try {
     const call = o.call ?? memoryKeepTold;
     const late = new Promise<'late'>(res => { timer = setTimeout(() => res('late'), o.waitMs ?? KEEP_WAIT_MS); });
-    const r = await Promise.race([call({ id: o.turnId, text: o.text }, { ...(o.sessionId ? { sessionId: o.sessionId } : {}), kept: o.prior ? { id: o.prior.id, text: o.prior.text } : null, ...(o.asked ? {} : { correctOnly: true }) }, ac.signal), late]);
+    const r = await Promise.race([call({ id: o.turnId, text: o.text }, { ...(o.sessionId ? { sessionId: o.sessionId } : {}), kept: o.prior ? { id: o.prior.id, text: o.prior.text } : null, ...(o.asked ? {} : { correctOnly: true }), ...(o.explicit && o.asked ? { explicit: true } : {}) }, ac.signal), late]);
     if (r === 'late') { ac.abort(); return { line: '', outcome: 'late' }; }
     const out = keptLine(r, o.asked);
     if (out.outcome === 'kept' || out.outcome === 'already' || out.outcome === 'corrected' || out.outcome === 'removed') { keptTurns.add(o.turnId); bound(keptTurns, 300); }

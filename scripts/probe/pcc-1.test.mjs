@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { serveResult, speedResult, imageResult, sizeResult, toolsResult, systemResult, quotaAfterResult, qwenColdResult, fillerMessages, realSizeMessages, appCode, REAL_QUESTION, FIRST_TEXT_LIMIT_MS, MIN_LARGEST_CHARS } from './probes/pcc1-lib.mjs';
+import { runServe, runTools, pccCall, serveResult, speedResult, imageResult, sizeResult, toolsResult, systemResult, quotaAfterResult, qwenColdResult, fillerMessages, realSizeMessages, appCode, REAL_QUESTION, FIRST_TEXT_LIMIT_MS, MIN_LARGEST_CHARS } from './probes/pcc1-lib.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const rc = (o = {}) => ({ ok: true, httpStatus: 200, firstTextMs: 500, totalMs: 900, outputChars: 100, toolCalls: 0, finishReason: 'stop', error: null, ...o });
@@ -157,4 +157,40 @@ test('qwenColdResult: the cold load time against 8 s; not installed and not runn
   assert.equal(qwenColdResult({ notRunning: true }).code, 'LOCAI_NOT_RUNNING');
   assert.equal(qwenColdResult({ notInstalled: true }).status, 'not-run');
   assert.equal(qwenColdResult({ ready: false, failed: true, reason: 'boom' }).code, 'QWEN_FAILED');
+});
+
+test('v6.8.8.7 s1 P2: pccCall counts the route\'s whole {type:"tool"} lines (the old "tool-call" line no longer counts)', async () => {
+  const ndjson = [{ type: 'text', text: 'Hi' }, { type: 'tool', name: 'look_up', arguments: '{"q":"cats"}' }, { type: 'tool', name: 'second', arguments: '{}' }, { type: 'tool-call', name: 'old_style' }, { type: 'done', receipt: rc({ toolCalls: 2 }) }].map(o => JSON.stringify(o)).join('\n') + '\n';
+  const heard = [];
+  const r = await pccCall({ fetchImpl: async () => new Response(ndjson, { status: 200 }), onText: t => heard.push(t) }, { requestId: 'x', messages: [] });
+  assert.equal(r.tools, 2, 'two whole tool lines are counted; the retired "tool-call" type is not');
+  assert.equal(r.pieces, 1); assert.equal(r.ok, true); assert.deepEqual(heard, ['Hi']);
+});
+
+/* ── v6.8.8.7 session 2, Gate A4: the stage asks the account for its spend first ── */
+function allowanceStub({ plan = { allowed: true, line: 'It may spend 11 calls.' } } = {}) {
+  const log = { plan: [], chat: [], urls: [] };
+  const json = (b) => new Response(JSON.stringify(b), { status: 200 });
+  const fetchImpl = async (url, init = {}) => {
+    const path = String(url).replace('http://127.0.0.1:8890', ''); log.urls.push(path);
+    const body = init.body ? JSON.parse(init.body) : null;
+    if (path === '/tai/pcc/plan') { log.plan.push(body); return json(plan); }
+    if (path === '/tai/pcc/status') return json({ state: 'ready', port: 8896 });
+    if (path === '/tai/pcc/quota') return json({ appleState: 'below-limit' });
+    if (path === '/tai/pcc/chat') { log.chat.push(body); return new Response(`${JSON.stringify({ type: 'text', text: 'ok' })}\n${JSON.stringify({ type: 'done', receipt: { httpStatus: 200 } })}\n`); }
+    return json({});
+  };
+  return { fetchImpl, log, ctx: { platform: 'darwin', out: { write() {} }, fetchImpl } };
+}
+
+test('A4 runServe asks the account once for the stage\'s 11 calls; a step that spends does not run when the answer was no, naming why, and sends nothing', async () => {
+  const no = allowanceStub({ plan: { allowed: false, why: 'check-budget', line: 'Checks have 3 of 40 left.' } });
+  await runServe(no.ctx);
+  assert.deepEqual(no.log.plan, [{ purpose: 'probe', planned: 11, route: 'pcc' }]);
+  const r = await runTools(no.ctx);
+  assert.deepEqual([r.status, r.code], ['not-run', 'ALLOWANCE_CHECK_BUDGET']); assert.equal(no.log.chat.length, 0, 'no private-cloud call');
+  assert.equal(no.log.plan.length, 1, 'asked once for the whole stage, not per step');
+  const yes = allowanceStub();
+  await runServe(yes.ctx); await runTools(yes.ctx);
+  assert.equal(yes.log.chat.length, 1, 'allowed: the tools step made its one call');
 });

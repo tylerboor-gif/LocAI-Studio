@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } fr
 import { PccQuotaLine } from '../PccQuotaLine';
 import { NativeCapabilitiesLab } from '../NativeCapabilitiesLab';
 import { PrivateCloudToday } from '../PrivateCloudToday';
+import { PrivateCloudUse } from '../PrivateCloudUse';
 import { Button, ButtonRow, DetailPill, Legend, PageColumns, Readout, ReadoutGrid, Surface, SurfaceHead, Trend, Verdict as VerdictBlock, type VerdictLevel } from '../ui';
 import { getStallSnapshot, startStallMonitor, subscribeStalls } from '../../utils/perf/stallMonitor';
 import { liveHealth, type HardwareSample, type InsightsSummary, type ModelKey, type ProcessReading } from '../../utils/tai/insights/client';
@@ -306,6 +307,9 @@ export function InsightsHealth({ summary, error, model, range, visible, context 
             </ReadoutGrid>
           )}
       </Surface>
+
+      {/* v6.8.8.7 s3 (F4): every private-cloud and Cloud Pro call, day by day and conversation by conversation. */}
+      {visible ? <PrivateCloudUse /> : null}
 
       <Surface data-ins-health-native>
         <SurfaceHead title="Native apps" help="LocAI Voice, LocAI Senses and LocAI Browser" />

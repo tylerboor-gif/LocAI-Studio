@@ -47,7 +47,6 @@ func mailAllowed(_ all: [MailModule.Account], grants: [String]) -> (allowed: [Ma
 /// How many of an inbox's newest messages an unread read looks through (a recent read looks at three times its limit).
 let MAIL_UNREAD_WINDOW = 60
 
-func appleScriptLiteral(_ s: String) -> String { "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\"" }
 
 final class MailModule: BrokerModule {
     let id = "mail"
@@ -61,18 +60,16 @@ final class MailModule: BrokerModule {
          "limits": ["uninterruptible": "an Apple event already sent to Mail cannot be recalled; a timed-out call is answered at once, its result discarded, and queued calls that are cancelled or expired never start"]]
     }
 
-    /// Run one read-only script. -1743 is macOS refusing Automation for LocAI Senses.
+    /// Run one read-only script through the one runner (Shared/AppleScriptRunner.swift); Mail's own words for its errors.
     private func run(_ source: String) -> (NSAppleEventDescriptor?, code: String?, message: String?, appleScriptErrorNumber: Int?) {
-        var err: NSDictionary?
-        guard let script = NSAppleScript(source: source) else { return (nil, "script", "LocAI could not prepare its Mail read.", nil) }
-        let out = script.executeAndReturnError(&err)
-        if let err {
-            let n = err[NSAppleScript.errorNumber] as? Int ?? 0
-            if n == -1743 || n == -1744 { return (nil, "permission", "macOS has not allowed LocAI Senses to read Mail. Allow it in System Settings › Privacy & Security › Automation › LocAI Senses › Mail.", n) }
-            if n == -600 { return (nil, "mail-not-open", "Mail isn't open. Open the Mail app and ask again.", n) }
+        let r = runAppleScript(source)
+        if r.failure != nil { return (nil, "script", "LocAI could not prepare its Mail read.", nil) }
+        if let n = r.errorNumber {
+            if r.automationRefused { return (nil, "permission", "macOS has not allowed LocAI Senses to read Mail. Allow it in System Settings › Privacy & Security › Automation › LocAI Senses › Mail.", n) }
+            if r.appNotRunning { return (nil, "mail-not-open", "Mail isn't open. Open the Mail app and ask again.", n) }
             return (nil, "mail-error", "Mail could not answer (\(n)).", n)
         }
-        return (out, nil, nil, nil)
+        return (r.descriptor, nil, nil, nil)
     }
     private func items(_ d: NSAppleEventDescriptor?) -> [NSAppleEventDescriptor] {
         guard let d, d.numberOfItems > 0 else { return [] }

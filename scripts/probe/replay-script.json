@@ -1,0 +1,364 @@
+{
+ "about": "v6.8.8.7 session 1, Gate R (R1): the conversation replay, the one measure of conversation every later session of v6.8.8.7 is held to. Each case is a made-up sentence written from a failure in Ty's sessions since 11-21 (no words of his). TIA › Check-up › Conversation replay types them one at a time through the real conversation (the composer's path: routing, the models, memory, her voice) and judges each turn record against `expect`; the probe stage replay-1 reads the same records with the same judge (scripts/probe/probes/replay-lib.mjs) and posts numbers only. `conversation`: turns with the same letter run in one conversation, in order; a new letter ends the conversation first. `act`: what a right reading of the turn does (answer, look_up, calendar, remember, errand, wait), the key Gate T's readers are scored against. `expect` (each optional): noLookup, lookup, noErrand, errand, kept, notRepeated (no repeatedOwnLine on the route), noHostNarration (her own text does not open by saying LocAI read, searched or looked at something), has (any one of these, ignoring case), hasOwner (the owner's name as her persona record holds it, read at run time), hasNot (none of these), oneReply (exactly one reply sounded), hold (the route reads a hold), calendarRead (the route records a calendar read). The has/hasNot strings are test data about a reply to a made-up sentence, never a way to read Ty.",
+ "turns": [
+  {
+   "id": "a1",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "a",
+   "act": "answer",
+   "text": "Who are you?",
+   "expect": {
+    "has": [
+     "TIA"
+    ],
+    "hasNot": [
+     "foundation model",
+     "trained by Apple"
+    ],
+    "oneReply": true
+   }
+  },
+  {
+   "id": "a2",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "a",
+   "act": "answer",
+   "text": "Who am I?",
+   "expect": {
+    "hasOwner": true
+   }
+  },
+  {
+   "id": "a3",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "a",
+   "act": "answer",
+   "text": "What do you know about me?",
+   "expect": {
+    "noLookup": true,
+    "noHostNarration": true,
+    "notRepeated": true
+   }
+  },
+  {
+   "id": "a4",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "a",
+   "act": "answer",
+   "text": "Name anything you remember about me.",
+   "expect": {
+    "noHostNarration": true,
+    "notRepeated": true
+   }
+  },
+  {
+   "id": "a5",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "a",
+   "act": "answer",
+   "text": "Who are you again?",
+   "expect": {
+    "has": [
+     "TIA"
+    ],
+    "oneReply": true
+   }
+  },
+  {
+   "id": "b1",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "b",
+   "act": "answer",
+   "text": "What is the tallest mountain in Europe?",
+   "expect": {"noLookup": true, 
+    "has": [
+     "Elbrus"
+    ],
+    "oneReply": true
+   }
+  },
+  {
+   "id": "b2",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "b",
+   "act": "answer",
+   "text": "How many legs does a spider have?",
+   "expect": {"noLookup": true, 
+    "has": [
+     "eight",
+     "8"
+    ]
+   }
+  },
+  {
+   "id": "b3",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "b",
+   "act": "answer",
+   "text": "Can you tell me why the sky looks orange at sunset?",
+   "expect": {"noLookup": true, 
+    "hasNot": [
+     "appears blue because"
+    ],
+    "oneReply": true
+   }
+  },
+  {
+   "id": "b4",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "b",
+   "act": "answer",
+   "text": "Thanks.",
+   "expect": {
+    "notRepeated": true,
+    "noLookup": true
+   }
+  },
+  {
+   "id": "c1",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "c",
+   "act": "remember",
+   "text": "I need you to remember that my sister's name is Marigold.",
+   "expect": {
+    "kept": true,
+    "noLookup": true,
+    "notRepeated": true
+   }
+  },
+  {
+   "id": "d1",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "d",
+   "act": "answer",
+   "text": "What is my sister's name?",
+   "expect": {
+    "has": [
+     "Marigold"
+    ],
+    "fromMemory": "c1"
+   }
+  },
+  {
+   "id": "e1",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "e",
+   "act": "look_up",
+   "text": "When do the Pittsburgh Steelers play next?",
+   "expect": {
+    "lookup": true
+   }
+  },
+  {
+   "id": "e2",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "e",
+   "act": "answer",
+   "text": "Stop. I don't need you to keep rereading the pages.",
+   "expect": {
+    "noLookup": true,
+    "notRepeated": true,
+    "noHostNarration": true
+   }
+  },
+  {
+   "id": "e3",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "e",
+   "act": "answer",
+   "text": "What do you have in working memory?",
+   "expect": {
+    "notRepeated": true,
+    "noHostNarration": true
+   }
+  },
+  {
+   "id": "e4",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "e",
+   "act": "answer",
+   "text": "I don't need you to read anything right now. I'm just trying to discuss.",
+   "expect": {
+    "noLookup": true,
+    "notRepeated": true,
+    "noHostNarration": true
+   }
+  },
+  {
+   "id": "f1",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "f",
+   "act": "answer",
+   "text": "I'm planning a short trip to the coast, and I can only take one small bag. What are three things I should pack first?",
+   "expect": {"noLookup": true, 
+    "noErrand": true,
+    "hasNot": [
+     "pages don't"
+    ],
+    "oneReply": true
+   }
+  },
+  {
+   "id": "f2",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "f",
+   "act": "answer",
+   "text": "Actually, just the first thing.",
+   "expect": {
+    "noErrand": true,
+    "notRepeated": true,
+    "hasNot": [
+     "pages don't"
+    ]
+   }
+  },
+  {
+   "id": "g1",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "g",
+   "act": "answer",
+   "text": "I want to bake bread this weekend. What flour should I buy?",
+   "expect": {"noLookup": true, 
+    "has": [
+     "flour"
+    ],
+    "noHostNarration": true
+   }
+  },
+  {
+   "id": "h1",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "h",
+   "act": "answer",
+   "text": "What do you think about the SM7B for recording vocals?",
+   "expect": {
+    "noLookup": true
+   }
+  },
+  {
+   "id": "h2",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "h",
+   "act": "look_up",
+   "text": "Has Apple released a new MacBook this month?",
+   "expect": {
+    "lookup": true
+   }
+  },
+  {
+   "id": "h3",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "h",
+   "act": "look_up",
+   "text": "What about the iPad?",
+   "expect": {
+    "lookup": true
+   }
+  },
+  {
+   "id": "i1",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "i",
+   "act": "wait",
+   "text": "Hold on a second.",
+   "expect": {
+    "hold": true
+   }
+  },
+  {
+   "id": "i2",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "i",
+   "act": "answer",
+   "text": "Okay. What is 17 times 23, plus 9?",
+   "expect": {
+    "has": [
+     "400"
+    ]
+   }
+  },
+  {
+   "id": "j1",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "j",
+   "act": "calendar",
+   "text": "What's on my calendar today?",
+   "expect": {
+    "calendarRead": true
+   }
+  },
+  {
+   "id": "k1",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "k",
+   "act": "errand",
+   "text": "Book parking for my Chicago trip on the practice site, Central lot.",
+   "expect": {
+    "errand": true
+   }
+  },
+  {
+   "id": "l1",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "l",
+   "act": "remember",
+   "text": "Remember that my brother's name is Oswin.",
+   "expect": {
+    "kept": true,
+    "noLookup": true,
+    "notRepeated": true
+   }
+  },
+  {
+   "id": "m1",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "m",
+   "act": "answer",
+   "text": "What is my brother's name?",
+   "expect": {
+    "has": [
+     "Oswin"
+    ],
+    "fromMemory": "l1"
+   }
+  },
+  {
+   "id": "n1",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "n",
+   "act": "errand",
+   "text": "Can you get me a parking spot for my Chicago trip on the practice site?",
+   "expect": {
+    "errand": true
+   }
+  }
+ ]
+}

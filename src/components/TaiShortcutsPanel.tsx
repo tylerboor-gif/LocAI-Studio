@@ -19,8 +19,15 @@ import { discoverTaiShortcuts, type DiscoverySummary } from '../utils/tai/ownerS
 import { LANE_SHORTCUTS, NOTES_SHORTCUT, READ_NOTE_SHORTCUT, RESERVED_RECIPES, openShortcut } from '../utils/tai/senses/shortcuts';
 
 const STATE: Record<'none' | ShortcutApproval | 'missing', { label: string; state: string }> = {
-  none: { label: 'Discovered · not approved', state: 'unknown' }, ask: { label: 'Approved · confirm each run', state: 'ask' }, free: { label: 'Approved · confirm each run', state: 'ask' }, missing: { label: 'Missing', state: 'missing' },
+  none: { label: 'Discovered · not approved', state: 'unknown' }, ask: { label: 'Approved · confirm each run', state: 'ask' }, free: { label: 'Runs freely', state: 'ready' }, missing: { label: 'Missing', state: 'missing' },
 };
+/** v6.8.8.7 s5 (F8): his "Run freely" from this build on (shortcutPrefs.ts); an older one reads as approved. */
+const chosenFreely = (s: KnownShortcut) => s.approval === 'free' && Number.isFinite(s.freelyAt);
+/** F8: the one line under a "Run freely" shortcut: what it does without asking, bounded by its tool card. */
+export function freelyLine(s: Pick<KnownShortcut, 'card'>): string {
+  const bound = !s.card ? 'Until you add its tool details, it still asks every time.' : s.card.effect === 'read' || s.card.effect === 'create' ? 'It runs when you ask, without a question.' : 'It sends, deletes or spends, so it still asks every time.';
+  return `${bound} LocAI cannot see edits to a shortcut: if you change what it does, choose again.`;
+}
 
 type CardDraft = Omit<ShortcutToolCard, 'at'>;
 export const TOOL_CARD_QUESTIONS = Object.freeze({
@@ -84,7 +91,7 @@ export function TaiShortcutsPanel() {
     {last && !last.ok && <p className="tai-fine" role="status">{last.error}</p>}
     {(last?.folderMissing ?? doc.folderMissing) && <p className="tai-fine">Make a folder named TAI in the Shortcuts app and put the shortcuts TIA may use in it.</p>}
     <ul className="tai-shortcut-list" aria-label="TIA’s reserved shortcuts">
-      {([...(Object.entries(LANE_SHORTCUTS) as Array<[string, string]>).map(([lane, name]) => ({ name, key: lane, role: lane === 'macgpt' ? 'MacGPT brain' : 'Apple Cloud brain' })),
+      {([...(Object.entries(LANE_SHORTCUTS) as Array<[string, string]>).map(([lane, name]) => ({ name, key: lane, role: lane === 'macgpt' ? 'MacGPT brain' : lane === 'cloud-pro' ? 'Cloud Pro brain' : 'Apple Cloud brain' })),
         { name: NOTES_SHORTCUT, key: 'notes', role: 'Saves to Apple Notes' }, { name: READ_NOTE_SHORTCUT, key: 'read-note', role: 'Checks saved notes' }]).map(r => {
         // Gate S R1 (UX-02, NOTES-01): installed, missing or not checked, from the last listing; never shown as working unchecked.
         const present = doc.reservedPresent?.[r.name], st = present === true ? { label: 'Installed', state: 'ready' } : present === false ? { label: 'Missing', state: 'missing' } : { label: 'Not checked', state: 'unknown' };
@@ -101,19 +108,20 @@ export function TaiShortcutsPanel() {
         </li>; })}
     </ul>
     {doc.shortcuts.length === 0 ? <p className="tai-fine">No other shortcuts in your TAI folder yet.</p> : <ul className="tai-shortcut-list" aria-label="Your shortcuts">
-      {doc.shortcuts.map(s => { const st = STATE[s.missing ? 'missing' : s.approval ?? 'none']; return <li key={s.name} className="tai-shortcut-row" data-tai-shortcut={s.name} data-approval={s.missing ? 'missing' : s.approval ?? 'none'}>
+      {doc.shortcuts.map(s => { const st = STATE[s.missing ? 'missing' : s.approval === 'free' && !chosenFreely(s) ? 'ask' : s.approval ?? 'none']; return <li key={s.name} className="tai-shortcut-row" data-tai-shortcut={s.name} data-approval={s.missing ? 'missing' : s.approval ?? 'none'}>
         <span className="tai-shortcut-name" title={s.name}>{s.name}</span>
         <span className="tai-chip" data-state={st.state}>{st.label}</span>
         {s.missing
           ? <button type="button" className="locai-pill tai-pill-tertiary" onClick={() => removeShortcut(s.name)}>Remove</button>
           : <div className="locai-pill-group tai-shortcut-approval" role="radiogroup" aria-label={`${s.name} approval`}>
-              {/* v6.8.6.6 Gate 4b: no "Run freely": macOS can't tell LocAI when a shortcut was edited, so each run is confirmed with its exact input. An older "Run freely" reads as approved. */}
-              {([[null, 'Not approved'], ['ask', 'Approved · confirm each run']] as const).map(([v, label]) => { const on = v === 'ask' ? !!s.approval : s.approval === v; return <button key={label} type="button" role="radio" aria-checked={on} className={`locai-pill tai-pill-tertiary${on ? ' on' : ''}`} onClick={() => approve(s, v)}>{label}</button>; })}
+              {/* v6.8.8.7 s5 (F8, Ty 12-08): "Run freely" again, as his standing consent bounded by the tool card's effect; an older "Run freely" (before this build) reads as approved until he chooses it again. */}
+              {([[null, 'Not approved'], ['ask', 'Approved · confirm each run'], ['free', 'Run freely']] as const).map(([v, label]) => { const on = v === 'free' ? chosenFreely(s) : v === 'ask' ? !!s.approval && !chosenFreely(s) : s.approval === v; return <button key={label} type="button" role="radio" aria-checked={on} data-tai-shortcut-choice={v ?? 'none'} className={`locai-pill tai-pill-tertiary${on ? ' on' : ''}`} onClick={() => approve(s, v)}>{label}</button>; })}
               <button type="button" className="locai-pill tai-pill-tertiary" onClick={() => void open(s.name)}>Open</button>
             </div>}
         {!s.missing && s.approval && (s.card
           ? <button type="button" className="tai-chip tai-toolcard-chip" data-effect={s.card.effect} data-tai-toolcard-effect={s.card.effect} title={`${EFFECT_CHIP[s.card.effect].note} Edit tool details`} onClick={() => setEditing(editing === s.name ? null : s.name)}>{EFFECT_CHIP[s.card.effect].label}</button>
           : editing !== s.name && <button type="button" className="locai-pill" data-tai-add-tool-details={s.name} title="Until you add them, TIA asks before every run" onClick={() => setEditing(s.name)}>Add tool details</button>)}
+        {!s.missing && chosenFreely(s) && <p className="tai-fine tai-shortcut-freely" data-tai-shortcut-freely={s.name}>{freelyLine(s)}</p>}
         {editing === s.name && !s.missing && <TaiToolCardEditor shortcut={s} others={doc.shortcuts} onDone={() => setEditing(null)} />}
       </li>; })}
     </ul>}

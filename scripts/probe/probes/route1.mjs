@@ -22,7 +22,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { bundleApp, senses, appleReady, median } from './pickup-lib.mjs';
-import { launcher, LAUNCHER } from './launcher-client.mjs';
+import { launcher, LAUNCHER, planCalls } from './launcher-client.mjs';
 
 /* Session 5B: only d (the live decision) is measured. a, b and c chose G4's fix in v6.8.8.3; e (d without the lessons) was
    K5's turn-1 question, answered in session 5A. route1Variants still describes all five. */
@@ -328,6 +328,8 @@ export async function run(ctx) {
   const asks = ds.requestSamples ?? [], wordings = Object.keys(m.REQUEST_WORDINGS ?? {}), live = m.LIVE_REQUEST_WORDING;
   const est = route1Estimate(ds, { ...m, identityCases: identityCases.length }, samples);
   say(ctx, `route-1: ${est.decisions} on-device decisions, ${est.identity} light replies and ${est.pcc} private-cloud calls, about ${est.minutes} minutes. No spend; only the query part's private-cloud calls leave the Mac (made-up sentences).`);
+  // v6.8.8.7 s2 (Gate A4): the query part's private-cloud calls run only when the account allows them; it says so first.
+  const pccAllowed = est.pcc > 0 ? (await planCalls(ctx, { planned: est.pcc })).allowed === true : true;
   const factsAsk = async (c, schema) => decided(await senses(ctx, 'appleModel', 'decide', { prompt: m.decisionPrompt(c.text, c.exchange ?? null), instructions: `${m.TURN_FACTS_INSTRUCTIONS}${c.exchange && lessons ? `\n${lessons}` : ''}`, schema, temperature: 0 }, { deadlineMs: 15000 }));
 
   // Routing: the live decision, interleaved samples.
@@ -468,7 +470,10 @@ export async function run(ctx) {
   }
 
   // Query writer (R4b).
-  const qCases = ds.querySamples ?? [], writers = [...(m.QUERY_WRITERS ?? [])], qLive = m.LIVE_QUERY_WRITER, bound = m.QUERY_WRITER_MS ?? 2500;
+  /* v6.8.8.7 s4: the probe can ask two of the app's writers (Apple's typed writer, the private cloud's line); Cloud Pro and
+     the paid brain were added to QUERY_WRITERS in session 3 and were being asked here as Apple. Only the two it can ask are
+     measured (the receipt keeps 64 numbers). */
+  const qCases = ds.querySamples ?? [], writers = [...(m.QUERY_WRITERS ?? [])].filter((w) => w === 'apple' || (w === 'pcc' && pccAllowed)), qLive = m.LIVE_QUERY_WRITER, bound = m.QUERY_WRITER_MS ?? 2500;
   if (qCases.length && writers.length) {
     const qRows = [];
     for (let k = 0; k < QUERY_SAMPLES; k++) for (const c of qCases) for (const w of writers) {

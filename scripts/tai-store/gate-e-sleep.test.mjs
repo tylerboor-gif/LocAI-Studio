@@ -242,7 +242,7 @@ const decider = (o = {}) => async (prompt, ins, schema) => {
     default: return { values: { intent: 'chat', needs_fresh_information: prompt.includes(LESSON_PROMPT) && ins.includes(lessonLine(lessonL)) } };
   }
 };
-const pccStub = ({ ready = true, appleState = 'below-limit' } = {}) => { const calls = []; return { calls, ready: () => ready, quota: async () => ({ appleState }),
+const pccStub = ({ ready = true, appleState = 'below-limit' } = {}) => { const calls = []; return { calls, ready: () => ready, quota: async () => ({ appleState }), plan: async () => ({ allowed: appleState === 'below-limit', why: 'limited', line: 'Sleep may use up to 15 more calls.' }),
   chat: async ({ messages }) => { calls.push(messages); const sys = String(messages[0].content), u = String(messages[1].content);
     const text = sys.startsWith(VARIATION_INSTRUCTIONS.slice(0, 30)) ? JSON.stringify({ variations: rewordings(/^The message: (.*)\n/.exec(u)?.[1] ?? '') })
       : sys.startsWith('You help an assistant called Tia') ? '{"habit":"Keep answers to two sentences unless asked for more."}'

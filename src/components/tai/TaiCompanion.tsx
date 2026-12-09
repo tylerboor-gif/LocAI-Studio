@@ -30,7 +30,7 @@ import { subscribeTestLabEvents, recentTestLabEvents, type StampedTestLabEvent, 
 import { TAI_CLUSTERS, buildTaiGraph, clusterForDestination, taiRuntimeVisual, withScribing, type TaiQuality, type TaiReaction } from './taiModel';
 import type { TaiScene, TaiStats, TaiHover } from './taiScene';
 import { TaiImageDrop, type TaiImageDropProps } from './TaiImageDrop';
-import { MiniConversation, MiniPreview, useFreshPreview, useMiniConversation } from './TaiMiniConversation';
+import { MiniBrief, MiniConversation, MiniPreview, useFreshPreview, useMiniConversation } from './TaiMiniConversation';
 import { OPEN_MINI_COMPOSER, setMiniConversationOpen } from './deliveryBus';
 import { useTaiConversationParts, type TaiConversationProps } from './TaiConversation';
 import { useComposerClearance } from './stageLayout';
@@ -870,6 +870,8 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
                 if(typeof target?.closest==='function'&&target.closest('[data-tai-voice-popup], [data-composer-destination-popup]'))return;
                 if (e.key === 'Escape' && !e.currentTarget.querySelector('#tl-commands')) { e.preventDefault(); e.stopPropagation(); closeWhisper(); }
               }}>
+              {/* v6.8.8.7 s4 (D2): the start brief in quiet hours */}
+              <MiniBrief />
               {approvalWaiting && <div className="tai-mini-approvals" data-tai-mini-approvals>{conversation.approvals}</div>}
               {termsWaiting && <div className="tai-mini-approvals" data-tai-mini-terms>{conversation.termsCard}</div>}
               {previewOpen && preview && <MiniPreview lines={preview} onOpen={() => { setMiniConversationOpen(true); openWhisper(); }} />}
@@ -882,7 +884,7 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
           {fallback && <span className="tai-dock-status" role="status">Still network · 3D unavailable</span>}
           {conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && conversation.session.mode !== 'text' && (
             <span className="tai-dock-live" role="status" data-tai-dock-live>
-              {ambientMic === 'hot' ? `● Ambient microphone on · listening for "${ambient!.wakePhrase}"` : ambientMic === 'armed' && !runtime.micOn ? `◌ Ambient armed · microphone off` : runtime.micOn ? `● Mic on${conversation.session.privacy.egress === 'none' ? '' : conversation.session.privacy.egress === 'google-live' ? ' · Google' : ' · xAI'}` : runtime.fixture ? 'Rehearsal · no audio' : 'Mic off'} · {ambient?.armed && !ambient?.engaged && (runtime.state === 'listening' || runtime.state === 'rest') ? 'ambient' : runtime.state === 'listening' && !runtime.micOn ? 'waiting' : runtime.state}
+              {ambientMic === 'hot' ? `● Ambient microphone on · listening for "${ambient!.wakePhrase}"` : ambientMic === 'armed' && !runtime.micOn ? `◌ Ambient armed · microphone off` : runtime.micOn ? `● Mic on${conversation.session.privacy.egress === 'google-live' ? ' · Google' : conversation.session.privacy.egress === 'xai-realtime' ? ' · xAI' : ''}` : runtime.fixture ? 'Rehearsal · no audio' : 'Mic off'} · {ambient?.armed && !ambient?.engaged && (runtime.state === 'listening' || runtime.state === 'rest') ? 'ambient' : runtime.state === 'listening' && !runtime.micOn ? 'waiting' : runtime.state}
               {/* v6.8.5.3 Gate A — a session that continues across routes keeps its spend state visible too. */}
               {metered ? <span data-tai-dock-spend> · {spend.estimateUsd != null ? `~$${spend.estimateUsd.toFixed(2)} est.` : 'spend unknown'}</span> : null}
             </span>

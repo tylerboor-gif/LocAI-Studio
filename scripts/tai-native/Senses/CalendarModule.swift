@@ -11,6 +11,9 @@
 // their saved start/end, and the default calendar's name for the preview card. It reads no other event.
 // v6.8.6.4 Gate 4 (#96): the ledger also keeps each event's stable item id (and external id once synced), so an event
 // whose eventIdentifier changed after sync is still recognised as TAI's own; see `ownedId(for:)`.
+// v6.8.8.7 s4 (Gate H4): `calendars` lists the Mac's calendars (id, name, account); `upcoming` never reads a calendar Ty
+// turned off: the launcher's consent ledger adds his left-out calendars to every read as `excludeLists` (as it does for
+// Reminders' lists), whatever the caller asked.
 
 import EventKit
 import Foundation
@@ -90,7 +93,7 @@ final class CalendarModule: BrokerModule {
     }
 
     func manifest() -> [String: Any] {
-        ["id": id, "version": version, "operations": ["requestAccess", "upcoming", "create", "deleteCreated", "createdStatus"], "readiness": "ready", "readinessReason": "",
+        ["id": id, "version": version, "operations": ["requestAccess", "calendars", "upcoming", "create", "deleteCreated", "createdStatus"], "readiness": "ready", "readinessReason": "",
          "permission": ["calendar": calendarPermission()], "osGating": ["minimum": "26.0"], "writes": "create-only-after-preview; delete-only-own-created-after-confirm"]
     }
 
@@ -101,6 +104,11 @@ final class CalendarModule: BrokerModule {
                 let ok = calendarPermission() == "granted" ? true : await calendarRequestFullAccess(store)
                 call.finish(["permission": ok ? "granted" : calendarPermission()])
             }
+        case "calendars":
+            guard calendarPermission() == "granted" else { call.fail("permission", "Calendar access is \(calendarPermission()) for LocAI Senses.", .denied); return }
+            let rows: [[String: Any]] = store.calendars(for: .event).sorted { ($0.source?.title ?? "", $0.title) < ($1.source?.title ?? "", $1.title) }
+                .map { ["id": $0.calendarIdentifier, "name": $0.title, "account": $0.source?.title ?? ""] }
+            call.finish(["calendars": rows], receiptExtra: ["count": rows.count])
         case "upcoming":
             guard calendarPermission() == "granted" else { call.fail("permission", "Calendar access is \(calendarPermission()) for LocAI Senses.", .denied); return }
             let days = max(1, min((call.args["days"] as? Int) ?? 7, 31)), limit = max(1, min((call.args["limit"] as? Int) ?? 10, 50))
@@ -113,7 +121,11 @@ final class CalendarModule: BrokerModule {
                 }
                 start = s; end = e; ranged = true
             }
-            let events = store.events(matching: store.predicateForEvents(withStart: start, end: end, calendars: nil)).sorted { $0.startDate < $1.startDate }.prefix(limit)
+            // H4: the calendars he turned off are never read (the ledger adds them, whoever called).
+            let excluded = Set((call.args["excludeLists"] as? [String]) ?? [])
+            let calendars = store.calendars(for: .event).filter { !excluded.contains($0.calendarIdentifier) }
+            if calendars.isEmpty { call.finish(["events": [] as [[String: Any]], "calendars": 0], receiptExtra: ["count": 0]); return }
+            let events = store.events(matching: store.predicateForEvents(withStart: start, end: end, calendars: excluded.isEmpty ? nil : calendars)).sorted { $0.startDate < $1.startDate }.prefix(limit)
             var out: [String: Any] = ["events": events.map { e in ["title": e.title ?? "", "start": iso.string(from: e.startDate), "end": iso.string(from: e.endDate),
                                                                     "allDay": e.isAllDay, "calendar": e.calendar?.title ?? "", "location": e.location ?? "", "eventId": e.eventIdentifier ?? ""] }]
             if ranged { out["start"] = iso.string(from: start); out["end"] = iso.string(from: end) } else { out["days"] = days }

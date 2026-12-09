@@ -46,7 +46,7 @@ async function run() {
       const children = Array.from(r.querySelectorAll<HTMLElement>('*')).filter(e => e.offsetParent !== null && e.getClientRects().length);
       const out = children.filter(e => { const b = e.getBoundingClientRect(), o = r.getBoundingClientRect(); return b.width > 0 && (b.left < o.left - 1 || b.right > o.right + 1); }).length;
       return { id: r.getAttribute('data-tai-capability'), cls: r.className, row: boxOf(r), head: boxOf(head), label: boxOf(label), status: boxOf(status), control: boxOf(control), text: boxOf(text),
-        switches: r.querySelectorAll(':scope > .ui-card-head [role="switch"]').length, allSwitches: r.querySelectorAll('[role="switch"]').length, cannotRun: /Cannot run/.test(r.textContent ?? ''), out };
+        switches: r.querySelectorAll(':scope > .ui-card-head [role="switch"]').length, allSwitches: Array.from(r.querySelectorAll('[role="switch"]')).filter(s => !s.closest('[data-tai-paid-sight]')).length, cannotRun: /Cannot run/.test(r.textContent ?? ''), out };
     }),
     rawPills: document.querySelectorAll('[data-tai-capabilities] .locai-pill').length,
     oldRows: document.querySelectorAll('[data-tai-capabilities] .ui-setting-row').length,

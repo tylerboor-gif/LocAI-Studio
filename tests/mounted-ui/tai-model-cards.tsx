@@ -53,7 +53,7 @@ await provesAsync({ claim: ['v6852.model_cards', 'v6852.model_config_contract', 
     const group = rail.querySelector('[data-tai-mode-selector]')!;
     assert.ok(group, 'the model cards are in the settings rail'); assert.equal(group.getAttribute('role'), 'radiogroup');
     assert.equal(rail.querySelector('select[data-tai-mode-selector]'), null, 'no dropdown');
-    assert.deepEqual([...rail.querySelectorAll('[data-tai-model-card]')].map(c => c.getAttribute('data-tai-model-card')), ['apple-intelligence', 'qwen', 'qwen-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid']);   // v6.8.6 Gate B: MacGPT
+    assert.deepEqual([...rail.querySelectorAll('[data-tai-model-card]')].map(c => c.getAttribute('data-tai-model-card')), ['apple-intelligence', 'qwen', 'qwen-apple', 'paid-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid']);   // v6.8.6 Gate B: MacGPT; v6.8.8.7 s4 P1: Apple + Paid Cloud directly after Qwen + Apple
     /* v6.8.8.2 U5 (Ty, 11-25): with Deep brain on the private cloud (the default) the hybrid card says so; "Qwen + Apple" is for Qwen in the seat (modelCardFor, v6882-ui-notes.tsx). */
     assert.match(rail.querySelector('[data-tai-model-card="qwen-apple"]')!.textContent!, /Apple \+ Private Cloud/); assert.doesNotMatch(rail.querySelector('[data-tai-model-card="qwen-apple"]')!.textContent!, /Qwen \+ Apple/);
     // v6.8.5.3 Gate E: Notes stays; the rehearsal transports left the rail and return only through the diagnostics switch.
@@ -172,7 +172,7 @@ await provesAsync({ claim: ['v6852.live_settings', 'v6852.model_cards'], id: 'v6
 
 provesStatic({ claim: ['v6852.model_cards'], id: 'v6852.c1.provider_accents_are_scoped_to_the_settings_rail', sourceRef: 'src/styles/70-v6852-tai-models.css' }, () => {
   const css = readFileSync('src/styles/70-v6852-tai-models.css', 'utf8');
-  const accentRules = css.split('}').filter(r => /--card-accent:#/.test(r));
+  const accentRules = css.replace(/\/\*[\s\S]*?\*\//g, '').split('}').filter(r => /--card-accent:#/.test(r));
   assert.ok(accentRules.length >= 6);
   // v6.8.8 D2 (Ty, 2026-11-20: a switch's "on" colour on TAI's panels follows the selected card): the same colours are also
   // set on the app shell by `data-tai-brain`, and only the switch track reads them there (91-v688-d2.css)

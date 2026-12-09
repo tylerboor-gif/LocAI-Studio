@@ -184,7 +184,7 @@ try {
   await provesAsync({ ...C, id: 'v6862.s1.notes_prerequisites_honest', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'ownerShortcuts.discoverTaiShortcuts → shortcutPrefs.reservedPresent' }, async () => {
     resetShortcutPrefsForTests();
     await discoverTaiShortcuts(async () => ({ names: ['TAI Read Note', 'Morning Brief'], folderMissing: false, ms: 1 }));
-    assert.deepEqual(loadShortcutPrefs().reservedPresent, { 'TAI Cloud': false, 'TAI ChatGPT': false, 'TAI Save to Notes': false, 'TAI Read Note': true });
+    assert.deepEqual(loadShortcutPrefs().reservedPresent, { 'TAI Cloud': false, 'TAI ChatGPT': false, 'TAI Cloud Pro': false, 'TAI Save to Notes': false, 'TAI Read Note': true });
     assert.deepEqual(loadShortcutPrefs().shortcuts.map(s => s.name), ['Morning Brief'], 'reserved names are still never owner tools');
   });
 } finally { await L.close(); }

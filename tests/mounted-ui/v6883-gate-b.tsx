@@ -5,58 +5,60 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { TiaQuotaChip, tiaQuotaWords } from '../../src/components/TiaQuotaChip';
+import { TiaQuotaChip } from '../../src/components/TiaQuotaChip';
 import { LocalSurfaceHeader } from '../../src/components/LocalSurfaceHeader';
 import { BannerSlot } from '../../src/components/TipsSlot';
-import { privateCloudTodayLine } from '../../src/utils/tai/brains/pccServe';
-import { notePccEscalation, notePccQuotaError, resetPccQuotaForTests, pccQuotaLine, APPLE_STATE_WORDS, type PccQuota } from '../../src/utils/tai/brains/pccQuota';
+import { accountChipWords, accountDetail, invalidatePccAccount, setPccAccountTransportForTests, resetPccAccountForTests, type PccAccount } from '../../src/utils/tai/brains/pccAccount';
+import { PROVIDER_GLYPH } from '../../src/providerTints';
+import { APPLE_STATE_WORDS } from '../../src/utils/tai/brains/pccQuota';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
-globalThis.fetch = (async () => { throw new Error('No launcher in this test: Apple\'s own quota figure cannot be read, so LocAI\'s count is used'); }) as typeof fetch;
+globalThis.fetch = (async () => { throw new Error('No launcher in this test: the account is stubbed'); }) as typeof fetch;
 const settle = async (ms = 60) => { await act(async () => { await new Promise(r => setTimeout(r, ms)); }); };
-const q = (level: PccQuota['level'], countToday = 0, basis: PccQuota['basis'] = 'apple'): PccQuota => ({ basis, level, resetAt: null, countToday, at: Date.now() });
+/* v6.8.8.7 s2 (Gate A3): the chip reads LocAI's account, not Apple's gauge. A made-up account, as the launcher sends it. */
+const acct = (pcc: Record<string, unknown> = {}): PccAccount => {
+  const route = (r: string, o: Record<string, unknown>) => ({ route: r, used: 0, answered: 0, byKind: { conversation: 0, sleep: 0, checks: 0, overrides: 0, proving: 0 }, refusals: [], limit: { value: r === 'pcc' ? 140 : 50, basis: 'outside-estimate', at: null, from: 0 }, left: 0, limited: null, turnFirst: false, reserve: r === 'pcc' ? 60 : 20, ...o });
+  return { at: 0, windowMs: 86_400_000, routes: { pcc: route('pcc', { answered: pcc.used ?? 0, ...pcc }), 'cloud-pro': route('cloud-pro', {}) }, checks: { used: 0, budget: 40, left: 40, sleepUsed: 0, sleepCap: 15, sleepLeft: 15 } } as unknown as PccAccount;
+};
+const serving = (get: () => PccAccount | null): typeof fetch => (async () => { const a = get(); return a ? new Response(JSON.stringify(a), { status: 200 }) : new Response('{}', { status: 503 }); }) as unknown as typeof fetch;
 
-proves({ claim: undefined as never, id: 'v6883.b.quota_words', evidence: 'production-behavior', sourceRef: 'TiaQuotaChip.tiaQuotaWords' }, () => {
-  assert.equal(tiaQuotaWords(null), 'checking…');
-  assert.equal(tiaQuotaWords(q('plenty')), 'plenty left');
-  assert.equal(tiaQuotaWords(q('low')), 'running low');   // v6.8.8.4 B4: Apple's state has one wording (APPLE_STATE_WORDS)
-  assert.equal(tiaQuotaWords(q('spent')), 'used up');
-  // Apple's figure unavailable: LocAI's own count, in words (never a made-up level)
-  assert.equal(tiaQuotaWords(q('unknown', 1, 'locai-count')), 'used once today');
-  assert.equal(tiaQuotaWords(q('unknown', 3, 'locai-count')), 'used 3 times today');
-  assert.equal(tiaQuotaWords(q('unknown', 0, 'locai-count')), 'used 0 times today');
+proves({ claim: undefined as never, id: 'v6883.b.quota_words', evidence: 'production-behavior', sourceRef: 'pccAccount.ts accountChipWords (replaced TiaQuotaChip.tiaQuotaWords, v6.8.8.7 s2)' }, () => {
+  assert.equal(accountChipWords(null), 'not known');
+  assert.equal(accountChipWords(acct({ used: 62 })), '62 of about 140');
+  assert.equal(accountChipWords(acct({ used: 0 })), '0 of about 140');
+  assert.equal(accountChipWords(acct({ used: 140, limited: { since: 1, lastAt: 1, until: 2, refusals: 1 } })), 'at its limit');
 });
 
-proves({ claim: undefined as never, id: 'v6884.b4.apples_state_has_one_wording_in_the_chip_health_and_the_days_line', evidence: 'production-behavior', sourceRef: 'pccQuota.ts APPLE_STATE_WORDS ← TiaQuotaChip.tiaQuotaWords, pccQuotaLine (Health, Routing), pccServe.ts privateCloudTodayLine' }, () => {
+proves({ claim: undefined as never, id: 'v6884.b4.apples_state_has_one_wording_in_the_chip_health_and_the_days_line', evidence: 'production-behavior', sourceRef: 'pccQuota.ts APPLE_STATE_WORDS ← pccAccount.ts accountDetail (the day\'s line, Apple\'s gauge once)' }, () => {
   assert.deepEqual({ ...APPLE_STATE_WORDS }, { plenty: 'plenty left', low: 'running low', spent: 'used up' });
-  const state = { plenty: 'below-limit', low: 'approaching-limit', spent: 'limit-reached' } as const, now = Date.now();
   for (const level of ['plenty', 'low', 'spent'] as const) {
-    const words = APPLE_STATE_WORDS[level];
-    assert.equal(tiaQuotaWords(q(level)), words, `the chip says ${words}`);
-    assert.match(pccQuotaLine(q(level)), new RegExp(`^Apple's private cloud: ${words}\\b`), `Health and Routing say ${words}`);
-    const day = privateCloudTodayLine({ usage: { today: { calls: 1, answered: 1, viaServe: 1, viaShortcut: 0, appleState: state[level], appleStateAt: now, lastChangedAt: null, resetAt: null }, learned: { learnedFrom: 0, periods: 0, beforeApproaching: null, beforeReached: null, approachingSamples: 0, reachedSamples: 0 }, keptDays: 60 } }, now);
-    assert.ok(day.includes(`Apple: ${words}`), `the day's line says ${words}: ${day}`);
-    for (const old of ['below the limit', 'approaching the limit', 'limit reached']) assert.ok(!day.includes(old) && !tiaQuotaWords(q(level)).includes(old) && !pccQuotaLine(q(level)).includes(old), `${old} is gone`);
+    const words = APPLE_STATE_WORDS[level], day = accountDetail(acct({ used: 1 }), words);
+    assert.ok(day.includes(`Apple's gauge for apps, which does not count this route: ${words}`), `the day's line says ${words}: ${day}`);
+    for (const old of ['below the limit', 'approaching the limit', 'limit reached']) assert.ok(!day.includes(old) && !accountChipWords(acct()).includes(old), `${old} is gone`);
   }
-  // a reading that is not Apple's own keeps LocAI's count in words, as before
-  assert.equal(tiaQuotaWords(q('unknown', 2, 'locai-count')), 'used 2 times today');
 });
 
-await provesAsync({ claim: undefined as never, id: 'v6883.b.chip_shows_the_private_cloud_state_and_follows_it', evidence: ['production-mount', 'production-behavior'], sourceRef: 'TiaQuotaChip → readPccQuota (locai-count when Apple\'s figure is unreadable) → subscribePccQuota' }, async () => {
-  localStorage.clear(); resetPccQuotaForTests();
-  notePccEscalation(); notePccEscalation();
+await provesAsync({ claim: undefined as never, id: 'v6883.b.chip_shows_the_private_cloud_state_and_follows_it', evidence: ['production-mount', 'production-behavior'], sourceRef: 'TiaQuotaChip → readPccAccount (stubbed launcher) → invalidatePccAccount' }, async () => {
+  resetPccAccountForTests();
+  let current: PccAccount | null = acct({ used: 2 });
+  setPccAccountTransportForTests(serving(() => current));
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
   try {
     await act(async () => root.render(<TiaQuotaChip />)); await settle(120);
     const chip = () => host.querySelector('[data-tia-quota-chip]') as HTMLElement;
     assert.ok(chip(), 'the chip is there');
-    assert.match(chip().textContent!, /^Private cloud: used 2 times today$/, 'it names the private cloud and what is known');
+    assert.equal(chip().textContent!, `${PROVIDER_GLYPH.apple} 2 of about 140`, 'Apple\'s mark and what is known (no words "Private cloud:")');
     assert.doesNotMatch(chip().textContent!, /\$|spend|session/i, 'she costs nothing in money: no dollar figure');
-    // the cloud answers that its allowance is used up: the chip follows without a reload
-    await act(async () => { notePccQuotaError(); }); await settle(120);
-    assert.match(chip().textContent!, /^Private cloud: used up$/);
-    assert.equal(chip().getAttribute('data-tia-quota-chip'), 'spent');
-  } finally { await act(async () => root.unmount()); host.remove(); localStorage.clear(); resetPccQuotaForTests(); }
+    // the cloud refuses for its limit: the chip follows without a reload
+    current = acct({ used: 140, limited: { since: Date.now(), lastAt: Date.now(), until: Date.now() + 1_800_000, refusals: 1 } });
+    await act(async () => { invalidatePccAccount(); }); await settle(120);
+    assert.equal(chip().textContent!, `${PROVIDER_GLYPH.apple} at its limit`);
+    assert.equal(chip().getAttribute('data-tia-quota-chip'), 'limited');
+    // the launcher does not answer: said, never made up
+    current = null;
+    await act(async () => { invalidatePccAccount(); }); await settle(120);
+    assert.equal(chip().textContent!, `${PROVIDER_GLYPH.apple} not known`);
+  } finally { await act(async () => root.unmount()); host.remove(); setPccAccountTransportForTests(null); resetPccAccountForTests(); }
 });
 
 await provesAsync({ claim: undefined as never, id: 'v6883.b.header_without_tabs_is_not_a_tablist', evidence: ['production-mount'], sourceRef: 'LocalSurfaceHeader → PageHeaderNav (empty children)' }, async () => {

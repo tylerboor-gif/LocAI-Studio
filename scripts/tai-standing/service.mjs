@@ -13,6 +13,7 @@ import { createQuitApp } from './quitApp.mjs';
 import { createStandingState } from './state.mjs';
 import { createActionClaims } from './claims.mjs';
 import { createErrandStore } from './errands.mjs';
+import { createTimerStore } from './timers.mjs';   // v6.8.8.7 s4 (C1)
 import { execFile as nodeExecFile } from 'node:child_process';
 import { parsePower } from './macSense.mjs';
 import { createNotifyClicks } from './notifyClicks.mjs';
@@ -21,7 +22,9 @@ export const STANDING_SCHEMA = 'locai-tai-standing/1';
 export const SPEAK_UP = Object.freeze(['off', 'important', 'chatty']);
 /* v6.8.8.6 session 6 (H5): `keepSignedIn`, the sites (https origins) Ty asked her browser to keep him signed in to. Off
    for every site unless he turns it on; her browser only; he signs in himself, she never sees or types a password. */
-export const DEFAULT_STANDING_PREFS = Object.freeze({ seeApps: true, speakUp: 'important', quietHours: null, idleWork: true, keepSignedIn: Object.freeze([]) });
+/** v6.8.8.7 s4 (D2): quiet hours until he sets his own: 10 pm to 8 am. `quietSet` says he chose (his times, or off). */
+export const DEFAULT_QUIET_HOURS = Object.freeze({ start: '22:00', end: '08:00' });
+export const DEFAULT_STANDING_PREFS = Object.freeze({ seeApps: true, speakUp: 'important', quietHours: DEFAULT_QUIET_HOURS, quietSet: false, idleWork: true, keepSignedIn: Object.freeze([]) });
 const httpsOrigin = (o) => { try { const u = new URL(String(o)); return u.protocol === 'https:' && u.origin === String(o) ? u.origin : null; } catch { return null; } };
 const HHMM = /^([01]?\d|2[0-3]):[0-5]\d$/;
 /** Gate 6: heavy idle work waits for this much time since Ty last used the keyboard or mouse. */
@@ -38,7 +41,8 @@ export function sanitizeStandingPrefs(raw) {
     speakUp: SPEAK_UP.includes(r.speakUp) ? r.speakUp : DEFAULT_STANDING_PREFS.speakUp,
     idleWork: typeof r.idleWork === 'boolean' ? r.idleWork : DEFAULT_STANDING_PREFS.idleWork,
     keepSignedIn: Array.isArray(r.keepSignedIn) ? [...new Set(r.keepSignedIn.map(httpsOrigin).filter(Boolean))].slice(0, 20) : [],
-    quietHours: r.quietHours && typeof r.quietHours === 'object' && HHMM.test(r.quietHours.start) && HHMM.test(r.quietHours.end) && r.quietHours.start !== r.quietHours.end ? { start: r.quietHours.start, end: r.quietHours.end } : null,
+    quietHours: r.quietHours && typeof r.quietHours === 'object' && HHMM.test(r.quietHours.start) && HHMM.test(r.quietHours.end) && r.quietHours.start !== r.quietHours.end ? { start: r.quietHours.start, end: r.quietHours.end } : r.quietSet === true ? null : { ...DEFAULT_QUIET_HOURS },
+    quietSet: r.quietSet === true,
   };
 }
 
@@ -68,6 +72,7 @@ export function createStandingService({ prefsDir, booking = null, health = null,
   const state = createStandingState({ dir: prefsDir, now });
   const claims = createActionClaims({ dir: prefsDir, now });
   const errands = createErrandStore({ dir: prefsDir, now });   // v6.8.8.6 session 5A (F1)
+  const timers = createTimerStore({ dir: prefsDir, now });   // v6.8.8.7 s4 (C1): his timers, kept across a reload
   // v6.8.8.6 session 5B (G1–G4): an errand's booking on the practice site (null: not offered here, e.g. the Linux launcher).
   // v6.8.8.6 session 6: on any booking site she knows (H1), with his per-site "keep me signed in" (H5).
   const bookings = booking ? createBookingService({ dir: prefsDir, now, keepSignedIn: (origin) => prefs.load().keepSignedIn.includes(origin), ...booking }) : null;
@@ -121,6 +126,12 @@ export function createStandingService({ prefsDir, booking = null, health = null,
       if (p === 'errands' && !mutating) { json(200, { errands: errands.list() }); return true; }
       if (p === 'errand' && !mutating) { json(200, { errand: errands.get(url.searchParams.get('id') ?? '') }); return true; }
       if (p === 'errand' && mutating) { const r = errands.save(body); json(r.ok ? 200 : r.code, r); return true; }
+      // v6.8.8.7 s4 (C1): timers. GET timers: every one not yet rung, soonest first; POST timer {seconds, label?} (at most
+      // five); POST timer/cancel {id? | label?}; POST timer/rung {id} (the page rang it).
+      if (p === 'timers' && !mutating) { json(200, { timers: timers.list(), at: now() }); return true; }
+      if (p === 'timer' && mutating) { const r = timers.set(body); json(r.ok ? 200 : r.code, r); return true; }
+      if (p === 'timer/cancel' && mutating) { const r = timers.cancel(body); json(r.ok ? 200 : r.code, r); return true; }
+      if (p === 'timer/rung' && mutating) { json(200, timers.rung(String(body?.id ?? ''))); return true; }
       if (p === 'errand/close' && mutating) { const r = errands.close(body.id, body.outcome, body.by); json(r.ok ? 200 : r.code, r); return true; }
       // v6.8.8.6 session 5B (G1–G4), session 6 (H1–H8): the booking. POST booking/start {errandId, site?, in, out, inTime?,
       // outTime?, lot?, plate?, goal?, scenario?}; POST booking/yes {id, digest}; booking/provide {id, values}; booking/go-on
@@ -143,5 +154,5 @@ export function createStandingService({ prefsDir, booking = null, health = null,
       json(404, { error: 'Unknown standing route.' }); return true;
     } catch (e) { json(500, { error: String(e?.message ?? e).slice(0, 160) }); return true; }
   }
-  return { handle, prefs, sense, governor, quit, state, claims, errands, bookings, idleCheck, notifyClicks };
+  return { handle, prefs, sense, governor, quit, state, claims, errands, timers, bookings, idleCheck, notifyClicks };
 }

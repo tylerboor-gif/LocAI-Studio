@@ -1,0 +1,168 @@
+// ── brains/paidBrain.ts (v6.8.8.7 session 3, Gate L1) — the paid deep brain: a model Ty chooses, for this run of LocAI only ──
+// Route A (PART106 §509). TIA herself stays free: the paid brain is a brain he chooses, never a default and never chosen
+// for him. When he has chosen it, it answers deep turns first; when it cannot (no key, an error before any word, a source
+// it may not see), the depth chart goes on as session 2 built it (deepSeat.ts).
+//   · The models are every Gemini and Claude model LocAI holds a record for (src/data/geminiArgonContract.ts,
+//     src/data/exactModelContracts.ts), each with the settings its record allows: output, and its thinking or effort
+//     levels with the record's default. Gemini 4 Hydrogen is pre-selected inside the card.
+//   · The choice lives in this module's memory: it is never written anywhere (not `locai:tai:deep-brain:v1`), so a restart
+//     of LocAI forgets it, and choosing it changes nothing about the private cloud or its consent.
+//   · The page makes the calls, with the keys Ty keeps in Accounts (Gemini, Claude); the launcher holds no key. Gemini's
+//     tier is his word, one setting he can see in Accounts › Gemini (GEMINI_KEY_TIER_KEY).
+//   · Money: every call goes through the inference broker (both engines send through it) with an advisory budget: always
+//     metered, never refused. The turn records its model, tokens and cost; the chip on TIA's tab shows the session's spend.
+//   · Her prompt is the private cloud's own (qwenResponder.ts transport `paid`): persona, memory pack, turns, working line,
+//     what LocAI read; L2 decides what of it the paid brain may see.
+import { geminiTurn } from '../../geminiTurn';
+import { sendClaudeMessage } from '../../anthropic';
+import { newActionId, getRequestTrace } from '../../requestTrace';
+import { serviceCost } from '../../servicePricing';
+import { storedAuxiliaryCredentials } from '../../providerConnections';
+import type { BudgetRef } from '../../inferenceBroker';
+import type { Effort } from '../../modelCapabilities';
+
+export * from './paidChoice';
+import { paidModelOf, paidToolOffers, paidChoice, providerName, notePaidChoiceChanged, resetPaidChoiceForTests, type PaidProvider, type PaidModel } from './paidChoice';
+/* ── keys and Gemini's tier (L1.4): the page holds them; the launcher never does ── */
+export const GEMINI_KEY_TIER_KEY = 'locai:gemini:key-tier:v1';
+/** His word that his Gemini key is on the paid tier ('paid'), else 'unknown' (never guessed). */
+export function loadGeminiKeyTier(): 'paid' | 'unknown' { try { return globalThis.localStorage?.getItem(GEMINI_KEY_TIER_KEY) === 'paid' ? 'paid' : 'unknown'; } catch { return 'unknown'; } }
+export function saveGeminiKeyTier(paid: boolean): void { try { if (paid) globalThis.localStorage?.setItem(GEMINI_KEY_TIER_KEY, 'paid'); else globalThis.localStorage?.removeItem(GEMINI_KEY_TIER_KEY); } catch { /* the earlier word stands */ } notePaidChoiceChanged(); }
+let keyOf: (p: PaidProvider) => string = (p) => { try { return (storedAuxiliaryCredentials()[p === 'gemini' ? 'gemini' : 'anthropic'] ?? '').trim(); } catch { return ''; } };
+export function setPaidKeysForTests(f: ((p: PaidProvider) => string) | null): void { keyOf = f ?? ((p) => { try { return (storedAuxiliaryCredentials()[p === 'gemini' ? 'gemini' : 'anthropic'] ?? '').trim(); } catch { return ''; } }); }
+
+export type PaidReady = { ready: true; model: PaidModel } | { ready: false; why: 'not-chosen' | 'no-key'; reason: string };
+/** May the paid brain answer now? Chosen, and its key is in Accounts. Reading sends nothing. */
+export function paidReadiness(): PaidReady {
+  const c = paidChoice(), m = c ? paidModelOf(c.model) : undefined;
+  if (!c || !m) return { ready: false, why: 'not-chosen', reason: 'No paid brain is chosen.' };
+  if (!keyOf(m.provider)) return { ready: false, why: 'no-key', reason: `${m.label} needs a ${providerName(m.provider)} key in Accounts › ${providerName(m.provider)}.` };
+  return { ready: true, model: m };
+}
+
+export * from './paidSpend';
+import { noteSpend, RUN_STAMP, resetPaidSpendForTests } from './paidSpend';
+/** One advisory budget for this run of LocAI: always metered, never refused (inferenceBroker.ts BudgetRef.mode). */
+export const paidBudget = (): BudgetRef => ({ id: `tia-paid:${RUN_STAMP}`, ceilingUsd: 1, mode: 'advisory' });
+
+/* ── the call: the deep seat's request in, the deep seat's stream out (qwenResponder.ts transport `paid`) ── */
+export interface PaidIdentity { id: string; configSha256: string; runtime: 'provider'; runtimeVersion: string; fixture: false; contextTokens: number }
+export const paidIdentity = (m: PaidModel): PaidIdentity => ({ id: `paid-${m.id}`, configSha256: 'provider', runtime: 'provider', runtimeVersion: m.provider, fixture: false, contextTokens: 0 });
+type Message = { role: string; content: string };
+/** What one paid turn cost and used, for the turn's record (L1.4; P7: the hosted tools it had on and what they did). */
+export interface PaidReceipt { provider: PaidProvider; model: string; inputTokens: number | null; outputTokens: number | null; costUsd: number | null; streamed: boolean;
+  /** P7: his hosted tools on for this turn, the uses the provider reported, and their share of the cost when it is known. */
+  tools?: { on: string[]; used: Array<{ tool: string; count: number }>; usd: number | null } }
+export interface PaidEngines { gemini?: typeof geminiTurn; claude?: typeof sendClaudeMessage }
+/** P8: her turn tools in the format the deep seat sends them (turn/tools.ts, OpenAI's function format). */
+export type PaidTurnTool = { type: 'function'; function: { name: string; description: string; parameters: unknown } };
+const refusal = (status: number, code: string, error: string) => new Response(JSON.stringify({ error, code }), { status, headers: { 'Content-Type': 'application/json' } });
+const claudeEffort = (level: string): Effort => (level === 'xhigh' ? 'extra' : level) as Effort;
+/** P8: what the paid turn cost when it ended at her tool call: the settled rows the broker traced for this turn. */
+/** v6.8.8.7 s5 (U2): a turn that ended at her tool call: its tokens, from the broker's settled rows (as its cost is). */
+function tracedTokens(actionId: string): { inputTokens: number | null; outputTokens: number | null } {
+  const rows = getRequestTrace().filter(r => r.actionId === actionId && r.usage);
+  const sum = (k: 'inputTokens' | 'outputTokens') => rows.some(r => typeof r.usage![k] === 'number') ? rows.reduce((n, r) => n + (typeof r.usage![k] === 'number' ? r.usage![k]! : 0), 0) : null;
+  return { inputTokens: sum('inputTokens'), outputTokens: sum('outputTokens') };
+}
+function tracedUsd(actionId: string): number | null {
+  const rows = getRequestTrace().filter(r => r.actionId === actionId && r.usage);
+  if (!rows.length || rows.some(r => r.usage!.usd == null || !['actual', 'derived'].includes(r.usage!.confidence))) return null;
+  return rows.reduce((n, r) => n + (r.usage!.usd ?? 0), 0);
+}
+/** A marker the engines throw when LocAI ends the paid turn at her tool call. */
+class StoppedForTool extends Error { constructor() { super('stopped for her tool'); this.name = 'StoppedForTool'; } }
+
+/** Never throws but for Stop. A refusal (not chosen, no key) is an HTTP error the responder reads as any failed request.
+ *  P8: with `tools` (her turn tools, sent when the deep brain's tools are on), they are the engine's client tools. The first
+ *  one the model calls ends its turn, as the private cloud's does: it is sent as a `tool` event and LocAI runs it after the
+ *  stream (turn/deepTools.ts through the deep seat), never inside the engine. */
+export async function paidGenerate(body: { requestId: string; messages: Message[]; conversation?: string; tools?: readonly PaidTurnTool[] }, signal?: AbortSignal, engines: PaidEngines = {}, onReceipt?: (r: PaidReceipt) => void): Promise<Response> {
+  const ready = paidReadiness();
+  if (!ready.ready) return refusal(503, ready.why, ready.reason);
+  const m = ready.model, c = paidChoice()!, key = keyOf(m.provider);
+  const system = body.messages[0]?.role === 'system' ? body.messages[0].content : '';
+  const turns = body.messages.filter((x, i) => !(i === 0 && x.role === 'system')).filter(x => x.role === 'user' || x.role === 'assistant');
+  const enc = new TextEncoder(), requestId = body.requestId;
+  const hosted = (c.tools ?? []).filter(t => paidToolOffers(m).some(o => o.id === t));
+  const fns = (body.tools ?? []).filter(t => t?.type === 'function' && t.function?.name).map(t => ({ name: t.function.name, description: t.function.description, parameters: t.function.parameters }));
+  const stream = new ReadableStream<Uint8Array>({
+    async start(ctl) {
+      const send = (o: Record<string, unknown>) => { try { ctl.enqueue(enc.encode(`${JSON.stringify({ requestId, ...o })}\n`)); } catch { /* closed */ } };
+      send({ type: 'started', identity: paidIdentity(m) });
+      const t0 = Date.now(); let first: number | null = null, text = '';
+      const onChunk = (t: string) => { if (!t) return; if (first === null) first = Date.now() - t0; text += t; send({ type: 'text', text: t }); };
+      const trace = { actionId: newActionId('tia-paid'), surface: 'tia-deep', kind: 'initial' as const, budget: paidBudget() };
+      // P8: the engine's own signal, so LocAI can end the paid turn at her tool call (Stop still ends it as before).
+      const own = new AbortController(), onStop = () => own.abort();
+      if (signal?.aborted) own.abort(); else signal?.addEventListener('abort', onStop, { once: true });
+      let called = false;
+      const onCall = async (name: string, args: Record<string, unknown>, id?: string): Promise<string> => {
+        if (!called) { called = true; send({ type: 'tool', id: String(id ?? `call_${requestId}`), name, arguments: JSON.stringify(args ?? {}) }); }
+        own.abort(); throw new StoppedForTool();
+      };
+      const used = new Map<string, number>(), use = (t: string, n = 1) => used.set(t, (used.get(t) ?? 0) + n);
+      try {
+        let receipt: PaidReceipt;
+        try {
+          if (m.provider === 'gemini') {
+            const r = await (engines.gemini ?? geminiTurn)({ key, model: m.id, credentialTier: loadGeminiKeyTier(), contents: turns.map(x => ({ role: x.role === 'assistant' ? 'model' as const : 'user' as const, parts: [{ text: x.content }] })),
+              ...(system ? { systemInstruction: system } : {}), thinkingLevel: c.level as never, maxOutputTokens: c.maxOutput, stream: true, onChunk, signal: own.signal, identity: { singleShot: true }, trace,
+              ...Object.fromEntries(hosted.map(t => [t, true])), ...(fns.length ? { functionDeclarations: fns, onFunctionCall: (n: string, a: Record<string, unknown>) => onCall(n, a) } : {}) });
+            if (!r.streamed && r.text) onChunk(r.text);
+            if (r.usage?.googleSearchQueries) use('googleSearch', r.usage.googleSearchQueries);
+            if (r.codeExecution?.length) use('codeExecution', r.codeExecution.length);
+            const possible = r.usage?.possibleSearchUsd;
+            receipt = { provider: 'gemini', model: m.id, inputTokens: r.usage?.inputTokens ?? null, outputTokens: r.usage?.outputTokens ?? null, costUsd: r.costUsd ?? null, streamed: r.streamed,
+              ...(hosted.length ? { tools: { on: hosted, used: [...used].map(([tool, count]) => ({ tool, count })), usd: typeof possible === 'number' ? possible : used.size ? null : 0 } } : {}) };
+          } else {
+            type ClaudeUsage = { inputTokens: number; outputTokens: number; cost: number; estimated?: boolean; missing?: boolean };
+            const got: { usage: ClaudeUsage | null } = { usage: null };
+            await (engines.claude ?? sendClaudeMessage)(key, turns, { model: m.id, systemPrompt: system, maxTokens: c.maxOutput, temperature: 1, effort: claudeEffort(c.level), thinkingMode: 'adaptive', trace,
+              ...Object.fromEntries(hosted.map(t => [t, true])), ...(fns.length ? { clientTools: fns, onClientTool: (n: string, a: Record<string, unknown>) => onCall(n, a), maxToolRounds: 2 } : {}),
+              onToolEvent: (ev: { tool: string; title?: string }) => { if (ev.tool !== 'function_call') use(ev.tool === 'web_search' ? 'webSearch' : ev.tool === 'code_interpreter' ? 'codeInterpreter' : ev.tool); } },
+              onChunk, () => undefined, (u) => { got.usage = u; }, own.signal);
+            const u = got.usage;
+            receipt = { provider: 'anthropic', model: m.id, inputTokens: u?.inputTokens ?? null, outputTokens: u?.outputTokens ?? null, costUsd: u && !u.missing ? u.cost : null, streamed: true,
+              ...(hosted.length ? { tools: { on: hosted, used: [...used].map(([tool, count]) => ({ tool, count })), usd: used.has('webSearch') ? serviceCost('anthropic.web_search', used.get('webSearch')!) ?? null : used.size ? null : 0 } } : {}) };
+          }
+        } catch (e) {
+          // P8: the turn ended at her tool call: what it cost is what the broker settled for it.
+          if (!called || signal?.aborted) throw e;
+          receipt = { provider: m.provider, model: m.id, ...tracedTokens(trace.actionId), costUsd: tracedUsd(trace.actionId), streamed: true, ...(hosted.length ? { tools: { on: hosted, used: [...used].map(([tool, count]) => ({ tool, count })), usd: used.size ? null : 0 } } : {}) };
+        }
+        if (signal?.aborted) { send({ type: 'cancelled' }); ctl.close(); return; }
+        noteSpend(receipt.costUsd, { conversation: body.conversation ?? null, model: m.id, what: 'answer' }); onReceipt?.(receipt);
+        if (!text.trim() && !called) { send({ type: 'error', code: 'empty', message: `${m.label} answered with nothing LocAI can say.` }); ctl.close(); return; }
+        const ms = Date.now() - t0;
+        send({ type: 'metrics', firstVisibleTextMs: first ?? ms, completionMs: ms, paid: receipt });
+        send({ type: 'completed', metrics: { finishReason: called ? 'tool_calls' : 'stop' } });
+      } catch (e) {
+        if (signal?.aborted) send({ type: 'cancelled' });
+        else send({ type: 'error', code: 'provider-error', message: `${m.label} did not answer: ${String((e as Error)?.message ?? e).slice(0, 200)}` });
+      } finally { signal?.removeEventListener('abort', onStop); }
+      ctl.close();
+    },
+  });
+  return new Response(stream, { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } });
+}
+export function resetPaidBrainForTests(): void { resetPaidChoiceForTests(); resetPaidSpendForTests(); setPaidKeysForTests(null); }
+
+/** F6/L1: a short one-text ask of the paid brain (the query writer's one line), metered like any paid turn. Throws when it
+ *  cannot answer; the caller hands on to the next writer. */
+export async function paidAsk(system: string, prompt: string, signal: AbortSignal, engines: PaidEngines = {}, conversation?: string): Promise<string> {
+  const ready = paidReadiness();
+  if (!ready.ready) throw new Error(ready.reason);
+  const m = ready.model, key = keyOf(m.provider), trace = { actionId: newActionId('tia-paid-query'), surface: 'tia-query-writer', kind: 'initial' as const, budget: paidBudget() };
+  const low = m.levels.includes('low') ? 'low' : m.defaultLevel;
+  if (m.provider === 'gemini') {
+    const r = await (engines.gemini ?? geminiTurn)({ key, model: m.id, credentialTier: loadGeminiKeyTier(), contents: [{ role: 'user', parts: [{ text: prompt }] }], systemInstruction: system, thinkingLevel: low as never, maxOutputTokens: 1024, signal, identity: { singleShot: true }, trace });
+    noteSpend(r.costUsd ?? null, { conversation: conversation ?? null, model: m.id, what: 'query' });
+    return r.text;
+  }
+  let text = '', cost: number | null = null;
+  await (engines.claude ?? sendClaudeMessage)(key, [{ role: 'user', content: prompt }], { model: m.id, systemPrompt: system, maxTokens: 1024, temperature: 0, effort: claudeEffort(low), thinkingMode: 'adaptive', trace },
+    t => { text += t; }, () => undefined, u => { cost = u.missing ? null : u.cost; }, signal);
+  noteSpend(cost, { conversation: conversation ?? null, model: m.id, what: 'query' });
+  return text;
+}

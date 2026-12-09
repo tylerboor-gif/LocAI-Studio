@@ -7,12 +7,18 @@ import { taiPrefGet, taiPrefSet } from './prefsStore';
 export type ShortcutApproval = 'ask' | 'free';
 /** v6.8.6.6 Gate 4b: `id` is macOS's stable identifier for the shortcut (when the listing gave one). A different id under the
  *  same name is a different shortcut: its approval is cleared (`replacedAt`). macOS gives LocAI no fingerprint of a
- *  shortcut's definition, so an edit can't be detected: no shortcut gets standing consent ("Run freely" is not offered);
- *  every run is approved with its exact input. */
+ *  shortcut's definition, so an edit can't be detected.
+ *  v6.8.8.7 s5 (F8, Ty 12-08): "Run freely" is offered again as his standing consent for one shortcut, knowing that: the
+ *  card says in one line that LocAI cannot see edits. It is bounded by the effect on its tool card: a shortcut that only
+ *  looks something up or creates something runs at his word without a question; one that sends, deletes or spends (or has
+ *  no card) still asks every time. The consent is the one he gives from this build on (`freelyAt`), bound to the macOS
+ *  identity the shortcut had then (`freelyId`): an older "Run freely" reads as approved, and a changed identity loses it. */
 export const SHORTCUT_CHANGE_DETECTABLE = false;
 export interface KnownShortcut { name: string; approval: ShortcutApproval | null; firstSeenAt: number; lastSeenAt: number; missing: boolean; id?: string; replacedAt?: number;
   /** v6.8.6.2 — the owner's on/off switch for this shortcut as a TAI capability (absent = on). */
   enabled?: boolean;
+  /** v6.8.8.7 s5 (F8): when he chose "Run freely" (this build on), and the macOS identity it had then. */
+  freelyAt?: number; freelyId?: string | null;
   /** v6.8.6.2 Gate C — the tool card: the owner's three answers (and optional description / verify-with). Absent on
    *  shortcuts approved before v6.8.6.2: their effect is unknown, treated as send (asks every time). */
   card?: ShortcutToolCard }
@@ -43,6 +49,8 @@ export interface ShortcutPrefsDoc { version: 1; shortcuts: KnownShortcut[]; list
   letTaiDecide?: boolean; capabilitiesOff?: string[];
   /** v6.8.8.3 corrective G2: reads Ty set to "Asks first": TIA's model may not call them on her own (stricter only). */
   capabilitiesAsk?: string[];
+  /** v6.8.8.7 s4 (H): abilities that act (open an app, the media controls) Ty set to "On her own". */
+  capabilitiesFree?: string[];
   /** v6.8.7.5 Gate 8 — capabilities that are off until the owner turns them on (the Hub): the ids switched ON. */
   capabilitiesOn?: string[];
   /** v6.8.6.2 Gate E — capabilities whose verified outcomes the owner does not want remembered. */
@@ -76,6 +84,7 @@ export function loadShortcutPrefs(): ShortcutPrefsDoc {
           ...(Array.isArray(v.capabilitiesOn) ? { capabilitiesOn: v.capabilitiesOn.filter((x: unknown) => typeof x === 'string' && x.length <= 200).slice(0, 200) } : {}),
           ...(Array.isArray(v.capabilitiesOff) ? { capabilitiesOff: v.capabilitiesOff.filter((x: unknown) => typeof x === 'string' && x.length <= 200).slice(0, 200) } : {}),
           ...(Array.isArray(v.capabilitiesAsk) ? { capabilitiesAsk: v.capabilitiesAsk.filter((x: unknown) => typeof x === 'string' && x.length <= 200).slice(0, 200) } : {}),
+          ...(Array.isArray(v.capabilitiesFree) ? { capabilitiesFree: v.capabilitiesFree.filter((x: unknown) => typeof x === 'string' && x.length <= 200).slice(0, 200) } : {}),
           ...(v.reservedPresent && typeof v.reservedPresent === 'object' ? { reservedPresent: Object.fromEntries(Object.entries(v.reservedPresent as Record<string, unknown>).filter(([k, x]) => k.length <= 100 && typeof x === 'boolean').slice(0, 10)) as Record<string, boolean> } : {}),
           ...(Array.isArray(v.verifiedMemoryOff) ? { verifiedMemoryOff: v.verifiedMemoryOff.filter((x: unknown) => typeof x === 'string' && x.length <= 200).slice(0, 200) } : {}) }
       : empty();
@@ -117,10 +126,19 @@ export function recordShortcutListing(names: readonly string[], folderMissing: b
   return next;
 }
 
-export function setShortcutApproval(name: string, approval: ShortcutApproval | null): void {
+export function setShortcutApproval(name: string, approval: ShortcutApproval | null, now = Date.now()): void {
   const doc = loadShortcutPrefs();
   if (!doc.shortcuts.some(s => s.name === name)) return;
-  save({ ...doc, shortcuts: doc.shortcuts.map(s => s.name === name ? { ...s, approval } : s) });
+  // F8: "Run freely" records when and for which macOS identity he gave it; any other choice withdraws it.
+  save({ ...doc, shortcuts: doc.shortcuts.map(s => s.name !== name ? s : approval === 'free' ? { ...s, approval, freelyAt: now, freelyId: s.id ?? null } : (({ freelyAt: _a, freelyId: _b, ...rest }) => ({ ...rest, approval }))(s)) });
+}
+/** v6.8.8.7 s5 (F8): does this shortcut run at his word without a question? His "Run freely" from this build on, for the
+ *  same macOS identity, present and switched on, and a tool card that says it only looks something up or creates
+ *  something. Sends, deletes, spending and a shortcut with no card always ask. Read at execution (senses/shortcuts.ts). */
+export function shortcutRunsFreely(name: string): boolean {
+  const s = loadShortcutPrefs().shortcuts.find(x => x.name === name);
+  return !!s && s.approval === 'free' && Number.isFinite(s.freelyAt) && (s.freelyId ?? null) === (s.id ?? null) && !s.missing && s.enabled !== false
+    && !!s.card && (s.card.effect === 'read' || s.card.effect === 'create');
 }
 export function removeShortcut(name: string): void {
   const doc = loadShortcutPrefs();
@@ -146,10 +164,12 @@ export function setCapabilitySwitch(id: string, on: boolean): void {
    would otherwise ask (sends, deletes and spending always ask; rule 2). */
 export const capabilityAsksFirst = (id: string) => (loadShortcutPrefs().capabilitiesAsk ?? []).includes(id);
 export function setCapabilityAsksFirst(id: string, ask: boolean): void {
-  const doc = loadShortcutPrefs(), set = new Set(doc.capabilitiesAsk ?? []);
-  if (ask) set.add(id); else set.delete(id);
-  save({ ...doc, capabilitiesAsk: [...set].slice(0, 200) });
+  const doc = loadShortcutPrefs(), set = new Set(doc.capabilitiesAsk ?? []), free = new Set(doc.capabilitiesFree ?? []);
+  if (ask) { set.add(id); free.delete(id); } else { set.delete(id); free.add(id); }   // v6.8.8.7 s4 (H): On her own is remembered for abilities that act
+  save({ ...doc, capabilitiesAsk: [...set].slice(0, 200), capabilitiesFree: [...free].slice(0, 200) });
 }
+/** v6.8.8.7 s4 (H): an ability that acts (effect create) runs on her own only when Ty set it so. */
+export const capabilityOnHerOwn = (id: string) => (loadShortcutPrefs().capabilitiesFree ?? []).includes(id);
 /** A shortcut's own switch (absent = on). */
 export const shortcutSwitchOn = (name: string) => loadShortcutPrefs().shortcuts.find(s => s.name === name)?.enabled !== false;
 export function setShortcutSwitch(name: string, on: boolean): void {

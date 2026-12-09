@@ -1,5 +1,6 @@
 /** TAI text records in LocAI's existing strict IndexedDB KV substrate. No new database, audio or money authority. */
 import {conversationBrains} from './conversationBrains';
+import { conversationSpendBlock } from './brains/paidSpend';   // v6.8.8.7 s4 (P9): a paid conversation's spend, never "$0, local"
 import type { IdbValue } from '../idb';
 import { taiStoreGetStrict as idbGetStrict, taiStoreAtomicUpdate as idbAtomicUpdate } from './macStore';   // v6.8.7.3 D3: on the Mac once imported
 import type { TaiSessionV1, TaiSessionEvent, TaiTurnV1 } from './sessionProtocol';
@@ -58,7 +59,7 @@ function prune(index:TaiHistoryIndex,at:number,writes:Record<string,IdbValue|nul
 /** Explicit projection. Future adapter audio/secret/opaque handle fields cannot enter the archive accidentally. */
 export function taiTranscriptRecord(s:TaiSessionV1,at=Date.now(),evidence?:TaiSessionEvidenceV1):TaiTranscriptRecord {
   if(!validId(s.sessionId))throw new Error('Invalid TAI session identity');
-  const marks=(t:TaiTurnV1)=>({...(t.restrictedSources?.length?{restrictedSources:[...t.restrictedSources]}:{}),...(t.mailDerived?{mailDerived:true as const}:{})});
+  const marks=(t:TaiTurnV1)=>({...(t.restrictedSources?.length?{restrictedSources:[...t.restrictedSources]}:{}),...(t.paidSources?.length?{paidSources:[...t.paidSources]}:{}),...(t.mailDerived?{mailDerived:true as const}:{})});   // v6.8.8.7 s3 (L2): the paid brain's sources are kept too
   const turns:TaiTurnV1[]=s.turns.map(t=>t.role==='user'?{...marks(t),
     id:t.id,role:'user',source:t.source,recognizedOn:t.recognizedOn,text:t.text,status:t.status,startedAt:t.startedAt,updatedAt:t.updatedAt,revisions:t.revisions,transcriptionReceipt:t.transcriptionReceipt,...(t.from?{from:t.from.slice(0,60)}:{}),
   }:{...marks(t),id:t.id,role:'assistant',responseId:t.responseId,source:t.source,model:t.model,speechSource:t.speechSource,generationReceipt:t.generationReceipt,
@@ -66,7 +67,7 @@ export function taiTranscriptRecord(s:TaiSessionV1,at=Date.now(),evidence?:TaiSe
     playbackStartedAt:t.playbackStartedAt,stopLatencyMs:t.stopLatencyMs,...(t.endedBy?{endedBy:t.endedBy}:{}),...(t.route?{route:t.route}:{}),...(t.interruptions?{interruptions:t.interruptions}:{}),cancelledRemotely:t.cancelledRemotely,evidenceReceipts:t.evidenceReceipts,governorRecommendation:t.governorRecommendation});
   return structuredClone({version:1,retainedAt:at,rawAudioPersisted:false,restrictionsKept:true,session:{version:s.version,sessionId:s.sessionId,mode:s.mode,voice:s.voice,state:s.state,epoch:s.epoch,
     startedAt:s.startedAt,endedAt:s.endedAt,inputFormat:s.inputFormat,outputFormat:s.outputFormat,turns,activeResponseId:s.activeResponseId,
-    captureActive:s.captureActive,playbackResponseId:s.playbackResponseId,model:s.model,behaviorHash:s.behaviorHash,...(s.interruptionPolicy?{interruptionPolicy:s.interruptionPolicy}:{}),privacy:{...s.privacy,rawAudioPersisted:false},spend:s.spend,
+    captureActive:s.captureActive,playbackResponseId:s.playbackResponseId,model:s.model,behaviorHash:s.behaviorHash,...(s.interruptionPolicy?{interruptionPolicy:s.interruptionPolicy}:{}),privacy:{...s.privacy,rawAudioPersisted:false},spend:conversationSpendBlock(s.sessionId,s.spend),
     error:s.error,billing:s.billing,providerUsage:s.providerUsage,economicRequestId:s.economicRequestId},...(evidence?{evidence:projectEvidence(evidence)}:{})});
 }
 export async function taiHistoryIndex():Promise<TaiHistoryIndex>{return decode(await idbGetStrict(INDEX));}

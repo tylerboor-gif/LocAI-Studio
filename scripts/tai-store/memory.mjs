@@ -44,8 +44,24 @@ const MAX_TEXT = 2000, MAX_MEMORIES = 10000, EMBED_BATCH = 32;
    session-ended queues nothing for the noticer, and 'used' with reinforce or confirmed is refused; while one is open,
    a put by 'tai' is refused. Each refusal is one "TAI learned" line. Ty's own actions (an owner put, an edit, a delete,
    a correction) are never refused. The memory probe's own marked records (PROBE_MARKER) are exempt. */
-export const SCRIPTED_BY = Object.freeze(['probe-kit', 'speed-check']);
+/* v6.8.8.7 session 1 (Gate R): a `replay` window (TIA › Check-up › Conversation replay) is a scripted window like the
+   others, with one difference: the replay measures whether she keeps what he tells her to keep ("I need you to remember
+   that…", a made-up fact), so inside it a put by 'tai' of his explicit ask (source tai-learned: the in-turn keep or
+   learner.ts) is stored, and the window records the id of each memory it let in. Closing the window removes each of them
+   again, so a replay leaves nothing behind. A memory that was already there (a duplicate) is not recorded and stays. The
+   noticer, reinforcement and every other put by 'tai' are refused as in any scripted window. */
+export const SCRIPTED_BY = Object.freeze(['probe-kit', 'speed-check', 'replay']);
+/** At most this many memories one replay window lets in (the replay asks for one). */
+export const REPLAY_KEEPS_MAX = 8;
 export const SCRIPTED_MAX_MS = 2 * 3_600_000;
+/* v6.8.8.7 session 1 follow-up (F3): every scripted window closes itself, by the same path as its own close (so a replay
+   window still removes what it let in): after its kind's time limit, and when the launcher starts (the store is opened
+   once per launcher process, before any window of that process can exist, so a window still open then was left by an
+   earlier run that never closed it: LocAI quit or crashed mid-run). The limits, about three times the longest run of
+   each kind: the speed check (its longest part, continuity, waits up to five minutes for her note; about 7 minutes) and
+   the conversation replay (about 8 minutes) 30 minutes; the probe kit 2 hours (a stage can wait on Ty, or up to 50
+   minutes on the CI Mac in build-1). */
+export const SCRIPTED_LIMIT_MS = Object.freeze({ 'probe-kit': SCRIPTED_MAX_MS, 'speed-check': 30 * 60_000, replay: 30 * 60_000 });
 export const SCRIPTED_SKIPPED = 'Skipped: a scripted run';
 const SCRIPTED_KEEP = 50;
 // v6.8.7.4 D3 — the handover note: one row of its own kind ('handover') in this store, not a memory. TAI writes it for
@@ -373,7 +389,8 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
   function put(m, { by = 'owner', turnRef = null } = {}) {
     const v = validate(m);
     // Gate M: what TAI would learn by himself while a scripted run is going on is not learned (never the owner's own put).
-    if (by === 'tai' && scriptedOpenNow() && !probeRef(turnRef)) { skipScripted('tai', turnRef); return { memory: null, duplicate: false, skipped: 'scripted-run' }; }
+    const replay = by === 'tai' && !probeRef(turnRef) ? replayLetIn(v) : null;
+    if (by === 'tai' && !replay && scriptedOpenNow() && !probeRef(turnRef)) { skipScripted('tai', turnRef); return { memory: null, duplicate: false, skipped: 'scripted-run' }; }
     if (v.source === 'tai-verified') {
       if (by !== 'verifier') throw invalid('Only LocAI’s verifier writes a verified-outcome memory.');
       const cited = v.refs.filter(r => r.startsWith('activity:')).map(r => r.slice('activity:'.length));
@@ -415,6 +432,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     const memory = get(id);
     journal('put', { memory });
     scheduleIndex([memory]);
+    if (replay) noteReplayKeep(replay, id);
     return { memory, duplicate: false };
   }
 
@@ -545,16 +563,32 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
   }
 
   // ── v6.8.8 Gate M (item 1): scripted windows (see SCRIPTED_BY) ─────────────────────────────────────────────
-  /** The windows kept (newest last). An open window older than SCRIPTED_MAX_MS is closed at its limit, here. */
+  /** The windows kept (newest last). An open window past its kind's limit (SCRIPTED_LIMIT_MS) is closed at that limit,
+   *  here, as closeScripted would close it. */
   function scriptedWindows() {
     const t = now(), kept = setting('scriptedWindows', []);
     let changed = false;
-    const ws = (Array.isArray(kept) ? kept : []).filter(w => w && typeof w.id === 'string' && Number.isFinite(w.startedAt)).map(w => {
-      if (w.endedAt == null && t - w.startedAt >= SCRIPTED_MAX_MS) { changed = true; return { ...w, endedAt: w.startedAt + SCRIPTED_MAX_MS, timedOut: true }; }
-      return w;
-    });
+    const ws = (Array.isArray(kept) ? kept : []).filter(w => w && typeof w.id === 'string' && Number.isFinite(w.startedAt));
+    for (const w of ws) {
+      const limit = SCRIPTED_LIMIT_MS[w.by] ?? SCRIPTED_MAX_MS;
+      if (w.endedAt == null && t - w.startedAt >= limit) { endWindow(w, w.startedAt + limit, 'time-limit'); changed = true; }
+    }
     if (changed) setSetting('scriptedWindows', ws);
     return ws;
+  }
+  /** F3: the one way a window ends (closed by its run, at its time limit, or at the launcher's start): its end time and
+   *  how, and for a replay window the removal of every memory it let in (`removed`: how many). Mutates `w`. */
+  function endWindow(w, at, how) {
+    w.endedAt = at; w.endedBy = how;
+    if (how === 'time-limit') w.timedOut = true;
+    if (w.by === 'replay') w.removed = (Array.isArray(w.kept) ? w.kept : []).filter(k => remove(k, { by: 'tai', reason: 'scripted-run' }).removed).length;
+  }
+  /** F3: at the launcher's start (the store opens), every window still open was left by an earlier run: closed now. */
+  function closeLeftOpen() {
+    const ws = scriptedWindows(), open = ws.filter(w => w.endedAt == null);
+    for (const w of open) endWindow(w, now(), 'launcher-start');
+    if (open.length) setSetting('scriptedWindows', ws);
+    return open.length;
   }
   function openScripted(by) {
     if (!SCRIPTED_BY.includes(by)) throw invalid(`by must be one of ${SCRIPTED_BY.join(', ')}.`);
@@ -562,12 +596,28 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     setSetting('scriptedWindows', [...scriptedWindows(), w].slice(-SCRIPTED_KEEP));
     return w;
   }
-  /** Close one window by its id (closing a closed or unknown one changes nothing). */
+  /** Close one window by its id (closing a closed or unknown one changes nothing). A replay window removes the memories
+   *  it let in (`removed`: how many). */
   function closeScripted(id) {
     const ws = scriptedWindows(), w = ws.find(x => x.id === String(id ?? ''));
     if (!w) return null;
-    if (w.endedAt == null) { w.endedAt = now(); setSetting('scriptedWindows', ws); }
+    if (w.endedAt == null) { endWindow(w, now(), 'closed'); setSetting('scriptedWindows', ws); }
     return w;
+  }
+  /** Session 1 (Gate R): the open replay window a put by 'tai' of his explicit ask may go into, or null. Only when every
+   *  open window is a replay window (any other scripted run refuses as before) and it has room. */
+  function replayLetIn(v) {
+    if (v.source !== 'tai-learned' || v.kind === 'episode') return null;
+    const open = scriptedWindows().filter(w => w.endedAt == null);
+    if (!open.length || open.some(w => w.by !== 'replay')) return null;
+    const w = open.at(-1);
+    return (w.kept?.length ?? 0) < REPLAY_KEEPS_MAX ? w.id : null;
+  }
+  function noteReplayKeep(windowId, memoryId) {
+    const ws = scriptedWindows(), w = ws.find(x => x.id === windowId);
+    if (!w || w.endedAt != null) return;
+    w.kept = [...(Array.isArray(w.kept) ? w.kept : []), memoryId].slice(0, REPLAY_KEEPS_MAX);
+    setSetting('scriptedWindows', ws);
   }
   const scriptedOpenNow = () => scriptedWindows().some(w => w.endedAt == null);
   /** Whether a conversation that started at `at` started inside a window (it is a scripted conversation). */
@@ -1038,7 +1088,8 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     } catch (e) { json(e.code === 'invalid' ? 422 : e.code === PROBE_AGING_OFF ? 403 : 500, { error: String(e?.message ?? e), code: e.code ?? 'error' }); return true; }
   }
 
-  return { handle, setSelfNames, indexWords, handoverGet, handoverPut, put, get, list, update, remove, search, reinforce, noteUse, correct, replaceKept, expire, forgetNoticed, pickedUpCounts, openScripted, closeScripted, scriptedWindows, scriptedOpenNow, startedScripted, scriptedSession, probeExpire, setProbeAging, setBackend, importFiles, status, exportAll, learnedLog, lifeRows, scriptedSkips, retiredByReason, logNotice, noticeLog, sleepRetire, sleepDemote, sleepRestore, sleepRewrite, index, idle: () => indexing ?? Promise.resolve(), close: () => store.close(), path: store.path, jsonlPath: store.jsonlPath };
+  closeLeftOpen();   // F3: the launcher has just started (the store opens once per launcher process)
+  return { handle, setSelfNames, closeLeftOpen, indexWords, handoverGet, handoverPut, put, get, list, update, remove, search, reinforce, noteUse, correct, replaceKept, expire, forgetNoticed, pickedUpCounts, openScripted, closeScripted, scriptedWindows, scriptedOpenNow, startedScripted, scriptedSession, probeExpire, setProbeAging, setBackend, importFiles, status, exportAll, learnedLog, lifeRows, scriptedSkips, retiredByReason, logNotice, noticeLog, sleepRetire, sleepDemote, sleepRestore, sleepRewrite, index, idle: () => indexing ?? Promise.resolve(), close: () => store.close(), path: store.path, jsonlPath: store.jsonlPath };
 }
 
 /** The marker the pickup-memory probe puts on its scripted session and turn ids (and so on the source refs of every

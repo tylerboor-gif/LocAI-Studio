@@ -24,7 +24,12 @@ import { createHeartbeat, type BeatReason } from './heartbeat';
 import { runBeat, type BeatSummary } from './beat';
 import { mailCountOf } from './board';
 import { decideSpeakUp, DUE_SOON_MIN, inQuiet, notificationText, speaksFor, type SpeakUpKind } from './speakUp';
+import { afterReplay } from '../telemetry/replayGate';
 import { createDueClock, dueLine, dueNotice, notifyId, type NativeEvent } from './dueClock';
+import { startTimers, chime, noteDueCountdown } from './timers';   // v6.8.8.7 s4 (Gate C)
+import { gatherStartBrief, writeStartBrief, startBriefWanted, showStartBrief, LAST_OPEN_KEY } from './startBrief';   // v6.8.8.7 s4 (Gate D1)
+import { triggersView } from '../triggers/client';
+import { waitingLabel } from '../delivery/waiting';
 import { recordNotify, recordWithdrawn } from './notifyActivity';
 import { nativeInvoke } from '../nativeClient';
 import { providerCompanyName } from '../../providerNames';   // v6.8.8.5 session 4 (Gate D): one name table for every provider
@@ -39,6 +44,8 @@ export interface StandingHost {
   /** the time of Ty's last Stop (sayAloud's lastSayStopAt), so a line queued before it is never spoken */
   lastStopAt(): number | null;
   openToday(): void;
+  /** v6.8.8.7 s4 (D1): writes the start brief on this Mac (Apple on device, no tools); absent: LocAI's own wording. */
+  composeBrief?(prompt: string): Promise<string>;
 }
 export const SPEAK_WAIT_MS = 1500, SPEAK_TRIES = 40;
 /** How often the page asks the launcher for notification clicks (Gate N). */
@@ -85,8 +92,8 @@ export function recordNativeEvent(e: NativeEvent, now = Date.now()): Promise<unk
 /** Whether a notification may be shown at this time: the speak-up setting is not Off and the time is outside quiet hours. */
 export const notificationsAllowed = (p: Pick<StandingPrefs, 'speakUp' | 'quietHours'>, at: Date) => p.speakUp !== 'off' && !inQuiet(p.quietHours ?? null, at);
 
-async function notify(text: string, host: StandingHost, key: string, why: string): Promise<void> {
-  if (!notificationsAllowed(await prefs(), new Date())) { standingCount('notificationsHeld'); return; }
+async function notify(text: string, host: StandingHost, key: string, why: string, kind?: SpeakUpKind): Promise<void> {
+  if (kind !== 'timer' && !notificationsAllowed(await prefs(), new Date())) { standingCount('notificationsHeld'); return; }   // C3: a timer he set is never held
   const id = notifyId(`speakup-${key}`);
   if (await nativeNotify(id, text).catch(() => false)) { standingCount('notificationsShown'); void recordNotify({ id, body: text, why, at: Date.now(), path: 'native', ok: true }); return; }
   if (browserNotify(text, host)) void recordNotify({ id, body: text, why, at: Date.now(), path: 'browser', ok: true });
@@ -103,6 +110,7 @@ function browserNotify(text: string, host: StandingHost): boolean {
 
 /** Offer one line to speak up. Returns what happened: spoken, board, or dropped (Stop). */
 export async function speakUp(host: StandingHost, text: string, kind: SpeakUpKind, o: { dueInMin?: number; key: string; fromMail?: boolean; mailCount?: number } , wait = (ms: number) => new Promise(r => setTimeout(r, ms))): Promise<'spoken' | 'board' | 'dropped'> {
+  await afterReplay();   // v6.8.8.7 s5 (U3): never into a replay; delivered after it (a Stop that ended the replay does not drop it)
   const asked = Date.now();
   const p = await prefs();
   let atMac = true;
@@ -119,7 +127,7 @@ export async function speakUp(host: StandingHost, text: string, kind: SpeakUpKin
     }
     // A Mail line is boarded by the beat itself as a count ("3 new emails since 2:14 pm"); here only the notification, count-only.
     if (!o.fromMail) await boardNote({ kind: 'notice', text, why: d.act === 'speak' ? 'could not be spoken' : d.why }).catch(() => undefined);
-    standingCount('boarded'); await notify(notificationText(text, !!o.fromMail, o.mailCount), host, o.key, d.act === 'speak' ? `${d.why}; it could not be said aloud` : d.why);
+    standingCount('boarded'); await notify(notificationText(text, !!o.fromMail, o.mailCount), host, o.key, d.act === 'speak' ? `${d.why}; it could not be said aloud` : d.why, kind);
     return 'board';
   }
 }
@@ -131,7 +139,46 @@ const ran = async <T,>(id: string, args: Record<string, unknown>, why: string): 
   return r.status === 'ran' ? (r.result!.value as T) : null;
 };
 
-export function startStanding(host: StandingHost, o: { startDelayMs?: number } = {}): () => void {
+/** v6.8.8.7 s4 (D1): the start brief comes this long after LocAI opens (the page settles; what is waiting is known). */
+export const START_BRIEF_DELAY_MS = 12_000;
+let startBriefDone = false;
+/** D1: once per start of LocAI, only when something was missed: gathered by the host, written on device, said through the
+ *  Say path (never in a conversation's transcript). D2: in quiet hours, or while a conversation is live, Mini TIA shows it. */
+export async function runStartBrief(host: StandingHost, md: Pick<typeof import('../../modelDiscovery'), 'freshDiscoveries'>, now = Date.now()): Promise<'spoken' | 'shown' | 'none'> {
+  if (startBriefDone) return 'none';
+  startBriefDone = true;
+  const lastOpen = readLastOpen();
+  keepLastOpen();
+  const { facts, modelKeys } = await gatherStartBrief({
+    now: () => now, lastOpenAt: () => lastOpen,
+    missedRuns: async () => (await triggersView()).runs.filter(r => r.status === 'missed').map(r => ({ name: r.name, scheduledFor: r.scheduledFor, finishedAt: r.finishedAt })),
+    remindersDue: async (from, to) => ((await ran<RemindersRead>('sense.reminders.read', { scope: 'overdue' }, 'The start brief: reminders that came due while LocAI was closed'))?.items ?? [])
+      .filter(i => i.due && !i.allDay && Date.parse(i.due) >= from && Date.parse(i.due) <= to).map(i => i.title),
+    calendarToday: async () => (await ran<{ events: CalendarEvent[] }>('sense.calendar.read', { start: isoDay(now), end: isoDay(now) }, 'The start brief: what is next today'))?.events ?? null,
+    waiting: () => waitingLabel(),
+    newModels: () => md.freshDiscoveries().filter(d => d.modelClass === 'chat' && !modelSaid(d.provider, d.model)).map(d => ({ name: d.facts?.displayName || d.model, key: `${d.provider}:${d.model}` })),
+  });
+  if (!startBriefWanted(facts)) return 'none';
+  const { text } = await writeStartBrief(facts, host.composeBrief);
+  if (!text) return 'none';
+  await afterReplay();   // U3: the brief waits out a replay
+  const p = await prefs(), c = host.conversation();
+  const said = !inQuiet(p.quietHours ?? null, new Date(now)) && !c.live && (await host.say(text, { id: 'start-brief', name: 'TIA' }).catch(() => 'unavailable')) === 'spoken';
+  if (!said) showStartBrief(text, now);
+  for (const k of modelKeys) { const [provider, ...rest] = k.split(':'); markModelSaid(provider!, rest.join(':')); }
+  standingCount(said ? 'startBriefSpoken' : 'startBriefShown');
+  return said ? 'spoken' : 'shown';
+}
+const readLastOpen = (): number | null => { try { const v = Number(localStorage.getItem(LAST_OPEN_KEY)); return Number.isFinite(v) && v > 0 ? v : null; } catch { return null; } };
+let lastOpenTimer: ReturnType<typeof setInterval> | null = null;
+function keepLastOpen(): void {
+  const write = () => { try { localStorage.setItem(LAST_OPEN_KEY, String(Date.now())); } catch { /* storage unavailable */ } };
+  write(); if (lastOpenTimer) return;
+  lastOpenTimer = setInterval(write, 60_000); (lastOpenTimer as { unref?: () => void }).unref?.();
+}
+export function resetStartBriefForTests(): void { startBriefDone = false; if (lastOpenTimer) clearInterval(lastOpenTimer); lastOpenTimer = null; showStartBrief(null); }
+
+export function startStanding(host: StandingHost, o: { startDelayMs?: number; /** tests only */ briefDelayMs?: number } = {}): () => void {
   const announced = new Set<string>();
   // B1: the ten-minute marks. Offered once (the key is shared with the beat); the native backup is withdrawn when the
   // page handles the mark itself.
@@ -139,7 +186,7 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
     now: () => Date.now(),
     setTimer: (f, ms) => { const t = setTimeout(f, ms); (t as { unref?: () => void }).unref?.(); return t; },
     clearTimer: h => clearTimeout(h as ReturnType<typeof setTimeout>),
-    offer: async m => { if (announced.has(m.key)) return; announced.add(m.key); standingCount('dueMarksOffered'); await speakUp(host, dueLine(m, Date.now()), 'due-soon', { dueInMin: Math.min(DUE_SOON_MIN, (m.dueAt - Date.now()) / 60_000), key: m.key }   /* a timer a millisecond early is still at the mark */); },
+    offer: async m => { if (announced.has(m.key)) return; announced.add(m.key); standingCount('dueMarksOffered'); noteDueCountdown(m); /* C2: the same pill as a timer */ await speakUp(host, dueLine(m, Date.now()), 'due-soon', { dueInMin: Math.min(DUE_SOON_MIN, (m.dueAt - Date.now()) / 60_000), key: m.key }   /* a timer a millisecond early is still at the mark */); },
     nativeAllowed: async at => notificationsAllowed(await prefs(), new Date(at)),
     showNative: (id, body, atIso) => nativeNotify(id, body, atIso),
     cancelNative: id => nativeNotifyCancel(id),
@@ -231,8 +278,11 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
           .finally(() => { offering.delete(id); });
       }
     };
-    look();
-    offModels = md.subscribeDiscoveries(look);
+    /* v6.8.8.7 s4 (D1): at LocAI's start the new-model line folds into the brief (once per start, only when something was
+       missed); after it, a model listed later is said on its own as before. */
+    void new Promise(r => { const t = setTimeout(r, o.briefDelayMs ?? START_BRIEF_DELAY_MS); (t as { unref?: () => void }).unref?.(); })
+      .then(() => runStartBrief(host, md)).catch(() => undefined)
+      .finally(() => { look(); offModels = md.subscribeDiscoveries(look); });
   }).catch(() => undefined);
   /* v6.8.8.6 session 3 (Gate N): a click on one of her notifications opens Today. Senses tells the launcher (a broker
      event); the launcher brings this page's browser forward and keeps the click; the page collects it here, every
@@ -247,9 +297,12 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
   (clicks as { unref?: () => void }).unref?.();
   doc?.addEventListener('visibilitychange', pollClicks); win?.addEventListener('focus', pollClicks);
   pollClicks();
+  // v6.8.8.7 s4 (C1, C3): his timers ring here at zero: a short sound, her line as something he set (it waits for him or
+  // her to finish, as a Say does; quiet hours do not silence it); the native notification is the backup.
+  const offTimers = startTimers({ chime, speak: (text, key) => speakUp(host, text, 'timer', { key }) });
   const live = setInterval(() => { const c = host.conversation(); setConversationLive(c.live); idleSince = c.live ? null : idleSince ?? Date.now(); }, 5000);
   (live as { unref?: () => void }).unref?.();
-  return () => { beatNowFn = null; clearTimeout(startTimer); hb.stop(); clock.stop(); offJobs(); offModels(); clearInterval(live); clearInterval(clicks); doc?.removeEventListener('visibilitychange', nudge); win?.removeEventListener('focus', nudge); win?.removeEventListener('pageshow', nudge); doc?.removeEventListener('visibilitychange', pollClicks); win?.removeEventListener('focus', pollClicks); };
+  return () => { beatNowFn = null; clearTimeout(startTimer); hb.stop(); clock.stop(); offTimers(); offJobs(); offModels(); clearInterval(live); clearInterval(clicks); doc?.removeEventListener('visibilitychange', nudge); win?.removeEventListener('focus', nudge); win?.removeEventListener('pageshow', nudge); doc?.removeEventListener('visibilitychange', pollClicks); win?.removeEventListener('focus', pollClicks); };
 }
 
 /** v6.8.8.5 session 3 (Gate C2): what she says when a provider lists a new chat model. */
@@ -279,6 +332,7 @@ export async function countSaid(text: string, outcome: string, deps: { count?: (
 /** A Say automation Ty set: spoken through the same turn rules (never over Ty or TAI's reply: it waits; a Stop after it
  *  was due drops it; never while taking minutes). The speak-up setting does not silence Ty's own Say (his instruction). */
 export async function sayWhenQuiet<R>(host: Pick<StandingHost, 'conversation' | 'lastStopAt'>, say: () => Promise<R>, stopped: () => R, held: () => R, wait = (ms: number) => new Promise(r => setTimeout(r, ms))): Promise<R> {
+  await afterReplay();   // U3: a Say waits out a replay
   const asked = Date.now();
   for (let tries = 0; tries < SPEAK_TRIES; tries++) {
     const c = host.conversation();

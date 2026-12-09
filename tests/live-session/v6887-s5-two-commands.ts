@@ -1,0 +1,248 @@
+// v6.8.8.7 session 5, Gates F6 and F7: up to two Mac commands in one message, in his order, and the command read first under
+// deep brain first. The real mac/commands.ts (runMacCommands, withMacCommands), the real governed dispatcher and consent ledger
+// with the Senses fixture twins (apps, media) behind a stand-in launcher transport, the real router/commandRead.ts and
+// router.ts (commandsOf, createTypedRouter, readCommandsFirst), the real createHybridBrain with fake Apple and fake deep seat,
+// and the real runDeepTool with fake deps. Made-up app and shortcut names; nothing reads today's date; no Mac, no model, no
+// network. $0.
+// Proves: two commands run in order and say one marked line (one onText); a first that asks first holds the second and his yes
+// runs it then the second (his no records the second as not run); a first that fails stops the second, recorded as not run;
+// never more than two; commandsOf reads a pair from the facts' then_* fields and the router and the hybrid brain carry it
+// (opts.macCommand takes the list); the deep brain's two Mac calls run in order, a non-Mac call after them is recorded not run,
+// and a first call that is not a Mac command runs alone; under deep brain first with the read on, a command turn runs the
+// command and the deep brain is never asked, a turn that is not one reaches the deep brain only after the read ended (one
+// after the other), the route says commandFirst, and with the read off nothing is read first.
+import '../support/setup';
+import { strict as assert } from 'node:assert';
+import { createSensesTwins } from '../../scripts/tai-native/fixture-senses.mjs';
+import { runMacCommands, runMacCommand, withMacCommands, pendingMacCommand, resetMacCommandsForTests, APP_OPEN_CAPABILITY, MEDIA_CAPABILITY, type MacCommand } from '../../src/utils/tai/mac/commands';
+import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
+import { dispatchSnapshot, setDispatchInputsForTests, resetDispatcherForTests } from '../../src/utils/tai/capabilities/dispatch';
+import type { ResolverInputs } from '../../src/utils/tai/capabilities/resolve';
+import { CLOUD_PREF_DEFAULTS } from '../../src/utils/tai/cloudPrefs';
+import { loadShortcutPrefs, resetShortcutPrefsForTests, setCapabilityAsksFirst } from '../../src/utils/tai/shortcutPrefs';
+import { resetOwnerShortcutsForTests } from '../../src/utils/tai/ownerShortcuts';
+import { commandOf, commandsOf, commandFields } from '../../src/utils/tai/router/commandRead';
+import { createTypedRouter, readCommandsFirst, type CommandAsk, type Decide, type Facts } from '../../src/utils/tai/router/router';
+import { setArrangementForRun, setDeepTrial } from '../../src/utils/tai/router/intents';
+import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
+import { runDeepTool, MAC_COMMAND_TOOLS, type DeepToolCall, type DeepToolDeps } from '../../src/utils/tai/turn/deepTools';
+import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
+import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+
+const C = { claim: undefined as never, evidence: 'production-behavior' as const };
+const T0 = Date.UTC(2031, 0, 6, 9, 0, 0);   // a made-up fixed morning for the twins (never today)
+const NAMES = ['Yurt Lights On', 'Morning Mode'];
+const OPEN_MUSIC: MacCommand = { kind: 'open_app', name: 'Music' }, PAUSE_MUSIC: MacCommand = { kind: 'media', app: 'music', action: 'pause' }, PLAY_SPOTIFY: MacCommand = { kind: 'media', app: 'spotify', action: 'play' };
+
+/* ── the dispatcher rig (as v6887-s4-hands.ts) ── */
+let twins: Record<string, any>;
+let nativeCalls: Array<{ module: string; op: string; args: Record<string, unknown> }> = [];
+const rig = () => {
+  twins = createSensesTwins({ behave: new Set<string>(), now: () => T0 }) as never; nativeCalls = [];
+  setNativeTransportForTests((async (url: string, init?: RequestInit) => {
+    const path = String(url).replace(/^\/launcher/, ''), body = init?.body ? JSON.parse(String(init.body)) : {};
+    if (path !== '/tai/native/invoke') return new Response('{}', { status: 404 });
+    nativeCalls.push({ module: body.module, op: body.op, args: body.args });
+    const frame = await new Promise<Record<string, unknown>>(resolve => twins[body.module].invoke({ op: body.op, args: body.args ?? {},
+      finish: (result: unknown) => resolve({ t: 'result', result, receipt: { callId: 'c-1', ms: 1 } }), fail: (code: string, message: string, cls: string) => resolve({ t: 'error', code: cls ?? code, message }) }));
+    return new Response(`${JSON.stringify(frame)}\n`);
+  }) as typeof fetch);
+};
+const mod = (id: string, extra: Record<string, unknown> = {}) => ({ id, version: '1', operations: [] as string[], readiness: 'ready', readinessReason: '', permission: 'not-required', ...extra });
+const inputs = (): ResolverInputs => ({ asOf: T0, native: { apps: { senses: { state: 'ready', modules: [mod('apps', { operations: ['open', 'find'] }), mod('media', { operations: ['control'] }), mod('shortcuts', { operations: ['list', 'run'] })] } } } as never,
+  consent: { capabilities: [] } as never, shortcuts: loadShortcutPrefs(), cloud: { ...CLOUD_PREF_DEFAULTS }, reserved: { 'TAI Save to Notes': true, 'TAI Read Note': true, 'TAI Cloud': true, 'TAI ChatGPT': true }, navigator: true });
+/** `onHerOwn`: the capabilities whose pill is On her own; every other asks first (the default). */
+const fresh = (onHerOwn: string[] = []) => { resetDispatcherForTests(); resetShortcutPrefsForTests(); resetMacCommandsForTests(); resetOwnerShortcutsForTests(); for (const id of onHerOwn) setCapabilityAsksFirst(id, false); setDispatchInputsForTests(inputs); rig(); };
+const ctx = (sessionId = 's-1') => { const routes: Array<Record<string, any>> = [], said: string[] = []; const c = { turnIndex: 1, currentTurnId: 't-1', sessionId, onRoute: (r: Record<string, any>) => { routes.push(r); }, onText: (t: string) => { said.push(t); } } as unknown as TaiResponderContext; return { c, routes, said }; };
+const wrapped = () => { const inner: string[] = []; return { inner, w: withMacCommands({ respond: async (t: string) => { inner.push(t); return 'inner'; } } as unknown as TaiResponder) }; };
+
+fresh([APP_OPEN_CAPABILITY, MEDIA_CAPABILITY]);
+await provesAsync({ ...C, id: 'v6887.s5.f6.two_commands_run_in_order_and_say_one_marked_line', sourceRef: 'mac/commands.ts runMacCommands (steps, say), runMacCommand as a wrapper' }, async () => {
+  const a = ctx(), line = await runMacCommands([OPEN_MUSIC, PLAY_SPOTIFY], a.c, 'owner-intent');
+  assert.deepEqual(nativeCalls.map(c => [c.module, c.op]), [['apps', 'open'], ['media', 'control']], 'in his order, each through the dispatcher');
+  assert.deepEqual(nativeCalls.map(c => c.args), [{ name: 'Music' }, { app: 'spotify', action: 'play' }]);
+  assert.equal(line, 'Music is open. Playing in Spotify.'); assert.deepEqual(a.said, [line], 'one line said, once (one onText)');
+  assert.equal(a.routes.length, 1, 'one marked route record'); assert.deepEqual(a.routes[0]!.macCommand, { kind: 'open_app', outcome: 'done', by: 'command-read', then: { kind: 'media', outcome: 'done' } }); assert.equal(a.routes[0]!.answeredBy, 'none'); assert.deepEqual(a.routes[0]!.host, { kind: 'status', whole: true });
+  assert.match(a.routes[0]!.reason, /Two Mac commands \(open_app, then media\)/, 'the reason names both');
+  assert.equal(pendingMacCommand('s-1'), null, 'nothing waits');
+  // by the deep brain's tool: the same line, marked as its tool
+  const b = ctx(); await runMacCommands([PAUSE_MUSIC, OPEN_MUSIC], b.c, 'conductor'); assert.equal(b.routes[0]!.macCommand.by, 'deep-brain'); assert.deepEqual(nativeCalls.slice(2).map(c => c.module), ['media', 'apps']);
+  // one command through the wrapper is as before: no then, no notRun
+  const c = ctx(); assert.equal(await runMacCommand(OPEN_MUSIC, c.c), 'Music is open.'); assert.deepEqual(c.routes[0]!.macCommand, { kind: 'open_app', outcome: 'done', by: 'command-read' }); assert.match(c.routes[0]!.reason, /^A Mac command \(open_app\)/);
+  // never more than two
+  const before = nativeCalls.length, d = ctx(); await runMacCommands([OPEN_MUSIC, PAUSE_MUSIC, PLAY_SPOTIFY], d.c); assert.equal(nativeCalls.length - before, 2, 'a third is never run'); assert.equal(d.routes[0]!.macCommand.then.kind, 'media');
+  const none = ctx(); assert.equal(await runMacCommands([], none.c).catch(() => 'threw'), 'threw', 'no command is not a run (the caller never gives none)');
+});
+
+fresh();
+await provesAsync({ ...C, id: 'v6887.s5.f6.a_first_that_asks_first_holds_the_second_and_his_yes_runs_it_then_the_second', sourceRef: 'mac/commands.ts runMacCommands (pending with rest), withMacCommands (confirmsRun → [ask.cmd, ...ask.rest])' }, async () => {
+  setCapabilityAsksFirst(MEDIA_CAPABILITY, false); resetDispatcherForTests(); setDispatchInputsForTests(inputs);   // the open asks first; the media is On her own
+  const a = ctx(), line = await runMacCommands([OPEN_MUSIC, PAUSE_MUSIC], a.c);
+  assert.equal(line, 'Open Music? Say yes, or no.', 'only the first is asked: one question'); assert.equal(nativeCalls.length, 0, 'nothing ran: not the second either');
+  assert.deepEqual(pendingMacCommand('s-1'), OPEN_MUSIC); assert.deepEqual(a.routes[0]!.macCommand, { kind: 'open_app', outcome: 'asked', by: 'command-read' }, 'the route says it asked; the second is not recorded as run');
+  const { inner, w } = wrapped(), b = ctx(), out = await w.respond('Yes please', b.c);
+  assert.equal(out, 'Music is open. Paused Music.', 'his yes ran the first, then the second'); assert.deepEqual(inner, [], 'his yes was LocAI\'s to read');
+  assert.deepEqual(nativeCalls.map(c => [c.module, c.op]), [['apps', 'open'], ['media', 'control']]); assert.deepEqual(b.routes[0]!.macCommand, { kind: 'open_app', outcome: 'done', by: 'command-read', then: { kind: 'media', outcome: 'done' } }); assert.deepEqual(b.said, [out]);
+  assert.equal(pendingMacCommand('s-1'), null, 'spent'); assert.equal(await w.respond('yes', ctx().c), 'inner', 'a second yes runs nothing'); assert.equal(nativeCalls.length, 2);
+  // the second asks too: each by its own pill again, so the second is asked after the first ran
+  fresh(); const c = ctx(); await runMacCommands([OPEN_MUSIC, PAUSE_MUSIC], c.c); const y = wrapped(), d = ctx();
+  const line2 = await y.w.respond('yes', d.c); assert.equal(line2, 'Music is open. Pause in Music? Say yes, or no.', 'the first ran; the second asks by its own pill'); assert.deepEqual(nativeCalls.map(x => x.module), ['apps']); assert.deepEqual(pendingMacCommand('s-1'), PAUSE_MUSIC);
+  assert.deepEqual(d.routes[0]!.macCommand, { kind: 'open_app', outcome: 'done', by: 'command-read', then: { kind: 'media', outcome: 'asked' } });
+  const e = ctx(); assert.equal(await y.w.respond('yes', e.c), 'Paused Music.'); assert.deepEqual(nativeCalls.map(x => x.module), ['apps', 'media']);
+  // his no: nothing runs, and the second is recorded as not run
+  fresh(); setCapabilityAsksFirst(MEDIA_CAPABILITY, false); resetDispatcherForTests(); setDispatchInputsForTests(inputs); await runMacCommands([OPEN_MUSIC, PAUSE_MUSIC], ctx().c);
+  const f = ctx(), no = await wrapped().w.respond('No thanks', f.c); assert.equal(no, 'Okay, I won\'t.'); assert.equal(nativeCalls.length, 0); assert.deepEqual(f.routes[0]!.macCommand, { kind: 'open_app', outcome: 'declined', by: 'command-read', notRun: 'media' });
+  // anything else drops the question and runs nothing
+  fresh(); await runMacCommands([OPEN_MUSIC, PAUSE_MUSIC], ctx().c); const g = wrapped(); assert.equal(await g.w.respond('What time is it in Lisbon?', ctx().c), 'inner'); assert.equal(nativeCalls.length, 0); assert.equal(pendingMacCommand('s-1'), null);
+});
+
+fresh([APP_OPEN_CAPABILITY, MEDIA_CAPABILITY]);
+await provesAsync({ ...C, id: 'v6887.s5.f6.a_first_that_fails_stops_the_second_and_it_is_recorded_not_run', sourceRef: 'mac/commands.ts runMacCommands (outcome not done → notRun)' }, async () => {
+  const dispatch = (async (req: { id: string }) => req.id === APP_OPEN_CAPABILITY ? { status: 'failed', reason: 'Music cannot be found', error: new Error('Music cannot be found') } : { status: 'ran', result: { value: {} } }) as never;
+  const a = ctx(), line = await runMacCommands([OPEN_MUSIC, PAUSE_MUSIC], a.c, 'owner-intent', { dispatch });
+  assert.equal(line, 'Open Music didn\'t happen: Music cannot be found.', 'only the first\'s line'); assert.deepEqual(a.said, [line]);
+  assert.deepEqual(a.routes[0]!.macCommand, { kind: 'open_app', outcome: 'failed', by: 'command-read', notRun: 'media' }, 'the second is recorded as not run'); assert.match(a.routes[0]!.reason, /The next one \(media\) was not run\./);
+  assert.equal(nativeCalls.length, 0, 'the second never reached the Mac');
+  for (const status of ['refused', 'declined']) { const r = ctx(); const dd = (async () => ({ status, reason: `it was ${status}.` })) as never; await runMacCommands([OPEN_MUSIC, PAUSE_MUSIC], r.c, 'owner-intent', { dispatch: dd }); assert.deepEqual(r.routes[0]!.macCommand, { kind: 'open_app', outcome: status, by: 'command-read', notRun: 'media' }, `${status}: the second is not run`); }
+  // a second that fails is said after the first, both recorded
+  const calls: string[] = []; const second = (async (req: { id: string }) => { calls.push(req.id); return req.id === MEDIA_CAPABILITY ? { status: 'failed', reason: 'no player', error: new Error('no player') } : { status: 'ran', result: { value: {} } }; }) as never;
+  const b = ctx(), l2 = await runMacCommands([OPEN_MUSIC, PAUSE_MUSIC], b.c, 'owner-intent', { dispatch: second }); assert.deepEqual(calls, [APP_OPEN_CAPABILITY, MEDIA_CAPABILITY]); assert.match(l2, /^Music is open\. Pause in Music didn't happen: no player\.$/); assert.deepEqual(b.routes[0]!.macCommand, { kind: 'open_app', outcome: 'done', by: 'command-read', then: { kind: 'media', outcome: 'failed' } });
+  // a shortcut first asks its own question: the rest is not run
+  const asked: string[] = []; const sc = ctx(), shortcutLine = await runMacCommands([{ kind: 'shortcut', name: 'Morning Mode' }, OPEN_MUSIC], sc.c, 'owner-intent', { askShortcut: (async (name: string) => { asked.push(name); return { line: 'Run Morning Mode with no input? Say yes, or tap Run.', ran: false }; }) as never });
+  assert.equal(shortcutLine, 'Run Morning Mode with no input? Say yes, or tap Run.'); assert.deepEqual(asked, ['Morning Mode']); assert.deepEqual(sc.routes[0]!.macCommand, { kind: 'shortcut', outcome: 'asked', by: 'command-read', notRun: 'open_app' }); assert.equal(pendingMacCommand('s-1'), null, 'a shortcut\'s question is its own (never this one)'); assert.equal(nativeCalls.length, 0);
+});
+
+/* ── the read: commandsOf, the router, the hybrid brain ── */
+proves({ ...C, id: 'v6887.s5.f6.commandsOf_reads_a_pair_from_the_first_and_then_fields', sourceRef: 'router/commandRead.ts commandsOf' }, () => {
+  assert.deepEqual(commandsOf({ command: 'open_app', app_name: 'Spotify', then_command: 'media', media_app: 'spotify', then_media_action: 'play' }, NAMES), [{ kind: 'open_app', name: 'Spotify' }, { kind: 'media', app: 'spotify', action: 'play' }], 'a second media shares media_app');
+  assert.deepEqual(commandsOf({ command: 'open_app', app_name: 'Safari', then_command: 'set_timer', then_minutes: '5' }), [{ kind: 'open_app', name: 'Safari' }, { kind: 'set_timer', minutes: 5, label: null }], 'a timer\'s minutes as the read\'s own string');
+  assert.deepEqual(commandsOf({ command: 'media', media_app: 'music', media_action: 'pause', then_command: 'set_timer', then_minutes: '20 minutes' }), [{ kind: 'media', app: 'music', action: 'pause' }, { kind: 'set_timer', minutes: 20, label: null }]);
+  assert.deepEqual(commandsOf({ command: 'shortcut', shortcut: 'Yurt Lights On', then_command: 'open_app', then_app_name: 'Calendar' }, NAMES), [{ kind: 'shortcut', name: 'Yurt Lights On' }, { kind: 'open_app', name: 'Calendar' }]);
+  assert.deepEqual(commandsOf({ command: 'open_app', app_name: 'TV', then_command: 'shortcut', then_shortcut: 'Morning Mode' }, NAMES).map(c => c.kind), ['open_app', 'shortcut'], 'a second shortcut from then_shortcut');
+  assert.deepEqual(commandsOf({ command: 'open_app', app_name: 'Notes', then_command: 'open_app', then_app_name: 'Mail' }), [{ kind: 'open_app', name: 'Notes' }, { kind: 'open_app', name: 'Mail' }], 'the same kind twice');
+  // what is not a pair
+  assert.deepEqual(commandsOf({ command: 'open_app', app_name: 'Music' }), [{ kind: 'open_app', name: 'Music' }]); assert.deepEqual(commandsOf({ command: 'open_app', app_name: 'Music', then_command: 'none' }), [{ kind: 'open_app', name: 'Music' }]);
+  assert.deepEqual(commandsOf({ command: 'open_app', app_name: 'Music', then_command: 'media', then_media_action: 'stop' }), [{ kind: 'open_app', name: 'Music' }], 'a second the host cannot use is left out, the first still stands');
+  assert.deepEqual(commandsOf({ command: 'open_app', app_name: 'Music', then_command: 'set_timer', then_minutes: 'soon' }), [{ kind: 'open_app', name: 'Music' }]); assert.deepEqual(commandsOf({ command: 'open_app', app_name: 'Music', then_command: 'shortcut', then_shortcut: 'Rm Everything' }, NAMES).length, 1);
+  assert.deepEqual(commandsOf({ command: 'none', then_command: 'media', then_media_action: 'play' }), [], 'no first, no pair'); assert.deepEqual(commandsOf({ command: 'open_app', app_name: '', then_command: 'media', then_media_action: 'play' }), [], 'a first the host cannot use: none');
+  for (const v of [null, undefined, 'x', 7, []]) assert.deepEqual(commandsOf(v as never), [], JSON.stringify(v));
+  assert.deepEqual(commandsOf({ command: 'open_app', app_name: 'A', then_command: 'media', then_media_action: 'play', media_app: 'tv' }).slice(0, 1), [commandOf({ command: 'open_app', app_name: 'A' })], 'commandOf is the first alone');
+  const names = (commandFields(NAMES) as Array<{ name: string }>).map(f => f.name); for (const f of ['then_command', 'then_app_name', 'then_media_action', 'then_minutes', 'then_shortcut']) assert.ok(names.includes(f), `${f} is asked`);
+});
+
+const BASE = { intent: 'quick-fact', fast_lane_ok: true, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false };
+await provesAsync({ ...C, id: 'v6887.s5.f6.the_router_carries_the_pair_as_command_and_commandThen_and_the_hybrid_runs_both_in_one_call', sourceRef: 'router/router.ts createTypedRouter (commandsOf → command, commandThen); brains/hybridBrain.ts decision.command → opts.macCommand([command, commandThen])' }, async () => {
+  const pair = { command: 'open_app', app_name: 'Spotify', then_command: 'media', media_app: 'spotify', then_media_action: 'play' };
+  for (const way of ['own-call', 'turn-facts'] as const) {
+    const records: Array<Record<string, any>> = [];
+    const route = createTypedRouter({ decide: (async () => ({ values: BASE, ms: 1 })) as Decide, facts: (async () => ({ values: { request: 'none', ...(way === 'turn-facts' ? pair : {}) }, ms: 1 })) as Facts, command: (async () => ({ values: pair, ms: 1 })) as CommandAsk, commandRead: () => way, shortcutNames: () => NAMES, rules: async () => ({ rules: [] }) as never, record: d => { records.push(d); } });
+    const d = await route('Open Spotify, then press play.', { turnIndex: 1, currentTurnId: 'r1' } as never, { appleReady: true } as never);
+    assert.deepEqual(d.command, { kind: 'open_app', name: 'Spotify' }, way); assert.deepEqual(d.commandThen, { kind: 'media', app: 'spotify', action: 'play' }, `${way}: the second, in his order`);
+    const one = createTypedRouter({ decide: (async () => ({ values: BASE, ms: 1 })) as Decide, facts: (async () => ({ values: { request: 'none' }, ms: 1 })) as Facts, command: (async () => ({ values: { command: 'open_app', app_name: 'Music' }, ms: 1 })) as CommandAsk, commandRead: () => 'own-call', shortcutNames: () => [], rules: async () => ({ rules: [] }) as never, record: () => {} });
+    const o = await one('Open Music.', { turnIndex: 1, currentTurnId: 'r2' } as never, { appleReady: true } as never); assert.equal(o.commandThen, undefined, 'one command: no second');
+  }
+  // the hybrid brain: one runner call with both, one line, no seat asked
+  const seen = { qwen: 0, batches: [] as MacCommand[][] }, said: string[] = [];
+  const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }), lastReplyRef: () => ({ id: 'r' }), discardReply: () => {}, respond: async (_t: string, c: TaiResponderContext) => { c.onText?.('Apple answers.'); return 'Apple answers.'; } };
+  const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {}, respond: async () => { seen.qwen++; return 'Qwen answers.'; } };
+  const brain = createHybridBrain({ qwen: qwen as never, apple: apple as never, route: createTypedRouter({ decide: (async () => ({ values: BASE, ms: 1 })) as Decide, facts: (async () => ({ values: { request: 'none' }, ms: 1 })) as Facts, command: (async () => ({ values: pair, ms: 1 })) as CommandAsk, commandRead: () => 'own-call', shortcutNames: () => NAMES, rules: async () => ({ rules: [] }) as never, record: () => {} }), hub: null,
+    localBrain: (() => ({ preference: 'automatic', windowBasis: 'runtime-reported' })) as never, qwenHeadStart: () => false, assists: false, decisionHoldMs: 0, lateDecisionCapMs: 0,
+    macCommand: (async (cmds: readonly MacCommand[], c: TaiResponderContext, by: string) => { seen.batches.push([...cmds]); assert.equal(by, 'owner-intent'); const line = 'Spotify is open. Playing in Spotify.'; c.onText?.(line); return line; }) as never } as never);
+  await (brain as unknown as { prepare(s: AbortSignal): Promise<void> }).prepare(new AbortController().signal);
+  const out = await (brain as unknown as TaiResponder).respond('Open Spotify, then press play.', { turnIndex: 1, history: [], currentTurnId: 't-1', sessionId: 'two', origin: 'typed', onRoute: () => {}, onText: (t: string) => { said.push(t); } } as unknown as TaiResponderContext);
+  assert.deepEqual(seen.batches, [[{ kind: 'open_app', name: 'Spotify' }, { kind: 'media', app: 'spotify', action: 'play' }]], 'one call to the runner, with both, in order'); assert.equal(out, 'Spotify is open. Playing in Spotify.'); assert.equal(seen.qwen, 0, 'no deep seat'); assert.deepEqual(said, [out], 'one line said');
+});
+
+/* ── the deep brain's tools ── */
+await provesAsync({ ...C, id: 'v6887.s5.f6.the_deep_brain_calls_two_mac_commands_and_both_run_a_non_mac_call_after_them_is_recorded_not_run', sourceRef: 'turn/deepTools.ts runDeepTool (macRun, deepTool.also, deepTool.notRun), MAC_COMMAND_TOOLS' }, async () => {
+  const batches: MacCommand[][] = [], routes: Array<Record<string, any>> = [], seatSaid: string[] = [], lookups: string[] = [];
+  const seat = { respond: async (t: string) => { seatSaid.push(t); return 'seat says'; } } as unknown as TaiResponder;
+  const context = { sessionId: 's-1', currentTurnId: 't-1', onRoute: (r: Record<string, any>) => routes.push(r), onText: () => {} } as unknown as TaiResponderContext;
+  const deps: DeepToolDeps = { mac: (async (cmds: readonly MacCommand[]) => { batches.push([...cmds]); return `Ran ${cmds.map(c => c.kind).join(' then ')}.`; }) as never, lookUp: (async (_s: unknown, _t: string, q: string) => { lookups.push(q); return { answered: true, text: 'From the pages.', outcome: 'answered' }; }) as never };
+  const call = (name: string, args: Record<string, unknown> = {}): DeepToolCall => ({ id: `c-${name}`, name, arguments: JSON.stringify(args) });
+  let from = 0;   // the first deepTool record of the last run (a look-up adds an outcome record after it)
+  const run = (calls: DeepToolCall[], words = '') => { from = routes.length; return runDeepTool({ text: 'His sentence.', words, calls, context, seat, deps }); };
+  const lastTool = () => routes.slice(from).find(r => r.deepTool)!.deepTool;
+  assert.deepEqual([...MAC_COMMAND_TOOLS].sort(), ['cancel_timer', 'control_media', 'open_app', 'run_shortcut', 'set_timer', 'time_left']);
+  assert.equal(await run([call('open_app', { name: 'Spotify' }), call('control_media', { app: 'spotify', action: 'play' })]), 'Ran open_app then media.', 'open_app and control_media: both run, in the order called');
+  assert.deepEqual(batches.at(-1), [{ kind: 'open_app', name: 'Spotify' }, { kind: 'media', app: 'spotify', action: 'play' }]); assert.deepEqual(lastTool(), { called: ['open_app', 'control_media'], ran: 'open_app', also: 'control_media' }, 'the route says the second ran too');
+  assert.equal(await run([call('control_media', { app: 'tv', action: 'pause' }), call('open_app', { name: 'Notes' })], 'Sure.'), 'Sure. Ran media then open_app.', 'her words first, then the one line'); assert.deepEqual(batches.at(-1)!.map(c => c.kind), ['media', 'open_app'], 'the order called, not the order of the tools');
+  // open_app + look_up: the look-up is not run, and recorded
+  const n = batches.length; assert.equal(await run([call('open_app', { name: 'Music' }), call('look_up', { query: 'tea' })]), 'Ran open_app.'); assert.equal(batches.length, n + 1); assert.deepEqual(batches.at(-1), [{ kind: 'open_app', name: 'Music' }]); assert.deepEqual(lookups, [], 'look_up did not run');
+  assert.deepEqual(lastTool(), { called: ['open_app', 'look_up'], ran: 'open_app', notRun: ['look_up'] }, 'recorded as not run');
+  // a first call that is not a Mac command runs alone: the Mac call after it is not run
+  assert.equal(await run([call('look_up', { query: 'tea' }), call('open_app', { name: 'Music' })]), 'From the pages.'); assert.deepEqual(lookups, ['tea']); assert.equal(batches.length, n + 1, 'no command ran'); assert.deepEqual(lastTool(), { called: ['look_up', 'open_app'], ran: 'look_up', notRun: ['open_app'] });
+  // three Mac calls: two run, the third recorded
+  assert.equal(await run([call('open_app', { name: 'A' }), call('open_app', { name: 'B' }), call('set_timer', { minutes: 5 })]), 'Ran open_app then open_app.'); assert.deepEqual(lastTool(), { called: ['open_app', 'open_app', 'set_timer'], ran: 'open_app', also: 'open_app', notRun: ['set_timer'] });
+  // a Mac call the host cannot read is skipped, not run, and the next readable one runs with the first
+  assert.equal(await run([call('open_app', { name: 'Music' }), call('control_media', { app: 'music', action: 'stop' }), call('time_left')]), 'Ran open_app then time_left.', 'an unreadable second is left out'); assert.deepEqual(batches.at(-1)!.map(c => c.kind), ['open_app', 'time_left']);
+  // none readable: answered as any turn
+  assert.equal(await run([call('open_app', {})]), 'seat says', 'a call LocAI cannot read: the seat answers'); assert.deepEqual(seatSaid, ['His sentence.']);
+  // a single Mac call is as before
+  assert.equal(await run([call('set_timer', { minutes: 10, label: 'tea' })]), 'Ran set_timer.'); assert.deepEqual(lastTool(), { called: ['set_timer'], ran: 'set_timer' }, 'no also, no notRun for a lone call');
+});
+
+/* ── F7: the command read first under deep brain first ── */
+function deepFirstRig(o: { first: (text: string) => Promise<{ commands: MacCommand[]; ms: number; way: 'own-call' | 'turn-facts' } | null> | undefined }) {
+  const order: string[] = [], batches: MacCommand[][] = [], qwenCtx: TaiResponderContext[] = [];
+  const decide: Decide = (async () => { order.push('router-decide'); return { values: BASE, ms: 1 }; }) as unknown as Decide, facts: Facts = (async () => { order.push('router-facts'); return { values: { request: 'none' }, ms: 1 }; }) as Facts;
+  const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }), lastReplyRef: () => ({ id: 'r' }), discardReply: () => {}, respond: async (_t: string, c: TaiResponderContext) => { order.push('apple'); c.onText?.('Apple answers.'); return 'Apple answers.'; } };
+  const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {}, respond: async (_t: string, c: TaiResponderContext) => { order.push('deep'); qwenCtx.push(c); c.onText?.('Deep answers.'); return 'Deep answers.'; } };
+  const brain = createHybridBrain({ qwen: qwen as never, apple: apple as never, route: createTypedRouter({ decide, facts, rules: async () => ({ rules: [] }) as never, record: () => {} }), hub: null, localBrain: (() => ({ preference: 'automatic', windowBasis: 'runtime-reported' })) as never, qwenHeadStart: () => false, assists: false, decisionHoldMs: 0, lateDecisionCapMs: 0,
+    deepFirstReady: async () => true, ...(o.first ? { commandFirst: (async (text: string) => { order.push('read-start'); const r = await o.first(text); order.push('read-end'); return r; }) as never } : {}),
+    macCommand: (async (cmds: readonly MacCommand[], c: TaiResponderContext, by: string) => { order.push(`mac:${cmds.map(x => x.kind).join('+')}:${by}`); batches.push([...cmds]); const line = `Ran ${cmds.map(x => x.kind).join(' then ')}.`; c.onText?.(line); return line; }) as never } as never);
+  let n = 0;
+  return { order, batches, qwenCtx, ready: () => (brain as unknown as { prepare(s: AbortSignal): Promise<void> }).prepare(new AbortController().signal),
+    turn: async (text: string, extra: Record<string, unknown> = {}) => { n++; const routes: Array<Record<string, any>> = []; const out = await (brain as unknown as TaiResponder).respond(text, { turnIndex: n, history: [], currentTurnId: `t-${n}`, sessionId: 'deep-first', origin: 'typed', onRoute: (r: Record<string, any>) => { routes.push(r); }, onText: () => {}, ...extra } as unknown as TaiResponderContext); return { out, routes }; } };
+}
+await provesAsync({ ...C, id: 'v6887.s5.f7.under_deep_first_a_command_turn_runs_the_command_and_the_deep_brain_is_never_asked', sourceRef: 'brains/hybridBrain.ts deep-first branch (opts.commandFirst → macCommand)' }, async () => {
+  try {
+    setArrangementForRun({ arrangement: 'deep-first', deepTools: true });
+    const h = deepFirstRig({ first: async () => ({ commands: [{ kind: 'open_app', name: 'Music' }, PAUSE_MUSIC], ms: 12, way: 'own-call' }) }); await h.ready();
+    const t = await h.turn('Open Music and pause it.');
+    assert.equal(t.out, 'Ran open_app then media.'); assert.deepEqual(h.order, ['read-start', 'read-end', 'mac:open_app+media:owner-intent'], 'the read, then the command; no router, no Apple, no deep brain'); assert.deepEqual(h.batches, [[{ kind: 'open_app', name: 'Music' }, PAUSE_MUSIC]]);
+    const cf = t.routes.find(r => r.commandFirst)!.commandFirst; assert.deepEqual(cf, { way: 'own-call', ms: 12, command: 'open_app' }, 'the route says the read went first and what it named');
+    assert.ok(t.routes.some(r => r.turnArrangement === 'deep-first' && r.tier === 'apple-model' && /no deep brain was asked/.test(r.reason)), 'the route says deep-first and that no deep brain was asked'); assert.ok(!t.routes.some(r => r.answeredBy === 'qwen'));
+    // a turn LocAI Voice did not settle is not read first (his next words join it): it goes to the deep brain
+    const u = deepFirstRig({ first: async () => { throw new Error('not asked'); } }); await u.ready(); const ut = await u.turn('Open Music.', { turnSettled: false }); assert.equal(ut.out, 'Deep answers.'); assert.deepEqual(u.order, ['deep']); assert.ok(!ut.routes.some(r => r.commandFirst));
+  } finally { setArrangementForRun(null); }
+});
+
+await provesAsync({ ...C, id: 'v6887.s5.f7.a_turn_that_is_not_a_command_reaches_the_deep_brain_only_after_the_read_finished', sourceRef: 'brains/hybridBrain.ts deep-first branch (timedWait command-first, then qwen.respond)' }, async () => {
+  try {
+    setArrangementForRun({ arrangement: 'deep-first', deepTools: true });
+    let open: () => void = () => {}; const gate = new Promise<void>(r => { open = r; });
+    const h = deepFirstRig({ first: async () => { await gate; return { commands: [], ms: 40, way: 'turn-facts' }; } }); await h.ready();
+    const pending = h.turn('Why is my mix muddy in the low mids?'); await new Promise(r => setTimeout(r, 25));
+    assert.deepEqual(h.order, ['read-start'], 'while the read is out the deep brain has not been asked: one after the other, never both'); open();
+    const t = await pending; assert.deepEqual(h.order, ['read-start', 'read-end', 'deep'], 'the deep brain after the read ended'); assert.equal(t.out, 'Deep answers.'); assert.deepEqual(h.batches, [], 'no command ran'); assert.ok(!h.order.some(x => x.startsWith('router')), 'the router was never asked either');
+    assert.deepEqual(t.routes.find(r => r.commandFirst)!.commandFirst, { way: 'turn-facts', ms: 40, command: 'none' }, 'the read is recorded, naming none'); assert.equal((h.qwenCtx[0] as { deepFirst?: boolean }).deepFirst, true);
+    // a read that fails or answers nothing (null) goes on to the deep brain, with no mark
+    const fail = deepFirstRig({ first: async () => null }); await fail.ready(); const ft = await fail.turn('Why is my mix muddy?'); assert.deepEqual(fail.order, ['read-start', 'read-end', 'deep']); assert.ok(!ft.routes.some(r => r.commandFirst), 'nothing to record');
+    const boom = deepFirstRig({ first: async () => { throw new Error('read failed'); } }); await boom.ready(); const bt = await boom.turn('Why is my mix muddy?'); assert.equal(bt.out, 'Deep answers.', 'a failed read is not a failed turn'); assert.deepEqual(boom.order, ['read-start', 'deep']);
+    // a stopped turn: the read's cancel is the turn's
+    const stop = new AbortController(); const stopped = deepFirstRig({ first: async () => { stop.abort(); throw Object.assign(new Error('Cancelled'), { name: 'AbortError' }); } }); await stopped.ready();
+    await assert.rejects(() => stopped.turn('Why is my mix muddy?', { signal: stop.signal }), /Cancelled/); assert.ok(!stopped.order.includes('deep'), 'a stopped turn never reaches the deep brain');
+  } finally { setArrangementForRun(null); }
+});
+
+await provesAsync({ ...C, id: 'v6887.s5.f7.with_the_read_off_nothing_is_read_first_and_readCommandsFirst_reads_by_the_arrangement_in_use', sourceRef: 'router/router.ts readCommandsFirst (commandReadNow null → null; own-call; turn-facts; failure → null; cancel throws); brains/hybridBrain.ts default opts.commandFirst' }, async () => {
+  // off by default (no trial): the default read asks nothing, so the deep brain gets the turn at once
+  try {
+    setArrangementForRun({ arrangement: 'deep-first', deepTools: true }); setDeepTrial(false);
+    const h = deepFirstRig({ first: undefined as never }); await h.ready(); const t = await h.turn('Open Music.');
+    assert.equal(t.out, 'Deep answers.'); assert.deepEqual(h.order, ['deep'], 'read off: no read, no command, the deep brain'); assert.ok(!t.routes.some(r => r.commandFirst));
+  } finally { setArrangementForRun(null); setDeepTrial(false); }
+  const asked: string[] = [], dep = { now: (() => { let t = 1000; return () => (t += 7); })(), shortcutNames: () => NAMES };
+  assert.equal(await readCommandsFirst('Open Music.', undefined, { ...dep, commandRead: () => null, command: (async () => { asked.push('own'); return { values: {} }; }) as CommandAsk }), null, 'off: null, nothing asked'); assert.deepEqual(asked, []);
+  const own = await readCommandsFirst('Open Spotify, then press play.', undefined, { ...dep, commandRead: () => 'own-call', command: (async (p: string, _s: unknown, names: readonly string[]) => { asked.push(`own:${p}:${names.join('|')}`); return { values: { command: 'open_app', app_name: 'Spotify', then_command: 'media', media_app: 'spotify', then_media_action: 'play' } }; }) as CommandAsk });
+  assert.deepEqual(own!.commands, [{ kind: 'open_app', name: 'Spotify' }, PLAY_SPOTIFY]); assert.equal(own!.way, 'own-call'); assert.equal(own!.ms, 7); assert.deepEqual(asked, ['own:Open Spotify, then press play.:Yurt Lights On|Morning Mode'], 'his words and his shortcuts\' names');
+  const extras: Array<readonly unknown[]> = []; const viaFacts = await readCommandsFirst('Hello.', undefined, { ...dep, commandRead: () => 'turn-facts', facts: (async (_p: string, _s: unknown, _e: unknown, extra: readonly unknown[] = []) => { extras.push(extra); return { values: { command: 'none' } }; }) as Facts });
+  assert.deepEqual(viaFacts!.commands, []); assert.equal(viaFacts!.way, 'turn-facts'); assert.deepEqual(extras, [commandFields(NAMES)], 'the facts call carries the read\'s fields');
+  assert.equal(await readCommandsFirst('x', undefined, { ...dep, commandRead: () => 'own-call', command: (async () => { throw new Error('read failed'); }) as CommandAsk }), null, 'a failed read is null: the turn goes on');
+  const stop = new AbortController(); stop.abort();
+  await assert.rejects(() => readCommandsFirst('x', stop.signal, { ...dep, commandRead: () => 'own-call', command: (async () => { throw new Error('whatever'); }) as CommandAsk }), /whatever/, 'a stopped turn\'s error is the turn\'s');
+  await assert.rejects(() => readCommandsFirst('x', undefined, { ...dep, commandRead: () => 'own-call', command: (async () => { throw Object.assign(new Error('Cancelled'), { code: 'cancelled' }); }) as CommandAsk }), /Cancelled/);
+});
+
+finishEvidenceSuite('v6887-s5-two-commands');

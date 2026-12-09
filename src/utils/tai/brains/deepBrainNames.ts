@@ -12,19 +12,20 @@
      name follows the Deep brain setting: "Apple Intelligence + private cloud" or "Qwen + Apple Intelligence".
    - turn source 'qwen-local' and the internal names stay (out of scope: about 30 files).
    Every display and receipt reads the brain through the functions below. */
-export type DeepBrainValue = 'pcc' | 'qwen' | 'apple';
+export type DeepBrainValue = 'pcc' | 'qwen' | 'apple' | 'cloud-pro' | /** v6.8.8.7 s3 (L1): the paid model he chose; its name is the route's `paidModel` */ 'paid';   // v6.8.8.7 s2 (D1): Cloud Pro; 'apple' stays for older records and pictures
 /** The brain's name, as a label ("Private cloud") and in a sentence ("Apple's private cloud"). */
-export const DEEP_BRAIN_LABEL: Readonly<Record<DeepBrainValue, string>> = Object.freeze({ pcc: 'Private cloud', qwen: 'Qwen', apple: 'Apple on device' });
-export const DEEP_BRAIN_SENTENCE: Readonly<Record<DeepBrainValue, string>> = Object.freeze({ pcc: "Apple's private cloud", qwen: 'Qwen', apple: "Apple's on-device model" });
-const valid = (v: unknown): v is DeepBrainValue => v === 'pcc' || v === 'qwen' || v === 'apple';
+export const DEEP_BRAIN_LABEL: Readonly<Record<DeepBrainValue, string>> = Object.freeze({ pcc: 'Private cloud', qwen: 'Qwen', apple: 'Apple on device', 'cloud-pro': 'Cloud Pro', paid: 'Paid brain' });
+export const DEEP_BRAIN_SENTENCE: Readonly<Record<DeepBrainValue, string>> = Object.freeze({ pcc: "Apple's private cloud", qwen: 'Qwen', apple: "Apple's on-device model", 'cloud-pro': 'Cloud Pro', paid: 'the paid brain' });
+const valid = (v: unknown): v is DeepBrainValue => v === 'pcc' || v === 'qwen' || v === 'apple' || v === 'cloud-pro' || v === 'paid';
 /** Who sat in the deep seat for a route: its `deepBrain`, else `fallback` (the setting, for a turn still deciding), else
  *  null: nothing recorded says who (never a guess). */
 export function deepBrainOf(route: { deepBrain?: unknown } | null | undefined, fallback?: DeepBrainValue | null): DeepBrainValue | null {
   return valid(route?.deepBrain) ? route!.deepBrain as DeepBrainValue : fallback ?? null;
 }
-export const deepLabelOf = (route: { deepBrain?: unknown } | null | undefined, fallback?: DeepBrainValue | null): string | null => { const b = deepBrainOf(route, fallback); return b ? DEEP_BRAIN_LABEL[b] : null; };
-/** The hybrid's name for the deep brain setting. */
-export function hybridLabel(setting: 'pcc' | 'qwen'): string { return setting === 'pcc' ? 'Apple Intelligence + private cloud' : 'Qwen + Apple Intelligence'; }
+export const deepLabelOf = (route: { deepBrain?: unknown; paidModel?: unknown } | null | undefined, fallback?: DeepBrainValue | null): string | null => { const b = deepBrainOf(route, fallback); return b === 'paid' && typeof route?.paidModel === 'string' && route.paidModel ? route.paidModel : b ? DEEP_BRAIN_LABEL[b] : null; };
+/** The hybrid's name for the deep brain setting. v6.8.8.7 s5 (U2): with "Apple + Paid Cloud" selected (`paid`, the model's
+ *  name), it names the paid model, never the private cloud. */
+export function hybridLabel(setting: 'pcc' | 'qwen', paid?: string | null): string { return paid ? `Apple Intelligence + ${paid}` : setting === 'pcc' ? 'Apple Intelligence + private cloud' : 'Qwen + Apple Intelligence'; }
 /** LocAI's own reason text (never her words) in the brain's terms: "Qwen" names the deep seat in reasons written before
  *  the brain was known; on a turn the private cloud or Apple on device answered it is shown as that brain. Pure. */
 export function reasonInBrainTerms(reason: string, route: { deepBrain?: unknown } | null | undefined): string {
@@ -33,7 +34,9 @@ export function reasonInBrainTerms(reason: string, route: { deepBrain?: unknown 
   const name = DEEP_BRAIN_SENTENCE[b];
   return reason.replace(/(^|[.:;]\s+)Qwen\b/g, (_m, lead: string) => `${lead}${name[0]!.toUpperCase()}${name.slice(1)}`).replace(/\bQwen\b/g, name);
 }
-/** The request id prefix and runtime a deep-seat receipt names. */
-export function deepReceiptRuntime(pcc: boolean): { prefix: 'pcc' | 'qwen'; runtime: 'fm-serve' | 'mlx-vlm'; runtimeVersion: 'macos-27' | '0.7.8' } {
+/** The request id prefix and runtime a deep-seat receipt names. v6.8.8.7 s5 (U2): a paid turn's receipt names its provider's
+ *  API (`paid-` id, runtime `provider`, its provider as the version), never fm serve or a `pcc-` id. */
+export function deepReceiptRuntime(pcc: boolean, paid?: 'gemini' | 'anthropic' | null): { prefix: 'pcc' | 'qwen' | 'paid'; runtime: 'fm-serve' | 'mlx-vlm' | 'provider'; runtimeVersion: 'macos-27' | '0.7.8' | 'gemini' | 'anthropic' } {
+  if (paid) return { prefix: 'paid', runtime: 'provider', runtimeVersion: paid };
   return pcc ? { prefix: 'pcc', runtime: 'fm-serve', runtimeVersion: 'macos-27' } : { prefix: 'qwen', runtime: 'mlx-vlm', runtimeVersion: '0.7.8' };
 }

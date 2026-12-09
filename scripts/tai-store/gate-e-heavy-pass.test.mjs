@@ -42,7 +42,7 @@ function world({ start = NIGHT, heavyDraft = HEAVY_DRAFT } = {}) {
   let t = start;
   const now = () => t, turns = [], flags = { modelDown: false };
   const pccCalls = [];
-  const pcc = { ready: () => true, quota: async () => ({ appleState: 'below-limit' }),
+  const pcc = { ready: () => true, quota: async () => ({ appleState: 'below-limit' }), plan: async () => ({ allowed: true, line: 'Sleep may use up to 15 more calls.' }),
     chat: async ({ messages }) => {
       pccCalls.push(messages);
       const text = isVariationsAsk(messages) ? JSON.stringify({ variations: rewordings(String(messages[1].content).match(/^The message: (.*)\n/)?.[1] ?? '') })

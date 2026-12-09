@@ -11,7 +11,10 @@
  * capability the top list already shows (Reminders, Mail, Contacts, web pages) is not listed again.
  */
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { TaiReadersPanel } from './TaiReadersPanel';   // v6.8.6.4 Gate 7
+import { TaiReadersPanel, CalendarPills } from './TaiReadersPanel';   // v6.8.6.4 Gate 7
+import { DeepFallbackCard } from './TaiDeepFallback';
+import { PaidSightTag, TaiPaidSightCard } from './TaiPaidSight';   // v6.8.8.7 s4 (P5): one card, and a tag on each source's card
+import { PAID_SIGHT_OF_CAPABILITY, setZeroEgress } from '../utils/tai/brains/paidSight';   // v6.8.8.7 s2 (Gate D2): the depth chart's standing choice
 import { Button, ButtonRow, Card, CardGrid, Popover, Segmented, Stat, StatStrip, TextArea, Toggle } from './ui';
 import { AbilityStatus, MacAccessNote, capabilityFacts, inTopList, macBlocked, standingReadOf } from './TaiCapabilityRow';
 import type { TaiCapability } from '../utils/tai/contracts';
@@ -69,6 +72,8 @@ export function abilityGroupOf(c: Pick<TaiCapability, 'id' | 'method'>): Exclude
 /** How an ability runs when TIA decides, for its card: 'choice' (Ty picks Asks first / On her own), or a fixed answer. */
 export function abilityRuns(c: TaiCapability, letDecide: boolean): { kind: 'choice'; own: boolean } | { kind: 'fixed'; text: string } {
   if (c.effect === 'send' || c.effect === 'delete' || c.effect === 'spend' || c.approval.policy === 'always-ask') return { kind: 'fixed', text: 'Asks every time' };
+  // v6.8.8.7 s4 (H): an ability that acts on the Mac at his word (open an app, the media controls) has the same two pills.
+  if (c.effect === 'create' && c.provenance.declaredBy === 'code' && (c.approval.policy === 'free' || c.approval.policy === 'ask') && c.id.startsWith('mac.')) return { kind: 'choice', own: c.approval.policy === 'free' };
   if (c.effect !== 'read') return { kind: 'fixed', text: c.approval.policy === 'free' ? 'Runs when you ask' : 'Asks first' };
   if (!c.modelCallable || c.approval.policy !== 'auto') return { kind: 'fixed', text: 'Only when you ask' };
   if (!letDecide) return { kind: 'fixed', text: 'Only when you ask (Let TIA decide is off)' };
@@ -132,9 +137,11 @@ export function TaiCapabilitiesView({ minutes, group = 'all', below }: { minutes
       : <span className="tai-chip is-passive" title="LocAI needs this one; it has no switch">Always on</span>;
     const folderCount = findFiles && on && scopes?.length ? (saveFolder ? `Saves into ${scopes[0]}` : `${plural(scopes.length, 'folder')} chosen`) : null;
     return <Card key={c.id} className="tai-capability-row" data-tai-capability={c.id} data-enabled={on ? 'on' : 'off'}
-      title={<span className="tai-capability-title">{c.title}</span>} status={<AbilityStatus c={c} />} control={control} data-tai-callable={callable || undefined}
+      title={<span className="tai-capability-title">{c.title}{PAID_SIGHT_OF_CAPABILITY[c.id] && <> <PaidSightTag source={PAID_SIGHT_OF_CAPABILITY[c.id]!} /></>}</span>} status={<AbilityStatus c={c} />} control={control} data-tai-callable={callable || undefined}
       description={c.description} foot={<span className="tai-capability-facts">{capabilityFacts(c, [folderCount])}</span>}>
       {on && <RunsChoice c={c} letDecide={snap.letTaiDecide} />}
+      {/* v6.8.8.7 s4 (H4): which calendars she reads, as pills; all on until he turns one off. */}
+      {on && c.id === 'sense.calendar.read' && <CalendarPills onChanged={() => void refresh()} />}
       {c.access && <MacAccessNote c={c} onAsked={() => void refresh()} />}
       {findFiles && folders !== null && foldersFor === ledger && <Popover title={saveFolder ? 'The folder TIA may save into' : 'Folders TIA may search'} label={saveFolder ? 'The folder TIA may save into' : 'Folders TIA may search'} onClose={() => setFolders(null)} className="tai-folders-sheet" data-tai-folders-sheet>
         <p className="ui-setting-help">{saveFolder ? 'Choose the one folder TIA may save into when you ask her to save something. She writes Markdown (.md) files there only, never over a file that is already there.' : 'Choose the folders TIA may search, one per line. She searches file names and details there only; what is inside a file is never read.'}</p>
@@ -177,7 +184,7 @@ export function TaiCapabilitiesView({ minutes, group = 'all', below }: { minutes
     {showing('accounts') && section('accounts', <CardGrid><TaiReadersPanel entries={snap.entries} only="accounts" onChanged={() => void refresh()} letDecide={snap.letTaiDecide} />{cardsOf('accounts').map(row)}</CardGrid>)}
     {showing('mac') && section('mac', <CardGrid>{cardsOf('mac').map(row)}{minutes && !snap.entries.some(e => e.id === MINUTES_ROW) && <Card title="Listening & minutes" description="Take minutes, where they go, and how long scribing runs.">{minutesPill(() => setMinutesOpen(true))}</Card>}</CardGrid>)}
     {showing('web') && section('web', <CardGrid><TaiReadersPanel entries={snap.entries} only="web" onChanged={() => void refresh()} letDecide={snap.letTaiDecide} />{cardsOf('web').map(row)}</CardGrid>)}
-    {showing('brains') && section('brains', <CardGrid>{cardsOf('brains').map(row)}</CardGrid>)}
+    {showing('brains') && section('brains', <CardGrid>{cardsOf('brains').map(row)}<DeepFallbackCard /><TaiPaidSightCard /></CardGrid>)}
     {showing('own') && below && section('own', below('own'))}
     {showing('keep') && below && section('keep', below('keep'))}
     <p className="tai-fine tai-capabilities-asof">As of {new Date(snap.asOf).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })} · <Button size="sm" variant="quiet" disabled={busy} onClick={() => void refresh()} data-tai-capabilities-refresh>{busy ? 'Checking…' : 'Refresh'}</Button> · <TaiDeliveryHelp /></p>
@@ -216,7 +223,7 @@ export function ZeroEgressControls() {
     </div>}
     <Card className="tai-capabilities-decide" data-tai-zero-egress={p.zeroEgress ? 'on' : 'off'} title="Zero-egress"
       status={<span className="tai-chip" data-state={p.zeroEgress ? 'ready' : 'unknown'}>{p.zeroEgress ? 'On' : 'Off'}</span>} foot="Overrides every cloud switch"
-      description={p.zeroEgress ? 'Nothing TIA does leaves this Mac: no Apple Cloud, no MacGPT, no weather look-ups, and cloud voice sessions do not connect. Your other cloud settings are kept for when you turn this off.' : 'Off: your cloud settings below decide (Apple Cloud, MacGPT and approved look-ups).'}
-      control={<Toggle label="Zero-egress" checked={p.zeroEgress} onChange={on => saveCloudPrefs({ zeroEgress: on })} showState={false} />} />
+      description={p.zeroEgress ? 'Nothing TIA does leaves this Mac: no Apple Cloud, no MacGPT, no paid model, no weather look-ups, and cloud voice sessions do not connect. What the paid brain may see is all off and stays off.' : 'Off: your cloud settings below decide (Apple Cloud, MacGPT and approved look-ups).'}
+      control={<Toggle label="Zero-egress" checked={p.zeroEgress} onChange={on => setZeroEgress(on)} showState={false} />} />
   </>;
 }

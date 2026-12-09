@@ -51,7 +51,9 @@ export const memoryPickedUpCounts = () => call<PickedUpCounts>('forget-noticed')
 /** One button: forget everything TIA picked up by herself (noticed, now known, and conversation summaries). */
 export const memoryForgetNoticed = () => call<{ removed: number } & PickedUpCounts>('forget-noticed', {});
 /** v6.8.8 Gate M (item 1): a scripted run (the speed check) opens a window while it types, and closes it when it ends. */
-export interface ScriptedWindow { id: string; by: 'probe-kit' | 'speed-check'; startedAt: number; endedAt: number | null }
+/** v6.8.8.7 session 1 (Gate R): `replay` (the conversation replay) lets his explicit "remember…" in, records each memory it
+ *  let in (`kept`), and removes them when it closes (`removed`: how many; memory.mjs). */
+export interface ScriptedWindow { id: string; by: 'probe-kit' | 'speed-check' | 'replay'; startedAt: number; endedAt: number | null; kept?: string[]; removed?: number }
 export const memoryScriptedOpen = (by: ScriptedWindow['by']) => call<{ window: ScriptedWindow }>('scripted', { action: 'open', by }).then(r => r.window);
 export const memoryScriptedClose = (id: string) => call<{ window: ScriptedWindow | null }>('scripted', { action: 'close', id }).then(r => r.window);
 /** A session ended: its owner turns are read on the Mac once it is idle (noticing), and its summary kept as an episode. */
@@ -62,8 +64,9 @@ export const memoryNoticeStatus = () => call<{ queued: number; running: boolean;
 /** v6.8.8.6 session 6B (C3): keep what he told her in this turn, with the noticer's read and rules (noticer.mjs keepTold),
  *  or (with `kept`, the memory she kept on his turn just before) his correction of it. */
 export interface KeepToldResult { kept: TaiMemory | null; refused?: string; duplicate?: boolean; corrected?: { id: string; text: string } | null; removed?: boolean }
-export const memoryKeepTold = (turn: { id: string; text: string }, o: { sessionId?: string; kept?: { id: string; text: string } | null; /** read only whether he corrects `kept` */ correctOnly?: boolean } = {}, signal?: AbortSignal) =>
-  call<KeepToldResult>('keep-told', { turn, ...(o.sessionId ? { sessionId: o.sessionId } : {}), ...(o.kept ? { kept: o.kept } : {}), ...(o.correctOnly ? { correctOnly: true } : {}) }, signal);
+export const memoryKeepTold = (turn: { id: string; text: string }, o: { sessionId?: string; kept?: { id: string; text: string } | null; /** read only whether he corrects `kept` */ correctOnly?: boolean;
+  /** v6.8.8.7 s5 (F9): he asked her to keep it (her remember tool): the keeper's explicit-only screen lets it through */ explicit?: boolean } = {}, signal?: AbortSignal) =>
+  call<KeepToldResult>('keep-told', { turn, ...(o.sessionId ? { sessionId: o.sessionId } : {}), ...(o.kept ? { kept: o.kept } : {}), ...(o.correctOnly ? { correctOnly: true } : {}), ...(o.explicit ? { explicit: true } : {}) }, signal);
 export const memoryExport = () => call<Record<string, unknown>>('export');
 export const memoryPut = (memory: Omit<TaiMemory, 'id' | 'createdAt' | 'updatedAt'>, opts: { by?: 'owner' | 'tai' | 'verifier'; turnRef?: string } = {}) => call<{ memory: TaiMemory; duplicate: boolean; /** v6.8.8 Gate M: a put by 'tai' during a scripted run (memory is null) */ skipped?: string }>('put', { memory, ...opts });
 export const memoryUpdate = (id: string, patch: { text?: string; kind?: TaiMemory['kind'] }) => call<{ memory: TaiMemory }>('update', { id, ...patch }).then(r => r.memory);

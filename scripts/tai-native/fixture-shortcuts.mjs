@@ -21,7 +21,7 @@ const argv = process.argv.slice(2);
 const env = process.env;
 const SLOW_MS = Number(env.LOCAI_FAKE_SHORTCUTS_SLOW_MS) || 3000;
 const FOLDER = 'TAI';
-const RESERVED = ['TAI Cloud', 'TAI ChatGPT'];
+const RESERVED = ['TAI Cloud', 'TAI ChatGPT', 'TAI Cloud Pro'];   // v6.8.8.7 s2 (Gate D1): the third lane shortcut
 const OWNER = ['Summarize Clipboard', 'Morning Brief', 'Log Water', 'Set Focus (iPhone)'];
 const SIM = ['sim-rtf', 'sim-ok', 'sim-ok-slow', 'sim-empty', 'sim-no-output', 'sim-nonzero', 'sim-hang', 'sim-stubborn', 'sim-non-text', 'sim-non-utf8', 'sim-stderr-flood', 'sim-echo'];
 const extra = String(env.LOCAI_FAKE_SHORTCUTS_EXTRA ?? '').split(',').map(s => s.trim()).filter(Boolean);

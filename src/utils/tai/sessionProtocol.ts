@@ -33,8 +33,8 @@ import { deepLabelOf, hybridLabel, reasonInBrainTerms, type DeepBrainValue } fro
  *  turn cut short, a rules line) records none. On a hybrid session the reasons now read in the seat the Deep brain setting
  *  names when the route records none; a route that records Qwen, or the setting on Qwen, keeps the word. */
 const inBrainTerms = <R extends { reason?: string; escalationReason?: string; deepBrain?: unknown }>(r: R, mode?: TaiSessionMode): R => {
-  const seat = r.deepBrain === 'pcc' || r.deepBrain === 'apple' || r.deepBrain === 'qwen' ? r.deepBrain as DeepBrainValue : mode === 'qwen-apple' ? hybridSeat() : null;
-  if (seat !== 'pcc' && seat !== 'apple') return r;
+  const seat = r.deepBrain === 'pcc' || r.deepBrain === 'apple' || r.deepBrain === 'qwen' || r.deepBrain === 'cloud-pro' || r.deepBrain === 'paid' ? r.deepBrain as DeepBrainValue : mode === 'qwen-apple' ? hybridSeat() : null;
+  if (seat !== 'pcc' && seat !== 'apple' && seat !== 'cloud-pro' && seat !== 'paid') return r;
   const as = { deepBrain: seat };
   return { ...r, ...(r.reason ? { reason: reasonInBrainTerms(r.reason, as) } : {}), ...(r.escalationReason ? { escalationReason: reasonInBrainTerms(r.escalationReason, as) } : {}) };
 };
@@ -42,15 +42,25 @@ const inBrainTerms = <R extends { reason?: string; escalationReason?: string; de
  *  components that may read only this module name the brain that answers. v6.8.8.4 A5: and the seat itself. */
 let hybridSeatNow: () => 'pcc' | 'qwen' = () => 'qwen';
 export const hybridSeat = () => hybridSeatNow();
-export const hybridModeName = () => hybridLabel(hybridSeat());
+/** v6.8.8.7 s5 (U2): the paid model selected for this run ("Apple + Paid Cloud"), as the host registers it: its name and
+ *  provider, or null. */
+let hybridPaidNow: () => { name: string; provider: 'gemini' | 'anthropic' } | null = () => null;
+export const hybridPaid = () => { try { return hybridPaidNow(); } catch { return null; } };
+export function setHybridPaid(f: () => { name: string; provider: 'gemini' | 'anthropic' } | null) { hybridPaidNow = f; }
+export const hybridModeName = () => hybridLabel(hybridSeat(), hybridPaid()?.name);
 export function setHybridSeat(f: () => 'pcc' | 'qwen') { hybridSeatNow = f; }
+/** U2: what a session's privacy says leaves the Mac: audio (Google, xAI) or, with the paid model, its deep turns. Pure. */
+export const PAID_EGRESS = Object.freeze({ gemini: 'paid-gemini', anthropic: 'paid-anthropic' } as const);
+export const egressWords = (e: TaiPrivacyV1['egress']): string => e === 'paid-gemini' ? 'deep turns go to Google (Gemini)' : e === 'paid-anthropic' ? 'deep turns go to Anthropic (Claude)' : e === 'google-live' ? 'audio goes to Google' : e === 'xai-realtime' ? 'audio goes to xAI' : 'nothing leaves this Mac';
 /** v6.8.8.4 A5: a hybrid session's own name, from the seat its replies recorded (the latest), else the setting now. A
  *  session whose deep seat was Qwen says "Qwen + Apple Intelligence"; one on the private cloud never says Qwen. */
 export function sessionModeName(s: Pick<TaiSessionV1, 'mode' | 'turns'>): string | null {
   if (s.mode !== 'qwen-apple') return null;
-  let seat: DeepBrainValue | null = null;
-  for (const t of s.turns) if (t.role === 'assistant') { const b = (t.route as { deepBrain?: unknown } | undefined)?.deepBrain; if (b === 'pcc' || b === 'qwen' || b === 'apple') seat = b; }
-  return hybridLabel(seat == null ? hybridSeat() : seat === 'qwen' ? 'qwen' : 'pcc');
+  let seat: DeepBrainValue | null = null, paid: string | null = null;
+  // U2: a reply the paid model wrote names it (its route's `paidModel`), never the private cloud.
+  for (const t of s.turns) if (t.role === 'assistant') { const r = t.route as { deepBrain?: unknown; paidModel?: unknown } | undefined, b = r?.deepBrain; if (b === 'pcc' || b === 'qwen' || b === 'apple' || b === 'cloud-pro' || b === 'paid') { seat = b; paid = b === 'paid' && typeof r?.paidModel === 'string' ? r.paidModel : null; } }
+  if (seat === 'paid') return hybridLabel('pcc', paid ?? hybridPaid()?.name ?? 'paid model');
+  return hybridLabel(seat == null ? hybridSeat() : seat === 'qwen' ? 'qwen' : 'pcc', seat == null ? hybridPaid()?.name : null);
 }
 export type BudgetRoute = 'apple' | 'qwen';
 export interface ContextWindow { route: BudgetRoute; tokens: number; basis: 'runtime-reported' | 'configured' | 'fallback' }
@@ -93,12 +103,15 @@ export type TaiResponderSource = 'gemini-live' | 'xai-realtime' | 'qwen-local' |
 /** v6.8.8.6 session 6C (K5): what came back from a private-cloud call that did not answer, numbers and codes only (the
  *  launcher's receipt: scripts/locai-pcc-service.mjs callFacts): why, the HTTP status, the finish reason, the bytes
  *  received and the time. So a limit can be told from a dropped stream. */
-export interface PccCallFacts { code: string; httpStatus: number | null; finishReason: string | null; bytes: number; ms: number | null }
+export interface PccCallFacts { code: string; httpStatus: number | null; finishReason: string | null; bytes: number; ms: number | null;
+  /** v6.8.8.7 s1 (P1): what Apple said, in its words (at most 200 characters), when it said anything. */
+  message?: string }
 /** 6C (K5): a call's facts as the page received them, bounded and typed (anything else is dropped). Pure. */
 export function pccCallFactsOf(v: unknown): PccCallFacts | undefined {
   if (!v || typeof v !== 'object') return undefined;
   const o = v as Record<string, unknown>, int = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.round(x) : null);
-  return { code: typeof o.code === 'string' ? o.code.slice(0, 40) : 'error', httpStatus: int(o.httpStatus), finishReason: typeof o.finishReason === 'string' ? o.finishReason.slice(0, 32) : null, bytes: int(o.bytes) ?? 0, ms: int(o.ms) };
+  const message = typeof o.message === 'string' ? o.message.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
+  return { code: typeof o.code === 'string' ? o.code.slice(0, 40) : 'error', httpStatus: int(o.httpStatus), finishReason: typeof o.finishReason === 'string' ? o.finishReason.slice(0, 32) : null, bytes: int(o.bytes) ?? 0, ms: int(o.ms), ...(message ? { message } : {}) };
 }
 export interface TaiLocalGenerationReceipt {
   /** v6.8.7.1 Gate 4 (D5): the context packer's record for this request (context/budget.ts). */
@@ -123,8 +136,8 @@ export interface TaiLocalGenerationReceipt {
   requestId: string;
   modelId: string;
   /** v6.8.8.2 Gate F (F4): fm serve on a private-cloud turn (brains/deepBrainNames.ts), mlx-vlm on Qwen's. */
-  runtime: 'mlx-vlm' | 'fm-serve';
-  runtimeVersion: '0.7.8' | 'macos-27';
+  runtime: 'mlx-vlm' | 'fm-serve' | /** v6.8.8.7 s5 (U2): a paid turn: its provider's API */ 'provider';
+  runtimeVersion: '0.7.8' | 'macos-27' | 'gemini' | 'anthropic';
   configSha256: string;
   contextTokens: number;
   /** v6.8.5.2 (Gate C) — the sampling this request actually used, as the worker echoed it, and the TAI model
@@ -146,6 +159,8 @@ export interface TaiLocalGenerationReceipt {
   finishReason?: string;
   /** v6.8.8.6 session 6C (K5): a private-cloud deep turn whose call did not answer: what came back. */
   pccCall?: PccCallFacts;
+  /** v6.8.8.7 s3 (L1.4): a paid deep turn: its model, tokens and cost (null when the provider gave no price). */
+  paid?: { provider: 'gemini' | 'anthropic'; model: string; inputTokens: number | null; outputTokens: number | null; costUsd: number | null; tools?: { on: string[]; used: Array<{ tool: string; count: number }>; usd: number | null } };
   /** v6.8.5.1 — present only on a look turn: scalar facts about the one image Qwen received, never its pixels. */
   image?: TaiImageReceipt;
   /** v6.8.5.3 Gate E corrective — the prior conversation this request actually carried (after client bounds): counts
@@ -197,6 +212,22 @@ export interface TaiAudioFormat { channels: 1 | 2; sampleRateHz: number; encodin
 /** v6.8.6.5 Gate 4c: a private source whose content (or anything derived from it) may not leave this Mac without its own
  *  permission. Set by the host when it reads the source, inherited by every local answer made with it in context. */
 export type TaiRestrictedSource = 'mail' | 'reminders' | 'contacts' | 'shelf' | 'hands';
+/** v6.8.8.7 s3 (Gate L2.1): the other sources a turn may carry, marked so that the paid deep brain (and nothing else) can
+ *  leave them out unless Ty lets it see them. They change nothing for the private cloud, Cloud Pro or MacGPT (those read
+ *  `restrictedSources` only). */
+export type TaiPaidSource = 'calendar' | 'notes' | 'spotlight' | 'desk' | 'look' | 'errand' | 'memory';
+/** What a turn's route says LocAI read or used for it, as paid-brain sources: the host's calendar read or the deep brain's
+ *  calendar tool, a look or a picture, the desk, an errand, a recalled or kept memory, a file search. Pure. */
+export function paidSourcesOfRoute(r: Partial<TaiTurnRoute> | undefined): TaiPaidSource[] {
+  if (!r) return [];
+  const out = new Set<TaiPaidSource>((r as { paidSources?: TaiPaidSource[] }).paidSources ?? []);
+  if (r.senses?.some(x => x.kind === 'calendar') || (r.intent === 'calendar' && r.read === 'host-first') || r.deepTool?.ran === 'read_calendar') out.add('calendar');
+  if (r.pictureBy || r.intent === 'look') out.add('look');
+  if (typeof r.intent === 'string' && r.intent.startsWith('desk')) out.add('desk');
+  if (r.errand) out.add('errand');
+  if ((r.memory?.recalled ?? 0) > 0 || (r.kept && r.kept.outcome !== 'not-kept' && r.kept.outcome !== 'failed' && r.kept.outcome !== 'late')) out.add('memory');
+  return [...out];
+}
 export interface TaiUserTurnV1 {
   id: string;
   role: 'user';
@@ -204,6 +235,8 @@ export interface TaiUserTurnV1 {
   mailDerived?: boolean;
   /** v6.8.6.5 Gate 4c: private sources this turn's content derives from (see `sourcePolicy.ts`). */
   restrictedSources?: TaiRestrictedSource[];
+  /** v6.8.8.7 s3 (L2.1): the other sources it carries, for the paid deep brain's packing only. */
+  paidSources?: TaiPaidSource[];
   source: TaiUtteranceSource;
   /** Where speech was recognized. `typed` turns are `none`. */
   recognizedOn: 'none' | 'on-device' | 'remote-provider';
@@ -270,6 +303,8 @@ export interface TaiAssistantTurnV1 {
   /** v6.8.6.5 Gate 4c: private sources this reply derives from: what the host read for it, plus (for a local answer) every
    *  restriction in the conversation it was made with. Paraphrase never removes a restriction. */
   restrictedSources?: TaiRestrictedSource[];
+  /** v6.8.8.7 s3 (L2.1): the other sources it carries (sessionProtocol `paidSourcesOfRoute`), for the paid deep brain's packing only. */
+  paidSources?: TaiPaidSource[];
   responseId: string;
   source: TaiResponderSource;
   model?: { requested: string; resolved: string | null };
@@ -326,16 +361,46 @@ export interface TaiTurnRoute {
   answeredBy: 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'none';
   /** v6.8.8.2 Gate B: who sat in the deep seat for this turn (the private cloud or Qwen), and why. After Gate B (B7):
    *  'apple' is Apple's on-device model answering as the private cloud's fallback (or looking at a picture, B6). */
-  deepBrain?: 'pcc' | 'qwen' | 'apple';
+  deepBrain?: 'pcc' | 'qwen' | 'apple' | 'cloud-pro' | /** v6.8.8.7 s3 (L1) */ 'paid';
+  /** v6.8.8.7 s3 (L1.4): the paid model that answered (its name), and what it used and cost (the turn's own record). */
+  paidModel?: string;
+  /** v6.8.8.7 s4 (H5, C5): a Mac command LocAI ran (or asked about): which, what came of it, and who read it (the on-device command read or the deep brain's tool). */
+  /** v6.8.8.7 s5 (F7): under deep brain first, the on-device command read asked before the deep brain: how, its time, what it named. */
+  commandFirst?: { way: 'own-call' | 'turn-facts'; ms: number; command: string };
+  macCommand?: { kind: string; outcome: string; by: 'command-read' | 'deep-brain'; /** v6.8.8.7 s5 (F6): the second command, in his order */ then?: { kind: string; outcome: string }; /** F6: a second command not run (after a question or a failure) */ notRun?: string };
+  /** v6.8.8.7 s4 (P10): this turn wanted the web and the web did not answer it, so her reply may offer to look (hybridBrain.ts). */
+  webWanted?: boolean;
+  paidSpend?: { provider: 'gemini' | 'anthropic'; model: string; inputTokens: number | null; outputTokens: number | null; costUsd: number | null; tools?: { on: string[]; used: Array<{ tool: string; count: number }>; usd: number | null } };
   /** v6.8.8.2 B7: Qwen was loaded for this turn (she said "Loading Qwen."). */
   qwenLoaded?: true;
   /** v6.8.8.2 B6: who looked at this turn's picture. */
   pictureBy?: 'pcc' | 'apple-on-device' | 'qwen';
-  deepWhy?: 'private-cloud' | 'setting' | 'cloud-off' | 'image' | 'asked-qwen' | 'qwen-first' | 'quota-approaching' | 'quota-reached' | 'serve-down' | 'pcc-error';
+  /** v6.8.8.7 s2 (Gate D): `limited` (LocAI's account) and `chosen-qwen` (his pill); `quota-*` are kept for older records. */
+  deepWhy?: 'private-cloud' | 'setting' | 'cloud-off' | 'image' | 'asked-qwen' | 'qwen-first' | 'chosen-qwen' | 'limited' | 'quota-approaching' | 'quota-reached' | 'serve-down' | 'pcc-error' | /** v6.8.8.7 s3 (F5) */ 'window-closed' | /** v6.8.8.7 s3 (L1.3) */ 'paid-chosen' | 'chosen-paid';
   deepError?: string;
+  /** v6.8.8.7 s3 (L1.3): the paid brain he chose did not answer (before any word); the chart went on. */
+  paidError?: string;
+  /** v6.8.8.7 s3 (L2.4): what the paid brain was sent (the sources this turn carried to it) and what was withheld from it
+   *  (sources of earlier turns left out, her memory while memory is off), so the use view and a later lesson can tell. */
+  paidSent?: { sources: string[]; withheld: string[]; turnsLeftOut: number };
+  /** L2.3: the paid brain he chose may not see what this turn needs (in words); the next brain in the chart answered. */
+  paidWithheld?: string;
+  /** v6.8.8.7 s2 (Gate T2): the tools the deep brain called this turn, the one LocAI ran, and how it went. */
+  deepTool?: { called: string[]; ran: string | null; outcome?: string; /** v6.8.8.7 s5 (F6): a second Mac command run */ also?: string; /** F6: calls recorded, not run */ notRun?: string[] };
+  /** v6.8.8.7 s2 (Gate J1): LocAI opened or started something of its own on this turn (the replay judges it on answers). */
+  hostAction?: 'waiting' | 'save' | 'hub';
+  /** v6.8.8.7 s2 (Gate T3): the turn arrangement this turn ran under, when it was not `split`. */
+  turnArrangement?: 'deep-first';
+  /** v6.8.8.7 s2 (Gate D3): this light reply carried what LocAI read, so it was taken out of Apple's session once delivered. */
+  appleLeftOut?: 'host-read';
+  /** v6.8.8.7 s2 (Gate D2): no brain of the depth chart answered and she asked him who should (the pills). */
+  deepAsked?: true;
+  /** v6.8.8.7 s2 (Gate D1): what Cloud Pro's call said when it did not answer (the chart went on). */
+  cloudProError?: string;
   /** v6.8.8.2 Gate C (C2): text LocAI presented itself on this reply (a reminder, a brief, a status): the whole reply, or
    *  its first `leadChars` characters. Kept with the transcript; no history path gives it to a model (hostText.ts). */
-  host?: { kind: 'reminder' | 'brief' | 'status' | 'locai'; whole?: boolean; leadChars?: number; /** v6.8.8.6 B5: where LocAI's text starts (after her own bridge); 0 or absent: at the start. No longer written since 6C (K2); read for turns stored before it */ leadAt?: number };
+  host?: { kind: 'reminder' | 'brief' | 'status' | 'locai'; whole?: boolean; leadChars?: number; /** v6.8.8.6 B5: where LocAI's text starts (after her own bridge); 0 or absent: at the start. No longer written since 6C (K2); read for turns stored before it */ leadAt?: number;
+    /** v6.8.8.7 s5 (F9): LocAI's own line at the end of the reply, after her words: its last `tailChars` characters */ tailChars?: number };
   /** v6.8.8.6 session 3 (C3): the reply made no sound, and why (the adapter's cause: only-an-address, empty-reply, no-audio,
    *  or what the voice layer said when it held it). Absent: it sounded, or it was stopped (its delivery says how). */
   silent?: string;
@@ -345,6 +410,8 @@ export interface TaiTurnRoute {
   mailDerived?: boolean;
   /** v6.8.6.5 Gate 4c: private sources the host read for this reply. */
   restrictedSources?: TaiRestrictedSource[];
+  /** v6.8.8.7 s3 (L2.1): the other sources it carries (sessionProtocol `paidSourcesOfRoute`), for the paid deep brain's packing only. */
+  paidSources?: TaiPaidSource[];
   /** v6.8.7.1 Gate 4 (D5): the context packer's record for the model call (context/budget.ts): what was supplied,
    *  omitted and cut, per slice, and whether the token counts were exact or estimated. */
   contextManifest?: ContextManifest;
@@ -415,7 +482,7 @@ export interface TaiTurnRoute {
   booking?: { id: string; state: string };
   /** v6.8.8.6 session 5B (R4): how this turn's query was written: which writer, what it came to, its ms, and what was searched
    *  (`written`, his words `as-heard`, or `none`). The heard-word check (`heardCheck`, below) is retired; older records keep it. */
-  query?: { by: 'apple' | 'pcc'; outcome: 'search' | 'no-search' | 'late' | 'failed' | 'unusable'; ms: number; used: 'written' | 'as-heard' | 'none'; /** 6C (K5): a failed private-cloud writer's call */ call?: PccCallFacts };
+  query?: { by: 'apple' | 'pcc' | /** v6.8.8.7 s3 (F6) */ 'cloud-pro' | 'paid'; /** F6: the writers asked, in order */ tried?: Array<'apple' | 'pcc' | 'cloud-pro' | 'paid'>; outcome: 'search' | 'no-search' | 'late' | 'failed' | 'unusable'; ms: number; used: 'written' | 'as-heard' | 'none'; /** 6C (K5): a failed private-cloud writer's call */ call?: PccCallFacts };
   heardCheck?: { outcome: 'fixed' | 'nothing-misheard' | 'unusable' | 'late' | 'failed' | 'stopped' | 'not-asked'; ms?: number; used?: boolean; why?: 'typed' | 'explicit' | 'earlier-turn' | 'follow-up' };
   /** v6.8.8.2 Gate F (F1, F6): the deep seat declined (a hand-up the decision refused, or a non-answer) and no lookup ran. */
   deepDeclined?: { why: 'hand-up-refused' | 'non-answer' };
@@ -572,7 +639,7 @@ export type TaiHeardBasis = 'synthesizer-reported-range' | 'played-to-completion
 
 /** Live spend basis. Local media is `local-zero`; Grok is a DERIVED elapsed-time estimate, never a settled invoice. */
 export interface TaiSpendBasisV1 {
-  kind: 'none' | 'local-zero' | 'xai-realtime-minute' | 'gemini-live-tokens';
+  kind: 'none' | 'local-zero' | 'xai-realtime-minute' | 'gemini-live-tokens' | /** v6.8.8.7 s4 (P9): a paid deep brain answered in it */ 'paid-turns';
   /** Published base rate (USD / minute) when metered; null when not metered or unknown. */
   ratePerMinuteUsd: number | null;
   elapsedMs: number;
@@ -590,8 +657,9 @@ export interface TaiSpendBasisV1 {
 
 export interface TaiPrivacyV1 {
   microphone: 'not-requested' | 'requested' | 'granted' | 'denied' | 'revoked' | 'unavailable';
-  /** Whether audio leaves this machine, and to whom. Visible before connect. */
-  egress: 'none' | 'xai-realtime' | 'google-live';
+  /** Whether audio leaves this machine, and to whom. Visible before connect. v6.8.8.7 s5 (U2): `paid-…`: the audio stays on
+   *  this Mac and her deep turns' text goes to that provider (the "Apple + Paid Cloud" card). */
+  egress: 'none' | 'xai-realtime' | 'google-live' | 'paid-gemini' | 'paid-anthropic';
   rawAudioPersisted: false;
 }
 
@@ -829,7 +897,14 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
       const answeredBy = e.route.answeredBy ?? a.route?.answeredBy;
       const inherited = answeredBy === 'cloud' ? [] : s.turns.slice(0, Math.max(0, at)).flatMap(t => [...(t.restrictedSources ?? []), ...(t.mailDerived ? ['mail' as const] : [])]);
       const restricted = [...new Set([...(a.restrictedSources ?? []), ...(e.route.restrictedSources ?? []), ...(e.route.mailDerived ? ['mail' as const] : []), ...inherited])];
-      return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, route: inBrainTerms({ ...t.route, ...e.route }, s.mode), ...(e.route.answeredModel ? { model: e.route.answeredModel } : {}), ...(e.route.mailDerived || t.mailDerived ? { mailDerived: true } : {}), ...(restricted.length ? { restrictedSources: restricted } : {}), updatedAt: e.at })) };
+      // v6.8.8.7 s3 (L2.1): the paid brain's sources this reply carries, from its route (lineage is applied when it is packed).
+      // U2: a reply the paid model wrote says, in the session's privacy, that deep turns went to its provider.
+      const paidEgress = e.route.paidSpend?.provider && (s.privacy.egress === 'none' || s.privacy.egress.startsWith('paid-')) ? PAID_EGRESS[e.route.paidSpend.provider] : null;
+      if (paidEgress && paidEgress !== s.privacy.egress) s = { ...s, privacy: { ...s.privacy, egress: paidEgress } };
+      return { ...s, turns: upsertAssistant(s, e.responseId, t => { const paid = [...new Set([...(t.paidSources ?? []), ...paidSourcesOfRoute({ ...t.route, ...e.route })])];
+        // v6.8.8.7 s5 (F9): LocAI's marks on one turn add up (a lead before her words and a line after them).
+        const host = t.route?.host && e.route.host ? { host: { ...t.route.host, ...e.route.host } } : {};
+        return { ...t, route: inBrainTerms({ ...t.route, ...e.route, ...host }, s.mode), ...(e.route.answeredModel ? { model: e.route.answeredModel } : {}), ...(e.route.mailDerived || t.mailDerived ? { mailDerived: true } : {}), ...(restricted.length ? { restrictedSources: restricted } : {}), ...(paid.length ? { paidSources: paid } : {}), updatedAt: e.at }; }) };
     }
     case 'response.evidence': {
       const a = assistant(s, e.responseId);

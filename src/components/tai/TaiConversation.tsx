@@ -44,7 +44,9 @@ export interface TaiModelCardView {
   modes: Array<{ mode: TaiSessionMode; label: string }>;
   residency: string; egress: string; voice: string; model: string; note: string;
   /** Provider accent, used only inside the settings rail (never on TAI, the horizon, the backdrop or a composer). */
-  accent: 'apple' | 'qwen' | 'hybrid' | 'xai' | 'gemini';
+  accent: 'apple' | 'qwen' | 'hybrid' | 'xai' | 'gemini' | 'claude';
+  /** v6.8.8.7 s4 (P6): why this card cannot be selected now (Zero-egress for the paid card), shown on it. */
+  blocked?: string | null;
 }
 export type TaiPaidConsentInput = import("../../utils/tai/sessionController").TaiPaidConsent;
 export interface TaiConversationProps {
@@ -56,7 +58,11 @@ export interface TaiConversationProps {
   /** The owner chose Qwen3-TTS voices only (TAI settings › Voice engines). */
   qwenOnlyVoices?: boolean;
   preferredMode?: TaiSessionMode;
-  onSelectMode?: (mode: TaiSessionMode) => void;
+  /** `sessionOnly` (v6.8.8.7 s4, P1): the paid card is chosen for this run only; the saved next-session choice stays. */
+  onSelectMode?: (mode: TaiSessionMode, o?: { sessionOnly?: boolean }) => void;
+  /** v6.8.8.7 s4 (P1): "Apple + Paid Cloud" shares the hybrid's mode; selecting it (or any other card) is the paid choice. */
+  paidSelected?: boolean;
+  onSelectPaid?: (on: boolean) => void;
   onVoice: (mode: TaiSessionMode, id: string) => void;
   onLoadVoices: (mode: TaiSessionMode, refresh?: boolean) => void;
   /** Owner picked a transport: the host may check readiness (never opens a microphone or a paid connection). */
@@ -263,9 +269,9 @@ export function useTaiConversationParts(p: TaiConversationProps) {
     residency: t.egress === 'none' ? 'On this Mac' : 'Cloud', egress: t.privacy, voice: '', model: '', note: '', accent: t.egress === 'xai-realtime' ? 'xai' : t.egress === 'google-live' ? 'gemini' : 'qwen' }));
   /** Each selectable mode carries its readiness, as the old option did (tests and diagnostics read it). */
   const optionAttrs = (mode: TaiSessionMode) => ({ 'data-tai-mode-option': mode, 'data-tai-transport': mode, 'data-tai-readiness': p.transports.find(t => t.mode === mode)?.readiness ?? 'unchecked' });
-  const choose = (mode: TaiSessionMode) => {
+  const choose = (mode: TaiSessionMode, sessionOnly = false) => {
     if (!p.transports.some(t => t.mode === mode)) return;
-    setPicked(mode); p.onSelectMode?.(mode); setResume(false); clearApproval();
+    setPicked(mode); p.onSelectMode?.(mode, sessionOnly ? { sessionOnly } : undefined); setResume(false); clearApproval();
     if (!live) p.onProbe?.(mode);   // readiness is checked for the next session only when nothing is live
   };
   const posture = postureFor(s.state);
@@ -309,22 +315,26 @@ export function useTaiConversationParts(p: TaiConversationProps) {
     </div>
   );
 
+  /* v6.8.8.7 s4 (P1): "Apple + Private Cloud" and "Apple + Paid Cloud" own the same mode; which of the two is chosen is
+     the paid choice. Choosing the paid card is for this run only (the saved choice stays); any other card clears it. */
+  const pairOwns=(card:TaiModelCardView)=>card.id==='paid-apple'?!!p.paidSelected:card.id==='qwen-apple'?!p.paidSelected:true;
   const brainCard=(card:TaiModelCardView)=>{
-          const owns=(m:TaiSessionMode)=>card.modes.some(x=>x.mode===m), active=live&&owns(s.mode), chosen=owns(live?nextPick:picked);
+          const owns=(m:TaiSessionMode)=>card.modes.some(x=>x.mode===m)&&pairOwns(card), active=live&&owns(s.mode), chosen=owns(live?nextPick:picked);
           const target=chosen?(live?nextPick:picked):card.modes[0].mode, t=p.transports.find(x=>x.mode===target);
-          return <div key={card.id} className={`taui-model-card${chosen?' on':''}${active?' active':''}`} data-provider={card.accent} data-tai-model-card={card.id}>
-            <button type="button" role="radio" aria-checked={chosen} {...(card.modes.length===1?optionAttrs(card.modes[0].mode):{'data-tai-card-pick':card.id})} className="taui-model-pick" onClick={()=>choose(owns(live?nextPick:picked)?(live?nextPick:picked):card.modes[0].mode)}>
+          const pick=(m:TaiSessionMode)=>{ if(card.blocked)return; p.onSelectPaid?.(card.id==='paid-apple'); choose(m,card.id==='paid-apple'); };
+          return <div key={card.id} className={`taui-model-card${chosen?' on':''}${active?' active':''}`} data-provider={card.accent} data-tai-model-card={card.id} data-blocked={card.blocked?'':undefined}>
+            <button type="button" role="radio" aria-checked={chosen} aria-disabled={card.blocked?true:undefined} {...(card.modes.length===1&&card.id!=='paid-apple'?optionAttrs(card.modes[0].mode):{'data-tai-card-pick':card.id})} className="taui-model-pick" onClick={()=>pick(owns(live?nextPick:picked)?(live?nextPick:picked):card.modes[0].mode)}>
               <span className="taui-model-title">{card.title}{active&&<span className="taui-model-badge" data-tai-model-active>Active</span>}{live&&chosen&&!active&&<span className="taui-model-badge next" data-tai-model-next>Next session</span>}</span>
-              <span className="taui-model-sub">{card.residency} · {card.voice}{t?.readiness&&t.readiness!=='ready'?` · ${READINESS_COPY[t.readiness]}`:''}</span>
+              <span className="taui-model-sub">{card.blocked ?? <>{card.residency} · {card.voice}{t?.readiness&&t.readiness!=='ready'?` · ${READINESS_COPY[t.readiness]}`:''}</>}</span>
               {chosen&&<span className="taui-model-sub taui-model-id">{card.model}</span>}
             </button>
             {/* G2b item 3 [T]: Qwen is the one card with two modes (Apple voice / Text only); its pills show only while it is the chosen card. */}
-            {card.modes.length>1&&chosen&&<div className="locai-pill-group taui-model-modes" role="radiogroup" aria-label={`${card.title} speech`}>{card.modes.map(m=><button key={m.mode} type="button" role="radio" aria-checked={(live?nextPick:picked)===m.mode} {...optionAttrs(m.mode)} className={`locai-pill${(live?nextPick:picked)===m.mode?' on':''}`} onClick={()=>choose(m.mode)}>{m.label}</button>)}</div>}
+            {card.modes.length>1&&chosen&&<div className="locai-pill-group taui-model-modes" role="radiogroup" aria-label={`${card.title} speech`}>{card.modes.map(m=><button key={m.mode} type="button" role="radio" aria-checked={(live?nextPick:picked)===m.mode} {...optionAttrs(m.mode)} className={`locai-pill${(live?nextPick:picked)===m.mode?' on':''}`} onClick={()=>pick(m.mode)}>{m.label}</button>)}</div>}
           </div>;
   };
   // v6.8.8.3 Gate C (the rail, in Ty's order): Conversation style and the parameters are their own parts, so the rail can
   // put them first; the brain chooser and the session's own facts stay in sessionPanel.
-  const pickedCard=cards.find(c=>c.modes.some(m=>m.mode===(live?s.mode:picked)));
+  const pickedCard=cards.find(c=>c.modes.some(m=>m.mode===(live?s.mode:picked))&&pairOwns(c));
   const stylePanel=p.behaviorEditor?<section className="taui-open-section taui-style-tint" data-provider={pickedCard?.accent} data-tai-behavior-fold aria-labelledby={`${consentHelp}-style`}><h4 className="taui-open-head" id={`${consentHelp}-style`}>Conversation style</h4>{p.behaviorEditor}</section>:null;
   const parametersPanel=p.modelSettings?.(live ? s.mode : picked, live)??null;
   /* RESUME_AFTER_G2 G2b item 4 [T]: the session's raw diagnostics (response metrics, voice engines) open from one
@@ -375,7 +385,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
             (Grok Realtime, Gemini Live) as ordinary cards; no fold. */}
         {cards.filter(c=>c.family!=='cloud').map(brainCard)}
         {cards.filter(c=>c.family==='cloud').map(brainCard)}
-        <div className="locai-pill-group taui-model-other" role="radiogroup" aria-label="Without a model">{(['text','fixture','apple-local'] as const).filter(m=>p.transports.some(t=>t.mode===m)).map(m=><button key={m} type="button" role="radio" aria-checked={(live?nextPick:picked)===m} {...optionAttrs(m)} className={`locai-pill${(live?nextPick:picked)===m?' on':''}`} onClick={()=>choose(m)}>{m==='text'?'Notes only':m==='fixture'?'Fixture (diagnostics)':'Fixture · Apple voice (diagnostics)'}</button>)}</div>
+        <div className="locai-pill-group taui-model-other" role="radiogroup" aria-label="Without a model">{(['text','fixture','apple-local'] as const).filter(m=>p.transports.some(t=>t.mode===m)).map(m=><button key={m} type="button" role="radio" aria-checked={(live?nextPick:picked)===m} {...optionAttrs(m)} className={`locai-pill${(live?nextPick:picked)===m?' on':''}`} onClick={()=>{p.onSelectPaid?.(false);choose(m);}}>{m==='text'?'Notes only':m==='fixture'?'Fixture (diagnostics)':'Fixture · Apple voice (diagnostics)'}</button>)}</div>
       </div>
     </div>
   );
@@ -429,7 +439,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
           {startBlocker && <p id={`${consentHelp}-why`} className="tai-fine taui-start-why" data-tai-start-why>{startBlocker}</p>}
         </div>
       )}
-      {live&&<p className="tai-fine" data-tai-active-profile data-tai-voice-applies>Active: {cards.find(c=>c.modes.some(m=>m.mode===s.mode))?.title ?? s.mode}{s.billing ? ` · ${s.billing.tier}` : ''} · voice {s.voice.label??s.voice.id??'provider default'}.{nextPick!==s.mode?` Next session: ${cards.find(c=>c.modes.some(m=>m.mode===nextPick))?.title ?? nextPick} — stop this session to switch; nothing switches on its own.`:' Session settings apply to your next session.'}</p>}
+      {live&&<p className="tai-fine" data-tai-active-profile data-tai-voice-applies>Active: {cards.find(c=>c.modes.some(m=>m.mode===s.mode)&&pairOwns(c))?.title ?? s.mode}{s.billing ? ` · ${s.billing.tier}` : ''} · voice {s.voice.label??s.voice.id??'provider default'}.{nextPick!==s.mode?` Next session: ${cards.find(c=>c.modes.some(m=>m.mode===nextPick)&&pairOwns(c))?.title ?? nextPick} — stop this session to switch; nothing switches on its own.`:' Session settings apply to your next session.'}</p>}
       {!p.composerOwnsControls&&<div className="taui-voices">
         {p.transports.filter(t => t.mode===(live?s.mode:picked) && ['apple-local','qwen-local','apple-intelligence','qwen-apple','macgpt','xai-realtime','gemini-live-free','gemini-live-paid'].includes(t.mode)).map(t => (
           <VoicePill key={t.mode} label={['qwen-local','qwen-apple','apple-intelligence','macgpt'].includes(t.mode)?'TIA’s voice':t.mode==='apple-local'?'Apple fixture speech':t.mode.startsWith('gemini-live-')?'Gemini native voice':'Grok voice'} mode={t.mode} value={p.voiceIds[t.mode]} voices={p.voices[t.mode]} discovery={p.voiceDiscovery?.[t.mode]} qwenOnlyVoices={p.qwenOnlyVoices}

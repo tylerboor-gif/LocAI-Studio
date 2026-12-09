@@ -21,10 +21,14 @@ export const hostFact = (host: HostText): TaiTurnRoute => ({ host } as TaiTurnRo
 const hostOf = (t: TaiTurnV1): HostText | null => (t.role === 'assistant' ? t.route?.host ?? null : null);
 export const isHostOnly = (t: TaiTurnV1): boolean => hostOf(t)?.whole === true;
 
-/** An assistant turn's text with what LocAI presented taken out (the same for generated and heard text). */
+const tailOf = (host: HostText) => (Number.isInteger(host.tailChars) && host.tailChars! > 0 ? host.tailChars! : 0);
+/** An assistant turn's text with what LocAI presented taken out (the same for generated and heard text). v6.8.8.7 s5 (F9):
+ *  and LocAI's line at its end (`tailChars`). */
 export function withoutHost(text: string, host: HostText | null): string {
   if (!host) return text;
   if (host.whole) return '';
+  const tail = tailOf(host);
+  if (tail) return withoutHost(text.slice(0, Math.max(0, text.length - tail)).trimEnd(), { ...host, tailChars: 0 });
   const n = Number.isInteger(host.leadChars) && host.leadChars! > 0 ? host.leadChars! : 0;
   // v6.8.8.6 B5: LocAI's text may sit after her own bridge: only that span is cut. 6C (K2) retired the bridge; turns stored
   // from 12-05 to 12-07 still carry leadAt, so it is still read.
@@ -45,9 +49,11 @@ export function modelTurn<T extends TaiTurnV1>(t: T): T {
   const host = hostOf(t);
   if (!host || t.role !== 'assistant') return t;
   const generatedText = withoutHost(t.generatedText ?? '', host);
-  const heard = t.heardText ?? '';
+  // F9: a heard range is a start of the reply: LocAI's line at the end is cut where it begins in the whole reply.
+  const tail = tailOf(host), whole = t.generatedText ?? '';
+  const heard = tail ? (t.heardText ?? '').slice(0, Math.max(0, whole.length - tail)).trimEnd() : t.heardText ?? '';
   // What was heard is cut the same way: a heard range shorter than the host lead heard none of her answer.
-  const heardText = host.whole ? '' : heardWithoutHost(heard, host);
+  const heardText = host.whole ? '' : heardWithoutHost(heard, tail ? { ...host, tailChars: 0 } : host);
   return { ...t, generatedText, heardText };
 }
 

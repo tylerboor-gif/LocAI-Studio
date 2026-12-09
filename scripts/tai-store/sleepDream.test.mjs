@@ -13,18 +13,23 @@ test('jsonIn: the first JSON object, fenced or bare; null when there is none or 
   assert.equal(jsonIn('} {'), null);
 });
 
-test('privateCloudFor: ready, Apple quota below the limit, and the nightly cap', () => {
-  assert.equal(PCC_CALLS_PER_NIGHT, 40); assert.equal(PCC_NIGHT_MS, 24 * 3_600_000);
-  assert.deepEqual(privateCloudFor({ ready: true, appleState: 'below-limit', used: 0 }), { available: true, why: 'below-limit', left: 40 });
-  assert.deepEqual(privateCloudFor({ ready: true, appleState: 'below-limit', used: 39 }), { available: true, why: 'below-limit', left: 1 });
-  assert.deepEqual(privateCloudFor({ ready: true, appleState: 'below-limit', used: 40 }), { available: false, why: 'nightly-cap', left: 0 });
-  assert.equal(privateCloudFor({ ready: true, appleState: 'below-limit', used: 99 }).left, 0);
-  assert.deepEqual(privateCloudFor({ ready: false, appleState: 'below-limit', used: 0 }), { available: false, why: 'fm-serve-not-ready', left: 40 });
-  assert.equal(privateCloudFor({ ready: true, appleState: 'approaching-limit', used: 0 }).available, false);
-  assert.equal(privateCloudFor({ ready: true, appleState: 'approaching-limit', used: 0 }).why, 'quota-approaching');
-  assert.equal(privateCloudFor({ ready: true, appleState: 'limit-reached', used: 0 }).why, 'quota-reached');
-  assert.equal(privateCloudFor({ ready: true, appleState: null, used: 0 }).why, 'quota-unknown');
-  assert.equal(privateCloudFor({ ready: true, appleState: 'weird', used: 0 }).available, false);
+test('privateCloudFor: ready, the launcher\'s plan, and the nightly cap (v6.8.8.7 s2: sleep takes at most 15 of the checks\' 40)', () => {
+  assert.equal(PCC_CALLS_PER_NIGHT, 15); assert.equal(PCC_NIGHT_MS, 24 * 3_600_000);
+  const ok = { allowed: true, line: 'Sleep may use up to 15 more calls.' };
+  assert.deepEqual(privateCloudFor({ ready: true, plan: ok, used: 0 }), { available: true, why: 'within-budget', left: 15, line: ok.line });
+  assert.deepEqual(privateCloudFor({ ready: true, plan: { allowed: true }, used: 14 }), { available: true, why: 'within-budget', left: 1 });
+  assert.deepEqual(privateCloudFor({ ready: true, plan: ok, used: 15 }), { available: false, why: 'nightly-cap', left: 0 });
+  assert.equal(privateCloudFor({ ready: true, plan: ok, used: 99 }).left, 0);
+  assert.deepEqual(privateCloudFor({ ready: false, plan: ok, used: 0 }), { available: false, why: 'fm-serve-not-ready', left: 15 });
+  // refused: the plan's own reason and line come through
+  const no = privateCloudFor({ ready: true, plan: { allowed: false, why: 'limited', line: 'At its limit.' }, used: 0 });
+  assert.deepEqual(no, { available: false, why: 'limited', left: 15, line: 'At its limit.' });
+  assert.equal(privateCloudFor({ ready: true, plan: { allowed: false, why: 'reserve' }, used: 0 }).why, 'reserve');
+  // missing plan (no launcher account) is never a yes
+  assert.deepEqual(privateCloudFor({ ready: true, plan: null, used: 0 }), { available: false, why: 'no-account', left: 15 });
+  assert.equal(privateCloudFor({ ready: true, used: 0 }).why, 'no-account');
+  assert.equal(privateCloudFor({ ready: true, plan: { allowed: false }, used: 0 }).why, 'no-account');
+  assert.equal(privateCloudFor({ ready: true, plan: { allowed: 'yes' }, used: 0 }).available, false);
   assert.equal(brainsWords(true), 'on-device + private cloud'); assert.equal(brainsWords(false), 'on-device only'); assert.equal(brainsWords(0), 'on-device only');
 });
 

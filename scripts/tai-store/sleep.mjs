@@ -9,7 +9,7 @@
  *      What TIA may do without asking, it stays stopped until he turns it back on (house rule 3).
  *  D2  which brain: AFM screens (a typed judgement on two memories). v6.8.8.2 Gate S (S3): Apple's private cloud writes
  *      (merged memories, the note's about-Ty lines, lesson drafts, second opinions) when it is reachable and Apple's quota
- *      is "below the limit", within PCC_CALLS_PER_NIGHT; AFM decides every one (sleepDream.mjs). Without it AFM does it all
+ *      is "below the limit" (v6.8.8.7 s2: when the launcher's account allows it), within PCC_CALLS_PER_NIGHT; AFM decides every one (sleepDream.mjs). Without it AFM does it all
  *      and the pass journals "private cloud unavailable: on-device only".
  *  D3  consolidation, applied: duplicates merged, outdated ones superseded, noticed memories re-grounded in Ty's own words,
  *      memories used in replies he corrected or re-asked demoted, anything from a scripted run and LocAI's own text dropped.
@@ -233,12 +233,15 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
 
   /* v6.8.8.2 Gate S (S3): the private cloud's calls in the last PCC_NIGHT_MS (journal `pcc` rows), and one call. */
   const pccUsed = () => journal.rows().filter(r => r.type === 'pcc' && r.at > now() - PCC_NIGHT_MS).length;
+  /* v6.8.8.7 s2 (A4): the launcher's account decides (pcc.plan: the limit, the checks' budget, sleep's share, the reserve),
+     not Apple's gauge. `planned` is what the pass may still spend; the plan says, in words, what fits now. */
   async function pccNow() {
     if (!pcc) return { available: false, why: 'not-wired', left: 0 };
-    let ready = false, appleState = null;
+    let ready = false, plan = null;
     try { ready = !!pcc.ready(); } catch { ready = false; }
-    if (ready) { try { appleState = (await pcc.quota())?.appleState ?? null; } catch { appleState = null; } }
-    return privateCloudFor({ ready, appleState, used: pccUsed() });
+    const used = pccUsed();
+    if (ready) { try { plan = (await pcc.plan?.(Math.max(1, PCC_CALLS_PER_NIGHT - used))) ?? null; } catch { plan = null; } }
+    return privateCloudFor({ ready, plan, used });
   }
   /* v6.8.8.3 Gate 0 (G0.2): the step each call was spent on (`stepNow`, set by the pass), so the journal says what the
      night's calls bought; and a quiet pass (no new turns since the last pass that mined) makes none. */
@@ -725,7 +728,8 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       plan = journal.append({ type: 'plan', passId: `sleep-${dayKey(now())}-${randomBytes(3).toString('hex')}`, at: now(), steps,
         summary: { looked, quiet, ...(heavyPlan ? { heavy: heavyPlan } : {}), candidates: quiet ? 0 : mined.candidates.length, drafts: quiet ? 0 : mined.draftable.length, draftsLeft, unjudgeable: mined.unjudgeable, signals: mined.signals, seen: mined.seen, skipped: mined.skipped, privateCloud: { available: cloud.available && !quiet, why: quiet ? 'no-new-turns' : cloud.why } } });
       const may = cloud.available && !quiet, why = quiet ? 'no-new-turns' : cloud.why;
-      journal.append({ type: 'brains', passId: plan.passId, at: now(), privateCloud: may, why, line: may ? 'private cloud available: on-device + private cloud' : `private cloud unavailable (${why}): on-device only` });
+      // v6.8.8.7 s2 (A4): before it starts, what sleep will spend and what is left, in words (the launcher's plan).
+      journal.append({ type: 'brains', passId: plan.passId, at: now(), privateCloud: may, why, line: may ? 'private cloud available: on-device + private cloud' : `private cloud unavailable (${why}): on-device only`, ...(cloud.line ? { plan: cloud.line } : {}) });
       done = new Set();
       log(`Sleep pass ${plan.passId}: ${steps.length} step${steps.length === 1 ? '' : 's'} planned.`);
     }

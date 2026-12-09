@@ -319,17 +319,18 @@ await provesAsync({ ...C, id: 'v6886.s5b.g_no_and_change_stop_the_booking_and_pr
   const out = await reviseBooking('no', turn4(), say(w, { about_booking: true, answer: 'no' })); assert.equal(out, 'Okay, I stopped there. Nothing more was pressed.', 'a stop that fails still says nothing more was pressed (and presses nothing)'); assert.equal(w.calls.yes.length, 0);
 });
 
-await provesAsync({ ...C, id: 'v6886.s5b.g_anything_else_is_not_a_yes_and_the_follow_is_his_very_next_turn_only', sourceRef: 'errands/errand.ts reviseBooking, followsBooking, ERRAND_FOLLOW_MS' }, async () => {
+await provesAsync({ ...C, id: 'v6886.s5b.g_anything_else_is_not_a_yes_and_the_terms_keep_waiting_in_their_conversation', sourceRef: 'errands/errand.ts reviseBooking, followsBooking, ERRAND_FOLLOW_MS' }, async () => {
   for (const reply of [null, { about_booking: false, answer: 'yes' }, { about_booking: true, answer: 'none' }, { about_booking: true, answer: 'maybe' }, { answer: 'yes' }] as Reply[]) {
     const w = await reading();
     assert.equal(await reviseBooking('hmm', turn4(), say(w, reply)), null, `${JSON.stringify(reply)} is not a yes: the turn goes on as any turn`);
     assert.deepEqual([w.calls.yes.length, w.calls.stop.length], [0, 0], `${JSON.stringify(reply)}: nothing pressed, nothing stopped`);
-    assert.equal(followsBooking(turn4()), false, 'the terms she read are closed after one turn (a later "yes" is for nothing)');
+    // Rewritten in v6.8.8.7 s5 (F4, rule 19): the terms were closed after one turn; they keep waiting in their conversation until a turn's reading says it answers them (or ten minutes pass), so a reading that cannot use a turn leaves them open.
+    assert.equal(followsBooking(turn4()), true, 'the terms she read keep waiting: a turn that is not a yes does not close them');
   }
   const w = await reading();
   assert.equal(followsBooking(turnCtx('t3', [user('t2')]), NOW + ERRAND_FOLLOW_MS), true, 'at the limit it is still open'); assert.equal(followsBooking(turnCtx('t3', [user('t2')]), NOW + ERRAND_FOLLOW_MS + 1), false, 'a moment past ten minutes it is closed');
-  assert.equal(followsBooking(turnCtx('t4', [user('t2'), user('t3')])), false, 'two turns later: not his very next turn');
-  assert.equal(followsBooking(turnCtx('t3', [])), false, 'no history, no follow'); assert.equal(followsBooking(turnCtx('t2', [user('t2')])), false, 'the current turn is not "before" itself');
+  assert.equal(followsBooking(turnCtx('t4', [user('t2'), user('t3')])), true, 'two turns later: still waiting (F4: not only his very next turn)');
+  assert.equal(followsBooking(turnCtx('t2', [])), false, 'not on the very turn she read them on'); assert.equal(followsBooking({ ...turnCtx('t3', [user('t2')]), sessionId: 'another-conversation' } as TaiResponderContext), false, 'another conversation does not see them'); assert.equal(followsBooking({ ...turn4(), sessionId: undefined } as TaiResponderContext), false, 'nor a turn with no conversation');
   assert.equal(await reviseBooking('yes', turn4(), say(w, { about_booking: true, answer: 'yes' })).then(x => !!x), true, 'the same open terms still take a yes');
   // with nothing read at all
   resetErrandsForTests(); assert.equal(await reviseBooking('yes', turn4(), say(w, { about_booking: true, answer: 'yes' })), null, 'nothing was read: nothing to say yes to'); assert.equal(w.calls.yes.length, 1, 'and no extra yes');
@@ -364,9 +365,12 @@ await provesAsync({ ...C, id: 'v6886.s5b.g_a_yes_the_page_did_not_answer_reads_u
 await provesAsync({ ...C, id: 'v6886.s5b.g_the_hooks_route_a_booking_reply_before_an_errand_reply', sourceRef: 'errands/errand.ts errandHooks.follows, followsBooking, followsErrand' }, async () => {
   const w = await reading();
   assert.equal(errandHooks.follows(turn4()), true, 'follows: the terms she read are open'); assert.equal(followsBooking(turn4()), true); assert.equal(followsErrand(turn4()), false, 'the errand question is not what is open');
-  assert.equal(errandHooks.follows(turnCtx('t9', [user('t8')])), false, 'a turn that follows nothing');
+  assert.equal(errandHooks.follows({ ...turnCtx('t9', [user('t8')]), sessionId: 'another-conversation' } as TaiResponderContext), false, 'a turn in another conversation follows nothing'); assert.equal(errandHooks.question!({ ...turnCtx('t9', [user('t8')]), sessionId: 'another-conversation' } as TaiResponderContext), null);
+  assert.match(errandHooks.question!(turn4())!, /\S/, 'the terms she read are the question that waits (F4)');
   await reviseBooking('hmm', turn4(), say(w, null));
-  assert.equal(errandHooks.follows(turn4()), false, 'closed after one turn');
+  assert.equal(errandHooks.follows(turn4()), true, 'a turn the reading could not use leaves them waiting (was: closed after one turn)');
+  await reviseBooking('no', turn4(), say(w, { about_booking: true, answer: 'no' }));
+  assert.equal(errandHooks.follows(turn4()), false, 'closed once a turn answers them');
   // the site question is an errand question; with it open the hook follows through followsErrand
   const p = world(); await asked(p); await reviseErrand('Yes', turnCtx('t2', [user('t1')]), say(p, CONFIRM));
   assert.equal(followsBooking(turn4()), false); assert.equal(followsErrand(turn4()), true); assert.equal(errandHooks.follows(turn4()), true, 'a site question is followed too');

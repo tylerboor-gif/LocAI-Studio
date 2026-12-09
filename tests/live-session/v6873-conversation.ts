@@ -11,7 +11,7 @@ import { createTypedRouter } from '../../src/utils/tai/router/router';
 import { APPLE_EXIT_SENTINEL, APPLE_EXIT_LINE, followsQwen, staysWithThread, completeRequest, nonAnswer, clarifyingReply, createReplyGate } from '../../src/utils/tai/router/conversation';
 import { CLOUD_PREF_DEFAULTS, type CloudPrefs } from '../../src/utils/tai/cloudPrefs';
 import { LANE_SHORTCUTS, ShortcutRunError, type ShortcutRunResult } from '../../src/utils/tai/senses/shortcuts';
-import { autoEscalationAllowed, pccQuotaLine, readPccQuota, notePccEscalation, notePccQuotaError, looksLikeQuotaError, resetPccQuotaForTests, type PccQuota } from '../../src/utils/tai/brains/pccQuota';
+import { autoEscalationAllowed, readPccQuota, notePccEscalation, notePccQuotaError, looksLikeQuotaError, resetPccQuotaForTests, type PccQuota } from '../../src/utils/tai/brains/pccQuota';
 import { routingRuleInWords, type LocalBrainPolicy } from '../../src/utils/tai/localBrain';
 import { reduceTaiSession, newTaiSession, type TaiTurnRoute, type TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
@@ -342,21 +342,20 @@ proves({ ...C, id: 'v6873.d1.state_rules_and_non_answer_rules', sourceRef: 'rout
   h.push('Loud and clear'); assert.equal(held.length, 0, 'held until judged'); assert.equal(h.end(), null); assert.equal(held.join(''), 'Loud and clear');
 });
 
-await provesAsync({ ...C, id: 'v6873.d1.quota_state_and_locai_count', sourceRef: 'brains/pccQuota.ts readPccQuota, autoEscalationAllowed, pccQuotaLine, notePccEscalation, notePccQuotaError' }, async () => {
+await provesAsync({ ...C, id: 'v6873.d1.quota_state_and_locai_count', sourceRef: 'brains/pccQuota.ts readPccQuota, autoEscalationAllowed, notePccEscalation, notePccQuotaError' }, async () => {
   const now = new Date(2031, 2, 4, 10, 0, 0).getTime();   // a day no other case in this file touches
   const plenty = await readPccQuota({ now: () => now, read: async () => ({ state: 'below-limit', limitReached: false, resetAtMs: now + 4 * 86_400_000 }) });
   assert.equal(plenty.basis, 'apple'); assert.equal(plenty.level, 'plenty'); assert.equal(autoEscalationAllowed(plenty).allowed, true);
-  assert.match(pccQuotaLine(plenty), /^Apple's private cloud: plenty left, resets \w+day$/);
   const low = await readPccQuota({ now: () => now, read: async () => ({ state: 'approaching-limit', limitReached: false, resetAtMs: now + 86_400_000 }) });
-  assert.equal(low.level, 'low'); assert.equal(autoEscalationAllowed(low).allowed, false); assert.equal(pccQuotaLine(low), "Apple's private cloud: running low, resets tomorrow");
+  assert.equal(low.level, 'low'); assert.equal(autoEscalationAllowed(low).allowed, false);
   const spent = await readPccQuota({ now: () => now, read: async () => ({ state: 'limit-reached', limitReached: true, resetAtMs: null }) });
   assert.equal(spent.level, 'spent'); assert.equal(autoEscalationAllowed(spent).allowed, false);
   // The read does not work on this Mac: LocAI counts its own escalations, labelled as LocAI's count.
   const fail = async () => { throw new Error('privateCloud is not available'); };
   const none = await readPccQuota({ now: () => now, read: fail });
-  assert.equal(none.basis, 'locai-count'); assert.equal(none.countToday, 0); assert.equal(autoEscalationAllowed(none).allowed, true); assert.match(pccQuotaLine(none), /used 0 times today \(LocAI's count/);
+  assert.equal(none.basis, 'locai-count'); assert.equal(none.countToday, 0); assert.equal(autoEscalationAllowed(none).allowed, true);
   notePccEscalation(now); notePccEscalation(now);
-  assert.match(pccQuotaLine(await readPccQuota({ now: () => now, read: fail })), /used 2 times today \(LocAI's count/);
+  assert.equal((await readPccQuota({ now: () => now, read: fail })).countToday, 2, "LocAI's own count is two");
   assert.equal(looksLikeQuotaError('Error: The usage limit has been reached for this model.'), true); assert.equal(looksLikeQuotaError('Error: Use Model failed.'), false);
   notePccQuotaError(now);
   const after = await readPccQuota({ now: () => now, read: fail });

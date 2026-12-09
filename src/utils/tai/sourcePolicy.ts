@@ -15,23 +15,44 @@
 //   · TAI memory is learned only from the owner's own explicit statements (memory/learner.ts), never from a source read,
 //     so no recalled memory carries a private source's content.
 import { explicitOnly } from '../../../scripts/tai-store/explicit-screen.mjs';
-import type { TaiRestrictedSource, TaiTurnV1 } from './sessionProtocol';
+import type { TaiPaidSource, TaiRestrictedSource, TaiTurnV1 } from './sessionProtocol';
 
 export const RESTRICTED_SOURCES: readonly TaiRestrictedSource[] = Object.freeze(['mail', 'reminders', 'contacts', 'shelf', 'hands']);
 const LABEL: Record<TaiRestrictedSource, string> = { mail: 'Mail', reminders: 'Reminders', contacts: 'Contacts', shelf: 'Shelf documents', hands: 'Hands task facts' };
 
-/** The restrictions a turn carries by itself (what the host read for it). */
-export function ownRestrictions(t: TaiTurnV1): TaiRestrictedSource[] {
-  return [...new Set([...(t.restrictedSources ?? []), ...(t.mailDerived || (t.role === 'assistant' && t.route?.mailDerived) ? ['mail' as const] : [])])];
+/* v6.8.8.7 s3 (Gate L2): the paid deep brain's lane. Every source it could see is off until Ty turns it on (Abilities: "The
+   paid brain may see this", one toggle per source, and one for her memory of him). The five private sources keep their
+   policy for every lane; the other seven (sessionProtocol `TaiPaidSource`) are counted ONLY for the paid lane, so nothing
+   changes for the private cloud, Cloud Pro, MacGPT, memory noticing or the web's ask-first rule. */
+export type PaidSeeable = TaiRestrictedSource | TaiPaidSource;
+export const PAID_SEEABLE: ReadonlyArray<{ source: PaidSeeable; label: string }> = Object.freeze([
+  { source: 'calendar', label: 'your calendar' }, { source: 'mail', label: 'your Mail' }, { source: 'reminders', label: 'your reminders' },
+  { source: 'contacts', label: 'your contacts' }, { source: 'notes', label: 'your notes' }, { source: 'spotlight', label: 'your files (Spotlight results)' },
+  { source: 'shelf', label: 'your Shelf documents' }, { source: 'hands', label: 'what Hands is doing' }, { source: 'desk', label: 'your desk and screen descriptions' },
+  { source: 'look', label: 'pictures and looks' }, { source: 'errand', label: 'your errands' }, { source: 'memory', label: 'her memory of you' }]);
+export const paidSourceLabel = (s: PaidSeeable) => PAID_SEEABLE.find(x => x.source === s)?.label ?? s;
+
+/** The restrictions a turn carries by itself (what the host read for it). With `paid`, also its paid-brain sources, and a
+ *  turn carried from an earlier conversation counts as her memory of him. */
+export function ownRestrictions(t: TaiTurnV1, o: { paid?: boolean } = {}): PaidSeeable[] {
+  const base: PaidSeeable[] = [...(t.restrictedSources ?? []), ...(t.mailDerived || (t.role === 'assistant' && t.route?.mailDerived) ? ['mail' as const] : [])];
+  if (o.paid) base.push(...(t.paidSources ?? []), ...(t.id.startsWith('carried') || t.id === 'assist-summary' ? ['memory' as const] : []));
+  return [...new Set(base)];
 }
 
-/** Every turn's effective restrictions: its own, plus lineage for local answers made after a restricted turn. */
-export function effectiveRestrictions(history: readonly TaiTurnV1[]): Map<string, TaiRestrictedSource[]> {
-  const out = new Map<string, TaiRestrictedSource[]>();
-  const seen = new Set<TaiRestrictedSource>();
+/** Every turn's effective restrictions: its own, plus lineage for local answers made after a restricted turn. With `paid`,
+ *  the paid-brain sources count too (for that lane's packing only). */
+export function effectiveRestrictions(history: readonly TaiTurnV1[]): Map<string, TaiRestrictedSource[]>;
+export function effectiveRestrictions(history: readonly TaiTurnV1[], o: { paid: true }): Map<string, PaidSeeable[]>;
+export function effectiveRestrictions(history: readonly TaiTurnV1[], o: { paid?: boolean } = {}): Map<string, PaidSeeable[]> {
+  const out = new Map<string, PaidSeeable[]>();
+  const seen = new Set<PaidSeeable>();
   for (const t of history) {
-    const own = ownRestrictions(t);
-    const lineage = t.role === 'assistant' && t.route?.answeredBy !== 'cloud' ? [...seen] : [];
+    const own = ownRestrictions(t, o);
+    // v6.8.8.7 s5 (F1): for the paid lane, a reply the paid brain itself wrote was packed through this same policy, so it
+    // was sent nothing withheld and inherits nothing; what it saw was already the paid brain's to see.
+    const paidWrote = !!o.paid && t.role === 'assistant' && t.route?.deepBrain === 'paid';
+    const lineage = t.role === 'assistant' && t.route?.answeredBy !== 'cloud' && !paidWrote ? [...seen] : [];
     const all = [...new Set([...own, ...lineage])];
     out.set(t.id, all);
     for (const r of own) seen.add(r);
@@ -41,13 +62,14 @@ export function effectiveRestrictions(history: readonly TaiTurnV1[]): Map<string
 }
 
 /** Sources whose content may go off-device. Empty by default: a private source needs its own permission. */
-export type SourceCloudPermissions = Partial<Record<TaiRestrictedSource, boolean>>;
+export type SourceCloudPermissions = Partial<Record<PaidSeeable, boolean>>;
 
-export interface CloudSafe { history: TaiTurnV1[]; withheld: Array<{ id: string; sources: TaiRestrictedSource[] }>; notice: string }
-/** The history an off-device request may carry, and what was withheld from it and why. */
-export function cloudSafeHistory(history: readonly TaiTurnV1[] | undefined, permitted: SourceCloudPermissions = {}): CloudSafe {
+export interface CloudSafe { history: TaiTurnV1[]; withheld: Array<{ id: string; sources: PaidSeeable[] }>; notice: string }
+/** The history an off-device request may carry, and what was withheld from it and why. v6.8.8.7 s3 (L2.3): `paid` packs
+ *  for the paid deep brain: its row is Ty's toggles, and the paid-brain sources count as well. */
+export function cloudSafeHistory(history: readonly TaiTurnV1[] | undefined, permitted: SourceCloudPermissions = {}, o: { paid?: boolean } = {}): CloudSafe {
   const list = history ?? [];
-  const eff = effectiveRestrictions(list);
+  const eff: Map<string, PaidSeeable[]> = o.paid ? effectiveRestrictions(list, { paid: true }) : effectiveRestrictions(list);
   const kept: TaiTurnV1[] = [], withheld: CloudSafe['withheld'] = [];
   for (const t of list) {
     const blocked = (eff.get(t.id) ?? []).filter(r => !permitted[r]);
@@ -65,8 +87,8 @@ export function cloudSafeHistory(history: readonly TaiTurnV1[] | undefined, perm
 }
 
 /** One line for the owner: what stayed on this Mac. */
-export function sourceLocalNotice(kinds: readonly TaiRestrictedSource[]): string {
-  const names = kinds.map(k => LABEL[k]);
+export function sourceLocalNotice(kinds: readonly PaidSeeable[]): string {
+  const names = kinds.map(k => (k in LABEL ? LABEL[k as TaiRestrictedSource] : paidSourceLabel(k)));
   const what = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
   return `${what} stays on this Mac, so the cloud answer did not see it.`;
 }

@@ -13,8 +13,8 @@
 import type { TaiResponder, TaiResponderContext } from './responder';
 import type { TaiCloudRoute } from './sessionProtocol';
 import { shortcutRequest, matchShortcut, confirmsRun, declinesRun } from './shortcutIntents';
-import { runShortcut, listTaiShortcuts, confirmShortcutRun, isReservedShortcut, LANE_SHORTCUTS, NOTES_SHORTCUT, READ_NOTE_SHORTCUT, ShortcutRunError, type ShortcutRunResult } from './senses/shortcuts';
-import { loadShortcutPrefs, recordShortcutListing, shortcutToolCard, type ShortcutApproval } from './shortcutPrefs';
+import { runShortcut, listTaiShortcuts, confirmShortcutRun, isReservedShortcut, shortcutsForTools, LANE_SHORTCUTS, NOTES_SHORTCUT, READ_NOTE_SHORTCUT, ShortcutRunError, type ShortcutRunResult } from './senses/shortcuts';
+import { loadShortcutPrefs, recordShortcutListing, shortcutToolCard, shortcutRunsFreely, type ShortcutApproval } from './shortcutPrefs';
 import { nativeConsent } from './nativeClient';
 
 /** v6.8.6.2 Gate C — a tool card that takes "a file" receives a path through the runner's existing text input, bounded:
@@ -43,6 +43,20 @@ const pendingAsk = new Map<string, { name: string; input: string | null; expires
 export function resetOwnerShortcutsForTests() { pendingAsk.clear(); }
 export const pendingShortcutQuestion = (sessionId: string | undefined, now = Date.now()) => { const p = pendingAsk.get(sessionId ?? ''); return p && p.expiresAt > now ? p.name : null; };
 
+/* v6.8.8.7 s4 (H3, H5): one of his approved shortcuts, named by the deep brain's tool (turn/tools.ts run_shortcut) or the
+   on-device command read (router/commandRead.ts), goes through this same Ask-first path: every run is confirmed with its
+   exact input (v6.8.6.6 Gate 4b: macOS cannot tell LocAI when a shortcut was edited), and his next "yes" (or the Run chip)
+   runs it through withShortcuts below. No new approval path. v6.8.8.7 s5 (F8): one he lets run freely runs at once
+   (askOrRunShortcut). */
+/** Ask to run one approved shortcut by its exact name (the reader names it); returns her line (the caller says it). */
+export function askShortcutRun(name: string, input: string | null, context: TaiResponderContext, now = Date.now()): string {
+  const m = shortcutsForTools().find(s => s.name.toLowerCase() === String(name ?? '').trim().toLowerCase());
+  if (!m) return `I don’t have an approved shortcut called ${String(name ?? '').slice(0, 80)}.`;
+  pendingAsk.set(context.sessionId ?? '', { name: m.name, input: input ? input.slice(0, 24000) : null, expiresAt: now + 120000 });
+  return `Run ${m.name} ${input ? `with “${input.slice(0, 200)}”` : 'with no input'}? Say yes, or tap Run.`;
+}
+
+export { shortcutsForTools };
 export interface DiscoverySummary { ok: boolean; folderMissing: boolean; total: number; fresh: string[]; missing: string[]; error?: string }
 /** List the TAI folder and record it (lane shortcuts are brains, not tools, and are left out of the tool list). */
 export async function discoverTaiShortcuts(list: typeof listTaiShortcuts = listTaiShortcuts, now = Date.now()): Promise<DiscoverySummary> {
@@ -72,43 +86,58 @@ export function describeFailure(name: string, e: ShortcutRunError): string {
 
 export interface OwnerShortcutDeps { run?: typeof runShortcut; list?: typeof listTaiShortcuts; lane?: CloudLaneDeps; now?: () => number; consent?: typeof nativeConsent }
 
+/** Run one approved shortcut through the governed dispatcher and say what happened (its own text, or its failure plainly).
+ *  `confirmation`: his yes to this exact run; v6.8.8.7 s5 (F8): none needed when it runs freely (senses/shortcuts.ts). */
+export async function runOwnedShortcut(name: string, input: string | null, context: TaiResponderContext, deps: OwnerShortcutDeps = {}, confirmation?: string): Promise<string> {
+  const now = deps.now ?? Date.now;
+  const say = (c: TaiResponderContext, text: string, reason: string) => { c.onRoute?.({ answeredBy: 'none', tier: 'rules', reason }); c.onText?.(text); return text; };
+  if (shortcutToolCard(name)?.input === 'file') {
+    const problem = await fileInputProblem(input ?? '', deps.consent);
+    if (problem) return say(context, problem, `File input for ${name} refused before running: outside the owner's chosen folders or not a path.`);
+  }
+  const startedAt = now();
+  const base: TaiCloudRoute = { lane: 'shortcut', shortcut: name, state: 'running', trigger: 'owner-run', startedAt, leftThisMac: null, destination: 'owner-shortcut' };
+  const report = (cloud: TaiCloudRoute) => context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: `Your shortcut ${name}, run on your request.`, cloud });
+  const id = `shortcut:${name}`, args = { input: input ?? '' };
+  const run = await dispatchCapability<ShortcutRunResult>({ id, args, requestedBy: 'owner-intent', turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal, why: `Run your shortcut ${name}`,
+    ...(confirmation ? { confirmation: confirmCapabilityRun(id, args) } : {}),
+    exec: async () => {
+      const r = await (deps.run ?? runShortcut)(name, input, { auth: { kind: 'owner', ...(confirmation ? { confirmation } : {}) }, signal: context.signal,
+        onHeartbeat: elapsedMs => report({ ...base, lastHeartbeatAt: now(), elapsedMs }) });
+      return { value: r, evidence: { outcome: r.outcome, outputKind: r.outputKind, outputBytes: r.outputBytes, text: (r.text ?? '').slice(0, 4000) } };
+    } });
+  if (run.status === 'refused' || run.status === 'declined') { report({ ...base, state: 'failed', outcome: 'not-approved', reason: run.reason }); context.onText?.(run.reason); return run.reason; }
+  try {
+    if (run.status !== 'ran') throw run.error ?? new ShortcutRunError('cancelled', run.reason, { name, outcome: 'cancelled', text: null, exitCode: null, ms: 0, outputBytes: 0, outputKind: 'empty', stderr: '', heartbeats: 0, killed: false, receipt: null });
+    const r = run.result!.value;
+    report({ ...base, state: 'answered', outcome: r.outcome, ms: r.ms, elapsedMs: r.ms, outputKind: r.outputKind, outputBytes: r.outputBytes });
+    const text = describeRun(r) || `${name} ran.`;
+    context.onText?.(text); return text;
+  } catch (e) {
+    if (!(e instanceof ShortcutRunError)) throw e;
+    if (context.signal?.aborted) { report({ ...base, state: 'cancelled', outcome: e.outcome, ms: e.result.ms, note: e.result.note }); throw e; }
+    const text = e.outcome === 'not-approved' ? e.message : describeFailure(name, e);
+    report({ ...base, state: 'failed', outcome: e.outcome, reason: text, ms: e.result.ms, ...(e.result.stderr ? { rawError: e.result.stderr.slice(0, 600) } : {}) });
+    context.onText?.(text); return text;   // said plainly; never retried
+  }
+}
+
+/** v6.8.8.7 s5 (F8): a shortcut named by the deep brain's tool or the on-device command read: one he lets run freely runs
+ *  at once (its words are returned, not said: the caller says them in its own line); any other is asked about first, on
+ *  the same Ask-first path. */
+export async function askOrRunShortcut(name: string, input: string | null, context: TaiResponderContext, deps: OwnerShortcutDeps = {}): Promise<{ line: string; ran: boolean }> {
+  const m = shortcutsForTools().find(s => s.name.toLowerCase() === String(name ?? '').trim().toLowerCase());
+  if (m && shortcutRunsFreely(m.name)) return { line: await runOwnedShortcut(m.name, input, { ...context, onText: undefined }, deps), ran: true };
+  return { line: askShortcutRun(name, input, context), ran: false };
+}
+
 /** Wrap a TAI responder with the owner's shortcut requests (outside withMemory: a shortcut run needs no recall). */
 export function withShortcuts<T extends TaiResponder>(responder: T, deps: OwnerShortcutDeps = {}): T {
   const wrapped = Object.create(responder) as T;
   const now = deps.now ?? Date.now;
   const say = (context: TaiResponderContext, text: string, reason: string) => { context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason }); context.onText?.(text); return text; };
 
-  async function runOwned(name: string, input: string | null, context: TaiResponderContext, confirmation?: string): Promise<string> {
-    if (shortcutToolCard(name)?.input === 'file') {
-      const problem = await fileInputProblem(input ?? '', deps.consent);
-      if (problem) return say(context, problem, `File input for ${name} refused before running: outside the owner's chosen folders or not a path.`);
-    }
-    const startedAt = now();
-    const base: TaiCloudRoute = { lane: 'shortcut', shortcut: name, state: 'running', trigger: 'owner-run', startedAt, leftThisMac: null, destination: 'owner-shortcut' };
-    const report = (cloud: TaiCloudRoute) => context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: `Your shortcut ${name}, run on your request.`, cloud });
-    const id = `shortcut:${name}`, args = { input: input ?? '' };
-    const run = await dispatchCapability<ShortcutRunResult>({ id, args, requestedBy: 'owner-intent', turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal, why: `Run your shortcut ${name}`,
-      ...(confirmation ? { confirmation: confirmCapabilityRun(id, args) } : {}),
-      exec: async () => {
-        const r = await (deps.run ?? runShortcut)(name, input, { auth: { kind: 'owner', ...(confirmation ? { confirmation } : {}) }, signal: context.signal,
-          onHeartbeat: elapsedMs => report({ ...base, lastHeartbeatAt: now(), elapsedMs }) });
-        return { value: r, evidence: { outcome: r.outcome, outputKind: r.outputKind, outputBytes: r.outputBytes, text: (r.text ?? '').slice(0, 4000) } };
-      } });
-    if (run.status === 'refused' || run.status === 'declined') { report({ ...base, state: 'failed', outcome: 'not-approved', reason: run.reason }); context.onText?.(run.reason); return run.reason; }
-    try {
-      if (run.status !== 'ran') throw run.error ?? new ShortcutRunError('cancelled', run.reason, { name, outcome: 'cancelled', text: null, exitCode: null, ms: 0, outputBytes: 0, outputKind: 'empty', stderr: '', heartbeats: 0, killed: false, receipt: null });
-      const r = run.result!.value;
-      report({ ...base, state: 'answered', outcome: r.outcome, ms: r.ms, elapsedMs: r.ms, outputKind: r.outputKind, outputBytes: r.outputBytes });
-      const text = describeRun(r) || `${name} ran.`;
-      context.onText?.(text); return text;
-    } catch (e) {
-      if (!(e instanceof ShortcutRunError)) throw e;
-      if (context.signal?.aborted) { report({ ...base, state: 'cancelled', outcome: e.outcome, ms: e.result.ms, note: e.result.note }); throw e; }
-      const text = e.outcome === 'not-approved' ? e.message : describeFailure(name, e);
-      report({ ...base, state: 'failed', outcome: e.outcome, reason: text, ms: e.result.ms, ...(e.result.stderr ? { rawError: e.result.stderr.slice(0, 600) } : {}) });
-      context.onText?.(text); return text;   // said plainly; never retried
-    }
-  }
+  const runOwned = (name: string, input: string | null, context: TaiResponderContext, confirmation?: string) => runOwnedShortcut(name, input, context, deps, confirmation);
 
   async function recipe(goal: string, context: TaiResponderContext): Promise<string> {
     const instruction = `Write a numbered, step-by-step recipe for an Apple Shortcuts shortcut on a Mac that ${goal}. Name each action as it appears in the Shortcuts app. At most 12 steps, one line each. Output only the numbered steps.`;
@@ -162,6 +191,8 @@ export function withShortcuts<T extends TaiResponder>(responder: T, deps: OwnerS
     void approval; void policyNeedsAsk;
     if (cap?.approval.policy === 'refused') return runOwned(m.match, req.input, context);
     if (shortcutToolCard(m.match)?.input === 'file') { const problem = await fileInputProblem(req.input ?? '', deps.consent); if (problem) return say(context, problem, `File input for ${m.match} refused before asking: outside the owner's chosen folders or not a path.`); }
+    // v6.8.8.7 s5 (F8): his standing "Run freely" for one that only looks up or creates: it runs at his word.
+    if (shortcutRunsFreely(m.match)) return runOwned(m.match, req.input, context);
     pendingAsk.set(key, { name: m.match, input: req.input, expiresAt: now() + 120000 });
     return say(context, `Run ${m.match} ${req.input ? `with “${req.input.slice(0, 200)}”` : 'with no input'}? Say yes, or tap Run.`, `Confirm this exact run: waiting for the owner to confirm ${m.match} and its input.`);
   };

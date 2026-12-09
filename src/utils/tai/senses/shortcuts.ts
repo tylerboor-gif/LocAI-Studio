@@ -13,11 +13,13 @@
 // A shortcut's text output is the answer: empty output is a failed run. stderr is bounded natively and redacted here.
 import { nativeInvoke, NativeCallError, type NativeReceipt } from '../nativeClient';
 import { redactText } from '../../redact';
-import { shortcutApproval, shortcutIdentity } from '../shortcutPrefs';
+import { shortcutApproval, shortcutIdentity, shortcutRunsFreely, loadShortcutPrefs, shortcutToolCard, type ShortcutApproval } from '../shortcutPrefs';
 
 export const TAI_SHORTCUTS_FOLDER = 'TAI';
-/** The reserved shortcut names behind TIA's two cloud brains. The owner names their shortcuts exactly this. */
-export const LANE_SHORTCUTS = Object.freeze({ 'apple-cloud': 'TAI Cloud', macgpt: 'TAI ChatGPT' } as const);
+/** The reserved shortcut names behind TIA's cloud brains. The owner names their shortcuts exactly this.
+ *  v6.8.8.7 s2 (Gate D1): "TAI Cloud Pro", the same shortcut with its Use Model action set to Cloud Pro, answers deep turns
+ *  when Apple's private cloud cannot (brains/cloudPro.ts); Apple's fm tool has no Cloud Pro model. */
+export const LANE_SHORTCUTS = Object.freeze({ 'apple-cloud': 'TAI Cloud', macgpt: 'TAI ChatGPT', 'cloud-pro': 'TAI Cloud Pro' } as const);
 export type ShortcutLane = keyof typeof LANE_SHORTCUTS;
 export const isLaneShortcut = (name: string) => (Object.values(LANE_SHORTCUTS) as string[]).includes(name);
 /** v6.8.6.1 Gate D — the owner's Notes shortcut: a reserved lane like "TAI Cloud". It copies minutes into Apple Notes,
@@ -34,6 +36,13 @@ export const RESERVED_RECIPES: Readonly<Record<string, readonly string[]>> = Obj
   [READ_NOTE_SHORTCUT]: Object.freeze(['Receive Text from Nowhere → If there’s no input: Stop and Respond.', 'Get Text from Shortcut Input.', 'Find Notes where Name contains Text (the result of the step above), sorted by Last Modified Date, Latest First, Limit 1.', 'Get Details of Notes: Body.', 'Get Text from Body.', 'Stop and Output Text. Turn on Provide Output.']),
 });
 export const isReservedShortcut = (name: string) => isLaneShortcut(name) || name === NOTES_SHORTCUT || name === READ_NOTE_SHORTCUT;
+/** v6.8.8.7 s4 (H3, H5): his approved shortcuts a reader may name (the deep brain's tool, the on-device command read):
+ *  approved, in the TAI folder, switched on, taking no file, not one of LocAI's own lanes. With his choice. */
+export function shortcutsForTools(): Array<{ name: string; approval: ShortcutApproval }> {
+  return loadShortcutPrefs().shortcuts.filter(s => s.approval && !s.missing && s.enabled !== false && !isReservedShortcut(s.name) && shortcutToolCard(s.name)?.input !== 'file')
+    // v6.8.8.7 s5 (F8): "free" only when it truly runs at his word (shortcutRunsFreely); every other approval asks.
+    .map(s => ({ name: s.name, approval: (shortcutRunsFreely(s.name) ? 'free' : 'ask') as ShortcutApproval })).slice(0, 40);
+}
 /** A name that can never exist in the folder: the Gate S failure-handling check runs it to see the typed failure. */
 export const SMOKE_MISSING_SHORTCUT = 'LocAI smoke · no such shortcut';
 export const SHORTCUT_LIMITS = Object.freeze({ maxInputChars: 24000, defaultDeadlineMs: 120000, maxDeadlineMs: 300000, watchdogMs: 5000, stderrChars: 4096 });
@@ -85,11 +94,15 @@ export function runRefusal(name: string, auth: ShortcutAuthorization, now = Date
   if (auth.kind === 'notes') return name === NOTES_SHORTCUT ? null : 'The Notes lane runs only “TAI Save to Notes”.';
   if (auth.kind === 'read-note') return name === READ_NOTE_SHORTCUT ? null : 'The note verifier runs only “TAI Read Note”.';
   if (name === READ_NOTE_SHORTCUT) return '“TAI Read Note” is TAI’s note verifier; it runs only to check a saved note.';
-  if (isLaneShortcut(name)) return 'TAI Cloud and TAI ChatGPT are TAI’s brains, not tools.';
+  if (isLaneShortcut(name)) return 'TAI Cloud, TAI Cloud Pro and TAI ChatGPT are TAI’s brains, not tools.';
   if (name === NOTES_SHORTCUT) return '“TAI Save to Notes” is TAI’s minutes lane; it runs from a minutes card, not as a tool.';
   const approval = shortcutApproval(name);
-  // v6.8.6.6 Gate 4b: macOS gives no fingerprint of a shortcut's definition, so an approved shortcut ("Ask first", or an
-  // older "Run freely") still needs the owner's confirmation of this exact run: same shortcut identity, same input.
+  // v6.8.8.7 s5 (F8): his standing "Run freely" for a shortcut that only looks something up or creates something
+  // (shortcutPrefs.ts shortcutRunsFreely): it runs at his word, without a confirmation of this run.
+  if (approval === 'free' && auth.kind === 'owner' && !auth.confirmation && shortcutRunsFreely(name)) return null;
+  // v6.8.6.6 Gate 4b: macOS gives no fingerprint of a shortcut's definition, so an approved shortcut ("Ask first", an
+  // older "Run freely", or one that sends or deletes) still needs the owner's confirmation of this exact run: same
+  // shortcut identity, same input.
   if (approval === 'ask' || approval === 'free') {
     const c = auth.confirmation ? confirmations.get(auth.confirmation) : undefined;
     if (!c || c.name !== name || c.expiresAt <= now) return 'This shortcut runs only after you confirm this exact run, and it has not been confirmed.';

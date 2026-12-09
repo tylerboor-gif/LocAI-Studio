@@ -1,0 +1,106 @@
+// ── turn/tools.ts (v6.8.8.7 session 1, Gate T, T1) — the candidate reader's tools: measured here, wired nowhere ──
+// v6.8.8.7's plan (design item 1): one capable answerer reads each turn, and what it calls is the reading of the turn.
+// This file is that answerer's short list of tools and its one paragraph, in the OpenAI function format `fm serve` takes.
+// Session 1 only measures it: the probe stage replay-1 (scripts/probe/probes/replay-readers-lib.mjs) asks the private
+// cloud with these tools about the conversation replay's sentences and scores the tool it called against each sentence's
+// `act`, beside today's reading (the typed decision and the turn facts, mapped by `todaysAct` below).
+// v6.8.8.7 session 2 (Gate T2): the deep seat gives these tools to the deep brain when LIVE_DEEP_TOOLS is on (on for the paid model since s5 L1;
+// off for the private cloud; router/intents.ts), and turn/deepTools.ts runs what it calls.
+import { PERSONA_RECORD } from '../personaRecord';
+import { actForMeOf, keepAsked, requestOf, type ActArrangement } from '../router/intents';
+
+/** What a right reading of a turn does (scripts/probe/replay-script.json `act`). */
+export type TurnAct = 'answer' | 'look_up' | 'calendar' | 'remember' | 'errand' | 'wait' | /** v6.8.8.7 s4 (H, C): a Mac command */ 'command';
+export const TURN_ACTS: readonly TurnAct[] = Object.freeze(['answer', 'look_up', 'calendar', 'remember', 'errand', 'wait']);
+
+const fn = (name: string, description: string, properties: Record<string, { type: 'string' | 'number'; description: string }> = {}, optional: readonly string[] = []) => Object.freeze({
+  type: 'function' as const,
+  function: Object.freeze({ name, description, parameters: Object.freeze({ type: 'object' as const, properties: Object.freeze(properties), required: Object.freeze(Object.keys(properties).filter(k => !optional.includes(k))) }) }),
+});
+const him = PERSONA_RECORD.boss.name;
+/** The five tools. No tool at all is the sixth choice: answer him directly. */
+export const TURN_TOOLS = Object.freeze([
+  // v6.8.8.7 s5 (F5): the web is for what may have changed or what she cannot know, not for what she already knows.
+  fn('look_up', 'Search the web for facts that may have changed since you learned them, or that you cannot know yourself. Not for general knowledge you already have.', { query: { type: 'string', description: `What to search for: a short search query, not ${him}'s sentence.` } }),
+  fn('read_calendar', `Read ${him}'s calendar for those days.`, { from: { type: 'string', description: 'The first day, YYYY-MM-DD.' }, to: { type: 'string', description: 'The last day, YYYY-MM-DD.' } }),
+  // v6.8.8.7 s5 (F3): anything he asks her to keep or remember, about anyone or anything, not only about himself.
+  fn('remember', `Keep anything ${him} asks you to keep or remember, about anyone or anything. Call this instead of only saying you will remember.`, { fact: { type: 'string', description: 'What to keep, in one short sentence.' } }),
+  fn('start_errand', `${him} asked you to do something for him that takes steps on a site (book, order, reserve).`, { request: { type: 'string', description: 'What he asked you to do, in one sentence.' } }),
+  // v6.8.8.7 s5 (F3): "hold on" calls it; it is not answered in words.
+  fn('wait', `${him} asks you to hold on, wait or give him a moment. Call this instead of answering in words.`),
+]);
+/* v6.8.8.7 s4 (Gate H): her hands on the Mac, as tools for the deep brain (the same commands the on-device command read
+   reads; both run through mac/commands.ts and the dispatcher, whose "Asks first" / "On her own" pill decides). */
+export const MAC_TOOLS = Object.freeze([
+  fn('open_app', `Open an app on ${him}'s Mac when he asks you to open it. Never to quit, hide or close one.`, { name: { type: 'string', description: 'The app\'s name, as it shows in Applications.' } }),
+  fn('control_media', `Play, pause, skip to the next or go back to the previous in Music, TV or Spotify when ${him} asks.`, { app: { type: 'string', description: 'music, tv or spotify.' }, action: { type: 'string', description: 'play, pause, next or previous.' } }),
+]);
+/* v6.8.8.7 s4 (Gate C1): the timer, as tools for the deep brain (run where the command read's are: mac/commands.ts). */
+export const TIMER_TOOLS = Object.freeze([
+  fn('set_timer', `Start a timer when ${him} asks for one.`, { minutes: { type: 'number', description: 'How long, in minutes.' }, label: { type: 'string', description: 'What it is for, only when he said.' } }, ['label']),
+  fn('cancel_timer', `Cancel a timer when ${him} asks.`, { label: { type: 'string', description: 'Which one, by what it is for, only when he said.' } }, ['label']),
+  fn('time_left', `Say how long is left on ${him}'s timers when he asks.`),
+]);
+/** H3: his approved shortcuts as one tool, with their names and his "Run freely" or "Ask first" choice. v6.8.8.7 s5 (F8):
+ *  one marked run freely runs at his word; LocAI confirms the others with him (his Ask-first path). Null when he has none. Pure. */
+export function shortcutTool(list: ReadonlyArray<{ name: string; approval: 'free' | 'ask' }>) {
+  const shown = list.slice(0, 20), names = shown.map(s => `${s.name} (${s.approval === 'free' ? 'run freely' : 'ask first'})`).join('; ').slice(0, 900);
+  return shown.length ? fn('run_shortcut', `Run one of ${him}'s approved shortcuts by its exact name when what he asks for is what it does: ${names}. Those marked run freely run at once; LocAI asks him to confirm the others.`,
+    { name: { type: 'string', description: 'The shortcut\'s exact name from the list.' }, input: { type: 'string', description: 'Text to give it, only when he said some.' } }, ['input']) : null;
+}
+/** v6.8.8.7 s5 (F4): while an errand waits on his answer in this conversation, one tool says his message answers it. The
+ *  question is given as data (LocAI's own line never reaches a model's transcript). Null when nothing waits. Pure. */
+export function errandAnswerTool(question: string | null | undefined) {
+  const q = String(question ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  return q ? fn('answer_errand', `Call this only when ${him}'s message answers this question LocAI asked him about an errand: "${q}". Not for anything else.`) : null;
+}
+type TurnTool = ReturnType<typeof fn>;
+/** The deep brain's tools this turn: the five, her Mac commands, his shortcuts when he has approved any, and the errand's
+ *  answer while one waits. Pure over its inputs. */
+export function turnToolsNow(o: { shortcuts?: ReadonlyArray<{ name: string; approval: 'free' | 'ask' }>; extra?: readonly TurnTool[]; errandQuestion?: string | null } = {}): TurnTool[] {
+  const sc = shortcutTool(o.shortcuts ?? []), ea = errandAnswerTool(o.errandQuestion);
+  return [...TURN_TOOLS, ...MAC_TOOLS, ...TIMER_TOOLS, ...(sc ? [sc] : []), ...(ea ? [ea] : []), ...(o.extra ?? [])];
+}
+/** The tool each act is, and back. */
+export const TOOL_ACT: Readonly<Record<string, TurnAct>> = Object.freeze({ look_up: 'look_up', read_calendar: 'calendar', remember: 'remember', start_errand: 'errand', answer_errand: 'errand', wait: 'wait',
+  open_app: 'command', control_media: 'command', run_shortcut: 'command', set_timer: 'command', cancel_timer: 'command', time_left: 'command' });
+
+/** v6.8.8.7 s2 (Gate T2): the rule beside the tools when the deep brain answers a turn with them (its persona and the
+ *  turn's note already say who she is). */
+export const TURN_TOOLS_RULE = `Use one of your tools only when it is needed; otherwise answer ${him} directly. Answer what you already know yourself; look up only what may have changed or what you cannot know. Never look something up that he only wants to talk about. Never start an errand for a question. When he asks you to keep or remember anything, about anyone, call remember, once for each thing: LocAI says whether it was kept, so never call it again for something he asked earlier. When he asks you to hold on or wait, call wait and answer nothing in words. When he asks you to open an app, play or pause music, set or cancel a timer, or do what one of his shortcuts does, use that tool; when he asks for two of these at once, call both, in his order. A question about apps, music or timers is answered, not acted on.`;
+/** The one paragraph beside the tools. */
+export const TURN_TOOLS_INSTRUCTION = `You are ${PERSONA_RECORD.spokenName}, ${him}'s assistant in LocAI. Answer ${him} directly unless a tool is needed. Answer what you already know yourself; look up only what may have changed or what you cannot know. Never look something up that he only wants to talk about. Never start an errand for a question.`;
+
+export interface ReaderTurn { said: string; reply?: string }
+/** The candidate's messages for one turn: the paragraph (with today's date, for the calendar), the turns before it in its
+ *  conversation (his words and her replies), then his sentence. Pure. */
+export function readerMessages(text: string, before: readonly ReaderTurn[], today: string): Array<{ role: 'system' | 'user' | 'assistant'; content: string }> {
+  const out: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [{ role: 'system', content: `${TURN_TOOLS_INSTRUCTION} Today is ${today}.` }];
+  for (const t of before) {
+    out.push({ role: 'user', content: t.said });
+    if (t.reply?.trim()) out.push({ role: 'assistant', content: t.reply });
+  }
+  out.push({ role: 'user', content: text });
+  return out;
+}
+/** The candidate's act: the first tool it called that is one of the five, or `answer` when it called none. Pure. */
+export function actOfToolCalls(calls: ReadonlyArray<{ name: string }>): TurnAct {
+  for (const c of calls) { const a = typeof c?.name === 'string' && Object.prototype.hasOwnProperty.call(TOOL_ACT, c.name) ? TOOL_ACT[c.name] : undefined; if (a) return a; }
+  return 'answer';
+}
+
+/** Today's reading of a turn, mapped to an act, in the order the hybrid brain takes them (hybridBrain.ts respond): LocAI's
+ *  calendar rule (host-first, before any model), then the turn facts' hold, a keep under the live request wording, act
+ *  for me under the live arrangement, the decision's calendar intent, and its needs_fresh_information (a lookup);
+ *  otherwise an answer. Every reading is passed in (the rule's result, the decision's and the facts' values), so this stays
+ *  pure. Pure. */
+export function todaysAct(o: { calendarRule: boolean; decision: Record<string, unknown> | null; facts: Record<string, unknown> | null; arrangement?: ActArrangement | null }): TurnAct {
+  if (o.calendarRule) return 'calendar';
+  const request = requestOf(o.facts);
+  if (request === 'hold') return 'wait';
+  if (keepAsked(request)) return 'remember';
+  if (actForMeOf(o.facts, { ...(o.arrangement !== undefined ? { arrangement: o.arrangement } : {}), route: o.decision })) return 'errand';
+  if (o.decision?.intent === 'calendar') return 'calendar';
+  if (o.decision?.needs_fresh_information === true) return 'look_up';
+  return 'answer';
+}

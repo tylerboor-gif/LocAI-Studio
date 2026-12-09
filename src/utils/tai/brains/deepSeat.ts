@@ -18,26 +18,45 @@
 //        through LocAI Senses, as senses/deskLook.ts does); to Qwen only when Ty chose Qwen. "Raw pixels never leave the
 //        Mac" was a planner suggestion, never Ty's rule.
 //   B3 · no speculative private-cloud call: a head start carries `hold`; nothing is sent until the decision names the seat.
+// v6.8.8.7 session 2 (Gate D, the depth chart; replaces B7's fallback to Apple on device):
+//   D2 · when the private cloud cannot answer (at its limit in LocAI's own account, fm serve down, cloud not allowed, or an
+//        error before any word), Cloud Pro answers if it can (brains/cloudPro.ts); if not, she tells him and he chooses:
+//        try again, or Qwen (brains/deepChoice.ts: the pills beside the composer; a standing choice in Abilities). She
+//        says once, in LocAI's own marked line, when the answering brain changes.
+//   D3 · Apple on device no longer takes deep turns: its separate `deep` session kept its own transcript, out of reach of
+//        the hybrid's clean-up, with what LocAI read written into its prompt; on 12-07 it said one line to four unrelated
+//        questions. Apple still answers what the routing decision calls light (hybridBrain.ts).
+//   D4 · whether the private cloud is ready is read at the start of every deep turn (the launcher's status), and forgotten
+//        when a call fails, so a closed Terminal window is known before the next turn sends anything.
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { LocalBrainPreference } from '../localBrain';
 import { lookFor, lookRequest, lookClarifying } from '../senses/look';
 
 import { loadCloudPrefs, saveCloudPrefs } from '../cloudPrefs';
+import { invalidatePccAccount, setMeanwhileWords } from './pccAccount';
+import { loadDeepFallback, offerDeepChoice, type DeepFallback } from './deepChoice';
+import { deepToolsOn } from '../router/intents';
+import { TURN_TOOLS, TURN_TOOLS_RULE, errandAnswerTool } from '../turn/tools';
+/** The five, and the errand's answer while one waits (F4); host.ts gives the whole list. */
+const defaultTools = (c?: TaiResponderContext): TurnToolList => { const ea = errandAnswerTool(c?.errandQuestion); return ea ? [...TURN_TOOLS, ea] : TURN_TOOLS; };
+type TurnToolList = ReadonlyArray<typeof TURN_TOOLS[number]>;
+import { runDeepTool, type DeepToolCall, type DeepToolDeps } from '../turn/deepTools';
+import { setQueryWriterChain, type QueryWriterId } from '../browser/queryWriter';
 
 /** The setting: who holds the deep seat. */
 export type DeepBrain = 'pcc' | 'qwen';
-/** Who answered a deep turn: the private cloud, Qwen, or Apple's on-device model as the private cloud's fallback (B7). */
-export type DeepAnswerer = 'pcc' | 'qwen' | 'apple';
-export type DeepWhy = 'private-cloud' | 'setting' | 'cloud-off' | 'image' | 'asked-qwen' | 'qwen-first' | 'quota-approaching' | 'quota-reached' | 'serve-down' | 'pcc-error';
+/** Who answered a deep turn: the private cloud, Cloud Pro (D1, when the private cloud cannot), Qwen, or (v6.8.8.7 s3, L1)
+ *  the paid brain he chose. */
+export type DeepAnswerer = 'pcc' | 'qwen' | 'cloud-pro' | 'paid';
+/** Why. `limited`: the private cloud is at its limit in LocAI's account (A2); `chosen-qwen`: he pressed Ask Qwen (D2). */
+export type DeepWhy = 'private-cloud' | 'setting' | 'cloud-off' | 'image' | 'asked-qwen' | 'qwen-first' | 'chosen-qwen' | 'limited' | 'serve-down' | 'pcc-error' | /** v6.8.8.7 s3 (F5): its Terminal window is not open */ 'window-closed'
+  | /** v6.8.8.7 s3 (L1.3): he chose the paid brain on its card; he pressed "Ask" with its name */ 'paid-chosen' | 'chosen-paid';
 export const DEEP_BRAIN_KEY = 'locai:tai:deep-brain:v1';
 export const DEEP_BRAIN_OPTIONS: ReadonlyArray<{ value: DeepBrain; label: string }> = [{ value: 'pcc', label: 'Private cloud' }, { value: 'qwen', label: 'Qwen' }];
 /** [default] B4: Qwen is stopped after ten minutes unused while the private cloud holds the deep seat. */
 export const QWEN_IDLE_STOP_MS = 10 * 60_000;
-/** B7: the once-a-day line names Apple on device, not Qwen. */
-export const QUOTA_FALLBACK_LINE = "Apple's private cloud is getting low, so Apple's on-device model is answering for now.";
 /** B7: said once each time Qwen is loaded for a turn. */
 export const QWEN_LOADING_LINE = 'Loading Qwen.';
-const QUOTA_LINE_DAY_KEY = 'locai:tai:deep-quota-line:v1';
 const ASKED_QWEN = /^\s*(ask|use)\s+qwen\b/i;   // the router's own obvious-case rule; the typed decision reads the rest
 
 const store = (): Storage | null => { try { return globalThis.localStorage ?? null; } catch { return null; } };
@@ -79,38 +98,109 @@ export const lastDeepNow = () => deepNow;
 export const subscribeDeepNow = (f: () => void) => { deepNowListeners.add(f); return () => { deepNowListeners.delete(f); }; };
 function noteDeepNow(brain: DeepAnswerer | null, reason: string | null): void { deepNow = { brain, reason, at: Date.now() }; for (const f of [...deepNowListeners]) { try { f(); } catch { /* a reader never breaks the check */ } } }
 
-export type QuotaLevel = 'plenty' | 'low' | 'spent' | 'unknown';
-/** B7: who answers this deep turn, and why. Pure. */
-export function chooseDeep(i: { setting: DeepBrain; text: string; context: Pick<TaiResponderContext, 'routeIntent' | 'routeRequest'>; preference: LocalBrainPreference; quota: QuotaLevel; pccReady: boolean; image?: boolean;
-  /** House rule 1: zero egress, or cloud settings that cannot be read, keep every turn on this Mac. */ cloudAllowed?: boolean }): { brain: DeepAnswerer; why: DeepWhy } {
+/** Who answers this deep turn, and why; `none`: the private cloud cannot, and the depth chart decides (D2). Pure. */
+export function chooseDeep(i: { setting: DeepBrain; text: string; context: Pick<TaiResponderContext, 'routeIntent' | 'routeRequest' | 'deepPick'>; preference: LocalBrainPreference; limited: boolean; pccReady: boolean; image?: boolean;
+  /** House rule 1: zero egress, or cloud settings that cannot be read, keep every turn on this Mac. */ cloudAllowed?: boolean }): { brain: 'pcc' | 'qwen' | 'none'; why: DeepWhy } {
   if (i.setting === 'qwen') return { brain: 'qwen', why: 'setting' };
   if (i.preference === 'qwen-first') return { brain: 'qwen', why: 'qwen-first' };
+  if (i.context.deepPick === 'qwen') return { brain: 'qwen', why: 'chosen-qwen' };
   if (i.context.routeRequest === 'qwen' || ASKED_QWEN.test(i.text)) return { brain: 'qwen', why: 'asked-qwen' };
   // B6: the private-cloud responder takes every picture turn; it shows the picture to the private cloud or to Apple on device.
   if (i.image || i.context.routeIntent === 'look' || lookFor(i.text) || lookRequest(i.text) || lookClarifying()) return { brain: 'pcc', why: 'image' };
-  if (i.cloudAllowed === false) return { brain: 'apple', why: 'cloud-off' };
-  if (i.quota === 'spent') return { brain: 'apple', why: 'quota-reached' };
-  if (i.quota === 'low') return { brain: 'apple', why: 'quota-approaching' };
-  if (!i.pccReady) return { brain: 'apple', why: 'serve-down' };
+  if (i.cloudAllowed === false) return { brain: 'none', why: 'cloud-off' };
+  if (i.limited) return { brain: 'none', why: 'limited' };
+  if (!i.pccReady) return { brain: 'none', why: 'serve-down' };
   return { brain: 'pcc', why: 'private-cloud' };
 }
 const abortError = () => new DOMException('Deep seat cancelled', 'AbortError');
-const today = (t: number) => new Date(t).toDateString();
 
+/* ── D2: her words when the private cloud cannot answer (LocAI's own lines, host-marked; never given to a model) ── */
+const clock = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+type CannotWhy = 'limited' | 'serve-down' | 'pcc-error' | 'cloud-off' | 'window-closed';
+/* v6.8.8.7 s3 (F5): on 12-08 every deep turn got fm's "not available in this context" (the private cloud's Terminal
+   window was not open) in about 10 ms and she said "Apple's private cloud didn't answer that" each time. That is the
+   private cloud down, not a failed answer: the launcher starts its route choice again (the window) and she says so. */
+const cannot = (why: CannotWhy, until: number | null) => why === 'limited' ? `Apple's private cloud is at its limit${until ? ` until about ${clock(until)}` : ''}`
+  : why === 'window-closed' ? "Apple's private cloud needs its own Terminal window, which isn't open; LocAI is reopening it"
+  : why === 'serve-down' ? "Apple's private cloud isn't running right now" : why === 'cloud-off' ? 'Nothing may leave this Mac right now' : "Apple's private cloud didn't answer that";
+/** The one line when the answering brain changes. Pure. */
+export function switchLine(to: DeepAnswerer, why: CannotWhy | null, until: number | null): string {
+  if (to === 'pcc' || !why) return "Apple's private cloud is answering again.";
+  return `${cannot(why, until)}, so ${to === 'cloud-pro' ? 'Cloud Pro is answering' : 'Qwen is answering on this Mac'}.`;
+}
+/** What she says when no brain of the chart could answer and he chooses (the pills are beside the message box). Pure.
+ *  v6.8.8.7 s3 (L1.3): with a paid model chosen and able to answer, it is one of the choices, by name. */
+export function askLine(why: CannotWhy, until: number | null, o: { cloudProTried: boolean; retry: boolean; paid?: string | null }): string {
+  const head = `${cannot(why, until)}${o.cloudProTried ? ", and Cloud Pro couldn't answer either" : ''}.`;
+  const paid = o.paid ? `, or ask ${o.paid} on your own key` : '';
+  return o.retry ? `${head} You can try again, or have Qwen answer on this Mac${paid}: the choice is beside the message box.`
+    : `${head} You can have Qwen answer on this Mac${paid} (the choice is beside the message box)${until ? `, or ask again after about ${clock(until)}` : ''}.`;
+}
+/* ── L1.3: the paid brain's own lines (LocAI's, host-marked; never given to a model) ── */
+/** Said with its first words when it starts answering (before it answers). Pure. */
+export const paidAnsweringLine = (name: string) => `${name} is answering.`;
+/** Said once, when the paid brain he chose cannot answer and the chart goes on. Pure. */
+export function paidCannotLine(name: string, why: 'no-key' | 'failed' | 'withheld', withheld?: string): string {
+  return why === 'no-key' ? `${name} has no key in Accounts, so the next brain in line answers.`
+    : why === 'withheld' ? `${name} may not see ${withheld ?? 'what this needs'}, so the next brain in line answers.`
+    : `${name} didn't answer that, so the next brain in line answers.`;
+}
+const CANNOT = new Set<DeepWhy>(['limited', 'serve-down', 'pcc-error', 'cloud-off', 'window-closed']);
+
+/** v6.8.8.7 s3 (L1): the paid brain as the chart reads it now: chosen or not, its name, whether it can answer, and (L2) the
+ *  sources of this turn and the conversation it may not see. */
+export interface PaidSeatState { chosen: boolean; name: string | null; ready: boolean; why?: 'not-chosen' | 'no-key'; withheld?: string | null }
 export interface DeepSeatDeps {
   pcc: TaiResponder; qwen: TaiResponder;
-  /** B7: Apple's on-device model, the private cloud's fallback (resident; no cold load). Without it, Qwen is the fallback. */
-  apple?: TaiResponder;
+  /** L1: the paid deep brain (qwenResponder.ts transport `paid`), and what the chart knows of it for this turn. */
+  paid?: TaiResponder; paidState?: (context: TaiResponderContext) => PaidSeatState;
+  /** L2: may the paid brain write the search (the writer quotes the last exchange): nothing in those turns is withheld from it. */
+  paidMayWrite?: (history: TaiResponderContext['history']) => boolean;
+  /** D1: Cloud Pro, the private cloud's understudy (the "TAI Cloud Pro" shortcut). Without it the chart goes on to ask or Qwen. */
+  cloudPro?: TaiResponder;
   setting?: () => DeepBrain; preference?: () => LocalBrainPreference;
-  /** House rule 1: may anything leave this Mac for Apple's private cloud now (no zero egress, settings readable)? */
+  /** House rule 1: may anything leave this Mac for Apple's cloud now (no zero egress, settings readable)? */
   cloudAllowed?: () => boolean;
-  /** Apple's quota level now (pccQuota.ts readPccQuota). */
-  quota?: () => Promise<QuotaLevel>;
+  /** A2: until when the private cloud is limited in LocAI's own account (pccAccount.ts), or null. Apple's gauge does not
+   *  count fm serve, so it never decides who answers. */
+  limit?: () => Promise<number | null>;
+  /** D2: the standing choice (deepChoice.ts) and the offer to him. */
+  fallback?: () => DeepFallback; offer?: typeof offerDeepChoice;
+  /** T2: whether the private cloud gets the deep brain's tools this turn (default router/intents.ts deepToolsOn: off until
+   *  Ty's replay is read), and what runs them (turn/deepTools.ts). */
+  tools?: () => boolean; toolDeps?: DeepToolDeps; runTool?: typeof runDeepTool;
+  /** v6.8.8.7 s4 (H): the tools this turn (the five, her Mac commands, his shortcuts; turn/tools.ts turnToolsNow). Default: the five. */
+  toolList?: (/** v6.8.8.7 s5 (F4): the turn's context (its errand question) */ context?: TaiResponderContext) => TurnToolList;
   now?: () => number; idleStopMs?: number;
 }
 export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastBrain: DeepAnswerer | null; readonly qwenPrepared: boolean } {
-  const now = d.now ?? (() => Date.now()), setting = d.setting ?? loadDeepBrain, preference = d.preference ?? (() => 'automatic' as LocalBrainPreference);
-  let pccPrepared = false, qwenPrepared = false, qwenPreparing: Promise<void> | null = null, applePrepared = false, lastBrain: DeepAnswerer | null = null, idle: ReturnType<typeof setTimeout> | null = null, closed = false;
+  const setting = d.setting ?? loadDeepBrain, preference = d.preference ?? (() => 'automatic' as LocalBrainPreference), fallback = d.fallback ?? loadDeepFallback;
+  let pccPrepared = false, qwenPrepared = false, qwenPreparing: Promise<void> | null = null, lastBrain: DeepAnswerer | null = null, idle: ReturnType<typeof setTimeout> | null = null, closed = false;
+  /** Who answered the last deep turn, for the one line when that changes; `qwen-chosen` (his setting or his asking) never says one. */
+  let lastDeep: DeepAnswerer | 'qwen-chosen' | null = null, cloudProKnown: boolean | null = null;
+  /** L1/L2: the conversation as the last deep turn saw it (the query writer's chain asks the paid brain only when it may see it). */
+  let lastHistory: TaiResponderContext['history'] = [];
+  /** L1.3: what LocAI last said about the paid brain not answering (said once while it stays the same). */
+  let paidNoteSaid: string | null = null;
+  // A3: the chip's "who answers meanwhile", from the chart as it stands.
+  setMeanwhileWords(() => {
+    const f = fallback(), pro = f !== 'ask' && cloudProKnown !== false && !!d.cloudPro;
+    return pro ? 'Cloud Pro answers deep questions meanwhile.' : f === 'cloud-pro-qwen' ? 'Qwen answers deep questions meanwhile, on this Mac.' : 'She asks you meanwhile: try again later, or Qwen on this Mac.';
+  });
+  /* v6.8.8.7 s3 (F6): the query writer is asked of the chart's brains that can answer now, in the chart's order (the
+     private cloud when it is not limited and its launcher says it is up; Cloud Pro when the standing choice allows it and
+     its shortcut is ready); Apple's typed writer is asked after them (queryWriter.ts). Qwen never writes queries. */
+  setQueryWriterChain(async () => {
+    const out: QueryWriterId[] = [];
+    if (d.cloudAllowed?.() === false) return out;
+    // L1: the paid brain he chose writes first, when it can answer and may see what the writer reads (L2).
+    const p = d.paid && d.paidState ? d.paidState({ turnIndex: 0, history: lastHistory }) : null;
+    if (p?.chosen && p.ready && !p.withheld && (d.paidMayWrite?.(lastHistory) ?? true)) out.push('paid');
+    if (setting() !== 'pcc') return out;
+    if (!(await limitNow())) { const a = await (d.pcc.availability?.() ?? Promise.resolve({ available: true })).catch(() => ({ available: false })); if (a.available) out.push('pcc'); }
+    if (fallback() !== 'ask' && d.cloudPro) { const a = await (d.cloudPro.availability?.() ?? Promise.resolve({ available: true })).catch(() => ({ available: false })); if (a.available) out.push('cloud-pro'); }
+    return out;
+  });
   const stopQwenLater = () => {
     if (idle) clearTimeout(idle);
     if (setting() !== 'pcc') return;   // with Qwen in the seat it stays as today
@@ -125,10 +215,10 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
     await qwenPreparing;
     return mine;
   };
-  const ensurePcc = async (signal: AbortSignal) => { if (pccPrepared) return true; try { await d.pcc.prepare?.(signal); pccPrepared = true; return true; } catch { return false; } };
-  const ensureApple = async (signal: AbortSignal) => { if (applePrepared || !d.apple) return; await d.apple.prepare?.(signal); applePrepared = true; };
-  const quotaLevel = async (): Promise<QuotaLevel> => { try { return (await d.quota?.()) ?? 'unknown'; } catch { return 'unknown'; } };
-  const quotaLineDue = () => { try { const s = store(); if (s?.getItem(QUOTA_LINE_DAY_KEY) === today(now())) return false; s?.setItem(QUOTA_LINE_DAY_KEY, today(now())); return true; } catch { return true; } };
+  /* D4: the launcher's status is read at the start of every deep turn (a loopback read), so fm serve that stopped, or a
+     Terminal window that was closed, is known before anything is sent; a failed call forgets it too. */
+  const ensurePcc = async (signal: AbortSignal) => { try { await d.pcc.prepare?.(signal); pccPrepared = true; return true; } catch { pccPrepared = false; return false; } };
+  const limitNow = async (): Promise<number | null> => { try { return (await d.limit?.()) ?? null; } catch { return null; } };
   /** LocAI's own words before her answer (C2's host mark: never given back to a model as hers or his). */
   const say = (context: TaiResponderContext, line: string) => {
     const lead = `${line} `;
@@ -136,52 +226,115 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
     context.onText?.(lead);
     return lead;
   };
+  /** B3: a head start sends nothing until the decision names the deep seat (or drops it). */
+  const waitHold = async (context: TaiResponderContext, signal: AbortSignal) => {
+    if (!context.hold) return;
+    await Promise.race([context.hold, new Promise<never>((_, reject) => { if (signal.aborted) reject(abortError()); signal.addEventListener('abort', () => reject(abortError()), { once: true }); })]);
+    if (signal.aborted) throw abortError();
+  };
 
-  async function askQwen(text: string, context: TaiResponderContext, why: DeepWhy, extra: Record<string, unknown> = {}): Promise<string> {
+  async function askQwen(text: string, context: TaiResponderContext, why: DeepWhy, extra: Record<string, unknown> = {}, lead0 = ''): Promise<string> {
     const signal = context.signal ?? new AbortController().signal;
     context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'qwen', deepWhy: why, ...extra });
-    let lead = '';
+    let lead = lead0 ? say(context, lead0) : '';
     // B7: when Qwen loads, she says so once (a cold load is about 12 s on Ty's Mac). Not when Qwen holds the seat by setting.
-    if (!qwenPrepared && setting() === 'pcc') { lead = say(context, QWEN_LOADING_LINE); context.onRoute?.({ answeredBy: 'qwen', qwenLoaded: true }); }
+    if (!qwenPrepared && setting() === 'pcc') { lead += say(context, QWEN_LOADING_LINE); context.onRoute?.({ answeredBy: 'qwen', qwenLoaded: true }); }
     await ensureQwen(signal);
     if (signal.aborted) throw abortError();
-    lastBrain = 'qwen';
+    lastBrain = 'qwen'; lastDeep = CANNOT.has(why) ? 'qwen' : 'qwen-chosen';
     try { return lead + await d.qwen.respond(text, context); } finally { stopQwenLater(); }
   }
-  /** B7: the private cloud's fallback. Apple's on-device model (resident), or Qwen when no Apple responder was given. */
-  async function askApple(text: string, context: TaiResponderContext, why: DeepWhy, extra: Record<string, unknown> = {}): Promise<string> {
-    if (!d.apple) return askQwen(text, context, why, extra);
+  /** L1.3: the paid brain answers; she says which brain is answering with its first words. A failure before any word is
+   *  thrown (the chart goes on); once words are out it is thrown marked `spoke` (nothing more is tried). */
+  async function askPaid(text: string, context: TaiResponderContext, why: DeepWhy, name: string): Promise<string> {
     const signal = context.signal ?? new AbortController().signal;
-    context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'apple', deepWhy: why, ...extra });
-    let lead = '';
-    // Never silent (B2): one plain line the first time in a day that the quota moves her off the private cloud.
-    if ((why === 'quota-approaching' || why === 'quota-reached') && quotaLineDue()) lead = say(context, QUOTA_FALLBACK_LINE);
-    await ensureApple(signal);
-    if (signal.aborted) throw abortError();
-    lastBrain = 'apple';
-    return lead + await d.apple.respond(text, { ...context, hold: undefined });
+    await waitHold(context, signal);
+    await d.paid!.prepare?.(signal);
+    const change = lastDeep !== 'paid' ? paidAnsweringLine(name) : '';
+    let lead = '', spoke = false;
+    context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'paid', deepWhy: why, paidModel: name });
+    /* v6.8.8.7 s4 (P8): under the same setting as the private cloud's, the paid brain is given her turn tools as its
+       engine's client tools; what it calls is run by turn/deepTools.ts with the paid brain as the seat, as the private
+       cloud's is. Not on a turn LocAI already read something for. */
+    const withTools = !context.hostRead && !context.hostData && (d.tools ?? (() => deepToolsOn('paid')))();   // M4: the paid model's own setting
+    const calls: DeepToolCall[] = [];
+    const onText = (t: string) => { if (t) { if (change && !lead) lead = say(context, change); spoke = true; } context.onText?.(t); };
+    try {
+      const out = await d.paid!.respond(text, { ...context, hold: undefined, onText, ...(withTools ? { turnTools: { tools: (d.toolList ?? defaultTools)(context), rule: TURN_TOOLS_RULE, onCall: c => { calls.push(c); } } } : {}) });
+      lastBrain = 'paid'; lastDeep = 'paid'; paidNoteSaid = null;
+      if (!calls.length) return lead + out;
+      if (change && !lead) lead = say(context, change);
+      try { return lead + await (d.runTool ?? runDeepTool)({ text, words: out, calls, context: { ...context, hold: undefined, onText }, seat: d.paid!, ...(d.toolDeps ? { deps: d.toolDeps } : {}) }); }
+      catch (e) {
+        if (signal.aborted || (e as Error)?.name === 'AbortError') throw e;
+        context.onRoute?.({ answeredBy: 'qwen', deepTool: { called: calls.map(c => c.name.slice(0, 40)).slice(0, 4), ran: null, outcome: 'failed' } });
+        return lead + (out.trim() ? out : await d.paid!.respond(text, { ...context, hold: undefined, onText }));
+      }
+    } catch (e) { if (spoke || calls.length) Object.assign(e as object, { spoke: true }); throw e; }
+  }
+  /** D2: the private cloud cannot answer this turn: Cloud Pro if the chart allows it and it can, then Qwen or his choice. */
+  async function whenPccCannot(text: string, context: TaiResponderContext, why: CannotWhy, until: number | null, extra: Record<string, unknown> = {}): Promise<string> {
+    const signal = context.signal ?? new AbortController().signal, f = fallback(), cloudAllowed = d.cloudAllowed?.() !== false;
+    await waitHold(context, signal);
+    let proTried = false;
+    if (f !== 'ask' && cloudAllowed && d.cloudPro) {
+      const a = await (d.cloudPro.availability?.() ?? Promise.resolve({ available: true })).catch(() => ({ available: false }));
+      cloudProKnown = a.available;
+      if (a.available) {
+        proTried = true;
+        // The line goes with Cloud Pro's first words, so it is never said for a Cloud Pro that then failed.
+        const change = lastDeep !== 'cloud-pro' ? switchLine('cloud-pro', why, until) : '';
+        let lead = '';
+        context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'cloud-pro', deepWhy: why, ...extra });
+        try {
+          const out = await d.cloudPro.respond(text, { ...context, hold: undefined, onText: t => { if (change && !lead) lead = say(context, change); context.onText?.(t); } });
+          lastBrain = 'cloud-pro'; lastDeep = 'cloud-pro';
+          return lead + out;
+        } catch (e) {
+          if (signal.aborted || (e as Error)?.name === 'AbortError' || lead) throw e;
+          extra = { ...extra, cloudProError: String((e as Error)?.message ?? e).slice(0, 160) };
+        }
+      }
+    }
+    if (f === 'cloud-pro-qwen') return askQwen(text, context, why, extra, lastDeep !== 'qwen' ? switchLine('qwen', why, until) : '');
+    // D2: she tells him and he chooses. Trying again is a real choice only when the private cloud is not at its limit
+    // (LocAI sends it nothing until its wait has passed) and the cloud may be used at all.
+    // L1.3: the paid brain he chose is one of the choices, by name, when it can answer and may see this turn.
+    const p = d.paid && d.paidState ? d.paidState(context) : null, paidName = p?.chosen && p.ready && !p.withheld && cloudAllowed ? p.name : null;
+    const retry = why !== 'limited' && why !== 'cloud-off', line = askLine(why, until, { cloudProTried: proTried, retry, paid: paidName });
+    context.onRoute?.({ answeredBy: 'none', deepWhy: why, deepAsked: true, host: { kind: 'status', whole: true }, ...extra });
+    context.onText?.(line);
+    (d.offer ?? offerDeepChoice)({ text, retry, until, paid: paidName });
+    lastBrain = null; lastDeep = null;
+    return line;
   }
 
   return {
     source: 'qwen-local', streaming: true,
-    get label() { return lastBrain === 'qwen' ? d.qwen.label : lastBrain === 'apple' && d.apple ? d.apple.label : d.pcc.label; },
-    get model() { return lastBrain === 'qwen' ? d.qwen.model : lastBrain === 'apple' && d.apple ? d.apple.model : d.pcc.model; },
+    get label() { return lastBrain === 'qwen' ? d.qwen.label : lastBrain === 'cloud-pro' && d.cloudPro ? d.cloudPro.label : lastBrain === 'paid' && d.paid ? d.paid.label : d.pcc.label; },
+    get model() { return lastBrain === 'qwen' ? d.qwen.model : lastBrain === 'cloud-pro' && d.cloudPro ? d.cloudPro.model : lastBrain === 'paid' && d.paid ? d.paid.model : d.pcc.model; },
     get lastBrain() { return lastBrain; },
     get qwenPrepared() { return qwenPrepared; },
-    /* C6: the truth, in the order respond() would choose: the private cloud (when the cloud is allowed), then Apple on
-       device, then Qwen (the fallback only when no Apple responder was given). Not ready when none of them is; the last
-       answer is kept for the model card (lastDeepNow). A brain without an availability check is taken as ready. */
+    /* C6: the truth, in the order respond() would choose: the private cloud (when the cloud is allowed), then the chart:
+       Cloud Pro, then Qwen when the chart says so. With "ask", she can still answer every turn (she asks him), so the seat
+       is ready and the reason says why. The last answer is kept for the model card (lastDeepNow). */
     async availability() {
       type Avail = { available: boolean; reason?: string; state?: import('../sessionProtocol').TaiReadiness };
       const check = async (r: TaiResponder | undefined): Promise<Avail> => (r?.availability ? await r.availability().catch((e: unknown): Avail => ({ available: false, reason: String((e as Error)?.message ?? e).slice(0, 160) })) : { available: !!r });
+      // L1: the paid brain he chose answers deep turns first, when it can.
+      if (d.paid && d.paidState && d.cloudAllowed?.() !== false) { const p = d.paidState({ turnIndex: 0, history: lastHistory }); if (p.chosen && p.ready) { noteDeepNow('paid', p.name ? `${p.name}, on your own key.` : null); return { available: true, state: 'ready' as const }; } }
       if (setting() === 'pcc') {
-        let why: string | null = d.cloudAllowed?.() === false ? 'Nothing may leave this Mac now (zero egress, or the cloud settings cannot be read).' : null;
-        if (!why) { const a = await check(d.pcc); if (a.available) { noteDeepNow('pcc', null); return { available: true, state: 'ready' as const }; } why = a.reason ?? 'The private cloud is not reachable.'; }
-        const fallback = d.apple ? 'apple' as const : 'qwen' as const, b = await check(d.apple ?? d.qwen);
-        if (b.available) { noteDeepNow(fallback, why); return { available: true, state: 'ready' as const, reason: why }; }
-        const reason = `No deep brain is ready. ${why} ${b.reason ?? ''}`.trim();
+        const cloudAllowed = d.cloudAllowed?.() !== false;
+        let why: string | null = !cloudAllowed ? 'Nothing may leave this Mac now (zero egress, or the cloud settings cannot be read).' : null;
+        const until = cloudAllowed ? await limitNow() : null;
+        if (!why && until) why = `Apple's private cloud is at its limit until about ${clock(until)}.`;
+        if (!why) { const a = await check(d.pcc); pccPrepared = a.available; if (a.available) { noteDeepNow('pcc', null); return { available: true, state: 'ready' as const }; } why = a.reason ?? 'The private cloud is not reachable.'; }
+        const f = fallback();
+        if (f !== 'ask' && cloudAllowed && d.cloudPro) { const p = await check(d.cloudPro); cloudProKnown = p.available; if (p.available) { noteDeepNow('cloud-pro', why); return { available: true, state: 'ready' as const, reason: why }; } }
+        if (f === 'cloud-pro-qwen') { const q = await check(d.qwen); if (q.available) { noteDeepNow('qwen', why); return { available: true, state: 'ready' as const, reason: why }; } }
+        const reason = `${why} She will ask you who answers: try again, or Qwen.`;
         noteDeepNow(null, reason);
-        return { available: false, state: b.state ?? 'unavailable' as const, reason };
+        return { available: true, state: 'ready' as const, reason };
       }
       const q = await check(d.qwen);
       noteDeepNow(q.available ? 'qwen' : null, q.available ? null : q.reason ?? 'Qwen is not ready.');
@@ -189,12 +342,8 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
     },
     async prepare(signal) {
       closed = false;
-      // B7: with the private cloud in the seat, only it is made ready; Qwen waits for Ty to pick him. If the private
-      // cloud cannot be reached, Apple on device answers deep turns (it is resident), so Qwen is still not loaded.
-      if (setting() === 'pcc') {
-        if (d.cloudAllowed?.() !== false && await ensurePcc(signal)) return;
-        if (d.apple) { await ensureApple(signal).catch(() => undefined); return; }
-      }
+      // B7: with the private cloud in the seat, only it is made ready; Qwen waits for Ty to pick him (or the chart to).
+      if (setting() === 'pcc') { if (d.cloudAllowed?.() !== false) await ensurePcc(signal); return; }
       await ensureQwen(signal);
     },
     async close() {
@@ -202,39 +351,85 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
       const jobs: Array<Promise<void>> = [];
       if (pccPrepared) { pccPrepared = false; jobs.push(Promise.resolve(d.pcc.close?.())); }
       if (qwenPrepared) { qwenPrepared = false; jobs.push(Promise.resolve(d.qwen.close?.())); }
-      if (applePrepared) { applePrepared = false; jobs.push(Promise.resolve(d.apple?.close?.())); }
+      if (d.cloudPro) jobs.push(Promise.resolve(d.cloudPro.close?.()));
       await Promise.allSettled(jobs);
     },
     async respond(text, context) {
       const signal = context.signal ?? new AbortController().signal;
       const s = setting(), cloudAllowed = d.cloudAllowed?.() !== false;
-      /* v6.8.8.6 session 3 (C7): Qwen by setting, by preference or by Ty's asking is decided before anything is awaited.
-         Cause: the quota read and ensurePcc (the private cloud's start, seconds when fm serve is cold) ran first for every
-         turn, so "ask Qwen" waited on a cloud it was never going to use. chooseDeep's Qwen rules read none of them. */
-      const early = chooseDeep({ setting: s, text, context, preference: preference(), quota: 'unknown', pccReady: false, cloudAllowed });
+      /* v6.8.8.6 session 3 (C7): Qwen by setting, by preference, by his pick or by his asking is decided before anything
+         is awaited (the account read and the private cloud's status are not waited on for a turn that will not use them). */
+      /* v6.8.8.7 s4 (P1): selecting "Apple + Paid Cloud" is the choice, so the Deep brain setting (Qwen) does not pre-empt it;
+         his "Qwen first", his Ask Qwen pick and his asking for Qwen still do. If the paid brain cannot answer, the chart
+         goes on under the setting as before. */
+      const paidCard = !!d.paid && !!d.paidState && cloudAllowed && d.paidState(context).chosen;
+      const early = chooseDeep({ setting: paidCard ? 'pcc' : s, text, context, preference: preference(), limited: false, pccReady: true, cloudAllowed: true });
       if (early.brain === 'qwen') return askQwen(text, context, early.why);
-      const quota = s === 'pcc' && cloudAllowed ? await quotaLevel() : 'unknown';
-      // C8: a quota already low or spent sends the turn to Apple on device (chooseDeep reads the quota first), so the
-      // private cloud's start is not waited on for it.
-      const pccReady = s === 'pcc' && cloudAllowed && quota !== 'low' && quota !== 'spent' && await ensurePcc(signal);
-      const pick = chooseDeep({ setting: s, text, context, preference: preference(), quota, pccReady, cloudAllowed });
-      if (pick.brain === 'qwen') return askQwen(text, context, pick.why);
-      if (pick.brain === 'apple') return askApple(text, context, pick.why);
-      // B3: a head start waits here, before anything is sent, until the decision names the deep seat (or drops it).
-      if (context.hold) {
-        await Promise.race([context.hold, new Promise<never>((_, reject) => { if (signal.aborted) reject(abortError()); signal.addEventListener('abort', () => reject(abortError()), { once: true }); })]);
-        if (signal.aborted) throw abortError();
+      lastHistory = context.history ?? [];
+      /* L1.3: when he has chosen the paid brain (or pressed "Ask" with its name), it answers this deep turn first; a picture
+         stays with the private cloud (L2: pictures and looks are a source it may not see unless he says so). When it cannot
+         (no key, a source it may not see, an error before any word) the chart goes on as session 2 built it, and LocAI says
+         so once. */
+      let paidLead = '';
+      if (d.paid && d.paidState && early.why !== 'image' && cloudAllowed && (context.deepPick === 'paid' || d.paidState(context).chosen)) {
+        const p = d.paidState(context), name = p.name ?? 'The paid brain';
+        let note: string | null = null;
+        if (p.withheld) { note = paidCannotLine(name, 'withheld', p.withheld); context.onRoute?.({ answeredBy: 'qwen', paidWithheld: p.withheld }); }
+        else if (!p.ready) note = p.why === 'no-key' ? paidCannotLine(name, 'no-key') : null;
+        else {
+          try { return await askPaid(text, context, context.deepPick === 'paid' ? 'chosen-paid' : 'paid-chosen', name); }
+          catch (e) {
+            if (signal.aborted || (e as Error)?.name === 'AbortError' || (e as { spoke?: boolean })?.spoke) throw e;
+            // L2.3: the responder refused before sending: this turn needs a source he left off.
+            const w = (e as { code?: string; withheld?: string }).code === 'withheld' ? (e as { withheld?: string }).withheld ?? null : null;
+            note = w ? paidCannotLine(name, 'withheld', w) : paidCannotLine(name, 'failed');
+            context.onRoute?.({ answeredBy: 'qwen', ...(w ? { paidWithheld: w } : { paidError: String((e as Error)?.message ?? e).slice(0, 160) }) });
+          }
+        }
+        if (note && note !== paidNoteSaid) { paidLead = say(context, note); paidNoteSaid = note; }
+        if (lastDeep === 'paid') lastDeep = null;   // the chart goes on: the next brain is a change, said with its words
       }
-      let spoke = false;
-      // B6: a picture turn's own responder says on the route who looked (the private cloud or Apple on device).
-      context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'pcc', deepWhy: pick.why });
-      lastBrain = 'pcc';
-      try {
-        return await d.pcc.respond(text, { ...context, hold: undefined, onText: t => { if (t) spoke = true; context.onText?.(t); } });
-      } catch (e) {
-        if (signal.aborted || (e as Error)?.name === 'AbortError' || spoke || pick.why === 'image') throw e;   // Ty stopped it, words were out, or a look (its own refusal)
-        return askApple(text, context, 'pcc-error', { deepError: String((e as Error)?.message ?? e).slice(0, 160) });
-      }
+      // L1.3: what LocAI said about the paid brain goes before whoever answers instead.
+      const rest = await (async (): Promise<string> => {
+        const until = s === 'pcc' && cloudAllowed ? await limitNow() : null;
+        const pccReady = s === 'pcc' && cloudAllowed && !until && await ensurePcc(signal);
+        const pick = chooseDeep({ setting: s, text, context, preference: preference(), limited: !!until, pccReady, cloudAllowed });
+        if (pick.brain === 'qwen') return askQwen(text, context, pick.why);
+        if (pick.brain === 'none') return whenPccCannot(text, context, pick.why as CannotWhy, until);
+        await waitHold(context, signal);
+        // D2: back on the private cloud after another brain answered: one line, with its first words.
+        const back = lastDeep === 'cloud-pro' || lastDeep === 'qwen' ? switchLine('pcc', null, null) : '';
+        let spoke = false, lead = '';
+        // B6: a picture turn's own responder says on the route who looked (the private cloud or Apple on device).
+        context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'pcc', deepWhy: pick.why });
+        lastBrain = 'pcc';
+        /* T2 (built, not live): with the deep brain's tools on, the private cloud may call one of turn/tools.ts's five, and
+           LocAI runs it through what exists (turn/deepTools.ts). Not on a picture, and not on a turn LocAI already read
+           something for (it answers from that). */
+        const withTools = pick.why !== 'image' && !context.hostRead && !context.hostData && (d.tools ?? (() => deepToolsOn('pcc')))();   // M4: the private cloud's own setting
+        const calls: DeepToolCall[] = [];
+        const onText = (t: string) => { if (t) { if (!spoke && back && pick.why !== 'image') lead = say(context, back); spoke = true; } context.onText?.(t); };
+        let out: string;
+        try {
+          out = await d.pcc.respond(text, { ...context, hold: undefined, onText, ...(withTools ? { turnTools: { tools: (d.toolList ?? defaultTools)(context), rule: TURN_TOOLS_RULE, onCall: c => { calls.push(c); } } } : {}) });
+          if (pick.why !== 'image') lastDeep = 'pcc';
+        } catch (e) {
+          pccPrepared = false;   // D4: a failed call forgets "ready"; the next turn reads the launcher's status again
+          invalidatePccAccount();   // A2: a failed call may have been Apple's refusal for the limit; the chip and the next turn read it fresh
+          if (signal.aborted || (e as Error)?.name === 'AbortError' || spoke || pick.why === 'image') throw e;   // Ty stopped it, words were out, or a look (its own refusal)
+          const limited = await limitNow(), windowClosed = (e as { code?: unknown })?.code === 'not-in-this-context';
+          return whenPccCannot(text, context, limited ? 'limited' : windowClosed ? 'window-closed' : 'pcc-error', limited, { deepError: String((e as Error)?.message ?? e).slice(0, 160) });
+        }
+        if (!calls.length) return lead + out;
+        try { return lead + await (d.runTool ?? runDeepTool)({ text, words: out, calls, context: { ...context, hold: undefined, onText }, seat: d.pcc, ...(d.toolDeps ? { deps: d.toolDeps } : {}) }); }
+        catch (e) {
+          if (signal.aborted || (e as Error)?.name === 'AbortError') throw e;
+          // The tool could not run: her words stand, or the private cloud answers the turn without tools.
+          context.onRoute?.({ answeredBy: 'qwen', deepTool: { called: calls.map(c => c.name.slice(0, 40)).slice(0, 4), ran: null, outcome: 'failed' } });
+          return lead + (out.trim() ? out : await d.pcc.respond(text, { ...context, hold: undefined, onText }));
+        }
+      })();
+      return paidLead + rest;
     },
   };
 }

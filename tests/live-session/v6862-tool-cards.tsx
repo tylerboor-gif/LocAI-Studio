@@ -71,16 +71,24 @@ proves({ ...C, id: 'v6862.c.policy_mapping', evidence: 'production-behavior', so
 reset();
 await provesAsync({ ...C, id: 'v6862.c.unknown_as_send_and_legacy_unchanged', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'withShortcuts → dispatcher (shortcut with no tool card)' }, async () => {
   ran.length = 0;
+  // Rewritten in v6.8.8.7 s5 (F8, rule 19): "Run freely" is his standing consent again from this build on (freelyAt); this row is an OLDER one
+  // (stored by a build before it, so no freelyAt), which reads as approved and still asks. What a fresh choice does is at the end.
   recordShortcutListing(['Morning Brief'], false, 1); setShortcutApproval('Morning Brief', 'free');
-  assert.equal(await say('run my Morning Brief shortcut'), 'Run Morning Brief with no input? Say yes, or tap Run.', 'it asks, even though it was Run freely (v6.8.6.6 Gate 4b: every run is confirmed)');
+  globalThis.localStorage.setItem('locai:tai:shortcuts:v1', JSON.stringify({ version: 1, listedAt: 1, folderMissing: false, shortcuts: [{ name: 'Morning Brief', approval: 'free', firstSeenAt: 1, lastSeenAt: 1, missing: false }] })); reloadShortcutPrefsForTests();
+  assert.equal(await say('run my Morning Brief shortcut'), 'Run Morning Brief with no input? Say yes, or tap Run.', 'it asks, as an older Run freely does (v6.8.6.6 Gate 4b: no standing consent without his choice from this build on)');
   assert.deepEqual(ran, []);
   assert.equal(await say('yes'), 'Morning Brief done.'); assert.equal(ran.length, 1, 'the owner’s yes runs it once');
   assert.equal(await say('run Morning Brief'), 'Run Morning Brief with no input? Say yes, or tap Run.', 'and asks again next time');
   assert.equal(await say('no'), 'Okay, I won’t run Morning Brief.'); assert.equal(ran.length, 1);
   setShortcutToolCard('Morning Brief', { input: 'none', output: 'text', effect: 'read' });
-  // v6.8.6.6 Gate 4b: even with a read card, an older Run freely asks: macOS can't tell LocAI when the shortcut was edited.
-  assert.equal(await say('run Morning Brief'), 'Run Morning Brief with no input? Say yes, or tap Run.', 'no standing consent'); assert.equal(await say('yes'), 'Morning Brief done.'); assert.equal(ran.length, 2);
+  // Even with a read card, an older Run freely asks: it carries no choice of his from this build on.
+  assert.equal(await say('run Morning Brief'), 'Run Morning Brief with no input? Say yes, or tap Run.', 'no standing consent for an older row'); assert.equal(await say('yes'), 'Morning Brief done.'); assert.equal(ran.length, 2);
   assert.ok(dispatchLog().filter(e => e.id === 'shortcut:Morning Brief' && e.status === 'ran').length === 2, 'every run went through the dispatcher');
+  // his fresh choice of Run freely, with the read card: it runs at his word, through the dispatcher, with no question; with no card it asks again
+  setShortcutApproval('Morning Brief', 'free', 1_000);
+  assert.equal(await say('run Morning Brief'), 'Morning Brief done.', 'a fresh Run freely and a read card: no question'); assert.equal(ran.length, 3);
+  assert.ok(dispatchLog().filter(e => e.id === 'shortcut:Morning Brief' && e.status === 'ran').length === 3, 'still through the dispatcher');
+  setShortcutToolCard('Morning Brief', null); assert.equal(await say('run Morning Brief'), 'Run Morning Brief with no input? Say yes, or tap Run.', 'no tool card: it asks every time, Run freely or not'); assert.equal(await say('no'), 'Okay, I won’t run Morning Brief.'); assert.equal(ran.length, 3);
 });
 
 reset();
@@ -101,8 +109,10 @@ await provesAsync({ ...C, id: 'v6862.c.file_input_bounds', evidence: ['productio
   assert.match((await fileInputProblem('report.pdf', consent))!, /full path/);
   recordShortcutListing(['Read PDF'], false, 1); setShortcutApproval('Read PDF', 'free'); setShortcutToolCard('Read PDF', { input: 'file', output: 'text', effect: 'read' });
   assert.match(await say('use Read PDF on this: /etc/passwd'), /not in a folder you chose/); assert.deepEqual(ran, []);
-  assert.equal(await say('use Read PDF on this: /Users/o/Documents/a.pdf'), 'Run Read PDF with “/Users/o/Documents/a.pdf”? Say yes, or tap Run.');
-  assert.equal(await say('yes'), 'Read PDF done.'); assert.deepEqual(ran, [{ name: 'Read PDF', input: '/Users/o/Documents/a.pdf' }]);
+  // v6.8.8.7 s5 (F8): a read he lets run freely takes a path in his folders at his word (a path outside them was refused above, before any run).
+  assert.equal(await say('use Read PDF on this: /Users/o/Documents/a.pdf'), 'Read PDF done.'); assert.deepEqual(ran, [{ name: 'Read PDF', input: '/Users/o/Documents/a.pdf' }]);
+  ran.length = 0; setShortcutApproval('Read PDF', 'ask');
+  assert.equal(await say('use Read PDF on this: /Users/o/Documents/a.pdf'), 'Run Read PDF with “/Users/o/Documents/a.pdf”? Say yes, or tap Run.', 'on Approved · confirm each run it asks with the exact path'); assert.equal(await say('yes'), 'Read PDF done.'); assert.deepEqual(ran, [{ name: 'Read PDF', input: '/Users/o/Documents/a.pdf' }]);
 });
 
 reset();

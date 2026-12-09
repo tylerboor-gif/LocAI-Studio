@@ -25,11 +25,12 @@
 //   hover, focus or click, a 32 px hit area that follows the neuron, dimmed when it is behind the orb. E1's pill is gone.
 // Nothing here starts work on its own: Do it runs actOnProposal() (recorded in TIA Activity), Undo runs the sleep pass's
 // undo, Later snoozes until the next conversation, Dismiss runs dismissFinding() (it is not proposed again).
+import { TaiCountdowns } from './tai/TaiCountdowns';   // v6.8.8.7 s4 (C2)
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { TAI_HARD, TAI_MINE } from './tai/useTaiDock';
 import { createPortal } from 'react-dom';
 import { Button, ButtonRow, Surface } from './ui';
-import { horizonRingGeometry } from './tai/horizon/horizonBus';
+import { horizonRingGeometry, subscribeHorizon, horizonStill } from './tai/horizon/horizonBus';
 import { TAI_BASE_COLOR } from './tai/taiModel';
 import { findingsNow, findingsRevision, loadAnalyst, reopenSnoozed, snoozeFinding, subscribeFindings } from '../utils/tai/analyst/store';
 import { openProposals, type Finding, type FindingAction } from '../utils/tai/analyst/finding';
@@ -179,6 +180,7 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
    *  the host shows them where he is talking (as the review card), so nothing is drawn here. */ termsCard?: ReactNode | null;
   /** E2: a running simulation's line ("Simulation · acting"), from the host. */ hands?: string | null; /** U4: the browser task's live view is in Mini TIA's conversation (MiniConversation) now; kept for callers */ liveView?: ReactNode }) {
   useSyncExternalStore(subscribeFindings, findingsRevision, findingsRevision);
+  const still = useSyncExternalStore(subscribeHorizon, horizonStill, horizonStill);   // v6.8.8.7 s5 (U4): Calm motion or reduced motion, for the countdown's rim
   const [changes, rereadChanges] = useSleepChanges(firstReadMs);
   const [jobs, setJobs] = useState(() => unseenJobs(taiJobs));
   useEffect(() => taiJobs.subscribe(() => { setJobs(unseenJobs(taiJobs)); }), []);
@@ -253,6 +255,8 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
   const showChanges = open === 'all' || open === 'changes', showIdeas = open === 'all' || open === 'ideas';
   const termsOnStage = !anchor.mini && !!termsCard;   // H9: while it is open, the ideas popover gives way
   return createPortal(<>
+    {/* v6.8.8.7 s4 (C2): anything counting down, beside her and on the horizon's rim, on the stage and on Mini TIA. */}
+    <TaiCountdowns anchor={anchor} still={still} />
     {(['ideas', 'changes'] as const).map(kind => nodeLabel[kind] && (
       <button key={kind} ref={el => { nodeEls.current[kind] = el; }} type="button" className="tai-open-node" data-tai-open-node={kind} data-anchor={where} style={style}
         aria-expanded={open === kind} aria-label={`${nodeLabel[kind]}. Open ${kind === 'ideas' ? 'her ideas' : 'what changed'}`} onClick={() => toggle(kind)}>

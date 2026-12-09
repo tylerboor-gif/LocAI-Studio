@@ -1,11 +1,13 @@
-// v6.8.7.3 D1 — one plain line: how much of Apple's private cloud is left (Apple's own report when this Mac can read
-// it; otherwise LocAI's count of its own uses today, labelled as such). Reading it runs nothing and sends nothing.
+// v6.8.7.3 D1; v6.8.8.7 session 2 (Gate A3) — one plain line: what LocAI knows about its allowance on Apple's private
+// cloud, from its own account of its calls (brains/pccAccount.ts). Reading it runs nothing and sends nothing.
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { readPccQuota, pccQuotaLine, subscribePccQuota, pccQuotaRevision, type PccQuota } from '../utils/tai/brains/pccQuota';
+import { readPccAccount, accountLine, subscribePccAccount, pccAccountRevision, type PccAccount } from '../utils/tai/brains/pccAccount';
 
 export function PccQuotaLine({ className = 'ui-setting-help' }: { className?: string }) {
-  const revision = useSyncExternalStore(subscribePccQuota, pccQuotaRevision);
-  const [quota, setQuota] = useState<PccQuota | null>(null);
-  useEffect(() => { let live = true; void readPccQuota().then(q => { if (live) setQuota(q); }); return () => { live = false; }; }, [revision]);
-  return <p className={className} role="status" data-pcc-quota={quota?.level ?? 'reading'} data-pcc-basis={quota?.basis ?? ''}>{quota ? pccQuotaLine(quota) : "Apple's private cloud: checking how much is left…"}</p>;
+  const revision = useSyncExternalStore(subscribePccAccount, pccAccountRevision);
+  const [account, setAccount] = useState<PccAccount | null | 'reading'>('reading');
+  useEffect(() => { let live = true; void readPccAccount().then(a => { if (live) setAccount(a); }); return () => { live = false; }; }, [revision]);
+  const a = account === 'reading' ? null : account;
+  return <p className={className} role="status" data-pcc-quota={account === 'reading' ? 'reading' : !a ? 'unknown' : a.routes.pcc.limited ? 'limited' : 'counted'} data-pcc-basis={a?.routes.pcc.limit.basis ?? ''}>
+    {account === 'reading' ? "Apple's private cloud: reading LocAI's account of its calls…" : accountLine(a)}</p>;
 }

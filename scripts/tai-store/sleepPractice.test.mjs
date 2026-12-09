@@ -274,7 +274,7 @@ function sleepWorld(s, { withPractice = true, pcc = true, browser = null, sitePl
     return { values: { control: (await s.choose({ intent, names })) ?? 'none' } };
   };
   const sent = [];
-  const cloud = pcc ? { ready: () => true, quota: async () => ({ appleState: 'below-limit' }), chat: async ({ messages }) => { sent.push(messages); return { text: JSON.stringify({ step: 3, label: s.X }), receipt: { ok: true, totalMs: 5 } }; } } : null;
+  const cloud = pcc ? { ready: () => true, quota: async () => ({ appleState: 'below-limit' }), plan: async () => ({ allowed: true, why: null, line: 'test plan' }), chat: async ({ messages }) => { sent.push(messages); return { text: JSON.stringify({ step: 3, label: s.X }), receipt: { ok: true, totalMs: 5 } }; } } : null;
   const svc = createSleepService({ dir, memory: () => memory, turns: () => [], decide, now, autoTick: false, pcc: cloud,
     ...(withPractice ? { practice: { dir: pdir, browser: browser ?? (async () => s.b), ...(sitePlaybooks ? { sitePlaybooks } : {}) } } : {}) });
   const rows = () => readFileSync(join(dir, 'journal.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));

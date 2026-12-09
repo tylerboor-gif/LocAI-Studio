@@ -90,7 +90,7 @@ function rig(o: Rig = {}) {
     const freshLookup = async (d: Record<string, unknown>, report?: (x: string) => void) => { lookups.push(d); const r = o.lookup ? o.lookup(d, text) : null; if (r != null) heard.push(r); report?.(r != null ? 'answered' : 'no-report'); return r; };
     const out = await brain.respond(text, { turnIndex: n, history: [...history], currentTurnId: id, sessionId: 's', onRoute: (r: never) => { routes.push(r); }, onText: (d: string) => { heard.push(d); }, freshLookup } as never);
     history.push({ id, role: 'user', source: 'typed', recognizedOn: 'none', text, status: 'final', startedAt: n * 1000, updatedAt: n * 1000, revisions: 0 } as TaiTurnV1,
-      { id: `a${n}`, role: 'assistant', generatedText: out, heardText: out, delivery: 'heard' } as never);
+      { id: `a${n}`, role: 'assistant', generatedText: out, heardText: out, delivery: 'heard', route: Object.assign({}, ...routes) } as never);   // v6.8.8.7 s4 (P10): her turn's route is kept, as the real one is; the writer reads his next turn after her offer (route.webWanted)
     return { out, route: Object.assign({}, ...routes) as Record<string, any> };
   };
   return { ask, lookups, asked, exchanges, ready: () => brain.prepare!(new AbortController().signal) };
@@ -176,7 +176,13 @@ proves({ ...C, id: 'v6882.f1.a_reply_word_for_word_her_previous_line_is_a_repeat
 await provesAsync({ ...C, id: 'v6882.f1.pages_are_reused_only_when_the_decision_calls_for_them', sourceRef: 'webLookup.ts webAnswerBefore, withWebLookup → context.webFollowUp, followUp; freshLookup route.lookup' }, async () => {
   const fixtures = await startFixtureServer();
   const L = await ttsLauncher('all-downloaded', { LOCAI_BROWSER_FIXTURES: '1', LOCAI_WEB_FIXTURE_ENGINES: fixtures.engineBase });
-  setNativeTransportForTests(L.fetcher); forgetWebDocsForTests();
+  // v6.8.8.7 s3 F6: his words as heard are never searched; the stand-in model writes the search (his words, the question mark off).
+  const writes = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const body = init?.body && /\/tai\/native\/invoke$/.test(String(input)) ? JSON.parse(String(init.body)) : null;
+    if (body?.op === 'decide' && body.args?.schema?.name === 'TaiSearchQuery') { const said = /ty's message now:\s*([\s\S]*)$/i.exec(String(body.args.prompt))?.[1]?.trim() ?? ''; return new Response(`${JSON.stringify({ t: 'result', result: { values: { search: true, query: said.replace(/[?!.\s]+$/, '') }, ms: 5 } })}\n`); }
+    return L.fetcher(input, init);
+  }) as typeof fetch;
+  setNativeTransportForTests(writes); forgetWebDocsForTests();
   const calls: Array<{ text: string; c: TaiResponderContext }> = []; let continues = false;
   const brain = { source: 'qwen-local', label: 'q', respond: async (text: string, c: TaiResponderContext) => {
     calls.push({ text, c });

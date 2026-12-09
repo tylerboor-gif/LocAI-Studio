@@ -1,0 +1,163 @@
+// ── turn/deepTools.ts (v6.8.8.7 session 2, Gate T2) — LocAI runs what the deep brain called (live for the paid model since s5 L1) ──
+// With LIVE_DEEP_TOOLS on (router/intents.ts; on for the paid model since s5 L1, off for the private cloud), a turn the deep brain answers carries the
+// five tools of turn/tools.ts. What it calls is the reading of the turn, and LocAI runs it through what already exists:
+//   look_up(query)       the web lookup with the model's own query (browser/webLookup.ts lookUp: the query writer is not
+//                        asked, one call fewer); its answer from the pages is the second call, through the same seat;
+//   read_calendar(from,to) the host-first calendar read for those days (senses/hostFirst.ts), answered from that read
+//                        under the date guard;
+//   remember(fact)       the in-turn keep (memory/keepTold.ts keepThisTurn): shown in TIA › Memory, correctable on his next
+//                        turn as today;
+//   start_errand(request) errands/errand.ts startErrand; its line is LocAI's, host-marked;
+//   wait()               her hold line (floor/holdLine.ts).
+// If the model's turn has words and a tool call, her words are the reply and no second call is made, unless the result
+// has to be said (a lookup, the calendar). One tool is run per turn: the first of the five it called (turn/tools.ts
+// actOfToolCalls), the others are recorded, not run. Cloud Pro and Qwen take no tools.
+// v6.8.8.7 s5 (F6): when the first is a Mac command (open an app, media, a timer, a shortcut), up to two Mac commands it
+// called run, in the order called, each through the dispatcher with its own pill, said in one marked line
+// (mac/commands.ts runMacCommands); any other call is recorded as not run (`deepTool.notRun`).
+// v6.8.8.7 s5 (F4): answer_errand(): his message answers the question an errand waits on; the errand reads it.
+// v6.8.8.7 s5 (F9): remember carries his explicit ask to the keeper; a keep not kept gets LocAI's own line saying why (at
+// the reply's end, host-marked), and the same fact is not carried to the keeper again in that conversation. (F10): wait
+// always sets the hold, with or without her words.
+import type { TaiResponder, TaiResponderContext } from '../responder';
+import type { TaiTurnRoute } from '../sessionProtocol';
+import { TOOL_ACT } from './tools';
+import { lookUp, freshQuery } from '../browser/webLookup';
+import { rangeOfDays, hostReadCalendarDays, answerFromHostRead, HOST_READ_FAILED } from '../senses/hostFirst';
+import type { HybridSenses } from '../senses/senseContext';
+import { keepThisTurn, askedBefore, noteAsked, notKeptLine } from '../memory/keepTold';
+import { startErrand, errandHooks } from '../errands/errand';
+import { sayHold } from '../floor/holdLine';
+import { runMacCommands, cleanAppName, MEDIA_APPS, MEDIA_ACTIONS, type MacCommand, type MediaApp, type MediaAction } from '../mac/commands';
+import { timerMinutes, timerLabel } from '../mac/macCommand';
+
+export interface DeepToolCall { id: string; name: string; arguments: string }
+export interface DeepToolDeps {
+  lookUp?: typeof lookUp; readCalendar?: typeof hostReadCalendarDays; answerFromRead?: typeof answerFromHostRead; senses?: HybridSenses;
+  keep?: typeof keepThisTurn; startErrand?: typeof startErrand; hold?: typeof sayHold; now?: () => Date;
+  /** v6.8.8.7 s4 (H), s5 (F6): her Mac commands (mac/commands.ts runMacCommands: the dispatcher, each pill, LocAI's line). */ mac?: typeof runMacCommands;
+  /** v6.8.8.7 s5 (F4): the errand's own read of his answer (errands/errand.ts errandHooks.revise). */ reviseErrand?: (text: string, ctx: TaiResponderContext) => Promise<string | null>;
+}
+/** v6.8.8.7 s5 (F9): the seat's line when the keeper did not keep it, and on a later turn that carries the same fact again. */
+const NOT_KEPT_LINE = 'Ty told you something to keep, and it was not kept. LocAI says why right after you. Do not say you kept it; answer him briefly.';
+const KEPT_BEFORE_LINE = "You already kept this in Ty's Memory earlier in this conversation. Say in a few words that you have it, then answer anything else he said.";
+const NOT_KEPT_BEFORE_LINE = 'Ty asked you to keep this earlier in this conversation; it was not kept, and LocAI told him why. Do not say you kept it and do not offer to try again; answer anything else he said briefly.';
+/** v6.8.8.7 s5 (F6): the tools that are Mac commands. */
+export const MAC_COMMAND_TOOLS: ReadonlySet<string> = new Set(['open_app', 'control_media', 'run_shortcut', 'set_timer', 'cancel_timer', 'time_left']);
+/** A call's arguments as an object (a model's JSON can be broken: then none). Pure. */
+export function toolArgs(raw: string): Record<string, unknown> {
+  try { const v = JSON.parse(String(raw ?? '')); return v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {}; } catch { return {}; }
+}
+const str = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
+/** The call LocAI runs: the first one that is one of the five. Pure. */
+export const firstKnownCall = (calls: readonly DeepToolCall[]): DeepToolCall | null => calls.find(c => Object.prototype.hasOwnProperty.call(TOOL_ACT, c.name)) ?? null;
+
+/**
+ * Run the deep brain's tool call for this turn and return the reply. `words` is what the model already said in the same
+ * turn (already shown and spoken); `seat` is the private cloud's own responder, asked again only when the result has to be
+ * said (with tools off: the second call never calls a tool).
+ */
+export async function runDeepTool(o: { text: string; words: string; calls: readonly DeepToolCall[]; context: TaiResponderContext; seat: TaiResponder; deps?: DeepToolDeps }): Promise<string> {
+  const { text, words, context, seat } = o, d = o.deps ?? {};
+  const call = firstKnownCall(o.calls);
+  const route = (r: Partial<TaiTurnRoute>) => context.onRoute?.({ answeredBy: 'qwen', ...r } as TaiTurnRoute);
+  if (!call) { route({ deepTool: { called: o.calls.map(c => c.name.slice(0, 40)).slice(0, 4), ran: null } }); return words; }
+  const args = toolArgs(call.arguments), again: TaiResponderContext = { ...context, turnTools: undefined, cloudAuto: undefined };
+  const said = (rest: string) => (words && rest ? `${words} ${rest}` : words || rest);
+  const called = o.calls.map(c => c.name.slice(0, 40)).slice(0, 4);
+  // F6: up to two Mac commands, in the order called, when the first known call is one; every other call is not run.
+  const macRun = MAC_COMMAND_TOOLS.has(call.name) ? o.calls.filter(c => MAC_COMMAND_TOOLS.has(c.name)).map(c => ({ c, cmd: macCommandOf(c.name, toolArgs(c.arguments)) })).filter(x => x.cmd).slice(0, 2) : [];
+  const ranNames = macRun.length ? macRun.map(x => x.c) : [call];
+  const notRun = o.calls.filter(c => !ranNames.includes(c)).map(c => c.name.slice(0, 40)).slice(0, 4);
+  route({ deepTool: { called, ran: call.name, ...(macRun.length > 1 ? { also: macRun[1]!.c.name.slice(0, 40) } : {}), ...(notRun.length ? { notRun } : {}) } });
+  switch (call.name) {
+    case 'look_up': {
+      // The model's own query (bounded); his sentence only when it gave none.
+      const query = str(args.query, 300) || freshQuery(text);
+      const r = await (d.lookUp ?? lookUp)(seat, text, query, again);
+      route({ deepTool: { called: [call.name], ran: call.name, outcome: r.outcome } });
+      if (!r.answered && r.text) context.onText?.(r.text);
+      return said(r.text);
+    }
+    case 'read_calendar': {
+      const range = rangeOfDays(str(args.from, 10), str(args.to, 10), (d.now ?? (() => new Date()))());
+      const hr = await (d.readCalendar ?? hostReadCalendarDays)(range, d.senses, context.signal);
+      if (hr.kind === 'read') return said(await (d.answerFromRead ?? answerFromHostRead)(seat, text, again, hr.read, { answeredBy: 'qwen' }));
+      if (hr.kind === 'blocked') { route({ host: { kind: 'status', whole: !words } }); context.onText?.(hr.sentence); return said(hr.sentence); }
+      return said(await seat.respond(text, { ...again, hostRead: HOST_READ_FAILED }));
+    }
+    case 'remember': {
+      const fact = str(args.fact, 500) || text;
+      /* v6.8.8.7 s5 (F9): a fact her tool already carried in this conversation is not carried again; what the keeper did
+         then stands (LocAI already said why, when it did not keep it). */
+      const before = askedBefore(context.sessionId, fact);
+      if (before) {
+        route({ kept: before.kept ? { outcome: 'already', ...(before.memoryId ? { memoryId: before.memoryId } : {}) } : { outcome: 'not-kept', refused: 'asked-before' } });
+        return words || seat.respond(text, { ...again, kept: before.kept ? KEPT_BEFORE_LINE : NOT_KEPT_BEFORE_LINE });
+      }
+      // F9: the call made from his request is his explicit ask, carried to the keeper's explicit-only screen.
+      const k = await (d.keep ?? keepThisTurn)({ text: fact, asked: true, explicit: true, prior: null, ...(context.sessionId ? { sessionId: context.sessionId } : {}), ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}), ...(context.signal ? { signal: context.signal } : {}) });
+      noteAsked(context.sessionId, fact, k);
+      if (k.outcome !== 'no-correction') route({ kept: { outcome: k.outcome, ...(k.memoryId ? { memoryId: k.memoryId } : {}), ...(k.refused ? { refused: k.refused.slice(0, 60) } : {}) } });
+      const why = notKeptLine(k);
+      if (!why) {
+        if (words) return words;
+        // No words yet: the seat says what was kept (the keep's own line, as a turn with a keep gets it today).
+        return seat.respond(text, { ...again, ...(k.line ? { kept: k.line } : {}) });
+      }
+      // Not kept: her words (or the seat's, told it was not kept), then LocAI's own line saying why, marked as LocAI's at
+      // the end of the reply (route.host.tailChars: never given back to a model as hers).
+      const hers = words || await seat.respond(text, { ...again, kept: k.line || NOT_KEPT_LINE });
+      context.onRoute?.({ host: { kind: 'status', tailChars: why.length }, reason: `Her remember tool was called and the keeper did not keep it (${k.refused ?? k.outcome}): LocAI said why in its own line.` } as TaiTurnRoute);
+      context.onText?.(hers ? ` ${why}` : why);
+      return hers ? `${hers} ${why}` : why;
+    }
+    case 'start_errand': {
+      const line = await (d.startErrand ?? startErrand)(str(args.request, 300) || text, context).catch(() => null);
+      if (line == null) return words || seat.respond(text, again);   // no errand she could read: answered as any turn
+      if (words) return words;   // her words are the reply; the errand shows on Today
+      route({ host: { kind: 'status', whole: true }, reason: 'The deep brain started an errand: LocAI said so.' });
+      context.onText?.(line);
+      return line;
+    }
+    case 'wait': {
+      /* v6.8.8.7 s5 (F10). Cause (Ty's receipts on ffdb8c4c): with words beside the call, they were returned before anything
+         held the turn, and without them only her line was said: the hold itself (request hold, answered by none, which the
+         voice adapter reads to join his next words to the turn) was never set by this tool. Now it is set first, always. */
+      context.onRoute?.({ answeredBy: 'none', request: 'hold', reason: 'The deep brain called wait: she holds the turn and listens; his next words join it.' } as TaiTurnRoute);
+      if (words) return words;
+      const held = await (d.hold ?? sayHold)(context, text);
+      if (!held.line) route({ holdLine: held.outcome });
+      return held.line;
+    }
+    /* v6.8.8.7 s4 (H1 to H3): a Mac command the deep brain called runs where the on-device command read's runs
+       (mac/commands.ts): through the dispatcher, his "Asks first" / "On her own" pill deciding, LocAI's own marked line. */
+    case 'open_app': case 'control_media': case 'run_shortcut': case 'set_timer': case 'cancel_timer': case 'time_left': {
+      if (!macRun.length) return words || seat.respond(text, again);   // a call LocAI cannot read: answered as any turn
+      const line = await (d.mac ?? runMacCommands)(macRun.map(x => x.cmd!), context, 'conductor');
+      return words ? `${words} ${line}` : line;
+    }
+    case 'answer_errand': {
+      // F4: the deep brain read his message as his answer to the errand's question; the errand reads its details. When
+      // it cannot use them, the errand keeps waiting and the turn is answered as any turn.
+      const line = await (d.reviseErrand ?? errandHooks.revise)(text, context).catch(() => null);
+      if (line == null) return words || seat.respond(text, again);
+      context.onText?.(line);
+      return words ? `${words} ${line}` : line;
+    }
+    default: return words;
+  }
+}
+/** A Mac tool call's command, or null when its arguments do not name one. Pure. */
+export function macCommandOf(name: string, args: Record<string, unknown>): MacCommand | null {
+  if (name === 'open_app') { const n = cleanAppName(args.name); return n ? { kind: 'open_app', name: n } : null; }
+  if (name === 'control_media') {
+    const app = String(args.app ?? '').trim().toLowerCase(), action = String(args.action ?? '').trim().toLowerCase();
+    return (MEDIA_APPS as readonly string[]).includes(app) && (MEDIA_ACTIONS as readonly string[]).includes(action) ? { kind: 'media', app: app as MediaApp, action: action as MediaAction } : null;
+  }
+  if (name === 'set_timer') { const minutes = timerMinutes(args.minutes); return minutes ? { kind: 'set_timer', minutes, label: timerLabel(args.label) } : null; }
+  if (name === 'cancel_timer') return { kind: 'cancel_timer', label: timerLabel(args.label) };
+  if (name === 'time_left') return { kind: 'time_left' };
+  if (name === 'run_shortcut') { const n = str(args.name, 120); return n ? { kind: 'shortcut', name: n, input: str(args.input, 2000) || null } : null; }
+  return null;
+}

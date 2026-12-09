@@ -15,21 +15,33 @@
 // that was never heard), waits until the voice has stopped and Qwen's warm read has finished, and then two more seconds.
 // The text must be complete first: the warm read is of the finished reply, so a reply ended earlier leaves none to wait
 // for. The receipt reports the check's turns (after the pause) beside the week's real back-to-back turns.
+//
+// v6.8.8.7 session 1 (Gate R, R2): a third kind of part, `replay`: the conversation replay (scripts/probe/replay-script.json,
+// TIA › Check-up › Conversation replay). Its sentences carry a `conversation`: a new value ends the conversation open
+// before it first (as Ty's Stop does), so each conversation starts fresh; the first sentence ends any conversation already
+// open, and the last conversation is ended when the part ends. She speaks each answer whole: the check waits for the reply
+// to finish (not only its first sound), then for the voice and the warm read, then two seconds. Its memory window is a
+// `replay` window (memory.mjs: his explicit "remember…" is kept inside it and removed when it closes).
 import script from '../../../../scripts/probe/onit-script.json';
+import replayScript from '../../../../scripts/probe/replay-script.json';
 import { openNow } from '../../launcherPool';
 import { loadHandoverNote } from '../memory/handoverNote';
 import { memoryScriptedClose, memoryScriptedOpen } from '../memory/client';
 
 /** `thinking` (v6.8.7.4, the close): the speed part's light and thinking sentences only, in their order (each thinking
  *  sentence still follows a light one, so it is a fresh question, not a follow-up): about two minutes. */
-export type SpeedScriptPart = 'speed' | 'continuity' | 'thinking';
-export interface SpeedScriptTurn { id: string; kind: 'light' | 'thinking' | 'follow-up' | 'apple-may-refuse' | 'continuity-lead' | 'second-conversation'; part: SpeedScriptPart; text: string }
+export type SpeedScriptPart = 'speed' | 'continuity' | 'thinking' | 'replay';
+export interface SpeedScriptTurn { id: string; kind: 'light' | 'thinking' | 'follow-up' | 'apple-may-refuse' | 'continuity-lead' | 'second-conversation' | 'replay'; part: SpeedScriptPart; text: string;
+  /** v6.8.8.7 (replay): sentences with the same value run in one conversation; a new value starts a new one. */
+  conversation?: string }
 export const SPEED_SCRIPT: readonly SpeedScriptTurn[] = script.turns as SpeedScriptTurn[];
-export const speedScriptPart = (part: SpeedScriptPart): readonly SpeedScriptTurn[] => (part === 'thinking'
-  ? SPEED_SCRIPT.filter(t => t.part === 'speed' && (t.kind === 'light' || t.kind === 'thinking'))
+/** v6.8.8.7 Gate R: the conversation replay's sentences (with their act and expectations, read by the judge). */
+export const REPLAY_SCRIPT: readonly SpeedScriptTurn[] = replayScript.turns as SpeedScriptTurn[];
+export const speedScriptPart = (part: SpeedScriptPart): readonly SpeedScriptTurn[] => (part === 'replay' ? REPLAY_SCRIPT
+  : part === 'thinking' ? SPEED_SCRIPT.filter(t => t.part === 'speed' && (t.kind === 'light' || t.kind === 'thinking'))
   : SPEED_SCRIPT.filter(t => t.part === part));
 /** What Ty is told before he presses the button. Not timed on a Mac yet: the first receipt's `durationMs` replaces these. */
-export const PART_ESTIMATE: Readonly<Record<SpeedScriptPart, string>> = { speed: 'about five minutes', continuity: 'two to seven minutes: it waits for TIA to write her note between the two conversations', thinking: 'about two minutes' };
+export const PART_ESTIMATE: Readonly<Record<SpeedScriptPart, string>> = { speed: 'about five minutes', continuity: 'two to seven minutes: it waits for TIA to write her note between the two conversations', thinking: 'about two minutes', replay: 'about 8 minutes' };
 
 /** What the TAI host offers: the composer's own typed turn, and what the reply under way has done so far. */
 export interface SpeedScriptHost {
@@ -41,6 +53,8 @@ export interface SpeedScriptHost {
   answerState?(): { firstSound: boolean; textDone: boolean };
   /** Checkpoint A (P2): end the reply under way, marked as ended by the script (not a reply Ty never heard). */
   endReply?(): Promise<void>;
+  /** v6.8.8.7 (replay): is a conversation open now? (Absent: the replay ends one before its first sentence anyway.) */
+  conversationLive?(): boolean;
 }
 let host: SpeedScriptHost | null = null;
 export function registerSpeedScriptHost(h: SpeedScriptHost | null): void { host = h; }
@@ -70,16 +84,27 @@ export async function runSpeedScript(o: { part?: SpeedScriptPart; onProgress?: (
      conversation it starts begins inside it) until the part ends or is stopped; the launcher then learns nothing from
      that conversation. The thread carry and the handover note do not go through the noticer and still run. An
      unreachable launcher never stops the check. */
-  const scripted = o.scripted ?? { open: () => memoryScriptedOpen('speed-check').then(w => w.id), close: memoryScriptedClose };
+  const scripted = o.scripted ?? { open: () => memoryScriptedOpen(part === 'replay' ? 'replay' : 'speed-check').then(w => w.id), close: memoryScriptedClose };
   const windowId = await scripted.open().catch(() => null);
   try { return await typeAll(h); }
   finally { if (windowId) await scripted.close(windowId).catch(() => undefined); }
 
   async function typeAll(h: SpeedScriptHost): Promise<SpeedScriptProgress> {
-  let done = 0;
+  let done = 0, conversation: string | undefined;
+  // v6.8.8.7 (replay): a part whose sentences name their conversation speaks each answer whole.
+  const whole = turns.some(t => t.conversation !== undefined);
   for (const turn of turns) {
     if (o.signal?.aborted) return report({ done, total, state: 'stopped' });
     report({ done, total, state: 'running' });
+    // v6.8.8.7 (replay): a new conversation value ends the one open before it (the first ends any already open).
+    if (turn.conversation !== undefined && turn.conversation !== conversation && h.endConversation) {
+      if (conversation !== undefined || (h.conversationLive?.() ?? true)) {
+        await h.endConversation().catch(() => undefined);
+        await pause(restartSettle, o.signal);
+        if (o.signal?.aborted) return report({ done, total, state: 'stopped' });
+      }
+      conversation = turn.conversation; secondStarted = true;
+    }
     // v6.8.7.4 Gate 3: a second conversation within four hours of the first.
     if (turn.kind === 'second-conversation' && h.endConversation) {
       const endedAt = now();
@@ -105,9 +130,11 @@ export async function runSpeedScript(o: { part?: SpeedScriptPart; onProgress?: (
     let finished = false; void (out.done?.catch(() => undefined) ?? Promise.resolve()).then(() => { finished = true; });
     await pause(50, o.signal);
     if (h.answerState) {
+      // v6.8.8.7 (replay): she speaks the whole answer; the reply's own end is awaited first.
+      if (whole) while (!finished && !o.signal?.aborted && now() - t0 < timeout) await pause(100, o.signal);
       // Q1: first sound recorded and text complete: end the reply, then wait for the voice to stop and the warm read to finish.
-      while (!o.signal?.aborted && now() - t0 < timeout && h.replyActive()) { const s = h.answerState(); if (s.firstSound && s.textDone) break; await pause(100, o.signal); }
-      if (!o.signal?.aborted && h.replyActive()) await h.endReply?.().catch(() => undefined);
+      while (!o.signal?.aborted && now() - t0 < timeout && h.replyActive()) { const s = h.answerState(); if (!whole && s.firstSound && s.textDone) break; await pause(100, o.signal); }
+      if (!whole && !o.signal?.aborted && h.replyActive()) await h.endReply?.().catch(() => undefined);
       await pause(Math.min(200, quiet), o.signal);   // the warm read begins as the reply ends
       const q0 = now();
       while (!o.signal?.aborted && now() - q0 < quietTimeout && (h.replyActive() || warmReading())) await pause(100, o.signal);

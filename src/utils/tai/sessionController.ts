@@ -15,6 +15,7 @@ import { geminiLiveConsentProblem } from './geminiLiveConsent';
 import {
   newTaiSession, reduceTaiSession, quietEndLine, type TaiSessionEnded,
   type TaiSessionEvent, type TaiSessionMode, type TaiSessionV1, type TaiSpendBasisV1,
+  hybridPaid, PAID_EGRESS,   // v6.8.8.7 s5 (U2)
 } from './sessionProtocol';
 import type { TaiAdapterEvent, TaiVoiceAdapter } from './voiceAdapter';
 
@@ -204,7 +205,9 @@ export class TaiSessionController {
       if (!adapter) return this.session; // text mode: typed conversation only
       this.adapter = adapter;
       this.abort = new AbortController();
-      this.dispatch({ type: 'session.requested', epoch, mode, at: this.now(), egress: adapter.disclosure.egress });
+      // v6.8.8.7 s5 (U2): the hybrid with a paid model selected: the audio stays here and its deep turns go to that provider.
+      const paidNow = mode === 'qwen-apple' && adapter.disclosure.egress === 'none' ? hybridPaid() : null;
+      this.dispatch({ type: 'session.requested', epoch, mode, at: this.now(), egress: paidNow ? PAID_EGRESS[paidNow.provider] : adapter.disclosure.egress });
       if (this.consent) this.dispatch({ type: 'spend.updated', epoch, at: this.now(), spend: this.spendBasis(0) });
       const signal = this.abort.signal;
       try {

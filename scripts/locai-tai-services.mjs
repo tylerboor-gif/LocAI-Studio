@@ -203,7 +203,11 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     // v6.8.8.3 Gate A: the check-up asks Qwen only while he is loaded (or when Ty switches him in).
     qwenLoaded: async () => Number.isInteger((await qwen?.status?.())?.pid),
     // v6.8.8.6 session 6C (K5): the private cloud's kept receipts, so a step whose calls failed says what came back (read at run time).
-    pccReceipts: () => { try { return pcc.receipts(); } catch { return []; } } });
+    pccReceipts: () => { try { return pcc.receipts(); } catch { return []; } },
+    // v6.8.8.7 s2 (Gate A4): a run that asks the private cloud checks the account first and says what it will spend.
+    pccPlan: (planned) => pcc.plan({ purpose: 'checkup', planned }),
+    // v6.8.8.7 s3 (F3): Ty's "Run it anyway" for a check-up the budget refused, and its end when the run ends.
+    pccOverride: (planned) => pcc.override({ kind: 'checkup', planned }), pccOverrideEnd: () => pcc.endOverride('checkup') });
   /* v6.8.5 M7 — TAI's memory store (node:sqlite). Its apple-nl embeddings go through LocAI Senses under the owner's
      Language consent, like any other governed call; without them, search is by keyword and says so. */
   let memory = null;
@@ -276,7 +280,8 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       if (typeof t?.id !== 'string' || typeof t?.text !== 'string') { json(422, { error: 'A turn is needed.', code: 'invalid' }); return true; }
       const out = await keepTold({ id: t.id.slice(0, 120), text: t.text.slice(0, 600) }, { decide: noticeDecide, store: memoryStore(), now,
         kept: typeof k?.id === 'string' && typeof k?.text === 'string' ? { id: k.id.slice(0, 80), text: k.text.slice(0, 300) } : null,
-        sessionId: typeof body?.sessionId === 'string' ? body.sessionId.slice(0, 200) : null, correctOnly: body?.correctOnly === true });
+        sessionId: typeof body?.sessionId === 'string' ? body.sessionId.slice(0, 200) : null, correctOnly: body?.correctOnly === true,
+        /* v6.8.8.7 s5 (F9): he asked her to keep it (her remember tool, called from his request) */ explicit: body?.explicit === true });
       json(200, out); return true;
     }
     const s = body?.session, turns = Array.isArray(s?.turns) ? s.turns.slice(-400).map(t => ({ id: String(t?.id ?? '').slice(0, 120), role: t?.role === 'user' ? 'user' : 'assistant', text: String(t?.text ?? '').slice(0, 4000), restricted: t?.restricted === true, ...(UNSURE_TURNS.has(t?.unsure) ? { unsure: t.unsure } : {}), ...(t?.kept === true ? { kept: true } : {}) })) : [];
@@ -339,7 +344,9 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     /* v6.8.8.2 Gate S (S3): Apple's private cloud writes while she sleeps (fm serve's own client, purpose `sleep`), when it
        is running and Apple's quota is below the limit; the sleep pass counts its calls (PCC_CALLS_PER_NIGHT). */
     pcc: { ready: () => { const st = pcc.status(); return st?.state === 'ready' && st?.pccCheck?.available !== false; }, quota: () => pcc.readAppleQuota(),
-      chat: ({ messages, signal }) => pcc.chat({ messages, signal, purpose: 'sleep', maxTokens: 700, temperature: 0 }) },
+      chat: ({ messages, signal }) => pcc.chat({ messages, signal, purpose: 'sleep', maxTokens: 700, temperature: 0 }),
+      // v6.8.8.7 s2 (A4): what sleep may spend now, from the launcher's account (the limit, the budget, the reserve).
+      plan: (planned) => pcc.plan({ purpose: 'sleep', planned, upTo: true }) },
     /* v6.8.8.3 Gate F: practice while she sleeps, as probe stage practice-0 proved on Ty's Mac (RUNS_UNATTENDED): the
        launcher serves the made-up parking site on a loopback port of its own, and a LocAI Browser instance of its own
        (open -n, never brought forward) is started with loopback pages allowed for it and shut down after. Never Ty's

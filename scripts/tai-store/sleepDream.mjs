@@ -15,22 +15,28 @@
  *  The private cloud is Apple's (house rule 1: inside Apple's boundary; Ty's ruling that it may read his private sources).
  *  Pure helpers here; the calls are made by sleep.mjs through the launcher's own fm serve client (purpose `sleep`). */
 import { grounding, GROUNDING, inventedSpecifics } from './noticer.mjs';
+import { SLEEP_CAP, WINDOW_MS } from '../locai-pcc-account.mjs';
 
-// v6.8.8.3 Gate E2 (Ty): 40 calls in any 24 hours (it was 15). Sleep still stops at Apple's "approaching" (privateCloudFor).
-export const PCC_CALLS_PER_NIGHT = 40;
-export const PCC_NIGHT_MS = 24 * 3_600_000;
+/* v6.8.8.3 Gate E2 (Ty): 40 calls in any 24 hours. v6.8.8.7 s2 (Gate A4): sleep, check-ups and probes now share one budget
+   of 40 in 24 hours (locai-pcc-account.mjs CHECK_BUDGET) and sleep takes at most 15 of it; it never runs while the private
+   cloud is limited or when it would leave conversation less than its reserve. Apple's gauge no longer decides: it does not
+   count fm serve. */
+export const PCC_CALLS_PER_NIGHT = SLEEP_CAP;
+export const PCC_NIGHT_MS = WINDOW_MS;
 export const MERGED_MAX_CHARS = 300;
 export const NOTE_ABOUT_MAX_LINES = 12;
 export const NOTE_MEMORIES_MAX = 60;
 
-/** May the private cloud write in this pass? From fm serve's state, Apple's quota state and the calls already spent in the
- *  last PCC_NIGHT_MS (the journal's `pcc` rows). Pure. */
-export function privateCloudFor({ ready, appleState, used }) {
+/** May the private cloud write in this pass? From fm serve's state, the launcher's plan for sleep (its account of the last
+ *  24 hours: the limit, the checks' budget, sleep's share, conversation's reserve; `planCheck`, in words) and the calls this
+ *  sleep already spent in the last PCC_NIGHT_MS (the journal's `pcc` rows). Pure. */
+export function privateCloudFor({ ready, plan, used }) {
   const left = Math.max(0, PCC_CALLS_PER_NIGHT - (used ?? 0));
   if (!ready) return { available: false, why: 'fm-serve-not-ready', left };
-  if (appleState !== 'below-limit') return { available: false, why: appleState === 'approaching-limit' ? 'quota-approaching' : appleState === 'limit-reached' ? 'quota-reached' : 'quota-unknown', left };
   if (!left) return { available: false, why: 'nightly-cap', left };
-  return { available: true, why: 'below-limit', left };
+  if (!plan) return { available: false, why: 'no-account', left };
+  if (plan.allowed !== true) return { available: false, why: String(plan.why ?? 'no-account').slice(0, 40), left, ...(plan.line ? { line: plan.line } : {}) };
+  return { available: true, why: 'within-budget', left, ...(plan.line ? { line: plan.line } : {}) };
 }
 /** The journal line for which brains dreamt. */
 export const brainsWords = (pccUsed) => (pccUsed ? 'on-device + private cloud' : 'on-device only');

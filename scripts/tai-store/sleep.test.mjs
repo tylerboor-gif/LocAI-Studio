@@ -190,9 +190,9 @@ function worldP({ clock = at(2), turns = [], decide = null, pcc = null } = {}) {
 }
 const rowsOf = (w) => readFileSync(join(w.dir, 'journal.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 const SAME = async () => ({ values: { same_fact: true, contradicts: false } });
-const pccWith = (reply, { ready = true, appleState = 'below-limit' } = {}) => {
+const pccWith = (reply, { ready = true, appleState = 'below-limit', plan = { allowed: true, why: null, line: 'test plan' } } = {}) => {
   const calls = [];
-  return { calls, ready: () => ready, quota: async () => ({ appleState }), chat: async ({ messages }) => { calls.push(messages); return { text: typeof reply === 'function' ? reply(messages) : reply, receipt: { ok: true, totalMs: 3 } }; } };
+  return { calls, ready: () => ready, quota: async () => ({ appleState }), plan: async () => plan, chat: async ({ messages }) => { calls.push(messages); return { text: typeof reply === 'function' ? reply(messages) : reply, receipt: { ok: true, totalMs: 3 } }; } };
 };
 const LOGIC_A = 'Ty prefers Logic over Ableton for mixing.', LOGIC_B = 'Ty prefers Logic to Ableton for mixing.';
 function dupes(w) {
@@ -246,7 +246,7 @@ test('S3: a merge Apple on device does not agree is the same fact as each origin
 });
 
 test('S3: PCC unavailable: duplicates merge as before, the stronger memory keeps its own words, nothing calls the cloud', async () => {
-  for (const pcc of [null, pccWith('{}', { ready: false }), pccWith('{}', { appleState: 'approaching-limit' })]) {
+  for (const pcc of [null, pccWith('{}', { ready: false }), pccWith('{}', { plan: { allowed: false, why: 'limited', line: 'at its limit' } })]) {
     const w = worldP({ decide: SAME, pcc });
     const { keep, drop } = dupes(w);
     await w.svc.run();
@@ -328,7 +328,7 @@ test('S3: the note step does nothing when the pass changed no memory; with fewer
 
 test('D1/S3: an interruption during a private-cloud step: finished steps are not repeated, the aborted one is redone on resume', async () => {
   let n = 0, w = null;
-  const pcc = { ready: () => true, quota: async () => ({ appleState: 'below-limit' }), calls: 0,
+  const pcc = { ready: () => true, quota: async () => ({ appleState: 'below-limit' }), plan: async () => ({ allowed: true, why: null, line: 'test plan' }), calls: 0,
     chat: async ({ messages, signal }) => { pcc.calls++; if (messages[1].content.includes('handover note')) return { text: '{"about": []}', receipt: { ok: true } };
       if (++n === 1) { w.svc.conversationStarted(); if (signal.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' }); }
       return { text: JSON.stringify({ merged: MERGED }), receipt: { ok: true } }; } };
@@ -352,11 +352,11 @@ test('D1/S3: an interruption during a private-cloud step: finished steps are not
   assert.equal(rowsOf(w).filter((r) => r.type === 'finished').length, 1);
 });
 
-test('S3: the cap of 40 private-cloud calls per night holds across passes (counted from the journal)', async () => {
+test('S3: the cap of 15 private-cloud calls per night holds across passes (counted from the journal)', async () => {
   const pcc = pccWith(() => '{"merged": "' + MERGED + '"}');
   const w = worldP({ decide: SAME, pcc });
   const { appendFileSync } = await import('node:fs');
-  appendFileSync(join(w.dir, 'journal.jsonl'), Array.from({ length: 40 }, () => JSON.stringify({ type: 'pcc', passId: 'x', at: w.now() - 1000, what: 'merge', ok: true })).join('\n') + '\n');
+  appendFileSync(join(w.dir, 'journal.jsonl'), Array.from({ length: 15 }, () => JSON.stringify({ type: 'pcc', passId: 'x', at: w.now() - 1000, what: 'merge', ok: true })).join('\n') + '\n');
   const { keep } = dupes(w);
   await w.svc.run();
   assert.equal(pcc.calls.length, 0); assert.equal(w.store.get(keep.id).text, LOGIC_A);

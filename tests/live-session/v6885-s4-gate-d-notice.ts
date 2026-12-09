@@ -6,12 +6,16 @@
 // Real startStanding / speakUp / modelDiscovery; the speech host is a stand-in. $0.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { startStanding, newModelLine, modelSaid, type StandingHost } from '../../src/utils/tai/standing/live';
+import { startStanding, runStartBrief, newModelLine, modelSaid, type StandingHost } from '../../src/utils/tai/standing/live';
 import { recordRawCatalog, freshDiscoveries, __resetDiscoveriesForTests } from '../../src/utils/modelDiscovery';
 import { __resetIntakeForTests } from '../../src/utils/modelIntake';
 import { providerCompanyName, PROVIDER_COMPANY } from '../../src/utils/providerNames';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
 
+
+/* v6.8.8.7 s4 (D1): at LocAI's start the new-model line folds into the start brief (once per start, tested in v6887-s4-her-day.ts). These proofs are
+   about the per-model look that follows it, so the start's brief is spent first (nothing was missed, no model is fresh yet). */
+await runStartBrief({ say: async () => 'spoken', sayInConversation: async () => true, conversation: () => ({ live: false, replyActive: false, ownerSpeaking: false }), lastStopAt: () => null, openToday: () => {} }, { freshDiscoveries: () => [] });
 const claim = undefined as never;
 const ID = (s: string) => `v6885.s4.gated.${s}`;
 console.warn = () => {};
@@ -43,11 +47,11 @@ proves({ claim, id: ID('f.the_line_names_every_provider_by_its_company'), eviden
 await provesAsync({ claim, id: ID('f.spoken_and_board_mark_it_said'), evidence: ['production-behavior', 'production-callsite'], sourceRef: 'standing/live.ts startStanding look → speakUp outcome "spoken" | "board" → markModelSaid' }, async () => {
   // spoken
   fresh(); seen('gemini-4-spokenone');
-  let h = hostOf(); let stop = startStanding(h.host, { startDelayMs: 3_600_000 }); await sleep(120); stop();
+  let h = hostOf(); let stop = startStanding(h.host, { startDelayMs: 3_600_000, briefDelayMs: 0 }); await sleep(120); stop();
   assert.equal(h.lines.filter(t => t.includes('gemini-4-spokenone')).length, 1); assert.equal(modelSaid('gemini', 'gemini-4-spokenone'), true, 'spoken: said');
   // board: the line could not be spoken (the host says it is unavailable), it went to the board with its notification
   fresh(); seen('gemini-4-boardone');
-  h = hostOf({ say: async () => 'unavailable' }); stop = startStanding(h.host, { startDelayMs: 3_600_000 }); await sleep(120); stop();
+  h = hostOf({ say: async () => 'unavailable' }); stop = startStanding(h.host, { startDelayMs: 3_600_000, briefDelayMs: 0 }); await sleep(120); stop();
   assert.equal(h.lines.filter(t => t.includes('gemini-4-boardone')).length, 1);
   assert.equal(modelSaid('gemini', 'gemini-4-boardone'), true, 'board: said (put on the board with a notification)');
   assert.ok(JSON.parse(localStorage.getItem(SAID)!).includes('gemini:gemini-4-boardone'));
@@ -57,7 +61,7 @@ await provesAsync({ claim, id: ID('f.dropped_leaves_it_unsaid_and_it_is_offered_
   fresh(); seen('gemini-4-droppedone');
   let stopAt: number | null = Date.now() + 3_600_000;   // Ty pressed Stop after the line was asked: speakUp drops it
   const h = hostOf({ stopAt: () => stopAt });
-  const stop = startStanding(h.host, { startDelayMs: 3_600_000 }); await sleep(120);
+  const stop = startStanding(h.host, { startDelayMs: 3_600_000, briefDelayMs: 0 }); await sleep(120);
   assert.deepEqual(h.lines, [], 'dropped: nothing was said');
   assert.equal(modelSaid('gemini', 'gemini-4-droppedone'), false, 'a dropped line leaves the model unsaid');
   assert.equal(localStorage.getItem(SAID), null);
@@ -75,7 +79,7 @@ await provesAsync({ claim, id: ID('f.two_looks_while_a_speak_is_in_flight_offer_
   fresh(); seen('gemini-4-flightone');
   let release!: (o: Outcome) => void; const gate = new Promise<Outcome>(r => { release = r; });
   const h = hostOf({ say: () => gate });
-  const stop = startStanding(h.host, { startDelayMs: 3_600_000 }); await sleep(80);
+  const stop = startStanding(h.host, { startDelayMs: 3_600_000, briefDelayMs: 0 }); await sleep(80);
   assert.equal(h.lines.length, 1, 'the first look offered it and its speak is waiting');
   // two more looks while it is in flight (the list is read again; nothing about the model changed)
   recordRawCatalog('gemini', ['gemini-flash-latest', 'gemini-4-flightone'], { now: 5 }); await sleep(40);

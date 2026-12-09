@@ -8,6 +8,8 @@
 //   options: --issue N (default: trackingIssue in the probe list) · --no-ask (skip owner-observation questions)
 //            --only <step id> (repeatable, v6.8.8 K2): run only that step of the stage, with the stage's set-up steps;
 //            every other step reads NOT RUN · NOT_SELECTED on the receipt
+//            --with-calls (v6.8.8.7 s2): also run the steps that spend Apple's cloud only when asked (`withCalls` in the
+//            probe list); without it they read NOT RUN · ASKED_FOR_ONLY
 //
 // Results go to .locai/probe/outbox/ first. Raw probe output stays in .locai/probe/logs/ on the Mac.
 import { createInterface } from 'node:readline/promises';
@@ -15,7 +17,7 @@ import { pathToFileURL } from 'node:url';
 import { gitIdentity, outboxPath, produceReceipt, readOutbox, writeOutbox } from './kit.mjs';
 import { isSha, isStage } from './receipt.mjs';
 
-const USAGE = 'Usage: npm run probe -- --stage <name> [--sha <40-char sha>] [--only <step id>]... [--no-post] [--resend] [--issue N] [--no-ask]';
+const USAGE = 'Usage: npm run probe -- --stage <name> [--sha <40-char sha>] [--only <step id>]... [--with-calls] [--no-post] [--resend] [--issue N] [--no-ask]';
 const STEP_ID = /^[a-z][a-z0-9-]{1,63}$/;
 
 export async function main(argv = process.argv.slice(2), { root = process.cwd(), log = console.log, prompt, postWith } = {}) {
@@ -55,7 +57,7 @@ export async function main(argv = process.argv.slice(2), { root = process.cwd(),
       let kept = null;
       ({ entry, path, keptUnposted: kept } = await produceReceipt({
         root, stage, expectedCommit: sha ?? null, issue: issueArg ? Number(issueArg) : null,
-        ask: has('no-ask') ? null : ask, only: only.length ? only : null, out: { write: (t) => log(String(t).replace(/\n$/, '')) },
+        ask: has('no-ask') ? null : ask, only: only.length ? only : null, withCalls: has('with-calls'), out: { write: (t) => log(String(t).replace(/\n$/, '')) },
         onResult: (r, def) => { log(`  ${r.status === 'pass' ? 'PASS   ' : r.status === 'fail' ? 'FAIL   ' : r.status === 'not-applicable' ? 'N/A    ' : 'NOT RUN'} ${def.title ?? r.id} · ${r.code} · ${Math.round(r.durationMs)} ms`); if (r.status !== 'pass') for (const [k, v] of Object.entries(r.detail ?? {})) log(`          ${k}: ${v}`); },
       }));
       if (kept) log(`The earlier unposted result was kept: ${kept.slice(root.length + 1)}`);

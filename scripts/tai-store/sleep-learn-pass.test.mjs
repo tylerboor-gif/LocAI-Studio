@@ -246,9 +246,10 @@ const draftTurns = () => [
 const pccReply = (messages) => messages[0]?.content?.startsWith(VARIATION_INSTRUCTIONS.slice(0, 30))
   ? JSON.stringify({ variations: rewordings(String(messages[1].content).match(/^The message: (.*)\n/)?.[1] ?? '') })
   : '{"field":"needs_fresh_information","value":true}';
-const pccStub = ({ ready = true, appleState = 'below-limit', reply = pccReply, ok = true } = {}) => {
+const PLAN_YES = { allowed: true, line: 'Sleep may use up to 15 more calls.' }, PLAN_NO = { allowed: false, why: 'limited', line: 'The private cloud is at its limit.' };
+const pccStub = ({ ready = true, appleState = 'below-limit', plan = PLAN_YES, reply = pccReply, ok = true } = {}) => {
   const calls = [];
-  return { calls, ready: () => ready, quota: async () => ({ appleState }), chat: async ({ messages }) => { calls.push(messages); return { text: reply(messages), receipt: { ok, totalMs: 5 } }; } };
+  return { calls, ready: () => ready, quota: async () => ({ appleState }), plan: async () => plan, chat: async ({ messages }) => { calls.push(messages); return { text: reply(messages), receipt: { ok, totalMs: 5 } }; } };
 };
 const helpful = withVariations(async (prompt, ins) => ({ values: { intent: 'chat', needs_fresh_information: prompt.includes(DRAFT_PROMPT) && ins.includes(lessonLine({ text: DRAFT_PROMPT, fields: { needs_fresh_information: true } })) } }));
 
@@ -322,17 +323,17 @@ test('S3: PCC unavailable (not ready, or no client) runs on-device only: a brain
   }
 });
 
-test('S3: quota approaching the limit: the private cloud is never called', async () => {
-  const pcc = pccStub({ appleState: 'approaching-limit' });
+test('S3 (v6.8.8.7 s2): the launcher\'s plan says no (limited): the private cloud is never called and the journal says why', async () => {
+  const pcc = pccStub({ plan: PLAN_NO });
   const w = world({ pcc, routing: routingFields, decideFn: helpful });
   w.turns.push(...draftTurns());
   await w.svc.run({ scheduled: false });
   assert.equal(pcc.calls.length, 0);
-  const b = journalOf(w).find((r) => r.type === 'brains'); assert.equal(b.privateCloud, false); assert.equal(b.why, 'quota-approaching');
+  const b = journalOf(w).find((r) => r.type === 'brains'); assert.equal(b.privateCloud, false); assert.equal(b.why, 'limited'); assert.equal(b.plan, PLAN_NO.line);
   assert.equal(w.svc.status().lastPass.brains, 'on-device only');
 });
 
-test('S3: the per-night private-cloud cap: PCC_CALLS_PER_NIGHT (40) journalled calls within 24 h stop it; older ones do not count', async () => {
+test('S3: the per-night private-cloud cap: PCC_CALLS_PER_NIGHT (15) journalled calls within 24 h stop it; older ones do not count', async () => {
   const { appendFileSync } = await import('node:fs');
   const seed = (w, at) => appendFileSync(join(w.dir, 'journal.jsonl'), Array.from({ length: PCC_CALLS_PER_NIGHT }, () => JSON.stringify({ type: 'pcc', passId: 'old', at, what: 'merge', ok: true })).join('\n') + '\n');
   const capped = pccStub(), a = world({ pcc: capped, routing: routingFields, decideFn: helpful });
@@ -367,7 +368,7 @@ test('S2b: SCREEN_SCHEMA passes the same check as Swift\'s decide (a name and a 
 });
 
 test('S0: dryRun plans like a pass, carries counts only (no memory or turn text), and changes nothing', async () => {
-  const w = world({ pcc: pccStub({ appleState: 'approaching-limit' }) });
+  const w = world({ pcc: pccStub({ appleState: 'approaching-limit', plan: PLAN_NO }) });
   const SECRET = 'PLANTED-SECRET-WORDS';
   w.store.put({ text: `Ty likes ${SECRET} a lot`, kind: 'fact', source: 'owner' }, { by: 'owner' });
   w.turns.push(...day(START - 2 * HOUR), turn('s', START - HOUR, 'chat', { prompt: SECRET }));
@@ -377,7 +378,7 @@ test('S0: dryRun plans like a pass, carries counts only (no memory or turn text)
   assert.equal(files(), before, 'no journal row written'); assert.equal(w.state.pinCalls.length, 0); assert.equal(w.svc.status().lessons.count, 0);
   assert.ok(!JSON.stringify(b).includes(SECRET));
   assert.equal(b.windowDays, 7); assert.equal(b.memories.live, 1); assert.equal(b.candidates.byKind['routing-pin'], 1);
-  assert.equal(b.privateCloud.mayWrite, false); assert.equal(b.privateCloud.why, 'quota-approaching'); assert.equal(b.privateCloud.appleState, 'approaching-limit'); assert.equal(b.privateCloud.perNight, PCC_CALLS_PER_NIGHT);
+  assert.equal(b.privateCloud.mayWrite, false); assert.equal(b.privateCloud.why, 'limited'); assert.equal(b.privateCloud.appleState, 'approaching-limit'); assert.equal(b.privateCloud.perNight, PCC_CALLS_PER_NIGHT);
   assert.ok(b.friction.signals['re-asked'] >= 2);
   assert.equal(b.fit.needed, FIT.minUsed, 'the dry run reports the same sample minimum the fit uses');
 });

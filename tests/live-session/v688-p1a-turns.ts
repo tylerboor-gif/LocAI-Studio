@@ -63,7 +63,7 @@ function rig(o: { apple?: (t: string) => string; qwen?: (t: string) => string; l
     const freshLookup: Lookup = async (d, report) => { lookups.push(d); return o.lookup ? o.lookup(d, report) : null; };
     const out = await brain.respond(text, { turnIndex: n, history: [...history], currentTurnId: id, sessionId: 's', onRoute: (r: never) => { routes.push(r); }, onText: () => {}, ...(o.noLookup ? {} : { freshLookup }), ...extra } as never);
     history.push({ id, role: 'user', source: 'typed', recognizedOn: 'none', text, status: 'final', startedAt: at, updatedAt: at, revisions: 0 } as TaiTurnV1,
-      { id: `a${n}`, role: 'assistant', generatedText: out, heardText: out, delivery: 'heard' } as never);
+      { id: `a${n}`, role: 'assistant', generatedText: out, heardText: out, delivery: 'heard', route: Object.assign({}, ...routes) } as never);   // v6.8.8.7 s4 (P10): her turn's route is kept, as the real one is (the writer reads his yes after her offer only by route.webWanted)
     return { out, route: Object.assign({}, ...routes) as Record<string, unknown> };
   };
   return { ask, asked, lookups, decided, brain, history, ready: () => brain.prepare!(new AbortController().signal) };
@@ -198,7 +198,8 @@ await provesAsync({ ...C, id: 'v688.p1a.tys_go_ahead_looks_up_the_chatgpt_questi
   // Ty's 11-21 sequence. The conversation holds a private-source fact (a Mail turn), so LocAI asks first and shows the query:
   // the restricted path is unchanged, and it is where the query can be read without a network.
   // P1b: the decision reads "Yeah, sure, go ahead." as a light remark (so Apple answers it after Qwen's offer, and hands it up).
-  const r = rig({ apple: () => CURRENT_FACTS_SENTINEL, qwen: t => (t === CHATGPT ? OFFER : `Qwen: ${t}`), decide: t => (t === YES ? LIGHT_REMARK : base) }); await r.ready();
+  const r = rig({ apple: () => CURRENT_FACTS_SENTINEL, qwen: t => (t === CHATGPT ? OFFER : `Qwen: ${t}`), decide: t => (t === YES ? LIGHT_REMARK : t === CHATGPT ? { ...base, intent: 'news', needs_fresh_information: true } : base) }); await r.ready();
+  // v6.8.8.7 s4 (P10): her offer is her reply on a turn that wanted the web and got none (route.webWanted): the question is decided fresh and no page answered it.
   // R4: the query writer is Apple's typed call; scripted here, it reads his yes with the exchange before it and writes the subject.
   const writerPrompts: string[] = [];
   setNativeTransportForTests((async (input: RequestInfo | URL, init?: RequestInit) => {

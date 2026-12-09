@@ -4,6 +4,7 @@
 // started later is never stopped by an earlier ambient ending: only the armed → off transition acts.
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { disarmAmbient, getAmbient, subscribeAmbient, type AmbientEndReason } from './ambient';
+import { heyTiaKeepsAcrossPages } from './heyTia';   // v6.8.8.7 s4 (D3): it listens while LocAI is open
 
 const ENDED_STATES = ['idle', 'stopped', 'error'];
 export function useAmbientLifecycle({ active, sessionState, liveState, stopSession }: {
@@ -17,10 +18,10 @@ export function useAmbientLifecycle({ active, sessionState, liveState, stopSessi
     await disarmAmbient(reason);
     if (!ENDED_STATES.includes(liveState())) await stopSession('ambient listening ended');
   }, [liveState, stopSession]);
-  useEffect(() => { if (!active && getAmbient().armed) void endAmbient('test-lab-hidden'); }, [active, endAmbient]);
+  useEffect(() => { if (!active && getAmbient().armed && !heyTiaKeepsAcrossPages()) void endAmbient('test-lab-hidden'); }, [active, endAmbient]);
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    const h = () => { if (document.hidden && getAmbient().armed) void endAmbient('test-lab-hidden'); };
+    const h = () => { if (document.hidden && getAmbient().armed && !heyTiaKeepsAcrossPages()) void endAmbient('test-lab-hidden'); };
     document.addEventListener('visibilitychange', h);
     return () => document.removeEventListener('visibilitychange', h);
   }, [endAmbient]);

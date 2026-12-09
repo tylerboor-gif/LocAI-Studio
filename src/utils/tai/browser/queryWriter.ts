@@ -27,10 +27,23 @@ import { nativeInvoke } from '../nativeClient';
 import { PERSONA_RECORD } from '../personaRecord';
 import { pccCallFactsOf, type PccCallFacts } from '../sessionProtocol';
 
-export const QUERY_WRITERS = Object.freeze(['apple', 'pcc'] as const);
+/* v6.8.8.7 s3 (F6). On 12-08 every private-cloud call got "not available in this context", so the private-cloud writer
+   failed each time and his sentence was searched as heard: "Yes, please…" after her offer to look something up was
+   searched as "Yes, please". Now one way, on whoever can answer: the writer is asked of the first brain in the depth chart
+   that can answer now (the paid brain when he has chosen it, the private cloud, Cloud Pro: the deep seat says which, by
+   `setQueryWriterChain`), each in turn inside the one bound; if none can, Apple's typed writer is asked. His sentence as
+   heard is never searched on its own: a turn no writer could read searches nothing, and she says she could not look it up
+   just now (webLookup.ts). */
+export const QUERY_WRITERS = Object.freeze(['apple', 'pcc', 'cloud-pro', 'paid'] as const);
 export type QueryWriterId = typeof QUERY_WRITERS[number];
-/** The writer in use. After Ty's route-1, the winner goes here (one line). */
+/** The writer of route-1's choice, first in the chain while nothing else is known (the private cloud). */
 export const LIVE_QUERY_WRITER: QueryWriterId = 'pcc';
+/** The chart's writers that can answer now, in the chart's order (Apple's typed writer is always asked last). */
+let chainNow: () => Promise<readonly QueryWriterId[]> = async () => [LIVE_QUERY_WRITER];
+export function setQueryWriterChain(f: (() => Promise<readonly QueryWriterId[]>) | null): void { chainNow = f ?? (async () => [LIVE_QUERY_WRITER]); }
+/** L1: the paid brain's writer (set while he has chosen a paid model; null otherwise). */
+let paidAsk: QueryAsk | null = null;
+export function setPaidQueryAsk(f: QueryAsk | null): void { paidAsk = f; }
 /** How long a lookup waits for the query before it searches his words as heard. */
 export const QUERY_WRITER_MS = 2500;
 
@@ -44,7 +57,8 @@ export type QueryOutcome = 'search' | 'no-search' | 'late' | 'failed' | 'unusabl
 /** C1: what kind of ask the writer read: a question that needs the web, a yes to her offer to look, a retry of her last search, or none. */
 export const QUERY_KINDS = Object.freeze(['question', 'yes', 'again', 'none'] as const);
 export type QueryKind = typeof QUERY_KINDS[number];
-export interface WrittenQuery { outcome: QueryOutcome; query: string | null; ms: number; by: QueryWriterId; /** C1 */ kind?: QueryKind; /** 6C (K5): a failed private-cloud call's facts */ call?: PccCallFacts }
+export interface WrittenQuery { outcome: QueryOutcome; query: string | null; ms: number; by: QueryWriterId; /** C1 */ kind?: QueryKind; /** 6C (K5): a failed private-cloud call's facts */ call?: PccCallFacts;
+  /** v6.8.8.7 s3 (F6): the writers asked, in order, before this answer (or none answered) */ tried?: QueryWriterId[] }
 /** 6C (K5): a writer that failed carries what its call got back (the private cloud's numbers and codes), when it knows. */
 export class QueryCallFailed extends Error { constructor(readonly call: PccCallFacts | undefined, code: string) { super(code); this.name = 'QueryCallFailed'; } }
 
@@ -93,7 +107,18 @@ export function startsSearch(w: Pick<WrittenQuery, 'outcome' | 'kind'>, o: { fre
   return (w.kind === 'yes' && o.herAsked) || (w.kind === 'again' && o.lastSearch);
 }
 
-export type QueryAsk = (prompt: string, signal: AbortSignal) => Promise<unknown>;
+/** v6.8.8.7 s4 (P10, Ty 12-08: each paid turn made two paid calls). Whether the writer is asked for a turn at all: when the
+ *  routing decision marked it as needing fresh facts, when the exchange before it holds her offer to look (her last reply
+ *  was made on a turn that wanted the web and got none: route.webWanted), or when a search was just made. Never for every
+ *  deep turn, and any other question of hers is not an offer. With the deep brain's turn tools on, its look_up replaces
+ *  the writer (hybridBrain.ts). Pure. */
+export function writerAsked(o: { fresh: boolean; herOffered: boolean; afterSearch: boolean }): boolean {
+  return o.fresh || o.herOffered || o.afterSearch;
+}
+
+export type QueryAsk = (prompt: string, signal: AbortSignal, /** v6.8.8.7 s3 (F4): the conversation, for the account */ conversation?: string) => Promise<unknown>;
+/** The one-line form a brain without a schema answers in (the private cloud, Cloud Pro, the paid brain). */
+export const QUERY_LINE_SYSTEM = () => `${QUERY_INSTRUCTIONS} ${QUERY_PCC_FORMAT}`;
 /** Apple on device: one typed call (the app's own decide). */
 export const appleQueryAsk: QueryAsk = async (prompt, signal) => {
   const { result } = await nativeInvoke<{ values: Record<string, unknown> }>('senses', 'appleModel', 'decide',
@@ -101,9 +126,9 @@ export const appleQueryAsk: QueryAsk = async (prompt, signal) => {
   return result.values;
 };
 /** The private cloud: one short chat through the launcher; the line is read by the host. */
-export const pccQueryAsk: QueryAsk = async (prompt, signal) => {
+export const pccQueryAsk: QueryAsk = async (prompt, signal, conversation) => {
   const r = await fetch('/launcher/tai/pcc/chat', { method: 'POST', signal, headers: { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ requestId: `query-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, purpose: 'turn', temperature: 0, maxTokens: 40,
+    body: JSON.stringify({ requestId: `query-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, purpose: 'turn', temperature: 0, maxTokens: 40, ...(conversation ? { conversation } : {}),
       messages: [{ role: 'system', content: `${QUERY_INSTRUCTIONS} ${QUERY_PCC_FORMAT}` }, { role: 'user', content: prompt }] }) });
   if (!r.ok) throw new QueryCallFailed({ code: `http-${r.status}`, httpStatus: r.status, finishReason: null, bytes: 0, ms: null }, `private cloud ${r.status}`);
   let text = '', failed = '', call: PccCallFacts | undefined;
@@ -115,22 +140,46 @@ export const pccQueryAsk: QueryAsk = async (prompt, signal) => {
   if (failed) throw new QueryCallFailed(call, failed);
   return pccLineValues(text);
 };
-export const QUERY_ASKS: Record<QueryWriterId, QueryAsk> = { apple: appleQueryAsk, pcc: pccQueryAsk };
+/** v6.8.8.7 s3 (F6): Cloud Pro: the same one-line ask through its shortcut (brains/cloudPro.ts), counted on its own route. */
+export const cloudProQueryAsk: QueryAsk = async (prompt, signal, conversation) => {
+  const { cloudProAsk } = await import('../brains/cloudPro');
+  return pccLineValues(await cloudProAsk(`${QUERY_LINE_SYSTEM()}\n\n${prompt}`, signal, conversation));
+};
+const paidQueryAsk: QueryAsk = (prompt, signal, conversation) => { if (!paidAsk) return Promise.reject(new Error('no paid brain chosen')); return paidAsk(prompt, signal, conversation); };
+export const QUERY_ASKS: Record<QueryWriterId, QueryAsk> = { apple: appleQueryAsk, pcc: pccQueryAsk, 'cloud-pro': cloudProQueryAsk, paid: paidQueryAsk };
 
-/** Write the search for his turn. Never throws: late, failed and unusable say so, and the caller searches his words. */
-export async function writeQuery(turn: string, ex: SearchExchange, deps: { writer?: QueryWriterId; ask?: QueryAsk; signal?: AbortSignal; boundMs?: number; now?: () => number } = {}): Promise<WrittenQuery> {
-  const by = deps.writer ?? LIVE_QUERY_WRITER, ask = deps.ask ?? QUERY_ASKS[by], now = deps.now ?? Date.now, t0 = now();
+/** Write the search for his turn. Never throws: late, failed and unusable say so (and the caller searches nothing).
+ *  v6.8.8.7 s3 (F6): the writers are asked in the chart's order (`deps.chain`, else the deep seat's `setQueryWriterChain`),
+ *  then Apple's typed writer, each in turn inside the one bound (QUERY_WRITER_MS); a writer that fails or answers
+ *  unusably hands on to the next. `deps.writer` asks that one writer alone (a restricted conversation: Apple). */
+export async function writeQuery(turn: string, ex: SearchExchange, deps: { writer?: QueryWriterId; chain?: readonly QueryWriterId[]; ask?: QueryAsk; asks?: Partial<Record<QueryWriterId, QueryAsk>>; signal?: AbortSignal; boundMs?: number; now?: () => number; conversation?: string } = {}): Promise<WrittenQuery> {
+  const now = deps.now ?? Date.now, t0 = now();
+  // One writer: `deps.writer`, or `deps.ask` with no chain (a caller's own writer); else the chain, then Apple.
+  const order: QueryWriterId[] = deps.writer || (deps.ask && !deps.chain) ? [deps.writer ?? LIVE_QUERY_WRITER]
+    : [...new Set([...(deps.chain ?? await chainNow().catch(() => [] as readonly QueryWriterId[])).filter(w => w !== 'apple'), 'apple' as const])];
+  const askOf = (w: QueryWriterId): QueryAsk => (deps.ask && order.length === 1 ? deps.ask : deps.asks?.[w] ?? QUERY_ASKS[w]);
   const ac = new AbortController(), outer = deps.signal, stop = () => ac.abort();
   if (outer?.aborted) ac.abort(); else outer?.addEventListener('abort', stop, { once: true });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<'late'>(res => { timer = setTimeout(() => { ac.abort(); res('late'); }, deps.boundMs ?? QUERY_WRITER_MS); });
+  const tried: QueryWriterId[] = [];
+  let last: WrittenQuery | null = null;
   try {
-    let call: PccCallFacts | undefined;
-    const got = await Promise.race([ask(queryPrompt(turn, ex), ac.signal).then(v => ({ v }), (e: unknown) => { if (e instanceof QueryCallFailed) call = e.call; return 'failed' as const; }), late]);
-    const ms = Math.max(0, now() - t0);
-    if (got === 'late') return { outcome: got, query: null, ms, by };
-    if (got === 'failed') return { outcome: got, query: null, ms, by, ...(call ? { call } : {}) };
-    const w = writtenOf(got.v);
-    return !w ? { outcome: 'unusable', query: null, ms, by } : w.search ? { outcome: 'search', query: w.query, ms, by, kind: w.kind } : { outcome: 'no-search', query: null, ms, by, kind: 'none' };
+    for (const by of order) {
+      tried.push(by);
+      let call: PccCallFacts | undefined;
+      const got = await Promise.race([askOf(by)(queryPrompt(turn, ex), ac.signal, deps.conversation).then(v => ({ v }), (e: unknown) => { if (e instanceof QueryCallFailed) call = e.call; return 'failed' as const; }), late]);
+      const ms = Math.max(0, now() - t0);
+      if (got === 'late') return { outcome: got, query: null, ms, by, tried };
+      if (ac.signal.aborted) return { outcome: 'failed', query: null, ms, by, tried };
+      // 6C (K5): a failed private-cloud call's facts are kept when a later writer fails without any of its own.
+      // 6C (K5): a failed private-cloud call's facts, and the writer that made it, are kept when a later writer fails
+      // without facts of its own; `tried` still names every writer asked.
+      if (got === 'failed') { const prev = last as WrittenQuery | null, keep = !call && prev?.call ? prev : null; last = { outcome: got, query: null, ms, by: keep ? keep.by : by, tried: [...tried], ...(call ? { call } : keep ? { call: keep.call } : {}) }; continue; }
+      const w = writtenOf(got.v);
+      if (!w) { last = { outcome: 'unusable', query: null, ms, by, tried: [...tried] }; continue; }
+      return w.search ? { outcome: 'search', query: w.query, ms, by, kind: w.kind, tried } : { outcome: 'no-search', query: null, ms, by, kind: 'none', tried };
+    }
+    return last ?? { outcome: 'failed', query: null, ms: Math.max(0, now() - t0), by: 'apple', tried };
   } finally { if (timer) clearTimeout(timer); outer?.removeEventListener('abort', stop); }
 }

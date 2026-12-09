@@ -71,7 +71,7 @@ export function withShelf<T extends TaiResponder>(responder: T): T {
     const items: SuppliedItem[] = kept.map((p, i) => ({ id: `${label(i)} ${p.rel}`, kind: 'shelf-passage', revision: p.digest, span: { unit: 'lines', start: p.range.start, end: p.range.end }, chars: p.text.length, extent: 'partial' }));
     const onRoute: TaiResponderContext['onRoute'] = r => context.onRoute?.({ ...r, intent: 'shelf', read: 'host-first', restrictedSources: [...new Set([...(r.restrictedSources ?? []), 'shelf' as const])] });
     onRoute({ answeredBy: 'none', tier: 'rules', contextManifest: packed.manifest, reason: `A Shelf question: LocAI searched the Shelf on this Mac and checked ${kept.length} passage(s) against the files${packed.manifest.omitted.length ? ` (${packed.manifest.omitted.length} left out by the context budget)` : ''}; a local brain answers from them.` } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
-    const answer = await responder.respond(text, { ...context, onRoute, cloudAuto: undefined, toolScope: 'none', hostRead: SHELF_INSTRUCTION, hostData: { text: shelfDataBlock(kept), items } });
+    const answer = await responder.respond(text, { ...context, readFrom: [...new Set([...(context.readFrom ?? []), 'shelf' as const])], onRoute, cloudAuto: undefined, toolScope: 'none', hostRead: SHELF_INSTRUCTION, hostData: { text: shelfDataBlock(kept), items } });
     const citations: ShelfCitation[] = kept.map((p, i) => ({ label: label(i), sourceId: p.sourceId, rel: p.rel, digest: p.digest, range: p.range }));
     const sources = `\n\nSources: ${citations.map(c => `[${c.label}] ${where(c)}`).join('; ')}.${droppedLine}${wordsLine}`;
     context.onText?.(sources);
