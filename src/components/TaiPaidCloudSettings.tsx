@@ -44,7 +44,7 @@ export function TaiPaidCloudSettings() {
       <div className="locai-pill-group" role="radiogroup" aria-label={m.levelName}>{m.levels.map(l =>
         <button key={l} type="button" role="radio" aria-checked={l === current.level} className={`locai-pill${l === current.level ? ' on' : ''}`} onClick={() => apply({ ...current, level: l })}>{levelWord(l)}</button>)}</div>
       {/* v6.8.8.7 s5 (U5): why it starts low. */}
-      <p className="tai-fine taui-control-note" data-tai-paid-level-note>Starts at {levelWord(spokenLevel(m)).toLowerCase()}, the lowest {m.levelName.toLowerCase()} its record allows: quickest for a spoken answer. {levelWord(m.defaultLevel)} is its own default; your choice holds for this run.</p>
+      <p className="tai-fine taui-control-note" data-tai-paid-level-note>Starts at {levelWord(spokenLevel(m)).toLowerCase()}, the lowest {m.levelName.toLowerCase()} level its record allows: quickest for a spoken answer. {levelWord(m.defaultLevel)} is its own default; your choice holds for this run.</p>
     </div>
     <div className="taui-control" data-tai-paid-output>
       <div className="taui-control-head"><span>Output</span><strong>{current.maxOutput.toLocaleString('en-US')} tokens</strong></div>

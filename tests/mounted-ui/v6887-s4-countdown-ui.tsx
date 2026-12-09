@@ -1,4 +1,4 @@
-// v6.8.8.7 session 4, Gate C (C2, C4), mounted: the countdown pills and the horizon's rim (TaiCountdowns, in TaiDelivery's portal beside
+// v6.8.8.7 session 4, Gate C (C2, C4), mounted (placement rewritten in session 5, U4: the pills sit inside the horizon at 12 o'clock): the countdown pills and the horizon's rim (TaiCountdowns, in TaiDelivery's portal inside Mini TIA's orb), the due mark as the same kind of pill, and Today's list of running timers. The real components, the real
 // Mini TIA's orb), the due mark as the same kind of pill, and Today's list of running timers. The real components, the real
 // standing/timers.ts and the real launcher timer store (a temp folder) behind a stand-in transport; the timers are planted to
 // end a little ahead of the moment the test runs (nothing reads today's date). $0, no Mac, no model, no network.
@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createTimerStore, TIMERS_SCHEMA } from '../../scripts/tai-standing/timers.mjs';
-import { TaiCountdowns, countdownPlace, countdownWords } from '../../src/components/tai/TaiCountdowns';
+import { TaiCountdowns, countdownPlace, countdownWords, COUNTDOWN_MARK_CLEAR } from '../../src/components/tai/TaiCountdowns';
 import { TaiDelivery } from '../../src/components/TaiDelivery';
 import { TaiToday } from '../../src/components/TaiToday';
 import { readTimers, resetTimersForTests, setTimersTransportForTests, noteDueCountdown, timersNow, clockLeft } from '../../src/utils/tai/standing/timers';
@@ -50,9 +50,11 @@ const q = (sel: string, within: ParentNode = document) => within.querySelector(s
 /* ── the pure place and words ── */
 proves({ ...C, id: 'v6887.s4.c2.countdown_place_and_words_are_pure_and_exact', sourceRef: 'TaiCountdowns.tsx countdownPlace, countdownWords' }, () => {
   const mini = countdownPlace({ mini: true, orb: { left: 100, top: 200, width: 60, height: 60 } });
-  assert.deepEqual(mini, { pillX: 130, pillY: 190, cx: 130, cy: 230, r: 35, up: true }, 'above Mini TIA\'s orb, stacking upward; the rim just outside the orb');
+  // v6.8.8.7 s5 (U4, rule 19): inside the horizon at 12 o'clock, below the recording mark (was: above Mini TIA's orb, stacking upward)
+  assert.deepEqual(mini, { pillX: 130, pillY: 230 - 30 + 30 * COUNTDOWN_MARK_CLEAR + 2, cx: 130, cy: 230, r: 35, mini: true }, 'inside Mini TIA\'s orb at 12 o\'clock, a little below its top; the rim just outside the orb');
   const stage = countdownPlace({ mini: false, ring: { cx: 500, cy: 400, rh: 100 } });
-  assert.equal(stage.up, false, 'on the stage the pills stack down from under the ring'); assert.equal(stage.cx, 500); assert.equal(stage.cy, 400); assert.ok(Math.abs(stage.r - 104) < 1e-9, 'the rim sits just outside the ring'); assert.ok(Math.abs(stage.pillY - (400 + 104 + 14)) < 1e-9);
+  assert.equal(stage.mini, false); assert.equal(stage.cx, 500); assert.equal(stage.cy, 400); assert.ok(Math.abs(stage.r - 104) < 1e-9, 'the rim sits just outside the ring'); assert.ok(Math.abs(stage.pillY - (400 - 100 + 100 * COUNTDOWN_MARK_CLEAR + 6)) < 1e-9, 'the pills start inside the ring at 12 o\'clock, below its recording mark (was: under the ring)');
+  assert.ok(stage.pillY < stage.cy && stage.pillY > stage.cy - 100, 'inside the horizon, in its top half');
   const at = 1_000_000;
   assert.equal(countdownWords({ kind: 'timer', label: 'tea', endsAt: at + 252_000 }, at), 'Tea · 4:12', 'the label capitalised, the time left as a clock');
   assert.equal(countdownWords({ kind: 'timer', label: '', endsAt: at + 59_000 }, at), 'Timer · 0:59');
@@ -91,7 +93,7 @@ await provesAsync({ ...C, id: 'v6887.s4.c2.pills_rim_and_cancel', sourceRef: 'Ta
 });
 
 /* ── beside Mini TIA's orb, through TaiDelivery's portal ── */
-await provesAsync({ ...C, id: 'v6887.s4.c2.mini_tia_shows_the_pills_above_her_orb_through_the_delivery_layer', sourceRef: 'TaiDelivery.tsx <TaiCountdowns anchor> (portal)' }, async () => {
+await provesAsync({ ...C, id: 'v6887.s4.c2.mini_tia_shows_the_pills_inside_her_orb_through_the_delivery_layer', sourceRef: 'TaiDelivery.tsx <TaiCountdowns anchor> (portal)' }, async () => {
   rig(); setAnalystBackingForTests({ load: async () => null, save: async () => undefined }); setSleepTransportForTests(async () => new Response(JSON.stringify({ changes: [] })));
   const widthWas = Object.getOwnPropertyDescriptor(window, 'innerWidth'), heightWas = Object.getOwnPropertyDescriptor(window, 'innerHeight');
   Object.defineProperty(window, 'innerWidth', { value: 1200, configurable: true }); Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
@@ -104,8 +106,8 @@ await provesAsync({ ...C, id: 'v6887.s4.c2.mini_tia_shows_the_pills_above_her_or
     await act(async () => root.render(<TaiDelivery session={session} firstReadMs={0} />)); await settle(80);
     assert.equal(q('[data-tai-countdowns]'), null, 'nothing running: nothing beside her');
     plant('tea', 4 * MIN, 5 * MIN); await act(async () => { await readTimers(); }); await settle(40);
-    const pills = q('[data-tai-countdowns="mini"]'); assert.ok(pills, 'beside Mini TIA'); assert.ok(pills!.classList.contains('is-up'), 'stacked upward from above her orb');
-    assert.equal(pills!.style.left, '130px'); assert.equal(pills!.style.top, '390px', 'above the orb: its top less ten'); assert.ok(host.querySelector('[data-tai-countdowns]') === null, 'drawn in the delivery layer\'s portal, not inside the page');
+    const pills = q('[data-tai-countdowns="mini"]'); assert.ok(pills, 'beside Mini TIA'); assert.ok(pills!.classList.contains('is-inside') && pills!.classList.contains('is-mini') && !pills!.classList.contains('is-up'), 'inside her orb, at her size, stacking down (U4)'); assert.equal(pills!.getAttribute('data-tai-countdowns-at'), '12');
+    assert.equal(pills!.style.left, '130px'); assert.ok(Math.abs(parseFloat(pills!.style.top) - (430 - 30 + 30 * COUNTDOWN_MARK_CLEAR + 2)) < 0.01, `inside the orb at 12 o'clock, below its top (${pills!.style.top})`); assert.ok(host.querySelector('[data-tai-countdowns]') === null, 'drawn in the delivery layer\'s portal, not inside the page');
     assert.match(q('[data-tai-countdown="timer"]')!.textContent!, /^Tea · [34]:\d\d×$/);
     const rim = q('[data-tai-countdown-rim]')!; assert.ok(Number(rim.getAttribute('data-left')) > 0.7); assert.equal(rim.style.left, `${130 - 35 - 4}px`, 'the rim is centred on the orb, just outside it');
   } finally {

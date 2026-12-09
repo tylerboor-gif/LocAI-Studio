@@ -16,7 +16,7 @@ import { strict as assert } from 'node:assert';
 import { MODEL_CARDS, cardForMode } from '../../src/utils/tai/modelConfig';
 import { taiBrainAccent, subscribeTaiBrain, accentOfCard, paidAccent } from '../../src/utils/tai/brainAccent';
 import {
-  paidModels, paidModelOf, paidChoice, setPaidChoice, selectPaidCard, paidDraft, draftFor, paidCardBlocked, paidToolOffers, paidName, paidReadiness, paidGenerate,
+  paidModels, paidModelOf, paidChoice, setPaidChoice, selectPaidCard, paidDraft, draftFor, spokenLevel, paidCardBlocked, paidToolOffers, paidName, paidReadiness, paidGenerate,
   PAID_LINEUP, PAID_DEFAULT_OF, PAID_DEFAULT_MODEL, PAID_DEFAULT_OUTPUT, setPaidKeysForTests, resetPaidBrainForTests, paidSpend, paidSpendRows, paidSpendOfConversation,
   conversationSpendBlock, noteSpend, paidIdentity, type PaidReceipt, type PaidSpendRow,
 } from '../../src/utils/tai/brains/paidBrain';
@@ -94,7 +94,8 @@ proves({ ...C, id: 'v6887.s4.p4.the_lineup_is_in_ty_s_order_and_each_provider_pi
   assert.deepEqual({ ...PAID_DEFAULT_OF }, { gemini: 'gemini-4-hydrogen', anthropic: 'claude-sonnet-5-5' });
   const g = draftFor('gemini'), a = draftFor('anthropic');
   assert.equal(g.model, 'gemini-4-hydrogen'); assert.equal(a.model, 'claude-sonnet-5-5', 'switching provider to Claude picks Sonnet 5.5');
-  assert.equal(g.level, paidModelOf(g.model)!.defaultLevel); assert.equal(a.level, paidModelOf(a.model)!.defaultLevel, 'each at its own record\'s default level');
+  // v6.8.8.7 s5 (U5, rule 19): each provider's pill starts at the lowest level its record allows, for a spoken answer (was: its record's default)
+  assert.equal(g.level, 'low'); assert.equal(a.level, 'low', 'each at the lowest level its own record allows'); assert.equal(g.level, spokenLevel(paidModelOf(g.model)!)); assert.equal(a.level, spokenLevel(paidModelOf(a.model)!)); assert.notEqual(g.level, paidModelOf(g.model)!.defaultLevel, 'no longer the record\'s default (high)');
   assert.deepEqual([g.tools, a.tools], [[], []], 'no tool on by a new pick');
   assert.equal(a.maxOutput, Math.min(PAID_DEFAULT_OUTPUT, paidModelOf(a.model)!.maxOutput));
   assert.equal(draftFor('anthropic', { model: 'gemini-4-hydrogen', level: 'high', maxOutput: 2048 }).maxOutput, 2048, 'his output carries over to the other provider');
