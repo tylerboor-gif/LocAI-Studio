@@ -1,10 +1,12 @@
 // v6.8.8.7 session 1, Gate T (T1): the candidate reader's tools (turn/tools.ts). Made-up data, no network, no clock (the date is passed in).
 // Proves: the five tools have the shape `fm serve` takes and fit the launcher's limits; a tool call maps to its act; the reader's
-// messages are in order; today's reading maps to an act in the hybrid brain's order.
+// messages are in order; today's reading maps to an act in the hybrid brain's order. v6.8.8.7 s5 (F3, F5, F4): the rule and the
+// descriptions say remember, wait and look_up and hold no sentence of the replay; answer_errand is a tool only while a question waits.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { proves, finishEvidenceSuite } from '../support/evidence';
-import { TURN_TOOLS, turnToolsNow, TOOL_ACT, TURN_TOOLS_INSTRUCTION, TURN_ACTS, readerMessages, actOfToolCalls, todaysAct } from '../../src/utils/tai/turn/tools';
+import { readFileSync } from 'node:fs';
+import { proves, provesStatic, finishEvidenceSuite } from '../support/evidence';
+import { TURN_TOOLS, turnToolsNow, TOOL_ACT, TURN_TOOLS_INSTRUCTION, TURN_TOOLS_RULE, TURN_ACTS, readerMessages, actOfToolCalls, todaysAct } from '../../src/utils/tai/turn/tools';
 
 const C = { claim: undefined as never };
 const MAX_TOOLS = 12, MAX_TOOLS_CHARS = 12288;   // the launcher's own limits (scripts/locai-pcc-service.mjs; raised in s4 Gate H for her Mac commands and shortcuts), past which it drops the tools
@@ -22,11 +24,14 @@ proves({ ...C, id: 'v6887.s1.t1_the_five_tools_have_the_function_shape_and_fit_t
   assert.ok(TURN_TOOLS.length <= MAX_TOOLS, 'no more tools than the launcher passes on');
   assert.ok(JSON.stringify(TURN_TOOLS).length <= MAX_TOOLS_CHARS, `under ${MAX_TOOLS_CHARS} characters, or the launcher drops every tool`);
   // v6.8.8.7 s4 (Gate H): her Mac commands and his shortcuts joined the five (MAC_TOOLS, shortcutTool), each mapped to the act 'command'.
-  const everyTool = turnToolsNow({ shortcuts: [{ name: 'Morning', approval: 'free' }] }).map((t) => t.function.name);
+  // v6.8.8.7 s5 (F4): and `answer_errand` while an errand's question waits in the conversation (the act 'errand'), never otherwise.
+  const everyList = turnToolsNow({ shortcuts: [{ name: 'Morning', approval: 'free' }], errandQuestion: 'Which day do you leave?' }), everyTool = everyList.map((t) => t.function.name);
+  assert.ok(everyList.length <= MAX_TOOLS && JSON.stringify(everyList).length <= MAX_TOOLS_CHARS, 'the whole list, every tool at once, still fits the launcher\'s limits');
+  assert.ok(!turnToolsNow({ shortcuts: [{ name: 'Morning', approval: 'free' }] }).some((t) => t.function.name === 'answer_errand'), 'no waiting question: no answer_errand'); assert.ok(!turnToolsNow({ errandQuestion: '   ' }).some((t) => t.function.name === 'answer_errand'), 'a blank question is none');
   for (const [tool, act] of Object.entries(TOOL_ACT)) assert.ok(everyTool.includes(tool) && (TURN_ACTS.includes(act) || act === 'command'), `${tool} is one of her tools and maps to a known act`);
   assert.deepEqual(Object.keys(TOOL_ACT).sort(), [...everyTool].sort(), 'one act for each tool she can be given');
   assert.deepEqual(Object.entries(TOOL_ACT).filter(([, a]) => a === 'command').map(([t]) => t).sort(), ['cancel_timer', 'control_media', 'open_app', 'run_shortcut', 'set_timer', 'time_left'], 'the Mac commands, the timer\'s three and his shortcuts are the command act');
-  assert.equal(Object.keys(TOOL_ACT).filter((t) => TURN_TOOLS.some((x) => x.function.name === t)).length, 5, 'one act for each of the five');
+  assert.equal(Object.keys(TOOL_ACT).filter((t) => TURN_TOOLS.some((x) => x.function.name === t)).length, 5, 'one act for each of the five'); assert.equal(TOOL_ACT.answer_errand, 'errand', 'answering an errand\'s question is the errand act');
 });
 
 proves({ ...C, id: 'v6887.s1.t1_a_tool_call_is_its_act_and_no_call_is_an_answer', evidence: 'production-behavior', sourceRef: 'turn/tools.ts actOfToolCalls' }, () => {
@@ -82,6 +87,33 @@ proves({ ...C, id: 'v6887.s1.t1_todays_reading_maps_to_an_act_in_the_hybrid_brai
   assert.equal(todaysAct({ ...none, arrangement: 'request-choice', facts: { request: 'act' } }), 'errand', 'request-choice with request act is an errand');
   assert.equal(todaysAct({ ...none, arrangement: 'intent', decision: { intent: 'errand', needs_fresh_information: true } }), 'errand', 'an errand beats a look-up');
   assert.equal(todaysAct({ ...none, arrangement: 'intent', decision: { intent: 'errand' }, facts: { request: 'hold' } }), 'wait', 'a hold beats an errand');
+});
+
+
+/* ── v6.8.8.7 session 5 (F3, F5): the words beside the tools never hold a sentence of the replay ── */
+proves({ ...C, id: 'v6887.s5.f3.no_sentence_of_the_replay_is_in_a_tool_description_or_the_rule_and_the_rule_names_the_three', evidence: 'production-behavior', sourceRef: 'turn/tools.ts TURN_TOOLS, MAC_TOOLS, TIMER_TOOLS, shortcutTool, errandAnswerTool, TURN_TOOLS_RULE, TURN_TOOLS_INSTRUCTION' }, () => {
+  const script = JSON.parse(readFileSync('scripts/probe/replay-script.json', 'utf8')).turns as Array<{ text: string; expect?: Record<string, unknown> }>;
+  assert.ok(script.length >= 20, 'the replay script is the one the probe plays');
+  const list = turnToolsNow({ shortcuts: [{ name: 'Morning', approval: 'free' }, { name: 'Lights', approval: 'ask' }], errandQuestion: 'Which day do you leave?' });
+  const words = [...list.flatMap((t) => [t.function.name, t.function.description, ...Object.values(t.function.parameters.properties ?? {}).map((p) => (p as { description?: string }).description ?? '')]), TURN_TOOLS_RULE, TURN_TOOLS_INSTRUCTION].map((w) => String(w).toLowerCase());
+  const sentences = script.flatMap((t) => t.text.split(/(?<=[.?!])\s+/)).map((x) => x.trim().toLowerCase()).filter((x) => x.length >= 8);
+  assert.ok(sentences.length >= 20, 'there are sentences to look for');
+  for (const sentence of sentences) for (const w of words) assert.ok(!w.includes(sentence), `a tool description or the rule says the replay's own sentence "${sentence}": a model given it would be told its answer`);
+  for (const t of script) assert.ok(!words.some((w) => w.includes(t.text.toLowerCase())), `the whole turn "${t.text}" is not in the words either`);
+  for (const re of [/remember/, /wait/, /look[ _]up/]) assert.match(TURN_TOOLS_RULE, re, `the rule names ${re}`);   // it says "look up" in words (the tool is look_up)
+  assert.match(TURN_TOOLS_RULE, /call remember/, 'remember is called for anything he asks her to keep, about anyone'); assert.match(TURN_TOOLS_RULE, /call wait and answer nothing in words/, 'wait is called, not answered in words');
+  assert.match(TURN_TOOLS_RULE, /call both, in his order/, 'two commands at once: both, in his order');
+  assert.match(TURN_TOOLS_RULE, /Answer what you already know yourself; look up only what may have changed or what you cannot know/); assert.match(TURN_TOOLS_INSTRUCTION, /Answer what you already know yourself; look up only what may have changed or what you cannot know/, 'the paragraph says it too');
+  const d = Object.fromEntries(TURN_TOOLS.map((t) => [t.function.name, t.function.description]));
+  assert.match(d.look_up!, /may have changed|cannot know/); assert.match(d.look_up!, /Not for general knowledge/); assert.match(d.remember!, /anyone or anything/); assert.match(d.remember!, /instead of only saying/); assert.match(d.wait!, /hold on, wait or give him a moment/);
+});
+
+provesStatic({ ...C, id: 'v6887.s5.f3.the_replay_script_marks_the_five_general_knowledge_turns_noLookup', sourceRef: 'scripts/probe/replay-script.json (expect.noLookup)' }, () => {
+  const turns = JSON.parse(readFileSync('scripts/probe/replay-script.json', 'utf8')).turns as Array<{ id: string; text: string; expect?: { noLookup?: boolean } }>;
+  const marked = turns.filter((t) => t.expect?.noLookup).map((t) => t.id);
+  for (const id of ['b1', 'b2', 'b3', 'f1', 'g1', 'h1']) assert.ok(marked.includes(id), `${id} expects no look-up`);
+  assert.equal(new Set(marked).size, marked.length);
+  for (const t of turns.filter((x) => ['b1', 'b2', 'b3', 'f1', 'g1'].includes(x.id))) assert.ok(t.text.length > 10, `${t.id} is a real sentence`);
 });
 
 finishEvidenceSuite('v6887-s1-turn-tools');

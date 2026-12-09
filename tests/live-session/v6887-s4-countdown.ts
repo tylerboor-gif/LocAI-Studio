@@ -323,13 +323,18 @@ await provesAsync({ ...C, id: ID('time_left_is_read_from_the_launcher_and_said_a
 proves({ ...C, id: ID('the_command_read_names_the_three_timer_commands_and_refuses_what_cannot_be_one'), sourceRef: 'router/commandRead.ts COMMAND_KINDS, commandFields, commandOf; mac/macCommand.ts timerMinutes, timerLabel' }, () => {
   for (const k of ['set_timer', 'cancel_timer', 'time_left']) assert.ok((COMMAND_KINDS as readonly string[]).includes(k), `${k} is a kind the read can name`);
   const f = commandFields(), by = (n: string) => f.find(x => x.name === n)! as { kind: string; description: string };
-  assert.equal(by('minutes').kind, 'number'); assert.equal(by('timer_label').kind, 'string'); assert.match(by('minutes').description, /a minute and a half is 1\.5/);
+  assert.equal(by('minutes').kind, 'string', 'asked as a string: Senses takes no number field (v6.8.8.7 s5 F2; was a number)'); assert.equal(by('timer_label').kind, 'string'); assert.match(by('minutes').description, /a minute and a half is 1\.5/);
   assert.deepEqual(commandOf({ command: 'set_timer', minutes: 10, timer_label: 'tea' }, []), { kind: 'set_timer', minutes: 10, label: 'tea' });
   assert.deepEqual(commandOf({ command: 'set_timer', minutes: 1.5, timer_label: '' }), { kind: 'set_timer', minutes: 1.5, label: null }, 'no label is null');
   assert.deepEqual(commandOf({ command: 'set_timer', minutes: '25', timer_label: 'Pasta Timer' }), { kind: 'set_timer', minutes: 25, label: 'Pasta' }, 'a number as text works; the word "timer" is not part of the label');
   for (const minutes of [0, -5, 'soon', null, undefined, 1441, Infinity, NaN, 0.05]) assert.equal(commandOf({ command: 'set_timer', minutes }), null, `${String(minutes)} minutes is no timer`);
   assert.deepEqual(commandOf({ command: 'cancel_timer', timer_label: 'tea' }), { kind: 'cancel_timer', label: 'tea' }); assert.deepEqual(commandOf({ command: 'cancel_timer' }), { kind: 'cancel_timer', label: null }); assert.deepEqual(commandOf({ command: 'time_left' }), { kind: 'time_left' });
   assert.equal(timerMinutes(TIMER_MIN_MINUTES), TIMER_MIN_MINUTES, 'five seconds is the least'); assert.equal(timerMinutes(TIMER_MIN_MINUTES - 0.001), null); assert.equal(timerMinutes(TIMER_MAX_MINUTES), 1440, 'a day is the most'); assert.equal(timerMinutes(TIMER_MAX_MINUTES + 1), null);
+  // v6.8.8.7 s5 (F2): the first decimal number of the text is the minutes ("1.5", "10 minutes", ".5"); no number, none.
+  for (const [said, want] of [['1.5', 1.5], ['10 minutes', 10], [' 25 ', 25], ['.5', 0.5], ['0.25', 0.25], ['5 to 10 minutes', 5], ['12min', 12], ['1440', 1440]] as const) assert.equal(timerMinutes(said), want, `"${said}" is ${want} minutes`);
+  for (const said of ['', '  ', 'soon', 'a few', '-5', '0', '0.01', '1441', '1441 minutes', 'minutes 10', '...']) assert.equal(timerMinutes(said), null, `"${said}" is no timer`);
+  assert.deepEqual(commandOf({ command: 'set_timer', minutes: '1.5', timer_label: '' }), { kind: 'set_timer', minutes: 1.5, label: null }, 'the read\'s own string, parsed by LocAI'); assert.deepEqual(commandOf({ command: 'set_timer', minutes: '10 minutes', timer_label: 'tea' }), { kind: 'set_timer', minutes: 10, label: 'tea' });
+  assert.equal(commandOf({ command: 'set_timer', minutes: '', timer_label: 'tea' }), null, 'the empty string the read gives for no time is no timer');
   assert.equal(timerLabel('x'.repeat(60))!.length, 40); assert.equal(timerLabel('   '), null); assert.equal(timerLabel(7), null); assert.equal(timerLabel('  Tea\n timer '), 'Tea');
 });
 
@@ -348,7 +353,7 @@ await provesAsync({ ...C, id: ID('a_deep_tool_call_for_a_timer_runs_through_the_
   const ran: Array<[MacCommand, string]> = []; const seatSaid: string[] = [];
   const seat = { respond: async (t: string) => { seatSaid.push(t); return 'seat says'; } } as unknown as TaiResponder;
   const context = { sessionId: 's-1', currentTurnId: 't-1', onRoute: () => undefined, onText: () => undefined } as unknown as TaiResponderContext;
-  const mac = (async (cmd: MacCommand, _c: TaiResponderContext, by: string) => { ran.push([cmd, by]); return `Ran ${cmd.kind}.`; }) as never;
+  const mac = (async (cmds: readonly MacCommand[], _c: TaiResponderContext, by: string) => { for (const cmd of cmds) ran.push([cmd, by]); return `Ran ${cmds.map(c => c.kind).join(' then ')}.`; }) as never;   // v6.8.8.7 s5 (F6): the runner takes a list
   const call = (name: string, args: Record<string, unknown> = {}): DeepToolCall => ({ name, arguments: JSON.stringify(args) } as DeepToolCall);
   const run = (calls: DeepToolCall[], words = '') => runDeepTool({ text: 'His sentence.', words, calls, context, seat, deps: { mac } });
   assert.equal(await run([call('set_timer', { minutes: 10, label: 'tea' })]), 'Ran set_timer.'); assert.equal(await run([call('cancel_timer', { label: 'tea' })], 'Sure.'), 'Sure. Ran cancel_timer.'); assert.equal(await run([call('time_left')]), 'Ran time_left.');

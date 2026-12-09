@@ -90,15 +90,15 @@ await provesAsync({ claim: ['v686.shortcut_approval', 'v686.owner_shortcuts'], i
   let r = await say('run my Morning Brief shortcut');
   assert.match(r.out, /isn’t approved yet/); assert.deepEqual(ran, [], 'unapproved: nothing runs');
   await assert.rejects(runShortcut('Morning Brief', null, { auth: { kind: 'owner' } }), /not approved/, 'bypassing the UI and the chat path is refused too');
-  setShortcutApproval('Summarize Clipboard', 'free');
+  setShortcutApproval('Summarize Clipboard', 'free', 1_000);
   // v6.8.6.2 (plan §6, PROGRESS R-01): Run freely runs at once for a shortcut whose tool card says what it does; one
   // approved before tool cards has an unknown effect and asks every time (v6862-tool-cards.ts proves that path).
   setShortcutToolCard('Summarize Clipboard', { input: 'text', output: 'text', effect: 'read' });
-  // v6.8.6.6 Gate 4b: no standing consent (macOS can't tell LocAI when a shortcut was edited): TAI shows the exact input and waits.
+  // Rewritten in v6.8.8.7 s5 (F8, rule 19): v6.8.6.6 Gate 4b took "Run freely" away (every run asked with its exact input); Ty brought it back
+  // (12-08) as his standing consent bounded by the tool card: this shortcut only reads, so it runs at once, without the question.
+  // (v6887-s5-run-freely.ts proves what still asks: a send, a delete, no card, an older row, a changed identity.)
   r = await say('use Summarize Clipboard on this: three paragraphs of notes');
-  assert.equal(r.out, 'Run Summarize Clipboard with “three paragraphs of notes”? Say yes, or tap Run.'); assert.deepEqual(ran, []);
-  r = await say('yes');
-  assert.deepEqual(ran, [{ name: 'Summarize Clipboard', input: 'three paragraphs of notes' }]); assert.equal(r.out, 'Summary: fixture.');
+  assert.deepEqual(ran, [{ name: 'Summarize Clipboard', input: 'three paragraphs of notes' }], 'it ran at once, with no question'); assert.equal(r.out, 'Summary: fixture.');
   assert.equal(r.merged.cloud?.lane, 'shortcut'); assert.equal(r.merged.cloud?.state, 'answered'); assert.equal(r.merged.cloud?.destination, 'owner-shortcut'); assert.equal(r.merged.cloud?.leftThisMac, null, 'what an owner shortcut does is its own business: unknown, not claimed');
   assert.ok(r.routes.some(x => x.cloud?.state === 'running' && x.cloud.elapsedMs === 1000), 'heartbeats drive the activity treatment');
   assert.match(routeChip(r.merged), /Ran Summarize Clipboard/);
@@ -126,11 +126,12 @@ await provesAsync({ claim: ['v686.shortcut_approval', 'v686.owner_shortcuts'], i
 
 await provesAsync({ claim: ['v686.owner_shortcuts', 'v686.synced_shortcuts'], id: 'v686.d.non_text_and_synced_failure', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'withShortcuts describeRun / describeFailure' }, async () => {
   reset(); folder = ['Make QR', 'Set Focus (iPhone)']; await discoverTaiShortcuts();
-  setShortcutApproval('Make QR', 'free'); setShortcutApproval('Set Focus (iPhone)', 'free');
+  setShortcutApproval('Make QR', 'free', 1_000); setShortcutApproval('Set Focus (iPhone)', 'free', 1_000);
   // v6.8.6.2 (PROGRESS R-02): tool cards, so Run freely runs at once (see R-01).
   setShortcutToolCard('Make QR', { input: 'none', output: 'file', effect: 'create' }); setShortcutToolCard('Set Focus (iPhone)', { input: 'none', output: 'nothing', effect: 'create' });
-  let r = await say('run my Make QR shortcut'); r = await say('yes'); assert.equal(r.out, 'Make QR ran and produced something that isn’t text (2.1 KB).');
-  r = await say('run Set Focus'); r = await say('yes');
+  // v6.8.8.7 s5 (F8): both are creates he lets run freely, so each runs at the first word (no "yes" after it).
+  let r = await say('run my Make QR shortcut'); assert.equal(r.out, 'Make QR ran and produced something that isn’t text (2.1 KB).');
+  r = await say('run Set Focus');
   assert.match(r.out, /didn’t run on this Mac: “The action “Set Focus” could not run because it is not supported on this Mac\.” It looks like it uses an action that only works on iPhone\./);
   assert.equal(r.merged.cloud?.state, 'failed'); assert.match(r.merged.cloud?.rawError ?? '', /not supported on this Mac/, 'the shortcut’s own error is recorded');
   assert.equal(ran.filter(x => x.name === 'Set Focus (iPhone)').length, 1, 'never retried');

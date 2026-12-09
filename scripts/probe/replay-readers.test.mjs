@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import { decideSchemaProblem } from '../tai-native/apple-decide-kinds.mjs';
 import { contextsFor, verbatim, queryOf, readerMetrics, missedLine, runToday, runPcc, runQwen, appCode, commonCode } from './probes/replay-readers-lib.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -29,7 +30,8 @@ function stub({ status = { state: 'ready' }, chat = () => [{ type: 'text', text:
     if (path === '/tai/native/invoke') {
       log.invoke.push(body);
       if (body.op === 'availability') return ndjson([{ t: 'result', result: { state: apple } }]);
-      if (body.op === 'decide') { log.decide.push(body); return ndjson([{ t: 'result', result: { values: decide(body) } }]); }
+      // v6.8.8.7 s5 (F2): as LocAI Senses does, a schema it cannot take (a number field, an enum with no choices) is `invalid`.
+      if (body.op === 'decide') { log.decide.push(body); const problem = decideSchemaProblem(body.args.schema); if (problem) return ndjson([{ t: 'error', code: 'invalid', message: problem }]); return ndjson([{ t: 'result', result: { values: decide(body) } }]); }
     }
     return json({}, 404);
   };
@@ -199,4 +201,13 @@ test('runToday: failed decisions are counted as misses; Apple unavailable is not
   assert.equal(r.metrics.todayMedianMs, 0, 'the only answered row is the rule\'s, which took no time');
   const off = await runToday(base({ fetchImpl: stub({ apple: 'unavailable' }).fetchImpl }));
   assert.deepEqual([off.status, off.code], ['not-run', 'AFM_UNAVAILABLE']);
+});
+
+test('F2 (v6.8.8.7 s5): the stand-in launcher refuses what LocAI Senses refuses, and the readers\' own schemas are all ones it takes', async () => {
+  const s = stub(), ask = (schema) => s.fetchImpl('http://127.0.0.1:8890/tai/native/invoke', { body: JSON.stringify({ op: 'decide', args: { prompt: 'x', schema } }) }).then((r) => r.text());
+  assert.match(await ask({ name: 'T', fields: [{ name: 'minutes', kind: 'number' }] }), /"code":"invalid"/, 'a number field is invalid');
+  assert.match(await ask({ name: 'T', fields: [{ name: 'a', kind: 'enum', choices: [] }] }), /"code":"invalid"/, 'an enum with no choices is invalid');
+  assert.match(await ask({ name: 'T', fields: [{ name: 'a', kind: 'string' }] }), /"t":"result"/, 'a string field is taken');
+  const run = stub(); await runToday(base({ fetchImpl: run.fetchImpl }));
+  assert.ok(run.log.decide.length > 0 && run.log.decide.every((b) => decideSchemaProblem(b.args.schema) === null), 'every decide the readers send is one Senses takes');
 });

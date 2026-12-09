@@ -18,6 +18,7 @@ import {
   QUERY_FLOOR, ROUTE1_FLOOR, REQUEST_FLOOR, REQUEST_FLOOR_CASES, ACT_RIGHT_MIN, ACT_STAY_MIN, ROUTE1_VARIANTS, ROUTE1_MEASURED, ROUTE1_SAMPLES, QUERY_SAMPLES, SECONDS_PER_DECISION, SECONDS_PER_IDENTITY,
 } from './probes/route1.mjs';
 import { buildReceipt, sanitizeResult } from './receipt.mjs';
+import { decideSchemaProblem } from '../tai-native/apple-decide-kinds.mjs';
 import { loadProbeList, probeListProblems, KIT_ROOT } from './kit.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -507,6 +508,8 @@ function twin(o = {}) {
     }
     if (b.op === 'close') { const s = sessionOf(a.sessionId); sink.push({ kind: 'close', label: `identity-close ${s?.id} ${s?.arrangement}`, args: a }); return frame({}); }
     if (b.op !== 'decide') return Response.json({});
+    // v6.8.8.7 s5 (F2): LocAI Senses refuses a schema it cannot take (a number field, an enum with no choices) as `invalid`; so does this stand-in.
+    const problem = decideSchemaProblem(a.schema); if (problem) return new Response(`${JSON.stringify({ t: 'error', code: 'invalid', message: problem })}\n`);
     const name = a.schema.name, fields = a.schema.fields;
     if (name === 'TaiTurnRoute') {
       const msg = messageOf(a.prompt), intentField = fields.find((f) => f.name === 'intent'), freshField = fields.find((f) => f.name === 'needs_fresh_information');
@@ -958,6 +961,17 @@ test('run: the lessons come from the launcher\'s rules read when the context giv
   assert.equal(rowsOf(one.sink, ['id-route']).length, 136); assert.equal(rowsOf(one.sink, ['explicit']).length, 12); assert.equal(rowsOf(one.sink, ['fresh']).length, 61, 'the routing cases again under the one wording that is not live, once'); assert.equal(rowsOf(one.sink, ['nosearch']).length, 13);
   assert.match(one.lines[0], /21 light replies and 38 private-cloud calls/);
   assert.equal(one.r.metrics.dRight, 61); assert.equal(one.r.metrics.cases, 61);
+});
+
+test('F2 (v6.8.8.7 s5): the scripted launcher refuses what LocAI Senses refuses, and every decide the whole run sends is one it takes', async () => {
+  const { r, sink } = await go();
+  assert.deepEqual([r.status, r.code], ['pass', 'MEASURED']);
+  const sent = sink.filter((e) => e.args?.schema);
+  assert.ok(sent.length > 100, 'the run asked many typed decisions');
+  for (const e of sent) assert.equal(decideSchemaProblem(e.args.schema), null, `${e.label}: ${decideSchemaProblem(e.args.schema)}`);
+  const refuse = twin({ sink: [], clock: null }), ask = (schema) => refuse('http://127.0.0.1:8890/tai/native/invoke', { body: JSON.stringify({ op: 'decide', args: { prompt: 'x', schema } }) }).then((x) => x.text());
+  assert.match(await ask({ name: 'T', fields: [{ name: 'minutes', kind: 'number' }] }), /"code":"invalid"/, 'a number field is invalid');
+  assert.match(await ask({ name: 'T', fields: [{ name: 'a', kind: 'enum', choices: [] }] }), /"code":"invalid"/, 'an enum with no choices is invalid');
 });
 
 /* the stage */

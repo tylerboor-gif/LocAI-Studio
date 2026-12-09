@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { resolveDay, dayOf, dayDate, sayDay } from '../../src/utils/tai/errands/days';
 import { TRIP_FIELDS, missingOf, readyOf, stateOf, termsLine, errandSteps, errandStatus, newTripErrand, newErrandId, withFindings, withAnswer, fieldSaid } from '../../src/utils/tai/errands/record';
-import { findTrip, startErrand, followsErrand, reviseErrand, namesPlace, eventDays, foundLine, readyLine, resetErrandsForTests, errandHooks, ERRAND_SCHEMA, REVISE_SCHEMA, ERRAND_FOLLOW_MS, type ErrandDeps, type ApprovedSources } from '../../src/utils/tai/errands/errand';
+import { findTrip, startErrand, followsErrand, errandQuestion, clearErrandQuestions, reviseErrand, namesPlace, eventDays, foundLine, readyLine, resetErrandsForTests, errandHooks, ERRAND_SCHEMA, REVISE_SCHEMA, ERRAND_FOLLOW_MS, type ErrandDeps, type ApprovedSources } from '../../src/utils/tai/errands/errand';
 import { createErrandStore } from '../../scripts/tai-standing/errands.mjs';
 import { setDispatchInputsForTests, resetDispatcherForTests, registerCapabilityExecutor } from '../../src/utils/tai/capabilities/dispatch';
 import type { ResolverInputs } from '../../src/utils/tai/capabilities/resolve';
@@ -293,15 +293,20 @@ await provesAsync({ ...C, id: 'v6886.s5a.f1_a_correction_revises_the_same_errand
   assert.deepEqual([back.state, back.rev, back.fields.leaves!.day, back.revisions.length, back.evidence.length > 0, back.tried.length > 0], ['ready', e.rev, '2026-12-12', 1, true, true], 'the errand, its revision, its evidence and what she tried all came back from disk');
 });
 
-await provesAsync({ ...C, id: 'v6886.s5a.f1_followsErrand_only_his_very_next_turn_and_only_for_a_while', sourceRef: 'errands/errand.ts followsErrand, ERRAND_FOLLOW_MS' }, async () => {
-  resetErrandsForTests(); assert.equal(followsErrand(turnCtx('t2', [user('t1')]), NOW), false, 'no question asked: nothing to follow');
+await provesAsync({ ...C, id: 'v6886.s5a.f1_followsErrand_her_question_waits_in_its_conversation_for_a_while', sourceRef: 'errands/errand.ts followsErrand, errandQuestion, clearErrandQuestions, ERRAND_FOLLOW_MS' }, async () => {
+  // Rewritten in v6.8.8.7 s5 (F4, rule 19): it was "only his very next turn"; the question now waits in the conversation it was asked in (up to ERRAND_FOLLOW_MS, never on the turn it was asked on) and the turn's own reading says whether a turn answers it.
+  resetErrandsForTests(); assert.equal(followsErrand(turnCtx('t2', [user('t1')]), NOW), false, 'no question asked: nothing waits'); assert.equal(errandQuestion(turnCtx('t2', [user('t1')]), NOW), null);
   const w = world(); await startErrand('Find my Chicago trip', turnCtx('t1'), w.deps);
   const h1 = [user('t1')];
-  assert.equal(followsErrand(turnCtx('t2', h1), NOW), true);
+  assert.equal(followsErrand(turnCtx('t2', h1), NOW), true); assert.match(errandQuestion(turnCtx('t2', h1), NOW)!, /Chicago/, 'the question is her own line');
   assert.equal(followsErrand(turnCtx('t2', h1), NOW + ERRAND_FOLLOW_MS), true, 'at the limit');
-  assert.equal(followsErrand(turnCtx('t2', h1), NOW + ERRAND_FOLLOW_MS + 1), false, 'a question left unanswered goes stale');
-  assert.equal(followsErrand(turnCtx('t3', [user('t1'), user('t2')]), NOW), false, 'a turn after another of his is not his very next one');
-  assert.equal(followsErrand(turnCtx('t2', [user('other')]), NOW), false, 'his last turn was not the one she asked on');
+  assert.equal(followsErrand(turnCtx('t2', h1), NOW + ERRAND_FOLLOW_MS + 1), false, 'a question left unanswered goes stale'); assert.equal(errandQuestion(turnCtx('t2', h1), NOW + ERRAND_FOLLOW_MS + 1), null);
+  assert.equal(followsErrand(turnCtx('t3', [user('t1'), user('t2')]), NOW), true, 'a turn after another of his still finds it waiting: the question is not his very next turn\'s alone');
+  assert.equal(followsErrand(turnCtx('t2', [user('other')]), NOW), true, 'what his last turn was does not matter');
+  assert.equal(followsErrand(turnCtx('t1', []), NOW), false, 'not on the very turn she asked it on'); assert.equal(errandQuestion(turnCtx('t1', []), NOW), null);
+  const elsewhere = { ...turnCtx('t2', h1), sessionId: 'another-conversation' } as TaiResponderContext, nowhere = { ...turnCtx('t2', h1), sessionId: undefined } as TaiResponderContext;
+  assert.equal(followsErrand(elsewhere, NOW), false, 'another conversation does not see it'); assert.equal(errandQuestion(elsewhere, NOW), null); assert.equal(followsErrand(nowhere, NOW), false, 'nor does a turn with no conversation');
+  clearErrandQuestions(); assert.equal(followsErrand(turnCtx('t2', h1), NOW), false, 'cleared: nothing waits'); assert.equal(errandQuestion(turnCtx('t2', h1), NOW), null);
 });
 
 await provesAsync({ ...C, id: 'v6886.s5a.f1_reviseErrand_confirm_cancel_other_unclear_day_and_return_before_leaving', sourceRef: 'errands/errand.ts reviseErrand' }, async () => {
@@ -318,10 +323,10 @@ await provesAsync({ ...C, id: 'v6886.s5a.f1_reviseErrand_confirm_cancel_other_un
   // cancel
   const cancel = await run({ about_errand: true, answer: 'cancel', destination: '', leaves: '', returns: '' });
   assert.equal(cancel.e.state, 'closed'); assert.equal(cancel.e.outcome, 'cancelled'); assert.equal(cancel.e.closedBy, 'ty'); assert.equal(cancel.w.calls.closes, 1); assert.match(cancel.line!, /^Okay, I've dropped Find my Chicago trip\.$/);
-  // something else: null, nothing changed, and it stops following
+  // something else: null, nothing changed, and (F4) her question keeps waiting
   for (const other of [{ about_errand: false, answer: 'confirm' }, { about_errand: true, answer: 'none' }, { about_errand: true, answer: 'bogus' }, null] as const) {
     const r = await run(other as never); assert.equal(r.line, null, `${JSON.stringify(other)}: the turn goes on as any turn`); assert.equal(r.e.rev, r.rev0, 'nothing was saved'); assert.equal(r.e.state, 'asking');
-    assert.equal(followsErrand(turnCtx('t3', [user('t2')]), NOW), false, 'and the question is no longer open');
+    assert.equal(followsErrand(turnCtx('t3', [user('t2')]), NOW), true, 'and her question keeps waiting: this turn\'s reading said it answered it, but its details could not be read (F4)');
   }
   assert.equal((await run(new Error('model down'))).line, null, 'a throwing decision is null');
   // a day that cannot be read: she asks again, nothing is saved, and his next answer is still read against it
@@ -370,7 +375,7 @@ await provesAsync({ ...C, id: 'v6886.s5a.f1_a_stale_write_reads_the_stored_recor
 
 proves({ ...C, id: 'v6886.s5a.f2_errandHooks_are_the_pages_own_functions', sourceRef: 'errands/errand.ts errandHooks' }, () => {
   resetErrandsForTests(); assert.equal(typeof errandHooks.follows, 'function'); assert.equal(typeof errandHooks.revise, 'function'); assert.equal(typeof errandHooks.start, 'function');
-  assert.equal(errandHooks.follows(turnCtx('t2', [user('t1')])), false, 'nothing asked, nothing followed');
+  assert.equal(errandHooks.follows(turnCtx('t2', [user('t1')])), false, 'nothing asked, nothing followed'); assert.equal(typeof errandHooks.question, 'function'); assert.equal(errandHooks.question!(turnCtx('t2', [user('t1')])), null, 'nothing asked, nothing waits');
 });
 
 /* ── F4: act for me in the turn facts, and the router (rewritten in 5B Gate R, R5: a1 and a2 retired; three arrangements, none live) ── */
@@ -401,9 +406,9 @@ await provesAsync({ ...C, id: 'v6886.s5a.f4_the_router_reads_actForMe_from_the_a
 
 /* ── F4: the hybrid brain's hooks ── */
 function brainRig(o: { facts: Record<string, unknown>; decide?: Decide; errand?: Parameters<typeof createHybridBrain>[0]['errand']; apple?: string }) {
-  const seen = { apple: 0, qwen: 0, decide: 0 };
+  const seen = { apple: 0, qwen: 0, decide: 0, extras: [] as Array<readonly unknown[]> };
   const decide: Decide = async (...a) => { seen.decide++; return o.decide ? o.decide(...a) : ({ values: BASE, ms: 2 } as never); };
-  const facts: Facts = async () => ({ values: { request: 'none', ...o.facts }, ms: 2 });
+  const facts: Facts = async (_p: string, _s?: AbortSignal, _e?: unknown, extra: readonly unknown[] = []) => { seen.extras.push(extra); return { values: { request: 'none', ...o.facts }, ms: 2 }; };
   const appleSeat = { respond: async (_t: string, c: TaiResponderContext) => { seen.apple++; const a = o.apple ?? 'Apple answers.'; c.onText?.(a); return a; } };
   const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }), lastReplyRef: () => null, discardReply: () => {}, ...appleSeat };
   const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {}, respond: async () => { seen.qwen++; return 'Qwen answers.'; } };
@@ -412,9 +417,9 @@ function brainRig(o: { facts: Record<string, unknown>; decide?: Decide; errand?:
   return { seen, ready: () => hybrid.prepare!(new AbortController().signal), ask: async (text: string, history: TaiTurnV1[] = []) => { const routes: Array<Record<string, any>> = [], texts: string[] = []; const out = await (hybrid as unknown as TaiResponder).respond(text, { turnIndex: history.length + 1, history, currentTurnId: 'u2', sessionId: 'f-brain', origin: 'typed', onRoute: (r: never) => { routes.push(r); }, onText: (t: string) => { texts.push(t); } } as never); return { out, routes, texts }; } };
 }
 type Hooks = NonNullable<Parameters<typeof createHybridBrain>[0]['errand']>;
-const hooks = (o: Partial<{ follows: boolean; revise: string | null | Error; start: string | null | Error }> = {}) => {
-  const log = { follows: 0, revise: [] as string[], start: [] as string[] };
-  const h: Hooks = { follows: () => { log.follows++; return o.follows === true; },
+const hooks = (o: Partial<{ follows: boolean; question: string | null; revise: string | null | Error; start: string | null | Error }> = {}) => {
+  const log = { follows: 0, question: 0, revise: [] as string[], start: [] as string[] };
+  const h: Hooks = { follows: () => { log.follows++; return o.follows === true; }, question: () => { log.question++; return o.question ?? null; },
     revise: async t => { log.revise.push(t); if (o.revise instanceof Error) throw o.revise; return o.revise ?? null; },
     start: async t => { log.start.push(t); if (o.start instanceof Error) throw o.start; return o.start ?? null; } };
   return { h, log };
@@ -440,20 +445,27 @@ await provesAsync({ ...C, id: 'v6886.s5a.f4_a_turn_the_facts_mark_act_for_me_sta
   const d = hooks({ start: 'never' }); const r6 = brainRig({ facts: { request: 'act' }, errand: d.h, decide: (async () => { throw new Error('decision failed'); }) as Decide }); await r6.ready();
   await r6.ask('Find my Chicago trip'); assert.deepEqual(d.log.start, [], 'without a typed decision (tier is not apple-model) no errand starts');
 });
-await provesAsync({ ...C, id: 'v6886.s5a.f4_his_turn_after_her_question_is_read_against_the_errand_before_routing', sourceRef: 'brains/hybridBrain.ts errand follows → revise' }, async () => {
-  const a = hooks({ follows: true, revise: 'Got it: Chicago.' }); const r = brainRig({ facts: { request: 'act' }, errand: a.h }); await r.ready();
+await provesAsync({ ...C, id: 'v6886.s5a.f4_the_turn_facts_say_whether_a_turn_answers_the_waiting_question_and_any_other_turn_goes_on', sourceRef: 'brains/hybridBrain.ts errandQ → router errandQuestion (answers_errand) → decision.answersErrand → errands.revise' }, async () => {
+  // Rewritten in v6.8.8.7 s5 (F4, rule 19): it was "his next turn is read against the errand before routing" (the early follows → revise branch). The turn is now routed and its facts say whether it answers the question.
+  const Q = 'Which day do you leave?';
+  const a = hooks({ question: Q, revise: 'Got it: Chicago.' }); const r = brainRig({ facts: { request: 'none', answers_errand: true }, errand: a.h }); await r.ready();
   const t = await r.ask('Actually Saturday', [user('u1')]);
-  assert.deepEqual(a.log.revise, ['Actually Saturday']); assert.equal(t.out, 'Got it: Chicago.'); assert.equal(r.seen.decide, 0, 'before routing: the router was never asked'); assert.equal(r.seen.apple, 0); assert.deepEqual(a.log.start, [], 'and no second errand is started on it');
-  // revise says it is about something else: the turn goes on, routed as any turn (and a turn that is an act may then start one)
-  const b = hooks({ follows: true, revise: null, start: null }); const r2 = brainRig({ facts: { request: 'none' }, errand: b.h }); await r2.ready();
-  const t2 = await r2.ask('What is the weather like?', [user('u1')]); assert.equal(b.log.revise.length, 1); assert.equal(t2.out, 'Apple answers.'); assert.equal(r2.seen.decide, 1, 'routed as usual');
-  // revise throws: the same
-  const c = hooks({ follows: true, revise: new Error('x') }); const r3 = brainRig({ facts: { request: 'none' }, errand: c.h }); await r3.ready();
-  assert.equal((await r3.ask('Hello there', [user('u1')])).out, 'Apple answers.');
-  // follows false: revise is never called
-  const d = hooks({ follows: false, revise: 'never' }); const r4 = brainRig({ facts: {}, errand: d.h }); await r4.ready(); await r4.ask('Hello there'); assert.deepEqual(d.log.revise, []); assert.ok(d.log.follows >= 1, 'every turn is checked');
-  // errand: null: follows is never asked
-  const e = hooks({ follows: true, revise: 'never' }); const r5 = brainRig({ facts: {}, errand: null }); await r5.ready(); assert.equal((await r5.ask('Hello there')).out, 'Apple answers.'); assert.equal(e.log.follows, 0);
+  assert.deepEqual(a.log.revise, ['Actually Saturday']); assert.equal(t.out, 'Got it: Chicago.'); assert.equal(r.seen.decide, 1, 'the turn is routed first (the facts decide)'); assert.deepEqual(a.log.start, [], 'and no second errand is started on it');
+  const field = r.seen.extras[0]!.find((f: any) => f.name === 'answers_errand') as { kind: string; description: string }; assert.ok(field, 'the facts call carried the answers_errand field'); assert.equal(field.kind, 'boolean'); assert.ok(field.description.includes(Q), 'with the question she asked as data');
+  // the facts say it does not answer: the turn goes on, revise is never called, the question still waits
+  const b = hooks({ question: Q, revise: 'never' }); const r2 = brainRig({ facts: { request: 'none', answers_errand: false }, errand: b.h }); await r2.ready();
+  const t2 = await r2.ask('What is the weather like?', [user('u1')]); assert.deepEqual(b.log.revise, []); assert.equal(t2.out, 'Apple answers.'); assert.equal(r2.seen.decide, 1, 'routed as usual');
+  assert.equal(b.h.question!({} as never), Q, 'the question still waits for a later turn');
+  // the facts say it does, but the errand cannot use it (null): the turn goes on and the question waits; a throw is the same
+  const c = hooks({ question: Q, revise: null }); const r3 = brainRig({ facts: { request: 'none', answers_errand: true }, errand: c.h }); await r3.ready();
+  assert.equal((await r3.ask('Maybe Saturday?', [user('u1')])).out, 'Apple answers.'); assert.equal(c.log.revise.length, 1);
+  const d = hooks({ question: Q, revise: new Error('x') }); const r4 = brainRig({ facts: { request: 'none', answers_errand: true }, errand: d.h }); await r4.ready();
+  assert.equal((await r4.ask('Hello there', [user('u1')])).out, 'Apple answers.');
+  // nothing waits: the facts carry no such field, and a facts value of true is not read
+  const e = hooks({ question: null, revise: 'never' }); const r5 = brainRig({ facts: { request: 'none', answers_errand: true }, errand: e.h }); await r5.ready();
+  assert.equal((await r5.ask('What is the weather like?')).out, 'Apple answers.'); assert.deepEqual(e.log.revise, []); assert.equal(r5.seen.extras[0]!.some((f: any) => f.name === 'answers_errand'), false, 'no waiting question: no field');
+  // no hooks: no field, no read
+  const r6 = brainRig({ facts: { answers_errand: true }, errand: null }); await r6.ready(); assert.equal((await r6.ask('What is the weather like?')).out, 'Apple answers.'); assert.equal(r6.seen.extras[0]!.length, 0);
 });
 
 finishEvidenceSuite('v6.8.8.6 session 5A Gate F: days, record, errand read plan on approved sources only, a missing field asked and never guessed, a correction revises the same errand and survives a restart, act for me by arrangement in the router, the hybrid brain hooks: all production assertions passed');

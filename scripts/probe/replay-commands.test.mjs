@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { commandRight, commandMetrics, commandWinner, commandPrefix, COMMAND_RIGHT_SHARE, appCode, run } from './probes/replay-commands.mjs';
+import { commandRight, commandMetrics, commandWinner, commandPrefix, pairRight, COMMAND_RIGHT_SHARE, appCode, run } from './probes/replay-commands.mjs';
+import { decideSchemaProblem } from '../tai-native/apple-decide-kinds.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const list = JSON.parse(readFileSync(join(root, 'scripts', 'probe', 'probe-list.json'), 'utf8'));
@@ -28,7 +29,7 @@ const row = (id, want, got, o = {}) => ({ id, want, got, ok: true, addedMs: 10, 
 test('commandMetrics: right, commands, false starts, stays, the median added time, and the failed asks; the prefix names the keys', () => {
   const rows = [row('a', { kind: 'open_app', name: 'Music' }, { kind: 'open_app', name: 'Music' }, { addedMs: 40 }), row('b', { kind: 'media', app: 'music', action: 'play' }, { kind: 'media', app: 'music', action: 'pause' }, { addedMs: 20 }), row('c', { kind: 'open_app', name: 'Notes' }, null, { ok: false, addedMs: NaN }),
     row('n1', null, null, { addedMs: 30 }), row('n2', null, { kind: 'open_app', name: 'Safari' }, { addedMs: 50 })];
-  assert.deepEqual(commandMetrics(rows, 'cmdCall'), { cmdCallRight: 1, cmdCallCommands: 3, cmdCallFalseStarts: 1, cmdCallStays: 2, cmdCallAddedMs: 35, cmdCallFailed: 1 });
+  assert.deepEqual(commandMetrics(rows, 'cmdCall'), { cmdCallRight: 1, cmdCallCommands: 3, cmdCallFalseStarts: 1, cmdCallStays: 2, cmdCallAddedMs: 35, cmdCallFailed: 1, cmdCallPairsRight: 0, cmdCallFirstMs: -1 });
   assert.equal(commandMetrics([row('x', null, null, { addedMs: -5 })], 'p').pAddedMs, 0, 'never below zero'); assert.equal(commandMetrics([row('x', null, null, { ok: false })], 'p').pAddedMs, -1, 'no time when nothing answered');
   assert.equal(commandPrefix('own-call'), 'cmdCall'); assert.equal(commandPrefix('turn-facts'), 'cmdFacts');
 });
@@ -64,8 +65,8 @@ test('the step is in stage replay-1, runs by default (on device: no private-clou
 });
 
 const ndjson = (lines) => new Response(`${lines.map((l) => JSON.stringify(l)).join('\n')}\n`);
-const cases = () => [...ds.commands, ...ds.timers, ...ds.stays.map((c) => ({ ...c, want: null }))];
-/** A launcher stand-in: Apple is available; a decide that carries the command fields answers `answer(text, kind)`; others answer {}. */
+const cases = () => [...ds.commands, ...ds.timers, ...ds.stays.map((c) => ({ ...c, want: null })), ...ds.pairs.map((c) => ({ ...c, pair: true }))];
+/** A launcher stand-in: Apple is available; a decide that carries the command fields answers `answer(text, kind)`; others answer {}. As LocAI Senses does (v6.8.8.7 s5, F2), a decide whose schema it would refuse (a number field, an enum with no choices, no fields) answers `invalid`. */
 function twin(answer) {
   const log = { decide: [] };
   const fetchImpl = async (url, init = {}) => {
@@ -74,6 +75,7 @@ function twin(answer) {
     if (body.op === 'availability') return ndjson([{ t: 'result', result: { state: 'available' } }]);
     if (body.op === 'decide') {
       log.decide.push(body);
+      const problem = decideSchemaProblem(body.args.schema); if (problem) return ndjson([{ t: 'error', code: 'invalid', message: problem }]);
       const names = (body.args.schema?.fields ?? []).map((f) => f.name), text = body.args.prompt;
       return ndjson([{ t: 'result', result: { values: names.includes('command') ? answer(text) : {}, ms: 5 } }]);
     }
@@ -81,18 +83,21 @@ function twin(answer) {
   };
   return { fetchImpl, log };
 }
-const valuesOf = (want) => !want ? { command: 'none' } : want.kind === 'open_app' ? { command: 'open_app', app_name: want.name } : want.kind === 'media' ? { command: 'media', media_app: want.app, media_action: want.action }
-  : want.kind === 'set_timer' ? { command: 'set_timer', minutes: want.minutes, timer_label: want.label ? 'tea' : '' } : want.kind === 'cancel_timer' || want.kind === 'time_left' ? { command: want.kind } : { command: 'shortcut', shortcut: want.name };
+/** A made-up read of two commands in one sentence: the first's fields, then the second's (a second media shares media_app). */
+const pairValuesOf = ([a, b]) => ({ ...valuesOf(a), then_command: b.kind, ...(b.kind === 'open_app' ? { then_app_name: b.name } : {}), ...(b.kind === 'media' ? { then_media_action: b.action, ...(a.kind === 'media' ? {} : { media_app: b.app }) } : {}),
+  ...(b.kind === 'set_timer' ? { then_minutes: String(b.minutes) } : {}), ...(b.kind === 'shortcut' ? { then_shortcut: b.name } : {}) });
+const valuesOf = (want) => Array.isArray(want) ? pairValuesOf(want) : !want ? { command: 'none' } : want.kind === 'open_app' ? { command: 'open_app', app_name: want.name } : want.kind === 'media' ? { command: 'media', media_app: want.app, media_action: want.action }
+  : want.kind === 'set_timer' ? { command: 'set_timer', minutes: String(want.minutes), timer_label: want.label ? 'tea' : '' } : want.kind === 'cancel_timer' || want.kind === 'time_left' ? { command: want.kind } : { command: 'shortcut', shortcut: want.name };
 const lines = () => { const out = []; return { out: { write: (t) => out.push(t) }, out_: out }; };
 
 test('run with a perfect twin: both candidates read every command, no false start, a winner is named with its one-line change, and the numbers are numbers only', async () => {
   const wants = new Map(cases().map((c) => [c.text, c.want])), t = twin((text) => valuesOf(wants.get(text)));
   const o = lines(), r = await run({ platform: 'darwin', root, app, out: o.out, fetchImpl: t.fetchImpl, commandSamples: ds });
-  assert.equal(r.status, 'pass'); assert.equal(r.code, 'MEASURED'); assert.equal(r.metrics.commandCases, ds.commands.length + ds.timers.length + ds.stays.length, 'the timer sentences are part of the run now that the read names set_timer (C5)');
-  for (const p of ['cmdCall', 'cmdFacts']) { assert.equal(r.metrics[`${p}Right`], ds.commands.length + ds.timers.length, `${p}: every command right`); assert.equal(r.metrics[`${p}Commands`], ds.commands.length + ds.timers.length); assert.equal(r.metrics[`${p}FalseStarts`], 0); assert.equal(r.metrics[`${p}Stays`], ds.stays.length); assert.equal(r.metrics[`${p}Failed`], 0); }
+  assert.equal(r.status, 'pass'); assert.equal(r.code, 'MEASURED'); assert.equal(r.metrics.commandCases, ds.commands.length + ds.timers.length + ds.stays.length + ds.pairs.length, 'the timer sentences (C5) and the two-command sentences (F6) are part of the run'); assert.equal(r.metrics.cmdPairs, ds.pairs.length);
+  for (const p of ['cmdCall', 'cmdFacts']) { assert.equal(r.metrics[`${p}Right`], ds.commands.length + ds.timers.length, `${p}: every command right`); assert.equal(r.metrics[`${p}Commands`], ds.commands.length + ds.timers.length); assert.equal(r.metrics[`${p}FalseStarts`], 0); assert.equal(r.metrics[`${p}Stays`], ds.stays.length); assert.equal(r.metrics[`${p}Failed`], 0); assert.equal(r.metrics[`${p}PairsRight`], ds.pairs.length, `${p}: a perfect twin gets every pair right, both commands in his order`); assert.ok(r.metrics[`${p}FirstMs`] >= 0, `${p}: the time the read adds when it goes first is measured`); }
   for (const [k, v] of Object.entries(r.metrics)) assert.equal(typeof v, 'number', `${k} is a number`);
   const said = o.out_.join(''); assert.match(said, /command read winner: (own-call|turn-facts)\. The one-line change: in src\/utils\/tai\/router\/commandRead\.ts, LIVE_COMMAND_READ = '(own-call|turn-facts)'\./); assert.ok(!said.includes('Open Music.'), 'the sentences are not printed');
-  assert.equal(t.log.decide.length, (ds.commands.length + ds.timers.length + ds.stays.length) * 4, 'four on-device asks a sentence: the decision, the facts, the own call, the facts with the fields');
+  assert.equal(t.log.decide.length, (ds.commands.length + ds.timers.length + ds.stays.length + ds.pairs.length) * 4, 'four on-device asks a sentence: the decision, the facts, the own call, the facts with the fields');
   const withNames = t.log.decide.filter((b) => (b.args.schema.fields ?? []).some((f) => f.name === 'shortcut')); assert.ok(withNames.length > 0 && withNames.every((b) => b.args.schema.fields.find((f) => f.name === 'shortcut').choices.includes('Morning Mode')), 'his (made-up) shortcut names are given to the read');
 });
 
@@ -105,8 +110,8 @@ test('run with a trigger-happy twin: a false start disqualifies it, neither wins
 
 test('run: every answer failing is a fail with its numbers kept; no Apple or no Mac is not-run, never a pass', async () => {
   const down = async (url, init = {}) => { const b = JSON.parse(init.body ?? '{}'); return b.op === 'availability' ? ndjson([{ t: 'result', result: { state: 'available' } }]) : ndjson([{ t: 'error', code: 'error', message: 'no' }]); };
-  const r = await run({ platform: 'darwin', root, app, out: lines().out, fetchImpl: down, commandSamples: { ...ds, commands: ds.commands.slice(0, 2), timers: [], stays: ds.stays.slice(0, 2) } });
-  assert.equal(r.status, 'fail'); assert.equal(r.code, 'DECISIONS_FAILED'); assert.equal(r.metrics.commandCases, 4);
+  const r = await run({ platform: 'darwin', root, app, out: lines().out, fetchImpl: down, commandSamples: { ...ds, commands: ds.commands.slice(0, 2), timers: [], pairs: [], stays: ds.stays.slice(0, 2) } });
+  assert.equal(r.status, 'fail'); assert.equal(r.code, 'DECISIONS_FAILED'); assert.equal(r.metrics.commandCases, 4); assert.equal(r.metrics.cmdPairs, 0);
   const linux = await run({ platform: 'linux', root, app, out: lines().out, commandSamples: ds }); assert.deepEqual(linux, { status: 'not-run', code: 'PLATFORM' });
   const unavailable = await run({ platform: 'darwin', root, app, out: lines().out, commandSamples: ds, fetchImpl: async () => ndjson([{ t: 'result', result: { state: 'unavailable' } }]) }); assert.deepEqual(unavailable, { status: 'not-run', code: 'AFM_UNAVAILABLE' });
 });
@@ -117,6 +122,60 @@ test('C5: the dataset\'s timer sentences are in the run when the read names set_
   const mk = (kinds) => ({ ...app, COMMAND_KINDS: kinds });
   const small = { ...ds, commands: ds.commands.slice(0, 1), stays: ds.stays.slice(0, 1) };
   const withKinds = async (kinds) => { const t = twin(() => ({ command: 'none' })); await run({ platform: 'darwin', root, app: mk(kinds), out: lines().out, fetchImpl: t.fetchImpl, commandSamples: small }); return t.log.decide.length / 4; };
-  assert.equal(await withKinds(app.COMMAND_KINDS), 1 + ds.timers.length + 1, 'timers in');
-  assert.equal(await withKinds(['none', 'open_app', 'media', 'shortcut']), 2, 'timers out while the read does not name them');
+  assert.equal(await withKinds(app.COMMAND_KINDS), 1 + ds.timers.length + 1 + ds.pairs.length, 'timers in (the pairs are in both)');
+  assert.equal(await withKinds(['none', 'open_app', 'media', 'shortcut']), 2 + ds.pairs.length, 'timers out while the read does not name them');
+});
+
+/* ── v6.8.8.7 session 5, F6: two commands in one sentence ── */
+test('F6 pairRight: both commands, in his order, and only two', () => {
+  const a = { kind: 'open_app', name: 'Spotify' }, b = { kind: 'media', app: 'spotify', action: 'play' };
+  assert.equal(pairRight([a, b], [a, b]), true); assert.equal(pairRight([a, b], [b, a]), false, 'his order');
+  assert.equal(pairRight([a, b], [a]), false, 'one of two'); assert.equal(pairRight([a, b], []), false); assert.equal(pairRight([a, b], null), false); assert.equal(pairRight([a, b], [a, b, a]), false, 'a third is wrong');
+  assert.equal(pairRight([a, b], [a, { kind: 'media', app: 'spotify', action: 'pause' }]), false, 'the second\'s details count');
+  assert.equal(pairRight([{ kind: 'open_app', name: 'Logic Pro' }, b], [{ kind: 'open_app', name: 'logic pro.app' }, b]), true, 'as a single command is judged');
+});
+
+test('F6 commandMetrics: pairs are counted apart from the single commands and the sentences that must not act', () => {
+  const a = { kind: 'open_app', name: 'Music' }, b = { kind: 'set_timer', minutes: 5 };
+  const rows = [row('c1', a, a), row('n1', null, null, { firstMs: 100 }), row('n2', null, null, { firstMs: 300 }), row('p1', [a, b], null, { pair: true, gots: [a, b] }), row('p2', [a, b], null, { pair: true, gots: [a] }), row('p3', [a, b], null, { pair: true, ok: false, gots: undefined })];
+  const m = commandMetrics(rows, 'x');
+  assert.equal(m.xCommands, 1, 'a pair is not a single command'); assert.equal(m.xRight, 1); assert.equal(m.xStays, 2); assert.equal(m.xFalseStarts, 0, 'a pair is not a false start');
+  assert.equal(m.xPairsRight, 1, 'only p1 has both, in order'); assert.equal(m.xFirstMs, 200, 'the median time of the read on sentences that must not act'); assert.equal(m.xFailed, 1);
+  assert.equal(m.xAddedMs, 10, 'the added time is the single sentences\' only');
+});
+
+test('F6 the dataset has eight made-up two-command sentences, each wanting two commands the host can run, and shortcut names he has', () => {
+  assert.equal(ds.pairs.length, 8); assert.equal(new Set(ds.pairs.map((c) => c.id)).size, 8);
+  const ids = new Set([...ds.commands, ...ds.timers, ...ds.stays].map((c) => c.id)); for (const c of ds.pairs) assert.ok(!ids.has(c.id), `${c.id} is not another sentence's id`);
+  for (const c of ds.pairs) {
+    assert.ok(c.text && Array.isArray(c.want) && c.want.length === 2 && c.want.every((w) => w.kind && w.kind !== 'cancel_timer'), c.id);
+    for (const w of c.want.filter((x) => x.kind === 'shortcut')) assert.ok(ds.shortcuts.includes(w.name), `${c.id}: a shortcut he has`);
+    for (const w of c.want.filter((x) => x.kind === 'media')) assert.ok(['music', 'tv', 'spotify'].includes(w.app) && ['play', 'pause', 'next', 'previous'].includes(w.action), c.id);
+  }
+  assert.ok(app.commandsOf, 'the app reads pairs');
+});
+
+test('F6 a twin that reads only the first of two commands gets no pair right, and the single commands stay right', async () => {
+  const wants = new Map(cases().map((c) => [c.text, c.want])), t = twin((text) => { const w = wants.get(text); return valuesOf(Array.isArray(w) ? w[0] : w); });
+  const r = await run({ platform: 'darwin', root, app, out: lines().out, fetchImpl: t.fetchImpl, commandSamples: ds });
+  for (const p of ['cmdCall', 'cmdFacts']) { assert.equal(r.metrics[`${p}PairsRight`], 0, `${p}: one of two is not a pair`); assert.equal(r.metrics[`${p}Right`], ds.commands.length + ds.timers.length); assert.equal(r.metrics[`${p}FalseStarts`], 0); }
+  assert.equal(r.metrics.cmdPairs, ds.pairs.length);
+});
+
+test('F6 the run says its pairs line for each candidate; a read the app does not have (no commandsOf) leaves the pairs out', async () => {
+  const wants = new Map(cases().map((c) => [c.text, c.want])), o = lines(), t = twin((text) => valuesOf(wants.get(text)));
+  await run({ platform: 'darwin', root, app, out: o.out, fetchImpl: t.fetchImpl, commandSamples: ds });
+  assert.equal(o.out_.join('').split('two commands in one sentence: ').length - 1, 2, 'one line for each candidate'); assert.match(o.out_.join(''), /two commands in one sentence: 8\/8 right, both in order \(missed none\)/);
+  const { commandsOf: _x, ...older } = app, t2 = twin((text) => valuesOf(wants.get(text)));
+  const r2 = await run({ platform: 'darwin', root, app: older, out: lines().out, fetchImpl: t2.fetchImpl, commandSamples: ds });
+  assert.equal(r2.metrics.cmdPairs, 0); assert.equal(r2.metrics.commandCases, ds.commands.length + ds.timers.length + ds.stays.length);
+});
+
+test('F2 the stand-in launcher refuses what LocAI Senses refuses: a schema with a number field is answered `invalid`, and the run reports it as failed', async () => {
+  const t = twin(() => ({ command: 'none' }));
+  const bad = await t.fetchImpl('http://x/tai/native/invoke', { body: JSON.stringify({ op: 'decide', args: { prompt: 'x', schema: { name: 'T', fields: [{ name: 'minutes', kind: 'number' }] } } }) });
+  assert.match(await bad.text(), /"code":"invalid"/);
+  const withNumber = { ...app, commandFields: (n) => [...app.commandFields(n).filter((f) => f.name !== 'minutes'), { name: 'minutes', kind: 'number', description: 'x' }], commandSchema: (n) => ({ name: 'TaiMacCommand', fields: [...app.commandFields(n).filter((f) => f.name !== 'minutes'), { name: 'minutes', kind: 'number', description: 'x' }] }) };
+  const r = await run({ platform: 'darwin', root, app: withNumber, out: lines().out, fetchImpl: t.fetchImpl, commandSamples: { ...ds, commands: ds.commands.slice(0, 2), timers: [], pairs: [], stays: ds.stays.slice(0, 2) } });
+  assert.equal(r.status, 'fail', 'a number field fails the run, as it failed every read on his Mac'); assert.equal(r.metrics.cmdCallFailed, 4, 'every own-call ask fails'); assert.equal(r.metrics.cmdFactsFailed, 4);
 });
