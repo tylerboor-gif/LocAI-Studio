@@ -1,76 +1,64 @@
-# v6.8.8.7 "Everyday": closed in session 5, waiting on Ty (NOT RELEASED)
+# v6.8.8.8 session 1: closed at its PAUSE, waiting on Ty's measurements (NOT RELEASED)
 
-## Ty's closing steps (about 50 minutes in all; about $0.30; about 42 private-cloud calls)
+v6.8.8.7 is merged to `main` (PR #126). Branch `claude/keen-faraday-rs7esi`; the version still reads v6.8.8.7.
 
-Never type a SHA: commands fill it in, and on GitHub you copy it with a button. You edit no file. Each step names the page, the tab, the control, and the line on screen that proves the right thing is selected. If a step shows something not written here, stop and send a screenshot.
+## Ty's steps (about 30 minutes in all; about $0.32; about 63 private-cloud calls)
 
-1. **Get the new code and restart (about 5 min; $0; 1 or 2 private-cloud calls).**
-   - In GitHub Desktop, look at the top bar's "Current Branch" box. It must read `claude/inspiring-einstein-cg57ph`.
+Never type a SHA: commands fill it in. You edit no file. Each step names the page, the tab, the control, and the line on screen that proves the right thing is selected. If a step shows something not written here, stop and send a screenshot. Steps 4 and 5 can go to a second day (step 5 is the one to move if the account is tight); step 6 goes last, after the replays you ran that day.
+
+1. **Get the new code and restart (about 3 min; $0; 1 private-cloud call at start).**
+   - In GitHub Desktop, the top bar's "Current Branch" box must read `claude/keen-faraday-rs7esi`.
    - Press "Fetch origin", then "Pull origin".
-   - In the History tab, the top line starts "v6.8.8.7 s5 Gate Z closing paperwork".
-   - In Terminal, in the LocAI folder, run `npm install`. The lock file's version changed, so this is needed, and it downloads nothing new.
-     ```bash
-     npm install
-     ```
-   - Then start LocAI:
+   - In the History tab, the top line starts "v6.8.8.8 s1 paperwork". No `npm install` is needed.
+   - In Terminal, in the LocAI folder:
      ```bash
      npm run dev
      ```
-   - Proof: LocAI's top bar shows **v6.8.8.7** at its left. Click it: the release notes open with "v6.8.8.7" and "Everyday · the close" at the top.
-2. **One full check-up, exported (about 25 min; $0; about 41 private-cloud calls).**
-   - Open TIA, then Check-up, then the tab **Skills** in the row "Check-up views".
-   - Proof before you press anything: the tab "Skills" is underlined, and the box is headed "Check-up".
-   - Press **Full check-up**. Its label ends with the time it will take.
-   - If its private-cloud row is held back, press "Run it anyway" on that row.
-   - When it is done, each skill's line reads "Scored by … · just now". Press **Export this run** at the end of that line.
-3. **One replay as she now is, on the paid model (about 9 min; about $0.30; no private-cloud calls).** This shows "deep brain first, with tools" live for the paid model, and that the replay leaves no made-up memory behind.
-   - Open TIA. In the brain cards of TIA's settings rail, press the card **Apple + Paid Cloud**, with **Claude Sonnet 5.5** chosen under it.
-   - Proof: the chip at the top of TIA shows Claude's mark and a dollar amount beside the private-cloud count.
-   - Open Check-up, then the tab **Skills**, then the pill **As she is** beside Conversation replay.
-   - Proof: the line under the pills starts "As she is, on Claude Sonnet 5.5:" and ends "no private-cloud calls." It may say about 24 answers; with deep brain first now live, all 28 are asked, so expect about $0.30.
+   - Proof: LocAI's top bar still reads **v6.8.8.7** (no version change this session).
+2. **Clear two made-up names (about 1 min; $0).** Open TIA, then Memory. Search "Marigold", then "Oswin". If either is found, delete it. Proof: both searches find nothing.
+3. **Baseline replay on the private cloud (about 9 min; about 26 private-cloud calls; $0).**
+   - Open TIA. In the brain cards, press **Apple + Private Cloud**.
+   - Open Check-up, then the tab **Skills**, then the pill **As she is**.
+   - Proof: the line directly above the Conversation replay button, in teal, reads "This run: Apple's private cloud · As she is · about 26 private-cloud calls".
    - Press **Conversation replay**. When it is done, press **Export** beside the result.
-   - Then open TIA, then Memory, and type "Oswin" in its search. Proof: nothing is found. The replay withdrew the brother's name it kept.
-4. **The stage on the final commit (about 5 min; no calls; $0).** It reads the replay you just ran and asks "Post it?" before posting anything; answer y.
+4. **Replay on the paid model (about 10 min; about $0.32; no private-cloud calls).**
+   - In the brain cards, press **Apple + Paid Cloud**, with **Claude Sonnet 5.5** chosen under it.
+   - In Check-up, tab **Skills**, choose the pill **Deep brain first, with tools**.
+   - Proof: the line above the button, in Claude's orange, reads "This run: Claude Sonnet 5.5 · Deep brain first, with tools · about $0.32".
+   - Press **Conversation replay**. When it is done, press **Export**.
+5. **Which tools the private cloud needs (about 5 min; about 36 private-cloud calls; $0).** In Terminal, in the LocAI folder:
+   ```bash
+   npm run probe -- --stage replay-1 --only replay-pcc-tools --with-calls --sha $(git rev-parse HEAD)
+   ```
+   - If it asks "Run it anyway?", type `y` only if you are happy to spend those calls past the checks' budget.
+   - It then asks "Post it?"; type `y`.
+6. **The stage (about 2 min; no calls; $0).** It reads the last replay run (step 4's if you did step 4).
    ```bash
    npm run probe -- --stage replay-1 --sha $(git rev-parse HEAD)
    ```
-   - Proof: it begins "Running stage replay-1…".
-5. **Merge (about 2 min).**
-   - On github.com, open the repository, then the tab **Pull requests**, then **#126**.
-   - Proof: under its title it reads "wants to merge … into `main` from `claude/inspiring-einstein-cg57ph`", and the checks at the bottom are green.
-   - Press **Merge pull request**, then **Confirm merge**.
-   - Proof: a purple **Merged** badge.
-6. **The milestone grid, from main (about 3 min of yours; it then runs up to 2 hours on GitHub).**
-   - On github.com, open the tab **Code**. Set the branch menu above the file list to **main**; it must read `main`.
-   - In the line of the latest commit at the top of the file list, press the copy button, **Copy full SHA**. That copies it; you never type it.
-   - Open the tab **Actions**. In the list on the left, choose **LocAI milestone full grid (manual only, NOT release)**, then press **Run workflow**.
-   - Proof: "Use workflow from" reads **Branch: main**.
-   - In the box **sha**, paste. In **authorization**, type `AUTHORIZE_FULL_GRID`. Leave **runner** as `ubuntu-24.04`.
-   - Press the green **Run workflow**.
-   - Proof: a new run named "LocAI milestone full grid…" appears at the top of the list, on `main`.
+   - When it asks "Post it?", type `y`.
 
-Send the check-up export, the replay export and the stage's receipt to the planner.
-
+Then stop. Send the two exports and the two receipts to the planner, who reads the numbers with you and writes session 2's kickoff.
 
 ## Questions for Ty
 
-One table, each with its default, what you would notice and an example: [CLOSEOUT](docs/build-contract/v6.8.8.7/CLOSEOUT.md), "Questions for Ty" (S5-1 to S5-3; the full text is in [GATE_S5](docs/build-contract/v6.8.8.7/GATE_S5.md)). No answers were brought; the defaults stand.
+None this session. The one idea to weigh with your numbers (a one-sentence change to how long her spoken answers may be when you ask for several things) is in [GATE_S1](docs/build-contract/v6.8.8.8/GATE_S1.md), row D5; nothing is changed.
 
 ## Status
 
-- Session 5 is closed. Gate L (deep brain first, with tools, live for the paid model; the trial switch for the private cloud only; the replay withdraws every memory it kept) is green: run 48356202208 on `eb4e7a87`. Gate Z (version 6.8.8.7 and the release notes) is green: run 48358460648 on `a2c8ca7c`, the candidate tip (or the paperwork tip after it; its quick lane reads ESCALATED for the version number, so the milestone grid is yours to dispatch). The build's close report is [CLOSEOUT](docs/build-contract/v6.8.8.7/CLOSEOUT.md); the session's report is [GATE_S5](docs/build-contract/v6.8.8.7/GATE_S5.md); the kickoff and your rulings are [SESSION_5](docs/build-contract/v6.8.8.7/SESSION_5.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
-- Your replays on `5b6719c2`: the paid model 26 of 28, the private cloud 19 of 28. The closing check-up, the closing replay and the stage on the final tip have not run (your steps above). Not tested on your Mac: everything in this build beyond those numbers.
-- Earlier sessions: [GATE_S4](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.7/docs/build-contract/v6.8.8.7/GATE_S4.md), [GATE_S3](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.7/docs/build-contract/v6.8.8.7/GATE_S3.md), [GATE_S2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.7/docs/build-contract/v6.8.8.7/GATE_S2.md), [GATE_S1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.7/docs/build-contract/v6.8.8.7/GATE_S1.md) (all on the archive branch). v6.8.8.6 "Errand" is merged to `main` (PR #125); still open from it: the milestone grid on its merge and Checkpoints 1 and 2 ([CLOSEOUT](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.7/docs/build-contract/v6.8.8.6/CLOSEOUT.md), archive).
+- Session 1 is closed at its PAUSE. Gate B (the measure made clean: the replay sealed from your real conversations, the tool record, the false-correction check, the run line above the button) is `8d8be450`; its CI run failed one test, fixed by cause in Gate D. Gate D (the free path's faults by cause: the errand question asked again in a new conversation, the false correction, arithmetic through a calculate tool, the three tool lists probe, the report on three-item answers) is `4f682ad3`, with a test-only fix `29cb97ff` after its CI run caught two tests still counting 28 sentences; CI results are in [GATE_S1](docs/build-contract/v6.8.8.8/GATE_S1.md). Kickoff [SESSION_1](docs/build-contract/v6.8.8.8/SESSION_1.md); plan [PLAN](docs/build-contract/v6.8.8.8/PLAN.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
+- The replay is now 30 sentences in 15 conversations. Not tested on your Mac: everything in this session.
+- Still open from earlier builds, unchanged by this session: v6.8.8.7's closing steps beyond its merge (see its [CLOSEOUT](docs/build-contract/v6.8.8.7/CLOSEOUT.md)); v6.8.8.6's milestone grid on its merge and Checkpoints 1 and 2 ([CLOSEOUT](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.7/docs/build-contract/v6.8.8.6/CLOSEOUT.md), archive).
 
 ## Carried
 
-The full list is in [CLOSEOUT](docs/build-contract/v6.8.8.7/CLOSEOUT.md), "Carried to v6.8.8.8". In one line: ParkRDU's Checkpoint 2; the on-device command read (measured, not live); the phrase rules (they stay); deep brain first for the private cloud (19 of 28, trial only); the private cloud's replay faults; dates worded with a short weekday in twelve places; replay conversations not clean of your last real one; the replay's cost line (all 28 are asked on the paid model, about $0.30); the turn-facts keep path; the reserve, Qwen with tools, learning from the paid brain, the commands gate's calendar and reminder rules; the Hub as its own build after v6.8.8.8. The plan's roadmap ([PLAN](docs/build-contract/v6.8.8.7/PLAN.md)) is unchanged.
+From v6.8.8.7 ([CLOSEOUT](docs/build-contract/v6.8.8.7/CLOSEOUT.md), "Carried to v6.8.8.8"), still open: ParkRDU's Checkpoint 2; the on-device command read (measured, not live); the phrase rules (they stay); deep brain first for the private cloud (19 of 28, trial only); the private cloud's replay faults, partly closed (the errand question D1, the false correction D2 and the arithmetic D3 are fixed; three-item answers are reported in D5, the searches for what she knows are measured by step 5); dates worded with a short weekday in twelve places; the turn-facts keep path; the reserve, Qwen with tools, learning from the paid brain, the commands gate's calendar and reminder rules; the Hub as its own build after v6.8.8.8. Closed by session 1: replay conversations not clean of your last real one (B1); the replay's cost line (B4).
 
 ## Continue here (for the next builder)
 
-- The next build is v6.8.8.8, from the plan's roadmap ([PLAN](docs/build-contract/v6.8.8.7/PLAN.md), "The roadmap, so nothing is lost") and [CLOSEOUT](docs/build-contract/v6.8.8.7/CLOSEOUT.md)'s carried list. Start only after Ty's closing steps and his merge of PR #126; never merge or dispatch the grid yourself.
+- Session 2 starts only after Ty's measurements and the planner's kickoff for it. Never merge or dispatch the grid yourself.
 - Read `docs/HOUSE_RULES.md`, this file, then `docs/LocAI_CODEMAP.md`. Never read `src/utils/hub.ts` or `HubWorkspace.tsx` whole.
-- Before each push (rule 20): `npx tsc -b`, `node scripts/preflight.mjs --runs-ci`, the tests you wrote or edited, the model-facing registry and completeness tests (`tests/live-session/tai-persona-registry.tsx`, `tests/exact-models/v6884-integration-gaps.ts`), the Accounts and Abilities composition tests, and the three host tests that list local reads (test-lab, tai-rail-legibility, tai-composer). Never the quick lane in the container; the CI Mac is the lane. In a shallow clone the preflight needs the base commit fetched: `git fetch --depth=1 origin 9b9152cf9db157c0ece2f2b65c2d00f630976d09`. A push cancels this branch's queued or running CI run, so push the next gate only after the last run has finished. A paperwork commit on top carries `[skip ci]`; push a code commit by its SHA so CI runs on it.
+- Before each push (rule 20): `npx tsc -b`, `node scripts/preflight.mjs --runs-ci`, the tests you wrote or edited, the model-facing registry and completeness tests (`tests/live-session/tai-persona-registry.tsx`, `tests/exact-models/v6884-integration-gaps.ts`), the Accounts and Abilities composition tests, the three host tests that list local reads (test-lab, tai-rail-legibility, tai-composer), and the decide-kinds test (`v6887-s5-decide-kinds`). Never the quick lane in the container; the CI Mac is the lane. In a shallow clone the preflight needs the base commit fetched: `git fetch --depth=1 origin 9b9152cf9db157c0ece2f2b65c2d00f630976d09`. A push cancels this branch's queued or running CI run, so push the next gate only after the last run has finished. A paperwork commit on top carries `[skip ci]`; push a code commit by its SHA so CI runs on it.
 - Ty pulls the branch in GitHub Desktop; never ask him to check out a commit. Probe commands use `$(git rev-parse HEAD)`, never a typed SHA.
 - Sonnet and Opus split (rule 18): Sonnet runs tests, writes test files and paperwork, reads CI; the builder writes code.
 - Older build folders: https://github.com/tylerboor-gif/LocAI-Studio/tree/archive/build-contracts-to-v6.8.8.7/docs/build-contract

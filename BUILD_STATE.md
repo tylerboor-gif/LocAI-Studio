@@ -1,3 +1,18 @@
+# v6.8.8.8: session 1 closed at its PAUSE (NOT RELEASED; in progress on claude/keen-faraday-rs7esi)
+
+From `main` after PR #126 (v6.8.8.7 merged). Branch `claude/keen-faraday-rs7esi`. Plan: [PLAN](docs/build-contract/v6.8.8.8/PLAN.md). Kickoff: [SESSION_1](docs/build-contract/v6.8.8.8/SESSION_1.md). Report: [GATE_S1](docs/build-contract/v6.8.8.8/GATE_S1.md). No builder merges. `package.json` stays 6.8.8.7.
+
+## Session 1
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. Status: closed at its PAUSE.
+
+| Gate | State |
+|---|---|
+| Gate B (the measure, made clean: B1 the replay sealed from his real conversations; B2 the tool record in the export and receipt; B3 the judge's false-correction check; B4 the run line above the button) | code and tests `8d8be450`. Run [48383087389](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/48383087389): **red**, read once: one quick-lane file, `session-contract.ts` `v683.p0.controller_no_host_authority` (246 of 247 passed), because the controller imported `telemetry/replayGate`. Fixed by cause in Gate D (the controller takes `replayMark` from `host.ts`) |
+| Gate D (the free path's faults by cause: D1 an errand's question asked again in a new conversation, by the thread carry; D2 the action-truth guard reads the whole turn; D3 the calculate tool and the tool bound 12 to 13; D4 step `replay-pcc-tools`; D5 the three-item answer, reported) | code and tests `4f682ad3`. CI: run 48387614381 red: two tests pinned at 28 sentences (D3 made 30); fixed by the test-only commit `29cb97ff`, CI: run 48391275357 green (quick lane 287 of 287; its one UNCOVERED escalation reads ESCALATED) |
+
+PAUSE: Ty's measurements (the baseline replay, the paid replay, step `replay-pcc-tools`, the stage) are in [RESUME](RESUME.md). Session 2 starts after his numbers and the planner's kickoff. Not tested on his Mac: everything in this session.
+
 # v6.8.8.7 "Everyday": closed in session 5 (NOT RELEASED; candidate on claude/inspiring-einstein-cg57ph)
 
 Started 12-08 from `d8f76b07` (the head of pull request #125, v6.8.8.6; `main` is its merge, `6abe4a90`, same tree). Branch `claude/inspiring-einstein-cg57ph`. Plan: [PLAN](docs/build-contract/v6.8.8.7/PLAN.md). Kickoff: [SESSION_1](docs/build-contract/v6.8.8.7/SESSION_1.md). Report: [GATE_S1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.7/docs/build-contract/v6.8.8.7/GATE_S1.md). No builder merges. Nothing she says or does changes in this session.
