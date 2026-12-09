@@ -478,6 +478,8 @@ export interface TaiTurnRoute {
    *  word replaced the search; false with outcome `fixed`: it came after the search had returned), or why it was not asked. */
   /** v6.8.8.6 session 5A (Gate F): this turn was an errand's (errands/errand.ts): its id and its state after the turn. */
   errand?: { id: string; state: 'finding' | 'asking' | 'ready' | 'closed' };
+  /** v6.8.8.8 s1 (B2): an errand was started on this turn, or this turn answered the question one waited on (any path). */
+  errandTurn?: 'started' | 'answered';
   /** v6.8.8.6 session 5B (G2): this turn moved an errand's booking on the practice site: its id and its state after the turn. */
   booking?: { id: string; state: string };
   /** v6.8.8.6 session 5B (R4): how this turn's query was written: which writer, what it came to, its ms, and what was searched
@@ -706,6 +708,8 @@ export interface TaiSessionV1 {
   error?: TaiSessionErrorV1;
   /** v6.8.8.6 session 5B R1: the conversation ended on its own (the quiet stretch), not by Ty and not by an error. */
   ended?: TaiSessionEnded;
+  /** v6.8.8.8 s1 (B1): a conversation of the conversation replay (telemetry/replayGate.ts), sealed from Ty's own both ways. */
+  replay?: true;
   /** Requested vs resolved provider model (Grok); null for local. v6.8.5.2: Gemini Live also records the session's
    *  model-card settings (`config`), fixed for the whole session. */
   model?: { requested: string; resolved: string | null; config?: TaiConfigReceiptV1 };
@@ -768,8 +772,9 @@ export const NO_SPEND: TaiSpendBasisV1 = {
   toolsEnabled: [], toolChargesUsd: null, source: 'No metered provider session', asOf: null, capMs: null,
 };
 
-export function newTaiSession(opts: { sessionId: string; mode: TaiSessionMode; at: number; epoch?: number; voice?: TaiSessionV1['voice'] }): TaiSessionV1 {
+export function newTaiSession(opts: { sessionId: string; mode: TaiSessionMode; at: number; epoch?: number; voice?: TaiSessionV1['voice']; /** B1 */ replay?: boolean }): TaiSessionV1 {
   return {
+    ...(opts.replay ? { replay: true as const } : {}),
     version: TAI_SESSION_VERSION,
     sessionId: opts.sessionId,
     mode: opts.mode,

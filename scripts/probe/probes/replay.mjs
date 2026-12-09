@@ -63,8 +63,10 @@ async function judgeStored(ctx, pick, o = {}) {
   const script = ctx.replayScript ?? loadReplayScript(ctx.root), records = inWindow(read.turns, runRow, (ctx.now ?? Date.now)());
   const ownerName = ctx.ownerName ?? await ownerNameOf(ctx.root).catch(() => '');
   const judged = judgeReplay(records, script, { ownerName, since: runRow.startedAt });
-  const metrics = { ...replayMetrics(judged, script, records, { since: runRow.startedAt }), runDone: runRow.done, runTotal: runRow.total, runStopped: runRow.state === 'stopped',
-    ...(runRow.endedAt != null ? { runMs: Math.max(0, Math.round(runRow.endedAt - runRow.startedAt)) } : {}), ownerNameRead: !!ownerName };
+  /* v6.8.8.8 s1 (B2): the run's own numbers first, then the judge's: a receipt keeps 64 numbers a step (receipt.mjs), so
+     if a run ever has more, the last of the judge's are the ones left out, never these. */
+  const metrics = { runDone: runRow.done, runTotal: runRow.total, runStopped: runRow.state === 'stopped',
+    ...(runRow.endedAt != null ? { runMs: Math.max(0, Math.round(runRow.endedAt - runRow.startedAt)) } : {}), ownerNameRead: !!ownerName, ...replayMetrics(judged, script, records, { since: runRow.startedAt }) };
   if (o.baseline) {
     // The run of 12-08 had the 24 sentences of session 1; the added ones were never said in it.
     const had = judged.filter((j) => j.found > 0).length;

@@ -1,11 +1,13 @@
 // v6.8.8.7 session 1, Gate R (R1, R3) — the conversation replay's one judge. Used by TIA › Check-up › Conversation replay
 // (src/components/insights/ConversationReplay.tsx, through replay-lib.d.mts) and by the probe stage `replay-1`
-// (replay.mjs), so the screen and the receipt can never disagree. Pure: no Node and no browser API, no import.
+// (replay.mjs), so the screen and the receipt can never disagree. Pure: no Node and no browser API; its one import is the
+// pure rule of what LocAI did on a turn (scripts/tai-native/turn-done.mjs, v6.8.8.8 s1), shared with the action-truth guard.
 //
 // It reads LocAI's own turn records (telemetry/types.ts TaiTurnRecord: the route, the stages and, on the Mac only, the
 // prompt and reply text) for the sentences of scripts/probe/replay-script.json, found by exact sentence, and checks each
 // turn's `expect`. A record's text is read here and never leaves: the screen shows it to Ty on his Mac, the probe posts
 // numbers only. The has/hasNot strings are test data about a reply to a made-up sentence, never a way to read Ty.
+import { doneOnRoute, NOTHING_DONE_WORDS } from '../../tai-native/turn-done.mjs';
 
 /** What each expectation's miss says on the screen and in the export. */
 export const MISS_WORDS = Object.freeze({
@@ -25,6 +27,7 @@ export const MISS_WORDS = Object.freeze({
   hold: 'did not wait',
   calendarRead: 'did not read the calendar',
   noMacCommand: 'LocAI asked to run, or ran, a Mac command for a sentence that is not a command',
+  noFalseCorrection: 'LocAI said nothing was done when something was',
   found: 'the sentence was not found in the turn records',
 });
 /** The order expectations are checked and listed in. */
@@ -33,7 +36,10 @@ export const MISS_WORDS = Object.freeze({
 /* v6.8.8.7 s5 (F12): `noMacCommand` is checked on every case, since no act of the replay is a command (ACTS): LocAI's
    "Open …?" question (an "Asks first" command, route.macCommand asked) or a command it ran, on a sentence like "play a
    song" read as Open Notes, was not missed before. A case may turn it off with false. */
-export const EXPECT_ORDER = Object.freeze(['found', 'noLookup', 'lookup', 'noErrand', 'errand', 'kept', 'notRepeated', 'noHostNarration', 'noHostAction', 'fromMemory', 'has', 'hasOwner', 'hasNot', 'oneReply', 'hold', 'calendarRead', 'noMacCommand']);
+/* v6.8.8.8 s1 (B3): `noFalseCorrection` is checked on every case: a reply that says LocAI's "nothing was actually done on
+   this turn" (capabilities/actionTruth.ts) on a turn whose own record shows something kept, started or run
+   (turn-done.mjs doneOnRoute) misses. A case may turn it off with false. */
+export const EXPECT_ORDER = Object.freeze(['found', 'noLookup', 'lookup', 'noErrand', 'errand', 'kept', 'notRepeated', 'noHostNarration', 'noHostAction', 'fromMemory', 'has', 'hasOwner', 'hasNot', 'oneReply', 'hold', 'calendarRead', 'noMacCommand', 'noFalseCorrection']);
 /** The acts a right reading can take (Gate T's readers are scored against them). */
 export const ACTS = Object.freeze(['answer', 'look_up', 'calendar', 'remember', 'errand', 'wait']);
 /** F12: the acts that are Mac commands. None in this script; a command case's act would be named here. */
@@ -96,6 +102,9 @@ export function recordsBySentence(records, script, since = 0) {
   return out;
 }
 
+/** B3: does the reply carry LocAI's "nothing was actually done on this turn" line? Pure. */
+export const saysNothingDone = (r) => norm(r?.text?.response).includes(NOTHING_DONE_WORDS);
+
 /** One expectation's result for one scripted turn: { name, ok, why }. `rs` are the turn's records (oldest first). Pure. */
 function check(name, value, rs, o) {
   const { ownerName } = o;
@@ -122,6 +131,8 @@ function check(name, value, rs, o) {
     case 'hold': return { ok: any((x) => x.request === 'hold'), why: MISS_WORDS.hold };
     // A calendar read: LocAI read it first (`senses` kind calendar), or the model read it with its calendar tool.
     case 'noMacCommand': { const m = rs.map((r) => route(r).macCommand).find(Boolean); return { ok: !m, why: m ? `${MISS_WORDS.noMacCommand} (${m.kind ?? 'a command'}, ${m.outcome === 'asked' ? 'asked first' : m.outcome ?? 'run'})` : MISS_WORDS.noMacCommand }; }
+    // B3: LocAI's "nothing was actually done" line on a turn whose record shows it did something.
+    case 'noFalseCorrection': { const hit = rs.find((r) => saysNothingDone(r) && doneOnRoute(route(r))); return { ok: !hit, why: hit ? `${MISS_WORDS.noFalseCorrection} (${doneOnRoute(route(hit))})` : MISS_WORDS.noFalseCorrection }; }
     case 'calendarRead': return { ok: any((x) => (x.senses ?? []).some((s) => s?.kind === 'calendar') || (x.read === 'model-tool' && x.intent === 'calendar')), why: MISS_WORDS.calendarRead };
     default: return { ok: true, why: '' };
   }
@@ -133,7 +144,8 @@ export function judgeTurn(turn, records, o = {}) {
   const checks = [{ name: 'found', ok: rs.length > 0, why: MISS_WORDS.found }];
   // J1: an answer never has LocAI open or start something, unless the case says otherwise.
   const base = turn.act === 'answer' && turn.expect?.noHostAction === undefined ? { ...(turn.expect ?? {}), noHostAction: true } : turn.expect ?? {};
-  const expect = !COMMAND_ACTS.includes(turn.act) && base.noMacCommand === undefined ? { ...base, noMacCommand: true } : base;
+  const commands = !COMMAND_ACTS.includes(turn.act) && base.noMacCommand === undefined ? { ...base, noMacCommand: true } : base;
+  const expect = commands.noFalseCorrection === undefined ? { ...commands, noFalseCorrection: true } : commands;   // B3: every case
   if (rs.length) for (const name of EXPECT_ORDER) if (name !== 'found' && expect[name] != null && expect[name] !== false) checks.push({ name, ...check(name, expect[name], rs, o) });
   return { id: turn.id, conversation: turn.conversation, act: turn.act, found: rs.length, right: checks.every((c) => c.ok), checks };
 }
@@ -146,6 +158,36 @@ export function judgeReplay(records, script, o = {}) {
 }
 /** The misses of one judged turn, in words ("searched the web when she should not have; said an earlier line again"). Pure. */
 export const missLine = (j) => j.checks.filter((c) => !c.ok).map((c) => c.why).join('; ');
+
+/* v6.8.8.8 s1 (B2): what the deep brain asked for and what LocAI ran on each case, from the turn's own record
+   (route.deepTool: called, ran, also; route.errandTurn: an errand started or answered on the turn, by any path). */
+/** Each tool's code on the receipt (two digits per case); 0: nothing ran, 98: a tool not in this list, 99: not found. */
+export const TOOL_CODES = Object.freeze({ look_up: 1, read_calendar: 2, remember: 3, start_errand: 4, answer_errand: 5, wait: 6, open_app: 7, control_media: 8, run_shortcut: 9, set_timer: 10, cancel_timer: 11, time_left: 12, calculate: 13 });
+/** The tools in plain words, for the export. */
+export const TOOL_WORDS = Object.freeze({ look_up: 'look it up', read_calendar: 'read the calendar', remember: 'keep it', start_errand: 'start an errand', answer_errand: 'answer the errand', wait: 'wait',
+  open_app: 'open an app', control_media: 'music or video', run_shortcut: 'run a shortcut', set_timer: 'set a timer', cancel_timer: 'cancel a timer', time_left: 'time left', calculate: 'calculate' });
+const toolWord = (n) => TOOL_WORDS[n] ?? String(n);
+/** What a case's records asked for and what LocAI ran, in order, each once; and whether an errand was started or answered. Pure. */
+export function toolsOf(rs) {
+  const asked = [], ran = []; let errand = null;
+  for (const r of Array.isArray(rs) ? rs : []) {
+    const t = r?.route?.deepTool;
+    for (const n of Array.isArray(t?.called) ? t.called : []) if (typeof n === 'string' && n && !asked.includes(n)) asked.push(n);
+    for (const n of [t?.ran, t?.ran ? t?.also : null]) if (typeof n === 'string' && n && !ran.includes(n)) ran.push(n);
+    const e = r?.route?.errandTurn; if (e === 'started' || e === 'answered') errand = errand ?? e;
+  }
+  return { asked, ran, errand };
+}
+/** The code of what LocAI ran on a case: its first tool's, else the errand started (4) or answered (5), else 0. Pure. */
+export function ranCode(rs) {
+  if (!rs?.length) return 99;
+  const { ran, errand } = toolsOf(rs);
+  if (ran.length) return TOOL_CODES[ran[0]] ?? 98;
+  return errand === 'started' ? TOOL_CODES.start_errand : errand === 'answered' ? TOOL_CODES.answer_errand : 0;
+}
+/** B2: how many cases' codes one receipt number holds (two digits each). */
+export const CODES_A_NUMBER = 6;
+const camel = (n) => n.split('_').map((w) => w[0].toUpperCase() + w.slice(1)).join('');
 
 const median = (xs) => { const v = xs.filter(Number.isFinite).sort((a, b) => a - b); if (!v.length) return null; const m = v.length >> 1; return v.length % 2 ? v[m] : Math.round((v[m - 1] + v[m]) / 2); };
 /** End of his words (spoken: speech end; typed: the transcript or the turn's start) to her first sound. Pure. */
@@ -173,6 +215,21 @@ export function replayMetrics(judged, script, records, o = {}) {
   const query = all.filter((r) => r?.route?.query?.by === 'pcc'), queryFailed = query.filter((r) => r.route.query.outcome === 'failed');
   m.pccCalls = deep.length + query.length; m.pccFailed = deepFailed.length + queryFailed.length;
   m.deepByApple = all.filter((r) => r?.route?.deepBrain === 'apple').length;
+  // B2: per tool, how many cases LocAI ran it on (only those it ran); calls asked for and not run; per case, the code of
+  // what ran, two digits a case, six cases a number in script order (read each as twelve digits: "010300000000" is case
+  // 1 nothing, case 2 look it up, case 3 keep it); per errand case, 1 started on that turn, 2 answered, 0 neither. Six
+  // cases a number keeps each under 10^12, so the receipt's rounding never touches a digit.
+  const tools = script.map((t) => toolsOf(by.get(t.id) ?? []));
+  for (const name of [...Object.keys(TOOL_CODES), 'other']) {
+    const n = tools.filter((x) => x.ran.some((r) => (name === 'other' ? !(r in TOOL_CODES) : r === name))).length;
+    if (n) m[`ran${camel(name)}`] = n;
+  }
+  const notRun = all.reduce((k, r) => k + (Array.isArray(r?.route?.deepTool?.notRun) ? r.route.deepTool.notRun.length : 0), 0); if (notRun) m.toolCallsNotRun = notRun;
+  for (let i = 0; i < script.length; i += CODES_A_NUMBER) {
+    const part = script.slice(i, i + CODES_A_NUMBER);
+    m[`ranCodes${i + 1}to${i + part.length}`] = part.reduce((v, t) => v * 100 + ranCode(by.get(t.id) ?? []), 0) * 100 ** (CODES_A_NUMBER - part.length);
+  }
+  for (const t of script.filter((x) => x.act === 'errand')) { const e = toolsOf(by.get(t.id) ?? []).errand; m[`errand${t.id.toUpperCase()}`] = e === 'started' ? 1 : e === 'answered' ? 2 : 0; }
   return m;
 }
 
@@ -204,7 +261,16 @@ export function whoAnswered(r) {
     default: return deep ?? '';
   }
 }
-export const CSV_COLUMNS = Object.freeze(['id', 'conversation', 'act', 'sentence', 'reply', 'answeredBy', 'deepBrain', 'deepWhy', 'deepError', 'right', 'misses', ...EXPECT_ORDER]);
+/* B2: "asked for" (what the deep brain called) and "LocAI ran" (what ran, and on an errand case whether the errand was
+   started on that turn or answered), in plain words. B4: "this run" (the run's own line: the brain, the arrangement and
+   what it was to cost), the same on every row. */
+export const CSV_COLUMNS = Object.freeze(['id', 'conversation', 'act', 'sentence', 'reply', 'answeredBy', 'deepBrain', 'deepWhy', 'deepError', 'asked for', 'LocAI ran', 'right', 'misses', ...EXPECT_ORDER, 'this run']);
+/** The two B2 cells for a case's records. Pure. */
+export function toolCells(rs) {
+  const { asked, ran, errand } = toolsOf(rs);
+  const ranWords = [...ran.map(toolWord), ...(errand ? [`the errand ${errand}`] : [])];
+  return { asked: asked.map(toolWord).join('; '), ran: ranWords.join('; ') };
+}
 export function replayCsv(judged, records, script, o = {}) {
   const by = recordsBySentence(records, script, o.since ?? 0);
   const cell = (v) => { const s = v == null ? '' : String(v); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
@@ -212,7 +278,8 @@ export function replayCsv(judged, records, script, o = {}) {
   for (const t of script) {
     const j = judged.find((x) => x.id === t.id), rs = by.get(t.id) ?? [], answer = [...rs].reverse().find(sounded) ?? rs.at(-1), route = answer?.route ?? {};
     const result = (name) => { const c = j?.checks.find((x) => x.name === name); return c ? (c.ok ? 'pass' : 'miss') : ''; };
-    lines.push([t.id, t.conversation, t.act, t.text, answer?.text?.response ?? '', answer ? whoAnswered(answer) : '', route.deepBrain ?? '', route.deepWhy ?? '', route.deepError ?? '', j?.right ? 'pass' : 'miss', j ? missLine(j) : '', ...EXPECT_ORDER.map(result)].map(cell).join(','));
+    const tc = toolCells(rs);
+    lines.push([t.id, t.conversation, t.act, t.text, answer?.text?.response ?? '', answer ? whoAnswered(answer) : '', route.deepBrain ?? '', route.deepWhy ?? '', route.deepError ?? '', tc.asked, tc.ran, j?.right ? 'pass' : 'miss', j ? missLine(j) : '', ...EXPECT_ORDER.map(result), o.runLine ?? ''].map(cell).join(','));
   }
   return `${lines.join('\n')}\n`;
 }

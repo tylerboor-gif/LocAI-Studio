@@ -15,6 +15,7 @@ import { memorySearch } from './client';
 import { clockTime } from './handoverNote';
 import { leftOutTurns } from './rollingSummary';
 import { modelTurn } from '../hostText';
+import { replayRunning } from '../telemetry/replayGate';
 
 export const THREAD_WINDOW_MS = 4 * 3_600_000;
 export const CARRIED_TURNS = 2;
@@ -37,14 +38,16 @@ export interface ThreadDeps {
   now?: () => number;
 }
 
-/** Ty's last own local conversation other than `excluding` (the one starting now), or null. */
+/** Ty's last own local conversation other than `excluding` (the one starting now), or null.
+ *  v6.8.8.8 s1 (B1): a conversation of the conversation replay is never his own (its mark, on the index entry and on its
+ *  record), so the conversation he has after a replay carries nothing from it. */
 export async function lastOwnConversation(excluding: string | undefined, deps: ThreadDeps = {}): Promise<PriorConversation | null> {
   const index = await (deps.index ?? taiHistoryIndex)();
-  const entries = [...index.entries].filter(e => e.id !== excluding).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5);
+  const entries = [...index.entries].filter(e => e.id !== excluding && !e.replay).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5);
   for (const e of entries) {
     const r = await (deps.load ?? loadTaiTranscript)(e.id).catch(() => null);
     const s = r?.session;
-    if (!s || !THREAD_FROM_MODES.has(s.mode)) continue;
+    if (!s || s.replay || !THREAD_FROM_MODES.has(s.mode)) continue;
     if (s.turns.some(t => t.role === 'user' && !!t.from)) continue;   // a paired device or a trigger took part: not his own local conversation
     if (!s.turns.some(t => t.role === 'user')) continue;
     return { sessionId: s.sessionId, mode: s.mode, endedAt: s.endedAt ?? e.updatedAt, turns: s.turns, restrictionsKnown: r!.restrictionsKept === true };
@@ -91,8 +94,10 @@ export function carryThread(prior: PriorConversation | null, summary: string | n
   return { fromSessionId: prior.sessionId, endedAt: prior.endedAt, gapMinutes: Math.round(gap / 60_000), turns, carriedTurns: last.length, summarized: !!s };
 }
 
-/** Resolve the thread for a conversation starting now. Any failure is a fresh start. */
-export async function resolveThread(sessionId: string | undefined, deps: ThreadDeps = {}): Promise<{ thread: CarriedThread | null; prior: PriorConversation | null }> {
+/** Resolve the thread for a conversation starting now. Any failure is a fresh start.
+ *  v6.8.8.8 s1 (B1): a conversation of the replay (it starts while the replay runs) carries nothing in. */
+export async function resolveThread(sessionId: string | undefined, deps: ThreadDeps & { replay?: () => boolean } = {}): Promise<{ thread: CarriedThread | null; prior: PriorConversation | null }> {
+  if ((deps.replay ?? replayRunning)()) return { thread: null, prior: null };
   const now = (deps.now ?? Date.now)();
   const prior = await lastOwnConversation(sessionId, deps).catch(() => null);
   if (!prior || now - prior.endedAt > THREAD_WINDOW_MS || now < prior.endedAt) return { thread: null, prior };

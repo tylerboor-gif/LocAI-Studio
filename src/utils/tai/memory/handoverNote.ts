@@ -25,6 +25,7 @@ import { handoverGet, handoverPut, memoryList, memoryNoticeStatus } from './clie
 import { withPriority, RESOURCES } from '../../knowing/workPriority';
 import { nativeInvoke } from '../nativeClient';
 import { ownerWords, OWNER_FRAME } from './packer';
+import { replayRunning } from '../telemetry/replayGate';
 
 /** v6.8.8.2 Gate S (S3): 'private-cloud', the sleep pass's rewrite of the about-Ty lines from the cleaned memories. */
 export type HandoverBy = 'apple-model' | 'template' | 'owner-edit' | 'private-cloud';
@@ -291,7 +292,10 @@ export function scheduleHandoverNote(deps: HandoverDeps & { idle?: (signal?: Abo
 
 /* ── reading it at the start of a conversation ─────────────────────────────────────────────────────────────────── */
 export interface LoadedNote { qwen: string; apple: string; by: HandoverBy; writtenAt: number; chars: number }
-export async function loadHandoverNote(get: () => Promise<HandoverNote | null> = handoverGet): Promise<LoadedNote | null> {
+/** v6.8.8.8 s1 (B1): while the conversation replay runs, no note is read: its conversations start with nothing of Ty's
+ *  (withHandoverNote.ts, and Apple's sessions opened at warm-up, appleBrain.ts). */
+export async function loadHandoverNote(get: () => Promise<HandoverNote | null> = handoverGet, replay: () => boolean = replayRunning): Promise<LoadedNote | null> {
+  if (replay()) return null;
   const note = await get();
   if (!note) return null;
   const qwen = renderNote(note), apple = renderCompactNote(note);

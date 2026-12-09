@@ -556,6 +556,9 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6887-s5-spoken-level.tsx', // v6.8.8.7 s5 Gate U5: the paid card starts at the lowest level its record allows (spokenLevel; Hydrogen and Sonnet 5.5 high to low), his choice this run wins, and the card's note says so
   'tests/live-session/v6887-s5-explicit-keep.ts', // v6.8.8.7 s5 Gates F9, F10, F13: remember carries his ask; a keep not kept is said in LocAI's own line (host tail); one ask per fact; wait always holds; the command read stays off
   'tests/live-session/v6887-s5-gate-l.ts', // v6.8.8.7 s5 Gate L: the paid model's deep brain first with tools is live (L1); the trial changes only the private cloud (L4); a replay withdraws every memory it kept, in its finally (L5)
+  'tests/live-session/v6888-s1-replay-sealed.ts', // v6.8.8.8 s1 Gate B1: a replay's conversations are sealed from Ty's own both ways under one mark (the session, its record and history entry carry it; no thread carried in, no handover note read or written; his next real conversation carries none of the replay)
+  'tests/live-session/v6888-s1-tool-record.ts', // v6.8.8.8 s1 Gates B2, B3: what the deep brain asked for and LocAI ran per replay case (toolsOf, ranCode, the receipt numbers and CSV columns under the 64 cap, errandTurn, the look-up's route keeps `called`) and a reply that says "nothing was done" on a turn where something was is a miss (doneOnRoute, noFalseCorrection, NOTHING_DONE)
+  'tests/mounted-ui/v6888-s1-run-line.tsx', // v6.8.8.8 s1 Gate B4 mounted: the replay's "This run" line last above the button row in the brain's colour (hybrid, gemini, claude), the plan's element holds only its words, the result and the export carry the line the run began with
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

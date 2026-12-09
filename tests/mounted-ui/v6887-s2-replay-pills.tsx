@@ -44,7 +44,7 @@ await provesAsync({ ...C, id: 'v6887.s2.j3.pills_show_both_labels_and_choosing_a
     assert.equal(q(m.host, '[data-segment="deep-first"]')?.getAttribute('aria-checked'), 'true');
     assert.ok(asked.length > before && asked.at(-1) === 'deep-first', 'choosing one asks the plan again for that arrangement');
     assert.match(q(m.host, '[data-sk-replay-plan]')?.textContent ?? '', /Plenty of calls left for this\./, 'the line shows the plan\'s words');
-    assert.match(q(m.host, '[data-sk-replay-plan]')?.textContent ?? '', new RegExp(`about ${REPLAY_TURNS.length} private-cloud calls`), 'and the calls this arrangement spends');
+    assert.match(q(m.host, '[data-sk-replay-this-run]')?.textContent ?? '', new RegExp(`about ${REPLAY_TURNS.length} private-cloud calls`), 'and the calls this arrangement spends (rewritten in v6.8.8.8 s1 B4: they are in the run line now)');
   } finally { await m.unmount(); }
 });
 

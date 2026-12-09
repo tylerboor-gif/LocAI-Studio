@@ -32,7 +32,9 @@ export const REPLAY_LINE = 'about 8 minutes · she speaks each answer';
    is said back. */
 export type ReplayArrangement = 'as-is' | 'deep-first';
 export const REPLAY_ARRANGEMENTS: ReadonlyArray<{ id: ReplayArrangement; label: string }> = Object.freeze([{ id: 'as-is', label: 'As she is' }, { id: 'deep-first', label: 'Deep brain first, with tools' }]);
-export const replayCalls = (a: ReplayArrangement) => (a === 'deep-first' ? REPLAY_TURNS.length : Math.round(REPLAY_TURNS.length * 0.85));
+/* v6.8.8.8 s1 (B4): by the arrangement the run will truly use: "As she is" with a seat whose live arrangement is deep brain
+   first (the paid model since v6.8.8.7 L1) asks every sentence too (12-09: the line said about 24 where all 28 were asked). */
+export const replayCalls = (a: ReplayArrangement, seat: Pick<ReplaySeat, 'brain'> = replaySeat()) => (a === 'deep-first' || LIVE_TURN_ARRANGEMENT[seat.brain] === 'deep-first' ? REPLAY_TURNS.length : Math.round(REPLAY_TURNS.length * 0.85));
 /* v6.8.8.7 s4 (M3): the run holds its arrangement whoever sits in the deep seat: the private cloud, or the paid model while
    "Apple + Paid Cloud" is selected. The line above the button says which brain that is and what the run will cost: calls
    of the private cloud's allowance, or dollars from the model's price record (about this size of prompt and answer: the
@@ -46,22 +48,28 @@ export function replaySeat(): ReplaySeat {
   const usdEach = estimateTextRequestUsd({ inputChars: REPLAY_PAID_INPUT_CHARS, maxOutputTokens: REPLAY_PAID_OUTPUT_TOKENS, rate: priceFor(m.provider, m.id).rate });
   return { brain: 'paid', name: m.label, model: m.id, usdEach };
 }
-/** The line above the button: the arrangement, the brain in the deep seat and what the run will cost. Pure over the seat. */
-export function replayCostLine(a: ReplayArrangement, seat: ReplaySeat): string {
-  const how = a === 'deep-first' ? 'Deep brain first, with tools (for this run only)' : 'As she is', n = replayCalls(a);
-  if (seat.brain === 'paid') return `${how}, on ${seat.name}: about ${n} answers, ${seat.usdEach == null ? 'its price is not in its record' : `about $${(seat.usdEach * n).toFixed(2)} by its price record`}; no private-cloud calls.`;
-  return `${how}, on ${seat.name}: about ${n} private-cloud calls.`;
+/* v6.8.8.8 s1 (B4). Cause (12-08): Ty ran the replay on the wrong brain once; the choice of brain lives on another page (the
+   brain cards), and the line under the pills said it in the middle of a sentence. Now one line directly above the button,
+   in the brain's own colour, names the brain first, then the arrangement, then what the run will spend; the result and
+   its export carry the same words. */
+/** "This run: Apple's private cloud · As she is · about 24 private-cloud calls", or with a paid model "This run: Claude
+ *  Sonnet 5.5 · Deep brain first, with tools · about $0.30". Pure over the seat. */
+export function replayRunLine(a: ReplayArrangement, seat: ReplaySeat): string {
+  const how = REPLAY_ARRANGEMENTS.find(x => x.id === a)?.label ?? 'As she is', n = replayCalls(a, seat);
+  const cost = seat.brain === 'paid' ? (seat.usdEach == null ? 'its price is not in its record' : `about $${(seat.usdEach * n).toFixed(2)}`) : `about ${n} private-cloud calls`;
+  return `This run: ${seat.name} · ${how} · ${cost}`;
 }
 /** What the run will spend and what the account has left, in words; and whether it may start (A4). With the paid model in
  *  the seat no private-cloud call is planned, so the account is not asked (M3). */
 export async function replayPlan(a: ReplayArrangement, plan: typeof planPccCalls = planPccCalls, seat: ReplaySeat = replaySeat()): Promise<PccPlan> {
   if (seat.brain === 'paid') return { allowed: true, why: null, line: 'It spends money on your own key, not the private cloud\'s allowance.' };
-  const p = await plan({ purpose: 'checkup', planned: replayCalls(a) });
+  const p = await plan({ purpose: 'checkup', planned: replayCalls(a, seat) });
   return p ?? { allowed: false, why: 'no-account', line: "LocAI could not read its account of private-cloud calls, so the replay does not start." };
 }
 
 export interface ReplayResult { progress: SpeedScriptProgress; since: number; records: ReplayRecord[]; judged: ReplayJudged[]; errandsCancelled: number;
-  /** v6.8.8.7 s5 (L5): the memories the run kept, withdrawn when it ended. */ memoriesWithdrawn: number }
+  /** v6.8.8.7 s5 (L5): the memories the run kept, withdrawn when it ended. */ memoriesWithdrawn: number;
+  /** v6.8.8.8 s1 (B4): the run's own line as it was said above the button when it started, and the seat it named. */ runLine: string; runSeat: ReplaySeat }
 export interface ReplayDeps {
   run?: typeof runSpeedScript; turns?: () => Promise<{ turns: ReplayRecord[] }>; flush?: () => Promise<void>;
   putRow?: (row: Record<string, unknown>) => Promise<unknown>; closeErrand?: (id: string) => Promise<unknown>; now?: () => number; ownerName?: string; endOverride?: typeof endPccOverride;
@@ -102,6 +110,7 @@ export async function runConversationReplay(o: { signal?: AbortSignal; onProgres
   /** v6.8.8.7 s3 (F3): the run was granted on Ty's "Run it anyway"; its grant ends with it. */ override?: boolean } = {}): Promise<ReplayResult> {
   const d = o.deps ?? {}, now = d.now ?? (() => Date.now()), since = now();
   const putRow = d.putRow ?? putBenchRun;
+  const runSeat = replaySeat(), runLine = replayRunLine(o.arrangement ?? 'as-is', runSeat);   // B4: the words he saw above the button
   await putRow(replayRow(since, { state: 'running', done: 0, total: REPLAY_TURNS.length }, null, o.arrangement)).catch(() => undefined);
   // J3: this run's arrangement, for this run only; the live settings are back the moment it ends, however it ends.
   /* v6.8.8.7 s4 (M5): "As she is" holds today's live settings for the seat in use, so Ty's trial (if on) never colours it. */
@@ -126,8 +135,8 @@ export async function runConversationReplay(o: { signal?: AbortSignal; onProgres
   }
   await putRow(replayRow(since, progress, now(), o.arrangement)).catch(() => undefined);
   const judged = judgeReplay(records, REPLAY_TURNS, { ownerName: d.ownerName ?? PERSONA_RECORD.boss.name, since });
-  return { progress, since, records, judged, errandsCancelled, memoriesWithdrawn };
+  return { progress, since, records, judged, errandsCancelled, memoriesWithdrawn, runLine, runSeat };
 }
 
 /** Ty's export: one CSV line per sentence (the sentence, her reply, who answered, the deep brain and why, each check). */
-export const replayExport = (r: Pick<ReplayResult, 'judged' | 'records' | 'since'>): string => replayCsv(r.judged, r.records, REPLAY_TURNS, { since: r.since });
+export const replayExport = (r: Pick<ReplayResult, 'judged' | 'records' | 'since'> & Partial<Pick<ReplayResult, 'runLine'>>): string => replayCsv(r.judged, r.records, REPLAY_TURNS, { since: r.since, ...(r.runLine ? { runLine: r.runLine } : {}) });

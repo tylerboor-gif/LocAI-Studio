@@ -4,8 +4,10 @@ import type { TaiResponder, TaiResponderContext } from '../responder';
 import { actionStatesFor, claimsAction, promisesAction, actionSentence, claimsLook, lookOnTurn, LOOK_NOT_DONE } from './actionState';
 import { dispatchLog } from './dispatch';
 import { turnMadeSomething } from '../jobs/conversation';
+import { NOTHING_DONE_WORDS } from '../../../../scripts/tai-native/turn-done.mjs';
 
-export const NOTHING_DONE = 'Correction: nothing was actually done on this turn. I can only add, send or delete things through an action you approve, and none ran.';
+/** v6.8.8.8 s1 (B3): its words are the shared ones the replay's judge reads (scripts/tai-native/turn-done.mjs). */
+export const NOTHING_DONE = `Correction: ${NOTHING_DONE_WORDS}. I can only add, send or delete things through an action you approve, and none ran.`;
 /** v6.8.8.1 B5: whether something started on this turn: a capability dispatched (not refused or declined), or what v6.8.7.4
  *  D4's later-promise rule counts (an action, or a job made for this turn; jobs/conversation.ts turnMadeSomething). */
 const startedOnTurn = (turnId: string | undefined) => !!turnId && (dispatchLog().some(e => e.turnId === turnId && e.status !== 'refused' && e.status !== 'declined') || turnMadeSomething(turnId, Number.POSITIVE_INFINITY));

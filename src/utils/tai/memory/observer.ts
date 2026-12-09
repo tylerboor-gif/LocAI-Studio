@@ -97,7 +97,9 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
         echoStats.ended += echo.size;
         const closed = endedSession(s, all, leftOut), rolling = summaryToSave(takeRollingSummary(), all, undefined, leftOut);
         const session: EndedSession = rolling ? { ...closed, summary: rolling } : closed;
-        later(async () => { await active(false); if (session.turns.some(t => t.role === 'user')) { await ended(session); void handover().catch(() => undefined); } });
+        /* v6.8.8.8 s1 (B1): no handover note is written from a conversation of the replay (its session's mark). The
+           noticer is still told it ended: the launcher's replay window skips it and counts the skip. */
+        later(async () => { await active(false); if (session.turns.some(t => t.role === 'user')) { await ended(session); if (!s.replay) void handover().catch(() => undefined); } });
         return;
       }
       if (e.type === 'response.completed') {

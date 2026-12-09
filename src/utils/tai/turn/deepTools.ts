@@ -75,7 +75,8 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       // The model's own query (bounded); his sentence only when it gave none.
       const query = str(args.query, 300) || freshQuery(text);
       const r = await (d.lookUp ?? lookUp)(seat, text, query, again);
-      route({ deepTool: { called: [call.name], ran: call.name, outcome: r.outcome } });
+      // v6.8.8.8 s1 (B2): the look-up's outcome joins the record of what was called and run (it replaced it before).
+      route({ deepTool: { called, ran: call.name, outcome: r.outcome, ...(notRun.length ? { notRun } : {}) } });
       if (!r.answered && r.text) context.onText?.(r.text);
       return said(r.text);
     }

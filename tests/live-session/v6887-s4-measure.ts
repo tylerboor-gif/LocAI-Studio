@@ -1,4 +1,4 @@
-// v6.8.8.7 session 4, Gate M: measure truly, and let him try it. Real telemetry/replay.ts (replaySeat, replayCostLine, replayPlan,
+// v6.8.8.7 session 4, Gate M: measure truly, and let him try it. Real telemetry/replay.ts (replaySeat, replayRunLine, replayPlan,
 // replayRow), router/intents.ts (the two per-brain records, deepSeatNow, turnArrangement, deepToolsOn, the run arrangement, the
 // trial), the real hybrid brain with a fake typed router, fake Apple and fake deep seat (as v6887-s2-deep-first.ts) and the real
 // deep seat with a fake private cloud and a fake paid responder. Made-up sentences and keys, no clock read of today's date, no
@@ -14,7 +14,7 @@
 // M5 an "As she is" run holds today's live settings, so the trial never colours it.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { runConversationReplay, replayCalls, replayCostLine, replayPlan, replayRow, replaySeat, REPLAY_PAID_INPUT_CHARS, REPLAY_PAID_OUTPUT_TOKENS, REPLAY_TURNS, type ReplayDeps } from '../../src/utils/tai/telemetry/replay';
+import { runConversationReplay, replayCalls, replayRunLine, replayPlan, replayRow, replaySeat, REPLAY_PAID_INPUT_CHARS, REPLAY_PAID_OUTPUT_TOKENS, REPLAY_TURNS, type ReplayDeps } from '../../src/utils/tai/telemetry/replay';
 import {
   LIVE_DEEP_TOOLS, LIVE_TURN_ARRANGEMENT, DEEP_SEAT_BRAINS, deepSeatNow, turnArrangement, deepToolsOn, setArrangementForRun, arrangementHeld, setDeepTrial, deepTrialOn, subscribeDeepTrial, deepTrialRevision,
 } from '../../src/utils/tai/router/intents';
@@ -50,17 +50,18 @@ proves({ ...C, id: 'v6887.s4.m3.the_replays_seat_is_the_private_cloud_or_the_cho
   } finally { clean(); }
 });
 
-proves({ ...C, id: 'v6887.s4.m3.the_cost_line_says_the_brain_and_the_cost', sourceRef: 'telemetry/replay.ts replayCostLine' }, () => {
+proves({ ...C, id: 'v6887.s4.m3.the_cost_line_says_the_brain_and_the_cost', sourceRef: 'telemetry/replay.ts replayRunLine' }, () => {
+  // rewritten in v6.8.8.8 s1 B4: replayCostLine was removed; the one line is replayRunLine ("This run: brain · arrangement · cost")
   clean();
   try {
     const pccSeat = replaySeat();
-    assert.equal(replayCostLine('as-is', pccSeat), `As she is, on Apple's private cloud: about ${replayCalls('as-is')} private-cloud calls.`);
-    assert.equal(replayCostLine('deep-first', pccSeat), `Deep brain first, with tools (for this run only), on Apple's private cloud: about ${REPLAY_TURNS.length} private-cloud calls.`);
+    assert.equal(replayRunLine('as-is', pccSeat), `This run: Apple's private cloud · As she is · about ${replayCalls('as-is', pccSeat)} private-cloud calls`);
+    assert.equal(replayRunLine('deep-first', pccSeat), `This run: Apple's private cloud · Deep brain first, with tools · about ${REPLAY_TURNS.length} private-cloud calls`);
     selectPaidCard(true); const seat = replaySeat(), h = paidModelOf('gemini-4-hydrogen')!;
-    const line = replayCostLine('deep-first', seat), dollars = (seat.usdEach! * replayCalls('deep-first')).toFixed(2);
-    assert.equal(line, `Deep brain first, with tools (for this run only), on ${h.label}: about ${REPLAY_TURNS.length} answers, about $${dollars} by its price record; no private-cloud calls.`);
-    assert.match(line, /^.*\$\d+\.\d\d by its price record/, 'dollars, from the record'); assert.doesNotMatch(line, /about \d+ private-cloud calls/, 'a paid run claims no private-cloud calls');
-    assert.match(replayCostLine('as-is', { ...seat, usdEach: null }), /its price is not in its record/, 'a model with no price says so and invents none');
+    const line = replayRunLine('deep-first', seat), dollars = (seat.usdEach! * replayCalls('deep-first', seat)).toFixed(2);
+    assert.equal(line, `This run: ${h.label} · Deep brain first, with tools · about $${dollars}`);
+    assert.match(line, /about \$\d+\.\d\d$/, 'dollars, from the record'); assert.doesNotMatch(line, /private-cloud calls/, 'a paid run claims no private-cloud calls');
+    assert.match(replayRunLine('as-is', { ...seat, usdEach: null }), /its price is not in its record$/, 'a model with no price says so and invents none');
   } finally { clean(); }
 });
 

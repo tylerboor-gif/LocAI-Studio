@@ -911,6 +911,12 @@ body:has(.tai-dock[data-tai-whisper-open="true"]) .tai-open-node[data-anchor="mi
    line under it. M5: Ty's trial switch is a row of its own. */
 .sk-check-row { display: grid; gap: 4px; padding: 8px 0; border-top: 1px solid var(--border); min-width: 0; }
 .sk-check-row .ui-button-row { margin: 0; }
+/* v6.8.8.8 s1 (B4): the replay's "This run" line, in the colour of the brain that answers it (the brain cards' accents,
+   70-v6852-tai-models.css): Apple + Private Cloud's teal, Claude's clay, Gemini's blue. */
+.sk-replay-this-run { margin: 0; font-size: 12px; font-weight: 600; color: var(--text); border-left: 3px solid var(--run-accent, var(--accent)); padding-left: 8px; }
+.sk-replay-this-run[data-provider="hybrid"] { --run-accent: #0e9384; }
+.sk-replay-this-run[data-provider="claude"] { --run-accent: #d97757; }
+.sk-replay-this-run[data-provider="gemini"] { --run-accent: #3b82f6; }
 /* v6.8.8.7 s4 (C2): one visual for anything counting down. The rim drains just outside her horizon (the soonest one); each
    countdown is one pill beside her, as the "ideas" pill. Above the horizon, never over a control. */
 .tai-countdown-rim { position: fixed; z-index: 41; pointer-events: none; overflow: visible; }

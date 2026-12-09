@@ -101,13 +101,13 @@ await provesAsync({ ...C, id: 'v6887.s4.m1.an_allowed_plan_a_limit_or_one_refuse
   }
 });
 
-await provesAsync({ ...C, id: 'v6887.s4.m3.the_replay_row_names_the_brain_in_the_seat_and_a_paid_seat_has_nothing_to_run_anyway', sourceRef: 'ConversationReplay.tsx ReplayArrangementPills, ReplayRunAnyway; replay.ts replayCostLine, replayPlan' }, async () => {
+await provesAsync({ ...C, id: 'v6887.s4.m3.the_replay_row_names_the_brain_in_the_seat_and_a_paid_seat_has_nothing_to_run_anyway', sourceRef: 'ConversationReplay.tsx ReplayArrangementPills, ReplayRunAnyway; replay.ts replayRunLine, replayPlan' }, async () => {
   clean(); serve({ pcc: OK, replay: OVER(28) });
   let m = await mount(<InsightsSkills {...props} />);
   try {
     const row = rowOf(m.host, 'replay');
     assert.equal(q(row, '[data-sk-replay-arrangement]')!.getAttribute('data-sk-replay-seat'), 'pcc');
-    assert.ok(q(row, '[data-sk-replay-plan]')!.textContent!.includes(`on Apple's private cloud: about ${replayCalls('as-is')} private-cloud calls.`), 'the private cloud: its calls');
+    assert.ok(q(row, '[data-sk-replay-this-run]')!.textContent!.includes(`Apple's private cloud · As she is · about ${replayCalls('as-is')} private-cloud calls`), 'the private cloud: its calls');   // rewritten in v6.8.8.8 s1 B4: the line moved out of the plan words
   } finally { await m.unmount(); }
   // the paid card chosen: the refused account plan is not asked, nothing to run anyway, the line says dollars
   selectPaidCard(true);
@@ -115,8 +115,8 @@ await provesAsync({ ...C, id: 'v6887.s4.m3.the_replay_row_names_the_brain_in_the
   try {
     const row = rowOf(m.host, 'replay');
     assert.equal(q(row, '[data-sk-replay-arrangement]')!.getAttribute('data-sk-replay-seat'), 'paid');
-    const words = q(row, '[data-sk-replay-plan]')!.textContent!;
-    assert.match(words, /on Gemini 4 Hydrogen: about \d+ answers, about \$\d+\.\d\d by its price record; no private-cloud calls\./); assert.match(words, /your own key, not the private cloud's allowance/);
+    const words = q(row, '[data-sk-replay-this-run]')!.textContent!, planWords = q(row, '[data-sk-replay-plan]')!.textContent!;
+    assert.match(words, /Gemini 4 Hydrogen · As she is · about \$\d+\.\d\d$/); assert.doesNotMatch(words, /private-cloud calls/); assert.match(planWords, /your own key, not the private cloud's allowance/);
     assert.equal(q(row, '[data-sk-replay-plan]')!.getAttribute('data-sk-replay-plan'), 'allowed'); assert.equal((q(row, '[data-sk-replay-start]') as HTMLButtonElement).disabled, false, 'it may start');
     assert.equal(anyways(row).length, 0, 'no Run it anyway in the replay row'); assert.equal(q(row, '[data-sk-replay-anyway]'), null);
   } finally { await m.unmount(); clean(); }
