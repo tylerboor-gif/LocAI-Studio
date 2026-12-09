@@ -111,6 +111,9 @@ export interface TaiResponderContext {
   turnTools?: { tools: readonly unknown[]; rule: string; onCall: (c: { id: string; name: string; arguments: string }) => void };
   /** v6.8.8.7 s2 (Gate T3): the turn went straight to the deep seat (`deep-first`): no on-device decision was asked. */
   deepFirst?: true;
+  /** v6.8.8.7 s5 (F4): under deep brain first, the question an errand waits on in this conversation: the deep brain is
+   *  given `answer_errand` (turn/tools.ts) and calls it only when his message answers it. */
+  errandQuestion?: string;
   /** v6.8.8.7 s2 (Gate D2): he pressed a pill after she asked who should answer (deepChoice.ts): Ask Qwen, or Try again. */
   deepPick?: 'retry' | 'qwen' | /** v6.8.8.7 s3 (L1.3) */ 'paid';
   /** v6.8.8.7 s3 (L2): the sources LocAI read for this turn (set where the host reads them); the paid deep brain answers it

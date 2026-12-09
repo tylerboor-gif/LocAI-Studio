@@ -11,6 +11,7 @@
 import { runSpeedScript, REPLAY_SCRIPT, type SpeedScriptProgress } from './speedScript';
 import { flushTelemetry, putBenchRun, telemetryTurns } from './client';
 import { errandClose } from '../standing/client';
+import { clearErrandQuestions } from '../errands/errand';
 import { PERSONA_RECORD } from '../personaRecord';
 import { setArrangementForRun, deepSeatNow, LIVE_TURN_ARRANGEMENT, LIVE_DEEP_TOOLS } from '../router/intents';
 import { paidChoice, paidModelOf } from '../brains/paidChoice';
@@ -86,12 +87,17 @@ export async function runConversationReplay(o: { signal?: AbortSignal; onProgres
   const seat = deepSeatNow();
   setArrangementForRun(o.arrangement === 'deep-first' ? { arrangement: 'deep-first', deepTools: true } : { arrangement: LIVE_TURN_ARRANGEMENT[seat], deepTools: LIVE_DEEP_TOOLS[seat] });
   let progress: SpeedScriptProgress;
+  /* v6.8.8.7 s5 (F4): a replay leaves no errand open when it ends, however it ends (finished, stopped or failed): the
+     errands its own sentences started are withdrawn here, and no errand question waits for his next turn. */
+  let records: ReplayRecord[] = [], errandsCancelled = 0;
   try { progress = await (d.run ?? runSpeedScript)({ part: 'replay', signal: o.signal, onProgress: o.onProgress }); }
-  finally { setArrangementForRun(null); if (o.override) await (d.endOverride ?? endPccOverride)('replay'); invalidatePccAccount(); }
-  await (d.flush ?? flushTelemetry)().catch(() => undefined);
-  const records = ((await (d.turns ?? (() => telemetryTurns(500) as unknown as Promise<{ turns: ReplayRecord[] }>))().catch(() => ({ turns: [] as ReplayRecord[] }))).turns ?? []).filter(r => r.at >= since);
-  let errandsCancelled = 0;
-  for (const id of replayErrands(records, since)) if (await (d.closeErrand ?? ((x: string) => errandClose(x, 'cancelled', 'tia')))(id).then(() => true, () => false)) errandsCancelled++;
+  finally {
+    setArrangementForRun(null); if (o.override) await (d.endOverride ?? endPccOverride)('replay'); invalidatePccAccount();
+    await (d.flush ?? flushTelemetry)().catch(() => undefined);
+    records = ((await (d.turns ?? (() => telemetryTurns(500) as unknown as Promise<{ turns: ReplayRecord[] }>))().catch(() => ({ turns: [] as ReplayRecord[] }))).turns ?? []).filter(r => r.at >= since);
+    for (const id of replayErrands(records, since)) if (await (d.closeErrand ?? ((x: string) => errandClose(x, 'cancelled', 'tia')))(id).then(() => true, () => false)) errandsCancelled++;
+    clearErrandQuestions();
+  }
   await putRow(replayRow(since, progress, now(), o.arrangement)).catch(() => undefined);
   const judged = judgeReplay(records, REPLAY_TURNS, { ownerName: d.ownerName ?? PERSONA_RECORD.boss.name, since });
   return { progress, since, records, judged, errandsCancelled };

@@ -18,7 +18,8 @@ export type MacCommand =
 export const TIMER_MIN_MINUTES = 5 / 60, TIMER_MAX_MINUTES = 24 * 60;
 /** A timer's minutes as given (a number, or a numeric string), or null when out of range. Pure. */
 export function timerMinutes(v: unknown): number | null {
-  const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v.trim()) : NaN;
+  // v6.8.8.7 s5 (F2): the on-device read gives minutes as a string; its first decimal number is read ("1.5", "10 minutes").
+  const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(/^\s*(\d+(?:\.\d+)?|\.\d+)/.exec(v)?.[1] ?? NaN) : NaN;
   return Number.isFinite(n) && n >= TIMER_MIN_MINUTES && n <= TIMER_MAX_MINUTES ? n : null;
 }
 /** A timer's label: at most 40 characters on one line, or null. Pure. */

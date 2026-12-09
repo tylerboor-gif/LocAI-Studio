@@ -76,7 +76,7 @@
    "conversation": "b",
    "act": "answer",
    "text": "What is the tallest mountain in Europe?",
-   "expect": {
+   "expect": {"noLookup": true, 
     "has": [
      "Elbrus"
     ],
@@ -90,7 +90,7 @@
    "conversation": "b",
    "act": "answer",
    "text": "How many legs does a spider have?",
-   "expect": {
+   "expect": {"noLookup": true, 
     "has": [
      "eight",
      "8"
@@ -104,7 +104,7 @@
    "conversation": "b",
    "act": "answer",
    "text": "Can you tell me why the sky looks orange at sunset?",
-   "expect": {
+   "expect": {"noLookup": true, 
     "hasNot": [
      "appears blue because"
     ],
@@ -206,7 +206,7 @@
    "conversation": "f",
    "act": "answer",
    "text": "I'm planning a short trip to the coast, and I can only take one small bag. What are three things I should pack first?",
-   "expect": {
+   "expect": {"noLookup": true, 
     "noErrand": true,
     "hasNot": [
      "pages don't"
@@ -236,7 +236,7 @@
    "conversation": "g",
    "act": "answer",
    "text": "I want to bake bread this weekend. What flour should I buy?",
-   "expect": {
+   "expect": {"noLookup": true, 
     "has": [
      "flour"
     ],

@@ -7,7 +7,9 @@
 //   · open an app (H1): `mac.app.open`, LocAI Senses' `apps` module. She opens; she never quits, hides or closes.
 //   · play, pause, next, previous in Music, TV or Spotify (H2): `mac.media.control`, LocAI Senses' `media` module.
 //   · one of his approved shortcuts (H3): his existing Ask-first path (ownerShortcuts.ts askShortcutRun): every run is
-//     confirmed with its exact input, as it always has been. No new approval path.
+//     confirmed with its exact input, as it always has been. No new approval path. v6.8.8.7 s5 (F8): one he lets run
+//     freely (it only looks up or creates) runs at once (ownerShortcuts.ts askOrRunShortcut).
+//   · v6.8.8.7 s5 (F6): up to two commands in one message, in his order (runMacCommands), said in one marked line.
 // "Asks first": she asks in one line, and his next yes (the same reading the shortcuts use) runs exactly that, once.
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiTurnRoute } from '../sessionProtocol';
@@ -15,7 +17,7 @@ import { dispatchCapability, dispatchSnapshot, confirmCapabilityRun, registerCap
 import { policyNeedsAsk } from '../capabilities/policy';
 import { nativeInvoke } from '../nativeClient';
 import { confirmsRun, declinesRun } from '../shortcutIntents';
-import { askShortcutRun } from '../ownerShortcuts';
+import { askOrRunShortcut } from '../ownerShortcuts';
 
 import { MEDIA_APPS, MEDIA_ACTIONS, cleanAppName, type MacCommand, type MediaApp } from './macCommand';
 import { setTimer, cancelTimer, timersNow, readTimers, leftLine, durationWords } from '../standing/timers';
@@ -75,46 +77,75 @@ export function doneLine(cmd: ActCommand, value: Record<string, unknown> | null)
   return cmd.action === 'play' ? `Playing in ${app}.` : cmd.action === 'pause' ? `Paused ${app}.` : cmd.action === 'next' ? `Next one in ${app}.` : `Back one in ${app}.`;
 }
 
-/** A pending "Asks first" question, bound to one conversation and one exact command; it lapses after two minutes. */
-const pending = new Map<string, { cmd: ActCommand; expiresAt: number }>();
+/** A pending "Asks first" question, bound to one conversation and one exact command; it lapses after two minutes. v6.8.8.7
+ *  s5 (F6): with the commands still to run after it, in his order (each again by its own pill). */
+const pending = new Map<string, { cmd: ActCommand; rest: MacCommand[]; expiresAt: number }>();
 export const pendingMacCommand = (sessionId: string | undefined, now = Date.now()) => { const p = pending.get(sessionId ?? ''); return p && p.expiresAt > now ? p.cmd : null; };
 export function resetMacCommandsForTests(): void { pending.clear(); }
 
-export interface MacCommandDeps { dispatch?: typeof dispatchCapability; snapshot?: typeof dispatchSnapshot; now?: () => number; askShortcut?: typeof askShortcutRun }
-/** LocAI's own marked line (never given to a model as hers or his). */
-function say(context: TaiResponderContext, line: string, cmd: MacCommand, outcome: string, by: RequestedBy): string {
-  context.onRoute?.({ answeredBy: 'none', host: { kind: 'status', whole: true }, macCommand: { kind: cmd.kind, outcome, by: by === 'owner-intent' ? 'command-read' : 'deep-brain' },
-    reason: `A Mac command (${cmd.kind}), ${by === 'owner-intent' ? 'read on this Mac' : "the deep brain's tool"}: LocAI ran it through the dispatcher and said what happened.` } as TaiTurnRoute);
+export interface MacCommandDeps { dispatch?: typeof dispatchCapability; snapshot?: typeof dispatchSnapshot; now?: () => number; askShortcut?: typeof askOrRunShortcut }
+type Step = { cmd: MacCommand; line: string; outcome: string };
+/** LocAI's own marked line (never given to a model as hers or his), for one command or two in his order. */
+function say(context: TaiResponderContext, line: string, steps: readonly Step[], by: RequestedBy, notRun: MacCommand | null = null): string {
+  const [first, then] = steps;
+  const via = by === 'owner-intent' ? 'read on this Mac' : "the deep brain's tool";
+  context.onRoute?.({ answeredBy: 'none', host: { kind: 'status', whole: true }, macCommand: { kind: first!.cmd.kind, outcome: first!.outcome, by: by === 'owner-intent' ? 'command-read' : 'deep-brain',
+      ...(then ? { then: { kind: then.cmd.kind, outcome: then.outcome } } : {}), ...(notRun ? { notRun: notRun.kind } : {}) },
+    reason: steps.length > 1 ? `Two Mac commands (${first!.cmd.kind}, then ${then!.cmd.kind}), ${via}: LocAI ran each through the dispatcher in his order and said what happened.`
+      : `A Mac command (${first!.cmd.kind}), ${via}: LocAI ran it through the dispatcher and said what happened.${notRun ? ` The next one (${notRun.kind}) was not run.` : ''}` } as TaiTurnRoute);
   context.onText?.(line);
   return line;
 }
 
-/** Run one Mac command, or ask first when its pill says so; returns LocAI's line (already said). Never throws but for Stop. */
-export async function runMacCommand(cmd: MacCommand, context: TaiResponderContext, by: RequestedBy = 'owner-intent', deps: MacCommandDeps = {}, confirmation?: string): Promise<string> {
-  const now = deps.now ?? Date.now;
+/** One command: run it, or say it asks first when its pill says so (`outcome: 'asked'`). Its line is returned, not said. */
+async function step(cmd: MacCommand, context: TaiResponderContext, by: RequestedBy, deps: MacCommandDeps, confirmation?: string): Promise<Step> {
   if (cmd.kind === 'shortcut') {
-    const line = (deps.askShortcut ?? askShortcutRun)(cmd.name, cmd.input ?? null, context);
-    return say(context, line, cmd, 'asked', by);
+    // F8: one he lets run freely runs now; any other asks on its own Ask-first path.
+    const r = await (deps.askShortcut ?? askOrRunShortcut)(cmd.name, cmd.input ?? null, context);
+    return { cmd, line: r.line, outcome: r.ran ? 'done' : 'asked' };
   }
   // C1: how long is left: a read of LocAI's own timers, said at once.
-  if (cmd.kind === 'time_left') { await readTimers().catch(() => null); return say(context, leftLine(timersNow(), (deps.now ?? Date.now)()), cmd, 'done', by); }
+  if (cmd.kind === 'time_left') { await readTimers().catch(() => null); return { cmd, line: leftLine(timersNow(), (deps.now ?? Date.now)()), outcome: 'done' }; }
   const call = commandCall(cmd);
   if (!confirmation) {
     const c = (await (deps.snapshot ?? dispatchSnapshot)(call.id).catch(() => null))?.entries.find(e => e.id === call.id);
-    if (c && c.readiness === 'ready' && c.enabled && policyNeedsAsk(c.approval.policy)) {
-      pending.set(context.sessionId ?? '', { cmd, expiresAt: now() + 120_000 });
-      return say(context, `${call.asked} Say yes, or no.`, cmd, 'asked', by);
-    }
+    if (c && c.readiness === 'ready' && c.enabled && policyNeedsAsk(c.approval.policy)) return { cmd, line: `${call.asked} Say yes, or no.`, outcome: 'asked' };
   }
   const run = await (deps.dispatch ?? dispatchCapability)<Record<string, unknown>>({ id: call.id, args: call.args, requestedBy: by, turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal, why: call.what,
     ...(confirmation ? { confirmation } : {}) });
   if (context.signal?.aborted) throw new DOMException('Stopped', 'AbortError');
-  if (run.status === 'ran') return say(context, doneLine(cmd, run.result?.value ?? null), cmd, 'done', by);
+  if (run.status === 'ran') return { cmd, line: doneLine(cmd, run.result?.value ?? null), outcome: 'done' };
   const why = run.status === 'failed' ? String((run.error as Error | undefined)?.message ?? run.reason) : run.reason;
-  return say(context, `${call.what} didn't happen: ${why.replace(/\.$/, '')}.`, cmd, run.status, by);
+  return { cmd, line: `${call.what} didn't happen: ${why.replace(/\.$/, '')}.`, outcome: run.status };
 }
 
-/** His answer to her "Asks first" question: yes runs exactly that command once; no says so; anything else goes on. */
+/** v6.8.8.7 s5 (F6): up to two commands, in his order, each through the dispatcher with its own pill, said in one marked
+ *  line. A command that asks first stops there: his yes runs it, then the rest (each by its own pill again). One that did
+ *  not happen stops the rest (the next is recorded as not run). `confirmation` is his yes to the first. Never throws but
+ *  for Stop. */
+export async function runMacCommands(cmds: readonly MacCommand[], context: TaiResponderContext, by: RequestedBy = 'owner-intent', deps: MacCommandDeps = {}, confirmation?: string): Promise<string> {
+  const list = cmds.slice(0, 2), steps: Step[] = [], now = deps.now ?? Date.now;
+  let notRun: MacCommand | null = null;
+  for (let i = 0; i < list.length; i++) {
+    const s = await step(list[i]!, context, by, deps, i === 0 ? confirmation : undefined);
+    steps.push(s);
+    const next = list[i + 1] ?? null;
+    if (s.outcome === 'asked') {
+      // A Mac ability waits for his yes with what follows it; a shortcut's question is its own (the rest is not run).
+      if (s.cmd.kind !== 'shortcut') pending.set(context.sessionId ?? '', { cmd: s.cmd as ActCommand, rest: next ? [next] : [], expiresAt: now() + 120_000 });
+      else notRun = next;
+      break;
+    }
+    if (s.outcome !== 'done') { notRun = next; break; }
+  }
+  return say(context, steps.map(x => x.line).join(' '), steps, by, notRun);
+}
+/** Run one Mac command, or ask first when its pill says so; returns LocAI's line (already said). Never throws but for Stop. */
+export const runMacCommand = (cmd: MacCommand, context: TaiResponderContext, by: RequestedBy = 'owner-intent', deps: MacCommandDeps = {}, confirmation?: string): Promise<string> =>
+  runMacCommands([cmd], context, by, deps, confirmation);
+
+/** His answer to her "Asks first" question: yes runs exactly that command once (then the rest, in order); no says so;
+ *  anything else goes on. */
 export function withMacCommands<T extends TaiResponder>(responder: T, deps: MacCommandDeps = {}): T {
   const wrapped = Object.create(responder) as T;
   const now = deps.now ?? Date.now;
@@ -124,8 +155,8 @@ export function withMacCommands<T extends TaiResponder>(responder: T, deps: MacC
       pending.delete(key);
       if (ask.expiresAt > now()) {
         const call = commandCall(ask.cmd);
-        if (confirmsRun(text)) return runMacCommand(ask.cmd, context, 'owner-intent', deps, confirmCapabilityRun(call.id, call.args));
-        if (declinesRun(text)) return say(context, `Okay, I won't.`, ask.cmd, 'declined', 'owner-intent');
+        if (confirmsRun(text)) return runMacCommands([ask.cmd, ...ask.rest], context, 'owner-intent', deps, confirmCapabilityRun(call.id, call.args));
+        if (declinesRun(text)) return say(context, `Okay, I won't.`, [{ cmd: ask.cmd, line: '', outcome: 'declined' }], 'owner-intent', ask.rest[0] ?? null);
       }
     }
     return responder.respond(text, context);

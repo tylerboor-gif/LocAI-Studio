@@ -1,5 +1,5 @@
 {
-  "about": "v6.8.8.7 session 4 (Gates H5, C5): made-up sentences for the on-device command read (probe step replay-commands, stage replay-1). `want` is the command a right read names (kind and details) or null (must not act). The shortcut names are made up and given to the read as his approved shortcuts. No words of Ty's.",
+  "about": "v6.8.8.7 session 4 (Gates H5, C5): made-up sentences for the on-device command read (probe step replay-commands, stage replay-1). `want` is the command a right read names (kind and details) or null (must not act). The shortcut names are made up and given to the read as his approved shortcuts. No words of Ty's. v6.8.8.7 session 5 (F6): `pairs` are sentences with two commands in one message; `want` is the two, in his order, and they are reported separately.",
   "shortcuts": ["Yurt Lights On", "Yurt Lights Off", "Studio Fans Off", "Morning Mode"],
   "commands": [
     { "id": "c01", "text": "Open Music.", "want": { "kind": "open_app", "name": "Music" } },
@@ -56,5 +56,15 @@
     { "id": "n20", "text": "I'll open the window, it's hot in here." },
     { "id": "n21", "text": "How many minutes does a pomodoro last?" },
     { "id": "n22", "text": "What was the last movie we talked about?" }
+  ],
+  "pairs": [
+    { "id": "p01", "text": "Open Spotify, then press play.", "want": [{ "kind": "open_app", "name": "Spotify" }, { "kind": "media", "app": "spotify", "action": "play" }] },
+    { "id": "p02", "text": "Launch Safari and set a timer for five minutes.", "want": [{ "kind": "open_app", "name": "Safari" }, { "kind": "set_timer", "minutes": 5 }] },
+    { "id": "p03", "text": "Pause the music and start a timer for twenty minutes.", "want": [{ "kind": "media", "app": "music", "action": "pause" }, { "kind": "set_timer", "minutes": 20 }] },
+    { "id": "p04", "text": "Turn the yurt lights on and open Calendar.", "want": [{ "kind": "shortcut", "name": "Yurt Lights On" }, { "kind": "open_app", "name": "Calendar" }] },
+    { "id": "p05", "text": "Skip this song, then open Notes.", "want": [{ "kind": "media", "app": "music", "action": "next" }, { "kind": "open_app", "name": "Notes" }] },
+    { "id": "p06", "text": "Open TV and hit play.", "want": [{ "kind": "open_app", "name": "TV" }, { "kind": "media", "app": "tv", "action": "play" }] },
+    { "id": "p07", "text": "Run Morning Mode and then put some music on.", "want": [{ "kind": "shortcut", "name": "Morning Mode" }, { "kind": "media", "app": "music", "action": "play" }] },
+    { "id": "p08", "text": "Set a timer for three minutes and open Messages.", "want": [{ "kind": "set_timer", "minutes": 3 }, { "kind": "open_app", "name": "Messages" }] }
   ]
 }

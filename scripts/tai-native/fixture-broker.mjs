@@ -15,6 +15,7 @@ import { connect } from 'node:net';
 import { readFileSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { createSensesTwins } from './fixture-senses.mjs';
+import { decideSchemaProblem } from './apple-decide-kinds.mjs';
 import { VOICE_TUNING_DEFAULTS, VOICE_TUNING_PARAMETERS, validateVoiceTuning } from './voice-tuning.mjs';
 
 const argv = process.argv.slice(2);
@@ -607,8 +608,9 @@ const appleModel = {
     }
     if (call.op === 'decide') {
       const schema = a.schema, prompt = String(a.prompt ?? '');
-      if (!prompt || !schema || typeof schema.name !== 'string' || !Array.isArray(schema.fields) || !schema.fields.length || schema.fields.length > 16) return call.fail('invalid', 'decide needs a prompt and a schema {name, fields[1–16]}.', 'invalid');
-      if (schema.fields.some(f => !f || typeof f.name !== 'string' || !['enum', 'boolean', 'string'].includes(f.kind) || (f.kind === 'enum' && !(Array.isArray(f.choices) && f.choices.length)))) return call.fail('invalid', 'Every schema field needs a name and kind; enums need choices.', 'invalid');
+      // v6.8.8.7 s5 (F2): Senses' own rule, from the one shared list.
+      const problem = prompt ? decideSchemaProblem(schema) : 'decide needs a prompt and a schema {name, fields[1–16]}.';
+      if (problem) return call.fail('invalid', problem, 'invalid');
       if (prompt.includes('GUARDRAIL')) return call.fail('guardrail-refusal', "Apple's guardrails declined this decision.", 'guardrail-refusal');
       // v6.8.8 P1b: the decision runs under the guardrails it is asked with and says so; its time is split as LocAI Senses splits it.
       const decideMode = a.guardrails ?? 'default';

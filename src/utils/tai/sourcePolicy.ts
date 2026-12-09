@@ -49,7 +49,10 @@ export function effectiveRestrictions(history: readonly TaiTurnV1[], o: { paid?:
   const seen = new Set<PaidSeeable>();
   for (const t of history) {
     const own = ownRestrictions(t, o);
-    const lineage = t.role === 'assistant' && t.route?.answeredBy !== 'cloud' ? [...seen] : [];
+    // v6.8.8.7 s5 (F1): for the paid lane, a reply the paid brain itself wrote was packed through this same policy, so it
+    // was sent nothing withheld and inherits nothing; what it saw was already the paid brain's to see.
+    const paidWrote = !!o.paid && t.role === 'assistant' && t.route?.deepBrain === 'paid';
+    const lineage = t.role === 'assistant' && t.route?.answeredBy !== 'cloud' && !paidWrote ? [...seen] : [];
     const all = [...new Set([...own, ...lineage])];
     out.set(t.id, all);
     for (const r of own) seen.add(r);

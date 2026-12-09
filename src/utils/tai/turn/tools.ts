@@ -20,11 +20,14 @@ const fn = (name: string, description: string, properties: Record<string, { type
 const him = PERSONA_RECORD.boss.name;
 /** The five tools. No tool at all is the sixth choice: answer him directly. */
 export const TURN_TOOLS = Object.freeze([
-  fn('look_up', 'Search the web for current facts.', { query: { type: 'string', description: `What to search for: a short search query, not ${him}'s sentence.` } }),
+  // v6.8.8.7 s5 (F5): the web is for what may have changed or what she cannot know, not for what she already knows.
+  fn('look_up', 'Search the web for facts that may have changed since you learned them, or that you cannot know yourself. Not for general knowledge you already have.', { query: { type: 'string', description: `What to search for: a short search query, not ${him}'s sentence.` } }),
   fn('read_calendar', `Read ${him}'s calendar for those days.`, { from: { type: 'string', description: 'The first day, YYYY-MM-DD.' }, to: { type: 'string', description: 'The last day, YYYY-MM-DD.' } }),
-  fn('remember', `Keep something ${him} told you about himself or asked you to remember.`, { fact: { type: 'string', description: 'The fact to keep, in one short sentence.' } }),
+  // v6.8.8.7 s5 (F3): anything he asks her to keep or remember, about anyone or anything, not only about himself.
+  fn('remember', `Keep anything ${him} asks you to keep or remember, about anyone or anything. Call this instead of only saying you will remember.`, { fact: { type: 'string', description: 'What to keep, in one short sentence.' } }),
   fn('start_errand', `${him} asked you to do something for him that takes steps on a site (book, order, reserve).`, { request: { type: 'string', description: 'What he asked you to do, in one sentence.' } }),
-  fn('wait', `${him} asked you to hold on.`),
+  // v6.8.8.7 s5 (F3): "hold on" calls it; it is not answered in words.
+  fn('wait', `${him} asks you to hold on, wait or give him a moment. Call this instead of answering in words.`),
 ]);
 /* v6.8.8.7 s4 (Gate H): her hands on the Mac, as tools for the deep brain (the same commands the on-device command read
    reads; both run through mac/commands.ts and the dispatcher, whose "Asks first" / "On her own" pill decides). */
@@ -38,28 +41,35 @@ export const TIMER_TOOLS = Object.freeze([
   fn('cancel_timer', `Cancel a timer when ${him} asks.`, { label: { type: 'string', description: 'Which one, by what it is for, only when he said.' } }, ['label']),
   fn('time_left', `Say how long is left on ${him}'s timers when he asks.`),
 ]);
-/** H3: his approved shortcuts as one tool, with their names and his "Run freely" or "Ask first" choice. LocAI confirms
- *  every run with him (his existing Ask-first path). Null when he has none. Pure. */
+/** H3: his approved shortcuts as one tool, with their names and his "Run freely" or "Ask first" choice. v6.8.8.7 s5 (F8):
+ *  one marked run freely runs at his word; LocAI confirms the others with him (his Ask-first path). Null when he has none. Pure. */
 export function shortcutTool(list: ReadonlyArray<{ name: string; approval: 'free' | 'ask' }>) {
   const shown = list.slice(0, 20), names = shown.map(s => `${s.name} (${s.approval === 'free' ? 'run freely' : 'ask first'})`).join('; ').slice(0, 900);
-  return shown.length ? fn('run_shortcut', `Run one of ${him}'s approved shortcuts by its exact name when what he asks for is what it does: ${names}. LocAI asks him to confirm the run.`,
+  return shown.length ? fn('run_shortcut', `Run one of ${him}'s approved shortcuts by its exact name when what he asks for is what it does: ${names}. Those marked run freely run at once; LocAI asks him to confirm the others.`,
     { name: { type: 'string', description: 'The shortcut\'s exact name from the list.' }, input: { type: 'string', description: 'Text to give it, only when he said some.' } }, ['input']) : null;
 }
+/** v6.8.8.7 s5 (F4): while an errand waits on his answer in this conversation, one tool says his message answers it. The
+ *  question is given as data (LocAI's own line never reaches a model's transcript). Null when nothing waits. Pure. */
+export function errandAnswerTool(question: string | null | undefined) {
+  const q = String(question ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  return q ? fn('answer_errand', `Call this only when ${him}'s message answers this question LocAI asked him about an errand: "${q}". Not for anything else.`) : null;
+}
 type TurnTool = ReturnType<typeof fn>;
-/** The deep brain's tools this turn: the five, her Mac commands, and his shortcuts when he has approved any. Pure over its inputs. */
-export function turnToolsNow(o: { shortcuts?: ReadonlyArray<{ name: string; approval: 'free' | 'ask' }>; extra?: readonly TurnTool[] } = {}): TurnTool[] {
-  const sc = shortcutTool(o.shortcuts ?? []);
-  return [...TURN_TOOLS, ...MAC_TOOLS, ...TIMER_TOOLS, ...(sc ? [sc] : []), ...(o.extra ?? [])];
+/** The deep brain's tools this turn: the five, her Mac commands, his shortcuts when he has approved any, and the errand's
+ *  answer while one waits. Pure over its inputs. */
+export function turnToolsNow(o: { shortcuts?: ReadonlyArray<{ name: string; approval: 'free' | 'ask' }>; extra?: readonly TurnTool[]; errandQuestion?: string | null } = {}): TurnTool[] {
+  const sc = shortcutTool(o.shortcuts ?? []), ea = errandAnswerTool(o.errandQuestion);
+  return [...TURN_TOOLS, ...MAC_TOOLS, ...TIMER_TOOLS, ...(sc ? [sc] : []), ...(ea ? [ea] : []), ...(o.extra ?? [])];
 }
 /** The tool each act is, and back. */
-export const TOOL_ACT: Readonly<Record<string, TurnAct>> = Object.freeze({ look_up: 'look_up', read_calendar: 'calendar', remember: 'remember', start_errand: 'errand', wait: 'wait',
+export const TOOL_ACT: Readonly<Record<string, TurnAct>> = Object.freeze({ look_up: 'look_up', read_calendar: 'calendar', remember: 'remember', start_errand: 'errand', answer_errand: 'errand', wait: 'wait',
   open_app: 'command', control_media: 'command', run_shortcut: 'command', set_timer: 'command', cancel_timer: 'command', time_left: 'command' });
 
 /** v6.8.8.7 s2 (Gate T2): the rule beside the tools when the deep brain answers a turn with them (its persona and the
  *  turn's note already say who she is). */
-export const TURN_TOOLS_RULE = `Use one of your tools only when it is needed; otherwise answer ${him} directly. Never look something up that he only wants to talk about. Never start an errand for a question. When he asks you to remember something about himself, keep it with remember. When he asks you to open an app, play or pause music, set or cancel a timer, or do what one of his shortcuts does, use that tool; a question about apps, music or timers is answered, not acted on.`;
+export const TURN_TOOLS_RULE = `Use one of your tools only when it is needed; otherwise answer ${him} directly. Answer what you already know yourself; look up only what may have changed or what you cannot know. Never look something up that he only wants to talk about. Never start an errand for a question. When he asks you to keep or remember anything, about anyone, call remember. When he asks you to hold on or wait, call wait and answer nothing in words. When he asks you to open an app, play or pause music, set or cancel a timer, or do what one of his shortcuts does, use that tool; when he asks for two of these at once, call both, in his order. A question about apps, music or timers is answered, not acted on.`;
 /** The one paragraph beside the tools. */
-export const TURN_TOOLS_INSTRUCTION = `You are ${PERSONA_RECORD.spokenName}, ${him}'s assistant in LocAI. Answer ${him} directly unless a tool is needed. Never look something up that he only wants to talk about. Never start an errand for a question.`;
+export const TURN_TOOLS_INSTRUCTION = `You are ${PERSONA_RECORD.spokenName}, ${him}'s assistant in LocAI. Answer ${him} directly unless a tool is needed. Answer what you already know yourself; look up only what may have changed or what you cannot know. Never look something up that he only wants to talk about. Never start an errand for a question.`;
 
 export interface ReaderTurn { said: string; reply?: string }
 /** The candidate's messages for one turn: the paragraph (with today's date, for the calendar), the turns before it in its

@@ -38,9 +38,18 @@ export function commandFields(shortcuts: readonly string[] = []) {
     Object.freeze({ name: 'app_name', kind: 'string', description: 'For open_app: the app\'s name as he said it. Otherwise empty.' }),
     Object.freeze({ name: 'media_app', kind: 'enum', choices: ['none', ...MEDIA_APPS], description: 'For media: which app; music when he names none. Otherwise none.' }),
     Object.freeze({ name: 'media_action', kind: 'enum', choices: ['none', ...MEDIA_ACTIONS], description: 'For media: play, pause, next or previous. Otherwise none.' }),
-    Object.freeze({ name: 'minutes', kind: 'number', description: 'For set_timer: how long, in minutes (a minute and a half is 1.5). Otherwise 0.' }),
+    // v6.8.8.7 s5 (F2): a string LocAI parses (mac/macCommand.ts timerMinutes): LocAI Senses' `decide` takes enum, boolean
+    // and string fields only (scripts/tai-native/apple-decide-kinds.mjs); a number field failed every read on his Mac.
+    Object.freeze({ name: 'minutes', kind: 'string', description: 'For set_timer: how long, in minutes, as a number written in digits (a minute and a half is 1.5). Otherwise empty.' }),
     Object.freeze({ name: 'timer_label', kind: 'string', description: 'For set_timer or cancel_timer: what the timer is for, when he says (tea, pasta). Otherwise empty.' }),
     ...(shortcuts.length ? [Object.freeze({ name: 'shortcut', kind: 'enum', choices: ['none', ...shortcuts], description: 'For shortcut: the one of his shortcuts that does what he asks. Otherwise none.' })] : []),
+    /* v6.8.8.7 s5 (F6): a second command in the same message, in his order (open an app, then play in it). Its own few
+       fields; a second media command uses media_app (music when none). Kept within Senses' 16 fields with the turn facts. */
+    Object.freeze({ name: 'then_command', kind: 'enum', choices: [...kinds], description: `none unless the same message also tells ${TIA} to do a second one of these after the first, in his order. Otherwise none.` }),
+    Object.freeze({ name: 'then_app_name', kind: 'string', description: 'For a second open_app: the app\'s name as he said it. Otherwise empty.' }),
+    Object.freeze({ name: 'then_media_action', kind: 'enum', choices: ['none', ...MEDIA_ACTIONS], description: 'For a second media: play, pause, next or previous. Otherwise none.' }),
+    Object.freeze({ name: 'then_minutes', kind: 'string', description: 'For a second set_timer: how long, in minutes, as a number written in digits. Otherwise empty.' }),
+    ...(shortcuts.length ? [Object.freeze({ name: 'then_shortcut', kind: 'enum', choices: ['none', ...shortcuts], description: 'For a second shortcut: which of his shortcuts. Otherwise none.' })] : []),
   ]);
 }
 export const commandSchema = (shortcuts: readonly string[] = []) => Object.freeze({ name: 'TaiMacCommand', fields: commandFields(shortcuts) });
@@ -60,4 +69,12 @@ export function commandOf(values: unknown, shortcuts: readonly string[] = []): M
     case 'time_left': return { kind: 'time_left' };
     default: return null;
   }
+}
+/** v6.8.8.7 s5 (F6): the commands the values name, in his order: the first, then a second when the read named one (at most
+ *  two). The second's details are read from its own fields (a second media command shares media_app). Pure. */
+export function commandsOf(values: unknown, shortcuts: readonly string[] = []): MacCommand[] {
+  const v = (values as Record<string, unknown> | null) ?? {}, first = commandOf(v, shortcuts);
+  if (!first) return [];
+  const then = typeof v.then_command === 'string' && v.then_command !== 'none' ? commandOf({ command: v.then_command, app_name: v.then_app_name, media_app: v.media_app, media_action: v.then_media_action, minutes: v.then_minutes, shortcut: v.then_shortcut }, shortcuts) : null;
+  return then ? [first, then] : [first];
 }

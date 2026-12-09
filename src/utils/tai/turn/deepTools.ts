@@ -12,6 +12,10 @@
 // If the model's turn has words and a tool call, her words are the reply and no second call is made, unless the result
 // has to be said (a lookup, the calendar). One tool is run per turn: the first of the five it called (turn/tools.ts
 // actOfToolCalls), the others are recorded, not run. Cloud Pro and Qwen take no tools.
+// v6.8.8.7 s5 (F6): when the first is a Mac command (open an app, media, a timer, a shortcut), up to two Mac commands it
+// called run, in the order called, each through the dispatcher with its own pill, said in one marked line
+// (mac/commands.ts runMacCommands); any other call is recorded as not run (`deepTool.notRun`).
+// v6.8.8.7 s5 (F4): answer_errand(): his message answers the question an errand waits on; the errand reads it.
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiTurnRoute } from '../sessionProtocol';
 import { TOOL_ACT } from './tools';
@@ -19,17 +23,20 @@ import { lookUp, freshQuery } from '../browser/webLookup';
 import { rangeOfDays, hostReadCalendarDays, answerFromHostRead, HOST_READ_FAILED } from '../senses/hostFirst';
 import type { HybridSenses } from '../senses/senseContext';
 import { keepThisTurn } from '../memory/keepTold';
-import { startErrand } from '../errands/errand';
+import { startErrand, errandHooks } from '../errands/errand';
 import { sayHold } from '../floor/holdLine';
-import { runMacCommand, cleanAppName, MEDIA_APPS, MEDIA_ACTIONS, type MacCommand, type MediaApp, type MediaAction } from '../mac/commands';
+import { runMacCommands, cleanAppName, MEDIA_APPS, MEDIA_ACTIONS, type MacCommand, type MediaApp, type MediaAction } from '../mac/commands';
 import { timerMinutes, timerLabel } from '../mac/macCommand';
 
 export interface DeepToolCall { id: string; name: string; arguments: string }
 export interface DeepToolDeps {
   lookUp?: typeof lookUp; readCalendar?: typeof hostReadCalendarDays; answerFromRead?: typeof answerFromHostRead; senses?: HybridSenses;
   keep?: typeof keepThisTurn; startErrand?: typeof startErrand; hold?: typeof sayHold; now?: () => Date;
-  /** v6.8.8.7 s4 (H): her Mac commands (mac/commands.ts runMacCommand: the dispatcher, his pill, LocAI's line). */ mac?: typeof runMacCommand;
+  /** v6.8.8.7 s4 (H), s5 (F6): her Mac commands (mac/commands.ts runMacCommands: the dispatcher, each pill, LocAI's line). */ mac?: typeof runMacCommands;
+  /** v6.8.8.7 s5 (F4): the errand's own read of his answer (errands/errand.ts errandHooks.revise). */ reviseErrand?: (text: string, ctx: TaiResponderContext) => Promise<string | null>;
 }
+/** v6.8.8.7 s5 (F6): the tools that are Mac commands. */
+export const MAC_COMMAND_TOOLS: ReadonlySet<string> = new Set(['open_app', 'control_media', 'run_shortcut', 'set_timer', 'cancel_timer', 'time_left']);
 /** A call's arguments as an object (a model's JSON can be broken: then none). Pure. */
 export function toolArgs(raw: string): Record<string, unknown> {
   try { const v = JSON.parse(String(raw ?? '')); return v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {}; } catch { return {}; }
@@ -50,7 +57,12 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
   if (!call) { route({ deepTool: { called: o.calls.map(c => c.name.slice(0, 40)).slice(0, 4), ran: null } }); return words; }
   const args = toolArgs(call.arguments), again: TaiResponderContext = { ...context, turnTools: undefined, cloudAuto: undefined };
   const said = (rest: string) => (words && rest ? `${words} ${rest}` : words || rest);
-  route({ deepTool: { called: o.calls.map(c => c.name.slice(0, 40)).slice(0, 4), ran: call.name } });
+  const called = o.calls.map(c => c.name.slice(0, 40)).slice(0, 4);
+  // F6: up to two Mac commands, in the order called, when the first known call is one; every other call is not run.
+  const macRun = MAC_COMMAND_TOOLS.has(call.name) ? o.calls.filter(c => MAC_COMMAND_TOOLS.has(c.name)).map(c => ({ c, cmd: macCommandOf(c.name, toolArgs(c.arguments)) })).filter(x => x.cmd).slice(0, 2) : [];
+  const ranNames = macRun.length ? macRun.map(x => x.c) : [call];
+  const notRun = o.calls.filter(c => !ranNames.includes(c)).map(c => c.name.slice(0, 40)).slice(0, 4);
+  route({ deepTool: { called, ran: call.name, ...(macRun.length > 1 ? { also: macRun[1]!.c.name.slice(0, 40) } : {}), ...(notRun.length ? { notRun } : {}) } });
   switch (call.name) {
     case 'look_up': {
       // The model's own query (bounded); his sentence only when it gave none.
@@ -92,9 +104,16 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
     /* v6.8.8.7 s4 (H1 to H3): a Mac command the deep brain called runs where the on-device command read's runs
        (mac/commands.ts): through the dispatcher, his "Asks first" / "On her own" pill deciding, LocAI's own marked line. */
     case 'open_app': case 'control_media': case 'run_shortcut': case 'set_timer': case 'cancel_timer': case 'time_left': {
-      const cmd = macCommandOf(call.name, args);
-      if (!cmd) return words || seat.respond(text, again);   // a call LocAI cannot read: answered as any turn
-      const line = await (d.mac ?? runMacCommand)(cmd, context, 'conductor');
+      if (!macRun.length) return words || seat.respond(text, again);   // a call LocAI cannot read: answered as any turn
+      const line = await (d.mac ?? runMacCommands)(macRun.map(x => x.cmd!), context, 'conductor');
+      return words ? `${words} ${line}` : line;
+    }
+    case 'answer_errand': {
+      // F4: the deep brain read his message as his answer to the errand's question; the errand reads its details. When
+      // it cannot use them, the errand keeps waiting and the turn is answered as any turn.
+      const line = await (d.reviseErrand ?? errandHooks.revise)(text, context).catch(() => null);
+      if (line == null) return words || seat.respond(text, again);
+      context.onText?.(line);
       return words ? `${words} ${line}` : line;
     }
     default: return words;

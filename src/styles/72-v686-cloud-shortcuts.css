@@ -9,6 +9,8 @@
 .tai-pill-tertiary{min-height:22px;padding:3px 10px;font-size:11px}
 .tai-lane-status{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
 .tai-lane-reason{flex-basis:100%;margin:0;text-wrap:pretty}
+/* v6.8.8.7 s5 (F8): the one line under a "Run freely" shortcut, on its own line within the row. */
+.tai-shortcut-freely{flex-basis:100%;margin:0;text-wrap:pretty}
 .tai-cloud-lane{padding-top:8px;border-top:1px solid var(--border)}
 .tai-cloud-lane .taui-control-note{text-wrap:pretty}
 .tai-shortcuts{display:grid;gap:8px;min-width:0;padding:10px;border:1px solid var(--border);border-radius:12px;background:color-mix(in srgb,var(--bg2) 80%,transparent)}

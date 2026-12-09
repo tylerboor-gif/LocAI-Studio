@@ -36,7 +36,9 @@ import { loadCloudPrefs, saveCloudPrefs } from '../cloudPrefs';
 import { invalidatePccAccount, setMeanwhileWords } from './pccAccount';
 import { loadDeepFallback, offerDeepChoice, type DeepFallback } from './deepChoice';
 import { deepToolsOn } from '../router/intents';
-import { TURN_TOOLS, TURN_TOOLS_RULE } from '../turn/tools';
+import { TURN_TOOLS, TURN_TOOLS_RULE, errandAnswerTool } from '../turn/tools';
+/** The five, and the errand's answer while one waits (F4); host.ts gives the whole list. */
+const defaultTools = (c?: TaiResponderContext): TurnToolList => { const ea = errandAnswerTool(c?.errandQuestion); return ea ? [...TURN_TOOLS, ea] : TURN_TOOLS; };
 type TurnToolList = ReadonlyArray<typeof TURN_TOOLS[number]>;
 import { runDeepTool, type DeepToolCall, type DeepToolDeps } from '../turn/deepTools';
 import { setQueryWriterChain, type QueryWriterId } from '../browser/queryWriter';
@@ -168,7 +170,7 @@ export interface DeepSeatDeps {
    *  Ty's replay is read), and what runs them (turn/deepTools.ts). */
   tools?: () => boolean; toolDeps?: DeepToolDeps; runTool?: typeof runDeepTool;
   /** v6.8.8.7 s4 (H): the tools this turn (the five, her Mac commands, his shortcuts; turn/tools.ts turnToolsNow). Default: the five. */
-  toolList?: () => TurnToolList;
+  toolList?: (/** v6.8.8.7 s5 (F4): the turn's context (its errand question) */ context?: TaiResponderContext) => TurnToolList;
   now?: () => number; idleStopMs?: number;
 }
 export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastBrain: DeepAnswerer | null; readonly qwenPrepared: boolean } {
@@ -258,7 +260,7 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
     const calls: DeepToolCall[] = [];
     const onText = (t: string) => { if (t) { if (change && !lead) lead = say(context, change); spoke = true; } context.onText?.(t); };
     try {
-      const out = await d.paid!.respond(text, { ...context, hold: undefined, onText, ...(withTools ? { turnTools: { tools: (d.toolList ?? (() => TURN_TOOLS))(), rule: TURN_TOOLS_RULE, onCall: c => { calls.push(c); } } } : {}) });
+      const out = await d.paid!.respond(text, { ...context, hold: undefined, onText, ...(withTools ? { turnTools: { tools: (d.toolList ?? defaultTools)(context), rule: TURN_TOOLS_RULE, onCall: c => { calls.push(c); } } } : {}) });
       lastBrain = 'paid'; lastDeep = 'paid'; paidNoteSaid = null;
       if (!calls.length) return lead + out;
       if (change && !lead) lead = say(context, change);
@@ -409,7 +411,7 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
         const onText = (t: string) => { if (t) { if (!spoke && back && pick.why !== 'image') lead = say(context, back); spoke = true; } context.onText?.(t); };
         let out: string;
         try {
-          out = await d.pcc.respond(text, { ...context, hold: undefined, onText, ...(withTools ? { turnTools: { tools: (d.toolList ?? (() => TURN_TOOLS))(), rule: TURN_TOOLS_RULE, onCall: c => { calls.push(c); } } } : {}) });
+          out = await d.pcc.respond(text, { ...context, hold: undefined, onText, ...(withTools ? { turnTools: { tools: (d.toolList ?? defaultTools)(context), rule: TURN_TOOLS_RULE, onCall: c => { calls.push(c); } } } : {}) });
           if (pick.why !== 'image') lastDeep = 'pcc';
         } catch (e) {
           pccPrepared = false;   // D4: a failed call forgets "ready"; the next turn reads the launcher's status again

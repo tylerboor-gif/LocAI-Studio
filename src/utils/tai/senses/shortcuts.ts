@@ -13,7 +13,7 @@
 // A shortcut's text output is the answer: empty output is a failed run. stderr is bounded natively and redacted here.
 import { nativeInvoke, NativeCallError, type NativeReceipt } from '../nativeClient';
 import { redactText } from '../../redact';
-import { shortcutApproval, shortcutIdentity, loadShortcutPrefs, shortcutToolCard, type ShortcutApproval } from '../shortcutPrefs';
+import { shortcutApproval, shortcutIdentity, shortcutRunsFreely, loadShortcutPrefs, shortcutToolCard, type ShortcutApproval } from '../shortcutPrefs';
 
 export const TAI_SHORTCUTS_FOLDER = 'TAI';
 /** The reserved shortcut names behind TIA's cloud brains. The owner names their shortcuts exactly this.
@@ -40,7 +40,8 @@ export const isReservedShortcut = (name: string) => isLaneShortcut(name) || name
  *  approved, in the TAI folder, switched on, taking no file, not one of LocAI's own lanes. With his choice. */
 export function shortcutsForTools(): Array<{ name: string; approval: ShortcutApproval }> {
   return loadShortcutPrefs().shortcuts.filter(s => s.approval && !s.missing && s.enabled !== false && !isReservedShortcut(s.name) && shortcutToolCard(s.name)?.input !== 'file')
-    .map(s => ({ name: s.name, approval: s.approval as ShortcutApproval })).slice(0, 40);
+    // v6.8.8.7 s5 (F8): "free" only when it truly runs at his word (shortcutRunsFreely); every other approval asks.
+    .map(s => ({ name: s.name, approval: (shortcutRunsFreely(s.name) ? 'free' : 'ask') as ShortcutApproval })).slice(0, 40);
 }
 /** A name that can never exist in the folder: the Gate S failure-handling check runs it to see the typed failure. */
 export const SMOKE_MISSING_SHORTCUT = 'LocAI smoke · no such shortcut';
@@ -96,8 +97,12 @@ export function runRefusal(name: string, auth: ShortcutAuthorization, now = Date
   if (isLaneShortcut(name)) return 'TAI Cloud, TAI Cloud Pro and TAI ChatGPT are TAI’s brains, not tools.';
   if (name === NOTES_SHORTCUT) return '“TAI Save to Notes” is TAI’s minutes lane; it runs from a minutes card, not as a tool.';
   const approval = shortcutApproval(name);
-  // v6.8.6.6 Gate 4b: macOS gives no fingerprint of a shortcut's definition, so an approved shortcut ("Ask first", or an
-  // older "Run freely") still needs the owner's confirmation of this exact run: same shortcut identity, same input.
+  // v6.8.8.7 s5 (F8): his standing "Run freely" for a shortcut that only looks something up or creates something
+  // (shortcutPrefs.ts shortcutRunsFreely): it runs at his word, without a confirmation of this run.
+  if (approval === 'free' && auth.kind === 'owner' && !auth.confirmation && shortcutRunsFreely(name)) return null;
+  // v6.8.6.6 Gate 4b: macOS gives no fingerprint of a shortcut's definition, so an approved shortcut ("Ask first", an
+  // older "Run freely", or one that sends or deletes) still needs the owner's confirmation of this exact run: same
+  // shortcut identity, same input.
   if (approval === 'ask' || approval === 'free') {
     const c = auth.confirmation ? confirmations.get(auth.confirmation) : undefined;
     if (!c || c.name !== name || c.expiresAt <= now) return 'This shortcut runs only after you confirm this exact run, and it has not been confirmed.';

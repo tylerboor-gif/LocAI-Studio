@@ -355,7 +355,9 @@ export interface TaiTurnRoute {
   /** v6.8.8.7 s3 (L1.4): the paid model that answered (its name), and what it used and cost (the turn's own record). */
   paidModel?: string;
   /** v6.8.8.7 s4 (H5, C5): a Mac command LocAI ran (or asked about): which, what came of it, and who read it (the on-device command read or the deep brain's tool). */
-  macCommand?: { kind: string; outcome: string; by: 'command-read' | 'deep-brain' };
+  /** v6.8.8.7 s5 (F7): under deep brain first, the on-device command read asked before the deep brain: how, its time, what it named. */
+  commandFirst?: { way: 'own-call' | 'turn-facts'; ms: number; command: string };
+  macCommand?: { kind: string; outcome: string; by: 'command-read' | 'deep-brain'; /** v6.8.8.7 s5 (F6): the second command, in his order */ then?: { kind: string; outcome: string }; /** F6: a second command not run (after a question or a failure) */ notRun?: string };
   /** v6.8.8.7 s4 (P10): this turn wanted the web and the web did not answer it, so her reply may offer to look (hybridBrain.ts). */
   webWanted?: boolean;
   paidSpend?: { provider: 'gemini' | 'anthropic'; model: string; inputTokens: number | null; outputTokens: number | null; costUsd: number | null; tools?: { on: string[]; used: Array<{ tool: string; count: number }>; usd: number | null } };
@@ -374,7 +376,7 @@ export interface TaiTurnRoute {
   /** L2.3: the paid brain he chose may not see what this turn needs (in words); the next brain in the chart answered. */
   paidWithheld?: string;
   /** v6.8.8.7 s2 (Gate T2): the tools the deep brain called this turn, the one LocAI ran, and how it went. */
-  deepTool?: { called: string[]; ran: string | null; outcome?: string };
+  deepTool?: { called: string[]; ran: string | null; outcome?: string; /** v6.8.8.7 s5 (F6): a second Mac command run */ also?: string; /** F6: calls recorded, not run */ notRun?: string[] };
   /** v6.8.8.7 s2 (Gate J1): LocAI opened or started something of its own on this turn (the replay judges it on answers). */
   hostAction?: 'waiting' | 'save' | 'hub';
   /** v6.8.8.7 s2 (Gate T3): the turn arrangement this turn ran under, when it was not `split`. */

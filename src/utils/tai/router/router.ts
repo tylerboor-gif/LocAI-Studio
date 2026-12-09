@@ -8,8 +8,9 @@
 // goes to Qwen, whose existing tools ask Ty through approval cards: no new automatic egress.
 // Every decision is written as a record (inputs, choice, alternatives, timings, outcome later). Never spoken aloud.
 import { nativeInvoke, NativeCallError } from '../nativeClient';
-import { personaWrittenNamePattern } from '../personaRecord';
-import { commandReadNow, commandFields, commandSchema, commandOf, COMMAND_CALL_INSTRUCTIONS, type CommandReadArrangement } from './commandRead';   // v6.8.8.7 s4 (H5, C5)
+import { personaWrittenNamePattern, PERSONA_RECORD } from '../personaRecord';
+import { commandReadNow, commandFields, commandSchema, commandsOf, COMMAND_CALL_INSTRUCTIONS, type CommandReadArrangement } from './commandRead';
+import type { MacCommand } from '../mac/macCommand';
 import { shortcutsForTools } from '../senses/shortcuts';
 import { continuesTopicOf, requestOf, actForMeOf, ACT_CALL, ERRAND_INTENT, ABOUT_HER_INTENT, LIVE_ACT_ARRANGEMENT, type ActArrangement, TURN_FACTS_INSTRUCTIONS, turnFactsSchema, DEFAULT_FAST_SET, DESK_ROUTER_SCHEMA, decisionPrompt, deskLookOf, deskRouterInstructions, hubFieldsOf, hubRouterInstructions, hubRouterSchema, ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, validateTypedRoute, type DecisionExchange, type Intent, type TypedRoute } from './intents';
 import { queueDecisionRecord, routingRulesForRouter, onRoutingRulesChanged, learnedNow, learnedRead, type RoutingRules } from '../telemetry/client';
@@ -83,6 +84,11 @@ export const appleActCall: ActAsk = async (prompt, signal) => {
     { prompt: decisionPrompt(prompt, null), instructions: ACT_CALL.instructions, schema: ACT_CALL.schema, temperature: 0 }, { signal, deadlineMs: 8000, trace: false });
   return { values: result.values, ms: result.ms };
 };
+/** v6.8.8.7 s5 (F4): the turn facts' field for a turn while an errand waits on his answer to her question (the question
+ *  is given to the read as data). True only when the read says his message answers it; never read from his words. Pure. */
+export function errandAnswerField(question: string) {
+  return Object.freeze({ name: 'answers_errand', kind: 'boolean', description: `True only if Ty's message answers this question about an errand: "${question.replace(/\s+/g, ' ').trim().slice(0, 300)}". False for anything else, such as a new request, a question, or something he asks ${PERSONA_RECORD.spokenName} to keep.` } as const);
+}
 /** v6.8.8.7 s4 (H5, C5; candidate own-call): his Mac command, read by a typed call of its own beside the decision. */
 export type CommandAsk = (prompt: string, signal: AbortSignal | undefined, shortcuts: readonly string[]) => Promise<{ values: Record<string, unknown>; ms?: number }>;
 export const appleCommandCall: CommandAsk = async (prompt, signal, shortcuts) => {
@@ -185,6 +191,23 @@ export function effectiveFastSet(r: RoutingRules | null): Set<Intent> {
   return set;
 }
 
+/** v6.8.8.7 s5 (F7, Ty 12-08): under "deep brain first", with the command read on, an unrecognised turn is read on this
+ *  Mac before any deep brain is asked: one after the other, never both at once (no paid or private-cloud call wasted on a
+ *  command). Its own call, or the turn-facts call with the read's fields, as the arrangement in use says. Null: the read
+ *  is off or failed (the turn goes on). */
+export async function readCommandsFirst(text: string, signal: AbortSignal | undefined, deps: { commandRead?: () => CommandReadArrangement | null; command?: CommandAsk; facts?: Facts; shortcutNames?: () => string[]; now?: () => number } = {}): Promise<{ commands: MacCommand[]; ms: number; way: CommandReadArrangement } | null> {
+  const way = (deps.commandRead ?? commandReadNow)();
+  if (!way) return null;
+  const names = (deps.shortcutNames ?? (() => shortcutsForTools().map(x => x.name)))(), now = deps.now ?? (() => Date.now()), t0 = now();
+  try {
+    const r = way === 'own-call' ? await (deps.command ?? appleCommandCall)(text, signal, names) : await (deps.facts ?? appleTurnFacts)(text, signal, null, commandFields(names));
+    return { commands: commandsOf(r.values, names), ms: Math.round(now() - t0), way };
+  } catch (e) {
+    if ((e as NativeCallError)?.code === 'cancelled' || signal?.aborted) throw e;
+    return null;
+  }
+}
+
 export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?: () => Promise<RoutingRules>; record?: (d: Record<string, unknown>) => void; now?: () => number;
   /** R5: the act arrangement (default LIVE_ACT_ARRANGEMENT) and the own call's asker (default appleActCall). */ actArrangement?: ActArrangement | null; act?: ActAsk;
   /** v6.8.8.7 s4 (H5, C5): the command read's arrangement now (default commandReadNow: off until Ty's run, on under his
@@ -201,7 +224,7 @@ export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?
   let cachedRules: RoutingRules | null = null, cachedAt = 0, refreshingRules: Promise<void> | null = null;
   const refreshRules = () => { refreshingRules ??= getRules().then(r => { cachedRules = r; cachedAt = now(); }, () => undefined).finally(() => { refreshingRules = null; }); return refreshingRules; };
   onRoutingRulesChanged(() => { cachedRules = null; cachedAt = 0; });
-  return async (text: string, context: TaiResponderContext, state: { appleReady: boolean; /** v6.8.7.3 D11: the desk's fact while the Desk Lab is live */ deskFact?: string; /** v6.8.7.5 Gate 8: the Hub's fact line */ hub?: { fact: string; jobs: boolean }; /** v6.8.8 close (F2): a follow-up's exchange */ exchange?: DecisionExchange | null }): Promise<RouteDecision> => {
+  return async (text: string, context: TaiResponderContext, state: { appleReady: boolean; /** v6.8.7.3 D11: the desk's fact while the Desk Lab is live */ deskFact?: string; /** v6.8.7.5 Gate 8: the Hub's fact line */ hub?: { fact: string; jobs: boolean }; /** v6.8.8 close (F2): a follow-up's exchange */ exchange?: DecisionExchange | null; /** v6.8.8.7 s5 (F4): the question an errand waits on */ errandQuestion?: string | null }): Promise<RouteDecision> => {
     const t0 = now(), decisionId = `route-${t0.toString(36)}-${++seq}`;
     const finish = (d: Omit<RouteDecision, 'decisionId' | 'routeMs'>, extra: Record<string, unknown> = {}): RouteDecision => {
       // v6.8.8.4 B7: the facts call's own time reaches the turn record (it was only in the decision record), so the
@@ -239,11 +262,16 @@ export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?
     if (!learnedRead()) await bounded;
     // H5/C5: the command read, beside the decision: its own call, or its fields in the turn-facts call (the measured candidates).
     const commandWay = commandNow(), names = commandWay ? shortcutNames() : [];
-    const [d, r, f, a, cm] = await Promise.allSettled([decide(text, context.signal, state.deskFact, state.hub, state.exchange ?? null), bounded, facts(text, context.signal, state.exchange ?? null, commandWay === 'turn-facts' ? commandFields(names) : []),
+    // F4: while an errand waits on his answer, the turn facts also say whether this turn answers its question.
+    const factsExtra = [...(commandWay === 'turn-facts' ? commandFields(names) : []), ...(state.errandQuestion ? [errandAnswerField(state.errandQuestion)] : [])];
+    const [d, r, f, a, cm] = await Promise.allSettled([decide(text, context.signal, state.deskFact, state.hub, state.exchange ?? null), bounded, facts(text, context.signal, state.exchange ?? null, factsExtra),
       arrangement === 'own-call' ? actAsk(text, context.signal) : Promise.resolve(null),
       commandWay === 'own-call' ? commandAsk(text, context.signal, names) : Promise.resolve(null)]);
-    const command = commandWay === 'own-call' ? (cm.status === 'fulfilled' && cm.value ? commandOf(cm.value.values, names) : null)
-      : commandWay === 'turn-facts' ? commandOf(f.status === 'fulfilled' ? f.value.values : null, names) : null;
+    // F6: up to two commands, in his order.
+    const commands: MacCommand[] = commandWay === 'own-call' ? (cm.status === 'fulfilled' && cm.value ? commandsOf(cm.value.values, names) : [])
+      : commandWay === 'turn-facts' ? commandsOf(f.status === 'fulfilled' ? f.value.values : null, names) : [];
+    const command = commands[0] ?? null, commandThen = commands[1] ?? null;
+    const answersErrand = !!state.errandQuestion && f.status === 'fulfilled' && f.value.values?.answers_errand === true;
     const commandMs = commandWay === 'own-call' && cm.status === 'fulfilled' && cm.value && Number.isFinite(cm.value.ms) ? Math.round(Number(cm.value.ms)) : undefined;
     const factValues = f.status === 'fulfilled' ? f.value.values : null, factsMs = f.status === 'fulfilled' && Number.isFinite(f.value.ms) ? Math.round(Number(f.value.ms)) : undefined;
     // R5: act for me, read from the arrangement in use (the facts' `act` request, the own call, or the decision's `errand`).
@@ -282,7 +310,7 @@ export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?
       : t.needs_fresh_information ? 'Needs fresh information: Qwen answers through its approved tools.'
       : !fast.has(t.intent) ? `${t.intent} is not in the fast lane${rules?.rules.find(x => x.intent === t.intent)?.demoted ? ' (demoted by recorded outcomes)' : ''}.`
       : 'The turn needs more than a short answer.';
-    return finish({ answer, tier: 'apple-model', intent: t.intent, fastLaneOk: t.fast_lane_ok, needsFreshInformation: t.needs_fresh_information, reasoningDepth: t.reasoning_depth, needsFrontier: t.needs_frontier, aboutTy: t.about_ty === true, request: t.request ?? 'none', ...(turnContinues !== undefined ? { continuesTopic: turnContinues } : {}), ...(turnActs ? { actForMe: true } : {}), ...(aboutHer ? { aboutHer: true } : {}), intentFrom, schemaValid: true, reason, ...(state.deskFact ? { needsDeskLook: deskLookOf(d.value.values) } : {}), ...(state.hub ? hubFieldsOf(d.value.values) : {}), ...(d.value.parts ? { decisionParts: d.value.parts } : {}), ...(command ? { command } : {}), ...(commandWay ? { commandRead: commandWay } : {}) },
+    return finish({ answer, tier: 'apple-model', intent: t.intent, fastLaneOk: t.fast_lane_ok, needsFreshInformation: t.needs_fresh_information, reasoningDepth: t.reasoning_depth, needsFrontier: t.needs_frontier, aboutTy: t.about_ty === true, request: t.request ?? 'none', ...(turnContinues !== undefined ? { continuesTopic: turnContinues } : {}), ...(turnActs ? { actForMe: true } : {}), ...(aboutHer ? { aboutHer: true } : {}), intentFrom, schemaValid: true, reason, ...(state.deskFact ? { needsDeskLook: deskLookOf(d.value.values) } : {}), ...(state.hub ? hubFieldsOf(d.value.values) : {}), ...(d.value.parts ? { decisionParts: d.value.parts } : {}), ...(command ? { command } : {}), ...(commandThen ? { commandThen } : {}), ...(commandWay ? { commandRead: commandWay } : {}), ...(answersErrand ? { answersErrand: true as const } : {}) },
       { decideMs: d.value.ms, ...(d.value.parts ? { decisionParts: d.value.parts } : {}), ...(d.value.roundTripMs != null ? { roundTripMs: d.value.roundTripMs } : {}), ...(factsMs != null ? { factsMs } : {}), ...(f.status === 'rejected' ? { factsFailed: true } : {}), ...(commandMs != null ? { commandMs } : {}) });   // Gate A item 7 (C): the decision record carries the parts too
   };
 }
