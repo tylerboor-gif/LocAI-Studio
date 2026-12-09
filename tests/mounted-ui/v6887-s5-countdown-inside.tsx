@@ -1,12 +1,12 @@
 // v6.8.8.7 session 5, Gate U4, mounted: the countdown pills inside the event horizon at 12 o'clock, and the rim's once-a-second
 // white pulse. The real TaiCountdowns on the real standing/timers.ts and the real launcher timer store (a temp folder) behind a
 // stand-in transport, the real horizonBus (horizon.publish reduced is what Calm motion and the system's reduced-motion setting
-// publish), and the stylesheet read as text. Made-up labels; timers are planted a few minutes ahead of the moment the test
+// publish; TaiDelivery reads horizonStill and hands the pills a `still` prop), and the stylesheet read as text. Made-up labels; timers are planted a few minutes ahead of the moment the test
 // runs (nothing reads today's date). $0, no Mac, no model, no network.
 // Proves: on the stage the pills sit inside the ring (data-tai-countdowns-at 12, is-inside, never is-up or is-mini), their top
 // between the ring's top and its centre, never below the ring and never in the composer (the pills are not inside one); on Mini
-// TIA the same place at her size (is-mini); horizonStill follows reduced; the rim is ticking (class is-ticking, data-ticking on)
-// only while a timer runs and motion is not still: Calm or reduced motion turns it off, back on when motion returns, a due mark
+// TIA the same place at her size (is-mini); horizonStill follows reduced and TaiDelivery passes it (the pills do not import the bus); the rim is
+// ticking (class is-ticking, data-ticking on) only while a timer runs and still is false: still={true} turns it off, back on at false, a due mark
 // alone does not tick, a timer and a due mark does; the stylesheet has the inside and mini rules, the one-second animation of
 // the rim's arc, and no animation under prefers-reduced-motion.
 import '../support/setup';
@@ -41,10 +41,11 @@ const rig = () => {
   setStandingTransportForTests((async () => ({ ok: true, status: 200, json: async () => ({}) }) as Response) as typeof fetch);
 };
 const off = () => { setTimersTransportForTests(null); setStandingTransportForTests(null); resetTimersForTests(); __resetHorizonForTests(); };
-const mount = async (anchor: Parameters<typeof TaiCountdowns>[0]['anchor']) => {
+const mount = async (anchor: Parameters<typeof TaiCountdowns>[0]['anchor'], still = false) => {
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
-  await act(async () => root.render(<TaiCountdowns anchor={anchor} />)); await settle(30);
-  return { host, unmount: async () => { await act(async () => root.unmount()); host.remove(); } };
+  const render = async (st: boolean) => { await act(async () => root.render(<TaiCountdowns anchor={anchor} still={st} />)); };
+  await render(still); await settle(30);
+  return { host, render, unmount: async () => { await act(async () => root.unmount()); host.remove(); } };
 };
 
 proves({ ...C, id: ID('the_place_is_inside_the_ring_at_12_o_clock_never_below_it'), sourceRef: 'TaiCountdowns.tsx countdownPlace, COUNTDOWN_MARK_CLEAR' }, () => {
@@ -86,27 +87,39 @@ await provesAsync({ ...C, id: ID('on_mini_tia_the_pills_are_inside_her_orb_at_he
   } finally { await m.unmount(); off(); }
 });
 
-await provesAsync({ ...C, id: ID('the_rim_ticks_only_while_a_timer_runs_and_motion_is_not_still'), sourceRef: 'TaiCountdowns (ticking: !horizonStill() && a timer), horizonBus.ts horizonStill' }, async () => {
-  rig(); const m = await mount({ mini: false, ring: { cx: 400, cy: 300, rh: 120 } });
+await provesAsync({ ...C, id: ID('the_rim_ticks_only_while_a_timer_runs_and_motion_is_not_still'), sourceRef: 'TaiCountdowns (still prop: ticking = !still && a timer)' }, async () => {
+  rig(); const m = await mount({ mini: false, ring: { cx: 400, cy: 300, rh: 120 } }, false);
   const rim = () => q('[data-tai-countdown-rim]', m.host)!;
   try {
-    assert.equal(horizonStill(), false, 'motion is on to begin with');
     // a due mark alone does not tick
     noteDueCountdown({ key: 'due:cal:e1:1', title: 'Mix review', at: Date.now() - 5 * MIN, dueAt: Date.now() + 8 * MIN + 500 }); await settle(30);
     assert.ok(rim(), 'a due mark draws the rim'); assert.equal(rim().getAttribute('data-ticking'), 'off', 'but a due mark alone does not tick'); assert.equal(rim().classList.contains('is-ticking'), false);
-    // a timer: it ticks
+    // a timer, still={false}: it ticks
     const id = plant('tea', 4 * MIN, 5 * MIN); await act(async () => { await readTimers(); }); await settle(30);
-    assert.equal(rim().getAttribute('data-ticking'), 'on', 'a running timer: ticking'); assert.ok(rim().classList.contains('is-ticking'), 'class and data say the same');
-    // Calm motion or reduced motion: still
-    await act(async () => { horizon.publish({ reduced: true }); }); await settle(30);
-    assert.equal(horizonStill(), true); assert.equal(rim().getAttribute('data-ticking'), 'off', 'Calm motion or reduced motion: the rim is still'); assert.equal(rim().classList.contains('is-ticking'), false);
+    assert.equal(rim().getAttribute('data-ticking'), 'on', 'a running timer, not still: ticking'); assert.ok(rim().classList.contains('is-ticking'), 'class and data say the same');
+    // still={true}: the rim is still, and still drains
+    await m.render(true); await settle(30);
+    assert.equal(rim().getAttribute('data-ticking'), 'off', 'still: the rim is not ticking'); assert.equal(rim().classList.contains('is-ticking'), false);
     assert.ok(rim(), 'the rim still drains: only the pulse stops'); assert.ok(Number(rim().getAttribute('data-left')) > 0);
-    await act(async () => { horizon.publish({ reduced: false }); }); await settle(30);
-    assert.equal(rim().getAttribute('data-ticking'), 'on', 'motion back: ticking again');
+    await m.render(false); await settle(30);
+    assert.equal(rim().getAttribute('data-ticking'), 'on', 'not still again: ticking again');
     // the timer cancelled: the due mark alone is left, and does not tick
     await act(async () => { q('[data-tai-countdown-cancel]', m.host)!.click(); await new Promise(r => setTimeout(r, 60)); });
     assert.equal(q(`[data-tai-countdown-id="${id}"]`, m.host), null); assert.equal(rim().getAttribute('data-ticking'), 'off', 'no timer running: not ticking');
   } finally { await m.unmount(); off(); }
+});
+
+await provesAsync({ ...C, id: ID('the_host_reads_horizon_still_and_passes_it_the_pills_stay_a_pure_view'), sourceRef: 'horizonBus.ts horizonStill; TaiDelivery.tsx still={still}; TaiCountdowns.tsx imports' }, async () => {
+  rig();
+  try {
+    assert.equal(horizonStill(), false, 'motion is on to begin with');
+    await act(async () => { horizon.publish({ reduced: true }); }); assert.equal(horizonStill(), true, 'Calm motion or reduced motion: still follows the published reduced');
+    await act(async () => { horizon.publish({ reduced: false }); }); assert.equal(horizonStill(), false, 'motion back');
+    const delivery = readFileSync('src/components/TaiDelivery.tsx', 'utf8');
+    assert.match(delivery, /horizonStill/, 'TaiDelivery reads horizonStill'); assert.ok(delivery.includes('still={still}'), 'and passes it to the pills');
+    const pills = readFileSync('src/components/tai/TaiCountdowns.tsx', 'utf8');
+    assert.doesNotMatch(pills, /^\s*import\b[^\n]*horizonBus/m, 'the pills do not import the horizon bus');
+  } finally { off(); }
 });
 
 proves({ ...C, id: ID('the_stylesheet_has_the_inside_rules_the_one_second_pulse_and_none_under_reduced_motion'), sourceRef: 'styles/78-ui-blocks.css .tai-countdowns.is-inside, .is-mini, .tai-countdown-rim.is-ticking, @keyframes tai-countdown-tick' }, () => {

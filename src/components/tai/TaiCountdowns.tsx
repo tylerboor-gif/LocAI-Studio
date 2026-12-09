@@ -8,7 +8,6 @@
 // The rim pulses white, subtly, once a second while a timer runs; it is still under Calm motion and reduced motion.
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { countdownsNow, subscribeCountdowns, countdownsRevision, fractionLeft, clockLeft, cancelTimer, type Countdown } from '../../utils/tai/standing/timers';
-import { subscribeHorizon, horizonStill } from './horizon/horizonBus';
 
 export type CountdownAnchor = { mini: true; orb: { left: number; top: number; width: number; height: number } } | { mini: false; ring: { cx: number; cy: number; rh: number } };
 /** U4: how far inside the ring's top the pills begin, as a share of its radius: clear of the 12 o'clock recording mark. */
@@ -26,9 +25,8 @@ export function countdownWords(c: Pick<Countdown, 'kind' | 'label' | 'endsAt'>, 
   return `${c.label ? `${c.label[0]!.toUpperCase()}${c.label.slice(1)}` : 'Timer'} · ${clockLeft(left)}`;
 }
 
-export function TaiCountdowns({ anchor }: { anchor: CountdownAnchor }) {
+export function TaiCountdowns({ anchor, still = false }: { anchor: CountdownAnchor; /** U4: Calm motion or reduced motion (the host reads the horizon's; the pills stay a pure view) */ still?: boolean }) {
   useSyncExternalStore(subscribeCountdowns, countdownsRevision, countdownsRevision);
-  const still = useSyncExternalStore(subscribeHorizon, horizonStill, horizonStill);   // U4: Calm motion or reduced motion
   const [now, setNow] = useState(() => Date.now());
   const list = countdownsNow(now);
   useEffect(() => { if (!list.length) return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [list.length]);
