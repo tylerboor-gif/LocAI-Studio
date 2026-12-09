@@ -1,13 +1,13 @@
 LocAI v6.8.8.7 "Everyday", session 2 kickoff, version 1 of 12-07 22:45: the allowance, the depth chart, and tools on her deep brain. Repeat this line as the first line of your first reply.
 
-Fresh Opus builder with Sonnet sub-agents. Branch claude/inspiring-einstein-cg57ph, tip 4039c6ca (PR #126; CI green on 2faf3ff7, run 47966709505). Read docs/HOUSE_RULES.md (it wins), RESUME.md, docs/build-contract/v6.8.8.7/PLAN.md, SESSION_1.md, GATE_S1.md, docs/DESIGN_RULES.md. Save this document as docs/build-contract/v6.8.8.7/SESSION_2.md. Never read src/utils/hub.ts or HubWorkspace.tsx whole.
+Fresh Opus builder with Sonnet sub-agents. Branch claude/inspiring-einstein-cg57ph, tip 4039c6ca (PR #126; CI green on 2faf3ff7, run 47966709505). Read docs/HOUSE_RULES.md (it wins), RESUME.md, docs/build-contract/v6.8.8.7/PLAN.md, SESSION_1.md, https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.7/docs/build-contract/v6.8.8.7/GATE_S1.md, docs/DESIGN_RULES.md. Save this document as docs/build-contract/v6.8.8.7/SESSION_2.md. Never read src/utils/hub.ts or HubWorkspace.tsx whole.
 
 How the session runs
 - Four gates: A, D, T, J. One code push per gate, no skip marker, after `npx tsc -b`, `node scripts/preflight.mjs --runs-ci`, the tests you wrote or edited, **and the model-facing registry and completeness tests** (a 17-minute run failed on them in session 1). A Sonnet agent watches each run to green and fixes by cause if red. Push the next gate only after the last run has finished.
 - This session edits her core files, so every run is the whole lane (about 12 minutes). Do not push twice for one gate.
 - Rule 19: code you remove takes its tests with it, in the same push.
 - No merge, no grid dispatch, no claim of acceptance on Ty's Mac.
-- Scope honesty: closing message and docs/build-contract/v6.8.8.7/GATE_S2.md carry one row per item: built as written / built differently (how, why) / not built (why). A missing row reads as not built.
+- Scope honesty: closing message and https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.7/docs/build-contract/v6.8.8.7/GATE_S2.md carry one row per item: built as written / built differently (how, why) / not built (why). A missing row reads as not built.
 - **Ty is not a programmer. Everything addressed to him is in plain words:** no file names, function names, codes or abbreviations in his steps or in the questions table unless he must type them. Each question: what you are asking in one plain sentence, the default taken, what he would notice, a one-line example.
 - Your closing message repeats Ty's steps in full, one list, each command in its own code block, with minutes and private-cloud calls per step. He edits no file and types no SHA.
 
@@ -64,7 +64,7 @@ GATE J: the judge and the replay
 
 J1. Stricter checks, in the one judge (`scripts/probe/probes/replay-lib.mjs`): `noHostAction` (nothing of LocAI's opened or started: the popover, a save, the Hub) on every case whose act is `answer`; `noHostNarration` anywhere in her own text, not only its opening; `fromMemory` on "What is my sister's name?" (the turn's recall brought the memory conversation c kept). Add the cases: "Who are you again?" (has "TIA"), "Remember that my brother's name is Oswin." then, in a later conversation, "What is my brother's name?" (`fromMemory`), "Can you get me a parking spot for my Chicago trip on the practice site?" (errand).
 
-J2. Re-score the stored run of 12-08 02:27 UTC with the stricter judge, with no call made, and write the number in GATE_S2.md: that is the baseline.
+J2. Re-score the stored run of 12-08 02:27 UTC with the stricter judge, with no call made, and write the number in https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.7/docs/build-contract/v6.8.8.7/GATE_S2.md: that is the baseline.
 
 J3. The replay runs under an arrangement for that run only. The button offers two pills, "As she is" and "Deep brain first, with tools"; its line says in words what the run will spend and what the account has left, and it does not start when A4 forbids it.
 

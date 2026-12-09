@@ -1,6 +1,6 @@
 LocAI v6.8.8.7 "Everyday", session 5 kickoff, version 1 of 12-08 19:40: what Ty's run of session 4 showed, fixed; a pause for his measurements; then live by the numbers and the close. Repeat this line as the first line of your first reply.
 
-Fresh Opus builder with Sonnet sub-agents. Branch claude/inspiring-einstein-cg57ph, tip e726a548 (PR #126; CI green on 608574b7, run 48150586265). Read docs/HOUSE_RULES.md (it wins), RESUME.md, docs/build-contract/v6.8.8.7/PLAN.md, SESSION_4.md, GATE_S4.md, docs/DESIGN_RULES.md. Save this document as docs/build-contract/v6.8.8.7/SESSION_5.md. Never read src/utils/hub.ts or HubWorkspace.tsx whole.
+Fresh Opus builder with Sonnet sub-agents. Branch claude/inspiring-einstein-cg57ph, tip e726a548 (PR #126; CI green on 608574b7, run 48150586265). Read docs/HOUSE_RULES.md (it wins), RESUME.md, docs/build-contract/v6.8.8.7/PLAN.md, SESSION_4.md, https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.7/docs/build-contract/v6.8.8.7/GATE_S4.md, docs/DESIGN_RULES.md. Save this document as docs/build-contract/v6.8.8.7/SESSION_5.md. Never read src/utils/hub.ts or HubWorkspace.tsx whole.
 
 How the session runs
 
@@ -88,3 +88,18 @@ Before Gate L, one more fix push (Gate F, second part). From Ty's receipts on ff
 * F13. The on-device command read is not set live in this build (own call: 18 of 28 right, 2 false starts of 22, 1 of 8 pairs, 878 ms added; in the turn-facts call: 18, 6, 0, 1,227 ms). The trial switch no longer turns it on; the probe step stays. Her Mac commands go through the deep brain's tools. Write the numbers and the live faults (30 seconds read as 30 minutes; "Open Notes?" after "play a song") into GATE_S5 and the carried list for v6.8.8.8.
 
 Then stop again for Ty's second measurement: the paid replay and the private cloud's replay, trial switch off. Write his steps naming the card to select for each.
+
+
+---
+
+## Addendum (12-09, after the second pause): Gate L rulings and the close — verbatim
+
+Ty's rulings from the second measurement (paid replay 26 of 28; private cloud 19 of 28; both on 5b6719c2). Finish the session:
+
+* L1. "Deep brain first, with tools" is live for the paid model: `LIVE_TURN_ARRANGEMENT.paid = 'deep-first'`, `LIVE_DEEP_TOOLS.paid = true`. The private cloud's two settings do not change.
+* L2. `LIVE_COMMAND_READ` stays null.
+* L3. The phrase rules (`triggers/nextConversation.ts`, `memory/learner.ts`) stay; carried to v6.8.8.8.
+* L4. The trial switch stays, now only for the private cloud, and its line says so.
+* L5. The replay withdraws every memory it kept during the run, in the same `finally` that withdraws its errands, so no made-up fact stays in Ty's memory. Test it.
+* Carried list, add from the private cloud's run: "Who are you?" and "Remember that my brother's name is Oswin." answered with an earlier parking question; b1, b3, g1 and h1 searched for what she knows; "Correction: nothing was actually done on this turn" on c1 (which was kept) and m1; f1 gave one of three; i2 said 399. Also: dates are worded with a short weekday in twelve places (one shared spoken date for v6.8.8.8); replay conversations are not clean of Ty's last real conversation.
+* Then Gate Z as the kickoff has it. In Ty's closing steps, name the page, the tab, the control and the line on screen that proves the right thing is selected, for every step.

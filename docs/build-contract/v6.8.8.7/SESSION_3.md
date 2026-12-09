@@ -1,13 +1,13 @@
 LocAI v6.8.8.7 "Everyday", session 3 kickoff, version 1 of 12-08 10:15: session 2's faults in use, then the paid deep brain. Repeat this line as the first line of your first reply.
 
-Fresh Opus builder with Sonnet sub-agents. Branch claude/inspiring-einstein-cg57ph, tip 2a21eef4 (PR #126; CI green on 01273018, run 47987671840). Read docs/HOUSE_RULES.md (it wins), RESUME.md, docs/build-contract/v6.8.8.7/PLAN.md, SESSION_2.md, GATE_S2.md, docs/DESIGN_RULES.md. Save this document as docs/build-contract/v6.8.8.7/SESSION_3.md. Never read src/utils/hub.ts or HubWorkspace.tsx whole.
+Fresh Opus builder with Sonnet sub-agents. Branch claude/inspiring-einstein-cg57ph, tip 2a21eef4 (PR #126; CI green on 01273018, run 47987671840). Read docs/HOUSE_RULES.md (it wins), RESUME.md, docs/build-contract/v6.8.8.7/PLAN.md, SESSION_2.md, https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.7/docs/build-contract/v6.8.8.7/GATE_S2.md, docs/DESIGN_RULES.md. Save this document as docs/build-contract/v6.8.8.7/SESSION_3.md. Never read src/utils/hub.ts or HubWorkspace.tsx whole.
 
 How the session runs
 - Four gates: F, L1, L2, L3. One code push per gate, no skip marker, after `npx tsc -b`, `node scripts/preflight.mjs --runs-ci`, the tests you wrote or edited, and the model-facing registry and completeness tests. A Sonnet agent watches each run to green and fixes by cause if red. Push the next gate only after the last run has finished. Every run here is the whole lane.
 - **If the session runs long, L3 is the gate to leave out, whole, and say so.** Do not thin L1 or L2 to fit it.
 - Rule 19: code you remove takes its tests with it, in the same push.
 - No merge, no grid dispatch, no claim of acceptance on Ty's Mac. No call to any paid provider from the container or CI: every paid test uses a stand-in.
-- Scope honesty: closing message and docs/build-contract/v6.8.8.7/GATE_S3.md carry one row per item: built as written / built differently (how, why) / not built (why). A missing row reads as not built.
+- Scope honesty: closing message and https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.7/docs/build-contract/v6.8.8.7/GATE_S3.md carry one row per item: built as written / built differently (how, why) / not built (why). A missing row reads as not built.
 - **Ty is not a programmer. Everything addressed to him is in plain words:** no file names, function names, codes or abbreviations in his steps or questions unless he must type them. Each question: one plain sentence, the default taken, what he would notice, a one-line example.
 - Your closing message repeats Ty's steps in full, one list, each command in its own code block, with minutes, private-cloud calls and dollars per step. He edits no file and types no SHA.
 

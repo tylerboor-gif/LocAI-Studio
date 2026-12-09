@@ -1,13 +1,13 @@
 LocAI v6.8.8.7 "Everyday", session 4 kickoff, version 1 of 12-08 13:30: the paid brain as Ty designed it, a true measurement of "deep brain first", her hands on the Mac, the countdown, and her day. Repeat this line as the first line of your first reply.
 
-Fresh Opus builder with Sonnet sub-agents. Branch claude/inspiring-einstein-cg57ph, tip c5290f21 (PR #126; CI green on c67feb83, run 48105015111). Read docs/HOUSE_RULES.md (it wins), RESUME.md, docs/build-contract/v6.8.8.7/PLAN.md, SESSION_3.md, GATE_S3.md, docs/DESIGN_RULES.md. Save this document as docs/build-contract/v6.8.8.7/SESSION_4.md. Never read src/utils/hub.ts or HubWorkspace.tsx whole.
+Fresh Opus builder with Sonnet sub-agents. Branch claude/inspiring-einstein-cg57ph, tip c5290f21 (PR #126; CI green on c67feb83, run 48105015111). Read docs/HOUSE_RULES.md (it wins), RESUME.md, docs/build-contract/v6.8.8.7/PLAN.md, SESSION_3.md, https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.7/docs/build-contract/v6.8.8.7/GATE_S3.md, docs/DESIGN_RULES.md. Save this document as docs/build-contract/v6.8.8.7/SESSION_4.md. Never read src/utils/hub.ts or HubWorkspace.tsx whole.
 
 How the session runs
 - Five gates in this order: P, M, H, C, D. One code push per gate, no skip marker, after `npx tsc -b`, `node scripts/preflight.mjs --runs-ci`, the tests you wrote or edited, the model-facing registry and completeness tests, and the Accounts and Abilities composition tests (a run failed on one in session 3). A Sonnet agent watches each run to green and fixes by cause if red. Push the next gate only after the last run has finished.
 - No gate and no item may be left out, thinned or carried. Session 3 left a gate out on the planner's own wording; that permission is withdrawn. If you cannot finish, do not close the session: stop at the item you are on, push what is whole, and write in RESUME exactly where the next builder continues. "Not built" with a reason is honest; "closed" with a hole is not.
 - Rule 19: code you remove takes its tests with it, in the same push.
 - No merge, no grid dispatch, no claim of acceptance on Ty's Mac. No call to a paid provider or to Apple's cloud from the container or CI.
-- Scope honesty: closing message and docs/build-contract/v6.8.8.7/GATE_S4.md carry one row per numbered item below: built as written / built differently (how, why) / not built (why).
+- Scope honesty: closing message and https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.7/docs/build-contract/v6.8.8.7/GATE_S4.md carry one row per numbered item below: built as written / built differently (how, why) / not built (why).
 - Ty is not a programmer. Everything addressed to him is in plain words: no file names, function names, codes or abbreviations unless he must type them. Each question: one plain sentence, the default taken, what he would notice, a one-line example. Ask only what you cannot decide from this document.
 - Your closing message repeats Ty's steps in full, one list, each command in its own code block, with minutes, private-cloud calls and dollars per step. He edits no file and types no SHA.
 
