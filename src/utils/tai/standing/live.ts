@@ -24,6 +24,7 @@ import { createHeartbeat, type BeatReason } from './heartbeat';
 import { runBeat, type BeatSummary } from './beat';
 import { mailCountOf } from './board';
 import { decideSpeakUp, DUE_SOON_MIN, inQuiet, notificationText, speaksFor, type SpeakUpKind } from './speakUp';
+import { afterReplay } from '../telemetry/replayGate';
 import { createDueClock, dueLine, dueNotice, notifyId, type NativeEvent } from './dueClock';
 import { startTimers, chime, noteDueCountdown } from './timers';   // v6.8.8.7 s4 (Gate C)
 import { gatherStartBrief, writeStartBrief, startBriefWanted, showStartBrief, LAST_OPEN_KEY } from './startBrief';   // v6.8.8.7 s4 (Gate D1)
@@ -109,6 +110,7 @@ function browserNotify(text: string, host: StandingHost): boolean {
 
 /** Offer one line to speak up. Returns what happened: spoken, board, or dropped (Stop). */
 export async function speakUp(host: StandingHost, text: string, kind: SpeakUpKind, o: { dueInMin?: number; key: string; fromMail?: boolean; mailCount?: number } , wait = (ms: number) => new Promise(r => setTimeout(r, ms))): Promise<'spoken' | 'board' | 'dropped'> {
+  await afterReplay();   // v6.8.8.7 s5 (U3): never into a replay; delivered after it (a Stop that ended the replay does not drop it)
   const asked = Date.now();
   const p = await prefs();
   let atMac = true;
@@ -159,6 +161,7 @@ export async function runStartBrief(host: StandingHost, md: Pick<typeof import('
   if (!startBriefWanted(facts)) return 'none';
   const { text } = await writeStartBrief(facts, host.composeBrief);
   if (!text) return 'none';
+  await afterReplay();   // U3: the brief waits out a replay
   const p = await prefs(), c = host.conversation();
   const said = !inQuiet(p.quietHours ?? null, new Date(now)) && !c.live && (await host.say(text, { id: 'start-brief', name: 'TIA' }).catch(() => 'unavailable')) === 'spoken';
   if (!said) showStartBrief(text, now);
@@ -329,6 +332,7 @@ export async function countSaid(text: string, outcome: string, deps: { count?: (
 /** A Say automation Ty set: spoken through the same turn rules (never over Ty or TAI's reply: it waits; a Stop after it
  *  was due drops it; never while taking minutes). The speak-up setting does not silence Ty's own Say (his instruction). */
 export async function sayWhenQuiet<R>(host: Pick<StandingHost, 'conversation' | 'lastStopAt'>, say: () => Promise<R>, stopped: () => R, held: () => R, wait = (ms: number) => new Promise(r => setTimeout(r, ms))): Promise<R> {
+  await afterReplay();   // U3: a Say waits out a replay
   const asked = Date.now();
   for (let tries = 0; tries < SPEAK_TRIES; tries++) {
     const c = host.conversation();

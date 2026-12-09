@@ -425,7 +425,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       if (requested === 'ask') { noteLookOnTurn(turnId); askLookSource(); return hostReply('Screen or camera?', 'Look requested without a source: asked which one. Nothing selected or captured.'); }
       if (requested) { const said = await runLook(requested, lookQuestionFor(userText, requested)); if (said !== null) return said; }
       // v6.8.8.2 Gate F (F4): a private-cloud turn's receipt names fm serve, never Qwen (brains/deepBrainNames.ts).
-      const rt = deepReceiptRuntime(pcc);   // v6.8.8.7 s2 (D1): a Cloud Pro receipt keeps the private cloud's runtime fields; its modelId names Cloud Pro
+      const rt = deepReceiptRuntime(pcc, paid ? ((identity as { runtimeVersion?: unknown } | null)?.runtimeVersion === 'anthropic' ? 'anthropic' : 'gemini') : null);   // v6.8.8.7 s5 (U2): a paid receipt names its provider   // v6.8.8.7 s2 (D1): a Cloud Pro receipt keeps the private cloud's runtime fields; its modelId names Cloud Pro
       const requestId = `${rt.prefix}-${globalThis.crypto.randomUUID()}`;
       // v6.8.5.1 — an armed look (diagnostics pane → Look) is taken by this turn only: one image, by reference, then gone.
       look ??= takeLook(userText);

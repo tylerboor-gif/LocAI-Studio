@@ -33,7 +33,7 @@ export interface TaiAdapterCapabilities {
 }
 
 export interface TaiAdapterDisclosure {
-  egress: 'none' | 'xai-realtime' | 'google-live';
+  egress: 'none' | 'xai-realtime' | 'google-live';   // audio; v6.8.8.7 s5 (U2): the paid deep brain's text is the session's (sessionController)
   costClass?: 'local-zero' | 'paid' | 'conditional-free' | 'unknown';
   provider?: string;
   profileId?: string;

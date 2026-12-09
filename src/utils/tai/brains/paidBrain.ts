@@ -59,6 +59,12 @@ export type PaidTurnTool = { type: 'function'; function: { name: string; descrip
 const refusal = (status: number, code: string, error: string) => new Response(JSON.stringify({ error, code }), { status, headers: { 'Content-Type': 'application/json' } });
 const claudeEffort = (level: string): Effort => (level === 'xhigh' ? 'extra' : level) as Effort;
 /** P8: what the paid turn cost when it ended at her tool call: the settled rows the broker traced for this turn. */
+/** v6.8.8.7 s5 (U2): a turn that ended at her tool call: its tokens, from the broker's settled rows (as its cost is). */
+function tracedTokens(actionId: string): { inputTokens: number | null; outputTokens: number | null } {
+  const rows = getRequestTrace().filter(r => r.actionId === actionId && r.usage);
+  const sum = (k: 'inputTokens' | 'outputTokens') => rows.some(r => typeof r.usage![k] === 'number') ? rows.reduce((n, r) => n + (typeof r.usage![k] === 'number' ? r.usage![k]! : 0), 0) : null;
+  return { inputTokens: sum('inputTokens'), outputTokens: sum('outputTokens') };
+}
 function tracedUsd(actionId: string): number | null {
   const rows = getRequestTrace().filter(r => r.actionId === actionId && r.usage);
   if (!rows.length || rows.some(r => r.usage!.usd == null || !['actual', 'derived'].includes(r.usage!.confidence))) return null;
@@ -123,7 +129,7 @@ export async function paidGenerate(body: { requestId: string; messages: Message[
         } catch (e) {
           // P8: the turn ended at her tool call: what it cost is what the broker settled for it.
           if (!called || signal?.aborted) throw e;
-          receipt = { provider: m.provider, model: m.id, inputTokens: null, outputTokens: null, costUsd: tracedUsd(trace.actionId), streamed: true, ...(hosted.length ? { tools: { on: hosted, used: [...used].map(([tool, count]) => ({ tool, count })), usd: used.size ? null : 0 } } : {}) };
+          receipt = { provider: m.provider, model: m.id, ...tracedTokens(trace.actionId), costUsd: tracedUsd(trace.actionId), streamed: true, ...(hosted.length ? { tools: { on: hosted, used: [...used].map(([tool, count]) => ({ tool, count })), usd: used.size ? null : 0 } } : {}) };
         }
         if (signal?.aborted) { send({ type: 'cancelled' }); ctl.close(); return; }
         noteSpend(receipt.costUsd, { conversation: body.conversation ?? null, model: m.id, what: 'answer' }); onReceipt?.(receipt);

@@ -22,6 +22,13 @@ export const paidSpendRows = (): PaidSpendRow[] => readRows();
 export const spendOf = (rows: readonly PaidSpendRow[]): PaidSpend => rows.reduce((s, r) => ({ usd: s.usd + (typeof r.usd === 'number' && Number.isFinite(r.usd) ? r.usd : 0), turns: s.turns + 1, unpriced: s.unpriced + (typeof r.usd === 'number' && Number.isFinite(r.usd) ? 0 : 1) }), { usd: 0, turns: 0, unpriced: 0 } as PaidSpend);
 /** This run of LocAI's spend (the chip). */
 export const paidSpend = (): PaidSpend => spendOf(readRows().filter(r => r.run === RUN_STAMP));
+/** v6.8.8.7 s5 (U1): this run's spend for one model (the chip shows the selected model's own dollars beside its own mark). */
+export const paidSpendOfModel = (model: string): PaidSpend => spendOf(readRows().filter(r => r.run === RUN_STAMP && r.model === model));
+/** U1: this run's spend by model, in the order each first answered (the chip's hover line when more than one answered). */
+export function paidSpendByModel(): Array<{ model: string; spend: PaidSpend }> {
+  const rows = readRows().filter(r => r.run === RUN_STAMP);
+  return [...new Set(rows.map(r => r.model))].map(model => ({ model, spend: spendOf(rows.filter(r => r.model === model)) }));
+}
 /** One conversation's spend (its transcript and its row on the use page), or null when no paid model answered in it. */
 export function paidSpendOfConversation(conversation: string): (PaidSpend & { models: string[] }) | null {
   const rows = readRows().filter(r => r.conversation === conversation);

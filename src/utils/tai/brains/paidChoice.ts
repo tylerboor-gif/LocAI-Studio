@@ -19,6 +19,11 @@ export interface PaidModel {
 export const PAID_DEFAULT_MODEL = 'gemini-4-hydrogen';
 /** [default] v6.8.8.7 s4 (P4): the model each provider's pill starts on: Hydrogen for Gemini, Sonnet 5.5 for Claude. */
 export const PAID_DEFAULT_OF: Readonly<Record<PaidProvider, string>> = Object.freeze({ gemini: 'gemini-4-hydrogen', anthropic: 'claude-sonnet-5-5' });
+/** v6.8.8.7 s5 (U5, the planner's proposal): the level the card starts on: the lowest thinking or effort level the model's
+ *  record allows, quickest for a spoken answer (Hydrogen's first sound came 9 to 11 s after his words at its default, high).
+ *  His own choice this run still wins. Pure. */
+const LEVEL_ORDER = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+export const spokenLevel = (m: Pick<PaidModel, 'levels' | 'defaultLevel'>): string => [...m.levels].sort((a, b) => (LEVEL_ORDER.indexOf(a) + 1 || 99) - (LEVEL_ORDER.indexOf(b) + 1 || 99))[0] ?? m.defaultLevel;
 /** [default] Output asked of a deep turn: a spoken answer, well under every record's cap. */
 export const PAID_DEFAULT_OUTPUT = 4096;
 const PROVIDER_NAME: Record<PaidProvider, string> = { gemini: 'Gemini', anthropic: 'Claude' };
@@ -80,12 +85,12 @@ export function paidDraft(): PaidChoice {
   if (choice) return { ...choice };
   if (lastChosen) return { ...lastChosen };
   const m = paidModelOf(PAID_DEFAULT_MODEL) ?? paidModels()[0]!;
-  return { model: m.id, level: m.defaultLevel, maxOutput: Math.min(PAID_DEFAULT_OUTPUT, m.maxOutput), tools: [] };
+  return { model: m.id, level: spokenLevel(m), maxOutput: Math.min(PAID_DEFAULT_OUTPUT, m.maxOutput), tools: [] };
 }
 /** The draft for a provider's pill: that provider's default model, with its record's default level and his output. Pure over the draft. */
 export function draftFor(provider: PaidProvider, from: PaidChoice = paidDraft()): PaidChoice {
   const m = paidModelOf(PAID_DEFAULT_OF[provider]) ?? paidModels().find(x => x.provider === provider)!;
-  return { model: m.id, level: m.defaultLevel, maxOutput: Math.min(from.maxOutput, m.maxOutput), tools: [] };
+  return { model: m.id, level: spokenLevel(m), maxOutput: Math.min(from.maxOutput, m.maxOutput), tools: [] };
 }
 /** P6: why the paid card cannot be selected now (Zero-egress), or null. */
 export const paidCardBlocked = (blocked: { zeroEgress: boolean }): string | null => blocked.zeroEgress ? 'Zero-egress is on, so nothing leaves this Mac. Turn it off in Abilities to choose a paid model.' : null;

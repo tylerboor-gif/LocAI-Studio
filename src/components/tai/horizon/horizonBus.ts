@@ -345,6 +345,8 @@ const KEYS: (keyof StateProfile)[] = ['lens', 'size', 'drag', 'osc', 'ring', 'ri
  *  horizon is not drawn in full (Mini, reduced/static rendering, off). Read-only presentation geometry. */
 let lastRing: { cx: number; cy: number; rh: number } | null = null;
 export const horizonRingGeometry = () => lastRing;
+/** v6.8.8.7 s5 (U4): Calm motion or the system's reduced-motion setting: what moves on her is still. */
+export const horizonStill = () => pub.reduced;
 export function horizonFrame(now: number): HorizonFrame {
   const dt = sim.lastMs < 0 ? 0 : Math.min(0.05, Math.max(0, (now - sim.lastMs) / 1000));
   sim.lastMs = now;

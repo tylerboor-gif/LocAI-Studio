@@ -42,15 +42,25 @@ const inBrainTerms = <R extends { reason?: string; escalationReason?: string; de
  *  components that may read only this module name the brain that answers. v6.8.8.4 A5: and the seat itself. */
 let hybridSeatNow: () => 'pcc' | 'qwen' = () => 'qwen';
 export const hybridSeat = () => hybridSeatNow();
-export const hybridModeName = () => hybridLabel(hybridSeat());
+/** v6.8.8.7 s5 (U2): the paid model selected for this run ("Apple + Paid Cloud"), as the host registers it: its name and
+ *  provider, or null. */
+let hybridPaidNow: () => { name: string; provider: 'gemini' | 'anthropic' } | null = () => null;
+export const hybridPaid = () => { try { return hybridPaidNow(); } catch { return null; } };
+export function setHybridPaid(f: () => { name: string; provider: 'gemini' | 'anthropic' } | null) { hybridPaidNow = f; }
+export const hybridModeName = () => hybridLabel(hybridSeat(), hybridPaid()?.name);
 export function setHybridSeat(f: () => 'pcc' | 'qwen') { hybridSeatNow = f; }
+/** U2: what a session's privacy says leaves the Mac: audio (Google, xAI) or, with the paid model, its deep turns. Pure. */
+export const PAID_EGRESS = Object.freeze({ gemini: 'paid-gemini', anthropic: 'paid-anthropic' } as const);
+export const egressWords = (e: TaiPrivacyV1['egress']): string => e === 'paid-gemini' ? 'deep turns go to Google (Gemini)' : e === 'paid-anthropic' ? 'deep turns go to Anthropic (Claude)' : e === 'google-live' ? 'audio goes to Google' : e === 'xai-realtime' ? 'audio goes to xAI' : 'nothing leaves this Mac';
 /** v6.8.8.4 A5: a hybrid session's own name, from the seat its replies recorded (the latest), else the setting now. A
  *  session whose deep seat was Qwen says "Qwen + Apple Intelligence"; one on the private cloud never says Qwen. */
 export function sessionModeName(s: Pick<TaiSessionV1, 'mode' | 'turns'>): string | null {
   if (s.mode !== 'qwen-apple') return null;
-  let seat: DeepBrainValue | null = null;
-  for (const t of s.turns) if (t.role === 'assistant') { const b = (t.route as { deepBrain?: unknown } | undefined)?.deepBrain; if (b === 'pcc' || b === 'qwen' || b === 'apple' || b === 'cloud-pro') seat = b; }
-  return hybridLabel(seat == null ? hybridSeat() : seat === 'qwen' ? 'qwen' : 'pcc');
+  let seat: DeepBrainValue | null = null, paid: string | null = null;
+  // U2: a reply the paid model wrote names it (its route's `paidModel`), never the private cloud.
+  for (const t of s.turns) if (t.role === 'assistant') { const r = t.route as { deepBrain?: unknown; paidModel?: unknown } | undefined, b = r?.deepBrain; if (b === 'pcc' || b === 'qwen' || b === 'apple' || b === 'cloud-pro' || b === 'paid') { seat = b; paid = b === 'paid' && typeof r?.paidModel === 'string' ? r.paidModel : null; } }
+  if (seat === 'paid') return hybridLabel('pcc', paid ?? hybridPaid()?.name ?? 'paid model');
+  return hybridLabel(seat == null ? hybridSeat() : seat === 'qwen' ? 'qwen' : 'pcc', seat == null ? hybridPaid()?.name : null);
 }
 export type BudgetRoute = 'apple' | 'qwen';
 export interface ContextWindow { route: BudgetRoute; tokens: number; basis: 'runtime-reported' | 'configured' | 'fallback' }
@@ -126,8 +136,8 @@ export interface TaiLocalGenerationReceipt {
   requestId: string;
   modelId: string;
   /** v6.8.8.2 Gate F (F4): fm serve on a private-cloud turn (brains/deepBrainNames.ts), mlx-vlm on Qwen's. */
-  runtime: 'mlx-vlm' | 'fm-serve';
-  runtimeVersion: '0.7.8' | 'macos-27';
+  runtime: 'mlx-vlm' | 'fm-serve' | /** v6.8.8.7 s5 (U2): a paid turn: its provider's API */ 'provider';
+  runtimeVersion: '0.7.8' | 'macos-27' | 'gemini' | 'anthropic';
   configSha256: string;
   contextTokens: number;
   /** v6.8.5.2 (Gate C) — the sampling this request actually used, as the worker echoed it, and the TAI model
@@ -646,8 +656,9 @@ export interface TaiSpendBasisV1 {
 
 export interface TaiPrivacyV1 {
   microphone: 'not-requested' | 'requested' | 'granted' | 'denied' | 'revoked' | 'unavailable';
-  /** Whether audio leaves this machine, and to whom. Visible before connect. */
-  egress: 'none' | 'xai-realtime' | 'google-live';
+  /** Whether audio leaves this machine, and to whom. Visible before connect. v6.8.8.7 s5 (U2): `paid-…`: the audio stays on
+   *  this Mac and her deep turns' text goes to that provider (the "Apple + Paid Cloud" card). */
+  egress: 'none' | 'xai-realtime' | 'google-live' | 'paid-gemini' | 'paid-anthropic';
   rawAudioPersisted: false;
 }
 
@@ -886,6 +897,9 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
       const inherited = answeredBy === 'cloud' ? [] : s.turns.slice(0, Math.max(0, at)).flatMap(t => [...(t.restrictedSources ?? []), ...(t.mailDerived ? ['mail' as const] : [])]);
       const restricted = [...new Set([...(a.restrictedSources ?? []), ...(e.route.restrictedSources ?? []), ...(e.route.mailDerived ? ['mail' as const] : []), ...inherited])];
       // v6.8.8.7 s3 (L2.1): the paid brain's sources this reply carries, from its route (lineage is applied when it is packed).
+      // U2: a reply the paid model wrote says, in the session's privacy, that deep turns went to its provider.
+      const paidEgress = e.route.paidSpend?.provider && (s.privacy.egress === 'none' || s.privacy.egress.startsWith('paid-')) ? PAID_EGRESS[e.route.paidSpend.provider] : null;
+      if (paidEgress && paidEgress !== s.privacy.egress) s = { ...s, privacy: { ...s.privacy, egress: paidEgress } };
       return { ...s, turns: upsertAssistant(s, e.responseId, t => { const paid = [...new Set([...(t.paidSources ?? []), ...paidSourcesOfRoute({ ...t.route, ...e.route })])];
         return { ...t, route: inBrainTerms({ ...t.route, ...e.route }, s.mode), ...(e.route.answeredModel ? { model: e.route.answeredModel } : {}), ...(e.route.mailDerived || t.mailDerived ? { mailDerived: true } : {}), ...(restricted.length ? { restrictedSources: restricted } : {}), ...(paid.length ? { paidSources: paid } : {}), updatedAt: e.at }; }) };
     }

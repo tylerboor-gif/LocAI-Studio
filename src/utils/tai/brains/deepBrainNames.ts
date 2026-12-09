@@ -23,8 +23,9 @@ export function deepBrainOf(route: { deepBrain?: unknown } | null | undefined, f
   return valid(route?.deepBrain) ? route!.deepBrain as DeepBrainValue : fallback ?? null;
 }
 export const deepLabelOf = (route: { deepBrain?: unknown; paidModel?: unknown } | null | undefined, fallback?: DeepBrainValue | null): string | null => { const b = deepBrainOf(route, fallback); return b === 'paid' && typeof route?.paidModel === 'string' && route.paidModel ? route.paidModel : b ? DEEP_BRAIN_LABEL[b] : null; };
-/** The hybrid's name for the deep brain setting. */
-export function hybridLabel(setting: 'pcc' | 'qwen'): string { return setting === 'pcc' ? 'Apple Intelligence + private cloud' : 'Qwen + Apple Intelligence'; }
+/** The hybrid's name for the deep brain setting. v6.8.8.7 s5 (U2): with "Apple + Paid Cloud" selected (`paid`, the model's
+ *  name), it names the paid model, never the private cloud. */
+export function hybridLabel(setting: 'pcc' | 'qwen', paid?: string | null): string { return paid ? `Apple Intelligence + ${paid}` : setting === 'pcc' ? 'Apple Intelligence + private cloud' : 'Qwen + Apple Intelligence'; }
 /** LocAI's own reason text (never her words) in the brain's terms: "Qwen" names the deep seat in reasons written before
  *  the brain was known; on a turn the private cloud or Apple on device answered it is shown as that brain. Pure. */
 export function reasonInBrainTerms(reason: string, route: { deepBrain?: unknown } | null | undefined): string {
@@ -33,7 +34,9 @@ export function reasonInBrainTerms(reason: string, route: { deepBrain?: unknown 
   const name = DEEP_BRAIN_SENTENCE[b];
   return reason.replace(/(^|[.:;]\s+)Qwen\b/g, (_m, lead: string) => `${lead}${name[0]!.toUpperCase()}${name.slice(1)}`).replace(/\bQwen\b/g, name);
 }
-/** The request id prefix and runtime a deep-seat receipt names. */
-export function deepReceiptRuntime(pcc: boolean): { prefix: 'pcc' | 'qwen'; runtime: 'fm-serve' | 'mlx-vlm'; runtimeVersion: 'macos-27' | '0.7.8' } {
+/** The request id prefix and runtime a deep-seat receipt names. v6.8.8.7 s5 (U2): a paid turn's receipt names its provider's
+ *  API (`paid-` id, runtime `provider`, its provider as the version), never fm serve or a `pcc-` id. */
+export function deepReceiptRuntime(pcc: boolean, paid?: 'gemini' | 'anthropic' | null): { prefix: 'pcc' | 'qwen' | 'paid'; runtime: 'fm-serve' | 'mlx-vlm' | 'provider'; runtimeVersion: 'macos-27' | '0.7.8' | 'gemini' | 'anthropic' } {
+  if (paid) return { prefix: 'paid', runtime: 'provider', runtimeVersion: paid };
   return pcc ? { prefix: 'pcc', runtime: 'fm-serve', runtimeVersion: 'macos-27' } : { prefix: 'qwen', runtime: 'mlx-vlm', runtimeVersion: '0.7.8' };
 }

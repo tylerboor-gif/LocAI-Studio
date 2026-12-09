@@ -1,5 +1,5 @@
 import { loadCloudPrefs } from './cloudPrefs';
-import { paidAsk, paidChoice, paidName, paidReadiness } from './brains/paidBrain';   // v6.8.8.7 s3 (L1)
+import { paidAsk, paidChoice, paidName, paidReadiness, paidModelOf } from './brains/paidBrain';   // v6.8.8.7 s3 (L1)
 import { withheldOf, paidLaneRow } from './brains/paidSight';   // v6.8.8.7 s3 (L2)
 import { cloudSafeHistory } from './sourcePolicy';
 import { setPaidQueryAsk, pccLineValues, QUERY_LINE_SYSTEM } from './browser/queryWriter';
@@ -44,7 +44,7 @@ import { createLocalTextAdapter } from './localTextAdapter';
  */
 import { TaiSessionController } from './sessionController';
 import type { TaiSessionEvent, TaiSessionMode, TaiSessionV1 } from './sessionProtocol';
-import { setHybridSeat } from './sessionProtocol';
+import { setHybridSeat, setHybridPaid } from './sessionProtocol';
 import type { TaiVoiceAdapter } from './voiceAdapter';
 import { createFixtureAdapter } from './fixtureAdapter';
 import { createAppleSpeechAdapter } from './appleSpeechAdapter';
@@ -81,8 +81,10 @@ export const DEFAULT_LOCAL_MODE: TaiSessionMode = 'qwen-apple';
 export const TRANSPORT_LABEL: Record<TaiSessionMode, string> = { text: 'Notes only · no model', 'qwen-text':'Local Qwen · text only', fixture: 'Rehearsal (no audio)', 'apple-local': 'Rehearsal · Apple voice, fixture dialogue', 'qwen-local': 'Qwen + Apple voice (control)', 'apple-intelligence': 'Apple Intelligence · on-device', 'qwen-apple': 'Qwen + Apple Intelligence', macgpt: 'MacGPT · ChatGPT via Apple Intelligence', 'xai-realtime': 'Grok voice · paid', 'gemini-live-free':'Gemini Live · Free profile', 'gemini-live-paid':'Gemini Live · Paid profile' };
 /* v6.8.8.2 Gate F (F4): the hybrid's name follows the Deep brain setting (brains/deepBrainNames.ts hybridLabel), so no
    screen says "Qwen + Apple Intelligence" while Apple's private cloud holds the deep seat. Read at each use. */
-Object.defineProperty(TRANSPORT_LABEL, 'qwen-apple', { get: () => hybridLabel(loadDeepBrain()), enumerable: true, configurable: true });
+Object.defineProperty(TRANSPORT_LABEL, 'qwen-apple', { get: () => hybridLabel(loadDeepBrain(), paidName()), enumerable: true, configurable: true });
 setHybridSeat(() => loadDeepBrain());
+/* v6.8.8.7 s5 (U2): "Apple + Paid Cloud" selected: the hybrid's name and its session's privacy name the paid model. */
+setHybridPaid(() => { const c = paidChoice(), m = c ? paidModelOf(c.model) : undefined; return m ? { name: m.label, provider: m.provider } : null; });
 
 /** v6.8.8.7 s4 (M2): "deep brain first" applies whenever the deep brain can answer: not while the cloud is blocked (zero
  *  egress); with a paid model selected, when it is ready (its key is there); else the private cloud holds the seat, is not
@@ -146,7 +148,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
       toolList: (c) => turnToolsNow({ shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion }) }));   // v6.8.8.7 s4 (H): the five, her Mac commands, his shortcuts   // T2: read_calendar reads through the turn's senses
     // v6.8.7 decision 4: one deterministic local-brain policy for the route and for Apple's over-window refusal.
     const localBrain = (): LocalBrainPolicy => ({ preference: loadLocalBrainPreference(), windowBasis: appleContextBasis() });
-    const hybrid = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'hybrid', refusalAsReply: false, config: apple, tools: true, refuseOverWindow: () => appleFirstActive(localBrain()) }), route, senses, localBrain, label: () => hybridLabel(loadDeepBrain()),   // v6.8.8.2 Gate F (F4)
+    const hybrid = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'hybrid', refusalAsReply: false, config: apple, tools: true, refuseOverWindow: () => appleFirstActive(localBrain()) }), route, senses, localBrain, label: () => hybridLabel(loadDeepBrain(), paidName()),   // v6.8.8.2 Gate F (F4)
       /* v6.8.8.7 s4 (M2): "deep brain first" applies whenever the deep brain can answer: a paid model selected (and its key
          there), or the private cloud up and not limited. Conversation's reserve holds back checks only, never how she
          answers (on 12-08 it sent every replay turn to split at 97 of about 140). */

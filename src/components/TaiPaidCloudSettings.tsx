@@ -6,7 +6,7 @@
 // The choice is for this run of LocAI only (brains/paidChoice.ts). Pills and toggles; no dropdown.
 import { useState, useSyncExternalStore } from 'react';
 import { Segmented, Toggle } from './ui';
-import { paidModels, paidModelOf, paidChoice, paidDraft, draftFor, setPaidChoice, subscribePaidChoice, paidChoiceRevision, paidToolOffers, providerName, type PaidChoice, type PaidProvider } from '../utils/tai/brains/paidChoice';
+import { paidModels, paidModelOf, paidChoice, paidDraft, draftFor, setPaidChoice, spokenLevel, subscribePaidChoice, paidChoiceRevision, paidToolOffers, providerName, type PaidChoice, type PaidProvider } from '../utils/tai/brains/paidChoice';
 import { paidReadiness, paidSpend, paidSpendWords, subscribePaidSpend, paidSpendRevision, loadGeminiKeyTier, saveGeminiKeyTier } from '../utils/tai/brains/paidBrain';
 import { requestPaidSightCard } from './TaiPaidSight';
 
@@ -23,7 +23,7 @@ export function TaiPaidCloudSettings() {
   const [error, setError] = useState('');
   const m = paidModelOf(current.model) ?? models[0]!, provider: PaidProvider = m.provider;
   const apply = (next: PaidChoice) => { try { setPaidChoice(next); setError(''); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } };
-  const pickModel = (id: string) => { const x = paidModelOf(id); if (x) apply({ model: x.id, level: x.defaultLevel, maxOutput: Math.min(current.maxOutput, x.maxOutput), tools: [] }); };
+  const pickModel = (id: string) => { const x = paidModelOf(id); if (x) apply({ model: x.id, level: spokenLevel(x), maxOutput: Math.min(current.maxOutput, x.maxOutput), tools: [] }); };
   const ready = paidReadiness(), name = providerName(provider), offers = paidToolOffers(m), on = new Set(current.tools ?? []);
   const keyLine = !ready.ready && ready.why === 'no-key' ? ready.reason
     : provider === 'gemini' ? `Uses your Gemini key from Accounts › Gemini${loadGeminiKeyTier() === 'paid' ? ' (paid tier, on your word)' : '; say there whether it is on the paid tier'}.`
@@ -40,9 +40,11 @@ export function TaiPaidCloudSettings() {
         <button key={x.id} type="button" role="radio" aria-checked={x.id === m.id} className={`locai-pill${x.id === m.id ? ' on' : ''}`} data-tai-paid-model={x.id} onClick={() => pickModel(x.id)}>{pillName(x.label)}</button>)}</div>
     </div>
     <div className="taui-control" data-tai-paid-level>
-      <div className="taui-control-head"><span>{m.levelName}</span><strong>{levelWord(current.level)}{current.level === m.defaultLevel ? ' (its default)' : ''}</strong></div>
+      <div className="taui-control-head"><span>{m.levelName}</span><strong>{levelWord(current.level)}{current.level === spokenLevel(m) ? ' (for a spoken answer)' : current.level === m.defaultLevel ? ' (its default)' : ''}</strong></div>
       <div className="locai-pill-group" role="radiogroup" aria-label={m.levelName}>{m.levels.map(l =>
         <button key={l} type="button" role="radio" aria-checked={l === current.level} className={`locai-pill${l === current.level ? ' on' : ''}`} onClick={() => apply({ ...current, level: l })}>{levelWord(l)}</button>)}</div>
+      {/* v6.8.8.7 s5 (U5): why it starts low. */}
+      <p className="tai-fine taui-control-note" data-tai-paid-level-note>Starts at {levelWord(spokenLevel(m)).toLowerCase()}, the lowest {m.levelName.toLowerCase()} its record allows: quickest for a spoken answer. {levelWord(m.defaultLevel)} is its own default; your choice holds for this run.</p>
     </div>
     <div className="taui-control" data-tai-paid-output>
       <div className="taui-control-head"><span>Output</span><strong>{current.maxOutput.toLocaleString('en-US')} tokens</strong></div>

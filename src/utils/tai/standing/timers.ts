@@ -9,6 +9,7 @@
 //      does; quiet hours do not silence a timer he set), and the native notification as the backup when the page is closed
 //      (scheduled for the end time when the timer is set or read; withdrawn when the page rings it itself).
 // C4 · Today lists the running timers (TaiToday reads countdownsNow()).
+import { afterReplay } from '../telemetry/replayGate';
 import { nativeNotify, nativeNotifyCancel } from './live';
 import { notifyId } from './dueClock';
 
@@ -100,10 +101,14 @@ function ring(t: TaiTimer): void {
   due.delete(t.id);
   if (!ringer) return;   // no page to ring it: the native backup does
   void nativeNotifyCancel(nativeIdOf(t)).catch(() => undefined); backups.delete(t.id);
-  try { ringer.chime(); } catch { /* a sound never stops the line */ }
   timers = timers.filter(x => x.id !== t.id); changed();
   void call('timer/rung', { id: t.id }).catch(() => undefined);
-  void ringer.speak(doneLine(t, Date.now()), `timer:${t.id}`);
+  // v6.8.8.7 s5 (U3): while a conversation replay runs, the chime and her line wait for it to end (telemetry/replayGate.ts).
+  const r = ringer;
+  void afterReplay().then(() => {
+    try { r.chime(); } catch { /* a sound never stops the line */ }
+    void r.speak(doneLine(t, Date.now()), `timer:${t.id}`);
+  });
 }
 function schedule(now = Date.now()): void {
   for (const [id, h] of [...due]) if (!timers.some(t => t.id === id)) { clearTimeout(h); due.delete(id); }

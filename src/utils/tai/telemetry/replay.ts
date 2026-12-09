@@ -12,6 +12,7 @@ import { runSpeedScript, REPLAY_SCRIPT, type SpeedScriptProgress } from './speed
 import { flushTelemetry, putBenchRun, telemetryTurns } from './client';
 import { errandClose } from '../standing/client';
 import { clearErrandQuestions } from '../errands/errand';
+import { replayStarted, replayEnded } from './replayGate';
 import { PERSONA_RECORD } from '../personaRecord';
 import { setArrangementForRun, deepSeatNow, LIVE_TURN_ARRANGEMENT, LIVE_DEEP_TOOLS } from '../router/intents';
 import { paidChoice, paidModelOf } from '../brains/paidChoice';
@@ -90,6 +91,7 @@ export async function runConversationReplay(o: { signal?: AbortSignal; onProgres
   /* v6.8.8.7 s5 (F4): a replay leaves no errand open when it ends, however it ends (finished, stopped or failed): the
      errands its own sentences started are withdrawn here, and no errand question waits for his next turn. */
   let records: ReplayRecord[] = [], errandsCancelled = 0;
+  replayStarted();   // U3: her standing speech waits until the replay ends (telemetry/replayGate.ts)
   try { progress = await (d.run ?? runSpeedScript)({ part: 'replay', signal: o.signal, onProgress: o.onProgress }); }
   finally {
     setArrangementForRun(null); if (o.override) await (d.endOverride ?? endPccOverride)('replay'); invalidatePccAccount();
@@ -97,6 +99,7 @@ export async function runConversationReplay(o: { signal?: AbortSignal; onProgres
     records = ((await (d.turns ?? (() => telemetryTurns(500) as unknown as Promise<{ turns: ReplayRecord[] }>))().catch(() => ({ turns: [] as ReplayRecord[] }))).turns ?? []).filter(r => r.at >= since);
     for (const id of replayErrands(records, since)) if (await (d.closeErrand ?? ((x: string) => errandClose(x, 'cancelled', 'tia')))(id).then(() => true, () => false)) errandsCancelled++;
     clearErrandQuestions();
+    replayEnded();
   }
   await putRow(replayRow(since, progress, now(), o.arrangement)).catch(() => undefined);
   const judged = judgeReplay(records, REPLAY_TURNS, { ownerName: d.ownerName ?? PERSONA_RECORD.boss.name, since });

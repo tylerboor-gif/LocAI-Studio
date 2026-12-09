@@ -917,7 +917,15 @@ body:has(.tai-dock[data-tai-whisper-open="true"]) .tai-open-node[data-anchor="mi
 .tai-countdown-rim-track { fill: none; stroke: color-mix(in srgb, var(--tai-ring, var(--accent)) 18%, transparent); stroke-width: 2.5; }
 .tai-countdown-rim-left { fill: none; stroke: var(--tai-ring, var(--accent)); stroke-width: 2.5; stroke-linecap: round; transition: stroke-dasharray 1s linear; }
 .tai-countdowns { position: fixed; z-index: 42; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.tai-countdowns.is-up { flex-direction: column-reverse; transform: translate(-50%, -100%); }
+/* v6.8.8.7 s5 (U4): inside the horizon at 12 o'clock, below the recording mark, stacking down; smaller on Mini TIA. The rim
+   pulses white, subtly, once a second while a timer runs (still under Calm motion and reduced motion). */
+.tai-countdowns.is-inside { transform: translateX(-50%); flex-direction: column; }
+.tai-countdowns.is-mini { gap: 3px; }
+.tai-countdowns.is-mini .tai-countdown-pill { font-size: 10px; padding: 1px 2px 1px 7px; gap: 3px; }
+.tai-countdowns.is-mini .tai-countdown-cancel { width: 16px; height: 16px; }
+.tai-countdown-rim.is-ticking .tai-countdown-rim-left { animation: tai-countdown-tick 1s ease-in-out infinite; }
+@keyframes tai-countdown-tick { 0%, 100% { stroke: var(--tai-ring, var(--accent)); } 50% { stroke: color-mix(in srgb, #fff 55%, var(--tai-ring, var(--accent))); } }
+@media (prefers-reduced-motion: reduce) { .tai-countdown-rim.is-ticking .tai-countdown-rim-left { animation: none; } }
 .tai-countdown-pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; border-radius: 999px; font-size: 12px; font-variant-numeric: tabular-nums;
   background: color-mix(in srgb, var(--bg-panel) 86%, transparent); border: 1px solid color-mix(in srgb, var(--tai-ring, var(--accent)) 45%, var(--border)); color: var(--text); backdrop-filter: blur(8px); white-space: nowrap; }
 .tai-countdown-pill[data-tai-countdown="due"] { padding-right: 10px; }
