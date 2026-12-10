@@ -1,6 +1,17 @@
-# v6.8.8.8: session 1 closed at its PAUSE (NOT RELEASED; in progress on claude/keen-faraday-rs7esi)
+# v6.8.8.8: session 2 closed at its PAUSE (NOT RELEASED; in progress on claude/keen-faraday-rs7esi)
 
-From `main` after PR #126 (v6.8.8.7 merged). Branch `claude/keen-faraday-rs7esi`. Plan: [PLAN](docs/build-contract/v6.8.8.8/PLAN.md). Kickoff: [SESSION_1](docs/build-contract/v6.8.8.8/SESSION_1.md). Report: [GATE_S1](docs/build-contract/v6.8.8.8/GATE_S1.md). No builder merges. `package.json` stays 6.8.8.7.
+From `main` after PR #126 (v6.8.8.7 merged). Branch `claude/keen-faraday-rs7esi`. Plan: [PLAN](docs/build-contract/v6.8.8.8/PLAN.md). Kickoffs: [SESSION_1](docs/build-contract/v6.8.8.8/SESSION_1.md), [SESSION_2](docs/build-contract/v6.8.8.8/SESSION_2.md). Reports: [GATE_S1](docs/build-contract/v6.8.8.8/GATE_S1.md), [GATE_S2](docs/build-contract/v6.8.8.8/GATE_S2.md). No builder merges. `package.json` stays 6.8.8.7.
+
+## Session 2
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. Status: closed at its PAUSE. Base `b74b6436`.
+
+| Gate | State |
+|---|---|
+| Gate S (a test run never teaches her: S1 the one test of a test run, read by sleep, the noticer and the note; S2 TIA › Today "What she changed", marked changes and "Undo all learned from test runs"; S3 the memory list shows every memory; S4 a replay no longer consumes his reminder or speaks his counts; S5 the spoken-answer line names each thing asked) | code and tests `2ee83ad7`. Run [48436113257](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/48436113257): **green**. Receipt VALID 10 pass 0 fail 0 not run; quick lane 186 of 186 |
+| Gate P (P1 the short tool list and `turnToolsFor`; P2 the `on_this_mac` tool; P3 the replay's third pill "Deep brain first, short list"; P4 step `replay-pcc-tools` fourth list `short-mac`, 18 calls; P5 the replay's allowance line; and S2's follow-up: older evidence read by id) | code and tests `1aa65a55`. Run [48439420488](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/48439420488): **green**. Receipt VALID 14 pass 0 fail 0 not run; quick lane PASS |
+
+PAUSE: Ty's measurements (the short list, the replay on "Deep brain first, short list", the stage) are in [RESUME](RESUME.md). Gate L only after his ruling. Not tested on his Mac: everything in this session. No live setting changed.
 
 ## Session 1
 
