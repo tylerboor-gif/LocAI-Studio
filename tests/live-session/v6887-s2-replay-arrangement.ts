@@ -54,8 +54,8 @@ await provesAsync({ ...C, id: 'v6887.s2.j3.as_is_leaves_the_live_values', source
 });
 
 await provesAsync({ ...C, id: 'v6887.s2.j3.replay_plan_returns_the_plan_and_null_reads_not_allowed', sourceRef: 'telemetry/replay.replayPlan, replayCalls' }, async () => {
-  assert.deepEqual(REPLAY_ARRANGEMENTS.map(a => a.id), ['as-is', 'deep-first']);
-  assert.deepEqual(REPLAY_ARRANGEMENTS.map(a => a.label), ['As she is', 'Deep brain first, with tools']);
+  assert.deepEqual(REPLAY_ARRANGEMENTS.map(a => a.id), ['as-is', 'deep-first', 'deep-first-short']);   // v6.8.8.8 s2 (P3): the third pill
+  assert.deepEqual(REPLAY_ARRANGEMENTS.map(a => a.label), ['As she is', 'Deep brain first, with tools', 'Deep brain first, short list']);
   assert.equal(replayCalls('deep-first'), REPLAY_TURNS.length, 'deep-first: about one call for each sentence');
   assert.ok(replayCalls('as-is') < replayCalls('deep-first') && replayCalls('as-is') > 0);
   const asked: Array<{ purpose: string; planned: number }> = [];

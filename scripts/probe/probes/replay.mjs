@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { launcher } from './launcher-client.mjs';
 import { readTurns } from './onit-lib.mjs';
 import { bundleApp } from './pickup-lib.mjs';
-import { judgeReplay, replayMetrics, replayVerdict, REPLAY_SUITE } from './replay-lib.mjs';
+import { judgeReplay, replayMetrics, replayVerdict, REPLAY_SUITE, asIsRunBefore, allowanceOf } from './replay-lib.mjs';
 
 export const loadReplayScript = (root) => JSON.parse(readFileSync(join(root, 'scripts', 'probe', 'replay-script.json'), 'utf8')).turns;
 /** What the whole stage costs, said before anything runs (the reader comparison and the three lanes are its later steps). */
@@ -37,6 +37,8 @@ export function runBefore(rows, t) {
     .sort((a, b) => b.metrics.startedAt - a.metrics.startedAt)[0];
   return r ? { state: String(r.state ?? 'unknown'), startedAt: r.metrics.startedAt, endedAt: Number.isFinite(r.metrics.endedAt) ? r.metrics.endedAt : null, done: r.metrics.done ?? 0, total: r.metrics.total ?? 0 } : null;
 }
+/** P3: whether the run at `startedAt` was "Deep brain first, short list" (1) or not (0). Pure. */
+export const lastRunShort = (rows, startedAt) => ((Array.isArray(rows) ? rows : []).some((x) => x?.suiteId === REPLAY_SUITE && x?.event === 'replay-run' && x?.metrics?.startedAt === startedAt && x.metrics.shortList) ? 1 : 0);
 /** The run's records: those inside its window. Pure. */
 export const inWindow = (records, run, now) => (Array.isArray(records) ? records : []).filter((r) => r?.at >= run.startedAt && r.at <= (run.endedAt ?? now) + AFTER_END_MS);
 
@@ -65,8 +67,14 @@ async function judgeStored(ctx, pick, o = {}) {
   const judged = judgeReplay(records, script, { ownerName, since: runRow.startedAt });
   /* v6.8.8.8 s1 (B2): the run's own numbers first, then the judge's: a receipt keeps 64 numbers a step (receipt.mjs), so
      if a run ever has more, the last of the judge's are the ones left out, never these. */
+  /* v6.8.8.8 s2 (P5): the calls this run made and how many Apple on this Mac answered alone under "As she is" (the newest
+     finished such run before it, from the same records); -1 when there is none to compare with. */
+  const refRun = o.baseline ? null : asIsRunBefore(rows.body?.runs, runRow.startedAt), refRecords = refRun ? inWindow(read.turns, refRun, (ctx.now ?? Date.now)()) : [];
+  const allowance = allowanceOf(records, script, runRow.startedAt, refRun && refRecords.length ? { records: refRecords, since: refRun.startedAt } : null);
   const metrics = { runDone: runRow.done, runTotal: runRow.total, runStopped: runRow.state === 'stopped',
-    ...(runRow.endedAt != null ? { runMs: Math.max(0, Math.round(runRow.endedAt - runRow.startedAt)) } : {}), ownerNameRead: !!ownerName, ...replayMetrics(judged, script, records, { since: runRow.startedAt }) };
+    ...(runRow.endedAt != null ? { runMs: Math.max(0, Math.round(runRow.endedAt - runRow.startedAt)) } : {}), runShortList: lastRunShort(rows.body?.runs, runRow.startedAt),
+    runPccCalls: allowance.calls, runPccCallsAppleAlone: allowance.appleAloneCalls ?? -1, runAppleAloneSentences: allowance.appleAloneSentences ?? -1,
+    ownerNameRead: !!ownerName, ...replayMetrics(judged, script, records, { since: runRow.startedAt }) };
   if (o.baseline) {
     // The run of 12-08 had the 24 sentences of session 1; the added ones were never said in it.
     const had = judged.filter((j) => j.found > 0).length;

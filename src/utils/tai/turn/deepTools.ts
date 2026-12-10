@@ -49,7 +49,7 @@ export const calculatedLine = (expression: string, result: string) => `LocAI wor
 export const NOT_CALCULATED_LINE = 'LocAI could not work that out as arithmetic. Do not give a number you worked out yourself; say plainly that you could not calculate it, and what you would need.';
 const NOT_KEPT_BEFORE_LINE = 'Ty asked you to keep this earlier in this conversation; it was not kept, and LocAI told him why. Do not say you kept it and do not offer to try again; answer anything else he said briefly.';
 /** v6.8.8.7 s5 (F6): the tools that are Mac commands. */
-export const MAC_COMMAND_TOOLS: ReadonlySet<string> = new Set(['open_app', 'control_media', 'run_shortcut', 'set_timer', 'cancel_timer', 'time_left']);
+export const MAC_COMMAND_TOOLS: ReadonlySet<string> = new Set(['open_app', 'control_media', 'run_shortcut', 'set_timer', 'cancel_timer', 'time_left', /** v6.8.8.8 s2 (P2) */ 'on_this_mac']);
 /** A call's arguments as an object (a model's JSON can be broken: then none). Pure. */
 export function toolArgs(raw: string): Record<string, unknown> {
   try { const v = JSON.parse(String(raw ?? '')); return v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {}; } catch { return {}; }
@@ -146,7 +146,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
     }
     /* v6.8.8.7 s4 (H1 to H3): a Mac command the deep brain called runs where the on-device command read's runs
        (mac/commands.ts): through the dispatcher, his "Asks first" / "On her own" pill deciding, LocAI's own marked line. */
-    case 'open_app': case 'control_media': case 'run_shortcut': case 'set_timer': case 'cancel_timer': case 'time_left': {
+    case 'open_app': case 'control_media': case 'run_shortcut': case 'set_timer': case 'cancel_timer': case 'time_left': case 'on_this_mac': {
       if (!macRun.length) return words || seat.respond(text, again);   // a call LocAI cannot read: answered as any turn
       const line = await (d.mac ?? runMacCommands)(macRun.map(x => x.cmd!), context, 'conductor');
       return words ? `${words} ${line}` : line;
@@ -162,8 +162,12 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
     default: return words;
   }
 }
+/* v6.8.8.8 s2 (P2): on_this_mac's `kind` names which of the six it is (media is control_media), and the same reader reads
+   its details, so a command is the same command whichever list offered it. */
+const ON_THIS_MAC_AS: Readonly<Record<string, string>> = Object.freeze({ open_app: 'open_app', media: 'control_media', set_timer: 'set_timer', cancel_timer: 'cancel_timer', time_left: 'time_left' });
 /** A Mac tool call's command, or null when its arguments do not name one. Pure. */
 export function macCommandOf(name: string, args: Record<string, unknown>): MacCommand | null {
+  if (name === 'on_this_mac') { const as = ON_THIS_MAC_AS[String(args.kind ?? '').trim().toLowerCase()]; return as ? macCommandOf(as, args) : null; }
   if (name === 'open_app') { const n = cleanAppName(args.name); return n ? { kind: 'open_app', name: n } : null; }
   if (name === 'control_media') {
     const app = String(args.app ?? '').trim().toLowerCase(), action = String(args.action ?? '').trim().toLowerCase();

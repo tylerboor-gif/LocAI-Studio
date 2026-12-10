@@ -9,19 +9,19 @@
 //     `replay` window), and an errand a sentence started is cancelled here.
 //   · Texts stay on the Mac: the screen shows them; the export is Ty's own download.
 import { runSpeedScript, REPLAY_SCRIPT, type SpeedScriptProgress } from './speedScript';
-import { flushTelemetry, putBenchRun, telemetryTurns } from './client';
+import { benchRuns, flushTelemetry, putBenchRun, telemetryTurns } from './client';
 import { errandClose } from '../standing/client';
 import { memoryList, memoryRemove } from '../memory/client';
 import type { TaiMemory } from '../contracts/memory';
 import { clearErrandQuestions } from '../errands/errand';
 import { replayStarted, replayEnded } from './replayGate';
 import { PERSONA_RECORD } from '../personaRecord';
-import { setArrangementForRun, deepSeatNow, LIVE_TURN_ARRANGEMENT, LIVE_DEEP_TOOLS } from '../router/intents';
+import { setArrangementForRun, deepSeatNow, LIVE_TURN_ARRANGEMENT, LIVE_DEEP_TOOLS, LIVE_DEEP_TOOL_LIST } from '../router/intents';
 import { paidChoice, paidModelOf } from '../brains/paidChoice';
 import { priceFor } from '../../pricing';
 import { estimateTextRequestUsd } from '../../inferenceBroker';
 import { planPccCalls, invalidatePccAccount, endPccOverride, type PccPlan } from '../brains/pccAccount';
-import { judgeReplay, replayCsv, REPLAY_SUITE, type ReplayJudged, type ReplayRecord, type ReplayTurn } from '../../../../scripts/probe/probes/replay-lib.mjs';
+import { judgeReplay, replayCsv, REPLAY_SUITE, asIsRunBefore, allowanceOf, type ReplayAllowance, type ReplayJudged, type ReplayRecord, type ReplayTurn } from '../../../../scripts/probe/probes/replay-lib.mjs';
 
 export const REPLAY_TURNS = REPLAY_SCRIPT as unknown as readonly ReplayTurn[];
 /** What Ty is told on the Check-up beside the button (a whole run: 30 answers spoken in full, 15 conversations, since v6.8.8.8 s1 D3). */
@@ -30,11 +30,27 @@ export const REPLAY_LINE = 'about 8 minutes · she speaks each answer';
    "As she is" (today's live settings) or "Deep brain first, with tools" (deep-first, and the deep brain's tools on). Its
    private-cloud calls are estimated per arrangement: about one per sentence, a few more where a look-up or the calendar
    is said back. */
-export type ReplayArrangement = 'as-is' | 'deep-first';
-export const REPLAY_ARRANGEMENTS: ReadonlyArray<{ id: ReplayArrangement; label: string }> = Object.freeze([{ id: 'as-is', label: 'As she is' }, { id: 'deep-first', label: 'Deep brain first, with tools' }]);
+/* v6.8.8.8 s2 (P3): a third, "Deep brain first, short list" (deep-first, the tools on, the short list of turn/tools.ts: the
+   five, calculate and on_this_mac), offered only while the private cloud is in the deep seat. The paid model's two pills
+   do not change; "Deep brain first, with tools" hands the full list. */
+export type ReplayArrangement = 'as-is' | 'deep-first' | 'deep-first-short';
+export const REPLAY_ARRANGEMENTS: ReadonlyArray<{ id: ReplayArrangement; label: string; only?: 'pcc' | 'paid' }> = Object.freeze([{ id: 'as-is', label: 'As she is' }, { id: 'deep-first', label: 'Deep brain first, with tools' },
+  { id: 'deep-first-short', label: 'Deep brain first, short list', only: 'pcc' }]);
+/** P3: the pills offered for the seat. Pure. */
+export const replayArrangementsFor = (seat: Pick<ReplaySeat, 'brain'>) => REPLAY_ARRANGEMENTS.filter(x => !x.only || x.only === seat.brain);
+/** P3: the arrangement a run truly uses: one not offered for the seat (the short list, once the paid model is chosen) is
+ *  "Deep brain first, with tools". Pure. */
+export const offeredArrangement = (a: ReplayArrangement, seat: Pick<ReplaySeat, 'brain'>): ReplayArrangement => (replayArrangementsFor(seat).some(x => x.id === a) ? a : 'deep-first');
+/** P3: what a run sets for its own length (router/intents.ts setArrangementForRun). "As she is" holds the seat's live
+ *  settings; each deep-first pill names its list. Pure. */
+export function runSettings(a: ReplayArrangement, brain: 'pcc' | 'paid') {
+  if (a === 'deep-first-short') return { arrangement: 'deep-first' as const, deepTools: true, toolList: 'short' as const };
+  if (a === 'deep-first') return { arrangement: 'deep-first' as const, deepTools: true, toolList: 'full' as const };
+  return { arrangement: LIVE_TURN_ARRANGEMENT[brain], deepTools: LIVE_DEEP_TOOLS[brain], toolList: LIVE_DEEP_TOOL_LIST[brain] };
+}
 /* v6.8.8.8 s1 (B4): by the arrangement the run will truly use: "As she is" with a seat whose live arrangement is deep brain
    first (the paid model since v6.8.8.7 L1) asks every sentence too (12-09: the line said about 24 where all 28 were asked). */
-export const replayCalls = (a: ReplayArrangement, seat: Pick<ReplaySeat, 'brain'> = replaySeat()) => (a === 'deep-first' || LIVE_TURN_ARRANGEMENT[seat.brain] === 'deep-first' ? REPLAY_TURNS.length : Math.round(REPLAY_TURNS.length * 0.85));
+export const replayCalls = (a: ReplayArrangement, seat: Pick<ReplaySeat, 'brain'> = replaySeat()) => (offeredArrangement(a, seat) !== 'as-is' || LIVE_TURN_ARRANGEMENT[seat.brain] === 'deep-first' ? REPLAY_TURNS.length : Math.round(REPLAY_TURNS.length * 0.85));
 /* v6.8.8.7 s4 (M3): the run holds its arrangement whoever sits in the deep seat: the private cloud, or the paid model while
    "Apple + Paid Cloud" is selected. The line above the button says which brain that is and what the run will cost: calls
    of the private cloud's allowance, or dollars from the model's price record (about this size of prompt and answer: the
@@ -55,7 +71,7 @@ export function replaySeat(): ReplaySeat {
 /** "This run: Apple's private cloud · As she is · about 24 private-cloud calls", or with a paid model "This run: Claude
  *  Sonnet 5.5 · Deep brain first, with tools · about $0.30". Pure over the seat. */
 export function replayRunLine(a: ReplayArrangement, seat: ReplaySeat): string {
-  const how = REPLAY_ARRANGEMENTS.find(x => x.id === a)?.label ?? 'As she is', n = replayCalls(a, seat);
+  const how = REPLAY_ARRANGEMENTS.find(x => x.id === offeredArrangement(a, seat))?.label ?? 'As she is', n = replayCalls(a, seat);
   const cost = seat.brain === 'paid' ? (seat.usdEach == null ? 'its price is not in its record' : `about $${(seat.usdEach * n).toFixed(2)}`) : `about ${n} private-cloud calls`;
   return `This run: ${seat.name} · ${how} · ${cost}`;
 }
@@ -69,17 +85,19 @@ export async function replayPlan(a: ReplayArrangement, plan: typeof planPccCalls
 
 export interface ReplayResult { progress: SpeedScriptProgress; since: number; records: ReplayRecord[]; judged: ReplayJudged[]; errandsCancelled: number;
   /** v6.8.8.7 s5 (L5): the memories the run kept, withdrawn when it ended. */ memoriesWithdrawn: number;
-  /** v6.8.8.8 s1 (B4): the run's own line as it was said above the button when it started, and the seat it named. */ runLine: string; runSeat: ReplaySeat }
+  /** v6.8.8.8 s1 (B4): the run's own line as it was said above the button when it started, and the seat it named. */ runLine: string; runSeat: ReplaySeat;
+  /** v6.8.8.8 s2 (P5): its private-cloud calls, and how many Apple on this Mac answered alone in the last "As she is" run (none with the paid model in the seat). */ allowance: ReplayAllowance | null }
 export interface ReplayDeps {
   run?: typeof runSpeedScript; turns?: () => Promise<{ turns: ReplayRecord[] }>; flush?: () => Promise<void>;
   putRow?: (row: Record<string, unknown>) => Promise<unknown>; closeErrand?: (id: string) => Promise<unknown>; now?: () => number; ownerName?: string; endOverride?: typeof endPccOverride;
   /** L5: the memory store's list (deleted ones left out) and its removal. */ memories?: () => Promise<TaiMemory[]>; removeMemory?: (id: string) => Promise<boolean>;
+  /** P5: the replay runs LocAI keeps (their rows), to find the last "As she is" run. */ runs?: () => Promise<{ runs: Array<Record<string, unknown>> }>;
 }
 
 /** The run's row for the telemetry store (numbers and states only). Pure. */
 export function replayRow(startedAt: number, p: Pick<SpeedScriptProgress, 'state' | 'done' | 'total'>, endedAt: number | null, arrangement?: ReplayArrangement) {
   return { id: `replay-${startedAt}`, kind: 'probe', suiteId: REPLAY_SUITE, at: startedAt, event: 'replay-run', runId: `replay-${startedAt}`, source: 'checkup', state: p.state,
-    metrics: { startedAt, ...(endedAt != null ? { endedAt } : {}), done: p.done, total: p.total, ...(arrangement === 'deep-first' ? { deepFirst: 1 } : {}), ...(paidChoice() ? { paidSeat: 1 } : {}) } };
+    metrics: { startedAt, ...(endedAt != null ? { endedAt } : {}), done: p.done, total: p.total, ...(arrangement === 'deep-first' || arrangement === 'deep-first-short' ? { deepFirst: 1 } : {}), ...(arrangement === 'deep-first-short' ? { shortList: 1 } : {}), ...(paidChoice() ? { paidSeat: 1 } : {}) } };
 }
 /** The errands the replay's own sentences started (each once). Pure. */
 export function replayErrands(records: readonly ReplayRecord[], since: number): string[] {
@@ -110,22 +128,23 @@ export async function runConversationReplay(o: { signal?: AbortSignal; onProgres
   /** v6.8.8.7 s3 (F3): the run was granted on Ty's "Run it anyway"; its grant ends with it. */ override?: boolean } = {}): Promise<ReplayResult> {
   const d = o.deps ?? {}, now = d.now ?? (() => Date.now()), since = now();
   const putRow = d.putRow ?? putBenchRun;
-  const runSeat = replaySeat(), runLine = replayRunLine(o.arrangement ?? 'as-is', runSeat);   // B4: the words he saw above the button
-  await putRow(replayRow(since, { state: 'running', done: 0, total: REPLAY_TURNS.length }, null, o.arrangement)).catch(() => undefined);
+  const runSeat = replaySeat(), arrangement = offeredArrangement(o.arrangement ?? 'as-is', runSeat), runLine = replayRunLine(arrangement, runSeat);   // B4: the words he saw above the button
+  await putRow(replayRow(since, { state: 'running', done: 0, total: REPLAY_TURNS.length }, null, arrangement)).catch(() => undefined);
   // J3: this run's arrangement, for this run only; the live settings are back the moment it ends, however it ends.
   /* v6.8.8.7 s4 (M5): "As she is" holds today's live settings for the seat in use, so Ty's trial (if on) never colours it. */
   const seat = deepSeatNow();
-  setArrangementForRun(o.arrangement === 'deep-first' ? { arrangement: 'deep-first', deepTools: true } : { arrangement: LIVE_TURN_ARRANGEMENT[seat], deepTools: LIVE_DEEP_TOOLS[seat] });
+  setArrangementForRun(runSettings(arrangement, seat));   // P3: each pill's arrangement and list, for this run only
   let progress: SpeedScriptProgress;
   /* v6.8.8.7 s5 (F4): a replay leaves no errand open when it ends, however it ends (finished, stopped or failed): the
      errands its own sentences started are withdrawn here, and no errand question waits for his next turn. */
-  let records: ReplayRecord[] = [], errandsCancelled = 0, memoriesWithdrawn = 0;
+  let records: ReplayRecord[] = [], allRecords: ReplayRecord[] = [], errandsCancelled = 0, memoriesWithdrawn = 0;
   replayStarted();   // U3: her standing speech waits until the replay ends (telemetry/replayGate.ts)
   try { progress = await (d.run ?? runSpeedScript)({ part: 'replay', signal: o.signal, onProgress: o.onProgress }); }
   finally {
     setArrangementForRun(null); if (o.override) await (d.endOverride ?? endPccOverride)('replay'); invalidatePccAccount();
     await (d.flush ?? flushTelemetry)().catch(() => undefined);
-    records = ((await (d.turns ?? (() => telemetryTurns(500) as unknown as Promise<{ turns: ReplayRecord[] }>))().catch(() => ({ turns: [] as ReplayRecord[] }))).turns ?? []).filter(r => r.at >= since);
+    allRecords = (await (d.turns ?? (() => telemetryTurns(1000) as unknown as Promise<{ turns: ReplayRecord[] }>))().catch(() => ({ turns: [] as ReplayRecord[] }))).turns ?? [];   // P5: 1000, so the last "As she is" run is in them
+    records = allRecords.filter(r => r.at >= since);
     for (const id of replayErrands(records, since)) if (await (d.closeErrand ?? ((x: string) => errandClose(x, 'cancelled', 'tia')))(id).then(() => true, () => false)) errandsCancelled++;
     clearErrandQuestions();
     // L5: and every memory it kept.
@@ -133,9 +152,16 @@ export async function runConversationReplay(o: { signal?: AbortSignal; onProgres
     for (const id of replayMemories(records, since, kept, now())) if (await (d.removeMemory ?? memoryRemove)(id).then(r => r !== false, () => false)) memoriesWithdrawn++;
     replayEnded();
   }
-  await putRow(replayRow(since, progress, now(), o.arrangement)).catch(() => undefined);
+  await putRow(replayRow(since, progress, now(), arrangement)).catch(() => undefined);
   const judged = judgeReplay(records, REPLAY_TURNS, { ownerName: d.ownerName ?? PERSONA_RECORD.boss.name, since });
-  return { progress, since, records, judged, errandsCancelled, memoriesWithdrawn, runLine, runSeat };
+  // P5: what the run spent of the private cloud's allowance, beside the last "As she is" run (the private cloud's seat only).
+  let allowance: ReplayAllowance | null = null;
+  if (runSeat.brain === 'pcc') {
+    const rows = (await (d.runs ?? (() => benchRuns(REPLAY_SUITE)))().catch(() => ({ runs: [] }))).runs ?? [], ref = asIsRunBefore(rows, since);
+    const refRecords = ref ? allRecords.filter(r => r.at >= ref.startedAt && r.at <= (ref.endedAt ?? since) + 60_000 && r.at < since) : [];
+    allowance = allowanceOf(records, REPLAY_TURNS, since, ref && refRecords.length ? { records: refRecords, since: ref.startedAt } : null);
+  }
+  return { progress, since, records, judged, errandsCancelled, memoriesWithdrawn, runLine, runSeat, allowance };
 }
 
 /** Ty's export: one CSV line per sentence (the sentence, her reply, who answered, the deep brain and why, each check). */

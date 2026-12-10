@@ -12,6 +12,7 @@ import { createMemoryStore } from './memory.mjs';
 import { createSleepService } from './sleep.mjs';
 import { inWindows, testRunOf, evidenceFromTestRun, memoryFromTestRun } from './testRun.mjs';
 import { lessonLine } from './sleepLearn.mjs';
+import { createTelemetryStore } from './telemetry.mjs';
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 const START = Date.UTC(2026, 10, 27, 14);   // a fixed epoch time, never today
@@ -323,4 +324,45 @@ test('/tai/memory/list marks a memory learned from a replay turn with testRun: t
     s.setTurnSource(() => { throw new Error('records unavailable'); });
     assert.ok((await get()).b.memories.every((m) => m.testRun === undefined), 'a failing source marks nothing and does not break the list');
   });
+});
+
+/* ── 5. S2 follow-up: evidence the newest records no longer hold is looked up by id ──────────────────────────────── */
+const fullTurn = (id, sessionId, at) => ({ turnId: id, sessionId, mode: 'qwen-apple', at, answeredBy: 'apple', fingerprintId: null, stages: { speechEnd: at, turnEnd: at + 9000 }, route: null, assists: [], apple: null, qwen: null,
+  outcome: { reaskedWithin30s: false, ownerCorrection: false, ownerRating: null, cancelledByBargeIn: false, delivery: 'heard', endedBy: null }, resources: null, text: { prompt: 'p', response: 'r' } });
+
+test('turnsWithConversations: the named records and the first record of their conversations; nothing for unknown ids, [] for []', () => {
+  const tel = createTelemetryStore({ dir: tmp('tr-tel-'), now: () => START });
+  try {
+    tel.putTurns([fullTurn('c1-a', 'conv-1', START - 3000), fullTurn('c1-b', 'conv-1', START - 2000), fullTurn('c1-c', 'conv-1', START - 1000), fullTurn('c2-a', 'conv-2', START - 500), fullTurn('c2-b', 'conv-2', START - 400)]);
+    const ids = (r) => r.map((x) => x.turnId).sort();
+    assert.deepEqual(ids(tel.turnsWithConversations(['c1-c'])), ['c1-a', 'c1-c'], 'the named record and its conversation\'s first');
+    assert.deepEqual([...new Set(ids(tel.turnsWithConversations(['c1-b', 'c2-b'])))], ['c1-a', 'c1-b', 'c2-a', 'c2-b'], 'two conversations: each named record and each first');
+    assert.equal(tel.turnsWithConversations(['c1-c']).some((x) => x.turnId === 'c1-b'), false, 'a middle record that was not named is not returned');
+    assert.deepEqual(tel.turnsWithConversations(['no-such-turn']), [], 'unknown ids');
+    assert.deepEqual(tel.turnsWithConversations([]), []); assert.deepEqual(tel.turnsWithConversations(undefined), []);
+    assert.deepEqual(tel.turnsWithConversations([null, '', 7, {}]), [], 'empty and non-string ids are ignored');
+    assert.deepEqual(ids(tel.turnsWithConversations(['c2-b', null, '', 'nope'])), ['c2-a', 'c2-b'], 'ignored ids do not spoil the rest');
+  } finally { tel.close(); }
+});
+
+test('keptView: a habit whose evidence is older than the newest records is marked testRun through turnsByIds, and is not marked without it', async () => {
+  const build = (turnsByIds) => {
+    let t = START - 3 * DAY; const now = () => t, newest = [rec('new-1', 'new-c', START - HOUR)];
+    const store = createMemoryStore({ dir: tmp('tr-mem-'), now }), dir = tmp('tr-dir-');
+    const svc = createSleepService({ dir, memory: () => store, turns: () => newest, turnsByIds, decide: decider(), now, autoTick: false, pcc: null, conversationLive: () => false, critical: () => false, idleWork: () => true });
+    const win = store.openScripted('replay'); t = START - 3 * DAY + 25 * 60_000; store.closeScripted(win.id); t = START;
+    const habit = { id: 'hab-old', key: 'habit|formatting|shorter|*|apple|hab-old', category: 'formatting', direction: 'shorter', intent: null, seat: 'apple', text: 'Give only the first thing, short.', at: START - 100, proven: false };
+    const c = svc.record({ kind: 'working-habit', passId: 'p', reason: 'a made-up reason', habit, candidateKey: 'k-old', evidence: { turnIds: ['old-2'], conversations: 1 } });
+    return { svc, c, store };
+  };
+  // the conversation began inside the (now closed) window; the evidence turn itself came later, outside it
+  const started = START - 3 * DAY + 60_000, older = [rec('old-2', 'old-c', started + 40 * 60_000), rec('old-1', 'old-c', started)];
+  const asked = [];
+  const withLookup = build((ids) => { asked.push([...ids]); return older; });
+  assert.equal(withLookup.svc.keptView().changes.find((x) => x.id === withLookup.c.id).testRun, true, 'its conversation started in a replay window');
+  assert.deepEqual(asked, [['old-2']], 'only the evidence the newest records do not hold is asked for, once');
+  const without = build(null);
+  assert.equal(without.svc.keptView().changes.find((x) => x.id === without.c.id).testRun, false, 'with no lookup the newest records decide nothing about it');
+  const failing = build(() => { throw new Error('store closed'); });
+  assert.equal(failing.svc.keptView().changes.find((x) => x.id === failing.c.id).testRun, false, 'a failing lookup marks nothing and does not break the view');
 });

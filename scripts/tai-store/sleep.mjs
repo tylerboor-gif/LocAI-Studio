@@ -211,7 +211,10 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
   pcc = null,
   /* v6.8.8.3 Gate F: practice. { dir (the playbooks folder), browser() → a LocAI Browser session on loopback with the
      made-up practice site (sleepPractice.mjs) }. Null: no practice step. */
-  practice = null } = {}) {
+  practice = null,
+  /* v6.8.8.8 s2 (S2): the records of named turns and of their conversations' first turns, for evidence the newest records
+     no longer hold (telemetry.mjs turnsWithConversations). Null: the newest records only. */
+  turnsByIds = null } = {}) {
   const journal = jsonl(join(dir, 'journal.jsonl')), changes = jsonl(join(dir, 'changes.jsonl'));
   const stateFile = join(dir, 'state.json'), lessonsFile = join(dir, 'lessons.json');
   /* D7: the learned-lessons slice the routing decision reads (its revision rises with every change). */
@@ -900,9 +903,13 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
   /** Every kept change that still stands, the marked ones first, and the memories and note lines a test run taught. Reads only. */
   function keptView() {
     let raw = []; try { raw = turns() ?? []; } catch { raw = []; }
-    const test = testRunNow(raw), store = memory();
-    const standing = changeList({ limit: 500 }).filter(c => !c.undoneAt && !c.removed).map(({ snapshot, previous: _p, ...c }) => ({ ...c, text: snapshot?.text ?? c.text ?? null, testRun: changeFromTestRun(test, c) }));
-    const mems = (store.list?.({ limit: 10_000 }) ?? []).filter(m => !m.deletedAt && m.kind !== 'handover');
+    const store = memory(), all = changeList({ limit: 500 }), mems = (store.list?.({ limit: 10_000 }) ?? []).filter(m => !m.deletedAt && m.kind !== 'handover');
+    // The evidence the newest records do not hold is looked up by id, with each conversation's first record.
+    const held = new Set(raw.map(r => r?.turnId)), named = [...all.filter(c => LEARNED_FROM_TURNS.has(c.kind)).flatMap(c => (Array.isArray(c.evidence?.turnIds) ? c.evidence.turnIds : [])),
+      ...mems.flatMap(m => (m.sourceRefs ?? []).filter(r => typeof r === 'string' && r.startsWith('turn:')).map(r => r.slice(5)))].filter(id => typeof id === 'string' && !held.has(id));
+    let extra = []; try { extra = named.length && turnsByIds ? turnsByIds(named) ?? [] : []; } catch { extra = []; }
+    const test = testRunNow([...raw, ...extra]);
+    const standing = all.filter(c => !c.undoneAt && !c.removed).map(({ snapshot, previous: _p, ...c }) => ({ ...c, text: snapshot?.text ?? c.text ?? null, testRun: changeFromTestRun(test, c) }));
     const marked = mems.filter(m => memoryFromTestRun(test, m)), markedIds = new Set(marked.map(m => m.id));
     const markedSource = marked.map(m => m.text).join(' '), realSource = mems.filter(m => !markedIds.has(m.id)).map(m => m.text).join(' ');
     const note = store.handoverGet?.() ?? null;

@@ -129,6 +129,18 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     ? db.prepare('SELECT record FROM turns WHERE mode = ? ORDER BY at DESC LIMIT ?').all(mode, Math.min(1000, limit))
     : db.prepare('SELECT record FROM turns ORDER BY at DESC LIMIT ?').all(Math.min(1000, limit))).map((r) => JSON.parse(r.record));
 
+  /** v6.8.8.8 s2 (S2): the records of these turns, and the first record of each of their conversations (when the
+   *  conversation started decides whether it was a test run: scripts/tai-store/testRun.mjs). At most 500 ids. */
+  function turnsWithConversations(ids) {
+    const want = [...new Set((Array.isArray(ids) ? ids : []).filter((x) => typeof x === 'string' && x).map((x) => x.slice(0, 120)))].slice(0, 500);
+    if (!want.length) return [];
+    const marks = want.map(() => '?').join(',');
+    const own = db.prepare(`SELECT record, session_id FROM turns WHERE id IN (${marks})`).all(...want);
+    const sessions = [...new Set(own.map((r) => r.session_id))].slice(0, 500);
+    const firsts = sessions.length ? db.prepare(`SELECT t.record FROM turns t WHERE t.session_id IN (${sessions.map(() => '?').join(',')}) AND t.at = (SELECT MIN(u.at) FROM turns u WHERE u.session_id = t.session_id)`).all(...sessions) : [];
+    return [...own, ...firsts].map((r) => JSON.parse(r.record));
+  }
+
   /** "Is Apple Intelligence helping Qwen right now, and by how much?" over the last 50 turns. */
   function summary() {
     const last = turns({ limit: 50 });
@@ -516,7 +528,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     } catch (e) { json(e.code === 'invalid' ? 422 : 500, { error: String(e?.message ?? e), code: e.code ?? 'error' }); return true; }
   }
 
-  return { handle, feelsFast, insightsSummary, putSample, samples, benchByKind, prune, environment, putDecisions, decisions, rules, setPin, adapt, putTurns, turns, summary, putFingerprint, putBench, bench, fingerprints, clear, exportData, close: () => store.close(), path: store.path };
+  return { handle, feelsFast, insightsSummary, putSample, samples, benchByKind, prune, environment, putDecisions, decisions, rules, setPin, adapt, putTurns, turns, turnsWithConversations, summary, putFingerprint, putBench, bench, fingerprints, clear, exportData, close: () => store.close(), path: store.path };
 }
 
 export const telemetryDirFor = (selfRoot) => join(selfRoot, '.locai', 'tai', 'telemetry');

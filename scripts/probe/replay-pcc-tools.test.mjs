@@ -1,6 +1,7 @@
-// v6.8.8.8 session 1, Gate D4: the replay-pcc-tools step (probes/replay-pcc-tools.mjs, replay-readers-lib.mjs runPccTools): twelve of the
-// replay's made-up sentences under three named tool lists, one private-cloud call each. A stubbed launcher, the real app bundle, a fixed
-// clock; $0, no Mac, no model, no network. Proves: 36 requests (12 x 3), each list's tools as sent and the calculate line in the system
+// v6.8.8.8 session 1, Gate D4 (rewritten in session 2, P4: a fourth list): the replay-pcc-tools step (probes/replay-pcc-tools.mjs,
+// replay-readers-lib.mjs runPccTools): twelve of the replay's made-up sentences under four named tool lists, one private-cloud call each,
+// the short list also asked six made-up Mac sentences. A stubbed launcher, the real app bundle, a fixed
+// clock; $0, no Mac, no model, no network. Proves: 54 requests (12 x 3 + 18), each list's tools as sent and the calculate line in the system
 // paragraph; per-list numbers (the unwanted look-ups counted only on sentences that are not look-up cases) under the receipt's 64; an
 // allowance refusal is NOT RUN ALLOWANCE_*; an overridable refusal asks Ty, y posts the override, runs and ends it, anything else is
 // NOT RUN; three failures before any answer stop it; the step is listed after replay-pcc in replay-1 and runs only with --with-calls.
@@ -9,7 +10,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { runPccTools, pccToolLists, unwantedLookUps, allowOrAnyway, appCode, PCC_TOOLS_SET } from './probes/replay-readers-lib.mjs';
+import { runPccTools, pccToolLists, unwantedLookUps, allowOrAnyway, appCode, PCC_TOOLS_SET, MAC_SENTENCES } from './probes/replay-readers-lib.mjs';
 import * as step from './probes/replay-pcc-tools.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -24,7 +25,7 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 const ndjson = (lines) => new Response(`${lines.map((l) => JSON.stringify(l)).join('\n')}\n`);
 const names = (b) => b.tools.map((t) => t.function.name);
 /** Which list a request was made under, read from the tools it carried. */
-const listOf = (b) => (names(b).includes('open_app') ? 'full' : names(b).includes('look_up') ? 'five' : 'noLook');
+const listOf = (b) => (names(b).includes('on_this_mac') ? 'shortMac' : names(b).includes('open_app') ? 'full' : names(b).includes('look_up') ? 'five' : 'noLook');
 function stub({ status = { state: 'ready' }, plan = () => ({ allowed: true, line: 'It may spend calls.' }), chat = () => [{ type: 'text', text: 'Fine.' }, { type: 'done' }], grant = () => ({ granted: true, line: 'Allowed for this run.' }) } = {}) {
   const log = { urls: [], chat: [], plan: [], override: [], end: [] };
   const fetchImpl = async (url, init = {}) => {
@@ -40,7 +41,7 @@ function stub({ status = { state: 'ready' }, plan = () => ({ allowed: true, line
   return { fetchImpl, log };
 }
 const base = (over = {}) => ({ platform: 'darwin', out: quiet(), replayScript: script, replayRecords: [], app, lessons: null, now: () => NOW, ...over });
-const sentenceId = (b) => script.find((t) => t.text === b.messages.at(-1).content)?.id;
+const sentenceId = (b) => [...script, ...MAC_SENTENCES].find((t) => t.text === b.messages.at(-1).content)?.id;
 const calls = (name, args = {}) => [{ type: 'tool', name, arguments: JSON.stringify(args) }, { type: 'done' }];
 
 test('the list: replay-pcc-tools is in replay-1 right after replay-pcc, needs --with-calls and runs on a Mac; the step module runs runPccTools', () => {
@@ -51,14 +52,18 @@ test('the list: replay-pcc-tools is in replay-1 right after replay-pcc, needs --
   assert.deepEqual([...PCC_TOOLS_SET], ['a1', 'b1', 'b2', 'b3', 'c1', 'e1', 'f1', 'g1', 'h1', 'h2', 'i1', 'i2']); assert.ok(PCC_TOOLS_SET.every((id) => script.some((t) => t.id === id)));
 });
 
-test('pccToolLists: full, five and no-look-up, each with the calculate line when it offers calculate', () => {
-  const [full, five, noLook] = pccToolLists(app);
-  assert.deepEqual([full.prefix, five.prefix, noLook.prefix], ['pccFull', 'pccFive', 'pccNoLook']);
+test('pccToolLists: four lists (full, five, no-look-up, short-mac), each with the calculate line when it offers calculate', () => {
+  const all = pccToolLists(app), [full, five, noLook, shortMac] = all;
+  assert.equal(all.length, 4); assert.deepEqual(all.map((l) => l.key), ['full', 'five', 'noLook', 'short-mac']);
+  assert.deepEqual([full.prefix, five.prefix, noLook.prefix, shortMac.prefix], ['pccFull', 'pccFive', 'pccNoLook', 'pccShortMac']);
+  assert.deepEqual(all.map((l) => !!l.withMac), [false, false, false, true], 'only the short list is asked the Mac sentences');
+  assert.deepEqual(shortMac.tools.map((t) => t.function.name), ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait', 'calculate', 'on_this_mac'], "the app's own short list");
+  assert.deepEqual(shortMac.tools.map((t) => t.function.name), app.turnToolsFor('short').map((t) => t.function.name));
   const n = (l) => l.tools.map((t) => t.function.name);
   assert.ok(n(full).includes('calculate') && n(full).includes('open_app') && n(full).includes('set_timer') && n(full).includes('look_up'));
   assert.deepEqual(n(five), ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait', 'calculate']);
   assert.deepEqual(n(noLook), n(five).filter((x) => x !== 'look_up'));
-  for (const l of [full, five, noLook]) assert.equal(l.rule, app.CALCULATE_RULE);
+  for (const l of all) assert.equal(l.rule, app.CALCULATE_RULE);
   assert.equal(app.CALCULATE_RULE, 'For arithmetic, calculate; do not work it out yourself.');
 });
 
@@ -68,7 +73,7 @@ test('unwantedLookUps counts a look-up read on a sentence that is not a look-up 
   assert.equal(unwantedLookUps([], script), 0);
 });
 
-test('36 requests, each list as sent with the calculate line, and the per-list numbers', async () => {
+test('54 requests, each list as sent with the calculate line, and the per-list numbers', async () => {
   const s = stub({ chat: (b) => { const id = sentenceId(b);
     // a look-up on e1 and h2 (wanted) and on a1 and b1 (not wanted), whenever it was offered; a sum is calculated
     if (names(b).includes('look_up') && ['e1', 'h2', 'a1', 'b1'].includes(id)) return calls('look_up', { query: b.messages.at(-1).content });
@@ -76,9 +81,10 @@ test('36 requests, each list as sent with the calculate line, and the per-list n
     return [{ type: 'text', text: 'Sure.' }, { type: 'done' }]; } });
   const r = await runPccTools(base({ fetchImpl: s.fetchImpl }));
   assert.equal(r.status, 'pass'); assert.equal(r.code, 'MEASURED');
-  assert.equal(s.log.chat.length, 36); assert.deepEqual(s.log.plan, [{ purpose: 'probe', planned: 36, route: 'pcc' }], 'one plan question for all 36');
-  const by = { full: [], five: [], noLook: [] }; for (const b of s.log.chat) by[listOf(b)].push(b);
-  for (const k of Object.keys(by)) assert.equal(by[k].length, 12, `${k}: twelve requests`);
+  assert.equal(s.log.chat.length, 54); assert.deepEqual(s.log.plan, [{ purpose: 'probe', planned: 54, route: 'pcc' }], 'one plan question for all 54');
+  const by = { full: [], five: [], noLook: [], shortMac: [] }; for (const b of s.log.chat) by[listOf(b)].push(b);
+  for (const k of ['full', 'five', 'noLook']) assert.equal(by[k].length, 12, `${k}: twelve requests`);
+  assert.equal(by.shortMac.length, 18, 'the short list: the twelve and six Mac sentences');
   const sets = Object.fromEntries(Object.entries(by).map(([k, v]) => [k, new Set(v.flatMap(names))]));
   for (const t of ['calculate', 'open_app', 'control_media']) assert.ok(sets.full.has(t), `full has ${t}`);
   assert.ok(sets.full.has('set_timer') && sets.full.has('cancel_timer') && sets.full.has('time_left'), 'full has the timers');
@@ -90,7 +96,7 @@ test('36 requests, each list as sent with the calculate line, and the per-list n
     assert.ok(b.messages[0].content.includes('2026-03-04'), "the fixed clock's date");
   }
   const m = r.metrics;
-  assert.equal(m.asked, 36); assert.equal(m.pccFullCases, 12); assert.equal(m.pccFiveCases, 12); assert.equal(m.pccNoLookCases, 12);
+  assert.equal(m.asked, 54); assert.equal(m.pccShortMacCases, 18); assert.equal(m.pccShortMacCalls, 18); assert.equal(m.pccFullCases, 12); assert.equal(m.pccFiveCases, 12); assert.equal(m.pccNoLookCases, 12);
   assert.equal(m.pccFullUnwantedLookUps, 2, 'a1 and b1 looked up where none was wanted'); assert.equal(m.pccFiveUnwantedLookUps, 2); assert.equal(m.pccNoLookUnwantedLookUps, 0, 'not offered, not asked');
   assert.equal(m.pccFullLookUps, 2, 'e1 and h2 are the look-up cases'); assert.equal(m.pccNoLookLookUps, 0);
   // right: the look-up cases with look_up, answers that said text, wait/remember cases got no tool (missed); calculate on i2 reads as `answer`? (it is the tool-to-act map)
@@ -114,8 +120,8 @@ test('an overridable refusal asks Ty: y posts the override, runs and ends it; an
   const asked = []; const yes = stub({ plan: refuse });
   const r = await runPccTools(base({ fetchImpl: yes.fetchImpl, ask: async (q) => { asked.push(q); return ' Y '; } }));
   assert.equal(asked.length, 1); assert.match(asked[0], /over the day limit/); assert.match(asked[0], /y/);
-  assert.equal(r.status, 'pass'); assert.equal(yes.log.chat.length, 36);
-  assert.deepEqual(yes.log.override, [{ kind: 'probe', planned: 36 }], 'the override is asked for the probe and its planned calls'); assert.deepEqual(yes.log.end, [{ kind: 'probe' }], 'and ended when the step ends');
+  assert.equal(r.status, 'pass'); assert.equal(yes.log.chat.length, 54);
+  assert.deepEqual(yes.log.override, [{ kind: 'probe', planned: 54 }], 'the override is asked for the probe and its planned calls'); assert.deepEqual(yes.log.end, [{ kind: 'probe' }], 'and ended when the step ends');
   // the override ends even when the run stops early
   const out = stub({ plan: refuse, chat: () => [{ type: 'error', code: 'upstream' }] });
   const rr = await runPccTools(base({ fetchImpl: out.fetchImpl, ask: async () => 'y' })); assert.equal(rr.status, 'not-run'); assert.equal(out.log.end.length, 1);
@@ -129,13 +135,13 @@ test('an overridable refusal asks Ty: y posts the override, runs and ends it; an
   const ng = stub({ plan: refuse, grant: () => ({ granted: false, line: 'No.' }) }); const g = await runPccTools(base({ fetchImpl: ng.fetchImpl, ask: async () => 'y' }));
   assert.equal(g.code, 'ALLOWANCE_DAY_LIMIT'); assert.equal(ng.log.chat.length, 0); assert.equal(ng.log.end.length, 0);
   // allowOrAnyway directly: an allowed plan is passed through and never asks
-  const ok = stub(); let asks = 0; const a = await allowOrAnyway(base({ fetchImpl: ok.fetchImpl, ask: async () => { asks++; return 'y'; } }), 36); assert.equal(a.allowed, true); assert.equal(asks, 0); assert.equal(ok.log.override.length, 0);
+  const ok = stub(); let asks = 0; const a = await allowOrAnyway(base({ fetchImpl: ok.fetchImpl, ask: async () => { asks++; return 'y'; } }), 54); assert.equal(a.allowed, true); assert.equal(asks, 0); assert.equal(ok.log.override.length, 0);
 });
 
 test('three failures before any answer stop it early: NOT RUN PCC_<code>, no more calls', async () => {
   const s = stub({ chat: () => [{ type: 'error', code: 'upstream', receipt: { error: { apple: 'rate_limited' } } }] });
   const r = await runPccTools(base({ fetchImpl: s.fetchImpl }));
-  assert.equal(r.status, 'not-run'); assert.equal(r.code, 'PCC_RATE_LIMITED'); assert.equal(s.log.chat.length, 3, 'asked three times, not 36'); assert.equal(r.metrics.asked, 3);
+  assert.equal(r.status, 'not-run'); assert.equal(r.code, 'PCC_RATE_LIMITED'); assert.equal(s.log.chat.length, 3, 'asked three times, not 54'); assert.equal(r.metrics.asked, 3);
   assert.ok(!('pccFullRight' in r.metrics), 'the list that stopped has no numbers');
 });
 

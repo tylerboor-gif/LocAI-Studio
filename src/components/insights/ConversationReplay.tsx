@@ -5,8 +5,8 @@
 // popover: the page never grows), and Export (Ty's own CSV download; texts stay on the Mac until he sends it).
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Badge, Button, DetailPill, Segmented, Stat } from '../ui';
-import { missLine, type ReplayJudged } from '../../../scripts/probe/probes/replay-lib.mjs';
-import { REPLAY_ARRANGEMENTS, REPLAY_LINE, REPLAY_TURNS, replayCalls, replayRunLine, replayExport, replayPlan, replaySeat, runConversationReplay, type ReplayArrangement, type ReplayResult, type ReplaySeat } from '../../utils/tai/telemetry/replay';
+import { allowanceLine, missLine, type ReplayJudged } from '../../../scripts/probe/probes/replay-lib.mjs';
+import { offeredArrangement, replayArrangementsFor, REPLAY_LINE, REPLAY_TURNS, replayCalls, replayRunLine, replayExport, replayPlan, replaySeat, runConversationReplay, type ReplayArrangement, type ReplayResult, type ReplaySeat } from '../../utils/tai/telemetry/replay';
 import { subscribePaidChoice, paidChoiceRevision } from '../../utils/tai/brains/paidChoice';
 import { paidAccent, CARD_ACCENT } from '../../utils/tai/brainAccent';
 import { overridePccCalls, type PccPlan } from '../../utils/tai/brains/pccAccount';
@@ -61,9 +61,9 @@ export function ReplayRunLine({ line, seat, mark }: { line: string; seat: Replay
 export function ReplayArrangementPills({ replay }: { replay: ReplayRun }) {
   useSyncExternalStore(subscribePaidChoice, paidChoiceRevision, paidChoiceRevision);
   if (replay.running) return null;
-  const a = replay.arrangement, seat = replaySeat();
+  const seat = replaySeat(), a = offeredArrangement(replay.arrangement, seat);   // P3: the short list only while the private cloud is in the seat
   return <div className="sk-replay-arrangement" data-sk-replay-arrangement={a} data-sk-replay-seat={seat.brain}>
-    <Segmented label="Conversation replay runs" value={a} tabs={REPLAY_ARRANGEMENTS.map(x => ({ id: x.id, label: x.label }))} onChange={replay.setArrangement} />
+    <Segmented label="Conversation replay runs" value={a} tabs={replayArrangementsFor(seat).map(x => ({ id: x.id, label: x.label }))} onChange={replay.setArrangement} />
     <p className="ins-fine" role="status" data-sk-replay-plan={!replay.plan ? 'reading' : replay.plan.allowed ? 'allowed' : 'not-now'}>
       {replay.plan ? replay.plan.line : 'Reading what is left…'}</p>
     <ReplayRunLine line={replayRunLine(a, seat)} seat={seat} mark="next" />
@@ -130,6 +130,7 @@ export function ReplayResults({ result }: { result: ReplayResult }) {
       {result.runLine && result.runSeat && <ReplayRunLine line={result.runLine} seat={result.runSeat} mark="result" />}
       <Stat label="Conversation replay" value={`${right} of ${total}`} hint="sentences she got right" tone={tone}
         action={<Button variant="quiet" size="sm" onClick={() => download(replayExport(result), `locai-tia-replay-${new Date(result.since).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.csv`)} data-sk-replay-export>Export</Button>} />
+      {result.allowance && <p className="ins-fine" data-sk-replay-allowance>{allowanceLine(result.allowance)}</p>}
       <DetailPill title="Each sentence" hint="Pass or miss, and why" data-sk-replay-each>
         <ReplayList judged={result.judged} />
       </DetailPill>

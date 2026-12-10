@@ -162,10 +162,10 @@ export const missLine = (j) => j.checks.filter((c) => !c.ok).map((c) => c.why).j
 /* v6.8.8.8 s1 (B2): what the deep brain asked for and what LocAI ran on each case, from the turn's own record
    (route.deepTool: called, ran, also; route.errandTurn: an errand started or answered on the turn, by any path). */
 /** Each tool's code on the receipt (two digits per case); 0: nothing ran, 98: a tool not in this list, 99: not found. */
-export const TOOL_CODES = Object.freeze({ look_up: 1, read_calendar: 2, remember: 3, start_errand: 4, answer_errand: 5, wait: 6, open_app: 7, control_media: 8, run_shortcut: 9, set_timer: 10, cancel_timer: 11, time_left: 12, calculate: 13 });
+export const TOOL_CODES = Object.freeze({ look_up: 1, read_calendar: 2, remember: 3, start_errand: 4, answer_errand: 5, wait: 6, open_app: 7, control_media: 8, run_shortcut: 9, set_timer: 10, cancel_timer: 11, time_left: 12, calculate: 13, /** v6.8.8.8 s2 (P2) */ on_this_mac: 14 });
 /** The tools in plain words, for the export. */
 export const TOOL_WORDS = Object.freeze({ look_up: 'look it up', read_calendar: 'read the calendar', remember: 'keep it', start_errand: 'start an errand', answer_errand: 'answer the errand', wait: 'wait',
-  open_app: 'open an app', control_media: 'music or video', run_shortcut: 'run a shortcut', set_timer: 'set a timer', cancel_timer: 'cancel a timer', time_left: 'time left', calculate: 'calculate' });
+  open_app: 'open an app', control_media: 'music or video', run_shortcut: 'run a shortcut', set_timer: 'set a timer', cancel_timer: 'cancel a timer', time_left: 'time left', calculate: 'calculate', on_this_mac: 'on this Mac' });
 const toolWord = (n) => TOOL_WORDS[n] ?? String(n);
 /** What a case's records asked for and what LocAI ran, in order, each once; and whether an errand was started or answered. Pure. */
 export function toolsOf(rs) {
@@ -231,6 +231,37 @@ export function replayMetrics(judged, script, records, o = {}) {
   }
   for (const t of script.filter((x) => x.act === 'errand')) { const e = toolsOf(by.get(t.id) ?? []).errand; m[`errand${t.id.toUpperCase()}`] = e === 'started' ? 1 : e === 'answered' ? 2 : 0; }
   return m;
+}
+
+/* v6.8.8.8 s2 (P5): what an arrangement costs the private cloud's allowance. Under "deep brain first" every turn no rule of
+   LocAI's owns is a private-cloud call, where "As she is" lets Apple on this Mac answer many of them alone. From the turn
+   records: the calls this run made (each deep turn the private cloud sat in or failed in, and each query it wrote), and how
+   many of them were made on sentences Apple on this Mac answered alone in the newest finished "As she is" run on the
+   private cloud before it (no call on that sentence, and Apple answered it). */
+/** The private-cloud calls a sentence's records made. Pure. */
+export const pccCallsOn = (rs) => (Array.isArray(rs) ? rs : []).reduce((n, r) => n + (r?.route?.deepBrain === 'pcc' || r?.route?.deepWhy === 'pcc-error' ? 1 : 0) + (r?.route?.query?.by === 'pcc' ? 1 : 0), 0);
+/** Apple on this Mac answered the sentence alone: it was answered, by Apple, and no private-cloud call was made. Pure. */
+export const appleAnsweredAlone = (rs) => Array.isArray(rs) && rs.length > 0 && pccCallsOn(rs) === 0 && rs.some((r) => (r?.answeredBy ?? r?.route?.answeredBy) === 'apple');
+/** The newest finished "As she is" run on the private cloud that started before `t` ({ startedAt, endedAt }), or null. Pure. */
+export function asIsRunBefore(rows, t) {
+  const r = (Array.isArray(rows) ? rows : []).filter((x) => x?.suiteId === REPLAY_SUITE && x?.event === 'replay-run' && x?.state === 'finished' && Number.isFinite(x?.metrics?.startedAt) && x.metrics.startedAt < t
+    && !x.metrics.deepFirst && !x.metrics.paidSeat).sort((a, b) => b.metrics.startedAt - a.metrics.startedAt)[0];
+  return r ? { startedAt: r.metrics.startedAt, endedAt: Number.isFinite(r.metrics.endedAt) ? r.metrics.endedAt : null } : null;
+}
+/** The run's calls, and (with the reference run's records) how many were on sentences Apple answered alone there. Pure. */
+export function allowanceOf(records, script, since, ref = null) {
+  const by = recordsBySentence(records, script, since), calls = script.reduce((n, t) => n + pccCallsOn(by.get(t.id)), 0);
+  if (!ref) return { calls, appleAloneCalls: null, appleAloneSentences: null, refStartedAt: null };
+  const refBy = recordsBySentence(ref.records, script, ref.since);
+  let appleAloneCalls = 0, appleAloneSentences = 0;
+  for (const t of script) { const n = pccCallsOn(by.get(t.id)); if (n && appleAnsweredAlone(refBy.get(t.id))) { appleAloneCalls += n; appleAloneSentences++; } }
+  return { calls, appleAloneCalls, appleAloneSentences, refStartedAt: ref.since };
+}
+/** The allowance in words, for the result under the replay. Pure. */
+export function allowanceLine(a) {
+  const calls = `This run made ${a.calls} private-cloud call${a.calls === 1 ? '' : 's'}.`;
+  if (a.appleAloneCalls == null) return `${calls} No finished "As she is" run on the private cloud is in LocAI's records to compare with.`;
+  return `${calls} ${a.appleAloneCalls} of them ${a.appleAloneCalls === 1 ? 'was' : 'were'} on ${a.appleAloneSentences} sentence${a.appleAloneSentences === 1 ? '' : 's'} Apple on this Mac answered alone, with no call, in your last "As she is" run.`;
 }
 
 /** The stage's verdict: about the run, not her score. Pure. */

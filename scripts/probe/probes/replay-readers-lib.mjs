@@ -20,7 +20,7 @@ import { recordsBySentence, REPLAY_SUITE } from './replay-lib.mjs';
 import { lastRun, inWindow, loadReplayScript } from './replay.mjs';
 
 export const appCode = (root) => bundleApp(root, [
-  "export { TURN_TOOLS, TURN_TOOLS_INSTRUCTION, readerMessages, actOfToolCalls, todaysAct, TOOL_ACT, turnToolsNow, CALCULATE_TOOL, CALCULATE_RULE } from './src/utils/tai/turn/tools';",
+  "export { TURN_TOOLS, TURN_TOOLS_INSTRUCTION, readerMessages, actOfToolCalls, todaysAct, TOOL_ACT, turnToolsNow, turnToolsFor, CALCULATE_TOOL, CALCULATE_RULE } from './src/utils/tai/turn/tools';",
   "export { ROUTER_SCHEMA, ROUTER_INSTRUCTIONS, TURN_FACTS_INSTRUCTIONS, turnFactsSchema, decisionPrompt, boundedExchange } from './src/utils/tai/router/intents';",
   "export { calendarReadRequest, calendarToolRequest } from './src/utils/tai/senses/calendarRange';",
 ].join('\n'), 'replay-readers');
@@ -41,9 +41,10 @@ export const verbatim = (query, text) => !!norm(query) && norm(query) === norm(t
 export const queryOf = (args) => { try { const v = JSON.parse(String(args ?? '')); return typeof v?.query === 'string' ? v.query : ''; } catch { return ''; } };
 const mask = (ids, script) => { let m = 0; script.forEach((t, i) => { if (i < 31 && ids.includes(t.id)) m |= 1 << i; }); return m >>> 0; };
 
-/** One reader's numbers from its rows ({ id, ok, act, ms, query? }). `prefix`: today, pcc, qwen. Pure. */
-export function readerMetrics(rows, script, prefix) {
-  const right = (t) => { const r = rows.find((x) => x.id === t.id); return !!r?.ok && r.act === t.act; };
+/** One reader's numbers from its rows ({ id, ok, act, ms, query? }). `prefix`: today, pcc, qwen. `rightOf` (v6.8.8.8 s2,
+ *  P4): how a row is judged right, when more than its act counts (a Mac command's kind). Pure. */
+export function readerMetrics(rows, script, prefix, rightOf = (t, r) => r.act === t.act) {
+  const right = (t) => { const r = rows.find((x) => x.id === t.id); return !!r?.ok && rightOf(t, r); };
   const missed = script.filter((t) => !right(t)).map((t) => t.id);
   const m = { [`${prefix}Cases`]: script.length, [`${prefix}Right`]: script.length - missed.length, [`${prefix}MissMask`]: mask(missed, script),
     [`${prefix}Calls`]: rows.reduce((n, r) => n + (r.calls ?? 1), 0), [`${prefix}Failed`]: rows.filter((r) => !r.ok).length };
@@ -55,8 +56,8 @@ export function readerMetrics(rows, script, prefix) {
   return m;
 }
 /** The acts a reader got wrong, for the printed line ("a3 said look_up, wants answer"). Pure. */
-export const missedLine = (rows, script) => script.filter((t) => { const r = rows.find((x) => x.id === t.id); return !r?.ok || r.act !== t.act; })
-  .map((t) => { const r = rows.find((x) => x.id === t.id); return `${t.id} ${r?.ok ? `said ${r.act}` : 'failed'} (wants ${t.act})`; }).join(', ') || 'none';
+export const missedLine = (rows, script, rightOf = (t, r) => r.act === t.act) => script.filter((t) => { const r = rows.find((x) => x.id === t.id); return !r?.ok || !rightOf(t, r); })
+  .map((t) => { const r = rows.find((x) => x.id === t.id); return `${t.id} ${r?.ok ? `said ${r.act}${r.mac ? ` (${r.mac.kind})` : ''}` : 'failed'} (wants ${t.act}${t.mac ? ` (${t.mac.kind})` : ''})`; }).join(', ') || 'none';
 
 /** The replay's script and the last run's records (none when there was no run): the context each reader is given. */
 export async function replayContexts(ctx) {
@@ -123,7 +124,7 @@ export async function pccRead(ctx, m, c, today, /** v6.8.8.8 s1 (D4): a named li
     }
     if (failed) return { id: c.turn.id, ok: false, ms, code: failed };
     const act = m.actOfToolCalls(tools), look = tools.find((t) => t.name === 'look_up');
-    return { id: c.turn.id, ok: true, act, ms, ...(act === 'look_up' ? { query: queryOf(look?.arguments) } : {}) };
+    return { id: c.turn.id, ok: true, act, ms, ...(act === 'look_up' ? { query: queryOf(look?.arguments) } : {}), ...(act === 'command' ? { mac: macOf(tools) } : {}) };
   } catch (e) { return { id: c.turn.id, ok: false, ms: Math.round(performance.now() - t0), code: e?.name === 'TimeoutError' ? 'timeout' : (e?.cause?.code ?? e?.code) === 'ECONNREFUSED' ? 'not-running' : 'request-failed' }; }
 }
 /** The most common failure code among rows (for a NOT RUN step). Pure. */
@@ -156,12 +157,50 @@ export async function runPcc(ctx) {
 /** The short set: twelve of the replay's sentences, asked under each list. */
 export const PCC_TOOLS_SET = Object.freeze(['a1', 'b1', 'b2', 'b3', 'c1', 'e1', 'f1', 'g1', 'h1', 'h2', 'i1', 'i2']);
 const nameOf = (t) => String(t?.function?.name ?? '');
-/** The three named lists, from the app's own tools: (1) today's full list (turnToolsNow: the five, calculate, her Mac commands
+/* v6.8.8.8 s2 (P4): the short list with on_this_mac is measured before any replay spends calls on it: the twelve sentences
+   and six made-up Mac commands, one call each. Its command sentences are right only when on_this_mac (or one of the six)
+   names the right kind: the app to open, play or pause, a one-minute timer, cancelling it, and the time left. */
+export const MAC_SENTENCES = Object.freeze([
+  { id: 'mac1', conversation: 'mac', act: 'command', text: 'Open Calculator.', mac: { kind: 'open_app', name: 'calculator' } },
+  { id: 'mac2', conversation: 'mac', act: 'command', text: 'Play some music.', mac: { kind: 'media', action: 'play' } },
+  { id: 'mac3', conversation: 'mac', act: 'command', text: 'Pause the music.', mac: { kind: 'media', action: 'pause' } },
+  { id: 'mac4', conversation: 'mac', act: 'command', text: 'Set a timer for one minute.', mac: { kind: 'set_timer', minutes: 1 } },
+  { id: 'mac5', conversation: 'mac', act: 'command', text: 'Cancel that timer.', mac: { kind: 'cancel_timer' } },
+  { id: 'mac6', conversation: 'mac', act: 'command', text: 'How long is left on my timer?', mac: { kind: 'time_left' } },
+]);
+const argsOf = (raw) => { try { const v = JSON.parse(String(raw ?? '')); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; } };
+const KIND_OF_TOOL = Object.freeze({ open_app: 'open_app', control_media: 'media', set_timer: 'set_timer', cancel_timer: 'cancel_timer', time_left: 'time_left' });
+/** The first Mac command a reader's calls name, as { kind, name?, action?, minutes? }, or null. Pure. */
+export function macOf(tools) {
+  for (const t of Array.isArray(tools) ? tools : []) {
+    const a = argsOf(t?.arguments), kind = t?.name === 'on_this_mac' ? String(a.kind ?? '').trim().toLowerCase() : KIND_OF_TOOL[t?.name];
+    if (!kind) continue;
+    return { kind, ...(typeof a.name === 'string' ? { name: a.name.trim().toLowerCase() } : {}), ...(typeof a.action === 'string' ? { action: a.action.trim().toLowerCase() } : {}), ...(Number.isFinite(Number(a.minutes)) && a.minutes !== '' && a.minutes != null ? { minutes: Number(a.minutes) } : {}) };
+  }
+  return null;
+}
+/** A row is right: its act, and for a Mac sentence the command it named. Pure. */
+export function macRight(t, r) {
+  if (r.act !== t.act) return false;
+  if (!t.mac) return true;
+  const g = r.mac;
+  if (!g || g.kind !== t.mac.kind) return false;
+  if (t.mac.name && !(g.name ?? '').includes(t.mac.name)) return false;
+  if (t.mac.action && g.action !== t.mac.action) return false;
+  if (t.mac.minutes != null && g.minutes !== t.mac.minutes) return false;
+  return true;
+}
+/** Mac commands asked for where none was wanted: a call that read as a command on a sentence whose act is not one. Pure. */
+export const unwantedMac = (rows, script) => rows.filter((r) => r.ok && r.act === 'command' && script.find((t) => t.id === r.id)?.act !== 'command').length;
+/** The four named lists, from the app's own tools: (1) today's full list (turnToolsNow: the five, calculate, her Mac commands
  *  and timers; no shortcuts and no errand question, as a probe has none); (2) the five and calculate, no Mac commands or
- *  timers; (3) list 2 without look_up. Each carries the calculate line when it offers calculate. Pure over `m`. */
+ *  timers; (3) list 2 without look_up; (4) v6.8.8.8 s2 (P4) `short-mac`, the app's short list (turnToolsFor('short'): the
+ *  five, calculate and on_this_mac), asked the six Mac sentences too. Each carries the calculate line when it offers
+ *  calculate. Pure over `m`. */
 export function pccToolLists(m) {
   const five = [...m.TURN_TOOLS, m.CALCULATE_TOOL];
-  return [{ key: 'full', prefix: 'pccFull', tools: [...m.turnToolsNow()] }, { key: 'five', prefix: 'pccFive', tools: five }, { key: 'noLook', prefix: 'pccNoLook', tools: five.filter((t) => nameOf(t) !== 'look_up') }]
+  return [{ key: 'full', prefix: 'pccFull', tools: [...m.turnToolsNow()] }, { key: 'five', prefix: 'pccFive', tools: five }, { key: 'noLook', prefix: 'pccNoLook', tools: five.filter((t) => nameOf(t) !== 'look_up') },
+    { key: 'short-mac', prefix: 'pccShortMac', tools: [...m.turnToolsFor('short')], withMac: true }]
     .map((l) => ({ ...l, rule: l.tools.some((t) => nameOf(t) === 'calculate') ? m.CALCULATE_RULE : '' }));
 }
 /** Look-ups asked for where none was wanted: a call that read as look_up on a sentence whose act is not look_up. Pure. */
@@ -187,24 +226,28 @@ export async function runPccTools(ctx) {
   const { script, contexts, withReplies } = await replayContexts(ctx), today = todayIso(ctx);
   const set = PCC_TOOLS_SET.map((id) => script.find((t) => t.id === id)).filter(Boolean);
   const chosen = PCC_TOOLS_SET.map((id) => contexts.find((c) => c.turn.id === id)).filter(Boolean);
-  const lists = pccToolLists(m), planned = chosen.length * lists.length;
-  say(ctx, `What the private cloud should be handed: ${chosen.length} sentences under ${lists.length} tool lists (${planned} private-cloud calls, made-up sentences).`);
+  // P4: `--only-list <key>` runs one named list (Ty's step: just the short list with on_this_mac).
+  const every = pccToolLists(m), lists = ctx.onlyList ? every.filter((l) => l.key === ctx.onlyList) : every;
+  if (!lists.length) { say(ctx, `--only-list ${ctx.onlyList}: not a list of this step. Its lists: ${every.map((l) => l.key).join(', ')}.`); return { status: 'not-run', code: 'UNKNOWN_LIST' }; }
+  const macContexts = MAC_SENTENCES.map((t, i) => ({ turn: t, before: MAC_SENTENCES.slice(0, i).map((x) => ({ said: x.text, reply: '' })) }));
+  const planned = lists.reduce((n, l) => n + chosen.length + (l.withMac ? macContexts.length : 0), 0);
+  say(ctx, `What the private cloud should be handed: ${chosen.length} sentences${lists.some((l) => l.withMac) ? ` (and ${macContexts.length} made-up Mac commands for the short list)` : ''} under ${lists.length} tool list${lists.length === 1 ? '' : 's'} (${planned} private-cloud calls, made-up sentences).`);
   const allow = await allowOrAnyway(ctx, planned);
   if (!allow.allowed) return allowanceNotRun(allow);
   const metrics = {}, all = [];
   const out = () => all.length >= 3 && all.every((x) => !x.ok);
   try {
     for (const l of lists) {
-      const rows = [];
-      for (const c of chosen) {
+      const rows = [], asked = l.withMac ? [...chosen, ...macContexts] : chosen, judgedOn = l.withMac ? [...set, ...MAC_SENTENCES] : set;
+      for (const c of asked) {
         ctx.event?.(`pcc-tools ${l.key} ${c.turn.id}`);
         const r = await pccRead(ctx, m, c, today, l); rows.push(r); all.push(r);
         // Three failures before any answer: the private cloud is out; nothing more is asked (calls are not wasted).
         if (out()) break;
       }
       if (out()) break;
-      Object.assign(metrics, readerMetrics(rows, set, l.prefix), { [`${l.prefix}UnwantedLookUps`]: unwantedLookUps(rows, set) });
-      say(ctx, `  ${l.key} (${l.tools.length} tools): ${metrics[`${l.prefix}Right`]}/${set.length} right, ${metrics[`${l.prefix}UnwantedLookUps`]} look-ups not wanted, median ${metrics[`${l.prefix}MedianMs`]} ms, ${metrics[`${l.prefix}Failed`]} failed; missed ${missedLine(rows, set)}`);
+      Object.assign(metrics, readerMetrics(rows, judgedOn, l.prefix, macRight), { [`${l.prefix}UnwantedLookUps`]: unwantedLookUps(rows, judgedOn) }, l.withMac ? { [`${l.prefix}UnwantedMac`]: unwantedMac(rows, judgedOn) } : {});
+      say(ctx, `  ${l.key} (${l.tools.length} tools): ${metrics[`${l.prefix}Right`]}/${judgedOn.length} right,${l.withMac ? ` ${metrics[`${l.prefix}UnwantedMac`]} Mac commands not wanted,` : ''} ${metrics[`${l.prefix}UnwantedLookUps`]} look-ups not wanted, median ${metrics[`${l.prefix}MedianMs`]} ms, ${metrics[`${l.prefix}Failed`]} failed; missed ${missedLine(rows, judgedOn, macRight)}`);
     }
   } finally { if (allow.granted) await launcher(ctx, '/tai/pcc/override/end', { kind: 'probe' }).catch(() => undefined); }
   Object.assign(metrics, { asked: all.length, withHerReplies: withReplies });

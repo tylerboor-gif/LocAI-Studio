@@ -339,7 +339,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
      and waits only under critical memory pressure (the governor holds 'apple' work only then). Idle work off, or Ty's
      Pause in Health, keeps it stopped. AFM screens with the noticer's own typed decide. Not in fixture mode. */
   const sleep = native.mode === 'fixture' && !envValue('LOCAI_TAI_SLEEP_DIR') ? null : createSleepService({ dir: envValue('LOCAI_TAI_SLEEP_DIR') || sleepDirFor(selfRoot), memory: memoryStore, now, log,
-    turns: () => telemetryStore().turns({ limit: 1000 }), decide: (...a) => noticeDecide(...a),
+    turns: () => telemetryStore().turns({ limit: 1000 }), turnsByIds: (ids) => telemetryStore().turnsWithConversations(ids), decide: (...a) => noticeDecide(...a),   // v6.8.8.8 s2 (S2): older evidence by id
     conversationLive: () => voiceLive || noticeQueue().status().active === true, critical: () => standing.governor.heldNow('apple'),
     idleWork: () => standing.prefs.load().idleWork !== false, autoTick: envValue('LOCAI_TAI_SLEEP_TICK') !== 'off',
     // v6.8.8.2 D5–D7: pins (owner pins win), and the routing set the replay guards with (never a source of lessons).

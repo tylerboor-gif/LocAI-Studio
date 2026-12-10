@@ -35,3 +35,11 @@ export function ranCode(rs: readonly ReplayRecord[]): number;
 export function toolCells(rs: readonly ReplayRecord[]): { asked: string; ran: string };
 export function saysNothingDone(r: ReplayRecord): boolean;
 export function replayCsv(judged: readonly ReplayJudged[], records: readonly ReplayRecord[], script: readonly ReplayTurn[], o?: JudgeOptions): string;
+
+/** v6.8.8.8 s2 (P5): what an arrangement costs the private cloud's allowance. */
+export interface ReplayAllowance { calls: number; appleAloneCalls: number | null; appleAloneSentences: number | null; refStartedAt: number | null }
+export function pccCallsOn(rs: readonly ReplayRecord[] | undefined): number;
+export function appleAnsweredAlone(rs: readonly ReplayRecord[] | undefined): boolean;
+export function asIsRunBefore(rows: unknown, t: number): { startedAt: number; endedAt: number | null } | null;
+export function allowanceOf(records: readonly ReplayRecord[], script: readonly ReplayTurn[], since: number, ref?: { records: readonly ReplayRecord[]; since: number } | null): ReplayAllowance;
+export function allowanceLine(a: ReplayAllowance): string;

@@ -55,6 +55,21 @@ export function errandAnswerTool(question: string | null | undefined) {
   return q ? fn('answer_errand', `Call this only when ${him}'s message answers this question LocAI asked him about an errand: "${q}". Not for anything else.`) : null;
 }
 type TurnTool = ReturnType<typeof fn>;
+/* v6.8.8.8 s2 (P2): her Mac commands and timers as one tool, for a short list. Ty's measure of 12-09: the private cloud
+   with the five and calculate read 12 of 12 with no unwanted look-up; with the full list (eleven tools, six of them Mac
+   commands and timers) 10 of 12, with two. One tool with a `kind` keeps her Mac on the free path at one tool's cost. It
+   runs through the same reader of a call (turn/deepTools.ts macCommandOf), the same dispatcher and the same marked lines
+   as the six, so no command behaves differently by which list named it. */
+export const ON_THIS_MAC_KINDS = Object.freeze(['open_app', 'media', 'set_timer', 'cancel_timer', 'time_left'] as const);
+export type OnThisMacKind = typeof ON_THIS_MAC_KINDS[number];
+export const ON_THIS_MAC_TOOL = fn('on_this_mac', `Do one thing on ${him}'s Mac when he asks for it: open an app (never quit, hide or close one); play, pause, skip or go back in Music, TV or Spotify; start a timer; cancel a timer; or say how long is left on his timers.`, {
+  kind: { type: 'string', description: 'Which: open_app, media, set_timer, cancel_timer or time_left.' },
+  name: { type: 'string', description: 'open_app: the app\'s name, as it shows in Applications.' },
+  app: { type: 'string', description: 'media: music, tv or spotify.' },
+  action: { type: 'string', description: 'media: play, pause, next or previous.' },
+  minutes: { type: 'number', description: 'set_timer: how long, in minutes.' },
+  label: { type: 'string', description: 'set_timer or cancel_timer: what it is for, only when he said.' },
+}, ['name', 'app', 'action', 'minutes', 'label']);
 /* v6.8.8.8 s1 (D3): arithmetic is LocAI's. The deep brain hands LocAI the expression; turn/calculate.ts works it out exactly
    (no eval) and the result is handed back for her to say ("17 times 23, plus 9" was 399). Offered to every deep brain that
    takes tools, beside the five. */
@@ -62,15 +77,24 @@ export const CALCULATE_TOOL = fn('calculate', `Work out arithmetic exactly. Writ
   { expression: { type: 'string', description: 'The arithmetic only, for example (17 * 23) + 9.' } });
 /** v6.8.8.8 s1 (D3): the one line the tools' rule gains for it. */
 export const CALCULATE_RULE = 'For arithmetic, calculate; do not work it out yourself.';
-/** The deep brain's tools this turn: the five, her Mac commands, his shortcuts when he has approved any, and the errand's
- *  answer while one waits. Pure over its inputs. */
-export function turnToolsNow(o: { shortcuts?: ReadonlyArray<{ name: string; approval: 'free' | 'ask' }>; extra?: readonly TurnTool[]; errandQuestion?: string | null } = {}): TurnTool[] {
+/* v6.8.8.8 s2 (P1): the tools a deep brain is handed are a per-brain setting (router/intents.ts LIVE_DEEP_TOOL_LIST), one
+   of these named lists, kept here in one place. `full`: the five, calculate, her Mac commands and her timers (eleven).
+   `short`: the five, calculate and on_this_mac (seven). His approved shortcuts and an errand's answer ride on either. */
+export type DeepToolListName = 'full' | 'short';
+export const DEEP_TOOL_LISTS: readonly DeepToolListName[] = Object.freeze(['full', 'short']);
+const LIST_CORE: Readonly<Record<DeepToolListName, readonly TurnTool[]>> = Object.freeze({ full: Object.freeze([...TURN_TOOLS, CALCULATE_TOOL, ...MAC_TOOLS, ...TIMER_TOOLS]), short: Object.freeze([...TURN_TOOLS, CALCULATE_TOOL, ON_THIS_MAC_TOOL]) });
+type ToolListInputs = { shortcuts?: ReadonlyArray<{ name: string; approval: 'free' | 'ask' }>; extra?: readonly TurnTool[]; errandQuestion?: string | null };
+/** A named list's tools this turn: its core, his shortcuts when he has approved any, and the errand's answer while one
+ *  waits. Pure over its inputs. */
+export function turnToolsFor(list: DeepToolListName, o: ToolListInputs = {}): TurnTool[] {
   const sc = shortcutTool(o.shortcuts ?? []), ea = errandAnswerTool(o.errandQuestion);
-  return [...TURN_TOOLS, CALCULATE_TOOL, ...MAC_TOOLS, ...TIMER_TOOLS, ...(sc ? [sc] : []), ...(ea ? [ea] : []), ...(o.extra ?? [])];
+  return [...(LIST_CORE[list] ?? LIST_CORE.full), ...(sc ? [sc] : []), ...(ea ? [ea] : []), ...(o.extra ?? [])];
 }
+/** The deep brain's full list this turn (`turnToolsFor('full', …)`). Pure over its inputs. */
+export const turnToolsNow = (o: ToolListInputs = {}): TurnTool[] => turnToolsFor('full', o);
 /** The tool each act is, and back. */
 export const TOOL_ACT: Readonly<Record<string, TurnAct>> = Object.freeze({ look_up: 'look_up', read_calendar: 'calendar', remember: 'remember', start_errand: 'errand', answer_errand: 'errand', wait: 'wait',
-  open_app: 'command', control_media: 'command', run_shortcut: 'command', set_timer: 'command', cancel_timer: 'command', time_left: 'command',
+  open_app: 'command', control_media: 'command', run_shortcut: 'command', set_timer: 'command', cancel_timer: 'command', time_left: 'command', /** P2 */ on_this_mac: 'command',
   /** v6.8.8.8 s1 (D3): working out a sum is answering him */ calculate: 'answer' });
 
 /** v6.8.8.7 s2 (Gate T2): the rule beside the tools when the deep brain answers a turn with them (its persona and the

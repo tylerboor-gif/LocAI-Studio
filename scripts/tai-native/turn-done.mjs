@@ -8,7 +8,7 @@ export const NOTHING_DONE_WORDS = 'nothing was actually done on this turn';
 
 /** Deep-brain tools whose result is recorded in its own field (a keep, an errand, a Mac command), so the call alone is not
  *  something done: a keep the keeper refused, an errand she could not read, a command that asked first did nothing. */
-const RESULT_ELSEWHERE = new Set(['remember', 'start_errand', 'answer_errand', 'open_app', 'control_media', 'run_shortcut', 'set_timer', 'cancel_timer', 'time_left']);
+const RESULT_ELSEWHERE = new Set(['remember', 'start_errand', 'answer_errand', 'open_app', 'control_media', 'run_shortcut', 'set_timer', 'cancel_timer', 'time_left', /* v6.8.8.8 s2 (P2): the same commands by one tool */ 'on_this_mac']);
 
 /**
  * What LocAI did on a turn, from its route, or null when the record shows nothing done: a memory kept (or corrected, or
