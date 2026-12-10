@@ -15,6 +15,7 @@ import { JobRow, onToday, boardOrder } from './TaiJobs';
 import { ErrandRow, useOpenErrands } from './TaiErrands';
 import { timersNow, readTimers, cancelTimer, clockLeft, subscribeCountdowns, countdownsRevision } from '../utils/tai/standing/timers';   // v6.8.8.7 s4 (C4)
 import { ErrandPill } from './TaiErrandPill';
+import { TaiKeptChanges } from './TaiKeptChanges';   // v6.8.8.8 s2 (S2)
 import { standingCount, standingStateGet, standingStatePatch, type BoardNote, type OpenLoop } from '../utils/tai/standing/client';
 import { closeLoop, LOOP_OUTCOME_WORD, loopWhy, SUGGESTION_RULES, type Suggestion } from '../utils/tai/standing/board';
 import { acceptSuggestion, canCheckNow, checkNow, dismissSuggestionKind, lastBeat, subscribeBeat } from '../utils/tai/standing/live';
@@ -197,6 +198,7 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost 
           {working.map(j => <JobRow key={j.id} j={j} queue={queue} />)}
         </ul>}
       </Surface>
+      <TaiKeptChanges />{/* v6.8.8.8 s2 (S2): what she changed, and what test runs taught her */}
     </>} side={<>
       <Surface aria-labelledby="tai-today-day-h" data-tai-today-day>
         <SurfaceHead id="tai-today-day-h" title="Your day" help="What changed, and what’s ahead." />

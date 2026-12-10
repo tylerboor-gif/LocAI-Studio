@@ -31,6 +31,11 @@ const WEEK_MS = 7 * 86_400_000;
 const RETIRED = new Set(['expired', 'deleted', 'superseded', 'consolidated']);
 export const HABITS_EMPTY = 'No habits yet. She forms one when you steer her the same way in two conversations.';
 
+/** v6.8.8.8 s2 (S3): the count over the list, in words: every one of them is listed below, and the conversation
+ *  summaries, which the count leaves out, are named with where they show. Pure. */
+export function rememberedLine(count: number, summaries: number): string {
+  return `${count} thing${count === 1 ? '' : 's'} remembered, all listed below${summaries ? `; her ${summaries} conversation summar${summaries === 1 ? 'y is' : 'ies are'} under Past conversations` : ''} · kept by LocAI on this Mac, not in the browser`;
+}
 /** The day a noticed memory fades, in plain words ("14 Dec 2026"). */
 export const fadeDate = (at: number) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 /** How sure TIA is of a memory, in Ty's words: "You told TIA", "Known", or "Noticed · fades ⟨date⟩". */
@@ -75,7 +80,11 @@ export function TaiMemoryPanel() {
   if (!status) return <p className="tai-fine">Reading TIA memory…</p>;
   const remembered = memories.filter(m => m.kind !== 'episode');
   const episodes = memories.filter(m => m.kind === 'episode').sort((a, b) => b.createdAt - a.createdAt);
-  const shown = found ? remembered.filter(m => found.ids.includes(m.id)).sort((a, b) => found.ids.indexOf(a.id) - found.ids.indexOf(b.id)) : remembered.slice(0, 20);
+  /* v6.8.8.8 s2 (S3). Ty's 12-09 screen: "15 things remembered" over a list of 7. The count was every memory but the
+     conversation summaries, and the list was its first 20 inside a box of fixed height that scrolled on its own (on a
+     Mac its scrollbar shows only while scrolling), so what was below the box read as not there. The list is now every
+     memory the count includes, in the page itself; a search says how many of the count it found. */
+  const shown = found ? remembered.filter(m => found.ids.includes(m.id)).sort((a, b) => found.ids.indexOf(a.id) - found.ids.indexOf(b.id)) : remembered;
   // Gate M: everything TIA picked up by herself (source 'tai-noticed', any tier but one Ty asked to remember), as the store counts it.
   const own = memories.filter(m => m.source === 'tai-noticed' && m.tier !== 'core');
   const counts: PickedUpCounts = pickedUp ?? { noticed: own.filter(m => m.kind !== 'episode' && m.tier === 'noticed').length, known: own.filter(m => m.kind !== 'episode' && m.tier !== 'noticed').length, episodes: own.filter(m => m.kind === 'episode').length };
@@ -102,11 +111,11 @@ export function TaiMemoryPanel() {
       {/* v6.8.8.3 Gate B: her note to herself at the top. */}
       <TaiHandoverNote note={handover ?? null} reload={refresh} />
       <Surface data-tai-memory-main>
-        <SurfaceHead title="What TIA remembers" help={`${count} thing${count === 1 ? '' : 's'} remembered · kept by LocAI on this Mac, not in the browser`} actions={<Button variant="quiet" size="sm" onClick={() => void refresh()}>Refresh</Button>} />
+        <SurfaceHead title="What TIA remembers" help={rememberedLine(count, episodes.length)} actions={<Button variant="quiet" size="sm" onClick={() => void refresh()}>Refresh</Button>} />
         <div className="tmem-row"><Field width="lg" aria-label="Search TIA memory" value={query} onChange={e => { setQuery(e.target.value); if (!e.target.value) setFound(null); }} placeholder="Search what TIA remembers" />
           <Button disabled={!query.trim()} onClick={() => void search()}>Search</Button></div>
-        {found && <p className="tai-fine">{found.ids.length} found by {found.basis === 'embedding' ? 'meaning' : 'keywords'}.</p>}
-        <ol className="tmem-list" data-memory-list>
+        {found && <p className="tai-fine">{shown.length} of {count} found by {found.basis === 'embedding' ? 'meaning' : 'keywords'}.</p>}
+        <ol className="tmem-list is-whole" data-memory-list>
           {shown.map(m => <li key={m.id} data-memory={m.id} data-memory-tier={m.tier ?? 'known'}>
             {editing?.id === m.id
               ? <div className="tmem-edit"><TextArea aria-label="Correct this memory" value={editing.text} onChange={e => setEditing({ id: m.id, text: e.target.value })} rows={2} />

@@ -67,6 +67,13 @@ export interface WorkingHabit { id: string; text: string; category: string | nul
 export const sleepHabits = () => call<{ rev: number; watchTurns: number; habits: WorkingHabit[] }>('habits').then(r => (Array.isArray(r?.habits) ? r.habits : []));
 /** Delete a working habit (it may form again); Undo (sleepUndo) also means "not this one again". */
 export const sleepHabitDelete = (changeId: string) => call<{ ok: boolean; code?: string }>('habit-delete', { changeId });
+/** v6.8.8.8 s2 (S2): every kept change that still stands (those learned from a test run first, `testRun`), and the memories
+ *  and note lines a test run taught, for TIA › Today. Nothing is undone by reading it. */
+export interface SleepKept { changes: Array<SleepChange & { testRun: boolean }>; memories: Array<{ id: string; text: string; kind: string; source: string; createdAt: number }>; noteLines: Array<{ text: string }>; counts: { standing: number; testRun: number } }
+export const sleepKept = () => call<Partial<SleepKept>>('kept').then((r): SleepKept => ({ changes: Array.isArray(r?.changes) ? r.changes : [], memories: Array.isArray(r?.memories) ? r.memories : [], noteLines: Array.isArray(r?.noteLines) ? r.noteLines : [],
+  counts: { standing: r?.counts?.standing ?? 0, testRun: r?.counts?.testRun ?? 0 } }));
+/** Ty's one press beside the per-change Undo: undo everything a test run taught (each by its own Undo). */
+export const sleepUndoTestRuns = () => call<{ ok: boolean; changes: number; memories: number; noteLines: number; failed: Array<{ id: string; code?: string }> }>('undo-test-runs', {});
 export const sleepUndo = (changeId: string) => call<{ ok: boolean; already?: boolean; code?: string }>('undo', { changeId });
 export const sleepSeen = (ids?: string[]) => call<{ ok: boolean; unseen: number }>('seen', ids ? { ids } : {});
 export const sleepPause = (paused: boolean) => call<SleepStatus>('pause', { paused });

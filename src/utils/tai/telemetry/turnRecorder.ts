@@ -100,6 +100,7 @@ export function createTurnRecorder(opts: TurnRecorderOptions = {}) {
       ...(vt?.settleWaitMs != null && vt.settleWaitMs >= 0 ? [{ name: 'provisional-settle', ms: Math.round(vt.settleWaitMs), phase: 'before-reply' as const }] : [])];
     const record: TaiTurnRecord = {
       schema: 'locai-tai-turn/1', turnId: t.responseId, sessionId: s.sessionId, mode: s.mode, at: t.startedAt, fingerprintId: opts.fingerprintId?.() ?? null,
+      ...(s.replay ? { replay: true as const } : {}),   // v6.8.8.8 s2 (S1)
       stages: {
         ...(lastUser?.lastPartialAt ? { speechEnd: lastUser.lastPartialAt } : {}),
         ...(user ? { transcriptFinal: Math.min(user.transcriptionReceipt?.finalAt ?? endedAtOf.get(user.id) ?? user.updatedAt, t.startedAt) } : {}),
@@ -138,7 +139,7 @@ export function createTurnRecorder(opts: TurnRecorderOptions = {}) {
   }
   function notesTurn(s: TaiSessionV1, u: TaiUserTurnV1): void {
     if (done.has(u.id)) return;
-    const record: TaiTurnRecord = { schema: 'locai-tai-turn/1', turnId: u.id, sessionId: s.sessionId, mode: s.mode, at: u.startedAt, fingerprintId: opts.fingerprintId?.() ?? null,
+    const record: TaiTurnRecord = { schema: 'locai-tai-turn/1', turnId: u.id, sessionId: s.sessionId, mode: s.mode, at: u.startedAt, fingerprintId: opts.fingerprintId?.() ?? null, ...(s.replay ? { replay: true as const } : {}),
       stages: { turnStart: u.startedAt, turnEnd: u.updatedAt }, route: null, answeredBy: 'none', assists: [], apple: null, qwen: null,
       outcome: { reaskedWithin30s: false, ownerCorrection: false, ownerRating: null, cancelledByBargeIn: false, delivery: 'text-only', endedBy: null }, resources: null, text: { prompt: u.text, response: '' } };
     done.set(u.id, record); queue(record);

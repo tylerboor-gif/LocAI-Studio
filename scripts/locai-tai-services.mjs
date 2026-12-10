@@ -241,8 +241,12 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   /* v6.8.6.5 Gate 5: LOCAI_PRIORITY_OFF=1 turns off recall's bounded wait and indexing's yield, so the owner can measure the
      same workload before and after on one commit (knowing-responsiveness probe). Default: on. */
   const priorityOff = envValue('LOCAI_PRIORITY_OFF') === '1';
-  const memoryStore = () => (memory ??= createMemoryStore({ dir: memoryDir(), embedder: memoryEmbedder, log, isVerifiedActivity: (id) => { try { return activityStore().isVerified(id); } catch { return false; } },
-    ...(priorityOff ? { queryWaitMs: 1e9, indexYieldMaxMs: 0 } : {}) }));
+  const memoryStore = () => (memory ??= (() => {
+    const m = createMemoryStore({ dir: memoryDir(), embedder: memoryEmbedder, log, isVerifiedActivity: (id) => { try { return activityStore().isVerified(id); } catch { return false; } },
+      ...(priorityOff ? { queryWaitMs: 1e9, indexYieldMaxMs: 0 } : {}) });
+    m.setTurnSource(() => telemetryStore().turns({ limit: 1000 }));   // v6.8.8.8 s2 (S2): what a test run taught is marked (testRun.mjs)
+    return m;
+  })());
   /* v6.8.7.3 D2 — noticing. After a session ends and the Mac is idle, Apple's on-device model (LocAI Senses, typed output)
      reads the owner's own turns and proposes what is worth keeping; the session's summary is saved as an episode.
      Runs here on the Mac, never alongside a live conversation (noticer.mjs). LOCAI_TAI_NOTICE_IDLE_MS shortens the wait
@@ -289,7 +293,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     const startedAt = Number(s.startedAt) || now();
     // v6.8.8 Gate M (item 1): a conversation that started inside a scripted window (the probe kit, the speed check) is
     // accepted, and nothing of it is queued for the noticer: no noticed memory, no summary (memory.mjs scriptedSession).
-    if (memoryStore().scriptedSession({ sessionId: s.sessionId, startedAt })) { json(200, { queued: noticeQueue().status().queued, skipped: 'scripted-run' }); return true; }
+    if (memoryStore().scriptedSession({ sessionId: s.sessionId, startedAt, replay: s.replay === true })) {   /* v6.8.8.8 s2 (S1): a replay conversation by its mark */ json(200, { queued: noticeQueue().status().queued, skipped: 'scripted-run' }); return true; }
     json(200, noticeQueue().enqueue({ sessionId: s.sessionId, mode: String(s.mode ?? '').slice(0, 40), startedAt, turns, ...(typeof s.summary === 'string' ? { summary: s.summary.slice(0, 2000) } : {}) }));
     return true;
   }

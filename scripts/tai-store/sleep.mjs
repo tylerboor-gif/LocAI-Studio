@@ -26,6 +26,7 @@ import { grounding, GROUNDING, inventedSpecifics } from './noticer.mjs';
 import { replyUsed } from './memoryUse.mjs';
 import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
 import { FIT, recallFit, mineFriction, replayLesson, replayPin, lessonsSlice, watchdog, previousInSession, frictionOf, SIGNALS, SIGNALS_NEW_ONLY, REMEDY, MINE_WINDOW_DAYS, LESSON_TEXT_CHARS, LESSONS_PER_NIGHT, candidateKey, lessonIntent, WATCH_TURNS, replayVariations, UNAVAILABLE, caseOk } from './sleepLearn.mjs';
+import { testRunOf, memoryFromTestRun, evidenceFromTestRun } from './testRun.mjs';
 import { heavyFriction, libraryStore, hubLessonsStore, hubRelated, libraryEntry, HEAVY_HUB_LESSONS } from './sleepHeavy.mjs';
 import { PCC_CALLS_PER_NIGHT, PCC_NIGHT_MS, privateCloudFor, brainsWords, mergeMessages, checkMerged, noteMessages, checkNoteLines, lessonMessages, checkLessonDraft, pairMessages, pairVerdict, afmUnsure, exchangePrompt, jsonIn, NOTE_MEMORIES_MAX, variationMessages, checkVariations, VARIATIONS, VARIATIONS_MUST_FIX, VARIATION_INSTRUCTIONS, VARIATION_SCHEMA } from './sleepDream.mjs';
 import { playbookStore, practiceStep, playbookWatch, PRACTICE_TASK, WATCH_RUNS as PLAYBOOK_WATCH_RUNS } from './sleepPractice.mjs';
@@ -229,6 +230,11 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
   const library = libraryStore(dir), hubLessons = hubLessonsStore(dir);
 
   const conversationAt = () => { const st = readState(); const latest = (() => { try { return turns()?.[0]?.at ?? null; } catch { return null; } })(); return Math.max(st.lastConversationAt ?? 0, latest ?? 0) || null; };
+  /* v6.8.8.8 s2 (S1): every part of sleep reads Ty's turns through this one door, never the replay's or any scripted
+     window's (testRun.mjs): working habits, routing lessons and drafts, the heavier step, practice's and the lessons'
+     watch, the fit, the week's friction and the dry run. Only "when did he last talk" (conversationAt) reads them all. */
+  const ownTurns = () => { let recs = []; try { recs = turns() ?? []; } catch { recs = []; } return testRunNow(recs).own(recs); };
+  function testRunNow(recs) { let windows = []; try { windows = memory()?.scriptedWindows?.() ?? []; } catch { windows = []; } return testRunOf({ turns: recs, windows }); }
   const gate = (scheduled) => mayRun({ now: now(), live: !!conversationLive(), critical: !!critical(), idleWork: idleWork() !== false, paused: readState().paused, lastConversationAt: conversationAt(), scheduled });
 
   /* v6.8.8.2 Gate S (S3): the private cloud's calls in the last PCC_NIGHT_MS (journal `pcc` rows), and one call. */
@@ -311,7 +317,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
     if (c.kind === 'decision-lesson') {
       const set = routingSet();
       if (!decide || !set?.router) return { result: [], verdict: { keep: false, why: 'no-model' } };
-      const all = turns() ?? [], live = readLessons().lessons;
+      const all = ownTurns() ?? [], live = readLessons().lessons;
       /* v6.8.8.2 Gate S (S2): a continues_topic lesson is replayed as such decisions are asked: with the exchange its turn
          continued (the record before it in the conversation), and the schema with that field (the routing set's
          `exchangeField`, the app's router/intents.ts CONTINUES_TOPIC_FIELD). */
@@ -363,7 +369,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
    *  it is not available the candidate waits (nothing is spent on it and nothing is remembered against it). */
   async function learnHabits(passId, stepId, signal) {
     if (!decide) return [];
-    let recs = []; try { recs = turns() ?? []; } catch { recs = []; }
+    let recs = []; try { recs = ownTurns() ?? []; } catch { recs = []; }
     const st = readState(), labels = { ...(st.habitLabels ?? {}) };
     const pairs = steeringPairs(recs, { since: now() - HABIT_WINDOW_DAYS * 86_400_000 });
     let asked = 0;
@@ -459,7 +465,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
   }
   /** D7 watchdog: each learned change still standing and not yet proven, over its intent's next real turns. */
   function watch() {
-    const all = turns() ?? [], out = [];
+    const all = ownTurns() ?? [], out = [];
     for (const c of changeList({ limit: 500 })) {
       if (c.undoneAt || c.removed || c.proven || (c.kind !== 'routing-pin' && c.kind !== 'decision-lesson' && c.kind !== 'working-habit' && c.kind !== 'playbook')) continue;
       if (c.kind === 'playbook') {   // Gate F: the practice pass rate over the next runs, against before
@@ -483,7 +489,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
 
   /** Gate E: one heavy step for one friction problem (sleepHeavy.mjs heavyFriction), with this pass's calls. */
   async function heavyStep(step, passId, signal) {
-    const stepId = step.id, all = turns() ?? [], r = all.find(x => x.turnId === step.turnId), set = routingSet();
+    const stepId = step.id, all = ownTurns() ?? [], r = all.find(x => x.turnId === step.turnId), set = routingSet();
     const note = (row) => journal.append({ type: 'heavy', passId, at: now(), stepId, ...row });
     const text = String(r?.text?.prompt ?? '').replace(/\s+/g, ' ').trim();
     // continues_topic is asked with an exchange in its own call (router G4); the heavy step corrects the routing decision's own fields.
@@ -549,7 +555,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
     return set?.router?.schema ? [...set.router.schema.fields.filter(f => f.kind === 'boolean' || f.kind === 'enum'), ...(set.exchangeField ? [set.exchangeField] : [])] : [];
   }
   async function draftLesson(turnId, signals, passId, signal) {
-    const all = turns() ?? [], r = all.find(x => x.turnId === turnId);
+    const all = ownTurns() ?? [], r = all.find(x => x.turnId === turnId);
     const text = String(r?.text?.prompt ?? '').replace(/\s+/g, ' ').trim(), fields = lessonFields();
     if (!r || !text || text.length > LESSON_TEXT_CHARS || !fields.length) return null;
     const p = previousInSession(all).get(r), exchange = p ? { said: String(p.text?.prompt ?? '').slice(0, 300), reply: String(p.text?.response ?? '').slice(-500) } : null;
@@ -578,7 +584,9 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
   async function writeNote(passId, stepId, signal) {
     const store = memory();
     if (typeof store.handoverGet !== 'function' || typeof store.handoverPut !== 'function') { writeState({ noteDue: true }); return []; }
-    const mems = store.list({ limit: 10_000 }).filter(m => !m.deletedAt && m.kind !== 'episode' && m.kind !== 'handover').sort((a, b) => (TIER_RANK[b.tier] ?? 0) - (TIER_RANK[a.tier] ?? 0) || (b.reinforcedCount ?? 0) - (a.reinforcedCount ?? 0)).slice(0, NOTE_MEMORIES_MAX);
+    let rawTurns = []; try { rawTurns = turns() ?? []; } catch { rawTurns = []; }
+    const test = testRunNow(rawTurns);   // S1: the about-Ty rewrite never reads what a test run taught (testRun.mjs)
+    const mems = store.list({ limit: 10_000 }).filter(m => !m.deletedAt && m.kind !== 'episode' && m.kind !== 'handover' && !memoryFromTestRun(test, m)).sort((a, b) => (TIER_RANK[b.tier] ?? 0) - (TIER_RANK[a.tier] ?? 0) || (b.reinforcedCount ?? 0) - (a.reinforcedCount ?? 0)).slice(0, NOTE_MEMORIES_MAX);
     if (!mems.length) return [];
     const asked = await pccAsk(passId, 'note', noteMessages(mems), signal);
     const c = asked.text != null ? checkNoteLines(asked.text, mems) : null;
@@ -654,7 +662,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
         return [];
       }
       case 'fit': {
-        const fit = recallFit(turns() ?? [], { memoryText: (id) => store.get(id)?.text ?? null });
+        const fit = recallFit(ownTurns() ?? [], { memoryText: (id) => store.get(id)?.text ?? null });
         writeState({ fit: { ...fit, at: now() } });
         return [];
       }
@@ -693,7 +701,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
     if (!plan) {
       if (scheduled && js.lastFinished && now() - js.lastFinished.at < SLEEP_EVERY_MS) return { ran: false, why: 'ran-recently' };
       const store = memory();
-      let recs = []; try { recs = turns() ?? []; } catch { recs = []; }
+      let recs = []; try { recs = ownTurns() ?? []; } catch { recs = []; }
       const cut = now() - JOURNAL_KEEP_DAYS * 86_400_000;
       if (js.rows.length && js.rows[0].at < cut) journal.rewrite(js.rows.filter(r => r.at >= cut));
       const mems = store.list({ limit: 10_000 });
@@ -788,7 +796,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
   function history({ days = 7 } = {}) {
     const since = now() - Math.max(1, Math.min(30, days)) * 86_400_000, rows = journal.rows();
     const all = changeList({ limit: 500 });
-    let recs = []; try { recs = turns() ?? []; } catch { recs = []; }
+    let recs = []; try { recs = ownTurns() ?? []; } catch { recs = []; }
     const passes = new Map();
     for (const r of rows) {
       if (r.type === 'plan' && r.at >= since) {
@@ -828,7 +836,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
   /** v6.8.8.3 corrective G2: Ty's current working habits (habits.json), each with the change that made it: its evidence
    *  (which conversations, when) and its watch (turns seen of HABIT_WATCH_TURNS). For Memory › Working habits. */
   function habitsView() {
-    const h = readHabits(), all = changeList({ limit: 500 }), recs = (() => { try { return turns() ?? []; } catch { return []; } })();
+    const h = readHabits(), all = changeList({ limit: 500 }), recs = (() => { try { return ownTurns() ?? []; } catch { return []; } })();
     return { rev: h.rev, watchTurns: HABIT_WATCH_TURNS, habits: h.habits.map(habit => {
       const c = all.find(x => x.kind === 'working-habit' && !x.removed && !x.undoneAt && x.habit?.id === habit.id) ?? null;
       const w = c && !habit.proven ? habitWatch({ change: c, records: recs }) : null;
@@ -882,6 +890,38 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
     writeState({ noteDue: true });
     return { ok: true };
   }
+  /* v6.8.8.8 s2 (S2): what test runs already taught, found and shown, never removed by itself. A change learned from turns
+     (a working habit, a routing lesson or pin, the heavier step's lessons) is marked `testRun` when every turn its
+     evidence names is a known turn of a test run (testRun.mjs evidenceFromTestRun); a memory she kept when every
+     conversation or turn it names is (memoryFromTestRun); a line of the note's About Ty when it stands only on such
+     memories (the note's own grounding check, noticer.mjs). Tidying and practice learn from no turn of his: never marked. */
+  const LEARNED_FROM_TURNS = new Set(['working-habit', 'decision-lesson', 'routing-pin']);
+  const changeFromTestRun = (test, c) => LEARNED_FROM_TURNS.has(c.kind) && evidenceFromTestRun(test, { turnIds: Array.isArray(c.evidence?.turnIds) ? c.evidence.turnIds : [] });
+  /** Every kept change that still stands, the marked ones first, and the memories and note lines a test run taught. Reads only. */
+  function keptView() {
+    let raw = []; try { raw = turns() ?? []; } catch { raw = []; }
+    const test = testRunNow(raw), store = memory();
+    const standing = changeList({ limit: 500 }).filter(c => !c.undoneAt && !c.removed).map(({ snapshot, previous: _p, ...c }) => ({ ...c, text: snapshot?.text ?? c.text ?? null, testRun: changeFromTestRun(test, c) }));
+    const mems = (store.list?.({ limit: 10_000 }) ?? []).filter(m => !m.deletedAt && m.kind !== 'handover');
+    const marked = mems.filter(m => memoryFromTestRun(test, m)), markedIds = new Set(marked.map(m => m.id));
+    const markedSource = marked.map(m => m.text).join(' '), realSource = mems.filter(m => !markedIds.has(m.id)).map(m => m.text).join(' ');
+    const note = store.handoverGet?.() ?? null;
+    const noteLines = marked.length ? (note?.sections?.about ?? []).filter(l => l?.text && !l.pinned && !l.edited && grounding(l.text, markedSource) >= GROUNDING && grounding(l.text, realSource) < GROUNDING).map(l => ({ text: l.text })) : [];
+    return { changes: [...standing.filter(c => c.testRun), ...standing.filter(c => !c.testRun)],
+      memories: marked.map(m => ({ id: m.id, text: m.text, kind: m.kind, source: m.source, createdAt: m.createdAt })), noteLines,
+      counts: { standing: standing.length, testRun: standing.filter(c => c.testRun).length + marked.length + noteLines.length } };
+  }
+  /** Ty's one press: undo every change, memory and note line a test run taught (each by its own Undo path, his). */
+  function undoTestRuns() {
+    const v = keptView(), store = memory(), out = { changes: 0, memories: 0, noteLines: 0, failed: [] };
+    for (const c of v.changes.filter(x => x.testRun)) { const r = undo(c.id, { by: 'owner', why: 'Learned from a test run.' }); if (r.ok) out.changes++; else out.failed.push({ id: c.id, code: r.code }); }
+    for (const m of v.memories) { if (store.remove(m.id, { by: 'owner', reason: 'scripted-run' })?.removed) out.memories++; else out.failed.push({ id: m.id, code: 'not-removed' }); }
+    if (v.noteLines.length) {
+      const note = store.handoverGet?.(), drop = new Set(v.noteLines.map(l => l.text));
+      if (note) { store.handoverPut({ ...note, writtenAt: now(), sections: { ...note.sections, about: (note.sections?.about ?? []).filter(l => !drop.has(l.text)) } }); out.noteLines = v.noteLines.length; }
+    }
+    return { ok: out.failed.length === 0, ...out };
+  }
   // D7: a change the watchdog reverted is announced too ("the change reverts itself and says so"); a lesson that only left
   // the full slice is not.
   const unseen = () => { const st = readState(), kept = new Set(st.seenIds ?? []), since = st.seenUpTo ?? 0; return changeList({ limit: 500 }).filter(c => !c.removed && !kept.has(c.id) && ((!c.undoneAt && c.at > since) || (c.undoneBy === 'watchdog' && c.undoneAt > since))); };
@@ -911,7 +951,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
     const mems = store.list({ limit: 10_000, includeDeleted: true }).filter(m => m.kind !== 'handover');
     const tally = (xs, key) => xs.reduce((o, x) => { const k = String(key(x) ?? 'none'); o[k] = (o[k] ?? 0) + 1; return o; }, {});
     const live = mems.filter(m => !m.deletedAt), retired = mems.filter(m => m.deletedAt);
-    let recs = []; try { recs = turns() ?? []; } catch { recs = []; }
+    let recs = []; try { recs = ownTurns() ?? []; } catch { recs = []; }
     const turnCounts = (since) => { const xs = recs.filter(r => (r?.at ?? 0) >= since); return { n: xs.length, byMode: tally(xs, r => r.mode), byTier: tally(xs, r => r.route?.tier), byAnsweredBy: tally(xs, r => r.answeredBy), byDeepBrain: tally(xs, r => r.route?.deepBrain), withRoute: xs.filter(r => r.route).length, withMemoryIds: xs.filter(r => Array.isArray(r.route?.memory?.ids)).length, withMemoryIdsNonEmpty: xs.filter(r => r.route?.memory?.ids?.length).length,
       deepWithMemory: xs.filter(r => r.route?.deepBrain && Array.isArray(r.route?.memory?.ids)).length, deepTurns: xs.filter(r => r.route?.deepBrain).length }; };
     const st = readState(), js = journalState();
@@ -955,7 +995,8 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
     if (isGet && p === 'status') { json(200, status()); return true; }
     if (isGet && p === 'history') { json(200, history({ days: Number(url.searchParams.get('days')) || 7 })); return true; }   // E4
-    if (isGet && p === 'habits') { json(200, habitsView()); return true; }   // v6.8.8.3 corrective G2: Memory › Working habits
+    if (isGet && p === 'habits') { json(200, habitsView()); return true; }
+    if (isGet && p === 'kept') { json(200, keptView()); return true; }   // v6.8.8.8 s2 (S2): TIA › Today   // v6.8.8.3 corrective G2: Memory › Working habits
     if (isGet && p === 'dry-run') { json(200, await dryRun()); return true; }   // S0: counts only; changes nothing
     if (isGet && p === 'changes') { const unseenOnly = url.searchParams.get('unseen') === '1'; json(200, { changes: (unseenOnly ? unseen() : changeList({ limit: Number(url.searchParams.get('limit')) || 100 })).map(({ snapshot, ...c }) => ({ ...c, text: snapshot?.text ?? null })) }); return true; }
     if (isGet) { json(404, { error: 'Unknown sleep route.' }); return true; }
@@ -967,6 +1008,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
     // Gate E: the page shares its Hub job lessons (src/utils/hubLessons.ts, kept in IndexedDB) as practice material for the night.
     if (p === 'hub-lessons') { json(200, hubLessons.put(body?.lessons)); return true; }
     if (p === 'pause') { const paused = body?.paused === true; writeState({ paused }); if (paused) ctl?.abort(); json(200, status()); return true; }
+    if (p === 'undo-test-runs') { json(200, undoTestRuns()); return true; }   // S2: only his press (ok false names what could not be undone)
     if (p === 'undo') { const r = undo(String(body?.changeId ?? '')); json(r.ok ? 200 : r.code === 'not-found' ? 404 : 409, r); return true; }
     // v6.8.8.3 corrective G2: Delete a working habit from Memory. Like Undo it removes the habit; unlike Undo it does not
     // mean "never this one again" (the same steering may form it again).
@@ -990,5 +1032,5 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
   if (autoTick) { ticker = setTimer(() => { void tick(); }, TICK_MS); ticker?.unref?.(); }
   /** G0.3: the journal and the change list, for the g0 diagnostics (counted there, never posted as rows). */
   const diagnosticsRows = () => ({ journal: journal.rows(), changes: changeList({ limit: 500 }) });
-  return { handle, run, tick, status, dryRun, history, diagnosticsRows, changeList, undo, unseen, conversationStarted, conversationActivity, record, routerExtras, lessons: () => readLessons(), habits: () => readHabits(), shutdown() { if (ticker) clearTimer(ticker); ticker = null; ctl?.abort(); } };
+  return { handle, run, tick, status, dryRun, history, diagnosticsRows, changeList, undo, unseen, keptView, undoTestRuns, conversationStarted, conversationActivity, record, routerExtras, lessons: () => readLessons(), habits: () => readHabits(), shutdown() { if (ticker) clearTimer(ticker); ticker = null; ctl?.abort(); } };
 }

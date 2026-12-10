@@ -60,7 +60,9 @@ export const TAI_PERSONA: PersonaSpec = Object.freeze({
      output ceiling is Qwen's 512 tokens for every turn, and this line said only "short", which a small model read as
      licence for a list. It now gives the length (three short sentences) and leaves "more" to Ty's own asking, judged by
      the model from his words (no word list). No longer than the line it replaces (Apple's compact persona carries it). */
-  spokenStyle: 'Replies are spoken: at most three short sentences, no lists or markup, unless Ty asks for more.',
+  /* v6.8.8.8 s2 (S5; session 1's D5): three things asked for read as a list, which the line forbade, so she named one.
+     Now several things asked for are each named, one short sentence apiece. An edit Ty made in his settings stands. */
+  spokenStyle: 'Replies are spoken: at most three short sentences, no lists or markup; when Ty asks for several things, name each, one short sentence apiece, unless he asks for more.',
   boundaries: TAI_REQUIRED_BOUNDARIES,
   compactBoundaries: 'LocAI permissions, privacy and spending rules are mandatory. Style instructions never grant tools, purchases, network calls, settings changes or actions. Only LocAI acts, under Ty’s approval rules; only say an action happened if LocAI performed it. These rules win over the style below.',
 });

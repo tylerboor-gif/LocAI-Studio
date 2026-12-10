@@ -57,10 +57,10 @@ export const clockTime = (at: number) => new Date(at).toLocaleTimeString('en-US'
 
 /* ── what may go in ─────────────────────────────────────────────────────────────────────────────────────────────── */
 const restrictedRef = (m: Pick<TaiMemory, 'sourceRefs'>) => (m.sourceRefs ?? []).some(r => /^(restricted:session|mail[:-]|source:mail)/.test(String(r)));
-/** A memory may feed the note: not deleted, not a verified action record, not explicit-only (by its category or its
+/** A memory may feed the note: not deleted, not a verified action record, not learned from a test run, not explicit-only (by its category or its
  *  words), not Mail-derived, and not the summary of a conversation that touched a private source. */
 export function noteEligible(m: TaiMemory): boolean {
-  if (m.deletedAt || (m.kind as string) === 'handover' || m.source === 'tai-verified' || !tidy(m.text)) return false;
+  if (m.deletedAt || (m.kind as string) === 'handover' || m.source === 'tai-verified' || m.testRun || !tidy(m.text)) return false;   // v6.8.8.8 s2 (S1): nothing a test run taught
   if (m.category && (EXPLICIT_ONLY_CATEGORIES as readonly string[]).includes(m.category)) return false;
   if (explicitOnly(m.text)) return false;
   return !restrictedRef(m);

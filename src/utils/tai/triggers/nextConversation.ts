@@ -9,6 +9,7 @@ import { timedWait } from '../telemetry/turnTimings';
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import { triggerNotices, consumeTriggerNotice, presentTriggerNotice, type TriggerNotice } from './client';
 import { hostFact, modelHistory } from '../hostText';
+import { replayRunning } from '../telemetry/replayGate';
 const GREETING = /^\s*(?:(?:hey|hi|hello|good (?:morning|afternoon|evening)|morning|yo)\b[\s,!.]*(?:tai\b)?|tai)[\s,!.?]*$/i;
 const REST = /^\s*(?:yes|yeah|yep|sure|ok(?:ay)?|please|go on|tell me(?: the rest| more)?|the rest|what else|read (?:it|the rest)|more)\b[\s,!.?]*(?:please)?[\s!.?]*$/i;
 const ASK = /\b(?:morning brief|my brief|read (?:me )?(?:my|the) brief|what'?s my brief)\b/i;
@@ -18,7 +19,13 @@ const UPDATES = /\b(?:any (?:updates|news)|what(?:'?s| is) (?:waiting|pending)|a
 export const reminderBlock = (text: string) => `Reminder: ${text.trim()}`;
 /** The longest a turn waits for the list of prepared notices (ms). */
 export const NOTICE_WAIT_MS = 150;
-export function withTriggerNotices<T extends TaiResponder>(responder: T, deps: { notices?: () => Promise<TriggerNotice[]>; consume?: (id: string, basis?: string) => Promise<unknown>; present?: (id: string) => Promise<unknown>; refreshMs?: number; now?: () => number; waitMs?: number } = {}): T {
+/* v6.8.8.8 s2 (S4). Cause (Ty's 22:19 replay, a1): "Reminder: Boss, you said: 'Stretch your legs.' …" led the replay's
+   first answer. Session 5's U3 held her speak-ups (telemetry/replayGate.ts), but a reminder due "in the next
+   conversation" is not a speak-up: it leads her first answer of a conversation, here, and the replay's first sentence
+   was that answer. While the replay runs this wrapper offers nothing of his (no reminder, status or brief is presented
+   or consumed), so each stays pending and leads his next real conversation after the replay. The replay's one mark is
+   read here, as it is everywhere else. */
+export function withTriggerNotices<T extends TaiResponder>(responder: T, deps: { notices?: () => Promise<TriggerNotice[]>; consume?: (id: string, basis?: string) => Promise<unknown>; present?: (id: string) => Promise<unknown>; refreshMs?: number; now?: () => number; waitMs?: number; /** S4 */ replay?: () => boolean } = {}): T {
   const wrapped = Object.create(responder) as T;
   let cache: { at: number; list: TriggerNotice[] } | null = null, offered: TriggerNotice | null = null;
   const consumed = new Set<string>(), presentedTexts: string[] = [];
@@ -64,6 +71,7 @@ export function withTriggerNotices<T extends TaiResponder>(responder: T, deps: {
     present(n, text, context); context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: 'A prepared automation notice (host rule; no inference).', host: { kind: kindOf(n), whole: true } }); context.onText?.(text); return text;
   };
   wrapped.respond = async (text: string, context: TaiResponderContext) => {
+    if ((deps.replay ?? replayRunning)()) { offered = null; return responder.respond(text, context); }   // S4: nothing of his during a replay
     if (offered && REST.test(text)) { const n = offered; offered = null; return say(n, full(n), context); }
     offered = null;
     // C1: a look at the desk takes the list as last read and never waits for a fresh one.

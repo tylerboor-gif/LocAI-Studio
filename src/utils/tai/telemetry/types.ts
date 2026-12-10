@@ -26,6 +26,9 @@ export interface TaiTurnRecord {
   schema: 'locai-tai-turn/1';
   turnId: string;            // the assistant response id
   sessionId: string;
+  /** v6.8.8.8 s2 (S1): a turn of the conversation replay (its session's mark). Sleep and every other learner skip it
+   *  (scripts/tai-store/testRun.mjs). */
+  replay?: true;
   mode: TaiSessionMode;
   at: number;
   fingerprintId: string | null;
