@@ -1,31 +1,68 @@
 // ── mac/macCommand.ts (v6.8.8.7 session 4, Gate H) — what a Mac command is, in one pure place ──
-// Read by the on-device command read (router/commandRead.ts) and the deep brain's tools (turn/deepTools.ts); run by
-// mac/commands.ts. No imports, so the router can read it without loading the runner.
+// Read by the on-device command read (router/commandRead.ts) and the deep brain's tools (turn/deepTools.ts: each Mac tool
+// and on_this_mac); run by mac/commands.ts. No imports, so the router can read it without loading the runner.
+// v6.8.8.8 s3 (Gate C): a timer of any length he says (C1), something he names to play (C2), a page or a search in his
+// browser (C3), and an event or a reminder drafted from his words (C5) join, each one command however it was asked for.
 export const MEDIA_APPS = Object.freeze(['music', 'tv', 'spotify'] as const);
 export const MEDIA_ACTIONS = Object.freeze(['play', 'pause', 'next', 'previous'] as const);
 export type MediaApp = typeof MEDIA_APPS[number];
 export type MediaAction = typeof MEDIA_ACTIONS[number];
+/** C1: the units a timer's length is said in. */
+export const TIMER_UNITS = Object.freeze(['seconds', 'minutes', 'hours'] as const);
+export type TimerUnit = typeof TIMER_UNITS[number];
+/** C2: the apps something he names can be played in (TV is not offered), and what it can be. */
+export const PLAY_APPS = Object.freeze(['music', 'spotify'] as const);
+export type PlayApp = typeof PLAY_APPS[number];
+export const PLAY_KINDS = Object.freeze(['artist', 'album', 'song', 'playlist', 'unsure'] as const);
+export type PlayKind = typeof PLAY_KINDS[number];
+/** C3: open a web address, or search the web. */
+export const BROWSER_ACTIONS = Object.freeze(['open', 'search'] as const);
+export type BrowserAction = typeof BROWSER_ACTIONS[number];
 export type MacCommand =
   | { kind: 'open_app'; name: string }
   | { kind: 'media'; app: MediaApp; action: MediaAction }
+  /** C2: something he named to play, from his library (Music), or its search (Music when it is not there; Spotify). */
+  | { kind: 'play'; app: PlayApp; what: string; whatIs: PlayKind }
   | { kind: 'shortcut'; name: string; input?: string | null }
-  /* v6.8.8.7 s4 (C1, C5): the timer: set (minutes, and a label when he gave one), cancel (by its label, or the only one),
-     how long is left. */
-  | { kind: 'set_timer'; minutes: number; label?: string | null }
+  /* v6.8.8.7 s4 (C1, C5): the timer: set, cancel (by its label, or the only one), how long is left. v6.8.8.8 s3 (C1): one
+     length in milliseconds, with the amount and unit he said it in (her line says it in his unit). */
+  | { kind: 'set_timer'; ms: number; amount: number; unit: TimerUnit; label?: string | null }
   | { kind: 'cancel_timer'; label?: string | null }
-  | { kind: 'time_left' };
-/** Minutes a timer may run: from 5 seconds to 24 hours. */
-export const TIMER_MIN_MINUTES = 5 / 60, TIMER_MAX_MINUTES = 24 * 60;
-/** A timer's minutes as given (a number, or a numeric string), or null when out of range. Pure. */
-export function timerMinutes(v: unknown): number | null {
-  // v6.8.8.7 s5 (F2): the on-device read gives minutes as a string; its first decimal number is read ("1.5", "10 minutes").
-  const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(/^\s*(\d+(?:\.\d+)?|\.\d+)/.exec(v)?.[1] ?? NaN) : NaN;
-  return Number.isFinite(n) && n >= TIMER_MIN_MINUTES && n <= TIMER_MAX_MINUTES ? n : null;
+  | { kind: 'time_left' }
+  /** C3: a page or a search in his browser (null: his default). `engine`: the search engine he named, if any. */
+  | { kind: 'browser'; browser: string | null; action: BrowserAction; target: string; engine: string | null }
+  /** C5: an event or a reminder, drafted from his words (`said`) by the exact drafts, through the same approval as today. */
+  | { kind: 'add_event'; said: string }
+  | { kind: 'add_reminder'; said: string };
+
+/** C1: a timer may run from 5 seconds to 24 hours. */
+export const TIMER_MIN_MS = 5_000, TIMER_MAX_MS = 24 * 3_600_000;
+const UNIT_MS: Readonly<Record<TimerUnit, number>> = Object.freeze({ seconds: 1000, minutes: 60_000, hours: 3_600_000 });
+/** A number written in digits (a number, or a string that starts with one: "30", "1.5", "2 hours"), or null. Pure. */
+export function amountOf(v: unknown): number | null {
+  const m = /^\s*(\d+(?:\.\d+)?|\.\d+)/.exec(typeof v === 'number' ? String(v) : typeof v === 'string' ? v : '');
+  const n = m ? Number(m[1]) : NaN;
+  return Number.isFinite(n) && n > 0 ? n : null;
 }
+/** C1: a timer's length from the amount and unit he said (a unit LocAI does not hold reads as minutes), or null when it is
+ *  not a number or out of range. Pure. */
+export function timerLength(amount: unknown, unit: unknown): { ms: number; amount: number; unit: TimerUnit } | null {
+  const n = amountOf(amount), u: TimerUnit = (TIMER_UNITS as readonly unknown[]).includes(unit) ? unit as TimerUnit : 'minutes';
+  if (n == null) return null;
+  const ms = Math.round(n * UNIT_MS[u]);
+  return ms >= TIMER_MIN_MS && ms <= TIMER_MAX_MS ? { ms, amount: n, unit: u } : null;
+}
+/** C1: a length in his unit, in words ("30 seconds", "1 minute", "1.5 hours"). Pure. */
+export const lengthWords = (amount: number, unit: TimerUnit) => `${String(Math.round(amount * 100) / 100)} ${amount === 1 ? unit.slice(0, -1) : unit}`;
 /** A timer's label: at most 40 characters on one line, or null. Pure. */
 export const timerLabel = (v: unknown): string | null => { const s = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().replace(/\btimer$/i, '').trim().slice(0, 40) : ''; return s || null; };
 /** An app name as it may be sent to LocAI Senses: trimmed, one line, no path, at most 80 characters, else null. Pure. */
 export function cleanAppName(v: unknown): string | null {
   const s = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().replace(/\.app$/i, '') : '';
   return s && s.length <= 80 && !/[/\\\0]/.test(s) ? s : null;
+}
+/** C2: what he named to play, as it may be sent to LocAI Senses: one line, at most 120 characters, else null. Pure. */
+export function playWhat(v: unknown): string | null {
+  const s = typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) : '';
+  return s || null;
 }

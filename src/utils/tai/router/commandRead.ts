@@ -17,7 +17,7 @@
 // string fields only (scripts/tai-native/apple-decide-kinds.mjs).
 import { PERSONA_RECORD } from '../personaRecord';
 import { deepTrialOn } from './intents';
-import { MEDIA_APPS, MEDIA_ACTIONS, cleanAppName, timerMinutes, timerLabel, type MacCommand, type MediaAction, type MediaApp } from '../mac/macCommand';
+import { MEDIA_APPS, MEDIA_ACTIONS, TIMER_UNITS, PLAY_KINDS as PLAYABLE, BROWSER_ACTIONS, amountOf, cleanAppName, playWhat, timerLength, timerLabel, type BrowserAction, type MacCommand, type MediaAction, type MediaApp, type PlayKind, type TimerUnit } from '../mac/macCommand';
 
 export const COMMAND_READ_CANDIDATES = Object.freeze(['plain', 'examples'] as const);
 export type CommandReadArrangement = typeof COMMAND_READ_CANDIDATES[number];
@@ -58,18 +58,15 @@ const kindOf = (v: unknown, shortcuts: boolean): CommandReadKind => ((COMMAND_RE
 
 /* ── 2. each kind's own question (R2: at most four fields) ── */
 export const TIMER_ACTIONS = Object.freeze(['set', 'cancel', 'time_left'] as const);
-export const TIMER_UNITS = Object.freeze(['seconds', 'minutes', 'hours'] as const);
-export type TimerUnit = typeof TIMER_UNITS[number];
-export const PLAY_KINDS = Object.freeze(['none', 'artist', 'album', 'song', 'playlist', 'unsure'] as const);
-export type PlayKind = Exclude<typeof PLAY_KINDS[number], 'none'>;
-export const BROWSER_ACTIONS = Object.freeze(['open', 'search'] as const);
+/** What he named to play, as the media question chooses it (none: he named nothing; the kinds are mac/macCommand.ts's). */
+export const PLAY_KINDS = Object.freeze(['none', ...PLAYABLE] as const);
 /** What his message named, read by its kind's question. Pure data. */
 export type CommandReading =
   | { kind: 'open_app'; name: string }
   | { kind: 'media'; app: MediaApp; action: MediaAction; what: string | null; whatIs: PlayKind | null }
   | { kind: 'timer'; action: typeof TIMER_ACTIONS[number]; amount: number | null; unit: TimerUnit; label: string | null }
   | { kind: 'shortcut'; name: string }
-  | { kind: 'browser'; browser: string | null; action: typeof BROWSER_ACTIONS[number]; target: string; engine: string | null }
+  | { kind: 'browser'; browser: string | null; action: BrowserAction; target: string; engine: string | null }
   | { kind: 'calendar_event' } | { kind: 'reminder' };
 /** What the kind's question may choose from: his approved shortcuts' names and the browsers on this Mac. */
 export interface ReadChoices { shortcuts?: readonly string[]; browsers?: readonly string[] }
@@ -102,20 +99,18 @@ export function detailQuestion(kind: CommandKindRead, choices: ReadChoices = {},
 }
 const text = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
 const oneOf = <T extends string>(v: unknown, xs: readonly T[]): T | null => ((xs as readonly unknown[]).includes(v) ? v as T : null);
-/** A number written in digits ("30", "1.5", "2 hours"), or null. Pure. */
-export const amountOf = (v: unknown): number | null => { const m = /^\s*(\d+(?:\.\d+)?|\.\d+)/.exec(typeof v === 'number' ? String(v) : typeof v === 'string' ? v : ''); const n = m ? Number(m[1]) : NaN; return Number.isFinite(n) && n > 0 ? n : null; };
 /** What the kind's answer reads as, or null when its details cannot be used. Pure. */
 export function readingOf(kind: CommandKindRead, values: unknown, choices: ReadChoices = {}): CommandReading | null {
   const v = (values as Record<string, unknown> | null) ?? {};
   switch (kind) {
     case 'open_app': { const name = cleanAppName(v.name); return name ? { kind, name } : null; }
     case 'media': {
-      const action = oneOf(v.action, MEDIA_ACTIONS), what = action === 'play' ? text(v.what, 120) || null : null, is = oneOf(v.what_is, PLAY_KINDS);
+      const action = oneOf(v.action, MEDIA_ACTIONS), what = action === 'play' ? playWhat(v.what) : null, is = oneOf(v.what_is, PLAY_KINDS);
       return action ? { kind, app: oneOf(v.app, MEDIA_APPS) ?? 'music', action, what, whatIs: what ? (is && is !== 'none' ? is : 'unsure') : null } : null;
     }
     case 'timer': {
       const action = oneOf(v.action, TIMER_ACTIONS); if (!action) return null;
-      return { kind, action, amount: action === 'set' ? amountOf(v.amount) : null, unit: oneOf(v.unit, TIMER_UNITS) ?? 'minutes', label: timerLabel(v.label) };
+      return { kind, action, amount: action === 'set' ? amountOf(v.amount) : null, unit: oneOf<TimerUnit>(v.unit, TIMER_UNITS) ?? 'minutes', label: timerLabel(v.label) };
     }
     case 'shortcut': { const name = typeof v.shortcut === 'string' && (choices.shortcuts ?? []).includes(v.shortcut) ? v.shortcut : null; return name ? { kind, name } : null; }
     case 'browser': {
@@ -126,24 +121,24 @@ export function readingOf(kind: CommandKindRead, values: unknown, choices: ReadC
     case 'reminder': return { kind };
   }
 }
-/** Seconds in one of a timer's units. */
-export const UNIT_SECONDS: Readonly<Record<TimerUnit, number>> = Object.freeze({ seconds: 1, minutes: 60, hours: 3600 });
-/** The command LocAI runs for a reading, or null when it has none for it yet (the turn then goes on to the deep brain).
+/** The command LocAI runs for a reading, or null when it has none for it (the turn then goes on to the deep brain).
  *  `said`: his words (an event or a reminder is drafted from them). Pure. */
 export function commandOfReading(r: CommandReading, said = ''): MacCommand | null {
-  void said;
   switch (r.kind) {
     case 'open_app': return { kind: 'open_app', name: r.name };
-    // A plain play, pause, next or previous. Something he named to play is not a plain play: no command for it here.
-    case 'media': return r.what ? null : { kind: 'media', app: r.app, action: r.action };
+    // C2: something he named to play is its own command (TV is not offered for it); a plain play, pause, next or previous.
+    case 'media': return r.what ? (r.app === 'tv' ? null : { kind: 'play', app: r.app, what: r.what, whatIs: r.whatIs ?? 'unsure' }) : { kind: 'media', app: r.app, action: r.action };
     case 'timer': {
       if (r.action === 'cancel') return { kind: 'cancel_timer', label: r.label };
       if (r.action === 'time_left') return { kind: 'time_left' };
-      const minutes = r.amount != null ? timerMinutes(r.amount * UNIT_SECONDS[r.unit] / 60) : null;
-      return minutes ? { kind: 'set_timer', minutes, label: r.label } : null;
+      const len = timerLength(r.amount, r.unit);   // C1: in his unit, 5 seconds to 24 hours
+      return len ? { kind: 'set_timer', ...len, label: r.label } : null;
     }
     case 'shortcut': return { kind: 'shortcut', name: r.name };
-    default: return null;   // a web page or search, an event, a reminder: no command for them in this build yet
+    case 'browser': return { kind: 'browser', browser: r.browser, action: r.action, target: r.target, engine: r.engine };
+    // C5: the exact drafts read the day, the time and the title from his words, as today.
+    case 'calendar_event': return said.trim() ? { kind: 'add_event', said: said.trim().slice(0, 500) } : null;
+    case 'reminder': return said.trim() ? { kind: 'add_reminder', said: said.trim().slice(0, 500) } : null;
   }
 }
 

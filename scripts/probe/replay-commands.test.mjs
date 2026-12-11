@@ -199,7 +199,8 @@ const perfect = (c, schema, instructions) => {
   return w ? detailsOf(w) : {};
 };
 const lines = () => { const out = []; return { out: { write: (t) => out.push(t) }, out_: out }; };
-const runnable = (w) => w.kind === 'open_app' || w.kind === 'shortcut' || w.kind === 'timer' || (w.kind === 'media' && !w.what);
+// v6.8.8.8 s3 (Gate C): every kind has a command now (a named play, a page or a search, an event, a reminder); a TV named for a play has none.
+const runnable = (w) => !(w.kind === 'media' && w.what && w.app === 'tv');
 const detailKind = (w) => w.kind !== 'calendar_event' && w.kind !== 'reminder';
 const asksFor = (c) => 1 + (c.pair ? c.want.filter(detailKind).length : c.want && detailKind(c.want) ? 1 : 0);
 
@@ -210,7 +211,7 @@ test('run with a perfect twin: both candidates read every command and pair, no f
   const saved = [...ds.commands.filter((c) => runnable(c.want)), ...ds.pairs.filter((c) => c.want.every(runnable))].length;
   for (const p of ['cmdPlain', 'cmdExamples']) {
     assert.equal(r.metrics[`${p}Right`], ds.commands.length, `${p}: every command right`); assert.equal(r.metrics[`${p}FalseStarts`], 0); assert.equal(r.metrics[`${p}PairsRight`], 12); assert.equal(r.metrics[`${p}Failed`], 0);
-    assert.ok(r.metrics[`${p}FirstMs`] >= 0 && r.metrics[`${p}CommandMs`] >= 0, `${p}: the times are measured`); assert.equal(r.metrics[`${p}SavedDeepCalls`], saved, `${p}: deep calls saved are the sentences LocAI has a command for`); assert.ok(saved > 0 && saved < ds.commands.length + 12, 'some sentences (a named play, a page, an event) have no command yet');
+    assert.ok(r.metrics[`${p}FirstMs`] >= 0 && r.metrics[`${p}CommandMs`] >= 0, `${p}: the times are measured`); assert.equal(r.metrics[`${p}SavedDeepCalls`], saved, `${p}: deep calls saved are the sentences LocAI has a command for`); assert.equal(saved, ds.commands.length + 12, 'every sample sentence has a command now (v6.8.8.8 s3 Gate C)');
     for (const k of SAMPLE_KINDS) assert.equal(r.metrics[`${p}Right${k.split('_').map((w) => w[0].toUpperCase() + w.slice(1)).join('')}`], ds.commands.filter((c) => c.want.kind === k).length, `${p}: ${k} right`);
   }
   assert.ok(Object.keys(r.metrics).length <= 64, `${Object.keys(r.metrics).length} metrics: the receipt takes at most 64`); for (const [k, v] of Object.entries(r.metrics)) assert.equal(typeof v, 'number', `${k} is a number`);
@@ -267,5 +268,5 @@ test('run: a kind\'s own question failing is a failed sentence, a miss, and neve
   const t = twin((c, schema, ins) => (schema === FIRST ? perfect(c, schema, ins) : new Error('detail failed')));
   const r = await run({ platform: 'darwin', root, app, out: lines().out, fetchImpl: t.fetchImpl, commandSamples: ds });
   assert.equal(r.status, 'pass'); assert.equal(r.metrics.cmdPlainFalseStarts, 0); assert.ok(r.metrics.cmdPlainRight < ds.commands.length, 'the commands with a question of their own are missed'); assert.equal(r.metrics.cmdPlainRightCalendarEvent, ds.commands.filter((c) => c.want.kind === 'calendar_event').length, 'an event and a reminder have no question to fail');
-  assert.equal(r.metrics.cmdPlainSavedDeepCalls, 0, 'nothing read, nothing saved');
+  const noQuestion = (w) => w.kind === 'calendar_event' || w.kind === 'reminder'; assert.equal(r.metrics.cmdPlainSavedDeepCalls, [...ds.commands.filter((c) => noQuestion(c.want)), ...ds.pairs.filter((c) => c.want.every(noQuestion))].length, 'only an event or a reminder (no question of their own to fail) is read and saved');
 });

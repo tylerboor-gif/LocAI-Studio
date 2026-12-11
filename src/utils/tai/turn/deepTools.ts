@@ -31,7 +31,7 @@ import { keepThisTurn, askedBefore, noteAsked, notKeptLine } from '../memory/kee
 import { startErrand, errandHooks } from '../errands/errand';
 import { sayHold } from '../floor/holdLine';
 import { runMacCommands, cleanAppName, MEDIA_APPS, MEDIA_ACTIONS, type MacCommand, type MediaApp, type MediaAction } from '../mac/commands';
-import { timerMinutes, timerLabel } from '../mac/macCommand';
+import { timerLength, timerLabel, playWhat, PLAY_KINDS, BROWSER_ACTIONS, type BrowserAction, type PlayKind } from '../mac/macCommand';
 import { calculate } from './calculate';
 
 export interface DeepToolCall { id: string; name: string; arguments: string }
@@ -51,7 +51,7 @@ export const NOT_CALCULATED_LINE = 'LocAI could not work that out as arithmetic.
 export const unreadLine = (query: string) => `LocAI searched the web for "${query.slice(0, 200)}", but no page it found could be read or used. Answer Ty from what you know yourself, and say in a few words that the pages could not be read. Do not offer to search again.`;
 const NOT_KEPT_BEFORE_LINE = 'Ty asked you to keep this earlier in this conversation; it was not kept, and LocAI told him why. Do not say you kept it and do not offer to try again; answer anything else he said briefly.';
 /** v6.8.8.7 s5 (F6): the tools that are Mac commands. */
-export const MAC_COMMAND_TOOLS: ReadonlySet<string> = new Set(['open_app', 'control_media', 'run_shortcut', 'set_timer', 'cancel_timer', 'time_left', /** v6.8.8.8 s2 (P2) */ 'on_this_mac']);
+export const MAC_COMMAND_TOOLS: ReadonlySet<string> = new Set(['open_app', 'control_media', 'run_shortcut', 'set_timer', 'cancel_timer', 'time_left', /** v6.8.8.8 s2 (P2) */ 'on_this_mac', /** v6.8.8.8 s3 (C3, C5) */ 'open_in_browser', 'add_event', 'add_reminder']);
 /** A call's arguments as an object (a model's JSON can be broken: then none). Pure. */
 export function toolArgs(raw: string): Record<string, unknown> {
   try { const v = JSON.parse(String(raw ?? '')); return v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {}; } catch { return {}; }
@@ -74,7 +74,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
   const said = (rest: string) => (words && rest ? `${words} ${rest}` : words || rest);
   const called = o.calls.map(c => c.name.slice(0, 40)).slice(0, 4);
   // F6: up to two Mac commands, in the order called, when the first known call is one; every other call is not run.
-  const macRun = MAC_COMMAND_TOOLS.has(call.name) ? o.calls.filter(c => MAC_COMMAND_TOOLS.has(c.name)).map(c => ({ c, cmd: macCommandOf(c.name, toolArgs(c.arguments)) })).filter(x => x.cmd).slice(0, 2) : [];
+  const macRun = MAC_COMMAND_TOOLS.has(call.name) ? o.calls.filter(c => MAC_COMMAND_TOOLS.has(c.name)).map(c => ({ c, cmd: macCommandOf(c.name, toolArgs(c.arguments), text) })).filter(x => x.cmd).slice(0, 2) : [];
   const ranNames = macRun.length ? macRun.map(x => x.c) : [call];
   const notRun = o.calls.filter(c => !ranNames.includes(c)).map(c => c.name.slice(0, 40)).slice(0, 4);
   route({ deepTool: { called, ran: call.name, ...(macRun.length > 1 ? { also: macRun[1]!.c.name.slice(0, 40) } : {}), ...(notRun.length ? { notRun } : {}) } });
@@ -153,7 +153,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
     }
     /* v6.8.8.7 s4 (H1 to H3): a Mac command the deep brain called runs where the on-device command read's runs
        (mac/commands.ts): through the dispatcher, his "Asks first" / "On her own" pill deciding, LocAI's own marked line. */
-    case 'open_app': case 'control_media': case 'run_shortcut': case 'set_timer': case 'cancel_timer': case 'time_left': case 'on_this_mac': {
+    case 'open_app': case 'control_media': case 'run_shortcut': case 'set_timer': case 'cancel_timer': case 'time_left': case 'on_this_mac': case 'open_in_browser': case 'add_event': case 'add_reminder': {
       if (!macRun.length) return words || seat.respond(text, again);   // a call LocAI cannot read: answered as any turn
       const line = await (d.mac ?? runMacCommands)(macRun.map(x => x.cmd!), context, 'conductor');
       return words ? `${words} ${line}` : line;
@@ -169,20 +169,32 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
     default: return words;
   }
 }
-/* v6.8.8.8 s2 (P2): on_this_mac's `kind` names which of the six it is (media is control_media), and the same reader reads
-   its details, so a command is the same command whichever list offered it. */
-const ON_THIS_MAC_AS: Readonly<Record<string, string>> = Object.freeze({ open_app: 'open_app', media: 'control_media', set_timer: 'set_timer', cancel_timer: 'cancel_timer', time_left: 'time_left' });
-/** A Mac tool call's command, or null when its arguments do not name one. Pure. */
-export function macCommandOf(name: string, args: Record<string, unknown>): MacCommand | null {
-  if (name === 'on_this_mac') { const as = ON_THIS_MAC_AS[String(args.kind ?? '').trim().toLowerCase()]; return as ? macCommandOf(as, args) : null; }
+/* v6.8.8.8 s2 (P2): on_this_mac's `kind` names which of the Mac tools it is (media is control_media), and the same reader
+   reads its details, so a command is the same command whichever list offered it. v6.8.8.8 s3 (Gate C): and the browser,
+   an event and a reminder. */
+const ON_THIS_MAC_AS: Readonly<Record<string, string>> = Object.freeze({ open_app: 'open_app', media: 'control_media', set_timer: 'set_timer', cancel_timer: 'cancel_timer', time_left: 'time_left', browser: 'open_in_browser', add_event: 'add_event', add_reminder: 'add_reminder' });
+/** A Mac tool call's command, or null when its arguments do not name one. `said`: his words (an event or a reminder is
+ *  drafted from them). Pure. */
+export function macCommandOf(name: string, args: Record<string, unknown>, said = ''): MacCommand | null {
+  if (name === 'on_this_mac') { const as = ON_THIS_MAC_AS[String(args.kind ?? '').trim().toLowerCase()]; return as ? macCommandOf(as, args, said) : null; }
   if (name === 'open_app') { const n = cleanAppName(args.name); return n ? { kind: 'open_app', name: n } : null; }
   if (name === 'control_media') {
     const app = String(args.app ?? '').trim().toLowerCase(), action = String(args.action ?? '').trim().toLowerCase();
-    return (MEDIA_APPS as readonly string[]).includes(app) && (MEDIA_ACTIONS as readonly string[]).includes(action) ? { kind: 'media', app: app as MediaApp, action: action as MediaAction } : null;
+    if (!(MEDIA_APPS as readonly string[]).includes(app) || !(MEDIA_ACTIONS as readonly string[]).includes(action)) return null;
+    // C2: a play with something named is a play of that (Music or Spotify; TV is not offered for it).
+    const what = action === 'play' ? playWhat(args.what) : null, is = String(args.what_is ?? '').trim().toLowerCase();
+    if (what) return app === 'tv' ? null : { kind: 'play', app: app as 'music' | 'spotify', what, whatIs: (PLAY_KINDS as readonly string[]).includes(is) ? is as PlayKind : 'unsure' };
+    return { kind: 'media', app: app as MediaApp, action: action as MediaAction };
   }
-  if (name === 'set_timer') { const minutes = timerMinutes(args.minutes); return minutes ? { kind: 'set_timer', minutes, label: timerLabel(args.label) } : null; }
+  if (name === 'set_timer') { const len = timerLength(args.amount, String(args.unit ?? '').trim().toLowerCase()); return len ? { kind: 'set_timer', ...len, label: timerLabel(args.label) } : null; }
   if (name === 'cancel_timer') return { kind: 'cancel_timer', label: timerLabel(args.label) };
   if (name === 'time_left') return { kind: 'time_left' };
   if (name === 'run_shortcut') { const n = str(args.name, 120); return n ? { kind: 'shortcut', name: n, input: str(args.input, 2000) || null } : null; }
+  if (name === 'open_in_browser') {
+    const action = String(args.action ?? '').trim().toLowerCase(), target = str(args.target, 300);
+    return (BROWSER_ACTIONS as readonly string[]).includes(action) && target ? { kind: 'browser', action: action as BrowserAction, target, browser: str(args.browser, 80) || null, engine: str(args.engine, 40) || null } : null;
+  }
+  // C5: no arguments: LocAI drafts from his words, as the word rule and the read do.
+  if (name === 'add_event' || name === 'add_reminder') { const w = str(said, 500); return w ? { kind: name, said: w } : null; }
   return null;
 }

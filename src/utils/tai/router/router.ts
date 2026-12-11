@@ -11,6 +11,7 @@ import { nativeInvoke, NativeCallError } from '../nativeClient';
 import { personaWrittenNamePattern, PERSONA_RECORD } from '../personaRecord';
 import { commandReadNow, readCommand, type CommandAsk, type CommandReadArrangement, type CommandRead } from './commandRead';
 import type { MacCommand } from '../mac/macCommand';
+import { browserNamesNow } from '../mac/browsers';   // v6.8.8.8 s3 (C3): the browsers on this Mac, for the read's browser question
 import { shortcutsForTools } from '../senses/shortcuts';
 import { continuesTopicOf, requestOf, actForMeOf, ACT_CALL, ERRAND_INTENT, ABOUT_HER_INTENT, LIVE_ACT_ARRANGEMENT, type ActArrangement, TURN_FACTS_INSTRUCTIONS, turnFactsSchema, DEFAULT_FAST_SET, DESK_ROUTER_SCHEMA, decisionPrompt, deskLookOf, deskRouterInstructions, hubFieldsOf, hubRouterInstructions, hubRouterSchema, ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, validateTypedRoute, type DecisionExchange, type Intent, type TypedRoute } from './intents';
 import { queueDecisionRecord, routingRulesForRouter, onRoutingRulesChanged, learnedNow, learnedRead, type RoutingRules } from '../telemetry/client';
@@ -98,7 +99,7 @@ export const appleCommandAsk = (said: string): CommandAsk => async (instructions
 /** What the command read may choose from now: his approved shortcuts' names, and the browsers on this Mac. */
 export interface CommandReadDeps { commandRead?: () => CommandReadArrangement | null; ask?: (said: string) => CommandAsk; shortcutNames?: () => string[]; browserNames?: () => string[]; now?: () => number }
 const readNow = (text: string, way: CommandReadArrangement, signal: AbortSignal | undefined, deps: CommandReadDeps): Promise<CommandRead> =>
-  readCommand(text, { candidate: way, ask: (deps.ask ?? appleCommandAsk)(text), signal, choices: { shortcuts: (deps.shortcutNames ?? (() => shortcutsForTools().map(x => x.name)))(), browsers: (deps.browserNames ?? (() => []))() }, ...(deps.now ? { now: deps.now } : {}) });
+  readCommand(text, { candidate: way, ask: (deps.ask ?? appleCommandAsk)(text), signal, choices: { shortcuts: (deps.shortcutNames ?? (() => shortcutsForTools().map(x => x.name)))(), browsers: (deps.browserNames ?? (() => browserNamesNow()))() }, ...(deps.now ? { now: deps.now } : {}) });
 /* v6.8.8 P1b (item 1): the decision runs under Ty's guardrails setting too (before, always Default). LocAI Senses opens
    the decision's session on the model that setting names; if that session cannot give a typed decision it falls back to
    Default once and says so (`parts.guardrails`). Apple documents permissive content transformations for text replies;

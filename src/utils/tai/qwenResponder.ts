@@ -10,7 +10,7 @@ import { ABOUT_TY_TURN_LINE, CONTINUED_TURN_LINE, NO_LATER_LINE, QWEN_CURRENT_FA
 export { qwenCheckupInstructions } from './qwenPrompt';
 import { nowLine } from './now';
 import { PCC_DEEP_MANIFEST } from './brains/manifests';
-import { modelHistory } from './hostText';
+import { modelTurn, hostDeed, deedNote } from './hostText';
 import { loadTaiBehavior, subscribeTaiBehavior } from './behaviorPrefs';
 import { qwenSystemLayers, qwenSystemPrefix } from './qwenPrompt';
 export { qwenSystemLayers, qwenSystemPrefix, type QwenPromptInputs } from './qwenPrompt';
@@ -99,12 +99,16 @@ export const interruptedNote = (heardText: string | undefined) => `[TIA's previo
 function historyMessages(turns: readonly TaiTurnV1[], currentTurnId?: string): { messages: Message[]; ids: string[]; trailingNote: string | null } {
   const messages: Message[] = [], ids: string[] = [];
   let note: string | null = null;
-  for (const t of modelHistory(turns)) {   // v6.8.8.2 Gate C (C2): LocAI's own host text is never Qwen's history
-    if (t.id === currentTurnId) continue;
+  for (const raw of turns ?? []) {   // v6.8.8.2 Gate C (C2): LocAI's own host text is never Qwen's history (modelTurn)
+    if (raw.id === currentTurnId) continue;
+    const t = modelTurn(raw);
     if (t.role === 'user' && t.status === 'final') { messages.push({ role: 'user', content: note ? `${note}\n\n${t.text}` : t.text }); ids.push(t.id); note = null; }
-    if (t.role === 'assistant' && t.generatedText) {
-      ids.push(t.id); messages.push({ role: 'assistant', content: t.generatedText });
-      note = t.delivery === 'cancelled' || t.delivery === 'interrupted' ? interruptedNote(t.heardText) : null;
+    if (t.role === 'assistant') {
+      const said = (t.generatedText ?? '').trim() || (t.heardText ?? '').trim() ? t.generatedText : '';
+      if (said) { ids.push(t.id); messages.push({ role: 'assistant', content: said }); }
+      // v6.8.8.8 s3 (C6): what LocAI did on that turn, by its record, goes with the next message as LocAI's fact.
+      const deed = hostDeed(raw), interrupted = said && (t.delivery === 'cancelled' || t.delivery === 'interrupted') ? interruptedNote(t.heardText) : null;
+      note = [interrupted, deed ? deedNote(deed) : null].filter(Boolean).join('\n') || (said ? null : note);
     }
   }
   return { messages, ids, trailingNote: note };

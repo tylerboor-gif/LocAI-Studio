@@ -33,13 +33,13 @@ const C = { claim: undefined as never, evidence: 'production-behavior' as const 
 const names = (l: ReadonlyArray<{ function: { name: string } }>) => l.map(t => t.function.name);
 const FIVE = ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait'];
 const SHORT = [...FIVE, 'calculate', 'on_this_mac'];
-const FULL = [...FIVE, 'calculate', 'open_app', 'control_media', 'set_timer', 'cancel_timer', 'time_left'];
+const FULL = [...FIVE, 'calculate', 'open_app', 'control_media', 'open_in_browser', 'add_event', 'add_reminder', 'set_timer', 'cancel_timer', 'time_left'];   // v6.8.8.8 s3 Gate C: the browser, an event and a reminder join
 
 /* ── P1 ── */
 proves({ ...C, id: 'v6888.s2.p1.the_live_list_is_short_for_the_private_cloud_full_for_the_paid_model_and_turnToolsNow_is_the_full_list', sourceRef: 'router/intents.ts LIVE_DEEP_TOOL_LIST; turn/tools.ts DEEP_TOOL_LISTS, turnToolsFor, turnToolsNow' }, () => {
   assert.deepEqual(LIVE_DEEP_TOOL_LIST, { pcc: 'short', paid: 'full' }, 'v6.8.8.8 s3 (A0): the private cloud is handed the short list live, the paid model keeps the full one');
   assert.deepEqual([...DEEP_TOOL_LISTS], ['full', 'short']);
-  assert.deepEqual(turnToolsNow(), turnToolsFor('full')); assert.deepEqual(names(turnToolsFor('full')), FULL); assert.equal(turnToolsFor('full').length, 11);
+  assert.deepEqual(turnToolsNow(), turnToolsFor('full')); assert.deepEqual(names(turnToolsFor('full')), FULL); assert.equal(turnToolsFor('full').length, 14, 'v6.8.8.8 s3 Gate C: 14 (was 11)');
   const o = { shortcuts: [{ name: 'Morning', approval: 'free' as const }], errandQuestion: 'Which day?' };
   assert.deepEqual(turnToolsNow(o), turnToolsFor('full', o), 'with inputs too');
   assert.deepEqual(deepToolList('pcc'), 'short'); assert.equal(deepToolList('paid'), 'full');
@@ -56,8 +56,8 @@ proves({ ...C, id: 'v6888.s2.p1.the_short_list_is_the_five_calculate_and_on_this
     assert.deepEqual(names(turnToolsFor(list, { shortcuts: [], errandQuestion: '   ' })), core, `${list}: none of either`);
   }
   assert.deepEqual(names(turnToolsFor('nope' as never)), FULL, 'a list that does not exist is the full list');
-  assert.equal(ON_THIS_MAC_TOOL.function.name, 'on_this_mac'); assert.deepEqual([...ON_THIS_MAC_KINDS], ['open_app', 'media', 'set_timer', 'cancel_timer', 'time_left']);
-  assert.deepEqual(Object.keys(ON_THIS_MAC_TOOL.function.parameters.properties), ['kind', 'name', 'app', 'action', 'minutes', 'label']);
+  assert.equal(ON_THIS_MAC_TOOL.function.name, 'on_this_mac'); assert.deepEqual([...ON_THIS_MAC_KINDS], ['open_app', 'media', 'set_timer', 'cancel_timer', 'time_left', 'browser', 'add_event', 'add_reminder']);
+  assert.deepEqual(Object.keys(ON_THIS_MAC_TOOL.function.parameters.properties), ['kind', 'name', 'app', 'action', 'what', 'amount', 'unit', 'target', 'browser', 'engine', 'label'], 'v6.8.8.8 s3 Gate C: an amount and a unit (no minutes), what to play, the browser fields');
 });
 
 proves({ ...C, id: 'v6888.s2.p1.both_lists_fit_the_private_clouds_bound_with_twenty_shortcuts_and_an_errand_question', sourceRef: 'turn/tools.ts turnToolsFor; scripts/locai-pcc-service.mjs MAX_TOOLS, MAX_TOOLS_CHARS' }, () => {
@@ -106,17 +106,21 @@ const PAIRS: Array<[string, Record<string, unknown>, string, Record<string, unkn
   ['open_app', { kind: 'open_app', name: 'Calculator' }, 'open_app', { name: 'Calculator' }],
   ['media', { kind: 'media', app: 'Spotify', action: 'NEXT' }, 'control_media', { app: 'Spotify', action: 'NEXT' }],
   ['media tv', { kind: 'media', app: 'tv', action: 'pause' }, 'control_media', { app: 'tv', action: 'pause' }],
-  ['set_timer', { kind: 'set_timer', minutes: 12, label: 'tea' }, 'set_timer', { minutes: 12, label: 'tea' }],
-  ['set_timer no label', { kind: 'set_timer', minutes: 1 }, 'set_timer', { minutes: 1 }],
+  ['media play named', { kind: 'media', app: 'music', action: 'play', what: 'Made-Up Band', what_is: 'artist' }, 'control_media', { app: 'music', action: 'play', what: 'Made-Up Band', what_is: 'artist' }],
+  ['set_timer', { kind: 'set_timer', amount: 12, unit: 'minutes', label: 'tea' }, 'set_timer', { amount: 12, unit: 'minutes', label: 'tea' }],
+  ['set_timer no label', { kind: 'set_timer', amount: 30, unit: 'seconds' }, 'set_timer', { amount: 30, unit: 'seconds' }],
+  ['browser', { kind: 'browser', action: 'search', target: 'projectors', browser: 'Safari', engine: 'Bing' }, 'open_in_browser', { action: 'search', target: 'projectors', browser: 'Safari', engine: 'Bing' }],
+  ['add_event', { kind: 'add_event' }, 'add_event', {}],
+  ['add_reminder', { kind: 'add_reminder' }, 'add_reminder', {}],
   ['cancel_timer', { kind: 'cancel_timer', label: 'tea' }, 'cancel_timer', { label: 'tea' }],
   ['cancel_timer bare', { kind: 'cancel_timer' }, 'cancel_timer', {}],
   ['time_left', { kind: 'time_left' }, 'time_left', {}],
   ['kind in capitals', { kind: ' Time_Left ' }, 'time_left', {}],
 ];
 proves({ ...C, id: 'v6888.s2.p2.on_this_mac_reads_as_the_sixs_own_command_for_each_kind_and_an_unknown_kind_reads_as_none', sourceRef: 'turn/deepTools.ts macCommandOf (on_this_mac)' }, () => {
-  for (const [what, a, name, b] of PAIRS) { const got = macCommandOf('on_this_mac', a); assert.ok(got, what); assert.deepEqual(got, macCommandOf(name, b), `${what}: the same command as ${name}`); }
+  for (const [what, a, name, b] of PAIRS) { const got = macCommandOf('on_this_mac', a, 'His sentence here.'); assert.ok(got, what); assert.deepEqual(got, macCommandOf(name, b, 'His sentence here.'), `${what}: the same command as ${name}`); }
   assert.deepEqual(macCommandOf('on_this_mac', { kind: 'media', app: 'music', action: 'play' }), { kind: 'media', app: 'music', action: 'play' });
-  for (const bad of [{}, { kind: '' }, { kind: 'reboot' }, { kind: 'quit_app', name: 'Finder' }, { kind: 'run_shortcut', name: 'X' }, { kind: 'control_media', app: 'music', action: 'play' }, { kind: 7 }, { name: 'Calculator' }, { kind: 'open_app' }, { kind: 'media', app: 'finder', action: 'play' }, { kind: 'media', app: 'music', action: 'stop' }, { kind: 'set_timer' }, { kind: 'set_timer', minutes: 0 }])
+  for (const bad of [{}, { kind: '' }, { kind: 'reboot' }, { kind: 'quit_app', name: 'Finder' }, { kind: 'run_shortcut', name: 'X' }, { kind: 'control_media', app: 'music', action: 'play' }, { kind: 7 }, { name: 'Calculator' }, { kind: 'open_app' }, { kind: 'media', app: 'finder', action: 'play' }, { kind: 'media', app: 'music', action: 'stop' }, { kind: 'set_timer' }, { kind: 'set_timer', amount: 0, unit: 'minutes' }, { kind: 'set_timer', minutes: 5 }, { kind: 'browser', action: 'open' }, { kind: 'browser', action: 'delete', target: 'x' }])
     assert.equal(macCommandOf('on_this_mac', bad), null, JSON.stringify(bad));
   for (const k of ON_THIS_MAC_KINDS) assert.ok(PAIRS.some(p => p[1].kind === k), `${k} is covered`);
 });

@@ -36,6 +36,9 @@ const LOOK_FIXTURES = join(dirname(fileURLToPath(import.meta.url)), 'fixture-loo
 export const FIXTURE_CALENDARS = Object.freeze([['cal-studio', 'Studio', 'iCloud'], ['cal-home', 'Home', 'iCloud'], ['cal-travel', 'Travel', 'Gmail']]);
 /** v6.8.8.7 s4 (H1): the twin's apps. */
 export const FIXTURE_APPS = Object.freeze(['Music', 'Safari', 'Notes', 'Calendar', 'Logic Pro', 'Shortcuts', 'TV', 'Spotify', 'Finder']);
+/** v6.8.8.8 s3 (C3): the twin's browsers (the first is the default), and (C2) what its Music library holds (made up). */
+export const FIXTURE_BROWSERS = Object.freeze(['Safari', 'Google Chrome', 'Firefox']);
+export const FIXTURE_LIBRARY = Object.freeze([{ title: 'Paper Lanterns', artist: 'The Quiet Harbors', album: 'Low Tide', playlist: 'Morning Drive' }]);
 export function createSensesTwins({ behave = new Set(), socketPath = '', now = () => Date.now(), calendarDir = socketPath ? dirname(socketPath) : '' } = {}) {
   const exchangeDir = socketPath ? join(dirname(socketPath), 'x') : '';
   const camera = behave.has('no-camera') ? [] : [{ id: 'fixture-camera-1', label: 'FaceTime HD Camera (fixture)', kind: 'built-in' },
@@ -816,11 +819,26 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
 
   /* v6.8.8.7 s4 (H1, H2): apps (open by name, never quit) and media (play, pause, next, previous in Music, TV, Spotify), as
      AppsModule.swift and MediaModule.swift answer. `opened` and `pressed` are what the twin did (tests read them). */
-  const opened = [], pressed = [];
+  /* v6.8.8.8 s3 (C2, C3): openURL and browsers (http or https only; a named browser must be one of the twin's), and media's
+     play (Music: from the made-up library, else its search; Spotify: its search), refusing what the modules refuse.
+     `browsed` and `played` are what the twin did. */
+  const opened = [], pressed = [], browsed = [], played = [];
+  const webAddress = (s) => { try { const u = new URL(String(s ?? '')); return (u.protocol === 'http:' || u.protocol === 'https:') && u.hostname && !u.username && !u.password && String(s).length <= 2000 ? u : null; } catch { return null; } };
   const apps = {
-    manifest: () => ({ id: 'apps', version: '1', operations: ['open', 'find'], readiness: 'ready', readinessReason: '', permission: {}, osGating: { minimum: '26.0' }, writes: 'opens-an-app-only (never quits, hides or closes one)', fixture: true }),
-    opened,
+    manifest: () => ({ id: 'apps', version: '1', operations: ['open', 'find', 'openURL', 'browsers'], readiness: 'ready', readinessReason: '', permission: {}, osGating: { minimum: '26.0' }, writes: 'opens-an-app-or-a-web-address-only (never quits, hides or closes one)', fixture: true }),
+    opened, browsed,
     invoke(call) {
+      if (call.op === 'browsers') return call.finish({ browsers: FIXTURE_BROWSERS.map(n => ({ name: n, path: `/Applications/${n}.app` })), default: FIXTURE_BROWSERS[0], fixture: true });
+      if (call.op === 'openURL') {
+        const u = webAddress(call.args?.url), named = String(call.args?.browser ?? '').trim(), k = named.toLowerCase();
+        if (!u) return call.fail('invalid', 'She opens web addresses (http or https) only.', 'invalid');
+        if (!named) { browsed.push({ url: u.toString(), browser: FIXTURE_BROWSERS[0] }); return call.finish({ opened: true, browser: FIXTURE_BROWSERS[0], fixture: true }); }
+        const exact = FIXTURE_BROWSERS.find(b => b.toLowerCase() === k), starts = FIXTURE_BROWSERS.filter(b => b.toLowerCase().startsWith(k)), has = FIXTURE_BROWSERS.filter(b => b.toLowerCase().includes(k));
+        const b = named.length > 80 || named.includes('/') ? null : exact ?? (starts.length === 1 ? starts[0] : has.length === 1 ? has[0] : null);
+        if (!b) return call.fail('not-found', `${named} is not a browser on this Mac.`, 'unavailable');
+        browsed.push({ url: u.toString(), browser: b });
+        return call.finish({ opened: true, browser: b, fixture: true });
+      }
       const name = String(call.args?.name ?? '').trim().replace(/\.app$/i, ''), k = name.toLowerCase();
       if (!k || name.length > 80 || name.includes('/')) return call.fail('invalid', 'Which app? Its name is needed.', 'invalid');
       const exact = FIXTURE_APPS.find(x => x.toLowerCase() === k), found = exact ? [exact] : FIXTURE_APPS.filter(x => x.toLowerCase().startsWith(k));
@@ -833,10 +851,18 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     },
   };
   const media = {
-    manifest: () => ({ id: 'media', version: '1', operations: ['control'], apps: ['music', 'spotify', 'tv'], actions: ['next', 'pause', 'play', 'previous'], readiness: 'ready', readinessReason: '', permission: { automation: 'asked-on-first-use, once per app' }, osGating: { minimum: '26.0' }, writes: 'play-pause-next-previous-only', fixture: true }),
-    pressed,
+    manifest: () => ({ id: 'media', version: '1', operations: ['control', 'play'], apps: ['music', 'spotify', 'tv'], actions: ['next', 'pause', 'play', 'previous'], readiness: 'ready', readinessReason: '', permission: { automation: 'asked-on-first-use, once per app' }, osGating: { minimum: '26.0' }, writes: 'play-pause-next-previous-and-play-something-named-only', fixture: true }),
+    pressed, played,
     invoke(call) {
       const app = String(call.args?.app ?? '').toLowerCase(), action = String(call.args?.action ?? '').toLowerCase();
+      if (call.op === 'play') {
+        const what = String(call.args?.what ?? '').replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim(), kind = String(call.args?.kind ?? 'unsure').toLowerCase();
+        if (!['music', 'spotify'].includes(app) || !what || what.length > 120 || !['artist', 'album', 'song', 'playlist', 'unsure'].includes(kind)) return call.fail('invalid', 'She can play something you name in Music or Spotify only.', 'invalid');
+        if (app === 'music' && behave.has('media-denied')) return call.fail('permission', 'macOS has not allowed LocAI Senses to control Music.', 'denied');
+        const w = what.toLowerCase(), hit = app === 'music' ? FIXTURE_LIBRARY.find(t => [t.title, t.artist, t.album, t.playlist].some(x => x.toLowerCase().includes(w))) : null;
+        played.push({ app, what, kind, played: !!hit });
+        return hit ? call.finish({ played: true, app, title: hit.title, artist: hit.artist, fixture: true }) : call.finish({ played: false, searched: true, app, fixture: true });
+      }
       if (call.op !== 'control') return call.fail('unknown-op', `media has no operation ${call.op}.`, 'invalid');
       if (!['music', 'tv', 'spotify'].includes(app) || !['play', 'pause', 'next', 'previous'].includes(action)) return call.fail('invalid', 'She can play, pause, skip or go back in Music, TV or Spotify only.', 'invalid');
       if (behave.has('media-denied')) return call.fail('permission', `macOS has not allowed LocAI Senses to control ${app}.`, 'denied');

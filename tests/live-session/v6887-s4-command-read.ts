@@ -41,7 +41,7 @@ proves({ ...C, id: 'v6887.s4.h5.readingOf_and_commandOfReading_read_each_kind_an
   assert.equal(cmdOf('shortcut', { shortcut: 'Rm Everything' }), null, 'a shortcut that is not in his list is no command');
   assert.equal(cmdOf('shortcut', { shortcut: 'Morning Mode' }, { shortcuts: [], browsers: [] }), null, 'with no list, none');
   assert.equal(cmdOf('shortcut', { shortcut: 'morning mode' }), null, 'the exact name only'); assert.equal(cmdOf('shortcut', { shortcut: 'none' }), null);
-  assert.deepEqual(cmdOf('timer', { action: 'set', amount: '10', unit: 'minutes', label: '' }), { kind: 'set_timer', minutes: 10, label: null });
+  assert.deepEqual(cmdOf('timer', { action: 'set', amount: '10', unit: 'minutes', label: '' }), { kind: 'set_timer', ms: 600_000, amount: 10, unit: 'minutes', label: null });
   for (const amount of ['0', 'soon', '', undefined, '100000']) assert.equal(cmdOf('timer', { action: 'set', amount, unit: 'minutes' }), null, `a timer of ${JSON.stringify(amount)} is no command`);
   assert.equal(readingOf('timer', { action: 'pause' }, CHOICES), null, 'a timer action that is not one is no reading');
   for (const v of [{}, null, undefined, 'open_app', 7, []]) { assert.equal(readingOf('open_app', v, CHOICES), null, `${JSON.stringify(v)} is none`); assert.equal(readingOf('media', v, CHOICES), null); }
@@ -172,8 +172,8 @@ await provesAsync({ ...C, id: 'v6887.s4.h.the_deep_seat_gives_the_private_cloud_
   const build = (toolList?: () => ReturnType<typeof turnToolsNow>) => createDeepSeat({ pcc, qwen: other, apple: other, setting: () => 'pcc', fallback: () => 'ask', limit: async () => null, cloudAllowed: () => true, offer: () => {}, tools: () => true, runTool: (async () => 'x') as never, ...(toolList ? { toolList } : {}) } as never);
   const ask = (seat: ReturnType<typeof build>) => seat.respond('Why is my mix muddy?', { onText: () => {}, onRoute: () => {}, signal: new AbortController().signal } as unknown as TaiResponderContext);
   await ask(build()); assert.deepEqual(seen[0], [...TURN_TOOLS.map(t => t.function.name), 'calculate'], 'no list given: the five and calculate (v6.8.8.8 s1 D3)');
-  await ask(build(() => turnToolsNow({ shortcuts: [{ name: 'Morning Mode', approval: 'ask' }] }))); assert.deepEqual(seen[1], ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait', 'calculate', 'open_app', 'control_media', 'set_timer', 'cancel_timer', 'time_left', 'run_shortcut'], 'the five, calculate, her Mac commands, the timer\'s three, his shortcuts');
-  await ask(build(() => turnToolsNow())); assert.deepEqual(seen[2]!.slice(6), ['open_app', 'control_media', 'set_timer', 'cancel_timer', 'time_left'], 'no shortcuts: no shortcut tool');
+  await ask(build(() => turnToolsNow({ shortcuts: [{ name: 'Morning Mode', approval: 'ask' }] }))); assert.deepEqual(seen[1], ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait', 'calculate', 'open_app', 'control_media', 'open_in_browser', 'add_event', 'add_reminder', 'set_timer', 'cancel_timer', 'time_left', 'run_shortcut'], 'the five, calculate, her Mac commands (with the browser, an event and a reminder, v6.8.8.8 s3 Gate C), the timer\'s three, his shortcuts');
+  await ask(build(() => turnToolsNow())); assert.deepEqual(seen[2]!.slice(6), ['open_app', 'control_media', 'open_in_browser', 'add_event', 'add_reminder', 'set_timer', 'cancel_timer', 'time_left'], 'no shortcuts: no shortcut tool');
 });
 
 finishEvidenceSuite('v6.8.8.7 s4 Gate H5: the on-device command read (readingOf, commandOfReading, the router\'s asks, the hybrid running it)');

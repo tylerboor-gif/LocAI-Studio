@@ -200,23 +200,34 @@ async function listNamed(name: string, deps: ReminderDeps): Promise<{ id: string
   return lists.find(l => l.name.toLowerCase() === want) ?? null;
 }
 
+/* v6.8.8.8 s3 (C5): adding a reminder is a command like the others: the deep brain's add_reminder tool and the command
+   read's reminder kind (mac/commands.ts) draft from his words through this same path, as the word rule below does. The
+   path returns LocAI's line; each caller says it its own way. */
+export interface ReminderLine { text: string; reason: string; /** the reminder was made */ made: boolean }
+/** C5: a reminder from his words: the exact draft or what it still needs, then the same review and write as ever. LocAI's
+ *  line is returned, not said. Never writes without his review. */
+export async function addReminderFromWords(text: string, context: TaiResponderContext, deps: ReminderDeps & { now?: () => Date } = {}): Promise<ReminderLine> {
+  const d = draftReminder(text, (deps.now ?? (() => new Date()))());
+  if (d.kind === 'unclear') return { text: d.sentence, reason: `Reminder request: draft incomplete (${d.missing.length} missing).`, made: false };
+  let list: { id: string; name: string } | null = null;
+  if (d.listName) {
+    list = await listNamed(d.listName, deps).catch(() => null);
+    if (!list) return { text: `I didn’t make a reminder: I couldn’t find a Reminders list called “${d.listName}”. Say it again with another list, or leave the list out for your default one.`, reason: 'Reminder request: list not found.', made: false };
+  }
+  let preview: ReminderPreview;
+  try { preview = previewReminder({ title: d.title, due: d.due, allDay: d.allDay, listId: list?.id ?? '', list: list?.name, ...(d.workedOut ? { workedOut: d.workedOut } : {}) }); }
+  catch (e) { return { text: `I didn’t make anything: ${(e as Error).message}`, reason: 'Reminder request: draft invalid.', made: false }; }
+  const out = await proposeReminder(preview, { turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal }, deps);
+  return { text: out.sentence, reason: out.kind === 'made' ? 'Reminder made through the governed dispatcher.' : `Reminder not made (${out.why}).`, made: out.kind === 'made' };
+}
+
 export function withReminderRequests<T extends TaiResponder>(responder: T, deps: ReminderDeps & { now?: () => Date } = {}): T {
   const wrapped = Object.create(responder) as T;
-  const say = (context: TaiResponderContext, text: string, reason: string) => { context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent: 'reminder', reason }); context.onText?.(text); return text; };
+  const say = (context: TaiResponderContext, r: ReminderLine) => { context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent: 'reminder', reason: r.reason }); context.onText?.(r.text); return r.text; };
   wrapped.respond = async (text: string, context: TaiResponderContext) => {
+    // C5: the word rule stays until the on-device read is live (Gate L); the read and the deep brain's tool reach the same path.
     if (!reminderCreateRequest(text)) return responder.respond(text, context);
-    const d = draftReminder(text, (deps.now ?? (() => new Date()))());
-    if (d.kind === 'unclear') return say(context, d.sentence, `Reminder request: draft incomplete (${d.missing.length} missing).`);
-    let list: { id: string; name: string } | null = null;
-    if (d.listName) {
-      list = await listNamed(d.listName, deps).catch(() => null);
-      if (!list) return say(context, `I didn’t make a reminder: I couldn’t find a Reminders list called “${d.listName}”. Say it again with another list, or leave the list out for your default one.`, 'Reminder request: list not found.');
-    }
-    let preview: ReminderPreview;
-    try { preview = previewReminder({ title: d.title, due: d.due, allDay: d.allDay, listId: list?.id ?? '', list: list?.name, ...(d.workedOut ? { workedOut: d.workedOut } : {}) }); }
-    catch (e) { return say(context, `I didn’t make anything: ${(e as Error).message}`, 'Reminder request: draft invalid.'); }
-    const out = await proposeReminder(preview, { turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal }, deps);
-    return say(context, out.sentence, out.kind === 'made' ? 'Reminder made through the governed dispatcher.' : `Reminder not made (${out.why}).`);
+    return say(context, await addReminderFromWords(text, context, deps));
   };
   return wrapped;
 }

@@ -10,6 +10,7 @@
 // (qwenResponder.ts), the cloud prompt (cloudPrompt.ts), the carried thread (thread.ts), and the noticer, episode and
 // handover note (observer.ts reads deliveredText). It reads a mark, never the words: no phrase list.
 import type { TaiTurnV1, TaiTurnRoute } from './sessionProtocol';
+import { PERSONA_RECORD } from './personaRecord';
 
 /** What LocAI presented on an assistant turn: the whole reply, or its first `leadChars` characters (a reminder said before
  *  her answer). `kind` says what it was. */
@@ -61,3 +62,31 @@ export function modelTurn<T extends TaiTurnV1>(t: T): T {
 export function modelHistory(turns: readonly TaiTurnV1[] | undefined): TaiTurnV1[] {
   return (turns ?? []).map(modelTurn).filter(t => t.role !== 'assistant' || !!(t.generatedText ?? '').trim() || !!(t.heardText ?? '').trim());
 }
+
+/* v6.8.8.8 s3 (C6). Cause (Ty's turns after "Timer set for 30 seconds.", and session 1's D1, an errand started twice): a line
+   LocAI said about something it did was held back from every model like any host line, so the next deep turn did not know
+   a timer was set, a keep was made or an errand had started. Now such a line is given to the next deep turn as a fact
+   marked as LocAI's, not as her words (qwenResponder.ts history). Which line it is comes from the turn's own record (a Mac
+   command run, asked or declined; a keep; an errand started), never from its words; a line that only narrates ("Checking
+   the schedule…") has no such record and stays held back. */
+/** The host part of an assistant turn's text: the whole reply, its lead, or its tail. Pure. */
+export function hostPart(text: string, host: HostText): string {
+  if (host.whole) return text;
+  const tail = tailOf(host);
+  if (tail) return text.slice(Math.max(0, text.length - tail)).trim();
+  const n = Number.isInteger(host.leadChars) && host.leadChars! > 0 ? host.leadChars! : 0, at = Number.isInteger(host.leadAt) && host.leadAt! > 0 ? host.leadAt! : 0;
+  return n ? text.slice(at, at + n).trim() : '';
+}
+const KEPT_OUTCOMES = new Set(['kept', 'corrected', 'already', 'not-kept']);
+/** C6: LocAI's own line about what it did on this turn, by the turn's record, or null (bounded to 300 characters). Pure. */
+export function hostDeed(t: TaiTurnV1): string | null {
+  const host = hostOf(t);
+  if (!host || t.role !== 'assistant') return null;
+  const r = (t.route ?? {}) as TaiTurnRoute & { macCommand?: unknown; kept?: { outcome?: string }; errand?: { id?: string } };
+  const did = !!r.macCommand || KEPT_OUTCOMES.has(String(r.kept?.outcome ?? '')) || !!r.errand?.id;
+  if (!did) return null;
+  const line = hostPart(t.generatedText ?? '', host).replace(/\s+/g, ' ').trim();
+  return line ? line.slice(0, 300) : null;
+}
+/** C6: the fact as the next deep turn is given it: marked as LocAI's, not as her words. Pure. */
+export const deedNote = (line: string) => `[LocAI, not ${PERSONA_RECORD.spokenName}, did this on that turn and said: "${line}"]`;

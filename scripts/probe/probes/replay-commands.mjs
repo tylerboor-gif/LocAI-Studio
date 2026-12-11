@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { bundleApp, senses, appleReady, median } from './pickup-lib.mjs';
 
 export const appCode = (root) => bundleApp(root, [
-  "export { COMMAND_READ_CANDIDATES, LIVE_COMMAND_READ, COMMAND_READ_KINDS, readCommand, UNIT_SECONDS } from './src/utils/tai/router/commandRead';",
+  "export { COMMAND_READ_CANDIDATES, LIVE_COMMAND_READ, COMMAND_READ_KINDS, readCommand } from './src/utils/tai/router/commandRead';",
   "export { decisionPrompt } from './src/utils/tai/router/intents';",
 ].join('\n'), 'replay-commands');
 

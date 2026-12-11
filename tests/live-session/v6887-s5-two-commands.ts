@@ -51,8 +51,8 @@ const rig = () => {
 const mod = (id: string, extra: Record<string, unknown> = {}) => ({ id, version: '1', operations: [] as string[], readiness: 'ready', readinessReason: '', permission: 'not-required', ...extra });
 const inputs = (): ResolverInputs => ({ asOf: T0, native: { apps: { senses: { state: 'ready', modules: [mod('apps', { operations: ['open', 'find'] }), mod('media', { operations: ['control'] }), mod('shortcuts', { operations: ['list', 'run'] })] } } } as never,
   consent: { capabilities: [] } as never, shortcuts: loadShortcutPrefs(), cloud: { ...CLOUD_PREF_DEFAULTS }, reserved: { 'TAI Save to Notes': true, 'TAI Read Note': true, 'TAI Cloud': true, 'TAI ChatGPT': true }, navigator: true });
-/** `onHerOwn`: the capabilities whose pill is On her own; every other asks first (the default). */
-const fresh = (onHerOwn: string[] = []) => { resetDispatcherForTests(); resetShortcutPrefsForTests(); resetMacCommandsForTests(); resetOwnerShortcutsForTests(); for (const id of onHerOwn) setCapabilityAsksFirst(id, false); setDispatchInputsForTests(inputs); rig(); };
+/** `onHerOwn`: the capabilities whose pill is On her own; every other asks first (v6.8.8.8 s3 C4, rule 19: the default is now On her own, so these tests set Asks first for the others). */
+const fresh = (onHerOwn: string[] = []) => { resetDispatcherForTests(); resetShortcutPrefsForTests(); resetMacCommandsForTests(); resetOwnerShortcutsForTests(); for (const id of [APP_OPEN_CAPABILITY, MEDIA_CAPABILITY]) setCapabilityAsksFirst(id, !onHerOwn.includes(id)); setDispatchInputsForTests(inputs); rig(); };
 const ctx = (sessionId = 's-1') => { const routes: Array<Record<string, any>> = [], said: string[] = []; const c = { turnIndex: 1, currentTurnId: 't-1', sessionId, onRoute: (r: Record<string, any>) => { routes.push(r); }, onText: (t: string) => { said.push(t); } } as unknown as TaiResponderContext; return { c, routes, said }; };
 const wrapped = () => { const inner: string[] = []; return { inner, w: withMacCommands({ respond: async (t: string) => { inner.push(t); return 'inner'; } } as unknown as TaiResponder) }; };
 
@@ -121,9 +121,9 @@ await provesAsync({ ...C, id: 'v6887.s5.f6.readCommand_reads_a_pair_in_his_order
   const a = await go(SPOTIFY_THEN_PLAY);
   assert.deepEqual(a.r.commands, [{ kind: 'open_app', name: 'Spotify' }, { kind: 'media', app: 'spotify', action: 'play' }]); assert.deepEqual(a.log, ['TaiMacCommandKind', 'TaiAppCommand', 'TaiMediaCommand'], 'three questions: the first, then each kind\'s own, in his order');
   const b = await go({ TaiMacCommandKind: { first: 'open_app', then: 'timer' }, TaiAppCommand: { name: 'Safari' }, TaiTimerCommand: { action: 'set', amount: '5', unit: 'minutes', label: '' } });
-  assert.deepEqual(b.r.commands, [{ kind: 'open_app', name: 'Safari' }, { kind: 'set_timer', minutes: 5, label: null }], 'a timer\'s amount as the read\'s own string');
+  assert.deepEqual(b.r.commands, [{ kind: 'open_app', name: 'Safari' }, { kind: 'set_timer', ms: 300_000, amount: 5, unit: 'minutes', label: null }], 'a timer\'s amount as the read\'s own string');
   const c = await go({ TaiMacCommandKind: { first: 'media', then: 'timer' }, TaiMediaCommand: { app: 'music', action: 'pause', what: '', what_is: 'none' }, TaiTimerCommand: { action: 'set', amount: '20', unit: 'minutes', label: '' } });
-  assert.deepEqual(c.r.commands, [{ kind: 'media', app: 'music', action: 'pause' }, { kind: 'set_timer', minutes: 20, label: null }]);
+  assert.deepEqual(c.r.commands, [{ kind: 'media', app: 'music', action: 'pause' }, { kind: 'set_timer', ms: 1_200_000, amount: 20, unit: 'minutes', label: null }]);
   const d = await go({ TaiMacCommandKind: { first: 'shortcut', then: 'open_app' }, TaiShortcutCommand: { shortcut: 'Yurt Lights On' }, TaiAppCommand: { name: 'Calendar' } });
   assert.deepEqual(d.r.commands, [{ kind: 'shortcut', name: 'Yurt Lights On' }, { kind: 'open_app', name: 'Calendar' }]);
   const e = await go({ TaiMacCommandKind: { first: 'open_app', then: 'open_app' }, TaiAppCommand: { name: 'Notes' } });
@@ -166,7 +166,7 @@ await provesAsync({ ...C, id: 'v6887.s5.f6.the_deep_brain_calls_two_mac_commands
   let from = 0;   // the first deepTool record of the last run (a look-up adds an outcome record after it)
   const run = (calls: DeepToolCall[], words = '') => { from = routes.length; return runDeepTool({ text: 'His sentence.', words, calls, context, seat, deps }); };
   const lastTool = () => routes.slice(from).find(r => r.deepTool)!.deepTool;
-  assert.deepEqual([...MAC_COMMAND_TOOLS].sort(), ['cancel_timer', 'control_media', 'on_this_mac', 'open_app', 'run_shortcut', 'set_timer', 'time_left']);   // v6.8.8.8 s2 (P2): on_this_mac is a Mac command tool too
+  assert.deepEqual([...MAC_COMMAND_TOOLS].sort(), ['add_event', 'add_reminder', 'cancel_timer', 'control_media', 'on_this_mac', 'open_app', 'open_in_browser', 'run_shortcut', 'set_timer', 'time_left']);   // v6.8.8.8 s2 (P2): on_this_mac is a Mac command tool too; s3 (C3, C5): the browser, an event and a reminder
   assert.equal(await run([call('open_app', { name: 'Spotify' }), call('control_media', { app: 'spotify', action: 'play' })]), 'Ran open_app then media.', 'open_app and control_media: both run, in the order called');
   assert.deepEqual(batches.at(-1), [{ kind: 'open_app', name: 'Spotify' }, { kind: 'media', app: 'spotify', action: 'play' }]); assert.deepEqual(lastTool(), { called: ['open_app', 'control_media'], ran: 'open_app', also: 'control_media' }, 'the route says the second ran too');
   assert.equal(await run([call('control_media', { app: 'tv', action: 'pause' }), call('open_app', { name: 'Notes' })], 'Sure.'), 'Sure. Ran media then open_app.', 'her words first, then the one line'); assert.deepEqual(batches.at(-1)!.map(c => c.kind), ['media', 'open_app'], 'the order called, not the order of the tools');
@@ -176,13 +176,13 @@ await provesAsync({ ...C, id: 'v6887.s5.f6.the_deep_brain_calls_two_mac_commands
   // a first call that is not a Mac command runs alone: the Mac call after it is not run
   assert.equal(await run([call('look_up', { query: 'tea' }), call('open_app', { name: 'Music' })]), 'From the pages.'); assert.deepEqual(lookups, ['tea']); assert.equal(batches.length, n + 1, 'no command ran'); assert.deepEqual(lastTool(), { called: ['look_up', 'open_app'], ran: 'look_up', notRun: ['open_app'] });
   // three Mac calls: two run, the third recorded
-  assert.equal(await run([call('open_app', { name: 'A' }), call('open_app', { name: 'B' }), call('set_timer', { minutes: 5 })]), 'Ran open_app then open_app.'); assert.deepEqual(lastTool(), { called: ['open_app', 'open_app', 'set_timer'], ran: 'open_app', also: 'open_app', notRun: ['set_timer'] });
+  assert.equal(await run([call('open_app', { name: 'A' }), call('open_app', { name: 'B' }), call('set_timer', { amount: 5, unit: 'minutes' })]), 'Ran open_app then open_app.'); assert.deepEqual(lastTool(), { called: ['open_app', 'open_app', 'set_timer'], ran: 'open_app', also: 'open_app', notRun: ['set_timer'] });
   // a Mac call the host cannot read is skipped, not run, and the next readable one runs with the first
   assert.equal(await run([call('open_app', { name: 'Music' }), call('control_media', { app: 'music', action: 'stop' }), call('time_left')]), 'Ran open_app then time_left.', 'an unreadable second is left out'); assert.deepEqual(batches.at(-1)!.map(c => c.kind), ['open_app', 'time_left']);
   // none readable: answered as any turn
   assert.equal(await run([call('open_app', {})]), 'seat says', 'a call LocAI cannot read: the seat answers'); assert.deepEqual(seatSaid, ['His sentence.']);
   // a single Mac call is as before
-  assert.equal(await run([call('set_timer', { minutes: 10, label: 'tea' })]), 'Ran set_timer.'); assert.deepEqual(lastTool(), { called: ['set_timer'], ran: 'set_timer' }, 'no also, no notRun for a lone call');
+  assert.equal(await run([call('set_timer', { amount: 10, unit: 'minutes', label: 'tea' })]), 'Ran set_timer.'); assert.deepEqual(lastTool(), { called: ['set_timer'], ran: 'set_timer' }, 'no also, no notRun for a lone call');
 });
 
 /* ── F7: the command read first under deep brain first ── */

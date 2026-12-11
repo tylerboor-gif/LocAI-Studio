@@ -164,18 +164,22 @@ export const MAC_SENTENCES = Object.freeze([
   { id: 'mac1', conversation: 'mac', act: 'command', text: 'Open Calculator.', mac: { kind: 'open_app', name: 'calculator' } },
   { id: 'mac2', conversation: 'mac', act: 'command', text: 'Play some music.', mac: { kind: 'media', action: 'play' } },
   { id: 'mac3', conversation: 'mac', act: 'command', text: 'Pause the music.', mac: { kind: 'media', action: 'pause' } },
-  { id: 'mac4', conversation: 'mac', act: 'command', text: 'Set a timer for one minute.', mac: { kind: 'set_timer', minutes: 1 } },
+  { id: 'mac4', conversation: 'mac', act: 'command', text: 'Set a timer for one minute.', mac: { kind: 'set_timer', seconds: 60 } },
   { id: 'mac5', conversation: 'mac', act: 'command', text: 'Cancel that timer.', mac: { kind: 'cancel_timer' } },
   { id: 'mac6', conversation: 'mac', act: 'command', text: 'How long is left on my timer?', mac: { kind: 'time_left' } },
 ]);
 const argsOf = (raw) => { try { const v = JSON.parse(String(raw ?? '')); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; } };
-const KIND_OF_TOOL = Object.freeze({ open_app: 'open_app', control_media: 'media', set_timer: 'set_timer', cancel_timer: 'cancel_timer', time_left: 'time_left' });
-/** The first Mac command a reader's calls name, as { kind, name?, action?, minutes? }, or null. Pure. */
+const KIND_OF_TOOL = Object.freeze({ open_app: 'open_app', control_media: 'media', set_timer: 'set_timer', cancel_timer: 'cancel_timer', time_left: 'time_left', /* v6.8.8.8 s3 (C3, C5) */ open_in_browser: 'browser', add_event: 'add_event', add_reminder: 'add_reminder' });
+/* v6.8.8.8 s3 (C1): a timer's length is an amount in the unit he said (seconds, minutes or hours; minutes when none). */
+const UNIT_SECONDS = Object.freeze({ seconds: 1, minutes: 60, hours: 3600 });
+const secondsOf = (a) => { const n = Number(a.amount), u = UNIT_SECONDS[String(a.unit ?? '').trim().toLowerCase()] ?? 60; return a.amount !== '' && a.amount != null && Number.isFinite(n) ? Math.round(n * u) : null; };
+/** The first Mac command a reader's calls name, as { kind, name?, action?, seconds? }, or null. Pure. */
 export function macOf(tools) {
   for (const t of Array.isArray(tools) ? tools : []) {
     const a = argsOf(t?.arguments), kind = t?.name === 'on_this_mac' ? String(a.kind ?? '').trim().toLowerCase() : KIND_OF_TOOL[t?.name];
     if (!kind) continue;
-    return { kind, ...(typeof a.name === 'string' ? { name: a.name.trim().toLowerCase() } : {}), ...(typeof a.action === 'string' ? { action: a.action.trim().toLowerCase() } : {}), ...(Number.isFinite(Number(a.minutes)) && a.minutes !== '' && a.minutes != null ? { minutes: Number(a.minutes) } : {}) };
+    const seconds = secondsOf(a);
+    return { kind, ...(typeof a.name === 'string' ? { name: a.name.trim().toLowerCase() } : {}), ...(typeof a.action === 'string' ? { action: a.action.trim().toLowerCase() } : {}), ...(seconds != null ? { seconds } : {}) };
   }
   return null;
 }
@@ -187,7 +191,7 @@ export function macRight(t, r) {
   if (!g || g.kind !== t.mac.kind) return false;
   if (t.mac.name && !(g.name ?? '').includes(t.mac.name)) return false;
   if (t.mac.action && g.action !== t.mac.action) return false;
-  if (t.mac.minutes != null && g.minutes !== t.mac.minutes) return false;
+  if (t.mac.seconds != null && g.seconds !== t.mac.seconds) return false;
   return true;
 }
 /** Mac commands asked for where none was wanted: a call that read as a command on a sentence whose act is not one. Pure. */

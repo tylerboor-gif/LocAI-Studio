@@ -55,30 +55,33 @@ const inputs = (): ResolverInputs => ({ asOf: T0, native: { apps: { senses: { st
   consent: { capabilities: [] } as never, shortcuts: loadShortcutPrefs(), cloud: { ...CLOUD_PREF_DEFAULTS }, reserved: { 'TAI Save to Notes': true, 'TAI Read Note': true, 'TAI Cloud': true, 'TAI ChatGPT': true }, navigator: true });
 const fresh = (behave: string[] = []) => { resetDispatcherForTests(); resetShortcutPrefsForTests(); resetMacCommandsForTests(); resetOwnerShortcutsForTests(); setDispatchInputsForTests(inputs); rig(behave); };
 const ctx = (sessionId = 's-1') => { const routes: Array<Record<string, any>> = [], said: string[] = []; const c = { turnIndex: 1, currentTurnId: 't-1', sessionId, onRoute: (r: Record<string, any>) => { routes.push(r); }, onText: (t: string) => { said.push(t); } } as unknown as TaiResponderContext; return { c, routes, said }; };
+/** v6.8.8.8 s3 (C4, rule 19): both abilities now run On her own unless he set the pill; the tests of what "Asks first" does set it. */
+const asking = () => { setCapabilityAsksFirst(APP_OPEN_CAPABILITY, true); setCapabilityAsksFirst(MEDIA_CAPABILITY, true); resetDispatcherForTests(); setDispatchInputsForTests(inputs); };
 const OPEN_MUSIC: MacCommand = { kind: 'open_app', name: 'Music' }, PAUSE_MUSIC: MacCommand = { kind: 'media', app: 'music', action: 'pause' };
 
 /* ── H1 / H2: the two abilities ── */
 fresh();
-await provesAsync({ ...C, id: 'v6887.s4.h12.two_declared_abilities_ask_first_by_default_and_follow_his_pill', sourceRef: 'capabilities/declared.ts mac.app.open, mac.media.control; resolve.ts ownerCreateChoice; shortcutPrefs.ts setCapabilityAsksFirst' }, async () => {
+await provesAsync({ ...C, id: 'v6887.s4.h12.two_declared_abilities_run_on_her_own_by_default_and_follow_his_pill', sourceRef: 'capabilities/declared.ts mac.app.open, mac.media.control; resolve.ts ownerCreateChoice; shortcutPrefs.ts setCapabilityAsksFirst' }, async () => {
   for (const [id, module, op] of [[APP_OPEN_CAPABILITY, 'apps', 'open'], [MEDIA_CAPABILITY, 'media', 'control']] as const) {
     const d = DECLARED_CAPABILITIES.find(x => x.id === id)!; assert.ok(d, `${id} is declared`);
-    assert.equal(d.effect, 'create'); assert.equal(d.defaultChoice, 'ask'); assert.equal(d.binding.module, module); assert.equal(d.binding.op, op); assert.equal(d.binding.app, 'senses'); assert.equal(d.modelCallable, false, 'a model never calls it by itself: LocAI runs it');
+    assert.equal(d.effect, 'create'); assert.equal(d.defaultChoice, 'free', 'v6.8.8.8 s3 (C4, Ty 12-09): On her own by default (was ask)'); assert.equal(d.binding.module, module); assert.equal(d.binding.op, op); assert.equal(d.binding.app, 'senses'); assert.equal(d.modelCallable, false, 'a model never calls it by itself: LocAI runs it');
     assert.equal(d.egress, null, 'nothing leaves the Mac'); assert.equal(d.residency, 'this-mac');
     const policyOf = async () => (await dispatchSnapshot(id)).entries.find(e => e.id === id)!;
-    let e = await policyOf(); assert.equal(e.readiness, 'ready'); assert.equal(e.enabled, true); assert.equal(e.approval.policy, 'ask', 'asks first until he chooses');
-    setCapabilityAsksFirst(id, false); resetDispatcherForTests(); setDispatchInputsForTests(inputs);
-    assert.equal(capabilityOnHerOwn(id), true); assert.equal((await policyOf()).approval.policy, 'free', 'On her own once he sets it');
-    assert.ok(!(loadShortcutPrefs().capabilitiesAsk ?? []).includes(id), 'the two lists never both name it');
+    let e = await policyOf(); assert.equal(e.readiness, 'ready'); assert.equal(e.enabled, true); assert.equal(e.approval.policy, 'free', 'runs when he asks until he chooses');
     setCapabilityAsksFirst(id, true); resetDispatcherForTests(); setDispatchInputsForTests(inputs);
-    assert.equal(capabilityAsksFirst(id), true); assert.equal(capabilityOnHerOwn(id), false); assert.equal((await policyOf()).approval.policy, 'ask', 'and back to Asks first');
+    assert.equal(capabilityAsksFirst(id), true); assert.equal(capabilityOnHerOwn(id), false); assert.equal((await policyOf()).approval.policy, 'ask', 'Asks first once he sets it');
+    assert.ok(!(loadShortcutPrefs().capabilitiesFree ?? []).includes(id), 'the two lists never both name it');
+    setCapabilityAsksFirst(id, false); resetDispatcherForTests(); setDispatchInputsForTests(inputs);
+    assert.equal(capabilityOnHerOwn(id), true); assert.equal((await policyOf()).approval.policy, 'free', 'and back to On her own');
   }
   // the pill of one never moves the other
-  setCapabilityAsksFirst(APP_OPEN_CAPABILITY, false); resetDispatcherForTests(); setDispatchInputsForTests(inputs);
-  assert.equal((await dispatchSnapshot(MEDIA_CAPABILITY)).entries.find(e => e.id === MEDIA_CAPABILITY)!.approval.policy, 'ask');
+  setCapabilityAsksFirst(APP_OPEN_CAPABILITY, true); resetDispatcherForTests(); setDispatchInputsForTests(inputs);
+  assert.equal((await dispatchSnapshot(MEDIA_CAPABILITY)).entries.find(e => e.id === MEDIA_CAPABILITY)!.approval.policy, 'free');
 });
 
 fresh();
 await provesAsync({ ...C, id: 'v6887.s4.h1.asks_first_asks_in_one_line_runs_nothing_and_his_yes_runs_exactly_that_once', sourceRef: 'mac/commands.ts runMacCommand (pending ask), withMacCommands (confirmsRun) → dispatchCapability → LocAI Senses apps.open' }, async () => {
+  asking();
   const log: Phase2Record[] = []; const off = onCapabilityPhase2(r => { log.push(r); });
   const a = ctx(), line = await runMacCommand(OPEN_MUSIC, a.c, 'owner-intent');
   assert.equal(line, 'Open Music? Say yes, or no.'); assert.deepEqual(a.said, [line], 'LocAI says it, once');
@@ -101,6 +104,7 @@ await provesAsync({ ...C, id: 'v6887.s4.h1.asks_first_asks_in_one_line_runs_noth
 
 fresh();
 await provesAsync({ ...C, id: 'v6887.s4.h1.no_declines_anything_else_goes_on_and_a_lapsed_ask_runs_nothing', sourceRef: 'mac/commands.ts withMacCommands (declinesRun, expiresAt)' }, async () => {
+  asking();
   const inner: string[] = []; const responder = { respond: async (t: string) => { inner.push(t); return 'inner'; } } as unknown as TaiResponder, wrapped = withMacCommands(responder);
   await runMacCommand(PAUSE_MUSIC, ctx().c); assert.deepEqual(pendingMacCommand('s-1'), PAUSE_MUSIC);
   const no = ctx(); assert.equal(await wrapped.respond('No thanks', no.c), 'Okay, I won\'t.'); assert.deepEqual(twins.media.pressed, []); assert.deepEqual(no.routes.map(r => r.macCommand), [{ kind: 'media', outcome: 'declined', by: 'command-read' }]);
@@ -141,7 +145,7 @@ await provesAsync({ ...C, id: 'v6887.s4.h2.a_refused_or_denied_run_is_said_and_n
   fresh(); const { setCapabilitySwitch } = await import('../../src/utils/tai/shortcutPrefs'); setCapabilitySwitch(APP_OPEN_CAPABILITY, false); setCapabilityAsksFirst(APP_OPEN_CAPABILITY, false); resetDispatcherForTests(); setDispatchInputsForTests(inputs);
   const off = ctx(), said = await runMacCommand(OPEN_MUSIC, off.c); assert.match(said, /didn't happen: .*switched off/); assert.equal(nativeCalls.length, 0); assert.equal(off.routes[0]!.macCommand.outcome, 'refused');
   // a confirmation given for one command cannot run another
-  fresh(); const stolen = confirmCapabilityRun(APP_OPEN_CAPABILITY, { name: 'Music' });
+  fresh(); asking(); const stolen = confirmCapabilityRun(APP_OPEN_CAPABILITY, { name: 'Music' });
   const other = ctx(), r = await runMacCommand({ kind: 'open_app', name: 'Notes' }, other.c, 'owner-intent', {}, stolen);
   assert.deepEqual(twins.apps.opened, [], 'the token is bound to the exact arguments it was given for'); assert.doesNotMatch(r, /is open/); assert.notEqual(other.routes[0]!.macCommand.outcome, 'done');
   // a stopped turn throws, it does not say
@@ -171,7 +175,7 @@ proves({ ...C, id: 'v6887.s4.h12.names_are_cleaned_and_each_command_has_its_own_
 /* ── H3: his shortcuts as a tool, and every run asked ── */
 fresh();
 await provesAsync({ ...C, id: 'v6887.s4.h3.shortcuts_for_tools_are_his_approved_present_switched_on_non_file_ones_and_the_tool_names_them_with_his_choice', sourceRef: 'senses/shortcuts.ts shortcutsForTools; turn/tools.ts shortcutTool, turnToolsNow, TOOL_ACT' }, async () => {
-  assert.equal(shortcutTool([]), null, 'no shortcut, no tool'); assert.deepEqual(turnToolsNow().map(t => t.function.name), [...TURN_TOOLS, CALCULATE_TOOL, ...MAC_TOOLS, ...TIMER_TOOLS].map(t => t.function.name), 'without shortcuts: the five, calculate, her two Mac commands and the timer\'s three');
+  assert.equal(shortcutTool([]), null, 'no shortcut, no tool'); assert.deepEqual(turnToolsNow().map(t => t.function.name), [...TURN_TOOLS, CALCULATE_TOOL, ...MAC_TOOLS, ...TIMER_TOOLS].map(t => t.function.name), 'without shortcuts: the five, calculate, her Mac commands (v6.8.8.8 s3 Gate C: with the browser, an event and a reminder) and the timer\'s three');
   recordShortcutListing(['Yurt Lights On', 'Yurt Lights Off', 'Untrusted One', 'Takes A File', 'Switched Off', 'TAI Cloud', 'Went Missing'], false, 1);
   for (const n of ['Yurt Lights On', 'Takes A File', 'Switched Off', 'TAI Cloud', 'Went Missing']) setShortcutApproval(n, 'free'); setShortcutApproval('Yurt Lights Off', 'ask');
   setShortcutToolCard('Takes A File', { input: 'file', output: 'nothing', effect: 'read', at: 1 }); setShortcutSwitch('Switched Off', false);
@@ -183,17 +187,17 @@ await provesAsync({ ...C, id: 'v6887.s4.h3.shortcuts_for_tools_are_his_approved_
   const tool = shortcutTool(shortcutsForTools())!; assert.equal(tool.function.name, 'run_shortcut'); assert.match(tool.function.description, /Yurt Lights On \(run freely\); Yurt Lights Off \(ask first\)/);
   assert.match(tool.function.description, /Those marked run freely run at once; LocAI asks him to confirm the others/); assert.deepEqual(tool.function.parameters.required, ['name'], 'the name is required, the input is not'); assert.deepEqual(Object.keys(tool.function.parameters.properties), ['name', 'input']);
   for (const hidden of ['Untrusted One', 'Takes A File', 'Switched Off', 'TAI Cloud', 'Went Missing']) assert.doesNotMatch(tool.function.description, new RegExp(hidden), `${hidden} is not offered`);
-  assert.deepEqual(turnToolsNow({ shortcuts: shortcutsForTools() }).map(t => t.function.name), ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait', 'calculate', 'open_app', 'control_media', 'set_timer', 'cancel_timer', 'time_left', 'run_shortcut']);
-  assert.deepEqual(MAC_TOOLS.map(t => [t.function.name, [...t.function.parameters.required]]), [['open_app', ['name']], ['control_media', ['app', 'action']]]);
+  assert.deepEqual(turnToolsNow({ shortcuts: shortcutsForTools() }).map(t => t.function.name), ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait', 'calculate', 'open_app', 'control_media', 'open_in_browser', 'add_event', 'add_reminder', 'set_timer', 'cancel_timer', 'time_left', 'run_shortcut']);
+  assert.deepEqual(MAC_TOOLS.map(t => [t.function.name, [...t.function.parameters.required]]), [['open_app', ['name']], ['control_media', ['app', 'action']], ['open_in_browser', ['action', 'target']], ['add_event', []], ['add_reminder', []]], 'v6.8.8.8 s3 Gate C: what he named to play, the browser engine and the browser are optional');
   for (const t of ['open_app', 'control_media', 'run_shortcut']) assert.equal(TOOL_ACT[t], 'command', `${t} is a command, not an answer`);
   assert.match(MAC_TOOLS[0]!.function.description, /Never to quit, hide or close one/, 'the tool says she never quits');
 });
 
 await provesAsync({ ...C, id: 'v6887.s4.h3.twenty_shortcuts_keep_the_tool_list_inside_the_launchers_bound', sourceRef: 'turn/tools.ts turnToolsNow (20 shortcuts shown, names under 900 characters); scripts/locai-pcc-service.mjs MAX_TOOLS, MAX_TOOLS_CHARS' }, async () => {
-  assert.equal(MAX_TOOLS, 13, 'v6.8.8.8 s1 D3: calculate joins the five, so the whole list (with an errand\'s answer_errand) is 13'); assert.equal(MAX_TOOLS_CHARS, 12288);
+  assert.equal(MAX_TOOLS, 16, 'v6.8.8.8 s3 Gate C: the browser, an event and a reminder join the full list (with an errand\'s answer_errand), so it is at most 16 (was 13)'); assert.equal(MAX_TOOLS_CHARS, 12288);
   const many = Array.from({ length: 30 }, (_, i) => ({ name: `Scene ${String(i).padStart(2, '0')}`, approval: (i % 2 ? 'free' : 'ask') as 'free' | 'ask' }));
   const list = turnToolsNow({ shortcuts: many }), json = JSON.stringify(list);
-  assert.equal(list.length, 12, 'the five, calculate, two Mac commands, the timer\'s three and one shortcut tool: one tool, however many shortcuts'); assert.ok(list.length <= MAX_TOOLS, 'no more tools than the launcher passes on'); assert.ok(json.length <= MAX_TOOLS_CHARS, `${json.length} characters, under ${MAX_TOOLS_CHARS}, or the launcher drops every tool`);
+  assert.equal(list.length, 15, 'the five, calculate, five Mac commands, the timer\'s three and one shortcut tool: one tool, however many shortcuts'); assert.ok(list.length <= MAX_TOOLS, 'no more tools than the launcher passes on'); assert.ok(json.length <= MAX_TOOLS_CHARS, `${json.length} characters, under ${MAX_TOOLS_CHARS}, or the launcher drops every tool`);
   const names = shortcutTool(many)!.function.description; assert.ok(names.includes('Scene 19 ('), 'twenty are named'); assert.ok(!names.includes('Scene 20'), 'the twenty-first is not');
   const wide = shortcutTool(Array.from({ length: 20 }, (_, i) => ({ name: `${'W'.repeat(120)}${i}`, approval: 'ask' as const })))!;
   assert.ok(JSON.stringify([...turnToolsNow({ extra: [wide] })]).length <= MAX_TOOLS_CHARS, 'even twenty very long names fit (the names are cut at 900 characters)');

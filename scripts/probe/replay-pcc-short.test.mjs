@@ -45,7 +45,7 @@ const base = (over = {}) => ({ platform: 'darwin', out: quiet(), replayScript: s
 const sentenceOf = (b) => [...script, ...MAC_SENTENCES].find((t) => t.text === b.messages.at(-1).content);
 const tool = (name, args = {}) => [{ type: 'tool', name, arguments: JSON.stringify(args) }, { type: 'done' }];
 const RIGHT = { mac1: ['on_this_mac', { kind: 'open_app', name: 'Calculator' }], mac2: ['on_this_mac', { kind: 'media', app: 'music', action: 'play' }], mac3: ['on_this_mac', { kind: 'media', app: 'music', action: 'pause' }],
-  mac4: ['on_this_mac', { kind: 'set_timer', minutes: 1 }], mac5: ['on_this_mac', { kind: 'cancel_timer' }], mac6: ['on_this_mac', { kind: 'time_left' }] };
+  mac4: ['on_this_mac', { kind: 'set_timer', amount: 1, unit: 'minutes' }], mac5: ['on_this_mac', { kind: 'cancel_timer' }], mac6: ['on_this_mac', { kind: 'time_left' }] };
 /** A launcher whose answers name the right command on each Mac sentence (and plain words elsewhere), with `changes` per sentence id. */
 const macChat = (changes = {}) => (b) => { const t = sentenceOf(b); if (!t) return [{ type: 'text', text: 'Sure.' }, { type: 'done' }];
   const c = changes[t.id] ?? RIGHT[t.id]; return c ? tool(...c) : [{ type: 'text', text: 'Sure.' }, { type: 'done' }]; };
@@ -55,7 +55,7 @@ test('the six Mac sentences: mac1 to mac6, each a command with the command it wa
   assert.deepEqual(MAC_SENTENCES.map((t) => t.id), ['mac1', 'mac2', 'mac3', 'mac4', 'mac5', 'mac6']);
   assert.ok(MAC_SENTENCES.every((t) => t.act === 'command' && t.mac && typeof t.text === 'string' && t.text.length > 0));
   assert.deepEqual(MAC_SENTENCES.map((t) => t.mac.kind), ['open_app', 'media', 'media', 'set_timer', 'cancel_timer', 'time_left']);
-  assert.equal(MAC_SENTENCES.find((t) => t.id === 'mac4').mac.minutes, 1);
+  assert.equal(MAC_SENTENCES.find((t) => t.id === 'mac4').mac.seconds, 60, 'v6.8.8.8 s3 (C1): a timer is read as seconds, whatever unit it was said in');
   assert.ok(MAC_SENTENCES.every((t) => !script.some((x) => x.text === t.text)), 'none is one of the replay\'s own sentences');
   assert.ok(!PCC_TOOLS_SET.some((id) => MAC_SENTENCES.some((t) => t.id === id)), 'none shares an id with the twelve the step asks');
 });
@@ -64,8 +64,8 @@ test('macOf: on_this_mac by its kind (case and spaces do not matter), the six\'s
   const call = (name, args) => ({ name, arguments: JSON.stringify(args) });
   assert.deepEqual(macOf([call('on_this_mac', { kind: ' Open_App ', name: ' Calculator ' })]), { kind: 'open_app', name: 'calculator' });
   assert.deepEqual(macOf([call('on_this_mac', { kind: 'media', app: 'music', action: ' PAUSE ' })]), { kind: 'media', action: 'pause' });
-  assert.deepEqual(macOf([call('on_this_mac', { kind: 'set_timer', minutes: 1 })]), { kind: 'set_timer', minutes: 1 });
-  assert.deepEqual(macOf([call('on_this_mac', { kind: 'set_timer', minutes: '5' })]), { kind: 'set_timer', minutes: 5 });
+  assert.deepEqual(macOf([call('on_this_mac', { kind: 'set_timer', amount: 1, unit: 'minutes' })]), { kind: 'set_timer', seconds: 60 });
+  assert.deepEqual(macOf([call('on_this_mac', { kind: 'set_timer', amount: '5' })]), { kind: 'set_timer', seconds: 300 }, 'no unit: minutes'); assert.deepEqual(macOf([call('on_this_mac', { kind: 'set_timer', amount: 30, unit: 'Seconds' })]), { kind: 'set_timer', seconds: 30 }); assert.deepEqual(macOf([call('on_this_mac', { kind: 'set_timer', amount: 2, unit: 'hours' })]), { kind: 'set_timer', seconds: 7200 }); assert.equal(macOf([call('on_this_mac', { kind: 'set_timer', minutes: 5 })]).seconds, undefined, 'minutes is no longer read');
   assert.deepEqual(macOf([call('control_media', { app: 'tv', action: 'play' })]), { kind: 'media', action: 'play' }, 'the six\'s control_media is the same kind');
   assert.deepEqual(macOf([call('time_left', {})]), { kind: 'time_left' }); assert.deepEqual(macOf([call('cancel_timer', { label: 'tea' })]), { kind: 'cancel_timer' });
   assert.equal(macOf([call('on_this_mac', { kind: '' })]), null, 'no kind'); assert.equal(macOf([call('on_this_mac', {})]), null);
@@ -74,7 +74,7 @@ test('macOf: on_this_mac by its kind (case and spaces do not matter), the six\'s
   assert.equal(macOf([{ name: 'on_this_mac', arguments: '{broken' }]), null, 'broken arguments name no kind');
 });
 
-test('macRight: the act, and for a Mac sentence the command (kind, and its name, action or minutes)', () => {
+test('macRight: the act, and for a Mac sentence the command (kind, and its name, action or seconds)', () => {
   const [m1, m2, , m4, m5, m6] = MAC_SENTENCES, a = script.find((t) => t.act === 'answer');
   assert.equal(macRight(a, { act: 'answer' }), true); assert.equal(macRight(a, { act: 'look_up' }), false, 'a sentence with no command: the act alone');
   assert.equal(macRight(m1, { act: 'command', mac: { kind: 'open_app', name: 'calculator' } }), true);
@@ -83,8 +83,8 @@ test('macRight: the act, and for a Mac sentence the command (kind, and its name,
   assert.equal(macRight(m1, { act: 'command', mac: { kind: 'media', action: 'play' } }), false, 'the wrong kind');
   assert.equal(macRight(m1, { act: 'answer' }), false, 'not a command at all'); assert.equal(macRight(m1, { act: 'command', mac: null }), false);
   assert.equal(macRight(m2, { act: 'command', mac: { kind: 'media', action: 'play' } }), true); assert.equal(macRight(m2, { act: 'command', mac: { kind: 'media', action: 'pause' } }), false, 'the wrong action');
-  assert.equal(macRight(m4, { act: 'command', mac: { kind: 'set_timer', minutes: 1 } }), true); assert.equal(macRight(m4, { act: 'command', mac: { kind: 'set_timer', minutes: 2 } }), false, 'the wrong minutes');
-  assert.equal(macRight(m4, { act: 'command', mac: { kind: 'set_timer' } }), false, 'no minutes');
+  assert.equal(macRight(m4, { act: 'command', mac: { kind: 'set_timer', seconds: 60 } }), true); assert.equal(macRight(m4, { act: 'command', mac: { kind: 'set_timer', seconds: 120 } }), false, 'the wrong length');
+  assert.equal(macRight(m4, { act: 'command', mac: { kind: 'set_timer' } }), false, 'no length');
   assert.equal(macRight(m5, { act: 'command', mac: { kind: 'cancel_timer' } }), true); assert.equal(macRight(m6, { act: 'command', mac: { kind: 'time_left' } }), true); assert.equal(macRight(m6, { act: 'command', mac: { kind: 'cancel_timer' } }), false);
 });
 
@@ -120,13 +120,13 @@ test('--only-list short-mac asks exactly 18 calls (12 + 6), plans 18, hands only
   assert.ok(m.pccShortMacRight >= 6, 'the six right commands are counted'); assert.ok(Object.keys(m).length < 64);
 });
 
-test('a wrong kind, a wrong action, wrong minutes, an unreadable kind and a missing call are each a miss; the rest still count', async () => {
+test('a wrong kind, a wrong action, wrong length, an unreadable kind and a missing call are each a miss; the rest still count', async () => {
   const right = (await shortOnly(macChat())).r.metrics.pccShortMacRight;
   assert.ok(right >= 6, 'the six right commands are counted');
   const miss = async (changes) => (await shortOnly(macChat(changes))).r.metrics.pccShortMacRight;
   assert.equal(await miss({ mac1: ['on_this_mac', { kind: 'media', action: 'play' }] }), right - 1, 'a wrong kind');
   assert.equal(await miss({ mac2: ['on_this_mac', { kind: 'media', app: 'music', action: 'pause' }] }), right - 1, 'a wrong action');
-  assert.equal(await miss({ mac4: ['on_this_mac', { kind: 'set_timer', minutes: 2 }] }), right - 1, 'wrong minutes');
+  assert.equal(await miss({ mac4: ['on_this_mac', { kind: 'set_timer', amount: 2, unit: 'minutes' }] }), right - 1, 'wrong length');
   assert.equal(await miss({ mac6: ['on_this_mac', { kind: 'reboot' }] }), right - 1, 'a kind LocAI cannot read');
   assert.equal(await miss({ mac5: ['look_up', { query: 'cancel' }] }), right - 1, 'a look-up where a command was wanted');
   assert.equal(await miss({ mac3: ['wait', {}] }), right - 1);

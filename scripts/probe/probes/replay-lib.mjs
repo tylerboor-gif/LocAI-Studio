@@ -173,10 +173,10 @@ export const missLine = (j) => j.checks.filter((c) => !c.ok).map((c) => c.why).j
 /* v6.8.8.8 s1 (B2): what the deep brain asked for and what LocAI ran on each case, from the turn's own record
    (route.deepTool: called, ran, also; route.errandTurn: an errand started or answered on the turn, by any path). */
 /** Each tool's code on the receipt (two digits per case); 0: nothing ran, 98: a tool not in this list, 99: not found. */
-export const TOOL_CODES = Object.freeze({ look_up: 1, read_calendar: 2, remember: 3, start_errand: 4, answer_errand: 5, wait: 6, open_app: 7, control_media: 8, run_shortcut: 9, set_timer: 10, cancel_timer: 11, time_left: 12, calculate: 13, /** v6.8.8.8 s2 (P2) */ on_this_mac: 14 });
+export const TOOL_CODES = Object.freeze({ look_up: 1, read_calendar: 2, remember: 3, start_errand: 4, answer_errand: 5, wait: 6, open_app: 7, control_media: 8, run_shortcut: 9, set_timer: 10, cancel_timer: 11, time_left: 12, calculate: 13, /** v6.8.8.8 s2 (P2) */ on_this_mac: 14, /** v6.8.8.8 s3 (C3, C5) */ open_in_browser: 15, add_event: 16, add_reminder: 17 });
 /** The tools in plain words, for the export. */
 export const TOOL_WORDS = Object.freeze({ look_up: 'look it up', read_calendar: 'read the calendar', remember: 'keep it', start_errand: 'start an errand', answer_errand: 'answer the errand', wait: 'wait',
-  open_app: 'open an app', control_media: 'music or video', run_shortcut: 'run a shortcut', set_timer: 'set a timer', cancel_timer: 'cancel a timer', time_left: 'time left', calculate: 'calculate', on_this_mac: 'on this Mac' });
+  open_app: 'open an app', control_media: 'music or video', run_shortcut: 'run a shortcut', set_timer: 'set a timer', cancel_timer: 'cancel a timer', time_left: 'time left', calculate: 'calculate', on_this_mac: 'on this Mac', open_in_browser: 'open in the browser', add_event: 'add an event', add_reminder: 'add a reminder' });
 const toolWord = (n) => TOOL_WORDS[n] ?? String(n);
 /** What a case's records asked for and what LocAI ran, in order, each once; and whether an errand was started or answered. Pure. */
 export function toolsOf(rs) {

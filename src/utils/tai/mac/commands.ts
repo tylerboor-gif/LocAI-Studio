@@ -11,6 +11,11 @@
 //     freely (it only looks up or creates) runs at once (ownerShortcuts.ts askOrRunShortcut).
 //   · v6.8.8.7 s5 (F6): up to two commands in one message, in his order (runMacCommands), said in one marked line.
 // "Asks first": she asks in one line, and his next yes (the same reading the shortcuts use) runs exactly that, once.
+// v6.8.8.8 s3 (Gate C): a timer of any length he says (C1: one length, said back in his unit); something he names to play
+// in Music, from his library by Music's own scripting, else Music's search, and Spotify's search (C2: `mac.media.play`;
+// never said to be playing unless it is); a page or a search in his browser (C3: `mac.browser.open`, http or https only);
+// an event or a reminder drafted from his words through the same review as ever (C5). (C4, Ty 12-09): opening an app, media
+// control, playing something named and a page or a search run "On her own" unless he set the pill himself.
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiTurnRoute } from '../sessionProtocol';
 import { dispatchCapability, dispatchSnapshot, confirmCapabilityRun, registerCapabilityExecutor, type RequestedBy } from '../capabilities/dispatch';
@@ -19,14 +24,44 @@ import { nativeInvoke } from '../nativeClient';
 import { confirmsRun, declinesRun } from '../shortcutIntents';
 import { askOrRunShortcut } from '../ownerShortcuts';
 
-import { MEDIA_APPS, MEDIA_ACTIONS, cleanAppName, type MacCommand, type MediaApp } from './macCommand';
-import { setTimer, cancelTimer, timersNow, readTimers, leftLine, durationWords } from '../standing/timers';
+import { MEDIA_APPS, MEDIA_ACTIONS, PLAY_APPS, PLAY_KINDS, cleanAppName, playWhat, lengthWords, type MacCommand, type MediaApp } from './macCommand';
+import { setTimer, cancelTimer, timersNow, readTimers, leftLine } from '../standing/timers';
+import { addEventFromWords } from '../senses/calendarIntent';
+import { addReminderFromWords } from '../senses/reminderCreate';
 export { MEDIA_APPS, MEDIA_ACTIONS, cleanAppName, type MacCommand, type MediaApp, type MediaAction } from './macCommand';
 export const APP_OPEN_CAPABILITY = 'mac.app.open', MEDIA_CAPABILITY = 'mac.media.control';
+/** v6.8.8.8 s3 (C2, C3): play something he names; open a page or a search in his browser. */
+export const MEDIA_PLAY_CAPABILITY = 'mac.media.play', BROWSER_CAPABILITY = 'mac.browser.open';
 /** v6.8.8.7 s4 (C1): his timers, LocAI's own (effect configure: they change nothing outside LocAI). */
 export const TIMER_SET_CAPABILITY = 'timer.set', TIMER_CANCEL_CAPABILITY = 'timer.cancel';
-type ActCommand = Exclude<MacCommand, { kind: 'shortcut' } | { kind: 'time_left' }>;
+type ActCommand = Exclude<MacCommand, { kind: 'shortcut' } | { kind: 'time_left' } | { kind: 'add_event' } | { kind: 'add_reminder' }>;
 const MEDIA_NAME: Record<MediaApp, string> = { music: 'Music', tv: 'TV', spotify: 'Spotify' };
+
+/* ── C3: a page or a search, as a web address (pure) ── */
+/** The search engines LocAI holds an address for, by a key made from the name he says (letters and digits only). */
+export const SEARCH_ENGINES: Readonly<Record<string, { name: string; url: string }>> = Object.freeze({
+  google: { name: 'Google', url: 'https://www.google.com/search?q=' }, bing: { name: 'Bing', url: 'https://www.bing.com/search?q=' },
+  duckduckgo: { name: 'DuckDuckGo', url: 'https://duckduckgo.com/?q=' }, yahoo: { name: 'Yahoo', url: 'https://search.yahoo.com/search?p=' },
+  brave: { name: 'Brave Search', url: 'https://search.brave.com/search?q=' }, ecosia: { name: 'Ecosia', url: 'https://www.ecosia.org/search?q=' },
+});
+const engineKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/search$/, '');
+/** What a browser command opens: the web address, the words for her line, and a note when he named an engine LocAI holds
+ *  no address for (Google is used, and she says so); or why it is refused (only http and https addresses, never a file,
+ *  script or other address). Pure. */
+export function browserTarget(cmd: Extract<MacCommand, { kind: 'browser' }>): { url: string; what: string; note: string | null } | { refused: string } {
+  const target = cmd.target.replace(/\s+/g, ' ').trim().slice(0, 300);
+  if (!target) return { refused: 'There was nothing to open or search for.' };
+  if (cmd.action === 'search') {
+    const named = cmd.engine?.trim() ? SEARCH_ENGINES[engineKey(cmd.engine)] ?? null : null, e = named ?? SEARCH_ENGINES.google!;
+    return { url: `${e.url}${encodeURIComponent(target)}`, what: `${e.name} for “${target}”`, note: cmd.engine?.trim() && !named ? `I don't have an address for ${cmd.engine.trim()}, so I searched Google.` : null };
+  }
+  const raw = /^[a-z][a-z0-9+.-]*:/i.test(target) ? target : `https://${target.replace(/^\/+/, '')}`;
+  let u: URL;
+  try { u = new URL(raw); } catch { return { refused: 'That is not a web address she can open.' }; }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return { refused: 'She opens web addresses (http or https) only, never a file or script address.' };
+  if (!u.hostname || (!u.hostname.includes('.') && u.hostname !== 'localhost') || u.username || u.password) return { refused: 'That is not a web address she can open.' };
+  return { url: u.toString(), what: `${u.hostname.replace(/^www\./, '')}${u.pathname === '/' ? '' : u.pathname}`, note: null };
+}
 
 /* ── the two executors (the dispatcher runs them; nothing else does) ── */
 registerCapabilityExecutor(APP_OPEN_CAPABILITY, async (args, { signal }) => {
@@ -42,8 +77,26 @@ registerCapabilityExecutor(MEDIA_CAPABILITY, async (args, { signal }) => {
   return { value: result, evidence: { done: result.done === true, app, action } };
 });
 
+/* C2: something he named to play. Music plays it from his library by its own scripting (LocAI Senses' `media` module, op
+   `play`); when it is not there, Senses opens Music's search for it. Spotify: its search. TV is not offered. */
+registerCapabilityExecutor(MEDIA_PLAY_CAPABILITY, async (args, { signal }) => {
+  const app = String(args.app ?? ''), what = playWhat(args.what), kind = String(args.kind ?? 'unsure');
+  if (!(PLAY_APPS as readonly string[]).includes(app) || !what || !(PLAY_KINDS as readonly string[]).includes(kind)) throw new Error('She can play something you name in Music or Spotify only.');
+  const { result } = await nativeInvoke<{ played: boolean; searched?: boolean; title?: string; artist?: string }>('senses', 'media', 'play', { app, what, kind }, { signal, deadlineMs: 20000 });
+  return { value: result, evidence: { played: result.played === true, searched: result.searched === true, app } };
+});
+/* C3: a page or a search in his browser (LocAI Senses' `apps` module, op `openURL`: his default browser, or the one he
+   named when it is on this Mac). Only an http or https address is ever sent. */
+registerCapabilityExecutor(BROWSER_CAPABILITY, async (args, { signal }) => {
+  const url = String(args.url ?? ''), browser = typeof args.browser === 'string' && args.browser.trim() ? args.browser.trim().slice(0, 80) : null;
+  if (!/^https?:\/\//i.test(url)) throw new Error('She opens web addresses (http or https) only.');
+  const { result } = await nativeInvoke<{ opened: boolean; browser?: string }>('senses', 'apps', 'openURL', { url, ...(browser ? { browser } : {}) }, { signal, deadlineMs: 15000 });
+  return { value: result, evidence: { opened: result.opened === true, ...(result.browser ? { browser: result.browser } : {}) } };
+});
+
 registerCapabilityExecutor(TIMER_SET_CAPABILITY, async (args) => {
-  const r = await setTimer(Number(args.minutes) * 60, typeof args.label === 'string' ? args.label : null);
+  // v6.8.8.8 s3 (C1): one length, in seconds (from the command's milliseconds; 5 seconds to 24 hours).
+  const r = await setTimer(Number(args.seconds), typeof args.label === 'string' ? args.label : null);
   if (!r.ok) throw new Error(r.error);
   return { value: { timer: r.timer }, evidence: { seconds: Math.round((r.timer.endsAt - r.timer.setAt) / 1000), labelled: !!r.timer.label } };
 });
@@ -52,17 +105,25 @@ registerCapabilityExecutor(TIMER_CANCEL_CAPABILITY, async (args) => {
   return { value: r, evidence: { cancelled: r.ok } };
 });
 
-/** The dispatcher's id and arguments for a command (a shortcut and "how long is left" have their own paths). Pure. */
-export function commandCall(cmd: ActCommand): { id: string; args: Record<string, unknown>; asked: string; what: string } {
-  if (cmd.kind === 'set_timer') { const w = durationWords(cmd.minutes * 60_000); return { id: TIMER_SET_CAPABILITY, args: { minutes: cmd.minutes, ...(cmd.label ? { label: cmd.label } : {}) }, asked: `Set a timer for ${w}?`, what: `Set ${cmd.label ? `a ${cmd.label} timer` : 'a timer'} for ${w}` }; }
+/** The dispatcher's id and arguments for a command (a shortcut, "how long is left", an event and a reminder have their own
+ *  paths), or why it cannot be sent. Pure. */
+export function commandCall(cmd: ActCommand): { id: string; args: Record<string, unknown>; asked: string; what: string; refused?: string; note?: string | null } {
+  if (cmd.kind === 'set_timer') { const w = lengthWords(cmd.amount, cmd.unit), t = cmd.label ? `a ${cmd.label} timer` : 'a timer'; return { id: TIMER_SET_CAPABILITY, args: { seconds: Math.round(cmd.ms / 1000), ...(cmd.label ? { label: cmd.label } : {}) }, asked: `Set ${t} for ${w}?`, what: `Set ${t} for ${w}` }; }
   if (cmd.kind === 'cancel_timer') return { id: TIMER_CANCEL_CAPABILITY, args: { ...(cmd.label ? { label: cmd.label } : {}) }, asked: `Cancel ${cmd.label ? `the ${cmd.label} timer` : 'the timer'}?`, what: `Cancel ${cmd.label ? `the ${cmd.label} timer` : 'the timer'}` };
   if (cmd.kind === 'open_app') return { id: APP_OPEN_CAPABILITY, args: { name: cmd.name }, asked: `Open ${cmd.name}?`, what: `Open ${cmd.name}` };
+  if (cmd.kind === 'play') { const app = MEDIA_NAME[cmd.app]; return { id: MEDIA_PLAY_CAPABILITY, args: { app: cmd.app, what: cmd.what, kind: cmd.whatIs }, asked: `Play “${cmd.what}” in ${app}?`, what: `Play “${cmd.what}” in ${app}` }; }
+  if (cmd.kind === 'browser') {
+    const t = browserTarget(cmd), where = cmd.browser ?? 'your browser';
+    if ('refused' in t) return { id: BROWSER_CAPABILITY, args: {}, asked: '', what: cmd.action === 'search' ? `Search for “${cmd.target}”` : `Open ${cmd.target}`, refused: t.refused };
+    const verb = cmd.action === 'search' ? 'Search' : 'Open';
+    return { id: BROWSER_CAPABILITY, args: { url: t.url, ...(cmd.browser ? { browser: cmd.browser } : {}) }, asked: `${verb} ${t.what} in ${where}?`, what: `${verb} ${t.what} in ${where}`, note: t.note };
+  }
   const app = MEDIA_NAME[cmd.app], verb = cmd.action === 'next' ? 'Skip to the next one' : cmd.action === 'previous' ? 'Go back to the previous one' : cmd.action === 'play' ? 'Play' : 'Pause';
   return { id: MEDIA_CAPABILITY, args: { app: cmd.app, action: cmd.action }, asked: `${verb} in ${app}?`, what: `${verb} in ${app}` };
 }
 /** LocAI's line for what happened. Pure. */
 export function doneLine(cmd: ActCommand, value: Record<string, unknown> | null): string {
-  if (cmd.kind === 'set_timer') { const t = value?.timer as { label?: string; endsAt: number; setAt: number } | undefined; const w = durationWords(t ? t.endsAt - t.setAt : cmd.minutes * 60_000); return t?.label ? `${t.label[0]!.toUpperCase()}${t.label.slice(1)} timer set for ${w}.` : `Timer set for ${w}.`; }
+  if (cmd.kind === 'set_timer') { const t = value?.timer as { label?: string } | undefined, w = lengthWords(cmd.amount, cmd.unit), label = t?.label ?? cmd.label; return label ? `${label[0]!.toUpperCase()}${label.slice(1)} timer set for ${w}.` : `Timer set for ${w}.`; }
   if (cmd.kind === 'cancel_timer') {
     const r = value as { ok?: boolean; timer?: { label?: string }; error?: string; timers?: Array<{ label?: string }> } | null;
     if (r?.ok) return r.timer?.label ? `Cancelled the ${r.timer.label} timer.` : 'Cancelled the timer.';
@@ -72,6 +133,18 @@ export function doneLine(cmd: ActCommand, value: Record<string, unknown> | null)
   if (cmd.kind === 'open_app') {
     if (value?.ambiguous && Array.isArray(value.names) && value.names.length) return `Which one: ${(value.names as string[]).slice(0, 4).join(', or ')}?`;
     return `${String(value?.app ?? cmd.name)} is open.`;
+  }
+  // C2: playing only when Music said it plays; otherwise its search was opened and she says she could not start it.
+  if (cmd.kind === 'play') {
+    const app = MEDIA_NAME[cmd.app], title = typeof value?.title === 'string' && value.title ? value.title : cmd.what, by = typeof value?.artist === 'string' && value.artist ? ` by ${value.artist}` : '';
+    if (value?.played === true) return `Playing “${title}”${by} in ${app}.`;
+    return value?.searched === true ? `I couldn't start “${cmd.what}” myself, so I opened ${app}'s search for it.` : `I couldn't start “${cmd.what}” in ${app}.`;
+  }
+  // C3: what she opened, and in which browser (she does not read the page back).
+  if (cmd.kind === 'browser') {
+    const t = browserTarget(cmd), where = typeof value?.browser === 'string' && value.browser ? value.browser : cmd.browser ?? 'your browser';
+    if ('refused' in t) return t.refused;
+    return `${cmd.action === 'search' ? `Searched ${t.what}` : `Opened ${t.what}`} in ${where}.${t.note ? ` ${t.note}` : ''}`;
   }
   const app = MEDIA_NAME[cmd.app];
   return cmd.action === 'play' ? `Playing in ${app}.` : cmd.action === 'pause' ? `Paused ${app}.` : cmd.action === 'next' ? `Next one in ${app}.` : `Back one in ${app}.`;
@@ -83,7 +156,8 @@ const pending = new Map<string, { cmd: ActCommand; rest: MacCommand[]; expiresAt
 export const pendingMacCommand = (sessionId: string | undefined, now = Date.now()) => { const p = pending.get(sessionId ?? ''); return p && p.expiresAt > now ? p.cmd : null; };
 export function resetMacCommandsForTests(): void { pending.clear(); }
 
-export interface MacCommandDeps { dispatch?: typeof dispatchCapability; snapshot?: typeof dispatchSnapshot; now?: () => number; askShortcut?: typeof askOrRunShortcut }
+export interface MacCommandDeps { dispatch?: typeof dispatchCapability; snapshot?: typeof dispatchSnapshot; now?: () => number; askShortcut?: typeof askOrRunShortcut;
+  /** C5: an event or a reminder from his words (senses/calendarIntent.ts, senses/reminderCreate.ts). */ addEvent?: typeof addEventFromWords; addReminder?: typeof addReminderFromWords }
 type Step = { cmd: MacCommand; line: string; outcome: string };
 /** LocAI's own marked line (never given to a model as hers or his), for one command or two in his order. */
 function say(context: TaiResponderContext, line: string, steps: readonly Step[], by: RequestedBy, notRun: MacCommand | null = null): string {
@@ -106,7 +180,15 @@ async function step(cmd: MacCommand, context: TaiResponderContext, by: Requested
   }
   // C1: how long is left: a read of LocAI's own timers, said at once.
   if (cmd.kind === 'time_left') { await readTimers().catch(() => null); return { cmd, line: leftLine(timersNow(), (deps.now ?? Date.now)()), outcome: 'done' }; }
+  /* v6.8.8.8 s3 (C5): an event or a reminder: the exact draft from his words, through its own review card (its pill stays
+     as it is); done only when it was written. */
+  if (cmd.kind === 'add_event' || cmd.kind === 'add_reminder') {
+    const r = await (cmd.kind === 'add_event' ? (deps.addEvent ?? addEventFromWords) : (deps.addReminder ?? addReminderFromWords))(cmd.said, context);
+    return { cmd, line: r.text, outcome: r.made ? 'done' : 'not-done' };
+  }
   const call = commandCall(cmd);
+  // C3: an address she may not open is said, and nothing is sent.
+  if (call.refused) return { cmd, line: `${call.what} didn't happen: ${call.refused.replace(/\.$/, '')}.`, outcome: 'refused' };
   if (!confirmation) {
     const c = (await (deps.snapshot ?? dispatchSnapshot)(call.id).catch(() => null))?.entries.find(e => e.id === call.id);
     if (c && c.readiness === 'ready' && c.enabled && policyNeedsAsk(c.approval.policy)) return { cmd, line: `${call.asked} Say yes, or no.`, outcome: 'asked' };
