@@ -429,4 +429,13 @@ proves({ ...C, id: 'v6888.s4.r4.qwenTurnNote_includes_what_was_tried', sourceRef
   assert.ok(!qwenTurnNote({ now: 'x' }).includes(TRIED), 'and not when nothing was tried'); assert.ok(!qwenTurnNote({ now: 'x', tried: '' }).includes('undefined'));
 });
 
+/* ── the types file for apple-tool-limits.mjs names every export (the last CI lane escalated UNCOVERED on it) ── */
+proves({ claim: undefined as never, evidence: 'source-static', id: 'v6888.s4.r.apple_tool_limits_declaration_names_every_export', sourceRef: 'scripts/tai-native/apple-tool-limits.d.mts against apple-tool-limits.mjs' }, () => {
+  const js = readFileSync('scripts/tai-native/apple-tool-limits.mjs', 'utf8'), d = readFileSync('scripts/tai-native/apple-tool-limits.d.mts', 'utf8');
+  const exported = [...js.matchAll(/^export (?:async )?(?:function\*?|const|let|class) (\w+)/gm)].map(m => m[1]!);
+  assert.ok(exported.length >= 4, 'the module has exports');
+  const named = new Set([...d.matchAll(/export (?:declare )?(?:function|const|interface|type) (\w+)/g)].map(m => m[1]));
+  assert.deepEqual(exported.filter(k => !named.has(k)), [], 'scripts/tai-native/apple-tool-limits.d.mts declares every export of scripts/tai-native/apple-tool-limits.mjs');
+});
+
 finishEvidenceSuite('v6.8.8.8 session 4 Gate R: the on-device command read four ways (plain, three, fewer, tools), the tools route\'s limits from one file, and a command with no match goes on to the deep brain');
