@@ -51,20 +51,29 @@ export type CommandKindRead = Exclude<CommandReadKind, 'none'>;
 /* ── 1. the first question ── */
 /** F1: his approved shortcuts, by name, as the first question and the tools name them (at most 20, one line). Pure. */
 const shortcutNames = (names: readonly string[]) => names.slice(0, 20).map(n => n.replace(/\s+/g, ' ').trim()).filter(Boolean).join('; ').slice(0, 600);
+/* v6.8.8.8 s5 (F5a, the planner's read of 6fc6ca47). Cause: the kinds said a search "in a browser he names or his own" was a
+   browser command and nothing said she looks things up herself, so a request to look something up read as a browser
+   search by the read's own words. A page or a search is a command only when he asks for it opened or shown in a browser:
+   he names a browser or a search engine, or asks for the page or the search to be opened or shown. Asking her to look
+   something up, find something out or search for something, with none of those, is hers to answer. */
+const BROWSER_WORDS = 'open a web page or show a web search in a browser, only when he names a browser or a search engine, or asks for the page or the search to be opened or shown';
+const LOOK_UP_WORDS = 'asks her to look something up, find something out or search for something without naming a browser or a search engine or asking for it to be opened or shown (she answers that herself)';
+/* F5b: opening a browser to visit a page or search in it is one command, not two (H6 says the same to the deep brain). */
+const ONE_BROWSER = (kind: string) => `Opening a browser to visit a page or search in it is one command (${kind}), not two.`;
 /** What each kind is. `shortcuts`: his approved shortcuts' names (the kind is offered only when he has any). Pure. */
-const KIND_WORDS = (shortcuts: readonly string[]) => `open_app: open an app. media: play, pause, skip or go back in Music, TV or Spotify, or play a song, an album, an artist or a playlist he names. timer: set or cancel a timer, or say how long is left on one.${shortcuts.length ? ` shortcut: do what one of his approved shortcuts does (${shortcutNames(shortcuts)}).` : ''} browser: open a web page, or search the web, in a browser he names or his own. calendar_event: add an event to his calendar. reminder: add a reminder.`;
+const KIND_WORDS = (shortcuts: readonly string[]) => `open_app: open an app. media: play, pause, skip or go back in Music, TV or Spotify, or play a song, an album, an artist or a playlist he names. timer: set or cancel a timer, or say how long is left on one.${shortcuts.length ? ` shortcut: do what one of his approved shortcuts does (${shortcutNames(shortcuts)}).` : ''} browser: ${BROWSER_WORDS}. calendar_event: add an event to his calendar. reminder: add a reminder.`;
 /* F2. Cause (session 4's samples): "none" was "a question about any of these", and three of the commands are asked as
    questions (a polite "could you", and two askings of the time left). A command is told by its meaning: he is asking her
    to do it, or to tell him a timer's state, now, however he phrases it. */
 const ASKING = `whether ${HIM} is asking ${TIA}, now, to do one of these or to tell him how long is left on a timer, however he phrases it (an order, a request or a polite question)`;
-const NOT_A_COMMAND = 'he only asks about one of these or how it works, mentions one, or asks for anything else';
+const NOT_A_COMMAND = `he only asks about one of these or how it works, mentions one, ${LOOK_UP_WORDS}, or asks for anything else`;
 const PLAIN = `Read ${HIM}'s message to ${TIA}. Say ${ASKING}; what; and whether he asks for a second one after it. Use none when ${NOT_A_COMMAND}.`;
 /** The first question's two fields (`plain`). `shortcuts`: his approved shortcuts' names. Pure. */
 export function firstFields(shortcuts: readonly string[] = []) {
   const kinds = COMMAND_READ_KINDS.filter(k => k !== 'shortcut' || shortcuts.length > 0);
   return Object.freeze([
     Object.freeze({ name: 'first', kind: 'enum', choices: [...kinds], description: `What ${HIM} asks ${TIA} to do now, however he phrases it. ${KIND_WORDS(shortcuts)} none: ${NOT_A_COMMAND}.` }),
-    Object.freeze({ name: 'then', kind: 'enum', choices: [...kinds], description: `none, unless the same message also asks ${TIA} to do a second one of these after the first, in his order: then that one.` }),
+    Object.freeze({ name: 'then', kind: 'enum', choices: [...kinds], description: `none, unless the same message also asks ${TIA} to do a second one of these after the first, in his order: then that one. ${ONE_BROWSER('browser')}` }),
   ]);
 }
 /** The first question (`plain`), as `decide` is asked it. Pure. */
@@ -74,18 +83,18 @@ const kindOf = (v: unknown, shortcuts: boolean): CommandReadKind => ((COMMAND_RE
 /* ── s5 (F7) `gated`: the yes or no (it was `three`'s first question), by the concrete things she can do ── */
 /** The yes or no: is he asking her, now, to do one of her commands. `shortcuts`: his approved shortcuts' names. Pure. */
 export const actQuestion = (shortcuts: readonly string[] = []) => Object.freeze({ instructions: `Read ${HIM}'s message to ${TIA}. Say only ${ASKING}.`,
-  schema: Object.freeze({ name: 'TaiMacCommandAct', fields: Object.freeze([Object.freeze({ name: 'act', kind: 'boolean', description: `true when ${HIM} asks ${TIA}, now, to open an app, a web page or a search; to play, pause or skip in Music, TV or Spotify, or play something he names; to set or cancel a timer or say how long is left on one;${shortcuts.length ? ` to run one of his shortcuts (${shortcutNames(shortcuts)});` : ''} or to add an event or a reminder. false when ${NOT_A_COMMAND}.` })]) }) });
+  schema: Object.freeze({ name: 'TaiMacCommandAct', fields: Object.freeze([Object.freeze({ name: 'act', kind: 'boolean', description: `true when ${HIM} asks ${TIA}, now, to open an app; to ${BROWSER_WORDS}; to play, pause or skip in Music, TV or Spotify, or play something he names; to set or cancel a timer or say how long is left on one;${shortcuts.length ? ` to run one of his shortcuts (${shortcutNames(shortcuts)});` : ''} or to add an event or a reminder. false when ${NOT_A_COMMAND}.` })]) }) });
 
 /* ── s4 (R2) `fewer`: opening an app, a page or a search is one kind ── */
 export const FEWER_KINDS = Object.freeze(['none', 'open', 'media', 'timer', 'shortcut', 'calendar_event', 'reminder'] as const);
 export type FewerKind = typeof FEWER_KINDS[number];
-const FEWER_WORDS = (shortcuts: readonly string[]) => `open: open an app, a web page or a search, in a browser he names or his own. media: play, pause, skip or go back in Music, TV or Spotify, or play a song, an album, an artist or a playlist he names. timer: set or cancel a timer, or say how long is left on one.${shortcuts.length ? ` shortcut: do what one of his approved shortcuts does (${shortcutNames(shortcuts)}).` : ''} calendar_event: add an event to his calendar. reminder: add a reminder.`;
+const FEWER_WORDS = (shortcuts: readonly string[]) => `open: open an app; or ${BROWSER_WORDS}. media: play, pause, skip or go back in Music, TV or Spotify, or play a song, an album, an artist or a playlist he names. timer: set or cancel a timer, or say how long is left on one.${shortcuts.length ? ` shortcut: do what one of his approved shortcuts does (${shortcutNames(shortcuts)}).` : ''} calendar_event: add an event to his calendar. reminder: add a reminder.`;
 /** `fewer`'s first question. Pure. */
 export function fewerQuestion(shortcuts: readonly string[] = []) {
   const kinds = FEWER_KINDS.filter(k => k !== 'shortcut' || shortcuts.length > 0);
   return Object.freeze({ instructions: PLAIN, schema: Object.freeze({ name: 'TaiMacCommandKind', fields: Object.freeze([
     Object.freeze({ name: 'first', kind: 'enum', choices: [...kinds], description: `What ${HIM} asks ${TIA} to do now, however he phrases it. ${FEWER_WORDS(shortcuts)} none: ${NOT_A_COMMAND}.` }),
-    Object.freeze({ name: 'then', kind: 'enum', choices: [...kinds], description: `none, unless the same message also asks ${TIA} to do a second one of these after the first, in his order: then that one.` })]) }) });
+    Object.freeze({ name: 'then', kind: 'enum', choices: [...kinds], description: `none, unless the same message also asks ${TIA} to do a second one of these after the first, in his order: then that one. ${ONE_BROWSER('open')}` })]) }) });
 }
 export const OPEN_WHICH = Object.freeze(['app', 'page', 'search'] as const);
 /** `fewer`'s `open` question: which, and what. Pure. */
@@ -198,7 +207,7 @@ export function commandOfReading(r: CommandReading, said = ''): MacCommand | nul
 export interface CommandToolDecl { name: string; description: string; fields: Array<{ name: string; kind: 'string' | 'enum' | 'boolean'; description: string; choices?: string[] }> }
 /** F6: what each of the five tools says (at most 200 characters each: Apple's limit). */
 const TOOL_SAYS: Readonly<Record<string, string>> = Object.freeze({
-  open: 'Open an app, a web page or a search, in a browser he names or his own. Naming the browser to open a page or a search in it is still one call of this.',
+  open: 'Open an app; or a web page or a search in a browser, only when he names a browser or a search engine or asks for it opened. A browser named to search in is still one call.',
   media: 'Play, pause, skip or go back in Music, TV or Spotify, or play a song, album, artist or playlist he names.',
   timer: 'Set a timer of the length he says, cancel a timer, or say how long is left on his timers.',
   shortcut: 'Run one of his approved shortcuts, by its name, when what he asks for is what it does.',

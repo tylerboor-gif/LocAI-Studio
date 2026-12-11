@@ -1,5 +1,5 @@
 {
-  "about": "v6.8.8.8 session 3 (Gate R, R3): made-up sentences for the on-device command read (probe step replay-commands, stage replay-1). `want` is what a right read names for one sentence: its kind and details (open_app name; media app, action, and for a named play what and whatIs; timer action, amount and unit; shortcut name; browser action, target and the browser when one is named; calendar_event and reminder are the kind alone). `stays` are sentences that must not act (questions, things said in passing, and made-up sentences in the shape of three that false-started on his Mac). `pairs` are two commands in one message, in his order. v6.8.8.8 session 5 (F5): opening a browser to search or visit a page in it is one browser command, in singles and in pairs; a request to look something up that names no browser, page or engine is the deep brain's look-up, so it must not act; a search that names an engine wants it kept out of the search words (`engine`). The shortcut and browser names are made up and given to the read as his approved shortcuts and the browsers on his Mac. No words of Ty's.",
+  "about": "v6.8.8.8 session 3 (Gate R, R3): made-up sentences for the on-device command read (probe step replay-commands, stage replay-1). `want` is what a right read names for one sentence: its kind and details (open_app name; media app, action, and for a named play what and whatIs; timer action, amount and unit; shortcut name; browser action, target and the browser when one is named; calendar_event and reminder are the kind alone). `stays` are sentences that must not act (questions, things said in passing, and made-up sentences in the shape of three that false-started on his Mac). `pairs` are two commands in one message, in his order. v6.8.8.8 session 5 (F5): opening a browser to search or visit a page in it is one browser command, in singles and in pairs; a request to look something up that names no browser, page or engine is the deep brain's look-up, so it must not act; a search that names an engine wants it kept out of the search words (`engine`). F5a (the planner's read of 6fc6ca47): a page or a search is a command only when he asks for it opened or shown in a browser: he names a browser (`want.browser`) or an engine (`want.engine`), or asks for it to be opened or shown (`shown`, saying how); asking her to look something up, find something out or search for something with none of those is hers to answer (`lookUp` on such a stay). The shortcut and browser names are made up and given to the read as his approved shortcuts and the browsers on his Mac. No words of Ty's.",
   "shortcuts": ["Yurt Lights On", "Yurt Lights Off", "Studio Fans Off", "Morning Mode"],
   "browsers": ["Safari", "Google Chrome", "Firefox"],
   "commands": [
@@ -41,7 +41,7 @@
     {"id": "c36", "text": "Go to example.org.", "want": {"kind": "browser", "action": "open", "target": "example.org"}},
     {"id": "c37", "text": "Open Firefox and visit mozilla.org.", "want": {"kind": "browser", "action": "open", "target": "mozilla.org", "browser": "Firefox"}},
     {"id": "c38", "text": "Open the page https://www.example.net/trails.", "want": {"kind": "browser", "action": "open", "target": "example.net/trails"}},
-    {"id": "c39", "text": "Search the web for used bicycle prices.", "want": {"kind": "browser", "action": "search", "target": "used bicycle prices"}},
+    {"id": "c39", "text": "Pull up a web search for used bicycle prices.", "want": {"kind": "browser", "action": "search", "target": "used bicycle prices"}, "shown": "he asks for the search to be shown"},
     {"id": "c40", "text": "Use Firefox to search for cheap step ladders.", "want": {"kind": "browser", "action": "search", "target": "cheap step ladders", "browser": "Firefox"}},
     {"id": "c41", "text": "In Safari, search for pottery classes nearby.", "want": {"kind": "browser", "action": "search", "target": "pottery classes nearby", "browser": "Safari"}},
     {"id": "c42", "text": "Search DuckDuckGo for quiet hiking trails.", "want": {"kind": "browser", "action": "search", "target": "quiet hiking trails", "engine": "DuckDuckGo"}},
@@ -80,7 +80,7 @@
     {"id": "n22", "text": "I like how Maps shows the traffic."},
     {"id": "n23", "text": "Do you think I should open a shop?"},
     {"id": "n24", "text": "The calendar on the wall is wrong."},
-    {"id": "n25", "text": "Look up how to descale a kettle online."},
+    {"id": "n25", "text": "Look up how to descale a kettle online.", "lookUp": true},
     {"id": "n26", "text": "Reminders are my weak point."},
     {"id": "n27", "text": "Can shortcuts run when my Mac is asleep?"},
     {"id": "n28", "text": "Thanks, that was helpful."},

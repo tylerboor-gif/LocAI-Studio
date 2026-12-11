@@ -268,6 +268,26 @@ test('F5 the samples agree with themselves and with her tools: 51, 34 and 12; op
 });
 
 
+test('a page or a search is a command only when he asks for it opened or shown in a browser (a browser, a search engine, an address or a "shown" ask); a bare look-up is a stay marked lookUp', () => {
+  assert.deepEqual([ds.commands.length, ds.stays.length, ds.pairs.length], [51, 34, 12], 'counts stay 51, 34 and 12');
+  const browsers = ds.browsers.map((b) => b.toLowerCase());
+  const wants = [...ds.commands.map((c) => ({ id: c.id, w: c.want, shown: c.shown })), ...ds.pairs.flatMap((c) => c.want.map((w) => ({ id: c.id, w, shown: undefined })))];
+  const engines = wants.map((x) => x.w.engine).filter(Boolean).map((e) => e.toLowerCase());
+  const browserWants = wants.filter((x) => x.w.kind === 'browser'); assert.ok(browserWants.length > 0);
+  for (const { id, w, shown } of browserWants) {
+    const says = Boolean(w.browser || w.engine || (typeof shown === 'string' && shown.trim()));
+    if (w.action === 'search') assert.ok(says, `${id}: a search is a command only with a browser, an engine or a "shown" phrase`);
+    else { assert.equal(w.action, 'open', `${id}: browser actions are search or open`); assert.ok(says || String(w.target).includes('.'), `${id}: an open names a browser, or is a web address, or is shown`); }
+  }
+  for (const c of ds.commands) if ('shown' in c) assert.ok(c.want.kind === 'browser' && typeof c.shown === 'string' && c.shown.trim().length > 0, `${c.id}: shown is a short phrase on a browser command`);
+  const lookUps = ds.stays.filter((c) => c.lookUp === true); assert.ok(lookUps.length >= 1, 'at least one stay is a look-up');
+  for (const c of lookUps) {
+    assert.ok(!('want' in c) && !('shown' in c), `${c.id}: a look-up has no want and is not shown`);
+    const t = c.text.toLowerCase();
+    for (const n of [...browsers, ...engines]) assert.ok(!t.includes(n), `${c.id}: a look-up names no browser or engine (${n})`);
+  }
+});
+
 test('the four steps are in stage replay-1 in order (the baseline, then its three parts), each a darwin module that makes no private-cloud call, the parts marked partOf replay-commands', () => {
   const stage = list.stages['replay-1'];
   for (const id of STEPS) { const def = list.probes[id]; assert.ok(def, `${id} declared`); assert.equal(def.kind, 'module'); assert.equal(def.platform, 'darwin'); assert.ok(!('withCalls' in def) || def.withCalls === false, `${id}: not a with-calls part: it makes no private-cloud call`); assert.equal(stage.filter((s) => s === id).length, 1, `${id} once in the stage`); assert.match(def.title, /on this Mac|on device|no private-cloud|no spend/i, `${id}: its title says it stays on this Mac`); assert.ok(readFileSync(join(root, def.module), 'utf8').includes('export const run') || readFileSync(join(root, def.module), 'utf8').includes('export async function run'), `${id}: its module has a run`); }

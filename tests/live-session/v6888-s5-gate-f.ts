@@ -20,7 +20,7 @@ import { createNativeSupervisor } from '../../scripts/tai-native/supervisor.mjs'
 import { decideSchemaProblem } from '../../scripts/tai-native/apple-decide-kinds.mjs';
 import { APPLE_TOOL_LIMITS, appleToolDeclsProblem } from '../../scripts/tai-native/apple-tool-limits.mjs';
 import { MAC_HISTORY_SENTENCES } from '../../scripts/probe/probes/replay-readers-lib.mjs';
-import { COMMAND_READ_KINDS, FEWER_KINDS, GATED_TOOLS_INSTRUCTIONS, KIND_COVERS, OPEN_WHICH, PLAY_KINDS, TOOLS_INSTRUCTIONS, actQuestion, commandTools, detailQuestion, fewerQuestion, firstQuestion, openQuestion, readCommand, readingOf, toolReading,
+import { COMMAND_READ_KINDS, FEWER_KINDS, GATED_TOOLS_INSTRUCTIONS, KIND_COVERS, OPEN_WHICH, PLAY_KINDS, TOOLS_INSTRUCTIONS, actQuestion, commandTools, detailQuestion, fewerQuestion, firstFields, firstQuestion, openQuestion, readCommand, readingOf, toolReading,
   type CommandAsk, type CommandAskTools, type CommandKindRead, type ReadChoices } from '../../src/utils/tai/router/commandRead';
 import { absentValue, engineName, playWhat, timerLabel } from '../../src/utils/tai/mac/macCommand';
 import { macCommandOf } from '../../src/utils/tai/turn/deepTools';
@@ -229,6 +229,16 @@ await provesAsync({ ...C, id: 'v6888.s5.f7.the_stand_in_answers_the_required_mod
   } finally { await normal.shutdown(); }
   const nc = mk(['--behave', 'apple-required-not-compiled']);
   try { await nc.ensure('senses'); assert.equal((await open(nc, 'f7-nc', { toolMode: 'required' })).result.toolMode, 'not-compiled', 'behave apple-required-not-compiled: the file did not typecheck'); assert.equal((await open(nc, 'f7-nc2')).result.toolMode, 'not-asked'); await nc.invoke('senses', 'appleModel', 'close', { sessionId: 'f7-nc' }, {}); } finally { await nc.shutdown(); }
+});
+
+/* ── F5b: opening a browser to visit a page or search in it is one command, said alike to plain and fewer ── */
+proves({ ...C, id: 'v6888.s5.f5b.plain_and_fewer_each_say_in_their_then_field_that_opening_a_browser_to_visit_or_search_is_one_command_in_the_kind_they_answer_with', sourceRef: 'router/commandRead.ts firstFields then, fewerQuestion then (ONE_BROWSER)' }, () => {
+  const thenOf = (fields: readonly unknown[]) => (fields as Field[]).find(f => f.name === 'then')!.description;
+  const plain = thenOf(firstFields(NAMES)), fewer = thenOf(fewerQuestion(NAMES).schema.fields);
+  const one = (d: string) => /opening a browser to visit a page or search in it is one command \(([a-z_]+)\), not two/i.exec(d);
+  assert.deepEqual([one(plain)?.[1], one(fewer)?.[1]], ['browser', 'open'], 'each names the kind it answers with');
+  assert.ok(COMMAND_READ_KINDS.includes('browser' as never) && FEWER_KINDS.includes('open'), 'and both are choices of its own question');
+  assert.equal(one(plain)![0].replace('(browser)', '(K)'), one(fewer)![0].replace('(open)', '(K)'), 'the same sentence otherwise');
 });
 
 finishEvidenceSuite('v6.8.8.8 session 5 Gate F — the command read without its handicaps: shortcut names in the first question, optional fields and absent values, the order of the questions, five tools, and the gated candidate in the required tool mode');
