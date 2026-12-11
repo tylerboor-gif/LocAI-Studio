@@ -35,6 +35,15 @@ export type MacCommand =
   | { kind: 'add_event'; said: string }
   | { kind: 'add_reminder'; said: string };
 
+/** v6.8.8.8 s4 (W3): every kind of Mac command, as a list a test can walk (each kind has a test from the command to the
+ *  stand-in through the launcher's ledger; one without fails a completeness test). Held equal to the type above by the
+ *  compiler, both ways. */
+export const MAC_COMMAND_KINDS = Object.freeze(['open_app', 'media', 'play', 'shortcut', 'set_timer', 'cancel_timer', 'time_left', 'browser', 'add_event', 'add_reminder'] as const);
+export type MacCommandKind = typeof MAC_COMMAND_KINDS[number];
+type SameKinds<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+const kindsAreTheType: SameKinds<MacCommandKind, MacCommand['kind']> = true;
+void kindsAreTheType;
+
 /** C1: a timer may run from 5 seconds to 24 hours. */
 export const TIMER_MIN_MS = 5_000, TIMER_MAX_MS = 24 * 3_600_000;
 const UNIT_MS: Readonly<Record<TimerUnit, number>> = Object.freeze({ seconds: 1000, minutes: 60_000, hours: 3_600_000 });

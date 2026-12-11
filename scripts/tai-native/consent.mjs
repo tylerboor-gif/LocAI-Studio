@@ -19,6 +19,7 @@
 import { appendFileSync, mkdirSync, existsSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
+import { nativeOperationProblem } from './native-operations.mjs';
 
 export const PER_USE_TTL_MS = 2 * 60 * 1000;
 /** v6.8.7.1 Gate 5: the longest a per-task approval (browser-interact) can last when its task does not end first. */
@@ -125,8 +126,13 @@ export const endOfToday = (t) => { const d = new Date(t); d.setHours(23, 59, 59,
 /**
  * Which capability a native call needs. `null` means none (metadata, the Apple model, voice). An unknown operation on
  * a governed module is refused rather than guessed.
+ * v6.8.8.8 s4 (W2): an operation the module does not have is refused from the one list of what each module has
+ * (native-operations.mjs, held equal to the Swift manifests by test); nothing below holds its own list of a module's
+ * operations except to say which capability one needs.
  */
 export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
+  const missing = nativeOperationProblem(module, op);
+  if (missing) return { refuse: missing };
   switch (module) {
     case 'handsExecutor': return op === 'availability' || op === 'release' ? null : handsExecutionBinding({ ...args, operation: op }) ? 'hands-native-action' : { refuse: 'Only exact supervised local rehearsal actions are supported.' };
     // v6.8.7: 'supervision' reports input-monitor delivery counts only (no content, no capture, no action).
@@ -150,8 +156,10 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
     // v6.8.7.1 D1/D2: LocAI Browser. Read tier needs the standing `browser-read`; status and close need nothing.
     // `act` (Interact tier, Gate 5) needs the task's `browser-interact` approval, bound to the task and the site's origin;
     // a scroll is a read.
+    // v6.8.8.8 s4 (W2): fetchPages (the top three read at once in hidden readers) is a read like extract; the launcher's web
+    // route already asked browser-read for it, and through /tai/native/invoke it now asks the same (it was refused there).
     case 'browser': return op === 'status' || op === 'close' || op === 'stale' || op === 'show' ? null
-      : ['open', 'navigate', 'back', 'observe', 'extract', 'results', 'highlight', 'snapshot'].includes(op) ? 'browser-read'
+      : ['open', 'navigate', 'back', 'observe', 'extract', 'results', 'highlight', 'snapshot', 'fetchPages'].includes(op) ? 'browser-read'
       : op === 'act' ? (String(args?.kind ?? '') === 'scroll' ? 'browser-read' : 'browser-interact')
       : { refuse: `LocAI Browser has no ${String(op).slice(0, 20)} step in the Read tier.` };
     case 'handPose': return op === 'track' || op === 'desk' || op === 'replay' ? 'desk-lab' :{ refuse: `handPose has no governed operation ${op}.` };
@@ -171,8 +179,9 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
     case 'voice': return op === 'start' && args?.ambient ? 'ambient-listening' : null;   // M9: only ambient capture is governed here
     // v6.8.8.7 s4 (H1, H2): opening an app and the media controls are governed by TIA's dispatcher (his "Asks first" / "On
     // her own" pill); the ledger only refuses an operation those modules do not have.
-    case 'apps': return op === 'open' || op === 'find' ? null : { refuse: `apps has no governed operation ${op}.` };
-    case 'media': return op === 'control' ? null : { refuse: `media has no governed operation ${op}.` };
+    // v6.8.8.8 s4 (W1): so every operation they have (open, find, openURL, browsers; control, play) needs nothing here;
+    // what they do not have was refused above.
+    case 'apps': case 'media': return null;
     case 'files': return op === 'saveMarkdown' ? 'save-folder' : { refuse: `files has no governed operation ${op}.` };   // v6.8.8.2 E3
     case 'spotlight': {
       if (op !== 'search') return { refuse: `spotlight has no governed operation ${op}.` };

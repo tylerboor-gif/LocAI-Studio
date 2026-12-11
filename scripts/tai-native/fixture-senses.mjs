@@ -24,6 +24,35 @@ import { AnalysisRate } from './analysis-rate.mjs';
 import { deflateSync } from 'node:zlib';
 import { DeskMemory, deskHandZones, encodeClip, decodeClip } from './desk-memory.mjs';
 import { fixtureClip, SCENES, FIX_W, FIX_H } from './desk-fixtures.mjs';
+import { capabilityFor } from './consent.mjs';
+import { operationsOf, NATIVE_OPERATIONS } from './native-operations.mjs';
+
+/**
+ * v6.8.8.8 s4 (W2): a stand-in obeys the real gate. Its manifest's operations are the one list's (native-operations.mjs),
+ * never its own, and before it answers a call it asks the launcher's ledger function (consent.mjs `capabilityFor`): an
+ * operation the ledger refuses is refused here in the ledger's words (code `policy`, as the launcher answers 403), so a
+ * test can no longer pass on an operation a real Mac refuses. A seam (`seams`) is not an operation: it stands for what the
+ * owner does at the Mac (speaking into the simulated microphone, his own click on a page), a test sends it to the stand-in
+ * directly, and the ledger refuses it through the launcher (a test proves both). Consent (standing switches, per-use
+ * grants) stays the launcher's: a test that needs it goes through the ledger's `authorize`.
+ */
+export function obeysLedger(twin, { seams = [] } = {}) {
+  const id = twin.manifest().id, ops = operationsOf(id);
+  if (!ops) throw new Error(`No Mac app has a module ${id}; a stand-in may not invent one.`);
+  const real = Object.values(NATIVE_OPERATIONS).flat(), seamSet = new Set(seams);
+  for (const s of seamSet) if (real.includes(s)) throw new Error(`${s} is a real operation, not a seam.`);
+  const manifest = twin.manifest, invoke = twin.invoke;
+  twin.manifest = function () { return { ...manifest.call(this), operations: operationsOf(id) }; };
+  twin.seams = Object.freeze([...seamSet]);
+  twin.invoke = function (call) {
+    if (!seamSet.has(String(call.op ?? ''))) {
+      const need = capabilityFor(id, call.op, call.args ?? {});
+      if (need && typeof need === 'object') return call.fail('policy', need.refuse, 'refused');
+    }
+    return invoke.call(this, call);
+  };
+  return twin;
+}
 
 /** Mirrors TAI_CAMERA_USE in ImageSources.swift and src/utils/tai/cameraPolicy.ts (a test asserts all three agree). */
 export const FIXTURE_TAI_CAMERA_USE = false;
@@ -870,7 +899,9 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       return call.finish({ done: true, app, action, fixture: true });
     },
   };
-  return { imageSource, vision, language, calendar, spotlight, shortcuts: createShortcutsTwin({ behave, exchangeDir }), reminders, mail, volume, handPose, objectLift, contacts, privateCloud, notify, apps, media };
+  const twins = { imageSource, vision, language, calendar, spotlight, shortcuts: createShortcutsTwin({ behave, exchangeDir }), reminders, mail, volume, handPose, objectLift, contacts, privateCloud, notify, apps, media };
+  for (const t of Object.values(twins)) obeysLedger(t);
+  return twins;
 }
 
 /** v6.8.7.3 D7 — a small synthetic cut-out for the objectLift twin: an ellipse on a transparent ground, its colour set

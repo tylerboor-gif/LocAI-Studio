@@ -14,7 +14,7 @@ import { addressedToTai, recognitionLed, MAX_YIELD_MS as DEFAULT_MAX_YIELD_MS } 
 import { connect } from 'node:net';
 import { readFileSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { createSensesTwins } from './fixture-senses.mjs';
+import { createSensesTwins, obeysLedger } from './fixture-senses.mjs';
 import { decideSchemaProblem } from './apple-decide-kinds.mjs';
 import { VOICE_TUNING_DEFAULTS, VOICE_TUNING_PARAMETERS, validateVoiceTuning } from './voice-tuning.mjs';
 
@@ -629,7 +629,11 @@ const senses = createSensesTwins({ behave, socketPath, now });
 // v6.8.7.1: LocAI Browser's twin (loopback fixture pages only when started with --allow-loopback, as the app is).
 // Loaded only for the browser app: voice and senses twins never import linkedom (a copied scripts folder may not have it).
 const browser = app === 'browser' ? (await import('./fixture-browser.mjs')).createBrowserTwin({ socketPath, allowLoopback: argv.includes('--allow-loopback'), acceptCommit: argv.includes('--commit-presses'), emit: (event) => send({ t: 'event', module: 'browser', event }), now }) : null;
-export const FIXTURE_MODULES = { ...(browser ? { browser: [system, browser] } : {}), voice: [voice, system], senses: [system, appleModel, senses.imageSource, senses.vision, senses.language, senses.calendar, senses.spotlight, senses.shortcuts, senses.volume, senses.handPose, senses.objectLift, senses.contacts, senses.privateCloud, senses.notify, senses.reminders] };   // v6.8.8.6 B3: reminders (its create runs through the real launcher in tests)   // v6.8.6.6: volume (Gate 3a), handPose (Gate 6); v6.8.7.3 D7: objectLift
+// v6.8.8.8 s4 (W2): every module here obeys the launcher's ledger and takes its operations from the one list.
+obeysLedger(system); obeysLedger(appleModel);
+obeysLedger(voice, { seams: ['simulate'] });   // his speech, made up, into the simulated microphone
+if (browser) obeysLedger(browser, { seams: ['fixture-owner-input'] });   // his own click on the page
+export const FIXTURE_MODULES = { ...(browser ? { browser: [system, browser] } : {}), voice: [voice, system], senses: [system, appleModel, senses.imageSource, senses.vision, senses.language, senses.calendar, senses.spotlight, senses.shortcuts, senses.volume, senses.handPose, senses.objectLift, senses.contacts, senses.privateCloud, senses.notify, senses.reminders, senses.mail, senses.apps, senses.media] };   // v6.8.8.8 s4 (W2): mail, apps and media, as LocAI Senses has them   // v6.8.8.6 B3: reminders (its create runs through the real launcher in tests)   // v6.8.6.6: volume (Gate 3a), handPose (Gate 6); v6.8.7.3 D7: objectLift
 const modules = FIXTURE_MODULES[app] ?? [system];
 
 let welcomed = false, pending = '';

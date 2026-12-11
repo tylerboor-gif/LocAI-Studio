@@ -153,6 +153,6 @@ test('the vision twin lists recognizeTable and answers it with the image\'s line
   assert.equal('text' in t.value, false, 'a table read carries tables, not the text reading');
   const text = await run(vision, 'recognizeText', { source: 'fixture' });
   assert.equal(text.value.text, 'LOCAI VISION SMOKE'); assert.equal('tables' in text.value, false, 'a text read is as it was');
-  assert.equal((await run(vision, 'recognizeTables', { source: 'fixture' })).ok, false, 'an unknown operation is refused'); assert.equal((await run(vision, 'recognizeTables', {})).cls, 'invalid');
+  assert.equal((await run(vision, 'recognizeTables', { source: 'fixture' })).ok, false, 'an unknown operation is refused'); assert.equal((await run(vision, 'recognizeTables', {})).cls, 'refused', 'v6.8.8.8 s4 W2: the twin asks the launcher\'s ledger first, which refuses an operation the module lacks (was invalid)');
   assert.equal((await run(vision, 'recognizeTable', { source: 'elsewhere' })).ok, false, 'an unknown source is refused by the twin as for text');
 });

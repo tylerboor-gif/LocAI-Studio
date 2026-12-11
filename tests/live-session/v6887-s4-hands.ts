@@ -156,12 +156,12 @@ await provesAsync({ ...C, id: 'v6887.s4.h2.a_refused_or_denied_run_is_said_and_n
 
 fresh();
 await provesAsync({ ...C, id: 'v6887.s4.h12.she_opens_and_presses_only_the_ledger_refuses_the_rest', sourceRef: 'consent.mjs capabilityFor (apps, media); fixture-senses.mjs apps and media twins' }, async () => {
-  for (const op of ['open', 'find']) assert.equal(capabilityFor('apps', op), null, `apps ${op} needs no consent (the pill is the choice)`);
+  for (const op of ['open', 'find', 'openURL', 'browsers']) assert.equal(capabilityFor('apps', op), null, `apps ${op} needs nothing from the ledger (the pill is the choice)`);
   for (const op of ['quit', 'hide', 'close', 'terminate', 'kill']) assert.match(String((capabilityFor('apps', op) as { refuse: string }).refuse), /no governed operation/, `apps ${op} is refused`);
-  assert.equal(capabilityFor('media', 'control'), null); for (const op of ['volume', 'eject', 'script', 'run']) assert.ok((capabilityFor('media', op) as { refuse: string }).refuse, `media ${op} is refused`);
+  for (const op of ['control', 'play']) assert.equal(capabilityFor('media', op), null, `media ${op} needs nothing from the ledger`); for (const op of ['volume', 'eject', 'script', 'run']) assert.ok((capabilityFor('media', op) as { refuse: string }).refuse, `media ${op} is refused`);
   const twinRefuses = (module: 'apps' | 'media', call: { op: string; args: Record<string, unknown> }) => new Promise<string>(resolve => (twins[module] as never as { invoke(c: unknown): void }).invoke({ ...call, finish: () => resolve('ran'), fail: (code: string) => resolve(code) }));
   const r = await Promise.all([twinRefuses('apps', { op: 'quit', args: { name: 'Music' } }), twinRefuses('apps', { op: 'open', args: { name: '../../System/Applications/Music' } }), twinRefuses('media', { op: 'control', args: { app: 'music', action: 'stop' } }), twinRefuses('media', { op: 'control', args: { app: 'finder', action: 'play' } })]);
-  assert.deepEqual(r, ['unknown-op', 'invalid', 'invalid', 'invalid'], 'the twin has no quit, no path, no other app, no other action');
+  assert.deepEqual(r, ['policy', 'invalid', 'invalid', 'invalid'], 'the twin asks the ledger first (v6.8.8.8 s4 W2): quit is refused as policy (was unknown-op); no path, no other app, no other action');
 });
 proves({ ...C, id: 'v6887.s4.h12.names_are_cleaned_and_each_command_has_its_own_question_and_line', sourceRef: 'mac/macCommand.ts cleanAppName; mac/commands.ts commandCall, doneLine' }, () => {
   assert.equal(cleanAppName('  Logic   Pro.app '), 'Logic Pro'); assert.equal(cleanAppName('Music'), 'Music'); assert.equal(cleanAppName(''), null); assert.equal(cleanAppName(null), null); assert.equal(cleanAppName(7), null);

@@ -2212,3 +2212,19 @@ What she can do, added: a timer of any length he says in his unit (C1), somethin
 | `scripts/locai-pcc-service.test.mjs` | Rewrite (one bound), rule 19 | `MAX_TOOLS` is 16 (was 13); the bound test still passes exactly that many tools and refuses one more. |
 
 **Ran and passed unchanged** (pinned to something Gate C touched): every file importing `mac/commands`, `mac/macCommand`, `router/commandRead`, `turn/tools`, `turn/deepTools`, `hostText`, `qwenResponder`, `calendarIntent`, `reminderCreate`, `capabilities/declared` or `TaiCapabilitiesView`, the tests reading the tool lists, `command-samples.json` or the replay script, `tai-persona-registry.tsx`, `v6884-integration-gaps.ts`, the ten Accounts and Abilities composition tests, `test-lab.tsx`, `tai-rail-legibility.tsx`, `tai-composer.tsx`, `v6887-s5-decide-kinds.ts` and the rest of `scripts/probe/*.test.mjs`; `tai-senses.ts`, `v6862-apple-tools.ts` and `v686-iphone-senses.ts` are NOT RUN here (need `swiftc`), as is every Swift change (`AppsModule`, `MediaModule`, `Info.plist` text).
+
+## v6.8.8.8 session 4, Gate W: a command that is built can run
+
+| File | Disposition | What it proves |
+|---|---|---|
+| `tests/live-session/v6888-s4-gate-w.ts` | Keep (new), change-impact | W1: `capabilityFor` asks nothing of `apps` (open, find, openURL, browsers) or `media` (control, play) and refuses any other operation ("<module> has no governed operation <op>.", "There is no native module X."). W2: `NATIVE_OPERATIONS` equals the Swift manifests both ways (module ids too, failures name the module and operation); every `createSensesTwins` twin's manifest is the list; each twin answers what the ledger refuses with `policy` and the ledger's exact words and never finishes; a seam may not be a real operation and the ledger refuses the voice and browser seams; the fixture broker as the real launcher reports it lists the same operations, with mail, apps and media in senses. W3: each kind of Mac command (open_app, media, play with a hit and a miss, browser open and search, set_timer, time_left, cancel_timer, shortcut, add_event, add_reminder) runs from `runMacCommands` through the real dispatcher, launcher route and ledger to the stand-in with her exact line and the native call recorded; `media.volume` and `apps.quit` are refused 403 `policy` at the launcher and reach nothing; a completeness proof fails, naming the kind, when a `MAC_COMMAND_KINDS` entry has no test. |
+
+### v6.8.8.8 session 4, Gate W: tests rewritten under rule 19
+
+| File | Disposition | What it proves |
+|---|---|---|
+| `scripts/tai-native/vision-tables.test.mjs` | Rewrite (one assertion), rule 19 | The vision twin asks the launcher's ledger first, so an operation the module lacks (`recognizeTables`) is refused (`cls` 'refused', was 'invalid'). |
+| `scripts/probe/notify-0.test.mjs` | Rewrite (one assertion), rule 19 | The notify twin's `delete` is refused by the ledger (fails `policy`, was `unsupported`). |
+| `tests/live-session/v6887-s4-hands.ts` (`v6887.s4.h12.she_opens_and_presses_only_the_ledger_refuses_the_rest`) | Rewrite (ledger checks and twin code), rule 19 | `capabilityFor` needs nothing for apps open, find, openURL and browsers and media control and play; quit, hide, close, terminate and kill, and volume, eject, script and run are refused; the apps twin answers `quit` with `policy` (was `unknown-op`). |
+
+**Ran and passed unchanged** (pinned to something Gate W touched): `scripts/tai-native/browser.test.mjs`, `tests/live-session/v6888-s3-gate-c.ts`, `tests/live-session/v6886-s2-gate-b-reminders.ts`.
