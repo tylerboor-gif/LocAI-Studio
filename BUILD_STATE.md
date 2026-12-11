@@ -1,6 +1,18 @@
-# v6.8.8.8: session 3 closed at its PAUSE (NOT RELEASED; in progress on claude/keen-faraday-rs7esi)
+# v6.8.8.8: session 4 closed at its PAUSE (NOT RELEASED; in progress on claude/keen-faraday-rs7esi)
 
-From `main` after PR #126 (v6.8.8.7 merged). Branch `claude/keen-faraday-rs7esi`. Plan: [PLAN](docs/build-contract/v6.8.8.8/PLAN.md). Kickoffs: [SESSION_1](docs/build-contract/v6.8.8.8/SESSION_1.md), [SESSION_2](docs/build-contract/v6.8.8.8/SESSION_2.md), [SESSION_3](docs/build-contract/v6.8.8.8/SESSION_3.md). Reports: [GATE_S1](docs/build-contract/v6.8.8.8/GATE_S1.md), [GATE_S2](docs/build-contract/v6.8.8.8/GATE_S2.md), [GATE_S3](docs/build-contract/v6.8.8.8/GATE_S3.md). No builder merges. `package.json` stays 6.8.8.7.
+From `main` after PR #126 (v6.8.8.7 merged). Branch `claude/keen-faraday-rs7esi`. Plan: [PLAN](docs/build-contract/v6.8.8.8/PLAN.md). Kickoffs: [SESSION_1](docs/build-contract/v6.8.8.8/SESSION_1.md), [SESSION_2](docs/build-contract/v6.8.8.8/SESSION_2.md), [SESSION_3](docs/build-contract/v6.8.8.8/SESSION_3.md), [SESSION_4](docs/build-contract/v6.8.8.8/SESSION_4.md). Reports: [GATE_S1](docs/build-contract/v6.8.8.8/GATE_S1.md), [GATE_S2](docs/build-contract/v6.8.8.8/GATE_S2.md), [GATE_S3](docs/build-contract/v6.8.8.8/GATE_S3.md), [GATE_S4](docs/build-contract/v6.8.8.8/GATE_S4.md). No builder merges. `package.json` stays 6.8.8.7.
+
+## Session 4
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. Status: closed at its PAUSE. Base `a366fcca`. Report: [GATE_S4](docs/build-contract/v6.8.8.8/GATE_S4.md).
+
+| Gate | State |
+|---|---|
+| Gate W (W1 the ledger allows play, openURL and browsers; W2 the ledger and every stand-in read one list of what each native module has, `native-operations.mjs`; W3 every Mac command kind proven through the real dispatcher and ledger to the stand-in; W4 house rule 22) | code and tests `867e43e8`. Run [48837647299](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/48837647299): **failure** (`tai-native-launcher.ts`: the stand-in answered the ledger's refusal even when called past the launcher); fixed in the next commit |
+| Gate X (X1 LocAI's deeds given as her earlier tool calls with their results; X2 a command once a turn, a set and a cancel of one timer run neither; X3 `on_this_mac` says each kind plainly; X4 step `replay-pcc-tools` list `mac-history`, 8 calls) and the Gate W fix | code and tests `3ff46107`. Run [48843204708](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/48843204708): **failure** (`tai-companion.tsx`: the session protocol stays a closed module; `v6882-ui-notes.tsx` flaky, untouched); fixed in `749b2423` |
+| Gate R (R1 the receipt separates the kind from the details, per kind and per false start; R2 four candidates behind one `readCommand`: plain, three, fewer, tools; R3 the same 97 sentences, one step per candidate; R4 a command with no match goes on to the deep brain) and the Gate X fix | code and tests `749b2423` and `ae7dc32c`, pushed together on Ty's word. run 48846803075 on `ae7dc32c` success (quick lane ESCALATED UNCOVERED on the types-only apple-tool-limits.d.mts); its fix `6409381f`, run 48850695003 success, receipt VALID 10 pass, 0 fail, quick lane PASS 29 of 29. The code tip |
+
+PAUSE: Ty's measurement (the read four ways, the private cloud's Mac commands with a conversation behind them, trying her with the read off on the paid card) is in [RESUME](RESUME.md). Gate L only after his ruling; Gates Z1 and Z2 after the pause. Not tested on his Mac: everything in this session. No live setting changed; the command read stays off.
 
 ## Session 3
 
