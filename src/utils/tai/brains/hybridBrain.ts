@@ -67,7 +67,7 @@ export type AnsweredBy = 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'none'
 export type RouteTier = 'rules' | 'apple-model' | 'keyword-fallback';
 export interface RouteDecision {
   /** v6.8.8.7 s4 (H5, C5): his Mac command, read on device beside the decision (router/commandRead.ts), and how it was read. */
-  command?: import('../mac/macCommand').MacCommand; commandRead?: 'own-call' | 'turn-facts';
+  command?: import('../mac/macCommand').MacCommand; commandRead?: import('../router/commandRead').CommandReadArrangement;
   /** v6.8.8.7 s5 (F6): a second Mac command in the same message, in his order. */ commandThen?: import('../mac/macCommand').MacCommand;
   /** v6.8.8.7 s5 (F4): the turn facts read this turn as his answer to the question an errand is waiting on. */ answersErrand?: true;
   decisionId: string;
@@ -515,10 +515,11 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         const decisionId = `deep-${Date.now().toString(36)}`;
         /* v6.8.8.7 s5 (F7, Ty 12-08): with the command read on, the turn is read on this Mac first: a command is run by
            LocAI and no deep brain is asked; none, the turn goes on to the deep brain. One after the other, never both.
-           F13: the read is not live in this build (router/commandRead.ts LIVE_COMMAND_READ null, and his trial switch no
-           longer turns it on), so readCommandsFirst returns null at once and the deep brain's tools run his commands. */
+           v6.8.8.8 s3 (R1, R4): the read is two small questions (router/commandRead.ts), not live (LIVE_COMMAND_READ null);
+           his trial switch turns it on for his own conversations. Off, readCommandsFirst returns null at once and the deep
+           brain's tools run his commands. A turn the read ran a command on asks no deep brain (no private-cloud call). */
         const first = context.turnSettled !== false ? await timedWait(id, 'command-first', (opts.commandFirst ?? readCommandsFirst)(text, context.signal)).catch(e => { if (context.signal?.aborted) throw e; return null; }) : null;
-        if (first) context.onRoute?.({ commandFirst: { way: first.way, ms: first.ms, command: first.commands[0]?.kind ?? 'none' } } as import('../sessionProtocol').TaiTurnRoute);
+        if (first) context.onRoute?.({ commandFirst: { way: first.way, ms: first.ms, firstMs: first.firstMs, first: first.first, command: first.commands[0]?.kind ?? 'none' } } as import('../sessionProtocol').TaiTurnRoute);
         if (first?.commands.length) {
           noteTurnPath(id, 'slow'); markTurn(id, 'routeDecided');
           context.onRoute?.({ decisionId, tier: 'apple-model', turnArrangement: 'deep-first', reason: 'Deep brain first, with the command read on: the turn was read on this Mac first and named a Mac command, so LocAI ran it; no deep brain was asked.' } as import('../sessionProtocol').TaiTurnRoute);

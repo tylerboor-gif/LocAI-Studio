@@ -366,7 +366,7 @@ export interface TaiTurnRoute {
   paidModel?: string;
   /** v6.8.8.7 s4 (H5, C5): a Mac command LocAI ran (or asked about): which, what came of it, and who read it (the on-device command read or the deep brain's tool). */
   /** v6.8.8.7 s5 (F7): under deep brain first, the on-device command read asked before the deep brain: how, its time, what it named. */
-  commandFirst?: { way: 'own-call' | 'turn-facts'; ms: number; command: string };
+  commandFirst?: { way: 'plain' | 'examples'; ms: number; command: string; /** v6.8.8.8 s3 (R1): the first question's own time, and the kind it named */ firstMs?: number; first?: string };
   macCommand?: { kind: string; outcome: string; by: 'command-read' | 'deep-brain'; /** v6.8.8.7 s5 (F6): the second command, in his order */ then?: { kind: string; outcome: string }; /** F6: a second command not run (after a question or a failure) */ notRun?: string };
   /** v6.8.8.7 s4 (P10): this turn wanted the web and the web did not answer it, so her reply may offer to look (hybridBrain.ts). */
   webWanted?: boolean;

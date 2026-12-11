@@ -4,8 +4,8 @@
 // refused but overridable the row holds exactly one "Run it anyway" beside its own button and its override line under it, and
 // there is none outside a row; an allowed plan, a limit (not overridable) and a paid seat have no such button; one row refused
 // leaves the other's without; M3 the replay row says which brain sits in the seat and what the run costs; M5 the Check-up's
-// "Deep brain first, with tools: try it" toggle is off, flips the trial, and the chip says "trying deep brain first" only while
-// it is on.
+// "Your Mac commands, read on this Mac first: try it" toggle (v6.8.8.8 s3 R4) is off, flips the trial, and the chip says
+// "trying commands read on this Mac" only while it is on.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
@@ -122,43 +122,45 @@ await provesAsync({ ...C, id: 'v6887.s4.m3.the_replay_row_names_the_brain_in_the
   } finally { await m.unmount(); clean(); }
 });
 
-await provesAsync({ ...C, id: 'v6887.s4.m5.the_checkup_toggle_is_off_flips_the_trial_and_the_chip_says_so_only_while_it_is_on', sourceRef: 'insights/DeepTrial.tsx DeepTrialSwitch, TiaQuotaChip data-tia-deep-trial' }, async () => {
+const LABEL = 'Your Mac commands, read on this Mac first: try it', CHIP = ' · trying commands read on this Mac';
+await provesAsync({ ...C, id: 'v6887.s4.m5.the_checkup_toggle_is_off_flips_the_trial_and_the_chip_says_so_only_while_it_is_on', sourceRef: 'insights/DeepTrial.tsx DeepTrialSwitch, TiaQuotaChip data-tia-deep-trial (v6.8.8.8 s3 R4: the switch turns on the command read)' }, async () => {
   clean(); serve({ pcc: OK, replay: OK });
   const m = await mount(<><TiaQuotaChip /><InsightsSkills {...props} /></>);
   try {
-    const sw = () => q(m.host, '[data-sk-deep-trial] [role="switch"]') as HTMLElement;
-    assert.ok(sw(), 'the switch is in the Check-up'); assert.equal(sw().getAttribute('aria-label'), DEEP_TRIAL_LABEL); assert.equal(DEEP_TRIAL_LABEL, 'Deep brain first, with tools: try it');
+    const sw = () => q(m.host, '[data-sk-deep-trial] [role="switch"]') as HTMLElement, chip = () => q(m.host, '[data-tia-deep-trial]');
+    assert.ok(sw(), 'the switch is in the Check-up'); assert.equal(sw().getAttribute('aria-label'), DEEP_TRIAL_LABEL); assert.equal(DEEP_TRIAL_LABEL, LABEL);
     assert.equal(sw().getAttribute('aria-checked'), 'false', 'off to begin with'); assert.equal(q(m.host, '[data-sk-deep-trial]')!.getAttribute('data-sk-deep-trial'), 'off'); assert.equal(deepTrialOn(), false);
-    assert.equal(q(m.host, '[data-tia-deep-trial]'), null, 'the chip says nothing while it is off');
+    assert.equal(chip(), null, 'the chip says nothing while it is off');
     assert.equal(sw().closest('[data-sk-check-row="pcc"], [data-sk-check-row="replay"]'), null, 'it is a row of its own, not inside either check');
     await click(sw());
     assert.equal(deepTrialOn(), true, 'the switch is the trial'); assert.equal(sw().getAttribute('aria-checked'), 'true'); assert.equal(q(m.host, '[data-sk-deep-trial]')!.getAttribute('data-sk-deep-trial'), 'on');
-    // rewritten in v6.8.8.8 s3 (A0): both deep brains are live on deep brain first, so the trial changes nothing and the chip says nothing
-    assert.equal(q(m.host, '[data-tia-deep-trial]'), null, 'the chip says nothing while it is on: the trial changes nothing now');
+    assert.ok(chip(), 'the chip says so while it is on (R4: the command read is what it tries)'); assert.equal(chip()!.textContent, CHIP);
     await click(sw());
-    assert.equal(deepTrialOn(), false); assert.equal(q(m.host, '[data-tia-deep-trial]'), null, 'and the line goes when he turns it off'); assert.equal(sw().getAttribute('aria-checked'), 'false');
+    assert.equal(deepTrialOn(), false); assert.equal(chip(), null, 'and the line goes when he turns it off'); assert.equal(sw().getAttribute('aria-checked'), 'false');
     await act(async () => { setDeepTrial(true); await settle(); });
-    assert.equal(q(m.host, '[data-sk-deep-trial]')!.getAttribute('data-sk-deep-trial'), 'on', 'a change made elsewhere reaches the switch');
+    assert.equal(q(m.host, '[data-sk-deep-trial]')!.getAttribute('data-sk-deep-trial'), 'on', 'a change made elsewhere reaches the switch'); assert.equal(chip()?.textContent, CHIP, 'and the chip');
   } finally { await m.unmount(); clean(); }
 });
 
-await provesAsync({ ...C, id: 'v6887.s5.l4.the_trial_line_names_the_private_cloud_and_the_chip_hides_the_trial_with_the_paid_card_selected', sourceRef: 'insights/DeepTrial.tsx data-sk-deep-trial-line, TiaQuotaChip deepTrialApplies' }, async () => {
-  // rewritten in v6.8.8.8 s3 (A0): the line says both deep brains already go to the deep brain first, so the switch changes nothing;
-  // the chip hides the trial for the private cloud as it did for the paid model (deepTrialApplies is false for both)
+await provesAsync({ ...C, id: 'v6887.s5.l4.the_trial_line_names_the_mac_commands_and_the_chip_says_so_with_the_paid_card_selected_too', sourceRef: 'insights/DeepTrial.tsx data-sk-deep-trial-line, TiaQuotaChip commandTrialApplies' }, async () => {
+  // rewritten in v6.8.8.8 s3 (R4): both deep brains are live on deep brain first (A0); the switch now tries her Mac commands
+  // read on this Mac first. Its line says so, off and on; the chip says it while the switch is on, whichever brain is selected.
   clean(); serve({ pcc: OK, replay: OK });
   const m = await mount(<><TiaQuotaChip /><InsightsSkills {...props} /></>);
   try {
-    const sw = () => q(m.host, '[data-sk-deep-trial] [role="switch"]') as HTMLElement, line = () => q(m.host, '[data-sk-deep-trial-line]')?.textContent ?? '';
+    const sw = () => q(m.host, '[data-sk-deep-trial] [role="switch"]') as HTMLElement, line = () => q(m.host, '[data-sk-deep-trial-line]')?.textContent ?? '', chip = () => q(m.host, '[data-tia-deep-trial]');
     for (const on of [false, true]) {
       if (on) await click(sw());
-      assert.match(line(), /Both "Apple \+ Private Cloud" and "Apple \+ Paid Cloud" already go to the deep brain first, with her tools/, `${on ? 'on' : 'off'}: the line says both already work this way`); assert.match(line(), /this changes nothing now/);
-      assert.doesNotMatch(line(), /private cloud only/i, 'it no longer says the switch is for the private cloud only');
+      assert.match(line(), /your Mac commands \(open an app, music, a timer, your shortcuts\) are read on this Mac first and run without asking the deep brain/, `${on ? 'on' : 'off'}: the line says what it tries`);
+      assert.match(line(), on ? /^On until LocAI restarts/ : /^Off\. On, /); assert.equal(on ? /The chip at the top says so\.$/.test(line()) : /until LocAI restarts\.$/.test(line()), true);
+      assert.doesNotMatch(line(), /this changes nothing now/, 'it no longer says the switch does nothing');
     }
-    assert.equal(deepTrialOn(), true); assert.equal(q(m.host, '[data-tia-deep-trial]'), null, 'trial on, no paid card: the chip does not say it (it changes nothing)');
+    assert.equal(deepTrialOn(), true); assert.equal(chip()?.textContent, CHIP, 'trial on, no paid card: the chip says it');
     await act(async () => { selectPaidCard(true); await settle(); });
-    assert.equal(deepTrialOn(), true); assert.equal(q(m.host, '[data-tia-deep-trial]'), null, 'trial on with the paid card selected: the chip does not say it either');
+    assert.equal(deepTrialOn(), true); assert.equal(chip()?.textContent, CHIP, 'trial on with the paid card selected: the chip says it too (the read is on for either seat)');
     await act(async () => { selectPaidCard(false); await settle(); });
-    assert.equal(q(m.host, '[data-tia-deep-trial]'), null, 'the paid card cleared: still nothing to say');
+    assert.equal(chip()?.textContent, CHIP, 'the paid card cleared: still on');
+    await click(sw()); assert.equal(chip(), null, 'off: nothing to say');
   } finally { await m.unmount(); clean(); }
 });
 

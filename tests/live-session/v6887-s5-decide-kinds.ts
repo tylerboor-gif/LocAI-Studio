@@ -1,11 +1,11 @@
 // v6.8.8.7 session 5, Gate F2: every schema LocAI sends to LocAI Senses' `decide` uses only the field kinds Senses accepts
 // (enum, boolean, string). A number field failed every command read on Ty's Mac (Senses refuses the whole call as `invalid`);
 // the fixture broker took it, so no test saw it. Real scripts/tai-native/apple-decide-kinds.mjs, the real schemas (router,
-// command read, errands, query writer, pointing, save, notes, clean-up, packet), the Swift source read as text, a source scan
+// command read (every question it can send), errands, query writer, pointing, save, notes, clean-up, packet), the Swift source read as text, a source scan
 // of every file that calls decide, and the fixture broker over its real socket. Made-up labels; no model, no network. $0.
 // Proves: the Swift `case "decide":` guard names exactly the kinds (and the field count) of APPLE_DECIDE_KINDS; every schema
-// above passes decideSchemaProblem, the turn facts with the command read's fields (four shortcut names) and the errand's
-// question stay within sixteen fields; every file that asks `appleModel decide` is one this test covers (a new caller fails
+// above passes decideSchemaProblem, the turn facts with the errand's question stay within sixteen fields, and the command read's
+// two questions (both candidates, with and without shortcuts, every kind's own) are enum and string, four fields at most; every file that asks `appleModel decide` is one this test covers (a new caller fails
 // here, named), and no covered file writes a field kind Senses refuses; the problem is reported in Senses' own words; the
 // fixture broker refuses a number field as `invalid` and takes a string one.
 import '../support/setup';
@@ -15,7 +15,7 @@ import { join, relative } from 'node:path';
 import { APPLE_DECIDE_KINDS, APPLE_DECIDE_MAX_FIELDS, decideSchemaProblem } from '../../scripts/tai-native/apple-decide-kinds.mjs';
 import { createNativeSupervisor } from '../../scripts/tai-native/supervisor.mjs';
 import { ROUTER_SCHEMA, DESK_ROUTER_SCHEMA, hubRouterSchema, turnFactsSchema, ACT_CALL } from '../../src/utils/tai/router/intents';
-import { commandFields, commandSchema } from '../../src/utils/tai/router/commandRead';
+import { COMMAND_READ_CANDIDATES, COMMAND_READ_KINDS, firstQuestion, detailQuestion, type CommandKindRead, type ReadChoices } from '../../src/utils/tai/router/commandRead';
 import { turnFactsRequest, errandAnswerField } from '../../src/utils/tai/router/router';
 import { QUERY_SCHEMA } from '../../src/utils/tai/browser/queryWriter';
 import { POINTING_REPLY_SCHEMA, POINTING_ABOUT_SCHEMA } from '../../src/utils/tai/senses/pointingAsk';
@@ -53,13 +53,20 @@ proves({ ...C, id: 'v6887.s5.f2.decideSchemaProblem_refuses_what_senses_refuses_
 });
 
 /* ── every schema LocAI sends ── */
+/** v6.8.8.8 s3 (Gate R): every schema the command read can send: the first question for both candidates, with and without
+ *  his shortcuts, and each kind's own question with sample choices (made-up shortcut and browser names). */
+const CHOICES: ReadChoices = { shortcuts: NAMES, browsers: ['Safari', 'Google Chrome', 'Firefox'] };
+const DETAIL_KINDS = COMMAND_READ_KINDS.filter((k): k is CommandKindRead => k !== 'none');
+const READ_SCHEMAS: Array<[string, Schema]> = [
+  ...COMMAND_READ_CANDIDATES.flatMap(c => [true, false].map((sc): [string, Schema] => [`firstQuestion(${c}, ${sc ? 'with' : 'without'} shortcuts)`, firstQuestion(c, sc).schema as Schema])),
+  ...DETAIL_KINDS.flatMap(k => ([undefined, 'first', 'second'] as const).flatMap(o => { const q = detailQuestion(k, CHOICES, o); return q ? [[`detailQuestion(${k}${o ? `, ${o}` : ''})`, q.schema as Schema] as [string, Schema]] : []; })),
+];
 const SHARED: Array<[string, Schema]> = [
   ['ROUTER_SCHEMA', ROUTER_SCHEMA], ['DESK_ROUTER_SCHEMA', DESK_ROUTER_SCHEMA],
   ['hubRouterSchema({})', hubRouterSchema({})], ['hubRouterSchema({desk})', hubRouterSchema({ desk: true })], ['hubRouterSchema({jobs})', hubRouterSchema({ jobs: true })], ['hubRouterSchema({desk,jobs})', hubRouterSchema({ desk: true, jobs: true })],
   ['turnFactsSchema(false)', turnFactsSchema(false)], ['turnFactsSchema(true)', turnFactsSchema(true)],
-  ['turnFactsRequest(true) with the command read and the errand answer', turnFactsRequest(true, null, [...commandFields(NAMES), errandAnswerField('Which day do you leave?')]).schema],
-  ['turnFactsRequest(false) with the command read', turnFactsRequest(false, null, commandFields(NAMES)).schema], ['turnFactsRequest(false) with the errand answer alone', turnFactsRequest(false, null, [errandAnswerField('Shall I go ahead?')]).schema],
-  ['commandSchema()', commandSchema()], ['commandSchema(names)', commandSchema(NAMES)], ['ACT_CALL.schema', ACT_CALL.schema],
+  ['turnFactsRequest(true) with the errand answer', turnFactsRequest(true, null, [errandAnswerField('Which day do you leave?')]).schema], ['turnFactsRequest(false) with the errand answer alone', turnFactsRequest(false, null, [errandAnswerField('Shall I go ahead?')]).schema],
+  ...READ_SCHEMAS, ['ACT_CALL.schema', ACT_CALL.schema],
   ['QUERY_SCHEMA', QUERY_SCHEMA], ['POINTING_REPLY_SCHEMA', POINTING_REPLY_SCHEMA], ['POINTING_ABOUT_SCHEMA', POINTING_ABOUT_SCHEMA], ['SAVE_READ_SCHEMA', SAVE_READ_SCHEMA],
   ['ERRAND_SCHEMA', ERRAND_SCHEMA], ['REVISE_SCHEMA', REVISE_SCHEMA], ['BOOKING_REPLY_SCHEMA', BOOKING_REPLY_SCHEMA],
   ['bookingValuesSchema(plate)', bookingValuesSchema(['plate'])], ['bookingValuesSchema(every need)', bookingValuesSchema(['plate', 'name', 'email', 'phone', 'card'] as never)],
@@ -72,18 +79,17 @@ proves({ ...C, id: 'v6887.s5.f2.every_schema_locai_sends_to_decide_passes_what_s
   for (const [label, schema] of SHARED) for (const f of schema.fields as Array<{ name: string; kind: string }>) assert.ok((APPLE_DECIDE_KINDS as readonly string[]).includes(f.kind), `${label}: field ${f.name} is a ${f.kind}`);
 });
 
-proves({ ...C, id: 'v6887.s5.f2.the_command_read_asks_minutes_as_a_string_and_the_combined_facts_stay_within_sixteen_fields', sourceRef: 'router/commandRead.ts commandFields (minutes, then_minutes), router/router.ts turnFactsRequest, errandAnswerField' }, () => {
-  for (const names of [[], NAMES]) {
-    const fields = commandFields(names) as Array<{ name: string; kind: string }>;
-    assert.equal(fields.find(f => f.name === 'minutes')?.kind, 'string', 'minutes is a string LocAI parses'); assert.equal(fields.find(f => f.name === 'then_minutes')?.kind, 'string');
-    assert.equal(fields.some(f => (f.kind as string) === 'number'), false, 'no number field in the command read');
-  }
-  const combined = turnFactsRequest(true, null, [...commandFields(NAMES), errandAnswerField('Which day do you leave?')]).schema.fields;
-  assert.ok(combined.length <= APPLE_DECIDE_MAX_FIELDS, `the combined facts schema has ${combined.length} fields, at most ${APPLE_DECIDE_MAX_FIELDS}`);
-  assert.ok((combined as Array<{ name: string }>).some(f => f.name === 'answers_errand'), 'it carries the errand\'s field');
-  assert.equal(new Set((combined as Array<{ name: string }>).map(f => f.name)).size, combined.length, 'no field name twice');
-  const bigger = turnFactsRequest(true, null, [...commandFields([...NAMES, 'One More']), errandAnswerField('q')]).schema.fields.length;
-  assert.ok(bigger <= APPLE_DECIDE_MAX_FIELDS, `a fifth shortcut adds no field (${bigger})`);
+proves({ ...C, id: 'v6887.s5.f2.the_command_read_sends_two_small_questions_of_strings_and_enums_and_the_facts_stay_within_sixteen_fields', sourceRef: 'router/commandRead.ts firstQuestion, detailQuestion (amount as a string), router/router.ts turnFactsRequest, errandAnswerField' }, () => {
+  assert.equal(READ_SCHEMAS.length, 4 + 5 * 3, 'four first questions, and five kinds with a question of their own, each plain, first and second (an event and a reminder have none)');
+  for (const [label, schema] of READ_SCHEMAS) { assert.ok(schema.fields.length <= 4, `${label}: at most four fields`); assert.ok(schema.fields.every(f => ['enum', 'string'].includes((f as { kind: string }).kind)), `${label}: enum and string fields only`); }
+  for (const sc of [false, true]) for (const c of COMMAND_READ_CANDIDATES) { const f = firstQuestion(c, sc).schema.fields as Array<{ name: string; kind: string; choices: string[] }>; assert.deepEqual(f.map(x => x.name), ['first', 'then']); assert.ok(f.every(x => x.kind === 'enum')); assert.equal(f[0]!.choices.includes('shortcut'), sc, 'the shortcut kind is offered only with shortcuts'); }
+  const timer = detailQuestion('timer')!.schema.fields as Array<{ name: string; kind: string }>;
+  assert.equal(timer.find(f => f.name === 'amount')?.kind, 'string', 'a timer\'s amount is a string LocAI parses'); assert.equal(timer.some(f => (f.kind as string) === 'number'), false, 'no number field in the command read');
+  // the read's questions are asked on their own: the turn facts only ever carry the errand's field beside them
+  const combined = turnFactsRequest(true, null, [errandAnswerField('Which day do you leave?')]).schema.fields;
+  assert.ok(combined.length <= APPLE_DECIDE_MAX_FIELDS, `the facts schema with the errand's field has ${combined.length} fields, at most ${APPLE_DECIDE_MAX_FIELDS}`);
+  assert.ok((combined as Array<{ name: string }>).some(f => f.name === 'answers_errand'), 'it carries the errand\'s field'); assert.equal(new Set((combined as Array<{ name: string }>).map(f => f.name)).size, combined.length, 'no field name twice');
+  assert.equal(combined.some(f => ['first', 'then', 'command'].includes((f as { name: string }).name)), false, 'no command field in the turn facts');
 });
 
 /* ── the callers ── */
@@ -101,7 +107,7 @@ const COVERED: Record<string, string> = {
   'src/utils/tai/browser/queryWriter.ts': 'QUERY_SCHEMA',
   'src/utils/tai/scribe/minutesBrains.ts': 'inline fields scanned (the meeting note)',
   'src/utils/tai/controls/hostApp.ts': 'inline fields scanned',
-  'src/utils/tai/router/router.ts': 'ROUTER_SCHEMA variants, turn facts, ACT_CALL, commandSchema',
+  'src/utils/tai/router/router.ts': 'ROUTER_SCHEMA variants, turn facts, ACT_CALL, appleCommandAsk (the command read\'s questions: READ_SCHEMAS)',
   'src/utils/tai/senses/lookDirect.ts': 'inline fields scanned (the look choice)',
   'src/utils/tai/senses/pointingAsk.ts': 'POINTING_REPLY_SCHEMA, POINTING_ABOUT_SCHEMA',
   'src/utils/tai/senses/microbench.ts': 'inline fields scanned',
@@ -114,7 +120,7 @@ const COVERED: Record<string, string> = {
   'scripts/locai-tai-services.mjs': 'the services\' pass-through of the caller\'s schema',
   'scripts/probe/probes/pickup-routing-cost.mjs': 'the app\'s router schemas (probe)', 'scripts/probe/probes/route1.mjs': 'the app\'s router, facts, act, query schemas (probe)',
   'scripts/probe/probes/practice1.mjs': 'inline fields scanned (probe)', 'scripts/probe/probes/c1-decide-cost.mjs': 'the app\'s router schemas (probe)',
-  'scripts/probe/probes/replay-commands.mjs': 'the app\'s command and facts schemas (probe)', 'scripts/probe/probes/afm3-steps.mjs': 'the app\'s router schemas (probe)',
+  'scripts/probe/probes/replay-commands.mjs': 'the app\'s command read questions (READ_SCHEMAS; probe)', 'scripts/probe/probes/afm3-steps.mjs': 'the app\'s router schemas (probe)',
   'scripts/probe/probes/replay-readers-lib.mjs': 'the app\'s router and facts schemas (probe)',
 };
 const KIND_WORDS = /\bkind:\s*['"](enum|boolean|string|number|integer|int|double|float|bool|array|object|date)['"]/g;

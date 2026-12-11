@@ -9,7 +9,7 @@
 // Every decision is written as a record (inputs, choice, alternatives, timings, outcome later). Never spoken aloud.
 import { nativeInvoke, NativeCallError } from '../nativeClient';
 import { personaWrittenNamePattern, PERSONA_RECORD } from '../personaRecord';
-import { commandReadNow, commandFields, commandSchema, commandsOf, COMMAND_CALL_INSTRUCTIONS, type CommandReadArrangement } from './commandRead';
+import { commandReadNow, readCommand, type CommandAsk, type CommandReadArrangement, type CommandRead } from './commandRead';
 import type { MacCommand } from '../mac/macCommand';
 import { shortcutsForTools } from '../senses/shortcuts';
 import { continuesTopicOf, requestOf, actForMeOf, ACT_CALL, ERRAND_INTENT, ABOUT_HER_INTENT, LIVE_ACT_ARRANGEMENT, type ActArrangement, TURN_FACTS_INSTRUCTIONS, turnFactsSchema, DEFAULT_FAST_SET, DESK_ROUTER_SCHEMA, decisionPrompt, deskLookOf, deskRouterInstructions, hubFieldsOf, hubRouterInstructions, hubRouterSchema, ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, validateTypedRoute, type DecisionExchange, type Intent, type TypedRoute } from './intents';
@@ -89,13 +89,16 @@ export const appleActCall: ActAsk = async (prompt, signal) => {
 export function errandAnswerField(question: string) {
   return Object.freeze({ name: 'answers_errand', kind: 'boolean', description: `True only if Ty's message answers this question about an errand: "${question.replace(/\s+/g, ' ').trim().slice(0, 300)}". False for anything else, such as a new request, a question, or something he asks ${PERSONA_RECORD.spokenName} to keep.` } as const);
 }
-/** v6.8.8.7 s4 (H5, C5; candidate own-call): his Mac command, read by a typed call of its own beside the decision. */
-export type CommandAsk = (prompt: string, signal: AbortSignal | undefined, shortcuts: readonly string[]) => Promise<{ values: Record<string, unknown>; ms?: number }>;
-export const appleCommandCall: CommandAsk = async (prompt, signal, shortcuts) => {
+/** v6.8.8.8 s3 (R1): one question of the command read (commandRead.ts), asked of Apple on this Mac about his message. */
+export const appleCommandAsk = (said: string): CommandAsk => async (instructions, schema, signal) => {
   const { result } = await nativeInvoke<{ values: Record<string, unknown>; ms: number }>('senses', 'appleModel', 'decide',
-    { prompt: decisionPrompt(prompt, null), instructions: COMMAND_CALL_INSTRUCTIONS, schema: commandSchema(shortcuts), temperature: 0 }, { signal, deadlineMs: 8000, trace: false });
+    { prompt: decisionPrompt(said, null), instructions, schema, temperature: 0 }, { signal, deadlineMs: 8000, trace: false });
   return { values: result.values, ms: result.ms };
 };
+/** What the command read may choose from now: his approved shortcuts' names, and the browsers on this Mac. */
+export interface CommandReadDeps { commandRead?: () => CommandReadArrangement | null; ask?: (said: string) => CommandAsk; shortcutNames?: () => string[]; browserNames?: () => string[]; now?: () => number }
+const readNow = (text: string, way: CommandReadArrangement, signal: AbortSignal | undefined, deps: CommandReadDeps): Promise<CommandRead> =>
+  readCommand(text, { candidate: way, ask: (deps.ask ?? appleCommandAsk)(text), signal, choices: { shortcuts: (deps.shortcutNames ?? (() => shortcutsForTools().map(x => x.name)))(), browsers: (deps.browserNames ?? (() => []))() }, ...(deps.now ? { now: deps.now } : {}) });
 /* v6.8.8 P1b (item 1): the decision runs under Ty's guardrails setting too (before, always Default). LocAI Senses opens
    the decision's session on the model that setting names; if that session cannot give a typed decision it falls back to
    Default once and says so (`parts.guardrails`). Apple documents permissive content transformations for text replies;
@@ -193,15 +196,14 @@ export function effectiveFastSet(r: RoutingRules | null): Set<Intent> {
 
 /** v6.8.8.7 s5 (F7, Ty 12-08): under "deep brain first", with the command read on, an unrecognised turn is read on this
  *  Mac before any deep brain is asked: one after the other, never both at once (no paid or private-cloud call wasted on a
- *  command). Its own call, or the turn-facts call with the read's fields, as the arrangement in use says. Null: the read
- *  is off or failed (the turn goes on). */
-export async function readCommandsFirst(text: string, signal: AbortSignal | undefined, deps: { commandRead?: () => CommandReadArrangement | null; command?: CommandAsk; facts?: Facts; shortcutNames?: () => string[]; now?: () => number } = {}): Promise<{ commands: MacCommand[]; ms: number; way: CommandReadArrangement } | null> {
+ *  command). v6.8.8.8 s3 (R1): the read is two small questions (commandRead.ts readCommand). Null: the read is off or its
+ *  first question failed (the turn goes on). */
+export async function readCommandsFirst(text: string, signal: AbortSignal | undefined, deps: CommandReadDeps = {}): Promise<{ commands: MacCommand[]; ms: number; firstMs: number; way: CommandReadArrangement; first: string } | null> {
   const way = (deps.commandRead ?? commandReadNow)();
   if (!way) return null;
-  const names = (deps.shortcutNames ?? (() => shortcutsForTools().map(x => x.name)))(), now = deps.now ?? (() => Date.now()), t0 = now();
   try {
-    const r = way === 'own-call' ? await (deps.command ?? appleCommandCall)(text, signal, names) : await (deps.facts ?? appleTurnFacts)(text, signal, null, commandFields(names));
-    return { commands: commandsOf(r.values, names), ms: Math.round(now() - t0), way };
+    const r = await readNow(text, way, signal, deps);
+    return { commands: r.commands, ms: r.ms, firstMs: r.firstMs, way, first: r.first };
   } catch (e) {
     if ((e as NativeCallError)?.code === 'cancelled' || signal?.aborted) throw e;
     return null;
@@ -210,9 +212,9 @@ export async function readCommandsFirst(text: string, signal: AbortSignal | unde
 
 export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?: () => Promise<RoutingRules>; record?: (d: Record<string, unknown>) => void; now?: () => number;
   /** R5: the act arrangement (default LIVE_ACT_ARRANGEMENT) and the own call's asker (default appleActCall). */ actArrangement?: ActArrangement | null; act?: ActAsk;
-  /** v6.8.8.7 s4 (H5, C5): the command read's arrangement now (default commandReadNow: off until Ty's run, on under his
-   *  trial), its own call's asker, and his approved shortcuts' names. */ commandRead?: () => CommandReadArrangement | null; command?: CommandAsk; shortcutNames?: () => string[] } = {}): TurnRouter {
-  const commandNow = deps.commandRead ?? commandReadNow, commandAsk = deps.command ?? appleCommandCall, shortcutNames = deps.shortcutNames ?? (() => shortcutsForTools().map(x => x.name));
+  /** v6.8.8.7 s4 (H5, C5): the command read's candidate now (default commandReadNow: off until Ty's run, on under his
+   *  trial), its asker, and what it may choose from. v6.8.8.8 s3 (R1): two small questions (commandRead.ts). */ command?: CommandReadDeps } = {}): TurnRouter {
+  const commandDeps = deps.command ?? {}, commandNow = commandDeps.commandRead ?? commandReadNow;
   const arrangement = deps.actArrangement === undefined ? LIVE_ACT_ARRANGEMENT : deps.actArrangement, actAsk = deps.act ?? appleActCall;
   const decide = deps.decide ?? appleDecide, facts = deps.facts ?? appleTurnFacts, getRules = deps.rules ?? routingRulesForRouter, record = deps.record ?? queueDecisionRecord, now = deps.now ?? (() => Date.now());
   let seq = 0;
@@ -260,19 +262,18 @@ export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?
     // K5: the decision reads the learned lessons when it starts; before the first rules read of this page has finished
     // that copy is empty (turn 1 decided with 186 instruction characters, not 375). The first read is awaited (bounded).
     if (!learnedRead()) await bounded;
-    // H5/C5: the command read, beside the decision: its own call, or its fields in the turn-facts call (the measured candidates).
-    const commandWay = commandNow(), names = commandWay ? shortcutNames() : [];
+    // H5/C5: the command read, beside the decision (R1: its two small questions, commandRead.ts readCommand).
+    const commandWay = commandNow();
     // F4: while an errand waits on his answer, the turn facts also say whether this turn answers its question.
-    const factsExtra = [...(commandWay === 'turn-facts' ? commandFields(names) : []), ...(state.errandQuestion ? [errandAnswerField(state.errandQuestion)] : [])];
+    const factsExtra = state.errandQuestion ? [errandAnswerField(state.errandQuestion)] : [];
     const [d, r, f, a, cm] = await Promise.allSettled([decide(text, context.signal, state.deskFact, state.hub, state.exchange ?? null), bounded, facts(text, context.signal, state.exchange ?? null, factsExtra),
       arrangement === 'own-call' ? actAsk(text, context.signal) : Promise.resolve(null),
-      commandWay === 'own-call' ? commandAsk(text, context.signal, names) : Promise.resolve(null)]);
+      commandWay ? readNow(text, commandWay, context.signal, commandDeps) : Promise.resolve(null)]);
     // F6: up to two commands, in his order.
-    const commands: MacCommand[] = commandWay === 'own-call' ? (cm.status === 'fulfilled' && cm.value ? commandsOf(cm.value.values, names) : [])
-      : commandWay === 'turn-facts' ? commandsOf(f.status === 'fulfilled' ? f.value.values : null, names) : [];
+    const commands: MacCommand[] = cm.status === 'fulfilled' && cm.value ? cm.value.commands : [];
     const command = commands[0] ?? null, commandThen = commands[1] ?? null;
     const answersErrand = !!state.errandQuestion && f.status === 'fulfilled' && f.value.values?.answers_errand === true;
-    const commandMs = commandWay === 'own-call' && cm.status === 'fulfilled' && cm.value && Number.isFinite(cm.value.ms) ? Math.round(Number(cm.value.ms)) : undefined;
+    const commandMs = cm.status === 'fulfilled' && cm.value && Number.isFinite(cm.value.ms) ? Math.round(Number(cm.value.ms)) : undefined;
     const factValues = f.status === 'fulfilled' ? f.value.values : null, factsMs = f.status === 'fulfilled' && Number.isFinite(f.value.ms) ? Math.round(Number(f.value.ms)) : undefined;
     // R5: act for me, read from the arrangement in use (the facts' `act` request, the own call, or the decision's `errand`).
     const turnRequest = requestOf(factValues), turnContinues = state.exchange ? continuesTopicOf(factValues) : undefined,
