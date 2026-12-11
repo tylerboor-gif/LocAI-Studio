@@ -1,6 +1,19 @@
-# v6.8.8.8: session 2 closed at its PAUSE (NOT RELEASED; in progress on claude/keen-faraday-rs7esi)
+# v6.8.8.8: session 3 closed at its PAUSE (NOT RELEASED; in progress on claude/keen-faraday-rs7esi)
 
-From `main` after PR #126 (v6.8.8.7 merged). Branch `claude/keen-faraday-rs7esi`. Plan: [PLAN](docs/build-contract/v6.8.8.8/PLAN.md). Kickoffs: [SESSION_1](docs/build-contract/v6.8.8.8/SESSION_1.md), [SESSION_2](docs/build-contract/v6.8.8.8/SESSION_2.md). Reports: [GATE_S1](docs/build-contract/v6.8.8.8/GATE_S1.md), [GATE_S2](docs/build-contract/v6.8.8.8/GATE_S2.md). No builder merges. `package.json` stays 6.8.8.7.
+From `main` after PR #126 (v6.8.8.7 merged). Branch `claude/keen-faraday-rs7esi`. Plan: [PLAN](docs/build-contract/v6.8.8.8/PLAN.md). Kickoffs: [SESSION_1](docs/build-contract/v6.8.8.8/SESSION_1.md), [SESSION_2](docs/build-contract/v6.8.8.8/SESSION_2.md), [SESSION_3](docs/build-contract/v6.8.8.8/SESSION_3.md). Reports: [GATE_S1](docs/build-contract/v6.8.8.8/GATE_S1.md), [GATE_S2](docs/build-contract/v6.8.8.8/GATE_S2.md), [GATE_S3](docs/build-contract/v6.8.8.8/GATE_S3.md). No builder merges. `package.json` stays 6.8.8.7.
+
+## Session 3
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. Status: closed at its PAUSE. Base `fbeeea28`. Report: [GATE_S3](docs/build-contract/v6.8.8.8/GATE_S3.md).
+
+| Gate | State |
+|---|---|
+| Gate A (A0 the private cloud live on deep brain first with the short list, "On-device decision first" kept as a pill; A1 a look-up that reads nothing is answered from what the seat knows; A2 no correction after a keep that was kept; A3 the replay reads a made-up calendar; A4 the judge's noKeep and a tighter remember) | code and tests `b68f4641`. Run [48701507269](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/48701507269): **green**. Receipt VALID 13 pass 0 fail 1 not run (the quick lane ESCALATED: one types-only file no test read, 264 of 265 files passed, 1 flaky passed on rerun; covered since in Gate C) |
+| Gate R (R1 the command read as two small questions; R2 each kind's details; R3 51 commands, 34 sentences that must not act, 12 pairs, step `replay-commands`; R4 the trial switch turns the read on) | code and tests `f1076b47`. Run [48703530979](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/48703530979): **green**. Receipt VALID 10 pass 0 fail 0 not run; quick lane PASS 220 of 220 |
+| Gate C (C1 a timer in his unit; C2 play something named in Music; C3 a page or a search in his browser; C4 everyday commands run on her own; C5 add an event or a reminder as commands; C6 what LocAI did goes to the next deep turn) | code and tests `44b9f81c`. CI: run 48705665953 green (receipt VALID 14 pass, 0 fail; quick lane 415 of 415) |
+| Follow-up (the trial switch never colours a replay) | `5aab2d44`. CI: run 48707757288 green (receipt VALID 10 pass, 0 fail; quick lane 46 files, 0 failed). The code tip. |
+
+PAUSE: Ty's measurement (the read, trying her, the private cloud's replay under its live settings) is in [RESUME](RESUME.md). Gate L only after his ruling. Not tested on his Mac: everything in this session. Live now: the private cloud on deep brain first with the short list (Ty's ruling of 12-10); the command read stays off.
 
 ## Session 2
 
