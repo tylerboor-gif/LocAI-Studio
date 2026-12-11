@@ -75,3 +75,27 @@ export function playWhat(v: unknown): string | null {
   const s = typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) : '';
   return s || null;
 }
+
+/* v6.8.8.8 s4 (X1): a command as the tool call a deep brain would have made for it, so what LocAI did on an earlier turn is
+   given to the next deep turn as her own earlier call with its result (qwenResponder.ts history), not as a sentence. The
+   inverse of turn/deepTools.ts macCommandOf: written as the tool this request offers (the full list's own tool, else the
+   short list's on_this_mac; a shortcut as run_shortcut), or null when the request offers neither (then the plain line). */
+const ON_THIS_MAC_KIND: Readonly<Partial<Record<MacCommand['kind'], string>>> = Object.freeze({ open_app: 'open_app', media: 'media', play: 'media', set_timer: 'set_timer', cancel_timer: 'cancel_timer', time_left: 'time_left', browser: 'browser', add_event: 'add_event', add_reminder: 'add_reminder' });
+const OWN_TOOL: Readonly<Record<MacCommand['kind'], string>> = Object.freeze({ open_app: 'open_app', media: 'control_media', play: 'control_media', shortcut: 'run_shortcut', set_timer: 'set_timer', cancel_timer: 'cancel_timer', time_left: 'time_left', browser: 'open_in_browser', add_event: 'add_event', add_reminder: 'add_reminder' });
+/** The tool call for a command, by the tools this request offers, or null. Pure. */
+export function commandToolCall(cmd: MacCommand, offered: ReadonlySet<string>): { name: string; args: Record<string, unknown> } | null {
+  const args: Record<string, unknown> =
+    cmd.kind === 'open_app' ? { name: cmd.name }
+    : cmd.kind === 'media' ? { app: cmd.app, action: cmd.action }
+    : cmd.kind === 'play' ? { app: cmd.app, action: 'play', what: cmd.what, what_is: cmd.whatIs }
+    : cmd.kind === 'shortcut' ? { name: cmd.name, ...(cmd.input ? { input: cmd.input } : {}) }
+    : cmd.kind === 'set_timer' ? { amount: cmd.amount, unit: cmd.unit, ...(cmd.label ? { label: cmd.label } : {}) }
+    : cmd.kind === 'cancel_timer' ? { ...(cmd.label ? { label: cmd.label } : {}) }
+    : cmd.kind === 'browser' ? { action: cmd.action, target: cmd.target, ...(cmd.browser ? { browser: cmd.browser } : {}), ...(cmd.engine ? { engine: cmd.engine } : {}) }
+    : {};
+  const own = OWN_TOOL[cmd.kind];
+  if (offered.has(own)) return { name: own, args };
+  const kind = ON_THIS_MAC_KIND[cmd.kind];
+  if (kind && offered.has('on_this_mac')) { const { what_is: _whatIs, ...rest } = args; void _whatIs; return { name: 'on_this_mac', args: { kind, ...rest } }; }
+  return null;
+}

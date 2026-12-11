@@ -139,7 +139,7 @@ test('twin: manifest, status, and a first post that asks, allows and posts', () 
   c = call('post'); t.invoke(c); assert.deepEqual(c.out.finished, { before: 'not-determined', granted: true, after: 'granted', posted: true, fixture: true });
   c = call('status'); t.invoke(c); assert.equal(c.out.finished.permission, 'granted', 'the answer is remembered, as macOS does');
   c = call('post'); t.invoke(c); assert.equal(c.out.finished.before, 'granted'); assert.equal(c.out.finished.posted, true);
-  c = call('delete'); t.invoke(c); assert.equal(c.out.failed[0], 'policy', 'v6.8.8.8 s4 W2: the twin asks the launcher\'s ledger first, which refuses an operation the module lacks (was unsupported)');
+  c = call('delete'); t.invoke(c); assert.equal(c.out.failed[0], 'unsupported');
   assert.equal(notifyResult({ permission: 'not-determined' }, { before: 'not-determined', granted: true, after: 'granted', posted: true }, true).code, 'NOTIFY_POSTED_AND_SHOWN');
 });
 test('twin: notify-denied never posts and the probe says the permission was denied', () => {

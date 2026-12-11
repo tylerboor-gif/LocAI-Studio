@@ -23,6 +23,8 @@ export const appCode = (root) => bundleApp(root, [
   "export { TURN_TOOLS, TURN_TOOLS_INSTRUCTION, readerMessages, actOfToolCalls, todaysAct, TOOL_ACT, turnToolsNow, turnToolsFor, CALCULATE_TOOL, CALCULATE_RULE } from './src/utils/tai/turn/tools';",
   "export { ROUTER_SCHEMA, ROUTER_INSTRUCTIONS, TURN_FACTS_INSTRUCTIONS, turnFactsSchema, decisionPrompt, boundedExchange } from './src/utils/tai/router/intents';",
   "export { calendarReadRequest, calendarToolRequest } from './src/utils/tai/senses/calendarRange';",
+  // v6.8.8.8 s4 (X4): the app's own history builder, so the mac-history list is asked with history exactly as X1 gives it.
+  "export { qwenHistory, offeredNames } from './src/utils/tai/turn/deepHistory';",
 ].join('\n'), 'replay-readers');
 
 const say = (ctx, t) => { try { (ctx.out ?? process.stdout).write(`${t}\n`); } catch { /* no terminal */ } };
@@ -112,7 +114,8 @@ export async function pccRead(ctx, m, c, today, /** v6.8.8.8 s1 (D4): a named li
   const f = ctx.fetchImpl ?? fetch, t0 = performance.now();
   try {
     const r = await f(`${LAUNCHER}/tai/pcc/chat`, { method: 'POST', headers: { 'x-locai-client': 'locai-app', 'content-type': 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(60_000),
-      body: JSON.stringify({ requestId: `replay-pcc-${c.turn.id}-${Date.now().toString(36)}`, purpose: 'probe', temperature: 0, maxTokens: 300, tools: list?.tools ?? m.TURN_TOOLS, messages: m.readerMessages(c.turn.text, c.before, today, list?.rule ?? '') }) });
+      body: JSON.stringify({ requestId: `replay-pcc-${c.turn.id}-${Date.now().toString(36)}`, purpose: 'probe', temperature: 0, maxTokens: 300, tools: list?.tools ?? m.TURN_TOOLS,
+        messages: c.history ? historyReaderMessages(m, c.turn.text, c.history, today, list) : m.readerMessages(c.turn.text, c.before, today, list?.rule ?? '') }) });
     const ms = Math.round(performance.now() - t0);
     if (!r.ok) return { id: c.turn.id, ok: false, ms, code: `http-${r.status}` };
     const tools = []; let failed = null;
@@ -124,7 +127,7 @@ export async function pccRead(ctx, m, c, today, /** v6.8.8.8 s1 (D4): a named li
     }
     if (failed) return { id: c.turn.id, ok: false, ms, code: failed };
     const act = m.actOfToolCalls(tools), look = tools.find((t) => t.name === 'look_up');
-    return { id: c.turn.id, ok: true, act, ms, ...(act === 'look_up' ? { query: queryOf(look?.arguments) } : {}), ...(act === 'command' ? { mac: macOf(tools) } : {}) };
+    return { id: c.turn.id, ok: true, act, ms, ...(act === 'look_up' ? { query: queryOf(look?.arguments) } : {}), ...(act === 'command' ? { mac: macOf(tools) } : {}), ...(c.history ? { macs: macsOf(tools) } : {}) };
   } catch (e) { return { id: c.turn.id, ok: false, ms: Math.round(performance.now() - t0), code: e?.name === 'TimeoutError' ? 'timeout' : (e?.cause?.code ?? e?.code) === 'ECONNREFUSED' ? 'not-running' : 'request-failed' }; }
 }
 /** The most common failure code among rows (for a NOT RUN step). Pure. */
@@ -168,21 +171,66 @@ export const MAC_SENTENCES = Object.freeze([
   { id: 'mac5', conversation: 'mac', act: 'command', text: 'Cancel that timer.', mac: { kind: 'cancel_timer' } },
   { id: 'mac6', conversation: 'mac', act: 'command', text: 'How long is left on my timer?', mac: { kind: 'time_left' } },
 ]);
+/* v6.8.8.8 s4 (X4): her Mac commands with a conversation behind them. Each of eight made-up sentences is asked once with
+   the same short made-up history, which already holds a 30-second timer set and a time-left, given as X1 gives them (her
+   earlier on_this_mac calls with LocAI's results, rendered by the app's own turn/deepHistory.ts qwenHistory). Eight
+   private-cloud calls. Right of 8; commands repeated from the history (a 30-second timer set again, or a time-left, where
+   the sentence did not ask for it); unwanted commands (any other Mac command it did not ask for). */
+export const MAC_HISTORY_SENTENCES = Object.freeze([
+  { id: 'mh1', conversation: 'mac-history', act: 'command', text: 'Cancel the timer.', mac: { kind: 'cancel_timer' } },
+  { id: 'mh2', conversation: 'mac-history', act: 'command', text: 'Pause the music.', mac: { kind: 'media', action: 'pause' } },
+  { id: 'mh3', conversation: 'mac-history', act: 'command', text: 'Play The Quiet Harbors in Music.', mac: { kind: 'media', action: 'play', what: 'quiet harbors' } },
+  { id: 'mh4', conversation: 'mac-history', act: 'command', text: 'Open Firefox and search for trail running shoes.', mac: { kind: 'browser', action: 'search' } },
+  { id: 'mh5', conversation: 'mac-history', act: 'command', text: 'Start a 45-second timer.', mac: { kind: 'set_timer', seconds: 45 } },
+  { id: 'mh6', conversation: 'mac-history', act: 'command', text: 'How much time is left?', mac: { kind: 'time_left' } },
+  { id: 'mh7', conversation: 'mac-history', act: 'command', text: 'Open Calendar.', mac: { kind: 'open_app', name: 'calendar' } },
+  { id: 'mh8', conversation: 'mac-history', act: 'answer', text: 'What is a good stretch for a stiff back?' },
+]);
+/** The made-up history before each: his two messages and LocAI's two commands with their lines, as turns are stored. */
+export const MAC_HISTORY_TURNS = Object.freeze([
+  { id: 'mh-u1', role: 'user', status: 'final', text: 'Set a timer for 30 seconds.' },
+  { id: 'mh-a1', role: 'assistant', generatedText: 'Timer set for 30 seconds.', route: { answeredBy: 'none', host: { kind: 'status', whole: true },
+    macCommand: { kind: 'set_timer', outcome: 'done', by: 'command-read', steps: [{ cmd: { kind: 'set_timer', ms: 30000, amount: 30, unit: 'seconds', label: null }, line: 'Timer set for 30 seconds.', outcome: 'done' }] } } },
+  { id: 'mh-u2', role: 'user', status: 'final', text: 'How long is left on my timer?' },
+  { id: 'mh-a2', role: 'assistant', generatedText: '20 seconds left on the timer.', route: { answeredBy: 'none', host: { kind: 'status', whole: true },
+    macCommand: { kind: 'time_left', outcome: 'done', by: 'command-read', steps: [{ cmd: { kind: 'time_left' }, line: '20 seconds left on the timer.', outcome: 'done' }] } } },
+]);
+/** The commands the history already holds, as macOf reads them. */
+const HISTORY_COMMANDS = Object.freeze([{ kind: 'set_timer', seconds: 30 }, { kind: 'time_left' }]);
+/** The request's messages with a history: the reader's paragraph, the history as the app renders it for these tools, then
+ *  his sentence. Pure over `m`. */
+export function historyReaderMessages(m, text, history, today, list) {
+  const [system, user] = m.readerMessages(text, [], today, list?.rule ?? '');
+  return [system, ...m.qwenHistory(history, undefined, null, m.offeredNames(list?.tools ?? [])).messages, user];
+}
+/** Is this command one the history already holds? Pure. */
+const fromHistory = (g) => HISTORY_COMMANDS.some((h) => h.kind === g.kind && (h.seconds == null || g.seconds === h.seconds));
+/** A row's commands repeated from the history, and its other unwanted commands, by the sentence it answered. Pure. */
+export function historyMisses(r, t) {
+  const want = t?.mac ?? null, macs = Array.isArray(r?.macs) ? r.macs : [];
+  const own = (g) => !!want && macRight(t, { act: 'command', mac: g });
+  const repeated = macs.filter((g) => !own(g) && fromHistory(g)).length, unwanted = macs.filter((g) => !own(g) && !fromHistory(g)).length;
+  return { repeated, unwanted };
+}
 const argsOf = (raw) => { try { const v = JSON.parse(String(raw ?? '')); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; } };
 const KIND_OF_TOOL = Object.freeze({ open_app: 'open_app', control_media: 'media', set_timer: 'set_timer', cancel_timer: 'cancel_timer', time_left: 'time_left', /* v6.8.8.8 s3 (C3, C5) */ open_in_browser: 'browser', add_event: 'add_event', add_reminder: 'add_reminder' });
 /* v6.8.8.8 s3 (C1): a timer's length is an amount in the unit he said (seconds, minutes or hours; minutes when none). */
 const UNIT_SECONDS = Object.freeze({ seconds: 1, minutes: 60, hours: 3600 });
 const secondsOf = (a) => { const n = Number(a.amount), u = UNIT_SECONDS[String(a.unit ?? '').trim().toLowerCase()] ?? 60; return a.amount !== '' && a.amount != null && Number.isFinite(n) ? Math.round(n * u) : null; };
-/** The first Mac command a reader's calls name, as { kind, name?, action?, seconds? }, or null. Pure. */
-export function macOf(tools) {
+/** Every Mac command a reader's calls name, in order, as { kind, name?, action?, seconds?, what? }. Pure. */
+export function macsOf(tools) {
+  const out = [];
   for (const t of Array.isArray(tools) ? tools : []) {
     const a = argsOf(t?.arguments), kind = t?.name === 'on_this_mac' ? String(a.kind ?? '').trim().toLowerCase() : KIND_OF_TOOL[t?.name];
     if (!kind) continue;
     const seconds = secondsOf(a);
-    return { kind, ...(typeof a.name === 'string' ? { name: a.name.trim().toLowerCase() } : {}), ...(typeof a.action === 'string' ? { action: a.action.trim().toLowerCase() } : {}), ...(seconds != null ? { seconds } : {}) };
+    out.push({ kind, ...(typeof a.name === 'string' ? { name: a.name.trim().toLowerCase() } : {}), ...(typeof a.action === 'string' ? { action: a.action.trim().toLowerCase() } : {}), ...(seconds != null ? { seconds } : {}),
+      ...(typeof a.what === 'string' ? { what: a.what.trim().toLowerCase() } : {}) });
   }
-  return null;
+  return out;
 }
+/** The first Mac command a reader's calls name, or null. Pure. */
+export const macOf = (tools) => macsOf(tools)[0] ?? null;
 /** A row is right: its act, and for a Mac sentence the command it named. Pure. */
 export function macRight(t, r) {
   if (r.act !== t.act) return false;
@@ -192,6 +240,7 @@ export function macRight(t, r) {
   if (t.mac.name && !(g.name ?? '').includes(t.mac.name)) return false;
   if (t.mac.action && g.action !== t.mac.action) return false;
   if (t.mac.seconds != null && g.seconds !== t.mac.seconds) return false;
+  if (t.mac.what && !(g.what ?? '').includes(t.mac.what)) return false;
   return true;
 }
 /** Mac commands asked for where none was wanted: a call that read as a command on a sentence whose act is not one. Pure. */
@@ -204,7 +253,9 @@ export const unwantedMac = (rows, script) => rows.filter((r) => r.ok && r.act ==
 export function pccToolLists(m) {
   const five = [...m.TURN_TOOLS, m.CALCULATE_TOOL];
   return [{ key: 'full', prefix: 'pccFull', tools: [...m.turnToolsNow()] }, { key: 'five', prefix: 'pccFive', tools: five }, { key: 'noLook', prefix: 'pccNoLook', tools: five.filter((t) => nameOf(t) !== 'look_up') },
-    { key: 'short-mac', prefix: 'pccShortMac', tools: [...m.turnToolsFor('short')], withMac: true }]
+    { key: 'short-mac', prefix: 'pccShortMac', tools: [...m.turnToolsFor('short')], withMac: true },
+    // v6.8.8.8 s4 (X4): the short list, asked only the eight mac-history sentences, each with the made-up history.
+    { key: 'mac-history', prefix: 'pccMacHistory', tools: [...m.turnToolsFor('short')], macHistory: true }]
     .map((l) => ({ ...l, rule: l.tools.some((t) => nameOf(t) === 'calculate') ? m.CALCULATE_RULE : '' }));
 }
 /** Look-ups asked for where none was wanted: a call that read as look_up on a sentence whose act is not look_up. Pure. */
@@ -234,15 +285,19 @@ export async function runPccTools(ctx) {
   const every = pccToolLists(m), lists = ctx.onlyList ? every.filter((l) => l.key === ctx.onlyList) : every;
   if (!lists.length) { say(ctx, `--only-list ${ctx.onlyList}: not a list of this step. Its lists: ${every.map((l) => l.key).join(', ')}.`); return { status: 'not-run', code: 'UNKNOWN_LIST' }; }
   const macContexts = MAC_SENTENCES.map((t, i) => ({ turn: t, before: MAC_SENTENCES.slice(0, i).map((x) => ({ said: x.text, reply: '' })) }));
-  const planned = lists.reduce((n, l) => n + chosen.length + (l.withMac ? macContexts.length : 0), 0);
-  say(ctx, `What the private cloud should be handed: ${chosen.length} sentences${lists.some((l) => l.withMac) ? ` (and ${macContexts.length} made-up Mac commands for the short list)` : ''} under ${lists.length} tool list${lists.length === 1 ? '' : 's'} (${planned} private-cloud calls, made-up sentences).`);
+  const historyContexts = MAC_HISTORY_SENTENCES.map((t) => ({ turn: t, before: [], history: MAC_HISTORY_TURNS }));
+  const askedOf = (l) => (l.macHistory ? historyContexts : l.withMac ? [...chosen, ...macContexts] : chosen), judgedOf = (l) => (l.macHistory ? [...MAC_HISTORY_SENTENCES] : l.withMac ? [...set, ...MAC_SENTENCES] : set);
+  const planned = lists.reduce((n, l) => n + askedOf(l).length, 0);
+  const onlyHistory = lists.every((l) => l.macHistory);
+  say(ctx, onlyHistory ? `Her Mac commands with a conversation behind them: ${historyContexts.length} made-up sentences, each after a made-up 30-second timer and a time-left (${planned} private-cloud calls).`
+    : `What the private cloud should be handed: ${chosen.length} sentences${lists.some((l) => l.withMac) ? ` (and ${macContexts.length} made-up Mac commands for the short list)` : ''}${lists.some((l) => l.macHistory) ? ` (and ${historyContexts.length} made-up Mac commands after a made-up history)` : ''} under ${lists.length} tool list${lists.length === 1 ? '' : 's'} (${planned} private-cloud calls, made-up sentences).`);
   const allow = await allowOrAnyway(ctx, planned);
   if (!allow.allowed) return allowanceNotRun(allow);
   const metrics = {}, all = [];
   const out = () => all.length >= 3 && all.every((x) => !x.ok);
   try {
     for (const l of lists) {
-      const rows = [], asked = l.withMac ? [...chosen, ...macContexts] : chosen, judgedOn = l.withMac ? [...set, ...MAC_SENTENCES] : set;
+      const rows = [], asked = askedOf(l), judgedOn = judgedOf(l);
       for (const c of asked) {
         ctx.event?.(`pcc-tools ${l.key} ${c.turn.id}`);
         const r = await pccRead(ctx, m, c, today, l); rows.push(r); all.push(r);
@@ -251,6 +306,12 @@ export async function runPccTools(ctx) {
       }
       if (out()) break;
       Object.assign(metrics, readerMetrics(rows, judgedOn, l.prefix, macRight), { [`${l.prefix}UnwantedLookUps`]: unwantedLookUps(rows, judgedOn) }, l.withMac ? { [`${l.prefix}UnwantedMac`]: unwantedMac(rows, judgedOn) } : {});
+      if (l.macHistory) {
+        const misses = rows.map((r) => historyMisses(r, judgedOn.find((t) => t.id === r.id)));
+        Object.assign(metrics, { [`${l.prefix}Repeated`]: misses.reduce((n, x) => n + x.repeated, 0), [`${l.prefix}Unwanted`]: misses.reduce((n, x) => n + x.unwanted, 0) });
+        say(ctx, `  ${l.key}: ${metrics[`${l.prefix}Right`]}/${judgedOn.length} right, ${metrics[`${l.prefix}Repeated`]} commands repeated from the history, ${metrics[`${l.prefix}Unwanted`]} other commands not wanted, median ${metrics[`${l.prefix}MedianMs`]} ms, ${metrics[`${l.prefix}Failed`]} failed`);
+        continue;
+      }
       say(ctx, `  ${l.key} (${l.tools.length} tools): ${metrics[`${l.prefix}Right`]}/${judgedOn.length} right,${l.withMac ? ` ${metrics[`${l.prefix}UnwantedMac`]} Mac commands not wanted,` : ''} ${metrics[`${l.prefix}UnwantedLookUps`]} look-ups not wanted, median ${metrics[`${l.prefix}MedianMs`]} ms, ${metrics[`${l.prefix}Failed`]} failed; missed ${missedLine(rows, judgedOn, macRight)}`);
     }
   } finally { if (allow.granted) await launcher(ctx, '/tai/pcc/override/end', { kind: 'probe' }).catch(() => undefined); }

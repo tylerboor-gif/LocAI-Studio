@@ -29,9 +29,10 @@ import { operationsOf, NATIVE_OPERATIONS } from './native-operations.mjs';
 
 /**
  * v6.8.8.8 s4 (W2): a stand-in obeys the real gate. Its manifest's operations are the one list's (native-operations.mjs),
- * never its own, and before it answers a call it asks the launcher's ledger function (consent.mjs `capabilityFor`): an
- * operation the ledger refuses is refused here in the ledger's words (code `policy`, as the launcher answers 403), so a
- * test can no longer pass on an operation a real Mac refuses. A seam (`seams`) is not an operation: it stands for what the
+ * never its own, and before it answers an operation the module has it asks the launcher's ledger function (consent.mjs
+ * `capabilityFor`): one the ledger refuses is refused here in the ledger's words (code `policy`, as the launcher answers
+ * 403), so a test can no longer pass on an operation a real Mac refuses. An operation the module does not have gets the
+ * twin's own refusal (as its Swift module words it) and can never be completed. A seam (`seams`) is not an operation: it stands for what the
  * owner does at the Mac (speaking into the simulated microphone, his own click on a page), a test sends it to the stand-in
  * directly, and the ledger refuses it through the launcher (a test proves both). Consent (standing switches, per-use
  * grants) stays the launcher's: a test that needs it goes through the ledger's `authorize`.
@@ -45,10 +46,18 @@ export function obeysLedger(twin, { seams = [] } = {}) {
   twin.manifest = function () { return { ...manifest.call(this), operations: operationsOf(id) }; };
   twin.seams = Object.freeze([...seamSet]);
   twin.invoke = function (call) {
-    if (!seamSet.has(String(call.op ?? ''))) {
-      const need = capabilityFor(id, call.op, call.args ?? {});
-      if (need && typeof need === 'object') return call.fail('policy', need.refuse, 'refused');
+    const op = String(call.op ?? '');
+    if (seamSet.has(op)) return invoke.call(this, call);
+    /* An operation the module does not have: Senses itself answers it with its own refusal (each module in its own words,
+       which the twin mirrors), and through the launcher the ledger refuses it first. The twin answers with its own refusal
+       and may never complete it: a finish becomes the refusal Senses' broker gives an unknown operation. */
+    if (!ops.includes(op)) {
+      const guarded = new Proxy(call, { get: (t, k) => (k === 'finish' ? () => t.fail('unknown-op', `${id} has no operation ${op.slice(0, 40)}.`, 'invalid') : typeof t[k] === 'function' ? t[k].bind(t) : t[k]), set: (t, k, v) => { t[k] = v; return true; } });
+      return invoke.call(this, guarded);
     }
+    // An operation it has: the launcher's ledger decides first, as on a real Mac.
+    const need = capabilityFor(id, op, call.args ?? {});
+    if (need && typeof need === 'object') return call.fail('policy', need.refuse, 'refused');
     return invoke.call(this, call);
   };
   return twin;

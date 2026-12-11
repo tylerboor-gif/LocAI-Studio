@@ -62,13 +62,13 @@ await provesAsync({ ...C, id: 'v6887.s5.f6.two_commands_run_in_order_and_say_one
   assert.deepEqual(nativeCalls.map(c => [c.module, c.op]), [['apps', 'open'], ['media', 'control']], 'in his order, each through the dispatcher');
   assert.deepEqual(nativeCalls.map(c => c.args), [{ name: 'Music' }, { app: 'spotify', action: 'play' }]);
   assert.equal(line, 'Music is open. Playing in Spotify.'); assert.deepEqual(a.said, [line], 'one line said, once (one onText)');
-  assert.equal(a.routes.length, 1, 'one marked route record'); assert.deepEqual(a.routes[0]!.macCommand, { kind: 'open_app', outcome: 'done', by: 'command-read', then: { kind: 'media', outcome: 'done' } }); assert.equal(a.routes[0]!.answeredBy, 'none'); assert.deepEqual(a.routes[0]!.host, { kind: 'status', whole: true });
+  assert.equal(a.routes.length, 1, 'one marked route record'); assert.deepEqual((a.routes[0]!.macCommand as any).steps.map((s: any) => [s.cmd.kind, s.outcome]), [["open_app", "done"], ["media", "done"]], "each step is kept with its outcome"); assert.deepEqual(bare(a.routes[0]!.macCommand), { kind: 'open_app', outcome: 'done', by: 'command-read', then: { kind: 'media', outcome: 'done' } }); assert.equal(a.routes[0]!.answeredBy, 'none'); assert.deepEqual(a.routes[0]!.host, { kind: 'status', whole: true });
   assert.match(a.routes[0]!.reason, /Two Mac commands \(open_app, then media\)/, 'the reason names both');
   assert.equal(pendingMacCommand('s-1'), null, 'nothing waits');
   // by the deep brain's tool: the same line, marked as its tool
   const b = ctx(); await runMacCommands([PAUSE_MUSIC, OPEN_MUSIC], b.c, 'conductor'); assert.equal(b.routes[0]!.macCommand.by, 'deep-brain'); assert.deepEqual(nativeCalls.slice(2).map(c => c.module), ['media', 'apps']);
   // one command through the wrapper is as before: no then, no notRun
-  const c = ctx(); assert.equal(await runMacCommand(OPEN_MUSIC, c.c), 'Music is open.'); assert.deepEqual(c.routes[0]!.macCommand, { kind: 'open_app', outcome: 'done', by: 'command-read' }); assert.match(c.routes[0]!.reason, /^A Mac command \(open_app\)/);
+  const c = ctx(); assert.equal(await runMacCommand(OPEN_MUSIC, c.c), 'Music is open.'); assert.deepEqual(bare(c.routes[0]!.macCommand), { kind: 'open_app', outcome: 'done', by: 'command-read' }); assert.match(c.routes[0]!.reason, /^A Mac command \(open_app\)/);
   // never more than two
   const before = nativeCalls.length, d = ctx(); await runMacCommands([OPEN_MUSIC, PAUSE_MUSIC, PLAY_SPOTIFY], d.c); assert.equal(nativeCalls.length - before, 2, 'a third is never run'); assert.equal(d.routes[0]!.macCommand.then.kind, 'media');
   const none = ctx(); assert.equal(await runMacCommands([], none.c).catch(() => 'threw'), 'threw', 'no command is not a run (the caller never gives none)');
@@ -79,19 +79,19 @@ await provesAsync({ ...C, id: 'v6887.s5.f6.a_first_that_asks_first_holds_the_sec
   setCapabilityAsksFirst(MEDIA_CAPABILITY, false); resetDispatcherForTests(); setDispatchInputsForTests(inputs);   // the open asks first; the media is On her own
   const a = ctx(), line = await runMacCommands([OPEN_MUSIC, PAUSE_MUSIC], a.c);
   assert.equal(line, 'Open Music? Say yes, or no.', 'only the first is asked: one question'); assert.equal(nativeCalls.length, 0, 'nothing ran: not the second either');
-  assert.deepEqual(pendingMacCommand('s-1'), OPEN_MUSIC); assert.deepEqual(a.routes[0]!.macCommand, { kind: 'open_app', outcome: 'asked', by: 'command-read' }, 'the route says it asked; the second is not recorded as run');
+  assert.deepEqual(pendingMacCommand('s-1'), OPEN_MUSIC); assert.deepEqual(bare(a.routes[0]!.macCommand), { kind: 'open_app', outcome: 'asked', by: 'command-read' }, 'the route says it asked; the second is not recorded as run');
   const { inner, w } = wrapped(), b = ctx(), out = await w.respond('Yes please', b.c);
   assert.equal(out, 'Music is open. Paused Music.', 'his yes ran the first, then the second'); assert.deepEqual(inner, [], 'his yes was LocAI\'s to read');
-  assert.deepEqual(nativeCalls.map(c => [c.module, c.op]), [['apps', 'open'], ['media', 'control']]); assert.deepEqual(b.routes[0]!.macCommand, { kind: 'open_app', outcome: 'done', by: 'command-read', then: { kind: 'media', outcome: 'done' } }); assert.deepEqual(b.said, [out]);
+  assert.deepEqual(nativeCalls.map(c => [c.module, c.op]), [['apps', 'open'], ['media', 'control']]); assert.deepEqual(bare(b.routes[0]!.macCommand), { kind: 'open_app', outcome: 'done', by: 'command-read', then: { kind: 'media', outcome: 'done' } }); assert.deepEqual(b.said, [out]);
   assert.equal(pendingMacCommand('s-1'), null, 'spent'); assert.equal(await w.respond('yes', ctx().c), 'inner', 'a second yes runs nothing'); assert.equal(nativeCalls.length, 2);
   // the second asks too: each by its own pill again, so the second is asked after the first ran
   fresh(); const c = ctx(); await runMacCommands([OPEN_MUSIC, PAUSE_MUSIC], c.c); const y = wrapped(), d = ctx();
   const line2 = await y.w.respond('yes', d.c); assert.equal(line2, 'Music is open. Pause in Music? Say yes, or no.', 'the first ran; the second asks by its own pill'); assert.deepEqual(nativeCalls.map(x => x.module), ['apps']); assert.deepEqual(pendingMacCommand('s-1'), PAUSE_MUSIC);
-  assert.deepEqual(d.routes[0]!.macCommand, { kind: 'open_app', outcome: 'done', by: 'command-read', then: { kind: 'media', outcome: 'asked' } });
+  assert.deepEqual(bare(d.routes[0]!.macCommand), { kind: 'open_app', outcome: 'done', by: 'command-read', then: { kind: 'media', outcome: 'asked' } });
   const e = ctx(); assert.equal(await y.w.respond('yes', e.c), 'Paused Music.'); assert.deepEqual(nativeCalls.map(x => x.module), ['apps', 'media']);
   // his no: nothing runs, and the second is recorded as not run
   fresh(); setCapabilityAsksFirst(MEDIA_CAPABILITY, false); resetDispatcherForTests(); setDispatchInputsForTests(inputs); await runMacCommands([OPEN_MUSIC, PAUSE_MUSIC], ctx().c);
-  const f = ctx(), no = await wrapped().w.respond('No thanks', f.c); assert.equal(no, 'Okay, I won\'t.'); assert.equal(nativeCalls.length, 0); assert.deepEqual(f.routes[0]!.macCommand, { kind: 'open_app', outcome: 'declined', by: 'command-read', notRun: 'media' });
+  const f = ctx(), no = await wrapped().w.respond('No thanks', f.c); assert.equal(no, 'Okay, I won\'t.'); assert.equal(nativeCalls.length, 0); assert.deepEqual(bare(f.routes[0]!.macCommand), { kind: 'open_app', outcome: 'declined', by: 'command-read', notRun: 'media' });
   // anything else drops the question and runs nothing
   fresh(); await runMacCommands([OPEN_MUSIC, PAUSE_MUSIC], ctx().c); const g = wrapped(); assert.equal(await g.w.respond('What time is it in Lisbon?', ctx().c), 'inner'); assert.equal(nativeCalls.length, 0); assert.equal(pendingMacCommand('s-1'), null);
 });
@@ -101,15 +101,15 @@ await provesAsync({ ...C, id: 'v6887.s5.f6.a_first_that_fails_stops_the_second_a
   const dispatch = (async (req: { id: string }) => req.id === APP_OPEN_CAPABILITY ? { status: 'failed', reason: 'Music cannot be found', error: new Error('Music cannot be found') } : { status: 'ran', result: { value: {} } }) as never;
   const a = ctx(), line = await runMacCommands([OPEN_MUSIC, PAUSE_MUSIC], a.c, 'owner-intent', { dispatch });
   assert.equal(line, 'Open Music didn\'t happen: Music cannot be found.', 'only the first\'s line'); assert.deepEqual(a.said, [line]);
-  assert.deepEqual(a.routes[0]!.macCommand, { kind: 'open_app', outcome: 'failed', by: 'command-read', notRun: 'media' }, 'the second is recorded as not run'); assert.match(a.routes[0]!.reason, /The next one \(media\) was not run\./);
+  assert.deepEqual(bare(a.routes[0]!.macCommand), { kind: 'open_app', outcome: 'failed', by: 'command-read', notRun: 'media' }, 'the second is recorded as not run'); assert.match(a.routes[0]!.reason, /The next one \(media\) was not run\./);
   assert.equal(nativeCalls.length, 0, 'the second never reached the Mac');
-  for (const status of ['refused', 'declined']) { const r = ctx(); const dd = (async () => ({ status, reason: `it was ${status}.` })) as never; await runMacCommands([OPEN_MUSIC, PAUSE_MUSIC], r.c, 'owner-intent', { dispatch: dd }); assert.deepEqual(r.routes[0]!.macCommand, { kind: 'open_app', outcome: status, by: 'command-read', notRun: 'media' }, `${status}: the second is not run`); }
+  for (const status of ['refused', 'declined']) { const r = ctx(); const dd = (async () => ({ status, reason: `it was ${status}.` })) as never; await runMacCommands([OPEN_MUSIC, PAUSE_MUSIC], r.c, 'owner-intent', { dispatch: dd }); assert.deepEqual(bare(r.routes[0]!.macCommand), { kind: 'open_app', outcome: status, by: 'command-read', notRun: 'media' }, `${status}: the second is not run`); }
   // a second that fails is said after the first, both recorded
   const calls: string[] = []; const second = (async (req: { id: string }) => { calls.push(req.id); return req.id === MEDIA_CAPABILITY ? { status: 'failed', reason: 'no player', error: new Error('no player') } : { status: 'ran', result: { value: {} } }; }) as never;
-  const b = ctx(), l2 = await runMacCommands([OPEN_MUSIC, PAUSE_MUSIC], b.c, 'owner-intent', { dispatch: second }); assert.deepEqual(calls, [APP_OPEN_CAPABILITY, MEDIA_CAPABILITY]); assert.match(l2, /^Music is open\. Pause in Music didn't happen: no player\.$/); assert.deepEqual(b.routes[0]!.macCommand, { kind: 'open_app', outcome: 'done', by: 'command-read', then: { kind: 'media', outcome: 'failed' } });
+  const b = ctx(), l2 = await runMacCommands([OPEN_MUSIC, PAUSE_MUSIC], b.c, 'owner-intent', { dispatch: second }); assert.deepEqual(calls, [APP_OPEN_CAPABILITY, MEDIA_CAPABILITY]); assert.match(l2, /^Music is open\. Pause in Music didn't happen: no player\.$/); assert.deepEqual(bare(b.routes[0]!.macCommand), { kind: 'open_app', outcome: 'done', by: 'command-read', then: { kind: 'media', outcome: 'failed' } });
   // a shortcut first asks its own question: the rest is not run
   const asked: string[] = []; const sc = ctx(), shortcutLine = await runMacCommands([{ kind: 'shortcut', name: 'Morning Mode' }, OPEN_MUSIC], sc.c, 'owner-intent', { askShortcut: (async (name: string) => { asked.push(name); return { line: 'Run Morning Mode with no input? Say yes, or tap Run.', ran: false }; }) as never });
-  assert.equal(shortcutLine, 'Run Morning Mode with no input? Say yes, or tap Run.'); assert.deepEqual(asked, ['Morning Mode']); assert.deepEqual(sc.routes[0]!.macCommand, { kind: 'shortcut', outcome: 'asked', by: 'command-read', notRun: 'open_app' }); assert.equal(pendingMacCommand('s-1'), null, 'a shortcut\'s question is its own (never this one)'); assert.equal(nativeCalls.length, 0);
+  assert.equal(shortcutLine, 'Run Morning Mode with no input? Say yes, or tap Run.'); assert.deepEqual(asked, ['Morning Mode']); assert.deepEqual(bare(sc.routes[0]!.macCommand), { kind: 'shortcut', outcome: 'asked', by: 'command-read', notRun: 'open_app' }); assert.equal(pendingMacCommand('s-1'), null, 'a shortcut\'s question is its own (never this one)'); assert.equal(nativeCalls.length, 0);
 });
 
 /* ── the read: readCommand's pair, the router, the hybrid brain (v6.8.8.8 s3 Gate R: two small questions, not one call) ── */
@@ -249,3 +249,6 @@ await provesAsync({ ...C, id: 'v6887.s5.f7.with_the_read_off_nothing_is_read_fir
 });
 
 finishEvidenceSuite('v6887-s5-two-commands');
+
+// v6.8.8.8 s4 (X1): the turn record now also carries `steps`; these older proofs compare the fields they always did.
+function bare(m: unknown) { const { steps: _steps, ...rest } = m as Record<string, unknown>; return rest; }

@@ -2,7 +2,7 @@
 // mac/commands.ts (browserTarget, commandCall, doneLine, runMacCommands, the two new executors through the real governed
 // dispatcher and its resolver), router/commandRead.ts (readingOf, commandOfReading), turn/deepTools.ts (macCommandOf),
 // turn/tools.ts (the tools), capabilities/declared.ts, senses/calendarIntent.ts and senses/reminderCreate.ts (the wrappers and
-// addEventFromWords / addReminderFromWords), hostText.ts (hostDeed, deedNote) and qwenResponder.ts (qwenHistory), over a stub
+// addEventFromWords / addReminderFromWords), hostText.ts (hostDeed, deedLine) and qwenResponder.ts (qwenHistory), over a stub
 // dispatch (made-up results), a stub launcher transport (made-up Music and browser answers) and stub drafts. Made-up titles,
 // artists and addresses; a fixed clock for the drafts (never today). No Mac, no model, no network. $0.
 // Proves: C1 a timer is 5 seconds to 24 hours (4 s and 25 h refused), and "30 seconds" from the read, from set_timer and from
@@ -16,8 +16,9 @@
 // says so in one line (mounted in v6888-s3-gate-c-everyday.tsx); C5 add_event and add_reminder from the deep brain's tools,
 // on_this_mac and the read all reach addEventFromWords / addReminderFromWords with his words, done only when it was made, and
 // the word rules still answer an add (with "add it again" one per conversation whichever path asked); C6 after LocAI's line about
-// what it did on a turn, the next deep turn is given that line as LocAI's fact (not hers), a line that only narrates is not, her
-// own words are unchanged, and the paid lane's withheld turns carry nothing; the turn-done types file names every export.
+// what it did on a turn, a request with no tools is given that line as one plain past-tense line in that turn's own reply (rewritten in
+// v6.8.8.8 s4 Gate X, rule 19: the bracketed note at the start of his next message is gone, and a request with tools is proved in
+// v6888-s4-gate-x.ts), a line that only narrates is not, her own words are unchanged, and the paid lane's withheld turns carry nothing; the turn-done types file names every export.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
@@ -34,7 +35,7 @@ import { loadShortcutPrefs, resetShortcutPrefsForTests, setCapabilityAsksFirst }
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { addEventFromWords, resetCalendarRequestsForTests, withCalendarRequests } from '../../src/utils/tai/senses/calendarIntent';
 import { addReminderFromWords, withReminderRequests } from '../../src/utils/tai/senses/reminderCreate';
-import { hostDeed, deedNote, hostPart } from '../../src/utils/tai/hostText';
+import { hostDeed, deedLine, hostPart } from '../../src/utils/tai/hostText';
 import { qwenHistory, interruptedNote } from '../../src/utils/tai/qwenResponder';
 import { cloudSafeHistory } from '../../src/utils/tai/sourcePolicy';
 import { PERSONA_RECORD } from '../../src/utils/tai/personaRecord';
@@ -345,7 +346,7 @@ const turn = (id: string, text: string, route: Record<string, unknown>, extra: R
 const DEED = turn('a1', 'Timer set for 30 seconds.', { answeredBy: 'none', host: { kind: 'status', whole: true }, macCommand: { kind: 'set_timer', outcome: 'done', by: 'command-read' } });
 const sent = (turns: TaiTurnV1[], currentTurnId?: string) => qwenHistory(turns, currentTurnId, null);
 
-proves({ ...C, id: 'v6888.s3.c6.hostDeed_reads_what_LocAI_did_from_the_turns_record_not_its_words', sourceRef: 'hostText.ts hostDeed, deedNote, hostPart' }, () => {
+proves({ ...C, id: 'v6888.s3.c6.hostDeed_reads_what_LocAI_did_from_the_turns_record_not_its_words', sourceRef: 'hostText.ts hostDeed, deedLine, hostPart' }, () => {
   const host = { kind: 'status', whole: true };
   for (const outcome of ['done', 'asked', 'declined', 'refused', 'failed', 'not-done']) assert.equal(hostDeed(turn('a', 'Some made-up line.', { host, macCommand: { kind: 'open_app', outcome, by: 'deep-brain' } })), 'Some made-up line.', `a Mac command (${outcome})`);
   for (const outcome of ['kept', 'corrected', 'already', 'not-kept']) assert.equal(hostDeed(turn('a', 'A keep line.', { host, kept: { outcome } })), 'A keep line.', `a keep (${outcome})`);
@@ -355,15 +356,15 @@ proves({ ...C, id: 'v6888.s3.c6.hostDeed_reads_what_LocAI_did_from_the_turns_rec
   assert.equal(hostDeed(user('u', 'Set a timer')), null, 'a user turn'); assert.equal(hostDeed(turn('a', '   ', { host, macCommand: { kind: 'time_left', outcome: 'done' } })), null, 'an empty line');
   const lead = turn('a', 'Reminder made. Then her answer follows here.', { host: { kind: 'status', leadChars: 14 }, macCommand: { kind: 'add_reminder', outcome: 'done' } }); assert.equal(hostDeed(lead), 'Reminder made.', 'only LocAI\'s part of the text'); assert.equal(hostPart('Her words. LocAI line.', { kind: 'status', tailChars: 11 }), 'LocAI line.');
   assert.equal(hostDeed(turn('a', `  ${'word '.repeat(200)}`, { host, macCommand: { kind: 'open_app', outcome: 'done' } }))!.length, 300, 'bounded to 300 characters');
-  assert.equal(deedNote('Timer set for 30 seconds.'), `[LocAI, not ${PERSONA_RECORD.spokenName}, did this on that turn and said: "Timer set for 30 seconds."]`);
+  assert.equal(deedLine('Timer set for 30 seconds.'), `On that turn LocAI told ${PERSONA_RECORD.boss.name}: "Timer set for 30 seconds."`);
 });
 
-proves({ ...C, id: 'v6888.s3.c6.the_next_deep_turn_is_given_the_deed_as_locais_not_hers_and_a_narration_is_not_carried', sourceRef: 'qwenResponder.ts historyMessages / qwenHistory → hostText.ts hostDeed, deedNote' }, () => {
-  const note = deedNote('Timer set for 30 seconds.');
+proves({ ...C, id: 'v6888.s3.c6.a_request_with_no_tools_is_given_the_deed_as_one_plain_line_in_that_turns_own_reply_and_a_narration_is_not_carried', sourceRef: 'qwenResponder.ts qwenHistory → turn/deepHistory.ts historyMessages → hostText.ts hostDeed, deedLine' }, () => {
+  const line = deedLine('Timer set for 30 seconds.');
   const h = sent([user('u1', 'Set a timer for 30 seconds'), DEED, user('u2', 'How long is left?')], 'cur');
-  assert.deepEqual(h.messages, [{ role: 'user', content: 'Set a timer for 30 seconds' }, { role: 'user', content: `${note}\n\nHow long is left?` }], 'the next user message carries the fact; LocAI\'s line is not an assistant message');
-  assert.ok(!h.messages.some(m => m.role === 'assistant'), 'never given as hers'); assert.deepEqual(h.ids, ['u1', 'u2']);
-  assert.equal(sent([user('u1', 'Set a timer for 30 seconds'), DEED]).trailingNote, note, 'at the end of the history it is the trailing note');
+  assert.deepEqual(h.messages, [{ role: 'user', content: 'Set a timer for 30 seconds' }, { role: 'assistant', content: line }, { role: 'user', content: 'How long is left?' }], 'one plain line in that turn\'s own reply; his message is his words only');
+  assert.ok(h.messages.every(m => !m.content.includes('[LocAI') && !m.content.includes('did this on that turn')), 'never bracketed'); assert.deepEqual(h.ids, ['u1', 'a1', 'u2']);
+  assert.equal(sent([user('u1', 'Set a timer for 30 seconds'), DEED]).trailingNote, null, 'nothing is held for his next message'); assert.deepEqual(sent([user('u1', 'Set a timer for 30 seconds'), DEED]).messages.at(-1), { role: 'assistant', content: line });
   // a narration with no deed record is still held back from every model
   const narr = turn('a1', 'Checking the schedule…', { answeredBy: 'none', host: { kind: 'status', whole: true } });
   const n = sent([user('u1', 'What is on my schedule?'), narr, user('u2', 'ok?')]);
@@ -371,19 +372,19 @@ proves({ ...C, id: 'v6888.s3.c6.the_next_deep_turn_is_given_the_deed_as_locais_n
   // her own words are as they were: answered turns come through as hers, with no note
   const hers = turn('a1', 'Lima.', { answeredBy: 'qwen' }), plain = sent([user('u1', 'Capital of Peru?'), hers, user('u2', 'Thanks')]);
   assert.deepEqual(plain.messages, [{ role: 'user', content: 'Capital of Peru?' }, { role: 'assistant', content: 'Lima.' }, { role: 'user', content: 'Thanks' }]); assert.equal(plain.trailingNote, null);
-  // a deed turn that also carried her words after LocAI's line: hers stay as hers, LocAI's line becomes the note
+  // a deed turn that also carried her words after LocAI's line: her words first, then the plain line, in her turn's own reply
   const both = turn('a1', 'Timer set for 30 seconds. Good luck with the pasta.', { answeredBy: 'qwen', host: { kind: 'status', leadChars: 25 }, macCommand: { kind: 'set_timer', outcome: 'done', by: 'deep-brain' } });
   const b = sent([user('u1', 'Set a timer and wish me luck'), both, user('u2', 'Thanks')]);
-  assert.deepEqual(b.messages, [{ role: 'user', content: 'Set a timer and wish me luck' }, { role: 'assistant', content: 'Good luck with the pasta.' }, { role: 'user', content: `${note}\n\nThanks` }], 'her words as hers, the deed as LocAI\'s');
-  // a cut-short reply keeps its interrupted note and adds the deed
+  assert.deepEqual(b.messages, [{ role: 'user', content: 'Set a timer and wish me luck' }, { role: 'assistant', content: `Good luck with the pasta.\n\n${line}` }, { role: 'user', content: 'Thanks' }], 'her words, then LocAI\'s line; his next message is untouched');
+  // a cut-short reply keeps its interrupted note (about her reply, so it stays at the start of his next message); the deed is in her turn
   const cut = turn('a1', 'Timer set for 30 seconds. Good luck with the pasta and the rest of it.', { answeredBy: 'qwen', host: { kind: 'status', leadChars: 25 }, macCommand: { kind: 'set_timer', outcome: 'done' } }, { delivery: 'interrupted', heardText: 'Timer set for 30 seconds. Good luck' });
-  const ct = sent([user('u1', 'Set a timer'), cut, user('u2', 'Thanks')]).messages.at(-1)!.content; assert.ok(ct.includes(note) && ct.includes(interruptedNote('Good luck')) && ct.endsWith('Thanks'), 'the deed is kept with the cut-short note'); assert.ok(ct.indexOf(note) < ct.indexOf('Thanks'));
+  const ct = sent([user('u1', 'Set a timer'), cut, user('u2', 'Thanks')]).messages; assert.equal(ct.at(-1)!.content, `${interruptedNote('Good luck')}\n\nThanks`, 'the interrupted note is unchanged and carries no deed'); assert.ok(ct[1]!.content.endsWith(line), 'the deed is in the assistant turn');
   // the current turn's own record is not read back to it
   assert.deepEqual(sent([user('u1', 'Set a timer'), DEED], 'a1').messages, [{ role: 'user', content: 'Set a timer' }]); assert.equal(sent([user('u1', 'Set a timer'), DEED], 'a1').trailingNote, null);
-  // two deeds in a row each reach their own next message
+  // two deeds in a row each sit in their own turn
   const D2 = turn('a2', 'Opened Notes.', { answeredBy: 'none', host: { kind: 'status', whole: true }, macCommand: { kind: 'open_app', outcome: 'done' } });
   const two = sent([user('u1', 'Timer'), DEED, user('u2', 'Open Notes'), D2, user('u3', 'Thanks')]).messages;
-  assert.deepEqual(two.map(m => m.content), ['Timer', `${note}\n\nOpen Notes`, `${deedNote('Opened Notes.')}\n\nThanks`]);
+  assert.deepEqual(two.map(m => m.content), ['Timer', line, 'Open Notes', deedLine('Opened Notes.'), 'Thanks']);
 });
 
 proves({ ...C, id: 'v6888.s3.c6.the_paid_lane_gives_no_deed_for_a_turn_it_withheld', sourceRef: 'sourcePolicy.ts cloudSafeHistory ({ paid: true }) runs before qwenResponder.ts qwenHistory (the paid branch)' }, () => {
@@ -391,9 +392,9 @@ proves({ ...C, id: 'v6888.s3.c6.the_paid_lane_gives_no_deed_for_a_turn_it_withhe
   const turns = [user('u1', 'Add the dentist to my calendar'), marked, user('u2', 'Thanks')];
   const off = cloudSafeHistory(turns, {}, { paid: true });
   assert.deepEqual(off.withheld.map(w => w.id), ['a1'], 'the paid lane withholds the turn that read his calendar');
-  const h = sent(off.history); assert.ok(!JSON.stringify(h).includes('Dentist'), 'nothing of that turn, and no deed, is carried'); assert.equal(h.trailingNote, null); assert.ok(!h.messages.some(m => m.content.includes('LocAI, not')));
-  const on = sent(cloudSafeHistory(turns, { calendar: true }, { paid: true }).history); assert.ok(on.messages.some(m => m.content.includes(deedNote('Added “Dentist” in Home.'))), 'with calendar allowed, the deed goes');
-  const unmarked = sent(cloudSafeHistory([user('u1', 'Set a timer'), DEED, user('u2', 'Thanks')], {}, { paid: true }).history); assert.ok(unmarked.messages.some(m => m.content.includes(deedNote('Timer set for 30 seconds.'))), 'a timer reads no source, so it is carried');
+  const h = sent(off.history); assert.ok(!JSON.stringify(h).includes('Dentist'), 'nothing of that turn, and no deed, is carried'); assert.equal(h.trailingNote, null); assert.ok(!h.messages.some(m => m.content.includes('LocAI told')));
+  const on = sent(cloudSafeHistory(turns, { calendar: true }, { paid: true }).history); assert.ok(on.messages.some(m => m.role === 'assistant' && m.content.includes(deedLine('Added “Dentist” in Home.'))), 'with calendar allowed, the deed goes');
+  const unmarked = sent(cloudSafeHistory([user('u1', 'Set a timer'), DEED, user('u2', 'Thanks')], {}, { paid: true }).history); assert.ok(unmarked.messages.some(m => m.role === 'assistant' && m.content.includes(deedLine('Timer set for 30 seconds.'))), 'a timer reads no source, so it is carried');
 });
 
 /* ── the types file for turn-done.mjs names every export (the last CI lane escalated UNCOVERED on it) ── */
@@ -405,4 +406,4 @@ proves({ claim: undefined as never, evidence: 'source-static', id: 'v6888.s3.c.t
   assert.deepEqual(exported.filter(k => !named.has(k)), [], 'scripts/tai-native/turn-done.d.mts declares every export of scripts/tai-native/turn-done.mjs');
 });
 
-finishEvidenceSuite('v6.8.8.8 session 3 Gate C — a timer of any length, play something he names, a page or a search, everyday commands on her own, an event or a reminder as a command, what LocAI did goes to the next deep turn');
+finishEvidenceSuite('v6.8.8.8 session 3 Gate C — a timer of any length, play something he names, a page or a search, everyday commands on her own, an event or a reminder as a command, what LocAI did is one plain line for a request with no tools');

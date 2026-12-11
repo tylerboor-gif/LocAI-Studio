@@ -20,6 +20,7 @@ import { serviceCost } from '../../servicePricing';
 import { storedAuxiliaryCredentials } from '../../providerConnections';
 import type { BudgetRef } from '../../inferenceBroker';
 import type { Effort } from '../../modelCapabilities';
+import { plainDeeds, type DeepMessage } from '../turn/deepHistory';
 
 export * from './paidChoice';
 import { paidModelOf, paidToolOffers, paidChoice, providerName, notePaidChoiceChanged, resetPaidChoiceForTests, type PaidProvider, type PaidModel } from './paidChoice';
@@ -48,7 +49,30 @@ export const paidBudget = (): BudgetRef => ({ id: `tia-paid:${RUN_STAMP}`, ceili
 /* ── the call: the deep seat's request in, the deep seat's stream out (qwenResponder.ts transport `paid`) ── */
 export interface PaidIdentity { id: string; configSha256: string; runtime: 'provider'; runtimeVersion: string; fixture: false; contextTokens: number }
 export const paidIdentity = (m: PaidModel): PaidIdentity => ({ id: `paid-${m.id}`, configSha256: 'provider', runtime: 'provider', runtimeVersion: m.provider, fixture: false, contextTokens: 0 });
-type Message = { role: string; content: string };
+type Message = DeepMessage;
+/** A turn as Claude's sender takes it: text, or blocks (her earlier tool calls and their results). */
+type ClaudeTurn = { role: 'user' | 'assistant'; content: string | Array<{ type: string; text?: string; id?: string; name?: string; input?: unknown; tool_use_id?: string; content?: string }> };
+/** v6.8.8.8 s4 (X1): the deep seat's messages as Claude's own turns: her earlier calls as `tool_use` blocks and their
+ *  results as a user turn of `tool_result` blocks (Claude's own form, as its sender's tool rounds already send them); text
+ *  as text. The system message is taken apart (Claude reads it as `system`). Pure. */
+export function claudeTurns(messages: readonly Message[]): ClaudeTurn[] {
+  const out: ClaudeTurn[] = [];
+  for (const m of messages) {
+    if (m.role === 'system') continue;
+    if (m.role === 'assistant' && m.tool_calls) {
+      out.push({ role: 'assistant', content: [...(m.content.trim() ? [{ type: 'text', text: m.content }] : []),
+        ...m.tool_calls.map(c => { let input: unknown = {}; try { input = JSON.parse(c.function.arguments); } catch { /* none */ } return { type: 'tool_use', id: c.id, name: c.function.name, input: input && typeof input === 'object' ? input : {} }; })] });
+      continue;
+    }
+    if (m.role === 'tool') {
+      const block = { type: 'tool_result', tool_use_id: m.tool_call_id, content: m.content }, last = out.at(-1);
+      if (last?.role === 'user' && Array.isArray(last.content) && last.content.every(b => b.type === 'tool_result')) last.content.push(block); else out.push({ role: 'user', content: [block] });
+      continue;
+    }
+    out.push({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content });
+  }
+  return out;
+}
 /** What one paid turn cost and used, for the turn's record (L1.4; P7: the hosted tools it had on and what they did). */
 export interface PaidReceipt { provider: PaidProvider; model: string; inputTokens: number | null; outputTokens: number | null; costUsd: number | null; streamed: boolean;
   /** P7: his hosted tools on for this turn, the uses the provider reported, and their share of the cost when it is known. */
@@ -82,7 +106,10 @@ export async function paidGenerate(body: { requestId: string; messages: Message[
   if (!ready.ready) return refusal(503, ready.why, ready.reason);
   const m = ready.model, c = paidChoice()!, key = keyOf(m.provider);
   const system = body.messages[0]?.role === 'system' ? body.messages[0].content : '';
-  const turns = body.messages.filter((x, i) => !(i === 0 && x.role === 'system')).filter(x => x.role === 'user' || x.role === 'assistant');
+  /* v6.8.8.8 s4 (X1): her earlier calls go to Claude as its own tool_use and tool_result blocks. Gemini replays only the steps
+     it signed itself (geminiInteractionsEngine.ts: steps are never rebuilt from text), so it reads each as the plain line. */
+  const rest = body.messages.filter((x, i) => !(i === 0 && x.role === 'system'));
+  const turns = plainDeeds(rest).filter(x => x.role === 'user' || x.role === 'assistant');
   const enc = new TextEncoder(), requestId = body.requestId;
   const hosted = (c.tools ?? []).filter(t => paidToolOffers(m).some(o => o.id === t));
   const fns = (body.tools ?? []).filter(t => t?.type === 'function' && t.function?.name).map(t => ({ name: t.function.name, description: t.function.description, parameters: t.function.parameters }));
@@ -118,7 +145,7 @@ export async function paidGenerate(body: { requestId: string; messages: Message[
           } else {
             type ClaudeUsage = { inputTokens: number; outputTokens: number; cost: number; estimated?: boolean; missing?: boolean };
             const got: { usage: ClaudeUsage | null } = { usage: null };
-            await (engines.claude ?? sendClaudeMessage)(key, turns, { model: m.id, systemPrompt: system, maxTokens: c.maxOutput, temperature: 1, effort: claudeEffort(c.level), thinkingMode: 'adaptive', trace,
+            await (engines.claude ?? sendClaudeMessage)(key, claudeTurns(rest), { model: m.id, systemPrompt: system, maxTokens: c.maxOutput, temperature: 1, effort: claudeEffort(c.level), thinkingMode: 'adaptive', trace,
               ...Object.fromEntries(hosted.map(t => [t, true])), ...(fns.length ? { clientTools: fns, onClientTool: (n: string, a: Record<string, unknown>) => onCall(n, a), maxToolRounds: 2 } : {}),
               onToolEvent: (ev: { tool: string; title?: string }) => { if (ev.tool !== 'function_call') use(ev.tool === 'web_search' ? 'webSearch' : ev.tool === 'code_interpreter' ? 'codeInterpreter' : ev.tool); } },
               onChunk, () => undefined, (u) => { got.usage = u; }, own.signal);

@@ -28,7 +28,7 @@ await provesAsync({ claim: ['v685.broker_protocol'], id: 'v685.m1.handshake_capa
   try {
     const st = await s.ensure('senses');
     assert.equal(st.state, 'ready'); assert.ok(st.pid); assert.equal(st.hello.os.build, 'FIXTURE');
-    assert.deepEqual(st.manifest.map((m: any) => m.id), ['system', 'appleModel', 'imageSource', 'vision', 'language', 'calendar', 'spotlight', 'shortcuts', 'volume', 'handPose', 'objectLift', 'contacts', 'privateCloud', 'notify', 'reminders']);   // v6.8.8.6 V3: notify (probe-only twin); session 2 Gate B: reminders (the fixture serves senses.reminders); v6.8.6.6: volume, handPose (Desk Lab), contacts // M6 senses; v6.8.6 Gate A shortcuts
+    assert.deepEqual(st.manifest.map((m: any) => m.id), ['system', 'appleModel', 'imageSource', 'vision', 'language', 'calendar', 'spotlight', 'shortcuts', 'volume', 'handPose', 'objectLift', 'contacts', 'privateCloud', 'notify', 'reminders', 'mail', 'apps', 'media']);   // v6.8.8.6 V3: notify (probe-only twin); session 2 Gate B: reminders (the fixture serves senses.reminders); v6.8.6.6: volume, handPose (Desk Lab), contacts // M6 senses; v6.8.6 Gate A shortcuts
     assert.deepEqual(readdirSync(s.socketDir()).filter(f => f.endsWith('.token')), [], 'the one-time token file is deleted after the handshake');
     assert.equal(statSync(join(s.socketDir(), 'b.sock')).mode & 0o777, 0o600);
     const r = await s.invoke('senses', 'system', 'ping', {}, { consentRef: 'consent-test-1' });

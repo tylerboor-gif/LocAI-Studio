@@ -72,8 +72,18 @@ type TurnTool = ReturnType<typeof fn>;
    as the six, so no command behaves differently by which list named it. */
 export const ON_THIS_MAC_KINDS = Object.freeze(['open_app', 'media', 'set_timer', 'cancel_timer', 'time_left', /** v6.8.8.8 s3 (C3, C5) */ 'browser', 'add_event', 'add_reminder'] as const);
 export type OnThisMacKind = typeof ON_THIS_MAC_KINDS[number];
-export const ON_THIS_MAC_TOOL = fn('on_this_mac', `Do one thing on ${him}'s Mac when he asks for it: open an app (never quit, hide or close one); play, pause, skip or go back in Music, TV or Spotify, or play something he names; start a timer; cancel a timer; say how long is left on his timers; open a web page or search the web in his browser; or add an event or a reminder (LocAI drafts it from his words and he reviews it).`, {
-  kind: { type: 'string', description: 'Which: open_app, media, set_timer, cancel_timer, time_left, browser, add_event or add_reminder.' },
+/* v6.8.8.8 s4 (X3): each kind said plainly, with the details it needs, so a cancel is never read as a set and a question
+   about time left is never a new timer. No sentence from the command samples or the replay is in the wording. */
+export const ON_THIS_MAC_TOOL = fn('on_this_mac', `Do one thing on ${him}'s Mac that he asks for in this message. kind says which:
+open_app: open an app by its name (never quit, hide or close one).
+media: play, pause, skip to the next or go back to the previous in Music, TV or Spotify; with what, play a song, album, artist or playlist he names in Music or Spotify.
+set_timer: start a new timer of the length he says (amount and unit).
+cancel_timer: stop a timer that is running (label only when he says which).
+time_left: say how long is left on his timers.
+browser: open a web address (action open, target the address) or search the web (action search, target the words), in the browser he names or his own.
+add_event: add an event to his calendar; LocAI drafts it from his words and he reviews it.
+add_reminder: add a reminder; LocAI drafts it from his words and he reviews it.`, {
+  kind: { type: 'string', description: 'Which one: open_app, media, set_timer, cancel_timer, time_left, browser, add_event or add_reminder.' },
   name: { type: 'string', description: 'open_app: the app\'s name, as it shows in Applications.' },
   app: { type: 'string', description: 'media: music, tv or spotify.' },
   action: { type: 'string', description: 'media: play, pause, next or previous. browser: open or search.' },

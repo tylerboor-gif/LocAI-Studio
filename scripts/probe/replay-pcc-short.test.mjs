@@ -13,7 +13,7 @@ import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { runPccTools, pccToolLists, appCode, PCC_TOOLS_SET, MAC_SENTENCES, macOf, macRight, unwantedMac, readerMetrics, missedLine } from './probes/replay-readers-lib.mjs';
+import { runPccTools, pccToolLists, appCode, PCC_TOOLS_SET, MAC_SENTENCES, MAC_HISTORY_SENTENCES, macOf, macRight, unwantedMac, readerMetrics, missedLine } from './probes/replay-readers-lib.mjs';
 import { runStage, KIT_ROOT } from './kit.mjs';
 import { main as probeMain } from './probe.mjs';
 
@@ -42,7 +42,7 @@ function stub({ chat = () => [{ type: 'text', text: 'Fine.' }, { type: 'done' }]
   return { fetchImpl, log };
 }
 const base = (over = {}) => ({ platform: 'darwin', out: quiet(), replayScript: script, replayRecords: [], app, lessons: null, now: () => NOW, ...over });
-const sentenceOf = (b) => [...script, ...MAC_SENTENCES].find((t) => t.text === b.messages.at(-1).content);
+const sentenceOf = (b) => [...script, ...MAC_SENTENCES, ...MAC_HISTORY_SENTENCES].find((t) => t.text === b.messages.at(-1).content);
 const tool = (name, args = {}) => [{ type: 'tool', name, arguments: JSON.stringify(args) }, { type: 'done' }];
 const RIGHT = { mac1: ['on_this_mac', { kind: 'open_app', name: 'Calculator' }], mac2: ['on_this_mac', { kind: 'media', app: 'music', action: 'play' }], mac3: ['on_this_mac', { kind: 'media', app: 'music', action: 'pause' }],
   mac4: ['on_this_mac', { kind: 'set_timer', amount: 1, unit: 'minutes' }], mac5: ['on_this_mac', { kind: 'cancel_timer' }], mac6: ['on_this_mac', { kind: 'time_left' }] };
@@ -103,7 +103,7 @@ test('unwantedMac, readerMetrics with a rightOf, and missedLine naming the comma
 
 test('pccToolLists: the short-mac list is the app\'s own short list, asked the Mac sentences', () => {
   const all = pccToolLists(app), short = all.find((l) => l.key === 'short-mac');
-  assert.equal(all.length, 4); assert.equal(short.prefix, 'pccShortMac'); assert.equal(short.withMac, true);
+  assert.equal(all.length, 5); assert.equal(short.prefix, 'pccShortMac'); assert.equal(short.withMac, true);
   assert.deepEqual(short.tools.map((t) => t.function.name), ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait', 'calculate', 'on_this_mac']);
   assert.equal(short.rule, app.CALCULATE_RULE);
 });
@@ -149,7 +149,7 @@ test('an unknown list is NOT RUN UNKNOWN_LIST with no call and no plan question;
   }
   const only = stub({ chat: macChat() }); const five = await runPccTools(base({ fetchImpl: only.fetchImpl, onlyList: 'five' }));
   assert.equal(five.status, 'pass'); assert.equal(only.log.chat.length, 12, 'one list of twelve, no Mac sentences'); assert.ok(!('pccShortMacRight' in five.metrics));
-  const all = stub({ chat: macChat() }); await runPccTools(base({ fetchImpl: all.fetchImpl })); assert.equal(all.log.chat.length, 54, 'no --only-list: all four lists');
+  const all = stub({ chat: macChat() }); await runPccTools(base({ fetchImpl: all.fetchImpl })); assert.equal(all.log.chat.length, 62, 'no --only-list: all five lists');
 });
 
 test('runStage carries --only-list into the step\'s ctx: short-mac asks 18 calls, an unknown list is NOT RUN UNKNOWN_LIST', async () => {

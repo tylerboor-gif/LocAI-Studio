@@ -10,7 +10,7 @@ import { ABOUT_TY_TURN_LINE, CONTINUED_TURN_LINE, NO_LATER_LINE, QWEN_CURRENT_FA
 export { qwenCheckupInstructions } from './qwenPrompt';
 import { nowLine } from './now';
 import { PCC_DEEP_MANIFEST } from './brains/manifests';
-import { modelTurn, hostDeed, deedNote } from './hostText';
+import { qwenHistory, messageChars, offeredNames, interruptedNote, QWEN_HISTORY_BUDGET_CHARS, QWEN_HISTORY_TRIM_TO, type DeepMessage } from './turn/deepHistory';
 import { loadTaiBehavior, subscribeTaiBehavior } from './behaviorPrefs';
 import { qwenSystemLayers, qwenSystemPrefix } from './qwenPrompt';
 export { qwenSystemLayers, qwenSystemPrefix, type QwenPromptInputs } from './qwenPrompt';
@@ -26,7 +26,7 @@ import { noteLookOnTurn } from './capabilities/actionState';
 import { directLook, readLookChoice, appleLookChoiceReader, type LookChoiceReader, lookChoiceClarification, lookChoiceLapsedText, LOOK_CHOICE_MAX_UNCLEAR, type DirectLookDeps, type LookTargetOption } from './senses/lookDirect';
 import { askApplePictureAnySize, fittedFromDataUri, type ApplePictureOutcome, type PictureImage } from './bench/applePicture';
 import { PERSONA_RECORD } from './personaRecord';
-import { packContext, sliceChars } from './context/budget';
+import { packContext } from './context/budget';
 import { cloudProGenerate, cloudProReadiness, CLOUD_PRO_IDENTITY } from './brains/cloudPro';   // v6.8.8.7 s2 (Gate D1)
 import { searchedNothing, searchedNothingLine } from './browser/searchedNow';   // v6.8.8.7 s3 (F6)
 import { paidGenerate, paidReadiness, paidIdentity, type PaidReceipt } from './brains/paidBrain';   // v6.8.8.7 s3 (L1)
@@ -45,11 +45,12 @@ export const QWEN_RESTART_WAIT_MS = 30_000;
  *  every token, and older turns drop first (whole turns, never the current one). In the hybrid mode Apple's summary of
  *  older turns usually keeps the history well under it.
  *  v6.8.7.1 Gate 4 (D5): the cap is the one packer's history slice for Qwen's 16K window (15%: 7,371 characters). */
-export const QWEN_HISTORY_BUDGET_CHARS = sliceChars('qwen', 'history');
+// v6.8.8.8 s4 (X1): earlier turns are rendered in turn/deepHistory.ts; re-exported here as before.
+export { qwenHistory, interruptedNote, QWEN_HISTORY_BUDGET_CHARS, QWEN_HISTORY_TRIM_TO };
 export const QWEN_LOST_REPLY_LINE = 'I lost that reply because my local model restarted. Ask me again?';
 export const QWEN_LOST_REST_LINE = ' I lost the rest of that reply because my local model restarted. Ask me again?';
 const workerLost = (message: string) => /stream interrupted|worker disconnected|ended without a complete safe answer|Qwen is restarting|Qwen is not ready/i.test(message);
-type Message = { role: 'system' | 'user' | 'assistant'; content: string };
+type Message = DeepMessage;
 type Identity = { id: string; runtime: string; runtimeVersion: string; configSha256: string; fixture: boolean; contextTokens: number };
 const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
 const abortError = () => new DOMException('Local response cancelled', 'AbortError');
@@ -95,46 +96,6 @@ export function warmDifference(primed: readonly Message[], sent: readonly Messag
   }
   return { kind: 'none', message: primed.length, offset: 0, ...notes };
 }
-export const interruptedNote = (heardText: string | undefined) => `[TIA's previous reply was interrupted. Reported spoken text: ${heardText || '(none)'}. The rest may only have been shown.]`;
-function historyMessages(turns: readonly TaiTurnV1[], currentTurnId?: string): { messages: Message[]; ids: string[]; trailingNote: string | null } {
-  const messages: Message[] = [], ids: string[] = [];
-  let note: string | null = null;
-  for (const raw of turns ?? []) {   // v6.8.8.2 Gate C (C2): LocAI's own host text is never Qwen's history (modelTurn)
-    if (raw.id === currentTurnId) continue;
-    const t = modelTurn(raw);
-    if (t.role === 'user' && t.status === 'final') { messages.push({ role: 'user', content: note ? `${note}\n\n${t.text}` : t.text }); ids.push(t.id); note = null; }
-    if (t.role === 'assistant') {
-      const said = (t.generatedText ?? '').trim() || (t.heardText ?? '').trim() ? t.generatedText : '';
-      if (said) { ids.push(t.id); messages.push({ role: 'assistant', content: said }); }
-      // v6.8.8.8 s3 (C6): what LocAI did on that turn, by its record, goes with the next message as LocAI's fact.
-      const deed = hostDeed(raw), interrupted = said && (t.delivery === 'cancelled' || t.delivery === 'interrupted') ? interruptedNote(t.heardText) : null;
-      note = [interrupted, deed ? deedNote(deed) : null].filter(Boolean).join('\n') || (said ? null : note);
-    }
-  }
-  return { messages, ids, trailingNote: note };
-}
-
-/** v6.8.7.4 D2: earlier turns as Qwen reads them: rendered by historyMessages, then trimmed. Trimming drops whole turns,
- *  oldest first, keeping Apple's summary (`assist-summary`) first until it is all that is left (v6.8.6.4 TAI07). It starts
- *  where the last trim left them (`floor`, when that turn is still here) and, when over budget, goes down to 70% of it, so
- *  the kept history is the same prefix for the next several turns. Pure: the turn and the idle-time prime both use it. */
-export function qwenHistory(turns: readonly TaiTurnV1[], currentTurnId: string | undefined, floor: string | null): { messages: Message[]; ids: string[]; allIds: string[]; dropped: number; floor: string | null; trailingNote: string | null } {
-  const { messages, ids, trailingNote } = historyMessages(turns, currentTurnId), allIds = [...ids];
-  const chars = () => messages.reduce((n, m) => n + m.content.length, 0);
-  const keepFirst = () => ids[0] === 'assist-summary' && ids.length > 1 ? 1 : 0;
-  let dropped = 0;
-  const dropOldest = () => {
-    const at = keepFirst(); messages.splice(at, 1); ids.splice(at, 1); dropped++;
-    while (ids.length > keepFirst() && messages[at]?.role === 'assistant') { messages.splice(at, 1); ids.splice(at, 1); dropped++; }
-  };
-  if (floor && ids.includes(floor)) while (ids.length > keepFirst() && ids[keepFirst()] !== floor) dropOldest();
-  if (chars() > QWEN_HISTORY_BUDGET_CHARS) {
-    while (ids.length > 0 && chars() > QWEN_HISTORY_BUDGET_CHARS * QWEN_HISTORY_TRIM_TO) dropOldest();
-    floor = ids[keepFirst()] ?? null;
-  }
-  return { messages, ids, allIds, dropped, floor, trailingNote };
-}
-
 /* ── v6.8.7.4 D2 — one prompt layout, three layers ─────────────────────────────────────────────────────────────────
    Qwen's prefix cache reuses a request only up to the first token that changed (in 512-token checkpoints). So the system
    message holds only the two stable layers: FIXED (identity, rules, where it runs, what LocAI can do for these settings,
@@ -143,10 +104,6 @@ export function qwenHistory(turns: readonly TaiTurnV1[], currentTurnId: string |
    LocAI's note at the start of the FINAL user message, after the earlier turns, so the system message and the earlier
    history stay byte-identical from turn to turn. Recalled memories and host data follow the note as labelled DATA. */
 export { QWEN_TURN_NOTE_HEADER };
-/** When earlier conversation is over its budget, it is cut down to this share of the budget, oldest whole turns first,
- *  and the cut point is kept on later turns: dropping one turn per turn would shift the whole history every turn and
- *  lose the prefix cache each time. */
-export const QWEN_HISTORY_TRIM_TO = 0.7;
 
 /** v6.8.7.4 D2: the label before the owner's words in Qwen's final user message (after the note, memory and host data). */
 export const QWEN_OWNER_LABEL = 'Ty asks: ';
@@ -476,12 +433,14 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       if (pcc && look) context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'pcc', deepWhy: 'image', pictureBy: 'pcc' });
       if (!identity) throw new Error("Apple's private cloud has not passed readiness (fm serve).");
       // v6.8.7.4 D2: the same pure function renders and trims earlier turns for this request and for the idle-time prime.
-      const prior = qwenHistory(context.history ?? [], context.currentTurnId, historyFloor), historyIds = prior.ids;
-      historyFloor = prior.floor;
-      // K3: a cut-short last reply is noted here, in this turn's own message, never by rewriting the reply.
       // v6.8.8.7 s2 (Gate T2): the private cloud (never Cloud Pro, never a look) may be given the deep brain's tools this turn.
       // v6.8.8.7 s4 (P8): the paid brain too, as its engine's client tools (brains/paidBrain.ts paidGenerate).
       const turnTools = pcc && !pro && !look && context.turnTools ? context.turnTools : null;
+      /* v6.8.8.8 s4 (X1): what LocAI did on earlier turns is written as her earlier calls with their results when this request
+         carries tools (by the names it offers), and as one plain past-tense line when it carries none (turn/deepHistory.ts). */
+      const prior = qwenHistory(context.history ?? [], context.currentTurnId, historyFloor, offeredNames(turnTools?.tools)), historyIds = prior.ids;
+      historyFloor = prior.floor;
+      // K3: a cut-short last reply is noted here, in this turn's own message, never by rewriting the reply.
       const blocks = [prior.trailingNote ?? '', note, turnTools?.rule ?? '', context.memory?.full.text ?? '', !look && context.hostData ? context.hostData.text : ''].filter(Boolean);
       const finalText = blocks.length ? `${blocks.join('\n\n')}\n\n${QWEN_OWNER_LABEL}${said}` : said;
       const messages: Message[] = [...(system ? [{ role: 'system' as const, content: system }] : []), ...prior.messages, { role: 'user', content: finalText }];
@@ -490,14 +449,15 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       if (warm?.messages) (warmRead as { differs?: WarmDifference }).differs = warmDifference(warm.messages, messages, layers.fixed.length);
       let clientDroppedMessages = 0;
       const historyBudgetDropped = prior.dropped;
-      const historyChars = () => messages.slice(head, -1).reduce((n, m) => n + m.content.length, 0);
+      const historyChars = () => messages.slice(head, -1).reduce((n, m) => n + messageChars(m), 0);
       /* v6.8.6.4 Gate 4 (TAI07): trimming drops the oldest *conversation* turns first. Apple's summary of older turns
        * (id `assist-summary`, always first) is the most compact context there is and stays until it is the only thing
        * left; dropping it first threw away everything it stood for while keeping verbatim turns it had replaced. */
       const keepFirst = () => historyIds[0] === 'assist-summary' && messages.length > head + 2 ? 1 : 0;
       const dropOldest = () => {
         const at = head + keepFirst(); messages.splice(at, 1); historyIds.splice(at - head, 1);
-        let n = 1; while (messages.length > head + 1 + keepFirst() && messages[at]?.role === 'assistant') { messages.splice(at, 1); historyIds.splice(at - head, 1); n++; }
+        // X1: a turn goes whole (her reply, and her earlier calls with their results, go with his message).
+        let n = 1; while (messages.length > head + 1 + keepFirst() && messages[at] && messages[at]!.role !== 'user') { messages.splice(at, 1); historyIds.splice(at - head, 1); n++; }
         return n;
       };
       const allHistoryIds = [...prior.allIds];

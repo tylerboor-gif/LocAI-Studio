@@ -11,6 +11,7 @@
 // handover note (observer.ts reads deliveredText). It reads a mark, never the words: no phrase list.
 import type { TaiTurnV1, TaiTurnRoute } from './sessionProtocol';
 import { PERSONA_RECORD } from './personaRecord';
+import { commandToolCall } from './mac/macCommand';
 
 /** What LocAI presented on an assistant turn: the whole reply, or its first `leadChars` characters (a reminder said before
  *  her answer). `kind` says what it was. */
@@ -88,5 +89,30 @@ export function hostDeed(t: TaiTurnV1): string | null {
   const line = hostPart(t.generatedText ?? '', host).replace(/\s+/g, ' ').trim();
   return line ? line.slice(0, 300) : null;
 }
-/** C6: the fact as the next deep turn is given it: marked as LocAI's, not as her words. Pure. */
-export const deedNote = (line: string) => `[LocAI, not ${PERSONA_RECORD.spokenName}, did this on that turn and said: "${line}"]`;
+/* v6.8.8.8 s4 (X1). Cause (Ty's turns of 12-11): C6's note, "[LocAI, not TIA, did this on that turn and said: …]", rode at
+   the start of his next message, and the private cloud read it as something to do: after a timer set and a time-left,
+   "Cancel the timer." made it set a timer and ask the time left again. What LocAI did is now given as her earlier tool call
+   with its result (turn/deepHistory.ts), written as the tool the request offers; a request with no tools gets one plain
+   past-tense line in that turn's own reply. */
+/** X1: what LocAI did on an assistant turn as the calls she would have made, each with LocAI's line for it as the result,
+ *  written as the tools this request offers; null when any cannot be (then the plain line). `asked`: his message on that
+ *  turn (what a keep or an errand was asked with). Pure. */
+export function deedCalls(t: TaiTurnV1, offered: ReadonlySet<string>, asked: string): Array<{ name: string; args: Record<string, unknown>; result: string }> | null {
+  const line = hostDeed(t);
+  if (!line) return null;
+  const r = ((t.role === 'assistant' ? t.route : null) ?? {}) as TaiTurnRoute;
+  if (r.macCommand) {
+    const steps = r.macCommand.steps ?? [];
+    if (!steps.length) return null;   // a turn recorded before X1: the plain line
+    const out: Array<{ name: string; args: Record<string, unknown>; result: string }> = [];
+    for (const s of steps) { const c = commandToolCall(s.cmd, offered); if (!c) return null; out.push({ ...c, result: s.line || line }); }
+    return out;
+  }
+  const what = asked.replace(/\s+/g, ' ').trim();
+  if (!what) return null;
+  if (KEPT_OUTCOMES.has(String(r.kept?.outcome ?? ''))) return offered.has('remember') ? [{ name: 'remember', args: { fact: what.slice(0, 500) }, result: line }] : null;
+  if (r.errand?.id) return offered.has('start_errand') ? [{ name: 'start_errand', args: { request: what.slice(0, 300) }, result: line }] : null;
+  return null;
+}
+/** X1: what LocAI did, as one plain past-tense line in that turn's own reply, for a request that carries no tools. Pure. */
+export const deedLine = (line: string) => `On that turn LocAI told ${PERSONA_RECORD.boss.name}: "${line}"`;

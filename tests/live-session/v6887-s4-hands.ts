@@ -87,13 +87,13 @@ await provesAsync({ ...C, id: 'v6887.s4.h1.asks_first_asks_in_one_line_runs_noth
   assert.equal(line, 'Open Music? Say yes, or no.'); assert.deepEqual(a.said, [line], 'LocAI says it, once');
   assert.deepEqual(twins.apps.opened, [], 'nothing opened yet'); assert.equal(nativeCalls.length, 0, 'the Mac was not called'); assert.equal(dispatchLog().length, 0, 'nothing was dispatched');
   assert.deepEqual(pendingMacCommand('s-1'), OPEN_MUSIC); assert.equal(pendingMacCommand('another-session'), null, 'the ask is bound to its conversation');
-  assert.deepEqual(a.routes.map(r => r.macCommand), [{ kind: 'open_app', outcome: 'asked', by: 'command-read' }], 'the route record says it asked'); assert.equal(a.routes[0]!.answeredBy, 'none'); assert.deepEqual(a.routes[0]!.host, { kind: 'status', whole: true });
+  assert.deepEqual(a.routes.map(r => bare(r.macCommand)), [{ kind: 'open_app', outcome: 'asked', by: 'command-read' }], 'the route record says it asked'); assert.deepEqual(((a.routes[0]!.macCommand as any).steps as any[]).map(s => [s.cmd.kind, s.outcome]), [["open_app", "asked"]]); assert.equal(a.routes[0]!.answeredBy, 'none'); assert.deepEqual(a.routes[0]!.host, { kind: 'status', whole: true });
   // his yes
   const inner: string[] = []; const responder = { respond: async (t: string) => { inner.push(t); return 'inner'; } } as unknown as TaiResponder, wrapped = withMacCommands(responder);
   const b = ctx(); const out = await wrapped.respond('Yes please', b.c);
   assert.equal(out, 'Music is open.'); assert.deepEqual(inner, [], 'his yes was LocAI\'s to read, not the model\'s'); assert.deepEqual(twins.apps.opened, ['Music'], 'opened exactly once');
   assert.deepEqual(nativeCalls.map(c => [c.module, c.op, c.args]), [['apps', 'open', { name: 'Music' }]]);
-  assert.deepEqual(b.routes.map(r => r.macCommand), [{ kind: 'open_app', outcome: 'done', by: 'command-read' }]); assert.deepEqual(b.said, ['Music is open.']);
+  assert.deepEqual(b.routes.map(r => bare(r.macCommand)), [{ kind: 'open_app', outcome: 'done', by: 'command-read' }]); assert.deepEqual(b.said, ['Music is open.']);
   assert.equal(pendingMacCommand('s-1'), null, 'the question is spent');
   const logged = dispatchLog().filter(e => e.id === APP_OPEN_CAPABILITY); assert.equal(logged.length, 1, 'Activity has the one run'); assert.equal(logged[0]!.status, 'ran'); assert.equal(logged[0]!.requestedBy, 'owner-intent');
   await new Promise(r => setTimeout(r, 20)); assert.equal(log.filter(r => r.capability.id === APP_OPEN_CAPABILITY && r.status === 'ran').length, 1, 'phase 2 (Activity) saw one run');
@@ -107,7 +107,7 @@ await provesAsync({ ...C, id: 'v6887.s4.h1.no_declines_anything_else_goes_on_and
   asking();
   const inner: string[] = []; const responder = { respond: async (t: string) => { inner.push(t); return 'inner'; } } as unknown as TaiResponder, wrapped = withMacCommands(responder);
   await runMacCommand(PAUSE_MUSIC, ctx().c); assert.deepEqual(pendingMacCommand('s-1'), PAUSE_MUSIC);
-  const no = ctx(); assert.equal(await wrapped.respond('No thanks', no.c), 'Okay, I won\'t.'); assert.deepEqual(twins.media.pressed, []); assert.deepEqual(no.routes.map(r => r.macCommand), [{ kind: 'media', outcome: 'declined', by: 'command-read' }]);
+  const no = ctx(); assert.equal(await wrapped.respond('No thanks', no.c), 'Okay, I won\'t.'); assert.deepEqual(twins.media.pressed, []); assert.deepEqual(no.routes.map(r => bare(r.macCommand)), [{ kind: 'media', outcome: 'declined', by: 'command-read' }]);
   assert.equal(dispatchLog().length, 0, 'a no dispatches nothing'); assert.deepEqual(inner, []);
   // anything else goes on to the model, and the ask is gone with it
   await runMacCommand(PAUSE_MUSIC, ctx().c);
@@ -125,7 +125,7 @@ await provesAsync({ ...C, id: 'v6887.s4.h2.on_her_own_runs_at_once_and_says_what
   setCapabilityAsksFirst(MEDIA_CAPABILITY, false); setCapabilityAsksFirst(APP_OPEN_CAPABILITY, false); resetDispatcherForTests(); setDispatchInputsForTests(inputs);
   const a = ctx(), line = await runMacCommand(PAUSE_MUSIC, a.c, 'owner-intent');
   assert.equal(line, 'Paused Music.'); assert.deepEqual(twins.media.pressed, [{ app: 'music', action: 'pause' }], 'pressed once'); assert.deepEqual(a.said, ['Paused Music.']); assert.equal(pendingMacCommand('s-1'), null, 'nothing to answer');
-  assert.deepEqual(a.routes.map(r => r.macCommand), [{ kind: 'media', outcome: 'done', by: 'command-read' }]); assert.match(String(a.routes[0]!.reason), /A Mac command \(media\), read on this Mac/);
+  assert.deepEqual(a.routes.map(r => bare(r.macCommand)), [{ kind: 'media', outcome: 'done', by: 'command-read' }]); assert.match(String(a.routes[0]!.reason), /A Mac command \(media\), read on this Mac/);
   assert.deepEqual(dispatchLog().map(e => [e.id, e.status, e.requestedBy]), [[MEDIA_CAPABILITY, 'ran', 'owner-intent']]);
   // each of the four presses, and the other two apps
   for (const [cmd, said] of [[{ kind: 'media', app: 'tv', action: 'play' }, 'Playing in TV.'], [{ kind: 'media', app: 'spotify', action: 'next' }, 'Next one in Spotify.'], [{ kind: 'media', app: 'music', action: 'previous' }, 'Back one in Music.']] as Array<[MacCommand, string]>) assert.equal(await runMacCommand(cmd, ctx().c), said);
@@ -161,7 +161,7 @@ await provesAsync({ ...C, id: 'v6887.s4.h12.she_opens_and_presses_only_the_ledge
   for (const op of ['control', 'play']) assert.equal(capabilityFor('media', op), null, `media ${op} needs nothing from the ledger`); for (const op of ['volume', 'eject', 'script', 'run']) assert.ok((capabilityFor('media', op) as { refuse: string }).refuse, `media ${op} is refused`);
   const twinRefuses = (module: 'apps' | 'media', call: { op: string; args: Record<string, unknown> }) => new Promise<string>(resolve => (twins[module] as never as { invoke(c: unknown): void }).invoke({ ...call, finish: () => resolve('ran'), fail: (code: string) => resolve(code) }));
   const r = await Promise.all([twinRefuses('apps', { op: 'quit', args: { name: 'Music' } }), twinRefuses('apps', { op: 'open', args: { name: '../../System/Applications/Music' } }), twinRefuses('media', { op: 'control', args: { app: 'music', action: 'stop' } }), twinRefuses('media', { op: 'control', args: { app: 'finder', action: 'play' } })]);
-  assert.deepEqual(r, ['policy', 'invalid', 'invalid', 'invalid'], 'the twin asks the ledger first (v6.8.8.8 s4 W2): quit is refused as policy (was unknown-op); no path, no other app, no other action');
+  assert.deepEqual(r, ['unknown-op', 'invalid', 'invalid', 'invalid'], 'the twin has its own refusal for quit (an operation the module lacks, never finished; the ledger refuses it at the launcher), and for no path, no other app, no other action');
 });
 proves({ ...C, id: 'v6887.s4.h12.names_are_cleaned_and_each_command_has_its_own_question_and_line', sourceRef: 'mac/macCommand.ts cleanAppName; mac/commands.ts commandCall, doneLine' }, () => {
   assert.equal(cleanAppName('  Logic   Pro.app '), 'Logic Pro'); assert.equal(cleanAppName('Music'), 'Music'); assert.equal(cleanAppName(''), null); assert.equal(cleanAppName(null), null); assert.equal(cleanAppName(7), null);
@@ -213,7 +213,7 @@ await provesAsync({ ...C, id: 'v6887.s4.h3.a_named_shortcut_asks_first_through_t
   // through the one place: she asks, LocAI says it, nothing ran
   const b = ctx('s-4'); const said = await runMacCommand({ kind: 'shortcut', name: 'Morning Mode', input: 'go' }, b.c, 'conductor');
   assert.equal(said, 'Run Morning Mode with “go”? Say yes, or tap Run.'); assert.equal(pendingShortcutQuestion('s-4'), 'Morning Mode'); assert.equal(nativeCalls.length, 0, 'nothing ran');
-  assert.deepEqual(b.routes.map(r => r.macCommand), [{ kind: 'shortcut', outcome: 'asked', by: 'deep-brain' }], 'the route says the deep brain\'s tool named it'); assert.match(String(b.routes[0]!.reason), /the deep brain's tool/);
+  assert.deepEqual(b.routes.map(r => bare(r.macCommand)), [{ kind: 'shortcut', outcome: 'asked', by: 'deep-brain' }], 'the route says the deep brain\'s tool named it'); assert.match(String(b.routes[0]!.reason), /the deep brain's tool/);
   assert.equal(dispatchLog().length, 0, 'the dispatcher ran nothing: the existing path runs it on his yes');
 });
 
@@ -248,3 +248,6 @@ await provesAsync({ ...C, id: 'v6887.s4.h4.the_ledger_always_adds_his_left_out_c
 });
 
 finishEvidenceSuite('v6.8.8.7 s4 Gate H: her hands on the Mac (open an app, the media controls), his shortcuts as a tool, and the calendars he leaves out');
+
+// v6.8.8.8 s4 (X1): the turn record now also carries `steps`; these older proofs compare the fields they always did.
+function bare(m: unknown) { const { steps: _steps, ...rest } = m as Record<string, unknown>; return rest; }

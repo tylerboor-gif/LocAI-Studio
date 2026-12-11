@@ -283,7 +283,7 @@ await provesAsync({ ...C, id: ID('set_timer_runs_through_the_dispatcher_and_says
   const w = world(); setDispatchInputsForTests(inputs);
   try {
     const a = ctx(), line = await runMacCommand(SET(10, 'tea'), a.c, 'owner-intent');
-    assert.equal(line, 'Tea timer set for 10 minutes.'); assert.deepEqual(a.said, [line], 'LocAI says it, once'); assert.deepEqual(a.routes.map(r => r.macCommand), [{ kind: 'set_timer', outcome: 'done', by: 'command-read' }]); assert.equal(a.routes[0]!.answeredBy, 'none');
+    assert.equal(line, 'Tea timer set for 10 minutes.'); assert.deepEqual(a.said, [line], 'LocAI says it, once'); assert.deepEqual(a.routes.map(r => bare(r.macCommand)), [{ kind: 'set_timer', outcome: 'done', by: 'command-read' }]); assert.equal(a.routes[0]!.answeredBy, 'none');
     assert.equal(w.stored().length, 1); assert.equal(w.stored()[0]!.label, 'tea'); assert.equal(w.stored()[0]!.endsAt - w.stored()[0]!.setAt, 600_000); assert.deepEqual(timersNow().map(t => t.label), ['tea']);
     assert.equal(await runMacCommand(SET(1.5), ctx().c, 'conductor'), 'Timer set for 1.5 minutes.', 'no label: "Timer"; said in the unit he used (v6.8.8.8 s3 C1; was "1 minute 30 seconds")');
     assert.deepEqual(w.stored().map(t => t.endsAt - t.setAt).sort((x, y) => x - y), [90_000, 600_000]);
@@ -315,7 +315,7 @@ await provesAsync({ ...C, id: ID('time_left_is_read_from_the_launcher_and_said_a
     assert.equal(await runMacCommand({ kind: 'time_left' }, ctx().c), 'No timer is running.');
     const t = w.plant('tea', 270_000, 600_000); const a = ctx(); const now = t.endsAt - 270_000;
     assert.equal(await runMacCommand({ kind: 'time_left' }, a.c, 'owner-intent', { now: () => now }), '4 minutes 30 seconds left on the tea timer.', 'the timer is read from the launcher, not remembered');
-    assert.deepEqual(a.routes.map(r => r.macCommand), [{ kind: 'time_left', outcome: 'done', by: 'command-read' }]); assert.ok(w.routes.includes('GET timers'));
+    assert.deepEqual(a.routes.map(r => bare(r.macCommand)), [{ kind: 'time_left', outcome: 'done', by: 'command-read' }]); assert.ok(w.routes.includes('GET timers'));
     const { dispatchLog } = await import('../../src/utils/tai/capabilities/dispatch'); assert.equal(dispatchLog().filter(e => /timer/.test(e.id)).length, 0, 'a read of LocAI\'s own list goes through no capability and asks no one');
   } finally { off(); }
 });
@@ -367,3 +367,6 @@ await provesAsync({ ...C, id: ID('a_deep_tool_call_for_a_timer_runs_through_the_
 });
 
 finishEvidenceSuite('v6887-s4-countdown');
+
+// v6.8.8.8 s4 (X1): the turn record now also carries `steps`; these older proofs compare the fields they always did.
+function bare(m: unknown) { const { steps: _steps, ...rest } = m as Record<string, unknown>; return rest; }

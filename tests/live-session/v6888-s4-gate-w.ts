@@ -95,23 +95,44 @@ proves({ ...C, id: 'v6888.s4.w2.every_senses_twin_lists_the_one_lists_operations
   for (const [key, t] of Object.entries(TWINS)) { const m = t.manifest(); assert.deepEqual(m.operations, LIST[m.id], `twin ${key} (module ${m.id}): its manifest operations are the list's`); assert.deepEqual(t.seams, [], `twin ${key} has no seam`); }
 });
 
-await provesAsync({ ...C, id: 'v6888.s4.w2.a_twin_answers_what_the_ledger_refuses_with_policy_and_in_its_words_and_never_finishes', sourceRef: 'fixture-senses.mjs obeysLedger → consent.mjs capabilityFor' }, async () => {
+await provesAsync({ ...C, id: 'v6888.s4.w2.a_twin_answers_an_operation_it_lacks_with_its_own_refusal_and_never_finishes', sourceRef: 'fixture-senses.mjs obeysLedger (an operation outside the list); the Swift modules\' own unknown-op words' }, async () => {
   let checked = 0;
   for (const t of Object.values(TWINS)) {
     const id = t.manifest().id;
-    for (const op of [...LIST[id]!, ...MADE_UP]) {
-      const need = capabilityFor(id, op, {}), refused = !!need && typeof need === 'object';
-      if (!LIST[id]!.includes(op)) assert.ok(refused && need.refuse === nativeOperationProblem(id, op), `${id}.${op} is not a real operation: the ledger must refuse it in the list's words`);
-      if (!refused) continue;   // a real operation the ledger lets through is the twin's own business (it needs consent, not a refusal)
+    for (const op of MADE_UP) {
+      if (LIST[id]!.includes(op)) continue;
+      assert.ok(capabilityFor(id, op, {}) && typeof capabilityFor(id, op, {}) === 'object', `${id}.${op} is not a real operation: the ledger refuses it at the launcher`);
       const seen: unknown[] = [];
       await t.invoke({ op, args: {}, finish: () => seen.push('finished'), fail: (code: string, message: string, cls: string) => seen.push([code, message, cls]) });
-      assert.deepEqual(seen, [['policy', need.refuse, 'refused']], `twin ${id} on ${op}: failed 'policy' with the ledger's exact words, and never finished`); checked++;
+      assert.equal(seen.length, 1, `twin ${id} on ${op}: answers exactly once`);
+      assert.notEqual(seen[0], 'finished', `twin ${id} on ${op}: never finishes an operation it lacks`);
+      assert.equal((seen[0] as string[])[0] === 'policy', false, `twin ${id} on ${op}: its own refusal, not the ledger's policy (the ledger refuses at the launcher)`); checked++;
     }
   }
   assert.ok(checked >= 40, `many refusals were exercised (${checked})`);
   const media = TWINS.media!, played: unknown[] = [];
-  await media.invoke({ op: 'volume', args: { level: 100 }, finish: () => played.push('finished'), fail: (code: string, message: string) => played.push([code, message]) });
-  assert.deepEqual(played, [['policy', 'media has no governed operation volume.']], 'media volume: refused in the ledger\'s words, not the twin\'s own unknown-op');
+  await media.invoke({ op: 'volume', args: { level: 100 }, finish: () => played.push('finished'), fail: (code: string) => played.push(code) });
+  assert.equal(played.length, 1); assert.notEqual(played[0], 'finished', 'media volume is never completed by the twin');
+});
+
+await provesAsync({ ...C, id: 'v6888.s4.w2.a_twin_answers_an_operation_it_has_whose_arguments_the_ledger_refuses_with_policy', sourceRef: 'fixture-senses.mjs obeysLedger → consent.mjs capabilityFor (vision source, imageSource look source)' }, async () => {
+  const cases: [string, string, Record<string, unknown>][] = [['vision', 'recognizeText', { source: 'elsewhere' }], ['vision', 'recognizeTable', { source: 'elsewhere' }], ['imageSource', 'look', { source: 'drop' }]];
+  const twin = (id: string) => Object.values(TWINS).find(t => t.manifest().id === id)!;
+  for (const [id, op, args] of cases) {
+    const need = capabilityFor(id, op, args) as { refuse: string }; assert.ok(LIST[id]!.includes(op) && need?.refuse, `${id}.${op} is a real operation whose arguments the ledger refuses`);
+    const seen: unknown[] = [];
+    await twin(id).invoke({ op, args, finish: () => seen.push('finished'), fail: (code: string, message: string, cls: string) => seen.push([code, message, cls]) });
+    assert.deepEqual(seen, [['policy', need.refuse, 'refused']], `twin ${id} on ${op} ${JSON.stringify(args)}: failed 'policy' with the ledger's exact words, and never finished`);
+  }
+  assert.equal((capabilityFor('vision', 'recognizeText', { source: 'elsewhere' }) as { refuse: string }).refuse, 'Unknown image source elsewhere.');
+});
+
+proves({ ...C, id: 'v6888.s4.w2.a_twin_can_never_complete_an_operation_outside_the_list', sourceRef: 'fixture-senses.mjs obeysLedger (finish becomes unknown-op)' }, () => {
+  const made = { manifest: () => ({ id: 'media', version: '1', operations: [] as string[] }), invoke: (c: { finish(v: unknown): void }) => c.finish({ ran: true }) };
+  const twin = obeysLedger(made, {}) as unknown as { invoke(c: unknown): void };
+  const run = (op: string) => { const seen: unknown[] = []; twin.invoke({ op, args: {}, finish: (v: unknown) => seen.push(['finished', v]), fail: (code: string, message: string, cls: string) => seen.push(['failed', code, message, cls]) }); return seen; };
+  assert.deepEqual(run('volume'), [['failed', 'unknown-op', 'media has no operation volume.', 'invalid']], 'a made-up twin that always finishes still cannot complete an operation outside the list');
+  assert.deepEqual(run('control'), [['finished', { ran: true }]], 'an operation the module has (and the ledger lets through) passes to the twin');
 });
 
 proves({ ...C, id: 'v6888.s4.w2.a_seam_is_never_a_real_operation_and_the_ledger_refuses_it_through_the_launcher', sourceRef: 'fixture-senses.mjs obeysLedger (seams); consent.mjs capabilityFor' }, () => {

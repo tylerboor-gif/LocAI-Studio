@@ -74,10 +74,22 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
   const said = (rest: string) => (words && rest ? `${words} ${rest}` : words || rest);
   const called = o.calls.map(c => c.name.slice(0, 40)).slice(0, 4);
   // F6: up to two Mac commands, in the order called, when the first known call is one; every other call is not run.
-  const macRun = MAC_COMMAND_TOOLS.has(call.name) ? o.calls.filter(c => MAC_COMMAND_TOOLS.has(c.name)).map(c => ({ c, cmd: macCommandOf(c.name, toolArgs(c.arguments), text) })).filter(x => x.cmd).slice(0, 2) : [];
-  const ranNames = macRun.length ? macRun.map(x => x.c) : [call];
-  const notRun = o.calls.filter(c => !ranNames.includes(c)).map(c => c.name.slice(0, 40)).slice(0, 4);
-  route({ deepTool: { called, ran: call.name, ...(macRun.length > 1 ? { also: macRun[1]!.c.name.slice(0, 40) } : {}), ...(notRun.length ? { notRun } : {}) } });
+  // X2: the same command twice (the same kind and details, whichever tool named it) is one; it runs once.
+  const read = MAC_COMMAND_TOOLS.has(call.name) ? o.calls.filter(c => MAC_COMMAND_TOOLS.has(c.name)).map(c => ({ c, cmd: macCommandOf(c.name, toolArgs(c.arguments), text) })).filter(x => x.cmd) : [];
+  const once = read.filter((x, i) => read.findIndex(y => sameCommand(y.cmd!, x.cmd!)) === i), repeated = read.length - once.length;
+  // X2: a set and a cancel of the same timer on one turn undo each other: neither is run, and the record says why.
+  const conflict = timerConflict(once.map(x => x.cmd!));
+  const macRun = conflict ? [] : once.slice(0, 2);
+  const ranNames = macRun.length ? macRun.map(x => x.c) : conflict ? [] : [call];
+  const repeatsARun = (c: DeepToolCall) => { const x = read.find(y => y.c === c); return !!x && macRun.some(r => r.c !== c && sameCommand(r.cmd!, x.cmd!)); };
+  const notRun = o.calls.filter(c => !ranNames.includes(c) && !repeatsARun(c)).map(c => c.name.slice(0, 40)).slice(0, 4);
+  route({ deepTool: { called, ran: conflict ? null : call.name, ...(macRun.length > 1 ? { also: macRun[1]!.c.name.slice(0, 40) } : {}), ...(notRun.length ? { notRun } : {}), ...(repeated ? { repeated } : {}), ...(conflict ? { conflict } : {}) } });
+  if (conflict) {
+    const line = TIMER_CONFLICT_LINE;
+    context.onRoute?.({ answeredBy: 'none', host: { kind: 'status', ...(words ? { tailChars: line.length + 1 } : { whole: true }) }, reason: 'The deep brain called a set and a cancel of the same timer on one turn: they undo each other, so LocAI ran neither and said so.' } as TaiTurnRoute);
+    context.onText?.(words ? ` ${line}` : line);
+    return words ? `${words} ${line}` : line;
+  }
   switch (call.name) {
     case 'look_up': {
       // The model's own query (bounded); his sentence only when it gave none.
@@ -169,6 +181,16 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
     default: return words;
   }
 }
+/** v6.8.8.8 s4 (X2): two commands are the same command: the same kind and the same details. Pure. */
+export const sameCommand = (a: MacCommand, b: MacCommand): boolean => JSON.stringify(a) === JSON.stringify(b);
+/** X2: a set and a cancel of the same timer (the same label, or both without one) among one turn's commands. Pure. */
+export function timerConflict(cmds: readonly MacCommand[]): 'set-and-cancel-timer' | null {
+  const label = (c: MacCommand) => ('label' in c ? c.label ?? null : null)?.toLowerCase() ?? null;
+  const sets = cmds.filter(c => c.kind === 'set_timer'), cancels = cmds.filter(c => c.kind === 'cancel_timer');
+  return sets.some(st => cancels.some(cn => label(cn) === null || label(cn) === label(st))) ? 'set-and-cancel-timer' : null;
+}
+/** X2: LocAI's line when a set and a cancel of the same timer came on one turn (neither was run). */
+export const TIMER_CONFLICT_LINE = "I didn't set or cancel a timer: I was asked to do both at once. Say which you want.";
 /* v6.8.8.8 s2 (P2): on_this_mac's `kind` names which of the Mac tools it is (media is control_media), and the same reader
    reads its details, so a command is the same command whichever list offered it. v6.8.8.8 s3 (Gate C): and the browser,
    an event and a reminder. */

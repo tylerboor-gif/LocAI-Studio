@@ -164,7 +164,9 @@ function say(context: TaiResponderContext, line: string, steps: readonly Step[],
   const [first, then] = steps;
   const via = by === 'owner-intent' ? 'read on this Mac' : "the deep brain's tool";
   context.onRoute?.({ answeredBy: 'none', host: { kind: 'status', whole: true }, macCommand: { kind: first!.cmd.kind, outcome: first!.outcome, by: by === 'owner-intent' ? 'command-read' : 'deep-brain',
-      ...(then ? { then: { kind: then.cmd.kind, outcome: then.outcome } } : {}), ...(notRun ? { notRun: notRun.kind } : {}) },
+      ...(then ? { then: { kind: then.cmd.kind, outcome: then.outcome } } : {}), ...(notRun ? { notRun: notRun.kind } : {}),
+      // v6.8.8.8 s4 (X1): each step with its details and its own line: the next deep turn is given it as her earlier call.
+      steps: steps.map(s => ({ cmd: s.cmd, line: s.line.slice(0, 300), outcome: s.outcome })) },
     reason: steps.length > 1 ? `Two Mac commands (${first!.cmd.kind}, then ${then!.cmd.kind}), ${via}: LocAI ran each through the dispatcher in his order and said what happened.`
       : `A Mac command (${first!.cmd.kind}), ${via}: LocAI ran it through the dispatcher and said what happened.${notRun ? ` The next one (${notRun.kind}) was not run.` : ''}` } as TaiTurnRoute);
   context.onText?.(line);
@@ -238,7 +240,7 @@ export function withMacCommands<T extends TaiResponder>(responder: T, deps: MacC
       if (ask.expiresAt > now()) {
         const call = commandCall(ask.cmd);
         if (confirmsRun(text)) return runMacCommands([ask.cmd, ...ask.rest], context, 'owner-intent', deps, confirmCapabilityRun(call.id, call.args));
-        if (declinesRun(text)) return say(context, `Okay, I won't.`, [{ cmd: ask.cmd, line: '', outcome: 'declined' }], 'owner-intent', ask.rest[0] ?? null);
+        if (declinesRun(text)) return say(context, `Okay, I won't.`, [{ cmd: ask.cmd, line: `Okay, I won't.`, outcome: 'declined' }], 'owner-intent', ask.rest[0] ?? null);
       }
     }
     return responder.respond(text, context);
