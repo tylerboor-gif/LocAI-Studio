@@ -11,7 +11,7 @@
 // handover note (observer.ts reads deliveredText). It reads a mark, never the words: no phrase list.
 import type { TaiTurnV1, TaiTurnRoute } from './sessionProtocol';
 import { PERSONA_RECORD } from './personaRecord';
-import { commandToolCall } from './mac/macCommand';
+import { commandToolCall, type MacCommand } from './mac/macCommand';
 
 /** What LocAI presented on an assistant turn: the whole reply, or its first `leadChars` characters (a reminder said before
  *  her answer). `kind` says what it was. */
@@ -105,7 +105,7 @@ export function deedCalls(t: TaiTurnV1, offered: ReadonlySet<string>, asked: str
     const steps = r.macCommand.steps ?? [];
     if (!steps.length) return null;   // a turn recorded before X1: the plain line
     const out: Array<{ name: string; args: Record<string, unknown>; result: string }> = [];
-    for (const s of steps) { const c = commandToolCall(s.cmd, offered); if (!c) return null; out.push({ ...c, result: s.line || line }); }
+    for (const s of steps) { const c = commandToolCall(s.cmd as unknown as MacCommand, offered); if (!c) return null; out.push({ ...c, result: s.line || line }); }
     return out;
   }
   const what = asked.replace(/\s+/g, ' ').trim();

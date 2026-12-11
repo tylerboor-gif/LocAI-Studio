@@ -370,7 +370,8 @@ export interface TaiTurnRoute {
   macCommand?: { kind: string; outcome: string; by: 'command-read' | 'deep-brain'; /** v6.8.8.7 s5 (F6): the second command, in his order */ then?: { kind: string; outcome: string }; /** F6: a second command not run (after a question or a failure) */ notRun?: string;
     /** v6.8.8.8 s4 (X1): each command LocAI ran, asked or declined on this turn, with its details and LocAI's own line for it,
      *  so the next deep turn is given it as an earlier tool call of hers with its result (qwenResponder.ts history). */
-    steps?: Array<{ cmd: import('./mac/macCommand').MacCommand; line: string; outcome: string }> };
+    steps?: Array<{ /** the command as mac/macCommand.ts MacCommand shapes it (described here, not imported: this module stays
+     *  a closed pure chain) */ cmd: { kind: string } & Record<string, unknown>; line: string; outcome: string }> };
   /** v6.8.8.7 s4 (P10): this turn wanted the web and the web did not answer it, so her reply may offer to look (hybridBrain.ts). */
   webWanted?: boolean;
   paidSpend?: { provider: 'gemini' | 'anthropic'; model: string; inputTokens: number | null; outputTokens: number | null; costUsd: number | null; tools?: { on: string[]; used: Array<{ tool: string; count: number }>; usd: number | null } };
