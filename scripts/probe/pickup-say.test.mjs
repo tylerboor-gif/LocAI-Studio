@@ -59,6 +59,7 @@ test('fires with no conversation open; Ty presses Enter → PASS; the probe auto
   const save = l.calls.find(c => c.path === '/tai/triggers/save').body;
   assert.equal(save.name, PROBE_NAME); assert.deepEqual(save.action, { kind: 'say', text: SENTENCE }, 'a fixed sentence, never the owner’s words');
   assert.deepEqual(save.delivery, { mac: false, remote: false, nextConversation: false });
+  assert.equal(save.madeFor, 'test', 'v6.8.8.8 s5 Z3: the probe\'s automation says it is made for a test, so it is never due in his conversation');
   assert.ok(l.calls.some(c => c.path === '/tai/triggers/enable' && c.body.enabled === true));
   assert.ok(l.calls.at(-1).path === '/tai/triggers/delete', 'cleaned up');
   assert.deepEqual(r.metrics, { conversationOpen: false, saved: true, fired: true, ownerHeard: true, runCode: 'SPOKEN', pickupDelayMs: 600, sayMs: 3000 });

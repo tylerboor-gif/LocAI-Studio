@@ -17,10 +17,10 @@
 // v6.8.7.3: a skill with `runner: "launcher"` (the two memory skills) runs here, through the production noticer
 // (memory-evals.mjs), with `noticeDecide` (Apple's model through LocAI Senses) on the Mac and its scripted twin elsewhere.
 import { spawn as nodeSpawn } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
 import { swiftEnv } from './toolchain.mjs';
 import { evalsDirFor, loadSkills, runFixtureSkill, samplesFor, loadDataset, threadVerdict } from './fixture-evals.mjs';
@@ -101,6 +101,27 @@ export function explainMissingJudge(rows, judged) {
    throwing, so the "no result file but failed receipts" reading is retired; the receipts still give each failed call's
    numbers (HTTP status, finish reason, bytes, time) and Apple's words, which the Swift's row does not have. */
 export const PCC_NOT_RUN_LINE = "Apple's private cloud did not answer; this skill was not scored";
+/* v6.8.8.8 s5 (Z1). Cause (Ty's check-up, 12-11: the three private-cloud subjects ended "swift test exited 1 with no
+   result"): the check program (the LocAIEvals package) stopped before it wrote a result, and its own error went to the
+   launcher's log only, so nothing named the failing step, the red box said "The check stopped (code 1) before it wrote a
+   result" (nothing he can act on), and every later check-up spent its private-cloud calls on it again. The CI Mac builds the
+   package without Apple's Evaluations (no Xcode), so the path that runs on his Mac is compiled there only. Now such a step
+   is recorded as not run, never as a red failure, with its error lines as its cause (`cause`), and while the package is
+   the same program (`packageHash`) a check-up leaves that skill out of the private cloud's part and says so first. */
+export const NO_RESULT_LINE = 'The check program stopped on this Mac before it wrote a result, so this skill was not scored. Nothing for you to do; the cause is kept in the check-up record.';
+/** Z1: the plan line for the private-cloud skills left out while the check program cannot finish them. Pure. */
+export const leftOutLine = (n) => `Apple's private cloud is left out of ${n} skill${n === 1 ? '' : 's'}: last time the check program stopped before it wrote a result, so LocAI spends no private-cloud call on ${n === 1 ? 'it' : 'them'} until that program changes.`;
+/** Z1: the check program as it is now: a hash of the package's own files (Package.swift, Sources, Tests). */
+export function packageHash(dir) {
+  const h = createHash('sha256'), walk = (rel) => {
+    const abs = join(dir, rel);
+    let st; try { st = statSync(abs); } catch { return; }
+    if (st.isDirectory()) { for (const f of readdirSync(abs).sort()) walk(join(rel, f)); return; }
+    h.update(rel); h.update('\0'); h.update(readFileSync(abs)); h.update('\0');
+  };
+  for (const r of ['Package.swift', 'Sources', 'Tests']) walk(r);
+  return h.digest('hex').slice(0, 16);
+}
 export const MODEL_NOT_RUN_LINE = 'The model did not answer; this skill was not scored';
 /** The Swift's marker for a sample whose model call failed (AppleEvaluation.swift). */
 export const CALL_FAILED = '(the model call failed)';
@@ -198,6 +219,16 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
   let current = null;              // the run in progress
   const recent = new Map();        // runId → finished run (memory; the store keeps them too)
   const packageBuilt = () => existsSync(join(DIR, '.build'));
+  /* Z1: the skills whose step last stopped with no result, by `${skillId}:${subject}`, with the package it was (kept beside
+     his test set, never in git). A step that writes a result clears its own. */
+  const NO_RESULT_FILE = selfRoot ? join(selfRoot, '.locai', 'tai', 'evals', 'no-result.json') : null;
+  let noResult = null;
+  const noResults = () => { if (noResult === null) { try { noResult = NO_RESULT_FILE && existsSync(NO_RESULT_FILE) ? JSON.parse(readFileSync(NO_RESULT_FILE, 'utf8')) : {}; } catch { noResult = {}; } } return noResult; };
+  const keepNoResults = () => { try { if (NO_RESULT_FILE) { mkdirSync(join(selfRoot, '.locai', 'tai', 'evals'), { recursive: true }); writeFileSync(NO_RESULT_FILE, JSON.stringify(noResult ?? {}), { mode: 0o600 }); } } catch (e) { log(`[evals] could not keep the no-result list: ${e?.message ?? e}`); } };
+  const noteNoResult = (step, cause, code) => { noResults()[`${step.skillId}:${step.subject}`] = { packageHash: packageHash(DIR), at: now(), code, cause }; keepNoResults(); };
+  const clearNoResult = (step) => { const k = `${step.skillId}:${step.subject}`; if (noResults()[k]) { delete noResult[k]; keepNoResults(); } };
+  /** Z1: is this step's skill known not to finish with the package as it is now? */
+  const cannotFinish = (step) => { const r = noResults()[`${step.skillId}:${step.subject}`]; return !!r && r.packageHash === packageHash(DIR); };
 
   const view = (r) => r && ({ runId: r.runId, state: r.state, size: r.size, engine: r.engine, startedAt: r.startedAt, endedAt: r.endedAt ?? null,
     done: r.done, total: r.total, estimateMs: r.estimateMs, step: r.stepIndex < r.steps.length ? r.steps[r.stepIndex] : null, preparing: r.preparing === true,
@@ -281,10 +312,14 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
         log(`[evals] ${step.skillId} (${step.subject}): swift test exited ${code} with no result\n${tail.split('\n').filter(l => /error|fail/i.test(l)).slice(-4).join('\n')}`);
         if (code === -1) return { failed: true, reason: "Xcode's swift tool was not found on this Mac, so this skill was not run" };
         /* v6.8.8.7 s1 (P3): a step whose calls all failed now writes its rows (AppleEvaluation.swift), so no result file is
-           a real failure, never read as "the private cloud did not answer" from receipts (6C's reading here is retired). */
-        return { failed: true, reason: `The check stopped (code ${code}) before it wrote a result` };
+           never read as "the private cloud did not answer" from receipts (6C's reading here is retired).
+           Z1: it is not run (not a red failure), with its own error lines as the cause, and its private-cloud calls are held. */
+        const cause = tail.split('\n').filter(l => /error|fail|fatal/i.test(l)).slice(-4).join(' | ').replace(/\/Users\/[^/\s]+/g, '~').slice(0, 600);
+        noteNoResult(step, cause, code);
+        return { notRun: true, noResult: true, reason: NO_RESULT_LINE, cause, code, calls };
       }
       const r = JSON.parse(readFileSync(file, 'utf8'));
+      clearNoResult(step);   // Z1: it can finish
       const scored = scoredOnly(explainMissingJudge(Array.isArray(r.samples) ? r.samples : [], skill?.judged === true), r.summary ?? null);
       if (!scored.rows.length && scored.notRun.length) return { notRun: true, reason: step.subject === 'pcc' ? PCC_NOT_RUN_LINE : MODEL_NOT_RUN_LINE, calls };
       const rows = scored.rows;
@@ -322,7 +357,7 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
       if (r.cancelled) break;
       // 6C (K5): a step that could not run is recorded as not run (its line and its failed calls), never as wrong.
       if (r.notRun === true) {
-        const nr = { skillId: step.skillId, subject: step.subject, reason: r.reason, ...(r.calls?.length ? { calls: r.calls } : {}), at: now() };
+        const nr = { skillId: step.skillId, subject: step.subject, reason: r.reason, ...(r.calls?.length ? { calls: r.calls } : {}), ...(r.noResult ? { noResult: true, code: r.code ?? null, cause: r.cause ?? '' } : {}), at: now() };
         run.notRun.push(nr);
         try { tel()?.putBench({ id: `${run.runId}:${step.skillId}:${step.subject}:not-run`, kind: 'evaluation-not-run', suiteId: step.skillId, at: nr.at, runId: run.runId, size: step.size ?? run.size, engine, ...nr, fingerprintId: fp?.id ?? null }); }
         catch (e) { log(`[evals] store failed: ${e?.message ?? e}`); }
@@ -401,7 +436,12 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
        not start when the account forbids it (the route is limited, the checks' budget is spent, or it would leave
        conversation less than its reserve). Once it runs, the launcher refuses its calls the moment Apple refuses for the
        limit, so it stops spending at the first refusal. */
-    let pccNeeded = pccCallsOf(steps), pccPlanLine = null, overridden = false;
+    /* Z1: a private-cloud skill whose check program cannot finish (the same program that last stopped with no result) is
+       left out before anything is spent, and the plan line says so first. */
+    const held = engine === 'swift' ? steps.filter(st => st.subject === 'pcc' && cannotFinish(st)) : [];
+    if (held.length) steps = steps.filter(st => !held.includes(st));
+    if (!steps.length) return { code: 409, body: { error: leftOutLine(held.length), code: 'cannot-finish' } };
+    let pccNeeded = pccCallsOf(steps), pccPlanLine = held.length ? leftOutLine(held.length) : null, overridden = false;
     if (pccNeeded > 0 && pccPlan) {
       let p = await Promise.resolve().then(() => pccPlan(pccNeeded)).catch(() => ({ allowed: false, line: 'LocAI could not read its account of private-cloud calls, so nothing was sent.' }));
       /* v6.8.8.7 s3 (F3): Ty pressed "Run it anyway" (body.override) on a check-up the budget refused: the launcher grants
@@ -415,7 +455,7 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
         const rest = steps.filter(st => st.subject !== 'pcc');
         if (!rest.length) return { code: 409, body: { error: p?.line ?? 'Not now: the private cloud allowance does not allow it.', code: 'allowance' } };
         steps = rest; pccNeeded = 0; pccPlanLine = `Apple's private cloud is left out of this check-up. ${p?.line ?? ''}`.trim();
-      } else pccPlanLine = p.line ?? null;
+      } else pccPlanLine = [pccPlanLine, p.line].filter(Boolean).join(' ') || null;
     }
     const run = { runId: `eval-${now()}-${randomUUID().slice(0, 8)}`, state: 'running', size, engine, startedAt: now(), steps, stepIndex: 0, stepDone: 0, done: 0,
       total: steps.reduce((n, s) => n + s.samples, 0), estimateMs: steps.reduce((n, s) => n + s.estimateMs, 0), pccCalls: pccNeeded, ...(pccPlanLine ? { pccPlanLine } : {}), ...(overridden ? { override: true } : {}), results: [], failures: [], notRun: [], abort: new AbortController(), child: null, qwenInstructions, appleLight, pccTurn };

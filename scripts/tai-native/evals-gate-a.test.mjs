@@ -9,7 +9,7 @@ import { mkdtempSync, writeFileSync, existsSync, symlinkSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createEvalsService, planRun, DEFAULT_SUBJECTS, PCC_NOT_RUN_LINE } from './evals.mjs';
+import { createEvalsService, planRun, DEFAULT_SUBJECTS, PCC_NOT_RUN_LINE, NO_RESULT_LINE } from './evals.mjs';
 import { loadSkills, loadDataset, samplesFor } from './fixture-evals.mjs';
 import { createTelemetryStore } from '../tai-store/telemetry.mjs';
 
@@ -46,7 +46,8 @@ test('a full plan asks the private cloud the quick set; every step carries its s
   assert.ok(planRun(skills, { size: 'quick' }).every(s => s.size === 'quick'));
 });
 
-/** A stand-in `swift test`: every step passes except Apple's "fast-lane-quality", which exits 1 with a Swift error line and no result. */
+/** A stand-in `swift test`: every step passes except Apple's "fast-lane-quality", which really fails: swift is not found on the Mac
+ *  (the spawn errors, code -1), the one no-result reading that stays a red failure (v6.8.8.8 s5 Z1: exit 1 with no result is not run). */
 function swiftStandIn(seen) {
   return (cmd, args, opts) => {
     const env = opts.env;
@@ -54,7 +55,7 @@ function swiftStandIn(seen) {
     const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill() {} });
     const bad = env.LOCAI_EVALS_SKILL === 'fast-lane-quality' && env.LOCAI_EVALS_SUBJECT === 'apple';
     setTimeout(() => {
-      if (bad) { child.stderr.emit('data', 'Sources/Skills.swift:12: error: cannot find type FooBar in scope\n'); child.emit('exit', 1); return; }
+      if (bad) { child.stderr.emit('data', 'Sources/Skills.swift:12: error: cannot find type FooBar in scope\n'); child.emit('error', new Error('spawn swift ENOENT')); return; }
       writeFileSync(env.LOCAI_EVALS_OUT, JSON.stringify({ engine: 'locai-checker', summary: { samples: 1, passed: 1, graded: { good: 1 } }, samples: [{ id: 'a', pass: true, grade: 'good' }] }));
       child.emit('exit', 0);
     }, 2);
@@ -73,7 +74,7 @@ test('a failing step is recorded with its error and the run goes on; the run end
   assert.equal(p.state, 'failed');
   assert.equal(p.failures.length, 1);
   assert.deepEqual([p.failures[0].skillId, p.failures[0].subject], ['fast-lane-quality', 'apple']);
-  assert.equal(p.failures[0].reason, 'The check stopped (code 1) before it wrote a result');
+  assert.equal(p.failures[0].reason, "Xcode's swift tool was not found on this Mac, so this skill was not run");
   assert.equal('detail' in p.failures[0], false, 'no runner output rides on the failure');
   assert.doesNotMatch(JSON.stringify(p), /FooBar|swift test exited/, 'the runner\'s own lines never reach the screen');
   assert.match(p.reason, /1 of the steps failed/);
@@ -84,7 +85,7 @@ test('a failing step is recorded with its error and the run goes on; the run end
   // the failure is a bench row of its own kind, and the checkup export carries it
   const rows = tel.benchByKind({ kind: 'evaluation-failure' });
   assert.equal(rows.length, 1); assert.equal(rows[0].runId, r.body.runId); assert.equal(rows[0].subject, 'apple');
-  assert.equal(rows[0].reason, 'The check stopped (code 1) before it wrote a result'); assert.equal('detail' in rows[0], false);
+  assert.equal(rows[0].reason, "Xcode's swift tool was not found on this Mac, so this skill was not run"); assert.equal('detail' in rows[0], false);
   assert.doesNotMatch(JSON.stringify(rows[0]), /FooBar/);
   const exp = tel.exportData('checkup', 'json');
   assert.equal(exp.failures.length, 1); assert.ok(exp.rows.length >= 1);
@@ -93,11 +94,12 @@ test('a failing step is recorded with its error and the run goes on; the run end
 /* v6.8.8.6 session 6C (K5), rewritten v6.8.8.7 session 1 (P3). AppleEvaluation.swift no longer throws when every sample's
    model call failed: it writes the rows, each marked (the model call failed) with its call's code and message. A step whose
    rows are all marked is not run (never wrong), with the failed check-up receipts of its window as its calls. A step that
-   wrote no result at all is a failure, whatever the receipts say (the old reading from receipts is retired). */
+   wrote no result at all was a failure whatever the receipts said (the old reading from receipts is retired); since v6.8.8.8
+   session 5 (Z1) it is not run too (never a red failure), with its error lines as its cause (NO_RESULT_LINE). */
 function noResultStandIn() {
   return (cmd, args, opts) => {
     const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill() {} });
-    setTimeout(() => { child.stderr.emit('data', 'Sources/Apple.swift:9: error: Every sample\'s model call failed\n'); child.emit('exit', 1); }, 2);
+    setTimeout(() => { child.stderr.emit('data', '/Users/madeup/Dev/locai/Apple.swift:9: error: Every sample\'s model call failed\n'); child.emit('exit', 1); }, 2);
     return child;
   };
 }
@@ -140,29 +142,36 @@ test('a private-cloud step whose result has every row marked as a failed call is
   assert.equal(tel.benchByKind({ kind: 'evaluation-failure' }).length, 0, 'not stored as a failure'); assert.equal(tel.benchByKind({ kind: 'evaluation' }).length, 0, 'nor as a score');
 });
 
-test('a private-cloud step with NO result file is a failure ("The check stopped (code 1) before it wrote a result") even with failed check-up receipts in its window', async () => {
+test('a private-cloud step with NO result file is not run (NO_RESULT_LINE and its error lines as the cause), even with failed check-up receipts in its window; never a failure', async () => {
   const selfRoot = rootOf(), tel = createTelemetryStore({ dir: tmp() });
   const svc = createEvalsService({ engine: 'swift', selfRoot, telemetry: tel, spawnImpl: noResultStandIn(), now: () => T0, pccReceipts: checkupReceipts });
   const r = await call(svc, 'POST', '/tai/evals/run', { skills: ['fast-lane-quality'], subjects: ['pcc'], size: 'quick' });
   await svc.wait();
   const p = (await call(svc, 'GET', `/tai/evals/progress?runId=${r.body.runId}`)).body;
-  assert.equal(p.state, 'failed', 'the old reading (receipts mean the private cloud did not answer) is retired');
-  assert.equal(p.notRun, undefined, 'not a not-run');
-  assert.deepEqual(p.failures.map(f => [f.skillId, f.subject, f.reason]), [['fast-lane-quality', 'pcc', 'The check stopped (code 1) before it wrote a result']]);
-  assert.doesNotMatch(JSON.stringify(p), /Too many requests|Every sample/, 'neither the receipt text nor the runner\'s output reaches the screen');
-  assert.equal(tel.benchByKind({ kind: 'evaluation-failure' }).length, 1); assert.equal(tel.benchByKind({ kind: 'evaluation-not-run' }).length, 0);
+  assert.equal(p.state, 'done', 'a step that wrote no result does not end the run failed');
+  assert.equal(p.failures, undefined, 'not in the failures');
+  assert.equal(p.notRun.length, 1);
+  const n = p.notRun[0];
+  assert.deepEqual([n.skillId, n.subject, n.reason, n.noResult, n.code], ['fast-lane-quality', 'pcc', NO_RESULT_LINE, true, 1]);
+  assert.match(n.cause, /Apple\.swift:9: error: Every sample's model call failed/, 'the error line of the tail is the cause');
+  assert.doesNotMatch(n.cause, /\/Users\/madeup/, 'a home folder path is scrubbed to ~');
+  assert.match(n.cause, /~\/Dev\/locai\/Apple\.swift/);
+  assert.notEqual(n.reason, PCC_NOT_RUN_LINE, 'the receipts do not turn it into "the private cloud did not answer" (that old reading stays retired)');
+  assert.equal(n.calls.length, 2, 'the window\'s failed calls ride along as facts of the row, as for any not-run step');
+  assert.equal((await call(svc, 'GET', '/tai/evals/status')).body.failed, null, 'no failed run is kept');
+  assert.equal(tel.benchByKind({ kind: 'evaluation-failure' }).length, 0); assert.equal(tel.benchByKind({ kind: 'evaluation-not-run' }).length, 1);
+  assert.equal(tel.benchByKind({ kind: 'evaluation-not-run' })[0].noResult, true);
 });
 
-test('a step with no result and no failed receipts is a failure in one plain line; the tail goes to the log, never the result', async () => {
+test('a step with no result and no failed receipts is not run, with its cause; the tail goes to the log too', async () => {
   const selfRoot = rootOf(), logged = [];
   const svc = createEvalsService({ engine: 'swift', selfRoot, spawnImpl: noResultStandIn(), now: () => T0, pccReceipts: () => [], log: l => logged.push(l) });
   const r = await call(svc, 'POST', '/tai/evals/run', { skills: ['fast-lane-quality'], subjects: ['apple', 'pcc'], size: 'quick' });
   await svc.wait();
   const p = (await call(svc, 'GET', `/tai/evals/progress?runId=${r.body.runId}`)).body;
-  assert.equal(p.state, 'failed'); assert.equal(p.notRun, undefined);
-  assert.deepEqual(p.failures.map(f => [f.subject, f.reason]), [['apple', 'The check stopped (code 1) before it wrote a result'], ['pcc', 'The check stopped (code 1) before it wrote a result']], 'a private-cloud step with no receipts to explain it is a plain failure');
-  assert.ok(p.failures.every(f => !('detail' in f)));
-  assert.doesNotMatch(JSON.stringify(p), /Every sample|Apple\.swift/, 'no raw output on the screen');
+  assert.equal(p.state, 'done'); assert.equal(p.failures, undefined);
+  assert.deepEqual(p.notRun.map(f => [f.subject, f.reason]), [['apple', NO_RESULT_LINE], ['pcc', NO_RESULT_LINE]]);
+  assert.ok(p.notRun.every(f => f.noResult === true && f.code === 1 && /Every sample/.test(f.cause)));
   assert.ok(logged.some(l => /Every sample/.test(l)), 'the runner\'s tail is in the launcher log');
 });
 

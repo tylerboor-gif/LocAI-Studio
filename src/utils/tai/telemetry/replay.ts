@@ -15,6 +15,8 @@ import { memoryList, memoryRemove } from '../memory/client';
 import type { TaiMemory } from '../contracts/memory';
 import { clearErrandQuestions } from '../errands/errand';
 import { replayStarted, replayEnded } from './replayGate';
+import { withdrawActions, type ActionRecord } from '../capabilities/actionRecords';
+import { readTimers, cancelTimer, type TaiTimer } from '../standing/timers';
 import { PERSONA_RECORD } from '../personaRecord';
 import { setArrangementForRun, deepSeatNow, LIVE_TURN_ARRANGEMENT, LIVE_DEEP_TOOLS, LIVE_DEEP_TOOL_LIST } from '../router/intents';
 import { paidChoice, paidModelOf } from '../brains/paidChoice';
@@ -89,6 +91,7 @@ export async function replayPlan(a: ReplayArrangement, plan: typeof planPccCalls
 
 export interface ReplayResult { progress: SpeedScriptProgress; since: number; records: ReplayRecord[]; judged: ReplayJudged[]; errandsCancelled: number;
   /** v6.8.8.7 s5 (L5): the memories the run kept, withdrawn when it ended. */ memoriesWithdrawn: number;
+  /** v6.8.8.8 s5 (Z2): their keeps' action records, marked withdrawn; (Z3) the timers it set, cancelled. */ actionsWithdrawn: number; timersCancelled: number;
   /** v6.8.8.8 s1 (B4): the run's own line as it was said above the button when it started, and the seat it named. */ runLine: string; runSeat: ReplaySeat;
   /** v6.8.8.8 s2 (P5): its private-cloud calls, and how many Apple on this Mac answered alone in the last "As she is" run (none with the paid model in the seat). */ allowance: ReplayAllowance | null }
 export interface ReplayDeps {
@@ -96,6 +99,8 @@ export interface ReplayDeps {
   putRow?: (row: Record<string, unknown>) => Promise<unknown>; closeErrand?: (id: string) => Promise<unknown>; now?: () => number; ownerName?: string; endOverride?: typeof endPccOverride;
   /** L5: the memory store's list (deleted ones left out) and its removal. */ memories?: () => Promise<TaiMemory[]>; removeMemory?: (id: string) => Promise<boolean>;
   /** P5: the replay runs LocAI keeps (their rows), to find the last "As she is" run. */ runs?: () => Promise<{ runs: Array<Record<string, unknown>> }>;
+  /** v6.8.8.8 s5 (Z2): marks the keeps' action records withdrawn (capabilities/actionRecords.ts). */ withdrawActions?: typeof withdrawActions;
+  /** v6.8.8.8 s5 (Z3): the timers running now, and their cancel. */ timers?: () => Promise<TaiTimer[] | null>; cancelTimer?: (id: string) => Promise<unknown>;
 }
 
 /** The run's row for the telemetry store (numbers and states only). A0: its marks say what the run truly held (deep brain
@@ -131,6 +136,12 @@ export function replayMemories(records: readonly ReplayRecord[], since: number, 
   return [...new Set([...named, ...written])];
 }
 
+/** Z2: which action records are the keeps of the withdrawn memories: `memory.remember`, on a turn one of them names
+ *  (`turn:<id>` in its sources), or attempted inside the run's window (where no other keep of his is let in). Pure. */
+export function keepRecordOf(memories: readonly TaiMemory[], withdrawnIds: readonly string[], since: number, until: number): (r: ActionRecord) => boolean {
+  const ids = new Set(withdrawnIds), turns = new Set(memories.filter(m => ids.has(m.id)).flatMap(m => (m.sourceRefs ?? []).map(s => /^turn:(.+)$/.exec(String(s))?.[1]).filter((x): x is string => !!x)));
+  return (r) => r.capabilityId === 'memory.remember' && ((!!r.turnId && turns.has(r.turnId)) || (r.attemptedAt >= since && r.attemptedAt <= until));
+}
 /** Run the replay, judge it, and leave nothing behind. Never throws; Stop (the signal) ends it. */
 export async function runConversationReplay(o: { signal?: AbortSignal; onProgress?: (p: SpeedScriptProgress) => void; deps?: ReplayDeps; arrangement?: ReplayArrangement;
   /** v6.8.8.7 s3 (F3): the run was granted on Ty's "Run it anyway"; its grant ends with it. */ override?: boolean } = {}): Promise<ReplayResult> {
@@ -145,7 +156,7 @@ export async function runConversationReplay(o: { signal?: AbortSignal; onProgres
   let progress: SpeedScriptProgress;
   /* v6.8.8.7 s5 (F4): a replay leaves no errand open when it ends, however it ends (finished, stopped or failed): the
      errands its own sentences started are withdrawn here, and no errand question waits for his next turn. */
-  let records: ReplayRecord[] = [], allRecords: ReplayRecord[] = [], errandsCancelled = 0, memoriesWithdrawn = 0;
+  let records: ReplayRecord[] = [], allRecords: ReplayRecord[] = [], errandsCancelled = 0, memoriesWithdrawn = 0, actionsWithdrawn = 0, timersCancelled = 0;
   replayStarted();   // U3: her standing speech waits until the replay ends (telemetry/replayGate.ts)
   try { progress = await (d.run ?? runSpeedScript)({ part: 'replay', signal: o.signal, onProgress: o.onProgress }); }
   finally {
@@ -157,7 +168,14 @@ export async function runConversationReplay(o: { signal?: AbortSignal; onProgres
     clearErrandQuestions();
     // L5: and every memory it kept.
     const kept = (await (d.memories ?? (() => memoryList({ limit: 10000 })))().catch(() => [] as TaiMemory[])) ?? [];
-    for (const id of replayMemories(records, since, kept, now())) if (await (d.removeMemory ?? memoryRemove)(id).then(r => r !== false, () => false)) memoriesWithdrawn++;
+    const until = now(), withdrawn: string[] = [];
+    for (const id of replayMemories(records, since, kept, until)) if (await (d.removeMemory ?? memoryRemove)(id).then(r => r !== false, () => false)) { memoriesWithdrawn++; withdrawn.push(id); }
+    // Z2: and each withdrawn keep's own action record (by the turn the memory names, or attempted inside the run's window).
+    actionsWithdrawn = (d.withdrawActions ?? withdrawActions)(keepRecordOf(kept, withdrawn, since, until), 'A conversation replay kept this and withdrew it when it ended.');
+    /* Z3. Cause (12-11: a reminder Ty did not set led his first turn): nothing a test makes may come due in his conversation.
+       A timer the replay's sentences set waits for the replay to end (telemetry/replayGate.ts) and would then ring in his
+       conversation; every timer set inside the run's window is cancelled, as its errands are withdrawn. */
+    for (const t of (await (d.timers ?? readTimers)().catch(() => null)) ?? []) if (t.setAt >= since && t.setAt <= until && await (d.cancelTimer ?? ((id: string) => cancelTimer({ id })))(t.id).then(() => true, () => false)) timersCancelled++;
     replayEnded();
   }
   await putRow(replayRow(since, progress, now(), arrangement)).catch(() => undefined);
@@ -169,7 +187,7 @@ export async function runConversationReplay(o: { signal?: AbortSignal; onProgres
     const refRecords = ref ? allRecords.filter(r => r.at >= ref.startedAt && r.at <= (ref.endedAt ?? since) + 60_000 && r.at < since) : [];
     allowance = allowanceOf(records, REPLAY_TURNS, since, ref && refRecords.length ? { records: refRecords, since: ref.startedAt } : null);
   }
-  return { progress, since, records, judged, errandsCancelled, memoriesWithdrawn, runLine, runSeat, allowance };
+  return { progress, since, records, judged, errandsCancelled, memoriesWithdrawn, actionsWithdrawn, timersCancelled, runLine, runSeat, allowance };
 }
 
 /** Ty's export: one CSV line per sentence (the sentence, her reply, who answered, the deep brain and why, each check). */

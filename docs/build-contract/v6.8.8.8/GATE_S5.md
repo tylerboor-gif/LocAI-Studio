@@ -1,4 +1,4 @@
-# v6.8.8.8, session 5: her commands proven at the request, and the on-device read given a fair test
+# v6.8.8.8, session 5: closed at its PAUSE (Gate H: her commands proven at the request; Gate F: the on-device read given a fair test; Gate Z: four faults by cause)
 
 Base: `0a94d4ad` (session 4's tip; its code tip `6409381f` green). Branch `claude/keen-faraday-rs7esi`. Kickoff [SESSION_5](SESSION_5.md) (version 2 of 12-11 17:10). Built and checked on Linux; nothing here is owner-Mac acceptance. `package.json` stays 6.8.8.7; no pull request is open. The on-device command read stays off in the app.
 
@@ -7,7 +7,8 @@ Base: `0a94d4ad` (session 4's tip; its code tip `6409381f` green). Branch `claud
 | Gate | Commit | CI |
 |---|---|---|
 | H | `aad14f44` | run [48888936894](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/48888936894) **success**, 22:26Z to 22:37Z on 12-11: receipt VALID 10 pass, 0 fail, 0 not run; quick lane PASS, 236 of 236 files, 0 escalations, 0 flaky. |
-| F | (this push) | recorded by the next push |
+| F | `6fc6ca47` | FCI |
+| Z | (this push) | recorded by the next push (the paperwork after the pause's last run) |
 
 Before each push (rule 20): `npx tsc -b`; `node scripts/preflight.mjs`; the new and edited tests. The quick lane was never run in the container.
 
@@ -59,3 +60,35 @@ A missing row reads as not built.
 | F9 | built as written. Per candidate: `Acted` (named a command LocAI would run), `ActedRight`, `ActedWrong` (on a sentence that must not act, any action is wrong), `ActedCommands` (acted on of the 51), and `Harm` (false starts and wrong actions on commands and pairs). Per kind: `Acted<K>` and `Wrong<K>`. The static counts (the sentences per kind) ride on the main step only. Plain reports 59 numbers and each part 46 or 47, all within the 64 a receipt row holds (tested). |
 | F10 | built as written: four candidates (plain, fewer, tools, gated), one command, on this Mac only. From the 12-11 run's own times (plain 102 s, three 66 s, fewer 115 s, tools 239 s), the four should take about 10 to 11 minutes. The tools candidate's larger answer cap may add some. Each candidate prints its own seconds. |
 | Bar | built as proposed (Ty's to change at the pause): no false start; at most 1 wrong action in 20 acted; under 500 ms on a turn that is not a command (the first question's median on the sentences that must not act); and it acts on at least 26 of the 51. The winner is the one that meets it with the most actions right. The last part also names the kinds with no wrong action in the run: only those could go live. |
+
+## Gate Z: by cause
+
+| Item | Status |
+|---|---|
+| Z1 | built, the Mac half pending its run. **What was found:** the check program (`scripts/tai-native/evals/`, the LocAIEvals package) stopped before it wrote a result. Its own error lines went to the launcher's log only, so nothing named the failing step. The red box said "The check stopped (code 1) before it wrote a result", which gives him nothing to act on. Every later check-up spent its private-cloud calls on the same steps again. The CI Mac has Swift from the Command Line Tools and no Xcode, so it compiles the package without Apple's Evaluations: the path his Mac runs (`AppleEvaluation.swift`, under `canImport(Evaluations)`), and v6.8.8.7 session 1's change to it, have only ever been compiled on his Mac. **Built:** a step with no result is recorded as not run, never as a red failure, with its error lines as its cause (`evals.mjs` `NO_RESULT_LINE`, `cause` on the record; rule 15). While the package is the same program (`packageHash`, over Package.swift, Sources and Tests), a check-up leaves that skill out of the private cloud's part before anything is spent, and its plan line says so first (`leftOutLine`). A step that writes a result clears its own mark. **Reproduction:** `scripts/tai-native/evals-pcc-subject.test.mjs` runs the private-cloud subject's real `swift test` against a stand-in private cloud on the CI Mac, and its failure message carries the last 40 lines of the program's output. Its result is in this push's CI line. If it passes there, the fault is in the Evaluations path only his Mac compiles, and his next check-up names its cause in the record. |
+| Z2 | built as written. **Cause:** a keep runs as the dispatcher's `memory.remember` action, which writes a dated action record in the page's storage (`capabilities/actionRecords.ts`). Her memory pack offers such records to the model when the ask shares a word with them (`memory/withMemory.ts` `recordedActionLines`; "remember" matched the record's title "Remember something"), as "Action record: Remember something (Wednesday, December 9, …). LocAI recorded it as done.", with no fact. The replay withdrew the memories but not those records. **Built:** the replay marks each withdrawn keep's action record withdrawn (`withdrawActions`, `keepRecordOf`: `memory.remember` on a turn the memory names, or attempted inside the run's window, where no other keep is let in). The record stays for the audit, marked, and the pack never offers a withdrawn record. The replay's result counts `actionsWithdrawn`. |
+| Z3 | built as written. **Cause (confirmed by Ty, 12-11):** "Stretch your legs" is a real automation in his Automations, switched on. v6.8.6.3's owner test step (STAGE3_HANDOFF, "New trigger … 'Stretch your legs'; deliver to … TAI") had him make it, and no later step had him remove it. Apple rewrites a "Remind me" automation's words on this Mac, hence "Boss, you said: …". Nothing in the trigger store told a test's automation from his own. **Built:** an automation a probe or a test makes says so (`madeFor: 'test'`, kept from its first save; `scripts/tai-store/triggers.mjs`). It is never delivered to his next conversation or his phone, whatever its delivery says (`dueInConversation`), and none of its notices is handed out. The probe kit's own automation (`pickup-say-automation`) is marked. A timer a replay's sentences set waited for the replay to end and would then ring in his conversation: the replay now cancels every timer set inside its window, as it withdraws its errands (`timersCancelled`). His store is not touched; RESUME tells him where to see and remove "Stretch your legs". |
+| Z4 | report only, **not answered here.** The conversation export of 12-11 is not in this container (it stays with Ty and the planner; only probe receipts are on issue #101), so its turn timings could not be read. From the code: for a named play on the paid card, the turn's timings hold the deep brain's request start and its first text. The rest is not split today: Claude's call up to its tool call, then the Mac command (LocAI Senses' `MediaModule` `play`, which runs Music's own scripting to search his library, opening Music first if it is closed, and falls back to Music's search) is not a timed wait of its own (`mac/commands.ts`, `turn/deepTools.ts`). So "where the 11 seconds went" cannot be read from a turn record today; a mark around the Mac command's dispatch would name it. That is Ty's call (Questions in RESUME). |
+
+### Gate Z tests (rule 19 and new)
+
+- Rewritten: `scripts/tai-native/evals-gate-a.test.mjs`. Two proofs pinned "The check stopped (code 1) …" as a red failure; they now pin not run, with the cause scrubbed of his user path. The "a failing step" and "the last failed run stays" proofs keep their protection with a step that really fails (swift not found).
+- New: `scripts/tai-native/evals-no-result.test.mjs` (the mark survives a restart, holds the private cloud's skill while the package is the same, 409 when nothing is left, runs again once the package changes, clears on a result); `scripts/tai-native/evals-pcc-subject.test.mjs` (the CI Mac reproduction; NOT RUN without swift); `tests/live-session/v6888-s5-gate-z.ts` (Z2: withdrawn records, the pack, `keepRecordOf`, the replay; Z3: `dueInConversation`, `madeFor` kept from the first save, no notice for a test's automation, the replay's timers); `scripts/probe/pickup-say.test.mjs` gains the `madeFor` assertion.
+
+## PAUSE
+
+Ty's steps are in [RESUME](../../../RESUME.md): "Stretch your legs" (his to pause or delete), get the code and restart (LocAI Senses rebuilds), the read four ways (one command, about 11 minutes, on this Mac only), her seven sentences on Apple + Paid Cloud with Claude, and the same seven on Apple + Private Cloud (8 private-cloud calls in all). Then he stops; Gate L is his ruling on those numbers.
+
+## Kickoff corrections found against the code
+
+- H8: `mh4` and `mh7` were already a named-browser search and an app that is not a browser. They now test what H6 fixes (the engine said as his verb; a two-word app name).
+- F5: moving c40 into the sentences that must not act while keeping 34 there meant one had to go; n25 gave its place.
+- F7: the required mode is set where the session is made (`open`), not on `respond`, because the session's profile holds it.
+- Z4: the export is not in this container, and a turn's record does not time the Mac command on its own; see Questions for Ty in RESUME.
+- Found by H3 and fixed: a paid turn's "<model> is answering." lead reached the paid model as her own line.
+
+## Known
+
+- Not tested on Ty's Mac: everything in this session. Swift is compiled on the CI Mac only, and without Xcode: `AppleRequiredTools.swift` (macOS 27 spellings) and the Evaluations path of the check program compile only on his Mac. The first has its own typecheck-first gate; the second now names its cause in the check-up's record.
+- The read stays off in the app; `router.ts` passes `prewarmed` through, but the app prewarms nothing for it until Gate L.
+- The stand-in broker leaves every optional field out; the real model may fill one (Senses then returns it).

@@ -1,16 +1,18 @@
-# v6.8.8.8: session 5 in progress (NOT RELEASED; in progress on claude/keen-faraday-rs7esi)
+# v6.8.8.8: session 5 closed at its PAUSE (NOT RELEASED; in progress on claude/keen-faraday-rs7esi)
 
 From `main` after PR #126 (v6.8.8.7 merged). Branch `claude/keen-faraday-rs7esi`. Plan: [PLAN](docs/build-contract/v6.8.8.8/PLAN.md). Kickoffs: [SESSION_1](docs/build-contract/v6.8.8.8/SESSION_1.md), [SESSION_2](docs/build-contract/v6.8.8.8/SESSION_2.md), [SESSION_3](docs/build-contract/v6.8.8.8/SESSION_3.md), [SESSION_4](docs/build-contract/v6.8.8.8/SESSION_4.md). Reports: [GATE_S1](docs/build-contract/v6.8.8.8/GATE_S1.md), [GATE_S2](docs/build-contract/v6.8.8.8/GATE_S2.md), [GATE_S3](docs/build-contract/v6.8.8.8/GATE_S3.md), [GATE_S4](docs/build-contract/v6.8.8.8/GATE_S4.md). No builder merges. `package.json` stays 6.8.8.7.
 
 ## Session 5
 
-Built and checked on Linux; nothing here is owner-Mac acceptance. Status: in progress (Gates H, F, Z, then a PAUSE). Base `0a94d4ad`. Kickoff: [SESSION_5](docs/build-contract/v6.8.8.8/SESSION_5.md). Report: [GATE_S5](docs/build-contract/v6.8.8.8/GATE_S5.md).
+Built and checked on Linux; nothing here is owner-Mac acceptance. Status: closed at its PAUSE. Base `0a94d4ad`. Kickoff: [SESSION_5](docs/build-contract/v6.8.8.8/SESSION_5.md). Report: [GATE_S5](docs/build-contract/v6.8.8.8/GATE_S5.md).
 
 | Gate | State |
 |---|---|
 | Gate H (H1 the cause: `withTriggerNotices` handed every brain a history rendered for models, without her command turns; H2 the fix there; H3 a made-up conversation through the real turn path, asserted on each engine's body; H4 the receipt counts calls and results; H5 rule 22's new line; H6 which tool is which for a browser; H7 `on_this_mac` gains `what_is`; H8 the private cloud step's median and two `mac-history` sentences) and the paid lead fix (`hostText.ts` `hostPart`) | code, tests and documents `aad14f44`. Run [48888936894](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/48888936894) green (receipt VALID 10 pass, 0 fail; quick lane 236 of 236). |
-| Gate F (F1 shortcuts named; F2 none by meaning; F3 optional fields in `decide`, stand-in words absent; F4 his order; F5 samples c40, n25, p02, c42; F6 five tools and room for two calls; F7 `gated` with Apple's required mode, `three` gone; F8 prewarmed decisions; F9 acted, acted right and wrong, harm; F10 four candidates, one command) | code, tests and documents in one push; CI recorded by the next push. |
-| Gate Z (Z1 to Z4) | not started. |
+| Gate F (F1 shortcuts named; F2 none by meaning; F3 optional fields in `decide`, stand-in words absent; F4 his order; F5 samples c40, n25, p02, c42; F6 five tools and room for two calls; F7 `gated` with Apple's required mode, `three` gone; F8 prewarmed decisions; F9 acted, acted right and wrong, harm; F10 four candidates, one command) | code, tests and documents `6fc6ca47`. FCI |
+| Gate Z (Z1 the check-up's no-result steps not run with their cause, the private cloud's calls held until the program changes, the CI Mac reproduction; Z2 a replay's keeps' action records withdrawn; Z3 an automation a test makes never due in his conversation, a replay's timers cancelled; Z4 report only) | code, tests and documents in one push; CI recorded in GATE_S5. |
+
+PAUSE: Ty's measurement (the read four ways; her seven sentences on the paid card and on the private cloud) is in [RESUME](RESUME.md). Gate L only after his ruling. Not tested on his Mac: everything in this session.
 
 ## Session 4
 

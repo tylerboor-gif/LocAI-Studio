@@ -59,6 +59,9 @@ export function inQuietHours(quiet, t) {
   return s < e ? m >= s && m < e : m >= s || m < e;
 }
 
+/** Z3: may this automation's words be delivered to his next conversation? Never one made for a test. Pure. */
+export const dueInConversation = (t) => !!t?.delivery?.nextConversation && t.madeFor !== 'test';
+
 /* ── validation of an owner-created record ── */
 export function validateTrigger(input, existing = null, now = Date.now()) {
   const t = input ?? {};
@@ -87,12 +90,17 @@ export function validateTrigger(input, existing = null, now = Date.now()) {
     action = { kind: 'capability', capabilityId, args };
   } else return { error: 'Choose what TIA should do.' };
   const quietHours = t.quietHours && HHMM.test(String(t.quietHours.start ?? '')) && HHMM.test(String(t.quietHours.end ?? '')) ? { start: t.quietHours.start, end: t.quietHours.end } : null;
-  const delivery = { mac: t.delivery?.mac !== false, remote: t.delivery?.remote === true, nextConversation: t.delivery?.nextConversation !== false };
+  /* v6.8.8.8 s5 (Z3). Cause (12-11: "Reminder: Boss, you said: 'Stretch your legs.'" led Ty's first turn): the automation was
+     made for an owner test step of v6.8.6.3, left switched on, and nothing told its record apart from one of his own. An
+     automation a probe or a test makes says so (`madeFor: 'test'`, kept from its first save): it is never delivered to his
+     next conversation or his phone, whatever its delivery says (`dueInConversation`). */
+  const madeFor = existing ? existing.madeFor ?? null : t.madeFor === 'test' ? 'test' : null;
+  const delivery = { mac: t.delivery?.mac !== false, remote: madeFor !== 'test' && t.delivery?.remote === true, nextConversation: madeFor !== 'test' && t.delivery?.nextConversation !== false };
   // Owner standing approvals for READ capabilities only, bound to exact arguments (e.g. the brief's weather coordinates).
   // The dispatcher re-checks that the capability is read-class; anything else still becomes a pending approval.
   const standing = Array.isArray(t.standing) ? t.standing.slice(0, 3).map((x) => ({ capabilityId: clean(x?.capabilityId, 80), args: x?.args && typeof x.args === 'object' ? x.args : {} })).filter((x) => x.capabilityId && JSON.stringify(x.args).length <= 600) : [];
   return { trigger: { id: existing?.id ?? (t.id === MORNING_BRIEF_ID ? MORNING_BRIEF_ID : `trg-${randomBytes(5).toString('hex')}`), name, kind, schedule, calendar, action, quietHours, delivery,
-    allowEgress: t.allowEgress === true, standing, enabled: existing ? existing.enabled : t.enabled === true, builtin: existing?.builtin ?? null,
+    allowEgress: t.allowEgress === true, standing, enabled: existing ? existing.enabled : t.enabled === true, builtin: existing?.builtin ?? null, ...(madeFor ? { madeFor } : {}),
     createdAt: existing?.createdAt ?? now, updatedAt: now, enabledAt: existing?.enabledAt ?? (t.enabled === true ? now : null), lastScheduledFor: existing?.lastScheduledFor ?? null, lastRun: existing?.lastRun ?? null } };
 }
 
@@ -180,7 +188,7 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
   function keepSayForNext(t, r, why) {
     // v6.8.7.3 Checkpoint A (owner, question 8): "Remind me" gets the same late delivery as Say.
     const say = t.action?.kind === 'say', remind = t.action?.kind === 'instruction';
-    if ((!say && !remind) || !t.delivery?.nextConversation) return;
+    if ((!say && !remind) || !dueInConversation(t)) return;
     const when = clock(r.scheduledFor ?? r.at);
     // v6.8.8.2 F6: the automation's own text may already carry quotes ("Stretch your legs" was heard as “"Stretch your legs"”).
     const quoted = `“${unquote(t.action.text)}”`;
@@ -248,7 +256,8 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
     return { code: 202, body: { status: 'queued', runId: r.id, reply: `${t.name} started on your Mac.` } };
   }
   /** Delivered text for a channel ('remote' | 'next'). */
-  const notices = (channel) => state.notices.filter((n) => n.channel === channel && !n.consumedAt && (!n.expiresAt || n.expiresAt > now())).slice(0, 10);
+  // Z3: a notice of an automation made for a test is never handed out (one queued before the mark existed included).
+  const notices = (channel) => state.notices.filter((n) => n.channel === channel && !n.consumedAt && (!n.expiresAt || n.expiresAt > now()) && state.triggers.find((t) => t.id === n.triggerId)?.madeFor !== 'test').slice(0, 10);
   const view = () => ({ triggers: state.triggers.map((t) => ({ ...t, nextRunAt: t.enabled && t.kind === 'schedule' && t.schedule ? nextDue(t.schedule, now()) : null, running: busy(t) })),
     runs: state.runs.slice(0, 50), pending: state.pending.map(({ claim, ...p }) => p).filter((p) => p.status === 'waiting' || now() - (p.decidedAt ?? p.at) < 7 * DAY).slice(0, 30), loadError: state.loadError ?? null, now: now() });
 
@@ -322,8 +331,8 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
       const text = body.text == null ? null : String(body.text).slice(0, 6000), headline = clean(body.headline, 300);
       const t = state.triggers.find((x) => x.id === r.triggerId);
       const delivered = { mac: clean(body.delivered?.mac, 60) || null, macVisible: 'unconfirmed', macPermission: clean(body.delivered?.permission, 30) || null, macRequestedAt: body.delivered?.mac === 'requested' ? now() : null, remote: false, nextConversation: false };
-      if (text && t?.delivery?.remote) { state.notices.unshift({ id: `ntc-${randomBytes(5).toString('hex')}`, channel: 'remote', triggerId: r.triggerId, name: r.name, at: now(), kind: noticeKind(t), expiresAt: dayOf(now(), 1).getTime(), status: 'queued', headline, text }); delivered.remote = true; }
-      if (text && t?.delivery?.nextConversation) { for (const n of state.notices) if (n.channel === 'next' && n.triggerId === r.triggerId && !n.consumedAt) n.consumedAt = now(); state.notices.unshift({ id: `ntc-${randomBytes(5).toString('hex')}`, channel: 'next', triggerId: r.triggerId, name: r.name, at: now(), kind: noticeKind(t), expiresAt: dayOf(now(), 1).getTime(), status: 'queued', headline, text }); delivered.nextConversation = true; }
+      if (text && t?.delivery?.remote && t.madeFor !== 'test') { state.notices.unshift({ id: `ntc-${randomBytes(5).toString('hex')}`, channel: 'remote', triggerId: r.triggerId, name: r.name, at: now(), kind: noticeKind(t), expiresAt: dayOf(now(), 1).getTime(), status: 'queued', headline, text }); delivered.remote = true; }
+      if (text && t && dueInConversation(t)) { for (const n of state.notices) if (n.channel === 'next' && n.triggerId === r.triggerId && !n.consumedAt) n.consumedAt = now(); state.notices.unshift({ id: `ntc-${randomBytes(5).toString('hex')}`, channel: 'next', triggerId: r.triggerId, name: r.name, at: now(), kind: noticeKind(t), expiresAt: dayOf(now(), 1).getTime(), status: 'queued', headline, text }); delivered.nextConversation = true; }
       if (state.notices.length > MAX_NOTICES) state.notices.length = MAX_NOTICES;
       Object.assign(r, { status, summary: clean(body.summary, 600) || null, actions, delivered, finishedAt: now(), composedBy: clean(body.composedBy, 40) || null });
       syncRun(r.id);

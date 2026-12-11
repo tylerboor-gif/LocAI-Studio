@@ -44,7 +44,7 @@ export async function run(ctx) {
     if (st.body?.subscribed === true) return { status: 'not-run', code: 'CONVERSATION_STILL_OPEN', metrics };
   }
   const when = nextMinute(now());
-  const saved = await launcher(ctx, '/tai/triggers/save', { name: PROBE_NAME, kind: 'schedule', schedule: { time: when.time, days: [when.day] }, action: { kind: 'say', text: SENTENCE }, delivery: { mac: false, remote: false, nextConversation: false }, allowEgress: false, standing: [] });
+  const saved = await launcher(ctx, '/tai/triggers/save', { name: PROBE_NAME, kind: 'schedule', schedule: { time: when.time, days: [when.day] }, action: { kind: 'say', text: SENTENCE }, delivery: { mac: false, remote: false, nextConversation: false }, allowEgress: false, standing: [], madeFor: 'test' });   // v6.8.8.8 s5 (Z3): never due in his conversation
   if (!saved.ok) return { status: 'fail', code: saved.status === 422 ? 'LAUNCHER_REFUSED_SAY_RESTART_LOCAI' : `SAVE_HTTP_${saved.status || 'ERROR'}`, metrics };
   const trigger = (saved.body?.triggers ?? []).find(t => t.name === PROBE_NAME && t.action?.kind === 'say');
   if (!trigger) return { status: 'fail', code: 'SAVED_TRIGGER_NOT_LISTED', metrics };
