@@ -36,10 +36,13 @@ export const TURN_TOOLS = Object.freeze([
    v6.8.8.8 s3 (Gate C): play something he names (C2, control_media's `what`), a page or a search in his browser (C3), an
    event or a reminder drafted from his words (C5: no arguments; LocAI drafts from what he said, through the same review). */
 export const MAC_TOOLS = Object.freeze([
-  fn('open_app', `Open an app on ${him}'s Mac when he asks you to open it. Never to quit, hide or close one.`, { name: { type: 'string', description: 'The app\'s name, as it shows in Applications.' } }),
+  /* v6.8.8.8 s5 (H6). Cause (Ty's turns of 12-11 on Claude: a browser he named and a search in it opened the browser only, and
+     a search was sent with his verb in it): the tools did not say which is which. Opening an app is open_app; a page or a
+     search, in a browser he names or his own, is open_in_browser alone, and its search words are only what he wants found. */
+  fn('open_app', `Open an app on ${him}'s Mac when he asks you to open it, and nothing more. Never to quit, hide or close one. When he wants a web page or a search, in a browser he names or his own, that is open_in_browser alone, not this.`, { name: { type: 'string', description: 'The app\'s name, as it shows in Applications.' } }),
   fn('control_media', `Play, pause, skip to the next or go back to the previous in Music, TV or Spotify when ${him} asks, or play a song, album, artist or playlist he names in Music or Spotify.`, { app: { type: 'string', description: 'music, tv or spotify.' }, action: { type: 'string', description: 'play, pause, next or previous.' },
     what: { type: 'string', description: 'play only: what he named to play, as he said it. Leave it out for a plain play.' }, what_is: { type: 'string', description: 'With what: artist, album, song, playlist or unsure.' } }, ['what', 'what_is']),
-  fn('open_in_browser', `Open a web page, or search the web, in ${him}'s browser when he asks. You do not read the page back.`, { action: { type: 'string', description: 'open (a web address) or search.' }, target: { type: 'string', description: 'open: the web address. search: the words to search for.' },
+  fn('open_in_browser', `Open a web page, or search the web, in a browser ${him} names or in his own, when he asks. Naming the browser to open it and look something up in it is one call of this, never open_app as well. You do not read the page back.`, { action: { type: 'string', description: 'open (a web address) or search.' }, target: { type: 'string', description: 'open: the web address. search: only the words for what he wants found; never the search engine\'s name and never his word for searching.' },
     browser: { type: 'string', description: 'The browser he named, only when he named one.' }, engine: { type: 'string', description: 'search: the search engine he named, only when he named one.' } }, ['browser', 'engine']),
   fn('add_event', `${him} asks you to add an event to his calendar. LocAI drafts it from his words and he reviews it before anything is written.`),
   fn('add_reminder', `${him} asks you to add a reminder. LocAI drafts it from his words and he reviews it before anything is written.`),
@@ -75,12 +78,12 @@ export type OnThisMacKind = typeof ON_THIS_MAC_KINDS[number];
 /* v6.8.8.8 s4 (X3): each kind said plainly, with the details it needs, so a cancel is never read as a set and a question
    about time left is never a new timer. No sentence from the command samples or the replay is in the wording. */
 export const ON_THIS_MAC_TOOL = fn('on_this_mac', `Do one thing on ${him}'s Mac that he asks for in this message. kind says which:
-open_app: open an app by its name (never quit, hide or close one).
+open_app: open an app by its name (never quit, hide or close one); a web page or a search is browser, not this.
 media: play, pause, skip to the next or go back to the previous in Music, TV or Spotify; with what, play a song, album, artist or playlist he names in Music or Spotify.
 set_timer: start a new timer of the length he says (amount and unit).
 cancel_timer: stop a timer that is running (label only when he says which).
 time_left: say how long is left on his timers.
-browser: open a web address (action open, target the address) or search the web (action search, target the words), in the browser he names or his own.
+browser: open a web address (action open, target the address) or search the web (action search, target only the words for what he wants found, never the engine's name or his word for searching), in the browser he names or his own; naming the browser does not make it open_app as well.
 add_event: add an event to his calendar; LocAI drafts it from his words and he reviews it.
 add_reminder: add a reminder; LocAI drafts it from his words and he reviews it.`, {
   kind: { type: 'string', description: 'Which one: open_app, media, set_timer, cancel_timer, time_left, browser, add_event or add_reminder.' },
@@ -88,13 +91,15 @@ add_reminder: add a reminder; LocAI drafts it from his words and he reviews it.`
   app: { type: 'string', description: 'media: music, tv or spotify.' },
   action: { type: 'string', description: 'media: play, pause, next or previous. browser: open or search.' },
   what: { type: 'string', description: 'media play only: what he named to play, as he said it.' },
+  // v6.8.8.8 s5 (H7): what the named thing is, as control_media has it (a named play read its type as unsure before).
+  what_is: { type: 'string', description: 'media, with what: artist, album, song, playlist or unsure.' },
   amount: { type: 'number', description: 'set_timer: how long, in the unit he said.' },
   unit: { type: 'string', description: 'set_timer: seconds, minutes or hours.' },
   target: { type: 'string', description: 'browser: the web address, or the words to search for.' },
   browser: { type: 'string', description: 'browser: the browser he named, only when he named one.' },
   engine: { type: 'string', description: 'browser search: the search engine he named, only when he named one.' },
   label: { type: 'string', description: 'set_timer or cancel_timer: what it is for, only when he said.' },
-}, ['name', 'app', 'action', 'what', 'amount', 'unit', 'target', 'browser', 'engine', 'label']);
+}, ['name', 'app', 'action', 'what', 'what_is', 'amount', 'unit', 'target', 'browser', 'engine', 'label']);
 /* v6.8.8.8 s1 (D3): arithmetic is LocAI's. The deep brain hands LocAI the expression; turn/calculate.ts works it out exactly
    (no eval) and the result is handed back for her to say ("17 times 23, plus 9" was 399). Offered to every deep brain that
    takes tools, beside the five. */
@@ -125,7 +130,7 @@ export const TOOL_ACT: Readonly<Record<string, TurnAct>> = Object.freeze({ look_
 
 /** v6.8.8.7 s2 (Gate T2): the rule beside the tools when the deep brain answers a turn with them (its persona and the
  *  turn's note already say who she is). */
-export const TURN_TOOLS_RULE = `Use one of your tools only when it is needed; otherwise answer ${him} directly. Answer what you already know yourself; look up only what may have changed or what you cannot know. Never look something up that he only wants to talk about. Never start an errand for a question. Call remember only when he asks you to keep or remember something for later, about anyone or anything, once for each thing; never for a request about what you are doing now, and never on your own. LocAI says whether it was kept, so never call it again for something he asked earlier. When he asks you to hold on or wait, call wait and answer nothing in words. When he asks you to open an app, play or pause music or play something he names, set or cancel a timer, open a page or search in his browser, add an event or a reminder, or do what one of his shortcuts does, use that tool; when he asks for two of these at once, call both, in his order. A question about apps, music, timers, browsers, his calendar or reminders is answered, not acted on. ${CALCULATE_RULE}`;
+export const TURN_TOOLS_RULE = `Use one of your tools only when it is needed; otherwise answer ${him} directly. Answer what you already know yourself; look up only what may have changed or what you cannot know. Never look something up that he only wants to talk about. Never start an errand for a question. Call remember only when he asks you to keep or remember something for later, about anyone or anything, once for each thing; never for a request about what you are doing now, and never on your own. LocAI says whether it was kept, so never call it again for something he asked earlier. When he asks you to hold on or wait, call wait and answer nothing in words. When he asks you to open an app, play or pause music or play something he names, set or cancel a timer, open a page or search in his browser, add an event or a reminder, or do what one of his shortcuts does, use that tool; when he asks for two of these at once, call both, in his order. Opening a browser to search or visit a page in it is one: open_in_browser. A question about apps, music, timers, browsers, his calendar or reminders is answered, not acted on. ${CALCULATE_RULE}`;
 /** The one paragraph beside the tools. */
 export const TURN_TOOLS_INSTRUCTION = `You are ${PERSONA_RECORD.spokenName}, ${him}'s assistant in LocAI. Answer ${him} directly unless a tool is needed. Answer what you already know yourself; look up only what may have changed or what you cannot know. Never look something up that he only wants to talk about. Never start an errand for a question.`;
 

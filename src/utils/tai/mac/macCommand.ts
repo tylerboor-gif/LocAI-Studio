@@ -96,6 +96,6 @@ export function commandToolCall(cmd: MacCommand, offered: ReadonlySet<string>): 
   const own = OWN_TOOL[cmd.kind];
   if (offered.has(own)) return { name: own, args };
   const kind = ON_THIS_MAC_KIND[cmd.kind];
-  if (kind && offered.has('on_this_mac')) { const { what_is: _whatIs, ...rest } = args; void _whatIs; return { name: 'on_this_mac', args: { kind, ...rest } }; }
+  if (kind && offered.has('on_this_mac')) return { name: 'on_this_mac', args: { kind, ...args } };   // v6.8.8.8 s5 (H7): what_is included
   return null;
 }

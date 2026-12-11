@@ -187,9 +187,9 @@ proves({ ...C, id: 'v6888.s4.x1.commandToolCall_then_macCommandOf_gives_back_the
   for (const list of ['short', 'full'] as const) assert.equal(commandToolCall({ kind: 'shortcut', name: 'Yurt Lights On', input: null }, noShortcuts[list]!), null, `${list}: no run_shortcut offered, no call`);
   // nothing offered: null
   for (const cmd of cmds) { assert.equal(commandToolCall(cmd, new Set()), null, cmd.kind); assert.equal(commandToolCall(cmd, new Set(['look_up', 'remember', 'calculate'])), null, cmd.kind); }
-  // on_this_mac has no field for what a play named, so under the short list it comes back "unsure" (the full list's control_media keeps it)
+  // v6.8.8.8 s5 (H7): on_this_mac carries what_is as control_media does, so a named play keeps its type under both lists
   const song: MacCommand = { kind: 'play', app: 'music', what: 'Made-Up Song', whatIs: 'song' };
-  const shortSong = commandToolCall(song, SHORT)!; assert.deepEqual(macCommandOf(shortSong.name, shortSong.args), { ...song, whatIs: 'unsure' });
+  const shortSong = commandToolCall(song, SHORT)!; assert.deepEqual(macCommandOf(shortSong.name, shortSong.args), song);
   assert.deepEqual(macCommandOf(commandToolCall(song, FULL)!.name, commandToolCall(song, FULL)!.args), song);
   // the kinds on_this_mac can write are the kinds it is asked for
   for (const k of ON_THIS_MAC_KINDS) assert.ok(cmds.some(c => (c.kind === 'play' ? 'media' : c.kind) === k), `${k} is covered`);

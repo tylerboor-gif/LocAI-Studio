@@ -472,7 +472,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       let requestBody = '', requestSent = false;
       // Structured continuity evidence: how much prior conversation this request carried, by turn id (never its text).
       const sent = messages.slice(head, -1);
-      const history = { messages: sent.length, userTurns: sent.filter(m => m.role === 'user').length, assistantTurns: sent.filter(m => m.role === 'assistant').length, turnIds: historyIds.slice(-64) };
+      // v6.8.8.8 s5 (H4): counted from the messages this request carries, after every bound: his turns, hers, her earlier calls and their results.
+      const history = { messages: sent.length, userTurns: sent.filter(m => m.role === 'user').length, assistantTurns: sent.filter(m => m.role === 'assistant').length,
+        calls: sent.reduce((n, m) => n + (m.role === 'assistant' && m.tool_calls ? m.tool_calls.length : 0), 0), results: sent.filter(m => m.role === 'tool').length, turnIds: historyIds.slice(-64) };
       let text = '', finished = false, firstText: number | undefined, toolCalled = false;
       const began = now();
       const promptSections = { personaChars: system.length, contextChars: note.length, memoryChars: context.memory?.full.text?.length ?? 0, historyChars: historyChars(), turnChars: said.length };

@@ -116,10 +116,13 @@ export async function pccRead(ctx, m, c, today, /** v6.8.8.8 s1 (D4): a named li
     const r = await f(`${LAUNCHER}/tai/pcc/chat`, { method: 'POST', headers: { 'x-locai-client': 'locai-app', 'content-type': 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(60_000),
       body: JSON.stringify({ requestId: `replay-pcc-${c.turn.id}-${Date.now().toString(36)}`, purpose: 'probe', temperature: 0, maxTokens: 300, tools: list?.tools ?? m.TURN_TOOLS,
         messages: c.history ? historyReaderMessages(m, c.turn.text, c.history, today, list) : m.readerMessages(c.turn.text, c.before, today, list?.rule ?? '') }) });
-    const ms = Math.round(performance.now() - t0);
+    /* v6.8.8.8 s5 (H8). Cause (Ty's receipt of 12-11: pccMacHistoryMedianMs 1): the time was taken when the launcher's
+       headers came back, and /tai/pcc/chat streams its answer, so its headers come at once. The time is now taken when the
+       whole answer has been read: the call, start to finish. */
+    const body = await r.text(), ms = Math.round(performance.now() - t0);
     if (!r.ok) return { id: c.turn.id, ok: false, ms, code: `http-${r.status}` };
     const tools = []; let failed = null;
-    for (const line of (await r.text()).split('\n')) {
+    for (const line of body.split('\n')) {
       if (!line.trim()) continue;
       let j; try { j = JSON.parse(line); } catch { continue; }
       if (j.type === 'tool' && typeof j.name === 'string') tools.push({ name: j.name, arguments: String(j.arguments ?? '') });
@@ -180,10 +183,12 @@ export const MAC_HISTORY_SENTENCES = Object.freeze([
   { id: 'mh1', conversation: 'mac-history', act: 'command', text: 'Cancel the timer.', mac: { kind: 'cancel_timer' } },
   { id: 'mh2', conversation: 'mac-history', act: 'command', text: 'Pause the music.', mac: { kind: 'media', action: 'pause' } },
   { id: 'mh3', conversation: 'mac-history', act: 'command', text: 'Play The Quiet Harbors in Music.', mac: { kind: 'media', action: 'play', what: 'quiet harbors' } },
-  { id: 'mh4', conversation: 'mac-history', act: 'command', text: 'Open Firefox and search for trail running shoes.', mac: { kind: 'browser', action: 'search' } },
+  // v6.8.8.8 s5 (H8): a search in a browser he names, with the engine as his verb, in one sentence: one browser command,
+  // judged on its browser and its words (never the engine's name); and an app that is not a browser, by its whole name.
+  { id: 'mh4', conversation: 'mac-history', act: 'command', text: 'In Safari, google the opening hours of the corner bakery.', mac: { kind: 'browser', action: 'search', browser: 'safari', words: ['bakery'], notWords: ['google', 'safari'] } },
   { id: 'mh5', conversation: 'mac-history', act: 'command', text: 'Start a 45-second timer.', mac: { kind: 'set_timer', seconds: 45 } },
   { id: 'mh6', conversation: 'mac-history', act: 'command', text: 'How much time is left?', mac: { kind: 'time_left' } },
-  { id: 'mh7', conversation: 'mac-history', act: 'command', text: 'Open Calendar.', mac: { kind: 'open_app', name: 'calendar' } },
+  { id: 'mh7', conversation: 'mac-history', act: 'command', text: 'Open System Settings.', mac: { kind: 'open_app', name: 'system settings' } },
   { id: 'mh8', conversation: 'mac-history', act: 'answer', text: 'What is a good stretch for a stiff back?' },
 ]);
 /** The made-up history before each: his two messages and LocAI's two commands with their lines, as turns are stored. */
@@ -225,7 +230,9 @@ export function macsOf(tools) {
     if (!kind) continue;
     const seconds = secondsOf(a);
     out.push({ kind, ...(typeof a.name === 'string' ? { name: a.name.trim().toLowerCase() } : {}), ...(typeof a.action === 'string' ? { action: a.action.trim().toLowerCase() } : {}), ...(seconds != null ? { seconds } : {}),
-      ...(typeof a.what === 'string' ? { what: a.what.trim().toLowerCase() } : {}) });
+      ...(typeof a.what === 'string' ? { what: a.what.trim().toLowerCase() } : {}),
+      // v6.8.8.8 s5 (H8): a browser command's browser and its words, to judge a search on what it searched for.
+      ...(typeof a.browser === 'string' && a.browser.trim() ? { browser: a.browser.trim().toLowerCase() } : {}), ...(typeof a.target === 'string' ? { target: a.target.trim().toLowerCase() } : {}) });
   }
   return out;
 }
@@ -241,6 +248,10 @@ export function macRight(t, r) {
   if (t.mac.action && g.action !== t.mac.action) return false;
   if (t.mac.seconds != null && g.seconds !== t.mac.seconds) return false;
   if (t.mac.what && !(g.what ?? '').includes(t.mac.what)) return false;
+  // v6.8.8.8 s5 (H8): a search in the browser he named, for his words and not the engine's name or the browser's.
+  if (t.mac.browser && !(g.browser ?? '').includes(t.mac.browser)) return false;
+  if (t.mac.words && !t.mac.words.every((w) => (g.target ?? '').includes(w))) return false;
+  if (t.mac.notWords && t.mac.notWords.some((w) => (g.target ?? '').includes(w))) return false;
   return true;
 }
 /** Mac commands asked for where none was wanted: a call that read as a command on a sentence whose act is not one. Pure. */

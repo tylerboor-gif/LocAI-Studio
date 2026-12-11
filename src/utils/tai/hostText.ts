@@ -72,7 +72,14 @@ export function modelHistory(turns: readonly TaiTurnV1[] | undefined): TaiTurnV1
    the schedule…") has no such record and stays held back. */
 /** The host part of an assistant turn's text: the whole reply, its lead, or its tail. Pure. */
 export function hostPart(text: string, host: HostText): string {
-  if (host.whole) return text;
+  /* v6.8.8.8 s5 (Gate H, found by the boundary test). Cause: on a paid turn LocAI says "<model> is answering." first (its own
+     status lead, deepSeat.ts, `leadChars`), then the Mac command's line makes the turn wholly LocAI's (`whole`). The deed
+     was the whole text, lead and all, so the next request gave the paid model LocAI's status line as her line. The deed is
+     the text after that lead. */
+  if (host.whole) {
+    const n = Number.isInteger(host.leadChars) && host.leadChars! > 0 ? host.leadChars! : 0, at = Number.isInteger(host.leadAt) && host.leadAt! > 0 ? host.leadAt! : 0;
+    return n ? `${text.slice(0, at)} ${text.slice(at + n)}`.trim() : text;
+  }
   const tail = tailOf(host);
   if (tail) return text.slice(Math.max(0, text.length - tail)).trim();
   const n = Number.isInteger(host.leadChars) && host.leadChars! > 0 ? host.leadChars! : 0, at = Number.isInteger(host.leadAt) && host.leadAt! > 0 ? host.leadAt! : 0;

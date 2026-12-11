@@ -164,8 +164,10 @@ export interface TaiLocalGenerationReceipt {
   /** v6.8.5.1 — present only on a look turn: scalar facts about the one image Qwen received, never its pixels. */
   image?: TaiImageReceipt;
   /** v6.8.5.3 Gate E corrective — the prior conversation this request actually carried (after client bounds): counts
-   *  and turn ids only, never text. Memory-recall or sense context turns appear by their synthetic ids. */
-  history?: { messages: number; userTurns: number; assistantTurns: number; turnIds: string[] };
+   *  and turn ids only, never text. Memory-recall or sense context turns appear by their synthetic ids. v6.8.8.8 s5 (H4):
+   *  `calls` are her earlier tool calls the request carried (what LocAI did, as turn/deepHistory.ts writes it) and
+   *  `results` their results (each a message of its own); `assistantTurns` counts her messages, a call's message included. */
+  history?: { messages: number; userTurns: number; assistantTurns: number; calls?: number; results?: number; turnIds: string[] };
 }
 
 /** v6.8.5.1 (#59) — provenance of one owner-approved look. Counts, sizes and outcomes only. */

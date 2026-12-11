@@ -57,7 +57,7 @@ proves({ ...C, id: 'v6888.s2.p1.the_short_list_is_the_five_calculate_and_on_this
   }
   assert.deepEqual(names(turnToolsFor('nope' as never)), FULL, 'a list that does not exist is the full list');
   assert.equal(ON_THIS_MAC_TOOL.function.name, 'on_this_mac'); assert.deepEqual([...ON_THIS_MAC_KINDS], ['open_app', 'media', 'set_timer', 'cancel_timer', 'time_left', 'browser', 'add_event', 'add_reminder']);
-  assert.deepEqual(Object.keys(ON_THIS_MAC_TOOL.function.parameters.properties), ['kind', 'name', 'app', 'action', 'what', 'amount', 'unit', 'target', 'browser', 'engine', 'label'], 'v6.8.8.8 s3 Gate C: an amount and a unit (no minutes), what to play, the browser fields');
+  assert.deepEqual(Object.keys(ON_THIS_MAC_TOOL.function.parameters.properties), ['kind', 'name', 'app', 'action', 'what', 'what_is', 'amount', 'unit', 'target', 'browser', 'engine', 'label'], 'v6.8.8.8 s3 Gate C: an amount and a unit (no minutes), what to play and what it is (H7), the browser fields');
 });
 
 proves({ ...C, id: 'v6888.s2.p1.both_lists_fit_the_private_clouds_bound_with_twenty_shortcuts_and_an_errand_question', sourceRef: 'turn/tools.ts turnToolsFor; scripts/locai-pcc-service.mjs MAX_TOOLS, MAX_TOOLS_CHARS' }, () => {

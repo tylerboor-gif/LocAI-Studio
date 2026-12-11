@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { runPccTools, pccToolLists, appCode, MAC_HISTORY_SENTENCES, MAC_HISTORY_TURNS, historyMisses, historyReaderMessages, macsOf, macOf, macRight } from './probes/replay-readers-lib.mjs';
+import { runPccTools, pccRead, pccToolLists, appCode, MAC_HISTORY_SENTENCES, MAC_HISTORY_TURNS, historyMisses, historyReaderMessages, macsOf, macOf, macRight } from './probes/replay-readers-lib.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const script = JSON.parse(readFileSync(join(root, 'scripts', 'probe', 'replay-script.json'), 'utf8')).turns;
@@ -42,7 +42,7 @@ const base = (over = {}) => ({ platform: 'darwin', out: quiet(), replayScript: s
 const sentenceOf = (b) => MAC_HISTORY_SENTENCES.find((t) => t.text === b.messages.at(-1).content);
 const tool = (name, args = {}) => [{ type: 'tool', name, arguments: JSON.stringify(args) }, { type: 'done' }];
 const RIGHT = { mh1: ['on_this_mac', { kind: 'cancel_timer' }], mh2: ['on_this_mac', { kind: 'media', app: 'music', action: 'pause' }], mh3: ['on_this_mac', { kind: 'media', app: 'music', action: 'play', what: 'The Quiet Harbors' }],
-  mh4: ['on_this_mac', { kind: 'browser', action: 'search', target: 'trail running shoes', browser: 'Firefox' }], mh5: ['on_this_mac', { kind: 'set_timer', amount: 45, unit: 'seconds' }], mh6: ['on_this_mac', { kind: 'time_left' }], mh7: ['on_this_mac', { kind: 'open_app', name: 'Calendar' }] };
+  mh4: ['on_this_mac', { kind: 'browser', action: 'search', target: 'opening hours corner bakery', browser: 'Safari' }], mh5: ['on_this_mac', { kind: 'set_timer', amount: 45, unit: 'seconds' }], mh6: ['on_this_mac', { kind: 'time_left' }], mh7: ['on_this_mac', { kind: 'open_app', name: 'System Settings' }] };
 /** A launcher whose answers name the right command on each sentence (plain words on mh8), with `changes` per sentence id; an array of calls is several. */
 const chatOf = (changes = {}) => (b) => { const t = sentenceOf(b); if (!t) return [{ type: 'text', text: 'Sure.' }, { type: 'done' }];
   const c = changes[t.id] ?? RIGHT[t.id]; if (!c) return [{ type: 'text', text: 'Sure.' }, { type: 'done' }];
@@ -130,4 +130,26 @@ test('all five lists together stay under the receipt\'s 64 numbers, and the whol
   assert.ok(Object.keys(r.metrics).length <= 64, `${Object.keys(r.metrics).length} metrics for the receipt's 64`);
   for (const v of Object.values(r.metrics)) assert.ok(typeof v === 'number' || typeof v === 'boolean', 'numbers only');
   assert.equal(r.metrics.pccMacHistoryCases, 8); assert.ok('pccMacHistoryRepeated' in r.metrics && 'pccMacHistoryUnwanted' in r.metrics);
+});
+
+/* ── v6.8.8.8 s5 (H8): the time covers the streamed body; mh4 and mh7 are judged on browser, words and whole name ───── */
+test('pccRead: ms covers the streamed body (a body that delays its chunk by 60 ms gives ms of at least 60)', async () => {
+  const DELAY = 60;
+  const fetchImpl = async () => new Response(new ReadableStream({
+    async start(c) { const enc = new TextEncoder(); c.enqueue(enc.encode(`${JSON.stringify({ type: 'text', text: 'Fine.' })}\n`)); await new Promise((r) => setTimeout(r, DELAY)); c.enqueue(enc.encode(`${JSON.stringify({ type: 'done' })}\n`)); c.close(); } }));
+  const row = await pccRead({ fetchImpl }, app, { turn: { id: 'z1', text: 'What is a good stretch for a stiff back?' }, before: [] }, '2026-03-04');
+  assert.equal(row.ok, true); assert.ok(row.ms >= DELAY - 5, `ms ${row.ms} is the whole call, not the headers (timer slack 5 ms)`);
+});
+
+test('mh4 and mh7: a browser search is right on browser and words, never the engine or the browser in the words; open_app Safari beside it is unwanted; System Settings is right by its whole name', () => {
+  const [mh4, mh7] = [MAC_HISTORY_SENTENCES[3], MAC_HISTORY_SENTENCES[6]];
+  assert.equal(mh4.id, 'mh4'); assert.equal(mh7.id, 'mh7');
+  const call = (target) => macsOf([{ name: 'on_this_mac', arguments: JSON.stringify({ kind: 'browser', action: 'search', browser: 'Safari', target }) }]);
+  const right = macRight(mh4, { act: 'command', mac: call('opening hours corner bakery')[0] }), engineInWords = macRight(mh4, { act: 'command', mac: call('google opening hours corner bakery')[0] });
+  assert.equal(right, true, 'Safari and the words he wants found'); assert.equal(engineInWords, false, 'his word for searching in the words is wrong');
+  assert.equal(macRight(mh4, { act: 'command', mac: macsOf([{ name: 'on_this_mac', arguments: JSON.stringify({ kind: 'browser', action: 'search', target: 'opening hours corner bakery' }) }])[0] }), false, 'the browser he named is kept');
+  const both = [...call('opening hours corner bakery'), ...macsOf([{ name: 'on_this_mac', arguments: JSON.stringify({ kind: 'open_app', name: 'Safari' }) }])];
+  assert.deepEqual(historyMisses({ macs: both }, mh4), { repeated: 0, unwanted: 1 }, 'opening the app as well is a command nobody asked for');
+  const sys = (name) => macsOf([{ name: 'open_app', arguments: JSON.stringify({ name }) }])[0];
+  assert.equal(macRight(mh7, { act: 'command', mac: sys('System Settings') }), true); assert.equal(macRight(mh7, { act: 'command', mac: sys('Settings') }), false, 'by its whole name');
 });

@@ -1,6 +1,16 @@
-# v6.8.8.8: session 4 closed at its PAUSE (NOT RELEASED; in progress on claude/keen-faraday-rs7esi)
+# v6.8.8.8: session 5 in progress (NOT RELEASED; in progress on claude/keen-faraday-rs7esi)
 
 From `main` after PR #126 (v6.8.8.7 merged). Branch `claude/keen-faraday-rs7esi`. Plan: [PLAN](docs/build-contract/v6.8.8.8/PLAN.md). Kickoffs: [SESSION_1](docs/build-contract/v6.8.8.8/SESSION_1.md), [SESSION_2](docs/build-contract/v6.8.8.8/SESSION_2.md), [SESSION_3](docs/build-contract/v6.8.8.8/SESSION_3.md), [SESSION_4](docs/build-contract/v6.8.8.8/SESSION_4.md). Reports: [GATE_S1](docs/build-contract/v6.8.8.8/GATE_S1.md), [GATE_S2](docs/build-contract/v6.8.8.8/GATE_S2.md), [GATE_S3](docs/build-contract/v6.8.8.8/GATE_S3.md), [GATE_S4](docs/build-contract/v6.8.8.8/GATE_S4.md). No builder merges. `package.json` stays 6.8.8.7.
+
+## Session 5
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. Status: in progress (Gates H, F, Z, then a PAUSE). Base `0a94d4ad`. Kickoff: [SESSION_5](docs/build-contract/v6.8.8.8/SESSION_5.md). Report: [GATE_S5](docs/build-contract/v6.8.8.8/GATE_S5.md).
+
+| Gate | State |
+|---|---|
+| Gate H (H1 the cause: `withTriggerNotices` handed every brain a history rendered for models, without her command turns; H2 the fix there; H3 a made-up conversation through the real turn path, asserted on each engine's body; H4 the receipt counts calls and results; H5 rule 22's new line; H6 which tool is which for a browser; H7 `on_this_mac` gains `what_is`; H8 the private cloud step's median and two `mac-history` sentences) and the paid lead fix (`hostText.ts` `hostPart`) | code, tests and documents in one push; CI recorded by the next push. |
+| Gate F (the read measured again, four candidates) | not started. |
+| Gate Z (Z1 to Z4) | not started. |
 
 ## Session 4
 

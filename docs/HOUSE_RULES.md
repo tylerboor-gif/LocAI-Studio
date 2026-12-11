@@ -1,6 +1,6 @@
 # LocAI house rules
 
-These are the permanent rules every build inherits, starting with v6.8.6.4 (rule 14 added in v6.8.6.5, rule 15 in v6.8.7.1, rule 16 in v6.8.8, rules 17 and 18 in v6.8.8.2, rule 19 in v6.8.8.3, rule 20 in v6.8.8.4, rewritten in v6.8.8.5 session 2; rule 22 in v6.8.8.8 session 4). Where an older build-contract document or build plan disagrees with this page, this page wins. A new build plan can add rules here; it cannot quietly drop one.
+These are the permanent rules every build inherits, starting with v6.8.6.4 (rule 14 added in v6.8.6.5, rule 15 in v6.8.7.1, rule 16 in v6.8.8, rules 17 and 18 in v6.8.8.2, rule 19 in v6.8.8.3, rule 20 in v6.8.8.4, rewritten in v6.8.8.5 session 2; rule 22 in v6.8.8.8 session 4, its line on what a model is sent in session 5). Where an older build-contract document or build plan disagrees with this page, this page wins. A new build plan can add rules here; it cannot quietly drop one.
 
 1. **Nothing personal leaves the Mac without the owner's say-so.** That covers provider egress, GitHub posts and logs.
 2. **Actions with side effects need approval, and the approval is bound to the exact action shown.** If the action changes after approval, the approval no longer applies.
@@ -27,6 +27,8 @@ These are the permanent rules every build inherits, starting with v6.8.6.4 (rule
     - a number field sent to Apple's `decide`, which accepts only enum, boolean and string fields (v6.8.8.7 session 5; the kinds now live in `scripts/tai-native/apple-decide-kinds.mjs`);
     - a schema the tests' stand-in accepted and LocAI Senses refused;
     - `media.play`, `apps.openURL` and `apps.browsers`, added to LocAI Senses in v6.8.8.8 session 3 and listed by the stand-in Senses, refused by the launcher's ledger on a real Mac (the operations now live in `scripts/tai-native/native-operations.mjs`, which the ledger and every stand-in read).
+
+    A claim about what a model is sent is proven on the request body at the engine's seam (the body the private cloud's fetch, a paid engine or the on-device session is handed, after every layer of the app's real turn path), never on the function that renders a part of it (v6.8.8.8 session 5). The fault that added this line: session 4 proved on `turn/deepHistory.ts` and in the probe that a deep brain is given what LocAI did as her earlier calls, while on Ty's Mac every request to Claude carried his messages only, because a wrapper outside every brain (`triggers/nextConversation.ts`) had already taken those turns out of the history.
 
 ## How the rules are used
 

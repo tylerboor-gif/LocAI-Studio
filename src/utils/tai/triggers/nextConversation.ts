@@ -8,7 +8,7 @@
 import { timedWait } from '../telemetry/turnTimings';
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import { triggerNotices, consumeTriggerNotice, presentTriggerNotice, type TriggerNotice } from './client';
-import { hostFact, modelHistory } from '../hostText';
+import { hostFact } from '../hostText';
 import { replayRunning } from '../telemetry/replayGate';
 const GREETING = /^\s*(?:(?:hey|hi|hello|good (?:morning|afternoon|evening)|morning|yo)\b[\s,!.]*(?:tai\b)?|tai)[\s,!.?]*$/i;
 const REST = /^\s*(?:yes|yeah|yep|sure|ok(?:ay)?|please|go on|tell me(?: the rest| more)?|the rest|what else|read (?:it|the rest)|more)\b[\s,!.?]*(?:please)?[\s!.?]*$/i;
@@ -17,6 +17,8 @@ const ASK = /\b(?:morning brief|my brief|read (?:me )?(?:my|the) brief|what'?s m
 const UPDATES = /\b(?:any (?:updates|news)|what(?:'?s| is) (?:waiting|pending)|anything (?:waiting|pending|new)|what did my (?:automations?|triggers?) do|automation (?:updates|status))\b/i;
 /** The reminder as LocAI shows it inside her reply. Pure. */
 export const reminderBlock = (text: string) => `Reminder: ${text.trim()}`;
+/** The record a notice this wrapper says whole carries (route.reason): how it knows its own turns. */
+export const NOTICE_REASON = 'A prepared automation notice (host rule; no inference).';
 /** The longest a turn waits for the list of prepared notices (ms). */
 export const NOTICE_WAIT_MS = 150;
 /* v6.8.8.8 s2 (S4). Cause (Ty's 22:19 replay, a1): "Reminder: Boss, you said: 'Stretch your legs.' …" led the replay's
@@ -28,7 +30,7 @@ export const NOTICE_WAIT_MS = 150;
 export function withTriggerNotices<T extends TaiResponder>(responder: T, deps: { notices?: () => Promise<TriggerNotice[]>; consume?: (id: string, basis?: string) => Promise<unknown>; present?: (id: string) => Promise<unknown>; refreshMs?: number; now?: () => number; waitMs?: number; /** S4 */ replay?: () => boolean } = {}): T {
   const wrapped = Object.create(responder) as T;
   let cache: { at: number; list: TriggerNotice[] } | null = null, offered: TriggerNotice | null = null;
-  const consumed = new Set<string>(), presentedTexts: string[] = [];
+  const consumed = new Set<string>();
   let loading: Promise<TriggerNotice[]> | null = null;
   const fetchNow = (): Promise<TriggerNotice[]> => loading ??= (async () => {
     try { cache = { at: Date.now(), list: await (deps.notices ?? (() => triggerNotices('next')))() }; } catch { cache ??= { at: Date.now(), list: [] }; }
@@ -54,7 +56,6 @@ export function withTriggerNotices<T extends TaiResponder>(responder: T, deps: {
   const full = (n: TriggerNotice) => brief(n) ? n.text.replace(/^Good (?:morning|afternoon|evening)[.!]\s*/i, 'Here is your prepared brief. ') : n.text;
   function present(n: TriggerNotice, text: string, context: TaiResponderContext) {
     void (deps.present ?? presentTriggerNotice)(n.id).catch(() => undefined);
-    presentedTexts.push(text); if (presentedTexts.length > 30) presentedTexts.shift();
     const delivered = (basis: 'spoken' | 'text-shown') => {
       if (context.signal?.aborted || consumed.has(n.id)) return;
       // Only a successful durable consume suppresses later delivery. A failed write stays pending.
@@ -65,10 +66,10 @@ export function withTriggerNotices<T extends TaiResponder>(responder: T, deps: {
   }
   /* v6.8.8.2 Gate C (C2): the stored turn says this text is LocAI's (route.host), so no later history path (another
      conversation's carried turns, Apple's catch-up, Qwen's history, the cloud prompt, the noticer and the handover note)
-     gives it to a model as something said. `presentedTexts` alone lived in this responder's memory and ended with it. */
+     gives it to a model as something said. (`presentedTexts`, a list in this responder's memory, is gone: v6.8.8.8 s5 H2.) */
   const kindOf = (n: TriggerNotice): 'brief' | 'status' | 'reminder' => (brief(n) ? 'brief' : status(n) ? 'status' : 'reminder');
   const say = (n: TriggerNotice, text: string, context: TaiResponderContext) => {
-    present(n, text, context); context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: 'A prepared automation notice (host rule; no inference).', host: { kind: kindOf(n), whole: true } }); context.onText?.(text); return text;
+    present(n, text, context); context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: NOTICE_REASON, host: { kind: kindOf(n), whole: true } }); context.onText?.(text); return text;
   };
   wrapped.respond = async (text: string, context: TaiResponderContext) => {
     if ((deps.replay ?? replayRunning)()) { offered = null; return responder.respond(text, context); }   // S4: nothing of his during a replay
@@ -87,13 +88,17 @@ export function withTriggerNotices<T extends TaiResponder>(responder: T, deps: {
       if (brief(n)) { offered = n; return say(n, `${n.headline.replace(/^Good (?:morning|afternoon|evening)[.!]\s*/i, '')} Want the rest?`, context); }
       return say(n, n.text, context);
     }
-    // A consumed host brief must not become conversational memory for an unrelated read. Remove only known notice
-    // content from this responder's own history; ordinary conversation and other memory contracts stay intact.
-    const history = modelHistory(context.history).filter(t => t.role !== 'assistant' || !t.route?.reason?.includes('prepared automation notice')).map(t => {
-      if (t.role !== 'assistant') return t;
-      let generatedText = t.generatedText; for (const prefix of presentedTexts) if (generatedText.startsWith(prefix)) generatedText = generatedText.slice(prefix.length).trim();
-      return { ...t, generatedText, heardText: generatedText ? t.heardText : '' };
-    }).filter(t => t.role !== 'assistant' || !!t.generatedText);
+    /* v6.8.8.8 s5 (H1, H2). Cause (Ty's conversation of 12-11 on Claude: every request carried his messages only, and
+       "Open Chrome and Google projectors." made Claude set a timer): this wrapper, outside every brain, handed the turn a
+       history rendered for models (hostText.modelHistory), which leaves out every reply that is wholly LocAI's line. A Mac
+       command the deep brain ran is exactly such a reply (mac/commands.ts: `host` whole, `macCommand.steps`), so the deep
+       history (turn/deepHistory.ts), the one place that writes it as her earlier call with its result, never saw it; the
+       request carried his sentences and none of her turns. Rendering a history for a model is each reader's own work
+       (deepHistory.ts, Apple's catch-up and the exchange readers through appleBrain.deliveredText, the cloud prompt, the
+       carried thread: all read through modelTurn). This wrapper now leaves the history whole and takes out only its own
+       notices, by its own record of them (NOTICE_REASON); a reminder said before her answer keeps its mark (`leadChars`),
+       which every reader cuts. */
+    const history = (context.history ?? []).filter(t => t.role !== 'assistant' || t.route?.reason !== NOTICE_REASON);
     if (!n || brief(n) || status(n)) return responder.respond(text, { ...context, history });
     // K2: LocAI's line first (before the model runs, so a long answer cannot bury it), then her answer as she writes it.
     const block = `${reminderBlock(n.text)}\n\n`;

@@ -45,9 +45,12 @@ await provesAsync({ ...C, id: 'v6886.s2b.b5_earlier_turns_reach_the_brain_withou
   const user = { id: 'u0', role: 'user', source: 'typed', recognizedOn: 'none', text: 'Weather?', status: 'final', startedAt: 1, updatedAt: 1, revisions: 0 } as unknown as TaiTurnV1;
   const r = await run(null, 'ok', 'And tomorrow?', { history: [user, prior], notices: [] });
   const hist = r.brainSaw[0]!.ctx.history as TaiTurnV1[];
+  // v6.8.8.8 s5 (H2): the wrapper hands the history whole (only its own notice turns leave); the reader cuts LocAI's span, once.
   const a = hist.find(t => t.role === 'assistant') as { generatedText: string };
-  assert.equal(a.generatedText, `${bridge} Sunny.`, 'only LocAI\'s span is cut (old: leadChars cut from the start, which would have eaten her bridge and left the reminder)');
-  assert.ok(!JSON.stringify(hist).includes('Stretch your legs'));
+  assert.equal(a.generatedText, `${bridge} ${BLOCK}Sunny.`, 'the wrapper leaves a reminder-lead turn as stored (it no longer renders history for a model)');
+  const read = modelHistory(hist).find(t => t.role === 'assistant') as { generatedText: string };
+  assert.equal(read.generatedText, `${bridge} Sunny.`, 'the reader (hostText) cuts only LocAI\'s span (old: leadChars cut from the start, which would have eaten her bridge and left the reminder)');
+  assert.ok(!JSON.stringify(modelHistory(hist)).includes('Stretch your legs'));
 });
 
 /* ── hostText: withoutHost / modelTurn with leadAt ───────────────────────────────────────────────────────────────── */
@@ -154,13 +157,13 @@ await provesAsync({ ...C, id: 'v6886.s6c.k2_reminder_first_word_for_word_then_he
   }
   assert.equal(seen.length, 4, 'one brain call per turn');
   for (const s of seen) {
-    const blob = JSON.stringify({ text: s.text, history: s.history }, (_k, v) => (typeof v === 'function' ? undefined : v));
-    assert.ok(!blob.includes('Stretch your legs') && !blob.includes('Dr. Okafor') && !blob.includes('Reminder:'), `turn ${s.turn}: the reminder is in nothing sent to the brain`);
+    const blob = JSON.stringify({ text: s.text, history: modelHistory(s.history) }, (_k, v) => (typeof v === 'function' ? undefined : v));
+    assert.ok(!blob.includes('Stretch your legs') && !blob.includes('Dr. Okafor') && !blob.includes('Reminder:'), `turn ${s.turn}: the reminder is in nothing a brain reads (history as hostText renders it for a model)`);
     assert.ok(!blob.includes('[['), `turn ${s.turn}: no marker is in anything sent to the brain`);
     assert.ok(!('leadIn' in s.ctx), `turn ${s.turn}: no lead-in line is given to the brain`);
   }
   assert.equal(seen[3]!.history.filter(t => t.role === 'assistant').length, 3, 'turn 4 still sees her three earlier answers');
-  assert.ok(seen[3]!.history.some(t => t.role === 'assistant' && t.generatedText === 'Answer 1.'), 'turn 1\'s answer, without LocAI\'s block');
+  assert.ok(modelHistory(seen[3]!.history).some(t => t.role === 'assistant' && t.generatedText === 'Answer 1.'), 'turn 1\'s answer, without LocAI\'s block');
   assert.deepEqual(outs.slice(1), ['Answer 2.', 'Answer 3.', 'Answer 4.'], 'the reminder is said once: turns 2 to 4 carry none of it');
   assert.ok(shownAll.slice(1).every(s => !s.join('').includes('Reminder') && !s.join('').includes('[[')));
 });
