@@ -5,6 +5,7 @@
 import { nativeConsentGrant, nativeInvoke } from '../nativeClient';
 import { dispatchCapability, registerCapabilityExecutor, confirmCapabilityRun } from '../capabilities/dispatch';
 import { clampCalendarRange, defaultCalendarRange, DEFAULT_CALENDAR_DAYS } from './calendarRange';
+import { replayCalendarEvents, replayCalendarNow } from '../telemetry/replayCalendar';
 
 export interface CalendarEvent { title: string; start: string; end: string; allDay: boolean; calendar: string; location: string; eventId?: string }
 export interface CalendarPreview { title: string; start: string; end: string; notes: string; summary: string }
@@ -21,6 +22,11 @@ export async function calendarList(): Promise<CalendarInfo[]> {
 export async function upcomingEvents(opts: { days?: number; limit?: number; signal?: AbortSignal; start?: Date; end?: Date } = {}): Promise<{ events: CalendarEvent[]; ms: number }> {
   // v6.8.6.2: an optional start/end range (at most 90 days). Without one: the v6.8.5 "next N days from now".
   const range = opts.start && opts.end ? clampCalendarRange(opts.start, opts.end) : null;
+  /* v6.8.8.8 s3 (A3): while a replay runs, the made-up calendar held with its script answers; his is never read. */
+  if (replayCalendarNow()) {
+    const now = new Date(), from = range?.start ?? now, to = range?.end ?? new Date(now.getTime() + (opts.days ?? 7) * 86_400_000);
+    return { events: replayCalendarEvents(from, to, now).slice(0, opts.limit ?? 10), ms: 0 };
+  }
   const args = range ? { start: range.start.toISOString(), end: range.end.toISOString(), limit: opts.limit ?? 10 } : { days: opts.days ?? 7, limit: opts.limit ?? 10 };
   const { result, receipt } = await nativeInvoke<{ events: CalendarEvent[] }>('senses', 'calendar', 'upcoming', args, { signal: opts.signal, deadlineMs: 15000 });
   return { events: result.events, ms: receipt.ms };

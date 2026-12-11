@@ -61,7 +61,7 @@ export function ReplayRunLine({ line, seat, mark }: { line: string; seat: Replay
 export function ReplayArrangementPills({ replay }: { replay: ReplayRun }) {
   useSyncExternalStore(subscribePaidChoice, paidChoiceRevision, paidChoiceRevision);
   if (replay.running) return null;
-  const seat = replaySeat(), a = offeredArrangement(replay.arrangement, seat);   // P3: the short list only while the private cloud is in the seat
+  const seat = replaySeat(), a = offeredArrangement(replay.arrangement, seat);   // A0: "On-device decision first" only while the private cloud is in the seat
   return <div className="sk-replay-arrangement" data-sk-replay-arrangement={a} data-sk-replay-seat={seat.brain}>
     <Segmented label="Conversation replay runs" value={a} tabs={replayArrangementsFor(seat).map(x => ({ id: x.id, label: x.label }))} onChange={replay.setArrangement} />
     <p className="ins-fine" role="status" data-sk-replay-plan={!replay.plan ? 'reading' : replay.plan.allowed ? 'allowed' : 'not-now'}>

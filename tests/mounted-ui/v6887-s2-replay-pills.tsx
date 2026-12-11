@@ -35,7 +35,7 @@ await provesAsync({ ...C, id: 'v6887.s2.j3.pills_show_both_labels_and_choosing_a
   const m = await mount(noRun, async a => { asked.push(a); return ALLOWED; });
   try {
     const labels = [...m.host.querySelectorAll('[role="radio"]')].map(b => b.textContent);
-    assert.deepEqual(labels, ['As she is', 'Deep brain first, with tools', 'Deep brain first, short list'], 'the three pills show for the private cloud');   // v6.8.8.8 s2 (P3)
+    assert.deepEqual(labels, ['As she is', 'Deep brain first, with tools', 'On-device decision first'], 'the three pills show for the private cloud');   // v6.8.8.8 s2 (P3); s3 (A0): the third is the older arrangement
     assert.equal(q(m.host, '[data-sk-replay-arrangement]')?.getAttribute('data-sk-replay-arrangement'), 'as-is', 'she starts as she is');
     assert.equal(asked[0], 'as-is', 'the plan was asked for the first arrangement');
     const before = asked.length;

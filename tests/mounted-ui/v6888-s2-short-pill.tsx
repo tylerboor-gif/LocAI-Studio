@@ -1,10 +1,11 @@
 // v6.8.8.8 session 2, Gate P3 and P5 mounted: the replay row's third pill and the allowance line. The real InsightsSkills (its real
 // replay hook and pills) on a stub launcher, the real ReplayResults, and the real runConversationReplay with fake deps; made-up
 // plans and records, fixed clocks, no model, no network, no clock of today. $0.
-// Proves: with the private cloud in the seat the replay row has three pills (As she is, Deep brain first with tools, Deep brain
-// first short list) and choosing the third makes the run line read "This run: Apple's private cloud · Deep brain first, short list ·
-// about N private-cloud calls"; with a paid model chosen there are exactly the two old pills, a short list chosen before the paid
-// model was is shown and run as "Deep brain first, with tools"; a finished result with an allowance shows allowanceLine's words
+// Rewritten in v6.8.8.8 s3 (A0, rule 19): the third pill is "On-device decision first" (the older arrangement, kept to be measured).
+// Proves: with the private cloud in the seat the replay row has three pills (As she is, Deep brain first with tools, On-device
+// decision first) and choosing the third makes the run line read "This run: Apple's private cloud · On-device decision first ·
+// about N private-cloud calls"; with a paid model chosen there are exactly the two old pills, an on-device-first choice made before
+// the paid model was is shown and run as "As she is"; a finished result with an allowance shows allowanceLine's words
 // (both forms), and a result with none (the paid model's, or an older one) shows nothing.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
@@ -56,38 +57,38 @@ const S = 'claude-sonnet-5-5';
 const choose = () => setPaidChoice({ model: S, level: 'low', maxOutput: 2048 });
 const pills = (row: ParentNode) => qa(row, '[data-sk-replay-arrangement] [data-segment]').map(x => x.getAttribute('data-segment'));
 
-await provesAsync({ ...C, id: 'v6888.s2.p3.the_private_cloud_has_three_pills_and_the_third_changes_the_run_line', sourceRef: 'ConversationReplay.tsx ReplayArrangementPills; replay.ts replayArrangementsFor, replayRunLine' }, async () => {
+await provesAsync({ ...C, id: 'v6888.s2.p3.the_private_cloud_has_three_pills_and_the_third_is_on_device_first_and_changes_the_run_line', sourceRef: 'ConversationReplay.tsx ReplayArrangementPills; replay.ts replayArrangementsFor, replayRunLine' }, async () => {
   clean(); serve();
   const m = await mount(<InsightsSkills {...props} />);
   try {
     const row = q(m.host, '[data-sk-check-row="replay"]')!;
-    assert.deepEqual(pills(row), ['as-is', 'deep-first', 'deep-first-short']);
-    assert.deepEqual(qa(row, '[data-sk-replay-arrangement] [data-segment]').map(x => x.textContent!.trim()), ['As she is', 'Deep brain first, with tools', 'Deep brain first, short list']);
+    assert.deepEqual(pills(row), ['as-is', 'deep-first', 'on-device-first']);
+    assert.deepEqual(qa(row, '[data-sk-replay-arrangement] [data-segment]').map(x => x.textContent!.trim()), ['As she is', 'Deep brain first, with tools', 'On-device decision first']);
     assert.equal(q(row, '[data-sk-replay-arrangement]')!.getAttribute('data-sk-replay-seat'), 'pcc');
-    await click(q(row, '[data-segment="deep-first-short"]'));
+    await click(q(row, '[data-segment="on-device-first"]'));
     const line = q(row, '[data-sk-replay-this-run]')!;
-    assert.equal(line.textContent, `This run: Apple's private cloud · Deep brain first, short list · about ${replayCalls('deep-first-short', replaySeat())} private-cloud calls`);
-    assert.ok(line.textContent!.startsWith("This run: Apple's private cloud · Deep brain first, short list · "));
-    assert.equal(q(row, '[data-sk-replay-arrangement]')!.getAttribute('data-sk-replay-arrangement'), 'deep-first-short', 'the chosen pill');
+    assert.equal(line.textContent, `This run: Apple's private cloud · On-device decision first · about ${replayCalls('on-device-first', replaySeat())} private-cloud calls`);
+    assert.ok(line.textContent!.startsWith("This run: Apple's private cloud · On-device decision first · "));
+    assert.equal(q(row, '[data-sk-replay-arrangement]')!.getAttribute('data-sk-replay-arrangement'), 'on-device-first', 'the chosen pill');
     assert.equal(qa(row, '[data-sk-replay-this-run]').length, 1);
     await click(q(row, '[data-segment="deep-first"]'));
     assert.equal(q(row, '[data-sk-replay-this-run]')!.textContent, replayRunLine('deep-first', replaySeat()), 'another pill changes it back');
   } finally { await m.unmount(); clean(); }
 });
 
-await provesAsync({ ...C, id: 'v6888.s2.p3.a_paid_model_has_exactly_the_two_old_pills_and_a_short_choice_made_before_reads_as_the_full_list', sourceRef: 'ConversationReplay.tsx ReplayArrangementPills (offeredArrangement)' }, async () => {
+await provesAsync({ ...C, id: 'v6888.s2.p3.a_paid_model_has_exactly_the_two_old_pills_and_an_on_device_first_choice_made_before_reads_as_as_she_is', sourceRef: 'ConversationReplay.tsx ReplayArrangementPills (offeredArrangement)' }, async () => {
   clean(); serve();
   const m = await mount(<InsightsSkills {...props} />);
   try {
     const row = q(m.host, '[data-sk-check-row="replay"]')!;
-    await click(q(row, '[data-segment="deep-first-short"]'));   // chosen while the private cloud is in the seat
-    assert.match(q(row, '[data-sk-replay-this-run]')!.textContent!, /Deep brain first, short list/);
+    await click(q(row, '[data-segment="on-device-first"]'));   // chosen while the private cloud is in the seat
+    assert.match(q(row, '[data-sk-replay-this-run]')!.textContent!, /On-device decision first/);
     await act(async () => { choose(); await settle(); });
     assert.deepEqual(pills(row), ['as-is', 'deep-first'], 'exactly the two old pills');
     assert.deepEqual(qa(row, '[data-sk-replay-arrangement] [data-segment]').map(x => x.textContent!.trim()), ['As she is', 'Deep brain first, with tools']);
-    assert.equal(q(row, '[data-sk-replay-arrangement]')!.getAttribute('data-sk-replay-seat'), 'paid'); assert.equal(q(row, '[data-sk-replay-arrangement]')!.getAttribute('data-sk-replay-arrangement'), 'deep-first', 'the short list is not offered: the full one is shown');
-    assert.match(q(row, '[data-sk-replay-this-run]')!.textContent!, /^This run: Claude Sonnet 5\.5 · Deep brain first, with tools · about \$/);
-    assert.ok(!/short list/.test(row.textContent!), 'the words "short list" are nowhere on the paid model\'s row');
+    assert.equal(q(row, '[data-sk-replay-arrangement]')!.getAttribute('data-sk-replay-seat'), 'paid'); assert.equal(q(row, '[data-sk-replay-arrangement]')!.getAttribute('data-sk-replay-arrangement'), 'as-is', 'the older arrangement is not offered: "As she is" is shown');
+    assert.match(q(row, '[data-sk-replay-this-run]')!.textContent!, /^This run: Claude Sonnet 5\.5 · As she is · about \$/);
+    assert.ok(!/On-device decision first/.test(row.textContent!), 'the words "On-device decision first" are nowhere on the paid model\'s row');
   } finally { await m.unmount(); clean(); }
   // a paid model from the start
   clean(); serve(); choose();
@@ -98,7 +99,7 @@ await provesAsync({ ...C, id: 'v6888.s2.p3.a_paid_model_has_exactly_the_two_old_
 /* ── the result's allowance ── */
 const SINCE = 1_000_000, R0 = 100_000, script = REPLAY_TURNS as unknown as readonly ReplayTurn[];
 const rec = (t: ReplayTurn, at: number, route: Record<string, unknown>, answeredBy?: string) => ({ at, text: { prompt: t.text, response: 'Sure thing.' }, route, stages: { firstAudioOut: 1 }, ...(answeredBy ? { answeredBy } : {}) }) as unknown as ReplayRecord;
-const asIs = { suiteId: REPLAY_SUITE, event: 'replay-run', state: 'finished', metrics: { startedAt: R0, endedAt: R0 + 50_000, done: 30, total: 30 } };
+const asIs = { suiteId: REPLAY_SUITE, event: 'replay-run', state: 'finished', metrics: { startedAt: R0, endedAt: R0 + 50_000, done: 30, total: 30, onDeviceFirst: 1 } };   // v6.8.8.8 s3: the reference is a run with the on-device decision first
 const rig = (o: { reference: boolean }): ReplayDeps => ({ now: () => SINCE, putRow: async () => undefined, flush: async () => undefined, closeErrand: async () => undefined, memories: async () => [], removeMemory: async () => true, ownerName: 'Madeup Person',
   run: (async () => ({ state: 'finished', done: REPLAY_TURNS.length, total: REPLAY_TURNS.length })) as never,
   turns: async () => ({ turns: [...(o.reference ? script.map((t, i) => (i < 4 ? rec(t, R0 + i, { answeredBy: 'apple' }, 'apple') : rec(t, R0 + i, { deepBrain: 'pcc' }))) : []), ...script.map((t, i) => rec(t, SINCE + i, { deepBrain: 'pcc' }))] }),
@@ -107,17 +108,17 @@ const rig = (o: { reference: boolean }): ReplayDeps => ({ now: () => SINCE, putR
 await provesAsync({ ...C, id: 'v6888.s2.p5.a_finished_result_shows_its_allowance_in_both_forms_and_none_when_there_is_none', sourceRef: 'ConversationReplay.tsx ReplayResults (data-sk-replay-allowance); replay-lib.mjs allowanceLine' }, async () => {
   clean(); serve();
   try {
-    const withRef = await runConversationReplay({ arrangement: 'deep-first-short', deps: rig({ reference: true }) });
+    const withRef = await runConversationReplay({ arrangement: 'as-is', deps: rig({ reference: true }) });
     assert.deepEqual(withRef.allowance && [withRef.allowance.calls, withRef.allowance.appleAloneCalls, withRef.allowance.appleAloneSentences], [30, 4, 4]);
     const a = await mount(<ReplayResults result={withRef} />);
     try {
       const el = q(a.host, '[data-sk-replay-allowance]')!; assert.ok(el, 'the allowance line is shown'); assert.equal(el.textContent, allowanceLine(withRef.allowance!));
-      assert.match(el.textContent!, /^This run made 30 private-cloud calls\. 4 of them were on 4 sentences Apple on this Mac answered alone, with no call, in your last "As she is" run\.$/);
+      assert.match(el.textContent!, /^This run made 30 private-cloud calls\. 4 of them were on 4 sentences Apple on this Mac answered alone, with no call, in your last run with the on-device decision first\.$/);
       assert.equal(qa(a.host, '[data-sk-replay-allowance]').length, 1);
     } finally { await a.unmount(); }
-    const without = await runConversationReplay({ arrangement: 'deep-first-short', deps: rig({ reference: false }) });
+    const without = await runConversationReplay({ arrangement: 'as-is', deps: rig({ reference: false }) });
     const b = await mount(<ReplayResults result={without} />);
-    try { assert.match(q(b.host, '[data-sk-replay-allowance]')!.textContent!, /^This run made 30 private-cloud calls\. No finished "As she is" run on the private cloud is in LocAI's records to compare with\.$/); } finally { await b.unmount(); }
+    try { assert.match(q(b.host, '[data-sk-replay-allowance]')!.textContent!, /^This run made 30 private-cloud calls\. No finished run on the private cloud with the on-device decision first is in LocAI's records to compare with\.$/); } finally { await b.unmount(); }
     // a paid model's run, and an older result with no field: nothing is shown
     choose();
     const paid = await runConversationReplay({ arrangement: 'deep-first', deps: rig({ reference: true }) }); assert.equal(paid.allowance, null);

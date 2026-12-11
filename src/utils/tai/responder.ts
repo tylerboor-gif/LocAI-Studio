@@ -141,6 +141,9 @@ export interface TaiResponderContext {
   /** v6.8.8.8 s1 (D3): the sum LocAI worked out for her calculate tool this turn, to give him (turn/calculate.ts). Set by
    *  turn/deepTools.ts only. */
   calculated?: string;
+  /** v6.8.8.8 s3 (A1): her look-up ran and no page it found could be read; she answers from what she knows and says the
+   *  pages could not be read (turn/deepTools.ts). Set by turn/deepTools.ts only. */
+  unread?: string;
 }
 
 export interface TaiResponder {

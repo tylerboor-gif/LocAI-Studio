@@ -212,7 +212,9 @@ export async function webPagesOn(): Promise<boolean> {
 }
 
 /** `quiet`: the lookup runs as a job with no turn of its own. */
-export interface LookupOpts { quiet?: boolean }
+/** `answerUnread` (v6.8.8.8 s3, A1): when no page could be read (`nothing-found`), LocAI's line is not said: the result
+ *  carries only the lead she already said, and the caller (turn/deepTools.ts) has her answer from what she knows. */
+export interface LookupOpts { quiet?: boolean; answerUnread?: boolean }
 /** Search, read the top pages and answer from them through `responder` (tools off). Never throws for a web failure. */
 export async function lookUp(responder: TaiResponder, question: string, query: string, context: Turn, opts: LookupOpts = {}): Promise<LookupResult> {
   if (!(await webPagesOn())) return { answered: false, text: BROWSER_CONSENT_OFF, reason: 'Web pages are off (browser-read not armed): nothing was searched.', outcome: 'off' };
@@ -241,6 +243,8 @@ async function lookUpTask(responder: TaiResponder, question: string, query: stri
   try {
     const r = await lookUpTaskInner(responder, question, query, bridge ? { ...context, onText: context.onText ? (d: string) => { if (d) { said = true; bridge.settle(); } context.onText?.(d); } : undefined } : context, opts, taskId, stopped, t0, () => bridge?.settle() ?? '');
     const lead = bridge?.settle() ?? '';
+    // A1: a look-up that read no page leaves the answer to the caller; only the lead (already said) is its text.
+    if (opts.answerUnread && r.outcome === 'nothing-found' && !said) return { ...r, answered: false, text: lead };
     if (!lead || said || !r.text.trim()) return r;
     const rest = r.text.startsWith(lead) ? r.text.slice(lead.length) : r.text;
     if (!rest.trim()) return r;

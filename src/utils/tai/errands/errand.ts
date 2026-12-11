@@ -17,6 +17,7 @@
 import { nativeInvoke, nativeConsent } from '../nativeClient';
 import { dispatchCapability } from '../capabilities/dispatch';
 import type { CalendarEvent } from '../senses/calendar';
+import { replayCalendarNow } from '../telemetry/replayCalendar';
 import type { MailList } from '../senses/readers';
 import type { SpotlightResult } from '../senses/spotlight';
 import { shelfStatus, searchShelfDetailed, verifyPassages } from '../../knowing/shelf';
@@ -140,8 +141,13 @@ export function eventDays(e: Pick<CalendarEvent, 'start' | 'end' | 'allDay'>): {
 /** The read plan for a trip to `place`, over the approved sources. Never throws: each source says what came of it. */
 export async function findTrip(place: string, ctx: TaiResponderContext, deps: ReadDeps = {}): Promise<Findings> {
   const d = { ...defaults, ...deps }, now = (deps.now ?? Date.now)(), at = now;
-  const src = await d.sources().catch((): ApprovedSources => ({ calendar: false, mail: false, spotlight: false, shelf: [] }));
+  /* v6.8.8.8 s3 (A3): while a replay runs, the trip is read from the replay's made-up calendar only (senses/calendar.ts
+     answers it there); Mail, the Shelf and his files are not read, and each says so, so nothing of his is found or said. */
+  const sealed = replayCalendarNow();
+  const src = sealed ? { ...(await d.sources().catch((): ApprovedSources => ({ calendar: false, mail: false, spotlight: false, shelf: [] }))), mail: false, spotlight: false, shelf: [] }
+    : await d.sources().catch((): ApprovedSources => ({ calendar: false, mail: false, spotlight: false, shelf: [] }));
   const evidence: ErrandEvidence[] = [], tried: ErrandTried[] = [];
+  if (sealed) for (const [source, what] of [['mail', 'Mail'], ['shelf', 'Shelf'], ['spotlight', 'Files']] as const) tried.push({ at, what, source, outcome: 'nothing', detail: 'Not read during a conversation replay: it reads only its made-up calendar.' });
   const failed = (e: unknown) => ((e as { status?: string })?.status === 'refused' ? 'not-approved' : 'failed') as ErrandTried['outcome'];
   const out: Findings = { evidence, tried };
   const reads: Array<Promise<void>> = [];
@@ -159,20 +165,20 @@ export async function findTrip(place: string, ctx: TaiResponderContext, deps: Re
     tried.push({ at, what: 'Calendar, next 90 days', source: 'calendar', outcome: hits.length ? 'found' : 'nothing', detail: `${hits.length} event${hits.length === 1 ? '' : 's'} naming ${place}` });
   }, e => { tried.push({ at, what: 'Calendar', source: 'calendar', outcome: failed(e), detail: String((e as Error)?.message ?? e).slice(0, 160) }); }));
   // Mail: subjects naming the place, the last 120 days (sender, subject and date only).
-  if (!src.mail) tried.push({ at, what: 'Mail', source: 'mail', outcome: 'not-approved', detail: 'Reading Mail is off.' });
+  if (sealed) { /* A3: not read (said above) */ } else if (!src.mail) tried.push({ at, what: 'Mail', source: 'mail', outcome: 'not-approved', detail: 'Reading Mail is off.' });
   else reads.push(d.mail(place, new Date(now - TRIP_BACK_DAYS * 86_400_000), ctx).then(msgs => {
     for (const m of msgs.slice(0, 5)) evidence.push({ id: `mail:${m.ref}`, source: 'mail', title: m.subject, when: m.date ? sayDay(dayOf(new Date(m.date))) : '', detail: m.from ? `from ${m.from}` : '', at });
     tried.push({ at, what: 'Mail subjects, last 120 days', source: 'mail', outcome: msgs.length ? 'found' : 'nothing', detail: `${msgs.length} message${msgs.length === 1 ? '' : 's'}` });
   }, e => { tried.push({ at, what: 'Mail', source: 'mail', outcome: failed(e), detail: String((e as Error)?.message ?? e).slice(0, 160) }); }));
   // The Shelf: its own search over the folders Ty put on it (no word "shelf" needed), checked against the files.
-  if (!src.shelf.length) tried.push({ at, what: 'Shelf', source: 'shelf', outcome: 'not-approved', detail: 'No folders are on the Shelf.' });
+  if (sealed) { /* A3 */ } else if (!src.shelf.length) tried.push({ at, what: 'Shelf', source: 'shelf', outcome: 'not-approved', detail: 'No folders are on the Shelf.' });
   else reads.push(d.shelf(`${place} trip`, src.shelf, ctx.signal).then(found => {
     const hits = found.filter(p => namesPlace(`${p.rel} ${p.text}`, place));
     for (const p of hits.slice(0, 3)) evidence.push({ id: `shelf:${p.id}`, source: 'shelf', title: p.rel, when: p.lines, detail: p.text.replace(/\s+/g, ' ').slice(0, 200), at });
     tried.push({ at, what: 'Shelf', source: 'shelf', outcome: hits.length ? 'found' : 'nothing', detail: `${hits.length} passage${hits.length === 1 ? '' : 's'}` });
   }, e => { tried.push({ at, what: 'Shelf', source: 'shelf', outcome: 'failed', detail: String((e as Error)?.message ?? e).slice(0, 160) }); }));
   // Spotlight: file names with the place, changed in the last 120 days, in the folders Ty chose.
-  if (!src.spotlight) tried.push({ at, what: 'Files', source: 'spotlight', outcome: 'not-approved', detail: 'Finding files is off.' });
+  if (sealed) { /* A3 */ } else if (!src.spotlight) tried.push({ at, what: 'Files', source: 'spotlight', outcome: 'not-approved', detail: 'Finding files is off.' });
   else reads.push(d.spotlight(place, new Date(now - TRIP_BACK_DAYS * 86_400_000), ctx).then(files => {
     for (const f of files.slice(0, 3)) evidence.push({ id: `spotlight:${f.path}`, source: 'spotlight', title: f.name, when: f.modified ? sayDay(dayOf(new Date(f.modified))) : '', detail: f.path, at });
     tried.push({ at, what: 'Files, last 120 days', source: 'spotlight', outcome: files.length ? 'found' : 'nothing', detail: `${files.length} file${files.length === 1 ? '' : 's'}` });

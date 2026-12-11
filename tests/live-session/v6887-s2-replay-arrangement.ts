@@ -54,17 +54,18 @@ await provesAsync({ ...C, id: 'v6887.s2.j3.as_is_leaves_the_live_values', source
 });
 
 await provesAsync({ ...C, id: 'v6887.s2.j3.replay_plan_returns_the_plan_and_null_reads_not_allowed', sourceRef: 'telemetry/replay.replayPlan, replayCalls' }, async () => {
-  assert.deepEqual(REPLAY_ARRANGEMENTS.map(a => a.id), ['as-is', 'deep-first', 'deep-first-short']);   // v6.8.8.8 s2 (P3): the third pill
-  assert.deepEqual(REPLAY_ARRANGEMENTS.map(a => a.label), ['As she is', 'Deep brain first, with tools', 'Deep brain first, short list']);
+  assert.deepEqual(REPLAY_ARRANGEMENTS.map(a => a.id), ['as-is', 'deep-first', 'on-device-first']);   // v6.8.8.8 s3 (A0): the third pill is the older arrangement, kept to be measured
+  assert.deepEqual(REPLAY_ARRANGEMENTS.map(a => a.label), ['As she is', 'Deep brain first, with tools', 'On-device decision first']);
   assert.equal(replayCalls('deep-first'), REPLAY_TURNS.length, 'deep-first: about one call for each sentence');
-  assert.ok(replayCalls('as-is') < replayCalls('deep-first') && replayCalls('as-is') > 0);
+  assert.equal(replayCalls('as-is'), replayCalls('deep-first'), 'v6.8.8.8 s3 (A0): "As she is" is deep brain first on the private cloud, so it asks every sentence too');
+  assert.ok(replayCalls('on-device-first') < replayCalls('deep-first') && replayCalls('on-device-first') > 0, 'the on-device decision first answers some sentences on this Mac');
   const asked: Array<{ purpose: string; planned: number }> = [];
   const yes: PccPlan = { allowed: true, why: null, line: 'It will spend about 28 of the 40 left.' };
   const got = await replayPlan('deep-first', async o => { asked.push(o); return yes; });
   assert.deepEqual(got, yes); assert.deepEqual(asked, [{ purpose: 'checkup', planned: REPLAY_TURNS.length }], 'asked as a check-up for the arrangement\'s calls');
   const no: PccPlan = { allowed: false, why: 'check-budget', line: 'The checks have used their share.' };
-  assert.deepEqual(await replayPlan('as-is', async () => no), no, 'a refusal is passed on as it came');
-  const none = await replayPlan('as-is', async () => null);
+  assert.deepEqual(await replayPlan('on-device-first', async () => no), no, 'a refusal is passed on as it came');
+  const none = await replayPlan('on-device-first', async () => null);
   assert.equal(none.allowed, false, 'a null plan reads not allowed');
   assert.ok(none.line.length > 0 && none.why, 'and says why in words');
 });

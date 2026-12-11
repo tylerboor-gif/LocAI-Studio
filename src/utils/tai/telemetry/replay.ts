@@ -30,27 +30,31 @@ export const REPLAY_LINE = 'about 8 minutes · she speaks each answer';
    "As she is" (today's live settings) or "Deep brain first, with tools" (deep-first, and the deep brain's tools on). Its
    private-cloud calls are estimated per arrangement: about one per sentence, a few more where a look-up or the calendar
    is said back. */
-/* v6.8.8.8 s2 (P3): a third, "Deep brain first, short list" (deep-first, the tools on, the short list of turn/tools.ts: the
-   five, calculate and on_this_mac), offered only while the private cloud is in the deep seat. The paid model's two pills
-   do not change; "Deep brain first, with tools" hands the full list. */
-export type ReplayArrangement = 'as-is' | 'deep-first' | 'deep-first-short';
+/* v6.8.8.8 s2 (P3): a third pill, "Deep brain first, short list", offered only while the private cloud sat in the deep seat.
+   v6.8.8.8 s3 (A0, Ty 12-10): the private cloud is live on deep brain first with the short list, so "As she is" is that
+   arrangement now and the short-list pill is gone (it would run the same settings twice). The older arrangement (the
+   on-device decision first, then the cloud, no tools) stays measurable as "On-device decision first", offered only while
+   the private cloud is in the deep seat. The paid model's two pills do not change; "Deep brain first, with tools" hands the
+   full list. */
+export type ReplayArrangement = 'as-is' | 'deep-first' | 'on-device-first';
 export const REPLAY_ARRANGEMENTS: ReadonlyArray<{ id: ReplayArrangement; label: string; only?: 'pcc' | 'paid' }> = Object.freeze([{ id: 'as-is', label: 'As she is' }, { id: 'deep-first', label: 'Deep brain first, with tools' },
-  { id: 'deep-first-short', label: 'Deep brain first, short list', only: 'pcc' }]);
+  { id: 'on-device-first', label: 'On-device decision first', only: 'pcc' }]);
 /** P3: the pills offered for the seat. Pure. */
 export const replayArrangementsFor = (seat: Pick<ReplaySeat, 'brain'>) => REPLAY_ARRANGEMENTS.filter(x => !x.only || x.only === seat.brain);
-/** P3: the arrangement a run truly uses: one not offered for the seat (the short list, once the paid model is chosen) is
- *  "Deep brain first, with tools". Pure. */
-export const offeredArrangement = (a: ReplayArrangement, seat: Pick<ReplaySeat, 'brain'>): ReplayArrangement => (replayArrangementsFor(seat).some(x => x.id === a) ? a : 'deep-first');
+/** P3: the arrangement a run truly uses: one not offered for the seat ("On-device decision first", once the paid model is
+ *  chosen) is "As she is". Pure. */
+export const offeredArrangement = (a: ReplayArrangement, seat: Pick<ReplaySeat, 'brain'>): ReplayArrangement => (replayArrangementsFor(seat).some(x => x.id === a) ? a : 'as-is');
 /** P3: what a run sets for its own length (router/intents.ts setArrangementForRun). "As she is" holds the seat's live
- *  settings; each deep-first pill names its list. Pure. */
+ *  settings; "Deep brain first, with tools" the full list; A0: "On-device decision first" the older split, no tools. Pure. */
 export function runSettings(a: ReplayArrangement, brain: 'pcc' | 'paid') {
-  if (a === 'deep-first-short') return { arrangement: 'deep-first' as const, deepTools: true, toolList: 'short' as const };
+  if (a === 'on-device-first') return { arrangement: 'split' as const, deepTools: false, toolList: LIVE_DEEP_TOOL_LIST[brain] };
   if (a === 'deep-first') return { arrangement: 'deep-first' as const, deepTools: true, toolList: 'full' as const };
   return { arrangement: LIVE_TURN_ARRANGEMENT[brain], deepTools: LIVE_DEEP_TOOLS[brain], toolList: LIVE_DEEP_TOOL_LIST[brain] };
 }
 /* v6.8.8.8 s1 (B4): by the arrangement the run will truly use: "As she is" with a seat whose live arrangement is deep brain
    first (the paid model since v6.8.8.7 L1) asks every sentence too (12-09: the line said about 24 where all 28 were asked). */
-export const replayCalls = (a: ReplayArrangement, seat: Pick<ReplaySeat, 'brain'> = replaySeat()) => (offeredArrangement(a, seat) !== 'as-is' || LIVE_TURN_ARRANGEMENT[seat.brain] === 'deep-first' ? REPLAY_TURNS.length : Math.round(REPLAY_TURNS.length * 0.85));
+/* A0: read from the settings the run will hold (deep brain first asks every sentence). */
+export const replayCalls = (a: ReplayArrangement, seat: Pick<ReplaySeat, 'brain'> = replaySeat()) => (runSettings(offeredArrangement(a, seat), seat.brain).arrangement === 'deep-first' ? REPLAY_TURNS.length : Math.round(REPLAY_TURNS.length * 0.85));
 /* v6.8.8.7 s4 (M3): the run holds its arrangement whoever sits in the deep seat: the private cloud, or the paid model while
    "Apple + Paid Cloud" is selected. The line above the button says which brain that is and what the run will cost: calls
    of the private cloud's allowance, or dollars from the model's price record (about this size of prompt and answer: the
@@ -94,10 +98,14 @@ export interface ReplayDeps {
   /** P5: the replay runs LocAI keeps (their rows), to find the last "As she is" run. */ runs?: () => Promise<{ runs: Array<Record<string, unknown>> }>;
 }
 
-/** The run's row for the telemetry store (numbers and states only). Pure. */
+/** The run's row for the telemetry store (numbers and states only). A0: its marks say what the run truly held (deep brain
+ *  first, the short list, the on-device decision first), read from its settings, so "As she is" on the private cloud is
+ *  marked deep-first with the short list. Pure. */
 export function replayRow(startedAt: number, p: Pick<SpeedScriptProgress, 'state' | 'done' | 'total'>, endedAt: number | null, arrangement?: ReplayArrangement) {
+  const paid = !!paidChoice(), held = arrangement ? runSettings(arrangement, paid ? 'paid' : 'pcc') : null;
   return { id: `replay-${startedAt}`, kind: 'probe', suiteId: REPLAY_SUITE, at: startedAt, event: 'replay-run', runId: `replay-${startedAt}`, source: 'checkup', state: p.state,
-    metrics: { startedAt, ...(endedAt != null ? { endedAt } : {}), done: p.done, total: p.total, ...(arrangement === 'deep-first' || arrangement === 'deep-first-short' ? { deepFirst: 1 } : {}), ...(arrangement === 'deep-first-short' ? { shortList: 1 } : {}), ...(paidChoice() ? { paidSeat: 1 } : {}) } };
+    metrics: { startedAt, ...(endedAt != null ? { endedAt } : {}), done: p.done, total: p.total, ...(held?.arrangement === 'deep-first' ? { deepFirst: 1 } : {}), ...(held?.arrangement === 'deep-first' && held.deepTools && held.toolList === 'short' ? { shortList: 1 } : {}),
+      ...(held?.arrangement === 'split' ? { onDeviceFirst: 1 } : {}), ...(paid ? { paidSeat: 1 } : {}) } };
 }
 /** The errands the replay's own sentences started (each once). Pure. */
 export function replayErrands(records: readonly ReplayRecord[], since: number): string[] {

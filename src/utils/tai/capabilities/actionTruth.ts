@@ -19,13 +19,23 @@ const startedOnTurn = (turnId: string | undefined) => !!turnId && (dispatchLog()
    dispatched action waits, with what follows it, until the turn's work has ended: the correction is said only when
    nothing was done. */
 type RoutePatch = Parameters<NonNullable<TaiResponderContext['onRoute']>>[0];
+/* v6.8.8.8 s3 (A2). Cause (the private cloud's replay of 12-10, l1: "Got it, boss—Oswin is your brother. Correction:
+   Remember something: it ran, but LocAI hasn't confirmed the result (not checked automatically)", and the fact was kept):
+   his "remember …" also ran the learner's `memory.remember` (memory/learner.ts), an action with no automatic check, so its
+   state is "unknown"; with a dispatched action on the turn the guard stated it, without reading the turn's record, which
+   held the keeper's own outcome (kept). A keep's result is the keeper's, and it is known: an action whose result the
+   turn's record carries is read from the record (turn-done.mjs doneOnRoute), and nothing is said when it was done. */
+/** The actions whose result the turn's own record carries, and the record's word for it done. */
+const RESULT_ON_RECORD: Readonly<Record<string, string>> = Object.freeze({ 'memory.remember': 'kept' });
+const UNSETTLED: ReadonlySet<string> = new Set(['authorized', 'executing', 'unknown', 'verified']);
 export function withActionTruth<T extends TaiResponder>(responder: T): T {
   const wrapped = Object.create(responder) as T;
   wrapped.respond = async (text: string, context: TaiResponderContext) => {
-    // D2: what the turn's own record says LocAI did, read from every route patch the layers below write.
-    let done: string | null = null, finished = false;
-    const onRoute = (r: RoutePatch) => { done ??= doneOnRoute(r); context.onRoute?.(r); };
-    const didSomething = () => !!done || startedOnTurn(context.currentTurnId);
+    // D2: what the turn's own record says LocAI did, read from every route patch the layers below write (A2: each kind).
+    const done = new Set<string>();
+    let finished = false;
+    const onRoute = (r: RoutePatch) => { const k = doneOnRoute(r); if (k) done.add(k); context.onRoute?.(r); };
+    const didSomething = () => done.size > 0 || startedOnTurn(context.currentTurnId);
     const promises: string[] = [];
     const guard = (sentence: string): string | null => {
       // v6.8.8.2 R4: a camera switch or a look's result she narrates with no look on this turn's record is replaced by the
@@ -45,6 +55,12 @@ export function withActionTruth<T extends TaiResponder>(responder: T): T {
         return sentence;
       }
       const actions = actionStatesFor(context.currentTurnId ?? '');
+      // A2: every action on the turn is one whose result its record carries (a keep): the record says, so her claim stands
+      // when it shows that done; until the turn's work has ended that cannot be known, so the sentence waits (null).
+      if (actions.length && actions.every(a => RESULT_ON_RECORD[a.capabilityId] && UNSETTLED.has(a.state))) {
+        if (actions.every(a => done.has(RESULT_ON_RECORD[a.capabilityId]!))) return sentence;
+        if (!finished) return null;
+      }
       // D2: no dispatched action to state: her claim stands when the turn's record shows something done; until its work
       // has ended that cannot be known, so the sentence waits (null).
       if (!actions.length && didSomething()) return sentence;

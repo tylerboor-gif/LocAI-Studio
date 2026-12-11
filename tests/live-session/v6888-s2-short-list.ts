@@ -4,14 +4,16 @@
 // runDeepTool with a stub Mac runner), scripts/tai-native/turn-done.mjs doneOnRoute, telemetry/replay.ts (arrangements, run line, row,
 // runConversationReplay with stub deps) and scripts/probe/probes/replay-lib.mjs (the allowance). Made-up sentences and records, fixed
 // clocks; no network, no model. $0.
-// Proves: P1 the live setting is full for both brains, `turnToolsNow()` is the full list, the short list's seven names in order,
+// Rewritten in v6.8.8.8 s3 (A0, rule 19): the private cloud went live on the short list and deep brain first, the third pill became
+// "On-device decision first", and "As she is" is the live settings; each proof below keeps its purpose and pins the new truth.
+// Proves: P1 the live setting is short for the private cloud and full for the paid model, `turnToolsNow()` is the full list, the short list's seven names in order,
 // shortcuts and the errand's answer ride on both, deepToolList follows the run and returns to live, the deep seat asks its tool list
 // with 'pcc' on a private-cloud turn and 'paid' on a paid turn, both lists fit the private cloud's bound with 20 shortcuts and an
 // errand question. P2 on_this_mac's kinds read as the six's own commands, an unknown or missing kind reads as none, no command
 // behaves differently by which list named it (same commands, same line, same route but the tool names), an unreadable call is
 // answered as any turn, doneOnRoute and TOOL_ACT treat it as a command. P3 the pills offered per seat, the arrangement a run truly
-// uses, its settings, line and row; a run holds the short list while it runs and clears it after. P5 the allowance's counts, the
-// last "As she is" run, its words, and runConversationReplay's allowance (null with a paid model in the seat).
+// uses, its settings, line and row; a run holds its list while it runs and clears it after. P5 the allowance's counts, the
+// last run with the on-device decision first, its words, and runConversationReplay's allowance (null with a paid model in the seat).
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { MAX_TOOLS, MAX_TOOLS_CHARS } from '../../scripts/locai-pcc-service.mjs';
@@ -34,13 +36,13 @@ const SHORT = [...FIVE, 'calculate', 'on_this_mac'];
 const FULL = [...FIVE, 'calculate', 'open_app', 'control_media', 'set_timer', 'cancel_timer', 'time_left'];
 
 /* ── P1 ── */
-proves({ ...C, id: 'v6888.s2.p1.the_live_list_is_full_for_both_brains_and_turnToolsNow_is_the_full_list', sourceRef: 'router/intents.ts LIVE_DEEP_TOOL_LIST; turn/tools.ts DEEP_TOOL_LISTS, turnToolsFor, turnToolsNow' }, () => {
-  assert.deepEqual(LIVE_DEEP_TOOL_LIST, { pcc: 'full', paid: 'full' }, 'nothing changes live');
+proves({ ...C, id: 'v6888.s2.p1.the_live_list_is_short_for_the_private_cloud_full_for_the_paid_model_and_turnToolsNow_is_the_full_list', sourceRef: 'router/intents.ts LIVE_DEEP_TOOL_LIST; turn/tools.ts DEEP_TOOL_LISTS, turnToolsFor, turnToolsNow' }, () => {
+  assert.deepEqual(LIVE_DEEP_TOOL_LIST, { pcc: 'short', paid: 'full' }, 'v6.8.8.8 s3 (A0): the private cloud is handed the short list live, the paid model keeps the full one');
   assert.deepEqual([...DEEP_TOOL_LISTS], ['full', 'short']);
   assert.deepEqual(turnToolsNow(), turnToolsFor('full')); assert.deepEqual(names(turnToolsFor('full')), FULL); assert.equal(turnToolsFor('full').length, 11);
   const o = { shortcuts: [{ name: 'Morning', approval: 'free' as const }], errandQuestion: 'Which day?' };
   assert.deepEqual(turnToolsNow(o), turnToolsFor('full', o), 'with inputs too');
-  assert.deepEqual(deepToolList('pcc'), 'full'); assert.equal(deepToolList('paid'), 'full');
+  assert.deepEqual(deepToolList('pcc'), 'short'); assert.equal(deepToolList('paid'), 'full');
 });
 
 proves({ ...C, id: 'v6888.s2.p1.the_short_list_is_the_five_calculate_and_on_this_mac_and_shortcuts_and_the_errand_answer_ride_on_both', sourceRef: 'turn/tools.ts turnToolsFor' }, () => {
@@ -70,15 +72,17 @@ proves({ ...C, id: 'v6888.s2.p1.both_lists_fit_the_private_clouds_bound_with_twe
 
 proves({ ...C, id: 'v6888.s2.p1.deepToolList_follows_the_run_and_returns_to_live_after_null', sourceRef: 'router/intents.ts deepToolList, setArrangementForRun' }, () => {
   try {
-    assert.equal(deepToolList('pcc'), 'full');
+    assert.equal(deepToolList('pcc'), 'short');
+    setArrangementForRun({ arrangement: 'deep-first', deepTools: true, toolList: 'full' });
+    assert.equal(deepToolList('pcc'), 'full'); assert.equal(deepToolList('paid'), 'full', 'a run holds its list whoever sits in the seat');
     setArrangementForRun({ arrangement: 'deep-first', deepTools: true, toolList: 'short' });
-    assert.equal(deepToolList('pcc'), 'short'); assert.equal(deepToolList('paid'), 'short', 'a run holds its list whoever sits in the seat');
+    assert.equal(deepToolList('pcc'), 'short'); assert.equal(deepToolList('paid'), 'short', 'and the short one for the paid model too');
     setArrangementForRun({ arrangement: 'deep-first', deepTools: true });
-    assert.equal(deepToolList('pcc'), 'full', 'a run that names no list: the live one');
+    assert.equal(deepToolList('pcc'), 'short', 'a run that names no list: the live one'); assert.equal(deepToolList('paid'), 'full');
     setArrangementForRun({ arrangement: 'split', deepTools: true, toolList: 'short' }); assert.equal(deepToolList('paid'), 'short');
   } finally { setArrangementForRun(null); }
-  assert.equal(deepToolList('pcc'), 'full'); assert.equal(deepToolList('paid'), 'full', 'back to the live setting after null');
-  assert.deepEqual(LIVE_DEEP_TOOLS, { pcc: false, paid: true }); assert.deepEqual(LIVE_TURN_ARRANGEMENT, { pcc: 'split', paid: 'deep-first' });
+  assert.equal(deepToolList('pcc'), 'short'); assert.equal(deepToolList('paid'), 'full', 'back to the live setting after null');
+  assert.deepEqual(LIVE_DEEP_TOOLS, { pcc: true, paid: true }); assert.deepEqual(LIVE_TURN_ARRANGEMENT, { pcc: 'deep-first', paid: 'deep-first' });
 });
 
 await provesAsync({ ...C, id: 'v6888.s2.p1.the_deep_seat_asks_for_its_tool_list_with_pcc_on_a_private_cloud_turn_and_paid_on_a_paid_turn', sourceRef: 'brains/deepSeat.ts askPaid, respond (toolList(context, brain))' }, async () => {
@@ -161,30 +165,33 @@ proves({ ...C, id: 'v6888.s2.p2.on_this_mac_is_a_command_for_the_act_map_and_for
 /* ── P3 ── */
 const PCC = { brain: 'pcc' as const }, PAID = { brain: 'paid' as const };
 proves({ ...C, id: 'v6888.s2.p3.the_pills_offered_per_seat_the_arrangement_a_run_truly_uses_and_its_settings', sourceRef: 'telemetry/replay.ts REPLAY_ARRANGEMENTS, replayArrangementsFor, offeredArrangement, runSettings' }, () => {
-  assert.deepEqual(replayArrangementsFor(PCC).map(x => x.id), ['as-is', 'deep-first', 'deep-first-short']);
+  assert.deepEqual(replayArrangementsFor(PCC).map(x => x.id), ['as-is', 'deep-first', 'on-device-first']);
   assert.deepEqual(replayArrangementsFor(PAID).map(x => x.id), ['as-is', 'deep-first']);
   assert.deepEqual(replayArrangementsFor(PAID).map(x => x.label), ['As she is', 'Deep brain first, with tools'], 'the two old pills, unchanged');
-  assert.equal(replayArrangementsFor(PCC)[2]!.label, 'Deep brain first, short list'); assert.equal(REPLAY_ARRANGEMENTS.find(x => x.id === 'deep-first-short')!.only, 'pcc');
-  assert.equal(offeredArrangement('deep-first-short', PAID), 'deep-first', 'not offered to a paid model: the full list\'s'); assert.equal(offeredArrangement('deep-first-short', PCC), 'deep-first-short');
+  assert.equal(replayArrangementsFor(PCC)[2]!.label, 'On-device decision first'); assert.equal(REPLAY_ARRANGEMENTS.find(x => x.id === 'on-device-first')!.only, 'pcc');
+  assert.equal(offeredArrangement('on-device-first', PAID), 'as-is', 'not offered to a paid model: "As she is"'); assert.equal(offeredArrangement('on-device-first', PCC), 'on-device-first');
   for (const a of ['as-is', 'deep-first'] as const) for (const s of [PCC, PAID]) assert.equal(offeredArrangement(a, s), a);
-  assert.deepEqual(runSettings('deep-first-short', 'pcc'), { arrangement: 'deep-first', deepTools: true, toolList: 'short' });
+  assert.deepEqual(runSettings('on-device-first', 'pcc'), { arrangement: 'split', deepTools: false, toolList: 'short' });
   assert.deepEqual(runSettings('deep-first', 'pcc'), { arrangement: 'deep-first', deepTools: true, toolList: 'full' });
   assert.deepEqual(runSettings('deep-first', 'paid'), { arrangement: 'deep-first', deepTools: true, toolList: 'full' });
   assert.deepEqual(runSettings('as-is', 'pcc'), { arrangement: LIVE_TURN_ARRANGEMENT.pcc, deepTools: LIVE_DEEP_TOOLS.pcc, toolList: LIVE_DEEP_TOOL_LIST.pcc });
+  assert.deepEqual(runSettings('as-is', 'pcc'), { arrangement: 'deep-first', deepTools: true, toolList: 'short' }, 'A0: "As she is" on the private cloud is deep brain first with the short list');
   assert.deepEqual(runSettings('as-is', 'paid'), { arrangement: LIVE_TURN_ARRANGEMENT.paid, deepTools: LIVE_DEEP_TOOLS.paid, toolList: LIVE_DEEP_TOOL_LIST.paid });
 });
 
-proves({ ...C, id: 'v6888.s2.p3.the_run_line_names_the_short_list_and_every_sentence_and_the_row_says_what_ran', sourceRef: 'telemetry/replay.ts replayRunLine, replayCalls, replayRow' }, () => {
+proves({ ...C, id: 'v6888.s2.p3.the_run_line_names_the_arrangement_and_every_sentence_and_the_row_says_what_ran', sourceRef: 'telemetry/replay.ts replayRunLine, replayCalls, replayRow' }, () => {
   const seat = { brain: 'pcc' as const, name: "Apple's private cloud", model: null, usdEach: null };
-  const line = replayRunLine('deep-first-short', seat);
-  assert.ok(line.startsWith("This run: Apple's private cloud · Deep brain first, short list"), line);
-  assert.equal(line, `This run: Apple's private cloud · Deep brain first, short list · about ${replayCalls('deep-first-short', seat)} private-cloud calls`); assert.equal(replayCalls('deep-first-short', seat), REPLAY_TURNS.length, 'all the sentences');
+  const line = replayRunLine('on-device-first', seat);
+  assert.ok(line.startsWith("This run: Apple's private cloud · On-device decision first"), line);
+  assert.equal(line, `This run: Apple's private cloud · On-device decision first · about ${replayCalls('on-device-first', seat)} private-cloud calls`); assert.equal(replayCalls('on-device-first', seat), Math.round(REPLAY_TURNS.length * 0.85), 'the older arrangement: Apple answers some sentences alone');
+  assert.equal(replayRunLine('as-is', seat), `This run: Apple's private cloud · As she is · about ${REPLAY_TURNS.length} private-cloud calls`, 'As she is: deep brain first asks every sentence');
   const paid = { brain: 'paid' as const, name: 'Made Up Model', model: 'x', usdEach: 0.01 };
-  assert.equal(replayRunLine('deep-first-short', paid), replayRunLine('deep-first', paid), 'a paid model\'s line for the short pill is the full one\'s');
+  assert.equal(replayRunLine('on-device-first', paid), replayRunLine('as-is', paid), 'a paid model\'s line for a pill it is not offered is "As she is"');
   const p = { state: 'finished' as const, done: 3, total: 3 };
-  assert.deepEqual(replayRow(1, p, 2, 'deep-first-short').metrics, { startedAt: 1, endedAt: 2, done: 3, total: 3, deepFirst: 1, shortList: 1 });
+  // the private cloud in the seat (no paid choice here): the row holds the marks of the settings the run held
+  assert.deepEqual(replayRow(1, p, 2, 'as-is').metrics, { startedAt: 1, endedAt: 2, done: 3, total: 3, deepFirst: 1, shortList: 1 });
+  assert.deepEqual(replayRow(1, p, 2, 'on-device-first').metrics, { startedAt: 1, endedAt: 2, done: 3, total: 3, onDeviceFirst: 1 });
   assert.deepEqual(replayRow(1, p, 2, 'deep-first').metrics, { startedAt: 1, endedAt: 2, done: 3, total: 3, deepFirst: 1 });
-  assert.deepEqual(replayRow(1, p, 2, 'as-is').metrics, { startedAt: 1, endedAt: 2, done: 3, total: 3 });
   assert.deepEqual(replayRow(1, p, null).metrics, { startedAt: 1, done: 3, total: 3 });
 });
 
@@ -195,29 +202,31 @@ const script = REPLAY_TURNS as unknown as readonly ReplayTurn[];
 const record = (t: ReplayTurn, at: number, route: Record<string, unknown>, answeredBy?: string): ReplayRecord => ({ at, text: { prompt: turnText(t), response: 'Sure thing.' }, route, stages: { firstAudioOut: 1 }, ...(answeredBy ? { answeredBy } : {}) } as unknown as ReplayRecord);
 const newRun = (): ReplayRecord[] => script.map((t, i) => record(t, SINCE + i, { deepBrain: 'pcc' }));
 const refRun = (R0: number): ReplayRecord[] => script.map((t, i) => (i < 3 ? record(t, R0 + i, { answeredBy: 'apple' }, 'apple') : record(t, R0 + i, { deepBrain: 'pcc' })));
+/** A finished run's row (v6.8.8.8 s3: the reference is a run with the on-device decision first, which carries no deepFirst mark). */
 const asIsRow = (startedAt: number, o: Record<string, unknown> = {}) => ({ suiteId: REPLAY_SUITE, event: 'replay-run', state: 'finished', metrics: { startedAt, endedAt: startedAt + 50_000, done: 30, total: 30, ...o } });
 function deps(over: Partial<ReplayDeps> & { seen?: Array<string | undefined> } = {}): ReplayDeps {
   const { seen, ...rest } = over;
   return { now: () => SINCE, putRow: async () => undefined, flush: async () => undefined, turns: async () => ({ turns: [] }), runs: async () => ({ runs: [] }), closeErrand: async () => undefined, memories: async () => [], removeMemory: async () => true, ownerName: 'Madeup Person',
     run: (async () => { seen?.push(deepToolList('pcc')); return { state: 'finished', done: REPLAY_TURNS.length, total: REPLAY_TURNS.length }; }) as never, ...rest };
 }
-await provesAsync({ ...C, id: 'v6888.s2.p3.a_short_list_run_holds_the_short_list_while_it_runs_and_clears_it_after_and_the_other_pills_hold_the_full_one', sourceRef: 'telemetry/replay.ts runConversationReplay (runSettings), router/intents.ts deepToolList' }, async () => {
+await provesAsync({ ...C, id: 'v6888.s2.p3.a_run_holds_its_list_while_it_runs_and_clears_it_after', sourceRef: 'telemetry/replay.ts runConversationReplay (runSettings), router/intents.ts deepToolList' }, async () => {
   resetPaidChoiceForTests();
   try {
-    for (const [arrangement, want] of [['deep-first-short', 'short'], ['deep-first', 'full'], ['as-is', 'full']] as const) {
+    for (const [arrangement, want, mark] of [['as-is', 'short', 'shortList'], ['deep-first', 'full', undefined], ['on-device-first', 'short', undefined]] as const) {
       const seen: Array<string | undefined> = [], rows: Array<Record<string, any>> = [];
       await runConversationReplay({ arrangement, deps: deps({ seen, putRow: async (r) => { rows.push(r); } }) });
-      assert.deepEqual(seen, [want], `${arrangement}: the list during the run`); assert.equal(deepToolList('pcc'), 'full', `${arrangement}: back to the live list after`);
-      assert.equal(rows.at(-1)!.metrics.shortList, arrangement === 'deep-first-short' ? 1 : undefined, `${arrangement}: the row's mark`);
+      assert.deepEqual(seen, [want], `${arrangement}: the list during the run`); assert.equal(deepToolList('pcc'), 'short', `${arrangement}: back to the live list after`);
+      assert.equal(rows.at(-1)!.metrics.shortList, mark ? 1 : undefined, `${arrangement}: the row's mark`);
+      assert.equal(rows.at(-1)!.metrics.onDeviceFirst, arrangement === 'on-device-first' ? 1 : undefined, `${arrangement}: the older arrangement's mark`);
     }
     // a run that throws leaves the live list too
     const seen: Array<string | undefined> = [];
-    await assert.rejects(runConversationReplay({ arrangement: 'deep-first-short', deps: deps({ seen, run: (async () => { seen.push(deepToolList('pcc')); throw new Error('the run failed'); }) as never }) }), /the run failed/);
-    assert.deepEqual(seen, ['short']); assert.equal(deepToolList('pcc'), 'full');
-    // with a paid model in the seat the short pill is the full list's
+    await assert.rejects(runConversationReplay({ arrangement: 'deep-first', deps: deps({ seen, run: (async () => { seen.push(deepToolList('pcc')); throw new Error('the run failed'); }) as never }) }), /the run failed/);
+    assert.deepEqual(seen, ['full']); assert.equal(deepToolList('pcc'), 'short');
+    // with a paid model in the seat the pill it is not offered is "As she is": the paid model's own list
     setPaidChoice({ model: 'claude-sonnet-5-5', level: 'low', maxOutput: 2048 });
-    const p: Array<string | undefined> = []; const r = await runConversationReplay({ arrangement: 'deep-first-short', deps: deps({ seen: p }) });
-    assert.deepEqual(p, ['full'], 'not offered to a paid model: the full list'); assert.match(r.runLine, /Deep brain first, with tools/); assert.equal(r.runSeat.brain, 'paid');
+    const p: Array<string | undefined> = []; const r = await runConversationReplay({ arrangement: 'on-device-first', deps: deps({ seen: p }) });
+    assert.deepEqual(p, ['full'], 'not offered to a paid model: its live list'); assert.match(r.runLine, /As she is/); assert.equal(r.runSeat.brain, 'paid');
   } finally { setArrangementForRun(null); resetPaidChoiceForTests(); }
 });
 
@@ -233,7 +242,7 @@ proves({ ...C, id: 'v6888.s2.p5.pccCallsOn_and_appleAnsweredAlone_count_calls_an
   assert.equal(appleAnsweredAlone([]), false, 'no record: nobody answered'); assert.equal(appleAnsweredAlone(undefined), false);
 });
 
-proves({ ...C, id: 'v6888.s2.p5.asIsRunBefore_takes_the_newest_finished_as_she_is_run_before_the_time_and_skips_the_rest', sourceRef: 'replay-lib.mjs asIsRunBefore' }, () => {
+proves({ ...C, id: 'v6888.s2.p5.asIsRunBefore_takes_the_newest_finished_on_device_first_run_before_the_time_and_skips_the_rest', sourceRef: 'replay-lib.mjs asIsRunBefore' }, () => {
   const T = 5_000_000;
   const rows = [asIsRow(T - 300), asIsRow(T - 200, { endedAt: undefined }), asIsRow(T - 100, { deepFirst: 1 }), asIsRow(T - 90, { paidSeat: 1 }), { ...asIsRow(T - 80), state: 'stopped' }, { ...asIsRow(T - 70), state: 'running' }, asIsRow(T + 50), asIsRow(T), { ...asIsRow(T - 60), suiteId: 'other' }, { ...asIsRow(T - 50), event: 'tick' }, { suiteId: REPLAY_SUITE, event: 'replay-run', state: 'finished', metrics: {} }];
   assert.deepEqual(asIsRunBefore(rows, T), { startedAt: T - 200, endedAt: null }, 'the newest before T: not deep first, not a paid seat, finished, this suite, started before T (T itself and later are out); no end is null');
@@ -254,21 +263,21 @@ proves({ ...C, id: 'v6888.s2.p5.allowanceOf_counts_the_calls_and_those_on_senten
   assert.deepEqual(allowanceOf(fewer, script, SINCE, { records: ref, since: R0 }), { calls: script.length - 1, appleAloneCalls: 2, appleAloneSentences: 2, refStartedAt: R0 });
   assert.equal(allowanceOf([], script, SINCE).calls, 0);
   const alone = allowanceLine({ calls: 24, appleAloneCalls: 9, appleAloneSentences: 7, refStartedAt: R0 });
-  assert.match(alone, /^This run made 24 private-cloud calls\./); assert.match(alone, /9 of them were on 7 sentences Apple on this Mac answered alone, with no call, in your last "As she is" run\.$/);
+  assert.match(alone, /^This run made 24 private-cloud calls\./); assert.match(alone, /9 of them were on 7 sentences Apple on this Mac answered alone, with no call, in your last run with the on-device decision first\.$/);
   assert.match(allowanceLine({ calls: 1, appleAloneCalls: 1, appleAloneSentences: 1, refStartedAt: R0 }), /^This run made 1 private-cloud call\. 1 of them was on 1 sentence Apple/);
   const none = allowanceLine({ calls: 30, appleAloneCalls: null, appleAloneSentences: null, refStartedAt: null });
-  assert.match(none, /^This run made 30 private-cloud calls\. No finished "As she is" run on the private cloud is in LocAI's records to compare with\.$/);
+  assert.match(none, /^This run made 30 private-cloud calls\. No finished run on the private cloud with the on-device decision first is in LocAI's records to compare with\.$/);
 });
 
 await provesAsync({ ...C, id: 'v6888.s2.p5.runConversationReplay_returns_its_allowance_from_its_turns_and_runs_and_none_with_a_paid_model', sourceRef: 'telemetry/replay.ts runConversationReplay (allowance)' }, async () => {
   resetPaidChoiceForTests();
   const R0 = 100_000, turns = async () => ({ turns: [...refRun(R0), ...newRun()] }), runs = async () => ({ runs: [asIsRow(R0), asIsRow(SINCE - 10, { deepFirst: 1 }), asIsRow(SINCE + 5)] });
   try {
-    const res = await runConversationReplay({ arrangement: 'deep-first-short', deps: deps({ turns, runs }) });
+    const res = await runConversationReplay({ arrangement: 'as-is', deps: deps({ turns, runs }) });
     assert.deepEqual(res.allowance, { calls: script.length, appleAloneCalls: 3, appleAloneSentences: 3, refStartedAt: R0 }, 'the reference is the as-is run before it, with its own records');
     assert.equal(res.records.length, script.length, 'only this run\'s records');
     assert.match(allowanceLine(res.allowance!), /^This run made 30 private-cloud calls\. 3 of them were on 3 sentences/);
-    // no earlier "As she is" run: the run's calls and nothing to compare
+    // no earlier on-device-first run: the run's calls and nothing to compare
     const noRef = await runConversationReplay({ arrangement: 'deep-first', deps: deps({ turns: async () => ({ turns: newRun() }), runs: async () => ({ runs: [] }) }) });
     assert.deepEqual(noRef.allowance, { calls: script.length, appleAloneCalls: null, appleAloneSentences: null, refStartedAt: null });
     // a reference whose records are no longer held compares with nothing

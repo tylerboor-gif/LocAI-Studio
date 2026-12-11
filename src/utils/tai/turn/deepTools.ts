@@ -47,6 +47,8 @@ const KEPT_BEFORE_LINE = "You already kept this in Ty's Memory earlier in this c
 /** v6.8.8.8 s1 (D3): what the seat is handed after her calculate call. */
 export const calculatedLine = (expression: string, result: string) => `LocAI worked out ${expression} exactly: it is ${result}. Give Ty this result; do not work it out again yourself.`;
 export const NOT_CALCULATED_LINE = 'LocAI could not work that out as arithmetic. Do not give a number you worked out yourself; say plainly that you could not calculate it, and what you would need.';
+/** v6.8.8.8 s3 (A1): what the seat is handed after her look-up read no page. */
+export const unreadLine = (query: string) => `LocAI searched the web for "${query.slice(0, 200)}", but no page it found could be read or used. Answer Ty from what you know yourself, and say in a few words that the pages could not be read. Do not offer to search again.`;
 const NOT_KEPT_BEFORE_LINE = 'Ty asked you to keep this earlier in this conversation; it was not kept, and LocAI told him why. Do not say you kept it and do not offer to try again; answer anything else he said briefly.';
 /** v6.8.8.7 s5 (F6): the tools that are Mac commands. */
 export const MAC_COMMAND_TOOLS: ReadonlySet<string> = new Set(['open_app', 'control_media', 'run_shortcut', 'set_timer', 'cancel_timer', 'time_left', /** v6.8.8.8 s2 (P2) */ 'on_this_mac']);
@@ -80,9 +82,14 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
     case 'look_up': {
       // The model's own query (bounded); his sentence only when it gave none.
       const query = str(args.query, 300) || freshQuery(text);
-      const r = await (d.lookUp ?? lookUp)(seat, text, query, again);
+      const r = await (d.lookUp ?? lookUp)(seat, text, query, again, { answerUnread: true });
       // v6.8.8.8 s1 (B2): the look-up's outcome joins the record of what was called and run (it replaced it before).
       route({ deepTool: { called, ran: call.name, outcome: r.outcome, ...(notRun.length ? { notRun } : {}) } });
+      /* v6.8.8.8 s3 (A1). Cause (the private cloud's replay of 12-10, b3: "couldn't read those pages" and no answer): a
+         look-up that read no page ended the turn with LocAI's line, and the deep brain that asked for it was never told.
+         Now it is told the pages could not be read and answers from what it knows, saying so in a few words; LocAI's line
+         is not the reply (webLookup.ts answerUnread). The lead she already said stays first. */
+      if (r.outcome === 'nothing-found') return said(`${r.text}${await seat.respond(text, { ...again, unread: unreadLine(query) })}`);
       if (!r.answered && r.text) context.onText?.(r.text);
       return said(r.text);
     }

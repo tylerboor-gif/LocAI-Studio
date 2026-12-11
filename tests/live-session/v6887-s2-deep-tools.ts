@@ -24,16 +24,18 @@ const call = (name: string, args: Record<string, unknown> | string = {}, id = `c
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 proves({ ...C, id: 'v6887.s2.t2.both_settings_are_off_and_split_and_follow_the_run_then_return', sourceRef: 'router/intents.ts LIVE_DEEP_TOOLS, LIVE_TURN_ARRANGEMENT, setArrangementForRun' }, () => {
-  assert.deepEqual(LIVE_DEEP_TOOLS, { pcc: false, paid: true }); assert.deepEqual(LIVE_TURN_ARRANGEMENT, { pcc: 'split', paid: 'deep-first' });   // v6.8.8.7 s5 L1: the paid model's are live; the private cloud's stay off and split
+  assert.deepEqual(LIVE_DEEP_TOOLS, { pcc: true, paid: true }); assert.deepEqual(LIVE_TURN_ARRANGEMENT, { pcc: 'deep-first', paid: 'deep-first' });   // v6.8.8.7 s5 L1: the paid model's are live; v6.8.8.8 s3 A0: the private cloud's too
   assert.deepEqual([...TURN_ARRANGEMENTS], ['split', 'deep-first']);
-  assert.equal(deepToolsOn(), false); assert.equal(turnArrangement(), 'split');
+  assert.equal(deepToolsOn(), true); assert.equal(turnArrangement(), 'deep-first');
   try {
-    setArrangementForRun({ arrangement: 'deep-first', deepTools: true });
-    assert.equal(deepToolsOn(), true); assert.equal(turnArrangement(), 'deep-first');
+    setArrangementForRun({ arrangement: 'split', deepTools: false });
+    assert.equal(deepToolsOn(), false); assert.equal(turnArrangement(), 'split');
     setArrangementForRun({ arrangement: 'split', deepTools: true });
     assert.equal(deepToolsOn(), true); assert.equal(turnArrangement(), 'split');
+    setArrangementForRun({ arrangement: 'deep-first', deepTools: false });
+    assert.equal(deepToolsOn(), false); assert.equal(turnArrangement(), 'deep-first');
   } finally { setArrangementForRun(null); }
-  assert.equal(deepToolsOn(), false, 'back to the live setting after null'); assert.equal(turnArrangement(), 'split');
+  assert.equal(deepToolsOn(), true, 'back to the live setting after null'); assert.equal(turnArrangement(), 'deep-first');
   assert.equal(TURN_TOOLS.length, 5); assert.ok(TURN_TOOLS_RULE.includes('remember'));
 });
 

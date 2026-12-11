@@ -133,8 +133,8 @@ await provesAsync({ ...C, id: 'v6887.s4.m5.the_checkup_toggle_is_off_flips_the_t
     assert.equal(sw().closest('[data-sk-check-row="pcc"], [data-sk-check-row="replay"]'), null, 'it is a row of its own, not inside either check');
     await click(sw());
     assert.equal(deepTrialOn(), true, 'the switch is the trial'); assert.equal(sw().getAttribute('aria-checked'), 'true'); assert.equal(q(m.host, '[data-sk-deep-trial]')!.getAttribute('data-sk-deep-trial'), 'on');
-    assert.equal(q(m.host, '[data-tia-deep-trial]')?.textContent, ' · trying deep brain first', 'the chip says so while it is on');
-    assert.ok(q(m.host, '[data-tia-quota-chip]')!.contains(q(m.host, '[data-tia-deep-trial]')), 'inside the chip at the top');
+    // rewritten in v6.8.8.8 s3 (A0): both deep brains are live on deep brain first, so the trial changes nothing and the chip says nothing
+    assert.equal(q(m.host, '[data-tia-deep-trial]'), null, 'the chip says nothing while it is on: the trial changes nothing now');
     await click(sw());
     assert.equal(deepTrialOn(), false); assert.equal(q(m.host, '[data-tia-deep-trial]'), null, 'and the line goes when he turns it off'); assert.equal(sw().getAttribute('aria-checked'), 'false');
     await act(async () => { setDeepTrial(true); await settle(); });
@@ -143,19 +143,22 @@ await provesAsync({ ...C, id: 'v6887.s4.m5.the_checkup_toggle_is_off_flips_the_t
 });
 
 await provesAsync({ ...C, id: 'v6887.s5.l4.the_trial_line_names_the_private_cloud_and_the_chip_hides_the_trial_with_the_paid_card_selected', sourceRef: 'insights/DeepTrial.tsx data-sk-deep-trial-line, TiaQuotaChip deepTrialApplies' }, async () => {
+  // rewritten in v6.8.8.8 s3 (A0): the line says both deep brains already go to the deep brain first, so the switch changes nothing;
+  // the chip hides the trial for the private cloud as it did for the paid model (deepTrialApplies is false for both)
   clean(); serve({ pcc: OK, replay: OK });
   const m = await mount(<><TiaQuotaChip /><InsightsSkills {...props} /></>);
   try {
     const sw = () => q(m.host, '[data-sk-deep-trial] [role="switch"]') as HTMLElement, line = () => q(m.host, '[data-sk-deep-trial-line]')?.textContent ?? '';
     for (const on of [false, true]) {
       if (on) await click(sw());
-      assert.match(line(), /private cloud only/i, `${on ? 'on' : 'off'}: the line says it is for the private cloud only`); assert.match(line(), /Apple \+ Paid Cloud/, 'and that with Apple + Paid Cloud she already works this way'); assert.match(line(), /already works this way/);
+      assert.match(line(), /Both "Apple \+ Private Cloud" and "Apple \+ Paid Cloud" already go to the deep brain first, with her tools/, `${on ? 'on' : 'off'}: the line says both already work this way`); assert.match(line(), /this changes nothing now/);
+      assert.doesNotMatch(line(), /private cloud only/i, 'it no longer says the switch is for the private cloud only');
     }
-    assert.equal(q(m.host, '[data-tia-deep-trial]')?.textContent, ' · trying deep brain first', 'trial on, no paid card: the chip says so');
+    assert.equal(deepTrialOn(), true); assert.equal(q(m.host, '[data-tia-deep-trial]'), null, 'trial on, no paid card: the chip does not say it (it changes nothing)');
     await act(async () => { selectPaidCard(true); await settle(); });
-    assert.equal(deepTrialOn(), true); assert.equal(q(m.host, '[data-tia-deep-trial]'), null, 'trial on with the paid card selected: the chip does not say it (it changes nothing there)');
+    assert.equal(deepTrialOn(), true); assert.equal(q(m.host, '[data-tia-deep-trial]'), null, 'trial on with the paid card selected: the chip does not say it either');
     await act(async () => { selectPaidCard(false); await settle(); });
-    assert.equal(q(m.host, '[data-tia-deep-trial]')?.textContent, ' · trying deep brain first', 'the paid card cleared: the private cloud is in the seat and the chip says so again');
+    assert.equal(q(m.host, '[data-tia-deep-trial]'), null, 'the paid card cleared: still nothing to say');
   } finally { await m.unmount(); clean(); }
 });
 

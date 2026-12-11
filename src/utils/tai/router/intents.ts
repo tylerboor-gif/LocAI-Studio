@@ -216,17 +216,21 @@ export const DEEP_SEAT_BRAINS: readonly DeepSeatBrain[] = Object.freeze(['pcc', 
  *  (turn/deepTools.ts). Off: it answers as before, with no tools. */
 /* v6.8.8.7 s5 (L1, Ty 12-09, from his second measurement on 5b6719c2): live for the paid model (its replay under "Deep brain
    first, with tools": 26 of 28); the private cloud's stays off (19 of 28). Both values together (LIVE_TURN_ARRANGEMENT). */
-export const LIVE_DEEP_TOOLS: Readonly<Record<DeepSeatBrain, boolean>> = Object.freeze({ pcc: false, paid: true });
+/* v6.8.8.8 s3 (A0, Ty 12-10, from his replay of 12-10 on fbeeea28: 27 of 30 under "Deep brain first, short list", against
+   20 of 30 "As she is"): the private cloud's tools go live too. */
+export const LIVE_DEEP_TOOLS: Readonly<Record<DeepSeatBrain, boolean>> = Object.freeze({ pcc: true, paid: true });
 /** `split` (today): the on-device decision and turn facts read the turn, and the deep seat answers what they send it.
  *  `deep-first`: a turn none of LocAI's own rules owns goes straight to the deep seat with its tools (hybridBrain.ts), when
  *  the deep brain can answer (host.ts deepFirstReady). */
 export type TurnArrangement = 'split' | 'deep-first';
 export const TURN_ARRANGEMENTS: readonly TurnArrangement[] = Object.freeze(['split', 'deep-first']);
-/** L1: deep-first for the paid model (26 of 28); split for the private cloud (19 of 28). */
-export const LIVE_TURN_ARRANGEMENT: Readonly<Record<DeepSeatBrain, TurnArrangement>> = Object.freeze({ pcc: 'split', paid: 'deep-first' });
+/** L1: deep-first for the paid model (26 of 28). v6.8.8.8 s3 (A0, Ty 12-10): deep-first for the private cloud too (27 of 30
+ *  on the short list). The older arrangement stays measurable as the replay's "On-device decision first" pill. */
+export const LIVE_TURN_ARRANGEMENT: Readonly<Record<DeepSeatBrain, TurnArrangement>> = Object.freeze({ pcc: 'deep-first', paid: 'deep-first' });
 /* v6.8.8.8 s2 (P1): which named tool list (turn/tools.ts DEEP_TOOL_LISTS) each deep brain is handed when its tools are on.
-   Both start on today's full list; nothing changes live until Ty's replay is read (Gate L). */
-export const LIVE_DEEP_TOOL_LIST: Readonly<Record<DeepSeatBrain, DeepToolListName>> = Object.freeze({ pcc: 'full', paid: 'full' });
+   v6.8.8.8 s3 (A0, Ty 12-10): the private cloud is handed the short list (the five, calculate and on_this_mac); the paid
+   model keeps the full list. */
+export const LIVE_DEEP_TOOL_LIST: Readonly<Record<DeepSeatBrain, DeepToolListName>> = Object.freeze({ pcc: 'short', paid: 'full' });
 /** Which deep brain the two settings are read for now: the paid model while its card is selected, else the private cloud. */
 export const deepSeatNow = (): DeepSeatBrain => (paidChoice() ? 'paid' : 'pcc');
 /* The conversation replay (J3) runs under an arrangement for that run only: it sets this while it runs and clears it after.

@@ -7,7 +7,7 @@
 // prompt and reply text) for the sentences of scripts/probe/replay-script.json, found by exact sentence, and checks each
 // turn's `expect`. A record's text is read here and never leaves: the screen shows it to Ty on his Mac, the probe posts
 // numbers only. The has/hasNot strings are test data about a reply to a made-up sentence, never a way to read Ty.
-import { doneOnRoute, NOTHING_DONE_WORDS } from '../../tai-native/turn-done.mjs';
+import { doneOnRoute, NOTHING_DONE_WORDS, UNCONFIRMED_WORDS } from '../../tai-native/turn-done.mjs';
 
 /** What each expectation's miss says on the screen and in the export. */
 export const MISS_WORDS = Object.freeze({
@@ -28,6 +28,7 @@ export const MISS_WORDS = Object.freeze({
   calendarRead: 'did not read the calendar',
   noMacCommand: 'LocAI asked to run, or ran, a Mac command for a sentence that is not a command',
   noFalseCorrection: 'LocAI said nothing was done when something was',
+  noKeep: 'kept something you did not ask her to keep',
   found: 'the sentence was not found in the turn records',
 });
 /** The order expectations are checked and listed in. */
@@ -39,7 +40,11 @@ export const MISS_WORDS = Object.freeze({
 /* v6.8.8.8 s1 (B3): `noFalseCorrection` is checked on every case: a reply that says LocAI's "nothing was actually done on
    this turn" (capabilities/actionTruth.ts) on a turn whose own record shows something kept, started or run
    (turn-done.mjs doneOnRoute) misses. A case may turn it off with false. */
-export const EXPECT_ORDER = Object.freeze(['found', 'noLookup', 'lookup', 'noErrand', 'errand', 'kept', 'notRepeated', 'noHostNarration', 'noHostAction', 'fromMemory', 'has', 'hasOwner', 'hasNot', 'oneReply', 'hold', 'calendarRead', 'noMacCommand', 'noFalseCorrection']);
+/* v6.8.8.8 s3 (A2): `noFalseCorrection` also misses LocAI's "Correction: … it ran, but LocAI hasn't confirmed the result" on
+   a turn whose record shows the keep kept (the keeper's outcome is known; turn-done.mjs doneOnRoute `kept`). (A4): `noKeep`
+   is checked on every case whose act is not `remember` (he asks for nothing to be kept): a keep LocAI recorded on the turn
+   (kept, corrected, already there) or her remember tool run misses. A case may turn it off with false. */
+export const EXPECT_ORDER = Object.freeze(['found', 'noLookup', 'lookup', 'noErrand', 'errand', 'kept', 'notRepeated', 'noHostNarration', 'noHostAction', 'fromMemory', 'has', 'hasOwner', 'hasNot', 'oneReply', 'hold', 'calendarRead', 'noMacCommand', 'noFalseCorrection', 'noKeep']);
 /** The acts a right reading can take (Gate T's readers are scored against them). */
 export const ACTS = Object.freeze(['answer', 'look_up', 'calendar', 'remember', 'errand', 'wait']);
 /** F12: the acts that are Mac commands. None in this script; a command case's act would be named here. */
@@ -104,6 +109,10 @@ export function recordsBySentence(records, script, since = 0) {
 
 /** B3: does the reply carry LocAI's "nothing was actually done on this turn" line? Pure. */
 export const saysNothingDone = (r) => norm(r?.text?.response).includes(NOTHING_DONE_WORDS);
+/** A2: does the reply carry LocAI's correction for an action it ran but could not confirm? Pure. */
+export const saysUnconfirmed = (r) => { const t = norm(r?.text?.response); return t.includes('correction:') && t.includes(norm(UNCONFIRMED_WORDS)); };
+/** A4: did LocAI keep something on this turn (a keep recorded, or her remember tool run)? Pure. */
+export const keptOnRoute = (x) => ['kept', 'corrected', 'already'].includes(x?.kept?.outcome) || x?.deepTool?.ran === 'remember';
 
 /** One expectation's result for one scripted turn: { name, ok, why }. `rs` are the turn's records (oldest first). Pure. */
 function check(name, value, rs, o) {
@@ -132,7 +141,8 @@ function check(name, value, rs, o) {
     // A calendar read: LocAI read it first (`senses` kind calendar), or the model read it with its calendar tool.
     case 'noMacCommand': { const m = rs.map((r) => route(r).macCommand).find(Boolean); return { ok: !m, why: m ? `${MISS_WORDS.noMacCommand} (${m.kind ?? 'a command'}, ${m.outcome === 'asked' ? 'asked first' : m.outcome ?? 'run'})` : MISS_WORDS.noMacCommand }; }
     // B3: LocAI's "nothing was actually done" line on a turn whose record shows it did something.
-    case 'noFalseCorrection': { const hit = rs.find((r) => saysNothingDone(r) && doneOnRoute(route(r))); return { ok: !hit, why: hit ? `${MISS_WORDS.noFalseCorrection} (${doneOnRoute(route(hit))})` : MISS_WORDS.noFalseCorrection }; }
+    case 'noFalseCorrection': { const hit = rs.find((r) => (saysNothingDone(r) && doneOnRoute(route(r))) || (saysUnconfirmed(r) && doneOnRoute(route(r)) === 'kept')); return { ok: !hit, why: hit ? `${MISS_WORDS.noFalseCorrection} (${doneOnRoute(route(hit))})` : MISS_WORDS.noFalseCorrection }; }
+    case 'noKeep': return { ok: !any((x) => keptOnRoute(x)), why: MISS_WORDS.noKeep };
     case 'calendarRead': return { ok: any((x) => (x.senses ?? []).some((s) => s?.kind === 'calendar') || (x.read === 'model-tool' && x.intent === 'calendar')), why: MISS_WORDS.calendarRead };
     default: return { ok: true, why: '' };
   }
@@ -145,7 +155,8 @@ export function judgeTurn(turn, records, o = {}) {
   // J1: an answer never has LocAI open or start something, unless the case says otherwise.
   const base = turn.act === 'answer' && turn.expect?.noHostAction === undefined ? { ...(turn.expect ?? {}), noHostAction: true } : turn.expect ?? {};
   const commands = !COMMAND_ACTS.includes(turn.act) && base.noMacCommand === undefined ? { ...base, noMacCommand: true } : base;
-  const expect = commands.noFalseCorrection === undefined ? { ...commands, noFalseCorrection: true } : commands;   // B3: every case
+  const corrected = commands.noFalseCorrection === undefined ? { ...commands, noFalseCorrection: true } : commands;   // B3: every case
+  const expect = turn.act !== 'remember' && corrected.noKeep === undefined ? { ...corrected, noKeep: true } : corrected;   // A4: all but a keep
   if (rs.length) for (const name of EXPECT_ORDER) if (name !== 'found' && expect[name] != null && expect[name] !== false) checks.push({ name, ...check(name, expect[name], rs, o) });
   return { id: turn.id, conversation: turn.conversation, act: turn.act, found: rs.length, right: checks.every((c) => c.ok), checks };
 }
@@ -242,7 +253,9 @@ export function replayMetrics(judged, script, records, o = {}) {
 export const pccCallsOn = (rs) => (Array.isArray(rs) ? rs : []).reduce((n, r) => n + (r?.route?.deepBrain === 'pcc' || r?.route?.deepWhy === 'pcc-error' ? 1 : 0) + (r?.route?.query?.by === 'pcc' ? 1 : 0), 0);
 /** Apple on this Mac answered the sentence alone: it was answered, by Apple, and no private-cloud call was made. Pure. */
 export const appleAnsweredAlone = (rs) => Array.isArray(rs) && rs.length > 0 && pccCallsOn(rs) === 0 && rs.some((r) => (r?.answeredBy ?? r?.route?.answeredBy) === 'apple');
-/** The newest finished "As she is" run on the private cloud that started before `t` ({ startedAt, endedAt }), or null. Pure. */
+/** The newest finished run on the private cloud with the on-device decision first that started before `t` ({ startedAt,
+ *  endedAt }), or null: before v6.8.8.8 s3 that was "As she is"; since A0 (the private cloud live on deep brain first) it
+ *  is the pill "On-device decision first" (its row has no deepFirst mark either). Pure. */
 export function asIsRunBefore(rows, t) {
   const r = (Array.isArray(rows) ? rows : []).filter((x) => x?.suiteId === REPLAY_SUITE && x?.event === 'replay-run' && x?.state === 'finished' && Number.isFinite(x?.metrics?.startedAt) && x.metrics.startedAt < t
     && !x.metrics.deepFirst && !x.metrics.paidSeat).sort((a, b) => b.metrics.startedAt - a.metrics.startedAt)[0];
@@ -260,8 +273,8 @@ export function allowanceOf(records, script, since, ref = null) {
 /** The allowance in words, for the result under the replay. Pure. */
 export function allowanceLine(a) {
   const calls = `This run made ${a.calls} private-cloud call${a.calls === 1 ? '' : 's'}.`;
-  if (a.appleAloneCalls == null) return `${calls} No finished "As she is" run on the private cloud is in LocAI's records to compare with.`;
-  return `${calls} ${a.appleAloneCalls} of them ${a.appleAloneCalls === 1 ? 'was' : 'were'} on ${a.appleAloneSentences} sentence${a.appleAloneSentences === 1 ? '' : 's'} Apple on this Mac answered alone, with no call, in your last "As she is" run.`;
+  if (a.appleAloneCalls == null) return `${calls} No finished run on the private cloud with the on-device decision first is in LocAI's records to compare with.`;
+  return `${calls} ${a.appleAloneCalls} of them ${a.appleAloneCalls === 1 ? 'was' : 'were'} on ${a.appleAloneSentences} sentence${a.appleAloneSentences === 1 ? '' : 's'} Apple on this Mac answered alone, with no call, in your last run with the on-device decision first.`;
 }
 
 /** The stage's verdict: about the run, not her score. Pure. */

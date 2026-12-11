@@ -29,6 +29,10 @@ import type { TaiResponderContext } from '../../src/utils/tai/responder';
 import type { TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import { CANDIDATE_DESCRIPTION, FRESH_QUESTIONS, STALE_QUESTIONS, LIGHT_QUESTIONS } from '../../scripts/probe/probes/afm3-lib.mjs';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
+import { setArrangementForRun } from '../../src/utils/tai/router/intents';
+// v6.8.8.8 s3 (A0): the private cloud is live on deep brain first with its tools, so this test (about the on-device decision and the
+// split arrangement, with the deep brain's tools off) holds that arrangement, the replay's "On-device decision first".
+setArrangementForRun({ arrangement: 'split', deepTools: false });
 
 const FRESH = { claim: 'v688.p1b.fresh_field', evidence: 'production-behavior' as const };
 const JUDGE = { claim: 'v688.p1b.judgement_from_the_typed_decision', evidence: 'production-behavior' as const };

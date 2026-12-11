@@ -5,6 +5,9 @@
 
 /** LocAI's own words when a claim of an action had nothing behind it (actionTruth.ts NOTHING_DONE is built from them). */
 export const NOTHING_DONE_WORDS = 'nothing was actually done on this turn';
+/** v6.8.8.8 s3 (A2): LocAI's words for an action that ran with no automatic check (capabilities/actionState.ts
+ *  actionSentence, state unknown). */
+export const UNCONFIRMED_WORDS = 'it ran, but LocAI hasn’t confirmed the result';
 
 /** Deep-brain tools whose result is recorded in its own field (a keep, an errand, a Mac command), so the call alone is not
  *  something done: a keep the keeper refused, an errand she could not read, a command that asked first did nothing. */

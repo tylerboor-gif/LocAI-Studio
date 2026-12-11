@@ -37,7 +37,7 @@ export function runBefore(rows, t) {
     .sort((a, b) => b.metrics.startedAt - a.metrics.startedAt)[0];
   return r ? { state: String(r.state ?? 'unknown'), startedAt: r.metrics.startedAt, endedAt: Number.isFinite(r.metrics.endedAt) ? r.metrics.endedAt : null, done: r.metrics.done ?? 0, total: r.metrics.total ?? 0 } : null;
 }
-/** P3: whether the run at `startedAt` was "Deep brain first, short list" (1) or not (0). Pure. */
+/** P3: whether the run at `startedAt` held the short list (1) or not (0): since v6.8.8.8 s3 (A0) "As she is" on the private cloud does. Pure. */
 export const lastRunShort = (rows, startedAt) => ((Array.isArray(rows) ? rows : []).some((x) => x?.suiteId === REPLAY_SUITE && x?.event === 'replay-run' && x?.metrics?.startedAt === startedAt && x.metrics.shortList) ? 1 : 0);
 /** The run's records: those inside its window. Pure. */
 export const inWindow = (records, run, now) => (Array.isArray(records) ? records : []).filter((r) => r?.at >= run.startedAt && r.at <= (run.endedAt ?? now) + AFTER_END_MS);

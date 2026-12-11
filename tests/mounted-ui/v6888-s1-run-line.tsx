@@ -94,7 +94,10 @@ await provesAsync({ ...C, id: 'v6888.s1.b4.its_provider_is_hybrid_for_the_privat
         const label = paidModelOf(model)!.label; assert.match(line.textContent!, new RegExp(`^This run: ${label.replace('.', '\\.')} · As she is · about \\$\\d+\\.\\d\\d$`), 'a paid model: its name and dollars, no calls');
         assert.equal(replayCalls('as-is', seat), REPLAY_TURNS.length, 'a seat whose arrangement is deep brain first asks every sentence even "As she is"');
         assert.equal(line.textContent, `This run: ${label} · As she is · about $${(seat.usdEach! * REPLAY_TURNS.length).toFixed(2)}`, 'the dollars are every sentence\'s');
-      } else assert.ok(replayCalls('as-is', seat) < REPLAY_TURNS.length, 'the private cloud as she is asks fewer than every sentence');
+      } else {
+        assert.equal(replayCalls('as-is', seat), REPLAY_TURNS.length, 'the private cloud as she is asks every sentence too (v6.8.8.8 s3 A0: live on deep brain first)');
+        assert.ok(replayCalls('on-device-first', seat) < REPLAY_TURNS.length, 'the older arrangement, on-device decision first, asks fewer than every sentence');
+      }
     } finally { await m.unmount(); clean(); }
   }
 });

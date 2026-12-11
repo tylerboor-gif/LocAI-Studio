@@ -22,6 +22,10 @@ import { qwenTurnNote } from '../../src/utils/tai/qwenResponder';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import type { TaiTurnRoute, TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+// v6.8.8.8 s3 (A0): the private cloud is live on deep brain first with its tools, so this test (about the on-device decision and the
+// split arrangement, with the deep brain's tools off) holds that arrangement, the replay's "On-device decision first".
+const SPLIT = { arrangement: 'split' as const, deepTools: false };
+setArrangementForRun(SPLIT);
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const realSetTimeout = globalThis.setTimeout;
@@ -438,7 +442,7 @@ await provesAsync({ ...C, id: 'v6887.s4.p10_with_the_deep_brains_tools_on_the_wr
     assert.equal(on.w.prompts.length, 0, 'tools on: the writer is not asked'); assert.deepEqual(t.searched, [], 'and nothing is searched by LocAI\'s own fresh path');
     assert.equal(t.route.answeredBy, 'qwen', 'the fresh turn goes to the deep seat (its look_up is the lookup), not a search of LocAI\'s own'); assert.ok(t.seats.some(x => x.seat === 'qwen')); assert.equal(t.out, 'The deep seat looked it up itself.');
     const yes = await on.ask(GO); assert.equal(on.w.prompts.length, 0, 'nor on his next turn');
-  } finally { setArrangementForRun(null); on.done(); }
+  } finally { setArrangementForRun(SPLIT); on.done(); }
 });
 await provesAsync({ ...C, id: 'v6886.s5b.r4_a_turn_after_a_plain_reply_asks_the_writer_nothing', sourceRef: 'hybridBrain.ts exchange search is only after a reply that asked him or after a search' }, async () => {
   const r = hybridRig({ writer: () => SEARCH('must never be asked'), decide: () => LIGHT, reply: () => 'A plain statement, nothing asked.' });

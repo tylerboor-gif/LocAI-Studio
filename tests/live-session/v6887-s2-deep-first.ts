@@ -2,12 +2,12 @@
 // Real createHybridBrain with a fake typed router, fake Apple and fake deep seat; made-up sentences; nothing reads today's date. $0.
 // Proves: under setArrangementForRun({arrangement:'deep-first', deepTools:true}) with deepFirstReady true, an ordinary turn goes to the
 // deep seat with context.deepFirst, the route says turnArrangement 'deep-first' by rules, and the router is never called; with
-// deepFirstReady false (or under the live `split`) the router is called as before; the errand pill's turn still goes to the errand.
+// deepFirstReady false (or under the held `split`) the router is called as before; the errand pill's turn still goes to the errand.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import { createTypedRouter, type Decide, type Facts } from '../../src/utils/tai/router/router';
-import { setArrangementForRun, setDeepTrial } from '../../src/utils/tai/router/intents';
+import { setArrangementForRun } from '../../src/utils/tai/router/intents';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
@@ -46,20 +46,21 @@ await provesAsync({ ...C, id: 'v6887.s2.t3.deep_first_sends_an_ordinary_turn_to_
 
 await provesAsync({ ...C, id: 'v6887.s2.t3.not_ready_or_split_the_router_is_asked_as_before', sourceRef: 'hybridBrain.ts respond (deepFirstReady false; split)' }, async () => {
   /* v6.8.8.7 s4 (M3): a replay's held arrangement no longer asks deepFirstReady (that is proved in v6887-s4-measure.ts); the
-     readiness still decides for Ty's own trial (M5), which is not held. */
+     readiness still decides for a turn of his own. v6.8.8.8 s3 (A0): the private cloud's live arrangement is deep-first, so
+     "not ready" is proved on the live value (it was Ty's trial's before), and the split is the held "On-device decision first". */
   try {
-    setDeepTrial(true);
     const h = await build(async () => false);
     const t = await h.turn('Why is my mix muddy in the low mids?');
     assert.ok(h.seen.decide + h.seen.facts >= 1, 'the router is called'); assert.ok(!t.routes.some(r => r.turnArrangement === 'deep-first'));
     assert.ok(h.qwenCtx.every(c => (c as { deepFirst?: boolean }).deepFirst === undefined), 'no turn is marked deepFirst');
     const thrown = await build(async () => { throw new Error('account unreadable'); });
     await thrown.turn('Why is my mix muddy in the low mids?'); assert.ok(thrown.seen.decide + thrown.seen.facts >= 1, 'a readiness that throws is not ready');
-  } finally { setDeepTrial(false); }
-  // the live arrangement (split) never asks deepFirstReady
-  let asked = 0; const h = await build(async () => { asked++; return true; });
-  await h.turn('Why is my mix muddy in the low mids?');
-  assert.equal(asked, 0); assert.ok(h.seen.decide + h.seen.facts >= 1);
+    // the split (the replay's "On-device decision first") never asks deepFirstReady
+    setArrangementForRun({ arrangement: 'split', deepTools: false });
+    let asked = 0; const s = await build(async () => { asked++; return true; });
+    await s.turn('Why is my mix muddy in the low mids?');
+    assert.equal(asked, 0); assert.ok(s.seen.decide + s.seen.facts >= 1);
+  } finally { setArrangementForRun(null); }
 });
 
 await provesAsync({ ...C, id: 'v6887.s2.t3.the_errand_pill_turn_still_goes_to_the_errand', sourceRef: 'hybridBrain.ts respond (errand turn above deep-first)' }, async () => {

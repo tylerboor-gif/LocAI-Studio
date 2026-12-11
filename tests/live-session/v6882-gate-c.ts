@@ -17,6 +17,10 @@ import { evalsRun, setInsightsTransportForTests } from '../../src/utils/tai/insi
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import type { TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { setArrangementForRun } from '../../src/utils/tai/router/intents';
+// v6.8.8.8 s3 (A0): the private cloud is live on deep brain first with its tools, so this test (about the on-device decision and the
+// split arrangement, with the deep brain's tools off) holds that arrangement, the replay's "On-device decision first".
+setArrangementForRun({ arrangement: 'split', deepTools: false });
 
 const C = { claim: 'v6882.gate_c' as never, evidence: 'production-behavior' as const };
 const wait = (ms: number) => new Promise<void>(r => setTimeout(r, ms));

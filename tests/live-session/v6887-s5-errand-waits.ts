@@ -30,6 +30,10 @@ import { REPLAY_SCRIPT } from '../../src/utils/tai/telemetry/speedScript';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import type { TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+// v6.8.8.8 s3 (A0): the private cloud is live on deep brain first with its tools, so this test (about the on-device decision and the
+// split arrangement, with the deep brain's tools off) holds that arrangement, the replay's "On-device decision first".
+const SPLIT = { arrangement: 'split' as const, deepTools: false };
+setArrangementForRun(SPLIT);
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const NOW = new Date(2026, 11, 6, 12).getTime(), T0 = 1_700_000_000_000;
@@ -142,7 +146,7 @@ await provesAsync({ ...C, id: 'v6887.s5.f4.under_deep_brain_first_the_question_a
     assert.ok((await seatTools({ errandQuestion: 'Which day do you leave?' }, host)).includes('answer_errand')); assert.ok(!(await seatTools({}, host)).includes('answer_errand'));
     const tool = errandAnswerTool('Which day do you leave?')!; assert.equal(tool.function.name, 'answer_errand'); assert.ok(tool.function.description.includes('Which day do you leave?'), 'the question is in it as data'); assert.deepEqual([...tool.function.parameters.required], []);
     assert.equal(errandAnswerTool(null), null); assert.equal(errandAnswerTool('  '), null);
-  } finally { setArrangementForRun(null); }
+  } finally { setArrangementForRun(SPLIT); }
 });
 
 await provesAsync({ ...C, id: 'v6887.s5.f4.runDeepTool_answer_errand_revises_the_errand_and_falls_back_to_the_seat_when_it_cannot', sourceRef: 'turn/deepTools.ts runDeepTool case answer_errand (deps.reviseErrand)' }, async () => {

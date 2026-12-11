@@ -102,11 +102,11 @@ proves({ ...C, id: 'v6887.s5.f3.no_sentence_of_the_replay_is_in_a_tool_descripti
   for (const sentence of sentences) for (const w of words) assert.ok(!w.includes(sentence), `a tool description or the rule says the replay's own sentence "${sentence}": a model given it would be told its answer`);
   for (const t of script) assert.ok(!words.some((w) => w.includes(t.text.toLowerCase())), `the whole turn "${t.text}" is not in the words either`);
   for (const re of [/remember/, /wait/, /look[ _]up/]) assert.match(TURN_TOOLS_RULE, re, `the rule names ${re}`);   // it says "look up" in words (the tool is look_up)
-  assert.match(TURN_TOOLS_RULE, /call remember/, 'remember is called for anything he asks her to keep, about anyone'); assert.match(TURN_TOOLS_RULE, /call wait and answer nothing in words/, 'wait is called, not answered in words');
+  assert.match(TURN_TOOLS_RULE, /Call remember only when he asks you to keep or remember something for later, about anyone or anything/, 'remember is called when he asks her to keep something, about anyone (v6.8.8.8 s3 A4: only then)'); assert.match(TURN_TOOLS_RULE, /never for a request about what you are doing now, and never on your own/, 'and never for a request about what she is doing, nor on her own'); assert.match(TURN_TOOLS_RULE, /call wait and answer nothing in words/, 'wait is called, not answered in words');
   assert.match(TURN_TOOLS_RULE, /call both, in his order/, 'two commands at once: both, in his order');
   assert.match(TURN_TOOLS_RULE, /Answer what you already know yourself; look up only what may have changed or what you cannot know/); assert.match(TURN_TOOLS_INSTRUCTION, /Answer what you already know yourself; look up only what may have changed or what you cannot know/, 'the paragraph says it too');
   const d = Object.fromEntries(TURN_TOOLS.map((t) => [t.function.name, t.function.description]));
-  assert.match(d.look_up!, /may have changed|cannot know/); assert.match(d.look_up!, /Not for general knowledge/); assert.match(d.remember!, /anyone or anything/); assert.match(d.remember!, /instead of only saying/); assert.match(d.wait!, /hold on, wait or give him a moment/);
+  assert.match(d.look_up!, /may have changed|cannot know/); assert.match(d.look_up!, /Not for general knowledge/); assert.match(d.remember!, /anyone or anything/); assert.match(d.remember!, /only when .+ asks you to keep or remember it/); assert.match(d.remember!, /never on your own/); assert.match(d.remember!, /instead of only saying/); assert.match(d.wait!, /hold on, wait or give him a moment/);
 });
 
 provesStatic({ ...C, id: 'v6887.s5.f3.the_replay_script_marks_the_five_general_knowledge_turns_noLookup', sourceRef: 'scripts/probe/replay-script.json (expect.noLookup)' }, () => {
