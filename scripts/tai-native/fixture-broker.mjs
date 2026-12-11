@@ -419,6 +419,8 @@ const voice = {
 //   SCHEMA-INVALID → a decision value outside its choices (the TypeScript side must catch it).
 const appleState = () => behave.has('apple-off') ? { state: 'apple-intelligence-off', detail: 'Apple Intelligence is turned off in System Settings.' } : { state: 'available', detail: "Apple's on-device model is ready." };
 const appleSessions = new Map();
+/** v6.8.8.8 s5 (F8): the instructions a decision session is held prewarmed for (Senses keeps one per instructions). */
+const decideWarm = new Set();
 const FRESH = /\b(weather|news|today|latest|current|price|score|tonight|tomorrow)\b/i;
 const DEEP = /\b(analy[sz]e|compare|plan|design|why|explain|strategy|debug)\b/i;
 // A few plain-language hints so everyday phrasings classify without naming the intent (fixture only; the real
@@ -441,6 +443,7 @@ function fixtureDecision(prompt, fields) {
   }
   for (const f of fields) {
     if (prompt.includes('SCHEMA-INVALID') && f.kind === 'enum') { out[f.name] = 'not-a-choice'; continue; }
+    if (f.optional === true && f.name !== 'summary') continue;   // v6.8.8.8 s5 (F3): the stand-in leaves every optional field out (Senses returns it absent when the model does)
     if (f.kind === 'boolean') out[f.name] = f.name === 'needs_fresh_information' ? FRESH.test(p) : f.name === 'fast_lane_ok' ? (p.length < 160 && !DEEP.test(p) && !FRESH.test(p)) : f.name === 'needs_frontier' ? /\bfrontier|proof|legal|medical\b/.test(p) : false;
     else if (f.kind === 'enum') {
       if (f.name === 'reasoning_depth') out[f.name] = DEEP.test(p) ? 'deep' : p.length > 120 ? 'moderate' : 'light';
@@ -521,10 +524,17 @@ const appleModel = {
       // apple-no-turn-profiles-reply) echoes nothing; one whose profiles did not typecheck (apple-profiles-not-compiled) says so.
       let profiles = 'not-asked';
       if (a.profiles === true) profiles = !(typeof a.lightInstructions === 'string' && a.lightInstructions) ? 'no-light-instructions' : behave.has('apple-profiles-not-compiled') ? 'not-compiled' : 'native';
-      appleSessions.set(a.sessionId, { instructions: a.instructions, turns: 0, overflowEvents: 0, prewarmed: false, permissive, tools: declared.decls, toolDeadlineMs, profiles: profiles === 'native', lightInstructions: a.lightInstructions ?? '', lastProfile: null });
-      return call.finish({ opened: true, sessionId: a.sessionId, ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrails: mode }), tools: declared.decls.map(t => t.name), workingProfile: profiles === 'native' ? 'turn-profiles' : 'prompt-guidance', ...(behave.has('apple-no-turn-profiles-reply') ? {} : { profiles }) });
+      // v6.8.8.8 s5 (F7): mirrors AppleModelModule.swift `toolMode` (behave apple-required-not-compiled: the file did not typecheck).
+      const toolMode = a.toolMode !== 'required' ? 'not-asked' : !declared.decls.length ? 'no-tools' : permissive ? 'not-with-permissive' : behave.has('apple-required-not-compiled') ? 'not-compiled' : 'required';
+      appleSessions.set(a.sessionId, { instructions: a.instructions, turns: 0, overflowEvents: 0, prewarmed: false, permissive, tools: declared.decls, toolDeadlineMs, profiles: profiles === 'native', lightInstructions: a.lightInstructions ?? '', lastProfile: null, toolMode });
+      return call.finish({ opened: true, sessionId: a.sessionId, ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrails: mode }), tools: declared.decls.map(t => t.name), workingProfile: profiles === 'native' ? 'turn-profiles' : 'prompt-guidance', ...(behave.has('apple-no-turn-profiles-reply') ? {} : { profiles }), toolMode });
     }
-    if (call.op === 'prewarm') { const s = appleSessions.get(a.sessionId); if (s) s.prewarmed = true; return call.finish({ prewarmed: true }); }
+    if (call.op === 'prewarm') {
+      const s = appleSessions.get(a.sessionId); if (s) s.prewarmed = true;
+      // v6.8.8.8 s5 (F8): as Senses, a session held for the next decision with these instructions.
+      else if (a.forDecide === true && typeof a.instructions === 'string') decideWarm.add(`${a.guardrails === 'permissive-content-transformations' ? 'p' : 'd'}|${a.instructions}`);
+      return call.finish({ prewarmed: true });
+    }
     if (call.op === 'close') { appleSessions.delete(a.sessionId); for (const [id, p] of pendingTools) if (p.sessionId === a.sessionId) { clearTimeout(p.timer); pendingTools.delete(id); p.resolve(typed.cancelled); } return call.finish({ closed: true }); }
     // v6.8.8 Gate T corrective (item 4): TypeScript did not use a reply; it is left out of what the model sees (twin of
     // AppleModelModule.swift `discard`). The fixture keeps the keys so a test can read which replies were left out.
@@ -611,7 +621,9 @@ const appleModel = {
       const decideMode = a.guardrails ?? 'default';
       if (!APPLE_GUARDRAIL_MODES.includes(decideMode)) return call.fail('invalid', `Unknown guardrail mode ${decideMode}.`, 'invalid');
       const started = now();
-      const t = setTimeout(() => call.finish({ values: fixtureDecision(prompt, schema.fields), ms: now() - started, schemaValid: true, queuedMs: 0, setupMs: 0, modelMs: now() - started, fields: schema.fields.length, instructionChars: String(a.instructions ?? '').length, guardrails: decideMode, fixture: true }), behave.has('apple-slow') ? 120 : 4);
+      // F8: the prewarmed session for these instructions, taken and replaced (as Senses).
+      const warmKey = `${decideMode === 'permissive-content-transformations' ? 'p' : 'd'}|${String(a.instructions ?? '')}`, warm = decideWarm.has(warmKey);
+      const t = setTimeout(() => call.finish({ values: fixtureDecision(prompt, schema.fields), ms: now() - started, schemaValid: true, prewarmed: warm, queuedMs: 0, setupMs: 0, modelMs: now() - started, fields: schema.fields.length, instructionChars: String(a.instructions ?? '').length, guardrails: decideMode, fixture: true }), behave.has('apple-slow') ? 120 : 4);
       call.onCancel = () => clearTimeout(t); return;
     }
     call.fail('unknown-op', `appleModel has no operation ${call.op}.`, 'invalid');

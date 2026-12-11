@@ -8,8 +8,8 @@ Built and checked on Linux; nothing here is owner-Mac acceptance. Status: in pro
 
 | Gate | State |
 |---|---|
-| Gate H (H1 the cause: `withTriggerNotices` handed every brain a history rendered for models, without her command turns; H2 the fix there; H3 a made-up conversation through the real turn path, asserted on each engine's body; H4 the receipt counts calls and results; H5 rule 22's new line; H6 which tool is which for a browser; H7 `on_this_mac` gains `what_is`; H8 the private cloud step's median and two `mac-history` sentences) and the paid lead fix (`hostText.ts` `hostPart`) | code, tests and documents in one push; CI recorded by the next push. |
-| Gate F (the read measured again, four candidates) | not started. |
+| Gate H (H1 the cause: `withTriggerNotices` handed every brain a history rendered for models, without her command turns; H2 the fix there; H3 a made-up conversation through the real turn path, asserted on each engine's body; H4 the receipt counts calls and results; H5 rule 22's new line; H6 which tool is which for a browser; H7 `on_this_mac` gains `what_is`; H8 the private cloud step's median and two `mac-history` sentences) and the paid lead fix (`hostText.ts` `hostPart`) | code, tests and documents `aad14f44`. Run [48888936894](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/48888936894) green (receipt VALID 10 pass, 0 fail; quick lane 236 of 236). |
+| Gate F (F1 shortcuts named; F2 none by meaning; F3 optional fields in `decide`, stand-in words absent; F4 his order; F5 samples c40, n25, p02, c42; F6 five tools and room for two calls; F7 `gated` with Apple's required mode, `three` gone; F8 prewarmed decisions; F9 acted, acted right and wrong, harm; F10 four candidates, one command) | code, tests and documents in one push; CI recorded by the next push. |
 | Gate Z (Z1 to Z4) | not started. |
 
 ## Session 4

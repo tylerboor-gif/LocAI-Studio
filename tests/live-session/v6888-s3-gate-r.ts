@@ -44,7 +44,7 @@ function scripted(by: Script) {
   return { ask, log, names: () => log.map(x => x.name) };
 }
 const clock = () => { let t = 100; return () => (t += 7); };   // a made-up clock: every reading of it moves 7 ms
-const read = (said: string, by: Script, o: { candidate?: 'plain' | 'three' | 'fewer'; choices?: ReadChoices; signal?: AbortSignal } = {}) => { const s = scripted(by); return readCommand(said, { candidate: o.candidate ?? 'plain', ask: s.ask, choices: o.choices ?? CHOICES, now: clock(), ...(o.signal ? { signal: o.signal } : {}) }).then(r => ({ r, s })); };
+const read = (said: string, by: Script, o: { candidate?: 'plain' | 'fewer'; choices?: ReadChoices; signal?: AbortSignal } = {}) => { const s = scripted(by); return readCommand(said, { candidate: o.candidate ?? 'plain', ask: s.ask, choices: o.choices ?? CHOICES, now: clock(), ...(o.signal ? { signal: o.signal } : {}) }).then(r => ({ r, s })); };
 const TIMER_30S: Values = { action: 'set', amount: '30', unit: 'seconds', label: '' };
 const PLAIN_PAUSE: Values = { app: 'music', action: 'pause', what: '', what_is: 'none' };
 
@@ -104,10 +104,10 @@ await provesAsync({ ...C, id: 'v6888.s3.r1.a_failed_kind_question_or_an_unusable
 });
 
 proves({ ...C, id: 'v6888.s3.r1.the_first_question_is_two_enum_fields_and_offers_a_shortcut_only_when_he_has_one', sourceRef: 'router/commandRead.ts COMMAND_READ_CANDIDATES, firstFields, firstQuestion (s4 Gate R, rule 19: examples and FIRST_QUESTION_INSTRUCTIONS are gone)' }, () => {
-  assert.deepEqual([...COMMAND_READ_CANDIDATES], ['plain', 'three', 'fewer', 'tools']);
-  for (const sc of [false, true]) { const f = firstFields(sc) as Array<{ name: string; kind: string; choices: string[] }>; assert.deepEqual(f.map(x => x.name), ['first', 'then']); assert.ok(f.every(x => x.kind === 'enum')); assert.deepEqual(f[0]!.choices, f[1]!.choices, 'both fields choose from the same kinds'); assert.equal(f[0]!.choices[0], 'none'); assert.equal(f[0]!.choices.includes('shortcut'), sc, 'a shortcut only when he has one'); assert.deepEqual(f[0]!.choices.filter(k => k !== 'shortcut'), ['none', 'open_app', 'media', 'timer', 'browser', 'calendar_event', 'reminder']); assert.equal(decideSchemaProblem(firstQuestion(sc).schema as never), null, `with${sc ? '' : 'out'} shortcuts is a schema Senses accepts`); assert.deepEqual(firstQuestion(sc).schema.fields, f); }
+  assert.deepEqual([...COMMAND_READ_CANDIDATES], ['plain', 'fewer', 'tools', 'gated']);
+  for (const sc of [false, true]) { const f = firstFields(sc ? SHORTCUTS : []) as Array<{ name: string; kind: string; choices: string[] }>; assert.deepEqual(f.map(x => x.name), ['first', 'then']); assert.ok(f.every(x => x.kind === 'enum')); assert.deepEqual(f[0]!.choices, f[1]!.choices, 'both fields choose from the same kinds'); assert.equal(f[0]!.choices[0], 'none'); assert.equal(f[0]!.choices.includes('shortcut'), sc, 'a shortcut only when he has one'); assert.deepEqual(f[0]!.choices.filter(k => k !== 'shortcut'), ['none', 'open_app', 'media', 'timer', 'browser', 'calendar_event', 'reminder']); assert.equal(decideSchemaProblem(firstQuestion(sc ? SHORTCUTS : []).schema as never), null, `with${sc ? '' : 'out'} shortcuts is a schema Senses accepts`); assert.deepEqual(firstQuestion(sc ? SHORTCUTS : []).schema.fields, f); }
   assert.deepEqual([...COMMAND_READ_KINDS], ['none', 'open_app', 'media', 'timer', 'shortcut', 'browser', 'calendar_event', 'reminder']);
-  assert.match(firstQuestion().instructions, /whether he is telling her to do something on his Mac right now/); assert.doesNotMatch(firstQuestion().instructions, /Two examples/, 'no worked examples');
+  assert.doesNotMatch(firstQuestion().instructions, /Two examples/, 'no worked examples');   // v6.8.8.8 s5 (F2): the wording of "none" is by meaning, proved on behaviour in v6888-s5-gate-f.ts
 });
 
 /* ── R2: each kind's details, at most four fields ── */
@@ -120,11 +120,11 @@ proves({ ...C, id: 'v6888.s3.r2.each_kinds_question_has_at_most_four_fields_of_e
     assert.match(q.instructions, /Fill in each field from his words only\./); assert.equal(new Set(f.map(x => x.name)).size, f.length);
   }
   const names = (k: CommandKindRead) => (detailQuestion(k, CHOICES)!.schema.fields as Array<{ name: string }>).map(x => x.name);
-  assert.deepEqual(names('timer'), ['action', 'amount', 'unit', 'label']); assert.deepEqual(names('media'), ['app', 'action', 'what', 'what_is']); assert.deepEqual(names('open_app'), ['name']); assert.deepEqual(names('shortcut'), ['shortcut']); assert.deepEqual(names('browser'), ['browser', 'action', 'target', 'engine']);
+  assert.deepEqual(names('timer'), ['action', 'amount', 'unit', 'label']); assert.deepEqual(names('media'), ['action', 'what', 'what_is', 'app']);   // v6.8.8.8 s5 (F4): the action and what first assert.deepEqual(names('open_app'), ['name']); assert.deepEqual(names('shortcut'), ['shortcut']); assert.deepEqual(names('browser'), ['action', 'target', 'browser', 'engine']);
   const ch = (k: CommandKindRead, n: string) => (detailQuestion(k, CHOICES)!.schema.fields as Array<{ name: string; choices?: string[] }>).find(x => x.name === n)!.choices;
-  assert.deepEqual(ch('timer', 'action'), ['set', 'cancel', 'time_left']); assert.deepEqual(ch('timer', 'unit'), ['seconds', 'minutes', 'hours']); assert.deepEqual(ch('media', 'app'), ['music', 'tv', 'spotify']); assert.deepEqual(ch('media', 'action'), ['play', 'pause', 'next', 'previous']); assert.deepEqual(ch('media', 'what_is'), ['none', 'artist', 'album', 'song', 'playlist', 'unsure']);
+  assert.deepEqual(ch('timer', 'action'), ['set', 'cancel', 'time_left']); assert.deepEqual(ch('timer', 'unit'), ['seconds', 'minutes', 'hours']); assert.deepEqual(ch('media', 'app'), ['music', 'tv', 'spotify']); assert.deepEqual(ch('media', 'action'), ['play', 'pause', 'next', 'previous']); assert.deepEqual(ch('media', 'what_is'), ['artist', 'album', 'song', 'playlist', 'unsure'], 'v6.8.8.8 s5 (F3): nothing named is the field left out, not a choice');
   assert.deepEqual(ch('shortcut', 'shortcut'), SHORTCUTS, 'his approved shortcuts, by name'); assert.deepEqual(ch('browser', 'browser'), ['default', ...BROWSERS], 'his default, or one installed'); assert.deepEqual(ch('browser', 'action'), ['open', 'search']);
-  assert.equal(detailQuestion('shortcut', { shortcuts: [] }), null, 'no shortcuts, no question'); assert.deepEqual((detailQuestion('browser')!.schema.fields as Array<{ choices?: string[] }>)[0]!.choices, ['default'], 'no browsers named: only his default');
+  assert.equal(detailQuestion('shortcut', { shortcuts: [] }), null, 'no shortcuts, no question'); assert.deepEqual((detailQuestion('browser')!.schema.fields as Array<{ name: string; choices?: string[] }>).find(x => x.name === 'browser')!.choices, ['default'], 'no browsers named: only his default');
   assert.match(detailQuestion('timer')!.instructions, /He asks her about a timer\./); assert.match(detailQuestion('open_app', {}, 'first')!.instructions, /answer about the first one\.$/); assert.match(detailQuestion('open_app', {}, 'second')!.instructions, /answer about the second one\.$/); assert.doesNotMatch(detailQuestion('open_app')!.instructions, /He asks for two/);
 });
 
@@ -196,7 +196,7 @@ await provesAsync({ ...C, id: 'v6888.s3.r4.appleCommandAsk_sends_the_apps_own_te
     return new Response(`${JSON.stringify({ t: 'result', result: { values, ms: 4 }, receipt: { callId: 'c-1', ms: 1 } })}\n`);
   }) as typeof fetch);
   try {
-    const said = 'A made-up request to open Maps.', ask = appleCommandAsk(said), q = firstQuestion(true);
+    const said = 'A made-up request to open Maps.', ask = appleCommandAsk(said), q = firstQuestion(SHORTCUTS);
     const r = await ask(q.instructions, q.schema as never); assert.deepEqual(r, { values: { first: 'open_app', then: 'none' }, ms: 4 });
     assert.equal(seen.length, 1); assert.equal(seen[0]!.module, 'appleModel'); assert.equal(seen[0]!.op, 'decide'); assert.equal(seen[0]!.args.prompt, decisionPrompt(said, null), 'the prompt is his words, as the decision reads them'); assert.equal(seen[0]!.args.instructions, q.instructions, 'the instruction is the app\'s own'); assert.equal(seen[0]!.args.temperature, 0); assert.equal(seen[0]!.args.schema.name, FIRST); assert.equal(decideSchemaProblem(seen[0]!.args.schema), null); assert.equal(seen[0]!.deadlineMs, 8000);
     const whole = await readCommand(said, { candidate: 'plain', ask: appleCommandAsk(said), choices: CHOICES }); assert.deepEqual(whole.commands, [{ kind: 'open_app', name: 'Maps' }]); assert.deepEqual(seen.slice(1).map(x => x.args.schema.name), [FIRST, 'TaiAppCommand']);

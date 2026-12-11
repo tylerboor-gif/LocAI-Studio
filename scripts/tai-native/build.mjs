@@ -133,6 +133,19 @@ export async function turnProfileFlags(selfRoot, app, sdkFlags, target, run) {
   const firstError = String((r.stdout ?? '') + (r.stderr ?? '')).split('\n').find(l => /error:/.test(l)) ?? null;
   return r.code === 0 ? { flags: ['-D', 'LOCAI_TURN_PROFILES'], checked: true, compiled: true } : { flags: [], checked: true, compiled: false, firstError: firstError ? scrub(firstError).slice(0, 300) : null };
 }
+/** v6.8.8.8 session 5 (F7): the required tool-calling mode (Senses/AppleRequiredTools.swift) uses spellings not yet proven
+ *  on the owner's SDK (the tool-calling mode modifier on a Profile). The file depends on nothing else in LocAI Senses, so it
+ *  is typechecked by itself first, with the SDK 27 flags; only if it compiles is `-D LOCAI_REQUIRED_TOOLS` passed. A wrong
+ *  spelling can never stop LocAI Senses building: `open` then answers toolMode "not-compiled". */
+export const REQUIRED_TOOLS_SOURCE = 'Senses/AppleRequiredTools.swift';
+export async function requiredToolsFlags(selfRoot, app, sdkFlags, target, run) {
+  if (app !== 'senses' || !sdkFlags.includes('LOCAI_SDK_27')) return { flags: [], checked: false };
+  const file = join(nativeDirFor(selfRoot), REQUIRED_TOOLS_SOURCE);
+  if (!existsSync(file)) return { flags: [], checked: false };
+  const r = await run('xcrun', ['swiftc', '-typecheck', '-parse-as-library', '-swift-version', '5', '-target', target, ...sdkFlags, '-D', 'LOCAI_REQUIRED_TOOLS', file], { timeout: 120000 });
+  const firstError = String((r.stdout ?? '') + (r.stderr ?? '')).split('\n').find(l => /error:/.test(l)) ?? null;
+  return r.code === 0 ? { flags: ['-D', 'LOCAI_REQUIRED_TOOLS'], checked: true, compiled: true } : { flags: [], checked: true, compiled: false, firstError: firstError ? scrub(firstError).slice(0, 300) : null };
+}
 /** v6.8.8.6 session 5A (F3): Apple Vision's table reading (Senses/VisionTables.swift) uses spellings not yet proven on the
  *  owner's SDK. The file depends on nothing else in LocAI Senses, so it is typechecked by itself first; only if it compiles
  *  is `-D LOCAI_VISION_TABLES` passed. A wrong spelling can never stop LocAI Senses building: recognizeTable then answers
@@ -206,11 +219,13 @@ async function buildOne(selfRoot, app, facts, run) {
   const turnProfiles = await turnProfileFlags(selfRoot, app, flags, target, run);   // v6.8.8 P1b: the turn profiles, only if they typecheck
   const timeRange = await speechTimeRangeFlags(selfRoot, app, target, run);   // v6.8.8.1 B9: the first word's audio range, only if it typechecks
   const tables = await visionTablesFlags(selfRoot, app, target, run);   // v6.8.8.6 5A F3: Vision's table reading, only if it typechecks
-  const compile = await run('swiftc', ['-O', '-swift-version', '5', '-target', target, ...flags, ...pcc.flags, ...turnProfiles.flags, ...timeRange.flags, ...tables.flags, '-module-name', spec.exe, '-o', join(macos, spec.exe), ...sources], { timeout: 600000 });
+  const requiredTools = await requiredToolsFlags(selfRoot, app, flags, target, run);   // v6.8.8.8 s5 F7: the required tool mode, only if it typechecks
+  const compile = await run('swiftc', ['-O', '-swift-version', '5', '-target', target, ...flags, ...pcc.flags, ...turnProfiles.flags, ...timeRange.flags, ...tables.flags, ...requiredTools.flags, '-module-name', spec.exe, '-o', join(macos, spec.exe), ...sources], { timeout: 600000 });
   const result = { built: false, sourceHash: sourceHash(selfRoot, app), bundleId: spec.id, target, sdkFlags: flags, ...(pcc.checked ? { pccProfile: { compiled: pcc.compiled, ...(pcc.firstError ? { firstError: pcc.firstError } : {}) } } : {}),
     ...(turnProfiles.checked ? { turnProfiles: { compiled: turnProfiles.compiled, ...(turnProfiles.firstError ? { firstError: turnProfiles.firstError } : {}) } } : {}),
     ...(timeRange.checked ? { speechTimeRange: { compiled: timeRange.compiled, ...(timeRange.firstError ? { firstError: timeRange.firstError } : {}) } } : {}),
-    ...(tables.checked ? { visionTables: { compiled: tables.compiled, ...(tables.firstError ? { firstError: tables.firstError } : {}) } } : {}), platform: platformStampOf(facts), compilerExit: compile.code, compilerOutput: scrub(compile.stdout + compile.stderr + (compile.error ?? '')), ms: 0 };
+    ...(tables.checked ? { visionTables: { compiled: tables.compiled, ...(tables.firstError ? { firstError: tables.firstError } : {}) } } : {}),
+    ...(requiredTools.checked ? { requiredTools: { compiled: requiredTools.compiled, ...(requiredTools.firstError ? { firstError: requiredTools.firstError } : {}) } } : {}), platform: platformStampOf(facts), compilerExit: compile.code, compilerOutput: scrub(compile.stdout + compile.stderr + (compile.error ?? '')), ms: 0 };
   if (compile.code !== 0) { result.ms = Date.now() - started; result.error = 'Swift compile failed; compilerOutput has the details.'; return result; }
   writeFileSync(join(stage, 'Contents', 'Info.plist'), readFileSync(join(nativeDir, spec.plist)));
   writeFileSync(join(stage, 'Contents', 'PkgInfo'), 'APPL????');

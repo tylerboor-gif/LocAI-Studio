@@ -31,7 +31,7 @@ import { keepThisTurn, askedBefore, noteAsked, notKeptLine } from '../memory/kee
 import { startErrand, errandHooks } from '../errands/errand';
 import { sayHold } from '../floor/holdLine';
 import { runMacCommands, cleanAppName, MEDIA_APPS, MEDIA_ACTIONS, type MacCommand, type MediaApp, type MediaAction } from '../mac/commands';
-import { timerLength, timerLabel, playWhat, PLAY_KINDS, BROWSER_ACTIONS, type BrowserAction, type PlayKind } from '../mac/macCommand';
+import { timerLength, timerLabel, playWhat, engineName, absentValue, PLAY_KINDS, BROWSER_ACTIONS, type BrowserAction, type PlayKind } from '../mac/macCommand';
 import { calculate } from './calculate';
 
 export interface DeepToolCall { id: string; name: string; arguments: string }
@@ -214,7 +214,9 @@ export function macCommandOf(name: string, args: Record<string, unknown>, said =
   if (name === 'run_shortcut') { const n = str(args.name, 120); return n ? { kind: 'shortcut', name: n, input: str(args.input, 2000) || null } : null; }
   if (name === 'open_in_browser') {
     const action = String(args.action ?? '').trim().toLowerCase(), target = str(args.target, 300);
-    return (BROWSER_ACTIONS as readonly string[]).includes(action) && target ? { kind: 'browser', action: action as BrowserAction, target, browser: str(args.browser, 80) || null, engine: str(args.engine, 40) || null } : null;
+    // v6.8.8.8 s5 (F3): a browser or an engine written as a stand-in for "none" is absent.
+    const browser = str(args.browser, 80);
+    return (BROWSER_ACTIONS as readonly string[]).includes(action) && target ? { kind: 'browser', action: action as BrowserAction, target, browser: browser && !absentValue(browser) ? browser : null, engine: engineName(args.engine) } : null;
   }
   // C5: no arguments: LocAI drafts from his words, as the word rule and the read do.
   if (name === 'add_event' || name === 'add_reminder') { const w = str(said, 500); return w ? { kind: name, said: w } : null; }

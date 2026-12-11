@@ -1,7 +1,7 @@
 // v6.8.8.8 session 3 (Gate R, R3), session 4 (Gate R): stage replay-1, the on-device command read. This step is the
-// baseline candidate `plain` (the two questions as session 3 built them); its parts replay-commands-three, -fewer and
-// -tools read the same 97 sentences with the other three candidates (replay-commands-lib.mjs, which holds the measure).
+// baseline candidate `plain` (the two questions as session 3 built them); its parts replay-commands-fewer, -tools and
+// -gated (session 5) read the same 97 sentences with the other three candidates (replay-commands-lib.mjs, which holds the measure).
 // On this Mac only; no private-cloud call; made-up sentences.
 import { runCandidate } from './replay-commands-lib.mjs';
-export { appCode, readingRight, pairRight, rowRight, kindRight, commandPrefix, commandMetrics, commandWinner, toolsAsk, COMMAND_RIGHT_SHARE, PAIRS_RIGHT_SHARE, FIRST_MS_MAX, SAMPLE_KINDS, NAMES_OF } from './replay-commands-lib.mjs';
+export { appCode, readingRight, pairRight, rowRight, kindRight, commandPrefix, commandMetrics, commandWinner, toolsAsk, meetsBar, cleanKinds, TOOLS_MAX_TOKENS, WRONG_PER_ACTED, FIRST_MS_UNDER, ACTED_SHARE, SAMPLE_KINDS, NAMES_OF } from './replay-commands-lib.mjs';
 export const run = runCandidate('plain');

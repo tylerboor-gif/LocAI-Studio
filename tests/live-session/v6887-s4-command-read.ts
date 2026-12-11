@@ -48,12 +48,12 @@ proves({ ...C, id: 'v6887.s4.h5.readingOf_and_commandOfReading_read_each_kind_an
 });
 
 proves({ ...C, id: 'v6887.s4.h5.the_questions_and_the_kinds_are_what_is_built_so_far', sourceRef: 'router/commandRead.ts firstFields, firstQuestion, detailQuestion, COMMAND_READ_KINDS, COMMAND_READ_CANDIDATES' }, () => {
-  assert.deepEqual([...COMMAND_READ_CANDIDATES], ['plain', 'three', 'fewer', 'tools'], 'four candidates (v6.8.8.8 s4 R2: examples is gone)'); assert.deepEqual([...COMMAND_READ_KINDS], ['none', 'open_app', 'media', 'timer', 'shortcut', 'browser', 'calendar_event', 'reminder']);
-  const none = firstFields(), some = firstFields(true);
+  assert.deepEqual([...COMMAND_READ_CANDIDATES], ['plain', 'fewer', 'tools', 'gated'], 'four candidates (v6.8.8.8 s5 F7: three is gone, gated is new)'); assert.deepEqual([...COMMAND_READ_KINDS], ['none', 'open_app', 'media', 'timer', 'shortcut', 'browser', 'calendar_event', 'reminder']);
+  const none = firstFields(), some = firstFields(NAMES);
   assert.deepEqual(none.map(f => f.name), ['first', 'then'], 'two fields'); assert.deepEqual(some.map(f => f.name), ['first', 'then']);
   assert.deepEqual(none[0]!.choices, ['none', 'open_app', 'media', 'timer', 'browser', 'calendar_event', 'reminder'], 'no shortcut choice without a shortcut'); assert.deepEqual(some[0]!.choices, [...COMMAND_READ_KINDS]); assert.deepEqual(some[1]!.choices, some[0]!.choices);
-  assert.equal(firstQuestion(true).schema.name, 'TaiMacCommandKind'); assert.deepEqual(firstQuestion(true).schema.fields, some);
-  assert.match(String(none[0]!.description), /none: a question about any of these, something he mentions in passing, or a request for anything else/, 'what must not act is said in the field');
+  assert.equal(firstQuestion(NAMES).schema.name, 'TaiMacCommandKind'); assert.deepEqual(firstQuestion(NAMES).schema.fields, some);
+  assert.ok((none[0]!.choices as string[]).includes('none') && /\bnone\b/.test(String(none[0]!.description)), 'what must not act is a choice, and the field says what it is (its meaning is v6888-s5-gate-f.ts\'s)');
   const sm = detailQuestion('media', CHOICES)!.schema.fields as Array<{ name: string; choices?: string[] }>;
   assert.deepEqual(sm.find(f => f.name === 'app')!.choices, ['music', 'tv', 'spotify']); assert.deepEqual(sm.find(f => f.name === 'action')!.choices, ['play', 'pause', 'next', 'previous'], 'she can press four things and quit nothing');
   assert.deepEqual((detailQuestion('shortcut', CHOICES)!.schema.fields as Array<{ choices: string[] }>)[0]!.choices, NAMES, 'his exact names'); assert.equal(detailQuestion('shortcut', { shortcuts: [] }), null, 'no shortcuts: no question');

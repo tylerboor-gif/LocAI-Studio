@@ -138,6 +138,8 @@ struct AppleField {
     let kind: String          // "enum" | "boolean" | "string"
     let choices: [String]
     let description: String?
+    /// v6.8.8.8 s5 (F3): the model may leave this field out; it is then absent from the values (never a stand-in word).
+    var optional: Bool = false
 }
 
 func appleSchema(name: String, fields: [AppleField]) throws -> GenerationSchema {
@@ -148,7 +150,7 @@ func appleSchema(name: String, fields: [AppleField]) throws -> GenerationSchema 
         case "boolean": schema = DynamicGenerationSchema(type: Bool.self)
         default: schema = DynamicGenerationSchema(type: String.self)
         }
-        return DynamicGenerationSchema.Property(name: f.name, description: f.description, schema: schema)
+        return DynamicGenerationSchema.Property(name: f.name, description: f.description, schema: schema, isOptional: f.optional)
     }
     let root = DynamicGenerationSchema(name: name, properties: props)
     return try GenerationSchema(root: root, dependencies: [])
@@ -160,6 +162,14 @@ func appleSchema(name: String, fields: [AppleField]) throws -> GenerationSchema 
     let content = response.content
     var out: [String: Any] = [:]
     for f in fields {
+        // v6.8.8.8 s5 (F3): an optional field is read as optional, so a field the model left out never throws; it is absent.
+        if f.optional {
+            switch f.kind {
+            case "boolean": if let v = (try? content.value(Bool?.self, forProperty: f.name)) ?? nil { out[f.name] = v }
+            default: if let v = (try? content.value(String?.self, forProperty: f.name)) ?? nil { out[f.name] = v }
+            }
+            continue
+        }
         switch f.kind {
         case "boolean": out[f.name] = try content.value(Bool.self, forProperty: f.name)
         default: out[f.name] = try content.value(String.self, forProperty: f.name)
@@ -222,6 +232,27 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
     static let maxConversations = 4
     static let maxPromptChars = 24_000
     static let maxInstructionChars = 8_000
+    /* v6.8.8.8 s5 (F8): one prewarmed, unused session per decision's instructions (and guardrails), at most `maxWarm`.
+       A decision takes it (a fresh session it never shares: no earlier turn rides along) and, when it ends, puts a new
+       prewarmed one in its place, so the next decision with the same instructions starts with them already read. */
+    private var decideWarm: [String: LanguageModelSession] = [:]
+    private var decideWarmOrder: [String] = []
+    static let maxWarm = 8
+    private func warmKey(_ instructions: String, permissive: Bool) -> String { "\(permissive ? "p" : "d")|\(instructions)" }
+    @MainActor private func putWarm(_ instructions: String, permissive: Bool) {
+        let key = warmKey(instructions, permissive: permissive)
+        let session = appleMakeSession(instructions: instructions, permissive: permissive)
+        session.prewarm()
+        decideWarm[key] = session
+        decideWarmOrder.removeAll { $0 == key }; decideWarmOrder.append(key)
+        while decideWarmOrder.count > AppleModelModule.maxWarm { decideWarm[decideWarmOrder.removeFirst()] = nil }
+    }
+    @MainActor private func takeWarm(_ instructions: String, permissive: Bool) -> LanguageModelSession? {
+        let key = warmKey(instructions, permissive: permissive)
+        guard let s = decideWarm.removeValue(forKey: key) else { return nil }
+        decideWarmOrder.removeAll { $0 == key }
+        return s
+    }
 
     func manifest() -> [String: Any] {
         let r = appleModelReadiness()
@@ -273,6 +304,15 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                 conv.tools = conv.typedTools
                 conv.session = appleMakeSession(instructions: instr, permissive: conv.permissive, tools: conv.tools, workingState: conv.workingState)
             }
+            /* v6.8.8.8 s5 (F7): `toolMode: "required"`: the session must make its first batch of tool calls, then may call no
+               more (Senses/AppleRequiredTools.swift). The answer says what ran: "required", or why not. */
+            var toolMode = "not-asked"
+            if (a["toolMode"] as? String) == "required" {
+                if conv.typedTools.isEmpty { toolMode = "no-tools" }
+                else if conv.permissive { toolMode = "not-with-permissive" }
+                else if let session = appleRequiredToolSession(AppleRequiredToolState(instructions: instr), tools: conv.typedTools) { conv.session = session; toolMode = "required" }
+                else { toolMode = "not-compiled" }
+            }
             // v6.8.8 P1b (item 1): TypeScript asks for one session with a light and a tool profile (`profiles`, with the
             // light profile's own instructions). The answer says what was opened, never what was asked: "native" (the
             // profiles run), or why not. Under Permissive the profiles run on the permissive model (proven on Ty's
@@ -292,11 +332,16 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             }
             toolBroker.setDeadline(session: sid, ms: a["toolDeadlineMs"] as? Int)
             conversations[sid] = conv
-            call.finish(["opened": true, "sessionId": sid, "guardrails": mode, "tools": conv.toolNames, "workingProfile": conv.workingProfileLabel, "profiles": profiles, "turnLine": profiles == "native"])
+            call.finish(["opened": true, "sessionId": sid, "guardrails": mode, "tools": conv.toolNames, "workingProfile": conv.workingProfileLabel, "profiles": profiles, "turnLine": profiles == "native", "toolMode": toolMode])
         case "prewarm":
             if refuseUnlessReady(call) { return }
             if let sid = a["sessionId"] as? String, let conv = conversations[sid] {
                 conv.session.prewarm(); conv.prewarmed = true
+            } else if (a["forDecide"] as? Bool) == true, let instr = a["instructions"] as? String, instr.count <= AppleModelModule.maxInstructionChars {
+                // v6.8.8.8 s5 (F8): a session held for the next decision with these instructions (decide takes it).
+                let mode = (a["guardrails"] as? String) ?? "default"
+                guard appleGuardrailModes.contains(mode) else { call.fail("invalid", "Unknown guardrail mode \(mode).", .invalid); return }
+                Task { @MainActor [weak self] in self?.putWarm(instr, permissive: mode == "permissive-content-transformations") }
             } else {
                 appleMakeSession(instructions: (a["instructions"] as? String) ?? "").prewarm()
             }
@@ -459,7 +504,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             }
             let fields = rawFields.compactMap { f -> AppleField? in
                 guard let n = f["name"] as? String, let k = f["kind"] as? String, ["enum", "boolean", "string"].contains(k) else { return nil }
-                return AppleField(name: n, kind: k, choices: (f["choices"] as? [String]) ?? [], description: f["description"] as? String)
+                return AppleField(name: n, kind: k, choices: (f["choices"] as? [String]) ?? [], description: f["description"] as? String, optional: (f["optional"] as? Bool) ?? false)
             }
             if fields.count != rawFields.count || fields.contains(where: { $0.kind == "enum" && $0.choices.isEmpty }) {
                 call.fail("invalid", "Every schema field needs a name and kind; enums need choices.", .invalid); return
@@ -487,7 +532,9 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                 let began = brokerNowMs()
                 do {
                     let schema = try appleSchema(name: sname, fields: fields)
-                    var session = appleMakeSession(instructions: instructions, permissive: permissiveDecision)   // stateless: a fresh session per decision
+                    // v6.8.8.8 s5 (F8): the prewarmed session held for these instructions when there is one (fresh, never shared).
+                    let warm = self?.takeWarm(instructions, permissive: permissiveDecision)
+                    var session = warm ?? appleMakeSession(instructions: instructions, permissive: permissiveDecision)   // stateless: a fresh session per decision
                     let ready = brokerNowMs()
                     var ranUnder = decideMode
                     var values: [String: Any]
@@ -501,7 +548,9 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                     }
                     let end = brokerNowMs()
                     let repliesAtEnd = Set((self?.conversations.values.map { $0 } ?? []).compactMap { $0.replyInFlight })
-                    call.finish(["values": values, "ms": Int(end - started), "schemaValid": true, "queuedMs": Int(began - started), "setupMs": Int(ready - began), "modelMs": Int(end - ready),
+                    // F8: a new prewarmed session takes its place for the next decision with these instructions.
+                    if warm != nil { self?.putWarm(instructions, permissive: permissiveDecision) }
+                    call.finish(["values": values, "ms": Int(end - started), "schemaValid": true, "prewarmed": warm != nil, "queuedMs": Int(began - started), "setupMs": Int(ready - began), "modelMs": Int(end - ready),
                                  "fields": fields.count, "instructionChars": instructions.count, "guardrails": ranUnder,
                                  "appleRepliesAtStart": repliesAtStart.count, "appleRepliesAtEnd": repliesAtEnd.count,
                                  "appleRepliesEndedDuring": repliesAtStart.subtracting(repliesAtEnd).count, "appleRepliesBegunDuring": repliesAtEnd.subtracting(repliesAtStart).count,

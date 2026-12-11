@@ -92,9 +92,10 @@ export function errandAnswerField(question: string) {
 }
 /** v6.8.8.8 s3 (R1): one question of the command read (commandRead.ts), asked of Apple on this Mac about his message. */
 export const appleCommandAsk = (said: string): CommandAsk => async (instructions, schema, signal) => {
-  const { result } = await nativeInvoke<{ values: Record<string, unknown>; ms: number }>('senses', 'appleModel', 'decide',
+  const { result } = await nativeInvoke<{ values: Record<string, unknown>; ms: number; prewarmed?: boolean }>('senses', 'appleModel', 'decide',
     { prompt: decisionPrompt(said, null), instructions, schema, temperature: 0 }, { signal, deadlineMs: 8000, trace: false });
-  return { values: result.values, ms: result.ms };
+  // v6.8.8.8 s5 (F8): whether Senses ran it on a session prewarmed for its instructions.
+  return { values: result.values, ms: result.ms, ...(typeof result.prewarmed === 'boolean' ? { prewarmed: result.prewarmed } : {}) };
 };
 /** What the command read may choose from now: his approved shortcuts' names, and the browsers on this Mac. */
 export interface CommandReadDeps { commandRead?: () => CommandReadArrangement | null; ask?: (said: string) => CommandAsk; shortcutNames?: () => string[]; browserNames?: () => string[]; now?: () => number }

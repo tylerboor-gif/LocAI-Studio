@@ -63,8 +63,17 @@ export function timerLength(amount: unknown, unit: unknown): { ms: number; amoun
 }
 /** C1: a length in his unit, in words ("30 seconds", "1 minute", "1.5 hours"). Pure. */
 export const lengthWords = (amount: number, unit: TimerUnit) => `${String(Math.round(amount * 100) / 100)} ${amount === 1 ? unit.slice(0, -1) : unit}`;
+/* v6.8.8.8 s5 (F3). Cause (session 4's read): `decide`'s fields were all required, so "nothing named" had to be written as
+   some word, and a name, a label or an engine took the word as one ("Playing “none”"). Fields he may not have named are now
+   optional (commandRead.ts); a model can still write the stand-in itself, so a value that is only such a word is absent. This
+   reads what a model wrote for "no value", never Ty's meaning. */
+const STAND_IN = new Set(['none', 'null', 'nil', 'n/a', 'na', 'empty', 'nothing', 'undefined', '-']);
+/** A value that is only a model's stand-in for "no value" (the whole value, any case and closing stop), as absent. Pure. */
+export const absentValue = (s: string): boolean => STAND_IN.has(s.trim().toLowerCase().replace(/[.!]+$/, ''));
 /** A timer's label: at most 40 characters on one line, or null. Pure. */
-export const timerLabel = (v: unknown): string | null => { const s = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().replace(/\btimer$/i, '').trim().slice(0, 40) : ''; return s || null; };
+export const timerLabel = (v: unknown): string | null => { const s = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().replace(/\btimer$/i, '').trim().slice(0, 40) : ''; return s && !absentValue(s) ? s : null; };
+/** C3, F3: the search engine he named, at most 40 characters on one line, or null. Pure. */
+export const engineName = (v: unknown): string | null => { const s = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, 40) : ''; return s && !absentValue(s) ? s : null; };
 /** An app name as it may be sent to LocAI Senses: trimmed, one line, no path, at most 80 characters, else null. Pure. */
 export function cleanAppName(v: unknown): string | null {
   const s = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().replace(/\.app$/i, '') : '';
@@ -73,7 +82,7 @@ export function cleanAppName(v: unknown): string | null {
 /** C2: what he named to play, as it may be sent to LocAI Senses: one line, at most 120 characters, else null. Pure. */
 export function playWhat(v: unknown): string | null {
   const s = typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) : '';
-  return s || null;
+  return s && !absentValue(s) ? s : null;
 }
 
 /* v6.8.8.8 s4 (X1): a command as the tool call a deep brain would have made for it, so what LocAI did on an earlier turn is
