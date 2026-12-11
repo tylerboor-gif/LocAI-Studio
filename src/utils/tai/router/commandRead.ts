@@ -16,7 +16,7 @@
 // read, a deep brain's tool, or on_this_mac. No word lists read his meaning; every schema sent to `decide` uses enum and
 // string fields only (scripts/tai-native/apple-decide-kinds.mjs).
 import { PERSONA_RECORD } from '../personaRecord';
-import { deepTrialOn } from './intents';
+import { deepTrialOn, arrangementHeld } from './intents';
 import { MEDIA_APPS, MEDIA_ACTIONS, TIMER_UNITS, PLAY_KINDS as PLAYABLE, BROWSER_ACTIONS, amountOf, cleanAppName, playWhat, timerLength, timerLabel, type BrowserAction, type MacCommand, type MediaAction, type MediaApp, type PlayKind, type TimerUnit } from '../mac/macCommand';
 
 export const COMMAND_READ_CANDIDATES = Object.freeze(['plain', 'examples'] as const);
@@ -27,8 +27,10 @@ export const LIVE_COMMAND_READ: CommandReadArrangement | null = null;
 export const TRIAL_COMMAND_READ: CommandReadArrangement = 'plain';
 /** R4: whether his trial switch turns the read on now (on, and the read is not yet live). */
 export const commandTrialApplies = (): boolean => LIVE_COMMAND_READ == null && deepTrialOn();
-/** Whether the command read is asked this turn, and how: the live candidate, else his trial's. */
-export const commandReadNow = (): CommandReadArrangement | null => LIVE_COMMAND_READ ?? (deepTrialOn() ? TRIAL_COMMAND_READ : null);
+/** Whether the command read is asked this turn, and how: the live candidate, else his trial's. A conversation replay holds
+ *  the live settings for its whole run (router/intents.ts arrangementHeld), so his trial never colours "As she is" (as
+ *  v6.8.8.7 M5 holds the deep brain's settings). */
+export const commandReadNow = (): CommandReadArrangement | null => LIVE_COMMAND_READ ?? (deepTrialOn() && !arrangementHeld() ? TRIAL_COMMAND_READ : null);
 
 const TIA = PERSONA_RECORD.spokenName, HIM = PERSONA_RECORD.boss.name;
 /** The kinds the first question chooses from. */

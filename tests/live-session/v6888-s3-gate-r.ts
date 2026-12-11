@@ -165,6 +165,14 @@ proves({ ...C, id: 'v6888.s3.r4.the_read_is_off_with_the_trial_off_and_plain_wit
   } finally { setDeepTrial(false); }
 });
 
+proves({ ...C, id: 'v6888.s3.r4.a_replay_holding_its_arrangement_is_not_coloured_by_the_trial_switch', sourceRef: 'router/commandRead.ts commandReadNow; router/intents.ts arrangementHeld, setArrangementForRun' }, () => {
+  try {
+    setDeepTrial(true); assert.equal(commandReadNow(), 'plain', 'trial on, no replay: read with plain');
+    setArrangementForRun({ arrangement: 'deep-first', deepTools: true, toolList: 'short' }); assert.equal(commandReadNow(), null, 'trial on while a replay holds its arrangement: LIVE_COMMAND_READ (null) stands');
+    setArrangementForRun(null); assert.equal(commandReadNow(), 'plain', 'the replay ended: the trial reads again');
+  } finally { setArrangementForRun(null); setDeepTrial(false); }
+});
+
 await provesAsync({ ...C, id: 'v6888.s3.r4.readCommandsFirst_is_null_when_off_and_returns_the_reads_commands_when_on', sourceRef: 'router/router.ts readCommandsFirst (commandReadNow; {commands, ms, firstMs, way, first})' }, async () => {
   const dep = (by: Script, log?: string[]) => ({ ask: (said: string) => { log?.push(`said:${said}`); const s = scripted(by); return (async (i, sc, sg) => { log?.push(sc.name); return s.ask(i, sc, sg); }) as CommandAsk; }, shortcutNames: () => SHORTCUTS, browserNames: () => BROWSERS, now: clock() });
   const asked: string[] = [];
@@ -259,6 +267,7 @@ await provesAsync({ ...C, id: 'v6888.s3.r4.with_the_trial_on_the_default_read_as
     setArrangementForRun({ arrangement: 'deep-first', deepTools: true });
     setDeepTrial(false); const off = deepFirstRig(); await off.ready(); const o = await off.turn('A made-up request for a timer.');
     assert.equal(o.out, 'Deep answers.'); assert.deepEqual(off.order, ['deep'], 'trial off: no read; the deep seat gets the turn at once'); assert.deepEqual(asked, [], 'nothing asked on this Mac'); assert.ok(!o.routes.some(r => r.commandFirst));
+    setArrangementForRun(null);   // a replay holding its arrangement is not coloured by the trial; his own conversations run deep-first by the trial alone
     setDeepTrial(true); const on = deepFirstRig(); await on.ready(); const t = await on.turn('A made-up request for a timer.');
     assert.equal(t.out, 'Ran set_timer.'); assert.deepEqual(on.batches, [[{ kind: 'set_timer', ms: 30_000, amount: 30, unit: 'seconds', label: null }]]); assert.equal(on.privateCloud.calls, 0, 'trial on: the read ran the command, no private-cloud call'); assert.deepEqual(asked.map(x => x.name), [FIRST, 'TaiTimerCommand'], 'two questions to Apple on this Mac');
     const cf = t.routes.find(r => r.commandFirst)!.commandFirst; assert.equal(cf.way, 'plain'); assert.equal(cf.first, 'timer'); assert.equal(cf.command, 'set_timer'); assert.ok(Number.isFinite(cf.ms) && Number.isFinite(cf.firstMs) && cf.firstMs >= 0 && cf.ms >= cf.firstMs, 'the times are numbers');
