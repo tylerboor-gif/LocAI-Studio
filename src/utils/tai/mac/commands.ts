@@ -28,6 +28,7 @@ import { MEDIA_APPS, MEDIA_ACTIONS, PLAY_APPS, PLAY_KINDS, cleanAppName, playWha
 import { setTimer, cancelTimer, timersNow, readTimers, leftLine } from '../standing/timers';
 import { addEventFromWords } from '../senses/calendarIntent';
 import { addReminderFromWords } from '../senses/reminderCreate';
+import { PERSONA_RECORD } from '../personaRecord';
 export { MEDIA_APPS, MEDIA_ACTIONS, cleanAppName, type MacCommand, type MediaApp, type MediaAction } from './macCommand';
 export const APP_OPEN_CAPABILITY = 'mac.app.open', MEDIA_CAPABILITY = 'mac.media.control';
 /** v6.8.8.8 s3 (C2, C3): play something he names; open a page or a search in his browser. */
@@ -200,7 +201,10 @@ async function step(cmd: MacCommand, context: TaiResponderContext, by: Requested
   if (context.signal?.aborted) throw new DOMException('Stopped', 'AbortError');
   if (run.status === 'ran') return { cmd, line: doneLine(cmd, run.result?.value ?? null), outcome: 'done' };
   const why = run.status === 'failed' ? String((run.error as Error | undefined)?.message ?? run.reason) : run.reason;
-  return { cmd, line: `${call.what} didn't happen: ${why.replace(/\.$/, '')}.`, outcome: run.status };
+  /* v6.8.8.8 s4 (R4): nothing by that name on this Mac (LocAI Senses' `not-found`: no app, no browser by the name the
+     read gave) is a lack of a match, not a refusal: `no-match`, so the read's turn can go on to the deep brain. */
+  const noMatch = run.status === 'failed' && (run.error as { code?: unknown } | undefined)?.code === 'not-found';
+  return { cmd, line: `${call.what} didn't happen: ${why.replace(/\.$/, '')}.`, outcome: noMatch ? 'no-match' : run.status };
 }
 
 /** v6.8.8.7 s5 (F6): up to two commands, in his order, each through the dispatcher with its own pill, said in one marked
@@ -208,6 +212,25 @@ async function step(cmd: MacCommand, context: TaiResponderContext, by: Requested
  *  not happen stops the rest (the next is recorded as not run). `confirmation` is his yes to the first. Never throws but
  *  for Stop. */
 export async function runMacCommands(cmds: readonly MacCommand[], context: TaiResponderContext, by: RequestedBy = 'owner-intent', deps: MacCommandDeps = {}, confirmation?: string): Promise<string> {
+  const { steps, notRun } = await runSteps(cmds, context, by, deps, confirmation);
+  return say(context, steps.map(x => x.line).join(' '), steps, by, notRun);
+}
+/* v6.8.8.8 s4 (R4). Cause (Ty's 12-11: "Open Chrome and Google Projectors." read as open_app "Chrome and Google Projectors";
+   "There is no app named …" and the turn ended there): a command the on-device read named that LocAI cannot carry out for
+   lack of a match ended the turn with LocAI's line. Now, in the one place the read's commands are run, such a command is
+   not said: what ran before it is said as ever, and the turn goes on to the deep brain, told what was tried, whatever
+   candidate read it. */
+/** The read's commands: run, and said; or, when one could not be done for lack of a match, `tried` for the deep brain (and
+ *  what ran before it, already said, in `said`). Never throws but for Stop. */
+export async function runReadCommands(cmds: readonly MacCommand[], context: TaiResponderContext, deps: MacCommandDeps = {}): Promise<{ said: string; tried: string | null }> {
+  const { steps, notRun } = await runSteps(cmds, context, 'owner-intent', deps);
+  const miss = steps.find(s => s.outcome === 'no-match');
+  if (!miss) return { said: say(context, steps.map(x => x.line).join(' '), steps, 'owner-intent', notRun), tried: null };
+  const done = steps.filter(s => s !== miss);
+  const said = done.length ? say(context, done.map(x => x.line).join(' '), done, 'owner-intent', null) : '';
+  return { said, tried: `On this Mac, LocAI tried what ${PERSONA_RECORD.boss.name} asked and could not: ${miss.line} Nothing was done for it.${notRun ? ' The next thing he asked was not done either.' : ''} Do what he asked with your tools if you can; otherwise say what you need.` };
+}
+async function runSteps(cmds: readonly MacCommand[], context: TaiResponderContext, by: RequestedBy, deps: MacCommandDeps, confirmation?: string): Promise<{ steps: Step[]; notRun: MacCommand | null }> {
   const list = cmds.slice(0, 2), steps: Step[] = [], now = deps.now ?? Date.now;
   let notRun: MacCommand | null = null;
   for (let i = 0; i < list.length; i++) {
@@ -222,7 +245,7 @@ export async function runMacCommands(cmds: readonly MacCommand[], context: TaiRe
     }
     if (s.outcome !== 'done') { notRun = next; break; }
   }
-  return say(context, steps.map(x => x.line).join(' '), steps, by, notRun);
+  return { steps, notRun };
 }
 /** Run one Mac command, or ask first when its pill says so; returns LocAI's line (already said). Never throws but for Stop. */
 export const runMacCommand = (cmd: MacCommand, context: TaiResponderContext, by: RequestedBy = 'owner-intent', deps: MacCommandDeps = {}, confirmation?: string): Promise<string> =>

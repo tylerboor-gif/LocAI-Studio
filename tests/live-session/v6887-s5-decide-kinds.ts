@@ -5,7 +5,7 @@
 // of every file that calls decide, and the fixture broker over its real socket. Made-up labels; no model, no network. $0.
 // Proves: the Swift `case "decide":` guard names exactly the kinds (and the field count) of APPLE_DECIDE_KINDS; every schema
 // above passes decideSchemaProblem, the turn facts with the errand's question stay within sixteen fields, and the command read's
-// two questions (both candidates, with and without shortcuts, every kind's own) are enum and string, four fields at most; every file that asks `appleModel decide` is one this test covers (a new caller fails
+// questions (every candidate: first, act, which, fewer, open, every kind's own, with and without shortcuts and browsers) are enum, boolean and string, four fields at most; every file that asks `appleModel decide` is one this test covers (a new caller fails
 // here, named), and no covered file writes a field kind Senses refuses; the problem is reported in Senses' own words; the
 // fixture broker refuses a number field as `invalid` and takes a string one.
 import '../support/setup';
@@ -15,7 +15,7 @@ import { join, relative } from 'node:path';
 import { APPLE_DECIDE_KINDS, APPLE_DECIDE_MAX_FIELDS, decideSchemaProblem } from '../../scripts/tai-native/apple-decide-kinds.mjs';
 import { createNativeSupervisor } from '../../scripts/tai-native/supervisor.mjs';
 import { ROUTER_SCHEMA, DESK_ROUTER_SCHEMA, hubRouterSchema, turnFactsSchema, ACT_CALL } from '../../src/utils/tai/router/intents';
-import { COMMAND_READ_CANDIDATES, COMMAND_READ_KINDS, firstQuestion, detailQuestion, type CommandKindRead, type ReadChoices } from '../../src/utils/tai/router/commandRead';
+import { COMMAND_READ_CANDIDATES, COMMAND_READ_KINDS, firstQuestion, actQuestion, whichQuestion, fewerQuestion, openQuestion, detailQuestion, type CommandKindRead, type ReadChoices } from '../../src/utils/tai/router/commandRead';
 import { turnFactsRequest, errandAnswerField } from '../../src/utils/tai/router/router';
 import { QUERY_SCHEMA } from '../../src/utils/tai/browser/queryWriter';
 import { POINTING_REPLY_SCHEMA, POINTING_ABOUT_SCHEMA } from '../../src/utils/tai/senses/pointingAsk';
@@ -53,13 +53,24 @@ proves({ ...C, id: 'v6887.s5.f2.decideSchemaProblem_refuses_what_senses_refuses_
 });
 
 /* ── every schema LocAI sends ── */
-/** v6.8.8.8 s3 (Gate R): every schema the command read can send: the first question for both candidates, with and without
- *  his shortcuts, and each kind's own question with sample choices (made-up shortcut and browser names). */
+/** v6.8.8.8 s4 (Gate R): every schema the four candidates can send: plain's first question, three's act and which questions,
+ *  fewer's first and open questions, and each kind's own question (also the tools' field lists), with and without his
+ *  shortcuts and his browsers (made-up shortcut and browser names). */
 const CHOICES: ReadChoices = { shortcuts: NAMES, browsers: ['Safari', 'Google Chrome', 'Firefox'] };
+const NO_CHOICES: ReadChoices = {};
 const DETAIL_KINDS = COMMAND_READ_KINDS.filter((k): k is CommandKindRead => k !== 'none');
 const READ_SCHEMAS: Array<[string, Schema]> = [
-  ...COMMAND_READ_CANDIDATES.flatMap(c => [true, false].map((sc): [string, Schema] => [`firstQuestion(${c}, ${sc ? 'with' : 'without'} shortcuts)`, firstQuestion(c, sc).schema as Schema])),
-  ...DETAIL_KINDS.flatMap(k => ([undefined, 'first', 'second'] as const).flatMap(o => { const q = detailQuestion(k, CHOICES, o); return q ? [[`detailQuestion(${k}${o ? `, ${o}` : ''})`, q.schema as Schema] as [string, Schema]] : []; })),
+  ...[true, false].flatMap(sc => ([
+    [`firstQuestion(${sc ? 'with' : 'without'} shortcuts)`, firstQuestion(sc).schema],
+    [`whichQuestion(${sc ? 'with' : 'without'} shortcuts)`, whichQuestion(sc).schema],
+    [`fewerQuestion(${sc ? 'with' : 'without'} shortcuts)`, fewerQuestion(sc).schema],
+  ] as Array<[string, Schema]>)),
+  ['actQuestion()', actQuestion().schema as Schema],
+  ...[CHOICES, NO_CHOICES].flatMap((ch, i) => (['none', 'first', 'second'] as const).flatMap((o): Array<[string, Schema]> => {
+    const order = o === 'none' ? undefined : o, w = i === 0 ? 'with browsers' : 'without browsers';
+    return [[`openQuestion(${o}, ${w})`, openQuestion(ch, order).schema as Schema]];
+  })),
+  ...[CHOICES, NO_CHOICES].flatMap((ch, i) => DETAIL_KINDS.flatMap(k => ([undefined, 'first', 'second'] as const).flatMap(o => { const q = detailQuestion(k, ch, o); return q ? [[`detailQuestion(${k}${o ? `, ${o}` : ''}, ${i === 0 ? 'with' : 'without'} shortcuts and browsers)`, q.schema as Schema] as [string, Schema]] : []; }))),
 ];
 const SHARED: Array<[string, Schema]> = [
   ['ROUTER_SCHEMA', ROUTER_SCHEMA], ['DESK_ROUTER_SCHEMA', DESK_ROUTER_SCHEMA],
@@ -79,10 +90,17 @@ proves({ ...C, id: 'v6887.s5.f2.every_schema_locai_sends_to_decide_passes_what_s
   for (const [label, schema] of SHARED) for (const f of schema.fields as Array<{ name: string; kind: string }>) assert.ok((APPLE_DECIDE_KINDS as readonly string[]).includes(f.kind), `${label}: field ${f.name} is a ${f.kind}`);
 });
 
-proves({ ...C, id: 'v6887.s5.f2.the_command_read_sends_two_small_questions_of_strings_and_enums_and_the_facts_stay_within_sixteen_fields', sourceRef: 'router/commandRead.ts firstQuestion, detailQuestion (amount as a string), router/router.ts turnFactsRequest, errandAnswerField' }, () => {
-  assert.equal(READ_SCHEMAS.length, 4 + 5 * 3, 'four first questions, and five kinds with a question of their own, each plain, first and second (an event and a reminder have none)');
-  for (const [label, schema] of READ_SCHEMAS) { assert.ok(schema.fields.length <= 4, `${label}: at most four fields`); assert.ok(schema.fields.every(f => ['enum', 'string'].includes((f as { kind: string }).kind)), `${label}: enum and string fields only`); }
-  for (const sc of [false, true]) for (const c of COMMAND_READ_CANDIDATES) { const f = firstQuestion(c, sc).schema.fields as Array<{ name: string; kind: string; choices: string[] }>; assert.deepEqual(f.map(x => x.name), ['first', 'then']); assert.ok(f.every(x => x.kind === 'enum')); assert.equal(f[0]!.choices.includes('shortcut'), sc, 'the shortcut kind is offered only with shortcuts'); }
+proves({ ...C, id: 'v6887.s5.f2.the_command_read_sends_small_questions_of_strings_booleans_and_enums_and_the_facts_stay_within_sixteen_fields', sourceRef: 'router/commandRead.ts firstQuestion, actQuestion, whichQuestion, fewerQuestion, openQuestion, detailQuestion (amount as a string), router/router.ts turnFactsRequest, errandAnswerField' }, () => {
+  assert.equal(COMMAND_READ_CANDIDATES.length, 4, 'four candidates');
+  // 2 shortcut variants x (first, which, fewer) + act + openQuestion 3 orders x 2 choices + (5 kinds with choices, 4 without: a shortcut has no question without shortcuts) x 3 orders (an event and a reminder have none)
+  assert.equal(READ_SCHEMAS.length, 2 * 3 + 1 + 3 * 2 + (5 + 4) * 3, 'every question each candidate sends is held here');
+  for (const [label, schema] of READ_SCHEMAS) { assert.ok(schema.fields.length <= 4, `${label}: at most four fields`); assert.ok(schema.fields.every(f => ['enum', 'string', 'boolean'].includes((f as { kind: string }).kind)), `${label}: enum, boolean and string fields only`); }
+  assert.deepEqual((actQuestion().schema.fields as Array<{ name: string; kind: string }>).map(f => [f.name, f.kind]), [['act', 'boolean']], 'the yes or no is one boolean');
+  for (const sc of [false, true]) {
+    for (const q of [firstQuestion(sc), fewerQuestion(sc)]) { const f = q.schema.fields as Array<{ name: string; kind: string; choices: string[] }>; assert.deepEqual(f.map(x => x.name), ['first', 'then']); assert.ok(f.every(x => x.kind === 'enum')); assert.equal(f[0]!.choices.includes('shortcut'), sc, 'shortcut is offered only with shortcuts'); assert.ok(f[0]!.choices.includes('none')); }
+    const w = whichQuestion(sc).schema.fields as Array<{ name: string; choices: string[] }>; assert.equal(w[0]!.choices.includes('none'), false, 'which never names none as first'); assert.ok(w[1]!.choices.includes('none'), 'and may name none as then'); assert.equal(w[0]!.choices.includes('shortcut'), sc);
+  }
+  assert.equal((fewerQuestion(true).schema.fields[0] as { choices: string[] }).choices.includes('open_app'), false, 'fewer has open, not open_app or browser');
   const timer = detailQuestion('timer')!.schema.fields as Array<{ name: string; kind: string }>;
   assert.equal(timer.find(f => f.name === 'amount')?.kind, 'string', 'a timer\'s amount is a string LocAI parses'); assert.equal(timer.some(f => (f.kind as string) === 'number'), false, 'no number field in the command read');
   // the read's questions are asked on their own: the turn facts only ever carry the errand's field beside them
@@ -120,7 +138,7 @@ const COVERED: Record<string, string> = {
   'scripts/locai-tai-services.mjs': 'the services\' pass-through of the caller\'s schema',
   'scripts/probe/probes/pickup-routing-cost.mjs': 'the app\'s router schemas (probe)', 'scripts/probe/probes/route1.mjs': 'the app\'s router, facts, act, query schemas (probe)',
   'scripts/probe/probes/practice1.mjs': 'inline fields scanned (probe)', 'scripts/probe/probes/c1-decide-cost.mjs': 'the app\'s router schemas (probe)',
-  'scripts/probe/probes/replay-commands.mjs': 'the app\'s command read questions (READ_SCHEMAS; probe)', 'scripts/probe/probes/afm3-steps.mjs': 'the app\'s router schemas (probe)',
+  'scripts/probe/probes/replay-commands-lib.mjs': 'the app\'s command read questions, every candidate (READ_SCHEMAS; probe)', 'scripts/probe/probes/afm3-steps.mjs': 'the app\'s router schemas (probe)',
   'scripts/probe/probes/replay-readers-lib.mjs': 'the app\'s router and facts schemas (probe)',
 };
 const KIND_WORDS = /\bkind:\s*['"](enum|boolean|string|number|integer|int|double|float|bool|array|object|date)['"]/g;

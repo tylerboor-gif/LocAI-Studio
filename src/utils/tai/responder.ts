@@ -144,6 +144,10 @@ export interface TaiResponderContext {
   /** v6.8.8.8 s3 (A1): her look-up ran and no page it found could be read; she answers from what she knows and says the
    *  pages could not be read (turn/deepTools.ts). Set by turn/deepTools.ts only. */
   unread?: string;
+  /** v6.8.8.8 s4 (R4): a Mac command the on-device read named that LocAI could not carry out for lack of a match (no such
+   *  app, a length it could not read, no browser by that name); the turn went on to the deep brain, which is told what was
+   *  tried (mac/commands.ts runReadCommands, router/commandRead.ts triedLine). Set by the hybrid brain only. */
+  tried?: string;
 }
 
 export interface TaiResponder {

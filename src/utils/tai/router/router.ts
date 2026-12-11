@@ -199,12 +199,12 @@ export function effectiveFastSet(r: RoutingRules | null): Set<Intent> {
  *  Mac before any deep brain is asked: one after the other, never both at once (no paid or private-cloud call wasted on a
  *  command). v6.8.8.8 s3 (R1): the read is two small questions (commandRead.ts readCommand). Null: the read is off or its
  *  first question failed (the turn goes on). */
-export async function readCommandsFirst(text: string, signal: AbortSignal | undefined, deps: CommandReadDeps = {}): Promise<{ commands: MacCommand[]; ms: number; firstMs: number; way: CommandReadArrangement; first: string } | null> {
+export async function readCommandsFirst(text: string, signal: AbortSignal | undefined, deps: CommandReadDeps = {}): Promise<{ commands: MacCommand[]; ms: number; firstMs: number; way: CommandReadArrangement; first: string; /** s4 (R4) */ tried: string | null } | null> {
   const way = (deps.commandRead ?? commandReadNow)();
   if (!way) return null;
   try {
     const r = await readNow(text, way, signal, deps);
-    return { commands: r.commands, ms: r.ms, firstMs: r.firstMs, way, first: r.first };
+    return { commands: r.commands, ms: r.ms, firstMs: r.firstMs, way, first: r.first, tried: r.tried };
   } catch (e) {
     if ((e as NativeCallError)?.code === 'cancelled' || signal?.aborted) throw e;
     return null;
@@ -273,6 +273,8 @@ export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?
     // F6: up to two commands, in his order.
     const commands: MacCommand[] = cm.status === 'fulfilled' && cm.value ? cm.value.commands : [];
     const command = commands[0] ?? null, commandThen = commands[1] ?? null;
+    // s4 (R4): a command the read named and could not make (the turn goes on, and its deep brain is told what was tried).
+    const commandTried = !command && cm.status === 'fulfilled' && cm.value?.tried ? cm.value.tried : null;
     const answersErrand = !!state.errandQuestion && f.status === 'fulfilled' && f.value.values?.answers_errand === true;
     const commandMs = cm.status === 'fulfilled' && cm.value && Number.isFinite(cm.value.ms) ? Math.round(Number(cm.value.ms)) : undefined;
     const factValues = f.status === 'fulfilled' ? f.value.values : null, factsMs = f.status === 'fulfilled' && Number.isFinite(f.value.ms) ? Math.round(Number(f.value.ms)) : undefined;
@@ -312,7 +314,7 @@ export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?
       : t.needs_fresh_information ? 'Needs fresh information: Qwen answers through its approved tools.'
       : !fast.has(t.intent) ? `${t.intent} is not in the fast lane${rules?.rules.find(x => x.intent === t.intent)?.demoted ? ' (demoted by recorded outcomes)' : ''}.`
       : 'The turn needs more than a short answer.';
-    return finish({ answer, tier: 'apple-model', intent: t.intent, fastLaneOk: t.fast_lane_ok, needsFreshInformation: t.needs_fresh_information, reasoningDepth: t.reasoning_depth, needsFrontier: t.needs_frontier, aboutTy: t.about_ty === true, request: t.request ?? 'none', ...(turnContinues !== undefined ? { continuesTopic: turnContinues } : {}), ...(turnActs ? { actForMe: true } : {}), ...(aboutHer ? { aboutHer: true } : {}), intentFrom, schemaValid: true, reason, ...(state.deskFact ? { needsDeskLook: deskLookOf(d.value.values) } : {}), ...(state.hub ? hubFieldsOf(d.value.values) : {}), ...(d.value.parts ? { decisionParts: d.value.parts } : {}), ...(command ? { command } : {}), ...(commandThen ? { commandThen } : {}), ...(commandWay ? { commandRead: commandWay } : {}), ...(answersErrand ? { answersErrand: true as const } : {}) },
+    return finish({ answer, tier: 'apple-model', intent: t.intent, fastLaneOk: t.fast_lane_ok, needsFreshInformation: t.needs_fresh_information, reasoningDepth: t.reasoning_depth, needsFrontier: t.needs_frontier, aboutTy: t.about_ty === true, request: t.request ?? 'none', ...(turnContinues !== undefined ? { continuesTopic: turnContinues } : {}), ...(turnActs ? { actForMe: true } : {}), ...(aboutHer ? { aboutHer: true } : {}), intentFrom, schemaValid: true, reason, ...(state.deskFact ? { needsDeskLook: deskLookOf(d.value.values) } : {}), ...(state.hub ? hubFieldsOf(d.value.values) : {}), ...(d.value.parts ? { decisionParts: d.value.parts } : {}), ...(command ? { command } : {}), ...(commandThen ? { commandThen } : {}), ...(commandTried ? { commandTried } : {}), ...(commandWay ? { commandRead: commandWay } : {}), ...(answersErrand ? { answersErrand: true as const } : {}) },
       { decideMs: d.value.ms, ...(d.value.parts ? { decisionParts: d.value.parts } : {}), ...(d.value.roundTripMs != null ? { roundTripMs: d.value.roundTripMs } : {}), ...(factsMs != null ? { factsMs } : {}), ...(f.status === 'rejected' ? { factsFailed: true } : {}), ...(commandMs != null ? { commandMs } : {}) });   // Gate A item 7 (C): the decision record carries the parts too
   };
 }

@@ -16,7 +16,10 @@ import '../senses/readers';
 import { renderRemindersForTool, type RemindersRead } from '../senses/readers';
 import { calendarRangeText, type CalendarEvent } from '../senses/calendar';
 
-export const APPLE_TOOL_LIMITS = Object.freeze({ maxTools: 8, maxDescriptionChars: 200, maxCallsPerTurn: 4, maxResultChars: 1500 });
+/** v6.8.8.8 s4 (Gate R, rule 22): Apple's tool limits, from the one file the stand-in reads too (held equal to
+ *  AppleToolCalls.swift by test). */
+export { APPLE_TOOL_LIMITS } from '../../../../scripts/tai-native/apple-tool-limits.mjs';
+import { APPLE_TOOL_LIMITS } from '../../../../scripts/tai-native/apple-tool-limits.mjs';
 /** Preference order when more than 8 qualify (LocAI's own senses first, then the owner's read shortcuts by name). */
 const ORDER = ['sense.calendar.read', 'sense.reminders.read', 'sense.spotlight.search', 'projects.files.list'];
 

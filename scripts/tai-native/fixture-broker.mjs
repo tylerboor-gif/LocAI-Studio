@@ -15,6 +15,7 @@ import { connect } from 'node:net';
 import { readFileSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { createSensesTwins, obeysLedger } from './fixture-senses.mjs';
+import { APPLE_TOOL_LIMITS, appleToolDeclsProblem } from './apple-tool-limits.mjs';
 import { decideSchemaProblem } from './apple-decide-kinds.mjs';
 import { VOICE_TUNING_DEFAULTS, VOICE_TUNING_PARAMETERS, validateVoiceTuning } from './voice-tuning.mjs';
 
@@ -454,19 +455,13 @@ const APPLE_GUARDRAIL_MODES = ['default', 'permissive-content-transformations'];
 // results ≤ 1,500 characters, per-call deadline (default 10 s, 500 ms–30 s), typed results, abort cancels pending.
 // The fixture "model" calls a tool when its prompt carries TOOLCALL:<name>{json} markers (adversarial and limit tests),
 // or, when calendar_read is declared, when the owner asks about the calendar (a YYYY-MM-DD in the prompt is passed).
-const TOOL_LIMITS = { maxTools: 8, maxDescriptionChars: 200, maxCallsPerTurn: 4, maxResultChars: 1500, defaultDeadlineMs: 10000 };
-const toolNameOk = (n) => typeof n === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(n);
+// v6.8.8.8 s4 (Gate R, rule 22): the limits and the check are apple-tool-limits.mjs's, the file the app reads, held equal to
+// AppleToolCalls.swift by test; this stand-in holds no list of its own (it took fields unchecked before).
+const TOOL_LIMITS = APPLE_TOOL_LIMITS;
 function toolDecls(raw) {
-  if (raw == null) return { decls: [] };
-  if (!Array.isArray(raw)) return { problem: 'tools must be a list.' };
-  if (raw.length > TOOL_LIMITS.maxTools) return { problem: `At most ${TOOL_LIMITS.maxTools} tools.` };
-  const seen = new Set();
-  for (const t of raw) {
-    if (!toolNameOk(t?.name) || seen.has(t.name)) return { problem: 'Every tool needs a unique snake_case name.' };
-    if (typeof t.description !== 'string' || !t.description || [...t.description].length > TOOL_LIMITS.maxDescriptionChars) return { problem: `Tool ${t.name}: a description of 1–200 characters.` };
-    seen.add(t.name);
-  }
-  return { decls: raw.map(t => ({ name: t.name, description: t.description, fields: t.fields ?? [] })) };
+  const problem = appleToolDeclsProblem(raw);
+  if (problem) return { problem };
+  return { decls: (raw ?? []).map(t => ({ name: t.name, description: t.description, fields: t.fields ?? [] })) };
 }
 const typed = { unavailable: (r) => JSON.stringify({ status: 'unavailable', reason: r }), refused: (r) => JSON.stringify({ status: 'refused', reason: r }), cancelled: JSON.stringify({ status: 'cancelled' }),
   limit: JSON.stringify({ status: 'unavailable', reason: `This turn already used its ${TOOL_LIMITS.maxCallsPerTurn} tool calls. Answer with what you have.` }) };

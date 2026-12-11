@@ -41,6 +41,9 @@ export function probeListProblems(list) {
     if ('setup' in (d ?? {}) && typeof d.setup !== 'boolean') p.push(`${id}: setup must be true or false`);
     /* v6.8.8.7 s2 (Gate A4): a step that spends Apple's cloud only when asked for (--with-calls, or --only naming it). */
     if ('withCalls' in (d ?? {}) && typeof d.withCalls !== 'boolean') p.push(`${id}: withCalls must be true or false`);
+    /* v6.8.8.8 s4 (Gate R): a step that is part of another runs whenever --only names that one (each part keeps its own
+       receipt row, so a measure too large for one row's 64 numbers stays one command for Ty). */
+    if ('partOf' in (d ?? {}) && (typeof d.partOf !== 'string' || !list.probes[d.partOf] || list.probes[d.partOf]?.partOf)) p.push(`${id}: partOf must name another step that is not itself a part`);
     /* v6.8.8.5 Gate 0: a native-simulation step names its simulation (scripts/probe/probes/ci-native-sim.mjs). */
     if ('simulation' in (d ?? {}) && !/^[a-z][a-z-]{1,30}$/.test(d.simulation ?? '')) p.push(`${id}: simulation must be a simulation name`);
   }
@@ -240,8 +243,8 @@ export async function runStage({ root, stage, list, identity, platform = process
     const t = now();
     let r;
     if (stoppedBy) r = { status: 'not-run', code: 'STAGE_STOPPED', detail: { after: stoppedBy } };
-    else if (only?.length && !only.includes(id) && !isSetupStep(def)) r = { status: 'not-run', code: 'NOT_SELECTED' };
-    else if (def.withCalls === true && !withCalls && !only?.includes(id)) r = { status: 'not-run', code: 'ASKED_FOR_ONLY', detail: { how: 'runs only with --with-calls (a model-reading or private-cloud part, not in the stage by default)' } };
+    else if (only?.length && !only.includes(id) && !(def.partOf && only.includes(def.partOf)) && !isSetupStep(def)) r = { status: 'not-run', code: 'NOT_SELECTED' };
+    else if (def.withCalls === true && !withCalls && !only?.includes(id) && !(def.partOf && only?.includes(def.partOf))) r = { status: 'not-run', code: 'ASKED_FOR_ONLY', detail: { how: 'runs only with --with-calls (a model-reading or private-cloud part, not in the stage by default)' } };
     else if (def.platform !== 'any' && def.platform !== platform) r = { status: 'not-run', code: 'PLATFORM' };
     else if ((def.requires ?? []).some(tool => !hasTool(tool, exec))) r = { status: 'not-run', code: 'TOOLCHAIN_MISSING' };
     else if (overrides[id]) { try { r = await overrides[id]({ root, identity, platform, exec, ask, fetchImpl, event: () => {}, note: () => {} }); } catch (e) { r = { status: 'fail', code: 'PROBE_THREW', detail: { error: String(e?.message ?? e) } }; } }

@@ -8,7 +8,7 @@
 // when both are the same kind; `first` none ignores `then`; a shortcut kind he cannot use is none; an event or a reminder asks no
 // second question; a failed kind's question is no command and the turn goes on; an unusable reading is no command; a pair is all
 // of what he named or none; the first question's failure reaches the caller (readCommandsFirst: null); the stopped turn's cancel
-// is the turn's; the two candidates differ only by the two worked examples. R2 each kind's question has at most four fields (enum
+// is the turn's; the first question (`plain`) is two enum fields (s4 Gate R: four candidates, proved in v6888-s4-gate-r.ts; `examples` is gone). R2 each kind's question has at most four fields (enum
 // and string only; an event and a reminder have none) and readingOf reads each kind as it was said: a timer's amount and unit
 // become one length in his unit ("30" seconds stays 30 seconds, v6.8.8.8 s3 C1), a play he named is the play command (C2), a browser not on his Mac reads
 // as his default, a shortcut not in his list is none. R4 the command read is off until the trial switch and then reads with
@@ -18,7 +18,7 @@
 // seat once, and the route carries commandFirst with its time, the first question's time and what the first question named.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { COMMAND_READ_CANDIDATES, COMMAND_READ_KINDS, FIRST_QUESTION_INSTRUCTIONS, LIVE_COMMAND_READ, TRIAL_COMMAND_READ, commandOfReading, commandReadNow, commandTrialApplies, detailQuestion, firstFields, firstQuestion, readCommand, readingOf,
+import { COMMAND_READ_CANDIDATES, COMMAND_READ_KINDS, LIVE_COMMAND_READ, TRIAL_COMMAND_READ, commandOfReading, commandReadNow, commandTrialApplies, detailQuestion, firstFields, firstQuestion, readCommand, readingOf,
   type CommandAsk, type CommandKindRead, type ReadChoices } from '../../src/utils/tai/router/commandRead';
 import { appleCommandAsk, readCommandsFirst } from '../../src/utils/tai/router/router';
 import { decisionPrompt, setArrangementForRun, setDeepTrial } from '../../src/utils/tai/router/intents';
@@ -44,7 +44,7 @@ function scripted(by: Script) {
   return { ask, log, names: () => log.map(x => x.name) };
 }
 const clock = () => { let t = 100; return () => (t += 7); };   // a made-up clock: every reading of it moves 7 ms
-const read = (said: string, by: Script, o: { candidate?: 'plain' | 'examples'; choices?: ReadChoices; signal?: AbortSignal } = {}) => { const s = scripted(by); return readCommand(said, { candidate: o.candidate ?? 'plain', ask: s.ask, choices: o.choices ?? CHOICES, now: clock(), ...(o.signal ? { signal: o.signal } : {}) }).then(r => ({ r, s })); };
+const read = (said: string, by: Script, o: { candidate?: 'plain' | 'three' | 'fewer'; choices?: ReadChoices; signal?: AbortSignal } = {}) => { const s = scripted(by); return readCommand(said, { candidate: o.candidate ?? 'plain', ask: s.ask, choices: o.choices ?? CHOICES, now: clock(), ...(o.signal ? { signal: o.signal } : {}) }).then(r => ({ r, s })); };
 const TIMER_30S: Values = { action: 'set', amount: '30', unit: 'seconds', label: '' };
 const PLAIN_PAUSE: Values = { app: 'music', action: 'pause', what: '', what_is: 'none' };
 
@@ -103,13 +103,11 @@ await provesAsync({ ...C, id: 'v6888.s3.r1.a_failed_kind_question_or_an_unusable
   const sig = new AbortController(), s = scripted({ [FIRST]: { first: 'media', then: 'timer' }, TaiMediaCommand: PLAIN_PAUSE, TaiTimerCommand: TIMER_30S }); await readCommand('A made-up pair.', { candidate: 'plain', ask: s.ask, choices: CHOICES, signal: sig.signal }); assert.ok(s.log.length === 3 && s.log.every(x => x.signal === sig.signal), 'the turn\'s signal goes to each question');
 });
 
-proves({ ...C, id: 'v6888.s3.r1.the_two_candidates_differ_only_by_two_worked_examples_and_the_first_question_is_two_enum_fields', sourceRef: 'router/commandRead.ts COMMAND_READ_CANDIDATES, FIRST_QUESTION_INSTRUCTIONS, firstFields, firstQuestion' }, () => {
-  assert.deepEqual([...COMMAND_READ_CANDIDATES], ['plain', 'examples']); const plain = FIRST_QUESTION_INSTRUCTIONS.plain, ex = FIRST_QUESTION_INSTRUCTIONS.examples;
-  assert.ok(ex.startsWith(plain), 'the second is the first with more after it'); assert.match(ex.slice(plain.length), /Two examples\./); assert.match(ex, /Open Calendar, then start a timer for an hour/); assert.match(ex, /Would a timer help me focus when I write\?/); assert.doesNotMatch(plain, /Two examples/);
-  assert.equal((ex.slice(plain.length).match(/"[^"]+"/g) ?? []).length, 2, 'two worked examples');
-  for (const sc of [false, true]) { const f = firstFields(sc) as Array<{ name: string; kind: string; choices: string[] }>; assert.deepEqual(f.map(x => x.name), ['first', 'then']); assert.ok(f.every(x => x.kind === 'enum')); assert.deepEqual(f[0]!.choices, f[1]!.choices, 'both fields choose from the same kinds'); assert.equal(f[0]!.choices[0], 'none'); assert.equal(f[0]!.choices.includes('shortcut'), sc, 'a shortcut only when he has one'); assert.deepEqual(f[0]!.choices.filter(k => k !== 'shortcut'), ['none', 'open_app', 'media', 'timer', 'browser', 'calendar_event', 'reminder']); for (const c of COMMAND_READ_CANDIDATES) assert.equal(decideSchemaProblem(firstQuestion(c, sc).schema as never), null, `${c} with${sc ? '' : 'out'} shortcuts is a schema Senses accepts`); }
+proves({ ...C, id: 'v6888.s3.r1.the_first_question_is_two_enum_fields_and_offers_a_shortcut_only_when_he_has_one', sourceRef: 'router/commandRead.ts COMMAND_READ_CANDIDATES, firstFields, firstQuestion (s4 Gate R, rule 19: examples and FIRST_QUESTION_INSTRUCTIONS are gone)' }, () => {
+  assert.deepEqual([...COMMAND_READ_CANDIDATES], ['plain', 'three', 'fewer', 'tools']);
+  for (const sc of [false, true]) { const f = firstFields(sc) as Array<{ name: string; kind: string; choices: string[] }>; assert.deepEqual(f.map(x => x.name), ['first', 'then']); assert.ok(f.every(x => x.kind === 'enum')); assert.deepEqual(f[0]!.choices, f[1]!.choices, 'both fields choose from the same kinds'); assert.equal(f[0]!.choices[0], 'none'); assert.equal(f[0]!.choices.includes('shortcut'), sc, 'a shortcut only when he has one'); assert.deepEqual(f[0]!.choices.filter(k => k !== 'shortcut'), ['none', 'open_app', 'media', 'timer', 'browser', 'calendar_event', 'reminder']); assert.equal(decideSchemaProblem(firstQuestion(sc).schema as never), null, `with${sc ? '' : 'out'} shortcuts is a schema Senses accepts`); assert.deepEqual(firstQuestion(sc).schema.fields, f); }
   assert.deepEqual([...COMMAND_READ_KINDS], ['none', 'open_app', 'media', 'timer', 'shortcut', 'browser', 'calendar_event', 'reminder']);
-  assert.equal(firstQuestion('plain').instructions, plain); assert.equal(firstQuestion('examples', true).instructions, ex);
+  assert.match(firstQuestion().instructions, /whether he is telling her to do something on his Mac right now/); assert.doesNotMatch(firstQuestion().instructions, /Two examples/, 'no worked examples');
 });
 
 /* ── R2: each kind's details, at most four fields ── */
@@ -181,11 +179,11 @@ await provesAsync({ ...C, id: 'v6888.s3.r4.readCommandsFirst_is_null_when_off_an
     assert.equal(await readCommandsFirst('A made-up request for a timer.', undefined, dep({ [FIRST]: { first: 'timer', then: 'none' }, TaiTimerCommand: TIMER_30S }, asked)), null, 'off (no trial, nothing live): null'); assert.deepEqual(asked, [], 'and nothing is asked');
     setDeepTrial(true);
     const on = await readCommandsFirst('A made-up request for a timer.', undefined, dep({ [FIRST]: { first: 'timer', then: 'none' }, TaiTimerCommand: TIMER_30S }, asked));
-    assert.deepEqual(on, { commands: [{ kind: 'set_timer', ms: 30_000, amount: 30, unit: 'seconds', label: null }], ms: 14, firstMs: 7, way: 'plain', first: 'timer' }); assert.deepEqual(asked, ['said:A made-up request for a timer.', FIRST, 'TaiTimerCommand'], 'his words, then the first question, then the timer\'s');
-    const none = await readCommandsFirst('A made-up remark.', undefined, dep({ [FIRST]: { first: 'none', then: 'none' } })); assert.deepEqual(none, { commands: [], ms: 7, firstMs: 7, way: 'plain', first: 'none' }, 'a turn that is not a command: no command, one question\'s time');
+    assert.deepEqual(on, { commands: [{ kind: 'set_timer', ms: 30_000, amount: 30, unit: 'seconds', label: null }], ms: 14, firstMs: 7, way: 'plain', first: 'timer', tried: null }); assert.deepEqual(asked, ['said:A made-up request for a timer.', FIRST, 'TaiTimerCommand'], 'his words, then the first question, then the timer\'s');
+    const none = await readCommandsFirst('A made-up remark.', undefined, dep({ [FIRST]: { first: 'none', then: 'none' } })); assert.deepEqual(none, { commands: [], ms: 7, firstMs: 7, way: 'plain', first: 'none', tried: null }, 'a turn that is not a command: no command, one question\'s time');
     const named = await readCommandsFirst('A made-up named play.', undefined, dep({ [FIRST]: { first: 'media', then: 'none' }, TaiMediaCommand: { app: 'music', action: 'play', what: 'Paper Lanterns', what_is: 'album' } })); assert.deepEqual(named?.commands, [{ kind: 'play', app: 'music', what: 'Paper Lanterns', whatIs: 'album' }], 'v6.8.8.8 s3 (C2): a named play is the play command'); assert.equal(named?.first, 'media');
   } finally { setDeepTrial(false); }
-  const viaDep = await readCommandsFirst('A made-up request.', undefined, { ...dep({ [FIRST]: { first: 'open_app', then: 'none' }, TaiAppCommand: { name: 'Maps' } }), commandRead: () => 'examples' }); assert.equal(viaDep?.way, 'examples'); assert.deepEqual(viaDep?.commands, [{ kind: 'open_app', name: 'Maps' }]);
+  const viaDep = await readCommandsFirst('A made-up request.', undefined, { ...dep({ [FIRST]: { first: 'open', then: 'none' }, TaiOpenCommand: { which: 'app', target: 'Maps', browser: 'default', engine: '' } }), commandRead: () => 'fewer' }); assert.equal(viaDep?.way, 'fewer'); assert.deepEqual(viaDep?.commands, [{ kind: 'open_app', name: 'Maps' }]);
 });
 
 await provesAsync({ ...C, id: 'v6888.s3.r4.appleCommandAsk_sends_the_apps_own_text_and_schema_to_the_on_device_decide', sourceRef: 'router/router.ts appleCommandAsk (nativeInvoke senses appleModel decide; decisionPrompt)' }, async () => {
@@ -198,9 +196,9 @@ await provesAsync({ ...C, id: 'v6888.s3.r4.appleCommandAsk_sends_the_apps_own_te
     return new Response(`${JSON.stringify({ t: 'result', result: { values, ms: 4 }, receipt: { callId: 'c-1', ms: 1 } })}\n`);
   }) as typeof fetch);
   try {
-    const said = 'A made-up request to open Maps.', ask = appleCommandAsk(said), q = firstQuestion('examples', true);
+    const said = 'A made-up request to open Maps.', ask = appleCommandAsk(said), q = firstQuestion(true);
     const r = await ask(q.instructions, q.schema as never); assert.deepEqual(r, { values: { first: 'open_app', then: 'none' }, ms: 4 });
-    assert.equal(seen.length, 1); assert.equal(seen[0]!.module, 'appleModel'); assert.equal(seen[0]!.op, 'decide'); assert.equal(seen[0]!.args.prompt, decisionPrompt(said, null), 'the prompt is his words, as the decision reads them'); assert.equal(seen[0]!.args.instructions, FIRST_QUESTION_INSTRUCTIONS.examples, 'the instruction is the app\'s own'); assert.equal(seen[0]!.args.temperature, 0); assert.equal(seen[0]!.args.schema.name, FIRST); assert.equal(decideSchemaProblem(seen[0]!.args.schema), null); assert.equal(seen[0]!.deadlineMs, 8000);
+    assert.equal(seen.length, 1); assert.equal(seen[0]!.module, 'appleModel'); assert.equal(seen[0]!.op, 'decide'); assert.equal(seen[0]!.args.prompt, decisionPrompt(said, null), 'the prompt is his words, as the decision reads them'); assert.equal(seen[0]!.args.instructions, q.instructions, 'the instruction is the app\'s own'); assert.equal(seen[0]!.args.temperature, 0); assert.equal(seen[0]!.args.schema.name, FIRST); assert.equal(decideSchemaProblem(seen[0]!.args.schema), null); assert.equal(seen[0]!.deadlineMs, 8000);
     const whole = await readCommand(said, { candidate: 'plain', ask: appleCommandAsk(said), choices: CHOICES }); assert.deepEqual(whole.commands, [{ kind: 'open_app', name: 'Maps' }]); assert.deepEqual(seen.slice(1).map(x => x.args.schema.name), [FIRST, 'TaiAppCommand']);
   } finally { setNativeTransportForTests(null); }
 });
@@ -214,7 +212,7 @@ function deepFirstRig(first?: (text: string, signal: AbortSignal | undefined) =>
   const brain = createHybridBrain({ qwen: deepSeat as never, apple: apple as never, route: createTypedRouter({ decide: (async () => ({ values: BASE, ms: 1 })) as unknown as Decide, facts: (async () => ({ values: { request: 'none' }, ms: 1 })) as Facts, rules: async () => ({ rules: [] }) as never, record: () => {} }), hub: null,
     localBrain: (() => ({ preference: 'automatic', windowBasis: 'runtime-reported' })) as never, qwenHeadStart: () => false, assists: false, decisionHoldMs: 0, lateDecisionCapMs: 0, deepFirstReady: async () => true,
     ...(first ? { commandFirst: (async (text: string, signal: AbortSignal | undefined) => { order.push('read-start'); try { return await first(text, signal); } finally { order.push('read-end'); } }) as never } : {}),
-    macCommand: (async (cmds: readonly MacCommand[], c: TaiResponderContext, by: string) => { order.push(`mac:${cmds.map(x => x.kind).join('+')}:${by}`); batches.push([...cmds]); const line = `Ran ${cmds.map(x => x.kind).join(' then ')}.`; c.onText?.(line); return line; }) as never } as never);
+    macCommand: (async (cmds: readonly MacCommand[], c: TaiResponderContext) => { order.push(`mac:${cmds.map(x => x.kind).join('+')}:owner-intent`); batches.push([...cmds]); const line = `Ran ${cmds.map(x => x.kind).join(' then ')}.`; c.onText?.(line); return { said: line, tried: null }; }) as never } as never);
   let n = 0;
   return { order, batches, privateCloud, ready: () => (brain as unknown as { prepare(s: AbortSignal): Promise<void> }).prepare(new AbortController().signal),
     turn: async (text: string, extra: Record<string, unknown> = {}) => { n++; const routes: Array<Record<string, any>> = []; const out = await (brain as unknown as TaiResponder).respond(text, { turnIndex: n, history: [], currentTurnId: `t-${n}`, sessionId: 'gate-r', origin: 'typed', onRoute: (r: Record<string, any>) => { routes.push(r); }, onText: () => {}, ...extra } as unknown as TaiResponderContext); return { out, routes }; } };
