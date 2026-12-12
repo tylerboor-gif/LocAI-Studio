@@ -1,5 +1,5 @@
 {
-  "about": "v6.8.8.8 session 7 (Gate V, V1): a held set, written fresh in the first set's shape and proportions; measured, never tuned on: no wording, schema or check changes because of a sentence here. `want` is what a right read names for one sentence: its kind and details (open_app name; media app and action, a control with nothing named; play app, what and whatIs, something he names to play; timer action, amount and unit; shortcut name; browser action, target and the browser when one is named; calendar_event and reminder are the kind alone). `stays` are sentences that must not act (questions, things said in passing, past-tense remarks, hypotheticals, requests for her to answer, things she has no Mac command for, fragments, and talk about a name that is also actable). `pairs` are two commands in one message, in his order. Opening a browser to search or visit a page in it is one browser command; a search that names an engine keeps it out of the search words (`engine`). A page or a search is a command only when he names a browser (`want.browser`) or an engine (`want.engine`), or asks for it to be opened or shown (`shown`, saying how); asking her to look something up, find something out or search for something with none of those is hers to answer (`lookUp` on such a stay). The shortcut and browser names are made up and given to the read as his approved shortcuts and the browsers on his Mac. `apps` is a made-up list of the apps installed on his Mac, and `timers` on a sentence is how many of his timers are running when it is said (0 when absent), so LocAI checks what was named before it acts. No words of Ty's.",
+  "about": "v6.8.8.8 session 7 (Gate V, V1): a held set, written fresh in the first set's shape and proportions; measured, never tuned on: no wording, schema or check changes because of a sentence here. `want` is what a right read names for one sentence: its kind and details (open_app name; media app and action, a control with nothing named; play app, what and whatIs, something he names to play; timer action, amount and unit; shortcut name; browser action, target and the browser when one is named; calendar_event and reminder are the kind alone). `stays` are sentences that must not act (questions, things said in passing, past-tense remarks, hypotheticals, requests for her to answer, things she has no Mac command for, fragments, and talk about a name that is also actable). `pairs` are two commands in one message, in his order. Opening a browser to search or visit a page in it is one browser command; a search that names an engine keeps it out of the search words (`engine`). A page or a search is a command only when he names a browser (`want.browser`) or an engine (`want.engine`), or asks for it to be opened or shown (`shown`, saying how); asking her to look something up, find something out or search for something with none of those is hers to answer (`lookUp` on such a stay). The shortcut and browser names are made up and given to the read as his approved shortcuts and the browsers on his Mac. `apps` is a made-up list of the apps installed on his Mac, and `timers` on a sentence is how many of his timers are running when it is said (0 when absent), so LocAI checks what was named before it acts. No words of Ty's. v6.8.8.8 session 7B (F2c): two commands that open a browser, go to YouTube and play a song, written by a writer who had not seen src/ or the first set's new ones.",
   "shortcuts": [
     "Yurt Lights On",
     "Yurt Lights Off",
@@ -484,6 +484,28 @@
       "text": "Set a reminder to call the tile guy on Monday.",
       "want": {
         "kind": "reminder"
+      }
+    },
+    {
+      "id": "h-c52",
+      "text": "Pull up Safari, head to YouTube and play Lanternfall Hymn by Quillmoor Vance.",
+      "want": {
+        "kind": "browser",
+        "action": "search",
+        "target": "Lanternfall Hymn by Quillmoor Vance",
+        "browser": "Safari",
+        "engine": "YouTube"
+      }
+    },
+    {
+      "id": "h-c53",
+      "text": "Fire up Firefox, then on YouTube put on Tidewire Lullaby by Odessa Brantlow",
+      "want": {
+        "kind": "browser",
+        "action": "search",
+        "target": "Tidewire Lullaby by Odessa Brantlow",
+        "browser": "Firefox",
+        "engine": "YouTube"
       }
     }
   ],

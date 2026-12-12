@@ -584,13 +584,13 @@ const appleModel = {
       // P1b: the light profile declares the tools and refuses every call in its hook; the turn ends with that refusal.
       if (s.profiles && profile === 'light' && requests.length) return call.fail('profile-tool-refused', 'The light profile refused a tool call.', 'refused');
       const used = [];
-      const callTool = (req) => new Promise(resolve => {
+      const callTool = (req, batch = null) => new Promise(resolve => {
         if (used.length >= TOOL_LIMITS.maxCallsPerTurn) return resolve(typed.limit);
         const callId = `tc-${++toolSeq}`;
         used.push(req.name);
         const timer = setTimeout(() => { pendingTools.delete(callId); resolve(typed.unavailable('The tool did not answer in time.')); }, s.toolDeadlineMs);
         pendingTools.set(callId, { sessionId: a.sessionId, resolve, timer });
-        call.chunk({ type: 'toolCall', callId, name: req.name, arguments: req.args });
+        call.chunk({ type: 'toolCall', callId, name: req.name, arguments: req.args, ...(batch ? { batchCount: batch.count, batchIndex: batch.index } : {}) });
       });
       call.onCancel = () => { cancelledTools = true; clearTimeout(t); for (const [id, p] of pendingTools) if (p.sessionId === a.sessionId) { clearTimeout(p.timer); pendingTools.delete(id); p.resolve(typed.cancelled); } };
       const results = [];
@@ -598,7 +598,13 @@ const appleModel = {
          (`toolCallOrder` below). behave apple-tool-calls-reversed delivers a two-call batch second first; apple-no-tool-order
          stands for a build whose AppleToolOrder.swift did not typecheck (no order sent). */
       const delivered = behave.has('apple-tool-calls-reversed') && requests.length === 2 ? [requests[1], requests[0]] : requests;
-      for (const req of delivered) { if (cancelledTools || call.done) return; results.push({ name: req.name, text: await callTool(req) }); }
+      /* v6.8.8.8 s7B (F4, rule 22): as Apple's model, the turn's calls are one batch and run at once (no call waits for
+         another's answer), and each chunk carries the batch it belongs to (batchCount, batchIndex: the model's order), as
+         Senses/AppleToolOrder.swift appleToolCallBatch reads it. behave apple-no-tool-batch stands for a build or OS that
+         cannot read it (no batch sent). */
+      const batched = !behave.has('apple-no-tool-batch') && !behave.has('apple-no-tool-order');
+      const texts = await Promise.all(delivered.map(req => callTool(req, batched ? { count: Math.min(requests.length, TOOL_LIMITS.maxCallsPerTurn), index: requests.indexOf(req) } : null)));
+      delivered.forEach((req, i) => results.push({ name: req.name, text: texts[i] }));
       if (cancelledTools || call.done) return;
       const toolNote = results.length ? ` (tools: ${results.map(r => `${r.name} → ${r.text.slice(0, 240)}`).join(' | ')})` : '';
       words = `Apple fixture reply${remembered ? ` (remembering: ${remembered})` : ''}${toolNote}: ${asked.replace(/OVERFLOW/g, '').replace(/TOOLCALL:[a-z0-9_]+(\{[^}]*\})?/g, '').trim().slice(0, 80)}`.split(/\s+/);

@@ -136,7 +136,7 @@ export function createSessionEvidence(deps: SessionEvidenceDeps = {}) {
       telemetry: NO_TELEMETRY_MODES.includes(s.mode)
         ? { status: 'UNSUPPORTED', scope: 'none', note: 'Turn telemetry is not recorded in this mode.', turnRefs: [] }
         : !records ? { status: 'NOT RUN', scope: 'none', note: 'No telemetry recorder was attached to this session.', turnRefs: [] }
-        : { status: 'OBSERVED', scope: 'session', note: 'References to this session\'s turn telemetry records (locai-tai-turn/1, kept locally); join on turnId = reply responseId.', turnRefs: records.slice(-MAX_REFS).map(r => ({ turnId: r.turnId, at: r.at, answeredBy: r.answeredBy ?? null, brain: brainOfTurn({ role: 'assistant', source: r.mode, route: { answeredBy: r.answeredBy ?? undefined, deepBrain: (r.route as { deepBrain?: unknown } | null)?.deepBrain } }) ?? (r.answeredBy === 'none' ? 'Rules only' : null), cancelledByBargeIn: r.outcome.cancelledByBargeIn, endedBy: r.outcome.endedBy, delivery: r.outcome.delivery })) },
+        : { status: 'OBSERVED', scope: 'session', note: 'References to this session\'s turn telemetry records (locai-tai-turn/1, kept locally); join on turnId = reply responseId.', turnRefs: records.slice(-MAX_REFS).map(r => ({ turnId: r.turnId, at: r.at, answeredBy: r.answeredBy ?? null, brain: brainOfTurn({ role: 'assistant', source: r.mode, route: { ...(r.route as Record<string, unknown> | null ?? {}), answeredBy: r.answeredBy ?? undefined } }) ?? (r.answeredBy === 'none' ? 'Rules only' : null), cancelledByBargeIn: r.outcome.cancelledByBargeIn, endedBy: r.outcome.endedBy, delivery: r.outcome.delivery })) },
       withheld: WITHHELD.slice(),
     };
   }

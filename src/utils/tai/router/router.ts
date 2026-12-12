@@ -9,7 +9,7 @@
 // Every decision is written as a record (inputs, choice, alternatives, timings, outcome later). Never spoken aloud.
 import { nativeInvoke, NativeCallError } from '../nativeClient';
 import { personaWrittenNamePattern, PERSONA_RECORD } from '../personaRecord';
-import { commandReadNow, commandKindsNow, withinKinds, READ_KIND_OF, readCommand, askToolsBy, type CommandAsk, type CommandAskTools, type CommandReadArrangement, type CommandRead } from './commandRead';
+import { commandReadNow, commandKindsNow, withinKinds, READ_KIND_OF, readCommand, askToolsBy, actQuestionLean, CONFIRM_INSTRUCTIONS, type CommandAsk, type CommandAskTools, type CommandReadArrangement, type CommandRead } from './commandRead';
 import { timersNow } from '../standing/timers';   // v6.8.8.8 s6 (G4): "time left" and "cancel" need a timer running
 import type { MacCommand } from '../mac/macCommand';
 import { browserNamesNow } from '../mac/browsers';   // v6.8.8.8 s3 (C3): the browsers on this Mac, for the read's browser question
@@ -92,9 +92,9 @@ export function errandAnswerField(question: string) {
   return Object.freeze({ name: 'answers_errand', kind: 'boolean', description: `True only if Ty's message answers this question about an errand: "${question.replace(/\s+/g, ' ').trim().slice(0, 300)}". False for anything else, such as a new request, a question, or something he asks ${PERSONA_RECORD.spokenName} to keep.` } as const);
 }
 /** v6.8.8.8 s3 (R1): one question of the command read (commandRead.ts), asked of Apple on this Mac about his message. */
-export const appleCommandAsk = (said: string): CommandAsk => async (instructions, schema, signal) => {
+export const appleCommandAsk = (said: string): CommandAsk => async (instructions, schema, signal, prompt) => {
   const { result } = await nativeInvoke<{ values: Record<string, unknown>; ms: number; prewarmed?: boolean }>('senses', 'appleModel', 'decide',
-    { prompt: decisionPrompt(said, null), instructions, schema, temperature: 0 }, { signal, deadlineMs: 8000, trace: false });
+    { prompt: prompt ?? decisionPrompt(said, null), instructions, schema, temperature: 0 }, { signal, deadlineMs: 8000, trace: false });
   // v6.8.8.8 s5 (F8): whether Senses ran it on a session prewarmed for its instructions.
   return { values: result.values, ms: result.ms, ...(typeof result.prewarmed === 'boolean' ? { prewarmed: result.prewarmed } : {}) };
 };
@@ -108,7 +108,8 @@ export const appOnThisMac = (name: string): Promise<boolean | null> => nativeInv
   .then(r => (Array.isArray(r.result?.matches) ? r.result.matches.length > 0 : null), () => null);
 export interface CommandReadDeps { commandRead?: () => CommandReadArrangement | null; ask?: (said: string) => CommandAsk; shortcutNames?: () => string[]; browserNames?: () => string[]; now?: () => number;
   /** G6 */ askTools?: (said: string) => CommandAskTools; /** G6: the kinds it may act on (default commandKindsNow) */ kinds?: () => readonly import('./commandRead').ReadKind[]; /** G4 */ appFound?: (name: string) => Promise<boolean | null> | boolean | null; /** G4 */ timersRunning?: () => number;
-  /** s7 (A1): his shortcuts' content words, by LocAI Senses' tagger (default shortcutWordsNow) */ shortcutWords?: (names: readonly string[]) => Readonly<Record<string, readonly string[]>> }
+  /** s7 (A1): his shortcuts' content words, by LocAI Senses' tagger (default shortcutWordsNow) */ shortcutWords?: (names: readonly string[]) => Readonly<Record<string, readonly string[]>>;
+  /** s7B (F3): prewarm the read's fixed questions (default prewarmCommandRead) */ prewarm?: () => void }
 /* v6.8.8.8 s7 (A1): a shortcut is held to his words by its content words, as LocAI Senses' tagger reads them (the
    language module's contentWords, as recall's shared-word check does). His shortcuts' names are tagged once per list, in
    the background, and kept; a read never waits on it (until the tagger has answered, a shortcut is held to the local rule:
@@ -128,7 +129,21 @@ export function shortcutWordsNow(names: readonly string[], tag: (names: readonly
   return key === taggedNames ? taggedWords : {};
 }
 export function resetShortcutWordsForTests(): void { taggedNames = ''; taggedWords = {}; tagging = null; }
+/* v6.8.8.8 s7B (F3): the read's fixed questions (the yes or no and the second opinion) are prewarmed once each in LocAI
+   Senses, which then keeps one prewarmed session per instructions and puts a new one in place after every decision, so
+   every ask after the first runs prewarmed. Asked in the background; a read never waits on it. */
+let prewarmedReads = new Set<string>();
+/** Prewarm the read's fixed questions once each (`prewarm`: LocAI Senses' `prewarm` op for a decision). */
+export function prewarmCommandRead(prewarm: (instructions: string) => Promise<unknown> = (instructions) => nativeInvoke('senses', 'appleModel', 'prewarm', { instructions, forDecide: true }, { deadlineMs: 10000, trace: false })): void {
+  for (const instructions of [actQuestionLean().instructions, CONFIRM_INSTRUCTIONS]) {
+    if (prewarmedReads.has(instructions)) continue;
+    prewarmedReads.add(instructions);
+    void prewarm(instructions).catch(() => { prewarmedReads.delete(instructions); });
+  }
+}
+export function resetCommandReadPrewarmForTests(): void { prewarmedReads = new Set(); }
 const readNow = (text: string, way: CommandReadArrangement, signal: AbortSignal | undefined, deps: CommandReadDeps): Promise<CommandRead> => {
+  (deps.prewarm ?? prewarmCommandRead)();
   const shortcuts = (deps.shortcutNames ?? (() => shortcutsForTools().map(x => x.name)))();
   return readCommand(text, { candidate: way, ask: (deps.ask ?? appleCommandAsk)(text), askTools: (deps.askTools ?? appleCommandAskTools)(text), signal, choices: { shortcuts, browsers: (deps.browserNames ?? (() => browserNamesNow()))(),
     appFound: deps.appFound ?? appOnThisMac, timersRunning: deps.timersRunning ?? (() => timersNow().length), shortcutWords: (deps.shortcutWords ?? shortcutWordsNow)(shortcuts) }, ...(deps.now ? { now: deps.now } : {}) });

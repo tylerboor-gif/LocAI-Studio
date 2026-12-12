@@ -50,7 +50,12 @@ func appleMakeSession(instructions: String, permissive: Bool = false, tools: [an
 }
 
 /// v6.8.6.2 Gate D — where a tool's chunk goes: the session's active `respond` call (set at each turn).
-final class AppleToolSink: @unchecked Sendable { var call: BrokerCall? }
+final class AppleToolSink: @unchecked Sendable {
+    var call: BrokerCall?
+    /// v6.8.8.8 s7B (F4): the batch a call belongs to (its size and the call's place), read from the session's record as the
+    /// chunk is sent (Senses/AppleToolOrder.swift appleToolCallBatch); nil when it cannot be read.
+    var batchOf: ((String, Any) -> (count: Int, index: Int)?)?
+}
 
 /// VERIFY on Ty's SDK 26.5: the `Tool` protocol shape (name, description, parameters: GenerationSchema,
 /// Arguments = GeneratedContent, async `call` returning a PromptRepresentable String) and `GeneratedContent.jsonString`.
@@ -67,7 +72,12 @@ struct AppleDynamicTool: Tool {
         let args: Any = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) ?? json
         let sink = self.sink
         return await broker.call(session: sessionId, name: name, arguments: args) { _, payload in
-            DispatchQueue.main.async { sink.call?.chunk(payload) }
+            DispatchQueue.main.async {
+                // F4: the chunk carries the batch it belongs to (batchCount, batchIndex: the model's order) when it can be read.
+                var p = payload
+                if let b = sink.batchOf?(payload["name"] as? String ?? "", payload["arguments"] ?? NSNull()) { p["batchCount"] = b.count; p["batchIndex"] = b.index }
+                sink.call?.chunk(p)
+            }
         }
     }
 }
@@ -238,6 +248,9 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
        prewarmed one in its place, so the next decision with the same instructions starts with them already read. */
     private var decideWarm: [String: LanguageModelSession] = [:]
     private var decideWarmOrder: [String] = []
+    /// v6.8.8.8 s7B (F3): every instructions prewarmed since LocAI Senses started: a decision with them always leaves a new
+    /// prewarmed session behind, even when it found none (another decision with the same instructions had just taken it).
+    private var decideWarmKnown: Set<String> = []
     static let maxWarm = 8
     private func warmKey(_ instructions: String, permissive: Bool) -> String { "\(permissive ? "p" : "d")|\(instructions)" }
     @MainActor private func putWarm(_ instructions: String, permissive: Bool) {
@@ -245,6 +258,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
         let session = appleMakeSession(instructions: instructions, permissive: permissive)
         session.prewarm()
         decideWarm[key] = session
+        decideWarmKnown.insert(key)
         decideWarmOrder.removeAll { $0 == key }; decideWarmOrder.append(key)
         while decideWarmOrder.count > AppleModelModule.maxWarm { decideWarm[decideWarmOrder.removeFirst()] = nil }
     }
@@ -254,6 +268,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
         decideWarmOrder.removeAll { $0 == key }
         return s
     }
+    @MainActor private func warmKnown(_ instructions: String, permissive: Bool) -> Bool { decideWarmKnown.contains(warmKey(instructions, permissive: permissive)) }
 
     func manifest() -> [String: Any] {
         let r = appleModelReadiness()
@@ -304,6 +319,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                 catch { call.fail("invalid", "A tool schema could not be built: \(error)", .invalid); return }
                 conv.tools = conv.typedTools
                 conv.session = appleMakeSession(instructions: instr, permissive: conv.permissive, tools: conv.tools, workingState: conv.workingState)
+                conv.sink.batchOf = { [weak conv] name, args in appleToolCallBatch(conv?.session, name: name, arguments: args) }
             }
             /* v6.8.8.8 s5 (F7): `toolMode: "required"`: the session must make its first batch of tool calls, then may call no
                more (Senses/AppleRequiredTools.swift). The answer says what ran: "required", or why not. */
@@ -548,7 +564,9 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                        prewarmed session for the rest of the run (93 sentences cold). Whatever the decision's outcome, a
                        new prewarmed session takes the one it took. Two questions asked at the same moment have two keys
                        and never share a slot; the same instructions asked twice at once leave the second cold. */
-                    defer { if warm != nil { self?.putWarm(instructions, permissive: permissiveDecision) } }
+                    // s7B (F3): and when none was found for instructions prewarmed before, so the slot heals itself.
+                    let refill = warm != nil || (self?.warmKnown(instructions, permissive: permissiveDecision) ?? false)
+                    defer { if refill { self?.putWarm(instructions, permissive: permissiveDecision) } }
                     var session = warm ?? appleMakeSession(instructions: instructions, permissive: permissiveDecision)   // stateless: a fresh session per decision
                     let ready = brokerNowMs()
                     var ranUnder = decideMode

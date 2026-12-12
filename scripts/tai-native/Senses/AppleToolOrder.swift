@@ -12,6 +12,13 @@
 // is typechecked by itself first (scripts/tai-native/build.mjs toolOrderFlags); only if it compiles is `-D LOCAI_TOOL_ORDER`
 // passed. A wrong spelling can never stop LocAI Senses building: the answer then carries no order (NSNull), and TypeScript
 // orders the calls by where each command's own words come in his sentence, or does only the first.
+//
+// v6.8.8.8 session 7B (Gate F, F4): the batch a call belongs to, as each toolCall chunk is sent. The model writes a batch of
+// calls, then waits for all their answers before it writes again. The read that ends at the first batch must know when it
+// holds the whole batch: `appleToolCallBatch` reads the session's record as the call arrives (its last `.toolCalls` entry
+// after the last prompt), finds the call in it by name and arguments, and gives the batch's size and the call's place in it
+// (the model's order). nil when this build or the OS cannot read the record, or the record does not yet hold the call:
+// TypeScript then keeps the whole read's way (every call answered, the reply waited for).
 
 import Foundation
 import FoundationModels
@@ -44,6 +51,37 @@ func appleToolCallOrder(_ session: LanguageModelSession) -> [[String: Any]]? {
             }
         }
         return out
+    }
+#endif
+    return nil
+}
+
+/// A JSON value as one text with its keys sorted, so two arguments are compared as values (a text is parsed first).
+func appleCanonicalJSON(_ value: Any) -> String {
+    var v = value
+    if let text = value as? String, let parsed = try? JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed]) { v = parsed }
+    if let data = try? JSONSerialization.data(withJSONObject: v, options: [.sortedKeys, .fragmentsAllowed]), let text = String(data: data, encoding: .utf8) { return text }
+    return String(describing: v)
+}
+
+/// F4: the batch a tool call belongs to: how many calls the model wrote in it and this call's place among them, read from
+/// the session's last `.toolCalls` entry after its last prompt. nil when it cannot be read or the call is not in it.
+func appleToolCallBatch(_ session: LanguageModelSession?, name: String, arguments: Any) -> (count: Int, index: Int)? {
+#if LOCAI_TOOL_ORDER
+    guard let session else { return nil }
+    if #available(macOS 26.0, *) {
+        var last: [(name: String, args: String)]? = nil
+        for entry in session.transcript {
+            switch entry {
+            case .prompt: last = nil
+            case .toolCalls(let calls): last = calls.map { (name: $0.toolName, args: appleCanonicalJSON($0.arguments.jsonString)) }
+            default: break
+            }
+        }
+        guard let batch = last, !batch.isEmpty else { return nil }
+        let want = appleCanonicalJSON(arguments)
+        guard let i = batch.firstIndex(where: { $0.name == name && $0.args == want }) else { return nil }
+        return (count: batch.count, index: i)
     }
 #endif
     return nil

@@ -20,7 +20,7 @@ import { NO_FILTERS, budgetView, filterTurns, firstWords, firstWordsSeconds, giv
 import type { InsightsTabProps } from './types';
 
 const MODEL_OPTIONS: ReadonlyArray<{ value: ModelFilter; label: string }> = [
-  { value: 'all', label: 'Any model' }, { value: 'apple', label: 'Apple' }, { value: 'qwen', label: 'Qwen' }, { value: 'apple-then-qwen', label: 'Apple then Qwen' }, { value: 'cloud', label: 'TAI Cloud' }, { value: 'private-cloud', label: 'Private cloud' },
+  { value: 'all', label: 'Any model' }, { value: 'apple', label: 'Apple' }, { value: 'qwen', label: whoAggregateLabel('qwen') }, { value: 'apple-then-qwen', label: whoAggregateLabel('apple-then-qwen') }, { value: 'cloud', label: 'TAI Cloud' }, { value: 'private-cloud', label: 'Private cloud' },
 ];
 const ROUTE_OPTIONS: ReadonlyArray<{ value: RouteFilter; label: string }> = [
   { value: 'all', label: 'Any route' }, { value: 'rules', label: 'Rules' }, { value: 'apple-model', label: "Apple's decision" }, { value: 'keyword-fallback', label: 'Keyword fallback' }, { value: 'web', label: 'Looked up on the web' },

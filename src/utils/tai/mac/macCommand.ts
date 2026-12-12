@@ -99,6 +99,8 @@ export const SEARCH_ENGINES: Readonly<Record<string, { name: string; url: string
   google: { name: 'Google', url: 'https://www.google.com/search?q=' }, bing: { name: 'Bing', url: 'https://www.bing.com/search?q=' },
   duckduckgo: { name: 'DuckDuckGo', url: 'https://duckduckgo.com/?q=' }, yahoo: { name: 'Yahoo', url: 'https://search.yahoo.com/search?p=' },
   brave: { name: 'Brave Search', url: 'https://search.brave.com/search?q=' }, ecosia: { name: 'Ecosia', url: 'https://www.ecosia.org/search?q=' },
+  // v6.8.8.8 s7B (F2a): YouTube's results page, so every brain can search it ("go to YouTube and play <song>").
+  youtube: { name: 'YouTube', url: 'https://www.youtube.com/results?search_query=' },
 });
 /** An engine's key from the name said (letters and digits, a closing "search" dropped). Pure. */
 export const engineKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/search$/, '');
