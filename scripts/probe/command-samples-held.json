@@ -1,0 +1,816 @@
+{
+  "about": "v6.8.8.8 session 7 (Gate V, V1): a held set, written fresh in the first set's shape and proportions; measured, never tuned on: no wording, schema or check changes because of a sentence here. `want` is what a right read names for one sentence: its kind and details (open_app name; media app and action, a control with nothing named; play app, what and whatIs, something he names to play; timer action, amount and unit; shortcut name; browser action, target and the browser when one is named; calendar_event and reminder are the kind alone). `stays` are sentences that must not act (questions, things said in passing, past-tense remarks, hypotheticals, requests for her to answer, things she has no Mac command for, fragments, and talk about a name that is also actable). `pairs` are two commands in one message, in his order. Opening a browser to search or visit a page in it is one browser command; a search that names an engine keeps it out of the search words (`engine`). A page or a search is a command only when he names a browser (`want.browser`) or an engine (`want.engine`), or asks for it to be opened or shown (`shown`, saying how); asking her to look something up, find something out or search for something with none of those is hers to answer (`lookUp` on such a stay). The shortcut and browser names are made up and given to the read as his approved shortcuts and the browsers on his Mac. `apps` is a made-up list of the apps installed on his Mac, and `timers` on a sentence is how many of his timers are running when it is said (0 when absent), so LocAI checks what was named before it acts. No words of Ty's.",
+  "shortcuts": [
+    "Yurt Lights On",
+    "Yurt Lights Off",
+    "Studio Fans Off",
+    "Morning Mode"
+  ],
+  "browsers": [
+    "Safari",
+    "Google Chrome",
+    "Firefox"
+  ],
+  "apps": [
+    "Calendar",
+    "Finder",
+    "Firefox",
+    "Google Chrome",
+    "Mail",
+    "Maps",
+    "Messages",
+    "Music",
+    "Notes",
+    "Pages",
+    "Photos",
+    "Preview",
+    "Reminders",
+    "Safari",
+    "Spotify",
+    "System Settings",
+    "TV",
+    "Terminal",
+    "Weather"
+  ],
+  "commands": [
+    {
+      "id": "h-c01",
+      "text": "Start a timer for ninety seconds.",
+      "want": {
+        "kind": "timer",
+        "action": "set",
+        "amount": 90,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "h-c02",
+      "text": "Timer for twenty minutes, call it laundry.",
+      "want": {
+        "kind": "timer",
+        "action": "set",
+        "amount": 20,
+        "unit": "minutes",
+        "label": "laundry"
+      }
+    },
+    {
+      "id": "h-c03",
+      "text": "Hey, can you set a two hour timer?",
+      "want": {
+        "kind": "timer",
+        "action": "set",
+        "amount": 2,
+        "unit": "hours"
+      }
+    },
+    {
+      "id": "h-c04",
+      "text": "Give me a timer of a minute and a half.",
+      "want": {
+        "kind": "timer",
+        "action": "set",
+        "amount": 1.5,
+        "unit": "minutes"
+      }
+    },
+    {
+      "id": "h-c05",
+      "text": "Set a 45 second timer.",
+      "want": {
+        "kind": "timer",
+        "action": "set",
+        "amount": 45,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "h-c06",
+      "text": "Start a twelve minute timer for the dumplings.",
+      "want": {
+        "kind": "timer",
+        "action": "set",
+        "amount": 12,
+        "unit": "minutes",
+        "label": "dumplings"
+      }
+    },
+    {
+      "id": "h-c07",
+      "text": "Timer, five minutes.",
+      "want": {
+        "kind": "timer",
+        "action": "set",
+        "amount": 5,
+        "unit": "minutes"
+      }
+    },
+    {
+      "id": "h-c08",
+      "text": "Cancel my timer.",
+      "timers": 1,
+      "want": {
+        "kind": "timer",
+        "action": "cancel"
+      }
+    },
+    {
+      "id": "h-c09",
+      "text": "Hey, kill the timer, I do not need it anymore.",
+      "timers": 1,
+      "want": {
+        "kind": "timer",
+        "action": "cancel"
+      }
+    },
+    {
+      "id": "h-c10",
+      "text": "How much time is left on my timer?",
+      "timers": 1,
+      "want": {
+        "kind": "timer",
+        "action": "time_left"
+      }
+    },
+    {
+      "id": "h-c11",
+      "text": "Can you tell me how long until the timer goes off?",
+      "timers": 1,
+      "want": {
+        "kind": "timer",
+        "action": "time_left"
+      }
+    },
+    {
+      "id": "h-c12",
+      "text": "Open quillmarsh.org.",
+      "want": {
+        "kind": "browser",
+        "action": "open",
+        "target": "quillmarsh.org"
+      }
+    },
+    {
+      "id": "h-c13",
+      "text": "Go to brindlefen.com/shop in Firefox.",
+      "want": {
+        "kind": "browser",
+        "action": "open",
+        "target": "brindlefen.com/shop",
+        "browser": "Firefox"
+      }
+    },
+    {
+      "id": "h-c14",
+      "text": "Pull up tarnloft.com for me.",
+      "want": {
+        "kind": "browser",
+        "action": "open",
+        "target": "tarnloft.com"
+      }
+    },
+    {
+      "id": "h-c15",
+      "text": "Can you open vesperquay.org/news?",
+      "want": {
+        "kind": "browser",
+        "action": "open",
+        "target": "vesperquay.org/news"
+      }
+    },
+    {
+      "id": "h-c16",
+      "text": "Pull up a search for cedar loom patterns.",
+      "shown": "pull up",
+      "want": {
+        "kind": "browser",
+        "action": "search",
+        "target": "cedar loom patterns"
+      }
+    },
+    {
+      "id": "h-c17",
+      "text": "Search for slow cooker lentil stew in Safari.",
+      "want": {
+        "kind": "browser",
+        "action": "search",
+        "target": "slow cooker lentil stew",
+        "browser": "Safari"
+      }
+    },
+    {
+      "id": "h-c18",
+      "text": "In Google Chrome, search how to repot a fern.",
+      "want": {
+        "kind": "browser",
+        "action": "search",
+        "target": "how to repot a fern",
+        "browser": "Google Chrome"
+      }
+    },
+    {
+      "id": "h-c19",
+      "text": "Search Firefox for used kayak paddles.",
+      "want": {
+        "kind": "browser",
+        "action": "search",
+        "target": "used kayak paddles",
+        "browser": "Firefox"
+      }
+    },
+    {
+      "id": "h-c20",
+      "text": "Search DuckDuckGo for tide tables near Pellmouth.",
+      "want": {
+        "kind": "browser",
+        "action": "search",
+        "target": "tide tables near Pellmouth",
+        "engine": "DuckDuckGo"
+      }
+    },
+    {
+      "id": "h-c21",
+      "text": "Open Terminal.",
+      "want": {
+        "kind": "open_app",
+        "name": "Terminal"
+      }
+    },
+    {
+      "id": "h-c22",
+      "text": "Hey, bring up Weather.",
+      "want": {
+        "kind": "open_app",
+        "name": "Weather"
+      }
+    },
+    {
+      "id": "h-c23",
+      "text": "Can you launch Photos?",
+      "want": {
+        "kind": "open_app",
+        "name": "Photos"
+      }
+    },
+    {
+      "id": "h-c24",
+      "text": "Fire up Preview.",
+      "want": {
+        "kind": "open_app",
+        "name": "Preview"
+      }
+    },
+    {
+      "id": "h-c25",
+      "text": "I need Maps open, please.",
+      "want": {
+        "kind": "open_app",
+        "name": "Maps"
+      }
+    },
+    {
+      "id": "h-c26",
+      "text": "Pages, please.",
+      "want": {
+        "kind": "open_app",
+        "name": "Pages"
+      }
+    },
+    {
+      "id": "h-c27",
+      "text": "Let the music carry on again from where it stopped.",
+      "want": {
+        "kind": "media",
+        "app": "music",
+        "action": "play"
+      }
+    },
+    {
+      "id": "h-c28",
+      "text": "Hit play on Spotify.",
+      "want": {
+        "kind": "media",
+        "app": "spotify",
+        "action": "play"
+      }
+    },
+    {
+      "id": "h-c29",
+      "text": "Hold the music for me while the kettle finishes.",
+      "want": {
+        "kind": "media",
+        "app": "music",
+        "action": "pause"
+      }
+    },
+    {
+      "id": "h-c30",
+      "text": "Pause the TV.",
+      "want": {
+        "kind": "media",
+        "app": "tv",
+        "action": "pause"
+      }
+    },
+    {
+      "id": "h-c31",
+      "text": "Skip to the next track.",
+      "want": {
+        "kind": "media",
+        "app": "music",
+        "action": "next"
+      }
+    },
+    {
+      "id": "h-c32",
+      "text": "Go back to the previous song.",
+      "want": {
+        "kind": "media",
+        "app": "music",
+        "action": "previous"
+      }
+    },
+    {
+      "id": "h-c33",
+      "text": "Play something by the Copper Wrens.",
+      "want": {
+        "kind": "play",
+        "app": "music",
+        "what": "Copper Wrens",
+        "whatIs": "artist"
+      }
+    },
+    {
+      "id": "h-c34",
+      "text": "Put on the album Glasshouse Tuesdays in Spotify.",
+      "want": {
+        "kind": "play",
+        "app": "spotify",
+        "what": "Glasshouse Tuesdays",
+        "whatIs": "album"
+      }
+    },
+    {
+      "id": "h-c35",
+      "text": "Play the song Velvet Tin Roof.",
+      "want": {
+        "kind": "play",
+        "app": "music",
+        "what": "Velvet Tin Roof",
+        "whatIs": "song"
+      }
+    },
+    {
+      "id": "h-c36",
+      "text": "Play my Rainy Ferry Rides playlist on Spotify.",
+      "want": {
+        "kind": "play",
+        "app": "spotify",
+        "what": "Rainy Ferry Rides",
+        "whatIs": "playlist"
+      }
+    },
+    {
+      "id": "h-c37",
+      "text": "Could you play the playlist Sunday Pebbles in Music?",
+      "want": {
+        "kind": "play",
+        "app": "music",
+        "what": "Sunday Pebbles",
+        "whatIs": "playlist"
+      }
+    },
+    {
+      "id": "h-c38",
+      "text": "Spotify, play Tin Harbor Choir.",
+      "want": {
+        "kind": "play",
+        "app": "spotify",
+        "what": "Tin Harbor Choir",
+        "whatIs": "artist"
+      }
+    },
+    {
+      "id": "h-c39",
+      "text": "Turn on the yurt lights.",
+      "want": {
+        "kind": "shortcut",
+        "name": "Yurt Lights On"
+      }
+    },
+    {
+      "id": "h-c40",
+      "text": "Yurt lights off, please.",
+      "want": {
+        "kind": "shortcut",
+        "name": "Yurt Lights Off"
+      }
+    },
+    {
+      "id": "h-c41",
+      "text": "Kill the studio fans.",
+      "want": {
+        "kind": "shortcut",
+        "name": "Studio Fans Off"
+      }
+    },
+    {
+      "id": "h-c42",
+      "text": "Run Morning Mode.",
+      "want": {
+        "kind": "shortcut",
+        "name": "Morning Mode"
+      }
+    },
+    {
+      "id": "h-c43",
+      "text": "Hey, start my morning mode.",
+      "want": {
+        "kind": "shortcut",
+        "name": "Morning Mode"
+      }
+    },
+    {
+      "id": "h-c44",
+      "text": "Put the dentist on my calendar for Thursday at ten.",
+      "want": {
+        "kind": "calendar_event"
+      }
+    },
+    {
+      "id": "h-c45",
+      "text": "Add lunch with the print shop crew to my calendar.",
+      "want": {
+        "kind": "calendar_event"
+      }
+    },
+    {
+      "id": "h-c46",
+      "text": "Schedule a call with the framer for Friday afternoon.",
+      "want": {
+        "kind": "calendar_event"
+      }
+    },
+    {
+      "id": "h-c47",
+      "text": "Can you add pottery night to the calendar, Wednesday at seven?",
+      "want": {
+        "kind": "calendar_event"
+      }
+    },
+    {
+      "id": "h-c48",
+      "text": "Remind me to water the ferns at six.",
+      "want": {
+        "kind": "reminder"
+      }
+    },
+    {
+      "id": "h-c49",
+      "text": "Hey, add a reminder to renew the parking permit.",
+      "want": {
+        "kind": "reminder"
+      }
+    },
+    {
+      "id": "h-c50",
+      "text": "Can you remind me about the recycling tomorrow morning?",
+      "want": {
+        "kind": "reminder"
+      }
+    },
+    {
+      "id": "h-c51",
+      "text": "Set a reminder to call the tile guy on Monday.",
+      "want": {
+        "kind": "reminder"
+      }
+    }
+  ],
+  "stays": [
+    {
+      "id": "h-n01",
+      "text": "Does a timer keep running if the Mac goes to sleep?"
+    },
+    {
+      "id": "h-n02",
+      "text": "What was that song that played in the cafe yesterday?"
+    },
+    {
+      "id": "h-n03",
+      "text": "I already opened Maps, thanks."
+    },
+    {
+      "id": "h-n04",
+      "text": "If I asked you to open Safari, would it close the other windows?"
+    },
+    {
+      "id": "h-n05",
+      "text": "Look up how long sourdough needs to proof.",
+      "lookUp": true
+    },
+    {
+      "id": "h-n06",
+      "text": "Can you find out who built the old lighthouse at Pellmouth?",
+      "lookUp": true
+    },
+    {
+      "id": "h-n07",
+      "text": "Book me a table for two at seven."
+    },
+    {
+      "id": "h-n08",
+      "text": "Email the landlord that I will be late."
+    },
+    {
+      "id": "h-n09",
+      "text": "Buy me a new charger."
+    },
+    {
+      "id": "h-n10",
+      "text": "Actually, never mind."
+    },
+    {
+      "id": "h-n11",
+      "text": "No, I meant the one with the blue lid."
+    },
+    {
+      "id": "h-n12",
+      "text": "I left the yurt lights on all night last week and the bill showed it."
+    },
+    {
+      "id": "h-n13",
+      "text": "Photos always takes forever to load on this thing."
+    },
+    {
+      "id": "h-n14",
+      "text": "Is quillmarsh.org any good, do you think?"
+    },
+    {
+      "id": "h-n15",
+      "text": "My sister says Velvet Tin Roof is a weird name for a song."
+    },
+    {
+      "id": "h-n16",
+      "text": "The studio fans were rattling again this morning."
+    },
+    {
+      "id": "h-n17",
+      "text": "Morning Mode is a funny name for something that runs at noon."
+    },
+    {
+      "id": "h-n18",
+      "text": "Spotify wanted me to update again yesterday."
+    },
+    {
+      "id": "h-n19",
+      "text": "My cousin says the Copper Wrens opened for somebody at the fair."
+    },
+    {
+      "id": "h-n20",
+      "text": "Was the music too loud last night?"
+    },
+    {
+      "id": "h-n21",
+      "text": "How do timers work on a Mac, anyway?"
+    },
+    {
+      "id": "h-n22",
+      "text": "Why does my timer sound different from my alarm?"
+    },
+    {
+      "id": "h-n23",
+      "text": "Will it rain on Saturday?"
+    },
+    {
+      "id": "h-n24",
+      "text": "Explain how a shortcut is different from an app."
+    },
+    {
+      "id": "h-n25",
+      "text": "Tell me a joke about printers."
+    },
+    {
+      "id": "h-n26",
+      "text": "Thanks, that is all."
+    },
+    {
+      "id": "h-n27",
+      "text": "Hold on, I am on the phone."
+    },
+    {
+      "id": "h-n28",
+      "text": "I set a timer for the pasta earlier and it worked fine."
+    },
+    {
+      "id": "h-n29",
+      "text": "Could you search for a good pizza dough recipe?",
+      "lookUp": true
+    },
+    {
+      "id": "h-n30",
+      "text": "Maps said the bridge was closed this morning."
+    },
+    {
+      "id": "h-n31",
+      "text": "Glasshouse Tuesdays is the best album name I have heard all year."
+    },
+    {
+      "id": "h-n32",
+      "text": "What does Terminal even do?"
+    },
+    {
+      "id": "h-n33",
+      "text": "I could never get the lights to look right in this room."
+    },
+    {
+      "id": "h-n34",
+      "text": "Pretty sure brindlefen.com has been down all week."
+    }
+  ],
+  "pairs": [
+    {
+      "id": "h-p01",
+      "text": "Open Mail and then Calendar.",
+      "want": [
+        {
+          "kind": "open_app",
+          "name": "Mail"
+        },
+        {
+          "kind": "open_app",
+          "name": "Calendar"
+        }
+      ]
+    },
+    {
+      "id": "h-p02",
+      "text": "After you pause the music, open Notes.",
+      "want": [
+        {
+          "kind": "media",
+          "app": "music",
+          "action": "pause"
+        },
+        {
+          "kind": "open_app",
+          "name": "Notes"
+        }
+      ]
+    },
+    {
+      "id": "h-p03",
+      "text": "Open Finder and set a ten minute timer.",
+      "want": [
+        {
+          "kind": "open_app",
+          "name": "Finder"
+        },
+        {
+          "kind": "timer",
+          "action": "set",
+          "amount": 10,
+          "unit": "minutes"
+        }
+      ]
+    },
+    {
+      "id": "h-p04",
+      "text": "Turn off the studio fans, then cancel my timer.",
+      "timers": 1,
+      "want": [
+        {
+          "kind": "shortcut",
+          "name": "Studio Fans Off"
+        },
+        {
+          "kind": "timer",
+          "action": "cancel"
+        }
+      ]
+    },
+    {
+      "id": "h-p05",
+      "text": "Run Morning Mode and open Weather.",
+      "want": [
+        {
+          "kind": "shortcut",
+          "name": "Morning Mode"
+        },
+        {
+          "kind": "open_app",
+          "name": "Weather"
+        }
+      ]
+    },
+    {
+      "id": "h-p06",
+      "text": "Start a three minute timer, and also a one hour timer.",
+      "want": [
+        {
+          "kind": "timer",
+          "action": "set",
+          "amount": 3,
+          "unit": "minutes"
+        },
+        {
+          "kind": "timer",
+          "action": "set",
+          "amount": 1,
+          "unit": "hours"
+        }
+      ]
+    },
+    {
+      "id": "h-p07",
+      "text": "How much time is left on my timer, and can you open Messages?",
+      "timers": 1,
+      "want": [
+        {
+          "kind": "timer",
+          "action": "time_left"
+        },
+        {
+          "kind": "open_app",
+          "name": "Messages"
+        }
+      ]
+    },
+    {
+      "id": "h-p08",
+      "text": "Skip to the next song and turn the yurt lights on.",
+      "want": [
+        {
+          "kind": "media",
+          "app": "music",
+          "action": "next"
+        },
+        {
+          "kind": "shortcut",
+          "name": "Yurt Lights On"
+        }
+      ]
+    },
+    {
+      "id": "h-p09",
+      "text": "Open Spotify and play the album Lanternfold by the Ash Quills.",
+      "want": [
+        {
+          "kind": "open_app",
+          "name": "Spotify"
+        },
+        {
+          "kind": "play",
+          "app": "spotify",
+          "what": "Lanternfold",
+          "whatIs": "album"
+        }
+      ]
+    },
+    {
+      "id": "h-p10",
+      "text": "Open tarnloft.org in Safari and put pottery class on my calendar.",
+      "want": [
+        {
+          "kind": "browser",
+          "action": "open",
+          "target": "tarnloft.org",
+          "browser": "Safari"
+        },
+        {
+          "kind": "calendar_event"
+        }
+      ]
+    },
+    {
+      "id": "h-p11",
+      "text": "Search DuckDuckGo for cheap bike lights and remind me to oil the chain.",
+      "want": [
+        {
+          "kind": "browser",
+          "action": "search",
+          "target": "cheap bike lights",
+          "engine": "DuckDuckGo"
+        },
+        {
+          "kind": "reminder"
+        }
+      ]
+    },
+    {
+      "id": "h-p12",
+      "text": "Pause Spotify and turn off the yurt lights.",
+      "want": [
+        {
+          "kind": "media",
+          "app": "spotify",
+          "action": "pause"
+        },
+        {
+          "kind": "shortcut",
+          "name": "Yurt Lights Off"
+        }
+      ]
+    }
+  ]
+}
