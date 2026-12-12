@@ -1,10 +1,10 @@
-# v6.8.8.8: session 7B closed at Gate L (Gates C, F and L built; CI pending on the last code push; NOT RELEASED; in progress on claude/keen-faraday-rs7esi)
+# v6.8.8.8: session 7B closed at Gate L (Gates C, F and L built; CI green on `172b4262`; NOT RELEASED; in progress on claude/keen-faraday-rs7esi)
 
 From `main` after PR #126 (v6.8.8.7 merged). Branch `claude/keen-faraday-rs7esi`. Plan: [PLAN](docs/build-contract/v6.8.8.8/PLAN.md). Kickoffs: [SESSION_1](docs/build-contract/v6.8.8.8/SESSION_1.md), [SESSION_2](docs/build-contract/v6.8.8.8/SESSION_2.md), [SESSION_3](docs/build-contract/v6.8.8.8/SESSION_3.md), [SESSION_4](docs/build-contract/v6.8.8.8/SESSION_4.md), SESSION_5 to [SESSION_7](docs/build-contract/v6.8.8.8/SESSION_7.md), [SESSION_7B](docs/build-contract/v6.8.8.8/SESSION_7B.md). Reports: [GATE_S1](docs/build-contract/v6.8.8.8/GATE_S1.md), [GATE_S2](docs/build-contract/v6.8.8.8/GATE_S2.md), [GATE_S3](docs/build-contract/v6.8.8.8/GATE_S3.md), [GATE_S4](docs/build-contract/v6.8.8.8/GATE_S4.md), GATE_S5 and GATE_S6 in the same folder, [GATE_S7](docs/build-contract/v6.8.8.8/GATE_S7.md). No builder merges. `package.json` stays 6.8.8.7.
 
 ## Session 7B
 
-Built and checked on Linux; nothing here is owner-Mac acceptance. Status: closed at Gate L; CI on the last code push is pending ([RESUME](RESUME.md)). Starts from `aa873011` (session 7 at its PAUSE). Kickoff: [SESSION_7B](docs/build-contract/v6.8.8.8/SESSION_7B.md). Report: [GATE_S7](docs/build-contract/v6.8.8.8/GATE_S7.md), "Session 7B". The command read is live as `simple` for timer, browser, calendar_event, reminder, open_app and play (`LIVE_COMMAND_READ`, `LIVE_COMMAND_KINDS`), behind his switch (on by default). Nothing of Gate L was tried on Ty's Mac.
+Built and checked on Linux; nothing here is owner-Mac acceptance. Status: closed at Gate L; CI is green on `172b4262` ([run 49030620120](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/49030620120); [RESUME](RESUME.md)). Starts from `aa873011` (session 7 at its PAUSE). Kickoff: [SESSION_7B](docs/build-contract/v6.8.8.8/SESSION_7B.md). Report: [GATE_S7](docs/build-contract/v6.8.8.8/GATE_S7.md), "Session 7B". The command read is live as `simple` for timer, browser, calendar_event, reminder, open_app and play (`LIVE_COMMAND_READ`, `LIVE_COMMAND_KINDS`), behind his switch (on by default). Nothing of Gate L was tried on Ty's Mac.
 
 | Gate | State |
 |---|---|
@@ -17,9 +17,10 @@ Built and checked on Linux; nothing here is owner-Mac acceptance. Status: closed
 | Gate L, L1c (`calendarCreateRequest`, `reminderCreateRequest`, `withReminderRequests` gone; the drafts and `withCalendarRequests`' refusals stay) | in `61980f54` |
 | Gate L, L2 (per kind not live, open_app and play, and the removed forms' numbers) | in GATE_S7 "Session 7B" |
 | Gate L, L3 (stale text in the touched files; the planner's PART147 section 693 was not given to the builder) | DONE for what was found |
-| Gate L, tests, then the push after Gate L's tests (runs CI) | CI: pending |
+| Gate L, tests, then the push after Gate L's tests (runs CI) | `9495f2c1`: run [49028186660](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/49028186660) **failure**, one file (quick lane 268 of 269; `v6886-s5a-gate-k.ts` counted the typed router's yes or no as a second routing decision); everything else passed, LocAI Senses built. |
+| Gate L, the fix (rule 19: the test counts `TaiTurnRoute` only) | `172b4262`: run [49030620120](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/49030620120) **green**, receipt VALID 10 pass, 0 fail, 7 N/A; quick lane 28 files, planned from the red run (Gate C's C2, first proof on the CI Mac); LocAI Senses built. The green tip. |
 
-Swift not compiled in the container: `AppleModelModule.swift` and `AppleToolOrder.swift` (and `AppleRequiredTools.swift` deleted in Gate L); the CI Mac compiled the 7B-before-Gate-L versions (run [49019045344](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/49019045344), no compiler error); Gate L's Swift is compiled by the pending run. LocAI Senses rebuilds at Ty's restart. Not tested on Ty's Mac: everything in this session.
+Swift not compiled in the container: `AppleModelModule.swift` and `AppleToolOrder.swift` (and `AppleRequiredTools.swift` deleted in Gate L); the CI Mac compiled the 7B-before-Gate-L versions (run [49019045344](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/49019045344), no compiler error); Gate L's Swift was compiled by runs 49028186660 and 49030620120 (no compiler error). LocAI Senses rebuilds at Ty's restart. Not tested on Ty's Mac: everything in this session.
 
 ## Session 7
 
