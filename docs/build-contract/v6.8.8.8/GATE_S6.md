@@ -1,4 +1,4 @@
-# v6.8.8.8, session 6: Gate D pushed, PAUSE 1 (Gate T building; Gate G after pause 1)
+# v6.8.8.8, session 6: closed (Gates D and T pushed; Gate G partly built as work in progress; G1, G2, G5 NOT DONE)
 
 Base: `c4e3e32f` (session 5's tip). Branch `claude/keen-faraday-rs7esi`. Kickoff [SESSION_6](SESSION_6.md) (version 1 of 12-11 20:33 ET, with the planner's addendum of 20:55). Built and checked on Linux; nothing here is owner-Mac acceptance. `package.json` stays 6.8.8.7. The on-device command read stays off in the app.
 
@@ -9,7 +9,11 @@ Base: `c4e3e32f` (session 5's tip). Branch `claude/keen-faraday-rs7esi`. Kickoff
 | work in progress | `62ab869d`, `9e46d1e6` | `[skip ci]`: saved so nothing was lost (the stop hook asks for every change pushed). They carry Gate D's code and, ahead of Gate T's push, parts of Gate T already written: T1's guard (`capabilities/actionTruth.ts`), T2's Swift half (`Senses/MediaModule.swift`), T3's function (`mac/macCommand.ts` `wholeBrowserCommands`, not yet wired) and T4 (`evals.mjs` `storedFailureRead`). Their tests come with Gate T. |
 | D | `b9de4eb2` | run [48918473269](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/48918473269) **success**, 02:19Z to 02:32Z on 12-12: receipt VALID 14 pass, 0 fail, 0 not run; quick lane PASS (planned from the last green run 4ca50c26: 328 files in three shards and 10 alone, 0 escalations, 0 flaky); LocAI Senses built; the Swift-only test files passed; the LocAIEvals package check N/A (needs full Xcode) |
 | work in progress | `55900bc5` | `[skip ci]`: Gate T's code before its tests |
-| T | the commit "v6.8.8.8 s6 Gate T" (after `6f304d0b`, the tests in progress) | `[skip ci]` (the kickoff: Gate T's push runs no CI; the next run is Gate G's, before PAUSE 2) |
+| work in progress | `6f304d0b` | `[skip ci]`: Gate T's tests as they stood while being written |
+| T | `dc50a53b` | `[skip ci]` (the kickoff: Gate T's push runs no CI). Not yet run on the CI Mac. |
+| G, work in progress | `c7755ed2`, `d896dcc0` | `[skip ci]`: G3, G4, G6's live path and G7 with their tests. Not run on the CI Mac. Gate G was never pushed as a whole gate (G1, G2, G5 not done), so its CI run before pause 2 never happened. |
+
+**The only green tip of this session is `b9de4eb2` (Gate D).** The branch tip `d896dcc0` also carries Gate T and Gate G's work in progress, which no CI run has checked. Session 7 runs CI before Ty pulls again.
 
 Before the push (rule 20): `npx tsc -b`; `node scripts/preflight.mjs`; the new and edited tests. The quick lane was never run in the container.
 
@@ -77,6 +81,28 @@ New: `tests/live-session/v6888-s6-gate-t.ts` (T1 at the seam, `deedSentencesOf`,
 
 LocAI Senses changed (Swift): `MediaModule.swift`, so it rebuilds again at pause 2's restart.
 
-## Gate G
+## Gate G: the gate hardened (partly built; session 6 closed by Ty's word before pause 1's file came)
 
-After pause 1, from Ty's file.
+Session 6 was closed here on Ty's instruction: G1, G2 and G5 were not built and no file was waited for; session 7 replaces them from Ty's answers file. What is built is work in progress (`c7755ed2`, `d896dcc0`), with tests, not run on the CI Mac.
+
+| Item | State | What it is |
+|---|---|---|
+| G1 | **NOT DONE** | Needs D2's numbers from Ty's pause 1 file (the collapse measured apart). Session 7. |
+| G2 | **NOT DONE** | Needs D1's file (what Apple's tool call returns for an app). Note: D6 (a tool argument keeps its own optional mark; `which` and `target` are required now) is the likeliest cause and is already built; the file will say whether it was. Session 7. |
+| G3 | built, work in progress | A fifth candidate, `agreed` (`router/commandRead.ts`): `actQuestion` and a new `talkQuestion` (framed from the other side: only talk about one of these, a question about how it works, or something for her to answer), asked at the same moment (`Promise.all`), each on its own prewarmed session; it acts (the gated tools session, required mode) only when act is true and talk is false; a disagreement is a no, recorded as `agreement`. Probe step `replay-commands-agreed` (after gated) with `cmdAgreedDisagreed`. No sentence of the samples in either question (tested). |
+| G4 | built, work in progress | LocAI checks what was named before it acts, in the one place the read's commands are made (`settle`, after T3, so an engine taken from the words counts): an app LocAI Senses finds on this Mac (`apps.find`; live `appOnThisMac`), a running timer for "time left" and "cancel" (live `timersNow`), a page with an address or a page or search naming a browser or an engine (`commandCheck`, `webAddressLike`); a shortcut is one of his already. What fails is not a command; the turn goes on with `tried` (`checkedLine`). The samples gain a made-up `apps` list and `timers` on c26 to c29 and p11. **Open question for Ty or the planner:** sample c39 ("Pull up a web search for …", a command by F5a because he asks for it shown) names no browser or engine, so G4 as worded keeps every candidate from acting on it. Either G4 also passes a search he asks to be shown, or c39 names a browser or an engine. Built as the kickoff words it. |
+| G5 | **NOT DONE** | Needs D4's counts from Ty's file. Session 7. |
+| G6 | live path built, work in progress; the kinds NOT set | His trial switch reads with `TRIAL_COMMAND_READ` (still `plain`) and acts only on `TRIAL_COMMAND_KINDS`, which is **empty** (no measurement from this session's run); every other sentence goes on to the deep brain (`router.ts` `readCommandsFirst`: `named`, `heldBack`). `LIVE_COMMAND_KINDS` is empty and `LIVE_COMMAND_READ` null: nothing is live without the switch. The turn's record writes one `commandFirst` with `named`, `heldBack` and `deepAsked` (false when the read ran the command and no deep brain was asked). The tools session now lives in the app (`commandRead.ts` `askToolsBy`; live `appleCommandAskTools`), so a tool-route candidate can run live; the probe calls the same code. The candidate and the kinds are session 7's, from Ty's numbers. |
+| G7 | built, work in progress | The bar (`replay-commands-lib.mjs` `passingKinds`): a kind passes with a candidate when, in one run, no false start named it (through `KIND_COVERS`), it had no wrong action, it was acted on at least once (the builder's addition: a kind never acted on proves nothing; Ty's to change), and the candidate's first questions add under 500 ms on a turn that is not a command. Receipt `<p>PassKinds` per candidate; the last step lists them for every candidate. Session 5's bar is gone (rule 19). |
+
+### Gate G tests (work in progress)
+
+- New: `tests/live-session/v6888-s6-gate-g.ts` (12 claims: G3, G4, G6, `askToolsBy`).
+- Rewritten (rule 19; lines in TEST_DISPOSITION.md): `scripts/probe/replay-commands.test.mjs` (five candidates, the agreed step, `passingKinds`, G4 through the probe; 58 of 58), `v6888-s4-gate-r.ts`, `v6888-s3-gate-r.ts`, `v6887-s5-two-commands.ts`, `v6887-s4-command-read.ts`, `v6887-s5-decide-kinds.ts`.
+- Receipt sizes now: plain 63, fewer 62, tools 61, gated 63, agreed 64 (the row's limit: one more number on that step means dropping one), collapse 47.
+
+## Close
+
+- Pushed: Gate D (`b9de4eb2`, green), Gate T (`dc50a53b`, `[skip ci]`), Gate G's work in progress (`d896dcc0`, `[skip ci]`), this close (`[skip ci]`).
+- NOT DONE: G1, G2, G5; G6's candidate and kinds; Gate G's CI run; PAUSE 2. Session 7 replaces them from Ty's answers file.
+- Not tested on Ty's Mac: everything in this session.

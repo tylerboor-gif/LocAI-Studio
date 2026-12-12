@@ -1,17 +1,18 @@
-# v6.8.8.8: session 6 at PAUSE 1, Gate D pushed (NOT RELEASED; in progress on claude/keen-faraday-rs7esi)
+# v6.8.8.8: session 6 closed (Gates D and T pushed; Gate G partly built; NOT RELEASED; in progress on claude/keen-faraday-rs7esi)
 
 From `main` after PR #126 (v6.8.8.7 merged). Branch `claude/keen-faraday-rs7esi`. Plan: [PLAN](docs/build-contract/v6.8.8.8/PLAN.md). Kickoffs: [SESSION_1](docs/build-contract/v6.8.8.8/SESSION_1.md), [SESSION_2](docs/build-contract/v6.8.8.8/SESSION_2.md), [SESSION_3](docs/build-contract/v6.8.8.8/SESSION_3.md), [SESSION_4](docs/build-contract/v6.8.8.8/SESSION_4.md). Reports: [GATE_S1](docs/build-contract/v6.8.8.8/GATE_S1.md), [GATE_S2](docs/build-contract/v6.8.8.8/GATE_S2.md), [GATE_S3](docs/build-contract/v6.8.8.8/GATE_S3.md), [GATE_S4](docs/build-contract/v6.8.8.8/GATE_S4.md). No builder merges. `package.json` stays 6.8.8.7.
 
 ## Session 6
 
-Built and checked on Linux; nothing here is owner-Mac acceptance. Status: Gate D pushed, PAUSE 1 (Gate T is being built while Ty runs it; Gate G after). Base `c4e3e32f`. Kickoff: [SESSION_6](docs/build-contract/v6.8.8.8/SESSION_6.md). Report: [GATE_S6](docs/build-contract/v6.8.8.8/GATE_S6.md).
+Built and checked on Linux; nothing here is owner-Mac acceptance. Status: closed on Ty's word before pause 1's file came: Gates D and T pushed; Gate G's G3, G4, G6 live path and G7 built as work in progress with tests; G1, G2, G5 NOT DONE (session 7, from Ty's answers file). Base `c4e3e32f`. Kickoff: [SESSION_6](docs/build-contract/v6.8.8.8/SESSION_6.md). Report: [GATE_S6](docs/build-contract/v6.8.8.8/GATE_S6.md).
 
 | Gate | State |
 |---|---|
 | Gate D (D1 every question and answer kept in a local file with masks; D2 the collapse measured apart, seven arms; D3 every reader says why it gave nothing; D4 pair counts; D5 Ty's one command; D6 a tool argument keeps its own optional mark; D7 media is two kinds, `media` and `play`) | `b9de4eb2`: run [48918473269](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/48918473269) **success**, 02:19Z to 02:32Z on 12-12: receipt VALID 14 pass, 0 fail, 0 not run; quick lane PASS (planned from the last green run 4ca50c26: 328 files in three shards and 10 alone, 0 escalations, 0 flaky); LocAI Senses built; the Swift-only test files passed; the LocAIEvals package check N/A (needs full Xcode) |
-| Gate T (T1 the cause at the request, the result as what LocAI did on that turn, the rule's new sentence, the guard `DEED_NOT_REPEATED` and `repeatedDeed`; T2 what Music did, `notStarted`; T3 one browser command, `withEngineFromWords`, `browserOfName`, `wholeBrowserCommands`; T4 the stored red box read as Z1 reads a new one) | built, tests written (`v6888-s6-gate-t`, mounted and script tests); pushed with [skip ci] (commit to be filled); code before its tests in `55900bc5` |
+| Gate T (T1 the cause at the request, the result as what LocAI did on that turn, the rule's new sentence, the guard `DEED_NOT_REPEATED` and `repeatedDeed`; T2 what Music did, `notStarted`; T3 one browser command, `withEngineFromWords`, `browserOfName`, `wholeBrowserCommands`; T4 the stored red box read as Z1 reads a new one) | `dc50a53b`, tests written (`v6888-s6-gate-t`, mounted and script tests); `[skip ci]`, not run on the CI Mac (code before its tests in `55900bc5`) |
+| Gate G (G3 `agreed`; G4 checks before acting; G6 live path with empty kinds, the tools session in the app; G7 the bar, `PassKinds`) | work in progress `c7755ed2`, `d896dcc0` with tests (`v6888-s6-gate-g`, the probe test rewritten); `[skip ci]`, not run on the CI Mac. **G1, G2, G5 NOT DONE; G6's candidate and kinds not set.** |
 
-PAUSE 1: Ty's one command (about 15 minutes, no private-cloud call) is in [RESUME](RESUME.md). Not tested on his Mac: everything in this session.
+The only green tip of the session is `b9de4eb2` (Gate D). PAUSE 1's command is in [RESUME](RESUME.md). Not tested on Ty's Mac: everything in this session.
 
 ## Session 5
 
