@@ -33,20 +33,24 @@ import { join, relative } from 'node:path';
 import { bundleApp, senses, appleReady, median } from './pickup-lib.mjs';
 
 export const appCode = (root) => bundleApp(root, [
-  "export { COMMAND_READ_CANDIDATES, LIVE_COMMAND_READ, COMMAND_READ_KINDS, KIND_COVERS, FEWER_KINDS, commandTools, readCommand, firstQuestion, fewerQuestion, actQuestion, firstQuestionNoneFirst, firstQuestionLean, actQuestionLean } from './src/utils/tai/router/commandRead';",
+  "export { COMMAND_READ_CANDIDATES, LIVE_COMMAND_READ, COMMAND_READ_KINDS, KIND_COVERS, FEWER_KINDS, commandTools, readCommand, firstQuestion, fewerQuestion, actQuestion, firstQuestionNoneFirst, firstQuestionLean, actQuestionLean, talkQuestion, askToolsBy, TOOLS_MAX_TOKENS as APP_TOOLS_MAX_TOKENS } from './src/utils/tai/router/commandRead';",
   "export { PERSONA_RECORD } from './src/utils/tai/personaRecord';",
   "export { decisionPrompt } from './src/utils/tai/router/intents';",
 ].join('\n'), 'replay-commands');
 
-/** The proposed bar (session 5, Ty's to change at the pause): no false start; no more than 1 wrong action in 20 acted;
- *  under 500 ms added to a turn that is not a command; it acts on at least half of the single commands. A kind goes live
- *  only if it had no wrong action in the run. */
-export const WRONG_PER_ACTED = 1 / 20, FIRST_MS_UNDER = 500, ACTED_SHARE = 0.5;
+/** v6.8.8.8 s6 (G7): the bar, Ty's to change at pause 2. A kind may go live with a candidate when, in one run, no false
+ *  start named it, it had no wrong action, it was acted on at least once (a kind never acted on proves nothing), and the
+ *  candidate's first questions together add under FIRST_MS_UNDER to a turn that is not a command (the median on the
+ *  sentences that must not act; `agreed` asks its two at once, so its time is the pair's). It replaces session 5's bar
+ *  (rule 19). */
+export const FIRST_MS_UNDER = 500;
 /** The kinds a sample command can be, in the order the receipt lists them. */
 export const SAMPLE_KINDS = Object.freeze(['open_app', 'media', 'play', 'timer', 'shortcut', 'browser', 'calendar_event', 'reminder']);
 /** The names each candidate can answer with (its false starts are counted by these). */
 const SIX_TOOLS = Object.freeze(['open', 'media', 'play', 'timer', 'shortcut', 'add']);
-export const NAMES_OF = Object.freeze({ plain: SAMPLE_KINDS, fewer: Object.freeze(['open', 'media', 'play', 'timer', 'shortcut', 'calendar_event', 'reminder']), tools: SIX_TOOLS, gated: SIX_TOOLS });
+export const NAMES_OF = Object.freeze({ plain: SAMPLE_KINDS, fewer: Object.freeze(['open', 'media', 'play', 'timer', 'shortcut', 'calendar_event', 'reminder']), tools: SIX_TOOLS, gated: SIX_TOOLS, agreed: SIX_TOOLS });
+/** The candidates that ask through the tools session (their pairs are counted in calls). */
+const TOOL_ROUTE = new Set(['tools', 'gated', 'agreed']);
 const say = (ctx, t) => { try { (ctx.out ?? process.stdout).write(`${t}\n`); } catch { /* no terminal */ } };
 const copy = (schema) => ({ name: schema.name, fields: schema.fields.map((f) => ({ ...f, ...(f.choices ? { choices: [...f.choices] } : {}) })) });
 const norm = (s) => String(s ?? '').toLowerCase().replace(/\.app$/, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -137,50 +141,27 @@ export const MASK_BITS = 26;
 export const maskOf = (rows, test) => rows.slice(0, MASK_BITS).reduce((m, r, i) => (test(r) ? m + 2 ** i : m), 0);
 /** The ids a mask names, from that list (for reading a receipt). Pure. */
 export const idsOfMask = (mask, list) => list.filter((_, i) => i < MASK_BITS && Math.floor(mask / 2 ** i) % 2 === 1).map((c) => c.id);
-/** Does a candidate meet the proposed bar? No false start; at most 1 wrong action in 20 acted; its first question under
- *  500 ms on a sentence that must not act; acted on at least half of the single commands. Pure. */
-export function meetsBar(metrics, a, counts) {
-  const p = commandPrefix(a), n = (k) => metrics[`${p}${k}`];
-  return n('Acted') != null && n('FalseStarts') === 0 && n('ActedWrong') <= n('Acted') * WRONG_PER_ACTED
-    && n('FirstMs') >= 0 && n('FirstMs') < FIRST_MS_UNDER && n('ActedCommands') >= Math.ceil(counts.commands * ACTED_SHARE);
+/** G7: the kinds that pass the bar with a candidate in one run (the receipt's `<p>PassKinds`, a bitmask over SAMPLE_KINDS).
+ *  `covers`: the app's KIND_COVERS, so a false start naming fewer's `open` holds back both an app and a page. Pure. */
+export function passingKinds(metrics, a, covers) {
+  const p = commandPrefix(a), first = metrics[`${p}FirstMs`];
+  if (!(Number.isFinite(first) && first >= 0 && first < FIRST_MS_UNDER)) return [];
+  const startedOn = (k) => (NAMES_OF[a] ?? []).some((n) => (covers[n] ?? []).includes(k) && metrics[`${p}Start${cap(n)}`] > 0);
+  return SAMPLE_KINDS.filter((k) => metrics[`${p}Acted${cap(k)}`] > 0 && metrics[`${p}Wrong${cap(k)}`] === 0 && !startedOn(k));
 }
-/** The candidates that meet the bar: then the most acted right, then the least time added to a turn that is not a command. Pure. */
-export function commandWinner(metrics, candidates, counts) {
-  const p = commandPrefix;
-  return [...candidates.filter((a) => meetsBar(metrics, a, counts))].sort((a, b) => metrics[`${p(b)}ActedRight`] - metrics[`${p(a)}ActedRight`] || metrics[`${p(a)}FirstMs`] - metrics[`${p(b)}FirstMs`])[0] ?? null;
-}
-/** The kinds that could go live with a candidate: acted on at least once, never wrong, in this run. Pure. */
-export const cleanKinds = (metrics, a) => SAMPLE_KINDS.filter((k) => metrics[`${commandPrefix(a)}Acted${cap(k)}`] > 0 && metrics[`${commandPrefix(a)}Wrong${cap(k)}`] === 0);
+/** The kinds a PassKinds mask names. Pure. */
+export const kindsOfMask = (mask) => SAMPLE_KINDS.filter((_, i) => Math.floor(mask / 2 ** i) % 2 === 1);
 
 /** F6: the answer's cap: room for two calls with their arguments and the one word after them (it was 16 tokens). */
 export const TOOLS_MAX_TOKENS = 256;
-/** R2 `tools`, F7 `gated`: one session of Apple's on-device model with the command tools, asked his message; each call it
- *  makes is answered "Noted." (nothing runs), and the session is closed (as Apple's guidance for the required mode says).
- *  `required`: the session must call (Apple's required tool-calling mode). Returns the calls in order and the mode Senses
- *  says it ran. D1: each call keeps its arguments exactly as the chunk carried them (`raw`, before any reading), when it
- *  arrived (`atMs`, from the reply's start) and, D4, whether an earlier call had already been answered by then
- *  (`afterAnswer`: a second call in the first batch arrives before the first is answered); and the session's words after
- *  its calls (`reply`). */
-export const toolsAsk = (ctx, prompt) => async (instructions, tools, _signal, opts = {}) => {
-  const sessionId = `cmd-tools-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, t0 = performance.now();
-  const o = await senses(ctx, 'appleModel', 'open', { sessionId, instructions, tools: tools.map((t) => ({ ...t, fields: t.fields.map((f) => ({ ...f, ...(f.choices ? { choices: [...f.choices] } : {}) })) })), toolDeadlineMs: 3000, ...(opts.required ? { toolMode: 'required' } : {}) }, { deadlineMs: 15000 });
-  if (!o.ok) throw Object.assign(new Error('open failed'), { code: o.code });
-  const toolMode = typeof o.result?.toolMode === 'string' ? o.result.toolMode : null;
-  const calls = [], answers = [];
-  let answered = 0, reply = null;
-  try {
-    const began = performance.now();
-    const r = await senses(ctx, 'appleModel', 'respond', { sessionId, prompt, stream: true, temperature: 0, maxTokens: TOOLS_MAX_TOKENS }, { deadlineMs: 20000, onChunk: (c) => {
-      if (c?.type !== 'toolCall') return;
-      let a = c.arguments; if (typeof a === 'string') { try { a = JSON.parse(a); } catch { a = {}; } }
-      calls.push({ name: String(c.name ?? ''), arguments: a && typeof a === 'object' && !Array.isArray(a) ? a : {}, raw: c.arguments ?? null, atMs: Math.round(performance.now() - began), afterAnswer: answered > 0 });
-      answers.push(senses(ctx, 'appleModel', 'toolResult', { sessionId, callId: String(c.callId ?? ''), result: 'Noted.' }, { deadlineMs: 5000 }).finally(() => { answered++; }));
-    } });
-    await Promise.allSettled(answers);
-    if (typeof r?.result?.text === 'string') reply = r.result.text.slice(0, 200);
-    if (!r.ok && !calls.length) throw Object.assign(new Error('respond failed'), { code: r.code });
-  } finally { await senses(ctx, 'appleModel', 'close', { sessionId }, { deadlineMs: 5000 }).catch(() => null); }
-  return { calls, ms: Math.round(performance.now() - t0), toolMode, reply };
+/** R2 `tools`, F7 `gated`, G3 `agreed`: one tools session about his message. Since session 6 (G6) it is the app's own asker
+ *  (router/commandRead.ts askToolsBy, which the live read uses too), reached through the launcher as the probe reaches
+ *  LocAI Senses; the probe keeps no copy of it. `m`: the bundled app (ctx.app when given). */
+export const toolsAsk = (ctx, prompt, m = ctx.app) => async (...args) => {
+  const app = m ?? await appCode(ctx.root);
+  const invoke = (op, a, o) => senses(ctx, 'appleModel', op, a, { deadlineMs: o.deadlineMs, ...(o.onChunk ? { onChunk: o.onChunk } : {}) })
+    .then((r) => (r?.ok ? r.result ?? {} : Promise.reject(Object.assign(new Error(`${op} failed`), { code: r?.code }))));
+  return app.askToolsBy(prompt, invoke, { now: () => performance.now(), maxTokens: TOOLS_MAX_TOKENS })(...args);
 };
 
 /* ── D1: the local file of this run's questions and answers ── */
@@ -205,6 +186,12 @@ export const cameOf = (read) => (Array.isArray(read?.trace?.calls) ? read.trace.
 /** Rows shared between this run's steps (the collapse step reads the plain and gated steps' first questions). */
 export const RUN_SHARE = { firstAnswers: new Map() };
 
+/** G4: whether the made-up Mac has an app by that name, as LocAI Senses' find matches one (its name, the start of its name,
+ *  or all its words: "Chrome" finds "Google Chrome"). Pure. */
+export function installedApp(apps, name) {
+  const n = norm(name), w = n.split(' ').filter(Boolean);
+  return !!n && apps.some((a) => { const x = norm(a); return x === n || x.startsWith(n) || (w.length > 0 && w.every((t) => x.split(' ').includes(t))); });
+}
 /** The sentences in each list and per kind (D2's step carries them on the receipt). Pure. */
 export const sampleSizes = (ds) => ({ commandCases: ds.commands.length + ds.stays.length + (ds.pairs ?? []).length, cmdCommands: ds.commands.length, cmdStays: ds.stays.length, cmdPairs: (ds.pairs ?? []).length,
   ...Object.fromEntries(SAMPLE_KINDS.map((k) => [`cmdKind${cap(k)}`, ds.commands.filter((c) => c.want?.kind === k).length])) });
@@ -220,8 +207,9 @@ export const runCandidate = (candidate) => async (ctx) => {
   const cases = [...ds.commands, ...ds.stays.map((c) => ({ ...c, want: null })), ...(ds.pairs ?? []).map((c) => ({ ...c, pair: true }))];
   const choices = { shortcuts: ds.shortcuts ?? [], browsers: ds.browsers ?? [] }, t0 = performance.now();
   // F8: the first question's instructions prewarmed in LocAI Senses (it then keeps one prewarmed session for them).
-  const firstOf = { plain: () => m.firstQuestion(choices.shortcuts), fewer: () => m.fewerQuestion(choices.shortcuts), gated: () => m.actQuestion(choices.shortcuts) }[candidate];
-  if (firstOf) await senses(ctx, 'appleModel', 'prewarm', { instructions: firstOf().instructions, forDecide: true }, { deadlineMs: 10000 }).catch(() => null);
+  // G3: agreed's two questions, each on its own prewarmed session.
+  const firstOf = { plain: () => [m.firstQuestion(choices.shortcuts)], fewer: () => [m.fewerQuestion(choices.shortcuts)], gated: () => [m.actQuestion(choices.shortcuts)], agreed: () => [m.actQuestion(choices.shortcuts), m.talkQuestion(choices.shortcuts)] }[candidate];
+  for (const q of firstOf?.() ?? []) await senses(ctx, 'appleModel', 'prewarm', { instructions: q.instructions, forDecide: true }, { deadlineMs: 10000 }).catch(() => null);
   say(ctx, `Command read, ${candidate}: ${ds.commands.length} commands, ${(ds.pairs ?? []).length} sentences with two, and ${ds.stays.length} sentences that must not act (on this Mac only, no private-cloud call).`);
   const rows = [], told = { told: false }, firsts = new Map();
   for (const c of cases) {
@@ -230,10 +218,12 @@ export const runCandidate = (candidate) => async (ctx) => {
     const ask = (instructions, schema) => senses(ctx, 'appleModel', 'decide', { prompt, instructions, schema: copy(schema), temperature: 0 }, { deadlineMs: 15000 })
       .then((r) => (r?.ok ? { values: r.result?.values ?? {}, ms: Number(r.result?.ms ?? NaN), ...(typeof r.result?.prewarmed === 'boolean' ? { prewarmed: r.result.prewarmed } : {}) } : Promise.reject(Object.assign(new Error('decide failed'), { code: r?.code }))));
     let reply = null;
-    const asker = (ctx.toolsAsk ?? toolsAsk)(ctx, prompt), askTools = async (...a) => { const r = await asker(...a); reply = r?.reply ?? null; return r; };
-    const read = await m.readCommand(c.text, { candidate, ask, askTools, choices, now: () => performance.now() })
+    const asker = (ctx.toolsAsk ?? toolsAsk)(ctx, prompt, m), askTools = async (...a) => { const r = await asker(...a); reply = r?.reply ?? null; return r; };
+    // G4: what LocAI checks a command against, from the made-up samples: the apps installed, and the timers running then.
+    const checks = { appFound: (name) => installedApp(ds.apps ?? [], name), timersRunning: () => c.timers ?? 0 };
+    const read = await m.readCommand(c.text, { candidate, ask, askTools, choices: { ...choices, ...checks }, now: () => performance.now() })
       .then((r) => ({ ok: true, ...r }), (e) => ({ ok: false, error: String(e?.code ?? e?.message ?? 'failed').slice(0, 80), readings: [], commands: [], first: 'none', then: 'none', firstMs: NaN, ms: NaN, trace: e?.readTrace ?? null }));
-    const row = { id: c.id, want: c.want, gots: read.readings, first: read.first, then: read.then, runs: read.commands.length > 0, ok: read.ok, firstMs: read.firstMs, ms: read.ms, firstPrewarmed: read.firstPrewarmed ?? null, toolMode: read.toolMode ?? null, came: cameOf(read), ...(c.pair ? { pair: true } : {}) };
+    const row = { id: c.id, want: c.want, gots: read.readings, first: read.first, then: read.then, runs: read.commands.length > 0, ok: read.ok, firstMs: read.firstMs, ms: read.ms, firstPrewarmed: read.firstPrewarmed ?? null, toolMode: read.toolMode ?? null, came: cameOf(read), agreement: read.agreement ?? null, ...(c.pair ? { pair: true } : {}) };
     // D4: the second call arrived before the first was answered (the required session's first batch).
     row.secondEarly = (read.trace?.calls ?? []).length >= 2 && read.trace.calls[1].afterAnswer === false;
     rows.push(row);
@@ -248,22 +238,27 @@ export const runCandidate = (candidate) => async (ctx) => {
   const metrics = commandMetrics(rows, p, m.KIND_COVERS, NAMES_OF[candidate]);
   // F7: the tools sessions that ran in Apple's required mode (gated; "not-compiled" or other means they did not). D4: the
   // pairs whose second call came in the first batch, before the first was answered.
-  if (candidate === 'gated') Object.assign(metrics, { [`${p}Required`]: rows.filter((r) => r.toolMode === 'required').length, [`${p}PairSecondEarly`]: rows.filter((r) => r.pair && r.secondEarly).length });
+  if (candidate === 'gated' || candidate === 'agreed') Object.assign(metrics, { [`${p}Required`]: rows.filter((r) => r.toolMode === 'required').length, [`${p}PairSecondEarly`]: rows.filter((r) => r.pair && r.secondEarly).length });
+  // G3: how often agreed's two questions disagreed (each a no: the turn goes on to the deep brain).
+  if (candidate === 'agreed') metrics[`${p}Disagreed`] = rows.filter((r) => r.agreement === 'disagreed').length;
+  // G7: the kinds that pass the bar with this candidate in this run.
+  const passing = passingKinds(metrics, candidate, m.KIND_COVERS);
+  metrics[`${p}PassKinds`] = SAMPLE_KINDS.reduce((mask, k, i) => (passing.includes(k) ? mask + 2 ** i : mask), 0);
   // The static counts ride on the collapse step (D2), so each candidate's step stays within the receipt's 64 numbers.
   const sizes = sampleSizes(ds);
   const perKind = SAMPLE_KINDS.map((k) => `${k} ${metrics[`${p}Right${cap(k)}`]}/${metrics[`${p}Kind${cap(k)}`]}/${sizes[`cmdKind${cap(k)}`]} (acted ${metrics[`${p}Acted${cap(k)}`]}, wrong ${metrics[`${p}Wrong${cap(k)}`]})`).join(', ');
   const startNames = NAMES_OF[candidate].filter((n) => metrics[`${p}Start${cap(n)}`] > 0).map((n) => `${n} ${metrics[`${p}Start${cap(n)}`]}`).join(', ');
   say(ctx, `  ${candidate}${candidate === m.LIVE_COMMAND_READ ? ' (live)' : ''}: commands right ${metrics[`${p}Right`]}/${sizes.cmdCommands}; per kind (right / kind right / of): ${perKind}; false starts ${metrics[`${p}FalseStarts`]}/${sizes.cmdStays}${startNames ? ` (named ${startNames})` : ''}; pairs right ${metrics[`${p}PairsRight`]}/${sizes.cmdPairs}; failed calls ${metrics[`${p}Failed`]}.`);
-  say(ctx, `    acted ${metrics[`${p}Acted`]} times (on ${metrics[`${p}ActedCommands`]} of the ${sizes.cmdCommands} commands): ${metrics[`${p}ActedRight`]} right, ${metrics[`${p}ActedWrong`]} wrong; harm (false starts and wrong actions) ${metrics[`${p}Harm`]}.${candidate === 'gated' ? ` Tools sessions in Apple's required mode: ${metrics[`${p}Required`]}.` : ''}`);
-  say(ctx, `    two-command sentences, by how many ${candidate === 'tools' || candidate === 'gated' ? 'calls' : 'kinds'} came back: none ${metrics[`${p}Pairs0`]}, one ${metrics[`${p}Pairs1`]}, two ${metrics[`${p}Pairs2`]}, more ${metrics[`${p}PairsMore`]}${candidate === 'gated' ? `; a second call before the first was answered (the first batch): ${metrics[`${p}PairSecondEarly`]}` : ''}.`);
+  say(ctx, `    acted ${metrics[`${p}Acted`]} times (on ${metrics[`${p}ActedCommands`]} of the ${sizes.cmdCommands} commands): ${metrics[`${p}ActedRight`]} right, ${metrics[`${p}ActedWrong`]} wrong; harm (false starts and wrong actions) ${metrics[`${p}Harm`]}.${candidate === 'gated' || candidate === 'agreed' ? ` Tools sessions in Apple's required mode: ${metrics[`${p}Required`]}.` : ''}${candidate === 'agreed' ? ` The two questions disagreed on ${metrics[`${p}Disagreed`]} sentences (each a no).` : ''}`);
+  say(ctx, `    two-command sentences, by how many ${TOOL_ROUTE.has(candidate) ? 'calls' : 'kinds'} came back: none ${metrics[`${p}Pairs0`]}, one ${metrics[`${p}Pairs1`]}, two ${metrics[`${p}Pairs2`]}, more ${metrics[`${p}PairsMore`]}${candidate === 'gated' || candidate === 'agreed' ? `; a second call before the first was answered (the first batch): ${metrics[`${p}PairSecondEarly`]}` : ''}.`);
   say(ctx, `    the first question alone: ${metrics[`${p}FirstMs`]} ms (median, on sentences that must not act; ${metrics[`${p}FirstPrewarmed`]} first questions ran prewarmed); a whole command: ${metrics[`${p}CommandMs`]} ms (median); this candidate took ${Math.round((performance.now() - t0) / 1000)} s.`);
-  // The last candidate names the winner from what the candidate steps before it measured.
+  say(ctx, `    kinds that pass the bar with ${candidate} (no false start named it, no wrong action, acted on, first questions under ${FIRST_MS_UNDER} ms): ${passing.join(', ') || 'none'}.`);
+  // G7: the last candidate says, for every candidate measured in this run, the kinds that pass.
   const order = [...m.COMMAND_READ_CANDIDATES];
   if (candidate === order.at(-1)) {
     const all = { ...metrics }; for (const r of ctx.results ?? []) Object.assign(all, r.metrics ?? {});
-    const measured = order.filter((a) => all[`${commandPrefix(a)}Right`] != null), w = commandWinner(all, measured, counts), live = m.LIVE_COMMAND_READ ?? null;
-    say(ctx, w === null ? `  command read: none of ${measured.join(', ')} meets the proposed bar (no false start, at most 1 wrong action in 20 acted, under ${FIRST_MS_UNDER} ms on a turn that is not a command, acting on at least ${Math.ceil(counts.commands * ACTED_SHARE)} of the ${counts.commands} commands). It stays off.`
-      : `  command read winner: ${w}${w === live ? ', the live one' : ' (it meets the proposed bar; Gate L wires it only on Ty\'s ruling)'}. Kinds with no wrong action in this run: ${cleanKinds(all, w).join(', ') || 'none'}.`);
+    const measured = order.filter((a) => all[`${commandPrefix(a)}PassKinds`] != null);
+    say(ctx, `  the bar, per candidate: ${measured.map((a) => `${a}: ${kindsOfMask(all[`${commandPrefix(a)}PassKinds`]).join(', ') || 'none'}`).join('; ')}. Which kinds go live is Ty's ruling (Gate L).`);
   }
   if (rows.length && rows.every((r) => !r.ok)) return { status: 'fail', code: 'DECISIONS_FAILED', metrics };
   return { status: 'pass', code: 'MEASURED', metrics };

@@ -521,13 +521,16 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
            his trial switch turns it on for his own conversations. Off, readCommandsFirst returns null at once and the deep
            brain's tools run his commands. A turn the read ran a command on asks no deep brain (no private-cloud call). */
         const first = context.turnSettled !== false ? await timedWait(id, 'command-first', (opts.commandFirst ?? readCommandsFirst)(text, context.signal)).catch(e => { if (context.signal?.aborted) throw e; return null; }) : null;
-        if (first) context.onRoute?.({ commandFirst: { way: first.way, ms: first.ms, firstMs: first.firstMs, first: first.first, command: first.commands[0]?.kind ?? 'none' } } as import('../sessionProtocol').TaiTurnRoute);
+        // v6.8.8.8 s6 (G6): the record says the read ran, what it named, whether it was held back, and whether a deep brain was asked.
+        const firstRoute = (deepAsked: boolean) => first && context.onRoute?.({ commandFirst: { way: first.way, ms: first.ms, firstMs: first.firstMs, first: first.first, command: first.commands[0]?.kind ?? 'none', named: first.named, ...(first.heldBack ? { heldBack: true } : {}), deepAsked } } as import('../sessionProtocol').TaiTurnRoute);
+        firstRoute(true);
         // v6.8.8.8 s4 (R4): what the read named and LocAI could not do (no match), told to the deep brain the turn goes on to.
         let tried = first?.commands.length ? null : first?.tried ?? null, before = '';
         if (first?.commands.length) {
           noteTurnPath(id, 'slow'); markTurn(id, 'routeDecided');
           const ran = await timedWait(id, 'mac-command', (opts.macCommand ?? runReadCommands)(first.commands, context));
           if (!ran.tried) {
+            firstRoute(false);
             context.onRoute?.({ decisionId, tier: 'apple-model', turnArrangement: 'deep-first', reason: 'Deep brain first, with the command read on: the turn was read on this Mac first and named a Mac command, so LocAI ran it; no deep brain was asked.' } as import('../sessionProtocol').TaiTurnRoute);
             brain.onEvent?.({ type: 'answered', decisionId, by: 'none' });
             return settle('none', ran.said);

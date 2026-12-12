@@ -368,7 +368,7 @@ export interface TaiTurnRoute {
   paidModel?: string;
   /** v6.8.8.7 s4 (H5, C5): a Mac command LocAI ran (or asked about): which, what came of it, and who read it (the on-device command read or the deep brain's tool). */
   /** v6.8.8.7 s5 (F7): under deep brain first, the on-device command read asked before the deep brain: how, its time, what it named. */
-  commandFirst?: { /** v6.8.8.8 s4 (Gate R): router/commandRead.ts COMMAND_READ_CANDIDATES (named here: this module imports nothing) */ way: 'plain' | 'fewer' | 'tools' | 'gated'; ms: number; command: string; /** v6.8.8.8 s3 (R1): the first question's own time, and the kind it named */ firstMs?: number; first?: string };
+  commandFirst?: { /** v6.8.8.8 s4 (Gate R): router/commandRead.ts COMMAND_READ_CANDIDATES (named here: this module imports nothing) */ way: 'plain' | 'fewer' | 'tools' | 'gated' | 'agreed'; ms: number; command: string; /** v6.8.8.8 s6 (G6): the kinds it named, held back (a kind it may not act on), and whether a deep brain was asked */ named?: string[]; heldBack?: boolean; deepAsked?: boolean; /** v6.8.8.8 s3 (R1): the first question's own time, and the kind it named */ firstMs?: number; first?: string };
   macCommand?: { kind: string; outcome: string; by: 'command-read' | 'deep-brain'; /** v6.8.8.7 s5 (F6): the second command, in his order */ then?: { kind: string; outcome: string }; /** F6: a second command not run (after a question or a failure) */ notRun?: string;
     /** v6.8.8.8 s4 (X1): each command LocAI ran, asked or declined on this turn, with its details and LocAI's own line for it,
      *  so the next deep turn is given it as an earlier tool call of hers with its result (qwenResponder.ts history). */

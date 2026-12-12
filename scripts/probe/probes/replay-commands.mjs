@@ -4,5 +4,5 @@
 // first question's arrangements (replay-commands-lib.mjs, which holds the measure).
 // On this Mac only; no private-cloud call; made-up sentences.
 import { runCandidate } from './replay-commands-lib.mjs';
-export { appCode, readingRight, pairRight, rowRight, kindRight, commandPrefix, commandMetrics, commandWinner, toolsAsk, meetsBar, cleanKinds, TOOLS_MAX_TOKENS, WRONG_PER_ACTED, FIRST_MS_UNDER, ACTED_SHARE, SAMPLE_KINDS, NAMES_OF, MASK_BITS, maskOf, idsOfMask, cameOf, traceFileOf, keepTrace, sampleSizes, RUN_SHARE } from './replay-commands-lib.mjs';
+export { appCode, readingRight, pairRight, rowRight, kindRight, commandPrefix, commandMetrics, toolsAsk, passingKinds, kindsOfMask, TOOLS_MAX_TOKENS, FIRST_MS_UNDER, SAMPLE_KINDS, NAMES_OF, MASK_BITS, maskOf, idsOfMask, cameOf, traceFileOf, keepTrace, sampleSizes, RUN_SHARE } from './replay-commands-lib.mjs';
 export const run = runCandidate('plain');

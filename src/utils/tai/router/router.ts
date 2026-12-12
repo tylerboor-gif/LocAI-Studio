@@ -9,7 +9,8 @@
 // Every decision is written as a record (inputs, choice, alternatives, timings, outcome later). Never spoken aloud.
 import { nativeInvoke, NativeCallError } from '../nativeClient';
 import { personaWrittenNamePattern, PERSONA_RECORD } from '../personaRecord';
-import { commandReadNow, readCommand, type CommandAsk, type CommandReadArrangement, type CommandRead } from './commandRead';
+import { commandReadNow, commandKindsNow, withinKinds, READ_KIND_OF, readCommand, askToolsBy, type CommandAsk, type CommandAskTools, type CommandReadArrangement, type CommandRead } from './commandRead';
+import { timersNow } from '../standing/timers';   // v6.8.8.8 s6 (G4): "time left" and "cancel" need a timer running
 import type { MacCommand } from '../mac/macCommand';
 import { browserNamesNow } from '../mac/browsers';   // v6.8.8.8 s3 (C3): the browsers on this Mac, for the read's browser question
 import { shortcutsForTools } from '../senses/shortcuts';
@@ -98,9 +99,18 @@ export const appleCommandAsk = (said: string): CommandAsk => async (instructions
   return { values: result.values, ms: result.ms, ...(typeof result.prewarmed === 'boolean' ? { prewarmed: result.prewarmed } : {}) };
 };
 /** What the command read may choose from now: his approved shortcuts' names, and the browsers on this Mac. */
-export interface CommandReadDeps { commandRead?: () => CommandReadArrangement | null; ask?: (said: string) => CommandAsk; shortcutNames?: () => string[]; browserNames?: () => string[]; now?: () => number }
+/** v6.8.8.8 s6 (G6): the tools session the tool-route candidates ask (gated, agreed, tools), through LocAI Senses: the app's
+ *  own asker (commandRead.ts askToolsBy), as the probe measures it. */
+export const appleCommandAskTools = (said: string): CommandAskTools => askToolsBy(decisionPrompt(said, null), (op, args, o) =>
+  nativeInvoke<Record<string, unknown>>('senses', 'appleModel', op, args, { deadlineMs: o.deadlineMs, trace: false, ...(o.onChunk ? { onChunk: c => o.onChunk!(c) } : {}) }).then(r => r.result));
+/** v6.8.8.8 s6 (G4): whether LocAI Senses finds an app by that name on this Mac (`apps` `find`); null when it could not say. */
+export const appOnThisMac = (name: string): Promise<boolean | null> => nativeInvoke<{ matches?: unknown[] }>('senses', 'apps', 'find', { name }, { deadlineMs: 3000, trace: false })
+  .then(r => (Array.isArray(r.result?.matches) ? r.result.matches.length > 0 : null), () => null);
+export interface CommandReadDeps { commandRead?: () => CommandReadArrangement | null; ask?: (said: string) => CommandAsk; shortcutNames?: () => string[]; browserNames?: () => string[]; now?: () => number;
+  /** G6 */ askTools?: (said: string) => CommandAskTools; /** G6: the kinds it may act on (default commandKindsNow) */ kinds?: () => readonly import('./commandRead').ReadKind[]; /** G4 */ appFound?: (name: string) => Promise<boolean | null> | boolean | null; /** G4 */ timersRunning?: () => number }
 const readNow = (text: string, way: CommandReadArrangement, signal: AbortSignal | undefined, deps: CommandReadDeps): Promise<CommandRead> =>
-  readCommand(text, { candidate: way, ask: (deps.ask ?? appleCommandAsk)(text), signal, choices: { shortcuts: (deps.shortcutNames ?? (() => shortcutsForTools().map(x => x.name)))(), browsers: (deps.browserNames ?? (() => browserNamesNow()))() }, ...(deps.now ? { now: deps.now } : {}) });
+  readCommand(text, { candidate: way, ask: (deps.ask ?? appleCommandAsk)(text), askTools: (deps.askTools ?? appleCommandAskTools)(text), signal, choices: { shortcuts: (deps.shortcutNames ?? (() => shortcutsForTools().map(x => x.name)))(), browsers: (deps.browserNames ?? (() => browserNamesNow()))(),
+    appFound: deps.appFound ?? appOnThisMac, timersRunning: deps.timersRunning ?? (() => timersNow().length) }, ...(deps.now ? { now: deps.now } : {}) });
 /* v6.8.8 P1b (item 1): the decision runs under Ty's guardrails setting too (before, always Default). LocAI Senses opens
    the decision's session on the model that setting names; if that session cannot give a typed decision it falls back to
    Default once and says so (`parts.guardrails`). Apple documents permissive content transformations for text replies;
@@ -200,12 +210,15 @@ export function effectiveFastSet(r: RoutingRules | null): Set<Intent> {
  *  Mac before any deep brain is asked: one after the other, never both at once (no paid or private-cloud call wasted on a
  *  command). v6.8.8.8 s3 (R1): the read is two small questions (commandRead.ts readCommand). Null: the read is off or its
  *  first question failed (the turn goes on). */
-export async function readCommandsFirst(text: string, signal: AbortSignal | undefined, deps: CommandReadDeps = {}): Promise<{ commands: MacCommand[]; ms: number; firstMs: number; way: CommandReadArrangement; first: string; /** s4 (R4) */ tried: string | null } | null> {
+export async function readCommandsFirst(text: string, signal: AbortSignal | undefined, deps: CommandReadDeps = {}): Promise<{ commands: MacCommand[]; ms: number; firstMs: number; way: CommandReadArrangement; first: string; /** s4 (R4) */ tried: string | null;
+  /** s6 (G6): the kinds the read named; and whether it was held back (named a kind it may not act on: the turn goes on) */ named: string[]; heldBack: boolean } | null> {
   const way = (deps.commandRead ?? commandReadNow)();
   if (!way) return null;
   try {
     const r = await readNow(text, way, signal, deps);
-    return { commands: r.commands, ms: r.ms, firstMs: r.firstMs, way, first: r.first, tried: r.tried };
+    // G6: only the kinds the read may act on now (TRIAL_COMMAND_KINDS under his switch); anything else goes on as it was said.
+    const named = r.commands.map(c => READ_KIND_OF[c.kind]), ok = withinKinds(r.commands, (deps.kinds ?? commandKindsNow)());
+    return { commands: ok ? r.commands : [], ms: r.ms, firstMs: r.firstMs, way, first: r.first, tried: ok || !r.commands.length ? r.tried : null, named, heldBack: !ok && r.commands.length > 0 };
   } catch (e) {
     if ((e as NativeCallError)?.code === 'cancelled' || signal?.aborted) throw e;
     return null;
