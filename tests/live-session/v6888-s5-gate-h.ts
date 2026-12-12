@@ -51,6 +51,9 @@ const T0 = Date.UTC(2031, 0, 6, 9, 0, 0);   // a made-up fixed morning (never to
 const SAYS = ['Start a thirty second timer for me.', 'Roughly how long until it rings?', 'Never mind, stop that timer.', 'Put on Velvet Harbor Quartet in Music.', 'Hold the music for a second.', 'Which of those would suit a long train ride?'];
 const LINES = ['Timer set for 30 seconds.', '20 seconds left on the timer.', 'Cancelled the timer.', 'Playing “Velvet Harbor Quartet” in Music.', 'Paused Music.'];
 const ANSWER = 'Anything slow and steady would suit it.';
+/** v6.8.8.8 s6 (T1, rule 19): the result a deed carries is what LocAI did on that turn, with the line he heard (hostText.ts deedResult), no longer the bare line;
+ *  written out here so the pin does not follow the function. Her own line after it stays the bare line. */
+const RESULTS = LINES.map(l => `Done on that turn. LocAI told Ty then: "${l}"`);
 /** The calls the engine makes, by the list it was given: the full list's own tools, or the short list's on_this_mac. */
 const FULL_CALLS: Array<{ name: string; args: Record<string, unknown> }> = [
   { name: 'set_timer', args: { amount: 30, unit: 'seconds' } }, { name: 'time_left', args: {} }, { name: 'cancel_timer', args: {} },
@@ -160,7 +163,7 @@ const toolUse = (i: number, name: string, input: Record<string, unknown>) => ({ 
 function assertClaudeBody(turns: ReadonlyArray<Record<string, any>>, lead: string): void {
   const expected: Array<Record<string, unknown>> = [];
   FULL_CALLS.forEach((c, i) => expected.push({ role: 'user', content: SAYS[i] }, { role: 'assistant', content: [toolUse(i, c.name, c.args)] },
-    { role: 'user', content: [{ type: 'tool_result', tool_use_id: `deed_a-r${i + 1}_0`, content: LINES[i] }] }, { role: 'assistant', content: toldOf(i, lead) }));
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: `deed_a-r${i + 1}_0`, content: RESULTS[i] }] }, { role: 'assistant', content: toldOf(i, lead) }));
   assert.deepEqual(turns.slice(0, -1), expected, 'his five sentences, each followed by her call, LocAI\'s line as its result, and her line');
   const last = turns.at(-1)!; assert.equal(last.role, 'user'); assert.ok(String(last.content).endsWith(SAYS[5]!), 'it ends with his sixth sentence');
   const blocks = turns.flatMap(t => Array.isArray(t.content) ? t.content : []);
@@ -234,13 +237,13 @@ proves({ ...C, id: 'v6888.s5.h3.the_body_posted_to_the_private_clouds_generate_o
   assert.equal(ms[0]!.role, 'system'); const hist = ms.slice(1, -1);
   const expected: Array<Record<string, unknown>> = [];
   SHORT_CALLS.forEach((c, i) => expected.push({ role: 'user', content: SAYS[i] }, { role: 'assistant', content: '', tool_calls: [{ id: `deed_a-r${i + 1}_0`, type: 'function', function: { name: 'on_this_mac', arguments: JSON.stringify(c.args) } }] },
-    { role: 'tool', tool_call_id: `deed_a-r${i + 1}_0`, content: LINES[i] }, { role: 'assistant', content: LINES[i] }));
+    { role: 'tool', tool_call_id: `deed_a-r${i + 1}_0`, content: RESULTS[i] }, { role: 'assistant', content: LINES[i] }));
   assert.deepEqual(hist, expected, 'his five sentences, each followed by her on_this_mac call, its result and her line');
   const calls = hist.filter(m => m.role === 'assistant' && m.tool_calls).flatMap(m => m.tool_calls as Array<{ function: { name: string; arguments: string } }>);
   assert.equal(calls.length, 5); assert.ok(calls.every(c => c.function.name === 'on_this_mac'));
   assert.deepEqual(calls.map(c => JSON.parse(c.function.arguments).kind), ['set_timer', 'time_left', 'cancel_timer', 'media', 'media']);
   assert.deepEqual(JSON.parse(calls[3]!.function.arguments), { kind: 'media', app: 'music', action: 'play', what: 'Velvet Harbor Quartet', what_is: 'artist' }); assert.deepEqual(JSON.parse(calls[4]!.function.arguments), { kind: 'media', app: 'music', action: 'pause' });
-  assert.deepEqual(hist.filter(m => m.role === 'tool').map(m => m.content), LINES, 'LocAI\'s lines, exactly');
+  assert.deepEqual(hist.filter(m => m.role === 'tool').map(m => m.content), RESULTS, 'what LocAI did and told him, exactly');
   const last = ms.at(-1)!; assert.equal(last.role, 'user'); assert.ok(last.content.endsWith(`${QWEN_OWNER_LABEL}${SAYS[5]}`) || last.content.endsWith(SAYS[5]!), 'it ends with his sixth sentence');
   assert.deepEqual(body.tools.map((t: { function: { name: string } }) => t.function.name), turnToolsFor('short').map(t => t.function.name), 'the short list went with it'); assert.equal(body.tools.length, 7);
 });

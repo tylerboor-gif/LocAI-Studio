@@ -47,6 +47,9 @@ import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const T0 = Date.UTC(2031, 0, 6, 9, 0, 0);   // a made-up fixed morning (never today)
 const SET_LINE = 'Timer set for 30 seconds.', LEFT_LINE = '20 seconds left on the timer.';
+/* v6.8.8.8 s6 (T1, rule 19): a deed's result is what LocAI did on that turn, in the past, with the line he heard (hostText.ts deedResult), no longer the bare line; written out here so the pin does not follow the function. */
+const told = (done: 'Done' | 'Not done', line: string) => `${done} on that turn. LocAI told Ty then: "${line}"`;
+const SET_RESULT = told('Done', SET_LINE), LEFT_RESULT = told('Done', LEFT_LINE);
 
 /* ── a context that records what LocAI says and routes; a stub dispatch with made-up results ── */
 const ctx = (sessionId = 's-x') => { const routes: Array<Record<string, any>> = [], said: string[] = []; const c = { turnIndex: 1, currentTurnId: 't-x', sessionId, onRoute: (r: Record<string, any>) => { routes.push(r); }, onText: (t: string) => { said.push(t); } } as unknown as TaiResponderContext; return { c, routes, said }; };
@@ -73,8 +76,8 @@ const noNote = (ms: readonly DeepMessage[]) => ms.every(m => !m.content.includes
 /* what the two turns should come to, under a list that writes a call with `name` and the given arguments */
 const callMsg = (turnId: string, name: string, args: Record<string, unknown>) => ({ role: 'assistant', content: '', tool_calls: [{ id: `deed_${turnId}_0`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] });
 const expected = (setName: string, setArgs: Record<string, unknown>, leftName: string, leftArgs: Record<string, unknown>) => [
-  { role: 'user', content: 'Set a timer for 30 seconds.' }, callMsg('a-set', setName, setArgs), { role: 'tool', tool_call_id: 'deed_a-set_0', content: SET_LINE }, { role: 'assistant', content: SET_LINE },
-  { role: 'user', content: 'How long is left on my timer?' }, callMsg('a-left', leftName, leftArgs), { role: 'tool', tool_call_id: 'deed_a-left_0', content: LEFT_LINE }, { role: 'assistant', content: LEFT_LINE },
+  { role: 'user', content: 'Set a timer for 30 seconds.' }, callMsg('a-set', setName, setArgs), { role: 'tool', tool_call_id: 'deed_a-set_0', content: SET_RESULT }, { role: 'assistant', content: SET_LINE },
+  { role: 'user', content: 'How long is left on my timer?' }, callMsg('a-left', leftName, leftArgs), { role: 'tool', tool_call_id: 'deed_a-left_0', content: LEFT_RESULT }, { role: 'assistant', content: LEFT_LINE },
 ];
 
 /* ── records: runMacCommands says each step with its details and its line ── */
@@ -107,7 +110,7 @@ await provesAsync({ ...C, id: 'v6888.s4.x1.two_commands_in_one_turn_are_two_step
     assert.deepEqual(no.routes[0]!.macCommand.steps, [{ cmd, line: 'Okay, I won\'t.', outcome: 'declined' }], 'a declined step has her line, not an empty one');
     assert.equal(no.routes[0]!.macCommand.outcome, 'declined');
     const h = qwenHistory([user('u1', 'Search for projectors'), turn('a1', 'Okay, I won\'t.', no.routes[0]!)], undefined, null, SHORT).messages;
-    assert.equal(h.find(m => m.role === 'tool')?.content, 'Okay, I won\'t.', 'and that is the result the next deep turn is given');
+    assert.equal(h.find(m => m.role === 'tool')?.content, told('Not done', 'Okay, I won\'t.'), 'and that is the result the next deep turn is given');
   } finally { resetDispatcherForTests(); setDispatchInputsForTests(null); resetShortcutPrefsForTests(); resetMacCommandsForTests(); }
 });
 
@@ -216,12 +219,12 @@ await provesAsync({ ...C, id: 'v6888.s4.x1.the_private_clouds_request_for_cancel
   assert.equal(out, 'Done.'); assert.equal(body.tools.length, 7, 'the short list went with it');
   const ms = body.messages as DeepMessage[];
   assert.equal(ms[0]!.role, 'system'); assert.deepEqual(ms.slice(1, -1), qwenHistory(HISTORY, undefined, null, SHORT).messages, 'the two completed calls with their results, exactly');
-  assert.deepEqual(ms.slice(1, -1).filter(m => m.role === 'tool').map(m => m.content), [SET_LINE, LEFT_LINE]);
+  assert.deepEqual(ms.slice(1, -1).filter(m => m.role === 'tool').map(m => m.content), [SET_RESULT, LEFT_RESULT]);
   const last = ms.at(-1)!; assert.equal(last.role, 'user'); assert.ok(last.content.endsWith(`${QWEN_OWNER_LABEL}Cancel the timer.`), 'ends with his words, unchanged'); assert.ok(noNote(ms), 'no note before it, anywhere');
   assert.ok(!last.content.includes(SET_LINE) && !last.content.includes(LEFT_LINE), 'what LocAI said is not repeated in his message');
   // the service's own gate: the request is accepted as sent
   const clean = cleanMessages(ms); assert.ok(clean, 'cleanMessages accepts it'); assert.equal(clean!.messages.length, ms.length);
-  assert.deepEqual(clean!.messages.filter((m: DeepMessage) => m.role === 'tool').map((m: DeepMessage) => m.content), [SET_LINE, LEFT_LINE]);
+  assert.deepEqual(clean!.messages.filter((m: DeepMessage) => m.role === 'tool').map((m: DeepMessage) => m.content), [SET_RESULT, LEFT_RESULT]);
   const fitted = fitMessages(clean!.messages); assert.ok(fitted); assert.equal(fitted!.dropped, 0, 'and fits whole');
   // with a small budget it drops whole turns from the front: a result never stands without its call
   const size = (m: readonly DeepMessage[]) => m.reduce((n, x) => n + messageChars(x), 0), whole = size(clean!.messages);
@@ -253,11 +256,11 @@ proves({ ...C, id: 'v6888.s4.x1.claudeTurns_writes_her_calls_as_tool_use_blocks_
   assert.deepEqual(t, [
     { role: 'user', content: OWN_WORDS[0] },
     { role: 'assistant', content: [{ type: 'tool_use', id: 'deed_a-set_0', name: 'on_this_mac', input: { kind: 'set_timer', amount: 30, unit: 'seconds' } }] },
-    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'deed_a-set_0', content: SET_LINE }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'deed_a-set_0', content: SET_RESULT }] },
     { role: 'assistant', content: SET_LINE },
     { role: 'user', content: OWN_WORDS[1] },
     { role: 'assistant', content: [{ type: 'tool_use', id: 'deed_a-left_0', name: 'on_this_mac', input: { kind: 'time_left' } }] },
-    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'deed_a-left_0', content: LEFT_LINE }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'deed_a-left_0', content: LEFT_RESULT }] },
     { role: 'assistant', content: LEFT_LINE },
     { role: 'user', content: 'Cancel the timer.' },
   ]);
@@ -279,7 +282,7 @@ await provesAsync({ ...C, id: 'v6888.s4.x1.the_production_claude_sender_puts_the
   assert.equal(bodies.length, 1); const wire = bodies[0]!.messages as Array<{ role: string; content: unknown }>;
   const blocks = (r: string, type: string) => wire.filter(m => m.role === r && Array.isArray(m.content)).flatMap(m => (m.content as Array<Record<string, unknown>>).filter(b => b.type === type));
   assert.deepEqual(blocks('assistant', 'tool_use').map(b => [b.id, b.name, b.input]), [['deed_a-set_0', 'on_this_mac', { kind: 'set_timer', amount: 30, unit: 'seconds' }], ['deed_a-left_0', 'on_this_mac', { kind: 'time_left' }]], 'her calls are on the wire (they were dropped before)');
-  assert.deepEqual(blocks('user', 'tool_result').map(b => [b.tool_use_id, b.content]), [['deed_a-set_0', SET_LINE], ['deed_a-left_0', LEFT_LINE]], 'and their results');
+  assert.deepEqual(blocks('user', 'tool_result').map(b => [b.tool_use_id, b.content]), [['deed_a-set_0', SET_RESULT], ['deed_a-left_0', LEFT_RESULT]], 'and their results');
   assert.equal(wire.length, 9); assert.equal(wire.at(-1)!.role, 'user'); assert.ok(JSON.stringify(wire.at(-1)).includes('Cancel the timer.'));
   assert.ok(!JSON.stringify(wire).includes('[LocAI') && !JSON.stringify(wire).includes('did this on that turn'));
   // each result follows the call it answers, directly

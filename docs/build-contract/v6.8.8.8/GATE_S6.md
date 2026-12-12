@@ -7,7 +7,9 @@ Base: `c4e3e32f` (session 5's tip). Branch `claude/keen-faraday-rs7esi`. Kickoff
 | Gate | Commit | CI |
 |---|---|---|
 | work in progress | `62ab869d`, `9e46d1e6` | `[skip ci]`: saved so nothing was lost (the stop hook asks for every change pushed). They carry Gate D's code and, ahead of Gate T's push, parts of Gate T already written: T1's guard (`capabilities/actionTruth.ts`), T2's Swift half (`Senses/MediaModule.swift`), T3's function (`mac/macCommand.ts` `wholeBrowserCommands`, not yet wired) and T4 (`evals.mjs` `storedFailureRead`). Their tests come with Gate T. |
-| D | the next commit, "v6.8.8.8 s6 Gate D" | runs CI (to be filled) |
+| D | `b9de4eb2` | run [48918473269](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/48918473269) **success**, 02:19Z to 02:32Z on 12-12: receipt VALID 14 pass, 0 fail, 0 not run; quick lane PASS (planned from the last green run 4ca50c26: 328 files in three shards and 10 alone, 0 escalations, 0 flaky); LocAI Senses built; the Swift-only test files passed; the LocAIEvals package check N/A (needs full Xcode) |
+| work in progress | `55900bc5` | `[skip ci]`: Gate T's code before its tests |
+| T | (to be filled) | [skip ci] |
 
 Before the push (rule 20): `npx tsc -b`; `node scripts/preflight.mjs`; the new and edited tests. The quick lane was never run in the container.
 
@@ -50,10 +52,30 @@ Results on Linux: `replay-commands.test.mjs` with `replay-pcc-history.test.mjs` 
 - Swift is compiled only on the CI Mac and on Ty's Mac, not in the container.
 - Not tested on Ty's Mac: everything in this session.
 - House rule 20 gained its pushes and CI line (written this session, as the kickoff asks).
+- T1's request change (the result's wording and the rule's sentence) is a model-behaviour fix: it is measured on Ty's Mac at PAUSE 2 step 3 (the same named play twice, trial switch off), as rule 21 asks. The guard does not depend on it.
 
-## Gate T
+## Gate T: what she says she did is true
 
-Being built while Ty runs pause 1. Nothing here yet.
+### T1: the cause, at the request
+
+For the second identical named play, the body the private cloud was sent held, for the first turn: his sentence; her call (`on_this_mac`, the play); its result, which was LocAI's line "Playing … in Music." (present tense); then that same line as her reply; then his same sentence again. So the history said the play was going on now and gave, for that very sentence, a finished answer in her voice; and nothing in the instructions said a request made again is a new one (the only "again" line, in `TURN_TOOLS_RULE`, tells her never to call remember again for something asked earlier). A model reading that continues the exchange it was shown: the line alone, no call. The same body shape goes to Claude (`tool_use` and `tool_result`, `brains/paidBrain.ts` `claudeTurns`), so Claude is open to it too.
+
+The fix at the cause: an earlier command's result is now "Done on that turn. LocAI told Ty then: "<line>"" (or "Not done on that turn. …"; `hostText.ts` `deedResult`, used by `deedCalls`), the line he heard stays as her reply, and `TURN_TOOLS_RULE` says a request made again is a new request and its tool is called again. The guard holds whatever a model does: a reply sentence that is one of LocAI's own deed lines from this conversation (read from the turns' records, `macCommand.steps[].line`, never from her words), on a turn where nothing ran, is said as `DEED_NOT_REPEATED`, and the route records `repeatedDeed`.
+
+| Item | State | What it is |
+|---|---|---|
+| T1 | built as written | The cause above, the request fixed, the guard (`capabilities/actionTruth.ts`). Proved at the engine's seam for the private cloud's short list and for Claude, with the fault put back failing. Difference in the self-test: no seam puts the old `deedResult` back without editing source, so the old-result check runs the body assertion on the captured body with each result written back as the bare line; the guard's fault is put back by bypassing it and by handing the real guard history with no records. |
+| T2 | built as written | `MediaModule.swift` waits up to 3 s for playing and reads the state, the current track and its cloud status; `doneLine` says "Playing …" only when played, otherwise what Music did (with Music's own reason when its cloud status is not one of its playable words); `notStarted` makes the step `not-done`, so a second command after it is not run. The stand-in follows (`media-found-not-playing`, `media-not-playing`). |
+| T3 | built as written | `mac/macCommand.ts` `withEngineFromWords`, `browserOfName`, `wholeBrowserCommands`, used by `turn/deepTools.ts` and `router/commandRead.ts`. Both fault shapes proved with made-up search words. |
+| T4 | built, with a difference | `storedFailureRead` and the status's `last` as written; the mounted proof is a new file (`v6888-s6-gate-t-stored-failure.tsx`) because the existing check-up mounted tests feed the page directly. |
+
+### Tests (rule 19 and new)
+
+Rewritten for the new behaviour (each has a line in `docs/TEST_DISPOSITION.md`): `tests/live-session/v6888-s5-gate-h.ts` and `v6888-s4-gate-x.ts` (a deed's result is "Done on that turn. LocAI told Ty then: …"), `v6888-s4-gate-w.ts` (a play that opened the search is `not-done`), `scripts/probe/replay-pcc-history.test.mjs` (the same result wording).
+
+New: `tests/live-session/v6888-s6-gate-t.ts` (T1 at the seam, `deedSentencesOf`, `sameLine`, `deedResult`, T2 lines and `notStarted`, the Swift source read as text, T3 functions, `runDeepTool` and `readCommand`), `tests/mounted-ui/v6888-s6-gate-t-stored-failure.tsx`, `scripts/tai-native/fixture-senses-media.test.mjs`, `scripts/tai-native/evals-stored-failure.test.mjs`. The first two are registered in `suites.ts`.
+
+LocAI Senses changed (Swift): `MediaModule.swift`, so it rebuilds again at pause 2's restart.
 
 ## Gate G
 

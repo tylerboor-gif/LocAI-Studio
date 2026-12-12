@@ -4,7 +4,7 @@ v6.8.8.7 is merged to `main` (PR #126). Branch `claude/keen-faraday-rs7esi`; the
 
 ## Ty's steps (PAUSE 1: about 15 minutes; no private-cloud call; nothing to pay)
 
-Start only when the builder says Gate D's CI run is green. Never type a SHA: commands fill it in. You edit no file. If a step shows something not written here, stop and send a screenshot.
+Gate D's CI run is green (run 48918473269); you can start. Never type a SHA: commands fill it in. You edit no file. If a step shows something not written here, stop and send a screenshot.
 
 1. **Get the code and restart (a few minutes).**
    - In GitHub Desktop, the "Current Branch" box must read `claude/keen-faraday-rs7esi`. Press "Fetch origin", then "Pull origin". In the History tab the top line starts "v6.8.8.8 s6 Gate D" (or "v6.8.8.8 s6 Gate T", if the builder has pushed the next gate by then; either is right).
@@ -27,6 +27,7 @@ Then stop. The builder keeps building (Gate T) while you run this; Gate G is bui
 
 ## Status
 
+- Gate T is built and pushed with [skip ci] (its tests are in `tests/live-session/v6888-s6-gate-t.ts`); your pause 1 steps do not change.
 - Session 6 is at PAUSE 1. Kickoff [SESSION_6](docs/build-contract/v6.8.8.8/SESSION_6.md); report [GATE_S6](docs/build-contract/v6.8.8.8/GATE_S6.md). Gate D (the read's answers kept, the collapse measured apart, the reasons, the pairs, a tool argument's optional mark, media as two kinds) is pushed; Gate T is being built. Session 5 is closed ([GATE_S5](docs/build-contract/v6.8.8.8/GATE_S5.md)); earlier: [GATE_S4](docs/build-contract/v6.8.8.8/GATE_S4.md), [GATE_S3](docs/build-contract/v6.8.8.8/GATE_S3.md), [GATE_S2](docs/build-contract/v6.8.8.8/GATE_S2.md), [GATE_S1](docs/build-contract/v6.8.8.8/GATE_S1.md); plan [PLAN](docs/build-contract/v6.8.8.8/PLAN.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
 - No live setting changed: the command read stays off. Not tested on your Mac: everything in this session.
 - Still open from earlier builds, unchanged by this session: v6.8.8.7's closing steps beyond its merge (see its [CLOSEOUT](docs/build-contract/v6.8.8.7/CLOSEOUT.md)); v6.8.8.6's milestone grid on its merge and Checkpoints 1 and 2 ([CLOSEOUT](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.7/docs/build-contract/v6.8.8.6/CLOSEOUT.md), archive).

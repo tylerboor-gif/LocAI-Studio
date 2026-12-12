@@ -8,7 +8,8 @@ Built and checked on Linux; nothing here is owner-Mac acceptance. Status: Gate D
 
 | Gate | State |
 |---|---|
-| Gate D (D1 every question and answer kept in a local file with masks; D2 the collapse measured apart, seven arms; D3 every reader says why it gave nothing; D4 pair counts; D5 Ty's one command; D6 a tool argument keeps its own optional mark; D7 media is two kinds, `media` and `play`) | code, tests and documents (to be filled) |
+| Gate D (D1 every question and answer kept in a local file with masks; D2 the collapse measured apart, seven arms; D3 every reader says why it gave nothing; D4 pair counts; D5 Ty's one command; D6 a tool argument keeps its own optional mark; D7 media is two kinds, `media` and `play`) | `b9de4eb2`: run [48918473269](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/48918473269) **success**, 02:19Z to 02:32Z on 12-12: receipt VALID 14 pass, 0 fail, 0 not run; quick lane PASS (planned from the last green run 4ca50c26: 328 files in three shards and 10 alone, 0 escalations, 0 flaky); LocAI Senses built; the Swift-only test files passed; the LocAIEvals package check N/A (needs full Xcode) |
+| Gate T (T1 the cause at the request, the result as what LocAI did on that turn, the rule's new sentence, the guard `DEED_NOT_REPEATED` and `repeatedDeed`; T2 what Music did, `notStarted`; T3 one browser command, `withEngineFromWords`, `browserOfName`, `wholeBrowserCommands`; T4 the stored red box read as Z1 reads a new one) | built, tests written (`v6888-s6-gate-t`, mounted and script tests); pushed with [skip ci] (commit to be filled); code before its tests in `55900bc5` |
 
 PAUSE 1: Ty's one command (about 15 minutes, no private-cloud call) is in [RESUME](RESUME.md). Not tested on his Mac: everything in this session.
 

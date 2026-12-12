@@ -74,7 +74,7 @@ test('--only-list mac-history plans 8 and asks exactly 8, each with the history\
     const ms = b.messages; assert.equal(ms[0].role, 'system'); assert.ok(ms[0].content.includes('For arithmetic, calculate; do not work it out yourself.'));
     const calls = ms.filter((m) => m.role === 'assistant' && m.tool_calls);
     assert.deepEqual(calls.map((m) => [m.tool_calls[0].function.name, JSON.parse(m.tool_calls[0].function.arguments)]), [['on_this_mac', { kind: 'set_timer', amount: 30, unit: 'seconds' }], ['on_this_mac', { kind: 'time_left' }]], 'her two calls');
-    assert.deepEqual(ms.filter((m) => m.role === 'tool').map((m) => m.content), ['Timer set for 30 seconds.', '20 seconds left on the timer.'], 'with LocAI\'s lines as their results');
+    assert.deepEqual(ms.filter((m) => m.role === 'tool').map((m) => m.content), ['Done on that turn. LocAI told Ty then: "Timer set for 30 seconds."', 'Done on that turn. LocAI told Ty then: "20 seconds left on the timer."'], 'with what LocAI did on that turn, and the line he heard, as their results (v6.8.8.8 s6 T1; written out so the pin does not follow the function)');
     assert.deepEqual(ms.slice(1, -1), app.qwenHistory(MAC_HISTORY_TURNS, undefined, null, offered).messages, 'the history exactly as the app renders it');
     assert.ok(ms.at(-1).role === 'user' && ms.at(-1).content.endsWith(b.messages.at(-1).content)); assert.ok(sentenceOf(b)); assert.ok(!JSON.stringify(ms).includes('[LocAI'), 'no bracketed note');
     assert.deepEqual(ms.filter((m) => m.role === 'user').slice(0, 2).map((m) => m.content), ['Set a timer for 30 seconds.', 'How long is left on my timer?'], 'his messages are his words');

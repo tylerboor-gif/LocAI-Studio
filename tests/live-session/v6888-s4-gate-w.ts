@@ -216,7 +216,7 @@ try {
     assert.equal(lib.title, 'Paper Lanterns'); assert.equal(lib.artist, 'The Quiet Harbors');
     L.log.length = 0;
     const miss = await run({ kind: 'play', app: 'music', what: 'Salt Meadow Hymns', whatIs: 'song' }, 'w3-play-miss');
-    assert.equal(miss.route.outcome, 'done'); assert.equal(miss.line, 'I couldn\'t start “Salt Meadow Hymns” myself, so I opened Music\'s search for it.'); assert.doesNotMatch(miss.line, /^Playing/); assert.deepEqual(natives(), ['media.play']);
+    assert.equal(miss.route.outcome, 'not-done', 'T2 (v6.8.8.8 s6): a play that opened Music\'s search did not start, so it is not done'); assert.equal(miss.line, 'I couldn\'t start “Salt Meadow Hymns” myself, so I opened Music\'s search for it.'); assert.doesNotMatch(miss.line, /^Playing/); assert.deepEqual(natives(), ['media.play']);
     cover('play', 'v6888.s4.w3.play_a_named_song_reaches_media_play_and_a_miss_opens_the_search');
   });
 
