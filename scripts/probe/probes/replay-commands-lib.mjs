@@ -220,7 +220,7 @@ export const runCandidate = (candidate) => async (ctx) => {
     let reply = null;
     const asker = (ctx.toolsAsk ?? toolsAsk)(ctx, prompt, m), askTools = async (...a) => { const r = await asker(...a); reply = r?.reply ?? null; return r; };
     // G4: what LocAI checks a command against, from the made-up samples: the apps installed, and the timers running then.
-    const checks = { appFound: (name) => installedApp(ds.apps ?? [], name), timersRunning: () => c.timers ?? 0 };
+    const checks = { ...(Array.isArray(ds.apps) ? { appFound: (name) => installedApp(ds.apps, name) } : {}), timersRunning: () => c.timers ?? 0 };
     const read = await m.readCommand(c.text, { candidate, ask, askTools, choices: { ...choices, ...checks }, now: () => performance.now() })
       .then((r) => ({ ok: true, ...r }), (e) => ({ ok: false, error: String(e?.code ?? e?.message ?? 'failed').slice(0, 80), readings: [], commands: [], first: 'none', then: 'none', firstMs: NaN, ms: NaN, trace: e?.readTrace ?? null }));
     const row = { id: c.id, want: c.want, gots: read.readings, first: read.first, then: read.then, runs: read.commands.length > 0, ok: read.ok, firstMs: read.firstMs, ms: read.ms, firstPrewarmed: read.firstPrewarmed ?? null, toolMode: read.toolMode ?? null, came: cameOf(read), agreement: read.agreement ?? null, ...(c.pair ? { pair: true } : {}) };
@@ -229,7 +229,7 @@ export const runCandidate = (candidate) => async (ctx) => {
     rows.push(row);
     const first = read.trace?.asked?.[0]; if (first && !c.pair) firsts.set(c.id, { values: first.values, ms: first.ms, prewarmed: first.prewarmed ?? null, failed: first.failed ?? null });
     keepTrace(ctx, [{ record: 'read', candidate, id: c.id, set: c.pair ? 'pair' : c.want ? 'command' : 'stay', ok: read.ok, ...(read.error ? { error: read.error } : {}), right: rowRight(row),
-      first: read.first, then: read.then, asked: read.trace?.asked ?? [], calls: read.trace?.calls ?? null, ignored: read.trace?.ignored ?? [], reply, toolMode: read.toolMode ?? null,
+      first: read.first, then: read.then, ...(read.agreement ? { agreement: read.agreement } : {}), asked: read.trace?.asked ?? [], calls: read.trace?.calls ?? null, ignored: read.trace?.ignored ?? [], reply, toolMode: read.toolMode ?? null,
       named: (read.trace?.named ?? []).map((n) => ({ ...n, command: unsaid(n.command) })), why: read.trace?.why ?? null, commands: read.commands.map(unsaid), tried: read.tried ?? null, firstMs: read.firstMs, ms: read.ms }], told);
   }
   // D2: the collapse step reads plain's and gated's first questions from this run instead of asking them again.

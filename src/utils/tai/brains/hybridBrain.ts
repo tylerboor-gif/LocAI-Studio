@@ -522,8 +522,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
            brain's tools run his commands. A turn the read ran a command on asks no deep brain (no private-cloud call). */
         const first = context.turnSettled !== false ? await timedWait(id, 'command-first', (opts.commandFirst ?? readCommandsFirst)(text, context.signal)).catch(e => { if (context.signal?.aborted) throw e; return null; }) : null;
         // v6.8.8.8 s6 (G6): the record says the read ran, what it named, whether it was held back, and whether a deep brain was asked.
+        // One record, written once it is known whether a deep brain is asked.
         const firstRoute = (deepAsked: boolean) => first && context.onRoute?.({ commandFirst: { way: first.way, ms: first.ms, firstMs: first.firstMs, first: first.first, command: first.commands[0]?.kind ?? 'none', named: first.named, ...(first.heldBack ? { heldBack: true } : {}), deepAsked } } as import('../sessionProtocol').TaiTurnRoute);
-        firstRoute(true);
         // v6.8.8.8 s4 (R4): what the read named and LocAI could not do (no match), told to the deep brain the turn goes on to.
         let tried = first?.commands.length ? null : first?.tried ?? null, before = '';
         if (first?.commands.length) {
@@ -538,6 +538,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           tried = ran.tried; before = ran.said;
         }
         noteTurnPath(id, 'slow'); markTurn(id, 'routeDecided');
+        firstRoute(true);
         context.onRoute?.({ decisionId, answeredBy: 'qwen', tier: 'rules', turnArrangement: 'deep-first', reason: tried ? 'Deep brain first, with the command read on: the read named a Mac command LocAI could not do (no match), so the deep brain answers, told what was tried.' : "Deep brain first: no rule of LocAI's owns this turn, so the deep brain answers it, with its tools; no on-device decision was asked." } as import('../sessionProtocol').TaiTurnRoute);
         const out = await qwen.respond(text, await assisted({ ...context, cloudAuto: undefined, deepFirst: true, ...(errandQ ? { errandQuestion: errandQ } : {}), ...(tried ? { tried } : {}) }));
         brain.onEvent?.({ type: 'answered', decisionId, by: 'qwen' });

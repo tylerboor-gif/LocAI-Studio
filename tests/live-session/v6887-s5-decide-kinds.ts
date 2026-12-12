@@ -15,7 +15,7 @@ import { join, relative } from 'node:path';
 import { APPLE_DECIDE_KINDS, APPLE_DECIDE_MAX_FIELDS, decideSchemaProblem } from '../../scripts/tai-native/apple-decide-kinds.mjs';
 import { createNativeSupervisor } from '../../scripts/tai-native/supervisor.mjs';
 import { ROUTER_SCHEMA, DESK_ROUTER_SCHEMA, hubRouterSchema, turnFactsSchema, ACT_CALL } from '../../src/utils/tai/router/intents';
-import { COMMAND_READ_CANDIDATES, COMMAND_READ_KINDS, firstQuestion, actQuestion, fewerQuestion, openQuestion, detailQuestion, type CommandKindRead, type ReadChoices } from '../../src/utils/tai/router/commandRead';
+import { COMMAND_READ_CANDIDATES, COMMAND_READ_KINDS, firstQuestion, actQuestion, talkQuestion, fewerQuestion, openQuestion, detailQuestion, type CommandKindRead, type ReadChoices } from '../../src/utils/tai/router/commandRead';
 import { turnFactsRequest, errandAnswerField } from '../../src/utils/tai/router/router';
 import { QUERY_SCHEMA } from '../../src/utils/tai/browser/queryWriter';
 import { POINTING_REPLY_SCHEMA, POINTING_ABOUT_SCHEMA } from '../../src/utils/tai/senses/pointingAsk';
@@ -70,6 +70,7 @@ const READ_SCHEMAS: Array<[string, Schema]> = [
     [`firstQuestion(${sc ? 'with' : 'without'} shortcuts)`, firstQuestion(sc ? NAMES : []).schema],
     [`fewerQuestion(${sc ? 'with' : 'without'} shortcuts)`, fewerQuestion(sc ? NAMES : []).schema],
     [`actQuestion(${sc ? 'with' : 'without'} shortcuts)`, actQuestion(sc ? NAMES : []).schema],
+    [`talkQuestion(${sc ? 'with' : 'without'} shortcuts)`, talkQuestion(sc ? NAMES : []).schema],   // v6.8.8.8 s6 (G3): agreed's second opinion
   ] as Array<[string, Schema]>)),
   ...[CHOICES, NO_CHOICES].flatMap((ch, i) => (['none', 'first', 'second'] as const).flatMap((o): Array<[string, Schema]> => {
     const order = o === 'none' ? undefined : o, w = i === 0 ? 'with browsers' : 'without browsers';
@@ -96,11 +97,12 @@ proves({ ...C, id: 'v6887.s5.f2.every_schema_locai_sends_to_decide_passes_what_s
 });
 
 proves({ ...C, id: 'v6887.s5.f2.the_command_read_sends_small_questions_of_strings_booleans_and_enums_and_the_facts_stay_within_sixteen_fields', sourceRef: 'router/commandRead.ts firstQuestion, actQuestion, fewerQuestion, openQuestion, detailQuestion (amount as a string), router/router.ts turnFactsRequest, errandAnswerField' }, () => {
-  assert.equal(COMMAND_READ_CANDIDATES.length, 4, 'four candidates');
-  // 2 shortcut variants x (first, fewer, act) + openQuestion 3 orders x 2 choices + (six kinds with choices, five without: a shortcut has no question without shortcuts; v6.8.8.8 s6 D7: media and play are two) x 3 orders (an event and a reminder have none)
-  assert.equal(READ_SCHEMAS.length, 2 * 3 + 3 * 2 + (6 + 5) * 3, 'every question each candidate sends is held here');
+  assert.equal(COMMAND_READ_CANDIDATES.length, 5, 'five candidates (s6 G3: agreed)');
+  // 2 shortcut variants x (first, fewer, act, talk) + openQuestion 3 orders x 2 choices + (six kinds with choices, five without: a shortcut has no question without shortcuts; v6.8.8.8 s6 D7: media and play are two) x 3 orders (an event and a reminder have none)
+  assert.equal(READ_SCHEMAS.length, 2 * 4 + 3 * 2 + (6 + 5) * 3, 'every question each candidate sends is held here');
   for (const [label, schema] of READ_SCHEMAS) { assert.ok(schema.fields.length <= 4, `${label}: at most four fields`); assert.ok(schema.fields.every(f => ['enum', 'string', 'boolean'].includes((f as { kind: string }).kind)), `${label}: enum, boolean and string fields only`); }
   for (const sc of [[], NAMES]) assert.deepEqual((actQuestion(sc).schema.fields as Array<{ name: string; kind: string }>).map(f => [f.name, f.kind]), [['act', 'boolean']], 'the yes or no is one boolean');
+  for (const sc of [[], NAMES]) assert.deepEqual((talkQuestion(sc).schema.fields as Array<{ name: string; kind: string }>).map(f => [f.name, f.kind]), [['talk', 'boolean']], 'the second opinion is one boolean');
   for (const sc of [false, true]) {
     for (const q of [firstQuestion(sc ? NAMES : []), fewerQuestion(sc ? NAMES : [])]) { const f = q.schema.fields as Array<{ name: string; kind: string; choices: string[] }>; assert.deepEqual(f.map(x => x.name), ['first', 'then']); assert.ok(f.every(x => x.kind === 'enum')); assert.equal(f[0]!.choices.includes('shortcut'), sc, 'shortcut is offered only with shortcuts'); assert.ok(f[0]!.choices.includes('none')); }
   }

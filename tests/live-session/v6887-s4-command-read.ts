@@ -48,7 +48,7 @@ proves({ ...C, id: 'v6887.s4.h5.readingOf_and_commandOfReading_read_each_kind_an
 });
 
 proves({ ...C, id: 'v6887.s4.h5.the_questions_and_the_kinds_are_what_is_built_so_far', sourceRef: 'router/commandRead.ts firstFields, firstQuestion, detailQuestion, COMMAND_READ_KINDS, COMMAND_READ_CANDIDATES' }, () => {
-  assert.deepEqual([...COMMAND_READ_CANDIDATES], ['plain', 'fewer', 'tools', 'gated'], 'four candidates (v6.8.8.8 s5 F7: three is gone, gated is new)'); assert.deepEqual([...COMMAND_READ_KINDS], ['none', 'open_app', 'media', 'play', 'timer', 'shortcut', 'browser', 'calendar_event', 'reminder']);
+  assert.deepEqual([...COMMAND_READ_CANDIDATES], ['plain', 'fewer', 'tools', 'gated', 'agreed'], 'five candidates (v6.8.8.8 s5 F7: three is gone, gated is new; s6 G3: agreed)'); assert.deepEqual([...COMMAND_READ_KINDS], ['none', 'open_app', 'media', 'play', 'timer', 'shortcut', 'browser', 'calendar_event', 'reminder']);
   const none = firstFields(), some = firstFields(NAMES);
   assert.deepEqual(none.map(f => f.name), ['first', 'then'], 'two fields'); assert.deepEqual(some.map(f => f.name), ['first', 'then']);
   assert.deepEqual(none[0]!.choices, ['none', 'open_app', 'media', 'play', 'timer', 'browser', 'calendar_event', 'reminder'], 'no shortcut choice without a shortcut'); assert.deepEqual(some[0]!.choices, [...COMMAND_READ_KINDS]); assert.deepEqual(some[1]!.choices, some[0]!.choices);
@@ -80,7 +80,7 @@ function rig(o: { way: CommandReadArrangement | null; script?: Script; names?: s
   const decide: Decide = (async () => { calls.decide++; return { values: BASE, ms: 3 }; }) as Decide;
   const facts: Facts = (async (_p: string, _s?: AbortSignal, _e?: unknown, extra: readonly unknown[] = []) => { calls.facts++; extras.push(extra); return { values: { request: 'none' }, ms: 2 }; }) as Facts;
   const ask = (said_: string): CommandAsk => async (_i, schema) => { said.push(said_); calls.asked.push(schema.name); const v = (o.script ?? { TaiMacCommandKind: { first: 'none', then: 'none' } })[schema.name]; if (v instanceof Error) throw v; return { values: v ?? {}, ms: 1 }; };
-  const route = createTypedRouter({ decide, facts, command: { commandRead: () => o.way, ask, shortcutNames: () => o.names ?? NAMES, now: steps() }, rules: async () => ({ rules: [] }) as never, record: d => { records.push(d); } });
+  const route = createTypedRouter({ decide, facts, command: { commandRead: () => o.way, ask, shortcutNames: () => o.names ?? NAMES, appFound: () => true, timersRunning: () => 1, now: steps() }, rules: async () => ({ rules: [] }) as never, record: d => { records.push(d); } });
   return { calls, records, extras, said, ask: (text = 'Open Music.', state: Record<string, unknown> = {}) => route(text, CTX, { appleReady: true, ...state } as never) };
 }
 
@@ -115,7 +115,7 @@ async function hybrid(o: { script?: Script; way?: CommandReadArrangement | null;
   const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }), lastReplyRef: () => ({ id: 'r' }), discardReply: () => { seen.discarded++; },
     respond: async (_t: string, c: TaiResponderContext) => { seen.apple++; c.onText?.('Apple answers.'); return 'Apple answers.'; } };
   const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {}, respond: async (_t: string, c: TaiResponderContext) => { seen.qwen++; c.onText?.('Qwen answers.'); return 'Qwen answers.'; } };
-  const brain = createHybridBrain({ qwen: qwen as never, apple: apple as never, route: createTypedRouter({ decide, facts, command: { commandRead: () => o.way === undefined ? 'plain' : o.way, ask: () => (async (_i, schema) => ({ values: (o.script ?? { TaiMacCommandKind: { first: 'none', then: 'none' } })[schema.name] as Values ?? {}, ms: 1 })) as CommandAsk, shortcutNames: () => NAMES }, rules: async () => ({ rules: [] }) as never, record: () => {} }), hub: null,
+  const brain = createHybridBrain({ qwen: qwen as never, apple: apple as never, route: createTypedRouter({ decide, facts, command: { commandRead: () => o.way === undefined ? 'plain' : o.way, ask: () => (async (_i, schema) => ({ values: (o.script ?? { TaiMacCommandKind: { first: 'none', then: 'none' } })[schema.name] as Values ?? {}, ms: 1 })) as CommandAsk, shortcutNames: () => NAMES, appFound: () => true, timersRunning: () => 1 }, rules: async () => ({ rules: [] }) as never, record: () => {} }), hub: null,
     localBrain: (() => ({ preference: 'automatic', windowBasis: 'runtime-reported' })) as never, qwenHeadStart: () => false, assists: false, decisionHoldMs: 0, lateDecisionCapMs: 0,
     macCommand: (async (cmds: readonly MacCommand[], c: TaiResponderContext) => { seen.mac.push(...cmds); seen.batches.push([...cmds]); seen.by.push('owner-intent'); const line = o.mac ? await o.mac(cmds) : `Done: ${cmds.map(x => x.kind).join(' then ')}.`; c.onText?.(line); return { said: line, tried: null }; }) as never } as never);
   (brain as unknown as { onEvent?: (e: Record<string, any>) => void }).onEvent = (e) => { events.push(e); };

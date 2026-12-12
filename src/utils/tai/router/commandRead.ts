@@ -482,7 +482,8 @@ async function settle(said: string, named: string[], outcomes: ReadOutcome[], fi
 /** G4: the facts a command's check needs, asked of what the read was given (each app named, the timers running). */
 async function commandFacts(cmds: readonly MacCommand[], choices: ReadChoices): Promise<CommandFacts> {
   const apps = new Map<string, boolean | null>();
-  if (choices.appFound) for (const c of cmds) if (c.kind === 'open_app' && !apps.has(c.name)) apps.set(c.name, await Promise.resolve(choices.appFound(c.name)).catch(() => null));
+  const found = (name: string) => { try { return Promise.resolve(choices.appFound!(name)).catch(() => null); } catch { return Promise.resolve(null); } };
+  if (choices.appFound) for (const c of cmds) if (c.kind === 'open_app' && !apps.has(c.name)) apps.set(c.name, await found(c.name));
   const timers = cmds.some(c => c.kind === 'cancel_timer' || c.kind === 'time_left') && choices.timersRunning ? choices.timersRunning() : undefined;
   return { apps, ...(timers !== undefined ? { timersRunning: timers } : {}) };
 }
