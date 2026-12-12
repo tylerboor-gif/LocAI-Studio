@@ -10,8 +10,8 @@ import type { ResolverInputs } from '../../src/utils/tai/capabilities/resolve';
 import { loadShortcutPrefs } from '../../src/utils/tai/shortcutPrefs';
 import { loadCloudPrefs } from '../../src/utils/tai/cloudPrefs';
 import '../../src/utils/tai/senses/calendar';
-import { draftCalendarEvent, calendarCreateRequest } from '../../src/utils/tai/senses/calendarDraft';
-import { withCalendarRequests } from '../../src/utils/tai/senses/calendarIntent';
+import { draftCalendarEvent } from '../../src/utils/tai/senses/calendarDraft';
+import { withCalendarRequests, addEventFromWords, type CalendarIntentDeps } from '../../src/utils/tai/senses/calendarIntent';
 import { bindTurnOrigin, closeTurnOrigin, bindSignalToTurn, resetTurnOriginsForTests, type TurnOrigin } from '../../src/utils/tai/origin/turnOrigin';
 import { actionStatesFor, resetActionStatesForTests, subscribeActionStates, type TaiActionState } from '../../src/utils/tai/capabilities/actionState';
 import { withActionTruth, NOTHING_DONE } from '../../src/utils/tai/capabilities/actionTruth';
@@ -31,6 +31,13 @@ async function reset() {
   registerCapabilityExecutor('sense.calendar.create', async (args) => { writes.push({ ...args }); return { value: { created: true, calendar: 'Home', eventId: `ev-${writes.length}` }, evidence: { created: true } }; });
 }
 const NOW = new Date(2026, 10, 4, 10, 0);
+// v6.8.8.8 s7B Gate L: the word rule for "add … event" is gone; the on-device read (kind calendar_event) and the deep brain's
+// add_event tool both reach addEventFromWords, so `readBy` is a brain that does what they do for an add sentence, with the deps given.
+const readBy = (deps: CalendarIntentDeps): TaiResponder => ({ ...brain, respond: async (text: string, ctx: TaiResponderContext) => {
+  if (!/\badd\b[^.?!]*\bevent\b/i.test(text)) return `brain: ${text}`;
+  const r = await addEventFromWords(text, ctx, deps); ctx.onRoute?.({ answeredBy: 'none', tier: 'rules', intent: 'calendar', reason: r.reason } as never); ctx.onText?.(r.text); return r.text;
+} } as TaiResponder);
+const calWith = (d: CalendarIntentDeps) => withCalendarRequests(readBy(d), d);
 const brain: TaiResponder = { source: 'qwen-local', model: { requested: 'stand-in', resolved: 'stand-in' }, streaming: false, availability: async () => ({ available: true }),
   respond: async (text: string) => `brain: ${text}` } as unknown as TaiResponder;
 const ctx = (turnId: string, extra: Partial<TaiResponderContext> = {}): TaiResponderContext => ({ turnIndex: 1, origin: 'typed', currentTurnId: turnId, sessionId: 's1', ...extra } as TaiResponderContext);
@@ -41,8 +48,7 @@ const D5 = 'Please add a five-minute test event on November 5, 2026 at 2 PM.';
 
 await reset();
 
-await provesAsync({ claim: 'v6863.f0_action_authority', id: 'v6863.f0.d5_phrase_becomes_an_exact_draft', evidence: ['production-behavior'], sourceRef: 'senses/calendarDraft.ts draftCalendarEvent / calendarCreateRequest' }, async () => {
-  assert.ok(calendarCreateRequest(D5));
+await provesAsync({ claim: 'v6863.f0_action_authority', id: 'v6863.f0.d5_phrase_becomes_an_exact_draft', evidence: ['production-behavior'], sourceRef: 'senses/calendarDraft.ts draftCalendarEvent' }, async () => {
   const d = draftCalendarEvent(D5, NOW); assert.equal(d.kind, 'draft');
   if (d.kind !== 'draft') return;
   assert.equal(d.title, 'Test event'); assert.equal(d.start.getTime(), new Date(2026, 10, 5, 14, 0).getTime()); assert.equal(d.end.getTime() - d.start.getTime(), 5 * 60000); assert.deepEqual(d.assumed, []);
@@ -56,7 +62,7 @@ await provesAsync({ claim: 'v6863.f0_action_authority', id: 'v6863.f0.d5_phrase_
 await provesAsync({ claim: 'v6863.f0_action_authority', id: 'v6863.f0.remote_calendar_request_reaches_the_phone_review_and_writes_once', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'calendarIntent.withCalendarRequests → dispatchCapability(sense.calendar.create) → remote approval by turn origin → executor; actionState' }, async () => {
   await reset();
   const shown: Array<{ id: string; args: Record<string, unknown>; text: string }> = [];
-  const r = withCalendarRequests(brain, { now: () => NOW, verifyWaitMs: 10 });
+  const r = calWith({ now: () => NOW, verifyWaitMs: 10 });
   bindTurnOrigin('rt-1', phone(true, shown));
   const states: TaiActionState[] = []; const off = subscribeActionStates(() => { const s = actionStatesFor('rt-1')[0]?.state; if (s && states.at(-1) !== s) states.push(s); });
   const reply = await r.respond(D5, ctx('rt-1')); off(); closeTurnOrigin('rt-1');
@@ -73,7 +79,7 @@ await provesAsync({ claim: 'v6863.f0_action_authority', id: 'v6863.f0.remote_cal
 
 await provesAsync({ claim: 'v6863.f0_action_authority', id: 'v6863.f0.decline_no_answer_and_edited_review_write_nothing', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'calendarIntent create / macCalendarReview (sameArgs) / dispatch declined' }, async () => {
   await reset();
-  const r = withCalendarRequests(brain, { now: () => NOW, verifyWaitMs: 10, review: (async (q: { args: Record<string, unknown> }) => ({ approved: true, args: { ...q.args, title: 'Edited' } })) as never });
+  const r = calWith({ now: () => NOW, verifyWaitMs: 10, review: (async (q: { args: Record<string, unknown> }) => ({ approved: true, args: { ...q.args, title: 'Edited' } })) as never });
   const shown: Array<{ id: string; args: Record<string, unknown>; text: string }> = [];
   bindTurnOrigin('rt-2', phone(false, shown)); const declined = await r.respond(D5, ctx('rt-2')); closeTurnOrigin('rt-2');
   assert.match(declined, /didn’t add “Test event”. Nothing was written/); assert.equal(actionStatesFor('rt-2')[0].state, 'refused'); assert.equal(actionStatesFor('rt-2')[0].by, 'owner');
@@ -90,7 +96,7 @@ await provesAsync({ claim: 'v6863.f0_action_authority', id: 'v6863.f0.decline_no
 await provesAsync({ claim: 'v6863.f0_action_authority', id: 'v6863.f0.duplicate_suppression_and_add_again', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'dispatch duplicate guard (after approval, before execution) + calendarIntent "add it again"' }, async () => {
   await reset();
   let seen = false; setDuplicateGuard(() => { if (!seen) { seen = true; return null; } return { at: NOW.getTime(), title: 'Test event' }; });
-  const r = withCalendarRequests(brain, { now: () => NOW, verifyWaitMs: 10, review: (async (q: { args: Record<string, unknown> }) => ({ approved: true, args: q.args })) as never });
+  const r = calWith({ now: () => NOW, verifyWaitMs: 10, review: (async (q: { args: Record<string, unknown> }) => ({ approved: true, args: q.args })) as never });
   await r.respond(D5, ctx('t-1')); assert.equal(writes.length, 1);
   const dup = await r.respond(D5, ctx('t-2')); assert.match(dup, /didn’t add it again/); assert.equal(writes.length, 1, 'the duplicate is stopped');
   const again = await r.respond('add it again', ctx('t-3')); assert.match(again, /^Added/); assert.equal(writes.length, 2, 'the owner asked again and approved again');
@@ -99,7 +105,7 @@ await provesAsync({ claim: 'v6863.f0_action_authority', id: 'v6863.f0.duplicate_
 
 await provesAsync({ claim: 'v6863.f0_action_authority', id: 'v6863.f0.modify_requests_are_refused_honestly', evidence: ['production-behavior'], sourceRef: 'calendarIntent calendarModifyRequest' }, async () => {
   await reset();
-  const r = withCalendarRequests(brain, { now: () => NOW });
+  const r = calWith({ now: () => NOW });
   const out = await r.respond('Please delete my dentist appointment on Friday', ctx('m-1'));
   assert.match(out, /can’t move, change or delete/); assert.equal(writes.length, 0); assert.equal(phase2.length, 0);
 });
@@ -156,7 +162,7 @@ await provesAsync({ claim: 'v6863.f0_action_authority', id: 'v6863.f0.reply_neve
   const out = await withActionTruth(liar).respond(D5, ctx('lie-1', { onText: d => { streamed += d; } }));
   assert.ok(out.endsWith(NOTHING_DONE)); assert.ok(streamed.includes(NOTHING_DONE), 'the correction is shown and spoken');
   // With a real run on the turn, no correction.
-  const honest = withActionTruth(withCalendarRequests(brain, { now: () => NOW, verifyWaitMs: 10, review: (async (q: { args: Record<string, unknown> }) => ({ approved: true, args: q.args })) as never }));
+  const honest = withActionTruth(calWith({ now: () => NOW, verifyWaitMs: 10, review: (async (q: { args: Record<string, unknown> }) => ({ approved: true, args: q.args })) as never }));
   const ok = await honest.respond(D5, ctx('ok-1')); assert.ok(!ok.includes(NOTHING_DONE)); assert.match(ok, /^Added/);
   assert.equal(await withActionTruth(brain).respond('what is 2 plus 2', ctx('q-1')), 'brain: what is 2 plus 2');
 });
