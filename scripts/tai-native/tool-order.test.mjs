@@ -7,7 +7,9 @@
 //     other putWarm in decide) and the prewarm op for a decision finishes only once the session is held;
 //   · the stand-ins (rule 22): fixture-senses' language `contentWords` keeps the module's bounds and is in the ledger; fixture-broker's
 //     respond carries `toolCallOrder` with a tool session, delivers a two-call batch second first with behave apple-tool-calls-reversed,
-//     sends null with apple-no-tool-order, and the app's own askToolsBy (router/commandRead.ts) puts the calls in the model's order.
+//     sends null with apple-no-tool-order, and the app's own askToolsBy (router/commandRead.ts) puts the calls in the model's order;
+//   · s7B Gate L (rule 19): the required mode and the batch marks are gone; source proof that the toolCall chunk is the payload, AppleToolOrder.swift
+//     has no appleToolCallBatch or appleCanonicalJSON, and the fixture runs a turn's calls at once with no batch fields.
 // Swift itself runs only on a Mac. No clock, no model, nothing real is compiled; the fixture broker runs over its own socket.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -95,18 +97,19 @@ test('buildNative\'s compile of LocAI Senses includes toolOrder.flags (alone, on
     for (const c of c1.filter((x) => x !== senses)) assert.ok(!hasFlag(c.args, 'LOCAI_TOOL_ORDER'), `${c.args[c.args.indexOf('-module-name') + 1]} does not get the flag`);
     assert.equal(typechecksOf(ok.calls, 'AppleToolOrder.swift').length, 1, 'the file was typechecked first, once');
     assert.deepEqual(r1.apps.senses.toolOrder, { compiled: true }); for (const app of ['voice', 'browser', 'shape']) assert.equal(r1.apps[app].toolOrder, undefined, `${app} reports no tool order`);
-    assert.ok(hasFlag(senses.args, 'LOCAI_REQUIRED_TOOLS') && hasFlag(senses.args, 'LOCAI_SDK_27'), 'the required mode keeps its own flags beside it');
+    assert.ok(hasFlag(senses.args, 'LOCAI_SDK_27') && !hasFlag(senses.args, 'LOCAI_REQUIRED_TOOLS'), 's7B Gate L: the required mode is gone; the SDK flag stays');
+    assert.equal(typechecksOf(ok.calls, 'AppleRequiredTools.swift').length, 0, 'and nothing typechecks it'); assert.equal(r1.apps.senses.requiredTools, undefined, 'the report has no requiredTools');
     // it does not typecheck: LocAI Senses still builds, without the flag, and the report keeps the first error
     const bad = fakeToolchain({ orderError: `${homedir()}/x/AppleToolOrder.swift:31:22: error: value of type 'LanguageModelSession' has no member 'transcript'` });
     const r2 = await buildNative({ selfRoot: fakeRoot(), run: bad.run, platform: 'darwin', force: true });
     assert.equal(r2.ok, true, 'the build still succeeds'); for (const c of compiles(bad.calls)) assert.ok(!hasFlag(c.args, 'LOCAI_TOOL_ORDER'), 'no compile carries the flag');
     assert.equal(r2.apps.senses.built, true); assert.equal(r2.apps.senses.toolOrder.compiled, false); assert.match(r2.apps.senses.toolOrder.firstError, /error: value of type 'LanguageModelSession' has no member 'transcript'/);
     assert.ok(r2.apps.senses.toolOrder.firstError.includes('~/x/') && !r2.apps.senses.toolOrder.firstError.includes(homedir() + '/'), 'the home folder is scrubbed'); assert.ok(!r2.apps.senses.toolOrder.firstError.includes('note: elsewhere'));
-    assert.ok(hasFlag(compiles(bad.calls).find((c) => c.args.some((a) => a.endsWith('Senses/AppleModelModule.swift'))).args, 'LOCAI_REQUIRED_TOOLS'), 'and the required mode is unaffected by the other file\'s failure');
+    assert.ok(hasFlag(compiles(bad.calls).find((c) => c.args.some((a) => a.endsWith('Senses/AppleModelModule.swift'))).args, 'LOCAI_SDK_27'), 'and the SDK flag is unaffected by the other file\'s failure');
     // an SDK before 27: the tool order does not need SDK 27, so it is still checked and passed
     const old = fakeToolchain({ sdk: '26.5' }), r3 = await buildNative({ selfRoot: fakeRoot(), run: old.run, platform: 'darwin', force: true });
     assert.equal(typechecksOf(old.calls, 'AppleToolOrder.swift').length, 1); assert.ok(hasFlag(compiles(old.calls).find((c) => c.args.some((a) => a.endsWith('Senses/AppleModelModule.swift'))).args, 'LOCAI_TOOL_ORDER'), 'passed with an older SDK'); assert.deepEqual(r3.apps.senses.toolOrder, { compiled: true });
-    assert.equal(r3.apps.senses.requiredTools, undefined, 'while the required mode is not checked there');
+    assert.equal(r3.apps.senses.requiredTools, undefined, 'no required mode is checked there');
   } finally { if (prev === undefined) delete process.env.LOCAI_ENABLE_SDK_27; else process.env.LOCAI_ENABLE_SDK_27 = prev; }
 });
 
@@ -130,9 +133,8 @@ test('AppleToolOrder.swift stands alone, imports only Foundation and FoundationM
   const guarded = [...code.matchAll(/#if LOCAI_TOOL_ORDER\n([\s\S]*?)(?:#else\n([\s\S]*?))?#endif/g)];
   assert.ok(guarded.length >= 2, 'the helper that says whether it is compiled and the reader of the record each carry the guard'); assert.doesNotMatch(code, /#if (?!LOCAI_TOOL_ORDER\b)/, 'no other condition guards anything');
   const outside = code.replace(/#if LOCAI_TOOL_ORDER[\s\S]*?#endif/g, '');
-  // s7B (F4): appleCanonicalJSON is plain Foundation (it compares two arguments as values) and is the one place JSONSerialization is outside the guard
-  const canonical = /func appleCanonicalJSON\(_ value: Any\) -> String \{[\s\S]*?\n\}\n/.exec(outside); assert.ok(canonical, 'appleCanonicalJSON is always there'); assert.match(canonical[0], /JSONSerialization/, 'sorted keys, parsed text first');
-  assert.doesNotMatch(outside.replace(canonical[0], ''), /transcript|\.toolCalls|toolName|jsonString|JSONSerialization|#available/, 'no unproven spelling outside the guard');
+  assert.doesNotMatch(outside, /transcript|\.toolCalls|toolName|jsonString|JSONSerialization|#available/, 'no unproven spelling outside the guard');
+  assert.ok(!code.includes('appleCanonicalJSON') && !code.includes('appleToolCallBatch'), 's7B Gate L: the batch reader and its canonical JSON are gone');
   assert.ok(guarded.some((g) => /session\.transcript/.test(g[1]) && /case \.toolCalls/.test(g[1]) && /toolName/.test(g[1]) && /jsonString/.test(g[1])), 'the record, its tool calls, their names and arguments are inside the guard');
   for (const always of ['func appleToolCallOrderCompiled() -> Bool', 'func appleToolCallOrder(_ session: LanguageModelSession) -> [[String: Any]]?']) assert.ok(outside.includes(always), `${always} is always there (the module calls it whatever the build)`);
   assert.match(outside, /return nil\s*\}/, 'with no guard compiled in, no order is given'); assert.match(code, /func appleToolCallOrderCompiled\(\) -> Bool \{\s*#if LOCAI_TOOL_ORDER\s*return true\s*#else\s*return false\s*#endif\s*\}/, 'and it says so');
@@ -229,28 +231,16 @@ test('fixture-broker behave apple-no-tool-order: toolCallOrder is null (a build 
   finally { await sup.shutdown(); }
 });
 
-/* ══ v6.8.8.8 session 7B (Gate F, F4): the first batch ══ */
-test('F4 AppleToolOrder.swift: appleToolCallBatch reads the last `.toolCalls` entry after the last prompt behind the same guard, finds the call by name and canonical arguments, answers nil otherwise; the file still imports only Foundation and FoundationModels', () => {
-  const swift = swiftOf(TOOL_ORDER_SOURCE), code = codeOf(swift);
-  assert.deepEqual(swift.match(/^import \w+$/gm), ['import Foundation', 'import FoundationModels'], 'still only the system frameworks');
-  const fn = code.slice(code.indexOf('func appleToolCallBatch(')); assert.ok(fn.length > 0, 'the function is there');
-  assert.match(fn, /func appleToolCallBatch\(_ session: LanguageModelSession\?, name: String, arguments: Any\) -> \(count: Int, index: Int\)\?/);
-  const guarded = /#if LOCAI_TOOL_ORDER\n([\s\S]*?)#endif/.exec(fn); assert.ok(guarded, 'behind the guard');
-  assert.match(guarded[1], /session\.transcript/); assert.match(guarded[1], /case \.prompt: last = nil/, 'only the last turn\'s batch'); assert.match(guarded[1], /case \.toolCalls\(let calls\)/);
-  assert.match(guarded[1], /firstIndex\(where: \{ \$0\.name == name && \$0\.args == want \}\)/, 'the call is found by name and arguments'); assert.match(guarded[1], /return \(count: batch\.count, index: i\)/, 'its batch size and its place');
-  assert.match(guarded[1], /appleCanonicalJSON\(\$0\.arguments\.jsonString\)/, 'arguments compared as values, not as text'); assert.match(guarded[1], /appleCanonicalJSON\(arguments\)/);
-  assert.match(fn.slice(fn.indexOf('#endif')), /return nil\s*\}/, 'with no guard compiled in, or no match, no batch is given');
-  assert.doesNotMatch(code, /#if LOCAI_SDK_27|LOCAI_REQUIRED_TOOLS/, 'independent of the required mode');
-});
-
-test('F4 AppleModelModule.swift: the session\'s sink gets batchOf when its tools are opened, and each toolCall chunk carries batchCount and batchIndex from appleToolCallBatch when it can be read', () => {
+/* ══ v6.8.8.8 session 7B (Gate L, rule 19): the batch marks are gone ══ */
+test('Gate L AppleModelModule.swift: the toolCall chunk is the payload as before (no batch fields, no batchOf on the sink), open sends no toolMode, and AppleRequiredTools.swift is gone', () => {
   const swift = swiftOf('Senses/AppleModelModule.swift');
-  const sink = swift.slice(swift.indexOf('final class AppleToolSink'), swift.indexOf('struct AppleDynamicTool')); assert.match(sink, /var batchOf: \(\(String, Any\) -> \(count: Int, index: Int\)\?\)\?/, 'the sink holds a reader of the batch');
-  const open = swift.slice(swift.indexOf('case "open":'), swift.indexOf('case "respond":'));
-  assert.match(open, /conv\.session = appleMakeSession\([^\n]*\)\n\s*conv\.sink\.batchOf = \{ \[weak conv\] name, args in appleToolCallBatch\(conv\?\.session, name: name, arguments: args\) \}/, 'set at open, right after the session with its tools is made, over that conversation\'s own session (weak)');
+  assert.match(swift, /final class AppleToolSink: @unchecked Sendable \{ var call: BrokerCall\? \}/, 'the sink holds only the active call');
   const chunk = swift.slice(swift.indexOf('struct AppleDynamicTool')), body = chunk.slice(0, chunk.indexOf('\n}\n'));
-  assert.match(body, /var p = payload\n\s*if let b = sink\.batchOf\?\(payload\["name"\] as\? String \?\? "", payload\["arguments"\] \?\? NSNull\(\)\) \{ p\["batchCount"\] = b\.count; p\["batchIndex"\] = b\.index \}\n\s*sink\.call\?\.chunk\(p\)/, 'the chunk sent is the payload with the batch added when it could be read, else as it was');
-  assert.equal((swift.match(/"batchCount"/g) ?? []).length, 1, 'one place adds it'); assert.ok(!swift.slice(swift.indexOf('case "decide":'), swift.indexOf('case "respondImage":')).includes('batchOf'), 'decide has nothing to do with it');
+  assert.match(body, /DispatchQueue\.main\.async \{ sink\.call\?\.chunk\(payload\) \}/, 'the chunk sent is the payload');
+  assert.doesNotMatch(swift, /batchCount|batchIndex|batchOf|appleToolCallBatch|appleCanonicalJSON/, 'no batch anywhere in the module');
+  const open = swift.slice(swift.indexOf('case "open":'), swift.indexOf('case "respond":'));
+  assert.doesNotMatch(open, /toolMode|AppleRequiredToolState|appleRequiredToolSession/, 'open has no required mode'); assert.ok(!existsSync(join(nativeDirFor(ROOT), 'Senses', 'AppleRequiredTools.swift')), 'the required-mode file is gone');
+  assert.ok(!swiftOf(TOOL_ORDER_SOURCE).includes('appleToolCallBatch'), 'AppleToolOrder.swift has no appleToolCallBatch'); assert.match(swiftOf(TOOL_ORDER_SOURCE), /func appleToolCallOrder\(/, 'the order reader stays');
 });
 
 test('F4 decide: the warm slot refills also when its instructions were prewarmed before (decideWarmKnown), set by putWarm and read by warmKnown, and not otherwise', () => {
@@ -264,10 +254,10 @@ test('F4 decide: the warm slot refills also when its instructions were prewarmed
   assert.ok(decide.indexOf('takeWarm(') < decide.indexOf('let refill'), 'after the take'); assert.equal((decide.match(/putWarm\(/g) ?? []).length, 1);
 });
 
-/* the fixture broker's turn: its calls run at once, each chunk carries the batch (rule 22: as Senses sends it) */
-async function batchOf(behave, calls = [CANCEL, PAUSE], tools = null) {
+/* the fixture broker's turn: its calls run at once, each chunk the call alone (rule 22: as Senses sends it) */
+async function turnOf(behave, calls = [CANCEL, PAUSE], tools = null) {
   const sup = await brokerSession(behave); appBundle ??= await appCode(ROOT);
-  const decls = tools ?? appBundle.commandTools({ shortcuts: [], browsers: ['Safari'] }), sid = 'batch-1', chunks = [];
+  const decls = tools ?? appBundle.commandTools({ shortcuts: [], browsers: ['Safari'] }), sid = 'turn-1', chunks = [];
   try {
     await sup.invoke('senses', 'appleModel', 'open', { sessionId: sid, instructions: READ_IT, tools: decls, toolDeadlineMs: 3000 }, { deadlineMs: 5000 });
     // no call is answered until every call of the turn has arrived: a turn that waited for one answer before the next call would never get here
@@ -280,36 +270,33 @@ async function batchOf(behave, calls = [CANCEL, PAUSE], tools = null) {
     return { chunks, arrivedBeforeAnswers, result: result.result };
   } finally { await sup.invoke('senses', 'appleModel', 'close', { sessionId: sid }, { deadlineMs: 2000 }).catch(() => null); await sup.shutdown(); }
 }
-const places = (cs) => cs.map((c) => [c.name, c.batchCount, c.batchIndex]);
+const noBatch = (cs) => { for (const c of cs) assert.ok(!('batchCount' in c) && !('batchIndex' in c), `no batch field on ${c.name}`); };
 
-test('F4 fixture-broker: a two-call turn runs at once (both calls arrive before either is answered), each chunk with batchCount 2 and batchIndex in the model\'s order', async () => {
-  const r = await batchOf([]); assert.equal(r.arrivedBeforeAnswers, 2, 'both calls arrived with no answer given');
-  assert.deepEqual(places(r.chunks), [['timer', 2, 0], ['media', 2, 1]]);
+test('Gate L fixture-broker: a two-call turn runs at once (both calls arrive before either is answered), in the model\'s order, with no batch fields on a chunk; the record keeps the order', async () => {
+  const r = await turnOf([]); assert.equal(r.arrivedBeforeAnswers, 2, 'both calls arrived with no answer given');
+  assert.deepEqual(r.chunks.map((c) => c.name), ['timer', 'media']); noBatch(r.chunks);
   assert.deepEqual(r.result.toolCallOrder.map((c) => c.name), ['timer', 'media']);
-  const one = await batchOf([], [CANCEL]); assert.deepEqual(places(one.chunks), [['timer', 1, 0]], 'one call is a batch of one');
+  const one = await turnOf([], [CANCEL]); assert.deepEqual(one.chunks.map((c) => c.name), ['timer']); noBatch(one.chunks);
 });
 
-test('F4 fixture-broker with apple-tool-calls-reversed: the second call arrives first, and each call still carries its place in the model\'s order', async () => {
-  const r = await batchOf(['apple-tool-calls-reversed']); assert.equal(r.arrivedBeforeAnswers, 2);
-  assert.deepEqual(places(r.chunks), [['media', 2, 1], ['timer', 2, 0]], 'arrival reversed, the indexes the model\'s'); assert.deepEqual(r.result.toolCallOrder.map((c) => c.name), ['timer', 'media']);
+test('Gate L fixture-broker with apple-tool-calls-reversed: the second call arrives first, still at once and with no batch fields; the record is the model\'s order', async () => {
+  const r = await turnOf(['apple-tool-calls-reversed']); assert.equal(r.arrivedBeforeAnswers, 2);
+  assert.deepEqual(r.chunks.map((c) => c.name), ['media', 'timer']); noBatch(r.chunks); assert.deepEqual(r.result.toolCallOrder.map((c) => c.name), ['timer', 'media']);
 });
 
-test('F4 fixture-broker with apple-no-tool-batch (a build or OS that cannot read the record): the calls still run at once and no chunk carries batchCount or batchIndex; apple-no-tool-order sends none either', async () => {
-  for (const behave of [['apple-no-tool-batch'], ['apple-no-tool-order']]) {
-    const r = await batchOf(behave); assert.equal(r.arrivedBeforeAnswers, 2, behave[0]); assert.deepEqual(r.chunks.map((c) => c.name), ['timer', 'media']);
-    for (const c of r.chunks) assert.ok(!('batchCount' in c) && !('batchIndex' in c), `${behave[0]}: no batch on ${c.name}`);
-  }
+test('Gate L fixture-broker: apple-no-tool-order sends no order and the calls still run at once with no batch fields; apple-no-tool-batch is no behave of the stand-in any more', async () => {
+  const r = await turnOf(['apple-no-tool-order']); assert.equal(r.arrivedBeforeAnswers, 2); assert.deepEqual(r.chunks.map((c) => c.name), ['timer', 'media']); noBatch(r.chunks); assert.equal(r.result.toolCallOrder, null);
+  const broker = readFileSync(join(ROOT, 'scripts', 'tai-native', 'fixture-broker.mjs'), 'utf8');
+  assert.doesNotMatch(broker, /apple-no-tool-batch|apple-required-not-compiled|batchCount|batchIndex|toolMode/, 'the stand-in keeps no behave, field or mode of the gone code');
 });
 
-test('F4 the app\'s askToolsBy over the broker: with the batch known a firstBatch read ends with both calls in the model\'s order and firstBatchMs set, even with the second arriving first; with none known it reads the calls it got and sets no firstBatchMs', async () => {
-  for (const [behave, known] of [[[], true], [['apple-tool-calls-reversed'], true], [['apple-no-tool-batch'], false]]) {
+test('Gate L the app\'s askToolsBy over the broker reads a two-call turn to its end with both calls in the model\'s order, whichever arrived first', async () => {
+  for (const behave of [[], ['apple-tool-calls-reversed']]) {
     const sup = await brokerSession(behave); appBundle ??= await appCode(ROOT);
     const decls = appBundle.commandTools({ shortcuts: [], browsers: ['Safari'] }), invoke = (op, args, o) => sup.invoke('senses', 'appleModel', op, args, { deadlineMs: o.deadlineMs, ...(o.onChunk ? { onChunk: o.onChunk } : {}) }).then((r) => r.result ?? {});
     try {
-      const a = await appBundle.askToolsBy(marker(CANCEL, PAUSE), invoke, { maxTokens: 256 })('Read it.', decls, undefined, { firstBatch: true });
-      const arrival = behave.includes('apple-tool-calls-reversed') ? ['media', 'timer'] : ['timer', 'media'], inOrder = known ? [...a.calls].sort((x, y) => x.batchIndex - y.batchIndex) : a.calls;
-      assert.deepEqual(a.calls.map((c) => c.name), arrival, `${behave.join() || 'plain'}: as they arrived (the app's readCommand puts a known batch in its index order)`); assert.deepEqual(inOrder.map((c) => c.name), known ? ['timer', 'media'] : arrival); assert.equal(Number.isFinite(a.firstBatchMs), known, 'firstBatchMs only when the batch was known'); assert.equal(a.endedAtBatch, known, 'the read ended at the batch only when it was known');
-      if (known) assert.deepEqual(inOrder.map((c) => [c.batchCount, c.batchIndex]), [[2, 0], [2, 1]], 'each call carries its place');
+      const a = await appBundle.askToolsBy(marker(CANCEL, PAUSE), invoke, { maxTokens: 256 })('Read it.', decls);
+      assert.deepEqual(a.calls.map((c) => c.name), ['timer', 'media'], behave.join() || 'plain'); assert.equal(a.order, 'model');
     } finally { await sup.shutdown(); }
   }
 });

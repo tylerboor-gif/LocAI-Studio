@@ -272,7 +272,7 @@ export async function readCommandsFirst(text: string, signal: AbortSignal | unde
 export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?: () => Promise<RoutingRules>; record?: (d: Record<string, unknown>) => void; now?: () => number;
   /** R5: the act arrangement (default LIVE_ACT_ARRANGEMENT) and the own call's asker (default appleActCall). */ actArrangement?: ActArrangement | null; act?: ActAsk;
   /** v6.8.8.7 s4 (H5, C5): the command read's form now (default commandReadNow: the live form while his
-   *  switch), its asker, and what it may choose from (commandRead.ts readCommand). */ command?: CommandReadDeps } = {}): TurnRouter {
+   *  switch is on), its asker, and what it may choose from (commandRead.ts readCommand). */ command?: CommandReadDeps } = {}): TurnRouter {
   const commandDeps = deps.command ?? {}, commandNow = commandDeps.commandRead ?? commandReadNow;
   const arrangement = deps.actArrangement === undefined ? LIVE_ACT_ARRANGEMENT : deps.actArrangement, actAsk = deps.act ?? appleActCall;
   const decide = deps.decide ?? appleDecide, facts = deps.facts ?? appleTurnFacts, getRules = deps.rules ?? routingRulesForRouter, record = deps.record ?? queueDecisionRecord, now = deps.now ?? (() => Date.now());

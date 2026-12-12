@@ -57,3 +57,24 @@ CLOSE
 
 NOT IN THIS SESSION
 - The teacher, speech, the ideas cap (session 8). Cloud Pro on demand and its chip count (session 9). The Pocket voice's length guard (the build after, unless it happens again).
+
+---
+
+PLANNER'S NOTE, 12-12 16:15 ET (replaces the planner's 16:05 note). Ty's word is given: no PAUSE 2; Gate L now.
+
+VERDICT from Ty's two receipts and answer files at 7332773a (check it against your own reading)
+- The rule names `simple`: 39 right in clean kinds on both sets, tied with `confirm`, and faster (2.4 to 2.6 s). Clean kinds (cmdBothSimplePassKinds 232): timer 16 of 22, browser 16 of 22, calendar_event 3 of 8, reminder 4 of 8.
+- Ty rules open_app and play live as well [T 12-12 15:55], knowing each has one false start on the held set under `simple` (h-n03 opens Maps; h-n19 plays Copper Wrens). Media (c07 paused on "Resume the music.") and shortcut (h-n12 ran Yurt Lights Off on a remark) stay on the deep brain.
+- The confirm question answered yes on every false start and no on one right command a set: no effect. The first-batch reading let n19 through, so browser is not clean in it; it lifted calendar events to 7 of 8 and saved about 0.6 s.
+- c52, c53, h-c52, h-c53: refused as "a page with no address" and sent on; none became a play.
+
+GATE L, now
+- L1 LIVE_COMMAND_READ 'simple'; LIVE_COMMAND_KINDS timer, browser, calendar_event, reminder, open_app, play. The other seven forms go with their code and tests (rule 19): the confirm question and its prewarm, the required reader's path and the first-batch reading, on the TypeScript and Swift sides, keeping only what `simple` uses. The probe keeps an arm only if it needs no app code path.
+- L1b the switch stays, as the control and no longer a trial: TIA › Check-up › Skills, one switch, on by default, that turns reading Mac commands on this Mac on or off (off: every sentence goes to the deep brain, as before this session). Its line says which kinds are read on this Mac. The chip's trial note goes. TRIAL_COMMAND_READ and TRIAL_COMMAND_KINDS go. Session 8 replaces this switch with one pill per kind.
+- L1c the word rules for an event and a reminder go (calendarCreateRequest, reminderCreateRequest, the word rules in withCalendarRequests and withReminderRequests), keeping the drafts.
+- L2 in GATE_S7, per kind not live and for open_app and play: the sentences that count against it, and the numbers of the forms removed (the first-batch reading's 7 of 8 calendar events and 1.8 s; the confirm question's yes on every false start), so nobody builds them again without knowing.
+- L3 stale text named in the planner's PART147 section 693, in the files this session touches.
+
+CLOSE
+- RESUME for Ty, minutes first: pull and restart only (say whether Senses rebuilds). Then, in plain words: which six kinds she now does on this Mac, that pause, skip, resume and shortcuts still go to the deep brain, where the switch is and what Off does, and that the spoken check of these and "What's on my calendar tomorrow?" (Gate S's look, still owed) are in session 8's pause.
+- RESUME, BUILD_STATE, CODEMAP, PROBE_KIT, TEST_DISPOSITION true (rule 10). CI on the last code commit; do not wait on it to write the papers. No grid, no merge, no version change: package.json stays 6.8.8.7.
