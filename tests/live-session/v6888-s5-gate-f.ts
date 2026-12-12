@@ -1,5 +1,5 @@
 // v6.8.8.8 session 5, Gate F (F1 to F7): the on-device command read without its handicaps. Real router/commandRead.ts (every question,
-// every tool, toolOutcome, readCommand for simple, simpleRequired and strict), mac/macCommand.ts (absentValue, playWhat,
+// every tool, toolOutcome, readCommand for every form, s7B F5), mac/macCommand.ts (absentValue, playWhat,
 // timerLabel, engineName), turn/deepTools.ts macCommandOf, scripts/tai-native/apple-decide-kinds.mjs and apple-tool-limits.mjs, the
 // Swift source read as text (AppleModelModule.swift), and the fixture broker (scripts/tai-native/fixture-broker.mjs, the stand-in of
 // rule 22) over its real socket. Rewritten in v6.8.8.8 session 7 (rule 19: the first questions, detailQuestion, openQuestion, readingOf, toolReading and the gated form are gone). Stubbed: only the read's own answers (a scripted `ask` and `askTools`). Made-up sentences, shortcut
@@ -20,7 +20,7 @@ import { createNativeSupervisor } from '../../scripts/tai-native/supervisor.mjs'
 import { decideSchemaProblem } from '../../scripts/tai-native/apple-decide-kinds.mjs';
 import { APPLE_TOOL_LIMITS, appleToolDeclsProblem } from '../../scripts/tai-native/apple-tool-limits.mjs';
 import { MAC_HISTORY_SENTENCES } from '../../scripts/probe/probes/replay-readers-lib.mjs';
-import { KIND_COVERS, OPEN_WHICH, PLAY_KINDS, REQUIRED_TOOLS_INSTRUCTIONS, TOOLS_INSTRUCTIONS, actQuestionLean, actQuestionTimeLeft, commandTools, kindQuestion, readCommand, toolOutcome,
+import { KIND_COVERS, OPEN_WHICH, PLAY_KINDS, REQUIRED_TOOLS_INSTRUCTIONS, TOOLS_INSTRUCTIONS, actQuestionLean, commandTools, confirmQuestion, COMMAND_READ_CANDIDATES, readCommand, toolOutcome,
   type CommandAsk, type CommandAskTools, type ReadChoices } from '../../src/utils/tai/router/commandRead';
 import { absentValue, engineName, playWhat, timerLabel } from '../../src/utils/tai/mac/macCommand';
 import { macCommandOf } from '../../src/utils/tai/turn/deepTools';
@@ -37,11 +37,11 @@ const SAMPLES = readJson('scripts/probe/command-samples.json') as { commands: Ar
 const toolReading = (name: string, args: unknown, ch: ReadChoices) => toolOutcome(name, args, ch).reading;
 
 /* ── F1: the first question names his shortcuts ── */
-proves({ ...C, id: 'v6888.s5.f1.the_yes_or_no_names_each_approved_shortcut_and_no_shortcut_word_appears_without_any', sourceRef: 'router/commandRead.ts actQuestionLean, actQuestionTimeLeft, kindQuestion, commandTools (shortcutNames)' }, () => {
-  const asks = (names: readonly string[]) => ({ lean: actQuestionLean(names), timeLeft: actQuestionTimeLeft(names) });
+proves({ ...C, id: 'v6888.s5.f1.the_yes_or_no_names_each_approved_shortcut_and_no_shortcut_word_appears_without_any', sourceRef: 'router/commandRead.ts actQuestionLean, confirmQuestion, commandTools (shortcutNames)' }, () => {
+  const asks = (names: readonly string[]) => ({ lean: actQuestionLean(names) });
   for (const [label, q] of Object.entries(asks(NAMES))) { const t = textOf(q); for (const n of NAMES) assert.ok(t.includes(n), `${label}: names ${n}`); assert.ok(/shortcut/i.test(t), `${label}: says what a shortcut is for`); }
   for (const [label, q] of Object.entries(asks([]))) { assert.doesNotMatch(textOf(q), /shortcut/i, `${label}: he has none, so no shortcut word, in the instructions, the choices or the descriptions`); assert.equal(decideSchemaProblem(q.schema as never), null, label); }
-  assert.doesNotMatch(textOf(kindQuestion([])), /shortcut/i); assert.ok(!(kindQuestion([]).schema.fields[0] as Field).choices!.includes('shortcut') && (kindQuestion(NAMES).schema.fields[0] as Field).choices!.includes('shortcut'));
+  assert.doesNotMatch(textOf(confirmQuestion()), /shortcut/i, 's7B F3: the second opinion is one fixed question (no shortcut word, no names; the act goes in the prompt)'); assert.equal(decideSchemaProblem(confirmQuestion().schema as never), null);
   // at most twenty, each on one line, and no more than 600 characters of them
   const many = Array.from({ length: 25 }, (_, i) => `Made Up Shortcut ${String(i + 1).padStart(2, '0')}`), t = textOf(actQuestionLean(many));
   assert.ok(t.includes('Made Up Shortcut 20') && !t.includes('Made Up Shortcut 21'), 'the first twenty');
@@ -56,7 +56,7 @@ proves({ ...C, id: 'v6888.s5.f1.the_yes_or_no_names_each_approved_shortcut_and_n
 proves({ claim: undefined as never, evidence: 'source-static', id: 'v6888.s5.f2.no_sample_replay_or_mac_history_sentence_is_in_any_question_or_tool_text', sourceRef: 'router/commandRead.ts (the questions, every tool, the two tools instructions); scripts/probe/command-samples.json, replay-script.json, replay-readers-lib.mjs MAC_HISTORY_SENTENCES' }, () => {
   const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
   const texts: string[] = [TOOLS_INSTRUCTIONS, REQUIRED_TOOLS_INSTRUCTIONS];
-  for (const names of [NAMES, []]) for (const q of [actQuestionLean(names), actQuestionTimeLeft(names), kindQuestion(names)]) texts.push(textOf(q));
+  for (const names of [NAMES, []]) for (const q of [actQuestionLean(names), confirmQuestion()]) texts.push(textOf(q));
   for (const ch of [CHOICES, {}, { browsers: BROWSERS }]) texts.push(JSON.stringify(commandTools(ch)));
   const all = norm(texts.join('\n')), samples = readJson('scripts/probe/command-samples.json'), replay = readJson('scripts/probe/replay-script.json');
   const sentences = [...samples.commands, ...samples.stays, ...samples.pairs, ...replay.turns, ...MAC_HISTORY_SENTENCES].map((c: { text: string }) => norm(c.text)).filter(Boolean);
@@ -66,21 +66,20 @@ proves({ claim: undefined as never, evidence: 'source-static', id: 'v6888.s5.f2.
   assert.doesNotMatch(all, /for example|e\.g\.|two examples/);
 });
 
-await provesAsync({ ...C, id: 'v6888.s5.f2.a_command_asked_as_a_question_is_read_as_a_command_when_the_first_answer_says_so_whatever_its_punctuation', sourceRef: 'router/commandRead.ts readCommand (simple, simpleRequired, strict) → CommandRead.commands; scripts/probe/command-samples.json c02, c28, c29' }, async () => {
+await provesAsync({ ...C, id: 'v6888.s5.f2.a_command_asked_as_a_question_is_read_as_a_command_when_the_first_answer_says_so_whatever_its_punctuation', sourceRef: 'router/commandRead.ts readCommand (every form) → CommandRead.commands; scripts/probe/command-samples.json c02, c28, c29' }, async () => {
   const by = (id: string) => SAMPLES.commands.find(c => c.id === id)!, picks = ['c02', 'c28', 'c29'].map(by);
   assert.ok(picks.every(c => c.text.endsWith('?')), 'the three samples are asked as questions');
-  const kinds: Record<string, string> = { c02: 'open_app', c28: 'timer', c29: 'timer' };
   const expectCmd: Record<string, unknown> = { c02: { kind: 'open_app', name: 'Photos' }, c28: { kind: 'time_left' }, c29: { kind: 'time_left' } };
   for (const c of picks) {
-    const ask: CommandAsk = async (_i, schema) => ({ values: schema.name === 'TaiMacCommandAct' ? { act: true } : { first: kinds[c.id]!, then: 'none' }, ms: 1 });
+    const ask: CommandAsk = async (_i, schema) => ({ values: schema.name === 'TaiMacCommandAct' ? { act: true } : { asks: true }, ms: 1 });
     const askTools: CommandAskTools = async () => ({ calls: c.id === 'c02' ? [{ name: 'open', arguments: { which: 'app', target: 'Photos' } }] : [{ name: 'timer', arguments: { action: 'time_left' } }], ms: 1, toolMode: 'required' });
-    for (const candidate of ['simple', 'simpleRequired', 'strict', 'strictRequired'] as const) { const r = await readCommand(c.text, { candidate, ask, askTools, choices: CHOICES }); assert.deepEqual(r.commands, [expectCmd[c.id]], `${c.id} (${candidate}): a command, asked as a question`); }
+    for (const candidate of COMMAND_READ_CANDIDATES) { const r = await readCommand(c.text, { candidate, ask, askTools, choices: CHOICES }); assert.deepEqual(r.commands, [expectCmd[c.id]], `${c.id} (${candidate}): a command, asked as a question`); }
   }
 });
 
 /* ── F3: an absent value is absent ── */
-proves({ ...C, id: 'v6888.s5.f3.no_question_has_an_optional_field_the_tools_mark_theirs_and_the_schema_check_takes_only_a_boolean', sourceRef: 'router/commandRead.ts actQuestionLean, actQuestionTimeLeft, kindQuestion, commandTools (optional: true); scripts/tai-native/apple-decide-kinds.mjs decideSchemaProblem' }, () => {
-  for (const names of [NAMES, []]) for (const q of [actQuestionLean(names), actQuestionTimeLeft(names), kindQuestion(names)]) { const f = q.schema.fields as unknown as Field[]; assert.ok(f.every(x => x.optional === undefined), `${q.schema.name}: the questions' fields are all required`); assert.equal(decideSchemaProblem(q.schema as never), null, q.schema.name); }
+proves({ ...C, id: 'v6888.s5.f3.no_question_has_an_optional_field_the_tools_mark_theirs_and_the_schema_check_takes_only_a_boolean', sourceRef: 'router/commandRead.ts actQuestionLean, confirmQuestion, commandTools (optional: true); scripts/tai-native/apple-decide-kinds.mjs decideSchemaProblem' }, () => {
+  for (const names of [NAMES, []]) for (const q of [actQuestionLean(names), confirmQuestion()]) { const f = q.schema.fields as unknown as Field[]; assert.ok(f.every(x => x.optional === undefined), `${q.schema.name}: the questions' fields are all required`); assert.equal(decideSchemaProblem(q.schema as never), null, q.schema.name); }
   // the tools: the timer's amount and label, the open tool's engine and (A4) the play tool's app are optional; the rest are required
   const fields = (n: string) => commandTools(CHOICES).find(t => t.name === n)!.fields as Field[];
   assert.deepEqual(fields('timer').map(f => [f.name, !!f.optional]), [['action', false], ['amount', true], ['unit', false], ['label', true]]); assert.deepEqual(fields('media').map(f => [f.name, !!f.optional]), [['action', false], ['app', false]]); assert.deepEqual(fields('play').map(f => [f.name, !!f.optional]), [['what', false], ['what_is', false], ['app', true]]);
@@ -149,7 +148,7 @@ provesStatic({ claim: undefined as never, id: 'v6888.s5.f3.swift_decide_builds_o
   const swift = readFileSync('scripts/tai-native/Senses/AppleModelModule.swift', 'utf8');
   assert.match(swift, /struct AppleField \{[\s\S]*var optional: Bool = false/); assert.match(swift, /DynamicGenerationSchema\.Property\(name: f\.name, description: f\.description, schema: schema, isOptional: f\.optional\)/);
   assert.match(swift, /if f\.optional \{[\s\S]*Bool\?\.self[\s\S]*String\?\.self[\s\S]*continue/, 'an optional field is read as optional, so a field left out never throws'); assert.match(swift, /optional: \(f\["optional"\] as\? Bool\) \?\? false\)/, 'decide reads `optional` from the schema');
-  assert.match(swift, /case "prewarm":[\s\S]*forDecide"\] as\? Bool\) == true/); assert.match(swift, /self\?\.takeWarm\(/); assert.match(swift, /\(a\["useWarm"\] as\? Bool\) == false \? nil : self\?\.takeWarm\(/, 'v6.8.8.8 s6 (D2): useWarm false asks on a fresh session'); assert.match(swift, /"prewarmed": warm != nil/, 'decide says whether it ran on a prewarmed session'); assert.match(swift, /if warm != nil \{ self\?\.putWarm\(/, 'and puts a fresh prewarmed one in its place');
+  assert.match(swift, /case "prewarm":[\s\S]*forDecide"\] as\? Bool\) == true/); assert.match(swift, /self\?\.takeWarm\(/); assert.match(swift, /\(a\["useWarm"\] as\? Bool\) == false \? nil : self\?\.takeWarm\(/, 'v6.8.8.8 s6 (D2): useWarm false asks on a fresh session'); assert.match(swift, /"prewarmed": warm != nil/, 'decide says whether it ran on a prewarmed session'); assert.match(swift, /let refill = warm != nil \|\| \(self\?\.warmKnown\(/, 's7B F3: and puts a fresh prewarmed one in its place, also when instructions prewarmed before found none'); assert.match(swift, /defer \{ if refill \{ self\?\.putWarm\(/);
   assert.match(swift, /static let maxWarm = 8/, 'a bounded pool');
 });
 
@@ -198,7 +197,7 @@ await provesAsync({ ...C, id: 'v6888.s5.f7.simple_required_asks_the_yes_or_no_th
   const unsaid = await run(true, undefined); assert.equal(unsaid.toolMode, null, 'no mode said: null');
   const two = await run(true, 'required', [{ name: 'open', arguments: { which: 'app', target: 'Notes' } }, { name: 'timer', arguments: { action: 'set', amount: '5', unit: 'minutes' } }, { name: 'media', arguments: { action: 'pause' } }]); assert.deepEqual(two.commands.map(c => c.kind), ['open_app', 'set_timer'], 'two calls in his order; a third is not read'); assert.deepEqual([two.first, two.then], ['open', 'timer']);
   const nothing = await run(true, 'required', []); assert.deepEqual([nothing.commands, nothing.toolMode], [[], 'required'], 'a yes with no calls is no command');
-  const tl = tools.length; const t = await run(true, undefined, [{ name: 'timer', arguments: { action: 'cancel' } }], 'simple'); assert.equal(tools.length, tl + 1); assert.equal(tools.at(-1)!.opts, undefined, 'simple may call none: it never asks for the required mode'); assert.equal(tools.at(-1)!.instructions, TOOLS_INSTRUCTIONS); assert.equal(t.toolMode, null);
+  const tl = tools.length; const t = await run(true, undefined, [{ name: 'timer', arguments: { action: 'cancel' } }], 'simple'); assert.equal(tools.length, tl + 1); assert.deepEqual(tools.at(-1)!.opts, {}, 'simple may call none: it never asks for the required mode (s7B F4: and no first batch)'); assert.equal(tools.at(-1)!.instructions, TOOLS_INSTRUCTIONS); assert.equal(t.toolMode, null);
   assert.equal(asked.filter(n => n !== 'TaiMacCommandAct').length, 0, 'simpleRequired asks nothing but the yes or no of decide');
 });
 

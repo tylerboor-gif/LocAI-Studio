@@ -7,7 +7,7 @@
 // Proves: R2 toolOutcome and commandOutcome read each kind as it was said: a timer's amount and unit become one length in his unit
 // ("30" seconds stays 30 seconds, v6.8.8.8 s3 C1), a play he named is the play command (C2), a browser not on his Mac reads as his
 // default, a shortcut not in his list is none. R4 the command read is off until the trial switch and then reads with the trial form
-// (`strict`); readCommandsFirst is null when off and the read's commands when on; appleCommandAsk sends the app's own text to the
+// (`confirm`, s7B F6); readCommandsFirst is null when off and the read's commands when on; appleCommandAsk sends the app's own text to the
 // on-device `decide`; under deep brain first a turn the read named a command on runs it and the deep seat is never called (no
 // private-cloud call), a turn it named none on goes to the deep seat once, a play he named goes on as the play command, and the
 // route carries commandFirst with its time, the first question's time and what the read named.
@@ -31,7 +31,7 @@ const SHORTCUTS = ['Yurt Lights On', 'Morning Mode'], BROWSERS = ['Safari', 'Goo
 const CHOICES: ReadChoices = { shortcuts: SHORTCUTS, browsers: BROWSERS };
 // s6 (G4, G6): what the read checks a command against, and the kinds it may act on, given (the app's own are the Mac's and an empty list: proved in v6888-s6-gate-g.ts)
 const GIVEN = { appFound: () => true, timersRunning: () => 1, kinds: () => READ_KINDS };
-const FIRST = 'TaiMacCommandAct', KIND = 'TaiMacCommandKind';
+const FIRST = 'TaiMacCommandAct', CONFIRM = 'TaiMacCommandConfirm';
 type Call = { name: string; arguments: Values };
 /** A scripted asker: answers each question by its schema's name and logs the order, the instructions and the signal it was given. */
 type Script = Record<string, Values | Error>;
@@ -78,33 +78,33 @@ proves({ ...C, id: 'v6888.s3.r2.toolOutcome_reads_each_tool_as_it_was_said_and_c
 });
 
 /* ── R4: the trial switch, readCommandsFirst, and the hybrid brain under deep brain first ── */
-proves({ ...C, id: 'v6888.s3.r4.the_read_is_off_with_the_trial_off_and_strict_with_it_on', sourceRef: 'router/commandRead.ts LIVE_COMMAND_READ, TRIAL_COMMAND_READ, commandReadNow, commandTrialApplies; router/intents.ts setDeepTrial' }, () => {
+proves({ ...C, id: 'v6888.s3.r4.the_read_is_off_with_the_trial_off_and_confirm_with_it_on', sourceRef: 'router/commandRead.ts LIVE_COMMAND_READ, TRIAL_COMMAND_READ, commandReadNow, commandTrialApplies; router/intents.ts setDeepTrial' }, () => {
   try {
-    setDeepTrial(false); assert.equal(LIVE_COMMAND_READ, null, 'not live until Ty\'s run'); assert.equal(TRIAL_COMMAND_READ, 'strict'); assert.equal(commandReadNow(), null, 'trial off: not read'); assert.equal(commandTrialApplies(), false);
-    setDeepTrial(true); assert.equal(commandReadNow(), 'strict', 'trial on: read with strict'); assert.equal(commandTrialApplies(), true, 'and the chip and line may say so');
+    setDeepTrial(false); assert.equal(LIVE_COMMAND_READ, null, 'not live until Ty\'s run'); assert.equal(TRIAL_COMMAND_READ, 'confirm'); assert.equal(commandReadNow(), null, 'trial off: not read'); assert.equal(commandTrialApplies(), false);
+    setDeepTrial(true); assert.equal(commandReadNow(), 'confirm', 'trial on: read with confirm'); assert.equal(commandTrialApplies(), true, 'and the chip and line may say so');
     setDeepTrial(false); assert.equal(commandReadNow(), null); assert.equal(commandTrialApplies(), false);
   } finally { setDeepTrial(false); }
 });
 
 proves({ ...C, id: 'v6888.s3.r4.a_replay_holding_its_arrangement_is_not_coloured_by_the_trial_switch', sourceRef: 'router/commandRead.ts commandReadNow; router/intents.ts arrangementHeld, setArrangementForRun' }, () => {
   try {
-    setDeepTrial(true); assert.equal(commandReadNow(), 'strict', 'trial on, no replay: read with strict');
+    setDeepTrial(true); assert.equal(commandReadNow(), 'confirm', 'trial on, no replay: read with confirm');
     setArrangementForRun({ arrangement: 'deep-first', deepTools: true, toolList: 'short' }); assert.equal(commandReadNow(), null, 'trial on while a replay holds its arrangement: LIVE_COMMAND_READ (null) stands');
-    setArrangementForRun(null); assert.equal(commandReadNow(), 'strict', 'the replay ended: the trial reads again');
+    setArrangementForRun(null); assert.equal(commandReadNow(), 'confirm', 'the replay ended: the trial reads again');
   } finally { setArrangementForRun(null); setDeepTrial(false); }
 });
 
 await provesAsync({ ...C, id: 'v6888.s3.r4.readCommandsFirst_is_null_when_off_and_returns_the_reads_commands_when_on', sourceRef: 'router/router.ts readCommandsFirst (commandReadNow; {commands, ms, firstMs, way, first})' }, async () => {
   const dep = (by: Script, calls: Call[], log?: string[]) => ({ ask: (said: string) => { log?.push(`said:${said}`); const s = scripted(by); return (async (i, sc, sg) => { log?.push(sc.name); return s.ask(i, sc, sg); }) as CommandAsk; }, askTools: () => toolsOf(calls), shortcutNames: () => SHORTCUTS, browserNames: () => BROWSERS, ...GIVEN, now: clock() });
-  const asked: string[] = [], timerAnswers: Script = { [FIRST]: { act: true }, [KIND]: { first: 'timer', then: 'none' } };
+  const asked: string[] = [], timerAnswers: Script = { [FIRST]: { act: true }, [CONFIRM]: { asks: true } };
   try {
     setDeepTrial(false);
     assert.equal(await readCommandsFirst('A made-up request for a timer.', undefined, dep(timerAnswers, [TIMER_CALL], asked)), null, 'off (no trial, nothing live): null'); assert.deepEqual(asked, [], 'and nothing is asked');
     setDeepTrial(true);
     const on = await readCommandsFirst('A made-up request for a timer.', undefined, dep(timerAnswers, [TIMER_CALL], asked));
-    assert.deepEqual(on, { commands: [{ kind: 'set_timer', ms: 30_000, amount: 30, unit: 'seconds', label: null }], ms: 28, firstMs: 14, way: 'strict', first: 'timer', tried: null, named: ['timer'], heldBack: false, why: null, order: null }); assert.deepEqual(asked, ['said:A made-up request for a timer.', FIRST, KIND], 'his words, then the yes or no, then (strict) the kind question beside the reader');
-    const none = await readCommandsFirst('A made-up remark.', undefined, dep({ [FIRST]: { act: false } }, [])); assert.deepEqual(none, { commands: [], ms: 21, firstMs: 14, way: 'strict', first: 'none', tried: null, named: [], heldBack: false, why: 'act false', order: null }, 'a turn that is not a command: no command, and why');
-    const named = await readCommandsFirst('A made-up named play of Paper Lanterns.', undefined, dep({ [FIRST]: { act: true }, [KIND]: { first: 'media', then: 'none' } }, [PLAY_CALL])); assert.deepEqual(named?.commands, [{ kind: 'play', app: 'music', what: 'Paper Lanterns', whatIs: 'album' }], 'v6.8.8.8 s3 (C2), s6 (D7): a named play is the play command, from the play tool'); assert.equal(named?.first, 'play');
+    assert.deepEqual(on, { commands: [{ kind: 'set_timer', ms: 30_000, amount: 30, unit: 'seconds', label: null }], ms: 35, firstMs: 14, way: 'confirm', first: 'timer', tried: null, named: ['timer'], heldBack: false, why: null, order: null }); assert.deepEqual(asked, ['said:A made-up request for a timer.', FIRST, CONFIRM], 'his words, then the yes or no, then (confirm) the second opinion on the act, after the reader');
+    const none = await readCommandsFirst('A made-up remark.', undefined, dep({ [FIRST]: { act: false } }, [])); assert.deepEqual(none, { commands: [], ms: 21, firstMs: 14, way: 'confirm', first: 'none', tried: null, named: [], heldBack: false, why: 'act false', order: null }, 'a turn that is not a command: no command, and why');
+    const named = await readCommandsFirst('A made-up named play of Paper Lanterns.', undefined, dep({ [FIRST]: { act: true }, [CONFIRM]: { asks: true } }, [PLAY_CALL])); assert.deepEqual(named?.commands, [{ kind: 'play', app: 'music', what: 'Paper Lanterns', whatIs: 'album' }], 'v6.8.8.8 s3 (C2), s6 (D7): a named play is the play command, from the play tool'); assert.equal(named?.first, 'play');
   } finally { setDeepTrial(false); }
   const viaDep = await readCommandsFirst('A made-up request to open Maps.', undefined, { ...dep({ [FIRST]: { act: true } }, [{ name: 'open', arguments: { which: 'app', target: 'Maps', browser: 'default' } }]), commandRead: () => 'simple' }); assert.equal(viaDep?.way, 'simple'); assert.deepEqual(viaDep?.commands, [{ kind: 'open_app', name: 'Maps' }]);
 });
@@ -185,7 +185,7 @@ await provesAsync({ ...C, id: 'v6888.s3.r4.with_the_trial_on_the_default_read_as
     if (body.module === 'appleModel' && body.op === 'respond') return new Response(frame({ t: 'stream', seq: 1, chunk: { type: 'toolCall', name: 'timer', callId: 'k-1', arguments: TIMER_30S } }) + frame({ t: 'result', result: { text: 'done' }, receipt: { callId: 'c-1', ms: 1 } }));
     if (body.op !== 'decide') return new Response(frame({ t: 'result', result: {}, receipt: { callId: 'c-1', ms: 1 } }));
     asked.push({ name: body.args.schema.name, prompt: body.args.prompt }); const text = String(body.args.prompt);
-    const values = body.args.schema.name === FIRST ? { act: /timer/.test(text) } : { first: 'timer', then: 'none' };
+    const values = body.args.schema.name === FIRST ? { act: /timer/.test(text) } : { asks: true };
     return new Response(frame({ t: 'result', result: { values, ms: 4 }, receipt: { callId: 'c-1', ms: 1 } }));
   }) as typeof fetch);
   try {
@@ -195,8 +195,8 @@ await provesAsync({ ...C, id: 'v6888.s3.r4.with_the_trial_on_the_default_read_as
     setArrangementForRun(null);   // a replay holding its arrangement is not coloured by the trial; his own conversations run deep-first by the trial alone
     setDeepTrial(true); const on = deepFirstRig(); await on.ready(); const t = await on.turn('A made-up request for a timer.');
     // s6 (G6): his switch reads, but TRIAL_COMMAND_KINDS is empty until his Mac measures it, so the read's timer is held back and the deep seat answers
-    assert.equal(t.out, 'Deep answers.'); assert.deepEqual(on.batches, [], 'no command ran: no kind is allowed yet'); assert.equal(on.privateCloud.calls, 1, 'trial on, no kind allowed: the turn goes on to the deep seat'); assert.deepEqual(asked.map(x => x.name), [FIRST, KIND], 'the yes or no, then (strict) the kind question beside the reader, to Apple on this Mac');
-    const cf = cfOf(t.routes); assert.equal(cf.way, 'strict'); assert.equal(cf.first, 'timer'); assert.equal(cf.command, 'none'); assert.deepEqual(cf.named, ['timer']); assert.equal(cf.heldBack, true); assert.equal(cf.deepAsked, true); assert.ok(Number.isFinite(cf.ms) && Number.isFinite(cf.firstMs) && cf.firstMs >= 0 && cf.ms >= cf.firstMs, 'the times are numbers');
+    assert.equal(t.out, 'Deep answers.'); assert.deepEqual(on.batches, [], 'no command ran: no kind is allowed yet'); assert.equal(on.privateCloud.calls, 1, 'trial on, no kind allowed: the turn goes on to the deep seat'); assert.deepEqual(asked.map(x => x.name), [FIRST, CONFIRM], 'the yes or no, then (confirm) the second opinion on the act after the reader, to Apple on this Mac');
+    const cf = cfOf(t.routes); assert.equal(cf.way, 'confirm'); assert.equal(cf.first, 'timer'); assert.equal(cf.command, 'none'); assert.deepEqual(cf.named, ['timer']); assert.equal(cf.heldBack, true); assert.equal(cf.deepAsked, true); assert.ok(Number.isFinite(cf.ms) && Number.isFinite(cf.firstMs) && cf.firstMs >= 0 && cf.ms >= cf.firstMs, 'the times are numbers');
     asked.length = 0; const other = deepFirstRig(); await other.ready(); const ot = await other.turn('A made-up question about gardens.');
     assert.equal(ot.out, 'Deep answers.'); assert.equal(other.privateCloud.calls, 1); assert.deepEqual(asked.map(x => x.name), [FIRST], 'a turn that is not a command asks one question (the yes or no)');
   } finally { setArrangementForRun(null); setDeepTrial(false); setNativeTransportForTests(null); }

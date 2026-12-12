@@ -1,4 +1,4 @@
-# v6.8.8.8, session 7: at its PAUSE, waiting on Ty's run (Gates V, A, O, S built; PAUSE steps 1 to 3 and 5 are Ty's; step 4 and Gate L NOT DONE)
+# v6.8.8.8, session 7 and session 7B: session 7B is at PAUSE 1, waiting on Ty's probe run (Gates V, A, O, S built in session 7; Gates C and F built in 7B; PAUSE 2 and Gate L NOT DONE)
 
 Base: `05924cb0` (session 6's close; its code tip `d896dcc0`). Branch `claude/keen-faraday-rs7esi`. Kickoff [SESSION_7](SESSION_7.md) (version 2 of 12-12 10:25 ET, with the planner's two notes of 12-12 11:35: Gate O1 "unknown" runs neither; O2 the paid engine's second call). Built and checked on Linux; nothing here is owner-Mac acceptance. `package.json` stays 6.8.8.7. The on-device command read stays off live (`LIVE_COMMAND_READ` is null) and the trial switch acts on no kind (`TRIAL_COMMAND_KINDS` is empty).
 
@@ -105,4 +105,65 @@ Two Swift files changed: `scripts/tai-native/Senses/AppleModelModule.swift` (the
 
 - Nothing in this session was tested on Ty's Mac.
 - The command read stays off live (`LIVE_COMMAND_READ` null); the trial switch acts on no kind (`TRIAL_COMMAND_KINDS` empty), so every sentence still goes to the deep brain until Ty's numbers name the kinds.
+- No grid dispatch and no merge. `package.json` stays 6.8.8.7.
+
+## Session 7B (kickoff SESSION_7B.md)
+
+Kickoff [SESSION_7B](SESSION_7B.md) (revised 12-12), a fresh session that closes session 7. Built and checked on Linux; nothing here is owner-Mac acceptance. `package.json` stays 6.8.8.7. The on-device command read stays off live (`LIVE_COMMAND_READ` is null) and the trial switch acts on no kind yet: `TRIAL_COMMAND_READ` is `'confirm'` until Ty's run names a form, and `TRIAL_COMMAND_KINDS` is empty (`router/commandRead.ts` :43 and :50). Lines below are in the files as they stand at the commits named.
+
+### Commits and CI
+
+| Gate | Commit | CI |
+|---|---|---|
+| C | `0dcef40b` | `[skip ci]` |
+| F, work in progress | `abbbc80d` | `[skip ci]`: the code of F1 to F7 (tests follow in the next commit) |
+| F, the tests, and the PAUSE 1 papers | the push before PAUSE 1 (runs CI) | pending: a Sonnet agent reads the run |
+
+### Gate C: CI
+
+| Item | State | What it is |
+|---|---|---|
+| C1 | DONE | `scripts/preflight.mjs` with `--runs-ci` (:187) now also runs `scripts/check-no-artifacts.mjs`, through a new export `runsCiHygieneProblem` (:107; `repositoryProblems` is the other new export) and refuses the push with `PREFLIGHT_HYGIENE`. Cause: run 48997211178 went red on the document-size check alone, and the preflight did not look at it. Tested in `scripts/preflight-skip.test.mjs`. |
+| C2 | DONE | `scripts/ci-last-failed.mjs` `baseCandidates` :42 and `baseOf` :51: a finished red run whose lane completed and covered the branch is a base, as a green one is. Its failed files are carried (in `main`'s runs the lists are unioned). Tested with the 12-12 pair: red `4cfb62c3` (run 48997211178) and `aa852729`, whose lane would plan from it. `scripts/probe/probes/ci-quick-lane.mjs` `BASE_WORDS.green` :31 says "last covering run (green, or red with its failures carried)". `scripts/ci-last-failed.test.mjs` rewritten. |
+| C3 | NOT DONE | Not a bounded change. A step outside the lane would answer N/A from an earlier run's pass only if each step's own inputs are named and the base run's per-step results are read. No step records its inputs today, and the receipt does not keep per-step results in a form that can be read back. The kickoff says to write it NOT DONE with the reason. |
+| C4 | DONE | House rule 20 rewritten (`docs/HOUSE_RULES.md`:24): "Ty pulls only a green tip" and "holds the next push until it ends" are out. The builder never waits on a run; a `[skip ci]` push cancels nothing; a red run's passes count, and its fix's run runs again what failed and what changed since. |
+| C5 | DONE | The rule-19 lines of v6.8.8.2, v6.8.8.4, v6.8.8.5 and v6.8.8.6 are moved word for word to `docs/build-contract/<version>/TEST_DISPOSITION.md`, with a pointer in their place (rule 11). v6.8.8.3 had no section of its own. `docs/TEST_DISPOSITION.md` went from 469 KB to about 202 KB of 512. Those four folders hold only that file on this branch; they move to the archive branch at v6.8.8.8's close. |
+
+Tests: `scripts/ci-last-failed.test.mjs` (rewritten) and `scripts/preflight-skip.test.mjs` (extended): 57 pass, with the ci-stage and check-no-artifacts tests.
+
+### Gate F: the read finished
+
+Lines are in `src/utils/tai/router/commandRead.ts` unless said.
+
+| Item | State | What it is |
+|---|---|---|
+| F1 | DONE | A play's name. `playDeclaredValues` :339 reads the play tool's own declared values (its `app` and `what_is` values) from the declaration; `playNameCheck` :344 refuses a play whose name (`what`) is one of them. `what_is: "unsure"` stays valid when `what` is a real name. It is called with the other checks in `settle` (:539); the turn goes on with `tried`. In Ty's files this stops n14, p12, h-c29 and h-n11 and no right command. |
+| F2 | DONE | A play that belongs in a browser. (a) `SEARCH_ENGINES.youtube` in `src/utils/tai/mac/macCommand.ts` :103. (b) `namesBrowserOrEngine` :355 and `browserPlayCheck` :366: a lone `play` or `media` command read from a sentence that names one of his browsers or an engine LocAI holds is not a command when no `browser` command came with it on that turn; a mixed pair is not blocked. (c) Samples: c52 and c53 in `scripts/probe/command-samples.json`, h-c52 and h-c53 in `command-samples-held.json` ("Open Chrome and go to YouTube and play ..."). A Sonnet agent that had seen neither `src/` nor the first set's new ones wrote the held two; it reworded h-c53 once, because the held-set guard found six words of it in `commandRead.ts`. Both sets are now 53 commands each. Checked on the first set only (not the held set): no right command of the first set is stopped by F1 or F2. The first set's sentences that must not act and name a browser or an engine are n16 and n19. |
+| F3 | DONE | A second opinion that names the act. `CONFIRM_INSTRUCTIONS` :88 is one fixed string; `confirmQuestion` :90; `actWords` :95 says LocAI's own wording of the act; `confirmPrompt` :110 sends his sentence and "Proposed action: ..." inside the prompt. `readCommand` asks it after the checks for the confirm forms (:599); a no stops the turn (`why: 'confirm: no'`). `CommandAsk` takes the prompt, and `router.ts` `appleCommandAsk` :95 sends it. `prewarmCommandRead` (`router.ts` :137) prewarms the lean yes or no and the second opinion, once each. Swift: `AppleModelModule.swift` `decide`'s warm slot also refills when the instructions were prewarmed before (`decideWarmKnown` :253, `warmKnown` :271, used :568), so every ask after the first runs on a prewarmed session. `strict`, `strictRequired`, `kindQuestion` and `KIND_FAMILY` are gone with their tests (rule 19; lines in `docs/TEST_DISPOSITION.md`). `actQuestionTimeLeft` (session 7's A4 time-left arm) is gone from `commandRead.ts` too: the probe no longer asks it, so nothing did (rule 19); the probe keeps the lean yes or no as its decide-only arm. Note: the app itself never prewarmed the yes or no before; only the probe did. |
+| F4 | DONE | Where the read ends. Swift: `appleToolCallBatch` (`Senses/AppleToolOrder.swift` :69, under `LOCAI_TOOL_ORDER`, typechecked alone first as before) reads the turn's `.toolCalls` entry from the transcript; `AppleToolSink.batchOf` (`AppleModelModule.swift` :57, set :322, used :78) puts `batchCount` and `batchIndex` on each `toolCall` chunk. TypeScript: `batchOf` :413, `firstBatchOf` :422 and `askToolsBy`'s `firstBatch` :432 (:453): no tool is answered, the read ends when the whole batch is in, and the session is closed. Without a batch, today's whole read stands (the calls before any answer taken, at most two). The stand-in `scripts/tai-native/fixture-broker.mjs` runs a turn's calls at once, with the batch (rule 22). n19 (the guard this removes): whether the first-batch forms acted on it is in each batch form's `StartMask` on the first set and in `command-read.jsonl`; the confirm-batch forms say whether F3 stopped it. |
+| F5 | DONE | The forms. Eight: `simple`, `simpleRequired`, `simpleBatch`, `simpleRequiredBatch`, `confirm`, `confirmRequired`, `confirmBatch`, `confirmRequiredBatch` (`COMMAND_READ_CANDIDATES` :32); `FORM_PARTS` :37 has three parts, `required`, `confirm`, `batch`. The probe asks the yes or no once per sentence; each reader once (its whole reply; the batch forms read the first batch from the same answer); the second opinion once per distinct act. 16 form steps (eight per set) and `replay-commands-verdict`; the `-slips` and `-strict` steps, A4's arms, the kind question and the time-left arm are gone. Every step holds at most 64 numbers (tested). |
+| F6 | DONE | The rule, set before the run: `passingBoth` (`scripts/probe/probes/replay-commands-lib.mjs` :153), `cleanRight` :160, `chooseForm` :164. The form named is the one whose clean kinds hold the most right single commands on both sets together; on a tie the faster; none clean: nothing goes live. A kind is clean in a form when no false start and no wrong action named it on both sets, it was acted on at least once, and the yes or no's median stays under 500 ms. `TRIAL_COMMAND_READ` is `'confirm'` until the run names a form; `TRIAL_COMMAND_KINDS` is empty. |
+| F7 | DONE | Who read a turn. `src/utils/tai/conversationBrains.ts` `whoReadLabel` :14 and `brainOfTurn` :25 (using `deepLabelOf` from `brains/deepBrainNames.ts`) name who read it and who did it for the private cloud, Cloud Pro, the paid brain and the on-device read. `src/components/insights/turnsView.ts` `whoLabel` :15 reads it, so a turn a deep brain read and LocAI ran no longer says "Rules only". `sessionEvidence.ts` :139 (`turnRefs`) reads `brainOfTurn`. The Turns filters say "Deep brain" and "Apple then the deep brain" (`turnsView.ts` `whoAggregateLabel` :31, used in `InsightsTurns.tsx`). No new test file: the F7 tests are in `tests/live-session/v6884-gate-b-truth.ts` (new test `v6888.s7b.f7…`, 7 of 7) and `tests/mounted-ui/v6872-insights-turns.tsx` (the filters' new words); F2a's YouTube address is in `tests/live-session/v6888-s3-gate-c.ts`. |
+
+Lesson 28 (find every sentence a guard stopped before removing it): the kind question's own stops (`strict`'s 1 and 0 false starts against `simple`'s 3 and 0) are in Ty's two answer files, which the builder did not have. F3 is what is measured in its place.
+
+### PAUSE and Gate L
+
+| Item | State | What it is |
+|---|---|---|
+| PAUSE 1 | DONE (written in RESUME) | Get the code and restart (about 5 minutes); the probe, two commands (about 20 minutes: held set first, then the first set; no private-cloud call); the two answer files. About 10 minutes each: Ty's receipts on issue #101 had the held set at 17:08 to 17:17 and the first set at 563 s; this run asks the same yes or no and the same two readers a sentence, plus the second opinion about once or twice for each sentence that said yes. |
+| PAUSE 2 | NOT DONE | Waits on Ty's files. The builder sets `TRIAL_COMMAND_READ` and `TRIAL_COMMAND_KINDS`, pushes `[skip ci]`, and writes PAUSE 2 in RESUME (about 10 minutes: trial switch on, Start fresh, one sentence per trial kind, two that must not act, "What's on my calendar tomorrow?" once, export; the chip's private-cloud count moves only on the last three). |
+| L1 | NOT DONE | Waits on Ty's word after PAUSE 2. Then `LIVE_COMMAND_READ` is the form named and `LIVE_COMMAND_KINDS` its clean kinds; the other seven forms go with their code and tests (rule 19); the trial switch and the chip's note go; the word rules for an event and a reminder go only if those kinds are live. |
+| L2 | NOT DONE | Waits on Ty's word. The kinds not live stay on the deep brain; this page then says per kind which sentence held it back. |
+| L3 | NOT DONE | Waits on Ty's word. Stale text named in the planner's PART147 section 693, in the files this session touches. |
+
+### Swift
+
+Two Swift files changed in 7B: `scripts/tai-native/Senses/AppleModelModule.swift` and `scripts/tai-native/Senses/AppleToolOrder.swift`. The container has no Swift, so neither was compiled here. The CI run on the push before PAUSE 1 compiles LocAI Senses. Ty's Mac rebuilds LocAI Senses at restart.
+
+### Known
+
+- Nothing in session 7B was tested on Ty's Mac.
+- The command read stays off live; the trial switch acts on no kind until Ty's numbers name the form and the kinds.
+- Lesson 28 above: the kind question's stops were not visible to the builder.
 - No grid dispatch and no merge. `package.json` stays 6.8.8.7.

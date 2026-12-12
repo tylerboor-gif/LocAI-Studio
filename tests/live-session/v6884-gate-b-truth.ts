@@ -6,6 +6,7 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createMemoryObserver, unsureOf, SPOKEN_TURN_SETTLE_MS } from '../../src/utils/tai/memory/observer';
+import { brainOfTurn } from '../../src/utils/tai/conversationBrains';
 import { whoLabel } from '../../src/components/insights/turnsView';
 import { createSessionEvidence, evidenceMarkdown, projectEvidence } from '../../src/utils/tai/sessionEvidence';
 import { createTurnRecorder } from '../../src/utils/tai/telemetry/turnRecorder';
@@ -70,6 +71,32 @@ proves({ ...C, id: 'v6884.b3.turns_names_no_brain_when_no_seat_is_recorded', sou
   // a Qwen-only session has one possible brain; Apple's own answers and rules are unchanged
   assert.equal(whoLabel(rec({ mode: 'qwen-local', route: {} })), 'Qwen'); assert.equal(whoLabel(rec({ mode: 'qwen-text', route: null })), 'Qwen');
   assert.equal(whoLabel(rec({ answeredBy: 'apple' })), 'Apple'); assert.equal(whoLabel(rec({ answeredBy: 'none' })), 'Rules only');
+});
+
+proves({ ...C, id: 'v6888.s7b.f7.turns_and_the_export_say_who_read_a_turn_and_who_did_it', sourceRef: 'turnsView.ts whoLabel, conversationBrains.ts whoReadLabel/brainOfTurn, sessionEvidence.ts turnRefs' }, () => {
+  const none = (route: Record<string, unknown> | null) => rec({ answeredBy: 'none', route });
+  const cases: Array<[string, TaiTurnRecord, string | null]> = [
+    ['private cloud', none({ deepBrain: 'pcc', macCommand: { by: 'deep-brain' } }), 'Private cloud read it; LocAI did it'],
+    ['Cloud Pro', none({ deepBrain: 'cloud-pro' }), 'Cloud Pro read it; LocAI did it'],
+    ['the paid model by name', none({ deepBrain: 'paid', paidModel: 'Example Paid Model 1' }), 'Example Paid Model 1 read it; LocAI did it'],
+    ['on-device read', none({ macCommand: { by: 'command-read' } }), 'Apple on device read it; LocAI did it'],
+    ['deep brain, none recorded', none({ macCommand: { by: 'deep-brain' } }), 'The deep brain read it; LocAI did it'],
+  ];
+  for (const [name, r, want] of cases) {
+    assert.equal(whoLabel(r), want, `whoLabel: ${name}`);
+    assert.equal(brainOfTurn({ role: 'assistant', source: r.mode, route: { ...(r.route as object), answeredBy: 'none' } }), want, `brainOfTurn: ${name}`);
+  }
+  assert.equal(whoLabel(none({})), 'Rules only'); assert.equal(whoLabel(none(null)), 'Rules only', 'a plain rules turn stays Rules only');
+  assert.equal(brainOfTurn({ role: 'assistant', route: { answeredBy: 'none' } }), null); assert.equal(brainOfTurn({ role: 'assistant', route: { answeredBy: 'none', macCommand: { by: 'rules' } } }), null);
+  assert.equal(whoLabel(rec({ answeredBy: 'qwen', route: { deepBrain: 'cloud-pro' } })), 'Cloud Pro', 'a Cloud Pro answer is not Qwen');
+  assert.equal(whoLabel(rec({ answeredBy: 'qwen', route: { deepBrain: 'paid', paidModel: 'Example Paid Model 1' } })), 'Example Paid Model 1');
+  assert.equal(whoLabel(rec({ answeredBy: 'apple-then-qwen', route: { deepBrain: 'pcc' } })), 'Apple then private cloud', 'pcc wording kept');
+  // the session's evidence passes the whole route
+  const s = newTaiSession({ sessionId: 's1', mode: 'qwen-apple', at: 0 });
+  const records = [...cases.map(([n, r]) => ({ ...r, turnId: `x-${n}` })), rec({ turnId: 'x-plain', answeredBy: 'none', route: null }), rec({ turnId: 'x-cp', answeredBy: 'qwen', route: { deepBrain: 'cloud-pro' } })];
+  const refs = Object.fromEntries(createSessionEvidence({ telemetryRecords: () => records }).snapshot(s).telemetry.turnRefs.map(r => [r.turnId, r.brain]));
+  for (const [n, , want] of cases) assert.equal(refs[`x-${n}`], want, `turnRefs: ${n}`);
+  assert.equal(refs['x-plain'], 'Rules only'); assert.equal(refs['x-cp'], 'Cloud Pro');
 });
 
 proves({ ...C, id: 'v6884.b3.the_session_export_prints_the_same_label_not_the_legacy_enum', sourceRef: 'sessionEvidence.ts telemetry.turnRefs (brainOfTurn) and evidenceMarkdown' }, () => {

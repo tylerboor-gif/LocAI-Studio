@@ -18,7 +18,7 @@ import { createNativeSupervisor } from '../../scripts/tai-native/supervisor.mjs'
 import { APPLE_TOOL_LIMITS, appleToolCallProblem, appleToolDeclsProblem } from '../../scripts/tai-native/apple-tool-limits.mjs';
 import { decideSchemaProblem } from '../../scripts/tai-native/apple-decide-kinds.mjs';
 import { MAC_HISTORY_SENTENCES } from '../../scripts/probe/probes/replay-readers-lib.mjs';
-import { KIND_COVERS, PLAY_KINDS, actQuestionLean, actQuestionTimeLeft, kindQuestion, commandOutcome, commandTools, elsewhere, fieldWhy,
+import { KIND_COVERS, PLAY_KINDS, actQuestionLean, confirmQuestion, commandOutcome, commandTools, elsewhere, fieldWhy,
   openOutcome, readCommand, toolOutcome, type CommandAsk, type CommandAskTools, type CommandReading, type ReadChoices } from '../../src/utils/tai/router/commandRead';
 import { proves, provesAsync, provesStatic, finishEvidenceSuite } from '../support/evidence';
 
@@ -216,17 +216,17 @@ await provesAsync({ ...C, id: 'v6888.s6.d2.the_stand_in_asks_on_a_fresh_session_
 });
 
 /* ── D2: the questions are well formed, and no sentence of the samples is in them ── */
-proves({ claim: undefined as never, evidence: 'source-static', id: 'v6888.s6.d2.the_yes_or_no_and_the_kind_question_pass_the_schema_check_and_carry_no_sample_replay_or_history_sentence', sourceRef: 'router/commandRead.ts actQuestionLean, actQuestionTimeLeft, kindQuestion; scripts/probe/command-samples.json' }, () => {
+proves({ claim: undefined as never, evidence: 'source-static', id: 'v6888.s6.d2.the_yes_or_no_and_the_second_opinion_pass_the_schema_check_and_carry_no_sample_replay_or_history_sentence', sourceRef: 'router/commandRead.ts actQuestionLean, confirmQuestion; scripts/probe/command-samples.json' }, () => {
   const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim(), samples = JSON.parse(readFileSync('scripts/probe/command-samples.json', 'utf8')) as { commands: Array<{ text: string }>; stays: Array<{ text: string }>; pairs: Array<{ text: string }> };
   for (const names of [NAMES, []]) {
-    const arms = { actLean: actQuestionLean(names), actTimeLeft: actQuestionTimeLeft(names), kind: kindQuestion(names) };
+    const arms = { actLean: actQuestionLean(names), confirm: confirmQuestion() };
     for (const [label, q] of Object.entries(arms)) {
-      assert.equal(decideSchemaProblem(q.schema as never), null, label); assert.equal(/shortcut/i.test(textOf(q)), names.length > 0, `${label}: a shortcut word only when he has shortcuts`);
+      assert.equal(decideSchemaProblem(q.schema as never), null, label); assert.equal(/shortcut/i.test(textOf(q)), label === 'actLean' && names.length > 0, `${label}: a shortcut word only when he has shortcuts (the second opinion never)`);
       const t = norm(textOf(q)); for (const c of [...samples.commands, ...samples.stays, ...samples.pairs, ...(MAC_HISTORY_SENTENCES as Array<{ text: string }>)]) assert.ok(!t.includes(norm(c.text)), `${label}: no sentence of the samples`);
     }
-    for (const q of [arms.actLean, arms.actTimeLeft]) { assert.match(q.instructions, /browser/i); assert.match(q.instructions, /look something up/i); assert.equal((q.schema.fields[0] as Field).kind, 'boolean'); assert.equal(q.schema.name, 'TaiMacCommandAct'); }
-    assert.doesNotMatch(JSON.stringify(arms.actLean.schema), /look something up|search engine/i, 'the browser and look-up rule is said once, in the instructions'); assert.notEqual(arms.actLean.instructions, arms.actTimeLeft.instructions);
-    assert.equal(arms.kind.schema.name, 'TaiMacCommandKind'); assert.deepEqual((arms.kind.schema.fields as unknown as Field[]).map(f => f.name), ['first', 'then']);
+    for (const q of [arms.actLean]) { assert.match(q.instructions, /browser/i); assert.match(q.instructions, /look something up/i); assert.equal((q.schema.fields[0] as Field).kind, 'boolean'); assert.equal(q.schema.name, 'TaiMacCommandAct'); }
+    assert.doesNotMatch(JSON.stringify(arms.actLean.schema), /look something up|search engine/i, 'the browser and look-up rule is said once, in the instructions');
+    assert.equal(arms.confirm.schema.name, 'TaiMacCommandConfirm'); assert.deepEqual((arms.confirm.schema.fields as unknown as Field[]).map(f => [f.name, f.kind]), [['asks', 'boolean']]);
   }
 });
 

@@ -168,6 +168,9 @@ proves({ ...C, id: 'v6888.s3.c3.browserTarget_builds_http_and_https_addresses_an
   assert.deepEqual(search('projectors', 'Frobnitz'), { url: 'https://www.google.com/search?q=projectors', what: 'Google for “projectors”', note: 'I don\'t have an address for Frobnitz, so I searched Google.' }, 'an engine she does not hold: Google, and she says so');
   assert.equal((search('projectors', '  ') as { note: string | null }).note, null, 'no engine named is no note');
   for (const e of Object.values(SEARCH_ENGINES)) assert.match(e.url, /^https:\/\//, `${e.name} is https`);
+  // v6.8.8.8 s7B (F2a): YouTube is an engine, so "go to YouTube and play <song>" can search it.
+  assert.deepEqual(SEARCH_ENGINES.youtube, { name: 'YouTube', url: 'https://www.youtube.com/results?search_query=' });
+  assert.deepEqual(search('some song', 'YouTube'), { url: 'https://www.youtube.com/results?search_query=some%20song', what: 'YouTube for “some song”', note: null }, 'the runner builds the YouTube results address');
   assert.deepEqual(open('example.com'), { url: 'https://example.com/', what: 'example.com', note: null }, 'no scheme: https'); assert.deepEqual(open('http://example.com/a/b?x=1'), { url: 'http://example.com/a/b?x=1', what: 'example.com/a/b', note: null }, 'http stays http');
   assert.equal((open('https://www.example.com/path') as { what: string }).what, 'example.com/path'); assert.equal((open('//example.com') as { url: string }).url, 'https://example.com/');
   for (const bad of ['javascript:alert(1)', 'JavaScript:alert(1)', 'file:///etc/hosts', 'data:text/html,hi', 'ftp://example.com', 'user:pw@example.com', 'my cat photos', 'notahost', 'https://user:pw@example.com/', '', '   ']) assert.ok('refused' in open(bad), `refused: ${bad}`);

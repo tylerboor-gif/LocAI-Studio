@@ -86,7 +86,7 @@ await provesAsync({ ...C, id: 'v6888.s6.g4.an_app_that_is_not_found_a_timer_that
   asked.length = 0; await readBy([TIMER_30S, PAUSE, pageOf('example.com')], { ...CHOICES, appFound: n => { asked.push(n); return true; } }); assert.deepEqual(asked, [], 'a command that is no app asks nothing of Senses');
   // a pair: the second app is not found: no command at all (all of what he named, or none), and the tried line names the one that failed
   const pair = await readBy([OPEN_NOTES, OPEN_NOPE], app(async n => n === 'Notes')); assert.deepEqual(pair.commands, []); assert.equal(pair.tried, checkedLine('open_app', 'no app named Nope App on this Mac'));
-  const pair2 = await readBy([PAUSE, OPEN_NOPE], app(() => false)); assert.deepEqual(pair2.commands, []); assert.equal(pair2.tried, checkedLine('open_app', 'no app named Nope App on this Mac'), 'the line names the one that failed, not the one that was fine'); assert.equal(pair2.first, 'media'); assert.equal(pair2.then, 'open');
+  const pair2 = await readBy([PAUSE, OPEN_NOPE], app(() => false), 'Pause the music, then open Nope App.');   // s7B F2: a sentence naming a browser would refuse the pause first assert.deepEqual(pair2.commands, []); assert.equal(pair2.tried, checkedLine('open_app', 'no app named Nope App on this Mac'), 'the line names the one that failed, not the one that was fine'); assert.equal(pair2.first, 'media'); assert.equal(pair2.then, 'open');
   // a browser app opened with a page: T3 joins them first, so the check is on what is run (one browser command, no app asked)
   asked.length = 0; const joined = await readBy([OPEN_NOTES, OPEN_NOPE], { ...CHOICES, appFound: n => { asked.push(n); return true; } }); assert.equal(joined.commands.length, 2);
   asked.length = 0; const chrome = await readBy([{ name: 'open', arguments: { which: 'app', target: 'Chrome', browser: 'default' } }, pageOf('example.com')], { ...CHOICES, appFound: n => { asked.push(n); return false; } });
@@ -168,6 +168,7 @@ const KIND_OF_TOOL: Record<string, string> = { open: 'open_app', media: 'media',
 const scripted = (sc: Script): CommandAsk => async (_i, schema) => {
   if (sc.fail) throw sc.fail;
   if (schema.name === 'TaiMacCommandAct') return { values: { act: sc.act ?? true }, ms: 1 };
+  if (schema.name === 'TaiMacCommandConfirm') return { values: { asks: true }, ms: 1 };   // s7B F3: the trial form asks the second opinion; it says yes here
   return { values: { first: KIND_OF_TOOL[sc.calls?.[0]?.name ?? ''] ?? 'none', then: KIND_OF_TOOL[sc.calls?.[1]?.name ?? ''] ?? 'none' }, ms: 1 };
 };
 const dep = (sc: Script, o: Partial<Parameters<typeof readCommandsFirst>[2]> = {}) => ({ commandRead: () => 'simple' as const, ask: () => scripted(sc), askTools: () => (async () => ({ calls: sc.calls ?? [], ms: 1, order: 'model' as const })) as CommandAskTools, shortcutNames: () => NAMES, browserNames: () => BROWSERS, appFound: () => true, timersRunning: () => 1, now: clock(), ...o });
@@ -191,7 +192,7 @@ await provesAsync({ ...C, id: 'v6888.s6.g6.readCommandsFirst_acts_only_on_the_ki
   assert.equal(await readCommandsFirst('x', undefined, dep({ fail: new Error('read failed') }, kinds('timer'))), null);
   // the default kinds (his trial, nothing live): nothing is acted on, whatever it read
   try {
-    setDeepTrial(true); const def = await readCommandsFirst('A made-up request for a timer.', undefined, { ...dep(SCRIPT_TIMER), commandRead: undefined }); assert.equal(def?.way, 'strict', 'his switch reads with the trial form (strict)'); assert.deepEqual([def?.commands, def?.named, def?.heldBack], [[], ['timer'], true], 'the default kinds are empty: it reads and acts on nothing');
+    setDeepTrial(true); const def = await readCommandsFirst('A made-up request for a timer.', undefined, { ...dep(SCRIPT_TIMER), commandRead: undefined }); assert.equal(def?.way, 'confirm', 'his switch reads with the trial form (confirm, s7B F6)'); assert.deepEqual([def?.commands, def?.named, def?.heldBack], [[], ['timer'], true], 'the default kinds are empty: it reads and acts on nothing');
     setDeepTrial(false); assert.equal(await readCommandsFirst('A made-up request for a timer.', undefined, { ...dep(SCRIPT_TIMER), commandRead: undefined }), null, 'switch off: not read at all');
   } finally { setDeepTrial(false); }
 });

@@ -1024,3 +1024,11 @@ What she can do, added: a timer of any length he says in his unit (C1), somethin
 |---|---|---|
 | `scripts/ci-last-failed.test.mjs` | Rewrite (rule 19; v6.8.8.8 s7B) | `greenCandidates` is replaced by `baseCandidates` (finished runs: success, failure, timed_out; not the current run, cancelled, skipped or unfinished; newest first; max) and `baseOf` is new: a run whose kept lane list covers the branch is a base; a red base carries its failed files, a green one nothing; the 12-12 pair (a red run's covering lane is the base its fix plans from); covers false, no list, and `kept.why` give their reasons. The other tests stand. |
 | `scripts/preflight-skip.test.mjs` | Keep, extended (v6.8.8.8 s7B) | `runsCiHygieneProblem` is null on this repository, null for a small doc in a temp git repo, and a `PREFLIGHT_HYGIENE` line naming DOC_SIZE and the file for a doc over 512 KB. |
+
+## v6.8.8.8 session 7B, Gate F7 and F2a
+
+| File | Disposition | What it proves |
+|---|---|---|
+| `tests/live-session/v6884-gate-b-truth.ts` | Keep, extended (v6.8.8.8 s7B, F7) | A turn a deep brain or the on-device read read and LocAI ran (answeredBy `none`) is named by `whoLabel`, `brainOfTurn` and the session's `turnRefs`: "Private cloud / Cloud Pro / <paid model's name> / Apple on device read it; LocAI did it", "The deep brain read it; LocAI did it" when none is recorded; a plain rules turn stays "Rules only"; a Cloud Pro or paid answer is named, not "Qwen"; "Apple then private cloud" kept. The older tests stand. |
+| `tests/mounted-ui/v6872-insights-turns.tsx` | Keep, extended (v6.8.8.8 s7B, F7) | The Turns tab's Model filter reads "Deep brain" and "Apple then the deep brain", not Qwen-named. The other tests stand. |
+| `tests/live-session/v6888-s3-gate-c.ts` | Keep, extended (v6.8.8.8 s7B, F2a) | `SEARCH_ENGINES.youtube` is `https://www.youtube.com/results?search_query=`, and `browserTarget` for a search with engine "YouTube" builds that results address. The other tests stand. |

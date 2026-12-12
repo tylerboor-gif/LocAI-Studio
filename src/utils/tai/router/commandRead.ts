@@ -76,11 +76,6 @@ const actField = (shortcuts: readonly string[]) => Object.freeze({ name: 'act', 
 /** The yes or no: is he asking her, now, to do one of her commands. `shortcuts`: his approved shortcuts' names. Pure. */
 export const actQuestionLean = (shortcuts: readonly string[] = []) => Object.freeze({ instructions: `Read ${HIM}'s message to ${TIA}. Say only whether he is asking her, now, to do one of these, however he phrases it. ${LEAN_RULE}`,
   schema: Object.freeze({ name: 'TaiMacCommandAct', fields: Object.freeze([actField(shortcuts)]) }) });
-/** A4 (c28, c29): the yes or no with the time-left case in its one sentence. Measured on his Mac beside today's lean (the
- *  probe's `timeLeft` arm); not asked by the app until his numbers say so. Pure. */
-export const actQuestionTimeLeft = (shortcuts: readonly string[] = []) => Object.freeze({ instructions: `Read ${HIM}'s message to ${TIA}. Say only whether he is asking her, now, to do one of these or to tell him how long is left on a timer, however he phrases it. ${LEAN_RULE}`,
-  schema: Object.freeze({ name: 'TaiMacCommandAct', fields: Object.freeze([actField(shortcuts)]) }) });
-
 /* ── 2. the second opinion (F3): after the reader and LocAI's checks, one yes or no on the concrete act LocAI would do. Its
    instructions are one fixed text (prewarmed once, so every ask runs on a prewarmed session); his message and LocAI's own
    words for the act go in the prompt. ── */
