@@ -1091,3 +1091,9 @@ What she can do, added: a timer of any length he says in his unit (C1), somethin
 | `tests/live-session/v6863-ask-tai.ts` | Rewrite in part, rule 19 | The Ask TAI approval test's stand-in brain reaches `addEventFromWords` for "add … to my calendar", as the read does; the pending approval, the phone's answer and the written event are as before. |
 | `tests/mounted-ui/v6887-s4-checkup-rows.tsx` | Rewrite in part, rule 19 | M5 and L4 are the Check-up's "Read your Mac commands on this Mac" switch: on by default, flips off and on, a change made elsewhere reaches it, its line names the six kinds on and says every sentence goes to the deep brain off (also with the paid card selected), and the chip has no trial note (`data-tia-deep-trial` is gone). M1 and M3 stand. |
 | `tests/mounted-ui/v6888-s1-run-line.tsx`, `tests/mounted-ui/v6888-s2-short-pill.tsx` | Rewrite in part, rule 19 | Only the clean-up: `setCommandReadOn(true)` in place of `setDeepTrial(false)`; the rest stands. |
+
+## v6.8.8.8 session 7B, Gate L: the CI fix (run 49028186660)
+
+| File | Disposition | What it proves |
+|---|---|---|
+| `tests/live-session/v6886-s5a-gate-k.ts` | Rewrite in part, rule 19 | With the on-device command read live (Gate L), the stand-in `decide` also receives the read's `TaiMacCommandAct` beside the routing decision. The decision counter now counts only the routing decision (`TaiTurnRoute`), as it already left out the facts and own-call calls. The three K5 tests that failed ("one decision", the bound test, and "no habit was invented", which was a cascade of the bound test's stuck read landing late) stand on their original assertions. |
