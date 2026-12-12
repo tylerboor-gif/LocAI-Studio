@@ -120,7 +120,7 @@ Kickoff [SESSION_7B](SESSION_7B.md) (revised 12-12), a fresh session that closes
 | F, work in progress | `9cf55566` | `[skip ci]`: F7's tests; `actQuestionTimeLeft` removed (the probe's time-left arm is gone, so nothing asked it) |
 | papers | `c9d44960` | `[skip ci]`: this section, RESUME at PAUSE 1, BUILD_STATE, CODEMAP, PROBE_KIT |
 | F, work in progress | `6c5b65e4` | `[skip ci]`: the scripts side's tests and the app side's (`tests/live-session/v6888-s7b-gate-f.ts` new, 14; nine files rewritten, rule 19; registered in `suites.ts`) |
-| F whole, PAUSE 1 | the next commit, this table's own (runs CI) | pending: a Sonnet agent reads the run. Before it: `npx tsc -b`; `node scripts/preflight.mjs --runs-ci` (metadata pass, no skip marker, hygiene OK); the tests written or edited, each passed on Linux (the scripts side 109 of 109 on its named files and 1096 of 1097 over `scripts/tai-native` and `scripts/probe`, one neither passed nor failed; the app side per file in TEST_DISPOSITION). |
+| F whole, PAUSE 1 | `faa8b58d` (runs CI) | CI: run [49019045344](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/49019045344) on `faa8b58d`: **green** (success, 19:55Z to 20:07Z on 12-12). Receipt VALID: 14 pass, 0 fail, 0 not run, 3 N/A (the LocAIEvals package check, NEEDS_FULL_XCODE; the two Chromium checks, BROWSER_UNCHANGED). Quick lane PASS: 245 files, 245 passed, 0 failed, 0 flaky, 0 escalations, 3 deferred, 314 s, planned from the last covering run `aa852729` (run 48998988911), nothing carried. Typecheck 0 errors; production build; LocAI Senses built in 51.2 s (Voice 17.4 s, Browser 5.8 s, Shape 2.8 s); the Swift-only tests 19 of 19; preflight 801 tests OK; model integration 8 of 8; LocAI Browser simulation 32 of 32; native simulations passed; design lint pass. **The session's green tip is `faa8b58d`.** Before it: `npx tsc -b`; `node scripts/preflight.mjs --runs-ci` (metadata pass, no skip marker, hygiene OK); the tests written or edited, each passed on Linux (the scripts side 109 of 109 on its named files and 1096 of 1097 over `scripts/tai-native` and `scripts/probe`, one neither passed nor failed; the app side per file in TEST_DISPOSITION). |
 
 ### Gate C: CI
 
@@ -162,7 +162,7 @@ Lesson 28 (find every sentence a guard stopped before removing it): the kind que
 
 ### Swift
 
-Two Swift files changed in 7B: `scripts/tai-native/Senses/AppleModelModule.swift` and `scripts/tai-native/Senses/AppleToolOrder.swift`. The container has no Swift, so neither was compiled here. The CI run on the push before PAUSE 1 compiles LocAI Senses. Ty's Mac rebuilds LocAI Senses at restart.
+Two Swift files changed in 7B: `scripts/tai-native/Senses/AppleModelModule.swift` and `scripts/tai-native/Senses/AppleToolOrder.swift`. The container has no Swift, so neither was compiled here. The CI Mac compiled LocAI Senses with both Swift changes in run [49019045344](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/49019045344) (51.2 s, no compiler error). The log does not say whether `AppleToolOrder.swift`'s own typecheck passed, so whether `LOCAI_TOOL_ORDER` was on; Ty's run says it (BatchKnown above 0 and OrderModel above 0 in the receipt mean it was on). Ty's Mac rebuilds LocAI Senses at restart.
 
 ### Known
 

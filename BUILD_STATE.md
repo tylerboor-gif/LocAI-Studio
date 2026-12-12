@@ -10,10 +10,10 @@ Built and checked on Linux; nothing here is owner-Mac acceptance. Status: at PAU
 |---|---|
 | Gate C (C1 the hygiene check runs before a CI push; C2 a red run whose lane covered the branch is a base and its failed files are carried; C4 house rule 20 rewritten; C5 v6.8.8.2 to v6.8.8.6's disposition lines moved to their folders) | `0dcef40b` `[skip ci]` |
 | Gate C, C3 (a step outside the lane answers N/A from an earlier pass) | NOT DONE: not a bounded change; no step records its own inputs |
-| Gate F (F1 a play's name; F2 a play that belongs in a browser, YouTube as an engine, two new commands in each set; F3 a second opinion that names the act, the kind question gone; F4 the read ends at the first batch, Swift and TypeScript; F5 eight forms, 16 probe steps and a verdict; F6 the rule that names the form; F7 who read a turn) | work in progress `abbbc80d` `[skip ci]`; then the tests, and the push before PAUSE 1 (runs CI; a Sonnet agent reads the run) |
+| Gate F (F1 a play's name; F2 a play that belongs in a browser, YouTube as an engine, two new commands in each set; F3 a second opinion that names the act, the kind question gone; F4 the read ends at the first batch, Swift and TypeScript; F5 eight forms, 16 probe steps and a verdict; F6 the rule that names the form; F7 who read a turn) | work in progress `abbbc80d` `[skip ci]`; then the tests, and the push before PAUSE 1, `faa8b58d`. CI: run [49019045344](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/49019045344) **green**, receipt VALID 14 pass, 0 fail, 3 N/A; quick lane 245 of 245; LocAI Senses built, no compiler error. The green tip. |
 | PAUSE 2, Gate L (L1 to L3) | NOT DONE: they wait on Ty's receipts, answer files and word |
 
-Swift not compiled in the container: `AppleModelModule.swift` and `AppleToolOrder.swift`; the CI Mac compiles them in the push before the pause. Not tested on Ty's Mac: everything in this session.
+Swift not compiled in the container: `AppleModelModule.swift` and `AppleToolOrder.swift`; the CI Mac compiled them in the push before the pause (run [49019045344](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/49019045344), no compiler error). Not tested on Ty's Mac: everything in this session.
 
 ## Session 7
 
