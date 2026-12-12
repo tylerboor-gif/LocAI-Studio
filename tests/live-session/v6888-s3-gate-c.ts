@@ -34,7 +34,7 @@ import { CLOUD_PREF_DEFAULTS } from '../../src/utils/tai/cloudPrefs';
 import { loadShortcutPrefs, resetShortcutPrefsForTests, setCapabilityAsksFirst } from '../../src/utils/tai/shortcutPrefs';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { addEventFromWords, resetCalendarRequestsForTests, withCalendarRequests } from '../../src/utils/tai/senses/calendarIntent';
-import { addReminderFromWords, withReminderRequests } from '../../src/utils/tai/senses/reminderCreate';
+import { addReminderFromWords } from '../../src/utils/tai/senses/reminderCreate';
 import { hostDeed, deedLine, hostPart } from '../../src/utils/tai/hostText';
 import { qwenHistory, interruptedNote } from '../../src/utils/tai/qwenResponder';
 import { cloudSafeHistory } from '../../src/utils/tai/sourcePolicy';
@@ -312,7 +312,7 @@ await provesAsync({ ...C, id: 'v6888.s3.c5.add_event_and_add_reminder_reach_the_
   assert.equal(l4, 'Made “Stretch” in Reminders. Timer set for 30 seconds.'); assert.equal(d.routes[0]!.macCommand.then.kind, 'set_timer');
 });
 
-await provesAsync({ ...C, id: 'v6888.s3.c5.the_word_rules_still_answer_an_add_and_add_it_again_is_one_per_conversation_whichever_path_asked', sourceRef: 'senses/calendarIntent.ts addEventFromWords, withCalendarRequests; senses/reminderCreate.ts addReminderFromWords, withReminderRequests' }, async () => {
+await provesAsync({ ...C, id: 'v6888.s3.c5.the_drafts_make_an_event_and_a_reminder_and_add_it_again_is_one_per_conversation_whichever_path_asked', sourceRef: 'senses/calendarIntent.ts addEventFromWords, withCalendarRequests; senses/reminderCreate.ts addReminderFromWords' }, async () => {
   const brain = { respond: async (t: string) => `brain: ${t}` } as unknown as TaiResponder;
   const WORDS = 'Schedule a meeting with Sam tomorrow at 3pm';
   const declined = (async () => ({ status: 'declined' })) as never;
@@ -324,9 +324,9 @@ await provesAsync({ ...C, id: 'v6888.s3.c5.the_word_rules_still_answer_an_add_an
   assert.equal(r.made, true); assert.match(r.text, /^Added “Meeting with Sam” in Home: /);
   r = await addEventFromWords(WORDS, ctx().c, { now: () => NOW, dispatch: ran({ created: false }), verifyWaitMs: 10 }); assert.equal(r.made, false, 'a write the calendar did not confirm is not made'); assert.match(r.text, /didn’t confirm/);
   r = await addEventFromWords('Add something to my calendar', ctx().c, { now: () => NOW, dispatch: ran({ created: true }) }); assert.equal(r.made, false, 'an unclear draft asks what it needs'); assert.ok(r.text.length > 0);
-  // the wrapper still answers the word rule, and says it on the route as before
+  // v6.8.8.8 s7B (Gate L, L1c): the wrapper no longer answers the word rule: an add sentence goes on to the brain (the read and the add_event tool reach addEventFromWords)
   const w = ctx(), said = await withCalendarRequests(brain, { now: () => NOW, verifyWaitMs: 10, dispatch: ran({ created: true, calendar: 'Home' }) }).respond(WORDS, w.c);
-  assert.match(said, /^Added “Meeting with Sam”/); assert.deepEqual(w.said, [said]); assert.equal(w.routes[0]!.intent, 'calendar'); assert.equal(w.routes[0]!.tier, 'rules');
+  assert.equal(said, `brain: ${WORDS}`, 'no word rule takes an add sentence'); assert.deepEqual(w.routes, [], 'the wrapper wrote no route of its own');
   assert.equal(await withCalendarRequests(brain, { now: () => NOW }).respond('what is two plus two', ctx().c), 'brain: what is two plus two', 'a sentence that is no add goes on');
   // "add it again" is held for the conversation, whichever path asked first (the map is one, not per wrapper)
   resetCalendarRequestsForTests();
@@ -342,8 +342,6 @@ await provesAsync({ ...C, id: 'v6888.s3.c5.the_word_rules_still_answer_an_add_an
   q = await addReminderFromWords(REM, ctx().c, { now: () => NOW, dispatch: ran({ created: true, title: 'Stretch', list: 'Reminders', due: new Date(2031, 0, 6, 9, 1).toISOString(), allDay: false }), verifyWaitMs: 10 });
   assert.equal(q.made, true); assert.match(q.text, /^Made “Stretch” in Reminders, due /);
   q = await addReminderFromWords(REM, ctx().c, { now: () => NOW, dispatch: ran({ created: false }) }); assert.equal(q.made, false);
-  const rw = ctx(), rsaid = await withReminderRequests(brain, { now: () => NOW, dispatch: declined }).respond(REM, rw.c);
-  assert.match(rsaid, /^Okay, I didn’t make “Stretch”/); assert.deepEqual(rw.said, [rsaid]); assert.equal(rw.routes[0]!.intent, 'reminder'); assert.equal(await withReminderRequests(brain, { now: () => NOW }).respond('what is two plus two', ctx().c), 'brain: what is two plus two');
 });
 
 /* ── C6: what LocAI did is part of what a deep brain is sent next ── */

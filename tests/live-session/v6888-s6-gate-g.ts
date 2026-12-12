@@ -12,10 +12,10 @@
 // (its calls, raw arguments, timing, answers, reply, mode, close always, a respond failure after calls keeps them).
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { REQUIRED_TOOLS_INSTRUCTIONS, LIVE_COMMAND_KINDS, LIVE_COMMAND_READ, READ_KIND_OF, READ_KINDS, TOOLS_MAX_TOKENS, TRIAL_COMMAND_KINDS, askToolsBy, checkedLine, commandCheck, commandKindsNow, commandTools,
+import { TOOLS_INSTRUCTIONS, LIVE_COMMAND_KINDS, LIVE_COMMAND_READ, READ_KIND_OF, READ_KINDS, TOOLS_MAX_TOKENS, askToolsBy, checkedLine, commandCheck, commandKindsNow, commandTools,
   readCommand, webAddressLike, withinKinds, KIND_COVERS, type CommandAsk, type CommandAskTools, type CommandToolCall, type ReadChoices, type ReadKind, type ToolRouteInvoke } from '../../src/utils/tai/router/commandRead';
 import { appOnThisMac, appleCommandAskTools, createTypedRouter, readCommandsFirst, type Decide, type Facts } from '../../src/utils/tai/router/router';
-import { decisionPrompt, setArrangementForRun, setDeepTrial } from '../../src/utils/tai/router/intents';
+import { decisionPrompt, setArrangementForRun, setCommandReadOn } from '../../src/utils/tai/router/intents';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { readTimers, setTimersTransportForTests } from '../../src/utils/tai/standing/timers';
@@ -145,10 +145,10 @@ await provesAsync({ ...C, id: 'v6888.s6.g4.the_live_read_asks_senses_apps_find_a
 });
 
 /* ── G6: the kinds the read may act on; the record of the turn ── */
-proves({ ...C, id: 'v6888.s6.g6.the_kinds_are_pure_data_empty_until_measured_and_every_command_has_its_read_kind', sourceRef: 'router/commandRead.ts READ_KINDS, READ_KIND_OF, TRIAL_COMMAND_KINDS, LIVE_COMMAND_KINDS, commandKindsNow, withinKinds, KIND_COVERS' }, () => {
+proves({ ...C, id: 'v6888.s6.g6.the_kinds_are_pure_data_six_are_live_and_every_command_has_its_read_kind', sourceRef: 'router/commandRead.ts READ_KINDS, READ_KIND_OF, LIVE_COMMAND_KINDS, commandKindsNow, withinKinds, KIND_COVERS' }, () => {
   assert.deepEqual([...READ_KINDS], ['open_app', 'media', 'play', 'timer', 'shortcut', 'browser', 'calendar_event', 'reminder']);
-  assert.deepEqual([...TRIAL_COMMAND_KINDS], [], 'none until his Mac measures it'); assert.deepEqual([...LIVE_COMMAND_KINDS], []); assert.equal(LIVE_COMMAND_READ, null, 'nothing is live without the switch'); assert.deepEqual([...commandKindsNow()], [], 'so the read may act on nothing');
-  assert.ok(Object.isFrozen(TRIAL_COMMAND_KINDS) && Object.isFrozen(LIVE_COMMAND_KINDS) && Object.isFrozen(READ_KINDS) && Object.isFrozen(READ_KIND_OF));
+  assert.deepEqual([...LIVE_COMMAND_KINDS], ['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play'], 'v6.8.8.8 s7B Gate L: the six Ty named'); assert.equal(LIVE_COMMAND_READ, 'simple'); assert.deepEqual([...commandKindsNow()], [...LIVE_COMMAND_KINDS], 'so the read may act on those six'); assert.ok(!LIVE_COMMAND_KINDS.includes('media') && !LIVE_COMMAND_KINDS.includes('shortcut'), 'media and shortcuts go to the deep brain');
+  assert.ok(Object.isFrozen(LIVE_COMMAND_KINDS) && Object.isFrozen(READ_KINDS) && Object.isFrozen(READ_KIND_OF));
   const made: Record<MacCommand['kind'], true> = { open_app: true, media: true, play: true, set_timer: true, cancel_timer: true, time_left: true, shortcut: true, browser: true, add_event: true, add_reminder: true };
   assert.deepEqual(Object.keys(READ_KIND_OF).sort(), Object.keys(made).sort(), 'every command LocAI can run has a read kind'); for (const v of Object.values(READ_KIND_OF)) assert.ok((READ_KINDS as readonly string[]).includes(v), `${v} is a read kind`);
   assert.deepEqual([...new Set(Object.values(READ_KIND_OF))].sort(), [...READ_KINDS].sort(), 'and every read kind is some command\'s');
@@ -168,12 +168,11 @@ const KIND_OF_TOOL: Record<string, string> = { open: 'open_app', media: 'media',
 const scripted = (sc: Script): CommandAsk => async (_i, schema) => {
   if (sc.fail) throw sc.fail;
   if (schema.name === 'TaiMacCommandAct') return { values: { act: sc.act ?? true }, ms: 1 };
-  if (schema.name === 'TaiMacCommandConfirm') return { values: { asks: true }, ms: 1 };   // s7B F3: the trial form asks the second opinion; it says yes here
   return { values: { first: KIND_OF_TOOL[sc.calls?.[0]?.name ?? ''] ?? 'none', then: KIND_OF_TOOL[sc.calls?.[1]?.name ?? ''] ?? 'none' }, ms: 1 };
 };
 const dep = (sc: Script, o: Partial<Parameters<typeof readCommandsFirst>[2]> = {}) => ({ commandRead: () => 'simple' as const, ask: () => scripted(sc), askTools: () => (async () => ({ calls: sc.calls ?? [], ms: 1, order: 'model' as const })) as CommandAskTools, shortcutNames: () => NAMES, browserNames: () => BROWSERS, appFound: () => true, timersRunning: () => 1, now: clock(), ...o });
 
-await provesAsync({ ...C, id: 'v6888.s6.g6.readCommandsFirst_acts_only_on_the_kinds_it_may_and_otherwise_holds_back_what_it_read', sourceRef: 'router/router.ts readCommandsFirst (named, heldBack, withinKinds, commandKindsNow); router/commandRead.ts TRIAL_COMMAND_KINDS' }, async () => {
+await provesAsync({ ...C, id: 'v6888.s6.g6.readCommandsFirst_acts_only_on_the_kinds_it_may_and_otherwise_holds_back_what_it_read', sourceRef: 'router/router.ts readCommandsFirst (named, heldBack, withinKinds, commandKindsNow); router/commandRead.ts LIVE_COMMAND_KINDS' }, async () => {
   const kinds = (...k: ReadKind[]) => ({ kinds: () => k });
   const within = await readCommandsFirst('A made-up request for a timer.', undefined, dep(SCRIPT_TIMER, kinds('timer'))); assert.deepEqual(within?.commands, [{ kind: 'set_timer', ms: 30_000, amount: 30, unit: 'seconds', label: null }]); assert.deepEqual([within?.named, within?.heldBack, within?.tried], [['timer'], false, null]);
   const out = await readCommandsFirst('A made-up request for a timer.', undefined, dep(SCRIPT_TIMER, kinds('media'))); assert.deepEqual(out?.commands, [], 'a kind it may not act on: no commands'); assert.deepEqual([out?.named, out?.heldBack, out?.tried], [['timer'], true, null], 'named, held back, and nothing said it tried (the deep brain is not told a read failed)');
@@ -190,11 +189,12 @@ await provesAsync({ ...C, id: 'v6888.s6.g6.readCommandsFirst_acts_only_on_the_ki
   assert.deepEqual([checked?.commands, checked?.named, checked?.heldBack], [[], [], false]); assert.match(String(checked?.tried), /no app named Nope App on this Mac/);
   // a read that fails is null; a stopped turn throws
   assert.equal(await readCommandsFirst('x', undefined, dep({ fail: new Error('read failed') }, kinds('timer'))), null);
-  // the default kinds (his trial, nothing live): nothing is acted on, whatever it read
+  // the default kinds (the six live ones): a timer is acted on, a media control is held back, and his switch off reads nothing
   try {
-    setDeepTrial(true); const def = await readCommandsFirst('A made-up request for a timer.', undefined, { ...dep(SCRIPT_TIMER), commandRead: undefined }); assert.equal(def?.way, 'confirm', 'his switch reads with the trial form (confirm, s7B F6)'); assert.deepEqual([def?.commands, def?.named, def?.heldBack], [[], ['timer'], true], 'the default kinds are empty: it reads and acts on nothing');
-    setDeepTrial(false); assert.equal(await readCommandsFirst('A made-up request for a timer.', undefined, { ...dep(SCRIPT_TIMER), commandRead: undefined }), null, 'switch off: not read at all');
-  } finally { setDeepTrial(false); }
+    setCommandReadOn(true); const def = await readCommandsFirst('A made-up request for a timer.', undefined, { ...dep(SCRIPT_TIMER), commandRead: undefined, kinds: undefined }); assert.equal(def?.way, 'simple', 'the live form'); assert.deepEqual([def?.commands.length, def?.named, def?.heldBack], [1, ['timer'], false], 'a timer is a live kind: acted on');
+    const media = await readCommandsFirst('A made-up request to pause.', undefined, { ...dep({ calls: [PAUSE] }), commandRead: undefined, kinds: undefined }); assert.deepEqual([media?.commands, media?.named, media?.heldBack], [[], ['media'], true], 'a media control is not a live kind: read, held back');
+    setCommandReadOn(false); assert.equal(await readCommandsFirst('A made-up request for a timer.', undefined, { ...dep(SCRIPT_TIMER), commandRead: undefined }), null, 'switch off: not read at all');
+  } finally { setCommandReadOn(true); }
 });
 
 /** The hybrid brain under deep brain first: the read goes first (the real readCommandsFirst, scripted answers), a stub deep seat and runner. */
@@ -226,8 +226,8 @@ await provesAsync({ ...C, id: 'v6888.s6.g6.the_turns_record_says_the_read_ran_wh
     assert.equal(ht.out, 'Deep answers.'); assert.deepEqual(held.order, ['read', 'deep'], 'the read, then the deep seat once; no command ran'); assert.deepEqual(held.batches, []); assert.equal(held.deepCtx.length, 1); assert.equal(held.deepCtx[0]!.tried, undefined, 'the deep brain is not told a held back read failed'); assert.equal(held.deepCtx[0]!.deepFirst, true);
     assert.deepEqual(ht.last, { way: 'simple', ms: 21, firstMs: 14, first: 'timer', command: 'none', named: ['timer'], heldBack: true, deepAsked: true }, 'held back: what it named, that it was held back, and that a deep brain was asked'); assert.deepEqual(ht.records.map(r => r.deepAsked), [true], 'one record: the deep path');
     assert.ok(!ht.routes.some(r => /no deep brain was asked/.test(String(r.reason ?? ''))));
-    // the default (empty kinds): the same, whatever it read
-    const dflt = rig(SCRIPT_TIMER, { kinds: undefined as never }); await dflt.ready(); const dt = await dflt.turn('A made-up request for a timer.'); assert.deepEqual([dt.out, dflt.order, dt.last?.heldBack, dt.last?.named], ['Deep answers.', ['read', 'deep'], true, ['timer']], 'with the app\'s own kinds (none) nothing is acted on');
+    // the default kinds (the six live ones): a media control is held back and goes to the deep brain
+    const dflt = rig({ calls: [PAUSE] }, { kinds: undefined as never }); await dflt.ready(); const dt = await dflt.turn('A made-up request to pause.'); assert.deepEqual([dt.out, dflt.order, dt.last?.heldBack, dt.last?.named], ['Deep answers.', ['read', 'deep'], true, ['media']], 'with the app\'s own kinds a media control is not acted on');
     // a turn that is not a command: the deep brain, named nothing, not held back
     const stay = rig({ act: false }, { kinds: () => ['timer'] }); await stay.ready(); const st = await stay.turn('A made-up question about gardens.'); assert.equal(st.out, 'Deep answers.'); assert.deepEqual(st.last, { way: 'simple', ms: 21, firstMs: 14, first: 'none', command: 'none', named: [], why: 'act false', deepAsked: true });
     // a read that failed a check (G4): not held back, and the deep brain is told what was tried
@@ -238,7 +238,7 @@ await provesAsync({ ...C, id: 'v6888.s6.g6.the_turns_record_says_the_read_ran_wh
     assert.deepEqual(two.batches.map(b => b.map(c => c.kind)), [['media', 'set_timer']]); assert.deepEqual([tt.last?.named, tt.last?.deepAsked, tt.last?.command], [['media', 'timer'], false, 'media']);
     // a read that returns null (it failed): nothing recorded, the deep brain
     const failed = rig({ fail: new Error('read failed') }, { kinds: () => ['timer'] }); await failed.ready(); const ft = await failed.turn('A made-up request for a timer.'); assert.deepEqual([ft.out, ft.records], ['Deep answers.', []]);
-  } finally { setArrangementForRun(null); setDeepTrial(false); }
+  } finally { setArrangementForRun(null); setCommandReadOn(true); }
 });
 
 /* ── the tools session, in one place (askToolsBy) ── */
@@ -250,7 +250,7 @@ function scriptedInvoke(o: { opened?: Record<string, unknown> | null; chunks?: u
   const invoke: ToolRouteInvoke = async (op, args, opts) => {
     log.push({ op, args, deadlineMs: opts.deadlineMs }); events.push(`${op}:start`);
     try {
-      if (op === 'open') { if (o.failOpen) throw Object.assign(new Error('open failed'), { code: 'open-failed' }); return o.opened === undefined ? { toolMode: 'required' } : o.opened; }
+      if (op === 'open') { if (o.failOpen) throw Object.assign(new Error('open failed'), { code: 'open-failed' }); return o.opened === undefined ? {} : o.opened; }
       if (op === 'respond') {
         for (const [i, c] of (o.chunks ?? []).entries()) { opts.onChunk?.(c); if (o.pauseAfter?.includes(i)) await new Promise<void>(r => setTimeout(r, 0)); }
         if (o.failRespond) throw Object.assign(new Error('respond failed'), { code: 'respond-failed' });
@@ -267,24 +267,23 @@ const TOOLS = commandTools(CHOICES);
 
 await provesAsync({ ...C, id: 'v6888.s6.askToolsBy_opens_one_session_answers_each_call_and_returns_the_calls_as_the_route_gave_them', sourceRef: 'router/commandRead.ts askToolsBy, TOOLS_MAX_TOKENS' }, async () => {
   assert.equal(TOOLS_MAX_TOKENS, 256);
-  const s = scriptedInvoke({ chunks: [{ type: 'text', text: 'ignored' }, toolCall('timer', { action: 'set', amount: '30', unit: 'seconds' }, 'c-1'), null, 'junk', toolCall('open', '{"which":"app","target":"Notes"}', 'c-2')], text: 'done', opened: { toolMode: 'required' } });
-  const ids = ['cmd-test-session']; const r = await askToolsBy('A made-up sentence.', s.invoke, { now: clock(), id: () => ids[0]! })('Made-up instructions.', TOOLS, undefined, { required: true });
+  const s = scriptedInvoke({ chunks: [{ type: 'text', text: 'ignored' }, toolCall('timer', { action: 'set', amount: '30', unit: 'seconds' }, 'c-1'), null, 'junk', toolCall('open', '{"which":"app","target":"Notes"}', 'c-2')], text: 'done' });
+  const ids = ['cmd-test-session']; const r = await askToolsBy('A made-up sentence.', s.invoke, { now: clock(), id: () => ids[0]! })('Made-up instructions.', TOOLS);
   assert.deepEqual(s.log.map(l => l.op), ['open', 'respond', 'toolResult', 'toolResult', 'close'], 'open, the reply, each call answered, close');
-  const open = s.of('open')[0]!; assert.equal(open.args.sessionId, 'cmd-test-session'); assert.equal(open.args.instructions, 'Made-up instructions.'); assert.equal(open.args.toolDeadlineMs, 3000); assert.equal(open.args.toolMode, 'required'); assert.equal(open.deadlineMs, 15000);
+  const open = s.of('open')[0]!; assert.equal(open.args.sessionId, 'cmd-test-session'); assert.equal(open.args.instructions, 'Made-up instructions.'); assert.equal(open.args.toolDeadlineMs, 3000); assert.ok(!('toolMode' in open.args), 'no mode is asked for (Gate L: the required reader is gone)'); assert.equal(open.deadlineMs, 15000);
   assert.deepEqual(open.args.tools, TOOLS, 'the tools are sent as they are'); (open.args.tools as typeof TOOLS)[0]!.fields[0]!.choices?.push('mutated'); assert.ok(!TOOLS[0]!.fields[0]!.choices?.includes('mutated'), 'a copy: the session cannot change the app\'s tool list');
   const respond = s.of('respond')[0]!; assert.deepEqual(respond.args, { sessionId: 'cmd-test-session', prompt: 'A made-up sentence.', stream: true, temperature: 0, maxTokens: 256 }); assert.equal(respond.deadlineMs, 20000);
   assert.deepEqual(s.of('toolResult').map(l => l.args), [{ sessionId: 'cmd-test-session', callId: 'c-1', result: 'Noted.' }, { sessionId: 'cmd-test-session', callId: 'c-2', result: 'Noted.' }], 'each call answered "Noted.", nothing run here'); assert.ok(s.of('toolResult').every(l => l.deadlineMs === 5000));
   assert.deepEqual(s.of('close')[0]!.args, { sessionId: 'cmd-test-session' }); assert.equal(s.of('close')[0]!.deadlineMs, 5000);
   assert.deepEqual(r.calls.map(c => c.name), ['timer', 'open'], 'only tool calls, in order; text, null and junk chunks are not calls'); assert.deepEqual(r.calls[0]!.arguments, { action: 'set', amount: '30', unit: 'seconds' }); assert.deepEqual(r.calls[0]!.raw, { action: 'set', amount: '30', unit: 'seconds' });
   assert.deepEqual(r.calls[1]!.arguments, { which: 'app', target: 'Notes' }, 'arguments sent as JSON text are read'); assert.equal(r.calls[1]!.raw, '{"which":"app","target":"Notes"}', 'and raw is what came, before any reading');
-  assert.equal(r.reply, 'done'); assert.equal(r.toolMode, 'required'); assert.ok(Number.isFinite(r.ms) && r.ms > 0);
-  // the session's mode is asked for only when required; the id and the answer cap are the caller's when given
-  const plain = scriptedInvoke({ opened: {} }); const p = await askToolsBy('x', plain.invoke, { now: clock(), id: () => 's', maxTokens: 64 })('i', TOOLS); assert.ok(!('toolMode' in plain.of('open')[0]!.args), 'tools: the session may call none'); assert.equal(plain.of('respond')[0]!.args.maxTokens, 64); assert.ok(!('toolMode' in p), 'no mode said: none returned'); assert.deepEqual(p.calls, []); assert.equal(p.reply, 'done');
+  assert.equal(r.reply, 'done'); assert.ok(!('toolMode' in r), 'no mode is returned'); assert.ok(Number.isFinite(r.ms) && r.ms > 0);
+  // the id and the answer cap are the caller's when given
+  const plain = scriptedInvoke({ opened: {} }); const p = await askToolsBy('x', plain.invoke, { now: clock(), id: () => 's', maxTokens: 64 })('i', TOOLS); assert.ok(!('toolMode' in plain.of('open')[0]!.args), 'tools: the session may call none'); assert.equal(plain.of('respond')[0]!.args.maxTokens, 64); assert.deepEqual(p.calls, []); assert.equal(p.reply, 'done');
   const own = scriptedInvoke(); await askToolsBy('x', own.invoke)('i', TOOLS); assert.match(String(own.of('open')[0]!.args.sessionId), /^cmd-tools-[a-z0-9]+-[a-z0-9]+$/, 'a session id of its own when none is given'); assert.equal(own.of('respond')[0]!.args.sessionId, own.of('open')[0]!.args.sessionId); assert.equal(own.of('respond')[0]!.args.maxTokens, TOOLS_MAX_TOKENS);
   const other = scriptedInvoke(); await askToolsBy('x', other.invoke)('i', TOOLS); assert.notEqual(other.of('open')[0]!.args.sessionId, own.of('open')[0]!.args.sessionId, 'one session each');
-  // a mode Senses did not give as text is not a mode
-  const odd = scriptedInvoke({ opened: { toolMode: 3 } }); assert.ok(!('toolMode' in await askToolsBy('x', odd.invoke)('i', TOOLS)), 'a mode that is not text is dropped'); const nul = scriptedInvoke({ opened: null }); assert.deepEqual((await askToolsBy('x', nul.invoke)('i', TOOLS)).calls, [], 'an open that answers nothing still reads');
-  const named = scriptedInvoke({ opened: { toolMode: 'not-compiled' } }); assert.equal((await askToolsBy('x', named.invoke)('i', TOOLS, undefined, { required: true })).toolMode, 'not-compiled', 'what Senses ran is what is said (it may not be the required mode)');
+  // an open that answers nothing still reads
+  const nul = scriptedInvoke({ opened: null }); assert.deepEqual((await askToolsBy('x', nul.invoke)('i', TOOLS)).calls, [], 'an open that answers nothing still reads');
 });
 
 await provesAsync({ ...C, id: 'v6888.s6.askToolsBy_keeps_each_calls_arguments_timing_and_whether_an_earlier_call_was_answered', sourceRef: 'router/commandRead.ts askToolsBy (raw, atMs, afterAnswer, reply)' }, async () => {
@@ -317,8 +316,8 @@ await provesAsync({ ...C, id: 'v6888.s6.askToolsBy_always_closes_and_a_respond_f
   // an open that fails opened nothing: it is the caller's, and nothing else is asked
   const openFails = scriptedInvoke({ failOpen: true }); await assert.rejects(() => askToolsBy('x', openFails.invoke, { id: () => 's' })('i', TOOLS), (e: { code?: string }) => e.code === 'open-failed'); assert.deepEqual(openFails.log.map(l => l.op), ['open'], 'nothing to respond to or close');
   // through readCommand: a respond failure after a call reads that call; before any, the read fails
-  const via = async (inv: ReturnType<typeof scriptedInvoke>) => readCommand('A made-up sentence about Notes.', { candidate: 'simpleRequired', ask: ACT_YES, askTools: askToolsBy('A made-up sentence about Notes.', inv.invoke, { now: clock(), id: () => 's' }), choices: CHOICES, now: clock() });
-  const kept = await via(scriptedInvoke({ chunks: [toolCall('open', { which: 'app', target: 'Notes', browser: 'default' })], failRespond: true })); assert.deepEqual(kept.commands, [{ kind: 'open_app', name: 'Notes' }], 'the kept call is the read\'s command'); assert.equal(kept.toolMode, 'required');
+  const via = async (inv: ReturnType<typeof scriptedInvoke>) => readCommand('A made-up sentence about Notes.', { candidate: 'simple', ask: ACT_YES, askTools: askToolsBy('A made-up sentence about Notes.', inv.invoke, { now: clock(), id: () => 's' }), choices: CHOICES, now: clock() });
+  const kept = await via(scriptedInvoke({ chunks: [toolCall('open', { which: 'app', target: 'Notes', browser: 'default' })], failRespond: true })); assert.deepEqual(kept.commands, [{ kind: 'open_app', name: 'Notes' }], 'the kept call is the read\'s command');
   await assert.rejects(() => via(scriptedInvoke({ failRespond: true })), (e: { readTrace?: unknown }) => !!e.readTrace, 'no call and a failure: the read throws with what was asked');
 });
 
@@ -329,16 +328,16 @@ await provesAsync({ ...C, id: 'v6888.s6.appleCommandAskTools_is_the_apps_asker_t
     if (String(url).replace(/^\/launcher/, '') !== '/tai/native/invoke') return new Response('{}', { status: 404 });
     seen.push({ module: body.module, op: body.op, args: body.args, deadlineMs: body.deadlineMs });
     const frame = (x: unknown) => `${JSON.stringify(x)}\n`;
-    if (body.op === 'open') return new Response(frame({ t: 'result', result: { toolMode: 'required' }, receipt: { callId: 'c', ms: 1 } }));
+    if (body.op === 'open') return new Response(frame({ t: 'result', result: {}, receipt: { callId: 'c', ms: 1 } }));
     if (body.op === 'respond') return new Response(frame({ t: 'stream', seq: 1, chunk: { type: 'toolCall', name: 'timer', callId: 'k-1', arguments: { action: 'set', amount: '30', unit: 'seconds' } } }) + frame({ t: 'result', result: { text: 'done' }, receipt: { callId: 'c', ms: 1 } }));
     return new Response(frame({ t: 'result', result: {}, receipt: { callId: 'c', ms: 1 } }));
   }) as typeof fetch);
   try {
-    const said = 'A made-up request for a timer.', r = await appleCommandAskTools(said)(REQUIRED_TOOLS_INSTRUCTIONS, TOOLS, undefined, { required: true });
+    const said = 'A made-up request for a timer.', r = await appleCommandAskTools(said)(TOOLS_INSTRUCTIONS, TOOLS);
     assert.deepEqual(seen.map(x => [x.module, x.op]), [['appleModel', 'open'], ['appleModel', 'respond'], ['appleModel', 'toolResult'], ['appleModel', 'close']], 'one session through LocAI Senses appleModel');
-    assert.equal(seen[0]!.args.toolMode, 'required'); assert.equal(seen[0]!.args.instructions, REQUIRED_TOOLS_INSTRUCTIONS); assert.equal(seen[1]!.args.prompt, decisionPrompt(said, null), 'the prompt is his words, as the read\'s questions get them'); assert.equal(seen[1]!.args.maxTokens, TOOLS_MAX_TOKENS); assert.equal(seen[1]!.args.stream, true);
-    assert.deepEqual(seen[2]!.args.callId, 'k-1'); assert.equal(seen[2]!.args.result, 'Noted.'); assert.deepEqual(r.calls.map((c: CommandToolCall) => c.name), ['timer']); assert.equal(r.toolMode, 'required'); assert.equal(r.reply, 'done');
+    assert.ok(!('toolMode' in seen[0]!.args)); assert.equal(seen[0]!.args.instructions, TOOLS_INSTRUCTIONS); assert.equal(seen[1]!.args.prompt, decisionPrompt(said, null), 'the prompt is his words, as the read\'s questions get them'); assert.equal(seen[1]!.args.maxTokens, TOOLS_MAX_TOKENS); assert.equal(seen[1]!.args.stream, true);
+    assert.deepEqual(seen[2]!.args.callId, 'k-1'); assert.equal(seen[2]!.args.result, 'Noted.'); assert.deepEqual(r.calls.map((c: CommandToolCall) => c.name), ['timer']); assert.equal(r.reply, 'done');
   } finally { setNativeTransportForTests(null); }
 });
 
-finishEvidenceSuite('v6.8.8.8 session 6 Gate G — LocAI checks what was named before it acts, the read acts only on the kinds it may and says so, and the tools session is one asker');
+finishEvidenceSuite('v6.8.8.8 session 6 Gate G — LocAI checks what was named before it acts, the read acts only on the kinds it may (the six live ones) and says so, and the tools session is one asker');

@@ -24,7 +24,7 @@ import type { ResolverInputs } from '../../src/utils/tai/capabilities/resolve';
 import { loadShortcutPrefs, resetShortcutPrefsForTests } from '../../src/utils/tai/shortcutPrefs';
 import { CLOUD_PREF_DEFAULTS } from '../../src/utils/tai/cloudPrefs';
 import { approvalSummary } from '../../src/utils/tai/origin/approvalSummary';
-import { REMINDER_REVIEW_TOOL, draftReminder, previewReminder, proposeReminder, reminderCreateRequest, reminderFromActionItem, reminderReview, withReminderRequests, type ReminderPreview } from '../../src/utils/tai/senses/reminderCreate';
+import { REMINDER_REVIEW_TOOL, draftReminder, previewReminder, proposeReminder, addReminderFromWords, reminderFromActionItem, reminderReview, type ReminderPreview } from '../../src/utils/tai/senses/reminderCreate';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
@@ -66,12 +66,7 @@ const ctxFor = (turnId: string, extra: Partial<TaiResponderContext> = {}): TaiRe
 const brain = { respond: async (t: string) => `brain: ${t}` } as unknown as TaiResponder;
 const turns = { n: 0 }; const nextTurn = () => `rt-${++turns.n}`;
 
-/* ── pure: the words become an exact draft, or an honest question ── */
-await provesAsync({ ...C, id: 'v6886.s2b.reminder_phrases_recognised_changes_not', evidence: 'production-behavior', sourceRef: 'reminderCreate.reminderCreateRequest' }, async () => {
-  for (const t of ['Remind me to call the venue tomorrow at 3 PM', 'remind me to buy strings', 'Add a reminder to call mom', 'Please set a reminder to stretch', 'create a new reminder: remind me to pay rent']) assert.ok(reminderCreateRequest(t), t);
-  for (const t of ['What reminders do I have?', "What's overdue?", 'Mark the domain reminder as done', 'Delete the reminder about the NAS', 'cancel my reminder to call Sam', 'Add an event tomorrow at 3 PM']) assert.equal(reminderCreateRequest(t), false, `OLD: nothing recognised a create (it fell to the model); now only a create is: ${t}`);
-});
-
+/* ── pure: the words become an exact draft, or an honest question (v6.8.8.8 s7B Gate L: the recogniser reminderCreateRequest is gone; the read and the add_reminder tool reach addReminderFromWords) ── */
 await provesAsync({ ...C, id: 'v6886.s2b.draft_is_exact_or_asks', evidence: 'production-behavior', sourceRef: 'reminderCreate.draftReminder (title, day, time, passed, ambiguous)' }, async () => {
   const d = draftReminder('Remind me to call the venue tomorrow at 3 PM', NOW);
   assert.ok(d.kind === 'draft'); if (d.kind !== 'draft') return;
@@ -170,24 +165,20 @@ try {
   });
 
   fresh();
-  await provesAsync({ ...C, id: 'v6886.s2b.end_to_end_through_the_host_rule', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'withReminderRequests → proposeReminder → dispatcher → launcher; the list Ty named is resolved by name' }, async () => {
+  await provesAsync({ ...C, id: 'v6886.s2b.end_to_end_through_the_host_rule', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'addReminderFromWords → proposeReminder → dispatcher → launcher; the list Ty named is resolved by name' }, async () => {
     const shown: Array<Record<string, unknown>> = [];
-    const r = withReminderRequests(brain, { now: () => NOW, review: approveShown(shown), verifyWaitMs: 4000 });
-    let said = ''; const reply = await r.respond('Add a reminder to book the hotel on November 6 at 9 AM on my Travel list', ctxFor('t-e2e-4', { onText: t => { said += t; } }));
+    const reply = (await addReminderFromWords('Add a reminder to book the hotel on November 6 at 9 AM on my Travel list', ctxFor('t-e2e-4'), { now: () => NOW, review: approveShown(shown), verifyWaitMs: 4000 })).text;
     assert.equal(shown.length, 1); assert.equal(shown[0].list, 'Travel'); assert.equal(shown[0].listId, 'list-travel', 'the name Ty said resolved to the list id by Reminders itself'); assert.equal(shown[0].title, 'Book the hotel');
-    assert.match(reply, /^Made “Book the hotel” in Travel, due .*9:00 AM\. I read it back/); assert.equal(said, reply);
+    assert.match(reply, /^Made “Book the hotel” in Travel, due .*9:00 AM\. I read it back/);
     assert.ok((await readAll()).includes('Book the hotel'));
-    // A plain question is not a create: it goes to the brain and shows no card.
-    shown.length = 0; assert.equal(await r.respond('What reminders do I have?', ctxFor('t-e2e-5')), 'brain: What reminders do I have?'); assert.equal(shown.length, 0);
   });
 
   fresh();
-  await provesAsync({ ...C, id: 'v6886.s2b.unknown_list_says_so_and_makes_nothing', evidence: 'production-behavior', sourceRef: 'withReminderRequests listNamed → "couldn\'t find a Reminders list"' }, async () => {
+  await provesAsync({ ...C, id: 'v6886.s2b.unknown_list_says_so_and_makes_nothing', evidence: 'production-behavior', sourceRef: 'addReminderFromWords listNamed → "couldn\'t find a Reminders list"' }, async () => {
     let reviews = 0; const before = await readAll();
-    const r = withReminderRequests(brain, { now: () => NOW, review: (async (q: { args: unknown }) => { reviews++; return { approved: true, args: q.args }; }) as never });
-    const reply = await r.respond('Remind me to call Sam tomorrow at 3 PM on my Garage list', ctxFor('t-e2e-6'));
+    const reply = (await addReminderFromWords('Remind me to call Sam tomorrow at 3 PM on my Garage list', ctxFor('t-e2e-6'), { now: () => NOW, review: (async (q: { args: unknown }) => { reviews++; return { approved: true, args: q.args }; }) as never })).text;
     assert.match(reply, /couldn’t find a Reminders list called “Garage”/); assert.match(reply, /Nothing|didn’t make a reminder/); assert.equal(reviews, 0, 'no card was shown for a list that does not exist'); assert.equal(await readAll(), before);
-    const unclear = await withReminderRequests(brain, { now: () => NOW }).respond('Remind me to pay rent at 3', ctxFor('t-e2e-7')); assert.match(unclear, /AM or PM/);
+    const unclear = (await addReminderFromWords('Remind me to pay rent at 3', ctxFor('t-e2e-7'), { now: () => NOW })).text; assert.match(unclear, /AM or PM/);
   });
 
   fresh();

@@ -8,17 +8,12 @@
 //   - what the reader invents is not in his sentence: every wrong thing it named on a sentence that must not act was a name
 //     he never said.
 // v6.8.8.8 s7 (Gate A): one gate, one reader, LocAI's checks: the lean yes or no on its prewarmed session; on yes, the
-// reader (the tools session, free to call or not, or in Apple's required mode); then LocAI's checks (A1 his words, A2 the
-// search, session 6's facts). Session 7's strict forms (the kind question beside the reader) are gone in 7B (F3).
-// The losers are gone with their tests (A5, rule 19): plain, fewer, tools alone, gated alone, agreed and its talkQuestion.
-// v6.8.8.8 s7B (Gate F): Ty's run on aa873011 (12-12): simple and simpleRequired acted on 37 to 41 of 51 commands with 0 to
-// 4 false starts; strict's kind question said none on right shortcuts and open_app on right page opens (12 to 13 right
-// commands lost a set). The kind question goes (F3, rule 19); in its place, after the reader and LocAI's checks, a second
-// opinion that names the act (`confirmQuestion`). Each form is three parts (F5): the reader free or required; the second
-// opinion none or confirm; the read whole (the reply waited for) or its first batch (F4: the calls before any tool answer,
-// and the read ends there). Eight forms; the run names one by the rule set before it (F6). LocAI's checks gain a play's
-// name that is one of the play tool's own declared values (F1) and a play or media command in a sentence that names one of
-// his browsers or an engine with no browser command beside it (F2).
+// reader (the tools session); then LocAI's checks (A1 his words, A2 the search, session 6's facts). The losers of sessions
+// 4 to 7 are gone with their tests (rule 19): plain, fewer, tools alone, gated alone, agreed, talkQuestion, strict.
+// v6.8.8.8 s7B (Gate F): measured beside it on aa873011's lessons: a second opinion naming the act, the reader in Apple's
+// required mode, and the read ended at the model's first batch (eight forms in all); and two checks that stay: a play whose
+// name is only one of the play tool's own declared values is not a command (F1), nor is a play or media command in a
+// sentence that names one of his browsers or an engine with no browser command beside it (F2).
 // v6.8.8.8 s7B (Gate L, Ty 12-12): his run on 7332773a named `simple` by the rule (F6): 39 right commands in its clean kinds
 // on both sets (timer, browser, calendar event, reminder), tied with `confirm` and faster (2.4 to 2.6 s to the command in
 // hand). Ty ruled open_app and play live too. `simple` is live; the other seven forms are gone with their code and tests

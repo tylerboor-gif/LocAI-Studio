@@ -20,7 +20,7 @@ import { createNativeSupervisor } from '../../scripts/tai-native/supervisor.mjs'
 import { decideSchemaProblem } from '../../scripts/tai-native/apple-decide-kinds.mjs';
 import { APPLE_TOOL_LIMITS, appleToolDeclsProblem } from '../../scripts/tai-native/apple-tool-limits.mjs';
 import { MAC_HISTORY_SENTENCES } from '../../scripts/probe/probes/replay-readers-lib.mjs';
-import { KIND_COVERS, OPEN_WHICH, PLAY_KINDS, REQUIRED_TOOLS_INSTRUCTIONS, TOOLS_INSTRUCTIONS, actQuestionLean, commandTools, confirmQuestion, COMMAND_READ_CANDIDATES, readCommand, toolOutcome,
+import { KIND_COVERS, OPEN_WHICH, PLAY_KINDS, TOOLS_INSTRUCTIONS, actQuestionLean, commandTools, COMMAND_READ_CANDIDATES, readCommand, toolOutcome,
   type CommandAsk, type CommandAskTools, type ReadChoices } from '../../src/utils/tai/router/commandRead';
 import { absentValue, engineName, playWhat, timerLabel } from '../../src/utils/tai/mac/macCommand';
 import { macCommandOf } from '../../src/utils/tai/turn/deepTools';
@@ -37,11 +37,10 @@ const SAMPLES = readJson('scripts/probe/command-samples.json') as { commands: Ar
 const toolReading = (name: string, args: unknown, ch: ReadChoices) => toolOutcome(name, args, ch).reading;
 
 /* ── F1: the first question names his shortcuts ── */
-proves({ ...C, id: 'v6888.s5.f1.the_yes_or_no_names_each_approved_shortcut_and_no_shortcut_word_appears_without_any', sourceRef: 'router/commandRead.ts actQuestionLean, confirmQuestion, commandTools (shortcutNames)' }, () => {
+proves({ ...C, id: 'v6888.s5.f1.the_yes_or_no_names_each_approved_shortcut_and_no_shortcut_word_appears_without_any', sourceRef: 'router/commandRead.ts actQuestionLean, commandTools (shortcutNames)' }, () => {
   const asks = (names: readonly string[]) => ({ lean: actQuestionLean(names) });
   for (const [label, q] of Object.entries(asks(NAMES))) { const t = textOf(q); for (const n of NAMES) assert.ok(t.includes(n), `${label}: names ${n}`); assert.ok(/shortcut/i.test(t), `${label}: says what a shortcut is for`); }
   for (const [label, q] of Object.entries(asks([]))) { assert.doesNotMatch(textOf(q), /shortcut/i, `${label}: he has none, so no shortcut word, in the instructions, the choices or the descriptions`); assert.equal(decideSchemaProblem(q.schema as never), null, label); }
-  assert.doesNotMatch(textOf(confirmQuestion()), /shortcut/i, 's7B F3: the second opinion is one fixed question (no shortcut word, no names; the act goes in the prompt)'); assert.equal(decideSchemaProblem(confirmQuestion().schema as never), null);
   // at most twenty, each on one line, and no more than 600 characters of them
   const many = Array.from({ length: 25 }, (_, i) => `Made Up Shortcut ${String(i + 1).padStart(2, '0')}`), t = textOf(actQuestionLean(many));
   assert.ok(t.includes('Made Up Shortcut 20') && !t.includes('Made Up Shortcut 21'), 'the first twenty');
@@ -49,18 +48,18 @@ proves({ ...C, id: 'v6888.s5.f1.the_yes_or_no_names_each_approved_shortcut_and_n
   const long = actQuestionLean(Array.from({ length: 20 }, () => 'x'.repeat(100))); assert.ok((long.schema.fields[0] as Field).description.length < 1500, 'bounded');
   // the shortcut tool offers the names as the only choices; with none there is neither the tool nor a word of it
   assert.deepEqual(commandTools(CHOICES).find(t => t.name === 'shortcut')!.fields[0]!.choices, NAMES); assert.ok(!commandTools({ browsers: BROWSERS }).some(t => t.name === 'shortcut'));
-  assert.doesNotMatch(JSON.stringify([commandTools({ browsers: BROWSERS }), TOOLS_INSTRUCTIONS, REQUIRED_TOOLS_INSTRUCTIONS]), /shortcut/i, 'no shortcut word in the tools he has none for');
+  assert.doesNotMatch(JSON.stringify([commandTools({ browsers: BROWSERS }), TOOLS_INSTRUCTIONS]), /shortcut/i, 'no shortcut word in the tools he has none for');
 });
 
 /* ── F2: by meaning, not by an example sentence ── */
 proves({ claim: undefined as never, evidence: 'source-static', id: 'v6888.s5.f2.no_sample_replay_or_mac_history_sentence_is_in_any_question_or_tool_text', sourceRef: 'router/commandRead.ts (the questions, every tool, the two tools instructions); scripts/probe/command-samples.json, replay-script.json, replay-readers-lib.mjs MAC_HISTORY_SENTENCES' }, () => {
   const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
-  const texts: string[] = [TOOLS_INSTRUCTIONS, REQUIRED_TOOLS_INSTRUCTIONS];
-  for (const names of [NAMES, []]) for (const q of [actQuestionLean(names), confirmQuestion()]) texts.push(textOf(q));
+  const texts: string[] = [TOOLS_INSTRUCTIONS];
+  for (const names of [NAMES, []]) for (const q of [actQuestionLean(names)]) texts.push(textOf(q));
   for (const ch of [CHOICES, {}, { browsers: BROWSERS }]) texts.push(JSON.stringify(commandTools(ch)));
   const all = norm(texts.join('\n')), samples = readJson('scripts/probe/command-samples.json'), replay = readJson('scripts/probe/replay-script.json');
   const sentences = [...samples.commands, ...samples.stays, ...samples.pairs, ...replay.turns, ...MAC_HISTORY_SENTENCES].map((c: { text: string }) => norm(c.text)).filter(Boolean);
-  assert.ok(sentences.length > 100 && texts.length > 8, 'the sentences and the texts were read');
+  assert.ok(sentences.length > 100 && texts.length > 4, 'the sentences and the texts were read');
   assert.deepEqual(sentences.filter(s => all.includes(s)), [], 'no sentence of the samples, the replay or the mac-history is in any question, tool or instruction');
   // nor an example in the words of one (the wording of "none" is by meaning: it names no sentence of his)
   assert.doesNotMatch(all, /for example|e\.g\.|two examples/);
@@ -71,15 +70,15 @@ await provesAsync({ ...C, id: 'v6888.s5.f2.a_command_asked_as_a_question_is_read
   assert.ok(picks.every(c => c.text.endsWith('?')), 'the three samples are asked as questions');
   const expectCmd: Record<string, unknown> = { c02: { kind: 'open_app', name: 'Photos' }, c28: { kind: 'time_left' }, c29: { kind: 'time_left' } };
   for (const c of picks) {
-    const ask: CommandAsk = async (_i, schema) => ({ values: schema.name === 'TaiMacCommandAct' ? { act: true } : { asks: true }, ms: 1 });
-    const askTools: CommandAskTools = async () => ({ calls: c.id === 'c02' ? [{ name: 'open', arguments: { which: 'app', target: 'Photos' } }] : [{ name: 'timer', arguments: { action: 'time_left' } }], ms: 1, toolMode: 'required' });
+    const ask: CommandAsk = async (_i, schema) => ({ values: schema.name === 'TaiMacCommandAct' ? { act: true } : {}, ms: 1 });
+    const askTools: CommandAskTools = async () => ({ calls: c.id === 'c02' ? [{ name: 'open', arguments: { which: 'app', target: 'Photos' } }] : [{ name: 'timer', arguments: { action: 'time_left' } }], ms: 1 });
     for (const candidate of COMMAND_READ_CANDIDATES) { const r = await readCommand(c.text, { candidate, ask, askTools, choices: CHOICES }); assert.deepEqual(r.commands, [expectCmd[c.id]], `${c.id} (${candidate}): a command, asked as a question`); }
   }
 });
 
 /* ── F3: an absent value is absent ── */
-proves({ ...C, id: 'v6888.s5.f3.no_question_has_an_optional_field_the_tools_mark_theirs_and_the_schema_check_takes_only_a_boolean', sourceRef: 'router/commandRead.ts actQuestionLean, confirmQuestion, commandTools (optional: true); scripts/tai-native/apple-decide-kinds.mjs decideSchemaProblem' }, () => {
-  for (const names of [NAMES, []]) for (const q of [actQuestionLean(names), confirmQuestion()]) { const f = q.schema.fields as unknown as Field[]; assert.ok(f.every(x => x.optional === undefined), `${q.schema.name}: the questions' fields are all required`); assert.equal(decideSchemaProblem(q.schema as never), null, q.schema.name); }
+proves({ ...C, id: 'v6888.s5.f3.no_question_has_an_optional_field_the_tools_mark_theirs_and_the_schema_check_takes_only_a_boolean', sourceRef: 'router/commandRead.ts actQuestionLean, commandTools (optional: true); scripts/tai-native/apple-decide-kinds.mjs decideSchemaProblem' }, () => {
+  for (const names of [NAMES, []]) for (const q of [actQuestionLean(names)]) { const f = q.schema.fields as unknown as Field[]; assert.ok(f.every(x => x.optional === undefined), `${q.schema.name}: the questions' fields are all required`); assert.equal(decideSchemaProblem(q.schema as never), null, q.schema.name); }
   // the tools: the timer's amount and label, the open tool's engine and (A4) the play tool's app are optional; the rest are required
   const fields = (n: string) => commandTools(CHOICES).find(t => t.name === n)!.fields as Field[];
   assert.deepEqual(fields('timer').map(f => [f.name, !!f.optional]), [['action', false], ['amount', true], ['unit', false], ['label', true]]); assert.deepEqual(fields('media').map(f => [f.name, !!f.optional]), [['action', false], ['app', false]]); assert.deepEqual(fields('play').map(f => [f.name, !!f.optional]), [['what', false], ['what_is', false], ['app', true]]);
@@ -183,38 +182,19 @@ proves({ ...C, id: 'v6888.s5.f6.commandTools_has_exactly_five_tools_four_without
   assert.deepEqual([...KIND_COVERS.open!], ['open_app', 'browser']); assert.deepEqual([...KIND_COVERS.add!], ['calendar_event', 'reminder']); for (const t of tools) assert.ok(t.name in KIND_COVERS, `${t.name} is covered`);
 });
 
-/* ── F7: gated ── */
-await provesAsync({ ...C, id: 'v6888.s5.f7.simple_required_asks_the_yes_or_no_then_the_tools_only_on_yes_in_the_required_mode_with_its_own_instructions_and_records_the_mode', sourceRef: 'router/commandRead.ts readCommand (simpleRequired, simple), actQuestionLean, REQUIRED_TOOLS_INSTRUCTIONS, CommandRead.toolMode, firstPrewarmed' }, async () => {
-  const tools: Array<{ instructions: string; names: string[]; opts: { required?: boolean } | undefined }> = [], asked: string[] = [];
-  const run = (act: unknown, mode: string | undefined, calls: Array<{ name: string; arguments: Values }> = [{ name: 'open', arguments: { which: 'app', target: 'Notes' } }], candidate: 'simpleRequired' | 'simple' = 'simpleRequired') => readCommand('A made-up sentence about Notes.', { candidate, choices: CHOICES,
+/* ── F7: simple asks the yes or no, then the tools only on yes (v6.8.8.8 s7B Gate L, rule 19: the required mode, its instructions, toolMode and the stand-in's required answers are gone) ── */
+await provesAsync({ ...C, id: 'v6888.s5.f7.simple_asks_the_yes_or_no_then_the_tools_only_on_a_boolean_yes', sourceRef: 'router/commandRead.ts readCommand (simple), actQuestionLean, TOOLS_INSTRUCTIONS, firstPrewarmed' }, async () => {
+  const tools: Array<{ instructions: string; names: string[] }> = [], asked: string[] = [];
+  const run = (act: unknown, calls: Array<{ name: string; arguments: Values }> = [{ name: 'open', arguments: { which: 'app', target: 'Notes' } }]) => readCommand('A made-up sentence about Notes.', { candidate: 'simple', choices: CHOICES,
     ask: async (_i, schema) => { asked.push(schema.name); return { values: { act }, ms: 1, prewarmed: true }; },
-    askTools: async (instructions, ts, _s, opts) => { tools.push({ instructions, names: ts.map(t => t.name), opts }); return { calls, ms: 2, order: 'model' as const, ...(mode ? { toolMode: mode } : {}) }; } });
-  const no = await run(false, 'required'); assert.deepEqual([asked, tools.length, no.commands, no.readings, no.first], [['TaiMacCommandAct'], 0, [], [], 'none'], 'act false: askTools is not called'); assert.equal(no.firstPrewarmed, true); assert.equal(no.ms, no.firstMs);
-  for (const v of [undefined, 'true', 1, null, 'yes']) { const x = await run(v, 'required'); assert.deepEqual(x.commands, [], `act ${JSON.stringify(v)}`); } assert.equal(tools.length, 0, 'only a boolean true opens the tools session');
-  const yes = await run(true, 'required'); assert.equal(tools.length, 1); assert.deepEqual(tools[0]!.opts, { required: true }, 'the required mode is asked for'); assert.equal(tools[0]!.instructions, REQUIRED_TOOLS_INSTRUCTIONS); assert.notEqual(REQUIRED_TOOLS_INSTRUCTIONS, TOOLS_INSTRUCTIONS);
-  assert.deepEqual(tools[0]!.names, commandTools(CHOICES).map(t => t.name), 'with his tools'); assert.deepEqual(yes.commands, [{ kind: 'open_app', name: 'Notes' }]); assert.equal(yes.toolMode, 'required'); assert.equal(yes.firstPrewarmed, true);
-  for (const mode of ['not-compiled', 'no-tools', 'not-with-permissive', 'not-asked']) { const x = await run(true, mode); assert.equal(x.toolMode, mode, `${mode} is recorded as it was said`); assert.deepEqual(x.commands, [{ kind: 'open_app', name: 'Notes' }], 'and the calls are read all the same'); }
-  const unsaid = await run(true, undefined); assert.equal(unsaid.toolMode, null, 'no mode said: null');
-  const two = await run(true, 'required', [{ name: 'open', arguments: { which: 'app', target: 'Notes' } }, { name: 'timer', arguments: { action: 'set', amount: '5', unit: 'minutes' } }, { name: 'media', arguments: { action: 'pause' } }]); assert.deepEqual(two.commands.map(c => c.kind), ['open_app', 'set_timer'], 'two calls in his order; a third is not read'); assert.deepEqual([two.first, two.then], ['open', 'timer']);
-  const nothing = await run(true, 'required', []); assert.deepEqual([nothing.commands, nothing.toolMode], [[], 'required'], 'a yes with no calls is no command');
-  const tl = tools.length; const t = await run(true, undefined, [{ name: 'timer', arguments: { action: 'cancel' } }], 'simple'); assert.equal(tools.length, tl + 1); assert.deepEqual(tools.at(-1)!.opts, {}, 'simple may call none: it never asks for the required mode (s7B F4: and no first batch)'); assert.equal(tools.at(-1)!.instructions, TOOLS_INSTRUCTIONS); assert.equal(t.toolMode, null);
-  assert.equal(asked.filter(n => n !== 'TaiMacCommandAct').length, 0, 'simpleRequired asks nothing but the yes or no of decide');
+    askTools: async (instructions, ts) => { tools.push({ instructions, names: ts.map(t => t.name) }); return { calls, ms: 2, order: 'model' as const }; } });
+  const no = await run(false); assert.deepEqual([asked, tools.length, no.commands, no.readings, no.first], [['TaiMacCommandAct'], 0, [], [], 'none'], 'act false: askTools is not called'); assert.equal(no.firstPrewarmed, true); assert.equal(no.ms, no.firstMs);
+  for (const v of [undefined, 'true', 1, null, 'yes']) { const x = await run(v); assert.deepEqual(x.commands, [], `act ${JSON.stringify(v)}`); } assert.equal(tools.length, 0, 'only a boolean true opens the tools session');
+  const yes = await run(true); assert.equal(tools.length, 1); assert.equal(tools[0]!.instructions, TOOLS_INSTRUCTIONS);
+  assert.deepEqual(tools[0]!.names, commandTools(CHOICES).map(t => t.name), 'with his tools'); assert.deepEqual(yes.commands, [{ kind: 'open_app', name: 'Notes' }]); assert.equal(yes.firstPrewarmed, true);
+  const two = await run(true, [{ name: 'open', arguments: { which: 'app', target: 'Notes' } }, { name: 'timer', arguments: { action: 'set', amount: '5', unit: 'minutes' } }, { name: 'media', arguments: { action: 'pause' } }]); assert.deepEqual(two.commands.map(c => c.kind), ['open_app', 'set_timer'], 'two calls in his order; a third is not read'); assert.deepEqual([two.first, two.then], ['open', 'timer']);
+  const nothing = await run(true, []); assert.deepEqual(nothing.commands, [], 'a yes with no calls is no command');
+  assert.equal(asked.filter(n => n !== 'TaiMacCommandAct').length, 0, 'simple asks nothing but the yes or no of decide');
 });
 
-await provesAsync({ ...C, id: 'v6888.s5.f7.the_stand_in_answers_the_required_mode_not_compiled_no_tools_and_not_asked_as_senses_does', sourceRef: 'scripts/tai-native/fixture-broker.mjs appleModel open (toolMode; behave apple-required-not-compiled), over its real socket; AppleModelModule.swift open' }, async () => {
-  const mk = (args: string[] = []) => createNativeSupervisor({ selfRoot: process.cwd(), mode: 'fixture', ...(args.length ? { fixtureArgs: args } : {}), backoff: { initialMs: 50, maxMs: 200, resetAfterMs: 60000, maxRestarts: 3, windowMs: 60000 }, helloTimeoutMs: 4000 });
-  const tools = commandTools(CHOICES), open = (s: ReturnType<typeof mk>, id: string, extra: Values = {}, decls: unknown = tools) => s.invoke('senses', 'appleModel', 'open', { sessionId: id, instructions: 'Read a made-up sentence.', tools: decls, toolDeadlineMs: 3000, ...extra }, {});
-  const normal = mk();
-  try {
-    await normal.ensure('senses');
-    const one = async (id: string, extra: Values = {}, decls: unknown = tools) => { const r = await open(normal, id, extra, decls); await normal.invoke('senses', 'appleModel', 'close', { sessionId: id }, {}); return r.result.toolMode; };   // four sessions at most are open at once
-    assert.equal(await one('f7-req', { toolMode: 'required' }), 'required', 'asked, with tools: required'); assert.equal(await one('f7-plain'), 'not-asked', 'not asked: not-asked');
-    assert.equal(await one('f7-none', { toolMode: 'required' }, []), 'no-tools', 'asked, with no tools: no-tools'); assert.equal(await one('f7-perm', { toolMode: 'required', guardrails: 'permissive-content-transformations' }), 'not-with-permissive', 'not with the permissive model');
-    assert.equal(await one('f7-other', { toolMode: 'sometimes' }), 'not-asked', 'any other word is not asking');
-    const bad = await open(normal, 'f7-bad', { toolMode: 'required' }, [{ name: 'a_tool', description: 'x', fields: [{ name: 'n', kind: 'number', description: 'x' }] }]).then(() => null, (e: any) => e); assert.equal(bad?.code, 'invalid', 'a declaration Senses refuses is still refused in the required mode');
-  } finally { await normal.shutdown(); }
-  const nc = mk(['--behave', 'apple-required-not-compiled']);
-  try { await nc.ensure('senses'); assert.equal((await open(nc, 'f7-nc', { toolMode: 'required' })).result.toolMode, 'not-compiled', 'behave apple-required-not-compiled: the file did not typecheck'); assert.equal((await open(nc, 'f7-nc2')).result.toolMode, 'not-asked'); await nc.invoke('senses', 'appleModel', 'close', { sessionId: 'f7-nc' }, {}); } finally { await nc.shutdown(); }
-});
-
-finishEvidenceSuite('v6.8.8.8 session 5 Gate F — the command read without its handicaps: shortcut names in the yes or no, optional fields and absent values, the order of the tool fields, the tools, and the required tool mode');
+finishEvidenceSuite('v6.8.8.8 session 5 Gate F — the command read without its handicaps: shortcut names in the yes or no, optional fields and absent values, the order of the tool fields, the tools, and simple (yes or no, then tools)');

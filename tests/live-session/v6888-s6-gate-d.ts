@@ -1,5 +1,5 @@
 // v6.8.8.8 session 6, Gate D (D1, D3, D6, D7 and the rule-22 stand-ins). Real router/commandRead.ts (fieldWhy, elsewhere, openOutcome,
-// toolOutcome, commandOutcome, readCommand with its trace for simple and simpleRequired, commandTools), scripts/tai-native/apple-tool-limits.mjs (appleToolDeclsProblem, appleToolCallProblem), the Swift source read as
+// toolOutcome, commandOutcome, readCommand with its trace for simple, commandTools), scripts/tai-native/apple-tool-limits.mjs (appleToolDeclsProblem, appleToolCallProblem), the Swift source read as
 // text (AppleToolCalls.swift, AppleModelModule.swift), and the fixture broker (the stand-in of rule 22) over its real socket.
 // Stubbed: only the read's own answers (a scripted `ask` and `askTools`). Made-up sentences, shortcut and browser names; no clock of
 // today; no model, no network. $0. Rewritten in v6.8.8.8 session 7 (rule 19: detailQuestion, readingOutcome and the first questions are gone; the play tool's app is optional, A4).
@@ -18,7 +18,7 @@ import { createNativeSupervisor } from '../../scripts/tai-native/supervisor.mjs'
 import { APPLE_TOOL_LIMITS, appleToolCallProblem, appleToolDeclsProblem } from '../../scripts/tai-native/apple-tool-limits.mjs';
 import { decideSchemaProblem } from '../../scripts/tai-native/apple-decide-kinds.mjs';
 import { MAC_HISTORY_SENTENCES } from '../../scripts/probe/probes/replay-readers-lib.mjs';
-import { KIND_COVERS, PLAY_KINDS, actQuestionLean, confirmQuestion, commandOutcome, commandTools, elsewhere, fieldWhy,
+import { KIND_COVERS, PLAY_KINDS, actQuestionLean, commandOutcome, commandTools, elsewhere, fieldWhy,
   openOutcome, readCommand, toolOutcome, type CommandAsk, type CommandAskTools, type CommandReading, type ReadChoices } from '../../src/utils/tai/router/commandRead';
 import { proves, provesAsync, provesStatic, finishEvidenceSuite } from '../support/evidence';
 
@@ -89,17 +89,17 @@ proves({ ...C, id: 'v6888.s6.d3.every_reader_says_why_it_gave_nothing_which_fiel
 });
 
 /* ── D1: the read's trace ── */
-const scripted = (values: (name: string) => Values | Error | null, calls?: Array<{ name: string; arguments: Values; raw?: unknown; atMs?: number; afterAnswer?: boolean }>, toolMode = 'required') => {
+const scripted = (values: (name: string) => Values | Error | null, calls?: Array<{ name: string; arguments: Values; raw?: unknown; atMs?: number; afterAnswer?: boolean }>, toolMode?: undefined) => {
   const log: string[] = [];
   const ask: CommandAsk = async (_instructions, schema) => { log.push(schema.name); const v = values(schema.name); if (v instanceof Error) throw v; return { values: v ?? {}, ms: 3, prewarmed: schema.name === 'TaiMacCommandAct' }; };
-  const askTools: CommandAskTools = async () => ({ calls: calls ?? [], ms: 4, toolMode });
+  const askTools: CommandAskTools = async () => ({ calls: calls ?? [], ms: 4 });
   return { ask, askTools, log };
 };
 const YES = (n: string): Values | null => (n === 'TaiMacCommandAct' ? { act: true } : null);
 const clock = () => { let t = 100; return () => (t += 5); };
-const go = (candidate: 'simple' | 'simpleRequired', said: string, s: ReturnType<typeof scripted>, choices: ReadChoices = CHOICES) => readCommand(said, { candidate, ask: s.ask, askTools: s.askTools, choices, now: clock() });
+const go = (candidate: 'simple', said: string, s: ReturnType<typeof scripted>, choices: ReadChoices = CHOICES) => readCommand(said, { candidate, ask: s.ask, askTools: s.askTools, choices, now: clock() });
 
-await provesAsync({ ...C, id: 'v6888.s6.d1.the_trace_holds_every_call_as_the_route_returned_it_what_was_ignored_and_why_each_stay_or_miss_has_a_reason', sourceRef: 'router/commandRead.ts readCommand (simple, simpleRequired) → CommandRead.trace (asked, calls, ignored, named, why)' }, async () => {
+await provesAsync({ ...C, id: 'v6888.s6.d1.the_trace_holds_every_call_as_the_route_returned_it_what_was_ignored_and_why_each_stay_or_miss_has_a_reason', sourceRef: 'router/commandRead.ts readCommand (simple) → CommandRead.trace (asked, calls, ignored, named, why)' }, async () => {
   const said = 'A made-up request to open Notes.';
   const call = { name: 'open', arguments: { which: 'app', target: 'Notes', browser: 'default' }, raw: { which: 'app', target: 'Notes', browser: 'default' }, atMs: 12, afterAnswer: false };
   const ok = await go('simple', said, scripted(YES, [call]));
@@ -112,14 +112,14 @@ await provesAsync({ ...C, id: 'v6888.s6.d1.the_trace_holds_every_call_as_the_rou
   const three = await go('simple', said, scripted(YES, [call, { name: 'timer', arguments: { action: 'cancel' } }, { name: 'media', arguments: { action: 'pause' } }])); assert.deepEqual(three.trace.ignored, [{ name: 'media', why: 'a third call' }]); assert.equal(three.trace.calls!.length, 3, 'all three are kept'); assert.equal(three.trace.named.length, 2);
   // the open tool's shapes: each is its own reason on the named entry, and why for the turn
   for (const [args, why] of [[{ which: 'app', target: '' }, 'app: target empty'], [{ which: 'app', target: '', engine: 'Maps' }, 'app: target empty; text in engine'], [{ target: 'Notes' }, 'which absent']] as Array<[Values, string]>) {
-    const r = await go('simpleRequired', said, scripted(YES, [{ name: 'open', arguments: args, raw: args }]));
-    assert.equal(r.commands.length, 0, JSON.stringify(args)); assert.equal(r.trace.why, 'a call was not read'); assert.equal(r.trace.named[0]!.why, why, JSON.stringify(args)); assert.equal(r.trace.named[0]!.reading, null); assert.deepEqual(r.trace.calls![0]!.raw, args, 'the arguments as Apple returned them'); assert.equal(r.toolMode, 'required');
+    const r = await go('simple', said, scripted(YES, [{ name: 'open', arguments: args, raw: args }]));
+    assert.equal(r.commands.length, 0, JSON.stringify(args)); assert.equal(r.trace.why, 'a call was not read'); assert.equal(r.trace.named[0]!.why, why, JSON.stringify(args)); assert.equal(r.trace.named[0]!.reading, null); assert.deepEqual(r.trace.calls![0]!.raw, args, 'the arguments as Apple returned them');
   }
   // a no, a failed yes or no, a yes with no call
-  const no = await go('simpleRequired', said, scripted(() => ({ act: false }), [call])); assert.equal(no.trace.why, 'act false'); assert.equal(no.trace.calls, null, 'no tools session on a no'); assert.deepEqual(no.trace.asked.map(a => a.question), ['TaiMacCommandAct']);
-  const odd = await go('simpleRequired', said, scripted(() => ({ act: 'yes' }), [call])); assert.equal(odd.trace.why, 'act refused', 'a yes that is text is refused, never read as a yes'); assert.equal(odd.commands.length, 0);
-  const absent = await go('simpleRequired', said, scripted(() => ({}), [call])); assert.equal(absent.trace.why, 'act absent');
-  const yesNone = await go('simpleRequired', said, scripted(() => ({ act: true }), [])); assert.equal(yesNone.trace.why, 'no tool called');
+  const no = await go('simple', said, scripted(() => ({ act: false }), [call])); assert.equal(no.trace.why, 'act false'); assert.equal(no.trace.calls, null, 'no tools session on a no'); assert.deepEqual(no.trace.asked.map(a => a.question), ['TaiMacCommandAct']);
+  const odd = await go('simple', said, scripted(() => ({ act: 'yes' }), [call])); assert.equal(odd.trace.why, 'act refused', 'a yes that is text is refused, never read as a yes'); assert.equal(odd.commands.length, 0);
+  const absent = await go('simple', said, scripted(() => ({}), [call])); assert.equal(absent.trace.why, 'act absent');
+  const yesNone = await go('simple', said, scripted(() => ({ act: true }), [])); assert.equal(yesNone.trace.why, 'no tool called');
   // a reading with no command
   const t = await go('simple', said, scripted(YES, [{ name: 'timer', arguments: { action: 'set', unit: 'minutes' } }])); assert.equal(t.trace.why, 'no command for a reading'); assert.equal(t.trace.named[0]!.commandWhy, 'timer amount not read');
   // a pair through the tools: both named, both with their own reading and command (the model's own order)
@@ -216,17 +216,16 @@ await provesAsync({ ...C, id: 'v6888.s6.d2.the_stand_in_asks_on_a_fresh_session_
 });
 
 /* ── D2: the questions are well formed, and no sentence of the samples is in them ── */
-proves({ claim: undefined as never, evidence: 'source-static', id: 'v6888.s6.d2.the_yes_or_no_and_the_second_opinion_pass_the_schema_check_and_carry_no_sample_replay_or_history_sentence', sourceRef: 'router/commandRead.ts actQuestionLean, confirmQuestion; scripts/probe/command-samples.json' }, () => {
+proves({ claim: undefined as never, evidence: 'source-static', id: 'v6888.s6.d2.the_yes_or_no_passes_the_schema_check_and_carry_no_sample_replay_or_history_sentence', sourceRef: 'router/commandRead.ts actQuestionLean; scripts/probe/command-samples.json' }, () => {
   const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim(), samples = JSON.parse(readFileSync('scripts/probe/command-samples.json', 'utf8')) as { commands: Array<{ text: string }>; stays: Array<{ text: string }>; pairs: Array<{ text: string }> };
   for (const names of [NAMES, []]) {
-    const arms = { actLean: actQuestionLean(names), confirm: confirmQuestion() };
+    const arms = { actLean: actQuestionLean(names) };
     for (const [label, q] of Object.entries(arms)) {
       assert.equal(decideSchemaProblem(q.schema as never), null, label); assert.equal(/shortcut/i.test(textOf(q)), label === 'actLean' && names.length > 0, `${label}: a shortcut word only when he has shortcuts (the second opinion never)`);
       const t = norm(textOf(q)); for (const c of [...samples.commands, ...samples.stays, ...samples.pairs, ...(MAC_HISTORY_SENTENCES as Array<{ text: string }>)]) assert.ok(!t.includes(norm(c.text)), `${label}: no sentence of the samples`);
     }
     for (const q of [arms.actLean]) { assert.match(q.instructions, /browser/i); assert.match(q.instructions, /look something up/i); assert.equal((q.schema.fields[0] as Field).kind, 'boolean'); assert.equal(q.schema.name, 'TaiMacCommandAct'); }
     assert.doesNotMatch(JSON.stringify(arms.actLean.schema), /look something up|search engine/i, 'the browser and look-up rule is said once, in the instructions');
-    assert.equal(arms.confirm.schema.name, 'TaiMacCommandConfirm'); assert.deepEqual((arms.confirm.schema.fields as unknown as Field[]).map(f => [f.name, f.kind]), [['asks', 'boolean']]);
   }
 });
 

@@ -16,7 +16,7 @@
 // judged replay's export holds no title of a stubbed real calendar; after the replay the native read is back.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { LIVE_DEEP_TOOLS, LIVE_TURN_ARRANGEMENT, LIVE_DEEP_TOOL_LIST, deepTrialApplies, setDeepTrial, setArrangementForRun, turnArrangement, deepToolsOn, deepToolList } from '../../src/utils/tai/router/intents';
+import { LIVE_DEEP_TOOLS, LIVE_TURN_ARRANGEMENT, LIVE_DEEP_TOOL_LIST, setCommandReadOn, setArrangementForRun, turnArrangement, deepToolsOn, deepToolList } from '../../src/utils/tai/router/intents';
 import { REPLAY_ARRANGEMENTS, REPLAY_TURNS, replayArrangementsFor, offeredArrangement, runSettings, replayCalls, replayRow, replayRunLine, runConversationReplay, type ReplayDeps } from '../../src/utils/tai/telemetry/replay';
 import { setPaidChoice, resetPaidChoiceForTests } from '../../src/utils/tai/brains/paidChoice';
 import { asIsRunBefore, allowanceLine, allowanceOf, judgeReplay, replayCsv, REPLAY_SUITE, type ReplayRecord, type ReplayTurn } from '../../scripts/probe/probes/replay-lib.mjs';
@@ -38,7 +38,7 @@ import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const PCC = { brain: 'pcc' as const }, PAID = { brain: 'paid' as const };
-const clean = () => { setArrangementForRun(null); setDeepTrial(false); resetPaidChoiceForTests(); };
+const clean = () => { setArrangementForRun(null); setCommandReadOn(true); resetPaidChoiceForTests(); };
 setWebEmbedderForTests(null);
 
 /* ═══ A0 ═══ */
@@ -51,16 +51,6 @@ proves({ ...C, id: 'v6888.s3.a0.the_private_cloud_is_live_on_deep_brain_first_wi
   // a turn with nothing held reads them
   assert.equal(turnArrangement('pcc'), 'deep-first'); assert.equal(deepToolsOn('pcc'), true); assert.equal(deepToolList('pcc'), 'short');
   assert.equal(turnArrangement('paid'), 'deep-first'); assert.equal(deepToolsOn('paid'), true); assert.equal(deepToolList('paid'), 'full');
-});
-
-proves({ ...C, id: 'v6888.s3.a0.the_trial_applies_to_neither_brain_even_with_it_on_and_changes_no_value', sourceRef: 'router/intents.ts deepTrialApplies, turnArrangement, deepToolsOn' }, () => {
-  clean();
-  try {
-    assert.equal(deepTrialApplies('pcc'), false); assert.equal(deepTrialApplies('paid'), false); assert.equal(deepTrialApplies(), false, 'off');
-    setDeepTrial(true);
-    assert.equal(deepTrialApplies('pcc'), false, 'the private cloud is live on deep brain first: nothing is left to try'); assert.equal(deepTrialApplies('paid'), false); assert.equal(deepTrialApplies(), false, 'on, the seat in use');
-    for (const b of ['pcc', 'paid'] as const) { assert.equal(turnArrangement(b), LIVE_TURN_ARRANGEMENT[b]); assert.equal(deepToolsOn(b), LIVE_DEEP_TOOLS[b]); assert.equal(deepToolList(b), LIVE_DEEP_TOOL_LIST[b]); }
-  } finally { clean(); }
 });
 
 proves({ ...C, id: 'v6888.s3.a0.the_pills_per_seat_the_older_arrangement_is_offered_to_the_private_cloud_only', sourceRef: 'telemetry/replay.ts REPLAY_ARRANGEMENTS, replayArrangementsFor, offeredArrangement' }, () => {

@@ -19,7 +19,7 @@ import { modelTurn, withoutHost } from '../../src/utils/tai/hostText';
 import { newTaiSession, reduceTaiSession, type TaiSessionEvent, type TaiSessionMode, type TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import { commandReadNow } from '../../src/utils/tai/router/commandRead';
 import { readCommandsFirst } from '../../src/utils/tai/router/router';
-import { setDeepTrial } from '../../src/utils/tai/router/intents';
+import { setCommandReadOn } from '../../src/utils/tai/router/intents';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
@@ -151,16 +151,16 @@ await provesAsync({ ...C, id: 'v6887.s5.f10.wait_always_sets_the_hold_before_ret
   assert.equal(line, 'One moment.'); assert.deepEqual(h.log, ['hold']); assert.equal(hold(h)?.answeredBy, 'none');
 });
 
-await provesAsync({ ...C, id: 'v6887.s5.f13.the_command_read_is_off_by_default_and_his_trial_switch_turns_it_on_with_confirm', sourceRef: 'router/commandRead.ts commandReadNow; router/router.ts readCommandsFirst default deps (v6.8.8.8 s3 R4 returns the trial switch that F13 took out)' }, async () => {
+await provesAsync({ ...C, id: 'v6887.s5.f13.the_command_read_is_on_by_default_with_simple_and_his_switch_turns_it_off', sourceRef: 'router/commandRead.ts commandReadNow; router/intents.ts setCommandReadOn; router/router.ts readCommandsFirst default deps (v6.8.8.8 s7B Gate L)' }, async () => {
   const asked: string[] = [], ask = (() => async (_i: string, schema: { name: string }) => { asked.push(schema.name); return { values: { act: false } }; }) as never;
   try {
-    setDeepTrial(false);
-    assert.equal(commandReadNow(), null, 'off by default'); assert.equal(await readCommandsFirst('Open Music.', undefined, { ask }), null, 'off: the default read asks nothing'); assert.deepEqual(asked, []);
-    setDeepTrial(true);
-    assert.equal(commandReadNow(), 'confirm', 'R4 (s7B F6): the trial switch turns it on, with the safer form (the second opinion)');
-    const r = await readCommandsFirst('A made-up sentence.', undefined, { ask, shortcutNames: () => [], browserNames: () => [], prewarm: () => undefined }); assert.equal(r?.way, 'confirm'); assert.deepEqual(r?.commands, []); assert.deepEqual(asked, ['TaiMacCommandAct'], 'a turn that is not a command asks the one yes or no');
-  } finally { setDeepTrial(false); }
-  assert.equal(commandReadNow(), null, 'and off again without it');
+    setCommandReadOn(true);
+    assert.equal(commandReadNow(), 'simple', 'on by default, with the one live form');
+    const r = await readCommandsFirst('A made-up sentence.', undefined, { ask, shortcutNames: () => [], browserNames: () => [], prewarm: () => undefined }); assert.equal(r?.way, 'simple'); assert.deepEqual(r?.commands, []); assert.deepEqual(asked, ['TaiMacCommandAct'], 'a turn that is not a command asks the one yes or no');
+    asked.length = 0; setCommandReadOn(false);
+    assert.equal(commandReadNow(), null, 'his switch turns it off'); assert.equal(await readCommandsFirst('Open Music.', undefined, { ask }), null, 'off: the default read asks nothing'); assert.deepEqual(asked, []);
+  } finally { setCommandReadOn(true); }
+  assert.equal(commandReadNow(), 'simple', 'and on again');
 });
 
 finishEvidenceSuite('v6887-s5-explicit-keep');

@@ -23,7 +23,7 @@ import { loadShortcutPrefs, resetShortcutPrefsForTests, setCapabilityAsksFirst }
 import { resetOwnerShortcutsForTests } from '../../src/utils/tai/ownerShortcuts';
 import { readCommand, READ_KINDS, type CommandAsk, type CommandAskTools } from '../../src/utils/tai/router/commandRead';
 import { createTypedRouter, readCommandsFirst, type Decide, type Facts } from '../../src/utils/tai/router/router';
-import { setArrangementForRun, setDeepTrial } from '../../src/utils/tai/router/intents';
+import { setArrangementForRun, setCommandReadOn } from '../../src/utils/tai/router/intents';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import { runDeepTool, MAC_COMMAND_TOOLS, type DeepToolCall, type DeepToolDeps } from '../../src/utils/tai/turn/deepTools';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
@@ -190,7 +190,7 @@ await provesAsync({ ...C, id: 'v6887.s5.f6.the_deep_brain_calls_two_mac_commands
 });
 
 /* ── F7: the command read first under deep brain first ── */
-function deepFirstRig(o: { first: (text: string) => Promise<{ commands: MacCommand[]; ms: number; way: 'simple' | 'simpleRequired' | 'strict' | 'strictRequired'; firstMs: number; first: string; tried?: string | null } | null> | undefined }) {
+function deepFirstRig(o: { first: (text: string) => Promise<{ commands: MacCommand[]; ms: number; way: 'simple'; firstMs: number; first: string; tried?: string | null } | null> | undefined }) {
   const order: string[] = [], batches: MacCommand[][] = [], qwenCtx: TaiResponderContext[] = [];
   const decide: Decide = (async () => { order.push('router-decide'); return { values: BASE, ms: 1 }; }) as unknown as Decide, facts: Facts = (async () => { order.push('router-facts'); return { values: { request: 'none' }, ms: 1 }; }) as Facts;
   const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }), lastReplyRef: () => ({ id: 'r' }), discardReply: () => {}, respond: async (_t: string, c: TaiResponderContext) => { order.push('apple'); c.onText?.('Apple answers.'); return 'Apple answers.'; } };
@@ -234,18 +234,18 @@ await provesAsync({ ...C, id: 'v6887.s5.f7.a_turn_that_is_not_a_command_reaches_
 });
 
 await provesAsync({ ...C, id: 'v6887.s5.f7.with_the_read_off_nothing_is_read_first_and_readCommandsFirst_reads_by_the_form_in_use', sourceRef: 'router/router.ts readCommandsFirst (commandReadNow null → null; the two questions; failure → null; cancel throws); brains/hybridBrain.ts default opts.commandFirst' }, async () => {
-  // off by default (no trial): the default read asks nothing, so the deep brain gets the turn at once
+  // off with his switch (v6.8.8.8 s7B Gate L; it is on by default): the default read asks nothing, so the deep brain gets the turn at once
   try {
-    setArrangementForRun({ arrangement: 'deep-first', deepTools: true }); setDeepTrial(false);
+    setArrangementForRun({ arrangement: 'deep-first', deepTools: true }); setCommandReadOn(false);
     const h = deepFirstRig({ first: undefined as never }); await h.ready(); const t = await h.turn('Open Music.');
     assert.equal(t.out, 'Deep answers.'); assert.deepEqual(h.order, ['deep'], 'read off: no read, no command, the deep brain'); assert.ok(!t.routes.some(r => r.commandFirst));
-  } finally { setArrangementForRun(null); setDeepTrial(false); }
+  } finally { setArrangementForRun(null); setCommandReadOn(true); }
   const asked: string[] = [], dep = { now: (() => { let t = 1000; return () => (t += 7); })(), shortcutNames: () => NAMES, browserNames: () => ['Safari'], appFound: () => true, timersRunning: () => 1, kinds: () => READ_KINDS };   // s6: G4's facts and G6's kinds are given
   assert.equal(await readCommandsFirst('Open Music.', undefined, { ...dep, commandRead: () => null, ask: () => (async (_i, sc) => { asked.push(sc.name); return { values: {} }; }) as CommandAsk, askTools: () => reader([]) }), null, 'off: null, nothing asked'); assert.deepEqual(asked, []);
   const own = await readCommandsFirst('Open Spotify, then press play.', undefined, { ...dep, commandRead: () => 'simple', ask: (said) => { asked.push(`said:${said}`); return yesOrNo(true, asked); }, askTools: () => reader(SPOTIFY_THEN_PLAY) });
   assert.deepEqual(own!.commands, [{ kind: 'open_app', name: 'Spotify' }, PLAY_SPOTIFY]); assert.equal(own!.way, 'simple'); assert.equal(own!.first, 'open'); assert.ok(own!.firstMs > 0 && own!.ms >= own!.firstMs, 'the first question\'s time and the whole read\'s'); assert.deepEqual(asked, ['said:Open Spotify, then press play.', 'TaiMacCommandAct'], 'his words, then the yes or no (the reader is a tools session)');
-  asked.length = 0; const viaNone = await readCommandsFirst('Hello.', undefined, { ...dep, commandRead: () => 'simpleRequired', ask: () => yesOrNo(false, asked), askTools: () => reader([]) });
-  assert.deepEqual(viaNone!.commands, []); assert.equal(viaNone!.way, 'simpleRequired'); assert.equal(viaNone!.first, 'none'); assert.deepEqual(asked, ['TaiMacCommandAct'], 'a turn that is not a command pays for one question');
+  asked.length = 0; const viaNone = await readCommandsFirst('Hello.', undefined, { ...dep, commandRead: () => 'simple', ask: () => yesOrNo(false, asked), askTools: () => reader([]) });
+  assert.deepEqual(viaNone!.commands, []); assert.equal(viaNone!.way, 'simple'); assert.equal(viaNone!.first, 'none'); assert.deepEqual(asked, ['TaiMacCommandAct'], 'a turn that is not a command pays for one question');
   assert.equal(await readCommandsFirst('x', undefined, { ...dep, commandRead: () => 'simple', ask: () => yesOrNo(new Error('read failed')), askTools: () => reader([]) }), null, 'a failed read is null: the turn goes on');
   const stop = new AbortController(); stop.abort();
   await assert.rejects(() => readCommandsFirst('x', stop.signal, { ...dep, commandRead: () => 'simple', ask: () => yesOrNo(new Error('whatever')), askTools: () => reader([]) }), /whatever/, 'a stopped turn\'s error is the turn\'s');

@@ -29,10 +29,10 @@ import { createActivityStore } from '../../scripts/tai-store/activity.mjs';
 import { decideSchemaProblem } from '../../scripts/tai-native/apple-decide-kinds.mjs';
 import { APPLE_TOOL_LIMITS, APPLE_TOOL_FIELD_KINDS, appleToolDeclsProblem } from '../../scripts/tai-native/apple-tool-limits.mjs';
 import { APPLE_TOOL_LIMITS as APP_LIMITS } from '../../src/utils/tai/capabilities/appleTools';
-import { COMMAND_READ_CANDIDATES, READ_KINDS, KIND_COVERS, FORM_PARTS, LIVE_COMMAND_READ, REQUIRED_TOOLS_INSTRUCTIONS, TOOLS_INSTRUCTIONS, TRIAL_COMMAND_READ, commandReadNow, commandTools, readCommand, triedLine,
+import { COMMAND_READ_CANDIDATES, READ_KINDS, KIND_COVERS, LIVE_COMMAND_READ, LIVE_COMMAND_KINDS, TOOLS_INSTRUCTIONS, commandReadNow, commandTools, readCommand, triedLine,
   type CommandAsk, type CommandAskTools, type CommandRead, type ReadChoices } from '../../src/utils/tai/router/commandRead';
 import { readCommandsFirst, createTypedRouter, type Decide, type Facts } from '../../src/utils/tai/router/router';
-import { setArrangementForRun, setDeepTrial } from '../../src/utils/tai/router/intents';
+import { setArrangementForRun, setCommandReadOn } from '../../src/utils/tai/router/intents';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import { qwenTurnNote } from '../../src/utils/tai/qwenResponder';
 import { PERSONA_RECORD } from '../../src/utils/tai/personaRecord';
@@ -96,18 +96,16 @@ function scriptedAsk(it: Intent) {
   const ask: CommandAsk = async (instructions, schema) => {
     log.push({ name: schema.name, instructions, schema });
     if (schema.name === 'TaiMacCommandAct') return { values: { act: it.wants.length > 0 }, ms: 3 };
-    if (schema.name === 'TaiMacCommandConfirm') return { values: { asks: true }, ms: 3 };   // s7B F3: the second opinion on the act says yes
     return { values: {}, ms: 3 };
   };
   return { ask, log, names: () => log.map(x => x.name) };
 }
 /** The scripted tool route for one intent: the calls Apple's on-device model would make, in its own order. */
 function scriptedTools(it: Intent, o: { extra?: Array<{ name: string; arguments: Values }>; only?: Array<{ name: string; arguments: Values }> } = {}) {
-  const seen: Array<{ instructions: string; tools: Array<{ name: string }>; required: boolean | undefined; firstBatch: boolean | undefined }> = [];
+  const seen: Array<{ instructions: string; tools: Array<{ name: string }> }> = [];
   const plain = o.only ?? [...(o.extra ?? []), ...it.wants.map(w => ({ name: TOOL_OF[w.kind], arguments: toolArgs(w) }))];
-  // s7B F4: LocAI Senses puts the batch's size and each call's place on every call (the batch forms read it)
-  const calls = plain.map((c, i) => ({ ...c, batchCount: plain.length, batchIndex: i }));
-  const askTools: CommandAskTools = async (instructions, tools, _signal, opts) => { seen.push({ instructions, tools: [...tools], required: opts?.required, firstBatch: opts?.firstBatch }); return { calls, ms: 9, toolMode: opts?.required ? 'required' : 'not-asked', order: 'model' }; };
+  const calls = plain;
+  const askTools: CommandAskTools = async (instructions, tools) => { seen.push({ instructions, tools: [...tools] }); return { calls, ms: 9, order: 'model' }; };
   return { askTools, seen };
 }
 const readWith = async (cand: Candidate, it: Intent, choices: ReadChoices = CHOICES) => {
@@ -117,7 +115,7 @@ const readWith = async (cand: Candidate, it: Intent, choices: ReadChoices = CHOI
 };
 
 await provesAsync({ ...C, id: 'v6888.s4.r2.every_form_reads_the_same_intents_to_the_same_commands_in_his_order', sourceRef: 'router/commandRead.ts readCommand (the eight forms) → CommandRead.commands' }, async () => {
-  assert.deepEqual(CANDIDATES, ['simple', 'simpleRequired', 'simpleBatch', 'simpleRequiredBatch', 'confirm', 'confirmRequired', 'confirmBatch', 'confirmRequiredBatch'], 'eight forms (s7B F5); plain, fewer, tools, gated, agreed and strict are gone (rule 19)');
+  assert.deepEqual(CANDIDATES, ['simple'], 'one form (s7B Gate L); the other seven are gone (rule 19)');
   for (const cand of CANDIDATES) for (const it of INTENTS) {
     const { r } = await readWith(cand, it), tag = `${cand} / ${it.id}`;
     assert.deepEqual(r.commands, it.commands, `${tag}: the commands, in his order`); assert.equal(r.readings.length, it.commands.length, `${tag}: a reading for each`); assert.equal(r.tried, null, `${tag}: nothing named that could not be made`);
@@ -130,11 +128,9 @@ await provesAsync({ ...C, id: 'v6888.s4.r2.every_form_reads_the_same_intents_to_
   // the questions each form asks for a command
   const open = INTENTS[0]!;
   for (const cand of CANDIDATES) {
-    const p = FORM_PARTS[cand], x = await readWith(cand, open);
-    assert.deepEqual(x.s.names(), p.confirm ? ['TaiMacCommandAct', 'TaiMacCommandConfirm'] : ['TaiMacCommandAct'], `${cand}: the second opinion only in the confirm forms`);
-    assert.deepEqual([x.t.seen.length, x.t.seen[0]!.required, x.t.seen[0]!.firstBatch], [1, p.required ? true : undefined, p.batch ? true : undefined], `${cand}: one tools session, required only in the required forms, the first batch only in the batch forms`);
-    assert.equal(x.r.confirm !== undefined, p.confirm, `${cand}: the second opinion is the confirm forms'`); if (p.confirm) assert.deepEqual(x.r.confirm, { action: 'open Notes', asks: true });
-    assert.deepEqual(x.t.seen[0]!.tools.map(t => t.name), commandTools(CHOICES).map(t => t.name), 'the tools offered are the app\'s'); assert.equal(x.t.seen[0]!.instructions, p.required ? REQUIRED_TOOLS_INSTRUCTIONS : TOOLS_INSTRUCTIONS);
+    const x = await readWith(cand, open);
+    assert.deepEqual(x.s.names(), ['TaiMacCommandAct'], `${cand}: the yes or no only`); assert.equal(x.t.seen.length, 1, `${cand}: one tools session`);
+    assert.deepEqual(x.t.seen[0]!.tools.map(t => t.name), commandTools(CHOICES).map(t => t.name), 'the tools offered are the app\'s'); assert.equal(x.t.seen[0]!.instructions, TOOLS_INSTRUCTIONS);
   }
   // A4: a named play that names no app reads as Music
   assert.deepEqual((await readWith('simple', INTENTS.find(i => i.id === 'a named play with no app')!)).r.commands, [{ kind: 'play', app: 'music', what: 'Paper Lanterns', whatIs: 'album' }]);
@@ -183,14 +179,14 @@ await provesAsync({ ...C, id: 'v6888.s4.r2.a_command_named_but_not_made_gives_tr
   const viaStay = await readCommandsFirst(INTENTS.at(-1)!.said, undefined, dep(INTENTS.at(-1)!)); assert.equal(viaStay?.tried, null); const viaOk = await readCommandsFirst(INTENTS[0]!.said, undefined, dep(INTENTS[0]!)); assert.deepEqual([viaOk?.tried, viaOk?.commands.length], [null, 1]);
 });
 
-await provesAsync({ ...C, id: 'v6888.s4.r2.every_decide_schema_a_form_sends_passes_decideSchemaProblem_and_every_tool_declaration_passes_appleToolDeclsProblem', sourceRef: 'router/commandRead.ts (actQuestionLean, confirmQuestion), commandTools; apple-decide-kinds.mjs decideSchemaProblem; apple-tool-limits.mjs appleToolDeclsProblem' }, async () => {
+await provesAsync({ ...C, id: 'v6888.s4.r2.every_decide_schema_a_form_sends_passes_decideSchemaProblem_and_every_tool_declaration_passes_appleToolDeclsProblem', sourceRef: 'router/commandRead.ts (actQuestionLean), commandTools; apple-decide-kinds.mjs decideSchemaProblem; apple-tool-limits.mjs appleToolDeclsProblem' }, async () => {
   const MANY = Array.from({ length: 40 }, (_, i) => `Browser ${i + 1}`), variants: Array<[string, ReadChoices]> = [['shortcuts and browsers', CHOICES], ['no shortcuts', { browsers: BROWSERS }], ['neither', {}], ['many browsers', { shortcuts: SHORTCUTS, browsers: MANY }]];
   let seen = 0; const names = new Set<string>();
   for (const [label, choices] of variants) for (const cand of CANDIDATES) for (const it of INTENTS.filter(i => label !== 'no shortcuts' && label !== 'neither' || i.id !== 'a shortcut')) {
     const s = scriptedAsk(it), t = scriptedTools(it); await readCommand(it.said, { candidate: cand, ask: s.ask, askTools: t.askTools, choices, now: clock() });
     for (const q of s.log) { seen++; names.add(q.name); assert.equal(decideSchemaProblem(q.schema), null, `${cand} / ${it.id} / ${label}: ${q.name}: ${decideSchemaProblem(q.schema)}`); assert.ok(q.schema.fields.length <= 4, `${q.name}: at most four fields`); }
   }
-  assert.ok(seen > 100); for (const n of ['TaiMacCommandAct', 'TaiMacCommandConfirm']) assert.ok(names.has(n), `${n} was sent and checked`); assert.equal(names.size, 2, 'no other question is sent');
+  assert.ok(seen > 50); for (const n of ['TaiMacCommandAct']) assert.ok(names.has(n), `${n} was sent and checked`); assert.equal(names.size, 1, 'no other question is sent');
   for (const [label, choices] of variants) {
     const tools = commandTools(choices); assert.equal(appleToolDeclsProblem(tools), null, `commandTools (${label}): ${appleToolDeclsProblem(tools)}`);
     assert.equal(tools.length, (choices.shortcuts ?? []).length ? 6 : 5, `${label}: six tools (D7), five without his shortcuts`); assert.ok(tools.length <= APPLE_TOOL_LIMITS.maxTools); assert.equal(tools.some(t => t.name === 'shortcut'), (choices.shortcuts ?? []).length > 0);
@@ -201,20 +197,20 @@ await provesAsync({ ...C, id: 'v6888.s4.r2.every_decide_schema_a_form_sends_pass
   assert.deepEqual(commandTools(CHOICES).find(t => t.name === 'add')!.fields.map(f => [f.name, f.kind, f.choices]), [['what', 'enum', ['event', 'reminder']]], 'an event or a reminder: one enum argument');
 });
 
-proves({ ...C, id: 'v6888.s4.r2.KIND_COVERS_covers_every_tool_every_kind_the_tools_reach_and_the_read_stays_off', sourceRef: 'router/commandRead.ts KIND_COVERS, READ_KINDS, commandTools; LIVE_COMMAND_READ, TRIAL_COMMAND_READ, commandReadNow' }, () => {
+proves({ ...C, id: 'v6888.s4.r2.KIND_COVERS_covers_every_tool_every_kind_the_tools_reach_and_the_read_is_simple_on_six_kinds', sourceRef: 'router/commandRead.ts KIND_COVERS, READ_KINDS, commandTools; LIVE_COMMAND_READ, LIVE_COMMAND_KINDS, commandReadNow' }, () => {
   const sample = new Set<string>(READ_KINDS);
   for (const n of commandTools(CHOICES).map(t => t.name)) { assert.ok(n in KIND_COVERS, `${n} is covered`); assert.ok(KIND_COVERS[n]!.length >= 1 && KIND_COVERS[n]!.every(k => sample.has(k)), `${n} covers read kinds`); }
   assert.ok(!('none' in KIND_COVERS), 'none covers no kind'); assert.deepEqual([...KIND_COVERS.open!], ['open_app', 'browser'], 'open covers opening an app and a page or a search'); assert.deepEqual([...KIND_COVERS.add!], ['calendar_event', 'reminder'], 'add covers an event and a reminder'); assert.ok(!('add_event' in KIND_COVERS) && !('add_reminder' in KIND_COVERS), 'the two single tools are gone');
   // every read kind is reachable by the tools
   const covered = (ns: string[], map: Readonly<Record<string, readonly string[]>>) => new Set(ns.flatMap(n => [...(map[n] ?? [])]));
   assert.deepEqual([...covered(commandTools(CHOICES).map(t => t.name), KIND_COVERS)].sort(), [...sample].sort(), 'tools: every read kind is reachable');
-  // the read stays off: nothing is live; his trial switch reads with confirm (s7B F6); no trial, no read
-  setDeepTrial(false); assert.equal(LIVE_COMMAND_READ, null); assert.equal(TRIAL_COMMAND_READ, 'confirm'); assert.equal(commandReadNow(), null, 'off without the trial switch');
-  setDeepTrial(true); try { assert.equal(commandReadNow(), 'confirm'); } finally { setDeepTrial(false); } assert.equal(commandReadNow(), null);
+  // the read is live (Gate L): simple, on six kinds, until his switch turns it off; every live kind is one the tools reach
+  assert.equal(LIVE_COMMAND_READ, 'simple'); assert.deepEqual([...LIVE_COMMAND_KINDS], ['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play']); assert.ok(LIVE_COMMAND_KINDS.every(k => sample.has(k)));
+  try { setCommandReadOn(true); assert.equal(commandReadNow(), 'simple'); setCommandReadOn(false); assert.equal(commandReadNow(), null, 'off with his switch'); } finally { setCommandReadOn(true); }
 });
 
-await provesAsync({ ...C, id: 'v6888.s4.r2.readCommandsFirst_is_null_while_the_read_is_off', sourceRef: 'router/router.ts readCommandsFirst (commandReadNow)' }, async () => {
-  setDeepTrial(false); assert.equal(await readCommandsFirst('A made-up sentence.', undefined, {}), null, 'off: not asked, nothing sent');
+await provesAsync({ ...C, id: 'v6888.s4.r2.readCommandsFirst_is_null_while_his_switch_is_off', sourceRef: 'router/router.ts readCommandsFirst (commandReadNow)' }, async () => {
+  try { setCommandReadOn(false); assert.equal(await readCommandsFirst('A made-up sentence.', undefined, {}), null, 'off: not asked, nothing sent'); } finally { setCommandReadOn(true); }
 });
 
 /* ── Rule 22: the tools route's limits, from one file ── */
@@ -417,4 +413,4 @@ proves({ claim: undefined as never, evidence: 'source-static', id: 'v6888.s4.r.a
   assert.deepEqual(exported.filter(k => !named.has(k)), [], 'scripts/tai-native/apple-tool-limits.d.mts declares every export of scripts/tai-native/apple-tool-limits.mjs');
 });
 
-finishEvidenceSuite('v6.8.8.8 session 4 Gate R: the on-device command read in eight forms (simple, simpleRequired, the batch forms, the confirm forms), the tools route\'s limits from one file, and a command with no match goes on to the deep brain');
+finishEvidenceSuite('v6.8.8.8 session 4 Gate R: the on-device command read in its one live form (simple), the tools route\'s limits from one file, and a command with no match goes on to the deep brain');

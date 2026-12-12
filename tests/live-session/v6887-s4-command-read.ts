@@ -4,16 +4,15 @@
 // stand-in Mac command runner (what runs it is tests/live-session/v6887-s4-hands.ts). Made-up sentences and shortcut names; no
 // clock; no model; no network. $0.
 // Proves: toolOutcome and commandOfReading read each kind and refuse details they cannot use (an app with no name, a media action
-// that is not one, a shortcut that is not in his list); the second opinion (s7B F3, in place of the kind question) is one boolean on its fixed instructions;
-// the read is off until Ty's run and on under his trial switch (R4: the form `confirm`, s7B F6); the router asks the read's questions
+// that is not one, a shortcut that is not in his list); the read is on with the one form `simple` unless his switch is off (v6.8.8.8 s7B Gate L); the router asks the read's questions
 // beside the decision only when it is on, never when a turn LocAI's rules settle or when Apple is down, and a failed read is
 // no command; the hybrid runs a decision's command through the runner, says LocAI's line, and asks neither the light seat nor
 // the deep seat; a turn LocAI Voice did not settle does not run it.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { COMMAND_READ_CANDIDATES, READ_KINDS, LIVE_COMMAND_READ, TRIAL_COMMAND_READ, actQuestionLean, commandTools, confirmQuestion, CONFIRM_INSTRUCTIONS, toolOutcome, commandOfReading, commandReadNow, commandTrialApplies, type CommandAsk, type CommandAskTools, type CommandReadArrangement } from '../../src/utils/tai/router/commandRead';
+import { COMMAND_READ_CANDIDATES, READ_KINDS, LIVE_COMMAND_READ, LIVE_COMMAND_KINDS, actQuestionLean, commandTools, toolOutcome, commandOfReading, commandReadNow, type CommandAsk, type CommandAskTools, type CommandReadArrangement } from '../../src/utils/tai/router/commandRead';
 import { createTypedRouter, type Decide, type Facts } from '../../src/utils/tai/router/router';
-import { setDeepTrial, turnFactsSchema } from '../../src/utils/tai/router/intents';
+import { setCommandReadOn, turnFactsSchema } from '../../src/utils/tai/router/intents';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import type { MacCommand } from '../../src/utils/tai/mac/macCommand';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
@@ -49,10 +48,8 @@ proves({ ...C, id: 'v6887.s4.h5.toolOutcome_and_commandOfReading_read_each_kind_
   for (const v of [{}, null, undefined, 'open_app', 7, []]) { assert.equal(readingOf('open_app', v, CHOICES), null, `${JSON.stringify(v)} is none`); assert.equal(readingOf('media', v, CHOICES), null); }
 });
 
-proves({ ...C, id: 'v6887.s4.h5.the_questions_and_the_kinds_are_what_is_built_so_far', sourceRef: 'router/commandRead.ts actQuestionLean, confirmQuestion, commandTools, READ_KINDS, COMMAND_READ_CANDIDATES' }, () => {
-  assert.deepEqual([...COMMAND_READ_CANDIDATES], ['simple', 'simpleRequired', 'simpleBatch', 'simpleRequiredBatch', 'confirm', 'confirmRequired', 'confirmBatch', 'confirmRequiredBatch'], 'eight forms (v6.8.8.8 s7B F5)'); assert.deepEqual([...READ_KINDS], ['open_app', 'media', 'play', 'timer', 'shortcut', 'browser', 'calendar_event', 'reminder']);
-  const q = confirmQuestion(), f = q.schema.fields as unknown as Array<{ name: string; kind: string }>;
-  assert.deepEqual(f.map(x => [x.name, x.kind]), [['asks', 'boolean']], 'the second opinion is one boolean'); assert.equal(q.schema.name, 'TaiMacCommandConfirm'); assert.equal(q.instructions, CONFIRM_INSTRUCTIONS, 'on its one fixed text');
+proves({ ...C, id: 'v6887.s4.h5.the_questions_and_the_kinds_are_what_is_built_so_far', sourceRef: 'router/commandRead.ts actQuestionLean, commandTools, READ_KINDS, COMMAND_READ_CANDIDATES' }, () => {
+  assert.deepEqual([...COMMAND_READ_CANDIDATES], ['simple'], 'one form (v6.8.8.8 s7B Gate L)'); assert.deepEqual([...READ_KINDS], ['open_app', 'media', 'play', 'timer', 'shortcut', 'browser', 'calendar_event', 'reminder']);
   assert.equal(actQuestionLean(NAMES).schema.name, 'TaiMacCommandAct');
   const sm = commandTools(CHOICES).find(t => t.name === 'media')!.fields;
   assert.deepEqual(sm.find(f => f.name === 'app')!.choices, ['music', 'tv', 'spotify']); assert.deepEqual(sm.find(f => f.name === 'action')!.choices, ['play', 'pause', 'next', 'previous'], 'she can press four things and quit nothing');
@@ -61,11 +58,13 @@ proves({ ...C, id: 'v6887.s4.h5.the_questions_and_the_kinds_are_what_is_built_so
   assert.ok(!turnFactsSchema(false).fields.some(f => ['first', 'then', 'command', 'act'].includes(f.name)), 'the turn facts carry no command field');
 });
 
-proves({ ...C, id: 'v6887.s4.h5.the_read_is_off_by_default_and_his_trial_switch_turns_it_on_with_confirm', sourceRef: 'router/commandRead.ts commandReadNow, commandTrialApplies (v6.8.8.8 s3 R4 returns the trial switch; v6.8.8.7 s5 F13 had retired it)' }, () => {
-  setDeepTrial(false);
-  assert.equal(LIVE_COMMAND_READ, null, 'nothing is live until Ty\'s run names a winner'); assert.equal(commandReadNow(), null, 'off by default'); assert.equal(commandTrialApplies(), false);
-  setDeepTrial(true); assert.equal(commandReadNow(), TRIAL_COMMAND_READ); assert.equal(commandReadNow(), 'confirm', 'R4 (s7B F6): his trial switch turns it on, with the safer form (the second opinion)'); assert.equal(commandTrialApplies(), true);
-  setDeepTrial(false); assert.equal(commandReadNow(), null, 'and off without it');
+proves({ ...C, id: 'v6887.s4.h5.the_read_is_on_by_default_with_simple_and_his_switch_turns_it_off', sourceRef: 'router/commandRead.ts commandReadNow, LIVE_COMMAND_READ; router/intents.ts setCommandReadOn (v6.8.8.8 s7B Gate L)' }, () => {
+  try {
+    setCommandReadOn(true);
+    assert.equal(LIVE_COMMAND_READ, 'simple', 'simple is live'); assert.deepEqual([...LIVE_COMMAND_KINDS], ['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play']); assert.equal(commandReadNow(), 'simple', 'on by default');
+    setCommandReadOn(false); assert.equal(commandReadNow(), null, 'off with his switch');
+  } finally { setCommandReadOn(true); }
+  assert.equal(commandReadNow(), 'simple', 'and on again');
 });
 
 /* ── the router ── */
@@ -93,7 +92,7 @@ await provesAsync({ ...C, id: 'v6887.s4.h5.the_router_asks_the_read_only_when_it
   const on = rig({ way: 'simple', script: OPEN_MUSIC }), b = await on.ask();
   assert.deepEqual(on.calls.asked, ['TaiMacCommandAct'], 'the yes or no (the reader is a tools session, not a question)'); assert.ok(on.said.every(x => x === 'Open Music.'), 'with his words'); assert.deepEqual(b.command, { kind: 'open_app', name: 'Music' }); assert.equal(b.commandRead, 'simple'); assert.equal(b.tier, 'apple-model');
   assert.deepEqual(on.extras, [[]], 'the read adds nothing to the facts call'); assert.equal(on.records.at(-1)!.typed.command, 'open_app'); assert.equal(on.records.at(-1)!.typed.commandRead, 'simple'); assert.equal(on.records.at(-1)!.timings.commandMs, 21, 'the record carries how long the whole read took (a number)');
-  const none = rig({ way: 'simpleRequired', script: { act: false } }), n = await none.ask('Do you like Music?'); assert.equal(n.command, undefined, 'none is no command'); assert.equal(none.records.at(-1)!.typed.command, 'none'); assert.deepEqual(none.calls.asked, ['TaiMacCommandAct'], 'one question for a turn that is not a command'); assert.equal(none.records.at(-1)!.typed.commandRead, 'simpleRequired');
+  const none = rig({ way: 'simple', script: { act: false } }), n = await none.ask('Do you like Music?'); assert.equal(n.command, undefined, 'none is no command'); assert.equal(none.records.at(-1)!.typed.command, 'none'); assert.deepEqual(none.calls.asked, ['TaiMacCommandAct'], 'one question for a turn that is not a command'); assert.equal(none.records.at(-1)!.typed.commandRead, 'simple');
   const bad = rig({ way: 'simple', script: { calls: [{ name: 'media', arguments: { app: 'music', action: 'stop' } }] } }), x = await bad.ask(); assert.equal(x.command, undefined, 'details the host cannot use: no command');
   const unlisted = rig({ way: 'simple', script: { calls: [{ name: 'shortcut', arguments: { shortcut: 'Rm Everything' } }] } }), u = await unlisted.ask(); assert.equal(u.command, undefined, 'a shortcut not in his list is no command');
   const failed = rig({ way: 'simple', script: { fail: new Error('read failed') } }), f = await failed.ask(); assert.equal(f.command, undefined, 'a failed read is no command'); assert.equal(f.tier, 'apple-model', 'the decision itself stands'); assert.equal(f.schemaValid, true);
