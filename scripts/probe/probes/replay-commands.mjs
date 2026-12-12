@@ -5,5 +5,5 @@
 // steps are -held and its three parts; -slips, last, holds A4's arms and names the form by the rule set before the run.
 // On this Mac only; no private-cloud call; made-up sentences.
 import { runForm } from './replay-commands-lib.mjs';
-export { appCode, readingRight, pairRight, rowRight, labelOnly, pairPartial, actedWrong, formMetrics, passingKinds, passingBoth, chooseForm, toolsAsk, toolsAtD896, kindsOfMask, prefixOf, measureSet, TOOLS_MAX_TOKENS, FIRST_MS_UNDER, SAMPLE_KINDS, FORMS, SETS, MASK_BITS, maskOf, idsOfMask, traceFileOf, keepTrace, sampleSizes, installedApp, RUN_SHARE } from './replay-commands-lib.mjs';
+export { appCode, readingRight, pairRight, rowRight, labelOnly, actedWrong, formMetrics, passingKinds, passingBoth, chooseForm, toolsAsk, toolsAtD896, kindsOfMask, prefixOf, measureSet, TOOLS_MAX_TOKENS, FIRST_MS_UNDER, SAMPLE_KINDS, FORMS, SETS, MASK_BITS, maskOf, idsOfMask, traceFileOf, keepTrace, sampleSizes, installedApp, RUN_SHARE } from './replay-commands-lib.mjs';
 export const run = runForm('simple', 'first');

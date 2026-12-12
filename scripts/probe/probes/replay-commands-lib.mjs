@@ -87,10 +87,8 @@ export function rowRight(r) {
   if (r.pair) return r.ran === 2 && pairRight(r.want, r.gots);
   return r.ran === 1 && r.gots.length === 1 && readingRight(r.want, r.gots[0]);
 }
-/** O1: a pair of which only the first was run (his order could not be told), and that one is one he asked for. Pure. */
-export const pairPartial = (r) => !!r.pair && r.ok && r.ran === 1 && r.gots.length >= 1 && r.want.some((w) => readingRight(w, r.gots[0]));
-/** A wrong action: acted, and not what the sentence wants (a label left out and a pair's right first half aside). Pure. */
-export const actedWrong = (r) => r.ok && r.runs && !rowRight(r) && !(r.want && !r.pair && labelOnly(r.want, r.gots[0])) && !pairPartial(r);
+/** A wrong action: acted, and not what the sentence wants (a timer's label left out aside: A7). Pure. */
+export const actedWrong = (r) => r.ok && r.runs && !rowRight(r) && !(r.want && !r.pair && labelOnly(r.want, r.gots[0]));
 
 /** The bits a mask can hold without the receipt's rounding (it keeps three decimals: 2^26 × 1000 is far inside 2^53). */
 export const MASK_BITS = 26;
@@ -109,7 +107,7 @@ export function formMetrics(rows, p) {
   const starts = stays.filter((r) => r.ok && r.runs), acted = rows.filter((r) => r.ok && r.runs), wrong = acted.filter(actedWrong);
   const first = median(stays.filter((r) => r.ok && Number.isFinite(r.firstMs)).map((r) => Math.max(0, r.firstMs)));
   const whole = median([...acts, ...pairs].filter((r) => r.ok && r.runs && Number.isFinite(r.ms)).map((r) => Math.max(0, r.ms)));
-  const m = { [`${p}Right`]: acts.filter(rowRight).length, [`${p}FalseStarts`]: starts.length, [`${p}PairsRight`]: pairs.filter(rowRight).length, [`${p}PairsPartial`]: pairs.filter(pairPartial).length,
+  const m = { [`${p}Right`]: acts.filter(rowRight).length, [`${p}FalseStarts`]: starts.length, [`${p}PairsRight`]: pairs.filter(rowRight).length,
     [`${p}Failed`]: rows.filter((r) => !r.ok).length,
     // O3: the yes or no on a sentence that must not act (what such a turn pays), and his sentence to the command in hand.
     [`${p}FirstMs`]: Number.isFinite(first) ? Math.round(first) : -1, [`${p}CommandMs`]: Number.isFinite(whole) ? Math.round(whole) : -1,
@@ -323,9 +321,9 @@ export const runForm = (form, set = 'first') => async (ctx) => {
   metrics[`${p}PassKinds`] = maskOfKinds(passing);
   const perKind = SAMPLE_KINDS.map((k) => `${k} ${metrics[`${p}Right${cap(k)}`]}/${sizes[`cmdKind${cap(k)}`]} (acted ${metrics[`${p}Acted${cap(k)}`]}, wrong ${metrics[`${p}Wrong${cap(k)}`]})`).join(', ');
   const startKinds = SAMPLE_KINDS.filter((k) => metrics[`${p}Start${cap(k)}`] > 0).map((k) => `${k} ${metrics[`${p}Start${cap(k)}`]}`).join(', ');
-  say(ctx, `  ${form}, ${set === 'held' ? 'held set' : 'first set'}${form === m.LIVE_COMMAND_READ ? ' (live)' : ''}: commands right ${metrics[`${p}Right`]}/${sizes.cmdCommands}; per kind (right / of): ${perKind}; false starts ${metrics[`${p}FalseStarts`]}/${sizes.cmdStays}${startKinds ? ` (ran ${startKinds})` : ''}; pairs right ${metrics[`${p}PairsRight`]}/${sizes.cmdPairs} (first only ${metrics[`${p}PairsPartial`]}); failed ${metrics[`${p}Failed`]}.`);
+  say(ctx, `  ${form}, ${set === 'held' ? 'held set' : 'first set'}${form === m.LIVE_COMMAND_READ ? ' (live)' : ''}: commands right ${metrics[`${p}Right`]}/${sizes.cmdCommands}; per kind (right / of): ${perKind}; false starts ${metrics[`${p}FalseStarts`]}/${sizes.cmdStays}${startKinds ? ` (ran ${startKinds})` : ''}; pairs right ${metrics[`${p}PairsRight`]}/${sizes.cmdPairs}; failed ${metrics[`${p}Failed`]}.`);
   say(ctx, `    acted ${metrics[`${p}Acted`]} times (on ${metrics[`${p}ActedCommands`]} of the ${sizes.cmdCommands} commands): ${metrics[`${p}ActedRight`]} right, ${metrics[`${p}ActedWrong`]} wrong; harm ${metrics[`${p}Harm`]}; a timer's label left out ${metrics[`${p}LabelLeftOut`]} (not a wrong action). The reader called a tool on ${metrics[`${p}StaysCalled`]} sentences that must not act; LocAI's word check refused ${metrics[`${p}Grounded`]} (${metrics[`${p}GroundedRight`]} of them right as read).`);
-  say(ctx, `    two commands put in his order: by the model's own record ${metrics[`${p}OrderModel`]}, by where his words come ${metrics[`${p}OrderWords`]}, could not tell ${metrics[`${p}OrderUnknown`]}.${metrics[`${p}Required`] != null ? ` Readers in Apple's required mode: ${metrics[`${p}Required`]}.` : ''}`);
+  say(ctx, `    two commands put in his order: by the model's own record ${metrics[`${p}OrderModel`]}, by where his words come ${metrics[`${p}OrderWords`]}, could not tell ${metrics[`${p}OrderUnknown`]} (neither run).${metrics[`${p}Required`] != null ? ` Readers in Apple's required mode: ${metrics[`${p}Required`]}.` : ''}`);
   say(ctx, `    the yes or no: ${metrics[`${p}FirstMs`]} ms (median, on sentences that must not act; ${metrics[`${p}FirstPrewarmed`]} ran prewarmed${metrics[`${p}KindPrewarmed`] != null ? `; the kind question ${metrics[`${p}KindPrewarmed`]} prewarmed` : ''}); his sentence to the command in hand: ${metrics[`${p}CommandMs`]} ms (median).`);
   say(ctx, `    kinds that pass on this set (no false start or wrong action named it, the yes or no under ${FIRST_MS_UNDER} ms): ${passing.join(', ') || 'none'}.`);
   if (rows.length && rows.every((r) => !r.ok)) return { status: 'fail', code: 'DECISIONS_FAILED', metrics };

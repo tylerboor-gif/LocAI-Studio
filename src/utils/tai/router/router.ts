@@ -247,7 +247,6 @@ export async function readCommandsFirst(text: string, signal: AbortSignal | unde
   if (!way) return null;
   try {
     const r = await readKinds(text, way, signal, deps);
-    // s7 (O1): `tried` may come with a command: two whose order could not be told, the first done and the second not.
     return { commands: r.commands, ms: r.ms, firstMs: r.firstMs, way, first: r.first, tried: r.tried, named: r.named, heldBack: r.heldBack, why: r.trace?.why ?? null, order: r.trace?.order ?? null };
   } catch (e) {
     if ((e as NativeCallError)?.code === 'cancelled' || signal?.aborted) throw e;
@@ -318,8 +317,7 @@ export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?
     const commands: MacCommand[] = cm.status === 'fulfilled' && cm.value ? cm.value.commands : [];
     const command = commands[0] ?? null, commandThen = commands[1] ?? null;
     // s4 (R4): a command the read named and could not make (the turn goes on, and its deep brain is told what was tried).
-    // s7 (O1): also with a command, when two came back and only the first could be done (his order could not be told).
-    const commandTried = cm.status === 'fulfilled' && cm.value?.tried ? cm.value.tried : null;
+    const commandTried = !command && cm.status === 'fulfilled' && cm.value?.tried ? cm.value.tried : null;
     const answersErrand = !!state.errandQuestion && f.status === 'fulfilled' && f.value.values?.answers_errand === true;
     const commandMs = cm.status === 'fulfilled' && cm.value && Number.isFinite(cm.value.ms) ? Math.round(Number(cm.value.ms)) : undefined;
     const factValues = f.status === 'fulfilled' ? f.value.values : null, factsMs = f.status === 'fulfilled' && Number.isFinite(f.value.ms) ? Math.round(Number(f.value.ms)) : undefined;

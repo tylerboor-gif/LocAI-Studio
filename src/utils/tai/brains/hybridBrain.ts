@@ -529,15 +529,13 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         if (first?.commands.length) {
           noteTurnPath(id, 'slow'); markTurn(id, 'routeDecided');
           const ran = await timedWait(id, 'mac-command', (opts.macCommand ?? runReadCommands)(first.commands, context));
-          // s7 (O1): the read's own tried (a second command whose order could not be told) sends the turn on too.
-          const triedAfter = [ran.tried, first.tried].filter(Boolean).join(' ') || null;
-          if (!triedAfter) {
+          if (!ran.tried) {
             firstRoute(false);
             context.onRoute?.({ decisionId, tier: 'apple-model', turnArrangement: 'deep-first', reason: 'Deep brain first, with the command read on: the turn was read on this Mac first and named a Mac command, so LocAI ran it; no deep brain was asked.' } as import('../sessionProtocol').TaiTurnRoute);
             brain.onEvent?.({ type: 'answered', decisionId, by: 'none' });
             return settle('none', ran.said);
           }
-          tried = triedAfter; before = ran.said;
+          tried = ran.tried; before = ran.said;
         }
         noteTurnPath(id, 'slow'); markTurn(id, 'routeDecided');
         firstRoute(true);
@@ -779,15 +777,13 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         noteTurnPath(id, 'slow'); markTurn(id, 'routeDecided');
         brain.onEvent?.({ type: 'routed', decision });
         const ran = await timedWait(id, 'mac-command', (opts.macCommand ?? runReadCommands)([decision.command, ...(decision.commandThen ? [decision.commandThen] : [])], context));
-        // s7 (O1): the read's own tried (a second command whose order could not be told) sends the turn on too.
-        const triedAfter = [ran.tried, decision.commandTried].filter(Boolean).join(' ') || null;
-        if (!triedAfter) {
+        if (!ran.tried) {
           brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'none' });
           return settle('none', ran.said);
         }
         // s4 (R4): no match: the turn goes on to the deep brain, told what was tried (after anything LocAI did say).
         context.onRoute?.({ decisionId: decision.decisionId, answeredBy: 'qwen', reason: 'The on-device read named a Mac command LocAI could not do (no match), so the deep brain answers, told what was tried.' } as import('../sessionProtocol').TaiTurnRoute);
-        const out = await qwen.respond(text, await assisted({ ...context, cloudAuto: undefined, tried: triedAfter }));
+        const out = await qwen.respond(text, await assisted({ ...context, cloudAuto: undefined, tried: ran.tried }));
         brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'qwen' });
         return settle('qwen', ran.said && out ? `${ran.said} ${out}` : ran.said || out);
       }

@@ -94,13 +94,15 @@ function tracedUsd(actionId: string): number | null {
   if (!rows.length || rows.some(r => r.usage!.usd == null || !['actual', 'derived'].includes(r.usage!.confidence))) return null;
   return rows.reduce((n, r) => n + (r.usage!.usd ?? 0), 0);
 }
+/** s7 (O2): the calls of the paid answer's first batch LocAI takes (Apple's tool limit, scripts/tai-native/apple-tool-limits.mjs, is four too). */
+export const MAX_PAID_CALLS = 4;
 /** A marker the engines throw when LocAI ends the paid turn at her tool call. */
 class StoppedForTool extends Error { constructor() { super('stopped for her tool'); this.name = 'StoppedForTool'; } }
 
 /** Never throws but for Stop. A refusal (not chosen, no key) is an HTTP error the responder reads as any failed request.
  *  P8: with `tools` (her turn tools, sent when the deep brain's tools are on), they are the engine's client tools. The first
- *  one the model calls ends its turn, as the private cloud's does: it is sent as a `tool` event and LocAI runs it after the
- *  stream (turn/deepTools.ts through the deep seat), never inside the engine. */
+ *  batch the model calls ends its turn, as the private cloud's does: each call is sent as a `tool` event, in the model's
+ *  order (s7, O2), and LocAI runs them after the stream (turn/deepTools.ts through the deep seat), never inside the engine. */
 export async function paidGenerate(body: { requestId: string; messages: Message[]; conversation?: string; tools?: readonly PaidTurnTool[] }, signal?: AbortSignal, engines: PaidEngines = {}, onReceipt?: (r: PaidReceipt) => void): Promise<Response> {
   const ready = paidReadiness();
   if (!ready.ready) return refusal(503, ready.why, ready.reason);
@@ -123,9 +125,15 @@ export async function paidGenerate(body: { requestId: string; messages: Message[
       // P8: the engine's own signal, so LocAI can end the paid turn at her tool call (Stop still ends it as before).
       const own = new AbortController(), onStop = () => own.abort();
       if (signal?.aborted) own.abort(); else signal?.addEventListener('abort', onStop, { once: true });
-      let called = false;
+      /* v6.8.8.8 s7 (O2). Cause: only the first call was sent, so a second call in the same answer (two commands in one
+         sentence: both are done, Ty 12-08) never reached LocAI. Both engines hand a batch's calls over one by one, in the
+         order the model wrote them, and report what this throws to the model and go on to the next call
+         (anthropic.ts sendClaudeMessage, geminiInteractionsEngine.ts); the abort then ends the turn before another round.
+         So every call of the first batch is sent, in that order (at most MAX_PAID_CALLS, as Apple's tool limit), and the
+         turn still ends there. */
+      let called = 0;
       const onCall = async (name: string, args: Record<string, unknown>, id?: string): Promise<string> => {
-        if (!called) { called = true; send({ type: 'tool', id: String(id ?? `call_${requestId}`), name, arguments: JSON.stringify(args ?? {}) }); }
+        if (called < MAX_PAID_CALLS) { called++; send({ type: 'tool', id: String(id ?? (called === 1 ? `call_${requestId}` : `call_${requestId}_${called}`)), name, arguments: JSON.stringify(args ?? {}) }); }
         own.abort(); throw new StoppedForTool();
       };
       const used = new Map<string, number>(), use = (t: string, n = 1) => used.set(t, (used.get(t) ?? 0) + n);

@@ -391,17 +391,17 @@ export interface ReadTrace {
   /** Why there is no command (null when there is). */ why: string | null;
   /** T3: the opening of one of his browsers taken into the browser command (its name as named), or absent. */ joined?: string;
   /** O1: how two commands were put in his order: the model's own record ('model'), where his words come ('words'), or
-   *  could not be told ('unknown': only the first ran). Absent for one command. */ order?: 'model' | 'words' | 'unknown';
+   *  could not be told ('unknown': neither ran). Absent for one command. */ order?: 'model' | 'words' | 'unknown';
 }
 export interface CommandRead {
   /** What he named, in his order (a call whose details could not be read is left out). */ readings: CommandReading[];
-  /** The commands LocAI runs, in his order: all of them, or none when one he named has no command (the turn goes on). O1:
-   *  when two came back and his order could not be told, only the first. */ commands: MacCommand[];
+  /** The commands LocAI runs, in his order: all of them, or none when one he named has no command, or (O1) when two came
+   *  back and his order could not be told (the turn goes on). */ commands: MacCommand[];
   /** The tools it called, in its own words (none when it called none). */ first: string; then: string;
   /** The yes or no's own time, and the whole read's (O3: his sentence to the command in hand). */ firstMs: number; ms: number;
   /** F8: whether the yes or no ran on a prewarmed session (null: not said); A6: the kind question's (strict). F7: the reader's mode. */ firstPrewarmed?: boolean | null; kindPrewarmed?: boolean | null; toolMode?: string | null;
-  /** R4: what was named and not done (a check that failed, a length it could not read; O1: the second of two whose order could
-   *  not be told), for the deep brain the turn goes on to; null when nothing was named or everything was done. */ tried: string | null;
+  /** R4: what was named and not done (a check that failed, a length it could not read; O1: two whose order could not be
+   *  told), for the deep brain the turn goes on to; null when nothing was named or everything was done. */ tried: string | null;
   /** D1: what was asked and what came back. */ trace: ReadTrace;
   /** A3 (strict): what the kind question named, and whether it named the family of every tool called. */ kind?: { first: string; then: string; agrees: boolean };
 }
@@ -417,8 +417,9 @@ export function triedLine(named: readonly string[], readings: readonly (CommandR
 }
 /** G4, A1: what the read named and why LocAI did not do it, for the deep brain the turn goes on to. Pure. */
 export const checkedLine = (named: string, why: string) => `On this Mac, LocAI read ${HIM}'s message as ${kindWords(named)}, but did not do it: ${why}. Nothing was done for it. Do what he asked with your tools if you can; otherwise answer him.`;
-/** O1: two commands whose order could not be told: the first was done on this Mac, the second was not. Pure. */
-export const orderLine = (done: string, notDone: string) => `On this Mac, LocAI read ${HIM}'s message as ${kindWords(done)} and ${kindWords(notDone)}, but could not tell his order, so it did only ${kindWords(done)}. Nothing was done for ${kindWords(notDone)}. Do it with your tools if he asked for it; otherwise answer him.`;
+/** O1: two commands whose order could not be told: neither was done on this Mac (the planner, 12-12: doing the first that
+ *  arrived saves no deep call and can still be the wrong order). Pure. */
+export const orderLine = (a: string, b: string) => `On this Mac, LocAI read ${HIM}'s message as ${kindWords(a)} and ${kindWords(b)}, but could not tell his order, so it did neither. Nothing was done for either. Do both in his order with your tools if he asked for them; otherwise answer him.`;
 /** The tool name a command came from, for the lines above. */
 const toolNameOf = (cmd: MacCommand) => ({ open_app: 'open_app', browser: 'browser', media: 'media', play: 'play', set_timer: 'timer', cancel_timer: 'timer', time_left: 'timer', shortcut: 'shortcut', add_event: 'calendar_event', add_reminder: 'reminder' } as const)[cmd.kind];
 
@@ -449,14 +450,14 @@ async function settle(said: string, calls: readonly CommandToolCall[], order: 'm
   if (bad >= 0) return result([], finalReadings, `check: ${failed[bad]}`, checkedLine(toolNameOf(whole.cmds[bad]!), failed[bad]!), joined, kind);
   if (whole.cmds.length < 2) return result(whole.cmds, finalReadings, null, null, joined, kind);
   // O1: two commands run in his order: the model's own record; else where each one's own words first come in his sentence;
-  // else only the first is done on this Mac and the turn goes on to the deep brain with the second.
+  // else neither is done on this Mac and the turn goes on to the deep brain with both as tried.
   if (order === 'model') return result(whole.cmds, finalReadings, null, null, { ...joined, order: 'model' }, kind);
   const at = whole.cmds.map(c => wordPlace(c, said, choices));
   if (at[0] != null && at[1] != null && at[0] !== at[1]) {
     const swap = at[1]! < at[0]!, cs = swap ? [whole.cmds[1]!, whole.cmds[0]!] : whole.cmds, rs = swap ? [finalReadings[1]!, finalReadings[0]!] : finalReadings;
     return result(cs, rs, null, null, { ...joined, order: 'words' }, kind);
   }
-  return result([whole.cmds[0]!], finalReadings, null, orderLine(toolNameOf(whole.cmds[0]!), toolNameOf(whole.cmds[1]!)), { ...joined, order: 'unknown' }, kind);
+  return result([], finalReadings, 'order: could not tell his order', orderLine(toolNameOf(whole.cmds[0]!), toolNameOf(whole.cmds[1]!)), { ...joined, order: 'unknown' }, kind);
 }
 /** G4: the facts a command's check needs, asked of what the read was given (each app named, the timers running). */
 async function commandFacts(cmds: readonly MacCommand[], choices: ReadChoices): Promise<CommandFacts> {
