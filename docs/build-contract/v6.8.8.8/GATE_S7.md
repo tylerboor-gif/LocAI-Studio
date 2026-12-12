@@ -116,8 +116,11 @@ Kickoff [SESSION_7B](SESSION_7B.md) (revised 12-12), a fresh session that closes
 | Gate | Commit | CI |
 |---|---|---|
 | C | `0dcef40b` | `[skip ci]` |
-| F, work in progress | `abbbc80d` | `[skip ci]`: the code of F1 to F7 (tests follow in the next commit) |
-| F, the tests, and the PAUSE 1 papers | the push before PAUSE 1 (runs CI) | pending: a Sonnet agent reads the run |
+| F, work in progress | `abbbc80d` | `[skip ci]`: the code of F1 to F7 |
+| F, work in progress | `9cf55566` | `[skip ci]`: F7's tests; `actQuestionTimeLeft` removed (the probe's time-left arm is gone, so nothing asked it) |
+| papers | `c9d44960` | `[skip ci]`: this section, RESUME at PAUSE 1, BUILD_STATE, CODEMAP, PROBE_KIT |
+| F, work in progress | `6c5b65e4` | `[skip ci]`: the scripts side's tests and the app side's (`tests/live-session/v6888-s7b-gate-f.ts` new, 14; nine files rewritten, rule 19; registered in `suites.ts`) |
+| F whole, PAUSE 1 | the next commit, this table's own (runs CI) | pending: a Sonnet agent reads the run. Before it: `npx tsc -b`; `node scripts/preflight.mjs --runs-ci` (metadata pass, no skip marker, hygiene OK); the tests written or edited, each passed on Linux (the scripts side 109 of 109 on its named files and 1096 of 1097 over `scripts/tai-native` and `scripts/probe`, one neither passed nor failed; the app side per file in TEST_DISPOSITION). |
 
 ### Gate C: CI
 
