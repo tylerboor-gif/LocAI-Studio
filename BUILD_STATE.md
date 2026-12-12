@@ -1,6 +1,16 @@
-# v6.8.8.8: session 5 closed at its PAUSE (NOT RELEASED; in progress on claude/keen-faraday-rs7esi)
+# v6.8.8.8: session 6 at PAUSE 1, Gate D pushed (NOT RELEASED; in progress on claude/keen-faraday-rs7esi)
 
 From `main` after PR #126 (v6.8.8.7 merged). Branch `claude/keen-faraday-rs7esi`. Plan: [PLAN](docs/build-contract/v6.8.8.8/PLAN.md). Kickoffs: [SESSION_1](docs/build-contract/v6.8.8.8/SESSION_1.md), [SESSION_2](docs/build-contract/v6.8.8.8/SESSION_2.md), [SESSION_3](docs/build-contract/v6.8.8.8/SESSION_3.md), [SESSION_4](docs/build-contract/v6.8.8.8/SESSION_4.md). Reports: [GATE_S1](docs/build-contract/v6.8.8.8/GATE_S1.md), [GATE_S2](docs/build-contract/v6.8.8.8/GATE_S2.md), [GATE_S3](docs/build-contract/v6.8.8.8/GATE_S3.md), [GATE_S4](docs/build-contract/v6.8.8.8/GATE_S4.md). No builder merges. `package.json` stays 6.8.8.7.
+
+## Session 6
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. Status: Gate D pushed, PAUSE 1 (Gate T is being built while Ty runs it; Gate G after). Base `c4e3e32f`. Kickoff: [SESSION_6](docs/build-contract/v6.8.8.8/SESSION_6.md). Report: [GATE_S6](docs/build-contract/v6.8.8.8/GATE_S6.md).
+
+| Gate | State |
+|---|---|
+| Gate D (D1 every question and answer kept in a local file with masks; D2 the collapse measured apart, seven arms; D3 every reader says why it gave nothing; D4 pair counts; D5 Ty's one command; D6 a tool argument keeps its own optional mark; D7 media is two kinds, `media` and `play`) | code, tests and documents (to be filled) |
+
+PAUSE 1: Ty's one command (about 15 minutes, no private-cloud call) is in [RESUME](RESUME.md). Not tested on his Mac: everything in this session.
 
 ## Session 5
 
