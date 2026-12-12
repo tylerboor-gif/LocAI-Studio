@@ -1,12 +1,10 @@
-// v6.8.8.8 session 6, Gate G (G3, G4, G6, G7's tools asker). Real router/commandRead.ts (readCommand for `agreed`, commandCheck, checkedLine,
-// webAddressLike, READ_KINDS, READ_KIND_OF, withinKinds, the kinds constants, askToolsBy, talkQuestion, actQuestion), router/router.ts
+// v6.8.8.8 session 6, Gate G (G4, G6, G7's tools asker), rewritten in session 7 (rule 19: `agreed`, talkQuestion and actQuestion are gone). Real router/commandRead.ts (readCommand for `simple`, commandCheck, checkedLine,
+// webAddressLike, READ_KINDS, READ_KIND_OF, withinKinds, the kinds constants, askToolsBy), router/router.ts
 // (readCommandsFirst with its default deps over a stand-in launcher transport, appOnThisMac, appleCommandAskTools), standing/timers.ts
 // (the timers the live read counts), and the real createHybridBrain under deep brain first (the commandFirst record).
 // Stubbed: only the read's own answers (a scripted `ask` and `askTools`, or a scripted `invoke` for askToolsBy), the launcher's transport,
 // and the hybrid's seats and Mac-command runner. Made-up sentences, apps, shortcuts and browsers; no clock of today; no model; $0.
-// Proves: G3 `agreed` asks its two yes-or-no questions at the same moment, each with its own instructions, and opens the gated tools
-// session (required mode) only when act is true and talk is false; every other pair of answers is a no (a disagreement says why);
-// G4 each check (an app LocAI Senses does not find, "time left" or "cancel" with no timer running, a page with no address, a search
+// Proves: G4 each check (an app LocAI Senses does not find, "time left" or "cancel" with no timer running, a page with no address, a search
 // naming no browser or engine) makes the command no command, with `tried` in plain words and why in the trace, and is not made when the
 // choice is left out; the live read asks Senses' apps.find and counts the timers on the page; G6 the read acts only on kinds it may (none
 // until measured), else it returns no commands with heldBack and the turn goes to the deep brain, whose record says what was named,
@@ -14,9 +12,8 @@
 // (its calls, raw arguments, timing, answers, reply, mode, close always, a respond failure after calls keeps them).
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { readFileSync } from 'node:fs';
-import { GATED_TOOLS_INSTRUCTIONS, LIVE_COMMAND_KINDS, LIVE_COMMAND_READ, READ_KIND_OF, READ_KINDS, TOOLS_MAX_TOKENS, TRIAL_COMMAND_KINDS, actQuestion, askToolsBy, checkedLine, commandCheck, commandKindsNow, commandTools, firstQuestion, fewerQuestion,
-  readCommand, talkQuestion, webAddressLike, withinKinds, COMMAND_READ_CANDIDATES, KIND_COVERS, type CommandAsk, type CommandAskTools, type CommandToolCall, type ReadChoices, type ReadKind, type ToolRouteInvoke } from '../../src/utils/tai/router/commandRead';
+import { REQUIRED_TOOLS_INSTRUCTIONS, LIVE_COMMAND_KINDS, LIVE_COMMAND_READ, READ_KIND_OF, READ_KINDS, TOOLS_MAX_TOKENS, TRIAL_COMMAND_KINDS, askToolsBy, checkedLine, commandCheck, commandKindsNow, commandTools,
+  readCommand, webAddressLike, withinKinds, KIND_COVERS, type CommandAsk, type CommandAskTools, type CommandToolCall, type ReadChoices, type ReadKind, type ToolRouteInvoke } from '../../src/utils/tai/router/commandRead';
 import { appOnThisMac, appleCommandAskTools, createTypedRouter, readCommandsFirst, type Decide, type Facts } from '../../src/utils/tai/router/router';
 import { decisionPrompt, setArrangementForRun, setDeepTrial } from '../../src/utils/tai/router/intents';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
@@ -33,7 +30,6 @@ type Call = { name: string; arguments: Values };
 const NAMES = ['Yurt Lights On', 'Morning Mode'], BROWSERS = ['Safari', 'Google Chrome', 'Firefox'];
 const CHOICES: ReadChoices = { shortcuts: NAMES, browsers: BROWSERS };
 const clock = () => { let t = 1000; return () => (t += 7); };   // a made-up clock: every reading of it moves 7 ms
-const ACT = 'TaiMacCommandAct', TALK = 'TaiMacCommandTalk';
 const OPEN_NOTES: Call = { name: 'open', arguments: { which: 'app', target: 'Notes', browser: 'default' } };
 const OPEN_NOPE: Call = { name: 'open', arguments: { which: 'app', target: 'Nope App', browser: 'default' } };
 const pageOf = (target: string, browser = 'default'): Call => ({ name: 'open', arguments: { which: 'page', target, browser } });
@@ -41,73 +37,13 @@ const searchOf = (target: string, browser = 'default', engine?: string): Call =>
 const TIMER_CANCEL: Call = { name: 'timer', arguments: { action: 'cancel' } }, TIMER_LEFT: Call = { name: 'timer', arguments: { action: 'time_left' } }, TIMER_30S: Call = { name: 'timer', arguments: { action: 'set', amount: '30', unit: 'seconds' } };
 const PAUSE: Call = { name: 'media', arguments: { action: 'pause', app: 'music' } };
 
-/** The read of a made-up sentence by the tools candidate (its calls are the answer), with what each check is given. */
-const readBy = (calls: Call[], choices: ReadChoices = CHOICES) => readCommand('A made-up sentence.', { candidate: 'tools', ask: async () => { throw new Error('tools ask no decide'); }, askTools: async () => ({ calls, ms: 5 }), choices, now: clock() });
+/** A made-up sentence that holds every word the cases below name (s7 A1: what the reader says he said must be in what he said). */
+const SAID = 'Open Notes and Nope App, example.com, the front page, desk lamps in Firefox or DuckDuckGo, Chrome, Safari, timer.';
+const ACT_YES: CommandAsk = async (_i, schema) => ({ values: schema.name === 'TaiMacCommandAct' ? { act: true } : { first: 'none', then: 'none' }, ms: 1 });
+/** The read of a made-up sentence by `simple` (its calls are the answer, in the model's own order), with what each check is given. */
+const readBy = (calls: Call[], choices: ReadChoices = CHOICES, said = SAID) => readCommand(said, { candidate: 'simple', ask: ACT_YES, askTools: async () => ({ calls, ms: 5, order: 'model' }), choices, now: clock() });
 
-/* ── G3: agreed ── */
-const ds = JSON.parse(readFileSync('scripts/probe/command-samples.json', 'utf8')) as { commands: Array<{ text: string }>; stays: Array<{ text: string }>; pairs: Array<{ text: string }> };   // the probe's made-up sentences (read before any claim, as a fixture)
-/** `agreed`'s asks for one sentence: the answers by question name; each ask is logged as it starts and as it ends. */
-function agreedRig(answers: { act?: unknown; talk?: unknown; actPrewarmed?: boolean; talkPrewarmed?: boolean; fail?: string }, calls: Call[] = [OPEN_NOTES]) {
-  const log: string[] = [], seen: Array<{ name: string; instructions: string; schema: { name: string; fields: readonly unknown[] } }> = [], tools: Array<{ instructions: string; names: string[]; required: boolean | undefined }> = [];
-  const ask: CommandAsk = async (instructions, schema) => {
-    seen.push({ name: schema.name, instructions, schema }); log.push(`start:${schema.name}`);
-    await new Promise<void>(r => setTimeout(r, 0));   // both are in flight before either answers, if asked at the same moment
-    log.push(`end:${schema.name}`);
-    if (answers.fail === schema.name) throw Object.assign(new Error('decide failed'), { code: 'decide-failed' });
-    return schema.name === ACT ? { values: { act: answers.act }, ms: 3, ...(answers.actPrewarmed !== undefined ? { prewarmed: answers.actPrewarmed } : {}) }
-      : schema.name === TALK ? { values: { talk: answers.talk }, ms: 4, ...(answers.talkPrewarmed !== undefined ? { prewarmed: answers.talkPrewarmed } : {}) } : { values: {}, ms: 1 };
-  };
-  const askTools: CommandAskTools = async (instructions, list, _s, opts) => { tools.push({ instructions, names: list.map(t => t.name), required: opts?.required }); return { calls, ms: 9, toolMode: 'required' }; };
-  return { ask, askTools, log, seen, tools, read: (choices: ReadChoices = CHOICES) => readCommand('A made-up sentence.', { candidate: 'agreed', ask, askTools, choices, now: clock() }) };
-}
-
-await provesAsync({ ...C, id: 'v6888.s6.g3.agreed_asks_its_two_questions_at_the_same_moment_each_with_its_own_instructions', sourceRef: 'router/commandRead.ts readCommand (agreed: Promise.all of actQuestion and talkQuestion), actQuestion, talkQuestion' }, async () => {
-  assert.deepEqual([...COMMAND_READ_CANDIDATES], ['plain', 'fewer', 'tools', 'gated', 'agreed'], 'agreed is the fifth candidate');
-  const g = agreedRig({ act: true, talk: false }); await g.read();
-  assert.deepEqual(g.log, [`start:${ACT}`, `start:${TALK}`, `end:${ACT}`, `end:${TALK}`], 'both started before either answered: one moment, not one after the other');
-  const act = actQuestion(NAMES), talk = talkQuestion(NAMES);
-  assert.deepEqual(g.seen.map(s => s.name), [ACT, TALK]); assert.equal(g.seen[0]!.instructions, act.instructions); assert.equal(g.seen[1]!.instructions, talk.instructions);
-  assert.notEqual(act.instructions, talk.instructions, 'each has its own instructions (each is prewarmed on its own session)'); assert.deepEqual(g.seen[0]!.schema, act.schema); assert.deepEqual(g.seen[1]!.schema, talk.schema);
-  assert.deepEqual((talk.schema.fields as Array<{ name: string; kind: string }>).map(f => [f.name, f.kind]), [['talk', 'boolean']], 'the second opinion is one boolean, `talk`'); assert.equal(talk.schema.name, TALK); assert.equal(decideSchemaProblem(talk.schema as never), null);
-  // his shortcuts' names are in the second opinion too, and only when he has any
-  assert.match(JSON.stringify(talk.schema), /Yurt Lights On/); assert.doesNotMatch(JSON.stringify(talkQuestion([]).schema), /Yurt Lights On/); assert.match(JSON.stringify(g.seen[1]!.schema), /Morning Mode/, 'the read sent his shortcuts');
-  const none = agreedRig({ act: true, talk: false }); await none.read({}); assert.doesNotMatch(JSON.stringify(none.seen[1]!.schema), /Yurt Lights On/, 'no shortcuts: none named');
-  // no sample sentence of the probe's in any text a model is sent (the questions, the tools' instructions, the tools)
-  const sentences = [...ds.commands, ...ds.stays, ...ds.pairs].map(x => x.text); assert.ok(sentences.length > 60);
-  const texts = [act, talk, firstQuestion(NAMES), fewerQuestion(NAMES)].map(q => JSON.stringify([q.instructions, q.schema])).concat(GATED_TOOLS_INSTRUCTIONS, JSON.stringify(commandTools(CHOICES)));
-  for (const s of sentences) for (const t of texts) assert.ok(!t.includes(s), `a sample sentence is in a model's text: ${s}`);
-});
-
-await provesAsync({ ...C, id: 'v6888.s6.g3.agreed_acts_only_on_act_true_and_talk_false_in_the_required_tools_session', sourceRef: 'router/commandRead.ts readCommand (agreed → byTools(GATED_TOOLS_INSTRUCTIONS, required)); CommandRead.agreement' }, async () => {
-  const g = agreedRig({ act: true, talk: false, actPrewarmed: true, talkPrewarmed: true }); const r = await g.read();
-  assert.equal(r.agreement, 'act'); assert.deepEqual(r.commands, [{ kind: 'open_app', name: 'Notes' }], 'it acts'); assert.deepEqual(g.tools, [{ instructions: GATED_TOOLS_INSTRUCTIONS, names: commandTools(CHOICES).map(t => t.name), required: true }], 'one tools session, in the required mode, with the gated instructions');
-  assert.equal(r.toolMode, 'required'); assert.equal(r.first, 'open'); assert.equal(r.tried, null); assert.equal(r.firstPrewarmed, true, 'both questions ran prewarmed'); assert.ok(r.ms >= r.firstMs && r.firstMs > 0);
-  assert.deepEqual(r.trace.asked.map(a => a.question), [ACT, TALK], 'both questions are in the trace'); assert.equal(r.trace.why, null);
-  // two commands in his order through the same one session
-  const two = agreedRig({ act: true, talk: false }, [OPEN_NOTES, PAUSE]); const t = await two.read(); assert.deepEqual(t.commands, [{ kind: 'open_app', name: 'Notes' }, { kind: 'media', app: 'music', action: 'pause' }]); assert.equal(two.tools.length, 1);
-  // every other pair of answers is a no, and no tools session is opened for it
-  const no: Array<[unknown, unknown, 'talk' | 'disagreed', string]> = [
-    [false, true, 'talk', 'act false'],
-    [true, true, 'disagreed', 'disagreed: act true, talk true'], [false, false, 'disagreed', 'disagreed: act false, talk false'],
-    [true, undefined, 'disagreed', 'disagreed: act true, talk undefined'], [undefined, false, 'disagreed', 'disagreed: act undefined, talk false'], [undefined, undefined, 'disagreed', 'disagreed: act undefined, talk undefined'],
-    ['true', false, 'disagreed', 'disagreed: act true, talk false'], [true, 'false', 'disagreed', 'disagreed: act true, talk false'], [null, null, 'disagreed', 'disagreed: act null, talk null'], [1, 0, 'disagreed', 'disagreed: act 1, talk 0'],
-  ];
-  for (const [act, talk, agreement, why] of no) {
-    const x = agreedRig({ act, talk }); const n = await x.read(); const tag = JSON.stringify([act, talk]);
-    assert.deepEqual([n.commands, n.agreement, n.trace.why, n.first, n.then, n.tried], [[], agreement, why, 'none', 'none', null], tag); assert.deepEqual(x.tools, [], `${tag}: no tools session`); assert.equal(n.ms, n.firstMs, `${tag}: a no pays for its two questions at once and nothing more`); assert.deepEqual(n.readings, []);
-  }
-  // a failed question is the read's failure, with what was asked so far on the error (the turn goes on); either one
-  for (const fail of [ACT, TALK]) {
-    const f = agreedRig({ act: true, talk: false, fail }); const e = await f.read().then(() => null, (x: unknown) => x as { readTrace?: { asked: Array<{ question: string; failed?: string }>; why: string | null } });
-    assert.ok(e?.readTrace, `${fail} failing rejects the read`); assert.equal(e!.readTrace!.why, 'failed: decide-failed'); assert.ok(e!.readTrace!.asked.some(a => a.question === fail && a.failed === 'decide-failed')); assert.deepEqual(f.tools, [], 'no tools session');
-  }
-  // prewarmed: true when both ran on a prewarmed session, false when one did not, null when neither says
-  const pw = async (a?: boolean, t?: boolean) => (await agreedRig({ act: true, talk: false, ...(a !== undefined ? { actPrewarmed: a } : {}), ...(t !== undefined ? { talkPrewarmed: t } : {}) }).read()).firstPrewarmed;
-  assert.equal(await pw(true, true), true); assert.equal(await pw(true, false), false); assert.equal(await pw(false, true), false); assert.equal(await pw(undefined, undefined), null); assert.equal(await pw(true, undefined), false);
-  // the tools session that answers with no call is a no with its reason, still agreed
-  const quiet = agreedRig({ act: true, talk: false }, []); const q = await quiet.read(); assert.deepEqual([q.commands, q.agreement, q.trace.why], [[], 'act', 'no tool called']);
-});
-
+/* ── G3 (agreed) is gone with the candidate (v6.8.8.8 s7, rule 19): the forms' own questions are v6888-s7-gate-a.ts ── */
 /* ── G4: LocAI checks what was named before it acts ── */
 proves({ ...C, id: 'v6888.s6.g4.commandCheck_and_webAddressLike_are_pure_and_say_why', sourceRef: 'router/commandRead.ts commandCheck, webAddressLike, checkedLine' }, () => {
   const apps = (m: Array<[string, boolean | null]>) => ({ apps: new Map(m) });
@@ -123,8 +59,9 @@ proves({ ...C, id: 'v6888.s6.g4.commandCheck_and_webAddressLike_are_pure_and_say
   assert.equal(commandCheck({ kind: 'media', app: 'music', action: 'pause' }, { timersRunning: 0, apps: new Map() }), null);
   const page = (target: string, browser: string | null = null, engine: string | null = null): MacCommand => ({ kind: 'browser', browser, action: 'open', target, engine });
   const search = (target: string, browser: string | null = null, engine: string | null = null): MacCommand => ({ kind: 'browser', browser, action: 'search', target, engine });
-  assert.equal(commandCheck(page('example.com'), {}), null); assert.equal(commandCheck(page('the front page'), {}), 'a page with no address'); assert.equal(commandCheck(page('the front page', 'Safari'), {}), null, 'a page in a browser he named has the browser');
-  assert.equal(commandCheck(page('the front page', null, 'DuckDuckGo'), {}), null, 'or an engine');
+  assert.equal(commandCheck(page('example.com'), {}), null); assert.equal(commandCheck(page('the front page'), {}), 'a page with no address'); assert.equal(commandCheck(page('the front page', 'Safari'), {}), 'a page with no address', 'A2: a browser he named does not make an address');
+  assert.equal(commandCheck(page('the front page', null, 'DuckDuckGo'), {}), 'a page with no address', 'nor does an engine'); assert.equal(commandCheck(page('example.com', 'Safari'), {}), null, 'an address in a browser he named');
+  assert.equal(commandCheck(search('  '), {}), 'a search with no words');
   assert.equal(commandCheck(search('desk lamps'), {}), 'a search naming no browser or engine'); assert.equal(commandCheck(search('desk lamps', 'Safari'), {}), null); assert.equal(commandCheck(search('desk lamps', null, 'Google'), {}), null);
   assert.equal(commandCheck(search('example.com'), {}), 'a search naming no browser or engine', 'an address in a search does not make it a page');
   for (const yes of ['example.com', 'www.example.org/path', 'https://example.com', 'ftp://files.example.com', '  example.com  ', 'a.b', 'example.com/a?b=c', 'sub.example.co.uk#top']) assert.equal(webAddressLike(yes), true, yes);
@@ -137,7 +74,7 @@ await provesAsync({ ...C, id: 'v6888.s6.g4.an_app_that_is_not_found_a_timer_that
   // an app: found, not found, could not say, said late, and a rejection (null)
   const app = (f: (n: string) => Promise<boolean | null> | boolean | null): ReadChoices => ({ ...CHOICES, appFound: f });
   const ok = await readBy([OPEN_NOTES], app(async () => true)); assert.deepEqual(ok.commands, [{ kind: 'open_app', name: 'Notes' }]); assert.equal(ok.tried, null); assert.equal(ok.trace.why, null);
-  const miss = await readBy([OPEN_NOPE], app(async n => n === 'Notes')); assert.deepEqual(miss.commands, [], 'not found: not a command'); assert.equal(miss.tried, checkedLine('open', 'no app named Nope App on this Mac')); assert.equal(miss.trace.why, 'check: no app named Nope App on this Mac');
+  const miss = await readBy([OPEN_NOPE], app(async n => n === 'Notes')); assert.deepEqual(miss.commands, [], 'not found: not a command'); assert.equal(miss.tried, checkedLine('open_app', 'no app named Nope App on this Mac')); assert.equal(miss.trace.why, 'check: no app named Nope App on this Mac');
   assert.equal(miss.first, 'open', 'what it named is kept'); assert.deepEqual(miss.readings, [{ kind: 'open_app', name: 'Nope App' }], 'and what it read'); assert.deepEqual(miss.trace.named.map(n => [n.named, n.command?.kind]), [['open', 'open_app']], 'the trace keeps the command it made before the check');
   const sync = await readBy([OPEN_NOPE], app(() => false)); assert.deepEqual(sync.commands, [], 'a synchronous answer too');
   const unsure = await readBy([OPEN_NOTES], app(() => null)); assert.deepEqual(unsure.commands, [], 'could not say: not acted on'); assert.match(String(unsure.tried), /could not check for an app named Notes/); assert.equal(unsure.trace.why, 'check: could not check for an app named Notes');
@@ -148,8 +85,8 @@ await provesAsync({ ...C, id: 'v6888.s6.g4.an_app_that_is_not_found_a_timer_that
   const asked: string[] = []; const same = await readBy([OPEN_NOTES, OPEN_NOTES], app(n => { asked.push(n); return true; })); assert.deepEqual(asked, ['Notes'], 'one find for one name'); assert.equal(same.commands.length, 2);
   asked.length = 0; await readBy([TIMER_30S, PAUSE, pageOf('example.com')], { ...CHOICES, appFound: n => { asked.push(n); return true; } }); assert.deepEqual(asked, [], 'a command that is no app asks nothing of Senses');
   // a pair: the second app is not found: no command at all (all of what he named, or none), and the tried line names the one that failed
-  const pair = await readBy([OPEN_NOTES, OPEN_NOPE], app(async n => n === 'Notes')); assert.deepEqual(pair.commands, []); assert.equal(pair.tried, checkedLine('open', 'no app named Nope App on this Mac'));
-  const pair2 = await readBy([PAUSE, OPEN_NOPE], app(() => false)); assert.deepEqual(pair2.commands, []); assert.equal(pair2.tried, checkedLine('open', 'no app named Nope App on this Mac'), 'the line names the one that failed, not the one that was fine'); assert.equal(pair2.first, 'media'); assert.equal(pair2.then, 'open');
+  const pair = await readBy([OPEN_NOTES, OPEN_NOPE], app(async n => n === 'Notes')); assert.deepEqual(pair.commands, []); assert.equal(pair.tried, checkedLine('open_app', 'no app named Nope App on this Mac'));
+  const pair2 = await readBy([PAUSE, OPEN_NOPE], app(() => false)); assert.deepEqual(pair2.commands, []); assert.equal(pair2.tried, checkedLine('open_app', 'no app named Nope App on this Mac'), 'the line names the one that failed, not the one that was fine'); assert.equal(pair2.first, 'media'); assert.equal(pair2.then, 'open');
   // a browser app opened with a page: T3 joins them first, so the check is on what is run (one browser command, no app asked)
   asked.length = 0; const joined = await readBy([OPEN_NOTES, OPEN_NOPE], { ...CHOICES, appFound: n => { asked.push(n); return true; } }); assert.equal(joined.commands.length, 2);
   asked.length = 0; const chrome = await readBy([{ name: 'open', arguments: { which: 'app', target: 'Chrome', browser: 'default' } }, pageOf('example.com')], { ...CHOICES, appFound: n => { asked.push(n); return false; } });
@@ -165,21 +102,16 @@ await provesAsync({ ...C, id: 'v6888.s6.g4.an_app_that_is_not_found_a_timer_that
   const both = await readBy([TIMER_CANCEL, PAUSE], timers(0)); assert.deepEqual(both.commands, [], 'a cancel with no timer running holds back its pair too'); assert.equal(both.first, 'timer');
   // a page and a search
   assert.deepEqual((await readBy([pageOf('example.com')])).commands, [{ kind: 'browser', browser: null, action: 'open', target: 'example.com', engine: null }], 'a page with an address needs no browser');
-  const noAddr = await readBy([pageOf('the front page')]); assert.deepEqual(noAddr.commands, []); assert.equal(noAddr.tried, checkedLine('open', 'a page with no address')); assert.equal(noAddr.trace.why, 'check: a page with no address');
-  assert.equal((await readBy([pageOf('the front page', 'Firefox')])).commands.length, 1, 'a page in a browser he named');
-  const noEngine = await readBy([searchOf('desk lamps')]); assert.deepEqual(noEngine.commands, []); assert.equal(noEngine.tried, checkedLine('open', 'a search naming no browser or engine')); assert.equal(noEngine.trace.why, 'check: a search naming no browser or engine');
+  const noAddr = await readBy([pageOf('the front page')]); assert.deepEqual(noAddr.commands, []); assert.equal(noAddr.tried, checkedLine('browser', 'a page with no address')); assert.equal(noAddr.trace.why, 'check: a page with no address');
+  assert.equal((await readBy([pageOf('example.com', 'Firefox')])).commands.length, 1, 'a page with an address in a browser he named'); assert.deepEqual((await readBy([pageOf('the front page', 'Firefox')])).commands, [], 'A2: a browser he named is not an address');
+  const noEngine = await readBy([searchOf('desk lamps')]); assert.deepEqual(noEngine.commands, []); assert.equal(noEngine.tried, checkedLine('browser', 'a search naming no browser or engine')); assert.equal(noEngine.trace.why, 'check: a search naming no browser or engine');
   assert.equal((await readBy([searchOf('desk lamps', 'Firefox')])).commands.length, 1, 'a search in a browser'); assert.equal((await readBy([searchOf('desk lamps', 'default', 'DuckDuckGo')])).commands[0]?.kind, 'browser', 'a search with an engine');
   const words = await readBy([searchOf('DuckDuckGo desk lamps')]); assert.deepEqual(words.commands, [{ kind: 'browser', browser: null, action: 'search', target: 'desk lamps', engine: 'DuckDuckGo' }], 'T3 takes the engine from the words first, so the check sees it');
   const joinedSearch = await readBy([{ name: 'open', arguments: { which: 'app', target: 'Firefox', browser: 'default' } }, searchOf('desk lamps')]); assert.deepEqual(joinedSearch.commands, [{ kind: 'browser', browser: 'Firefox', action: 'search', target: 'desk lamps', engine: null }], 'opening his browser and a search in it is one command that names the browser');
   // not checked when the choice is left out (the browser check needs no choice: it reads only the command)
   const bare = await readBy([OPEN_NOPE], CHOICES); assert.equal(bare.commands.length, 1, 'no appFound: any app is acted on'); assert.equal((await readBy([TIMER_CANCEL], CHOICES)).commands.length, 1, 'no timersRunning: a cancel is acted on');
   assert.deepEqual((await readBy([searchOf('desk lamps')], CHOICES)).commands, [], 'the search check is made with no choice at all');
-  // the check holds for every candidate that reads details: plain with a scripted decide
-  const plain = await readCommand('A made-up sentence.', { candidate: 'plain', choices: { ...CHOICES, appFound: () => false }, now: clock(), ask: async (_i, schema) => ({ values: schema.name === 'TaiMacCommandKind' ? { first: 'open_app', then: 'none' } : { name: 'Nope App' }, ms: 1 }) });
-  assert.deepEqual([plain.commands, plain.trace.why, plain.first], [[], 'check: no app named Nope App on this Mac', 'open_app'], 'plain'); assert.match(String(plain.tried), /opening an app, but did not do it/);
-  const fewer = await readCommand('A made-up sentence.', { candidate: 'fewer', choices: { ...CHOICES, appFound: () => false }, now: clock(), ask: async (_i, schema) => ({ values: schema.name === 'TaiMacCommandKind' ? { first: 'open', then: 'none' } : { which: 'app', target: 'Nope App', browser: 'default' }, ms: 1 }) });
-  assert.deepEqual([fewer.commands, fewer.first], [[], 'open'], 'fewer'); assert.match(String(fewer.tried), /opening an app, a page or a search, but did not do it/);
-  const calendar = await readCommand('A made-up request to add dinner.', { candidate: 'plain', choices: { ...CHOICES, appFound: () => false, timersRunning: () => 0 }, now: clock(), ask: async () => ({ values: { first: 'calendar_event', then: 'none' }, ms: 1 }) }); assert.equal(calendar.commands.length, 1, 'an event is checked against nothing');
+  const calendar = await readCommand('A made-up request to add dinner.', { candidate: 'simple', choices: { ...CHOICES, appFound: () => false, timersRunning: () => 0 }, now: clock(), ask: ACT_YES, askTools: async () => ({ calls: [{ name: 'add', arguments: { what: 'event' } }], ms: 1 }) }); assert.equal(calendar.commands.length, 1, 'an event is checked against nothing');
 });
 
 const NATIVE_OK = (result: unknown) => new Response(`${JSON.stringify({ t: 'result', result, receipt: { callId: 'c-1', ms: 1 } })}\n`);
@@ -197,7 +129,7 @@ await provesAsync({ ...C, id: 'v6888.s6.g4.the_live_read_asks_senses_apps_find_a
     found = { matches: [] }; assert.equal(await appOnThisMac('Nope App'), false, 'no match: not on this Mac'); found = {}; assert.equal(await appOnThisMac('Notes'), null, 'no list of matches: could not say'); found = { matches: 'Notes' }; assert.equal(await appOnThisMac('Notes'), null);
     found = { matches: [{ name: 'Notes' }] }; code = 'launcher-offline'; assert.equal(await appOnThisMac('Notes'), null, 'a failed call is null, never a throw'); code = null;
     // through the live read (default deps): the app asked of Senses; the timers counted on the page
-    const said = 'A made-up request to open Nope App.', via = async (cmd: Call, say = said) => readCommandsFirst(say, undefined, { commandRead: () => 'tools', kinds: () => READ_KINDS, askTools: () => async () => ({ calls: [cmd], ms: 3 }), shortcutNames: () => [], browserNames: () => BROWSERS, now: clock() });
+    const said = 'A made-up request to open Nope App.', via = async (cmd: Call, say = said) => readCommandsFirst(say, undefined, { commandRead: () => 'simple', kinds: () => READ_KINDS, ask: () => ACT_YES, askTools: () => async () => ({ calls: [cmd], ms: 3 }), shortcutNames: () => [], browserNames: () => BROWSERS, now: clock() });
     found = { matches: [] }; finds.length = 0; const miss = await via(OPEN_NOPE); assert.deepEqual(miss?.commands, [], 'Senses finds no app: the live read does not act'); assert.deepEqual(finds.map(f => f.args), [{ name: 'Nope App' }]); assert.match(String(miss?.tried), /no app named Nope App on this Mac/); assert.equal(miss?.heldBack, false, 'a failed check is not a held back kind');
     found = { matches: [{ name: 'Nope App' }] }; const hit = await via(OPEN_NOPE); assert.deepEqual(hit?.commands, [{ kind: 'open_app', name: 'Nope App' }]); assert.equal(hit?.tried, null);
     code = 'launcher-offline'; const cannot = await via(OPEN_NOPE); assert.deepEqual(cannot?.commands, []); assert.match(String(cannot?.tried), /could not check for an app named Nope App/); code = null;
@@ -208,7 +140,7 @@ await provesAsync({ ...C, id: 'v6888.s6.g4.the_live_read_asks_senses_apps_find_a
     const one = await via(TIMER_LEFT); assert.deepEqual(one?.commands, [{ kind: 'time_left' }], 'one timer on the page: it is'); assert.equal(one?.tried, null);
     const cancel = await via(TIMER_CANCEL); assert.equal(cancel?.commands[0]?.kind, 'cancel_timer');
     // the deps can still be given (the probe and the tests give their own)
-    const given = await readCommandsFirst(said, undefined, { commandRead: () => 'tools', kinds: () => READ_KINDS, askTools: () => async () => ({ calls: [OPEN_NOPE], ms: 3 }), appFound: () => true, shortcutNames: () => [], browserNames: () => [], now: clock() }); assert.equal(given?.commands.length, 1, 'a given appFound replaces Senses');
+    const given = await readCommandsFirst(said, undefined, { commandRead: () => 'simple', kinds: () => READ_KINDS, ask: () => ACT_YES, askTools: () => async () => ({ calls: [OPEN_NOPE], ms: 3 }), appFound: () => true, shortcutNames: () => [], browserNames: () => [], now: clock() }); assert.equal(given?.commands.length, 1, 'a given appFound replaces Senses');
   } finally { setNativeTransportForTests(null); setTimersTransportForTests(null); setTimersTransportForTests((async () => new Response(JSON.stringify({ timers: [] }), { status: 200 })) as typeof fetch); await readTimers(); setTimersTransportForTests(null); }
 });
 
@@ -229,37 +161,44 @@ proves({ ...C, id: 'v6888.s6.g6.the_kinds_are_pure_data_empty_until_measured_and
   assert.equal(withinKinds([open], READ_KINDS), true);
 });
 
-const SCRIPT_TIMER = { TaiMacCommandKind: { first: 'timer', then: 'none' }, TaiTimerCommand: { action: 'set', amount: '30', unit: 'seconds' } } as Record<string, Values>;
-const scripted = (by: Record<string, Values | Error>) => (async (_i: string, schema: { name: string }) => { const v = by[schema.name] ?? { first: 'none', then: 'none' }; if (v instanceof Error) throw v; return { values: v, ms: 1 }; }) as CommandAsk;
-const dep = (by: Record<string, Values | Error>, o: Partial<Parameters<typeof readCommandsFirst>[2]> = {}) => ({ commandRead: () => 'plain' as const, ask: () => scripted(by), shortcutNames: () => NAMES, browserNames: () => BROWSERS, appFound: () => true, timersRunning: () => 1, now: clock(), ...o });
+/** The read's own answers for one sentence: whether he asked (the yes or no), the tools it calls (in the model's order), or a failure. */
+type Script = { act?: boolean; calls?: Call[]; fail?: Error };
+const SCRIPT_TIMER: Script = { calls: [TIMER_30S] };
+const KIND_OF_TOOL: Record<string, string> = { open: 'open_app', media: 'media', timer: 'timer' };
+const scripted = (sc: Script): CommandAsk => async (_i, schema) => {
+  if (sc.fail) throw sc.fail;
+  if (schema.name === 'TaiMacCommandAct') return { values: { act: sc.act ?? true }, ms: 1 };
+  return { values: { first: KIND_OF_TOOL[sc.calls?.[0]?.name ?? ''] ?? 'none', then: KIND_OF_TOOL[sc.calls?.[1]?.name ?? ''] ?? 'none' }, ms: 1 };
+};
+const dep = (sc: Script, o: Partial<Parameters<typeof readCommandsFirst>[2]> = {}) => ({ commandRead: () => 'simple' as const, ask: () => scripted(sc), askTools: () => (async () => ({ calls: sc.calls ?? [], ms: 1, order: 'model' as const })) as CommandAskTools, shortcutNames: () => NAMES, browserNames: () => BROWSERS, appFound: () => true, timersRunning: () => 1, now: clock(), ...o });
 
 await provesAsync({ ...C, id: 'v6888.s6.g6.readCommandsFirst_acts_only_on_the_kinds_it_may_and_otherwise_holds_back_what_it_read', sourceRef: 'router/router.ts readCommandsFirst (named, heldBack, withinKinds, commandKindsNow); router/commandRead.ts TRIAL_COMMAND_KINDS' }, async () => {
   const kinds = (...k: ReadKind[]) => ({ kinds: () => k });
   const within = await readCommandsFirst('A made-up request for a timer.', undefined, dep(SCRIPT_TIMER, kinds('timer'))); assert.deepEqual(within?.commands, [{ kind: 'set_timer', ms: 30_000, amount: 30, unit: 'seconds', label: null }]); assert.deepEqual([within?.named, within?.heldBack, within?.tried], [['timer'], false, null]);
   const out = await readCommandsFirst('A made-up request for a timer.', undefined, dep(SCRIPT_TIMER, kinds('media'))); assert.deepEqual(out?.commands, [], 'a kind it may not act on: no commands'); assert.deepEqual([out?.named, out?.heldBack, out?.tried], [['timer'], true, null], 'named, held back, and nothing said it tried (the deep brain is not told a read failed)');
-  assert.equal(out?.way, 'plain'); assert.equal(out?.first, 'timer', 'what the first question named is kept'); assert.ok(out!.ms >= out!.firstMs && out!.firstMs > 0, 'the times are kept');
+  assert.equal(out?.way, 'simple'); assert.equal(out?.first, 'timer', 'what the first question named is kept'); assert.ok(out!.ms >= out!.firstMs && out!.firstMs > 0, 'the times are kept');
   const empty = await readCommandsFirst('A made-up request for a timer.', undefined, dep(SCRIPT_TIMER, kinds())); assert.deepEqual([empty?.commands, empty?.heldBack], [[], true], 'no kinds allowed: every command is held back');
   // a pair is held back whole when one of them is outside the kinds
-  const pair = { TaiMacCommandKind: { first: 'media', then: 'timer' }, TaiMediaCommand: { action: 'pause', app: 'music' }, TaiTimerCommand: SCRIPT_TIMER.TaiTimerCommand! };
+  const pair: Script = { calls: [PAUSE, TIMER_30S] };
   const half = await readCommandsFirst('A made-up pair.', undefined, dep(pair, kinds('timer'))); assert.deepEqual([half?.commands, half?.named, half?.heldBack], [[], ['media', 'timer'], true]); const whole = await readCommandsFirst('A made-up pair.', undefined, dep(pair, kinds('media', 'timer'))); assert.deepEqual([whole?.commands.length, whole?.named, whole?.heldBack], [2, ['media', 'timer'], false]);
   // a turn that is not a command, or whose command could not be made, is not "held back": nothing was named that it may not act on
-  const stay = await readCommandsFirst('A made-up remark.', undefined, dep({ TaiMacCommandKind: { first: 'none', then: 'none' } }, kinds())); assert.deepEqual([stay?.commands, stay?.named, stay?.heldBack, stay?.tried], [[], [], false, null]);
-  const unreadable = { TaiMacCommandKind: { first: 'timer', then: 'none' }, TaiTimerCommand: { action: 'set', amount: 'soon', unit: 'minutes' } }; const tried = await readCommandsFirst('A made-up timer with no length.', undefined, dep(unreadable, kinds())); assert.deepEqual([tried?.commands, tried?.named, tried?.heldBack], [[], [], false]); assert.match(String(tried?.tried), /a timer/, 'a command not made keeps its tried line');
+  const stay = await readCommandsFirst('A made-up remark.', undefined, dep({ act: false }, kinds())); assert.deepEqual([stay?.commands, stay?.named, stay?.heldBack, stay?.tried], [[], [], false, null]);
+  const unreadable: Script = { calls: [{ name: 'timer', arguments: { action: 'set', amount: 'soon', unit: 'minutes' } }] }; const tried = await readCommandsFirst('A made-up timer with no length.', undefined, dep(unreadable, kinds())); assert.deepEqual([tried?.commands, tried?.named, tried?.heldBack], [[], [], false]); assert.match(String(tried?.tried), /a timer/, 'a command not made keeps its tried line');
   // a failed check (G4) comes before the kinds: its line is kept, and it is not held back
-  const nope = { TaiMacCommandKind: { first: 'open_app', then: 'none' }, TaiAppCommand: { name: 'Nope App' } }; const checked = await readCommandsFirst('A made-up request to open Nope App.', undefined, dep(nope, { ...kinds(), appFound: () => false }));
+  const nope: Script = { calls: [OPEN_NOPE] }; const checked = await readCommandsFirst('A made-up request to open Nope App.', undefined, dep(nope, { ...kinds(), appFound: () => false }));
   assert.deepEqual([checked?.commands, checked?.named, checked?.heldBack], [[], [], false]); assert.match(String(checked?.tried), /no app named Nope App on this Mac/);
   // a read that fails is null; a stopped turn throws
-  assert.equal(await readCommandsFirst('x', undefined, dep({ TaiMacCommandKind: new Error('read failed') }, kinds('timer'))), null);
+  assert.equal(await readCommandsFirst('x', undefined, dep({ fail: new Error('read failed') }, kinds('timer'))), null);
   // the default kinds (his trial, nothing live): nothing is acted on, whatever it read
   try {
-    setDeepTrial(true); const def = await readCommandsFirst('A made-up request for a timer.', undefined, { ...dep(SCRIPT_TIMER), commandRead: undefined }); assert.equal(def?.way, 'plain', 'his switch reads with plain'); assert.deepEqual([def?.commands, def?.named, def?.heldBack], [[], ['timer'], true], 'the default kinds are empty: it reads and acts on nothing');
+    setDeepTrial(true); const def = await readCommandsFirst('A made-up request for a timer.', undefined, { ...dep(SCRIPT_TIMER), commandRead: undefined }); assert.equal(def?.way, 'strict', 'his switch reads with the trial form (strict)'); assert.deepEqual([def?.commands, def?.named, def?.heldBack], [[], ['timer'], true], 'the default kinds are empty: it reads and acts on nothing');
     setDeepTrial(false); assert.equal(await readCommandsFirst('A made-up request for a timer.', undefined, { ...dep(SCRIPT_TIMER), commandRead: undefined }), null, 'switch off: not read at all');
   } finally { setDeepTrial(false); }
 });
 
 /** The hybrid brain under deep brain first: the read goes first (the real readCommandsFirst, scripted answers), a stub deep seat and runner. */
 const BASE = { intent: 'quick-fact', fast_lane_ok: true, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false };
-function rig(by: Record<string, Values | Error>, o: Partial<Parameters<typeof readCommandsFirst>[2]> = {}) {
+function rig(by: Script, o: Partial<Parameters<typeof readCommandsFirst>[2]> = {}) {
   const order: string[] = [], batches: MacCommand[][] = [], deepCtx: TaiResponderContext[] = [];
   const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }), lastReplyRef: () => ({ id: 'r' }), discardReply: () => {}, respond: async (_t: string, c: TaiResponderContext) => { order.push('apple'); c.onText?.('Apple answers.'); return 'Apple answers.'; } };
   const deep = { source: 'qwen-local', label: 'deep', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {}, respond: async (_t: string, c: TaiResponderContext) => { order.push('deep'); deepCtx.push(c); c.onText?.('Deep answers.'); return 'Deep answers.'; } };
@@ -278,26 +217,26 @@ await provesAsync({ ...C, id: 'v6888.s6.g6.the_turns_record_says_the_read_ran_wh
     // the read ran a command LocAI may act on: it ran it and no deep brain was asked
     const ran = rig(SCRIPT_TIMER, { kinds: () => ['timer'] }); await ran.ready(); const rt = await ran.turn('A made-up request for a timer.');
     assert.equal(rt.out, 'Ran set_timer.'); assert.deepEqual(ran.order, ['read', 'mac:set_timer'], 'no deep seat'); assert.deepEqual(ran.deepCtx, []);
-    assert.deepEqual(rt.last, { way: 'plain', ms: 28, firstMs: 14, first: 'timer', command: 'set_timer', named: ['timer'], deepAsked: false }, 'the record the turn ends with: ran, named a timer, no deep brain asked; no heldBack mark');
+    assert.deepEqual(rt.last, { way: 'simple', ms: 21, firstMs: 14, first: 'timer', command: 'set_timer', named: ['timer'], deepAsked: false }, 'the record the turn ends with: ran, named a timer, no deep brain asked; no heldBack mark');
     assert.ok(!('heldBack' in rt.last), 'heldBack is absent when the read was not held back'); assert.deepEqual(rt.records.map(r => r.deepAsked), [false], 'one record, made once it is known that no deep brain is asked');
     assert.ok(rt.routes.some(r => /no deep brain was asked/.test(String(r.reason ?? ''))), 'and the route says so in words');
     // the read named a command it may not act on: held back, the deep brain is asked once, and told nothing was tried
     const held = rig(SCRIPT_TIMER, { kinds: () => ['media'] }); await held.ready(); const ht = await held.turn('A made-up request for a timer.');
     assert.equal(ht.out, 'Deep answers.'); assert.deepEqual(held.order, ['read', 'deep'], 'the read, then the deep seat once; no command ran'); assert.deepEqual(held.batches, []); assert.equal(held.deepCtx.length, 1); assert.equal(held.deepCtx[0]!.tried, undefined, 'the deep brain is not told a held back read failed'); assert.equal(held.deepCtx[0]!.deepFirst, true);
-    assert.deepEqual(ht.last, { way: 'plain', ms: 28, firstMs: 14, first: 'timer', command: 'none', named: ['timer'], heldBack: true, deepAsked: true }, 'held back: what it named, that it was held back, and that a deep brain was asked'); assert.deepEqual(ht.records.map(r => r.deepAsked), [true], 'one record: the deep path');
+    assert.deepEqual(ht.last, { way: 'simple', ms: 21, firstMs: 14, first: 'timer', command: 'none', named: ['timer'], heldBack: true, deepAsked: true }, 'held back: what it named, that it was held back, and that a deep brain was asked'); assert.deepEqual(ht.records.map(r => r.deepAsked), [true], 'one record: the deep path');
     assert.ok(!ht.routes.some(r => /no deep brain was asked/.test(String(r.reason ?? ''))));
     // the default (empty kinds): the same, whatever it read
     const dflt = rig(SCRIPT_TIMER, { kinds: undefined as never }); await dflt.ready(); const dt = await dflt.turn('A made-up request for a timer.'); assert.deepEqual([dt.out, dflt.order, dt.last?.heldBack, dt.last?.named], ['Deep answers.', ['read', 'deep'], true, ['timer']], 'with the app\'s own kinds (none) nothing is acted on');
     // a turn that is not a command: the deep brain, named nothing, not held back
-    const stay = rig({ TaiMacCommandKind: { first: 'none', then: 'none' } }, { kinds: () => ['timer'] }); await stay.ready(); const st = await stay.turn('A made-up question about gardens.'); assert.equal(st.out, 'Deep answers.'); assert.deepEqual(st.last, { way: 'plain', ms: 14, firstMs: 14, first: 'none', command: 'none', named: [], deepAsked: true });
+    const stay = rig({ act: false }, { kinds: () => ['timer'] }); await stay.ready(); const st = await stay.turn('A made-up question about gardens.'); assert.equal(st.out, 'Deep answers.'); assert.deepEqual(st.last, { way: 'simple', ms: 21, firstMs: 14, first: 'none', command: 'none', named: [], why: 'act false', deepAsked: true });
     // a read that failed a check (G4): not held back, and the deep brain is told what was tried
-    const nope = rig({ TaiMacCommandKind: { first: 'open_app', then: 'none' }, TaiAppCommand: { name: 'Nope App' } }, { kinds: () => ['open_app'], appFound: () => false }); await nope.ready(); const nt = await nope.turn('A made-up request to open Nope App.');
-    assert.equal(nt.out, 'Deep answers.'); assert.deepEqual(nope.batches, []); assert.match(String(nope.deepCtx[0]!.tried), /no app named Nope App on this Mac/, 'the deep brain is told the app was not found'); assert.deepEqual([nt.last?.named, nt.last?.heldBack, nt.last?.deepAsked, nt.last?.first], [[], undefined, true, 'open_app']);
+    const nope = rig({ calls: [OPEN_NOPE] }, { kinds: () => ['open_app'], appFound: () => false }); await nope.ready(); const nt = await nope.turn('A made-up request to open Nope App.');
+    assert.equal(nt.out, 'Deep answers.'); assert.deepEqual(nope.batches, []); assert.match(String(nope.deepCtx[0]!.tried), /no app named Nope App on this Mac/, 'the deep brain is told the app was not found'); assert.deepEqual([nt.last?.named, nt.last?.heldBack, nt.last?.deepAsked, nt.last?.first], [[], undefined, true, 'open']);
     // two commands, both within the kinds: both run, both named, in his order
-    const two = rig({ TaiMacCommandKind: { first: 'media', then: 'timer' }, TaiMediaCommand: { action: 'pause', app: 'music' }, TaiTimerCommand: SCRIPT_TIMER.TaiTimerCommand! }, { kinds: () => ['media', 'timer'] }); await two.ready(); const tt = await two.turn('A made-up pair.');
+    const two = rig({ calls: [PAUSE, TIMER_30S] }, { kinds: () => ['media', 'timer'] }); await two.ready(); const tt = await two.turn('A made-up pair.');
     assert.deepEqual(two.batches.map(b => b.map(c => c.kind)), [['media', 'set_timer']]); assert.deepEqual([tt.last?.named, tt.last?.deepAsked, tt.last?.command], [['media', 'timer'], false, 'media']);
     // a read that returns null (it failed): nothing recorded, the deep brain
-    const failed = rig({ TaiMacCommandKind: new Error('read failed') }, { kinds: () => ['timer'] }); await failed.ready(); const ft = await failed.turn('A made-up request for a timer.'); assert.deepEqual([ft.out, ft.records], ['Deep answers.', []]);
+    const failed = rig({ fail: new Error('read failed') }, { kinds: () => ['timer'] }); await failed.ready(); const ft = await failed.turn('A made-up request for a timer.'); assert.deepEqual([ft.out, ft.records], ['Deep answers.', []]);
   } finally { setArrangementForRun(null); setDeepTrial(false); }
 });
 
@@ -377,7 +316,7 @@ await provesAsync({ ...C, id: 'v6888.s6.askToolsBy_always_closes_and_a_respond_f
   // an open that fails opened nothing: it is the caller's, and nothing else is asked
   const openFails = scriptedInvoke({ failOpen: true }); await assert.rejects(() => askToolsBy('x', openFails.invoke, { id: () => 's' })('i', TOOLS), (e: { code?: string }) => e.code === 'open-failed'); assert.deepEqual(openFails.log.map(l => l.op), ['open'], 'nothing to respond to or close');
   // through readCommand: a respond failure after a call reads that call; before any, the read fails
-  const via = async (inv: ReturnType<typeof scriptedInvoke>) => readCommand('A made-up sentence.', { candidate: 'gated', ask: async () => ({ values: { act: true }, ms: 1 }), askTools: askToolsBy('A made-up sentence.', inv.invoke, { now: clock(), id: () => 's' }), choices: CHOICES, now: clock() });
+  const via = async (inv: ReturnType<typeof scriptedInvoke>) => readCommand('A made-up sentence about Notes.', { candidate: 'simpleRequired', ask: ACT_YES, askTools: askToolsBy('A made-up sentence about Notes.', inv.invoke, { now: clock(), id: () => 's' }), choices: CHOICES, now: clock() });
   const kept = await via(scriptedInvoke({ chunks: [toolCall('open', { which: 'app', target: 'Notes', browser: 'default' })], failRespond: true })); assert.deepEqual(kept.commands, [{ kind: 'open_app', name: 'Notes' }], 'the kept call is the read\'s command'); assert.equal(kept.toolMode, 'required');
   await assert.rejects(() => via(scriptedInvoke({ failRespond: true })), (e: { readTrace?: unknown }) => !!e.readTrace, 'no call and a failure: the read throws with what was asked');
 });
@@ -394,11 +333,11 @@ await provesAsync({ ...C, id: 'v6888.s6.appleCommandAskTools_is_the_apps_asker_t
     return new Response(frame({ t: 'result', result: {}, receipt: { callId: 'c', ms: 1 } }));
   }) as typeof fetch);
   try {
-    const said = 'A made-up request for a timer.', r = await appleCommandAskTools(said)(GATED_TOOLS_INSTRUCTIONS, TOOLS, undefined, { required: true });
+    const said = 'A made-up request for a timer.', r = await appleCommandAskTools(said)(REQUIRED_TOOLS_INSTRUCTIONS, TOOLS, undefined, { required: true });
     assert.deepEqual(seen.map(x => [x.module, x.op]), [['appleModel', 'open'], ['appleModel', 'respond'], ['appleModel', 'toolResult'], ['appleModel', 'close']], 'one session through LocAI Senses appleModel');
-    assert.equal(seen[0]!.args.toolMode, 'required'); assert.equal(seen[0]!.args.instructions, GATED_TOOLS_INSTRUCTIONS); assert.equal(seen[1]!.args.prompt, decisionPrompt(said, null), 'the prompt is his words, as the read\'s questions get them'); assert.equal(seen[1]!.args.maxTokens, TOOLS_MAX_TOKENS); assert.equal(seen[1]!.args.stream, true);
+    assert.equal(seen[0]!.args.toolMode, 'required'); assert.equal(seen[0]!.args.instructions, REQUIRED_TOOLS_INSTRUCTIONS); assert.equal(seen[1]!.args.prompt, decisionPrompt(said, null), 'the prompt is his words, as the read\'s questions get them'); assert.equal(seen[1]!.args.maxTokens, TOOLS_MAX_TOKENS); assert.equal(seen[1]!.args.stream, true);
     assert.deepEqual(seen[2]!.args.callId, 'k-1'); assert.equal(seen[2]!.args.result, 'Noted.'); assert.deepEqual(r.calls.map((c: CommandToolCall) => c.name), ['timer']); assert.equal(r.toolMode, 'required'); assert.equal(r.reply, 'done');
   } finally { setNativeTransportForTests(null); }
 });
 
-finishEvidenceSuite('v6.8.8.8 session 6 Gate G — agreed (two questions at once, acts only on yes and not-talk), LocAI checks what was named before it acts, the read acts only on the kinds it may and says so, and the tools session is one asker');
+finishEvidenceSuite('v6.8.8.8 session 6 Gate G — LocAI checks what was named before it acts, the read acts only on the kinds it may and says so, and the tools session is one asker');

@@ -372,12 +372,12 @@ await provesAsync({ ...C, id: 'v6888.s6.t3.the_private_clouds_two_on_this_mac_ca
   await runDeepTool({ text: 'Google garden trellis kits in Chrome.', words: '', calls: [{ id: 'c3', name: 'on_this_mac', arguments: JSON.stringify({ kind: 'browser', browser: 'Chrome', action: 'search', target: 'google garden trellis kits' }) }], context, seat, deps: { browsers: () => BROWSERS, mac: (async (cmds: MacCommand[]) => { ran.push(cmds); return 'ok.'; }) as never } });
   assert.deepEqual(ran[0], [{ kind: 'browser', browser: 'Chrome', action: 'search', target: 'garden trellis kits', engine: 'Google' }]); assert.equal(routes.find(x => x.deepTool)!.deepTool.joined, undefined);
 });
-await provesAsync({ ...C, id: 'v6888.s6.t3.the_on_device_read_of_open_a_browser_and_search_in_it_is_one_command_first_open_then_none_with_joined_in_the_trace', sourceRef: 'router/commandRead.ts readCommand (tools candidate) settle → wholeBrowserCommands' }, async () => {
+await provesAsync({ ...C, id: 'v6888.s6.t3.the_on_device_read_of_open_a_browser_and_search_in_it_is_one_command_first_open_then_none_with_joined_in_the_trace', sourceRef: 'router/commandRead.ts readCommand (simple) settle → wholeBrowserCommands' }, async () => {
   const askTools = (async () => ({ calls: [{ name: 'open', arguments: { which: 'app', target: 'Chrome' } }, { name: 'open', arguments: { which: 'search', target: 'Google garden trellis kits', browser: 'default' } }], ms: 5, toolMode: 'required' })) as never;
   let t = 100;
-  const read = await readCommand('Open Chrome and google garden trellis kits.', { candidate: 'tools', ask: (async () => { throw new Error('the tools candidate asks no question'); }) as never, askTools, choices: { browsers: BROWSERS, shortcuts: [] }, now: () => (t += 5) } as ReadOptions);
+  const read = await readCommand('Open Chrome and google garden trellis kits.', { candidate: 'simple', ask: (async () => ({ values: { act: true }, ms: 1 })) as never, askTools, choices: { browsers: BROWSERS, shortcuts: [] }, now: () => (t += 5) } as ReadOptions);
   assert.equal(read.commands.length, 1); assert.deepEqual(read.commands[0], { kind: 'browser', browser: 'Google Chrome', action: 'search', target: 'garden trellis kits', engine: 'Google' });
-  assert.equal(read.readings.length, 1); assert.equal(read.readings[0]!.kind, 'browser'); assert.equal(read.first, 'open'); assert.equal(read.then, 'none'); assert.equal(read.trace.joined, 'open', 'the opening it took in is named in the trace');
+  assert.equal(read.readings.length, 1); assert.equal(read.readings[0]!.kind, 'browser'); assert.equal(read.first, 'open'); assert.equal(read.then, 'open', 'what it called, in its own words: both were calls to open'); assert.equal(read.trace.joined, 'open', 'the opening it took in is named in the trace');
   assert.equal(read.trace.named.length, 2, 'what came is kept in the trace as it came');
 });
 

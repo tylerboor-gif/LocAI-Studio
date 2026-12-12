@@ -24,7 +24,7 @@
 // The answers are kept in one local file per run (`command-read.jsonl` in the run's folder; sentence ids, never sentences).
 // A5: the decide-only arms the probe keeps for auditioning another local model later are the yes or no (and A4's time-left
 // arm) and the kind question; the read's candidates of sessions 4 to 6 and the collapse step are gone with their code.
-import { readFileSync, appendFileSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, appendFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { bundleApp, senses, appleReady, median } from './pickup-lib.mjs';
 
@@ -332,6 +332,22 @@ export const runForm = (form, set = 'first') => async (ctx) => {
   return { status: 'pass', code: 'MEASURED', metrics };
 };
 
+/** The held set's numbers when it ran as its own command before this one: from this commit's replay-1 receipts in the outbox
+ *  (the posted one and any kept unposted), the latest that carries them; {} when none does. */
+export function heldFromOutbox(ctx) {
+  const commit = ctx.identity?.commit, dir = join(ctx.root, '.locai', 'probe', 'outbox');
+  if (!commit || !existsSync(dir)) return {};
+  let best = null;
+  for (const f of readdirSync(dir).filter((n) => n.startsWith(`${commit}-replay-1`) && n.endsWith('.json'))) {
+    try {
+      const e = JSON.parse(readFileSync(join(dir, f), 'utf8')), r = e?.receipt;
+      if (r?.commit !== commit) continue;
+      const got = Object.assign({}, ...(r.results ?? []).map((x) => x.metrics ?? {}));
+      if (got[`${prefixOf(FORMS[0], 'held')}Right`] != null && (!best || String(r.finishedAt ?? '') > String(best.at))) best = { at: r.finishedAt ?? '', metrics: Object.fromEntries(Object.entries(got).filter(([k]) => k.startsWith('cmdHeld'))) };
+    } catch { /* not a receipt */ }
+  }
+  return best?.metrics ?? {};
+}
 /** A4's arms on the first set, and the rule's verdict over both sets (the last step). */
 export const runSlips = async (ctx) => {
   if (ctx.platform !== 'darwin' && !ctx.twin) return { status: 'not-run', code: 'PLATFORM' };
@@ -354,6 +370,10 @@ export const runSlips = async (ctx) => {
   say(ctx, `  the reader with d896dcc0's media and play tools, on ${before.length} sentences (the media and play commands and the sentences that must not act the yes or no passed): right ${metrics.cmdSlipBeforeRight} (today ${metrics.cmdSlipNowRight}), wrong ${metrics.cmdSlipBeforeWrong} (today ${metrics.cmdSlipNowWrong}); media and play commands right ${metrics.cmdSlipBeforeMediaRight} (today ${metrics.cmdSlipNowMediaRight}).`);
   // The verdict (A3's rule) and the bar (A7) over both sets, from this run's steps.
   const all = { ...metrics }; for (const r of ctx.results ?? []) Object.assign(all, r.metrics ?? {});
+  // Split into two commands (the held set first, on its own), the held set's numbers come from its receipt for this commit.
+  const fromOutbox = all[`${prefixOf(FORMS[0], 'held')}Right`] == null ? heldFromOutbox(ctx) : {};
+  Object.assign(all, fromOutbox);
+  if (Object.keys(fromOutbox).length) say(ctx, '  the held set\'s numbers are from its own receipt for this commit (run before this one).');
   const chosen = chooseForm(all);
   metrics.cmdChosenForm = chosen ? FORMS.indexOf(chosen.form) + 1 + (chosen.clean ? 0 : 10) : 0;
   for (const f of FORMS) metrics[`cmdBoth${cap(f)}PassKinds`] = maskOfKinds(passingBoth(all, f));
