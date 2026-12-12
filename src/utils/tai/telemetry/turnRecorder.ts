@@ -101,6 +101,8 @@ export function createTurnRecorder(opts: TurnRecorderOptions = {}) {
     const record: TaiTurnRecord = {
       schema: 'locai-tai-turn/1', turnId: t.responseId, sessionId: s.sessionId, mode: s.mode, at: t.startedAt, fingerprintId: opts.fingerprintId?.() ?? null,
       ...(s.replay ? { replay: true as const } : {}),   // v6.8.8.8 s2 (S1)
+      // v6.8.8.8 s8 (Gate M): the turn it answered, and its private sources by kind (sleepTeacher.mjs teacherPairs).
+      ...(user ? { askedTurnId: user.id } : {}), ...(t.restrictedSources?.length ? { restricted: [...new Set(t.restrictedSources)] } : {}),
       stages: {
         ...(lastUser?.lastPartialAt ? { speechEnd: lastUser.lastPartialAt } : {}),
         ...(user ? { transcriptFinal: Math.min(user.transcriptionReceipt?.finalAt ?? endedAtOf.get(user.id) ?? user.updatedAt, t.startedAt) } : {}),

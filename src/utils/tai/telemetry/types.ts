@@ -29,6 +29,11 @@ export interface TaiTurnRecord {
   /** v6.8.8.8 s2 (S1): a turn of the conversation replay (its session's mark). Sleep and every other learner skip it
    *  (scripts/tai-store/testRun.mjs). */
   replay?: true;
+  /** v6.8.8.8 s8 (Gate M): the id of Ty's turn this reply answered (the page's `currentTurnId`), so what was kept beside it
+   *  on the Mac (the teacher's request, sleepTeacher.mjs) finds its record. */
+  askedTurnId?: string;
+  /** v6.8.8.8 s8 (Gate M1): the private sources this reply derives from, by kind only (never their text); absent: none. */
+  restricted?: string[];
   mode: TaiSessionMode;
   at: number;
   fingerprintId: string | null;

@@ -26,6 +26,7 @@ import { DeskMemory, deskHandZones, encodeClip, decodeClip } from './desk-memory
 import { fixtureClip, SCENES, FIX_W, FIX_H } from './desk-fixtures.mjs';
 import { capabilityFor } from './consent.mjs';
 import { operationsOf, NATIVE_OPERATIONS } from './native-operations.mjs';
+import { MEDIA_SCRIPT_LIMITS } from './media-limits.mjs';
 
 /**
  * v6.8.8.8 s4 (W2): a stand-in obeys the real gate. Its manifest's operations are the one list's (native-operations.mjs),
@@ -908,6 +909,9 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         // v6.8.8.8 s6 (T2): as MediaModule.swift, played only when the player is playing what it found; with behave
         // media-found-not-playing, it is found and does not start (the player stopped), as a track not authorised on a Mac.
         const starts = !!hit && !behave.has('media-found-not-playing');
+        // v6.8.8.8 s8 (X1): with behave media-hangs, Music does not answer: as MediaModule.swift, the script is ended at the
+        // same bound (media-limits.mjs) and Music's search is opened at once, said as out of time; never played late.
+        if (app === 'music' && behave.has('media-hangs')) { played.push({ app, what, kind, played: false, endedAtMs: MEDIA_SCRIPT_LIMITS.deadlineMs }); return call.finish({ played: false, searched: true, timedOut: true, app, fixture: true }); }
         played.push({ app, what, kind, played: starts });
         if (hit && !starts) return call.finish({ played: false, found: true, app, title: hit.title, artist: hit.artist, state: 'stopped', fixture: true });
         return hit ? call.finish({ played: true, app, title: hit.title, artist: hit.artist, state: 'playing', fixture: true }) : call.finish({ played: false, searched: true, app, fixture: true });
@@ -915,6 +919,8 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       if (call.op !== 'control') return call.fail('unknown-op', `media has no operation ${call.op}.`, 'invalid');
       if (!['music', 'tv', 'spotify'].includes(app) || !['play', 'pause', 'next', 'previous'].includes(action)) return call.fail('invalid', 'She can play, pause, skip or go back in Music, TV or Spotify only.', 'invalid');
       if (behave.has('media-denied')) return call.fail('permission', `macOS has not allowed LocAI Senses to control ${app}.`, 'denied');
+      // X1: Music not answering: a play press is not done, out of time; any other press fails, as MediaModule.swift says.
+      if (behave.has('media-hangs')) { if (action === 'play') return call.finish({ done: false, app, action, state: '', timedOut: true, fixture: true }); return call.fail('media-timeout', `${app} did not answer in time.`, 'error'); }
       pressed.push({ app, action });
       // T2: a play press is done only when the app says it is playing (behave media-not-playing: it stays stopped).
       if (action === 'play') { const playing = !behave.has('media-not-playing'); return call.finish({ done: playing, app, action, state: playing ? 'playing' : 'stopped', fixture: true }); }

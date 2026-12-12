@@ -12,7 +12,7 @@ import { dispatchCapability, registerCapabilityExecutor, type ApprovalAnswer } f
 import { requestToolApproval } from '../../toolApproval';
 import { actionStatesFor } from '../capabilities/actionState';
 import { nativeConsentGrant, nativeInvoke } from '../nativeClient';
-import { dayOf, timesOf } from './calendarDraft';
+import { dayOf, timesOf, readOf, unclearLine } from './calendarDraft';
 import { PERSONA_RECORD } from '../personaRecord';
 import { sayDate } from '../dateWords';
 
@@ -82,7 +82,8 @@ export function draftReminder(text: string, now = new Date()): ReminderDraft {
   const missing: string[] = [];
   if (!title) missing.push('what the reminder should say');
   if (times?.start === 'ambiguous') missing.push('whether the time is AM or PM');
-  if (missing.length) return { kind: 'unclear', missing, sentence: `I didn’t make a reminder yet: I need ${missing.join(' and ')}. For example: “Remind me to call the venue tomorrow at 3 PM.”` };
+  // v6.8.8.8 s8 (X2): what she did read is said with what she needs.
+  if (missing.length) return { kind: 'unclear', missing, sentence: unclearLine('I didn’t make a reminder yet', readOf(title, span?.said ?? day?.said, times && times.start !== 'ambiguous' ? times.said : null), missing, '“Remind me to call the venue tomorrow at 3 PM.”') };
   if (span) {
     const due = new Date(Math.round((now.getTime() + span.minutes * 60_000) / 60_000) * 60_000);   // to the nearest minute (Reminders keeps minutes)
     return { kind: 'draft', title: title!, due, allDay: false, listName, workedOut: `${span.said.replace(/^in\s+/, 'in ')}, from ${clockOf(now)}: ${clockOf(due)}` };

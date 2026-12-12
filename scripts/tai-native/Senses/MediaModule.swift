@@ -13,6 +13,18 @@
 //   whether the current track (or playlist) is the one it asked for; it is "played" only then. A `control` play reads the
 //   player's state the same way ({done: false, state} when it did not start).
 //
+//   v6.8.8.8 session 8 (X1). Cause (Ty's first spoken run, 12-12, export tai-mxkzt9t4-lno0rp): two plays whose library match
+//   was an album not on this Mac (and read as a song) each held this module's one serial queue for Music's 120-second Apple
+//   Event timeout, inside an NSAppleScript that cannot be cancelled; the page said "it timed out" and the third play, queued
+//   behind both, started minutes later during another turn. Now every script here runs as its own child osascript
+//   (Shared/AppleScriptRunner.swift runOsaScript): each Apple Event bounded by `with timeout of MEDIA_EVENT_TIMEOUT_SECONDS`,
+//   the child ended at MEDIA_SCRIPT_DEADLINE_MS (scripts/tai-native/media-limits.mjs, held equal by a test). No queue: a newer
+//   media command ends a play still running ("superseded"), so nothing he asked for earlier starts late and nothing waits
+//   behind it; Stop or the page's deadline ends it too. A play that ran out of time opens Music's search for it, as a name
+//   not in his library does, and says `timedOut`. A typed search (only songs, artists or albums) that finds nothing searches
+//   the whole library once before Music's search page (an artist read as a song still matches).
+//   play → … | {played: false, searched: true, timedOut: true} (it did not start in time; Music's search was opened)
+//
 // Nothing else in those apps: no volume, no edits to his library or playlists. The scripts are written here; the only part
 // that comes from a caller is what he named to play, and it enters a script only as a quoted text literal
 // (appleScriptLiteral), at most 120 characters on one line, to find it in his library. macOS asks Ty once per app the
@@ -31,6 +43,14 @@ func playTerm(_ s: String) -> String? {
     let t = s.components(separatedBy: .controlCharacters).joined(separator: " ").split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
     return t.isEmpty || t.count > 120 ? nil : t
 }
+/// X1: the bound on one media script (scripts/tai-native/media-limits.mjs MEDIA_SCRIPT_LIMITS; a test holds them equal).
+let MEDIA_EVENT_TIMEOUT_SECONDS = 8
+let MEDIA_SCRIPT_DEADLINE_MS = 10_000
+let MEDIA_KILL_GRACE_MS = 1_000
+/// X1: a script's body inside `with timeout`, so no one Apple Event to the app waits longer than the bound. Pure.
+func boundedScript(app: String, body: String) -> String {
+    "tell application \(appleScriptLiteral(app))\n  with timeout of \(MEDIA_EVENT_TIMEOUT_SECONDS) seconds\n  \(body)\n  end timeout\nend tell"
+}
 /// C2: Music's search, limited to what he named (artists, albums, songs), or all. Pure.
 let MUSIC_ONLY: [String: String] = ["artist": " only artists", "album": " only albums", "song": " only songs"]
 /// T2: wait up to three seconds for the app to say it is playing (an app that was closed takes a moment). Pure text.
@@ -43,13 +63,15 @@ func musicPlayScript(term: String, kind: String) -> String {
     let t = appleScriptLiteral(term), only = MUSIC_ONLY[kind] ?? ""
     let playlist = kind == "playlist" || kind == "unsure"
         ? "set ps to (every user playlist whose name is \(t))\n  if ps is not {} then\n    set want to item 1 of ps\n    play want\n    \(PLAYING_WAIT)\n    set same to \"0\"\n    try\n      if (name of current playlist) is (name of want) then set same to \"1\"\n    end try\n    return \"playlist\" & tab & (name of want) & tab & \"\" & tab & (player state as text) & tab & same & tab & \"\"\n  end if\n  " : ""
-    return "tell application \"Music\"\n  \(playlist)set found to (search library playlist 1 for \(t)\(only))\n  if found is {} then return \"\"\n  set want to item 1 of found\n  play want\n  \(PLAYING_WAIT)\n  set same to \"0\"\n  try\n    if (persistent ID of current track) is (persistent ID of want) then set same to \"1\"\n  end try\n  set cs to \"\"\n  try\n    set cs to (cloud status of want as text)\n  end try\n  return \"track\" & tab & (name of want) & tab & (artist of want) & tab & (player state as text) & tab & same & tab & cs\nend tell"
+    // X1: a typed search that finds nothing searches the whole library once (an artist read as a song still matches).
+    let wider = only.isEmpty ? "" : "if found is {} then set found to (search library playlist 1 for \(t))\n  "
+    return boundedScript(app: "Music", body: "\(playlist)set found to (search library playlist 1 for \(t)\(only))\n  \(wider)if found is {} then return \"\"\n  set want to item 1 of found\n  play want\n  \(PLAYING_WAIT)\n  set same to \"0\"\n  try\n    if (persistent ID of current track) is (persistent ID of want) then set same to \"1\"\n  end try\n  set cs to \"\"\n  try\n    set cs to (cloud status of want as text)\n  end try\n  return \"track\" & tab & (name of want) & tab & (artist of want) & tab & (player state as text) & tab & same & tab & cs")
 }
 /// T2: a control's script; for play, it then waits for the app to say it is playing and returns the player's state. Pure.
 func mediaControlScript(app: String, action: String) -> String? {
     guard let name = MEDIA_APPS[app], let verb = MEDIA_VERBS[action] else { return nil }
-    if action != "play" { return "tell application \(appleScriptLiteral(name)) to \(verb)" }
-    return "tell application \(appleScriptLiteral(name))\n  play\n  \(PLAYING_WAIT)\n  return (player state as text)\nend tell"
+    if action != "play" { return boundedScript(app: name, body: verb) }
+    return boundedScript(app: name, body: "play\n  \(PLAYING_WAIT)\n  return (player state as text)")
 }
 /// T2: what a play script returned, read: whether it is playing what was asked for. Pure.
 func playOutcome(_ parts: [String]) -> (playing: Bool, state: String, cloudStatus: String) {
@@ -65,13 +87,34 @@ func playSearchURL(app: String, term: String) -> URL? {
 final class MediaModule: BrokerModule {
     let id = "media"
     let version = "1"
-    private let queue = DispatchQueue(label: "locai.senses.media", qos: .userInitiated)
+    /// X1: the media script now running (main queue), ended by the next media command so nothing he asked for earlier
+    /// starts late and nothing waits behind it.
+    private var running: OsaRun?
 
     func manifest() -> [String: Any] {
         ["id": id, "version": version, "operations": ["control", "play"], "apps": Array(MEDIA_APPS.keys).sorted(), "actions": Array(MEDIA_VERBS.keys).sorted(),
          "readiness": "ready", "readinessReason": "", "permission": ["automation": "asked-on-first-use, once per app"], "osGating": ["minimum": "26.0"], "writes": "play-pause-next-previous-and-play-something-named-only"]
     }
-    func shutdown() {}
+    func shutdown() { running?.end("stopped", graceMs: MEDIA_KILL_GRACE_MS); running = nil }
+
+    /// X1: run one media script as its own child, bounded; the one before it, if still running, is ended first. Main queue.
+    private func run(_ call: BrokerCall, _ source: String, _ done: @escaping (OsaOutcome) -> Void) {
+        running?.end("stopped", graceMs: MEDIA_KILL_GRACE_MS)
+        var mine: OsaRun?
+        mine = runOsaScript(source, deadlineMs: MEDIA_SCRIPT_DEADLINE_MS, graceMs: MEDIA_KILL_GRACE_MS) { [weak self] o in
+            if let self, let m = mine, self.running === m { self.running = nil }
+            done(o)
+        }
+        running = mine
+        call.onCancel = { mine?.end("stopped", graceMs: MEDIA_KILL_GRACE_MS) }
+    }
+    /// X1: what every media script's outcome means before its own reading; true when the call is answered here.
+    private func answered(_ call: BrokerCall, _ r: OsaOutcome, _ name: String) -> Bool {
+        if r.failure != nil { call.fail("script", "LocAI could not run that for \(name).", .error); return true }
+        if r.stopped { call.fail("superseded", "A newer command to \(name) took its place.", .cancelled); return true }
+        if r.automationRefused { call.fail("permission", "macOS has not allowed LocAI Senses to control \(name). Allow it in System Settings › Privacy & Security › Automation › LocAI Senses › \(name).", .denied); return true }
+        return false
+    }
 
     func invoke(_ call: BrokerCall) {
         if call.op == "play" { play(call); return }
@@ -80,20 +123,20 @@ final class MediaModule: BrokerModule {
         guard let source = mediaControlScript(app: app, action: action), let name = MEDIA_APPS[app] else {
             call.fail("invalid", "She can play, pause, skip or go back in Music, TV or Spotify only.", .invalid); return
         }
-        // Scripts can take a moment (an app starting): off the main thread, the answer back on it, as Mail's reads.
-        queue.async {
-            let r = runAppleScript(source)
-            DispatchQueue.main.async {
-                if r.failure != nil { call.fail("script", "LocAI could not prepare that for \(name).", .error); return }
-                if r.automationRefused { call.fail("permission", "macOS has not allowed LocAI Senses to control \(name). Allow it in System Settings › Privacy & Security › Automation › LocAI Senses › \(name).", .denied); return }
-                if let n = r.errorNumber { call.fail("media-error", "\(name) could not do that (\(n)).", .error); return }
-                // T2: a play is done only when the app says it is playing.
-                if action == "play" {
-                    let state = r.descriptor?.stringValue ?? ""
-                    call.finish(["done": state == "playing", "app": app, "action": action, "state": state], receiptExtra: ["count": state == "playing" ? 1 : 0]); return
-                }
-                call.finish(["done": true, "app": app, "action": action], receiptExtra: ["count": 1])
+        run(call, source) { r in
+            if self.answered(call, r, name) { return }
+            // X1: out of time: a play press did not start; any other press did not happen.
+            if r.timedOut || r.eventTimedOut {
+                if action == "play" { call.finish(["done": false, "app": app, "action": action, "state": "", "timedOut": true], receiptExtra: ["count": 0]); return }
+                call.fail("media-timeout", "\(name) did not answer in time.", .error); return
             }
+            if let n = r.errorNumber { call.fail("media-error", "\(name) could not do that (\(n)).", .error); return }
+            // T2: a play is done only when the app says it is playing.
+            if action == "play" {
+                let state = r.text
+                call.finish(["done": state == "playing", "app": app, "action": action, "state": state], receiptExtra: ["count": state == "playing" ? 1 : 0]); return
+            }
+            call.finish(["done": true, "app": app, "action": action], receiptExtra: ["count": 1])
         }
     }
 
@@ -104,31 +147,31 @@ final class MediaModule: BrokerModule {
             call.fail("invalid", "She can play something you name in Music or Spotify only.", .invalid); return
         }
         let name = MEDIA_APPS[app] ?? app
-        let search = {
+        let search = { (timedOut: Bool) in
             guard let url = playSearchURL(app: app, term: term) else { call.fail("invalid", "That could not be searched for.", .invalid); return }
             NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
                 DispatchQueue.main.async {
                     if let error { call.fail("open-failed", "\(name)'s search did not open: \(error.localizedDescription)", .error); return }
-                    call.finish(["played": false, "searched": true, "app": app], receiptExtra: ["count": 0])
+                    var out: [String: Any] = ["played": false, "searched": true, "app": app]
+                    if timedOut { out["timedOut"] = true }
+                    call.finish(out, receiptExtra: ["count": 0])
                 }
             }
         }
-        if app == "spotify" { search(); return }
-        queue.async {
-            let r = runAppleScript(musicPlayScript(term: term, kind: kind))
-            DispatchQueue.main.async {
-                if r.failure != nil { call.fail("script", "LocAI could not prepare that for \(name).", .error); return }
-                if r.automationRefused { call.fail("permission", "macOS has not allowed LocAI Senses to control \(name). Allow it in System Settings › Privacy & Security › Automation › LocAI Senses › \(name).", .denied); return }
-                if let n = r.errorNumber { call.fail("media-error", "\(name) could not do that (\(n)).", .error); return }
-                let parts = (r.descriptor?.stringValue ?? "").components(separatedBy: "\t")
-                guard parts.count >= 2, !parts[1].isEmpty else { search(); return }   // not in his library: its search
-                // T2: found; played only when Music is playing it.
-                let o = playOutcome(parts), artist = parts.count > 2 ? parts[2] : ""
-                if o.playing { call.finish(["played": true, "app": app, "title": parts[1], "artist": artist, "state": o.state], receiptExtra: ["count": 1]); return }
-                var out: [String: Any] = ["played": false, "found": true, "app": app, "title": parts[1], "artist": artist, "state": o.state]
-                if !o.cloudStatus.isEmpty { out["cloudStatus"] = o.cloudStatus }
-                call.finish(out, receiptExtra: ["count": 0])
-            }
+        if app == "spotify" { running?.end("stopped", graceMs: MEDIA_KILL_GRACE_MS); search(false); return }
+        run(call, musicPlayScript(term: term, kind: kind)) { r in
+            if self.answered(call, r, name) { return }
+            // X1: it did not start within the bound (a match not on this Mac, or Music not answering): its search, at once.
+            if r.timedOut || r.eventTimedOut { search(true); return }
+            if let n = r.errorNumber { call.fail("media-error", "\(name) could not do that (\(n)).", .error); return }
+            let parts = r.text.components(separatedBy: "\t")
+            guard parts.count >= 2, !parts[1].isEmpty else { search(false); return }   // not in his library: its search
+            // T2: found; played only when Music is playing it.
+            let o = playOutcome(parts), artist = parts.count > 2 ? parts[2] : ""
+            if o.playing { call.finish(["played": true, "app": app, "title": parts[1], "artist": artist, "state": o.state], receiptExtra: ["count": 1]); return }
+            var out: [String: Any] = ["played": false, "found": true, "app": app, "title": parts[1], "artist": artist, "state": o.state]
+            if !o.cloudStatus.isEmpty { out["cloudStatus"] = o.cloudStatus }
+            call.finish(out, receiptExtra: ["count": 0])
         }
     }
 }

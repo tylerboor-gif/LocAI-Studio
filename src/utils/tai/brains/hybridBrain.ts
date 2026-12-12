@@ -51,7 +51,8 @@ import { noteLookOnTurn } from '../capabilities/actionState';
 import { openWaiting, waitingLine, waitingLabel } from '../delivery/waiting';
 import { saveThis, type SaveThis } from '../save/saveThis';
 import { localBrainChoice, conversationRoutingActive, type LocalBrainPolicy } from '../localBrain';
-import { deterministicIntent, readCommandsFirst } from '../router/router';
+import { deterministicIntent, readCommandsFirst, prewarmCommandRead } from '../router/router';
+import { commandReadNow } from '../router/commandRead';
 import { followsQwen, staysWithThread, completeRequest, clarifyingReply, endsAsking, createReplyGate, nonAnswer, sameLine, earlierLinesFor, DECISION_HOLD_MS, LATE_DECISION_CAP_MS, type NonAnswer, type RoutingArrangement } from '../router/conversation';
 import type { HybridSenses, SenseTurn } from '../senses/senseContext';
 import { lookFor, lookRequest, lookClarifying } from '../senses/look';
@@ -218,6 +219,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   macCommand?: (cmds: readonly import('../mac/macCommand').MacCommand[], context: TaiResponderContext) => Promise<{ said: string; tried: string | null }>;
   /** v6.8.8.7 s5 (F7): the on-device command read asked first under deep brain first (default router/router.ts readCommandsFirst). */
   commandFirst?: (text: string, signal?: AbortSignal) => ReturnType<typeof readCommandsFirst>;
+  /** v6.8.8.8 s8 (X6): prewarm the command read's yes or no at the conversation's start, while the read is on (default
+   *  router/router.ts prewarmCommandRead, afresh). */
+  prewarmCommandRead?: () => void;
   /** v6.8.7.5 Gate 8: the Hub as the turn sees it (default: the one the app registered, controls/seam.ts; none: no Hub). */
   hub?: HubSense | null;
   /** v6.8.8.2 E3: the "save this" flow (default save/saveThis.ts; null: off, tests). */
@@ -332,6 +336,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       await qwen.prepare?.(signal);           // Qwen warm: it answers everything Apple does not.
       try { await apple.prepare!(signal); appleReady = true; }
       catch (e) { appleReady = false; brain.onEvent?.({ type: 'apple-unavailable', reason: String((e as Error).message ?? e) }); }
+      // X6: the command read's yes or no, prewarmed before his first turn (in the background; nothing waits on it).
+      if (appleReady && commandReadNow()) (opts.prewarmCommandRead ?? (() => prewarmCommandRead(undefined, { fresh: true })))();
     },
     async prewarm() { if (appleReady) await apple.prewarm(); },
     async close() { unregisterEarly(); lastAnsweredBy = null; lastWasClarifying = false; deskLookTurn = null; lastTurn = null; generation++; summaryAbort.abort(); summaryAbort = new AbortController(); summaryCache = null; await Promise.allSettled([qwen.close?.(), apple.close?.()]); appleReady = false; },
@@ -505,7 +511,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       // The Hub's fact rides the decision only while the Hub is in play, and only for a turn Ty made here.
       const hubLine = hub && unrecognised && preScreen === 'none' && hub.mine(context) ? hub.fact() : null;   // v6.8.8.1 C3: never on a look
       const hubFact: HubFact | null = hubLine && hubLine.inPlay !== false ? hubLine : null;
-      /* v6.8.8.7 s2 (Gate T3; live for the paid model since s5 L1, router/intents.ts LIVE_TURN_ARRANGEMENT; the private cloud stays `split`). Under `deep-first`, a
+      /* v6.8.8.7 s2 (Gate T3; live for the paid model since s5 L1 and for the private cloud since v6.8.8.8 session 3, router/intents.ts LIVE_TURN_ARRANGEMENT). Under `deep-first`, a
          turn none of LocAI's own rules owns (the errand pill and its follow-up, a heavy job and calendar host-first are
          above; a picture, a file search, a calendar tool turn and a deterministic rule are not `unrecognised`; the desk
          and the Hub while in play are checked here) goes straight to the deep seat, which may answer with its tools; the
@@ -523,7 +529,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         const first = context.turnSettled !== false ? await timedWait(id, 'command-first', (opts.commandFirst ?? readCommandsFirst)(text, context.signal)).catch(e => { if (context.signal?.aborted) throw e; return null; }) : null;
         // v6.8.8.8 s6 (G6): the record says the read ran, what it named, whether it was held back, and whether a deep brain was asked.
         // One record, written once it is known whether a deep brain is asked.
-        const firstRoute = (deepAsked: boolean) => first && context.onRoute?.({ commandFirst: { way: first.way, ms: first.ms, firstMs: first.firstMs, first: first.first, command: first.commands[0]?.kind ?? 'none', named: first.named, ...(first.heldBack ? { heldBack: true } : {}), ...(first.why ? { why: first.why } : {}), ...(first.order ? { order: first.order } : {}), deepAsked } } as import('../sessionProtocol').TaiTurnRoute);
+        const firstRoute = (deepAsked: boolean) => first && context.onRoute?.({ commandFirst: { way: first.way, ms: first.ms, firstMs: first.firstMs, first: first.first, command: first.commands[0]?.kind ?? 'none', named: first.named, ...(first.heldBack ? { heldBack: true } : {}), ...(first.why ? { why: first.why } : {}), ...(first.order ? { order: first.order } : {}), ...(typeof first.firstPrewarmed === 'boolean' ? { firstPrewarmed: first.firstPrewarmed } : {}), deepAsked } } as import('../sessionProtocol').TaiTurnRoute);
         // v6.8.8.8 s4 (R4): what the read named and LocAI could not do (no match), told to the deep brain the turn goes on to.
         let tried = first?.commands.length ? null : first?.tried ?? null, before = '';
         if (first?.commands.length) {

@@ -139,7 +139,7 @@ export function cleanupStore() {
   return {
     known: (id: string) => isKnown(cur(), id),
     judged: (key: string) => key in cur().judged,
-    // Gate A7: a snoozed proposal still holds its place among the five.
+    // Gate A7: a snoozed proposal still holds its place among the ten (I1: one that has retired does not).
     openCount: () => cur().findings.filter(f => f.subject === 'cleanup' && holdsPlace(f)).length,
     write: writeFinding,
     rememberJudged,

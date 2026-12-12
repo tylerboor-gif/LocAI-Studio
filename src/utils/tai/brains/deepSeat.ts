@@ -167,10 +167,11 @@ export interface DeepSeatDeps {
   limit?: () => Promise<number | null>;
   /** D2: the standing choice (deepChoice.ts) and the offer to him. */
   fallback?: () => DeepFallback; offer?: typeof offerDeepChoice;
-  /** T2: whether the private cloud gets the deep brain's tools this turn (default router/intents.ts deepToolsOn: off until
-   *  Ty's replay is read), and what runs them (turn/deepTools.ts). */
+  /** T2: whether the private cloud gets the deep brain's tools this turn (default router/intents.ts deepToolsOn: on for the
+   *  private cloud since v6.8.8.8 session 3, LIVE_DEEP_TOOLS), and what runs them (turn/deepTools.ts). */
   tools?: () => boolean; toolDeps?: DeepToolDeps; runTool?: typeof runDeepTool;
-  /** v6.8.8.7 s4 (H): the tools this turn (the five, her Mac commands, his shortcuts; turn/tools.ts turnToolsNow). Default: the five. */
+  /** v6.8.8.7 s4 (H): the tools this turn (each deep brain's named list, turn/tools.ts turnToolsFor; the host passes it).
+   *  Default here (tests): the five and calculate, and an errand's answer while one waits. */
   toolList?: (/** v6.8.8.7 s5 (F4): the turn's context (its errand question) */ context?: TaiResponderContext, /** v6.8.8.8 s2 (P1): whose list */ brain?: DeepSeatBrain) => TurnToolList;
   now?: () => number; idleStopMs?: number;
 }
@@ -404,8 +405,8 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
         // B6: a picture turn's own responder says on the route who looked (the private cloud or Apple on device).
         context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'pcc', deepWhy: pick.why });
         lastBrain = 'pcc';
-        /* T2 (built, not live): with the deep brain's tools on, the private cloud may call one of turn/tools.ts's five, and
-           LocAI runs it through what exists (turn/deepTools.ts). Not on a picture, and not on a turn LocAI already read
+        /* T2 (live since v6.8.8.8 session 3): with the deep brain's tools on, the private cloud may call a tool of its list
+           (turn/tools.ts, the short list), and LocAI runs it through what exists (turn/deepTools.ts). Not on a picture, and not on a turn LocAI already read
            something for (it answers from that). */
         const withTools = pick.why !== 'image' && !context.hostRead && !context.hostData && (d.tools ?? (() => deepToolsOn('pcc')))();   // M4: the private cloud's own setting
         const calls: DeepToolCall[] = [];

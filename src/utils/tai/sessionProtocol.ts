@@ -27,6 +27,7 @@
 /** v6.8.7.1 Gate 4 (D5): the context packer's record of one model request (context/budget.ts packs it). Defined here so
  * this module stays a closed pure chain (v6.8.7.1.1); budget.ts imports these types from here. */
 import { deepLabelOf, hybridLabel, reasonInBrainTerms, type DeepBrainValue } from './brains/deepBrainNames';
+import { whoReadLabel } from './conversationBrains';
 /** v6.8.8.2 Gate F (F4): a route's own reason texts read in the brain that sat in the deep seat (LocAI's text, never hers).
  *  v6.8.8.4 A5 (Ty, 11-30: "Needs fresh information: Qwen answers through its approved tools" on a private-cloud session).
  *  Cause: the rewrite ran only when the route recorded its seat, and a turn the deep seat never answered (a web lookup, a
@@ -368,7 +369,7 @@ export interface TaiTurnRoute {
   paidModel?: string;
   /** v6.8.8.7 s4 (H5, C5): a Mac command LocAI ran (or asked about): which, what came of it, and who read it (the on-device command read or the deep brain's tool). */
   /** v6.8.8.7 s5 (F7): under deep brain first, the on-device command read asked before the deep brain: how, its time, what it named. */
-  commandFirst?: { /** v6.8.8.8 s4 (Gate R), s7 (A3), s7B (Gate L): router/commandRead.ts COMMAND_READ_CANDIDATES, the live form only (named here: this module imports nothing) */ way: 'simple'; ms: number; command: string; /** v6.8.8.8 s6 (G6): the kinds it named, held back (a kind it may not act on), and whether a deep brain was asked */ named?: string[]; heldBack?: boolean; deepAsked?: boolean; /** s7 (A1, O1): why there was no command (which word was not his), and how two were put in his order */ why?: string; order?: 'model' | 'words' | 'unknown'; /** v6.8.8.8 s3 (R1): the first question's own time, and the kind it named */ firstMs?: number; first?: string };
+  commandFirst?: { /** v6.8.8.8 s4 (Gate R), s7 (A3), s7B (Gate L): router/commandRead.ts COMMAND_READ_CANDIDATES, the live form only (named here: this module imports nothing) */ way: 'simple'; ms: number; command: string; /** v6.8.8.8 s6 (G6): the kinds it named, held back (a kind it may not act on), and whether a deep brain was asked */ named?: string[]; heldBack?: boolean; deepAsked?: boolean; /** s7 (A1, O1): why there was no command (which word was not his), and how two were put in his order */ why?: string; order?: 'model' | 'words' | 'unknown'; /** v6.8.8.8 s3 (R1): the first question's own time, and the kind it named */ firstMs?: number; first?: string; /** v6.8.8.8 s8 (X6): whether that yes or no ran on a session prewarmed for it (absent: LocAI Senses did not say) */ firstPrewarmed?: boolean };
   macCommand?: { kind: string; outcome: string; by: 'command-read' | 'deep-brain'; /** v6.8.8.7 s5 (F6): the second command, in his order */ then?: { kind: string; outcome: string }; /** F6: a second command not run (after a question or a failure) */ notRun?: string;
     /** v6.8.8.8 s4 (X1): each command LocAI ran, asked or declined on this turn, with its details and LocAI's own line for it,
      *  so the next deep turn is given it as an earlier tool call of hers with its result (qwenResponder.ts history). */
@@ -1057,6 +1058,11 @@ export function cloudChip(c: TaiCloudRoute): string {
 export function routeChip(route: TaiTurnRoute | undefined): string {
   if (!route) return '';
   if (route.cloud) return cloudChip(route.cloud);
+  /* v6.8.8.8 s8 (Gate X3). Cause (Ty's first spoken run, 12-12): a turn the on-device read took (tier apple-model,
+     answeredBy none, macCommand.by 'command-read') was said as "Apple routed in ? → the deep brain", though no deep brain was
+     asked. A turn LocAI did says who read it, as the Turns tab does (conversationBrains.ts whoReadLabel). */
+  const who = whoReadLabel({ route: route as Parameters<typeof whoReadLabel>[0]['route'] });
+  if (who) return who;
   const s = (ms: number | null | undefined) => (ms == null ? null : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
   const first = s(route.apple?.ttftMs);
   if (route.answeredBy === 'apple') return `${route.tier === 'apple-model' && route.routeMs != null ? `Apple routed in ${s(route.routeMs)} · answered` : 'Apple answered'}${first ? ` · first word ${first}` : ''}`;
@@ -1067,6 +1073,11 @@ export function routeChip(route: TaiTurnRoute | undefined): string {
   if (route.tier === 'keyword-fallback') return `Keyword fallback → ${deep}`;
   if (route.tier === 'rules') return `Rules → ${route.answeredBy === 'qwen' ? deep : route.answeredBy}`;
   return '';
+}
+/** X3: a turn the on-device read took and LocAI did, which no deep brain saw: its line names no mode (not "private cloud").
+ *  Pure. */
+export function readOnThisMac(route: TaiTurnRoute | undefined): boolean {
+  return route?.answeredBy === 'none' && (route as { macCommand?: { by?: unknown } | null }).macCommand?.by === 'command-read';
 }
 /** Human-readable conversation transcript; heard vs generated stays distinct. */
 /** v6.8.6.6 final corrective: WHO SPOKE a reply, from the playback report LocAI Voice gave for that reply (which engine produced the audio
@@ -1111,7 +1122,7 @@ function transcriptRows(s: TaiSessionV1): TranscriptLine[] {
   return s.turns.map(t => t.role === 'user'
     ? { id: t.id, who: 'You' as const, label: t.from ? `You · ${t.from}` : 'You', text: t.text, note: `${t.source === 'typed' ? 'typed' : t.recognizedOn === 'on-device' ? 'heard on this Mac' : t.source === 'gemini-transcribed' ? 'transcribed by Google' : 'transcribed by xAI'}${t.status === 'partial' ? s.state === 'stopped' || s.state === 'error' ? ' · partial recognition, not confirmed' : ' · listening…' : ''}` }
     : { id: t.id, who: 'TAI' as const, label: 'TIA', text: t.delivery === 'interrupted' || t.delivery === 'cancelled' ? t.heardText : t.heardText || t.generatedText,
-        note: `${t.delivery === 'interrupted' ? `${ENDED_BY_LABEL[t.endedBy ?? 'unknown']} · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? (t.textOnlyReason ? 'shown · text only, voice not ready' : 'shown') : 'generated, not yet played'}${t.source === 'gemini-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'Gemini Live'} · Google native speech` : t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ` · Qwen3.5-4B on this Mac · ${t.speechSource==='none'?'text only':speechLabel(t)}` : t.route?.answeredBy === 'cloud' && t.route.cloud?.state === 'answered' ? ` · ${speechLabel(t)}` : t.source === 'apple-intelligence' ? ` · Apple Intelligence on this Mac · ${speechLabel(t)}` : t.source === 'qwen-apple' ? ` · ${sessionModeName(s) ?? hybridModeName()}${sessionModeName(s)?.startsWith('Qwen') ? ' on this Mac' : ''} · ${speechLabel(t)}` : t.source === 'macgpt' ? ` · ${speechLabel(t)}` : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}${routeChip(t.route) ? ` · ${routeChip(t.route)}` : ''}${interruptionChip(t.interruptions)}` });
+        note: `${t.delivery === 'interrupted' ? `${ENDED_BY_LABEL[t.endedBy ?? 'unknown']} · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? (t.textOnlyReason ? 'shown · text only, voice not ready' : 'shown') : 'generated, not yet played'}${t.source === 'gemini-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'Gemini Live'} · Google native speech` : t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ` · Qwen3.5-4B on this Mac · ${t.speechSource==='none'?'text only':speechLabel(t)}` : t.route?.answeredBy === 'cloud' && t.route.cloud?.state === 'answered' ? ` · ${speechLabel(t)}` : t.source === 'apple-intelligence' ? ` · Apple Intelligence on this Mac · ${speechLabel(t)}` : t.source === 'qwen-apple' ? (readOnThisMac(t.route) ? ` · ${speechLabel(t)}` : ` · ${sessionModeName(s) ?? hybridModeName()}${sessionModeName(s)?.startsWith('Qwen') ? ' on this Mac' : ''} · ${speechLabel(t)}`) : t.source === 'macgpt' ? ` · ${speechLabel(t)}` : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}${routeChip(t.route) ? ` · ${routeChip(t.route)}` : ''}${interruptionChip(t.interruptions)}` });
 }
 
 /** v6.8.5.2 Gate D — one short note for what other speech did to a reply (nothing when none happened). */

@@ -740,6 +740,9 @@ body:has(.tai-dock[data-tai-whisper-open="true"]) .tai-open-node[data-anchor="mi
 .ui-badge.is-warn { color: var(--ui-amber); background: color-mix(in srgb, var(--ui-amber) 15%, transparent); }
 .ui-badge.is-good { color: var(--ui-green); background: color-mix(in srgb, var(--ui-green) 12%, transparent); }
 
+/* v6.8.8.8 s8 (X4): AnchoredPopover: over the page above its anchor (the composer), moving nothing. */
+.ui-anchored-popover { position: fixed; z-index: 880; display: grid; gap: 10px; align-content: start; overflow-y: auto; padding: 10px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.22); }
+.ui-anchored-popover > * { margin: 0; }
 .ui-popover-layer { position: fixed; inset: 0; z-index: 900; display: grid; place-items: start center; padding: 10vh 16px 16px; }
 .ui-popover-backdrop { position: absolute; inset: 0; background: rgba(15, 15, 15, 0.28); }
 .ui-popover { position: relative; display: flex; flex-direction: column; width: min(480px, 100%); max-height: 76vh; padding: 0; background: var(--bg); outline: none; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.22); }

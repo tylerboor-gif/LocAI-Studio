@@ -872,7 +872,7 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
               }}>
               {/* v6.8.8.7 s4 (D2): the start brief in quiet hours */}
               <MiniBrief />
-              {approvalWaiting && <div className="tai-mini-approvals" data-tai-mini-approvals>{conversation.approvals}</div>}
+              {approvalWaiting && <div className="tai-mini-approvals" data-tai-mini-approvals data-anchored-inline>{conversation.approvals}</div>}
               {termsWaiting && <div className="tai-mini-approvals" data-tai-mini-terms>{conversation.termsCard}</div>}
               {previewOpen && preview && <MiniPreview lines={preview} onOpen={() => { setMiniConversationOpen(true); openWhisper(); }} />}
               {whisperOpen && convoOpen && <MiniConversation session={conversation.session} action={working ? `Simulation · ${hands!.state}` : doing ?? null} liveView={liveView} />}

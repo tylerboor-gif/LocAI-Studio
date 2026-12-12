@@ -77,7 +77,11 @@ export interface Finding {
 /** A labelled passage a model reads: I1 (an issue), C1 (a commit), W1… (web pages). Its `evidence` is where it came from. */
 export interface Passage { label: string; text: string; evidence: Evidence }
 
-export const MAX_OPEN_PROPOSALS = 5;
+/* v6.8.8.8 s8 (I1, Ty 12-12): ten ideas at most (was five), and an idea he has neither acted on nor dismissed in
+   IDEA_RETIRE_DAYS retires: kept in the record, not shown, and no longer holding a place, so new ones arrive. Newer evidence
+   about its subject brings it back (store.ts writeFinding adds the evidence; `updatedAt` moves). */
+export const MAX_OPEN_PROPOSALS = 10;
+export const IDEA_RETIRE_DAYS = 14;
 export const MAX_ASKS_PER_RUN = 3;
 export const CLEANUP_EVERY_MS = 6 * 3_600_000;
 export const STALE_DAYS = 90;
@@ -123,12 +127,16 @@ export function mergeEvidence(into: Finding, newer: Finding): Finding | null {
   const evidence = [...newer.evidence, ...into.evidence.filter(e => !newer.evidence.some(n => evKey(n) === evKey(e)))];
   return { ...into, evidence, summary: newer.summary, about: aboutOf(into), updatedAt: Math.max(newer.createdAt, into.updatedAt ?? 0) };
 }
-/** Does it take one of the five places? Open, or snoozed until the next conversation. */
-export const holdsPlace = (f: Pick<Finding, 'state'>) => f.state === 'open' || f.state === 'snoozed';
-/** Which proposals Today shows: open ones of a subject, newest first, one per subject, at most MAX_OPEN_PROPOSALS. Pure. */
-export function openProposals(all: readonly Finding[], subject: FindingSubject = 'cleanup'): Finding[] {
+/** I1: an idea untouched for IDEA_RETIRE_DAYS since it was written or last given evidence (or last snoozed). Pure. */
+export const retiredIdea = (f: Pick<Finding, 'state' | 'createdAt' | 'updatedAt' | 'stateAt'>, now: number) =>
+  now - Math.max(f.createdAt ?? 0, f.updatedAt ?? 0, f.state === 'snoozed' ? f.stateAt ?? 0 : 0) > IDEA_RETIRE_DAYS * 86_400_000;
+/** Does it take one of the places? Open, or snoozed until the next conversation, and not retired (I1). */
+export const holdsPlace = (f: Pick<Finding, 'state' | 'createdAt' | 'updatedAt' | 'stateAt'>, now = Date.now()) => (f.state === 'open' || f.state === 'snoozed') && !retiredIdea(f, now);
+/** Which proposals Today shows: open ones of a subject that have not retired, newest first, one per subject, at most
+ *  MAX_OPEN_PROPOSALS. Pure. */
+export function openProposals(all: readonly Finding[], subject: FindingSubject = 'cleanup', now = Date.now()): Finding[] {
   const seen = new Set<string>();
-  return all.filter(f => f.subject === subject && f.state === 'open').sort((a, b) => b.createdAt - a.createdAt)
+  return all.filter(f => f.subject === subject && f.state === 'open' && !retiredIdea(f, now)).sort((a, b) => b.createdAt - a.createdAt)
     .filter(f => { const k = aboutOf(f); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, MAX_OPEN_PROPOSALS);
 }
 /** Gate A8: why a proposal is on Today, shown on demand. From what LocAI checked, never the model's words. */

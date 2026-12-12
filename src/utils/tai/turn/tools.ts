@@ -69,7 +69,7 @@ export function errandAnswerTool(question: string | null | undefined) {
 }
 type TurnTool = ReturnType<typeof fn>;
 /* v6.8.8.8 s2 (P2): her Mac commands and timers as one tool, for a short list. Ty's measure of 12-09: the private cloud
-   with the five and calculate read 12 of 12 with no unwanted look-up; with the full list (eleven tools, six of them Mac
+   with the five and calculate read 12 of 12 with no unwanted look-up; with the full list as it was then (eleven tools, six of them Mac
    commands and timers) 10 of 12, with two. One tool with a `kind` keeps her Mac on the free path at one tool's cost. It
    runs through the same reader of a call (turn/deepTools.ts macCommandOf), the same dispatcher and the same marked lines
    as the six, so no command behaves differently by which list named it. */
@@ -108,7 +108,7 @@ export const CALCULATE_TOOL = fn('calculate', `Work out arithmetic exactly. Writ
 /** v6.8.8.8 s1 (D3): the one line the tools' rule gains for it. */
 export const CALCULATE_RULE = 'For arithmetic, calculate; do not work it out yourself.';
 /* v6.8.8.8 s2 (P1): the tools a deep brain is handed are a per-brain setting (router/intents.ts LIVE_DEEP_TOOL_LIST), one
-   of these named lists, kept here in one place. `full`: the five, calculate, her Mac commands and her timers (eleven).
+   of these named lists, kept here in one place. `full`: the five, calculate, her six Mac commands and her three timers (fourteen; v6.8.8.8 s8 T1: it was eleven before add_event and add_reminder and calculate).
    `short`: the five, calculate and on_this_mac (seven). His approved shortcuts and an errand's answer ride on either. */
 export type DeepToolListName = 'full' | 'short';
 export const DEEP_TOOL_LISTS: readonly DeepToolListName[] = Object.freeze(['full', 'short']);

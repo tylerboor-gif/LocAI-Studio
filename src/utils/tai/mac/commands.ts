@@ -29,6 +29,7 @@ import { setTimer, cancelTimer, timersNow, readTimers, leftLine } from '../stand
 import { addEventFromWords } from '../senses/calendarIntent';
 import { addReminderFromWords } from '../senses/reminderCreate';
 import { PERSONA_RECORD } from '../personaRecord';
+import { MEDIA_PLAY_PAGE_DEADLINE_MS } from '../../../../scripts/tai-native/media-limits.mjs';
 export { MEDIA_APPS, MEDIA_ACTIONS, cleanAppName, type MacCommand, type MediaApp, type MediaAction } from './macCommand';
 export const APP_OPEN_CAPABILITY = 'mac.app.open', MEDIA_CAPABILITY = 'mac.media.control';
 /** v6.8.8.8 s3 (C2, C3): play something he names; open a page or a search in his browser. */
@@ -79,8 +80,10 @@ registerCapabilityExecutor(MEDIA_CAPABILITY, async (args, { signal }) => {
 registerCapabilityExecutor(MEDIA_PLAY_CAPABILITY, async (args, { signal }) => {
   const app = String(args.app ?? ''), what = playWhat(args.what), kind = String(args.kind ?? 'unsure');
   if (!(PLAY_APPS as readonly string[]).includes(app) || !what || !(PLAY_KINDS as readonly string[]).includes(kind)) throw new Error('She can play something you name in Music or Spotify only.');
-  const { result } = await nativeInvoke<{ played: boolean; searched?: boolean; found?: boolean; title?: string; artist?: string; state?: string; cloudStatus?: string }>('senses', 'media', 'play', { app, what, kind }, { signal, deadlineMs: 20000 });
-  return { value: result, evidence: { played: result.played === true, searched: result.searched === true, found: result.found === true, app, ...(result.state ? { state: result.state } : {}) } };
+  // v6.8.8.8 s8 (X1): LocAI Senses ends Music's script at its own bound (media-limits.mjs), well inside this deadline, and
+  // answers `timedOut` with Music's search opened; so a play that cannot start is said at once and never starts late.
+  const { result } = await nativeInvoke<{ played: boolean; searched?: boolean; found?: boolean; timedOut?: boolean; title?: string; artist?: string; state?: string; cloudStatus?: string }>('senses', 'media', 'play', { app, what, kind }, { signal, deadlineMs: MEDIA_PLAY_PAGE_DEADLINE_MS });
+  return { value: result, evidence: { played: result.played === true, searched: result.searched === true, found: result.found === true, app, ...(result.timedOut ? { timedOut: true } : {}), ...(result.state ? { state: result.state } : {}) } };
 });
 /* C3: a page or a search in his browser (LocAI Senses' `apps` module, op `openURL`: his default browser, or the one he
    named when it is on this Mac). Only an http or https address is ever sent. */
@@ -150,6 +153,8 @@ export function doneLine(cmd: ActCommand, value: Record<string, unknown> | null)
       const reason = status && !PLAYABLE_STATUS.has(status) ? ` ${app} lists it as “${status}”; playing it in ${app} itself shows what it needs.` : '';
       return `${app} found “${title}”${by}, but it didn't start playing.${reason}`;
     }
+    // X1: out of time (a match not on this Mac, or the app not answering): said at once, with its search opened.
+    if (value?.searched === true && value.timedOut === true) return `I couldn't start “${cmd.what}” myself in time, so I opened ${app}'s search for it.`;
     return value?.searched === true ? `I couldn't start “${cmd.what}” myself, so I opened ${app}'s search for it.` : `I couldn't start “${cmd.what}” in ${app}.`;
   }
   // C3: what she opened, and in which browser (she does not read the page back).
@@ -159,7 +164,7 @@ export function doneLine(cmd: ActCommand, value: Record<string, unknown> | null)
     return `${cmd.action === 'search' ? `Searched ${t.what}` : `Opened ${t.what}`} in ${where}.${t.note ? ` ${t.note}` : ''}`;
   }
   const app = MEDIA_NAME[cmd.app];
-  if (cmd.action === 'play' && value?.done === false) return `${app} didn't start playing.`;   // T2
+  if (cmd.action === 'play' && value?.done === false) return value.timedOut === true ? `${app} didn't answer in time, so it didn't start playing.` : `${app} didn't start playing.`;   // T2, X1
   return cmd.action === 'play' ? `Playing in ${app}.` : cmd.action === 'pause' ? `Paused ${app}.` : cmd.action === 'next' ? `Next one in ${app}.` : `Back one in ${app}.`;
 }
 

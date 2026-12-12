@@ -132,11 +132,19 @@ export function resetShortcutWordsForTests(): void { taggedNames = ''; taggedWor
 /* v6.8.8.8 s7B (F3; Gate L): the read's yes or no is prewarmed once in LocAI Senses, which then keeps one prewarmed session
    per instructions and puts a new one in place after every decision, so every ask after the first runs prewarmed. Asked in
    the background; a read never waits on it. (Until 7B the app never prewarmed it: only the probe did.) */
+/* v6.8.8.8 s8 (Gate X6). Cause (Ty's first spoken run, 12-12: the yes or no took 500 to 1,531 ms live against 400 to 450 ms
+   in the probe): a live conversation asked for the prewarm only inside its first read, in the background, so that read
+   raced its own prewarm and ran cold; and once asked, the page never asked again, so a LocAI Senses started since (a
+   rebuild, a restart) held no prewarmed session until a decision found the slot known. Now a conversation's start asks it
+   afresh (brains/hybridBrain.ts prepare), before his first turn, and the route's `commandFirst.firstPrewarmed` says whether
+   the yes or no ran warm. The yes or no's instructions do not name his shortcuts (only its schema does), and LocAI Senses
+   keys the prewarmed session by instructions, so a change of his approved shortcuts needs no new prewarm. */
 let prewarmedReads = new Set<string>();
-/** Prewarm the read's yes or no once (`prewarm`: LocAI Senses' `prewarm` op for a decision). */
-export function prewarmCommandRead(prewarm: (instructions: string) => Promise<unknown> = (instructions) => nativeInvoke('senses', 'appleModel', 'prewarm', { instructions, forDecide: true }, { deadlineMs: 10000, trace: false })): void {
+/** Prewarm the read's yes or no (`prewarm`: LocAI Senses' `prewarm` op for a decision): once, or afresh with `fresh` (a
+ *  conversation's start: LocAI Senses may have started again since). */
+export function prewarmCommandRead(prewarm: (instructions: string) => Promise<unknown> = (instructions) => nativeInvoke('senses', 'appleModel', 'prewarm', { instructions, forDecide: true }, { deadlineMs: 10000, trace: false }), o: { fresh?: boolean } = {}): void {
   for (const instructions of [actQuestionLean().instructions]) {
-    if (prewarmedReads.has(instructions)) continue;
+    if (!o.fresh && prewarmedReads.has(instructions)) continue;
     prewarmedReads.add(instructions);
     void prewarm(instructions).catch(() => { prewarmedReads.delete(instructions); });
   }
@@ -257,12 +265,13 @@ export function effectiveFastSet(r: RoutingRules | null): Set<Intent> {
  *  first question failed (the turn goes on). */
 export async function readCommandsFirst(text: string, signal: AbortSignal | undefined, deps: CommandReadDeps = {}): Promise<{ commands: MacCommand[]; ms: number; firstMs: number; way: CommandReadArrangement; first: string; /** s4 (R4) */ tried: string | null;
   /** s6 (G6): the kinds the read named; and whether it was held back (named a kind it may not act on: the turn goes on) */ named: string[]; heldBack: boolean;
-  /** s7 (A1, O1): why it gave no command (a check that failed says which word was not his), and how two were ordered */ why: string | null; order: 'model' | 'words' | 'unknown' | null } | null> {
+  /** s7 (A1, O1): why it gave no command (a check that failed says which word was not his), and how two were ordered */ why: string | null; order: 'model' | 'words' | 'unknown' | null;
+  /** s8 (X6): whether the yes or no ran on a prewarmed session (null: LocAI Senses did not say) */ firstPrewarmed: boolean | null } | null> {
   const way = (deps.commandRead ?? commandReadNow)();
   if (!way) return null;
   try {
     const r = await readKinds(text, way, signal, deps);
-    return { commands: r.commands, ms: r.ms, firstMs: r.firstMs, way, first: r.first, tried: r.tried, named: r.named, heldBack: r.heldBack, why: r.trace?.why ?? null, order: r.trace?.order ?? null };
+    return { commands: r.commands, ms: r.ms, firstMs: r.firstMs, way, first: r.first, tried: r.tried, named: r.named, heldBack: r.heldBack, why: r.trace?.why ?? null, order: r.trace?.order ?? null, firstPrewarmed: r.firstPrewarmed ?? null };
   } catch (e) {
     if ((e as NativeCallError)?.code === 'cancelled' || signal?.aborted) throw e;
     return null;

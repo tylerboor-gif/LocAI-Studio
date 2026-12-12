@@ -2,7 +2,7 @@
  *  v6.8.6.3 Stage 3 F0.1: also TAI's calendar review (one event from a conversation): the exact title, start and end,
  *  read-only; approving it lets the governed dispatcher create exactly that event (per-use grant bound to these fields). */
 import { useState, useSyncExternalStore } from 'react';
-import { SettingRow, Toggle } from './ui';
+import { AnchoredPopover, SettingRow, Toggle } from './ui';
 import { getPendingApprovals, subscribeApprovals, settleApproval, type ApprovalRequest } from '../utils/toolApproval';
 import { WEATHER_TOOL_ID, WEATHER_DISCLOSURE } from '../utils/tai/freeWeather';
 import { SPOTLIGHT_TOOL_ID } from '../utils/tai/senses/spotlight';
@@ -44,7 +44,11 @@ function Approval({ request: r }: { request: ApprovalRequest }) {
       <button className="toolcard-btn primary" disabled={(weather && (typeof args.latitude !== 'number' || typeof args.longitude !== 'number' || args.nonCommercial !== true)) || (spotlight && String(args.query ?? '').trim().length < 2)} onClick={() => settleApproval(r.id,{approved:true,args})}>Approve this read</button></div>
   </article>;
 }
+/** v6.8.8.8 s8 (Gate X4) [Ty, 12-12]: every card here opens as a popover anchored to the composer, over the stage, and
+ *  moves nothing (the shared block `AnchoredPopover`); in Mini TIA's own panel (`data-anchored-inline`) it stands there. */
+export const APPROVALS_ANCHOR = '[data-tai-composer]';
 export function TaiRetrievalApprovals() {
-  const pending = useSyncExternalStore(subscribeApprovals,getPendingApprovals);
-  return <div aria-label="TIA approvals">{pending.filter(r => r.provider === 'tai-local').map(r => <Approval key={r.id} request={r}/>)}</div>;
+  const pending = useSyncExternalStore(subscribeApprovals,getPendingApprovals).filter(r => r.provider === 'tai-local');
+  if (!pending.length) return null;
+  return <AnchoredPopover anchor={APPROVALS_ANCHOR} label="TIA approvals" data-tai-approvals-popover>{pending.map(r => <Approval key={r.id} request={r}/>)}</AnchoredPopover>;
 }

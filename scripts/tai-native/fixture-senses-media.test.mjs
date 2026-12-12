@@ -5,6 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSensesTwins, FIXTURE_LIBRARY } from './fixture-senses.mjs';
+import { MEDIA_SCRIPT_LIMITS } from './media-limits.mjs';
 
 const run = (twin, op, args = {}) => new Promise(resolve => twin.invoke({ op, args, finish: v => resolve({ ok: true, value: v }), fail: (code, message, cls) => resolve({ ok: false, code, message, cls }) }));
 const media = (...behave) => createSensesTwins({ behave: new Set(behave), now: () => Date.UTC(2031, 0, 6, 9) }).media;
@@ -38,4 +39,28 @@ test('T2 a control play is done only when the player says playing; behave media-
 test('T2 media-denied still refuses both operations as before', async () => {
   const m = media('media-denied');
   assert.equal((await run(m, 'play', { app: 'music', what: HIT.title, kind: 'song' })).code, 'permission'); assert.equal((await run(m, 'control', { app: 'music', action: 'play' })).code, 'permission');
+});
+
+// v6.8.8.8 session 8 (X1): behave media-hangs: Music does not answer; the script is ended at the one bound and the search is opened.
+test('X1 media-hangs: a play is not played, searched and timedOut, its entry ended at the limit; a next play without the hang plays', async () => {
+  const m = media('media-hangs');
+  const r = await run(m, 'play', { app: 'music', what: HIT.title, kind: 'song' });
+  assert.equal(r.ok, true); assert.equal(r.value.played, false); assert.equal(r.value.searched, true); assert.equal(r.value.timedOut, true);
+  assert.equal(m.played.length, 1); assert.equal(m.played[0].played, false); assert.equal(m.played[0].endedAtMs, MEDIA_SCRIPT_LIMITS.deadlineMs);
+  const fine = media();
+  const n = await run(fine, 'play', { app: 'music', what: HIT.title, kind: 'song' });
+  assert.equal(n.value.played, true); assert.equal(n.value.timedOut, undefined); assert.equal(fine.played[0].endedAtMs, undefined);
+});
+test('X1 media-hangs: a control play is not done and timedOut; pause, next and previous fail media-timeout and press nothing', async () => {
+  const m = media('media-hangs');
+  const a = await run(m, 'control', { app: 'music', action: 'play' });
+  assert.equal(a.ok, true); assert.equal(a.value.done, false); assert.equal(a.value.timedOut, true);
+  for (const action of ['pause', 'next', 'previous']) { const c = await run(m, 'control', { app: 'music', action }); assert.equal(c.ok, false); assert.equal(c.code, 'media-timeout'); }
+  assert.deepEqual(m.pressed, []);
+});
+test('X1 media-hangs does not touch an app other than Music, or a denied refusal', async () => {
+  const m = media('media-hangs');
+  assert.equal((await run(m, 'play', { app: 'spotify', what: HIT.title, kind: 'song' })).value.timedOut, undefined);
+  const d = media('media-hangs', 'media-denied');
+  assert.equal((await run(d, 'control', { app: 'music', action: 'pause' })).code, 'permission');
 });

@@ -73,8 +73,15 @@ export function dayOf(t: string, now: Date): { day: Date; said: string } | null 
 }
 
 export type Clock = { h: number; m: number } | 'ambiguous';
+/* v6.8.8.8 s8 (Gate X2). Cause (Ty's first spoken run, 12-12: "Add CTA luncheon to my calendar on Tuesday at 1230 p.m." gave
+   "I need a start time" twice): the recognizer writes a clock time as three or four digits ("930 am", "1230 p.m."), and a
+   time was read only as one or two digits with an optional ":mm". Three or four digits before a meridiem are now a clock
+   time: the last two digits are the minutes. Without a meridiem they stay unread (a year or a count is not a time). The
+   reminder's draft reads its times here too (senses/reminderCreate.ts timesOf); a timer is a length, not a clock time. */
+const CLOCK_NUM = '(\\d{1,2}(?::\\d{2})?|\\d{3,4})';
 function clock(raw: string, mer?: string | null): Clock | null {
-  const [hs, ms = '0'] = raw.split(':'); let h = +hs; const m = +ms;
+  if (/^\d{3,4}$/.test(raw) && !mer) return null;
+  const [hs, ms = '0'] = /^\d{3,4}$/.test(raw) ? [raw.slice(0, -2), raw.slice(-2)] : raw.split(':'); let h = +hs!; const m = +ms;
   if (!Number.isFinite(h) || !Number.isFinite(m) || m > 59) return null;
   const pm = mer ? /^p/.test(mer) : null;
   if (pm === null) { if (h >= 13 && h <= 23) return { h, m }; if (h === 0) return { h: 0, m }; return raw.includes(':') && h <= 12 ? 'ambiguous' : 'ambiguous'; }
@@ -87,13 +94,13 @@ export function timesOf(t: string): { start: Clock; end?: Clock; said: string } 
   if (/\bat noon\b|\bnoon\b/.test(t)) return { start: { h: 12, m: 0 }, said: 'noon' };
   if (/\bat midnight\b/.test(t)) return { start: { h: 0, m: 0 }, said: 'midnight' };
   // "from 2 to 3 pm", "2-3pm", "2pm to 3:30pm", "between 2 and 3 pm"
-  let m = new RegExp(`\\b(?:from |between )?(\\d{1,2}(?::\\d{2})?)\\s*${MER}?\\s*(?:-|–|to|until|and)\\s*(\\d{1,2}(?::\\d{2})?)\\s*${MER}`).exec(t);
+  let m = new RegExp(`\\b(?:from |between )?${CLOCK_NUM}\\s*${MER}?\\s*(?:-|–|to|until|and)\\s*${CLOCK_NUM}\\s*${MER}`).exec(t);
   if (m && /\b(from|between)\b|-|–/.test(m[0])) {
     const endC = clock(m[3], m[4]), startC = clock(m[1], m[2] ?? m[4]);
     if (startC && endC) return { start: startC, end: endC, said: m[0].trim() };
   }
-  m = new RegExp(`\\b(?:at |@ ?)?(\\d{1,2}(?::\\d{2})?)\\s*${MER}(?=\\W|$)`).exec(t);
-  if (m) { const c = clock(m[1], m[2]); if (c) { const u = new RegExp(`\\buntil (\\d{1,2}(?::\\d{2})?)\\s*${MER}?`).exec(t); return { start: c, ...(u ? { end: clock(u[1], u[2] ?? m[2]) ?? undefined } : {}), said: m[0].trim() }; } }
+  m = new RegExp(`\\b(?:at |@ ?)?${CLOCK_NUM}\\s*${MER}(?=\\W|$)`).exec(t);
+  if (m) { const c = clock(m[1], m[2]); if (c) { const u = new RegExp(`\\buntil ${CLOCK_NUM}\\s*${MER}?`).exec(t); return { start: c, ...(u ? { end: clock(u[1], u[2] ?? m[2]) ?? undefined } : {}), said: m[0].trim() }; } }
   m = /\bat (\d{1,2}(?::\d{2})?)\b(?!\s*(?:minutes?|mins?|hours?|days?|%))/.exec(t);
   if (m) { const c = clock(m[1]); if (c) return { start: c, said: m[0] }; }
   m = /\b(\d{1,2}:\d{2})\b/.exec(t);
@@ -139,6 +146,16 @@ function titleOf(original: string): string | null {
   return (phrase[0].toUpperCase() + phrase.slice(1)).slice(0, 200);
 }
 
+/** v6.8.8.8 s8 (X2): what a draft did read of his words (its name, the day, the time, as he said them), for the line that
+ *  says what is still missing. Pure. */
+export function readOf(title: string | null, day: string | null | undefined, time: string | null | undefined): string[] {
+  return [title ? `“${title}”` : null, day ? day.replace(/[.,!?]+$/, '') : null, time ? time.replace(/[.,!?]+$/, '') : null].filter((x): x is string => !!x);
+}
+/** X2: the line for a draft that lacks a part: what she read, then what she needs; the example only when she read nothing. */
+export function unclearLine(lead: string, read: readonly string[], missing: readonly string[], example: string): string {
+  return read.length ? `${lead}: I heard ${read.join(', ')}, and I need ${missing.join(' and ')}.` : `${lead}: I need ${missing.join(' and ')}. For example: ${example}`;
+}
+
 /** The exact event the owner asked for, or what is missing. Never writes; never guesses AM/PM, the day or the title. */
 export function draftCalendarEvent(text: string, now = new Date()): CalendarDraft {
   const t = norm(text);
@@ -148,7 +165,7 @@ export function draftCalendarEvent(text: string, now = new Date()): CalendarDraf
   if (!day) missing.push('which day');
   if (!times) missing.push('a start time');
   else if (times.start === 'ambiguous') missing.push('whether the time is AM or PM');
-  if (missing.length) return { kind: 'unclear', missing, sentence: `I didn’t add anything: I need ${missing.join(' and ')}. For example: “Add Dentist on Friday, November 7 at 3 PM for 30 minutes.”` };
+  if (missing.length) return { kind: 'unclear', missing, sentence: unclearLine('I didn’t add anything', readOf(title, day?.said, times && times.start !== 'ambiguous' ? times.said : null), missing, '“Add Dentist on Friday, November 7 at 3 PM for 30 minutes.”') };
   const s = times!.start as { h: number; m: number };
   const start = new Date(day!.day.getFullYear(), day!.day.getMonth(), day!.day.getDate(), s.h, s.m);
   const assumed: Array<'length'> = [];
