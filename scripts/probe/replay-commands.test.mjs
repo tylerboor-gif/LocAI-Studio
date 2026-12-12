@@ -1,32 +1,25 @@
-// v6.8.8.8 session 7 (Gates A, V and O; rule 19: rewritten, the candidate tests of sessions 3 to 6 are gone with their code): the
-// replay-commands probe, the on-device command read measured as the four forms the app can run (simple, simpleRequired, strict,
-// strictRequired) on two sets, apart: the first set (command-samples.json) and the held set (command-samples-held.json).
-// Its pure judges (readingRight, pairRight, rowRight, labelOnly, actedWrong, formMetrics, passingKinds, passingBoth,
-// chooseForm, masks) are proved on hand-made rows; the steps run through a launcher stand-in that obeys the real gate (rule 22):
-// decide schemas are held to decideSchemaProblem, tool declarations and every call to appleToolDeclsProblem / appleToolCallProblem,
-// a prewarm with forDecide is what makes a decision `prewarmed`, and respond's result carries `toolCallOrder` (O1) as LocAI Senses'
-// does. The held set here is a made-up stand-in set (the first set's sentences with a closing word), never the held sentences.
-// Proves: one yes or no per sentence and, on yes, a free reader and a required reader each beside the kind question (nothing on
-// no); both sets measured and reported apart (cmdSimple…, cmdHeldSimple…); each step's row in at most 64 numbers; the strict family
-// check, the word check (A1), the search and app checks (A2, G4); O1 (the model's order, the words' order, or neither run, both going to the deep brain);
-// A4's arms; the verdict and the bar; the run split in two commands (held first, its numbers read back from the outbox); the
-// trace file (set and form, ids only, `said` replaced). No Mac, no model, no clock-dependent value, no network.
+// v6.8.8.8 session 7B (Gate F; rule 19: rewritten, the four forms, the kind question, A4's arms and the slips are gone with their
+// code): the replay-commands probe, the on-device command read measured as the eight forms the app can run (simple,
+// simpleRequired, simpleBatch, simpleRequiredBatch and the four confirm… forms) on two sets, apart: the first set
+// (command-samples.json) and the held set (command-samples-held.json).
+// Its pure judges (readingRight, pairRight, rowRight, labelOnly, actedWrong, formMetrics, passingKinds, passingBoth, cleanRight,
+// chooseForm, readerMs, stepOf, masks) are proved on hand-made rows; the steps run through a launcher stand-in that obeys the
+// real gate (rule 22): decide schemas are held to decideSchemaProblem, tool declarations and every call to
+// appleToolDeclsProblem / appleToolCallProblem, a prewarm with forDecide is what makes a decision `prewarmed`, respond's calls
+// run at once and each chunk carries batchCount and batchIndex as LocAI Senses sends them, and its result carries
+// `toolCallOrder`. The held set here is a made-up stand-in set (the first set's sentences with a lead-in), never the held sentences.
+// Proves: FORMS is the app's list; the 16 form steps and the verdict are in probe-list.json and stage replay-1 with the right
+// partOf; counts 53, 34 and 12 on both sets; each question asked once per sentence (the yes or no once, each reader once, the
+// confirm question once per distinct prompt) and the batch forms read the first batch from the same answer; every step's row in
+// at most 64 numbers (the largest form, with every optional number present); the choice rule (F6) on made-up numbers; F1 to F3
+// checks; the verdict and the run split in two commands; the trace file. No Mac, no model, no clock-dependent value, no network.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, rmSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { readingRight, pairRight, rowRight, labelOnly, actedWrong, formMetrics, passingKinds, passingBoth, chooseForm, toolsAsk, toolsAtD896, prefixOf, kindsOfMask, TOOLS_MAX_TOKENS, FIRST_MS_UNDER, SAMPLE_KINDS, FORMS, SETS, appCode, MASK_BITS, maskOf, idsOfMask, traceFileOf, keepTrace, sampleSizes, installedApp, heldFromOutbox } from './probes/replay-commands-lib.mjs';
-import { run as runSimple } from './probes/replay-commands.mjs';
-import { run as runSimpleRequired } from './probes/replay-commands-simple-required.mjs';
-import { run as runStrict } from './probes/replay-commands-strict.mjs';
-import { run as runStrictRequired } from './probes/replay-commands-strict-required.mjs';
-import { run as runHeld } from './probes/replay-commands-held.mjs';
-import { run as runHeldSimpleRequired } from './probes/replay-commands-held-simple-required.mjs';
-import { run as runHeldStrict } from './probes/replay-commands-held-strict.mjs';
-import { run as runHeldStrictRequired } from './probes/replay-commands-held-strict-required.mjs';
-import { run as runSlips } from './probes/replay-commands-slips.mjs';
+import { readingRight, pairRight, rowRight, labelOnly, actedWrong, formMetrics, passingKinds, passingBoth, cleanRight, chooseForm, toolsAsk, readerMs, stepOf, prefixOf, kindsOfMask, TOOLS_MAX_TOKENS, FIRST_MS_UNDER, SAMPLE_KINDS, FORMS, SETS, appCode, MASK_BITS, maskOf, idsOfMask, traceFileOf, keepTrace, sampleSizes, installedApp, heldFromOutbox } from './probes/replay-commands-lib.mjs';
 import { probeListProblems, runStage, KIT_ROOT } from './kit.mjs';
 import { decideSchemaProblem } from '../tai-native/apple-decide-kinds.mjs';
 import { appleToolDeclsProblem, appleToolCallProblem } from '../tai-native/apple-tool-limits.mjs';
@@ -34,8 +27,12 @@ import { appleToolDeclsProblem, appleToolCallProblem } from '../tai-native/apple
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const list = JSON.parse(readFileSync(join(root, 'scripts', 'probe', 'probe-list.json'), 'utf8'));
 const ds = JSON.parse(readFileSync(join(root, 'scripts', 'probe', 'command-samples.json'), 'utf8'));
-const FIRST_STEPS = ['replay-commands', 'replay-commands-simple-required', 'replay-commands-strict', 'replay-commands-strict-required'];
-const HELD_STEPS = ['replay-commands-held', 'replay-commands-held-simple-required', 'replay-commands-held-strict', 'replay-commands-held-strict-required'];
+const FIRST_STEPS = FORMS.map((f) => stepOf(f, 'first')), HELD_STEPS = FORMS.map((f) => stepOf(f, 'held'));
+/** Each form's step, from its own module (the step's file is named by stepOf). */
+const RUN = {}; for (const set of ['first', 'held']) for (const f of FORMS) RUN[`${set}:${f}`] = (await import(`./probes/${stepOf(f, set)}.mjs`)).run;
+const STEP_RUNS = { first: FORMS.map((f) => RUN[`first:${f}`]), held: FORMS.map((f) => RUN[`held:${f}`]) };
+const runSimple = RUN['first:simple'], runHeld = RUN['held:simple'];
+const runVerdict = (await import('./probes/replay-commands-verdict.mjs')).run;
 let app;
 before(async () => { app = await appCode(root); });
 const tmps = [];
@@ -44,6 +41,7 @@ after(() => { for (const d of tmps) rmSync(d, { recursive: true, force: true });
 const OPEN_MUSIC = { kind: 'open_app', name: 'Music' }, PLAY = { kind: 'media', app: 'music', action: 'play' };
 const read = (o) => ({ ...o });   // a reading as the app gives it (D7: a control carries no name)
 const cap = (k) => k.split('_').map((w) => w[0].toUpperCase() + w.slice(1)).join('');
+
 
 test('readingRight: an app, by name; case, punctuation and .app do not matter', () => {
   assert.equal(readingRight(null, null), true); assert.equal(readingRight(null, { kind: 'open_app', name: 'Music' }), false, 'a false start');
@@ -95,13 +93,19 @@ test('pairRight: both readings, in his order, and only two', () => {
   assert.equal(pairRight([a, a], [a, a]), true, 'two of the same kind');
 });
 
-test('readingRight (F5): a search whose words carry the engine or the browser he named is wrong; a page is still judged by its site', () => {
+
+test('readingRight (F5, F2c): a search whose words carry the engine or the browser he named is wrong; a search on an engine he named must be read with that engine; a page is still judged by its site', () => {
   const duck = { kind: 'browser', action: 'search', target: 'quiet hiking trails', engine: 'DuckDuckGo' }, got = (target, o = {}) => ({ kind: 'browser', browser: null, action: 'search', target, engine: null, ...o });
-  assert.equal(readingRight(duck, got('quiet hiking trails')), true); assert.equal(readingRight(duck, got('quiet hiking trails DuckDuckGo')), false, 'the engine\'s name in the words');
+  assert.equal(readingRight(duck, got('quiet hiking trails', { engine: 'DuckDuckGo' })), true); assert.equal(readingRight(duck, got('quiet hiking trails', { engine: 'duckduckgo' })), true, 'case aside');
+  assert.equal(readingRight(duck, got('quiet hiking trails')), false, 'the engine he named was not read');
+  assert.equal(readingRight(duck, got('quiet hiking trails', { engine: 'Bing' })), false, 'another engine');
+  assert.equal(readingRight(duck, got('quiet hiking trails DuckDuckGo', { engine: 'DuckDuckGo' })), false, 'the engine\'s name in the words');
   assert.equal(readingRight(duck, got('duckduckgo quiet hiking trails', { engine: 'DuckDuckGo' })), false, 'even when the engine was also read');
   const fox = { kind: 'browser', action: 'search', target: 'cheap step ladders', browser: 'Firefox' };
-  assert.equal(readingRight(fox, got('cheap step ladders', { browser: 'Firefox' })), true); assert.equal(readingRight(fox, got('cheap step ladders firefox', { browser: 'Firefox' })), false, 'the browser\'s name in the words');
-  assert.equal(readingRight({ kind: 'browser', action: 'search', target: 'used bicycle prices' }, got('used bicycle prices online')), true, 'no engine wanted: more words are allowed');
+  assert.equal(readingRight(fox, got('cheap step ladders', { browser: 'Firefox' })), true, 'a browser alone wants no engine'); assert.equal(readingRight(fox, got('cheap step ladders firefox', { browser: 'Firefox' })), false, 'the browser\'s name in the words');
+  const tube = { kind: 'browser', action: 'search', target: 'harbor lights live', browser: 'Safari', engine: 'YouTube' };
+  assert.equal(readingRight(tube, got('harbor lights live', { browser: 'Safari', engine: 'YouTube' })), true, 'a browser and an engine, both read'); assert.equal(readingRight(tube, got('harbor lights live', { browser: 'Safari' })), false, 'the engine left out'); assert.equal(readingRight(tube, got('harbor lights live', { engine: 'YouTube' })), false, 'the browser left out');
+  assert.equal(readingRight({ kind: 'browser', action: 'search', target: 'used bicycle prices' }, got('used bicycle prices online', { engine: 'Bing' })), true, 'no engine wanted: more words are allowed and an engine read is not held against it');
   assert.equal(readingRight({ kind: 'browser', action: 'open', target: 'mozilla.org', browser: 'Firefox' }, { kind: 'browser', browser: 'Firefox', action: 'open', target: 'https://www.mozilla.org/', engine: null }), true);
 });
 
@@ -178,13 +182,26 @@ test('formMetrics: right, false starts (a stay that ran), acted and wrong (exclu
   assert.deepEqual([g('RightMedia'), g('ActedMedia'), g('StartMedia'), g('WrongMedia'), g('ActedPlay')], [0, 2, 1, 2, 0], 'the two pairs that ran name a media control (acted), n2 started one, and n2 and p3 ran it wrongly');
   assert.equal(g('RightTimer'), 0); assert.equal(g('ActedTimer'), 1);
   assert.equal(g('StartMaskA'), 0b10, 'the second stay'); assert.equal(g('StartMaskB'), 0); assert.equal(g('MissMaskA'), 0b111110, 'every command but the first'); assert.equal(g('PairMissMask'), 0b110, 'the pairs not right');
-  assert.ok(!('cmdXKindPrewarmed' in m) && !('cmdXRequired' in m), 'KindPrewarmed and Required only for rows that carry them');
-  const withMode = formMetrics(rows.map((r) => ({ ...r, kindPrewarmed: true, toolMode: 'required' })), 'cmdX'); assert.equal(withMode.cmdXKindPrewarmed, rows.filter((r) => r.ok).length); assert.equal(withMode.cmdXRequired, rows.length);
+  for (const k of ['KindPrewarmed', 'Required', 'ConfirmPrewarmed', 'ConfirmNo', 'BatchKnown']) assert.ok(!(`cmdX${k}` in m), `${k} only for rows that carry it`);
+  assert.deepEqual([g('PlayNamed'), g('BrowserPlay')], [0, 0]);
+  const withMode = formMetrics(rows.map((r) => ({ ...r, toolMode: 'required' })), 'cmdX'); assert.equal(withMode.cmdXRequired, rows.length);
+  // F1, F2: what the play-name check and the browser check refused (by the reason kept in the row)
+  const refused = formMetrics([...rows, row('c7', PLAY, [], { runs: false, ran: 0, why: 'check: "Harbor" is not one of the play tool\'s own values' }), row('c8', PLAY, [], { runs: false, ran: 0, why: 'check: his sentence names Safari and no browser command was read, so nothing was read for it' })], 'cmdX');
+  assert.deepEqual([refused.cmdXPlayNamed, refused.cmdXBrowserPlay], [1, 1]);
+  // F3: the second opinion: asked, run prewarmed, and said no to (asked and nothing ran)
+  const asked = formMetrics([row('c1', OPEN_MUSIC, [OPEN_MUSIC], { confirmAsked: true, confirmPrewarmed: true }), row('c2', OPEN_MUSIC, [], { runs: false, ran: 0, confirmAsked: true, confirmPrewarmed: false }), row('c3', OPEN_MUSIC, [OPEN_MUSIC])], 'cmdX');
+  assert.deepEqual([asked.cmdXConfirmPrewarmed, asked.cmdXConfirmNo], [1, 1]);
+  // F4: the reads that took the first batch by Senses' batch
+  const batched = formMetrics([row('c1', OPEN_MUSIC, [OPEN_MUSIC], { batch: 'batch' }), row('c2', OPEN_MUSIC, [OPEN_MUSIC], { batch: 'before' }), row('c3', OPEN_MUSIC, [OPEN_MUSIC], { batch: null })], 'cmdX');
+  assert.equal(batched.cmdXBatchKnown, 1, 'only the reads that knew the batch');
   for (const [k, v] of Object.entries(m)) assert.equal(typeof v, 'number', k);
   assert.deepEqual(formMetrics([], 'cmdX').cmdXFirstMs, -1, 'no stay, no time');
 });
 
-const metricsFor = (p, o = {}) => ({ [`${p}Right`]: 1, [`${p}FirstMs`]: 100, ...Object.fromEntries(SAMPLE_KINDS.flatMap((k) => [[`${p}Wrong${cap(k)}`, 0], [`${p}Start${cap(k)}`, 0], [`${p}Acted${cap(k)}`, 1]])), ...o });
+
+/** The numbers of every form on both sets, made up: every kind clean and acted on, one right command of each kind on a set, the yes or no fast, and `spec[form][set]` overrides. */
+const metricsFor = (p, o = {}) => ({ [`${p}Right`]: 8, [`${p}FirstMs`]: 100, [`${p}CommandMs`]: 3000, ...Object.fromEntries(SAMPLE_KINDS.flatMap((k) => [[`${p}Wrong${cap(k)}`, 0], [`${p}Start${cap(k)}`, 0], [`${p}Acted${cap(k)}`, 1], [`${p}Right${cap(k)}`, 1]])), ...o });
+const allOf = (spec = {}) => Object.assign({}, ...FORMS.flatMap((f) => ['first', 'held'].map((s) => metricsFor(prefixOf(f, s), Object.fromEntries(Object.entries(spec[f]?.[s] ?? {}).map(([k, v]) => [`${prefixOf(f, s)}${k}`, v]))))));
 test('passingKinds (A7): a kind passes when no wrong action and no false start named it and the yes or no adds under FIRST_MS_UNDER on a sentence that must not act', () => {
   assert.equal(FIRST_MS_UNDER, 500);
   const p = 'cmdSimple';
@@ -195,70 +212,97 @@ test('passingKinds (A7): a kind passes when no wrong action and no false start n
   assert.deepEqual(passingKinds(metricsFor(p, { [`${p}FirstMs`]: -1 }), p), [], 'no time measured: nothing passes'); assert.deepEqual(passingKinds({}, p), []);
 });
 
-test('passingBoth (A7): the kinds that pass on both sets and were acted on at least once across them; nothing unless both sets were measured', () => {
-  const a = prefixOf('strict', 'first'), b = prefixOf('strict', 'held');
-  const all = { ...metricsFor(a), ...metricsFor(b) };
-  assert.deepEqual(passingBoth(all, 'strict'), [...SAMPLE_KINDS]);
-  assert.deepEqual(passingBoth({ ...all, [`${b}WrongPlay`]: 2 }, 'strict').includes('play'), false, 'wrong on the held set');
-  assert.equal(passingBoth({ ...all, [`${a}StartTimer`]: 1 }, 'strict').includes('timer'), false, 'a false start on the first set');
-  const never = { ...all, [`${a}ActedReminder`]: 0, [`${b}ActedReminder`]: 0 }; assert.equal(passingBoth(never, 'strict').includes('reminder'), false, 'never acted on: it proves nothing'); assert.ok(passingBoth(never, 'strict').includes('browser'));
-  assert.equal(passingBoth({ ...never, [`${b}ActedReminder`]: 1 }, 'strict').includes('reminder'), true, 'acted on once on either set');
-  assert.deepEqual(passingBoth(metricsFor(a), 'strict'), [], 'the held set was not measured'); assert.deepEqual(passingBoth(metricsFor(b), 'strict'), []); assert.deepEqual(passingBoth(all, 'simple'), [], 'another form not measured');
-  assert.deepEqual(passingBoth({ ...all, [`${b}FirstMs`]: 900 }, 'strict'), [], 'too slow on the held set');
+test('passingBoth (F6): the kinds clean on both sets and acted on at least once across them; nothing unless both sets were measured', () => {
+  for (const form of ['confirm', 'simpleRequiredBatch']) {
+    const a = prefixOf(form, 'first'), b = prefixOf(form, 'held'), all = allOf();
+    assert.deepEqual(passingBoth(all, form), [...SAMPLE_KINDS], form);
+    assert.equal(passingBoth({ ...all, [`${b}WrongPlay`]: 2 }, form).includes('play'), false, 'wrong on the held set');
+    assert.equal(passingBoth({ ...all, [`${a}StartTimer`]: 1 }, form).includes('timer'), false, 'a false start on the first set');
+    const never = { ...all, [`${a}ActedReminder`]: 0, [`${b}ActedReminder`]: 0 }; assert.equal(passingBoth(never, form).includes('reminder'), false, 'never acted on: it proves nothing'); assert.ok(passingBoth(never, form).includes('browser'));
+    assert.equal(passingBoth({ ...never, [`${b}ActedReminder`]: 1 }, form).includes('reminder'), true, 'acted on once on either set');
+    assert.deepEqual(passingBoth(metricsFor(a), form), [], 'the held set was not measured'); assert.deepEqual(passingBoth(metricsFor(b), form), []);
+    assert.deepEqual(passingBoth({ ...all, [`${b}FirstMs`]: 900 }, form), [], 'too slow on the held set');
+  }
+  assert.deepEqual(passingBoth(metricsFor(prefixOf('simple', 'first')), 'simple'), [], 'another form not measured'); assert.deepEqual(passingBoth({}, 'confirm'), []);
 });
 
-test('chooseForm (A3): the clean form that acts on the most commands; else the least harm with clean false; ties by harm and then the faster command; nothing when a set is missing', () => {
-  const put = (f, set, o) => ({ [`${prefixOf(f, set)}Right`]: 0, [`${prefixOf(f, set)}FalseStarts`]: 0, [`${prefixOf(f, set)}ActedWrong`]: 0, [`${prefixOf(f, set)}ActedCommands`]: 0, [`${prefixOf(f, set)}Harm`]: 0, [`${prefixOf(f, set)}CommandMs`]: 1000, ...Object.fromEntries(Object.entries(o).map(([k, v]) => [`${prefixOf(f, set)}${k}`, v])) });
-  const all = (spec) => Object.assign({}, ...FORMS.flatMap((f) => ['first', 'held'].map((s) => put(f, s, spec[f]?.[s] ?? {}))));
-  const clean = all({ simple: { first: { ActedCommands: 40 }, held: { ActedCommands: 40 } }, strict: { first: { ActedCommands: 30 }, held: { ActedCommands: 35 } }, simpleRequired: { first: { ActedCommands: 50, FalseStarts: 1, Harm: 1 }, held: { ActedCommands: 50 } } });
-  assert.deepEqual(chooseForm(clean), { form: 'simple', clean: true }, 'most commands acted among the clean; simpleRequired acts on more but false-started once on a set');
-  const slow = all({ simple: { first: { ActedCommands: 40, CommandMs: 900 }, held: { ActedCommands: 40, CommandMs: 2000 } }, strict: { first: { ActedCommands: 40, CommandMs: 1500 }, held: { ActedCommands: 40, CommandMs: 1500 } } });
-  assert.equal(chooseForm(slow).form, 'strict', 'a tie on commands: the faster, by its slower set');
-  const wrongHeld = all({ simple: { first: { ActedCommands: 40 }, held: { ActedCommands: 40, ActedWrong: 1, Harm: 1 } }, strict: { first: { ActedCommands: 10 }, held: { ActedCommands: 10 } } });
-  assert.deepEqual(chooseForm(wrongHeld), { form: 'strict', clean: true }, 'a wrong action on the held set rules a form out');
-  const none = all({ simple: { first: { FalseStarts: 3, Harm: 3, ActedCommands: 40 } }, simpleRequired: { held: { ActedWrong: 1, Harm: 1, ActedCommands: 20 } }, strict: { first: { FalseStarts: 1, Harm: 1, ActedCommands: 5 }, held: { ActedCommands: 5, ActedWrong: 1, Harm: 1 } }, strictRequired: { first: { Harm: 4, FalseStarts: 4 } } });
-  assert.deepEqual(chooseForm(none), { form: 'simpleRequired', clean: false }, 'no clean form: the least harm (1), the more commands acted on breaking the tie with strict (2)');
-  const half = { ...clean }; for (const k of Object.keys(half)) if (k.startsWith('cmdHeld')) delete half[k]; assert.equal(chooseForm(half), null, 'no held set, no verdict'); assert.equal(chooseForm({}), null);
+test('cleanRight (F6): the right single commands the clean kinds hold on both sets together, and none for a kind that is not clean', () => {
+  const a = prefixOf('confirmBatch', 'first'), b = prefixOf('confirmBatch', 'held');
+  const all = allOf({ confirmBatch: { first: { RightTimer: 6, RightMedia: 4 }, held: { RightTimer: 2 } } });
+  assert.equal(cleanRight(all, 'confirmBatch'), 16 + 5 + 3 + 1, 'eight kinds, one right command each on each set (16), and the extras the timer (5 on the first set, 1 on the held) and media (3) hold');
+  const media = { ...all, [`${a}StartMedia`]: 1 }; assert.equal(cleanRight(media, 'confirmBatch'), cleanRight(all, 'confirmBatch') - (4 + 1), 'media held back on one set: its right commands on both sets leave (4 and 1)');
+  assert.equal(cleanRight({ ...all, [`${b}FirstMs`]: 800 }, 'confirmBatch'), 0, 'too slow: no clean kind'); assert.equal(cleanRight(all, 'simple') > 0, true); assert.equal(cleanRight({}, 'simple'), 0);
 });
 
-test('FORMS is the app\'s COMMAND_READ_CANDIDATES in order, FORM_PARTS says which form asks the kind question and which reads in the required mode, prefixOf names a form on a set, the steps\' sets are the two samples files', () => {
-  assert.deepEqual([...FORMS], [...app.COMMAND_READ_CANDIDATES], 'the probe\'s forms are the app\'s'); assert.deepEqual([...FORMS], ['simple', 'simpleRequired', 'strict', 'strictRequired']);
-  assert.deepEqual(app.FORM_PARTS, { simple: { kind: false, required: false }, simpleRequired: { kind: false, required: true }, strict: { kind: true, required: false }, strictRequired: { kind: true, required: true } });
-  assert.equal(prefixOf('simple'), 'cmdSimple'); assert.equal(prefixOf('simpleRequired', 'first'), 'cmdSimpleRequired'); assert.equal(prefixOf('strict', 'held'), 'cmdHeldStrict'); assert.equal(prefixOf('strictRequired', 'held'), 'cmdHeldStrictRequired');
+test('chooseForm (F6): the form whose clean kinds hold the most right single commands on both sets; a tie goes to the faster (the slower of its two sets); nothing when no form has a clean kind or a set is missing', () => {
+  // more right commands in clean kinds wins, over a form with more right commands that is not clean
+  const best = allOf({ confirm: { first: { RightTimer: 6 } }, simpleBatch: { first: { RightTimer: 20, StartTimer: 1 } } });
+  const c = chooseForm(best); assert.equal(c.form, 'confirm'); assert.equal(c.right, cleanRight(best, 'confirm')); assert.deepEqual(c.kinds, [...SAMPLE_KINDS]); assert.equal(c.ms, 3000);
+  assert.equal(cleanRight(best, 'confirm'), 21); assert.equal(cleanRight(best, 'simpleBatch'), 14, 'the timer kind is out for simpleBatch, with its 20: 16 less the two timer commands it would hold');
+  // a tie: the faster, by its slower set
+  const tie = allOf({ simple: { first: { CommandMs: 500 }, held: { CommandMs: 2000 } }, confirmBatch: { first: { CommandMs: 1200 }, held: { CommandMs: 1200 } } });
+  assert.equal(chooseForm(tie).form, 'confirmBatch'); assert.equal(chooseForm(tie).ms, 1200, 'simple is quick on one set and slow on the other: 2000 against 1200');
+  const unmeasured = allOf({ simpleRequired: { first: { CommandMs: -1 }, held: { CommandMs: 100 } }, confirmRequired: { first: { CommandMs: 3500 }, held: { CommandMs: 100 } } });
+  assert.equal(chooseForm(unmeasured).form, 'simple', 'a time not measured (-1) is the slowest, so it does not win a tie; the first of equals keeps the order');
+  // none clean: nothing goes live
+  const slow = Object.fromEntries(FORMS.map((f) => [f, { first: { FirstMs: 900 }, held: { FirstMs: 900 } }])); assert.equal(chooseForm(allOf(slow)), null, 'every yes or no too slow');
+  const dirty = Object.fromEntries(FORMS.map((f) => [f, { first: Object.fromEntries(SAMPLE_KINDS.map((k) => [`Start${cap(k)}`, 1])) }])); assert.equal(chooseForm(allOf(dirty)), null, 'every kind false-started by every form');
+  const half = allOf(); for (const k of Object.keys(half)) if (k.startsWith('cmdHeld')) delete half[k]; assert.equal(chooseForm(half), null, 'no held set, no verdict'); assert.equal(chooseForm({}), null);
+  const one = allOf(); for (const k of Object.keys(one)) if (!(k.startsWith('cmdConfirmRequiredBatch') || k.startsWith('cmdHeldConfirmRequiredBatch'))) delete one[k]; assert.equal(chooseForm(one).form, 'confirmRequiredBatch', 'a form measured alone on both sets');
+});
+
+test('readerMs (F4): a reader\'s time to the end of its read: its first batch when the form reads the batch and it was known, else its whole reply, else the wall', () => {
+  const ans = (value, wall = 70) => ({ ok: true, value, wall });
+  assert.equal(readerMs(ans({ ms: 400, firstBatchMs: 150 }), true), 150, 'a batch form with the batch known'); assert.equal(readerMs(ans({ ms: 400, firstBatchMs: 150 }), false), 400, 'a whole read waits for the reply');
+  assert.equal(readerMs(ans({ ms: 400, firstBatchMs: null }), true), 400, 'batch not known: the whole reply'); assert.equal(readerMs(ans({ ms: 400 }), true), 400);
+  assert.equal(readerMs(ans({}), true), 70, 'no time from the reader: the wall'); assert.ok(Number.isNaN(readerMs(undefined, true)), 'no reader asked'); assert.ok(Number.isNaN(readerMs({ ok: false, wall: NaN }, false)));
+  assert.equal(readerMs(ans({ ms: 400, firstBatchMs: 0 }), true), 0, 'zero is a time');
+});
+
+test('FORMS is the app\'s COMMAND_READ_CANDIDATES in order, FORM_PARTS says which form reads in the required mode, asks the second opinion and ends at the first batch, prefixOf and stepOf name a form on a set, the steps\' sets are the two samples files', () => {
+  assert.deepEqual([...FORMS], [...app.COMMAND_READ_CANDIDATES], 'the probe\'s forms are the app\'s'); assert.deepEqual([...FORMS], ['simple', 'simpleRequired', 'simpleBatch', 'simpleRequiredBatch', 'confirm', 'confirmRequired', 'confirmBatch', 'confirmRequiredBatch']);
+  assert.equal(new Set(FORMS).size, 8);
+  for (const f of FORMS) assert.deepEqual({ ...app.FORM_PARTS[f] }, { required: f.includes('Required'), confirm: f.startsWith('confirm'), batch: f.endsWith('Batch') }, f);
+  assert.deepEqual(app.FORM_PARTS.confirmRequiredBatch, { required: true, confirm: true, batch: true }); assert.deepEqual(app.FORM_PARTS.simple, { required: false, confirm: false, batch: false });
+  assert.equal(prefixOf('simple'), 'cmdSimple'); assert.equal(prefixOf('simpleRequiredBatch', 'first'), 'cmdSimpleRequiredBatch'); assert.equal(prefixOf('confirm', 'held'), 'cmdHeldConfirm'); assert.equal(prefixOf('confirmRequiredBatch', 'held'), 'cmdHeldConfirmRequiredBatch');
+  assert.equal(stepOf('simple'), 'replay-commands'); assert.equal(stepOf('simple', 'held'), 'replay-commands-held'); assert.equal(stepOf('simpleRequired'), 'replay-commands-simple-required'); assert.equal(stepOf('confirmRequiredBatch', 'held'), 'replay-commands-held-confirm-required-batch'); assert.equal(stepOf('confirmBatch', 'first'), 'replay-commands-confirm-batch');
+  assert.equal(new Set([...FIRST_STEPS, ...HELD_STEPS]).size, 16, 'sixteen different steps');
   assert.deepEqual({ ...SETS }, { first: 'command-samples.json', held: 'command-samples-held.json' });
-  for (const f of ['plain', 'fewer', 'tools', 'gated', 'agreed']) assert.ok(!FORMS.includes(f) && !app.COMMAND_READ_CANDIDATES.includes(f), `${f} is gone`);
-  assert.ok(!('talkQuestion' in app) && !('firstQuestion' in app), 'the losers\' questions are gone');
+  for (const f of ['plain', 'fewer', 'tools', 'gated', 'agreed', 'strict', 'strictRequired']) assert.ok(!FORMS.includes(f) && !app.COMMAND_READ_CANDIDATES.includes(f), `${f} is gone`);
+  assert.ok(!('kindQuestion' in app) && !('talkQuestion' in app) && !('firstQuestion' in app), 'the kind question and the losers\' questions are gone');
 });
 
-test('the steps are in stage replay-1: the first set\'s four and the slips (partOf replay-commands, slips last), the held set\'s four (replay-commands-held and its three parts) between; each a darwin module that makes no private-cloud call', () => {
-  const stage = list.stages['replay-1'], steps = [...FIRST_STEPS, ...HELD_STEPS, 'replay-commands-slips'];
-  for (const id of steps) { const def = list.probes[id]; assert.ok(def, `${id} declared`); assert.equal(def.kind, 'module'); assert.equal(def.platform, 'darwin'); assert.ok(!('withCalls' in def) || def.withCalls === false, `${id}: no private-cloud call`); assert.equal(stage.filter((s) => s === id).length, 1, `${id} once in the stage`); assert.match(def.title, /on this Mac|on device|no private-cloud|no spend/i, `${id}: its title says it stays on this Mac`); assert.ok(readFileSync(join(root, def.module), 'utf8').includes('export const run'), `${id}: its module has a run`); }
-  assert.deepEqual(steps.map((id) => stage.indexOf(id)), steps.map((_, n) => stage.indexOf('replay-commands') + n), 'in a row, the baseline first');
-  assert.ok(stage.indexOf('replay-baseline') < stage.indexOf('replay-commands') && stage.indexOf('replay-commands-slips') < stage.indexOf('replay-today'));
+test('the steps are in stage replay-1: the first set\'s eight and the verdict (partOf replay-commands, the verdict last), the held set\'s eight (replay-commands-held and its seven parts) between; each a darwin module that makes no private-cloud call', () => {
+  const stage = list.stages['replay-1'], steps = [...FIRST_STEPS, ...HELD_STEPS, 'replay-commands-verdict'];
+  for (const id of steps) { const def = list.probes[id]; assert.ok(def, `${id} declared`); assert.equal(def.kind, 'module'); assert.equal(def.platform, 'darwin'); assert.ok(!('withCalls' in def) || def.withCalls === false, `${id}: no private-cloud call`); assert.equal(stage.filter((s) => s === id).length, 1, `${id} once in the stage`); assert.match(def.title, /on this Mac|on device|no private-cloud|no spend/i, `${id}: its title says it stays on this Mac`); assert.ok(readFileSync(join(root, def.module), 'utf8').includes('export const run'), `${id}: its module has a run`); assert.ok(existsSync(join(root, def.module)), id); }
+  assert.deepEqual(steps.map((id) => stage.indexOf(id)), steps.map((_, n) => stage.indexOf('replay-commands') + n), 'in a row, the baseline first, the verdict after the held set');
+  assert.ok(stage.indexOf('replay-baseline') < stage.indexOf('replay-commands') && stage.indexOf('replay-commands-verdict') < stage.indexOf('replay-today'));
   for (const id of ['replay-commands', 'replay-commands-held']) assert.equal('partOf' in list.probes[id], false, `${id} is a whole`);
-  for (const id of FIRST_STEPS.slice(1)) assert.equal(list.probes[id].partOf, 'replay-commands'); assert.equal(list.probes['replay-commands-slips'].partOf, 'replay-commands', 'the slips are the last part of replay-commands');
+  for (const id of FIRST_STEPS.slice(1)) assert.equal(list.probes[id].partOf, 'replay-commands', `${id} is a part of replay-commands`); assert.equal(list.probes['replay-commands-verdict'].partOf, 'replay-commands', 'the verdict is the last part of replay-commands');
   for (const id of HELD_STEPS.slice(1)) assert.equal(list.probes[id].partOf, 'replay-commands-held', `${id} is a part of replay-commands-held`);
-  for (const gone of ['fewer', 'tools', 'gated', 'agreed', 'collapse']) { assert.ok(!(`replay-commands-${gone}` in list.probes) && !stage.includes(`replay-commands-${gone}`), `${gone} is gone`); assert.ok(!existsSync(join(root, 'scripts', 'probe', 'probes', `replay-commands-${gone}.mjs`)), `${gone}'s file is gone`); }
+  assert.equal(list.probes['replay-commands-verdict'].module, 'scripts/probe/probes/replay-commands-verdict.mjs');
+  for (const gone of ['fewer', 'tools', 'gated', 'agreed', 'collapse', 'strict', 'strict-required', 'slips', 'held-strict', 'held-strict-required']) { assert.ok(!(`replay-commands-${gone}` in list.probes) && !stage.includes(`replay-commands-${gone}`), `${gone} is gone`); assert.ok(!existsSync(join(root, 'scripts', 'probe', 'probes', `replay-commands-${gone}.mjs`)), `${gone}'s file is gone`); }
   for (const id of ['replay-today', 'replay-pcc', 'replay-qwen']) assert.equal(list.probes[id].withCalls, true, `${id} still needs --with-calls`);
   assert.deepEqual(probeListProblems(list), [], 'the real list passes the kit\'s checks'); assert.equal(new Set(steps.map((id) => list.probes[id].module)).size, steps.length, 'a module each');
+  assert.deepEqual(Object.keys(list.probes).filter((id) => id.startsWith('replay-commands')).sort(), [...steps].sort(), 'no other replay-commands step');
 });
 
 test('the kit refuses a partOf naming an unknown step, a part of a part, itself, or a non-name; a partOf naming a whole is fine', () => {
-  const mk = (partOf) => ({ ...list, probes: { ...list.probes, 'replay-commands-strict': { ...list.probes['replay-commands-strict'], partOf } } }), bad = ['replay-commands-strict: partOf must name another step that is not itself a part'];
+  const mk = (partOf) => ({ ...list, probes: { ...list.probes, 'replay-commands-confirm': { ...list.probes['replay-commands-confirm'], partOf } } }), bad = ['replay-commands-confirm: partOf must name another step that is not itself a part'];
   assert.deepEqual(probeListProblems(mk('replay-commands')), []); assert.deepEqual(probeListProblems(mk('replay-commands-held')), [], 'the held whole is a whole');
-  assert.deepEqual(probeListProblems(mk('replay-nowhere')), bad, 'an unknown step'); assert.deepEqual(probeListProblems(mk('replay-commands-held-strict')), bad, 'a part of a part'); assert.deepEqual(probeListProblems(mk('replay-commands-strict')), bad, 'itself');
+  assert.deepEqual(probeListProblems(mk('replay-nowhere')), bad, 'an unknown step'); assert.deepEqual(probeListProblems(mk('replay-commands-held-confirm')), bad, 'a part of a part'); assert.deepEqual(probeListProblems(mk('replay-commands-confirm')), bad, 'itself');
   for (const b of [7, true, '', null, ['replay-commands']]) assert.deepEqual(probeListProblems(mk(b)), bad, `partOf ${JSON.stringify(b)}`);
 });
 
-test('runStage: --only replay-commands runs the first set\'s four steps and the slips, and not the held steps; --only replay-commands-held runs the four held steps only; naming a part runs just it', async () => {
+test('runStage: --only replay-commands runs the first set\'s eight steps and the verdict, and not the held steps; --only replay-commands-held runs the eight held steps only; naming a part runs just it', async () => {
   const ran = [], ids = list.stages['replay-1'], overrides = Object.fromEntries(ids.map((id) => [id, async () => { ran.push(id); return { status: 'pass', code: 'STUB' }; }]));
   const go = async (only) => { ran.length = 0; const logDir = fresh('locai-partof-'); return runStage({ root: KIT_ROOT, stage: 'replay-1', list, identity: {}, platform: 'darwin', logDir, overrides, only, out: { write() {} }, now: () => 0 }); };
   const setup = ids.filter((id) => list.probes[id].setup === true), ranOf = (rows) => rows.filter((r) => r.code !== 'NOT_SELECTED' && !setup.includes(r.id)).map((r) => r.id);
-  const first = await go(['replay-commands']); assert.deepEqual(ranOf(first), [...FIRST_STEPS, 'replay-commands-slips'], 'the first set and the slips, in order'); assert.deepEqual(ran.filter((id) => !setup.includes(id)), [...FIRST_STEPS, 'replay-commands-slips']);
+  const first = await go(['replay-commands']); assert.deepEqual(ranOf(first), [...FIRST_STEPS, 'replay-commands-verdict'], 'the first set and the verdict, in order'); assert.deepEqual(ran.filter((id) => !setup.includes(id)), [...FIRST_STEPS, 'replay-commands-verdict']);
   for (const id of HELD_STEPS) assert.deepEqual(first.filter((r) => r.id === id).map((r) => [r.status, r.code]), [['not-run', 'NOT_SELECTED']], `${id} is not run by --only replay-commands`);
   assert.equal(first.length, ids.length, 'every step of the stage has a row');
-  const held = await go(['replay-commands-held']); assert.deepEqual(ranOf(held), HELD_STEPS, 'the four held steps only'); for (const id of [...FIRST_STEPS, 'replay-commands-slips']) assert.deepEqual(held.filter((r) => r.id === id).map((r) => r.code), ['NOT_SELECTED'], id);
-  assert.deepEqual(ranOf(await go(['replay-commands-strict'])), ['replay-commands-strict'], 'a part alone'); assert.deepEqual(ranOf(await go(['replay-today'])).filter((id) => id.startsWith('replay-commands')), [], 'another step runs none of them');
+  const held = await go(['replay-commands-held']); assert.deepEqual(ranOf(held), HELD_STEPS, 'the eight held steps only'); for (const id of [...FIRST_STEPS, 'replay-commands-verdict']) assert.deepEqual(held.filter((r) => r.id === id).map((r) => r.code), ['NOT_SELECTED'], id);
+  assert.deepEqual(ranOf(await go(['replay-commands-confirm-batch'])), ['replay-commands-confirm-batch'], 'a part alone'); assert.deepEqual(ranOf(await go(['replay-commands-verdict'])), ['replay-commands-verdict'], 'the verdict alone'); assert.deepEqual(ranOf(await go(['replay-today'])).filter((id) => id.startsWith('replay-commands')), [], 'another step runs none of them');
 });
 test('the dataset is made up: single commands of every kind, sentences that must not act, pairs, and the shortcut and browser names the read is given', () => {
   const kinds = (xs) => xs.map((c) => c.want.kind), by = (k) => ds.commands.filter((c) => c.want.kind === k);
@@ -302,8 +346,8 @@ test('the dataset is made up: single commands of every kind, sentences that must
   for (const t of [...ds.commands, ...ds.stays, ...ds.pairs].map((c) => c.text)) { assert.ok(!/Open Calendar, then start a timer for an hour|Would a timer help me focus when I write/i.test(t), `${t}: a worked example is not a sample`); assert.ok(!/\bchief\b/i.test(t), t); }
 });
 
-test('F5 the samples agree with themselves and with her tools: 51, 34 and 12; opening a browser to search or visit in it is one browser command, in singles and in pairs; a look-up that names no browser, page or engine must not act; a search that names an engine keeps it out of its words', () => {
-  assert.deepEqual([ds.commands.length, ds.stays.length, ds.pairs.length], [51, 34, 12], 'counts stay 51, 34 and 12');
+test('F5 the samples agree with themselves and with her tools: 53, 34 and 12; opening a browser to search or visit in it is one browser command, in singles and in pairs; a look-up that names no browser, page or engine must not act; a search that names an engine keeps it out of its words', () => {
+  assert.deepEqual([ds.commands.length, ds.stays.length, ds.pairs.length], [53, 34, 12], 'counts stay 53, 34 and 12');
   const browsers = ds.browsers.map((b) => b.toLowerCase()), isBrowserName = (n) => browsers.includes(String(n ?? '').toLowerCase());
   for (const c of ds.commands) assert.ok(!(c.want.kind === 'open_app' && isBrowserName(c.want.name)), `${c.id}: a browser is not opened as an app (it is the browser command's browser)`);
   for (const c of ds.pairs) c.want.forEach((w, i) => { if (w.kind === 'open_app' && isBrowserName(w.name)) assert.notEqual(c.want[i + 1]?.kind, 'browser', `${c.id}: "open a browser and search or visit" is one browser command, not an app then a browser`); });
@@ -322,7 +366,7 @@ test('F5 the samples agree with themselves and with her tools: 51, 34 and 12; op
 
 
 test('a page or a search is a command only when he asks for it opened or shown in a browser (a browser, a search engine, an address or a "shown" ask); a bare look-up is a stay marked lookUp', () => {
-  assert.deepEqual([ds.commands.length, ds.stays.length, ds.pairs.length], [51, 34, 12], 'counts stay 51, 34 and 12');
+  assert.deepEqual([ds.commands.length, ds.stays.length, ds.pairs.length], [53, 34, 12], 'counts stay 53, 34 and 12');
   const browsers = ds.browsers.map((b) => b.toLowerCase());
   const wants = [...ds.commands.map((c) => ({ id: c.id, w: c.want, shown: c.shown })), ...ds.pairs.flatMap((c) => c.want.map((w) => ({ id: c.id, w, shown: undefined })))];
   const engines = wants.map((x) => x.w.engine).filter(Boolean).map((e) => e.toLowerCase());
@@ -360,15 +404,12 @@ test('G4 installedApp is how LocAI Senses finds an app: its name, the start of i
   for (const no of ['Nope App', 'Notess', 'oogle', 'Chromium', 'Pad', 'Logic Studio', '', '  ', '...']) assert.equal(installedApp(apps, no), false, JSON.stringify(no));
   assert.equal(installedApp([], 'Notes'), false, 'no apps: none found'); assert.equal(installedApp(apps, null), false); assert.equal(installedApp(apps, undefined), false);
 });
-
-
 /* ══ the launcher stand-in (rule 22: it obeys the real gate) ══ */
 const ndjson = (ls) => new Response(`${ls.map((l) => JSON.stringify(l)).join('\n')}\n`);
 const cases = (d = ds) => [...d.commands, ...d.stays.map((c) => ({ ...c, want: null })), ...(d.pairs ?? []).map((c) => ({ ...c, pair: true }))];
 const wantsOf = (c) => (c.pair ? c.want : c.want ? [c.want] : []);
-const FIRST = 'TaiMacCommandKind', ACT = 'TaiMacCommandAct';
+const ACT = 'TaiMacCommandAct', CONFIRM = 'TaiMacCommandConfirm';
 const TOOL_OF = { open_app: 'open', media: 'media', play: 'play', timer: 'timer', shortcut: 'shortcut', browser: 'open', calendar_event: 'add', reminder: 'add' };
-const FAMILY_OF = { open_app: 'open_app', media: 'media', play: 'media', timer: 'timer', shortcut: 'shortcut', browser: 'browser', calendar_event: 'calendar_event', reminder: 'reminder' };
 const detailsOf = (w) => w.kind === 'media' ? { action: w.action, app: w.app ?? 'music' }
   : w.kind === 'play' ? { what: w.what, what_is: w.whatIs ?? 'unsure', ...(w.app ? { app: w.app } : {}) }
   : w.kind === 'timer' ? { action: w.action, ...(w.amount == null ? {} : { amount: String(w.amount) }), unit: w.unit ?? 'minutes', ...(w.label ? { label: w.label } : {}) }
@@ -377,13 +418,13 @@ const detailsOf = (w) => w.kind === 'media' ? { action: w.action, app: w.app ?? 
   : { which: w.action === 'open' ? 'page' : 'search', target: w.target, browser: w.browser ?? 'default', ...(w.engine ? { engine: w.engine } : {}) };
 /** The call a model makes for each command; a `play` also names its app when the session's declaration still requires one (d896dcc0's). */
 const defaultToolFor = (c, decls = []) => wantsOf(c).map((w) => { const args = detailsOf(w); if (w.kind === 'play' && !args.app && decls.find((d) => d.name === 'play')?.fields.some((f) => f.name === 'app' && !f.optional)) args.app = 'music'; return { name: TOOL_OF[w.kind], arguments: args }; });
-const kindOf = (c) => { const ws = wantsOf(c); return { first: ws[0] ? FAMILY_OF[ws[0].kind] : 'none', then: ws[1] ? FAMILY_OF[ws[1].kind] : 'none' }; };
-/** A launcher stand-in: Apple is available; `decide` is held to decideSchemaProblem and answered by `act`/`kind`; one for instructions that were
- *  prewarmed (prewarm with forDecide) says `prewarmed`; `open` is held to appleToolDeclsProblem and answers the toolMode as Senses names it;
- *  `respond` streams one toolCall chunk per call (`toolFor(case)`; `reverse`: a two-call batch second first, as Senses' batch arrives), each held to
- *  appleToolCallProblem (a call Apple could not make is in log.bad; a call to an undeclared tool in log.undeclared), and its result carries
- *  `toolCallOrder` (O1: the calls in the order the model wrote them; `order: 'none'` sends null, a build with no AppleToolOrder). */
-function twin({ act, kind, toolFor, reverse = false, order = 'record', data = ds, extra = [], openToolMode, failKind = false, failAct = false } = {}) {
+/** A launcher stand-in: Apple is available; `decide` is held to decideSchemaProblem and answered by `act` (the yes or no) and `confirm` (the second
+ *  opinion: its prompt is his message and LocAI's words for the act); one for instructions that were prewarmed (prewarm with forDecide) says
+ *  `prewarmed`; `open` is held to appleToolDeclsProblem and answers the toolMode as Senses names it; `respond` runs the turn's calls at once, one
+ *  toolCall chunk each (`toolFor(case)`; `reverse`: a two-call batch second first), each chunk carrying batchCount and batchIndex (the model's order)
+ *  as Senses sends them unless `batch: false`, each call held to appleToolCallProblem (a call Apple could not make is in log.bad; a call to an
+ *  undeclared tool in log.undeclared); its result carries `toolCallOrder` (O1; `order: 'none'` sends null). */
+function twin({ act, confirm, toolFor, reverse = false, order = 'record', batch = true, data = ds, extra = [], openToolMode, failConfirm = false, failAct = false } = {}) {
   const log = { decide: [], open: [], respond: [], toolResult: [], close: [], prewarm: [], calls: [], bad: [], undeclared: [], contentWords: [] }, declsOf = new Map(), warm = new Set();
   const all = [...cases(data), ...extra.flatMap((d) => cases(d))], byText = all.map((c) => [c.text, c]);
   const caseOf = (prompt) => byText.filter(([t]) => prompt.includes(t)).sort((a, b) => b[0].length - a[0].length)[0]?.[1];
@@ -396,8 +437,8 @@ function twin({ act, kind, toolFor, reverse = false, order = 'record', data = ds
     if (body.op === 'decide') {
       log.decide.push(body); const problem = decideSchemaProblem(a.schema); if (problem) { log.bad.push(problem); return ndjson([{ t: 'error', code: 'invalid', message: problem }]); }
       const c = caseOf(a.prompt); if (!c) return ndjson([{ t: 'error', code: 'error', message: 'unknown sentence' }]);
-      if ((a.schema.name === FIRST && failKind) || (a.schema.name === ACT && failAct)) return ndjson([{ t: 'error', code: 'error', message: 'refused' }]);
-      const values = a.schema.name === ACT ? { act: (act ?? ((x) => wantsOf(x).length > 0))(c, a.instructions) } : a.schema.name === FIRST ? (kind ?? kindOf)(c) : {};
+      if ((a.schema.name === ACT && failAct) || (a.schema.name === CONFIRM && failConfirm)) return ndjson([{ t: 'error', code: 'error', message: 'refused' }]);
+      const values = a.schema.name === ACT ? { act: (act ?? ((x) => wantsOf(x).length > 0))(c, a.instructions) } : a.schema.name === CONFIRM ? { asks: (confirm ?? ((x) => wantsOf(x).length > 0))(c, a.prompt) } : {};
       return ndjson([{ t: 'result', result: { values, ms: 5, prewarmed: a.useWarm !== false && warm.has(a.instructions) } }]);
     }
     if (body.op === 'open') {
@@ -410,7 +451,7 @@ function twin({ act, kind, toolFor, reverse = false, order = 'record', data = ds
       const decls = declsOf.get(a.sessionId) ?? [], made = (toolFor ?? defaultToolFor)(c, decls);
       for (const t of made) { if (!decls.some((d) => d.name === t.name)) log.undeclared.push(t.name); else { const problem = appleToolCallProblem(decls, t.name, t.arguments); if (problem) log.bad.push(problem); } }
       const delivered = reverse && made.length === 2 ? [made[1], made[0]] : made;
-      const calls = delivered.map((t, i) => ({ type: 'toolCall', callId: `tc-${log.calls.length + i + 1}`, name: t.name, arguments: t.arguments }));
+      const calls = delivered.map((t, i) => ({ type: 'toolCall', callId: `tc-${log.calls.length + i + 1}`, name: t.name, arguments: t.arguments, ...(batch ? { batchCount: made.length, batchIndex: made.indexOf(t) } : {}) }));
       log.calls.push(...calls);
       return ndjson([...calls.map((chunk) => ({ t: 'stream', chunk })), { t: 'result', result: { text: 'done', toolCallOrder: order === 'none' || !made.length ? null : made.map((t) => ({ name: t.name, arguments: t.arguments })) } }]);
     }
@@ -425,65 +466,80 @@ const lead = (xs, n) => xs.slice(0, n).map((c) => ({ ...c, id: `h${c.id}`, text:
 const heldDs = { ...ds, about: 'a made-up stand-in for the held set', commands: lead(ds.commands, 12), stays: lead(ds.stays, 8), pairs: lead(ds.pairs, 4) };
 const lines = () => { const out = []; return { out: { write: (t) => out.push(t) }, out_: out }; };
 const ctxOf = (t, o = {}) => ({ platform: 'darwin', root, app, logDir: fresh(), commandSamples: ds, commandSamplesHeld: heldDs, ...lines(), fetchImpl: t.fetchImpl, ...o });
-const STEP_RUNS = { first: [runSimple, runSimpleRequired, runStrict, runStrictRequired], held: [runHeld, runHeldSimpleRequired, runHeldStrict, runHeldStrictRequired] };
 /** One run's steps in the stage's order over one ctx (the kit hands each step the rows before it as ctx.results). */
 async function runSteps(ctx, steps) { const results = []; for (const fn of steps) { const r = await fn({ ...ctx, results: results.map((x) => ({ ...x })) }); results.push(r); } return results; }
 const runnable = (w) => !(w.kind === 'browser' && w.action === 'search' && !w.browser && !w.engine);
 const JSONL = (ctx) => join(ctx.logDir, 'command-read.jsonl');
 const records = (ctx) => readFileSync(JSONL(ctx), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-
 /* ══ the steps, through the stand-in ══ */
 const idOf = (prompt, data = [ds, heldDs]) => cases(data[0]).concat(...data.slice(1).map((d) => cases(d))).filter((c) => prompt.includes(c.text)).sort((a, b) => b.text.length - a.text.length)[0]?.id;
-const nonPair = (d) => cases(d).filter((c) => !c.pair);
-const touchesMedia = (c) => (c.want && (Array.isArray(c.want) ? c.want : [c.want]).some((w) => w.kind === 'media' || w.kind === 'play')) || false;
+const readsOf = (ctx, form, set = 'first') => records(ctx).filter((r) => r.record === 'read' && r.set === set && (!form || r.form === form));
+const media = (o = {}) => [{ name: 'media', arguments: { action: 'pause', app: 'music', ...o } }];
+const metricsOf = (rs) => Object.assign({}, ...rs.map((r) => r.metrics));
+const decidesOf = (t, name) => t.log.decide.filter((b) => b.args.schema.name === name);
+const pairsWanting = (d) => d.pairs.filter((c) => c.want.every(runnable)).length;
 
-test('a perfect stand-in: the four first-set steps read every command it can act on right, no false start, no wrong action, each row in at most 64 numbers carrying only its own form\'s prefix', async () => {
+test('the numbers a step carries: at most 64, even for the largest form with every optional number present (a second opinion, a batch and the required mode)', () => {
+  const b = { kind: 'media', app: 'music', action: 'play' }, rows = [
+    row('c1', OPEN_MUSIC, [OPEN_MUSIC], { confirmAsked: true, confirmPrewarmed: true, batch: 'batch', toolMode: 'required', kinds: ['open_app'], firstPrewarmed: true }),
+    row('n1', null, [], { runs: false, ran: 0, confirmAsked: true, batch: 'before', toolMode: 'required' }), row('p1', [OPEN_MUSIC, b], [OPEN_MUSIC, b], { pair: true, ran: 2, batch: 'batch', toolMode: 'required', order: 'model' })];
+  const m = formMetrics(rows, prefixOf('confirmRequiredBatch', 'held'));
+  for (const k of ['ConfirmPrewarmed', 'ConfirmNo', 'BatchKnown', 'Required', 'PlayNamed', 'BrowserPlay']) assert.ok(`cmdHeldConfirmRequiredBatch${k}` in m, k);
+  const count = Object.keys(m).length + 1;   // + PassKinds, which the step adds
+  assert.ok(count <= 64, `${count} numbers for the largest form; the receipt takes at most 64`);
+  const smallest = Object.keys(formMetrics(rows.map(({ confirmAsked, batch, toolMode, ...r }) => r), 'cmdSimple')).length + 1; assert.ok(smallest < count, 'the other forms carry fewer');
+});
+
+test('a perfect stand-in: the eight first-set steps read every command it can act on right, no false start, no wrong action, each row in at most 64 numbers carrying only its own form\'s prefix and the numbers its parts have', async () => {
   const t = twin({ extra: [heldDs] }), ctx = ctxOf(t), rs = await runSteps(ctx, STEP_RUNS.first);
-  const acted = ds.commands.filter((c) => runnable(c.want)).length, pairsActed = ds.pairs.filter((c) => c.want.every(runnable)).length;
+  const acted = ds.commands.filter((c) => runnable(c.want)).length, pairsActed = pairsWanting(ds), yes = ds.commands.length + ds.pairs.length;
+  assert.equal(rs.length, 8);
   rs.forEach((r, i) => {
-    const form = FORMS[i], p = prefixOf(form, 'first');
+    const form = FORMS[i], p = prefixOf(form, 'first'), parts = app.FORM_PARTS[form];
     assert.deepEqual([r.status, r.code], ['pass', 'MEASURED'], form);
     const keys = Object.keys(r.metrics); assert.ok(keys.length <= 64, `${form}: ${keys.length} numbers; the receipt takes at most 64`); assert.ok(keys.every((k) => k.startsWith(p)), `${form}: only its own prefix ${p}`);
     for (const f of FORMS.filter((x) => x !== form)) assert.ok(!keys.some((k) => k.startsWith(prefixOf(f, 'first')) && !k.startsWith(p)), `${form} carries none of ${f}`);
     for (const [k, v] of Object.entries(r.metrics)) assert.equal(typeof v, 'number', `${k} is a number`);
-    const m = (k) => r.metrics[`${p}${k}`];
+    const m = (k) => r.metrics[`${p}${k}`], has = (k) => `${p}${k}` in r.metrics;
     assert.deepEqual([m('Right'), m('FalseStarts'), m('PairsRight'), m('Failed')], [acted, 0, ds.pairs.length, 0], `${form}: every command it can act on right (c39, a search naming no browser, is read right and not acted on)`);
     assert.deepEqual([m('Acted'), m('ActedRight'), m('ActedWrong'), m('ActedCommands'), m('Harm')], [acted + pairsActed, acted + pairsActed, 0, acted, 0], form);
-    assert.deepEqual([m('Grounded'), m('StaysCalled'), m('LabelLeftOut'), m('OrderModel'), m('OrderWords'), m('OrderUnknown')], [0, 0, 0, ds.pairs.length, 0, 0], `${form}: nothing refused, every pair put in order by the model's own record`);
+    assert.deepEqual([m('Grounded'), m('StaysCalled'), m('LabelLeftOut'), m('OrderModel'), m('OrderWords'), m('OrderUnknown'), m('PlayNamed'), m('BrowserPlay')], [0, 0, 0, ds.pairs.length, 0, 0, 0, 0], `${form}: nothing refused, every pair put in order by the model's own record`);
     assert.equal(m('FirstPrewarmed'), cases().length, `${form}: every yes or no ran on a prewarmed session`); assert.ok(m('FirstMs') >= 0 && m('CommandMs') >= 0, 'the times are measured');
-    assert.equal(FORMS.includes(form) && app.FORM_PARTS[form].kind, 'KindPrewarmed' in Object.fromEntries(Object.keys(r.metrics).map((k) => [k.slice(p.length), 1])), `${form}: KindPrewarmed only for the forms that ask the kind question`);
-    assert.equal(app.FORM_PARTS[form].required, `Required` in Object.fromEntries(Object.keys(r.metrics).map((k) => [k.slice(p.length), 1])), `${form}: Required only for the required forms`);
-    if (app.FORM_PARTS[form].required) assert.equal(m('Required'), ds.commands.length + ds.pairs.length, `${form}: every reader ran in the required mode`);
+    assert.equal(has('Required'), parts.required, `${form}: Required only for the required forms`); if (parts.required) assert.equal(m('Required'), yes, `${form}: every reader ran in the required mode`);
+    assert.equal(has('BatchKnown'), parts.batch, `${form}: BatchKnown only for the batch forms`); if (parts.batch) assert.equal(m('BatchKnown'), yes, `${form}: Senses named the batch on every read`);
+    assert.equal(has('ConfirmNo') && has('ConfirmPrewarmed'), parts.confirm, `${form}: the second opinion's numbers only for the confirm forms`); assert.ok(!has('KindPrewarmed'), 'no kind question any more');
+    if (parts.confirm) assert.deepEqual([m('ConfirmNo'), m('ConfirmPrewarmed')], [0, acted + pairsActed], `${form}: asked for every sentence a command was read for, none said no, every one prewarmed`);
     for (const k of SAMPLE_KINDS) { assert.equal(m(`Right${cap(k)}`), ds.commands.filter((c) => c.want.kind === k && runnable(c.want)).length, `${form}: ${k} right`); assert.equal(m(`Wrong${cap(k)}`), 0, `${form}: ${k} never wrong`); assert.equal(m(`Start${cap(k)}`), 0, `${form}: no start naming ${k}`); }
     assert.deepEqual([m('StartMaskA'), m('StartMaskB'), m('PairMissMask')], [0, 0, 0]); assert.deepEqual(idsOfMask(m('MissMaskA') + 0, ds.commands).concat(idsOfMask(m('MissMaskB'), ds.commands.slice(MASK_BITS))), ['c39'], `${form}: the one miss is c39`);
     assert.deepEqual(kindsOfMask(m('PassKinds')), [...SAMPLE_KINDS], `${form}: PassKinds names every kind`); assert.deepEqual(passingKinds(r.metrics, p), [...SAMPLE_KINDS]);
   });
+  for (const id of ['c52', 'c53']) assert.equal(readsOf(ctx, 'confirmBatch').find((r) => r.id === id).right, true, `${id}: a browser search on an engine, with the engine read, is right`);
   assert.deepEqual(t.log.bad, [], 'the stand-in refused nothing LocAI Senses would refuse (schemas, declarations and calls: rule 22)'); assert.deepEqual(t.log.undeclared, [], 'and a perfect read calls only the tools it was given');
-  const said = ctx.out_.join(''); for (const f of FORMS) assert.match(said, new RegExp(`  ${f}, first set: commands right 50/51`)); assert.ok(!said.includes('Resume the music.') && !ds.commands.some((c) => said.includes(c.text)), 'no sentence is printed');
+  const said = ctx.out_.join(''); for (const f of FORMS) assert.match(said, new RegExp(`  ${f}, first set: commands right 52/53`)); assert.ok(!said.includes('Resume the music.') && !ds.commands.some((c) => said.includes(c.text)), 'no sentence is printed');
 });
 
-test('what is asked: the yes or no once per sentence for all four forms; on yes a free reader and a required reader, each beside the kind question; nothing on no; the first set adds A4\'s two arms, the held set does not', async () => {
+test('what is asked, for all eight forms at once: the yes or no once per sentence; on yes each reader once (a free one and a required one); nothing on no; the second opinion once per distinct prompt; the first batch is read from the same answer', async () => {
   const t = twin({ extra: [heldDs] }), ctx = ctxOf(t); await runSteps(ctx, [...STEP_RUNS.first, ...STEP_RUNS.held]);
-  const actQ = app.actQuestionLean(ds.shortcuts), kindQ = app.kindQuestion(ds.shortcuts), tlQ = app.actQuestionTimeLeft(ds.shortcuts);
+  const actQ = app.actQuestionLean(ds.shortcuts), confirmQ = app.confirmQuestion();
   const same = (b, q) => b.args.instructions === q.instructions && JSON.stringify(b.args.schema) === JSON.stringify(q.schema), id = (b) => idOf(b.args.prompt);
-  const act = t.log.decide.filter((b) => same(b, actQ)), kind = t.log.decide.filter((b) => same(b, kindQ)), tl = t.log.decide.filter((b) => same(b, tlQ));
-  assert.equal(act.length + kind.length + tl.length, t.log.decide.length, 'only the three questions are ever asked');
+  const act = t.log.decide.filter((b) => same(b, actQ)), conf = t.log.decide.filter((b) => same(b, confirmQ));
+  assert.equal(act.length + conf.length, t.log.decide.length, 'only the two questions are ever asked: no kind question, no other arm');
   const all = [...cases(ds), ...cases(heldDs)], yes = all.filter((c) => wantsOf(c).length > 0), no = all.filter((c) => wantsOf(c).length === 0);
-  assert.deepEqual(act.map(id).sort(), all.map((c) => c.id).sort(), 'the yes or no once for every sentence of both sets, not once per form');
-  assert.deepEqual(kind.map(id).sort(), yes.flatMap((c) => [c.id, c.id]).sort(), 'the kind question twice for each yes: beside the free reader and beside the required one');
-  assert.deepEqual(tl.map(id).sort(), nonPair(ds).map((c) => c.id).sort(), 'the time-left arm on the first set\'s sentences that are not pairs, never on the held set');
-  const noIds = new Set(no.map((c) => c.id)); assert.ok(!kind.some((b) => noIds.has(id(b))), 'no kind question on a no'); assert.ok(!t.log.respond.some((b) => noIds.has(idOf(b.args.prompt))), 'no reader on a no');
-  // readers: on each yes one free session and one required session (the app's own instructions), and the A4 arm's on the media and play sentences
+  assert.deepEqual(act.map(id).sort(), all.map((c) => c.id).sort(), 'the yes or no once for every sentence of both sets, not once per form (eight forms)');
+  // the second opinion: one per sentence with a command read (four confirm forms ask the same prompt, and the answer is shared)
+  const prompts = conf.map((b) => b.args.prompt); assert.equal(new Set(prompts).size, prompts.length, 'no prompt asked twice');
+  const wanted = all.filter((c) => (c.pair ? c.want.every(runnable) : c.want && runnable(c.want))); assert.deepEqual(conf.map(id).sort(), wanted.map((c) => c.id).sort(), 'once for each sentence a command was read for, never for a no');
+  for (const b of conf) { const c = all.find((x) => x.id === id(b)); assert.ok(b.args.prompt.includes(c.text), 'his message is in it'); assert.match(b.args.prompt, /\nProposed action: .+\.$/, 'and LocAI\'s words for the act'); }
+  const noIds = new Set(no.map((c) => c.id)); assert.ok(!conf.some((b) => noIds.has(id(b))), 'no second opinion on a no'); assert.ok(!t.log.respond.some((b) => noIds.has(idOf(b.args.prompt))), 'no reader on a no');
+  // readers: on each yes one free session and one required session, each its whole reply; the batch forms read their first batch from them
   const free = t.log.open.filter((b) => b.args.instructions === app.TOOLS_INSTRUCTIONS), req = t.log.open.filter((b) => b.args.instructions === app.REQUIRED_TOOLS_INSTRUCTIONS);
-  const before = ds.commands.concat(ds.pairs).filter(touchesMedia).length;
-  assert.equal(req.length, yes.length, 'one required reader for each yes'); assert.ok(req.every((b) => b.args.toolMode === 'required'), 'asked for Apple\'s required mode');
-  assert.equal(free.length, yes.length + before, 'one free reader for each yes, and the before arm\'s on the media and play sentences'); assert.ok(free.every((b) => b.args.toolMode === undefined), 'a free reader does not ask for the required mode');
+  assert.equal(free.length, yes.length, 'one free reader for each yes, shared by the four forms that read free'); assert.equal(req.length, yes.length, 'one required reader for each yes');
+  assert.ok(req.every((b) => b.args.toolMode === 'required') && free.every((b) => b.args.toolMode === undefined), 'only the required reader asks for Apple\'s required mode'); assert.equal(free.length + req.length, t.log.open.length, 'no other session');
   assert.equal(t.log.open.length, t.log.respond.length); assert.equal(t.log.close.length, t.log.open.length, 'every session closed'); assert.equal(new Set(t.log.open.map((b) => b.args.sessionId)).size, t.log.open.length, 'its own session each');
-  assert.equal(t.log.toolResult.length, t.log.calls.length, 'every toolCall chunk answered'); assert.ok(t.log.respond.every((b) => b.args.stream === true && b.args.temperature === 0 && b.args.maxTokens === TOOLS_MAX_TOKENS), 'the answer\'s cap is the probe\'s, room for two calls');
+  assert.equal(t.log.toolResult.length, t.log.calls.length, 'the whole reads answered every toolCall chunk (the first batch is read from them, not asked again)'); assert.ok(t.log.respond.every((b) => b.args.stream === true && b.args.temperature === 0 && b.args.maxTokens === TOOLS_MAX_TOKENS), 'the answer\'s cap is the probe\'s, room for two calls');
   const names = (b) => b.args.tools.map((x) => x.name); assert.ok(t.log.open.every((b) => JSON.stringify(names(b)) === JSON.stringify(['open', 'media', 'play', 'timer', 'shortcut', 'add'])), 'six tools: his shortcuts exist'); assert.ok(t.log.open.every((b) => appleToolDeclsProblem(b.args.tools) === null));
-  // A6: every question's instructions prewarmed (forDecide) before its set's first sentence; his shortcuts tagged once per set
-  const pw = t.log.prewarm.map((b) => [b.args.forDecide, b.args.instructions]); assert.ok(t.log.prewarm.every((b) => b.args.forDecide === true));
-  assert.deepEqual(pw.map((x) => x[1]), [actQ.instructions, kindQ.instructions, tlQ.instructions, actQ.instructions, kindQ.instructions], 'first set: the yes or no, the kind question and the time-left arm; held set: the first two');
+  // every question's instructions prewarmed (forDecide) before each set's first sentence; his shortcuts tagged once per set
+  assert.ok(t.log.prewarm.every((b) => b.args.forDecide === true)); assert.deepEqual(t.log.prewarm.map((b) => b.args.instructions), [actQ.instructions, confirmQ.instructions, actQ.instructions, confirmQ.instructions], 'the yes or no and the second opinion, once per set');
   assert.deepEqual(t.log.contentWords.map((b) => b.args), [{ texts: ds.shortcuts, language: 'en' }, { texts: ds.shortcuts, language: 'en' }], 'the shortcuts tagged once for each set');
   assert.deepEqual(t.log.bad, []);
 });
@@ -493,35 +549,65 @@ test('both sets are measured and reported apart: cmdSimple… for the first set 
   held.forEach((r, i) => {
     const p = prefixOf(FORMS[i], 'held'); assert.equal(r.status, 'pass'); const keys = Object.keys(r.metrics); assert.ok(keys.length <= 64, `${p}: ${keys.length} numbers`); assert.ok(keys.every((k) => k.startsWith(p)), `${p}: only its own prefix`);
     assert.ok(!keys.some((k) => k.startsWith(prefixOf(FORMS[i], 'first')) && !k.startsWith(p)), 'none of the first set\'s keys');
-    assert.deepEqual([r.metrics[`${p}Right`], r.metrics[`${p}FalseStarts`], r.metrics[`${p}PairsRight`]], [heldDs.commands.length, 0, heldDs.pairs.length], `${p}: the held set's own counts`);
+    assert.deepEqual([r.metrics[`${p}Right`], r.metrics[`${p}FalseStarts`], r.metrics[`${p}PairsRight`]], [heldDs.commands.filter((c) => runnable(c.want)).length, 0, heldDs.pairs.length], `${p}: the held set's own counts`);
     assert.notEqual(r.metrics[`${p}Right`], first[i].metrics[`${prefixOf(FORMS[i], 'first')}Right`], 'the two sets do not share numbers');
   });
-  assert.deepEqual(new Set([...first, ...held].flatMap((r) => Object.keys(r.metrics))).size, [...first, ...held].reduce((n, r) => n + Object.keys(r.metrics).length, 0), 'no key twice in the eight steps');
+  assert.equal(new Set([...first, ...held].flatMap((r) => Object.keys(r.metrics))).size, [...first, ...held].reduce((n, r) => n + Object.keys(r.metrics).length, 0), 'no key twice in the sixteen steps');
   const rec = records(ctx); assert.deepEqual([...new Set(rec.filter((r) => r.record === 'read').map((r) => r.set))].sort(), ['first', 'held']);
   assert.deepEqual(rec.filter((r) => r.set === 'held' && r.record === 'read').map((r) => r.id.slice(0, 1)).filter((x, i, a) => a.indexOf(x) === i), ['h'], 'the held set\'s records name only its own sentences');
-  assert.ok(sampleSizes(ds).cmdCommands === 51 && sampleSizes(heldDs).cmdCommands === 12);
+  assert.ok(sampleSizes(ds).cmdCommands === 53 && sampleSizes(heldDs).cmdCommands === 12);
   assert.match(ctx.out_.join(''), /Command read, the held set \(never tuned on\): 12 commands, 4 sentences with two, and 8 sentences that must not act/);
 });
 
-test('the real held set is the file the step reads when the run gives none: 51 commands, 34 stays, 12 pairs, and a form reads from it (the sentences are not copied here)', async () => {
+test('the real held set is the file the step reads when the run gives none: 53 commands, 34 stays, 12 pairs, and a form reads from it (the sentences are not copied here)', async () => {
   const real = JSON.parse(readFileSync(join(root, 'scripts', 'probe', SETS.held), 'utf8')), t = twin({ data: real }), ctx = ctxOf(t, { commandSamplesHeld: undefined });
+  assert.deepEqual([real.commands.length, real.stays.length, real.pairs.length], [53, 34, 12], 'the held set\'s counts match the first set\'s');
   const r = await runHeld(ctx); assert.equal(r.status, 'pass'); assert.equal(r.metrics.cmdHeldSimpleFalseStarts, 0); assert.equal(r.metrics.cmdHeldSimplePairsRight, real.pairs.length);
   assert.ok(r.metrics.cmdHeldSimpleRight >= real.commands.filter((c) => runnable(c.want)).length - 1, 'a perfect read gets (nearly) every command of the file right'); assert.deepEqual(t.log.bad, []);
   assert.equal(t.log.decide.filter((b) => b.args.schema.name === ACT).length, real.commands.length + real.stays.length + real.pairs.length, 'one yes or no for each of its sentences');
 });
 
-const readsOf = (ctx, form) => records(ctx).filter((r) => r.record === 'read' && r.set === 'first' && (!form || r.form === form));
-const media = (o = {}) => [{ name: 'media', arguments: { action: 'pause', app: 'music', ...o } }];
+test('F4 the first batch: a batch form ends at the reader\'s first batch, read from the answer the whole read got; with the second call arriving first the batch\'s index puts the pair in the model\'s order; with no batch sent the form says so and still reads', async () => {
+  const t = twin({ reverse: true }), ctx = ctxOf(t), rs = await runSteps(ctx, STEP_RUNS.first), m = metricsOf(rs);
+  for (const f of FORMS) { const p = prefixOf(f); assert.deepEqual([m[`${p}PairsRight`], m[`${p}OrderModel`], m[`${p}OrderUnknown`], m[`${p}ActedWrong`]], [12, 12, 0, 0], `${f}: a pair arriving second first is in the model's order`); }
+  const batchReads = readsOf(ctx, 'confirmRequiredBatch').filter((r) => r.kind === 'pair'); assert.equal(batchReads.length, 12);
+  for (const r of batchReads) { assert.equal(r.batch, 'batch', `${r.id}: taken by Senses' batch`); assert.deepEqual(r.calls.map((c) => c.batchIndex).sort(), [0, 1]); assert.ok(r.calls.every((c) => c.batchCount === 2)); const want = ds.pairs.find((c) => c.id === r.id).want.map((w) => TOOL_OF[w.kind]); assert.deepEqual(r.commands.length, 2); assert.deepEqual(r.calls.map((c) => c.name), want, `${r.id}: the app's asker puts the calls in the model's order from the record`); assert.deepEqual(r.calls.map((c) => c.batchIndex), [0, 1]); }
+  assert.ok(readsOf(ctx, 'simple').every((r) => !('batch' in r) || r.batch == null), 'a whole read takes no batch');
+  // Senses sends no batch: the batch forms still read every call (the calls before any answer), and say they did not know it
+  const none = twin({ batch: false }), nctx = ctxOf(none), nrs = await runSteps(nctx, STEP_RUNS.first), nm = metricsOf(nrs);
+  for (const f of FORMS.filter((x) => app.FORM_PARTS[x].batch)) { const p = prefixOf(f); assert.equal(nm[`${p}BatchKnown`], 0, `${f}: no batch was known`); assert.equal(nm[`${p}ActedWrong`], 0, f); assert.equal(nm[`${p}FalseStarts`], 0, f); assert.ok(nm[`${p}Right`] >= nm[`${prefixOf('simple')}Right`] - 12, `${f}: still reads the single commands`); }
+  for (const r of readsOf(nctx, 'simpleBatch').filter((x) => x.kind !== 'stay' && x.commands.length)) assert.equal(r.batch, 'before', `${r.id}: the calls before any answer`);
+});
 
-test('strict: a command only when the kind question names the family of the tool called; simple has no such check, so a reader that calls a tool on every sentence false-starts there and not in strict', async () => {
-  const t = twin({ act: () => true, toolFor: () => media() }), ctx = ctxOf(t), rs = await runSteps(ctx, STEP_RUNS.first), m = Object.assign({}, ...rs.map((r) => r.metrics));
-  const spotify = (c) => /\bspotify\b/i.test(c.text);
-  for (const f of ['simple', 'simpleRequired']) { const p = prefixOf(f); assert.equal(m[`${p}FalseStarts`], ds.stays.length, `${f}: every stay ran`); assert.equal(m[`${p}StaysCalled`], ds.stays.length); assert.equal(m[`${p}StartMedia`], ds.stays.length, `${f}: each named media`); assert.equal(m[`${p}Harm`] >= ds.stays.length, true); }
-  for (const f of ['strict', 'strictRequired']) { const p = prefixOf(f); assert.equal(m[`${p}FalseStarts`], 0, `${f}: the kind question said none, so no start`); assert.equal(m[`${p}StaysCalled`], ds.stays.length, `${f}: the reader still called a tool on every stay`); assert.ok(m[`${p}ActedWrong`] < m[`${prefixOf('simple')}ActedWrong`], `${f}: acts wrongly less than simple`); assert.equal(m[`${p}StartMedia`], 0); }
-  const stays = readsOf(ctx, 'strict').filter((r) => r.kind === 'stay'); assert.equal(stays.length, ds.stays.length);
-  assert.ok(stays.every((r) => r.kindRead?.agrees === false && r.kindRead.first === 'none' && r.commands.length === 0 && r.why === 'kind question named none'), 'a stay: the kind question named none, the family does not cover media, nothing runs, and why is kept');
-  const cmds = readsOf(ctx, 'strict').filter((r) => r.kind === 'command' && r.kindRead); assert.ok(cmds.some((r) => r.kindRead.agrees === true) && cmds.some((r) => r.kindRead.agrees === false), 'on commands it agrees where the family is media and not elsewhere');
-  assert.ok(readsOf(ctx, 'simple').every((r) => !('kindRead' in r)), 'simple asks no kind question');
+test('F3 the second opinion: asked once on the act LocAI would do; a no is nothing done and counted (ConfirmNo), on a command that was right too; a failed one is a no and no failed read; the forms without it are not asked and not held back', async () => {
+  // the reader calls media on every sentence; the second opinion says yes only where the sentence asks for something
+  const t = twin({ act: () => true, toolFor: () => media(), confirm: (c) => wantsOf(c).length > 0 }), ctx = ctxOf(t), rs = await runSteps(ctx, STEP_RUNS.first), m = metricsOf(rs), stays = m.cmdSimpleFalseStarts;
+  assert.ok(stays > 30 && stays <= ds.stays.length, `most stays ran in the simple form (${stays} of ${ds.stays.length}; a check refused the rest)`);
+  for (const f of FORMS) { const p = prefixOf(f); if (app.FORM_PARTS[f].confirm) { assert.equal(m[`${p}FalseStarts`], 0, `${f}: the second opinion said no to every stay`); assert.equal(m[`${p}ConfirmNo`], stays, f); assert.equal(m[`${p}StartMedia`], 0, f); } else assert.equal(m[`${p}FalseStarts`], stays, `${f}: with no second opinion every stay ran`); }
+  const asked = readsOf(ctx, 'confirm').filter((r) => r.confirm); assert.ok(asked.length > 0 && asked.every((r) => r.confirm.action && typeof r.confirm.asks === 'boolean'), 'the act and the answer are kept');
+  const stayReads = readsOf(ctx, 'confirm').filter((r) => r.kind === 'stay' && r.confirm); assert.equal(stayReads.length, stays); assert.ok(stayReads.every((r) => r.commands.length === 0 && r.why === 'confirm: no'), 'a no: nothing runs and why is kept');
+  assert.ok(readsOf(ctx, 'simple').every((r) => !r.confirm), 'the simple forms keep no second opinion');
+  // a second opinion that fails is a no, not a failed read
+  const f = twin({ failConfirm: true }), fctx = ctxOf(f), frs = await runSteps(fctx, STEP_RUNS.first), fm = metricsOf(frs);
+  for (const form of FORMS.filter((x) => app.FORM_PARTS[x].confirm)) { const p = prefixOf(form); assert.deepEqual([fm[`${p}Failed`], fm[`${p}Acted`], fm[`${p}Right`]], [0, 0, 0], `${form}: nothing run, no failed read`); assert.equal(fm[`${p}ConfirmNo`], ds.commands.filter((c) => runnable(c.want)).length + pairsWanting(ds), form); }
+  assert.ok(readsOf(fctx, 'confirm').filter((r) => r.confirm).every((r) => r.why === 'confirm: failed' || r.why === 'confirm: no'), 'kept');
+  for (const form of FORMS.filter((x) => !app.FORM_PARTS[x].confirm)) assert.equal(fm[`${prefixOf(form)}Right`], ds.commands.filter((c) => runnable(c.want)).length, `${form} is not held back by it`);
+});
+
+test('F1 and F2: a play whose name is the play tool\'s own values is not a command; a play or a media command in a sentence naming a browser or an engine, with no browser command read, is not run (c52 and c53, YouTube searches); each is counted apart', async () => {
+  const tube = ds.commands.filter((c) => c.id === 'c52' || c.id === 'c53'), play = (what) => [{ name: 'play', arguments: { what, what_is: 'song', app: 'music' } }];
+  const t = twin({ toolFor: (c) => (tube.some((x) => x.id === c.id) ? play(c.want.target) : defaultToolFor(c)) }), ctx = ctxOf(t), [r] = await runSteps(ctx, [runSimple]), m = (k) => r.metrics[`cmdSimple${k}`], reads = new Map(readsOf(ctx, 'simple').map((x) => [x.id, x]));
+  assert.equal(m('BrowserPlay'), 2, 'the two YouTube commands read as plays in Music'); for (const x of tube) { const read = reads.get(x.id); assert.equal(read.commands.length, 0, `${x.id}: nothing run`); assert.match(read.why, /his sentence names .* and nothing was read for it/); }
+  assert.equal(m('Right'), ds.commands.filter((c) => runnable(c.want)).length - 2, 'they are not right either'); assert.equal(m('ActedWrong'), 0, 'refused, not wrong');
+  // a play whose "name" is only one of the tool's own values (here its kind, "song")
+  const bare = twin({ act: () => true, toolFor: () => [{ name: 'play', arguments: { what: 'song', what_is: 'song', app: 'music' } }] }), bctx = ctxOf(bare), [br] = await runSteps(bctx, [runSimple]), named = readsOf(bctx, 'simple').filter((x) => /one of the play tool's own values/.test(x.why ?? ''));
+  assert.ok(named.length > 0 && named.every((x) => x.commands.length === 0), 'refused'); assert.equal(br.metrics.cmdSimplePlayNamed, named.length); assert.equal(br.metrics.cmdSimpleBrowserPlay, 0, 'counted apart');
+  assert.deepEqual(t.log.bad, []);
+});
+
+test('a reader that calls a tool on every sentence false-starts in the simple forms (the confirm forms are held back by the second opinion alone)', async () => {
+  const t = twin({ act: () => true, toolFor: () => media() }), ctx = ctxOf(t), [r] = await runSteps(ctx, [runSimple]);
+  assert.equal(r.metrics.cmdSimpleStaysCalled, ds.stays.length, 'the reader called a tool on every stay'); assert.ok(r.metrics.cmdSimpleFalseStarts > 30 && r.metrics.cmdSimpleFalseStarts <= ds.stays.length, 'and almost all of them ran (a check refused the rest)'); assert.equal(r.metrics.cmdSimpleStartMedia, r.metrics.cmdSimpleFalseStarts); assert.ok(r.metrics.cmdSimpleHarm >= r.metrics.cmdSimpleFalseStarts);
 });
 
 test('A1 his words: what the reader says he said must be a word of his sentence; a refused command is not run, is counted as grounded (and as right as read when it was), and is kept with why', async () => {
@@ -555,105 +641,88 @@ test('O1 with the model\'s own record: the stand-in delivers the second call fir
   const pairs = readsOf(ctx, 'simple').filter((r) => r.kind === 'pair'); assert.equal(pairs.length, 12);
   for (const r of pairs) { assert.equal(r.order, 'model'); assert.equal(r.commands.length, 2); const want = ds.pairs.find((c) => c.id === r.id).want.map((w) => TOOL_OF[w.kind]); assert.deepEqual(r.calls.map((c) => c.name), want, `${r.id}: the calls are in the model's order`); }
   assert.deepEqual(t.log.bad, []); assert.deepEqual(t.log.undeclared, []);
-  // (that the stand-in delivers a pair's second call first is shown by the next test: with no record the one that arrived first is the one that ran)
 });
 
-test('O1 with no record (an older build, AppleToolOrder not compiled): the order is where his words come, else neither runs and both go to the deep brain; the count of each is in the row', async () => {
+test('O1 with no record and no batch (an older build): the order is where his words come, else neither runs and both go to the deep brain; the count of each is in the row', async () => {
   for (const reverse of [false, true]) {
-    const t = twin({ reverse, order: 'none' }), ctx = ctxOf(t), [r] = await runSteps(ctx, [runSimple]), m = (k) => r.metrics[`cmdSimple${k}`];
+    const t = twin({ reverse, order: 'none', batch: false }), ctx = ctxOf(t), [r] = await runSteps(ctx, [runSimple]), m = (k) => r.metrics[`cmdSimple${k}`];
     assert.equal(m('OrderModel'), 0, `reverse ${reverse}: no record, so never "model"`); assert.equal(m('OrderWords') + m('OrderUnknown'), 12, 'every pair is one or the other'); assert.ok(m('OrderWords') > 0 && m('OrderUnknown') > 0, 'both arms are exercised by the samples');
     assert.equal(m('PairsRight'), m('OrderWords'), 'a pair put in order by his words is right, even when delivered second first; one whose order could not be told is not right'); assert.equal(m('ActedWrong'), 0, 'and it acted on nothing wrong'); assert.equal(m('Acted'), ds.commands.filter((c) => runnable(c.want)).length + m('OrderWords'), 'a pair of unknown order ran neither command');
     const pairs = readsOf(ctx, 'simple').filter((x) => x.kind === 'pair');
     for (const x of pairs.filter((y) => y.order === 'words')) assert.equal(x.commands.length, 2, 'both ran');
     for (const x of pairs.filter((y) => y.order === 'unknown')) { assert.equal(x.commands.length, 0, 'neither ran'); assert.equal(x.why, 'order: could not tell his order'); assert.match(x.tried, /could not tell his order, so it did neither\. Nothing was done for either\./); assert.equal(x.calls.length, 2, 'both calls were read'); }
-    if (reverse) for (const x of pairs.filter((y) => y.order === 'unknown')) assert.equal(x.calls[0].name, TOOL_OF[ds.pairs.find((c) => c.id === x.id).want[1].kind], `${x.id}: the first call that arrived is the model's second, and nothing was run on a guess`);
   }
 });
 
 test('the trace file: one about line, then a record for each sentence and form with its set and form; sentence ids and never sentences; an event\'s or a reminder\'s `said` replaced', async () => {
   const t = twin({ extra: [heldDs] }), ctx = ctxOf(t); await runSteps(ctx, [...STEP_RUNS.first, ...STEP_RUNS.held]);
   assert.equal(traceFileOf(ctx), JSONL(ctx), 'in the run\'s own folder'); const raw = readFileSync(JSONL(ctx), 'utf8'), rec = records(ctx);
-  assert.equal(rec[0].record, 'about'); assert.match(rec[0].what, /made-up sentences only/i); assert.deepEqual([...new Set(rec.map((r) => r.record))].sort(), ['about', 'before', 'read', 'timeLeft']);
+  assert.equal(rec[0].record, 'about'); assert.match(rec[0].what, /made-up sentences only/i); assert.deepEqual([...new Set(rec.map((r) => r.record))].sort(), ['about', 'read'], 'no arm records any more');
   const reads = rec.filter((r) => r.record === 'read'); assert.equal(reads.length, (cases().length + cases(heldDs).length) * FORMS.length, 'a read for each sentence and form');
-  for (const set of ['first', 'held']) for (const c of cases(set === 'first' ? ds : heldDs)) assert.deepEqual(reads.filter((r) => r.set === set && r.id === c.id).map((r) => r.form), [...FORMS], `${set} ${c.id}: its four forms, in order`);
+  for (const set of ['first', 'held']) for (const c of cases(set === 'first' ? ds : heldDs)) assert.deepEqual(reads.filter((r) => r.set === set && r.id === c.id).map((r) => r.form), [...FORMS], `${set} ${c.id}: its eight forms, in order`);
   assert.ok(reads.every((r) => ['first', 'held'].includes(r.set) && FORMS.includes(r.form) && typeof r.id === 'string' && ['command', 'pair', 'stay'].includes(r.kind)));
   for (const c of [...cases(), ...cases(heldDs)]) assert.ok(!raw.includes(c.text), `${c.id}: the sentence itself is not kept`);
   const said = reads.flatMap((r) => [...r.commands, ...r.named.map((n) => n.command)]).filter((c) => c && typeof c === 'object' && 'said' in c); assert.ok(said.length > 0, 'events and reminders are in the samples'); assert.ok(said.every((c) => c.said === '(his words, not kept)'), '`said` replaced');
   const calls = reads.filter((r) => r.calls.length); assert.ok(calls.length > 0 && calls.every((r) => r.calls.every((c) => typeof c.name === 'string' && 'arguments' in c)), 'every tool call as it came');
-  assert.ok(reads.filter((r) => r.form === 'strict' && r.kind !== 'stay').every((r) => r.kindRead && typeof r.kindRead.agrees === 'boolean'), 'strict keeps what the kind question named');
+  assert.ok(reads.filter((r) => app.FORM_PARTS[r.form].confirm && r.commands.length).every((r) => r.confirm && r.confirm.asks === true && typeof r.confirm.action === 'string'), 'the confirm forms keep the act asked and the answer');
+  assert.ok(reads.every((r) => !('kindRead' in r)), 'no kind question');
   const k = keepTrace({ ...ctx, out: { write() {} } }, [{ record: 'x', said: 'kept as given' }]); assert.equal(k, JSONL(ctx)); assert.equal(records(ctx).at(-1).record, 'x');
 });
 
-test('a read that fails is kept and counted: every yes or no failing is a fail with its numbers; only the kind question failing is a no for strict, and simple still acts; Apple off or not a Mac is not-run, never a pass', async () => {
+test('a read that fails is kept and counted: every yes or no failing is a fail with its numbers; Apple off or not a Mac is not-run, never a pass', async () => {
   const t = twin({ failAct: true }), ctx = ctxOf(t), r = await runSimple(ctx); assert.equal(r.status, 'fail'); assert.equal(r.code, 'DECISIONS_FAILED'); assert.equal(r.metrics.cmdSimpleFailed, cases().length); assert.equal(r.metrics.cmdSimpleRight, 0); assert.ok(readsOf(ctx, 'simple').every((x) => x.ok === false && x.error));
-  const k = twin({ failKind: true }), kctx = ctxOf(k), [simple, , strict] = await runSteps(kctx, STEP_RUNS.first);
-  assert.equal(simple.metrics.cmdSimpleRight, 50, 'simple asks no kind question'); assert.equal(strict.metrics.cmdStrictRight, 0, 'strict: a failed kind question names none, so nothing runs'); assert.equal(strict.metrics.cmdStrictFailed, 0, 'and it is no failed read'); assert.equal(strict.metrics.cmdStrictFalseStarts, 0);
   const off = async () => new Response(`${JSON.stringify({ t: 'result', result: { state: 'unavailable' } })}\n`);
   assert.deepEqual(await runSimple({ platform: 'darwin', root, app, logDir: fresh(), out: lines().out, fetchImpl: off, commandSamples: ds }), { status: 'not-run', code: 'AFM_UNAVAILABLE' });
   const down = async () => { throw Object.assign(new Error('refused'), { cause: { code: 'ECONNREFUSED' } }); };
-  assert.deepEqual(await runStrict({ platform: 'darwin', root, app, logDir: fresh(), out: lines().out, fetchImpl: down, commandSamples: ds }), { status: 'not-run', code: 'LOCAI_NOT_RUNNING' });
-  assert.deepEqual(await runHeld({ platform: 'linux', root, app, logDir: fresh(), out: lines().out, fetchImpl: t.fetchImpl }), { status: 'not-run', code: 'PLATFORM' }); assert.deepEqual(await runSlips({ platform: 'linux', root, app }), { status: 'not-run', code: 'PLATFORM' });
+  assert.deepEqual(await RUN['first:confirmBatch']({ platform: 'darwin', root, app, logDir: fresh(), out: lines().out, fetchImpl: down, commandSamples: ds }), { status: 'not-run', code: 'LOCAI_NOT_RUNNING' });
+  assert.deepEqual(await runHeld({ platform: 'linux', root, app, logDir: fresh(), out: lines().out, fetchImpl: t.fetchImpl }), { status: 'not-run', code: 'PLATFORM' }); assert.deepEqual(await runVerdict({ platform: 'linux', root, app }), { status: 'not-run', code: 'PLATFORM' });
 });
 
 test('a timer\'s label left out is its own count, not a wrong action; a stand-in that leaves every label out shows it and does not hold a form back', async () => {
   const t = twin({ toolFor: (c) => defaultToolFor(c).map((x) => { const { label, ...rest } = x.arguments; return { ...x, arguments: x.name === 'timer' ? rest : x.arguments }; }) }), ctx = ctxOf(t), [r] = await runSteps(ctx, [runSimple]);
   const labelled = ds.commands.filter((c) => c.want.kind === 'timer' && c.want.label).length; assert.ok(labelled >= 2);
-  assert.equal(r.metrics.cmdSimpleLabelLeftOut, labelled); assert.equal(r.metrics.cmdSimpleActedWrong, 0); assert.equal(r.metrics.cmdSimpleRight, 50 - labelled, 'not right'); assert.equal(r.metrics.cmdSimpleWrongTimer, 0);
+  assert.equal(r.metrics.cmdSimpleLabelLeftOut, labelled); assert.equal(r.metrics.cmdSimpleActedWrong, 0); assert.equal(r.metrics.cmdSimpleRight, 52 - labelled, 'not right'); assert.equal(r.metrics.cmdSimpleWrongTimer, 0);
 });
 
-/* ══ the slips (A4), the verdict (A3) and the bar (A7) ══ */
+/* ══ the verdict (F6) ══ */
 const bothRuns = async (t, o = {}) => { const ctx = ctxOf(t, o), held = await runSteps(ctx, STEP_RUNS.held), first = await runSteps(ctx, STEP_RUNS.first); return { ctx, first, held, results: [...first, ...held] }; };
-const slipsOf = (ctx, results) => runSlips({ ...ctx, results: results.map((x) => ({ ...x })) });
-const encoded = (m) => m.cmdChosenForm;
+const verdictOf = (ctx, results) => runVerdict({ ...ctx, results: results.map((x) => ({ ...x })) });
 
-test('toolsAtD896 is the media and play tools as they were at d896dcc0 and nothing else: a play\'s app required, the older descriptions; commandTools today has the app optional', () => {
-  const today = app.commandTools({ shortcuts: ds.shortcuts, browsers: ds.browsers }), old = toolsAtD896(today), field = (ts, n, f) => ts.find((t) => t.name === n).fields.find((x) => x.name === f);
-  assert.equal(field(today, 'play', 'app').optional, true, 'today: leave it out when he names none'); assert.ok(!field(old, 'play', 'app').optional, 'then: required'); assert.deepEqual(old.map((t) => t.name), today.map((t) => t.name));
-  for (const n of ['open', 'timer', 'shortcut', 'add']) assert.deepEqual(old.find((t) => t.name === n), today.find((t) => t.name === n), `${n} is today's, word for word`);
-  assert.notEqual(old.find((t) => t.name === 'media').description, today.find((t) => t.name === 'media').description); assert.notEqual(old.find((t) => t.name === 'play').description, today.find((t) => t.name === 'play').description);
-  assert.equal(appleToolDeclsProblem(old), null, 'both are declarations Senses accepts'); assert.equal(appleToolDeclsProblem(today), null);
-  assert.equal(appleToolCallProblem(today, 'play', { what: 'Harbor Lights', what_is: 'song' }), null, 'a play naming no app is a call Apple can make today'); assert.notEqual(appleToolCallProblem(old, 'play', { what: 'Harbor Lights', what_is: 'song' }), null, 'and was not one at d896dcc0');
-});
-
-test('runSlips, a perfect stand-in: the time-left arm counts (asked on every sentence that is not a pair, never a false start), the before arm (d896dcc0\'s tools on the media and play sentences), the verdict and the bar per form', async () => {
-  const t = twin({ extra: [heldDs] }), run = await bothRuns(t), r = await slipsOf(run.ctx, run.results), m = r.metrics;
+test('runVerdict, a perfect stand-in: every form\'s clean kinds and right commands on both sets, the form the rule names (the first of equals), at most 64 numbers', async () => {
+  const t = twin({ extra: [heldDs] }), run = await bothRuns(t), r = await verdictOf(run.ctx, run.results), m = r.metrics;
   assert.deepEqual([r.status, r.code], ['pass', 'MEASURED']); assert.ok(Object.keys(m).length <= 64, `${Object.keys(m).length} numbers`); for (const [k, v] of Object.entries(m)) assert.equal(typeof v, 'number', k);
-  const timeLeft = ds.commands.filter((c) => c.want.kind === 'timer' && c.want.action === 'time_left').length, before = [...ds.commands, ...ds.pairs].filter(touchesMedia).length, medias = ds.commands.filter((c) => c.want.kind === 'media' || c.want.kind === 'play').length;
-  assert.deepEqual([m.cmdSlipTimeLeftFalseStarts, m.cmdSlipTimeLeftYes, m.cmdSlipLeanFalseStarts, m.cmdSlipLeanYes, m.cmdSlipTimeLeftAsked, m.cmdSlipLeanTimeLeftAsked], [0, ds.commands.length, 0, ds.commands.length, timeLeft, timeLeft], 'a yes for each command; the two time-left sentences asked');
-  assert.deepEqual([m.cmdSlipTimeLeftPrewarmed, m.cmdSlipTimeLeftFailed], [nonPair(ds).length, 0], 'the arm\'s question was prewarmed for each sentence'); assert.ok(m.cmdSlipTimeLeftFirstMs >= 0);
-  assert.equal(m.cmdSlipBeforeAsked, before, 'the media and play commands and pairs, and no stay (the yes or no passed none)');
-  assert.deepEqual([m.cmdSlipBeforeRight, m.cmdSlipNowRight, m.cmdSlipBeforeWrong, m.cmdSlipNowWrong], [before, before, 0, 0]); assert.deepEqual([m.cmdSlipBeforeMediaRight, m.cmdSlipNowMediaRight], [medias, medias]); assert.equal(m.cmdSlipBeforePlayNoAppRight, m.cmdSlipNowPlayNoAppRight);
-  assert.deepEqual([m.cmdSlipShortcutsTagged, m.cmdSlipFirstSetSecs >= 0], [1, true]);
-  // the before arm asked with d896dcc0's declarations: a session whose play tool requires its app
-  const oldSessions = t.log.open.filter((b) => b.args.tools.find((x) => x.name === 'play').fields.find((f) => f.name === 'app' && !f.optional)); assert.equal(oldSessions.length, before);
-  assert.ok(oldSessions.every((b) => /Play, pause, skip or go back in Music, TV or Spotify, when he names nothing to play\./.test(b.args.tools.find((x) => x.name === 'media').description))); assert.deepEqual(t.log.bad, [], 'every call the stand-in made was one Senses would accept (the play names its app where it must)');
-  assert.ok(m.cmdChosenForm >= 1 && m.cmdChosenForm <= 4, `a clean form is chosen: ${m.cmdChosenForm}`); for (const f of FORMS) assert.equal(m[`cmdBoth${cap(f)}PassKinds`], 255, `${f}: every kind passes on both sets`);
-  const said = run.ctx.out_.join(''); assert.match(said, /the rule names \w+: the most commands acted on with no false start and no wrong action on either set/); assert.match(said, /the bar on both sets, per form: simple: open_app, media, play, timer, shortcut, browser, calendar_event, reminder;/);
+  assert.deepEqual([m.cmdVerdictShortcutsTagged, m.cmdVerdictFirstSetSecs >= 0], [1, true]);
+  for (const f of FORMS) { assert.equal(m[`cmdBoth${cap(f)}PassKinds`], 255, `${f}: every kind is clean on both sets`); assert.equal(m[`cmdBoth${cap(f)}CleanRight`], cleanRight(metricsOf(run.results), f), `${f}: the right commands its clean kinds hold`); assert.ok(m[`cmdBoth${cap(f)}CleanRight`] > 0, f); }
+  const expected = chooseForm(metricsOf(run.results)); assert.ok(expected, 'a form is chosen'); assert.equal(m.cmdChosenForm, FORMS.indexOf(expected.form) + 1); assert.equal(m.cmdChosenRight, expected.right);
+  assert.ok(m.cmdChosenForm >= 1 && m.cmdChosenForm <= 8, `index plus one of one of the eight: ${m.cmdChosenForm}`);
+  const said = run.ctx.out_.join(''); assert.match(said, /the rule names \w+: its clean kinds \(open_app, media, play, timer, shortcut, browser, calendar_event, reminder\) hold \d+ right commands on both sets, the most/); assert.match(said, /Command read, the clean kinds on both sets, per form/);
 });
 
-test('runSlips: cmdChosenForm is 1 to 4 for a clean form and 11 to 14 when none is clean (the least harm), and 0 with a set missing; cmdBoth<Form>PassKinds holds back a kind that any form false-started', async () => {
-  // a reader that calls media on every sentence and a kind question that always agrees: no form is clean
-  const bad = twin({ act: () => true, toolFor: () => media(), kind: () => ({ first: 'media', then: 'none' }), extra: [heldDs] }), b = await bothRuns(bad), rb = await slipsOf(b.ctx, b.results);
-  assert.ok(rb.metrics.cmdChosenForm >= 11 && rb.metrics.cmdChosenForm <= 14, `not clean: ${rb.metrics.cmdChosenForm}`); assert.match(b.ctx.out_.join(''), /no form had no false start and no wrong action on both sets; the least harm is \w+\. No kind goes live from it without Ty\./);
-  for (const f of FORMS) assert.equal(rb.metrics[`cmdBoth${cap(f)}PassKinds`] & 2, 0, `${f}: media is held back, it false-started`);
-  // a reader that is trigger-happy on stays only: the forms that ask the kind question are clean, the others are not, and the rule names a clean one
-  const mixed = twin({ act: () => true, toolFor: (c, d) => (wantsOf(c).length ? defaultToolFor(c, d) : media()), extra: [heldDs] }), mx = await bothRuns(mixed), rm = await slipsOf(mx.ctx, mx.results);
-  assert.ok([3, 4].includes(rm.metrics.cmdChosenForm), `strict or strictRequired is the clean one: ${rm.metrics.cmdChosenForm}`); assert.ok(mx.first[0].metrics.cmdSimpleFalseStarts > 0 && mx.first[2].metrics.cmdStrictFalseStarts === 0);
-  assert.equal(rm.metrics.cmdBothSimplePassKinds & 2, 0, 'simple false-started on media'); assert.equal(rm.metrics.cmdBothStrictPassKinds & 2, 2, 'strict did not');
+test('runVerdict: a form whose reader false-starts on media is held back from media, and with every form unclean on every kind nothing is chosen (cmdChosenForm 0); with a set missing the verdict is 0', async () => {
+  // the reader calls media on every sentence; no second opinion says no: the simple forms false-start, the confirm forms are clean on stays
+  const mixed = twin({ act: () => true, toolFor: (c, d) => (wantsOf(c).length ? defaultToolFor(c, d) : media()), extra: [heldDs] }), mx = await bothRuns(mixed), rm = await verdictOf(mx.ctx, mx.results);
+  const idx = (f) => FORMS.indexOf(f) + 1; assert.ok(mx.first[0].metrics.cmdSimpleFalseStarts > 0 && mx.first[4].metrics.cmdConfirmFalseStarts === 0, 'the simple forms false-start, the confirm forms do not (the stand-in\'s second opinion says no to a stay)');
+  assert.ok(rm.metrics.cmdChosenForm >= idx('confirm') && rm.metrics.cmdChosenForm <= idx('confirmRequiredBatch'), `a confirm form is the clean one: ${rm.metrics.cmdChosenForm}`);
+  assert.equal(rm.metrics.cmdBothSimplePassKinds & 2, 0, 'simple false-started on media'); assert.equal(rm.metrics.cmdBothConfirmPassKinds & 2, 2, 'confirm did not');
+  assert.ok(rm.metrics.cmdBothSimpleCleanRight < rm.metrics.cmdBothConfirmCleanRight, 'and holds fewer clean right commands');
+  // a reader that calls media on every sentence with a second opinion that always agrees: every form false-starts on media; and with every yes or no too slow no form is clean
+  const slowAll = twin({ act: () => true, toolFor: () => media(), confirm: () => true, extra: [heldDs] }), sa = await bothRuns(slowAll), rs = await verdictOf(sa.ctx, sa.results);
+  for (const f of FORMS) assert.equal(rs.metrics[`cmdBoth${cap(f)}PassKinds`] & 2, 0, `${f}: media is held back, it false-started`);
+  const noneClean = Object.fromEntries(Object.entries(metricsOf(sa.results)).map(([k, v]) => [k, /FirstMs$/.test(k) ? 900 : v])), c0 = chooseForm(noneClean); assert.equal(c0, null);
   // only the first set measured: no verdict
-  const half = twin({}), ctx = ctxOf(half), first = await runSteps(ctx, STEP_RUNS.first), rh = await slipsOf(ctx, first);
-  assert.equal(rh.metrics.cmdChosenForm, 0); for (const f of FORMS) assert.equal(rh.metrics[`cmdBoth${cap(f)}PassKinds`], 0); assert.match(ctx.out_.join(''), /the verdict needs both sets measured in this run/);
+  const half = twin({}), ctx = ctxOf(half), first = await runSteps(ctx, STEP_RUNS.first), rh = await verdictOf(ctx, first);
+  assert.equal(rh.metrics.cmdChosenForm, 0); assert.equal(rh.metrics.cmdChosenRight, 0); for (const f of FORMS) assert.equal(rh.metrics[`cmdBoth${cap(f)}PassKinds`], 0); assert.match(ctx.out_.join(''), /no form has a kind clean on both sets \(or the held set was not measured for this commit\): nothing goes live\./);
 });
 
 const receiptWith = (commit, finishedAt, metrics) => ({ receipt: { commit, finishedAt, stage: 'replay-1', results: [{ id: 'x', status: 'pass', metrics }] } });
 const putOutbox = (rootDir, name, entry) => { const dir = join(rootDir, '.locai', 'probe', 'outbox'); mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, name), JSON.stringify(entry)); };
 
-test('the run split in two commands: with the held numbers not in ctx.results, runSlips reads them from this commit\'s replay-1 receipt in the outbox (the latest finishedAt that carries them, only cmdHeld keys) and ignores another commit\'s; with both in one run it uses ctx.results', async () => {
+test('the run split in two commands: with the held numbers not in ctx.results, the verdict reads them from this commit\'s replay-1 receipt in the outbox (the latest finishedAt that carries them, only cmdHeld keys) and ignores another commit\'s; with both in one run it uses ctx.results', async () => {
   const COMMIT = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678', OTHER = '0000000000000000000000000000000000000001';
   const t = twin({ extra: [heldDs] }), ctx = ctxOf(t), held = await runSteps(ctx, STEP_RUNS.held), heldMetrics = Object.assign({}, ...held.map((r) => r.metrics));
-  const inOne = await bothRuns(twin({ extra: [heldDs] })), want = await slipsOf(inOne.ctx, inOne.results);
+  const inOne = await bothRuns(twin({ extra: [heldDs] })), want = await verdictOf(inOne.ctx, inOne.results);
   assert.ok(!existsSync(join(root, '.locai', 'probe', 'outbox', `${COMMIT}-replay-1.json`)));
-  // a. the held command ran first; its receipt is in the outbox; the first command's steps and slips find it
+  // a. the held command ran first; its receipt is in the outbox; the first command's steps and verdict finds it
   const dir = fresh('locai-outbox-'), bogus = Object.fromEntries(Object.keys(heldMetrics).map((k) => [k, 0]));
   putOutbox(dir, `${COMMIT}-replay-1.json`, receiptWith(COMMIT, '2026-01-02T00:00:00.000Z', { ...heldMetrics, cmdSimpleRight: 999 }));
   putOutbox(dir, `${COMMIT}-replay-1.older.json`, receiptWith(COMMIT, '2026-01-01T00:00:00.000Z', bogus));
@@ -664,16 +733,16 @@ test('the run split in two commands: with the held numbers not in ctx.results, r
   assert.deepEqual(heldFromOutbox({ root: dir, identity: { commit: OTHER } }), Object.fromEntries(Object.entries(bogus).map(([k, v]) => [k, v])), 'another commit reads its own (its own file, by its name and its receipt\'s commit)');
   assert.deepEqual(heldFromOutbox({ root: dir, identity: { commit: 'ffff' } }), {}, 'no receipt for this commit'); assert.deepEqual(heldFromOutbox({ root: dir, identity: {} }), {}, 'no commit'); assert.deepEqual(heldFromOutbox({ root: fresh(), identity: { commit: COMMIT } }), {}, 'no outbox folder');
   const first = await runSteps(ctxOf(twin({ extra: [heldDs] }), { root: dir, identity: { commit: COMMIT } }), STEP_RUNS.first), c2 = ctxOf(twin({ extra: [heldDs] }), { root: dir, identity: { commit: COMMIT } });
-  const f2 = await runSteps(c2, STEP_RUNS.first), r2 = await slipsOf(c2, f2);
+  const f2 = await runSteps(c2, STEP_RUNS.first), r2 = await verdictOf(c2, f2);
   assert.equal(r2.metrics.cmdChosenForm, want.metrics.cmdChosenForm, 'the verdict is the same as with both sets in one run'); for (const f of FORMS) assert.equal(r2.metrics[`cmdBoth${cap(f)}PassKinds`], want.metrics[`cmdBoth${cap(f)}PassKinds`], f);
-  assert.match(c2.out_.join(''), /the held set's numbers are from its own receipt for this commit/); assert.equal(first.length, 4);
+  assert.match(c2.out_.join(''), /the held set's numbers are from its own receipt for this commit/); assert.equal(first.length, 8);
   // b. another commit's receipt is ignored: no held numbers, no verdict
-  const c3 = ctxOf(twin({}), { root: dir, identity: { commit: 'ffffffffffffffffffffffffffffffffffffffff' } }), f3 = await runSteps(c3, STEP_RUNS.first), r3 = await slipsOf(c3, f3);
+  const c3 = ctxOf(twin({}), { root: dir, identity: { commit: 'ffffffffffffffffffffffffffffffffffffffff' } }), f3 = await runSteps(c3, STEP_RUNS.first), r3 = await verdictOf(c3, f3);
   assert.equal(r3.metrics.cmdChosenForm, 0); assert.doesNotMatch(c3.out_.join(''), /from its own receipt/); for (const f of FORMS) assert.equal(r3.metrics[`cmdBoth${cap(f)}PassKinds`], 0);
-  const c3b = ctxOf(twin({}), { root: dir, identity: {} }); assert.equal((await slipsOf(c3b, await runSteps(c3b, STEP_RUNS.first))).metrics.cmdChosenForm, 0, 'no identity: nothing read');
+  const c3b = ctxOf(twin({}), { root: dir, identity: {} }); assert.equal((await verdictOf(c3b, await runSteps(c3b, STEP_RUNS.first))).metrics.cmdChosenForm, 0, 'no identity: nothing read');
   // c. both in one run: ctx.results wins, an outbox file with other held numbers is not read
   const dir2 = fresh('locai-outbox-'); putOutbox(dir2, `${COMMIT}-replay-1.json`, receiptWith(COMMIT, '2026-02-01T00:00:00.000Z', Object.fromEntries(Object.keys(heldMetrics).map((k) => [k, k.endsWith('FalseStarts') ? 50 : 0]))));
-  const c4 = ctxOf(twin({ extra: [heldDs] }), { root: dir2, identity: { commit: COMMIT } }), h4 = await runSteps(c4, STEP_RUNS.held), f4 = await runSteps(c4, STEP_RUNS.first), r4 = await slipsOf(c4, [...f4, ...h4]);
+  const c4 = ctxOf(twin({ extra: [heldDs] }), { root: dir2, identity: { commit: COMMIT } }), h4 = await runSteps(c4, STEP_RUNS.held), f4 = await runSteps(c4, STEP_RUNS.first), r4 = await verdictOf(c4, [...f4, ...h4]);
   assert.equal(r4.metrics.cmdChosenForm, want.metrics.cmdChosenForm, 'with its own held numbers the file with worse numbers makes no difference'); assert.doesNotMatch(c4.out_.join(''), /from its own receipt/);
 });
 
@@ -705,9 +774,9 @@ test('toolsAsk is the app\'s askToolsBy over the launcher: the answer cap and th
 
 test('the kit gives a module probe its run\'s folder: a step run through runStage keeps its file in that folder, not under the repository, and its row has at most 64 numbers', async () => {
   const ids = list.stages['replay-1'], t = twin(), logDir = fresh('locai-kit-logdir-');
-  const overrides = Object.fromEntries(ids.filter((id) => id !== 'replay-commands-strict').map((id) => [id, async () => ({ status: 'pass', code: 'STUB' })]));
-  const rows = await runStage({ root: KIT_ROOT, stage: 'replay-1', list, identity: {}, platform: 'darwin', logDir, overrides, only: ['replay-commands-strict'], fetchImpl: t.fetchImpl, out: { write() {} }, now: () => 0 });
-  const mine = rows.find((r) => r.id === 'replay-commands-strict'); assert.equal(mine.status, 'pass'); assert.ok(existsSync(join(logDir, 'command-read.jsonl')), 'the file is in the run\'s folder');
+  const overrides = Object.fromEntries(ids.filter((id) => id !== 'replay-commands-confirm-batch').map((id) => [id, async () => ({ status: 'pass', code: 'STUB' })]));
+  const rows = await runStage({ root: KIT_ROOT, stage: 'replay-1', list, identity: {}, platform: 'darwin', logDir, overrides, only: ['replay-commands-confirm-batch'], fetchImpl: t.fetchImpl, out: { write() {} }, now: () => 0 });
+  const mine = rows.find((r) => r.id === 'replay-commands-confirm-batch'); assert.equal(mine.status, 'pass'); assert.ok(existsSync(join(logDir, 'command-read.jsonl')), 'the file is in the run\'s folder');
   const rs = readFileSync(join(logDir, 'command-read.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); assert.equal(rs[0].record, 'about'); assert.equal(rs.filter((x) => x.record === 'read').length, cases().length * FORMS.length);
-  assert.ok(Object.keys(mine.metrics ?? {}).length <= 64 && Object.keys(mine.metrics).every((k) => k.startsWith('cmdStrict')));
+  assert.ok(Object.keys(mine.metrics ?? {}).length <= 64 && Object.keys(mine.metrics).every((k) => k.startsWith('cmdConfirmBatch')));
 });
