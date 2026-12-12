@@ -24,7 +24,7 @@ import { nativeInvoke } from '../nativeClient';
 import { confirmsRun, declinesRun } from '../shortcutIntents';
 import { askOrRunShortcut } from '../ownerShortcuts';
 
-import { MEDIA_APPS, MEDIA_ACTIONS, PLAY_APPS, PLAY_KINDS, cleanAppName, playWhat, lengthWords, type MacCommand, type MediaApp } from './macCommand';
+import { MEDIA_APPS, MEDIA_ACTIONS, PLAY_APPS, PLAY_KINDS, SEARCH_ENGINES, engineKey, cleanAppName, playWhat, lengthWords, type MacCommand, type MediaApp } from './macCommand';
 import { setTimer, cancelTimer, timersNow, readTimers, leftLine } from '../standing/timers';
 import { addEventFromWords } from '../senses/calendarIntent';
 import { addReminderFromWords } from '../senses/reminderCreate';
@@ -39,13 +39,9 @@ type ActCommand = Exclude<MacCommand, { kind: 'shortcut' } | { kind: 'time_left'
 const MEDIA_NAME: Record<MediaApp, string> = { music: 'Music', tv: 'TV', spotify: 'Spotify' };
 
 /* ── C3: a page or a search, as a web address (pure) ── */
-/** The search engines LocAI holds an address for, by a key made from the name he says (letters and digits only). */
-export const SEARCH_ENGINES: Readonly<Record<string, { name: string; url: string }>> = Object.freeze({
-  google: { name: 'Google', url: 'https://www.google.com/search?q=' }, bing: { name: 'Bing', url: 'https://www.bing.com/search?q=' },
-  duckduckgo: { name: 'DuckDuckGo', url: 'https://duckduckgo.com/?q=' }, yahoo: { name: 'Yahoo', url: 'https://search.yahoo.com/search?p=' },
-  brave: { name: 'Brave Search', url: 'https://search.brave.com/search?q=' }, ecosia: { name: 'Ecosia', url: 'https://www.ecosia.org/search?q=' },
-});
-const engineKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/search$/, '');
+/** The search engines LocAI holds an address for (v6.8.8.8 s6, T3: moved to mac/macCommand.ts, where the browser command is
+ *  made whole from what a brain sent). */
+export { SEARCH_ENGINES } from './macCommand';
 /** What a browser command opens: the web address, the words for her line, and a note when he named an engine LocAI holds
  *  no address for (Google is used, and she says so); or why it is refused (only http and https addresses, never a file,
  *  script or other address). Pure. */

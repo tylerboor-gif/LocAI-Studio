@@ -10,7 +10,9 @@
 
 import Foundation
 
-struct AppleToolField { let name: String; let kind: String; let description: String; let choices: [String] }
+/// v6.8.8.8 s6 (D6): `optional`, the field's own mark (default: required), as `decide`'s fields carry theirs (AppleField).
+/// Before, every tool argument was optional, so through a tool the model could leave out what `decide` must fill in.
+struct AppleToolField { let name: String; let kind: String; let description: String; let choices: [String]; var optional: Bool = false }
 struct AppleToolDecl { let name: String; let description: String; let fields: [AppleToolField] }
 
 enum AppleToolLimits {
@@ -42,7 +44,8 @@ func appleToolDecls(_ raw: Any?) -> (decls: [AppleToolDecl], problem: String?) {
             guard let n = f["name"] as? String, appleToolNameOK(n), let k = f["kind"] as? String, ["string", "enum", "boolean"].contains(k) else { return ([], "Tool \(name): every argument needs a name and kind.") }
             let choices = (f["choices"] as? [String]) ?? []
             if k == "enum" && choices.isEmpty { return ([], "Tool \(name): enum argument \(n) needs choices.") }
-            fields.append(AppleToolField(name: n, kind: k, description: String(((f["description"] as? String) ?? "").prefix(200)), choices: choices))
+            if let o = f["optional"], !(o is NSNull), !(o is Bool) { return ([], "Tool \(name): optional on argument \(n) must be true or false.") }
+            fields.append(AppleToolField(name: n, kind: k, description: String(((f["description"] as? String) ?? "").prefix(200)), choices: choices, optional: (f["optional"] as? Bool) ?? false))
         }
         seen.insert(name)
         out.append(AppleToolDecl(name: name, description: description, fields: fields))

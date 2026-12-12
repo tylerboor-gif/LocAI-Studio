@@ -21,7 +21,7 @@ export function useCheckup(visible: boolean, onFinished?: () => void) {
   useEffect(() => {
     if (!visible) return;
     let live = true;
-    Promise.all([evalsStatus(), evalsList()]).then(([s, l]) => { if (!live) return; setStatus(s); setList(l); if (s.running) setRun(s.running); setFailed(s.failed ?? null); setWithQwen(q => q ?? l.qwenLoaded === true); })
+    Promise.all([evalsStatus(), evalsList()]).then(([s, l]) => { if (!live) return; setStatus(s); setList(l); if (s.running) setRun(s.running); else if (s.last) setRun(s.last); setFailed(s.failed ?? null); setWithQwen(q => q ?? l.qwenLoaded === true); })
       .catch(() => { if (live) setError("LocAI isn't answering, so a check-up can't start right now."); });
     return () => { live = false; };
   }, [visible]);

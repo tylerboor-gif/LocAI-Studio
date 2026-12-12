@@ -48,10 +48,10 @@ proves({ ...C, id: 'v6887.s4.h5.readingOf_and_commandOfReading_read_each_kind_an
 });
 
 proves({ ...C, id: 'v6887.s4.h5.the_questions_and_the_kinds_are_what_is_built_so_far', sourceRef: 'router/commandRead.ts firstFields, firstQuestion, detailQuestion, COMMAND_READ_KINDS, COMMAND_READ_CANDIDATES' }, () => {
-  assert.deepEqual([...COMMAND_READ_CANDIDATES], ['plain', 'fewer', 'tools', 'gated'], 'four candidates (v6.8.8.8 s5 F7: three is gone, gated is new)'); assert.deepEqual([...COMMAND_READ_KINDS], ['none', 'open_app', 'media', 'timer', 'shortcut', 'browser', 'calendar_event', 'reminder']);
+  assert.deepEqual([...COMMAND_READ_CANDIDATES], ['plain', 'fewer', 'tools', 'gated'], 'four candidates (v6.8.8.8 s5 F7: three is gone, gated is new)'); assert.deepEqual([...COMMAND_READ_KINDS], ['none', 'open_app', 'media', 'play', 'timer', 'shortcut', 'browser', 'calendar_event', 'reminder']);
   const none = firstFields(), some = firstFields(NAMES);
   assert.deepEqual(none.map(f => f.name), ['first', 'then'], 'two fields'); assert.deepEqual(some.map(f => f.name), ['first', 'then']);
-  assert.deepEqual(none[0]!.choices, ['none', 'open_app', 'media', 'timer', 'browser', 'calendar_event', 'reminder'], 'no shortcut choice without a shortcut'); assert.deepEqual(some[0]!.choices, [...COMMAND_READ_KINDS]); assert.deepEqual(some[1]!.choices, some[0]!.choices);
+  assert.deepEqual(none[0]!.choices, ['none', 'open_app', 'media', 'play', 'timer', 'browser', 'calendar_event', 'reminder'], 'no shortcut choice without a shortcut'); assert.deepEqual(some[0]!.choices, [...COMMAND_READ_KINDS]); assert.deepEqual(some[1]!.choices, some[0]!.choices);
   assert.equal(firstQuestion(NAMES).schema.name, 'TaiMacCommandKind'); assert.deepEqual(firstQuestion(NAMES).schema.fields, some);
   assert.ok((none[0]!.choices as string[]).includes('none') && /\bnone\b/.test(String(none[0]!.description)), 'what must not act is a choice, and the field says what it is (its meaning is v6888-s5-gate-f.ts\'s)');
   const sm = detailQuestion('media', CHOICES)!.schema.fields as Array<{ name: string; choices?: string[] }>;
@@ -74,7 +74,7 @@ const CTX = { turnIndex: 1, currentTurnId: 'r1' } as unknown as TaiResponderCont
 /** What the read is shown (the first question's answer, and each kind's own by its schema's name) and what it asked, in order. */
 type Script = Record<string, Values | Error>;
 const OPEN_MUSIC: Script = { TaiMacCommandKind: { first: 'open_app', then: 'none' }, TaiAppCommand: { name: 'Music' } };
-const steps = () => { let t = 0; return () => (t += 7); };   // a made-up clock: the first question 7 ms, the whole read 14 ms
+const steps = () => { let t = 0; return () => (t += 7); };   // a made-up clock: every reading moves 7 ms; a question takes two (its start and its end), so a read of two questions is 28 ms
 function rig(o: { way: CommandReadArrangement | null; script?: Script; names?: string[] } = { way: null }) {
   const calls = { decide: 0, facts: 0, asked: [] as string[] }, records: Array<Record<string, any>> = [], extras: Array<readonly unknown[]> = [], said: string[] = [];
   const decide: Decide = (async () => { calls.decide++; return { values: BASE, ms: 3 }; }) as Decide;
@@ -90,7 +90,7 @@ await provesAsync({ ...C, id: 'v6887.s4.h5.the_router_asks_the_read_only_when_it
   assert.equal('command' in off.records.at(-1)!.typed, false, 'the record carries nothing about it');
   const on = rig({ way: 'plain', script: OPEN_MUSIC }), b = await on.ask();
   assert.deepEqual(on.calls.asked, ['TaiMacCommandKind', 'TaiAppCommand'], 'the first question, then the kind\'s own'); assert.ok(on.said.every(x => x === 'Open Music.'), 'with his words'); assert.deepEqual(b.command, { kind: 'open_app', name: 'Music' }); assert.equal(b.commandRead, 'plain'); assert.equal(b.tier, 'apple-model');
-  assert.deepEqual(on.extras, [[]], 'the read adds nothing to the facts call'); assert.equal(on.records.at(-1)!.typed.command, 'open_app'); assert.equal(on.records.at(-1)!.typed.commandRead, 'plain'); assert.equal(on.records.at(-1)!.timings.commandMs, 14, 'the record carries how long the whole read took (a number)');
+  assert.deepEqual(on.extras, [[]], 'the read adds nothing to the facts call'); assert.equal(on.records.at(-1)!.typed.command, 'open_app'); assert.equal(on.records.at(-1)!.typed.commandRead, 'plain'); assert.equal(on.records.at(-1)!.timings.commandMs, 28, 'the record carries how long the whole read took (a number)');
   const none = rig({ way: 'fewer', script: { TaiMacCommandKind: { first: 'none', then: 'none' } } }), n = await none.ask('Do you like Music?'); assert.equal(n.command, undefined, 'none is no command'); assert.equal(none.records.at(-1)!.typed.command, 'none'); assert.deepEqual(none.calls.asked, ['TaiMacCommandKind'], 'one question for a turn that is not a command'); assert.equal(none.records.at(-1)!.typed.commandRead, 'fewer');
   const bad = rig({ way: 'plain', script: { TaiMacCommandKind: { first: 'media', then: 'none' }, TaiMediaCommand: { app: 'music', action: 'stop' } } }), x = await bad.ask(); assert.equal(x.command, undefined, 'details the host cannot use: no command');
   const unlisted = rig({ way: 'plain', script: { TaiMacCommandKind: { first: 'shortcut', then: 'none' }, TaiShortcutCommand: { shortcut: 'Rm Everything' } } }), u = await unlisted.ask(); assert.equal(u.command, undefined, 'a shortcut not in his list is no command');

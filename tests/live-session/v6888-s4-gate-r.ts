@@ -66,12 +66,12 @@ const HIM = PERSONA_RECORD.boss.name;
 const clock = () => { let t = 1000; return () => (t += 7); };   // a made-up clock: every reading of it moves 7 ms
 
 /* ── R2: the same made-up intents, answered in each candidate's own words ── */
-type Want = { kind: 'open_app' | 'media' | 'timer' | 'shortcut' | 'browser' | 'calendar_event' | 'reminder'; v?: Values };
+type Want = { kind: 'open_app' | 'media' | 'play' | 'timer' | 'shortcut' | 'browser' | 'calendar_event' | 'reminder'; v?: Values };
 interface Intent { id: string; said: string; wants: Want[]; commands: MacCommand[] }
 const INTENTS: Intent[] = [
   { id: 'open an app', said: 'A made-up request to open Notes.', wants: [{ kind: 'open_app', v: { name: 'Notes' } }], commands: [{ kind: 'open_app', name: 'Notes' }] },
   { id: 'a pause', said: 'A made-up request to pause.', wants: [{ kind: 'media', v: { action: 'pause', app: 'music' } }], commands: [{ kind: 'media', app: 'music', action: 'pause' }] },
-  { id: 'a named play', said: 'A made-up request to play an album.', wants: [{ kind: 'media', v: { action: 'play', what: 'Paper Lanterns', what_is: 'album', app: 'music' } }], commands: [{ kind: 'play', app: 'music', what: 'Paper Lanterns', whatIs: 'album' }] },
+  { id: 'a named play', said: 'A made-up request to play an album.', wants: [{ kind: 'play', v: { what: 'Paper Lanterns', what_is: 'album', app: 'music' } }], commands: [{ kind: 'play', app: 'music', what: 'Paper Lanterns', whatIs: 'album' }] },
   { id: 'a 30-second timer', said: 'A made-up request for a timer.', wants: [{ kind: 'timer', v: { action: 'set', amount: '30', unit: 'seconds' } }], commands: [{ kind: 'set_timer', ms: 30_000, amount: 30, unit: 'seconds', label: null }] },
   { id: 'a cancel', said: 'A made-up request to cancel the timer.', wants: [{ kind: 'timer', v: { action: 'cancel', unit: 'minutes' } }], commands: [{ kind: 'cancel_timer', label: null }] },
   { id: 'time left', said: 'A made-up question of how long is left.', wants: [{ kind: 'timer', v: { action: 'time_left', unit: 'minutes' } }], commands: [{ kind: 'time_left' }] },
@@ -85,8 +85,8 @@ const INTENTS: Intent[] = [
   { id: 'two of one kind', said: 'A made-up request to open Maps and Photos.', wants: [{ kind: 'open_app', v: { name: 'Maps' } }, { kind: 'open_app', v: { name: 'Photos' } }], commands: [{ kind: 'open_app', name: 'Maps' }, { kind: 'open_app', name: 'Photos' }] },
   { id: 'not a command', said: 'A made-up remark about the weather.', wants: [], commands: [] },
 ];
-const SCHEMA_KIND: Record<string, Want['kind'] | 'open'> = { TaiAppCommand: 'open_app', TaiMediaCommand: 'media', TaiTimerCommand: 'timer', TaiShortcutCommand: 'shortcut', TaiBrowserCommand: 'browser', TaiOpenCommand: 'open' };
-const TOOL_OF: Record<Want['kind'], string> = { open_app: 'open', media: 'media', timer: 'timer', shortcut: 'shortcut', browser: 'open', calendar_event: 'add', reminder: 'add' };   // s5 F6: five tools
+const SCHEMA_KIND: Record<string, Want['kind'] | 'open'> = { TaiAppCommand: 'open_app', TaiMediaCommand: 'media', TaiPlayCommand: 'play', TaiTimerCommand: 'timer', TaiShortcutCommand: 'shortcut', TaiBrowserCommand: 'browser', TaiOpenCommand: 'open' };
+const TOOL_OF: Record<Want['kind'], string> = { open_app: 'open', media: 'media', play: 'play', timer: 'timer', shortcut: 'shortcut', browser: 'open', calendar_event: 'add', reminder: 'add' };   // s5 F6: five tools; s6 D7: six (a control and a named play are two)
 /** What a candidate names a kind (fewer: opening an app, a page or a search is `open`; tools: the tool's name). */
 const nameOf = (cand: Candidate, w: Want) => (cand === 'fewer' && (w.kind === 'open_app' || w.kind === 'browser') ? 'open' : cand === 'tools' || cand === 'gated' ? TOOL_OF[w.kind] : w.kind);
 const openValues = (w: Want): Values => (w.kind === 'open_app' ? { which: 'app', target: w.v!.name, browser: 'default' } : { which: w.v!.action === 'open' ? 'page' : 'search', target: w.v!.target, browser: w.v!.browser, ...(w.v!.engine ? { engine: w.v!.engine } : {}) });
@@ -213,14 +213,14 @@ await provesAsync({ ...C, id: 'v6888.s4.r2.every_decide_schema_a_candidate_sends
       const s = scriptedAsk(cand, it), t = scriptedTools(it); await readCommand(it.said, { candidate: cand, ask: s.ask, askTools: t.askTools, choices, now: clock() });
       for (const q of s.log) { seen++; names.add(q.name); assert.equal(decideSchemaProblem(q.schema), null, `${cand} / ${it.id} / ${label}: ${q.name}: ${decideSchemaProblem(q.schema)}`); assert.ok(q.schema.fields.length <= 4, `${q.name}: at most four fields`); }
     }
-    assert.ok(seen > 200); for (const n of ['TaiMacCommandKind', 'TaiMacCommandAct', 'TaiOpenCommand', 'TaiAppCommand', 'TaiMediaCommand', 'TaiTimerCommand', 'TaiShortcutCommand', 'TaiBrowserCommand']) assert.ok(names.has(n), `${n} was sent and checked`);
+    assert.ok(seen > 200); for (const n of ['TaiMacCommandKind', 'TaiMacCommandAct', 'TaiOpenCommand', 'TaiAppCommand', 'TaiMediaCommand', 'TaiPlayCommand', 'TaiTimerCommand', 'TaiShortcutCommand', 'TaiBrowserCommand']) assert.ok(names.has(n), `${n} was sent and checked`);
     for (const [label, choices] of variants) {
       const tools = commandTools(choices); assert.equal(appleToolDeclsProblem(tools), null, `commandTools (${label}): ${appleToolDeclsProblem(tools)}`);
-      assert.equal(tools.length, (choices.shortcuts ?? []).length ? 5 : 4, `${label}: five tools (F6), four without his shortcuts`); assert.ok(tools.length <= APPLE_TOOL_LIMITS.maxTools); assert.equal(tools.some(t => t.name === 'shortcut'), (choices.shortcuts ?? []).length > 0);
+      assert.equal(tools.length, (choices.shortcuts ?? []).length ? 6 : 5, `${label}: six tools (D7), five without his shortcuts`); assert.ok(tools.length <= APPLE_TOOL_LIMITS.maxTools); assert.equal(tools.some(t => t.name === 'shortcut'), (choices.shortcuts ?? []).length > 0);
       for (const t of tools) { assert.ok(t.description.length >= 1 && t.description.length <= APPLE_TOOL_LIMITS.maxDescriptionChars, t.name); assert.ok(t.fields.length <= APPLE_TOOL_LIMITS.maxFields); for (const f of t.fields) { assert.ok(APPLE_TOOL_FIELD_KINDS.includes(f.kind), `${t.name}.${f.name}: ${f.kind}`); assert.ok(f.description.length <= 200); if (f.kind === 'enum') assert.ok(f.choices!.length > 0); } }
       assert.deepEqual(tools.find(t => t.name === 'open')!.fields.find(f => f.name === 'browser')!.choices, ['default', ...(choices.browsers ?? [])], 'his browsers, however many');
     }
-    assert.deepEqual(commandTools(CHOICES).map(t => t.name), ['open', 'media', 'timer', 'shortcut', 'add']);
+    assert.deepEqual(commandTools(CHOICES).map(t => t.name), ['open', 'media', 'play', 'timer', 'shortcut', 'add']);
     assert.deepEqual(commandTools(CHOICES).find(t => t.name === 'add')!.fields.map(f => [f.name, f.kind, f.choices]), [['what', 'enum', ['event', 'reminder']]], 'an event or a reminder: one enum argument');
   }
 });

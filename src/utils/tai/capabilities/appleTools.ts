@@ -23,7 +23,8 @@ import { APPLE_TOOL_LIMITS } from '../../../../scripts/tai-native/apple-tool-lim
 /** Preference order when more than 8 qualify (LocAI's own senses first, then the owner's read shortcuts by name). */
 const ORDER = ['sense.calendar.read', 'sense.reminders.read', 'sense.spotlight.search', 'projects.files.list'];
 
-export interface AppleToolField { name: string; kind: 'string' | 'enum' | 'boolean'; description: string; choices?: string[] }
+/** v6.8.8.8 s6 (D6): `optional`, the field's own mark (absent: required), as LocAI Senses reads it (apple-tool-limits.mjs). */
+export interface AppleToolField { name: string; kind: 'string' | 'enum' | 'boolean'; description: string; choices?: string[]; optional?: boolean }
 export interface AppleToolDecl { name: string; description: string; fields: AppleToolField[] }
 export interface AppleToolSet { decls: AppleToolDecl[]; byName: ReadonlyMap<string, string>; hash: string }
 export interface AppleToolReceipt { name: string; capability: string; ms: number; outcome: string; resultChars: number; /** Gate S R2: the day range a calendar read covered. */ range?: { start: string; end: string } }
@@ -36,9 +37,11 @@ export function appleToolName(id: string): string {
 }
 
 function fieldsOf(c: TaiCapability): AppleToolField[] {
-  if (c.inputs.type === 'text') return [{ name: 'input', kind: 'string', description: 'The text to give it.' }];
+  // v6.8.8.8 s6 (D6): a tool argument is required unless marked; her read tools keep what they had (every argument
+  // optional: the model may leave out a range, a query or a shortcut's text), so each is marked optional here.
+  if (c.inputs.type === 'text') return [{ name: 'input', kind: 'string', description: 'The text to give it.', optional: true }];
   if (c.inputs.type !== 'object') return [];
-  return c.inputs.fields.slice(0, 8).map(f => ({ name: f.name.replace(/[^a-z0-9_]/gi, '_').toLowerCase(), kind: f.kind === 'boolean' ? 'boolean' : f.kind === 'enum' ? 'enum' : 'string', description: f.description.slice(0, 200), ...(f.kind === 'enum' && f.choices ? { choices: f.choices } : {}) }));
+  return c.inputs.fields.slice(0, 8).map(f => ({ name: f.name.replace(/[^a-z0-9_]/gi, '_').toLowerCase(), kind: f.kind === 'boolean' ? 'boolean' : f.kind === 'enum' ? 'enum' : 'string', description: f.description.slice(0, 200), ...(f.kind === 'enum' && f.choices ? { choices: f.choices } : {}), optional: true }));
 }
 
 /** Is this capability offered to the Apple model now? */

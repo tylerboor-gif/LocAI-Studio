@@ -18,7 +18,7 @@
 //   F2 its "none" is by meaning (it called any question none, and three commands are asked as questions);
 //   F3 a field he may not have named is optional, so "nothing named" is absent, never a word read as a name;
 //   F4 each kind's question asks in the order he says it (the action and its target first);
-//   F6 the tools candidate has five tools and room for two calls; F7 `three` is gone (rule 19) and its yes or no lives on
+//   F6 the tools candidate has five tools (s6 D7: six, media as a control and a named play) and room for two calls; F7 `three` is gone (rule 19) and its yes or no lives on
 //   in `gated`, which asks the yes or no and only on yes opens a tools session that must call (toolCallingMode .required).
 // LIVE_COMMAND_READ names the one in use; null: off. His trial switch (TIA › Check-up) reads with TRIAL_COMMAND_READ; it
 // is read first under "deep brain first" (router.ts readCommandsFirst; hybridBrain.ts). What a command is lives in
@@ -27,7 +27,7 @@
 // every tool declaration keeps Apple's tool limits (scripts/tai-native/apple-tool-limits.mjs).
 import { PERSONA_RECORD } from '../personaRecord';
 import { deepTrialOn, arrangementHeld } from './intents';
-import { MEDIA_APPS, MEDIA_ACTIONS, TIMER_UNITS, PLAY_KINDS as PLAYABLE, BROWSER_ACTIONS, amountOf, cleanAppName, playWhat, timerLength, timerLabel, engineName, type BrowserAction, type MacCommand, type MediaAction, type MediaApp, type PlayKind, type TimerUnit } from '../mac/macCommand';
+import { MEDIA_APPS, MEDIA_ACTIONS, TIMER_UNITS, PLAY_KINDS as PLAYABLE, PLAY_APPS, BROWSER_ACTIONS, amountOf, cleanAppName, playWhat, timerLength, timerLabel, engineName, type BrowserAction, type MacCommand, type MediaAction, type MediaApp, type PlayApp, type PlayKind, type TimerUnit } from '../mac/macCommand';
 
 export const COMMAND_READ_CANDIDATES = Object.freeze(['plain', 'fewer', 'tools', 'gated'] as const);
 export type CommandReadArrangement = typeof COMMAND_READ_CANDIDATES[number];
@@ -44,7 +44,10 @@ export const commandReadNow = (): CommandReadArrangement | null => LIVE_COMMAND_
 
 const TIA = PERSONA_RECORD.spokenName, HIM = PERSONA_RECORD.boss.name;
 /** The kinds the first question chooses from. */
-export const COMMAND_READ_KINDS = Object.freeze(['none', 'open_app', 'media', 'timer', 'shortcut', 'browser', 'calendar_event', 'reminder'] as const);
+/* v6.8.8.8 s6 (D7): media is two kinds, as session 5's F3 asked: a control (play, pause, next, previous; no name at all) and
+   a named play (what and what it is, both required). One question with an optional name let a control carry a name and a
+   named play drop it; now each kind's own question has only its own fields. */
+export const COMMAND_READ_KINDS = Object.freeze(['none', 'open_app', 'media', 'play', 'timer', 'shortcut', 'browser', 'calendar_event', 'reminder'] as const);
 export type CommandReadKind = typeof COMMAND_READ_KINDS[number];
 export type CommandKindRead = Exclude<CommandReadKind, 'none'>;
 
@@ -61,7 +64,7 @@ const LOOK_UP_WORDS = 'asks her to look something up, find something out or sear
 /* F5b: opening a browser to visit a page or search in it is one command, not two (H6 says the same to the deep brain). */
 const ONE_BROWSER = (kind: string) => `Opening a browser to visit a page or search in it is one command (${kind}), not two.`;
 /** What each kind is. `shortcuts`: his approved shortcuts' names (the kind is offered only when he has any). Pure. */
-const KIND_WORDS = (shortcuts: readonly string[]) => `open_app: open an app. media: play, pause, skip or go back in Music, TV or Spotify, or play a song, an album, an artist or a playlist he names. timer: set or cancel a timer, or say how long is left on one.${shortcuts.length ? ` shortcut: do what one of his approved shortcuts does (${shortcutNames(shortcuts)}).` : ''} browser: ${BROWSER_WORDS}. calendar_event: add an event to his calendar. reminder: add a reminder.`;
+const KIND_WORDS = (shortcuts: readonly string[]) => `open_app: open an app. media: play, pause, skip or go back in Music, TV or Spotify, with nothing named. play: play a song, an album, an artist or a playlist he names, in Music or Spotify. timer: set or cancel a timer, or say how long is left on one.${shortcuts.length ? ` shortcut: do what one of his approved shortcuts does (${shortcutNames(shortcuts)}).` : ''} browser: ${BROWSER_WORDS}. calendar_event: add an event to his calendar. reminder: add a reminder.`;
 /* F2. Cause (session 4's samples): "none" was "a question about any of these", and three of the commands are asked as
    questions (a polite "could you", and two askings of the time left). A command is told by its meaning: he is asking her
    to do it, or to tell him a timer's state, now, however he phrases it. */
@@ -78,17 +81,44 @@ export function firstFields(shortcuts: readonly string[] = []) {
 }
 /** The first question (`plain`), as `decide` is asked it. Pure. */
 export const firstQuestion = (shortcuts: readonly string[] = []) => Object.freeze({ instructions: PLAIN, schema: Object.freeze({ name: 'TaiMacCommandKind', fields: firstFields(shortcuts) }) });
-const kindOf = (v: unknown, shortcuts: boolean): CommandReadKind => ((COMMAND_READ_KINDS as readonly unknown[]).includes(v) && (v !== 'shortcut' || shortcuts) ? v as CommandReadKind : 'none');
 
 /* ── s5 (F7) `gated`: the yes or no (it was `three`'s first question), by the concrete things she can do ── */
 /** The yes or no: is he asking her, now, to do one of her commands. `shortcuts`: his approved shortcuts' names. Pure. */
 export const actQuestion = (shortcuts: readonly string[] = []) => Object.freeze({ instructions: `Read ${HIM}'s message to ${TIA}. Say only ${ASKING}.`,
   schema: Object.freeze({ name: 'TaiMacCommandAct', fields: Object.freeze([Object.freeze({ name: 'act', kind: 'boolean', description: `true when ${HIM} asks ${TIA}, now, to open an app; to ${BROWSER_WORDS}; to play, pause or skip in Music, TV or Spotify, or play something he names; to set or cancel a timer or say how long is left on one;${shortcuts.length ? ` to run one of his shortcuts (${shortcutNames(shortcuts)});` : ''} or to add an event or a reminder. false when ${NOT_A_COMMAND}.` })]) }) });
 
+/* ── s6 (D2): the collapse, measured apart. Probe-only arrangements of the first question, never offered to the app (the
+   live path asks firstQuestion and actQuestion above; G1 rules on these from Ty's numbers). On c4e3e32f plain and fewer
+   answered the first kind after none to nearly everything (34 and 30 false starts of 34) where on 0a94d4ad they had 7 and
+   11; the yes or no, with the same new words and prewarm, did not collapse. The probe (replay-commands-collapse) also asks
+   today's text with no prewarm and 0a94d4ad's text, which it keeps itself. ── */
+/** `noneFirst`: today's first question with `none` described first and the kinds after. Pure. */
+export function firstQuestionNoneFirst(shortcuts: readonly string[] = []) {
+  const q = firstQuestion(shortcuts), [first, then] = q.schema.fields;
+  return Object.freeze({ instructions: q.instructions, schema: Object.freeze({ name: q.schema.name, fields: Object.freeze([
+    Object.freeze({ ...first!, description: `What ${HIM} asks ${TIA} to do now, however he phrases it. none: ${NOT_A_COMMAND}. ${KIND_WORDS(shortcuts)}` }), then!]) }) });
+}
+/* `lean` (the planner's addendum to D2): the browser and look-up rule said once, short, in the instructions, and not again in
+   the fields; the field's own description names the kinds and nothing else. */
+const LEAN_RULE = 'A web page or a web search counts only when he names a browser or a search engine, or asks for it opened or shown; opening a browser to search or visit in it is one of them, not two. Asking her to look something up or find something out does not count: she answers that herself.';
+const LEAN_NOT = 'he only asks about one of these or how it works, mentions one, or asks for anything else';
+const LEAN_KINDS = (shortcuts: readonly string[]) => `open_app: open an app. media: play, pause, skip or go back in Music, TV or Spotify, with nothing named. play: play something he names, in Music or Spotify. timer: set or cancel a timer, or say how long is left on one.${shortcuts.length ? ` shortcut: run one of his shortcuts (${shortcutNames(shortcuts)}).` : ''} browser: open a web page or show a web search in a browser. calendar_event: add an event to his calendar. reminder: add a reminder.`;
+/** `lean`: plain's first question with the browser and look-up rule once, in the instructions. Pure. */
+export function firstQuestionLean(shortcuts: readonly string[] = []) {
+  const kinds = COMMAND_READ_KINDS.filter(k => k !== 'shortcut' || shortcuts.length > 0);
+  return Object.freeze({ instructions: `Read ${HIM}'s message to ${TIA}. Say whether he is asking her, now, to do one of these, however he phrases it, and which; and whether he asks for a second one after it. ${LEAN_RULE} Use none when ${LEAN_NOT}.`,
+    schema: Object.freeze({ name: 'TaiMacCommandKind', fields: Object.freeze([
+      Object.freeze({ name: 'first', kind: 'enum', choices: [...kinds], description: `What he asks her to do now. ${LEAN_KINDS(shortcuts)} none: anything else.` }),
+      Object.freeze({ name: 'then', kind: 'enum', choices: [...kinds], description: 'none, unless he also asks her to do a second one of these after the first: then that one.' })]) }) });
+}
+/** `leanAct`: the yes or no worded the same lean way. Pure. */
+export const actQuestionLean = (shortcuts: readonly string[] = []) => Object.freeze({ instructions: `Read ${HIM}'s message to ${TIA}. Say only whether he is asking her, now, to do one of these, however he phrases it. ${LEAN_RULE}`,
+  schema: Object.freeze({ name: 'TaiMacCommandAct', fields: Object.freeze([Object.freeze({ name: 'act', kind: 'boolean', description: `true when he asks her, now, to open an app, a web page or a web search; to play, pause or skip, or play something he names; to set or cancel a timer or say how long is left on one;${shortcuts.length ? ` to run one of his shortcuts (${shortcutNames(shortcuts)});` : ''} or to add an event or a reminder. false when ${LEAN_NOT}.` })]) }) });
+
 /* ── s4 (R2) `fewer`: opening an app, a page or a search is one kind ── */
-export const FEWER_KINDS = Object.freeze(['none', 'open', 'media', 'timer', 'shortcut', 'calendar_event', 'reminder'] as const);
+export const FEWER_KINDS = Object.freeze(['none', 'open', 'media', 'play', 'timer', 'shortcut', 'calendar_event', 'reminder'] as const);
 export type FewerKind = typeof FEWER_KINDS[number];
-const FEWER_WORDS = (shortcuts: readonly string[]) => `open: open an app; or ${BROWSER_WORDS}. media: play, pause, skip or go back in Music, TV or Spotify, or play a song, an album, an artist or a playlist he names. timer: set or cancel a timer, or say how long is left on one.${shortcuts.length ? ` shortcut: do what one of his approved shortcuts does (${shortcutNames(shortcuts)}).` : ''} calendar_event: add an event to his calendar. reminder: add a reminder.`;
+const FEWER_WORDS = (shortcuts: readonly string[]) => `open: open an app; or ${BROWSER_WORDS}. media: play, pause, skip or go back in Music, TV or Spotify, with nothing named. play: play a song, an album, an artist or a playlist he names, in Music or Spotify. timer: set or cancel a timer, or say how long is left on one.${shortcuts.length ? ` shortcut: do what one of his approved shortcuts does (${shortcutNames(shortcuts)}).` : ''} calendar_event: add an event to his calendar. reminder: add a reminder.`;
 /** `fewer`'s first question. Pure. */
 export function fewerQuestion(shortcuts: readonly string[] = []) {
   const kinds = FEWER_KINDS.filter(k => k !== 'shortcut' || shortcuts.length > 0);
@@ -106,22 +136,29 @@ export function openQuestion(choices: ReadChoices = {}, order?: 'first' | 'secon
     { name: 'engine', kind: 'string', optional: true, description: 'For search: the search engine he named. Leave it out when he names none.' }]) }) });
 }
 /** What `open`'s answer reads as: an app, or a page or a search in his browser. Pure. */
-export function openReading(values: unknown, choices: ReadChoices = {}): CommandReading | null {
-  const v = (values as Record<string, unknown> | null) ?? {}, which = oneOf(v.which, OPEN_WHICH);
-  if (which === 'app') return readingOf('open_app', { name: v.target }, choices);
-  if (which === 'page' || which === 'search') return readingOf('browser', { browser: v.browser, action: which === 'page' ? 'open' : 'search', target: v.target, engine: v.engine }, choices);
-  return null;
+export const openReading = (values: unknown, choices: ReadChoices = {}): CommandReading | null => openOutcome(values, choices).reading;
+/** D3: `open`'s answer read, or why it gave nothing, field by field (the tools route's arguments are all optional, so an app
+ *  may come back with `which` left out, its name in no field or in another one). Pure. */
+export function openOutcome(values: unknown, choices: ReadChoices = {}): ReadOutcome {
+  const v = valuesOf(values), which = oneOf(v.which, OPEN_WHICH);
+  if (!which) return no(fieldWhy(v, 'which', OPEN_WHICH));
+  if (which === 'app') {
+    const name = cleanAppName(v.target);
+    return name ? { reading: { kind: 'open_app', name }, why: null } : no(`app: ${fieldWhy(v, 'target')}${elsewhere(v, ['which', 'target'])}`);
+  }
+  const r = browserOutcome(v, which === 'page' ? 'open' : 'search', choices);
+  return r.reading ? r : no(`${which}: ${r.why}`);
 }
 
 /* ── 2. each kind's own question (R2: at most four fields) ── */
 export const TIMER_ACTIONS = Object.freeze(['set', 'cancel', 'time_left'] as const);
-/** What he named to play, as the media question chooses it (the kinds are mac/macCommand.ts's). F3: "nothing named" is the
- *  field left out, not a choice. */
+/** What he named to play, as the play question chooses it (the kinds are mac/macCommand.ts's; unsure when he does not say). */
 export const PLAY_KINDS = PLAYABLE;
 /** What his message named, read by its kind's question. Pure data. */
 export type CommandReading =
   | { kind: 'open_app'; name: string }
-  | { kind: 'media'; app: MediaApp; action: MediaAction; what: string | null; whatIs: PlayKind | null }
+  | { kind: 'media'; app: MediaApp; action: MediaAction }
+  | { kind: 'play'; app: PlayApp; what: string; whatIs: PlayKind }
   | { kind: 'timer'; action: typeof TIMER_ACTIONS[number]; amount: number | null; unit: TimerUnit; label: string | null }
   | { kind: 'shortcut'; name: string }
   | { kind: 'browser'; browser: string | null; action: BrowserAction; target: string; engine: string | null }
@@ -139,12 +176,15 @@ export function detailQuestion(kind: CommandKindRead, choices: ReadChoices = {},
       { name: 'amount', kind: 'string', optional: true, description: 'For set: how long, as a number in digits, in the unit he said (thirty seconds is 30; a minute and a half is 1.5). Leave it out otherwise.' },
       { name: 'unit', kind: 'enum', choices: [...TIMER_UNITS], description: 'For set: the unit he said the length in; minutes when he said none.' },
       { name: 'label', kind: 'string', optional: true, description: 'What the timer is for, only when he says. Leave it out otherwise.' }]);
-    // F3: a control (play, pause, next, previous) names nothing; a named play names what. F4: the action and what first.
-    case 'media': return q('TaiMediaCommand', 'He asks her to play, pause, skip or go back in an app, or to play something he names.', [
-      { name: 'action', kind: 'enum', choices: [...MEDIA_ACTIONS], description: 'play, pause, next (skip ahead) or previous (go back).' },
-      { name: 'what', kind: 'string', optional: true, description: 'For play: what he named to play, as he said it (a song, an album, an artist or a playlist). Leave it out when he names nothing.' },
-      { name: 'what_is', kind: 'enum', choices: [...PLAY_KINDS], optional: true, description: 'With what: artist, album, song or playlist; unsure when he does not say. Leave it out when he names nothing.' },
+    // D7: a control names nothing (it has no field for a name); a named play has what and what_is, both required. F4: the
+    // action, or what, first.
+    case 'media': return q('TaiMediaCommand', 'He asks her to play, pause, skip or go back in an app.', [
+      { name: 'action', kind: 'enum', choices: [...MEDIA_ACTIONS], description: 'play (start or resume), pause, next (skip ahead) or previous (go back).' },
       { name: 'app', kind: 'enum', choices: [...MEDIA_APPS], description: 'Which app: music for Apple Music or Music, tv, or spotify; music when he names none.' }]);
+    case 'play': return q('TaiPlayCommand', 'He asks her to play something he names.', [
+      { name: 'what', kind: 'string', description: 'What he named to play, as he said it: a song, an album, an artist or a playlist.' },
+      { name: 'what_is', kind: 'enum', choices: [...PLAY_KINDS], description: 'What it is: artist, album, song or playlist; unsure when he does not say.' },
+      { name: 'app', kind: 'enum', choices: [...PLAY_APPS], description: 'Which app: music for Apple Music or Music, or spotify; music when he names none.' }]);
     case 'open_app': return q('TaiAppCommand', 'He asks her to open an app.', [{ name: 'name', kind: 'string', description: 'The app\'s name, as he said it.' }]);
     case 'shortcut': return (choices.shortcuts ?? []).length
       ? q('TaiShortcutCommand', 'He asks her to do what one of his approved shortcuts does.', [{ name: 'shortcut', kind: 'enum', choices: [...choices.shortcuts!], description: 'Which of his shortcuts does what he asks.' }]) : null;
@@ -159,56 +199,97 @@ export function detailQuestion(kind: CommandKindRead, choices: ReadChoices = {},
 }
 const text = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
 const oneOf = <T extends string>(v: unknown, xs: readonly T[]): T | null => ((xs as readonly unknown[]).includes(v) ? v as T : null);
-/** What the kind's answer reads as, or null when its details cannot be used. Pure. */
-export function readingOf(kind: CommandKindRead, values: unknown, choices: ReadChoices = {}): CommandReading | null {
-  const v = (values as Record<string, unknown> | null) ?? {};
-  switch (kind) {
-    case 'open_app': { const name = cleanAppName(v.name); return name ? { kind, name } : null; }
-    case 'media': {
-      const action = oneOf(v.action, MEDIA_ACTIONS), what = action === 'play' ? playWhat(v.what) : null, is = oneOf(v.what_is, PLAY_KINDS);
-      return action ? { kind, app: oneOf(v.app, MEDIA_APPS) ?? 'music', action, what, whatIs: what ? is ?? 'unsure' : null } : null;
-    }
-    case 'timer': {
-      const action = oneOf(v.action, TIMER_ACTIONS); if (!action) return null;
-      return { kind, action, amount: action === 'set' ? amountOf(v.amount) : null, unit: oneOf<TimerUnit>(v.unit, TIMER_UNITS) ?? 'minutes', label: timerLabel(v.label) };
-    }
-    case 'shortcut': { const name = typeof v.shortcut === 'string' && (choices.shortcuts ?? []).includes(v.shortcut) ? v.shortcut : null; return name ? { kind, name } : null; }
-    case 'browser': {
-      const action = oneOf(v.action, BROWSER_ACTIONS), target = text(v.target, 300), b = typeof v.browser === 'string' && v.browser !== 'default' && (choices.browsers ?? []).includes(v.browser) ? v.browser : null;
-      return action && target ? { kind, browser: b, action, target, engine: engineName(v.engine) } : null;
-    }
-    case 'calendar_event': return { kind };
-    case 'reminder': return { kind };
-  }
-}
-/** The command LocAI runs for a reading, or null when it has none for it (the turn then goes on to the deep brain).
- *  `said`: his words (an event or a reminder is drafted from them). Pure. */
-export function commandOfReading(r: CommandReading, said = ''): MacCommand | null {
-  switch (r.kind) {
-    case 'open_app': return { kind: 'open_app', name: r.name };
-    // C2: something he named to play is its own command (TV is not offered for it); a plain play, pause, next or previous.
-    case 'media': return r.what ? (r.app === 'tv' ? null : { kind: 'play', app: r.app, what: r.what, whatIs: r.whatIs ?? 'unsure' }) : { kind: 'media', app: r.app, action: r.action };
-    case 'timer': {
-      if (r.action === 'cancel') return { kind: 'cancel_timer', label: r.label };
-      if (r.action === 'time_left') return { kind: 'time_left' };
-      const len = timerLength(r.amount, r.unit);   // C1: in his unit, 5 seconds to 24 hours
-      return len ? { kind: 'set_timer', ...len, label: r.label } : null;
-    }
-    case 'shortcut': return { kind: 'shortcut', name: r.name };
-    case 'browser': return { kind: 'browser', browser: r.browser, action: r.action, target: r.target, engine: r.engine };
-    // C5: the exact drafts read the day, the time and the title from his words, as today.
-    case 'calendar_event': return said.trim() ? { kind: 'add_event', said: said.trim().slice(0, 500) } : null;
-    case 'reminder': return said.trim() ? { kind: 'add_reminder', said: said.trim().slice(0, 500) } : null;
-  }
-}
+const valuesOf = (values: unknown): Record<string, unknown> => (values && typeof values === 'object' && !Array.isArray(values) ? values as Record<string, unknown> : {});
 
-/* ── s4 (R2) `tools`: Apple's on-device model with the commands as its own tools; s5 (F6): five tools ── */
+/* ── v6.8.8.8 s6 (D1, D3): why an answer gave no reading, or a reading no command, said as its own reason ──
+   Session 5's run on Ty's Mac had the `open` tool right for an app 6 of 6 times and acted on none, and its receipt held counts
+   only, so the cause could not be read. Every reader now says why it gave nothing: which field, and what was in it (left
+   out, null, empty, not text, not one of its choices), and where text came back instead. Never a bare null. */
+/** A kind's answer read, or why it gave nothing. */
+export type ReadOutcome = { reading: CommandReading; why: null } | { reading: null; why: string };
+const no = (why: string): ReadOutcome => ({ reading: null, why });
+/** The state of one field of an answer, as a reason ("which absent", "target empty", "action not a choice"). Pure. */
+export function fieldWhy(v: Record<string, unknown>, name: string, choices?: readonly string[]): string {
+  const x = v[name];
+  const state = !Object.prototype.hasOwnProperty.call(v, name) || x === undefined ? 'absent' : x === null ? 'null' : typeof x !== 'string' ? 'not text'
+    : !x.trim() ? 'empty' : choices && !choices.includes(x) ? 'not a choice' : 'refused';
+  return `${name} ${state}`;
+}
+/** The other fields that came back holding text (an enum's "default" aside), as "; text in browser, engine". Pure. */
+export function elsewhere(v: Record<string, unknown>, except: readonly string[]): string {
+  const others = Object.keys(v).filter(k => !except.includes(k) && typeof v[k] === 'string' && (v[k] as string).trim() !== '' && v[k] !== 'default');
+  return others.length ? `; text in ${others.join(', ')}` : '';
+}
+function browserOutcome(v: Record<string, unknown>, action: BrowserAction, choices: ReadChoices): ReadOutcome {
+  const target = text(v.target, 300), b = typeof v.browser === 'string' && v.browser !== 'default' && (choices.browsers ?? []).includes(v.browser) ? v.browser : null;
+  return target ? { reading: { kind: 'browser', browser: b, action, target, engine: engineName(v.engine) }, why: null } : no(`${fieldWhy(v, 'target')}${elsewhere(v, ['action', 'which', 'target'])}`);
+}
+/** What the kind's answer reads as, or why its details cannot be used. Pure. */
+export function readingOutcome(kind: CommandKindRead, values: unknown, choices: ReadChoices = {}): ReadOutcome {
+  const v = valuesOf(values);
+  switch (kind) {
+    case 'open_app': { const name = cleanAppName(v.name); return name ? { reading: { kind, name }, why: null } : no(`${fieldWhy(v, 'name')}${elsewhere(v, ['name'])}`); }
+    case 'media': {
+      const action = oneOf(v.action, MEDIA_ACTIONS);
+      return action ? { reading: { kind, app: oneOf(v.app, MEDIA_APPS) ?? 'music', action }, why: null } : no(fieldWhy(v, 'action', MEDIA_ACTIONS));
+    }
+    case 'play': {
+      const what = playWhat(v.what);
+      return what ? { reading: { kind, app: oneOf(v.app, PLAY_APPS) ?? 'music', what, whatIs: oneOf(v.what_is, PLAY_KINDS) ?? 'unsure' }, why: null } : no(`${fieldWhy(v, 'what')}${elsewhere(v, ['what', 'what_is', 'app'])}`);
+    }
+    case 'timer': {
+      const action = oneOf(v.action, TIMER_ACTIONS); if (!action) return no(fieldWhy(v, 'action', TIMER_ACTIONS));
+      return { reading: { kind, action, amount: action === 'set' ? amountOf(v.amount) : null, unit: oneOf<TimerUnit>(v.unit, TIMER_UNITS) ?? 'minutes', label: timerLabel(v.label) }, why: null };
+    }
+    case 'shortcut': {
+      const name = typeof v.shortcut === 'string' && (choices.shortcuts ?? []).includes(v.shortcut) ? v.shortcut : null;
+      return name ? { reading: { kind, name }, why: null } : no(fieldWhy(v, 'shortcut', choices.shortcuts ?? []));
+    }
+    case 'browser': {
+      const action = oneOf(v.action, BROWSER_ACTIONS);
+      return action ? browserOutcome(v, action, choices) : no(fieldWhy(v, 'action', BROWSER_ACTIONS));
+    }
+    case 'calendar_event': return { reading: { kind }, why: null };
+    case 'reminder': return { reading: { kind }, why: null };
+  }
+}
+/** What the kind's answer reads as, or null when its details cannot be used. Pure. */
+export const readingOf = (kind: CommandKindRead, values: unknown, choices: ReadChoices = {}): CommandReading | null => readingOutcome(kind, values, choices).reading;
+/** A reading's command, or why LocAI has none for it. */
+export type CommandOutcome = { command: MacCommand; why: null } | { command: null; why: string };
+/** The command LocAI runs for a reading, or why it has none (the turn then goes on to the deep brain). `said`: his words
+ *  (an event or a reminder is drafted from them). Pure. */
+export function commandOutcome(r: CommandReading, said = ''): CommandOutcome {
+  const is = (command: MacCommand): CommandOutcome => ({ command, why: null }), not = (why: string): CommandOutcome => ({ command: null, why });
+  switch (r.kind) {
+    case 'open_app': return is({ kind: 'open_app', name: r.name });
+    // C2, D7: a plain play, pause, next or previous; something he named to play (Music or Spotify) is its own command.
+    case 'media': return is({ kind: 'media', app: r.app, action: r.action });
+    case 'play': return is({ kind: 'play', app: r.app, what: r.what, whatIs: r.whatIs });
+    case 'timer': {
+      if (r.action === 'cancel') return is({ kind: 'cancel_timer', label: r.label });
+      if (r.action === 'time_left') return is({ kind: 'time_left' });
+      const len = timerLength(r.amount, r.unit);   // C1: in his unit, 5 seconds to 24 hours
+      return len ? is({ kind: 'set_timer', ...len, label: r.label }) : not(r.amount == null ? 'timer amount not read' : 'timer length out of range');
+    }
+    case 'shortcut': return is({ kind: 'shortcut', name: r.name });
+    case 'browser': return is({ kind: 'browser', browser: r.browser, action: r.action, target: r.target, engine: r.engine });
+    // C5: the exact drafts read the day, the time and the title from his words, as today.
+    case 'calendar_event': return said.trim() ? is({ kind: 'add_event', said: said.trim().slice(0, 500) }) : not('nothing said to draft from');
+    case 'reminder': return said.trim() ? is({ kind: 'add_reminder', said: said.trim().slice(0, 500) }) : not('nothing said to draft from');
+  }
+}
+/** The command LocAI runs for a reading, or null when it has none for it. Pure. */
+export const commandOfReading = (r: CommandReading, said = ''): MacCommand | null => commandOutcome(r, said).command;
+
+/* ── s4 (R2) `tools`: Apple's on-device model with the commands as its own tools; s5 (F6): five tools; s6 (D7): six ── */
 /** A tool as Apple's tool route takes it (capabilities/appleTools.ts AppleToolDecl): enum, boolean and string fields only. */
-export interface CommandToolDecl { name: string; description: string; fields: Array<{ name: string; kind: 'string' | 'enum' | 'boolean'; description: string; choices?: string[] }> }
-/** F6: what each of the five tools says (at most 200 characters each: Apple's limit). */
+export interface CommandToolDecl { name: string; description: string; fields: Array<{ name: string; kind: 'string' | 'enum' | 'boolean'; description: string; choices?: string[]; optional?: boolean }> }
+/** F6, D7: what each of the six tools says (at most 200 characters each: Apple's limit). */
 const TOOL_SAYS: Readonly<Record<string, string>> = Object.freeze({
   open: 'Open an app; or a web page or a search in a browser, only when he names a browser or a search engine or asks for it opened. A browser named to search in is still one call.',
-  media: 'Play, pause, skip or go back in Music, TV or Spotify, or play a song, album, artist or playlist he names.',
+  media: 'Play, pause, skip or go back in Music, TV or Spotify, when he names nothing to play.',
+  play: 'Play a song, an album, an artist or a playlist he names, in Music or Spotify.',
   timer: 'Set a timer of the length he says, cancel a timer, or say how long is left on his timers.',
   shortcut: 'Run one of his approved shortcuts, by its name, when what he asks for is what it does.',
   add: 'Add an event to his calendar or a reminder. LocAI drafts it from his words and he reviews it.',
@@ -218,18 +299,22 @@ export const ADD_WHAT = Object.freeze(['event', 'reminder'] as const);
 function toolFields(name: string, choices: ReadChoices): CommandToolDecl['fields'] {
   const fields = name === 'open' ? openQuestion(choices).schema.fields : name === 'add' ? [{ name: 'what', kind: 'enum', choices: [...ADD_WHAT], description: 'event: an event on his calendar. reminder: a reminder.' }]
     : (detailQuestion(name as CommandKindRead, choices)?.schema.fields ?? []);
-  return (fields as Array<{ name: string; kind: 'string' | 'enum' | 'boolean'; description: string; choices?: readonly string[] }>).map(f => ({ name: f.name, kind: f.kind, description: f.description.slice(0, 200), ...(f.choices ? { choices: [...f.choices] } : {}) }));
+  // s6 (D6): each field keeps its own optional mark (it was dropped here, and Senses made every tool argument optional, so
+  // through a tool the model could leave out `which` and `target`, which `decide` must fill in).
+  return (fields as Array<{ name: string; kind: 'string' | 'enum' | 'boolean'; description: string; choices?: readonly string[]; optional?: boolean }>).map(f => ({ name: f.name, kind: f.kind, description: f.description.slice(0, 200), ...(f.choices ? { choices: [...f.choices] } : {}), ...(f.optional ? { optional: true } : {}) }));
 }
-/** The tools (five, or four without his shortcuts). Pure. */
+/** The tools (six, or five without his shortcuts). Pure. */
 export function commandTools(choices: ReadChoices = {}): CommandToolDecl[] {
   const shortcuts = (choices.shortcuts ?? []).length > 0;
   return Object.keys(TOOL_SAYS).filter(n => n !== 'shortcut' || shortcuts).map(name => ({ name, description: TOOL_SAYS[name]!, fields: toolFields(name, choices) }));
 }
 /** What a tool's call reads as. Pure. */
-export function toolReading(name: string, args: unknown, choices: ReadChoices = {}): CommandReading | null {
-  if (name === 'open') return openReading(args, choices);
-  if (name === 'add') { const w = oneOf((args as Record<string, unknown> | null)?.what, ADD_WHAT); return w === 'event' ? { kind: 'calendar_event' } : w === 'reminder' ? { kind: 'reminder' } : null; }
-  return Object.prototype.hasOwnProperty.call(TOOL_SAYS, name) ? readingOf(name as CommandKindRead, args, choices) : null;
+export const toolReading = (name: string, args: unknown, choices: ReadChoices = {}): CommandReading | null => toolOutcome(name, args, choices).reading;
+/** D1: what a tool's call reads as, or why it gave nothing. Pure. */
+export function toolOutcome(name: string, args: unknown, choices: ReadChoices = {}): ReadOutcome {
+  if (name === 'open') return openOutcome(args, choices);
+  if (name === 'add') { const v = valuesOf(args), w = oneOf(v.what, ADD_WHAT); return w === 'event' ? { reading: { kind: 'calendar_event' }, why: null } : w === 'reminder' ? { reading: { kind: 'reminder' }, why: null } : no(fieldWhy(v, 'what', ADD_WHAT)); }
+  return Object.prototype.hasOwnProperty.call(TOOL_SAYS, name) ? readingOutcome(name as CommandKindRead, args, choices) : no('not one of the tools');
 }
 /** The instructions the tools session is opened with (`tools`: it may call none). */
 export const TOOLS_INSTRUCTIONS = `Read ${HIM}'s message to ${TIA}. When he asks her, now, to do one of the things your tools do, however he phrases it, call the tool for it; when he asks for two, call both, in his order. Call no tool when ${NOT_A_COMMAND}. Fill in each argument from his words only. Then answer with one word: done.`;
@@ -240,7 +325,7 @@ export const GATED_TOOLS_INSTRUCTIONS = `${HIM} is asking ${TIA} to do one or tw
 /** R1: what each name a candidate can answer with covers, in the kinds a sample command can be (the first question, the
  *  `which` question, a tool's name). `fewer`'s `open` covers opening an app and a page or a search. Pure data. */
 export const KIND_COVERS: Readonly<Record<string, readonly CommandKindRead[]>> = Object.freeze({
-  open_app: ['open_app'], media: ['media'], timer: ['timer'], shortcut: ['shortcut'], browser: ['browser'], calendar_event: ['calendar_event'], reminder: ['reminder'],
+  open_app: ['open_app'], media: ['media'], play: ['play'], timer: ['timer'], shortcut: ['shortcut'], browser: ['browser'], calendar_event: ['calendar_event'], reminder: ['reminder'],
   open: ['open_app', 'browser'], add: ['calendar_event', 'reminder'],
 });
 
@@ -248,9 +333,26 @@ export const KIND_COVERS: Readonly<Record<string, readonly CommandKindRead[]>> =
 /** One `decide` call: the question's instructions and schema, asked about his message. F8: `prewarmed`, when Senses says
  *  the decision ran on a session prewarmed for its instructions. */
 export type CommandAsk = (instructions: string, schema: { name: string; fields: readonly unknown[] }, signal?: AbortSignal) => Promise<{ values: Record<string, unknown>; ms?: number; prewarmed?: boolean }>;
+/** One tool call as the tool route gave it back. `arguments`: as an object; D1: `raw`, the arguments exactly as Apple's tool
+ *  call returned them (before any reading); `atMs`, when it arrived after the reply began; `afterAnswer`, whether an
+ *  earlier call of the same reply had already been answered when it arrived (D4: a second call in the first batch arrives
+ *  before the first is answered). */
+export interface CommandToolCall { name: string; arguments: Record<string, unknown>; raw?: unknown; atMs?: number; afterAnswer?: boolean }
 /** R2 `tools`: one session of Apple's on-device model with these tools, asked about his message; the calls it made, in
  *  order (each answered by the asker, never run). */
-export type CommandAskTools = (instructions: string, tools: readonly CommandToolDecl[], signal?: AbortSignal, /** F7: the session must call (Apple's required mode) */ o?: { required?: boolean }) => Promise<{ calls: Array<{ name: string; arguments: Record<string, unknown> }>; ms?: number; /** F7: what Senses ran ("required", or why not) */ toolMode?: string }>;
+export type CommandAskTools = (instructions: string, tools: readonly CommandToolDecl[], signal?: AbortSignal, /** F7: the session must call (Apple's required mode) */ o?: { required?: boolean }) => Promise<{ calls: CommandToolCall[]; ms?: number; /** F7: what Senses ran ("required", or why not) */ toolMode?: string }>;
+/** D1: one question asked and what came back (null when it failed, with why). */
+export interface ReadAsked { question: string; order?: 'first' | 'second'; values: Record<string, unknown> | null; ms: number | null; prewarmed?: boolean | null; failed?: string }
+/** D1: one thing the reader named, its reading, and its command, each with why when there is none. */
+export interface ReadNamed { named: string; reading: CommandReading | null; why: string | null; command: MacCommand | null; commandWhy: string | null }
+/** D1: what the read asked and what came back, in full, so a cause is read and not guessed. */
+export interface ReadTrace {
+  asked: ReadAsked[];
+  /** The tools session's calls, every one, as the route gave them back (null: no tools session). */ calls: CommandToolCall[] | null;
+  /** Calls not read, with why (a tool it was not given, a shortcut with none offered, a third call). */ ignored: Array<{ name: string; why: string }>;
+  named: ReadNamed[];
+  /** Why there is no command (null when there is). */ why: string | null;
+}
 export interface CommandRead {
   /** What he named, first then second (a kind whose details could not be read is left out). */ readings: CommandReading[];
   /** The commands LocAI runs, in his order: all of them, or none when one he named has no command (the turn goes on). */ commands: MacCommand[];
@@ -259,6 +361,7 @@ export interface CommandRead {
   /** F8: whether the first question ran on a prewarmed session (null: not said). F7: the gated tools session's mode. */ firstPrewarmed?: boolean | null; toolMode?: string | null;
   /** R4: what was named and could not be made a command (a length it could not read, a name not among his shortcuts), for
    *  the deep brain the turn goes on to; null when nothing was named or everything was. */ tried: string | null;
+  /** D1: what was asked and what came back. */ trace: ReadTrace;
 }
 export interface ReadOptions { candidate: CommandReadArrangement; ask: CommandAsk; askTools?: CommandAskTools; choices?: ReadChoices; signal?: AbortSignal; now?: () => number }
 
@@ -268,63 +371,81 @@ export function triedLine(named: readonly string[], readings: readonly (CommandR
   if (!missing.length) return null;
   return `On this Mac, LocAI read ${HIM}'s message as ${missing.map(k => kindWords(k)).join(' and ')}, but could not do it: what he named could not be read (a name, a length or an address). Nothing was done for it. Do what he asked with your tools if you can; otherwise say what you need.`;
 }
-const kindWords = (k: string) => ({ open_app: 'opening an app', media: 'something in Music, TV or Spotify', timer: 'a timer', shortcut: 'one of his shortcuts', browser: 'a page or a search in his browser', calendar_event: 'an event to add', reminder: 'a reminder to add', open: 'opening an app, a page or a search', add: 'an event or a reminder to add' } as Record<string, string>)[k] ?? 'a Mac command';
+const kindWords = (k: string) => ({ open_app: 'opening an app', media: 'something in Music, TV or Spotify', play: 'something he named to play', timer: 'a timer', shortcut: 'one of his shortcuts', browser: 'a page or a search in his browser', calendar_event: 'an event to add', reminder: 'a reminder to add', open: 'opening an app, a page or a search', add: 'an event or a reminder to add' } as Record<string, string>)[k] ?? 'a Mac command';
+const errCode = (e: unknown) => String((e as { code?: unknown } | null)?.code ?? (e as Error | null)?.message ?? 'failed').slice(0, 80);
 
 /** The result once the kinds are named and each one's details are read (shared by every candidate). */
-function settle(said: string, named: string[], readings: Array<CommandReading | null>, firstMs: number, t0: number, now: () => number): CommandRead {
-  const got = readings.filter((x): x is CommandReading => !!x), cmds = got.map(x => commandOfReading(x, said));
+function settle(said: string, named: string[], outcomes: ReadOutcome[], firstMs: number, t0: number, now: () => number, trace: Omit<ReadTrace, 'named' | 'why'>): CommandRead {
+  const readings = outcomes.map(x => x.reading), got = readings.filter((x): x is CommandReading => !!x);
+  const cmds = outcomes.map(x => (x.reading ? commandOutcome(x.reading, said) : null));
+  const traced: ReadNamed[] = named.map((n, i) => ({ named: n, reading: outcomes[i]!.reading, why: outcomes[i]!.why, command: cmds[i]?.command ?? null, commandWhy: cmds[i]?.why ?? null }));
   // All of what he named, or none: a command named but not read, or one LocAI has no command for, leaves the turn to go on.
-  const commands = got.length === named.length && cmds.every(Boolean) ? cmds as MacCommand[] : [];
-  return { readings: got, commands, first: named[0] ?? 'none', then: named[1] ?? 'none', firstMs, ms: Math.round(now() - t0), tried: commands.length ? null : triedLine(named, readings, said) };
+  const commands = got.length === named.length && cmds.every(c => !!c?.command) ? cmds.map(c => c!.command!) : [];
+  const why = commands.length ? null : got.length < named.length ? 'a kind named was not read' : 'no command for a reading';
+  return { readings: got, commands, first: named[0] ?? 'none', then: named[1] ?? 'none', firstMs, ms: Math.round(now() - t0), tried: commands.length ? null : triedLine(named, readings, said), trace: { ...trace, named: traced, why } };
 }
 
 /** Read his message with a candidate: the commands, in his order, or none. Throws what the first question (or the tools
- *  call) throws. */
+ *  call) throws, with what was asked so far on the error (`readTrace`). */
 export async function readCommand(said: string, o: ReadOptions): Promise<CommandRead> {
   const now = o.now ?? (() => Date.now()), t0 = now(), choices = o.choices ?? {}, names = choices.shortcuts ?? [], sc = names.length > 0;
-  const none = (firstMs: number, extra: Partial<CommandRead> = {}): CommandRead => ({ readings: [], commands: [], first: 'none', then: 'none', firstMs, ms: firstMs, tried: null, ...extra });
-  /** One kind's details (a kind with no question reads as its kind alone). */
-  const detail = async (kind: CommandKindRead, order?: 'first' | 'second'): Promise<CommandReading | null> => {
-    const dq = detailQuestion(kind, choices, order);
-    if (!dq) return readingOf(kind, {}, choices);
-    const a = await o.ask(dq.instructions, dq.schema, o.signal).catch(e => { if (o.signal?.aborted) throw e; return null; });
-    return a ? readingOf(kind, a.values, choices) : null;
+  const asked: ReadAsked[] = [], ignored: ReadTrace['ignored'] = [];
+  const base = (): Omit<ReadTrace, 'named' | 'why'> => ({ asked, calls: null, ignored });
+  const none = (firstMs: number, why: string, extra: Partial<CommandRead> = {}): CommandRead => ({ readings: [], commands: [], first: 'none', then: 'none', firstMs, ms: firstMs, tried: null, ...extra, trace: { ...base(), ...(extra.trace ?? {}), named: [], why } });
+  /** One question, kept in the trace with what came back (D1). */
+  const ask = async (q: { instructions: string; schema: { name: string; fields: readonly unknown[] } }, order?: 'first' | 'second') => {
+    const t = now();
+    try {
+      const a = await o.ask(q.instructions, q.schema, o.signal);
+      asked.push({ question: q.schema.name, ...(order ? { order } : {}), values: a.values ?? {}, ms: Number.isFinite(a.ms) ? a.ms! : Math.round(now() - t), prewarmed: a.prewarmed ?? null });
+      return a;
+    } catch (e) { asked.push({ question: q.schema.name, ...(order ? { order } : {}), values: null, ms: Math.round(now() - t), failed: errCode(e) }); throw e; }
+  };
+  /** One kind's details (a kind with no question reads as its kind alone); a question that failed is its own reason. */
+  const detail = async (kind: string, order?: 'first' | 'second'): Promise<ReadOutcome> => {
+    if (kind === 'open') { const oq = openQuestion(choices, order); const a = await ask(oq, order).catch(e => { if (o.signal?.aborted) throw e; return null; }); return a ? openOutcome(a.values, choices) : no('question failed'); }
+    const dq = detailQuestion(kind as CommandKindRead, choices, order);
+    if (!dq) return readingOutcome(kind as CommandKindRead, {}, choices);
+    const a = await ask(dq, order).catch(e => { if (o.signal?.aborted) throw e; return null; });
+    return a ? readingOutcome(kind as CommandKindRead, a.values, choices) : no('question failed');
   };
   const orderOf = (same: boolean, i: number) => (same ? (i === 0 ? 'first' : 'second') : undefined);
   /** The tools session's calls, read (the tools and gated candidates). */
   const byTools = async (instructions: string, required: boolean, firstMs: number, extra: Partial<CommandRead>): Promise<CommandRead> => {
     if (!o.askTools) throw new Error('This candidate needs Apple\'s tool route (askTools).');
     const r = await o.askTools(instructions, commandTools(choices), o.signal, required ? { required: true } : undefined);
-    const fm = firstMs >= 0 ? firstMs : Math.round(now() - t0), mode = r.toolMode ?? null;
-    const calls = (r.calls ?? []).filter(c => Object.prototype.hasOwnProperty.call(TOOL_SAYS, c.name) && (c.name !== 'shortcut' || sc)).slice(0, 2);
-    if (!calls.length) return { ...none(fm, extra), ms: Math.round(now() - t0), toolMode: mode };
-    return { ...settle(said, calls.map(c => c.name), calls.map(c => toolReading(c.name, c.arguments ?? {}, choices)), fm, t0, now), ...extra, toolMode: mode };
+    const fm = firstMs >= 0 ? firstMs : Math.round(now() - t0), mode = r.toolMode ?? null, all = r.calls ?? [];
+    const calls = all.filter(c => {
+      const why = !Object.prototype.hasOwnProperty.call(TOOL_SAYS, c.name) ? 'not one of the tools' : c.name === 'shortcut' && !sc ? 'no shortcuts offered' : null;
+      if (why) ignored.push({ name: c.name, why });
+      return !why;
+    });
+    for (const c of calls.slice(2)) ignored.push({ name: c.name, why: 'a third call' });
+    const trace = { asked, calls: all, ignored };
+    if (!calls.length) return { ...none(fm, all.length ? 'no call to its tools' : 'no tool called', { trace: { ...trace, named: [], why: null } }), ...extra, ms: Math.round(now() - t0), toolMode: mode };
+    const read = calls.slice(0, 2);
+    return { ...settle(said, read.map(c => c.name), read.map(c => toolOutcome(c.name, c.arguments ?? {}, choices)), fm, t0, now, trace), ...extra, toolMode: mode };
   };
-  switch (o.candidate) {
-    case 'plain': {
-      const q = firstQuestion(names), r = await o.ask(q.instructions, q.schema, o.signal), firstMs = Math.round(now() - t0), warm = { firstPrewarmed: r.prewarmed ?? null };
-      const first = kindOf(r.values?.first, sc), then = first === 'none' ? 'none' : kindOf(r.values?.then, sc);
-      if (first === 'none') return none(firstMs, warm);
-      const named = (then !== 'none' ? [first, then] : [first]) as CommandKindRead[], same = named.length === 2 && named[0] === named[1];
-      return { ...settle(said, named, await Promise.all(named.map((k, i) => detail(k, orderOf(same, i)))), firstMs, t0, now), ...warm };
+  const run = async (): Promise<CommandRead> => {
+    switch (o.candidate) {
+      case 'plain': case 'fewer': {
+        const q = o.candidate === 'plain' ? firstQuestion(names) : fewerQuestion(names), kinds: readonly string[] = o.candidate === 'plain' ? COMMAND_READ_KINDS : FEWER_KINDS;
+        const r = await ask(q), firstMs = Math.round(now() - t0), warm = { firstPrewarmed: r.prewarmed ?? null };
+        const pick = (v: unknown) => (kinds.includes(v as string) && (v !== 'shortcut' || sc) ? v as string : 'none');
+        const first = pick(r.values?.first), then = first === 'none' ? 'none' : pick(r.values?.then);
+        if (first === 'none') return none(firstMs, `first ${r.values?.first === 'none' ? 'none' : fieldWhy(valuesOf(r.values), 'first', kinds.filter(k => k !== 'none' && (k !== 'shortcut' || sc)))}`, warm);
+        const named = then !== 'none' ? [first, then] : [first], same = named.length === 2 && named[0] === named[1];
+        return { ...settle(said, named, await Promise.all(named.map((k, i) => detail(k, orderOf(same, i)))), firstMs, t0, now, base()), ...warm };
+      }
+      case 'tools': return byTools(TOOLS_INSTRUCTIONS, false, -1, {});
+      case 'gated': {
+        // F7: the yes or no first; only on yes, the tools session that must call.
+        const yes = actQuestion(names), a = await ask(yes), firstMs = Math.round(now() - t0), warm = { firstPrewarmed: a.prewarmed ?? null };
+        if (a.values?.act !== true) return none(firstMs, a.values?.act === false ? 'act false' : fieldWhy(valuesOf(a.values), 'act'), warm);
+        return byTools(GATED_TOOLS_INSTRUCTIONS, true, firstMs, warm);
+      }
     }
-    case 'fewer': {
-      const q = fewerQuestion(names), r = await o.ask(q.instructions, q.schema, o.signal), firstMs = Math.round(now() - t0), warm = { firstPrewarmed: r.prewarmed ?? null };
-      const pick = (v: unknown) => ((FEWER_KINDS as readonly unknown[]).includes(v) && (v !== 'shortcut' || sc) ? v as FewerKind : 'none');
-      const first = pick(r.values?.first), then = first === 'none' ? 'none' : pick(r.values?.then);
-      if (first === 'none') return none(firstMs, warm);
-      const named: string[] = then !== 'none' ? [first, then] : [first], same = named.length === 2 && named[0] === named[1];
-      const read = (k: string, i: number) => k === 'open'
-        ? (async () => { const oq = openQuestion(choices, orderOf(same, i)); const a = await o.ask(oq.instructions, oq.schema, o.signal).catch(e => { if (o.signal?.aborted) throw e; return null; }); return a ? openReading(a.values, choices) : null; })()
-        : detail(k as CommandKindRead, orderOf(same, i));
-      return { ...settle(said, named, await Promise.all(named.map(read)), firstMs, t0, now), ...warm };
-    }
-    case 'tools': return byTools(TOOLS_INSTRUCTIONS, false, -1, {});
-    case 'gated': {
-      // F7: the yes or no first; only on yes, the tools session that must call.
-      const yes = actQuestion(names), a = await o.ask(yes.instructions, yes.schema, o.signal), firstMs = Math.round(now() - t0), warm = { firstPrewarmed: a.prewarmed ?? null };
-      if (a.values?.act !== true) return none(firstMs, warm);
-      return byTools(GATED_TOOLS_INSTRUCTIONS, true, firstMs, warm);
-    }
-  }
+  };
+  try { return await run(); }
+  catch (e) { if (e && typeof e === 'object') (e as { readTrace?: ReadTrace }).readTrace = { ...base(), named: [], why: `failed: ${errCode(e)}` }; throw e; }
 }

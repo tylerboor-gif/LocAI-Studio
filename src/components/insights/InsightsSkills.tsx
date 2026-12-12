@@ -131,7 +131,7 @@ export function InsightsSkills({ summary, error, reload, model, visible, open }:
         {/* v6.8.8.6 session 6C (K5): a skill that could not run says so in one line, with what its calls got back; it is not scored. */}
         {!checkup.running && (checkup.run?.notRun?.length ?? 0) > 0 && <ul className="ins-fine" data-sk-not-run>
           {checkup.run!.notRun!.map(n => <li key={`${n.skillId}:${n.subject}`} data-sk-not-run-step={`${n.skillId}:${n.subject}`}>
-            {checkup.list?.subjects?.[n.subject] ?? n.subject} · {checkup.list?.skills.find(k => k.id === n.skillId)?.name ?? n.skillId}: {n.reason}.{n.calls?.length ? ` ${n.calls.length} ${n.calls.length === 1 ? 'call' : 'calls'}: ${n.calls.map(callLine).join('; ')}.` : ''}
+            {checkup.list?.subjects?.[n.subject] ?? n.subject} · {checkup.list?.skills.find(k => k.id === n.skillId)?.name ?? n.skillId}: {n.reason.replace(/\.$/, '')}.{n.calls?.length ? ` ${n.calls.length} ${n.calls.length === 1 ? 'call' : 'calls'}: ${n.calls.map(callLine).join('; ')}.` : ''}
           </li>)}
         </ul>}
         {checkup.running && checkup.run && <progress className="sk-progress" max={checkup.run.total ?? 0} value={checkup.run.done} aria-label="Check-up progress" data-sk-progress />}

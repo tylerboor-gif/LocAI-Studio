@@ -97,8 +97,8 @@ proves({ ...C, id: 'v6887.s5.f2.every_schema_locai_sends_to_decide_passes_what_s
 
 proves({ ...C, id: 'v6887.s5.f2.the_command_read_sends_small_questions_of_strings_booleans_and_enums_and_the_facts_stay_within_sixteen_fields', sourceRef: 'router/commandRead.ts firstQuestion, actQuestion, fewerQuestion, openQuestion, detailQuestion (amount as a string), router/router.ts turnFactsRequest, errandAnswerField' }, () => {
   assert.equal(COMMAND_READ_CANDIDATES.length, 4, 'four candidates');
-  // 2 shortcut variants x (first, fewer, act) + openQuestion 3 orders x 2 choices + (5 kinds with choices, 4 without: a shortcut has no question without shortcuts) x 3 orders (an event and a reminder have none)
-  assert.equal(READ_SCHEMAS.length, 2 * 3 + 3 * 2 + (5 + 4) * 3, 'every question each candidate sends is held here');
+  // 2 shortcut variants x (first, fewer, act) + openQuestion 3 orders x 2 choices + (six kinds with choices, five without: a shortcut has no question without shortcuts; v6.8.8.8 s6 D7: media and play are two) x 3 orders (an event and a reminder have none)
+  assert.equal(READ_SCHEMAS.length, 2 * 3 + 3 * 2 + (6 + 5) * 3, 'every question each candidate sends is held here');
   for (const [label, schema] of READ_SCHEMAS) { assert.ok(schema.fields.length <= 4, `${label}: at most four fields`); assert.ok(schema.fields.every(f => ['enum', 'string', 'boolean'].includes((f as { kind: string }).kind)), `${label}: enum, boolean and string fields only`); }
   for (const sc of [[], NAMES]) assert.deepEqual((actQuestion(sc).schema.fields as Array<{ name: string; kind: string }>).map(f => [f.name, f.kind]), [['act', 'boolean']], 'the yes or no is one boolean');
   for (const sc of [false, true]) {

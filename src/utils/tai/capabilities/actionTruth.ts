@@ -25,6 +25,27 @@ type RoutePatch = Parameters<NonNullable<TaiResponderContext['onRoute']>>[0];
    state is "unknown"; with a dispatched action on the turn the guard stated it, without reading the turn's record, which
    held the keeper's own outcome (kept). A keep's result is the keeper's, and it is known: an action whose result the
    turn's record carries is read from the record (turn-done.mjs doneOnRoute), and nothing is said when it was done. */
+/* v6.8.8.8 s6 (T1). Cause (Ty's conversation of 12-11 on the private cloud: the same named play asked twice; the second time
+   no tool was called and she said the first turn's "Playing … in Music." word for word, and nothing ran): CLAIM above reads
+   set forms of words ("I've added …"), and LocAI's own deed lines are not in that form, so a deep brain repeating one was
+   never seen. LocAI knows its own lines from the turns' records (route.macCommand.steps[].line), never from her words: a
+   sentence of hers that is one of those lines, on a turn where nothing ran, is not said as done. The request is fixed at
+   its cause too (hostText.ts deedCalls, turn/tools.ts TURN_TOOLS_RULE); this holds whatever a model does. */
+/** T1: what LocAI said for the Mac commands it ran earlier in this conversation, sentence by sentence, from the turns'
+ *  records (normalized: case, spaces and quote marks aside). Pure. */
+export function deedSentencesOf(history: TaiResponderContext['history']): Set<string> {
+  const out = new Set<string>();
+  for (const t of history ?? []) {
+    if (t.role !== 'assistant') continue;
+    const steps = ((t.route ?? {}) as { macCommand?: { steps?: Array<{ line?: unknown }> } }).macCommand?.steps ?? [];
+    for (const s of steps) if (typeof s?.line === 'string') for (const x of s.line.split(/(?<=[.!?])\s+/)) { const n = sameLine(x); if (n.length >= 6) out.add(n); }
+  }
+  return out;
+}
+/** A line as T1 compares it (case, spaces and quote marks aside). Pure. */
+export const sameLine = (s: string) => s.toLowerCase().replace(/[“”"‘’']/g, '').replace(/\s+/g, ' ').trim();
+/** T1: said instead of an earlier deed line repeated on a turn where nothing ran (LocAI's own words, never hers). */
+export const DEED_NOT_REPEATED = 'Correction: nothing ran on this turn, so that was not done again just now.';
 /** The actions whose result the turn's own record carries, and the record's word for it done. */
 const RESULT_ON_RECORD: Readonly<Record<string, string>> = Object.freeze({ 'memory.remember': 'kept' });
 const UNSETTLED: ReadonlySet<string> = new Set(['authorized', 'executing', 'unknown', 'verified']);
@@ -37,7 +58,15 @@ export function withActionTruth<T extends TaiResponder>(responder: T): T {
     const onRoute = (r: RoutePatch) => { const k = doneOnRoute(r); if (k) done.add(k); context.onRoute?.(r); };
     const didSomething = () => done.size > 0 || startedOnTurn(context.currentTurnId);
     const promises: string[] = [];
+    const deeds = deedSentencesOf(context.history);
     const guard = (sentence: string): string | null => {
+      // T1: one of LocAI's own deed lines from an earlier turn, said again on a turn where nothing ran, is not said as done.
+      if (deeds.size && deeds.has(sameLine(sentence))) {
+        if (didSomething()) return sentence;
+        if (!finished) return null;
+        context.onRoute?.({ repeatedDeed: sentence.trim().slice(0, 300), reason: 'An earlier deed line of LocAI\'s was said again on a turn where nothing ran; replaced (T1).' } as RoutePatch);
+        return DEED_NOT_REPEATED + (/\s$/.test(sentence) ? ' ' : '');
+      }
       // v6.8.8.2 R4: a camera switch or a look's result she narrates with no look on this turn's record is replaced by the
       // record's fact, as an action claim is. The host's own look lines come with a look noted, so they stand.
       const look = claimsLook(sentence);

@@ -81,7 +81,8 @@ func appleToolSchema(_ d: AppleToolDecl) throws -> GenerationSchema {
         case "boolean": schema = DynamicGenerationSchema(type: Bool.self)
         default: schema = DynamicGenerationSchema(type: String.self)
         }
-        return DynamicGenerationSchema.Property(name: f.name, description: f.description.isEmpty ? nil : f.description, schema: schema, isOptional: true)
+        // v6.8.8.8 s6 (D6): the field's own mark (it was always optional; decide's appleSchema below always took the field's).
+        return DynamicGenerationSchema.Property(name: f.name, description: f.description.isEmpty ? nil : f.description, schema: schema, isOptional: f.optional)
     }
     return try GenerationSchema(root: DynamicGenerationSchema(name: "\(d.name)_args", properties: props), dependencies: [])
 }
@@ -533,7 +534,9 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                 do {
                     let schema = try appleSchema(name: sname, fields: fields)
                     // v6.8.8.8 s5 (F8): the prewarmed session held for these instructions when there is one (fresh, never shared).
-                    let warm = self?.takeWarm(instructions, permissive: permissiveDecision)
+                    // v6.8.8.8 s6 (D2): `useWarm: false` asks on a fresh session even when one is held (the probe's measure of
+                    // the same question with and without the prewarm); the held one stays for the next decision.
+                    let warm = (a["useWarm"] as? Bool) == false ? nil : self?.takeWarm(instructions, permissive: permissiveDecision)
                     var session = warm ?? appleMakeSession(instructions: instructions, permissive: permissiveDecision)   // stateless: a fresh session per decision
                     let ready = brokerNowMs()
                     var ranUnder = decideMode

@@ -109,6 +109,28 @@ export const PCC_NOT_RUN_LINE = "Apple's private cloud did not answer; this skil
    is recorded as not run, never as a red failure, with its error lines as its cause (`cause`), and while the package is
    the same program (`packageHash`) a check-up leaves that skill out of the private cloud's part and says so first. */
 export const NO_RESULT_LINE = 'The check program stopped on this Mac before it wrote a result, so this skill was not scored. Nothing for you to do; the cause is kept in the check-up record.';
+/* v6.8.8.8 s6 (T4). Cause (Ty's check-up page after session 5): Z1 records a step with no result as not run, but a check-up
+   that failed before Z1 is kept as it was recorded (.locai/tai/evals/last-failed.json), with each such step as a red
+   failure, "The check stopped (code 1) before it wrote a result", until he pressed Dismiss. The kept run is now read as Z1
+   reads a new one: such a step is not run, with its cause (the stop code; that run kept no error lines), and only what
+   really failed stays a failure. A run left with no failure is no red box at all; its not-run lines are shown once, as a
+   new run's are. The file is not rewritten: it is his record. */
+/** The reason a step with no result was recorded with before Z1. */
+export const OLD_NO_RESULT = /^The check stopped \(code (-?\d+)\) before it wrote a result\.?$/;
+/** T4: a kept failed check-up, read as Z1 reads one now: `failed` (what still failed, or null: no red box) and `last` (the
+ *  run as a finished one with its not-run lines, when nothing failed). `line`: the failure line for what is left. Pure. */
+export function storedFailureRead(f, line = (rest) => `${rest.length} of the steps failed.`) {
+  if (!f || typeof f !== 'object') return { failed: null, last: null };
+  const failures = Array.isArray(f.failures) ? f.failures : [], old = failures.filter((x) => OLD_NO_RESULT.test(String(x?.reason ?? '')));
+  if (!old.length) return { failed: f, last: null };
+  const rest = failures.filter((x) => !old.includes(x));
+  const notRun = [...(Array.isArray(f.notRun) ? f.notRun : []), ...old.map((x) => {
+    const code = Number(OLD_NO_RESULT.exec(String(x.reason))[1]);
+    return { skillId: x.skillId, subject: x.subject, reason: NO_RESULT_LINE, noResult: true, code, cause: `Recorded before LocAI kept the check program's own error lines (v6.8.8.8 session 5); it stopped with code ${code}.`, at: x.at };
+  })];
+  const view = { ...f, failures: rest, notRun, state: rest.length ? 'failed' : 'done', reason: rest.length ? line(rest) : null };
+  return { failed: rest.length ? view : null, last: rest.length ? null : view };
+}
 /** Z1: the plan line for the private-cloud skills left out while the check program cannot finish them. Pure. */
 export const leftOutLine = (n) => `Apple's private cloud is left out of ${n} skill${n === 1 ? '' : 's'}: last time the check program stopped before it wrote a result, so LocAI spends no private-cloud call on ${n === 1 ? 'it' : 'them'} until that program changes.`;
 /** Z1: the check program as it is now: a hash of the package's own files (Package.swift, Sources, Tests). */
@@ -499,7 +521,7 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
     const p = url.pathname.slice('/tai/evals/'.length);
     if (isGet) {
-      if (p === 'status') { json(200, { engine, ready: engine === 'fixture' || packageBuilt(), firstRun: engine === 'swift' && !packageBuilt(), running: current ? progressOf(current) : null, failed: lastFailed() ?? null }); return true; }
+      if (p === 'status') { const kept = storedFailureRead(lastFailed(), failureLine); json(200, { engine, ready: engine === 'fixture' || packageBuilt(), firstRun: engine === 'swift' && !packageBuilt(), running: current ? progressOf(current) : null, failed: kept.failed, ...(kept.last ? { last: kept.last } : {}) }); return true; }   // s6 (T4)
       if (p === 'list') { json(200, { skills: skillsList().map(s => ({ id: s.id, name: s.name, subjects: s.subjects, judged: s.judged, quickMs: s.quickMs, fullMs: s.fullMs, ...(s.runner ? { runner: s.runner } : {}) })), subjects: SUBJECT_NAMES, defaultSubjects: DEFAULT_SUBJECTS, qwenLoaded: await Promise.resolve().then(qwenLoaded).catch(() => false) === true, estimates: { quick: planRun(skillsList(), { size: 'quick' }, DIR).reduce((n, s) => n + s.estimateMs, 0), full: planRun(skillsList(), { size: 'full' }, DIR).reduce((n, s) => n + s.estimateMs, 0) },
         // v6.8.8.2 Gate A: "Check-up · Private cloud" shows its time and the calls it spends before it starts.
         privateCloud: await (async () => { const steps = planRun(skillsList(), { subjects: ['pcc'], size: 'quick' }, DIR), calls = pccCallsOf(steps);

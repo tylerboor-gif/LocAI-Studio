@@ -85,18 +85,18 @@ await provesAsync({ ...C, id: 'v6888.s5.f2.a_command_asked_as_a_question_is_read
 });
 
 /* ── F3: an absent value is absent ── */
-const OPTIONAL: Record<string, string[]> = { TaiTimerCommand: ['amount', 'label'], TaiMediaCommand: ['what', 'what_is'], TaiBrowserCommand: ['engine'], TaiOpenCommand: ['engine'] };
+const OPTIONAL: Record<string, string[]> = { TaiTimerCommand: ['amount', 'label'], TaiBrowserCommand: ['engine'], TaiOpenCommand: ['engine'] };
 proves({ ...C, id: 'v6888.s5.f3.every_optional_field_in_every_question_is_marked_optional_and_nothing_else_is_and_the_schema_check_takes_only_a_boolean', sourceRef: 'router/commandRead.ts detailQuestion, openQuestion (optional: true); scripts/tai-native/apple-decide-kinds.mjs decideSchemaProblem' }, () => {
   let seen = 0; const schemas: Array<{ name: string; fields: readonly unknown[] }> = [];
   for (const ch of [CHOICES, {}, { browsers: BROWSERS }]) for (const o of [undefined, 'first', 'second'] as const) { for (const k of KINDS) { const q = detailQuestion(k, ch, o); if (q) schemas.push(q.schema as never); } schemas.push(openQuestion(ch, o).schema as never); }
   for (const names of [NAMES, []]) schemas.push(firstQuestion(names).schema as never, fewerQuestion(names).schema as never, actQuestion(names).schema as never);
   for (const s of schemas) { seen++; const f = s.fields as Field[], want = OPTIONAL[s.name] ?? []; assert.deepEqual(f.filter(x => x.optional === true).map(x => x.name), want, `${s.name}: exactly its optional fields are marked`); assert.ok(f.every(x => x.optional === undefined || x.optional === true), `${s.name}: optional is true or left off, never false or a word`); assert.equal(decideSchemaProblem(s as never), null, s.name); }
   assert.ok(seen > 50);
-  // the kinds named in the issue: timer amount and label, media what and what_is, browser engine, open question engine; the others are required
+  // the kinds named in the issue: timer amount and label, browser engine, open question engine; the others are required (v6.8.8.8 s6, D7: a media control has no name field and a named play's what and what_is are both required)
   const fields = (k: CommandKindRead) => (detailQuestion(k, CHOICES)!.schema.fields as Field[]);
-  assert.deepEqual(fields('timer').map(f => [f.name, !!f.optional]), [['action', false], ['amount', true], ['unit', false], ['label', true]]); assert.deepEqual(fields('media').map(f => [f.name, !!f.optional]), [['action', false], ['what', true], ['what_is', true], ['app', false]]);
+  assert.deepEqual(fields('timer').map(f => [f.name, !!f.optional]), [['action', false], ['amount', true], ['unit', false], ['label', true]]); assert.deepEqual(fields('media').map(f => [f.name, !!f.optional]), [['action', false], ['app', false]]); assert.deepEqual(fields('play').map(f => [f.name, !!f.optional]), [['what', false], ['what_is', false], ['app', false]]);
   assert.deepEqual(fields('browser').map(f => [f.name, !!f.optional]), [['action', false], ['target', false], ['browser', false], ['engine', true]]); assert.deepEqual((openQuestion(CHOICES).schema.fields as Field[]).map(f => [f.name, !!f.optional]), [['which', false], ['target', false], ['browser', false], ['engine', true]]);
-  assert.deepEqual(fields('media').find(f => f.name === 'what_is')!.choices, [...PLAY_KINDS], 'what_is has no `none` choice'); assert.ok(!PLAY_KINDS.includes('none' as never));
+  assert.deepEqual(fields('play').find(f => f.name === 'what_is')!.choices, [...PLAY_KINDS], 'what_is has no `none` choice'); assert.ok(!PLAY_KINDS.includes('none' as never));
   // decideSchemaProblem: an optional boolean is taken (every kind), anything else is refused in its own words
   const one = (optional: unknown, kind = 'string') => ({ name: 'T', fields: [{ name: 'a', kind, ...(kind === 'enum' ? { choices: ['x'] } : {}), optional }] });
   for (const kind of ['string', 'enum', 'boolean']) for (const v of [true, false, undefined]) assert.equal(decideSchemaProblem(one(v, kind) as never), null, `${kind} optional ${String(v)}`);
@@ -104,14 +104,14 @@ proves({ ...C, id: 'v6888.s5.f3.every_optional_field_in_every_question_is_marked
 });
 
 proves({ ...C, id: 'v6888.s5.f3.a_media_control_names_nothing_and_a_stand_in_word_for_nothing_is_absent_in_the_readings_and_a_real_name_is_kept', sourceRef: 'router/commandRead.ts readingOf, toolReading; mac/macCommand.ts absentValue, playWhat, timerLabel, engineName' }, () => {
-  const media = (v: Values) => readingOf('media', v, CHOICES);
-  assert.deepEqual(media({ action: 'play', app: 'music' }), { kind: 'media', app: 'music', action: 'play', what: null, whatIs: null }, 'no what: a control');
-  assert.deepEqual(media({ action: 'next', app: 'spotify' }), { kind: 'media', app: 'spotify', action: 'next', what: null, whatIs: null });
-  for (const word of ['none', 'None', 'N/A', 'n/a', 'Nothing.', 'null', ' nil ', 'Empty!', 'undefined', 'na', '-', '']) assert.deepEqual(media({ action: 'play', what: word, what_is: 'song', app: 'music' }), { kind: 'media', app: 'music', action: 'play', what: null, whatIs: null }, `what ${JSON.stringify(word)} is a control`);
-  assert.deepEqual(media({ action: 'play', what: 'Harbor Lights', what_is: 'song', app: 'music' }), { kind: 'media', app: 'music', action: 'play', what: 'Harbor Lights', whatIs: 'song' }); assert.equal((media({ action: 'play', what: 'Harbor Lights', app: 'music' }) as { whatIs: string }).whatIs, 'unsure', 'a name with no kind: unsure');
-  assert.equal((media({ action: 'play', what: 'Harbor Lights', what_is: 'none', app: 'music' }) as { whatIs: string }).whatIs, 'unsure', 'none is not a kind either');
-  assert.equal((media({ action: 'pause', what: 'Harbor Lights', app: 'music' }) as { what: string | null }).what, null, 'only a play names something');
-  const nonesuch = media({ action: 'play', what: 'Nonesuch', what_is: 'album', app: 'music' }); assert.equal((nonesuch as { what: string }).what, 'Nonesuch', 'a real name that starts with a stand-in word is kept');
+  const media = (v: Values) => readingOf('media', v, CHOICES), play = (v: Values) => readingOf('play', v, CHOICES);
+  assert.deepEqual(media({ action: 'play', app: 'music' }), { kind: 'media', app: 'music', action: 'play' }, 'a control: no name');
+  assert.deepEqual(media({ action: 'next', app: 'spotify' }), { kind: 'media', app: 'spotify', action: 'next' });
+  assert.deepEqual(media({ action: 'play', what: 'Harbor Lights', what_is: 'song', app: 'music' }), { kind: 'media', app: 'music', action: 'play' }, 'v6.8.8.8 s6 (D7): a control reads no name, whatever came back with it');
+  for (const word of ['none', 'None', 'N/A', 'n/a', 'Nothing.', 'null', ' nil ', 'Empty!', 'undefined', 'na', '-', '']) assert.equal(play({ what: word, what_is: 'song', app: 'music' }), null, `what ${JSON.stringify(word)} is no name: a named play with nothing named is no reading`);
+  assert.deepEqual(play({ what: 'Harbor Lights', what_is: 'song', app: 'music' }), { kind: 'play', app: 'music', what: 'Harbor Lights', whatIs: 'song' }); assert.equal((play({ what: 'Harbor Lights', app: 'music' }) as { whatIs: string }).whatIs, 'unsure', 'a name with no kind: unsure');
+  assert.equal((play({ what: 'Harbor Lights', what_is: 'none', app: 'music' }) as { whatIs: string }).whatIs, 'unsure', 'none is not a kind either');
+  const nonesuch = play({ what: 'Nonesuch', what_is: 'album', app: 'music' }); assert.equal((nonesuch as { what: string }).what, 'Nonesuch', 'a real name that starts with a stand-in word is kept');
   for (const real of ['Nonesuch', 'None of Your Business', 'The Nothing', 'Null Island', 'N/A Records', 'Nil by Mouth']) assert.equal(playWhat(real), real, real);
   for (const word of ['none', 'NONE', 'N/A', 'null', 'nil', 'na', 'empty', 'nothing', 'undefined', '-', 'Nothing.', 'none!!']) { assert.equal(playWhat(word), null, `playWhat ${word}`); assert.equal(absentValue(word), true, `absentValue ${word}`); }
   for (const real of ['Nonesuch', 'none of it', 'nothing else matters', 'a - b', 'Nilsson']) assert.equal(absentValue(real), false, real);
@@ -123,7 +123,7 @@ proves({ ...C, id: 'v6888.s5.f3.a_media_control_names_nothing_and_a_stand_in_wor
   const browser = (v: Values) => readingOf('browser', { action: 'search', target: 'desk lamps', browser: 'default', ...v }, CHOICES) as { engine: string | null; browser: string | null };
   assert.equal(browser({ engine: 'null' }).engine, null, 'browser engine null is null'); assert.equal(browser({}).engine, null); assert.equal(browser({ engine: 'DuckDuckGo' }).engine, 'DuckDuckGo'); assert.equal(browser({ browser: 'none' }).browser, null, 'a browser of none is his default (it is not one he has)');
   // the same through the tools and the fewer question's open reading
-  assert.deepEqual(toolReading('media', { action: 'pause', app: 'music' }, CHOICES), { kind: 'media', app: 'music', action: 'pause', what: null, whatIs: null }); assert.deepEqual((toolReading('media', { action: 'play', what: 'N/A', app: 'music' }, CHOICES) as { what: null }).what, null);
+  assert.deepEqual(toolReading('media', { action: 'pause', app: 'music' }, CHOICES), { kind: 'media', app: 'music', action: 'pause' }); assert.equal(toolReading('play', { what: 'N/A', what_is: 'song', app: 'music' }, CHOICES), null, 'a named play of N/A is no reading'); assert.deepEqual(toolReading('play', { what: 'Harbor Lights', what_is: 'song', app: 'spotify' }, CHOICES), { kind: 'play', app: 'spotify', what: 'Harbor Lights', whatIs: 'song' });
   assert.equal((toolReading('open', { which: 'search', target: 'desk lamps', browser: 'default', engine: 'none' }, CHOICES) as { engine: string | null }).engine, null); assert.equal((toolReading('timer', { action: 'set', amount: '5', unit: 'minutes', label: 'null' }, CHOICES) as { label: string | null }).label, null);
 });
 
@@ -160,31 +160,31 @@ provesStatic({ claim: undefined as never, id: 'v6888.s5.f3.swift_decide_builds_o
   const swift = readFileSync('scripts/tai-native/Senses/AppleModelModule.swift', 'utf8');
   assert.match(swift, /struct AppleField \{[\s\S]*var optional: Bool = false/); assert.match(swift, /DynamicGenerationSchema\.Property\(name: f\.name, description: f\.description, schema: schema, isOptional: f\.optional\)/);
   assert.match(swift, /if f\.optional \{[\s\S]*Bool\?\.self[\s\S]*String\?\.self[\s\S]*continue/, 'an optional field is read as optional, so a field left out never throws'); assert.match(swift, /optional: \(f\["optional"\] as\? Bool\) \?\? false\)/, 'decide reads `optional` from the schema');
-  assert.match(swift, /case "prewarm":[\s\S]*forDecide"\] as\? Bool\) == true/); assert.match(swift, /let warm = self\?\.takeWarm\(/); assert.match(swift, /"prewarmed": warm != nil/, 'decide says whether it ran on a prewarmed session'); assert.match(swift, /if warm != nil \{ self\?\.putWarm\(/, 'and puts a fresh prewarmed one in its place');
+  assert.match(swift, /case "prewarm":[\s\S]*forDecide"\] as\? Bool\) == true/); assert.match(swift, /self\?\.takeWarm\(/); assert.match(swift, /\(a\["useWarm"\] as\? Bool\) == false \? nil : self\?\.takeWarm\(/, 'v6.8.8.8 s6 (D2): useWarm false asks on a fresh session'); assert.match(swift, /"prewarmed": warm != nil/, 'decide says whether it ran on a prewarmed session'); assert.match(swift, /if warm != nil \{ self\?\.putWarm\(/, 'and puts a fresh prewarmed one in its place');
   assert.match(swift, /static let maxWarm = 8/, 'a bounded pool');
 });
 
 /* ── F4: a kind's question asks in the order he says it ── */
 proves({ ...C, id: 'v6888.s5.f4.media_asks_action_what_what_is_app_and_browser_asks_action_target_browser_engine', sourceRef: 'router/commandRead.ts detailQuestion (media, browser), openQuestion' }, () => {
   const names = (k: CommandKindRead, ch: ReadChoices = CHOICES) => (detailQuestion(k, ch)!.schema.fields as Field[]).map(f => f.name);
-  for (const ch of [CHOICES, {}]) { assert.deepEqual(names('media', ch), ['action', 'what', 'what_is', 'app']); assert.deepEqual(names('browser', ch), ['action', 'target', 'browser', 'engine']); }
+  for (const ch of [CHOICES, {}]) { assert.deepEqual(names('media', ch), ['action', 'app'], 'a control: no field for a name (D7)'); assert.deepEqual(names('play', ch), ['what', 'what_is', 'app'], 'a named play: what he named first'); assert.deepEqual(names('browser', ch), ['action', 'target', 'browser', 'engine']); }
   assert.deepEqual(names('timer'), ['action', 'amount', 'unit', 'label'], 'the timer was already in the order he says it'); assert.deepEqual((openQuestion(CHOICES).schema.fields as Field[]).map(f => f.name), ['which', 'target', 'browser', 'engine'], 'open: which and its target before the browser and the engine');
-  for (const k of ['media', 'browser'] as const) { const f = detailQuestion(k, CHOICES)!.schema.fields as Field[]; assert.equal(f[0]!.name, 'action', `${k}: the action first`); assert.ok(f.length <= 4); }
+  for (const k of ['media', 'browser'] as const) { const f = detailQuestion(k, CHOICES)!.schema.fields as Field[]; assert.equal(f[0]!.name, 'action', `${k}: the action first`); assert.ok(f.length <= 4); } assert.equal((detailQuestion('play', CHOICES)!.schema.fields as Field[])[0]!.name, 'what', 'a named play: what first');
   assert.ok(names('browser').indexOf('target') < names('browser').indexOf('browser') && names('browser').indexOf('browser') < names('browser').indexOf('engine'));
-  assert.ok(names('media').indexOf('what') < names('media').indexOf('app'), 'what he named before which app');
+  assert.ok(names('play').indexOf('what') < names('play').indexOf('app'), 'what he named before which app');
 });
 
 /* ── F6: five tools ── */
 proves({ ...C, id: 'v6888.s5.f6.commandTools_has_exactly_five_tools_four_without_shortcuts_that_pass_apples_tool_limits_each_with_its_kinds_fields', sourceRef: 'router/commandRead.ts commandTools, toolReading, KIND_COVERS; scripts/tai-native/apple-tool-limits.mjs appleToolDeclsProblem' }, () => {
   const variants: Array<[string, ReadChoices]> = [['shortcuts and browsers', CHOICES], ['no shortcuts', { browsers: BROWSERS }], ['neither', {}], ['many browsers', { shortcuts: NAMES, browsers: Array.from({ length: 40 }, (_, i) => `Browser ${i + 1}`) }]];
   for (const [label, ch] of variants) {
-    const tools = commandTools(ch); assert.deepEqual(tools.map(t => t.name), (ch.shortcuts ?? []).length ? ['open', 'media', 'timer', 'shortcut', 'add'] : ['open', 'media', 'timer', 'add'], label);
-    assert.equal(tools.length, (ch.shortcuts ?? []).length ? 5 : 4, label); assert.ok(tools.length <= APPLE_TOOL_LIMITS.maxTools); assert.equal(appleToolDeclsProblem(tools), null, `${label}: ${appleToolDeclsProblem(tools)}`);
+    const tools = commandTools(ch); assert.deepEqual(tools.map(t => t.name), (ch.shortcuts ?? []).length ? ['open', 'media', 'play', 'timer', 'shortcut', 'add'] : ['open', 'media', 'play', 'timer', 'add'], label);
+    assert.equal(tools.length, (ch.shortcuts ?? []).length ? 6 : 5, label); assert.ok(tools.length <= APPLE_TOOL_LIMITS.maxTools); assert.equal(appleToolDeclsProblem(tools), null, `${label}: ${appleToolDeclsProblem(tools)}`);
     for (const t of tools) { assert.ok(t.description.length >= 1 && t.description.length <= APPLE_TOOL_LIMITS.maxDescriptionChars, t.name); assert.ok(t.fields.length <= APPLE_TOOL_LIMITS.maxFields, t.name); }
   }
   const tools = commandTools(CHOICES), by = (n: string) => tools.find(t => t.name === n)!;
   assert.deepEqual(by('open').fields.map(f => f.name), (openQuestion(CHOICES).schema.fields as Field[]).map(f => f.name), 'open takes the fields of the open question'); assert.deepEqual(by('open').fields.find(f => f.name === 'which')!.choices, [...OPEN_WHICH]);
-  assert.deepEqual(by('media').fields.map(f => f.name), ['action', 'what', 'what_is', 'app']); assert.deepEqual(by('timer').fields.map(f => f.name), ['action', 'amount', 'unit', 'label']);
+  assert.deepEqual(by('media').fields.map(f => f.name), ['action', 'app'], 'a control has no name field'); assert.deepEqual(by('play').fields.map(f => f.name), ['what', 'what_is', 'app']); assert.deepEqual(by('timer').fields.map(f => f.name), ['action', 'amount', 'unit', 'label']);
   assert.deepEqual(by('add').fields.map(f => [f.name, f.kind, f.choices]), [['what', 'enum', ['event', 'reminder']]], 'add: one enum field, an event or a reminder');
   assert.deepEqual(by('open').fields.find(f => f.name === 'browser')!.choices, ['default', ...BROWSERS], 'his browsers');
   // a tool's call reads as the kind it is: an app, a page or a search, an event, a reminder, the rest as their kinds
@@ -194,7 +194,7 @@ proves({ ...C, id: 'v6888.s5.f6.commandTools_has_exactly_five_tools_four_without
   for (const gone of ['open_app', 'browser', 'add_event', 'add_reminder', 'constructor', 'toString']) assert.equal(toolReading(gone, { name: 'Notes', which: 'app', what: 'event' }, CHOICES), null, `${gone} is no tool`);
   assert.deepEqual(toolReading('shortcut', { shortcut: 'Rm Everything' }, CHOICES), null, 'a shortcut he has not approved');
   assert.deepEqual([...KIND_COVERS.open!], ['open_app', 'browser']); assert.deepEqual([...KIND_COVERS.add!], ['calendar_event', 'reminder']); for (const t of tools) assert.ok(t.name in KIND_COVERS, `${t.name} is covered`);
-  assert.deepEqual([...FEWER_KINDS], ['none', 'open', 'media', 'timer', 'shortcut', 'calendar_event', 'reminder']);
+  assert.deepEqual([...FEWER_KINDS], ['none', 'open', 'media', 'play', 'timer', 'shortcut', 'calendar_event', 'reminder']);
 });
 
 /* ── F7: gated ── */

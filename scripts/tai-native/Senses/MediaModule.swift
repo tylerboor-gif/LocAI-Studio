@@ -4,8 +4,14 @@
 //   control {app: "music" | "tv" | "spotify", action: "play" | "pause" | "next" | "previous"} → {done: true, app, action}
 //   v6.8.8.8 session 3 (Gate C2): something he names, from his library.
 //   play {app: "music" | "spotify", what, kind: "artist" | "album" | "song" | "playlist" | "unsure"}
-//        → {played: true, title, artist}  (Music played it from his library)
+//        → {played: true, title, artist, state: "playing"}  (Music is playing what it found in his library)
+//        | {played: false, found: true, title, artist, state, cloudStatus?} (v6.8.8.8 s6, T2: found, and it did not start)
 //        | {played: false, searched: true} (not in his library, or Spotify: the app's own search for it was opened)
+//   v6.8.8.8 session 6 (T2). Cause (Ty's conversation of 12-11: "Playing …" recorded done and nothing played, the track not
+//   authorised on this Mac): play asked Music to play item 1 and returned its name without reading what Music then did. Now
+//   after `play` the script waits up to three seconds for Music to say it is playing, then reads the player's state and
+//   whether the current track (or playlist) is the one it asked for; it is "played" only then. A `control` play reads the
+//   player's state the same way ({done: false, state} when it did not start).
 //
 // Nothing else in those apps: no volume, no edits to his library or playlists. The scripts are written here; the only part
 // that comes from a caller is what he named to play, and it enters a script only as a quoted text literal
@@ -20,12 +26,6 @@ let MEDIA_APPS: [String: String] = ["music": "Music", "tv": "TV", "spotify": "Sp
 /// The four verbs, as each app's scripting spells them.
 let MEDIA_VERBS: [String: String] = ["play": "play", "pause": "pause", "next": "next track", "previous": "previous track"]
 
-/// The one script for an app and an action, or nil. Pure.
-func mediaScript(app: String, action: String) -> String? {
-    guard let name = MEDIA_APPS[app], let verb = MEDIA_VERBS[action] else { return nil }
-    return "tell application \(appleScriptLiteral(name)) to \(verb)"
-}
-
 /// C2: what he named to play, as it may be searched for: one line, at most 120 characters, else nil. Pure.
 func playTerm(_ s: String) -> String? {
     let t = s.components(separatedBy: .controlCharacters).joined(separator: " ").split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
@@ -33,13 +33,28 @@ func playTerm(_ s: String) -> String? {
 }
 /// C2: Music's search, limited to what he named (artists, albums, songs), or all. Pure.
 let MUSIC_ONLY: [String: String] = ["artist": " only artists", "album": " only albums", "song": " only songs"]
+/// T2: wait up to three seconds for the app to say it is playing (an app that was closed takes a moment). Pure text.
+let PLAYING_WAIT = "repeat 15 times\n    if player state is playing then exit repeat\n    delay 0.2\n  end repeat"
 /// C2: the one script that plays `term` from his Music library: a playlist by its name first (for a playlist, or unsure),
-/// then the library's own search; it returns the track's name and artist, or "" when nothing was found. Pure.
+/// then the library's own search. T2: then it reads what Music did. It returns, tab-separated, the kind, the name, the
+/// artist, the player's state, whether the current track (or playlist) is the one it asked for ("1" or "0"), and the track's
+/// cloud status (Music's own word for a track it cannot play, if any); or "" when nothing was found. Pure.
 func musicPlayScript(term: String, kind: String) -> String {
     let t = appleScriptLiteral(term), only = MUSIC_ONLY[kind] ?? ""
     let playlist = kind == "playlist" || kind == "unsure"
-        ? "set ps to (every user playlist whose name is \(t))\n  if ps is not {} then\n    play item 1 of ps\n    return \"playlist\" & tab & (name of item 1 of ps) & tab & \"\"\n  end if\n  " : ""
-    return "tell application \"Music\"\n  \(playlist)set found to (search library playlist 1 for \(t)\(only))\n  if found is {} then return \"\"\n  play item 1 of found\n  return \"track\" & tab & (name of item 1 of found) & tab & (artist of item 1 of found)\nend tell"
+        ? "set ps to (every user playlist whose name is \(t))\n  if ps is not {} then\n    set want to item 1 of ps\n    play want\n    \(PLAYING_WAIT)\n    set same to \"0\"\n    try\n      if (name of current playlist) is (name of want) then set same to \"1\"\n    end try\n    return \"playlist\" & tab & (name of want) & tab & \"\" & tab & (player state as text) & tab & same & tab & \"\"\n  end if\n  " : ""
+    return "tell application \"Music\"\n  \(playlist)set found to (search library playlist 1 for \(t)\(only))\n  if found is {} then return \"\"\n  set want to item 1 of found\n  play want\n  \(PLAYING_WAIT)\n  set same to \"0\"\n  try\n    if (persistent ID of current track) is (persistent ID of want) then set same to \"1\"\n  end try\n  set cs to \"\"\n  try\n    set cs to (cloud status of want as text)\n  end try\n  return \"track\" & tab & (name of want) & tab & (artist of want) & tab & (player state as text) & tab & same & tab & cs\nend tell"
+}
+/// T2: a control's script; for play, it then waits for the app to say it is playing and returns the player's state. Pure.
+func mediaControlScript(app: String, action: String) -> String? {
+    guard let name = MEDIA_APPS[app], let verb = MEDIA_VERBS[action] else { return nil }
+    if action != "play" { return "tell application \(appleScriptLiteral(name)) to \(verb)" }
+    return "tell application \(appleScriptLiteral(name))\n  play\n  \(PLAYING_WAIT)\n  return (player state as text)\nend tell"
+}
+/// T2: what a play script returned, read: whether it is playing what was asked for. Pure.
+func playOutcome(_ parts: [String]) -> (playing: Bool, state: String, cloudStatus: String) {
+    let state = parts.count > 3 ? parts[3] : "", same = parts.count > 4 && parts[4] == "1"
+    return (state == "playing" && same, state, parts.count > 5 ? parts[5] : "")
 }
 /// C2: the app's own search page for `term`, opened by macOS as a link is. Pure.
 func playSearchURL(app: String, term: String) -> URL? {
@@ -62,7 +77,7 @@ final class MediaModule: BrokerModule {
         if call.op == "play" { play(call); return }
         guard call.op == "control" else { call.fail("unknown-op", "media has no operation \(call.op).", .invalid); return }
         let app = (call.args["app"] as? String ?? "").lowercased(), action = (call.args["action"] as? String ?? "").lowercased()
-        guard let source = mediaScript(app: app, action: action), let name = MEDIA_APPS[app] else {
+        guard let source = mediaControlScript(app: app, action: action), let name = MEDIA_APPS[app] else {
             call.fail("invalid", "She can play, pause, skip or go back in Music, TV or Spotify only.", .invalid); return
         }
         // Scripts can take a moment (an app starting): off the main thread, the answer back on it, as Mail's reads.
@@ -72,6 +87,11 @@ final class MediaModule: BrokerModule {
                 if r.failure != nil { call.fail("script", "LocAI could not prepare that for \(name).", .error); return }
                 if r.automationRefused { call.fail("permission", "macOS has not allowed LocAI Senses to control \(name). Allow it in System Settings › Privacy & Security › Automation › LocAI Senses › \(name).", .denied); return }
                 if let n = r.errorNumber { call.fail("media-error", "\(name) could not do that (\(n)).", .error); return }
+                // T2: a play is done only when the app says it is playing.
+                if action == "play" {
+                    let state = r.descriptor?.stringValue ?? ""
+                    call.finish(["done": state == "playing", "app": app, "action": action, "state": state], receiptExtra: ["count": state == "playing" ? 1 : 0]); return
+                }
                 call.finish(["done": true, "app": app, "action": action], receiptExtra: ["count": 1])
             }
         }
@@ -102,7 +122,12 @@ final class MediaModule: BrokerModule {
                 if let n = r.errorNumber { call.fail("media-error", "\(name) could not do that (\(n)).", .error); return }
                 let parts = (r.descriptor?.stringValue ?? "").components(separatedBy: "\t")
                 guard parts.count >= 2, !parts[1].isEmpty else { search(); return }   // not in his library: its search
-                call.finish(["played": true, "app": app, "title": parts[1], "artist": parts.count > 2 ? parts[2] : ""], receiptExtra: ["count": 1])
+                // T2: found; played only when Music is playing it.
+                let o = playOutcome(parts), artist = parts.count > 2 ? parts[2] : ""
+                if o.playing { call.finish(["played": true, "app": app, "title": parts[1], "artist": artist, "state": o.state], receiptExtra: ["count": 1]); return }
+                var out: [String: Any] = ["played": false, "found": true, "app": app, "title": parts[1], "artist": artist, "state": o.state]
+                if !o.cloudStatus.isEmpty { out["cloudStatus"] = o.cloudStatus }
+                call.finish(out, receiptExtra: ["count": 0])
             }
         }
     }

@@ -15,7 +15,7 @@ import { connect } from 'node:net';
 import { readFileSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { createSensesTwins, obeysLedger } from './fixture-senses.mjs';
-import { APPLE_TOOL_LIMITS, appleToolDeclsProblem } from './apple-tool-limits.mjs';
+import { APPLE_TOOL_LIMITS, appleToolDeclsProblem, appleToolCallProblem } from './apple-tool-limits.mjs';
 import { decideSchemaProblem } from './apple-decide-kinds.mjs';
 import { VOICE_TUNING_DEFAULTS, VOICE_TUNING_PARAMETERS, validateVoiceTuning } from './voice-tuning.mjs';
 
@@ -577,6 +577,10 @@ const appleModel = {
       const started = now(); let i = 0, first = null, sent = '', t = null, words = [], cancelledTools = false;
       // v6.8.6.2: tool calls happen before the reply (as Apple's model calls tools mid-generation), one at a time.
       const requests = s.tools?.length ? fixtureToolRequests(prompt, s) : [];
+      // v6.8.8.8 s6 (D6, rule 22): a call Apple's model could not make under these declarations (a required argument left
+      // out, an enum value not among its choices) is refused, never streamed.
+      const impossible = requests.filter(r => s.tools.some(t => t.name === r.name)).map(r => appleToolCallProblem(s.tools, r.name, r.args)).find(Boolean);
+      if (impossible) return call.fail('invalid-call', impossible, 'invalid');
       // P1b: the light profile declares the tools and refuses every call in its hook; the turn ends with that refusal.
       if (s.profiles && profile === 'light' && requests.length) return call.fail('profile-tool-refused', 'The light profile refused a tool call.', 'refused');
       const used = [];
@@ -622,7 +626,7 @@ const appleModel = {
       if (!APPLE_GUARDRAIL_MODES.includes(decideMode)) return call.fail('invalid', `Unknown guardrail mode ${decideMode}.`, 'invalid');
       const started = now();
       // F8: the prewarmed session for these instructions, taken and replaced (as Senses).
-      const warmKey = `${decideMode === 'permissive-content-transformations' ? 'p' : 'd'}|${String(a.instructions ?? '')}`, warm = decideWarm.has(warmKey);
+      const warmKey = `${decideMode === 'permissive-content-transformations' ? 'p' : 'd'}|${String(a.instructions ?? '')}`, warm = a.useWarm !== false && decideWarm.has(warmKey);   // s6 (D2): useWarm false asks fresh, as Senses
       const t = setTimeout(() => call.finish({ values: fixtureDecision(prompt, schema.fields), ms: now() - started, schemaValid: true, prewarmed: warm, queuedMs: 0, setupMs: 0, modelMs: now() - started, fields: schema.fields.length, instructionChars: String(a.instructions ?? '').length, guardrails: decideMode, fixture: true }), behave.has('apple-slow') ? 120 : 4);
       call.onCancel = () => clearTimeout(t); return;
     }

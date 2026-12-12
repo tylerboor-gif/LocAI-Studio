@@ -249,7 +249,7 @@ export async function runStage({ root, stage, list, identity, platform = process
     else if ((def.requires ?? []).some(tool => !hasTool(tool, exec))) r = { status: 'not-run', code: 'TOOLCHAIN_MISSING' };
     else if (overrides[id]) { try { r = await overrides[id]({ root, identity, platform, exec, ask, fetchImpl, event: () => {}, note: () => {} }); } catch (e) { r = { status: 'fail', code: 'PROBE_THREW', detail: { error: String(e?.message ?? e) } }; } }
     else if (def.kind === 'npm') r = await runNpmProbe(def, { root, logFile: join(logDir, `${id}.log`), spawnImpl });
-    else r = await runModuleProbe(def, { root, identity, platform, exec, ask, fetchImpl, results: results.map(x => ({ ...x })), ...(out ? { out } : {}), ...(onlyList ? { onlyList } : {}) });   // v6.8.8.8 s2 (P4)   // `results`: the rows so far (os-diff compares them)
+    else r = await runModuleProbe(def, { root, identity, platform, exec, ask, fetchImpl, logDir, results: results.map(x => ({ ...x })), ...(out ? { out } : {}), ...(onlyList ? { onlyList } : {}) });   // s6 (D1): logDir, this run's own folder for a step's local file   // v6.8.8.8 s2 (P4)   // `results`: the rows so far (os-diff compares them)
     const result = { ...r, id, durationMs: now() - t };
     if (def.stopsStageOnFail === true && result.status === 'fail') stoppedBy = id;
     results.push(result);

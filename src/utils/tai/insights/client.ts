@@ -70,8 +70,11 @@ export interface EvalsList { skills: EvalSkill[]; subjects: Record<string, strin
   /** v6.8.8.3 Gate A: what a check-up asks by default, and whether Qwen is loaded now (absent from an older launcher). */
   defaultSubjects?: string[]; qwenLoaded?: boolean }
 export interface EvalsStatus { engine: 'swift' | 'fixture'; ready: boolean; firstRun: boolean; running: EvalProgress | null;
-  /** v6.8.8.3 Gate A: the last check-up that failed, kept until Ty dismisses it. */
-  failed?: EvalProgress | null }
+  /** v6.8.8.3 Gate A: the last check-up that failed, kept until Ty dismisses it (v6.8.8.8 s6, T4: read as Z1 reads a run). */
+  failed?: EvalProgress | null;
+  /** v6.8.8.8 s6 (T4): a kept check-up whose only failures were steps with no result, recorded before Z1: a finished run
+   *  with those steps not run, shown as a new run's not-run lines are. */
+  last?: EvalProgress | null }
 /** One step of a check-up that failed: which and why, in one line (6C, K5: the runner's own output stays in the launcher's log). */
 export interface EvalFailure { skillId: string; subject: string; reason: string; at: number }
 /** v6.8.8.6 session 6C (K5): a failed private-cloud call, in numbers and codes (scripts/locai-pcc-service.mjs callFacts). */

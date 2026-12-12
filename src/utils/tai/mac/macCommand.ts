@@ -85,6 +85,56 @@ export function playWhat(v: unknown): string | null {
   return s && !absentValue(s) ? s : null;
 }
 
+/* ── v6.8.8.8 s6 (T3): one browser command, made whole by LocAI from what a brain sent ──
+   Cause (Ty's conversation of 12-11 on the private cloud): a browser he named and a search in it, said as one sentence,
+   came back as two calls (open the browser as an app, then the search in it), and the search's words kept the engine's
+   name he used as his verb, with no engine given. Session 5's H6 said so in the tools' words and the private cloud did not
+   follow it. LocAI now makes the command from what was sent, for every brain (turn/deepTools.ts for a deep brain's calls,
+   router/commandRead.ts for the on-device read's): opening an app that is one of his browsers, with a page or a search that
+   names no other browser, is one browser command in that browser; a search whose words begin with the name of an engine
+   LocAI can search with, when none was given, has that engine, and the name leaves the words. The engines are the ones
+   LocAI holds an address for; his browsers are the ones LocAI Senses lists on his Mac. Neither reads his meaning. */
+/** The search engines LocAI holds an address for, by a key made from the name he says (letters and digits only). */
+export const SEARCH_ENGINES: Readonly<Record<string, { name: string; url: string }>> = Object.freeze({
+  google: { name: 'Google', url: 'https://www.google.com/search?q=' }, bing: { name: 'Bing', url: 'https://www.bing.com/search?q=' },
+  duckduckgo: { name: 'DuckDuckGo', url: 'https://duckduckgo.com/?q=' }, yahoo: { name: 'Yahoo', url: 'https://search.yahoo.com/search?p=' },
+  brave: { name: 'Brave Search', url: 'https://search.brave.com/search?q=' }, ecosia: { name: 'Ecosia', url: 'https://www.ecosia.org/search?q=' },
+});
+/** An engine's key from the name said (letters and digits, a closing "search" dropped). Pure. */
+export const engineKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/search$/, '');
+/** T3: a search whose words begin with an engine's name (its first one to three words, as said), when no engine was given:
+ *  that engine, and the words without it. Anything else is returned as it was. Pure. */
+export function withEngineFromWords(cmd: MacCommand): MacCommand {
+  if (cmd.kind !== 'browser' || cmd.action !== 'search' || cmd.engine) return cmd;
+  const words = cmd.target.replace(/\s+/g, ' ').trim().split(' ');
+  for (let n = Math.min(3, words.length - 1); n >= 1; n--) {
+    const key = engineKey(words.slice(0, n).join(' '));
+    if (key && SEARCH_ENGINES[key]) return { ...cmd, engine: SEARCH_ENGINES[key]!.name, target: words.slice(n).join(' ') };
+  }
+  return cmd;
+}
+const nameWords = (s: string) => s.toLowerCase().replace(/\.app$/, '').split(/[^a-z0-9]+/).filter(Boolean);
+/** T3: the one browser of his an app name names (all its words are the browser's words: "Chrome" is "Google Chrome"), or
+ *  null when none or more than one does. Pure. */
+export function browserOfName(name: string, browsers: readonly string[]): string | null {
+  const w = nameWords(name);
+  if (!w.length) return null;
+  const hits = browsers.filter(b => { const bw = nameWords(b); return w.every(x => bw.includes(x)); });
+  return hits.length === 1 ? hits[0]! : null;
+}
+/** T3: a turn's commands made whole: each search's engine from its words, then an app that is one of his browsers and a page
+ *  or a search naming no other browser joined as one browser command in that browser. `joined`: the index (in `cmds`) of
+ *  the opening it took in, or null. Pure. */
+export function wholeBrowserCommands(cmds: readonly MacCommand[], browsers: readonly string[]): { cmds: MacCommand[]; joined: number | null } {
+  const list = cmds.map(withEngineFromWords);
+  const bi = list.findIndex(c => c.kind === 'browser');
+  const ai = list.findIndex(c => c.kind === 'open_app' && !!browserOfName(c.name, browsers));
+  if (bi < 0 || ai < 0) return { cmds: list, joined: null };
+  const b = list[bi] as Extract<MacCommand, { kind: 'browser' }>, app = browserOfName((list[ai] as Extract<MacCommand, { kind: 'open_app' }>).name, browsers)!;
+  if (b.browser && browserOfName(b.browser, browsers) !== app) return { cmds: list, joined: null };
+  return { cmds: list.flatMap((c, i) => (i === ai ? [] : i === bi ? [{ ...b, browser: app }] : [c])), joined: ai };
+}
+
 /* v6.8.8.8 s4 (X1): a command as the tool call a deep brain would have made for it, so what LocAI did on an earlier turn is
    given to the next deep turn as her own earlier call with its result (qwenResponder.ts history), not as a sentence. The
    inverse of turn/deepTools.ts macCommandOf: written as the tool this request offers (the full list's own tool, else the
