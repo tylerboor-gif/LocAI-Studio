@@ -238,25 +238,8 @@ export const deepSeatNow = (): DeepSeatBrain => (paidChoice() ? 'paid' : 'pcc');
 let runArrangement: { arrangement: TurnArrangement; deepTools: boolean; /** P1: the replay's list for that run */ toolList?: DeepToolListName } | null = null;
 export function setArrangementForRun(a: { arrangement: TurnArrangement; deepTools: boolean; toolList?: DeepToolListName } | null): void { runArrangement = a; }
 export const arrangementHeld = (): boolean => runArrangement != null;
-/* v6.8.8.8 s7B (Gate L, L1b, Ty 12-12): his switch on TIA › Check-up › Skills, "Read your Mac commands on this Mac": on by
-   default and kept on this Mac. On, a sentence is read on this Mac first and the kinds that are live
-   (router/commandRead.ts LIVE_COMMAND_KINDS) are run with no deep brain asked; off, every sentence goes to the deep brain as
-   before. It replaces the trial switch of v6.8.8.7 s4 to v6.8.8.8 s7 (deep brain first, with tools, is live for both deep
-   brains, so the trial had nothing left but the command read). Session 8 replaces it with one pill per kind. */
-const READ_KEY = 'locai.tai.commandReadOnThisMac';
-const storedReadOn = (): boolean => { try { return globalThis.localStorage?.getItem(READ_KEY) !== 'off'; } catch { return true; } };
-let readOn = storedReadOn(), readRevision = 0;
-const readListeners = new Set<() => void>();
-/** Turn reading his Mac commands on this Mac on or off (kept on this Mac). */
-export function setCommandReadOn(on: boolean): void {
-  readOn = on; readRevision++;
-  try { globalThis.localStorage?.setItem(READ_KEY, on ? 'on' : 'off'); } catch { /* not kept: it holds for this run */ }
-  for (const f of [...readListeners]) { try { f(); } catch { /* a reader never breaks the switch */ } }
-}
-/** Whether his Mac commands are read on this Mac (default on). */
-export const commandReadOn = (): boolean => readOn;
-export const subscribeCommandRead = (f: () => void) => { readListeners.add(f); return () => { readListeners.delete(f); }; };
-export const commandReadRevision = () => readRevision;
+/* v6.8.8.8 s7B (Gate L, L1b): his one switch for the command read lived here; v6.8.8.8 s8 (Gate R5) replaced it with one pill
+   per kind (router/commandRead.ts commandKindsNow, setCommandKind). */
 /** What a turn runs under now: the replay's arrangement while one runs, else the live setting of the deep brain in the seat. */
 export const turnArrangement = (brain: DeepSeatBrain = deepSeatNow()): TurnArrangement => runArrangement?.arrangement ?? LIVE_TURN_ARRANGEMENT[brain];
 export const deepToolsOn = (brain: DeepSeatBrain = deepSeatNow()): boolean => runArrangement?.deepTools ?? LIVE_DEEP_TOOLS[brain];

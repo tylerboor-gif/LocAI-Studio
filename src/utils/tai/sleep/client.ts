@@ -143,3 +143,9 @@ export async function noteAfterSleep(rewrite: () => Promise<unknown> = async () 
   catch { return 'not-written'; }
   finally { noteRun = null; }
 }
+/** v6.8.8.8 s8 (Gate M, M2's N3): one teacher row kept on this Mac beside the turn's id (scripts/tai-store/sleepTeacher.mjs
+ *  teacherRow): the private cloud's request for the turn, the paid answer and its first tool; for one of Ty's lessons
+ *  (`askedFor`) also the private cloud's own answer then. */
+export interface TeacherRowIn { askedTurnId: string; sessionId?: string; at: number; intent?: string; model: string; reference: { text: string; tool: string | null };
+  request: { messages: readonly unknown[]; tools?: readonly unknown[] }; askedFor?: boolean; free?: { text: string; tool: string | null }; costUsd?: number | null }
+export const keepTeacherRow = (row: TeacherRowIn) => call<{ ok: boolean; askedFor?: boolean }>('teacher', row);

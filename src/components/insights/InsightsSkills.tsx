@@ -10,8 +10,8 @@ import { overviewView } from '../../utils/tai/insights/view';
 import { skillMeaning } from '../../utils/tai/insights/verdicts';
 import { agreementLine, engineLabel, judgeAgreementOf, keywordResult, skillRows, ROUTING_SKILL, type SkillColumn } from '../../utils/tai/insights/skillsView';
 import { useCheckup, minutes } from './useCheckup';
+import { TeachHer } from './TeachHer';
 import { ReplayArrangementPills, ReplayButton, ReplayOverrideLines, ReplayResults, ReplayRunAnyway, replayStateLine, useConversationReplay } from './ConversationReplay';
-import { CommandReadSwitch } from './CommandReadSwitch';
 import { Gap, WhatThisMeans, ago, levelOf } from './parts';
 import type { InsightsTabProps } from './types';
 
@@ -109,8 +109,9 @@ export function InsightsSkills({ summary, error, reload, model, visible, open }:
           </ButtonRow>
           <ReplayOverrideLines replay={replay} />
         </div>
-        {/* Gate L (L1b): his switch for reading Mac commands on this Mac, on by default. */}
-        <CommandReadSwitch />
+        {/* v6.8.8.8 s8 (Gate M2, N1): a lesson he starts, beside the check-ups. */}
+        <TeachHer disabled={!idle || replay.running} />
+        {/* v6.8.8.8 s8 (R5): his switch for reading Mac commands moved to Abilities › This Mac, one pill per kind. */}
         <p className="ins-fine" role="status" data-sk-replay-state>{replayStateLine(replay.progress, replay.running)}</p>
         {!replay.running && replay.result && <ReplayResults result={replay.result} />}
         {idle && checkup.status?.firstRun && <p className="ins-fine" data-sk-first>The first check-up gets ready first (first time only), so it takes longer.</p>}

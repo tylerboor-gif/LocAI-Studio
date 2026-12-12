@@ -87,6 +87,14 @@ export function changePitch(c: SleepChange): { pitch: string; why: string } {
     const e = c.evidence as { conversations?: number; pairs?: number; withWins?: number; seat?: string } | undefined;
     const what = `“${(c.habit?.text ?? c.text ?? '').slice(0, 140)}”`;
     if (c.undoneBy === 'watchdog') return { pitch: `TIA dropped a working habit she had picked up: ${what}.`, why: c.undoneWhy ?? 'It made things worse.' };
+    /* v6.8.8.8 s8 (M6): a habit learned by comparing her private cloud's answers with the paid model's: what changed, where it
+       came from, how many turns, and that only her private cloud uses it. */
+    const ref = c.evidence as { source?: string; model?: string; turnIds?: unknown[]; askedFor?: number } | undefined;
+    if (ref?.source === 'reference') {
+      const n = Array.isArray(ref.turnIds) ? ref.turnIds.length : e?.pairs ?? 0, model = ref.model ?? 'the paid model';
+      return { pitch: `TIA's private cloud picked up a working habit by comparing its answers with ${model}'s: ${what}.`,
+        why: `It came from comparing her private cloud's answers with ${model}'s on ${n} of your turn${n === 1 ? '' : 's'}${ref.askedFor ? ` (${ref.askedFor} from a lesson you started)` : ''}, in ${e?.conversations ?? 0} conversations. Tried on those turns, her answer with it was nearer ${model}'s ${e?.withWins ?? 0} of ${e?.pairs ?? 0} times, and never further. Only her private cloud uses it; the paid model is never sent it. Undo takes it out.` };
+    }
     return { pitch: `TIA picked up a working habit: ${what}.`, why: `${c.reason} Tried on the turns it came from: the answer with it was the better one ${e?.withWins ?? 0} of ${e?.pairs ?? 0} times. It applies to ${e?.seat === 'apple' ? 'her quick answers' : 'her deep answers'}; it changes how she works, never who she is. Undo takes it out.` };
   }
   // v6.8.8.3 Gate F: a playbook change from practice on the made-up parking site (its replay is in the reason); one the watch undid.

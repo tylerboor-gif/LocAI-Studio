@@ -348,7 +348,8 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     /* v6.8.8.2 Gate S (S3): Apple's private cloud writes while she sleeps (fm serve's own client, purpose `sleep`), when it
        is running and Apple's quota is below the limit; the sleep pass counts its calls (PCC_CALLS_PER_NIGHT). */
     pcc: { ready: () => { const st = pcc.status(); return st?.state === 'ready' && st?.pccCheck?.available !== false; }, quota: () => pcc.readAppleQuota(),
-      chat: ({ messages, signal }) => pcc.chat({ messages, signal, purpose: 'sleep', maxTokens: 700, temperature: 0 }),
+      // v6.8.8.8 s8 (Gate M): the teacher offers her turn tools; a tool call is only noted (onTool), never run.
+      chat: ({ messages, signal, tools, onTool }) => pcc.chat({ messages, signal, purpose: 'sleep', maxTokens: 700, temperature: 0, ...(Array.isArray(tools) && tools.length ? { tools } : {}), ...(onTool ? { onTool } : {}) }),
       // v6.8.8.7 s2 (A4): what sleep may spend now, from the launcher's account (the limit, the budget, the reserve).
       plan: (planned) => pcc.plan({ purpose: 'sleep', planned, upTo: true }) },
     /* v6.8.8.3 Gate F: practice while she sleeps, as probe stage practice-0 proved on Ty's Mac (RUNS_UNATTENDED): the

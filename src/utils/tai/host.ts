@@ -10,6 +10,8 @@ import { hybridLabel } from './brains/deepBrainNames';
 import { cloudBlockedReason } from './cloudPrefs';
 import { readPccAccount } from './brains/pccAccount';
 import { PCC_DEEP_MANIFEST } from './brains/manifests';
+import { keepTeacherAsk } from './teacher/teacher';
+import { setTeacherSeat } from './teacher/seat';
 import type { BrainManifest } from './contracts';
 import { createHybridBrain, type TurnRouter, type HybridEvent } from './brains/hybridBrain';
 import { loadLocalBrainPreference, appleFirstActive, type LocalBrainPolicy } from './localBrain';
@@ -29,7 +31,7 @@ import { withCloudLanes, createMacGptBrain } from './brains/cloudLane';
 import { withShortcuts, shortcutsForTools } from './ownerShortcuts';
 import { withMacCommands } from './mac/commands';   // v6.8.8.7 s4 (H): his yes to her "Asks first" for a Mac command
 import { turnToolsFor } from './turn/tools';
-import { deepToolList } from './router/intents';   // v6.8.8.8 s2 (P1)
+import { deepToolList, deepToolsOn } from './router/intents';   // v6.8.8.8 s2 (P1)
 import { withMicChoice } from './micIntent';
 import { withCalendarRequests } from './senses/calendarIntent';
 import { withActionTruth } from './capabilities/actionTruth';
@@ -140,12 +142,15 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     // v6.8.8.7 s3 (L1): the paid deep brain he chose (for this run of LocAI only) is a fourth transport on the private cloud's
     // pattern: the same prompt, through the inference broker on his own key. It writes queries too, while it can answer.
     setPaidQueryAsk(async (prompt, signal, conversation) => pccLineValues(await paidAsk(QUERY_LINE_SYSTEM(), prompt, signal, {}, conversation)));
-    const qwen = asQwenBrain(createDeepSeat({ pcc: responderOf('pcc', PCC_DEEP_MANIFEST), qwen: responderOf('qwen-local'), cloudPro: responderOf('cloud-pro', PCC_DEEP_MANIFEST),
-      paid: responderOf('paid', PCC_DEEP_MANIFEST), paidState: (c) => { const r = paidReadiness(); return { chosen: !!paidChoice(), name: paidName(), ready: r.ready, ...(r.ready ? {} : { why: r.why }), withheld: withheldOf(c.readFrom)?.words ?? null }; },   // L2: this turn's sources he left off
+    const pccSeat = responderOf('pcc', PCC_DEEP_MANIFEST), paidSeat = responderOf('paid', PCC_DEEP_MANIFEST);
+    // v6.8.8.8 s8 (Gate M2): "Teach her" asks through these same responders and tool lists (teacher/seat.ts).
+    setTeacherSeat({ pcc: pccSeat, paid: paidSeat, toolsFor: (c, brain) => (deepToolsOn(brain) ? turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion }) : null) });
+    const qwen = asQwenBrain(createDeepSeat({ pcc: pccSeat, qwen: responderOf('qwen-local'), cloudPro: responderOf('cloud-pro', PCC_DEEP_MANIFEST),
+      paid: paidSeat, paidState: (c) => { const r = paidReadiness(); return { chosen: !!paidChoice(), name: paidName(), ready: r.ready, ...(r.ready ? {} : { why: r.why }), withheld: withheldOf(c.readFrom)?.words ?? null }; },   // L2: this turn's sources he left off
       // L2: the writer quotes the last exchange; lineage is read over the whole conversation, then the last four turns are checked.
       paidMayWrite: (h) => { const all = h ?? [], recent = new Set(all.slice(-4).map(t => t.id)); return !cloudSafeHistory(all, paidLaneRow(), { paid: true }).withheld.some(w => recent.has(w.id)); },
       preference: () => loadLocalBrainPreference(), limit: async () => (await readPccAccount())?.routes.pcc.limited?.until ?? null,
-      cloudAllowed: () => !cloudBlockedReason(loadCloudPrefs()), toolDeps: { senses },
+      cloudAllowed: () => !cloudBlockedReason(loadCloudPrefs()), toolDeps: { senses }, teacher: keepTeacherAsk,   // v6.8.8.8 s8 (Gate M)
       toolList: (c, brain) => turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion }) }));   // v6.8.8.7 s4 (H): her tools and his shortcuts; v6.8.8.8 s2 (P1): each deep brain's own named list (router/intents.ts LIVE_DEEP_TOOL_LIST)
     // v6.8.7 decision 4: one deterministic local-brain policy for the route and for Apple's over-window refusal.
     const localBrain = (): LocalBrainPolicy => ({ preference: loadLocalBrainPreference(), windowBasis: appleContextBasis() });

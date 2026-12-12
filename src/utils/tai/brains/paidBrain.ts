@@ -103,7 +103,7 @@ class StoppedForTool extends Error { constructor() { super('stopped for her tool
  *  P8: with `tools` (her turn tools, sent when the deep brain's tools are on), they are the engine's client tools. The first
  *  batch the model calls ends its turn, as the private cloud's does: each call is sent as a `tool` event, in the model's
  *  order (s7, O2), and LocAI runs them after the stream (turn/deepTools.ts through the deep seat), never inside the engine. */
-export async function paidGenerate(body: { requestId: string; messages: Message[]; conversation?: string; tools?: readonly PaidTurnTool[] }, signal?: AbortSignal, engines: PaidEngines = {}, onReceipt?: (r: PaidReceipt) => void): Promise<Response> {
+export async function paidGenerate(body: { requestId: string; messages: Message[]; conversation?: string; tools?: readonly PaidTurnTool[]; /** v6.8.8.8 s8 (N3): a lesson he started, not a conversation */ spendAs?: 'lesson' }, signal?: AbortSignal, engines: PaidEngines = {}, onReceipt?: (r: PaidReceipt) => void): Promise<Response> {
   const ready = paidReadiness();
   if (!ready.ready) return refusal(503, ready.why, ready.reason);
   const m = ready.model, c = paidChoice()!, key = keyOf(m.provider);
@@ -167,7 +167,7 @@ export async function paidGenerate(body: { requestId: string; messages: Message[
           receipt = { provider: m.provider, model: m.id, ...tracedTokens(trace.actionId), costUsd: tracedUsd(trace.actionId), streamed: true, ...(hosted.length ? { tools: { on: hosted, used: [...used].map(([tool, count]) => ({ tool, count })), usd: used.size ? null : 0 } } : {}) };
         }
         if (signal?.aborted) { send({ type: 'cancelled' }); ctl.close(); return; }
-        noteSpend(receipt.costUsd, { conversation: body.conversation ?? null, model: m.id, what: 'answer' }); onReceipt?.(receipt);
+        noteSpend(receipt.costUsd, { conversation: body.spendAs === 'lesson' ? null : body.conversation ?? null, model: m.id, what: body.spendAs === 'lesson' ? 'lesson' : 'answer' }); onReceipt?.(receipt);   // N3: a lesson's cost is a lesson row
         if (!text.trim() && !called) { send({ type: 'error', code: 'empty', message: `${m.label} answered with nothing LocAI can say.` }); ctl.close(); return; }
         const ms = Date.now() - t0;
         send({ type: 'metrics', firstVisibleTextMs: first ?? ms, completionMs: ms, paid: receipt });

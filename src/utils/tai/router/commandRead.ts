@@ -18,14 +18,13 @@
 // on both sets (timer, browser, calendar event, reminder), tied with `confirm` and faster (2.4 to 2.6 s to the command in
 // hand). Ty ruled open_app and play live too. `simple` is live; the other seven forms are gone with their code and tests
 // (rule 19): the second opinion (it said yes on every false start), the required reader, and the first-batch reading (it
-// let n19 through). His switch on TIA › Check-up › Skills, on by default, turns the read on or off (router/intents.ts
-// commandReadOn); off, every sentence goes to the deep brain as before.
-// LIVE_COMMAND_READ names the form in use; it acts only on LIVE_COMMAND_KINDS, while his switch is on. What a command is lives in mac/macCommand.ts (its shape) and mac/commands.ts (its run).
+// let n19 through). Session 8 (R5): one pill per kind on Abilities › This Mac (commandKindsNow,
+// setCommandKind), starting from LIVE_COMMAND_KINDS; a kind on the deep brain goes there as before.
+// LIVE_COMMAND_READ names the form in use; it acts only on the kinds his pills put on this Mac. What a command is lives in mac/macCommand.ts (its shape) and mac/commands.ts (its run).
 // No word lists read his meaning; every schema sent to `decide` uses enum, boolean and string fields only
 // (scripts/tai-native/apple-decide-kinds.mjs), and every tool declaration keeps Apple's tool limits
 // (scripts/tai-native/apple-tool-limits.mjs).
 import { PERSONA_RECORD } from '../personaRecord';
-import { commandReadOn } from './intents';
 import { MEDIA_APPS, MEDIA_ACTIONS, TIMER_UNITS, PLAY_KINDS as PLAYABLE, PLAY_APPS, SEARCH_ENGINES, wholeBrowserCommands, amountOf, cleanAppName, playWhat, timerLength, timerLabel, engineName, engineKey, type BrowserAction, type MacCommand, type MediaApp, type MediaAction, type PlayApp, type PlayKind, type TimerUnit } from '../mac/macCommand';
 
 /** The form: `simple` (Gate L): the lean yes or no; on yes, the reader free to call or not; then LocAI's checks. */
@@ -42,12 +41,40 @@ export type ReadKind = typeof READ_KINDS[number];
 export const LIVE_COMMAND_KINDS: readonly ReadKind[] = Object.freeze(['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play']);
 /** Each command's read kind. Pure data. */
 export const READ_KIND_OF: Readonly<Record<MacCommand['kind'], ReadKind>> = Object.freeze({ open_app: 'open_app', media: 'media', play: 'play', set_timer: 'timer', cancel_timer: 'timer', time_left: 'timer', shortcut: 'shortcut', browser: 'browser', add_event: 'calendar_event', add_reminder: 'reminder' });
-/** The kinds the read may act on now. */
-export const commandKindsNow = (): readonly ReadKind[] => LIVE_COMMAND_KINDS;
+/* v6.8.8.8 s8 (Gate R5). Session 7B's one switch (Check-up › Skills, "Read your Mac commands on this Mac") is gone: his
+   control is one pill per kind on Abilities › This Mac › Mac commands, "On this Mac" or "Deep brain", kept on this Mac and
+   changed only by him. It starts from LIVE_COMMAND_KINDS; a kind not live (media, shortcut) starts on the deep brain. Sleep
+   scores every kind on his own sentences and turns nothing on or off (scripts/tai-store/sleepRead.mjs). The old switch's
+   "off" carries over as every kind on the deep brain. */
+export const ALL_READ_KINDS: readonly ReadKind[] = Object.freeze(['open_app', 'media', 'play', 'timer', 'shortcut', 'browser', 'calendar_event', 'reminder']);
+const KINDS_KEY = 'locai.tai.commandReadKinds', OLD_SWITCH_KEY = 'locai.tai.commandReadOnThisMac';
+const storedKinds = (): ReadKind[] => {
+  try {
+    const raw = globalThis.localStorage?.getItem(KINDS_KEY);
+    if (raw != null) { const v = JSON.parse(raw); if (Array.isArray(v)) return ALL_READ_KINDS.filter(k => v.includes(k)); }
+    if (globalThis.localStorage?.getItem(OLD_SWITCH_KEY) === 'off') return [];
+  } catch { /* nothing kept: the live kinds */ }
+  return [...LIVE_COMMAND_KINDS];
+};
+let kindsOn = storedKinds(), kindsRevision = 0;
+const kindListeners = new Set<() => void>();
+/** The kinds read on this Mac now (his pills). */
+export const commandKindsNow = (): readonly ReadKind[] => kindsOn;
+/** His pill for one kind: on this Mac (true) or the deep brain (false). Kept on this Mac. */
+export function setCommandKind(kind: ReadKind, onThisMac: boolean): void {
+  if (!ALL_READ_KINDS.includes(kind)) return;
+  kindsOn = ALL_READ_KINDS.filter(k => (k === kind ? onThisMac : kindsOn.includes(k)));
+  kindsRevision++;
+  try { globalThis.localStorage?.setItem(KINDS_KEY, JSON.stringify(kindsOn)); } catch { /* not kept: it holds for this run */ }
+  for (const f of [...kindListeners]) { try { f(); } catch { /* a reader never breaks the pill */ } }
+}
+export const subscribeCommandKinds = (f: () => void) => { kindListeners.add(f); return () => { kindListeners.delete(f); }; };
+export const commandKindsRevision = () => kindsRevision;
+export function resetCommandKindsForTests(kinds: readonly ReadKind[] = LIVE_COMMAND_KINDS): void { kindsOn = [...kinds]; kindsRevision++; }
 /** Whether every command is of a kind the read may act on. Pure. */
 export const withinKinds = (cmds: readonly MacCommand[], kinds: readonly ReadKind[]): boolean => cmds.length > 0 && cmds.every(c => kinds.includes(READ_KIND_OF[c.kind]));
-/** Whether the command read is asked this turn: the live form while his switch is on (Gate L, L1b), else null. */
-export const commandReadNow = (): CommandReadArrangement | null => (commandReadOn() ? LIVE_COMMAND_READ : null);
+/** Whether the command read is asked this turn: the live form while any kind is on this Mac (R5), else null. */
+export const commandReadNow = (): CommandReadArrangement | null => (kindsOn.length ? LIVE_COMMAND_READ : null);
 
 const TIA = PERSONA_RECORD.spokenName, HIM = PERSONA_RECORD.boss.name;
 /** The kinds a command can be read as (the samples' kinds). */

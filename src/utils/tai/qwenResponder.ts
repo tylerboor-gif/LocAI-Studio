@@ -10,6 +10,7 @@ import { ABOUT_TY_TURN_LINE, CONTINUED_TURN_LINE, NO_LATER_LINE, QWEN_CURRENT_FA
 export { qwenCheckupInstructions } from './qwenPrompt';
 import { nowLine } from './now';
 import { PCC_DEEP_MANIFEST } from './brains/manifests';
+import { learnedNow } from './telemetry/client';
 import { qwenHistory, messageChars, offeredNames, interruptedNote, QWEN_HISTORY_BUDGET_CHARS, QWEN_HISTORY_TRIM_TO, type DeepMessage } from './turn/deepHistory';
 import { loadTaiBehavior, subscribeTaiBehavior } from './behaviorPrefs';
 import { qwenSystemLayers, qwenSystemPrefix } from './qwenPrompt';
@@ -333,11 +334,13 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         context = { ...context, history: safe.history, ...(memoryOn ? {} : { memory: undefined, handoverNote: undefined, handoverNoteCompact: undefined }) };
       }
       const turnId = context.currentTurnId;   // v6.8.7.4 D0: waits and moments named in the turn record
+      const dry = context.requestOnly;   // v6.8.8.8 s8 (Gate M): build the request, send nothing, touch no state
+      if (dry && !pcc) return '';
       // v6.8.7.4 D2: a new turn cancels any warm-up in flight (the launcher also yields a prime to a reply).
-      const warm = lastWarm; lastWarm = null;   // Checkpoint A (C5): the warm read this turn found, for its record
+      const warm = dry ? null : lastWarm; if (!dry) lastWarm = null;   // Checkpoint A (C5): the warm read this turn found, for its record
       const warmRead = warm ? { state: warm.state, history: warm.history, ...(warm.ms != null ? { ms: warm.ms } : {}), ...(warm.boundaryTokens != null ? { boundaryTokens: warm.boundaryTokens } : {}), ...(warm.state === 'pending' ? {} : { agoMs: Math.max(0, Date.now() - warm.at) }) } : { state: 'none' as const };
-      primeAbort?.abort(); nextPrefix = null; primeAgain = false;
-      context = await timedWait(turnId, 'hands-context', withHandsTaskContext(userText, context, 'qwen'));
+      if (!dry) { primeAbort?.abort(); nextPrefix = null; primeAgain = false; }
+      context = dry ? await withHandsTaskContext(userText, context, 'qwen') : await timedWait(turnId, 'hands-context', withHandsTaskContext(userText, context, 'qwen'));
       // v6.8.8.2 B6: with the private cloud a picture can still be answered by Apple on device when fm serve is down.
       if (!identity && !pcc) throw new Error('The local model has not passed readiness. Explicitly start Qwen first.');
       let signal = context.signal ?? new AbortController().signal;
@@ -361,7 +364,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       // turn's own origin still decides authorization (an ambient answer gets the 8-second confirmation).
       // v6.8.8.2 R4: the look reader reads his reply to "Which camera?" (rules, then Apple's on-device model), so noise
       // around an answer still picks the device and the look then runs or truthfully fails.
-      const pending = await timedWait(turnId, 'look-choice-read', readLookChoice(userText, context.sessionId, opts.lookChoiceReader === undefined ? appleLookChoiceReader : opts.lookChoiceReader, signal));
+      // Gate M: a dry request takes no look and reads no look choice (it would answer his pending one).
+      if (dry && (lookFor(userText) || lookClarifying() || lookRequest(userText))) return '';
+      const pending = dry ? { kind: 'none' as const } : await timedWait(turnId, 'look-choice-read', readLookChoice(userText, context.sessionId, opts.lookChoiceReader === undefined ? appleLookChoiceReader : opts.lookChoiceReader, signal));
       if (pending.kind !== 'none') noteLookOnTurn(turnId);
       if ('read' in pending && pending.read === 'model') context.onRoute?.({ answeredBy: 'qwen', lookChoiceRead: 'model' } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
       if (pending.kind === 'cancel') return hostReply("Okay, I won't look. Nothing was captured.", 'Look target choice: owner cancelled; nothing captured.');
@@ -380,7 +385,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       }
       // Corrective round 2 (R2): a look ordered for this sentence (Ty's answer to "What are you asking about?") runs for
       // the question he first asked, on the camera his answer was about.
-      const ordered = !look && !lookFor(userText) ? takeLookOrder(userText) : null;
+      const ordered = !dry && !look && !lookFor(userText) ? takeLookOrder(userText) : null;
       if (ordered) { const said = await runLook(ordered.source, ordered.question, undefined, ordered.subject); if (said !== null) return said; }
       const requested = !look && !lookFor(userText) && lookRequest(userText);
       if (requested === 'ask') { noteLookOnTurn(turnId); askLookSource(); return hostReply('Screen or camera?', 'Look requested without a source: asked which one. Nothing selected or captured.'); }
@@ -389,7 +394,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const rt = deepReceiptRuntime(pcc, paid ? ((identity as { runtimeVersion?: unknown } | null)?.runtimeVersion === 'anthropic' ? 'anthropic' : 'gemini') : null);   // v6.8.8.7 s5 (U2): a paid receipt names its provider   // v6.8.8.7 s2 (D1): a Cloud Pro receipt keeps the private cloud's runtime fields; its modelId names Cloud Pro
       const requestId = `${rt.prefix}-${globalThis.crypto.randomUUID()}`;
       // v6.8.5.1 — an armed look (diagnostics pane → Look) is taken by this turn only: one image, by reference, then gone.
-      look ??= takeLook(userText);
+      if (!dry) look ??= takeLook(userText);
       if (look) signal = AbortSignal.any([signal, lookOperationSignal()]);
       // The local worker accepts exactly one system message, and only first (locai-qwen-worker.py).
       // v6.8.7.4 D2: it holds the fixed and slow layers only; this turn's LocAI note, recalled memory and host data open
@@ -397,15 +402,18 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const snapshotFacts = (() => { try { return opts.capabilityFacts?.() ?? []; } catch { return []; } })();
       const split = splitCapabilityFacts(snapshotFacts);
       const handoverNote = context.handoverNote?.trim() || undefined;
-      if (opts.systemPrompt === undefined) lastHandover = handoverNote;
-      const layers = qwenSystemLayers({ brain: opts.brain, behaviorText: context.behaviorText, capabilityFacts: split.fixed, handoverNote, systemPrompt: opts.systemPrompt });
+      if (opts.systemPrompt === undefined && !dry) lastHandover = handoverNote;
+      /* v6.8.8.8 s8 (M5): the private cloud's prompt carries the habits learned from a paid model's answers (`habits.pcc`);
+         the paid brain's and Cloud Pro's carry only `habits.deep`, which never holds them (sleep.mjs routerExtras). */
+      const pccHabits = pcc && !pro && !paid ? learnedNow().habits?.pcc : undefined;
+      const layers = qwenSystemLayers({ brain: opts.brain, behaviorText: context.behaviorText, capabilityFacts: split.fixed, handoverNote, systemPrompt: opts.systemPrompt, ...(typeof pccHabits === 'string' ? { habits: pccHabits } : {}) });
       const system = layers.text;
       // C1: a fixed system prompt (the Governor's locked JSON contract, the workbench's none) is sent exactly as it is:
       // no working line, no date line, no LocAI note.
       // v6.8.8 P1b (item 5): the working state this reply runs in is noted for the working-mode control and the turn record.
       // Not for a head start: nothing of it counts until it is adopted (its route facts are held by the hybrid until then).
       const working = workingProfileFrom(workingStateOf(context, { look: !!look, hands: handsTaskState() }));
-      if (opts.systemPrompt === undefined) {
+      if (opts.systemPrompt === undefined && !dry) {
         const ran = () => { noteWorkingState(working); context.onRoute?.({ answeredBy: 'qwen', workingState: working }); };
         if (!context.hold) ran(); else void context.hold.then(() => { if (!signal.aborted) ran(); });
       }
@@ -441,7 +449,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       /* v6.8.8.8 s4 (X1): what LocAI did on earlier turns is written as her earlier calls with their results when this request
          carries tools (by the names it offers), and as one plain past-tense line when it carries none (turn/deepHistory.ts). */
       const prior = qwenHistory(context.history ?? [], context.currentTurnId, historyFloor, offeredNames(turnTools?.tools)), historyIds = prior.ids;
-      historyFloor = prior.floor;
+      if (!dry) historyFloor = prior.floor;
       // K3: a cut-short last reply is noted here, in this turn's own message, never by rewriting the reply.
       const blocks = [prior.trailingNote ?? '', note, turnTools?.rule ?? '', context.memory?.full.text ?? '', !look && context.hostData ? context.hostData.text : ''].filter(Boolean);
       const finalText = blocks.length ? `${blocks.join('\n\n')}\n\n${QWEN_OWNER_LABEL}${said}` : said;
@@ -468,6 +476,8 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         if (messages.length <= head + 1) throw new Error('The current turn and mandatory instructions exceed the local request bound. Shorten the request.');
         clientDroppedMessages += dropOldest();
       }
+      // v6.8.8.8 s8 (Gate M): the engine's seam for a dry request: what the body would carry (messages, tools), sent nowhere.
+      if (dry) { dry({ messages: messages.map(m => ({ ...m })), ...(turnTools ? { tools: turnTools.tools } : {}) }); return ''; }
       const sentHistoryIds = [...historyIds], droppedHistoryIds = allHistoryIds.filter(id => !historyIds.includes(id));
       let requestBody = '', requestSent = false;
       // Structured continuity evidence: how much prior conversation this request carried, by turn id (never its text).
@@ -509,7 +519,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         // v6.8.6.5 R64-06: the summary (message 1) is pinned through the worker's token trim; it goes last, and is reported.
         const keep = historyIds[0] === 'assist-summary' && messages.length > head + 2 ? [head] : undefined;
         // v6.8.8.7 s3 (F4): the conversation's id goes with a private-cloud call, so the use view can count it per conversation.
-        const body = { requestId, messages, ...(pcc && context.sessionId ? { conversation: context.sessionId } : {}), ...(keep ? { keep } : {}), ...(turnTools ? { tools: turnTools.tools } : {}), maxTokens: sampling?.maxTokens ?? opts.maxTokens ?? 512, ...(sampling ? { temperature: sampling.temperature, topP: sampling.topP } : {}),
+        const body = { requestId, messages, ...(pcc && context.sessionId ? { conversation: context.sessionId } : {}), ...(paid && context.spendAs === 'lesson' ? { spendAs: 'lesson' as const } : {}), ...(keep ? { keep } : {}), ...(turnTools ? { tools: turnTools.tools } : {}), maxTokens: sampling?.maxTokens ?? opts.maxTokens ?? 512, ...(sampling ? { temperature: sampling.temperature, topP: sampling.topP } : {}),
           ...(look ? { image: { ref: look.capture.imageRef, sha256: look.capture.sha256 } } : {}), ...(supersedes ? { supersedes } : {}) };
         requestBody = JSON.stringify(body); requestSent = true;
         markTurn(turnId, 'qwenRequestStart');

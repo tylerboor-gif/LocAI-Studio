@@ -174,6 +174,9 @@ export interface DeepSeatDeps {
    *  Default here (tests): the five and calculate, and an errand's answer while one waits. */
   toolList?: (/** v6.8.8.7 s5 (F4): the turn's context (its errand question) */ context?: TaiResponderContext, /** v6.8.8.8 s2 (P1): whose list */ brain?: DeepSeatBrain) => TurnToolList;
   now?: () => number; idleStopMs?: number;
+  /** v6.8.8.8 s8 (Gate M): after a paid answer, keep what the private cloud would have been asked for that turn beside it
+   *  (teacher/teacher.ts keepTeacherAsk; the host wires it). Absent: nothing is kept. */
+  teacher?: (i: import('../teacher/teacher').TeacherInput) => Promise<unknown>;
 }
 export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastBrain: DeepAnswerer | null; readonly qwenPrepared: boolean } {
   const setting = d.setting ?? loadDeepBrain, preference = d.preference ?? (() => 'automatic' as LocalBrainPreference), fallback = d.fallback ?? loadDeepFallback;
@@ -264,6 +267,9 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
     try {
       const out = await d.paid!.respond(text, { ...context, hold: undefined, onText, ...(withTools ? { turnTools: { tools: (d.toolList ?? defaultTools)(context, 'paid'), rule: TURN_TOOLS_RULE, onCall: c => { calls.push(c); } } } : {}) });
       lastBrain = 'paid'; lastDeep = 'paid'; paidNoteSaid = null;
+      // Gate M: in the background, never awaited (a failure keeps nothing).
+      if (d.teacher) void d.teacher({ text, context, model: name, answer: out, calls: [...calls], pcc: d.pcc, toolRule: TURN_TOOLS_RULE,
+        pccTools: (d.tools ?? (() => deepToolsOn('pcc')))() ? (d.toolList ?? defaultTools)(context, 'pcc') : null }).catch(() => undefined);
       if (!calls.length) return lead + out;
       if (change && !lead) lead = say(context, change);
       try { return lead + await (d.runTool ?? runDeepTool)({ text, words: out, calls, context: { ...context, hold: undefined, onText }, seat: d.paid!, ...(d.toolDeps ? { deps: d.toolDeps } : {}) }); }

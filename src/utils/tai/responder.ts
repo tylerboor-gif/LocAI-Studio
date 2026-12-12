@@ -109,6 +109,13 @@ export interface TaiResponderContext {
   /** v6.8.8.7 s2 (Gate T2): the tools the private cloud may call this turn (turn/tools.ts), the one rule beside them, and
    *  where each whole call goes. Only the private cloud's responder reads it; Cloud Pro and Qwen take no tools. */
   turnTools?: { tools: readonly unknown[]; rule: string; onCall: (c: { id: string; name: string; arguments: string }) => void };
+  /** v6.8.8.8 s8 (Gate M): build this turn's request exactly as it would be sent (every layer of the real path), hand it
+   *  here at the engine's seam, and send nothing (teacher/teacher.ts: what the private cloud would have been asked). No
+   *  look, no warm-up, no history floor or other state of the responder is touched. */
+  requestOnly?: (request: { messages: readonly unknown[]; tools?: readonly unknown[] }) => void;
+  /** v6.8.8.8 s8 (Gate M2, N3): a paid call made for a lesson Ty started: its cost is a lesson row in the paid spend, not a
+   *  conversation's. */
+  spendAs?: 'lesson';
   /** v6.8.8.7 s2 (Gate T3): the turn went straight to the deep seat (`deep-first`): no on-device decision was asked. */
   deepFirst?: true;
   /** v6.8.8.7 s5 (F4): under deep brain first, the question an errand waits on in this conversation: the deep brain is
