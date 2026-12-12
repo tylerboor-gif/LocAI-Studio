@@ -1,6 +1,20 @@
-# v6.8.8.8: session 6 closed (Gates D and T pushed; Gate G partly built; NOT RELEASED; in progress on claude/keen-faraday-rs7esi)
+# v6.8.8.8: session 7 at its PAUSE (Gates V, A, O, S built; step 4 and Gate L wait on Ty; NOT RELEASED; in progress on claude/keen-faraday-rs7esi)
 
-From `main` after PR #126 (v6.8.8.7 merged). Branch `claude/keen-faraday-rs7esi`. Plan: [PLAN](docs/build-contract/v6.8.8.8/PLAN.md). Kickoffs: [SESSION_1](docs/build-contract/v6.8.8.8/SESSION_1.md), [SESSION_2](docs/build-contract/v6.8.8.8/SESSION_2.md), [SESSION_3](docs/build-contract/v6.8.8.8/SESSION_3.md), [SESSION_4](docs/build-contract/v6.8.8.8/SESSION_4.md). Reports: [GATE_S1](docs/build-contract/v6.8.8.8/GATE_S1.md), [GATE_S2](docs/build-contract/v6.8.8.8/GATE_S2.md), [GATE_S3](docs/build-contract/v6.8.8.8/GATE_S3.md), [GATE_S4](docs/build-contract/v6.8.8.8/GATE_S4.md). No builder merges. `package.json` stays 6.8.8.7.
+From `main` after PR #126 (v6.8.8.7 merged). Branch `claude/keen-faraday-rs7esi`. Plan: [PLAN](docs/build-contract/v6.8.8.8/PLAN.md). Kickoffs: [SESSION_1](docs/build-contract/v6.8.8.8/SESSION_1.md), [SESSION_2](docs/build-contract/v6.8.8.8/SESSION_2.md), [SESSION_3](docs/build-contract/v6.8.8.8/SESSION_3.md), [SESSION_4](docs/build-contract/v6.8.8.8/SESSION_4.md), SESSION_5 to [SESSION_7](docs/build-contract/v6.8.8.8/SESSION_7.md). Reports: [GATE_S1](docs/build-contract/v6.8.8.8/GATE_S1.md), [GATE_S2](docs/build-contract/v6.8.8.8/GATE_S2.md), [GATE_S3](docs/build-contract/v6.8.8.8/GATE_S3.md), [GATE_S4](docs/build-contract/v6.8.8.8/GATE_S4.md), GATE_S5 and GATE_S6 in the same folder, [GATE_S7](docs/build-contract/v6.8.8.8/GATE_S7.md). No builder merges. `package.json` stays 6.8.8.7.
+
+## Session 7
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. Status: at its PAUSE, waiting on Ty's run ([RESUME](RESUME.md)). Base `05924cb0` (session 6's close). Kickoff: [SESSION_7](docs/build-contract/v6.8.8.8/SESSION_7.md) (version 2 of 12-12 10:25 ET, with the planner's two notes of 11:35). Report: [GATE_S7](docs/build-contract/v6.8.8.8/GATE_S7.md). The command read stays off live (`LIVE_COMMAND_READ` null); `TRIAL_COMMAND_KINDS` is empty.
+
+| Gate | State |
+|---|---|
+| Gate V (V1 a second set of 51 commands, 34 that must not act and 12 pairs, written without the code; V2 its guard test; V3 the first set untouched) | `c8ee524b` `[skip ci]` |
+| Gate A (A1 what the reader says he said must be his words; A2 the search and page checks; A3 four forms, `simple`, `simpleRequired`, `strict`, `strictRequired`, measured on both sets and the rule that names the form; A4 the reader's slips and the time-left arm; A5 the losing forms gone with their tests; A6 the warm slot refilled in a `defer`; A7 the bar per kind and set; A8 the trial switch's form and line) | work in progress `a79b2930`, `5442eb80`, `7ac10739`, `44a87b20`, `a027605b`, `69454115`, `65cfe7b7`, all `[skip ci]` |
+| Gate O (O1 two calls run in the model's order, else his words' order, else neither; O2 the deep brain keeps both calls, the paid engine fixed; O3 the times per form) | in the same commits, then the push before the pause (runs CI; the PAUSE is in RESUME): CI result to fill |
+| Gate S (track 2: S1 `dateWords.ts`; S2 every place that worded a date; S3 the model-facing registry and the replay checked; S4 pushed) | `2e3cabcf` `[skip ci]` |
+| PAUSE step 4, Gate L (L1 to L3) | NOT DONE: they wait on Ty's receipts, answer files and word |
+
+Swift not compiled in the container: `AppleModelModule.swift` and `AppleToolOrder.swift`; the CI Mac compiles them in the push before the pause. Not tested on Ty's Mac: everything in this session.
 
 ## Session 6
 
@@ -12,7 +26,7 @@ Built and checked on Linux; nothing here is owner-Mac acceptance. Status: closed
 | Gate T (T1 the cause at the request, the result as what LocAI did on that turn, the rule's new sentence, the guard `DEED_NOT_REPEATED` and `repeatedDeed`; T2 what Music did, `notStarted`; T3 one browser command, `withEngineFromWords`, `browserOfName`, `wholeBrowserCommands`; T4 the stored red box read as Z1 reads a new one) | `dc50a53b`, tests written (`v6888-s6-gate-t`, mounted and script tests); `[skip ci]`, not run on the CI Mac (code before its tests in `55900bc5`) |
 | Gate G (G3 `agreed`; G4 checks before acting; G6 live path with empty kinds, the tools session in the app; G7 the bar, `PassKinds`) | work in progress `c7755ed2`, `d896dcc0` with tests (`v6888-s6-gate-g`, the probe test rewritten); `[skip ci]`, not run on the CI Mac. **G1, G2, G5 NOT DONE; G6's candidate and kinds not set.** |
 
-The only green tip of the session is `b9de4eb2` (Gate D). PAUSE 1's command is in [RESUME](RESUME.md). Not tested on Ty's Mac: everything in this session.
+The only green tip of the session is `b9de4eb2` (Gate D). Session 7 replaced its open parts (see Session 7). Not tested on Ty's Mac: everything in this session.
 
 ## Session 5
 
