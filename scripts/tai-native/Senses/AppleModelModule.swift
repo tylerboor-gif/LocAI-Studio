@@ -342,7 +342,9 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                 // v6.8.8.8 s5 (F8): a session held for the next decision with these instructions (decide takes it).
                 let mode = (a["guardrails"] as? String) ?? "default"
                 guard appleGuardrailModes.contains(mode) else { call.fail("invalid", "Unknown guardrail mode \(mode).", .invalid); return }
-                Task { @MainActor [weak self] in self?.putWarm(instr, permissive: mode == "permissive-content-transformations") }
+                // s7 (A6): answered once the session is held, so a decision asked right after it finds it.
+                Task { @MainActor [weak self] in self?.putWarm(instr, permissive: mode == "permissive-content-transformations"); call.finish(["prewarmed": true]) }
+                return
             } else {
                 appleMakeSession(instructions: (a["instructions"] as? String) ?? "").prewarm()
             }
@@ -435,6 +437,10 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                         text = try await attempt()
                     }
                     emitSnapshot(text)
+                    /* v6.8.8.8 s7 (O1): the turn's tool calls in the order the model wrote them, from the session's own
+                       record (Senses/AppleToolOrder.swift); the calls of one batch run at once and arrive in any order.
+                       NSNull when this build or the OS cannot read the record (TypeScript then orders them itself). */
+                    let toolOrder: Any = conv.typedTools.isEmpty ? NSNull() : (appleToolCallOrder(conv.session) ?? NSNull())
                     // The same counts as before, over the instructions this reply ran with (the compacted ones after an overflow).
                     // A cancel here keeps the reply; the receipt then says "unavailable".
                     if let counted = try? await appleNativeRequestAccounting(prompt: prompt, instructions: conv.effectiveInstructions, tools: conv.tools) { accounting = counted }
@@ -461,7 +467,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                     call.finish(["contextAccounting": accounting, "workingMode": workingMode, "workingProfile": conv.workingProfileLabel, "profiles": profiled, "profile": profiled ? (profile as Any) : (NSNull() as Any), "profileSwitched": profileSwitched, "text": text, "chars": text.count, "estTokens": (text.count + 3) / 4, "estimate": "characters / 4 (no public token count on Tahoe)",
                                  "ttftMs": ttft, "totalMs": Int(end - started),
                                  "prewarmed": conv.prewarmed, "turn": conv.turnCount, "compacted": compacted, "overflowEvents": conv.overflowEvents,
-                                 "guardrails": conv.permissive ? "permissive-content-transformations" : "default"],
+                                 "guardrails": conv.permissive ? "permissive-content-transformations" : "default", "toolCallOrder": toolOrder],
                                 receiptExtra: ["compacted": compacted, "overflowEvents": conv.overflowEvents])
                 } catch {
                     let cls = appleErrorClass(error)
@@ -537,6 +543,12 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                     // v6.8.8.8 s6 (D2): `useWarm: false` asks on a fresh session even when one is held (the probe's measure of
                     // the same question with and without the prewarm); the held one stays for the next decision.
                     let warm = (a["useWarm"] as? Bool) == false ? nil : self?.takeWarm(instructions, permissive: permissiveDecision)
+                    /* v6.8.8.8 s7 (A6). Cause (his answers file of 12-12): the slot was refilled only after a decision that
+                       succeeded, so one that threw (agreed's c04, apple-model-error) left its instructions with no
+                       prewarmed session for the rest of the run (93 sentences cold). Whatever the decision's outcome, a
+                       new prewarmed session takes the one it took. Two questions asked at the same moment have two keys
+                       and never share a slot; the same instructions asked twice at once leave the second cold. */
+                    defer { if warm != nil { self?.putWarm(instructions, permissive: permissiveDecision) } }
                     var session = warm ?? appleMakeSession(instructions: instructions, permissive: permissiveDecision)   // stateless: a fresh session per decision
                     let ready = brokerNowMs()
                     var ranUnder = decideMode
@@ -551,8 +563,6 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                     }
                     let end = brokerNowMs()
                     let repliesAtEnd = Set((self?.conversations.values.map { $0 } ?? []).compactMap { $0.replyInFlight })
-                    // F8: a new prewarmed session takes its place for the next decision with these instructions.
-                    if warm != nil { self?.putWarm(instructions, permissive: permissiveDecision) }
                     call.finish(["values": values, "ms": Int(end - started), "schemaValid": true, "prewarmed": warm != nil, "queuedMs": Int(began - started), "setupMs": Int(ready - began), "modelMs": Int(end - ready),
                                  "fields": fields.count, "instructionChars": instructions.count, "guardrails": ranUnder,
                                  "appleRepliesAtStart": repliesAtStart.count, "appleRepliesAtEnd": repliesAtEnd.count,

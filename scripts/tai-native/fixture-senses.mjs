@@ -175,7 +175,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
   };
   const LANG_HINTS = [['fr', /\b(le|la|les|bonjour|merci|est|une|des)\b/i], ['es', /\b(el|los|las|hola|gracias|una|está)\b/i], ['de', /\b(der|die|das|und|danke|ist|nicht)\b/i]];
   const language = {
-    manifest: () => ({ id: 'language', version: '1', operations: ['embed', 'identify', 'entities'], readiness: 'ready', readinessReason: '', permission: 'not-required', osGating: { minimum: '26.0' }, fixture: true }),
+    manifest: () => ({ id: 'language', version: '1', operations: ['embed', 'identify', 'entities', 'contentWords'], readiness: 'ready', readinessReason: '', permission: 'not-required', osGating: { minimum: '26.0' }, fixture: true }),
     invoke(call) {
       const a = call.args;
       if (call.op === 'embed') {
@@ -193,6 +193,13 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         const out = [...a.text.matchAll(/(?<=\s)[A-Z][a-z]+(?:\s[A-Z][a-z]+)*/g)].map(m => m[0]).filter((w, i, all) => all.indexOf(w) === i).slice(0, 100)
           .map(text => ({ text, kind: places.has(text) ? 'place' : /Studio|Records|Inc|Labs/.test(text) ? 'organization' : 'person' }));
         return call.finish({ entities: out, fixture: true });
+      }
+      /* v6.8.8.8 s7 (A1, rule 22): stand-in for LocAI Senses' tagger (LanguageModule.swift contentWords: nouns, names and
+         adjectives as lowercased lemmas). Its bounds are the module's; its rule is the stand-in's own: words longer than
+         three letters. */
+      if (call.op === 'contentWords') {
+        if (!Array.isArray(a.texts) || !a.texts.length || a.texts.length > 64 || !a.texts.every(t => typeof t === 'string' && t.length <= 2000)) return call.fail('invalid', 'contentWords needs 1–64 texts of up to 2,000 characters.', 'invalid');
+        return call.finish({ words: a.texts.map(t => [...new Set(t.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 3))]), tagger: `apple-nl/lexical/${a.language ?? 'en'}/fixture`, fixture: true });
       }
       call.fail('unknown-op', `language has no operation ${call.op}.`, 'invalid');
     },

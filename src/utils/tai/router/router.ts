@@ -107,10 +107,40 @@ export const appleCommandAskTools = (said: string): CommandAskTools => askToolsB
 export const appOnThisMac = (name: string): Promise<boolean | null> => nativeInvoke<{ matches?: unknown[] }>('senses', 'apps', 'find', { name }, { deadlineMs: 3000, trace: false })
   .then(r => (Array.isArray(r.result?.matches) ? r.result.matches.length > 0 : null), () => null);
 export interface CommandReadDeps { commandRead?: () => CommandReadArrangement | null; ask?: (said: string) => CommandAsk; shortcutNames?: () => string[]; browserNames?: () => string[]; now?: () => number;
-  /** G6 */ askTools?: (said: string) => CommandAskTools; /** G6: the kinds it may act on (default commandKindsNow) */ kinds?: () => readonly import('./commandRead').ReadKind[]; /** G4 */ appFound?: (name: string) => Promise<boolean | null> | boolean | null; /** G4 */ timersRunning?: () => number }
-const readNow = (text: string, way: CommandReadArrangement, signal: AbortSignal | undefined, deps: CommandReadDeps): Promise<CommandRead> =>
-  readCommand(text, { candidate: way, ask: (deps.ask ?? appleCommandAsk)(text), askTools: (deps.askTools ?? appleCommandAskTools)(text), signal, choices: { shortcuts: (deps.shortcutNames ?? (() => shortcutsForTools().map(x => x.name)))(), browsers: (deps.browserNames ?? (() => browserNamesNow()))(),
-    appFound: deps.appFound ?? appOnThisMac, timersRunning: deps.timersRunning ?? (() => timersNow().length) }, ...(deps.now ? { now: deps.now } : {}) });
+  /** G6 */ askTools?: (said: string) => CommandAskTools; /** G6: the kinds it may act on (default commandKindsNow) */ kinds?: () => readonly import('./commandRead').ReadKind[]; /** G4 */ appFound?: (name: string) => Promise<boolean | null> | boolean | null; /** G4 */ timersRunning?: () => number;
+  /** s7 (A1): his shortcuts' content words, by LocAI Senses' tagger (default shortcutWordsNow) */ shortcutWords?: (names: readonly string[]) => Readonly<Record<string, readonly string[]>> }
+/* v6.8.8.8 s7 (A1): a shortcut is held to his words by its content words, as LocAI Senses' tagger reads them (the
+   language module's contentWords, as recall's shared-word check does). His shortcuts' names are tagged once per list, in
+   the background, and kept; a read never waits on it (until the tagger has answered, a shortcut is held to the local rule:
+   its words longer than three letters). */
+let taggedNames = '', taggedWords: Readonly<Record<string, readonly string[]>> = {}, tagging: Promise<void> | null = null;
+/** The tagger's content words of each of his shortcuts' names, by LocAI Senses (one call for the list). */
+export async function tagShortcutNames(names: readonly string[]): Promise<Record<string, string[]>> {
+  const list = names.slice(0, 64).map(n => n.slice(0, 2000));
+  const { result } = await nativeInvoke<{ words?: unknown }>('senses', 'language', 'contentWords', { texts: list, language: 'en' }, { deadlineMs: 10000, trace: false });
+  const words = Array.isArray(result?.words) ? result.words as unknown[] : [];
+  return Object.fromEntries(list.map((n, i) => [n, Array.isArray(words[i]) ? (words[i] as unknown[]).filter((w): w is string => typeof w === 'string') : []]));
+}
+/** His shortcuts' content words as last tagged for exactly these names (empty until tagged; tagging starts here). */
+export function shortcutWordsNow(names: readonly string[], tag: (names: readonly string[]) => Promise<Record<string, string[]>> = tagShortcutNames): Readonly<Record<string, readonly string[]>> {
+  const key = names.join('\n');
+  if (names.length && key !== taggedNames && !tagging) tagging = tag(names).then(w => { taggedWords = w; taggedNames = key; }, () => undefined).finally(() => { tagging = null; });
+  return key === taggedNames ? taggedWords : {};
+}
+export function resetShortcutWordsForTests(): void { taggedNames = ''; taggedWords = {}; tagging = null; }
+const readNow = (text: string, way: CommandReadArrangement, signal: AbortSignal | undefined, deps: CommandReadDeps): Promise<CommandRead> => {
+  const shortcuts = (deps.shortcutNames ?? (() => shortcutsForTools().map(x => x.name)))();
+  return readCommand(text, { candidate: way, ask: (deps.ask ?? appleCommandAsk)(text), askTools: (deps.askTools ?? appleCommandAskTools)(text), signal, choices: { shortcuts, browsers: (deps.browserNames ?? (() => browserNamesNow()))(),
+    appFound: deps.appFound ?? appOnThisMac, timersRunning: deps.timersRunning ?? (() => timersNow().length), shortcutWords: (deps.shortcutWords ?? shortcutWordsNow)(shortcuts) }, ...(deps.now ? { now: deps.now } : {}) });
+};
+/** G6, s7 (A8): the read, held to the kinds it may act on now (TRIAL_COMMAND_KINDS under his switch), in the one place both
+ *  of the router's reads take it (deep brain first, and the typed decision's): a kind it may not act on is held back and
+ *  the turn goes on as it was said. */
+export async function readKinds(text: string, way: CommandReadArrangement, signal: AbortSignal | undefined, deps: CommandReadDeps): Promise<CommandRead & { named: string[]; heldBack: boolean }> {
+  const r = await readNow(text, way, signal, deps);
+  const named = r.commands.map(c => READ_KIND_OF[c.kind]), ok = withinKinds(r.commands, (deps.kinds ?? commandKindsNow)());
+  return { ...r, commands: ok ? r.commands : [], tried: ok || !r.commands.length ? r.tried : null, named, heldBack: !ok && r.commands.length > 0 };
+}
 /* v6.8.8 P1b (item 1): the decision runs under Ty's guardrails setting too (before, always Default). LocAI Senses opens
    the decision's session on the model that setting names; if that session cannot give a typed decision it falls back to
    Default once and says so (`parts.guardrails`). Apple documents permissive content transformations for text replies;
@@ -211,14 +241,14 @@ export function effectiveFastSet(r: RoutingRules | null): Set<Intent> {
  *  command). v6.8.8.8 s3 (R1): the read is two small questions (commandRead.ts readCommand). Null: the read is off or its
  *  first question failed (the turn goes on). */
 export async function readCommandsFirst(text: string, signal: AbortSignal | undefined, deps: CommandReadDeps = {}): Promise<{ commands: MacCommand[]; ms: number; firstMs: number; way: CommandReadArrangement; first: string; /** s4 (R4) */ tried: string | null;
-  /** s6 (G6): the kinds the read named; and whether it was held back (named a kind it may not act on: the turn goes on) */ named: string[]; heldBack: boolean } | null> {
+  /** s6 (G6): the kinds the read named; and whether it was held back (named a kind it may not act on: the turn goes on) */ named: string[]; heldBack: boolean;
+  /** s7 (A1, O1): why it gave no command (a check that failed says which word was not his), and how two were ordered */ why: string | null; order: 'model' | 'words' | 'unknown' | null } | null> {
   const way = (deps.commandRead ?? commandReadNow)();
   if (!way) return null;
   try {
-    const r = await readNow(text, way, signal, deps);
-    // G6: only the kinds the read may act on now (TRIAL_COMMAND_KINDS under his switch); anything else goes on as it was said.
-    const named = r.commands.map(c => READ_KIND_OF[c.kind]), ok = withinKinds(r.commands, (deps.kinds ?? commandKindsNow)());
-    return { commands: ok ? r.commands : [], ms: r.ms, firstMs: r.firstMs, way, first: r.first, tried: ok || !r.commands.length ? r.tried : null, named, heldBack: !ok && r.commands.length > 0 };
+    const r = await readKinds(text, way, signal, deps);
+    // s7 (O1): `tried` may come with a command: two whose order could not be told, the first done and the second not.
+    return { commands: r.commands, ms: r.ms, firstMs: r.firstMs, way, first: r.first, tried: r.tried, named: r.named, heldBack: r.heldBack, why: r.trace?.why ?? null, order: r.trace?.order ?? null };
   } catch (e) {
     if ((e as NativeCallError)?.code === 'cancelled' || signal?.aborted) throw e;
     return null;
@@ -283,12 +313,13 @@ export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?
     const factsExtra = state.errandQuestion ? [errandAnswerField(state.errandQuestion)] : [];
     const [d, r, f, a, cm] = await Promise.allSettled([decide(text, context.signal, state.deskFact, state.hub, state.exchange ?? null), bounded, facts(text, context.signal, state.exchange ?? null, factsExtra),
       arrangement === 'own-call' ? actAsk(text, context.signal) : Promise.resolve(null),
-      commandWay ? readNow(text, commandWay, context.signal, commandDeps) : Promise.resolve(null)]);
+      commandWay ? readKinds(text, commandWay, context.signal, commandDeps) : Promise.resolve(null)]);
     // F6: up to two commands, in his order.
     const commands: MacCommand[] = cm.status === 'fulfilled' && cm.value ? cm.value.commands : [];
     const command = commands[0] ?? null, commandThen = commands[1] ?? null;
     // s4 (R4): a command the read named and could not make (the turn goes on, and its deep brain is told what was tried).
-    const commandTried = !command && cm.status === 'fulfilled' && cm.value?.tried ? cm.value.tried : null;
+    // s7 (O1): also with a command, when two came back and only the first could be done (his order could not be told).
+    const commandTried = cm.status === 'fulfilled' && cm.value?.tried ? cm.value.tried : null;
     const answersErrand = !!state.errandQuestion && f.status === 'fulfilled' && f.value.values?.answers_errand === true;
     const commandMs = cm.status === 'fulfilled' && cm.value && Number.isFinite(cm.value.ms) ? Math.round(Number(cm.value.ms)) : undefined;
     const factValues = f.status === 'fulfilled' ? f.value.values : null, factsMs = f.status === 'fulfilled' && Number.isFinite(f.value.ms) ? Math.round(Number(f.value.ms)) : undefined;

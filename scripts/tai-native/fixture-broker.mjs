@@ -594,7 +594,11 @@ const appleModel = {
       });
       call.onCancel = () => { cancelledTools = true; clearTimeout(t); for (const [id, p] of pendingTools) if (p.sessionId === a.sessionId) { clearTimeout(p.timer); pendingTools.delete(id); p.resolve(typed.cancelled); } };
       const results = [];
-      for (const req of requests) { if (cancelledTools || call.done) return; results.push({ name: req.name, text: await callTool(req) }); }
+      /* v6.8.8.8 s7 (O1): as LocAI Senses, a batch's calls arrive in any order while the session's record keeps the model's
+         (`toolCallOrder` below). behave apple-tool-calls-reversed delivers a two-call batch second first; apple-no-tool-order
+         stands for a build whose AppleToolOrder.swift did not typecheck (no order sent). */
+      const delivered = behave.has('apple-tool-calls-reversed') && requests.length === 2 ? [requests[1], requests[0]] : requests;
+      for (const req of delivered) { if (cancelledTools || call.done) return; results.push({ name: req.name, text: await callTool(req) }); }
       if (cancelledTools || call.done) return;
       const toolNote = results.length ? ` (tools: ${results.map(r => `${r.name} → ${r.text.slice(0, 240)}`).join(' | ')})` : '';
       words = `Apple fixture reply${remembered ? ` (remembering: ${remembered})` : ''}${toolNote}: ${asked.replace(/OVERFLOW/g, '').replace(/TOOLCALL:[a-z0-9_]+(\{[^}]*\})?/g, '').trim().slice(0, 80)}`.split(/\s+/);
@@ -603,7 +607,7 @@ const appleModel = {
         if (call.done) return;
         if (i < words.length) { const delta = (i ? ' ' : '') + words[i++]; sent += delta; if (first == null) first = now(); if (a.stream !== false) call.chunk({ delta, chars: sent.length }); t = setTimeout(tick, step); return; }
         s.turns++; if (s.profiles) s.lastProfile = profile;
-        call.finish({ profiles: !!s.profiles, profile: s.profiles ? profile : null, profileSwitched, workingProfile: s.profiles ? 'turn-profiles' : 'prompt-guidance', text: sent, chars: sent.length, estTokens: Math.ceil(sent.length / 4), estimate: 'characters / 4 (no public token count on Tahoe)', ttftMs: first == null ? null : first - started, totalMs: now() - started, prewarmed: s.prewarmed, turn: s.turns, compacted, overflowEvents: s.overflowEvents, ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrails: s.permissive ? 'permissive-content-transformations' : 'default' }), fixture: true });
+        call.finish({ profiles: !!s.profiles, profile: s.profiles ? profile : null, profileSwitched, workingProfile: s.profiles ? 'turn-profiles' : 'prompt-guidance', text: sent, chars: sent.length, estTokens: Math.ceil(sent.length / 4), estimate: 'characters / 4 (no public token count on Tahoe)', ttftMs: first == null ? null : first - started, totalMs: now() - started, prewarmed: s.prewarmed, turn: s.turns, compacted, overflowEvents: s.overflowEvents, ...(s.tools?.length ? { toolCallOrder: behave.has('apple-no-tool-order') ? null : requests.slice(0, TOOL_LIMITS.maxCallsPerTurn).map(r => ({ name: r.name, arguments: r.args })) } : {}), ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrails: s.permissive ? 'permissive-content-transformations' : 'default' }), fixture: true });
       };
       t = setTimeout(tick, step); return;
     }
