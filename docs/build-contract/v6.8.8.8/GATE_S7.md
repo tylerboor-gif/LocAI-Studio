@@ -9,7 +9,8 @@ Base: `05924cb0` (session 6's close; its code tip `d896dcc0`). Branch `claude/ke
 | V | `c8ee524b` | `[skip ci]` |
 | work in progress | `a79b2930`, `5442eb80`, `7ac10739`, `44a87b20`, `a027605b`, `69454115`, `65cfe7b7` | `[skip ci]`: Gate A and Gate O's code, the probe split in two commands, the planner's two notes, and the tests as they were written |
 | S | `2e3cabcf` | `[skip ci]`. It is the Track 2 commit `59b40565` cherry-picked, with the skip marker added to its message, so the one CI run is the push before the pause. |
-| O, with the PAUSE in RESUME | next commit, runs CI: to fill | the CI run on the push before the pause: <to fill> |
+| O, with the PAUSE in RESUME | `4cfb62c3` (runs CI) | run [48997211178](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/48997211178) **failure** on one check: the quick lane ran 380 files, 379 passed, 0 flaky, 0 escalations; the one that failed is `scripts/check-no-artifacts.mjs`, DOC_SIZE: `docs/TEST_DISPOSITION.md` was 530 KB (a document is at most 512 KB; this session's lines took it over). Everything else passed: receipt VALID, typecheck and build, LocAI Senses built (42.6 s) with the other three apps, the Swift-only tests 19 of 19, the preflight, the model integration tests 8 of 8, the browser simulation 32 of 32. |
+| the fix | next commit (runs CI) | v6.8.8.7's rule-19 lines (74 KB, closed and merged) moved word for word to `docs/build-contract/v6.8.8.7/TEST_DISPOSITION.md` with a pointer in their place (house rule 11); the page is 469 KB; `check-no-artifacts` OK. Its run: <to fill> |
 
 Before the push (rule 20): `npx tsc -b`; `node scripts/preflight.mjs`; the tests written or edited. The quick lane was never run in the container.
 
@@ -94,11 +95,11 @@ New (rule 22 where a stand-in is involved):
 
 Rewritten (rule 19; each has a line in `docs/TEST_DISPOSITION.md` under "v6.8.8.8 session 7"): `tests/live-session/v6888-s6-gate-g.ts`, `v6888-s6-gate-d.ts`, `v6888-s6-gate-t.ts`, `v6888-s5-gate-f.ts`, `v6888-s4-gate-r.ts`, `v6888-s3-gate-r.ts`, `v6888-s3-gate-c.ts`, `v6887-s4-command-read.ts`, `v6887-s4-countdown.ts`, `v6887-s5-two-commands.ts`, `v6887-s5-decide-kinds.ts`, `v6887-s5-explicit-keep.ts`, `v6887-s4-paid-brain.ts` (one assertion: the paid answer's second call is its own `tool` event), `tests/mounted-ui/v6887-s4-checkup-rows.tsx`; and Gate S's: `v6861-scribe-session.ts`, `v6862-gate-s-r2.ts`, `v6874-continuity.ts`, `v6874-picks-up-skill.ts` with its dataset, `v688-gate-a-analyst.ts`, `v6886-s5a-gate-f.ts`, `tests/mounted-ui/v6886-s5a-today-errand.tsx`, `v6873-kept-objects-desk.tsx`, `tests/storage-integrity/v6873-memory-tiers.ts`.
 
-The pass counts above are the builder's runs on Linux. The CI run on the push before the pause: <to fill>.
+The pass counts above are the builder's runs on Linux. On the CI Mac (run [48997211178](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/48997211178)) every test file passed (379 of 380 quick-lane files; the one failure was the document-size check, fixed in the next push).
 
 ## Swift
 
-Two Swift files changed: `scripts/tai-native/Senses/AppleModelModule.swift` (the `defer` after `takeWarm`, the prewarm answer, `toolCallOrder` in `respond`) and `scripts/tai-native/Senses/AppleToolOrder.swift` (new). The container has no Swift, so neither was compiled here. The CI Mac compiles them in LocAI Senses' build on the push before the pause: <to fill>. `build.mjs` changed, so every LocAI Mac app rebuilds at Ty's restart.
+Two Swift files changed: `scripts/tai-native/Senses/AppleModelModule.swift` (the `defer` after `takeWarm`, the prewarm answer, `toolCallOrder` in `respond`) and `scripts/tai-native/Senses/AppleToolOrder.swift` (new). The container has no Swift, so neither was compiled here. The CI Mac compiled LocAI Senses with both (run [48997211178](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/48997211178): built in 42.6 s, no compiler error). Whether AppleToolOrder.swift's own typecheck passed (so that `-D LOCAI_TOOL_ORDER` was on) is not in the run's log or receipt; Ty's run says it: a receipt with `OrderModel` above 0 means it was on, all two-command answers under `OrderWords` or `OrderUnknown` means it was not. `build.mjs` changed, so every LocAI Mac app rebuilds at Ty's restart.
 
 ## Known
 
