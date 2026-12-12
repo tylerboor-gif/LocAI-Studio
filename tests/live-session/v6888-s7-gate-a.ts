@@ -1,18 +1,14 @@
 // v6.8.8.8 session 7, Gate A (A1 to A4, A8): one reader, LocAI's checks. Real router/commandRead.ts (groundCheck, commandCheck,
-// readCommand for the eight forms (s7B F5), commandTools, deepTrialLine's kinds), router/router.ts
-// (readKinds, readCommandsFirst, createTypedRouter, shortcutWordsNow, tagShortcutNames), components/insights/DeepTrial.tsx
-// (deepTrialLine) and, for the seam (rule 22), the fixture broker over its real socket behind the app's own nativeInvoke: the app's
+// readCommand for the live form (Gate L: the other seven are gone), commandTools), router/router.ts
+// (readKinds, readCommandsFirst, createTypedRouter, shortcutWordsNow, tagShortcutNames), and, for the seam (rule 22), the fixture broker over its real socket behind the app's own nativeInvoke: the app's
 // default askers (appleCommandAsk, appleCommandAskTools) are not replaced; only the launcher's fetch is, by a bridge to the
 // broker, which refuses what Apple's `decide` and tool limits would refuse. Made-up sentences, apps, songs, sites, shortcuts and
 // browsers (none from scripts/probe/command-samples*.json); a made-up clock; no model, no network. $0.
 // Proves: A1 what the reader says he said is in what he said (an invented song, app, site or search word is refused with that
 // word named; an installed alias passes, "Chrome" for Google Chrome; a plural, a possessive; a shortcut by LocAI Senses' tagged
 // content words and by the local rule; a browser or an engine he did not name is refused); A2 a page needs an address even with a
-// browser, a search needs words and a browser or an engine; readCommand per form (a no asks no reader; the simple forms never ask a second
-// opinion; the confirm forms ask it on the act after the reader and the checks and anything but yes is no command (s7B F3); the required
-// forms ask for the required mode with their own instructions); A4 the play tool's app is optional
-// and an absent app is Music; A8 the trial line says nothing is run from the read yet when no kind is allowed, and names the
-// kinds when some are; readKinds holds back a kind that is not allowed on both of the router's paths (the deep-first read and the
+// browser, a search needs words and a browser or an engine; readCommand (a no asks no reader; simple never asks a second opinion; its tools session has its own instructions); A4 the play tool's app is optional
+// and an absent app is Music; A8 (the trial line is retired with the trial; the switch's line is proved in v6888-s7b-gate-l.ts) readKinds holds back a kind that is not allowed on both of the router's paths (the deep-first read and the
 // typed decision); shortcutWordsNow tags his shortcuts once in the background and never makes a read wait; and the engine's
 // requests carry the app's own questions and tools.
 import '../support/setup';
@@ -20,11 +16,10 @@ import { strict as assert } from 'node:assert';
 import { createNativeSupervisor } from '../../scripts/tai-native/supervisor.mjs';
 import { appleToolDeclsProblem } from '../../scripts/tai-native/apple-tool-limits.mjs';
 import { decideSchemaProblem } from '../../scripts/tai-native/apple-decide-kinds.mjs';
-import { COMMAND_READ_CANDIDATES, FORM_PARTS, CONFIRM_INSTRUCTIONS, READ_KINDS, REQUIRED_TOOLS_INSTRUCTIONS, TOOLS_INSTRUCTIONS, TRIAL_COMMAND_KINDS, LIVE_COMMAND_KINDS, LIVE_COMMAND_READ, TRIAL_COMMAND_READ, actQuestionLean, checkedLine, commandCheck, commandTools, groundCheck, confirmQuestion, confirmPrompt, notHisWord,
+import { COMMAND_READ_CANDIDATES, READ_KINDS, TOOLS_INSTRUCTIONS, LIVE_COMMAND_KINDS, LIVE_COMMAND_READ, actQuestionLean, checkedLine, commandCheck, commandTools, groundCheck, notHisWord,
   readCommand, shortcutContentWords, toolOutcome, wordsOf, type CommandAsk, type CommandAskTools, type CommandFacts, type CommandToolCall, type ReadChoices, type ReadKind } from '../../src/utils/tai/router/commandRead';
 import { createTypedRouter, readCommandsFirst, readKinds, resetShortcutWordsForTests, shortcutWordsNow, type Decide, type Facts } from '../../src/utils/tai/router/router';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
-import { deepTrialLine } from '../../src/components/insights/DeepTrial';
 import type { MacCommand } from '../../src/utils/tai/mac/macCommand';
 import type { TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -129,71 +124,46 @@ proves({ ...C, id: 'v6888.s7.a2.a_page_needs_an_address_even_with_a_browser_and_
 });
 
 /* ── readCommand per form ── */
-interface Rig { log: string[]; confirmAsked: () => number; prompts: Array<string | undefined>; toolsSeen: Array<{ instructions: string; required: boolean | undefined; names: string[] }>; ask: CommandAsk; askTools: CommandAskTools }
-/** A stub of both askers: the yes or no answers `act`; the second opinion answers `confirm` (after `gate`); the reader returns `calls`. `log` is the order of starts and ends. */
-function rig(o: { act?: unknown; confirm?: unknown; fail?: Error; calls?: Call[]; order?: 'model' | null; gate?: Promise<void> } = {}): Rig {
-  const log: string[] = [], toolsSeen: Rig['toolsSeen'] = [], prompts: Array<string | undefined> = [];
-  const ask: CommandAsk = async (instructions, schema, _sg, prompt) => {
-    log.push(`ask:${schema.name}`); prompts.push(prompt);
-    if (schema.name === 'TaiMacCommandConfirm') { assert.equal(instructions, CONFIRM_INSTRUCTIONS); if (o.gate) await o.gate; log.push('confirm:answered'); if (o.fail) throw o.fail; return { values: { asks: o.confirm === undefined ? true : o.confirm }, ms: 2, prewarmed: true }; }
-    assert.equal(schema.name, 'TaiMacCommandAct', 'only the yes or no and the second opinion are asked');
+interface Rig { log: string[]; toolsSeen: Array<{ instructions: string; names: string[] }>; ask: CommandAsk; askTools: CommandAskTools }
+/** A stub of both askers: the yes or no answers `act`; the reader returns `calls`. `log` is the order of starts and ends. */
+function rig(o: { act?: unknown; calls?: Call[]; order?: 'model' | null } = {}): Rig {
+  const log: string[] = [], toolsSeen: Rig['toolsSeen'] = [];
+  const ask: CommandAsk = async (_instructions, schema) => {
+    log.push(`ask:${schema.name}`);
+    assert.equal(schema.name, 'TaiMacCommandAct', 'only the yes or no is asked');
     return { values: { act: o.act ?? true }, ms: 1, prewarmed: false };
   };
-  const askTools: CommandAskTools = async (instructions, tools, _s, opts) => { log.push('tools:start'); toolsSeen.push({ instructions, required: opts?.required, names: tools.map(t => t.name) }); await Promise.resolve(); log.push('tools:end'); return { calls: o.calls ?? [], ms: 3, order: o.order === undefined ? 'model' : o.order, toolMode: opts?.required ? 'required' : 'not-asked' }; };
-  return { log, confirmAsked: () => log.filter(l => l === 'ask:TaiMacCommandConfirm').length, prompts, toolsSeen, ask, askTools };
+  const askTools: CommandAskTools = async (instructions, tools) => { log.push('tools:start'); toolsSeen.push({ instructions, names: tools.map(t => t.name) }); await Promise.resolve(); log.push('tools:end'); return { calls: o.calls ?? [], ms: 3, order: o.order === undefined ? 'model' : o.order }; };
+  return { log, toolsSeen, ask, askTools };
 }
 const OPEN_NOTES: Call = { name: 'open', arguments: { which: 'app', target: 'Notes', browser: 'default' } };
 const TIMER_5: Call = { name: 'timer', arguments: { action: 'set', amount: '5', unit: 'minutes' } };
 const SENTENCE = 'Please open Notes, and set a timer.';
 const run = (form: (typeof COMMAND_READ_CANDIDATES)[number], r: Rig, sentence = SENTENCE, choices: ReadChoices = CHOICES) => readCommand(sentence, { candidate: form, ask: r.ask, askTools: r.askTools, choices, now: clock() });
 
-await provesAsync({ ...C, id: 'v6888.s7.a3.each_form_asks_the_yes_or_no_first_and_a_no_asks_no_reader', sourceRef: 'router/commandRead.ts readCommand (actQuestionLean first; act false → none), FORM_PARTS' }, async () => {
-  assert.equal(COMMAND_READ_CANDIDATES.length, 8, 'eight forms (s7B F5; the parts are in v6888-s7b-gate-f.ts)');
+await provesAsync({ ...C, id: 'v6888.s7.a3.simple_asks_the_yes_or_no_first_and_a_no_asks_no_reader', sourceRef: 'router/commandRead.ts readCommand (actQuestionLean first; act false → none)' }, async () => {
+  assert.deepEqual([...COMMAND_READ_CANDIDATES], ['simple'], 'one form (s7B Gate L)');
   for (const form of COMMAND_READ_CANDIDATES) {
     const no = rig({ act: false, calls: [OPEN_NOTES] }), r = await run(form, no);
-    assert.deepEqual(no.log, ['ask:TaiMacCommandAct'], `${form}: the yes or no only; no reader, no second opinion`); assert.deepEqual([r.commands, r.first, r.then, r.trace.why, r.tried, r.firstPrewarmed], [[], 'none', 'none', 'act false', null, false], `${form}: a no is no command`); assert.equal(r.trace.calls, null, 'no tools session');
-    for (const act of [undefined, 'true', 1, null]) { const x = rig({ act, calls: [OPEN_NOTES] }); x.ask = ((a: CommandAsk) => async (i: string, s: { name: string; fields: readonly unknown[] }, sg?: AbortSignal) => (s.name === 'TaiMacCommandAct' ? { values: act === undefined ? {} : { act }, ms: 1 } : a(i, s, sg))) as CommandAsk; const y = await run(form, x); assert.deepEqual(y.commands, [], `${form}: act ${JSON.stringify(act)} is not a yes`); assert.equal(x.toolsSeen.length, 0); }
+    assert.deepEqual(no.log, ['ask:TaiMacCommandAct'], `${form}: the yes or no only; no reader`); assert.deepEqual([r.commands, r.first, r.then, r.trace.why, r.tried, r.firstPrewarmed], [[], 'none', 'none', 'act false', null, false], `${form}: a no is no command`); assert.equal(r.trace.calls, null, 'no tools session');
+    for (const act of [undefined, 'true', 1, null]) { const x = rig({ act, calls: [OPEN_NOTES] }); x.ask = (async () => ({ values: act === undefined ? {} : { act }, ms: 1 })) as CommandAsk; const y = await run(form, x); assert.deepEqual(y.commands, [], `${form}: act ${JSON.stringify(act)} is not a yes`); assert.equal(x.toolsSeen.length, 0); }
     const fail = rig({ calls: [OPEN_NOTES] }); fail.ask = (async () => { throw Object.assign(new Error('decide failed'), { code: 'decide-failed' }); }) as CommandAsk;
     const e = await run(form, fail).then(() => null, (x: { readTrace?: { why: string | null; asked: Array<{ failed?: string }> } }) => x); assert.equal(e?.readTrace?.why, 'failed: decide-failed', `${form}: a failed yes or no fails the read, with what was asked`); assert.equal(e?.readTrace?.asked[0]?.failed, 'decide-failed'); assert.equal(fail.toolsSeen.length, 0);
   }
   await assert.rejects(() => readCommand(SENTENCE, { candidate: 'simple', ask: rig().ask, choices: CHOICES }), /askTools/, 'a yes with no tools asker is a failure, not a quiet no');
 });
 
-await provesAsync({ ...C, id: 'v6888.s7.a3.the_simple_forms_never_ask_the_second_opinion_and_the_confirm_forms_ask_it_after_the_reader_on_the_act', sourceRef: 'router/commandRead.ts readCommand (confirmQuestion after settle), confirmPrompt, CONFIRM_INSTRUCTIONS' }, async () => {
-  for (const form of ['simple', 'simpleRequired', 'simpleBatch', 'simpleRequiredBatch'] as const) { const r = rig({ calls: [OPEN_NOTES] }); const x = await run(form, r); assert.equal(r.confirmAsked(), 0, `${form}: never asks the second opinion`); assert.deepEqual(x.commands, [{ kind: 'open_app', name: 'Notes' }]); assert.equal(x.confirm, undefined, 'nothing to report'); assert.equal(x.confirmPrewarmed, undefined); }
-  for (const form of ['confirm', 'confirmRequired', 'confirmBatch', 'confirmRequiredBatch'] as const) {
-    let release: () => void = () => {}; const gate = new Promise<void>(r => { release = r; });
-    const r = rig({ calls: [OPEN_NOTES], gate }); const pending = run(form, r);
-    await new Promise(res => setTimeout(res, 10));
-    assert.deepEqual(r.log, ['ask:TaiMacCommandAct', 'tools:start', 'tools:end', 'ask:TaiMacCommandConfirm'], `${form}: the second opinion is asked after the reader has ended, not beside it`);
-    release(); const x = await pending; assert.deepEqual(x.commands, [{ kind: 'open_app', name: 'Notes' }], `${form}: yes keeps the command`); assert.deepEqual(x.confirm, { action: 'open Notes', asks: true }); assert.equal(x.confirmPrewarmed, true);
-    assert.equal(r.confirmAsked(), 1); assert.equal(r.prompts[0], undefined, 'the yes or no is asked of his message alone'); assert.equal(r.prompts[1], confirmPrompt(SENTENCE, x.commands), 'the second opinion is asked with his message and the proposed action');
-  }
-  // the second opinion is the app's own, one boolean, on its one fixed text
-  const q = confirmQuestion(); assert.equal(q.schema.name, 'TaiMacCommandConfirm'); assert.equal(decideSchemaProblem(q.schema as never), null); assert.equal(q.instructions, CONFIRM_INSTRUCTIONS);
+/* v6.8.8.8 s7B Gate L (rule 19): the second opinion's tests (never in the simple forms; after the reader in the confirm forms; acts only on a yes) are retired with the confirm forms. */
+await provesAsync({ ...C, id: 'v6888.s7.a3.simple_asks_no_second_opinion_whatever_the_reader_calls', sourceRef: 'router/commandRead.ts readCommand (simple)' }, async () => {
+  const r = rig({ calls: [OPEN_NOTES] }), x = await run('simple', r);
+  assert.deepEqual(r.log, ['ask:TaiMacCommandAct', 'tools:start', 'tools:end'], 'the yes or no, then the reader, and nothing after it'); assert.deepEqual(x.commands, [{ kind: 'open_app', name: 'Notes' }]); assert.equal((x as { confirm?: unknown }).confirm, undefined, 'nothing to report');
 });
 
-await provesAsync({ ...C, id: 'v6888.s7.a3.a_confirm_form_acts_only_on_a_yes_and_a_no_or_a_failure_is_no_command_and_the_turn_goes_on', sourceRef: 'router/commandRead.ts readCommand (asks === true; confirm: no / confirm: failed); settle (checks come first)' }, async () => {
-  const x = (o: Parameters<typeof rig>[0], form: 'confirm' | 'confirmRequired' = 'confirm', calls: Call[] = [OPEN_NOTES]) => { const r = rig({ calls, ...o }); return run(form, r).then(res => ({ res, r })); };
-  const yes = await x({}); assert.equal(yes.res.commands.length, 1); assert.equal(yes.res.trace.why, null);
-  const no = await x({ confirm: false }); assert.deepEqual(no.res.commands, [], 'the second opinion said no'); assert.equal(no.res.trace.why, 'confirm: no'); assert.equal(no.res.tried, null, 'a no is a stay, not a miss: nothing is told to the deep brain'); assert.deepEqual(no.res.confirm, { action: 'open Notes', asks: false }); assert.equal(no.res.first, 'open', 'what the reader called is kept');
-  for (const odd of ['true', 1, null, {}]) { const o = await x({ confirm: odd as never }); assert.equal(o.res.confirm?.asks, false, JSON.stringify(odd)); assert.deepEqual(o.res.commands, [], `asks ${JSON.stringify(odd)} is not a yes`); }
-  const failed = await x({ fail: Object.assign(new Error('confirm failed'), { code: 'decide-failed' }) }); assert.deepEqual(failed.res.commands, [], 'a failed second opinion is a no'); assert.equal(failed.res.trace.why, 'confirm: failed'); assert.equal(failed.res.trace.asked.find(a => a.question === 'TaiMacCommandConfirm')?.failed, 'decide-failed', 'and the failure is in the trace'); assert.equal(failed.res.confirmPrewarmed, null);
-  const failedReq = await x({ fail: new Error('x') }, 'confirmRequired'); assert.deepEqual(failedReq.res.commands, []);
-  // two commands: asked once, about both in his order
-  const two = await x({}, 'confirm', [OPEN_NOTES, TIMER_5]); assert.deepEqual(two.res.commands.map(c => c.kind), ['open_app', 'set_timer']); assert.equal(two.r.confirmAsked(), 1); assert.equal(two.res.confirm?.action, 'open Notes, then set a timer for 5 minutes');
-  // a check that failed comes first: no command, so no second opinion is asked
-  const nope = rig({ calls: [{ name: 'open', arguments: { which: 'app', target: 'Nope App', browser: 'default' } }] }); const checked = await run('confirm', nope, 'Please open Nope App.', { ...CHOICES, appFound: () => false }); assert.deepEqual(checked.commands, []); assert.equal(nope.confirmAsked(), 0, 'no command to ask about'); assert.match(String(checked.trace.why), /^check: /);
-  // the simple form has no such check: the same call acts
-  const s = rig({ calls: [OPEN_NOTES], confirm: false }); assert.equal((await run('simple', s)).commands.length, 1);
-});
-
-await provesAsync({ ...C, id: 'v6888.s7.a3.the_required_forms_ask_for_the_required_mode_with_their_own_instructions', sourceRef: 'router/commandRead.ts readCommand (TOOLS_INSTRUCTIONS, REQUIRED_TOOLS_INSTRUCTIONS, { required: true }), commandTools' }, async () => {
-  assert.notEqual(TOOLS_INSTRUCTIONS, REQUIRED_TOOLS_INSTRUCTIONS);
+await provesAsync({ ...C, id: 'v6888.s7.a3.simple_asks_the_tools_session_with_its_own_instructions', sourceRef: 'router/commandRead.ts readCommand (TOOLS_INSTRUCTIONS), commandTools' }, async () => {
   for (const form of COMMAND_READ_CANDIDATES) {
     const r = rig({ calls: [OPEN_NOTES] }); const x = await run(form, r);
-    const req = FORM_PARTS[form].required; assert.equal(r.toolsSeen.length, 1, `${form}: one tools session`); assert.equal(r.toolsSeen[0]!.required, req ? true : undefined, `${form}: the required mode only in the required forms`); assert.equal(r.toolsSeen[0]!.instructions, req ? REQUIRED_TOOLS_INSTRUCTIONS : TOOLS_INSTRUCTIONS, `${form}: its own instructions`);
-    assert.deepEqual(r.toolsSeen[0]!.names, commandTools(CHOICES).map(t => t.name), `${form}: his tools`); assert.equal(x.toolMode, req ? 'required' : 'not-asked'); assert.equal(x.commands.length, 1);
+    assert.equal(r.toolsSeen.length, 1, `${form}: one tools session`); assert.equal(r.toolsSeen[0]!.instructions, TOOLS_INSTRUCTIONS, `${form}: its own instructions`);
+    assert.deepEqual(r.toolsSeen[0]!.names, commandTools(CHOICES).map(t => t.name), `${form}: his tools`); assert.equal(x.commands.length, 1);
   }
   // no shortcut tool and no shortcut word when he has none
   const none = rig({ calls: [OPEN_NOTES] }); await run('simple', none, SENTENCE, { browsers: BROWSERS }); assert.ok(!none.toolsSeen[0]!.names.includes('shortcut')); assert.doesNotMatch(none.toolsSeen[0]!.instructions, /shortcut/i);
@@ -214,21 +184,7 @@ proves({ ...C, id: 'v6888.s7.a4.the_play_tools_app_is_optional_and_the_reader_re
   assert.equal(groundCheck({ kind: 'play', app: 'music', what: 'Lantern Choir', whatIs: 'artist' }, 'Play lantern choir.'), null);
 });
 
-/* ── A8: the trial line, and the kinds the read may act on ── */
-proves({ ...C, id: 'v6888.s7.a8.the_trial_line_says_nothing_is_run_from_the_read_yet_with_no_kinds_and_names_the_kinds_with_some', sourceRef: 'components/insights/DeepTrial.tsx deepTrialLine; router/commandRead.ts TRIAL_COMMAND_KINDS' }, () => {
-  assert.deepEqual([...TRIAL_COMMAND_KINDS], [], 'no kind is allowed until his Mac measures it'); assert.deepEqual([...LIVE_COMMAND_KINDS], []); assert.equal(LIVE_COMMAND_READ, null); assert.equal(TRIAL_COMMAND_READ, 'confirm');
-  for (const on of [false, true]) {
-    for (const t of [deepTrialLine(on, []), deepTrialLine(on)]) {
-      assert.match(t, /none of your Mac commands is run from that read yet/, `${on ? 'on' : 'off'}: nothing is run from the read yet`); assert.match(t, /every sentence still goes to the deep brain/); assert.doesNotMatch(t, /without asking the deep brain/, 'it does not promise a command is run');
-      assert.match(t, on ? /^On until LocAI restarts/ : /^Off\. On, /); assert.doesNotMatch(t, /open an app, music, a timer/, 'no kind is named');
-    }
-  }
-  assert.match(deepTrialLine(true, []), /The chip at the top says so\.$/); assert.match(deepTrialLine(false, []), /Until LocAI restarts\.$/);
-  const some = deepTrialLine(true, ['timer', 'open_app']); assert.match(some, /^On until LocAI restarts: a timer and opening an app are read on this Mac and run without asking the deep brain; anything else goes to the deep brain as before\. The chip at the top says so\.$/);
-  assert.match(deepTrialLine(false, ['timer']), /^Off\. On, a timer are read on this Mac and run without asking the deep brain, until LocAI restarts; anything else goes to the deep brain as before\.$/); assert.doesNotMatch(deepTrialLine(true, ['timer']), /none of your Mac commands/);
-  const all = deepTrialLine(true, [...READ_KINDS]); for (const w of ['opening an app', 'play, pause or skip in your music', 'playing something you name', 'a timer', 'your shortcuts', 'a page or a search in a browser you name', 'adding an event', 'adding a reminder']) assert.ok(all.includes(w), w);
-  assert.notEqual(deepTrialLine(true, []), deepTrialLine(true, ['timer']));
-});
+/* A8's trial line is retired with the trial (rule 19); the switch's own line is proved in v6888-s7b-gate-l.ts. */
 
 /* ── readKinds: both of the router's paths take the read held to the kinds ── */
 const BASE = { intent: 'quick-fact', fast_lane_ok: true, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false };
@@ -254,8 +210,10 @@ await provesAsync({ ...C, id: 'v6888.s7.a8.readKinds_holds_back_a_kind_that_is_n
   const noneD = await routerOf(deps(app, []))(said1, CTX, { appleReady: true } as never); assert.equal(noneD.command, undefined, 'no kind allowed: no command on this path either');
   const pairD = await routerOf(deps([OPEN_NOTES, TIMER_5], ['timer']))('Open Notes and set a timer.', CTX, { appleReady: true } as never); assert.equal(pairD.command, undefined, 'a pair outside the kinds: none of it'); assert.equal(pairD.commandThen, undefined);
   const missD = await routerOf(deps(app, ['open_app'], { appFound: () => false }))(said1, CTX, { appleReady: true } as never); assert.equal(missD.command, undefined); assert.match(String(missD.commandTried), /no app named Notes on this Mac/, 'a check that failed goes on with what was tried');
-  // the default kinds (his trial, nothing live) hold everything back on both paths
-  const dflt = await readKinds(said1, 'simple', undefined, { ...deps(app, []), kinds: undefined as never }); assert.deepEqual([dflt.commands, dflt.heldBack], [[], true]);
+  // the default kinds (the six live ones, Gate L): an app is acted on, a media control is held back, on both paths
+  assert.deepEqual([...LIVE_COMMAND_KINDS], ['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play']); assert.equal(LIVE_COMMAND_READ, 'simple');
+  const dflt = await readKinds(said1, 'simple', undefined, { ...deps(app, []), kinds: undefined as never }); assert.deepEqual([dflt.commands.length, dflt.heldBack], [1, false]);
+  const pauseCall: Call = { name: 'media', arguments: { action: 'pause', app: 'music' } }; const dm = await readKinds('Pause the music please.', 'simple', undefined, { ...deps([pauseCall], []), kinds: undefined as never }); assert.deepEqual([dm.commands, dm.heldBack, dm.named], [[], true, ['media']]);
 });
 
 /* ── shortcutWordsNow: tagged once, in the background, never awaited ── */
@@ -302,7 +260,7 @@ async function broker(behave: string[] = []) {
       sup.invoke(body.app ?? 'senses', body.module, body.op, body.args, { deadlineMs: body.deadlineMs, onChunk: (chunk: unknown, seq: number) => send({ t: 'stream', seq, chunk }) })
         .then((r: { result: any }) => {
           // the broker validated the request (the real gate); its model has no opinion about a made-up sentence, so the two questions are answered here, after it
-          const result = body.op === 'decide' && body.args?.schema?.name === 'TaiMacCommandAct' ? { ...r.result, values: { act: true } } : body.op === 'decide' && body.args?.schema?.name === 'TaiMacCommandConfirm' ? { ...r.result, values: { asks: true } } : r.result;
+          const result = body.op === 'decide' && body.args?.schema?.name === 'TaiMacCommandAct' ? { ...r.result, values: { act: true } } : r.result;
           send({ t: 'result', result, receipt: { callId: 'c', ms: 1 } }); controller.close();
         })
         .catch((e: { code?: string; message?: string }) => { send({ t: 'error', code: e.code ?? 'error', message: e.message ?? 'failed' }); controller.close(); });
@@ -313,7 +271,7 @@ async function broker(behave: string[] = []) {
 }
 const marker = (s: string, ...calls: Call[]) => `${s} ${calls.map(c => `TOOLCALL:${c.name}${JSON.stringify(c.arguments)}`).join(' ')}`;
 
-await provesAsync({ ...C, id: 'v6888.s7.a.the_model_is_sent_the_yes_or_no_the_second_opinion_and_the_six_tools_with_the_play_app_optional', sourceRef: 'router/router.ts readCommandsFirst → appleCommandAsk, appleCommandAskTools → nativeInvoke senses appleModel decide, open, respond; fixture-broker.mjs appleModel (apple-decide-kinds.mjs, apple-tool-limits.mjs)' }, async () => {
+await provesAsync({ ...C, id: 'v6888.s7.a.the_model_is_sent_the_yes_or_no_and_the_six_tools_with_the_play_app_optional', sourceRef: 'router/router.ts readCommandsFirst → appleCommandAsk, appleCommandAskTools → nativeInvoke senses appleModel decide, open, respond; fixture-broker.mjs appleModel (apple-decide-kinds.mjs, apple-tool-limits.mjs)' }, async () => {
   const b = await broker();
   try {
     const sentence = 'Please set a timer.', prompt = marker(sentence, TIMER_5);
@@ -330,13 +288,7 @@ await provesAsync({ ...C, id: 'v6888.s7.a.the_model_is_sent_the_yes_or_no_the_se
     assert.equal(opened[0]!.args.instructions, TOOLS_INSTRUCTIONS, 'simple: the free reader\'s instructions'); assert.ok(!('toolMode' in opened[0]!.args), 'simple: the session may call none'); assert.equal(opened[0]!.args.toolDeadlineMs, 3000);
     const responded = b.seen.filter(s => s.op === 'respond'); assert.equal(responded.length, 1); assert.match(String(responded[0]!.args.prompt), /Please set a timer/); assert.deepEqual(b.seen.filter(s => s.op === 'close').length, 1, 'closed');
     assert.deepEqual(r?.commands, [{ kind: 'set_timer', ms: 300_000, amount: 5, unit: 'minutes', label: null }], 'the broker\'s model made the call, the app read it'); assert.equal(r?.way, 'simple');
-    // confirmRequired: the reader in the required mode, then the second opinion on the act
-    b.seen.length = 0; const s = await readCommandsFirst(prompt, undefined, { ...common, commandRead: () => 'confirmRequired' });
-    const names = b.seen.filter(x => x.op === 'decide').map(x => x.args.schema.name); assert.deepEqual(names, ['TaiMacCommandAct', 'TaiMacCommandConfirm'], 'the yes or no, then the second opinion');
-    const conf = b.seen.filter(x => x.op === 'decide')[1]!, cq = confirmQuestion(); assert.equal(conf.args.instructions, CONFIRM_INSTRUCTIONS); assert.deepEqual(conf.args.schema, JSON.parse(JSON.stringify(cq.schema))); assert.equal(conf.args.prompt, confirmPrompt(prompt, s!.commands), 'his message and the proposed action'); assert.match(String(conf.args.prompt), /Proposed action: set a timer for 5 minutes\./);
-    const open2 = b.seen.find(x => x.op === 'open')!; assert.equal(open2.args.toolMode, 'required'); assert.equal(open2.args.instructions, REQUIRED_TOOLS_INSTRUCTIONS);
-    assert.deepEqual(s?.commands.map(c => c.kind), ['set_timer'], 'the second opinion said yes: it acts'); assert.equal(s?.way, 'confirmRequired');
   } finally { await b.close(); }
 });
 
-finishEvidenceSuite('v6.8.8.8 session 7 Gate A — the reader is held to his words (A1), a page needs an address and a search a browser or an engine (A2), the eight forms (A3, s7B F5), the play app is optional (A4), the trial line and the kinds (A8), the shortcut words are tagged in the background, and the engine is sent the app\'s own questions and tools');
+finishEvidenceSuite('v6.8.8.8 session 7 Gate A — the reader is held to his words (A1), a page needs an address and a search a browser or an engine (A2), the one live form (A3, Gate L), the play app is optional (A4), the shortcut words are tagged in the background, and the engine is sent the app\'s own questions and tools');

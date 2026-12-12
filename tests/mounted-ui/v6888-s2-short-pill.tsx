@@ -19,7 +19,7 @@ import { setPccAccountTransportForTests, resetPccAccountForTests } from '../../s
 import { setInsightsTransportForTests, type InsightsSummary } from '../../src/utils/tai/insights/client';
 import { resetPaidBrainForTests, setPaidKeysForTests } from '../../src/utils/tai/brains/paidBrain';
 import { setPaidChoice } from '../../src/utils/tai/brains/paidChoice';
-import { setDeepTrial } from '../../src/utils/tai/router/intents';
+import { setCommandReadOn } from '../../src/utils/tai/router/intents';
 import { allowanceLine, REPLAY_SUITE, type ReplayRecord, type ReplayTurn } from '../../scripts/probe/probes/replay-lib.mjs';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 const domWindow = document.defaultView!;
@@ -52,7 +52,7 @@ function serve() {
     return { ok: false, status: 404, json: async () => ({}) } as Response;
   }) as typeof fetch);
 }
-const clean = () => { setDeepTrial(false); resetPaidBrainForTests(); setPaidKeysForTests(() => 'made-up-key'); setPaidChoice(null); setPccAccountTransportForTests(null); resetPccAccountForTests(); setInsightsTransportForTests(null); };
+const clean = () => { setCommandReadOn(true); resetPaidBrainForTests(); setPaidKeysForTests(() => 'made-up-key'); setPaidChoice(null); setPccAccountTransportForTests(null); resetPccAccountForTests(); setInsightsTransportForTests(null); };
 const S = 'claude-sonnet-5-5';
 const choose = () => setPaidChoice({ model: S, level: 'low', maxOutput: 2048 });
 const pills = (row: ParentNode) => qa(row, '[data-sk-replay-arrangement] [data-segment]').map(x => x.getAttribute('data-segment'));
