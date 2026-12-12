@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { skipMarkersIn, runsCiProblem } from './preflight.mjs';
+import { runsCiHygieneProblem } from './check-no-artifacts.mjs';
 
 const PREFLIGHT = resolve(dirname(fileURLToPath(import.meta.url)), 'preflight.mjs');
 const BRACKETED = ['skip ci', 'ci skip', 'no ci', 'skip actions', 'actions skip'].map(w => `[${w}]`);
@@ -59,5 +60,41 @@ test('--runs-ci exits 1 with PREFLIGHT_SKIP_MARKER when HEAD carries a marker', 
     assert.equal(r.status, 1, r.stdout + r.stderr);
     assert.match(r.stderr, /PREFLIGHT_SKIP_MARKER/);
     assert.match(r.stderr, /\[skip ci\]/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('runsCiHygieneProblem is null on the repository as it stands', () => {
+  const repo = resolve(dirname(PREFLIGHT), '..');
+  assert.equal(runsCiHygieneProblem(repo), null, 'the checkout passes scripts/check-no-artifacts.mjs, so a push meant to run CI is not refused');
+});
+
+test('runsCiHygieneProblem names DOC_SIZE under PREFLIGHT_HYGIENE for an oversized doc in a temp repo', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'preflight-hygiene-'));
+  const git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { cwd: dir, encoding: 'utf8' });
+  try {
+    assert.equal(git('init', '-q').status, 0);
+    mkdirSync(join(dir, 'docs')); mkdirSync(join(dir, 'scripts'));
+    writeFileSync(join(dir, 'docs', 'big.md'), 'x'.repeat(513 * 1024));
+    writeFileSync(join(dir, 'scripts', 'artifact-guard-allowlist.json'), '{"files":[]}');
+    assert.equal(git('add', '.').status, 0);
+    assert.equal(git('commit', '-q', '-m', 'big doc').status, 0);
+    const p = runsCiHygieneProblem(dir);
+    assert.match(p, /^PREFLIGHT_HYGIENE/, 'a failing check is refused with the PREFLIGHT_HYGIENE marker');
+    assert.match(p, /DOC_SIZE/, 'the line names the rule that failed');
+    assert.match(p, /docs\/big\.md/, 'and the file');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('runsCiHygieneProblem is null for a small doc in a temp repo', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'preflight-hygiene-ok-'));
+  const git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { cwd: dir, encoding: 'utf8' });
+  try {
+    assert.equal(git('init', '-q').status, 0);
+    mkdirSync(join(dir, 'docs')); mkdirSync(join(dir, 'scripts'));
+    writeFileSync(join(dir, 'docs', 'small.md'), 'x');
+    writeFileSync(join(dir, 'scripts', 'artifact-guard-allowlist.json'), '{"files":[]}');
+    assert.equal(git('add', '.').status, 0);
+    assert.equal(git('commit', '-q', '-m', 'small doc').status, 0);
+    assert.equal(runsCiHygieneProblem(dir), null, 'a small doc passes');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

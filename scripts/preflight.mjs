@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import ts from 'typescript';
+import { runsCiHygieneProblem } from './check-no-artifacts.mjs';
 const BASE = '9b9152cf9db157c0ece2f2b65c2d00f630976d09';
 const read = p => readFileSync(p, 'utf8');
 /* v6.8.8.6 session 1 close (Ty, 12-05): the commit meant to run the CI Mac (fb296759) said GitHub's skip marker in its
@@ -181,6 +182,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const [sha, ...body] = String(head.stdout ?? '').split('\n');
     const problem = head.status !== 0 ? 'PREFLIGHT_SKIP_MARKER: the commit message could not be read.' : runsCiProblem(body.join('\n'), sha.slice(0, 8));
     if (problem) { console.error(problem); process.exit(1); }
+    // v6.8.8.8 s7B (C1): the repository hygiene check the CI Mac runs first, run here too, so a push meant to run CI is
+    // refused before it goes up (run 48997211178 went red on DOC_SIZE alone).
+    const hygiene = runsCiHygieneProblem();
+    if (hygiene) { console.error(hygiene); process.exit(1); }
   }
   runPreflight({ native: collectNative || process.argv.includes('--native'), collectNative })
     .then(r => { if (r.native_failures?.length) { for (const n of r.native.filter(x => x.status === 'FAIL')) console.error(n.error); process.exitCode = 1; } })

@@ -92,13 +92,28 @@ export function trackedFiles(root = ROOT) {
   return r.stdout.split('\0').filter(Boolean);
 }
 
-function main() {
-  const files = trackedFiles();
-  if (!files) { console.error('check-no-artifacts: git ls-files failed'); return 2; }
-  const { files: allowed, folderLimits } = loadAllowlistFile();
+/** The check over the repository as it stands (the files git tracks, the allowlist, each file's size on disk), or null
+ *  when git could not list the files. v6.8.8.8 s7B (C1): `scripts/preflight.mjs --runs-ci` runs it too, so a push meant
+ *  to run CI is refused here first (run 48997211178 went red on DOC_SIZE alone). */
+export function repositoryProblems(root = ROOT) {
+  const files = trackedFiles(root);
+  if (!files) return null;
+  const { files: allowed, folderLimits } = loadAllowlistFile(root);
   const allow = new Set(allowed);
-  const sizeOf = f => { try { return statSync(join(ROOT, f)).size; } catch { return 0; } };
-  const problems = hygieneProblems(files, { allow, folderLimits, sizeOf });
+  const sizeOf = f => { try { return statSync(join(root, f)).size; } catch { return 0; } };
+  return { files, allowed, allow, problems: hygieneProblems(files, { allow, folderLimits, sizeOf }) };
+}
+/** The refusal line for a push meant to run CI, or null when the check passes. */
+export function runsCiHygieneProblem(root = ROOT) {
+  const r = repositoryProblems(root);
+  if (!r) return 'PREFLIGHT_HYGIENE: git ls-files failed, so scripts/check-no-artifacts.mjs could not run.';
+  return r.problems.length ? `PREFLIGHT_HYGIENE: scripts/check-no-artifacts.mjs found ${r.problems.length} problem(s); the CI Mac would fail on them:\n  ${r.problems.map(p => `${p.rule.padEnd(10)} ${p.path}  (${p.detail})`).join('\n  ')}` : null;
+}
+
+function main() {
+  const r = repositoryProblems();
+  if (!r) { console.error('check-no-artifacts: git ls-files failed'); return 2; }
+  const { files, allowed, allow, problems } = r;
   const tracked = new Set(files);
   const stale = allowed.filter(f => !tracked.has(f));
   if (stale.length) console.log(`check-no-artifacts: ${stale.length} allowlisted file(s) no longer tracked; remove them from the allowlist.`);

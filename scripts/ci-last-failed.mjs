@@ -19,6 +19,7 @@
 // and tested none of them, and the next run would have planned from it. A green run is a base only when its own lane
 // covered back to where the branch left main (its kept quick-lane-failed.json says `covers: true`); with none, `none`,
 // and the lane plans from where the branch left main. Unreadable history: empty, and the lane keeps the push's "before".
+// v6.8.8.8 session 7B (C2): a red run whose lane completed and covered the branch is a base too (see baseOf).
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -33,13 +34,25 @@ export function pickFinishedRun(runs, currentRunId = null) {
   return sorted.find(r => String(r.id) !== String(currentRunId ?? '') && r.status === 'completed' && FINISHED.includes(r.conclusion)) ?? null;
 }
 
-/** The green runs that may be the lane's base, newest first (at most `max`), other than this one. Pure. */
-export function greenCandidates(runs, currentRunId = null, max = 5) {
+/* v6.8.8.8 s7B (C2): a red run's passes count. Run 48997211178 (4cfb62c3) went red on one check while its quick lane ran
+   and covered the branch; the fix aa852729 changed four .md files, yet its lane planned from the green run before and
+   ran again everything since. A finished run (green or red) whose quick lane completed and covered the branch is a base;
+   a red base's failed files are carried, so what failed and what changed since are what runs again. */
+/** The finished runs that may be the lane's base (green or red), newest first (at most `max`), other than this one. Pure. */
+export function baseCandidates(runs, currentRunId = null, max = 5) {
   return [...(runs ?? [])].sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')))
-    .filter(r => String(r.id) !== String(currentRunId ?? '') && r.status === 'completed' && r.conclusion === 'success').slice(0, max);
+    .filter(r => String(r.id) !== String(currentRunId ?? '') && r.status === 'completed' && FINISHED.includes(r.conclusion)).slice(0, max);
 }
-/** Did that run's lane cover everything since the branch left main (so its commit may be the next lane's base)? Pure. */
+/** Did that run's lane complete and cover everything since the branch left main (so its commit may be the next lane's
+ *  base)? The lane's failed list is written only once the lane has finished its report. Pure. */
 export const coversBranch = (failedList) => failedList?.covers === true;
+/** Whether a finished run is a base, and what it carries: a red base carries its failed files. `kept`: its kept files
+ *  (failedList, receipt) or `{ why }`. Pure. */
+export function baseOf(run, kept) {
+  if (!kept || kept.why) return { base: false, carry: [], why: kept?.why ?? 'its kept files could not be read' };
+  if (!coversBranch(kept.failedList)) return { base: false, carry: [], why: kept.failedList ? 'its lane covered only its own push' : 'its quick lane did not complete' };
+  return { base: true, carry: run?.conclusion === 'success' ? [] : failedFilesOf(kept), why: null };
+}
 
 /** The failed test files a finished run kept: the quick lane's own list (quick-lane-failed.json, every file) and the
  *  receipt's failing files of every step (fail1 … fail10). Test paths only, each once, sorted. Pure. */
@@ -80,20 +93,22 @@ async function main(env = process.env) {
   let list;
   try { list = await get(`/repos/${repo}/actions/workflows/sandbox-ci.yml/runs?branch=${encodeURIComponent(branch)}&event=push&status=completed&per_page=30`); }
   catch (e) { say(`The branch's sandbox runs could not be read (${e?.message ?? e}): nothing carried; the lane plans from the push's "before".`); out('LOCAI_QUICK_CARRY', ''); return 0; }
-  // The lane's base: the newest green run whose own lane covered the whole branch, else where the branch left main.
-  let green = 'none';
-  for (const run of greenCandidates(list.workflow_runs, runId)) {
+  // The lane's base: the newest finished run (green or red, C2) whose own lane completed and covered the whole branch, else
+  // where the branch left main. A red base's failed files run again.
+  let green = 'none', baseCarry = [];
+  for (const run of baseCandidates(list.workflow_runs, runId)) {
     try {
-      const k = await kept(run);
-      if (coversBranch(k.failedList)) { green = run.head_sha; say(`Last green sandbox run on ${branch} that covered the whole branch: ${named(run)}`); break; }
-      say(`Green ${named(run)} is not a base: ${k.why ?? 'its lane covered only its own push'}.`);
-    } catch (e) { say(`Green ${named(run)} could not be read (${e?.message ?? e}); it is not a base.`); }
+      const b = baseOf(run, await kept(run));
+      if (b.base) { green = run.head_sha; baseCarry = b.carry; say(`Base: the last sandbox run on ${branch} whose quick lane covered the whole branch: ${named(run)}${b.carry.length ? `; its ${b.carry.length} failed test file(s) run again` : ''}`); break; }
+      say(`${named(run)} is not a base: ${b.why}.`);
+    } catch (e) { say(`${named(run)} could not be read (${e?.message ?? e}); it is not a base.`); }
   }
-  if (green === 'none') say(`No green sandbox run on ${branch} covered the whole branch: the lane plans from where the branch left main.`);
+  if (green === 'none') say(`No finished sandbox run on ${branch} covered the whole branch: the lane plans from where the branch left main.`);
   out('LOCAI_QUICK_GREEN_BASE', green);
-  // The failed files of the branch's last finished run run again.
+  // The failed files of the branch's last finished run run again (and a red base's).
   const done = (files, why) => {
     say(why);
+    files = [...new Set([...files, ...baseCarry])].sort();
     if (files.length) say(`Carried to this run's quick lane (${files.length}):\n${files.map(f => `  ${f}`).join('\n')}`);
     out('LOCAI_QUICK_CARRY', files.join(','));
     return 0;
