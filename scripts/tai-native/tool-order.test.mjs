@@ -20,6 +20,8 @@ import { createSensesTwins } from './fixture-senses.mjs';
 import { NATIVE_OPERATIONS } from './native-operations.mjs';
 import { createNativeSupervisor } from './supervisor.mjs';
 import { appCode } from '../probe/probes/replay-commands-lib.mjs';
+/** A made-up stand-in's instructions (a test input, not model-facing product text). */
+const READ_IT = 'Read it.';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SDK27 = ['-D', 'LOCAI_SDK_27'], TARGET = 'arm64-apple-macosx26.0';
@@ -198,7 +200,7 @@ async function twoCalls(behave, calls = [CANCEL, PAUSE], tools = null) {
   const raw = []; const invoke = (op, args, o) => sup.invoke('senses', 'appleModel', op, args, { deadlineMs: o.deadlineMs, ...(op === 'respond' ? { onChunk: (c) => { raw.push(c); o.onChunk?.(c); } } : {}) }).then((r) => r.result ?? {});
   try {
     const asked = await appBundle.askToolsBy(marker(...calls), invoke, { maxTokens: 256 })('Read it.', decls);
-    const direct = await (async () => { const sid = 'direct-1'; await invoke('open', { sessionId: sid, instructions: 'Read it.', tools: decls, toolDeadlineMs: 3000 }, { deadlineMs: 5000 }); try { return await sup.invoke('senses', 'appleModel', 'respond', { sessionId: sid, prompt: marker(...calls), stream: true, temperature: 0, maxTokens: 256 }, { deadlineMs: 5000, onChunk: (c) => { if (c?.type === 'toolCall') sup.invoke('senses', 'appleModel', 'toolResult', { sessionId: sid, callId: c.callId, result: 'Noted.' }, { deadlineMs: 2000 }).catch(() => null); } }); } finally { await invoke('close', { sessionId: sid }, { deadlineMs: 2000 }).catch(() => null); } })();
+    const direct = await (async () => { const sid = 'direct-1'; await invoke('open', { sessionId: sid, instructions: READ_IT, tools: decls, toolDeadlineMs: 3000 }, { deadlineMs: 5000 }); try { return await sup.invoke('senses', 'appleModel', 'respond', { sessionId: sid, prompt: marker(...calls), stream: true, temperature: 0, maxTokens: 256 }, { deadlineMs: 5000, onChunk: (c) => { if (c?.type === 'toolCall') sup.invoke('senses', 'appleModel', 'toolResult', { sessionId: sid, callId: c.callId, result: 'Noted.' }, { deadlineMs: 2000 }).catch(() => null); } }); } finally { await invoke('close', { sessionId: sid }, { deadlineMs: 2000 }).catch(() => null); } })();
     return { asked, direct: direct.result, arrival: raw.filter((c) => c?.type === 'toolCall').map((c) => c.name) };
   } finally { await sup.shutdown(); }
 }
@@ -220,6 +222,6 @@ test('fixture-broker behave apple-no-tool-order: toolCallOrder is null (a build 
   const r = await twoCalls(['apple-tool-calls-reversed', 'apple-no-tool-order']);
   assert.equal(r.direct.toolCallOrder, null, 'sent as null'); assert.ok('toolCallOrder' in r.direct); assert.deepEqual(r.asked.calls.map((c) => c.name), ['media', 'timer'], 'as they arrived'); assert.equal(r.asked.order, null);
   const sup = await brokerSession([]);
-  try { await sup.invoke('senses', 'appleModel', 'open', { sessionId: 'plain-1', instructions: 'Read it.' }, { deadlineMs: 5000 }); const plain = await sup.invoke('senses', 'appleModel', 'respond', { sessionId: 'plain-1', prompt: 'A made-up sentence.', temperature: 0, maxTokens: 64 }, { deadlineMs: 5000 }); assert.ok(!('toolCallOrder' in plain.result), 'a session with no tools: the key is not there'); assert.equal(plain.result.fixture, true); }
+  try { await sup.invoke('senses', 'appleModel', 'open', { sessionId: 'plain-1', instructions: READ_IT }, { deadlineMs: 5000 }); const plain = await sup.invoke('senses', 'appleModel', 'respond', { sessionId: 'plain-1', prompt: 'A made-up sentence.', temperature: 0, maxTokens: 64 }, { deadlineMs: 5000 }); assert.ok(!('toolCallOrder' in plain.result), 'a session with no tools: the key is not there'); assert.equal(plain.result.fixture, true); }
   finally { await sup.shutdown(); }
 });
