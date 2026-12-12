@@ -9,7 +9,7 @@ Base: `c4e3e32f` (session 5's tip). Branch `claude/keen-faraday-rs7esi`. Kickoff
 | work in progress | `62ab869d`, `9e46d1e6` | `[skip ci]`: saved so nothing was lost (the stop hook asks for every change pushed). They carry Gate D's code and, ahead of Gate T's push, parts of Gate T already written: T1's guard (`capabilities/actionTruth.ts`), T2's Swift half (`Senses/MediaModule.swift`), T3's function (`mac/macCommand.ts` `wholeBrowserCommands`, not yet wired) and T4 (`evals.mjs` `storedFailureRead`). Their tests come with Gate T. |
 | D | `b9de4eb2` | run [48918473269](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/48918473269) **success**, 02:19Z to 02:32Z on 12-12: receipt VALID 14 pass, 0 fail, 0 not run; quick lane PASS (planned from the last green run 4ca50c26: 328 files in three shards and 10 alone, 0 escalations, 0 flaky); LocAI Senses built; the Swift-only test files passed; the LocAIEvals package check N/A (needs full Xcode) |
 | work in progress | `55900bc5` | `[skip ci]`: Gate T's code before its tests |
-| T | (to be filled) | [skip ci] |
+| T | the commit "v6.8.8.8 s6 Gate T" (after `6f304d0b`, the tests in progress) | `[skip ci]` (the kickoff: Gate T's push runs no CI; the next run is Gate G's, before PAUSE 2) |
 
 Before the push (rule 20): `npx tsc -b`; `node scripts/preflight.mjs`; the new and edited tests. The quick lane was never run in the container.
 

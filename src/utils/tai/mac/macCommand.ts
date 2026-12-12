@@ -107,6 +107,7 @@ export const engineKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, ''
 export function withEngineFromWords(cmd: MacCommand): MacCommand {
   if (cmd.kind !== 'browser' || cmd.action !== 'search' || cmd.engine) return cmd;
   const words = cmd.target.replace(/\s+/g, ' ').trim().split(' ');
+  if (SEARCH_ENGINES[engineKey(words.join(' '))]) return cmd;   // the words are only an engine's name: nothing to take out
   for (let n = Math.min(3, words.length - 1); n >= 1; n--) {
     const key = engineKey(words.slice(0, n).join(' '));
     if (key && SEARCH_ENGINES[key]) return { ...cmd, engine: SEARCH_ENGINES[key]!.name, target: words.slice(n).join(' ') };
