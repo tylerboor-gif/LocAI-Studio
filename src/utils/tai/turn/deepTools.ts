@@ -31,7 +31,8 @@ import { keepThisTurn, askedBefore, noteAsked, notKeptLine } from '../memory/kee
 import { startErrand, errandHooks } from '../errands/errand';
 import { sayHold } from '../floor/holdLine';
 import { runMacCommands, cleanAppName, MEDIA_APPS, MEDIA_ACTIONS, type MacCommand, type MediaApp, type MediaAction } from '../mac/commands';
-import { timerLength, timerLabel, playWhat, engineName, absentValue, PLAY_KINDS, BROWSER_ACTIONS, type BrowserAction, type PlayKind } from '../mac/macCommand';
+import { timerLength, timerLabel, playWhat, engineName, absentValue, wholeBrowserCommands, PLAY_KINDS, BROWSER_ACTIONS, type BrowserAction, type PlayKind } from '../mac/macCommand';
+import { browserNamesNow } from '../mac/browsers';
 import { calculate } from './calculate';
 
 export interface DeepToolCall { id: string; name: string; arguments: string }
@@ -40,6 +41,7 @@ export interface DeepToolDeps {
   keep?: typeof keepThisTurn; startErrand?: typeof startErrand; hold?: typeof sayHold; now?: () => Date;
   /** v6.8.8.7 s4 (H), s5 (F6): her Mac commands (mac/commands.ts runMacCommands: the dispatcher, each pill, LocAI's line). */ mac?: typeof runMacCommands;
   /** v6.8.8.7 s5 (F4): the errand's own read of his answer (errands/errand.ts errandHooks.revise). */ reviseErrand?: (text: string, ctx: TaiResponderContext) => Promise<string | null>;
+  /** v6.8.8.8 s6 (T3): the browsers on this Mac (default mac/browsers.ts browserNamesNow). */ browsers?: () => readonly string[];
 }
 /** v6.8.8.7 s5 (F9): the seat's line when the keeper did not keep it, and on a later turn that carries the same fact again. */
 const NOT_KEPT_LINE = 'Ty told you something to keep, and it was not kept. LocAI says why right after you. Do not say you kept it; answer him briefly.';
@@ -75,15 +77,20 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
   const called = o.calls.map(c => c.name.slice(0, 40)).slice(0, 4);
   // F6: up to two Mac commands, in the order called, when the first known call is one; every other call is not run.
   // X2: the same command twice (the same kind and details, whichever tool named it) is one; it runs once.
-  const read = MAC_COMMAND_TOOLS.has(call.name) ? o.calls.filter(c => MAC_COMMAND_TOOLS.has(c.name)).map(c => ({ c, cmd: macCommandOf(c.name, toolArgs(c.arguments), text) })).filter(x => x.cmd) : [];
+  const named = MAC_COMMAND_TOOLS.has(call.name) ? o.calls.filter(c => MAC_COMMAND_TOOLS.has(c.name)).map(c => ({ c, cmd: macCommandOf(c.name, toolArgs(c.arguments), text) })).filter(x => x.cmd) : [];
+  /* v6.8.8.8 s6 (T3): LocAI makes the browser command whole from what was sent: an engine named at the start of a search's
+     words is its engine, and opening one of his browsers with a page or a search in it is one browser command in that
+     browser (mac/macCommand.ts wholeBrowserCommands; the on-device read does the same in router/commandRead.ts). */
+  const whole = wholeBrowserCommands(named.map(x => x.cmd!), (d.browsers ?? browserNamesNow)()), joinedCall = whole.joined != null ? named[whole.joined]!.c : null;
+  const read = named.filter((_, i) => i !== whole.joined).map((x, i) => ({ c: x.c, cmd: whole.cmds[i]! }));
   const once = read.filter((x, i) => read.findIndex(y => sameCommand(y.cmd!, x.cmd!)) === i), repeated = read.length - once.length;
   // X2: a set and a cancel of the same timer on one turn undo each other: neither is run, and the record says why.
   const conflict = timerConflict(once.map(x => x.cmd!));
   const macRun = conflict ? [] : once.slice(0, 2);
   const ranNames = macRun.length ? macRun.map(x => x.c) : conflict ? [] : [call];
   const repeatsARun = (c: DeepToolCall) => { const x = read.find(y => y.c === c); return !!x && macRun.some(r => r.c !== c && sameCommand(r.cmd!, x.cmd!)); };
-  const notRun = o.calls.filter(c => !ranNames.includes(c) && !repeatsARun(c)).map(c => c.name.slice(0, 40)).slice(0, 4);
-  route({ deepTool: { called, ran: conflict ? null : call.name, ...(macRun.length > 1 ? { also: macRun[1]!.c.name.slice(0, 40) } : {}), ...(notRun.length ? { notRun } : {}), ...(repeated ? { repeated } : {}), ...(conflict ? { conflict } : {}) } });
+  const notRun = o.calls.filter(c => c !== joinedCall && !ranNames.includes(c) && !repeatsARun(c)).map(c => c.name.slice(0, 40)).slice(0, 4);
+  route({ deepTool: { called, ran: conflict ? null : call.name, ...(macRun.length > 1 ? { also: macRun[1]!.c.name.slice(0, 40) } : {}), ...(notRun.length ? { notRun } : {}), ...(repeated ? { repeated } : {}), ...(conflict ? { conflict } : {}), ...(joinedCall ? { joined: joinedCall.name.slice(0, 40) } : {}) } });
   if (conflict) {
     const line = TIMER_CONFLICT_LINE;
     context.onRoute?.({ answeredBy: 'none', host: { kind: 'status', ...(words ? { tailChars: line.length + 1 } : { whole: true }) }, reason: 'The deep brain called a set and a cancel of the same timer on one turn: they undo each other, so LocAI ran neither and said so.' } as TaiTurnRoute);

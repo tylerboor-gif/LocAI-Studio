@@ -27,7 +27,7 @@
 // every tool declaration keeps Apple's tool limits (scripts/tai-native/apple-tool-limits.mjs).
 import { PERSONA_RECORD } from '../personaRecord';
 import { deepTrialOn, arrangementHeld } from './intents';
-import { MEDIA_APPS, MEDIA_ACTIONS, TIMER_UNITS, PLAY_KINDS as PLAYABLE, PLAY_APPS, BROWSER_ACTIONS, amountOf, cleanAppName, playWhat, timerLength, timerLabel, engineName, type BrowserAction, type MacCommand, type MediaAction, type MediaApp, type PlayApp, type PlayKind, type TimerUnit } from '../mac/macCommand';
+import { MEDIA_APPS, MEDIA_ACTIONS, TIMER_UNITS, PLAY_KINDS as PLAYABLE, PLAY_APPS, BROWSER_ACTIONS, wholeBrowserCommands, amountOf, cleanAppName, playWhat, timerLength, timerLabel, engineName, type BrowserAction, type MacCommand, type MediaAction, type MediaApp, type PlayApp, type PlayKind, type TimerUnit } from '../mac/macCommand';
 
 export const COMMAND_READ_CANDIDATES = Object.freeze(['plain', 'fewer', 'tools', 'gated'] as const);
 export type CommandReadArrangement = typeof COMMAND_READ_CANDIDATES[number];
@@ -352,6 +352,7 @@ export interface ReadTrace {
   /** Calls not read, with why (a tool it was not given, a shortcut with none offered, a third call). */ ignored: Array<{ name: string; why: string }>;
   named: ReadNamed[];
   /** Why there is no command (null when there is). */ why: string | null;
+  /** T3: the opening of one of his browsers taken into the browser command (its name as named), or absent. */ joined?: string;
 }
 export interface CommandRead {
   /** What he named, first then second (a kind whose details could not be read is left out). */ readings: CommandReading[];
@@ -375,14 +376,22 @@ const kindWords = (k: string) => ({ open_app: 'opening an app', media: 'somethin
 const errCode = (e: unknown) => String((e as { code?: unknown } | null)?.code ?? (e as Error | null)?.message ?? 'failed').slice(0, 80);
 
 /** The result once the kinds are named and each one's details are read (shared by every candidate). */
-function settle(said: string, named: string[], outcomes: ReadOutcome[], firstMs: number, t0: number, now: () => number, trace: Omit<ReadTrace, 'named' | 'why'>): CommandRead {
+function settle(said: string, named: string[], outcomes: ReadOutcome[], firstMs: number, t0: number, now: () => number, trace: Omit<ReadTrace, 'named' | 'why'>, browsers: readonly string[] = []): CommandRead {
   const readings = outcomes.map(x => x.reading), got = readings.filter((x): x is CommandReading => !!x);
   const cmds = outcomes.map(x => (x.reading ? commandOutcome(x.reading, said) : null));
   const traced: ReadNamed[] = named.map((n, i) => ({ named: n, reading: outcomes[i]!.reading, why: outcomes[i]!.why, command: cmds[i]?.command ?? null, commandWhy: cmds[i]?.why ?? null }));
   // All of what he named, or none: a command named but not read, or one LocAI has no command for, leaves the turn to go on.
-  const commands = got.length === named.length && cmds.every(c => !!c?.command) ? cmds.map(c => c!.command!) : [];
-  const why = commands.length ? null : got.length < named.length ? 'a kind named was not read' : 'no command for a reading';
-  return { readings: got, commands, first: named[0] ?? 'none', then: named[1] ?? 'none', firstMs, ms: Math.round(now() - t0), tried: commands.length ? null : triedLine(named, readings, said), trace: { ...trace, named: traced, why } };
+  const all = got.length === named.length && cmds.every(c => !!c?.command) ? cmds.map(c => c!.command!) : [];
+  const why = all.length ? null : got.length < named.length ? 'a kind named was not read' : 'no command for a reading';
+  if (!all.length) return { readings: got, commands: [], first: named[0] ?? 'none', then: named[1] ?? 'none', firstMs, ms: Math.round(now() - t0), tried: triedLine(named, readings, said), trace: { ...trace, named: traced, why } };
+  /* v6.8.8.8 s6 (T3): the browser command made whole, as for a deep brain's calls (mac/macCommand.ts wholeBrowserCommands):
+     an engine named at the start of a search's words is its engine; opening one of his browsers with a page or a search in
+     it is one browser command in that browser. What it read is kept in the trace as it came. */
+  const whole = wholeBrowserCommands(all, browsers), keep = (_: unknown, i: number) => i !== whole.joined;
+  const kept = got.filter(keep), names = named.filter(keep);
+  const finalReadings: CommandReading[] = whole.cmds.map((c, i) => (c.kind === 'browser' ? { kind: 'browser', browser: c.browser, action: c.action, target: c.target, engine: c.engine } : kept[i]!));
+  return { readings: finalReadings, commands: whole.cmds, first: names[0] ?? 'none', then: names[1] ?? 'none', firstMs, ms: Math.round(now() - t0), tried: null,
+    trace: { ...trace, named: traced, why: null, ...(whole.joined != null ? { joined: named[whole.joined]! } : {}) } };
 }
 
 /** Read his message with a candidate: the commands, in his order, or none. Throws what the first question (or the tools
@@ -424,7 +433,7 @@ export async function readCommand(said: string, o: ReadOptions): Promise<Command
     const trace = { asked, calls: all, ignored };
     if (!calls.length) return { ...none(fm, all.length ? 'no call to its tools' : 'no tool called', { trace: { ...trace, named: [], why: null } }), ...extra, ms: Math.round(now() - t0), toolMode: mode };
     const read = calls.slice(0, 2);
-    return { ...settle(said, read.map(c => c.name), read.map(c => toolOutcome(c.name, c.arguments ?? {}, choices)), fm, t0, now, trace), ...extra, toolMode: mode };
+    return { ...settle(said, read.map(c => c.name), read.map(c => toolOutcome(c.name, c.arguments ?? {}, choices)), fm, t0, now, trace, choices.browsers), ...extra, toolMode: mode };
   };
   const run = async (): Promise<CommandRead> => {
     switch (o.candidate) {
@@ -435,7 +444,7 @@ export async function readCommand(said: string, o: ReadOptions): Promise<Command
         const first = pick(r.values?.first), then = first === 'none' ? 'none' : pick(r.values?.then);
         if (first === 'none') return none(firstMs, r.values?.first === 'none' ? 'first none' : fieldWhy(valuesOf(r.values), 'first', kinds.filter(k => k !== 'none' && (k !== 'shortcut' || sc))), warm);
         const named = then !== 'none' ? [first, then] : [first], same = named.length === 2 && named[0] === named[1];
-        return { ...settle(said, named, await Promise.all(named.map((k, i) => detail(k, orderOf(same, i)))), firstMs, t0, now, base()), ...warm };
+        return { ...settle(said, named, await Promise.all(named.map((k, i) => detail(k, orderOf(same, i)))), firstMs, t0, now, base(), choices.browsers), ...warm };
       }
       case 'tools': return byTools(TOOLS_INSTRUCTIONS, false, -1, {});
       case 'gated': {

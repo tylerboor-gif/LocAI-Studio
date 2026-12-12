@@ -112,7 +112,7 @@ export function deedCalls(t: TaiTurnV1, offered: ReadonlySet<string>, asked: str
     const steps = r.macCommand.steps ?? [];
     if (!steps.length) return null;   // a turn recorded before X1: the plain line
     const out: Array<{ name: string; args: Record<string, unknown>; result: string }> = [];
-    for (const s of steps) { const c = commandToolCall(s.cmd as unknown as MacCommand, offered); if (!c) return null; out.push({ ...c, result: s.line || line }); }
+    for (const s of steps) { const c = commandToolCall(s.cmd as unknown as MacCommand, offered); if (!c) return null; out.push({ ...c, result: deedResult(s.line || line, s.outcome) }); }
     return out;
   }
   const what = asked.replace(/\s+/g, ' ').trim();
@@ -121,5 +121,17 @@ export function deedCalls(t: TaiTurnV1, offered: ReadonlySet<string>, asked: str
   if (r.errand?.id) return offered.has('start_errand') ? [{ name: 'start_errand', args: { request: what.slice(0, 300) }, result: line }] : null;
   return null;
 }
+/* v6.8.8.8 s6 (T1). Cause, at the request (Ty's conversation of 12-11 on the private cloud: the same named play asked twice;
+   the second time no tool was called and she said the first turn's line word for word). The body the private cloud was
+   sent for the second request held, for the first: his sentence; her call (on_this_mac, the play); its result, LocAI's line
+   "Playing … in Music."; then that same line as her reply; then his same sentence again. The result was her spoken line in
+   the present tense, so the history said the play was going on now and gave, for that very sentence, a finished answer in
+   her voice; and nothing in the instructions said a request made again is a new one (the only "again" there tells her
+   never to call remember again for something asked earlier). A model reading that continues the exchange it was shown: the
+   line alone. The result is now what LocAI did on that turn, in the past, with what came of it, and the line he heard kept
+   as LocAI's words; the tools rule says a request made again is new (turn/tools.ts TURN_TOOLS_RULE). A reply that is
+   still one of those lines on a turn where nothing ran is not said as done (capabilities/actionTruth.ts). */
+/** T1: an earlier command's result, as the next request carries it: done or not done on that turn, and LocAI's line. Pure. */
+export const deedResult = (line: string, outcome: string) => `${outcome === 'done' ? 'Done' : 'Not done'} on that turn. LocAI told ${PERSONA_RECORD.boss.name} then: "${line}"`;
 /** X1: what LocAI did, as one plain past-tense line in that turn's own reply, for a request that carries no tools. Pure. */
 export const deedLine = (line: string) => `On that turn LocAI told ${PERSONA_RECORD.boss.name}: "${line}"`;

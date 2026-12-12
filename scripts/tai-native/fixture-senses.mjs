@@ -898,13 +898,19 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         if (!['music', 'spotify'].includes(app) || !what || what.length > 120 || !['artist', 'album', 'song', 'playlist', 'unsure'].includes(kind)) return call.fail('invalid', 'She can play something you name in Music or Spotify only.', 'invalid');
         if (app === 'music' && behave.has('media-denied')) return call.fail('permission', 'macOS has not allowed LocAI Senses to control Music.', 'denied');
         const w = what.toLowerCase(), hit = app === 'music' ? FIXTURE_LIBRARY.find(t => [t.title, t.artist, t.album, t.playlist].some(x => x.toLowerCase().includes(w))) : null;
-        played.push({ app, what, kind, played: !!hit });
-        return hit ? call.finish({ played: true, app, title: hit.title, artist: hit.artist, fixture: true }) : call.finish({ played: false, searched: true, app, fixture: true });
+        // v6.8.8.8 s6 (T2): as MediaModule.swift, played only when the player is playing what it found; with behave
+        // media-found-not-playing, it is found and does not start (the player stopped), as a track not authorised on a Mac.
+        const starts = !!hit && !behave.has('media-found-not-playing');
+        played.push({ app, what, kind, played: starts });
+        if (hit && !starts) return call.finish({ played: false, found: true, app, title: hit.title, artist: hit.artist, state: 'stopped', fixture: true });
+        return hit ? call.finish({ played: true, app, title: hit.title, artist: hit.artist, state: 'playing', fixture: true }) : call.finish({ played: false, searched: true, app, fixture: true });
       }
       if (call.op !== 'control') return call.fail('unknown-op', `media has no operation ${call.op}.`, 'invalid');
       if (!['music', 'tv', 'spotify'].includes(app) || !['play', 'pause', 'next', 'previous'].includes(action)) return call.fail('invalid', 'She can play, pause, skip or go back in Music, TV or Spotify only.', 'invalid');
       if (behave.has('media-denied')) return call.fail('permission', `macOS has not allowed LocAI Senses to control ${app}.`, 'denied');
       pressed.push({ app, action });
+      // T2: a play press is done only when the app says it is playing (behave media-not-playing: it stays stopped).
+      if (action === 'play') { const playing = !behave.has('media-not-playing'); return call.finish({ done: playing, app, action, state: playing ? 'playing' : 'stopped', fixture: true }); }
       return call.finish({ done: true, app, action, fixture: true });
     },
   };

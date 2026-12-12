@@ -70,8 +70,8 @@ registerCapabilityExecutor(APP_OPEN_CAPABILITY, async (args, { signal }) => {
 registerCapabilityExecutor(MEDIA_CAPABILITY, async (args, { signal }) => {
   const app = String(args.app ?? ''), action = String(args.action ?? '');
   if (!(MEDIA_APPS as readonly string[]).includes(app) || !(MEDIA_ACTIONS as readonly string[]).includes(action)) throw new Error('She can play, pause, skip or go back in Music, TV or Spotify only.');
-  const { result } = await nativeInvoke<{ done: boolean }>('senses', 'media', 'control', { app, action }, { signal, deadlineMs: 15000 });
-  return { value: result, evidence: { done: result.done === true, app, action } };
+  const { result } = await nativeInvoke<{ done: boolean; state?: string }>('senses', 'media', 'control', { app, action }, { signal, deadlineMs: 15000 });
+  return { value: result, evidence: { done: result.done === true, app, action, ...(result.state ? { state: result.state } : {}) } };
 });
 
 /* C2: something he named to play. Music plays it from his library by its own scripting (LocAI Senses' `media` module, op
@@ -79,8 +79,8 @@ registerCapabilityExecutor(MEDIA_CAPABILITY, async (args, { signal }) => {
 registerCapabilityExecutor(MEDIA_PLAY_CAPABILITY, async (args, { signal }) => {
   const app = String(args.app ?? ''), what = playWhat(args.what), kind = String(args.kind ?? 'unsure');
   if (!(PLAY_APPS as readonly string[]).includes(app) || !what || !(PLAY_KINDS as readonly string[]).includes(kind)) throw new Error('She can play something you name in Music or Spotify only.');
-  const { result } = await nativeInvoke<{ played: boolean; searched?: boolean; title?: string; artist?: string }>('senses', 'media', 'play', { app, what, kind }, { signal, deadlineMs: 20000 });
-  return { value: result, evidence: { played: result.played === true, searched: result.searched === true, app } };
+  const { result } = await nativeInvoke<{ played: boolean; searched?: boolean; found?: boolean; title?: string; artist?: string; state?: string; cloudStatus?: string }>('senses', 'media', 'play', { app, what, kind }, { signal, deadlineMs: 20000 });
+  return { value: result, evidence: { played: result.played === true, searched: result.searched === true, found: result.found === true, app, ...(result.state ? { state: result.state } : {}) } };
 });
 /* C3: a page or a search in his browser (LocAI Senses' `apps` module, op `openURL`: his default browser, or the one he
    named when it is on this Mac). Only an http or https address is ever sent. */
@@ -118,6 +118,14 @@ export function commandCall(cmd: ActCommand): { id: string; args: Record<string,
   const app = MEDIA_NAME[cmd.app], verb = cmd.action === 'next' ? 'Skip to the next one' : cmd.action === 'previous' ? 'Go back to the previous one' : cmd.action === 'play' ? 'Play' : 'Pause';
   return { id: MEDIA_CAPABILITY, args: { app: cmd.app, action: cmd.action }, asked: `${verb} in ${app}?`, what: `${verb} in ${app}` };
 }
+/** T2: Music's own words (a track's cloud status) for a track it holds and can play: any other word is a reason it gave. */
+const PLAYABLE_STATUS: ReadonlySet<string> = new Set(['', 'unknown', 'purchased', 'matched', 'uploaded', 'subscription', 'duplicate']);
+/** T2: a command that ran and did not do what he asked: a named play Music did not start (it found it, or opened its search
+ *  instead), a play press after which the app was not playing. Pure. */
+export function notStarted(cmd: ActCommand, value: Record<string, unknown> | null): boolean {
+  if (cmd.kind === 'play') return value?.played !== true;
+  return cmd.kind === 'media' && cmd.action === 'play' && value?.done === false;
+}
 /** LocAI's line for what happened. Pure. */
 export function doneLine(cmd: ActCommand, value: Record<string, unknown> | null): string {
   if (cmd.kind === 'set_timer') { const t = value?.timer as { label?: string } | undefined, w = lengthWords(cmd.amount, cmd.unit), label = t?.label ?? cmd.label; return label ? `${label[0]!.toUpperCase()}${label.slice(1)} timer set for ${w}.` : `Timer set for ${w}.`; }
@@ -132,9 +140,16 @@ export function doneLine(cmd: ActCommand, value: Record<string, unknown> | null)
     return `${String(value?.app ?? cmd.name)} is open.`;
   }
   // C2: playing only when Music said it plays; otherwise its search was opened and she says she could not start it.
+  // T2: "Playing …" only when Music is playing what it found; found and not started is said as that, with Music's own
+  // word for the track when it gave one (its cloud status), and what he can do.
   if (cmd.kind === 'play') {
     const app = MEDIA_NAME[cmd.app], title = typeof value?.title === 'string' && value.title ? value.title : cmd.what, by = typeof value?.artist === 'string' && value.artist ? ` by ${value.artist}` : '';
     if (value?.played === true) return `Playing “${title}”${by} in ${app}.`;
+    if (value?.found === true) {
+      const status = typeof value.cloudStatus === 'string' ? value.cloudStatus.trim().toLowerCase() : '';
+      const reason = status && !PLAYABLE_STATUS.has(status) ? ` ${app} lists it as “${status}”; playing it in ${app} itself shows what it needs.` : '';
+      return `${app} found “${title}”${by}, but it didn't start playing.${reason}`;
+    }
     return value?.searched === true ? `I couldn't start “${cmd.what}” myself, so I opened ${app}'s search for it.` : `I couldn't start “${cmd.what}” in ${app}.`;
   }
   // C3: what she opened, and in which browser (she does not read the page back).
@@ -144,6 +159,7 @@ export function doneLine(cmd: ActCommand, value: Record<string, unknown> | null)
     return `${cmd.action === 'search' ? `Searched ${t.what}` : `Opened ${t.what}`} in ${where}.${t.note ? ` ${t.note}` : ''}`;
   }
   const app = MEDIA_NAME[cmd.app];
+  if (cmd.action === 'play' && value?.done === false) return `${app} didn't start playing.`;   // T2
   return cmd.action === 'play' ? `Playing in ${app}.` : cmd.action === 'pause' ? `Paused ${app}.` : cmd.action === 'next' ? `Next one in ${app}.` : `Back one in ${app}.`;
 }
 
@@ -195,7 +211,8 @@ async function step(cmd: MacCommand, context: TaiResponderContext, by: Requested
   const run = await (deps.dispatch ?? dispatchCapability)<Record<string, unknown>>({ id: call.id, args: call.args, requestedBy: by, turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal, why: call.what,
     ...(confirmation ? { confirmation } : {}) });
   if (context.signal?.aborted) throw new DOMException('Stopped', 'AbortError');
-  if (run.status === 'ran') return { cmd, line: doneLine(cmd, run.result?.value ?? null), outcome: 'done' };
+  // T2: it ran, and it is done only when what he asked for happened (a play that did not start is not done).
+  if (run.status === 'ran') return { cmd, line: doneLine(cmd, run.result?.value ?? null), outcome: notStarted(cmd, run.result?.value ?? null) ? 'not-done' : 'done' };
   const why = run.status === 'failed' ? String((run.error as Error | undefined)?.message ?? run.reason) : run.reason;
   /* v6.8.8.8 s4 (R4): nothing by that name on this Mac (LocAI Senses' `not-found`: no app, no browser by the name the
      read gave) is a lack of a match, not a refusal: `no-match`, so the read's turn can go on to the deep brain. */
