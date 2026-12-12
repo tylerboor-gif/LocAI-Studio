@@ -9,7 +9,7 @@
 // Every decision is written as a record (inputs, choice, alternatives, timings, outcome later). Never spoken aloud.
 import { nativeInvoke, NativeCallError } from '../nativeClient';
 import { personaWrittenNamePattern, PERSONA_RECORD } from '../personaRecord';
-import { commandReadNow, commandKindsNow, withinKinds, READ_KIND_OF, readCommand, askToolsBy, actQuestionLean, CONFIRM_INSTRUCTIONS, type CommandAsk, type CommandAskTools, type CommandReadArrangement, type CommandRead } from './commandRead';
+import { commandReadNow, commandKindsNow, withinKinds, READ_KIND_OF, readCommand, askToolsBy, actQuestionLean, type CommandAsk, type CommandAskTools, type CommandReadArrangement, type CommandRead } from './commandRead';
 import { timersNow } from '../standing/timers';   // v6.8.8.8 s6 (G4): "time left" and "cancel" need a timer running
 import type { MacCommand } from '../mac/macCommand';
 import { browserNamesNow } from '../mac/browsers';   // v6.8.8.8 s3 (C3): the browsers on this Mac, for the read's browser question
@@ -92,9 +92,9 @@ export function errandAnswerField(question: string) {
   return Object.freeze({ name: 'answers_errand', kind: 'boolean', description: `True only if Ty's message answers this question about an errand: "${question.replace(/\s+/g, ' ').trim().slice(0, 300)}". False for anything else, such as a new request, a question, or something he asks ${PERSONA_RECORD.spokenName} to keep.` } as const);
 }
 /** v6.8.8.8 s3 (R1): one question of the command read (commandRead.ts), asked of Apple on this Mac about his message. */
-export const appleCommandAsk = (said: string): CommandAsk => async (instructions, schema, signal, prompt) => {
+export const appleCommandAsk = (said: string): CommandAsk => async (instructions, schema, signal) => {
   const { result } = await nativeInvoke<{ values: Record<string, unknown>; ms: number; prewarmed?: boolean }>('senses', 'appleModel', 'decide',
-    { prompt: prompt ?? decisionPrompt(said, null), instructions, schema, temperature: 0 }, { signal, deadlineMs: 8000, trace: false });
+    { prompt: decisionPrompt(said, null), instructions, schema, temperature: 0 }, { signal, deadlineMs: 8000, trace: false });
   // v6.8.8.8 s5 (F8): whether Senses ran it on a session prewarmed for its instructions.
   return { values: result.values, ms: result.ms, ...(typeof result.prewarmed === 'boolean' ? { prewarmed: result.prewarmed } : {}) };
 };
@@ -109,7 +109,7 @@ export const appOnThisMac = (name: string): Promise<boolean | null> => nativeInv
 export interface CommandReadDeps { commandRead?: () => CommandReadArrangement | null; ask?: (said: string) => CommandAsk; shortcutNames?: () => string[]; browserNames?: () => string[]; now?: () => number;
   /** G6 */ askTools?: (said: string) => CommandAskTools; /** G6: the kinds it may act on (default commandKindsNow) */ kinds?: () => readonly import('./commandRead').ReadKind[]; /** G4 */ appFound?: (name: string) => Promise<boolean | null> | boolean | null; /** G4 */ timersRunning?: () => number;
   /** s7 (A1): his shortcuts' content words, by LocAI Senses' tagger (default shortcutWordsNow) */ shortcutWords?: (names: readonly string[]) => Readonly<Record<string, readonly string[]>>;
-  /** s7B (F3): prewarm the read's fixed questions (default prewarmCommandRead) */ prewarm?: () => void }
+  /** s7B (F3): prewarm the read's yes or no (default prewarmCommandRead) */ prewarm?: () => void }
 /* v6.8.8.8 s7 (A1): a shortcut is held to his words by its content words, as LocAI Senses' tagger reads them (the
    language module's contentWords, as recall's shared-word check does). His shortcuts' names are tagged once per list, in
    the background, and kept; a read never waits on it (until the tagger has answered, a shortcut is held to the local rule:
@@ -129,13 +129,13 @@ export function shortcutWordsNow(names: readonly string[], tag: (names: readonly
   return key === taggedNames ? taggedWords : {};
 }
 export function resetShortcutWordsForTests(): void { taggedNames = ''; taggedWords = {}; tagging = null; }
-/* v6.8.8.8 s7B (F3): the read's fixed questions (the yes or no and the second opinion) are prewarmed once each in LocAI
-   Senses, which then keeps one prewarmed session per instructions and puts a new one in place after every decision, so
-   every ask after the first runs prewarmed. Asked in the background; a read never waits on it. */
+/* v6.8.8.8 s7B (F3; Gate L): the read's yes or no is prewarmed once in LocAI Senses, which then keeps one prewarmed session
+   per instructions and puts a new one in place after every decision, so every ask after the first runs prewarmed. Asked in
+   the background; a read never waits on it. (Until 7B the app never prewarmed it: only the probe did.) */
 let prewarmedReads = new Set<string>();
-/** Prewarm the read's fixed questions once each (`prewarm`: LocAI Senses' `prewarm` op for a decision). */
+/** Prewarm the read's yes or no once (`prewarm`: LocAI Senses' `prewarm` op for a decision). */
 export function prewarmCommandRead(prewarm: (instructions: string) => Promise<unknown> = (instructions) => nativeInvoke('senses', 'appleModel', 'prewarm', { instructions, forDecide: true }, { deadlineMs: 10000, trace: false })): void {
-  for (const instructions of [actQuestionLean().instructions, CONFIRM_INSTRUCTIONS]) {
+  for (const instructions of [actQuestionLean().instructions]) {
     if (prewarmedReads.has(instructions)) continue;
     prewarmedReads.add(instructions);
     void prewarm(instructions).catch(() => { prewarmedReads.delete(instructions); });
@@ -148,7 +148,7 @@ const readNow = (text: string, way: CommandReadArrangement, signal: AbortSignal 
   return readCommand(text, { candidate: way, ask: (deps.ask ?? appleCommandAsk)(text), askTools: (deps.askTools ?? appleCommandAskTools)(text), signal, choices: { shortcuts, browsers: (deps.browserNames ?? (() => browserNamesNow()))(),
     appFound: deps.appFound ?? appOnThisMac, timersRunning: deps.timersRunning ?? (() => timersNow().length), shortcutWords: (deps.shortcutWords ?? shortcutWordsNow)(shortcuts) }, ...(deps.now ? { now: deps.now } : {}) });
 };
-/** G6, s7 (A8): the read, held to the kinds it may act on now (TRIAL_COMMAND_KINDS under his switch), in the one place both
+/** G6, s7 (A8), Gate L: the read, held to the kinds it may act on (LIVE_COMMAND_KINDS), in the one place both
  *  of the router's reads take it (deep brain first, and the typed decision's): a kind it may not act on is held back and
  *  the turn goes on as it was said. */
 export async function readKinds(text: string, way: CommandReadArrangement, signal: AbortSignal | undefined, deps: CommandReadDeps): Promise<CommandRead & { named: string[]; heldBack: boolean }> {
@@ -253,7 +253,7 @@ export function effectiveFastSet(r: RoutingRules | null): Set<Intent> {
 
 /** v6.8.8.7 s5 (F7, Ty 12-08): under "deep brain first", with the command read on, an unrecognised turn is read on this
  *  Mac before any deep brain is asked: one after the other, never both at once (no paid or private-cloud call wasted on a
- *  command). v6.8.8.8 s3 (R1): the read is two small questions (commandRead.ts readCommand). Null: the read is off or its
+ *  command). v6.8.8.8 s7B (Gate L): the read is the live form `simple` (commandRead.ts readCommand). Null: the read is off or its
  *  first question failed (the turn goes on). */
 export async function readCommandsFirst(text: string, signal: AbortSignal | undefined, deps: CommandReadDeps = {}): Promise<{ commands: MacCommand[]; ms: number; firstMs: number; way: CommandReadArrangement; first: string; /** s4 (R4) */ tried: string | null;
   /** s6 (G6): the kinds the read named; and whether it was held back (named a kind it may not act on: the turn goes on) */ named: string[]; heldBack: boolean;
@@ -271,8 +271,8 @@ export async function readCommandsFirst(text: string, signal: AbortSignal | unde
 
 export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?: () => Promise<RoutingRules>; record?: (d: Record<string, unknown>) => void; now?: () => number;
   /** R5: the act arrangement (default LIVE_ACT_ARRANGEMENT) and the own call's asker (default appleActCall). */ actArrangement?: ActArrangement | null; act?: ActAsk;
-  /** v6.8.8.7 s4 (H5, C5): the command read's candidate now (default commandReadNow: off until Ty's run, on under his
-   *  trial), its asker, and what it may choose from. v6.8.8.8 s3 (R1): two small questions (commandRead.ts). */ command?: CommandReadDeps } = {}): TurnRouter {
+  /** v6.8.8.7 s4 (H5, C5): the command read's form now (default commandReadNow: the live form while his
+   *  switch), its asker, and what it may choose from (commandRead.ts readCommand). */ command?: CommandReadDeps } = {}): TurnRouter {
   const commandDeps = deps.command ?? {}, commandNow = commandDeps.commandRead ?? commandReadNow;
   const arrangement = deps.actArrangement === undefined ? LIVE_ACT_ARRANGEMENT : deps.actArrangement, actAsk = deps.act ?? appleActCall;
   const decide = deps.decide ?? appleDecide, facts = deps.facts ?? appleTurnFacts, getRules = deps.rules ?? routingRulesForRouter, record = deps.record ?? queueDecisionRecord, now = deps.now ?? (() => Date.now());
@@ -321,7 +321,7 @@ export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?
     // K5: the decision reads the learned lessons when it starts; before the first rules read of this page has finished
     // that copy is empty (turn 1 decided with 186 instruction characters, not 375). The first read is awaited (bounded).
     if (!learnedRead()) await bounded;
-    // H5/C5: the command read, beside the decision (R1: its two small questions, commandRead.ts readCommand).
+    // H5/C5: the command read, beside the decision (commandRead.ts readCommand, the live form).
     const commandWay = commandNow();
     // F4: while an errand waits on his answer, the turn facts also say whether this turn answers its question.
     const factsExtra = state.errandQuestion ? [errandAnswerField(state.errandQuestion)] : [];

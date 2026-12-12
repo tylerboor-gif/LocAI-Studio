@@ -7,7 +7,7 @@
 // reminders LocAI Senses made). Her reply says what actually happened, never what was hoped. Nothing here completes,
 // edits or deletes a reminder.
 // The minutes' "Make a reminder" (TaiMinutes, B4) opens the same review through `proposeReminder`.
-import type { TaiResponder, TaiResponderContext } from '../responder';
+import type { TaiResponderContext } from '../responder';
 import { dispatchCapability, registerCapabilityExecutor, type ApprovalAnswer } from '../capabilities/dispatch';
 import { requestToolApproval } from '../../toolApproval';
 import { actionStatesFor } from '../capabilities/actionState';
@@ -28,13 +28,6 @@ export interface MadeReminder { created: boolean; reminderId: string; title: str
 const tidy = (t: string) => t.replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
 // v6.8.8.8 s7 Gate S: the one way she says a date (dateWords.ts); an all-day reminder has no time.
 const dueWords = (iso: string, allDay: boolean, now?: Date) => sayDate(iso, { time: !allDay, now });
-
-/** "Remind me to …", or a reminder to add / make / set / create. A question about reminders is not one. Pure. */
-export function reminderCreateRequest(text: string): boolean {
-  const t = tidy(text).toLowerCase();
-  if (/\b(complete|delete|remove|cancel|change|edit|move|mark)\b[^.?!]{0,40}\breminders?\b/.test(t)) return false;
-  return /\bremind me to\b/.test(t) || /\b(add|make|set|create|put)\b(?: me)?(?: up)? (?:a|one|another|new) reminder\b/.test(t);
-}
 
 /** The words Ty gave as the reminder itself: quoted, or after "remind me to" / "a reminder to", up to the time words. */
 function titleOf(original: string, cut: readonly string[]): string | null {
@@ -220,14 +213,6 @@ export async function addReminderFromWords(text: string, context: TaiResponderCo
   const out = await proposeReminder(preview, { turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal }, deps);
   return { text: out.sentence, reason: out.kind === 'made' ? 'Reminder made through the governed dispatcher.' : `Reminder not made (${out.why}).`, made: out.kind === 'made' };
 }
-
-export function withReminderRequests<T extends TaiResponder>(responder: T, deps: ReminderDeps & { now?: () => Date } = {}): T {
-  const wrapped = Object.create(responder) as T;
-  const say = (context: TaiResponderContext, r: ReminderLine) => { context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent: 'reminder', reason: r.reason }); context.onText?.(r.text); return r.text; };
-  wrapped.respond = async (text: string, context: TaiResponderContext) => {
-    // C5: the word rule stays until the on-device read is live (Gate L); the read and the deep brain's tool reach the same path.
-    if (!reminderCreateRequest(text)) return responder.respond(text, context);
-    return say(context, await addReminderFromWords(text, context, deps));
-  };
-  return wrapped;
-}
+/* v6.8.8.8 s7B (Gate L, L1c): the word rule (`reminderCreateRequest`, `withReminderRequests`) is gone: a reminder is read on
+   this Mac (router/commandRead.ts, kind reminder, live) or by the deep brain's add_reminder tool; both reach
+   addReminderFromWords, the draft above. */

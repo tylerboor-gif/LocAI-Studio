@@ -50,12 +50,7 @@ func appleMakeSession(instructions: String, permissive: Bool = false, tools: [an
 }
 
 /// v6.8.6.2 Gate D — where a tool's chunk goes: the session's active `respond` call (set at each turn).
-final class AppleToolSink: @unchecked Sendable {
-    var call: BrokerCall?
-    /// v6.8.8.8 s7B (F4): the batch a call belongs to (its size and the call's place), read from the session's record as the
-    /// chunk is sent (Senses/AppleToolOrder.swift appleToolCallBatch); nil when it cannot be read.
-    var batchOf: ((String, Any) -> (count: Int, index: Int)?)?
-}
+final class AppleToolSink: @unchecked Sendable { var call: BrokerCall? }
 
 /// VERIFY on Ty's SDK 26.5: the `Tool` protocol shape (name, description, parameters: GenerationSchema,
 /// Arguments = GeneratedContent, async `call` returning a PromptRepresentable String) and `GeneratedContent.jsonString`.
@@ -72,12 +67,7 @@ struct AppleDynamicTool: Tool {
         let args: Any = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) ?? json
         let sink = self.sink
         return await broker.call(session: sessionId, name: name, arguments: args) { _, payload in
-            DispatchQueue.main.async {
-                // F4: the chunk carries the batch it belongs to (batchCount, batchIndex: the model's order) when it can be read.
-                var p = payload
-                if let b = sink.batchOf?(payload["name"] as? String ?? "", payload["arguments"] ?? NSNull()) { p["batchCount"] = b.count; p["batchIndex"] = b.index }
-                sink.call?.chunk(p)
-            }
+            DispatchQueue.main.async { sink.call?.chunk(payload) }
         }
     }
 }
@@ -319,16 +309,6 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                 catch { call.fail("invalid", "A tool schema could not be built: \(error)", .invalid); return }
                 conv.tools = conv.typedTools
                 conv.session = appleMakeSession(instructions: instr, permissive: conv.permissive, tools: conv.tools, workingState: conv.workingState)
-                conv.sink.batchOf = { [weak conv] name, args in appleToolCallBatch(conv?.session, name: name, arguments: args) }
-            }
-            /* v6.8.8.8 s5 (F7): `toolMode: "required"`: the session must make its first batch of tool calls, then may call no
-               more (Senses/AppleRequiredTools.swift). The answer says what ran: "required", or why not. */
-            var toolMode = "not-asked"
-            if (a["toolMode"] as? String) == "required" {
-                if conv.typedTools.isEmpty { toolMode = "no-tools" }
-                else if conv.permissive { toolMode = "not-with-permissive" }
-                else if let session = appleRequiredToolSession(AppleRequiredToolState(instructions: instr), tools: conv.typedTools) { conv.session = session; toolMode = "required" }
-                else { toolMode = "not-compiled" }
             }
             // v6.8.8 P1b (item 1): TypeScript asks for one session with a light and a tool profile (`profiles`, with the
             // light profile's own instructions). The answer says what was opened, never what was asked: "native" (the
@@ -349,7 +329,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             }
             toolBroker.setDeadline(session: sid, ms: a["toolDeadlineMs"] as? Int)
             conversations[sid] = conv
-            call.finish(["opened": true, "sessionId": sid, "guardrails": mode, "tools": conv.toolNames, "workingProfile": conv.workingProfileLabel, "profiles": profiles, "turnLine": profiles == "native", "toolMode": toolMode])
+            call.finish(["opened": true, "sessionId": sid, "guardrails": mode, "tools": conv.toolNames, "workingProfile": conv.workingProfileLabel, "profiles": profiles, "turnLine": profiles == "native"])
         case "prewarm":
             if refuseUnlessReady(call) { return }
             if let sid = a["sessionId"] as? String, let conv = conversations[sid] {

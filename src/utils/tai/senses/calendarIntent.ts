@@ -15,7 +15,7 @@ import { dispatchCapability, type ApprovalAnswer } from '../capabilities/dispatc
 import { requestToolApproval } from '../../toolApproval';
 import { actionStatesFor } from '../capabilities/actionState';
 import { previewEvent, type CalendarPreview, type CreatedEvent } from './calendar';
-import { calendarCreateRequest, calendarModifyRequest, draftCalendarEvent } from './calendarDraft';
+import { calendarModifyRequest, draftCalendarEvent } from './calendarDraft';
 import { PERSONA_RECORD } from '../personaRecord';
 import { sayDate, sayDateRange } from '../dateWords';
 
@@ -96,11 +96,11 @@ export function withCalendarRequests<T extends TaiResponder>(responder: T, deps:
       again.delete(key);
       if (pend.expiresAt > Date.now() && /^\s*(?:yes[,.]?\s*)?(?:please\s+)?add (?:it|that) again\b/i.test(text)) return say(context, await create(pend.preview, context, true, false, deps));
     }
-    if (calendarModifyRequest(text) && !calendarCreateRequest(text))
+    if (calendarModifyRequest(text))
       return say(context, { text: 'I can’t move, change or delete calendar events from a conversation. I can add a new event, and an event I added can be undone from its entry in TIA Activity.', reason: 'Calendar change outside what TIA may do (host rule).', made: false });
-    // C5: the word rule stays until the on-device read is live (Gate L); the read and the deep brain's tool reach the same path.
-    if (!calendarCreateRequest(text)) return responder.respond(text, context);
-    return say(context, await addEventFromWords(text, context, deps));
+    // v6.8.8.8 s7B (Gate L, L1c): the word rule for adding an event is gone; the on-device read (kind calendar_event, live)
+    // and the deep brain's add_event tool reach addEventFromWords. What stays here: "add it again" and the honest refusal.
+    return responder.respond(text, context);
   };
   return wrapped;
 }

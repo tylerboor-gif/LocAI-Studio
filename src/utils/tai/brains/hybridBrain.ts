@@ -517,8 +517,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         const decisionId = `deep-${Date.now().toString(36)}`;
         /* v6.8.8.7 s5 (F7, Ty 12-08): with the command read on, the turn is read on this Mac first: a command is run by
            LocAI and no deep brain is asked; none, the turn goes on to the deep brain. One after the other, never both.
-           v6.8.8.8 s3 (R1, R4): the read is two small questions (router/commandRead.ts), not live (LIVE_COMMAND_READ null);
-           his trial switch turns it on for his own conversations. Off, readCommandsFirst returns null at once and the deep
+           v6.8.8.8 s7B (Gate L): the read is live (router/commandRead.ts, form simple) for the kinds Ty ruled, while his switch
+           on TIA › Check-up › Skills is on (the default). Off, readCommandsFirst returns null at once and the deep
            brain's tools run his commands. A turn the read ran a command on asks no deep brain (no private-cloud call). */
         const first = context.turnSettled !== false ? await timedWait(id, 'command-first', (opts.commandFirst ?? readCommandsFirst)(text, context.signal)).catch(e => { if (context.signal?.aborted) throw e; return null; }) : null;
         // v6.8.8.8 s6 (G6): the record says the read ran, what it named, whether it was held back, and whether a deep brain was asked.

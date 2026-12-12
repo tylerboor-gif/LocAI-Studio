@@ -524,10 +524,8 @@ const appleModel = {
       // apple-no-turn-profiles-reply) echoes nothing; one whose profiles did not typecheck (apple-profiles-not-compiled) says so.
       let profiles = 'not-asked';
       if (a.profiles === true) profiles = !(typeof a.lightInstructions === 'string' && a.lightInstructions) ? 'no-light-instructions' : behave.has('apple-profiles-not-compiled') ? 'not-compiled' : 'native';
-      // v6.8.8.8 s5 (F7): mirrors AppleModelModule.swift `toolMode` (behave apple-required-not-compiled: the file did not typecheck).
-      const toolMode = a.toolMode !== 'required' ? 'not-asked' : !declared.decls.length ? 'no-tools' : permissive ? 'not-with-permissive' : behave.has('apple-required-not-compiled') ? 'not-compiled' : 'required';
-      appleSessions.set(a.sessionId, { instructions: a.instructions, turns: 0, overflowEvents: 0, prewarmed: false, permissive, tools: declared.decls, toolDeadlineMs, profiles: profiles === 'native', lightInstructions: a.lightInstructions ?? '', lastProfile: null, toolMode });
-      return call.finish({ opened: true, sessionId: a.sessionId, ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrails: mode }), tools: declared.decls.map(t => t.name), workingProfile: profiles === 'native' ? 'turn-profiles' : 'prompt-guidance', ...(behave.has('apple-no-turn-profiles-reply') ? {} : { profiles }), toolMode });
+      appleSessions.set(a.sessionId, { instructions: a.instructions, turns: 0, overflowEvents: 0, prewarmed: false, permissive, tools: declared.decls, toolDeadlineMs, profiles: profiles === 'native', lightInstructions: a.lightInstructions ?? '', lastProfile: null });
+      return call.finish({ opened: true, sessionId: a.sessionId, ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrails: mode }), tools: declared.decls.map(t => t.name), workingProfile: profiles === 'native' ? 'turn-profiles' : 'prompt-guidance', ...(behave.has('apple-no-turn-profiles-reply') ? {} : { profiles }) });
     }
     if (call.op === 'prewarm') {
       const s = appleSessions.get(a.sessionId); if (s) s.prewarmed = true;
@@ -584,13 +582,13 @@ const appleModel = {
       // P1b: the light profile declares the tools and refuses every call in its hook; the turn ends with that refusal.
       if (s.profiles && profile === 'light' && requests.length) return call.fail('profile-tool-refused', 'The light profile refused a tool call.', 'refused');
       const used = [];
-      const callTool = (req, batch = null) => new Promise(resolve => {
+      const callTool = (req) => new Promise(resolve => {
         if (used.length >= TOOL_LIMITS.maxCallsPerTurn) return resolve(typed.limit);
         const callId = `tc-${++toolSeq}`;
         used.push(req.name);
         const timer = setTimeout(() => { pendingTools.delete(callId); resolve(typed.unavailable('The tool did not answer in time.')); }, s.toolDeadlineMs);
         pendingTools.set(callId, { sessionId: a.sessionId, resolve, timer });
-        call.chunk({ type: 'toolCall', callId, name: req.name, arguments: req.args, ...(batch ? { batchCount: batch.count, batchIndex: batch.index } : {}) });
+        call.chunk({ type: 'toolCall', callId, name: req.name, arguments: req.args });
       });
       call.onCancel = () => { cancelledTools = true; clearTimeout(t); for (const [id, p] of pendingTools) if (p.sessionId === a.sessionId) { clearTimeout(p.timer); pendingTools.delete(id); p.resolve(typed.cancelled); } };
       const results = [];
@@ -599,11 +597,8 @@ const appleModel = {
          stands for a build whose AppleToolOrder.swift did not typecheck (no order sent). */
       const delivered = behave.has('apple-tool-calls-reversed') && requests.length === 2 ? [requests[1], requests[0]] : requests;
       /* v6.8.8.8 s7B (F4, rule 22): as Apple's model, the turn's calls are one batch and run at once (no call waits for
-         another's answer), and each chunk carries the batch it belongs to (batchCount, batchIndex: the model's order), as
-         Senses/AppleToolOrder.swift appleToolCallBatch reads it. behave apple-no-tool-batch stands for a build or OS that
-         cannot read it (no batch sent). */
-      const batched = !behave.has('apple-no-tool-batch') && !behave.has('apple-no-tool-order');
-      const texts = await Promise.all(delivered.map(req => callTool(req, batched ? { count: Math.min(requests.length, TOOL_LIMITS.maxCallsPerTurn), index: requests.indexOf(req) } : null)));
+         another's answer). (The batch marks on each chunk went with the first-batch forms in Gate L.) */
+      const texts = await Promise.all(delivered.map(req => callTool(req)));
       delivered.forEach((req, i) => results.push({ name: req.name, text: texts[i] }));
       if (cancelledTools || call.done) return;
       const toolNote = results.length ? ` (tools: ${results.map(r => `${r.name} → ${r.text.slice(0, 240)}`).join(' | ')})` : '';

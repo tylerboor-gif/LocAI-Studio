@@ -238,22 +238,28 @@ export const deepSeatNow = (): DeepSeatBrain => (paidChoice() ? 'paid' : 'pcc');
 let runArrangement: { arrangement: TurnArrangement; deepTools: boolean; /** P1: the replay's list for that run */ toolList?: DeepToolListName } | null = null;
 export function setArrangementForRun(a: { arrangement: TurnArrangement; deepTools: boolean; toolList?: DeepToolListName } | null): void { runArrangement = a; }
 export const arrangementHeld = (): boolean => runArrangement != null;
-/* v6.8.8.7 s4 (M5): Ty's trial switch (TIA › Check-up, "Deep brain first, with tools: try it"): his own conversations run
-   deep-first with the tools, for this run of LocAI only (memory, never saved). It changes no default above. */
-let trial = false, trialRevision = 0;
-const trialListeners = new Set<() => void>();
-export function setDeepTrial(on: boolean): void { trial = on; trialRevision++; for (const f of [...trialListeners]) { try { f(); } catch { /* a reader never breaks the switch */ } } }
-export const deepTrialOn = (): boolean => trial;
-export const subscribeDeepTrial = (f: () => void) => { trialListeners.add(f); return () => { trialListeners.delete(f); }; };
-export const deepTrialRevision = () => trialRevision;
-/* v6.8.8.7 s5 (L4, Ty 12-09): the trial turns on only what is not yet live: for the paid model both settings are live
-   (L1), so it changes nothing there; it is now a trial for the private cloud only, and its line and the chip say so. */
-/** Whether his trial changes anything for this deep brain (on, and something it turns on is not yet live). */
-export const deepTrialApplies = (brain: DeepSeatBrain = deepSeatNow()): boolean => trial && (LIVE_TURN_ARRANGEMENT[brain] !== 'deep-first' || !LIVE_DEEP_TOOLS[brain]);
-/** What a turn runs under now: the replay's arrangement while one runs, else his trial where it applies, else the live
- *  setting of the deep brain in the seat. */
-export const turnArrangement = (brain: DeepSeatBrain = deepSeatNow()): TurnArrangement => runArrangement?.arrangement ?? (deepTrialApplies(brain) ? 'deep-first' : LIVE_TURN_ARRANGEMENT[brain]);
-export const deepToolsOn = (brain: DeepSeatBrain = deepSeatNow()): boolean => runArrangement?.deepTools ?? (deepTrialApplies(brain) ? true : LIVE_DEEP_TOOLS[brain]);
+/* v6.8.8.8 s7B (Gate L, L1b, Ty 12-12): his switch on TIA › Check-up › Skills, "Read your Mac commands on this Mac": on by
+   default and kept on this Mac. On, a sentence is read on this Mac first and the kinds that are live
+   (router/commandRead.ts LIVE_COMMAND_KINDS) are run with no deep brain asked; off, every sentence goes to the deep brain as
+   before. It replaces the trial switch of v6.8.8.7 s4 to v6.8.8.8 s7 (deep brain first, with tools, is live for both deep
+   brains, so the trial had nothing left but the command read). Session 8 replaces it with one pill per kind. */
+const READ_KEY = 'locai.tai.commandReadOnThisMac';
+const storedReadOn = (): boolean => { try { return globalThis.localStorage?.getItem(READ_KEY) !== 'off'; } catch { return true; } };
+let readOn = storedReadOn(), readRevision = 0;
+const readListeners = new Set<() => void>();
+/** Turn reading his Mac commands on this Mac on or off (kept on this Mac). */
+export function setCommandReadOn(on: boolean): void {
+  readOn = on; readRevision++;
+  try { globalThis.localStorage?.setItem(READ_KEY, on ? 'on' : 'off'); } catch { /* not kept: it holds for this run */ }
+  for (const f of [...readListeners]) { try { f(); } catch { /* a reader never breaks the switch */ } }
+}
+/** Whether his Mac commands are read on this Mac (default on). */
+export const commandReadOn = (): boolean => readOn;
+export const subscribeCommandRead = (f: () => void) => { readListeners.add(f); return () => { readListeners.delete(f); }; };
+export const commandReadRevision = () => readRevision;
+/** What a turn runs under now: the replay's arrangement while one runs, else the live setting of the deep brain in the seat. */
+export const turnArrangement = (brain: DeepSeatBrain = deepSeatNow()): TurnArrangement => runArrangement?.arrangement ?? LIVE_TURN_ARRANGEMENT[brain];
+export const deepToolsOn = (brain: DeepSeatBrain = deepSeatNow()): boolean => runArrangement?.deepTools ?? LIVE_DEEP_TOOLS[brain];
 /** P1: the named list this deep brain is handed now: the replay's for its run, else the live one. */
 export const deepToolList = (brain: DeepSeatBrain = deepSeatNow()): DeepToolListName => runArrangement?.toolList ?? LIVE_DEEP_TOOL_LIST[brain];
 /** The needs_fresh_information field in one wording. Pure. */

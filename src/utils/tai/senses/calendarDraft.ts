@@ -14,13 +14,8 @@ const DAY = 86400000;
 const tidy = (t: string) => t.replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
 const norm = (t: string) => tidy(t).toLowerCase();
 
-/** "Add / create / schedule / book / put … event / meeting / appointment / call / … on my calendar". */
-export function calendarCreateRequest(text: string): boolean {
-  const t = norm(text);
-  if (/\b(move|reschedule|delete|remove|cancel|change|edit|update)\b/.test(t)) return false;
-  return /\b(add|create|schedule|book|put|make|set up)\b[^.?!]{0,80}\b(event|meeting|appointment|call|reminder on my calendar|to (?:my|the) calendar|on (?:my|the) calendar|in (?:my|the) calendar)\b/.test(t)
-    || /\b(add|put)\b[^.?!]{0,80}\b(?:to|on|in) (?:my|the) calendar\b/.test(t);
-}
+/* v6.8.8.8 s7B (Gate L, L1c): `calendarCreateRequest`, the word rule for adding an event, is gone: an event is read on this
+   Mac (router/commandRead.ts, kind calendar_event, live) or by the deep brain's add_event tool; the draft below stays. */
 /** A request to move, change or delete an event (LocAI cannot do that from a conversation; said honestly). */
 export function calendarModifyRequest(text: string): boolean {
   return /\b(move|reschedule|delete|remove|cancel|change|edit|update)\b[^.?!]{0,60}\b(event|meeting|appointment|calendar)\b/.test(norm(text));

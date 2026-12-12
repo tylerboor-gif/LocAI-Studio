@@ -11,7 +11,7 @@ import { skillMeaning } from '../../utils/tai/insights/verdicts';
 import { agreementLine, engineLabel, judgeAgreementOf, keywordResult, skillRows, ROUTING_SKILL, type SkillColumn } from '../../utils/tai/insights/skillsView';
 import { useCheckup, minutes } from './useCheckup';
 import { ReplayArrangementPills, ReplayButton, ReplayOverrideLines, ReplayResults, ReplayRunAnyway, replayStateLine, useConversationReplay } from './ConversationReplay';
-import { DeepTrialSwitch } from './DeepTrial';
+import { CommandReadSwitch } from './CommandReadSwitch';
 import { Gap, WhatThisMeans, ago, levelOf } from './parts';
 import type { InsightsTabProps } from './types';
 
@@ -109,8 +109,8 @@ export function InsightsSkills({ summary, error, reload, model, visible, open }:
           </ButtonRow>
           <ReplayOverrideLines replay={replay} />
         </div>
-        {/* M5: his own trial of "deep brain first, with tools", for this run of LocAI only. */}
-        <DeepTrialSwitch />
+        {/* Gate L (L1b): his switch for reading Mac commands on this Mac, on by default. */}
+        <CommandReadSwitch />
         <p className="ins-fine" role="status" data-sk-replay-state>{replayStateLine(replay.progress, replay.running)}</p>
         {!replay.running && replay.result && <ReplayResults result={replay.result} />}
         {idle && checkup.status?.firstRun && <p className="ins-fine" data-sk-first>The first check-up gets ready first (first time only), so it takes longer.</p>}
