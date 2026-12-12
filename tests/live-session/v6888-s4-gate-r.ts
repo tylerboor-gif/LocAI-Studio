@@ -1,4 +1,4 @@
-// v6.8.8.8 session 4, Gate R (R2, R4, rule 22): the on-device command read, four ways behind one interface, and a command that finds no
+// v6.8.8.8 session 4, Gate R (R2, R4, rule 22): the on-device command read, four forms behind one interface, and a command that finds no
 // match goes on to the deep brain. Real router/commandRead.ts (readCommand for plain, fewer, tools and gated (s5 Gate F, rule 19: `three` is gone and its yes or no lives on in gated); commandTools, KIND_COVERS,
 // triedLine, readingOf), router/router.ts (readCommandsFirst, createTypedRouter), mac/commands.ts runReadCommands through the real
 // dispatcher and the REAL launcher (createTaiServices over a local http server, as v6888-s4-gate-w.ts does) to the fixture broker's
@@ -29,7 +29,7 @@ import { createActivityStore } from '../../scripts/tai-store/activity.mjs';
 import { decideSchemaProblem } from '../../scripts/tai-native/apple-decide-kinds.mjs';
 import { APPLE_TOOL_LIMITS, APPLE_TOOL_FIELD_KINDS, appleToolDeclsProblem } from '../../scripts/tai-native/apple-tool-limits.mjs';
 import { APPLE_TOOL_LIMITS as APP_LIMITS } from '../../src/utils/tai/capabilities/appleTools';
-import { COMMAND_READ_CANDIDATES, COMMAND_READ_KINDS, READ_KINDS, FEWER_KINDS, KIND_COVERS, LIVE_COMMAND_READ, TRIAL_COMMAND_READ, commandReadNow, commandTools, openReading, readCommand, readingOf, triedLine,
+import { COMMAND_READ_CANDIDATES, READ_KINDS, KIND_COVERS, KIND_FAMILY, LIVE_COMMAND_READ, REQUIRED_TOOLS_INSTRUCTIONS, TOOLS_INSTRUCTIONS, TRIAL_COMMAND_READ, commandReadNow, commandTools, readCommand, triedLine,
   type CommandAsk, type CommandAskTools, type CommandRead, type ReadChoices } from '../../src/utils/tai/router/commandRead';
 import { readCommandsFirst, createTypedRouter, type Decide, type Facts } from '../../src/utils/tai/router/router';
 import { setArrangementForRun, setDeepTrial } from '../../src/utils/tai/router/intents';
@@ -65,18 +65,19 @@ const CHOICES: ReadChoices = { shortcuts: SHORTCUTS, browsers: BROWSERS };
 const HIM = PERSONA_RECORD.boss.name;
 const clock = () => { let t = 1000; return () => (t += 7); };   // a made-up clock: every reading of it moves 7 ms
 
-/* ── R2: the same made-up intents, answered in each candidate's own words ── */
+/* ── R2: the same made-up intents, answered in each form's own words ── */
 type Want = { kind: 'open_app' | 'media' | 'play' | 'timer' | 'shortcut' | 'browser' | 'calendar_event' | 'reminder'; v?: Values };
 interface Intent { id: string; said: string; wants: Want[]; commands: MacCommand[] }
 const INTENTS: Intent[] = [
   { id: 'open an app', said: 'A made-up request to open Notes.', wants: [{ kind: 'open_app', v: { name: 'Notes' } }], commands: [{ kind: 'open_app', name: 'Notes' }] },
   { id: 'a pause', said: 'A made-up request to pause.', wants: [{ kind: 'media', v: { action: 'pause', app: 'music' } }], commands: [{ kind: 'media', app: 'music', action: 'pause' }] },
-  { id: 'a named play', said: 'A made-up request to play an album.', wants: [{ kind: 'play', v: { what: 'Paper Lanterns', what_is: 'album', app: 'music' } }], commands: [{ kind: 'play', app: 'music', what: 'Paper Lanterns', whatIs: 'album' }] },
+  { id: 'a named play', said: 'A made-up request to play the album Paper Lanterns.', wants: [{ kind: 'play', v: { what: 'Paper Lanterns', what_is: 'album', app: 'music' } }], commands: [{ kind: 'play', app: 'music', what: 'Paper Lanterns', whatIs: 'album' }] },
+  { id: 'a named play with no app', said: 'A made-up request to play the album Paper Lanterns.', wants: [{ kind: 'play', v: { what: 'Paper Lanterns', what_is: 'album' } }], commands: [{ kind: 'play', app: 'music', what: 'Paper Lanterns', whatIs: 'album' }] },
   { id: 'a 30-second timer', said: 'A made-up request for a timer.', wants: [{ kind: 'timer', v: { action: 'set', amount: '30', unit: 'seconds' } }], commands: [{ kind: 'set_timer', ms: 30_000, amount: 30, unit: 'seconds', label: null }] },
   { id: 'a cancel', said: 'A made-up request to cancel the timer.', wants: [{ kind: 'timer', v: { action: 'cancel', unit: 'minutes' } }], commands: [{ kind: 'cancel_timer', label: null }] },
   { id: 'time left', said: 'A made-up question of how long is left.', wants: [{ kind: 'timer', v: { action: 'time_left', unit: 'minutes' } }], commands: [{ kind: 'time_left' }] },
-  { id: 'a page', said: 'A made-up request to open a page.', wants: [{ kind: 'browser', v: { action: 'open', target: 'example.com', browser: 'default' } }], commands: [{ kind: 'browser', browser: null, action: 'open', target: 'example.com', engine: null }] },
-  { id: 'a search in a named browser', said: 'A made-up request to search in Chrome.', wants: [{ kind: 'browser', v: { action: 'search', target: 'desk lamps', browser: 'Chrome' } }], commands: [{ kind: 'browser', browser: 'Chrome', action: 'search', target: 'desk lamps', engine: null }] },
+  { id: 'a page', said: 'A made-up request to open example.com.', wants: [{ kind: 'browser', v: { action: 'open', target: 'example.com', browser: 'default' } }], commands: [{ kind: 'browser', browser: null, action: 'open', target: 'example.com', engine: null }] },
+  { id: 'a search in a named browser', said: 'A made-up request to search desk lamps in Chrome.', wants: [{ kind: 'browser', v: { action: 'search', target: 'desk lamps', browser: 'Chrome' } }], commands: [{ kind: 'browser', browser: 'Chrome', action: 'search', target: 'desk lamps', engine: null }] },
   { id: 'an event', said: 'A made-up request to add dinner to the calendar.', wants: [{ kind: 'calendar_event' }], commands: [{ kind: 'add_event', said: 'A made-up request to add dinner to the calendar.' }] },
   { id: 'a reminder', said: 'A made-up request to be reminded.', wants: [{ kind: 'reminder' }], commands: [{ kind: 'add_reminder', said: 'A made-up request to be reminded.' }] },
   { id: 'a shortcut', said: 'A made-up request to run Morning Mode.', wants: [{ kind: 'shortcut', v: { shortcut: 'Morning Mode' } }], commands: [{ kind: 'shortcut', name: 'Morning Mode' }] },
@@ -85,92 +86,64 @@ const INTENTS: Intent[] = [
   { id: 'two of one kind', said: 'A made-up request to open Maps and Photos.', wants: [{ kind: 'open_app', v: { name: 'Maps' } }, { kind: 'open_app', v: { name: 'Photos' } }], commands: [{ kind: 'open_app', name: 'Maps' }, { kind: 'open_app', name: 'Photos' }] },
   { id: 'not a command', said: 'A made-up remark about the weather.', wants: [], commands: [] },
 ];
-const SCHEMA_KIND: Record<string, Want['kind'] | 'open'> = { TaiAppCommand: 'open_app', TaiMediaCommand: 'media', TaiPlayCommand: 'play', TaiTimerCommand: 'timer', TaiShortcutCommand: 'shortcut', TaiBrowserCommand: 'browser', TaiOpenCommand: 'open' };
-const TOOL_OF: Record<Want['kind'], string> = { open_app: 'open', media: 'media', play: 'play', timer: 'timer', shortcut: 'shortcut', browser: 'open', calendar_event: 'add', reminder: 'add' };   // s5 F6: five tools; s6 D7: six (a control and a named play are two)
-/** What a candidate names a kind (fewer: opening an app, a page or a search is `open`; tools: the tool's name). */
-const nameOf = (cand: Candidate, w: Want) => (cand === 'fewer' && (w.kind === 'open_app' || w.kind === 'browser') ? 'open' : cand === 'tools' || cand === 'gated' || cand === 'agreed' ? TOOL_OF[w.kind] : w.kind);
+const TOOL_OF: Record<Want['kind'], string> = { open_app: 'open', media: 'media', play: 'play', timer: 'timer', shortcut: 'shortcut', browser: 'open', calendar_event: 'add', reminder: 'add' };   // six tools (a control and a named play are two)
+/** What the kind question names for a want (its names are KIND_FAMILY's: a named play is `media`). */
+const KIND_OF_WANT: Record<Want['kind'], string> = { open_app: 'open_app', media: 'media', play: 'media', timer: 'timer', shortcut: 'shortcut', browser: 'browser', calendar_event: 'calendar_event', reminder: 'reminder' };
 const openValues = (w: Want): Values => (w.kind === 'open_app' ? { which: 'app', target: w.v!.name, browser: 'default' } : { which: w.v!.action === 'open' ? 'page' : 'search', target: w.v!.target, browser: w.v!.browser, ...(w.v!.engine ? { engine: w.v!.engine } : {}) });
 /** A tool call's arguments for a want (open: an app, a page or a search; add: an event or a reminder; the rest: the kind's own fields). */
 const toolArgs = (w: Want): Values => (w.kind === 'open_app' || w.kind === 'browser' ? openValues(w) : w.kind === 'calendar_event' ? { what: 'event' } : w.kind === 'reminder' ? { what: 'reminder' } : (w.v ?? {}));
-/** The scripted asker for one intent and one candidate, answering by the question's schema name (what a perfect read answers); logs every question. */
-function scriptedAsk(cand: Candidate, it: Intent) {
+/** The scripted asker for one intent, answering by the question's schema name (what a perfect read answers); logs every question. */
+function scriptedAsk(it: Intent) {
   const log: Array<{ name: string; instructions: string; schema: { name: string; fields: readonly unknown[] } }> = [];
-  const names = it.wants.map(w => nameOf(cand, w)), same = names.length === 2 && names[0] === names[1];
   const ask: CommandAsk = async (instructions, schema) => {
     log.push({ name: schema.name, instructions, schema });
     if (schema.name === 'TaiMacCommandAct') return { values: { act: it.wants.length > 0 }, ms: 3 };
-    if (schema.name === 'TaiMacCommandTalk') return { values: { talk: it.wants.length === 0 }, ms: 3 };   // s6 G3: agreed's second opinion
-    if (schema.name === 'TaiMacCommandKind') return { values: { first: names[0] ?? 'none', then: names[1] ?? 'none' }, ms: 3 };
-    const kind = SCHEMA_KIND[schema.name], second = /answer about the second one/.test(instructions);
-    const w = same ? it.wants[second ? 1 : 0] : it.wants.find(x => (cand === 'fewer' && kind === 'open' ? nameOf(cand, x) === 'open' : x.kind === kind));
-    return { values: w ? (kind === 'open' ? openValues(w) : (w.v ?? {})) : {}, ms: 3 };
+    if (schema.name === 'TaiMacCommandKind') return { values: { first: it.wants[0] ? KIND_OF_WANT[it.wants[0].kind] : 'none', then: it.wants[1] ? KIND_OF_WANT[it.wants[1].kind] : 'none' }, ms: 3 };
+    return { values: {}, ms: 3 };
   };
   return { ask, log, names: () => log.map(x => x.name) };
 }
-/** The scripted tool route for one intent: the calls Apple's on-device model would make (a tool's arguments are its kind's own fields). */
+/** The scripted tool route for one intent: the calls Apple's on-device model would make, in its own order. */
 function scriptedTools(it: Intent, o: { extra?: Array<{ name: string; arguments: Values }>; only?: Array<{ name: string; arguments: Values }> } = {}) {
   const seen: Array<{ instructions: string; tools: Array<{ name: string }>; required: boolean | undefined }> = [];
   const calls = o.only ?? [...(o.extra ?? []), ...it.wants.map(w => ({ name: TOOL_OF[w.kind], arguments: toolArgs(w) }))];
-  const askTools: CommandAskTools = async (instructions, tools, _signal, opts) => { seen.push({ instructions, tools: [...tools], required: opts?.required }); return { calls, ms: 9, toolMode: opts?.required ? 'required' : 'not-asked' }; };
+  const askTools: CommandAskTools = async (instructions, tools, _signal, opts) => { seen.push({ instructions, tools: [...tools], required: opts?.required }); return { calls, ms: 9, toolMode: opts?.required ? 'required' : 'not-asked', order: 'model' }; };
   return { askTools, seen };
 }
 const readWith = async (cand: Candidate, it: Intent, choices: ReadChoices = CHOICES) => {
-  const s = scriptedAsk(cand, it), t = scriptedTools(it);
+  const s = scriptedAsk(it), t = scriptedTools(it);
   const r = await readCommand(it.said, { candidate: cand, ask: s.ask, askTools: t.askTools, choices, now: clock() });
   return { r, s, t };
 };
 
-await provesAsync({ ...C, id: 'v6888.s4.r2.every_candidate_reads_the_same_intents_to_the_same_commands_in_his_order', sourceRef: 'router/commandRead.ts readCommand (plain, fewer, tools, gated) → CommandRead.commands' }, async () => {
-  assert.deepEqual(CANDIDATES, ['plain', 'fewer', 'tools', 'gated', 'agreed'], 'five candidates (s6 G3: agreed); examples and three are gone (rule 19)');
+await provesAsync({ ...C, id: 'v6888.s4.r2.every_form_reads_the_same_intents_to_the_same_commands_in_his_order', sourceRef: 'router/commandRead.ts readCommand (simple, simpleRequired, strict, strictRequired) → CommandRead.commands' }, async () => {
+  assert.deepEqual(CANDIDATES, ['simple', 'simpleRequired', 'strict', 'strictRequired'], 'four forms (s7 A3); plain, fewer, tools, gated and agreed are gone (rule 19)');
   for (const cand of CANDIDATES) for (const it of INTENTS) {
     const { r } = await readWith(cand, it), tag = `${cand} / ${it.id}`;
     assert.deepEqual(r.commands, it.commands, `${tag}: the commands, in his order`); assert.equal(r.readings.length, it.commands.length, `${tag}: a reading for each`); assert.equal(r.tried, null, `${tag}: nothing named that could not be made`);
-    const names = it.wants.map(w => nameOf(cand, w)); assert.equal(r.first, names[0] ?? 'none', `${tag}: what it named first, in the candidate's own words`); assert.equal(r.then, names[1] ?? 'none', `${tag}: and then`);
+    const names = it.wants.map(w => TOOL_OF[w.kind]); assert.equal(r.first, names[0] ?? 'none', `${tag}: what it named first, in the tool's own words`); assert.equal(r.then, names[1] ?? 'none', `${tag}: and then`);
     assert.ok(Number.isFinite(r.firstMs) && Number.isFinite(r.ms) && r.ms >= r.firstMs, `${tag}: the times are numbers`);
   }
-  // the sentence that is no command: plain and fewer ask one question (first none), gated one question (act false) and tools call nothing
-  const stay = INTENTS.at(-1)!, asked = async (c: Candidate) => { const x = await readWith(c, stay); return { n: x.s.names(), tools: x.t.seen.length, r: x.r }; };
-  const p = await asked('plain'), f = await asked('fewer'), th = await asked('gated'), tl = await asked('tools');
-  assert.deepEqual([p.n, p.r.first], [['TaiMacCommandKind'], 'none'], 'plain: first none after one question'); assert.deepEqual([f.n, f.r.first], [['TaiMacCommandKind'], 'none'], 'fewer: first none after one question');
-  assert.deepEqual([th.n, th.tools], [['TaiMacCommandAct'], 0], 'gated: act false, ONE question only and no tools session'); assert.equal(th.r.first, 'none'); assert.deepEqual(th.r.commands, []);
-  assert.deepEqual([tl.n, tl.tools, tl.r.first, tl.r.commands], [[], 1, 'none', []], 'tools: one tool session, no call, no command');
-  const ag = await asked('agreed'); assert.deepEqual([ag.n, ag.tools], [['TaiMacCommandAct', 'TaiMacCommandTalk'], 0], 'agreed (s6 G3): both yes-or-no questions, and no tools session'); assert.equal(ag.r.first, 'none'); assert.deepEqual(ag.r.commands, []);
-  for (const x of [p, f, th, ag]) assert.equal(x.r.ms, x.r.firstMs, 'a sentence that is no command pays for its first question only'); assert.ok(tl.r.ms >= tl.r.firstMs && tl.r.ms - tl.r.firstMs <= 7, 'tools: its one session (the made-up clock moves 7 ms for each of its two readings)');
-  // the questions each candidate asks for a command: plain two, gated the yes or no and then one tools session, fewer two (an app, a page or a search: first, then `open`), tools one session
+  // the sentence that is no command: every form asks the yes or no only, no tools session, no kind question
+  const stay = INTENTS.at(-1)!;
+  for (const cand of CANDIDATES) { const x = await readWith(cand, stay); assert.deepEqual([x.s.names(), x.t.seen.length, x.r.first, x.r.commands, x.r.ms - x.r.firstMs <= 7], [['TaiMacCommandAct'], 0, 'none', [], true], `${cand}: act false, ONE question and no tools session`); }
+  // the questions each form asks for a command
   const open = INTENTS[0]!;
-  assert.deepEqual((await readWith('plain', open)).s.names(), ['TaiMacCommandKind', 'TaiAppCommand']); { const g = await readWith('gated', open); assert.deepEqual([g.s.names(), g.t.seen.length, g.t.seen[0]!.required], [['TaiMacCommandAct'], 1, true], 'gated: the yes or no, then a tools session that must call'); const ag = await readWith('agreed', open); assert.deepEqual([ag.s.names(), ag.t.seen.length, ag.t.seen[0]!.required], [['TaiMacCommandAct', 'TaiMacCommandTalk'], 1, true], 'agreed: both yes-or-no questions, then a tools session that must call'); }
-  assert.deepEqual((await readWith('fewer', open)).s.names(), ['TaiMacCommandKind', 'TaiOpenCommand']); const tw = await readWith('tools', open); assert.deepEqual([tw.s.names(), tw.t.seen.length], [[], 1]);
-  assert.deepEqual((await readWith('plain', INTENTS.find(i => i.id === 'an event')!)).s.names(), ['TaiMacCommandKind'], 'an event has no question of its own'); assert.equal(tw.t.seen[0]!.required, undefined, 'tools: the session may call none (not the required mode)');
-  assert.deepEqual((await readWith('plain', INTENTS.find(i => i.id === 'two of one kind')!)).s.names(), ['TaiMacCommandKind', 'TaiAppCommand', 'TaiAppCommand'], 'two of one kind: the first question, then each');
-  const pair = await readWith('plain', INTENTS.find(i => i.id === 'two of one kind')!); assert.match(pair.s.log[1]!.instructions, /answer about the first one\./); assert.match(pair.s.log[2]!.instructions, /answer about the second one\./);
-  // the instructions the tools session is opened with name no worked example and the tools offered are the app's
-  assert.match(tw.t.seen[0]!.instructions, /call the tool for it/); assert.deepEqual(tw.t.seen[0]!.tools.map(x => x.name), commandTools(CHOICES).map(x => x.name));
+  for (const [cand, kind, required] of [['simple', false, undefined], ['simpleRequired', false, true], ['strict', true, undefined], ['strictRequired', true, true]] as const) {
+    const x = await readWith(cand, open); assert.deepEqual(x.s.names(), kind ? ['TaiMacCommandAct', 'TaiMacCommandKind'] : ['TaiMacCommandAct'], `${cand}: the kind question only in strict`); assert.deepEqual([x.t.seen.length, x.t.seen[0]!.required], [1, required], `${cand}: one tools session, required only in the required forms`);
+    assert.equal(x.r.kind !== undefined, kind, `${cand}: the family check is strict's`); if (kind) assert.deepEqual(x.r.kind, { first: 'open_app', then: 'none', agrees: true });
+    assert.deepEqual(x.t.seen[0]!.tools.map(t => t.name), commandTools(CHOICES).map(t => t.name), 'the tools offered are the app\'s'); assert.equal(x.t.seen[0]!.instructions, required ? REQUIRED_TOOLS_INSTRUCTIONS : TOOLS_INSTRUCTIONS);
+  }
+  // A4: a named play that names no app reads as Music
+  assert.deepEqual((await readWith('simple', INTENTS.find(i => i.id === 'a named play with no app')!)).r.commands, [{ kind: 'play', app: 'music', what: 'Paper Lanterns', whatIs: 'album' }]);
 });
 
-await provesAsync({ ...C, id: 'v6888.s4.r2.fewers_open_reads_an_app_a_page_or_a_search_and_a_choice_it_cannot_use_is_no_command', sourceRef: 'router/commandRead.ts openQuestion, openReading, readCommand (fewer)' }, async () => {
-  const via = (values: Values) => openReading(values, CHOICES);
-  assert.deepEqual(via({ which: 'app', target: 'Notes', browser: 'default', engine: '' }), { kind: 'open_app', name: 'Notes' }, 'app → open_app');
-  assert.deepEqual(via({ which: 'page', target: 'example.com', browser: 'default', engine: '' }), { kind: 'browser', browser: null, action: 'open', target: 'example.com', engine: null }, 'page → browser open');
-  assert.deepEqual(via({ which: 'search', target: 'desk lamps', browser: 'Chrome', engine: 'DuckDuckGo' }), { kind: 'browser', browser: 'Chrome', action: 'search', target: 'desk lamps', engine: 'DuckDuckGo' }, 'search → browser search, in the browser and engine he named');
-  assert.equal((via({ which: 'search', target: 'desk lamps', browser: 'Netscape', engine: '' }) as { browser: string | null }).browser, null, 'a browser not on his Mac reads as his default');
-  for (const bad of [{ which: 'quit', target: 'Notes' }, { which: 'none' }, {}, null, undefined, { which: 'app', target: '  ' }, { which: 'page', target: '' }]) assert.equal(via(bad as never), null, `${JSON.stringify(bad)} is no reading`);
-  // through the whole read: an app, a page and a search each give their command, the pair of an app then a search in his order
-  const it = (wants: Want[], commands: MacCommand[]): Intent => ({ id: 'x', said: 'A made-up sentence.', wants, commands });
-  const page = it([{ kind: 'browser', v: { action: 'open', target: 'example.com', browser: 'default' } }], [{ kind: 'browser', browser: null, action: 'open', target: 'example.com', engine: null }]);
-  const search = it([{ kind: 'browser', v: { action: 'search', target: 'desk lamps', browser: 'Chrome' } }], [{ kind: 'browser', browser: 'Chrome', action: 'search', target: 'desk lamps', engine: null }]);
-  const mixed = it([{ kind: 'open_app', v: { name: 'Notes' } }, search.wants[0]!], [{ kind: 'open_app', name: 'Notes' }, search.commands[0]!]);
-  for (const x of [page, search, mixed]) { const { r, s } = await readWith('fewer', x); assert.deepEqual(r.commands, x.commands); assert.ok(s.names().every(n => n === 'TaiMacCommandKind' || n === 'TaiOpenCommand')); }
-  assert.deepEqual((await readWith('fewer', mixed)).r.first, 'open'); assert.deepEqual((await readWith('fewer', mixed)).r.then, 'open', 'an app then a search: open, then open');
-  // fewer's first question never names a kind it does not have, and `shortcut` only with shortcuts
-  const odd = async (first: unknown, choices: ReadChoices = CHOICES) => readCommand('A made-up sentence.', { candidate: 'fewer', choices, now: clock(), ask: async (_i, schema) => ({ values: schema.name === 'TaiMacCommandKind' ? { first, then: 'none' } : { which: 'app', target: 'Notes' }, ms: 1 }) });
-  assert.equal((await odd('open_app')).first, 'none', 'open_app is not one of fewer\'s kinds'); assert.equal((await odd('browser')).first, 'none'); assert.equal((await odd('shortcut', { browsers: BROWSERS })).first, 'none', 'a shortcut he cannot use is none'); assert.equal((await odd('open')).first, 'open');
-});
-
-await provesAsync({ ...C, id: 'v6888.s4.r2.the_tools_candidate_ignores_unknown_tools_and_a_third_call_takes_shortcut_only_with_shortcuts_reads_arguments_by_readingOf_and_needs_askTools', sourceRef: 'router/commandRead.ts readCommand (tools), TOOL_KIND, readingOf' }, async () => {
-  const it = INTENTS[3]!, run = async (calls: Array<{ name: string; arguments: Values }>, choices: ReadChoices = CHOICES) => readCommand('A made-up sentence.', { candidate: 'tools', ask: async () => { throw new Error('tools ask no decide'); }, askTools: async () => ({ calls, ms: 5 }), choices, now: clock() });
+await provesAsync({ ...C, id: 'v6888.s4.r2.the_read_ignores_unknown_tools_and_a_third_call_takes_shortcut_only_with_shortcuts_reads_arguments_by_toolOutcome_and_needs_askTools', sourceRef: 'router/commandRead.ts readCommand (simple), TOOL_SAYS, toolOutcome' }, async () => {
+  const it = INTENTS[4]!, SAID = 'A made-up request to open Notes, run Morning Mode, set a timer or search desk lamps in Chrome.';
+  const run = async (calls: Array<{ name: string; arguments: Values }>, choices: ReadChoices = CHOICES) => readCommand(SAID, { candidate: 'simple', ask: async () => ({ values: { act: true }, ms: 1 }), askTools: async () => ({ calls, ms: 5, order: 'model' }), choices, now: clock() });
   const t30 = { name: 'timer', arguments: { action: 'set', amount: '30', unit: 'seconds' } }, open = { name: 'open', arguments: { which: 'app', target: 'Notes', browser: 'default' } }, pause = { name: 'media', arguments: { action: 'pause', app: 'music' } };
-  assert.deepEqual((await run([t30])).commands, it.commands, 'a timer call, its arguments read by readingOf');
-  const a = await run([{ name: 'quit_app', arguments: { name: 'Music' } }, { name: 'rm_everything', arguments: {} }, { name: 'open_app', arguments: { name: 'Notes' } }, { name: 'browser', arguments: {} }, { name: 'add_event', arguments: {} }, open]); assert.deepEqual(a.commands, [{ kind: 'open_app', name: 'Notes' }], 'tools it was not given (quit_app, and the six tools gone in s5: open_app, browser, add_event) are ignored'); assert.equal(a.first, 'open');
+  assert.deepEqual((await run([t30])).commands, it.commands, 'a timer call, its arguments read by toolOutcome');
+  const a = await run([{ name: 'quit_app', arguments: { name: 'Music' } }, { name: 'rm_everything', arguments: {} }, { name: 'open_app', arguments: { name: 'Notes' } }, { name: 'browser', arguments: {} }, { name: 'add_event', arguments: {} }, open]); assert.deepEqual(a.commands, [{ kind: 'open_app', name: 'Notes' }], 'tools it was not given (quit_app, and the single tools gone: open_app, browser, add_event) are ignored'); assert.equal(a.first, 'open');
   const only = await run([{ name: 'quit_app', arguments: {} }]); assert.deepEqual([only.commands, only.first, only.tried], [[], 'none', null], 'only unknown tools: no call');
   const proto = await run([{ name: 'toString', arguments: {} }, { name: 'constructor', arguments: {} }, { name: '__proto__', arguments: {} }]); assert.deepEqual([proto.commands, proto.first], [[], 'none'], 'a tool name that is an object\'s own property is not a tool');
   const third = await run([open, pause, t30]); assert.deepEqual(third.commands, [{ kind: 'open_app', name: 'Notes' }, { kind: 'media', app: 'music', action: 'pause' }], 'a third call is ignored'); assert.deepEqual([third.first, third.then], ['open', 'media']);
@@ -178,67 +151,65 @@ await provesAsync({ ...C, id: 'v6888.s4.r2.the_tools_candidate_ignores_unknown_t
   assert.deepEqual((await run([sc])).commands, [{ kind: 'shortcut', name: 'Morning Mode' }], 'shortcut with his shortcuts'); assert.deepEqual((await run([sc], { browsers: BROWSERS })).commands, [], 'shortcut only with shortcuts');
   const withoutSc = await run([sc, open], { browsers: BROWSERS }); assert.deepEqual(withoutSc.commands, [{ kind: 'open_app', name: 'Notes' }], 'an ignored shortcut call leaves the next one');
   assert.deepEqual((await run([{ name: 'shortcut', arguments: { shortcut: 'Rm Everything' } }])).commands, [], 'a shortcut not in his list is no command');
-  assert.deepEqual((await run([{ name: 'add', arguments: { what: 'event' } }])).commands, [{ kind: 'add_event', said: 'A made-up sentence.' }], 'an event: `add` with what event; the draft reads his words');
-  assert.deepEqual((await run([{ name: 'add', arguments: { what: 'reminder' } }])).commands, [{ kind: 'add_reminder', said: 'A made-up sentence.' }]);
+  assert.deepEqual((await run([{ name: 'add', arguments: { what: 'event' } }])).commands, [{ kind: 'add_event', said: SAID }], 'an event: `add` with what event; the draft reads his words');
+  assert.deepEqual((await run([{ name: 'add', arguments: { what: 'reminder' } }])).commands, [{ kind: 'add_reminder', said: SAID }]);
   for (const w of [{ what: 'meeting' }, {}, { what: 'none' }]) { const x = await run([{ name: 'add', arguments: w }]); assert.deepEqual([x.commands, x.first], [[], 'add'], `add with ${JSON.stringify(w)} is named and cannot be made`); assert.match(String(x.tried), /an event or a reminder to add/); }
-  assert.deepEqual((await run([{ name: 'open', arguments: { which: 'search', target: 'desk lamps', browser: 'Chrome' } }])).commands, search('Chrome'), 'a search in a browser is one `open` call'); function search(b: string): MacCommand[] { return [{ kind: 'browser', browser: b, action: 'search', target: 'desk lamps', engine: null }]; }
-  const bad = await run([{ name: 'timer', arguments: { action: 'set', amount: 'soon', unit: 'minutes' } }]); assert.deepEqual(bad.commands, [], 'arguments readingOf cannot use: no command'); assert.equal(bad.first, 'timer', 'it still named it'); assert.ok(bad.tried, 'and says what it tried');
+  assert.deepEqual((await run([{ name: 'open', arguments: { which: 'search', target: 'desk lamps', browser: 'Chrome' } }])).commands, [{ kind: 'browser', browser: 'Chrome', action: 'search', target: 'desk lamps', engine: null }], 'a search in a browser is one `open` call');
+  const bad = await run([{ name: 'timer', arguments: { action: 'set', amount: 'soon', unit: 'minutes' } }]); assert.deepEqual(bad.commands, [], 'arguments toolOutcome cannot use: no command'); assert.equal(bad.first, 'timer', 'it still named it'); assert.ok(bad.tried, 'and says what it tried');
   assert.deepEqual((await run([{ name: 'timer', arguments: undefined as never }])).commands, [], 'a call with no arguments is read as none'); assert.deepEqual((await run([{ name: 'open', arguments: { which: 'app', target: '/Applications/Music' } }])).commands, []);
-  await assert.rejects(() => readCommand('A made-up sentence.', { candidate: 'tools', ask: async () => ({ values: {} }), choices: CHOICES }), /askTools/, 'tools without askTools throws');
-  await assert.rejects(() => readCommand('A made-up sentence.', { candidate: 'tools', ask: async () => ({ values: {} }), askTools: async () => { throw new Error('the tools session failed'); }, choices: CHOICES }), /the tools session failed/, 'a failed session reaches the caller');
-  for (const cand of ['plain', 'fewer'] as const) { const s = scriptedAsk(cand, it); const r = await readCommand(it.said, { candidate: cand, ask: s.ask, choices: CHOICES, now: clock() }); assert.deepEqual(r.commands, it.commands, `${cand} needs no askTools`); }
+  const yes: CommandAsk = async () => ({ values: { act: true }, ms: 1 });
+  await assert.rejects(() => readCommand(SAID, { candidate: 'simple', ask: yes, choices: CHOICES }), /askTools/, 'a form with no askTools throws once the yes or no says yes');
+  await assert.rejects(() => readCommand(SAID, { candidate: 'simple', ask: yes, askTools: async () => { throw new Error('the tools session failed'); }, choices: CHOICES }), /the tools session failed/, 'a failed session reaches the caller');
+  const no = await readCommand(SAID, { candidate: 'simple', ask: async () => ({ values: { act: false }, ms: 1 }), choices: CHOICES, now: clock() }); assert.deepEqual(no.commands, [], 'a no needs no askTools');
 });
 
 await provesAsync({ ...C, id: 'v6888.s4.r2.a_command_named_but_not_made_gives_tried_in_plain_words_and_a_stay_or_a_made_command_gives_none', sourceRef: 'router/commandRead.ts triedLine, settle (CommandRead.tried); router/router.ts readCommandsFirst' }, async () => {
   const unreadable: Intent = { id: 'a timer of no length', said: 'A made-up timer with no length.', wants: [{ kind: 'timer', v: { action: 'set', amount: 'soon', unit: 'minutes', label: '' } }], commands: [] };
   for (const cand of CANDIDATES) {
-    const { r } = await readWith(cand, unreadable); assert.deepEqual(r.commands, [], `${cand}: no command`); assert.equal(r.first, nameOf(cand, unreadable.wants[0]!), `${cand}: it named a timer`);
+    const { r } = await readWith(cand, unreadable); assert.deepEqual(r.commands, [], `${cand}: no command`); assert.equal(r.first, 'timer', `${cand}: it named a timer`);
     assert.match(String(r.tried), /a timer/, `${cand}: tried names what was named`); assert.match(String(r.tried), new RegExp(`read ${HIM}'s message`)); assert.match(String(r.tried), /Nothing was done for it\./); assert.match(String(r.tried), /Do what he asked with your tools if you can/);
     const stay = await readWith(cand, INTENTS.at(-1)!); assert.equal(stay.r.tried, null, `${cand}: a sentence that is no command names nothing`); const ok = await readWith(cand, INTENTS[0]!); assert.equal(ok.r.tried, null, `${cand}: a command made has none`);
   }
-  const noName: Intent = { id: 'an app with no name', said: 'x', wants: [{ kind: 'open_app', v: { name: '  ' } }], commands: [] }; assert.match(String((await readWith('plain', noName)).r.tried), /opening an app/);
-  const twoOfTwo: Intent = { id: 'one of two cannot be read', said: 'x', wants: [{ kind: 'open_app', v: { name: 'Notes' } }, { kind: 'timer', v: { action: 'set', amount: '', unit: 'minutes' } }], commands: [] };
-  const pair = (await readWith('plain', twoOfTwo)).r; assert.deepEqual(pair.commands, [], 'a pair is all of what he named or none'); assert.match(String(pair.tried), /a timer/); assert.doesNotMatch(String(pair.tried), /opening an app/, 'only what could not be made is named');
+  const noName: Intent = { id: 'an app with no name', said: 'x', wants: [{ kind: 'open_app', v: { name: '  ' } }], commands: [] }; assert.match(String((await readWith('simple', noName)).r.tried), /opening an app/);
+  const twoOfTwo: Intent = { id: 'one of two cannot be read', said: 'Open Notes and a timer.', wants: [{ kind: 'open_app', v: { name: 'Notes' } }, { kind: 'timer', v: { action: 'set', amount: '', unit: 'minutes' } }], commands: [] };
+  const pair = (await readWith('simple', twoOfTwo)).r; assert.deepEqual(pair.commands, [], 'a pair is all of what he named or none'); assert.match(String(pair.tried), /a timer/); assert.doesNotMatch(String(pair.tried), /opening an app/, 'only what could not be made is named');
   assert.equal(triedLine(['timer'], [null], 'x')?.includes('a timer'), true); assert.equal(triedLine(['open_app'], [{ kind: 'open_app', name: 'Notes' }], 'x'), null, 'everything made: none'); assert.equal(triedLine([], [], 'x'), null, 'nothing named: none');
-  assert.match(String(triedLine(['open'], [null], 'x')), /opening an app, a page or a search/, 'fewer\'s own word'); assert.match(String(triedLine(['calendar_event'], [null], '')), /an event to add/, 'an event with no words has no command'); assert.match(String(triedLine(['add'], [null], '')), /an event or a reminder to add/, 'the add tool\'s own words'); assert.match(String(triedLine(['mystery'], [null], 'x')), /a Mac command/);
+  assert.match(String(triedLine(['open'], [null], 'x')), /opening an app, a page or a search/, 'the open tool\'s own word'); assert.match(String(triedLine(['calendar_event'], [null], '')), /an event to add/, 'an event with no words has no command'); assert.match(String(triedLine(['add'], [null], '')), /an event or a reminder to add/, 'the add tool\'s own words'); assert.match(String(triedLine(['mystery'], [null], 'x')), /a Mac command/);
   // through the router's own readCommandsFirst: the read's `tried` is carried (null for a stay)
-  const dep = (it: Intent) => ({ commandRead: () => 'plain' as const, ask: () => scriptedAsk('plain', it).ask, shortcutNames: () => SHORTCUTS, browserNames: () => BROWSERS, appFound: () => true, timersRunning: () => 1, kinds: () => READ_KINDS, now: clock() });   // s6: G4's facts and G6's kinds are given
-  const viaRouter = await readCommandsFirst(unreadable.said, undefined, dep(unreadable)); assert.deepEqual(viaRouter?.commands, []); assert.match(String(viaRouter?.tried), /a timer/); assert.equal(viaRouter?.way, 'plain');
-  const viaStay = await readCommandsFirst('x', undefined, dep(INTENTS.at(-1)!)); assert.equal(viaStay?.tried, null); const viaOk = await readCommandsFirst('x', undefined, dep(INTENTS[0]!)); assert.deepEqual([viaOk?.tried, viaOk?.commands.length], [null, 1]);
+  const dep = (it: Intent) => ({ commandRead: () => 'simple' as const, ask: () => scriptedAsk(it).ask, askTools: () => scriptedTools(it).askTools, shortcutNames: () => SHORTCUTS, browserNames: () => BROWSERS, appFound: () => true, timersRunning: () => 1, kinds: () => READ_KINDS, now: clock() });   // s6: G4's facts and G6's kinds are given
+  const viaRouter = await readCommandsFirst(unreadable.said, undefined, dep(unreadable)); assert.deepEqual(viaRouter?.commands, []); assert.match(String(viaRouter?.tried), /a timer/); assert.equal(viaRouter?.way, 'simple');
+  const viaStay = await readCommandsFirst(INTENTS.at(-1)!.said, undefined, dep(INTENTS.at(-1)!)); assert.equal(viaStay?.tried, null); const viaOk = await readCommandsFirst(INTENTS[0]!.said, undefined, dep(INTENTS[0]!)); assert.deepEqual([viaOk?.tried, viaOk?.commands.length], [null, 1]);
 });
 
-await provesAsync({ ...C, id: 'v6888.s4.r2.every_decide_schema_a_candidate_sends_passes_decideSchemaProblem_and_every_tool_declaration_passes_appleToolDeclsProblem', sourceRef: 'router/commandRead.ts (every question), commandTools; apple-decide-kinds.mjs decideSchemaProblem; apple-tool-limits.mjs appleToolDeclsProblem' }, async () => {
-  {
-    const MANY = Array.from({ length: 40 }, (_, i) => `Browser ${i + 1}`), variants: Array<[string, ReadChoices]> = [['shortcuts and browsers', CHOICES], ['no shortcuts', { browsers: BROWSERS }], ['neither', {}], ['many browsers', { shortcuts: SHORTCUTS, browsers: MANY }]];
-    let seen = 0; const names = new Set<string>();
-    for (const [label, choices] of variants) for (const cand of CANDIDATES.filter(c => c !== 'tools')) for (const it of INTENTS.filter(i => label !== 'no shortcuts' && label !== 'neither' || i.id !== 'a shortcut')) {
-      const s = scriptedAsk(cand, it), t = scriptedTools(it); await readCommand(it.said, { candidate: cand, ask: s.ask, askTools: t.askTools, choices, now: clock() });
-      for (const q of s.log) { seen++; names.add(q.name); assert.equal(decideSchemaProblem(q.schema), null, `${cand} / ${it.id} / ${label}: ${q.name}: ${decideSchemaProblem(q.schema)}`); assert.ok(q.schema.fields.length <= 4, `${q.name}: at most four fields`); }
-    }
-    assert.ok(seen > 200); for (const n of ['TaiMacCommandKind', 'TaiMacCommandAct', 'TaiOpenCommand', 'TaiAppCommand', 'TaiMediaCommand', 'TaiPlayCommand', 'TaiTimerCommand', 'TaiShortcutCommand', 'TaiBrowserCommand']) assert.ok(names.has(n), `${n} was sent and checked`);
-    for (const [label, choices] of variants) {
-      const tools = commandTools(choices); assert.equal(appleToolDeclsProblem(tools), null, `commandTools (${label}): ${appleToolDeclsProblem(tools)}`);
-      assert.equal(tools.length, (choices.shortcuts ?? []).length ? 6 : 5, `${label}: six tools (D7), five without his shortcuts`); assert.ok(tools.length <= APPLE_TOOL_LIMITS.maxTools); assert.equal(tools.some(t => t.name === 'shortcut'), (choices.shortcuts ?? []).length > 0);
-      for (const t of tools) { assert.ok(t.description.length >= 1 && t.description.length <= APPLE_TOOL_LIMITS.maxDescriptionChars, t.name); assert.ok(t.fields.length <= APPLE_TOOL_LIMITS.maxFields); for (const f of t.fields) { assert.ok(APPLE_TOOL_FIELD_KINDS.includes(f.kind), `${t.name}.${f.name}: ${f.kind}`); assert.ok(f.description.length <= 200); if (f.kind === 'enum') assert.ok(f.choices!.length > 0); } }
-      assert.deepEqual(tools.find(t => t.name === 'open')!.fields.find(f => f.name === 'browser')!.choices, ['default', ...(choices.browsers ?? [])], 'his browsers, however many');
-    }
-    assert.deepEqual(commandTools(CHOICES).map(t => t.name), ['open', 'media', 'play', 'timer', 'shortcut', 'add']);
-    assert.deepEqual(commandTools(CHOICES).find(t => t.name === 'add')!.fields.map(f => [f.name, f.kind, f.choices]), [['what', 'enum', ['event', 'reminder']]], 'an event or a reminder: one enum argument');
+await provesAsync({ ...C, id: 'v6888.s4.r2.every_decide_schema_a_form_sends_passes_decideSchemaProblem_and_every_tool_declaration_passes_appleToolDeclsProblem', sourceRef: 'router/commandRead.ts (actQuestionLean, kindQuestion), commandTools; apple-decide-kinds.mjs decideSchemaProblem; apple-tool-limits.mjs appleToolDeclsProblem' }, async () => {
+  const MANY = Array.from({ length: 40 }, (_, i) => `Browser ${i + 1}`), variants: Array<[string, ReadChoices]> = [['shortcuts and browsers', CHOICES], ['no shortcuts', { browsers: BROWSERS }], ['neither', {}], ['many browsers', { shortcuts: SHORTCUTS, browsers: MANY }]];
+  let seen = 0; const names = new Set<string>();
+  for (const [label, choices] of variants) for (const cand of CANDIDATES) for (const it of INTENTS.filter(i => label !== 'no shortcuts' && label !== 'neither' || i.id !== 'a shortcut')) {
+    const s = scriptedAsk(it), t = scriptedTools(it); await readCommand(it.said, { candidate: cand, ask: s.ask, askTools: t.askTools, choices, now: clock() });
+    for (const q of s.log) { seen++; names.add(q.name); assert.equal(decideSchemaProblem(q.schema), null, `${cand} / ${it.id} / ${label}: ${q.name}: ${decideSchemaProblem(q.schema)}`); assert.ok(q.schema.fields.length <= 4, `${q.name}: at most four fields`); }
   }
+  assert.ok(seen > 100); for (const n of ['TaiMacCommandAct', 'TaiMacCommandKind']) assert.ok(names.has(n), `${n} was sent and checked`); assert.equal(names.size, 2, 'no other question is sent');
+  for (const [label, choices] of variants) {
+    const tools = commandTools(choices); assert.equal(appleToolDeclsProblem(tools), null, `commandTools (${label}): ${appleToolDeclsProblem(tools)}`);
+    assert.equal(tools.length, (choices.shortcuts ?? []).length ? 6 : 5, `${label}: six tools (D7), five without his shortcuts`); assert.ok(tools.length <= APPLE_TOOL_LIMITS.maxTools); assert.equal(tools.some(t => t.name === 'shortcut'), (choices.shortcuts ?? []).length > 0);
+    for (const t of tools) { assert.ok(t.description.length >= 1 && t.description.length <= APPLE_TOOL_LIMITS.maxDescriptionChars, t.name); assert.ok(t.fields.length <= APPLE_TOOL_LIMITS.maxFields); for (const f of t.fields) { assert.ok(APPLE_TOOL_FIELD_KINDS.includes(f.kind), `${t.name}.${f.name}: ${f.kind}`); assert.ok(f.description.length <= 200); if (f.kind === 'enum') assert.ok(f.choices!.length > 0); } }
+    assert.deepEqual(tools.find(t => t.name === 'open')!.fields.find(f => f.name === 'browser')!.choices, ['default', ...(choices.browsers ?? [])], 'his browsers, however many');
+  }
+  assert.deepEqual(commandTools(CHOICES).map(t => t.name), ['open', 'media', 'play', 'timer', 'shortcut', 'add']);
+  assert.deepEqual(commandTools(CHOICES).find(t => t.name === 'add')!.fields.map(f => [f.name, f.kind, f.choices]), [['what', 'enum', ['event', 'reminder']]], 'an event or a reminder: one enum argument');
 });
 
-proves({ ...C, id: 'v6888.s4.r2.KIND_COVERS_covers_every_name_a_candidate_can_answer_with_and_the_read_stays_off', sourceRef: 'router/commandRead.ts KIND_COVERS, COMMAND_READ_KINDS, FEWER_KINDS, commandTools; LIVE_COMMAND_READ, TRIAL_COMMAND_READ, commandReadNow' }, () => {
-  const sample = new Set(COMMAND_READ_KINDS.filter(k => k !== 'none'));
-  const answers = [...COMMAND_READ_KINDS.filter(k => k !== 'none'), ...FEWER_KINDS.filter(k => k !== 'none'), ...commandTools(CHOICES).map(t => t.name)];
-  for (const n of answers) { assert.ok(n in KIND_COVERS, `${n} is covered`); assert.ok(KIND_COVERS[n]!.length >= 1 && KIND_COVERS[n]!.every(k => sample.has(k)), `${n} covers kinds of the samples`); }
+proves({ ...C, id: 'v6888.s4.r2.KIND_COVERS_covers_every_tool_the_kind_question_names_every_kind_the_tools_reach_and_the_read_stays_off', sourceRef: 'router/commandRead.ts KIND_COVERS, KIND_FAMILY, READ_KINDS, commandTools; LIVE_COMMAND_READ, TRIAL_COMMAND_READ, commandReadNow' }, () => {
+  const sample = new Set<string>(READ_KINDS);
+  for (const n of commandTools(CHOICES).map(t => t.name)) { assert.ok(n in KIND_COVERS, `${n} is covered`); assert.ok(KIND_COVERS[n]!.length >= 1 && KIND_COVERS[n]!.every(k => sample.has(k)), `${n} covers read kinds`); }
   assert.ok(!('none' in KIND_COVERS), 'none covers no kind'); assert.deepEqual([...KIND_COVERS.open!], ['open_app', 'browser'], 'open covers opening an app and a page or a search'); assert.deepEqual([...KIND_COVERS.add!], ['calendar_event', 'reminder'], 'add covers an event and a reminder'); assert.ok(!('add_event' in KIND_COVERS) && !('add_reminder' in KIND_COVERS), 'the two single tools are gone');
-  for (const k of sample) assert.deepEqual([...KIND_COVERS[k]!], [k], `${k} covers itself`);
-  // every kind of sample is covered by at least one name of every candidate
-  const covered = (names: string[]) => new Set(names.flatMap(n => [...(KIND_COVERS[n] ?? [])]));
-  for (const [cand, names] of [['plain', [...sample]], ['fewer', FEWER_KINDS.filter(k => k !== 'none')], ['tools', commandTools(CHOICES).map(t => t.name)], ['gated', commandTools(CHOICES).map(t => t.name)]] as Array<[string, string[]]>) assert.deepEqual([...covered(names)].sort(), [...sample].sort(), `${cand}: every kind of sample is reachable`);
-  // the read stays off: nothing is live; his trial switch reads with plain; no trial, no read
-  setDeepTrial(false); assert.equal(LIVE_COMMAND_READ, null); assert.equal(TRIAL_COMMAND_READ, 'plain'); assert.equal(commandReadNow(), null, 'off without the trial switch');
-  setDeepTrial(true); try { assert.equal(commandReadNow(), 'plain'); } finally { setDeepTrial(false); } assert.equal(commandReadNow(), null);
+  // every read kind is reachable by the tools, and by the kind question's names
+  const covered = (ns: string[], map: Readonly<Record<string, readonly string[]>>) => new Set(ns.flatMap(n => [...(map[n] ?? [])]));
+  assert.deepEqual([...covered(commandTools(CHOICES).map(t => t.name), KIND_COVERS)].sort(), [...sample].sort(), 'tools: every read kind is reachable');
+  assert.deepEqual([...covered(Object.keys(KIND_FAMILY), KIND_FAMILY)].sort(), [...sample].sort(), 'the kind question: every read kind is reachable'); assert.ok(!('none' in KIND_FAMILY));
+  // the read stays off: nothing is live; his trial switch reads with strict; no trial, no read
+  setDeepTrial(false); assert.equal(LIVE_COMMAND_READ, null); assert.equal(TRIAL_COMMAND_READ, 'strict'); assert.equal(commandReadNow(), null, 'off without the trial switch');
+  setDeepTrial(true); try { assert.equal(commandReadNow(), 'strict'); } finally { setDeepTrial(false); } assert.equal(commandReadNow(), null);
 });
 
 await provesAsync({ ...C, id: 'v6888.s4.r2.readCommandsFirst_is_null_while_the_read_is_off', sourceRef: 'router/router.ts readCommandsFirst (commandReadNow)' }, async () => {
@@ -357,13 +328,15 @@ try {
 const BASE = { intent: 'quick-fact', fast_lane_ok: true, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false };
 type Rig = ReturnType<typeof rigOf>;
 interface Read { commands: MacCommand[]; ms: number; way: Candidate; firstMs: number; first: string; tried: string | null }
-function rigOf(o: { first?: (text: string) => Promise<Read | null>; mac?: (cmds: readonly MacCommand[], c: TaiResponderContext) => Promise<{ said: string; tried: string | null }>; script?: Record<string, Values>; decide?: Values; commandRead?: boolean } = {}) {
+/** The read's own answers for a sentence (s7: the yes or no, then the tools it calls, in the model's order). */
+type Script = { act?: boolean; calls?: Array<{ name: string; arguments: Values }> };
+function rigOf(o: { first?: (text: string) => Promise<Read | null>; mac?: (cmds: readonly MacCommand[], c: TaiResponderContext) => Promise<{ said: string; tried: string | null }>; script?: Script; decide?: Values; commandRead?: boolean } = {}) {
   const order: string[] = [], batches: MacCommand[][] = [], qwenCtx: TaiResponderContext[] = [], appleCtx: TaiResponderContext[] = [];
   const decide: Decide = (async () => ({ values: o.decide ?? BASE, ms: 1 })) as unknown as Decide, facts: Facts = (async () => ({ values: { request: 'none' }, ms: 1 })) as Facts;
   const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }), lastReplyRef: () => ({ id: 'r' }), discardReply: () => {}, respond: async (_t: string, c: TaiResponderContext) => { order.push('apple'); appleCtx.push(c); c.onText?.('Apple answers.'); return 'Apple answers.'; } };
   const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {}, respond: async (_t: string, c: TaiResponderContext) => { order.push('deep'); qwenCtx.push(c); c.onText?.('Deep answers.'); return 'Deep answers.'; } };
   const script = o.script;
-  const route = createTypedRouter({ decide, facts, rules: async () => ({ rules: [] }) as never, record: () => {}, ...(script ? { command: { commandRead: () => 'plain' as const, ask: () => (async (_i: string, schema: { name: string }) => ({ values: script[schema.name] ?? { first: 'none', then: 'none' }, ms: 1 })) as CommandAsk, shortcutNames: () => [] as string[], appFound: () => true, timersRunning: () => 1, now: clock() } } : {}) });
+  const route = createTypedRouter({ decide, facts, rules: async () => ({ rules: [] }) as never, record: () => {}, ...(script ? { command: { commandRead: () => 'simple' as const, ask: () => (async (_i: string, schema: { name: string }) => ({ values: schema.name === 'TaiMacCommandAct' ? { act: script.act ?? true } : {}, ms: 1 })) as CommandAsk, askTools: () => (async () => ({ calls: script.calls ?? [], ms: 1, order: 'model' as const })) as CommandAskTools, kinds: () => READ_KINDS, shortcutNames: () => [] as string[], appFound: () => true, timersRunning: () => 1, now: clock() } } : {}) });
   const brain = createHybridBrain({ qwen: qwen as never, apple: apple as never, route, hub: null, localBrain: (() => ({ preference: 'automatic', windowBasis: 'runtime-reported' })) as never, qwenHeadStart: () => false, assists: false, decisionHoldMs: 0, lateDecisionCapMs: 0, ...(o.first ? { deepFirstReady: async () => true } : {}),
     ...(o.first ? { commandFirst: (async (text: string) => { order.push('read'); return o.first!(text); }) as never } : {}),
     macCommand: (async (cmds: readonly MacCommand[], c: TaiResponderContext) => { order.push(`mac:${cmds.map(x => x.kind).join('+')}`); batches.push([...cmds]); const r = o.mac ? await o.mac(cmds, c) : { said: `Ran ${cmds.map(x => x.kind).join(' then ')}.`, tried: null }; if (r.said) c.onText?.(r.said); return r; }) as never } as never);
@@ -371,7 +344,7 @@ function rigOf(o: { first?: (text: string) => Promise<Read | null>; mac?: (cmds:
   return { order, batches, qwenCtx, appleCtx, ready: () => (brain as unknown as { prepare(s: AbortSignal): Promise<void> }).prepare(new AbortController().signal),
     turn: async (text: string, extra: Record<string, unknown> = {}) => { n++; const routes: Array<Record<string, any>> = [], said: string[] = []; const out = await (brain as unknown as TaiResponder).respond(text, { turnIndex: n, history: [], currentTurnId: `t-${n}`, sessionId: 'gate-r4', origin: 'typed', onRoute: (r: Record<string, any>) => { routes.push(r); }, onText: (t: string) => { said.push(t); }, ...extra } as unknown as TaiResponderContext); return { out, routes, said }; } };
 }
-const read = (o: Partial<Read>): Read => ({ commands: [], ms: 12, way: 'plain', firstMs: 5, first: 'none', tried: null, ...o });
+const read = (o: Partial<Read>): Read => ({ commands: [], ms: 12, way: 'simple', firstMs: 5, first: 'none', tried: null, ...o });
 const TRIED = 'A made-up line of what was tried and could not be done.', READ_TRIED = 'A made-up line of what the read named and could not make.';
 
 await provesAsync({ ...C, id: 'v6888.s4.r4.under_deep_first_a_command_with_no_match_goes_to_the_deep_seat_once_with_tried_after_anything_said', sourceRef: 'brains/hybridBrain.ts deep-first branch (opts.macCommand → { said, tried }; qwen.respond with context.tried)' }, async () => {
@@ -403,28 +376,28 @@ await provesAsync({ ...C, id: 'v6888.s4.r4.under_deep_first_a_command_with_no_ma
 });
 
 await provesAsync({ ...C, id: 'v6888.s4.r4.on_the_split_path_a_command_with_no_match_goes_to_the_deep_seat_with_tried_and_commandTried_reaches_whoever_answers', sourceRef: 'brains/hybridBrain.ts decision.command → opts.macCommand → qwen.respond (tried); decision.commandTried → context.tried; router/router.ts commandTried' }, async () => {
-  const open = (name: string) => ({ TaiMacCommandKind: { first: 'open_app', then: 'none' }, TaiAppCommand: { name } });
+  const open = (name: string): Script => ({ calls: [{ name: 'open', arguments: { which: 'app', target: name, browser: 'default' } }] });
   // a command with no match: the deep seat is asked with tried; the light seat is not
   const miss = rigOf({ script: open('Nope App'), mac: async () => ({ said: '', tried: TRIED }) }); await miss.ready(); const mt = await miss.turn('A made-up request to open Nope App.');
   assert.equal(mt.out, 'Deep answers.'); assert.deepEqual(miss.batches, [[{ kind: 'open_app', name: 'Nope App' }]], 'the runner got the command'); assert.equal(miss.qwenCtx.length, 1, 'the deep seat once'); assert.equal(miss.qwenCtx[0]!.tried, TRIED);
   assert.ok(mt.routes.some(r => r.answeredBy === 'qwen' && /could not do \(no match\)/.test(String(r.reason))));
   // a pair: the first was done and said, then the deep seat's answer
-  const pairScript = { TaiMacCommandKind: { first: 'open_app', then: 'open_app' }, TaiAppCommand: { name: 'Notes' } };
+  const pairScript: Script = { calls: [{ name: 'open', arguments: { which: 'app', target: 'Notes', browser: 'default' } }, { name: 'open', arguments: { which: 'app', target: 'Notes', browser: 'default' } }] };
   const pair = rigOf({ script: pairScript, mac: async () => ({ said: 'Notes is open.', tried: TRIED }) }); await pair.ready(); const pt = await pair.turn('A made-up request to open Notes and another.');
   assert.equal(pt.out, 'Notes is open. Deep answers.', 'after anything said'); assert.deepEqual(pt.said, ['Notes is open.', 'Deep answers.']); assert.equal(pair.qwenCtx[0]!.tried, TRIED);
   // a command that ran: as before, no seat asked
   const ran = rigOf({ script: open('Notes') }); await ran.ready(); const rt = await ran.turn('A made-up request to open Notes.'); assert.equal(rt.out, 'Ran open_app.'); assert.equal(ran.qwenCtx.length, 0, 'no deep seat');
   // decision.commandTried: a timer whose length cannot be read is no command; the deep seat that answers is told what the read tried
-  const timerScript = { TaiMacCommandKind: { first: 'timer', then: 'none' }, TaiTimerCommand: { action: 'set', amount: 'soon', unit: 'minutes', label: '' } };
+  const timerScript: Script = { calls: [{ name: 'timer', arguments: { action: 'set', amount: 'soon', unit: 'minutes', label: '' } }] };
   const light = rigOf({ script: timerScript }); await light.ready(); const lt = await light.turn('A made-up timer with no length.');
   assert.equal(lt.out, 'Apple answers.'); assert.deepEqual(light.batches, [], 'no command ran'); // (a light answer Apple began beside the decision, before it was read, is adopted as it was begun: its context never carried `tried`)
   const deep = rigOf({ script: timerScript, decide: { ...BASE, needs_fresh_information: true } }); await deep.ready(); const dt = await deep.turn('A made-up timer with no length, needing a look-up.');
   assert.equal(dt.out, 'Deep answers.'); assert.match(String(deep.qwenCtx[0]!.tried), /a timer/, 'the deep seat is told too'); assert.deepEqual(deep.batches, []);
   // a read that named nothing: nobody is told
-  const stay = rigOf({ script: { TaiMacCommandKind: { first: 'none', then: 'none' } } }); await stay.ready(); await stay.turn('A made-up remark.'); assert.ok(stay.appleCtx.length >= 1 && stay.appleCtx.every(c => c.tried === undefined && !('tried' in c)), 'nobody is told');
+  const stay = rigOf({ script: { act: false } }); await stay.ready(); await stay.turn('A made-up remark.'); assert.ok(stay.appleCtx.length >= 1 && stay.appleCtx.every(c => c.tried === undefined && !('tried' in c)), 'nobody is told');
   // the router carries it on the decision
   const routeOf = createTypedRouter({ decide: (async () => ({ values: BASE, ms: 1 })) as unknown as Decide, facts: (async () => ({ values: { request: 'none' }, ms: 1 })) as Facts, rules: async () => ({ rules: [] }) as never, record: () => {},
-    command: { commandRead: () => 'plain', ask: () => (async (_i: string, schema: { name: string }) => ({ values: (timerScript as Record<string, Values>)[schema.name] ?? {}, ms: 1 })) as CommandAsk, shortcutNames: () => [], now: clock() } });
+    command: { commandRead: () => 'simple', ask: () => (async (_i: string, schema: { name: string }) => ({ values: schema.name === 'TaiMacCommandAct' ? { act: true } : {}, ms: 1 })) as CommandAsk, askTools: () => (async () => ({ calls: timerScript.calls!, ms: 1, order: 'model' as const })) as CommandAskTools, kinds: () => READ_KINDS, shortcutNames: () => [], now: clock() } });
   const d = await routeOf('A made-up timer with no length.', { turnIndex: 1, currentTurnId: 'r1' } as never, { appleReady: true } as never); assert.equal(d.command, undefined); assert.match(String(d.commandTried), /a timer/, 'RouteDecision.commandTried'); const none = createTypedRouter({ decide: (async () => ({ values: BASE, ms: 1 })) as unknown as Decide, facts: (async () => ({ values: { request: 'none' }, ms: 1 })) as Facts, rules: async () => ({ rules: [] }) as never, record: () => {} });
   assert.equal((await none('A made-up remark.', { turnIndex: 1, currentTurnId: 'r2' } as never, { appleReady: true } as never)).commandTried, undefined, 'no read, no commandTried');
 });
@@ -443,4 +416,4 @@ proves({ claim: undefined as never, evidence: 'source-static', id: 'v6888.s4.r.a
   assert.deepEqual(exported.filter(k => !named.has(k)), [], 'scripts/tai-native/apple-tool-limits.d.mts declares every export of scripts/tai-native/apple-tool-limits.mjs');
 });
 
-finishEvidenceSuite('v6.8.8.8 session 4 Gate R: the on-device command read four ways (plain, fewer, tools, gated), the tools route\'s limits from one file, and a command with no match goes on to the deep brain');
+finishEvidenceSuite('v6.8.8.8 session 4 Gate R: the on-device command read in four forms (simple, simpleRequired, strict, strictRequired), the tools route\'s limits from one file, and a command with no match goes on to the deep brain');

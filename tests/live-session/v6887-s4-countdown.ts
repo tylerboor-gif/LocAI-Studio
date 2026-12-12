@@ -1,6 +1,6 @@
 // v6.8.8.7 session 4, Gate C (C1, C2's words, C3, C5): the countdown. Real standing/timers.ts (the page's side), the real launcher
 // service and timer store (scripts/tai-standing, in a temp folder) behind a stand-in transport, the real live.ts speakUp and
-// startStanding, the real dispatcher with mac/commands.ts, the real command read (readingOf, commandOfReading) and deepTools. A stand-in
+// startStanding, the real dispatcher with mac/commands.ts, the real command read (toolOutcome, commandOfReading) and deepTools. A stand-in
 // LocAI Senses records the notifications it is asked to schedule and withdraw; the speech host is a stand-in. Every time is
 // an offset from the moment a test starts or a made-up fixed morning; a timer that rings is planted to end a few tens of
 // milliseconds ahead (nothing reads today's date). $0, no Mac, no model.
@@ -32,7 +32,7 @@ import { CLOUD_PREF_DEFAULTS } from '../../src/utils/tai/cloudPrefs';
 import { loadShortcutPrefs, resetShortcutPrefsForTests } from '../../src/utils/tai/shortcutPrefs';
 import { runMacCommand, commandCall, doneLine as macDoneLine, resetMacCommandsForTests, TIMER_SET_CAPABILITY, TIMER_CANCEL_CAPABILITY, type MacCommand } from '../../src/utils/tai/mac/commands';
 import { timerLength, timerLabel, TIMER_MIN_MS, TIMER_MAX_MS } from '../../src/utils/tai/mac/macCommand';
-import { COMMAND_READ_KINDS, detailQuestion, readingOf, commandOfReading } from '../../src/utils/tai/router/commandRead';
+import { READ_KINDS, commandTools, toolOutcome, commandOfReading } from '../../src/utils/tai/router/commandRead';
 import { macCommandOf, runDeepTool, type DeepToolCall } from '../../src/utils/tai/turn/deepTools';
 import { TIMER_TOOLS, TOOL_ACT, turnToolsNow, TURN_TOOLS, MAC_TOOLS } from '../../src/utils/tai/turn/tools';
 import { MAX_TOOLS, MAX_TOOLS_CHARS } from '../../scripts/locai-pcc-service.mjs';
@@ -320,12 +320,12 @@ await provesAsync({ ...C, id: ID('time_left_is_read_from_the_launcher_and_said_a
   } finally { off(); }
 });
 
-proves({ ...C, id: ID('the_command_read_names_the_three_timer_commands_and_refuses_what_cannot_be_one'), sourceRef: 'router/commandRead.ts COMMAND_READ_KINDS, detailQuestion, readingOf, commandOfReading (v6.8.8.8 s3 Gate R: the timer\'s own question); mac/macCommand.ts timerLength, timerLabel' }, () => {
-  assert.ok((COMMAND_READ_KINDS as readonly string[]).includes('timer'), 'timer is a kind the first question can name');
-  const q = detailQuestion('timer')!, by = (n: string) => q.schema.fields.find(x => (x as { name: string }).name === n)! as { kind: string; description: string; choices?: string[] };
-  assert.equal(q.schema.fields.length, 4, 'a timer\'s question has four fields'); assert.deepEqual(by('action').choices, ['set', 'cancel', 'time_left']); assert.deepEqual(by('unit').choices, ['seconds', 'minutes', 'hours']);
+proves({ ...C, id: ID('the_command_read_names_the_three_timer_commands_and_refuses_what_cannot_be_one'), sourceRef: 'router/commandRead.ts READ_KINDS, commandTools (timer), toolOutcome, commandOfReading (v6.8.8.8 s7: the timer tool); mac/macCommand.ts timerLength, timerLabel' }, () => {
+  assert.ok((READ_KINDS as readonly string[]).includes('timer'), 'timer is a kind the read can name');
+  const q = commandTools({}).find(t => t.name === 'timer')!, by = (n: string) => q.fields.find(x => x.name === n)! as { kind: string; description: string; choices?: string[] };
+  assert.equal(q.fields.length, 4, 'a timer\'s tool has four fields'); assert.deepEqual(by('action').choices, ['set', 'cancel', 'time_left']); assert.deepEqual(by('unit').choices, ['seconds', 'minutes', 'hours']);
   assert.equal(by('amount').kind, 'string', 'asked as a string: Senses takes no number field (v6.8.8.7 s5 F2; was a number)'); assert.equal(by('label').kind, 'string'); assert.match(by('amount').description, /a minute and a half is 1\.5/);
-  const cmd = (v: Record<string, unknown>) => { const r = readingOf('timer', v, {}); return r ? commandOfReading(r) : null; };
+  const cmd = (v: Record<string, unknown>) => { const r = toolOutcome('timer', v, {}).reading; return r ? commandOfReading(r) : null; };
   assert.deepEqual(cmd({ action: 'set', amount: '10', unit: 'minutes', label: 'tea' }), { kind: 'set_timer', ms: 600_000, amount: 10, unit: 'minutes', label: 'tea' });
   assert.deepEqual(cmd({ action: 'set', amount: '1.5', unit: 'minutes', label: '' }), { kind: 'set_timer', ms: 90_000, amount: 1.5, unit: 'minutes', label: null }, 'no label is null');
   assert.deepEqual(cmd({ action: 'set', amount: '25', unit: 'minutes', label: 'Pasta Timer' }), { kind: 'set_timer', ms: 1_500_000, amount: 25, unit: 'minutes', label: 'Pasta' }, 'a number as text works; the word "timer" is not part of the label');

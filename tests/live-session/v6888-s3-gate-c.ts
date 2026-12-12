@@ -1,6 +1,6 @@
 // v6.8.8.8 session 3, Gate C (C1 to C6): what she can do, added. Real mac/macCommand.ts (timerLength, lengthWords, playWhat),
 // mac/commands.ts (browserTarget, commandCall, doneLine, runMacCommands, the two new executors through the real governed
-// dispatcher and its resolver), router/commandRead.ts (readingOf, commandOfReading), turn/deepTools.ts (macCommandOf),
+// dispatcher and its resolver), router/commandRead.ts (toolOutcome, commandOfReading), turn/deepTools.ts (macCommandOf),
 // turn/tools.ts (the tools), capabilities/declared.ts, senses/calendarIntent.ts and senses/reminderCreate.ts (the wrappers and
 // addEventFromWords / addReminderFromWords), hostText.ts (hostDeed, deedLine) and qwenResponder.ts (qwenHistory), over a stub
 // dispatch (made-up results), a stub launcher transport (made-up Music and browser answers) and stub drafts. Made-up titles,
@@ -24,7 +24,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { timerLength, lengthWords, playWhat, amountOf, TIMER_MIN_MS, TIMER_MAX_MS, type MacCommand } from '../../src/utils/tai/mac/macCommand';
 import { browserTarget, commandCall, doneLine, runMacCommands, resetMacCommandsForTests, MEDIA_PLAY_CAPABILITY, BROWSER_CAPABILITY, APP_OPEN_CAPABILITY, MEDIA_CAPABILITY, TIMER_SET_CAPABILITY, SEARCH_ENGINES } from '../../src/utils/tai/mac/commands';
-import { readingOf, commandOfReading, detailQuestion } from '../../src/utils/tai/router/commandRead';
+import { commandOfReading, commandTools, toolOutcome, type CommandReading, type ReadChoices } from '../../src/utils/tai/router/commandRead';
 import { macCommandOf, MAC_COMMAND_TOOLS } from '../../src/utils/tai/turn/deepTools';
 import { MAC_TOOLS, ON_THIS_MAC_TOOL, ON_THIS_MAC_KINDS, TIMER_TOOLS, TOOL_ACT } from '../../src/utils/tai/turn/tools';
 import { DECLARED_CAPABILITIES } from '../../src/utils/tai/capabilities/declared';
@@ -44,6 +44,9 @@ import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/resp
 import { createSensesTwins, FIXTURE_BROWSERS, FIXTURE_LIBRARY } from '../../scripts/tai-native/fixture-senses.mjs';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
+/** v6.8.8.8 s7 (rule 19): the read's own readings are the tools' calls now (the kind questions and readingOf are gone). */
+const readingOf = (kind: 'timer' | 'play' | 'media' | 'browser' | 'calendar_event' | 'reminder', v: Record<string, unknown>, choices: ReadChoices = {}): CommandReading | null =>
+  kind === 'calendar_event' ? { kind } : kind === 'reminder' ? { kind } : toolOutcome(kind === 'browser' ? 'open' : kind, kind === 'browser' ? { which: v.action === 'open' ? 'page' : 'search', ...v } : v, choices).reading;
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const T0 = Date.UTC(2031, 0, 6, 9, 0, 0);   // a made-up fixed morning (never today)
 const NOW = new Date(2031, 0, 6, 9, 0, 0);
@@ -101,7 +104,7 @@ await provesAsync({ ...C, id: 'v6888.s3.c2.a_named_play_is_one_play_command_from
   assert.deepEqual(fromRead, want); assert.deepEqual(fromTool, want, 'control_media'); assert.deepEqual(fromOnThisMac, want, 'on_this_mac');
   assert.deepEqual(macCommandOf('control_media', { app: 'spotify', action: 'play', what: 'A Made-Up Song' }), { kind: 'play', app: 'spotify', what: 'A Made-Up Song', whatIs: 'unsure' }, 'what he named is unsure when the kind is not said');
   // TV is not offered for a named play: no command, from any of the three
-  assert.deepEqual(detailQuestion('play')!.schema.fields.find(f => (f as { name: string }).name === 'app'), { name: 'app', kind: 'enum', choices: ['music', 'spotify'], description: (detailQuestion('play')!.schema.fields.find(f => (f as { name: string }).name === 'app') as { description: string }).description }, 'the read: the play question offers no TV (v6.8.8.8 s6, D7: its app is Music or Spotify, so a TV named has no answer to give)'); assert.equal(macCommandOf('control_media', { app: 'tv', action: 'play', what: 'A Made-Up Show' }), null);
+  assert.deepEqual(commandTools({}).find(t => t.name === 'play')!.fields.find(f => f.name === 'app')!.choices, ['music', 'spotify'], 'the read: the play tool offers no TV (v6.8.8.8 s6, D7: its app is Music or Spotify, so a TV named has no answer to give)'); assert.equal(macCommandOf('control_media', { app: 'tv', action: 'play', what: 'A Made-Up Show' }), null);
   assert.equal(macCommandOf('on_this_mac', { kind: 'media', app: 'tv', action: 'play', what: 'A Made-Up Show' }), null);
   // a plain play, or a pause with words left in it, is still the plain command
   assert.deepEqual(macCommandOf('control_media', { app: 'music', action: 'play' }), { kind: 'media', app: 'music', action: 'play' }); assert.deepEqual(macCommandOf('control_media', { app: 'music', action: 'play', what: '  ' }), { kind: 'media', app: 'music', action: 'play' });

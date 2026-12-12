@@ -151,14 +151,14 @@ await provesAsync({ ...C, id: 'v6887.s5.f10.wait_always_sets_the_hold_before_ret
   assert.equal(line, 'One moment.'); assert.deepEqual(h.log, ['hold']); assert.equal(hold(h)?.answeredBy, 'none');
 });
 
-await provesAsync({ ...C, id: 'v6887.s5.f13.the_command_read_is_off_by_default_and_his_trial_switch_turns_it_on_with_plain', sourceRef: 'router/commandRead.ts commandReadNow; router/router.ts readCommandsFirst default deps (v6.8.8.8 s3 R4 returns the trial switch that F13 took out)' }, async () => {
-  const asked: string[] = [], ask = (() => async (_i: string, schema: { name: string }) => { asked.push(schema.name); return { values: { first: 'none', then: 'none' } }; }) as never;
+await provesAsync({ ...C, id: 'v6887.s5.f13.the_command_read_is_off_by_default_and_his_trial_switch_turns_it_on_with_strict', sourceRef: 'router/commandRead.ts commandReadNow; router/router.ts readCommandsFirst default deps (v6.8.8.8 s3 R4 returns the trial switch that F13 took out)' }, async () => {
+  const asked: string[] = [], ask = (() => async (_i: string, schema: { name: string }) => { asked.push(schema.name); return { values: { act: false } }; }) as never;
   try {
     setDeepTrial(false);
     assert.equal(commandReadNow(), null, 'off by default'); assert.equal(await readCommandsFirst('Open Music.', undefined, { ask }), null, 'off: the default read asks nothing'); assert.deepEqual(asked, []);
     setDeepTrial(true);
-    assert.equal(commandReadNow(), 'plain', 'R4: the trial switch turns it on, with the shorter question');
-    const r = await readCommandsFirst('A made-up sentence.', undefined, { ask, shortcutNames: () => [], browserNames: () => [] }); assert.equal(r?.way, 'plain'); assert.deepEqual(r?.commands, []); assert.deepEqual(asked, ['TaiMacCommandKind'], 'a turn that is not a command asks the one question');
+    assert.equal(commandReadNow(), 'strict', 'R4 (s7 A8): the trial switch turns it on, with the safer form');
+    const r = await readCommandsFirst('A made-up sentence.', undefined, { ask, shortcutNames: () => [], browserNames: () => [] }); assert.equal(r?.way, 'strict'); assert.deepEqual(r?.commands, []); assert.deepEqual(asked, ['TaiMacCommandAct'], 'a turn that is not a command asks the one yes or no');
   } finally { setDeepTrial(false); }
   assert.equal(commandReadNow(), null, 'and off again without it');
 });

@@ -151,8 +151,8 @@ await provesAsync({ ...C, id: 'v6887.s5.l4.the_trial_line_names_the_mac_commands
     const sw = () => q(m.host, '[data-sk-deep-trial] [role="switch"]') as HTMLElement, line = () => q(m.host, '[data-sk-deep-trial-line]')?.textContent ?? '', chip = () => q(m.host, '[data-tia-deep-trial]');
     for (const on of [false, true]) {
       if (on) await click(sw());
-      assert.match(line(), /your Mac commands \(open an app, music, a timer, your shortcuts\) are read on this Mac first and run without asking the deep brain/, `${on ? 'on' : 'off'}: the line says what it tries`);
-      assert.match(line(), on ? /^On until LocAI restarts/ : /^Off\. On, /); assert.equal(on ? /The chip at the top says so\.$/.test(line()) : /until LocAI restarts\.$/.test(line()), true);
+      assert.match(line(), /each sentence is read on this Mac first, but none of your Mac commands is run from that read yet, so every sentence still goes to the deep brain|read on this Mac first, but none of your Mac commands is run from that read yet: every sentence still goes to the deep brain/, `${on ? 'on' : 'off'}: the line says what it tries (v6.8.8.8 s7 A8: with no kind allowed yet, nothing is run from the read)`);
+      assert.match(line(), on ? /^On until LocAI restarts/ : /^Off\. On, /); assert.equal(on ? /The chip at the top says so\.$/.test(line()) : /Until LocAI restarts\.$/.test(line()), true);
       assert.doesNotMatch(line(), /this changes nothing now/, 'it no longer says the switch does nothing');
     }
     assert.equal(deepTrialOn(), true); assert.equal(chip()?.textContent, CHIP, 'trial on, no paid card: the chip says it');
