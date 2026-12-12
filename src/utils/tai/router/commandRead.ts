@@ -433,7 +433,7 @@ export async function readCommand(said: string, o: ReadOptions): Promise<Command
         const r = await ask(q), firstMs = Math.round(now() - t0), warm = { firstPrewarmed: r.prewarmed ?? null };
         const pick = (v: unknown) => (kinds.includes(v as string) && (v !== 'shortcut' || sc) ? v as string : 'none');
         const first = pick(r.values?.first), then = first === 'none' ? 'none' : pick(r.values?.then);
-        if (first === 'none') return none(firstMs, `first ${r.values?.first === 'none' ? 'none' : fieldWhy(valuesOf(r.values), 'first', kinds.filter(k => k !== 'none' && (k !== 'shortcut' || sc)))}`, warm);
+        if (first === 'none') return none(firstMs, r.values?.first === 'none' ? 'first none' : fieldWhy(valuesOf(r.values), 'first', kinds.filter(k => k !== 'none' && (k !== 'shortcut' || sc))), warm);
         const named = then !== 'none' ? [first, then] : [first], same = named.length === 2 && named[0] === named[1];
         return { ...settle(said, named, await Promise.all(named.map((k, i) => detail(k, orderOf(same, i)))), firstMs, t0, now, base()), ...warm };
       }

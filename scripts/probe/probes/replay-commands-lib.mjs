@@ -197,6 +197,9 @@ export function keepTrace(ctx, records, said = { told: false }) {
   } catch (e) { say(ctx, `    could not keep the answers in ${file}: ${e?.code ?? e?.message ?? e}`); }
   return file;
 }
+/** An event or a reminder carries his words (`said`), drafted from them; the file keeps sentence ids, never sentences, so
+ *  `said` is left out of what it keeps. Pure. */
+export const unsaid = (c) => (c && typeof c === 'object' && 'said' in c ? { ...c, said: '(his words, not kept)' } : c);
 /** How many kinds or calls came back for a read (D4): the tools session's calls, every one; else the kinds named. Pure. */
 export const cameOf = (read) => (Array.isArray(read?.trace?.calls) ? read.trace.calls.length : (read?.first && read.first !== 'none' ? 1 : 0) + (read?.then && read.then !== 'none' ? 1 : 0));
 /** Rows shared between this run's steps (the collapse step reads the plain and gated steps' first questions). */
@@ -237,7 +240,7 @@ export const runCandidate = (candidate) => async (ctx) => {
     const first = read.trace?.asked?.[0]; if (first && !c.pair) firsts.set(c.id, { values: first.values, ms: first.ms, prewarmed: first.prewarmed ?? null, failed: first.failed ?? null });
     keepTrace(ctx, [{ record: 'read', candidate, id: c.id, set: c.pair ? 'pair' : c.want ? 'command' : 'stay', ok: read.ok, ...(read.error ? { error: read.error } : {}), right: rowRight(row),
       first: read.first, then: read.then, asked: read.trace?.asked ?? [], calls: read.trace?.calls ?? null, ignored: read.trace?.ignored ?? [], reply, toolMode: read.toolMode ?? null,
-      named: read.trace?.named ?? [], why: read.trace?.why ?? null, commands: read.commands, tried: read.tried ?? null, firstMs: read.firstMs, ms: read.ms }], told);
+      named: (read.trace?.named ?? []).map((n) => ({ ...n, command: unsaid(n.command) })), why: read.trace?.why ?? null, commands: read.commands.map(unsaid), tried: read.tried ?? null, firstMs: read.firstMs, ms: read.ms }], told);
   }
   // D2: the collapse step reads plain's and gated's first questions from this run instead of asking them again.
   const share = RUN_SHARE.firstAnswers.get(traceFileOf(ctx)) ?? new Map(); share.set(candidate, firsts); RUN_SHARE.firstAnswers.set(traceFileOf(ctx), share);
