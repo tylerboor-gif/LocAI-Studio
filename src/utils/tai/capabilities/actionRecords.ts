@@ -15,6 +15,8 @@
 //   · A failed outcome write is loud: the dispatcher says so on the reply, and `actionRecordIssues` shows it.
 // Recovery reads these records truthfully: nothing shows as done that was not confirmed.
 
+import { sayDate } from '../dateWords';
+
 const KEY = 'locai:tai:action-records:v1';
 const MAX = 500;
 /** One id per page load: an attempt from another page without an outcome is not still running. */
@@ -151,7 +153,7 @@ export function isUncertainError(e: unknown): boolean {
 /** The sentence TIA says for a record that already exists (a retry, another tab, after a restart). */
 export function existingActionSentence(r: ActionRecord): string {
   const s = actionState(r);
-  if (s === 'completed') return `${r.title} was already done (${new Date(r.outcomeAt ?? r.attemptedAt).toLocaleString()}). I didn't do it again.`;
+  if (s === 'completed') return `${r.title} was already done (${sayDate(r.outcomeAt ?? r.attemptedAt, { time: true })}). I didn't do it again.`;
   if (s === 'failed') return `${r.title} already ran once and failed${r.detail ? `: ${r.detail}` : '.'} Ask me again if you want a new attempt.`;
   if (s === 'in-progress') return `${r.title} is already running. I didn't start it twice.`;
   return `I can't confirm whether ${r.title} happened${r.detail ? ` (${r.detail})` : ''}, so I didn't try again. Check it first, then tell me what to do.`;

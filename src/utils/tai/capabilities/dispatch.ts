@@ -36,6 +36,7 @@ import { whileWorking } from '../hands/events';
 import { resolveOrigin, nonLocalInFlight, originLabel, type TurnOrigin } from '../origin/turnOrigin';
 import { ActionIntentError, DuplicateActionError, beginAction, existingActionSentence, findAction, finishAction, isUncertainError, paramsDigest, type ActionRecord } from './actionRecords';
 import { actionClaimTransport, claimAsRecord, claimSentence } from './actionClaims';
+import { sayDate } from '../dateWords';
 
 export type RequestedBy = 'owner-intent' | 'apple-tool-call' | 'conductor' | 'system';
 /** v6.8.6.6 Gate 2a: `uncertain` — the action was attempted and its effect cannot be confirmed (a timeout, a cancel mid-run). */
@@ -401,7 +402,7 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
     //    queued behind its original sees the original's record.
     if (duplicateGuard && c.duplicateKey && policyEffect(c.effect) !== 'read' && !req.duplicateConfirmed) {
       const hit = await duplicateGuard(c, args);
-      if (hit) return done('duplicate', `You already have ${hit.title} from ${new Date(hit.at).toLocaleString()}. Do it again?`, c, { duplicate: hit }, approval);
+      if (hit) return done('duplicate', `You already have ${hit.title} from ${sayDate(hit.at, { time: true })}. Do it again?`, c, { duplicate: hit }, approval);
     }
     if (req.signal?.aborted) return done('cancelled', 'Cancelled.', c, {}, approval);
     // Corrective TAI02/03/04: authority may expire or be revoked during ANY awaited work, including duplicate checks.

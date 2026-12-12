@@ -6,16 +6,17 @@
 // the minute changing no longer invalidates the cached prompt. Minute precision is unchanged.
 
 /** One plain sentence: weekday, full date with year, local time and the IANA time zone. */
+import { sayDate, sayTime } from './dateWords';
 export function nowLine(d: Date = new Date()): string {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const date = d.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  // v6.8.8.8 s7 Gate S: the one way she says a date (dateWords.ts); this line always carries the year, as it is what tells
+  // every brain which year it is.
+  const date = sayDate(d, { year: 'always' }), time = sayTime(d);
   const short = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(d).find(p => p.type === 'timeZoneName')?.value;
   return `Right now it is ${date}, ${time}, ${tz}${short ? ` (${short})` : ''}, by Ty's Mac clock. Use this for “today”, “tomorrow” and every date and year you say.`;
 }
 
 /** v6.8.7.4 D2 (audit D21): the short form of the same line (Apple's light turns): date, time, whose clock. */
 export function shortNowLine(d: Date = new Date()): string {
-  const date = d.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-  return `It is ${date}, ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}, by Ty's Mac clock.`;
+  return `It is ${sayDate(d, { year: 'always' })}, ${sayTime(d)}, by Ty's Mac clock.`;
 }

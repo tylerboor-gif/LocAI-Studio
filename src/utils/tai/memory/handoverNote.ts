@@ -26,6 +26,7 @@ import { withPriority, RESOURCES } from '../../knowing/workPriority';
 import { nativeInvoke } from '../nativeClient';
 import { ownerWords, OWNER_FRAME } from './packer';
 import { replayRunning } from '../telemetry/replayGate';
+import { sayDate } from '../dateWords';
 
 /** v6.8.8.2 Gate S (S3): 'private-cloud', the sleep pass's rewrite of the about-Ty lines from the cleaned memories. */
 export type HandoverBy = 'apple-model' | 'template' | 'owner-edit' | 'private-cloud';
@@ -52,7 +53,8 @@ const BY_WORDS: Readonly<Record<HandoverBy, string>> = { 'apple-model': "Apple's
 const tidy = (s: string) => s.replace(/\s+/g, ' ').trim();
 const cut = (s: string, n = LINE_MAX) => { const t = tidy(s); if (t.length <= n) return t; const w = t.slice(0, n - 1); return `${w.slice(0, Math.max(w.lastIndexOf(' '), n * 0.6))}…`; };
 const firstSentence = (s: string) => { const t = tidy(s); const m = /^(.{20,}?[.!?])\s/.exec(t); return cut(m ? m[1]! : t); };
-export const noteDay = (at: number) => new Date(at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+// v6.8.8.8 s7 Gate S: the note's days are the one way she says a date (dateWords.ts). `now` is for tests.
+export const noteDay = (at: number, now?: number) => sayDate(at, { now });
 export const clockTime = (at: number) => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase();
 
 /* ── what may go in ─────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -78,9 +80,9 @@ export function noteSources(memories: readonly TaiMemory[], openLoops: readonly 
 }
 
 /* ── the plain template (no model) ─────────────────────────────────────────────────────────────────────────────── */
-export const latelyLine = (at: number, text: string) => `${noteDay(at)}: ${text}`;
-export function templateSections(src: NoteSources): Record<HandoverSection, HandoverLine[]> {
-  return { about: src.about.map(text => ({ text })), inProgress: src.inProgress.map(text => ({ text })), lately: src.lately.map(e => ({ text: latelyLine(e.at, firstSentence(e.text)), at: e.at })) };
+export const latelyLine = (at: number, text: string, now?: number) => `${noteDay(at, now)}: ${text}`;
+export function templateSections(src: NoteSources, now?: number): Record<HandoverSection, HandoverLine[]> {
+  return { about: src.about.map(text => ({ text })), inProgress: src.inProgress.map(text => ({ text })), lately: src.lately.map(e => ({ text: latelyLine(e.at, firstSentence(e.text), now), at: e.at })) };
 }
 
 /* ── Apple's on-device model, grounded ─────────────────────────────────────────────────────────────────────────── */
@@ -101,7 +103,7 @@ export const NOTE_SCHEMA = Object.freeze({ name: 'HandoverNote', fields: [
 ] });
 const lines = (v: unknown) => String(v ?? '').split(/\n+/).map(l => tidy(l.replace(/^[-•*]\s*/, ''))).filter(Boolean);
 /** Ask Apple's model to condense the chosen lines. Throws when the model fails or any part comes back ungrounded. */
-export async function appleSections(src: NoteSources, decide: NoteDecide, signal?: AbortSignal): Promise<Record<HandoverSection, HandoverLine[]>> {
+export async function appleSections(src: NoteSources, decide: NoteDecide, signal?: AbortSignal, now?: number): Promise<Record<HandoverSection, HandoverLine[]>> {
   const prompt = [
     'Rewrite these notes as TIA\'s handover note. Keep each line short (under 20 words).',
     `About (at most ${ABOUT_MAX}):\n${src.about.map(l => `- ${l}`).join('\n') || '(none)'}`,
@@ -115,7 +117,7 @@ export async function appleSections(src: NoteSources, decide: NoteDecide, signal
   for (const l of lines(v.lately)) {
     const m = /^(\d+)\s*[:.)-]\s*(.+)$/.exec(l), i = m ? Number(m[1]) - 1 : -1, e = src.lately[i];
     if (!e || seen.has(i) || explicitOnly(m![2]) || !grounded(m![2]!, e.text)) continue;
-    seen.add(i); lately.push({ text: latelyLine(e.at, cut(m![2]!)), at: e.at });
+    seen.add(i); lately.push({ text: latelyLine(e.at, cut(m![2]!), now), at: e.at });
   }
   lately.sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
   // Every part that had something to say must come back grounded, or the note is LocAI's template (never half model).
@@ -150,11 +152,11 @@ export const asHis = (text: string): string => (FIRST_PERSON.test(text) && !TY_F
 const shown = (k: HandoverSection, l: HandoverLine) => (k === 'lately' ? l.text : asHis(l.text));
 // The persona labels the block as TAI's own note (persona.ts HANDOVER_HEADER); this line says when and by what it was
 // written (house rule 4), and carries the one instruction that goes with it.
-const header = (note: Pick<HandoverNote, 'writtenAt' | 'by'>) => `(Written ${noteDay(note.writtenAt)} at ${clockTime(note.writtenAt)} by ${BY_WORDS[note.by]}. Background from earlier conversations: maybe out of date, never the current state. ${NOTE_GUIDANCE})`;
-const compactHeader = (note: Pick<HandoverNote, 'writtenAt' | 'by'>) => `(${noteDay(note.writtenAt)}, by ${note.by === 'apple-model' ? "Apple's model" : note.by === 'template' ? 'a template' : note.by === 'private-cloud' ? "Apple's private cloud" : 'Ty'}; background only. A fresh conversation's first reply may use one fact naturally; never recite it.)`;
+const header = (note: Pick<HandoverNote, 'writtenAt' | 'by'>, now?: number) => `(Written ${sayDate(note.writtenAt, { time: true, now })} by ${BY_WORDS[note.by]}. Background from earlier conversations: maybe out of date, never the current state. ${NOTE_GUIDANCE})`;
+const compactHeader = (note: Pick<HandoverNote, 'writtenAt' | 'by'>, now?: number) => `(${noteDay(note.writtenAt, now)}, by ${note.by === 'apple-model' ? "Apple's model" : note.by === 'template' ? 'a template' : note.by === 'private-cloud' ? "Apple's private cloud" : 'Ty'}; background only. A fresh conversation's first reply may use one fact naturally; never recite it.)`;
 /** Qwen's form: every part, cut at whole lines to QWEN_NOTE_CHARS (latest-first parts keep their newest lines). */
-export function renderNote(note: HandoverNote, max = QWEN_NOTE_CHARS): string {
-  const out = [header(note)];
+export function renderNote(note: HandoverNote, max = QWEN_NOTE_CHARS, now?: number): string {
+  const out = [header(note, now)];
   let used = out[0]!.length;
   for (const k of HANDOVER_SECTIONS) {
     const ls = note.sections[k]; if (!ls.length) continue;
@@ -167,8 +169,8 @@ export function renderNote(note: HandoverNote, max = QWEN_NOTE_CHARS): string {
   return out.length > 1 ? out.join('\n') : '';
 }
 /** Apple's form: pinned lines first, then About Ty, then the newest Lately line, cut at whole lines to APPLE_NOTE_CHARS. */
-export function renderCompactNote(note: HandoverNote, max = APPLE_NOTE_CHARS): string {
-  const head = compactHeader(note);
+export function renderCompactNote(note: HandoverNote, max = APPLE_NOTE_CHARS, now?: number): string {
+  const head = compactHeader(note, now);
   const all = HANDOVER_SECTIONS.flatMap(k => note.sections[k].map(l => ({ k, l })));
   const order = [...all.filter(x => x.l.pinned), ...note.sections.about.filter(l => !l.pinned).map(l => ({ k: 'about' as const, l })), ...note.sections.lately.filter(l => !l.pinned).slice(0, 1).map(l => ({ k: 'lately' as const, l }))];
   const out: string[] = []; let used = head.length;
@@ -210,10 +212,10 @@ export async function writeHandoverNote(deps: HandoverDeps = {}): Promise<Handov
   const [memories, prev, loops] = await Promise.all([(deps.list ?? (() => memoryList({ limit: 2000 })))(), (deps.get ?? handoverGet)().catch(() => null), (deps.openLoops ?? (async () => []))().catch(() => [])]);
   const src = noteSources(memories, loops);
   const decide = deps.decide === undefined ? appleNoteDecide : deps.decide;
-  let by: HandoverBy = 'template', fresh = templateSections(src);
+  let by: HandoverBy = 'template', fresh = templateSections(src, now());
   if (decide && (src.about.length || src.inProgress.length || src.lately.length)) {
-    try { fresh = await appleSections(src, decide, deps.signal); by = 'apple-model'; }
-    catch { if (deps.signal?.aborted) throw deps.signal.reason ?? new Error('cancelled'); fresh = templateSections(src); by = 'template'; }   // the model failed or was unavailable: the plain template
+    try { fresh = await appleSections(src, decide, deps.signal, now()); by = 'apple-model'; }
+    catch { if (deps.signal?.aborted) throw deps.signal.reason ?? new Error('cancelled'); fresh = templateSections(src, now()); by = 'template'; }   // the model failed or was unavailable: the plain template
   }
   const note = fitNote({ schema: 'locai-tai-handover/1', writtenAt: now(), by, sections: mergeKept(prev, fresh) });
   return (deps.put ?? handoverPut)(note);

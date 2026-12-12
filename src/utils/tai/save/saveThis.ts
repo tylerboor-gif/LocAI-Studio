@@ -14,6 +14,7 @@ import { dispatchCapability } from '../capabilities/dispatch';
 import { whileWorking } from '../hands/events';
 import { saveMarkdownToProject } from '../scribe/minutesDelivery';
 import { NOTES_SHORTCUT, runShortcut } from '../senses/shortcuts';
+import { sayDate } from '../dateWords';
 
 export const SAVE_WHAT = ['conversation', 'write-up', 'notes'] as const;
 export const SAVE_WHERE = ['project', 'apple-notes', 'folder', 'unsaid'] as const;
@@ -72,7 +73,9 @@ const saveThisNow: SaveThis = async (text, context, deps) => {
   const signal = context.signal;
   let ask: SaveAsk;
   try { ask = await (deps.read ?? appleSaveRead)(text, signal); } catch { ask = { what: 'conversation', where: 'unsaid', project: '' }; }
-  const day = (deps.now?.() ?? new Date()).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  // v6.8.8.8 s7 Gate S: the document's heading says its day the one way she says a date (dateWords.ts), with the year, as
+  // a kept document is read in years to come; the file name follows the heading.
+  const day = sayDate(deps.now?.() ?? new Date(), { year: 'always' });
   // The document: this conversation exactly, or the deep seat's write-up of it.
   let doc: string;
   if (ask.what === 'conversation') doc = conversationMarkdown(context.history ?? [], `Conversation with TIA – ${day}`);

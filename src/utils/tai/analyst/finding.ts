@@ -7,6 +7,7 @@
 // A Finding always carries evidence (an issue, a commit, a job, a web page). One without evidence is never written.
 // Nothing here starts anything: a Finding only says what fits (its actions), and Ty presses the button.
 import type { PacketField } from '../../modelDiscovery';
+import { sayDate } from '../dateWords';
 
 export type FindingSubject = 'cleanup' | 'model-packet';
 export type FindingKind = 'issue-addressed' | 'housekeeping' | 'job-follow-up' | 'packet';
@@ -132,7 +133,7 @@ export function openProposals(all: readonly Finding[], subject: FindingSubject =
 }
 /** Gate A8: why a proposal is on Today, shown on demand. From what LocAI checked, never the model's words. */
 export function proposalWhy(f: Pick<Finding, 'code' | 'evidence' | 'createdAt'>): string {
-  const when = new Date(f.createdAt).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  const when = sayDate(f.createdAt);   // v6.8.8.8 s7 Gate S: dateWords.ts
   const what: Record<string, string> = {
     addressed: 'TIA read the issue and a later commit, and her check (citing both) said the commit already does what the issue asks.',
     'duplicate-title': 'These open issues have the same title once case and punctuation are ignored.',

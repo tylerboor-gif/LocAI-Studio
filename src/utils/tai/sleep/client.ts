@@ -3,6 +3,7 @@
 // handover note's rewrite once the pass says the cleaned set is ready. The pass itself runs in the launcher.
 
 import type { NightReport } from '../../../../scripts/tai-store/nightReport.mjs';
+import { sayDate } from '../dateWords';
 
 type Fetch = typeof fetch;
 let fetchImpl: Fetch = (...a) => fetch(...a);
@@ -107,7 +108,7 @@ const WHY_WORDS: Record<string, string> = {
   paused: 'paused by you', 'idle-work-off': '“Idle work” is off in What TIA may do without asking', conversation: 'waiting for the conversation to end',
   'memory-critical': 'waiting: memory pressure is critical', 'not-yet': 'next after 30 quiet minutes or overnight', overnight: 'overnight', quiet: 'the Mac has been quiet', asked: 'asked',
 };
-const ago = (t: number, now: number) => { const m = Math.round((now - t) / 60_000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
+const ago = (t: number, now: number) => { const m = Math.round((now - t) / 60_000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : sayDate(t, { now }); };   // v6.8.8.8 s7 Gate S: dateWords.ts
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** Health › "Sleep: last ran …". v6.8.8.2 Gate S (S4): what the pass looked at, its candidates and what it kept, and which

@@ -3,6 +3,7 @@
 // "in 10 days", "this weekend". Anything else is the v6.8.5 default (today and the next 6 days). A range never exceeds
 // 90 days and never starts before today's midnight minus nothing (past days are allowed only when named: "yesterday").
 import { CALENDAR_RANGE_MAX_DAYS } from '../capabilities/declared';
+import { sayDate } from '../dateWords';
 
 export interface CalendarRange { start: Date; end: Date; label: string; isDefault: boolean }
 const DAY = 86400000;
@@ -10,8 +11,8 @@ const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'frida
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
-const fmt = (d: Date) => d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-const one = (d: Date, label?: string): CalendarRange => ({ start: d, end: addDays(d, 1), label: label ?? fmt(d), isDefault: false });
+// v6.8.8.8 s7 Gate S: a named day's label is the one way she says a date (dateWords.ts), measured from the turn's now.
+const oneDay = (now: Date) => (d: Date, label?: string): CalendarRange => ({ start: d, end: addDays(d, 1), label: label ?? sayDate(d, { now }), isDefault: false });
 
 export const DEFAULT_CALENDAR_DAYS = 7;
 export const defaultCalendarRange = (now: Date): CalendarRange => ({ start: midnight(now), end: addDays(midnight(now), DEFAULT_CALENDAR_DAYS), label: `the next ${DEFAULT_CALENDAR_DAYS} days`, isDefault: true });
@@ -19,7 +20,7 @@ export const defaultCalendarRange = (now: Date): CalendarRange => ({ start: midn
 /** The day range a calendar question asks about (local time). */
 export function calendarRange(text: string, now = new Date()): CalendarRange {
   const t = text.toLowerCase().replace(/[’']/g, "'");
-  const today = midnight(now);
+  const today = midnight(now), one = oneDay(now);
   if (/\btoday\b|\btonight\b|\bthis (?:morning|afternoon|evening)\b/.test(t)) return one(today, 'today');
   if (/\bday after tomorrow\b/.test(t)) return one(addDays(today, 2));
   if (/\btomorrow\b/.test(t)) return one(addDays(today, 1), 'tomorrow');

@@ -187,8 +187,8 @@ await provesAsync({ ...C, id: 'v6873.d2.episodes_and_the_idle_queue', sourceRef:
   assert.equal(pastConversationQuestion('What did we decide about the projector last week?'), true); assert.equal(pastConversationQuestion('What is a short-throw projector?'), false);
   const search = (async (q: any) => s.search(q)) as never;
   const m = await recallFor('What did we decide about the projector last week?', undefined, search, { entry: async () => { throw new Error('none'); }, list: async () => [] }, 'u-now');
-  assert.match(m!.full.text, /Past conversations with Ty/); assert.match(m!.full.text, /- Friday, November 6, 2026: You planned the desk projector and decided on a short-throw model/);
-  assert.match(m!.compact.text, /November 6, 2026/);
+  assert.match(m!.full.text, /Past conversations with Ty/); assert.match(m!.full.text, /- Friday, November 6(?:, 2026)?: You planned the desk projector and decided on a short-throw model/);   // v6.8.8.8 s7 Gate S (rule 19): the year only when it is not this year
+  assert.match(m!.compact.text, /Friday, November 6(?:, 2026)?:/);
   assert.equal(await recallFor('What is a short-throw projector?', undefined, search), null, 'no episode for an ordinary question');
   // Checkpoint A: "last time" names no topic; the newest conversation comes along anyway, and a one-question session is one.
   const one = { sessionId: 'tai-piano', mode: 'qwen-apple', startedAt: started + 86_400_000, summary: 'You asked why pianos count as percussion instruments; TAI explained the hammers striking the strings.',
@@ -197,10 +197,11 @@ await provesAsync({ ...C, id: 'v6873.d2.episodes_and_the_idle_queue', sourceRef:
   assert.equal((await s.search({ text: 'x', kinds: ['episode'], recent: true, limit: 1 })).hits[0].memory.sourceRefs[0], 'transcript:tai-piano', 'newest first, whatever the wording');
   assert.equal((await s.search({ text: 'x', recent: true })).basis !== 'recent', true, 'recent only applies with kinds');
   const last = await recallFor('What did we talk about last time?', undefined, search, { entry: async () => { throw new Error('none'); }, list: async () => [] }, 'u-last');
-  assert.match(last!.full.text.split('\n').filter(l => l.startsWith('- '))[0]!, /^- Saturday, November 7, 2026: You asked why pianos/, 'the newest conversation is listed first, dated');
-  assert.equal(last!.episodes![0]!.day, 'Saturday, November 7, 2026');
+  assert.match(last!.full.text.split('\n').filter(l => l.startsWith('- '))[0]!, /^- Saturday, November 7(?:, 2026)?: You asked why pianos/, 'the newest conversation is listed first, dated');
+  // v6.8.8.8 s7 Gate S (rule 19): the one way she says a date (dateWords.ts): the year only when it is not this year.
+  assert.match(last!.episodes![0]!.day, /^Saturday, November 7(?:, 2026)?$/);
   // The date is added when a reply answers from a conversation without saying when it was; never twice, never to an unrelated reply.
-  assert.equal(episodeDateNote('We talked about why pianos count as percussion instruments: the hammers striking strings.', last!.episodes), ' That conversation was on Saturday, November 7, 2026.');
+  assert.equal(episodeDateNote('We talked about why pianos count as percussion instruments: the hammers striking strings.', last!.episodes), ` That conversation was on ${last!.episodes![0]!.day}.`);
   assert.equal(episodeDateNote('On Saturday we talked about pianos as percussion instruments and hammers striking strings.', last!.episodes), '');
   assert.equal(episodeDateNote("I don't have anything about that.", last!.episodes), '');
 });

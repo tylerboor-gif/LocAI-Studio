@@ -14,6 +14,7 @@ import { actionStatesFor } from '../capabilities/actionState';
 import { nativeConsentGrant, nativeInvoke } from '../nativeClient';
 import { dayOf, timesOf } from './calendarDraft';
 import { PERSONA_RECORD } from '../personaRecord';
+import { sayDate } from '../dateWords';
 
 export const REMINDER_REVIEW_TOOL = 'tai_reminder_create';
 const REVIEW_MS = 5 * 60_000;
@@ -25,9 +26,8 @@ export interface ReminderPreview { title: string; listId: string; list: string; 
 export interface MadeReminder { created: boolean; reminderId: string; title: string; list: string; listId: string; due?: string; allDay: boolean }
 
 const tidy = (t: string) => t.replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
-const dueWords = (iso: string, allDay: boolean) => allDay
-  ? new Date(iso).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
-  : new Date(iso).toLocaleString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+// v6.8.8.8 s7 Gate S: the one way she says a date (dateWords.ts); an all-day reminder has no time.
+const dueWords = (iso: string, allDay: boolean, now?: Date) => sayDate(iso, { time: !allDay, now });
 
 /** "Remind me to …", or a reminder to add / make / set / create. A question about reminders is not one. Pure. */
 export function reminderCreateRequest(text: string): boolean {
@@ -102,7 +102,7 @@ export function draftReminder(text: string, now = new Date()): ReminderDraft {
   }
   const c = times.start as { h: number; m: number };
   const due = new Date(base.getFullYear(), base.getMonth(), base.getDate(), c.h, c.m);
-  if (due.getTime() < now.getTime() - 60000) return { kind: 'unclear', missing: ['a time that hasn’t passed'], sentence: `I didn’t make a reminder: ${dueWords(due.toISOString(), false)} has already passed. Which day did you mean?` };
+  if (due.getTime() < now.getTime() - 60000) return { kind: 'unclear', missing: ['a time that hasn’t passed'], sentence: `I didn’t make a reminder: ${dueWords(due.toISOString(), false, now)} has already passed. Which day did you mean?` };
   if (due.getTime() - now.getTime() > 2 * 366 * DAY) return { kind: 'unclear', missing: ['a day within two years'], sentence: 'I didn’t make a reminder: that day is more than two years away. Please check the year.' };
   return { kind: 'draft', title: title!, due, allDay: false, listName };
 }
@@ -173,7 +173,7 @@ export async function proposeReminder(preview: ReminderPreview, ctx: { turnId?: 
   const run = await (deps.dispatch ?? dispatchCapability)<MadeReminder>({ id: 'sense.reminders.create', args: bind, requestedBy: 'owner-intent', turnId: ctx.turnId, sessionId: ctx.sessionId, signal: ctx.signal,
     why: ctx.why ?? `Make the reminder “${preview.title}” (your request)`, approve: reminderReview(preview, ctx.signal, deps.review), ...(ctx.actionId ? { actionId: ctx.actionId } : {}) });
   if (run.status === 'cancelled' && ctx.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
-  if (run.status === 'duplicate') return { kind: 'not-made', why: 'duplicate', sentence: `I didn’t make it again: “${run.duplicate?.title ?? preview.title}” was already made${run.duplicate ? ` at ${new Date(run.duplicate.at).toLocaleString()}` : ''}.` };
+  if (run.status === 'duplicate') return { kind: 'not-made', why: 'duplicate', sentence: `I didn’t make it again: “${run.duplicate?.title ?? preview.title}” was already made${run.duplicate ? ` on ${sayDate(run.duplicate.at, { time: true })}` : ''}.` };
   if (run.status === 'declined') {
     const noAnswer = actionStatesFor(ctx.turnId ?? '').some(a => a.capabilityId === 'sense.reminders.create' && a.by === 'no answer');
     return noAnswer ? { kind: 'not-made', why: 'no-answer', sentence: `Nothing was made: no one approved “${preview.title}” in time.` } : { kind: 'not-made', why: 'declined', sentence: `Okay, I didn’t make “${preview.title}”. Nothing was added to Reminders.` };

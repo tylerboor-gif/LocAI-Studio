@@ -9,6 +9,7 @@ import type { CapabilitySnapshot } from './resolve';
 import type { TaiCapability } from '../contracts';
 import { dispatchCapability } from './dispatch';
 import { capabilityAsksFirst } from '../shortcutPrefs';
+import { sayDate } from '../dateWords';
 import './bindings';
 import '../senses/calendar';
 import '../senses/spotlight';
@@ -63,7 +64,7 @@ export function appleToolList(snapshot: CapabilitySnapshot): AppleToolSet {
 }
 
 const bound = (t: string) => t.length <= APPLE_TOOL_LIMITS.maxResultChars ? t : `${t.slice(0, APPLE_TOOL_LIMITS.maxResultChars - 1)}…`;
-const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+const day = (iso: string) => sayDate(iso);   // v6.8.8.8 s7 Gate S: the one way she says a date
 
 /** The compact text the model reads for a tool result. */
 export function renderAppleToolResult(id: string, value: unknown): string {

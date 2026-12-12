@@ -4,6 +4,8 @@
 // one nearest the day it corrects (so "actually Saturday" after Friday Dec 11 is Saturday Dec 12), else the next one from
 // today. Calendar words only (weekday and month names); nothing here reads what Ty means. Pure.
 
+import { sayDate, sayDateRange } from '../dateWords';
+
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -20,10 +22,15 @@ export function dayOf(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, 12);
-/** "Sat, Dec 12, 2026": every date she reads out carries its year (Gate S R2). */
-export function sayDay(day: string): string {
+/** "Saturday, December 12" (", 2027" in another year): the one way she says a date (dateWords.ts, v6.8.8.8 s7 Gate S). */
+export function sayDay(day: string, now?: number): string {
   const d = dayDate(day);
-  return d ? d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : day;
+  return d ? sayDate(d, { now }) : day;
+}
+/** Two YYYY-MM-DD days as one span: "Saturday, December 12 to Monday, December 14"; one day when they are the same. */
+export function sayDays(from: string, to: string, now?: number): string {
+  const a = dayDate(from), b = dayDate(to);
+  return a && b ? sayDateRange(a, b, { now }) : `${sayDay(from, now)} to ${sayDay(to, now)}`;
 }
 
 const monthIn = (w: string) => MONTHS.findIndex(m => w.length >= 3 && m.startsWith(w));

@@ -13,7 +13,7 @@ export function newErrandId(now = Date.now(), rnd = Math.random): string {
   return `errand-${now.toString(36)}${Math.floor(rnd() * 36 ** 4).toString(36).padStart(4, '0')}`;
 }
 /** A field's value as she says it: a day with its year, else the words. */
-export const fieldSaid = (f: ErrandFieldValue | undefined): string => (f ? (f.day ? sayDay(f.day) : f.value) : '');
+export const fieldSaid = (f: ErrandFieldValue | undefined, now?: number): string => (f ? (f.day ? sayDay(f.day, now) : f.value) : '');
 /** The fields still without a value. */
 export function missingOf(e: Pick<Errand, 'fields'>): ErrandField[] { return TRIP_FIELDS.filter(k => !e.fields[k]?.value); }
 /** Every field has a value and Ty confirmed it (or said it himself). */
@@ -21,10 +21,10 @@ export function readyOf(e: Pick<Errand, 'fields'>): boolean { return TRIP_FIELDS
 /** The state a record is in from its fields (a closed one stays closed). */
 export function stateOf(e: Errand): Errand['state'] { return e.state === 'closed' ? 'closed' : readyOf(e) ? 'ready' : 'asking'; }
 
-/** "Chicago · Sat, Dec 12, 2026 to Mon, Dec 14, 2026": the terms she gathered, for Today and her lines. */
-export function termsLine(e: Pick<Errand, 'fields' | 'place'>): string {
+/** "Chicago · Saturday, December 12 to Monday, December 14": the terms she gathered, for Today and her lines. */
+export function termsLine(e: Pick<Errand, 'fields' | 'place'>, now?: number): string {
   const where = e.fields.destination?.value || e.place;
-  const leaves = fieldSaid(e.fields.leaves), back = fieldSaid(e.fields.returns);
+  const leaves = fieldSaid(e.fields.leaves, now), back = fieldSaid(e.fields.returns, now);
   const days = leaves && back ? `${leaves} to ${back}` : leaves ? `leaving ${leaves}` : back ? `back ${back}` : '';
   return [where, days].filter(Boolean).join(' · ');
 }
@@ -71,7 +71,7 @@ export function withAnswer(e: Errand, a: { answer: 'confirm' | 'change'; changes
     if (c && c.value) {
       const before = fields[k];
       fields[k] = { value: c.value, ...(c.day ? { day: c.day } : {}), from: 'ty', confirmed: true, at: a.now };
-      revisions.push({ at: a.now, field: k, from: fieldSaid(before), to: c.day ? sayDay(c.day) : c.value });
+      revisions.push({ at: a.now, field: k, from: fieldSaid(before, a.now), to: c.day ? sayDay(c.day, a.now) : c.value });
     } else if (fields[k]?.value) fields[k] = { ...fields[k]!, confirmed: true };
   }
   const next: Errand = { ...e, fields, revisions: revisions.slice(-30) };

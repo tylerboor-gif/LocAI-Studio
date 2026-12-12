@@ -4,6 +4,8 @@
 // the usage log counts every private-cloud call, whichever way it went), and the plain lines both pages show. Nothing
 // here sends a prompt; Gate A changes nothing about how TIA answers.
 
+import { sayDate } from '../dateWords';
+
 type Fetch = typeof fetch;
 let fetchImpl: Fetch = (...a) => fetch(...a);
 export function setPccServeTransportForTests(f: Fetch | null): void { fetchImpl = f ?? ((...a) => fetch(...a)); }
@@ -53,7 +55,8 @@ export function notePccShortcutCall(ok: boolean): void {
 export const SHORTCUT_REACHED_CLOUD = Object.freeze(['ok', 'failed', 'timed-out', 'runner-lost', 'non-text']);
 
 const time = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-const when = (t: number, now: number) => (new Date(t).toDateString() === new Date(now).toDateString() ? time(t) : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + time(t));
+// v6.8.8.8 s7 Gate S: another day is the one way she says a date (dateWords.ts); today is the time alone.
+const when = (t: number, now: number) => (new Date(t).toDateString() === new Date(now).toDateString() ? time(t) : sayDate(t, { time: true, now }));
 
 /** Native capabilities: where the private cloud runs, and what the start-up check said (A1b). */
 export function pccRouteLine(s: PccServeStatus): string | null {

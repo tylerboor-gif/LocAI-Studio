@@ -24,7 +24,7 @@ import { shelfStatus, searchShelfDetailed, verifyPassages } from '../../knowing/
 import { errandsList, errandSave, errandClose, type Errand, type ErrandEvidence, type ErrandTried, type ErrandFieldValue, type ErrandField } from '../standing/client';
 import type { TaiResponderContext } from '../responder';
 import { PERSONA_RECORD } from '../personaRecord';
-import { dayOf, sayDay, resolveDay, clockOf } from './days';
+import { dayOf, sayDay, sayDays, resolveDay, clockOf } from './days';
 import { newTripErrand, withFindings, withAnswer, termsLine, fieldSaid, missingOf, FIELD_WORD, TRIP_FIELDS } from './record';
 import { bookingStart, bookingYes, bookingStop, bookingGet, bookingProvide, bookingGoOn, bookingPaid, bookingEmail, type Booking, type BookingNeed, type BookingSite } from '../standing/client';
 import { alreadyLine, outcomeLine, termsSentence, NEED_WORD } from './booking';
@@ -155,7 +155,7 @@ export async function findTrip(place: string, ctx: TaiResponderContext, deps: Re
   if (!src.calendar) tried.push({ at, what: 'Calendar', source: 'calendar', outcome: 'not-approved', detail: 'Reading the calendar is off.' });
   else reads.push(d.calendar(new Date(now - 86_400_000), new Date(now + TRIP_AHEAD_DAYS * 86_400_000), ctx).then(events => {
     const hits = events.filter(e => namesPlace(`${e.title} ${e.location ?? ''}`, place)).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
-    for (const e of hits.slice(0, 5)) { const days = eventDays(e); evidence.push({ id: `calendar:${e.eventId ?? e.start}`, source: 'calendar', title: e.title, when: days ? `${sayDay(days.leaves)} to ${sayDay(days.returns)}` : '', detail: e.location ?? '', at }); }
+    for (const e of hits.slice(0, 5)) { const days = eventDays(e); evidence.push({ id: `calendar:${e.eventId ?? e.start}`, source: 'calendar', title: e.title, when: days ? sayDays(days.leaves, days.returns, now) : '', detail: e.location ?? '', at }); }
     const first = hits[0], days = first ? eventDays(first) : null;
     if (first && days) {
       const ref = `calendar:${first.eventId ?? first.start}`;
@@ -167,7 +167,7 @@ export async function findTrip(place: string, ctx: TaiResponderContext, deps: Re
   // Mail: subjects naming the place, the last 120 days (sender, subject and date only).
   if (sealed) { /* A3: not read (said above) */ } else if (!src.mail) tried.push({ at, what: 'Mail', source: 'mail', outcome: 'not-approved', detail: 'Reading Mail is off.' });
   else reads.push(d.mail(place, new Date(now - TRIP_BACK_DAYS * 86_400_000), ctx).then(msgs => {
-    for (const m of msgs.slice(0, 5)) evidence.push({ id: `mail:${m.ref}`, source: 'mail', title: m.subject, when: m.date ? sayDay(dayOf(new Date(m.date))) : '', detail: m.from ? `from ${m.from}` : '', at });
+    for (const m of msgs.slice(0, 5)) evidence.push({ id: `mail:${m.ref}`, source: 'mail', title: m.subject, when: m.date ? sayDay(dayOf(new Date(m.date)), now) : '', detail: m.from ? `from ${m.from}` : '', at });
     tried.push({ at, what: 'Mail subjects, last 120 days', source: 'mail', outcome: msgs.length ? 'found' : 'nothing', detail: `${msgs.length} message${msgs.length === 1 ? '' : 's'}` });
   }, e => { tried.push({ at, what: 'Mail', source: 'mail', outcome: failed(e), detail: String((e as Error)?.message ?? e).slice(0, 160) }); }));
   // The Shelf: its own search over the folders Ty put on it (no word "shelf" needed), checked against the files.
@@ -180,7 +180,7 @@ export async function findTrip(place: string, ctx: TaiResponderContext, deps: Re
   // Spotlight: file names with the place, changed in the last 120 days, in the folders Ty chose.
   if (sealed) { /* A3 */ } else if (!src.spotlight) tried.push({ at, what: 'Files', source: 'spotlight', outcome: 'not-approved', detail: 'Finding files is off.' });
   else reads.push(d.spotlight(place, new Date(now - TRIP_BACK_DAYS * 86_400_000), ctx).then(files => {
-    for (const f of files.slice(0, 3)) evidence.push({ id: `spotlight:${f.path}`, source: 'spotlight', title: f.name, when: f.modified ? sayDay(dayOf(new Date(f.modified))) : '', detail: f.path, at });
+    for (const f of files.slice(0, 3)) evidence.push({ id: `spotlight:${f.path}`, source: 'spotlight', title: f.name, when: f.modified ? sayDay(dayOf(new Date(f.modified)), now) : '', detail: f.path, at });
     tried.push({ at, what: 'Files, last 120 days', source: 'spotlight', outcome: files.length ? 'found' : 'nothing', detail: `${files.length} file${files.length === 1 ? '' : 's'}` });
   }, e => { tried.push({ at, what: 'Files', source: 'spotlight', outcome: failed(e), detail: String((e as Error)?.message ?? e).slice(0, 160) }); }));
   await Promise.all(reads);
@@ -189,7 +189,7 @@ export async function findTrip(place: string, ctx: TaiResponderContext, deps: Re
 
 const SOURCE_WORD: Record<string, string> = { calendar: 'your calendar', mail: 'Mail', shelf: 'the Shelf', spotlight: 'your files' };
 /** Her line after a read: what she found, each with its source, then the question. Host-written from the record. Pure. */
-export function foundLine(e: Errand): string {
+export function foundLine(e: Errand, now?: number): string {
   const where = e.fields.destination?.value || e.place;
   if (!where) return 'Which trip do you mean? Tell me where you are going.';
   // v6.8.8.7 s5 (F4): each source and each finding once (a re-read of an open errand adds its rows again).
@@ -198,10 +198,10 @@ export function foundLine(e: Errand): string {
   const offLine = off.length ? ` I didn't look in ${off.join(' or ')}, because ${off.length === 1 ? 'that is' : 'those are'} off.` : '';
   const missing = missingOf(e);
   if (!seen.length) return `I didn't find your ${where} trip.${offLine} ${missing.length ? `Tell me ${missing.map(k => FIELD_WORD[k]).join(' and ')}.` : ''}`.replace(/\s+/g, ' ').trim();
-  const ask = missing.length ? `Tell me ${missing.map(k => FIELD_WORD[k]).join(' and ')}.` : `Leaving ${fieldSaid(e.fields.leaves)} and back ${fieldSaid(e.fields.returns)}: is that right?`;
+  const ask = missing.length ? `Tell me ${missing.map(k => FIELD_WORD[k]).join(' and ')}.` : `Leaving ${fieldSaid(e.fields.leaves, now)} and back ${fieldSaid(e.fields.returns, now)}: is that right?`;
   return `I found your ${where} trip. ${seen.join(' ')}${offLine} ${ask}`.replace(/\s+/g, ' ').trim();
 }
-export function readyLine(e: Errand): string { return `Got it: ${termsLine(e)}. That's ready to act and it's on Today. I won't book or press anything.`; }
+export function readyLine(e: Errand, now?: number): string { return `Got it: ${termsLine(e, now)}. That's ready to act and it's on Today. I won't book or press anything.`; }
 
 /** v6.8.8.6 session 6: the booking wish on an errand, with what he said this time (site, lot, times, plate) over what it had. */
 const SITES: readonly BookingSite[] = ['parkrdu', 'practice'];
@@ -272,7 +272,7 @@ export async function startErrand(text: string, ctx: TaiResponderContext, deps: 
   const base = wants || plate || base0.booking ? { ...base0, booking: bookingOf(base0.booking, { wanted: wants, plate, v }) } : base0;
   if (!place && !open) {
     const saved = await store({ ...base, state: 'asking', missing: missingOf(base) }, undefined, deps, s => s);
-    const line = foundLine(saved);
+    const line = foundLine(saved, now);
     askAgain(ctx, saved.id, line, now);
     routeOf(ctx, saved, 'Ty asked her to do an errand; she asked where the trip is to.', 'started');
     return line;
@@ -281,7 +281,7 @@ export async function startErrand(text: string, ctx: TaiResponderContext, deps: 
   const saved = await store(withFindings(base, found), open?.rev, deps, s => withFindings(s, found));
   routeOf(ctx, saved, `Ty asked her to do an errand: she read the sources he approved (${found.tried.map(t => `${t.what}: ${t.outcome}`).join('; ')}).`, 'started');
   if (saved.state === 'ready') return afterReady(saved, ctx, deps, now);
-  const line = foundLine(saved);
+  const line = foundLine(saved, now);
   askAgain(ctx, saved.id, line, now);
   return line;
 }
@@ -296,7 +296,7 @@ export async function reviseErrand(text: string, ctx: TaiResponderContext, deps:
   const decide = deps.decide ?? appleDecide, now = (deps.now ?? Date.now)();
   const e = (await (deps.list ?? errandsList)().catch(() => ({ errands: [] as Errand[] }))).errands.find(x => x.id === q.errandId);
   if (!e || e.state === 'closed') { asked = null; return null; }
-  const facts = TRIP_FIELDS.map(k => `${k}: ${fieldSaid(e.fields[k]) || 'unknown'}`).join('; ');
+  const facts = TRIP_FIELDS.map(k => `${k}: ${fieldSaid(e.fields[k], now) || 'unknown'}`).join('; ');
   const v = await decide(`The errand: ${e.goal} (${facts}).\n${TIA} asked: ${q.line}\n\nTy said: ${text}`, REVISE_INSTRUCTIONS, REVISE_SCHEMA, ctx.signal).catch(() => null);
   // G1: the plate she asked for (or one he gives with any answer) goes on the errand; a ready errand then goes on.
   const plate = plateOf(v?.plate);
@@ -326,7 +326,7 @@ export async function reviseErrand(text: string, ctx: TaiResponderContext, deps:
     if (day) changes[k] = { value: day, day }; else unclear.push(k);
   }
   if (v.answer === 'change' && !Object.keys(changes).length) {
-    const line = `Which day is that? Say the date, like ${sayDay(e.fields.leaves?.day ?? today)}.`;
+    const line = `Which day is that? Say the date, like ${sayDay(e.fields.leaves?.day ?? today, now)}.`;
     askAgain(ctx, e.id, line, now);
     routeOf(ctx, e, 'Ty changed the errand, but the day he gave could not be read as a date; she asked again.', 'answered');
     return line;
@@ -336,7 +336,7 @@ export async function reviseErrand(text: string, ctx: TaiResponderContext, deps:
   // A return before the departure is not saved: she asks which day he meant (the model may have put it on the wrong field).
   const lv = next.fields.leaves?.day, rt = next.fields.returns?.day;
   if (lv && rt && rt < lv) {
-    const line = `That would put coming back, ${sayDay(rt)}, before leaving, ${sayDay(lv)}. Which day did you mean, leaving or coming back?`;
+    const line = `That would put coming back, ${sayDay(rt, now)}, before leaving, ${sayDay(lv, now)}. Which day did you mean, leaving or coming back?`;
     askAgain(ctx, e.id, line, now);
     routeOf(ctx, e, 'Ty changed a day of the errand, but it would put the return before the departure; nothing was changed and she asked.', 'answered');
     return line;
@@ -347,7 +347,7 @@ export async function reviseErrand(text: string, ctx: TaiResponderContext, deps:
   const apply = (st: Errand) => { const a = withAnswer(st, { answer, changes, now }); return found ? withFindings({ ...a, place: changes.destination!.value }, found) : a; };
   const saved = await store(next, e.rev, deps, apply);
   if (saved.state === 'ready' && !unclear.length) { routeOf(ctx, saved, `Ty ${answer === 'confirm' ? 'confirmed' : 'corrected'} the errand: it is ready to act.`, 'answered'); return afterReady(saved, ctx, deps, now); }
-  const line = foundLine(saved);
+  const line = foundLine(saved, now);
   askAgain(ctx, saved.id, line, now);
   routeOf(ctx, saved, `Ty ${answer === 'confirm' ? 'confirmed' : 'corrected'} the errand; something is still missing.`, 'answered');
   return line;
@@ -359,9 +359,9 @@ const SITE_SAID: Record<BookingSite, string> = { parkrdu: 'ParkRDU', practice: '
 /** Ready: the ready line, or (he asked for a booking) where to book, or the site's first stop read aloud. Values the site
  *  asks for later (the plate, times, his details) she asks for when a page needs them. */
 export async function afterReady(e: Errand, ctx: TaiResponderContext, deps: ErrandDeps = {}, now = Date.now()): Promise<string> {
-  if (!e.booking?.wanted) return readyLine(e);
+  if (!e.booking?.wanted) return readyLine(e, now);
   if (!e.booking.site) {
-    const line = `Got it: ${termsLine(e)}. Where should I book it: ParkRDU, or the practice site on this Mac?`;
+    const line = `Got it: ${termsLine(e, now)}. Where should I book it: ParkRDU, or the practice site on this Mac?`;
     askAgain(ctx, e.id, line, now);
     routeOf(ctx, e, 'The errand is ready and asks for a booking; she asked which site.');
     return line;
@@ -371,10 +371,10 @@ export async function afterReady(e: Errand, ctx: TaiResponderContext, deps: Erra
 /** The booking on its site, up to its first stop (nothing committed). Her line says what the stop is. */
 export async function goOn(e: Errand, ctx: TaiResponderContext, deps: ErrandDeps = {}, now = Date.now()): Promise<string> {
   const leaves = e.fields.leaves?.day, returns = e.fields.returns?.day, k = e.booking;
-  if (!leaves || !returns || !k?.site) return readyLine(e);
+  if (!leaves || !returns || !k?.site) return readyLine(e, now);
   let b: Booking, already = false;
   try { ({ booking: b, already = false } = await bookingRoutes(deps).start({ errandId: e.id, site: k.site, in: leaves, out: returns, goal: e.goal, ...(k.vehicle ? { plate: k.vehicle } : {}), ...(k.lot ? { lot: k.lot } : {}), ...(k.inTime ? { inTime: k.inTime } : {}), ...(k.outTime ? { outTime: k.outTime } : {}) })); }
-  catch (err) { routeOf(ctx, e, `The booking could not start on ${SITE_SAID[k.site]} (${String((err as { code?: string })?.code ?? 'error')}).`); return `${readyLine(e)} I couldn't open ${SITE_SAID[k.site]}, so nothing was booked.`; }
+  catch (err) { routeOf(ctx, e, `The booking could not start on ${SITE_SAID[k.site]} (${String((err as { code?: string })?.code ?? 'error')}).`); return `${readyLine(e, now)} I couldn't open ${SITE_SAID[k.site]}, so nothing was booked.`; }
   // E2: this site already holds a booking for the trip (reserved, or pressed and not yet known): she says so for that
   // booking and opens nothing for his next turn; nothing was pressed.
   if (already) { read = null; routeOf(ctx, e, `He asked again for a booking ${SITE_SAID[k.site]} already holds (${b.state}); nothing was pressed.`); return alreadyLine(b); }

@@ -15,6 +15,7 @@ import {
   type Evidence, type Finding, type Passage,
 } from './finding';
 import { askSafely, countDrop, passageBlock, verifyAnswer, type Drops, type LocalAsk, type TypedQuestion } from './verify';
+import { sayDate } from '../dateWords';
 
 export interface IssueRead { number: number; title: string; body: string; url: string; createdAt: string; updatedAt: string; labels: string[]; milestone: string | null; isIndex?: boolean }
 export interface CommitRead { sha: string; date: string; subject: string; body: string; files: string[]; url?: string }
@@ -38,7 +39,7 @@ export interface CleanupResult { skipped?: 'github-not-connected' | 'github-unav
 
 const DAY = 86_400_000;
 const ts = (d: string | number | undefined) => typeof d === 'number' ? d : Date.parse(String(d ?? ''));
-const day = (d: string | number) => { const t = ts(d); return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : 'an unknown date'; };
+const day = (d: string | number) => { const t = ts(d); return Number.isFinite(t) ? sayDate(t) : 'an unknown date'; };   // v6.8.8.8 s7 Gate S: dateWords.ts
 const clip = (s: string, n: number) => String(s ?? '').replace(/\r/g, '').slice(0, n);
 const issueEv = (i: IssueRead): Evidence => ({ kind: 'issue', ref: String(i.number), url: i.url, title: clip(i.title, 200), date: i.createdAt });
 const commitEv = (c: CommitRead): Evidence => ({ kind: 'commit', ref: c.sha, ...(c.url ? { url: c.url } : {}), title: clip(c.subject, 200), date: c.date });

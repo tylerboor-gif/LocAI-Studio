@@ -9,6 +9,7 @@
 import type { Job } from '../jobs/queue';
 import type { LoopOutcome, MacReading, OpenLoop } from './client';
 import type { MailList } from '../senses/readers';
+import { sayDate } from '../dateWords';
 
 export const LOOP_OLD_MS = 3 * 86_400_000;
 export const DISMISS_WEEK_MS = 7 * 86_400_000;
@@ -93,7 +94,7 @@ export const changedLoops = (prev: readonly OpenLoop[], next: readonly OpenLoop[
 };
 /* v6.8.8.6 session 2 (Gate A8): why a loop is on Ty's list, opened on demand on Today, and what changed since he last
    opened Today (the time is kept by the launcher: `todaySeenAt`). Plain lines from the loop's own fields. Pure. */
-const dayWord = (t: number) => new Date(t).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+const dayWord = (t: number) => sayDate(t);   // v6.8.8.8 s7 Gate S: dateWords.ts
 export function loopWhy(l: OpenLoop): string {
   const from = l.from === 'job' ? `You asked TIA for this in a conversation on ${dayWord(l.createdAt)}.`
     : l.from === 'unfinished-job' ? `A restart interrupted this job on or after ${dayWord(l.createdAt)}; it waits for you to run it again or close it.`

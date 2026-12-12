@@ -18,6 +18,7 @@ import { NOTES_SHORTCUT, listTaiShortcuts, runShortcut, ShortcutRunError } from 
 import { transcriptStatus, type ScribeSegment, type TranscriptStatus } from '../library/taiLibrary';
 import { clockLabel, minutesMarkdown, type MeetingMinutes } from './minutes';
 import { loadMinutesPrefs } from './scribePrefs';
+import { sayDate } from '../dateWords';
 import { dispatchCapability, registerCapabilityExecutor } from '../capabilities/dispatch';
 
 /* v6.8.6.2 Gate B — saving minutes to a Project (`minutes.project-save`) and copying them to Apple Notes
@@ -161,7 +162,7 @@ export const minutesTranscriptStatus = (m: MeetingMinutes) => transcriptStatus(m
 /** The full transcript as Markdown: one line per segment with its wall-clock time; gaps and interruptions said plainly. */
 export function transcriptMarkdown(m: MeetingMinutes, segs: readonly ScribeSegment[]): string {
   const line = (s: ScribeSegment) => `- **${clockLabel(s.wallStart)}** ${s.kind === 'speech' ? s.text ?? '' : s.kind === 'gap' ? '_(inaudible or unrecognized)_' : '_(capture interrupted)_'}`;
-  return [`# Transcript: ${m.title}`, '', `${new Date(m.startedAt).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })} · ${clockLabel(m.startedAt)}–${clockLabel(m.endedAt)}`, '', ...segs.map(line), ''].join('\n');
+  return [`# Transcript: ${m.title}`, '', `${sayDate(m.startedAt, { year: 'always' })} · ${clockLabel(m.startedAt)}–${clockLabel(m.endedAt)}`, '', ...segs.map(line), ''].join('\n');
 }
 export function exportTranscriptMarkdown(m: MeetingMinutes, segs: readonly ScribeSegment[], doc: Document = document) {
   const blob = new Blob([transcriptMarkdown(m, segs)], { type: 'text/markdown' }), url = URL.createObjectURL(blob);

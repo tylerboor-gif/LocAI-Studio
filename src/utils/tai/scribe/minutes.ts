@@ -11,6 +11,7 @@
  * There is no attendee list at all: the minutes never claim who was present.
  */
 import type { ScribeSegment } from '../library/taiLibrary';
+import { sayDate } from '../dateWords';
 
 export interface MinutesActionItem { what: string; who: string; when: string | null; at: number }
 export interface MinutesGap { kind: 'gap' | 'interruption'; start: number; end: number; note: string }
@@ -151,7 +152,8 @@ export function validateMinutes(m: MeetingMinutes, segs?: readonly ScribeSegment
   return { passed: !p.length, problems: p };
 }
 
-const fmtDate = (at: number) => new Date(at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+// Gate S (v6.8.8.8 s7): the one way she says a date; kept minutes carry the year, as they are read in years to come.
+const fmtDate = (at: number) => sayDate(at, { year: 'always' });
 export const fmtDuration = (sec: number) => { const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60); return h ? `${h} h ${m} min` : `${m} min`; };
 const bullets = (xs: string[], empty: string) => (xs.length ? xs.map(x => `- ${x}`).join('\n') : `- ${empty}`);
 

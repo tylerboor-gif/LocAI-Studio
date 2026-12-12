@@ -6,6 +6,7 @@
 // missing day or title are never guessed: the reply says what is missing.
 // D.5 (owner, Nov 4): "add a five-minute test event on November 5, 2026 at 2 PM" was answered by the model's text with no
 // draft, no approval and no write: no conversational path to the preview existed.
+import { sayDate } from '../dateWords';
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const NUM: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, fifteen: 15, twenty: 20, thirty: 30, forty: 40, 'forty-five': 45, fortyfive: 45, sixty: 60, ninety: 90 };
@@ -143,7 +144,6 @@ function titleOf(original: string): string | null {
   return (phrase[0].toUpperCase() + phrase.slice(1)).slice(0, 200);
 }
 
-const dayWords = (d: Date) => d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
 /** The exact event the owner asked for, or what is missing. Never writes; never guesses AM/PM, the day or the title. */
 export function draftCalendarEvent(text: string, now = new Date()): CalendarDraft {
   const t = norm(text);
@@ -161,7 +161,7 @@ export function draftCalendarEvent(text: string, now = new Date()): CalendarDraf
   const endC = times!.end && times!.end !== 'ambiguous' ? times!.end : null;
   if (endC) { end = new Date(start.getFullYear(), start.getMonth(), start.getDate(), endC.h, endC.m); if (end <= start) end = new Date(end.getTime() + DAY); }
   else { const len = lengthOf(t); if (len == null) assumed.push('length'); end = new Date(start.getTime() + (len ?? 30) * 60000); }
-  if (start.getTime() < now.getTime() - 60000) return { kind: 'unclear', missing: ['a time that hasn’t passed'], sentence: `I didn’t add anything: ${dayWords(start)} at ${start.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} has already passed.` };
+  if (start.getTime() < now.getTime() - 60000) return { kind: 'unclear', missing: ['a time that hasn’t passed'], sentence: `I didn’t add anything: ${sayDate(start, { time: true, now })} has already passed.` };
   if (start.getTime() - now.getTime() > 2 * 366 * DAY) return { kind: 'unclear', missing: ['a day within two years'], sentence: 'I didn’t add anything: that day is more than two years away. Please check the year.' };
   if (end.getTime() - start.getTime() > DAY) return { kind: 'unclear', missing: ['a length under a day'], sentence: 'I didn’t add anything: an event from a conversation can last at most a day.' };
   return { kind: 'draft', title: title!, start, end, assumed, said: { day: day!.said, time: times!.said.replace(/[.,!?]+$/, '') } };

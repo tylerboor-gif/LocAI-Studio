@@ -12,7 +12,7 @@ import { strict as assert } from 'node:assert';
 import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { resolveDay, dayOf, dayDate, sayDay } from '../../src/utils/tai/errands/days';
+import { resolveDay, dayOf, dayDate, sayDay, sayDays } from '../../src/utils/tai/errands/days';
 import { TRIP_FIELDS, missingOf, readyOf, stateOf, termsLine, errandSteps, errandStatus, newTripErrand, newErrandId, withFindings, withAnswer, fieldSaid } from '../../src/utils/tai/errands/record';
 import { findTrip, startErrand, followsErrand, errandQuestion, clearErrandQuestions, reviseErrand, namesPlace, eventDays, foundLine, readyLine, resetErrandsForTests, errandHooks, ERRAND_SCHEMA, REVISE_SCHEMA, ERRAND_FOLLOW_MS, type ErrandDeps, type ApprovedSources } from '../../src/utils/tai/errands/errand';
 import { createErrandStore } from '../../scripts/tai-standing/errands.mjs';
@@ -61,7 +61,9 @@ proves({ ...C, id: 'v6886.s5a.f2_resolveDay_reads_days_the_way_he_says_them', so
 proves({ ...C, id: 'v6886.s5a.f2_day_helpers_round_trip_and_say_the_year', sourceRef: 'errands/days.ts dayDate, dayOf, sayDay' }, () => {
   assert.equal(dayOf(dayDate('2026-12-12')!), '2026-12-12'); assert.equal(dayDate('2026-02-30'), null, 'no such day'); assert.equal(dayDate('12/12/2026'), null);
   assert.equal(dayOf(new Date(2026, 11, 31, 23, 59)), '2026-12-31', 'the local day, not UTC');
-  assert.match(sayDay('2026-12-12'), /Sat.*Dec.*12.*2026/, 'every date she reads out carries its year'); assert.equal(sayDay('junk'), 'junk');
+  // v6.8.8.8 s7 Gate S (rule 19): the one way she says a date (dateWords.ts): full names, the year only when it is not this year.
+  assert.equal(sayDay('2026-12-12', NOW), 'Saturday, December 12', 'this year: no year'); assert.equal(sayDay('2026-12-12', new Date(2027, 0, 4).getTime()), 'Saturday, December 12, 2026', 'another year: its year'); assert.equal(sayDay('junk'), 'junk');
+  assert.equal(sayDays('2026-12-11', '2026-12-13', NOW), 'Friday, December 11 to Sunday, December 13'); assert.equal(sayDays('2026-12-11', '2026-12-11', NOW), 'Friday, December 11', 'one day is said once');
 });
 
 /* ── record.ts ── */
@@ -80,8 +82,8 @@ proves({ ...C, id: 'v6886.s5a.f2_a_new_trip_errand_missing_ready_state_terms', s
   assert.equal(readyOf(full), false, 'found days Ty has not confirmed are not ready'); assert.equal(stateOf(full), 'asking');
   const ok = { ...full, fields: { ...full.fields, leaves: { ...full.fields.leaves!, confirmed: true }, returns: { ...full.fields.returns!, confirmed: true } } };
   assert.equal(readyOf(ok), true); assert.equal(stateOf(ok), 'ready'); assert.equal(stateOf({ ...ok, state: 'closed' }), 'closed', 'a closed one stays closed');
-  assert.match(termsLine(ok), /^Chicago · Fri, Dec 11, 2026 to Sun, Dec 13, 2026$/); assert.equal(termsLine({ place: 'Oslo', fields: {} }), 'Oslo');
-  assert.match(termsLine({ place: 'Oslo', fields: { leaves: field('2026-12-11', 'ty', true, '2026-12-11') } }), /^Oslo · leaving Fri, Dec 11, 2026$/);
+  assert.equal(termsLine(ok, NOW), 'Chicago · Friday, December 11 to Sunday, December 13'); assert.equal(termsLine({ place: 'Oslo', fields: {} }), 'Oslo');   // v6.8.8.8 s7 Gate S (rule 19)
+  assert.equal(termsLine({ place: 'Oslo', fields: { leaves: field('2026-12-11', 'ty', true, '2026-12-11') } }, NOW), 'Oslo · leaving Friday, December 11');
   assert.equal(fieldSaid(undefined), ''); assert.equal(fieldSaid(field('Oslo')), 'Oslo');
 });
 proves({ ...C, id: 'v6886.s5a.f2_steps_and_status_words_for_today', sourceRef: 'errands/record.ts errandSteps, errandStatus' }, () => {
@@ -244,9 +246,9 @@ await provesAsync({ ...C, id: 'v6886.s5a.f2_startErrand_finds_the_trip_says_each
   const w = world({ sources: { calendar: true, mail: false, spotlight: false, shelf: [] } });
   const routes: Array<Record<string, any>> = [];
   const line = await startErrand('Find my Chicago trip', turnCtx('t1', [], routes), w.deps);
-  assert.match(line!, /^I found your Chicago trip\. In your calendar: “Flight to Chicago”, Fri, Dec 11, 2026 to Sun, Dec 13, 2026\./, 'what she found, with its source and a year on every date');
+  assert.match(line!, /^I found your Chicago trip\. In your calendar: “Flight to Chicago”, Friday, December 11 to Sunday, December 13\./, 'what she found, with its source, each day the one way she says a date (v6.8.8.8 s7 Gate S)');
   assert.match(line!, /I didn't look in Mail or the Shelf or your files, because those are off\./, 'and what she did not read, said');
-  assert.match(line!, /Leaving Fri, Dec 11, 2026 and back Sun, Dec 13, 2026: is that right\?$/, 'then the question');
+  assert.match(line!, /Leaving Friday, December 11 and back Sunday, December 13: is that right\?$/, 'then the question');
   const e = w.store.list()[0] as Errand;
   assert.equal(e.state, 'asking'); assert.equal(e.rev, 1); assert.equal(e.fields.leaves!.confirmed, false, 'a found day is not confirmed until he says so'); assert.equal(e.fields.destination!.from, 'ty');
   assert.equal(e.sessionId, 'f-session'); assert.equal(e.kind, 'trip'); assert.match(e.id, /^errand-/);
@@ -284,8 +286,8 @@ await provesAsync({ ...C, id: 'v6886.s5a.f1_a_correction_revises_the_same_errand
   assert.equal(e.id, before.id, 'the same errand'); assert.equal(e.rev, before.rev + 1);
   assert.equal(e.fields.leaves!.day, '2026-12-12', 'Saturday after leaving Friday Dec 11 is Sat Dec 12'); assert.equal(e.fields.leaves!.from, 'ty'); assert.equal(e.fields.leaves!.confirmed, true);
   assert.equal(e.fields.returns!.day, '2026-12-13', 'the return he did not touch stands'); assert.equal(e.fields.returns!.confirmed, true);
-  assert.equal(e.revisions.length, 1, 'the change is kept as a revision'); assert.deepEqual({ f: e.revisions[0]!.field, from: e.revisions[0]!.from, to: e.revisions[0]!.to }, { f: 'leaves', from: 'Fri, Dec 11, 2026', to: 'Sat, Dec 12, 2026' });
-  assert.equal(e.state, 'ready'); assert.match(line!, /^Got it: Chicago · Sat, Dec 12, 2026 to Sun, Dec 13, 2026\./);
+  assert.equal(e.revisions.length, 1, 'the change is kept as a revision'); assert.deepEqual({ f: e.revisions[0]!.field, from: e.revisions[0]!.from, to: e.revisions[0]!.to }, { f: 'leaves', from: 'Friday, December 11', to: 'Saturday, December 12' });
+  assert.equal(e.state, 'ready'); assert.match(line!, /^Got it: Chicago · Saturday, December 12 to Sunday, December 13\./);
   assert.equal(routes.find(r => r.errand)?.errand.state, 'ready'); assert.equal(followsErrand(turnCtx('t3', [...hist, user('t2')]), NOW), false, 'once answered it no longer follows');
   // a restart: a new store on the same directory reads the errand with its revision
   const restarted = createErrandStore({ dir: w.dir, now: () => T0 + 1 });
@@ -331,11 +333,11 @@ await provesAsync({ ...C, id: 'v6886.s5a.f1_reviseErrand_confirm_cancel_other_un
   assert.equal((await run(new Error('model down'))).line, null, 'a throwing decision is null');
   // a day that cannot be read: she asks again, nothing is saved, and his next answer is still read against it
   const unclear = await run({ about_errand: true, answer: 'change', destination: '', leaves: 'whenever works for me', returns: '' });
-  assert.match(unclear.line!, /^Which day is that\? Say the date, like Fri, Dec 11, 2026\.$/); assert.equal(unclear.e.rev, unclear.rev0, 'nothing changed'); assert.equal(unclear.e.fields.leaves!.day, '2026-12-11', 'the day she found stays as it was');
+  assert.match(unclear.line!, /^Which day is that\? Say the date, like Friday, December 11\.$/); assert.equal(unclear.e.rev, unclear.rev0, 'nothing changed'); assert.equal(unclear.e.fields.leaves!.day, '2026-12-11', 'the day she found stays as it was');
   assert.equal(unclear.e.revisions.length, 0); assert.equal(followsErrand(turnCtx('t3', [user('t2')]), NOW), true, 'her new question is open for his next turn');
   // a return before the departure is refused, unsaved
   const bad = await run({ about_errand: true, answer: 'change', destination: '', leaves: '', returns: 'Dec 10' });
-  assert.match(bad.line!, /^That would put coming back, Thu, Dec 10, 2026, before leaving, Fri, Dec 11, 2026\./); assert.equal(bad.e.rev, bad.rev0, 'not saved'); assert.equal(bad.e.fields.returns!.day, '2026-12-13'); assert.equal(bad.e.revisions.length, 0);
+  assert.match(bad.line!, /^That would put coming back, Thursday, December 10, before leaving, Friday, December 11\./); assert.equal(bad.e.rev, bad.rev0, 'not saved'); assert.equal(bad.e.fields.returns!.day, '2026-12-13'); assert.equal(bad.e.revisions.length, 0);
   assert.equal(followsErrand(turnCtx('t3', [user('t2')]), NOW), true, 'she asked which he meant');
   // a leaving day after the return is refused the same way
   const late = await run({ about_errand: true, answer: 'change', destination: '', leaves: 'Dec 20', returns: '' }); assert.match(late.line!, /before leaving/); assert.equal(late.e.rev, late.rev0);

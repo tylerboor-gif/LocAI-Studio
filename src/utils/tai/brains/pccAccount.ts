@@ -7,6 +7,8 @@
 // three-state quota for apps that hold Apple's entitlement: it does not count fm serve, so it is shown once, in the detail,
 // as what it is. Reading sends nothing to Apple.
 
+import { sayDate } from '../dateWords';
+
 export type AccountRoute = 'pcc' | 'cloud-pro';
 /** v6.8.8.7 s3: what a call was for. `overrides`: run under Ty's "Run it anyway" (F3); `proving`: the launcher's own call
  *  that proves a route reaches Apple at start (F5). */
@@ -59,7 +61,8 @@ export function setMeanwhileWords(f: (() => string) | null): void { meanwhile = 
 export const meanwhileWords = () => meanwhile();
 
 const clock = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-const dayClock = (t: number, now: number) => (new Date(t).toDateString() === new Date(now).toDateString() ? clock(t) : `${new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ${clock(t)}`);
+// v6.8.8.8 s7 Gate S: another day is the one way she says a date (dateWords.ts); today is the time alone.
+const dayClock = (t: number, now: number) => (new Date(t).toDateString() === new Date(now).toDateString() ? clock(t) : sayDate(t, { time: true, now }));
 const whose = (r: RouteAccount, now: number) => (r.limit.basis === 'learned' ? `learned on this Mac ${dayClock(r.limit.at ?? now, now)}` : "an outside estimate; LocAI has not learned this Mac's figure yet");
 const NAMES: Record<AccountRoute, string> = { pcc: "Apple's private cloud", 'cloud-pro': 'Cloud Pro' };
 

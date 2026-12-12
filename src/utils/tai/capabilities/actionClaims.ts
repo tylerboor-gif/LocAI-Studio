@@ -12,6 +12,7 @@
 // Session 5's booking calls it the same way: dispatchCapability({ id, actionId: `booking:<errand id>:<step>`, ... }); the
 // claim is taken here, before the step that commits, and a retry or a second window reads the first one's record.
 import type { ActionRecord } from './actionRecords';
+import { sayDate } from '../dateWords';
 
 export type ClaimReading = 'in-progress' | 'completed' | 'failed' | 'uncertain';
 export interface ActionClaim { actionId: string; capabilityId: string; title: string; paramsDigest: string; claimedAt: number; outcome: 'completed' | 'failed' | 'uncertain' | null; outcomeAt: number | null; detail: string | null; reading: ClaimReading }
@@ -53,8 +54,8 @@ export function claimAsRecord(c: ActionClaim): ActionRecord {
 /** The sentence for an action another window, browser or earlier run already claimed. */
 export function claimSentence(c: ActionClaim): string {
   const title = c.title || c.capabilityId;
-  if (c.reading === 'completed') return `${title} was already done (${new Date(c.outcomeAt ?? c.claimedAt).toLocaleString()}). I didn't do it again.`;
+  if (c.reading === 'completed') return `${title} was already done (${sayDate(c.outcomeAt ?? c.claimedAt, { time: true })}). I didn't do it again.`;
   if (c.reading === 'failed') return `${title} already ran once and failed${c.detail ? `: ${c.detail}` : '.'} Ask me again if you want a new attempt.`;
   if (c.reading === 'in-progress') return `${title} is already being done in another LocAI window. I didn't start it twice.`;
-  return `I can't confirm whether ${title} happened (it started ${new Date(c.claimedAt).toLocaleString()} and no outcome was recorded), so I won't run it again by myself. Check it first, then tell me what to do.`;
+  return `I can't confirm whether ${title} happened (it started ${sayDate(c.claimedAt, { time: true })} and no outcome was recorded), so I won't run it again by myself. Check it first, then tell me what to do.`;
 }

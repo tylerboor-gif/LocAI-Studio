@@ -6,6 +6,7 @@ import { nativeConsentGrant, nativeInvoke } from '../nativeClient';
 import { dispatchCapability, registerCapabilityExecutor, confirmCapabilityRun } from '../capabilities/dispatch';
 import { clampCalendarRange, defaultCalendarRange, DEFAULT_CALENDAR_DAYS } from './calendarRange';
 import { replayCalendarEvents, replayCalendarNow } from '../telemetry/replayCalendar';
+import { sayDate, sayDateRange } from '../dateWords';
 
 export interface CalendarEvent { title: string; start: string; end: string; allDay: boolean; calendar: string; location: string; eventId?: string }
 export interface CalendarPreview { title: string; start: string; end: string; notes: string; summary: string }
@@ -32,9 +33,10 @@ export async function upcomingEvents(opts: { days?: number; limit?: number; sign
   return { events: result.events, ms: receipt.ms };
 }
 
-// Gate S R2: every date TIA reads carries its year (Round 2: Apple described November 2026 events as February 2025).
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-const dayWithYear = (d: Date) => d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+// Gate S R2 (v6.8.6.2) put the year on every date (Round 2: Apple described November 2026 events as February 2025; no brain
+// was told today's date). v6.8.8.8 s7 Gate S: the one way she says a date (dateWords.ts): full weekday and month, the year
+// when it is not this year (the clock line, now.ts, tells every brain which year it is), the time when there is one.
+const eventLine = (e: CalendarEvent, now: Date) => `- ${e.allDay ? `${sayDate(e.start, { now })} (all day)` : sayDateRange(e.start, e.end, { time: true, now })}: ${e.title}${e.location ? ` (${e.location})` : ''}`;
 /** Validate and describe an event before anything is written. */
 export function previewEvent(input: { title: string; start: Date | string; end: Date | string; notes?: string }): CalendarPreview {
   const title = input.title.trim(), start = new Date(input.start), end = new Date(input.end);
@@ -42,7 +44,7 @@ export function previewEvent(input: { title: string; start: Date | string; end: 
   if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start) throw new Error('An event needs a start before its end.');
   const notes = (input.notes ?? '').slice(0, 2000);
   const p = { title, start: start.toISOString(), end: end.toISOString(), notes };
-  return { ...p, summary: `${title} · ${when(p.start)} – ${when(p.end)}` };
+  return { ...p, summary: `${title} · ${sayDateRange(p.start, p.end, { time: true })}` };
 }
 /** Write the previewed event. Call only from the owner's confirm button: the confirmation is that click, and the
  *  write runs as capability `sense.calendar.create` through the governed dispatcher (v6.8.6.2), which also checks
@@ -144,23 +146,21 @@ export function mergeSameOccasion<T extends Pick<CalendarEvent, 'title' | 'start
 }
 
 /** Calendar context for a brain: what TIA may read, as plain lines, local time. */
-export function calendarContextText(events0: readonly CalendarEvent[], days: number): string {
+export function calendarContextText(events0: readonly CalendarEvent[], days: number, now = new Date()): string {
   const events = mergeSameOccasion(events0);
   if (!events.length) return `Ty's calendar, read on this Mac just now: no events in the next ${days} days.`;
   return [`Ty's calendar, read on this Mac just now (next ${days} days, ${events.length} event${events.length === 1 ? '' : 's'}):`,
-    ...events.map(e => `- ${e.allDay ? `${dayWithYear(new Date(e.start))} (all day)` : `${when(e.start)} – ${new Date(e.end).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`}: ${e.title}${e.location ? ` (${e.location})` : ''}`)].join('\n');
+    ...events.map(e => eventLine(e, now))].join('\n');
 }
 
 /** Calendar context for any range: what TIA may read, as plain lines, local time. The default range keeps the v6.8.5 text. */
-export function calendarRangeText(events0: readonly CalendarEvent[], start: Date, end: Date, isDefault = false, limit = 1500): string {
-  if (isDefault) return calendarContextText(events0, DEFAULT_CALENDAR_DAYS).slice(0, limit);
+export function calendarRangeText(events0: readonly CalendarEvent[], start: Date, end: Date, isDefault = false, limit = 1500, now = new Date()): string {
+  if (isDefault) return calendarContextText(events0, DEFAULT_CALENDAR_DAYS, now).slice(0, limit);
   const events = mergeSameOccasion(events0);
-  const day = dayWithYear;
-  const last = new Date(end.getTime() - 1);
-  const span = day(start) === day(last) ? day(start) : `${day(start)} – ${day(last)}`;
+  const span = sayDateRange(start, new Date(end.getTime() - 1), { now });
   if (!events.length) return `Ty's calendar, read on this Mac just now: no events on ${span}.`;
   const lines = [`Ty's calendar, read on this Mac just now (${span}, ${events.length} event${events.length === 1 ? '' : 's'}):`,
-    ...events.map(e => `- ${e.allDay ? `${dayWithYear(new Date(e.start))} (all day)` : `${when(e.start)} – ${new Date(e.end).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`}: ${e.title}${e.location ? ` (${e.location})` : ''}`)];
+    ...events.map(e => eventLine(e, now))];
   let out = '';
   for (const l of lines) { if ((out + l).length + 1 > limit) { out += '- …more events not shown'; break; } out += (out ? '\n' : '') + l; }
   return out;

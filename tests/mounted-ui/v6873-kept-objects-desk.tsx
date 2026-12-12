@@ -174,8 +174,9 @@ await provesAsync({ ...C, id: 'v6873.kept_objects.spoken_turns_on_the_stage', so
     assert.equal(await D.say('keep'), 'brain', 'a bare “keep” means the object only while a copy is enlarged');
     await D.click('[data-replica-enlarge]');
     const reply = await D.say('save');
-    assert.match(reply, /^Kept, as “Object kept \d+ \w+”\. You can change the name/);
-    assert.equal(D.folders().length, 1); assert.match((D.store.list()[0] as { name: string }).name, /^Object kept \d+ \w+$/);
+    // v6.8.8.8 s7 Gate S (rule 19): the default name says its day the one way she says a date (dateWords.ts).
+    assert.match(reply, /^Kept, as “Object kept [A-Z][a-z]+day, [A-Z][a-z]+ \d{1,2}(?:, \d{4})?”\. You can change the name/);
+    assert.equal(D.folders().length, 1); assert.match((D.store.list()[0] as { name: string }).name, /^Object kept [A-Z][a-z]+day, [A-Z][a-z]+ \d{1,2}(?:, \d{4})?$/);
     const field = host.querySelector('[data-replica-controls] [data-kept-name]')!;
     await act(async () => { reactProps(field).onChange!({ target: { value: 'Brass capo' } }); }); await D.settle();
     await D.click('[data-kept-rename]');

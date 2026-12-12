@@ -5,6 +5,7 @@ import type { MemoryHit } from '../contracts';
 import type { PersonaRendering } from '../contracts';
 
 import { sliceChars } from '../context/budget';
+import { sayDate } from '../dateWords';
 /* v6.8.7.1 Gate 4 (D5): the memory budgets derive from the context packer's memory slice (8% of the window): compact for
    Apple's window (runtime-reported on macOS 27, 4K fallback), full for Qwen's 16K. Read each time (Apple's window can be
    reported after start). */
@@ -46,7 +47,7 @@ export interface ActionRecord { id: string; line: string }
    answer is built on. No phrase to copy. */
 export const CONFIRM_NOTE = '(you picked this up from conversation and have not checked it. Only when your answer rests on this note, check it with Ty once, briefly, in your own words. When your answer is about anything else, leave this note out and ask nothing about it.)';
 const EPISODES_HEADER = "Past conversations with Ty (TIA's own summaries, newest first, each with its date; \"last time\" means the first one; when you answer from one, say its date, like \"On Friday, November 6, we…\"):";
-export const dayOf = (at: number) => new Date(at).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+export const dayOf = (at: number, now?: number) => sayDate(at, { now });   // v6.8.8.8 s7 Gate S: dateWords.ts
 /** v6.8.8 Gate M2 (item 4): a memory the owner added himself is packed as his words. Cause (Ty's export of 2026-11-21):
  *  "My studio monitors are Mackie Thump Pro XLs" (source owner) was packed as bare first-person text, and Apple answered
  *  with it as its own sentence ("My studio monitors are…"). The short frame says the owner told TAI this. It is counted

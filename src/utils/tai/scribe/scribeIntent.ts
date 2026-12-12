@@ -4,6 +4,7 @@
 // spoken stop, cancel and status phrases (Voice/Scribe.swift); the typed equivalents below cover a text session.
 import { unquoted } from '../senses/look';
 import { personaNamePattern } from '../personaRecord';
+import { sayDate } from '../dateWords';
 
 // TAI's name as Apple's recognizer actually writes it (owner Mac: "Thai take minutes", "All right, Todd, take minutes"),
 // and the filler a spoken request starts with. Used only in front of a full command phrase, never on its own.
@@ -47,10 +48,8 @@ export function notesSendRequest(text: string): boolean {
   return /^(?:send|save|copy|put|add)\s+(?:the\s+|these\s+|those\s+|my\s+)?(?:meeting\s+)?minutes\s+(?:to|in|into)\s+(?:apple\s+)?notes$/i.test(tidy(text));
 }
 
-/** The default meeting title: "Meeting · Tue Oct 28, 2:00 PM" (local time). */
-export function defaultMeetingTitle(at: number): string {
-  const d = new Date(at);
-  const day = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).replace(/,(?=\s\w{3}\s\d)/, '');
-  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-  return `Meeting · ${day}, ${time}`;
+/** The default meeting title: "Meeting · Tuesday, October 28 at 2:00 PM" (local time; dateWords.ts, the one way she
+ *  says a date). `now` is for tests. */
+export function defaultMeetingTitle(at: number, now?: number): string {
+  return `Meeting · ${sayDate(at, { time: true, now })}`;
 }
