@@ -130,8 +130,8 @@ async function converse(o: Turn): Promise<Ran> {
     const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {}, respond: async () => { throw new Error('Qwen is never the seat here'); } } as unknown as TaiResponder;
     const seatOf = createDeepSeat({ pcc, qwen, paid, setting: () => 'pcc', tools: () => true, cloudAllowed: () => true, limit: async () => null,
       paidState: (c) => { const r = paidReadiness(); return { chosen: !!paidName(), name: paidName(), ready: r.ready, ...(r.ready ? {} : { why: r.why }), withheld: withheldOf(c.readFrom)?.words ?? null }; },
-      // host.ts's own: the paid brain is handed his screen's text only with "your desk and screen descriptions" on
-      toolList: (_c, brain) => { const t = turnToolsFor(brain === 'paid' ? 'full' : 'short', { screen: brain !== 'paid' || (paidMaySee('desk') && paidMaySee('hands')) }); if (brain !== 'paid') ran.toolNames = t.map(x => x.function.name); return t; },
+      // host.ts's own (s9A D3): the paid brain is handed his screen's text only with "your desk and screen descriptions" on
+      toolList: (_c, brain) => { const t = turnToolsFor(brain === 'paid' ? 'full' : 'short', { screen: brain !== 'paid' || paidMaySee('desk') }); if (brain !== 'paid') ran.toolNames = t.map(x => x.function.name); return t; },
       toolDeps: { privateSeat: () => pcc as unknown as TaiResponder } });
     const decide: Decide = (async () => ({ values: {}, ms: 1 })) as unknown as Decide, facts: Facts = (async () => ({ values: { request: 'none' }, ms: 1 })) as Facts;
     const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }), lastReplyRef: () => ({ id: 'r' }), discardReply: () => {},
@@ -171,7 +171,8 @@ await withLauncher([], async L => {
     assert.equal(r.reply, ANSWER, 'her reply is the seat\'s answer from it');
     assert.deepEqual(L.keys().filter(k => k.startsWith('hands.')), ['hands.readFront'], 'one read of the front window at the stand-in');
     const front = L.native.find(n => n.key === 'hands.readFront')!; assert.equal(front.args.app, undefined, 'no app named: the one in front');
-    assert.deepEqual(front.args.neverTouch, neverTouchBundles(), 'the never-touch list went with the read, by bundle id');
+    assert.deepEqual({ neverTouch: front.args.neverTouch, pausedSeeds: front.args.pausedSeeds }, { neverTouch: [], pausedSeeds: [] }, 's9A B7: the read carries his own apps that are on and the seeds he paused (neither yet); Senses holds the four seeds itself');
+    assert.deepEqual(neverTouchBundles().length, 4, 'and the four seeds are held');
   });
 
   await provesAsync({ ...C, id: 'v6888.s9.h1.6b.a_named_apps_window_is_the_one_read', sourceRef: 'runDeepTool read_window app; readWindow readFront { app }' }, async () => {
@@ -256,9 +257,9 @@ await withLauncher([], async L => {
     const on = await converse({ seat: 'claude', say: "What's on the page in front of me?", script: (n) => (n === 0 ? { call: { name: 'read_window', args: {} } } : { text: ANSWER }), deskOn: true });
     const t1 = on.claude[0]!.tools;
     assert.ok(t1.includes('read_window'), `on: the paid engine's request has read_window (${t1.join(', ')})`); assert.ok(!t1.includes('private_cloud_reads_window'), 'on: and not the private cloud\'s read');
-    // either switch off: the private cloud's read instead (the rule is both "desk and screen descriptions" and "what Hands is doing")
+    // s9A D3 (Ty 12-13): "your desk and screen descriptions" alone decides; what Hands is doing does not
     const half = await converse({ seat: 'claude', say: "What's on the page in front of me?", script: () => ({ text: 'x' }), deskOn: true, handsOn: false });
-    assert.ok(half.claude[0]!.tools.includes('private_cloud_reads_window') && !half.claude[0]!.tools.includes('read_window'), 'desk on and hands off: the private cloud\'s read');
+    assert.ok(half.claude[0]!.tools.includes('read_window') && !half.claude[0]!.tools.includes('private_cloud_reads_window'), 'desk on and hands off: read_window all the same (desk alone decides)');
     assert.equal(paidMaySee('desk'), false, 'the switch is put back off after the run');
   });
 
@@ -275,7 +276,6 @@ await withLauncher([], async L => {
     const r = await converse({ seat: 'claude', say: "What's on the page in front of me?", script: (n) => (n === 0 ? { call: { name: 'read_window', args: {} } } : { text: ANSWER }), deskOn: true });
     assert.equal(r.pcc.length, 0, 'the private cloud was not asked');
     assert.ok(r.claude.length >= 2, `the paid engine was asked again with the window (${r.claude.length} requests)`);
-    console.log('DBG3', JSON.stringify(r.claude.map(c=>c.turns)).slice(0,3000));
     assert.ok(JSON.stringify(r.claude.at(-1)!.turns).includes(TEXTEDIT_TEXT), 'its last request holds the window\'s text as data');
     assert.ok(r.reply.endsWith(ANSWER), `the paid engine's answer is her reply (${r.reply})`);
   });
@@ -334,7 +334,7 @@ await withLauncher([], async L => {
     const ac = new AbortController(), s = typeInApp('Notes', TYPED, ctx(ac.signal), { pauseMs: 0 }); await waitPending(); ac.abort();
     await assert.rejects(s, (e: unknown) => (e as Error).name === 'AbortError', 'Stop ends it');
     assert.deepEqual(executorKeys(L), [], 'nothing reached the stand-in in any of the three');
-    assert.deepEqual(L.keys().filter(k => k.startsWith('consent') || k.startsWith('hands')), [], 'no read or lease either');
+    assert.deepEqual(L.keys().filter(k => k.startsWith('consent') || k.startsWith('hands')), ['hands.target', 'hands.target', 'hands.target'], 'only the three finds of the app (s9A B6: target first): no read, no grant, no lease');
     assert.equal(await readNow('Notes'), before, 'the document is as it was'); assert.equal(getPendingApprovals().length, 0, 'no card is left up');
     noText(await handsRecords(3));
   });
@@ -363,14 +363,16 @@ await withLauncher([], async L => {
   await provesAsync({ ...C, id: 'v6888.s9.h2.7e.the_never_touch_app_is_refused_the_seeds_and_the_ones_he_adds_nothing_typed', sourceRef: 'appHands.ts typeInApp/neverTouchBundles; hands-acts.mjs handsNeverTouch; handsExecutor stand-in (acquire)' }, async () => {
     reset(); setTypingChoice('free'); L.native.length = 0;
     const t = await typeInApp('Terminal', TYPED, ctx(), { pauseMs: 0 });
-    assert.equal(t.outcome, 'refused'); assert.match(t.line, /^Terminal is on your never-touch list, so she does not type in it\. Nothing was typed\.$/);
-    assert.deepEqual(executorKeys(L), ['handsExecutor.acquire'], 'refused at the lease: no insert, and no lease to release');
-    assert.ok((L.native.find(n => n.key === 'handsExecutor.acquire')!.args.neverTouch as string[]).includes('com.apple.Terminal'), 'the list went with the lease, by bundle id');
+    assert.equal(t.outcome, 'refused'); assert.equal(t.line, "I don't type in Terminal: it's on your list of apps I never touch.");
+    assert.deepEqual(executorKeys(L), [], 's9A B6: refused at the target before any grant or lease: nothing reached the executor');
+    assert.deepEqual(L.keys(), ['hands.target'], 'one find of the app, nothing else');
+    assert.deepEqual({ app: L.native[0]!.args.app, neverTouch: L.native[0]!.args.neverTouch, pausedSeeds: L.native[0]!.args.pausedSeeds }, { app: 'Terminal', neverTouch: [], pausedSeeds: [] }, 'the seed is held by Senses itself (none paused); his own list went by bundle id (none yet)');
     // an app he added (kept as his own list, by bundle id): Notes is then refused by bundle, for typing and for reading
     taiPrefSet(HANDS_KEY, JSON.stringify({ version: 1, typing: 'free', neverTouch: [{ bundleId: 'com.apple.Notes', name: 'Notes' }] }));
     assert.ok(neverTouchBundles().includes('com.apple.Notes'));
     L.native.length = 0;
-    const n = await typeInApp('Notes', TYPED, ctx(), { pauseMs: 0 }); assert.equal(n.outcome, 'refused'); assert.match(n.line, /Notes is on your never-touch list/);
+    const n = await typeInApp('Notes', TYPED, ctx(), { pauseMs: 0 }); assert.equal(n.outcome, 'refused'); assert.equal(n.line, "I don't type in Notes: it's on your list of apps I never touch.");
+    assert.deepEqual(L.native.find(n2 => n2.key === 'hands.target')!.args.neverTouch, ['com.apple.Notes'], 'his own app went with the find, by bundle id');
     assert.ok(!executorKeys(L).includes('handsExecutor.insert'));
     const read = await readWindow('Notes'); assert.equal(read.ok, false); if (!read.ok) assert.equal(read.code, 'never-touch', 'and she does not read it either');
     noText(await handsRecords(2));
@@ -407,10 +409,10 @@ await withLauncher([], async L => {
 });
 
 for (const [flag, expect, why] of [
-  ['front-terminal', /^Terminal is on your never-touch list, so she does not type in it\. Nothing was typed\.$/, 'the app in front is Terminal (no app named)'],
+  ['front-terminal', /^I don't type in Terminal: it's on your list of apps I never touch\.$/, 'the app in front is Terminal (no app named)'],
   ['front-sensitive', /holds a password or another sensitive field, so she will not type there\. Nothing was typed\.$/, 'a sensitive window'],
   ['no-insertion', /does not let her type there: it offers no text insertion she can use\. Nothing was typed\.$/, 'an app with no insertion at the selection (no fallback)'],
-  ['no-accessibility', /macOS has not allowed LocAI Senses Accessibility.*Nothing was typed\.$/, 'no Accessibility'],
+  ['no-accessibility', /macOS hasn't allowed LocAI Senses Accessibility/, 'no Accessibility'],
 ] as const) await withLauncher([flag], async L => {
   reset(); setTypingChoice('free');
   await provesAsync({ ...C, id: `v6888.s9.h2.7g.${flag.replace(/-/g, '_')}_refuses_and_nothing_is_typed`, sourceRef: `appHands.ts typeInApp; handsExecutor stand-in behave ${flag}` }, async () => {
@@ -427,8 +429,7 @@ await withLauncher(['owner-input'], async L => {
     const text = Array.from({ length: 6 }, (_, i) => `Sentence ${i + 1} of the made-up line.`).join(' ');
     assert.ok(Math.ceil(text.length / typingStepSize(text.length)) >= 2, 'more than one step');
     const r = await typeInApp('TextEdit', text, ctx(), { pauseMs: 0 });
-    assert.equal(r.outcome, 'paused'); assert.equal(r.line, 'I stopped: you moved the mouse or typed. Part of it went in; check TextEdit.');
-    assert.ok(r.line.startsWith('I stopped: you moved the mouse or typed.'));
+    assert.equal(r.outcome, 'paused'); assert.equal(r.line, 'I stopped between parts: you moved the mouse or typed. Part of it went in; check TextEdit.');
     assert.equal(L.keys().filter(k => k === 'handsExecutor.insert').length, 2, 'the first step went in; the second was stopped by his input');
     assert.equal(L.keys().at(-1), 'handsExecutor.release', 'the lease was released');
     const rec = (await handsRecords(1))[0]!; assert.equal(rec.status, 'cancelled'); assert.match(rec.reason, /^paused: 1 of /); noText([rec]);
@@ -487,7 +488,8 @@ await withLauncher([], async L => {
 /* ── the wiring the engine tests above stand on (read as text) ── */
 proves({ ...C, id: 'v6888.s9.h1.6e4.host_ts_hands_the_paid_brain_his_screen_only_with_the_switch_on_in_both_tool_lists', sourceRef: 'host.ts toolList and setTeacherSeat toolsFor (screen: brain !== paid || both desk and hands)' }, () => {
   const src = readFileSync('src/utils/tai/host.ts', 'utf8');
-  assert.equal((src.match(/screen: brain !== 'paid' \|\| \(paidMaySee\('desk'\) && paidMaySee\('hands'\)\)/g) ?? []).length, 2, 'the seat\'s list and the teacher\'s both pass the switch');
+  assert.equal((src.match(/screen: brain !== 'paid' \|\| paidMaySee\('desk'\)/g) ?? []).length, 2, 'the seat\'s list and the teacher\'s both pass the one switch (desk alone, s9A D3)');
+  assert.ok(!/paidMaySee\('desk'\) && paidMaySee\('hands'\)/.test(src), 'and hands is not a second condition');
 });
 proves({ ...C, id: 'v6888.s9.h2.7l.the_stand_in_hands_read_the_one_list_of_operations_and_the_one_rule_file', sourceRef: 'native-operations.mjs hands/handsExecutor; fixture-senses.mjs imports hands-acts.mjs (rule 22)' }, () => {
   assert.ok((NATIVE_OPERATIONS as Record<string, readonly string[]>).hands.includes('readFront')); assert.ok((NATIVE_OPERATIONS as Record<string, readonly string[]>).handsExecutor.includes('insert'));

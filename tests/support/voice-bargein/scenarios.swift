@@ -971,7 +971,7 @@ for row in v6Rows {
 let b11Her = "Okay. I can remind you about that later today."
 let b11His = "remind me to water the plants".split(separator: " ").map(String.init)
 func b11Results() -> [TTResult] {
-    [TTResult(at: 5_000, text: "remind", final: false, start: 1.5, end: 5.06), TTResult(at: 5_400, text: "remind you about", final: false, start: 1.5, end: 5.46)]
+    [TTResult(at: 5_000, text: "kind", final: false, start: 1.5, end: 5.06), TTResult(at: 5_400, text: "kine of use", final: false, start: 1.5, end: 5.46)]
         + v6Grow(b11His, from: 30_400, step: 400, finalAt: 32_900, start: 3.0)   // stale start 3.0: inside the remembered window [1.5, 5.46]
 }
 let b11Segs = [HerSeg(id: "apple-r9-s1", reply: "apple-r9", text: b11Her, start: 2_000, end: 8_000, final: true)]

@@ -295,7 +295,7 @@ try {
     const said = 'A made-up sentence for the gate.';
     const r = await run({ kind: 'type_text', app: 'TextEdit', text: said }, 'w3-type', { typeIn: (a: string | null, t: string, c: Record<string, unknown>) => typeInApp(a, t, c) });
     assert.deepEqual([r.route.kind, r.route.outcome], ['type_text', 'done']); assert.equal(r.line, 'Typed it in TextEdit.');
-    assert.deepEqual(natives(), ['handsExecutor.acquire', 'handsExecutor.insert', 'handsExecutor.release']);
+    assert.deepEqual(natives(), ['hands.target', 'handsExecutor.acquire', 'handsExecutor.insert', 'handsExecutor.release']);
     assert.equal(L.statuses.filter(x => x !== 200).length, 0, 'the launcher refused none of them');
     resetAppHandsForTests();
     cover('type_text', 'v6888.s4.w3.type_text_runs_the_typing_lease_through_the_launcher_with_its_own_grant_and_reads_it_back');
