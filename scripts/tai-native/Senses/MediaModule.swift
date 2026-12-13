@@ -149,8 +149,7 @@ final class MediaModule: BrokerModule {
     private func library(_ call: BrokerCall) {
         let has = (call.args["has"] as? String).map { String($0.prefix(120)) }, top = (call.args["top"] as? Bool) == true
         // s9A (C2): the first of several candidates (his sentence's runs of words) that is in his library.
-        var anyOf: [String]? = nil
-        if let given = call.args["anyOf"] as? [Any] { anyOf = given.compactMap { item in item as? String }.prefix(LIBRARY_ANY_OF_MAX).map { name in String(name.prefix(120)) } }
+        let anyOf: [String]? = (call.args["anyOf"] as? [Any]).map { given in given.compactMap { item in item as? String }.prefix(LIBRARY_ANY_OF_MAX).map { name in String(name.prefix(120)) } }
         DispatchQueue.global(qos: .userInitiated).async {
             let out = musicLibraryAnswer(has: has, anyOf: anyOf, top: top)
             DispatchQueue.main.async { call.finish(out, receiptExtra: ["count": (out["names"] as? Int) ?? 0]) }

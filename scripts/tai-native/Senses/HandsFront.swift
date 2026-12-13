@@ -25,11 +25,16 @@ struct HandsAppTarget { let pid: pid_t; let bundleId: String; let name: String }
 
 /// LocAI's own apps (LocAI Senses, LocAI Voice, LocAI Browser): never the window she reads or types in.
 let handsOwnBundlePrefix = "local.locai."
-/// The .app bundle a process runs from (the innermost one), from the process table. Nil for a process outside an app.
+/// The .app bundle a process runs from (the innermost one), from the process table (its executable's path, the first
+/// string of KERN_PROCARGS2, as handsProcessArguments reads; his own processes only). Nil for a process outside an app.
 func handsProcessBundlePath(_ pid: pid_t) -> String? {
-    var buffer = [CChar](repeating: 0, count: 4096)
-    guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { return nil }
-    let path = String(cString: buffer)
+    var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid], size = 0
+    guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return nil }
+    var buffer = [UInt8](repeating: 0, count: size)
+    guard sysctl(&mib, 3, &buffer, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return nil }
+    var end = MemoryLayout<Int32>.size
+    while end < size, buffer[end] != 0 { end += 1 }
+    let path = String(decoding: buffer[MemoryLayout<Int32>.size..<end], as: UTF8.self)
     guard let r = path.range(of: ".app/Contents/MacOS/", options: .backwards) else { return nil }
     return String(path[..<r.lowerBound]) + ".app"
 }
@@ -53,15 +58,18 @@ func handsLiveApp(_ pid: pid_t) -> HandsLiveApp? {
     let name = (bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String) ?? (bundle.object(forInfoDictionaryKey: "CFBundleName") as? String) ?? URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
     return HandsLiveApp(target: HandsAppTarget(pid: pid, bundleId: id, name: name), foundBy: "process-path")
 }
-/// B1: the regular apps running now, from the process table (each process whose executable is inside an .app bundle).
+/// B1: the regular apps running now, from the process table (his own processes whose executable is inside an .app bundle).
 func handsRunningApps() -> [HandsLiveApp] {
-    let count = proc_listallpids(nil, 0)
-    guard count > 0 else { return [] }
-    var pids = [pid_t](repeating: 0, count: Int(count) + 64)
-    let got = Int(proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size)))
+    var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_UID, Int32(bitPattern: getuid())], size = 0
+    guard sysctl(&mib, 4, nil, &size, nil, 0) == 0, size > 0 else { return [] }
+    let stride = MemoryLayout<kinfo_proc>.stride
+    var procs = [kinfo_proc](repeating: kinfo_proc(), count: size / stride + 32)
+    size = procs.count * stride
+    guard sysctl(&mib, 4, &procs, &size, nil, 0) == 0 else { return [] }
     var out: [HandsLiveApp] = [], seen = Set<pid_t>()
-    for pid in pids.prefix(max(0, min(got, pids.count))) where pid > 0 && seen.insert(pid).inserted {
-        guard handsProcessBundlePath(pid) != nil, let app = handsLiveApp(pid) else { continue }
+    for proc in procs.prefix(size / stride) {
+        let pid = proc.kp_proc.p_pid
+        guard pid > 0, seen.insert(pid).inserted, handsProcessBundlePath(pid) != nil, let app = handsLiveApp(pid) else { continue }
         out.append(app)
     }
     return out
@@ -185,12 +193,14 @@ func handsPickWindow(named raw: String?, own: HandsOwnPage) async -> HandsPick {
             return .none("no-app", "No app by that name is running.")
         }
         let mine = handsLiveWindows().filter { $0.pid == app.target.pid }
-        candidates = mine.isEmpty ? [(app, nil)] : mine.map { (app, $0) }
+        candidates = mine.isEmpty ? [(app, nil)] : mine.map { w -> (HandsLiveApp, HandsLiveWindow?) in (app, w) }
     }
     var skippedOwn = false
     for (app, live) in candidates {
         if app.target.bundleId.lowercased().hasPrefix(handsOwnBundlePrefix) { skippedOwn = true; continue }
-        guard let window = live.map({ handsAXWindow(app.target, $0) }) ?? handsFrontWindow(app.target) else { continue }
+        let found: AXUIElement?
+        if let live { found = handsAXWindow(app.target, live) } else { found = handsFrontWindow(app.target) }
+        guard let window = found else { continue }
         var area: AXUIElement? = nil
         if browsers.contains(app.target.bundleId) {
             area = await handsAskForTree(app.target, window)

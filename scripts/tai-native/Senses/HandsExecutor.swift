@@ -69,8 +69,8 @@ final class HandsExecutorModule: BrokerModule, @unchecked Sendable {
                     // s9A (B1, B6): the app is the one the page bound the typing to before he answered (its pid and bundle id,
                     // from hands.target), read live now; without one, the window she would read (LocAI's own passed over).
                     let app: HandsAppTarget
-                    if let pid = call.args["pid"] as? Int, pid > 0 {
-                        guard let live = handsLiveApp(pid_t(pid)) else { throw HandsError.refused("That app is not running any more, so she typed nothing.") }
+                    if let raw = call.args["pid"] as? Int, raw > 0 {
+                        guard let pid = pid_t(exactly: raw), let live = handsLiveApp(pid) else { throw HandsError.refused("That app is not running any more, so she typed nothing.") }
                         app = live.target
                     } else {
                         let pick = await handsPickWindow(named: (call.args["app"] as? String).map { String($0.prefix(80)) }, own: handsOwnPage(call.args))
