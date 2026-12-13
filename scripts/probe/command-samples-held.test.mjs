@@ -55,9 +55,9 @@ const fromWant = (id, w) => {
 for (const c of held.commands) fromWant(c.id, c.want);
 for (const p of held.pairs) for (const w of p.want) fromWant(p.id, w);
 
-test('held set shape: 53 commands, 34 stays, 12 pairs, unique ids, same lists as the first set, no sentence shared with it', () => {
+test('held set shape: 53 commands, 36 stays, 12 pairs, unique ids, same lists as the first set, no sentence shared with it', () => {
   assert.equal(held.commands.length, 53);
-  assert.equal(held.stays.length, 34);
+  assert.equal(held.stays.length, 36);
   assert.equal(held.pairs.length, 12);
   const ids = heldSentences.map((s) => s.id);
   assert.equal(new Set(ids).size, ids.length, 'held ids are not unique');

@@ -39,13 +39,22 @@ function listFiles(dir) {
   for (const e of readdirSync(dir, { withFileTypes: true })) { const p = `${dir}/${e.name}`; if (e.name === 'node_modules' || e.name.startsWith('.')) continue; if (e.isDirectory()) out.push(...listFiles(p)); else out.push(p); }
   return out;
 }
-/** The test files a push meant to run CI must run first: those reading what changed since the branch's upstream. */
+/** The commit the push's CI run covers from: the newest commit before HEAD whose message has no skip marker (the branch's
+ *  last run; `[skip ci]` pushes after it are covered by the next run, house rule 20). Null when none in the last 300. */
+export function lastCiCommit() {
+  const log = spawnSync('git', ['log', '--format=%H%x1f%B%x1e', '-n', '300', 'HEAD~1'], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+  if (log.status !== 0) return null;
+  for (const rec of log.stdout.split('\x1e')) { const [sha, body] = rec.replace(/^\n/, '').split('\x1f'); if (sha && !skipMarkersIn(body).length) return sha.trim(); }
+  return null;
+}
+/** The test files a push meant to run CI must run first: those reading what changed since the branch's last CI run
+ *  (committed or not, and new files not yet added). */
 export function pushTestFiles() {
-  // What the branch's upstream does not have: committed or not, and new files not yet added.
-  const diff = spawnSync('git', ['diff', '--name-only', '@{upstream}'], { encoding: 'utf8' }), added = spawnSync('git', ['ls-files', '--others', '--exclude-standard'], { encoding: 'utf8' });
+  const base = lastCiCommit() ?? '@{upstream}';
+  const diff = spawnSync('git', ['diff', '--name-only', base], { encoding: 'utf8' }), added = spawnSync('git', ['ls-files', '--others', '--exclude-standard'], { encoding: 'utf8' });
   const changed = [...new Set([...(diff.status === 0 ? diff.stdout.split('\n') : []), ...(added.status === 0 ? added.stdout.split('\n') : [])].filter(Boolean))];
   const tests = [...listFiles('tests'), ...listFiles('scripts')].filter(f => TEST_FILE.test(f));
-  return { changed: changed.length, files: testsReadingChanged(changed, tests, read) };
+  return { base, changed: changed.length, files: testsReadingChanged(changed, tests, read) };
 }
 function original(path) {
   const r = spawnSync('git', ['show', BASE + ':' + path], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
@@ -215,7 +224,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if (hygiene) { console.error(hygiene); process.exit(1); }
     // s9 (Y10): the test files a Sonnet agent runs before this push (house rule 20).
     const push = pushTestFiles();
-    console.log(`PUSH_TEST_FILES (${push.files.length}, reading ${push.changed} changed files; run each before the push):\n${push.files.join('\n')}`);
+    console.log(`PUSH_TEST_FILES (${push.files.length}, reading ${push.changed} files changed since ${String(push.base).slice(0, 8)}; run each before the push):\n${push.files.join('\n')}`);
   }
   runPreflight({ native: collectNative || process.argv.includes('--native'), collectNative })
     .then(r => { if (r.native_failures?.length) { for (const n of r.native.filter(x => x.status === 'FAIL')) console.error(n.error); process.exitCode = 1; } })

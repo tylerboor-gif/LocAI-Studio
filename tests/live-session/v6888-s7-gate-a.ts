@@ -138,7 +138,8 @@ function rig(o: { act?: unknown; calls?: Call[]; order?: 'model' | null } = {}):
 }
 const OPEN_NOTES: Call = { name: 'open', arguments: { which: 'app', target: 'Notes', browser: 'default' } };
 const TIMER_5: Call = { name: 'timer', arguments: { action: 'set', amount: '5', unit: 'minutes' } };
-const SENTENCE = 'Please open Notes, and set a timer.';
+// s9 (Y2, rule 19): a timer set on this Mac needs its unit in his words, so the sentence says "five minutes" (TIMER_5 is 5 minutes).
+const SENTENCE = 'Please open Notes, and set a timer for five minutes.';
 const run = (form: (typeof COMMAND_READ_CANDIDATES)[number], r: Rig, sentence = SENTENCE, choices: ReadChoices = CHOICES) => readCommand(sentence, { candidate: form, ask: r.ask, askTools: r.askTools, choices, now: clock() });
 
 await provesAsync({ ...C, id: 'v6888.s7.a3.simple_asks_the_yes_or_no_first_and_a_no_asks_no_reader', sourceRef: 'router/commandRead.ts readCommand (actQuestionLean first; act false → none)' }, async () => {
@@ -198,7 +199,7 @@ await provesAsync({ ...C, id: 'v6888.s7.a8.readKinds_holds_back_a_kind_that_is_n
   const within = await readKinds(said1, 'simple', undefined, deps(app, ['open_app'])); assert.deepEqual([within.commands.length, within.named, within.heldBack, within.tried], [1, ['open_app'], false, null]);
   const held = await readKinds(said1, 'simple', undefined, deps(app, ['timer'])); assert.deepEqual([held.commands, held.named, held.heldBack, held.tried], [[], ['open_app'], true, null], 'a kind it may not act on: held back, nothing said it tried'); assert.equal(held.first, 'open', 'what the reader called is kept');
   const empty = await readKinds(said1, 'simple', undefined, deps(app, [])); assert.deepEqual([empty.commands, empty.heldBack], [[], true], 'no kind allowed: everything is held back');
-  const pair = await readKinds('Open Notes and set a timer.', 'simple', undefined, deps([OPEN_NOTES, TIMER_5], ['timer'])); assert.deepEqual([pair.commands, pair.heldBack, pair.named], [[], true, ['open_app', 'timer']], 'a pair is held back whole when one is outside the kinds');
+  const pair = await readKinds('Open Notes and set a timer for five minutes.', 'simple', undefined, deps([OPEN_NOTES, TIMER_5], ['timer'])); assert.deepEqual([pair.commands, pair.heldBack, pair.named], [[], true, ['open_app', 'timer']], 'a pair is held back whole when one is outside the kinds');
   const stay = await readKinds('Hello.', 'simple', undefined, deps([], [])); assert.deepEqual([stay.commands, stay.named, stay.heldBack], [[], [], false], 'a stay names nothing, so nothing is held back');
   const missed = await readKinds('Open Notes please.', 'simple', undefined, deps(app, ['open_app'], { appFound: () => false })); assert.deepEqual([missed.commands, missed.heldBack], [[], false]); assert.match(String(missed.tried), /no app named Notes on this Mac/, 'a failed check keeps its line and is not held back');
   // path 1: the deep-first read
@@ -208,7 +209,7 @@ await provesAsync({ ...C, id: 'v6888.s7.a8.readKinds_holds_back_a_kind_that_is_n
   const heldD = await routerOf(deps(app, ['timer']))(said1, CTX, { appleReady: true } as never); assert.equal(heldD.command, undefined, 'the typed decision: the command is absent when held back'); assert.equal(heldD.commandThen, undefined); assert.equal(heldD.commandTried, undefined, 'and nothing was tried');
   const okD = await routerOf(deps(app, ['open_app']))(said1, CTX, { appleReady: true } as never); assert.deepEqual(okD.command, { kind: 'open_app', name: 'Notes' }, 'the typed decision: allowed');
   const noneD = await routerOf(deps(app, []))(said1, CTX, { appleReady: true } as never); assert.equal(noneD.command, undefined, 'no kind allowed: no command on this path either');
-  const pairD = await routerOf(deps([OPEN_NOTES, TIMER_5], ['timer']))('Open Notes and set a timer.', CTX, { appleReady: true } as never); assert.equal(pairD.command, undefined, 'a pair outside the kinds: none of it'); assert.equal(pairD.commandThen, undefined);
+  const pairD = await routerOf(deps([OPEN_NOTES, TIMER_5], ['timer']))('Open Notes and set a timer for five minutes.', CTX, { appleReady: true } as never); assert.equal(pairD.command, undefined, 'a pair outside the kinds: none of it'); assert.equal(pairD.commandThen, undefined);
   const missD = await routerOf(deps(app, ['open_app'], { appFound: () => false }))(said1, CTX, { appleReady: true } as never); assert.equal(missD.command, undefined); assert.match(String(missD.commandTried), /no app named Notes on this Mac/, 'a check that failed goes on with what was tried');
   // the default kinds (the six live ones, Gate L): an app is acted on, a media control is held back, on both paths
   assert.deepEqual([...LIVE_COMMAND_KINDS], ['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play']); assert.equal(LIVE_COMMAND_READ, 'simple');

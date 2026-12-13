@@ -185,7 +185,7 @@ proves({ ...C, id: 'v6888.s5.f6.commandTools_has_exactly_five_tools_four_without
 /* ── F7: simple asks the yes or no, then the tools only on yes (v6.8.8.8 s7B Gate L, rule 19: the required mode, its instructions, toolMode and the stand-in's required answers are gone) ── */
 await provesAsync({ ...C, id: 'v6888.s5.f7.simple_asks_the_yes_or_no_then_the_tools_only_on_a_boolean_yes', sourceRef: 'router/commandRead.ts readCommand (simple), actQuestionLean, TOOLS_INSTRUCTIONS, firstPrewarmed' }, async () => {
   const tools: Array<{ instructions: string; names: string[] }> = [], asked: string[] = [];
-  const run = (act: unknown, calls: Array<{ name: string; arguments: Values }> = [{ name: 'open', arguments: { which: 'app', target: 'Notes' } }]) => readCommand('A made-up sentence about Notes.', { candidate: 'simple', choices: CHOICES,
+  const run = (act: unknown, calls: Array<{ name: string; arguments: Values }> = [{ name: 'open', arguments: { which: 'app', target: 'Notes' } }]) => readCommand('A made-up sentence about Notes and five minutes.', { candidate: 'simple', choices: CHOICES,   // s9 (Y2, rule 19): a timer's unit ("minutes") must be a word he said
     ask: async (_i, schema) => { asked.push(schema.name); return { values: { act }, ms: 1, prewarmed: true }; },
     askTools: async (instructions, ts) => { tools.push({ instructions, names: ts.map(t => t.name) }); return { calls, ms: 2, order: 'model' as const }; } });
   const no = await run(false); assert.deepEqual([asked, tools.length, no.commands, no.readings, no.first], [['TaiMacCommandAct'], 0, [], [], 'none'], 'act false: askTools is not called'); assert.equal(no.firstPrewarmed, true); assert.equal(no.ms, no.firstMs);

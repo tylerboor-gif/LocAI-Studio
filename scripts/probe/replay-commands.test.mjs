@@ -327,8 +327,8 @@ test('the dataset is made up: single commands of every kind, sentences that must
   for (const t of [...ds.commands, ...ds.stays, ...ds.pairs].map((c) => c.text)) { assert.ok(!/Open Calendar, then start a timer for an hour|Would a timer help me focus when I write/i.test(t), `${t}: a worked example is not a sample`); assert.ok(!/\bchief\b/i.test(t), t); }
 });
 
-test('F5 the samples agree with themselves and with her tools: 53, 34 and 12; opening a browser to search or visit in it is one browser command, in singles and in pairs; a look-up that names no browser, page or engine must not act; a search that names an engine keeps it out of its words', () => {
-  assert.deepEqual([ds.commands.length, ds.stays.length, ds.pairs.length], [53, 34, 12], 'counts stay 53, 34 and 12');
+test('F5 the samples agree with themselves and with her tools: 53, 36 and 12; opening a browser to search or visit in it is one browser command, in singles and in pairs; a look-up that names no browser, page or engine must not act; a search that names an engine keeps it out of its words', () => {
+  assert.deepEqual([ds.commands.length, ds.stays.length, ds.pairs.length], [53, 36, 12], 'counts stay 53, 36 and 12');
   const browsers = ds.browsers.map((b) => b.toLowerCase()), isBrowserName = (n) => browsers.includes(String(n ?? '').toLowerCase());
   for (const c of ds.commands) assert.ok(!(c.want.kind === 'open_app' && isBrowserName(c.want.name)), `${c.id}: a browser is not opened as an app (it is the browser command's browser)`);
   for (const c of ds.pairs) c.want.forEach((w, i) => { if (w.kind === 'open_app' && isBrowserName(w.name)) assert.notEqual(c.want[i + 1]?.kind, 'browser', `${c.id}: "open a browser and search or visit" is one browser command, not an app then a browser`); });
@@ -347,7 +347,7 @@ test('F5 the samples agree with themselves and with her tools: 53, 34 and 12; op
 
 
 test('a page or a search is a command only when he asks for it opened or shown in a browser (a browser, a search engine, an address or a "shown" ask); a bare look-up is a stay marked lookUp', () => {
-  assert.deepEqual([ds.commands.length, ds.stays.length, ds.pairs.length], [53, 34, 12], 'counts stay 53, 34 and 12');
+  assert.deepEqual([ds.commands.length, ds.stays.length, ds.pairs.length], [53, 36, 12], 'counts stay 53, 36 and 12');
   const browsers = ds.browsers.map((b) => b.toLowerCase());
   const wants = [...ds.commands.map((c) => ({ id: c.id, w: c.want, shown: c.shown })), ...ds.pairs.flatMap((c) => c.want.map((w) => ({ id: c.id, w, shown: undefined })))];
   const engines = wants.map((x) => x.w.engine).filter(Boolean).map((e) => e.toLowerCase());
@@ -523,9 +523,9 @@ test('both sets are measured and reported apart: cmdSimple… for the first set 
   assert.match(ctx.out_.join(''), /Command read, the held set \(never tuned on\): 12 commands, 4 sentences with two, and 8 sentences that must not act/);
 });
 
-test('the real held set is the file the step reads when the run gives none: 53 commands, 34 stays, 12 pairs, and a form reads from it (the sentences are not copied here)', async () => {
+test('the real held set is the file the step reads when the run gives none: 53 commands, 36 stays, 12 pairs, and a form reads from it (the sentences are not copied here)', async () => {
   const real = JSON.parse(readFileSync(join(root, 'scripts', 'probe', SETS.held), 'utf8')), t = twin({ data: real }), ctx = ctxOf(t, { commandSamplesHeld: undefined });
-  assert.deepEqual([real.commands.length, real.stays.length, real.pairs.length], [53, 34, 12], 'the held set\'s counts match the first set\'s');
+  assert.deepEqual([real.commands.length, real.stays.length, real.pairs.length], [53, 36, 12], 'the held set\'s counts match the first set\'s');
   const r = await runHeld(ctx); assert.equal(r.status, 'pass'); assert.equal(r.metrics.cmdHeldSimpleFalseStarts, 0); assert.equal(r.metrics.cmdHeldSimplePairsRight, real.pairs.length);
   assert.ok(r.metrics.cmdHeldSimpleRight >= real.commands.filter((c) => runnable(c.want)).length - 1, 'a perfect read gets (nearly) every command of the file right'); assert.deepEqual(t.log.bad, []);
   assert.equal(t.log.decide.filter((b) => b.args.schema.name === ACT).length, real.commands.length + real.stays.length + real.pairs.length, 'one yes or no for each of its sentences');

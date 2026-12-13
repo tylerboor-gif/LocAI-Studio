@@ -221,7 +221,7 @@ const readNow = (text: string, way: CommandReadArrangement, signal: AbortSignal 
 export async function readKinds(text: string, way: CommandReadArrangement, signal: AbortSignal | undefined, deps: CommandReadDeps): Promise<CommandRead & { named: string[]; heldBack: boolean; firstEarly?: true; earlyInHand?: boolean; earlyWaitMs?: number; earlyMiss?: EarlyUse['miss'] }> {
   const used: EarlyUse = { early: false };
   const r = await readNow(text, way, signal, deps, used);
-  const named = r.commands.map(c => READ_KIND_OF[c.kind]), ok = withinKinds(r.commands, (deps.kinds ?? readKindsNow)());
+  const named = r.commands.map(c => READ_KIND_OF[c.kind] ?? c.kind), ok = withinKinds(r.commands, (deps.kinds ?? readKindsNow)());
   return { ...r, commands: ok ? r.commands : [], tried: ok || !r.commands.length ? r.tried : null, named, heldBack: !ok && r.commands.length > 0,
     ...(used.early ? { firstEarly: true as const, earlyInHand: !!used.inHand, earlyWaitMs: used.waitMs ?? 0 } : {}), ...(used.miss && !used.early ? { earlyMiss: used.miss } : {}) };
 }

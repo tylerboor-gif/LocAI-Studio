@@ -42,6 +42,24 @@ test('turn-times: each sentence\'s breakdown from its whole record, the medians,
   assert.equal(old.breakdownRecords, 0); assert.ok(!('s1LastWordToCloseMs' in old) && !('medianLastWordToCloseMs' in old));
 });
 
+test('turn-times (Y6): how many turns the read asked about, how many had its yes or no in hand at the close, and the wait the others added (median, largest)', () => {
+  const asked = (i, inHand, waitMs) => rec(`${full(i)}?`, { breakdown: { ...bd(600, 900, 200, 700, 'closeToFirstTextMs'), readInHand: inHand, ...(waitMs === undefined ? {} : { readWaitMs: waitMs }) } });
+  const rs = [asked(0, true, 0), asked(1, false, 400), asked(2, false, 100), asked(3, false, 900), asked(4, false, 250), rec(`${full(5)}?`, { breakdown: bd(600, 900, 200, 700, 'closeToFirstTextMs') })];
+  const m = turnTimesMetrics(rs);
+  assert.equal(m.breakdownRecords, 6); assert.equal(m.readAsked, 5, 'the turn with no readInHand was not asked about'); assert.equal(m.readInHand, 1);
+  assert.equal(m.readWaitedTurns, 4, 'the turn that had it in hand is not a waited turn');
+  assert.equal(m.readWaitMedianMs, 250, 'the lower middle of 100, 250, 400, 900'); assert.equal(m.readWaitMaxMs, 900);
+  // a wait that is not a number is not counted; every turn in hand: no waits, no median or largest
+  const odd = turnTimesMetrics([asked(0, false, undefined), asked(1, false, 'long'), asked(2, false, 70)]);
+  assert.equal(odd.readAsked, 3); assert.equal(odd.readWaitedTurns, 1); assert.equal(odd.readWaitMedianMs, 70); assert.equal(odd.readWaitMaxMs, 70);
+  const allIn = turnTimesMetrics([asked(0, true, 0), asked(1, true, 0)]);
+  assert.equal(allIn.readAsked, 2); assert.equal(allIn.readInHand, 2); assert.equal(allIn.readWaitedTurns, 0); assert.ok(!('readWaitMedianMs' in allIn) && !('readWaitMaxMs' in allIn));
+  // records made before Y6 carry no readInHand: zero asked, nothing made up
+  const old = turnTimesMetrics(TURN_SENTENCES.map((_, i) => rec(`${full(i)}?`, { breakdown: bd(600, 900, 200, 700, 'closeToFirstTextMs') })));
+  assert.equal(old.readAsked, 0); assert.equal(old.readInHand, 0); assert.equal(old.readWaitedTurns, 0); assert.ok(!('readWaitMaxMs' in old));
+  for (const v of Object.values(m)) assert.ok(['number', 'boolean'].includes(typeof v));
+});
+
 test('turn-times (V4): a sentence not found is described by the unmatched record nearest it: how much of it, how many other words, and how many of those are her replies\' words', () => {
   const herReply = 'The first three things to pack are a light jacket, sunscreen and a charger.';
   // s6 said over her answer, heard with her words glued in front of his: fewer than 70% of the record is s6's, and fewer than 70% hers
@@ -75,6 +93,11 @@ test('turn-start: C6\'s start with V1\'s numbers, the expected words given per s
   const failed = vocabularyMetrics([{ kind: 'vocabulary', names: 10, given: 0, compiled: false, error: 'not-compiled', musicAsked: true, musicError: 'library-unreadable' }]);
   assert.equal(failed.vocabularySetFailed, false, 'not compiled is not a refusal'); assert.equal(failed.vocabularyMusicUnreadable, true); assert.equal(failed.vocabularyGiven, 0);
   assert.equal(vocabularyMetrics([{ kind: 'vocabulary', given: 0, error: 'set-context-failed' }]).vocabularySetFailed, true);
+  // Y4: 0 shortcuts given says which: none approved (his preferences had loaded), or read before they had
+  const none = vocabularyMetrics([{ kind: 'vocabulary', shortcuts: 0, shortcutsLoaded: true }]); assert.equal(none.vocabularyShortcutsLoaded, true); assert.equal(none.vocabularyShortcutsNoneApproved, true);
+  const early = vocabularyMetrics([{ kind: 'vocabulary', shortcuts: 0, shortcutsLoaded: false }]); assert.equal(early.vocabularyShortcutsLoaded, false); assert.equal(early.vocabularyShortcutsNoneApproved, false, 'read before the preferences loaded: not "none approved"');
+  const some = vocabularyMetrics([{ kind: 'vocabulary', shortcuts: 4, shortcutsLoaded: true }]); assert.equal(some.vocabularyShortcutsLoaded, true); assert.ok(!('vocabularyShortcutsNoneApproved' in some), 'shortcuts were given');
+  const older = vocabularyMetrics([{ kind: 'vocabulary', shortcuts: 0 }]); assert.ok(!('vocabularyShortcutsLoaded' in older) && !('vocabularyShortcutsNoneApproved' in older), 'older rows: nothing made up');
   for (const v of Object.values(m)) assert.ok(['number', 'boolean'].includes(typeof v));
 });
 

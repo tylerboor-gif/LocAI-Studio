@@ -30,7 +30,8 @@ type Values = Record<string, unknown>;
 const SHORTCUTS = ['Yurt Lights On', 'Morning Mode'], BROWSERS = ['Safari', 'Google Chrome', 'Firefox'];
 const CHOICES: ReadChoices = { shortcuts: SHORTCUTS, browsers: BROWSERS };
 // s6 (G4, G6): what the read checks a command against, and the kinds it may act on, given (the app's own are the Mac's and an empty list: proved in v6888-s6-gate-g.ts)
-const GIVEN = { appFound: () => true, timersRunning: () => 1, kinds: () => READ_KINDS };
+// s9 (Y3, rule 19): a play is read on this Mac only when its name is in his Music library (libraryHas), so the library is given as having it.
+const GIVEN = { appFound: () => true, timersRunning: () => 1, libraryHas: () => true, kinds: () => READ_KINDS };
 const FIRST = 'TaiMacCommandAct';
 type Call = { name: string; arguments: Values };
 /** A scripted asker: answers each question by its schema's name and logs the order, the instructions and the signal it was given. */
@@ -100,11 +101,11 @@ await provesAsync({ ...C, id: 'v6888.s3.r4.readCommandsFirst_is_null_when_off_an
   const asked: string[] = [], timerAnswers: Script = { [FIRST]: { act: true } };
   try {
     resetCommandKindsForTests([]);
-    assert.equal(await readCommandsFirst('A made-up request for a timer.', undefined, dep(timerAnswers, [TIMER_CALL], asked)), null, 'off (his switch): null'); assert.deepEqual(asked, [], 'and nothing is asked');
+    assert.equal(await readCommandsFirst('A made-up request for a timer of 30 seconds.', undefined, dep(timerAnswers, [TIMER_CALL], asked)), null, 'off (his switch): null'); assert.deepEqual(asked, [], 'and nothing is asked');
     resetCommandKindsForTests();
-    const on = await readCommandsFirst('A made-up request for a timer.', undefined, dep(timerAnswers, [TIMER_CALL], asked));
-    assert.deepEqual(on, { commands: [{ kind: 'set_timer', ms: 30_000, amount: 30, unit: 'seconds', label: null }], ms: 21, firstMs: 14, way: 'simple', first: 'timer', tried: null, named: ['timer'], heldBack: false, why: null, order: null, firstPrewarmed: null }); assert.deepEqual(asked, ['said:A made-up request for a timer.', FIRST], 'his words, then the yes or no (the reader is a tools session)');
-    const none = await readCommandsFirst('A made-up remark.', undefined, dep({ [FIRST]: { act: false } }, [])); assert.deepEqual(none, { commands: [], ms: 21, firstMs: 14, way: 'simple', first: 'none', tried: null, named: [], heldBack: false, why: 'act false', order: null, firstPrewarmed: null }, 'a turn that is not a command: no command, and why');
+    const on = await readCommandsFirst('A made-up request for a timer of 30 seconds.', undefined, dep(timerAnswers, [TIMER_CALL], asked));
+    assert.deepEqual(on, { commands: [{ kind: 'set_timer', ms: 30_000, amount: 30, unit: 'seconds', label: null }], ms: 21, firstMs: 14, way: 'simple', first: 'timer', tried: null, named: ['timer'], heldBack: false, why: null, order: null, firstPrewarmed: null, earlyMiss: 'none-begun' });   // s9 (Y6, rule 19): a read with no early yes or no begun says so assert.deepEqual(asked, ['said:A made-up request for a timer of 30 seconds.', FIRST], 'his words, then the yes or no (the reader is a tools session)');
+    const none = await readCommandsFirst('A made-up remark.', undefined, dep({ [FIRST]: { act: false } }, [])); assert.deepEqual(none, { commands: [], ms: 21, firstMs: 14, way: 'simple', first: 'none', tried: null, named: [], heldBack: false, why: 'act false', order: null, firstPrewarmed: null, earlyMiss: 'none-begun' }, 'a turn that is not a command: no command, and why');
     const named = await readCommandsFirst('A made-up named play of Paper Lanterns.', undefined, dep({ [FIRST]: { act: true } }, [PLAY_CALL])); assert.deepEqual(named?.commands, [{ kind: 'play', app: 'music', what: 'Paper Lanterns', whatIs: 'album' }], 'v6.8.8.8 s3 (C2), s6 (D7): a named play is the play command, from the play tool'); assert.equal(named?.first, 'play');
   } finally { resetCommandKindsForTests(); }
   const viaDep = await readCommandsFirst('A made-up request to open Maps.', undefined, { ...dep({ [FIRST]: { act: true } }, [{ name: 'open', arguments: { which: 'app', target: 'Maps', browser: 'default' } }]), commandRead: () => 'simple' }); assert.equal(viaDep?.way, 'simple'); assert.deepEqual(viaDep?.commands, [{ kind: 'open_app', name: 'Maps' }]);
@@ -148,13 +149,13 @@ await provesAsync({ ...C, id: 'v6888.s3.r4.under_deep_first_a_command_the_read_n
   try {
     setArrangementForRun({ arrangement: 'deep-first', deepTools: true });
     const h = deepFirstRig(through({ [FIRST]: { act: true } }, [TIMER_CALL])); await h.ready();
-    const t = await h.turn('A made-up request for a timer.');
+    const t = await h.turn('A made-up request for a timer of 30 seconds.');
     assert.equal(t.out, 'Ran set_timer.'); assert.deepEqual(h.batches, [[{ kind: 'set_timer', ms: 30_000, amount: 30, unit: 'seconds', label: null }]], 'the macCommand stub ran the command');
     assert.deepEqual(h.order, ['read-start', 'read-end', 'mac:set_timer:owner-intent'], 'the read, then the command; nothing else'); assert.equal(h.privateCloud.calls, 0, 'no private-cloud call on a turn the read ran'); assert.ok(!h.order.includes('deep') && !h.order.includes('apple'));
-    const cf = cfOf(t.routes); assert.deepEqual(cf, { way: 'simple', ms: 21, firstMs: 14, first: 'timer', command: 'set_timer', named: ['timer'], deepAsked: false }, 'the route carries the read, its time, the first question\'s time, what it named, and that no deep brain was asked');
+    const cf = cfOf(t.routes); assert.deepEqual(cf, { way: 'simple', ms: 21, firstMs: 14, first: 'timer', command: 'set_timer', named: ['timer'], deepAsked: false, earlyMiss: 'none-begun' }, 'the route carries the read, its time, the first question\'s time, what it named, and that no deep brain was asked');
     assert.ok(t.routes.some(r => r.turnArrangement === 'deep-first' && /no deep brain was asked/.test(r.reason)), 'and says no deep brain was asked');
     // a pair is run in his order, still no private-cloud call
-    const p = deepFirstRig(through({ [FIRST]: { act: true } }, [PAUSE_CALL, TIMER_CALL])); await p.ready(); const pt = await p.turn('A made-up pair.');
+    const p = deepFirstRig(through({ [FIRST]: { act: true } }, [PAUSE_CALL, TIMER_CALL])); await p.ready(); const pt = await p.turn('A made-up pair, with a timer of 30 seconds.');
     assert.deepEqual(p.batches, [[{ kind: 'media', app: 'music', action: 'pause' }, { kind: 'set_timer', ms: 30_000, amount: 30, unit: 'seconds', label: null }]]); assert.equal(p.privateCloud.calls, 0); assert.equal(cfOf(pt.routes).command, 'media'); assert.equal(cfOf(pt.routes).firstMs, 14);
   } finally { setArrangementForRun(null); }
 });
@@ -166,12 +167,12 @@ await provesAsync({ ...C, id: 'v6888.s3.r4.under_deep_first_a_turn_the_read_name
     const h = deepFirstRig((text, signal) => readCommandsFirst(text, signal, { commandRead: () => 'simple', ask: () => s.ask, askTools: () => toolsOf([]), shortcutNames: () => SHORTCUTS, browserNames: () => BROWSERS, ...GIVEN, now: clock() })); await h.ready();
     const t = await h.turn('Why is a made-up mix muddy in the low mids?');
     assert.equal(t.out, 'Deep answers.'); assert.deepEqual(h.order, ['read-start', 'read-end', 'deep'], 'the deep seat only after the read ended'); assert.equal(h.privateCloud.calls, 1, 'the deep seat is asked once'); assert.deepEqual(h.batches, [], 'no command ran'); assert.deepEqual(s.names(), [FIRST], 'a turn that is not a command paid one question');
-    assert.deepEqual(cfOf(t.routes), { way: 'simple', ms: 21, firstMs: 14, first: 'none', command: 'none', named: [], why: 'act false', deepAsked: true }, 'the read is recorded, naming none, with the first question\'s time');
+    assert.deepEqual(cfOf(t.routes), { way: 'simple', ms: 21, firstMs: 14, first: 'none', command: 'none', named: [], why: 'act false', deepAsked: true, earlyMiss: 'none-begun' }, 'the read is recorded, naming none, with the first question\'s time');
     // v6.8.8.8 s3 (C2): a play he named is the play command: LocAI runs it and the deep seat is never called. A TV named has none: the deep seat answers once
     const n = deepFirstRig(through({ [FIRST]: { act: true } }, [PLAY_CALL])); await n.ready(); const nt = await n.turn('A made-up named play of Paper Lanterns.');
-    assert.equal(nt.out, 'Ran play.'); assert.equal(n.privateCloud.calls, 0); assert.deepEqual(n.batches, [[{ kind: 'play', app: 'music', what: 'Paper Lanterns', whatIs: 'album' }]]); assert.deepEqual(cfOf(nt.routes), { way: 'simple', ms: 21, firstMs: 14, first: 'play', command: 'play', named: ['play'], deepAsked: false }, 'it named a play, and LocAI ran the play');
+    assert.equal(nt.out, 'Ran play.'); assert.equal(n.privateCloud.calls, 0); assert.deepEqual(n.batches, [[{ kind: 'play', app: 'music', what: 'Paper Lanterns', whatIs: 'album' }]]); assert.deepEqual(cfOf(nt.routes), { way: 'simple', ms: 21, firstMs: 14, first: 'play', command: 'play', named: ['play'], deepAsked: false, earlyMiss: 'none-begun' }, 'it named a play, and LocAI ran the play');
     const tv = deepFirstRig(through({ [FIRST]: { act: true } }, [{ name: 'play', arguments: { app: 'music', what: '', what_is: 'unsure' } }])); await tv.ready(); const tvt = await tv.turn('A made-up named show.');
-    assert.equal(tvt.out, 'Deep answers.'); assert.equal(tv.privateCloud.calls, 1); assert.deepEqual(tv.batches, []); assert.deepEqual(cfOf(tvt.routes), { way: 'simple', ms: 21, firstMs: 14, first: 'play', command: 'none', named: [], why: 'a call was not read', deepAsked: true }, 'it named a play with no name to play, and ran none (v6.8.8.8 s6, D7: TV is not offered for a named play, so the case that was a TV named is a play with no name)');
+    assert.equal(tvt.out, 'Deep answers.'); assert.equal(tv.privateCloud.calls, 1); assert.deepEqual(tv.batches, []); assert.deepEqual(cfOf(tvt.routes), { way: 'simple', ms: 21, firstMs: 14, first: 'play', command: 'none', named: [], why: 'a call was not read', deepAsked: true, earlyMiss: 'none-begun' }, 'it named a play with no name to play, and ran none (v6.8.8.8 s6, D7: TV is not offered for a named play, so the case that was a TV named is a play with no name)');
     // a read that fails goes on to the deep seat with no mark
     const f = deepFirstRig(async () => null); await f.ready(); const ft = await f.turn('A made-up question.'); assert.equal(ft.out, 'Deep answers.'); assert.equal(f.privateCloud.calls, 1); assert.ok(!ft.routes.some(r => r.commandFirst));
   } finally { setArrangementForRun(null); }
@@ -191,11 +192,11 @@ await provesAsync({ ...C, id: 'v6888.s3.r4.with_his_switch_on_the_default_read_a
   }) as typeof fetch);
   try {
     setArrangementForRun({ arrangement: 'deep-first', deepTools: true });
-    resetCommandKindsForTests([]); const off = deepFirstRig(); await off.ready(); const o = await off.turn('A made-up request for a timer.');
+    resetCommandKindsForTests([]); const off = deepFirstRig(); await off.ready(); const o = await off.turn('A made-up request for a timer of 30 seconds.');
     assert.equal(o.out, 'Deep answers.'); assert.deepEqual(off.order, ['deep'], 'switch off: no read; the deep seat gets the turn at once'); assert.deepEqual(asked, [], 'nothing asked on this Mac'); assert.ok(!o.routes.some(r => r.commandFirst));
     resetCommandKindsForTests();
     // a timer is a live kind: LocAI runs it, the deep seat is never asked
-    const on = deepFirstRig(); await on.ready(); const t = await on.turn('A made-up request for a timer.');
+    const on = deepFirstRig(); await on.ready(); const t = await on.turn('A made-up request for a timer of 30 seconds.');
     assert.notEqual(t.out, 'Deep answers.'); assert.equal(on.batches.length, 1, 'the timer ran'); assert.equal(on.privateCloud.calls, 0, 'switch on, a live kind: no deep seat call'); assert.deepEqual(asked.map(x => x.name), [FIRST], 'the yes or no to Apple on this Mac (the reader is a tools session)');
     const cf = cfOf(t.routes); assert.equal(cf.way, 'simple'); assert.equal(cf.first, 'timer'); assert.equal(cf.command, 'set_timer'); assert.deepEqual(cf.named, ['timer']); assert.equal(cf.deepAsked, false); assert.ok(Number.isFinite(cf.ms) && Number.isFinite(cf.firstMs) && cf.firstMs >= 0 && cf.ms >= cf.firstMs, 'the times are numbers');
     // a media command is not a live kind: held back, the turn goes on to the deep seat

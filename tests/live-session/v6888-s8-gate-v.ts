@@ -6,7 +6,7 @@
 // V3 where a turn's time goes (telemetry/turnRecorder.ts turnBreakdown, through createTurnRecorder).
 // V1, V5, V6 LocAI Voice's Swift, read (the container has no Swift; the simulation rows are in v6888-s8-gate-v-voice.ts and
 //   tests/support/voice-input/scenarios.swift V1, run by v686-mic.ts): listening on the event (listeningWaitMs), the words to
-//   expect (SpeechVocabulary.swift, MusicLibraryNames.swift, their flags), the stale echo turn, startInHerSound and herCheck.
+//   expect (SpeechVocabulary.swift, Senses/MusicLibrary.swift, their flags), the stale echo turn, startInHerSound and herCheck.
 // Made-up sentences, names and times only; never today's date. No Mac, no model, no network. $0.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
@@ -163,7 +163,7 @@ await provesAsync({ ...C, id: 'v6888.s8.v3.the_turn_record_carries_the_breakdown
   feed(3_600, { type: 'playback.ended', responseId: 'r1', heardText: 'Paused.', heardMs: 500, completed: true });
   const r = records.find(x => x.turnId === 'r1');
   assert.ok(r, 'the turn was recorded');
-  assert.deepEqual(r!.breakdown, { lastWordToCloseMs: 600, closeToFirstTextMs: 500, firstTextToPieceMs: 150, pieceToSoundMs: 600, largest: 'lastWordToCloseMs', first: 'command', commandEarly: true });
+  assert.deepEqual(r!.breakdown, { lastWordToCloseMs: 600, closeToFirstTextMs: 500, firstTextToPieceMs: 150, pieceToSoundMs: 600, largest: 'lastWordToCloseMs', first: 'command', commandEarly: true, readInHand: false });   // s9 (Y6, rule 19): the record also says the early read was not in hand (the route names no earlyInHand)
   assert.equal(r!.askedTurnId, 'u1', 'Gate X/M fields kept beside it');
   resetTurnTimingsForTests();
 });
@@ -183,19 +183,25 @@ proves({ ...C, evidence: 'source-static', id: 'v6888.s8.v1.listening_waits_on_th
   assert.match(ic, /if settledMs != nil \{ restartsAfterListening \+= 1 \}/, 'a restart after "listening" is counted');
   assert.match(ic, /"restartsAfterListening": restartsAfterListening, "listeningAtFirstAudio":/, 'and reported in the capture timing');
 });
-proves({ ...C, evidence: 'source-static', id: 'v6888.s8.v5.the_words_to_expect_from_this_mac_behind_their_own_flags_music_only_after_his_yes_counts_only', sourceRef: 'SpeechVocabulary.swift, MusicLibraryNames.swift, VoiceModule.swift start (vocabulary) and giveVocabulary, Info.plist, build.mjs SPEECH_VOCABULARY_SOURCES' }, () => {
-  const sv = voice('SpeechVocabulary.swift'), ml = voice('MusicLibraryNames.swift'), vm = voice('VoiceModule.swift'), plist = voice('Info.plist');
+// s9 (Y3, Y5; rule 19): LocAI Voice no longer reads the Music library. The file moved to Senses/MusicLibrary.swift (LocAI Senses
+// is the one app macOS asks), its usage string to Senses/Info.plist, and the page passes the top names with the start.
+const senses = (f: string) => readFileSync(`scripts/tai-native/Senses/${f}`, 'utf8');
+proves({ ...C, evidence: 'source-static', id: 'v6888.s8.v5.the_words_to_expect_from_this_mac_behind_their_own_flags_music_names_come_from_the_page_and_only_counts_are_reported', sourceRef: 'SpeechVocabulary.swift, Senses/MusicLibrary.swift, VoiceModule.swift start (vocabulary) and giveVocabulary, Senses/Info.plist, build.mjs SPEECH_VOCABULARY_SOURCES' }, () => {
+  const sv = voice('SpeechVocabulary.swift'), ml = senses('MusicLibrary.swift'), vm = voice('VoiceModule.swift'), plist = senses('Info.plist');
   const inFlag = (src: string, flag: string, needle: string) => { const a = src.indexOf(`#if ${flag}`), i = src.indexOf(needle); assert.ok(a >= 0 && i > a, `${needle} is behind ${flag}`); };
   inFlag(sv, 'LOCAI_SPEECH_VOCABULARY', 'AnalysisContext()'); inFlag(sv, 'LOCAI_SPEECH_VOCABULARY', 'setContext(context)');
   assert.match(ml, /#if LOCAI_MUSIC_LIBRARY\nimport iTunesLibrary\n#endif/, 'the framework is imported only when its file typechecked');
   inFlag(ml, 'LOCAI_MUSIC_LIBRARY', 'ITLibrary(apiVersion:');
   assert.ok(!/NSAppleScript|osascript|Music\.app"|tell application/.test(ml), 'the library is never read through Music.app or AppleScript');
-  assert.match(vm, /let music = ask\.music \? cachedMusicLibraryNames\(/, 'his Music library is read only after his yes');
+  assert.throws(() => voice('MusicLibraryNames.swift'), /ENOENT/, 'LocAI Voice holds no Music library reader any more');
+  assert.ok(!/iTunesLibrary|ITLibrary|cachedMusicLibraryNames/.test(vm + sv), 'and names nothing of it');
+  assert.match(vm, /playlists: ask\.playlists, artists: ask\.artists, albums: ask\.albums/, 'his Music names are the ones the page sent with the start');
   assert.match(vm, /Task\.detached\(priority: \.utility\)/, 'off the capture\'s path'); assert.match(vm, /if !scribeMode \{ giveVocabulary\(to: a, epoch: epoch\) \}/, 'given to each live capture\'s analyzer');
   assert.match(vm, /let vocabulary = VocabularyAsk\.from\(cmd\["vocabulary"\]\)/);
   const facts = vm.slice(vm.indexOf('func giveVocabulary('), vm.indexOf('var captureDeadline: DispatchWorkItem?'));
   assert.ok(!/v\.names\]|"names": v\.names[^.]/.test(facts), 'the names themselves are never reported'); assert.match(facts, /"names": v\.names\.count/, 'only how many');
-  assert.match(plist, /<key>NSAppleMusicUsageDescription<\/key><string>Only after you say yes in LocAI/, 'the usage string macOS shows');
+  assert.match(plist, /<key>NSAppleMusicUsageDescription<\/key><string>Only after you turn on "Use my Music library's names" in LocAI/, 'the usage string macOS shows, now LocAI Senses\'');
+  assert.ok(!/NSAppleMusicUsageDescription/.test(voice('Info.plist')), 'LocAI Voice asks macOS for no Music access');
   assert.match(sv, /static let shortcuts = 30, apps = 60, playlists = 20, artists = 40, albums = 20, total = 150, chars = 60/);
 });
 proves({ ...C, evidence: 'source-static', id: 'v6888.s8.v6.the_stale_echo_turn_ends_on_audio_after_her_sound_and_the_close_names_startInHerSound_and_herCheck', sourceRef: 'BargeIn.swift echoTurnStale (in result), startInHerSound (the final), herCheck (the close note); the echo branch and every tuning unchanged' }, () => {

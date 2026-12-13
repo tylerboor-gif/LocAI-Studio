@@ -39,7 +39,7 @@ const TIMER_CANCEL: Call = { name: 'timer', arguments: { action: 'cancel' } }, T
 const PAUSE: Call = { name: 'media', arguments: { action: 'pause', app: 'music' } };
 
 /** A made-up sentence that holds every word the cases below name (s7 A1: what the reader says he said must be in what he said). */
-const SAID = 'Open Notes and Nope App, example.com, the front page, desk lamps in Firefox or DuckDuckGo, Chrome, Safari, timer.';
+const SAID = 'Open Notes and Nope App, example.com, the front page, desk lamps in Firefox or DuckDuckGo, Chrome, Safari, timer, seconds.';   // s9 (Y2, rule 19): a set timer's unit ("seconds") must be a word he said
 const ACT_YES: CommandAsk = async (_i, schema) => ({ values: schema.name === 'TaiMacCommandAct' ? { act: true } : { first: 'none', then: 'none' }, ms: 1 });
 /** The read of a made-up sentence by `simple` (its calls are the answer, in the model's own order), with what each check is given. */
 const readBy = (calls: Call[], choices: ReadChoices = CHOICES, said = SAID) => readCommand(said, { candidate: 'simple', ask: ACT_YES, askTools: async () => ({ calls, ms: 5, order: 'model' }), choices, now: clock() });
@@ -175,13 +175,13 @@ const dep = (sc: Script, o: Partial<Parameters<typeof readCommandsFirst>[2]> = {
 
 await provesAsync({ ...C, id: 'v6888.s6.g6.readCommandsFirst_acts_only_on_the_kinds_it_may_and_otherwise_holds_back_what_it_read', sourceRef: 'router/router.ts readCommandsFirst (named, heldBack, withinKinds, commandKindsNow); router/commandRead.ts LIVE_COMMAND_KINDS' }, async () => {
   const kinds = (...k: ReadKind[]) => ({ kinds: () => k });
-  const within = await readCommandsFirst('A made-up request for a timer.', undefined, dep(SCRIPT_TIMER, kinds('timer'))); assert.deepEqual(within?.commands, [{ kind: 'set_timer', ms: 30_000, amount: 30, unit: 'seconds', label: null }]); assert.deepEqual([within?.named, within?.heldBack, within?.tried], [['timer'], false, null]);
-  const out = await readCommandsFirst('A made-up request for a timer.', undefined, dep(SCRIPT_TIMER, kinds('media'))); assert.deepEqual(out?.commands, [], 'a kind it may not act on: no commands'); assert.deepEqual([out?.named, out?.heldBack, out?.tried], [['timer'], true, null], 'named, held back, and nothing said it tried (the deep brain is not told a read failed)');
+  const within = await readCommandsFirst('A made-up request for a timer of 30 seconds.', undefined, dep(SCRIPT_TIMER, kinds('timer'))); assert.deepEqual(within?.commands, [{ kind: 'set_timer', ms: 30_000, amount: 30, unit: 'seconds', label: null }]); assert.deepEqual([within?.named, within?.heldBack, within?.tried], [['timer'], false, null]);
+  const out = await readCommandsFirst('A made-up request for a timer of 30 seconds.', undefined, dep(SCRIPT_TIMER, kinds('media'))); assert.deepEqual(out?.commands, [], 'a kind it may not act on: no commands'); assert.deepEqual([out?.named, out?.heldBack, out?.tried], [['timer'], true, null], 'named, held back, and nothing said it tried (the deep brain is not told a read failed)');
   assert.equal(out?.way, 'simple'); assert.equal(out?.first, 'timer', 'what the first question named is kept'); assert.ok(out!.ms >= out!.firstMs && out!.firstMs > 0, 'the times are kept');
-  const empty = await readCommandsFirst('A made-up request for a timer.', undefined, dep(SCRIPT_TIMER, kinds())); assert.deepEqual([empty?.commands, empty?.heldBack], [[], true], 'no kinds allowed: every command is held back');
+  const empty = await readCommandsFirst('A made-up request for a timer of 30 seconds.', undefined, dep(SCRIPT_TIMER, kinds())); assert.deepEqual([empty?.commands, empty?.heldBack], [[], true], 'no kinds allowed: every command is held back');
   // a pair is held back whole when one of them is outside the kinds
   const pair: Script = { calls: [PAUSE, TIMER_30S] };
-  const half = await readCommandsFirst('A made-up pair.', undefined, dep(pair, kinds('timer'))); assert.deepEqual([half?.commands, half?.named, half?.heldBack], [[], ['media', 'timer'], true]); const whole = await readCommandsFirst('A made-up pair.', undefined, dep(pair, kinds('media', 'timer'))); assert.deepEqual([whole?.commands.length, whole?.named, whole?.heldBack], [2, ['media', 'timer'], false]);
+  const half = await readCommandsFirst('A made-up pair, with a timer of 30 seconds.', undefined, dep(pair, kinds('timer'))); assert.deepEqual([half?.commands, half?.named, half?.heldBack], [[], ['media', 'timer'], true]); const whole = await readCommandsFirst('A made-up pair, with a timer of 30 seconds.', undefined, dep(pair, kinds('media', 'timer'))); assert.deepEqual([whole?.commands.length, whole?.named, whole?.heldBack], [2, ['media', 'timer'], false]);
   // a turn that is not a command, or whose command could not be made, is not "held back": nothing was named that it may not act on
   const stay = await readCommandsFirst('A made-up remark.', undefined, dep({ act: false }, kinds())); assert.deepEqual([stay?.commands, stay?.named, stay?.heldBack, stay?.tried], [[], [], false, null]);
   const unreadable: Script = { calls: [{ name: 'timer', arguments: { action: 'set', amount: 'soon', unit: 'minutes' } }] }; const tried = await readCommandsFirst('A made-up timer with no length.', undefined, dep(unreadable, kinds())); assert.deepEqual([tried?.commands, tried?.named, tried?.heldBack], [[], [], false]); assert.match(String(tried?.tried), /a timer/, 'a command not made keeps its tried line');
@@ -192,9 +192,9 @@ await provesAsync({ ...C, id: 'v6888.s6.g6.readCommandsFirst_acts_only_on_the_ki
   assert.equal(await readCommandsFirst('x', undefined, dep({ fail: new Error('read failed') }, kinds('timer'))), null);
   // the default kinds (the six live ones): a timer is acted on, a media control is held back, and his switch off reads nothing
   try {
-    resetCommandKindsForTests(); const def = await readCommandsFirst('A made-up request for a timer.', undefined, { ...dep(SCRIPT_TIMER), commandRead: undefined, kinds: undefined }); assert.equal(def?.way, 'simple', 'the live form'); assert.deepEqual([def?.commands.length, def?.named, def?.heldBack], [1, ['timer'], false], 'a timer is a live kind: acted on');
+    resetCommandKindsForTests(); const def = await readCommandsFirst('A made-up request for a timer of 30 seconds.', undefined, { ...dep(SCRIPT_TIMER), commandRead: undefined, kinds: undefined }); assert.equal(def?.way, 'simple', 'the live form'); assert.deepEqual([def?.commands.length, def?.named, def?.heldBack], [1, ['timer'], false], 'a timer is a live kind: acted on');
     const media = await readCommandsFirst('A made-up request to pause.', undefined, { ...dep({ calls: [PAUSE] }), commandRead: undefined, kinds: undefined }); assert.deepEqual([media?.commands, media?.named, media?.heldBack], [[], ['media'], true], 'a media control is not a live kind: read, held back');
-    resetCommandKindsForTests([]); assert.equal(await readCommandsFirst('A made-up request for a timer.', undefined, { ...dep(SCRIPT_TIMER), commandRead: undefined }), null, 'switch off: not read at all');
+    resetCommandKindsForTests([]); assert.equal(await readCommandsFirst('A made-up request for a timer of 30 seconds.', undefined, { ...dep(SCRIPT_TIMER), commandRead: undefined }), null, 'switch off: not read at all');
   } finally { resetCommandKindsForTests(); }
 });
 
@@ -217,28 +217,28 @@ await provesAsync({ ...C, id: 'v6888.s6.g6.the_turns_record_says_the_read_ran_wh
   try {
     setArrangementForRun({ arrangement: 'deep-first', deepTools: true });
     // the read ran a command LocAI may act on: it ran it and no deep brain was asked
-    const ran = rig(SCRIPT_TIMER, { kinds: () => ['timer'] }); await ran.ready(); const rt = await ran.turn('A made-up request for a timer.');
+    const ran = rig(SCRIPT_TIMER, { kinds: () => ['timer'] }); await ran.ready(); const rt = await ran.turn('A made-up request for a timer of 30 seconds.');
     assert.equal(rt.out, 'Ran set_timer.'); assert.deepEqual(ran.order, ['read', 'mac:set_timer'], 'no deep seat'); assert.deepEqual(ran.deepCtx, []);
-    assert.deepEqual(rt.last, { way: 'simple', ms: 21, firstMs: 14, first: 'timer', command: 'set_timer', named: ['timer'], deepAsked: false }, 'the record the turn ends with: ran, named a timer, no deep brain asked; no heldBack mark');
+    assert.deepEqual(rt.last, { way: 'simple', ms: 21, firstMs: 14, first: 'timer', command: 'set_timer', named: ['timer'], deepAsked: false, earlyMiss: 'none-begun' }, 'the record the turn ends with: ran, named a timer, no deep brain asked; no heldBack mark');
     assert.ok(!('heldBack' in rt.last), 'heldBack is absent when the read was not held back'); assert.deepEqual(rt.records.map(r => r.deepAsked), [false], 'one record, made once it is known that no deep brain is asked');
     assert.ok(rt.routes.some(r => /no deep brain was asked/.test(String(r.reason ?? ''))), 'and the route says so in words');
     // the read named a command it may not act on: held back, the deep brain is asked once, and told nothing was tried
-    const held = rig(SCRIPT_TIMER, { kinds: () => ['media'] }); await held.ready(); const ht = await held.turn('A made-up request for a timer.');
+    const held = rig(SCRIPT_TIMER, { kinds: () => ['media'] }); await held.ready(); const ht = await held.turn('A made-up request for a timer of 30 seconds.');
     assert.equal(ht.out, 'Deep answers.'); assert.deepEqual(held.order, ['read', 'deep'], 'the read, then the deep seat once; no command ran'); assert.deepEqual(held.batches, []); assert.equal(held.deepCtx.length, 1); assert.equal(held.deepCtx[0]!.tried, undefined, 'the deep brain is not told a held back read failed'); assert.equal(held.deepCtx[0]!.deepFirst, true);
-    assert.deepEqual(ht.last, { way: 'simple', ms: 21, firstMs: 14, first: 'timer', command: 'none', named: ['timer'], heldBack: true, deepAsked: true }, 'held back: what it named, that it was held back, and that a deep brain was asked'); assert.deepEqual(ht.records.map(r => r.deepAsked), [true], 'one record: the deep path');
+    assert.deepEqual(ht.last, { way: 'simple', ms: 21, firstMs: 14, first: 'timer', command: 'none', named: ['timer'], heldBack: true, deepAsked: true, earlyMiss: 'none-begun' }, 'held back: what it named, that it was held back, and that a deep brain was asked'); assert.deepEqual(ht.records.map(r => r.deepAsked), [true], 'one record: the deep path');
     assert.ok(!ht.routes.some(r => /no deep brain was asked/.test(String(r.reason ?? ''))));
     // the default kinds (the six live ones): a media control is held back and goes to the deep brain
     const dflt = rig({ calls: [PAUSE] }, { kinds: undefined as never }); await dflt.ready(); const dt = await dflt.turn('A made-up request to pause.'); assert.deepEqual([dt.out, dflt.order, dt.last?.heldBack, dt.last?.named], ['Deep answers.', ['read', 'deep'], true, ['media']], 'with the app\'s own kinds a media control is not acted on');
     // a turn that is not a command: the deep brain, named nothing, not held back
-    const stay = rig({ act: false }, { kinds: () => ['timer'] }); await stay.ready(); const st = await stay.turn('A made-up question about gardens.'); assert.equal(st.out, 'Deep answers.'); assert.deepEqual(st.last, { way: 'simple', ms: 21, firstMs: 14, first: 'none', command: 'none', named: [], why: 'act false', deepAsked: true });
+    const stay = rig({ act: false }, { kinds: () => ['timer'] }); await stay.ready(); const st = await stay.turn('A made-up question about gardens.'); assert.equal(st.out, 'Deep answers.'); assert.deepEqual(st.last, { way: 'simple', ms: 21, firstMs: 14, first: 'none', command: 'none', named: [], why: 'act false', deepAsked: true, earlyMiss: 'none-begun' });
     // a read that failed a check (G4): not held back, and the deep brain is told what was tried
     const nope = rig({ calls: [OPEN_NOPE] }, { kinds: () => ['open_app'], appFound: () => false }); await nope.ready(); const nt = await nope.turn('A made-up request to open Nope App.');
     assert.equal(nt.out, 'Deep answers.'); assert.deepEqual(nope.batches, []); assert.match(String(nope.deepCtx[0]!.tried), /no app named Nope App on this Mac/, 'the deep brain is told the app was not found'); assert.deepEqual([nt.last?.named, nt.last?.heldBack, nt.last?.deepAsked, nt.last?.first], [[], undefined, true, 'open']);
     // two commands, both within the kinds: both run, both named, in his order
-    const two = rig({ calls: [PAUSE, TIMER_30S] }, { kinds: () => ['media', 'timer'] }); await two.ready(); const tt = await two.turn('A made-up pair.');
+    const two = rig({ calls: [PAUSE, TIMER_30S] }, { kinds: () => ['media', 'timer'] }); await two.ready(); const tt = await two.turn('A made-up pair, with a timer of 30 seconds.');
     assert.deepEqual(two.batches.map(b => b.map(c => c.kind)), [['media', 'set_timer']]); assert.deepEqual([tt.last?.named, tt.last?.deepAsked, tt.last?.command], [['media', 'timer'], false, 'media']);
     // a read that returns null (it failed): nothing recorded, the deep brain
-    const failed = rig({ fail: new Error('read failed') }, { kinds: () => ['timer'] }); await failed.ready(); const ft = await failed.turn('A made-up request for a timer.'); assert.deepEqual([ft.out, ft.records], ['Deep answers.', []]);
+    const failed = rig({ fail: new Error('read failed') }, { kinds: () => ['timer'] }); await failed.ready(); const ft = await failed.turn('A made-up request for a timer of 30 seconds.'); assert.deepEqual([ft.out, ft.records], ['Deep answers.', []]);
   } finally { setArrangementForRun(null); resetCommandKindsForTests(); }
 });
 
@@ -334,7 +334,7 @@ await provesAsync({ ...C, id: 'v6888.s6.appleCommandAskTools_is_the_apps_asker_t
     return new Response(frame({ t: 'result', result: {}, receipt: { callId: 'c', ms: 1 } }));
   }) as typeof fetch);
   try {
-    const said = 'A made-up request for a timer.', r = await appleCommandAskTools(said)(TOOLS_INSTRUCTIONS, TOOLS);
+    const said = 'A made-up request for a timer of 30 seconds.', r = await appleCommandAskTools(said)(TOOLS_INSTRUCTIONS, TOOLS);
     assert.deepEqual(seen.map(x => [x.module, x.op]), [['appleModel', 'open'], ['appleModel', 'respond'], ['appleModel', 'toolResult'], ['appleModel', 'close']], 'one session through LocAI Senses appleModel');
     assert.ok(!('toolMode' in seen[0]!.args)); assert.equal(seen[0]!.args.instructions, TOOLS_INSTRUCTIONS); assert.equal(seen[1]!.args.prompt, decisionPrompt(said, null), 'the prompt is his words, as the read\'s questions get them'); assert.equal(seen[1]!.args.maxTokens, TOOLS_MAX_TOKENS); assert.equal(seen[1]!.args.stream, true);
     assert.deepEqual(seen[2]!.args.callId, 'k-1'); assert.equal(seen[2]!.args.result, 'Noted.'); assert.deepEqual(r.calls.map((c: CommandToolCall) => c.name), ['timer']); assert.equal(r.reply, 'done');

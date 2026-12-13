@@ -492,7 +492,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       readScores.append({ ...scoreRead({ turnId: r.turnId, at: r.at, label, read, kindOf: commandReader.kindOf ?? {} }), scoredAt: now(), passId });
       n++;
     }
-    journal.append({ type: 'read-score', passId, at: now(), stepId, scored: n, failed, labelled: withLabel.length, waiting: labelled.length, testRun: all.filter(r => r?.replay === true).length, scriptedSpoken: recs.filter(r => tr.turn(r)).length, code });
+    journal.append({ type: 'read-score', passId, at: now(), stepId, scored: n, failed, labelled: withLabel.length, waiting: labelled.length - n, testRun: all.filter(r => r?.replay === true).length, scriptedSpoken: recs.filter(r => tr.turn(r)).length, code });
     return [];
   }
   /** v6.8.8.8 s8 (Gate M2, N2): the week's own turns the private cloud answered and Ty re-asked or corrected (frictionOf),

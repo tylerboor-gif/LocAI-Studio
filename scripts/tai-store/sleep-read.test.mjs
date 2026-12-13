@@ -197,7 +197,7 @@ function fakeReq(method, b) {
 const SECRET_WORD = 'zephyrquartz';
 /** A world: `n` labelled turns (a timer set by the deep brain), a few that must not act, and one unfinished; a stub reader that
  *  reads a timer for any sentence whose text holds "timer" and nothing otherwise. */
-function world({ n = 25, withReader = true, readerThrows = false } = {}) {
+function world({ n = 25, withReader = true, readerThrows = false, bare = false, scripted = 0, stopAfterFirst = false } = {}) {
   let t = NOW;
   const now = () => t;
   const store = createMemoryStore({ dir: tmp('read-mem-'), now });
@@ -205,14 +205,21 @@ function world({ n = 25, withReader = true, readerThrows = false } = {}) {
   const turnsList = [];
   for (let i = 1; i <= n; i++) turnsList.push({ turnId: `c${i}`, sessionId: `s${i}`, at: NOW - 2 * HOUR - i * 1000, mode: 'qwen-apple', answeredBy: 'qwen',
     route: { intent: 'mac', deepBrain: 'pcc', macCommand: { by: 'deep-brain', outcome: 'done', steps: [step(TIMER)] } }, text: { prompt: `set a timer ${SECRET_WORD} ${i}`, response: 'Timer set.' } });
-  turnsList.push({ turnId: 'n1', sessionId: 'sn', at: NOW - HOUR, mode: 'qwen-apple', answeredBy: 'qwen', route: { intent: 'chat', deepBrain: 'pcc' }, text: { prompt: `tell me about ${SECRET_WORD} history`, response: 'Made up.' } });
+  if (!bare) turnsList.push({ turnId: 'n1', sessionId: 'sn', at: NOW - HOUR, mode: 'qwen-apple', answeredBy: 'qwen', route: { intent: 'chat', deepBrain: 'pcc' }, text: { prompt: `tell me about ${SECRET_WORD} history`, response: 'Made up.' } });
   turnsList.push({ turnId: 'u1', sessionId: 'su', at: NOW - HOUR, mode: 'qwen-apple', answeredBy: 'qwen', route: { intent: 'mac', deepBrain: 'pcc', macCommand: { by: 'deep-brain', outcome: 'not-done', steps: [step(TIMER, 'not-done')] } }, text: { prompt: 'set an unfinished timer', response: 'Could not.' } });
   turnsList.push({ turnId: 'r1', sessionId: 'sr', at: NOW - HOUR, mode: 'qwen-apple', answeredBy: 'qwen', replay: true, route: { intent: 'chat', deepBrain: 'pcc' }, text: { prompt: 'a replay sentence', response: 'x' } });
+  // Y7: turns he spoke inside a probe's scripted window (not replay turns): scored now.
+  if (scripted) {
+    t = NOW - 5 * HOUR; const win = store.openScripted('probe-kit'); t = NOW - 3 * HOUR; store.closeScripted(win.id); t = NOW;
+    for (let i = 1; i <= scripted; i++) turnsList.push({ turnId: `w${i}`, sessionId: `sw${i}`, at: NOW - 4 * HOUR - i * 1000, mode: 'qwen-apple', answeredBy: 'qwen',
+      route: { intent: 'mac', deepBrain: 'pcc', macCommand: { by: 'deep-brain', outcome: 'done', steps: [step(TIMER)] } }, text: { prompt: `set a timer scripted ${SECRET_WORD} ${i}`, response: 'Timer set.' } });
+  }
   const seen = { reads: [], pcc: 0, choices: [] };
   const pcc = { ready: () => true, plan: async () => ({ allowed: true }), quota: async () => ({ appleState: 'ready' }), chat: async () => { seen.pcc++; return { text: '{}', receipt: { ok: true, totalMs: 1 } }; } };
   const commandReader = { kindOf: KIND_OF,
     read: async (text, choices, signal) => {
       seen.reads.push(text); seen.choices.push(choices);
+      if (stopAfterFirst && seen.reads.length === 1) svc.conversationStarted();
       if (readerThrows) throw Object.assign(new Error('boom'), { code: 'read-failed' });
       return /timer/.test(text) ? { commands: [{ kind: 'set_timer', ms: 300_000 }], trace: { why: null, calls: [{}] } } : { commands: [], trace: { why: 'act false: not asked', calls: [] } };
     } };
@@ -309,4 +316,74 @@ test('nightReport without a read score has no read metrics and no read line; met
   assert.ok(!nightWords(nightReport({ now: NOW, passes: [pass(2)], readScore: readScoreWeek([], { now: NOW }) })).some((l) => /read on this Mac/.test(l)), 'a week with no sentence says nothing');
   const big = nightReport({ now: NOW, passes: [pass(2)], readScore: readScoreWeek([row({ label: ['timer'], got: ['timer'], outcome: 'right' })], { now: NOW }), memories: Array.from({ length: 80 }, (_, i) => ({ id: `m${i}`, createdAt: NOW - HOUR, source: `src${i}`, kind: `k${i}`, text: 'x', deletedAt: null })) });
   const bm = nightMetrics(big); assert.ok(Object.keys(bm).length <= 64, `${Object.keys(bm).length} metrics`);
+});
+
+/* ── v6.8.8.8 session 9 (Y7): a pass always journals what its read-score step found ── */
+const readRows = (w) => w.journal().filter((x) => x.type === 'read-score');
+const KEYS = ['scored', 'failed', 'labelled', 'waiting', 'testRun', 'scriptedSpoken', 'code'];
+const shape = (row) => Object.fromEntries(KEYS.map((k) => [k, row[k]]));
+test('Y7 a pass that scores writes one read-score row with scored, failed, labelled, waiting, testRun, scriptedSpoken and the code "scored"', async () => {
+  const w = world({ n: 5 });
+  await w.svc.run({ scheduled: false });
+  const rows = readRows(w); assert.equal(rows.length, 1);
+  assert.deepEqual(shape(rows[0]), { scored: 6, failed: 0, labelled: 6, waiting: 0, testRun: 1, scriptedSpoken: 0, code: 'scored' }, 'waiting is the labels left after the pass; testRun is the one replay turn');
+  for (const k of ['passId', 'at', 'stepId']) assert.ok(k in rows[0], k);
+  assert.ok(!JSON.stringify(rows[0]).includes(SECRET_WORD), 'counts and a code only');
+});
+test('Y7 code no-labels: no turn a deep brain read is in hand, and the row is still written (it was not before)', async () => {
+  const w = world({ n: 0, bare: true });
+  await w.svc.run({ scheduled: false });
+  const rows = readRows(w); assert.equal(rows.length, 1, 'a step that scored nothing still says so');
+  assert.deepEqual(shape(rows[0]), { scored: 0, failed: 0, labelled: 0, waiting: 0, testRun: 1, scriptedSpoken: 0, code: 'no-labels' });
+  assert.equal(w.seen.reads.length, 0);
+});
+test('Y7 code all-scored: every label was scored on an earlier pass', async () => {
+  const w = world({ n: 3 });
+  await w.svc.run({ scheduled: false }); await w.svc.run({ scheduled: false });
+  const rows = readRows(w); assert.equal(rows.length, 2);
+  assert.equal(rows[0].code, 'scored'); assert.equal(rows[0].scored, 4);
+  assert.deepEqual(shape(rows[1]), { scored: 0, failed: 0, labelled: 4, waiting: 0, testRun: 1, scriptedSpoken: 0, code: 'all-scored' });
+});
+test('Y7 code cap: the night\'s READ_SCORE_PER_NIGHT is reached, the rest wait', async () => {
+  const w = world();
+  await w.svc.run({ scheduled: false });
+  assert.deepEqual(shape(readRows(w)[0]), { scored: 20, failed: 0, labelled: 26, waiting: 6, testRun: 1, scriptedSpoken: 0, code: 'cap' }, 'twenty scored, the 21st met the cap');
+  await w.svc.run({ scheduled: false });
+  const second = readRows(w)[1];
+  assert.deepEqual(shape(second), { scored: 0, failed: 0, labelled: 26, waiting: 6, testRun: 1, scriptedSpoken: 0, code: 'cap' });
+});
+test('Y7 code stopped: a conversation began mid-step; what was scored is kept and counted', async () => {
+  const w = world({ stopAfterFirst: true });
+  await w.svc.run({ scheduled: false });
+  const rows = readRows(w); assert.equal(rows.length, 1);
+  assert.equal(rows[0].code, 'stopped'); assert.equal(rows[0].scored, 1); assert.equal(rows[0].waiting, 25); assert.equal(w.rows().length, 1);
+});
+test('Y7 failed counts a reader that threw, and the pass still finishes', async () => {
+  const w = world({ n: 2, readerThrows: true });
+  const r = await w.svc.run({ scheduled: false });
+  assert.equal(r.finished, true);
+  assert.deepEqual(shape(readRows(w)[0]), { scored: 3, failed: 3, labelled: 3, waiting: 0, testRun: 1, scriptedSpoken: 0, code: 'scored' });
+});
+test('Y7 with no reader the step is not planned: no read-score row at all', async () => {
+  const w = world({ withReader: false });
+  await w.svc.run({ scheduled: false });
+  assert.equal(readRows(w).length, 0);
+});
+test('Y7 a turn of a probe\'s scripted window that is not a replay is scored and counted as scriptedSpoken; a replay turn is not', async () => {
+  const w = world({ n: 2, scripted: 3 });
+  await w.svc.run({ scheduled: false });
+  for (let i = 1; i <= 3; i++) assert.ok(w.seen.reads.includes(`set a timer scripted ${SECRET_WORD} ${i}`), `scripted turn ${i} is read`);
+  assert.ok(!w.seen.reads.includes('a replay sentence'), 'the replay turn is not');
+  assert.ok(w.rows().some((r) => r.turnId === 'w1'), 'its row is written');
+  const row = readRows(w)[0];
+  assert.equal(row.scriptedSpoken, 3); assert.equal(row.testRun, 1, 'testRun counts the replay turns'); assert.equal(row.labelled, 6); assert.equal(row.scored, 6);
+});
+test('Y7 sleep.history() passes carry readScore (the step\'s row) for a pass that ran it, and nothing for one that did not', async () => {
+  const w = world({ n: 3 });
+  await w.svc.run({ scheduled: false });
+  const [p] = w.svc.history().passes;
+  assert.deepEqual(p.readScore, { scored: 4, failed: 0, labelled: 4, waiting: 0, testRun: 1, scriptedSpoken: 0, code: 'scored' });
+  const none = world({ withReader: false });
+  await none.svc.run({ scheduled: false });
+  assert.equal(none.svc.history().passes[0].readScore, undefined);
 });

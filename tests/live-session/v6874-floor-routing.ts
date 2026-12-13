@@ -382,9 +382,11 @@ await provesAsync({ ...C, id: 'v6874.d1.early_start_begin_take_discard', sourceR
   assert.equal(runs[0]!.signal.aborted, false, 'work someone adopted keeps its signal');
   // Different words: the earlier work is cancelled and nothing is returned.
   beginEarly('What is the capital of France');
-  const first = runs.at(-1)!;
+  // s9 (Y6, rule 19): each piece of work has its own signal; a taker whose words differ cancels only its own piece.
+  const first = runs.filter(x => x.name === 'a').at(-1)!, second = runs.filter(x => x.name === 'b').at(-1)!;
   assert.equal(takeEarly('a', 'What is the capital of Spain'), null);
   assert.equal(first.signal.aborted, true, 'begun on other words: cancelled');
+  assert.equal(second.signal.aborted, false, 'the other work is not cancelled by a taker that is not its own');
   const discardedBefore = earlyStats.discarded;
   beginEarly('one'); beginEarly('two');
   assert.equal(runs.filter(x => x.text === 'one').every(x => x.signal.aborted), true, 'a new partial replaces the old');

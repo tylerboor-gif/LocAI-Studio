@@ -3,8 +3,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { run as night1 } from './probes/night1.mjs';
+import { run as night1Learn } from './probes/night1-learn.mjs';
 import { runPart } from './probes/g0-lib.mjs';
-import { nightReport, nightMetrics } from '../tai-store/nightReport.mjs';
+import { nightReport, nightMetrics, nightLearnMetrics } from '../tai-store/nightReport.mjs';
 import { buildReceipt } from './receipt.mjs';
 import { loadProbeList, probeListProblems, KIT_ROOT } from './kit.mjs';
 
@@ -43,13 +44,41 @@ test('night1 is the same part runner as the other g0 steps, and the twin counts 
   assert.equal(r.code, 'MEASURED'); assert.deepEqual(r.metrics, { passesN: 1 });
 });
 
-test('the probe list is sound and stage night-1 names the kit self-check, the launcher, then night1, all of which exist', () => {
+test('the probe list is sound and stage night-1 names the kit self-check, the launcher, then night1 and night1-learn, all of which exist', () => {
   const { list } = loadProbeList(KIT_ROOT);
   assert.deepEqual(probeListProblems(list), [], 'old fault risk: a stage naming a probe that is not in the list');
-  assert.deepEqual(list.stages['night-1'], ['kit-self-check', 'locai-launcher', 'night1']);
+  assert.deepEqual(list.stages['night-1'], ['kit-self-check', 'locai-launcher', 'night1', 'night1-learn']);
   for (const id of list.stages['night-1']) assert.ok(list.probes[id], id);
   const p = list.probes.night1;
   assert.equal(p.kind, 'module'); assert.equal(p.module, 'scripts/probe/probes/night1.mjs'); assert.equal(p.platform, 'darwin');
   assert.match(p.title, /Counts and codes only/, 'the owner is told it is counts and codes only (house rule 1)');
   assert.ok(p.timeoutSec > 0 && p.timeoutSec <= 900);
+});
+
+/* ── v6.8.8.8 session 9 (Y7, Y8): night1-learn ── */
+const LEARN_REPORT = nightReport({ now: NOW,
+  passes: [{ startedAt: NOW - 2 * HOUR, finished: true, steps: 6, privateCloud: { calls: 3 }, changes: [],
+    readScore: { scored: 0, failed: 0, labelled: 0, waiting: 0, testRun: 4, scriptedSpoken: 0, code: 'no-labels' },
+    teacher: { qualified: 0, free: 0, diffs: {}, candidates: 0, kept: 0, why: 'no-paid-turns', lessonWaiting: false } }] });
+const LEARN = nightLearnMetrics(LEARN_REPORT);
+test('night1-learn: runPart(night-learn), one GET of the launcher\'s part, only the metrics carried, every name survives the receipt', async () => {
+  assert.deepEqual(await night1Learn({ platform: 'linux', fetchImpl: async () => assert.fail('no call off the Mac') }), { status: 'not-run', code: 'PLATFORM' });
+  assert.deepEqual(await night1Learn({ platform: 'darwin', fetchImpl: async () => { throw refused(); } }), { status: 'not-run', code: 'LOCAI_NOT_RUNNING' });
+  assert.equal((await night1Learn({ platform: 'darwin', fetchImpl: async () => Response.json({}, { status: 404 }) })).code, 'DIAGNOSTICS_NOT_SERVED');
+  assert.equal((await night1Learn({ platform: 'darwin', fetchImpl: async () => Response.json({ part: 'night-learn' }) })).code, 'DIAGNOSTICS_FAILED');
+  const urls = [];
+  const r = await night1Learn({ platform: 'darwin', fetchImpl: async (url, init) => { urls.push([url, init.method]); return Response.json({ part: 'night-learn', metrics: LEARN, report: LEARN_REPORT }); } });
+  assert.deepEqual(urls, [['http://127.0.0.1:8890/tai/diagnostics/g0?part=night-learn', 'GET']]);
+  assert.equal(r.status, 'pass'); assert.equal(r.code, 'MEASURED'); assert.deepEqual(r.metrics, LEARN); assert.ok(!('report' in r));
+  const rec = through('night1-learn', r);
+  assert.deepEqual(rec.metrics, LEARN);
+  assert.equal(rec.metrics.p1ReadWhyNoLabels, true); assert.equal(rec.metrics.p1ReadTestRun, 4); assert.equal(rec.metrics.p1TeachWhyNoPaidTurns, true); assert.equal(rec.metrics.lessonWaiting, false);
+});
+test('the probe list: night1-learn is a darwin module in stage night-1, after night1, saying counts and codes only', () => {
+  const { list } = loadProbeList(KIT_ROOT);
+  const p = list.probes['night1-learn'];
+  assert.ok(p, 'night1-learn is in the list'); assert.equal(p.kind, 'module'); assert.equal(p.module, 'scripts/probe/probes/night1-learn.mjs'); assert.equal(p.platform, 'darwin');
+  assert.match(p.title, /Counts and codes only/); assert.ok(p.timeoutSec > 0 && p.timeoutSec <= 900);
+  const ids = list.stages['night-1']; assert.ok(ids.indexOf('night1-learn') > ids.indexOf('night1'));
+  assert.deepEqual(Object.entries(list.stages).filter(([, v]) => v.includes('night1-learn')).map(([k]) => k), ['night-1'], 'in no other stage');
 });

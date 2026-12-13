@@ -12,26 +12,28 @@ import type { TaiResponder } from '../../src/utils/tai/responder';
 import type { TaiAssistantTurnV1, TaiUserTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
-/* ── V5: vocabularyNow ── */
-proves({ claim: undefined as never, id: 'v6888.s8.v5.vocabulary_now_names_kept_blanks_dropped_at_most_30_music_false', evidence: ['production-behavior'], sourceRef: 'appleSpeechAdapter.ts vocabularyNow' }, () => {
-  assert.deepEqual(vocabularyNow(() => [{ name: 'Morning brief' }, { name: '   ' }, { name: '' }, { name: 'Lights out' }]), { shortcuts: ['Morning brief', 'Lights out'], music: false });
+/* ── V5: vocabularyNow (s9, rule 19: its shape grew: playlists, artists, albums from his Music library's top names, and loaded) ── */
+const noMusic = () => ({ playlists: [] as string[], artists: [] as string[], albums: [] as string[] });
+proves({ claim: undefined as never, id: 'v6888.s8.v5.vocabulary_now_names_kept_blanks_dropped_at_most_30_and_no_music_names_when_none_were_read', evidence: ['production-behavior'], sourceRef: 'appleSpeechAdapter.ts vocabularyNow' }, () => {
+  assert.deepEqual(vocabularyNow(() => [{ name: 'Morning brief' }, { name: '   ' }, { name: '' }, { name: 'Lights out' }], noMusic, () => true), { shortcuts: ['Morning brief', 'Lights out'], playlists: [], artists: [], albums: [], loaded: true });
   const many = Array.from({ length: 45 }, (_, i) => ({ name: `Shortcut ${i}` }));
-  const v = vocabularyNow(() => many);
-  assert.equal(v.shortcuts.length, 30); assert.equal(v.shortcuts[29], 'Shortcut 29'); assert.equal(v.music, false);
-  assert.deepEqual(vocabularyNow(() => []), { shortcuts: [], music: false });
-  assert.deepEqual(vocabularyNow(() => { throw new Error('prefs unreadable'); }), { shortcuts: [], music: false }, 'a throwing reader gives no shortcuts');
+  const v = vocabularyNow(() => many, noMusic, () => false);
+  assert.equal(v.shortcuts.length, 30); assert.equal(v.shortcuts[29], 'Shortcut 29'); assert.deepEqual([v.playlists, v.artists, v.albums, v.loaded], [[], [], [], false]);
+  assert.deepEqual(vocabularyNow(() => [], noMusic, () => true), { shortcuts: [], playlists: [], artists: [], albums: [], loaded: true });
+  assert.deepEqual(vocabularyNow(() => { throw new Error('prefs unreadable'); }, noMusic, () => true).shortcuts, [], 'a throwing reader gives no shortcuts');
+  assert.deepEqual(vocabularyNow(() => [], () => { throw new Error('library unreadable'); }, () => true).artists, [], 'a throwing music reader gives no names');
 });
 
 /* ── V5: the launcher's bound. VERBS is not exported, so the clause is read as text. ── */
 proves({ claim: undefined as never, id: 'v6888.s8.v5.launcher_start_bounds_the_vocabulary', evidence: ['production-callsite'], sourceRef: 'scripts/locai-tai-services.mjs VERBS.start vocabulary clause (text read: VERBS is not exported)' }, () => {
   const src = readFileSync('scripts/locai-tai-services.mjs', 'utf8');
-  const line = src.split('\n').find(l => l.includes('vocabulary: {') && l.includes('c.vocabulary'));
+  const line = src.split('\n').find(l => l.includes('c.vocabulary') && l.includes('Object.fromEntries'));
   assert.ok(line, 'the start verb has a vocabulary clause');
   assert.ok(line!.includes("typeof c.vocabulary === 'object'"), 'only an object');
   assert.ok(line!.includes("typeof s === 'string' && s.trim()"), 'strings only, non-blank');
-  assert.ok(line!.includes('.slice(0, 30)'), 'at most 30 shortcuts');
+  assert.ok(line!.includes("[['shortcuts', 30], ['playlists', 20], ['artists', 40], ['albums', 20]]"), 'at most 30 shortcuts, 20 playlists, 40 artists, 20 albums');
   assert.ok(line!.includes('s.slice(0, 60)'), 'each at most 60 characters');
-  assert.ok(line!.includes('music: c.vocabulary.music === true'), 'music only when exactly true');
+  assert.ok(line!.includes("typeof c.vocabulary.loaded === 'boolean'"), 'loaded only when a boolean');
 });
 
 /* ── the adapter against a scripted LocAI Voice ── */
@@ -95,7 +97,9 @@ await provesAsync({ claim: undefined as never, id: 'v6888.s8.v5.the_start_comman
   const c = await session();
   const start = commands.find(x => x.cmd === 'start');
   assert.ok(start, 'a start command was sent');
-  assert.deepEqual(start!.vocabulary, { shortcuts: ['Morning brief', 'Lights out'], music: false });
+  // s9 (rule 19): no Music library is read in this test, so the start carries his shortcuts and no music names; `loaded` is the page's
+  // own flag (no Mac-side preferences are attached here).
+  assert.deepEqual(start!.vocabulary, { shortcuts: ['Morning brief', 'Lights out'], playlists: [], artists: [], albums: [], loaded: false });
   await c.stop();
   resetShortcutPrefsForTests();
 });

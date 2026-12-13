@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { nightReport, nightMetrics, nightWords, NIGHT_WINDOW_MS, NIGHT_PASSES_SHOWN } from './nightReport.mjs';
+import { nightReport, nightMetrics, nightLearnMetrics, nightWords, NIGHT_WINDOW_MS, NIGHT_PASSES_SHOWN } from './nightReport.mjs';
 import { createMemoryStore } from './memory.mjs';
 
 const HOUR = 3_600_000;
@@ -52,7 +52,7 @@ test('nightReport: changes by kind, undone, private-cloud calls and yields are c
     pass(30, { privateCloud: { calls: 99 }, changes: [change('playbook')] })] });
   assert.deepEqual(r.changesByKind, { 'decision-lesson': 2, 'memory-retire': 1, 'routing-pin': 1 }, 'the pass outside the window is not counted');
   assert.deepEqual(r.totals, { passes: 2, finished: 1, quiet: 1, heavy: 0, changes: 4, undone: 1, pccCalls: 6, yields: 3 });
-  assert.deepEqual(r.passes[0], { startedAt: NOW - 2 * HOUR, finished: true, quiet: false, steps: 5, yields: 1, pccCalls: 4, changes: 3, undone: 1, heavy: null, notKept: {} });
+  assert.deepEqual(r.passes[0], { startedAt: NOW - 2 * HOUR, finished: true, quiet: false, steps: 5, yields: 1, pccCalls: 4, changes: 3, undone: 1, heavy: null, notKept: {}, read: null, teacher: null }, 'a pass without the two steps\' rows has read and teacher null');
   assert.equal(r.passes[1].finished, false); assert.equal(r.passes[1].quiet, true);
 });
 
@@ -206,4 +206,53 @@ test('scriptedSkips counts the noticer\'s skipped conversations, by who skipped 
     // the report takes the noticer's count from it
     assert.equal(nightReport({ now: t, scripted: s.scriptedSkips({ since: t - 24 * HOUR }) }).noticer.skippedScripted, 2);
   } finally { s.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+/* ── v6.8.8.8 session 9 (Y7, Y8): the read score and the teacher, per pass ── */
+const READ = (o = {}) => ({ scored: 12, failed: 1, labelled: 30, waiting: 18, testRun: 2, scriptedSpoken: 3, code: 'cap', ...o });
+const TEACH = (o = {}) => ({ qualified: 5, free: 3, diffs: { verbosity: 2, 'tool-order': 1 }, candidates: 1, kept: 0, why: 'not-kept', lessonWaiting: true, ...o });
+test('nightReport: a pass carries `read` and `teacher` as counts and codes (not waiting or scriptedSpoken), null when the pass has none', () => {
+  const r = nightReport({ now: NOW, passes: [pass(2, { readScore: READ(), teacher: TEACH() }), pass(5)] });
+  assert.deepEqual(r.passes[0].read, { scored: 12, failed: 1, labelled: 30, testRun: 2, code: 'cap' });
+  assert.deepEqual(r.passes[0].teacher, { qualified: 5, free: 3, diffs: { verbosity: 2, 'tool-order': 1 }, candidates: 1, kept: 0, why: 'not-kept', lessonWaiting: true });
+  assert.equal(r.passes[1].read, null); assert.equal(r.passes[1].teacher, null);
+  const bad = nightReport({ now: NOW, passes: [pass(1, { readScore: { code: 'two words & more' }, teacher: { why: 'x'.repeat(80), diffs: { 'a b c': 1 } } })] }).passes[0];
+  assert.equal(bad.read.code, 'other', 'a code, never squashed text'); assert.equal(bad.teacher.why, 'other'); assert.deepEqual(bad.teacher.diffs, { other: 1 });
+  assert.equal(bad.read.scored, 0); assert.equal(bad.teacher.lessonWaiting, false);
+});
+test('nightLearnMetrics: per pass, newest first: read scored, labelled, test-run, failed, its code; teacher counts, diffs, why and lessonWaiting; valid names, at most 64', () => {
+  const m = nightLearnMetrics(nightReport({ now: NOW, passes: [pass(2, { readScore: READ({ code: 'no-labels', scored: 0 }), teacher: TEACH() }), pass(4, { readScore: READ({ code: 'cap' }) })] }));
+  assertMetrics(m);
+  assert.equal(m.readStepPasses, 2); assert.equal(m.teacherPasses, 1); assert.equal(m.lessonWaiting, true);
+  assert.equal(m.p1ReadScored, 0); assert.equal(m.p1ReadLabelled, 30); assert.equal(m.p1ReadTestRun, 2); assert.equal(m.p1ReadFailed, 1); assert.equal(m.p1ReadWhyNoLabels, true);
+  assert.equal(m.p2ReadScored, 12); assert.equal(m.p2ReadWhyCap, true); assert.equal(m.p2ReadWhyNoLabels, undefined);
+  assert.equal(m.p1TeachQualified, 5); assert.equal(m.p1TeachFree, 3); assert.equal(m.p1TeachCandidates, 1); assert.equal(m.p1TeachKept, 0);
+  assert.equal(m.p1TeachDiffVerbosity, 2); assert.equal(m.p1TeachDiffToolOrder, 1); assert.equal(m.p1TeachWhyNotKept, true);
+  assert.equal(m.p2TeachQualified, undefined, 'a pass with no teacher row has no teacher metrics');
+});
+test('nightLearnMetrics: the codes become names: p1ReadWhyAllScored, p1ReadWhyCap, p1ReadWhyStopped, p1TeachWhyNoPaidTurns; no row, no names; lessonWaiting false by default', () => {
+  const one = (o) => nightLearnMetrics(nightReport({ now: NOW, passes: [pass(1, o)] }));
+  assert.equal(one({ readScore: READ({ code: 'all-scored' }) }).p1ReadWhyAllScored, true);
+  assert.equal(one({ readScore: READ({ code: 'cap' }) }).p1ReadWhyCap, true);
+  assert.equal(one({ readScore: READ({ code: 'stopped' }) }).p1ReadWhyStopped, true);
+  const sc = one({ readScore: READ({ code: 'scored' }) }); assert.equal(sc.p1ReadWhyScored, true); assert.equal(sc.p1ReadScored, 12, 'a pass with code scored keeps its count');
+  const t = one({ teacher: TEACH({ why: 'no-paid-turns', qualified: 0, diffs: {}, lessonWaiting: false }) });
+  assert.equal(t.p1TeachWhyNoPaidTurns, true); assert.equal(t.lessonWaiting, false); assert.equal(t.readStepPasses, 0);
+  assert.equal(one({ teacher: TEACH({ kept: 1, why: null }) }).p1TeachKept, 1);
+  assert.ok(!Object.keys(one({ teacher: TEACH({ kept: 1, why: null }) })).some((k) => k.startsWith('p1TeachWhy')), 'kept: no why');
+  assert.deepEqual(nightLearnMetrics(nightReport({ now: NOW })), { readStepPasses: 0, teacherPasses: 0, lessonWaiting: false });
+  assert.deepEqual(nightLearnMetrics(null), { readStepPasses: 0, teacherPasses: 0, lessonWaiting: false });
+});
+test('nightLearnMetrics: only the newest NIGHT_PASSES_SHOWN passes, and never more than 64 metrics however many diff kinds', () => {
+  const diffs = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`kind${i}`, i + 1]));
+  const passes = Array.from({ length: 6 }, (_, i) => pass(i + 1, { readScore: READ(), teacher: TEACH({ diffs }) }));
+  const m = nightLearnMetrics(nightReport({ now: NOW, passes }));
+  assert.ok(Object.keys(m).length <= 64, `${Object.keys(m).length}`); assertMetrics(m);
+  assert.equal(m.metricsDropped > 0, true, 'the surplus is counted, not silently cut');
+  const few = nightLearnMetrics(nightReport({ now: NOW, passes: Array.from({ length: 6 }, (_, i) => pass(i + 1, { readScore: READ() })) }));
+  assert.equal(few.readStepPasses, NIGHT_PASSES_SHOWN); assert.ok(!('p5ReadScored' in few));
+});
+test('nightLearnMetrics carries no words: the planted text of a turn never reaches a name or a value', () => {
+  const m = nightLearnMetrics(nightReport({ now: NOW, passes: [pass(1, { readScore: READ(), teacher: TEACH(), text: 'a very private secret word' })] }));
+  assert.ok(!JSON.stringify(m).includes('secret'));
 });

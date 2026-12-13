@@ -39,8 +39,10 @@ export const READ_KINDS = Object.freeze(['open_app', 'media', 'play', 'timer', '
 export type ReadKind = typeof READ_KINDS[number];
 /** Gate L: the kinds the read acts on. */
 export const LIVE_COMMAND_KINDS: readonly ReadKind[] = Object.freeze(['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play']);
-/** Each command's read kind. Pure data. */
-export const READ_KIND_OF: Readonly<Record<MacCommand['kind'], ReadKind>> = Object.freeze({ open_app: 'open_app', media: 'media', play: 'play', set_timer: 'timer', cancel_timer: 'timer', time_left: 'timer', shortcut: 'shortcut', browser: 'browser', add_event: 'calendar_event', add_reminder: 'reminder' });
+/** v6.8.8.8 s9 (H1, H2): the command kinds the read can name; reading a window and typing are the deep brain's only. */
+export type ReadCommandKind = Exclude<MacCommand['kind'], 'read_window' | 'type_text'>;
+/** Each command's read kind (a kind the read cannot name has none). Pure data. */
+export const READ_KIND_OF: Readonly<Record<ReadCommandKind, ReadKind>> & Readonly<Partial<Record<MacCommand['kind'], ReadKind>>> = Object.freeze({ open_app: 'open_app', media: 'media', play: 'play', set_timer: 'timer', cancel_timer: 'timer', time_left: 'timer', shortcut: 'shortcut', browser: 'browser', add_event: 'calendar_event', add_reminder: 'reminder' });
 /* v6.8.8.8 s8 (Gate R5). Session 7B's one switch (Check-up › Skills, "Read your Mac commands on this Mac") is gone: his
    control is one pill per kind on Abilities › This Mac › Mac commands, "On this Mac" or "Deep brain", kept on this Mac and
    changed only by him. It starts from LIVE_COMMAND_KINDS; a kind not live (media, shortcut) starts on the deep brain. Sleep
@@ -79,7 +81,7 @@ export function setLibraryReady(f: () => boolean): void { libraryReady = f; }
 /** The kinds the read acts on now: his pills, less a play when his Music library is not read. */
 export const readKindsNow = (): readonly ReadKind[] => (libraryReady() ? kindsOn : kindsOn.filter(k => k !== 'play'));
 /** Whether every command is of a kind the read may act on. Pure. */
-export const withinKinds = (cmds: readonly MacCommand[], kinds: readonly ReadKind[]): boolean => cmds.length > 0 && cmds.every(c => kinds.includes(READ_KIND_OF[c.kind]));
+export const withinKinds = (cmds: readonly MacCommand[], kinds: readonly ReadKind[]): boolean => cmds.length > 0 && cmds.every(c => { const k = READ_KIND_OF[c.kind]; return !!k && kinds.includes(k); });
 /** Whether the command read is asked this turn: the live form while any kind is on this Mac (R5), else null. */
 export const commandReadNow = (): CommandReadArrangement | null => (kindsOn.length ? LIVE_COMMAND_READ : null);
 
@@ -473,7 +475,7 @@ export const checkedLine = (named: string, why: string) => `On this Mac, LocAI r
  *  arrived saves no deep call and can still be the wrong order). Pure. */
 export const orderLine = (a: string, b: string) => `On this Mac, LocAI read ${HIM}'s message as ${kindWords(a)} and ${kindWords(b)}, but could not tell his order, so it did neither. Nothing was done for either. Do both in his order with your tools if he asked for them; otherwise answer him.`;
 /** The tool name a command came from, for the lines above. */
-const toolNameOf = (cmd: MacCommand) => ({ open_app: 'open_app', browser: 'browser', media: 'media', play: 'play', set_timer: 'timer', cancel_timer: 'timer', time_left: 'timer', shortcut: 'shortcut', add_event: 'calendar_event', add_reminder: 'reminder' } as const)[cmd.kind];
+const toolNameOf = (cmd: MacCommand): string => ({ open_app: 'open_app', browser: 'browser', media: 'media', play: 'play', set_timer: 'timer', cancel_timer: 'timer', time_left: 'timer', shortcut: 'shortcut', add_event: 'calendar_event', add_reminder: 'reminder', read_window: 'read_window', type_text: 'type_text' } as const)[cmd.kind];
 
 /** The result once the calls are read (shared by every form): his order, the checks, the commands. */
 async function settle(said: string, calls: readonly CommandToolCall[], order: 'model' | null, firstMs: number, t0: number, now: () => number, trace: Omit<ReadTrace, 'named' | 'why'>, choices: ReadChoices): Promise<CommandRead> {

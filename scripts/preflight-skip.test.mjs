@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { skipMarkersIn, runsCiProblem } from './preflight.mjs';
+import { skipMarkersIn, runsCiProblem, testsReadingChanged } from './preflight.mjs';
 import { runsCiHygieneProblem } from './check-no-artifacts.mjs';
 
 const PREFLIGHT = resolve(dirname(fileURLToPath(import.meta.url)), 'preflight.mjs');
@@ -97,4 +97,57 @@ test('runsCiHygieneProblem is null for a small doc in a temp repo', () => {
     assert.equal(git('commit', '-q', '-m', 'small doc').status, 0);
     assert.equal(runsCiHygieneProblem(dir), null, 'a small doc passes');
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+/* ── v6.8.8.8 session 9 (Y10): the push check lists the test files that read what the push changes ── */
+const TESTS = ['tests/router/commandRead-pins.ts', 'tests/live-session/other.ts', 'scripts/probe/night-1.test.mjs', 'scripts/tai-store/sleep.test.mjs', 'tests/support/helper.ts'];
+const TEXTS = {
+  'tests/router/commandRead-pins.ts': "import { readCommand } from '../../src/utils/tai/router/commandRead';",
+  'tests/live-session/other.ts': "import { x } from '../../src/utils/tai/mac/musicLibrary';",
+  'scripts/probe/night-1.test.mjs': "import { nightReport } from '../tai-store/nightReport.mjs';",
+  'scripts/tai-store/sleep.test.mjs': "import { createSleepService } from './sleep.mjs'; // reads nothing else",
+  'tests/support/helper.ts': 'export const helper = 1;',
+};
+const reads = (f) => { if (!(f in TEXTS)) throw new Error('no such file'); return TEXTS[f]; };
+test('a test file naming router/commandRead is listed for a change to src/utils/tai/router/commandRead.ts, and no other is', () => {
+  assert.deepEqual(testsReadingChanged(['src/utils/tai/router/commandRead.ts'], TESTS, reads), ['tests/router/commandRead-pins.ts']);
+});
+test('a changed test file lists itself (and a changed test file that is not a known test file does not)', () => {
+  assert.deepEqual(testsReadingChanged(['scripts/probe/night-1.test.mjs'], TESTS, reads), ['scripts/probe/night-1.test.mjs']);
+  assert.deepEqual(testsReadingChanged(['tests/live-session/other.ts'], TESTS, reads), ['tests/live-session/other.ts']);
+  assert.deepEqual(testsReadingChanged(['tests/live-session/gone.ts'], TESTS, reads), [], 'a deleted test file is not run');
+});
+test('a docs change lists nothing, and neither does a change no test file names', () => {
+  assert.deepEqual(testsReadingChanged(['docs/HOUSE_RULES.md', 'RESUME.md', 'docs/build-contract/v6.8.8.8/SESSION_9.md'], TESTS, reads), []);
+  assert.deepEqual(testsReadingChanged(['src/utils/tai/unrelated/neverNamed.ts'], TESTS, reads), []);
+  assert.deepEqual(testsReadingChanged([], TESTS, reads), []);
+});
+test('the list is sorted and has each file once, whatever the order of the changes and of the test files; a file that cannot be read is left out', () => {
+  const changed = ['src/utils/tai/mac/musicLibrary.ts', 'scripts/tai-store/nightReport.mjs', 'src/utils/tai/router/commandRead.ts', 'scripts/probe/night-1.test.mjs'];
+  const want = ['scripts/probe/night-1.test.mjs', 'tests/live-session/other.ts', 'tests/router/commandRead-pins.ts'];
+  assert.deepEqual(testsReadingChanged(changed, TESTS, reads), want);
+  assert.deepEqual(testsReadingChanged([...changed].reverse(), [...TESTS].reverse(), reads), want);
+  assert.deepEqual(testsReadingChanged(['src/utils/tai/router/commandRead.ts'], ['tests/missing.ts', ...TESTS], reads), ['tests/router/commandRead-pins.ts']);
+});
+
+/* lastCiCommit reads git: a temp repository, run in a child process whose folder it is (the function reads the folder it is run in). */
+function tempRepoOf(messages) {
+  const dir = mkdtempSync(join(tmpdir(), 'locai-ci-commit-')), git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { cwd: dir, encoding: 'utf8' });
+  git('init', '-q'); const shas = [];
+  messages.forEach((m, i) => { writeFileSync(join(dir, 'f.txt'), String(i)); git('add', '.'); git('commit', '-q', '-m', m); shas.push(git('rev-parse', 'HEAD').stdout.trim()); });
+  return { dir, shas };
+}
+const lastCi = (dir) => spawnSync(process.execPath, ['--input-type=module', '-e', `import { lastCiCommit } from ${JSON.stringify(pathToFileURL(PREFLIGHT).href)}; console.log(String(lastCiCommit()));`], { cwd: dir, encoding: 'utf8' });
+test('lastCiCommit is the newest commit before HEAD whose message has no skip marker; HEAD itself is never it', () => {
+  const { dir, shas } = tempRepoOf(['first run', 'work one [skip ci]', 'work two [CI SKIP]', 'head commit']);
+  try {
+    const r = lastCi(dir); assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout.trim(), shas[0], 'the two skipped commits are passed over; the one before them ran CI');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+test('lastCiCommit is null when every earlier commit is a skipped one, and when there is no earlier commit', () => {
+  const a = tempRepoOf(['one [skip ci]', 'two [skip ci]', 'head']), b = tempRepoOf(['only']);
+  try {
+    assert.equal(lastCi(a.dir).stdout.trim(), 'null'); assert.equal(lastCi(b.dir).stdout.trim(), 'null');
+  } finally { rmSync(a.dir, { recursive: true, force: true }); rmSync(b.dir, { recursive: true, force: true }); }
 });

@@ -63,7 +63,7 @@ for (const dir of SWIFT_DIRS) for (const f of readdirSync(join('scripts/tai-nati
 
 /* ── W1: the ledger asks nothing of apps and media for what they have, and refuses the rest ── */
 proves({ ...C, id: 'v6888.s4.w1.apps_and_media_operations_need_nothing_from_the_ledger_and_any_other_is_refused', sourceRef: 'consent.mjs capabilityFor (apps, media); native-operations.mjs' }, () => {
-  for (const [m, ops] of [['apps', ['open', 'find', 'openURL', 'browsers']], ['media', ['control', 'play']]] as const) for (const op of ops) assert.equal(capabilityFor(m, op), null, `${m}.${op} is a real operation and needs nothing from the ledger (the pill decides)`);
+  for (const [m, ops] of [['apps', ['open', 'find', 'openURL', 'browsers']], ['media', ['control', 'play', 'library']]] as const) for (const op of ops) assert.equal(capabilityFor(m, op), null, `${m}.${op} is a real operation and needs nothing from the ledger (the pill decides)`);
   assert.equal(capabilityFor('media', 'play'), null, 'OLD: media.play was refused on a real Mac'); assert.equal(capabilityFor('apps', 'openURL'), null, 'OLD: apps.openURL was refused'); assert.equal(capabilityFor('apps', 'browsers'), null, 'OLD: apps.browsers was refused');
   for (const op of ['quit', 'hide', 'close', 'terminate', 'kill', 'openApp', '']) assert.deepEqual(capabilityFor('apps', op), { refuse: `apps has no governed operation ${op}.` }, `apps ${op}`);
   for (const op of ['volume', 'eject', 'script', 'run', 'stop', 'Play']) assert.deepEqual(capabilityFor('media', op), { refuse: `media has no governed operation ${op}.` }, `media ${op}`);
@@ -173,7 +173,7 @@ try {
     assert.ok(senses.length >= 15, 'senses reported its modules');
     for (const m of senses) assert.deepEqual(m.operations, LIST[m.id], `senses module ${m.id}: operations as the list has them`);
     for (const id of ['apps', 'media', 'mail']) assert.ok(senses.some(m => m.id === id), `the fixture senses app registers ${id}, as LocAI Senses has it`);
-    assert.deepEqual(senses.find(m => m.id === 'media')!.operations, ['control', 'play']); assert.deepEqual(senses.find(m => m.id === 'apps')!.operations, ['open', 'find', 'openURL', 'browsers']);
+    assert.deepEqual(senses.find(m => m.id === 'media')!.operations, ['control', 'play', 'library']);   // s9 (Y3, rule 19): media.library, his Music library's counts, whether a name is his and its top names (read-only) assert.deepEqual(senses.find(m => m.id === 'apps')!.operations, ['open', 'find', 'openURL', 'browsers']);
     const browserCaps = (caps as unknown as { apps: Record<string, { modules?: Array<{ id: string; operations: string[] }> }> }).apps.browser?.modules ?? [];
     for (const m of browserCaps) assert.deepEqual(m.operations, LIST[m.id], `browser app module ${m.id}`);
   });

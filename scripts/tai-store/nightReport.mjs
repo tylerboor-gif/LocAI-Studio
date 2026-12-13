@@ -104,7 +104,7 @@ export function nightLearnMetrics(r) {
   out.lessonWaiting = passes.some((p) => p.teacher?.lessonWaiting === true);
   passes.forEach((p, i) => {
     const pre = `p${i + 1}`;
-    if (p.read) { out[`${pre}ReadScored`] = num(p.read.scored); out[`${pre}ReadLabelled`] = num(p.read.labelled); out[`${pre}ReadTestRun`] = num(p.read.testRun); out[`${pre}ReadFailed`] = num(p.read.failed); if (p.read.code) out[`${pre}Read${pascal(p.read.code)}`.slice(0, 48)] = true; }
+    if (p.read) { out[`${pre}ReadScored`] = num(p.read.scored); out[`${pre}ReadLabelled`] = num(p.read.labelled); out[`${pre}ReadTestRun`] = num(p.read.testRun); out[`${pre}ReadFailed`] = num(p.read.failed); if (p.read.code) out[`${pre}ReadWhy${pascal(p.read.code)}`.slice(0, 48)] = true; }
     if (p.teacher) {
       out[`${pre}TeachQualified`] = num(p.teacher.qualified); out[`${pre}TeachFree`] = num(p.teacher.free); out[`${pre}TeachCandidates`] = num(p.teacher.candidates); out[`${pre}TeachKept`] = num(p.teacher.kept);
       for (const [k, v] of Object.entries(p.teacher.diffs ?? {})) out[`${pre}TeachDiff${pascal(k)}`.slice(0, 48)] = num(v);

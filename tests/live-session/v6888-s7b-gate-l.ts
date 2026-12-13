@@ -11,6 +11,8 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { LIVE_COMMAND_KINDS, LIVE_COMMAND_READ, COMMAND_READ_CANDIDATES, READ_KINDS, ALL_READ_KINDS, commandKindsNow, commandReadNow, setCommandKind, subscribeCommandKinds, commandKindsRevision, resetCommandKindsForTests, type CommandAsk, type CommandAskTools, type ReadKind } from '../../src/utils/tai/router/commandRead';
+import { setLibraryReady } from '../../src/utils/tai/router/commandRead';
+import { musicLibraryReady } from '../../src/utils/tai/mac/musicLibrary';
 import { readCommandsFirst, createTypedRouter, type Decide, type Facts } from '../../src/utils/tai/router/router';
 import { setArrangementForRun } from '../../src/utils/tai/router/intents';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
@@ -24,6 +26,9 @@ type Call = { name: string; arguments: Record<string, unknown> };
 const KEY = 'locai.tai.commandReadKinds';
 const NAMES = ['Yurt Lights On', 'Morning Mode'], BROWSERS = ['Safari', 'Google Chrome'];
 const clock = () => { let t = 1000; return () => (t += 7); };
+// s9 (Y3, rule 19): a play is read on this Mac only with his Music library read (readKindsNow) and its name in it (libraryHas), so here
+// the library is read and holds every name; restored below (the router registers musicLibraryReady).
+setLibraryReady(() => true);
 // his pills' state before anything in this file touches it: the live kinds, and nothing kept
 const startedOn = [...commandKindsNow()], startedKept = localStorage.getItem(KEY);
 
@@ -39,7 +44,7 @@ const CASES: Array<{ id: string; kind: ReadKind; said: string; call: Call; live:
   { id: 'a shortcut', kind: 'shortcut', said: 'A made-up request to run Morning Mode.', call: { name: 'shortcut', arguments: { shortcut: 'Morning Mode' } }, live: false, command: 'shortcut' },
 ];
 const deps = (call: Call | null, o: Record<string, unknown> = {}) => ({ ask: () => (async () => ({ values: { act: call != null }, ms: 1 })) as CommandAsk, askTools: () => (async () => ({ calls: call ? [call] : [], ms: 1, order: 'model' as const })) as CommandAskTools,
-  shortcutNames: () => NAMES, browserNames: () => BROWSERS, appFound: () => true, timersRunning: () => 1, shortcutWords: () => ({}), prewarm: () => undefined, now: clock(), ...o });
+  shortcutNames: () => NAMES, browserNames: () => BROWSERS, appFound: () => true, timersRunning: () => 1, libraryHas: () => true, shortcutWords: () => ({}), prewarm: () => undefined, now: clock(), ...o });
 
 proves({ ...C, id: 'v6888.s7b.l1.simple_is_the_one_live_form_and_the_six_kinds_are_the_live_kinds', sourceRef: 'router/commandRead.ts COMMAND_READ_CANDIDATES, LIVE_COMMAND_READ, LIVE_COMMAND_KINDS, commandKindsNow' }, () => {
   assert.deepEqual([...COMMAND_READ_CANDIDATES], ['simple']); assert.equal(LIVE_COMMAND_READ, 'simple');
@@ -127,4 +132,5 @@ proves({ ...C, id: 'v6888.s7b.l1.the_pills_line_counts_the_kinds_on_this_mac_and
 resetCommandKindsForTests(startedOn);
 if (startedKept === null) localStorage.removeItem(KEY);
 
+setLibraryReady(musicLibraryReady);
 finishEvidenceSuite('v6.8.8.8 session 7B Gate L (tests/ side): simple is live for six kinds behind his pills (live kinds by default, kept on this Mac); a media or shortcut command is held back and goes to the deep brain; the pills\' line');

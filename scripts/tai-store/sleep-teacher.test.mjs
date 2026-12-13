@@ -391,3 +391,51 @@ test('GET teacher-cases: a row posted without askedFor does not count as taught'
   assert.equal((await w.post({ askedTurnId: 'u-a', sessionId: 's-a', at: NOW - 3 * HOUR, intent: 'writing', model: 'gpt-made-up-1', reference: { text: 'Short.', tool: null }, request: req('ask a') })).code, 200);
   assert.deepEqual((await getCases(w.svc)).cases.map((c) => c.askedTurnId), ['u-a']);
 });
+
+/* ── v6.8.8.8 session 9 (Y8): every pass's teacher step journals one teacher-sum row (counts and codes, never words) ── */
+const sums = (w) => w.svc.diagnosticsRows().journal.filter((x) => x.type === 'teacher-sum');
+const SUM_KEYS = ['qualified', 'free', 'diffs', 'candidates', 'kept', 'why', 'lessonWaiting'];
+const sumOf = (row) => Object.fromEntries(SUM_KEYS.map((k) => [k, row[k]]));
+test('Y8 a pass that learns a habit journals teacher-sum: qualified, free, diffs by kind, candidates, kept 1, no why; history().passes carries it as `teacher`', async () => {
+  const w = world();
+  for (let i = 1; i <= 4; i++) await w.post(w.rowBody(i));
+  await w.svc.run({ scheduled: false });
+  const rows = sums(w); assert.equal(rows.length, 1);
+  const s = sumOf(rows[0]);
+  assert.equal(s.qualified, 4); assert.equal(s.free, 3, 'three free answers a night'); assert.equal(s.candidates, 1); assert.equal(s.kept, 1); assert.equal(s.why, null); assert.equal(s.lessonWaiting, false);
+  assert.deepEqual(Object.keys(s.diffs), ['verbosity']); assert.ok(s.diffs.verbosity >= 2, `verbosity differences: ${s.diffs.verbosity}`);
+  for (const k of ['passId', 'at', 'stepId']) assert.ok(k in rows[0], k);
+  assert.ok(!JSON.stringify(rows[0]).includes(LONG) && !JSON.stringify(rows[0]).includes('write note'), 'no words in the row');
+  assert.deepEqual(w.svc.history().passes[0].teacher, s, 'history carries the same numbers');
+});
+test('Y8 no paid turn in hand: teacher-sum says why = no-paid-turns, with zero counts', async () => {
+  const w = world({ n: 0 });
+  await w.svc.run({ scheduled: false });
+  const rows = sums(w); assert.equal(rows.length, 1, 'a step that did nothing still says so');
+  assert.deepEqual(sumOf(rows[0]), { qualified: 0, free: 0, diffs: {}, candidates: 0, kept: 0, why: 'no-paid-turns', lessonWaiting: false });
+});
+test('Y8 a candidate that was not kept: why is the code of the refusal (never its words), kept 0', async () => {
+  const w = world({ about: 'tone' });   // the draft is refused by the about-check
+  for (let i = 1; i <= 4; i++) await w.post(w.rowBody(i));
+  await w.svc.run({ scheduled: false });
+  const s = sumOf(sums(w)[0]);
+  assert.equal(s.qualified, 4); assert.equal(s.candidates, 1); assert.equal(s.kept, 0);
+  assert.match(s.why, /^[A-Za-z][A-Za-z0-9_-]{0,39}$/, `a code: ${s.why}`); assert.notEqual(s.why, null);
+});
+test('Y8 qualified turns but fewer than the least conversations: no candidate, why no-candidate', async () => {
+  const w = world({ n: 1 });
+  await w.post(w.rowBody(1));
+  await w.svc.run({ scheduled: false });
+  const s = sumOf(sums(w)[0]);
+  assert.equal(s.qualified, 1); assert.equal(s.candidates, 0); assert.equal(s.kept, 0);
+  assert.equal(s.why, 'no-candidate');
+});
+test('Y8 lessonWaiting is true while one of his lessons\' rows has no label yet, and false without one', async () => {
+  const w = world({ n: 0 });
+  assert.equal((await w.post({ ...w.rowBody(9), at: NOW - 3 * HOUR, askedFor: true, free: { text: LONG, tool: null } })).code, 200);
+  await w.svc.run({ scheduled: false });
+  assert.equal(sums(w)[0].lessonWaiting, true);
+  const none = world({ n: 0 });
+  await none.svc.run({ scheduled: false });
+  assert.equal(sums(none)[0].lessonWaiting, false);
+});

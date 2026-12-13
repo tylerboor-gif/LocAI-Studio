@@ -16,7 +16,7 @@ import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import { createTypedRouter, appleDecide, deterministicIntent, type Decide } from '../../src/utils/tai/router/router';
 import { ROUTER_SCHEMA, ROUTER_VERSION, ROUTER_INSTRUCTIONS, NEEDS_FRESH_WORDINGS, LIVE_NEEDS_FRESH, DECISION_EXCHANGE_LIMITS, decisionPrompt, type DecisionExchange } from '../../src/utils/tai/router/intents';
 import { exchangeBefore } from '../../src/utils/tai/brains/hybridBrain';
-import { beginEarly } from '../../src/utils/tai/floor/earlyStart';
+import { beginEarly, discardEarly } from '../../src/utils/tai/floor/earlyStart';
 import { DECISION_HOLD_MS, ROUTING_ARRANGEMENTS, staysWithThread, followsQwen, ABOUT_TY_TURN_LINE } from '../../src/utils/tai/router/conversation';
 import { qwenTurnNote } from '../../src/utils/tai/qwenResponder';
 import { appleLightPrompt } from '../../src/utils/tai/brains/appleBrain';
@@ -445,6 +445,7 @@ await provesAsync({ ...JUDGE, id: 'v688.close.a_follow_up_is_judged_with_the_exc
   const early = async (cut: boolean) => {
     const e = rig({ headStart: true, lookup: () => WEB, decide: (t, ex) => (t === GO && ex && /check the web/.test(ex.reply) ? FRESH_NEWS : QWEN), qwen: t => (t === ASKED ? OFFER : QWEN_SAID) }); await e.ready();
     await e.ask(ASKED);
+    discardEarly();   // s9 (Y6, rule 19): the voice path discards what was begun at each turn's close (appleSpeechAdapter); a run no one discarded would still hold GO's words, and beginEarly(GO) would not begin again
     if (cut) Object.assign(e.history.at(-1)!, { delivery: 'interrupted', heardText: 'I know a little' });
     const n = e.decided.length;
     beginEarly(GO); await wait(5);

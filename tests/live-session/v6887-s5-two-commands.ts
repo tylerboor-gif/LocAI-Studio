@@ -118,7 +118,7 @@ await provesAsync({ ...C, id: 'v6887.s5.f6.a_first_that_fails_stops_the_second_a
 type Call = { name: string; arguments: Record<string, unknown> };
 const yesOrNo = (act: boolean | Error, log: string[] = []): CommandAsk => async (_i, schema) => { log.push(schema.name); if (act instanceof Error) throw act; return { values: { act }, ms: 3 }; };
 const reader = (calls: Call[]): CommandAskTools => async () => ({ calls, ms: 4, order: 'model' });
-const SAID = 'Open Spotify, Safari, Calendar and Notes, play, pause, run Yurt Lights On, and set a timer for Music.';
+const SAID = 'Open Spotify, Safari, Calendar and Notes, play, pause, run Yurt Lights On, and set a timer for Music, in minutes.';   // s9 (Y2, rule 19): a timer's unit ("minutes") must be a word he said
 const open = (target: string): Call => ({ name: 'open', arguments: { which: 'app', target, browser: 'default' } });
 const SPOTIFY_THEN_PLAY: Call[] = [open('Spotify'), { name: 'media', arguments: { app: 'spotify', action: 'play' } }];
 await provesAsync({ ...C, id: 'v6887.s5.f6.readCommand_reads_a_pair_in_his_order_and_leaves_the_turn_alone_when_one_of_two_cannot_be_read', sourceRef: 'router/commandRead.ts readCommand (two calls, in the model\'s order; all of what he named or none)' }, async () => {

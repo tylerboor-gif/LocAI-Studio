@@ -134,7 +134,7 @@ const MAPS = [['memories.liveByTier', 'liveTier'], ['memories.liveBySource', 'li
 const SCALARS = { 'memories.live': 'memoriesLive', 'memories.retired': 'memoriesRetired', 'turns.week.intent.missing': 'weekIntentMissing', 'turns.week.intent.unknown': 'weekIntentUnknown', 'turns.week.intent.missingLate': 'weekIntentMissingLate',
   'friction.newRecords': 'recordsNew', 'friction.oldRecords': 'recordsOld', 'candidates.draftable': 'candDraftable', 'candidates.unjudgeable': 'candUnjudgeable', 'candidates.draftsLeft': 'draftsLeft', 'candidates.draftsUsed': 'draftsUsed24h', 'candidates.quiet': 'quiet',
   'fit.used': 'fitUsed', 'fit.unused': 'fitUnused', 'fit.needed': 'fitNeeded', 'fit.minScore': 'fitMinScore', 'privateCloud.reachable': 'pccReachable', 'privateCloud.mayWrite': 'pccMayWrite', 'privateCloud.callsLeft': 'pccCallsLeft',
-  'privateCloud.perNight': 'pccPerNight', 'privateCloud.used': 'pccUsed24h', 'windowDays': 'windowDays' };
+  'privateCloud.perNight': 'pccPerNight', 'privateCloud.used': 'pccUsed24h', 'privateCloud.teacher.perNight': 'teacherPerNight', 'privateCloud.teacher.used': 'teacherUsed24h', 'privateCloud.teacher.rows': 'teacherRows', 'windowDays': 'windowDays' };
 function expectedMetric(path, body) {
   const dotted = path.join('.');
   if (path[0] === 'passes' && Number.isInteger(path[1]) && ['steps', 'changes', 'candidates', 'kept', 'pccCalls'].includes(path[2])) return `p${Math.min(10, body.passes.length) - path[1]}${pascal(path[2])}`;   // newest first
