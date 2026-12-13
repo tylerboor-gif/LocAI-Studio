@@ -41,7 +41,8 @@ I chose this because it is the mechanism the code already has under deep brain f
 
 ## Commits
 
-- See the Track 2 commit(s) on `claude/keen-faraday-rs7esi` whose message starts "v6.8.8.8 s9 Track 2 Gate P" (`[skip ci]`). The SHA is in Track 2's hand-off to Track 1.
+- `acf4f49a`: Gate P's code, its tests, the two rule 19 rewrites and this report (`[skip ci]`).
+- The commit after it fills in this SHA (`[skip ci]`).
 
 ## TEST_DISPOSITION rows (for Track 1 to merge)
 
