@@ -594,6 +594,7 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6888-s8-pills-teach.tsx', // v6.8.8.8 s8 Gates R and M2 mounted: the per-kind command pills (MacCommandPills), Teach her (TeachHer start and Stop, its line with dollars), the Health line (MacReadScoreLine) and Today's read idea (TaiReadIdeas)
   'tests/live-session/v6888-s8-gate-v.ts', // v6.8.8.8 s8 Gate V (Track 2; V2, V3, and V1/V5/V6 source): the command read's yes or no on a partial that stopped changing (only it; tools on the final words; a revised partial aborts it; adopted only for the same question and words; registered by the hybrid brain, firstEarly on the record); turnBreakdown's four waits on the turn record; LocAI Voice's listening on the event, the words to expect behind their flags, the stale echo turn, startInHerSound and herCheck (read)
   'tests/live-session/v6888-s8-gate-v-voice.ts', // v6.8.8.8 s8 Gate V (Track 2; V6, simulated, needs Swift): row V6a (an echo-only turn ends when his words begin after her sound; his words whole), and the close's startInHerSound and herCheck on V6a, K3g and K3h
+  'tests/live-session/v6888-s8-gate-v-page.ts', // v6.8.8.8 s8 Gate V (the page): the recognizer vocabulary on the capture start and the launcher's bound (V5); a turn that began after her sound keeps her words whole (V6.3)
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
