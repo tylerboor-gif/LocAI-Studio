@@ -866,6 +866,13 @@
       "timeoutSec": 60,
       "detail": true
     },
+    "hands-front": {
+      "title": "Her hands on this Mac (v6.8.8.8 session 9A B8; no model call, no private-cloud call, $0; about three minutes, one y): TextEdit opened after LocAI Senses started is found, the app in front is read as it changes, a page named as LocAI's own is passed over, a made-up page is read from its web area (page and tab-strip characters counted), the watcher was running from the start, a made-up line typed into the probe's own TextEdit document with focus elsewhere is read back, and a password field is left out and refused. Made-up pages in LocAI's practice Chrome; numbers and flags only.",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-front.mjs",
+      "platform": "darwin",
+      "timeoutSec": 240
+    },
     "night1-learn": {
       "title": "The night's read score and teacher (v6.8.8.8 session 9 Y7, Y8; a dry read, no model call): per sleep pass the sentences the read score scored, found labelled and left out as a test run's, and its code; the paid turns the teacher found, its free answers, the differences by kind, its candidates, what it kept, why none was, and whether a lesson waited. Counts and codes only.",
       "kind": "module",
@@ -1330,6 +1337,7 @@
     "sleep-1": ["kit-self-check", "locai-launcher", "sleep1-memories", "sleep1-turns", "sleep1-friction", "sleep1-learning", "sleep1-passes"],
     "recall-0": ["kit-self-check", "locai-launcher", "recall0"],
     "night-1": ["kit-self-check", "locai-launcher", "night1", "night1-learn"],
+    "hands-front": ["kit-self-check", "locai-launcher", "hands-front"],
     "pcc-1": ["kit-self-check", "locai-launcher", "pcc1-serve", "pcc1-speed", "pcc1-size", "pcc1-tools", "pcc1-image", "pcc1-system", "pcc1-qwen-cold", "pcc1-quota"],
     "desk-3-capture-measure": ["kit-self-check", "locai-launcher", "native-apps-build", "desk3-capture-measure", "desk3-capture-measure-closeup"],
     "onit-0": ["kit-self-check", "locai-launcher", "native-apps-build", "evals-package-build", "onit-turns", "onit-turns-thinking", "onit-turns-follow-up", "onit-turns-waits", "onit-week", "onit-week-waits", "onit-typed-output", "insights-hardware-sample", "insights-checkup-quick"],

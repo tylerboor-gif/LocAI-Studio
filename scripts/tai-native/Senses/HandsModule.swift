@@ -134,7 +134,7 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
         ["id": id, "version": version, "operations": ["availability", "inspect", "interpret", "verify", "invalidate", "supervision", "readFront", "target"],
          "readiness": AXIsProcessTrusted() ? "ready" : "permission-required", "permission": AXIsProcessTrusted() ? "granted" : "not-granted",
          "readinessReason": "One owner-selected window. No native actions enabled.", "transport": "macos-accessibility",
-         "observationTTLms": Int(handsObservationTTL), "executor": false, "imageProfile": handsImageProfileAvailable(), "appleModelAvailable": appleModelReadiness().state == "available", "osGating": ["minimum": "26.0"]]
+         "observationTTLms": Int(handsObservationTTL), "executor": false, "inputWatcher": inputPoller != nil, "ownerInputObserved": observedOwnerInput, "imageProfile": handsImageProfileAvailable(), "appleModelAvailable": appleModelReadiness().state == "available", "osGating": ["minimum": "26.0"]]
     }
     /// v6.8.8.8 s9A (B4). Cause (Ty's 12-13 run): the mouse-and-keyboard watcher was started by the first typing's
     /// supervision, which read its answer in the same instant, so the first typing after LocAI Senses started was always
