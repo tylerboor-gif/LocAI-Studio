@@ -1246,3 +1246,12 @@ What she can do, added: a timer of any length he says in his unit (C1), somethin
 | `tests/live-session/v6888-s9a-gate-e.ts`, `tests/mounted-ui/v6888-s9-gate-h-cards.tsx` | Rewrite in part | unchanged | Rule 19 (s10 Gate H4): `settingsAtStart` and `handsSettingsSnapshot` carry `pressing` (a code, default `ask`). |
 
 Extended in s9A, no disposition change: `scripts/tai-native/fixture-senses-hands.test.mjs`, `fixture-senses-media.test.mjs`, `hands-policy.test.mjs`, `hands-acts.test.mjs`, `tests/support/hands-rules/main.swift`, `tests/support/voice-bargein/scenarios.swift`.
+
+| File | Disposition | Tier | Reason |
+|---|---|---|---|
+| `tests/live-session/v6888-s10-gate-p.ts` | Keep | Change-impact | New (s10 Track 2, Gate P): "Ask Cloud Pro, …" said or typed at the engines' seams (one Cloud Pro call, address taken off, hand-off, missing shortcut, "Ask Cloud Pro." alone), `askedBrainOf`, the early yes or no. |
+| `tests/mounted-ui/v6888-s10-gate-p-ui.tsx` | Keep | Change-impact | New (s10 Track 2, Gate P): no Ask Cloud Pro pill beside the composer; the offer's pills and the Deep brain selector unchanged. |
+| `tests/live-session/v6888-s10-gate-s.ts` | Keep | Change-impact (protected: privacy) | New (s10 Track 2, Gate S): what the paid brain may see is off by default; a saved row is read as saved. |
+| `tests/live-session/v6888-s9-gate-p.ts` | Rewrite | unchanged | Rule 19 (s10 P1): `cloudProArmed` retired with the pill; the pill's p1 proof is gone, the rest stays. |
+| `tests/mounted-ui/v6888-s9-gate-p-ui.tsx` | Rewrite | unchanged | Rule 19 (s10 P1): the Ask Cloud Pro pill proof is retired; the selector and chip proofs stay. |
+| `tests/mounted-ui/v6887-s2-depth-chart-ui.tsx` | Rewrite | unchanged | Rule 19 (s10 P1): with no offer `DeepChoicePills` shows nothing again. |

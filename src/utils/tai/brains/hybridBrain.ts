@@ -333,7 +333,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
      early was then null on every turn (`earlyMiss: "failed"`, 19 of 19 on Ty's Mac). The early work is now registered
      when a conversation prepares this brain (`prepare`, called only at a session's connect) and unregistered at close. */
   const registerEarly = () => registerEarlyWork<EarlyDecision | null>('routing-decision', async (text, signal) => {
-    if (earlyGateWhen(text)) return null;
+    /* s10 (P2): a brain he asks for by name is taken before the command read and the routing decision (respond, below), so
+       it begins neither early: the on-device model is asked nothing for it. */
+    if (earlyGateWhen(text) || askedBrainOf(text)) return null;
     const state = waitsOnDecision(text);
     if (!state) return null;
     // F2: a turn after one Qwen answered is a follow-up, judged with the exchange it continues. R5: so is a turn after
