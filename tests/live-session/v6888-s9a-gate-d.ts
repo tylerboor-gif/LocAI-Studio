@@ -153,6 +153,7 @@ await provesAsync({ ...C, id: 'v6888.s9a.d1.look_up_carries_the_one_rule_in_the_
   const [c] = await converse(app(), [Q_PLAIN]);
   assert.equal(c!.reply, PRO_ANSWER); assert.equal(proBodies.length, 1);
   for (const d of lookUpsIn(proBodies[0])) assert.equal(d, LOOK_UP_RULE, 'any look_up in Cloud Pro\'s body is the one rule');
+  assert.equal(toolsOf(proBodies[0]!).length, 0, 'Cloud Pro takes no tools: its body carries none');
   setPaidChoice(null);
 });
 
