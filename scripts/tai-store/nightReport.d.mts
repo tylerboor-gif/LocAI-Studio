@@ -16,4 +16,6 @@ export const NIGHT_WINDOW_MS: number;
 export const NIGHT_PASSES_SHOWN: number;
 export function nightReport(o?: { passes?: unknown[]; memories?: unknown[]; noticeRows?: unknown[]; scripted?: { noticer?: number; tai?: number } | null; readScore?: unknown; now?: number; windowMs?: number }): NightReport;
 export function nightMetrics(r: NightReport | null | undefined): Record<string, number | boolean>;
+/** v6.8.8.8 s9 (Y7, Y8): the read score and the teacher per pass, as receipt metrics. */
+export declare function nightLearnMetrics(r: unknown): Record<string, number | boolean>;
 export function nightWords(r: NightReport | null | undefined): string[];

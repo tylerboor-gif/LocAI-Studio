@@ -73,9 +73,12 @@ export function takeEarlyOf<T>(name: string, finalText: string, o: { sameTurn?: 
   const p = run.results.get(name);
   if (!p || run.taken.has(name)) return null;
   const finalKey = earlyKey(finalText);
-  if (run.key !== finalKey && !(o.sameTurn && sameTurnWords(run.key, finalKey))) { run.ac.get(name)?.abort(); run.taken.add(name); return null; }
+  const done = () => { if (run && run.taken.size >= run.results.size) run = null; };   // every piece taken: the next partial begins afresh
+  if (run.key !== finalKey && !(o.sameTurn && sameTurnWords(run.key, finalKey))) { run.ac.get(name)?.abort(); run.taken.add(name); done(); return null; }
   run.taken.add(name); earlyStats.used++;
-  return { result: p as Promise<T>, inHand: run.settled.has(name) };
+  const inHand = run.settled.has(name);
+  done();
+  return { result: p as Promise<T>, inHand };
 }
 /** The early work for `name` begun on the same words as `finalText`, or null (see takeEarlyOf). */
 export function takeEarly<T>(name: string, finalText: string): Promise<T> | null { return takeEarlyOf<T>(name, finalText)?.result ?? null; }
