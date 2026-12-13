@@ -30,6 +30,7 @@ import { addEventFromWords } from '../senses/calendarIntent';
 import { addReminderFromWords } from '../senses/reminderCreate';
 import { PERSONA_RECORD } from '../personaRecord';
 import { typeInApp } from '../hands/appHands';
+import { musicLibraryOn } from './musicLibrary';
 import { MEDIA_PLAY_PAGE_DEADLINE_MS } from '../../../../scripts/tai-native/media-limits.mjs';
 export { MEDIA_APPS, MEDIA_ACTIONS, cleanAppName, type MacCommand, type MediaApp, type MediaAction } from './macCommand';
 export const APP_OPEN_CAPABILITY = 'mac.app.open', MEDIA_CAPABILITY = 'mac.media.control';
@@ -83,8 +84,12 @@ registerCapabilityExecutor(MEDIA_PLAY_CAPABILITY, async (args, { signal }) => {
   if (!(PLAY_APPS as readonly string[]).includes(app) || !what || !(PLAY_KINDS as readonly string[]).includes(kind)) throw new Error('She can play something you name in Music or Spotify only.');
   // v6.8.8.8 s8 (X1): LocAI Senses ends Music's script at its own bound (media-limits.mjs), well inside this deadline, and
   // answers `timedOut` with Music's search opened; so a play that cannot start is said at once and never starts late.
-  const { result } = await nativeInvoke<{ played: boolean; searched?: boolean; found?: boolean; timedOut?: boolean; title?: string; artist?: string; state?: string; cloudStatus?: string }>('senses', 'media', 'play', { app, what, kind }, { signal, deadlineMs: MEDIA_PLAY_PAGE_DEADLINE_MS });
-  return { value: result, evidence: { played: result.played === true, searched: result.searched === true, found: result.found === true, app, ...(result.timedOut ? { timedOut: true } : {}), ...(result.state ? { state: result.state } : {}) } };
+  /* v6.8.8.8 s9A (C1, C3): with his Music library read (his pill), LocAI Senses plays the library's own spelling of the name
+     (by the one rule; else the one name a letter or two off, by its length; else Music's search, as before) and says which
+     (`name`, `matchedBy`). Without it, as before. */
+  const library = app === 'music' && args.library === true;
+  const { result } = await nativeInvoke<{ played: boolean; searched?: boolean; found?: boolean; timedOut?: boolean; title?: string; artist?: string; state?: string; cloudStatus?: string; name?: string; matchedBy?: string }>('senses', 'media', 'play', { app, what, kind, ...(library ? { library: true } : {}) }, { signal, deadlineMs: MEDIA_PLAY_PAGE_DEADLINE_MS });
+  return { value: result, evidence: { played: result.played === true, searched: result.searched === true, found: result.found === true, app, ...(result.timedOut ? { timedOut: true } : {}), ...(result.state ? { state: result.state } : {}), ...(typeof result.matchedBy === 'string' ? { matchedBy: result.matchedBy.slice(0, 8) } : {}) } };
 });
 /* C3: a page or a search in his browser (LocAI Senses' `apps` module, op `openURL`: his default browser, or the one he
    named when it is on this Mac). Only an http or https address is ever sent. */
@@ -112,7 +117,7 @@ export function commandCall(cmd: ActCommand): { id: string; args: Record<string,
   if (cmd.kind === 'set_timer') { const w = lengthWords(cmd.amount, cmd.unit), t = cmd.label ? `a ${cmd.label} timer` : 'a timer'; return { id: TIMER_SET_CAPABILITY, args: { seconds: Math.round(cmd.ms / 1000), ...(cmd.label ? { label: cmd.label } : {}) }, asked: `Set ${t} for ${w}?`, what: `Set ${t} for ${w}` }; }
   if (cmd.kind === 'cancel_timer') return { id: TIMER_CANCEL_CAPABILITY, args: { ...(cmd.label ? { label: cmd.label } : {}) }, asked: `Cancel ${cmd.label ? `the ${cmd.label} timer` : 'the timer'}?`, what: `Cancel ${cmd.label ? `the ${cmd.label} timer` : 'the timer'}` };
   if (cmd.kind === 'open_app') return { id: APP_OPEN_CAPABILITY, args: { name: cmd.name }, asked: `Open ${cmd.name}?`, what: `Open ${cmd.name}` };
-  if (cmd.kind === 'play') { const app = MEDIA_NAME[cmd.app]; return { id: MEDIA_PLAY_CAPABILITY, args: { app: cmd.app, what: cmd.what, kind: cmd.whatIs }, asked: `Play “${cmd.what}” in ${app}?`, what: `Play “${cmd.what}” in ${app}` }; }
+  if (cmd.kind === 'play') { const app = MEDIA_NAME[cmd.app]; return { id: MEDIA_PLAY_CAPABILITY, args: { app: cmd.app, what: cmd.what, kind: cmd.whatIs, ...(cmd.app === 'music' && musicLibraryOn() ? { library: true } : {}) }, asked: `Play “${cmd.what}” in ${app}?`, what: `Play “${cmd.what}” in ${app}` }; }
   if (cmd.kind === 'browser') {
     const t = browserTarget(cmd), where = cmd.browser ?? 'your browser';
     if ('refused' in t) return { id: BROWSER_CAPABILITY, args: {}, asked: '', what: cmd.action === 'search' ? `Search for “${cmd.target}”` : `Open ${cmd.target}`, refused: t.refused };
@@ -147,7 +152,9 @@ export function doneLine(cmd: ActCommand, value: Record<string, unknown> | null)
   // T2: "Playing …" only when Music is playing what it found; found and not started is said as that, with Music's own
   // word for the track when it gave one (its cloud status), and what he can do.
   if (cmd.kind === 'play') {
-    const app = MEDIA_NAME[cmd.app], title = typeof value?.title === 'string' && value.title ? value.title : cmd.what, by = typeof value?.artist === 'string' && value.artist ? ` by ${value.artist}` : '';
+    // s9A (C3): the name LocAI Senses played or searched (the library's own spelling) is the one she says.
+    const named = typeof value?.name === 'string' && value.name.trim() ? value.name.trim() : cmd.what;
+    const app = MEDIA_NAME[cmd.app], title = typeof value?.title === 'string' && value.title ? value.title : named, by = typeof value?.artist === 'string' && value.artist ? ` by ${value.artist}` : '';
     if (value?.played === true) return `Playing “${title}”${by} in ${app}.`;
     if (value?.found === true) {
       const status = typeof value.cloudStatus === 'string' ? value.cloudStatus.trim().toLowerCase() : '';
@@ -155,8 +162,8 @@ export function doneLine(cmd: ActCommand, value: Record<string, unknown> | null)
       return `${app} found “${title}”${by}, but it didn't start playing.${reason}`;
     }
     // X1: out of time (a match not on this Mac, or the app not answering): said at once, with its search opened.
-    if (value?.searched === true && value.timedOut === true) return `I couldn't start “${cmd.what}” myself in time, so I opened ${app}'s search for it.`;
-    return value?.searched === true ? `I couldn't start “${cmd.what}” myself, so I opened ${app}'s search for it.` : `I couldn't start “${cmd.what}” in ${app}.`;
+    if (value?.searched === true && value.timedOut === true) return `I couldn't start “${named}” myself in time, so I opened ${app}'s search for it.`;
+    return value?.searched === true ? `I couldn't start “${named}” myself, so I opened ${app}'s search for it.` : `I couldn't start “${named}” in ${app}.`;
   }
   // C3: what she opened, and in which browser (she does not read the page back).
   if (cmd.kind === 'browser') {

@@ -25,6 +25,8 @@
 // (scripts/tai-native/apple-decide-kinds.mjs), and every tool declaration keeps Apple's tool limits
 // (scripts/tai-native/apple-tool-limits.mjs).
 import { PERSONA_RECORD } from '../personaRecord';
+import { nameFold } from '../../../../scripts/tai-native/music-library.mjs';
+import { timesOf } from '../senses/calendarDraft';
 import { MEDIA_APPS, MEDIA_ACTIONS, TIMER_UNITS, PLAY_KINDS as PLAYABLE, PLAY_APPS, SEARCH_ENGINES, wholeBrowserCommands, amountOf, cleanAppName, playWhat, timerLength, timerLabel, engineName, engineKey, type BrowserAction, type MacCommand, type MediaApp, type MediaAction, type PlayApp, type PlayKind, type TimerUnit } from '../mac/macCommand';
 
 /** The form: `simple` (Gate L): the lean yes or no; on yes, the reader free to call or not; then LocAI's checks. */
@@ -126,7 +128,10 @@ const TOOL_SAYS: Readonly<Record<string, string>> = Object.freeze({
  *  A1: `shortcutWords`, each shortcut's content words by LocAI Senses' tagger, tagged once when his shortcuts are read (a
  *  shortcut not in it is held to the local rule). Left out: not checked. */
 export interface ReadChoices { shortcuts?: readonly string[]; browsers?: readonly string[]; appFound?: (name: string) => Promise<boolean | null> | boolean | null; timersRunning?: () => number; shortcutWords?: Readonly<Record<string, readonly string[]>>;
-  /** s9 (Y3): whether a name is in his Music library (LocAI Senses' media.library); null when it was not read. */ libraryHas?: (name: string) => Promise<boolean | null> | boolean | null }
+  /** s9 (Y3): whether a name is in his Music library (LocAI Senses' media.library); null when it was not read. */ libraryHas?: (name: string) => Promise<boolean | null> | boolean | null;
+  /** s9A (C1, C2): the play's name found in his library from his words (the runs of his sentence that hold or extend the
+   *  reader's name; mac/musicLibrary.ts musicLibraryFind): `canonical` is the library's own spelling. Used before libraryHas. */
+  libraryFind?: (what: string, said: string) => Promise<{ has: boolean | null; canonical?: string }> | { has: boolean | null; canonical?: string } }
 /** The fields of each tool (F4: the action, or what, first). Pure. */
 function fieldsOf(name: string, choices: ReadChoices): ToolField[] {
   switch (name) {
@@ -263,7 +268,8 @@ export const commandOfReading = (r: CommandReading, said = ''): MacCommand | nul
    reads his meaning. What fails is not a command: the turn goes on, with what was tried, to the deep brain. A1 applies to
    the on-device read only: a deep brain's calls rightly resolve "it" and a name from the conversation before. */
 /** What a command's check knows: whether each app named was found on this Mac, and how many timers are running. */
-export interface CommandFacts { apps?: ReadonlyMap<string, boolean | null>; timersRunning?: number; /** s9 (Y3): each Music play's name: in his library, not, or not read (null) */ library?: ReadonlyMap<string, boolean | null> }
+export interface CommandFacts { apps?: ReadonlyMap<string, boolean | null>; timersRunning?: number; /** s9 (Y3): each Music play's name: in his library, not, or not read (null) */ library?: ReadonlyMap<string, boolean | null>;
+  /** s9A (C2): a Music play's name as his library spells it (found from his words), by the reader's name */ canonical?: ReadonlyMap<string, string> }
 /** A web address as he would say one: a scheme, or a host with a dot (example.com, www.example.org/path). Pure. */
 export const webAddressLike = (s: string) => /^[a-z][a-z0-9+.-]*:\/\//i.test(s.trim()) || /^(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:[/?#]|$)/i.test(s.trim());
 /** Why LocAI will not run this command as read (G4, A2), or null when it passes or the fact is not known. Pure. */
@@ -280,6 +286,13 @@ export function commandCheck(cmd: MacCommand, facts: CommandFacts): string | nul
 }
 /** A1: the words of a text, as they are compared (lower case, accents and a closing 's dropped, letters and digits). Pure. */
 export const wordsOf = (s: string): string[] => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/['’]s\b/g, '').split(/[^a-z0-9]+/).filter(Boolean);
+/** C1: whether a name, by the one rule (nameFold), is a run of his sentence's words ("text edit" holds "TextEdit"). Pure. */
+export function foldedRunOf(said: string, name: string): boolean {
+  const key = nameFold(name), folds = said.split(/[^\p{L}\p{N}'\u2019&]+/u).map(nameFold).filter(Boolean);
+  if (!key) return false;
+  for (let a = 0; a < folds.length; a++) { let f = ''; for (let b = a; b < folds.length && f.length < key.length; b++) { f += folds[b]; if (f === key) return true; } }
+  return false;
+}
 /** One word is the other, or the other with a plural ending. Pure. */
 const sameWord = (a: string, b: string) => a === b || a === `${b}s` || b === `${a}s` || a === `${b}es` || b === `${a}es`;
 const hasWord = (said: readonly string[], w: string) => said.some(x => sameWord(x, w));
@@ -301,7 +314,8 @@ export function groundCheck(cmd: MacCommand, said: string, facts: CommandFacts =
   const all = (value: string | null | undefined) => (value ? notHisWord(value, words) : null);
   const any = (value: string) => wordsOf(value).some(w => hasWord(words, w));
   switch (cmd.kind) {
-    case 'open_app': { const w = all(cmd.name); return w && !(facts.apps?.get(cmd.name) === true && any(cmd.name)) ? not(w) : null; }
+    // s9A (C1): or the name, by the one rule, is a run of his words ("TextEdit" for "text edit").
+    case 'open_app': { const w = all(cmd.name); return w && !(facts.apps?.get(cmd.name) === true && any(cmd.name)) && !foldedRunOf(said, cmd.name) ? not(w) : null; }
     case 'play': { const w = all(cmd.what) ?? (cmd.app !== 'music' ? all(cmd.app) : null); return w ? not(w) : null; }
     case 'media': { const w = cmd.app !== 'music' ? all(cmd.app) : null; return w ? not(w) : null; }
     /* v6.8.8.8 s9 (Y2, Ty 12-12): a timer's unit is his word. "Remind me … tomorrow at 8 PM" was read as a timer of 8 hours
@@ -447,6 +461,8 @@ export interface ReadTrace {
   /** T3: the opening of one of his browsers taken into the browser command (its name as named), or absent. */ joined?: string;
   /** O1: how two commands were put in his order: the model's own record ('model'), where his words come ('words'), or
    *  could not be told ('unknown': neither ran). Absent for one command. */ order?: 'model' | 'words' | 'unknown';
+  /** s9A (C5): the reader was asked once more without the timer tool (a timer's unit he never said, and a clock time in his
+   *  sentence): why, and what the first reading named. */ retried?: { why: string; first: string[] };
 }
 export interface CommandRead {
   /** What he named, in his order (a call whose details could not be read is left out). */ readings: CommandReading[];
@@ -496,9 +512,14 @@ async function settle(said: string, calls: readonly CommandToolCall[], order: 'm
   const finalReadings: CommandReading[] = whole.cmds.map((c, i) => (c.kind === 'browser' ? { kind: 'browser', browser: c.browser, action: c.action, target: c.target, engine: c.engine } : kept[i]!));
   const joined = whole.joined != null ? { joined: named[whole.joined]! } : {};
   // G4, A2, A1, F1 and F2: LocAI checks what was named before it acts; what fails is not a command.
-  const facts = await commandFacts(whole.cmds, choices);
+  const facts = await commandFacts(whole.cmds, choices, said);
   const failed = whole.cmds.map(c => commandCheck(c, facts) ?? groundCheck(c, said, facts, choices) ?? playNameCheck(c, choices) ?? browserPlayCheck(c, whole.cmds, said, choices)), bad = failed.findIndex(Boolean);
   if (bad >= 0) return result([], finalReadings, `check: ${failed[bad]}`, checkedLine(toolNameOf(whole.cmds[bad]!), failed[bad]!), joined);
+  // s9A (C2): every check passed on the reader's name (his words); the play is of the library's own spelling of what he said.
+  if (facts.canonical?.size) {
+    whole.cmds = whole.cmds.map(c => (c.kind === 'play' && facts.canonical!.has(c.what) ? { ...c, what: facts.canonical!.get(c.what)! } : c));
+    finalReadings.forEach((r, i) => { if (r.kind === 'play' && facts.canonical!.has(r.what)) finalReadings[i] = { ...r, what: facts.canonical!.get(r.what)! }; });
+  }
   if (whole.cmds.length < 2) return result(whole.cmds, finalReadings, null, null, joined);
   // O1: two commands run in his order: the model's own record; else where each one's own words first come in his sentence;
   // else neither is done on this Mac and the turn goes on to the deep brain with both as tried.
@@ -511,15 +532,22 @@ async function settle(said: string, calls: readonly CommandToolCall[], order: 'm
   return result([], finalReadings, 'order: could not tell his order', orderLine(toolNameOf(whole.cmds[0]!), toolNameOf(whole.cmds[1]!)), { ...joined, order: 'unknown' });
 }
 /** G4: the facts a command's check needs, asked of what the read was given (each app named, the timers running). */
-async function commandFacts(cmds: readonly MacCommand[], choices: ReadChoices): Promise<CommandFacts> {
+async function commandFacts(cmds: readonly MacCommand[], choices: ReadChoices, said = ''): Promise<CommandFacts> {
   const apps = new Map<string, boolean | null>();
   const found = (name: string) => { try { return Promise.resolve(choices.appFound!(name)).catch(() => null); } catch { return Promise.resolve(null); } };
   if (choices.appFound) for (const c of cmds) if (c.kind === 'open_app' && !apps.has(c.name)) apps.set(c.name, await found(c.name));
   const timers = cmds.some(c => c.kind === 'cancel_timer' || c.kind === 'time_left') && choices.timersRunning ? choices.timersRunning() : undefined;
   const library = new Map<string, boolean | null>();
   const has = (name: string) => { try { return Promise.resolve(choices.libraryHas!(name)).catch(() => null); } catch { return Promise.resolve(null); } };
-  if (choices.libraryHas) for (const c of cmds) if (c.kind === 'play' && c.app === 'music' && !library.has(c.what)) library.set(c.what, await has(c.what));
-  return { apps, ...(timers !== undefined ? { timersRunning: timers } : {}), ...(library.size ? { library } : {}) };
+  const canonical = new Map<string, string>();
+  const find = (what: string) => { try { return Promise.resolve(choices.libraryFind!(what, said)).catch(() => ({ has: null })); } catch { return Promise.resolve({ has: null }); } };
+  for (const c of cmds) {
+    if (c.kind !== 'play' || c.app !== 'music' || library.has(c.what)) continue;
+    // s9A (C2): from his words first (one question), the library's own spelling kept; else the reader's name alone (Y3).
+    if (choices.libraryFind) { const f = await find(c.what); library.set(c.what, typeof f?.has === 'boolean' ? f.has : null); if (f?.has === true && f.canonical) canonical.set(c.what, f.canonical); }
+    else if (choices.libraryHas) library.set(c.what, await has(c.what));
+  }
+  return { apps, ...(timers !== undefined ? { timersRunning: timers } : {}), ...(library.size ? { library } : {}), ...(canonical.size ? { canonical } : {}) };
 }
 
 /** Read his message with the form: the commands, in his order, or none. Throws what the yes or no (or the reader) throws,
@@ -544,16 +572,27 @@ export async function readCommand(said: string, o: ReadOptions): Promise<Command
     if (a.values?.act !== true) return none(firstMs, a.values?.act === false ? 'act false' : fieldWhy(valuesOf(a.values), 'act'), warm);
     if (!o.askTools) throw new Error('This form needs Apple\'s tool route (askTools).');
     // On yes, the reader, free to call or not; then LocAI's checks (settle).
-    const r = await o.askTools(TOOLS_INSTRUCTIONS, commandTools(choices), o.signal), all = r.calls ?? [];
-    const calls = all.filter(c => {
-      const why = !Object.prototype.hasOwnProperty.call(TOOL_SAYS, c.name) ? 'not one of the tools' : c.name === 'shortcut' && !sc ? 'no shortcuts offered' : null;
-      if (why) ignored.push({ name: c.name, why });
-      return !why;
-    });
-    for (const c of calls.slice(2)) ignored.push({ name: c.name, why: 'a third call' });
-    const trace = { asked, calls: all, ignored };
-    if (!calls.length) return none(firstMs, all.length ? 'no call to its tools' : 'no tool called', { ...warm, trace: { ...trace, named: [], why: null } });
-    return { ...(await settle(said, calls.slice(0, 2), r.order ?? null, firstMs, t0, now, trace, choices)), ...warm };
+    const readWith = async (tools: CommandToolDecl[], extra: Partial<ReadTrace> = {}): Promise<CommandRead> => {
+      const r = await o.askTools!(TOOLS_INSTRUCTIONS, tools, o.signal), all = r.calls ?? [], offered = new Set(tools.map(t => t.name));
+      const calls = all.filter(c => {
+        const why = !Object.prototype.hasOwnProperty.call(TOOL_SAYS, c.name) || !offered.has(c.name) ? 'not one of the tools' : c.name === 'shortcut' && !sc ? 'no shortcuts offered' : null;
+        if (why) ignored.push({ name: c.name, why });
+        return !why;
+      });
+      for (const c of calls.slice(2)) ignored.push({ name: c.name, why: 'a third call' });
+      const trace = { asked, calls: all, ignored, ...extra };
+      if (!calls.length) return none(firstMs, all.length ? 'no call to its tools' : 'no tool called', { ...warm, trace: { ...trace, named: [], why: null } });
+      return { ...(await settle(said, calls.slice(0, 2), r.order ?? null, firstMs, t0, now, trace, choices)), ...warm };
+    };
+    const tools = commandTools(choices), read = await readWith(tools);
+    /* v6.8.8.8 s9A (C5). "Remind me to take the trash out tonight at 8 PM." was read as a timer; Y2's check refused it (its
+       unit was not his word) and the turn went to the private cloud, though reminders are read on this Mac. When the unit
+       check refuses a timer and LocAI's own time reader (senses/calendarDraft.ts timesOf) finds a clock time in his sentence,
+       the reader is asked once more without the timer tool. Once only; what it names then is checked as every reading is. */
+    if (read.trace.why?.startsWith("check: the timer's unit") && timesOf(said.toLowerCase()) && tools.some(t => t.name === 'timer')) {
+      return readWith(tools.filter(t => t.name !== 'timer'), { retried: { why: 'timer-unit-with-clock-time', first: read.trace.named.map(n => n.named) } });
+    }
+    return read;
   };
   try { return await run(); }
   catch (e) { if (e && typeof e === 'object') (e as { readTrace?: ReadTrace }).readTrace = { ...base(), named: [], why: `failed: ${errCode(e)}` }; throw e; }
