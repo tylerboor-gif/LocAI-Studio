@@ -19,8 +19,10 @@ const executor = read('scripts/tai-native/Senses/HandsExecutor.swift');
 const front = read('scripts/tai-native/Senses/HandsFront.swift');
 const at = (s: string, needle: string) => { const i = s.indexOf(needle); assert.ok(i >= 0, `HandsExecutor.swift lost: ${needle}`); return i; };
 const insertStart = at(executor, 'if call.op == "insert" {');
-const insertEnd = at(executor, 'guard ["press", "type", "select", "scroll"].contains(call.op)');
+const insertEnd = at(executor, 'if call.op == "press" && purpose == "app-press"');   // s10 (H2): the app-press step follows the insert step
+const practiceSteps = at(executor, 'guard ["press", "type", "select", "scroll"].contains(call.op)');
 const insert = executor.slice(insertStart, insertEnd);
+const typingFront = front.slice(0, at(front, '// ── v6.8.8.8 session 10 (H2, H3)'));   // s10: HandsFront.swift's press section follows the typing field and the insert
 const ownerPre = at(executor, 'if let held = self.lease, held.ownerInputs != self.observations.ownerInputCount');
 const meta2 = (id: string, sourceRef: string) => ({ claim: undefined as never, id: `v6888.s9.h2.source.${id}`, sourceRef: `SOURCE ONLY, not a run: ${sourceRef}` });
 
@@ -46,9 +48,9 @@ provesStatic(meta2('insert_checks_expiry_steps_and_used_action', 'HandsExecutor.
 provesStatic(meta2('app_typing_path_has_no_key_mouse_or_press', 'HandsExecutor.swift insert path and HandsFront.swift handsInsert/handsTypingField'), () => {
   const forbidden = /CGEventPost|CGEvent\s*[.(]|CGEventSource|\.post\(|NSEvent\.|kAXPressAction|AXUIElementPerformAction|CGWarpMouse/;
   assert.doesNotMatch(insert, forbidden, 'SOURCE ONLY: the insert step never posts a key or mouse event nor presses');
-  assert.doesNotMatch(front, forbidden, 'SOURCE ONLY: HandsFront.swift (the typing field and the insert) never posts an event nor presses');
-  const acquire = executor.slice(at(executor, 'if call.op == "acquire" && purpose == "app-typing"'), at(executor, 'if call.op == "acquire" {'));
-  assert.doesNotMatch(acquire, forbidden, 'SOURCE ONLY: the app-typing acquire never posts an event nor presses');
+  assert.doesNotMatch(typingFront, forbidden, 'SOURCE ONLY: HandsFront.swift (the typing field and the insert, before the s10 press section) never posts an event nor presses');
+  const acquire = executor.slice(at(executor, 'if call.op == "acquire" && (purpose == "app-typing" || purpose == "app-press")'), at(executor, 'if call.op == "acquire" {'));
+  assert.doesNotMatch(acquire, forbidden, 'SOURCE ONLY: the app-typing and app-press acquire never post an event nor press');
   const handsInsertBody = front.slice(at(front, 'func handsInsert('), at(front, '/// H1: hands.readFront'));
   assert.equal(handsInsertBody.split('kAXSelectedTextAttribute as CFString, text as CFString').length - 1, 1, 'SOURCE ONLY: the text goes in by one set of kAXSelectedTextAttribute');
   assert.doesNotMatch(handsInsertBody, /AXUIElementSetAttributeValue\(field, kAXValueAttribute/, 'SOURCE ONLY: the field\'s whole value is never replaced');
@@ -60,12 +62,12 @@ provesStatic(meta2('practice_scope_acquire_and_steps_unchanged', 'HandsExecutor.
   assert.match(acquire, /> 15_000[\s\S]{0,80}ownerInputWaitTimeout/, 'SOURCE ONLY: the 15 s quiet-wait limit');
   assert.match(acquire, /expiresAt: brokerNowMs\(\) \+ 60000, ownerInputs: leaseInputs\)/, 'SOURCE ONLY: a 60 s lease that records the owner-input count');
   assert.match(acquire, /"maxSteps": 8, "scope": "local-rehearsal-only"/, 'SOURCE ONLY: 8 steps, scope local-rehearsal-only');
-  const steps = executor.slice(insertEnd, insertEnd + 4500);
+  const steps = executor.slice(practiceSteps, practiceSteps + 4500);
   assert.match(steps, /lease\.observationRevision == capturedEpoch/, 'SOURCE ONLY: a practice step still needs a fresh observation');
   assert.match(steps, /lease\.expiresAt > brokerNowMs\(\), lease\.steps < 8/, 'SOURCE ONLY: expiry and the 8-step cap');
   assert.match(steps, /!self\.used\.contains\(actionId\)/, 'SOURCE ONLY: once-only action id');
   assert.match(steps, /case "press": guard role == "AXButton"[\s\S]*action = kAXPressAction/, 'SOURCE ONLY: press is an AXButton press');
   assert.match(steps, /AXUIElementPerformAction\(resolved\.element, action! as CFString\)/, 'SOURCE ONLY: steps act through Accessibility');
-  assert.match(executor, /if purpose == "app-typing" \? !\(call\.op == "acquire" \|\| call\.op == "insert"\) : call\.op == "insert"/, 'SOURCE ONLY: each scope allows only its own operations');
+  assert.match(executor, /if purpose == "app-typing" \? !\(call\.op == "acquire" \|\| call\.op == "insert"\) : purpose == "app-press" \? !\(call\.op == "acquire" \|\| call\.op == "press"\) : call\.op == "insert"/, 'SOURCE ONLY: each scope allows only its own operations (s10: the app-press scope its acquire and its press)');
 });
 finishEvidenceSuite('v6.8.8.8 s9 H2 — the insert path\'s rules (source only)');

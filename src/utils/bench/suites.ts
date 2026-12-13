@@ -614,6 +614,12 @@ const V688_REGRESSIONS: readonly string[] = [
   // v6.8.8.8 s10 Gate H: the press and steps cards, the pressing pill, the stage's action look
   'tests/mounted-ui/v6888-s10-gate-h-ui.tsx',
   'tests/mounted-ui/v6888-s9a-gate-ef-ui.tsx', // v6.8.8.8 s9A Track 2 E3 and F1: the teacher line on the Skills card, Activity's inspector above its rows
+  // v6.8.8.8 s10 Track 2 Gate P at the engines' seams: "Ask Cloud Pro, …" said or typed is one Cloud Pro call and no private-cloud call (the address taken off, the bridge line in its body), the hand-off token sends that turn on to the private cloud with its tools, the next turn is the standing Deep brain's, the missing shortcut says how to add it, "Ask Cloud Pro." alone marks the next message; askedBrainOf by the one name rule
+  'tests/live-session/v6888-s10-gate-p.ts',
+  // v6.8.8.8 s10 Track 2 P1 mounted: no Ask Cloud Pro pill beside the composer (DeepChoicePills renders nothing without an offer), the offer's pills unchanged, Cloud Pro still in the Deep brain selector
+  'tests/mounted-ui/v6888-s10-gate-p-ui.tsx',
+  // v6.8.8.8 s10 Track 2 S1: what the paid brain may see is off by default on a new install, and every switch he saved is read as he saved it
+  'tests/live-session/v6888-s10-gate-s.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

@@ -115,7 +115,7 @@ await provesAsync({ ...C, id: 'v6888.s9a.b7.taking_a_seed_off_removes_it_and_sho
     assert.equal(m.host.querySelector('[data-tai-never-touch-restore]'), null, 'the button is gone'); for (const [sid] of SEEDS) assert.ok(pillOf(m.host, sid), sid);
     assert.deepEqual(neverTouchBundles().sort(), SEEDS.map(x => x[0]).sort(), 'all four are held'); assert.deepEqual(neverTouchArgs(), { neverTouch: [], pausedSeeds: [] });
     assert.equal(m.host.querySelector('[title="Paused"]'), null, 'no pill is paused');
-    assert.deepEqual(handsSettingsSnapshot(), { typing: 'ask', neverTouch: 4, pausedSeeds: 0 });
+    assert.deepEqual(handsSettingsSnapshot(), { typing: 'ask', pressing: 'ask', neverTouch: 4, pausedSeeds: 0 });
   } finally { await m.unmount(); resetAppHandsForTests(); }
 });
 

@@ -286,8 +286,10 @@ export const TOOL_ARGUMENTS_CHARS = 4000;
    characters with twenty shortcuts and an errand's answer); the bound rises by those three. The characters' bound is
    unchanged. (The private cloud is handed the short list live, at most 9.)
    v6.8.8.8 s9 (Gates H1, H2): the full list gains reading the window in front (or the private cloud's read of it) and typing
-   in an app, so at most 18; the bound rises by those two. The characters' bound is unchanged. */
-export const MAX_TOOLS = 18, MAX_TOOLS_CHARS = 12288;
+   in an app, so at most 18; the bound rises by those two. The characters' bound is unchanged.
+   v6.8.8.8 s10 (H1): and pressing a button or a menu item in an app (press_in_app), so at most 19; the characters' bound is
+   unchanged (the full list with every optional tool stays inside it: v6887-s1-turn-tools). */
+export const MAX_TOOLS = 19, MAX_TOOLS_CHARS = 12288;
 /** v6.8.8.7 s1 (P1): an object in the stream that is not a chat chunk (Apple's error, or anything else): its type or code and
  *  the first MESSAGE_CHARS characters of its message. Pure. */
 export function streamProblem(j) {

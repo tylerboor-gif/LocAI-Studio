@@ -9,9 +9,7 @@
 // shortcut run refuses what senses/shortcuts.ts runRefusal refuses and anything over SHORTCUT_LIMITS.maxInputChars; the
 // private cloud's /generate captures each body and answers from a script (a tool call or text). LocAI Senses' Shortcuts list
 // is a made-up list. Made-up sentences, a fixed made-up clock (never today), no Mac, no model, no network. $0.
-// Proves: P1 after "Ask Cloud Pro" the next turn goes to the shortcut (its text carries his sentence, inside the bound) and no
-// body goes to the private cloud; the stage said "Thinking it over with Cloud Pro" while the shortcut ran; the whole reply is
-// the turn's text; the turn after goes to the private cloud and not to the shortcut. P2 (s9A D2: Cloud Pro first) under the
+// Proves: (s10: the pill's P1 proof is retired; v6888-s10-gate-p.ts has the asked turn.) P2 (s9A D2: Cloud Pro first) under the
 // standing choice a plain turn goes to Cloud Pro alone (1 shortcut run, no private-cloud call); a turn that needs a tool is the
 // private cloud's only through Cloud Pro's hand-off token (1 shortcut run, then the private cloud with its tools; the token is
 // never said); a Mac command the read named and could not do (`tried`) goes to the private cloud without asking Cloud Pro.
@@ -22,7 +20,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import { createDeepSeat, saveDeepBrain, CLOUD_PRO_HANDOFF_TOKEN, loadDeepBrain, loadDeepBrainChoice, DEEP_BRAIN_OPTIONS, CLOUD_PRO_THINKING, cloudProCannotLine } from '../../src/utils/tai/brains/deepSeat';
-import { armCloudPro, cloudProArmed, resetDeepChoiceForTests } from '../../src/utils/tai/brains/deepChoice';
+import { armCloudPro, resetDeepChoiceForTests } from '../../src/utils/tai/brains/deepChoice';
 import { cloudProGenerate, cloudProReadiness, resetCloudProForTests, CLOUD_PRO_SHORTCUT, CLOUD_PRO_RECIPE } from '../../src/utils/tai/brains/cloudPro';
 import { setPccAccountTransportForTests, resetPccAccountForTests, invalidatePccAccount } from '../../src/utils/tai/brains/pccAccount';
 import { createTypedRouter, type Decide, type Facts } from '../../src/utils/tai/router/router';
@@ -134,23 +132,7 @@ proves({ ...C, id: 'v6888.s9.p2.cloud_pro_sits_between_private_cloud_and_qwen_wi
   saveDeepBrain('pcc'); assert.equal(loadDeepBrainChoice(), 'pcc');
 });
 
-await provesAsync({ ...C, id: 'v6888.s9.p1.after_ask_cloud_pro_the_next_turn_goes_to_the_shortcut_whole_and_the_one_after_to_the_private_cloud', sourceRef: 'deepChoice.ts armCloudPro → hybridBrain.ts takeDeepPick → deepSeat.ts askCloudProPicked → qwenResponder cloud-pro → cloudPro.ts cloudProGenerate → the shortcut run' }, async () => {
-  fresh('pcc');
-  armCloudPro(true, Date.now()); assert.equal(cloudProArmed(), true);
-  const [t1, t2] = await converse(app(), [Q1, Q2]);
-  // turn 1: the shortcut, nothing to the private cloud
-  assert.equal(t1!.runs, 1, 'one shortcut run'); assert.equal(t1!.bodies, 0, 'no body went to the private cloud'); assert.equal(t1!.pccCalls, 0);
-  const r = runs[0]!;
-  assert.equal(r.name, CLOUD_PRO_SHORTCUT); assert.ok(r.text.endsWith(Q1) || r.text.includes(Q1), 'the shortcut was handed his sentence'); assert.ok([...r.text].length <= SHORTCUT_LIMITS.maxInputChars);
-  assert.equal(r.stage, CLOUD_PRO_THINKING, 'while it worked the stage said she is thinking it over with Cloud Pro'); assert.equal(currentWork(), null, 'and the line is gone after');
-  assert.equal(t1!.reply, PRO_ANSWER); assert.equal(t1!.turn.generatedText, PRO_ANSWER, 'the whole reply is the turn\'s text (what her voice reads)');
-  assert.equal(t1!.route.deepBrain, 'cloud-pro'); assert.equal(t1!.route.deepWhy, 'chosen-cloud-pro'); assert.deepEqual(t1!.route.cloudProTurn, { by: 'picked', pccAsked: false, tool: false });
-  assert.match(String(t1!.route.reason), /Ask Cloud Pro/);
-  assert.equal(t1!.proCalls, 1, 'counted on Cloud Pro\'s own route in the account'); assert.equal(cloudProArmed(), false, 'the mark is spent');
-  // turn 2: back to the private cloud
-  assert.equal(t2!.runs, 0, 'the turn after sends the shortcut nothing'); assert.equal(t2!.bodies, 1, 'its body goes to the private cloud');
-  assert.equal(t2!.reply, PCC_ANSWER); assert.equal(t2!.route.deepBrain, 'pcc'); assert.equal(t2!.route.cloudProTurn, undefined);
-});
+/* s10 (rule 19): the pill proof that stood here (after Ask Cloud Pro the next turn goes to the shortcut) is retired with the pill; v6888-s10-gate-p.ts proves "Ask Cloud Pro, …" at the same seams. */
 
 await provesAsync({ ...C, id: 'v6888.s9.p2.under_the_standing_choice_a_plain_turn_goes_to_cloud_pro_alone_and_a_tool_turn_only_through_the_hand_off_token', sourceRef: 'deepSeat.ts chart (s9A D2: Cloud Pro first; CLOUD_PRO_HANDOFF_TOKEN sends the same turn to the private cloud with its tools)' }, async () => {
   fresh('cloud-pro');

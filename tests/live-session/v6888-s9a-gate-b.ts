@@ -279,7 +279,7 @@ await withLauncher(['front-sensitive'], async () => {
     assert.equal(routeCounts(r)?.sensitiveOmitted, true);
     reset(); pauseAll(); setTypingChoice('free');
     const t = await typeInApp(null, TYPED, ctx(), { pauseMs: 0 });
-    assert.equal(t.outcome, 'refused'); assert.match(t.line, /holds a password or another sensitive field, so she will not type there\. Nothing was typed\.$/);
+    assert.equal(t.outcome, 'refused'); assert.match(t.line, /holds a password, payment or other sensitive field, so she will not type there\. Nothing was typed\.$/);
   });
 });
 
@@ -342,10 +342,10 @@ provesStatic(meta('b4_the_hands_module_starts_its_input_monitor_with_the_module_
 });
 provesStatic(meta('b6_the_app_typing_acquire_brings_the_app_forward_after_the_quiet_wait_and_before_the_lease_with_no_key_or_mouse_event', 'HandsExecutor.swift acquire, HandsFront.swift handsBringForward (B6)'), () => {
   const ex = swift('scripts/tai-native/Senses/HandsExecutor.swift'), front = swift('scripts/tai-native/Senses/HandsFront.swift');
-  const acquire = ex.slice(at(ex, 'if call.op == "acquire" && purpose == "app-typing"', 'HandsExecutor.swift'), at(ex, 'if call.op == "acquire" {', 'HandsExecutor.swift'));
+  const acquire = ex.slice(at(ex, 'if call.op == "acquire" && (purpose == "app-typing" || purpose == "app-press")', 'HandsExecutor.swift'), at(ex, 'if call.op == "acquire" {', 'HandsExecutor.swift'));
   const quiet = at(acquire, 'handsQuietEnough', 'the app-typing acquire'), bring = at(acquire, 'handsBringForward(', 'the app-typing acquire'), lease = at(acquire, 'var lease = HandsLease(', 'the app-typing acquire');
   assert.ok(quiet < bring && bring < lease, 'SOURCE ONLY: the quiet wait, then bring-forward, then the lease');
-  assert.match(acquire, /handsBringForward\(app, waitMs: \(call\.args\["afterOpen"\] as\? Bool\) == true \? 3_000 : 2_500\)/, 'SOURCE ONLY: 2_500 ms, and 3_000 ms right after she opened the app');
+  assert.match(acquire, /handsBringForward\(app, waitMs: \(call\.args\["afterOpen"\] as\? Bool\) == true \? 3_000 : 2_500, needField: !pressing\)/, 'SOURCE ONLY: 2_500 ms, and 3_000 ms right after she opened the app; a text area is waited for only when she is typing, not pressing (s10 H2)');
   const body = front.slice(at(front, 'func handsBringForward(', 'HandsFront.swift'), at(front, 'func handsNotReadyLine(', 'HandsFront.swift'));
   assert.match(body, /NSRunningApplication\(processIdentifier: target\.pid\)\?\.activate\(\)/, 'SOURCE ONLY: it activates by NSRunningApplication');
   assert.match(body, /kAXFrontmostAttribute/, 'SOURCE ONLY: and by setting the app frontmost through Accessibility');

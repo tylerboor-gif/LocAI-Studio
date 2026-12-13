@@ -6,7 +6,7 @@
 // network. $0.
 // Proves: two commands run in order and say one marked line (one onText); a first that asks first holds the second and his yes
 // runs it then the second (his no records the second as not run); a first that fails stops the second, recorded as not run;
-// never more than two; readCommand reads a pair from the tools reader's two calls (in the model's order, s7) and the router and the hybrid brain carry it
+// never more than three (s10 H1: it was two); readCommand reads a pair from the tools reader's two calls (in the model's order, s7) and the router and the hybrid brain carry it
 // (opts.macCommand takes the list); the deep brain's two Mac calls run in order, a non-Mac call after them is recorded not run,
 // and a first call that is not a Mac command runs alone; under deep brain first with the read on, a command turn runs the
 // command and the deep brain is never asked, a turn that is not one reaches the deep brain only after the read ended (one
@@ -64,14 +64,14 @@ await provesAsync({ ...C, id: 'v6887.s5.f6.two_commands_run_in_order_and_say_one
   assert.deepEqual(nativeCalls.map(c => c.args), [{ name: 'Music' }, { app: 'spotify', action: 'play' }]);
   assert.equal(line, 'Music is open. Playing in Spotify.'); assert.deepEqual(a.said, [line], 'one line said, once (one onText)');
   assert.equal(a.routes.length, 1, 'one marked route record'); assert.deepEqual((a.routes[0]!.macCommand as any).steps.map((s: any) => [s.cmd.kind, s.outcome]), [["open_app", "done"], ["media", "done"]], "each step is kept with its outcome"); assert.deepEqual(bare(a.routes[0]!.macCommand), { kind: 'open_app', outcome: 'done', by: 'command-read', then: { kind: 'media', outcome: 'done' } }); assert.equal(a.routes[0]!.answeredBy, 'none'); assert.deepEqual(a.routes[0]!.host, { kind: 'status', whole: true });
-  assert.match(a.routes[0]!.reason, /Two Mac commands \(open_app, then media\)/, 'the reason names both');
+  assert.match(a.routes[0]!.reason, /^2 Mac commands \(open_app, then media\)/, 'the reason counts and names both (s10 H1: it said "Two Mac commands"; a chain can be three)');
   assert.equal(pendingMacCommand('s-1'), null, 'nothing waits');
   // by the deep brain's tool: the same line, marked as its tool
   const b = ctx(); await runMacCommands([PAUSE_MUSIC, OPEN_MUSIC], b.c, 'conductor'); assert.equal(b.routes[0]!.macCommand.by, 'deep-brain'); assert.deepEqual(nativeCalls.slice(2).map(c => c.module), ['media', 'apps']);
   // one command through the wrapper is as before: no then, no notRun
   const c = ctx(); assert.equal(await runMacCommand(OPEN_MUSIC, c.c), 'Music is open.'); assert.deepEqual(bare(c.routes[0]!.macCommand), { kind: 'open_app', outcome: 'done', by: 'command-read' }); assert.match(c.routes[0]!.reason, /^A Mac command \(open_app\)/);
-  // never more than two
-  const before = nativeCalls.length, d = ctx(); await runMacCommands([OPEN_MUSIC, PAUSE_MUSIC, PLAY_SPOTIFY], d.c); assert.equal(nativeCalls.length - before, 2, 'a third is never run'); assert.equal(d.routes[0]!.macCommand.then.kind, 'media');
+  // s10 (H1): never more than three (it was two): a fourth is never run
+  const before = nativeCalls.length, d = ctx(); await runMacCommands([OPEN_MUSIC, PAUSE_MUSIC, PLAY_SPOTIFY, { kind: 'open_app', name: 'Notes' }], d.c); assert.equal(nativeCalls.length - before, 3, 'a fourth is never run'); assert.equal(d.routes[0]!.macCommand.then.kind, 'media'); assert.match(d.routes[0]!.reason, /^3 Mac commands \(open_app, then media, then media\)/);
   const none = ctx(); assert.equal(await runMacCommands([], none.c).catch(() => 'threw'), 'threw', 'no command is not a run (the caller never gives none)');
 });
 
@@ -171,7 +171,7 @@ await provesAsync({ ...C, id: 'v6887.s5.f6.the_deep_brain_calls_two_mac_commands
   let from = 0;   // the first deepTool record of the last run (a look-up adds an outcome record after it)
   const run = (calls: DeepToolCall[], words = '') => { from = routes.length; return runDeepTool({ text: 'His sentence.', words, calls, context, seat, deps }); };
   const lastTool = () => routes.slice(from).find(r => r.deepTool)!.deepTool;
-  assert.deepEqual([...MAC_COMMAND_TOOLS].sort(), ['add_event', 'add_reminder', 'cancel_timer', 'control_media', 'on_this_mac', 'open_app', 'open_in_browser', 'run_shortcut', 'set_timer', 'time_left', 'type_in_app']);   // v6.8.8.8 s2 (P2): on_this_mac is a Mac command tool too; s3 (C3, C5): the browser, an event and a reminder
+  assert.deepEqual([...MAC_COMMAND_TOOLS].sort(), ['add_event', 'add_reminder', 'cancel_timer', 'control_media', 'on_this_mac', 'open_app', 'open_in_browser', 'press_in_app', 'run_shortcut', 'set_timer', 'time_left', 'type_in_app']);   // v6.8.8.8 s2 (P2): on_this_mac is a Mac command tool too; s3 (C3, C5): the browser, an event and a reminder
   assert.equal(await run([call('open_app', { name: 'Spotify' }), call('control_media', { app: 'spotify', action: 'play' })]), 'Ran open_app then media.', 'open_app and control_media: both run, in the order called');
   assert.deepEqual(batches.at(-1), [{ kind: 'open_app', name: 'Spotify' }, { kind: 'media', app: 'spotify', action: 'play' }]); assert.deepEqual(lastTool(), { called: ['open_app', 'control_media'], ran: 'open_app', also: 'control_media' }, 'the route says the second ran too');
   assert.equal(await run([call('control_media', { app: 'tv', action: 'pause' }), call('open_app', { name: 'Notes' })], 'Sure.'), 'Sure. Ran media then open_app.', 'her words first, then the one line'); assert.deepEqual(batches.at(-1)!.map(c => c.kind), ['media', 'open_app'], 'the order called, not the order of the tools');
@@ -180,8 +180,8 @@ await provesAsync({ ...C, id: 'v6887.s5.f6.the_deep_brain_calls_two_mac_commands
   assert.deepEqual(lastTool(), { called: ['open_app', 'look_up'], ran: 'open_app', notRun: ['look_up'] }, 'recorded as not run');
   // a first call that is not a Mac command runs alone: the Mac call after it is not run
   assert.equal(await run([call('look_up', { query: 'tea' }), call('open_app', { name: 'Music' })]), 'From the pages.'); assert.deepEqual(lookups, ['tea']); assert.equal(batches.length, n + 1, 'no command ran'); assert.deepEqual(lastTool(), { called: ['look_up', 'open_app'], ran: 'look_up', notRun: ['open_app'] });
-  // three Mac calls: two run, the third recorded
-  assert.equal(await run([call('open_app', { name: 'A' }), call('open_app', { name: 'B' }), call('set_timer', { amount: 5, unit: 'minutes' })]), 'Ran open_app then open_app.'); assert.deepEqual(lastTool(), { called: ['open_app', 'open_app', 'set_timer'], ran: 'open_app', also: 'open_app', notRun: ['set_timer'] });
+  // s10 (H1): four Mac calls: three run (it was two), the fourth recorded
+  assert.equal(await run([call('open_app', { name: 'A' }), call('open_app', { name: 'B' }), call('set_timer', { amount: 5, unit: 'minutes' }), call('time_left')]), 'Ran open_app then open_app then set_timer.'); assert.deepEqual(lastTool(), { called: ['open_app', 'open_app', 'set_timer', 'time_left'], ran: 'open_app', also: 'open_app', notRun: ['time_left'] }, 'the fourth is recorded as not run (the record names the first and the second; the macCommand route holds all three steps)');
   // a Mac call the host cannot read is skipped, not run, and the next readable one runs with the first
   assert.equal(await run([call('open_app', { name: 'Music' }), call('control_media', { app: 'music', action: 'stop' }), call('time_left')]), 'Ran open_app then time_left.', 'an unreadable second is left out'); assert.deepEqual(batches.at(-1)!.map(c => c.kind), ['open_app', 'time_left']);
   // none readable: answered as any turn

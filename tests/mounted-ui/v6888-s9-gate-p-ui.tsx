@@ -1,11 +1,9 @@
-// v6.8.8.8 session 9, Track 2, Gate P mounted: what Ty sees of Cloud Pro. The real AskCloudProPill (beside the composer, in
-// DeepChoicePills), the real Deep brain selector (TaiBrainSettings), and the real TiaQuotaChip. The stand-ins obey the real
+// v6.8.8.8 session 9, Track 2, Gate P mounted: what Ty sees of Cloud Pro. The real Deep brain selector (TaiBrainSettings), and the real TiaQuotaChip. The stand-ins obey the real
 // gates (house rule 22): LocAI Senses' Shortcuts list answers through the native transport (a made-up list); the launcher's
 // account is the launcher's own accountOf (scripts/locai-pcc-account.mjs) over rows, and each Cloud Pro call is logged by the
 // real cloudPro.ts logCall (its POST to /launcher/tai/pcc/usage turned into a row as the service does). A fixed made-up clock,
 // no model, no network. $0.
-// Proves: P1 "Ask Cloud Pro" marks his next message and shows it pressed; pressed again it takes the mark back; with the
-// shortcut not on this Mac it says how to add it (CLOUD_PRO_RECIPE) and marks nothing. P2 the selector reads Private cloud ·
+// Proves: (s10: the pill's P1 proof is retired.) P2 the selector reads Private cloud ·
 // Cloud Pro · Qwen; choosing Cloud Pro saves it (the seat stays the private cloud's) and shows its line; with the shortcut not
 // on this Mac it says how to add it and saves nothing. P3 the chip shows no Cloud Pro part while it is neither chosen nor
 // used; chosen, "0 of about 50" beside Apple's mark; after a Cloud Pro answer logged through the real logCall, it goes up by one.
@@ -13,10 +11,8 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { DeepChoicePills } from '../../src/components/TaiDeepChoice';
 import { TaiBrainSettings } from '../../src/components/TaiModelSettings';
 import { TiaQuotaChip } from '../../src/components/TiaQuotaChip';
-import { cloudProArmed, resetDeepChoiceForTests } from '../../src/utils/tai/brains/deepChoice';
 import { loadDeepBrain, loadDeepBrainChoice, saveDeepBrain, CLOUD_PRO_OPTION_LINE } from '../../src/utils/tai/brains/deepSeat';
 import { cloudProGenerate, resetCloudProForTests, CLOUD_PRO_RECIPE, CLOUD_PRO_SHORTCUT } from '../../src/utils/tai/brains/cloudPro';
 import { setPccAccountTransportForTests, resetPccAccountForTests } from '../../src/utils/tai/brains/pccAccount';
@@ -61,22 +57,7 @@ const mount = async (node: React.ReactNode, ms = 80) => {
 const click = async (el: Element | null | undefined, what: string) => { assert.ok(el, what); await act(async () => { (el as HTMLElement).click(); }); await settle(80); };
 const q = (h: HTMLElement, s: string) => h.querySelector(s) as HTMLElement | null;
 
-await provesAsync({ ...C, id: 'v6888.s9.p1.ask_cloud_pro_marks_his_next_message_and_says_how_to_add_it_when_the_shortcut_is_missing', sourceRef: 'TaiDeepChoice.tsx AskCloudProPill → cloudProReadiness (fresh) → deepChoice.ts armCloudPro' }, async () => {
-  resetDeepChoiceForTests(); resetCloudProForTests(); resetPccAccountForTests();
-  listing = ['TAI Cloud'];
-  const m = await mount(<DeepChoicePills />);
-  try {
-    const pill = () => q(m.host, '[data-tai-ask-cloud-pro]');
-    assert.equal(pill()?.textContent, 'Ask Cloud Pro'); assert.equal(pill()?.getAttribute('aria-pressed'), 'false');
-    await click(pill(), 'the Ask Cloud Pro pill');
-    assert.equal(cloudProArmed(), false, 'not set up: nothing is marked'); assert.ok(q(m.host, '[data-tai-cloud-pro-recipe]')?.textContent?.includes(CLOUD_PRO_RECIPE), 'it says how to add it');
-    listing = ['TAI Cloud', CLOUD_PRO_SHORTCUT];
-    await click(pill(), 'the Ask Cloud Pro pill again');
-    assert.equal(cloudProArmed(), true, 'set up: his next message is marked'); assert.equal(pill()?.textContent, 'Cloud Pro · your next message'); assert.equal(pill()?.getAttribute('aria-pressed'), 'true');
-    assert.equal(q(m.host, '[data-tai-cloud-pro-recipe]'), null, 'the note is gone');
-    await click(pill(), 'the pressed pill'); assert.equal(cloudProArmed(), false, 'pressed again, the mark is taken back'); assert.equal(pill()?.textContent, 'Ask Cloud Pro');
-  } finally { await m.unmount(); resetDeepChoiceForTests(); }
-});
+/* s10 (rule 19): the Ask Cloud Pro pill's proof that stood here is retired with the pill; v6888-s10-gate-p-ui.tsx proves the composer without it. */
 
 await provesAsync({ ...C, id: 'v6888.s9.p2.the_selector_offers_cloud_pro_between_private_cloud_and_qwen_and_says_how_to_add_it_when_missing', sourceRef: 'TaiModelSettings.tsx DeepBrainSetting → cloudProReadiness (fresh) → deepSeat.ts saveDeepBrain' }, async () => {
   resetCloudProForTests(); resetPccAccountForTests(); saveDeepBrain('pcc');

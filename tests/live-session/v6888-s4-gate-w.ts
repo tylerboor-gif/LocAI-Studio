@@ -27,7 +27,7 @@ import { NATIVE_OPERATIONS, LAUNCHER_STEPS, operationsOf, nativeOperationProblem
 import { createSensesTwins, obeysLedger, FIXTURE_LIBRARY } from '../../scripts/tai-native/fixture-senses.mjs';
 import { MAC_COMMAND_KINDS, type MacCommand } from '../../src/utils/tai/mac/macCommand';
 import { runMacCommands, resetMacCommandsForTests } from '../../src/utils/tai/mac/commands';
-import { readWindow, typeInApp, setTypingChoice, resetAppHandsForTests } from '../../src/utils/tai/hands/appHands';
+import { readWindow, typeInApp, pressInApp, setTypingChoice, setPressingChoice, resetAppHandsForTests } from '../../src/utils/tai/hands/appHands';
 import { setNativeTransportForTests, nativeInvoke, nativeCapabilities, NativeCallError } from '../../src/utils/tai/nativeClient';
 import { setTimersTransportForTests, timersNow, leftLine } from '../../src/utils/tai/standing/timers';
 import { setDispatchInputsForTests, resetDispatcherForTests } from '../../src/utils/tai/capabilities/dispatch';
@@ -299,6 +299,19 @@ try {
     assert.equal(L.statuses.filter(x => x !== 200).length, 0, 'the launcher refused none of them');
     resetAppHandsForTests();
     cover('type_text', 'v6888.s4.w3.type_text_runs_the_typing_lease_through_the_launcher_with_its_own_grant_and_reads_it_back');
+  });
+
+  /* v6.8.8.8 s10 (H1, H2): press runs pressInApp: its acquire and its press each go through the ledger's hands-app-press grant
+     (his pill on "On her own" here; a send would add its own card, proven in v6888-s10-gate-h.ts). */
+  fresh();
+  await provesAsync({ ...C, id: 'v6888.s4.w3.press_runs_the_press_lease_through_the_launcher_with_its_own_grant', sourceRef: 'runMacCommands press → pressInApp → hands.target, handsExecutor.acquire/press/release → ledger hands-app-press' }, async () => {
+    resetAppHandsForTests(); setPressingChoice('free');
+    const r = await run({ kind: 'press', app: 'Google Chrome', control: 'Next' }, 'w3-press', { pressIn: (a: string | null, c: string, x: Record<string, unknown>) => pressInApp(a, c, x) });
+    assert.deepEqual([r.route.kind, r.route.outcome], ['press', 'done']); assert.equal(r.line, 'Pressed Next in Google Chrome. Harbour Lights (made-up title) is in front.');
+    assert.deepEqual(natives(), ['hands.target', 'handsExecutor.acquire', 'handsExecutor.press', 'handsExecutor.release']);
+    assert.equal(L.statuses.filter(x => x !== 200).length, 0, 'the launcher refused none of them');
+    resetAppHandsForTests();
+    cover('press', 'v6888.s4.w3.press_runs_the_press_lease_through_the_launcher_with_its_own_grant');
   });
 
   fresh();
