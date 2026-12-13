@@ -1,6 +1,6 @@
 # v6.8.8.8: session 9A at its PAUSE (Gates A to F built; Gate A green; CI on the PAUSE push; NOT RELEASED; in progress on claude/keen-faraday-rs7esi)
 
-From `main` after PR #126 (v6.8.8.7 merged). Branch `claude/keen-faraday-rs7esi`. Plan: [PLAN](docs/build-contract/v6.8.8.8/PLAN.md). Kickoffs: [SESSION_1](docs/build-contract/v6.8.8.8/SESSION_1.md), [SESSION_2](docs/build-contract/v6.8.8.8/SESSION_2.md), [SESSION_3](docs/build-contract/v6.8.8.8/SESSION_3.md), [SESSION_4](docs/build-contract/v6.8.8.8/SESSION_4.md), SESSION_5 to [SESSION_7](docs/build-contract/v6.8.8.8/SESSION_7.md), [SESSION_7B](docs/build-contract/v6.8.8.8/SESSION_7B.md), [SESSION_8](docs/build-contract/v6.8.8.8/SESSION_8.md), [SESSION_9](docs/build-contract/v6.8.8.8/SESSION_9.md), [SESSION_9A](docs/build-contract/v6.8.8.8/SESSION_9A.md). Reports: [GATE_S1](docs/build-contract/v6.8.8.8/GATE_S1.md), [GATE_S2](docs/build-contract/v6.8.8.8/GATE_S2.md), [GATE_S3](docs/build-contract/v6.8.8.8/GATE_S3.md), [GATE_S4](docs/build-contract/v6.8.8.8/GATE_S4.md), GATE_S5 and GATE_S6 in the same folder, [GATE_S7](docs/build-contract/v6.8.8.8/GATE_S7.md), [GATE_S8](docs/build-contract/v6.8.8.8/GATE_S8.md) (with Track 2's [GATE_S8_TRACK2](docs/build-contract/v6.8.8.8/GATE_S8_TRACK2.md)), [GATE_S9](docs/build-contract/v6.8.8.8/GATE_S9.md) (with Track 2's [GATE_S9_TRACK2](docs/build-contract/v6.8.8.8/GATE_S9_TRACK2.md)), [GATE_S9A](docs/build-contract/v6.8.8.8/GATE_S9A.md) (with Track 2's [GATE_S9A_TRACK2](docs/build-contract/v6.8.8.8/GATE_S9A_TRACK2.md)). No builder merges. `package.json` stays 6.8.8.7.
+From `main` after PR #126 (v6.8.8.7 merged). Branch `claude/keen-faraday-rs7esi`. Plan: [PLAN](docs/build-contract/v6.8.8.8/PLAN.md). Kickoffs: [SESSION_1](docs/build-contract/v6.8.8.8/SESSION_1.md), [SESSION_2](docs/build-contract/v6.8.8.8/SESSION_2.md), [SESSION_3](docs/build-contract/v6.8.8.8/SESSION_3.md), [SESSION_4](docs/build-contract/v6.8.8.8/SESSION_4.md), SESSION_5 to [SESSION_7](docs/build-contract/v6.8.8.8/SESSION_7.md), [SESSION_7B](docs/build-contract/v6.8.8.8/SESSION_7B.md), [SESSION_8](docs/build-contract/v6.8.8.8/SESSION_8.md), [SESSION_9](docs/build-contract/v6.8.8.8/SESSION_9.md), [SESSION_9A](docs/build-contract/v6.8.8.8/SESSION_9A.md). Reports: [GATE_S1](https://github.com/tylerboor-gif/LocAI-Studio/blob/286dd812c02384ecb8d7c6313644689a1bbaa2bb/docs/build-contract/v6.8.8.8/GATE_S1.md), [GATE_S2](https://github.com/tylerboor-gif/LocAI-Studio/blob/286dd812c02384ecb8d7c6313644689a1bbaa2bb/docs/build-contract/v6.8.8.8/GATE_S2.md), [GATE_S3](https://github.com/tylerboor-gif/LocAI-Studio/blob/286dd812c02384ecb8d7c6313644689a1bbaa2bb/docs/build-contract/v6.8.8.8/GATE_S3.md), [GATE_S4](https://github.com/tylerboor-gif/LocAI-Studio/blob/286dd812c02384ecb8d7c6313644689a1bbaa2bb/docs/build-contract/v6.8.8.8/GATE_S4.md), GATE_S5 and GATE_S6 in the same folder, [GATE_S7](docs/build-contract/v6.8.8.8/GATE_S7.md), [GATE_S8](docs/build-contract/v6.8.8.8/GATE_S8.md) (with Track 2's [GATE_S8_TRACK2](docs/build-contract/v6.8.8.8/GATE_S8_TRACK2.md)), [GATE_S9](docs/build-contract/v6.8.8.8/GATE_S9.md) (with Track 2's [GATE_S9_TRACK2](docs/build-contract/v6.8.8.8/GATE_S9_TRACK2.md)), [GATE_S9A](docs/build-contract/v6.8.8.8/GATE_S9A.md) (with Track 2's [GATE_S9A_TRACK2](docs/build-contract/v6.8.8.8/GATE_S9A_TRACK2.md)). No builder merges. `package.json` stays 6.8.8.7.
 
 ## Session 9A
 
@@ -106,7 +106,7 @@ The only green tip of the session is `b9de4eb2` (Gate D). Session 7 replaced its
 
 ## Session 5
 
-Built and checked on Linux; nothing here is owner-Mac acceptance. Status: closed at its PAUSE. Base `0a94d4ad`. Kickoff: [SESSION_5](docs/build-contract/v6.8.8.8/SESSION_5.md). Report: [GATE_S5](docs/build-contract/v6.8.8.8/GATE_S5.md).
+Built and checked on Linux; nothing here is owner-Mac acceptance. Status: closed at its PAUSE. Base `0a94d4ad`. Kickoff: [SESSION_5](docs/build-contract/v6.8.8.8/SESSION_5.md). Report: [GATE_S5](https://github.com/tylerboor-gif/LocAI-Studio/blob/286dd812c02384ecb8d7c6313644689a1bbaa2bb/docs/build-contract/v6.8.8.8/GATE_S5.md).
 
 | Gate | State |
 |---|---|
@@ -118,7 +118,7 @@ PAUSE: Ty's measurement (the read four ways; her seven sentences on the paid car
 
 ## Session 4
 
-Built and checked on Linux; nothing here is owner-Mac acceptance. Status: closed at its PAUSE. Base `a366fcca`. Report: [GATE_S4](docs/build-contract/v6.8.8.8/GATE_S4.md).
+Built and checked on Linux; nothing here is owner-Mac acceptance. Status: closed at its PAUSE. Base `a366fcca`. Report: [GATE_S4](https://github.com/tylerboor-gif/LocAI-Studio/blob/286dd812c02384ecb8d7c6313644689a1bbaa2bb/docs/build-contract/v6.8.8.8/GATE_S4.md).
 
 | Gate | State |
 |---|---|
@@ -130,7 +130,7 @@ PAUSE: Ty's measurement (the read four ways, the private cloud's Mac commands wi
 
 ## Session 3
 
-Built and checked on Linux; nothing here is owner-Mac acceptance. Status: closed at its PAUSE. Base `fbeeea28`. Report: [GATE_S3](docs/build-contract/v6.8.8.8/GATE_S3.md).
+Built and checked on Linux; nothing here is owner-Mac acceptance. Status: closed at its PAUSE. Base `fbeeea28`. Report: [GATE_S3](https://github.com/tylerboor-gif/LocAI-Studio/blob/286dd812c02384ecb8d7c6313644689a1bbaa2bb/docs/build-contract/v6.8.8.8/GATE_S3.md).
 
 | Gate | State |
 |---|---|
