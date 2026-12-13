@@ -36,8 +36,8 @@ const startedOn = [...commandKindsNow()], startedKept = localStorage.getItem(KEY
 const CASES: Array<{ id: string; kind: ReadKind; said: string; call: Call; live: boolean; command: MacCommand['kind'] }> = [
   { id: 'a timer', kind: 'timer', said: 'A made-up request for a timer of five minutes.', call: { name: 'timer', arguments: { action: 'set', amount: '5', unit: 'minutes' } }, live: true, command: 'set_timer' },
   { id: 'a page', kind: 'browser', said: 'A made-up request to open example.org.', call: { name: 'open', arguments: { which: 'page', target: 'example.org', browser: 'default' } }, live: true, command: 'browser' },
-  { id: 'an event', kind: 'calendar_event', said: 'A made-up request to add a dinner event to the calendar.', call: { name: 'add', arguments: { what: 'event' } }, live: true, command: 'add_event' },
-  { id: 'a reminder', kind: 'reminder', said: 'A made-up request to be reminded to stretch.', call: { name: 'add', arguments: { what: 'reminder' } }, live: true, command: 'add_reminder' },
+  { id: 'an event', kind: 'calendar_event', said: 'Add Dentist on next Friday at 3 PM', call: { name: 'add', arguments: { what: 'event' } }, live: true, command: 'add_event' },
+  { id: 'a reminder', kind: 'reminder', said: 'Remind me to call the venue tomorrow at 3 PM', call: { name: 'add', arguments: { what: 'reminder' } }, live: true, command: 'add_reminder' },
   { id: 'an app', kind: 'open_app', said: 'A made-up request to open Notes.', call: { name: 'open', arguments: { which: 'app', target: 'Notes', browser: 'default' } }, live: true, command: 'open_app' },
   { id: 'a play', kind: 'play', said: 'A made-up request to play the album Paper Lanterns.', call: { name: 'play', arguments: { what: 'Paper Lanterns', what_is: 'album', app: 'music' } }, live: true, command: 'play' },
   { id: 'a media control', kind: 'media', said: 'A made-up request to pause the music.', call: { name: 'media', arguments: { action: 'pause', app: 'music' } }, live: false, command: 'media' },

@@ -219,7 +219,11 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
   turnsByIds = null,
   /* v6.8.8.8 s8 (Gate R2): the app's own command read on this Mac (the probe's bundle, through LocAI Senses; nothing runs):
      { read(text, choices) → CommandRead, kindOf: READ_KIND_OF }. Null: the score step is skipped. */
-  commandReader = null } = {}) {
+  commandReader = null,
+  /* v6.8.8.8 s10 (A6): the commit the launcher was started from (git rev-parse HEAD), kept on each pass's plan row so night-1
+     says which build planned a pass. Null: not known. */
+  launcherSha = null } = {}) {
+  const launcherCommit = typeof launcherSha === 'string' && /^[0-9a-f]{7,40}$/.test(launcherSha) ? launcherSha.slice(0, 12) : null;
   const journal = jsonl(join(dir, 'journal.jsonl')), changes = jsonl(join(dir, 'changes.jsonl'));
   const stateFile = join(dir, 'state.json'), lessonsFile = join(dir, 'lessons.json');
   /* D7: the learned-lessons slice the routing decision reads (its revision rises with every change). */
@@ -487,7 +491,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       if (signal?.aborted) { code = 'stopped'; break; }
       if (n + night >= READ_SCORE_PER_NIGHT) { code = 'cap'; break; }
       let read;
-      try { read = await commandReader.read(String(r.text.prompt), { shortcuts }, signal); }
+      try { read = await commandReader.read(String(r.text.prompt), { shortcuts, ...(Number.isFinite(r.at) ? { at: r.at } : {}) }, signal); }   // s10 (A2): his sentence's drafts read at its own time
       catch (e) { if (signal?.aborted) throw e; failed++; read = { commands: [], error: String(e?.code ?? 'failed'), trace: { why: null, calls: [] } }; }
       readScores.append({ ...scoreRead({ turnId: r.turnId, at: r.at, label, read, kindOf: commandReader.kindOf ?? {} }), scoredAt: now(), passId });
       n++;
@@ -919,7 +923,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
         { id: 'watch', kind: 'watch' }, { id: 'note', kind: 'note' });
       const looked = { turns: mined.turns, memories: mems.filter(m => !m.deletedAt && m.kind !== 'handover').length };
       if (!quiet) writeState({ minedUpTo: now(), lastMined: { turns: mined.turns, candidates: mined.candidates.length, at: now(), windowDays: MINE_WINDOW_DAYS, signals: mined.signals, seen: mined.seen, skipped: mined.skipped } });
-      plan = journal.append({ type: 'plan', passId: `sleep-${dayKey(now())}-${randomBytes(3).toString('hex')}`, at: now(), steps,
+      plan = journal.append({ type: 'plan', passId: `sleep-${dayKey(now())}-${randomBytes(3).toString('hex')}`, at: now(), steps, ...(launcherCommit ? { launcherSha: launcherCommit } : {}),
         summary: { looked, quiet, ...(heavyPlan ? { heavy: heavyPlan } : {}), candidates: quiet ? 0 : mined.candidates.length, drafts: quiet ? 0 : mined.draftable.length, draftsLeft, unjudgeable: mined.unjudgeable, signals: mined.signals, seen: mined.seen, skipped: mined.skipped, privateCloud: { available: cloud.available && !quiet, why: quiet ? 'no-new-turns' : cloud.why } } });
       const may = cloud.available && !quiet, why = quiet ? 'no-new-turns' : cloud.why;
       // v6.8.8.7 s2 (A4): before it starts, what sleep will spend and what is left, in words (the launcher's plan).
@@ -992,6 +996,8 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
           found: { candidates: sum.candidates ?? 0, drafts: sum.drafts ?? 0, unjudgeable: sum.unjudgeable ?? 0, signals: sum.signals ?? {} },
           privateCloud: { available: sum.privateCloud?.available === true, why: sum.privateCloud?.why ?? null, calls: 0 }, verdicts: [], yields: 0, changes: [], practice: [],
           stepKinds: Object.fromEntries((Array.isArray(r.steps) ? r.steps : []).map(x => [x.id, x.kind])),
+          // s10 (A6): the launcher commit that planned this pass (null: a plan row from before session 10).
+          launcherSha: typeof r.launcherSha === 'string' && /^[0-9a-f]{7,40}$/.test(r.launcherSha) ? r.launcherSha : null,
           // Gate E/M: overnight-style or light, and what the heavy step did (null: this pass had none).
           heavy: sum.heavy ? { asked: sum.heavy.asked === true, window: sum.heavy.window === true, stop: sum.heavy.stop ?? null } : null });
         continue;
@@ -1244,5 +1250,5 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
   if (autoTick) { ticker = setTimer(() => { void tick(); }, TICK_MS); ticker?.unref?.(); }
   /** G0.3: the journal and the change list, for the g0 diagnostics (counted there, never posted as rows). */
   const diagnosticsRows = () => ({ journal: journal.rows(), changes: changeList({ limit: 500 }) });
-  return { readWeek, handle, run, tick, status, dryRun, history, diagnosticsRows, changeList, undo, unseen, keptView, undoTestRuns, conversationStarted, conversationActivity, record, routerExtras, lessons: () => readLessons(), habits: () => readHabits(), shutdown() { if (ticker) clearTimer(ticker); ticker = null; ctl?.abort(); } };
+  return { readWeek, /** s10 (A6): whether this service was given the command reader (read-score is planned only then) */ readerWired: () => !!commandReader, handle, run, tick, status, dryRun, history, diagnosticsRows, changeList, undo, unseen, keptView, undoTestRuns, conversationStarted, conversationActivity, record, routerExtras, lessons: () => readLessons(), habits: () => readHabits(), shutdown() { if (ticker) clearTimer(ticker); ticker = null; ctl?.abort(); } };
 }

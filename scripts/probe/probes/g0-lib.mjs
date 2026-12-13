@@ -10,9 +10,11 @@ export function receiptMetrics(m) {
   return ok.length <= 64 ? Object.fromEntries(ok) : { ...Object.fromEntries(ok.slice(0, 63)), metricsDropped: ok.length - 63 };
 }
 /** One launcher-side part as a result: pass MEASURED, not-run off the Mac or without LocAI, fail with the HTTP status. */
-export async function runPart(part, ctx) {
+/** `query`: more of the request's own parameters (v6.8.8.8 s10, A6: night-learn's `sha`). */
+export async function runPart(part, ctx, query = {}) {
   if (ctx.platform !== 'darwin' && !ctx.twin) return { status: 'not-run', code: 'PLATFORM' };
-  const r = await launcher(ctx, `/tai/diagnostics/g0?part=${part}`, undefined, 60_000);
+  const more = Object.entries(query).filter(([, v]) => typeof v === 'string' && v).map(([k, v]) => `&${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('');
+  const r = await launcher(ctx, `/tai/diagnostics/g0?part=${part}${more}`, undefined, 60_000);
   if (r.notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };
   if (r.status === 404) return { status: 'fail', code: 'DIAGNOSTICS_NOT_SERVED', metrics: { httpStatus: 404 } };
   if (!r.ok || !r.body?.metrics) return { status: 'fail', code: r.status === 503 ? 'STORE_UNAVAILABLE' : 'DIAGNOSTICS_FAILED', metrics: { httpStatus: r.status ?? 0 } };

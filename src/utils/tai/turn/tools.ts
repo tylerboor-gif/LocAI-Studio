@@ -56,9 +56,13 @@ export const MAC_TOOLS = Object.freeze([
    handed it only when "your desk and screen descriptions" is on in "What the paid brain may see" (host.ts; "what Hands is
    doing" no longer gates reading); otherwise it is handed PRIVATE_READ_TOOL, whose call has
    LocAI's private cloud read the window and answer him (turn/deepTools.ts), so his screen never reaches the paid brain. */
-export const READ_WINDOW_TOOL = fn('read_window', `Read what is in the window in front of ${him}, or the front window of an app he names, when he asks what is on his screen, in a window or in an app. LocAI gives you its visible text to answer him from.`,
+/* v6.8.8.8 s10 (A4). Ty's run of 12-13: asked "What's on the page in front of me?" again with Terminal in front, the private
+   cloud answered from its earlier reply and never called the read. One positive line, the same at every engine: the window
+   changes between turns, so it is read afresh each time (WINDOW_FRESH_LINE). */
+export const WINDOW_FRESH_LINE = 'The window in front changes between turns, so call this afresh each time he asks what is on screen.';
+export const READ_WINDOW_TOOL = fn('read_window', `Read what is in the window in front of ${him}, or the front window of an app he names, when he asks what is on his screen, in a window or in an app. LocAI gives you its visible text to answer him from. ${WINDOW_FRESH_LINE}`,
   { app: { type: 'string', description: 'The app he named, only when he named one.' } }, ['app']);
-export const PRIVATE_READ_TOOL = fn('private_cloud_reads_window', `${him}'s screen may not be shown to you. When he asks what is on his screen, in a window or in an app, call this: LocAI's private cloud reads it on his Mac and answers him.`,
+export const PRIVATE_READ_TOOL = fn('private_cloud_reads_window', `${him}'s screen may not be shown to you. When he asks what is on his screen, in a window or in an app, call this: LocAI's private cloud reads it on his Mac and answers him. ${WINDOW_FRESH_LINE}`,
   { app: { type: 'string', description: 'The app he named, only when he named one.' } }, ['app']);
 export const TYPE_IN_APP_TOOL = fn('type_in_app', `Type text ${him} asks for where the cursor is in the app he names, or the one in front, when he asks you to write or type it there. LocAI asks him first when he wants that, and never types a password, a card number or a code.`,
   { text: { type: 'string', description: 'Exactly the text to type.' }, app: { type: 'string', description: 'The app he named, only when he named one.' } }, ['app']);
@@ -104,7 +108,7 @@ time_left: say how long is left on his timers.
 browser: open a web address (action open, target the address) or search the web (action search, target only the words for what he wants found, never the engine's name or his word for searching), in the browser he names or his own; naming the browser does not make it open_app as well.
 add_event: add an event to his calendar; LocAI drafts it from his words and he reviews it.
 add_reminder: add a reminder; LocAI drafts it from his words and he reviews it.
-read_window: read what is in the window in front of him, or the front window of an app he names (app), when he asks what is on his screen, in a window or in an app; LocAI gives you its text to answer him from.
+read_window: read what is in the window in front of him, or the front window of an app he names (app), when he asks what is on his screen, in a window or in an app; LocAI gives you its text to answer him from. ${WINDOW_FRESH_LINE}
 type_text: type text he asks for (text, exactly as he wants it) where the cursor is in the app he names (app) or the one in front; LocAI asks him first when he wants that. Never a password, a card number or a code.`, {
   kind: { type: 'string', description: 'Which one: open_app, media, set_timer, cancel_timer, time_left, browser, add_event, add_reminder, read_window or type_text.' },
   name: { type: 'string', description: 'open_app: the app\'s name, as it shows in Applications.' },

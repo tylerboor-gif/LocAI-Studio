@@ -607,6 +607,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6888-s9a-gate-c.ts', // v6.8.8.8 s9A Track 2 Gate C: names by the one rule (foldedRunOf, playCandidates, musicLibraryFind through the stand-in Senses' media.library anyOf), the canonical play, a reminder retried without the timer tool, the early read registered at prepare (earlyMissCode)
   'tests/live-session/v6888-s9a-gate-d.ts', // v6.8.8.8 s9A Track 2 Gate D: look_up's one positive rule at each engine's seam, Cloud Pro first with the hand-off token under the standing choice, the paid brain's read_window on the desk switch alone
   'tests/live-session/v6888-s9a-gate-e.ts', // v6.8.8.8 s9A Track 2 Gates E and F: the settings at a conversation's start in its export, the shortcuts each filter left out
+  // v6.8.8.8 s10 Gate A: in_app goes whole to the deep brain, a draft must be whole, the timer retry broadened, the window read fresh at each engine's seam, a look-up that found nothing answered plainly, "&" folded
+  'tests/live-session/v6888-s10-gate-a.ts',
   'tests/mounted-ui/v6888-s9a-gate-ef-ui.tsx', // v6.8.8.8 s9A Track 2 E3 and F1: the teacher line on the Skills card, Activity's inspector above its rows
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */

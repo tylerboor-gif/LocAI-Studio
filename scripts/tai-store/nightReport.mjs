@@ -34,6 +34,8 @@ export function nightReport({ passes = [], memories = [], noticeRows = [], scrip
       heavy: p.heavy ? { asked: p.heavy.asked === true, stop: p.heavy.stop ? code(p.heavy.stop) : null } : null, notKept,
       // v6.8.8.8 s9 (Y7, Y8): the read-score step and the teacher, per pass (absent: the step did not run in that pass).
       // v6.8.8.8 s9A (E2): from the pass's own plan row: read-score planned, ran, and how it ended (one code).
+      // s10 (A6): the launcher commit that planned the pass (hex only; null before session 10).
+      launcherSha: typeof p.launcherSha === 'string' && /^[0-9a-f]{7,40}$/.test(p.launcherSha) ? p.launcherSha : null,
       readStep: p.readStep ? { planned: p.readStep.planned === true, ran: p.readStep.ran === true, code: code(p.readStep.code) } : null,
       read: p.readScore ? { scored: num(p.readScore.scored), failed: num(p.readScore.failed), labelled: num(p.readScore.labelled), testRun: num(p.readScore.testRun), code: p.readScore.code ? code(p.readScore.code) : null } : null,
       teacher: p.teacher ? { qualified: num(p.teacher.qualified), free: num(p.teacher.free), diffs: Object.fromEntries(Object.entries(p.teacher.diffs ?? {}).map(([k, v]) => [code(k), num(v)])), candidates: num(p.teacher.candidates), kept: num(p.teacher.kept), why: p.teacher.why ? code(p.teacher.why) : null, lessonWaiting: p.teacher.lessonWaiting === true } : null,
@@ -100,8 +102,14 @@ export function nightMetrics(r) {
  *  per pass for the newest NIGHT_PASSES_SHOWN passes: the score's scored, labelled and test-run counts and its code; the
  *  teacher's qualified paid turns, free answers, differences by kind, candidates, kept, why none was kept, and whether a
  *  lesson's rows were waiting. Counts and codes only. Pure. */
-export function nightLearnMetrics(r) {
+/* v6.8.8.8 s10 (A6): `r.readerWired`, whether the running launcher gave sleep its command reader (absent: not said), and
+   `sha`, the commit the probe ran for: each pass says whether this build's launcher planned it. A commit is compared, never
+   posted. */
+export function nightLearnMetrics(r, { sha = null } = {}) {
   const out = {}, passes = (Array.isArray(r?.passes) ? r.passes : []).slice(0, NIGHT_PASSES_SHOWN);
+  if (typeof r?.readerWired === 'boolean') out.readerWired = r.readerWired;
+  const probeSha = typeof sha === 'string' && /^[0-9a-f]{7,40}$/i.test(sha) ? sha.toLowerCase() : null;
+  const sameBuild = (p) => !!(probeSha && p.launcherSha && (probeSha.startsWith(p.launcherSha) || p.launcherSha.startsWith(probeSha)));
   out.readStepPasses = passes.filter((p) => p.read).length; out.teacherPasses = passes.filter((p) => p.teacher).length;
   // s9A (E2): of the passes shown, how many planned read-score and how many ran it; each pass's end code below.
   out.readStepPlanned = passes.filter((p) => p.readStep?.planned).length; out.readStepRan = passes.filter((p) => p.readStep?.ran).length;
@@ -109,6 +117,7 @@ export function nightLearnMetrics(r) {
   passes.forEach((p, i) => {
     const pre = `p${i + 1}`;
     if (p.readStep?.code) out[`${pre}ReadEnd${pascal(p.readStep.code)}`.slice(0, 48)] = true;
+    out[`${pre}LauncherKnown`] = !!p.launcherSha; if (probeSha) out[`${pre}LauncherThisBuild`] = sameBuild(p);
     if (p.read) { out[`${pre}ReadScored`] = num(p.read.scored); out[`${pre}ReadLabelled`] = num(p.read.labelled); out[`${pre}ReadTestRun`] = num(p.read.testRun); out[`${pre}ReadFailed`] = num(p.read.failed); if (p.read.code) out[`${pre}ReadWhy${pascal(p.read.code)}`.slice(0, 48)] = true; }
     if (p.teacher) {
       out[`${pre}TeachQualified`] = num(p.teacher.qualified); out[`${pre}TeachFree`] = num(p.teacher.free); out[`${pre}TeachCandidates`] = num(p.teacher.candidates); out[`${pre}TeachKept`] = num(p.teacher.kept);

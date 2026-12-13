@@ -31,14 +31,15 @@ const swiftOf = (f: string) => readFileSync(`scripts/tai-native/Senses/${f}`, 'u
 const textOf = (q: { instructions: string; schema: { fields: readonly unknown[] } }) => JSON.stringify([q.instructions, q.schema]);
 
 /* ── D7: media is two kinds ── */
-proves({ ...C, id: 'v6888.s6.d7.a_media_control_has_no_name_field_a_named_play_has_what_what_is_and_an_optional_app_and_the_tools_are_six', sourceRef: 'router/commandRead.ts commandTools (media, play), KIND_COVERS' }, () => {
+proves({ ...C, id: 'v6888.s6.d7.a_media_control_has_no_name_field_a_named_play_has_what_what_is_and_an_optional_app_and_the_tools_are_seven', sourceRef: 'router/commandRead.ts commandTools (media, play), KIND_COVERS' }, () => {
   const by = (n: string) => commandTools(CHOICES).find(t => t.name === n)!, fields = (n: string) => by(n).fields as Field[];
   assert.deepEqual(fields('media').map(f => [f.name, !!f.optional]), [['action', false], ['app', false]], 'a control: action and app, no field for a name');
   assert.deepEqual(fields('play').map(f => [f.name, !!f.optional]), [['what', false], ['what_is', false], ['app', true]], 'a named play: what and what it is required; A4: the app is optional (absent is Music)');
   assert.deepEqual(fields('play').find(f => f.name === 'what_is')!.choices, [...PLAY_KINDS]); assert.deepEqual(fields('play').find(f => f.name === 'app')!.choices, ['music', 'spotify'], 'a named play is in Music or Spotify');
   assert.deepEqual(fields('media').find(f => f.name === 'app')!.choices, ['music', 'tv', 'spotify'], 'a control may be in TV');
   assert.deepEqual([...KIND_COVERS.play!], ['play']); assert.deepEqual([...KIND_COVERS.media!], ['media']);
-  assert.deepEqual(commandTools(CHOICES).map(t => t.name), ['open', 'media', 'play', 'timer', 'shortcut', 'add']); assert.deepEqual(commandTools({ browsers: BROWSERS }).map(t => t.name), ['open', 'media', 'play', 'timer', 'add'], 'five without his shortcuts');
+  assert.deepEqual(commandTools(CHOICES).map(t => t.name), ['open', 'media', 'play', 'timer', 'shortcut', 'add', 'in_app']); assert.deepEqual(commandTools({ browsers: BROWSERS }).map(t => t.name), ['open', 'media', 'play', 'timer', 'add', 'in_app'], 'six without his shortcuts; s10 (A1): in_app is last, after add');
+  assert.deepEqual([...KIND_COVERS.in_app!], [], 's10 (A1): acting in an app is no read kind');
   assert.ok(commandTools(CHOICES).length <= APPLE_TOOL_LIMITS.maxTools);
   assert.deepEqual(by('media').fields.map(f => f.name), ['action', 'app'], 'the media tool has no what field'); assert.deepEqual(by('play').fields.map(f => f.name), ['what', 'what_is', 'app']);
 });
@@ -81,11 +82,11 @@ proves({ ...C, id: 'v6888.s6.d3.every_reader_says_why_it_gave_nothing_which_fiel
   assert.equal(toolOutcome('add', { what: 'event' }, CHOICES).why, null); assert.equal(toolOutcome('add', { what: 'reminder' }, CHOICES).why, null);
   // a reading LocAI has no command for says why
   assert.equal(commandOutcome({ kind: 'timer', action: 'set', amount: null, unit: 'minutes', label: null }).why, 'timer amount not read'); assert.equal(commandOutcome({ kind: 'timer', action: 'set', amount: 2, unit: 'seconds', label: null }).why, 'timer length out of range'); assert.equal(commandOutcome({ kind: 'timer', action: 'set', amount: 99, unit: 'hours', label: null }).why, 'timer length out of range');
-  assert.equal(commandOutcome({ kind: 'calendar_event' }, '  ').why, 'nothing said to draft from'); assert.equal(commandOutcome({ kind: 'reminder' }, '').why, 'nothing said to draft from'); assert.equal(commandOutcome({ kind: 'reminder' }, 'A made-up reminder.').why, null);
+  assert.equal(commandOutcome({ kind: 'calendar_event' }, '  ').why, 'nothing said to draft from'); assert.equal(commandOutcome({ kind: 'reminder' }, '').why, 'nothing said to draft from'); assert.equal(commandOutcome({ kind: 'reminder' }, 'Remind me to call the venue tomorrow at 3 PM', new Date(2030, 0, 9, 9, 0)).why, null, 's10 (A2): a whole draft, read against a fixed today'); assert.equal(commandOutcome({ kind: 'reminder' }, 'A made-up reminder.', new Date(2030, 0, 9, 9, 0)).why, "the reminder's draft lacks what the reminder should say");
   for (const r of [{ kind: 'timer', action: 'cancel', amount: null, unit: 'minutes', label: null }, { kind: 'timer', action: 'time_left', amount: null, unit: 'minutes', label: null }, { kind: 'open_app', name: 'Notes' }] as CommandReading[]) assert.equal(commandOutcome(r).why, null, r.kind);
   // never a bare null: whenever there is no reading or no command there is a reason, over a spread of shapes
   const shapes: unknown[] = [null, undefined, 0, '', [], {}, { which: 3 }, { which: 'app' }, { which: 'app', target: ' ' }, { which: 'page', target: 7 }, { action: 'search' }];
-  for (const v of shapes) { const o = openOutcome(v, CHOICES); assert.ok(o.reading || o.why!.length > 0); for (const n of ['open', 'media', 'play', 'timer', 'shortcut', 'add', 'nope']) { const t = toolOutcome(n, v, CHOICES); assert.ok(t.reading || (t.why ?? '').length > 0, `${n} ${JSON.stringify(v)}`); } }
+  for (const v of shapes) { const o = openOutcome(v, CHOICES); assert.ok(o.reading || o.why!.length > 0); for (const n of ['open', 'media', 'play', 'timer', 'shortcut', 'add', 'in_app', 'nope']) { const t = toolOutcome(n, v, CHOICES); assert.ok(t.reading || (t.why ?? '').length > 0, `${n} ${JSON.stringify(v)}`); } }
 });
 
 /* ── D1: the read's trace ── */
@@ -135,7 +136,7 @@ proves({ ...C, id: 'v6888.s6.d6.each_tool_field_keeps_its_own_optional_mark_only
   for (const choices of [CHOICES, { browsers: BROWSERS }, {}]) {
     const tools = commandTools(choices); assert.equal(appleToolDeclsProblem(tools), null);
     const marks = Object.fromEntries(tools.map(t => [t.name, t.fields.filter(f => f.optional === true).map(f => f.name)]));
-    assert.deepEqual(marks, { open: ['engine'], media: [], play: ['app'], timer: ['amount', 'label'], ...(choices.shortcuts ? { shortcut: [] } : {}), add: [] }, 'only open\'s engine, the play\'s app (A4) and the timer\'s amount and label are optional');
+    assert.deepEqual(marks, { open: ['engine'], media: [], play: ['app'], timer: ['amount', 'label'], ...(choices.shortcuts ? { shortcut: [] } : {}), add: [], in_app: [] }, 'only open\'s engine, the play\'s app (A4) and the timer\'s amount and label are optional');
     for (const t of tools) for (const f of t.fields) assert.ok(f.optional === undefined || f.optional === true, `${t.name}.${f.name}: optional is true or left off, never false`);
     const open = tools.find(t => t.name === 'open')!; for (const n of ['which', 'target', 'browser']) assert.ok(!('optional' in open.fields.find(f => f.name === n)!), `open.${n} carries no optional (required)`);
     const play = tools.find(t => t.name === 'play')!; for (const n of ['what', 'what_is']) assert.ok(!('optional' in play.fields.find(f => f.name === n)!), `play.${n} is required`);

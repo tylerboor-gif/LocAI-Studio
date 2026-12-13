@@ -80,8 +80,10 @@ export async function musicLibraryHas(name: string, invoke: typeof nativeInvoke 
    reader's name is not in his library, the runs of his sentence's words that hold or extend it are asked, longest first, in one
    question (LocAI Senses' `media.library {anyOf}`): the first that is his is played by the library's own spelling. A run never
    leaves the reader's name out, so "a short trip to the coast" can never become "Coast". */
-/** His sentence's words, across commas and every other mark (letters and digits of any script, apostrophes kept). Pure. */
-export const sentenceWords = (said: string): string[] => said.split(/[^\p{L}\p{N}'\u2019]+/u).map(w => w.replace(/^['\u2019]+|['\u2019]+$/g, '')).filter(Boolean);
+/** His sentence's words, across commas and every other mark (letters and digits of any script, apostrophes kept). v6.8.8.8
+ *  s10 (A7): "&" is the word "and", as the one rule folds it (nameFold), so "Of Mice & Men" said is the run "Of Mice and
+ *  Men", whose fold is the library's. Pure. */
+export const sentenceWords = (said: string): string[] => said.replace(/&/g, ' and ').split(/[^\p{L}\p{N}'\u2019]+/u).map(w => w.replace(/^['\u2019]+|['\u2019]+$/g, '')).filter(Boolean);
 /** A run of words longer than this is never asked (no name in his library is a sentence). */
 export const PLAY_RUN_MAX_WORDS = 12;
 /** C2: what to ask his library, in order: the runs of his words that hold the reader's name (by the one rule) or extend it,

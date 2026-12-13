@@ -89,20 +89,21 @@ await provesAsync({ ...C, id: 'v6888.s9a.c2.through_readCommand_a_play_across_a_
 });
 
 /* ── C5: a reminder is not a timer ── */
-await provesAsync({ ...C, id: 'v6888.s9a.c5.a_reminder_read_as_a_timer_is_asked_again_without_the_timer_tool_and_is_a_reminder', sourceRef: 'router/commandRead.ts readCommand (retried: timer-unit-with-clock-time)' }, async () => {
+await provesAsync({ ...C, id: 'v6888.s9a.c5.a_reminder_read_as_a_timer_is_asked_again_without_the_timer_tool_and_is_a_reminder', sourceRef: 'router/commandRead.ts readCommand (retried: timer-with-clock-time)' }, async () => {
   const seen: string[][] = [];
   const reader: CommandAskTools = (async (_i: string, tools: Array<{ name: string }>) => {
     const names = tools.map(t => t.name); seen.push(names);
     return { calls: names.includes('timer') ? [{ name: 'timer', arguments: { action: 'set', amount: '8', unit: 'hours' } }] : [{ name: 'add', arguments: { what: 'reminder' } }], ms: 2, order: 'model' as const };
   }) as unknown as CommandAskTools;
   const said = 'Remind me to take the bins out tonight at 8 PM.';
-  const r = await readCommand(said, { candidate: 'simple', ask: yes, askTools: reader, choices: {} });
+  const today = () => new Date(2030, 0, 9, 9, 0);   // fixed: a draft is whole against it (A2)
+  const r = await readCommand(said, { candidate: 'simple', ask: yes, askTools: reader, choices: { today } });
   assert.equal(seen.length, 2, 'asked twice'); assert.ok(seen[0]!.includes('timer'), 'the first time with the timer tool'); assert.ok(!seen[1]!.includes('timer'), 'the second time without it');
-  assert.deepEqual(r.commands.map(c => c.kind), ['add_reminder'], String(r.trace.why)); assert.equal(r.trace.retried?.why, 'timer-unit-with-clock-time');
+  assert.deepEqual(r.commands.map(c => c.kind), ['add_reminder'], String(r.trace.why)); assert.equal(r.trace.retried?.why, 'timer-with-clock-time');
   assert.equal((r.commands[0] as { said: string }).said, said.trim());
   // a timer he asked for is asked once
   seen.length = 0;
-  const t = await readCommand('Set a timer for 8 hours', { candidate: 'simple', ask: yes, askTools: reader, choices: {} });
+  const t = await readCommand('Set a timer for 8 hours', { candidate: 'simple', ask: yes, askTools: reader, choices: { today } });
   assert.equal(seen.length, 1, 'asked once'); assert.deepEqual(t.commands.map(c => c.kind), ['set_timer']); assert.ok(!t.trace.retried, 'no retry');
   // a refused timer with no clock time in his sentence is not retried either
   seen.length = 0;

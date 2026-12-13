@@ -75,7 +75,8 @@ proves({ ...C, id: 'v6888.s3.r2.toolOutcome_reads_each_tool_as_it_was_said_and_c
   assert.deepEqual(cmd('shortcut', { shortcut: 'Morning Mode' }), { kind: 'shortcut', name: 'Morning Mode' }); assert.equal(cmd('shortcut', { shortcut: 'Evening Mode' }), null, 'a shortcut not in his list is none'); assert.equal(cmd('shortcut', { shortcut: 'Morning Mode' }, { shortcuts: [], browsers: [] }), null);
   // an app, an event, a reminder
   assert.deepEqual(cmd('open', { which: 'app', target: ' Maps.app ' }), { kind: 'open_app', name: 'Maps' }); assert.deepEqual(reading('add', { what: 'event' }), { kind: 'calendar_event' }); assert.deepEqual(reading('add', { what: 'reminder' }), { kind: 'reminder' });
-  assert.deepEqual(commandOutcome({ kind: 'calendar_event' }, 'Add a dentist visit on Thursday at 3.').command, { kind: 'add_event', said: 'Add a dentist visit on Thursday at 3.' }, 'v6.8.8.8 s3 (C5): an event is a command with his words; the exact draft reads the day and time'); assert.deepEqual(commandOutcome({ kind: 'reminder' }, 'Remind me to water the ferns.').command, { kind: 'add_reminder', said: 'Remind me to water the ferns.' }); assert.equal(commandOutcome({ kind: 'reminder' }, '  ').command, null, 'no words, no draft');
+  const TODAY = new Date(2030, 0, 9, 9, 0), EVENT = 'Add Dentist on Friday at 3 PM', REMIND = 'Remind me to call the venue tomorrow at 3 PM'; // s10 (A2): the draft is read against a fixed today
+  assert.deepEqual(commandOutcome({ kind: 'calendar_event' }, EVENT, TODAY).command, { kind: 'add_event', said: EVENT }, 'v6.8.8.8 s3 (C5): an event is a command with his words; the exact draft reads the day and time'); assert.deepEqual(commandOutcome({ kind: 'reminder' }, REMIND, TODAY).command, { kind: 'add_reminder', said: REMIND }); assert.equal(commandOutcome({ kind: 'reminder' }, '  ', TODAY).command, null, 'no words, no draft');
 });
 
 /* ── R4: his switch, readCommandsFirst, and the hybrid brain under deep brain first ── */

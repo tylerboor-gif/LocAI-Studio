@@ -8,7 +8,7 @@
 // marks ("As she is" on the private cloud is deep-first with the short list; "On-device decision first" is onDeviceFirst with no
 // deepFirst), a pill not offered is "As she is", replayCalls from the settings, the run holds the older arrangement and clears it,
 // asIsRunBefore takes the newest finished on-device-first run and skips a deep-first one, allowanceLine's words. A1 a look-up that
-// read no page asks the seat once more with the query and "could not be read", the reply is the seat's answer (never LocAI's own
+// read no page asks the seat once more with the one plain unread line, the reply is the seat's answer (never LocAI's own
 // failure line), her words come first, an answered look-up asks nothing more, and webLookup's answerUnread returns only the lead.
 // A2 a keep's claim stands with no "Correction" when the record shows the keep kept (streamed or not), waits until the reply
 // resolves, and says the old correction when no keep is on the record or another action is also unsettled. A3 while a replay runs
@@ -20,7 +20,7 @@ import { LIVE_DEEP_TOOLS, LIVE_TURN_ARRANGEMENT, LIVE_DEEP_TOOL_LIST, setArrange
 import { REPLAY_ARRANGEMENTS, REPLAY_TURNS, replayArrangementsFor, offeredArrangement, runSettings, replayCalls, replayRow, replayRunLine, runConversationReplay, type ReplayDeps } from '../../src/utils/tai/telemetry/replay';
 import { setPaidChoice, resetPaidChoiceForTests } from '../../src/utils/tai/brains/paidChoice';
 import { asIsRunBefore, allowanceLine, allowanceOf, judgeReplay, replayCsv, REPLAY_SUITE, type ReplayRecord, type ReplayTurn } from '../../scripts/probe/probes/replay-lib.mjs';
-import { runDeepTool, unreadLine, type DeepToolCall, type DeepToolDeps } from '../../src/utils/tai/turn/deepTools';
+import { runDeepTool, UNREAD_LINE, type DeepToolCall, type DeepToolDeps } from '../../src/utils/tai/turn/deepTools';
 import { lookUp } from '../../src/utils/tai/browser/webLookup';
 import { forgetWebDocsForTests, setWebEmbedderForTests } from '../../src/utils/tai/browser/webLookup';
 import { qwenTurnNote } from '../../src/utils/tai/qwenResponder';
@@ -182,13 +182,13 @@ function lookRig(look: { answered: boolean; text: string; outcome: string }) {
   const deps: DeepToolDeps = { lookUp: (async (_s: unknown, _t: string, _q: string, _c: unknown, o: unknown) => { opts.push(o); return look; }) as never };
   return { seatCtx, said, opts, routes, run: (words = '', query = 'made up plums ripening season') => runDeepTool({ text: 'When do the made-up plums ripen?', words, calls: [call('look_up', { query })], context, seat, deps }) };
 }
-await provesAsync({ ...C, id: 'v6888.s3.a1.a_look_up_that_read_no_page_asks_the_seat_once_more_and_the_reply_is_its_answer', sourceRef: 'turn/deepTools.ts runDeepTool look_up (nothing-found, unreadLine)' }, async () => {
+await provesAsync({ ...C, id: 'v6888.s3.a1.a_look_up_that_read_no_page_asks_the_seat_once_more_and_the_reply_is_its_answer', sourceRef: 'turn/deepTools.ts runDeepTool look_up (nothing-found, UNREAD_LINE)' }, async () => {
   // the look-up gives back only the lead (empty here, as webLookup's answerUnread does): the reply IS the seat's answer
   const r = lookRig({ answered: false, text: '', outcome: 'nothing-found' });
   const out = await r.run();
   assert.deepEqual(r.opts, [{ answerUnread: true }], 'the look-up is asked to leave the answer to the seat');
   assert.equal(out, SEAT_ANSWER); assert.equal(r.seatCtx.length, 1, 'the seat is asked once more');
-  assert.match(r.seatCtx[0]!.unread ?? '', /made up plums ripening season/, 'with the query'); assert.match(r.seatCtx[0]!.unread ?? '', /could not be read/); assert.equal(r.seatCtx[0]!.unread, unreadLine('made up plums ripening season'));
+  assert.equal(r.seatCtx[0]!.unread, UNREAD_LINE, 'with the one plain line (she answers plainly, says nothing about unreadable pages)');
   assert.equal(r.seatCtx[0]!.turnTools, undefined, 'without tools: she answers, she does not search again');
   for (const line of FAILURE_LINES) { assert.ok(!out.includes(line), 'LocAI\'s own failure line is not the reply'); assert.ok(!r.said.includes(line), 'nor said'); }
   assert.deepEqual(r.said, [], 'the stub seat says its words itself; runDeepTool says nothing of LocAI\'s');
@@ -215,10 +215,10 @@ await provesAsync({ ...C, id: 'v6888.s3.a1.an_answered_look_up_asks_the_seat_not
 });
 
 proves({ ...C, id: 'v6888.s3.a1.qwenTurnNote_carries_the_unread_line_and_leaves_the_searched_line_out', sourceRef: 'qwenResponder.ts qwenTurnNote (unread)' }, () => {
-  const line = unreadLine('made up plums ripening season');
+  const line = UNREAD_LINE;
   const note = qwenTurnNote({ now: 'Now.', unread: line, searched: 'A search found nothing.' });
   assert.ok(note.includes(line)); assert.ok(note.includes('A search found nothing.'), 'the note itself still carries a searched line it is given (the responder skips it when unread is set)');
-  assert.ok(!qwenTurnNote({ now: 'Now.' }).includes('could not be read'), 'no unread, no line');
+  assert.ok(!qwenTurnNote({ now: 'Now.' }).includes(UNREAD_LINE), 'no unread, no line');
 });
 
 /** A scripted launcher for the web look-up: the search finds nothing, or finds pages none of which load. */

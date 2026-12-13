@@ -45,6 +45,9 @@ export const cap = (k) => k.split('_').map((w) => w[0].toUpperCase() + w.slice(1
 /** The receipt prefix of a form on a set: cmdSimple…, cmdHeldSimple…. Pure. */
 export const prefixOf = (form, set = 'first') => `cmd${set === 'held' ? 'Held' : ''}${cap(form)}`;
 
+/** s10 (A2): the made-up day and time the samples' drafts are read against: Wednesday 9 January 2030, 9 AM, local time. */
+export const REPLAY_TODAY = Object.freeze([2030, 0, 9, 9, 0]);
+
 /* ── whether a reading is right ── */
 /** Is what the read gave (a reading: commandRead.ts CommandReading) what the sentence wants? Pure. */
 export function readingRight(want, got) {
@@ -119,7 +122,11 @@ export function formMetrics(rows, p) {
     // O1: how two commands were put in his order.
     [`${p}OrderModel`]: rows.filter((r) => r.order === 'model').length, [`${p}OrderWords`]: rows.filter((r) => r.order === 'words').length, [`${p}OrderUnknown`]: rows.filter((r) => r.order === 'unknown').length,
     // F1, F2: what the play-name check and the browser check refused.
-    [`${p}PlayNamed`]: rows.filter((r) => r.ok && /one of the play tool's own values/.test(r.why ?? '')).length, [`${p}BrowserPlay`]: rows.filter((r) => r.ok && /his sentence names .*nothing was read for it/.test(r.why ?? '')).length };
+    [`${p}PlayNamed`]: rows.filter((r) => r.ok && /one of the play tool's own values/.test(r.why ?? '')).length, [`${p}BrowserPlay`]: rows.filter((r) => r.ok && /his sentence names .*nothing was read for it/.test(r.why ?? '')).length,
+    // v6.8.8.8 s10 (A1, A2): reads that named acting inside an app (the whole turn to the deep brain), and events or reminders
+    // whose draft was not whole; and of those, the commands right as read (so 7B's floor is read on the rest).
+    [`${p}InApp`]: rows.filter((r) => r.ok && /^in an app/.test(r.why ?? '')).length, [`${p}DraftRefused`]: rows.filter((r) => r.ok && /^draft:/.test(r.why ?? '')).length,
+    [`${p}DraftRefusedRight`]: [...acts, ...pairs].filter((r) => r.ok && /^draft:/.test(r.why ?? '') && r.readRight).length };
   for (const k of SAMPLE_KINDS) {
     const of = acts.filter((r) => r.want.kind === k);
     m[`${p}Right${cap(k)}`] = of.filter(rowRight).length;
@@ -232,7 +239,9 @@ async function runSet(ctx, set) {
   const m = ctx.app ?? await appCode(ctx.root), ds = samplesOf(ctx, set), t0 = performance.now();
   const cases = [...ds.commands, ...ds.stays.map((c) => ({ ...c, want: null })), ...(ds.pairs ?? []).map((c) => ({ ...c, pair: true }))];
   const sc = ds.shortcuts ?? [], tags = await tagShortcuts(ctx, sc);
-  const choices = { shortcuts: sc, browsers: ds.browsers ?? [], shortcutWords: tags.words };
+  /* v6.8.8.8 s10 (A2): an event's or a reminder's draft is read against a fixed made-up morning (a Wednesday, 9 AM), so a
+     sample's "tonight at 8 PM" reads the same whenever the replay runs (no result depends on today's date). */
+  const choices = { shortcuts: sc, browsers: ds.browsers ?? [], shortcutWords: tags.words, today: () => new Date(...REPLAY_TODAY) };
   const actQ = m.actQuestionLean(sc);
   // F8, A6: the yes or no's instructions prewarmed in LocAI Senses (it keeps one prewarmed session per instructions).
   await senses(ctx, 'appleModel', 'prewarm', { instructions: actQ.instructions, forDecide: true }, { deadlineMs: 10000 }).catch(() => null);
@@ -297,7 +306,7 @@ export const runForm = (form, set = 'first') => async (ctx) => {
   const startKinds = SAMPLE_KINDS.filter((k) => metrics[`${p}Start${cap(k)}`] > 0).map((k) => `${k} ${metrics[`${p}Start${cap(k)}`]}`).join(', ');
   say(ctx, `  ${form}, ${set === 'held' ? 'held set' : 'first set'}${form === m.LIVE_COMMAND_READ ? ' (live)' : ''}: commands right ${metrics[`${p}Right`]}/${sizes.cmdCommands}; per kind (right / of): ${perKind}; false starts ${metrics[`${p}FalseStarts`]}/${sizes.cmdStays}${startKinds ? ` (ran ${startKinds})` : ''}; pairs right ${metrics[`${p}PairsRight`]}/${sizes.cmdPairs}; failed ${metrics[`${p}Failed`]}.`);
   say(ctx, `    acted ${metrics[`${p}Acted`]} times (on ${metrics[`${p}ActedCommands`]} of the ${sizes.cmdCommands} commands): ${metrics[`${p}ActedRight`]} right, ${metrics[`${p}ActedWrong`]} wrong; harm ${metrics[`${p}Harm`]}; a timer's label left out ${metrics[`${p}LabelLeftOut`]} (not a wrong action). The reader called a tool on ${metrics[`${p}StaysCalled`]} sentences that must not act; LocAI's word check refused ${metrics[`${p}Grounded`]} (${metrics[`${p}GroundedRight`]} of them right as read).`);
-  say(ctx, `    two commands put in his order: by the model's own record ${metrics[`${p}OrderModel`]}, by where his words come ${metrics[`${p}OrderWords`]}, could not tell ${metrics[`${p}OrderUnknown`]} (neither run). The play-name check refused ${metrics[`${p}PlayNamed`]}, the browser check ${metrics[`${p}BrowserPlay`]}.`);
+  say(ctx, `    two commands put in his order: by the model's own record ${metrics[`${p}OrderModel`]}, by where his words come ${metrics[`${p}OrderWords`]}, could not tell ${metrics[`${p}OrderUnknown`]} (neither run). The play-name check refused ${metrics[`${p}PlayNamed`]}, the browser check ${metrics[`${p}BrowserPlay`]}; acting in an app went to the deep brain ${metrics[`${p}InApp`]}; a draft not whole went on ${metrics[`${p}DraftRefused`]} (${metrics[`${p}DraftRefusedRight`]} of them right as read).`);
   say(ctx, `    the yes or no: ${metrics[`${p}FirstMs`]} ms (median, on sentences that must not act; ${metrics[`${p}FirstPrewarmed`]} ran prewarmed); his sentence to the command in hand: ${metrics[`${p}CommandMs`]} ms (median).`);
   say(ctx, `    kinds clean on this set (no false start or wrong action named it, the yes or no under ${FIRST_MS_UNDER} ms): ${passing.join(', ') || 'none'}.`);
   if (rows.length && rows.every((r) => !r.ok)) return { status: 'fail', code: 'DECISIONS_FAILED', metrics };

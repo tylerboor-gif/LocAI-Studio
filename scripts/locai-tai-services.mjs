@@ -24,7 +24,7 @@
  * the server-side .env (XAI_API_KEY) when present, otherwise accepted once in this loopback request body,
  * used for one mint, and not retained.
  */
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
@@ -358,21 +358,13 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       chat: ({ messages, signal, tools, onTool }) => pcc.chat({ messages, signal, purpose: 'sleep', maxTokens: 700, temperature: 0, ...(Array.isArray(tools) && tools.length ? { tools } : {}), ...(onTool ? { onTool } : {}) }),
       // v6.8.8.7 s2 (A4): what sleep may spend now, from the launcher's account (the limit, the budget, the reserve).
       plan: (planned) => pcc.plan({ purpose: 'sleep', planned, upTo: true }) },
-    /* v6.8.8.3 Gate F: practice while she sleeps, as probe stage practice-0 proved on Ty's Mac (RUNS_UNATTENDED): the
-       launcher serves the made-up parking site on a loopback port of its own, and a LocAI Browser instance of its own
-       (open -n, never brought forward) is started with loopback pages allowed for it and shut down after. Never Ty's
-       browser and never a real site. LocAI Browser not built: the step is skipped and says so in the journal. */
-    practice: native.mode === 'fixture' ? null : { dir: join(selfRoot, '.locai', 'tai', 'playbooks'), browser: async () => {
-      const site = await startPracticeServer();
-      const sup = createNativeSupervisor({ selfRoot, mode: 'native', browserLoopback: true, platform, log: () => {} });
-      const close = async () => { await sup.shutdown().catch(() => {}); await site.close().catch(() => {}); };
-      try { await sup.ensure('browser'); } catch (e) { await close(); throw e; }
-      const call = async (op, args = {}) => { try { const o = await sup.invoke('browser', 'browser', op, args, { deadlineMs: 20000 }); return { ok: true, result: o.result }; } catch (e) { return { ok: false, code: e?.code ?? 'error' }; } };
-      return { call, start: site.start, shapeStart: site.shapeStart, close };
-    },
-    /* v6.8.8.8 s8 (Gate R2): his sentences read again on this Mac by the app's own command read (the probe's bundle of
+    /* v6.8.8.8 s10 (A6): an option of the sleep service itself. From session 8 to 9A it sat inside `practice`'s object (beside
+       sitePlaybooks), so createSleepService never received it: read-score was never planned and `wired` was false on his Mac.
+       v6.8.8.8 s8 (Gate R2): his sentences read again on this Mac by the app's own command read (the probe's bundle of
        router/commandRead.ts, scripts/probe/probes/replay-commands-lib.mjs appCode), through LocAI Senses; nothing runs and
        nothing leaves this Mac. Bundled once, on first use. */
+    // v6.8.8.8 s10 (A6): the commit this launcher was started from, on each pass's plan row (night-1 says which build planned it).
+    launcherSha: (() => { try { const r = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: selfRoot, encoding: 'utf8', timeout: 5000 }); return r.status === 0 ? r.stdout.trim() : null; } catch { return null; } })(),
     commandReader: native.mode === 'fixture' ? null : (() => {
       let app = null;
       const load = async () => (app ??= await (await import('./probe/probes/replay-commands-lib.mjs')).appCode(selfRoot));
@@ -387,10 +379,22 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
           const prompt = m.decisionPrompt(text, null);
           const ask = (instructions, schema) => invoke('decide', { prompt, instructions, schema, temperature: 0 }, { signal });
           const askTools = m.askToolsBy(prompt, (op, a, o) => invoke(op, a, { ...o, signal }), { maxTokens: 256 });
-          return m.readCommand(text, { candidate: 'simple', ask, askTools, signal, choices: { shortcuts: choices.shortcuts ?? [], browsers, timersRunning: () => 0 } });
+          return m.readCommand(text, { candidate: 'simple', ask, askTools, signal, choices: { shortcuts: choices.shortcuts ?? [], browsers, timersRunning: () => 0, ...(Number.isFinite(choices.at) ? { today: () => new Date(choices.at) } : {}) } });
         } };
       return reader;
     })(),
+    /* v6.8.8.3 Gate F: practice while she sleeps, as probe stage practice-0 proved on Ty's Mac (RUNS_UNATTENDED): the
+       launcher serves the made-up parking site on a loopback port of its own, and a LocAI Browser instance of its own
+       (open -n, never brought forward) is started with loopback pages allowed for it and shut down after. Never Ty's
+       browser and never a real site. LocAI Browser not built: the step is skipped and says so in the journal. */
+    practice: native.mode === 'fixture' ? null : { dir: join(selfRoot, '.locai', 'tai', 'playbooks'), browser: async () => {
+      const site = await startPracticeServer();
+      const sup = createNativeSupervisor({ selfRoot, mode: 'native', browserLoopback: true, platform, log: () => {} });
+      const close = async () => { await sup.shutdown().catch(() => {}); await site.close().catch(() => {}); };
+      try { await sup.ensure('browser'); } catch (e) { await close(); throw e; }
+      const call = async (op, args = {}) => { try { const o = await sup.invoke('browser', 'browser', op, args, { deadlineMs: 20000 }); return { ok: true, result: o.result }; } catch (e) { return { ok: false, code: e?.code ?? 'error' }; } };
+      return { call, start: site.start, shapeStart: site.shapeStart, close };
+    },
     // v6.8.8.6 session 6 (H7): the site playbooks learned from runs Ty watched, practised on the practice site's copy.
     sitePlaybooks: () => standing.bookings?.playbooks.list() ?? [] } });
   /* v6.8.6.5 Gate 1b: Background presence is removed (calendar triggers replace it). One read-only route remains for the
@@ -1242,7 +1246,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
           if (!sleep) { json(503, { error: 'The sleep pass does not run in fixture mode.', code: 'sleep-off' }); return true; }
           const store = memoryStore(), since = t - NIGHT_WINDOW_MS;
           const report = nightReport({ passes: sleep.history({ days: 2 }).passes, memories: store.list({ includeDeleted: true, limit: 10_000 }), noticeRows: store.noticeLog({ since, limit: 500 }), scripted: store.scriptedSkips({ since }), readScore: sleep.readWeek?.() ?? null, now: t });
-          json(200, { part, metrics: part === 'night-learn' ? nightLearnMetrics(report) : nightMetrics(report), report });
+          json(200, { part, metrics: part === 'night-learn' ? nightLearnMetrics({ ...report, readerWired: sleep.readerWired() }, { sha: url.searchParams.get('sha') }) : nightMetrics(report), report });
         }
         else json(404, { error: 'Unknown part.', code: 'unknown-part' });
       } catch (e) { json(503, { error: 'Diagnostics unavailable.', code: String(e?.code ?? 'unavailable').slice(0, 40) }); }

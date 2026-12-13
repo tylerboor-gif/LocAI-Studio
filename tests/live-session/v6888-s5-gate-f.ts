@@ -161,11 +161,11 @@ proves({ ...C, id: 'v6888.s5.f4.the_tools_ask_their_fields_in_the_order_he_says_
 });
 
 /* ── F6: five tools ── */
-proves({ ...C, id: 'v6888.s5.f6.commandTools_has_exactly_five_tools_four_without_shortcuts_that_pass_apples_tool_limits_each_with_its_kinds_fields', sourceRef: 'router/commandRead.ts commandTools, toolOutcome, KIND_COVERS; scripts/tai-native/apple-tool-limits.mjs appleToolDeclsProblem' }, () => {
+proves({ ...C, id: 'v6888.s5.f6.commandTools_has_exactly_seven_tools_six_without_shortcuts_that_pass_apples_tool_limits_each_with_its_kinds_fields', sourceRef: 'router/commandRead.ts commandTools, toolOutcome, KIND_COVERS; scripts/tai-native/apple-tool-limits.mjs appleToolDeclsProblem' }, () => {
   const variants: Array<[string, ReadChoices]> = [['shortcuts and browsers', CHOICES], ['no shortcuts', { browsers: BROWSERS }], ['neither', {}], ['many browsers', { shortcuts: NAMES, browsers: Array.from({ length: 40 }, (_, i) => `Browser ${i + 1}`) }]];
   for (const [label, ch] of variants) {
-    const tools = commandTools(ch); assert.deepEqual(tools.map(t => t.name), (ch.shortcuts ?? []).length ? ['open', 'media', 'play', 'timer', 'shortcut', 'add'] : ['open', 'media', 'play', 'timer', 'add'], label);
-    assert.equal(tools.length, (ch.shortcuts ?? []).length ? 6 : 5, label); assert.ok(tools.length <= APPLE_TOOL_LIMITS.maxTools); assert.equal(appleToolDeclsProblem(tools), null, `${label}: ${appleToolDeclsProblem(tools)}`);
+    const tools = commandTools(ch); assert.deepEqual(tools.map(t => t.name), (ch.shortcuts ?? []).length ? ['open', 'media', 'play', 'timer', 'shortcut', 'add', 'in_app'] : ['open', 'media', 'play', 'timer', 'add', 'in_app'], label);   // s10 (A1): in_app is last, after add
+    assert.equal(tools.length, (ch.shortcuts ?? []).length ? 7 : 6, label); assert.ok(tools.length <= APPLE_TOOL_LIMITS.maxTools); assert.equal(appleToolDeclsProblem(tools), null, `${label}: ${appleToolDeclsProblem(tools)}`);
     for (const t of tools) { assert.ok(t.description.length >= 1 && t.description.length <= APPLE_TOOL_LIMITS.maxDescriptionChars, t.name); assert.ok(t.fields.length <= APPLE_TOOL_LIMITS.maxFields, t.name); }
   }
   const tools = commandTools(CHOICES), by = (n: string) => tools.find(t => t.name === n)!;

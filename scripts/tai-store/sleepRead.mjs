@@ -57,6 +57,9 @@ export function whyCode(why) {
   const w = String(why ?? '');
   if (!w) return null;
   if (/^act false/.test(w)) return 'act-false';
+  // v6.8.8.8 s10 (A1, A2): acting inside an app (the deep brain's), and an event or a reminder whose draft was not whole.
+  if (/^in an app/.test(w)) return 'in-app';
+  if (/^draft:/.test(w)) return 'draft';
   // v6.8.8.8 s9 (Y3): a play of a name not in his Music library, or with his library not read.
   if (/not in his Music library|Music library was not read/.test(w)) return 'not-in-library';
   if (/is not a word he said|is a word he said/.test(w)) return 'not-his-word';

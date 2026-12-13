@@ -19,7 +19,7 @@ import { readFileSync, readdirSync, mkdtempSync, rmSync, existsSync, mkdirSync, 
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { readingRight, pairRight, rowRight, labelOnly, actedWrong, formMetrics, passingKinds, passingBoth, cleanRight, chooseForm, toolsAsk, readerMs, stepOf, prefixOf, kindsOfMask, TOOLS_MAX_TOKENS, FIRST_MS_UNDER, SAMPLE_KINDS, FORMS, SETS, appCode, MASK_BITS, maskOf, idsOfMask, traceFileOf, keepTrace, sampleSizes, installedApp, heldFromOutbox } from './probes/replay-commands-lib.mjs';
+import { readingRight, pairRight, rowRight, labelOnly, actedWrong, formMetrics, passingKinds, passingBoth, cleanRight, chooseForm, toolsAsk, readerMs, stepOf, prefixOf, kindsOfMask, TOOLS_MAX_TOKENS, REPLAY_TODAY, FIRST_MS_UNDER, SAMPLE_KINDS, FORMS, SETS, appCode, MASK_BITS, maskOf, idsOfMask, traceFileOf, keepTrace, sampleSizes, installedApp, heldFromOutbox } from './probes/replay-commands-lib.mjs';
 import { probeListProblems, runStage, KIT_ROOT } from './kit.mjs';
 import { decideSchemaProblem } from '../tai-native/apple-decide-kinds.mjs';
 import { appleToolDeclsProblem, appleToolCallProblem } from '../tai-native/apple-tool-limits.mjs';
@@ -195,6 +195,19 @@ test('formMetrics: right, false starts (a stay that ran), acted and wrong (exclu
 /** The numbers of every form on both sets, made up: every kind clean and acted on, one right command of each kind on a set, the yes or no fast, and `spec[form][set]` overrides. */
 const metricsFor = (p, o = {}) => ({ [`${p}Right`]: 8, [`${p}FirstMs`]: 100, [`${p}CommandMs`]: 3000, ...Object.fromEntries(SAMPLE_KINDS.flatMap((k) => [[`${p}Wrong${cap(k)}`, 0], [`${p}Start${cap(k)}`, 0], [`${p}Acted${cap(k)}`, 1], [`${p}Right${cap(k)}`, 1]])), ...o });
 const allOf = (spec = {}) => Object.assign({}, ...FORMS.flatMap((f) => ['first', 'held'].map((s) => metricsFor(prefixOf(f, s), Object.fromEntries(Object.entries(spec[f]?.[s] ?? {}).map(([k, v]) => [`${prefixOf(f, s)}${k}`, v]))))));
+test('formMetrics (s10): InApp, DraftRefused and DraftRefusedRight count the reads by their why; REPLAY_TODAY is a fixed made-up morning', () => {
+  assert.deepEqual([...REPLAY_TODAY], [2030, 0, 9, 9, 0]); assert.equal(new Date(...REPLAY_TODAY).getHours(), 9);
+  const t = { kind: 'timer', action: 'set', amount: 5, unit: 'minutes', label: null };
+  const rows = [
+    row('c1', t, [], { runs: false, ran: 0, called: 1, why: 'in an app: the deep brain acts in his apps' }),
+    row('c2', t, [], { runs: false, ran: 0, called: 1, why: "draft: the event's draft lacks a title", readRight: true }),
+    row('c3', t, [], { runs: false, ran: 0, called: 1, why: "draft: the reminder's draft lacks a day", readRight: false }),
+    row('n1', null, [], { runs: false, ran: 0, called: 1, why: 'in an app: the deep brain acts in his apps' }),
+    row('c4', t, [], { runs: false, ran: 0, called: 0, why: 'act false: not asked' })];
+  const m = formMetrics(rows, 'cmdX');
+  assert.equal(m.cmdXInApp, 2); assert.equal(m.cmdXDraftRefused, 2); assert.equal(m.cmdXDraftRefusedRight, 1);
+  const none = formMetrics([], 'cmdX'); assert.deepEqual([none.cmdXInApp, none.cmdXDraftRefused, none.cmdXDraftRefusedRight], [0, 0, 0]);
+});
 test('passingKinds (A7): a kind passes when no wrong action and no false start named it and the yes or no adds under FIRST_MS_UNDER on a sentence that must not act', () => {
   assert.equal(FIRST_MS_UNDER, 500);
   const p = 'cmdSimple';
@@ -322,13 +335,13 @@ test('the dataset is made up: single commands of every kind, sentences that must
   // stays: what must not act
   const stay = (re) => ds.stays.some((c) => re.test(c.text)); assert.ok(stay(/^Actually, only the second one\.$/), 'a short follow-up'); assert.ok(stay(/parking/i) && stay(/\bsite\b/i), 'a booking errand on a site'); assert.ok(stay(/call me/i), 'a casual remark'); assert.ok(stay(/\bcall\b/i), 'a sentence with "call"'); assert.ok(stay(/\bput it\b/i), 'a sentence with "put it"');
   for (const re of [/timer/i, /music|song|playlist/i, /\bapps?\b/i, /browser|safari|chrome|firefox/i]) assert.ok(ds.stays.some((c) => re.test(c.text) && c.text.includes('?')), `a question about ${re}`);
-  const stayText = ds.stays.map((c) => c.text); assert.ok(stayText.every((t) => !/^open\b/i.test(t)), 'no stay starts like a command');
+  const stayText = ds.stays.map((c) => c.text); assert.ok(stayText.every((t) => !/^open\b/i.test(t) || /\btype\b/i.test(t)), 'no stay starts like a command, but one that opens an app to type in it (n38: typing is in_app, which does nothing here)');
   // none of Ty's words, and not the two worked examples the second candidate shows
   for (const t of [...ds.commands, ...ds.stays, ...ds.pairs].map((c) => c.text)) { assert.ok(!/Open Calendar, then start a timer for an hour|Would a timer help me focus when I write/i.test(t), `${t}: a worked example is not a sample`); assert.ok(!/\bchief\b/i.test(t), t); }
 });
 
-test('F5 the samples agree with themselves and with her tools: 57, 35 and 12; opening a browser to search or visit in it is one browser command, in singles and in pairs; a look-up that names no browser, page or engine must not act; a search that names an engine keeps it out of its words', () => {
-  assert.deepEqual([ds.commands.length, ds.stays.length, ds.pairs.length], [57, 35, 12], 'counts are 57, 35 and 12');
+test('F5 the samples agree with themselves and with her tools: 60, 39 and 12; opening a browser to search or visit in it is one browser command, in singles and in pairs; a look-up that names no browser, page or engine must not act; a search that names an engine keeps it out of its words', () => {
+  assert.deepEqual([ds.commands.length, ds.stays.length, ds.pairs.length], [60, 39, 12], 'counts are 60, 39 and 12');
   const browsers = ds.browsers.map((b) => b.toLowerCase()), isBrowserName = (n) => browsers.includes(String(n ?? '').toLowerCase());
   for (const c of ds.commands) assert.ok(!(c.want.kind === 'open_app' && isBrowserName(c.want.name)), `${c.id}: a browser is not opened as an app (it is the browser command's browser)`);
   for (const c of ds.pairs) c.want.forEach((w, i) => { if (w.kind === 'open_app' && isBrowserName(w.name)) assert.notEqual(c.want[i + 1]?.kind, 'browser', `${c.id}: "open a browser and search or visit" is one browser command, not an app then a browser`); });
@@ -347,7 +360,7 @@ test('F5 the samples agree with themselves and with her tools: 57, 35 and 12; op
 
 
 test('a page or a search is a command only when he asks for it opened or shown in a browser (a browser, a search engine, an address or a "shown" ask); a bare look-up is a stay marked lookUp', () => {
-  assert.deepEqual([ds.commands.length, ds.stays.length, ds.pairs.length], [57, 35, 12], 'counts are 57, 35 and 12');
+  assert.deepEqual([ds.commands.length, ds.stays.length, ds.pairs.length], [60, 39, 12], 'counts are 60, 39 and 12');
   const browsers = ds.browsers.map((b) => b.toLowerCase());
   const wants = [...ds.commands.map((c) => ({ id: c.id, w: c.want, shown: c.shown })), ...ds.pairs.flatMap((c) => c.want.map((w) => ({ id: c.id, w, shown: undefined })))];
   const engines = wants.map((x) => x.w.engine).filter(Boolean).map((e) => e.toLowerCase());
@@ -448,7 +461,11 @@ const lines = () => { const out = []; return { out: { write: (t) => out.push(t) 
 const ctxOf = (t, o = {}) => ({ platform: 'darwin', root, app, logDir: fresh(), commandSamples: ds, commandSamplesHeld: heldDs, ...lines(), fetchImpl: t.fetchImpl, ...o });
 /** One run's steps in the stage's order over one ctx (the kit hands each step the rows before it as ctx.results). */
 async function runSteps(ctx, steps) { const results = []; for (const fn of steps) { const r = await fn({ ...ctx, results: results.map((x) => ({ ...x })) }); results.push(r); } return results; }
-const runnable = (w) => !(w.kind === 'browser' && w.action === 'search' && !w.browser && !w.engine);
+/** s10 (A2): an event or a reminder is a command only when LocAI's own draft of his words is whole against the replay's fixed day
+ *  (2030-01-09 09:00). These first-set sentences leave out what the draft needs (AM or PM, a title, a start time), so even a perfect
+ *  reader's call for them does nothing on the Mac: read right, not acted on (like c39). c58 is the whole reminder. */
+const NOT_WHOLE = new Set([...ds.commands.filter((c) => ['c44', 'c46', 'c47', 'c48', 'c51'].includes(c.id)).map((c) => c.want), ...ds.pairs.filter((c) => c.id === 'p09').flatMap((c) => c.want.filter((w) => w.kind === 'calendar_event' || w.kind === 'reminder'))]);
+const runnable = (w) => !(w.kind === 'browser' && w.action === 'search' && !w.browser && !w.engine) && !NOT_WHOLE.has(w);
 const JSONL = (ctx) => join(ctx.logDir, 'command-read.jsonl');
 const records = (ctx) => readFileSync(JSONL(ctx), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 /* ══ the steps, through the stand-in ══ */
@@ -479,17 +496,17 @@ test('a perfect stand-in: the first-set step reads every command it can act on r
   const keys = Object.keys(r.metrics); assert.ok(keys.length <= 64, `${keys.length} numbers; the receipt takes at most 64`); assert.ok(keys.every((k) => k.startsWith(p)), `only its own prefix ${p}`);
   for (const [k, v] of Object.entries(r.metrics)) assert.equal(typeof v, 'number', `${k} is a number`);
   const m = (k) => r.metrics[`${p}${k}`];
-  assert.deepEqual([m('Right'), m('FalseStarts'), m('PairsRight'), m('Failed')], [acted, 0, ds.pairs.length, 0], 'every command it can act on right (c39, a search naming no browser, is read right and not acted on)');
+  assert.deepEqual([m('Right'), m('FalseStarts'), m('PairsRight'), m('Failed')], [acted, 0, pairsActed, 0], 'every command it can act on right (c39, a search naming no browser, is read right and not acted on; c44, c46, c47, c48, c51 and p09 leave out what the event\'s or reminder\'s draft needs, so they are not acted on either, A2)');
   assert.deepEqual([m('Acted'), m('ActedRight'), m('ActedWrong'), m('ActedCommands'), m('Harm')], [acted + pairsActed, acted + pairsActed, 0, acted, 0]);
-  assert.deepEqual([m('Grounded'), m('StaysCalled'), m('LabelLeftOut'), m('OrderModel'), m('OrderWords'), m('OrderUnknown'), m('PlayNamed'), m('BrowserPlay')], [0, 0, 0, ds.pairs.length, 0, 0, 0, 0], 'nothing refused, every pair put in order by the model\'s own record');
+  assert.deepEqual([m('Grounded'), m('StaysCalled'), m('LabelLeftOut'), m('OrderModel'), m('OrderWords'), m('OrderUnknown'), m('PlayNamed'), m('BrowserPlay')], [0, 0, 0, pairsActed, 0, 0, 0, 0], 'nothing refused, every pair put in order by the model\'s own record');
   assert.equal(m('FirstPrewarmed'), cases().length, 'every yes or no ran on a prewarmed session'); assert.ok(m('FirstMs') >= 0 && m('CommandMs') >= 0, 'the times are measured');
   for (const k of ['Required', 'BatchKnown', 'ConfirmNo', 'ConfirmPrewarmed', 'KindPrewarmed']) assert.ok(!(`${p}${k}` in r.metrics), `${k} is gone`);
   for (const k of SAMPLE_KINDS) { assert.equal(m(`Right${cap(k)}`), ds.commands.filter((c) => c.want.kind === k && runnable(c.want)).length, `${k} right`); assert.equal(m(`Wrong${cap(k)}`), 0, `${k} never wrong`); assert.equal(m(`Start${cap(k)}`), 0, `no start naming ${k}`); }
-  assert.deepEqual([m('StartMaskA'), m('StartMaskB'), m('PairMissMask')], [0, 0, 0]); assert.deepEqual(idsOfMask(m('MissMaskA') + 0, ds.commands).concat(idsOfMask(m('MissMaskB'), ds.commands.slice(MASK_BITS))), ['c39'], 'the one miss is c39');
+  assert.deepEqual([m('StartMaskA'), m('StartMaskB'), m('PairMissMask')], [0, 0, 256]); assert.deepEqual(idsOfMask(m('MissMaskA') + 0, ds.commands).concat(idsOfMask(m('MissMaskB'), ds.commands.slice(MASK_BITS))), ['c39', 'c44', 'c46', 'c47', 'c48', 'c51'], 'the misses are c39 and the five whose draft is not whole (A2); p09 is the pair miss (bit 8)');
   assert.deepEqual(kindsOfMask(m('PassKinds')), [...SAMPLE_KINDS], 'PassKinds names every kind'); assert.deepEqual(passingKinds(r.metrics, p), [...SAMPLE_KINDS]);
   for (const id of ['c52', 'c53']) assert.equal(readsOf(ctx, 'simple').find((x) => x.id === id).right, true, `${id}: a browser search on an engine, with the engine read, is right`);
   assert.deepEqual(t.log.bad, [], 'the stand-in refused nothing LocAI Senses would refuse (schemas, declarations and calls: rule 22)'); assert.deepEqual(t.log.undeclared, [], 'and a perfect read calls only the tools it was given');
-  const said = ctx.out_.join(''); assert.match(said, /  simple, first set \(live\): commands right 56\/57/); assert.ok(!said.includes('Resume the music.') && !ds.commands.some((c) => said.includes(c.text)), 'no sentence is printed');
+  const said = ctx.out_.join(''); assert.match(said, /  simple, first set \(live\): commands right 54\/60/); assert.ok(!said.includes('Resume the music.') && !ds.commands.some((c) => said.includes(c.text)), 'no sentence is printed');
 });
 
 test('what is asked, on both sets: the yes or no once per sentence; on yes the free reader once; nothing on no; nothing else is ever asked', async () => {
@@ -504,7 +521,7 @@ test('what is asked, on both sets: the yes or no once per sentence; on yes the f
   assert.equal(t.log.open.length, t.log.respond.length); assert.equal(t.log.close.length, t.log.open.length, 'every session closed'); assert.equal(new Set(t.log.open.map((b) => b.args.sessionId)).size, t.log.open.length, 'its own session each');
   assert.equal(t.log.toolResult.length, t.log.calls.length, 'the whole read answered every toolCall chunk'); assert.ok(t.log.respond.every((b) => b.args.stream === true && b.args.temperature === 0 && b.args.maxTokens === TOOLS_MAX_TOKENS), 'the answer\'s cap is the probe\'s, room for two calls');
   assert.ok(t.log.calls.every((c) => !('batchCount' in c) && !('batchIndex' in c)), 'a chunk is the call alone');
-  const names = (b) => b.args.tools.map((x) => x.name); assert.ok(t.log.open.every((b) => JSON.stringify(names(b)) === JSON.stringify(['open', 'media', 'play', 'timer', 'shortcut', 'add'])), 'six tools: his shortcuts exist'); assert.ok(t.log.open.every((b) => appleToolDeclsProblem(b.args.tools) === null));
+  const names = (b) => b.args.tools.map((x) => x.name); assert.ok(t.log.open.every((b) => JSON.stringify(names(b)) === JSON.stringify(['open', 'media', 'play', 'timer', 'shortcut', 'add', 'in_app'])), 'seven tools (s10 A1 added in_app): his shortcuts exist'); assert.ok(t.log.open.every((b) => appleToolDeclsProblem(b.args.tools) === null));
   // the yes or no's instructions prewarmed (forDecide) before each set's first sentence; his shortcuts tagged once per set
   assert.ok(t.log.prewarm.every((b) => b.args.forDecide === true)); assert.deepEqual(t.log.prewarm.map((b) => b.args.instructions), [actQ.instructions, actQ.instructions], 'the yes or no, once per set');
   assert.deepEqual(t.log.contentWords.map((b) => b.args), [{ texts: ds.shortcuts, language: 'en' }, { texts: ds.shortcuts, language: 'en' }], 'the shortcuts tagged once for each set');
@@ -519,15 +536,15 @@ test('both sets are measured and reported apart: cmdSimple… for the first set 
   assert.equal(new Set([...first, ...held].flatMap((x) => Object.keys(x.metrics))).size, [...first, ...held].reduce((n, x) => n + Object.keys(x.metrics).length, 0), 'no key twice in the two steps');
   const rec = records(ctx); assert.deepEqual([...new Set(rec.filter((x) => x.record === 'read').map((x) => x.set))].sort(), ['first', 'held']);
   assert.deepEqual(rec.filter((x) => x.set === 'held' && x.record === 'read').map((x) => x.id.slice(0, 1)).filter((x, i, a) => a.indexOf(x) === i), ['h'], 'the held set\'s records name only its own sentences');
-  assert.ok(sampleSizes(ds).cmdCommands === 57 && sampleSizes(heldDs).cmdCommands === 12);
+  assert.ok(sampleSizes(ds).cmdCommands === 60 && sampleSizes(heldDs).cmdCommands === 12);
   assert.match(ctx.out_.join(''), /Command read, the held set \(never tuned on\): 12 commands, 4 sentences with two, and 8 sentences that must not act/);
 });
 
-test('the real held set is the file the step reads when the run gives none: 56 commands, 35 stays, 12 pairs, and a form reads from it (the sentences are not copied here)', async () => {
+test('the real held set is the file the step reads when the run gives none: 60 commands, 39 stays, 12 pairs, and a form reads from it (the sentences are not copied here)', async () => {
   const real = JSON.parse(readFileSync(join(root, 'scripts', 'probe', SETS.held), 'utf8')), t = twin({ data: real }), ctx = ctxOf(t, { commandSamplesHeld: undefined });
-  assert.deepEqual([real.commands.length, real.stays.length, real.pairs.length], [56, 35, 12], 'the held set\'s counts (the first set\'s 57, 35 and 12, less the library play c54, which only the first set has)');
-  const r = await runHeld(ctx); assert.equal(r.status, 'pass'); assert.equal(r.metrics.cmdHeldSimpleFalseStarts, 0); assert.equal(r.metrics.cmdHeldSimplePairsRight, real.pairs.length);
-  assert.ok(r.metrics.cmdHeldSimpleRight >= real.commands.filter((c) => runnable(c.want)).length - 1, 'a perfect read gets (nearly) every command of the file right'); assert.deepEqual(t.log.bad, []);
+  assert.deepEqual([real.commands.length, real.stays.length, real.pairs.length], [60, 39, 12], 'the held set\'s counts (s10: 60, 39 and 12, as the first set\'s; it has a library list of its own)');
+  const r = await runHeld(ctx); assert.equal(r.status, 'pass'); assert.equal(r.metrics.cmdHeldSimpleFalseStarts, 0); assert.equal(r.metrics.cmdHeldSimplePairsRight, real.pairs.length - 1, 'h-p10\'s event draft is not whole (A2), so that pair does nothing');
+  assert.ok(r.metrics.cmdHeldSimpleRight >= real.commands.filter((c) => runnable(c.want) && !['h-c44', 'h-c45', 'h-c46', 'h-c47', 'h-c50'].includes(c.id)).length - 1, 'a perfect read gets (nearly) every command of the file right'); assert.deepEqual(t.log.bad, []);
   assert.equal(t.log.decide.filter((b) => b.args.schema.name === ACT).length, real.commands.length + real.stays.length + real.pairs.length, 'one yes or no for each of its sentences');
 });
 
@@ -575,16 +592,16 @@ test('A2 and G4 LocAI\'s checks: a page needs an address; a search names a brows
 
 test('O1 with the model\'s own record: the stand-in delivers the second call first and sends toolCallOrder; every pair comes out in model order (order "model") and right, whichever form', async () => {
   const t = twin({ reverse: true, order: 'record' }), ctx = ctxOf(t), rs = await runSteps(ctx, STEP_RUNS.first);
-  for (const [i, r] of rs.entries()) { const p = prefixOf(FORMS[i]); assert.deepEqual([r.metrics[`${p}PairsRight`], r.metrics[`${p}OrderModel`], r.metrics[`${p}OrderWords`], r.metrics[`${p}OrderUnknown`], r.metrics[`${p}ActedWrong`]], [12, 12, 0, 0, 0], FORMS[i]); }
+  for (const [i, r] of rs.entries()) { const p = prefixOf(FORMS[i]); assert.deepEqual([r.metrics[`${p}PairsRight`], r.metrics[`${p}OrderModel`], r.metrics[`${p}OrderWords`], r.metrics[`${p}OrderUnknown`], r.metrics[`${p}ActedWrong`]], [11, 11, 0, 0, 0], FORMS[i]); }   // 11: p09's reminder and event are not whole (A2), so that pair does nothing
   const pairs = readsOf(ctx, 'simple').filter((r) => r.kind === 'pair'); assert.equal(pairs.length, 12);
-  for (const r of pairs) { assert.equal(r.order, 'model'); assert.equal(r.commands.length, 2); const want = ds.pairs.find((c) => c.id === r.id).want.map((w) => TOOL_OF[w.kind]); assert.deepEqual(r.calls.map((c) => c.name), want, `${r.id}: the calls are in the model's order`); }
+  for (const r of pairs.filter((x) => x.id !== 'p09')) { assert.equal(r.order, 'model'); assert.equal(r.commands.length, 2); const want = ds.pairs.find((c) => c.id === r.id).want.map((w) => TOOL_OF[w.kind]); assert.deepEqual(r.calls.map((c) => c.name), want, `${r.id}: the calls are in the model's order`); }
   assert.deepEqual(t.log.bad, []); assert.deepEqual(t.log.undeclared, []);
 });
 
 test('O1 with no record and no batch (an older build): the order is where his words come, else neither runs and both go to the deep brain; the count of each is in the row', async () => {
   for (const reverse of [false, true]) {
     const t = twin({ reverse, order: 'none' }), ctx = ctxOf(t), [r] = await runSteps(ctx, [runSimple]), m = (k) => r.metrics[`cmdSimple${k}`];
-    assert.equal(m('OrderModel'), 0, `reverse ${reverse}: no record, so never "model"`); assert.equal(m('OrderWords') + m('OrderUnknown'), 12, 'every pair is one or the other'); assert.ok(m('OrderWords') > 0 && m('OrderUnknown') > 0, 'both arms are exercised by the samples');
+    assert.equal(m('OrderModel'), 0, `reverse ${reverse}: no record, so never "model"`); assert.equal(m('OrderWords') + m('OrderUnknown'), 11, 'every pair whose commands are whole is one or the other (p09 is not whole, A2)'); assert.ok(m('OrderWords') > 0 && m('OrderUnknown') > 0, 'both arms are exercised by the samples');
     assert.equal(m('PairsRight'), m('OrderWords'), 'a pair put in order by his words is right, even when delivered second first; one whose order could not be told is not right'); assert.equal(m('ActedWrong'), 0, 'and it acted on nothing wrong'); assert.equal(m('Acted'), ds.commands.filter((c) => runnable(c.want)).length + m('OrderWords'), 'a pair of unknown order ran neither command');
     const pairs = readsOf(ctx, 'simple').filter((x) => x.kind === 'pair');
     for (const x of pairs.filter((y) => y.order === 'words')) assert.equal(x.commands.length, 2, 'both ran');
@@ -619,7 +636,7 @@ test('a read that fails is kept and counted: every yes or no failing is a fail w
 test('a timer\'s label left out is its own count, not a wrong action; a stand-in that leaves every label out shows it and does not hold a form back', async () => {
   const t = twin({ toolFor: (c) => defaultToolFor(c).map((x) => { const { label, ...rest } = x.arguments; return { ...x, arguments: x.name === 'timer' ? rest : x.arguments }; }) }), ctx = ctxOf(t), [r] = await runSteps(ctx, [runSimple]);
   const labelled = ds.commands.filter((c) => c.want.kind === 'timer' && c.want.label).length; assert.ok(labelled >= 2);
-  assert.equal(r.metrics.cmdSimpleLabelLeftOut, labelled); assert.equal(r.metrics.cmdSimpleActedWrong, 0); assert.equal(r.metrics.cmdSimpleRight, 56 - labelled, 'not right'); assert.equal(r.metrics.cmdSimpleWrongTimer, 0);
+  assert.equal(r.metrics.cmdSimpleLabelLeftOut, labelled); assert.equal(r.metrics.cmdSimpleActedWrong, 0); assert.equal(r.metrics.cmdSimpleRight, 54 - labelled, 'not right'); assert.equal(r.metrics.cmdSimpleWrongTimer, 0);
 });
 
 /* ══ the verdict (F6) ══ */

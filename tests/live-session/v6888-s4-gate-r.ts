@@ -62,7 +62,8 @@ type Candidate = (typeof COMMAND_READ_CANDIDATES)[number];
 const CANDIDATES = [...COMMAND_READ_CANDIDATES] as Candidate[];
 const NOW = new Date(2031, 0, 6, 9, 0, 0);   // a made-up fixed Monday morning (never today)
 const SHORTCUTS = ['Yurt Lights On', 'Morning Mode'], BROWSERS = ['Safari', 'Chrome', 'Firefox'];
-const CHOICES: ReadChoices = { shortcuts: SHORTCUTS, browsers: BROWSERS };
+const CHOICES: ReadChoices = { shortcuts: SHORTCUTS, browsers: BROWSERS, today: () => NOW };   // s10 (A2): an event's or a reminder's draft is read against this fixed Monday
+const EVENT_SAID = 'Add Dentist on Friday at 3 PM', REMIND_SAID = 'Remind me to call the venue tomorrow at 3 PM';
 const HIM = PERSONA_RECORD.boss.name;
 const clock = () => { let t = 1000; return () => (t += 7); };   // a made-up clock: every reading of it moves 7 ms
 
@@ -79,8 +80,8 @@ const INTENTS: Intent[] = [
   { id: 'time left', said: 'A made-up question of how long is left.', wants: [{ kind: 'timer', v: { action: 'time_left', unit: 'minutes' } }], commands: [{ kind: 'time_left' }] },
   { id: 'a page', said: 'A made-up request to open example.com.', wants: [{ kind: 'browser', v: { action: 'open', target: 'example.com', browser: 'default' } }], commands: [{ kind: 'browser', browser: null, action: 'open', target: 'example.com', engine: null }] },
   { id: 'a search in a named browser', said: 'A made-up request to search desk lamps in Chrome.', wants: [{ kind: 'browser', v: { action: 'search', target: 'desk lamps', browser: 'Chrome' } }], commands: [{ kind: 'browser', browser: 'Chrome', action: 'search', target: 'desk lamps', engine: null }] },
-  { id: 'an event', said: 'A made-up request to add dinner to the calendar.', wants: [{ kind: 'calendar_event' }], commands: [{ kind: 'add_event', said: 'A made-up request to add dinner to the calendar.' }] },
-  { id: 'a reminder', said: 'A made-up request to be reminded.', wants: [{ kind: 'reminder' }], commands: [{ kind: 'add_reminder', said: 'A made-up request to be reminded.' }] },
+  { id: 'an event', said: EVENT_SAID, wants: [{ kind: 'calendar_event' }], commands: [{ kind: 'add_event', said: EVENT_SAID }] },
+  { id: 'a reminder', said: REMIND_SAID, wants: [{ kind: 'reminder' }], commands: [{ kind: 'add_reminder', said: REMIND_SAID }] },
   { id: 'a shortcut', said: 'A made-up request to run Morning Mode.', wants: [{ kind: 'shortcut', v: { shortcut: 'Morning Mode' } }], commands: [{ kind: 'shortcut', name: 'Morning Mode' }] },
   { id: 'two in his order', said: 'A made-up request to open Spotify then play.', wants: [{ kind: 'open_app', v: { name: 'Spotify' } }, { kind: 'media', v: { action: 'play', app: 'spotify' } }],
     commands: [{ kind: 'open_app', name: 'Spotify' }, { kind: 'media', app: 'spotify', action: 'play' }] },
@@ -150,8 +151,9 @@ await provesAsync({ ...C, id: 'v6888.s4.r2.the_read_ignores_unknown_tools_and_a_
   assert.deepEqual((await run([sc])).commands, [{ kind: 'shortcut', name: 'Morning Mode' }], 'shortcut with his shortcuts'); assert.deepEqual((await run([sc], { browsers: BROWSERS })).commands, [], 'shortcut only with shortcuts');
   const withoutSc = await run([sc, open], { browsers: BROWSERS }); assert.deepEqual(withoutSc.commands, [{ kind: 'open_app', name: 'Notes' }], 'an ignored shortcut call leaves the next one');
   assert.deepEqual((await run([{ name: 'shortcut', arguments: { shortcut: 'Rm Everything' } }])).commands, [], 'a shortcut not in his list is no command');
-  assert.deepEqual((await run([{ name: 'add', arguments: { what: 'event' } }])).commands, [{ kind: 'add_event', said: SAID }], 'an event: `add` with what event; the draft reads his words');
-  assert.deepEqual((await run([{ name: 'add', arguments: { what: 'reminder' } }])).commands, [{ kind: 'add_reminder', said: SAID }]);
+  assert.deepEqual((await run([{ name: 'add', arguments: { what: 'event' } }], CHOICES, EVENT_SAID)).commands, [{ kind: 'add_event', said: EVENT_SAID }], 'an event: `add` with what event; the draft reads his words');
+  const loose = await run([{ name: 'add', arguments: { what: 'event' } }]); assert.deepEqual([loose.commands, loose.first], [[], 'add'], 's10 (A2): words with no day or time are no whole draft, so no command'); assert.match(String(loose.tried), /an event to add/);
+  assert.deepEqual((await run([{ name: 'add', arguments: { what: 'reminder' } }], CHOICES, REMIND_SAID)).commands, [{ kind: 'add_reminder', said: REMIND_SAID }]);
   for (const w of [{ what: 'meeting' }, {}, { what: 'none' }]) { const x = await run([{ name: 'add', arguments: w }]); assert.deepEqual([x.commands, x.first], [[], 'add'], `add with ${JSON.stringify(w)} is named and cannot be made`); assert.match(String(x.tried), /an event or a reminder to add/); }
   assert.deepEqual((await run([{ name: 'open', arguments: { which: 'search', target: 'desk lamps', browser: 'Chrome' } }])).commands, [{ kind: 'browser', browser: 'Chrome', action: 'search', target: 'desk lamps', engine: null }], 'a search in a browser is one `open` call');
   const bad = await run([{ name: 'timer', arguments: { action: 'set', amount: 'soon', unit: 'minutes' } }]); assert.deepEqual(bad.commands, [], 'arguments toolOutcome cannot use: no command'); assert.equal(bad.first, 'timer', 'it still named it'); assert.ok(bad.tried, 'and says what it tried');
@@ -190,17 +192,17 @@ await provesAsync({ ...C, id: 'v6888.s4.r2.every_decide_schema_a_form_sends_pass
   assert.ok(seen > 50); for (const n of ['TaiMacCommandAct']) assert.ok(names.has(n), `${n} was sent and checked`); assert.equal(names.size, 1, 'no other question is sent');
   for (const [label, choices] of variants) {
     const tools = commandTools(choices); assert.equal(appleToolDeclsProblem(tools), null, `commandTools (${label}): ${appleToolDeclsProblem(tools)}`);
-    assert.equal(tools.length, (choices.shortcuts ?? []).length ? 6 : 5, `${label}: six tools (D7), five without his shortcuts`); assert.ok(tools.length <= APPLE_TOOL_LIMITS.maxTools); assert.equal(tools.some(t => t.name === 'shortcut'), (choices.shortcuts ?? []).length > 0);
+    assert.equal(tools.length, (choices.shortcuts ?? []).length ? 7 : 6, `${label}: seven tools (D7, s10 A1: in_app last), six without his shortcuts`); assert.ok(tools.length <= APPLE_TOOL_LIMITS.maxTools); assert.equal(tools.some(t => t.name === 'shortcut'), (choices.shortcuts ?? []).length > 0);
     for (const t of tools) { assert.ok(t.description.length >= 1 && t.description.length <= APPLE_TOOL_LIMITS.maxDescriptionChars, t.name); assert.ok(t.fields.length <= APPLE_TOOL_LIMITS.maxFields); for (const f of t.fields) { assert.ok(APPLE_TOOL_FIELD_KINDS.includes(f.kind), `${t.name}.${f.name}: ${f.kind}`); assert.ok(f.description.length <= 200); if (f.kind === 'enum') assert.ok(f.choices!.length > 0); } }
     assert.deepEqual(tools.find(t => t.name === 'open')!.fields.find(f => f.name === 'browser')!.choices, ['default', ...(choices.browsers ?? [])], 'his browsers, however many');
   }
-  assert.deepEqual(commandTools(CHOICES).map(t => t.name), ['open', 'media', 'play', 'timer', 'shortcut', 'add']);
+  assert.deepEqual(commandTools(CHOICES).map(t => t.name), ['open', 'media', 'play', 'timer', 'shortcut', 'add', 'in_app']);
   assert.deepEqual(commandTools(CHOICES).find(t => t.name === 'add')!.fields.map(f => [f.name, f.kind, f.choices]), [['what', 'enum', ['event', 'reminder']]], 'an event or a reminder: one enum argument');
 });
 
 proves({ ...C, id: 'v6888.s4.r2.KIND_COVERS_covers_every_tool_every_kind_the_tools_reach_and_the_read_is_simple_on_six_kinds', sourceRef: 'router/commandRead.ts KIND_COVERS, READ_KINDS, commandTools; LIVE_COMMAND_READ, LIVE_COMMAND_KINDS, commandReadNow' }, () => {
   const sample = new Set<string>(READ_KINDS);
-  for (const n of commandTools(CHOICES).map(t => t.name)) { assert.ok(n in KIND_COVERS, `${n} is covered`); assert.ok(KIND_COVERS[n]!.length >= 1 && KIND_COVERS[n]!.every(k => sample.has(k)), `${n} covers read kinds`); }
+  for (const n of commandTools(CHOICES).map(t => t.name)) { assert.ok(n in KIND_COVERS, `${n} is covered`); assert.ok((n === 'in_app' ? KIND_COVERS[n]!.length === 0 : KIND_COVERS[n]!.length >= 1) && KIND_COVERS[n]!.every(k => sample.has(k)), `${n} covers read kinds (s10 A1: in_app is no read kind, it covers none)`); }
   assert.ok(!('none' in KIND_COVERS), 'none covers no kind'); assert.deepEqual([...KIND_COVERS.open!], ['open_app', 'browser'], 'open covers opening an app and a page or a search'); assert.deepEqual([...KIND_COVERS.add!], ['calendar_event', 'reminder'], 'add covers an event and a reminder'); assert.ok(!('add_event' in KIND_COVERS) && !('add_reminder' in KIND_COVERS), 'the two single tools are gone');
   // every read kind is reachable by the tools
   const covered = (ns: string[], map: Readonly<Record<string, readonly string[]>>) => new Set(ns.flatMap(n => [...(map[n] ?? [])]));

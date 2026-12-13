@@ -285,13 +285,13 @@ proves({ ...C, id: 'v6888.s3.c4.the_two_new_cards_and_the_timer_field_are_declar
 
 /* ── C5: an event or a reminder is a command like the others ── */
 await provesAsync({ ...C, id: 'v6888.s3.c5.add_event_and_add_reminder_reach_the_exact_drafts_with_his_words_from_the_tool_on_this_mac_and_the_read', sourceRef: 'turn/deepTools.ts macCommandOf; router/commandRead.ts commandOfReading; mac/commands.ts step → addEventFromWords / addReminderFromWords' }, async () => {
-  const SAID = 'Put dinner with Sam on the calendar for Friday at 7pm';
+  const SAID = 'Add Dentist on Friday at 3 PM', REMIND = 'Remind me to call the venue tomorrow at 3 PM', TODAY = new Date(2030, 0, 9, 9, 0); // s10 (A2): a fixed today; the reader needs a whole draft
   assert.deepEqual(macCommandOf('add_event', {}, SAID), { kind: 'add_event', said: SAID }, 'the tool takes no arguments: his words'); assert.deepEqual(macCommandOf('on_this_mac', { kind: 'add_event' }, SAID), { kind: 'add_event', said: SAID });
-  assert.deepEqual(macCommandOf('add_reminder', {}, 'Remind me to stretch'), { kind: 'add_reminder', said: 'Remind me to stretch' }); assert.deepEqual(macCommandOf('on_this_mac', { kind: 'add_reminder' }, 'Remind me to stretch'), { kind: 'add_reminder', said: 'Remind me to stretch' });
+  assert.deepEqual(macCommandOf('add_reminder', {}, REMIND), { kind: 'add_reminder', said: REMIND }); assert.deepEqual(macCommandOf('on_this_mac', { kind: 'add_reminder' }, REMIND), { kind: 'add_reminder', said: REMIND });
   assert.equal(macCommandOf('add_event', {}, ''), null, 'no words, no draft'); assert.equal(macCommandOf('add_reminder', {}, '   '), null);
-  assert.deepEqual(commandOfReading(readingOf('calendar_event', {})!, `  ${SAID}  `), { kind: 'add_event', said: SAID }, 'the read: his words, trimmed'); assert.deepEqual(commandOfReading(readingOf('reminder', {})!, 'Remind me to stretch'), { kind: 'add_reminder', said: 'Remind me to stretch' });
-  assert.equal(commandOfReading(readingOf('calendar_event', {})!, ''), null); assert.equal(commandOfReading(readingOf('reminder', {})!, '   '), null);
-  assert.equal(commandOfReading(readingOf('calendar_event', {})!, 'x'.repeat(900))!.kind, 'add_event'); assert.equal((commandOfReading(readingOf('reminder', {})!, 'y'.repeat(900)) as { said: string }).said.length, 500, 'bounded');
+  assert.deepEqual(commandOfReading(readingOf('calendar_event', {})!, `  ${SAID}  `, TODAY), { kind: 'add_event', said: SAID }, 'the read: his words, trimmed'); assert.deepEqual(commandOfReading(readingOf('reminder', {})!, REMIND, TODAY), { kind: 'add_reminder', said: REMIND });
+  assert.equal(commandOfReading(readingOf('calendar_event', {})!, '', TODAY), null); assert.equal(commandOfReading(readingOf('reminder', {})!, '   ', TODAY), null);
+  assert.equal(commandOfReading(readingOf('calendar_event', {})!, `${SAID} ${'x'.repeat(900)}`, TODAY)!.kind, 'add_event'); assert.equal((commandOfReading(readingOf('reminder', {})!, `${REMIND} ${'y'.repeat(900)}`, TODAY) as { said: string }).said.length, 500, 'bounded');
   for (const name of ['open_in_browser', 'add_event', 'add_reminder']) { assert.ok(MAC_COMMAND_TOOLS.has(name), `${name} is a Mac command tool`); assert.equal(TOOL_ACT[name], 'command'); }
   for (const k of ['browser', 'add_event', 'add_reminder']) assert.ok((ON_THIS_MAC_KINDS as readonly string[]).includes(k), `on_this_mac has ${k}`);
   assert.deepEqual(['open_in_browser', 'add_event', 'add_reminder'].filter(n => !MAC_TOOLS.some(t => t.function.name === n)), [], 'the three are in the Mac tools');
@@ -302,13 +302,13 @@ await provesAsync({ ...C, id: 'v6888.s3.c5.add_event_and_add_reminder_reach_the_
   const addEvent = (async (said: string) => { events.push(said); return { text: 'Added “Dinner with Sam”: Friday.', reason: 'x', made: true }; }) as never, addReminder = (async (said: string) => { reminders.push(said); return { text: 'Made “Stretch” in Reminders.', reason: 'x', made: true }; }) as never;
   const a = ctx(), line = await runMacCommands([macCommandOf('add_event', {}, SAID)!], a.c, 'conductor', { addEvent, addReminder, snapshot: noSnapshot });
   assert.equal(line, 'Added “Dinner with Sam”: Friday.'); assert.deepEqual(events, [SAID]); assert.equal(a.routes[0]!.macCommand.kind, 'add_event'); assert.equal(a.routes[0]!.macCommand.outcome, 'done'); assert.equal(a.routes[0]!.macCommand.by, 'deep-brain');
-  const b = ctx(), l2 = await runMacCommands([commandOfReading(readingOf('reminder', {})!, 'Remind me to stretch')!], b.c, 'owner-intent', { addEvent, addReminder }); assert.equal(l2, 'Made “Stretch” in Reminders.'); assert.deepEqual(reminders, ['Remind me to stretch']); assert.equal(b.routes[0]!.macCommand.outcome, 'done'); assert.equal(b.routes[0]!.macCommand.by, 'command-read');
+  const b = ctx(), l2 = await runMacCommands([commandOfReading(readingOf('reminder', {})!, REMIND, TODAY)!], b.c, 'owner-intent', { addEvent, addReminder }); assert.equal(l2, 'Made “Stretch” in Reminders.'); assert.deepEqual(reminders, [REMIND]); assert.equal(b.routes[0]!.macCommand.outcome, 'done'); assert.equal(b.routes[0]!.macCommand.by, 'command-read');
   // not made: said as it is, never done, and a second command is not run
   const no = (async () => ({ text: 'Okay, I didn’t add “Dinner with Sam”. Nothing was written to your calendar.', reason: 'x', made: false })) as never;
   const c = ctx(), l3 = await runMacCommands([{ kind: 'add_event', said: SAID }, { kind: 'open_app', name: 'Notes' }], c.c, 'owner-intent', { addEvent: no, addReminder });
   assert.equal(l3, 'Okay, I didn’t add “Dinner with Sam”. Nothing was written to your calendar.'); assert.notEqual(c.routes[0]!.macCommand.outcome, 'done', 'a declined or unclear add is not done'); assert.equal(c.routes[0]!.macCommand.outcome, 'not-done'); assert.equal(c.routes[0]!.macCommand.notRun, 'open_app');
   // two: an add then another command, in his order, when it was made
-  const d = ctx(), l4 = await runMacCommands([{ kind: 'add_reminder', said: 'Remind me to stretch' }, TIMER(30, 'seconds')], d.c, 'owner-intent', { addEvent, addReminder, ...stub(timerValue()), snapshot: noSnapshot });
+  const d = ctx(), l4 = await runMacCommands([{ kind: 'add_reminder', said: REMIND }, TIMER(30, 'seconds')], d.c, 'owner-intent', { addEvent, addReminder, ...stub(timerValue()), snapshot: noSnapshot });
   assert.equal(l4, 'Made “Stretch” in Reminders. Timer set for 30 seconds.'); assert.equal(d.routes[0]!.macCommand.then.kind, 'set_timer');
 });
 

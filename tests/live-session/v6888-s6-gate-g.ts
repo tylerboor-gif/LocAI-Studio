@@ -112,7 +112,7 @@ await provesAsync({ ...C, id: 'v6888.s6.g4.an_app_that_is_not_found_a_timer_that
   // not checked when the choice is left out (the browser check needs no choice: it reads only the command)
   const bare = await readBy([OPEN_NOPE], CHOICES); assert.equal(bare.commands.length, 1, 'no appFound: any app is acted on'); assert.equal((await readBy([TIMER_CANCEL], CHOICES)).commands.length, 1, 'no timersRunning: a cancel is acted on');
   assert.deepEqual((await readBy([searchOf('desk lamps')], CHOICES)).commands, [], 'the search check is made with no choice at all');
-  const calendar = await readCommand('A made-up request to add dinner.', { candidate: 'simple', choices: { ...CHOICES, appFound: () => false, timersRunning: () => 0 }, now: clock(), ask: ACT_YES, askTools: async () => ({ calls: [{ name: 'add', arguments: { what: 'event' } }], ms: 1 }) }); assert.equal(calendar.commands.length, 1, 'an event is checked against nothing');
+  const calendar = await readCommand('Add Dentist on Friday at 3 PM', { candidate: 'simple', choices: { ...CHOICES, today: () => new Date(2030, 0, 9, 9, 0), appFound: () => false, timersRunning: () => 0 }, now: clock(), ask: ACT_YES, askTools: async () => ({ calls: [{ name: 'add', arguments: { what: 'event' } }], ms: 1 }) }); assert.equal(calendar.commands.length, 1, 'an event is checked against nothing');
 });
 
 const NATIVE_OK = (result: unknown) => new Response(`${JSON.stringify({ t: 'result', result, receipt: { callId: 'c-1', ms: 1 } })}\n`);

@@ -54,7 +54,10 @@ const KEPT_BEFORE_LINE = "You already kept this in Ty's Memory earlier in this c
 export const calculatedLine = (expression: string, result: string) => `LocAI worked out ${expression} exactly: it is ${result}. Give Ty this result; do not work it out again yourself.`;
 export const NOT_CALCULATED_LINE = 'LocAI could not work that out as arithmetic. Do not give a number you worked out yourself; say plainly that you could not calculate it, and what you would need.';
 /** v6.8.8.8 s3 (A1): what the seat is handed after her look-up read no page. */
-export const unreadLine = (query: string) => `LocAI searched the web for "${query.slice(0, 200)}", but no page it found could be read or used. Answer Ty from what you know yourself, and say in a few words that the pages could not be read. Do not offer to search again.`;
+/* v6.8.8.8 s10 (A5). Ty's run of 12-13: when no page could be read she answered from what she knew and then spoke of pages
+   she could not read. The search is LocAI's affair: she is told only to answer, in one positive line (LOOK_UP_RULE is
+   unchanged in this build). */
+export const UNREAD_LINE = 'Answer Ty directly from what you know.';
 const NOT_KEPT_BEFORE_LINE = 'Ty asked you to keep this earlier in this conversation; it was not kept, and LocAI told him why. Do not say you kept it and do not offer to try again; answer anything else he said briefly.';
 /** v6.8.8.7 s5 (F6): the tools that are Mac commands. */
 export const MAC_COMMAND_TOOLS: ReadonlySet<string> = new Set(['open_app', 'control_media', 'run_shortcut', 'set_timer', 'cancel_timer', 'time_left', /** v6.8.8.8 s2 (P2) */ 'on_this_mac', /** v6.8.8.8 s9 (H2) */ 'type_in_app', /** v6.8.8.8 s3 (C3, C5) */ 'open_in_browser', 'add_event', 'add_reminder']);
@@ -136,7 +139,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
          look-up that read no page ended the turn with LocAI's line, and the deep brain that asked for it was never told.
          Now it is told the pages could not be read and answers from what it knows, saying so in a few words; LocAI's line
          is not the reply (webLookup.ts answerUnread). The lead she already said stays first. */
-      if (r.outcome === 'nothing-found') return said(`${r.text}${await seat.respond(text, { ...again, unread: unreadLine(query) })}`);
+      if (r.outcome === 'nothing-found') return said(`${r.text}${await seat.respond(text, { ...again, unread: UNREAD_LINE })}`);
       if (!r.answered && r.text) context.onText?.(r.text);
       return said(r.text);
     }
