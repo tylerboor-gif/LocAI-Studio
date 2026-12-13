@@ -364,7 +364,10 @@ final class VoiceTurnEngine {
         for h in herSounds.reversed() {
             let end = h.end ?? now ?? h.start
             if h.heard {
-                if s >= h.start - slack && s < end - slack { return "her-audio-again" }
+                // v6.8.8.8 s9A (B11): Apple's recognizer can carry a finished reply's stale audio start onto a turn he spoke
+                // after her playback ended (Ty's 12-13 log: u4/u5 with 15 voiced buffers, u11 with 51). Once her playback
+                // is over, a turn with sustained live voice outside it is his, not her audio re-reported.
+                if s >= h.start - slack && s < end - slack && !liveSpeechAfterHer() { return "her-audio-again" }
                 continue
             }
             guard s <= end + tail, e >= h.start - slack else { continue }
@@ -373,6 +376,12 @@ final class VoiceTurnEngine {
         }
         return nil
     }
+    /// v6.8.8.8 s9A (B11): voiced buffers counted while she was not playing, at which a turn holds sustained live speech
+    /// of his. Not a tunable or a calibration value: the guard of one rule (`her-audio-again`), proven by the simulation's
+    /// row B11 (live speech with a stale audio start survives; late echo with no live voice is still dropped).
+    static let liveSpeechBuffers = 10
+    /// B11: her playback is over and the turn has sustained live voice of its own, outside her playback.
+    func liveSpeechAfterHer() -> Bool { !playbackActive(at: now()) && turnVoicedOutsideHer >= VoiceTurnEngine.liveSpeechBuffers }
     /// A turn judged hers (or dropped as speech over her): later results that begin inside its audio are hers too.
     private func rememberHerAudio(text: String) {
         // A final's range is the recognised speech; a partial's end is only where the recognizer's clock was. The window
@@ -544,7 +553,7 @@ final class VoiceTurnEngine {
         // v6.8.8.4 A2: while her acknowledgment sounds, the microphone hears her: nothing of it is his voice or his level.
         if ackSounding(at: t) && !playbackActive(at: t) { noteLevel(rms, at: t, voiced: false); return }
         let voicedNow = playbackActive(at: t) ? rms > currentThreshold() : rms > noiseFloor * 2
-        if voicedNow { lastVoicedAt = t; turnVoicedBuffers += 1 }
+        if voicedNow { lastVoicedAt = t; turnVoicedBuffers += 1; if !playbackActive(at: t) { turnVoicedOutsideHer += 1 } }
         // K3: live voice at his level after her playback ended, in a turn that began over her (see turnVoicedAfterPlaybackMs).
         if turnDuringPlayback && !turnBargeConfirmed && !playbackActive(at: t) && rms > hisLevelAfterPlayback() {
             turnVoicedAfterPlaybackMs += durationMs ?? VoiceTurnEngine.referenceBufferMs
@@ -749,6 +758,8 @@ final class VoiceTurnEngine {
     private var turnContinues = false
     /// v6.8.8.4 A2: buffers of this turn at the voiced level (0 = a quiet microphone: the close keeps the timer alone).
     private var turnVoicedBuffers = 0
+    /// B11: the turn's voiced buffers while she was not playing.
+    private var turnVoicedOutsideHer = 0
     /// v6.8.8.4 A6 (item 6): the level of every buffer handed to the recognizer while this turn was open (mean and peak,
     /// per mille of RMS; numbers only, no audio): the baseline a trial of another recognizer is measured against.
     private var turnAsrSum: Float = 0, turnAsrN = 0, turnAsrPeak: Float = 0
@@ -863,7 +874,7 @@ final class VoiceTurnEngine {
         turnPlaybackWordCount = 0; turnVoicedAfterPlaybackMs = 0; turnYielded = false
         turnAudioStart = nil; turnRevision = 0; turnResponseStarted = false; turnBeganInPlayback = false
         carriedPrefix = []
-        turnContinues = false; turnVoicedBuffers = 0; closeFallback = nil; closeWaitSince = nil
+        turnContinues = false; turnVoicedBuffers = 0; turnVoicedOutsideHer = 0; closeFallback = nil; closeWaitSince = nil
         turnAsrSum = 0; turnAsrN = 0; turnAsrPeak = 0; turnFinalAudioEnd = nil
         if let a = scoreAsk { a.timer.cancel(); scoreAsk = nil }   // Gate C1: an ask or a hold never outlives its turn
         holding = false; turnSmart = [:]
@@ -1193,7 +1204,7 @@ final class VoiceTurnEngine {
         if !turnDuringPlayback, let rule = fromHer(text: text) {
             bump("herTurnsDropped.\(rule)")
             rememberHerAudio(text: text)
-            note("suppressed", ["turnId": turnId, "reason": rule, "chars": text.count, "voicedBuffers": turnVoicedBuffers].merging(asrLevelFields()) { a, _ in a })
+            note("suppressed", ["turnId": turnId, "reason": rule, "chars": text.count, "voicedBuffers": turnVoicedBuffers, "voicedOutsideHer": turnVoicedOutsideHer].merging(asrLevelFields()) { a, _ in a })
             emit("echoSuppressed", ["turnId": turnId, "chars": text.count, "reason": rule])
             newTurn(); return
         }
