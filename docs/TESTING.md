@@ -82,7 +82,7 @@ The selector is `scripts/quick-lane.mjs`. Its data:
 
 It selects a test when the test itself changed, when the change touches a file the test imports directly (including through `tests/support/` helpers), or when it touches a path the test reads by name. A test that walks a whole folder, such as `src`, is also selected, but that doesn't count as coverage of the file, so E2 can still apply. Script tests (`scripts/**/*.test.mjs`) run with `node --test` and are selected by import.
 
-**Swift simulations:** twenty live-session tests compile Swift, all listed in `REQUIRES_SWIFT_TESTS`. Without `swiftc` (for example in Claude Code's Linux container) they report NOT RUN (needs macOS): neither a pass nor a fail. Any other failure in them still fails. The sandbox Mac runs them in `sandbox-ci`; a Swift change is also compiled there on push by the screen-geometry diagnostic (all eight native simulations), before a grid is started.
+**Swift simulations:** twenty-two live-session tests compile Swift, all listed in `REQUIRES_SWIFT_TESTS` (`src/utils/bench/suites.ts`). Without `swiftc` (for example in Claude Code's Linux container) they report NOT RUN (needs macOS): neither a pass nor a fail. The ones that compile only Foundation-only Swift (the rules files, `BargeIn.swift`, `MusicLibrary.swift` without its framework) also run in a Linux container when `LOCAI_SWIFTC` points at a Linux Swift toolchain; the ones that need AppKit, Accessibility or Speech run only on the CI Mac. Any other failure in them still fails. The sandbox Mac runs them in `sandbox-ci`; a Swift change is also compiled there on push by the screen-geometry diagnostic (all eight native simulations), before a grid is started.
 
 ## Boot check (every builder, before every push)
 

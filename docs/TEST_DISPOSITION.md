@@ -1191,3 +1191,32 @@ What she can do, added: a timer of any length he says in his unit (C1), somethin
 | `tests/mounted-ui/v6888-s9-gate-p-ui.tsx` | Keep | Change-impact | New (s9 Track 2, Gate P): the Ask Cloud Pro pill, the Deep brain selector's Cloud Pro, the chip's Cloud Pro count. |
 | `tests/mounted-ui/v6883-corrective-g2b.tsx` | Rewrite | unchanged | Rule 19 (s9 P2): the Deep brain segment's save is read by `loadDeepBrainChoice` (the selector now holds Cloud Pro, whose seat reads `pcc`). |
 | `tests/mounted-ui/v6887-s2-depth-chart-ui.tsx` | Rewrite | unchanged | Rule 19 (s9 P1): with no offer, `DeepChoicePills` shows only "Ask Cloud Pro" (was: nothing). |
+
+## v6.8.8.8 session 9A: new tests, rule 19 and retired tests
+
+| File | Disposition | Tier | Note |
+|---|---|---|---|
+| `tests/live-session/v6888-s9a-gate-b.ts` | Keep | Change-impact | New (s9A Track 1, Gate B): LocAI's own window passed over (`skippedOwn`, `own-only`), a Chrome page read with its page and tab-strip counts in Activity, typing bound to the app before the card (pid, bundle id, `afterOpen`, no document), paused seeds, the scan note and the paused lines (13 behaviour checks), and 4 SOURCE ONLY Swift checks (B1 live state, B4 watcher at init, B5 read-back fold, B6 bring-forward). |
+| `tests/live-session/v6888-s9a-name-fold-native.ts` | Keep (`requiresSwift`) | Change-impact | New (s9A C1, C3): compiles `Senses/MusicLibrary.swift` (Foundation only) and proves the Swift `nameFold` and `libraryNear` equal the JS twins on `NAME_FOLD_CASES` plus extras and a made-up library; NOT RUN without a toolchain. Replaces the source-text test of the Swift `musicLibraryKey` (rule 19). |
+| `tests/live-session/v6888-s9a-b11-voice.ts` | Keep (`requiresSwift`) | Change-impact | New (s9A B11): the barge-in simulation's rows B11a (live speech after her end with a stale recognizer audio start stays his; fails without the guard) and B11b (the same start with no live voice is still `her-audio-again`). |
+| `tests/live-session/v6888-s9a-gate-c.ts` | Keep | Change-impact | New (s9A Track 2, Gate C): names by the one rule (`foldedRunOf`, `playCandidates`, `musicLibraryFind` through the stand-in Senses' `media.library` `anyOf`), the canonical play, a reminder retried without the timer tool, the early read registered at `prepare` (`earlyMissCode`). |
+| `tests/live-session/v6888-s9a-gate-d.ts` | Keep | Change-impact | New (s9A Track 2, Gate D): `look_up`'s one rule at the private cloud's, the paid engine's and Cloud Pro's seams; Cloud Pro first under the standing choice with the hand-off token (never said, the stage line, the limit once, tried, `isHandOff`); the paid brain's `read_window` on the desk switch alone. |
+| `tests/live-session/v6888-s9a-gate-e.ts` | Keep | Change-impact | New (s9A Track 2, E1, E4): the settings at a conversation's start in the session evidence, its projection and the transcript JSON (codes and counts only), `shortcutFilterCounts` and `vocabularyNow().leftOut`. |
+| `tests/mounted-ui/v6888-s9a-gate-ef-ui.tsx` | Keep | Change-impact | New (s9A Track 2, E3, F1): the Skills card's teacher line (only when the newest teacher pass ended `no-paid-turns`) and Activity's inspector above its day rows. |
+| `scripts/probe/hands-front.test.mjs` | Keep | Script test | New (s9A B8): the `hands-front` probe's verdict order, its made-up pages, `senses()` parsing, every NOT RUN path (nothing opened or typed), one full stubbed path (receipt hygiene; cleanup names the practice profile only), its `probe-list.json` registration. |
+| `scripts/probe/turn-1-s9a.test.mjs` | Keep | Script test | New (s9A C4, C6, D1, E4, E5): `turnTimesMetrics` (`checkRefused*`, `plainLookUps`, `readEarlyFailed`, `readEarlyNotAsked`), ordinals in `sentenceOf`, the `vocabularyMetrics` shortcut counts. |
+| `scripts/tai-store/sleep-read-step.test.mjs` | Keep | Script test | New (s9A E2): `history().passes[i].readStep` codes from a made-up journal; `nightReport` `readStep` and `nightLearnMetrics` `readStepPlanned`, `readStepRan`, `p<n>ReadEnd<Code>`. |
+| `tests/support/hands-front/main.swift` | Retired | n/a | Rule 19 (s9A A1): the CI harness of the old native test; the probe asks the running LocAI Senses instead. |
+| `scripts/tai-native/music-library.test.mjs` | Rewrite in part | unchanged | Rule 19 (s9A C1): the `musicLibraryKey` cases test and the source-text test of the Swift `musicLibraryKey` are retired (the spaced key is gone); the Swift `nameFold` is run and compared in `v6888-s9a-name-fold-native.ts`. |
+| `tests/live-session/v6888-s9-gate-h.ts` | Rewrite | unchanged | Rule 19 (s9A B2, B6, B7, D3): typing finds the app first; the seeds are no longer sent in `neverTouch` (`pausedSeeds` instead); the never-touch and paused line wording; the desk switch alone hands the paid brain `read_window`. |
+| `tests/mounted-ui/v6888-s9-gate-h-cards.tsx` | Rewrite | unchanged | Rule 19 (s9A B7): each seed's "Pause", "Take off" and "Put back" replace "always on". |
+| `tests/live-session/v6888-s4-gate-w.ts` | Rewrite | unchanged | Rule 19 (s9A B6): typing's native calls begin with `hands.target`. |
+| `tests/live-session/v6888-s8-gate-v.ts` | Rewrite | unchanged | Rule 19 (s9A C4): the hybrid registers its early gate at `prepare` and unregisters at `close`. |
+| `tests/live-session/v6888-s8-gate-v-page.ts` | Rewrite | unchanged | Rule 19 (s9A E4): `vocabularyNow` and the start's vocabulary carry `leftOut`. |
+| `tests/live-session/v6888-s9-gate-p.ts` | Rewrite | unchanged | Rule 19 (s9A D2, P2): Cloud Pro answers first under the standing choice; a tool turn only through the hand-off token. |
+| `tests/live-session/v6888-s9-gate-y.ts` | Rewrite | unchanged | Rule 19 (s9A E4, C5): the start's `leftOut` (Y4); Y2's sentence has no clock time. |
+| `scripts/probe/replay-commands.test.mjs` | Rewrite | unchanged | Rule 19 (s9A C1, C5): the first set is 57/35/12 with a library; the 56/57 line; the held set 56/35/12. |
+| `scripts/tai-store/night-report.test.mjs` | Rewrite | unchanged | Rule 19 (s9A E2): `readStep` in the per-pass item; `readStepPlanned`, `readStepRan`. |
+| `scripts/probe/command-samples-held.test.mjs` | Rewrite | unchanged | Rule 19 (s9A C5): the held set has 56 commands and 35 stays (h-n35 moved to the commands). |
+
+Extended in s9A, no disposition change: `scripts/tai-native/fixture-senses-hands.test.mjs`, `fixture-senses-media.test.mjs`, `hands-policy.test.mjs`, `hands-acts.test.mjs`, `tests/support/hands-rules/main.swift`, `tests/support/voice-bargein/scenarios.swift`.
