@@ -33,13 +33,13 @@ const C = { claim: undefined as never, evidence: 'production-behavior' as const 
 const names = (l: ReadonlyArray<{ function: { name: string } }>) => l.map(t => t.function.name);
 const FIVE = ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait'];
 const SHORT = [...FIVE, 'calculate', 'on_this_mac'];
-const FULL = [...FIVE, 'calculate', 'open_app', 'control_media', 'open_in_browser', 'add_event', 'add_reminder', 'set_timer', 'cancel_timer', 'time_left'];   // v6.8.8.8 s3 Gate C: the browser, an event and a reminder join
+const FULL = [...FIVE, 'calculate', 'open_app', 'control_media', 'open_in_browser', 'add_event', 'add_reminder', 'set_timer', 'cancel_timer', 'time_left', 'read_window', 'type_in_app'];   // v6.8.8.8 s3 Gate C: the browser, an event and a reminder join
 
 /* ── P1 ── */
 proves({ ...C, id: 'v6888.s2.p1.the_live_list_is_short_for_the_private_cloud_full_for_the_paid_model_and_turnToolsNow_is_the_full_list', sourceRef: 'router/intents.ts LIVE_DEEP_TOOL_LIST; turn/tools.ts DEEP_TOOL_LISTS, turnToolsFor, turnToolsNow' }, () => {
   assert.deepEqual(LIVE_DEEP_TOOL_LIST, { pcc: 'short', paid: 'full' }, 'v6.8.8.8 s3 (A0): the private cloud is handed the short list live, the paid model keeps the full one');
   assert.deepEqual([...DEEP_TOOL_LISTS], ['full', 'short']);
-  assert.deepEqual(turnToolsNow(), turnToolsFor('full')); assert.deepEqual(names(turnToolsFor('full')), FULL); assert.equal(turnToolsFor('full').length, 14, 'v6.8.8.8 s3 Gate C: 14 (was 11)');
+  assert.deepEqual(turnToolsNow(), turnToolsFor('full')); assert.deepEqual(names(turnToolsFor('full')), FULL); assert.equal(turnToolsFor('full').length, 16, 'v6.8.8.8 s3 Gate C: 14 (was 11); s9 Gates H1, H2: 16 with read_window and type_in_app');
   const o = { shortcuts: [{ name: 'Morning', approval: 'free' as const }], errandQuestion: 'Which day?' };
   assert.deepEqual(turnToolsNow(o), turnToolsFor('full', o), 'with inputs too');
   assert.deepEqual(deepToolList('pcc'), 'short'); assert.equal(deepToolList('paid'), 'full');
@@ -57,7 +57,7 @@ proves({ ...C, id: 'v6888.s2.p1.the_short_list_is_the_five_calculate_and_on_this
   }
   assert.deepEqual(names(turnToolsFor('nope' as never)), FULL, 'a list that does not exist is the full list');
   assert.equal(ON_THIS_MAC_TOOL.function.name, 'on_this_mac'); assert.deepEqual([...ON_THIS_MAC_KINDS], ['open_app', 'media', 'set_timer', 'cancel_timer', 'time_left', 'browser', 'add_event', 'add_reminder']);
-  assert.deepEqual(Object.keys(ON_THIS_MAC_TOOL.function.parameters.properties), ['kind', 'name', 'app', 'action', 'what', 'what_is', 'amount', 'unit', 'target', 'browser', 'engine', 'label'], 'v6.8.8.8 s3 Gate C: an amount and a unit (no minutes), what to play and what it is (H7), the browser fields');
+  assert.deepEqual(Object.keys(ON_THIS_MAC_TOOL.function.parameters.properties), ['kind', 'name', 'app', 'text', 'action', 'what', 'what_is', 'amount', 'unit', 'target', 'browser', 'engine', 'label'], 'v6.8.8.8 s3 Gate C: an amount and a unit (no minutes), what to play and what it is (H7), the browser fields');
 });
 
 proves({ ...C, id: 'v6888.s2.p1.both_lists_fit_the_private_clouds_bound_with_twenty_shortcuts_and_an_errand_question', sourceRef: 'turn/tools.ts turnToolsFor; scripts/locai-pcc-service.mjs MAX_TOOLS, MAX_TOOLS_CHARS' }, () => {

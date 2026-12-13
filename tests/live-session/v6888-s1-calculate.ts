@@ -59,7 +59,7 @@ proves({ ...C, id: 'v6888.s1.d3.the_calculate_tool_its_rule_and_the_lists_that_c
   assert.equal(CALCULATE_RULE, 'For arithmetic, calculate; do not work it out yourself.'); assert.ok(TURN_TOOLS_RULE.endsWith(CALCULATE_RULE), 'the tools\' rule ends with it');
   assert.equal(TURN_TOOLS.length, 5, 'the five are still five'); assert.ok(!TURN_TOOLS.some(t => t.function.name === 'calculate'));
   const names = turnToolsNow().map(t => t.function.name); assert.deepEqual(names.slice(0, 6), ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait', 'calculate'], 'calculate right after the five');
-  assert.deepEqual(names.slice(6), ['open_app', 'control_media', 'open_in_browser', 'add_event', 'add_reminder', 'set_timer', 'cancel_timer', 'time_left']);
+  assert.deepEqual(names.slice(6), ['open_app', 'control_media', 'open_in_browser', 'add_event', 'add_reminder', 'set_timer', 'cancel_timer', 'time_left', 'read_window', 'type_in_app']);
   assert.equal(turnToolsNow({ errandQuestion: 'Which day?' }).map(t => t.function.name).at(-1), 'answer_errand');
   assert.equal(TOOL_ACT.calculate, 'answer'); assert.equal(actOfToolCalls([{ name: 'calculate' }]), 'answer', 'calculating is answering him');
   assert.equal(firstKnownCall([{ id: 'c', name: 'calculate', arguments: '{}' }])?.name, 'calculate', 'a known call for runDeepTool');

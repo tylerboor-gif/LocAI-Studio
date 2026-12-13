@@ -172,14 +172,15 @@ proves({ ...C, id: 'v6888.s4.x1.commandToolCall_then_macCommandOf_gives_back_the
   const SAID = 'Put dinner with Sam on the calendar for Friday at 7pm', SAID2 = 'Remind me to stretch in one minute';
   const cmds: MacCommand[] = [{ kind: 'open_app', name: 'Notes' }, { kind: 'media', app: 'music', action: 'play' }, { kind: 'media', app: 'spotify', action: 'next' }, { kind: 'media', app: 'tv', action: 'pause' },
     { kind: 'play', app: 'music', what: 'Made-Up Band', whatIs: 'unsure' }, { kind: 'shortcut', name: 'Yurt Lights On', input: null }, TIMER(30, 'seconds'), TIMER(2, 'hours', 'tea'), { kind: 'cancel_timer', label: null }, { kind: 'cancel_timer', label: 'tea' }, { kind: 'time_left' },
-    { kind: 'browser', browser: null, action: 'open', target: 'example.com', engine: null }, { kind: 'browser', browser: 'Safari', action: 'search', target: 'projectors', engine: 'Bing' }, { kind: 'add_event', said: SAID }, { kind: 'add_reminder', said: SAID2 }];
+    { kind: 'browser', browser: null, action: 'open', target: 'example.com', engine: null }, { kind: 'browser', browser: 'Safari', action: 'search', target: 'projectors', engine: 'Bing' }, { kind: 'add_event', said: SAID }, { kind: 'add_reminder', said: SAID2 },
+    { kind: 'read_window', app: null }, { kind: 'read_window', app: 'Notes' }, { kind: 'type_text', app: null, text: 'A made-up line.' }, { kind: 'type_text', app: 'TextEdit', text: 'Another made-up line.' }];   // s9 (H1, H2)
   assert.deepEqual([...new Set(cmds.map(c => c.kind))].sort(), [...MAC_COMMAND_KINDS].sort(), 'every kind is tried');
   const withShortcut = { shortcuts: [{ name: 'Yurt Lights On', approval: 'free' as const }] };
   const offers = { short: offeredNames(turnToolsFor('short', withShortcut)), full: offeredNames(turnToolsFor('full', withShortcut)) }, noShortcuts = { short: SHORT, full: FULL };
   for (const list of ['short', 'full'] as const) for (const cmd of cmds) {
     const said = cmd.kind === 'add_event' ? SAID : cmd.kind === 'add_reminder' ? SAID2 : '';
     const call = commandToolCall(cmd, offers[list]); assert.ok(call, `${list}: ${cmd.kind} can be written`);
-    const own = { open_app: 'open_app', media: 'control_media', play: 'control_media', shortcut: 'run_shortcut', set_timer: 'set_timer', cancel_timer: 'cancel_timer', time_left: 'time_left', browser: 'open_in_browser', add_event: 'add_event', add_reminder: 'add_reminder' }[cmd.kind];
+    const own = { open_app: 'open_app', media: 'control_media', play: 'control_media', shortcut: 'run_shortcut', set_timer: 'set_timer', cancel_timer: 'cancel_timer', time_left: 'time_left', browser: 'open_in_browser', add_event: 'add_event', add_reminder: 'add_reminder', read_window: 'read_window', type_text: 'type_in_app' }[cmd.kind];
     assert.equal(call!.name, cmd.kind === 'shortcut' ? 'run_shortcut' : list === 'short' ? 'on_this_mac' : own, `${list}: ${cmd.kind} is written as the tool that list offers`);
     assert.deepEqual(macCommandOf(call!.name, call!.args, said), cmd, `${list}: ${cmd.kind} comes back the same`);
     assert.ok(offers[list]!.has(call!.name), 'and it is a tool the request carries');

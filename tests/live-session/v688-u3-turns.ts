@@ -109,7 +109,7 @@ await provesAsync({ ...C, id: 'v688.u3.a_desk_look_is_written_to_activity_throug
     assert.ok(!JSON.stringify(e).includes('data:image'), 'no picture in the ledger');
     // The ledger still keeps every other read out: the set is named, not "any read".
     // v6.8.8 Gate A2 (A2-5): a voice start that could not start is recorded too (locai-voice, voice.mic.start).
-    assert.deepEqual(RECORDED_READS.map(r => r.method), ['locai-browser', 'native-sense', 'locai-voice']);
+    assert.deepEqual(RECORDED_READS.map(r => r.method), ["native-sense", "locai-browser", "native-sense", "locai-voice"]);
     const other = (o: Partial<ActivityEntryInput>) => ({ ...e, id: `act-u3-${Math.random().toString(36).slice(2, 10)}`, ...o });
     assert.throws(() => store.append(other({ capabilityId: 'sense.calendar.read' })), /effect must be one of/, 'a calendar read is not recorded');
     assert.throws(() => store.append(other({ method: 'shortcut' })), /effect must be one of/);
