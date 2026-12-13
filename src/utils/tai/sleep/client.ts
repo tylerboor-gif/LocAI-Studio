@@ -20,7 +20,12 @@ export interface SleepStatus {
   open: { passId: string; steps: number; done: number } | null;
   lastYield: { at: number; why: string } | null; unseen: number; noteDue: boolean;
   window: { startHour: number; endHour: number; quietMinutes: number; everyHours: number };
+  /** v6.8.8.8 s8 (Gate M): the private-cloud calls a pass may make in any 24 hours, and the teacher's share (absent: an
+   *  older launcher). */
+  cap?: { privateCloud: number; teacher: number; teacherUsed: number };
 }
+/** The cap in words, for Health › Sleep. Pure. */
+export const sleepCapLine = (c: SleepStatus['cap']): string | null => (c ? `Sleep makes at most ${c.privateCloud} private-cloud calls in any 24 hours (fewer when the launcher's account says so); learning from the paid model's answers takes at most ${c.teacher} of them (${c.teacherUsed} used in the last 24 hours).` : null);
 export interface SleepChange {
   id: string; at: number; passId: string; stepId: string; step: string; kind: 'memory-retire' | 'memory-demote' | 'memory-rewrite' | 'routing-pin' | 'decision-lesson' | 'note-rewrite' | 'working-habit' | 'playbook';
   /** v6.8.8.2 Gate S (S3): who proposed the change and who judged it. */

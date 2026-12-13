@@ -1103,6 +1103,8 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
     const last = js.lastFinished;
     const lastPassChanges = last ? changeList({ limit: 500 }).filter(c => c.passId === last.passId) : [];
     return {
+      // v6.8.8.8 s8 (Gate M): the most private-cloud calls a pass may make in 24 hours, and the teacher's share of them.
+      cap: { privateCloud: PCC_CALLS_PER_NIGHT, teacher: TEACHER_CALLS_PER_NIGHT, teacherUsed: teacherUsed() },
       state: running ? 'running' : st.paused ? 'paused' : idleWork() === false ? 'off' : js.open ? 'resumable' : 'idle',
       paused: !!st.paused, idleWork: idleWork() !== false, mayRunNow: g.ok, why: g.why,
       lastRunAt: js.rows.filter(r => r.type === 'plan').at(-1)?.at ?? null, lastFinishedAt: last?.at ?? null,
