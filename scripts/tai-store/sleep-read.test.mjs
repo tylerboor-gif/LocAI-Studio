@@ -272,7 +272,7 @@ test('service: the reader is given his shortcuts and an abort-aware signal; a re
   const w = world({ n: 3, readerThrows: true });
   const r = await w.svc.run({ scheduled: false });
   assert.equal(r.finished, true);
-  assert.deepEqual(w.seen.choices[0], { shortcuts: [], at: NOW - 2 * HOUR - 1000 }, 'the newest labelled turn is c1; the reader is given its own time');
+  assert.deepEqual(w.seen.choices[0], { shortcuts: [], at: NOW - HOUR }, 'the newest labelled turn (n1) is read first; the reader is given its own time');
   const rows = w.rows(); assert.equal(rows.length, 4); assert.ok(rows.every((x) => x.error === 'read-failed'));
   assert.ok(rows.filter((x) => x.label !== 'none').every((x) => x.outcome === 'missed')); assert.ok(rows.filter((x) => x.label === 'none').every((x) => x.outcome === 'right'));
 });
