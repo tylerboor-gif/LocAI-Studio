@@ -13,7 +13,7 @@ struct HandsLease {
     var steps = 0
     /// v6.8.8.8 s9 (H2.2): the lease's named scope: "practice" (LocAI's practice page in its own Chrome) or "app-window" (a
     /// real app's front window, not on the never-touch list, holding no sensitive field), with that app's pid and bundle.
-    var scope = "practice", pid: pid_t = 0, bundleId = "", neverTouch: [String] = []
+    var scope = "practice", pid: pid_t = 0, bundleId = "", neverTouch: [String] = [], pausedSeeds: [String] = []
 }
 func handsFixtureURL(_ raw: String) -> Bool {
     guard let url = URLComponents(string: raw), url.scheme == "http", ["localhost", "127.0.0.1"].contains(url.host ?? ""),
@@ -65,10 +65,20 @@ final class HandsExecutorModule: BrokerModule, @unchecked Sendable {
                     // H2.2: the app he means (the one in front, or one he named), never one on his never-touch list.
                     guard self.lease == nil else { throw HandsError.refused("Release the previous lease first.") }
                     guard AXIsProcessTrusted() else { throw HandsError.refused("macOS has not allowed LocAI Senses Accessibility: System Settings › Privacy & Security › Accessibility › LocAI Senses.") }
-                    let added = ((call.args["neverTouch"] as? [Any]) ?? []).compactMap { $0 as? String }.prefix(100).map { String($0.prefix(200)) }
-                    guard let app = handsAppTarget(named: (call.args["app"] as? String).map { String($0.prefix(80)) }) else { throw HandsError.refused("No app by that name is running, or none is in front.") }
+                    let added = handsStrings(call.args["neverTouch"]), paused = handsStrings(call.args["pausedSeeds"])
+                    // s9A (B1, B6): the app is the one the page bound the typing to before he answered (its pid and bundle id,
+                    // from hands.target), read live now; without one, the window she would read (LocAI's own passed over).
+                    let app: HandsAppTarget
+                    if let pid = call.args["pid"] as? Int, pid > 0 {
+                        guard let live = handsLiveApp(pid_t(pid)) else { throw HandsError.refused("That app is not running any more, so she typed nothing.") }
+                        app = live.target
+                    } else {
+                        let pick = await handsPickWindow(named: (call.args["app"] as? String).map { String($0.prefix(80)) }, own: handsOwnPage(call.args))
+                        guard case let .window(found, _, _, _) = pick else { if case let .none(_, line) = pick { throw HandsError.refused(line) }; throw HandsError.refused("No app is in front.") }
+                        app = found.target
+                    }
                     if let want = call.args["bundleId"] as? String, !want.isEmpty, want != app.bundleId { throw HandsError.stale }
-                    if handsNeverTouch(bundleId: app.bundleId, added: Array(added)) { throw HandsError.refused("\(app.name) is on your never-touch list, so she does not type in it.") }
+                    if handsNeverTouch(bundleId: app.bundleId, added: added, pausedSeeds: paused) { throw HandsError.refused("\(app.name) is on your never-touch list, so she does not type in it.") }
                     // The same supervision and quiet wait as the practice page: she starts only once he has let go.
                     guard self.observations.beginSupervision() else { throw HandsError.diagnosed(.monitorSilent, "TIA watches your mouse and keyboard so you can take over, and has not seen them yet. Move the mouse, then ask again. Nothing was typed.", self.observations.supervisionCounts()) }
                     let waitStarted = brokerNowMs()
@@ -78,21 +88,24 @@ final class HandsExecutorModule: BrokerModule, @unchecked Sendable {
                         try Task.checkCancellation()
                     }
                     let leaseEpoch = self.observations.observationRevision, leaseInputs = self.observations.ownerInputCount
+                    // s9A (B6): his click on LocAI's card brought LocAI's window forward: bring the app back, and wait for its
+                    // window and a focused text area or field (2.5 s; 3 s right after she opened it).
+                    let ready = await handsBringForward(app, waitMs: (call.args["afterOpen"] as? Bool) == true ? 3_000 : 2_500)
+                    try Task.checkCancellation()
                     guard let window = handsFrontWindow(app) else { throw HandsError.refused("\(app.name) has no window open.") }
                     // A window holding a sensitive field is not typed in (its whole tree is walked; an incomplete walk is refused).
                     let seen = handsWindowText(window)
                     if seen.sensitive { throw HandsError.diagnosed(.sensitiveField, "\(app.name)'s window holds a password or another sensitive field, so she will not type there.", ["controls": 0]) }
                     if seen.truncated && seen.visited >= 1_500 { throw HandsError.diagnosed(.treeTruncated, "\(app.name)'s window is too large to check for a sensitive field, so she will not type there.", ["visited": seen.visited]) }
-                    let field = handsTypingField(app)
-                    if let why = field.why { throw HandsError.refused(why == "sensitive-field" ? "That field is sensitive, so she will not type there." : why == "no-focused-field" ? "Nothing in \(app.name) is ready for text: click where the text should go." : "\(app.name) does not let her type there: it offers no text insertion she can use.") }
-                    try Task.checkCancellation()
+                    guard ready.field != nil, ready.why == nil else { throw HandsError.refused(handsNotReadyLine(ready.why ?? "no-focused-field", app.name)) }
                     guard leaseEpoch == self.observations.observationRevision, !call.cancelled else { throw HandsError.diagnosed(.ownerInputPause, "You moved the mouse or typed while TIA was starting, so she paused. Nothing was typed.", self.observations.supervisionCounts()) }
                     var lease = HandsLease(id: UUID().uuidString, target: "app-\(app.pid)", taskId: taskId, document: "", taskRevision: revision,
                         observationRevision: leaseEpoch, expiresAt: brokerNowMs() + 60000, ownerInputs: leaseInputs)
-                    lease.scope = "app-window"; lease.pid = app.pid; lease.bundleId = app.bundleId; lease.neverTouch = Array(added)
+                    lease.scope = "app-window"; lease.pid = app.pid; lease.bundleId = app.bundleId; lease.neverTouch = added; lease.pausedSeeds = paused
                     self.lease = lease
-                    call.finish(["leaseId": lease.id, "target": lease.target, "expiresAt": lease.expiresAt, "maxSteps": 8, "scope": "app-window", "app": app.name, "bundleId": app.bundleId, "role": field.role,
-                                 "quietWaitMs": Int(brokerNowMs() - waitStarted), "typeStepMaxChars": handsTypeStepMaxChars]); return
+                    call.finish(["leaseId": lease.id, "target": lease.target, "expiresAt": lease.expiresAt, "maxSteps": 8, "scope": "app-window", "app": app.name, "bundleId": app.bundleId, "role": ready.role,
+                                 "quietWaitMs": Int(brokerNowMs() - waitStarted), "typeStepMaxChars": handsTypeStepMaxChars,
+                                 "front": ready.front, "frontBy": ready.frontBy, "readyWaitMs": ready.waitedMs]); return
                 }
                 if call.op == "acquire" {
                     guard self.lease == nil, let document = call.args["document"] as? String, handsFixtureURL(document) else { throw HandsError.refused("Release the previous lease and choose the local rehearsal document.") }
@@ -139,7 +152,7 @@ final class HandsExecutorModule: BrokerModule, @unchecked Sendable {
                     }
                     if let why = handsTypingRefusal(text) { throw HandsError.refused(why == "card-number" ? "She never types a card number." : why == "one-time-code" ? "She never types a one-time code." : "There was nothing to type.") }
                     let app = HandsAppTarget(pid: lease.pid, bundleId: lease.bundleId, name: NSRunningApplication(processIdentifier: lease.pid)?.localizedName ?? lease.bundleId)
-                    guard NSRunningApplication(processIdentifier: lease.pid)?.bundleIdentifier == lease.bundleId, !handsNeverTouch(bundleId: lease.bundleId, added: lease.neverTouch) else { throw HandsError.stale }
+                    guard NSRunningApplication(processIdentifier: lease.pid)?.bundleIdentifier == lease.bundleId, !handsNeverTouch(bundleId: lease.bundleId, added: lease.neverTouch, pausedSeeds: lease.pausedSeeds) else { throw HandsError.stale }
                     guard let window = handsFrontWindow(app), !handsWindowText(window).sensitive else { throw HandsError.diagnosed(.sensitiveField, "A sensitive field is in that window now, so she stopped. Nothing more was typed.", ["controls": 0]) }
                     let field = handsTypingField(app)
                     guard let element = field.field else { throw HandsError.refused(field.why == "sensitive-field" ? "That field is sensitive, so she stopped." : "\(app.name) no longer offers a text field she can type in, so she stopped.") }

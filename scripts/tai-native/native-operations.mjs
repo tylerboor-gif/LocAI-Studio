@@ -17,7 +17,7 @@ export const NATIVE_OPERATIONS = Object.freeze({
   appleModel: Object.freeze(['availability', 'open', 'prewarm', 'respond', 'decide', 'close', 'toolResult', 'discard', 'countTokens', 'respondImage']),
   imageSource: Object.freeze(['list', 'targets', 'cameras', 'look']),
   vision: Object.freeze(['recognizeText', 'recognizeTable']),
-  hands: Object.freeze(['availability', 'inspect', 'interpret', 'verify', 'invalidate', 'supervision', 'readFront']),
+  hands: Object.freeze(['availability', 'inspect', 'interpret', 'verify', 'invalidate', 'supervision', 'readFront', 'target']),
   handsExecutor: Object.freeze(['availability', 'acquire', 'release', 'press', 'type', 'select', 'scroll', 'insert']),
   language: Object.freeze(['embed', 'identify', 'entities', 'contentWords']),
   calendar: Object.freeze(['requestAccess', 'calendars', 'upcoming', 'create', 'deleteCreated', 'createdStatus']),

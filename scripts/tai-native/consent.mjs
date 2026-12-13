@@ -113,7 +113,9 @@ export function handsTypingBinding(a) {
       !Number.isSafeInteger(a?.taskRevision) || a.taskRevision < 0) return null;
   if (a.operation === 'acquire') {
     if ((a.app !== undefined && (typeof a.app !== 'string' || a.app.length > 80)) || (a.bundleId !== undefined && (typeof a.bundleId !== 'string' || a.bundleId.length > 200))) return null;
-    return hash({ operation: 'acquire', purpose: a.purpose, taskId: a.taskId, taskRevision: a.taskRevision, app: a.app ?? null, bundleId: a.bundleId ?? null });
+    // v6.8.8.8 s9A (B6): the app the page bound the typing to before he answered (hands.target's pid) is part of the yes.
+    if (a.pid !== undefined && (!Number.isSafeInteger(a.pid) || a.pid <= 0)) return null;
+    return hash({ operation: 'acquire', purpose: a.purpose, taskId: a.taskId, taskRevision: a.taskRevision, app: a.app ?? null, bundleId: a.bundleId ?? null, ...(a.pid !== undefined ? { pid: a.pid } : {}) });
   }
   if (a.operation !== 'insert' || !/^app-[0-9]{1,10}$/.test(a.target) || !['leaseId', 'actionId'].every(k => typeof a[k] === 'string' && a[k].length > 0 && a[k].length <= 160) ||
       a.intentRef !== a.actionId || typeof a.value !== 'string' || !a.value.length || a.value.length > HANDS_TYPE_STEP_MAX_CHARS) return null;
@@ -156,7 +158,8 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
     // v6.8.7: 'supervision' reports input-monitor delivery counts only (no content, no capture, no action).
     // v6.8.8.8 s9 (H1): readFront reads the window in front when he asks (reading is done when asked, hands-acts.mjs); LocAI
     // Senses refuses an app on his never-touch list and leaves a sensitive field out; TIA's own turn governs it.
-    case 'hands': return op === 'availability' || op === 'invalidate' || op === 'supervision' || op === 'readFront' ? null :
+    // v6.8.8.8 s9A (B6): target finds the app she would type in (reads only; the typing itself is the bound grant above).
+    case 'hands': return op === 'availability' || op === 'invalidate' || op === 'supervision' || op === 'readFront' || op === 'target' ? null :
       ['inspect', 'interpret', 'verify'].includes(op) && handsInspectionBinding({ ...args, operation: op }) ? 'hands-inspect' : { refuse: 'Hands permits only a bound selected-window inspection; no actions are enabled.' };
     case 'vision': {
       if (op !== 'recognizeText' && op !== 'recognizeTable') return { refuse: `vision has no governed operation ${op}.` };   // 5A F3: tables, the same grants

@@ -83,6 +83,7 @@ import { TaiVisionEvidence, TaiVisionInspect } from './TaiVisionEvidence';
 import { discardLook, giveLook, lookState, lookUnsupportedReason, lookVision, noteLookSurface, subscribeLook } from '../utils/tai/senses/look';
 import { lookRetainPreference } from '../utils/tai/senses/lookDirect';
 import { SCAN_VISION, scanVisionOn, subscribeScanVision } from '../utils/tai/senses/deskScan';
+import { subscribeWindowScan, windowScanNote } from '../utils/tai/hands/appHands';
 import { TaiLookConsent } from './TaiLookConsent';
 import { VoicePill, ComposerReadiness, type TaiTransportOption, type TaiModelCardView } from './tai/TaiConversation';
 import { MicPill } from './TaiMicPill';
@@ -532,7 +533,9 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   // v6.8.8.1 C4: while a Desk Lab scan runs, the orb shows the magenta frame-and-sweep of "what's on my screen" (no new
   // colour or shape), for the life of the scan only; otherwise the look's own lifecycle, as before.
   const scanning = useSyncExternalStore(subscribeScanVision, scanVisionOn, scanVisionOn);
-  const vision = useMemo(() => scanning ? SCAN_VISION : lookVision(look), [look, scanning]);
+  // v6.8.8.8 s9A (B10): while she reads a window (hands/appHands.ts readWindow), the same frame-and-sweep, naming the app.
+  const windowScan = useSyncExternalStore(subscribeWindowScan, windowScanNote, windowScanNote);
+  const vision = useMemo(() => scanning ? SCAN_VISION : windowScan ? { ...SCAN_VISION, note: windowScan } : lookVision(look), [look, scanning, windowScan]);
   // v6.8.7.3 D7: the Desk Lab asks TAI to look at an enlarged copy through this conversation (the existing look path).
   const deskTai = useMemo(() => ({
     unavailable: () => !lookSessionLive ? 'Start a conversation with TIA and she’ll look at what you enlarge.' : lookUnsupportedReason(session.mode),

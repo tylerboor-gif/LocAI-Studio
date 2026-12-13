@@ -19,8 +19,9 @@ export const HANDS_TYPING_DEFAULT = 'ask';
 export const HANDS_TYPE_STEP_MAX_CHARS = 2000;
 /** H1.2: the window's visible text she is given, at most this many characters (the rest is left out and she says so). */
 export const HANDS_READ_MAX_CHARS = 6000;
-/** H2.4: the apps she never touches, for reading or for acting, whatever his list says [Ty agreed, 12-12]: Passwords,
- *  Keychain Access, System Settings, Terminal. By bundle id, never by window title. A safety list, not a phrase list. */
+/** H2.4: the apps on his never-touch list from the start [Ty agreed, 12-12]: Passwords, Keychain Access, System Settings,
+ *  Terminal. By bundle id, never by window title. A safety list, not a phrase list. s9A (B7, Ty 12-13: "the never-touch
+ *  list is his"): each can be paused or taken off like one he added, and restored; the page sends those as `pausedSeeds`. */
 export const HANDS_NEVER_TOUCH_SEEDS = Object.freeze([
   Object.freeze({ bundleId: 'com.apple.Passwords', name: 'Passwords' }),
   Object.freeze({ bundleId: 'com.apple.keychainaccess', name: 'Keychain Access' }),
@@ -37,11 +38,24 @@ export function handsActConsent(act, typing = HANDS_TYPING_DEFAULT) {
   if (rule === 'pill') return typing === 'free' ? 'free' : 'ask';
   return 'not-offered';
 }
-/** Whether an app (by bundle id) is one she never touches: the seeds, or one he added. Pure. */
-export function handsNeverTouch(bundleId, added = []) {
+/** Whether an app (by bundle id) is one she never touches: a seed he has not paused or taken off, or one he added. Pure.
+ *  (Senses/HandsRules.swift handsNeverTouch, held equal.) The secure-field and sensitive-field rules hold whatever is on it. */
+export function handsNeverTouch(bundleId, added = [], pausedSeeds = []) {
   const b = String(bundleId ?? '').toLowerCase();
   if (!b) return false;
-  return HANDS_NEVER_TOUCH_SEEDS.some((s) => s.bundleId.toLowerCase() === b) || (Array.isArray(added) ? added : []).some((x) => String(x ?? '').toLowerCase() === b);
+  const paused = (Array.isArray(pausedSeeds) ? pausedSeeds : []).some((x) => String(x ?? '').toLowerCase() === b);
+  return (HANDS_NEVER_TOUCH_SEEDS.some((s) => s.bundleId.toLowerCase() === b) && !paused) || (Array.isArray(added) ? added : []).some((x) => String(x ?? '').toLowerCase() === b);
+}
+/** s9A (B5): text as it is compared when typing is read back (HandsRules.swift handsReadBackFold, held equal): "--" one
+ *  dash, every dash a hyphen, curly or angled double quotes straight, curly single quotes an apostrophe, "…" three dots. Pure. */
+export function handsReadBackFold(text) {
+  return String(text ?? '').replace(/--/g, '\u2014').replace(/\u2026/g, '...')
+    .replace(/[\u201C\u201D\u201E\u201F\u00AB\u00BB\u2033]/g, '"').replace(/[\u2018\u2019\u201A\u201B\u2032]/g, "'").replace(/[\u2010-\u2015\u2212]/g, '-');
+}
+/** s9A (B5): typing is done only when the field holds the text, both folded alike, and grew by at least its length. Pure. */
+export function handsReadBackHolds(before, after, text) {
+  const b = handsReadBackFold(before), a = handsReadBackFold(after), t = handsReadBackFold(text);
+  return !!t && a.includes(t) && a.length >= b.length + t.length;
 }
 /** Whether a field's names (label, description, placeholder, subrole) make it sensitive. Pure. */
 export function handsSensitiveIdentity(identity) {

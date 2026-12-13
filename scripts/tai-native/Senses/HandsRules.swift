@@ -78,7 +78,9 @@ let handsActConsentRule: [String: String] = ["read": "when-asked", "open": "when
 let handsTypeStepMaxChars = 2000
 /// H1.2: the window's visible text she is given, at most this many characters.
 let handsReadMaxChars = 6000
-/// H2.4: the apps she never touches, by bundle id, whatever his list says (Passwords, Keychain Access, System Settings, Terminal).
+/// H2.4: the apps on his never-touch list from the start (Passwords, Keychain Access, System Settings, Terminal), by bundle
+/// id. s9A (B7, Ty 12-13: "the never-touch list is his"): each can be paused or taken off like one he added, and restored;
+/// the page sends the ones he paused or took off (`pausedSeeds`). With none sent, all four hold.
 let handsNeverTouchSeeds = ["com.apple.Passwords", "com.apple.keychainaccess", "com.apple.systempreferences", "com.apple.Terminal"]
 /// The names of a field that make it sensitive: its subtree is left out, and a window holding one is not typed in.
 let handsSensitiveNames = ["password", "passcode", "credit card", "card number", "security code", "cvv", "captcha", "verification code", "one-time code", "otp"]
@@ -91,11 +93,34 @@ func handsActConsent(_ act: String, typing: String) -> String {
     default: return "not-offered"
     }
 }
-/// Whether an app is one she never touches: a seed, or one he added (by bundle id, any case).
-func handsNeverTouch(bundleId: String, added: [String]) -> Bool {
+/// Whether an app is one she never touches: a seed he has not paused or taken off, or one he added (by bundle id, any
+/// case). The secure-field and sensitive-field rules hold whatever is on the list.
+func handsNeverTouch(bundleId: String, added: [String], pausedSeeds: [String] = []) -> Bool {
     let b = bundleId.lowercased()
     guard !b.isEmpty else { return false }
-    return handsNeverTouchSeeds.contains { $0.lowercased() == b } || added.contains { $0.lowercased() == b }
+    let seed = handsNeverTouchSeeds.contains { $0.lowercased() == b } && !pausedSeeds.contains { $0.lowercased() == b }
+    return seed || added.contains { $0.lowercased() == b }
+}
+/// s9A (B5): text as it is compared when typing is read back. TextEdit and Notes turn straight quotes into curly ones and
+/// "--" into a dash as the text goes in: on both sides "--" becomes one dash, every dash one hyphen, every curly or angled
+/// double quote a straight one, every curly single quote an apostrophe, and "…" three dots.
+func handsReadBackFold(_ text: String) -> String {
+    let t = text.replacingOccurrences(of: "--", with: "\u{2014}").replacingOccurrences(of: "\u{2026}", with: "...")
+    var out = ""
+    for ch in t {
+        switch ch {
+        case "\u{201C}", "\u{201D}", "\u{201E}", "\u{201F}", "\u{00AB}", "\u{00BB}", "\u{2033}": out.append("\"")
+        case "\u{2018}", "\u{2019}", "\u{201A}", "\u{201B}", "\u{2032}": out.append("'")
+        case "\u{2010}", "\u{2011}", "\u{2012}", "\u{2013}", "\u{2014}", "\u{2015}", "\u{2212}": out.append("-")
+        default: out.append(ch)
+        }
+    }
+    return out
+}
+/// s9A (B5): typing is done only when the field now holds the text, both folded alike, and grew by at least its length.
+func handsReadBackHolds(before: String, after: String, text: String) -> Bool {
+    let b = handsReadBackFold(before), a = handsReadBackFold(after), t = handsReadBackFold(text)
+    return !t.isEmpty && a.contains(t) && a.utf16.count >= b.utf16.count + t.utf16.count
 }
 /// Whether a field's names (label, description, placeholder, subrole) make it sensitive.
 func handsSensitiveIdentity(_ identity: String) -> Bool {
