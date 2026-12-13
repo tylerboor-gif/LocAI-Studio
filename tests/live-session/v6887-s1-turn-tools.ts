@@ -106,7 +106,7 @@ proves({ ...C, id: 'v6887.s5.f3.no_sentence_of_the_replay_is_in_a_tool_descripti
   assert.match(TURN_TOOLS_RULE, /call both, in his order/, 'two commands at once: both, in his order');
   assert.match(TURN_TOOLS_RULE, /Answer what you already know yourself; look up only what may have changed or what you cannot know/); assert.match(TURN_TOOLS_INSTRUCTION, /Answer what you already know yourself; look up only what may have changed or what you cannot know/, 'the paragraph says it too');
   const d = Object.fromEntries(TURN_TOOLS.map((t) => [t.function.name, t.function.description]));
-  assert.match(d.look_up!, /may have changed|cannot know/); assert.match(d.look_up!, /Not for general knowledge/); assert.match(d.remember!, /anyone or anything/); assert.match(d.remember!, /only when .+ asks you to keep or remember it/); assert.match(d.remember!, /never on your own/); assert.match(d.remember!, /instead of only saying/); assert.match(d.wait!, /hold on, wait or give him a moment/);
+  assert.match(d.look_up!, /current or changeable facts/); assert.match(d.look_up!, /general knowledge.+directly without calling look_up/); assert.match(d.remember!, /anyone or anything/); assert.match(d.remember!, /only when .+ asks you to keep or remember it/); assert.match(d.remember!, /never on your own/); assert.match(d.remember!, /instead of only saying/); assert.match(d.wait!, /hold on, wait or give him a moment/);
 });
 
 provesStatic({ ...C, id: 'v6887.s5.f3.the_replay_script_marks_the_five_general_knowledge_turns_noLookup', sourceRef: 'scripts/probe/replay-script.json (expect.noLookup)' }, () => {

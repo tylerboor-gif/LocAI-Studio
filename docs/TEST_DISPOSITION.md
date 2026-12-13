@@ -1215,6 +1215,7 @@ What she can do, added: a timer of any length he says in his unit (C1), somethin
 | `tests/live-session/v6888-s8-gate-v-page.ts` | Rewrite | unchanged | Rule 19 (s9A E4): `vocabularyNow` and the start's vocabulary carry `leftOut`. |
 | `tests/live-session/v6888-s9-gate-p.ts` | Rewrite | unchanged | Rule 19 (s9A D2, P2): Cloud Pro answers first under the standing choice; a tool turn only through the hand-off token. |
 | `tests/live-session/v6888-s9-gate-y.ts` | Rewrite | unchanged | Rule 19 (s9A E4, C5): the start's `leftOut` (Y4); Y2's sentence has no clock time. |
+| `tests/live-session/v6887-s1-turn-tools.ts` | Rewrite | unchanged | Rule 19 (s9A D1): `look_up`'s description is now one positive rule (`LOOK_UP_RULE`); the proof pins that it names current or changeable facts and that general knowledge is answered directly, instead of the old "may have changed" and "Not for general knowledge" wording. |
 | `scripts/probe/replay-commands.test.mjs` | Rewrite | unchanged | Rule 19 (s9A C1, C5): the first set is 57/35/12 with a library; the 56/57 line; the held set 56/35/12. |
 | `scripts/tai-store/night-report.test.mjs` | Rewrite | unchanged | Rule 19 (s9A E2): `readStep` in the per-pass item; `readStepPlanned`, `readStepRan`. |
 | `scripts/probe/command-samples-held.test.mjs` | Rewrite | unchanged | Rule 19 (s9A C5): the held set has 56 commands and 35 stays (h-n35 moved to the commands). |
