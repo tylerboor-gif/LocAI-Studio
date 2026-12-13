@@ -64,6 +64,8 @@ export interface SleepPass {
     watch: { seen: number; of: number; verdict: string } | null; proven: boolean; undoneAt: number | null; undoneBy: string | null; undoneWhy: string | null }>;
   practice: Array<{ scenario: string | null; passed: boolean; steps: number | null; retries: number | null; why: string | null }>;
   /** v6.8.8.6 session 4 (Gate E/M): null for a light pass; for an overnight-style pass, what its heavier step did. */
+  /** v6.8.8.8 s9 (Y8): the teacher's counts for this pass (absent: it did not run in this pass); s9A (E3) reads its why. */
+  teacher?: { qualified: number; free: number; candidates: number; kept: number; why: string | null; lessonWaiting: boolean } | null;
   heavy?: { asked: boolean; window: boolean; stop: string | null; label?: string | null; candidates?: number; arms?: number; cases?: number; decisions?: number; supported?: number; kept?: number; libraryLookedUp?: number; libraryWritten?: number; hubLessonsRead?: number; proposed?: string } | null;
 }
 export const sleepHistory = (days = 7) => call<{ days: number; watchTurns: number; passes: SleepPass[] }>(`history?days=${days}`).then(r => ({ days: r?.days ?? days, watchTurns: r?.watchTurns ?? 25, passes: Array.isArray(r?.passes) ? r.passes : [] }));

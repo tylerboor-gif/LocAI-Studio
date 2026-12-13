@@ -213,6 +213,10 @@ export function vocabularyMetrics(ev) {
   if (typeof v.musicError === 'string') out.vocabularyMusicUnreadable = v.musicError === 'library-unreadable';
   /* v6.8.8.8 s9 (Y4): 0 shortcuts given says which: none of his approved shortcuts qualify ("none approved": the page had
      his Mac-side preferences when it read them), or they were read before those had loaded. */
+  /* v6.8.8.8 s9A (E4): how many of his shortcuts each filter of shortcutsForTools left out (LocAI Voice reports the start's
+     counts as `shortcutsLeftOut`), so 0 names given says which filter took them. */
+  const left = v.shortcutsLeftOut && typeof v.shortcutsLeftOut === 'object' ? v.shortcutsLeftOut : null;
+  if (left) for (const [k, name] of [['listed', 'shortcutsListed'], ['noApproval', 'shortcutsNoApproval'], ['missing', 'shortcutsMissing'], ['off', 'shortcutsOff'], ['reserved', 'shortcutsReserved'], ['takesFile', 'shortcutsTakeFile'], ['offered', 'shortcutsOffered']]) put(out, name, left[k]);
   if (typeof v.shortcutsLoaded === 'boolean') { out.vocabularyShortcutsLoaded = v.shortcutsLoaded; if (v.shortcuts === 0) out.vocabularyShortcutsNoneApproved = v.shortcutsLoaded; }
   return out;
 }

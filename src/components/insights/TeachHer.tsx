@@ -6,14 +6,26 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { Button, ButtonRow } from '../ui';
 import { lessonCases, lessonLine, lessonUsd, runLesson, type LessonCase, type LessonProgress } from '../../utils/tai/teacher/lesson';
 import { paidChoice, paidChoiceRevision, paidModelOf, subscribePaidChoice } from '../../utils/tai/brains/paidChoice';
+import { sleepHistory } from '../../utils/tai/sleep/client';
 
-export function TeachHer({ disabled = false, load = lessonCases, run = runLesson }: { disabled?: boolean; load?: typeof lessonCases; run?: typeof runLesson }) {
+/* v6.8.8.8 s9A (E3): her sleep's teacher learns from turns a paid brain answered. When its last pass found none in its window,
+   this card says so in one line (the teacher itself is unchanged). */
+export const NOTHING_TO_LEARN_LINE = "Nothing to learn from yet: she learns from turns a paid brain answered, or from 'Teach her'.";
+/** E3: whether the newest pass the teacher ran in found no paid turn in its window. Pure. */
+export const teacherFoundNone = (passes: ReadonlyArray<{ teacher?: { why: string | null; qualified: number } | null }>): boolean => {
+  const last = passes.find(p => p.teacher);
+  return !!last?.teacher && last.teacher.why === 'no-paid-turns';
+};
+
+export function TeachHer({ disabled = false, load = lessonCases, run = runLesson, history = sleepHistory }: { disabled?: boolean; load?: typeof lessonCases; run?: typeof runLesson; history?: typeof sleepHistory }) {
   useSyncExternalStore(subscribePaidChoice, paidChoiceRevision);
   const model = paidModelOf(paidChoice()?.model) ?? null;
   const [cases, setCases] = useState<LessonCase[] | null>(null), [progress, setProgress] = useState<LessonProgress | null>(null), [running, setRunning] = useState(false), [note, setNote] = useState('');
   const stop = useRef<AbortController | null>(null);
   const read = useCallback(async () => { try { setCases(await load()); } catch { setCases([]); } }, [load]);
   useEffect(() => { void read(); }, [read]);
+  const [nothingYet, setNothingYet] = useState(false);
+  useEffect(() => { let live = true; history(2).then(h => { if (live) setNothingYet(teacherFoundNone(h.passes)); }, () => undefined); return () => { live = false; }; }, [history]);
   const usd = model && cases ? lessonUsd(model, cases.length) : null;
   const line = cases === null ? 'Reading what she could learn…' : lessonLine({ cases: cases.length, model: model?.label ?? null, usd });
   const start = async () => {
@@ -29,6 +41,7 @@ export function TeachHer({ disabled = false, load = lessonCases, run = runLesson
       <Button variant="secondary" disabled={disabled || running || !model || !cases?.length} onClick={() => void start()} data-sk-teach-start>Teach her</Button>
       {running && <Button variant="quiet" onClick={() => stop.current?.abort()} data-sk-teach-stop>Stop</Button>}
     </ButtonRow>
+    {nothingYet && <p className="ins-fine" data-sk-teacher-line>{NOTHING_TO_LEARN_LINE}</p>}
     <p className="ins-fine" role="status" data-sk-teach-line>{running && progress ? `Asking ${model?.label ?? 'the paid model'}: ${progress.done} of ${progress.total}.` : note || line}</p>
   </div>;
 }

@@ -1000,7 +1000,8 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       if (!p) continue;
       if (r.type === 'pcc') p.privateCloud.calls++;
       else if (r.type === 'heavy') p.heavy = { ...(p.heavy ?? { asked: false, window: false }), stop: r.stop ?? null, label: r.label ?? null, candidates: r.candidates ?? 0, arms: r.arms ?? 0, cases: r.cases ?? 0, decisions: r.decisions ?? 0, supported: r.supported ?? 0, kept: r.kept ?? 0, libraryLookedUp: r.libraryLookedUp ?? 0, libraryWritten: r.libraryWritten ?? 0, hubLessonsRead: r.hubLessonsRead ?? 0, proposed: r.proposed ?? 'none' };
-      else if (r.type === 'yield') p.yields++;
+      else if (r.type === 'yield') { p.yields++; p.lastYield = String(r.why ?? 'yield').slice(0, 40); }
+      else if (r.type === 'done' && p.stepKinds[r.stepId] === 'read-score') p.readDone = { error: r.error ? String(r.error).slice(0, 40) : null };
       // v6.8.8.8 s9 (Y7, Y8): the read-score step's and the teacher's own counts for this pass (codes and numbers only).
       else if (r.type === 'read-score') p.readScore = { scored: r.scored ?? 0, failed: r.failed ?? 0, labelled: r.labelled ?? 0, waiting: r.waiting ?? 0, testRun: r.testRun ?? 0, scriptedSpoken: r.scriptedSpoken ?? 0, code: r.code ?? null };
       else if (r.type === 'teacher-sum') p.teacher = { qualified: r.qualified ?? 0, free: r.free ?? 0, diffs: r.diffs ?? {}, candidates: r.candidates ?? 0, kept: r.kept ?? 0, why: r.why ?? null, lessonWaiting: r.lessonWaiting === true };
@@ -1019,6 +1020,16 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       else if (learned && c.watch) watch = c.watch;
       p.changes.push({ id: c.id, at: c.at, kind: c.kind, step: c.step, reason: c.reason, text: c.text ?? null, brains: c.brains ?? null, intent: c.intent ?? null, pin: c.pin ?? null, lesson: c.lesson ?? null, habit: c.habit ?? null, ...(c.heavy ? { heavy: true, lessons: Array.isArray(c.lessons) ? c.lessons : [] } : {}),
         replay: c.replay ?? null, evidence: c.evidence ?? null, watch, proven: c.proven === true, undoneAt: c.undoneAt ?? null, undoneBy: c.undoneBy ?? null, undoneWhy: c.undoneWhy ?? null });
+    }
+    /* v6.8.8.8 s9A (E2): from each pass's own plan row, whether read-score was planned, whether it ran (its own row, or the
+       step's done row), and how it ended, as one code: its own code (scored, no-labels, all-scored, cap, stopped); 'error-…'
+       when the step threw before writing its row; 'yielded-…' (the pass stopped before it, and why); 'not-reached' (an open
+       pass); 'not-planned' (the launcher had no command reader). */
+    for (const p of passes.values()) {
+      const planned = Object.values(p.stepKinds).includes('read-score'), ran = !!p.readScore || !!p.readDone;
+      const code = p.readScore?.code ? p.readScore.code : p.readDone?.error ? `error-${p.readDone.error}` : !planned ? 'not-planned' : p.readDone ? 'no-row' : p.lastYield ? `yielded-${p.lastYield}` : 'not-reached';
+      p.readStep = { planned, ran, code: String(code).toLowerCase().replace(/[^a-z0-9-]+/g, '-').slice(0, 40) };
+      delete p.readDone; delete p.lastYield;
     }
     return { days, watchTurns: WATCH_TURNS, passes: [...passes.values()].map(({ stepKinds, ...p }) => p).sort((a, b) => b.startedAt - a.startedAt) };
   }

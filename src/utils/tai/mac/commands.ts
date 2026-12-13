@@ -201,7 +201,7 @@ function say(context: TaiResponderContext, line: string, steps: readonly Step[],
 }
 
 /** One command: run it, or say it asks first when its pill says so (`outcome: 'asked'`). Its line is returned, not said. */
-async function step(cmd: MacCommand, context: TaiResponderContext, by: RequestedBy, deps: MacCommandDeps, confirmation?: string): Promise<Step> {
+async function step(cmd: MacCommand, context: TaiResponderContext, by: RequestedBy, deps: MacCommandDeps, confirmation?: string, after: Step | null = null): Promise<Step> {
   if (cmd.kind === 'shortcut') {
     // F8: one he lets run freely runs now; any other asks on its own Ask-first path.
     const r = await (deps.askShortcut ?? askOrRunShortcut)(cmd.name, cmd.input ?? null, context);
@@ -217,7 +217,9 @@ async function step(cmd: MacCommand, context: TaiResponderContext, by: Requested
   }
   /* v6.8.8.8 s9 (H2): typing in an app: its own consent (hands-acts.mjs: his pill "Typing in your apps", a card with exactly
      the text and the app when it asks first), its own lease in LocAI Senses, and the field read back (hands/appHands.ts). */
-  if (cmd.kind === 'type_text') { const r = await (deps.typeIn ?? typeInApp)(cmd.app, cmd.text, { turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal }); return { cmd, line: r.line, outcome: r.outcome === 'done' ? 'done' : r.outcome === 'uncertain' ? 'uncertain' : 'not-done' }; }
+  /* v6.8.8.8 s9A (B6): typing right after she opened the app in the same sentence waits, bounded, for its window and text
+     area (hands/appHands.ts `afterOpen`). */
+  if (cmd.kind === 'type_text') { const afterOpen = after?.cmd.kind === 'open_app' && after.outcome === 'done'; const r = await (deps.typeIn ?? typeInApp)(cmd.app, cmd.text, { turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal, ...(afterOpen ? { afterOpen: true } : {}) }); return { cmd, line: r.line, outcome: r.outcome === 'done' ? 'done' : r.outcome === 'uncertain' ? 'uncertain' : 'not-done' }; }
   // H1: a window is read for the deep brain to answer from (turn/deepTools.ts); it is never run as a command here.
   if (cmd.kind === 'read_window') return { cmd, line: '', outcome: 'not-run' };
   const call = commandCall(cmd);
@@ -266,7 +268,7 @@ async function runSteps(cmds: readonly MacCommand[], context: TaiResponderContex
   const list = cmds.slice(0, 2), steps: Step[] = [], now = deps.now ?? Date.now;
   let notRun: MacCommand | null = null;
   for (let i = 0; i < list.length; i++) {
-    const s = await step(list[i]!, context, by, deps, i === 0 ? confirmation : undefined);
+    const s = await step(list[i]!, context, by, deps, i === 0 ? confirmation : undefined, steps.at(-1) ?? null);
     steps.push(s);
     const next = list[i + 1] ?? null;
     if (s.outcome === 'asked') {
