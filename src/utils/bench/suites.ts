@@ -590,6 +590,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6888-s8-gate-m.ts', // v6.8.8.8 s8 Gate M (the teacher): M5 the private cloud's body carries the reference line and the paid engine's never; the dry requestOnly seam; keepTeacherAsk; deepSeat d.teacher; changePitch
   'tests/live-session/v6888-s8-gate-x.ts', // v6.8.8.8 s8 Gate X (X1, X2, X3, X6): a play that cannot start is said in time (doneLine, notStarted, runMacCommands not-done); a time said as three or four digits before a meridiem is a clock time and an unclear draft says what she heard; routeChip, readOnThisMac and transcriptLines say who read a turn; prewarmCommandRead afresh, createHybridBrain prepare, commandFirst.firstPrewarmed
   'tests/mounted-ui/v6888-s8-approvals-popover.tsx', // v6.8.8.8 s8 Gate X4 mounted: a pending tai-local review card opens in an anchored popover portalled out of the page (data-anchored-popover) above the composer and moves no layout; inside data-anchored-inline it stands inline; nothing pending renders nothing
+  'tests/live-session/v6888-s8-gate-m2-r.ts', // v6.8.8.8 s8 Gate M2 (Teach her) and R5: lessonUsd, lessonLine, replayMissCases, lessonCases, runLesson, the lesson spend row, the paid transport's spendAs, his per-kind command pills, the Health line
+  'tests/mounted-ui/v6888-s8-pills-teach.tsx', // v6.8.8.8 s8 Gates R and M2 mounted: the per-kind command pills (MacCommandPills), Teach her (TeachHer start and Stop, its line with dollars), the Health line (MacReadScoreLine) and Today's read idea (TaiReadIdeas)
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

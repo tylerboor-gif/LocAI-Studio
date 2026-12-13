@@ -32,7 +32,7 @@ import { APPLE_TOOL_LIMITS as APP_LIMITS } from '../../src/utils/tai/capabilitie
 import { COMMAND_READ_CANDIDATES, READ_KINDS, KIND_COVERS, LIVE_COMMAND_READ, LIVE_COMMAND_KINDS, TOOLS_INSTRUCTIONS, commandReadNow, commandTools, readCommand, triedLine,
   type CommandAsk, type CommandAskTools, type CommandRead, type ReadChoices } from '../../src/utils/tai/router/commandRead';
 import { readCommandsFirst, createTypedRouter, type Decide, type Facts } from '../../src/utils/tai/router/router';
-import { setArrangementForRun, setCommandReadOn } from '../../src/utils/tai/router/intents';
+import { setArrangementForRun } from '../../src/utils/tai/router/intents';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import { qwenTurnNote } from '../../src/utils/tai/qwenResponder';
 import { PERSONA_RECORD } from '../../src/utils/tai/personaRecord';
@@ -54,6 +54,7 @@ import { resetOwnerShortcutsForTests } from '../../src/utils/tai/ownerShortcuts'
 import { resetCalendarRequestsForTests } from '../../src/utils/tai/senses/calendarIntent';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { resetCommandKindsForTests } from '../../src/utils/tai/router/commandRead';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 type Values = Record<string, unknown>;
@@ -206,11 +207,11 @@ proves({ ...C, id: 'v6888.s4.r2.KIND_COVERS_covers_every_tool_every_kind_the_too
   assert.deepEqual([...covered(commandTools(CHOICES).map(t => t.name), KIND_COVERS)].sort(), [...sample].sort(), 'tools: every read kind is reachable');
   // the read is live (Gate L): simple, on six kinds, until his switch turns it off; every live kind is one the tools reach
   assert.equal(LIVE_COMMAND_READ, 'simple'); assert.deepEqual([...LIVE_COMMAND_KINDS], ['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play']); assert.ok(LIVE_COMMAND_KINDS.every(k => sample.has(k)));
-  try { setCommandReadOn(true); assert.equal(commandReadNow(), 'simple'); setCommandReadOn(false); assert.equal(commandReadNow(), null, 'off with his switch'); } finally { setCommandReadOn(true); }
+  try { resetCommandKindsForTests(); assert.equal(commandReadNow(), 'simple'); resetCommandKindsForTests([]); assert.equal(commandReadNow(), null, 'off with his switch'); } finally { resetCommandKindsForTests(); }
 });
 
 await provesAsync({ ...C, id: 'v6888.s4.r2.readCommandsFirst_is_null_while_his_switch_is_off', sourceRef: 'router/router.ts readCommandsFirst (commandReadNow)' }, async () => {
-  try { setCommandReadOn(false); assert.equal(await readCommandsFirst('A made-up sentence.', undefined, {}), null, 'off: not asked, nothing sent'); } finally { setCommandReadOn(true); }
+  try { resetCommandKindsForTests([]); assert.equal(await readCommandsFirst('A made-up sentence.', undefined, {}), null, 'off: not asked, nothing sent'); } finally { resetCommandKindsForTests(); }
 });
 
 /* ── Rule 22: the tools route's limits, from one file ── */

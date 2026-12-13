@@ -1,15 +1,15 @@
-// v6.8.8.6 session 2, Gate A7 — one proposal per subject, and a snoozed one still holds its place among the five.
+// v6.8.8.6 session 2, Gate A7 — one proposal per subject, and a snoozed one still holds its place among the open ones (MAX_OPEN_PROPOSALS: five at v6.8.8.6, ten from v6.8.8.8 s8 I1).
 // Old faults: a proposal's id carried a commit or an issue list, so issue #12 at a newer commit was proposed twice; and the
-// cap counted open proposals only, so "Later" (snooze) made room for a sixth. Real store with an in-memory backing. $0.
+// cap counted open proposals only, so "Later" (snooze) made room for one more. Real store with an in-memory backing. $0.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { MAX_OPEN_PROPOSALS, aboutOf, holdsPlace, openProposals, proposalWhy, type Finding } from '../../src/utils/tai/analyst/finding';
+import { MAX_OPEN_PROPOSALS, IDEA_RETIRE_DAYS, retiredIdea, aboutOf, holdsPlace, openProposals, proposalWhy, type Finding } from '../../src/utils/tai/analyst/finding';
 import { addressedFinding, housekeepingFindings, jobFinding, type AddressedCandidate, type IssueRead, type JobRead } from '../../src/utils/tai/analyst/cleanup';
 import { cleanupStore, findingsNow, loadAnalyst, setAnalystBackingForTests, snoozeFinding, writeFinding } from '../../src/utils/tai/analyst/store';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: ['v6886.s2.gate_a_proposals'] };
-const NOW = Date.parse('2026-11-22T12:00:00Z');
+const NOW = Date.now();   // v6.8.8.8 s8 I1 (rule 19): an idea untouched for 14 days retires, so what is "written just now" is relative to the real clock
 let mem: string | null = null;
 const freshStore = async () => { mem = null; setAnalystBackingForTests({ load: async () => mem, save: async t => { mem = t; } }); await loadAnalyst(); };
 const ev = [{ kind: 'issue' as const, ref: '12', title: 'Issue 12', date: new Date(NOW).toISOString() }];
@@ -33,21 +33,40 @@ await provesAsync({ ...C, id: 'v6886.s2a.one_proposal_per_issue_across_commits',
 
 await provesAsync({ ...C, id: 'v6886.s2a.a_snoozed_proposal_still_holds_its_place', evidence: 'production-behavior', sourceRef: 'store.cleanupStore().openCount (holdsPlace) ← cleanup.room' }, async () => {
   await freshStore();
-  for (let k = 1; k <= 5; k++) assert.equal(await writeFinding(finding(`p${k}`, { about: `issue:#${k}` })), true);
-  assert.equal(cleanupStore().openCount(), 5);
+  for (let k = 1; k <= MAX_OPEN_PROPOSALS; k++) assert.equal(await writeFinding(finding(`p${k}`, { about: `issue:#${k}` })), true);
+  assert.equal(cleanupStore().openCount(), MAX_OPEN_PROPOSALS);
   await snoozeFinding('p1', NOW + 10);
-  assert.equal(cleanupStore().openCount(), 5, 'OLD: snoozing one made it 4 open and room for a sixth; now a snoozed one still counts');
+  assert.equal(cleanupStore().openCount(), MAX_OPEN_PROPOSALS, 'OLD: snoozing one made it one fewer open and room for one more; now a snoozed one still counts');
   assert.ok(cleanupStore().openCount() >= MAX_OPEN_PROPOSALS, 'so the run has no room (cleanup.room is openCount < MAX_OPEN_PROPOSALS)');
   // The same subject as the snoozed one is not written either.
   assert.equal(await writeFinding(finding('p1-again', { about: 'issue:#1' })), false, 'a snoozed subject is not proposed again');
 });
 
 proves({ ...C, id: 'v6886.s2a.open_proposals_dedupes_legacy_same_subject', evidence: 'production-behavior', sourceRef: 'finding.openProposals (aboutOf; a finding with no `about` is its own subject)' }, () => {
-  const legacy = [finding('x@1', { about: 'issue:#7', createdAt: 100 }), finding('x@2', { about: 'issue:#7', createdAt: 200 }), finding('old-1', { createdAt: 50 }), finding('old-2', { createdAt: 60 })];
+  const legacy = [finding('x@1', { about: 'issue:#7', createdAt: NOW - 200 }), finding('x@2', { about: 'issue:#7', createdAt: NOW - 100 }), finding('old-1', { createdAt: NOW - 250 }), finding('old-2', { createdAt: NOW - 240 })];
   const shown = openProposals(legacy);
   assert.deepEqual(shown.map(f => f.id), ['x@2', 'old-2', 'old-1'], 'OLD: x@1 and x@2 both showed; now the newest of a subject only, and a finding with no subject is its own');
   assert.equal(aboutOf(finding('old-1')), 'old-1');
   assert.deepEqual(openProposals([finding('s', { state: 'snoozed' })]), [], 'a snoozed one is not shown');
+});
+
+proves({ ...C, id: 'v6888.s8.i1.an_idea_untouched_for_14_days_retires_and_no_longer_holds_a_place_and_the_cap_is_ten', evidence: 'production-behavior', sourceRef: 'finding.ts MAX_OPEN_PROPOSALS, IDEA_RETIRE_DAYS, retiredIdea, holdsPlace, openProposals' }, () => {
+  const DAY = 86_400_000, T = Date.UTC(2031, 0, 6, 9);   // an injected clock
+  assert.equal(MAX_OPEN_PROPOSALS, 10); assert.equal(IDEA_RETIRE_DAYS, 14);
+  const idea = (o: Partial<Finding> = {}) => finding('i', { createdAt: T - 13 * DAY, ...o });
+  assert.equal(retiredIdea(idea(), T), false, '13 days: not yet'); assert.equal(retiredIdea(idea({ createdAt: T - 15 * DAY }), T), true, '15 days: retired');
+  assert.equal(retiredIdea(idea({ createdAt: T - 14 * DAY }), T), false, 'exactly 14 days is not past it'); assert.equal(retiredIdea(idea({ createdAt: T - 14 * DAY - 1 }), T), true);
+  assert.equal(retiredIdea(idea({ createdAt: T - 30 * DAY, updatedAt: T - DAY }), T), false, 'newer evidence keeps it');
+  assert.equal(retiredIdea(idea({ createdAt: T - 30 * DAY, state: 'snoozed', stateAt: T - 2 * DAY }), T), false, 'a snooze keeps it');
+  assert.equal(retiredIdea(idea({ createdAt: T - 30 * DAY, state: 'open', stateAt: T - 2 * DAY }), T), true, 'stateAt counts only for a snoozed idea');
+  assert.equal(holdsPlace(idea({ createdAt: T - 30 * DAY }), T), false, 'a retired idea holds no place'); assert.equal(holdsPlace(idea(), T), true);
+  assert.equal(holdsPlace(idea({ state: 'snoozed' }), T), true); assert.equal(holdsPlace(idea({ state: 'dismissed' }), T), false);
+  const many = Array.from({ length: 12 }, (_, k) => finding(`m${k}`, { about: `issue:#${100 + k}`, createdAt: T - k * 1000 }));
+  assert.equal(openProposals(many, 'cleanup', T).length, 10, 'ten shown, the newest');
+  assert.deepEqual(openProposals(many, 'cleanup', T).map(f => f.id), many.slice(0, 10).map(f => f.id));
+  const mixed = [finding('new', { about: 'issue:#1', createdAt: T - DAY }), finding('old', { about: 'issue:#2', createdAt: T - 20 * DAY })];
+  assert.deepEqual(openProposals(mixed, 'cleanup', T).map(f => f.id), ['new'], 'the retired one is kept in the record but not shown');
+  assert.equal(mixed.length, 2);
 });
 
 proves({ ...C, id: 'v6886.s2a.cleanup_findings_name_their_subject', evidence: 'production-behavior', sourceRef: 'cleanup.ts addressedFinding / housekeepingFindings / jobFinding set `about`' }, () => {

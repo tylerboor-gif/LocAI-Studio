@@ -1,23 +1,22 @@
 // v6.8.8.7 session 4, Gate M mounted: TIA › Check-up's rows. The real InsightsSkills (with its real replay hook, pills and
-// switch) and the real TiaQuotaChip on a stub launcher: made-up plans, no model, no network, no clock of today. $0.
+// pills hook) and the real TiaQuotaChip on a stub launcher: made-up plans, no model, no network, no clock of today. $0.
 // Proves: M1 each check that costs private-cloud calls is its own row (`data-sk-check-row` pcc and replay); when its plan is
 // refused but overridable the row holds exactly one "Run it anyway" beside its own button and its override line under it, and
 // there is none outside a row; an allowed plan, a limit (not overridable) and a paid seat have no such button; one row refused
-// leaves the other's without; M3 the replay row says which brain sits in the seat and what the run costs; M5 the Check-up's
-// "Read your Mac commands on this Mac" switch (v6.8.8.8 s7B Gate L) is on by default, flips off and on, and the chip says
-// nothing about it (its trial note is gone).
+// leaves the other's without; M3 the replay row says which brain sits in the seat and what the run costs; M5 the Check-up has no
+// command-read switch any more (v6.8.8.8 s8 R5, rule 19: it became one pill per kind on Abilities › This Mac, mounted in
+// tests/mounted-ui/v6888-s8-pills-teach.tsx) and the chip says nothing about it (its trial note is gone), with either card selected.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { InsightsSkills } from '../../src/components/insights/InsightsSkills';
 import { TiaQuotaChip } from '../../src/components/TiaQuotaChip';
-import { COMMAND_READ_LABEL } from '../../src/components/insights/CommandReadSwitch';
 import type { InsightsTabProps } from '../../src/components/insights/types';
 import { replayCalls } from '../../src/utils/tai/telemetry/replay';
 import { setPccAccountTransportForTests, resetPccAccountForTests } from '../../src/utils/tai/brains/pccAccount';
 import { setInsightsTransportForTests, type InsightsSummary } from '../../src/utils/tai/insights/client';
-import { commandReadOn, setCommandReadOn } from '../../src/utils/tai/router/intents';
+import { commandKindsNow, LIVE_COMMAND_KINDS, resetCommandKindsForTests } from '../../src/utils/tai/router/commandRead';
 import { resetPaidBrainForTests, selectPaidCard, setPaidKeysForTests } from '../../src/utils/tai/brains/paidBrain';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 const domWindow = document.defaultView!;
@@ -54,7 +53,7 @@ function serve(plans: { pcc: Record<string, unknown>; replay: Record<string, unk
     return { ok: false, status: 404, json: async () => ({}) } as Response;
   }) as typeof fetch);
 }
-const clean = () => { setCommandReadOn(true); localStorage.removeItem('locai.tai.commandReadOnThisMac'); resetPaidBrainForTests(); setPaidKeysForTests(() => 'made-up-key'); setPccAccountTransportForTests(null); resetPccAccountForTests(); setInsightsTransportForTests(null); };
+const clean = () => { resetCommandKindsForTests(); localStorage.removeItem('locai.tai.commandReadKinds'); resetPaidBrainForTests(); setPaidKeysForTests(() => 'made-up-key'); setPccAccountTransportForTests(null); resetPccAccountForTests(); setInsightsTransportForTests(null); };
 const anyways = (h: ParentNode) => qa(h, 'button').filter(b => /^Run it anyway$/.test((b.textContent ?? '').trim()));
 const rowOf = (h: ParentNode, id: 'pcc' | 'replay') => q(h, `[data-sk-check-row="${id}"]`)!;
 
@@ -122,42 +121,29 @@ await provesAsync({ ...C, id: 'v6887.s4.m3.the_replay_row_names_the_brain_in_the
   } finally { await m.unmount(); clean(); }
 });
 
-const LABEL = 'Read your Mac commands on this Mac';
-await provesAsync({ ...C, id: 'v6887.s4.m5.the_checkup_switch_is_on_by_default_flips_the_read_and_the_chip_has_no_trial_note', sourceRef: 'insights/CommandReadSwitch.tsx CommandReadSwitch, TiaQuotaChip (no data-tia-deep-trial; v6.8.8.8 s7B Gate L)' }, async () => {
+await provesAsync({ ...C, id: 'v6887.s4.m5.the_checkup_has_no_command_read_switch_any_more_and_the_chip_has_no_trial_note', sourceRef: 'insights/InsightsSkills.tsx (CommandReadSwitch removed, v6.8.8.8 s8 R5), TiaQuotaChip (no data-tia-deep-trial)' }, async () => {
   clean(); serve({ pcc: OK, replay: OK });
   const m = await mount(<><TiaQuotaChip /><InsightsSkills {...props} /></>);
   try {
-    const sw = () => q(m.host, '[data-sk-command-read] [role="switch"]') as HTMLElement, chip = () => q(m.host, '[data-tia-deep-trial]');
-    assert.ok(sw(), 'the switch is in the Check-up'); assert.ok(q(m.host, '[data-sk-command-read]')!.textContent!.includes(LABEL), 'the row shows its label'); assert.equal(COMMAND_READ_LABEL, LABEL);
-    assert.equal(sw().getAttribute('aria-checked'), 'true', 'on to begin with'); assert.equal(q(m.host, '[data-sk-command-read]')!.getAttribute('data-sk-command-read'), 'on'); assert.equal(commandReadOn(), true);
+    const chip = () => q(m.host, '[data-tia-deep-trial]');
+    assert.equal(q(m.host, '[data-sk-command-read]'), null, 'the switch is not in the Check-up'); assert.equal(q(m.host, '[data-sk-command-read-line]'), null); assert.equal(qa(m.host, '[role="switch"]').filter(b => /Mac commands/.test(b.textContent ?? b.getAttribute('aria-label') ?? '')).length, 0);
+    assert.ok(!(m.host.textContent ?? '').includes('Read your Mac commands on this Mac'), 'and its label is gone');
     assert.equal(chip(), null, 'the chip has no trial note'); assert.equal(q(m.host, '[data-tia-pcc-count]') != null, true, 'the chip is there');
-    assert.equal(sw().closest('[data-sk-check-row="pcc"], [data-sk-check-row="replay"]'), null, 'it is a row of its own, not inside either check');
-    await click(sw());
-    assert.equal(commandReadOn(), false, 'the switch is the read'); assert.equal(sw().getAttribute('aria-checked'), 'false'); assert.equal(q(m.host, '[data-sk-command-read]')!.getAttribute('data-sk-command-read'), 'off'); assert.equal(chip(), null, 'and the chip still says nothing');
-    await click(sw());
-    assert.equal(commandReadOn(), true); assert.equal(sw().getAttribute('aria-checked'), 'true');
-    await act(async () => { setCommandReadOn(false); await settle(); });
-    assert.equal(q(m.host, '[data-sk-command-read]')!.getAttribute('data-sk-command-read'), 'off', 'a change made elsewhere reaches the switch'); assert.equal(chip(), null);
+    assert.deepEqual([...commandKindsNow()], [...LIVE_COMMAND_KINDS], 'the read is on its live kinds, untouched by the Check-up');
   } finally { await m.unmount(); clean(); }
 });
 
-await provesAsync({ ...C, id: 'v6887.s5.l4.the_switch_line_names_the_kinds_on_and_says_every_sentence_goes_to_the_deep_brain_off_with_the_paid_card_selected_too', sourceRef: 'insights/CommandReadSwitch.tsx data-sk-command-read-line, commandReadLine' }, async () => {
-  // rewritten in v6.8.8.8 s7B Gate L: the trial line is the switch's line; on it names the six kinds, off it says every sentence goes to the deep brain, whichever brain is selected.
+await provesAsync({ ...C, id: 'v6887.s5.l4.the_chip_says_nothing_about_the_command_read_with_the_paid_card_selected_too', sourceRef: 'TiaQuotaChip (no data-tia-deep-trial); v6.8.8.8 s8 R5 (the switch line moved to the pills line, MacCommandPills macCommandsLine)' }, async () => {
+  // rewritten in v6.8.8.8 s8 R5 (rule 19): the Check-up's switch line is gone; the pills' line is proved in v6888-s8-pills-teach.tsx. What stays: whichever brain is selected, the chip has no trial note.
   clean(); serve({ pcc: OK, replay: OK });
   const m = await mount(<><TiaQuotaChip /><InsightsSkills {...props} /></>);
   try {
-    const sw = () => q(m.host, '[data-sk-command-read] [role="switch"]') as HTMLElement, line = () => q(m.host, '[data-sk-command-read-line]')?.textContent ?? '', chip = () => q(m.host, '[data-tia-deep-trial]');
-    for (const on of [true, false]) {
-      if (!on) await click(sw());
-      if (on) { assert.match(line(), /^On: /); for (const w of ['timers', 'a page or a search in a browser you name', 'adding an event', 'adding a reminder', 'opening an app', 'playing something you name']) assert.ok(line().includes(w), `on: names ${w}`); assert.doesNotMatch(line(), /your shortcuts|play, pause or skip in your music/, 'on: the kinds that go to the deep brain are not named'); assert.match(line(), /Anything else goes to the deep brain\.$/); }
-      else assert.equal(line(), 'Off: every sentence goes to the deep brain, as before.');
-    }
-    assert.equal(commandReadOn(), false); assert.equal(chip(), null);
+    const chip = () => q(m.host, '[data-tia-deep-trial]');
+    assert.equal(chip(), null);
     await act(async () => { selectPaidCard(true); await settle(); });
-    assert.equal(line(), 'Off: every sentence goes to the deep brain, as before.', 'with the paid card selected: the same line'); assert.equal(chip(), null, 'and no trial note');
-    await click(sw()); assert.match(line(), /^On: /, 'on again with the paid card'); assert.equal(chip(), null);
+    assert.equal(chip(), null, 'with the paid card selected: no trial note'); assert.equal(q(m.host, '[data-sk-command-read-line]'), null, 'and no switch line');
     await act(async () => { selectPaidCard(false); await settle(); });
   } finally { await m.unmount(); clean(); }
 });
 
-finishEvidenceSuite('v6.8.8.7 s4 Gate M mounted: the Check-up rows, Run it anyway once per row, the command-read switch and the chip');
+finishEvidenceSuite('v6.8.8.7 s4 Gate M mounted: the Check-up rows, Run it anyway once per row, the Check-up without the command-read switch and the chip');

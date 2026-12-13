@@ -16,8 +16,9 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { runConversationReplay, replayCalls, replayRunLine, replayPlan, replayRow, replaySeat, REPLAY_PAID_INPUT_CHARS, REPLAY_PAID_OUTPUT_TOKENS, REPLAY_TURNS, type ReplayDeps } from '../../src/utils/tai/telemetry/replay';
 import {
-  LIVE_DEEP_TOOLS, LIVE_TURN_ARRANGEMENT, DEEP_SEAT_BRAINS, deepSeatNow, turnArrangement, deepToolsOn, setArrangementForRun, arrangementHeld, setCommandReadOn, commandReadOn, subscribeCommandRead, commandReadRevision,
+  LIVE_DEEP_TOOLS, LIVE_TURN_ARRANGEMENT, DEEP_SEAT_BRAINS, deepSeatNow, turnArrangement, deepToolsOn, setArrangementForRun, arrangementHeld,
 } from '../../src/utils/tai/router/intents';
+import { LIVE_COMMAND_KINDS, commandKindsNow, setCommandKind, subscribeCommandKinds, commandKindsRevision, resetCommandKindsForTests } from '../../src/utils/tai/router/commandRead';
 import { resetPaidBrainForTests, selectPaidCard, paidChoice, paidModelOf, setPaidKeysForTests } from '../../src/utils/tai/brains/paidBrain';
 import { priceFor } from '../../src/utils/pricing';
 import type { PccPlan } from '../../src/utils/tai/brains/pccAccount';
@@ -29,7 +30,7 @@ import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/resp
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
-const clean = () => { setArrangementForRun(null); setCommandReadOn(true); resetPaidBrainForTests(); localStorage.clear(); setPaidKeysForTests(() => 'made-up-key'); };
+const clean = () => { setArrangementForRun(null); resetCommandKindsForTests(); resetPaidBrainForTests(); localStorage.clear(); setPaidKeysForTests(() => 'made-up-key'); };
 const storageDump = () => JSON.stringify(Object.fromEntries(Array.from({ length: localStorage.length }, (_, i) => [localStorage.key(i)!, localStorage.getItem(localStorage.key(i)!)])));
 
 /* ── M3: who sits in the deep seat for the replay, and what it costs ── */
@@ -198,19 +199,19 @@ await provesAsync({ ...C, id: 'v6887.s4.m4.the_deep_seat_reads_the_tools_setting
   } finally { clean(); }
 });
 
-/* ── M5: his switch (v6.8.8.8 s7B Gate L: the trial became the command-read switch; it is kept on this Mac and changes no record) ── */
-proves({ ...C, id: 'v6887.s4.m5.the_command_read_switch_notifies_is_kept_on_this_mac_and_changes_no_arrangement_record', sourceRef: 'router/intents.ts setCommandReadOn, commandReadOn, subscribeCommandRead' }, () => {
+/* ── M5: his command-read pills (v6.8.8.8 s8 R5: the one switch became one pill per kind; each is kept on this Mac and changes no record) ── */
+proves({ ...C, id: 'v6887.s4.m5.the_command_read_pills_notify_are_kept_on_this_mac_and_change_no_arrangement_record', sourceRef: 'router/commandRead.ts setCommandKind, commandKindsNow, subscribeCommandKinds, commandKindsRevision' }, () => {
   clean();
   try {
-    const seen: number[] = []; const off = subscribeCommandRead(() => seen.push(commandReadRevision()));
-    assert.equal(commandReadOn(), true, 'on to begin with');
-    setCommandReadOn(false);
-    assert.equal(commandReadOn(), false); assert.equal(localStorage.getItem('locai.tai.commandReadOnThisMac'), 'off', 'kept on this Mac');
+    const seen: number[] = []; const off = subscribeCommandKinds(() => seen.push(commandKindsRevision()));
+    assert.deepEqual([...commandKindsNow()].sort(), [...LIVE_COMMAND_KINDS].sort(), 'the live kinds to begin with');
+    setCommandKind('timer', false);
+    assert.equal(commandKindsNow().includes('timer'), false); assert.ok(!JSON.parse(localStorage.getItem('locai.tai.commandReadKinds')!).includes('timer'), 'kept on this Mac');
     assert.equal(turnArrangement('pcc'), 'deep-first'); assert.equal(turnArrangement('paid'), 'deep-first'); assert.equal(deepToolsOn('pcc'), true); assert.equal(deepToolsOn('paid'), true, 'no arrangement record moves with it');
     assert.deepEqual(LIVE_DEEP_TOOLS, { pcc: true, paid: true }, 'no record changed'); assert.deepEqual(LIVE_TURN_ARRANGEMENT, { pcc: 'deep-first', paid: 'deep-first' }); assert.equal(arrangementHeld(), false, 'it is not a held arrangement');
-    setCommandReadOn(true); assert.equal(commandReadOn(), true); assert.equal(localStorage.getItem('locai.tai.commandReadOnThisMac'), 'on');
+    setCommandKind('timer', true); assert.equal(commandKindsNow().includes('timer'), true); assert.ok(JSON.parse(localStorage.getItem('locai.tai.commandReadKinds')!).includes('timer'));
     assert.equal(seen.length, 2, 'each change notifies once'); assert.ok(seen[1]! > seen[0]!, 'with a new revision');
-    off(); setCommandReadOn(false); assert.equal(seen.length, 2, 'a reader that left is not told');
+    off(); setCommandKind('timer', false); assert.equal(seen.length, 2, 'a reader that left is not told');
   } finally { clean(); }
 });
 
@@ -233,20 +234,20 @@ await provesAsync({ ...C, id: 'v6887.s4.m5.an_ordinary_turn_goes_deep_first_and_
   } finally { clean(); }
 });
 
-await provesAsync({ ...C, id: 'v6887.s4.m5.an_as_is_run_sees_the_live_values_of_its_seat_and_his_command_read_switch_survives_it', sourceRef: 'telemetry/replay.ts runConversationReplay (as-is holds the live settings)' }, async () => {
+await provesAsync({ ...C, id: 'v6887.s4.m5.an_as_is_run_sees_the_live_values_of_its_seat_and_his_command_read_pills_survive_it', sourceRef: 'telemetry/replay.ts runConversationReplay (as-is holds the live settings)' }, async () => {
   clean();
   try {
     const seen: Array<[string, boolean, boolean]> = [];
     const deps = (): ReplayDeps => ({ now: () => 1_000_000, putRow: async () => undefined, flush: async () => undefined, turns: async () => ({ turns: [] }), closeErrand: async () => undefined, memories: async () => [], removeMemory: async () => true, ownerName: 'Madeup Person',
       run: (async () => { seen.push([turnArrangement(), deepToolsOn(), arrangementHeld()]); return { state: 'finished', done: REPLAY_TURNS.length, total: REPLAY_TURNS.length }; }) as never });
-    setCommandReadOn(false);
+    resetCommandKindsForTests(['timer', 'play']);
     await runConversationReplay({ arrangement: 'as-is', deps: deps() });
     await runConversationReplay({ deps: deps() });
     selectPaidCard(true); await runConversationReplay({ arrangement: 'as-is', deps: deps() }); selectPaidCard(false);
-    assert.deepEqual(seen, [['deep-first', true, true], ['deep-first', true, true], ['deep-first', true, true]], 'as she is: the live values of the seat in use (s5 L1 and v6.8.8.8 s3 A0: both deep brains deep-first with tools), whatever his command-read switch says');
+    assert.deepEqual(seen, [['deep-first', true, true], ['deep-first', true, true], ['deep-first', true, true]], 'as she is: the live values of the seat in use (s5 L1 and v6.8.8.8 s3 A0: both deep brains deep-first with tools), whatever his command-read pills say');
     await runConversationReplay({ arrangement: 'deep-first', deps: deps() }); assert.deepEqual(seen[3], ['deep-first', true, true]);
     await runConversationReplay({ arrangement: 'on-device-first', deps: deps() }); assert.deepEqual(seen[4], ['split', false, true], 'the older arrangement, held for the run');
-    assert.equal(commandReadOn(), false, 'his command-read switch is still as he left it after the runs'); assert.equal(arrangementHeld(), false, 'and nothing is held after them'); assert.equal(turnArrangement(), 'deep-first', 'his own conversations are on the live record again');
+    assert.deepEqual([...commandKindsNow()], ['timer', 'play'], 'his command-read pills are still as he left them after the runs'); assert.equal(arrangementHeld(), false, 'and nothing is held after them'); assert.equal(turnArrangement(), 'deep-first', 'his own conversations are on the live record again');
   } finally { clean(); }
 });
 

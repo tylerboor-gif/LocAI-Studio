@@ -16,7 +16,7 @@
 // judged replay's export holds no title of a stubbed real calendar; after the replay the native read is back.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { LIVE_DEEP_TOOLS, LIVE_TURN_ARRANGEMENT, LIVE_DEEP_TOOL_LIST, setCommandReadOn, setArrangementForRun, turnArrangement, deepToolsOn, deepToolList } from '../../src/utils/tai/router/intents';
+import { LIVE_DEEP_TOOLS, LIVE_TURN_ARRANGEMENT, LIVE_DEEP_TOOL_LIST, setArrangementForRun, turnArrangement, deepToolsOn, deepToolList } from '../../src/utils/tai/router/intents';
 import { REPLAY_ARRANGEMENTS, REPLAY_TURNS, replayArrangementsFor, offeredArrangement, runSettings, replayCalls, replayRow, replayRunLine, runConversationReplay, type ReplayDeps } from '../../src/utils/tai/telemetry/replay';
 import { setPaidChoice, resetPaidChoiceForTests } from '../../src/utils/tai/brains/paidChoice';
 import { asIsRunBefore, allowanceLine, allowanceOf, judgeReplay, replayCsv, REPLAY_SUITE, type ReplayRecord, type ReplayTurn } from '../../scripts/probe/probes/replay-lib.mjs';
@@ -35,10 +35,11 @@ import { findTrip, eventDays, type ApprovedSources } from '../../src/utils/tai/e
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { resetCommandKindsForTests } from '../../src/utils/tai/router/commandRead';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const PCC = { brain: 'pcc' as const }, PAID = { brain: 'paid' as const };
-const clean = () => { setArrangementForRun(null); setCommandReadOn(true); resetPaidChoiceForTests(); };
+const clean = () => { setArrangementForRun(null); resetCommandKindsForTests(); resetPaidChoiceForTests(); };
 setWebEmbedderForTests(null);
 
 /* ═══ A0 ═══ */

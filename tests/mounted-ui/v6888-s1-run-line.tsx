@@ -21,9 +21,9 @@ import { setPccAccountTransportForTests, resetPccAccountForTests } from '../../s
 import { setInsightsTransportForTests, type InsightsSummary } from '../../src/utils/tai/insights/client';
 import { resetPaidBrainForTests, setPaidKeysForTests } from '../../src/utils/tai/brains/paidBrain';
 import { setPaidChoice, paidModelOf } from '../../src/utils/tai/brains/paidChoice';
-import { setCommandReadOn } from '../../src/utils/tai/router/intents';
 import { CSV_COLUMNS } from '../../scripts/probe/probes/replay-lib.mjs';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { resetCommandKindsForTests } from '../../src/utils/tai/router/commandRead';
 const domWindow = document.defaultView!;
 Object.assign(globalThis, { HTMLElement: domWindow.HTMLElement, Element: domWindow.Element, Node: domWindow.Node });
 globalThis.fetch = (async () => { throw new Error('No launcher in this test'); }) as typeof fetch;
@@ -54,7 +54,7 @@ function serve() {
     return { ok: false, status: 404, json: async () => ({}) } as Response;
   }) as typeof fetch);
 }
-const clean = () => { setCommandReadOn(true); resetPaidBrainForTests(); setPaidKeysForTests(() => 'made-up-key'); setPccAccountTransportForTests(null); resetPccAccountForTests(); setInsightsTransportForTests(null); };
+const clean = () => { resetCommandKindsForTests(); resetPaidBrainForTests(); setPaidKeysForTests(() => 'made-up-key'); setPccAccountTransportForTests(null); resetPccAccountForTests(); setInsightsTransportForTests(null); };
 const choose = (model: string) => setPaidChoice({ model, level: 'low', maxOutput: 2048 });
 const H = 'gemini-4-hydrogen', S = 'claude-sonnet-5-5';
 

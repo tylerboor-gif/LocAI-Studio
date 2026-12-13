@@ -12,7 +12,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { COMMAND_READ_CANDIDATES, READ_KINDS, LIVE_COMMAND_READ, LIVE_COMMAND_KINDS, actQuestionLean, commandTools, toolOutcome, commandOfReading, commandReadNow, type CommandAsk, type CommandAskTools, type CommandReadArrangement } from '../../src/utils/tai/router/commandRead';
 import { createTypedRouter, type Decide, type Facts } from '../../src/utils/tai/router/router';
-import { setCommandReadOn, turnFactsSchema } from '../../src/utils/tai/router/intents';
+import { turnFactsSchema } from '../../src/utils/tai/router/intents';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import type { MacCommand } from '../../src/utils/tai/mac/macCommand';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
@@ -20,6 +20,7 @@ import { macCommandOf, runDeepTool, type DeepToolCall } from '../../src/utils/ta
 import { createDeepSeat } from '../../src/utils/tai/brains/deepSeat';
 import { TURN_TOOLS, turnToolsNow } from '../../src/utils/tai/turn/tools';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { resetCommandKindsForTests } from '../../src/utils/tai/router/commandRead';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 type Values = Record<string, unknown>;
@@ -58,12 +59,12 @@ proves({ ...C, id: 'v6887.s4.h5.the_questions_and_the_kinds_are_what_is_built_so
   assert.ok(!turnFactsSchema(false).fields.some(f => ['first', 'then', 'command', 'act'].includes(f.name)), 'the turn facts carry no command field');
 });
 
-proves({ ...C, id: 'v6887.s4.h5.the_read_is_on_by_default_with_simple_and_his_switch_turns_it_off', sourceRef: 'router/commandRead.ts commandReadNow, LIVE_COMMAND_READ; router/intents.ts setCommandReadOn (v6.8.8.8 s7B Gate L)' }, () => {
+proves({ ...C, id: 'v6887.s4.h5.the_read_is_on_by_default_with_simple_and_his_switch_turns_it_off', sourceRef: 'router/commandRead.ts commandReadNow, LIVE_COMMAND_READ; router/commandRead.ts commandKindsNow, resetCommandKindsForTests (his pills, s8 R5) (v6.8.8.8 s7B Gate L)' }, () => {
   try {
-    setCommandReadOn(true);
+    resetCommandKindsForTests();
     assert.equal(LIVE_COMMAND_READ, 'simple', 'simple is live'); assert.deepEqual([...LIVE_COMMAND_KINDS], ['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play']); assert.equal(commandReadNow(), 'simple', 'on by default');
-    setCommandReadOn(false); assert.equal(commandReadNow(), null, 'off with his switch');
-  } finally { setCommandReadOn(true); }
+    resetCommandKindsForTests([]); assert.equal(commandReadNow(), null, 'off with his switch');
+  } finally { resetCommandKindsForTests(); }
   assert.equal(commandReadNow(), 'simple', 'and on again');
 });
 

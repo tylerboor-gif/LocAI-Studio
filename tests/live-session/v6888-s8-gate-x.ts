@@ -13,7 +13,7 @@ import { draftCalendarEvent, timesOf } from '../../src/utils/tai/senses/calendar
 import { draftReminder } from '../../src/utils/tai/senses/reminderCreate';
 import { routeChip, readOnThisMac, transcriptLines, newTaiSession, reduceTaiSession, type TaiSessionEvent, type TaiTurnRoute } from '../../src/utils/tai/sessionProtocol';
 import { createTypedRouter, prewarmCommandRead, resetCommandReadPrewarmForTests, readCommandsFirst, type Decide, type Facts } from '../../src/utils/tai/router/router';
-import { READ_KINDS, actQuestionLean, type CommandAsk, type CommandAskTools } from '../../src/utils/tai/router/commandRead';
+import { READ_KINDS, resetCommandKindsForTests, actQuestionLean, type CommandAsk, type CommandAskTools } from '../../src/utils/tai/router/commandRead';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -152,7 +152,6 @@ await provesAsync({ ...C, id: 'v6888.s8.x6.readCommandsFirst_returns_firstPrewar
   } finally { setArrangementForRun(null as never); }
 });
 await provesAsync({ ...C, id: 'v6888.s8.x6.createHybridBrain_prepare_asks_for_the_prewarm_once_apple_is_ready_and_the_read_is_on', sourceRef: 'brains/hybridBrain.ts prepare (opts.prewarmCommandRead, commandReadNow)' }, async () => {
-  const { setCommandReadOn } = await import('../../src/utils/tai/router/intents');
   const make = (appleOk: boolean, calls: { n: number }) => {
     const apple = { prepare: async () => { if (!appleOk) throw new Error('not ready'); }, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }), lastReplyRef: () => ({ id: 'r' }), discardReply: () => {}, respond: async () => 'x' };
     const deep = { source: 'qwen-local', label: 'deep', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {}, respond: async () => 'y' };
@@ -163,8 +162,8 @@ await provesAsync({ ...C, id: 'v6888.s8.x6.createHybridBrain_prepare_asks_for_th
   try {
     const on = { n: 0 }; await make(true, on).prepare(new AbortController().signal); assert.equal(on.n, 1, 'Apple ready, the read on: asked once');
     const down = { n: 0 }; await make(false, down).prepare(new AbortController().signal); assert.equal(down.n, 0, 'Apple not ready: not asked');
-    setCommandReadOn(false); const off = { n: 0 }; await make(true, off).prepare(new AbortController().signal); assert.equal(off.n, 0, 'the read off: not asked');
-  } finally { setCommandReadOn(true); }
+    resetCommandKindsForTests([]); const off = { n: 0 }; await make(true, off).prepare(new AbortController().signal); assert.equal(off.n, 0, 'the read off: not asked');
+  } finally { resetCommandKindsForTests(); }
 });
 
 finishEvidenceSuite('v6.8.8.8 session 8 Gate X (tests/ side): a play that cannot start is said in time (X1), a time said as digits is a clock time and an unclear draft says what she heard (X2), who read a turn on the stage (X3), the live command gate prewarmed afresh (X6)');

@@ -340,3 +340,54 @@ test('service: a row for a turn that is not his paid turn (qwen answered, or Mac
   await w.svc.run({ scheduled: false });
   assert.equal(w.calls.length, 0);
 });
+
+/* ── GET /tai/sleep/teacher-cases (Gate M2, N2) ── */
+const pccTurn = (id, over = {}) => ({ turnId: `p-${id}`, sessionId: over.sessionId ?? `s-${id}`, askedTurnId: `u-${id}`, at: NOW - 3 * HOUR, mode: 'qwen-apple', answeredBy: 'qwen',
+  route: { intent: 'writing', tier: 'deep-model', deepBrain: 'pcc', ...(over.route ?? {}) }, outcome: { reaskedWithin30s: true, ...(over.outcome ?? {}) }, text: { prompt: `ask ${id}`, response: `answer ${id}` },
+  ...Object.fromEntries(Object.entries(over).filter(([k]) => !['route', 'outcome', 'sessionId'].includes(k))) });
+async function getCases(svc, query = '') {
+  let out = null;
+  const r = Readable.from([]); r.method = 'GET'; r.headers = { host: '127.0.0.1:5173', 'x-locai-client': 'locai-app' }; r.socket = { remoteAddress: '127.0.0.1' };
+  await svc.handle(new URL(`http://127.0.0.1/tai/sleep/teacher-cases${query}`), r, (code, o) => { out = { ...o, code }; });
+  return out;
+}
+test('GET teacher-cases: a re-asked or corrected private-cloud turn is listed with its words, answer, first tool and the exchanges before it', async () => {
+  const before = (i, at, over = {}) => ({ turnId: `b${i}`, sessionId: 'sa', askedTurnId: `ub${i}`, at, mode: 'qwen-apple', answeredBy: 'qwen', route: { intent: 'chat', deepBrain: 'pcc' }, outcome: {}, text: { prompt: `earlier ask ${i}`, response: `earlier answer ${i}` }, ...over });
+  const w = world({ n: 0, extraRecords: [
+    before(1, NOW - 6 * HOUR), before(2, NOW - 5 * HOUR), before(3, NOW - 4 * HOUR, { restricted: ['mail'] }),   // a restricted exchange never travels
+    pccTurn('re', { sessionId: 'sa', route: { deepTool: { called: ['search', 'other'] } } }),
+    pccTurn('fix', { at: NOW - 2 * HOUR, outcome: { reaskedWithin30s: false, ownerCorrection: true } })] });
+  const r = await getCases(w.svc);
+  assert.equal(r.code, 200);
+  assert.deepEqual(r.cases.map((c) => c.askedTurnId), ['u-fix', 'u-re'], 'newest first');
+  const fix = r.cases[0], re = r.cases[1];
+  assert.equal(fix.why, 'corrected'); assert.equal(re.why, 're-asked');
+  assert.equal(re.prompt, 'ask re'); assert.equal(re.response, 'answer re'); assert.equal(re.tool, 'search'); assert.equal(re.intent, 'writing'); assert.equal(re.sessionId, 'sa'); assert.equal(re.at, NOW - 3 * HOUR);
+  assert.deepEqual(re.history, [{ prompt: 'earlier ask 1', response: 'earlier answer 1' }, { prompt: 'earlier ask 2', response: 'earlier answer 2' }], 'oldest first, the restricted one left out');
+  assert.equal(fix.tool, null); assert.deepEqual(fix.history, []);
+  assert.deepEqual((await getCases(w.svc, '?limit=1')).cases.map((c) => c.askedTurnId), ['u-fix'], 'the limit is honoured');
+});
+test('GET teacher-cases: a restricted, replay, Mac command, already-taught, not-private-cloud, no-friction or old turn is not listed', async () => {
+  const w = world({ n: 0, extraRecords: [
+    pccTurn('ok'),
+    pccTurn('restricted', { restricted: ['calendar'] }),
+    pccTurn('replay', { replay: true }),
+    pccTurn('mac', { route: { macCommand: { by: 'deep-brain', outcome: 'done', steps: [] } } }),
+    pccTurn('taught'),
+    pccTurn('paid', { route: { deepBrain: 'paid', paidModel: 'gpt-made-up-1' } }),
+    pccTurn('calm', { outcome: { reaskedWithin30s: false } }),
+    pccTurn('old', { at: NOW - 8 * DAY }),
+    pccTurn('empty', { text: { prompt: 'ask empty', response: '  ' } }),
+    { ...pccTurn('noid'), askedTurnId: undefined }] });
+  // one lesson already taught: the page posted it as asked-for, with its free answer
+  const taught = await w.post({ askedTurnId: 'u-taught', sessionId: 's-taught', at: NOW - 3 * HOUR, intent: 'writing', model: 'gpt-made-up-1', reference: { text: 'Short.', tool: null }, request: req('ask taught'), askedFor: true, free: { text: 'Long.', tool: null } });
+  assert.equal(taught.code, 200);
+  const r = await getCases(w.svc);
+  assert.equal(r.code, 200);
+  assert.deepEqual(r.cases.map((c) => c.askedTurnId), ['u-ok']);
+});
+test('GET teacher-cases: a row posted without askedFor does not count as taught', async () => {
+  const w = world({ n: 0, extraRecords: [pccTurn('a')] });
+  assert.equal((await w.post({ askedTurnId: 'u-a', sessionId: 's-a', at: NOW - 3 * HOUR, intent: 'writing', model: 'gpt-made-up-1', reference: { text: 'Short.', tool: null }, request: req('ask a') })).code, 200);
+  assert.deepEqual((await getCases(w.svc)).cases.map((c) => c.askedTurnId), ['u-a']);
+});

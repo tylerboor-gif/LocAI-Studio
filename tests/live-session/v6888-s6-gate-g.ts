@@ -15,7 +15,7 @@ import { strict as assert } from 'node:assert';
 import { TOOLS_INSTRUCTIONS, LIVE_COMMAND_KINDS, LIVE_COMMAND_READ, READ_KIND_OF, READ_KINDS, TOOLS_MAX_TOKENS, askToolsBy, checkedLine, commandCheck, commandKindsNow, commandTools,
   readCommand, webAddressLike, withinKinds, KIND_COVERS, type CommandAsk, type CommandAskTools, type CommandToolCall, type ReadChoices, type ReadKind, type ToolRouteInvoke } from '../../src/utils/tai/router/commandRead';
 import { appOnThisMac, appleCommandAskTools, createTypedRouter, readCommandsFirst, type Decide, type Facts } from '../../src/utils/tai/router/router';
-import { decisionPrompt, setArrangementForRun, setCommandReadOn } from '../../src/utils/tai/router/intents';
+import { decisionPrompt, setArrangementForRun } from '../../src/utils/tai/router/intents';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { readTimers, setTimersTransportForTests } from '../../src/utils/tai/standing/timers';
@@ -23,6 +23,7 @@ import type { MacCommand } from '../../src/utils/tai/mac/macCommand';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { decideSchemaProblem } from '../../scripts/tai-native/apple-decide-kinds.mjs';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { resetCommandKindsForTests } from '../../src/utils/tai/router/commandRead';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 type Values = Record<string, unknown>;
@@ -191,10 +192,10 @@ await provesAsync({ ...C, id: 'v6888.s6.g6.readCommandsFirst_acts_only_on_the_ki
   assert.equal(await readCommandsFirst('x', undefined, dep({ fail: new Error('read failed') }, kinds('timer'))), null);
   // the default kinds (the six live ones): a timer is acted on, a media control is held back, and his switch off reads nothing
   try {
-    setCommandReadOn(true); const def = await readCommandsFirst('A made-up request for a timer.', undefined, { ...dep(SCRIPT_TIMER), commandRead: undefined, kinds: undefined }); assert.equal(def?.way, 'simple', 'the live form'); assert.deepEqual([def?.commands.length, def?.named, def?.heldBack], [1, ['timer'], false], 'a timer is a live kind: acted on');
+    resetCommandKindsForTests(); const def = await readCommandsFirst('A made-up request for a timer.', undefined, { ...dep(SCRIPT_TIMER), commandRead: undefined, kinds: undefined }); assert.equal(def?.way, 'simple', 'the live form'); assert.deepEqual([def?.commands.length, def?.named, def?.heldBack], [1, ['timer'], false], 'a timer is a live kind: acted on');
     const media = await readCommandsFirst('A made-up request to pause.', undefined, { ...dep({ calls: [PAUSE] }), commandRead: undefined, kinds: undefined }); assert.deepEqual([media?.commands, media?.named, media?.heldBack], [[], ['media'], true], 'a media control is not a live kind: read, held back');
-    setCommandReadOn(false); assert.equal(await readCommandsFirst('A made-up request for a timer.', undefined, { ...dep(SCRIPT_TIMER), commandRead: undefined }), null, 'switch off: not read at all');
-  } finally { setCommandReadOn(true); }
+    resetCommandKindsForTests([]); assert.equal(await readCommandsFirst('A made-up request for a timer.', undefined, { ...dep(SCRIPT_TIMER), commandRead: undefined }), null, 'switch off: not read at all');
+  } finally { resetCommandKindsForTests(); }
 });
 
 /** The hybrid brain under deep brain first: the read goes first (the real readCommandsFirst, scripted answers), a stub deep seat and runner. */
@@ -238,7 +239,7 @@ await provesAsync({ ...C, id: 'v6888.s6.g6.the_turns_record_says_the_read_ran_wh
     assert.deepEqual(two.batches.map(b => b.map(c => c.kind)), [['media', 'set_timer']]); assert.deepEqual([tt.last?.named, tt.last?.deepAsked, tt.last?.command], [['media', 'timer'], false, 'media']);
     // a read that returns null (it failed): nothing recorded, the deep brain
     const failed = rig({ fail: new Error('read failed') }, { kinds: () => ['timer'] }); await failed.ready(); const ft = await failed.turn('A made-up request for a timer.'); assert.deepEqual([ft.out, ft.records], ['Deep answers.', []]);
-  } finally { setArrangementForRun(null); setCommandReadOn(true); }
+  } finally { setArrangementForRun(null); resetCommandKindsForTests(); }
 });
 
 /* ── the tools session, in one place (askToolsBy) ── */

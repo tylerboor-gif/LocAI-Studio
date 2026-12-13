@@ -8,14 +8,15 @@
 // or is stopped), counts only removals that worked, and a removal that rejects does not throw. 
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { LIVE_DEEP_TOOLS, LIVE_TURN_ARRANGEMENT, DEEP_SEAT_BRAINS, setCommandReadOn, setArrangementForRun, turnArrangement, deepToolsOn } from '../../src/utils/tai/router/intents';
+import { LIVE_DEEP_TOOLS, LIVE_TURN_ARRANGEMENT, DEEP_SEAT_BRAINS, setArrangementForRun, turnArrangement, deepToolsOn } from '../../src/utils/tai/router/intents';
 import { resetPaidBrainForTests, selectPaidCard, setPaidKeysForTests } from '../../src/utils/tai/brains/paidBrain';
 import { replayMemories, runConversationReplay, REPLAY_TURNS, type ReplayDeps } from '../../src/utils/tai/telemetry/replay';
 import type { TaiMemory } from '../../src/utils/tai/contracts/memory';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { resetCommandKindsForTests } from '../../src/utils/tai/router/commandRead';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
-const clean = () => { setArrangementForRun(null); setCommandReadOn(true); resetPaidBrainForTests(); localStorage.clear(); setPaidKeysForTests(() => 'made-up-key'); };
+const clean = () => { setArrangementForRun(null); resetCommandKindsForTests(); resetPaidBrainForTests(); localStorage.clear(); setPaidKeysForTests(() => 'made-up-key'); };
 
 proves({ ...C, id: 'v6887.s5.l1.the_records_hold_the_ruled_values_frozen_and_a_turn_reads_them_per_seat', sourceRef: 'router/intents.ts LIVE_TURN_ARRANGEMENT, LIVE_DEEP_TOOLS, deepSeatNow' }, () => {
   // rewritten in v6.8.8.8 s3 (A0, Ty 12-10): the private cloud's records are deep-first with tools too; the proof is the same (frozen, read per seat)

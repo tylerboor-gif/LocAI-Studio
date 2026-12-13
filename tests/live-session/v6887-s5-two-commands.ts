@@ -23,11 +23,12 @@ import { loadShortcutPrefs, resetShortcutPrefsForTests, setCapabilityAsksFirst }
 import { resetOwnerShortcutsForTests } from '../../src/utils/tai/ownerShortcuts';
 import { readCommand, READ_KINDS, type CommandAsk, type CommandAskTools } from '../../src/utils/tai/router/commandRead';
 import { createTypedRouter, readCommandsFirst, type Decide, type Facts } from '../../src/utils/tai/router/router';
-import { setArrangementForRun, setCommandReadOn } from '../../src/utils/tai/router/intents';
+import { setArrangementForRun } from '../../src/utils/tai/router/intents';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import { runDeepTool, MAC_COMMAND_TOOLS, type DeepToolCall, type DeepToolDeps } from '../../src/utils/tai/turn/deepTools';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { resetCommandKindsForTests } from '../../src/utils/tai/router/commandRead';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const T0 = Date.UTC(2031, 0, 6, 9, 0, 0);   // a made-up fixed morning for the twins (never today)
@@ -236,10 +237,10 @@ await provesAsync({ ...C, id: 'v6887.s5.f7.a_turn_that_is_not_a_command_reaches_
 await provesAsync({ ...C, id: 'v6887.s5.f7.with_the_read_off_nothing_is_read_first_and_readCommandsFirst_reads_by_the_form_in_use', sourceRef: 'router/router.ts readCommandsFirst (commandReadNow null → null; the two questions; failure → null; cancel throws); brains/hybridBrain.ts default opts.commandFirst' }, async () => {
   // off with his switch (v6.8.8.8 s7B Gate L; it is on by default): the default read asks nothing, so the deep brain gets the turn at once
   try {
-    setArrangementForRun({ arrangement: 'deep-first', deepTools: true }); setCommandReadOn(false);
+    setArrangementForRun({ arrangement: 'deep-first', deepTools: true }); resetCommandKindsForTests([]);
     const h = deepFirstRig({ first: undefined as never }); await h.ready(); const t = await h.turn('Open Music.');
     assert.equal(t.out, 'Deep answers.'); assert.deepEqual(h.order, ['deep'], 'read off: no read, no command, the deep brain'); assert.ok(!t.routes.some(r => r.commandFirst));
-  } finally { setArrangementForRun(null); setCommandReadOn(true); }
+  } finally { setArrangementForRun(null); resetCommandKindsForTests(); }
   const asked: string[] = [], dep = { now: (() => { let t = 1000; return () => (t += 7); })(), shortcutNames: () => NAMES, browserNames: () => ['Safari'], appFound: () => true, timersRunning: () => 1, kinds: () => READ_KINDS };   // s6: G4's facts and G6's kinds are given
   assert.equal(await readCommandsFirst('Open Music.', undefined, { ...dep, commandRead: () => null, ask: () => (async (_i, sc) => { asked.push(sc.name); return { values: {} }; }) as CommandAsk, askTools: () => reader([]) }), null, 'off: null, nothing asked'); assert.deepEqual(asked, []);
   const own = await readCommandsFirst('Open Spotify, then press play.', undefined, { ...dep, commandRead: () => 'simple', ask: (said) => { asked.push(`said:${said}`); return yesOrNo(true, asked); }, askTools: () => reader(SPOTIFY_THEN_PLAY) });
