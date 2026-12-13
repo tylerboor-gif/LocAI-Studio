@@ -1146,3 +1146,48 @@ What she can do, added: a timer of any length he says in his unit (C1), somethin
 | `tests/live-session/v6888-s4-gate-w.ts` | Rewrite in part, rule 19 (v6.8.8.8 s9, Y3) | The stand-in launcher's media operations are `control`, `play`, `library` (read from the one list, `native-operations.mjs`); `media.library` needs nothing from the ledger. |
 | `tests/live-session/v6874-floor-routing.ts` | Rewrite in part, rule 19 (v6.8.8.8 s9, Y6) | d1's early-start test: each piece of early work has its own signal, so a taker with other words cancels only its own piece, and the other piece is still running. |
 | `tests/live-session/v688-p1b-turns.ts` | Rewrite in part, rule 19 (v6.8.8.8 s9, Y6) | The early-decision test discards what was begun at the turn's close (as `appleSpeechAdapter.ts` does), because a run that no one discarded still holds the same words and `beginEarly` does not begin them again. |
+
+## v6.8.8.8 session 9, Gates H1 and H2: new tests and rule 19 (tests rewritten)
+
+| File | Disposition | What it proves |
+|---|---|---|
+| `tests/live-session/v6888-s9-gate-h.ts` | New (v6.8.8.8 s9), registered | H1.6 through the real launcher and the stand-in `hands` and `handsExecutor` twins, with the whole turn path to the engines' seams: a front window read and the private cloud's second request carrying its text as data and the instruction; a named app's window (Notes); a sensitive field left out and said; a never-touch app (Terminal in front) refused with no seat call; the paid engine's request has `private_cloud_reads_window` and not `read_window` with "your desk and screen descriptions" off, and `read_window` with it on; no screen recording says the picture was not read; no Accessibility names its setting; Activity holds counts only (these two are red until the ledger accepts the read: see the report). H2.7 `typeInApp`: the card's args are exactly `{app, text}`, decline and a changed card type nothing, yes types and she says "Typed it in TextEdit." with the document holding it, "On her own" types with no card, a card number or code is refused with nothing sent, owner input says "I stopped: you moved the mouse or typed.", a missed read-back is "I tried; check it in TextEdit.", Stop mid-way releases the lease, the never-touch app, Terminal in front, a sensitive window and an app with no insertion are refused, Activity never holds the text; `runDeepTool` reaches `typeInApp` from `type_in_app` and `on_this_mac` `type_text`, and open then write runs in order. |
+| `tests/mounted-ui/v6888-s9-gate-h-cards.tsx` | New (v6.8.8.8 s9), registered | The typing card renders the exact app and text (as text) with Decline and "Type it"; "Typing in your apps" starts on "Ask first" and moves; "Apps she never touches" shows the four seeds as always on and an added app can be removed. |
+| `tests/live-session/v6887-s4-command-read.ts`, `v6887-s4-hands.ts`, `v6888-s1-calculate.ts`, `v6888-s2-short-list.ts` | Rewrite in part, rule 19 (v6.8.8.8 s9, H1, H2) | The full tool list ends `read_window`, `type_in_app` (16 tools without shortcuts); `on_this_mac`'s schema gains `text`. The bound assertions (`MAX_TOOLS`) are unchanged and fail for the full list with a shortcut (17) or an errand's answer too (18): see the report. |
+| `tests/live-session/v6887-s4-countdown.ts` | Rewrite in part, rule 19 (v6.8.8.8 s9, H1, H2) | The full list with a shortcut is 17 tools (was 15); the `<= MAX_TOOLS` assertion is unchanged and fails. |
+| `tests/live-session/v6887-s5-two-commands.ts` | Rewrite in part, rule 19 (v6.8.8.8 s9, H2) | `MAC_COMMAND_TOOLS` gains `type_in_app`. |
+| `tests/live-session/v6888-s4-gate-x.ts` | Rewrite in part, rule 19 (v6.8.8.8 s9, H1, H2) | x1's every-kind round trip (`commandToolCall` then `macCommandOf`, both lists) gains `read_window` (app named or not) and `type_text` (app named or not); `type_text` is written as `type_in_app` on the full list. |
+| `tests/live-session/v6887-s1-turn-tools.ts` | Rewrite in part, rule 19 (v6.8.8.8 s9, H1, H2) | t1's "every tool she can be given" includes the private cloud's read (the full list with his screen not shown); the command act gains `type_in_app`. The `MAX_TOOLS` and character-bound assertions are unchanged. |
+| `tests/live-session/v688-u3-turns.ts` | Rewrite in part, rule 19 (v6.8.8.8 s9, H1.5) | `RECORDED_READS` now also holds the window read (`native-sense`, `hands.app.read`), first in the list. |
+| `tests/live-session/v6887-s4-hands.ts`, `scripts/locai-pcc-service.test.mjs` | Rewrite in part, rule 19 (v6.8.8.8 s9) | `MAX_TOOLS` is 18 (was 16); the bound checks themselves (the full list with twenty shortcuts and an errand's answer inside `MAX_TOOLS` and `MAX_TOOLS_CHARS`; the service passes exactly that many and refuses one more) are unchanged. |
+| `tests/live-session/v6888-s4-gate-w.ts` | Rewrite in part, rule 19 (v6.8.8.8 s9, H1, H2) | The stand-in launcher's hands twins (`readFront`, the executor's `app-typing` scope and `insert`) read the one operations list; the tool completeness lists gain `read_window` and `type_text`. |
+| `scripts/tai-native/hands-acts.test.mjs` | Keep, new (v6.8.8.8 s9, H2.3), protected always-on | The one consent rule (`hands-acts.mjs`) held equal to its Swift twin `HandsRules.swift` by source text, with the bounds, the never-touch seeds and the sensitive names. |
+| `scripts/tai-native/fixture-senses-hands.test.mjs` | Keep, new (v6.8.8.8 s9, H1, H2), protected change-impact | The stand-in Senses' hands twins obey the real gate (rule 22): a front read, a never-touch refusal, a sensitive field left out, the typing lease and its read-back. |
+| `scripts/tai-native/hands-policy.test.mjs` | Keep, extended (v6.8.8.8 s9) | The ledger's per-use `hands-app-type` grant is bound to the app, the lease, the step and the text; `readFront` needs nothing. |
+| `tests/live-session/v6888-s9-hands-front-native.ts` | Keep, new (v6.8.8.8 s9, H2.7) | The real `HandsFront.swift` types into a TextEdit document it opened and is refused by a secure field of its own (`tests/support/hands-front/main.swift`). The native part runs on the CI Mac only and is NOT RUN without Accessibility; its source part (the lease, owner-input and no-event rules) is protected. Notes is not touched. |
+| `tests/support/hands-rules/main.swift` | Keep, extended (v6.8.8.8 s9, H2.3) | The Swift rules `HandsRules.swift` compiled on Linux: act consent, never-touch by bundle id, sensitive names. |
+| `scripts/tai-native/music-library.test.mjs` | Keep, new (v6.8.8.8 s9, Y3, Y5) | The stand-in's library key held equal to `MusicLibrary.swift` `musicLibraryKey`, its cases, and the `media.library` operation read from the one list. |
+
+## v6.8.8.8 session 9, Gate Y: the script-side tests (rewritten for the sessions' causes)
+
+| File | Disposition | Reason |
+|---|---|---|
+| `scripts/tai-native/speech-vocabulary.test.mjs` | Rewrite, rule 19 (v6.8.8.8 s9, Y3, Y4, Y5) | The Music library file moved to `Senses/MusicLibrary.swift`; LocAI Voice no longer reads it, the page passes the top names; the build's source lists changed. |
+| `scripts/probe/sleep-1.test.mjs` | Rewrite (v6.8.8.8 s9, Y1b) | The dry run's probe step makes `teacherPerNight`, `teacherUsed24h` and `teacherRows`; its deep-equal expected the old metric list. |
+| `scripts/tai-store/sleep-read.test.mjs` | Rewrite (v6.8.8.8 s9, Y3, Y7) | `whyCode` gains `not-in-library`; every pass journals a `read-score` row and a turn spoken in a probe window is scored. |
+| `scripts/tai-store/sleep-teacher.test.mjs` | Rewrite (v6.8.8.8 s9, Y8) | `learnFromReference` journals `teacher-sum` per pass. |
+| `scripts/tai-store/night-report.test.mjs` | Rewrite (v6.8.8.8 s9, Y7, Y8) | `nightLearnMetrics` names the read score's counts and code and the teacher's counts per pass. |
+| `scripts/probe/night-1.test.mjs` | Rewrite (v6.8.8.8 s9, Y7, Y8) | Stage `night-1` is now `kit-self-check`, `locai-launcher`, `night1`, `night1-learn`. |
+| `scripts/probe/turn-1-parts.test.mjs` | Rewrite (v6.8.8.8 s9, Y3, Y4, Y6) | `turn-times` and `turn-start` gain the read in hand and its wait, the plays refused for a name not in his library, and the shortcuts' state. |
+| `scripts/preflight-skip.test.mjs` | Rewrite (v6.8.8.8 s9, Y10) | `--runs-ci` lists the test files that read a changed source file (`PUSH_TEST_FILES`). |
+| `scripts/probe/command-samples-held.test.mjs` | Rewrite (v6.8.8.8 s9, Y2, Y3) | The held set gains h-n35 and h-n36 (two sentences that must not act); its counts moved. |
+| `scripts/probe/replay-commands.test.mjs` | Rewrite (v6.8.8.8 s9, Y2, Y3) | The first set gains n35 and n36 and a timer's unit must be a word he said, so "2 hours" read as 120 minutes goes to the deep brain; its counts moved. |
+
+## v6.8.8.8 session 9, Track 2, Gate P (merged from GATE_S9_TRACK2)
+
+| File | Disposition | Tier | Note |
+|---|---|---|---|
+| `tests/live-session/v6888-s9-gate-p.ts` | Keep | Change-impact | New (s9 Track 2, Gate P): Cloud Pro at the engines' seams (pick, standing choice, tool turn, tried command, limit once, recipe). |
+| `tests/mounted-ui/v6888-s9-gate-p-ui.tsx` | Keep | Change-impact | New (s9 Track 2, Gate P): the Ask Cloud Pro pill, the Deep brain selector's Cloud Pro, the chip's Cloud Pro count. |
+| `tests/mounted-ui/v6883-corrective-g2b.tsx` | Rewrite | unchanged | Rule 19 (s9 P2): the Deep brain segment's save is read by `loadDeepBrainChoice` (the selector now holds Cloud Pro, whose seat reads `pcc`). |
+| `tests/mounted-ui/v6887-s2-depth-chart-ui.tsx` | Rewrite | unchanged | Rule 19 (s9 P1): with no offer, `DeepChoicePills` shows only "Ask Cloud Pro" (was: nothing). |
