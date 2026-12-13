@@ -70,6 +70,9 @@ const VERBS = {
     /* v6.8.8.6 session 6B (C6): when the page asked for the session (wall-clock ms on this Mac), so LocAI Voice can time its
        start from it. A time within the last ten minutes only; a number, nothing else. */
     ...(Number.isFinite(c.askedAt) && c.askedAt <= Date.now() + 1000 && Date.now() - c.askedAt <= 600000 ? { askedAt: Math.round(c.askedAt) } : {}),
+    /* v6.8.8.8 s8 (Gate V5): the words the recognizer should expect: his approved shortcuts' names (at most 30 of 60
+       characters) and whether he said yes to his Music library's names (LocAI Voice reads them itself, on this Mac only). */
+    ...(c.vocabulary && typeof c.vocabulary === 'object' ? { vocabulary: { shortcuts: (Array.isArray(c.vocabulary.shortcuts) ? c.vocabulary.shortcuts : []).filter(s => typeof s === 'string' && s.trim()).slice(0, 30).map(s => s.slice(0, 60)), music: c.vocabulary.music === true } } : {}),
     /* v6.8.5 M9: ambient listening (LocAI Voice only; needs the owner's ambient-listening consent). */
     ...(c.ambient && typeof c.ambient === 'object' ? { ambient: { wakePhrases: (Array.isArray(c.ambient.wakePhrases) ? c.ambient.wakePhrases : []).filter(w => typeof w === 'string' && w.trim() && w.length <= 40 && !isOwnerNameAlone(w)).slice(0, 5) } } : {}),
     /* v6.8.6 Gate E: TAI's own microphone (a Core Audio UID; absent = the system default) and the echo-cancellation test. */
