@@ -73,7 +73,9 @@ const VERBS = {
     /* v6.8.8.8 s8 (Gate V5): the words the recognizer should expect: his approved shortcuts' names (at most 30 of 60
        characters) and, s9 (Y5) when his pill is on, his Music library's top names as LocAI Senses read them (playlists 20,
        artists 40, albums 20, each at most 60 characters). They stay on this Mac: the start goes to LocAI Voice only. */
-    ...(c.vocabulary && typeof c.vocabulary === 'object' ? { vocabulary: Object.fromEntries([['shortcuts', 30], ['playlists', 20], ['artists', 40], ['albums', 20]].map(([k, n]) => [k, (Array.isArray(c.vocabulary[k]) ? c.vocabulary[k] : []).filter(s => typeof s === 'string' && s.trim()).slice(0, n).map(s => s.slice(0, 60))]).concat(typeof c.vocabulary.loaded === 'boolean' ? [['loaded', c.vocabulary.loaded]] : [])) } : {}),
+    ...(c.vocabulary && typeof c.vocabulary === 'object' ? { vocabulary: Object.fromEntries([['shortcuts', 30], ['playlists', 20], ['artists', 40], ['albums', 20]].map(([k, n]) => [k, (Array.isArray(c.vocabulary[k]) ? c.vocabulary[k] : []).filter(s => typeof s === 'string' && s.trim()).slice(0, n).map(s => s.slice(0, 60))]).concat(typeof c.vocabulary.loaded === 'boolean' ? [['loaded', c.vocabulary.loaded]] : [])
+      /* s9A (E4): how many shortcuts each filter left out (whole numbers only). */
+      .concat(c.vocabulary.leftOut && typeof c.vocabulary.leftOut === 'object' ? [['leftOut', Object.fromEntries(['listed', 'noApproval', 'missing', 'off', 'reserved', 'takesFile', 'offered'].filter(k => Number.isInteger(c.vocabulary.leftOut[k]) && c.vocabulary.leftOut[k] >= 0).map(k => [k, Math.min(9999, c.vocabulary.leftOut[k])]))]] : [])) } : {}),
     /* v6.8.5 M9: ambient listening (LocAI Voice only; needs the owner's ambient-listening consent). */
     ...(c.ambient && typeof c.ambient === 'object' ? { ambient: { wakePhrases: (Array.isArray(c.ambient.wakePhrases) ? c.ambient.wakePhrases : []).filter(w => typeof w === 'string' && w.trim() && w.length <= 40 && !isOwnerNameAlone(w)).slice(0, 5) } } : {}),
     /* v6.8.6 Gate E: TAI's own microphone (a Core Audio UID; absent = the system default) and the echo-cancellation test. */
