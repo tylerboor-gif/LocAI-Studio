@@ -54,4 +54,28 @@ check(!handsPracticeChrome(arguments: ["chrome", "--force-renderer-accessibility
 // v6.8.7 R3: execution waits for 750 ms without owner input before it starts.
 check(!handsQuietEnough(secondsSinceInput: 0.74) && handsQuietEnough(secondsSinceInput: 0.75), "750 ms of no input lets execution start")
 
+// v6.8.8.8 session 9 (Gates H1, H2): the same cases as scripts/tai-native/hands-acts.test.mjs, so both sides are held to them.
+check(handsActConsent("read", typing: "ask") == "done" && handsActConsent("open", typing: "free") == "done", "read and open are done when asked")
+check(handsActConsent("type", typing: "ask") == "ask" && handsActConsent("type", typing: "free") == "free", "type follows his pill")
+check(handsActConsent("type", typing: "anything-else") == "ask", "an unknown pill value never frees her")
+check(["send", "delete", "buy", "press-purchase", ""].allSatisfy { handsActConsent($0, typing: "free") == "not-offered" && handsActConsent($0, typing: "ask") == "not-offered" }, "send, delete and buy are not offered")
+check(handsNeverTouchSeeds.allSatisfy { handsNeverTouch(bundleId: $0, added: []) && handsNeverTouch(bundleId: $0.uppercased(), added: []) && handsNeverTouch(bundleId: $0.lowercased(), added: []) }, "the never-touch seeds are refused in any case")
+check(!handsNeverTouch(bundleId: "com.apple.TextEdit", added: []) && !handsNeverTouch(bundleId: "", added: [""]) && !handsNeverTouch(bundleId: "Terminal", added: []) && !handsNeverTouch(bundleId: "com.apple.Terminal.extra", added: []), "other apps and empty ids are not never-touch")
+check(handsNeverTouch(bundleId: "com.example.Ledger", added: ["com.example.ledger"]) && handsNeverTouch(bundleId: "COM.EXAMPLE.LEDGER", added: ["com.example.Ledger"]) && !handsNeverTouch(bundleId: "com.example.Ledger", added: []), "his added bundle ids join the seeds, in any case")
+check(handsNeverTouch(bundleId: "com.apple.Terminal", added: ["com.example.Ledger"]), "the seeds stay whatever his list says")
+check(handsSensitiveNames.allSatisfy { handsSensitiveIdentity($0) && handsSensitiveIdentity("Enter your \($0.uppercased()) here") }, "every sensitive name matches in any case")
+check(handsSensitiveIdentity("AXSecureTextField") && handsSensitiveIdentity("axsecuretextfield"), "a secure text field is sensitive")
+check(!handsSensitiveIdentity("Search") && !handsSensitiveIdentity("Subject") && !handsSensitiveIdentity("Message body") && !handsSensitiveIdentity(""), "ordinary names are not sensitive")
+check(handsTypingRefusal("4242424242424242") == "card-number", "a card number is refused")
+check(handsTypingRefusal("Pay with 4242 4242 4242 4242 please") == "card-number", "a card number with spaces in a sentence is refused")
+check(handsTypingRefusal("my card is 4242-4242-4242-4242, thanks") == "card-number", "a card number with dashes in a sentence is refused")
+check(handsTypingRefusal("4 2 4 2 4 2 4 2 4 2 4 2 4 2 4 2") == "card-number", "a card number spaced digit by digit is refused")
+check(handsTypingRefusal("first line\n5555-5555-5555-4444 last") == "card-number", "a card number on a later line is refused")
+check(handsTypingRefusal("1234567812345678") == nil && handsTypingRefusal("1234 5678 1234 5678") == nil, "a 16-digit run with no Luhn-valid window is not a card")
+check(handsTypingRefusal("call me on +44 20 7946 0958 tomorrow") == nil && handsTypingRefusal("(555) 010-9999") == nil, "a phone number is not a card")
+check(handsTypingRefusal("Dear Sam, the lemons are in the shed.") == nil && handsTypingRefusal("Order 12345 shipped") == nil, "ordinary text is fine")
+check(["1234", "123456", "12345678", " 123456 "].allSatisfy { handsTypingRefusal($0) == "one-time-code" }, "a whole 4 to 8 digit text is a one-time code")
+check(handsTypingRefusal("123") == nil && handsTypingRefusal("123456789") == nil, "3 or 9 digits are not a code")
+check(handsTypingRefusal("") == "empty" && handsTypingRefusal("   ") == "empty" && handsTypingRefusal("\n\t") == "empty", "empty text is empty")
+
 print(failures.isEmpty ? "OK" : failures.joined(separator: "\n"))

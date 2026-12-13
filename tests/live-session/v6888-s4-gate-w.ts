@@ -27,6 +27,7 @@ import { NATIVE_OPERATIONS, LAUNCHER_STEPS, operationsOf, nativeOperationProblem
 import { createSensesTwins, obeysLedger, FIXTURE_LIBRARY } from '../../scripts/tai-native/fixture-senses.mjs';
 import { MAC_COMMAND_KINDS, type MacCommand } from '../../src/utils/tai/mac/macCommand';
 import { runMacCommands, resetMacCommandsForTests } from '../../src/utils/tai/mac/commands';
+import { readWindow, typeInApp, setTypingChoice, resetAppHandsForTests } from '../../src/utils/tai/hands/appHands';
 import { setNativeTransportForTests, nativeInvoke, nativeCapabilities, NativeCallError } from '../../src/utils/tai/nativeClient';
 import { setTimersTransportForTests, timersNow, leftLine } from '../../src/utils/tai/standing/timers';
 import { setDispatchInputsForTests, resetDispatcherForTests } from '../../src/utils/tai/capabilities/dispatch';
@@ -172,7 +173,7 @@ try {
   await provesAsync({ ...C, id: 'v6888.s4.w2.the_fixture_broker_as_the_real_launcher_reports_it_lists_the_one_lists_operations', sourceRef: 'fixture-broker.mjs FIXTURE_MODULES (obeysLedger) → launcher nativeCapabilities' }, async () => {
     assert.ok(senses.length >= 15, 'senses reported its modules');
     for (const m of senses) assert.deepEqual(m.operations, LIST[m.id], `senses module ${m.id}: operations as the list has them`);
-    for (const id of ['apps', 'media', 'mail']) assert.ok(senses.some(m => m.id === id), `the fixture senses app registers ${id}, as LocAI Senses has it`);
+    for (const id of ['apps', 'media', 'mail', 'hands', 'handsExecutor']) assert.ok(senses.some(m => m.id === id), `the fixture senses app registers ${id}, as LocAI Senses has it`);
     assert.deepEqual(senses.find(m => m.id === 'media')!.operations, ['control', 'play', 'library']);   // s9 (Y3, rule 19): media.library, his Music library's counts, whether a name is his and its top names (read-only) assert.deepEqual(senses.find(m => m.id === 'apps')!.operations, ['open', 'find', 'openURL', 'browsers']);
     const browserCaps = (caps as unknown as { apps: Record<string, { modules?: Array<{ id: string; operations: string[] }> }> }).apps.browser?.modules ?? [];
     for (const m of browserCaps) assert.deepEqual(m.operations, LIST[m.id], `browser app module ${m.id}`);
@@ -275,6 +276,29 @@ try {
     assert.deepEqual([r.route.kind, r.route.outcome], ['add_reminder', 'done']); assert.match(r.line, /^Made “Call the venue” in Home, due .*3:00 PM\. I read it back: it’s in Reminders\.$/);
     assert.equal(natives().filter(x => x === 'reminders.create').length, 1, `one create (${natives().join(', ')})`);
     cover('add_reminder', 'v6888.s4.w3.add_reminder_asks_the_ledger_for_the_reminders_create_grant_and_writes_through_reminders_create');
+  });
+
+  /* v6.8.8.8 s9 (H1, H2): the two kinds her hands in his apps add. read_window is not run as a command (the deep brain's tool reads
+     it, turn/deepTools.ts): the read is hands.readFront through the launcher, which needs nothing from the ledger. type_text runs
+     typeInApp: its acquire, insert and release each go through the ledger's hands-app-type grant (his pill on "On her own" here). */
+  fresh();
+  await provesAsync({ ...C, id: 'v6888.s4.w3.read_window_is_hands_read_front_through_the_launcher_and_a_command_never_runs_it', sourceRef: 'runMacCommands read_window → not-run; appHands.ts readWindow → /tai/native/invoke → ledger (no grant) → hands.readFront' }, async () => {
+    const r = await run({ kind: 'read_window', app: null }, 'w3-read');
+    assert.deepEqual([r.route.kind, r.route.outcome], ['read_window', 'not-run']); assert.deepEqual(natives(), [], 'a command never reads the window');
+    const w = await readWindow('TextEdit');
+    assert.equal(w.ok, true); assert.equal(w.ok && w.read.app, 'TextEdit'); assert.deepEqual(natives(), ['hands.readFront']);
+    cover('read_window', 'v6888.s4.w3.read_window_is_hands_read_front_through_the_launcher_and_a_command_never_runs_it');
+  });
+  fresh();
+  await provesAsync({ ...C, id: 'v6888.s4.w3.type_text_runs_the_typing_lease_through_the_launcher_with_its_own_grant_and_reads_it_back', sourceRef: 'runMacCommands type_text → typeInApp → handsExecutor.acquire/insert/release → ledger hands-app-type' }, async () => {
+    resetAppHandsForTests(); setTypingChoice('free');
+    const said = 'A made-up sentence for the gate.';
+    const r = await run({ kind: 'type_text', app: 'TextEdit', text: said }, 'w3-type', { typeIn: (a: string | null, t: string, c: Record<string, unknown>) => typeInApp(a, t, c) });
+    assert.deepEqual([r.route.kind, r.route.outcome], ['type_text', 'done']); assert.equal(r.line, 'Typed it in TextEdit.');
+    assert.deepEqual(natives(), ['handsExecutor.acquire', 'handsExecutor.insert', 'handsExecutor.release']);
+    assert.equal(L.statuses.filter(x => x !== 200).length, 0, 'the launcher refused none of them');
+    resetAppHandsForTests();
+    cover('type_text', 'v6888.s4.w3.type_text_runs_the_typing_lease_through_the_launcher_with_its_own_grant_and_reads_it_back');
   });
 
   fresh();
