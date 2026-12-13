@@ -364,6 +364,27 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       const call = async (op, args = {}) => { try { const o = await sup.invoke('browser', 'browser', op, args, { deadlineMs: 20000 }); return { ok: true, result: o.result }; } catch (e) { return { ok: false, code: e?.code ?? 'error' }; } };
       return { call, start: site.start, shapeStart: site.shapeStart, close };
     },
+    /* v6.8.8.8 s8 (Gate R2): his sentences read again on this Mac by the app's own command read (the probe's bundle of
+       router/commandRead.ts, scripts/probe/probes/replay-commands-lib.mjs appCode), through LocAI Senses; nothing runs and
+       nothing leaves this Mac. Bundled once, on first use. */
+    commandReader: native.mode === 'fixture' ? null : (() => {
+      let app = null;
+      const load = async () => (app ??= await (await import('./probe/probes/replay-commands-lib.mjs')).appCode(selfRoot));
+      const invoke = (op, a, o = {}) => native.supervisor.invoke('senses', 'appleModel', op, a, { deadlineMs: o.deadlineMs ?? 20000, ...(o.onChunk ? { onChunk: o.onChunk } : {}), ...(o.signal ? { signal: o.signal } : {}) }).then(r => r.result ?? {});
+      const reader = {
+        kindOf: {},
+        async read(text, choices = {}, signal) {
+          const m = await load(); reader.kindOf = m.READ_KIND_OF;
+          await native.ready('senses');
+          let browsers = [];
+          try { const b = await native.supervisor.invoke('senses', 'apps', 'browsers', {}, { deadlineMs: 5000 }); browsers = (b.result?.browsers ?? []).map(x => x?.name).filter(x => typeof x === 'string'); } catch { browsers = []; }
+          const prompt = m.decisionPrompt(text, null);
+          const ask = (instructions, schema) => invoke('decide', { prompt, instructions, schema, temperature: 0 }, { signal });
+          const askTools = m.askToolsBy(prompt, (op, a, o) => invoke(op, a, { ...o, signal }), { maxTokens: 256 });
+          return m.readCommand(text, { candidate: 'simple', ask, askTools, signal, choices: { shortcuts: choices.shortcuts ?? [], browsers, timersRunning: () => 0 } });
+        } };
+      return reader;
+    })(),
     // v6.8.8.6 session 6 (H7): the site playbooks learned from runs Ty watched, practised on the practice site's copy.
     sitePlaybooks: () => standing.bookings?.playbooks.list() ?? [] } });
   /* v6.8.6.5 Gate 1b: Background presence is removed (calendar triggers replace it). One read-only route remains for the
@@ -1214,7 +1235,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
         else if (part === 'night') {   // v6.8.8.6 session 4 Gate M (stage night-1, and Check-up › Health › Sleep): the last 24 hours, counts and codes
           if (!sleep) { json(503, { error: 'The sleep pass does not run in fixture mode.', code: 'sleep-off' }); return true; }
           const store = memoryStore(), since = t - NIGHT_WINDOW_MS;
-          const report = nightReport({ passes: sleep.history({ days: 2 }).passes, memories: store.list({ includeDeleted: true, limit: 10_000 }), noticeRows: store.noticeLog({ since, limit: 500 }), scripted: store.scriptedSkips({ since }), now: t });
+          const report = nightReport({ passes: sleep.history({ days: 2 }).passes, memories: store.list({ includeDeleted: true, limit: 10_000 }), noticeRows: store.noticeLog({ since, limit: 500 }), scripted: store.scriptedSkips({ since }), readScore: sleep.readWeek?.() ?? null, now: t });
           json(200, { part, metrics: nightMetrics(report), report });
         }
         else json(404, { error: 'Unknown part.', code: 'unknown-part' });

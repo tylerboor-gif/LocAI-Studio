@@ -15,6 +15,7 @@ import { JobRow, onToday, boardOrder } from './TaiJobs';
 import { ErrandRow, useOpenErrands } from './TaiErrands';
 import { timersNow, readTimers, cancelTimer, clockLeft, subscribeCountdowns, countdownsRevision } from '../utils/tai/standing/timers';   // v6.8.8.7 s4 (C4)
 import { ErrandPill } from './TaiErrandPill';
+import { TaiReadIdeas } from './MacReadScore';
 import { TaiKeptChanges } from './TaiKeptChanges';   // v6.8.8.8 s2 (S2)
 import { standingCount, standingStateGet, standingStatePatch, type BoardNote, type OpenLoop } from '../utils/tai/standing/client';
 import { closeLoop, LOOP_OUTCOME_WORD, loopWhy, SUGGESTION_RULES, type Suggestion } from '../utils/tai/standing/board';
@@ -141,6 +142,7 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost 
       {checkNote && <p className="ui-list-meta" role="status" data-tai-today-check-note>{checkNote}</p>}
     </Surface>
 
+    <TaiReadIdeas />{/* v6.8.8.8 s8 (R4): an idea from the read's own score, never a switch */}
     <StatStrip data-tai-today-readouts>
       <Stat data-tai-today-next label="Next up" value={next ? `${next.item.title} · ${clockWord(next.item.at)}` : 'Nothing timed'}
         hint={next ? next.line : beat ? (beat.aheadRead?.calendar === false ? 'The calendar was not read' : 'for the rest of today') : 'Not checked yet'} />

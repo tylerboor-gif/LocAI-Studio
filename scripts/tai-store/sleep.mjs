@@ -33,6 +33,7 @@ import { playbookStore, practiceStep, playbookWatch, PRACTICE_TASK, WATCH_RUNS a
 import { practiceShape } from '../tai-native/practice-shape.mjs';
 import { steeringPairs, steerPrompt, steerKey, habitCandidates, habitMessages, checkHabitDraft, habitsSlice, dreamTest, habitWatch, STEER_INSTRUCTIONS, STEER_SCHEMA, HABIT_DRAFT_INSTRUCTIONS, HABIT_DRAFT_SCHEMA, ABOUT_INSTRUCTIONS, ABOUT_SCHEMA, DREAM_ANSWER_SCHEMA, JUDGE_INSTRUCTIONS, JUDGE_SCHEMA, HABIT_FENCE, HABIT_WINDOW_DAYS, HABITS_PER_PASS, HABIT_LABELS_PER_PASS, HABIT_WATCH_TURNS, HABIT_MIN_CONVERSATIONS } from './sleepHabits.mjs';
 import { teacherRow, teacherPairs, toolDirection, referenceLabel, referenceHabitMessages, referenceDreamTest, teacherBudget, diffPrompt, DIFF_INSTRUCTIONS, DIFF_SCHEMA, REF_JUDGE_INSTRUCTIONS, REF_JUDGE_SCHEMA, TEACHER_FREE_PER_NIGHT, TEACHER_HABITS_PER_PASS, TEACHER_CALLS_PER_NIGHT, TEACHER_ROWS_KEPT, TEACHER_DREAM_SOURCES } from './sleepTeacher.mjs';
+import { readLabelOf, scoreRead, readScoreWeek, READ_SCORE_PER_NIGHT } from './sleepRead.mjs';
 export { PCC_CALLS_PER_NIGHT, TEACHER_CALLS_PER_NIGHT };
 
 export const SLEEP_WINDOW = Object.freeze({ startHour: 1, endHour: 6 });   // [default] 01:00–06:00, local time
@@ -215,7 +216,10 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
   practice = null,
   /* v6.8.8.8 s2 (S2): the records of named turns and of their conversations' first turns, for evidence the newest records
      no longer hold (telemetry.mjs turnsWithConversations). Null: the newest records only. */
-  turnsByIds = null } = {}) {
+  turnsByIds = null,
+  /* v6.8.8.8 s8 (Gate R2): the app's own command read on this Mac (the probe's bundle, through LocAI Senses; nothing runs):
+     { read(text, choices) → CommandRead, kindOf: READ_KIND_OF }. Null: the score step is skipped. */
+  commandReader = null } = {}) {
   const journal = jsonl(join(dir, 'journal.jsonl')), changes = jsonl(join(dir, 'changes.jsonl'));
   const stateFile = join(dir, 'state.json'), lessonsFile = join(dir, 'lessons.json');
   /* D7: the learned-lessons slice the routing decision reads (its revision rises with every change). */
@@ -227,6 +231,9 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
      (the private cloud's request for a paid turn, the paid answer and its first tool; or one of Ty's lessons, `askedFor`)
      and the free answers sleep got for them. Append-only, folded on read, pruned to the newest TEACHER_ROWS_KEPT. */
   const teacher = jsonl(join(dir, 'teacher.jsonl'));
+  /* v6.8.8.8 s8 (Gate R2): one row per scored sentence (its turn id, kinds and codes; never his words). */
+  const readScores = jsonl(join(dir, 'read-score.jsonl'));
+  const readWeek = () => readScoreWeek(readScores.rows(), { now: now() });
   const teacherRows = () => {
     const by = new Map();
     for (const r of teacher.rows()) {
@@ -457,6 +464,27 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       for (const d of slice.dropped) out.push(record({ kind: 'working-habit', passId, stepId, intent: d.intent, habit: d, removed: true, text: d.text, reason: 'The habits layer is full; the oldest unproven habit left first.' }));
     }
     return out;
+  }
+  /** v6.8.8.8 s8 (Gate R1, R2): his own sentences a deep brain read, labelled (sleepRead.mjs readLabelOf), read again on
+   *  this Mac by the app's own read, at most READ_SCORE_PER_NIGHT a night, newest first; no private-cloud call. */
+  async function scoreReads(passId, stepId, signal) {
+    if (!commandReader) return [];
+    let recs = []; try { recs = ownTurns() ?? []; } catch { recs = []; }
+    const done = new Set(readScores.rows().map(r => r.turnId)), night = readScores.rows().filter(r => (r.scoredAt ?? 0) > now() - PCC_NIGHT_MS).length;
+    const labelled = recs.map(r => ({ r, label: readLabelOf(r) })).filter(x => x.label && x.r.turnId && !done.has(x.r.turnId)).sort((a, b) => (b.r.at ?? 0) - (a.r.at ?? 0));
+    // The choices the read is given: his browsers (LocAI Senses) and the shortcuts his own turns ran.
+    const shortcuts = [...new Set(recs.flatMap(r => (r?.route?.macCommand?.steps ?? []).filter(s => s?.cmd?.kind === 'shortcut' && typeof s.cmd.name === 'string').map(s => s.cmd.name)))].slice(0, 20);
+    let n = 0;
+    for (const { r, label } of labelled) {
+      if (signal?.aborted || n + night >= READ_SCORE_PER_NIGHT) break;
+      let read;
+      try { read = await commandReader.read(String(r.text.prompt), { shortcuts }, signal); }
+      catch (e) { if (signal?.aborted) throw e; read = { commands: [], error: String(e?.code ?? 'failed'), trace: { why: null, calls: [] } }; }
+      readScores.append({ ...scoreRead({ turnId: r.turnId, at: r.at, label, read, kindOf: commandReader.kindOf ?? {} }), scoredAt: now(), passId });
+      n++;
+    }
+    if (n) journal.append({ type: 'read-score', passId, at: now(), stepId, scored: n });
+    return [];
   }
   /** v6.8.8.8 s8 (Gate M2, N2): the week's own turns the private cloud answered and Ty re-asked or corrected (frictionOf),
    *  with no restricted source, not yet taught: each with his words, its answer and first tool, and the conversation's
@@ -823,6 +851,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       }
       case 'habits': return learnHabits(passId, step.id, signal);
       case 'teacher': return learnFromReference(passId, step.id, signal);   // v6.8.8.8 s8 (Gate M)
+      case 'read-score': return scoreReads(passId, step.id, signal);   // v6.8.8.8 s8 (Gate R2)
       case 'practice': return practiceSleep(passId, step.id, signal);
       case 'watch': { step.watched = watch(); return []; }
       default: return [];
@@ -866,6 +895,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
         ...(quiet ? [] : [{ id: 'habits', kind: 'habits' }]),   // E6: working habits, from this week's steering
         // v6.8.8.8 s8 (Gate M, N4): the teacher, when the private cloud is wired; in a quiet pass only for rows not used yet.
         ...(pcc && (!quiet || teacherRows().some(r => !r.free || !Object.prototype.hasOwnProperty.call(st.teacherLabels ?? {}, r.askedTurnId))) ? [{ id: 'teacher', kind: 'teacher' }] : []),
+        ...(commandReader ? [{ id: 'read-score', kind: 'read-score' }] : []),   // v6.8.8.8 s8 (Gate R2): on this Mac only
         ...(practice ? [{ id: 'practice', kind: 'practice' }] : []),   // Gate F: practice runs every pass (proposals only when the private cloud may write)
         { id: 'watch', kind: 'watch' }, { id: 'note', kind: 'note' });
       const looked = { turns: mined.turns, memories: mems.filter(m => !m.deletedAt && m.kind !== 'handover').length };
@@ -1137,6 +1167,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
     if (isGet && p === 'status') { json(200, status()); return true; }
     if (isGet && p === 'history') { json(200, history({ days: Number(url.searchParams.get('days')) || 7 })); return true; }   // E4
     if (isGet && p === 'habits') { json(200, habitsView()); return true; }
+    if (isGet && p === 'read-score') { json(200, { week: readWeek(), perNight: READ_SCORE_PER_NIGHT, wired: !!commandReader }); return true; }   // v6.8.8.8 s8 (R3)
     if (isGet && p === 'teacher-cases') { json(200, { cases: teacherCases({ limit: Math.min(10, Number(url.searchParams.get('limit')) || 10) }) }); return true; }   // v6.8.8.8 s8 (N2)
     if (isGet && p === 'kept') { json(200, keptView()); return true; }   // v6.8.8.8 s2 (S2): TIA › Today   // v6.8.8.3 corrective G2: Memory › Working habits
     if (isGet && p === 'dry-run') { json(200, await dryRun()); return true; }   // S0: counts only; changes nothing
@@ -1178,5 +1209,5 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
   if (autoTick) { ticker = setTimer(() => { void tick(); }, TICK_MS); ticker?.unref?.(); }
   /** G0.3: the journal and the change list, for the g0 diagnostics (counted there, never posted as rows). */
   const diagnosticsRows = () => ({ journal: journal.rows(), changes: changeList({ limit: 500 }) });
-  return { handle, run, tick, status, dryRun, history, diagnosticsRows, changeList, undo, unseen, keptView, undoTestRuns, conversationStarted, conversationActivity, record, routerExtras, lessons: () => readLessons(), habits: () => readHabits(), shutdown() { if (ticker) clearTimer(ticker); ticker = null; ctl?.abort(); } };
+  return { readWeek, handle, run, tick, status, dryRun, history, diagnosticsRows, changeList, undo, unseen, keptView, undoTestRuns, conversationStarted, conversationActivity, record, routerExtras, lessons: () => readLessons(), habits: () => readHabits(), shutdown() { if (ticker) clearTimer(ticker); ticker = null; ctl?.abort(); } };
 }

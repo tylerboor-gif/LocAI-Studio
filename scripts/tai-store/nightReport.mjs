@@ -18,7 +18,8 @@ const pascal = (s) => String(s ?? '').split(/[^A-Za-z0-9]+/).filter(Boolean).map
  * @param passes sleep.history().passes (any order); @param memories store.list({ includeDeleted: true }) rows;
  * @param noticeRows store.noticeLog({ since }) rows; @param scripted store.scriptedSkips({ since }) → { noticer, tai }.
  */
-export function nightReport({ passes = [], memories = [], noticeRows = [], scripted = null, now = Date.now(), windowMs = NIGHT_WINDOW_MS } = {}) {
+/* v6.8.8.8 s8 (Gate R3): `readScore` is the week's on-device read scored on his own sentences (sleepRead.mjs readScoreWeek). */
+export function nightReport({ passes = [], memories = [], noticeRows = [], scripted = null, readScore = null, now = Date.now(), windowMs = NIGHT_WINDOW_MS } = {}) {
   const since = now - windowMs;
   const inWindow = (Array.isArray(passes) ? passes : []).filter((p) => p && num(p.startedAt) >= since).sort((a, b) => num(b.startedAt) - num(a.startedAt));
   const changesByKind = {};
@@ -52,9 +53,16 @@ export function nightReport({ passes = [], memories = [], noticeRows = [], scrip
       // a conversation skipped as scripted never reaches the noticer's own log: the memory store counts it (memory.mjs scriptedSession)
       skippedScripted: num(scripted?.noticer), skipped: skippedBy,
     },
+    ...(readScore ? { readScore: readTotals(readScore) } : {}),
   };
 }
 
+/** R3: the week's read in totals (and per kind), numbers only. Pure. */
+export function readTotals(w) {
+  const kinds = Object.entries(w?.byKind ?? {}), sum = (f) => kinds.reduce((n, [, v]) => n + num(v?.[f]), 0);
+  return { sentences: num(w?.sentences), none: num(w?.none?.n), noneFalseStarts: num(w?.none?.falseStarts), right: sum('right'), wrong: sum('wrong'), falseStarts: sum('falseStarts'), missed: sum('missed'), stray: num(w?.stray),
+    byKind: Object.fromEntries(kinds.map(([k, v]) => [k, { right: num(v?.right), wrong: num(v?.wrong), falseStarts: num(v?.falseStarts), missed: num(v?.missed) }])), refusals: { ...(w?.refusals ?? {}) } };
+}
 /** The report as receipt metrics: camelCase names, numbers and booleans, at most 64 (63 plus `metricsDropped`). Pure. */
 export function nightMetrics(r) {
   const out = {};
@@ -76,6 +84,9 @@ export function nightMetrics(r) {
     if (p.heavy?.stop) out[`${pre}HeavyStop${pascal(p.heavy.stop)}`.slice(0, 48)] = true;
     for (const [k, v] of Object.entries(p.notKept ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 3)) out[`${pre}NotKept${pascal(k)}`.slice(0, 48)] = num(v);
   });
+  // v6.8.8.8 s8 (R3): the week's read on this Mac, in totals (the per-kind numbers are on Check-up › Health).
+  const rs = r?.readScore;
+  if (rs) { out.readSentences = num(rs.sentences); out.readRight = num(rs.right); out.readWrong = num(rs.wrong); out.readFalseStarts = num(rs.falseStarts); out.readMissed = num(rs.missed); out.readNone = num(rs.none); out.readStray = num(rs.stray); }
   const ok = Object.entries(out).filter(([k, v]) => METRIC.test(k) && (typeof v === 'boolean' || Number.isFinite(v)));
   return ok.length <= 64 ? Object.fromEntries(ok) : { ...Object.fromEntries(ok.slice(0, 63)), metricsDropped: ok.length - 63 };
 }
@@ -95,5 +106,8 @@ export function nightWords(r) {
   lines.push(num(mm.total) ? `She made ${plural(num(mm.total), 'memory', 'memories')} (${Object.entries(mm.bySource ?? {}).map(([k, v]) => `${v} ${k}`).join(', ')}).` : 'She made no new memory.');
   const n = r.noticer ?? {}, other = Object.values(n.skipped ?? {}).reduce((a, b) => a + num(b), 0);
   lines.push(`The noticer took in ${plural(num(n.takenIn), 'conversation')} and kept ${plural(num(n.kept), 'memory', 'memories')}; it skipped ${num(n.skippedScripted)} as scripted${other ? ` and ${other} for other reasons` : ''}.`);
+  // v6.8.8.8 s8 (R3): the read on this Mac, on his own sentences this week.
+  const rs = r.readScore;
+  if (rs && num(rs.sentences)) lines.push(`Mac commands read on this Mac, on ${plural(num(rs.sentences), 'of your sentences', 'of your sentences')} this week: ${num(rs.right)} right, ${num(rs.wrong)} wrong, ${plural(num(rs.falseStarts), 'false start')}, ${num(rs.missed)} missed.`);
   return lines;
 }

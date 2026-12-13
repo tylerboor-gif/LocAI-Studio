@@ -149,3 +149,6 @@ export async function noteAfterSleep(rewrite: () => Promise<unknown> = async () 
 export interface TeacherRowIn { askedTurnId: string; sessionId?: string; at: number; intent?: string; model: string; reference: { text: string; tool: string | null };
   request: { messages: readonly unknown[]; tools?: readonly unknown[] }; askedFor?: boolean; free?: { text: string; tool: string | null }; costUsd?: number | null }
 export const keepTeacherRow = (row: TeacherRowIn) => call<{ ok: boolean; askedFor?: boolean }>('teacher', row);
+/** v6.8.8.8 s8 (Gate R3): the week's on-device read on his own sentences (scripts/tai-store/sleepRead.mjs readScoreWeek). */
+export type { ReadWeek } from '../../../../scripts/tai-store/sleepRead.mjs';
+export const sleepReadScore = () => call<{ week: import('../../../../scripts/tai-store/sleepRead.mjs').ReadWeek; perNight: number; wired: boolean }>('read-score');
