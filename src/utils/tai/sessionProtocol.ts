@@ -385,7 +385,12 @@ export interface TaiTurnRoute {
   /** v6.8.8.2 B6: who looked at this turn's picture. */
   pictureBy?: 'pcc' | 'apple-on-device' | 'qwen';
   /** v6.8.8.7 s2 (Gate D): `limited` (LocAI's account) and `chosen-qwen` (his pill); `quota-*` are kept for older records. */
-  deepWhy?: 'private-cloud' | 'setting' | 'cloud-off' | 'image' | 'asked-qwen' | 'qwen-first' | 'chosen-qwen' | 'limited' | 'quota-approaching' | 'quota-reached' | 'serve-down' | 'pcc-error' | /** v6.8.8.7 s3 (F5) */ 'window-closed' | /** v6.8.8.7 s3 (L1.3) */ 'paid-chosen' | 'chosen-paid';
+  deepWhy?: 'private-cloud' | 'setting' | 'cloud-off' | 'image' | 'asked-qwen' | 'qwen-first' | 'chosen-qwen' | 'limited' | 'quota-approaching' | 'quota-reached' | 'serve-down' | 'pcc-error' | /** v6.8.8.7 s3 (F5) */ 'window-closed' | /** v6.8.8.7 s3 (L1.3) */ 'paid-chosen' | 'chosen-paid'
+    | /** v6.8.8.8 s9 (Gate P, brains/deepSeat.ts): Ask Cloud Pro; his standing choice; a turn under it that needed a tool; Cloud Pro could not */ 'chosen-cloud-pro' | 'cloud-pro-chosen' | 'needs-tool' | 'cloud-pro-cannot';
+  /** v6.8.8.8 s9 (Gate P): a turn Cloud Pro was picked for (`picked`, Ask Cloud Pro) or chosen for (`chosen`, the Deep brain
+   *  selector): whether the private cloud was asked (with its tools, first), whether a tool was needed (the private cloud's
+   *  turn then), and why Cloud Pro did not answer when it did not. */
+  cloudProTurn?: { by: 'picked' | 'chosen'; pccAsked: boolean; tool: boolean; fellBack?: 'limited' | 'not-set-up' | 'unavailable' | 'failed' | 'cloud-off' | 'picture' };
   deepError?: string;
   /** v6.8.8.7 s3 (L1.3): the paid brain he chose did not answer (before any word); the chart went on. */
   paidError?: string;

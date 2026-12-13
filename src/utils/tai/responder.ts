@@ -122,7 +122,7 @@ export interface TaiResponderContext {
    *  given `answer_errand` (turn/tools.ts) and calls it only when his message answers it. */
   errandQuestion?: string;
   /** v6.8.8.7 s2 (Gate D2): he pressed a pill after she asked who should answer (deepChoice.ts): Ask Qwen, or Try again. */
-  deepPick?: 'retry' | 'qwen' | /** v6.8.8.7 s3 (L1.3) */ 'paid';
+  deepPick?: 'retry' | 'qwen' | /** v6.8.8.7 s3 (L1.3) */ 'paid' | /** v6.8.8.8 s9 (P1): he pressed Ask Cloud Pro before this message */ 'cloud-pro';
   /** v6.8.8.7 s3 (L2): the sources LocAI read for this turn (set where the host reads them); the paid deep brain answers it
    *  only when Ty lets it see every one of them. */
   readFrom?: readonly import('./sourcePolicy').PaidSeeable[];

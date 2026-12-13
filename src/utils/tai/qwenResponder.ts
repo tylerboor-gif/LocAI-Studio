@@ -556,7 +556,8 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
             finished = true; context.onReceipt?.(receipt); finishLook(refusal.outcome, image, message, { answer: refusal.text, operationId: look.operationId });
             context.onText?.(refusal.text); return refusal.text;
           }
-          throw new Error(message);
+          // v6.8.8.8 s9 (Gate P): Cloud Pro's refusal keeps its code (`limited`: its limit), so the deep seat says why once.
+          throw Object.assign(new Error(message), pro && typeof b.code === 'string' ? { code: b.code } : {});
         }
         reader = r.body.getReader(); let held = false;
         // v6.8.7.4 D1.1: a head start (context.hold) passes on nothing past `started` (no word, no receipt, no look

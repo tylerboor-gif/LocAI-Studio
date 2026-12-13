@@ -416,7 +416,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       const deepPick = (opts.deepPick ?? takeDeepPick)();
       if (deepPick) {
         const decisionId = `pick-${Date.now().toString(36)}`;
-        context.onRoute?.({ decisionId, answeredBy: 'qwen', tier: 'rules', reason: deepPick === 'qwen' ? 'Ty pressed Ask Qwen after the private cloud could not answer: Qwen answers his question.' : deepPick === 'paid' ? 'Ty pressed Ask with the paid model\'s name after the private cloud could not answer: the paid brain answers his question.' : 'Ty pressed Try again after the private cloud could not answer: it is asked again.' } as import('../sessionProtocol').TaiTurnRoute);
+        context.onRoute?.({ decisionId, answeredBy: 'qwen', tier: 'rules', reason: deepPick === 'cloud-pro' ? 'Ty pressed Ask Cloud Pro before this message: Cloud Pro answers it (v6.8.8.8 s9 P1).' : deepPick === 'qwen' ? 'Ty pressed Ask Qwen after the private cloud could not answer: Qwen answers his question.' : deepPick === 'paid' ? 'Ty pressed Ask with the paid model\'s name after the private cloud could not answer: the paid brain answers his question.' : 'Ty pressed Try again after the private cloud could not answer: it is asked again.' } as import('../sessionProtocol').TaiTurnRoute);
         const out = await qwen.respond(text, await assisted({ ...context, cloudAuto: undefined, deepPick }));
         brain.onEvent?.({ type: 'answered', decisionId, by: 'qwen' });
         return settle('qwen', out);

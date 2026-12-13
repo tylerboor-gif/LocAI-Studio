@@ -83,7 +83,8 @@ await provesAsync({ ...C, id: 'v6887.s2.d2.the_pills_show_what_is_real_and_press
   const sent: string[] = []; registerDeepChoiceHost({ resend: t => { sent.push(t); } });
   const m = await mountPills();
   try {
-    assert.equal(pills(m.host).length, 0); assert.equal(m.host.textContent, '', 'no offer: nothing at all');
+    // v6.8.8.8 s9 (P1, rule 19): "Ask Cloud Pro" stands beside the composer at any time; the offer's pills do not.
+    assert.equal(pills(m.host).length, 0); assert.equal(m.host.textContent, 'Ask Cloud Pro', 'no offer: none of its pills, only Ask Cloud Pro');
     // a limited private cloud: only Ask Qwen (Try again would send nothing)
     await act(async () => { offerDeepChoice({ text: 'Why is my mix muddy?', retry: false, until: NOW + 4 * 60_000 }, NOW); }); await settle(30);
     assert.deepEqual(pills(m.host).map(b => b.getAttribute('data-tai-deep-choice')), ['qwen']); assert.equal(pills(m.host)[0]!.textContent, 'Ask Qwen');

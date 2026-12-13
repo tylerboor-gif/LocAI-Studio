@@ -8,6 +8,9 @@
 //     the composer (TaiDeepChoice.tsx) show it; pressing one sends his question again, marked with his pick, and the
 //     hybrid brain hands that one message straight to the deep seat (the errand pill's pattern). Nothing reads his words
 //     to decide it.
+// v6.8.8.8 session 9 (Track 2, P1): "Ask Cloud Pro" beside the composer, at any time. It is not an offer's resend: pressing it
+//   marks his next message (the errand pill's pattern), the hybrid brain takes the mark once as his pick, and the deep seat
+//   hands that message to Cloud Pro (deepSeat.ts). The message after goes back. Pressing it again takes the mark back.
 import { taiPrefGet, taiPrefSet } from '../prefsStore';
 
 export type DeepFallback = 'ask' | 'cloud-pro-ask' | 'cloud-pro-qwen';
@@ -35,7 +38,7 @@ export function saveDeepFallback(v: DeepFallback): void {
 
 /* ── the offer, and his pick ── */
 /** v6.8.8.7 s3 (L1.3): `paid`: he pressed "Ask" with the paid model's name. */
-export type DeepPick = 'retry' | 'qwen' | 'paid';
+export type DeepPick = 'retry' | 'qwen' | 'paid' | /** v6.8.8.8 s9 (P1): Ask Cloud Pro, for his next message */ 'cloud-pro';
 export interface DeepOffer { text: string; retry: boolean; until: number | null; at: number; /** L1.3: the paid model he may ask instead (its name), when one is ready */ paid?: string | null }
 /** An offer, and a pick, last ten minutes (the errand pill's mark does too). */
 export const DEEP_OFFER_MS = 10 * 60_000;
@@ -60,6 +63,13 @@ export function pickDeep(p: DeepPick, now = Date.now()): boolean {
   void Promise.resolve().then(() => host?.resend(o.text)).catch(() => undefined);
   return true;
 }
+/** P1: he pressed "Ask Cloud Pro" (on) or pressed it again (off): his next message goes to Cloud Pro, once. Nothing is sent now. */
+export function armCloudPro(on: boolean, now = Date.now()): void {
+  if (on) pick = { pick: 'cloud-pro', at: now }; else if (pick?.pick === 'cloud-pro') pick = null;
+  changed();
+}
+/** P1: his next message is marked for Cloud Pro (the pill shows it pressed). */
+export function cloudProArmed(now = Date.now()): boolean { return pick?.pick === 'cloud-pro' && now - pick.at < DEEP_OFFER_MS; }
 /** The hybrid brain's read: his pick, once, for the message the pill sent (then it is gone). */
 export function takeDeepPick(now = Date.now()): DeepPick | null {
   const p = pick && now - pick.at < DEEP_OFFER_MS ? pick.pick : null;
