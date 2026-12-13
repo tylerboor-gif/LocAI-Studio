@@ -4,7 +4,7 @@ import { ensureDummyWindow } from './rehearsal-window.mjs';
 const answer = value => String(value ?? '').trim().toLowerCase().split(/\s+/)[0];
 const unknown = code => ({ status: 'not-run', code: `UNKNOWN_${code}` });
 /** Same order as src/utils/tai/hands/diagnostics.ts (telemetry carries the 1-based index). */
-export const HANDS_FAILURES = ['WINDOW_MATCH', 'CHROME_WEB_AREA_MISSING', 'TREE_TRUNCATED', 'SENSITIVE_FIELD', 'MONITOR_SILENT', 'STALE_OBSERVATION', 'AX_ACTION_REFUSED', 'VERIFY_MISMATCH', 'OWNER_INPUT_PAUSE', 'OWNER_INPUT_WAIT_TIMEOUT', 'PRACTICE_CHROME_REQUIRED', 'HANDS_STEP_FAILED'];
+export const HANDS_FAILURES = ['WINDOW_MATCH', 'CHROME_WEB_AREA_MISSING', 'TREE_TRUNCATED', 'SENSITIVE_FIELD', 'MONITOR_SILENT', 'STALE_OBSERVATION', 'AX_ACTION_REFUSED', 'VERIFY_MISMATCH', 'OWNER_INPUT_PAUSE', 'OWNER_INPUT_WAIT_TIMEOUT', 'PRACTICE_CHROME_REQUIRED', 'HANDS_STEP_FAILED', /** v6.8.8.8 s10 (H2) */ 'CONTROL_NOT_FOUND', 'CONTROL_AMBIGUOUS'];
 /** The most recent coded failure in these events: the failing step as a code, plus its numbers (no page text exists here). */
 export function failureFrom(events) {
   const row = events.findLast(r => r.event === 'denied' && Number.isInteger(r.metrics?.failure) && HANDS_FAILURES[r.metrics.failure - 1]);

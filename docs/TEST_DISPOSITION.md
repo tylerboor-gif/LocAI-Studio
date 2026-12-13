@@ -1231,5 +1231,10 @@ What she can do, added: a timer of any length he says in his unit (C1), somethin
 | `tests/live-session/v6888-s6-gate-g.ts` | Rewrite | unchanged | Rule 19 (s10 A1, A2): g4's event is a whole sentence against a fixed today. |
 | `tests/live-session/v6888-s7-gate-a.ts` | Rewrite | unchanged | Rule 19 (s10 A1, A2): The tool list is seven, `in_app` last. |
 | `tests/live-session/v6888-s7b-gate-l.ts` | Rewrite | unchanged | Rule 19 (s10 A1, A2): l1's event and reminder cases are whole sentences, so each is a command on its kind. |
+| `scripts/tai-native/hands-acts.test.mjs` | Rewrite | unchanged | Rule 19 (s10 Gate H): "send, delete and buy are not offered" is now send and delete their own card, press its pill, buy not offered; the control category, press consent and path separator are held equal with `HandsRules.swift`. |
+| `tests/support/hands-rules/main.swift` | Rewrite | unchanged | Rule 19 (s10 Gate H): the same consent change as `hands-acts.test.mjs`, plus the category, control words, press consent and path items cases. |
+| `scripts/tai-native/fixture-senses-hands.test.mjs` | Rewrite | unchanged | Rule 19 (s10 Gate H): the no-document refusal is TextEdit's own (its Open panel), so another app is no longer refused for it; the app-press scope is added. |
+| `scripts/probe/hands-front.test.mjs` | Rewrite | unchanged | Rule 19 (s10 Gate H): the verdict order ends with the five press checks, `probePages` has `/press.html`, the grants are typing and pressing, and an executor without `press` is SENSES_NOT_THIS_BUILD. |
+| `scripts/tai-native/hands-press-consent.test.mjs` | Keep | Change-impact | New (s10 Gate H): the ledger's per-use `hands-app-press` grant is bound to the app, the lease, the step, the control, its card and `then`. |
 
 Extended in s9A, no disposition change: `scripts/tai-native/fixture-senses-hands.test.mjs`, `fixture-senses-media.test.mjs`, `hands-policy.test.mjs`, `hands-acts.test.mjs`, `tests/support/hands-rules/main.swift`, `tests/support/voice-bargein/scenarios.swift`.
