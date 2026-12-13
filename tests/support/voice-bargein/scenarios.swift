@@ -939,3 +939,26 @@ for row in k3Rows {
     if let data = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]), let text = String(data: data, encoding: .utf8) { print(text) }
 }
 
+
+// v6.8.8.8 s8 (Gate V6, cause 1), from Ty's 12-12 apple-u17 (voice log seq 495 to 537; the words here are neutral stand-ins, house
+// rule 1): a turn opened on her reply heard back ("remind", one word of hers, suppressed as echo while r9 played), r9 ended, and
+// about 6 s later he spoke cleanly. Before: the echo turn stayed open, still marked as heard over her, his words joined it, and at
+// its close the K3 rule dropped his first word as the part heard over her ("remind", droppedWords 1, a playback-part note). Now the
+// echo-only turn ends when a result's audio begins after her sound ended, and his words are a turn of their own, whole.
+// tests/live-session/v6888-s8-gate-v-voice.ts asserts the row.
+let v6Her = "Okay. I can remind you about that later today."
+func v6Grow(_ his: [String], from: Double, step: Double, finalAt: Double, start: Double) -> [TTResult] {
+    var out: [TTResult] = []
+    for i in 0..<his.count { let at = from + step * Double(i); out.append(TTResult(at: at, text: his.prefix(i + 1).joined(separator: " "), final: false, start: start, end: (at + 60) / 1000)) }
+    out.append(TTResult(at: finalAt, text: his.joined(separator: " "), final: true, start: start, end: (finalAt - 200) / 1000))
+    return out
+}
+var v6Rows: [[String: Any]] = []
+v6Rows.append(herAudio("V6a-an-echo-only-turn-ends-and-his-words-later-are-whole", summary: "Her word \"remind\" is heard back while r9 plays (suppressed as echo); r9 ends at 8_000; at 14_000 he says \"remind me to water the plants\" at his level: one final with all six words in a turn of its own; the echo-only turn ends as stale (a suppressed note, stale-echo-turn); no playback-part note; the close note says the turn began after her sound (herCheck after-her-sound, startInHerSound false).", endAt: 22_000,
+    voice: [ttBurst(14_000, 16_600, 0.03)],
+    results: [TTResult(at: 5_000, text: "remind", final: false, start: 4.6, end: 5.06)]
+        + v6Grow("remind me to water the plants".split(separator: " ").map(String.init), from: 14_400, step: 400, finalAt: 16_900, start: 14.0),
+    segs: [HerSeg(id: "apple-r9-s1", reply: "apple-r9", text: v6Her, start: 2_000, end: 8_000, final: true)]))
+for row in v6Rows {
+    if let data = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]), let text = String(data: data, encoding: .utf8) { print(text) }
+}

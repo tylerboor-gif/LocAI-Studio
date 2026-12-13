@@ -12,7 +12,7 @@ import { conversationStartRecord } from '../floor/conversationStart';
 import { appleActivity } from './appleActivity';
 import { recentUnheardCause, takeTurnTimings, turnClose } from './turnTimings';
 import { continuityFacts } from './continuity';
-import type { TurnWait, UnheardReason } from './types';
+import type { TurnWait, UnheardReason, TurnBreakdown, TurnBreakdownWait } from './types';
 
 const TERMINAL = new Set(['heard', 'interrupted', 'cancelled', 'text-only']);
 const CORRECTION = /^\s*(no[,.!]|nope\b|that'?s (wrong|not (right|it|what))|wrong\b|i meant\b|actually,|not what i (asked|meant))/i;
@@ -47,6 +47,26 @@ export function unheardReasonFor(t: Pick<TaiAssistantTurnV1, 'delivery' | 'ended
   // Lab uses the same control and says so first.
   if (t.endedBy === 'interrupt-control') return noted ?? 'owner-stop';
   return noted ?? 'unknown';
+}
+
+/** v6.8.8.8 s8 (Gate V3): where a turn's time went, from its stages (types.ts TurnBreakdown): each wait only when both of its
+ *  moments are on record and in order; the read's command counts as the first text when the read ran one and no deep brain
+ *  was asked. Pure. */
+export const TURN_BREAKDOWN_WAITS: readonly TurnBreakdownWait[] = ['lastWordToCloseMs', 'closeToFirstTextMs', 'firstTextToPieceMs', 'pieceToSoundMs'];
+export function turnBreakdown(stages: TaiTurnRecord['stages'], route?: TaiTurnRecord['route'] | null): TurnBreakdown | null {
+  const at = [stages.speechEnd, stages.transcriptFinal, stages.brainFirstToken, stages.voiceRequest, stages.firstAudioOut];
+  const out: TurnBreakdown = {};
+  TURN_BREAKDOWN_WAITS.forEach((name, i) => {
+    const a = at[i], b = at[i + 1];
+    if (typeof a === 'number' && typeof b === 'number' && Number.isFinite(a) && Number.isFinite(b) && b >= a) out[name] = Math.round(b - a);
+  });
+  const waits = TURN_BREAKDOWN_WAITS.filter(n => out[n] != null);
+  if (!waits.length) return null;
+  out.largest = waits.reduce((m, n) => (out[n]! > out[m]! ? n : m));
+  const cf = (route as { commandFirst?: { deepAsked?: boolean; command?: string; firstEarly?: boolean } } | null | undefined)?.commandFirst;
+  out.first = cf && cf.deepAsked === false && cf.command && cf.command !== 'none' ? 'command' : 'text';
+  if (cf?.firstEarly === true) out.commandEarly = true;
+  return out;
 }
 
 export interface TurnRecorderOptions {
@@ -131,6 +151,8 @@ export function createTurnRecorder(opts: TurnRecorderOptions = {}) {
       ...(cont?.continuity ? { continuity: { ...cont.continuity } } : {}), ...(cont?.recallQuery ? { recallQuery: { ...cont.recallQuery } } : {}),
       text: { prompt: user?.text ?? '', response: t.generatedText },
     };
+    const breakdown = turnBreakdown(record.stages, record.route);   // v6.8.8.8 s8 (Gate V3)
+    if (breakdown) record.breakdown = breakdown;
     done.set(t.responseId, record); last = record;
     if (done.size > 200) done.delete(done.keys().next().value!);
     queue(record);

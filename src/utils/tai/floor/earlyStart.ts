@@ -7,6 +7,9 @@
 // says the same thing, and nothing (the early work is cancelled) when it differs.
 //
 // Only read-only work may be registered. Nothing is spoken, shown or done on a partial.
+// v6.8.8.8 s8 (Gate V2): registered today: the memory search (memory/withMemory.ts), the routing decision and the command
+// read's yes or no (brains/hybridBrain.ts; router/router.ts registerEarlyCommandGate: only that on-device question, never the
+// reader's tool session, never a private-cloud or paid call). A partial that changes aborts the signal of what was begun.
 
 /** Same words, whatever the capitals and punctuation (a final transcript often only adds a full stop). */
 export const earlyKey = (text: string): string => text.toLowerCase().replace(/[‘’]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, ' ').replace(/\s+/g, ' ').trim();

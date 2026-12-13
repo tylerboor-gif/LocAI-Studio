@@ -592,6 +592,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6888-s8-approvals-popover.tsx', // v6.8.8.8 s8 Gate X4 mounted: a pending tai-local review card opens in an anchored popover portalled out of the page (data-anchored-popover) above the composer and moves no layout; inside data-anchored-inline it stands inline; nothing pending renders nothing
   'tests/live-session/v6888-s8-gate-m2-r.ts', // v6.8.8.8 s8 Gate M2 (Teach her) and R5: lessonUsd, lessonLine, replayMissCases, lessonCases, runLesson, the lesson spend row, the paid transport's spendAs, his per-kind command pills, the Health line
   'tests/mounted-ui/v6888-s8-pills-teach.tsx', // v6.8.8.8 s8 Gates R and M2 mounted: the per-kind command pills (MacCommandPills), Teach her (TeachHer start and Stop, its line with dollars), the Health line (MacReadScoreLine) and Today's read idea (TaiReadIdeas)
+  'tests/live-session/v6888-s8-gate-v.ts', // v6.8.8.8 s8 Gate V (Track 2; V2, V3, and V1/V5/V6 source): the command read's yes or no on a partial that stopped changing (only it; tools on the final words; a revised partial aborts it; adopted only for the same question and words; registered by the hybrid brain, firstEarly on the record); turnBreakdown's four waits on the turn record; LocAI Voice's listening on the event, the words to expect behind their flags, the stale echo turn, startInHerSound and herCheck (read)
+  'tests/live-session/v6888-s8-gate-v-voice.ts', // v6.8.8.8 s8 Gate V (Track 2; V6, simulated, needs Swift): row V6a (an echo-only turn ends when his words begin after her sound; his words whole), and the close's startInHerSound and herCheck on V6a, K3g and K3h
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
@@ -805,6 +807,7 @@ export const REQUIRES_SWIFT_TESTS: readonly string[] = [
   'tests/live-session/v6886-s5a-gate-k-voice.ts',
   'tests/live-session/v6886-s5b-gate-r-voice.ts',
   'tests/live-session/v6886-s6b-gate-c-voice.ts',
+  'tests/live-session/v6888-s8-gate-v-voice.ts',   // v6.8.8.8 s8 Gate V (V6): the barge-in simulation's V6a row
 ];
 export const requiresSwift = (path: string) => REQUIRES_SWIFT_TESTS.includes(path.replace(/\\/g, '/'));
 

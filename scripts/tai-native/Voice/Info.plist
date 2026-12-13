@@ -13,6 +13,7 @@
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>LSUIElement</key><true/>
   <key>NSMicrophoneUsageDescription</key><string>TIA, your LocAI assistant, uses the microphone only while you have started a Live Session or armed listening in Test Lab, to understand what you say on this Mac. Audio is not stored or sent anywhere.</string>
+  <key>NSAppleMusicUsageDescription</key><string>Only after you say yes in LocAI, TIA reads the names of your playlists, artists and albums on this Mac so she hears them right when you ask her to play one. Read only; nothing is changed or sent anywhere.</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>TIA turns your speech into text on this Mac during a Live Session or listening you armed in Test Lab. Nothing is sent anywhere.</string>
 </dict>
 </plist>

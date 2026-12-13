@@ -464,20 +464,25 @@ final class Listener: @unchecked Sendable {
     func withDiag(_ f: (inout CaptureDiag) -> Void) { diagLock.lock(); f(&diag); diagLock.unlock() }
     func diagnostics() -> [String: Any] { diagLock.lock(); defer { diagLock.unlock() }; return diag.dictionary() }
     func captureTiming() -> [String: Any] { diagLock.lock(); defer { diagLock.unlock() }; return diag.timing() }
+    /// v6.8.8.8 s8 (V1): configuration changes macOS posted for this capture so far.
+    func configChangesNow() -> Int { diagLock.lock(); defer { diagLock.unlock() }; return diag.configChanges }
     /// v6.8.8.6 session 6B (C6): captureSettled was sent for this capture; the pending check that sends it.
     var settledClaimed = false
     var settleCheck: DispatchWorkItem?
     /// C6: the page shows "listening" only once capture is settled — PCM reaches the recognizer and no settle restart can
-    /// follow (InputChoice.swift captureSettleWaitMs) — so his first words are not lost to a restart. Asked again when a
+    /// follow (InputChoice.swift captureSettleWaitMs; since v6.8.8.8 s8 V1 only once macOS changed the capture's setup,
+    /// listeningWaitMs) — so his first words are not lost to a restart. Asked again when a
     /// restart moved the clock. Main queue. Its timing goes to the voice log and with the event (numbers only).
     func armSettled() {
         guard running, !settledClaimed else { return }
         settleCheck?.cancel()
         let epoch = captureEpoch
-        let wait = captureSettleWaitMs(msSinceStart: Int(Date().timeIntervalSince(startedAt) * 1000), restartsSoFar: settleRestarts)
+        // v6.8.8.8 s8 (V1): on the event, not the clock: at once with no configuration change seen in this capture, else the
+        // settle wait as before (InputChoice.swift listeningWaitMs).
+        let wait = listeningWaitMs(msSinceStart: Int(Date().timeIntervalSince(startedAt) * 1000), restartsSoFar: settleRestarts, configChanges: configChangesNow())
         let item = DispatchWorkItem { [weak self] in
             guard let self, self.captureEpoch == epoch, self.running, !self.settledClaimed else { return }
-            if captureSettleWaitMs(msSinceStart: Int(Date().timeIntervalSince(self.startedAt) * 1000), restartsSoFar: self.settleRestarts) > 0 { self.armSettled(); return }
+            if listeningWaitMs(msSinceStart: Int(Date().timeIntervalSince(self.startedAt) * 1000), restartsSoFar: self.settleRestarts, configChanges: self.configChangesNow()) > 0 { self.armSettled(); return }
             self.settledClaimed = true; self.settleCheck = nil
             let t = nowMs()
             self.withDiag { $0.noteSettled(nowMs: t) }
@@ -489,6 +494,32 @@ final class Listener: @unchecked Sendable {
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(wait), execute: item)
     }
     private var captureEpoch = 0
+    /* v6.8.8.8 s8 (Gate V5): the names he is likely to say, given to this capture's recognizer (SpeechVocabulary.swift):
+       his approved shortcuts (sent with the start), his apps, and his Music library's playlists, artists and albums only
+       after his yes (MusicLibraryNames.swift). Read off the main queue, once per run of LocAI Voice; the capture never waits
+       for it. The voice log and the `vocabulary` event carry how many names each source gave, never a name. */
+    var vocabularyAsk = VocabularyAsk()
+    func giveVocabulary(to analyzer: SpeechAnalyzer, epoch: Int) {
+        let ask = vocabularyAsk
+        Task.detached(priority: .utility) { [weak self] in
+            let apps = cachedApplicationNames()
+            let music = ask.music ? cachedMusicLibraryNames(maxPlaylists: VocabularyLimits.playlists, maxArtists: VocabularyLimits.artists, maxAlbums: VocabularyLimits.albums)
+                                  : MusicNames(error: "not-asked")
+            let v = speechVocabulary(shortcuts: ask.shortcuts, apps: apps, playlists: music.playlists, artists: music.artists, albums: music.albums)
+            let given = await giveSpeechVocabulary(analyzer, names: v.names)
+            var facts: [String: Any] = ["names": v.names.count, "given": given.given, "compiled": speechVocabularyCompiled(),
+                                        "musicCompiled": musicLibraryCompiled(), "musicAsked": ask.music]
+            for (source, n) in v.counts { facts[source] = n }
+            if let e = given.error { facts["error"] = e }
+            if let e = music.error, ask.music { facts["musicError"] = e }
+            let report = facts
+            DispatchQueue.main.async {
+                guard let self, self.captureEpoch == epoch else { return }
+                self.turns.noteVocabulary(report)
+                emit("vocabulary", report)
+            }
+        }
+    }
     var captureDeadline: DispatchWorkItem?
     /// v6.8.8.6 session 5B R1: a live conversation's quiet limit (no speech from him, no reply from her), seconds.
     static let defaultIdleSeconds = 300
@@ -609,6 +640,7 @@ final class Listener: @unchecked Sendable {
         liveAudioSec = 0; micAudioClockMs = { [weak self] in self.map { Int(($0.liveAudioSec * 1000).rounded()) } }   // v6.8.8.1 B9
         scribeLocale = locale; scribeOffsetSec = 0; scribeFrames = 0; scribeRollovers = 0; scribeRate = target.sampleRate > 0 ? target.sampleRate : 16000
         resultsTask = readResults(t, epoch: epoch, offsetSec: 0)
+        if !scribeMode { giveVocabulary(to: a, epoch: epoch) }   // v6.8.8.8 s8 (Gate V5): in the background; the start waits on nothing
         // Owner-Mac round 5 (final corrective): the capture ROUTE is decided before any engine exists (InputChoice.swift
         // resolveCaptureRoute). A preferred microphone that IS macOS's current default input uses the proven default path
         // with no device override; only a non-default preferred microphone is set explicitly, on a fresh engine. The
@@ -1233,7 +1265,9 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             speaker.playbackRoute = playbackRouteRequest(cmd["playbackRoute"] as? String)
             // v6.8.8.6 session 6B (C6): when the page asked for the session (wall-clock ms on this Mac), for the start's timing.
             let askedAt = (cmd["askedAt"] as? Double) ?? (cmd["askedAt"] as? Int).map(Double.init)
-            Task { @MainActor in await l.start(localeId: locale, maxSeconds: maxSeconds, idleSeconds: idleSeconds, ambientWake: wake, inputUID: inputUID, voiceProcessing: vp, askedAt: askedAt) }
+            // v6.8.8.8 s8 (Gate V5): his approved shortcuts' names and his yes to the Music library, for the words to expect.
+            let vocabulary = VocabularyAsk.from(cmd["vocabulary"])
+            Task { @MainActor in l.vocabularyAsk = vocabulary; await l.start(localeId: locale, maxSeconds: maxSeconds, idleSeconds: idleSeconds, ambientWake: wake, inputUID: inputUID, voiceProcessing: vp, askedAt: askedAt) }
         case "stop":
             let l = listener
             Task { @MainActor in await l.stop(reason: "stop") }
