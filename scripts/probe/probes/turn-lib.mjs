@@ -255,6 +255,10 @@ export function turnTimesMetrics(records) {
   }
   out.commandTurns = uniq.filter((r) => r.breakdown.first === 'command').length;
   out.commandEarly = uniq.filter((r) => r.breakdown.commandEarly === true).length;
+  /* v6.8.8.8 s9 (Y3): plays the read on this Mac refused because the name is not in his Music library (or the library was not
+     read), from every record of the run (a count; never the name). */
+  out.playsNotInLibrary = new Set((Array.isArray(records) ? records : []).filter((r) => /not in his Music library/.test(String(r?.route?.commandFirst?.why ?? ''))).map((r) => r.turnId ?? r)).size;
+  out.playsLibraryNotRead = new Set((Array.isArray(records) ? records : []).filter((r) => /Music library was not read/.test(String(r?.route?.commandFirst?.why ?? ''))).map((r) => r.turnId ?? r)).size;
   /* v6.8.8.8 s9 (Y6): of the turns the read asked about, how many had its yes or no in hand at the close, and the wait it
      added when it was not (median and largest, ms). */
   const asked = uniq.filter((r) => typeof r.breakdown.readInHand === 'boolean');
