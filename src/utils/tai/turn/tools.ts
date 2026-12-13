@@ -66,9 +66,13 @@ export const PRIVATE_READ_TOOL = fn('private_cloud_reads_window', `${him}'s scre
   { app: { type: 'string', description: 'The app he named, only when he named one.' } }, ['app']);
 export const TYPE_IN_APP_TOOL = fn('type_in_app', `Type text ${him} asks for where the cursor is in the app he names, or the one in front, when he asks you to write or type it there. LocAI asks him first when he wants that, and never types a password, a card number or a code.`,
   { text: { type: 'string', description: 'Exactly the text to type.' }, app: { type: 'string', description: 'The app he named, only when he named one.' } }, ['app']);
+/* v6.8.8.8 s10 (H1): pressing a button or a menu item by name, beside typing. Consent by what it does (hands-acts.mjs H4): in
+   this build a send or a delete has its own card and pay or buy is not offered; LocAI says so, so the tool says nothing of it. */
+export const PRESS_IN_APP_TOOL = fn('press_in_app', `Press a button or a menu item by its name in the app ${him} names, or the one in front, when he asks you to press, click or choose it.`,
+  { control: { type: 'string', description: 'The button\'s or menu item\'s name as it shows; a menu item as its path, like File › New.' }, app: { type: 'string', description: 'The app he named, only when he named one.' } }, ['app']);
 /** The hands tools of the full list: reading the window (or the private cloud's read, when his screen may not be shown to
- *  this brain) and typing. Pure. */
-export const handsTools = (screen: boolean) => Object.freeze([screen ? READ_WINDOW_TOOL : PRIVATE_READ_TOOL, TYPE_IN_APP_TOOL]);
+ *  this brain), typing and (s10) pressing. Pure. */
+export const handsTools = (screen: boolean) => Object.freeze([screen ? READ_WINDOW_TOOL : PRIVATE_READ_TOOL, TYPE_IN_APP_TOOL, PRESS_IN_APP_TOOL]);
 /* v6.8.8.7 s4 (Gate C1): the timer, as tools for the deep brain (run where the command read's are: mac/commands.ts).
    v6.8.8.8 s3 (C1): a length in the unit he said it in (5 seconds to 24 hours), not minutes only. */
 export const TIMER_TOOLS = Object.freeze([
@@ -109,11 +113,13 @@ browser: open a web address (action open, target the address) or search the web 
 add_event: add an event to his calendar; LocAI drafts it from his words and he reviews it.
 add_reminder: add a reminder; LocAI drafts it from his words and he reviews it.
 read_window: read what is in the window in front of him, or the front window of an app he names (app), when he asks what is on his screen, in a window or in an app; LocAI gives you its text to answer him from. ${WINDOW_FRESH_LINE}
-type_text: type text he asks for (text, exactly as he wants it) where the cursor is in the app he names (app) or the one in front; LocAI asks him first when he wants that. Never a password, a card number or a code.`, {
-  kind: { type: 'string', description: 'Which one: open_app, media, set_timer, cancel_timer, time_left, browser, add_event, add_reminder, read_window or type_text.' },
+type_text: type text he asks for (text, exactly as he wants it) where the cursor is in the app he names (app) or the one in front; LocAI asks him first when he wants that. Never a password, a card number or a code.
+press: press a button or a menu item by its name (control; a menu item as its path, like File › New) in the app he names (app) or the one in front.`, {
+  kind: { type: 'string', description: 'Which one: open_app, media, set_timer, cancel_timer, time_left, browser, add_event, add_reminder, read_window, type_text or press.' },
   name: { type: 'string', description: 'open_app: the app\'s name, as it shows in Applications.' },
-  app: { type: 'string', description: 'media: music, tv or spotify. read_window or type_text: the app he named, only when he named one.' },
+  app: { type: 'string', description: 'media: music, tv or spotify. read_window, type_text or press: the app he named, only when he named one.' },
   text: { type: 'string', description: 'type_text: exactly the text to type.' },
+  control: { type: 'string', description: 'press: the button\'s or menu item\'s name as it shows; a menu item as its path.' },
   action: { type: 'string', description: 'media: play, pause, next or previous. browser: open or search.' },
   what: { type: 'string', description: 'media play only: what he named to play, as he said it.' },
   // v6.8.8.8 s5 (H7): what the named thing is, as control_media has it (a named play read its type as unsure before).
@@ -124,13 +130,13 @@ type_text: type text he asks for (text, exactly as he wants it) where the cursor
   browser: { type: 'string', description: 'browser: the browser he named, only when he named one.' },
   engine: { type: 'string', description: 'browser search: the search engine he named, only when he named one.' },
   label: { type: 'string', description: 'set_timer or cancel_timer: what it is for, only when he said.' },
-}, ['name', 'app', 'text', 'action', 'what', 'what_is', 'amount', 'unit', 'target', 'browser', 'engine', 'label']);
+}, ['name', 'app', 'text', 'control', 'action', 'what', 'what_is', 'amount', 'unit', 'target', 'browser', 'engine', 'label']);
 /** v6.8.8.8 s9 (H1.3): on_this_mac for a brain that may not see his screen: read_window is not one of its kinds. */
-export const ON_THIS_MAC_NO_SCREEN = fn('on_this_mac', ON_THIS_MAC_TOOL.function.description.replace(/\nread_window: [^\n]*/, '').replace(', read_window or type_text', ' or type_text'),
+export const ON_THIS_MAC_NO_SCREEN = fn('on_this_mac', ON_THIS_MAC_TOOL.function.description.replace(/\nread_window: [^\n]*/, '').replace(', read_window, type_text or press', ', type_text or press'),
   { ...(ON_THIS_MAC_TOOL.function.parameters.properties as Record<string, { type: 'string' | 'number'; description: string }>),
-    kind: { type: 'string', description: 'Which one: open_app, media, set_timer, cancel_timer, time_left, browser, add_event, add_reminder or type_text.' },
-    app: { type: 'string', description: 'media: music, tv or spotify. type_text: the app he named, only when he named one.' } },
-  ['name', 'app', 'text', 'action', 'what', 'what_is', 'amount', 'unit', 'target', 'browser', 'engine', 'label']);
+    kind: { type: 'string', description: 'Which one: open_app, media, set_timer, cancel_timer, time_left, browser, add_event, add_reminder, type_text or press.' },
+    app: { type: 'string', description: 'media: music, tv or spotify. type_text or press: the app he named, only when he named one.' } },
+  ['name', 'app', 'text', 'control', 'action', 'what', 'what_is', 'amount', 'unit', 'target', 'browser', 'engine', 'label']);
 /* v6.8.8.8 s1 (D3): arithmetic is LocAI's. The deep brain hands LocAI the expression; turn/calculate.ts works it out exactly
    (no eval) and the result is handed back for her to say ("17 times 23, plus 9" was 399). Offered to every deep brain that
    takes tools, beside the five. */
@@ -162,7 +168,7 @@ export const turnToolsNow = (o: ToolListInputs = {}): TurnTool[] => turnToolsFor
 export const TOOL_ACT: Readonly<Record<string, TurnAct>> = Object.freeze({ look_up: 'look_up', read_calendar: 'calendar', remember: 'remember', start_errand: 'errand', answer_errand: 'errand', wait: 'wait',
   open_app: 'command', control_media: 'command', run_shortcut: 'command', set_timer: 'command', cancel_timer: 'command', time_left: 'command', /** P2 */ on_this_mac: 'command',
   /** v6.8.8.8 s3 (C3, C5) */ open_in_browser: 'command', add_event: 'command', add_reminder: 'command',
-  /** v6.8.8.8 s9 (H1, H2): reading a window is answered from his screen; typing is a command */ read_window: 'answer', private_cloud_reads_window: 'answer', type_in_app: 'command',
+  /** v6.8.8.8 s9 (H1, H2): reading a window is answered from his screen; typing is a command */ read_window: 'answer', private_cloud_reads_window: 'answer', type_in_app: 'command', /** s10 (H1) */ press_in_app: 'command',
   /** v6.8.8.8 s1 (D3): working out a sum is answering him */ calculate: 'answer' });
 
 /** v6.8.8.7 s2 (Gate T2): the rule beside the tools when the deep brain answers a turn with them (its persona and the

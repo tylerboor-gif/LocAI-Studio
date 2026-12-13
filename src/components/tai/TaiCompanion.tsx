@@ -236,6 +236,9 @@ export interface TaiCompanionProps {
    *  writing minutes, a Hub job she started, the sleep pass, a read, "save this", a web lookup). While it runs and she is
    *  otherwise at rest, the stage and Mini TIA show the look of a turn's "doing" (processing). Presentation only. */
   working?: { id: string; caption: string } | null;
+  /** v6.8.8.8 s10 (H7): her hands acting in his app (typing or pressing; "yours" the moment his mouse or keyboard took over),
+   *  from the execution state (hands/events.ts publishExecution). Null: no hands act. */
+  handsAction?: HandsActionLook | null;
 }
 
 /** v6.8.8 A2-5 — Mini TIA's line by the mic control: the host's start error, else why the last voice session ended with an
@@ -248,7 +251,18 @@ export function micStartLine(s: TaiConversationProps['session'] | undefined, hos
   return !one ? null : one.length > MIC_START_LINE_MAX ? `${one.slice(0, MIC_START_LINE_MAX - 1).trimEnd()}…` : one;
 }
 
-export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, liveView, active, stageVisible = true, stageHost, selected, onOpenCompanion, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, workingMode, setup, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey, micStartError, nativeBuilding = null, working: work = null }: TaiCompanionProps) {
+/** s10 (H7): what the stage's action look shows. */
+export interface HandsActionLook { act: 'type' | 'press'; app: string; state: 'acting' | 'yours'; control?: string }
+/** s10 (H7): the action look over the stage: her own tint, distinct from the read's scan; a bold blinking caret while she
+ *  types, a ring closing on its point while she presses, and "Yours" (still, no firing) once he took over. */
+export function HandsActionOverlay({ look }: { look: HandsActionLook }) {
+  const yours = look.state === 'yours';
+  return <div className="tai-hands-act" data-tai-hands-act={yours ? 'yours' : look.act} role="status" aria-live="polite">
+    {!yours && (look.act === 'type' ? <span className="tai-hands-caret" aria-hidden /> : <span className="tai-hands-ring" aria-hidden><span className="tai-hands-ring-point" /></span>)}
+    <span className="tai-hands-act-label">{yours ? 'Yours' : look.act === 'type' ? `Typing in ${look.app}` : `Pressing${look.control ? ` ${look.control}` : ''} in ${look.app}`}</span>
+  </div>;
+}
+export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, liveView, active, stageVisible = true, stageHost, selected, onOpenCompanion, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, workingMode, setup, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey, micStartError, nativeBuilding = null, working: work = null, handsAction = null }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   const [mode, setModeState] = useState<TaiMode>(session.mode);
   const look = useSyncExternalStore(subscribeLook, getLook, getLook);
@@ -559,7 +573,11 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
   const handsRuntime = hands && !sessionRuntime.speaking && !scribingNow ? { ...sessionRuntime, state: working ? 'processing' as const : attention ? 'interrupted' as const : sessionRuntime.state } : sessionRuntime;
   /* v6.8.8.6 V1: a job she is doing shows as a turn's "doing" while she is otherwise at rest. Listening, speaking, a turn of
      her own, scribing and a simulation keep their own look; it ends when the job does (done or stopped). */
-  const runtime = work && handsRuntime.state === 'rest' && !handsRuntime.micOn ? { ...handsRuntime, state: 'processing' as const } : handsRuntime;
+  /* s10 (H7): while her hands act in his app the network fires (its processing state), unless she is speaking; the instant he
+     takes over ("Yours") the firing stops with the look. */
+  const acting = handsAction?.state === 'acting' && !handsRuntime.speaking;
+  const runtime = acting ? { ...handsRuntime, state: 'processing' as const } : handsAction?.state === 'yours' && handsRuntime.state === 'processing' && !work ? { ...handsRuntime, state: 'rest' as const }
+    : work && handsRuntime.state === 'rest' && !handsRuntime.micOn ? { ...handsRuntime, state: 'processing' as const } : handsRuntime;
   /* v6.8.8 U1 (item 1) — the status spot says what TIA is really doing. It showed the Hands simulation's line whenever the
      host had one, and the host keeps a finished one (pilot.ts handsPresence: any started task; nativeExecution keeps its
      last view), so Mini TAI said "Simulation · completed" with "Stop simulation" while she was doing real work. Now the
@@ -816,7 +834,7 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
                 {failed && <button className="locai-pill" onClick={retryRenderer}>Retry visualization</button>}
               </div>
             ) : mode === 'full' ? (
-              <div className="tai-slot" ref={slotRef}>{tooltip}</div>
+              <div className="tai-slot" ref={slotRef}>{tooltip}{handsAction && <HandsActionOverlay look={handsAction} />}</div>
             ) : (
               <div className="tai-away">
                 <p>TIA is docked in the corner and still live.</p>

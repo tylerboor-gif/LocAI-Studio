@@ -1,13 +1,14 @@
 // ── HandsAbilities.tsx (v6.8.8.8 session 9, Gates H1 and H2) — Abilities › This Mac: her hands in his apps ──
 // Two cards. "Typing in your apps": his one pill for typing, "Ask first" (a card with exactly the text and the app) or "On
 // her own" [Ty, 12-12: it starts on "Ask first"]. Reading the window in front is done when he asks; sending, deleting and
-// buying are not offered in this session (scripts/tai-native/hands-acts.mjs). "Apps she never touches": his list [Ty,
+// buying are not offered in this session (scripts/tai-native/hands-acts.mjs). s10 (H4): "Pressing in your apps", the same two
+// choices for pressing a button or a menu item; in this build a send or a delete has its own card, and paying is not offered. "Apps she never touches": his list [Ty,
 // 12-13]: the four it starts with (Passwords, Keychain Access, System Settings, Terminal) and the ones he adds, each of
 // which he can pause or take off, and the four he can put back; LocAI Senses checks the list by bundle id at every read and
 // every typing. A secure or sensitive field is never read or typed in, whatever is on the list.
 import { useState, useSyncExternalStore } from 'react';
 import { Button, ButtonRow, Card, Field, PillGroup, Segmented } from './ui';
-import { NEVER_TOUCH_CARD, TYPING_PILL, addNeverTouch, appHandsRevision, neverTouchAdded, neverTouchSeeds, neverTouchSeedsOff, removeNeverTouch, restoreNeverTouchSeeds, setNeverTouchPaused, setTypingChoice, subscribeAppHands, typingChoice, type NeverTouchApp, type TypingChoice } from '../utils/tai/hands/appHands';
+import { NEVER_TOUCH_CARD, TYPING_PILL, PRESSING_PILL, pressingChoice, setPressingChoice, addNeverTouch, appHandsRevision, neverTouchAdded, neverTouchSeeds, neverTouchSeedsOff, removeNeverTouch, restoreNeverTouchSeeds, setNeverTouchPaused, setTypingChoice, subscribeAppHands, typingChoice, type NeverTouchApp, type TypingChoice } from '../utils/tai/hands/appHands';
 
 const TYPING_TABS: ReadonlyArray<{ id: TypingChoice; label: string }> = [{ id: 'ask', label: 'Ask first' }, { id: 'free', label: 'On her own' }];
 /** The typing card's line. Pure. */
@@ -20,6 +21,17 @@ export function TypingPill() {
   useSyncExternalStore(subscribeAppHands, appHandsRevision, appHandsRevision);
   const c = typingChoice();
   return <Card title={TYPING_PILL} description={typingLine(c)} control={<Segmented<TypingChoice> label={TYPING_PILL} tabs={TYPING_TABS} value={c} onChange={setTypingChoice} />} data-tai-typing-pill />;
+}
+/** v6.8.8.8 s10 (H4): the pressing card's line, said as this build's policy (a later build may let her earn more). Pure. */
+export function pressingLine(c: TypingChoice): string {
+  const kinds = 'In this build, a button that sends or deletes always shows its own card first, and she does not press anything that pays or buys, or anything in a window with a password or payment field.';
+  return c === 'free' ? `She presses the button or menu item you name, then says what is in front. ${kinds}`
+    : `Before she presses, a card shows the app and exactly the button or menu item; she presses only after your yes. ${kinds}`;
+}
+export function PressingPill() {
+  useSyncExternalStore(subscribeAppHands, appHandsRevision, appHandsRevision);
+  const c = pressingChoice();
+  return <Card title={PRESSING_PILL} description={pressingLine(c)} control={<Segmented<TypingChoice> label={PRESSING_PILL} tabs={TYPING_TABS} value={c} onChange={setPressingChoice} />} data-tai-pressing-pill />;
 }
 export function NeverTouchCard() {
   useSyncExternalStore(subscribeAppHands, appHandsRevision, appHandsRevision);

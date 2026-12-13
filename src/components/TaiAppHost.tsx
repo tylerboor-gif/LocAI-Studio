@@ -225,6 +225,20 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const browserStep = actionLine({ execution });
   // v6.8.8.6 Gate V (V1): what she is working on now (one state for every long job), for the stage and Mini TIA's look.
   const work = useSyncExternalStore(subscribeExecution, currentWork, currentWork);
+  /* v6.8.8.8 s10 (H7): her hands' action look, from the execution state (no new setting): typing or pressing while it works,
+     "Yours" for 4 s the instant his mouse or keyboard paused her, then gone. */
+  const [yoursUntil, setYoursUntil] = useState(0);
+  useEffect(() => {
+    if (execution?.environment !== 'native-window' || !execution.act || execution.state !== 'paused') return;
+    const until = execution.updatedAt + 4000; setYoursUntil(until);
+    const t = setTimeout(() => setYoursUntil(0), Math.max(0, until - Date.now()));
+    return () => clearTimeout(t);
+  }, [execution?.taskId, execution?.state, execution?.updatedAt, execution?.environment, execution?.act]);
+  const handsAction = useMemo<import('./tai/TaiCompanion').HandsActionLook | null>(() => {
+    if (execution?.environment !== 'native-window' || !execution.act) return null;
+    if (execution.state === 'working') { const m = /^Pressing (.+) in .+$/.exec(execution.caption); return { act: execution.act, app: execution.title || 'the app', state: 'acting', ...(execution.act === 'press' && m ? { control: m[1] } : {}) }; }
+    return execution.state === 'paused' && yoursUntil > 0 ? { act: execution.act, app: execution.title || 'the app', state: 'yours' } : null;
+  }, [execution, yoursUntil]);
   useEffect(() => watchSleepWork(), []);   // the sleep pass (and practice in it) while this page is open
   const facts = embedded?.facts ?? published;
   const labActive = facts.active;
@@ -784,6 +798,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         micStartError={error || undefined}
         nativeBuilding={nativeBuilding}
         working={work}
+        handsAction={handsAction}
         onOpenCompanion={() => requestTestLabView('tai-companion')}
         dockBadge={<TaiJobsBadge />}
         doing={<TaiDoingLine />}

@@ -2,7 +2,7 @@
 import { NativeCallError } from '../nativeClient';
 
 /** Same order as HandsFailure in scripts/tai-native/Senses/HandsRules.swift and the probe's copy. */
-export const HANDS_FAILURES = ['WINDOW_MATCH', 'CHROME_WEB_AREA_MISSING', 'TREE_TRUNCATED', 'SENSITIVE_FIELD', 'MONITOR_SILENT', 'STALE_OBSERVATION', 'AX_ACTION_REFUSED', 'VERIFY_MISMATCH', 'OWNER_INPUT_PAUSE', 'OWNER_INPUT_WAIT_TIMEOUT', 'PRACTICE_CHROME_REQUIRED', 'HANDS_STEP_FAILED'] as const;
+export const HANDS_FAILURES = ['WINDOW_MATCH', 'CHROME_WEB_AREA_MISSING', 'TREE_TRUNCATED', 'SENSITIVE_FIELD', 'MONITOR_SILENT', 'STALE_OBSERVATION', 'AX_ACTION_REFUSED', 'VERIFY_MISMATCH', 'OWNER_INPUT_PAUSE', 'OWNER_INPUT_WAIT_TIMEOUT', 'PRACTICE_CHROME_REQUIRED', 'HANDS_STEP_FAILED', /** v6.8.8.8 s10 (H2) */ 'CONTROL_NOT_FOUND', 'CONTROL_AMBIGUOUS'] as const;
 export type HandsFailure = typeof HANDS_FAILURES[number];
 /** A host-side failure (verification runs in LocAI, not in Senses). */
 export class HandsStepError extends Error {

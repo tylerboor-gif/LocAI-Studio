@@ -14,6 +14,7 @@ import { loadPaidSight } from '../brains/paidSight';
 export interface SettingsAtStart {
   /** Each Mac-command kind's pill: read on this Mac, or left to the deep brain. */ macCommands: Record<string, 'this-mac' | 'deep-brain'>;
   /** "Typing in your apps". */ typing: string;
+  /** v6.8.8.8 s10 (H4): "Pressing in your apps". */ pressing: string;
   /** "Use my Music library's names". */ musicLibrary: boolean;
   /** "Apps she never touches": how many, and how many of the seeds he paused. */ neverTouch: number; pausedSeeds: number;
   /** The Deep brain chosen (Private cloud, Cloud Pro or Qwen). */ deepBrain: string;
@@ -24,7 +25,7 @@ export function settingsAtStart(): Partial<SettingsAtStart> {
   const out: Partial<SettingsAtStart> = {};
   const part = (f: () => void) => { try { f(); } catch { /* left out */ } };
   part(() => { const on = commandKindsNow(); out.macCommands = Object.fromEntries(ALL_READ_KINDS.map(k => [k, on.includes(k) ? 'this-mac' as const : 'deep-brain' as const])); });
-  part(() => { const h = handsSettingsSnapshot(); out.typing = String(h.typing).slice(0, 12); out.neverTouch = h.neverTouch; out.pausedSeeds = h.pausedSeeds; });
+  part(() => { const h = handsSettingsSnapshot(); out.typing = String(h.typing).slice(0, 12); out.pressing = String(h.pressing).slice(0, 12); out.neverTouch = h.neverTouch; out.pausedSeeds = h.pausedSeeds; });
   part(() => { out.musicLibrary = musicLibraryOn(); });
   part(() => { out.deepBrain = String(loadDeepBrainChoice()).slice(0, 16); });
   part(() => { out.paidChosen = !!paidChoice(); });

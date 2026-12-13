@@ -38,12 +38,15 @@ export type MacCommand =
    *  brain's only (the on-device read does not take it); its text is handed back to the deep brain to answer from. */
   | { kind: 'read_window'; app: string | null }
   /** v6.8.8.8 s9 (H2): type this text at the insertion point of the app he named (null: the one in front). */
-  | { kind: 'type_text'; app: string | null; text: string };
+  | { kind: 'type_text'; app: string | null; text: string }
+  /** v6.8.8.8 s10 (H1): press a button or a menu item by its name (`control`; a menu item may be a path, "File › New") in the
+   *  app he named (null: the one in front). The deep brain's only; consent by what the control does (hands-acts.mjs H4). */
+  | { kind: 'press'; app: string | null; control: string };
 
 /** v6.8.8.8 s4 (W3): every kind of Mac command, as a list a test can walk (each kind has a test from the command to the
  *  stand-in through the launcher's ledger; one without fails a completeness test). Held equal to the type above by the
  *  compiler, both ways. */
-export const MAC_COMMAND_KINDS = Object.freeze(['open_app', 'media', 'play', 'shortcut', 'set_timer', 'cancel_timer', 'time_left', 'browser', 'add_event', 'add_reminder', 'read_window', 'type_text'] as const);
+export const MAC_COMMAND_KINDS = Object.freeze(['open_app', 'media', 'play', 'shortcut', 'set_timer', 'cancel_timer', 'time_left', 'browser', 'add_event', 'add_reminder', 'read_window', 'type_text', 'press'] as const);
 export type MacCommandKind = typeof MAC_COMMAND_KINDS[number];
 type SameKinds<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 const kindsAreTheType: SameKinds<MacCommandKind, MacCommand['kind']> = true;
@@ -147,8 +150,8 @@ export function wholeBrowserCommands(cmds: readonly MacCommand[], browsers: read
    given to the next deep turn as her own earlier call with its result (qwenResponder.ts history), not as a sentence. The
    inverse of turn/deepTools.ts macCommandOf: written as the tool this request offers (the full list's own tool, else the
    short list's on_this_mac; a shortcut as run_shortcut), or null when the request offers neither (then the plain line). */
-const ON_THIS_MAC_KIND: Readonly<Partial<Record<MacCommand['kind'], string>>> = Object.freeze({ open_app: 'open_app', media: 'media', play: 'media', set_timer: 'set_timer', cancel_timer: 'cancel_timer', time_left: 'time_left', browser: 'browser', add_event: 'add_event', add_reminder: 'add_reminder', read_window: 'read_window', type_text: 'type_text' });
-const OWN_TOOL: Readonly<Record<MacCommand['kind'], string>> = Object.freeze({ open_app: 'open_app', media: 'control_media', play: 'control_media', shortcut: 'run_shortcut', set_timer: 'set_timer', cancel_timer: 'cancel_timer', time_left: 'time_left', browser: 'open_in_browser', add_event: 'add_event', add_reminder: 'add_reminder', read_window: 'read_window', type_text: 'type_in_app' });
+const ON_THIS_MAC_KIND: Readonly<Partial<Record<MacCommand['kind'], string>>> = Object.freeze({ open_app: 'open_app', media: 'media', play: 'media', set_timer: 'set_timer', cancel_timer: 'cancel_timer', time_left: 'time_left', browser: 'browser', add_event: 'add_event', add_reminder: 'add_reminder', read_window: 'read_window', type_text: 'type_text', press: 'press' });
+const OWN_TOOL: Readonly<Record<MacCommand['kind'], string>> = Object.freeze({ open_app: 'open_app', media: 'control_media', play: 'control_media', shortcut: 'run_shortcut', set_timer: 'set_timer', cancel_timer: 'cancel_timer', time_left: 'time_left', browser: 'open_in_browser', add_event: 'add_event', add_reminder: 'add_reminder', read_window: 'read_window', type_text: 'type_in_app', press: 'press_in_app' });
 /** The tool call for a command, by the tools this request offers, or null. Pure. */
 export function commandToolCall(cmd: MacCommand, offered: ReadonlySet<string>): { name: string; args: Record<string, unknown> } | null {
   const args: Record<string, unknown> =
@@ -161,6 +164,7 @@ export function commandToolCall(cmd: MacCommand, offered: ReadonlySet<string>): 
     : cmd.kind === 'browser' ? { action: cmd.action, target: cmd.target, ...(cmd.browser ? { browser: cmd.browser } : {}), ...(cmd.engine ? { engine: cmd.engine } : {}) }
     : cmd.kind === 'read_window' ? { ...(cmd.app ? { app: cmd.app } : {}) }
     : cmd.kind === 'type_text' ? { ...(cmd.app ? { app: cmd.app } : {}), text: cmd.text }
+    : cmd.kind === 'press' ? { ...(cmd.app ? { app: cmd.app } : {}), control: cmd.control }
     : {};
   const own = OWN_TOOL[cmd.kind];
   if (offered.has(own)) return { name: own, args };

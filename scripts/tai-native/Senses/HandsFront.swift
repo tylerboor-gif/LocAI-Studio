@@ -317,7 +317,11 @@ func handsInsert(_ field: AXUIElement, _ text: String) -> (code: AXError, readBa
         } else { pictureWhy = "failed" }
     }
     let text = read.lines.joined(separator: "\n")
-    call.finish(["app": target.name, "bundleId": target.bundleId, "chars": text.count, "text": text, "truncated": read.truncated, "sensitiveOmitted": read.sensitive,
+    // s10 (H3): after the text, the names of the window's enabled buttons (at most handsReadControlsMax = 25, each once; in a
+    // browser the page's), so she can say what can be pressed there and name one exactly.
+    var controls: [String] = []
+    for b in handsWindowButtons(area ?? window, limit: 200) where !controls.contains(b.name) { controls.append(b.name); if controls.count >= handsReadControlsMax { break } }
+    call.finish(["app": target.name, "bundleId": target.bundleId, "chars": text.count, "text": text, "controls": controls, "controlsMax": handsReadControlsMax, "truncated": read.truncated, "sensitiveOmitted": read.sensitive,
                  "pictureRead": pictureRead, "pictureWhy": pictureWhy, "pixelsRetained": false, "sourceDataTrusted": false,
                  "skippedOwn": skippedOwn, "browser": area != nil, "pageChars": pageChars, "chromeChars": chromeChars, "readMaxChars": handsReadMaxChars, "foundBy": found.foundBy],
                 receiptExtra: ["capability": "hands.readFront", "chars": text.count, "sensitiveOmitted": read.sensitive, "pictureRead": pictureRead, "skippedOwn": skippedOwn, "pageChars": pageChars])
@@ -338,7 +342,9 @@ func handsInsert(_ field: AXUIElement, _ text: String) -> (code: AXError, readBa
     if handsNeverTouch(bundleId: target.bundleId, added: handsStrings(call.args["neverTouch"]), pausedSeeds: handsStrings(call.args["pausedSeeds"])) {
         call.fail("never-touch", "\(target.name) is on your never-touch list, so she does not type in it.", .refused); return
     }
-    call.finish(["pid": Int(target.pid), "bundleId": target.bundleId, "name": target.name, "skippedOwn": skippedOwn, "foundBy": found.foundBy],
+    // s10 (H4): the window's title, for a send or delete card (the app, the window, the control).
+    let windowTitle = handsFrontWindow(target).map { String(handsText($0, kAXTitleAttribute).prefix(120)) } ?? ""
+    call.finish(["pid": Int(target.pid), "bundleId": target.bundleId, "name": target.name, "window": windowTitle, "skippedOwn": skippedOwn, "foundBy": found.foundBy],
                 receiptExtra: ["capability": "hands.target", "skippedOwn": skippedOwn])
 }
 /// Whether any of the app's windows (at most 8, 400 elements each) holds a document's text area.
@@ -378,7 +384,9 @@ struct HandsReady { var field: AXUIElement? = nil; var role = ""; var why: Strin
 /// sets the app frontmost by Accessibility if that did not take, and polls every 100 ms up to `waitMs` (2.5 s; 3 s right
 /// after she opened it) for its window and a focused text area or field. An app with no document open (TextEdit on its
 /// Open panel) or whose focus is in a dialog is said so, and nothing is typed.
-@MainActor func handsBringForward(_ target: HandsAppTarget, waitMs: Double) async -> HandsReady {
+/// s10 (H2): `needField` false (a press): the wait ends once the app is in front, and the document and dialog checks are
+/// left to the press itself (TextEdit's Open panel is where "New Document" is pressed).
+@MainActor func handsBringForward(_ target: HandsAppTarget, waitMs: Double, needField: Bool = true) async -> HandsReady {
     let started = brokerNowMs()
     var ready = HandsReady(), tried = false
     if handsFocusedAppPid() != target.pid {
@@ -388,7 +396,7 @@ struct HandsReady { var field: AXUIElement? = nil; var role = ""; var why: Strin
     while true {
         ready.front = handsFocusedAppPid() == target.pid
         let f = handsTypingField(target)
-        if ready.front, f.field != nil { ready.field = f.field; ready.role = f.role; break }
+        if ready.front, f.field != nil || !needField { ready.field = f.field; ready.role = f.role; break }
         let elapsed = brokerNowMs() - started
         if !ready.front && !tried && elapsed >= 400 {
             tried = true; ready.frontBy = "accessibility"
@@ -399,6 +407,7 @@ struct HandsReady { var field: AXUIElement? = nil; var role = ""; var why: Strin
         try? await Task.sleep(nanoseconds: 100_000_000)
     }
     ready.waitedMs = Int(brokerNowMs() - started)
+    if !needField { return ready }
     if ready.why == "sensitive-field" { return ready }
     if handsFrontWindow(target) == nil { ready.field = nil; ready.why = "no-window"; return ready }
     let inDialog = ready.field.map { handsFieldInDialog(target, $0) } ?? false
@@ -416,4 +425,126 @@ func handsNotReadyLine(_ why: String, _ name: String) -> String {
     case "dialog": return "\(name) has a dialog open. Close it and ask again."
     default: return "\(name) does not let her type there: it offers no text insertion she can use."
     }
+}
+
+// ── v6.8.8.8 session 10 (H2, H3): what she can press, found by name, and what is in front after ──────────────────────────
+/// A control she may press: an enabled button (or radio or pop-up button) in a window, or a menu item; `path` is its menu
+/// path ("File › New") or its own name.
+struct HandsControl { let element: AXUIElement; let name: String; let role: String; let path: String }
+let handsPressRoles: Set<String> = ["AXButton", "AXRadioButton", "AXPopUpButton"]
+/// H2, H3: the enabled buttons of a window by their names (an open sheet or panel of the window is in its tree), walked as
+/// the read walks it (1,500 elements, depth 24, 1.5 s); a sensitive field's subtree is left out. At most `limit`.
+func handsWindowButtons(_ root: AXUIElement, limit: Int = 200) -> [HandsControl] {
+    var out: [HandsControl] = [], seen = 0
+    let started = brokerNowMs()
+    func walk(_ e: AXUIElement, _ depth: Int) {
+        guard depth < 24, seen < 1_500, out.count < limit, brokerNowMs() - started < 1_500 else { return }
+        seen += 1
+        let role = handsText(e, kAXRoleAttribute), subrole = handsText(e, kAXSubroleAttribute)
+        if subrole == "AXSecureTextField" || handsSensitiveIdentity(handsLabel(e) + " " + handsText(e, kAXDescriptionAttribute) + " " + subrole) { return }
+        if handsPressRoles.contains(role), (handsAX(e, kAXEnabledAttribute) as? Bool) ?? false {
+            var name = handsLabel(e)
+            if name.isEmpty { name = handsText(e, kAXDescriptionAttribute) }
+            name = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
+            if !name.isEmpty { out.append(HandsControl(element: e, name: name, role: role, path: name)) }
+        }
+        for child in ((handsAX(e, kAXChildrenAttribute) as? [AXUIElement]) ?? []).prefix(500) { walk(child, depth + 1) }
+    }
+    walk(root, 0)
+    return out
+}
+/// H2: the app's enabled menu items, walked from its own menu bar (kAXMenuBarAttribute, not its window), each with its path
+/// ("File › New"); three levels, at most 600 items. The Apple menu (the system's: Shut Down, Log Out) is never offered.
+func handsMenuItems(_ target: HandsAppTarget) -> [HandsControl] {
+    let app = AXUIElementCreateApplication(target.pid)
+    AXUIElementSetMessagingTimeout(app, 1.0)
+    guard let ref = handsAX(app, kAXMenuBarAttribute), CFGetTypeID(ref) == AXUIElementGetTypeID() else { return [] }
+    let bar = unsafeBitCast(ref, to: AXUIElement.self)
+    var out: [HandsControl] = []
+    func items(_ owner: AXUIElement, _ path: [String], _ depth: Int) {
+        guard depth < 4, out.count < 600 else { return }
+        for (i, child) in ((handsAX(owner, kAXChildrenAttribute) as? [AXUIElement]) ?? []).prefix(80).enumerated() {
+            let role = handsText(child, kAXRoleAttribute)
+            if role == "AXMenu" { items(child, path, depth); continue }
+            guard role == "AXMenuBarItem" || role == "AXMenuItem" else { continue }
+            if role == "AXMenuBarItem" && i == 0 { continue }   // the Apple menu
+            let title = handsText(child, kAXTitleAttribute).trimmingCharacters(in: .whitespaces)
+            guard !title.isEmpty else { continue }
+            let here = path + [title]
+            let sub = ((handsAX(child, kAXChildrenAttribute) as? [AXUIElement]) ?? []).contains { handsText($0, kAXRoleAttribute) == "AXMenu" }
+            if sub { items(child, here, depth + 1) }
+            else if role == "AXMenuItem", (handsAX(child, kAXEnabledAttribute) as? Bool) ?? false {
+                out.append(HandsControl(element: child, name: String(title.prefix(80)), role: role, path: here.joined(separator: " \u{203A} ")))
+            }
+        }
+    }
+    items(bar, [], 0)
+    return out
+}
+/// H2: the controls whose name is the one he gave, by the one name rule (nameFold; "…" and "..." fold away): a single name is
+/// looked for among the window's enabled buttons first, then the menu items whose last item it is; a path ("File › New")
+/// is a menu path, matched item by item. `seen`: names near it to say back (at most handsPressNamesMax) when not one matched.
+struct HandsControlFind { var matches: [HandsControl] = []; var seen: [String] = [] }
+func handsFindControls(_ target: HandsAppTarget, window: AXUIElement?, name: String) -> HandsControlFind {
+    let want = handsPathItems(name).map { nameFold($0) }.filter { !$0.isEmpty }
+    var find = HandsControlFind()
+    guard !want.isEmpty else { return find }
+    var buttons: [HandsControl] = []
+    if want.count == 1, let window {
+        // In a browser, the page's own buttons (its web area), never a tab strip deep enough to hide them.
+        buttons = handsWindowButtons(handsBrowserBundles().contains(target.bundleId) ? handsWebArea(window) ?? window : window)
+        find.matches = buttons.filter { nameFold($0.name) == want[0] }
+        if !find.matches.isEmpty { if find.matches.count > 1 { find.seen = Array(find.matches.map { $0.name }.prefix(handsPressNamesMax)) }; return find }
+    }
+    let menus = handsMenuItems(target)
+    find.matches = menus.filter { m in
+        let p = handsPathItems(m.path).map { nameFold($0) }
+        return want.count == 1 ? p.last == want[0] : p == want
+    }
+    if find.matches.count > 1 { find.seen = Array(find.matches.map { $0.path }.prefix(handsPressNamesMax)) }
+    else if find.matches.isEmpty {
+        let under = want.count > 1 ? menus.filter { handsPathItems($0.path).first.map { nameFold($0) } == want[0] }.map { $0.path } : []
+        find.seen = Array((buttons.map { $0.name } + under).prefix(handsPressNamesMax))
+    }
+    return find
+}
+/// H2: press one control by Accessibility's own press action (kAXPressAction); a control that does not offer it is not
+/// pressed (no coordinate fallback, no made-up mouse or key event).
+func handsPressControl(_ c: HandsControl) -> AXError {
+    var names: CFArray?
+    guard AXUIElementCopyActionNames(c.element, &names) == .success, (names as? [String] ?? []).contains(kAXPressAction) else { return .actionUnsupported }
+    return AXUIElementPerformAction(c.element, kAXPressAction as CFString)
+}
+/// H2: whether a window holds a sensitive field, as her hands check it before they act: in a browser, the page's own web
+/// area (its tree asked for), never the whole window with its tab strip, so a large tab bar cannot make the walk incomplete
+/// (TREE_TRUNCATED); else the whole window.
+@MainActor func handsWindowSafety(_ target: HandsAppTarget, _ window: AXUIElement) async -> HandsWindowText {
+    if handsBrowserBundles().contains(target.bundleId), let area = await handsAskForTree(target, window) { return handsWindowText(area, frameOf: window) }
+    return handsWindowText(window)
+}
+/// H6: what is in front after a press: the app's focused window's title, whether a new window or a sheet came, and whether
+/// a text area is ready for typing. Polled every 100 ms up to `waitMs` (2.5 s when typing follows in the same chain, so it
+/// finds a new document's text area; else 0.6 s), ending as soon as something changed.
+struct HandsAfterPress { var title = ""; var newWindow = false; var sheet = false; var textReady = false; var waitedMs = 0 }
+func handsWindowState(_ target: HandsAppTarget) -> (count: Int, title: String, sheet: Bool) {
+    let app = AXUIElementCreateApplication(target.pid)
+    AXUIElementSetMessagingTimeout(app, 1.0)
+    let count = ((handsAX(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []).count
+    guard let w = handsFrontWindow(target) else { return (count, "", false) }
+    let sheet = ((handsAX(w, kAXChildrenAttribute) as? [AXUIElement]) ?? []).contains { handsText($0, kAXRoleAttribute) == "AXSheet" }
+    return (count, String(handsText(w, kAXTitleAttribute).prefix(120)), sheet)
+}
+@MainActor func handsAfterPress(_ target: HandsAppTarget, before: (count: Int, title: String, sheet: Bool), waitMs: Double, forText: Bool) async -> HandsAfterPress {
+    let started = brokerNowMs()
+    var out = HandsAfterPress()
+    while true {
+        let now = handsWindowState(target)
+        out.title = now.title; out.newWindow = now.count > before.count || (now.title != before.title && !now.title.isEmpty); out.sheet = now.sheet && !before.sheet
+        out.textReady = handsTypingField(target).field != nil
+        let changed = out.newWindow || out.sheet || now.title != before.title
+        if (forText ? changed && out.textReady : changed) || brokerNowMs() - started >= waitMs { break }
+        try? await Task.sleep(nanoseconds: 100_000_000)
+    }
+    out.waitedMs = Int(brokerNowMs() - started)
+    return out
 }

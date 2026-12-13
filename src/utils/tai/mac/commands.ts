@@ -29,7 +29,9 @@ import { setTimer, cancelTimer, timersNow, readTimers, leftLine } from '../stand
 import { addEventFromWords } from '../senses/calendarIntent';
 import { addReminderFromWords } from '../senses/reminderCreate';
 import { PERSONA_RECORD } from '../personaRecord';
-import { typeInApp } from '../hands/appHands';
+import { typeInApp, pressInApp, typingChoice, pressingChoice, HANDS_STEPS_REVIEW_TOOL, type HandsStepShown } from '../hands/appHands';
+import { handsActConsent, handsControlCategory, handsPressConsent } from '../../../../scripts/tai-native/hands-acts.mjs';
+import { requestToolApproval } from '../../toolApproval';
 import { musicLibraryOn } from './musicLibrary';
 import { MEDIA_PLAY_PAGE_DEADLINE_MS } from '../../../../scripts/tai-native/media-limits.mjs';
 export { MEDIA_APPS, MEDIA_ACTIONS, cleanAppName, type MacCommand, type MediaApp, type MediaAction } from './macCommand';
@@ -38,7 +40,9 @@ export const APP_OPEN_CAPABILITY = 'mac.app.open', MEDIA_CAPABILITY = 'mac.media
 export const MEDIA_PLAY_CAPABILITY = 'mac.media.play', BROWSER_CAPABILITY = 'mac.browser.open';
 /** v6.8.8.7 s4 (C1): his timers, LocAI's own (effect configure: they change nothing outside LocAI). */
 export const TIMER_SET_CAPABILITY = 'timer.set', TIMER_CANCEL_CAPABILITY = 'timer.cancel';
-type ActCommand = Exclude<MacCommand, { kind: 'shortcut' } | { kind: 'time_left' } | { kind: 'add_event' } | { kind: 'add_reminder' } | { kind: 'read_window' } | { kind: 'type_text' }>;
+type ActCommand = Exclude<MacCommand, { kind: 'shortcut' } | { kind: 'time_left' } | { kind: 'add_event' } | { kind: 'add_reminder' } | { kind: 'read_window' } | { kind: 'type_text' } | { kind: 'press' }>;
+/** v6.8.8.8 s10 (H1): the per-turn chain of Mac commands, in his order (it was two). */
+export const MAC_CHAIN_MAX = 3;
 const MEDIA_NAME: Record<MediaApp, string> = { music: 'Music', tv: 'TV', spotify: 'Spotify' };
 
 /* ── C3: a page or a search, as a web address (pure) ── */
@@ -184,7 +188,11 @@ export function resetMacCommandsForTests(): void { pending.clear(); }
 
 export interface MacCommandDeps { dispatch?: typeof dispatchCapability; snapshot?: typeof dispatchSnapshot; now?: () => number; askShortcut?: typeof askOrRunShortcut;
   /** C5: an event or a reminder from his words (senses/calendarIntent.ts, senses/reminderCreate.ts). */ addEvent?: typeof addEventFromWords; addReminder?: typeof addReminderFromWords;
-  /** v6.8.8.8 s9 (H2): typing in an app (hands/appHands.ts typeInApp). */ typeIn?: typeof typeInApp }
+  /** v6.8.8.8 s9 (H2): typing in an app (hands/appHands.ts typeInApp). */ typeIn?: typeof typeInApp;
+  /** v6.8.8.8 s10 (H1, H5): pressing in an app (hands/appHands.ts pressInApp), and the one card of a turn's steps. */ pressIn?: typeof pressInApp; review?: typeof requestToolApproval }
+/** s10 (H5): what a step knows of the chain it is in: an app opened earlier in it (no pre-card target, the bounded wait), his
+ *  one yes on the steps card, and the step after it. */
+interface Chain { afterOpen: boolean; approved: boolean; next: MacCommand | null }
 type Step = { cmd: MacCommand; line: string; outcome: string };
 /** LocAI's own marked line (never given to a model as hers or his), for one command or two in his order. */
 function say(context: TaiResponderContext, line: string, steps: readonly Step[], by: RequestedBy, notRun: MacCommand | null = null): string {
@@ -194,14 +202,14 @@ function say(context: TaiResponderContext, line: string, steps: readonly Step[],
       ...(then ? { then: { kind: then.cmd.kind, outcome: then.outcome } } : {}), ...(notRun ? { notRun: notRun.kind } : {}),
       // v6.8.8.8 s4 (X1): each step with its details and its own line: the next deep turn is given it as her earlier call.
       steps: steps.map(s => ({ cmd: s.cmd, line: s.line.slice(0, 300), outcome: s.outcome })) },
-    reason: steps.length > 1 ? `Two Mac commands (${first!.cmd.kind}, then ${then!.cmd.kind}), ${via}: LocAI ran each through the dispatcher in his order and said what happened.`
+    reason: steps.length > 1 ? `${steps.length} Mac commands (${steps.map(x => x.cmd.kind).join(', then ')}), ${via}: LocAI ran each through the dispatcher in his order and said what happened.`
       : `A Mac command (${first!.cmd.kind}), ${via}: LocAI ran it through the dispatcher and said what happened.${notRun ? ` The next one (${notRun.kind}) was not run.` : ''}` } as TaiTurnRoute);
   context.onText?.(line);
   return line;
 }
 
 /** One command: run it, or say it asks first when its pill says so (`outcome: 'asked'`). Its line is returned, not said. */
-async function step(cmd: MacCommand, context: TaiResponderContext, by: RequestedBy, deps: MacCommandDeps, confirmation?: string, after: Step | null = null): Promise<Step> {
+async function step(cmd: MacCommand, context: TaiResponderContext, by: RequestedBy, deps: MacCommandDeps, confirmation?: string, chain: Chain = { afterOpen: false, approved: false, next: null }): Promise<Step> {
   if (cmd.kind === 'shortcut') {
     // F8: one he lets run freely runs now; any other asks on its own Ask-first path.
     const r = await (deps.askShortcut ?? askOrRunShortcut)(cmd.name, cmd.input ?? null, context);
@@ -219,12 +227,19 @@ async function step(cmd: MacCommand, context: TaiResponderContext, by: Requested
      the text and the app when it asks first), its own lease in LocAI Senses, and the field read back (hands/appHands.ts). */
   /* v6.8.8.8 s9A (B6): typing right after she opened the app in the same sentence waits, bounded, for its window and text
      area (hands/appHands.ts `afterOpen`). */
-  if (cmd.kind === 'type_text') { const afterOpen = after?.cmd.kind === 'open_app' && after.outcome === 'done'; const r = await (deps.typeIn ?? typeInApp)(cmd.app, cmd.text, { turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal, ...(afterOpen ? { afterOpen: true } : {}) }); return { cmd, line: r.line, outcome: r.outcome === 'done' ? 'done' : r.outcome === 'uncertain' ? 'uncertain' : 'not-done' }; }
+  /* s10 (H5): `afterOpen` holds for every step after a done open_app in the same chain (not only the next one), and his one
+     yes on the steps card stands for the step's own card (a send or a delete keeps its own). */
+  const ids = { turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal, ...(chain.afterOpen ? { afterOpen: true } : {}), ...(chain.approved ? { approved: true } : {}) };
+  if (cmd.kind === 'type_text') { const r = await (deps.typeIn ?? typeInApp)(cmd.app, cmd.text, ids); return { cmd, line: r.line, outcome: r.outcome === 'done' ? 'done' : r.outcome === 'uncertain' ? 'uncertain' : 'not-done' }; }
+  // s10 (H1, H2): a button or a menu item pressed by name; typing after it waits (bounded) for the new text area.
+  if (cmd.kind === 'press') { const r = await (deps.pressIn ?? pressInApp)(cmd.app, cmd.control, { ...ids, ...(chain.next?.kind === 'type_text' ? { thenType: true } : {}) }); return { cmd, line: r.line, outcome: r.outcome === 'done' ? 'done' : r.outcome === 'uncertain' ? 'uncertain' : 'not-done' }; }
   // H1: a window is read for the deep brain to answer from (turn/deepTools.ts); it is never run as a command here.
   if (cmd.kind === 'read_window') return { cmd, line: '', outcome: 'not-run' };
   const call = commandCall(cmd);
   // C3: an address she may not open is said, and nothing is sent.
   if (call.refused) return { cmd, line: `${call.what} didn't happen: ${call.refused.replace(/\.$/, '')}.`, outcome: 'refused' };
+  // s10 (H5): his yes on the steps card is his yes to this step (it was shown there, exactly).
+  if (!confirmation && chain.approved) confirmation = confirmCapabilityRun(call.id, call.args);
   if (!confirmation) {
     const c = (await (deps.snapshot ?? dispatchSnapshot)(call.id).catch(() => null))?.entries.find(e => e.id === call.id);
     if (c && c.readiness === 'ready' && c.enabled && policyNeedsAsk(c.approval.policy)) return { cmd, line: `${call.asked} Say yes, or no.`, outcome: 'asked' };
@@ -264,16 +279,45 @@ export async function runReadCommands(cmds: readonly MacCommand[], context: TaiR
   const said = done.length ? say(context, done.map(x => x.line).join(' '), done, 'owner-intent', null) : '';
   return { said, tried: `On this Mac, LocAI tried what ${PERSONA_RECORD.boss.name} asked and could not: ${miss.line} Nothing was done for it.${notRun ? ' The next thing he asked was not done either.' : ''} Do what he asked with your tools if you can; otherwise say what you need.` };
 }
+/** s10 (H5): a step as the steps card shows it: the act, its exact app, control or text. Pure. */
+export function stepShown(cmd: MacCommand): HandsStepShown {
+  if (cmd.kind === 'type_text') return { act: 'type', app: cmd.app, text: cmd.text };
+  if (cmd.kind === 'press') return { act: 'press', app: cmd.app, control: cmd.control };
+  if (cmd.kind === 'open_app') return { act: 'open', app: cmd.name };
+  const what = cmd.kind === 'shortcut' ? `Run ${cmd.name}` : cmd.kind === 'time_left' ? 'Say how long is left' : cmd.kind === 'add_event' ? 'Add an event (its own card)' : cmd.kind === 'add_reminder' ? 'Add a reminder (its own card)' : cmd.kind === 'read_window' ? 'Read the window' : commandCall(cmd).what;
+  return { act: 'other', app: null, what };
+}
+/** s10 (H5): whether a turn's steps are shown once on one card first: more than one step, at least one of them her hands in an
+ *  app (typing or pressing) whose pill is "Ask first". A send or a delete is not why: it keeps its own card. Pure but for the pills. */
+export function needsStepsCard(list: readonly MacCommand[], typing = typingChoice(), pressing = pressingChoice()): boolean {
+  if (list.length < 2) return false;
+  return list.some(c => (c.kind === 'type_text' && handsActConsent('type', typing) === 'ask') || (c.kind === 'press' && handsPressConsent(handsControlCategory(c.control), pressing) === 'ask'));
+}
 async function runSteps(cmds: readonly MacCommand[], context: TaiResponderContext, by: RequestedBy, deps: MacCommandDeps, confirmation?: string): Promise<{ steps: Step[]; notRun: MacCommand | null }> {
-  const list = cmds.slice(0, 2), steps: Step[] = [], now = deps.now ?? Date.now;
-  let notRun: MacCommand | null = null;
+  const list = cmds.slice(0, MAC_CHAIN_MAX), steps: Step[] = [], now = deps.now ?? Date.now;
+  let notRun: MacCommand | null = null, approved = false;
+  /* s10 (H5) [Ty, 12-13: each multi-step task shown once as its steps before starting]: on "Ask first", one card lists every
+     step in his order with its exact app, control or text; one Approve runs them in turn. */
+  if (!confirmation && needsStepsCard(list)) {
+    const args = { steps: list.map(stepShown) };
+    const s = AbortSignal.any([...(context.signal ? [context.signal] : []), AbortSignal.timeout(120_000)]);
+    const a = await (deps.review ?? requestToolApproval)({ name: HANDS_STEPS_REVIEW_TOOL, args, provider: 'tai-local', providerLabel: `${PERSONA_RECORD.writtenName} · ${list.length} steps on this Mac`, signal: s });
+    if (context.signal?.aborted) throw new DOMException('Stopped', 'AbortError');
+    if (!a.approved || JSON.stringify(a.args) !== JSON.stringify(args)) {
+      const line = s.aborted ? 'Nothing was done: no one approved the steps in time.' : "Okay, I didn't do any of it.";
+      return { steps: [{ cmd: list[0]!, line, outcome: 'declined' }], notRun: list[1] ?? null };
+    }
+    approved = true;
+  }
+  let opened = false;
   for (let i = 0; i < list.length; i++) {
-    const s = await step(list[i]!, context, by, deps, i === 0 ? confirmation : undefined, steps.at(-1) ?? null);
-    steps.push(s);
     const next = list[i + 1] ?? null;
+    const s = await step(list[i]!, context, by, deps, i === 0 ? confirmation : undefined, { afterOpen: opened, approved, next });
+    steps.push(s);
+    if (s.cmd.kind === 'open_app' && s.outcome === 'done') opened = true;
     if (s.outcome === 'asked') {
       // A Mac ability waits for his yes with what follows it; a shortcut's question is its own (the rest is not run).
-      if (s.cmd.kind !== 'shortcut') pending.set(context.sessionId ?? '', { cmd: s.cmd as ActCommand, rest: next ? [next] : [], expiresAt: now() + 120_000 });
+      if (s.cmd.kind !== 'shortcut') pending.set(context.sessionId ?? '', { cmd: s.cmd as ActCommand, rest: list.slice(i + 1), expiresAt: now() + 120_000 });
       else notRun = next;
       break;
     }

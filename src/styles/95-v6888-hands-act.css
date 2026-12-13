@@ -1,0 +1,23 @@
+/* v6.8.8.8 session 10 (H7) [Ty, 12-13]: her hands' action look on the stage, in its own tint (the read keeps its scan look):
+   a bold blinking caret while she types, a ring closing onto its point while she presses, and "Yours" the instant his mouse
+   or keyboard takes over (still: no animation, no firing). The network's firing is the companion's own processing state. */
+.tai-slot .tai-hands-act {
+  --tai-hands-tint: #14b8a6;
+  position: absolute; left: 50%; bottom: 14%; transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 12px; padding: 8px 16px 8px 12px; border-radius: 999px;
+  color: var(--tai-hands-tint); background: color-mix(in srgb, var(--tai-hands-tint) 14%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--tai-hands-tint) 55%, transparent);
+  font-weight: 650; letter-spacing: .01em; pointer-events: none; z-index: 3;
+  box-shadow: 0 0 24px color-mix(in srgb, var(--tai-hands-tint) 35%, transparent);
+}
+.tai-slot .tai-hands-act[data-tai-hands-act="yours"] { --tai-hands-tint: #64748b; box-shadow: none; }
+.tai-hands-act-label { white-space: nowrap; max-width: 46ch; overflow: hidden; text-overflow: ellipsis; }
+.tai-hands-caret { width: 6px; height: 38px; border-radius: 2px; background: var(--tai-hands-tint); box-shadow: 0 0 12px var(--tai-hands-tint); animation: tai-hands-blink 1s steps(1, end) infinite; }
+@keyframes tai-hands-blink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
+.tai-hands-ring { position: relative; width: 38px; height: 38px; display: inline-grid; place-items: center; }
+.tai-hands-ring::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 3px solid var(--tai-hands-tint); animation: tai-hands-close 1.1s cubic-bezier(.2,.8,.2,1) infinite; }
+.tai-hands-ring-point { width: 8px; height: 8px; border-radius: 50%; background: var(--tai-hands-tint); box-shadow: 0 0 10px var(--tai-hands-tint); }
+@keyframes tai-hands-close { 0% { transform: scale(2.1); opacity: 0; } 35% { opacity: 1; } 100% { transform: scale(.55); opacity: .15; } }
+@media (prefers-reduced-motion: reduce) {
+  .tai-hands-caret, .tai-hands-ring::before { animation: none; }
+}

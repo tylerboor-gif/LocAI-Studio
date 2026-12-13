@@ -52,7 +52,9 @@ enum HandsFailure: String {
          axActionRefused = "AX_ACTION_REFUSED", verifyMismatch = "VERIFY_MISMATCH",
          // v6.8.7 R3
          ownerInputPause = "OWNER_INPUT_PAUSE", ownerInputWaitTimeout = "OWNER_INPUT_WAIT_TIMEOUT",
-         practiceChromeRequired = "PRACTICE_CHROME_REQUIRED", stepFailed = "HANDS_STEP_FAILED"
+         practiceChromeRequired = "PRACTICE_CHROME_REQUIRED", stepFailed = "HANDS_STEP_FAILED",
+         // v6.8.8.8 s10 (H2): a press whose name matched no control, or more than one
+         controlNotFound = "CONTROL_NOT_FOUND", controlAmbiguous = "CONTROL_AMBIGUOUS"
 }
 
 /// v6.8.7 R3: the practice Chrome instance is the one started with LocAI's own profile folder. Pure: arguments in, facts out.
@@ -72,8 +74,72 @@ func handsQuietEnough(secondsSinceInput: Double, quietMs: Double = 750) -> Bool 
 // scripts/tai-native/hands-acts.mjs (the page's and the stand-in's), held equal by scripts/tai-native/hands-acts.test.mjs.
 // Foundation only: compiled and run on Linux by tests/support/hands-rules/main.swift.
 
-/// What each act needs: read and open are done when asked; type follows his pill; send, delete and buy are not offered.
-let handsActConsentRule: [String: String] = ["read": "when-asked", "open": "when-asked", "type": "pill", "send": "not-offered", "delete": "not-offered", "buy": "not-offered"]
+/// What each act needs in this build (v6.8.8.8): read and open are done when asked; type and press follow their pills; s10
+/// (H4): send and delete their own card every time; buy is not offered. Current-build policy while Ty gets used to her
+/// hands: a later build may let her earn more.
+let handsActConsentRule: [String: String] = ["read": "when-asked", "open": "when-asked", "type": "pill", "press": "pill", "send": "card", "delete": "card", "buy": "not-offered"]
+/// s10 (H4): his pill for pressing starts on "Ask first".
+let handsPressingDefault = "ask"
+/// s10 (H4): the safety list of controls by what they do, classed in this order (pay first): the same entries as
+/// scripts/tai-native/hands-acts.mjs HANDS_CONTROL_SAFETY. A safety list, not a reading of what he means.
+let handsControlKinds = ["pay", "send", "delete"]
+let handsControlSafety: [String: [String]] = [
+    "pay": ["pay", "buy", "purchase", "checkout", "check out", "place order", "order now", "subscribe", "donate", "book now"],
+    "send": ["send", "reply", "forward", "post", "publish", "share", "submit"],
+    "delete": ["delete", "remove", "erase", "trash", "discard", "wipe", "uninstall", "revert", "dont save", "empty", "clear"],
+]
+/// s10 (H2): at most this many controls are named back when a name matches none or more than one.
+let handsPressNamesMax = 5
+/// s10 (H3): at most this many enabled buttons are named after a window's text.
+let handsReadControlsMax = 25
+/// s10 (H4): a control's name as words: accents and case folded, apostrophes dropped, split on what is not a letter or a
+/// digit (hands-acts.mjs handsControlWords, held equal).
+func handsControlWords(_ name: String) -> [String] {
+    var unmarked = String.UnicodeScalarView()
+    for u in name.decomposedStringWithCompatibilityMapping.unicodeScalars {
+        switch u.properties.generalCategory {
+        case .nonspacingMark, .spacingMark, .enclosingMark: continue
+        default: unmarked.append(u)
+        }
+    }
+    var words: [String] = [], word = String.UnicodeScalarView()
+    for u in String(unmarked).lowercased().unicodeScalars {
+        if u == "'" || u == "\u{2019}" { continue }
+        switch u.properties.generalCategory {
+        case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter, .decimalNumber, .letterNumber, .otherNumber: word.append(u)
+        default: if !word.isEmpty { words.append(String(word)); word = String.UnicodeScalarView() }
+        }
+    }
+    if !word.isEmpty { words.append(String(word)) }
+    return words
+}
+/// s10 (H2): a menu path's items ("File › New", "File > New", "File -> New", "File / New"), trimmed, empty ones dropped.
+func handsPathItems(_ path: String) -> [String] {
+    var t = path
+    for sep in ["\u{203A}", "->", ">", "/"] { t = t.replacingOccurrences(of: sep, with: "\u{0}") }
+    return t.split(separator: "\u{0}").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+}
+/// s10 (H4): which kind a control is ("pay", "send", "delete") or nil: the first kind, in that order, one of whose entries is
+/// a run of whole words of its name. A menu path is classed by its last item.
+func handsControlCategory(_ name: String) -> String? {
+    let words = handsControlWords(handsPathItems(name).last ?? "")
+    for kind in handsControlKinds {
+        for entry in handsControlSafety[kind] ?? [] {
+            let run = handsControlWords(entry)
+            guard !run.isEmpty, run.count <= words.count else { continue }
+            for i in 0...(words.count - run.count) where Array(words[i..<(i + run.count)]) == run { return kind }
+        }
+    }
+    return nil
+}
+/// s10 (H4): what a press needs in this build, in H4's order: "refused" (a sensitive window), "not-offered" (pay), "card"
+/// (send or delete, whatever the pill), else his pressing pill ("ask" or "free").
+func handsPressConsent(category: String?, pressing: String, windowSensitive: Bool) -> String {
+    if windowSensitive { return "refused" }
+    if category == "pay" { return "not-offered" }
+    if category == "send" || category == "delete" { return "card" }
+    return pressing == "free" ? "free" : "ask"
+}
 /// H2.2: at most this many characters go in at one step (one Accessibility insertion at the selection).
 let handsTypeStepMaxChars = 2000
 /// H1.2: the window's visible text she is given, at most this many characters.
@@ -90,6 +156,7 @@ func handsActConsent(_ act: String, typing: String) -> String {
     switch handsActConsentRule[act] {
     case "when-asked": return "done"
     case "pill": return typing == "free" ? "free" : "ask"
+    case "card": return "card"
     default: return "not-offered"
     }
 }

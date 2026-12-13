@@ -1,12 +1,22 @@
-// Types for hands-acts.mjs (v6.8.8.8 session 9, Gates H1 and H2; session 9A, B5 and B7).
-export type HandsAct = 'read' | 'open' | 'type' | 'send' | 'delete' | 'buy';
-export declare const HANDS_ACT_CONSENT: Readonly<Record<HandsAct, 'when-asked' | 'pill' | 'not-offered'>>;
+// Types for hands-acts.mjs (v6.8.8.8 session 9, Gates H1 and H2; session 9A, B5 and B7; session 10, H2 to H4).
+export type HandsAct = 'read' | 'open' | 'type' | 'press' | 'send' | 'delete' | 'buy';
+export declare const HANDS_ACT_CONSENT: Readonly<Record<HandsAct, 'when-asked' | 'pill' | 'card' | 'not-offered'>>;
 export declare const HANDS_TYPING_DEFAULT: 'ask';
+export declare const HANDS_PRESSING_DEFAULT: 'ask';
+export type HandsControlKind = 'pay' | 'send' | 'delete';
+export declare const HANDS_CONTROL_SAFETY: Readonly<Record<HandsControlKind, readonly string[]>>;
+export declare const HANDS_CONTROL_KINDS: readonly HandsControlKind[];
+export declare const HANDS_PRESS_NAMES_MAX: number;
+export declare const HANDS_READ_CONTROLS_MAX: number;
+export declare const HANDS_PATH_SEPARATOR: RegExp;
+export declare function handsControlWords(name: string): string[];
+export declare function handsControlCategory(name: string): HandsControlKind | null;
+export declare function handsPressConsent(category: HandsControlKind | null, pressing?: 'ask' | 'free', windowSensitive?: boolean): 'refused' | 'not-offered' | 'card' | 'ask' | 'free';
 export declare const HANDS_TYPE_STEP_MAX_CHARS: number;
 export declare const HANDS_READ_MAX_CHARS: number;
 export declare const HANDS_NEVER_TOUCH_SEEDS: ReadonlyArray<Readonly<{ bundleId: string; name: string }>>;
 export declare const HANDS_SENSITIVE_NAMES: readonly string[];
-export declare function handsActConsent(act: HandsAct, typing?: 'ask' | 'free'): 'done' | 'ask' | 'free' | 'not-offered';
+export declare function handsActConsent(act: HandsAct, pill?: 'ask' | 'free'): 'done' | 'ask' | 'free' | 'card' | 'not-offered';
 export declare function handsNeverTouch(bundleId: string, added?: readonly string[], pausedSeeds?: readonly string[]): boolean;
 export declare function handsReadBackFold(text: string): string;
 export declare function handsReadBackHolds(before: string, after: string, text: string): boolean;

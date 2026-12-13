@@ -8,13 +8,38 @@
 //
 //   read, open          done when asked
 //   type (making text)  his pill "Typing in your apps": "Ask first" (a card with exactly the text and the app) or "On her own"
-//   send, delete, buy   not offered in this session at all
+//   press (a button or a menu item)   his pill "Pressing in your apps" (session 10), within H4's rule below
+//   send, delete        in this build, always their own card (whatever the pill says)
+//   pay, buy            not offered in this build
 //   a secure field, a sensitive field, an app on his never-touch list: refused always
+//
+// v6.8.8.8 session 10 (H4) [Ty, 12-09 and 12-13]: a press is consented by what the control does. This is the policy of THIS
+// build, while Ty gets used to her hands: a later build may let her earn more (a send or a delete on her own, a purchase with
+// its card) once she has proven reliable. In this build, in this order:
+//   1. a window holding a payment, password or other sensitive field: no press there at all (SENSITIVE_FIELD), said why;
+//   2. a control named on the pay list: not offered;
+//   3. a control named on the send or the delete list: its own card every time (the app, the window, the control, the kind);
+//   4. any other press: his pill "Pressing in your apps", "Ask first" (the default) or "On her own".
 
-/** What each act needs. Session 9 adds reading and typing; pressing is session 10. */
-export const HANDS_ACT_CONSENT = Object.freeze({ read: 'when-asked', open: 'when-asked', type: 'pill', send: 'not-offered', delete: 'not-offered', buy: 'not-offered' });
+/** What each act needs in this build (v6.8.8.8). Session 9 added reading and typing; session 10 pressing (H4). */
+export const HANDS_ACT_CONSENT = Object.freeze({ read: 'when-asked', open: 'when-asked', type: 'pill', press: 'pill', send: 'card', delete: 'card', buy: 'not-offered' });
 /** His pill for typing starts on "Ask first" [Ty, 12-12]. */
 export const HANDS_TYPING_DEFAULT = 'ask';
+/** s10 (H4): his pill for pressing starts on "Ask first" too. */
+export const HANDS_PRESSING_DEFAULT = 'ask';
+/** s10 (H4): the safety list of controls by what they do, in the order a control is classed (pay first). A control is of a
+ *  kind when its name's words hold one of these as a run of whole words ("Send", "Pay Now", "Move to Trash", "Don't Save").
+ *  A safety list (house rules allow it), not a reading of what he means. Pay is ready for a card in a later build. */
+export const HANDS_CONTROL_SAFETY = Object.freeze({
+  pay: Object.freeze(['pay', 'buy', 'purchase', 'checkout', 'check out', 'place order', 'order now', 'subscribe', 'donate', 'book now']),
+  send: Object.freeze(['send', 'reply', 'forward', 'post', 'publish', 'share', 'submit']),
+  delete: Object.freeze(['delete', 'remove', 'erase', 'trash', 'discard', 'wipe', 'uninstall', 'revert', 'dont save', 'empty', 'clear']),
+});
+export const HANDS_CONTROL_KINDS = Object.freeze(['pay', 'send', 'delete']);
+/** s10 (H2): at most this many controls are named back when a name matches none or more than one. */
+export const HANDS_PRESS_NAMES_MAX = 5;
+/** s10 (H3): at most this many enabled buttons are named after a window's text. */
+export const HANDS_READ_CONTROLS_MAX = 25;
 /** H2.2: at most this many characters go in at one step (one Accessibility insertion). */
 export const HANDS_TYPE_STEP_MAX_CHARS = 2000;
 /** H1.2: the window's visible text she is given, at most this many characters (the rest is left out and she says so). */
@@ -31,12 +56,42 @@ export const HANDS_NEVER_TOUCH_SEEDS = Object.freeze([
 /** The names of a field that make it sensitive (HandsModule.swift's walk leaves its subtree out). A safety list. */
 export const HANDS_SENSITIVE_NAMES = Object.freeze(['password', 'passcode', 'credit card', 'card number', 'security code', 'cvv', 'captcha', 'verification code', 'one-time code', 'otp']);
 
-/** What an act needs, given his typing pill ('ask' | 'free'): 'done' (when asked), 'ask', 'free', or 'not-offered'. Pure. */
-export function handsActConsent(act, typing = HANDS_TYPING_DEFAULT) {
+/** What an act needs, given its pill ('ask' | 'free': typing's for type, pressing's for press): 'done' (when asked), 'ask',
+ *  'free', 'card' (its own card every time, in this build) or 'not-offered'. Pure. */
+export function handsActConsent(act, pill = 'ask') {
   const rule = HANDS_ACT_CONSENT[act];
   if (rule === 'when-asked') return 'done';
-  if (rule === 'pill') return typing === 'free' ? 'free' : 'ask';
+  if (rule === 'pill') return pill === 'free' ? 'free' : 'ask';
+  if (rule === 'card') return 'card';
   return 'not-offered';
+}
+/** s10 (H4): a control's name as words: accents and case folded, apostrophes dropped, split on what is not a letter or a
+ *  digit (HandsRules.swift handsControlWords, held equal). Pure. */
+export function handsControlWords(name) {
+  return String(name ?? '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/['\u2019]/g, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+}
+/** s10 (H4): which kind a control is ('pay', 'send', 'delete'), or null: the first kind, in that order, one of whose entries
+ *  is a run of whole words of its name. A menu path is classed by its last item ("File › Move to Trash" is delete). Pure. */
+export function handsControlCategory(name) {
+  const last = String(name ?? '').split(HANDS_PATH_SEPARATOR).map((x) => x.trim()).filter(Boolean).at(-1) ?? '';
+  const words = handsControlWords(last);
+  for (const kind of HANDS_CONTROL_KINDS) {
+    for (const entry of HANDS_CONTROL_SAFETY[kind]) {
+      const run = handsControlWords(entry);
+      for (let i = 0; i + run.length <= words.length; i++) if (run.every((w, j) => words[i + j] === w)) return kind;
+    }
+  }
+  return null;
+}
+/** s10 (H2): the separators of a menu path ("File › New", "File > New", "File -> New", "File / New"). */
+export const HANDS_PATH_SEPARATOR = /\s*(?:\u203a|->|>|\/)\s*/;
+/** s10 (H4): what a press needs in this build, in H4's order: 'refused' (a sensitive window), 'not-offered' (pay), 'card'
+ *  (send or delete: its own card, whatever the pill), else his pressing pill ('ask' or 'free'). Pure. */
+export function handsPressConsent(category, pressing = HANDS_PRESSING_DEFAULT, windowSensitive = false) {
+  if (windowSensitive) return 'refused';
+  if (category === 'pay') return 'not-offered';
+  if (category === 'send' || category === 'delete') return 'card';
+  return pressing === 'free' ? 'free' : 'ask';
 }
 /** Whether an app (by bundle id) is one she never touches: a seed he has not paused or taken off, or one he added. Pure.
  *  (Senses/HandsRules.swift handsNeverTouch, held equal.) The secure-field and sensitive-field rules hold whatever is on it. */

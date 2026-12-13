@@ -28,7 +28,7 @@ import { capabilityFor } from './consent.mjs';
 import { operationsOf, NATIVE_OPERATIONS } from './native-operations.mjs';
 import { MEDIA_SCRIPT_LIMITS } from './media-limits.mjs';
 import { libraryCanonical, libraryMatch, libraryNear, LIBRARY_ANY_OF_MAX, nameFold } from './music-library.mjs';
-import { HANDS_READ_MAX_CHARS, HANDS_TYPE_STEP_MAX_CHARS, handsNeverTouch, handsTypingRefusal } from './hands-acts.mjs';
+import { HANDS_READ_MAX_CHARS, HANDS_TYPE_STEP_MAX_CHARS, HANDS_PRESS_NAMES_MAX, HANDS_READ_CONTROLS_MAX, HANDS_PATH_SEPARATOR, handsNeverTouch, handsTypingRefusal, handsControlCategory } from './hands-acts.mjs';
 
 /**
  * v6.8.8.8 s4 (W2): a stand-in obeys the real gate. Its manifest's operations are the one list's (native-operations.mjs),
@@ -956,11 +956,19 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
      with a password field), no-accessibility, no-screen-recording, owner-input (his mouse moves after the first step),
      no-insertion (the focused field offers no insertion at the selection), read-back-misses (the field does not hold it). */
   const desktop = [
-    { name: 'TextEdit', bundleId: 'com.apple.TextEdit', text: 'Made-up note for the stand-in: oat milk, two lemons, a spare key.', field: 'AXTextArea' },
-    { name: 'Notes', bundleId: 'com.apple.Notes', text: 'Made-up note: the garden shed needs a new hinge.', field: 'AXTextArea' },
-    { name: 'Google Chrome', bundleId: 'com.google.Chrome', text: 'Made-up page: Harbour Lights ferry times, every 40 minutes from 7 am.', field: 'AXTextField' },
-    { name: 'Terminal', bundleId: 'com.apple.Terminal', text: 'made-up shell text', field: 'AXTextArea' },
+    /* v6.8.8.8 s10 (H2, H3): each made-up app's enabled buttons and menu paths (the Apple menu is never offered). TextEdit with
+       no document open shows its Open panel's "New Document" and "Cancel"; File › New opens a new document. */
+    { name: 'TextEdit', bundleId: 'com.apple.TextEdit', text: 'Made-up note for the stand-in: oat milk, two lemons, a spare key.', field: 'AXTextArea', title: 'Made-up note.txt',
+      buttons: [], panelButtons: ['New Document', 'Cancel'], menus: ['File › New', 'File › Open…', 'File › Close', 'File › Move to Trash', 'Edit › Delete', 'Format › Font › Bold'] },
+    { name: 'Notes', bundleId: 'com.apple.Notes', text: 'Made-up note: the garden shed needs a new hinge.', field: 'AXTextArea', title: 'Notes', buttons: ['New Note', 'Share'], menus: ['File › New Note', 'Edit › Delete'] },
+    { name: 'Google Chrome', bundleId: 'com.google.Chrome', text: 'Made-up page: Harbour Lights ferry times, every 40 minutes from 7 am.', field: 'AXTextField', title: 'Harbour Lights (made-up title)',
+      buttons: ['Send', 'Pay Now', 'Archive', 'Archive', 'Next'], menus: ['File › New Tab', 'History › Clear Browsing Data…'] },
+    { name: 'Terminal', bundleId: 'com.apple.Terminal', text: 'made-up shell text', field: 'AXTextArea', title: 'made-up shell', buttons: [], menus: ['Shell › New Window'] },
   ];
+  /* s10 (H2): TextEdit's document: open unless behave no-document (its Open panel then shows); File › New or New Document opens one. */
+  let documentOpen = !behave.has('no-document');
+  const buttonsOf = (app) => (app.bundleId === 'com.apple.TextEdit' && !documentOpen ? app.panelButtons : app.buttons) ?? [];
+  const foldItems = (name) => String(name ?? '').split(HANDS_PATH_SEPARATOR).map(x => nameFold(x.trim())).filter(Boolean);
   const frontApp = () => desktop.find(a => a.name === (behave.has('front-terminal') ? 'Terminal' : behave.has('front-chrome') ? 'Google Chrome' : 'TextEdit'));
   /* v6.8.8.8 s9A (B1, B2, B6), as Senses/HandsFront.swift handsPickWindow: the windows front to back, LocAI's own page passed
      over. behave front-locai-page: LocAI's page (in Chrome) is in front, the app behind it next; front-locai-only: nothing
@@ -996,7 +1004,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       if (!pick.app) return call.fail(pick.code, pick.line, 'refused');
       const app = pick.app;
       if (neverTouchOf(app, call.args)) return call.fail('never-touch', `${app.name} is on your never-touch list, so she does not ${call.op === 'target' ? 'type in' : 'read'} it.`, 'refused');
-      if (call.op === 'target') return call.finish({ pid: pidOf(app), bundleId: app.bundleId, name: app.name, skippedOwn: pick.skippedOwn, foundBy: 'launch-services', fixture: true });
+      if (call.op === 'target') return call.finish({ pid: pidOf(app), bundleId: app.bundleId, name: app.name, window: app.title ?? '', skippedOwn: pick.skippedOwn, foundBy: 'launch-services', fixture: true });
       const sensitive = behave.has('front-sensitive') && app === frontApp();
       // B3: in a browser the read is the window's title and the page; the tab strip and toolbar are counted, never read.
       const browser = app.bundleId === 'com.google.Chrome', title = browser ? 'Harbour Lights (made-up title)' : '';
@@ -1004,18 +1012,21 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       const text = (browser ? `${title}\n${page}` : page).slice(0, HANDS_READ_MAX_CHARS);
       const pictureWhy = text.length >= 200 ? 'not-needed' : sensitive ? 'sensitive' : behave.has('no-screen-recording') ? 'screen-recording' : 'read';
       return call.finish({ app: app.name, bundleId: app.bundleId, chars: text.length, text, truncated: false, sensitiveOmitted: sensitive, pictureRead: pictureWhy === 'read', pictureWhy, pixelsRetained: false, sourceDataTrusted: false,
-        skippedOwn: pick.skippedOwn, browser, pageChars: browser ? page.length : 0, chromeChars: browser ? 64 : 0, readMaxChars: HANDS_READ_MAX_CHARS, foundBy: 'launch-services', fixture: true });
+        skippedOwn: pick.skippedOwn, browser, pageChars: browser ? page.length : 0, chromeChars: browser ? 64 : 0, readMaxChars: HANDS_READ_MAX_CHARS, foundBy: 'launch-services',
+        controls: [...new Set(buttonsOf(app))].slice(0, HANDS_READ_CONTROLS_MAX), controlsMax: HANDS_READ_CONTROLS_MAX, fixture: true });
     },
   };
   let typingLease = null; const usedActions = new Set();
   const handsExecutor = {
-    manifest: () => ({ id: 'handsExecutor', version: '1', operations: [...NATIVE_OPERATIONS.handsExecutor], scopes: ['practice', 'app-window'], typeStepMaxChars: HANDS_TYPE_STEP_MAX_CHARS, maxSteps: 8, readiness: 'ready', readinessReason: '', fixture: true }),
+    manifest: () => ({ id: 'handsExecutor', version: '1', operations: [...NATIVE_OPERATIONS.handsExecutor], scopes: ['practice', 'app-window'], appActs: ['type', 'press'], pressNamesMax: HANDS_PRESS_NAMES_MAX, typeStepMaxChars: HANDS_TYPE_STEP_MAX_CHARS, maxSteps: 8, readiness: 'ready', readinessReason: '', fixture: true }),
     get lease() { return typingLease; },
     invoke(call) {
       handsCalls.push({ op: `executor.${call.op}`, args: { ...call.args, ...(typeof call.args?.value === 'string' ? { value: `<${call.args.value.length} chars>` } : {}) } });
-      if (call.op === 'availability') return call.finish({ readiness: 'ready', fixture: true });
+      if (call.op === 'availability') return call.finish({ readiness: 'ready', appActs: ['type', 'press'], fixture: true });
       if (call.op === 'release') { typingLease = null; return call.finish({ released: true }); }
-      if (call.args?.purpose !== 'app-typing') return call.fail('refused', 'The stand-in runs the app-typing scope only.', 'refused');
+      const purpose = call.args?.purpose, pressing = purpose === 'app-press';
+      if (purpose !== 'app-typing' && !pressing) return call.fail('refused', 'The stand-in runs the app-typing and app-press scopes only.', 'refused');
+      if (pressing ? !['acquire', 'press'].includes(call.op) : !['acquire', 'insert'].includes(call.op)) return call.fail('refused', 'Typing or pressing in an app takes its own lease and its own steps only.', 'refused');
       if (call.op === 'acquire') {
         if (typingLease) return call.fail('refused', 'Release the previous lease first.', 'refused');
         if (behave.has('no-accessibility')) return call.fail('refused', 'macOS has not allowed LocAI Senses Accessibility: System Settings › Privacy & Security › Accessibility › LocAI Senses.', 'refused');
@@ -1024,17 +1035,18 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         if (Number.isSafeInteger(call.args?.pid)) { app = desktop[call.args.pid - 100]; if (!app) return call.fail('refused', 'That app is not running any more, so she typed nothing.', 'refused'); }
         else { const pick = pickOf(call.args); if (!pick.app) return call.fail('refused', pick.line, 'refused'); app = pick.app; }
         if (typeof call.args?.bundleId === 'string' && call.args.bundleId && call.args.bundleId !== app.bundleId) return call.fail('stale-observation', 'Owner input, target mutation or expiry invalidated this action. Inspect again.', 'refused', { failure: 'STALE_OBSERVATION' });
-        if (neverTouchOf(app, call.args)) return call.fail('refused', `${app.name} is on your never-touch list, so she does not type in it.`, 'refused');
-        if (behave.has('no-document')) return call.fail('refused', `${app.name} has no document open. Make a new one and ask again.`, 'refused');
-        if (behave.has('front-sensitive') && app === frontApp()) return call.fail('refused', `${app.name}'s window holds a password or another sensitive field, so she will not type there.`, 'refused', { failure: 'SENSITIVE_FIELD', controls: 0 });
-        if (behave.has('no-insertion')) return call.fail('refused', `${app.name} does not let her type there: it offers no text insertion she can use.`, 'refused', { failure: 'AX_ACTION_REFUSED' });
-        typingLease = { leaseId: `lease-${randomUUID()}`, target: `app-${pidOf(app)}`, app, steps: 0, expiresAt: now() + 60000 };
+        const verb = pressing ? 'press anything' : 'type';
+        if (neverTouchOf(app, call.args)) return call.fail('refused', `${app.name} is on your never-touch list, so she does not ${pressing ? 'press anything' : 'type'} in it.`, 'refused');
+        if (behave.has('front-sensitive') && app === frontApp()) return call.fail('refused', `${app.name}'s window holds a password, payment or other sensitive field, so she will not ${verb} there.`, 'refused', { failure: 'SENSITIVE_FIELD', controls: 0 });
+        if (!pressing && app.bundleId === 'com.apple.TextEdit' && !documentOpen) return call.fail('refused', `${app.name} has no document open. Make a new one and ask again.`, 'refused');
+        if (!pressing && behave.has('no-insertion')) return call.fail('refused', `${app.name} does not let her type there: it offers no text insertion she can use.`, 'refused', { failure: 'AX_ACTION_REFUSED' });
+        typingLease = { leaseId: `lease-${randomUUID()}`, target: `app-${pidOf(app)}`, app, steps: 0, expiresAt: now() + 60000, act: pressing ? 'press' : 'type' };
         return call.finish({ leaseId: typingLease.leaseId, target: typingLease.target, expiresAt: typingLease.expiresAt, maxSteps: 8, scope: 'app-window', app: app.name, bundleId: app.bundleId, role: app.field,
           front: true, frontBy: 'activate', readyWaitMs: call.args?.afterOpen === true ? 300 : 120, fixture: true });
       }
-      if (call.op !== 'insert') return call.fail('refused', 'Typing in an app takes its own lease and its insert step only.', 'refused');
+      if (call.op === 'press') return pressStep(call);
       const a = call.args ?? {}, l = typingLease;
-      if (!l || a.leaseId !== l.leaseId || a.target !== l.target || l.steps >= 8 || l.expiresAt <= now() || typeof a.actionId !== 'string' || a.intentRef !== a.actionId || usedActions.has(a.actionId) || typeof a.value !== 'string' || a.value.length > HANDS_TYPE_STEP_MAX_CHARS)
+      if (!l || l.act !== 'type' || a.leaseId !== l.leaseId || a.target !== l.target || l.steps >= 8 || l.expiresAt <= now() || typeof a.actionId !== 'string' || a.intentRef !== a.actionId || usedActions.has(a.actionId) || typeof a.value !== 'string' || a.value.length > HANDS_TYPE_STEP_MAX_CHARS)
         return call.fail('refused', 'The lease or the action identity is stale, exhausted or already attempted. Nothing was typed.', 'refused', { failure: 'AX_ACTION_REFUSED' });
       const why = handsTypingRefusal(a.value);
       if (why) return call.fail('refused', why === 'card-number' ? 'She never types a card number.' : why === 'one-time-code' ? 'She never types a one-time code.' : 'There was nothing to type.', 'refused', { failure: 'AX_ACTION_REFUSED' });
@@ -1045,6 +1057,33 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       return call.finish({ attempted: true, verified: readBack, readBack, outcome: readBack ? 'done' : 'uncertain', axCode: 0, actionId: a.actionId, attribute: 'AXSelectedText', role: l.app.field, app: l.app.name, stepsLeft: 8 - l.steps, fixture: true });
     },
   };
+  /* s10 (H2, H4), as HandsExecutor.swift's app-press step: the same lease rules, the rule from hands-acts.mjs (pay never;
+     send or delete only with `card`), the name matched by the one rule among the window's buttons, then the menu paths. */
+  function pressStep(call) {
+    const a = call.args ?? {}, l = typingLease;
+    if (!l || l.act !== 'press' || a.leaseId !== l.leaseId || a.target !== l.target || l.steps >= 8 || l.expiresAt <= now() || typeof a.actionId !== 'string' || a.intentRef !== a.actionId || usedActions.has(a.actionId) || typeof a.control !== 'string' || !a.control.trim() || a.control.length > 200)
+      return call.fail('refused', 'The lease or the action identity is stale, exhausted or already attempted, or no control was named. Nothing was pressed.', 'refused', { failure: 'AX_ACTION_REFUSED' });
+    const allowed = (name) => { const k = handsControlCategory(name); return k === 'pay' ? `In this build she does not press ${name}: paying and buying stay with you for now. Nothing was pressed.` : (k === 'send' || k === 'delete') && a.card !== true ? `${name} ${k === 'send' ? 'sends' : 'deletes'}, so in this build it needs its own card first. Nothing was pressed.` : null; };
+    const first = allowed(a.control); if (first) return call.fail('refused', first, 'refused', { failure: 'AX_ACTION_REFUSED' });
+    if (behave.has('front-sensitive') && l.app === frontApp()) return call.fail('refused', `${l.app.name}'s window holds a password, payment or other sensitive field, so she will not press anything there.`, 'refused', { failure: 'SENSITIVE_FIELD', controls: 0 });
+    const want = foldItems(a.control), buttons = buttonsOf(l.app);
+    let matches = want.length === 1 ? buttons.filter(b => nameFold(b) === want[0]).map(b => ({ name: b, path: b, role: 'AXButton' })) : [];
+    if (!matches.length) matches = (l.app.menus ?? []).filter(m => { const p = foldItems(m); return want.length === 1 ? p.at(-1) === want[0] : p.length === want.length && p.every((x, i) => x === want[i]); }).map(m => ({ name: m.split(HANDS_PATH_SEPARATOR).at(-1).trim(), path: m, role: 'AXMenuItem' }));
+    if (matches.length !== 1) {
+      const names = matches.length > 1 ? matches.map(m => m.path) : [...buttons, ...(want.length > 1 ? (l.app.menus ?? []).filter(m => foldItems(m)[0] === want[0]) : [])];
+      const said = names.slice(0, HANDS_PRESS_NAMES_MAX).join('; ');   // in her line, never in the diagnostics (codes and numbers only)
+      return call.fail('refused', matches.length > 1 ? `More than one control in ${l.app.name} is named ${a.control}, so she pressed none. Found: ${said}.` : `Nothing in ${l.app.name} is named ${a.control}, so she pressed nothing.${said ? ` Found: ${said}.` : ''}`, 'refused',
+        { failure: matches.length > 1 ? 'CONTROL_AMBIGUOUS' : 'CONTROL_NOT_FOUND', matches: matches.length, named: Math.min(names.length, HANDS_PRESS_NAMES_MAX) });
+    }
+    const m = matches[0], again = allowed(m.name); if (again) return call.fail('refused', again, 'refused', { failure: 'AX_ACTION_REFUSED' });
+    if (behave.has('owner-input')) { typingLease = null; return call.fail('refused', 'You moved the mouse or typed, so TIA paused. Nothing was pressed.', 'refused', { failure: 'OWNER_INPUT_PAUSE', pointerInputEvents: 1, keyInputEvents: 0 }); }
+    usedActions.add(a.actionId); l.steps++;
+    const opensDocument = l.app.bundleId === 'com.apple.TextEdit' && (nameFold(m.path) === nameFold('File › New') || nameFold(m.name) === nameFold('New Document'));
+    if (opensDocument) documentOpen = true;
+    return call.finish({ attempted: true, pressed: true, axCode: 0, control: m.name, path: m.path, role: m.role, category: handsControlCategory(m.name) ?? '', app: l.app.name,
+      front: { title: opensDocument ? 'Untitled' : l.app.title ?? '', newWindow: opensDocument, sheet: false, textReady: opensDocument || l.app.bundleId !== 'com.apple.TextEdit' || documentOpen }, waitedMs: a.then === 'type' ? 300 : 100,
+      actionId: a.actionId, transport: 'macos-accessibility', action: 'AXPress', stepsLeft: 8 - l.steps, fixture: true });
+  }
   const twins = { imageSource, vision, language, calendar, spotlight, shortcuts: createShortcutsTwin({ behave, exchangeDir }), reminders, mail, volume, handPose, objectLift, contacts, privateCloud, notify, apps, media, hands, handsExecutor };
   for (const t of Object.values(twins)) obeysLedger(t);
   return twins;

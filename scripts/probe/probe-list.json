@@ -867,11 +867,11 @@
       "detail": true
     },
     "hands-front": {
-      "title": "Her hands on this Mac (v6.8.8.8 session 9A B8; no model call, no private-cloud call, $0; about three minutes, one y): TextEdit opened after LocAI Senses started is found, the app in front is read as it changes, a page named as LocAI's own is passed over, a made-up page is read from its web area (page and tab-strip characters counted), the watcher was running from the start, a made-up line typed into the probe's own TextEdit document with focus elsewhere is read back, and a password field is left out and refused. Made-up pages in LocAI's practice Chrome; numbers and flags only.",
+      "title": "Her hands on this Mac (v6.8.8.8 session 9A B8; no model call, no private-cloud call, $0; about four minutes, one y): TextEdit opened after LocAI Senses started is found, the app in front is read as it changes, a page named as LocAI's own is passed over, a made-up page is read from its web area (page and tab-strip characters counted), the watcher was running from the start, a made-up line typed into the probe's own TextEdit document with focus elsewhere is read back, and a password field is left out and refused. Made-up pages in LocAI's practice Chrome; numbers and flags only. Session 10 (H8): File › New pressed from TextEdit's own menu bar (or New Document on its Open panel), a made-up page's Send not pressed without its own card and pressed with it, Pay Now not offered, two buttons of one name refused, and no press beside a password field.",
       "kind": "module",
       "module": "scripts/probe/probes/hands-front.mjs",
       "platform": "darwin",
-      "timeoutSec": 240
+      "timeoutSec": 330
     },
     "night1-learn": {
       "title": "The night's read score and teacher (v6.8.8.8 session 9 Y7, Y8; a dry read, no model call): per sleep pass the sentences the read score scored, found labelled and left out as a test run's, and its code; the paid turns the teacher found, its free answers, the differences by kind, its candidates, what it kept, why none was, and whether a lesson waited. Counts and codes only.",

@@ -9,7 +9,7 @@ import { SPOTLIGHT_TOOL_ID } from '../utils/tai/senses/spotlight';
 import { CALENDAR_REVIEW_TOOL } from '../utils/tai/senses/calendarIntent';
 import { REMINDER_REVIEW_TOOL } from '../utils/tai/senses/reminderCreate';
 import { approvalSummary } from '../utils/tai/origin/approvalSummary';
-import { TYPING_REVIEW_TOOL } from '../utils/tai/hands/appHands';
+import { TYPING_REVIEW_TOOL, PRESS_REVIEW_TOOL, HANDS_STEPS_REVIEW_TOOL, pressKindWord, type HandsStepShown } from '../utils/tai/hands/appHands';
 function Approval({ request: r }: { request: ApprovalRequest }) {
   const [args, setArgs] = useState(r.args);
   const weather = r.name === WEATHER_TOOL_ID, spotlight = r.name === SPOTLIGHT_TOOL_ID;
@@ -30,6 +30,30 @@ function Approval({ request: r }: { request: ApprovalRequest }) {
       <pre className="tai-typing-text" data-tai-typing-text>{String(r.args.text ?? '')}</pre>
       <div className="toolcard-actions"><button className="toolcard-btn" onClick={() => settleApproval(r.id, { approved: false, args: r.args })}>Decline</button>
         <button className="toolcard-btn primary" data-tai-typing-approve onClick={() => settleApproval(r.id, { approved: true, args: r.args })}>Type it</button></div>
+    </article>;
+  }
+  /* v6.8.8.8 s10 (H4): a press: the app, its window, exactly the control, and (a send or a delete, in this build) what it does;
+     read-only; his yes presses exactly that, once. */
+  if (r.name === PRESS_REVIEW_TOOL) {
+    const kind = pressKindWord(String(r.args.category ?? '') || null), app = String(r.args.app ?? 'the app in front'), win = String(r.args.window ?? '');
+    return <article className="toolcard" data-tai-tool-approval={r.name} data-tai-press-review={String(r.args.category ?? '') || 'press'}>
+      <strong>{kind ? `Press ${String(r.args.control ?? '')}? It ${kind}.` : `Press ${String(r.args.control ?? '')} in ${app}?`}</strong>
+      <p className="tai-fine">{kind ? `In this build a button that ${kind} always asks you first. ` : ''}Exactly this, once. Nothing is pressed unless you approve.</p>
+      <dl className="ncl-facts"><dt>App</dt><dd>{app}</dd>{win && <><dt>Window</dt><dd>{win}</dd></>}<dt>Control</dt><dd data-tai-press-control>{String(r.args.control ?? '')}</dd>{kind && <><dt>It</dt><dd>{kind}</dd></>}</dl>
+      <div className="toolcard-actions"><button className="toolcard-btn" onClick={() => settleApproval(r.id, { approved: false, args: r.args })}>Decline</button>
+        <button className="toolcard-btn primary" data-tai-press-approve onClick={() => settleApproval(r.id, { approved: true, args: r.args })}>Press it</button></div>
+    </article>;
+  }
+  /* v6.8.8.8 s10 (H5) [Ty, 12-13: each multi-step task shown once as its steps before starting]: every step in his order, each
+     with its exact app, control or text; one Approve runs them in turn (a send or a delete still stops at its own card). */
+  if (r.name === HANDS_STEPS_REVIEW_TOOL) {
+    const steps = (Array.isArray(r.args.steps) ? r.args.steps : []) as HandsStepShown[];
+    const say = (st: HandsStepShown) => st.act === 'open' ? `Open ${st.app ?? 'the app'}` : st.act === 'press' ? `Press ${st.control ?? ''} in ${st.app ?? 'the app in front'}` : st.act === 'type' ? `Type in ${st.app ?? 'the app in front'}` : String(st.what ?? '');
+    return <article className="toolcard" data-tai-tool-approval={r.name} data-tai-steps-review={steps.length}>
+      <strong>Do these {steps.length} steps?</strong><p className="tai-fine">In this order, once each. A button that sends or deletes still asks you on its own.</p>
+      <ol className="tai-steps-list">{steps.map((st, i) => <li key={i} data-tai-step={st.act}>{say(st)}{st.act === 'type' && <pre className="tai-typing-text" data-tai-typing-text>{String(st.text ?? '')}</pre>}</li>)}</ol>
+      <div className="toolcard-actions"><button className="toolcard-btn" onClick={() => settleApproval(r.id, { approved: false, args: r.args })}>Decline</button>
+        <button className="toolcard-btn primary" data-tai-steps-approve onClick={() => settleApproval(r.id, { approved: true, args: r.args })}>Approve</button></div>
     </article>;
   }
   // v6.8.8.6 B3: a reminder's review, in the calendar review's block (exact fields, read-only).

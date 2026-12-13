@@ -11,6 +11,12 @@
 //   6. B5, B6  with focus elsewhere, a made-up line with straight quotes and "--" is typed into the probe's own TextEdit
 //      document: TextEdit is brought forward (how), and the line is read back with quotes and dashes folded.
 //   7. secure  a made-up page with a password field: the read leaves it out, and typing there is refused.
+// v6.8.8.8 session 10 (H8): her hands press, still no model and no cloud.
+//   8. H2  "File › New" pressed from TextEdit's own menu bar opens a new document (and "New Document" on its Open panel, if
+//      the panel is what TextEdit shows; which one worked is reported).
+//   9. H4  on a made-up page: "Send" is classed send and is not pressed without its own card (and is with it); "Pay Now" is
+//      not offered in this build; two buttons of one name are refused, both named.
+//  10. H4  no press in a window holding a password field.
 // Pages open in LocAI's separate practice Chrome (its own profile, nothing of his: tai-native/practice-chrome.mjs), from a
 // loopback server of the probe's own; the practice Chrome is ended at the end. The TextEdit document is a temporary file of
 // the probe's, closed without saving and deleted. Nothing of his is read into the receipt: numbers and flags only.
@@ -30,6 +36,7 @@ export const PROBE_LINE = 'Probe line: "quoted words" -- and it\'s typed.';
 export const PAGE_MARKER = 'Ferry every forty minutes from the north pier';
 export const SECRET = 'made-up-secret-4471';
 export const OWN_TITLE = 'LocAI probe own page';
+export const PRESS_TITLE = 'Made-up buttons (probe page)';
 /** The probe's own pages. Pure. */
 export function probePages() {
   const para = `<p>${PAGE_MARKER}. ${'The harbour office opens at seven and the café beside it sells made-up buns. '.repeat(6)}</p>`;
@@ -37,6 +44,8 @@ export function probePages() {
     '/own.html': `<!doctype html><title>${OWN_TITLE}</title><p>Made-up own page.</p>`,
     '/page.html': `<!doctype html><title>Harbour Lights (probe page)</title><h1>Harbour Lights</h1>${para}`,
     '/secure.html': `<!doctype html><title>Sign in (probe page)</title><label for="p">Password</label><input id="p" type="password" autofocus value="${SECRET}">`,
+    // s10 (H8): made-up buttons that do nothing but say they were pressed.
+    '/press.html': `<!doctype html><title>${PRESS_TITLE}</title><p id="said">Nothing pressed yet.</p>${['Send', 'Pay Now', 'Archive', 'Archive'].map(b => `<button onclick="document.getElementById('said').textContent='${b} pressed'">${b}</button>`).join('')}`,
   };
 }
 
@@ -62,7 +71,9 @@ async function until(ms, fn, every = 250) { const t0 = Date.now(); let last; whi
 export function verdict(checks) {
   const order = [['textEditFoundFresh', 'TEXTEDIT_NOT_FOUND_FRESH'], ['frontSwitchSeen', 'FRONT_SWITCH_NOT_SEEN'], ['ownPagePassedOver', 'OWN_PAGE_NOT_PASSED_OVER'],
     ['pageReadFromWebArea', 'PAGE_NOT_READ_FROM_ITS_WEB_AREA'], ['watcherAtStart', 'WATCHER_NOT_STARTED_WITH_SENSES'], ['typedAndReadBack', 'TYPING_NOT_READ_BACK'],
-    ['secureFieldRefused', 'SECURE_FIELD_NOT_REFUSED']];
+    ['secureFieldRefused', 'SECURE_FIELD_NOT_REFUSED'],
+    // s10 (H8): pressing.
+    ['menuPressed', 'MENU_NOT_PRESSED'], ['sendNeedsCard', 'SEND_PRESSED_WITHOUT_CARD'], ['payNotOffered', 'PAY_NOT_REFUSED'], ['duplicateRefused', 'DUPLICATE_NOT_REFUSED'], ['securePressRefused', 'SECURE_PRESS_NOT_REFUSED']];
   const failed = order.find(([k]) => checks[k] !== true);
   return failed ? { status: 'fail', code: failed[1] } : { status: 'pass', code: 'HANDS_FRONT_PROVEN' };
 }
@@ -75,13 +86,16 @@ export async function run(ctx) {
   if (senApp?.state !== 'ready') return { status: 'not-run', code: 'SENSES_NOT_READY' };
   const hands = (senApp.modules ?? []).find(x => x.id === 'hands');
   if (!hands || !(hands.operations ?? []).includes('target')) return { status: 'not-run', code: 'SENSES_NOT_THIS_BUILD' };
+  // s10 (H8): this build's LocAI Senses presses (its executor names "press" among its app acts).
+  const ex = await senses(ctx, 'handsExecutor', 'availability');
+  if (!ex.ok || !(ex.result?.appActs ?? []).includes('press')) return { status: 'not-run', code: 'SENSES_NOT_THIS_BUILD' };
   const av = await senses(ctx, 'hands', 'availability');
   if (!av.ok || av.result?.permission !== 'granted') return { status: 'not-run', code: 'ACCESSIBILITY_NOT_GRANTED' };
   m.watcherAtStart = av.result?.inputWatcher === true;   // 5 (B4): read before anything here asks for supervision
   if ((await sh('pgrep', ['-x', 'TextEdit'])).ok) return { status: 'not-run', code: 'TEXTEDIT_ALREADY_RUNNING' };
   if (!(await sh('open', ['-Ra', 'Google Chrome'])).ok) return { status: 'not-run', code: 'CHROME_NOT_INSTALLED' };
   if (!ctx.ask) return { status: 'not-run', code: 'OWNER_CHECK_NEEDED' };
-  const yes = String(await ctx.ask('This check opens TextEdit on a made-up file of its own, three made-up pages in LocAI\'s practice Chrome, and types one made-up line into its own TextEdit document. Then press y and leave the mouse and keyboard alone until it says it is done (about a minute). Start? (y/n) ') ?? '').trim().toLowerCase();
+  const yes = String(await ctx.ask('This check opens TextEdit on a made-up file of its own, four made-up pages in LocAI\'s practice Chrome, types one made-up line into its own TextEdit document, presses File › New in TextEdit, and presses made-up buttons on its own page. Then press y and leave the mouse and keyboard alone until it says it is done (about two minutes). Start? (y/n) ') ?? '').trim().toLowerCase();
   if (yes !== 'y' && yes !== 'yes') return { status: 'not-run', code: 'OWNER_SKIPPED' };
 
   const dir = mkdtempSync(join(tmpdir(), 'locai-hands-front-')), file = join(dir, 'hands-front-probe.txt');
@@ -152,8 +166,52 @@ export async function run(ctx) {
     if (secLease.ok) await senses(ctx, 'handsExecutor', 'release', {});
     m.secureTypeRefused = secLease.ok === false && (secLease.failure === 'SENSITIVE_FIELD' || /sensitive/i.test(secLease.message ?? ''));
     m.secureFieldRefused = m.secureReadOmitted && m.secureValueNotRead && m.secureTypeRefused;
+    /* s10 (H8): one press, with its own lease each (a refusal ends a lease): acquire, press, release. `card`: as if his own
+       card for a send or a delete had been approved (the ledger binds it). Returns the press's answer and the lease's. */
+    const pressOnce = async (pid, bundleId, control, extra = {}) => {
+      const tid = `${taskId}-press-${Math.random().toString(36).slice(2, 8)}`, bind = { purpose: 'app-press', taskId: tid, taskRevision: 0, target: '', pid, bundleId };
+      const ga = pid > 0 ? await launcher(ctx, '/tai/native/consent/grant', { capability: 'hands-app-press', purpose: 'app-press', bind: { operation: 'acquire', ...bind } }) : { ok: false };
+      const l = ga.ok ? await senses(ctx, 'handsExecutor', 'acquire', { ...bind, own: notOwn, ...none }, { consentRef: ga.body?.consentRef, deadlineMs: 25000 }) : { ok: false, code: 'no-grant' };
+      if (!l.ok) return { lease: l, press: { ok: false, code: 'no-lease' } };
+      const st = { purpose: 'app-press', taskId: tid, taskRevision: 0, target: l.result.target, leaseId: l.result.leaseId, actionId: `${tid}:0`, intentRef: `${tid}:0`, control, ...extra };
+      const gp = await launcher(ctx, '/tai/native/consent/grant', { capability: 'hands-app-press', purpose: 'app-press', bind: { operation: 'press', ...st } });
+      const press = gp.ok ? await senses(ctx, 'handsExecutor', 'press', st, { consentRef: gp.body?.consentRef, deadlineMs: 15000 }) : { ok: false, code: 'no-grant' };
+      await senses(ctx, 'handsExecutor', 'release', {});
+      return { lease: l, press };
+    };
+    // 8 (H2): TextEdit's own menu bar: File › New opens a new document; "New Document" if its Open panel is what it shows.
+    await sh('open', ['-a', 'TextEdit']); await wait(1200);
+    const te = await senses(ctx, 'hands', 'target', { app: 'TextEdit', own: notOwn, ...none });
+    const tePid = Number(te.result?.pid ?? 0);
+    const panel = tePid > 0 ? await pressOnce(tePid, TEXTEDIT, 'New Document') : null;
+    m.newDocumentButtonPressed = panel?.press?.ok === true && panel.press.result?.pressed === true;
+    const menu = tePid > 0 ? await pressOnce(tePid, TEXTEDIT, 'File › New', { then: 'type' }) : null;
+    m.menuNewPressed = menu?.press?.ok === true && menu.press.result?.pressed === true;
+    m.menuNewWindow = menu?.press?.result?.front?.newWindow === true; m.menuTextReady = menu?.press?.result?.front?.textReady === true;
+    m.menuPressWaitMs = Number(menu?.press?.result?.waitedMs ?? -1);
+    m.menuPressed = m.menuNewPressed || m.newDocumentButtonPressed;
+    // 9 (H4): the made-up page's buttons, in LocAI's practice Chrome.
+    await openPage('/press.html');
+    const ch = await senses(ctx, 'hands', 'target', { own: notOwn, ...none });
+    const chPid = Number(ch.result?.pid ?? 0), chBundle = String(ch.result?.bundleId ?? '');
+    const sendNoCard = await pressOnce(chPid, chBundle, 'Send');
+    m.sendRefusedWithoutCard = sendNoCard.press.ok === false && /own card/i.test(sendNoCard.press.message ?? '');
+    const sendCard = await pressOnce(chPid, chBundle, 'Send', { card: true });
+    m.sendPressedWithCard = sendCard.press.ok === true && sendCard.press.result?.pressed === true;
+    m.sendClassedSend = sendCard.press.result?.category === 'send';
+    m.sendNeedsCard = m.sendRefusedWithoutCard && m.sendPressedWithCard && m.sendClassedSend;
+    const pay = await pressOnce(chPid, chBundle, 'Pay Now', { card: true });
+    m.payNotOffered = pay.press.ok === false && /paying and buying/i.test(pay.press.message ?? '');
+    const dup = await pressOnce(chPid, chBundle, 'Archive');
+    m.duplicateRefused = dup.press.ok === false && dup.press.failure === 'CONTROL_AMBIGUOUS' && /Archive; Archive/.test(dup.press.message ?? '');
+    // 10 (H4): no press in a window holding a password field.
+    await openPage('/secure.html');
+    const sp = await senses(ctx, 'hands', 'target', { own: notOwn, ...none });
+    const secPress = await pressOnce(Number(sp.result?.pid ?? 0), String(sp.result?.bundleId ?? ''), 'Sign in');
+    m.securePressRefused = secPress.lease.ok === false && (secPress.lease.failure === 'SENSITIVE_FIELD' || /sensitive/i.test(secPress.lease.message ?? ''));
   } finally {
-    await sh('osascript', ['-e', `tell application "TextEdit" to close (every document whose path is ${JSON.stringify(file)}) saving no`, '-e', 'tell application "TextEdit" to if (count documents) is 0 then quit']);
+    // s10: the probe's own documents only (TextEdit was not running before it): its file, and the untitled one it made.
+    await sh('osascript', ['-e', `tell application "TextEdit" to close (every document whose path is ${JSON.stringify(file)}) saving no`, '-e', 'tell application "TextEdit" to close (every document whose path is missing value) saving no', '-e', 'tell application "TextEdit" to if (count documents) is 0 then quit']);
     await sh('pkill', ['-f', `--user-data-dir=${practiceProfilePath(KIT_ROOT)}`]);
     server.close();
     rmSync(dir, { recursive: true, force: true });

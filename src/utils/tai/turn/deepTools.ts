@@ -30,7 +30,7 @@ import type { HybridSenses } from '../senses/senseContext';
 import { keepThisTurn, askedBefore, noteAsked, notKeptLine } from '../memory/keepTold';
 import { startErrand, errandHooks } from '../errands/errand';
 import { sayHold } from '../floor/holdLine';
-import { runMacCommands, cleanAppName, MEDIA_APPS, MEDIA_ACTIONS, type MacCommand, type MediaApp, type MediaAction } from '../mac/commands';
+import { runMacCommands, MAC_CHAIN_MAX, cleanAppName, MEDIA_APPS, MEDIA_ACTIONS, type MacCommand, type MediaApp, type MediaAction } from '../mac/commands';
 import { timerLength, timerLabel, playWhat, engineName, absentValue, wholeBrowserCommands, PLAY_KINDS, BROWSER_ACTIONS, type BrowserAction, type PlayKind } from '../mac/macCommand';
 import { browserNamesNow } from '../mac/browsers';
 import { calculate } from './calculate';
@@ -60,7 +60,7 @@ export const NOT_CALCULATED_LINE = 'LocAI could not work that out as arithmetic.
 export const UNREAD_LINE = 'Answer Ty directly from what you know.';
 const NOT_KEPT_BEFORE_LINE = 'Ty asked you to keep this earlier in this conversation; it was not kept, and LocAI told him why. Do not say you kept it and do not offer to try again; answer anything else he said briefly.';
 /** v6.8.8.7 s5 (F6): the tools that are Mac commands. */
-export const MAC_COMMAND_TOOLS: ReadonlySet<string> = new Set(['open_app', 'control_media', 'run_shortcut', 'set_timer', 'cancel_timer', 'time_left', /** v6.8.8.8 s2 (P2) */ 'on_this_mac', /** v6.8.8.8 s9 (H2) */ 'type_in_app', /** v6.8.8.8 s3 (C3, C5) */ 'open_in_browser', 'add_event', 'add_reminder']);
+export const MAC_COMMAND_TOOLS: ReadonlySet<string> = new Set(['open_app', 'control_media', 'run_shortcut', 'set_timer', 'cancel_timer', 'time_left', /** v6.8.8.8 s2 (P2) */ 'on_this_mac', /** v6.8.8.8 s9 (H2) */ 'type_in_app', /** v6.8.8.8 s10 (H1) */ 'press_in_app', /** v6.8.8.8 s3 (C3, C5) */ 'open_in_browser', 'add_event', 'add_reminder']);
 /** A call's arguments as an object (a model's JSON can be broken: then none). Pure. */
 export function toolArgs(raw: string): Record<string, unknown> {
   try { const v = JSON.parse(String(raw ?? '')); return v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {}; } catch { return {}; }
@@ -117,7 +117,8 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
   const once = read.filter((x, i) => read.findIndex(y => sameCommand(y.cmd!, x.cmd!)) === i), repeated = read.length - once.length;
   // X2: a set and a cancel of the same timer on one turn undo each other: neither is run, and the record says why.
   const conflict = timerConflict(once.map(x => x.cmd!));
-  const macRun = conflict ? [] : once.slice(0, 2);
+  // v6.8.8.8 s10 (H1): up to three in his order ("Open TextEdit, make a new document and type …" is one turn).
+  const macRun = conflict ? [] : once.slice(0, MAC_CHAIN_MAX);
   const ranNames = macRun.length ? macRun.map(x => x.c) : conflict ? [] : [call];
   const repeatsARun = (c: DeepToolCall) => { const x = read.find(y => y.c === c); return !!x && macRun.some(r => r.c !== c && sameCommand(r.cmd!, x.cmd!)); };
   const notRun = o.calls.filter(c => c !== joinedCall && !ranNames.includes(c) && !repeatsARun(c)).map(c => c.name.slice(0, 40)).slice(0, 4);
@@ -203,7 +204,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
     }
     /* v6.8.8.7 s4 (H1 to H3): a Mac command the deep brain called runs where the on-device command read's runs
        (mac/commands.ts): through the dispatcher, his "Asks first" / "On her own" pill deciding, LocAI's own marked line. */
-    case 'open_app': case 'control_media': case 'run_shortcut': case 'set_timer': case 'cancel_timer': case 'time_left': case 'on_this_mac': case 'open_in_browser': case 'add_event': case 'add_reminder': case 'type_in_app': {
+    case 'open_app': case 'control_media': case 'run_shortcut': case 'set_timer': case 'cancel_timer': case 'time_left': case 'on_this_mac': case 'open_in_browser': case 'add_event': case 'add_reminder': case 'type_in_app': case 'press_in_app': {
       if (!macRun.length) return words || seat.respond(text, again);   // a call LocAI cannot read: answered as any turn
       const line = await (d.mac ?? runMacCommands)(macRun.map(x => x.cmd!), context, 'conductor');
       return words ? `${words} ${line}` : line;
@@ -232,7 +233,7 @@ export const TIMER_CONFLICT_LINE = "I didn't set or cancel a timer: I was asked 
 /* v6.8.8.8 s2 (P2): on_this_mac's `kind` names which of the Mac tools it is (media is control_media), and the same reader
    reads its details, so a command is the same command whichever list offered it. v6.8.8.8 s3 (Gate C): and the browser,
    an event and a reminder. */
-const ON_THIS_MAC_AS: Readonly<Record<string, string>> = Object.freeze({ open_app: 'open_app', media: 'control_media', set_timer: 'set_timer', cancel_timer: 'cancel_timer', time_left: 'time_left', browser: 'open_in_browser', add_event: 'add_event', add_reminder: 'add_reminder', /** v6.8.8.8 s9 (H1, H2) */ read_window: 'read_window', type_text: 'type_in_app' });
+const ON_THIS_MAC_AS: Readonly<Record<string, string>> = Object.freeze({ open_app: 'open_app', media: 'control_media', set_timer: 'set_timer', cancel_timer: 'cancel_timer', time_left: 'time_left', browser: 'open_in_browser', add_event: 'add_event', add_reminder: 'add_reminder', /** v6.8.8.8 s9 (H1, H2) */ read_window: 'read_window', type_text: 'type_in_app', /** s10 (H1) */ press: 'press_in_app' });
 /** A Mac tool call's command, or null when its arguments do not name one. `said`: his words (an event or a reminder is
  *  drafted from them). Pure. */
 export function macCommandOf(name: string, args: Record<string, unknown>, said = ''): MacCommand | null {
@@ -258,6 +259,8 @@ export function macCommandOf(name: string, args: Record<string, unknown>, said =
   }
   // v6.8.8.8 s9 (H1, H2): a window to read; text to type (exactly as sent, at most 16,000 characters; hands/appHands.ts checks it).
   if (name === 'read_window' || name === 'private_cloud_reads_window') { const a = cleanAppName(args.app); return { kind: 'read_window', app: a && !absentValue(a) ? a : null }; }
+  // v6.8.8.8 s10 (H1): a button or menu item to press, by its name (at most 200 characters; hands/appHands.ts checks it).
+  if (name === 'press_in_app') { const c = str(args.control, 200), a = cleanAppName(args.app); return c ? { kind: 'press', app: a && !absentValue(a) ? a : null, control: c } : null; }
   if (name === 'type_in_app') { const t = typeof args.text === 'string' ? args.text.slice(0, 16_000) : '', a = cleanAppName(args.app); return t.trim() ? { kind: 'type_text', app: a && !absentValue(a) ? a : null, text: t } : null; }
   // C5: no arguments: LocAI drafts from his words, as the word rule and the read do.
   if (name === 'add_event' || name === 'add_reminder') { const w = str(said, 500); return w ? { kind: name, said: w } : null; }
