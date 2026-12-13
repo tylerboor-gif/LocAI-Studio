@@ -30,6 +30,7 @@
     "System Settings",
     "TV",
     "Terminal",
+    "TextEdit",
     "Weather"
   ],
   "commands": [
@@ -507,6 +508,28 @@
         "browser": "Firefox",
         "engine": "YouTube"
       }
+    },
+    {
+      "id": "h-c54",
+      "text": "Remind me to call the plumber on Monday at 10:15 AM.",
+      "want": {
+        "kind": "reminder"
+      }
+    },
+    {
+      "id": "h-c55",
+      "text": "Remind me to bring the folding chairs in tonight at half past nine.",
+      "want": {
+        "kind": "reminder"
+      }
+    },
+    {
+      "id": "h-c56",
+      "text": "Could you open text edit for me?",
+      "want": {
+        "kind": "open_app",
+        "name": "TextEdit"
+      }
     }
   ],
   "stays": [
@@ -648,10 +671,6 @@
     {
       "id": "h-n34",
       "text": "Pretty sure brindlefen.com has been down all week."
-    },
-    {
-      "id": "h-n35",
-      "text": "Remind me to call the plumber on Monday at 10:15 AM."
     },
     {
       "id": "h-n36",
