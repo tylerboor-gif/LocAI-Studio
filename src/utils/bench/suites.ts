@@ -604,6 +604,10 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6888-s9a-gate-b.ts', // v6.8.8.8 s9A Track 1 Gate B: LocAI's own window passed over (B2), a browser read's counts (B3), typing bound to the app before the card (B6), his never-touch list pause/take-off (B7), the scan note (B10), the paused lines (B9), at the engine's seam through the real launcher and the stand-in Senses; plus four SOURCE ONLY Swift checks (B1, B4, B5, B6)
   'tests/live-session/v6888-s9a-name-fold-native.ts', // v6.8.8.8 s9A (C1, C3): compiles Senses/MusicLibrary.swift (Foundation only) and proves Swift nameFold and libraryNear equal the JS twins in music-library.mjs; NOT RUN without a Swift toolchain
   'tests/live-session/v6888-s9a-b11-voice.ts', // v6.8.8.8 s9A B11 (Swift sim): live speech after her end with a stale recognizer audio start stays his; the same start with no live voice is still her-audio-again
+  'tests/live-session/v6888-s9a-gate-c.ts', // v6.8.8.8 s9A Track 2 Gate C: names by the one rule (foldedRunOf, playCandidates, musicLibraryFind through the stand-in Senses' media.library anyOf), the canonical play, a reminder retried without the timer tool, the early read registered at prepare (earlyMissCode)
+  'tests/live-session/v6888-s9a-gate-d.ts', // v6.8.8.8 s9A Track 2 Gate D: look_up's one positive rule at each engine's seam, Cloud Pro first with the hand-off token under the standing choice, the paid brain's read_window on the desk switch alone
+  'tests/live-session/v6888-s9a-gate-e.ts', // v6.8.8.8 s9A Track 2 Gates E and F: the settings at a conversation's start in its export, the shortcuts each filter left out
+  'tests/mounted-ui/v6888-s9a-gate-ef-ui.tsx', // v6.8.8.8 s9A Track 2 E3 and F1: the teacher line on the Skills card, Activity's inspector above its rows
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

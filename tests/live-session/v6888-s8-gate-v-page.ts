@@ -13,13 +13,15 @@ import type { TaiAssistantTurnV1, TaiUserTurnV1 } from '../../src/utils/tai/sess
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 /* ── V5: vocabularyNow (s9, rule 19: its shape grew: playlists, artists, albums from his Music library's top names, and loaded) ── */
+/** s9A (E4, rule 19): the vocabulary now carries `leftOut` (the filters' counts, whole numbers, no names); its own proof is in v6888-s9a-gate-e.ts. */
+const sansLeftOut = (v: object) => { const { leftOut, ...rest } = v as { leftOut?: Record<string, unknown> }; assert.ok(leftOut && Object.values(leftOut).every(Number.isInteger), 'leftOut: whole numbers only'); return rest; };
 const noMusic = () => ({ playlists: [] as string[], artists: [] as string[], albums: [] as string[] });
 proves({ claim: undefined as never, id: 'v6888.s8.v5.vocabulary_now_names_kept_blanks_dropped_at_most_30_and_no_music_names_when_none_were_read', evidence: ['production-behavior'], sourceRef: 'appleSpeechAdapter.ts vocabularyNow' }, () => {
-  assert.deepEqual(vocabularyNow(() => [{ name: 'Morning brief' }, { name: '   ' }, { name: '' }, { name: 'Lights out' }], noMusic, () => true), { shortcuts: ['Morning brief', 'Lights out'], playlists: [], artists: [], albums: [], loaded: true });
+  assert.deepEqual(sansLeftOut(vocabularyNow(() => [{ name: 'Morning brief' }, { name: '   ' }, { name: '' }, { name: 'Lights out' }], noMusic, () => true)), { shortcuts: ['Morning brief', 'Lights out'], playlists: [], artists: [], albums: [], loaded: true });
   const many = Array.from({ length: 45 }, (_, i) => ({ name: `Shortcut ${i}` }));
   const v = vocabularyNow(() => many, noMusic, () => false);
   assert.equal(v.shortcuts.length, 30); assert.equal(v.shortcuts[29], 'Shortcut 29'); assert.deepEqual([v.playlists, v.artists, v.albums, v.loaded], [[], [], [], false]);
-  assert.deepEqual(vocabularyNow(() => [], noMusic, () => true), { shortcuts: [], playlists: [], artists: [], albums: [], loaded: true });
+  assert.deepEqual(sansLeftOut(vocabularyNow(() => [], noMusic, () => true)), { shortcuts: [], playlists: [], artists: [], albums: [], loaded: true });
   assert.deepEqual(vocabularyNow(() => { throw new Error('prefs unreadable'); }, noMusic, () => true).shortcuts, [], 'a throwing reader gives no shortcuts');
   assert.deepEqual(vocabularyNow(() => [], () => { throw new Error('library unreadable'); }, () => true).artists, [], 'a throwing music reader gives no names');
 });
@@ -99,7 +101,7 @@ await provesAsync({ claim: undefined as never, id: 'v6888.s8.v5.the_start_comman
   assert.ok(start, 'a start command was sent');
   // s9 (rule 19): no Music library is read in this test, so the start carries his shortcuts and no music names; `loaded` is the page's
   // own flag (no Mac-side preferences are attached here).
-  assert.deepEqual(start!.vocabulary, { shortcuts: ['Morning brief', 'Lights out'], playlists: [], artists: [], albums: [], loaded: false });
+  assert.deepEqual(sansLeftOut(start!.vocabulary as object), { shortcuts: ['Morning brief', 'Lights out'], playlists: [], artists: [], albums: [], loaded: false });
   await c.stop();
   resetShortcutPrefsForTests();
 });
