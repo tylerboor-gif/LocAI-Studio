@@ -17,7 +17,7 @@ Words used here. "The read" is the on-device command read (`router/commandRead.t
 | Merge of Track 2 into Track 1 | `686c9a30` | `[skip ci]` in its title |
 | Gate H and Track 2 tests, work in progress | `763aae2f` | `[skip ci]` |
 | Gate H: the private cloud's tool bound 19; Gate H's page and UI tests and their rule 19 rewrites | `0dad0318` | `[skip ci]` |
-| This paperwork and the PAUSE push | filled in after the push | the PAUSE push runs CI; its run and result are filled in after it |
+| This paperwork and the PAUSE push | `140e6e0a` | run 49172646709, in progress at the PAUSE (its result is filled in after it) |
 
 ### Gate A's red run
 

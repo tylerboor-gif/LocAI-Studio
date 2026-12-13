@@ -4,7 +4,7 @@ From `main` after PR #126 (v6.8.8.7 merged). Branch `claude/keen-faraday-rs7esi`
 
 ## Session 10
 
-Built and checked on Linux; nothing here is owner-Mac acceptance. Status: at PAUSE 1, waiting on Ty's run ([RESUME](RESUME.md)); CI on the PAUSE push (its SHA and result are filled in after it). Starts from `6f72fe5d` (session 9A's PAUSE; CI run 49150610298 green). Kickoff: [SESSION_10](docs/build-contract/v6.8.8.8/SESSION_10.md). Report: [GATE_S10](docs/build-contract/v6.8.8.8/GATE_S10.md), with Track 2's [GATE_S10_TRACK2](docs/build-contract/v6.8.8.8/GATE_S10_TRACK2.md). Gate Z (the close) starts only on Ty's word after PAUSE 1; its six rows are NOT DONE on purpose.
+Built and checked on Linux; nothing here is owner-Mac acceptance. Status: at PAUSE 1, waiting on Ty's run ([RESUME](RESUME.md)); CI on the PAUSE push `140e6e0a`: run 49172646709, in progress at the PAUSE (its result is filled in after it). Starts from `6f72fe5d` (session 9A's PAUSE; CI run 49150610298 green). Kickoff: [SESSION_10](docs/build-contract/v6.8.8.8/SESSION_10.md). Report: [GATE_S10](docs/build-contract/v6.8.8.8/GATE_S10.md), with Track 2's [GATE_S10_TRACK2](docs/build-contract/v6.8.8.8/GATE_S10_TRACK2.md). Gate Z (the close) starts only on Ty's word after PAUSE 1; its six rows are NOT DONE on purpose.
 
 | Gate | State |
 |---|---|
