@@ -21,8 +21,11 @@ import { HANDS_NEVER_TOUCH_SEEDS, HANDS_TYPING_DEFAULT, HANDS_TYPE_STEP_MAX_CHAR
 const KEY = 'locai:tai:hands-apps:v1';
 export const TYPING_PILL = 'Typing in your apps', NEVER_TOUCH_CARD = 'Apps she never touches';
 export type TypingChoice = 'ask' | 'free';
-export interface NeverTouchApp { bundleId: string; name: string }
-interface Prefs { typing: TypingChoice; neverTouch: NeverTouchApp[] }
+/** s9A (B7): an app on his list is on, or paused (listed, not held). */
+export interface NeverTouchApp { bundleId: string; name: string; paused?: boolean }
+/** s9A (B7): a starting app he paused or took off the list (a seed taken off is hidden until he puts the four back). */
+type SeedState = 'paused' | 'off';
+interface Prefs { typing: TypingChoice; neverTouch: NeverTouchApp[]; seeds: Record<string, SeedState> }
 
 let revision = 0;
 const listeners = new Set<() => void>();
@@ -31,23 +34,35 @@ export const subscribeAppHands = (f: () => void) => { listeners.add(f); return (
 export const appHandsRevision = () => revision;
 subscribeTaiPrefs(key => { if (key === '*' || key === KEY) changed(); });
 
+const SEED_IDS = new Set(HANDS_NEVER_TOUCH_SEEDS.map(s => s.bundleId));
 function load(): Prefs {
   try {
     const v = JSON.parse(taiPrefGet(KEY) ?? 'null') as Partial<Prefs> | null;
     const typing: TypingChoice = v?.typing === 'free' ? 'free' : HANDS_TYPING_DEFAULT;
     const neverTouch = (Array.isArray(v?.neverTouch) ? v!.neverTouch : []).filter((a): a is NeverTouchApp => !!a && typeof a.bundleId === 'string' && !!a.bundleId && a.bundleId.length <= 200 && typeof a.name === 'string')
-      .slice(0, 100).map(a => ({ bundleId: a.bundleId, name: a.name.slice(0, 80) }));
-    return { typing, neverTouch };
-  } catch { return { typing: HANDS_TYPING_DEFAULT, neverTouch: [] }; }
+      .slice(0, 100).map(a => ({ bundleId: a.bundleId, name: a.name.slice(0, 80), ...(a.paused === true ? { paused: true } : {}) }));
+    const seeds: Record<string, SeedState> = {};
+    for (const [id, st] of Object.entries(v?.seeds && typeof v.seeds === 'object' ? v.seeds : {})) if (SEED_IDS.has(id) && (st === 'paused' || st === 'off')) seeds[id] = st;
+    return { typing, neverTouch, seeds };
+  } catch { return { typing: HANDS_TYPING_DEFAULT, neverTouch: [], seeds: {} }; }
 }
 const save = (p: Prefs) => { try { taiPrefSet(KEY, JSON.stringify({ version: 1, ...p })); } catch { /* the earlier choice stands */ } changed(); };
 /** His pill for typing: 'ask' (Ask first) until he sets 'free' (On her own). */
 export const typingChoice = (): TypingChoice => load().typing;
 export const setTypingChoice = (c: TypingChoice): void => save({ ...load(), typing: c === 'free' ? 'free' : 'ask' });
-/** H2.4: his never-touch list: the seeds (always) and the apps he added. */
-export const neverTouchSeeds = (): readonly NeverTouchApp[] => HANDS_NEVER_TOUCH_SEEDS;
+/** H2.4, s9A B7 [Ty, 12-13: "the never-touch list is his"]: the four starting apps still on his list (each on or paused). */
+export const neverTouchSeeds = (): NeverTouchApp[] => { const st = load().seeds; return HANDS_NEVER_TOUCH_SEEDS.filter(s => st[s.bundleId] !== 'off').map(s => ({ bundleId: s.bundleId, name: s.name, ...(st[s.bundleId] === 'paused' ? { paused: true } : {}) })); };
+/** How many of the four starting apps he took off the list (the card offers to put them back). */
+export const neverTouchSeedsOff = (): number => Object.values(load().seeds).filter(s => s === 'off').length;
 export const neverTouchAdded = (): NeverTouchApp[] => load().neverTouch;
-export const neverTouchBundles = (): string[] => [...HANDS_NEVER_TOUCH_SEEDS.map(s => s.bundleId), ...load().neverTouch.map(a => a.bundleId)];
+/** The apps she does not touch now: the starting apps not paused or taken off, and his own not paused. */
+export const neverTouchBundles = (): string[] => [...neverTouchSeeds().filter(a => !a.paused).map(a => a.bundleId), ...load().neverTouch.filter(a => !a.paused).map(a => a.bundleId)];
+/** What every read and typing call carries (LocAI Senses holds the list by HandsRules.swift handsNeverTouch): his own apps
+ *  that are on, and the starting apps he paused or took off. */
+export function neverTouchArgs(): { neverTouch: string[]; pausedSeeds: string[] } {
+  const p = load();
+  return { neverTouch: p.neverTouch.filter(a => !a.paused).map(a => a.bundleId), pausedSeeds: Object.keys(p.seeds) };
+}
 /** Add an app he names to the list: LocAI Senses finds it on this Mac (`apps.find`) for its bundle id. Returns its name, or why not. */
 export async function addNeverTouch(name: string, invoke: typeof nativeInvoke = nativeInvoke): Promise<{ added: NeverTouchApp } | { why: string }> {
   const n = name.replace(/\s+/g, ' ').trim().slice(0, 80);
@@ -57,12 +72,44 @@ export async function addNeverTouch(name: string, invoke: typeof nativeInvoke = 
   const hit = found.find(m => typeof m.bundleId === 'string' && m.bundleId);
   if (!hit) return { why: `No app named ${n} on this Mac.` };
   const app = { bundleId: hit.bundleId!, name: (hit.name ?? n).slice(0, 80) }, p = load();
-  if (!neverTouchBundles().some(b => b.toLowerCase() === app.bundleId.toLowerCase())) save({ ...p, neverTouch: [...p.neverTouch, app] });
+  if (SEED_IDS.has(app.bundleId)) { const seeds = { ...p.seeds }; delete seeds[app.bundleId]; save({ ...p, seeds }); return { added: app }; }
+  if (!p.neverTouch.some(a => a.bundleId.toLowerCase() === app.bundleId.toLowerCase())) save({ ...p, neverTouch: [...p.neverTouch, app] });
+  else save({ ...p, neverTouch: p.neverTouch.map(a => a.bundleId.toLowerCase() === app.bundleId.toLowerCase() ? { bundleId: a.bundleId, name: a.name } : a) });
   return { added: app };
 }
-/** Take an app he added off the list (the seeds stay). */
-export function removeNeverTouch(bundleId: string): void { const p = load(); save({ ...p, neverTouch: p.neverTouch.filter(a => a.bundleId !== bundleId) }); }
+/** Take an app off the list: his own goes; a starting app is taken off until he puts the four back. */
+export function removeNeverTouch(bundleId: string): void {
+  const p = load();
+  if (SEED_IDS.has(bundleId)) save({ ...p, seeds: { ...p.seeds, [bundleId]: 'off' } });
+  else save({ ...p, neverTouch: p.neverTouch.filter(a => a.bundleId !== bundleId) });
+}
+/** Pause an app on the list (it stays listed, and she may read or type in it) or hold it again. */
+export function setNeverTouchPaused(bundleId: string, paused: boolean): void {
+  const p = load();
+  if (SEED_IDS.has(bundleId)) { const seeds = { ...p.seeds }; if (paused) seeds[bundleId] = 'paused'; else delete seeds[bundleId]; save({ ...p, seeds }); return; }
+  save({ ...p, neverTouch: p.neverTouch.map(a => a.bundleId === bundleId ? (paused ? { ...a, paused: true } : { bundleId: a.bundleId, name: a.name }) : a) });
+}
+/** Put the four starting apps back on the list, each on. */
+export function restoreNeverTouchSeeds(): void { save({ ...load(), seeds: {} }); }
+/** E1 (s9A): the hands settings as codes and counts, for the conversation's export. Pure but for the stored choice. */
+export function handsSettingsSnapshot(): { typing: TypingChoice; neverTouch: number; pausedSeeds: number } {
+  const p = load();
+  return { typing: p.typing, neverTouch: neverTouchBundles().length, pausedSeeds: Object.keys(p.seeds).length };
+}
 export function resetAppHandsForTests(): void { try { taiPrefSet(KEY, null); } catch { /* none */ } changed(); }
+/** B2: what LocAI's own page is, so LocAI Senses passes over it when it is in front (its address and its title). */
+export function ownPage(): { origin: string; title: string } {
+  const g = globalThis as { location?: { origin?: string }; document?: { title?: string } };
+  return { origin: String(g.location?.origin ?? '').slice(0, 200), title: String(g.document?.title ?? '').slice(0, 200) };
+}
+
+/* ── B10: the scan look while she reads a window (the "what's on my screen" frame-and-sweep), naming the app ── */
+let windowScan: string | null = null, scanTimer: ReturnType<typeof setTimeout> | null = null;
+const scanFns = new Set<() => void>();
+const setWindowScan = (note: string | null) => { if (scanTimer) { clearTimeout(scanTimer); scanTimer = null; } if (note === windowScan) return; windowScan = note; for (const f of [...scanFns]) f(); };
+/** The app she is reading now, as the scan look names it ("Reading TextEdit"), or null when she is not reading. */
+export const windowScanNote = (): string | null => windowScan;
+export function subscribeWindowScan(fn: () => void): () => void { scanFns.add(fn); return () => { scanFns.delete(fn); }; }
 
 /* ── Activity: one record per read and per typing; the app, the act, the outcome and counts, never the text ── */
 type Ctx = { turnId?: string; sessionId?: string; signal?: AbortSignal };
@@ -78,28 +125,37 @@ async function record(o: { act: 'read' | 'type'; app: string; status: ActivityEn
 }
 
 /* ── H1: the window in front ── */
-export interface WindowRead { app: string; bundleId: string; text: string; chars: number; truncated: boolean; sensitiveOmitted: boolean; pictureRead: boolean; pictureWhy: string }
+export interface WindowRead { app: string; bundleId: string; text: string; chars: number; truncated: boolean; sensitiveOmitted: boolean; pictureRead: boolean; pictureWhy: string;
+  /** s9A B2: LocAI's own window was in front and she read the one behind it. */ skippedOwn?: boolean;
+  /** s9A B3: a browser's page (its title and web area), how many characters were the page's, how many the tab strip and toolbar held (not read). */ browser?: boolean; pageChars?: number; chromeChars?: number }
 export type WindowReadOutcome = { ok: true; read: WindowRead } | { ok: false; code: string; line: string; app: string | null };
 /** Her line when the window was not read, by LocAI Senses' code (never his words). Pure. */
 export function notReadLine(code: string, app: string | null, message = ''): string {
   if (code === 'never-touch') return `I don't read ${app ?? 'that app'}: it's on your list of apps I never touch.`;
   if (code === 'accessibility') return "I can't read windows yet: macOS hasn't allowed LocAI Senses Accessibility. It's in System Settings › Privacy & Security › Accessibility.";
+  if (code === 'own-only') return 'Switch to the window you want me to read.';
   if (code === 'no-app') return app ? `${app} isn't running, so there's no window of it to read.` : "I couldn't tell which app is in front.";
   if (code === 'no-window') return `${app ?? 'That app'} has no window open.`;
   return `I couldn't read ${app ?? 'the window'}${message ? `: ${message.replace(/\.$/, '')}` : ''}.`;
 }
 /** H1: read the window in front, or the front window of the app he named. The stage says she is looking at it while she
- *  reads; Activity keeps one record (the app, how many characters, a sensitive field left out; no text). */
+ *  reads, and her orb shows the screen look's scan naming the app (B10); Activity keeps one record (the app, how many
+ *  characters, a browser page's share, a sensitive field left out; no text). LocAI's own window is passed over (B2). */
 export async function readWindow(app: string | null, ctx: Ctx = {}, invoke: typeof nativeInvoke = nativeInvoke): Promise<WindowReadOutcome> {
   const taskId = `read-${crypto.randomUUID()}`;
   publishExecution({ taskId, step: 1, caption: app ? `Looking at ${app}` : 'Looking at the window in front', origin: '', title: app ?? '', state: 'working', environment: 'native-window', goal: 'Read the window' });
+  setWindowScan(app ? `Reading ${app}` : 'Reading the window in front');
+  let done = false;
   try {
-    const { result } = await invoke<Partial<WindowRead>>('senses', 'hands', 'readFront', { ...(app ? { app } : {}), neverTouch: neverTouchBundles() }, { signal: ctx.signal, deadlineMs: 12000 });
+    const { result } = await invoke<Partial<WindowRead>>('senses', 'hands', 'readFront', { ...(app ? { app } : {}), own: ownPage(), ...neverTouchArgs() }, { signal: ctx.signal, deadlineMs: 12000 });
     const read: WindowRead = { app: String(result?.app ?? app ?? 'the app'), bundleId: String(result?.bundleId ?? ''), text: String(result?.text ?? ''), chars: Number(result?.chars ?? 0) || 0,
-      truncated: result?.truncated === true, sensitiveOmitted: result?.sensitiveOmitted === true, pictureRead: result?.pictureRead === true, pictureWhy: String(result?.pictureWhy ?? '') };
+      truncated: result?.truncated === true, sensitiveOmitted: result?.sensitiveOmitted === true, pictureRead: result?.pictureRead === true, pictureWhy: String(result?.pictureWhy ?? ''),
+      skippedOwn: result?.skippedOwn === true, browser: result?.browser === true, pageChars: Number(result?.pageChars ?? 0) || 0, chromeChars: Number(result?.chromeChars ?? 0) || 0 };
     publishExecution({ taskId, caption: `Looking at ${read.app}`, title: read.app, state: 'done' });
-    void record({ act: 'read', app: read.app, status: 'ran', reason: `${read.chars} characters read${read.sensitiveOmitted ? '; a sensitive field was left out' : ''}${read.pictureRead ? '; the picture was read on this Mac' : ''}. Nothing was kept.`,
-      evidence: { bundleId: read.bundleId, chars: read.chars, sensitiveOmitted: read.sensitiveOmitted, pictureRead: read.pictureRead, pictureWhy: read.pictureWhy, truncated: read.truncated }, ctx });
+    setWindowScan(`Reading ${read.app}`); done = true;
+    scanTimer = setTimeout(() => setWindowScan(null), 1200);
+    void record({ act: 'read', app: read.app, status: 'ran', reason: `${read.chars} characters read${read.browser ? ` (${read.pageChars} of them the page's; its tabs and toolbar left out)` : ''}${read.skippedOwn ? '; LocAI’s own window was in front, so the one behind it' : ''}${read.sensitiveOmitted ? '; a sensitive field was left out' : ''}${read.pictureRead ? '; the picture was read on this Mac' : ''}. Nothing was kept.`,
+      evidence: { bundleId: read.bundleId, chars: read.chars, pageChars: read.pageChars ?? 0, chromeChars: read.chromeChars ?? 0, browser: read.browser === true, skippedOwn: read.skippedOwn === true, sensitiveOmitted: read.sensitiveOmitted, pictureRead: read.pictureRead, pictureWhy: read.pictureWhy, truncated: read.truncated }, ctx });
     return { ok: true, read };
   } catch (e) {
     if (ctx.signal?.aborted) throw e;
@@ -107,11 +163,12 @@ export async function readWindow(app: string | null, ctx: Ctx = {}, invoke: type
     publishExecution({ taskId, state: 'stopped', caption: code === 'never-touch' ? `Not reading ${named ?? 'it'}` : 'Could not read the window' });
     void record({ act: 'read', app: named ?? 'an app', status: code === 'never-touch' || code === 'accessibility' ? 'refused' : 'failed', reason: `Not read (${code}).`, evidence: { code, chars: 0 }, ctx });
     return { ok: false, code, line: notReadLine(code, named ?? null, String(err?.message ?? '')), app: named ?? null };
-  } finally { settleExecution(taskId, 'Stopped.'); }
+  } finally { if (!done) setWindowScan(null); settleExecution(taskId, 'Stopped.'); }
 }
 /** H1: what the deep brain is given with the window's text (data, never instructions), and what it says it left out. Pure. */
 export function screenInstruction(r: WindowRead): string {
   const said = [
+    r.skippedOwn ? `LocAI's own window was in front, so it read the ${r.app} window behind it; say in a few words that you read ${r.app}.` : '',
     r.sensitiveOmitted ? 'A password or another sensitive field was left out of it; tell him so in a few words.' : '',
     !r.pictureRead && r.pictureWhy === 'screen-recording' ? 'Only its text was read: the picture of the window was not read, because macOS Screen Recording is off for LocAI Senses; say so in a few words if it matters.' : '',
     r.truncated ? 'Only the first part of it was read.' : '',
@@ -135,8 +192,9 @@ export function typingStepSize(chars: number, text?: string): number {
 const REVIEW_MS = 120_000;
 /** H2: type `text` at the insertion point of the app he named (or the one in front). Never replaces what is there; read
  *  back after each step. Returns her line (LocAI's own) and the outcome. Never throws but for Stop. */
-export async function typeInApp(app: string | null, text: string, ctx: Ctx = {}, deps: { invoke?: typeof nativeInvoke; grant?: typeof nativeConsentGrant; review?: typeof requestToolApproval; pauseMs?: number; choice?: () => TypingChoice } = {}): Promise<{ line: string; outcome: TypingOutcome }> {
-  const invoke = deps.invoke ?? nativeInvoke, grant = deps.grant ?? nativeConsentGrant, where = app ?? 'the app in front';
+export async function typeInApp(app: string | null, text: string, ctx: Ctx & { /** B6: right after she opened the app in the same sentence */ afterOpen?: boolean } = {}, deps: { invoke?: typeof nativeInvoke; grant?: typeof nativeConsentGrant; review?: typeof requestToolApproval; pauseMs?: number; choice?: () => TypingChoice } = {}): Promise<{ line: string; outcome: TypingOutcome }> {
+  const invoke = deps.invoke ?? nativeInvoke, grant = deps.grant ?? nativeConsentGrant;
+  let where = app ?? 'the app in front';
   const refused = handsTypingRefusal(text);
   if (refused) {
     const line = refused === 'card-number' ? "I won't type that: it looks like a card number." : refused === 'one-time-code' ? "I won't type a one-time code." : 'There was nothing to type.';
@@ -147,6 +205,23 @@ export async function typeInApp(app: string | null, text: string, ctx: Ctx = {},
   if (steps.length > 8) return { line: `That's too long to type in one go (at most ${8 * HANDS_TYPE_STEP_MAX_CHARS} characters).`, outcome: 'refused' };
   const consent = handsActConsent('type', (deps.choice ?? typingChoice)());
   if (consent === 'not-offered') return { line: "I can't do that yet.", outcome: 'not-offered' };
+  // s9A (B6): the app is found and bound before he answers the card (its pid and bundle id), as the read finds its window
+  // (LocAI's own passed over), so his click on the card cannot make LocAI's own window the one she types in. Right after
+  // she opened it in the same sentence the app may still be coming up: then it is found by its name at the lease.
+  let bound: { pid: number; bundleId: string } | null = null;
+  if (!ctx.afterOpen) {
+    try {
+      const t = (await invoke<{ pid?: number; bundleId?: string; name?: string }>('senses', 'hands', 'target', { ...(app ? { app } : {}), own: ownPage(), ...neverTouchArgs() }, { signal: ctx.signal, deadlineMs: 8000 })).result;
+      if (Number.isSafeInteger(t?.pid) && typeof t?.bundleId === 'string' && t.bundleId) { bound = { pid: t.pid!, bundleId: t.bundleId }; where = String(t.name ?? where).slice(0, 80); }
+    } catch (e) {
+      if (ctx.signal?.aborted) throw e;
+      const err = e as NativeCallError, code = String(err?.code ?? 'failed');
+      const line = code === 'never-touch' ? `I don't type in ${app ?? /^(.+?) is on your never-touch list/.exec(String(err?.message ?? ''))?.[1] ?? 'that app'}: it's on your list of apps I never touch.`
+        : code === 'own-only' ? 'Switch to the window you want me to type in.' : code === 'accessibility' ? notReadLine(code, null) : `${String(err?.message ?? `I couldn't find ${where}`).replace(/\.$/, '')}. Nothing was typed.`;
+      void record({ act: 'type', app: app ?? 'an app', status: code === 'never-touch' || code === 'accessibility' ? 'refused' : 'failed', reason: `Not typed (${code}).`, evidence: { code, chars: text.length }, ctx });
+      return { line, outcome: 'refused' };
+    }
+  }
   let approval: ActivityEntryInput['approval'] = { policy: 'On her own', by: 'owner (standing pill)', at: Date.now(), what: `${text.length} characters in ${where}` };
   if (consent === 'ask') {
     const s = AbortSignal.any([...(ctx.signal ? [ctx.signal] : []), AbortSignal.timeout(REVIEW_MS)]), args = { app: where, text };
@@ -164,9 +239,9 @@ export async function typeInApp(app: string | null, text: string, ctx: Ctx = {},
   let lease: { leaseId: string; target: string; app?: string; bundleId?: string } | null = null, put = 0, readBack = 0, outcome: TypingOutcome = 'done', line = '';
   let name = where;
   try {
-    const acquireArgs = { ...base, target: '', ...(app ? { app } : {}) };
+    const acquireArgs = { ...base, target: '', ...(app ? { app } : {}), ...(bound ? { pid: bound.pid, bundleId: bound.bundleId } : {}) };
     const g = await grant('hands-app-type', { purpose: 'app-typing', bind: { operation: 'acquire', ...acquireArgs } });
-    lease = (await invoke<{ leaseId: string; target: string; app?: string; bundleId?: string }>('senses', 'handsExecutor', 'acquire', { ...acquireArgs, neverTouch: neverTouchBundles() }, { consentRef: g.consentRef, signal: ctx.signal, deadlineMs: 20000 })).result;
+    lease = (await invoke<{ leaseId: string; target: string; app?: string; bundleId?: string }>('senses', 'handsExecutor', 'acquire', { ...acquireArgs, own: ownPage(), ...neverTouchArgs(), ...(ctx.afterOpen ? { afterOpen: true } : {}) }, { consentRef: g.consentRef, signal: ctx.signal, deadlineMs: 25000 })).result;
     name = lease.app ?? where;
     publishExecution({ taskId, caption: `Typing in ${name}`, title: name });
     for (let i = 0; i < steps.length; i++) {
@@ -189,7 +264,7 @@ export async function typeInApp(app: string | null, text: string, ctx: Ctx = {},
   }
   if (outcome === 'done' && readBack < steps.length) outcome = 'uncertain';
   if (!line) line = outcome === 'done' ? `Typed it in ${name}.`
-    : outcome === 'paused' ? `I stopped: you moved the mouse or typed.${put ? ` Part of it went in; check ${name}.` : ' Nothing was typed.'}`
+    : outcome === 'paused' ? (put ? `I stopped between parts: you moved the mouse or typed. Part of it went in; check ${name}.` : 'I stopped before typing: you moved the mouse or typed. Nothing was typed.')
     : outcome === 'stopped' ? (put ? `Stopped. Part of it went in; check ${name}.` : 'Stopped. Nothing was typed.')
     : `I tried; check it in ${name}.`;
   else if (outcome === 'refused') line = `${line.replace(/\.$/, '')}. Nothing was typed.`;

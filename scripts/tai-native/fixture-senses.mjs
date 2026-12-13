@@ -961,8 +961,27 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     { name: 'Google Chrome', bundleId: 'com.google.Chrome', text: 'Made-up page: Harbour Lights ferry times, every 40 minutes from 7 am.', field: 'AXTextField' },
     { name: 'Terminal', bundleId: 'com.apple.Terminal', text: 'made-up shell text', field: 'AXTextArea' },
   ];
-  const frontApp = () => desktop.find(a => a.name === (behave.has('front-terminal') ? 'Terminal' : 'TextEdit'));
-  const appOf = (raw) => { const w = String(raw ?? '').trim().toLowerCase(); return !w ? frontApp() : desktop.find(a => a.name.toLowerCase() === w) ?? desktop.find(a => a.name.toLowerCase().includes(w)) ?? null; };
+  const frontApp = () => desktop.find(a => a.name === (behave.has('front-terminal') ? 'Terminal' : behave.has('front-chrome') ? 'Google Chrome' : 'TextEdit'));
+  /* v6.8.8.8 s9A (B1, B2, B6), as Senses/HandsFront.swift handsPickWindow: the windows front to back, LocAI's own page passed
+     over. behave front-locai-page: LocAI's page (in Chrome) is in front, the app behind it next; front-locai-only: nothing
+     behind it. The stand-in knows LocAI's page only when the call says what LocAI's page is (`own` with an origin or a
+     title), as the real one compares the page's address and title with them. An app named is found by the one name rule. */
+  const locaiPage = { name: 'Google Chrome', bundleId: 'com.google.Chrome', text: 'LocAI Studio (made-up tab strip and page)', field: 'AXTextField', own: true };
+  const zOrder = () => behave.has('front-locai-only') ? [locaiPage] : behave.has('front-locai-page') ? [locaiPage, frontApp()] : [frontApp()];
+  const saysOwn = (args) => !!(args?.own && (String(args.own.origin ?? '') || String(args.own.title ?? '')));
+  const pickOf = (args) => {
+    const w = nameFold(String(args?.app ?? ''));
+    if (!w) {
+      let skippedOwn = false;
+      for (const a of zOrder()) { if (a.own && saysOwn(args)) { skippedOwn = true; continue; } return { app: a, skippedOwn }; }
+      return { code: 'own-only', line: 'Switch to the window you want me to read.' };
+    }
+    const app = desktop.find(a => nameFold(a.name) === w) ?? desktop.find(a => nameFold(a.name).startsWith(w)) ?? (w.length >= 3 ? desktop.find(a => nameFold(a.name).includes(w)) : undefined);
+    return app ? { app, skippedOwn: false } : { code: 'no-app', line: 'No app by that name is running.' };
+  };
+  const pidOf = (app) => desktop.indexOf(app) + 100;
+  const listOf = (v) => (Array.isArray(v) ? v : []).filter(x => typeof x === 'string');
+  const neverTouchOf = (app, args) => handsNeverTouch(app.bundleId, listOf(args?.neverTouch), listOf(args?.pausedSeeds));
   const typedInto = new Map(desktop.map(a => [a.bundleId, a.text]));
   const handsCalls = [];
   const hands = {
@@ -971,15 +990,21 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     invoke(call) {
       handsCalls.push({ op: call.op, args: { ...call.args } });
       if (call.op === 'availability') return call.finish({ readiness: 'ready', fixture: true });
-      if (call.op !== 'readFront') return call.fail('refused', 'The stand-in reads the window in front only.', 'refused');
+      if (call.op !== 'readFront' && call.op !== 'target') return call.fail('refused', 'The stand-in reads the window in front and finds the app to type in only.', 'refused');
       if (behave.has('no-accessibility')) return call.fail('accessibility', 'macOS has not allowed LocAI Senses Accessibility: System Settings › Privacy & Security › Accessibility › LocAI Senses.', 'denied');
-      const app = appOf(call.args?.app);
-      if (!app) return call.fail('no-app', 'No app by that name is running, or none is in front.', 'refused');
-      if (handsNeverTouch(app.bundleId, Array.isArray(call.args?.neverTouch) ? call.args.neverTouch : [])) return call.fail('never-touch', `${app.name} is on your never-touch list, so she does not read it.`, 'refused');
+      const pick = pickOf(call.args);
+      if (!pick.app) return call.fail(pick.code, pick.line, 'refused');
+      const app = pick.app;
+      if (neverTouchOf(app, call.args)) return call.fail('never-touch', `${app.name} is on your never-touch list, so she does not ${call.op === 'target' ? 'type in' : 'read'} it.`, 'refused');
+      if (call.op === 'target') return call.finish({ pid: pidOf(app), bundleId: app.bundleId, name: app.name, skippedOwn: pick.skippedOwn, foundBy: 'launch-services', fixture: true });
       const sensitive = behave.has('front-sensitive') && app === frontApp();
-      const text = String(typedInto.get(app.bundleId) ?? '').slice(0, HANDS_READ_MAX_CHARS);
+      // B3: in a browser the read is the window's title and the page; the tab strip and toolbar are counted, never read.
+      const browser = app.bundleId === 'com.google.Chrome', title = browser ? 'Harbour Lights (made-up title)' : '';
+      const page = String(app.own ? app.text : typedInto.get(app.bundleId) ?? '');
+      const text = (browser ? `${title}\n${page}` : page).slice(0, HANDS_READ_MAX_CHARS);
       const pictureWhy = text.length >= 200 ? 'not-needed' : sensitive ? 'sensitive' : behave.has('no-screen-recording') ? 'screen-recording' : 'read';
-      return call.finish({ app: app.name, bundleId: app.bundleId, chars: text.length, text, truncated: false, sensitiveOmitted: sensitive, pictureRead: pictureWhy === 'read', pictureWhy, pixelsRetained: false, sourceDataTrusted: false, fixture: true });
+      return call.finish({ app: app.name, bundleId: app.bundleId, chars: text.length, text, truncated: false, sensitiveOmitted: sensitive, pictureRead: pictureWhy === 'read', pictureWhy, pixelsRetained: false, sourceDataTrusted: false,
+        skippedOwn: pick.skippedOwn, browser, pageChars: browser ? page.length : 0, chromeChars: browser ? 64 : 0, readMaxChars: HANDS_READ_MAX_CHARS, foundBy: 'launch-services', fixture: true });
     },
   };
   let typingLease = null; const usedActions = new Set();
@@ -994,13 +1019,18 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       if (call.op === 'acquire') {
         if (typingLease) return call.fail('refused', 'Release the previous lease first.', 'refused');
         if (behave.has('no-accessibility')) return call.fail('refused', 'macOS has not allowed LocAI Senses Accessibility: System Settings › Privacy & Security › Accessibility › LocAI Senses.', 'refused');
-        const app = appOf(call.args?.app);
-        if (!app) return call.fail('refused', 'No app by that name is running, or none is in front.', 'refused');
-        if (handsNeverTouch(app.bundleId, Array.isArray(call.args?.neverTouch) ? call.args.neverTouch : [])) return call.fail('refused', `${app.name} is on your never-touch list, so she does not type in it.`, 'refused');
+        // s9A (B6): the app the page bound before he answered (its pid), else the one she would read.
+        let app;
+        if (Number.isSafeInteger(call.args?.pid)) { app = desktop[call.args.pid - 100]; if (!app) return call.fail('refused', 'That app is not running any more, so she typed nothing.', 'refused'); }
+        else { const pick = pickOf(call.args); if (!pick.app) return call.fail('refused', pick.line, 'refused'); app = pick.app; }
+        if (typeof call.args?.bundleId === 'string' && call.args.bundleId && call.args.bundleId !== app.bundleId) return call.fail('stale-observation', 'Owner input, target mutation or expiry invalidated this action. Inspect again.', 'refused', { failure: 'STALE_OBSERVATION' });
+        if (neverTouchOf(app, call.args)) return call.fail('refused', `${app.name} is on your never-touch list, so she does not type in it.`, 'refused');
+        if (behave.has('no-document')) return call.fail('refused', `${app.name} has no document open. Make a new one and ask again.`, 'refused');
         if (behave.has('front-sensitive') && app === frontApp()) return call.fail('refused', `${app.name}'s window holds a password or another sensitive field, so she will not type there.`, 'refused', { failure: 'SENSITIVE_FIELD', controls: 0 });
         if (behave.has('no-insertion')) return call.fail('refused', `${app.name} does not let her type there: it offers no text insertion she can use.`, 'refused', { failure: 'AX_ACTION_REFUSED' });
-        typingLease = { leaseId: `lease-${randomUUID()}`, target: `app-${desktop.indexOf(app) + 100}`, app, steps: 0, expiresAt: now() + 60000 };
-        return call.finish({ leaseId: typingLease.leaseId, target: typingLease.target, expiresAt: typingLease.expiresAt, maxSteps: 8, scope: 'app-window', app: app.name, bundleId: app.bundleId, role: app.field, fixture: true });
+        typingLease = { leaseId: `lease-${randomUUID()}`, target: `app-${pidOf(app)}`, app, steps: 0, expiresAt: now() + 60000 };
+        return call.finish({ leaseId: typingLease.leaseId, target: typingLease.target, expiresAt: typingLease.expiresAt, maxSteps: 8, scope: 'app-window', app: app.name, bundleId: app.bundleId, role: app.field,
+          front: true, frontBy: 'activate', readyWaitMs: call.args?.afterOpen === true ? 300 : 120, fixture: true });
       }
       if (call.op !== 'insert') return call.fail('refused', 'Typing in an app takes its own lease and its insert step only.', 'refused');
       const a = call.args ?? {}, l = typingLease;
