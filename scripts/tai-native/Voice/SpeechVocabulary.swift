@@ -38,13 +38,21 @@ struct VocabularyAsk {
     var playlists: [String] = [], artists: [String] = [], albums: [String] = []
     /// s9 (Y4): whether the page had his Mac-side preferences loaded when it read his shortcuts (nil: not said).
     var loaded: Bool? = nil
+    /// s9A (E4): how many of his shortcuts each of the page's filters left out (counts only, never a name), so the voice
+    /// log says why so few or none reached the recognizer: listed, noApproval, missing, off, reserved, takesFile, offered.
+    var leftOut: [String: Int] = [:]
+    static let leftOutKeys: Set<String> = ["listed", "noApproval", "missing", "off", "reserved", "takesFile", "offered"]
     var music: Bool { !(playlists.isEmpty && artists.isEmpty && albums.isEmpty) }
     /// The start command's `vocabulary` field ({shortcuts, playlists, artists, albums: [String]}); anything else is ignored.
     static func from(_ v: Any?) -> VocabularyAsk {
         guard let o = v as? [String: Any] else { return VocabularyAsk() }
         let list = { (key: String, limit: Int) in Array(((o[key] as? [Any]) ?? []).compactMap { $0 as? String }.prefix(limit)) }
+        var leftOut: [String: Int] = [:]
+        for (key, value) in (o["leftOut"] as? [String: Any]) ?? [:] where VocabularyAsk.leftOutKeys.contains(key) {
+            if let n = value as? Int, n >= 0 { leftOut[key] = min(n, 10_000) }
+        }
         return VocabularyAsk(shortcuts: list("shortcuts", VocabularyLimits.shortcuts), playlists: list("playlists", VocabularyLimits.playlists),
-                             artists: list("artists", VocabularyLimits.artists), albums: list("albums", VocabularyLimits.albums), loaded: o["loaded"] as? Bool)
+                             artists: list("artists", VocabularyLimits.artists), albums: list("albums", VocabularyLimits.albums), loaded: o["loaded"] as? Bool, leftOut: leftOut)
     }
 }
 

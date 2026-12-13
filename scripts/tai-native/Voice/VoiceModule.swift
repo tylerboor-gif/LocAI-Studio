@@ -510,6 +510,7 @@ final class Listener: @unchecked Sendable {
             for (source, n) in v.counts { facts[source] = n }
             if let e = given.error { facts["error"] = e }
             if let loaded = ask.loaded { facts["shortcutsLoaded"] = loaded }
+            if !ask.leftOut.isEmpty { facts["shortcutsLeftOut"] = ask.leftOut }   // s9A (E4): counts only
             let report = facts
             DispatchQueue.main.async {
                 guard let self, self.captureEpoch == epoch else { return }
