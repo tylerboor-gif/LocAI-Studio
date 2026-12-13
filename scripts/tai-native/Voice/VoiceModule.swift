@@ -495,23 +495,21 @@ final class Listener: @unchecked Sendable {
     }
     private var captureEpoch = 0
     /* v6.8.8.8 s8 (Gate V5): the names he is likely to say, given to this capture's recognizer (SpeechVocabulary.swift):
-       his approved shortcuts (sent with the start), his apps, and his Music library's playlists, artists and albums only
-       after his yes (MusicLibraryNames.swift). Read off the main queue, once per run of LocAI Voice; the capture never waits
-       for it. The voice log and the `vocabulary` event carry how many names each source gave, never a name. */
+       his approved shortcuts (sent with the start), his apps, and his Music library's playlists, artists and albums when his
+       pill is on (s9 Y5: read by LocAI Senses, passed on by the page with the start; LocAI Voice reads no library). Read off
+       the main queue; the capture never waits for it. The voice log and the `vocabulary` event carry how many names each
+       source gave, never a name. */
     var vocabularyAsk = VocabularyAsk()
     func giveVocabulary(to analyzer: SpeechAnalyzer, epoch: Int) {
         let ask = vocabularyAsk
         Task.detached(priority: .utility) { [weak self] in
             let apps = cachedApplicationNames()
-            let music = ask.music ? cachedMusicLibraryNames(maxPlaylists: VocabularyLimits.playlists, maxArtists: VocabularyLimits.artists, maxAlbums: VocabularyLimits.albums)
-                                  : MusicNames(error: "not-asked")
-            let v = speechVocabulary(shortcuts: ask.shortcuts, apps: apps, playlists: music.playlists, artists: music.artists, albums: music.albums)
+            let v = speechVocabulary(shortcuts: ask.shortcuts, apps: apps, playlists: ask.playlists, artists: ask.artists, albums: ask.albums)
             let given = await giveSpeechVocabulary(analyzer, names: v.names)
-            var facts: [String: Any] = ["names": v.names.count, "given": given.given, "compiled": speechVocabularyCompiled(),
-                                        "musicCompiled": musicLibraryCompiled(), "musicAsked": ask.music]
+            var facts: [String: Any] = ["names": v.names.count, "given": given.given, "compiled": speechVocabularyCompiled(), "musicAsked": ask.music]
             for (source, n) in v.counts { facts[source] = n }
             if let e = given.error { facts["error"] = e }
-            if let e = music.error, ask.music { facts["musicError"] = e }
+            if let loaded = ask.loaded { facts["shortcutsLoaded"] = loaded }
             let report = facts
             DispatchQueue.main.async {
                 guard let self, self.captureEpoch == epoch else { return }
@@ -1265,7 +1263,7 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             speaker.playbackRoute = playbackRouteRequest(cmd["playbackRoute"] as? String)
             // v6.8.8.6 session 6B (C6): when the page asked for the session (wall-clock ms on this Mac), for the start's timing.
             let askedAt = (cmd["askedAt"] as? Double) ?? (cmd["askedAt"] as? Int).map(Double.init)
-            // v6.8.8.8 s8 (Gate V5): his approved shortcuts' names and his yes to the Music library, for the words to expect.
+            // v6.8.8.8 s8 (Gate V5): his approved shortcuts' names and (s9 Y5) his Music library's top names, for the words to expect.
             let vocabulary = VocabularyAsk.from(cmd["vocabulary"])
             Task { @MainActor in l.vocabularyAsk = vocabulary; await l.start(localeId: locale, maxSeconds: maxSeconds, idleSeconds: idleSeconds, ambientWake: wake, inputUID: inputUID, voiceProcessing: vp, askedAt: askedAt) }
         case "stop":

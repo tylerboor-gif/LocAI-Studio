@@ -33,7 +33,7 @@ export const NATIVE_OPERATIONS = Object.freeze({
   notify: Object.freeze(['status', 'post', 'show', 'cancel', 'pending']),
   afm2Probe: Object.freeze(['pccProfile']),
   apps: Object.freeze(['open', 'find', 'openURL', 'browsers']),
-  media: Object.freeze(['control', 'play']),
+  media: Object.freeze(['control', 'play', 'library']),
   // LocAI Voice (Voice/VoiceModule.swift)
   voice: Object.freeze(['hello', 'voices', 'inputs', 'start', 'stop', 'speak', 'playAudio', 'replyEnd', 'turnBoundary', 'interrupt', 'bargeIn', 'bargeInStats', 'voiceLog', 'turnTrial', 'smartTurn', 'turnScore', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'interruptionPolicy', 'scribeStart', 'scribeStop', 'scribeCancel', 'scribeStatus']),
   // LocAI Browser (Browser/BrowserModule.swift)

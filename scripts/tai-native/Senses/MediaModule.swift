@@ -7,6 +7,7 @@
 //        → {played: true, title, artist, state: "playing"}  (Music is playing what it found in his library)
 //        | {played: false, found: true, title, artist, state, cloudStatus?} (v6.8.8.8 s6, T2: found, and it did not start)
 //        | {played: false, searched: true} (not in his library, or Spotify: the app's own search for it was opened)
+//   v6.8.8.8 session 9 (Y3, Y5): library {has?: name, top?: true} → {compiled, readable, names, has?, top?} (MusicLibrary.swift).
 //   v6.8.8.8 session 6 (T2). Cause (Ty's conversation of 12-11: "Playing …" recorded done and nothing played, the track not
 //   authorised on this Mac): play asked Music to play item 1 and returned its name without reading what Music then did. Now
 //   after `play` the script waits up to three seconds for Music to say it is playing, then reads the player's state and
@@ -92,7 +93,7 @@ final class MediaModule: BrokerModule {
     private var running: OsaRun?
 
     func manifest() -> [String: Any] {
-        ["id": id, "version": version, "operations": ["control", "play"], "apps": Array(MEDIA_APPS.keys).sorted(), "actions": Array(MEDIA_VERBS.keys).sorted(),
+        ["id": id, "version": version, "operations": ["control", "play", "library"], "apps": Array(MEDIA_APPS.keys).sorted(), "actions": Array(MEDIA_VERBS.keys).sorted(),
          "readiness": "ready", "readinessReason": "", "permission": ["automation": "asked-on-first-use, once per app"], "osGating": ["minimum": "26.0"], "writes": "play-pause-next-previous-and-play-something-named-only"]
     }
     func shutdown() { running?.end("stopped", graceMs: MEDIA_KILL_GRACE_MS); running = nil }
@@ -118,6 +119,7 @@ final class MediaModule: BrokerModule {
 
     func invoke(_ call: BrokerCall) {
         if call.op == "play" { play(call); return }
+        if call.op == "library" { library(call); return }
         guard call.op == "control" else { call.fail("unknown-op", "media has no operation \(call.op).", .invalid); return }
         let app = (call.args["app"] as? String ?? "").lowercased(), action = (call.args["action"] as? String ?? "").lowercased()
         guard let source = mediaControlScript(app: app, action: action), let name = MEDIA_APPS[app] else {
@@ -137,6 +139,16 @@ final class MediaModule: BrokerModule {
                 call.finish(["done": state == "playing", "app": app, "action": action, "state": state], receiptExtra: ["count": state == "playing" ? 1 : 0]); return
             }
             call.finish(["done": true, "app": app, "action": action], receiptExtra: ["count": 1])
+        }
+    }
+
+    /// v6.8.8.8 s9 (Y3, Y5): his Music library, read-only (MusicLibrary.swift): whether a name is his (`has`), and the top
+    /// names for the words to expect (`top`). The page asks only when his pill is on. Counts only in the receipt.
+    private func library(_ call: BrokerCall) {
+        let has = (call.args["has"] as? String).map { String($0.prefix(120)) }, top = (call.args["top"] as? Bool) == true
+        DispatchQueue.global(qos: .userInitiated).async {
+            let out = musicLibraryAnswer(has: has, top: top)
+            DispatchQueue.main.async { call.finish(out, receiptExtra: ["count": (out["names"] as? Int) ?? 0]) }
         }
     }
 

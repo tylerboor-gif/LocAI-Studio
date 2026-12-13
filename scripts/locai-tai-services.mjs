@@ -46,7 +46,7 @@ import { createMemoryStore, memoryDirFor } from './tai-store/memory.mjs';
 import { createNoticeQueue, keepTold } from './tai-store/noticer.mjs';
 import { createSleepService, sleepDirFor, SLEEP_REASON_STEPS } from './tai-store/sleep.mjs';
 import { memoryLife, sleepLearning, sleepWatch, cutoffs, noticeLogMetrics, retiredMetrics, recallWeek } from './tai-store/g0Diagnostics.mjs';
-import { nightReport, nightMetrics, NIGHT_WINDOW_MS } from './tai-store/nightReport.mjs';
+import { nightReport, nightMetrics, nightLearnMetrics, NIGHT_WINDOW_MS } from './tai-store/nightReport.mjs';
 import { createBrowserStore, browserStoreDirFor } from './tai-store/browser-store.mjs';
 import { createObjectStore, objectsDirFor } from './tai-store/objects.mjs';
 import { scansDirFor } from './tai-native/sharp-model.mjs';
@@ -71,8 +71,9 @@ const VERBS = {
        start from it. A time within the last ten minutes only; a number, nothing else. */
     ...(Number.isFinite(c.askedAt) && c.askedAt <= Date.now() + 1000 && Date.now() - c.askedAt <= 600000 ? { askedAt: Math.round(c.askedAt) } : {}),
     /* v6.8.8.8 s8 (Gate V5): the words the recognizer should expect: his approved shortcuts' names (at most 30 of 60
-       characters) and whether he said yes to his Music library's names (LocAI Voice reads them itself, on this Mac only). */
-    ...(c.vocabulary && typeof c.vocabulary === 'object' ? { vocabulary: { shortcuts: (Array.isArray(c.vocabulary.shortcuts) ? c.vocabulary.shortcuts : []).filter(s => typeof s === 'string' && s.trim()).slice(0, 30).map(s => s.slice(0, 60)), music: c.vocabulary.music === true } } : {}),
+       characters) and, s9 (Y5) when his pill is on, his Music library's top names as LocAI Senses read them (playlists 20,
+       artists 40, albums 20, each at most 60 characters). They stay on this Mac: the start goes to LocAI Voice only. */
+    ...(c.vocabulary && typeof c.vocabulary === 'object' ? { vocabulary: Object.fromEntries([['shortcuts', 30], ['playlists', 20], ['artists', 40], ['albums', 20]].map(([k, n]) => [k, (Array.isArray(c.vocabulary[k]) ? c.vocabulary[k] : []).filter(s => typeof s === 'string' && s.trim()).slice(0, n).map(s => s.slice(0, 60))]).concat(typeof c.vocabulary.loaded === 'boolean' ? [['loaded', c.vocabulary.loaded]] : [])) } : {}),
     /* v6.8.5 M9: ambient listening (LocAI Voice only; needs the owner's ambient-listening consent). */
     ...(c.ambient && typeof c.ambient === 'object' ? { ambient: { wakePhrases: (Array.isArray(c.ambient.wakePhrases) ? c.ambient.wakePhrases : []).filter(w => typeof w === 'string' && w.trim() && w.length <= 40 && !isOwnerNameAlone(w)).slice(0, 5) } } : {}),
     /* v6.8.6 Gate E: TAI's own microphone (a Core Audio UID; absent = the system default) and the echo-cancellation test. */
@@ -1235,11 +1236,11 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
           json(200, { part, metrics: part === 'sleep-learning' ? sleepLearning({ journal: rows.journal, now: t }) : sleepWatch({ changes: rows.changes, turns: turns() }) });
         } else if (part === 'cutoffs') json(200, { part, metrics: cutoffs({ turns: turns(), now: t }) });
         else if (part === 'recall') json(200, { part, metrics: recallWeek({ turns: turns(), now: t }) });   // v6.8.8.6 B6 (stage recall-0)
-        else if (part === 'night') {   // v6.8.8.6 session 4 Gate M (stage night-1, and Check-up › Health › Sleep): the last 24 hours, counts and codes
+        else if (part === 'night' || part === 'night-learn') {   // v6.8.8.6 session 4 Gate M (stage night-1, and Check-up › Health › Sleep): the last 24 hours, counts and codes; s9 (Y7, Y8): `night-learn`, the read score and the teacher per pass
           if (!sleep) { json(503, { error: 'The sleep pass does not run in fixture mode.', code: 'sleep-off' }); return true; }
           const store = memoryStore(), since = t - NIGHT_WINDOW_MS;
           const report = nightReport({ passes: sleep.history({ days: 2 }).passes, memories: store.list({ includeDeleted: true, limit: 10_000 }), noticeRows: store.noticeLog({ since, limit: 500 }), scripted: store.scriptedSkips({ since }), readScore: sleep.readWeek?.() ?? null, now: t });
-          json(200, { part, metrics: nightMetrics(report), report });
+          json(200, { part, metrics: part === 'night-learn' ? nightLearnMetrics(report) : nightMetrics(report), report });
         }
         else json(404, { error: 'Unknown part.', code: 'unknown-part' });
       } catch (e) { json(503, { error: 'Diagnostics unavailable.', code: String(e?.code ?? 'unavailable').slice(0, 40) }); }

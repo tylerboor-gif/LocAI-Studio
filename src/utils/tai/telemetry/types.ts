@@ -23,7 +23,9 @@ export type UnheardReason = 'script-ended' | 'owner-stop' | 'talked-over' | 'rep
 export interface TurnWait { name: string; ms: number; phase: 'before-reply' | 'before-routing' | 'after-routing' }
 /** v6.8.8.8 s8 (Gate V3): the four waits of one turn (TaiTurnRecord.breakdown). */
 export type TurnBreakdownWait = 'lastWordToCloseMs' | 'closeToFirstTextMs' | 'firstTextToPieceMs' | 'pieceToSoundMs';
-export type TurnBreakdown = Partial<Record<TurnBreakdownWait, number>> & { first?: 'text' | 'command'; commandEarly?: true; largest?: TurnBreakdownWait };
+export type TurnBreakdown = Partial<Record<TurnBreakdownWait, number>> & { first?: 'text' | 'command'; commandEarly?: true; largest?: TurnBreakdownWait;
+  /** v6.8.8.8 s9 (Y6): a turn the command read asked about: whether its yes or no was in hand when his turn closed, and what the
+   *  turn waited on it after the close (0 in hand; the early answer's remainder; or the whole question asked after the close) */ readInHand?: boolean; readWaitMs?: number };
 
 export interface TaiTurnRecord {
   schema: 'locai-tai-turn/1';

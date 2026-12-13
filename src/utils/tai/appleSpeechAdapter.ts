@@ -54,11 +54,17 @@ import { tapSpeechEvent, releaseSpeechStreamHold } from './speechTap';
 import { ECHO_MIN_WORDS, ECHO_SIMILARITY, allWordsHers, echoMeasure, endsHerReply, herLead, isEchoOfReply, isTornEchoOfReply, letterEchoMeasure } from './memory/echo';
 import { queueDecisionRecord } from './telemetry/client';
 import { shortcutsForTools } from './ownerShortcuts';
-/** v6.8.8.8 s8 (Gate V5): the words LocAI Voice's recognizer should expect: his approved shortcuts' names; his Music
- *  library's names only after his yes (no setting asks it yet, so never: macOS would ask for Media & Apple Music). */
-export function vocabularyNow(read: () => ReadonlyArray<{ name: string }> = shortcutsForTools): { shortcuts: string[]; music: boolean } {
+import { musicTopNames } from './mac/musicLibrary';
+import { macPrefsAttached } from './prefsStore';
+/** v6.8.8.8 s8 (Gate V5): the words LocAI Voice's recognizer should expect: his approved shortcuts' names and, s9 (Y5) when
+ *  his pill "Use my Music library's names" is on and LocAI Senses read it, his library's top names (mac/musicLibrary.ts);
+ *  `loaded` (Y4): whether his Mac-side preferences had loaded when his shortcuts were read (the receipt tells "none
+ *  approved" from "read too early"). */
+export function vocabularyNow(read: () => ReadonlyArray<{ name: string }> = shortcutsForTools, music: () => { playlists: string[]; artists: string[]; albums: string[] } = musicTopNames, loaded: () => boolean = macPrefsAttached):
+  { shortcuts: string[]; playlists: string[]; artists: string[]; albums: string[]; loaded: boolean } {
   let names: string[] = []; try { names = read().map(s => s.name).filter(n => typeof n === 'string' && n.trim()).slice(0, 30); } catch { names = []; }
-  return { shortcuts: names, music: false };
+  let top = { playlists: [] as string[], artists: [] as string[], albums: [] as string[] }; try { top = music(); } catch { /* none */ }
+  return { shortcuts: names, playlists: top.playlists.slice(0, 20), artists: top.artists.slice(0, 40), albums: top.albums.slice(0, 20), loaded: loaded() };
 }
 
 /** v6.8.8.4 A2 — LocAI Voice alone decides when a turn has closed. Ty's sessions tai-mx2bqb69 and tai-mx2bw3w7 (11-29):

@@ -26,7 +26,7 @@ const browserSources = (nativeDir) => ['Shared/BrokerCore.swift', ...readdirSync
 // v6.8.8.6 session 6 (H2): the one commit rule set rides with the page scripts; act.js runs after it (BrowserModule.swift).
 const browserResources = (nativeDir) => [...readdirSync(join(nativeDir, 'Browser', 'page')).filter(f => f.endsWith('.js')).sort().map(f => `Browser/page/${f}`), 'commit-rules.mjs'];
 export const APPS = Object.freeze({
-  voice: { bundle: 'LocAI Voice.app', exe: 'LocAIVoice', id: 'local.locai.voice', plist: 'Voice/Info.plist', sources: (_nativeDir) => ['Shared/BrokerCore.swift', 'Voice/Ambient.swift', 'Voice/AudioInputs.swift', 'Voice/BargeIn.swift', 'Voice/GeneratedPlayback.swift', 'Voice/InputChoice.swift', 'Voice/MusicLibraryNames.swift', 'Voice/Scribe.swift', 'Voice/SignalMeter.swift', 'Voice/SoundGate.swift', 'Voice/SpeechVocabulary.swift', 'Voice/TurnTrial.swift', 'Voice/VoiceModule.swift', 'Voice/main.swift'] },
+  voice: { bundle: 'LocAI Voice.app', exe: 'LocAIVoice', id: 'local.locai.voice', plist: 'Voice/Info.plist', sources: (_nativeDir) => ['Shared/BrokerCore.swift', 'Voice/Ambient.swift', 'Voice/AudioInputs.swift', 'Voice/BargeIn.swift', 'Voice/GeneratedPlayback.swift', 'Voice/InputChoice.swift', 'Voice/Scribe.swift', 'Voice/SignalMeter.swift', 'Voice/SoundGate.swift', 'Voice/SpeechVocabulary.swift', 'Voice/TurnTrial.swift', 'Voice/VoiceModule.swift', 'Voice/main.swift'] },
   senses: { bundle: 'LocAI Senses.app', exe: 'LocAISenses', id: 'local.locai.senses', plist: 'Senses/Info.plist', sources: sensesSources },
   // v6.8.7.1 D2: TAI's own WebKit browser. No macOS privacy permissions (its Info.plist has no usage keys), so web content
   // never shares a process with Mail, Contacts or the camera. Its page scripts are plain .js resources shared with the
@@ -149,16 +149,19 @@ export async function toolOrderFlags(selfRoot, app, sdkFlags, target, run) {
   return r.code === 0 ? { flags: ['-D', 'LOCAI_TOOL_ORDER'], checked: true, compiled: true } : { flags: [], checked: true, compiled: false, firstError: firstError ? scrub(firstError).slice(0, 300) : null };
 }
 /** v6.8.8.8 session 8 (Gate V5): the words LocAI Voice's recognizer should expect (Voice/SpeechVocabulary.swift: Apple's
- *  `AnalysisContext`) and the names in his Music library (Voice/MusicLibraryNames.swift: Apple's `iTunesLibrary`) use
- *  spellings not yet proven on the owner's SDK. Each file depends on nothing else in LocAI Voice, so each is typechecked by
- *  itself first, as AppleToolOrder.swift is (toolOrderFlags); only a file that compiles gets its flag
- *  (`-D LOCAI_SPEECH_VOCABULARY`, `-D LOCAI_MUSIC_LIBRARY`). A wrong spelling can never stop LocAI Voice building: the
- *  names are then not given (or the library gives none), and the report says which file did not compile. */
-export const SPEECH_VOCABULARY_SOURCES = Object.freeze([['Voice/SpeechVocabulary.swift', 'LOCAI_SPEECH_VOCABULARY'], ['Voice/MusicLibraryNames.swift', 'LOCAI_MUSIC_LIBRARY']]);
+ *  `AnalysisContext`) use spellings not yet proven on the owner's SDK; and since session 9 (Y3, Y5) the names in his Music
+ *  library are read by LocAI Senses (Senses/MusicLibrary.swift: Apple's `iTunesLibrary`), so macOS asks him once, for one
+ *  app. Each file depends on nothing else in its app, so each is typechecked by itself first, as AppleToolOrder.swift is
+ *  (toolOrderFlags); only a file that compiles gets its flag (`-D LOCAI_SPEECH_VOCABULARY` for LocAI Voice,
+ *  `-D LOCAI_MUSIC_LIBRARY` for LocAI Senses). A wrong spelling can never stop an app building: the names are then not
+ *  given (or the library reads as not compiled), and the report says which file did not compile. */
+export const SPEECH_VOCABULARY_SOURCES = Object.freeze([['Voice/SpeechVocabulary.swift', 'LOCAI_SPEECH_VOCABULARY']]);
+export const MUSIC_LIBRARY_SOURCES = Object.freeze([['Senses/MusicLibrary.swift', 'LOCAI_MUSIC_LIBRARY']]);
 export async function speechVocabularyFlags(selfRoot, app, sdkFlags, target, run) {
-  if (app !== 'voice') return { flags: [], checked: false };
+  const sources = app === 'voice' ? SPEECH_VOCABULARY_SOURCES : app === 'senses' ? MUSIC_LIBRARY_SOURCES : null;
+  if (!sources) return { flags: [], checked: false };
   const flags = [], files = {};
-  for (const [source, flag] of SPEECH_VOCABULARY_SOURCES) {
+  for (const [source, flag] of sources) {
     const file = join(nativeDirFor(selfRoot), source);
     if (!existsSync(file)) continue;
     const r = await run('xcrun', ['swiftc', '-typecheck', '-parse-as-library', '-swift-version', '5', '-target', target, ...sdkFlags, '-D', flag, file], { timeout: 120000 });
@@ -242,14 +245,14 @@ async function buildOne(selfRoot, app, facts, run) {
   const timeRange = await speechTimeRangeFlags(selfRoot, app, target, run);   // v6.8.8.1 B9: the first word's audio range, only if it typechecks
   const tables = await visionTablesFlags(selfRoot, app, target, run);   // v6.8.8.6 5A F3: Vision's table reading, only if it typechecks
   const toolOrder = await toolOrderFlags(selfRoot, app, flags, target, run);   // v6.8.8.8 s7 O1: the model's order of a turn's calls, only if it typechecks
-  const vocabulary = await speechVocabularyFlags(selfRoot, app, flags, target, run);   // v6.8.8.8 s8 V5: the words to expect and his Music library, each only if it typechecks
+  const vocabulary = await speechVocabularyFlags(selfRoot, app, flags, target, run);   // v6.8.8.8 s8 V5: the words to expect (Voice); s9 Y3: his Music library (Senses); each only if it typechecks
   const compile = await run('swiftc', ['-O', '-swift-version', '5', '-target', target, ...flags, ...pcc.flags, ...turnProfiles.flags, ...timeRange.flags, ...tables.flags, ...toolOrder.flags, ...vocabulary.flags, '-module-name', spec.exe, '-o', join(macos, spec.exe), ...sources], { timeout: 600000 });
   const result = { built: false, sourceHash: sourceHash(selfRoot, app), bundleId: spec.id, target, sdkFlags: flags, ...(pcc.checked ? { pccProfile: { compiled: pcc.compiled, ...(pcc.firstError ? { firstError: pcc.firstError } : {}) } } : {}),
     ...(turnProfiles.checked ? { turnProfiles: { compiled: turnProfiles.compiled, ...(turnProfiles.firstError ? { firstError: turnProfiles.firstError } : {}) } } : {}),
     ...(timeRange.checked ? { speechTimeRange: { compiled: timeRange.compiled, ...(timeRange.firstError ? { firstError: timeRange.firstError } : {}) } } : {}),
     ...(tables.checked ? { visionTables: { compiled: tables.compiled, ...(tables.firstError ? { firstError: tables.firstError } : {}) } } : {}),
     ...(toolOrder.checked ? { toolOrder: { compiled: toolOrder.compiled, ...(toolOrder.firstError ? { firstError: toolOrder.firstError } : {}) } } : {}),
-    ...(vocabulary.checked ? { speechVocabulary: vocabulary.files } : {}), platform: platformStampOf(facts), compilerExit: compile.code, compilerOutput: scrub(compile.stdout + compile.stderr + (compile.error ?? '')), ms: 0 };
+    ...(vocabulary.checked ? { [app === 'senses' ? 'musicLibrary' : 'speechVocabulary']: vocabulary.files } : {}), platform: platformStampOf(facts), compilerExit: compile.code, compilerOutput: scrub(compile.stdout + compile.stderr + (compile.error ?? '')), ms: 0 };
   if (compile.code !== 0) { result.ms = Date.now() - started; result.error = 'Swift compile failed; compilerOutput has the details.'; return result; }
   writeFileSync(join(stage, 'Contents', 'Info.plist'), readFileSync(join(nativeDir, spec.plist)));
   writeFileSync(join(stage, 'Contents', 'PkgInfo'), 'APPL????');

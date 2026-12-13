@@ -27,6 +27,7 @@ import { fixtureClip, SCENES, FIX_W, FIX_H } from './desk-fixtures.mjs';
 import { capabilityFor } from './consent.mjs';
 import { operationsOf, NATIVE_OPERATIONS } from './native-operations.mjs';
 import { MEDIA_SCRIPT_LIMITS } from './media-limits.mjs';
+import { libraryHasName } from './music-library.mjs';
 
 /**
  * v6.8.8.8 s4 (W2): a stand-in obeys the real gate. Its manifest's operations are the one list's (native-operations.mjs),
@@ -897,10 +898,19 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     },
   };
   const media = {
-    manifest: () => ({ id: 'media', version: '1', operations: ['control', 'play'], apps: ['music', 'spotify', 'tv'], actions: ['next', 'pause', 'play', 'previous'], readiness: 'ready', readinessReason: '', permission: { automation: 'asked-on-first-use, once per app' }, osGating: { minimum: '26.0' }, writes: 'play-pause-next-previous-and-play-something-named-only', fixture: true }),
+    manifest: () => ({ id: 'media', version: '1', operations: ['control', 'play', 'library'], apps: ['music', 'spotify', 'tv'], actions: ['next', 'pause', 'play', 'previous'], readiness: 'ready', readinessReason: '', permission: { automation: 'asked-on-first-use, once per app' }, osGating: { minimum: '26.0' }, writes: 'play-pause-next-previous-and-play-something-named-only', fixture: true }),
     pressed, played,
     invoke(call) {
       const app = String(call.args?.app ?? '').toLowerCase(), action = String(call.args?.action ?? '').toLowerCase();
+      /* v6.8.8.8 s9 (Y3, Y5): his Music library, as Senses/MusicLibrary.swift: counts, whether a name is his (by the one key,
+         music-library.mjs), the top names. behave music-library-refused: macOS refused (unreadable). */
+      if (call.op === 'library') {
+        if (behave.has('music-library-refused')) return call.finish({ compiled: true, readable: false, names: 0, error: 'library-unreadable', fixture: true });
+        const names = [...new Set(FIXTURE_LIBRARY.flatMap(t => [t.title, t.artist, t.album, t.playlist]).filter(Boolean))];
+        const has = typeof call.args?.has === 'string' ? { has: libraryHasName(names, call.args.has.slice(0, 120)) } : {};
+        const top = call.args?.top === true ? { top: { playlists: [...new Set(FIXTURE_LIBRARY.map(t => t.playlist))], artists: [...new Set(FIXTURE_LIBRARY.map(t => t.artist))], albums: [...new Set(FIXTURE_LIBRARY.map(t => t.album))] } } : {};
+        return call.finish({ compiled: true, readable: true, names: names.length, ...has, ...top, fixture: true });
+      }
       if (call.op === 'play') {
         const what = String(call.args?.what ?? '').replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim(), kind = String(call.args?.kind ?? 'unsure').toLowerCase();
         if (!['music', 'spotify'].includes(app) || !what || what.length > 120 || !['artist', 'album', 'song', 'playlist', 'unsure'].includes(kind)) return call.fail('invalid', 'She can play something you name in Music or Spotify only.', 'invalid');

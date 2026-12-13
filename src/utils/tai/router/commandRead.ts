@@ -71,6 +71,13 @@ export function setCommandKind(kind: ReadKind, onThisMac: boolean): void {
 export const subscribeCommandKinds = (f: () => void) => { kindListeners.add(f); return () => { kindListeners.delete(f); }; };
 export const commandKindsRevision = () => kindsRevision;
 export function resetCommandKindsForTests(kinds: readonly ReadKind[] = LIVE_COMMAND_KINDS): void { kindsOn = [...kinds]; kindsRevision++; }
+/* s9 (Y3): a play is read on this Mac only with his Music library read (Abilities › "Use my Music library's names"; macOS
+   allowed it). Without it the play pill holds his choice, and the read leaves plays to the deep brain. */
+let libraryReady: () => boolean = () => false;
+/** Registered by mac/musicLibrary.ts's reader (the router), so this module stays free of LocAI Senses. */
+export function setLibraryReady(f: () => boolean): void { libraryReady = f; }
+/** The kinds the read acts on now: his pills, less a play when his Music library is not read. */
+export const readKindsNow = (): readonly ReadKind[] => (libraryReady() ? kindsOn : kindsOn.filter(k => k !== 'play'));
 /** Whether every command is of a kind the read may act on. Pure. */
 export const withinKinds = (cmds: readonly MacCommand[], kinds: readonly ReadKind[]): boolean => cmds.length > 0 && cmds.every(c => kinds.includes(READ_KIND_OF[c.kind]));
 /** Whether the command read is asked this turn: the live form while any kind is on this Mac (R5), else null. */
@@ -116,7 +123,8 @@ const TOOL_SAYS: Readonly<Record<string, string>> = Object.freeze({
  *  command against before it acts (G4: whether LocAI Senses finds an app by that name, and how many timers are running).
  *  A1: `shortcutWords`, each shortcut's content words by LocAI Senses' tagger, tagged once when his shortcuts are read (a
  *  shortcut not in it is held to the local rule). Left out: not checked. */
-export interface ReadChoices { shortcuts?: readonly string[]; browsers?: readonly string[]; appFound?: (name: string) => Promise<boolean | null> | boolean | null; timersRunning?: () => number; shortcutWords?: Readonly<Record<string, readonly string[]>> }
+export interface ReadChoices { shortcuts?: readonly string[]; browsers?: readonly string[]; appFound?: (name: string) => Promise<boolean | null> | boolean | null; timersRunning?: () => number; shortcutWords?: Readonly<Record<string, readonly string[]>>;
+  /** s9 (Y3): whether a name is in his Music library (LocAI Senses' media.library); null when it was not read. */ libraryHas?: (name: string) => Promise<boolean | null> | boolean | null }
 /** The fields of each tool (F4: the action, or what, first). Pure. */
 function fieldsOf(name: string, choices: ReadChoices): ToolField[] {
   switch (name) {
@@ -253,13 +261,16 @@ export const commandOfReading = (r: CommandReading, said = ''): MacCommand | nul
    reads his meaning. What fails is not a command: the turn goes on, with what was tried, to the deep brain. A1 applies to
    the on-device read only: a deep brain's calls rightly resolve "it" and a name from the conversation before. */
 /** What a command's check knows: whether each app named was found on this Mac, and how many timers are running. */
-export interface CommandFacts { apps?: ReadonlyMap<string, boolean | null>; timersRunning?: number }
+export interface CommandFacts { apps?: ReadonlyMap<string, boolean | null>; timersRunning?: number; /** s9 (Y3): each Music play's name: in his library, not, or not read (null) */ library?: ReadonlyMap<string, boolean | null> }
 /** A web address as he would say one: a scheme, or a host with a dot (example.com, www.example.org/path). Pure. */
 export const webAddressLike = (s: string) => /^[a-z][a-z0-9+.-]*:\/\//i.test(s.trim()) || /^(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:[/?#]|$)/i.test(s.trim());
 /** Why LocAI will not run this command as read (G4, A2), or null when it passes or the fact is not known. Pure. */
 export function commandCheck(cmd: MacCommand, facts: CommandFacts): string | null {
   if (cmd.kind === 'open_app' && facts.apps?.has(cmd.name)) { const f = facts.apps.get(cmd.name); return f === true ? null : f === false ? `no app named ${cmd.name} on this Mac` : `could not check for an app named ${cmd.name}`; }
   if ((cmd.kind === 'cancel_timer' || cmd.kind === 'time_left') && facts.timersRunning === 0) return 'no timer is running';
+  /* s9 (Y3): a play in Music is of something he has. "Short trip" were his words and not in his library: Music's search
+     opened on a question. Asked of his whole library by LocAI Senses; not read (his pill off, macOS refused): no command. */
+  if (cmd.kind === 'play' && cmd.app === 'music' && facts.library?.has(cmd.what)) { const f = facts.library.get(cmd.what); return f === true ? null : f === false ? `"${cmd.what}" is not in his Music library` : 'his Music library was not read'; }
   if (cmd.kind === 'browser' && cmd.action === 'open' && !webAddressLike(cmd.target)) return 'a page with no address';
   if (cmd.kind === 'browser' && cmd.action === 'search' && !cmd.target.trim()) return 'a search with no words';
   if (cmd.kind === 'browser' && cmd.action === 'search' && !cmd.browser && !cmd.engine) return 'a search naming no browser or engine';
@@ -291,7 +302,11 @@ export function groundCheck(cmd: MacCommand, said: string, facts: CommandFacts =
     case 'open_app': { const w = all(cmd.name); return w && !(facts.apps?.get(cmd.name) === true && any(cmd.name)) ? not(w) : null; }
     case 'play': { const w = all(cmd.what) ?? (cmd.app !== 'music' ? all(cmd.app) : null); return w ? not(w) : null; }
     case 'media': { const w = cmd.app !== 'music' ? all(cmd.app) : null; return w ? not(w) : null; }
-    case 'set_timer': case 'cancel_timer': { const w = all(cmd.label); return w ? not(w) : null; }
+    /* v6.8.8.8 s9 (Y2, Ty 12-12): a timer's unit is his word. "Remind me … tomorrow at 8 PM" was read as a timer of 8 hours
+       and set: "hours" was not a word he said. A timer set on this Mac needs its unit in his sentence (singular or plural,
+       as every word here); otherwise the turn goes on to the deep brain. Known cost: "2 hours" read as 120 minutes goes on too. */
+    case 'set_timer': { const w = all(cmd.label); return w ? not(w) : hasWord(words, cmd.unit) ? null : `the timer's unit "${cmd.unit}" is not a word he said`; }
+    case 'cancel_timer': { const w = all(cmd.label); return w ? not(w) : null; }
     case 'shortcut': { const cw = shortcutContentWords(cmd.name, choices.shortcutWords?.[cmd.name]); return cw.some(w => hasWord(words, w)) ? null : `no word of the shortcut ${cmd.name} is a word he said`; }
     case 'browser': {
       const w = all(cmd.action === 'open' ? siteWords(cmd.target) : cmd.target);
@@ -499,7 +514,10 @@ async function commandFacts(cmds: readonly MacCommand[], choices: ReadChoices): 
   const found = (name: string) => { try { return Promise.resolve(choices.appFound!(name)).catch(() => null); } catch { return Promise.resolve(null); } };
   if (choices.appFound) for (const c of cmds) if (c.kind === 'open_app' && !apps.has(c.name)) apps.set(c.name, await found(c.name));
   const timers = cmds.some(c => c.kind === 'cancel_timer' || c.kind === 'time_left') && choices.timersRunning ? choices.timersRunning() : undefined;
-  return { apps, ...(timers !== undefined ? { timersRunning: timers } : {}) };
+  const library = new Map<string, boolean | null>();
+  const has = (name: string) => { try { return Promise.resolve(choices.libraryHas!(name)).catch(() => null); } catch { return Promise.resolve(null); } };
+  if (choices.libraryHas) for (const c of cmds) if (c.kind === 'play' && c.app === 'music' && !library.has(c.what)) library.set(c.what, await has(c.what));
+  return { apps, ...(timers !== undefined ? { timersRunning: timers } : {}), ...(library.size ? { library } : {}) };
 }
 
 /** Read his message with the form: the commands, in his order, or none. Throws what the yes or no (or the reader) throws,

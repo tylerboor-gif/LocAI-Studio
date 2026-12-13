@@ -3,9 +3,10 @@
 // Ty, 12-12: "Dance Gavin Dance" was heard as "dance cabin danceance" and "dance, gabin, dance" before it was heard right.
 // Nothing under scripts/tai-native gave the recognizer any expected words. Now, when a live capture starts, LocAI Voice
 // gives its SpeechAnalyzer the names he is likely to say, from this Mac only: his approved shortcuts (sent by the page with
-// the start), his apps (the names of the .app bundles in the Applications folders, read here) and, only when he has said
-// yes, the playlists, artists and albums in his Music library (MusicLibraryNames.swift, Apple's read-only iTunesLibrary).
-// The names never leave LocAI Voice: what it reports is how many were given, per source, and a code when none could be.
+// the start), his apps (the names of the .app bundles in the Applications folders, read here) and, only when his pill
+// "Use my Music library's names" is on, the playlists, artists and albums in his Music library. v6.8.8.8 s9 (Y5): LocAI
+// Senses reads the library (Senses/MusicLibrary.swift) so macOS asks once, for one app; the page passes its top names on
+// with the start. The names never leave this Mac: what LocAI Voice reports is how many were given, per source.
 //
 // The spelling of Apple's recognizer vocabulary API (`AnalysisContext`, its `contextualStrings` and
 // `SpeechAnalyzer.setContext`) is not proven on Ty's SDK. This file depends on nothing else in LocAI Voice, so it is
@@ -30,15 +31,20 @@ struct VocabularyLimits {
     static let shortcuts = 30, apps = 60, playlists = 20, artists = 40, albums = 20, total = 150, chars = 60
 }
 
-/// What the page asked for with the start: his approved shortcuts' names, and whether he said yes to his Music library.
+/// What the page asked for with the start: his approved shortcuts' names and, when his pill is on, his Music library's
+/// top names (read by LocAI Senses; s9 Y5).
 struct VocabularyAsk {
     var shortcuts: [String] = []
-    var music = false
-    /// The start command's `vocabulary` field ({shortcuts: [String], music: Bool}); anything else is ignored.
+    var playlists: [String] = [], artists: [String] = [], albums: [String] = []
+    /// s9 (Y4): whether the page had his Mac-side preferences loaded when it read his shortcuts (nil: not said).
+    var loaded: Bool? = nil
+    var music: Bool { !(playlists.isEmpty && artists.isEmpty && albums.isEmpty) }
+    /// The start command's `vocabulary` field ({shortcuts, playlists, artists, albums: [String]}); anything else is ignored.
     static func from(_ v: Any?) -> VocabularyAsk {
         guard let o = v as? [String: Any] else { return VocabularyAsk() }
-        let names = ((o["shortcuts"] as? [Any]) ?? []).compactMap { $0 as? String }
-        return VocabularyAsk(shortcuts: Array(names.prefix(VocabularyLimits.shortcuts)), music: (o["music"] as? Bool) == true)
+        let list = { (key: String, limit: Int) in Array(((o[key] as? [Any]) ?? []).compactMap { $0 as? String }.prefix(limit)) }
+        return VocabularyAsk(shortcuts: list("shortcuts", VocabularyLimits.shortcuts), playlists: list("playlists", VocabularyLimits.playlists),
+                             artists: list("artists", VocabularyLimits.artists), albums: list("albums", VocabularyLimits.albums), loaded: o["loaded"] as? Bool)
     }
 }
 

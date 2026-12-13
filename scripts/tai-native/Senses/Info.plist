@@ -12,6 +12,7 @@
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>LSUIElement</key><true/>
+  <key>NSAppleMusicUsageDescription</key><string>Only after you turn on "Use my Music library's names" in LocAI, TIA reads the names in your Music library on this Mac: to hear names you say, and to play what you name on this Mac. Read only; nothing is changed or sent anywhere.</string>
   <key>NSCalendarsFullAccessUsageDescription</key><string>TIA, your LocAI assistant, reads your upcoming calendar events on this Mac so she can remind you and answer questions about your schedule. Nothing is sent anywhere.</string>
   <key>NSRemindersFullAccessUsageDescription</key><string>TIA reads your reminders on this Mac so she can tell you what's on your lists, what's overdue and what's due today. She never adds, completes, changes or deletes a reminder. Nothing is sent anywhere.</string>
   <key>NSContactsUsageDescription</key><string>TIA reads your contacts on this Mac when you ask about someone (a number, an email, a birthday). She never changes them, and nothing leaves this Mac.</string>

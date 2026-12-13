@@ -469,21 +469,30 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
    *  this Mac by the app's own read, at most READ_SCORE_PER_NIGHT a night, newest first; no private-cloud call. */
   async function scoreReads(passId, stepId, signal) {
     if (!commandReader) return [];
-    let recs = []; try { recs = ownTurns() ?? []; } catch { recs = []; }
+    /* v6.8.8.8 s9 (Y7). Ty's night of 12-12 read 0 sentences in six passes, and this step wrote nothing when it scored
+       nothing, so no receipt could say why. Every pass now journals what it found, as counts and one code: `wired` false
+       never reaches here (the step is not planned); 'no-labels' (no turn a deep brain read on this Mac this week: a turn
+       of a test run is left out, `testRun` counts them), 'all-scored', 'cap' (the night's READ_SCORE_PER_NIGHT reached),
+       'stopped' (a conversation began), 'scored'. A turn of a probe's scripted window that he spoke (not the replay's
+       made-up turns, `replay: true`) is his sentence and is scored: the score only measures, it changes nothing. */
+    let all = []; try { all = turns() ?? []; } catch { all = []; }
+    const tr = testRunNow(all), recs = all.filter(r => r?.replay !== true);
     const done = new Set(readScores.rows().map(r => r.turnId)), night = readScores.rows().filter(r => (r.scoredAt ?? 0) > now() - PCC_NIGHT_MS).length;
-    const labelled = recs.map(r => ({ r, label: readLabelOf(r) })).filter(x => x.label && x.r.turnId && !done.has(x.r.turnId)).sort((a, b) => (b.r.at ?? 0) - (a.r.at ?? 0));
+    const withLabel = recs.map(r => ({ r, label: readLabelOf(r) })).filter(x => x.label && x.r.turnId);
+    const labelled = withLabel.filter(x => !done.has(x.r.turnId)).sort((a, b) => (b.r.at ?? 0) - (a.r.at ?? 0));
     // The choices the read is given: his browsers (LocAI Senses) and the shortcuts his own turns ran.
     const shortcuts = [...new Set(recs.flatMap(r => (r?.route?.macCommand?.steps ?? []).filter(s => s?.cmd?.kind === 'shortcut' && typeof s.cmd.name === 'string').map(s => s.cmd.name)))].slice(0, 20);
-    let n = 0;
+    let n = 0, failed = 0, code = !withLabel.length ? 'no-labels' : !labelled.length ? 'all-scored' : 'scored';
     for (const { r, label } of labelled) {
-      if (signal?.aborted || n + night >= READ_SCORE_PER_NIGHT) break;
+      if (signal?.aborted) { code = 'stopped'; break; }
+      if (n + night >= READ_SCORE_PER_NIGHT) { code = 'cap'; break; }
       let read;
       try { read = await commandReader.read(String(r.text.prompt), { shortcuts }, signal); }
-      catch (e) { if (signal?.aborted) throw e; read = { commands: [], error: String(e?.code ?? 'failed'), trace: { why: null, calls: [] } }; }
+      catch (e) { if (signal?.aborted) throw e; failed++; read = { commands: [], error: String(e?.code ?? 'failed'), trace: { why: null, calls: [] } }; }
       readScores.append({ ...scoreRead({ turnId: r.turnId, at: r.at, label, read, kindOf: commandReader.kindOf ?? {} }), scoredAt: now(), passId });
       n++;
     }
-    if (n) journal.append({ type: 'read-score', passId, at: now(), stepId, scored: n });
+    journal.append({ type: 'read-score', passId, at: now(), stepId, scored: n, failed, labelled: withLabel.length, waiting: labelled.length, testRun: all.filter(r => r?.replay === true).length, scriptedSpoken: recs.filter(r => tr.turn(r)).length, code });
     return [];
   }
   /** v6.8.8.8 s8 (Gate M2, N2): the week's own turns the private cloud answered and Ty re-asked or corrected (frictionOf),
@@ -518,27 +527,34 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
    *  own cap within sleep's. Kept as a working habit with `source: 'reference'` (the private cloud's prompt only). */
   async function learnFromReference(passId, stepId, signal) {
     if (!pcc) return [];
+    /* v6.8.8.8 s9 (Y8): what the teacher did this pass, journaled once (counts and codes, never words): the paid turns that
+       qualified (pairs), the free answers it made, the differences found by kind, the candidates, how many were kept, the
+       code for why none was, and whether one of his lessons' rows was waiting. */
+    const sum = { qualified: 0, free: 0, diffs: {}, candidates: 0, kept: 0, why: null, lessonWaiting: false };
+    const summed = (out) => { journal.append({ type: 'teacher-sum', passId, at: now(), stepId, ...sum, why: sum.kept ? null : sum.why ?? (sum.qualified ? (sum.candidates ? 'not-kept' : 'no-candidate') : 'no-paid-turns') }); return out; };
     let recs = []; try { recs = ownTurns() ?? []; } catch { recs = []; }
     const st = readState(), labels = { ...(st.teacherLabels ?? {}) };
-    const say = (verdict, why, extra = {}) => journal.append({ type: 'dream', passId, at: now(), stepId, what: 'teacher', verdict, why, ...extra });
+    const say = (verdict, why, extra = {}) => { if (verdict !== 'kept') sum.why = String(why ?? verdict).split(':')[0]; journal.append({ type: 'dream', passId, at: now(), stepId, what: 'teacher', verdict, why, ...extra }); };
     let pairs = teacherPairs(recs, teacherRows(), { now: now() });
+    sum.qualified = pairs.length;
+    sum.lessonWaiting = teacherRows().some(r => r.askedFor && !Object.prototype.hasOwnProperty.call(labels, r.askedTurnId));
     // M2: the free answers (Ty's lessons carry theirs).
     const freeMade = teacher.rows().filter(r => r.kind === 'free' && r.at > now() - PCC_NIGHT_MS).length;
     let freeLeft = Math.max(0, TEACHER_FREE_PER_NIGHT - freeMade);
     for (const p of pairs) {
-      if (signal?.aborted) return [];
+      if (signal?.aborted) { sum.why = 'stopped'; return summed([]); }
       if (p.free || freeLeft <= 0) continue;
       if (teacherBudget(teacherUsed()).left <= 0) { say('waiting', 'teacher-budget'); break; }
       const r = await pccAsk(passId, 'teacher-free', p.request.messages, signal, { tools: p.request.tools ?? null, evenQuiet: true });
       if (r.text == null) { say('waiting', `free:${r.why ?? 'failed'}`); break; }
-      freeLeft--;
+      freeLeft--; sum.free++;
       teacher.append({ kind: 'free', askedTurnId: p.askedTurnId, at: now(), text: r.text.slice(0, 4000), tool: r.tool });
       p.free = { text: r.text, tool: r.tool, at: now(), by: 'sleep' };
     }
     // M3: how they differ (cached per turn, so no pair is judged twice).
     let judged = 0;
     for (const p of pairs) {
-      if (signal?.aborted) return [];
+      if (signal?.aborted) { sum.why = 'stopped'; return summed([]); }
       if (!p.free || Object.prototype.hasOwnProperty.call(labels, p.askedTurnId) || judged >= HABIT_LABELS_PER_PASS) continue;
       const toolDir = toolDirection(p.reference?.tool, p.free.tool);
       if (toolDir) { labels[p.askedTurnId] = referenceLabel(p, { toolDir }); continue; }
@@ -548,6 +564,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       if (v === undefined) continue;   // Apple did not answer: asked again another night
       labels[p.askedTurnId] = referenceLabel(p, { values: v });
     }
+    for (const p of pairs) { const l = labels[p.askedTurnId]; if (l?.category) sum.diffs[l.category] = (sum.diffs[l.category] ?? 0) + 1; }
     const keys = Object.keys(labels); for (const k of keys.slice(0, Math.max(0, keys.length - 400))) delete labels[k];
     writeState({ teacherLabels: labels });
     // M4: candidates through the habits' own path.
@@ -556,6 +573,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
     const candidates = habitCandidates(labelled, { now: now(), known: live, dismissed: st.dismissed ?? [] })
       .filter(c => !(st.tried ?? {})[c.key] || (st.tried[c.key].evidenceAt ?? 0) < c.evidenceAt)
       .map(c => ({ ...c, sources: c.sources.slice(0, TEACHER_DREAM_SOURCES), model: c.sources.find(x => x.model)?.model ?? null, askedFor: c.sources.filter(x => x.askedFor).length }));
+    sum.candidates = candidates.length;
     const cut = (e) => { if (signal?.aborted) throw e; return UNAVAILABLE; };
     const out = [];
     for (const c of candidates.slice(0, TEACHER_HABITS_PER_PASS)) {
@@ -582,6 +600,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       const keptIds = new Set([...slice.kept.map(h => h.id), ...all.filter(h => h.seat !== 'deep').map(h => h.id)]);
       if (!keptIds.has(habit.id)) { fail('no-room'); continue; }
       writeHabits(all.filter(h => keptIds.has(h.id)));
+      sum.kept++;
       say('kept', null, { key: c.key, proposed, judged: c.category === 'tool-order' ? 'rules' : 'afm', pairs: test.pairs, withWins: test.withWins });
       out.push(record({ kind: 'working-habit', passId, stepId, intent: c.intent, habit, candidateId: c.key, candidateKey: c.key, text,
         reason: `Compared with ${c.model ?? 'the paid model'}'s answers in ${c.conversations} conversations, her private cloud answered differently the same way (${c.category}, ${c.direction}).`,
@@ -589,7 +608,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
         brains: proposed === 'pcc' ? (c.category === 'tool-order' ? BRAINS.pccRules : BRAINS.pccAfm) : BRAINS.afmAfm }));
       for (const d of slice.dropped) out.push(record({ kind: 'working-habit', passId, stepId, intent: d.intent, habit: d, removed: true, text: d.text, reason: 'The habits layer is full; the oldest unproven habit left first.' }));
     }
-    return out;
+    return summed(out);
   }
   /* v6.8.8.3 Gate F: CHOOSE (Apple on device, a typed choice): which of the page's controls a step means, when its label
      is not on the page. The host validates the pick (practice-run.mjs). */
@@ -982,6 +1001,9 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       if (r.type === 'pcc') p.privateCloud.calls++;
       else if (r.type === 'heavy') p.heavy = { ...(p.heavy ?? { asked: false, window: false }), stop: r.stop ?? null, label: r.label ?? null, candidates: r.candidates ?? 0, arms: r.arms ?? 0, cases: r.cases ?? 0, decisions: r.decisions ?? 0, supported: r.supported ?? 0, kept: r.kept ?? 0, libraryLookedUp: r.libraryLookedUp ?? 0, libraryWritten: r.libraryWritten ?? 0, hubLessonsRead: r.hubLessonsRead ?? 0, proposed: r.proposed ?? 'none' };
       else if (r.type === 'yield') p.yields++;
+      // v6.8.8.8 s9 (Y7, Y8): the read-score step's and the teacher's own counts for this pass (codes and numbers only).
+      else if (r.type === 'read-score') p.readScore = { scored: r.scored ?? 0, failed: r.failed ?? 0, labelled: r.labelled ?? 0, waiting: r.waiting ?? 0, testRun: r.testRun ?? 0, scriptedSpoken: r.scriptedSpoken ?? 0, code: r.code ?? null };
+      else if (r.type === 'teacher-sum') p.teacher = { qualified: r.qualified ?? 0, free: r.free ?? 0, diffs: r.diffs ?? {}, candidates: r.candidates ?? 0, kept: r.kept ?? 0, why: r.why ?? null, lessonWaiting: r.lessonWaiting === true };
       else if (r.type === 'done' && r.verdict) p.verdicts.push({ kind: p.stepKinds[r.stepId] ?? 'step', kept: r.verdict.keep === true, why: r.verdict.keep === true ? null : String(r.verdict.why ?? 'not-kept').slice(0, 60) });
       else if (r.type === 'practice') p.practice.push({ scenario: r.scenario ?? null, passed: r.passed === true, steps: r.steps ?? null, retries: r.retries ?? null, why: r.why ?? null });
       else if (r.type === 'finished') { p.finished = true; p.finishedAt = r.at; p.durationMs = Math.max(0, r.at - p.startedAt); if (Number.isFinite(r.pccCalls)) p.privateCloud.calls = r.pccCalls; }

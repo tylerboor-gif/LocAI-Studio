@@ -26,8 +26,7 @@
 
 /** v6.8.7.1 Gate 4 (D5): the context packer's record of one model request (context/budget.ts packs it). Defined here so
  * this module stays a closed pure chain (v6.8.7.1.1); budget.ts imports these types from here. */
-import { deepLabelOf, hybridLabel, reasonInBrainTerms, type DeepBrainValue } from './brains/deepBrainNames';
-import { whoReadLabel } from './conversationBrains';
+import { deepLabelOf, hybridLabel, reasonInBrainTerms, whoReadLabel, type DeepBrainValue } from './brains/deepBrainNames';
 /** v6.8.8.2 Gate F (F4): a route's own reason texts read in the brain that sat in the deep seat (LocAI's text, never hers).
  *  v6.8.8.4 A5 (Ty, 11-30: "Needs fresh information: Qwen answers through its approved tools" on a private-cloud session).
  *  Cause: the rewrite ran only when the route recorded its seat, and a turn the deep seat never answered (a web lookup, a
@@ -369,7 +368,7 @@ export interface TaiTurnRoute {
   paidModel?: string;
   /** v6.8.8.7 s4 (H5, C5): a Mac command LocAI ran (or asked about): which, what came of it, and who read it (the on-device command read or the deep brain's tool). */
   /** v6.8.8.7 s5 (F7): under deep brain first, the on-device command read asked before the deep brain: how, its time, what it named. */
-  commandFirst?: { /** v6.8.8.8 s4 (Gate R), s7 (A3), s7B (Gate L): router/commandRead.ts COMMAND_READ_CANDIDATES, the live form only (named here: this module imports nothing) */ way: 'simple'; ms: number; command: string; /** v6.8.8.8 s6 (G6): the kinds it named, held back (a kind it may not act on), and whether a deep brain was asked */ named?: string[]; heldBack?: boolean; deepAsked?: boolean; /** s7 (A1, O1): why there was no command (which word was not his), and how two were put in his order */ why?: string; order?: 'model' | 'words' | 'unknown'; /** v6.8.8.8 s3 (R1): the first question's own time, and the kind it named */ firstMs?: number; first?: string; /** v6.8.8.8 s8 (X6): whether that yes or no ran on a session prewarmed for it (absent: LocAI Senses did not say) */ firstPrewarmed?: boolean; /** v6.8.8.8 s8 (V2): the yes or no was asked on his partial while he finished (floor/earlyStart.ts) */ firstEarly?: boolean };
+  commandFirst?: { /** v6.8.8.8 s4 (Gate R), s7 (A3), s7B (Gate L): router/commandRead.ts COMMAND_READ_CANDIDATES, the live form only (named here: this module imports nothing) */ way: 'simple'; ms: number; command: string; /** v6.8.8.8 s6 (G6): the kinds it named, held back (a kind it may not act on), and whether a deep brain was asked */ named?: string[]; heldBack?: boolean; deepAsked?: boolean; /** s7 (A1, O1): why there was no command (which word was not his), and how two were put in his order */ why?: string; order?: 'model' | 'words' | 'unknown'; /** v6.8.8.8 s3 (R1): the first question's own time, and the kind it named */ firstMs?: number; first?: string; /** v6.8.8.8 s8 (X6): whether that yes or no ran on a session prewarmed for it (absent: LocAI Senses did not say) */ firstPrewarmed?: boolean; /** v6.8.8.8 s8 (V2): the yes or no was asked on his partial while he finished (floor/earlyStart.ts) */ firstEarly?: boolean; /** s9 (Y6): it had finished before the close; what the turn waited for it after the close; why none was used */ earlyInHand?: boolean; earlyWaitMs?: number; earlyMiss?: 'none-begun' | 'other-words' | 'other-question' | 'failed' };
   macCommand?: { kind: string; outcome: string; by: 'command-read' | 'deep-brain'; /** v6.8.8.7 s5 (F6): the second command, in his order */ then?: { kind: string; outcome: string }; /** F6: a second command not run (after a question or a failure) */ notRun?: string;
     /** v6.8.8.8 s4 (X1): each command LocAI ran, asked or declined on this turn, with its details and LocAI's own line for it,
      *  so the next deep turn is given it as an earlier tool call of hers with its result (qwenResponder.ts history). */
@@ -1060,7 +1059,7 @@ export function routeChip(route: TaiTurnRoute | undefined): string {
   if (route.cloud) return cloudChip(route.cloud);
   /* v6.8.8.8 s8 (Gate X3). Cause (Ty's first spoken run, 12-12): a turn the on-device read took (tier apple-model,
      answeredBy none, macCommand.by 'command-read') was said as "Apple routed in ? → the deep brain", though no deep brain was
-     asked. A turn LocAI did says who read it, as the Turns tab does (conversationBrains.ts whoReadLabel). */
+     asked. A turn LocAI did says who read it, as the Turns tab does (brains/deepBrainNames.ts whoReadLabel). */
   const who = whoReadLabel({ route: route as Parameters<typeof whoReadLabel>[0]['route'] });
   if (who) return who;
   const s = (ms: number | null | undefined) => (ms == null ? null : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);

@@ -20,6 +20,33 @@ export function runsCiProblem(message, sha = 'HEAD') {
   const found = skipMarkersIn(message);
   return found.length ? `PREFLIGHT_SKIP_MARKER: ${sha} is meant to run CI but its message contains ${found.map(m => JSON.stringify(m)).join(', ')}; GitHub would skip the push. Say "the skip marker" in words, in a new commit.` : null;
 }
+/* v6.8.8.8 session 9 (Y10, Ty 12-12: "Those sorts of issues should be watched for by the sub agents in advance of pushes").
+   Session 8's PAUSE run went red on two test files that read source files the push had changed (a guard on
+   sessionProtocol.ts's imports, a coverage test on the sleep dry run). Before a push that runs CI, every test file that
+   reads a source file the push changes is run by a Sonnet agent (house rule 20), and the push waits for those. `--runs-ci`
+   lists them: a test file reads a source file when it names its path, as `<folder>/<name>` without the extension (an
+   import such as '../../src/utils/tai/router/commandRead' or a read of 'src/utils/tai/router/commandRead.ts'). */
+const TEST_FILE = /(^tests\/.*\.(ts|tsx|mjs)$)|(\.test\.mjs$)/;
+/** The test files that name a changed source file's `<folder>/<name>` (sorted; a changed test file is listed itself). Pure. */
+export function testsReadingChanged(changed, testFiles, read) {
+  const keys = changed.filter(f => /\.(ts|tsx|mjs|js|json|swift|css)$/.test(f) && !TEST_FILE.test(f)).map(f => f.replace(/\.[a-z]+$/, '').split('/').slice(-2).join('/'));
+  const out = new Set(changed.filter(f => TEST_FILE.test(f) && testFiles.includes(f)));
+  for (const t of testFiles) { let text = ''; try { text = read(t); } catch { continue; } if (keys.some(k => text.includes(k))) out.add(t); }
+  return [...out].sort();
+}
+function listFiles(dir) {
+  const out = [];
+  for (const e of readdirSync(dir, { withFileTypes: true })) { const p = `${dir}/${e.name}`; if (e.name === 'node_modules' || e.name.startsWith('.')) continue; if (e.isDirectory()) out.push(...listFiles(p)); else out.push(p); }
+  return out;
+}
+/** The test files a push meant to run CI must run first: those reading what changed since the branch's upstream. */
+export function pushTestFiles() {
+  // What the branch's upstream does not have: committed or not, and new files not yet added.
+  const diff = spawnSync('git', ['diff', '--name-only', '@{upstream}'], { encoding: 'utf8' }), added = spawnSync('git', ['ls-files', '--others', '--exclude-standard'], { encoding: 'utf8' });
+  const changed = [...new Set([...(diff.status === 0 ? diff.stdout.split('\n') : []), ...(added.status === 0 ? added.stdout.split('\n') : [])].filter(Boolean))];
+  const tests = [...listFiles('tests'), ...listFiles('scripts')].filter(f => TEST_FILE.test(f));
+  return { changed: changed.length, files: testsReadingChanged(changed, tests, read) };
+}
 function original(path) {
   const r = spawnSync('git', ['show', BASE + ':' + path], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
   if (r.status !== 0) throw new Error('PREFLIGHT_SOURCE_UNAVAILABLE: ' + path);
@@ -186,6 +213,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     // refused before it goes up (run 48997211178 went red on DOC_SIZE alone).
     const hygiene = runsCiHygieneProblem();
     if (hygiene) { console.error(hygiene); process.exit(1); }
+    // s9 (Y10): the test files a Sonnet agent runs before this push (house rule 20).
+    const push = pushTestFiles();
+    console.log(`PUSH_TEST_FILES (${push.files.length}, reading ${push.changed} changed files; run each before the push):\n${push.files.join('\n')}`);
   }
   runPreflight({ native: collectNative || process.argv.includes('--native'), collectNative })
     .then(r => { if (r.native_failures?.length) { for (const n of r.native.filter(x => x.status === 'FAIL')) console.error(n.error); process.exitCode = 1; } })

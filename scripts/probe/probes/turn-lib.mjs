@@ -206,6 +206,9 @@ export function vocabularyMetrics(ev) {
   for (const [k, name] of [['compiled', 'vocabularyCompiled'], ['musicAsked', 'vocabularyMusicAsked'], ['musicCompiled', 'vocabularyMusicCompiled']]) if (typeof v[k] === 'boolean') out[name] = v[k];
   if (typeof v.error === 'string') out.vocabularySetFailed = v.error === 'set-context-failed';
   if (typeof v.musicError === 'string') out.vocabularyMusicUnreadable = v.musicError === 'library-unreadable';
+  /* v6.8.8.8 s9 (Y4): 0 shortcuts given says which: none of his approved shortcuts qualify ("none approved": the page had
+     his Mac-side preferences when it read them), or they were read before those had loaded. */
+  if (typeof v.shortcutsLoaded === 'boolean') { out.vocabularyShortcutsLoaded = v.shortcutsLoaded; if (v.shortcuts === 0) out.vocabularyShortcutsNoneApproved = v.shortcutsLoaded; }
   return out;
 }
 
@@ -252,6 +255,13 @@ export function turnTimesMetrics(records) {
   }
   out.commandTurns = uniq.filter((r) => r.breakdown.first === 'command').length;
   out.commandEarly = uniq.filter((r) => r.breakdown.commandEarly === true).length;
+  /* v6.8.8.8 s9 (Y6): of the turns the read asked about, how many had its yes or no in hand at the close, and the wait it
+     added when it was not (median and largest, ms). */
+  const asked = uniq.filter((r) => typeof r.breakdown.readInHand === 'boolean');
+  out.readAsked = asked.length; out.readInHand = asked.filter((r) => r.breakdown.readInHand === true).length;
+  const waits = asked.filter((r) => r.breakdown.readInHand !== true && Number.isFinite(r.breakdown.readWaitMs)).map((r) => r.breakdown.readWaitMs).sort((a, b) => a - b);
+  out.readWaitedTurns = waits.length;
+  if (waits.length) { out.readWaitMedianMs = Math.round(waits[(waits.length - 1) >> 1]); out.readWaitMaxMs = Math.round(waits.at(-1)); }
   const unfound = TURN_SENTENCES.filter((s) => !by.get(s.id).length);
   out.unfoundSentences = unfound.length; out.unmatchedRecords = unmatched.length;
   for (const s of unfound) {

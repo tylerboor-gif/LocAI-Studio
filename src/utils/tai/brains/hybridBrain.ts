@@ -317,7 +317,16 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
      `work_size`; `hub_request` while TAI has Hub jobs), and the decision's answer is acted on below. */
   const hubNow = (): HubSense | null => (opts.hub === undefined ? hubSense() : opts.hub);
   const hubState = (f: HubFact | null | undefined) => (f ? { hub: { fact: f.fact, jobs: f.jobs } } : {});
+  /* v6.8.8.8 s9 (Y6). Cause: under deep brain first the on-device decision is never asked (the turn goes to the command
+     read, then the deep seat), yet this early work asked Apple's model for it on every stable partial, at the same moment
+     as the command read's yes or no (registerEarlyCommandGate below): two decisions on the one on-device model, where the
+     probe measures the yes or no alone (0.4 s; 0.5 to 1.1 s live). A turn the early yes or no is begun for begins no early
+     routing decision. */
+  /** V2, Y6: a turn the command read's yes or no is begun early for (it would be read on this Mac first, deep brain first). */
+  const earlyGateWhen = (text: string): boolean => !opts.commandFirst && appleReady && commandReadNow() != null && turnArrangement() === 'deep-first' && !!opts.deepFirstReady && !deterministicIntent(text)
+    && !(calendarReadRequest(text) || calendarToolRequest(text) || lookFor(text) || lookRequest(text) || lookClarifying() || fileSearchRequest(text));
   const unregisterEarly = registerEarlyWork<EarlyDecision | null>('routing-decision', async (text, signal) => {
+    if (earlyGateWhen(text)) return null;
     const state = waitsOnDecision(text);
     if (!state) return null;
     // F2: a turn after one Qwen answered is a follow-up, judged with the exchange it continues. R5: so is a turn after
@@ -331,8 +340,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
      rules as `unrecognised` below that the words alone can tell). Only the yes or no: the reader's tool session runs on the
      final words (readCommandsFirst adopts the early answer only for the same question about the same words). A brain given
      its own command read (opts.commandFirst) begins nothing early. */
-  const unregisterEarlyCommand = opts.commandFirst ? () => undefined : registerEarlyCommandGate(text => appleReady && turnArrangement() === 'deep-first' && !!opts.deepFirstReady && !deterministicIntent(text)
-    && !(calendarReadRequest(text) || calendarToolRequest(text) || lookFor(text) || lookRequest(text) || lookClarifying() || fileSearchRequest(text)));
+  const unregisterEarlyCommand = opts.commandFirst ? () => undefined : registerEarlyCommandGate(text => earlyGateWhen(text));
   const brain: HybridBrain = {
     manifest: BRAIN_MANIFESTS['qwen-apple-hybrid'],
     source: 'qwen-apple', get label() { return opts.label?.() ?? 'Qwen + Apple Intelligence'; }, streaming: true,   // v6.8.8.2 Gate F (F4): the host names the deep brain
@@ -536,7 +544,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         const first = context.turnSettled !== false ? await timedWait(id, 'command-first', (opts.commandFirst ?? readCommandsFirst)(text, context.signal)).catch(e => { if (context.signal?.aborted) throw e; return null; }) : null;
         // v6.8.8.8 s6 (G6): the record says the read ran, what it named, whether it was held back, and whether a deep brain was asked.
         // One record, written once it is known whether a deep brain is asked.
-        const firstRoute = (deepAsked: boolean) => first && context.onRoute?.({ commandFirst: { way: first.way, ms: first.ms, firstMs: first.firstMs, first: first.first, command: first.commands[0]?.kind ?? 'none', named: first.named, ...(first.heldBack ? { heldBack: true } : {}), ...(first.why ? { why: first.why } : {}), ...(first.order ? { order: first.order } : {}), ...(typeof first.firstPrewarmed === 'boolean' ? { firstPrewarmed: first.firstPrewarmed } : {}), ...(first.firstEarly ? { firstEarly: true } : {}), deepAsked } } as import('../sessionProtocol').TaiTurnRoute);
+        const firstRoute = (deepAsked: boolean) => first && context.onRoute?.({ commandFirst: { way: first.way, ms: first.ms, firstMs: first.firstMs, first: first.first, command: first.commands[0]?.kind ?? 'none', named: first.named, ...(first.heldBack ? { heldBack: true } : {}), ...(first.why ? { why: first.why } : {}), ...(first.order ? { order: first.order } : {}), ...(typeof first.firstPrewarmed === 'boolean' ? { firstPrewarmed: first.firstPrewarmed } : {}), ...(first.firstEarly ? { firstEarly: true, earlyInHand: !!first.earlyInHand, earlyWaitMs: first.earlyWaitMs ?? 0 } : {}), ...(first.earlyMiss ? { earlyMiss: first.earlyMiss } : {}), deepAsked } } as import('../sessionProtocol').TaiTurnRoute);
         // v6.8.8.8 s4 (R4): what the read named and LocAI could not do (no match), told to the deep brain the turn goes on to.
         let tried = first?.commands.length ? null : first?.tried ?? null, before = '';
         if (first?.commands.length) {

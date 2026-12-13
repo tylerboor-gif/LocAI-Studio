@@ -32,6 +32,9 @@ export function nightReport({ passes = [], memories = [], noticeRows = [], scrip
       startedAt: num(p.startedAt), finished: p.finished === true, quiet: p.quiet === true, steps: num(p.steps), yields: num(p.yields),
       pccCalls: num(p.privateCloud?.calls), changes: changes.length, undone: changes.filter((c) => c?.undoneAt).length,
       heavy: p.heavy ? { asked: p.heavy.asked === true, stop: p.heavy.stop ? code(p.heavy.stop) : null } : null, notKept,
+      // v6.8.8.8 s9 (Y7, Y8): the read-score step and the teacher, per pass (absent: the step did not run in that pass).
+      read: p.readScore ? { scored: num(p.readScore.scored), failed: num(p.readScore.failed), labelled: num(p.readScore.labelled), testRun: num(p.readScore.testRun), code: p.readScore.code ? code(p.readScore.code) : null } : null,
+      teacher: p.teacher ? { qualified: num(p.teacher.qualified), free: num(p.teacher.free), diffs: Object.fromEntries(Object.entries(p.teacher.diffs ?? {}).map(([k, v]) => [code(k), num(v)])), candidates: num(p.teacher.candidates), kept: num(p.teacher.kept), why: p.teacher.why ? code(p.teacher.why) : null, lessonWaiting: p.teacher.lessonWaiting === true } : null,
     };
   });
   const made = (Array.isArray(memories) ? memories : []).filter((m) => m && num(m.createdAt) >= since && m.kind !== 'handover');
@@ -87,6 +90,27 @@ export function nightMetrics(r) {
   // v6.8.8.8 s8 (R3): the week's read on this Mac, in totals (the per-kind numbers are on Check-up › Health).
   const rs = r?.readScore;
   if (rs) { out.readSentences = num(rs.sentences); out.readRight = num(rs.right); out.readWrong = num(rs.wrong); out.readFalseStarts = num(rs.falseStarts); out.readMissed = num(rs.missed); out.readNone = num(rs.none); out.readStray = num(rs.stray); }
+  const ok = Object.entries(out).filter(([k, v]) => METRIC.test(k) && (typeof v === 'boolean' || Number.isFinite(v)));
+  return ok.length <= 64 ? Object.fromEntries(ok) : { ...Object.fromEntries(ok.slice(0, 63)), metricsDropped: ok.length - 63 };
+}
+
+/** v6.8.8.8 s9 (Y7, Y8): the night's read-score step and teacher as receipt metrics (stage night-1, result `night1-learn`),
+ *  per pass for the newest NIGHT_PASSES_SHOWN passes: the score's scored, labelled and test-run counts and its code; the
+ *  teacher's qualified paid turns, free answers, differences by kind, candidates, kept, why none was kept, and whether a
+ *  lesson's rows were waiting. Counts and codes only. Pure. */
+export function nightLearnMetrics(r) {
+  const out = {}, passes = (Array.isArray(r?.passes) ? r.passes : []).slice(0, NIGHT_PASSES_SHOWN);
+  out.readStepPasses = passes.filter((p) => p.read).length; out.teacherPasses = passes.filter((p) => p.teacher).length;
+  out.lessonWaiting = passes.some((p) => p.teacher?.lessonWaiting === true);
+  passes.forEach((p, i) => {
+    const pre = `p${i + 1}`;
+    if (p.read) { out[`${pre}ReadScored`] = num(p.read.scored); out[`${pre}ReadLabelled`] = num(p.read.labelled); out[`${pre}ReadTestRun`] = num(p.read.testRun); out[`${pre}ReadFailed`] = num(p.read.failed); if (p.read.code) out[`${pre}Read${pascal(p.read.code)}`.slice(0, 48)] = true; }
+    if (p.teacher) {
+      out[`${pre}TeachQualified`] = num(p.teacher.qualified); out[`${pre}TeachFree`] = num(p.teacher.free); out[`${pre}TeachCandidates`] = num(p.teacher.candidates); out[`${pre}TeachKept`] = num(p.teacher.kept);
+      for (const [k, v] of Object.entries(p.teacher.diffs ?? {})) out[`${pre}TeachDiff${pascal(k)}`.slice(0, 48)] = num(v);
+      if (p.teacher.why) out[`${pre}TeachWhy${pascal(p.teacher.why)}`.slice(0, 48)] = true;
+    }
+  });
   const ok = Object.entries(out).filter(([k, v]) => METRIC.test(k) && (typeof v === 'boolean' || Number.isFinite(v)));
   return ok.length <= 64 ? Object.fromEntries(ok) : { ...Object.fromEntries(ok.slice(0, 63)), metricsDropped: ok.length - 63 };
 }

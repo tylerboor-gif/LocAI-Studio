@@ -2,23 +2,12 @@
 // TIA › Activity › Conversations labelled every hybrid conversation by its session mode ("Qwen + Apple Intelligence"),
 // whoever answered. The label now follows the turns' own records: each reply's route says which brain answered
 // (`answeredBy`, and `deepBrain` for the deep seat, brains/deepBrainNames.ts). Read from fields, never from her words.
-import { deepLabelOf } from './brains/deepBrainNames';
+import { deepLabelOf, whoReadLabel } from './brains/deepBrainNames';
 
 type TurnLike = { role?: string; source?: string; route?: { answeredBy?: string; deepBrain?: unknown; paidModel?: unknown; cloud?: { state?: string } | null; macCommand?: { by?: unknown } | null } | null };
-/* v6.8.8.8 s7B (F7): a turn LocAI ran a Mac command on says who read it and who did it. TIA › Activity said "Rules only"
-   for a turn a deep brain read and LocAI ran (answeredBy "none", with a deepBrain): her deep brain read his sentence and
-   called the tool; LocAI ran it and said what happened. One label, read by the Turns tab, Conversations and the session's
-   evidence, for the private cloud, Cloud Pro, the paid brain and the on-device read. */
-/** F7: who read a turn and who did it, when LocAI did it ("Private cloud read it; LocAI did it"; the on-device read: "Apple
- *  on device read it; LocAI did it"); null for any other turn. Pure. */
-export function whoReadLabel(t: { answeredBy?: string | null; route?: TurnLike['route'] }): string | null {
-  if ((t.answeredBy ?? t.route?.answeredBy) !== 'none') return null;
-  const by = t.route?.macCommand?.by, deep = deepLabelOf(t.route);
-  if (by === 'command-read') return 'Apple on device read it; LocAI did it';
-  if (deep) return `${deep} read it; LocAI did it`;
-  if (by === 'deep-brain') return 'The deep brain read it; LocAI did it';
-  return null;
-}
+/* v6.8.8.8 s7B (F7): who read a turn LocAI did. The label lives in brains/deepBrainNames.ts (v6.8.8.8 s9 Y1: the session
+   protocol reads it, and that chain may import only the pure names module); it is re-exported here for the Turns tab. */
+export { whoReadLabel };
 const BY_SOURCE: Readonly<Record<string, string>> = { 'gemini-live': 'Gemini Live', 'xai-realtime': 'Grok Realtime', macgpt: 'MacGPT', 'apple-intelligence': 'Apple on device', 'qwen-local': 'Qwen' };
 
 /** The brain that answered one reply, as a short label; null when the turn does not say (a user turn, a rehearsal line). */

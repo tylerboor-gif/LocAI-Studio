@@ -63,9 +63,15 @@ export function turnBreakdown(stages: TaiTurnRecord['stages'], route?: TaiTurnRe
   const waits = TURN_BREAKDOWN_WAITS.filter(n => out[n] != null);
   if (!waits.length) return null;
   out.largest = waits.reduce((m, n) => (out[n]! > out[m]! ? n : m));
-  const cf = (route as { commandFirst?: { deepAsked?: boolean; command?: string; firstEarly?: boolean } } | null | undefined)?.commandFirst;
+  const cf = (route as { commandFirst?: { deepAsked?: boolean; command?: string; firstEarly?: boolean; earlyInHand?: boolean; earlyWaitMs?: number; firstMs?: number } } | null | undefined)?.commandFirst;
   out.first = cf && cf.deepAsked === false && cf.command && cf.command !== 'none' ? 'command' : 'text';
   if (cf?.firstEarly === true) out.commandEarly = true;
+  // s9 (Y6): the read's yes or no against his turn's close.
+  if (cf) {
+    out.readInHand = cf.firstEarly === true && cf.earlyInHand === true;
+    const wait = cf.firstEarly === true ? cf.earlyWaitMs : cf.firstMs;
+    if (typeof wait === 'number' && Number.isFinite(wait) && wait >= 0) out.readWaitMs = Math.round(wait);
+  }
   return out;
 }
 

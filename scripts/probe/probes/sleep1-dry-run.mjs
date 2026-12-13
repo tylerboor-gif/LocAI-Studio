@@ -81,6 +81,8 @@ export function learningMetrics(b) {
   const pc = b?.privateCloud ?? {};
   out.pccReachable = pc.reachable === true; out.pccMayWrite = pc.mayWrite === true;
   out.pccCallsLeft = num(pc.callsLeft) ?? -1; out.pccPerNight = num(pc.perNight) ?? -1; out.pccUsed24h = num(pc.used) ?? -1;
+  // v6.8.8.8 s9 (Y1b): the teacher's share of the night's private-cloud calls (session 8, Gate M), as counts.
+  out.teacherPerNight = num(pc.teacher?.perNight) ?? -1; out.teacherUsed24h = num(pc.teacher?.used) ?? -1; out.teacherRows = num(pc.teacher?.rows) ?? -1;
   for (const s of APPLE_STATES) out[metricName('pccState', s)] = pc.appleState === s;
   for (const w of PCC_WHY) out[metricName('pccWhy', w)] = pc.why === w;
   out.windowDays = num(b?.windowDays) ?? -1;
