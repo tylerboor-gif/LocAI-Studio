@@ -20,6 +20,8 @@ Words used here. "The read" is the on-device command read (`router/commandRead.t
 | H1, H2 fixes the page tests found | `15a866bc` | `[skip ci]` |
 | Gate H's page tests, then this paperwork and the PAUSE push | filled in after the push | the PAUSE push runs CI; its run and result are filled in after it |
 
+The push check before the PAUSE push (house rule 20, Y10): `preflight --runs-ci` listed 320 test files reading what changed since `9940a7dd` (Gate Y's green CI push). A Sonnet agent ran 319 (two support files under `tests/support/` are not suites): 305 pass; 14 fail only for want of Swift in the container (the CI Mac runs them: `tai-ambient`, `tai-senses`, `tai-voice-bargein`, `tai-voice-yield`, `v686-iphone-senses`, `v686-mic`, `v686-shortcuts`, `v6861-scribe-capture`, `v6862-apple-tools`, `v687-hands-rules`, `v6886-s5a-gate-k`, `v6886-s5b-gate-r-voice`, `v6888-s8-gate-v`, `v6888-s9-hands-front-native`); `v6873-replicator` timed out once under the batch's load and passed alone. `npx tsc -b` and `node scripts/preflight.mjs` are clean.
+
 ## Gate Y: session 8's leftovers (all DONE)
 
 | Item | State | Cause, change and proof |
