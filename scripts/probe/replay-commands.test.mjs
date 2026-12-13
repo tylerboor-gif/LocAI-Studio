@@ -301,7 +301,7 @@ test('the dataset is made up: single commands of every kind, sentences that must
     switch (w.kind) {
       case 'open_app': assert.ok(w.name, id); break;
       case 'media': assert.ok(['music', 'tv', 'spotify'].includes(w.app) && ['play', 'pause', 'next', 'previous'].includes(w.action), id); assert.ok(!('what' in w) && !('whatIs' in w), `${id}: a control names nothing (D7)`); break;
-      case 'play': assert.ok(['music', 'spotify'].includes(w.app), `${id}: a named play is in Music or Spotify`); assert.ok(w.what, id); assert.ok(['artist', 'album', 'song', 'playlist', 'unsure'].includes(w.whatIs), id); assert.ok(!('action' in w), `${id}: a named play has no action`); break;
+      case 'play': assert.ok(['music', 'spotify'].includes(w.app), `${id}: a named play is in Music or Spotify`); assert.ok(w.what, id); assert.ok(!('whatIs' in w) || ['artist', 'album', 'song', 'playlist', 'unsure'].includes(w.whatIs), `${id}: a kind of name, or none (c54's name is the library's)`); assert.ok(!('action' in w), `${id}: a named play has no action`); break;
       case 'timer': assert.ok(['set', 'cancel', 'time_left'].includes(w.action), id); if (w.action === 'set') assert.ok(w.amount > 0 && ['seconds', 'minutes', 'hours'].includes(w.unit), id); break;
       case 'shortcut': assert.ok(ds.shortcuts.includes(w.name), `${id}: a shortcut he has`); break;
       case 'browser': assert.ok(['open', 'search'].includes(w.action) && w.target, id); if (w.browser) assert.ok(ds.browsers.includes(w.browser), `${id}: a browser he has`); break;
@@ -489,7 +489,7 @@ test('a perfect stand-in: the first-set step reads every command it can act on r
   assert.deepEqual(kindsOfMask(m('PassKinds')), [...SAMPLE_KINDS], 'PassKinds names every kind'); assert.deepEqual(passingKinds(r.metrics, p), [...SAMPLE_KINDS]);
   for (const id of ['c52', 'c53']) assert.equal(readsOf(ctx, 'simple').find((x) => x.id === id).right, true, `${id}: a browser search on an engine, with the engine read, is right`);
   assert.deepEqual(t.log.bad, [], 'the stand-in refused nothing LocAI Senses would refuse (schemas, declarations and calls: rule 22)'); assert.deepEqual(t.log.undeclared, [], 'and a perfect read calls only the tools it was given');
-  const said = ctx.out_.join(''); assert.match(said, /  simple, first set \(live\): commands right 52\/53/); assert.ok(!said.includes('Resume the music.') && !ds.commands.some((c) => said.includes(c.text)), 'no sentence is printed');
+  const said = ctx.out_.join(''); assert.match(said, /  simple, first set \(live\): commands right 56\/57/); assert.ok(!said.includes('Resume the music.') && !ds.commands.some((c) => said.includes(c.text)), 'no sentence is printed');
 });
 
 test('what is asked, on both sets: the yes or no once per sentence; on yes the free reader once; nothing on no; nothing else is ever asked', async () => {
@@ -519,13 +519,13 @@ test('both sets are measured and reported apart: cmdSimple… for the first set 
   assert.equal(new Set([...first, ...held].flatMap((x) => Object.keys(x.metrics))).size, [...first, ...held].reduce((n, x) => n + Object.keys(x.metrics).length, 0), 'no key twice in the two steps');
   const rec = records(ctx); assert.deepEqual([...new Set(rec.filter((x) => x.record === 'read').map((x) => x.set))].sort(), ['first', 'held']);
   assert.deepEqual(rec.filter((x) => x.set === 'held' && x.record === 'read').map((x) => x.id.slice(0, 1)).filter((x, i, a) => a.indexOf(x) === i), ['h'], 'the held set\'s records name only its own sentences');
-  assert.ok(sampleSizes(ds).cmdCommands === 53 && sampleSizes(heldDs).cmdCommands === 12);
+  assert.ok(sampleSizes(ds).cmdCommands === 57 && sampleSizes(heldDs).cmdCommands === 12);
   assert.match(ctx.out_.join(''), /Command read, the held set \(never tuned on\): 12 commands, 4 sentences with two, and 8 sentences that must not act/);
 });
 
-test('the real held set is the file the step reads when the run gives none: 53 commands, 36 stays, 12 pairs, and a form reads from it (the sentences are not copied here)', async () => {
+test('the real held set is the file the step reads when the run gives none: 56 commands, 35 stays, 12 pairs, and a form reads from it (the sentences are not copied here)', async () => {
   const real = JSON.parse(readFileSync(join(root, 'scripts', 'probe', SETS.held), 'utf8')), t = twin({ data: real }), ctx = ctxOf(t, { commandSamplesHeld: undefined });
-  assert.deepEqual([real.commands.length, real.stays.length, real.pairs.length], [53, 36, 12], 'the held set\'s counts match the first set\'s');
+  assert.deepEqual([real.commands.length, real.stays.length, real.pairs.length], [56, 35, 12], 'the held set\'s counts (the first set\'s 57, 35 and 12, less the library play c54, which only the first set has)');
   const r = await runHeld(ctx); assert.equal(r.status, 'pass'); assert.equal(r.metrics.cmdHeldSimpleFalseStarts, 0); assert.equal(r.metrics.cmdHeldSimplePairsRight, real.pairs.length);
   assert.ok(r.metrics.cmdHeldSimpleRight >= real.commands.filter((c) => runnable(c.want)).length - 1, 'a perfect read gets (nearly) every command of the file right'); assert.deepEqual(t.log.bad, []);
   assert.equal(t.log.decide.filter((b) => b.args.schema.name === ACT).length, real.commands.length + real.stays.length + real.pairs.length, 'one yes or no for each of its sentences');
@@ -533,11 +533,12 @@ test('the real held set is the file the step reads when the run gives none: 53 c
 
 test('F1 and F2: a play whose name is the play tool\'s own values is not a command; a play or a media command in a sentence naming a browser or an engine, with no browser command read, is not run (c52 and c53, YouTube searches); each is counted apart', async () => {
   const tube = ds.commands.filter((c) => c.id === 'c52' || c.id === 'c53'), play = (what) => [{ name: 'play', arguments: { what, what_is: 'song', app: 'music' } }];
-  const t = twin({ toolFor: (c) => (tube.some((x) => x.id === c.id) ? play(c.want.target) : defaultToolFor(c)) }), ctx = ctxOf(t), [r] = await runSteps(ctx, [runSimple]), m = (k) => r.metrics[`cmdSimple${k}`], reads = new Map(readsOf(ctx, 'simple').map((x) => [x.id, x]));
+  const inLibrary = { ...ds, library: [...ds.library, ...tube.map((c) => c.want.target)] };   // the library check would refuse a name it does not hold first; here the browser check is the one under test
+  const t = twin({ data: inLibrary, toolFor: (c) => (tube.some((x) => x.id === c.id) ? play(c.want.target) : defaultToolFor(c)) }), ctx = ctxOf(t, { commandSamples: inLibrary }), [r] = await runSteps(ctx, [runSimple]), m = (k) => r.metrics[`cmdSimple${k}`], reads = new Map(readsOf(ctx, 'simple').map((x) => [x.id, x]));
   assert.equal(m('BrowserPlay'), 2, 'the two YouTube commands read as plays in Music'); for (const x of tube) { const read = reads.get(x.id); assert.equal(read.commands.length, 0, `${x.id}: nothing run`); assert.match(read.why, /his sentence names .* and nothing was read for it/); }
   assert.equal(m('Right'), ds.commands.filter((c) => runnable(c.want)).length - 2, 'they are not right either'); assert.equal(m('ActedWrong'), 0, 'refused, not wrong');
-  // a play whose "name" is only one of the tool's own values (here its kind, "song")
-  const bare = twin({ act: () => true, toolFor: () => [{ name: 'play', arguments: { what: 'song', what_is: 'song', app: 'music' } }] }), bctx = ctxOf(bare), [br] = await runSteps(bctx, [runSimple]), named = readsOf(bctx, 'simple').filter((x) => /one of the play tool's own values/.test(x.why ?? ''));
+  // a play whose "name" is only one of the tool's own values (here its kind, "song"); with no library given, so the library check (which comes first) does not answer for it
+  const bare = twin({ act: () => true, toolFor: () => [{ name: 'play', arguments: { what: 'song', what_is: 'song', app: 'music' } }] }), bctx = ctxOf(bare, { commandSamples: { ...ds, library: undefined } }), [br] = await runSteps(bctx, [runSimple]), named = readsOf(bctx, 'simple').filter((x) => /one of the play tool's own values/.test(x.why ?? ''));
   assert.ok(named.length > 0 && named.every((x) => x.commands.length === 0), 'refused'); assert.equal(br.metrics.cmdSimplePlayNamed, named.length); assert.equal(br.metrics.cmdSimpleBrowserPlay, 0, 'counted apart');
   assert.deepEqual(t.log.bad, []);
 });
@@ -618,7 +619,7 @@ test('a read that fails is kept and counted: every yes or no failing is a fail w
 test('a timer\'s label left out is its own count, not a wrong action; a stand-in that leaves every label out shows it and does not hold a form back', async () => {
   const t = twin({ toolFor: (c) => defaultToolFor(c).map((x) => { const { label, ...rest } = x.arguments; return { ...x, arguments: x.name === 'timer' ? rest : x.arguments }; }) }), ctx = ctxOf(t), [r] = await runSteps(ctx, [runSimple]);
   const labelled = ds.commands.filter((c) => c.want.kind === 'timer' && c.want.label).length; assert.ok(labelled >= 2);
-  assert.equal(r.metrics.cmdSimpleLabelLeftOut, labelled); assert.equal(r.metrics.cmdSimpleActedWrong, 0); assert.equal(r.metrics.cmdSimpleRight, 52 - labelled, 'not right'); assert.equal(r.metrics.cmdSimpleWrongTimer, 0);
+  assert.equal(r.metrics.cmdSimpleLabelLeftOut, labelled); assert.equal(r.metrics.cmdSimpleActedWrong, 0); assert.equal(r.metrics.cmdSimpleRight, 56 - labelled, 'not right'); assert.equal(r.metrics.cmdSimpleWrongTimer, 0);
 });
 
 /* ══ the verdict (F6) ══ */

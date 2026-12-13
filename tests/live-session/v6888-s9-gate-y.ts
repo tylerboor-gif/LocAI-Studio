@@ -70,7 +70,8 @@ proves({ ...C, id: 'v6888.s9.y2.groundCheck_a_timers_unit_must_be_a_word_he_said
 await provesAsync({ ...C, id: 'v6888.s9.y2.through_readCommand_a_timer_with_a_unit_he_did_not_say_gives_no_command_and_a_check_why', sourceRef: 'router/commandRead.ts readCommand → settle (groundCheck → check: …)' }, async () => {
   const call = (amount: string, unit: string) => [{ name: 'timer', arguments: { action: 'set', amount, unit } }];
   const read = (said: string, calls: Array<{ name: string; arguments: Record<string, unknown> }>) => readCommand(said, { candidate: 'simple', ask: yes, askTools: toolsOf(calls), choices: {} });
-  const bins = await read('Remind me to take the bins out tomorrow at 8 PM', call('8', 'hours'));
+  // s9A (C5): a sentence with a clock time is read again without the timer tool (gate C proves it); this one has none, so the check's why stays
+  const bins = await read('Remind me to take the bins out tomorrow morning', call('8', 'hours'));
   assert.deepEqual(bins.commands, [], 'no command'); assert.ok(bins.trace.why?.startsWith('check:'), `why: ${bins.trace.why}`); assert.match(String(bins.trace.why), /hours/);
   assert.match(String(bins.tried), /did not do it: the timer's unit "hours" is not a word he said/, 'and what was tried goes to the deep brain');
   const two = await read('Set a timer for 2 hours.', call('120', 'minutes'));
@@ -216,11 +217,13 @@ proves({ ...C, id: 'v6888.s9.y4.shortcutPrefs_read_again_when_the_mac_side_prefe
 proves({ ...C, id: 'v6888.s9.y4.vocabularyNow_returns_shortcuts_playlists_artists_albums_and_loaded_with_the_limits_30_20_40_20', sourceRef: 'appleSpeechAdapter.ts vocabularyNow' }, () => {
   const n = (p: string, k: number) => Array.from({ length: k }, (_, i) => `${p} ${i}`);
   const v = vocabularyNow(() => n('Shortcut', 45).map(name => ({ name })), () => ({ playlists: n('Playlist', 30), artists: n('Artist', 60), albums: n('Album', 30) }), () => true);
-  assert.deepEqual(Object.keys(v).sort(), ['albums', 'artists', 'loaded', 'playlists', 'shortcuts']);
+  assert.deepEqual(Object.keys(v).sort(), ['albums', 'artists', 'leftOut', 'loaded', 'playlists', 'shortcuts']);   // s9A (E4): leftOut, the filters' counts
   assert.deepEqual([v.shortcuts.length, v.playlists.length, v.artists.length, v.albums.length, v.loaded], [30, 20, 40, 20, true]);
   assert.deepEqual([v.shortcuts[29], v.playlists[19], v.artists[39], v.albums[19]], ['Shortcut 29', 'Playlist 19', 'Artist 39', 'Album 19']);
   const few = vocabularyNow(() => [{ name: 'Lights out' }], () => ({ playlists: ['Morning Drive'], artists: [], albums: ['Low Tide'] }), () => false);
-  assert.deepEqual(few, { shortcuts: ['Lights out'], playlists: ['Morning Drive'], artists: [], albums: ['Low Tide'], loaded: false });
+  const { leftOut, ...rest } = few;   // s9A (E4): leftOut is the filters' counts (shortcutFilterCounts); its own proof is in v6888-s9a-gate-e.ts
+  assert.deepEqual(rest, { shortcuts: ['Lights out'], playlists: ['Morning Drive'], artists: [], albums: ['Low Tide'], loaded: false });
+  assert.ok(leftOut && Object.values(leftOut).every(Number.isInteger), 'whole numbers only');
 });
 
 /* ── Y6: the early yes or no ── */

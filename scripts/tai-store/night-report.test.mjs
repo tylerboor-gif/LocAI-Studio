@@ -52,7 +52,7 @@ test('nightReport: changes by kind, undone, private-cloud calls and yields are c
     pass(30, { privateCloud: { calls: 99 }, changes: [change('playbook')] })] });
   assert.deepEqual(r.changesByKind, { 'decision-lesson': 2, 'memory-retire': 1, 'routing-pin': 1 }, 'the pass outside the window is not counted');
   assert.deepEqual(r.totals, { passes: 2, finished: 1, quiet: 1, heavy: 0, changes: 4, undone: 1, pccCalls: 6, yields: 3 });
-  assert.deepEqual(r.passes[0], { startedAt: NOW - 2 * HOUR, finished: true, quiet: false, steps: 5, yields: 1, pccCalls: 4, changes: 3, undone: 1, heavy: null, notKept: {}, read: null, teacher: null }, 'a pass without the two steps\' rows has read and teacher null');
+  assert.deepEqual(r.passes[0], { startedAt: NOW - 2 * HOUR, finished: true, quiet: false, steps: 5, yields: 1, pccCalls: 4, changes: 3, undone: 1, heavy: null, notKept: {}, readStep: null, read: null, teacher: null }, 'a pass without the steps\' rows has readStep, read and teacher null');
   assert.equal(r.passes[1].finished, false); assert.equal(r.passes[1].quiet, true);
 });
 
@@ -240,8 +240,8 @@ test('nightLearnMetrics: the codes become names: p1ReadWhyAllScored, p1ReadWhyCa
   assert.equal(t.p1TeachWhyNoPaidTurns, true); assert.equal(t.lessonWaiting, false); assert.equal(t.readStepPasses, 0);
   assert.equal(one({ teacher: TEACH({ kept: 1, why: null }) }).p1TeachKept, 1);
   assert.ok(!Object.keys(one({ teacher: TEACH({ kept: 1, why: null }) })).some((k) => k.startsWith('p1TeachWhy')), 'kept: no why');
-  assert.deepEqual(nightLearnMetrics(nightReport({ now: NOW })), { readStepPasses: 0, teacherPasses: 0, lessonWaiting: false });
-  assert.deepEqual(nightLearnMetrics(null), { readStepPasses: 0, teacherPasses: 0, lessonWaiting: false });
+  assert.deepEqual(nightLearnMetrics(nightReport({ now: NOW })), { readStepPasses: 0, teacherPasses: 0, readStepPlanned: 0, readStepRan: 0, lessonWaiting: false });
+  assert.deepEqual(nightLearnMetrics(null), { readStepPasses: 0, teacherPasses: 0, readStepPlanned: 0, readStepRan: 0, lessonWaiting: false });
 });
 test('nightLearnMetrics: only the newest NIGHT_PASSES_SHOWN passes, and never more than 64 metrics however many diff kinds', () => {
   const diffs = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`kind${i}`, i + 1]));

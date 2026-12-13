@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 import { registerEarlyCommandGate, earlyCommandGate, withEarlyGate, readCommandsFirst, createTypedRouter, EARLY_COMMAND_GATE, type CommandReadDeps, type Decide, type Facts } from '../../src/utils/tai/router/router';
 import { READ_KINDS, actQuestionLean, type CommandAsk, type CommandAskTools } from '../../src/utils/tai/router/commandRead';
-import { beginEarly, takeEarly, resetEarlyStartForTests, earlyStats } from '../../src/utils/tai/floor/earlyStart';
+import { beginEarly, takeEarly, earlyBegun, resetEarlyStartForTests, earlyStats } from '../../src/utils/tai/floor/earlyStart';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import { createTurnRecorder, turnBreakdown, TURN_BREAKDOWN_WAITS } from '../../src/utils/tai/telemetry/turnRecorder';
 import { beginTurnTimings, markTurn, resetTurnTimingsForTests } from '../../src/utils/tai/telemetry/turnTimings';
@@ -97,17 +97,19 @@ await provesAsync({ ...C, id: 'v6888.s8.v2.withEarlyGate_a_failed_early_question
   await good(q.instructions, q.schema); assert.equal(calls.length, 2, 'a second question goes to the model');
 });
 
-await provesAsync({ ...C, id: 'v6888.s8.v2.the_hybrid_brain_registers_the_early_gate_only_without_its_own_read_unregisters_it_at_close_and_records_firstEarly', sourceRef: 'brains/hybridBrain.ts registerEarlyCommandGate (opts.commandFirst), close, the commandFirst record (firstEarly)' }, async () => {
+await provesAsync({ ...C, id: 'v6888.s8.v2.the_hybrid_brain_registers_the_early_gate_at_prepare_only_without_its_own_read_unregisters_it_at_close_and_records_firstEarly', sourceRef: 'brains/hybridBrain.ts registerEarlyCommandGate (opts.commandFirst), close, the commandFirst record (firstEarly)' }, async () => {
   const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }), lastReplyRef: () => ({ id: 'r' }), discardReply: () => {}, respond: async () => 'Apple answers.' };
   const deep = { source: 'qwen-local', label: 'deep', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {}, respond: async (_t: string, c: TaiResponderContext) => { c.onText?.('Deep answers.'); return 'Deep answers.'; } };
   const base = { qwen: deep as never, apple: apple as never, hub: null, localBrain: (() => ({ preference: 'automatic', windowBasis: 'runtime-reported' })) as never, qwenHeadStart: () => false, assists: false, decisionHoldMs: 0, lateDecisionCapMs: 0,
     route: createTypedRouter({ decide: (async () => ({ values: { intent: 'quick-fact', fast_lane_ok: true, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false }, ms: 1 })) as unknown as Decide, facts: (async () => ({ values: { request: 'none' }, ms: 1 })) as Facts, rules: async () => ({ rules: [] }) as never, record: () => {} }),
     deepFirstReady: async () => true, prewarmCommandRead: () => undefined };
-  // without its own read: the gate is registered (Apple not ready yet, so it answers nothing); close unregisters it
+  // without its own read: nothing is registered when it is built (s9A C4); prepare registers the gate; close unregisters it
   resetEarlyStartForTests();
-  const plain = createHybridBrain(base as never) as unknown as TaiResponder & { close(): Promise<void> };
-  beginEarly('Pause the music'); assert.equal(earlyStats.begun, 1, 'something was begun');
-  assert.equal(await takeEarly(EARLY_COMMAND_GATE, 'Pause the music'), null, 'Apple not ready: the gate asks nothing');
+  const plain = createHybridBrain(base as never) as unknown as TaiResponder & { prepare(s: AbortSignal): Promise<void>; close(): Promise<void> };
+  beginEarly('Pause the music'); assert.equal(earlyStats.begun, 0, 'built and never prepared: nothing is registered, nothing is begun'); assert.equal(earlyBegun(EARLY_COMMAND_GATE), false);
+  await plain.prepare(new AbortController().signal);
+  beginEarly('Pause the music in the kitchen'); assert.equal(earlyStats.begun, 1, 'prepared: something was begun');
+  assert.equal(earlyBegun(EARLY_COMMAND_GATE), true, 'prepared: the command gate is registered and begun');
   await plain.close(); beginEarly('Pause the music in the hall'); assert.equal(earlyStats.begun, 1, 'after close nothing is registered: nothing more is begun');
   // with its own read (opts.commandFirst): nothing is registered here, and the record says whether the yes or no was the early one
   resetEarlyStartForTests();
