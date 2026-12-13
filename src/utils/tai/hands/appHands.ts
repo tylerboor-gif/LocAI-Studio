@@ -217,7 +217,7 @@ export async function typeInApp(app: string | null, text: string, ctx: Ctx & { /
       if (ctx.signal?.aborted) throw e;
       const err = e as NativeCallError, code = String(err?.code ?? 'failed');
       const line = code === 'never-touch' ? `I don't type in ${app ?? /^(.+?) is on your never-touch list/.exec(String(err?.message ?? ''))?.[1] ?? 'that app'}: it's on your list of apps I never touch.`
-        : code === 'own-only' ? 'Switch to the window you want me to type in.' : code === 'accessibility' ? notReadLine(code, null) : `${String(err?.message ?? `I couldn't find ${where}`).replace(/\.$/, '')}. Nothing was typed.`;
+        : code === 'own-only' ? 'Switch to the window you want me to type in.' : code === 'accessibility' ? "I can't type in your apps yet: macOS hasn't allowed LocAI Senses Accessibility. It's in System Settings › Privacy & Security › Accessibility." : `${String(err?.message ?? `I couldn't find ${where}`).replace(/\.$/, '')}. Nothing was typed.`;
       void record({ act: 'type', app: app ?? 'an app', status: code === 'never-touch' || code === 'accessibility' ? 'refused' : 'failed', reason: `Not typed (${code}).`, evidence: { code, chars: text.length }, ctx });
       return { line, outcome: 'refused' };
     }

@@ -601,6 +601,9 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6888-s9-gate-h-cards.tsx', // v6.8.8.8 s9 Gates H1 and H2 mounted: the typing card's exact text and buttons, the Typing in your apps pill (Ask first), the never-touch card (four seeds always on, an added app removable)
   'tests/live-session/v6888-s9-gate-p.ts', // v6.8.8.8 s9 Track 2 Gate P at the engines' seams: after Ask Cloud Pro the next turn goes to the shortcut (stage line, whole reply) and the one after to the private cloud; under the standing choice a tool turn stays with the private cloud and one without goes to Cloud Pro; a read's tried command goes to the private cloud; Cloud Pro's limit falls back, said once; a missing shortcut says how to add it
   'tests/mounted-ui/v6888-s9-gate-p-ui.tsx', // v6.8.8.8 s9 Track 2 Gate P mounted: the Ask Cloud Pro pill (marks his next message; missing shortcut: the recipe, nothing marked), the Deep brain selector's Cloud Pro (between Private cloud and Qwen, its line, the recipe when missing) and the chip's Cloud Pro count (chosen or used, up by one after an answer)
+  'tests/live-session/v6888-s9a-gate-b.ts', // v6.8.8.8 s9A Track 1 Gate B: LocAI's own window passed over (B2), a browser read's counts (B3), typing bound to the app before the card (B6), his never-touch list pause/take-off (B7), the scan note (B10), the paused lines (B9), at the engine's seam through the real launcher and the stand-in Senses; plus four SOURCE ONLY Swift checks (B1, B4, B5, B6)
+  'tests/live-session/v6888-s9a-name-fold-native.ts', // v6.8.8.8 s9A (C1, C3): compiles Senses/MusicLibrary.swift (Foundation only) and proves Swift nameFold and libraryNear equal the JS twins in music-library.mjs; NOT RUN without a Swift toolchain
+  'tests/live-session/v6888-s9a-b11-voice.ts', // v6.8.8.8 s9A B11 (Swift sim): live speech after her end with a stale recognizer audio start stays his; the same start with no live voice is still her-audio-again
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
@@ -815,6 +818,8 @@ export const REQUIRES_SWIFT_TESTS: readonly string[] = [
   'tests/live-session/v6886-s5b-gate-r-voice.ts',
   'tests/live-session/v6886-s6b-gate-c-voice.ts',
   'tests/live-session/v6888-s8-gate-v-voice.ts',   // v6.8.8.8 s8 Gate V (V6): the barge-in simulation's V6a row
+  'tests/live-session/v6888-s9a-name-fold-native.ts',   // v6.8.8.8 s9A C1, C3: Swift nameFold and libraryNear equal the JS twins
+  'tests/live-session/v6888-s9a-b11-voice.ts',   // v6.8.8.8 s9A B11: the barge-in simulation's B11a and B11b rows
 ];
 export const requiresSwift = (path: string) => REQUIRES_SWIFT_TESTS.includes(path.replace(/\\/g, '/'));
 
