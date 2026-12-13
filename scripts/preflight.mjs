@@ -1,7 +1,7 @@
 // Early metadata/readiness gate for the existing suite runner. No provider calls.
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import { posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import ts from 'typescript';
@@ -31,7 +31,15 @@ const TEST_FILE = /(^tests\/.*\.(ts|tsx|mjs)$)|(\.test\.mjs$)/;
 export function testsReadingChanged(changed, testFiles, read) {
   const keys = changed.filter(f => /\.(ts|tsx|mjs|js|json|swift|css)$/.test(f) && !TEST_FILE.test(f)).map(f => f.replace(/\.[a-z]+$/, '').split('/').slice(-2).join('/'));
   const out = new Set(changed.filter(f => TEST_FILE.test(f) && testFiles.includes(f)));
-  for (const t of testFiles) { let text = ''; try { text = read(t); } catch { continue; } if (keys.some(k => text.includes(k))) out.add(t); }
+  /* v6.8.8.8 s10: a test beside the source names it by its own relative path ("./nightReport.mjs"), never by its folder: the
+     key "tai-store/nightReport" missed scripts/tai-store/night-report.test.mjs and sleep-read.test.mjs, and CI found them
+     (run 49169694697). A test also reads a changed file when it names the file's path relative to its own folder. */
+  const sources = changed.filter(f => /\.(ts|tsx|mjs|js|json|swift|css)$/.test(f) && !TEST_FILE.test(f));
+  const relative = (t, f) => { const r = posix.relative(posix.dirname(t), f).replace(/\.[a-z]+$/, ''); return r.startsWith('.') ? r : `./${r}`; };
+  for (const t of testFiles) {
+    let text = ''; try { text = read(t); } catch { continue; }
+    if (keys.some(k => text.includes(k)) || sources.some(f => { const r = relative(t, f); return text.includes(`'${r}.`) || text.includes(`"${r}.`) || text.includes(`'${r}'`) || text.includes(`"${r}"`); })) out.add(t);
+  }
   return [...out].sort();
 }
 function listFiles(dir) {
