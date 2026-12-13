@@ -1,4 +1,4 @@
-// v6.8.8.8 session 9 (H2.2, H2.6, H2.7) — the harness main for tests/live-session/v6888-s9-hands-front-native.ts.
+// v6.8.8.8 session 9 (H2.2, H2.6, H2.7) — the harness main for the `hands-front` probe stage (scripts/probe/probes/hands-front.mjs), no longer a CI test.
 // Compiled with the whole of LocAI Senses except its own main.swift (the file list of scripts/tai-native/build.mjs), so
 // handsTypingField, handsInsert and handsWindowText here are the ones LocAI Senses runs. Nothing of them is copied.
 // One process, run on the CI Mac, prints one line per check: `PASS name`, `FAIL name — why`, `NOT_RUN reason` (exit 2),
