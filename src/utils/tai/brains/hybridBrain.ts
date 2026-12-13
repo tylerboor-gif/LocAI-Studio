@@ -24,7 +24,7 @@
 // joined sentence.
 import { errandHooks, type ErrandHooks } from '../errands/errand';
 import { errandMissed, takeErrandArmed } from '../errands/armed';
-import { takeDeepPick, type DeepPick } from './deepChoice';
+import { takeDeepPick, askedBrainOf, armCloudPro, askWhatLine, type DeepPick } from './deepChoice';
 import { aboutHimRecall } from '../memory/withMemory';
 import { markTurn, timedWait } from '../telemetry/turnTimings';
 import { noteTurnPath, noteTurnDoing, whileTurnDoing } from '../floor/turnFloor';
@@ -324,6 +324,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
      routing decision. */
   /** V2, Y6: a turn the command read's yes or no is begun early for (it would be read on this Mac first, deep brain first). */
   const earlyGateWhen = (text: string): boolean => !opts.commandFirst && appleReady && commandReadNow() != null && turnArrangement() === 'deep-first' && !!opts.deepFirstReady && !deterministicIntent(text)
+    && !askedBrainOf(text)   // s10 (P2): a brain he asks for by name is never read on this Mac
     && !(calendarReadRequest(text) || calendarToolRequest(text) || lookFor(text) || lookRequest(text) || lookClarifying() || fileSearchRequest(text));
   /* v6.8.8.8 s9A (C4). Cause (reproduced: the page builds a hybrid for a mode it only shows or checks — TaiAppHost's
      transports list, the readiness check and the probe each call adapterFor(mode) and dispose it unprepared): this brain
@@ -422,11 +423,26 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       /* v6.8.8.7 s2 (Gate D2): the private cloud could not answer, she asked him who should, and he pressed a pill: his
          question came again, marked with his pick (deepChoice.ts). LocAI's own rule: that one message goes straight to the
          deep seat (Qwen, or the private cloud again), as the errand pill's message goes to the errand. No model reads it. */
-      const deepPick = (opts.deepPick ?? takeDeepPick)();
+      /* v6.8.8.8 s10 (P2): "Ask Cloud Pro, …" or "Use Cloud Pro …", said or typed, is his pick for this one turn by LocAI's own
+         rule (deepChoice.ts askedBrainOf: LocAI's brain table, the one name rule), taken here before the command read and the
+         routing decision, so the on-device reader is never asked and no private-cloud call is made for it. The brain is
+         asked his words after its name: the address is LocAI's to act on, not part of the question (Cloud Pro handed "Ask
+         Cloud Pro, …" could read it as a request to reach another service and hand the turn over). His message stays whole
+         in the conversation. A mark left from before is spent either way. */
+      const asked = askedBrainOf(text), marked = (opts.deepPick ?? takeDeepPick)();
+      if (asked && !asked.question) {
+        armCloudPro(true);
+        const line = askWhatLine(asked.name), decisionId = `pick-${Date.now().toString(36)}`;
+        context.onRoute?.({ decisionId, answeredBy: 'none', tier: 'rules', host: { kind: 'status', whole: true }, reason: `Ty asked for ${asked.name} by name with nothing after it: his next message goes to ${asked.name} (v6.8.8.8 s10 P2).` } as import('../sessionProtocol').TaiTurnRoute);
+        context.onText?.(line);
+        brain.onEvent?.({ type: 'answered', decisionId, by: 'none' });
+        return settle('none', line);
+      }
+      const deepPick = asked?.pick ?? marked;
       if (deepPick) {
         const decisionId = `pick-${Date.now().toString(36)}`;
-        context.onRoute?.({ decisionId, answeredBy: 'qwen', tier: 'rules', reason: deepPick === 'cloud-pro' ? 'Ty pressed Ask Cloud Pro before this message: Cloud Pro answers it (v6.8.8.8 s9 P1).' : deepPick === 'qwen' ? 'Ty pressed Ask Qwen after the private cloud could not answer: Qwen answers his question.' : deepPick === 'paid' ? 'Ty pressed Ask with the paid model\'s name after the private cloud could not answer: the paid brain answers his question.' : 'Ty pressed Try again after the private cloud could not answer: it is asked again.' } as import('../sessionProtocol').TaiTurnRoute);
-        const out = await qwen.respond(text, await assisted({ ...context, cloudAuto: undefined, deepPick }));
+        context.onRoute?.({ decisionId, answeredBy: 'qwen', tier: 'rules', reason: asked ? `Ty asked ${asked.name} by name: it answers this turn, asked his words after its name (v6.8.8.8 s10 P2).` : deepPick === 'cloud-pro' ? 'Ty asked for Cloud Pro before this message: Cloud Pro answers it (v6.8.8.8 s9 P1, s10 P2).' : deepPick === 'qwen' ? 'Ty pressed Ask Qwen after the private cloud could not answer: Qwen answers his question.' : deepPick === 'paid' ? 'Ty pressed Ask with the paid model\'s name after the private cloud could not answer: the paid brain answers his question.' : 'Ty pressed Try again after the private cloud could not answer: it is asked again.' } as import('../sessionProtocol').TaiTurnRoute);
+        const out = await qwen.respond(asked ? asked.question : text, await assisted({ ...context, cloudAuto: undefined, deepPick }));
         brain.onEvent?.({ type: 'answered', decisionId, by: 'qwen' });
         return settle('qwen', out);
       }
