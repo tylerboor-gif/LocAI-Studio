@@ -78,7 +78,7 @@ export function handsTypeSteps(text, max = HANDS_TYPE_STEP_MAX_CHARS) {
   const out = [];
   let rest = String(text ?? '');
   while (rest.length > max) {
-    const cut = rest.lastIndexOf(' ', max);
+    const cut = rest.lastIndexOf(' ', max - 1);   // a break after this space leaves the step within `max`
     const at = cut > max / 2 ? cut + 1 : max;
     out.push(rest.slice(0, at)); rest = rest.slice(at);
   }
