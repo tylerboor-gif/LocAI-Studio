@@ -173,14 +173,15 @@ proves({ ...C, id: 'v6888.s4.x1.commandToolCall_then_macCommandOf_gives_back_the
   const cmds: MacCommand[] = [{ kind: 'open_app', name: 'Notes' }, { kind: 'media', app: 'music', action: 'play' }, { kind: 'media', app: 'spotify', action: 'next' }, { kind: 'media', app: 'tv', action: 'pause' },
     { kind: 'play', app: 'music', what: 'Made-Up Band', whatIs: 'unsure' }, { kind: 'shortcut', name: 'Yurt Lights On', input: null }, TIMER(30, 'seconds'), TIMER(2, 'hours', 'tea'), { kind: 'cancel_timer', label: null }, { kind: 'cancel_timer', label: 'tea' }, { kind: 'time_left' },
     { kind: 'browser', browser: null, action: 'open', target: 'example.com', engine: null }, { kind: 'browser', browser: 'Safari', action: 'search', target: 'projectors', engine: 'Bing' }, { kind: 'add_event', said: SAID }, { kind: 'add_reminder', said: SAID2 },
-    { kind: 'read_window', app: null }, { kind: 'read_window', app: 'Notes' }, { kind: 'type_text', app: null, text: 'A made-up line.' }, { kind: 'type_text', app: 'TextEdit', text: 'Another made-up line.' }];   // s9 (H1, H2)
+    { kind: 'read_window', app: null }, { kind: 'read_window', app: 'Notes' }, { kind: 'type_text', app: null, text: 'A made-up line.' }, { kind: 'type_text', app: 'TextEdit', text: 'Another made-up line.' },
+    { kind: 'press', app: null, control: 'Save' }, { kind: 'press', app: 'Notes', control: 'File › New Note' }];   // s9 (H1, H2), s10 (H1)
   assert.deepEqual([...new Set(cmds.map(c => c.kind))].sort(), [...MAC_COMMAND_KINDS].sort(), 'every kind is tried');
   const withShortcut = { shortcuts: [{ name: 'Yurt Lights On', approval: 'free' as const }] };
   const offers = { short: offeredNames(turnToolsFor('short', withShortcut)), full: offeredNames(turnToolsFor('full', withShortcut)) }, noShortcuts = { short: SHORT, full: FULL };
   for (const list of ['short', 'full'] as const) for (const cmd of cmds) {
     const said = cmd.kind === 'add_event' ? SAID : cmd.kind === 'add_reminder' ? SAID2 : '';
     const call = commandToolCall(cmd, offers[list]); assert.ok(call, `${list}: ${cmd.kind} can be written`);
-    const own = { open_app: 'open_app', media: 'control_media', play: 'control_media', shortcut: 'run_shortcut', set_timer: 'set_timer', cancel_timer: 'cancel_timer', time_left: 'time_left', browser: 'open_in_browser', add_event: 'add_event', add_reminder: 'add_reminder', read_window: 'read_window', type_text: 'type_in_app' }[cmd.kind];
+    const own = { open_app: 'open_app', media: 'control_media', play: 'control_media', shortcut: 'run_shortcut', set_timer: 'set_timer', cancel_timer: 'cancel_timer', time_left: 'time_left', browser: 'open_in_browser', add_event: 'add_event', add_reminder: 'add_reminder', read_window: 'read_window', type_text: 'type_in_app', press: 'press_in_app' }[cmd.kind];
     assert.equal(call!.name, cmd.kind === 'shortcut' ? 'run_shortcut' : list === 'short' ? 'on_this_mac' : own, `${list}: ${cmd.kind} is written as the tool that list offers`);
     assert.deepEqual(macCommandOf(call!.name, call!.args, said), cmd, `${list}: ${cmd.kind} comes back the same`);
     assert.ok(offers[list]!.has(call!.name), 'and it is a tool the request carries');
@@ -358,17 +359,17 @@ await provesAsync({ ...C, id: 'v6888.s4.x2.a_set_and_a_cancel_of_the_same_timer_
   const three = deepRig(); assert.equal(await three.run([onMac(SET30), onMac({ kind: 'open_app', name: 'Notes' }), onMac({ kind: 'cancel_timer' })]), TIMER_CONFLICT_LINE); assert.equal(three.given.length, 0);
 });
 
-await provesAsync({ ...C, id: 'v6888.s4.x2.a_set_and_a_cancel_of_different_timers_are_no_conflict_and_a_third_command_is_not_run', sourceRef: 'turn/deepTools.ts runDeepTool (timerConflict, up to two commands)' }, async () => {
+await provesAsync({ ...C, id: 'v6888.s4.x2.a_set_and_a_cancel_of_different_timers_are_no_conflict_and_a_fourth_command_is_not_run', sourceRef: 'turn/deepTools.ts runDeepTool (timerConflict, up to three commands)' }, async () => {
   const r = deepRig(), line = await r.run([onMac({ kind: 'set_timer', amount: 10, unit: 'minutes', label: 'tea' }), onMac({ kind: 'cancel_timer', label: 'pasta' })]);
   assert.equal(line, 'Ran set_timer then cancel_timer.'); assert.deepEqual(r.given[0]![0].map(c => c.kind), ['set_timer', 'cancel_timer']); assert.equal(deepToolOf(r).conflict, undefined); assert.equal(deepToolOf(r).ran, 'on_this_mac'); assert.equal(deepToolOf(r).also, 'on_this_mac');
   // a cancel with no label and a set that has none is a conflict; a set with a label and a cancel with none is one too (the cancel could be that timer)
   const bare = deepRig(); assert.equal(await bare.run([onMac({ kind: 'set_timer', amount: 10, unit: 'minutes', label: 'tea' }), onMac({ kind: 'cancel_timer' })]), TIMER_CONFLICT_LINE);
-  // two different commands plus a third: the third is not run and is listed
-  const three = deepRig(), l3 = await three.run([onMac({ kind: 'open_app', name: 'Notes' }), onMac(SET30), onMac({ kind: 'time_left' })]);
-  assert.equal(l3, 'Ran open_app then set_timer.'); assert.deepEqual(three.given[0]![0].map(c => c.kind), ['open_app', 'set_timer']); assert.deepEqual(deepToolOf(three).notRun, ['on_this_mac']); assert.equal(deepToolOf(three).repeated, undefined);
-  // a repeat beside two different commands: the repeat is counted, not listed; the third different one is listed
-  const rep = deepRig(); await rep.run([onMac({ kind: 'open_app', name: 'Notes' }), onMac({ kind: 'open_app', name: 'Notes' }), onMac(SET30), onMac({ kind: 'time_left' })]);
-  assert.deepEqual(rep.given[0]![0].map(c => c.kind), ['open_app', 'set_timer']); assert.equal(deepToolOf(rep).repeated, 1); assert.deepEqual(deepToolOf(rep).notRun, ['on_this_mac'], 'only the time_left');
+  // three different commands plus a fourth: the fourth is not run and is listed
+  const three = deepRig(), l3 = await three.run([onMac({ kind: 'open_app', name: 'Notes' }), onMac(SET30), onMac({ kind: 'time_left' }), onMac({ kind: 'cancel_timer', label: 'tea' })]);
+  assert.equal(l3, 'Ran open_app then set_timer then time_left.'); assert.deepEqual(three.given[0]![0].map(c => c.kind), ['open_app', 'set_timer', 'time_left']); assert.deepEqual(deepToolOf(three).notRun, ['on_this_mac']); assert.equal(deepToolOf(three).repeated, undefined);
+  // a repeat beside three different commands: the repeat is counted, not listed; the fourth different one is listed
+  const rep = deepRig(); await rep.run([onMac({ kind: 'open_app', name: 'Notes' }), onMac({ kind: 'open_app', name: 'Notes' }), onMac(SET30), onMac({ kind: 'time_left' }), onMac({ kind: 'cancel_timer', label: 'tea' })]);
+  assert.deepEqual(rep.given[0]![0].map(c => c.kind), ['open_app', 'set_timer', 'time_left']); assert.equal(deepToolOf(rep).repeated, 1); assert.deepEqual(deepToolOf(rep).notRun, ['on_this_mac'], 'only the cancel_timer');
 });
 
 /* ── X3: on_this_mac says each kind plainly; the short list still fits ── */

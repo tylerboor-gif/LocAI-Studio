@@ -1257,3 +1257,7 @@ Extended in s9A, no disposition change: `scripts/tai-native/fixture-senses-hands
 | `tests/mounted-ui/v6887-s2-depth-chart-ui.tsx` | Rewrite | unchanged | Rule 19 (s10 P1): with no offer `DeepChoicePills` shows nothing again. |
 | `scripts/tai-store/night-report.test.mjs` | Rewrite | unchanged | Rule 19 (s10 A6): a pass item now carries `launcherSha`; test 3 pins it. |
 | `scripts/tai-store/sleep-read.test.mjs` | Rewrite | unchanged | Rule 19 (s10 A6): the reader is also given the turn's own `at`. |
+| `scripts/locai-pcc-service.test.mjs` | Rewrite | unchanged | Rule 19 (s10 H1): `MAX_TOOLS` is 19 now (press_in_app); F2 pins it. |
+| `tests/live-session/v6887-s4-countdown.ts` | Rewrite | unchanged | Rule 19 (s10 H1): the short-list tool count with shortcuts is 18 (press_in_app). |
+| `tests/live-session/v6888-s1-calculate.ts` | Rewrite | unchanged | Rule 19 (s10 H1): the full list now ends with press_in_app. |
+| `tests/live-session/v6888-s4-gate-x.ts` | Rewrite | unchanged | Rule 19 (s10 H1): `press` joins the kinds round-tripped, and the chain is three commands (the fourth is not run). |
