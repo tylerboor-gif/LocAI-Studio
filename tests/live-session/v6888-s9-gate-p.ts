@@ -11,16 +11,17 @@
 // is a made-up list. Made-up sentences, a fixed made-up clock (never today), no Mac, no model, no network. $0.
 // Proves: P1 after "Ask Cloud Pro" the next turn goes to the shortcut (its text carries his sentence, inside the bound) and no
 // body goes to the private cloud; the stage said "Thinking it over with Cloud Pro" while the shortcut ran; the whole reply is
-// the turn's text; the turn after goes to the private cloud and not to the shortcut. P2 under the standing choice a turn whose
-// private-cloud call calls a tool stays the private cloud's (the tool ran, the route says needs-tool, no shortcut ran); a turn
-// that calls none goes to the shortcut and the private cloud's words are never shown; a Mac command the read named and could
-// not do (`tried`) goes to the private cloud without asking Cloud Pro. The limit: Cloud Pro refusing for its limit mid-turn
-// gives the private cloud's held words with the limit line; the account then reads Cloud Pro limited, so the next turn sends
-// the shortcut nothing and the line is not said again. Not set up: the pick says how to add it and the private cloud answers.
+// the turn's text; the turn after goes to the private cloud and not to the shortcut. P2 (s9A D2: Cloud Pro first) under the
+// standing choice a plain turn goes to Cloud Pro alone (1 shortcut run, no private-cloud call); a turn that needs a tool is the
+// private cloud's only through Cloud Pro's hand-off token (1 shortcut run, then the private cloud with its tools; the token is
+// never said); a Mac command the read named and could not do (`tried`) goes to the private cloud without asking Cloud Pro.
+// The limit: Cloud Pro refusing for its limit gives the private cloud's answer with the limit line (one private-cloud call);
+// the account then reads Cloud Pro limited, so the next turn sends the shortcut nothing and the line is not said again.
+// Not set up: the pick says how to add it and the private cloud answers.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
-import { createDeepSeat, saveDeepBrain, loadDeepBrain, loadDeepBrainChoice, DEEP_BRAIN_OPTIONS, CLOUD_PRO_THINKING, cloudProCannotLine } from '../../src/utils/tai/brains/deepSeat';
+import { createDeepSeat, saveDeepBrain, CLOUD_PRO_HANDOFF_TOKEN, loadDeepBrain, loadDeepBrainChoice, DEEP_BRAIN_OPTIONS, CLOUD_PRO_THINKING, cloudProCannotLine } from '../../src/utils/tai/brains/deepSeat';
 import { armCloudPro, cloudProArmed, resetDeepChoiceForTests } from '../../src/utils/tai/brains/deepChoice';
 import { cloudProGenerate, cloudProReadiness, resetCloudProForTests, CLOUD_PRO_SHORTCUT, CLOUD_PRO_RECIPE } from '../../src/utils/tai/brains/cloudPro';
 import { setPccAccountTransportForTests, resetPccAccountForTests, invalidatePccAccount } from '../../src/utils/tai/brains/pccAccount';
@@ -53,12 +54,13 @@ setPccAccountTransportForTests((async (url: string) => String(url).endsWith('/ta
 const runResult = (o: Partial<ShortcutRunResult>): ShortcutRunResult => ({ name: CLOUD_PRO_SHORTCUT, outcome: 'ok', text: PRO_ANSWER, exitCode: 0, ms: 5, outputBytes: PRO_ANSWER.length, outputKind: 'text', stderr: '', heartbeats: 0, killed: false, receipt: null, ...o });
 const runs: Array<{ name: string; text: string; stage: string | null }> = [];
 let proMode: 'answer' | 'quota' = 'answer';
+let proText = PRO_ANSWER;   // what the stand-in Cloud Pro says (the hand-off token on a tool turn)
 const run = (async (name: string, text: string | null, opts: Parameters<typeof runShortcut>[2]) => {
   const refused = runRefusal(name, opts.auth, now, text); if (refused) throw new Error(`the run gate refused it: ${refused}`);
   if (text != null && [...text].length > SHORTCUT_LIMITS.maxInputChars) throw new Error('over the shortcut\'s input bound');
   runs.push({ name, text: text ?? '', stage: currentWork()?.caption ?? null });
   if (proMode === 'quota') throw new ShortcutRunError('nonzero-exit', 'The shortcut failed', runResult({ outcome: 'nonzero-exit', text: null, exitCode: 1, stderr: 'Error: daily limit reached' }));
-  return runResult({});
+  return runResult({ text: proText, outputBytes: proText.length });
 }) as typeof runShortcut;
 let listed: string[] = [CLOUD_PRO_SHORTCUT];
 const list = async () => ({ names: listed, folderMissing: false, ms: 1 });
@@ -117,7 +119,7 @@ async function converse(a: TaiResponder, says: readonly string[], before?: (n: n
   return out;
 }
 function fresh(choice: 'pcc' | 'cloud-pro') {
-  rows.length = 0; bodies.length = 0; runs.length = 0; script = []; proMode = 'answer'; listed = [CLOUD_PRO_SHORTCUT];
+  rows.length = 0; bodies.length = 0; runs.length = 0; script = []; proMode = 'answer'; proText = PRO_ANSWER; listed = [CLOUD_PRO_SHORTCUT];
   resetDeepChoiceForTests(); resetCloudProForTests(); resetPccAccountForTests(); setArrangementForRun(null);
   saveDeepBrain(choice);
 }
@@ -150,18 +152,20 @@ await provesAsync({ ...C, id: 'v6888.s9.p1.after_ask_cloud_pro_the_next_turn_goe
   assert.equal(t2!.reply, PCC_ANSWER); assert.equal(t2!.route.deepBrain, 'pcc'); assert.equal(t2!.route.cloudProTurn, undefined);
 });
 
-await provesAsync({ ...C, id: 'v6888.s9.p2.under_the_standing_choice_a_tool_turn_stays_with_the_private_cloud_and_a_turn_without_one_goes_to_cloud_pro', sourceRef: 'deepSeat.ts chart (P2: the private cloud asked with its tools first, its words held)' }, async () => {
+await provesAsync({ ...C, id: 'v6888.s9.p2.under_the_standing_choice_a_plain_turn_goes_to_cloud_pro_alone_and_a_tool_turn_only_through_the_hand_off_token', sourceRef: 'deepSeat.ts chart (s9A D2: Cloud Pro first; CLOUD_PRO_HANDOFF_TOKEN sends the same turn to the private cloud with its tools)' }, async () => {
   fresh('cloud-pro');
-  script = ['tool', 'text', 'text'];   // turn 1: calculate, then its answer; turn 2: text (no tool)
-  const [t1, t2] = await converse(app(), [Q3, Q1]);
-  assert.equal(t1!.runs, 0, 'a tool turn sends the shortcut nothing'); assert.equal(t1!.bodies, 2, 'the private cloud\'s call and its call after the tool');
+  proText = CLOUD_PRO_HANDOFF_TOKEN; script = ['tool', 'text'];   // turn 1: Cloud Pro hands off, then the private cloud calls calculate and answers
+  const a = app();
+  const [t1] = await converse(a, [Q3]);
+  assert.equal(t1!.runs, 1, 'Cloud Pro was asked first, once'); assert.equal(t1!.proCalls, 1); assert.equal(t1!.bodies, 2, 'then the private cloud\'s call and its call after the tool');
   assert.ok(Array.isArray(bodies[0]!.tools) && bodies[0]!.tools.some((t: { function: { name: string } }) => t.function.name === 'calculate'), 'the private cloud was offered its tools');
-  assert.equal(t1!.route.deepBrain, 'pcc'); assert.equal(t1!.route.deepWhy, 'needs-tool', 'the route says the turn needed a tool'); assert.deepEqual(t1!.route.cloudProTurn, { by: 'chosen', pccAsked: true, tool: true });
-  assert.equal(t1!.route.deepTool?.called?.[0], 'calculate', 'the tool ran'); assert.equal(t1!.reply, PCC_ANSWER);
-  assert.equal(t2!.bodies, 1, 'the private cloud was asked with its tools once'); assert.equal(t2!.runs, 1, 'it called no tool: the shortcut answered');
-  assert.equal(t2!.reply, PRO_ANSWER); assert.equal(t2!.turn.generatedText, PRO_ANSWER, 'the private cloud\'s held words were never shown');
-  assert.equal(t2!.route.deepBrain, 'cloud-pro'); assert.equal(t2!.route.deepWhy, 'cloud-pro-chosen'); assert.deepEqual(t2!.route.cloudProTurn, { by: 'chosen', pccAsked: true, tool: false });
-  assert.equal(t2!.pccCalls, 1); assert.equal(t2!.proCalls, 1, 'one private-cloud call and one Cloud Pro call');
+  assert.equal(t1!.route.deepBrain, 'pcc'); assert.equal(t1!.route.deepWhy, 'needs-tool'); assert.deepEqual(t1!.route.cloudProTurn, { by: 'chosen', pccAsked: true, tool: true, handOff: true });
+  assert.equal(t1!.route.deepTool?.called?.[0], 'calculate', 'the tool ran'); assert.equal(t1!.reply, PCC_ANSWER); assert.ok(!t1!.reply.includes(CLOUD_PRO_HANDOFF_TOKEN) && !t1!.turn.generatedText?.includes(CLOUD_PRO_HANDOFF_TOKEN), 'the token is never said');
+  proText = PRO_ANSWER;
+  const [t2] = await converse(a, [Q1]);
+  assert.equal(t2!.runs, 1, 'a plain turn: Cloud Pro answered'); assert.equal(t2!.bodies, 0, 'no private-cloud body'); assert.equal(t2!.pccCalls, 0); assert.equal(t2!.proCalls, 1, 'one Cloud Pro call and no private-cloud call');
+  assert.equal(t2!.reply, PRO_ANSWER); assert.equal(t2!.turn.generatedText, PRO_ANSWER);
+  assert.equal(t2!.route.deepBrain, 'cloud-pro'); assert.equal(t2!.route.deepWhy, 'cloud-pro-chosen'); assert.deepEqual(t2!.route.cloudProTurn, { by: 'chosen', pccAsked: false, tool: false });
 });
 
 await provesAsync({ ...C, id: 'v6888.s9.p2.a_command_the_read_named_and_could_not_do_goes_to_the_private_cloud_without_asking_cloud_pro', sourceRef: 'deepSeat.ts chart (context.tried); hybridBrain.ts deep-first (commandFirst tried)' }, async () => {
@@ -175,7 +179,7 @@ await provesAsync({ ...C, id: 'v6888.s9.p2.at_its_limit_the_private_cloud_answer
   proMode = 'quota';
   const [t1, t2] = await converse(app(), [Q1, Q2]);
   assert.equal(t1!.runs, 1, 'the shortcut was tried'); assert.equal(t1!.proCalls, 1, 'its refusal is logged'); assert.equal(rows.filter(r => r.route === 'cloud-pro' && r.limit === true).length, 1);
-  assert.equal(t1!.bodies, 1, 'no second private-cloud call: its held words are the answer');
+  assert.equal(t1!.bodies, 1, 'one private-cloud call: Cloud Pro refused, so it answers');
   assert.equal(t1!.reply, `${cloudProCannotLine('limited')} ${PCC_ANSWER}`); assert.equal(t1!.turn.generatedText, t1!.reply);
   assert.equal(t1!.route.deepBrain, 'pcc'); assert.equal(t1!.route.cloudProTurn?.fellBack, 'limited');
   // the account now reads Cloud Pro limited: the shortcut is sent nothing, and the line is not said again
