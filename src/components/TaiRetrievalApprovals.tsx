@@ -9,6 +9,7 @@ import { SPOTLIGHT_TOOL_ID } from '../utils/tai/senses/spotlight';
 import { CALENDAR_REVIEW_TOOL } from '../utils/tai/senses/calendarIntent';
 import { REMINDER_REVIEW_TOOL } from '../utils/tai/senses/reminderCreate';
 import { approvalSummary } from '../utils/tai/origin/approvalSummary';
+import { TYPING_REVIEW_TOOL } from '../utils/tai/hands/appHands';
 function Approval({ request: r }: { request: ApprovalRequest }) {
   const [args, setArgs] = useState(r.args);
   const weather = r.name === WEATHER_TOOL_ID, spotlight = r.name === SPOTLIGHT_TOOL_ID;
@@ -19,6 +20,16 @@ function Approval({ request: r }: { request: ApprovalRequest }) {
       <dl className="ncl-facts">{fields.flatMap(f => [<dt key={`${f.label}-t`}>{f.label}</dt>, <dd key={`${f.label}-d`}>{f.value}</dd>])}</dl>
       <div className="toolcard-actions"><button className="toolcard-btn" onClick={() => settleApproval(r.id, { approved: false, args: r.args })}>Decline</button>
         <button className="toolcard-btn primary" data-tai-calendar-approve onClick={() => settleApproval(r.id, { approved: true, args: r.args })}>Add this event</button></div>
+    </article>;
+  }
+  /* v6.8.8.8 s9 (H2.3): typing in an app, under his pill "Typing in your apps" on "Ask first": exactly the text and the app,
+     read-only; his yes types exactly that, once (the grant in LocAI Senses is bound to the app and the text). */
+  if (r.name === TYPING_REVIEW_TOOL) {
+    return <article className="toolcard" data-tai-tool-approval={r.name} data-tai-typing-review>
+      <strong>Type this in {String(r.args.app ?? 'the app in front')}?</strong><p className="tai-fine">Exactly this text, once, where the cursor is. Nothing already there is replaced, and nothing is typed unless you approve.</p>
+      <pre className="tai-typing-text" data-tai-typing-text>{String(r.args.text ?? '')}</pre>
+      <div className="toolcard-actions"><button className="toolcard-btn" onClick={() => settleApproval(r.id, { approved: false, args: r.args })}>Decline</button>
+        <button className="toolcard-btn primary" data-tai-typing-approve onClick={() => settleApproval(r.id, { approved: true, args: r.args })}>Type it</button></div>
     </article>;
   }
   // v6.8.8.6 B3: a reminder's review, in the calendar review's block (exact fields, read-only).

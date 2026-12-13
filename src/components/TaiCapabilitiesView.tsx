@@ -11,6 +11,7 @@
  * capability the top list already shows (Reminders, Mail, Contacts, web pages) is not listed again.
  */
 import { MacCommandPills, MusicLibraryPill } from './MacCommandPills';   // v6.8.8.8 s8 (R5); s9 (Y5)
+import { NeverTouchCard, TypingPill } from './HandsAbilities';   // v6.8.8.8 s9 (H2.3, H2.4)
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { TaiReadersPanel, CalendarPills } from './TaiReadersPanel';   // v6.8.6.4 Gate 7
 import { DeepFallbackCard } from './TaiDeepFallback';
@@ -186,7 +187,7 @@ export function TaiCapabilitiesView({ minutes, group = 'all', below }: { minutes
     </CardGrid>)}
     {showing('accounts') && section('accounts', <CardGrid><TaiReadersPanel entries={snap.entries} only="accounts" onChanged={() => void refresh()} letDecide={snap.letTaiDecide} />{cardsOf('accounts').map(row)}</CardGrid>)}
     {/* v6.8.8.8 s3 (C4, Ty 12-09): everyday commands run when he asks; the one line says so where their cards sit. */}
-    {showing('mac') && section('mac', <><p className="tai-fine" data-tai-everyday-line>{EVERYDAY_LINE}</p><CardGrid><MacCommandPills /><MusicLibraryPill />{cardsOf('mac').map(row)}{minutes && !snap.entries.some(e => e.id === MINUTES_ROW) && <Card title="Listening & minutes" description="Take minutes, where they go, and how long scribing runs.">{minutesPill(() => setMinutesOpen(true))}</Card>}</CardGrid></>)}
+    {showing('mac') && section('mac', <><p className="tai-fine" data-tai-everyday-line>{EVERYDAY_LINE}</p><CardGrid><MacCommandPills /><MusicLibraryPill /><TypingPill /><NeverTouchCard />{cardsOf('mac').map(row)}{minutes && !snap.entries.some(e => e.id === MINUTES_ROW) && <Card title="Listening & minutes" description="Take minutes, where they go, and how long scribing runs.">{minutesPill(() => setMinutesOpen(true))}</Card>}</CardGrid></>)}
     {showing('web') && section('web', <CardGrid><TaiReadersPanel entries={snap.entries} only="web" onChanged={() => void refresh()} letDecide={snap.letTaiDecide} />{cardsOf('web').map(row)}</CardGrid>)}
     {showing('brains') && section('brains', <CardGrid>{cardsOf('brains').map(row)}<DeepFallbackCard /><TaiPaidSightCard /></CardGrid>)}
     {showing('own') && below && section('own', below('own'))}

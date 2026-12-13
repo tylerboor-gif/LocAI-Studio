@@ -43,7 +43,8 @@ function makeCall(f) {
   const call = { id: f.id, module: f.module, op: f.op, args: f.args ?? {}, deadline: Number(f.deadline) || 0, startedAt: now(), done: false, seq: 0, onCancel: null };
   call.chunk = (chunk) => { if (!call.done) send({ t: 'stream', id: call.id, seq: ++call.seq, chunk }); };
   call.finish = (result, cls = 'ok') => { if (call.done) return; call.done = true; calls.delete(call.id); send({ t: 'result', id: call.id, result, receipt: receipt(call, cls) }); };
-  call.fail = (code, message, cls = 'error') => { if (call.done) return; call.done = true; calls.delete(call.id); send({ t: 'error', id: call.id, code, message, receipt: receipt(call, cls) }); };
+  // v6.8.8.8 s9 (H2): `details` (fixed codes and numbers only) ride in the receipt as `diagnostics`, as BrokerCore.swift's fail.
+  call.fail = (code, message, cls = 'error', details = null) => { if (call.done) return; call.done = true; calls.delete(call.id); send({ t: 'error', id: call.id, code, message, receipt: receipt(call, cls, details && Object.keys(details).length ? { diagnostics: details } : {}) }); };
   call.cancel = (reason) => { if (call.done) return; call.onCancel?.(); reason === 'deadline' ? call.fail('deadline', 'The call passed its deadline and was cancelled.', 'deadline') : call.fail('cancelled', 'Cancelled by LocAI.', 'cancelled'); };
   return call;
 }

@@ -29,6 +29,7 @@ import { setTimer, cancelTimer, timersNow, readTimers, leftLine } from '../stand
 import { addEventFromWords } from '../senses/calendarIntent';
 import { addReminderFromWords } from '../senses/reminderCreate';
 import { PERSONA_RECORD } from '../personaRecord';
+import { typeInApp } from '../hands/appHands';
 import { MEDIA_PLAY_PAGE_DEADLINE_MS } from '../../../../scripts/tai-native/media-limits.mjs';
 export { MEDIA_APPS, MEDIA_ACTIONS, cleanAppName, type MacCommand, type MediaApp, type MediaAction } from './macCommand';
 export const APP_OPEN_CAPABILITY = 'mac.app.open', MEDIA_CAPABILITY = 'mac.media.control';
@@ -36,7 +37,7 @@ export const APP_OPEN_CAPABILITY = 'mac.app.open', MEDIA_CAPABILITY = 'mac.media
 export const MEDIA_PLAY_CAPABILITY = 'mac.media.play', BROWSER_CAPABILITY = 'mac.browser.open';
 /** v6.8.8.7 s4 (C1): his timers, LocAI's own (effect configure: they change nothing outside LocAI). */
 export const TIMER_SET_CAPABILITY = 'timer.set', TIMER_CANCEL_CAPABILITY = 'timer.cancel';
-type ActCommand = Exclude<MacCommand, { kind: 'shortcut' } | { kind: 'time_left' } | { kind: 'add_event' } | { kind: 'add_reminder' }>;
+type ActCommand = Exclude<MacCommand, { kind: 'shortcut' } | { kind: 'time_left' } | { kind: 'add_event' } | { kind: 'add_reminder' } | { kind: 'read_window' } | { kind: 'type_text' }>;
 const MEDIA_NAME: Record<MediaApp, string> = { music: 'Music', tv: 'TV', spotify: 'Spotify' };
 
 /* ── C3: a page or a search, as a web address (pure) ── */
@@ -175,7 +176,8 @@ export const pendingMacCommand = (sessionId: string | undefined, now = Date.now(
 export function resetMacCommandsForTests(): void { pending.clear(); }
 
 export interface MacCommandDeps { dispatch?: typeof dispatchCapability; snapshot?: typeof dispatchSnapshot; now?: () => number; askShortcut?: typeof askOrRunShortcut;
-  /** C5: an event or a reminder from his words (senses/calendarIntent.ts, senses/reminderCreate.ts). */ addEvent?: typeof addEventFromWords; addReminder?: typeof addReminderFromWords }
+  /** C5: an event or a reminder from his words (senses/calendarIntent.ts, senses/reminderCreate.ts). */ addEvent?: typeof addEventFromWords; addReminder?: typeof addReminderFromWords;
+  /** v6.8.8.8 s9 (H2): typing in an app (hands/appHands.ts typeInApp). */ typeIn?: typeof typeInApp }
 type Step = { cmd: MacCommand; line: string; outcome: string };
 /** LocAI's own marked line (never given to a model as hers or his), for one command or two in his order. */
 function say(context: TaiResponderContext, line: string, steps: readonly Step[], by: RequestedBy, notRun: MacCommand | null = null): string {
@@ -206,6 +208,11 @@ async function step(cmd: MacCommand, context: TaiResponderContext, by: Requested
     const r = await (cmd.kind === 'add_event' ? (deps.addEvent ?? addEventFromWords) : (deps.addReminder ?? addReminderFromWords))(cmd.said, context);
     return { cmd, line: r.text, outcome: r.made ? 'done' : 'not-done' };
   }
+  /* v6.8.8.8 s9 (H2): typing in an app: its own consent (hands-acts.mjs: his pill "Typing in your apps", a card with exactly
+     the text and the app when it asks first), its own lease in LocAI Senses, and the field read back (hands/appHands.ts). */
+  if (cmd.kind === 'type_text') { const r = await (deps.typeIn ?? typeInApp)(cmd.app, cmd.text, { turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal }); return { cmd, line: r.line, outcome: r.outcome === 'done' ? 'done' : r.outcome === 'uncertain' ? 'uncertain' : 'not-done' }; }
+  // H1: a window is read for the deep brain to answer from (turn/deepTools.ts); it is never run as a command here.
+  if (cmd.kind === 'read_window') return { cmd, line: '', outcome: 'not-run' };
   const call = commandCall(cmd);
   // C3: an address she may not open is said, and nothing is sent.
   if (call.refused) return { cmd, line: `${call.what} didn't happen: ${call.refused.replace(/\.$/, '')}.`, outcome: 'refused' };

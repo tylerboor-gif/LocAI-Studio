@@ -19,6 +19,7 @@
 import { appendFileSync, mkdirSync, existsSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
+import { HANDS_TYPE_STEP_MAX_CHARS } from './hands-acts.mjs';
 import { nativeOperationProblem } from './native-operations.mjs';
 
 export const PER_USE_TTL_MS = 2 * 60 * 1000;
@@ -39,6 +40,7 @@ const cleanLists = (v) => Array.isArray(v) ? [...new Set(v.filter(x => typeof x 
 /** The capabilities the ledger governs. Labels are what the owner sees. */
 export const CONSENT_CAPABILITIES = Object.freeze({
   'hands-native-action': { kind: 'per-use', label: 'Run one exact step in the local native rehearsal', how: 'Bound to the approved task, lease, observation, control and value', purposes: ['native-rehearsal'] },
+  'hands-app-type': { kind: 'per-use', label: 'Type exactly this text in the app you named', how: 'Bound to the app, the lease, the step and the exact text; after your yes, or under "On her own"', purposes: ['app-typing'] },
   'hands-inspect': { kind: 'per-use', label: 'Inspect the one window you chose', how: 'One local AX/OCR observation, bound to the selected window and task' },
   'vision-text':     { kind: 'per-use',  label: 'Read text in an image you give TIA', how: 'Each image you drop or choose' },
   'screen-capture':  { kind: 'per-use',  label: 'Capture one window or display and read its text', how: 'Asked every time' },
@@ -103,6 +105,20 @@ export function handsInspectionBinding(a) {
   return hash({ operation: a.operation, target: a.target, taskId: a.taskId, taskRevision: a.taskRevision,
     includeOCR: a.includeOCR, document:a.document??null,applicationBundleId:a.applicationBundleId??null,expectedWindowTitle:a.expectedWindowTitle??null,question: a.operation === 'interpret' ? a.question : null, observationId: a.operation === 'verify' ? a.observationId : null });
 }
+/** v6.8.8.8 s9 (H2): typing in a real app's window. The lease is bound to the app he means (by name or bundle) and the task;
+ *  each insert step to its lease, its once-only action id and its exact text (at most HANDS_TYPE_STEP_MAX_CHARS). The page
+ *  asks for a grant after his yes on the card (his pill "Ask first"), or under "On her own". */
+export function handsTypingBinding(a) {
+  if (a?.purpose !== 'app-typing' || !/^(app-[0-9]{1,10})?$/.test(a?.target ?? '') || typeof a?.taskId !== 'string' || !a.taskId.length || a.taskId.length > 100 ||
+      !Number.isSafeInteger(a?.taskRevision) || a.taskRevision < 0) return null;
+  if (a.operation === 'acquire') {
+    if ((a.app !== undefined && (typeof a.app !== 'string' || a.app.length > 80)) || (a.bundleId !== undefined && (typeof a.bundleId !== 'string' || a.bundleId.length > 200))) return null;
+    return hash({ operation: 'acquire', purpose: a.purpose, taskId: a.taskId, taskRevision: a.taskRevision, app: a.app ?? null, bundleId: a.bundleId ?? null });
+  }
+  if (a.operation !== 'insert' || !/^app-[0-9]{1,10}$/.test(a.target) || !['leaseId', 'actionId'].every(k => typeof a[k] === 'string' && a[k].length > 0 && a[k].length <= 160) ||
+      a.intentRef !== a.actionId || typeof a.value !== 'string' || !a.value.length || a.value.length > HANDS_TYPE_STEP_MAX_CHARS) return null;
+  return hash({ operation: 'insert', purpose: a.purpose, target: a.target, taskId: a.taskId, taskRevision: a.taskRevision, leaseId: a.leaseId, actionId: a.actionId, value: a.value });
+}
 /** One native adapter, one local fixture. Acquisition and each effect have independent exact bindings. */
 export function handsExecutionBinding(a) {
   if (!/^window-[0-9]{1,10}$/.test(a?.target ?? '') || typeof a?.taskId !== 'string' || !a.taskId.length || a.taskId.length > 100 ||
@@ -134,9 +150,13 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
   const missing = nativeOperationProblem(module, op);
   if (missing) return { refuse: missing };
   switch (module) {
-    case 'handsExecutor': return op === 'availability' || op === 'release' ? null : handsExecutionBinding({ ...args, operation: op }) ? 'hands-native-action' : { refuse: 'Only exact supervised local rehearsal actions are supported.' };
+    case 'handsExecutor': return op === 'availability' || op === 'release' ? null
+      : args?.purpose === 'app-typing' ? (handsTypingBinding({ ...args, operation: op }) ? 'hands-app-type' : { refuse: 'Typing in an app needs its exact lease and text.' })   // v6.8.8.8 s9 (H2)
+      : handsExecutionBinding({ ...args, operation: op }) ? 'hands-native-action' : { refuse: 'Only exact supervised local rehearsal actions are supported.' };
     // v6.8.7: 'supervision' reports input-monitor delivery counts only (no content, no capture, no action).
-    case 'hands': return op === 'availability' || op === 'invalidate' || op === 'supervision' ? null :
+    // v6.8.8.8 s9 (H1): readFront reads the window in front when he asks (reading is done when asked, hands-acts.mjs); LocAI
+    // Senses refuses an app on his never-touch list and leaves a sensitive field out; TIA's own turn governs it.
+    case 'hands': return op === 'availability' || op === 'invalidate' || op === 'supervision' || op === 'readFront' ? null :
       ['inspect', 'interpret', 'verify'].includes(op) && handsInspectionBinding({ ...args, operation: op }) ? 'hands-inspect' : { refuse: 'Hands permits only a bound selected-window inspection; no actions are enabled.' };
     case 'vision': {
       if (op !== 'recognizeText' && op !== 'recognizeTable') return { refuse: `vision has no governed operation ${op}.` };   // 5A F3: tables, the same grants
@@ -322,11 +342,12 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
       if (cap === 'reminders-create' && (!bind || typeof bind.title !== 'string')) return { error: 'A reminder is made only from a confirmed review card.' };
       if (cap === 'calendar-delete' && typeof bind?.eventId !== 'string') return { error: 'An event is deleted only when you confirm that one event.' };
       if (cap === 'hands-native-action' && !handsExecutionBinding(bind)) return { error: 'A native action needs an exact task, lease, observation and control binding.' };
+      if (cap === 'hands-app-type' && !handsTypingBinding({ ...bind, purpose: 'app-typing' })) return { error: 'Typing needs an exact app, lease, step and text.' };
       if (cap === 'hands-inspect' && !handsInspectionBinding(bind)) return { error: 'Choose one window and task revision before approving its inspection.' };
       if (cap === 'browser-interact' && !browserInteractBinding(bind)) return { error: 'An Interact approval is for one task and one https site.' };
       const ref = `consent-${cap}-${randomBytes(9).toString('hex')}`;
       const expiresAt = now() + (CONSENT_CAPABILITIES[cap].perTask ? TASK_TTL_MS : PER_USE_TTL_MS);
-      grants.set(ref, { capability: cap, purpose, ...(cap === 'browser-interact' ? { taskId: String(bind.taskId) } : {}), binding: cap === 'browser-interact' ? browserInteractBinding(bind) : cap === 'hands-native-action' ? handsExecutionBinding(bind) : cap === 'hands-inspect' ? handsInspectionBinding(bind) : cap === 'calendar-create' ? calendarBinding(bind) : cap === 'reminders-create' ? reminderBinding(bind) : cap === 'calendar-delete' ? hash({ eventId: String(bind.eventId) }) : null, expiresAt });
+      grants.set(ref, { capability: cap, purpose, ...(cap === 'browser-interact' ? { taskId: String(bind.taskId) } : {}), binding: cap === 'browser-interact' ? browserInteractBinding(bind) : cap === 'hands-native-action' ? handsExecutionBinding(bind) : cap === 'hands-app-type' ? handsTypingBinding({ ...bind, purpose: 'app-typing' }) : cap === 'hands-inspect' ? handsInspectionBinding(bind) : cap === 'calendar-create' ? calendarBinding(bind) : cap === 'reminders-create' ? reminderBinding(bind) : cap === 'calendar-delete' ? hash({ eventId: String(bind.eventId) }) : null, expiresAt });
       log({ action: 'grant', capability: cap, consentRef: ref, ...(purpose ? { purpose } : {}) });
       return { ok: true, consentRef: ref, expiresAt };
     },
@@ -363,6 +384,7 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
       const g = typeof consentRef === 'string' ? grants.get(consentRef) : null;
       if (!g || g.capability !== need) { log({ action: 'refuse', capability: need, reason: 'no-grant' }); return { ok: false, code: 'consent', error: need === 'camera-smoke' ? 'TIA cannot use the camera in this version. Only the owner\'s camera smoke can take one still.' : need === 'camera-look' ? 'TIA cannot use the camera on her own. Only your Look click in Test Lab can take one still.' : `${def.label} needs your go-ahead each time.` }; }
       if (now() > g.expiresAt) { grants.delete(consentRef); log({ action: 'expire', capability: need, consentRef }); return { ok: false, code: 'consent', error: 'That approval expired. Try again.' }; }
+      if (need === 'hands-app-type' && g.binding !== handsTypingBinding({ ...args, operation: op })) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'The app, the step or the text differs from what you approved.' }; }
       if (need === 'hands-native-action' && g.binding !== handsExecutionBinding({ ...args, operation: op })) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'The native action differs from the exact approved step.' }; }
       if (need === 'hands-inspect' && g.binding !== handsInspectionBinding({ ...args, operation: op })) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'The selected window, task or pixel scope changed. Approve a new inspection.' }; }
       if (need === 'browser-interact' && g.binding !== browserInteractBinding({ taskId: args?.taskId, origin: args?.expectedOrigin })) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'That step is on another task or site than the one you approved. Nothing was done.' }; }

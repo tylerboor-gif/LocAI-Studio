@@ -96,7 +96,8 @@ struct HandsTree: @unchecked Sendable {
         let label = handsLabel(element), description = handsText(element, kAXDescriptionAttribute)
         // Conservative: omit the entire sensitive subtree; refuse pixels when one is present.
         let identity = (label + " " + description + " " + subrole).lowercased()
-        if subrole == "AXSecureTextField" || ["password", "credit card", "card number", "security code", "captcha", "verification code"].contains(where: identity.contains) {
+        // v6.8.8.8 s9 (H1, H2): the one list of sensitive names (HandsRules.swift handsSensitiveIdentity; a superset of the earlier six).
+        if subrole == "AXSecureTextField" || handsSensitiveIdentity(identity) {
             sensitive = true; return
         }
         var control: [String: Any] = ["id": path, "evidence": "ax", "role": role, "subrole": subrole,
@@ -130,7 +131,7 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
     private var snapshots: [String: [String: Any]] = [:]
     private var tasks: [String: Task<Void, Never>] = [:]
     func manifest() -> [String: Any] {
-        ["id": id, "version": version, "operations": ["availability", "inspect", "interpret", "verify", "invalidate", "supervision"],
+        ["id": id, "version": version, "operations": ["availability", "inspect", "interpret", "verify", "invalidate", "supervision", "readFront"],
          "readiness": AXIsProcessTrusted() ? "ready" : "permission-required", "permission": AXIsProcessTrusted() ? "granted" : "not-granted",
          "readinessReason": "One owner-selected window. No native actions enabled.", "transport": "macos-accessibility",
          "observationTTLms": Int(handsObservationTTL), "executor": false, "imageProfile": handsImageProfileAvailable(), "appleModelAvailable": appleModelReadiness().state == "available", "osGating": ["minimum": "26.0"]]
@@ -267,6 +268,8 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
             }
             return
         }
+        // v6.8.8.8 s9 (H1): the window in front (or a named app's), read when he asks (HandsFront.swift); reads only.
+        if call.op == "readFront" { let t = Task { @MainActor in await handsReadFront(call) }; call.onCancel = { t.cancel() }; return }
         guard call.op == "inspect" || call.op == "interpret" || call.op == "verify" else { call.fail("unknown-op", "No native action is enabled by this read-only module.", .refused); return }
         guard let target = call.args["target"] as? String, let taskId = call.args["taskId"] as? String, !taskId.isEmpty, taskId.count <= 100,
               let revision = call.args["taskRevision"] as? Int, revision >= 0 else { call.fail("invalid", "A selected window and task identity/revision are required.", .invalid); return }
