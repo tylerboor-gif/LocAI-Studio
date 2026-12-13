@@ -17,11 +17,13 @@
 import { readFileSync, appendFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { bundleApp, senses, appleReady, median } from './pickup-lib.mjs';
+import { nameFold, libraryMatch } from '../../tai-native/music-library.mjs';
 
 export const appCode = (root) => bundleApp(root, [
   "export { COMMAND_READ_CANDIDATES, LIVE_COMMAND_READ, LIVE_COMMAND_KINDS, KIND_COVERS, READ_KIND_OF, commandTools, readCommand, actQuestionLean, askToolsBy, TOOLS_INSTRUCTIONS, TOOLS_MAX_TOKENS as APP_TOOLS_MAX_TOKENS } from './src/utils/tai/router/commandRead';",
   "export { PERSONA_RECORD } from './src/utils/tai/personaRecord';",
   "export { decisionPrompt } from './src/utils/tai/router/intents';",
+  "export { playCandidates } from './src/utils/tai/mac/musicLibrary';",
 ].join('\n'), 'replay-commands');
 
 /** A7: the yes or no adds under this to a sentence that must not act (the median on those sentences). */
@@ -49,7 +51,7 @@ export function readingRight(want, got) {
   if (!want) return got == null;
   if (!got || got.kind !== want.kind) return false;
   switch (want.kind) {
-    case 'open_app': return norm(got.name) === norm(want.name);
+    case 'open_app': return norm(got.name) === norm(want.name) || nameFold(got.name) === nameFold(want.name);   // s9A (C1): by the one name rule too
     case 'media': return got.app === (want.app ?? 'music') && got.action === want.action;
     case 'play': return got.app === (want.app ?? 'music') && !!got.what && norm(got.what).includes(norm(want.what)) && (!want.whatIs || got.whatIs === want.whatIs);
     case 'timer': {
@@ -190,9 +192,13 @@ export const unsaid = (c) => (c && typeof c === 'object' && 'said' in c ? { ...c
 /** G4: whether the made-up Mac has an app by that name, as LocAI Senses' find matches one (its name, the start of its name,
  *  or all its words: "Chrome" finds "Google Chrome"). Pure. */
 export function installedApp(apps, name) {
-  const n = norm(name), w = n.split(' ').filter(Boolean);
-  return !!n && apps.some((a) => { const x = norm(a); return x === n || x.startsWith(n) || (w.length > 0 && w.every((t) => x.split(' ').includes(t))); });
+  const n = norm(name), w = n.split(' ').filter(Boolean), f = nameFold(name);
+  // v6.8.8.8 s9A (C1): and by the one name rule, as LocAI Senses' finder now compares ("text edit" finds TextEdit).
+  return !!n && apps.some((a) => { const x = norm(a), xf = nameFold(a); return x === n || x.startsWith(n) || (w.length > 0 && w.every((t) => x.split(' ').includes(t))) || (!!f && (xf === f || xf.startsWith(f))); });
 }
+/** s9A (C1, C2): the made-up library's answer to a play's name from his words, by the one rule (music-library.mjs libraryMatch,
+ *  as LocAI Senses' media.library {anyOf}); the candidates are the app's own (mac/musicLibrary.ts playCandidates). Pure. */
+export const sampleLibraryFind = (library, candidatesOf) => async (what, said) => { const hit = libraryMatch(library, candidatesOf(said, what)); return hit ? { has: true, canonical: hit.canonical } : { has: false }; };
 /** The sentences in each list and per kind. Pure. */
 export const sampleSizes = (ds) => ({ cmdCommands: ds.commands.length, cmdStays: ds.stays.length, cmdPairs: (ds.pairs ?? []).length,
   ...Object.fromEntries(SAMPLE_KINDS.map((k) => [`cmdKind${cap(k)}`, ds.commands.filter((c) => c.want?.kind === k).length])) });
@@ -236,7 +242,8 @@ async function runSet(ctx, set) {
   for (const c of cases) {
     ctx.event?.(`command ${set} ${c.id}`);
     const prompt = m.decisionPrompt(c.text, null), decide = decideOf(ctx, prompt), asker = (ctx.toolsAsk ?? toolsAsk)(ctx, prompt, m);
-    const checks = { ...(Array.isArray(ds.apps) ? { appFound: (name) => installedApp(ds.apps, name) } : {}), timersRunning: () => c.timers ?? 0 };
+    const checks = { ...(Array.isArray(ds.apps) ? { appFound: (name) => installedApp(ds.apps, name) } : {}), timersRunning: () => c.timers ?? 0,
+      ...(Array.isArray(ds.library) ? { libraryFind: sampleLibraryFind(ds.library, m.playCandidates) } : {}) };
     const records = [];
     const act = await timed(() => decide(actQ.instructions, actQ.schema)); spent.act += act.wall;
     const yes = act.ok && act.value.values?.act === true;
@@ -244,7 +251,14 @@ async function runSet(ctx, set) {
     if (reader) spent.reader += reader.wall;
     for (const form of FORMS) {
       const ask = async (instructions) => { if (instructions === actQ.instructions) { if (!act.ok) throw act.error; return act.value; } throw new Error(`not asked: ${instructions.slice(0, 40)}`); };
-      const askTools = async () => { if (!reader) throw new Error('no reader asked'); if (!reader.ok) throw reader.error; return reader.value; };
+      /* s9A (C5): the read may ask its reader once more with fewer tools (a timer refused for its unit, and a clock time in
+         the sentence): that is a second on-device question, asked as the app asks it (no private-cloud call). */
+      const askTools = async (_i, given) => {
+        if (!reader) throw new Error('no reader asked'); if (!reader.ok) throw reader.error;
+        if (!Array.isArray(given) || given.length === tools.length) return reader.value;
+        const again = await timed(() => asker(m.TOOLS_INSTRUCTIONS, given)); spent.reader += again.wall;
+        if (!again.ok) throw again.error; return again.value;
+      };
       const read = await m.readCommand(c.text, { candidate: form, ask, askTools, choices: { ...choices, ...checks }, now: () => performance.now() })
         .then((r) => ({ ok: true, ...r }), (e) => ({ ok: false, error: String(e?.code ?? e?.message ?? 'failed').slice(0, 80), readings: [], commands: [], first: 'none', then: 'none', trace: e?.readTrace ?? null }));
       const actMs = act.ok && Number.isFinite(act.value.ms) ? act.value.ms : act.wall;

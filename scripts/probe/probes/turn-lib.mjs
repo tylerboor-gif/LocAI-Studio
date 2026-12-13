@@ -22,7 +22,8 @@ export const TURN_SENTENCES = Object.freeze([
   { id: 's2', parts: ['How many legs does a spider have'] },
   { id: 's3', parts: ['Can you tell me why the sky', 'looks orange at sunset'] },
   { id: 's4', parts: ['I want to bake bread this weekend', 'so which flour should I buy'] },
-  { id: 's5', parts: ['I am planning a short trip to the coast', 'and I can only take one small bag', 'so what are the three things I should pack first'] },
+  // v6.8.8.8 s9A (E5): s5 asks for a long answer (a reason for each), so she is still speaking when he says s6 over her.
+  { id: 's5', parts: ['I am planning a short trip to the coast', 'and I can only take one small bag', 'so what are the three things I should pack first and why each one'] },
   { id: 's6', parts: ['Actually just tell me the very first one'] },
 ]);
 export const OWNER_TIME = 'Expected owner time: about six minutes. No spend; about six private-cloud calls if the private cloud answers.';
@@ -40,7 +41,11 @@ export const ASK = [
 ].join('\n');
 
 const WHOLE = 0.8;
-const words = (s) => String(s ?? '').toLowerCase().replace(/[‘’]/g, "'").replace(/\bi'm\b/g, 'i am').replace(/[^a-z0-9' ]+/g, ' ').split(/\s+/).filter(Boolean);
+/* v6.8.8.8 s9A (E5): Ty's turn-1 of 12-13 missed s6 only because the recognizer wrote "1st" for "first". An ordinal written in
+   digits is its word ("1st" is "first", "2nd" "second", "3rd" "third" … "10th" "tenth"), on both sides; the threshold stays. */
+const ORDINAL_WORDS = Object.freeze(['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth']);
+export const ordinalWord = (w) => { const m = /^(\d{1,2})(?:st|nd|rd|th)$/.exec(w); return m && +m[1] >= 1 && +m[1] <= 10 ? ORDINAL_WORDS[+m[1] - 1] : w; };
+const words = (s) => String(s ?? '').toLowerCase().replace(/[‘’]/g, "'").replace(/\bi'm\b/g, 'i am').replace(/[^a-z0-9' ]+/g, ' ').split(/\s+/).filter(Boolean).map(ordinalWord);
 const textOf = (s) => s.parts.join(' ');
 /** Pure: which scripted sentence a record answers (most of its words are that sentence's), and how much of it. */
 /** Pure (A5): the scripted sentences one record holds whole when it holds two or more of them (his sentences merged into
@@ -266,6 +271,18 @@ export function turnTimesMetrics(records) {
   const waits = asked.filter((r) => r.breakdown.readInHand !== true && Number.isFinite(r.breakdown.readWaitMs)).map((r) => r.breakdown.readWaitMs).sort((a, b) => a - b);
   out.readWaitedTurns = waits.length;
   if (waits.length) { out.readWaitMedianMs = Math.round(waits[(waits.length - 1) >> 1]); out.readWaitMaxMs = Math.round(waits.at(-1)); }
+  /* v6.8.8.8 s9A (C4): the early yes or no that was taken and gave nothing, by its own code: `not-asked` (the brain did not ask
+     it for that turn), else the early question's failure. */
+  const misses = (Array.isArray(records) ? records : []).filter((r) => r?.route?.commandFirst?.earlyMiss === 'failed');
+  out.readEarlyFailed = misses.length; out.readEarlyNotAsked = misses.filter((r) => r.route.commandFirst.earlyMissCode === 'not-asked').length;
+  /* v6.8.8.8 s9A (C6): turns where the read's yes or no said yes and one of LocAI's checks then refused the command (the turn
+     went on to the deep brain), and what the read cost before the deep brain was asked (count, median, largest, ms). */
+  const refused = [...new Set((Array.isArray(records) ? records : []).filter((r) => String(r?.route?.commandFirst?.why ?? '').startsWith('check:')))];
+  const refusedMs = refused.map((r) => r.route.commandFirst.ms).filter(Number.isFinite).sort((a, b) => a - b);
+  out.checkRefusedTurns = refused.length;
+  if (refusedMs.length) { out.checkRefusedMedianMs = Math.round(median(refusedMs)); out.checkRefusedMaxMs = Math.round(refusedMs.at(-1)); }
+  /* v6.8.8.8 s9A (D1): the plain questions (s1 to s5) answered with a web look-up (a sentence counts once). */
+  out.plainLookUps = TURN_SENTENCES.filter((s) => s.id !== 's6' && by.get(s.id).some((x) => !!x.r?.route?.lookup)).length;
   const unfound = TURN_SENTENCES.filter((s) => !by.get(s.id).length);
   out.unfoundSentences = unfound.length; out.unmatchedRecords = unmatched.length;
   for (const s of unfound) {

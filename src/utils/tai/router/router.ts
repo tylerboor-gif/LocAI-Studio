@@ -9,7 +9,7 @@
 // Every decision is written as a record (inputs, choice, alternatives, timings, outcome later). Never spoken aloud.
 import { nativeInvoke, NativeCallError } from '../nativeClient';
 import { personaWrittenNamePattern, PERSONA_RECORD } from '../personaRecord';
-import { musicLibraryHas, musicLibraryReady } from '../mac/musicLibrary';
+import { musicLibraryHas, musicLibraryFind, musicLibraryReady } from '../mac/musicLibrary';
 import { commandReadNow, readKindsNow, setLibraryReady, withinKinds, READ_KIND_OF, readCommand, askToolsBy, actQuestionLean, type CommandAsk, type CommandAskTools, type CommandReadArrangement, type CommandRead } from './commandRead';
 import { timersNow } from '../standing/timers';   // v6.8.8.8 s6 (G4): "time left" and "cancel" need a timer running
 import type { MacCommand } from '../mac/macCommand';
@@ -113,6 +113,7 @@ export interface CommandReadDeps { commandRead?: () => CommandReadArrangement | 
   /** s7 (A1): his shortcuts' content words, by LocAI Senses' tagger (default shortcutWordsNow) */ shortcutWords?: (names: readonly string[]) => Readonly<Record<string, readonly string[]>>;
   /** s7B (F3): prewarm the read's yes or no (default prewarmCommandRead) */ prewarm?: () => void;
   /** s9 (Y3): whether a name is in his Music library (default mac/musicLibrary.ts musicLibraryHas) */ libraryHas?: (name: string) => Promise<boolean | null> | boolean | null;
+  /** s9A (C2): the play's name found from his words (default mac/musicLibrary.ts musicLibraryFind, unless libraryHas is given) */ libraryFind?: (what: string, said: string) => Promise<{ has: boolean | null; canonical?: string }>;
   /** s8 (V2): the yes or no begun early on his partial words (default: floor/earlyStart.ts takeEarly; null: none) */ early?: Promise<EarlyGate | null> | null }
 /* v6.8.8.8 s7 (A1): a shortcut is held to his words by its content words, as LocAI Senses' tagger reads them (the
    language module's contentWords, as recall's shared-word check does). His shortcuts' names are tagged once per list, in
@@ -183,7 +184,9 @@ export function registerEarlyCommandGate(when: (text: string) => boolean, deps: 
 /** How the read's first question was answered (s9 Y6, for the turn record): `early`, by the yes or no begun on his partial
  *  words; `inHand`, it had finished before his turn closed; `waitMs`, what the turn waited for it after the close (0 in
  *  hand); `miss`, why it was not used: none begun, begun on other words, or asked another question. */
-export interface EarlyUse { early: boolean; inHand?: boolean; waitMs?: number; miss?: 'none-begun' | 'other-words' | 'other-question' | 'failed' }
+export interface EarlyUse { early: boolean; inHand?: boolean; waitMs?: number; miss?: 'none-begun' | 'other-words' | 'other-question' | 'failed';
+  /** s9A (C4): for `failed`, the failure's own code: `not-asked` (the early work answered nothing: the brain did not ask it for
+   *  this turn), else the early question's error code (`cancelled`, `deadline`, ...). */ missCode?: string }
 /** The read's first question, answered by the early yes or no when that was asked the same question; otherwise asked now.
  *  `used` says which. Asked once: every later question goes to `ask`. */
 export function withEarlyGate(ask: CommandAsk, early: Promise<EarlyGate | null> | EarlyTaken<EarlyGate | null> | null, used: EarlyUse = { early: false }, now: () => number = () => Date.now()): CommandAsk {
@@ -194,9 +197,11 @@ export function withEarlyGate(ask: CommandAsk, early: Promise<EarlyGate | null> 
     const mine = first; first = false;
     if (mine) {
       const t0 = now();
-      const got = await taken.result.catch(() => null);
+      let code: string | null = null;
+      const got = await taken.result.catch((e: unknown) => { code = String((e as { code?: unknown } | null)?.code ?? (e as Error | null)?.name ?? 'error').slice(0, 40); return null; });
       if (got && got.question === gateQuestion(instructions, schema)) { used.early = true; used.inHand = taken.inHand; used.waitMs = taken.inHand ? 0 : Math.round(now() - t0); return got.answer; }
       used.miss = got ? 'other-question' : 'failed';
+      if (!got) used.missCode = code ?? 'not-asked';   // C4: the failure's own code beside the miss
     }
     return ask(instructions, schema, signal);
   };
@@ -212,18 +217,18 @@ const readNow = (text: string, way: CommandReadArrangement, signal: AbortSignal 
   if (!early) used.miss = deps.early === undefined && begun ? 'other-words' : 'none-begun';
   return readCommand(text, { candidate: way, ask: withEarlyGate((deps.ask ?? appleCommandAsk)(text), early, used, deps.now), askTools: (deps.askTools ?? appleCommandAskTools)(text), signal, choices: { shortcuts, browsers: (deps.browserNames ?? (() => browserNamesNow()))(),
     appFound: deps.appFound ?? appOnThisMac, timersRunning: deps.timersRunning ?? (() => timersNow().length), shortcutWords: (deps.shortcutWords ?? shortcutWordsNow)(shortcuts),
-    libraryHas: deps.libraryHas ?? musicLibraryHas }, ...(deps.now ? { now: deps.now } : {}) });
+    libraryHas: deps.libraryHas ?? musicLibraryHas, ...((deps.libraryFind ?? (deps.libraryHas ? null : musicLibraryFind)) ? { libraryFind: deps.libraryFind ?? musicLibraryFind } : {}) }, ...(deps.now ? { now: deps.now } : {}) });
 };
 /** G6, s7 (A8), Gate L: the read, held to the kinds it may act on (LIVE_COMMAND_KINDS), in the one place both
  *  of the router's reads take it (deep brain first, and the typed decision's): a kind it may not act on is held back and
  *  the turn goes on as it was said. s8 (V2): `firstEarly`, its yes or no was the one begun on his partial words; s9 (Y6):
  *  `earlyInHand` (finished before the close), `earlyWaitMs` (what the turn waited for it after the close), `earlyMiss`. */
-export async function readKinds(text: string, way: CommandReadArrangement, signal: AbortSignal | undefined, deps: CommandReadDeps): Promise<CommandRead & { named: string[]; heldBack: boolean; firstEarly?: true; earlyInHand?: boolean; earlyWaitMs?: number; earlyMiss?: EarlyUse['miss'] }> {
+export async function readKinds(text: string, way: CommandReadArrangement, signal: AbortSignal | undefined, deps: CommandReadDeps): Promise<CommandRead & { named: string[]; heldBack: boolean; firstEarly?: true; earlyInHand?: boolean; earlyWaitMs?: number; earlyMiss?: EarlyUse['miss']; earlyMissCode?: string }> {
   const used: EarlyUse = { early: false };
   const r = await readNow(text, way, signal, deps, used);
   const named = r.commands.map(c => READ_KIND_OF[c.kind] ?? c.kind), ok = withinKinds(r.commands, (deps.kinds ?? readKindsNow)());
   return { ...r, commands: ok ? r.commands : [], tried: ok || !r.commands.length ? r.tried : null, named, heldBack: !ok && r.commands.length > 0,
-    ...(used.early ? { firstEarly: true as const, earlyInHand: !!used.inHand, earlyWaitMs: used.waitMs ?? 0 } : {}), ...(used.miss && !used.early ? { earlyMiss: used.miss } : {}) };
+    ...(used.early ? { firstEarly: true as const, earlyInHand: !!used.inHand, earlyWaitMs: used.waitMs ?? 0 } : {}), ...(used.miss && !used.early ? { earlyMiss: used.miss, ...(used.missCode ? { earlyMissCode: used.missCode } : {}) } : {}) };
 }
 /* v6.8.8 P1b (item 1): the decision runs under Ty's guardrails setting too (before, always Default). LocAI Senses opens
    the decision's session on the model that setting names; if that session cannot give a typed decision it falls back to
@@ -329,12 +334,12 @@ export async function readCommandsFirst(text: string, signal: AbortSignal | unde
   /** s7 (A1, O1): why it gave no command (a check that failed says which word was not his), and how two were ordered */ why: string | null; order: 'model' | 'words' | 'unknown' | null;
   /** s8 (X6): whether the yes or no ran on a prewarmed session (null: LocAI Senses did not say) */ firstPrewarmed: boolean | null;
   /** s8 (V2): the yes or no was the one begun on his partial words (absent otherwise) */ firstEarly?: true;
-  /** s9 (Y6) */ earlyInHand?: boolean; earlyWaitMs?: number; earlyMiss?: EarlyUse['miss'] } | null> {
+  /** s9 (Y6) */ earlyInHand?: boolean; earlyWaitMs?: number; earlyMiss?: EarlyUse['miss']; /** s9A (C4) */ earlyMissCode?: string } | null> {
   const way = (deps.commandRead ?? commandReadNow)();
   if (!way) return null;
   try {
     const r = await readKinds(text, way, signal, deps);
-    return { commands: r.commands, ms: r.ms, firstMs: r.firstMs, way, first: r.first, tried: r.tried, named: r.named, heldBack: r.heldBack, why: r.trace?.why ?? null, order: r.trace?.order ?? null, firstPrewarmed: r.firstPrewarmed ?? null, ...(r.firstEarly ? { firstEarly: true, earlyInHand: !!r.earlyInHand, earlyWaitMs: r.earlyWaitMs ?? 0 } : {}), ...(r.earlyMiss ? { earlyMiss: r.earlyMiss } : {}) };
+    return { commands: r.commands, ms: r.ms, firstMs: r.firstMs, way, first: r.first, tried: r.tried, named: r.named, heldBack: r.heldBack, why: r.trace?.why ?? null, order: r.trace?.order ?? null, firstPrewarmed: r.firstPrewarmed ?? null, ...(r.firstEarly ? { firstEarly: true, earlyInHand: !!r.earlyInHand, earlyWaitMs: r.earlyWaitMs ?? 0 } : {}), ...(r.earlyMiss ? { earlyMiss: r.earlyMiss, ...(r.earlyMissCode ? { earlyMissCode: r.earlyMissCode } : {}) } : {}) };
   } catch (e) {
     if ((e as NativeCallError)?.code === 'cancelled' || signal?.aborted) throw e;
     return null;
