@@ -609,6 +609,10 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6888-s9a-gate-e.ts', // v6.8.8.8 s9A Track 2 Gates E and F: the settings at a conversation's start in its export, the shortcuts each filter left out
   // v6.8.8.8 s10 Gate A: in_app goes whole to the deep brain, a draft must be whole, the timer retry broadened, the window read fresh at each engine's seam, a look-up that found nothing answered plainly, "&" folded
   'tests/live-session/v6888-s10-gate-a.ts',
+  // v6.8.8.8 s10 Gate H: her hands press by name (consent by what the control does, this build), the chain of three on one steps card, the closed-app chain, the press tool at the engine's seam
+  'tests/live-session/v6888-s10-gate-h.ts',
+  // v6.8.8.8 s10 Gate H: the press and steps cards, the pressing pill, the stage's action look
+  'tests/mounted-ui/v6888-s10-gate-h-ui.tsx',
   'tests/mounted-ui/v6888-s9a-gate-ef-ui.tsx', // v6.8.8.8 s9A Track 2 E3 and F1: the teacher line on the Skills card, Activity's inspector above its rows
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
