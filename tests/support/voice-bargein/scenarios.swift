@@ -962,3 +962,24 @@ v6Rows.append(herAudio("V6a-an-echo-only-turn-ends-and-his-words-later-are-whole
 for row in v6Rows {
     if let data = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]), let text = String(data: data, encoding: .utf8) { print(text) }
 }
+
+// v6.8.8.8 s9A (B11), from Ty's 12-13 log (u4/u5 with 15 voiced buffers, u11 with 51): a turn of hers heard over her playback is judged hers
+// and remembered (an h.heard window); after her playback ended he spoke cleanly, but the recognizer carried a STALE audio start from her
+// finished reply onto his turn, inside that window. Before: dropped her-audio-again whatever the voice. Now: sustained live voice outside her
+// playback (10 or more voiced buffers) keeps it his; with no live voice (late echo of hers) it is still dropped her-audio-again.
+// tests/live-session/v6888-s9a-b11-voice.ts asserts both rows (the words are neutral stand-ins, house rule 1).
+let b11Her = "Okay. I can remind you about that later today."
+let b11His = "remind me to water the plants".split(separator: " ").map(String.init)
+func b11Results() -> [TTResult] {
+    [TTResult(at: 5_000, text: "remind", final: false, start: 1.5, end: 5.06), TTResult(at: 5_400, text: "remind you about", final: false, start: 1.5, end: 5.46)]
+        + v6Grow(b11His, from: 30_400, step: 400, finalAt: 32_900, start: 3.0)   // stale start 3.0: inside the remembered window [1.5, 5.46]
+}
+let b11Segs = [HerSeg(id: "apple-r9-s1", reply: "apple-r9", text: b11Her, start: 2_000, end: 8_000, final: true)]
+var b11Rows: [[String: Any]] = []
+b11Rows.append(herAudio("B11a-live-speech-with-a-stale-audio-start-after-her-end-stays-his", summary: "Her reply plays 2_000 to 8_000 and a turn heard over it is judged hers and remembered; after her end (well past the grace) he says \"remind me to water the plants\" at his level for 2.6 s (about 30 voiced buffers) and the recognizer reports the turn's audio start 3.0, inside the remembered window: one final with all six words, no her-audio-again drop.", endAt: 40_000,
+    voice: [ttBurst(30_000, 32_600, 0.03)], results: b11Results(), segs: b11Segs))
+b11Rows.append(herAudio("B11b-the-same-stale-audio-start-with-no-live-voice-is-still-hers", summary: "The same results with no voiced buffer after her end (a late echo of hers): still dropped her-audio-again, no final.", endAt: 40_000,
+    voice: [], results: b11Results(), segs: b11Segs))
+for row in b11Rows {
+    if let data = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]), let text = String(data: data, encoding: .utf8) { print(text) }
+}

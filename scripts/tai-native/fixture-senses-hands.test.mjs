@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSensesTwins } from './fixture-senses.mjs';
 import { NATIVE_OPERATIONS } from './native-operations.mjs';
-import { HANDS_TYPE_STEP_MAX_CHARS } from './hands-acts.mjs';
+import { HANDS_TYPE_STEP_MAX_CHARS, HANDS_READ_MAX_CHARS } from './hands-acts.mjs';
 
 const run = (twin, op, args = {}) => new Promise(resolve => twin.invoke({ op, args, finish: v => resolve({ ok: true, value: v }), fail: (code, message, cls, details) => resolve({ ok: false, code, message, cls, details }) }));
 const twins = (...behave) => createSensesTwins({ behave: new Set(behave), now: () => Date.UTC(2031, 0, 6, 9) });
@@ -132,4 +132,111 @@ test('H2 the practice scope is not run here: a call without purpose app-typing i
   const r = await run(t.handsExecutor, 'acquire', { target: 'window-42', taskId: 't', taskRevision: 0, document: 'http://127.0.0.1:5173/hands-native-simulation.html' });
   assert.equal(r.ok, false);
   assert.equal((await run(t.hands, 'inspect', { target: 'window-42' })).ok, false);
+});
+
+// v6.8.8.8 session 9A (B1 to B7): hands.target, the read's new fields, LocAI's own page passed over, and acquire bound to a pid.
+const OWN = { origin: 'http://localhost:5173', title: 'LocAI Studio' };
+test('S9A B6 hands.target: answers pid (desktop index + 100), bundleId, name, skippedOwn false, foundBy', async () => {
+  const t = twins();
+  const r = await run(t.hands, 'target', { own: {}, neverTouch: [], pausedSeeds: [] });
+  assert.equal(r.ok, true); assert.equal(r.value.name, 'TextEdit'); assert.equal(r.value.bundleId, 'com.apple.TextEdit'); assert.equal(r.value.pid, 100);
+  assert.equal(r.value.skippedOwn, false); assert.equal(typeof r.value.foundBy, 'string');
+  assert.equal((await run(t.hands, 'target', { app: 'Notes' })).value.pid, 101);
+});
+test('S9A B6 hands.target names an app by the one name rule ("text edit" is TextEdit) and refuses an unknown one', async () => {
+  const t = twins();
+  assert.equal((await run(t.hands, 'target', { app: 'text edit' })).value.name, 'TextEdit');
+  assert.equal((await run(t.hands, 'target', { app: 'chrome' })).value.name, 'Google Chrome');
+  const none = await run(t.hands, 'target', { app: 'No Such App' });
+  assert.equal(none.ok, false); assert.equal(none.code, 'no-app');
+});
+test('S9A B7 hands.target: never-touch by bundle id; a paused seed no longer holds', async () => {
+  const t = twins();
+  assert.equal((await run(t.hands, 'target', { app: 'Terminal' })).code, 'never-touch');
+  assert.equal((await run(t.hands, 'target', { app: 'Notes', neverTouch: ['com.apple.Notes'] })).code, 'never-touch');
+  const paused = await run(t.hands, 'target', { app: 'Terminal', pausedSeeds: ['com.apple.Terminal'] });
+  assert.equal(paused.ok, true); assert.equal(paused.value.bundleId, 'com.apple.Terminal');
+});
+test('S9A B7 readFront: Terminal with pausedSeeds [com.apple.Terminal] is read; without it, refused', async () => {
+  const t = twins('front-terminal');
+  assert.equal((await run(t.hands, 'readFront', {})).code, 'never-touch');
+  const r = await run(t.hands, 'readFront', { pausedSeeds: ['com.apple.Terminal'] });
+  assert.equal(r.ok, true); assert.equal(r.value.app, 'Terminal'); assert.equal(r.value.text, 'made-up shell text');
+});
+test('S9A B1 front-locai-page: LocAI\'s page is passed over only when the call says what it is; target and readFront agree', async () => {
+  const t = twins('front-locai-page');
+  for (const own of [{ origin: OWN.origin }, { title: OWN.title }, OWN]) {
+    const tg = await run(t.hands, 'target', { own });
+    assert.equal(tg.ok, true); assert.equal(tg.value.name, 'TextEdit'); assert.equal(tg.value.skippedOwn, true);
+    const rd = await run(t.hands, 'readFront', { own });
+    assert.equal(rd.value.app, 'TextEdit'); assert.equal(rd.value.skippedOwn, true);
+  }
+  for (const own of [undefined, {}, { origin: '', title: '' }]) {
+    const rd = await run(t.hands, 'readFront', own === undefined ? {} : { own });
+    assert.equal(rd.value.app, 'Google Chrome', 'LocAI\'s page is read when the call does not say what it is'); assert.equal(rd.value.skippedOwn, false);
+  }
+});
+test('S9A B1 front-locai-only: with nothing behind LocAI\'s page the read fails own-only; with no own named it is read', async () => {
+  const t = twins('front-locai-only');
+  const r = await run(t.hands, 'readFront', { own: OWN });
+  assert.equal(r.ok, false); assert.equal(r.code, 'own-only'); assert.equal(r.message, 'Switch to the window you want me to read.');
+  assert.equal((await run(t.hands, 'target', { own: OWN })).code, 'own-only');
+  assert.equal((await run(t.hands, 'readFront', {})).ok, true);
+  assert.equal((await run(t.hands, 'readFront', { app: 'Notes', own: OWN })).value.app, 'Notes', 'a named app is still found');
+});
+test('S9A B3 readFront in Chrome: a made-up title line then the page, with the browser, pageChars, chromeChars and readMaxChars', async () => {
+  const t = twins('front-chrome');
+  const r = await run(t.hands, 'readFront', {});
+  assert.equal(r.ok, true); assert.equal(r.value.app, 'Google Chrome'); assert.equal(r.value.browser, true);
+  const [title, ...rest] = r.value.text.split('\n'), page = rest.join('\n');
+  assert.equal(title, 'Harbour Lights (made-up title)');
+  assert.match(page, /^Made-up page: Harbour Lights ferry times/);
+  assert.equal(r.value.pageChars, page.length); assert.equal(r.value.chromeChars, 64); assert.equal(r.value.chars, r.value.text.length);
+  assert.equal(r.value.readMaxChars, HANDS_READ_MAX_CHARS); assert.equal(r.value.foundBy, 'launch-services'); assert.equal(r.value.skippedOwn, false);
+});
+test('S9A B3 readFront in a non-browser app: no title line, browser false, pageChars and chromeChars 0', async () => {
+  const r = await run(twins().hands, 'readFront', {});
+  assert.equal(r.value.browser, false); assert.equal(r.value.pageChars, 0); assert.equal(r.value.chromeChars, 0); assert.ok(r.value.text.startsWith('Made-up note'));
+  assert.equal(r.value.readMaxChars, HANDS_READ_MAX_CHARS);
+});
+test('S9A B6 acquire by pid: the lease is the app the pid names, and its target is app-<pid>', async () => {
+  const t = twins();
+  const tg = (await run(t.hands, 'target', { app: 'Notes' })).value;
+  const l = await run(t.handsExecutor, 'acquire', { ...acq, pid: tg.pid, bundleId: tg.bundleId });
+  assert.equal(l.ok, true); assert.equal(l.value.app, 'Notes'); assert.equal(l.value.target, `app-${tg.pid}`);
+});
+test('S9A B6 acquire with a different bundleId than the pid\'s app: stale-observation STALE_OBSERVATION, no lease', async () => {
+  const t = twins();
+  const l = await run(t.handsExecutor, 'acquire', { ...acq, pid: 100, bundleId: 'com.apple.Notes' });
+  assert.equal(l.ok, false); assert.equal(l.code, 'stale-observation'); assert.equal(l.details.failure, 'STALE_OBSERVATION'); assert.equal(t.handsExecutor.lease, null);
+});
+test('S9A B6 acquire with a pid that is not running is refused', async () => {
+  const t = twins();
+  const l = await run(t.handsExecutor, 'acquire', { ...acq, pid: 999 });
+  assert.equal(l.ok, false); assert.equal(t.handsExecutor.lease, null);
+});
+test('S9A B7 acquire: Terminal by pid is refused unless its seed is paused', async () => {
+  const t = twins();
+  assert.equal((await run(t.handsExecutor, 'acquire', { ...acq, pid: 103 })).ok, false);
+  const p = await run(t.handsExecutor, 'acquire', { ...acq, pid: 103, pausedSeeds: ['com.apple.Terminal'] });
+  assert.equal(p.ok, true); assert.equal(p.value.app, 'Terminal');
+});
+test('S9A B6 acquire answers front, frontBy, and readyWaitMs 120, or 300 after an open', async () => {
+  const t = twins();
+  const a = (await run(t.handsExecutor, 'acquire', { ...acq })).value;
+  assert.equal(a.front, true); assert.equal(typeof a.frontBy, 'string'); assert.equal(a.readyWaitMs, 120);
+  await run(t.handsExecutor, 'release', { leaseId: a.leaseId });
+  const b = (await run(t.handsExecutor, 'acquire', { ...acq, afterOpen: true })).value;
+  assert.equal(b.readyWaitMs, 300);
+});
+test('S9A B6 acquire with no pid reads the window she would read; a skipped LocAI page needs own to be said', async () => {
+  const t = twins('front-locai-page');
+  const l = await run(t.handsExecutor, 'acquire', { ...acq, own: OWN });
+  assert.equal(l.ok, true); assert.equal(l.value.app, 'TextEdit');
+});
+test('S9A B4 behave no-document: acquire is refused with "<App> has no document open. Make a new one and ask again."', async () => {
+  const t = twins('no-document');
+  const a = await run(t.handsExecutor, 'acquire', { ...acq });
+  assert.equal(a.ok, false); assert.equal(a.message, 'TextEdit has no document open. Make a new one and ask again.'); assert.equal(t.handsExecutor.lease, null);
+  assert.equal((await run(t.handsExecutor, 'acquire', { ...acq, pid: 101 })).message, 'Notes has no document open. Make a new one and ask again.');
 });

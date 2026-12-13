@@ -110,3 +110,33 @@ test('H2 the practice scope keeps its own bindings: a practice step is hands-nat
   const n = l.grant('hands-native-action', { purpose: 'native-rehearsal', bind: practice });
   assert.equal(l.authorize('handsExecutor', 'insert', insertBind, n.consentRef).ok, false, 'a practice grant does not type in an app');
 });
+
+// v6.8.8.8 session 9A (B6): hands.target needs no grant; a typing grant for acquire is bound to the pid the page bound.
+const acquire = { operation: 'acquire', purpose: 'app-typing', target: '', taskId: 'task-one', taskRevision: 3, app: 'TextEdit', bundleId: 'com.apple.TextEdit' };
+test('S9A hands.target goes through the ledger with no grant, like readFront', () => {
+  const l = ledger();
+  assert.equal(capabilityFor('hands', 'target', { own: {}, neverTouch: [], pausedSeeds: [] }), null);
+  assert.equal(capabilityFor('hands', 'readFront', {}), null);
+  assert.equal(l.authorize('hands', 'target', { app: 'Notes' }).ok, true);
+  assert.equal(l.authorize('hands', 'readFront', {}).ok, true);
+});
+test('S9A handsTypingBinding: an acquire grant made for one pid does not authorize another, or none', () => {
+  const l = ledger(), g = l.grant('hands-app-type', { purpose: 'app-typing', bind: { ...acquire, pid: 100 } });
+  assert.equal(g.ok, true);
+  for (const change of [{ pid: 101 }, { pid: undefined }]) { const a = { ...acquire, pid: 100, ...change }; assert.equal(l.authorize('handsExecutor', 'acquire', a, g.consentRef).ok, false, JSON.stringify(change)); }
+  assert.equal(l.authorize('handsExecutor', 'acquire', { ...acquire, pid: 100 }, g.consentRef).ok, true);
+});
+test('S9A handsTypingBinding: a grant made with no pid does not authorize a call that names one', () => {
+  const l = ledger(), g = l.grant('hands-app-type', { purpose: 'app-typing', bind: acquire });
+  assert.equal(g.ok, true);
+  assert.equal(l.authorize('handsExecutor', 'acquire', { ...acquire, pid: 100 }, g.consentRef).ok, false);
+  assert.equal(l.authorize('handsExecutor', 'acquire', acquire, g.consentRef).ok, true);
+});
+test('S9A handsTypingBinding: a non-integer or non-positive pid has no binding, so nothing is granted or authorized', () => {
+  const l = ledger();
+  for (const pid of [0, -1, 1.5, '100', NaN, null]) {
+    assert.ok(l.grant('hands-app-type', { purpose: 'app-typing', bind: { ...acquire, pid } }).error, `grant with ${String(pid)}`);
+    assert.ok(capabilityFor('handsExecutor', 'acquire', { ...acquire, pid }).refuse, `capability with ${String(pid)}`);
+  }
+  assert.equal(capabilityFor('handsExecutor', 'acquire', { ...acquire, pid: 100 }), 'hands-app-type');
+});

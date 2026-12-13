@@ -64,3 +64,74 @@ test('X1 media-hangs does not touch an app other than Music, or a denied refusal
   const d = media('media-hangs', 'media-denied');
   assert.equal((await run(d, 'control', { app: 'music', action: 'pause' })).code, 'permission');
 });
+
+// v6.8.8.8 session 9A (C1, C2, C3): one name rule (music-library.mjs nameFold) for apps and for the library's names.
+const appsTwin = () => createSensesTwins({ behave: new Set(), now: () => Date.UTC(2031, 0, 6, 9) }).apps;
+const names = (r) => r.value.matches.map(m => m.name);
+test('S9A C1 apps.find: "text edit" and "textedit" find TextEdit; "logic pro" and "LogicPro" find Logic Pro', async () => {
+  const a = appsTwin();
+  for (const q of ['text edit', 'textedit', 'TextEdit.app']) assert.deepEqual(names(await run(a, 'find', { name: q })), ['TextEdit'], q);
+  for (const q of ['logic pro', 'LogicPro', 'Logic Pro']) assert.deepEqual(names(await run(a, 'find', { name: q })), ['Logic Pro'], q);
+});
+test('S9A C1 apps.find: an exact fold wins over a prefix; a prefix finds the app; a middle of a name does not', async () => {
+  const a = appsTwin();
+  assert.deepEqual(names(await run(a, 'find', { name: 'tv' })), ['TV'], 'exact TV, not every name that starts with tv');
+  assert.deepEqual(names(await run(a, 'find', { name: 'Text' })), ['TextEdit']);
+  assert.deepEqual(names(await run(a, 'find', { name: 'Edit' })), []);
+});
+test('S9A C1 apps.open: "text edit" opens TextEdit, "logic pro" opens Logic Pro, an unknown name is not-found', async () => {
+  const a = appsTwin();
+  const t = await run(a, 'open', { name: 'text edit' });
+  assert.equal(t.ok, true); assert.equal(t.value.opened, true); assert.equal(t.value.app, 'TextEdit');
+  assert.equal((await run(a, 'open', { name: 'logic pro' })).value.app, 'Logic Pro');
+  const none = await run(a, 'open', { name: 'No Such App' });
+  assert.equal(none.ok, false); assert.equal(none.code, 'not-found');
+});
+test('S9A C1 media.library {has}: true carries the library\'s own spelling; false carries none', async () => {
+  const m = media();
+  const yes = await run(m, 'library', { has: 'paper lanterns' });
+  assert.equal(yes.value.has, true); assert.equal(yes.value.canonical, HIT.title);
+  assert.equal((await run(m, 'library', { has: 'the quiet harbors' })).value.canonical, HIT.artist, 'a leading "the" is not part of the fold');
+  const no = await run(m, 'library', { has: 'Nothing Like It' });
+  assert.equal(no.value.has, false); assert.equal(no.value.canonical, undefined);
+});
+test('S9A C2 media.library {anyOf}: the first candidate in order that is his, with its index and spelling; null when none', async () => {
+  const m = media();
+  const r = await run(m, 'library', { anyOf: ['Nothing Like It', 'low tide', 'paper lanterns'] });
+  assert.deepEqual(r.value.match, { index: 1, canonical: HIT.album });
+  assert.equal(r.value.has, undefined);
+  assert.equal((await run(m, 'library', { anyOf: ['Nothing', 'Else'] })).value.match, null);
+  assert.equal((await run(m, 'library', { anyOf: [] })).value.match, null);
+});
+test('S9A C2 media.library {anyOf}: at most 64 candidates are looked at', async () => {
+  const m = media();
+  const past = Array.from({ length: 64 }, (_, i) => `Unknown ${i}`);
+  assert.equal((await run(m, 'library', { anyOf: [...past, HIT.title] })).value.match, null, 'the 65th is not looked at');
+  assert.deepEqual((await run(m, 'library', { anyOf: [...past.slice(1), HIT.title] })).value.match, { index: 63, canonical: HIT.title });
+});
+test('S9A C2 behave music-library-refused: the library stays unreadable for has and anyOf', async () => {
+  const r = await run(media('music-library-refused'), 'library', { anyOf: [HIT.title] });
+  assert.equal(r.value.readable, false); assert.equal(r.value.error, 'library-unreadable'); assert.equal(r.value.match, undefined);
+});
+test('S9A C1 media.play library:true: an exact name by fold is resolved to the library\'s spelling, matchedBy exact', async () => {
+  const m = media();
+  const r = await run(m, 'play', { app: 'music', what: 'paper  LANTERNS', kind: 'song', library: true });
+  assert.equal(r.ok, true); assert.equal(r.value.name, HIT.title); assert.equal(r.value.matchedBy, 'exact'); assert.equal(r.value.played, true);
+  assert.equal(m.played[0].what, HIT.title, 'played[].what is the resolved name (old: what he said)');
+});
+test('S9A C3 media.play library:true: one near name resolves, matchedBy near; a far name is none and keeps his words', async () => {
+  const m = media();
+  const near = await run(m, 'play', { app: 'music', what: 'Paper Lantrns', kind: 'song', library: true });
+  assert.equal(near.value.matchedBy, 'near'); assert.equal(near.value.name, HIT.title); assert.equal(near.value.played, true);
+  const none = await run(m, 'play', { app: 'music', what: 'Something Else Entirely', kind: 'song', library: true });
+  assert.equal(none.value.matchedBy, 'none'); assert.equal(none.value.name, 'Something Else Entirely'); assert.equal(none.value.played, false); assert.equal(none.value.searched, true);
+});
+test('S9A C1 media.play without library:true: no name and no matchedBy, and it plays as before', async () => {
+  const m = media();
+  const r = await run(m, 'play', { app: 'music', what: 'Paper Lantrns', kind: 'song' });
+  assert.equal(r.value.name, undefined); assert.equal(r.value.matchedBy, undefined); assert.equal(r.value.played, false);
+  const ok = await run(m, 'play', { app: 'music', what: HIT.title, kind: 'song' });
+  assert.equal(ok.value.name, undefined); assert.equal(ok.value.matchedBy, undefined); assert.equal(ok.value.played, true);
+  const sp = await run(m, 'play', { app: 'spotify', what: HIT.title, kind: 'song', library: true });
+  assert.equal(sp.value.matchedBy, undefined, 'the library is Music\'s only');
+});
