@@ -32,6 +32,10 @@
 //   P1 · "Ask Cloud Pro" beside the composer (TaiDeepChoice.tsx, deepChoice.ts armCloudPro) marks his next message; the
 //        hybrid hands that one message here with `deepPick: 'cloud-pro'`, and Cloud Pro answers it (the stage says she is
 //        thinking it over with Cloud Pro). The message after goes back to the chart.
+//        v6.8.8.8 s10 (P1, P2): the pill is gone; he asks in his own words ("Ask Cloud Pro, …", deepChoice.ts askedBrainOf)
+//        and the hybrid hands that turn here the same way. Cloud Pro is asked as under the standing choice (s9A D2): its
+//        instructions carry the bridge line, and its hand-off token sends the same turn on to the chart with its tools
+//        (Cloud Pro is not asked again that turn). A plain answer: 1 Cloud Pro call, 0 private-cloud calls.
 //   P2 · the standing choice "Cloud Pro" (DEEP_BRAIN_OPTIONS, between Private cloud and Qwen) keeps the private cloud in the
 //        seat (loadDeepBrain reads it as `pcc`: the cloud consent, deep brain first and the command read are as they are) and
 //        hands Cloud Pro the turns that need no tool. Which turns need a tool is read from what the turn's own brains do, never
@@ -348,12 +352,12 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
     } catch (e) { if (spoke || calls.length) Object.assign(e as object, { spoke: true }); throw e; }
   }
   /** D2: the private cloud cannot answer this turn: Cloud Pro if the chart allows it and it can, then Qwen or his choice. */
-  async function whenPccCannot(text: string, context: TaiResponderContext, why: CannotWhy, until: number | null, extra: Record<string, unknown> = {}): Promise<string> {
+  async function whenPccCannot(text: string, context: TaiResponderContext, why: CannotWhy, until: number | null, extra: Record<string, unknown> = {}, /** s10: Cloud Pro handed this turn over already (it is not asked again) */ proHandedOff = false): Promise<string> {
     const signal = context.signal ?? new AbortController().signal, f = fallback(), cloudAllowed = d.cloudAllowed?.() !== false;
     await waitHold(context, signal);
     let proTried = false;
     // v6.8.8.8 s9 (P2): with Cloud Pro his standing choice, it answers when the private cloud cannot, whatever the chart says.
-    if ((f !== 'ask' || cloudProChosen()) && cloudAllowed && d.cloudPro) {
+    if ((f !== 'ask' || cloudProChosen()) && cloudAllowed && d.cloudPro && !proHandedOff) {
       const a = await (d.cloudPro.availability?.() ?? Promise.resolve({ available: true })).catch(() => ({ available: false }));
       cloudProKnown = a.available;
       if (a.available) {
@@ -395,12 +399,22 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
       return out;
     } finally { endWork(CLOUD_PRO_WORK_ID); }
   }
+  /** s9A (D2), s10 (P2): Cloud Pro answers first and alone, its instructions carrying the bridge line; its words are held until
+   *  it is known they are not the hand-off token. `handOff`: the token, dropped (never said); the turn goes on with tools. */
+  async function cloudProFirst(text: string, context: TaiResponderContext): Promise<{ out: string } | { handOff: true }> {
+    const proSaid: string[] = [];
+    const reply = await thinkWithCloudPro(text, { ...context, onText: (t: string) => { proSaid.push(t); }, capabilities: [...(context.capabilities ?? []), { id: 'cloud-pro-hand-off', sentence: CLOUD_PRO_BRIDGE_LINE }] });
+    if (isHandOff(reply)) return { handOff: true };
+    for (const t of proSaid) context.onText?.(t);
+    return { out: reply };
+  }
   const cannotOf = (e: unknown): CloudProCannot => ((e as { code?: unknown })?.code === 'limited' ? 'limited' : 'failed');
   const fellBack = (context: TaiResponderContext, by: 'picked' | 'chosen', why: CloudProCannot, pccAsked = false, extra: Record<string, unknown> = {}) =>
     context.onRoute?.({ answeredBy: 'qwen', deepWhy: 'cloud-pro-cannot', cloudProTurn: { by, pccAsked, tool: false, fellBack: why }, ...extra });
-  /** P1: he pressed "Ask Cloud Pro": this one turn goes to Cloud Pro. When it cannot, her line says so and why, and the turn
-   *  goes on through the chart as any other (`lead` is that line). */
-  async function askCloudProPicked(text: string, context: TaiResponderContext, s: DeepBrain, paidCard: boolean): Promise<{ out: string } | { lead: string }> {
+  /** P1, s10 (P2): he asked for Cloud Pro: this one turn goes to Cloud Pro. When it cannot, her line says so and why, and the
+   *  turn goes on through the chart as any other (`lead` is that line). `handOff`: Cloud Pro said the turn needs LocAI's
+   *  tools; it goes on through the chart with them, and Cloud Pro is not asked again. */
+  async function askCloudProPicked(text: string, context: TaiResponderContext, s: DeepBrain, paidCard: boolean): Promise<{ out: string } | { lead: string } | { handOff: true }> {
     const signal = context.signal ?? new AbortController().signal;
     const to = s === 'qwen' ? 'Qwen is answering on this Mac' : paidCard ? 'the brain you chose is answering' : "Apple's private cloud is answering";
     const not = (why: CloudProCannot, until: number | null = null, extra: Record<string, unknown> = {}) => { fellBack(context, 'picked', why, false, extra); return { lead: say(context, cloudProCannotLine(why, until, to)) }; };
@@ -412,11 +426,16 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
     cloudProKnown = st.ready;
     if (!st.ready) return not(st.why, st.until ?? null);
     context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'cloud-pro', deepWhy: 'chosen-cloud-pro', cloudProTurn: { by: 'picked', pccAsked: false, tool: false } });
-    try { return { out: await thinkWithCloudPro(text, context) }; }
+    let r: { out: string } | { handOff: true };
+    try { r = await cloudProFirst(text, context); }
     catch (e) {
       if (signal.aborted || (e as Error)?.name === 'AbortError') throw e;
       return not(cannotOf(e), null, { cloudProError: String((e as Error)?.message ?? e).slice(0, 160) });
     }
+    if ('out' in r) return r;
+    // The hand-off (s10): the token is dropped; the brain the chart names takes the turn with its tools.
+    context.onRoute?.({ answeredBy: 'qwen', deepWhy: 'needs-tool', cloudProTurn: { by: 'picked', pccAsked: s === 'pcc' && !paidCard, tool: true, handOff: true } });
+    return r;
   }
 
   return {
@@ -473,19 +492,22 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
       await Promise.allSettled(jobs);
     },
     async respond(text, context) {
-      /* v6.8.8.8 s9 (P1): he pressed "Ask Cloud Pro" for this message: Cloud Pro answers it, before the setting, his
-         preference or the paid card (his press is the newer word); when it cannot, its line goes before the chart's answer. */
+      /* v6.8.8.8 s9 (P1), s10 (P2): he asked for Cloud Pro for this message ("Ask Cloud Pro, …"): Cloud Pro answers it, before
+         the setting, his preference or the paid card (his asking is the newer word); when it cannot, its line goes before the
+         chart's answer; when it hands the turn over, the chart takes it with its tools. */
       if (context.deepPick === 'cloud-pro') {
         const paidCard = !!d.paid && !!d.paidState && d.cloudAllowed?.() !== false && d.paidState(context).chosen;
         const r = await askCloudProPicked(text, context, setting(), paidCard);
         if ('out' in r) return r.out;
+        if ('handOff' in r) return chart(text, { ...context, deepPick: undefined }, true);
         return r.lead + await chart(text, { ...context, deepPick: undefined });
       }
       return chart(text, context);
     },
   };
-  /** The chart as it stands (every deep turn but one he picked Cloud Pro for). */
-  async function chart(text: string, context: TaiResponderContext): Promise<string> {
+  /** The chart as it stands (every deep turn but one he picked Cloud Pro for). `proHandedOff` (s10): Cloud Pro was asked for
+   *  this turn by name and handed it over: it is not asked again, and the stage says the private cloud is handling it. */
+  async function chart(text: string, context: TaiResponderContext, proHandedOff = false): Promise<string> {
       const signal = context.signal ?? new AbortController().signal;
       const s = setting(), cloudAllowed = d.cloudAllowed?.() !== false;
       /* v6.8.8.6 session 3 (C7): Qwen by setting, by preference, by his pick or by his asking is decided before anything
@@ -526,13 +548,13 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
         const pccReady = s === 'pcc' && cloudAllowed && !until && await ensurePcc(signal);
         const pick = chooseDeep({ setting: s, text, context, preference: preference(), limited: !!until, pccReady, cloudAllowed });
         if (pick.brain === 'qwen') return askQwen(text, context, pick.why);
-        if (pick.brain === 'none') return whenPccCannot(text, context, pick.why as CannotWhy, until);
+        if (pick.brain === 'none') return whenPccCannot(text, context, pick.why as CannotWhy, until, {}, proHandedOff);
         await waitHold(context, signal);
         // D2: back on the private cloud after another brain answered: one line, with its first words.
         const back = lastDeep === 'cloud-pro' || lastDeep === 'qwen' ? switchLine('pcc', null, null) : '';
         let spoke = false, lead = '';
         // B6: a picture turn's own responder says on the route who looked (the private cloud or Apple on device).
-        context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'pcc', deepWhy: pick.why });
+        context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'pcc', deepWhy: proHandedOff && pick.why === 'private-cloud' ? 'needs-tool' : pick.why });
         lastBrain = 'pcc';
         /* T2 (live since v6.8.8.8 session 3): with the deep brain's tools on, the private cloud may call a tool of its list
            (turn/tools.ts, the short list), and LocAI runs it through what exists (turn/deepTools.ts). Not on a picture, and not on a turn LocAI already read
@@ -544,8 +566,8 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
            its answer is the turn's (1 Cloud Pro call, no private-cloud call); the hand-off token sends the same turn to the
            private cloud with its tools, while the stage says so. When Cloud Pro cannot, the line is said once and the private
            cloud answers. */
-        let proLead = '', handedOff = false;
-        if (pick.why === 'private-cloud' && !context.deepPick && cloudProChosen()) {
+        let proLead = '', handedOff = proHandedOff && pick.why === 'private-cloud';
+        if (pick.why === 'private-cloud' && !context.deepPick && !proHandedOff && cloudProChosen()) {
           if (context.tried || context.hostRead || context.hostData) context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'pcc', deepWhy: 'needs-tool', cloudProTurn: { by: 'chosen', pccAsked: true, tool: true } });
           else {
             const st = await proState();
@@ -555,10 +577,9 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
               fellBack(context, 'chosen', st.why, true);
             } else {
               context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'cloud-pro', deepWhy: 'cloud-pro-chosen', cloudProTurn: { by: 'chosen', pccAsked: false, tool: false } });
-              const proSaid: string[] = [];
               try {
-                const reply = await thinkWithCloudPro(text, { ...context, onText: (t: string) => { proSaid.push(t); }, capabilities: [...(context.capabilities ?? []), { id: 'cloud-pro-hand-off', sentence: CLOUD_PRO_BRIDGE_LINE }] });
-                if (!isHandOff(reply)) { for (const t of proSaid) context.onText?.(t); return reply; }
+                const r = await cloudProFirst(text, context);
+                if ('out' in r) return r.out;
                 // The hand-off: the token is dropped (never said), and the private cloud takes the turn with its tools.
                 handedOff = true; lastBrain = 'pcc';
                 context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'pcc', deepWhy: 'needs-tool', cloudProTurn: { by: 'chosen', pccAsked: true, tool: true, handOff: true } });
@@ -585,7 +606,7 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
           invalidatePccAccount();   // A2: a failed call may have been Apple's refusal for the limit; the chip and the next turn read it fresh
           if (signal.aborted || (e as Error)?.name === 'AbortError' || spoke || pick.why === 'image') throw e;   // Ty stopped it, words were out, or a look (its own refusal)
           const limited = await limitNow(), windowClosed = (e as { code?: unknown })?.code === 'not-in-this-context';
-          return whenPccCannot(text, context, limited ? 'limited' : windowClosed ? 'window-closed' : 'pcc-error', limited, { deepError: String((e as Error)?.message ?? e).slice(0, 160) });
+          return whenPccCannot(text, context, limited ? 'limited' : windowClosed ? 'window-closed' : 'pcc-error', limited, { deepError: String((e as Error)?.message ?? e).slice(0, 160) }, proHandedOff);
         }
         if (handedOff) endWork(PCC_HANDOFF_WORK_ID);
         if (!calls.length) return proLead + lead + out;
