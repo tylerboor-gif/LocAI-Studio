@@ -122,6 +122,11 @@ test('a docs change lists nothing, and neither does a change no test file names'
   assert.deepEqual(testsReadingChanged(['src/utils/tai/unrelated/neverNamed.ts'], TESTS, reads), []);
   assert.deepEqual(testsReadingChanged([], TESTS, reads), []);
 });
+test('a test names a changed file by its path relative to its own folder: ./x.mjs and ../folder/x.mjs list it, ./xOld.mjs does not', () => {
+  const T = ['scripts/tai-store/a.test.mjs', 'scripts/tai-store/b.test.mjs', 'scripts/probe/c.test.mjs'];
+  const X = { 'scripts/tai-store/a.test.mjs': "import { n } from './nightReport.mjs';", 'scripts/tai-store/b.test.mjs': "import { n } from './nightReportOld.mjs';", 'scripts/probe/c.test.mjs': "import { n } from '../tai-store/nightReport.mjs';" };
+  assert.deepEqual(testsReadingChanged(['scripts/tai-store/nightReport.mjs'], T, (f) => X[f]), ['scripts/probe/c.test.mjs', 'scripts/tai-store/a.test.mjs']);
+});
 test('the list is sorted and has each file once, whatever the order of the changes and of the test files; a file that cannot be read is left out', () => {
   const changed = ['src/utils/tai/mac/musicLibrary.ts', 'scripts/tai-store/nightReport.mjs', 'src/utils/tai/router/commandRead.ts', 'scripts/probe/night-1.test.mjs'];
   const want = ['scripts/probe/night-1.test.mjs', 'tests/live-session/other.ts', 'tests/router/commandRead-pins.ts'];

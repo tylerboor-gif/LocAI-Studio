@@ -1255,3 +1255,5 @@ Extended in s9A, no disposition change: `scripts/tai-native/fixture-senses-hands
 | `tests/live-session/v6888-s9-gate-p.ts` | Rewrite | unchanged | Rule 19 (s10 P1): `cloudProArmed` retired with the pill; the pill's p1 proof is gone, the rest stays. |
 | `tests/mounted-ui/v6888-s9-gate-p-ui.tsx` | Rewrite | unchanged | Rule 19 (s10 P1): the Ask Cloud Pro pill proof is retired; the selector and chip proofs stay. |
 | `tests/mounted-ui/v6887-s2-depth-chart-ui.tsx` | Rewrite | unchanged | Rule 19 (s10 P1): with no offer `DeepChoicePills` shows nothing again. |
+| `scripts/tai-store/night-report.test.mjs` | Rewrite | unchanged | Rule 19 (s10 A6): a pass item now carries `launcherSha`; test 3 pins it. |
+| `scripts/tai-store/sleep-read.test.mjs` | Rewrite | unchanged | Rule 19 (s10 A6): the reader is also given the turn's own `at`. |

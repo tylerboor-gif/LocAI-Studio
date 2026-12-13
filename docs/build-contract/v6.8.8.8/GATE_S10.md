@@ -8,7 +8,7 @@ Words used here. "The read" is the on-device command read (`router/commandRead.t
 
 | What | Commit | CI |
 |---|---|---|
-| Gate A (A1 to A8, housekeeping) | `48449b36` | run 49169694697: **failure**. Its quick lane failed on two files, `scripts/tai-store/night-report.test.mjs` and `scripts/tai-store/sleep-read.test.mjs` (see "Gate A's red run" below); everything else passed (typecheck, Swift-only tests, design rules) |
+| Gate A (A1 to A8, housekeeping) | `48449b36` | run 49169694697: **failure**, on two quick-lane files only (quick lane 468 of 470; typecheck, build, preflight 824, Swift tests 22 of 22, model integration 8 of 8, browser simulation 32 of 32 and design lint all green): `scripts/tai-store/night-report.test.mjs` and `scripts/tai-store/sleep-read.test.mjs` (see "Gate A's red run" below) |
 | Gate H code, work in progress (H1 to H8) | `85679ff0` | `[skip ci]` |
 | Gate H tests, work in progress: the H4 rule held equal, the stand-in's press scope, the press ledger | `d91df62e` | `[skip ci]` |
 | Track 2 Gate P (P1 to P3; Gate S changed no code) | `9c7c4a68` | `[skip ci]` |
@@ -21,7 +21,7 @@ Words used here. "The read" is the on-device command read (`router/commandRead.t
 
 ### Gate A's red run
 
-Run 49169694697 on `48449b36` was red on two quick-lane files, both from Gate A's own change: `night-report.test.mjs` ("a pass without the steps' rows has readStep, read and teacher null": the pass now also carries `launcherSha`, A6) and `sleep-read.test.mjs` ("the reader is given his shortcuts and an abort-aware signal": the reader is now also given `at`, A2). Each is a test pinned to code Gate A changed (rule 19). At the time of this paperwork neither is rewritten; both still fail at the tip when run alone. They are fixed from this reading before the PAUSE push, and the push check lists them.
+Run 49169694697 on `48449b36` was red on two quick-lane files, both from Gate A's own change: `night-report.test.mjs` ("a pass without the steps' rows has readStep, read and teacher null": the pass now also carries `launcherSha`, A6) and `sleep-read.test.mjs` ("the reader is given his shortcuts and an abort-aware signal": the reader is now also given `at`, A2). Each is a test pinned to code Gate A changed (rule 19). Both are rewritten under rule 19 for the PAUSE push, and the push check lists them.
 
 ## Housekeeping
 
@@ -30,6 +30,7 @@ Run 49169694697 on `48449b36` was red on two quick-lane files, both from Gate A'
 | Every merge between tracks carries `[skip ci]` | DONE | The one merge, `686c9a30`, has it in its title. |
 | RESUME's question about the saved conversation's file name | DONE (closed) | Ty closed it on 12-13; it is gone from `RESUME.md` and not asked again. |
 | A8 why each push starts two CI runs on one commit | DONE (reported; nothing changed) | Two workflows, not one run twice: `.github/workflows/sandbox-ci.yml` runs on a push to `claude/**` (lines 19-21, its `concurrency` at 25), and `screen-geometry-diagnostic.yml` runs on a push that changes `scripts/preflight.mjs`, `*-sim.mjs`, `tests/support/**/*.swift` or itself (lines 11-15; no branch filter). The pairs seen: `f2c99dd0` (runs 49142875502 and 49142875421) and `75a4aa16` (49144793187 and 49144792956); `6f72fe5d` had one run only. Neither is a plain duplicate: the second is an intended diagnostic lane, so nothing was changed. |
+| Why the push check missed the two files | DONE (fixed at its cause) | `scripts/preflight.mjs` `testsReadingChanged` keyed a changed file only by its last two path parts ("tai-store/nightReport"), so a test beside it that imports "./nightReport.mjs" was never listed. It now also matches the file's path relative to the test's own folder. With it, 18 more test files were listed for this push (among them `hands-policy`, `fixture-senses-media`, `reminders-create`) and run. |
 | Sessions 1 to 5's reports | DONE (moved in 9A) | At commit `286dd812c02384ecb8d7c6313644689a1bbaa2bb`, same paths. |
 | Build folder size | DONE | 357 KB for the whole folder before this report; about 377 KB with it, under the 400 KB limit, so GATE_S6 and SESSION_6 stay (the kickoff's fallback did not apply). `node scripts/check-no-artifacts.mjs` passes. |
 
@@ -89,7 +90,7 @@ Run 49169694697 on `48449b36` was red on two quick-lane files, both from Gate A'
 
 New files, each registered in `src/utils/bench/suites.ts`, dispositions in [TEST_DISPOSITION](../../TEST_DISPOSITION.md) (the "s10" lines): Gate A: `tests/live-session/v6888-s10-gate-a.ts` (9), `scripts/tai-store/sleep-a6.test.mjs` (10), and one more case in `scripts/probe/replay-commands.test.mjs`. Gate H: `scripts/tai-native/hands-press-consent.test.mjs`, `tests/live-session/v6888-s10-gate-h.ts`, `tests/mounted-ui/v6888-s10-gate-h-ui.tsx`. Track 2 (written by Track 1's Sonnet agents from Track 2's specs): `tests/live-session/v6888-s10-gate-p.ts`, `tests/mounted-ui/v6888-s10-gate-p-ui.tsx`, `tests/live-session/v6888-s10-gate-s.ts`.
 
-Rule 19 rewrites (the code they were pinned to changed): Gate A: `v6888-s9a-gate-c`, `v6888-s3-gate-a`, `v6888-s3-gate-c`, `v6888-s3-gate-r`, `v6888-s4-gate-r`, `v6888-s5-gate-f`, `v6888-s6-gate-d`, `v6888-s6-gate-g`, `v6888-s7-gate-a`, `v6888-s7b-gate-l`, `replay-commands.test.mjs`, `command-samples-held.test.mjs`. Gate H: `hands-acts.test.mjs`, `tests/support/hands-rules/main.swift`, `fixture-senses-hands.test.mjs`, `hands-front.test.mjs`, and in part `v6887-s5-two-commands`, `v6887-s1-turn-tools`, `v6888-s2-short-list`, `v6887-s4-command-read`, `v6887-s4-hands`, `v6888-s4-gate-w`, `v6888-s9-gate-h`, `v6888-s9a-gate-b`, `v6888-s9-hands-front-source`, `v6888-s9a-gate-e`, `v6888-s9-gate-h-cards`. Track 2: `v6888-s9-gate-p`, `v6888-s9-gate-p-ui`, `v6887-s2-depth-chart-ui`. **Not yet rewritten:** `night-report.test.mjs` and `sleep-read.test.mjs` (see "Gate A's red run").
+Rule 19 rewrites (the code they were pinned to changed): Gate A: `v6888-s9a-gate-c`, `v6888-s3-gate-a`, `v6888-s3-gate-c`, `v6888-s3-gate-r`, `v6888-s4-gate-r`, `v6888-s5-gate-f`, `v6888-s6-gate-d`, `v6888-s6-gate-g`, `v6888-s7-gate-a`, `v6888-s7b-gate-l`, `replay-commands.test.mjs`, `command-samples-held.test.mjs`. Gate H: `hands-acts.test.mjs`, `tests/support/hands-rules/main.swift`, `fixture-senses-hands.test.mjs`, `hands-front.test.mjs`, and in part `v6887-s5-two-commands`, `v6887-s1-turn-tools`, `v6888-s2-short-list`, `v6887-s4-command-read`, `v6887-s4-hands`, `v6888-s4-gate-w`, `v6888-s9-gate-h`, `v6888-s9a-gate-b`, `v6888-s9-hands-front-source`, `v6888-s9a-gate-e`, `v6888-s9-gate-h-cards`. Track 2: `v6888-s9-gate-p`, `v6888-s9-gate-p-ui`, `v6887-s2-depth-chart-ui`. Also rewritten after Gate A's red run: `night-report.test.mjs` (a pass's `launcherSha`) and `sleep-read.test.mjs` (the reader's `at`).
 
 Rule 22 holds: the stand-in Senses and the ledger read their operations and the press rule from the same files as the real thing (`native-operations.mjs`, `hands-acts.mjs`); the private cloud's body is proven at the engine's seam.
 

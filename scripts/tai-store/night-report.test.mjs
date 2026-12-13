@@ -52,8 +52,11 @@ test('nightReport: changes by kind, undone, private-cloud calls and yields are c
     pass(30, { privateCloud: { calls: 99 }, changes: [change('playbook')] })] });
   assert.deepEqual(r.changesByKind, { 'decision-lesson': 2, 'memory-retire': 1, 'routing-pin': 1 }, 'the pass outside the window is not counted');
   assert.deepEqual(r.totals, { passes: 2, finished: 1, quiet: 1, heavy: 0, changes: 4, undone: 1, pccCalls: 6, yields: 3 });
-  assert.deepEqual(r.passes[0], { startedAt: NOW - 2 * HOUR, finished: true, quiet: false, steps: 5, yields: 1, pccCalls: 4, changes: 3, undone: 1, heavy: null, notKept: {}, readStep: null, read: null, teacher: null }, 'a pass without the steps\' rows has readStep, read and teacher null');
+  assert.deepEqual(r.passes[0], { startedAt: NOW - 2 * HOUR, finished: true, quiet: false, steps: 5, yields: 1, pccCalls: 4, changes: 3, undone: 1, heavy: null, notKept: {}, readStep: null, read: null, teacher: null, launcherSha: null }, 'a pass without the steps\' rows has readStep, read and teacher null');
   assert.equal(r.passes[1].finished, false); assert.equal(r.passes[1].quiet, true);
+  const rs = nightReport({ now: NOW, passes: [pass(2, { launcherSha: 'abcdef123456' })] });
+  assert.equal(rs.passes[0].launcherSha, 'abcdef123456', 'a pass whose plan row had a launcher sha keeps it');
+  assert.equal(nightLearnMetrics(rs, { sha: 'abcdef1234567890abcdef1234567890abcdef12' }).p1LauncherThisBuild, true);
 });
 
 test('nightReport: the heavier step\'s stop codes, and the codes of what was not kept from the verdicts', () => {
