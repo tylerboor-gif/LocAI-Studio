@@ -890,7 +890,8 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       const name = String(call.args?.name ?? '').trim().replace(/\.app$/i, ''), k = name.toLowerCase();
       if (!k || name.length > 80 || name.includes('/')) return call.fail('invalid', 'Which app? Its name is needed.', 'invalid');
       const exact = FIXTURE_APPS.find(x => x.toLowerCase() === k), found = exact ? [exact] : FIXTURE_APPS.filter(x => x.toLowerCase().startsWith(k));
-      if (call.op === 'find') return call.finish({ matches: found.slice(0, 5).map(n => ({ name: n, path: `/Applications/${n}.app` })), fixture: true });
+      // v6.8.8.8 s9 (H2.4): with a made-up bundle id, as AppsModule.swift's find gives the real one.
+      if (call.op === 'find') return call.finish({ matches: found.slice(0, 5).map(n => ({ name: n, path: `/Applications/${n}.app`, bundleId: `com.fixture.${n.toLowerCase().replace(/[^a-z0-9]+/g, '')}` })), fixture: true });
       if (call.op !== 'open') return call.fail('unknown-op', `apps has no operation ${call.op}.`, 'invalid');
       if (!found.length) return call.fail('not-found', `There is no app named ${name} on this Mac.`, 'unavailable');
       if (found.length > 1) return call.finish({ opened: false, ambiguous: true, names: found.slice(0, 5), fixture: true });

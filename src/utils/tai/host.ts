@@ -144,14 +144,14 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     setPaidQueryAsk(async (prompt, signal, conversation) => pccLineValues(await paidAsk(QUERY_LINE_SYSTEM(), prompt, signal, {}, conversation)));
     const pccSeat = responderOf('pcc', PCC_DEEP_MANIFEST), paidSeat = responderOf('paid', PCC_DEEP_MANIFEST);
     // v6.8.8.8 s8 (Gate M2): "Teach her" asks through these same responders and tool lists (teacher/seat.ts).
-    setTeacherSeat({ pcc: pccSeat, paid: paidSeat, toolsFor: (c, brain) => (deepToolsOn(brain) ? turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion, screen: brain !== 'paid' || paidMaySee('desk') }) : null) });
+    setTeacherSeat({ pcc: pccSeat, paid: paidSeat, toolsFor: (c, brain) => (deepToolsOn(brain) ? turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion, screen: brain !== 'paid' || (paidMaySee('desk') && paidMaySee('hands')) }) : null) });
     const qwen = asQwenBrain(createDeepSeat({ pcc: pccSeat, qwen: responderOf('qwen-local'), cloudPro: responderOf('cloud-pro', PCC_DEEP_MANIFEST),
       paid: paidSeat, paidState: (c) => { const r = paidReadiness(); return { chosen: !!paidChoice(), name: paidName(), ready: r.ready, ...(r.ready ? {} : { why: r.why }), withheld: withheldOf(c.readFrom)?.words ?? null }; },   // L2: this turn's sources he left off
       // L2: the writer quotes the last exchange; lineage is read over the whole conversation, then the last four turns are checked.
       paidMayWrite: (h) => { const all = h ?? [], recent = new Set(all.slice(-4).map(t => t.id)); return !cloudSafeHistory(all, paidLaneRow(), { paid: true }).withheld.some(w => recent.has(w.id)); },
       preference: () => loadLocalBrainPreference(), limit: async () => (await readPccAccount())?.routes.pcc.limited?.until ?? null,
       cloudAllowed: () => !cloudBlockedReason(loadCloudPrefs()), toolDeps: { senses }, teacher: keepTeacherAsk,   // v6.8.8.8 s8 (Gate M)
-      toolList: (c, brain) => turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion, screen: brain !== 'paid' || paidMaySee('desk') }) }));   // v6.8.8.7 s4 (H): her tools and his shortcuts; v6.8.8.8 s2 (P1): each deep brain's own named list (router/intents.ts LIVE_DEEP_TOOL_LIST)
+      toolList: (c, brain) => turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion, screen: brain !== 'paid' || (paidMaySee('desk') && paidMaySee('hands')) }) }));   // v6.8.8.7 s4 (H): her tools and his shortcuts; v6.8.8.8 s2 (P1): each deep brain's own named list (router/intents.ts LIVE_DEEP_TOOL_LIST)
     // v6.8.7 decision 4: one deterministic local-brain policy for the route and for Apple's over-window refusal.
     const localBrain = (): LocalBrainPolicy => ({ preference: loadLocalBrainPreference(), windowBasis: appleContextBasis() });
     const hybrid = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'hybrid', refusalAsReply: false, config: apple, tools: true, refuseOverWindow: () => appleFirstActive(localBrain()) }), route, senses, localBrain, label: () => hybridLabel(loadDeepBrain(), paidName()),   // v6.8.8.2 Gate F (F4)

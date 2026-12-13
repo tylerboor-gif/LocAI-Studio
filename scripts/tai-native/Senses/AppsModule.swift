@@ -1,7 +1,7 @@
 // LocAI v6.8.8.7 session 4 (Gate H1) — module "apps" in LocAI Senses.app: open an app on this Mac by its name.
 //
 //   open  {name}   → {opened: true, app: "Music", path} | fails not-found / ambiguous (with up to 5 names) / open-failed
-//   find  {name}   → {matches: [{name, path}]}   (what `open` would choose; opens nothing)
+//   find  {name}   → {matches: [{name, path, bundleId}]}   (what `open` would choose; opens nothing; s9 H2.4: its bundle id)
 //   v6.8.8.8 session 3 (Gate C3): a page or a search in his browser.
 //   openURL  {url, browser?}  → {opened: true, browser: "Safari"}   (http or https only; his default browser, or the one he
 //                               named when it is on this Mac: fails not-found otherwise; nothing else is ever opened)
@@ -98,7 +98,8 @@ final class AppsModule: BrokerModule {
         let found = appMatches(name, in: installedApps())
         switch call.op {
         case "find":
-            call.finish(["matches": found.prefix(5).map { ["name": $0.name, "path": $0.path] }], receiptExtra: ["count": found.count])
+            // v6.8.8.8 s9 (H2.4): with each app's bundle id, so his never-touch list holds the app itself, never a window's title.
+            call.finish(["matches": found.prefix(5).map { ["name": $0.name, "path": $0.path, "bundleId": Bundle(path: $0.path)?.bundleIdentifier ?? ""] }], receiptExtra: ["count": found.count])
         case "open":
             guard !found.isEmpty else { call.fail("not-found", "There is no app named \(name) on this Mac.", .unavailable); return }
             guard found.count == 1, let app = found.first else {

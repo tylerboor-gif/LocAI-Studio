@@ -26,7 +26,10 @@ export const DESK_LOOK_METHOD = 'native-sense', DESK_LOOK_CAPABILITY = 'sense.de
 /** v6.8.8 Gate A2 (A2-5): a voice start whose microphone could not start is recorded too (src/utils/tai/voiceStartFailure.ts),
  *  so TIA Activity says why. Its entry carries the error's own one-line reason and codes; never a word Ty said. */
 export const MIC_START_METHOD = 'locai-voice', MIC_START_CAPABILITY = 'voice.mic.start';
-export const RECORDED_READS = Object.freeze([Object.freeze({ method: BROWSER_STEP_METHOD }), Object.freeze({ method: DESK_LOOK_METHOD, capabilityId: DESK_LOOK_CAPABILITY }), Object.freeze({ method: MIC_START_METHOD, capabilityId: MIC_START_CAPABILITY })]);
+/** v6.8.8.8 s9 (H1.5): her read of a window he asked for: one record (the app, how many characters, a sensitive field left
+ *  out); never the text. */
+export const WINDOW_READ_CAPABILITY = 'hands.app.read';
+export const RECORDED_READS = Object.freeze([Object.freeze({ method: DESK_LOOK_METHOD, capabilityId: WINDOW_READ_CAPABILITY }), Object.freeze({ method: BROWSER_STEP_METHOD }), Object.freeze({ method: DESK_LOOK_METHOD, capabilityId: DESK_LOOK_CAPABILITY }), Object.freeze({ method: MIC_START_METHOD, capabilityId: MIC_START_CAPABILITY })]);
 const recordedRead = (e) => e.effect === 'read' && RECORDED_READS.some(r => r.method === e.method && (!r.capabilityId || r.capabilityId === e.capabilityId));
 // v6.8.6.3 Gate A (A03): `interrupted` = LocAI stopped before the action finished (written by recovery; outcome unknown).
 // v6.8.6.6 Gate 2a: `uncertain` = attempted, outcome not confirmed (a timeout, a cancel mid-run, or no outcome ever written).

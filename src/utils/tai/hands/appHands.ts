@@ -126,7 +126,12 @@ export const TYPING_REVIEW_TOOL = 'tai_hands_type';
 export type TypingOutcome = 'done' | 'uncertain' | 'paused' | 'stopped' | 'refused' | 'declined' | 'not-offered';
 /** The size of each step: the text in at most 8 steps of at most HANDS_TYPE_STEP_MAX_CHARS, and at least 80 characters a
  *  step, so a longer line goes in a few steps and his mouse or keyboard can stop her between them. Pure. */
-export const typingStepSize = (chars: number) => Math.min(HANDS_TYPE_STEP_MAX_CHARS, Math.max(80, Math.ceil(chars / 8)));
+export function typingStepSize(chars: number, text?: string): number {
+  // The smallest size (at least 80) whose word-broken steps fit in 8; a break after a space can shorten a step, so it is tried.
+  let size = Math.min(HANDS_TYPE_STEP_MAX_CHARS, Math.max(80, Math.ceil(chars / 8)));
+  while (text && size < HANDS_TYPE_STEP_MAX_CHARS && handsTypeSteps(text, size).length > 8) size = Math.min(HANDS_TYPE_STEP_MAX_CHARS, Math.ceil(size * 1.25));
+  return size;
+}
 const REVIEW_MS = 120_000;
 /** H2: type `text` at the insertion point of the app he named (or the one in front). Never replaces what is there; read
  *  back after each step. Returns her line (LocAI's own) and the outcome. Never throws but for Stop. */
@@ -138,7 +143,7 @@ export async function typeInApp(app: string | null, text: string, ctx: Ctx = {},
     void record({ act: 'type', app: where, status: 'refused', reason: `Not typed (${refused}).`, evidence: { code: refused, chars: text.length }, ctx });
     return { line, outcome: 'refused' };
   }
-  const steps = handsTypeSteps(text, typingStepSize(text.length));
+  const steps = handsTypeSteps(text, typingStepSize(text.length, text));
   if (steps.length > 8) return { line: `That's too long to type in one go (at most ${8 * HANDS_TYPE_STEP_MAX_CHARS} characters).`, outcome: 'refused' };
   const consent = handsActConsent('type', (deps.choice ?? typingChoice)());
   if (consent === 'not-offered') return { line: "I can't do that yet.", outcome: 'not-offered' };

@@ -48,8 +48,9 @@ export const MAC_TOOLS = Object.freeze([
   fn('add_reminder', `${him} asks you to add a reminder. LocAI drafts it from his words and he reviews it before anything is written.`),
 ]);
 /* v6.8.8.8 s9 (Gates H1, H2): her hands in his apps, as tools for the deep brain's full list (on the short list they are
-   on_this_mac's read_window and type_text). read_window's text is his screen: a paid brain is handed it only when "your desk
-   and screen descriptions" is on in "What the paid brain may see"; otherwise it is handed PRIVATE_READ_TOOL, whose call has
+   on_this_mac's read_window and type_text). read_window's text is his screen, marked 'desk' and 'hands': a paid brain is
+   handed it only when "your desk and screen descriptions" and "what Hands is doing" are both on in "What the paid brain may
+   see" (host.ts); otherwise it is handed PRIVATE_READ_TOOL, whose call has
    LocAI's private cloud read the window and answer him (turn/deepTools.ts), so his screen never reaches the paid brain. */
 export const READ_WINDOW_TOOL = fn('read_window', `Read what is in the window in front of ${him}, or the front window of an app he names, when he asks what is on his screen, in a window or in an app. LocAI gives you its visible text to answer him from.`,
   { app: { type: 'string', description: 'The app he named, only when he named one.' } }, ['app']);
