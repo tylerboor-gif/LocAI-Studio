@@ -81,7 +81,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
   const called = o.calls.map(c => c.name.slice(0, 40)).slice(0, 4);
   /* v6.8.8.8 s9 (H1): she reads the window in front (or a named app's) and the deep brain answers from its text, as a
      look-up's pages are given: hostRead says what it is, hostData carries it as data; the turn is marked as his screen
-     ('hands' and 'desk'), so a paid brain he has not let see it is refused before anything is sent (qwenResponder.ts) and
+     ('desk': s9A D3, his one switch "your desk and screen descriptions"), so a paid brain he has not let see it is refused before anything is sent (qwenResponder.ts) and
      earlier turns that carried it are left out of what a paid brain is sent. When the paid brain may not see his screen it
      was handed the private cloud's read instead (turn/tools.ts PRIVATE_READ_TOOL): the private cloud answers, said once. */
   const windowCall = call.name === 'read_window' || call.name === 'private_cloud_reads_window' || (call.name === 'on_this_mac' && String(args.kind ?? '').trim().toLowerCase() === 'read_window');
@@ -98,7 +98,8 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
     const lead = privately ? 'The paid brain may not see your screen, so your private cloud read it.' : '';
     if (!answerer) { const line = "The paid brain may not see your screen, and your private cloud isn't available to read it."; context.onText?.(line); return said(line); }
     if (lead) { context.onRoute?.({ host: { kind: 'status', tailChars: 0 }, deepBrain: 'pcc', reason: 'The paid brain may not see his screen: the private cloud read the window and answered.' } as TaiTurnRoute); context.onText?.(`${lead} `); }
-    const out = await answerer.respond(text, { ...again, readFrom: [...new Set([...(again.readFrom ?? []), 'hands' as const, 'desk' as const])], hostRead: screenInstruction(r.read),
+    // v6.8.8.8 s9A (D3, Ty 12-13): one switch for his screen: a window read is his desk and screen, marked 'desk' alone.
+    const out = await answerer.respond(text, { ...again, readFrom: [...new Set([...(again.readFrom ?? []), 'desk' as const])], hostRead: screenInstruction(r.read),
       hostData: { text: screenData(r.read), items: [...(again.hostData?.items ?? []), { id: 'screen-window', kind: 'screen-window', revision: 'unknown', chars: r.read.chars, extent: r.read.truncated ? 'partial' : 'full' }] } });
     return said(lead ? `${lead} ${out}` : out);
   }

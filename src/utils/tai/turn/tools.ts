@@ -18,10 +18,14 @@ const fn = (name: string, description: string, properties: Record<string, { type
   function: Object.freeze({ name, description, parameters: Object.freeze({ type: 'object' as const, properties: Object.freeze(properties), required: Object.freeze(Object.keys(properties).filter(k => !optional.includes(k))) }) }),
 });
 const him = PERSONA_RECORD.boss.name;
+/** D1: when the web is looked up, in one positive rule (the look-up tool's own description, at every engine). */
+export const LOOK_UP_RULE = 'Search the web only for current or changeable facts (news, prices, scores, schedules, weather) or a specific page he names. Answer general knowledge, explanations, and follow-ups from this conversation directly without calling look_up.';
 /** The five tools. No tool at all is the sixth choice: answer him directly. */
 export const TURN_TOOLS = Object.freeze([
-  // v6.8.8.7 s5 (F5): the web is for what may have changed or what she cannot know, not for what she already knows.
-  fn('look_up', 'Search the web for facts that may have changed since you learned them, or that you cannot know yourself. Not for general knowledge you already have.', { query: { type: 'string', description: `What to search for: a short search query, not ${him}'s sentence.` } }),
+  /* v6.8.8.7 s5 (F5): the web is for what may have changed. v6.8.8.8 s9A (D1, Ty 12-13: "she's searching answers that she
+     used to know off the cuff"): six of seven plain questions went to a look-up under the negative ending; one short positive
+     rule, said once (LOOK_UP_RULE). */
+  fn('look_up', LOOK_UP_RULE, { query: { type: 'string', description: `What to search for: a short search query, not ${him}'s sentence.` } }),
   fn('read_calendar', `Read ${him}'s calendar for those days.`, { from: { type: 'string', description: 'The first day, YYYY-MM-DD.' }, to: { type: 'string', description: 'The last day, YYYY-MM-DD.' } }),
   // v6.8.8.7 s5 (F3): anything he asks her to keep or remember, about anyone or anything, not only about himself.
   /* v6.8.8.8 s3 (A4). Cause (the private cloud's replay of 12-10, e2): a request to stop doing something, with no ask to
@@ -48,9 +52,9 @@ export const MAC_TOOLS = Object.freeze([
   fn('add_reminder', `${him} asks you to add a reminder. LocAI drafts it from his words and he reviews it before anything is written.`),
 ]);
 /* v6.8.8.8 s9 (Gates H1, H2): her hands in his apps, as tools for the deep brain's full list (on the short list they are
-   on_this_mac's read_window and type_text). read_window's text is his screen, marked 'desk' and 'hands': a paid brain is
-   handed it only when "your desk and screen descriptions" and "what Hands is doing" are both on in "What the paid brain may
-   see" (host.ts); otherwise it is handed PRIVATE_READ_TOOL, whose call has
+   on_this_mac's read_window and type_text). read_window's text is his screen, marked 'desk' (s9A D3): a paid brain is
+   handed it only when "your desk and screen descriptions" is on in "What the paid brain may see" (host.ts; "what Hands is
+   doing" no longer gates reading); otherwise it is handed PRIVATE_READ_TOOL, whose call has
    LocAI's private cloud read the window and answer him (turn/deepTools.ts), so his screen never reaches the paid brain. */
 export const READ_WINDOW_TOOL = fn('read_window', `Read what is in the window in front of ${him}, or the front window of an app he names, when he asks what is on his screen, in a window or in an app. LocAI gives you its visible text to answer him from.`,
   { app: { type: 'string', description: 'The app he named, only when he named one.' } }, ['app']);

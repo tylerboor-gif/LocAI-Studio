@@ -390,7 +390,7 @@ export interface TaiTurnRoute {
   /** v6.8.8.8 s9 (Gate P): a turn Cloud Pro was picked for (`picked`, Ask Cloud Pro) or chosen for (`chosen`, the Deep brain
    *  selector): whether the private cloud was asked (with its tools, first), whether a tool was needed (the private cloud's
    *  turn then), and why Cloud Pro did not answer when it did not. */
-  cloudProTurn?: { by: 'picked' | 'chosen'; pccAsked: boolean; tool: boolean; fellBack?: 'limited' | 'not-set-up' | 'unavailable' | 'failed' | 'cloud-off' | 'picture' };
+  cloudProTurn?: { by: 'picked' | 'chosen'; pccAsked: boolean; tool: boolean; /** s9A (D2): Cloud Pro replied with LocAI's hand-off token and the private cloud took the turn */ handOff?: boolean; fellBack?: 'limited' | 'not-set-up' | 'unavailable' | 'failed' | 'cloud-off' | 'picture' };
   deepError?: string;
   /** v6.8.8.7 s3 (L1.3): the paid brain he chose did not answer (before any word); the chart went on. */
   paidError?: string;
