@@ -78,4 +78,24 @@ check(["1234", "123456", "12345678", " 123456 "].allSatisfy { handsTypingRefusal
 check(handsTypingRefusal("123") == nil && handsTypingRefusal("123456789") == nil, "3 or 9 digits are not a code")
 check(handsTypingRefusal("") == "empty" && handsTypingRefusal("   ") == "empty" && handsTypingRefusal("\n\t") == "empty", "empty text is empty")
 
+// v6.8.8.8 session 9A (B5): the same cases as the paused-seed and read-back tests in scripts/tai-native/hands-acts.test.mjs.
+check(!handsNeverTouch(bundleId: "com.apple.Terminal", added: [], pausedSeeds: ["com.apple.Terminal"]) && !handsNeverTouch(bundleId: "COM.APPLE.TERMINAL", added: [], pausedSeeds: ["com.apple.terminal"]) && !handsNeverTouch(bundleId: "com.apple.Terminal", added: [], pausedSeeds: ["COM.APPLE.TERMINAL"]), "a paused seed no longer holds, in any case")
+check(handsNeverTouch(bundleId: "com.apple.Passwords", added: [], pausedSeeds: ["com.apple.Terminal"]) && handsNeverTouch(bundleId: "com.apple.Terminal", added: [], pausedSeeds: []), "pausing one seed frees only that one")
+check(handsNeverTouch(bundleId: "com.example.Ledger", added: ["com.example.Ledger"], pausedSeeds: ["com.example.Ledger"]) && handsNeverTouch(bundleId: "com.apple.Terminal", added: ["com.apple.Terminal"], pausedSeeds: ["com.apple.Terminal"]), "a bundle id he added always holds")
+check(!handsNeverTouch(bundleId: "com.example.Ledger", added: [], pausedSeeds: ["com.example.Ledger"]), "a paused id that is not a seed and not added does not hold")
+check(handsReadBackFold("a -- b") == "a - b" && handsReadBackFold("a \u{2014} b") == "a - b" && handsReadBackFold("a \u{2013} b \u{2010} c \u{2011} d \u{2012} e \u{2015} f \u{2212} g") == "a - b - c - d - e - f - g", "dashes fold to one hyphen")
+check(handsReadBackFold("a --- b") == "a -- b", "three dashes: the first two fold to one, the third stays")
+check(handsReadBackFold("\u{201C}hi\u{201D} \u{201E}hi\u{201F} \u{00AB}hi\u{00BB} 5\u{2033}") == "\"hi\" \"hi\" \"hi\" 5\"", "curly and angled double quotes fold to straight")
+check(handsReadBackFold("it\u{2019}s \u{2018}no\u{2019} \u{201A}no\u{201B} 5\u{2032}") == "it's 'no' 'no' 5'", "curly single quotes fold to an apostrophe")
+check(handsReadBackFold("wait\u{2026}") == "wait..." && handsReadBackFold("plain \"text\" it's - ok...") == "plain \"text\" it's - ok...", "an ellipsis is three dots; straight text is unchanged")
+let typedRB = "He said \"hello\" -- it's fine..."
+let textEditRB = "He said \u{201C}hello\u{201D} \u{2014} it\u{2019}s fine\u{2026}"
+check(handsReadBackHolds(before: "", after: textEditRB, text: typedRB) && handsReadBackHolds(before: "Dear Sam, ", after: "Dear Sam, " + textEditRB, text: typedRB) && handsReadBackHolds(before: "", after: typedRB, text: typedRB), "TextEdit's curly quotes, dash and ellipsis read back as done")
+check(handsReadBackHolds(before: "", after: "a \u{2014} b", text: "a -- b") && handsReadBackHolds(before: "", after: "a -- b", text: "a \u{2014} b"), "a dash and \"--\" read back alike")
+check(!handsReadBackHolds(before: "", after: "something else", text: "hello") && !handsReadBackHolds(before: "hello", after: "hello", text: "hello") && !handsReadBackHolds(before: "hello there", after: "hello there", text: "hello"), "text not in the field, or a field that did not grow, is refused")
+check(!handsReadBackHolds(before: "hello ", after: "hello hell", text: "hello") && !handsReadBackHolds(before: "abcdef", after: "abc hello", text: "hello"), "a field that grew without the text, or shrank, is refused")
+check(!handsReadBackHolds(before: "", after: "anything", text: ""), "empty text is refused")
+check(handsReadBackHolds(before: "x", after: "xhello", text: "hello") && handsReadBackHolds(before: "", after: "hello", text: "hello"), "growth by exactly its length holds")
+check(handsReadBackHolds(before: "", after: "\u{1F600} hi", text: "\u{1F600} hi") && handsReadBackHolds(before: "abc", after: "abc\u{1F600}", text: "\u{1F600}") && !handsReadBackHolds(before: "\u{1F600}", after: "\u{1F600}", text: "\u{1F600}"), "growth is counted in UTF-16 units")
+
 print(failures.isEmpty ? "OK" : failures.joined(separator: "\n"))

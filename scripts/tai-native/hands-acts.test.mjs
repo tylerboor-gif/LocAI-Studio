@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import {
   HANDS_ACT_CONSENT, HANDS_TYPE_STEP_MAX_CHARS, HANDS_READ_MAX_CHARS, HANDS_NEVER_TOUCH_SEEDS, HANDS_SENSITIVE_NAMES,
-  handsActConsent, handsNeverTouch, handsSensitiveIdentity, handsTypingRefusal, handsTypeSteps,
+  handsActConsent, handsNeverTouch, handsReadBackFold, handsReadBackHolds, handsSensitiveIdentity, handsTypingRefusal, handsTypeSteps,
 } from './hands-acts.mjs';
 
 test('read and open are done when asked', () => {
@@ -38,6 +38,61 @@ test('his added bundle ids join the seeds, in any case; a malformed list is igno
   assert.equal(handsNeverTouch('com.example.Ledger', 'com.example.Ledger'), false);
   assert.equal(handsNeverTouch('com.apple.Terminal', ['com.example.Ledger']), true, 'seeds stay whatever his list says');
   assert.equal(handsNeverTouch('', ['']), false);
+});
+
+test('a seed he paused or took off no longer holds, in any case; the other seeds still do', () => {
+  assert.equal(handsNeverTouch('com.apple.Terminal', [], ['com.apple.Terminal']), false);
+  assert.equal(handsNeverTouch('COM.APPLE.TERMINAL', [], ['com.apple.terminal']), false);
+  assert.equal(handsNeverTouch('com.apple.Terminal', [], ['COM.APPLE.TERMINAL']), false);
+  assert.equal(handsNeverTouch('com.apple.Passwords', [], ['com.apple.Terminal']), true, 'pausing one seed frees only that one');
+  assert.equal(handsNeverTouch('com.apple.Terminal', [], []), true);
+  assert.equal(handsNeverTouch('com.apple.Terminal', [], 'com.apple.Terminal'), true, 'a malformed paused list is ignored');
+  assert.equal(handsNeverTouch('com.apple.Terminal', [], undefined), true);
+  assert.equal(handsNeverTouch('com.apple.Terminal', [], [null, 42]), true);
+});
+test('a bundle id he added always holds, even when it is also in the paused list; pausing frees only a seed', () => {
+  assert.equal(handsNeverTouch('com.example.Ledger', ['com.example.Ledger'], ['com.example.Ledger']), true);
+  assert.equal(handsNeverTouch('com.apple.Terminal', ['com.apple.Terminal'], ['com.apple.Terminal']), true, 'added again after pausing: held');
+  assert.equal(handsNeverTouch('com.example.Ledger', [], ['com.example.Ledger']), false, 'not a seed and not added');
+});
+
+const CURLY = { open: '\u201C', close: '\u201D', apos: '\u2019', dash: '\u2014' };
+test('handsReadBackFold: "--" one dash, every dash a hyphen, curly and angled double quotes straight, curly single quotes an apostrophe, "…" three dots', () => {
+  assert.equal(handsReadBackFold('a -- b'), 'a - b');
+  assert.equal(handsReadBackFold('a \u2014 b'), 'a - b');
+  assert.equal(handsReadBackFold('a \u2013 b \u2010 c \u2011 d \u2012 e \u2015 f \u2212 g'), 'a - b - c - d - e - f - g');
+  assert.equal(handsReadBackFold('a --- b'), 'a -- b', 'the first two dashes fold to one, the third stays');
+  assert.equal(handsReadBackFold('\u201Chi\u201D \u201Ehi\u201F \u00ABhi\u00BB 5\u2033'), '"hi" "hi" "hi" 5"');
+  assert.equal(handsReadBackFold('it\u2019s \u2018no\u2019 \u201Ano\u201B 5\u2032'), "it's 'no' 'no' 5'");
+  assert.equal(handsReadBackFold('wait\u2026'), 'wait...');
+  assert.equal(handsReadBackFold(null), ''); assert.equal(handsReadBackFold(undefined), '');
+  assert.equal(handsReadBackFold('plain "text" it\'s - ok...'), 'plain "text" it\'s - ok...', 'straight text is unchanged');
+});
+test('handsReadBackHolds: TextEdit\'s curly quotes, dash and ellipsis read back as done', () => {
+  const typed = 'He said "hello" -- it\'s fine...';
+  const textEdit = `He said ${CURLY.open}hello${CURLY.close} ${CURLY.dash} it${CURLY.apos}s fine\u2026`;
+  assert.equal(handsReadBackHolds('', textEdit, typed), true);
+  assert.equal(handsReadBackHolds('Dear Sam, ', `Dear Sam, ${textEdit}`, typed), true, 'appended after what was there');
+  assert.equal(handsReadBackHolds('', typed, typed), true, 'an exact read back');
+  assert.equal(handsReadBackHolds('', 'a \u2014 b', 'a -- b'), true);
+  assert.equal(handsReadBackHolds('', 'a -- b', 'a \u2014 b'), true);
+});
+test('handsReadBackHolds: refused when the text is not in the field, when the field did not grow, and for empty text', () => {
+  assert.equal(handsReadBackHolds('', 'something else', 'hello'), false, 'not in the field');
+  assert.equal(handsReadBackHolds('hello', 'hello', 'hello'), false, 'it was already there and did not grow');
+  assert.equal(handsReadBackHolds('hello there', 'hello there', 'hello'), false);
+  assert.equal(handsReadBackHolds('hello ', 'hello hell', 'hello'), false, 'it grew, but the text is not in it');
+  assert.equal(handsReadBackHolds('abcdef', 'abc hello', 'hello'), false, 'the field shrank');
+  assert.equal(handsReadBackHolds('', 'anything', ''), false, 'empty text');
+  assert.equal(handsReadBackHolds('', 'anything', null), false); assert.equal(handsReadBackHolds('', 'anything', undefined), false);
+  assert.equal(handsReadBackHolds('x', 'xhello', 'hello'), true, 'grew by exactly its length');
+  assert.equal(handsReadBackHolds(null, 'hello', 'hello'), true, 'an empty field before');
+  assert.equal(handsReadBackHolds('', null, 'hello'), false);
+});
+test('handsReadBackHolds: the growth is counted in UTF-16 units on the folded text', () => {
+  assert.equal(handsReadBackHolds('', '\u{1F600} hi', '\u{1F600} hi'), true, 'an emoji is two units on both sides');
+  assert.equal(handsReadBackHolds('abc', 'abc\u{1F600}', '\u{1F600}'), true);
+  assert.equal(handsReadBackHolds('\u{1F600}', '\u{1F600}', '\u{1F600}'), false, 'no growth');
 });
 
 test('sensitive names: every listed name, in any case, inside a longer label; AXSecureTextField; ordinary names are not', () => {
