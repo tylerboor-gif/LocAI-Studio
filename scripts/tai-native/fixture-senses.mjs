@@ -27,7 +27,7 @@ import { fixtureClip, SCENES, FIX_W, FIX_H } from './desk-fixtures.mjs';
 import { capabilityFor } from './consent.mjs';
 import { operationsOf, NATIVE_OPERATIONS } from './native-operations.mjs';
 import { MEDIA_SCRIPT_LIMITS } from './media-limits.mjs';
-import { libraryHasName } from './music-library.mjs';
+import { libraryCanonical, libraryMatch, libraryNear, LIBRARY_ANY_OF_MAX, nameFold } from './music-library.mjs';
 import { HANDS_READ_MAX_CHARS, HANDS_TYPE_STEP_MAX_CHARS, handsNeverTouch, handsTypingRefusal } from './hands-acts.mjs';
 
 /**
@@ -76,7 +76,7 @@ const LOOK_FIXTURES = join(dirname(fileURLToPath(import.meta.url)), 'fixture-loo
 /** v6.8.8.7 s4 (H4): the twin's calendars: id, name, account. */
 export const FIXTURE_CALENDARS = Object.freeze([['cal-studio', 'Studio', 'iCloud'], ['cal-home', 'Home', 'iCloud'], ['cal-travel', 'Travel', 'Gmail']]);
 /** v6.8.8.7 s4 (H1): the twin's apps. */
-export const FIXTURE_APPS = Object.freeze(['Music', 'Safari', 'Notes', 'Calendar', 'Logic Pro', 'Shortcuts', 'TV', 'Spotify', 'Finder']);
+export const FIXTURE_APPS = Object.freeze(['Music', 'Safari', 'Notes', 'Calendar', 'Logic Pro', 'Shortcuts', 'TV', 'Spotify', 'Finder', 'TextEdit']);
 /** v6.8.8.8 s3 (C3): the twin's browsers (the first is the default), and (C2) what its Music library holds (made up). */
 export const FIXTURE_BROWSERS = Object.freeze(['Safari', 'Google Chrome', 'Firefox']);
 export const FIXTURE_LIBRARY = Object.freeze([{ title: 'Paper Lanterns', artist: 'The Quiet Harbors', album: 'Low Tide', playlist: 'Morning Drive' }]);
@@ -889,7 +889,8 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       }
       const name = String(call.args?.name ?? '').trim().replace(/\.app$/i, ''), k = name.toLowerCase();
       if (!k || name.length > 80 || name.includes('/')) return call.fail('invalid', 'Which app? Its name is needed.', 'invalid');
-      const exact = FIXTURE_APPS.find(x => x.toLowerCase() === k), found = exact ? [exact] : FIXTURE_APPS.filter(x => x.toLowerCase().startsWith(k));
+      // v6.8.8.8 s9A (C1): as AppsModule.swift appMatches, both by the one name rule (music-library.mjs nameFold).
+      const fk = nameFold(name), exact = fk ? FIXTURE_APPS.find(x => nameFold(x) === fk) : undefined, found = exact ? [exact] : fk ? FIXTURE_APPS.filter(x => nameFold(x).startsWith(fk)) : [];
       // v6.8.8.8 s9 (H2.4): with a made-up bundle id, as AppsModule.swift's find gives the real one.
       if (call.op === 'find') return call.finish({ matches: found.slice(0, 5).map(n => ({ name: n, path: `/Applications/${n}.app`, bundleId: `com.fixture.${n.toLowerCase().replace(/[^a-z0-9]+/g, '')}` })), fixture: true });
       if (call.op !== 'open') return call.fail('unknown-op', `apps has no operation ${call.op}.`, 'invalid');
@@ -909,24 +910,34 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       if (call.op === 'library') {
         if (behave.has('music-library-refused')) return call.finish({ compiled: true, readable: false, names: 0, error: 'library-unreadable', fixture: true });
         const names = [...new Set(FIXTURE_LIBRARY.flatMap(t => [t.title, t.artist, t.album, t.playlist]).filter(Boolean))];
-        const has = typeof call.args?.has === 'string' ? { has: libraryHasName(names, call.args.has.slice(0, 120)) } : {};
+        // s9A (C1, C2): with the library's own spelling, and the first of several candidates that is his (MusicLibrary.swift).
+        const canonical = typeof call.args?.has === 'string' ? libraryCanonical(names, call.args.has.slice(0, 120)) : undefined;
+        const has = typeof call.args?.has === 'string' ? { has: canonical !== null, ...(canonical !== null ? { canonical } : {}) } : {};
+        const anyOf = Array.isArray(call.args?.anyOf) ? { match: libraryMatch(names, call.args.anyOf.filter(x => typeof x === 'string').slice(0, LIBRARY_ANY_OF_MAX)) } : {};
         const top = call.args?.top === true ? { top: { playlists: [...new Set(FIXTURE_LIBRARY.map(t => t.playlist))], artists: [...new Set(FIXTURE_LIBRARY.map(t => t.artist))], albums: [...new Set(FIXTURE_LIBRARY.map(t => t.album))] } } : {};
-        return call.finish({ compiled: true, readable: true, names: names.length, ...has, ...top, fixture: true });
+        return call.finish({ compiled: true, readable: true, names: names.length, ...has, ...anyOf, ...top, fixture: true });
       }
       if (call.op === 'play') {
         const what = String(call.args?.what ?? '').replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim(), kind = String(call.args?.kind ?? 'unsure').toLowerCase();
         if (!['music', 'spotify'].includes(app) || !what || what.length > 120 || !['artist', 'album', 'song', 'playlist', 'unsure'].includes(kind)) return call.fail('invalid', 'She can play something you name in Music or Spotify only.', 'invalid');
         if (app === 'music' && behave.has('media-denied')) return call.fail('permission', 'macOS has not allowed LocAI Senses to control Music.', 'denied');
-        const w = what.toLowerCase(), hit = app === 'music' ? FIXTURE_LIBRARY.find(t => [t.title, t.artist, t.album, t.playlist].some(x => x.toLowerCase().includes(w))) : null;
+        // s9A (C1, C3): with `library: true`, as MediaModule.swift, Music is asked for the library's own spelling (exact by
+        // the fold, else the one near name) and the answer says which.
+        const names = [...new Set(FIXTURE_LIBRARY.flatMap(t => [t.title, t.artist, t.album, t.playlist]).filter(Boolean))];
+        const exactName = app === 'music' && call.args?.library === true && !behave.has('music-library-refused') ? libraryCanonical(names, what) : null;
+        const nearName = app === 'music' && call.args?.library === true && !behave.has('music-library-refused') && exactName === null ? libraryNear(names, what) : null;
+        const named = app === 'music' && call.args?.library === true ? { name: exactName ?? nearName ?? what, matchedBy: exactName !== null ? 'exact' : nearName !== null ? 'near' : 'none' } : {};
+        const asked = named.name ?? what;
+        const w = asked.toLowerCase(), hit = app === 'music' ? FIXTURE_LIBRARY.find(t => [t.title, t.artist, t.album, t.playlist].some(x => x.toLowerCase().includes(w))) : null;
         // v6.8.8.8 s6 (T2): as MediaModule.swift, played only when the player is playing what it found; with behave
         // media-found-not-playing, it is found and does not start (the player stopped), as a track not authorised on a Mac.
         const starts = !!hit && !behave.has('media-found-not-playing');
         // v6.8.8.8 s8 (X1): with behave media-hangs, Music does not answer: as MediaModule.swift, the script is ended at the
         // same bound (media-limits.mjs) and Music's search is opened at once, said as out of time; never played late.
-        if (app === 'music' && behave.has('media-hangs')) { played.push({ app, what, kind, played: false, endedAtMs: MEDIA_SCRIPT_LIMITS.deadlineMs }); return call.finish({ played: false, searched: true, timedOut: true, app, fixture: true }); }
-        played.push({ app, what, kind, played: starts });
-        if (hit && !starts) return call.finish({ played: false, found: true, app, title: hit.title, artist: hit.artist, state: 'stopped', fixture: true });
-        return hit ? call.finish({ played: true, app, title: hit.title, artist: hit.artist, state: 'playing', fixture: true }) : call.finish({ played: false, searched: true, app, fixture: true });
+        if (app === 'music' && behave.has('media-hangs')) { played.push({ app, what: asked, kind, played: false, endedAtMs: MEDIA_SCRIPT_LIMITS.deadlineMs }); return call.finish({ played: false, searched: true, timedOut: true, app, ...named, fixture: true }); }
+        played.push({ app, what: asked, kind, played: starts });
+        if (hit && !starts) return call.finish({ played: false, found: true, app, title: hit.title, artist: hit.artist, state: 'stopped', ...named, fixture: true });
+        return hit ? call.finish({ played: true, app, title: hit.title, artist: hit.artist, state: 'playing', ...named, fixture: true }) : call.finish({ played: false, searched: true, app, ...named, fixture: true });
       }
       if (call.op !== 'control') return call.fail('unknown-op', `media has no operation ${call.op}.`, 'invalid');
       if (!['music', 'tv', 'spotify'].includes(app) || !['play', 'pause', 'next', 'previous'].includes(action)) return call.fail('invalid', 'She can play, pause, skip or go back in Music, TV or Spotify only.', 'invalid');

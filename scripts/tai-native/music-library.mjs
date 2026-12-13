@@ -1,15 +1,10 @@
-// ── scripts/tai-native/music-library.mjs (v6.8.8.8 session 9, Y3) — how a name is compared with his Music library ──
+// ── scripts/tai-native/music-library.mjs (v6.8.8.8 session 9, Y3; session 9A, C1 to C3) — how a name he said is compared with a name LocAI holds ──
 //
 // LocAI Senses (Senses/MusicLibrary.swift nameFold) and the stand-in Senses (fixture-senses.mjs, media.library and the
 // app finder) compare a name he said with a name LocAI holds by the one rule below (session 9A, C1): lower case, accents
 // folded, "&" as "and", a leading "the" dropped, letters and digits only, spaces and punctuation ignored. The cases below are held by
-// scripts/tai-native/music-library.test.mjs here and are the cases the Swift is written to (the Swift is not run on Linux).
+// scripts/tai-native/music-library.test.mjs here and are the cases the Swift is held to (compiled and run on the CI Mac).
 
-/** A name as it is compared with his library. Pure. (v6.8.8.8 s9: words with one space; s9A C1 folds the spaces away too:
- *  nameFold below is the one rule; this key stays the words of that rule, for the top names' tests.) */
-export function musicLibraryKey(raw) {
-  return nameWords(raw).join(' ');
-}
 /* ── v6.8.8.8 session 9A (C1, C2, C3): the one rule for a name he said against a name LocAI holds ──
    An app, a name in his Music library, a shortcut: letters and digits only (any script), case and accents folded, "&" as
    "and", apostrophes dropped, a leading "the" dropped when more words follow, and spaces and punctuation ignored, so
@@ -30,12 +25,6 @@ export const NAME_FOLD_CASES = Object.freeze([
   ['text edit', 'textedit'], ['TextEdit', 'textedit'], ['TextEdit.app', 'texteditapp'], ['The Beatles', 'beatles'], ['the', 'the'],
   ['Beyoncé', 'beyonce'], ['Simon & Garfunkel', 'simonandgarfunkel'], ["Don't Stop Me Now", 'dontstopmenow'], ['AC/DC', 'acdc'],
   ['Sigur Rós', 'sigurros'], ['Mötley Crüe', 'motleycrue'], ['1st Song', '1stsong'], ['short trip', 'shorttrip'], ['!!!', ''], ['', ''],
-]);
-/** The cases of the words with one space (musicLibraryKey). */
-export const MUSIC_LIBRARY_KEY_CASES = Object.freeze([
-  ['Dance Gavin Dance', 'dance gavin dance'], ['  dance   gavin dance ', 'dance gavin dance'], ['The Beatles', 'beatles'], ['the', 'the'],
-  ['Beyoncé', 'beyonce'], ['Simon & Garfunkel', 'simon and garfunkel'], ["Don't Stop Me Now", 'dont stop me now'], ['AC/DC', 'ac dc'],
-  ['short trip', 'short trip'], ['', ''],
 ]);
 /** Whether a name is in a library given as its names (the stand-in's), by the one rule. Pure. */
 export const libraryHasName = (names, name) => libraryCanonical(names, name) !== null;

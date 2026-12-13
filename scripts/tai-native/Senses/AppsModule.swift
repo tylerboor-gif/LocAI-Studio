@@ -10,7 +10,8 @@
 // She opens; she never quits, hides or closes an app (there is no such operation). Who may open what, and whether she asks
 // first, is decided in LocAI's governed dispatcher (TypeScript), never here or by a model. An app is found by its name in
 // the folders where apps live (/Applications, /Applications/Utilities, /System/Applications and its Utilities,
-// ~/Applications): an exact name first (case and ".app" ignored), else one app whose name starts with it. NSWorkspace opens
+// ~/Applications): an exact name first (case and ".app" ignored), else one app whose name starts with it (s9A C1: both by
+// the one name rule, nameFold, so spaces and punctuation he did or did not say do not matter). NSWorkspace opens
 // it as a click in the Dock would. Pattern: ShortcutsModule.swift (a thin module, the work in one place).
 import AppKit
 import Foundation
@@ -39,12 +40,14 @@ func installedApps(folders: [String] = APP_FOLDERS) -> [(name: String, path: Str
     return out
 }
 
-/// What `name` names among `apps`: an exact match, else the apps whose name starts with it. Pure.
+/// What `name` names among `apps`: an exact match, else the apps whose name starts with it. v6.8.8.8 s9A (C1): both by
+/// the one name rule (MusicLibrary.swift nameFold), so "text edit" is TextEdit and "app store" is App Store. Pure.
 func appMatches(_ name: String, in apps: [(name: String, path: String)]) -> [(name: String, path: String)] {
-    let k = appKey(name)
+    let k = nameFold(appKey(name))
     guard !k.isEmpty else { return [] }
-    if let exact = apps.first(where: { $0.name.lowercased() == k }) { return [exact] }
-    return apps.filter { $0.name.lowercased().hasPrefix(k) }
+    let folded = apps.map { (app: $0, fold: nameFold($0.name)) }
+    if let exact = folded.first(where: { $0.fold == k }) { return [exact.app] }
+    return folded.filter { $0.fold.hasPrefix(k) }.map { $0.app }
 }
 
 /// v6.8.8.8 s3 (C3): a web address she may open: http or https with a host, nothing else (never a file, script or other

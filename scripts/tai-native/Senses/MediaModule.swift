@@ -8,6 +8,8 @@
 //        | {played: false, found: true, title, artist, state, cloudStatus?} (v6.8.8.8 s6, T2: found, and it did not start)
 //        | {played: false, searched: true} (not in his library, or Spotify: the app's own search for it was opened)
 //   v6.8.8.8 session 9 (Y3, Y5): library {has?: name, top?: true} → {compiled, readable, names, has?, top?} (MusicLibrary.swift).
+//   v6.8.8.8 session 9A (C1 to C3): library {anyOf: [names]} → {…, match}; `has` adds `canonical`; play {…, library: true}
+//   asks Music for the library's own spelling and answers {…, name, matchedBy: "exact" | "near" | "none"}.
 //   v6.8.8.8 session 6 (T2). Cause (Ty's conversation of 12-11: "Playing …" recorded done and nothing played, the track not
 //   authorised on this Mac): play asked Music to play item 1 and returned its name without reading what Music then did. Now
 //   after `play` the script waits up to three seconds for Music to say it is playing, then reads the player's state and
@@ -146,25 +148,40 @@ final class MediaModule: BrokerModule {
     /// names for the words to expect (`top`). The page asks only when his pill is on. Counts only in the receipt.
     private func library(_ call: BrokerCall) {
         let has = (call.args["has"] as? String).map { String($0.prefix(120)) }, top = (call.args["top"] as? Bool) == true
+        // s9A (C2): the first of several candidates (his sentence's runs of words) that is in his library.
+        var anyOf: [String]? = nil
+        if let given = call.args["anyOf"] as? [Any] { anyOf = given.compactMap { item in item as? String }.prefix(LIBRARY_ANY_OF_MAX).map { name in String(name.prefix(120)) } }
         DispatchQueue.global(qos: .userInitiated).async {
-            let out = musicLibraryAnswer(has: has, top: top)
+            let out = musicLibraryAnswer(has: has, anyOf: anyOf, top: top)
             DispatchQueue.main.async { call.finish(out, receiptExtra: ["count": (out["names"] as? Int) ?? 0]) }
         }
     }
 
     /// C2: something he named. Music: from his library by its own scripting, else its search; Spotify: its search.
+    /// s9A (C1, C3): with `library: true` (his pill "Use my Music library's names" is on), Music is asked for the library's
+    /// own spelling of the name (exact by nameFold, else the one near name), never his recognizer's commas; the answer
+    /// says which (`name`, `matchedBy`), so her line names what played.
     private func play(_ call: BrokerCall) {
         let app = (call.args["app"] as? String ?? "").lowercased(), kind = (call.args["kind"] as? String ?? "unsure").lowercased()
-        guard app == "music" || app == "spotify", let term = playTerm(call.args["what"] as? String ?? ""), ["artist", "album", "song", "playlist", "unsure"].contains(kind) else {
+        guard app == "music" || app == "spotify", let said = playTerm(call.args["what"] as? String ?? ""), ["artist", "album", "song", "playlist", "unsure"].contains(kind) else {
             call.fail("invalid", "She can play something you name in Music or Spotify only.", .invalid); return
         }
+        guard app == "music", (call.args["library"] as? Bool) == true else { playNamed(call, app: app, kind: kind, term: said, matchedBy: nil); return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let resolved = musicPlayName(said)
+            DispatchQueue.main.async { self.playNamed(call, app: app, kind: kind, term: playTerm(resolved.name) ?? said, matchedBy: resolved.matchedBy) }
+        }
+    }
+    private func playNamed(_ call: BrokerCall, app: String, kind: String, term: String, matchedBy: String?) {
         let name = MEDIA_APPS[app] ?? app
+        let named: [String: Any] = matchedBy.map { m -> [String: Any] in ["name": term, "matchedBy": m] } ?? [:]
+        let tag: ([String: Any]) -> [String: Any] = { fields in fields.merging(named) { kept, _ in kept } }
         let search = { (timedOut: Bool) in
             guard let url = playSearchURL(app: app, term: term) else { call.fail("invalid", "That could not be searched for.", .invalid); return }
             NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
                 DispatchQueue.main.async {
                     if let error { call.fail("open-failed", "\(name)'s search did not open: \(error.localizedDescription)", .error); return }
-                    var out: [String: Any] = ["played": false, "searched": true, "app": app]
+                    var out = tag(["played": false, "searched": true, "app": app])
                     if timedOut { out["timedOut"] = true }
                     call.finish(out, receiptExtra: ["count": 0])
                 }
@@ -180,8 +197,8 @@ final class MediaModule: BrokerModule {
             guard parts.count >= 2, !parts[1].isEmpty else { search(false); return }   // not in his library: its search
             // T2: found; played only when Music is playing it.
             let o = playOutcome(parts), artist = parts.count > 2 ? parts[2] : ""
-            if o.playing { call.finish(["played": true, "app": app, "title": parts[1], "artist": artist, "state": o.state], receiptExtra: ["count": 1]); return }
-            var out: [String: Any] = ["played": false, "found": true, "app": app, "title": parts[1], "artist": artist, "state": o.state]
+            if o.playing { call.finish(tag(["played": true, "app": app, "title": parts[1], "artist": artist, "state": o.state]), receiptExtra: ["count": 1]); return }
+            var out = tag(["played": false, "found": true, "app": app, "title": parts[1], "artist": artist, "state": o.state])
             if !o.cloudStatus.isEmpty { out["cloudStatus"] = o.cloudStatus }
             call.finish(out, receiptExtra: ["count": 0])
         }
