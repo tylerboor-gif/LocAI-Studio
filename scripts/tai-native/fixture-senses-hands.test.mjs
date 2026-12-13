@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSensesTwins } from './fixture-senses.mjs';
 import { NATIVE_OPERATIONS } from './native-operations.mjs';
-import { HANDS_TYPE_STEP_MAX_CHARS, HANDS_READ_MAX_CHARS } from './hands-acts.mjs';
+import { HANDS_TYPE_STEP_MAX_CHARS, HANDS_READ_MAX_CHARS, HANDS_READ_CONTROLS_MAX } from './hands-acts.mjs';
 
 const run = (twin, op, args = {}) => new Promise(resolve => twin.invoke({ op, args, finish: v => resolve({ ok: true, value: v }), fail: (code, message, cls, details) => resolve({ ok: false, code, message, cls, details }) }));
 const twins = (...behave) => createSensesTwins({ behave: new Set(behave), now: () => Date.UTC(2031, 0, 6, 9) });
@@ -238,5 +238,88 @@ test('S9A B4 behave no-document: acquire is refused with "<App> has no document 
   const t = twins('no-document');
   const a = await run(t.handsExecutor, 'acquire', { ...acq });
   assert.equal(a.ok, false); assert.equal(a.message, 'TextEdit has no document open. Make a new one and ask again.'); assert.equal(t.handsExecutor.lease, null);
-  assert.equal((await run(t.handsExecutor, 'acquire', { ...acq, pid: 101 })).message, 'Notes has no document open. Make a new one and ask again.');
+  // v6.8.8.8 s10: the panel is TextEdit's own (File › New or New Document makes a document), so another app is not refused for it.
+  assert.equal((await run(t.handsExecutor, 'acquire', { ...acq, pid: 101 })).ok, true, 'Notes has its own note');
+});
+
+// v6.8.8.8 session 10 (Gates H2 to H4; rule 22): the stand-in's app-press scope obeys hands-acts.mjs and answers as HandsExecutor.swift does.
+const pacq = { purpose: 'app-press', target: '', taskId: 't', taskRevision: 0 };
+const press = (lease, n, control, extra = {}) => ({ purpose: 'app-press', target: lease.target, taskId: 't', taskRevision: 0, leaseId: lease.leaseId, actionId: `press-${n}`, intentRef: `press-${n}`, control, ...extra });
+const pressed = async (t, control, n = 1, extra = {}, acquire = {}) => { const a = await run(t.handsExecutor, 'acquire', { ...pacq, ...acquire }); assert.equal(a.ok, true, a.message); return run(t.handsExecutor, 'press', press(a.value, n, control, extra)); };
+
+test('S10 manifest and availability say the app acts: type and press', async () => {
+  const t = twins();
+  assert.deepEqual(t.handsExecutor.manifest().appActs, ['type', 'press']);
+  assert.ok(NATIVE_OPERATIONS.handsExecutor.includes('press'));
+  assert.deepEqual((await run(t.handsExecutor, 'availability', {})).value.appActs, ['type', 'press']);
+});
+test('S10 H2 no-document: "File › New" is pressed, opens a document, and typing in TextEdit then succeeds', async () => {
+  const t = twins('no-document');
+  assert.equal((await run(t.handsExecutor, 'acquire', { ...acq })).ok, false, 'typing is refused while no document is open');
+  const r = await pressed(t, 'File › New');
+  assert.equal(r.ok, true, r.message);
+  assert.equal(r.value.pressed, true); assert.equal(r.value.front.newWindow, true); assert.equal(r.value.front.textReady, true); assert.equal(r.value.app, 'TextEdit');
+  await run(t.handsExecutor, 'release', {});
+  const typing = await run(t.handsExecutor, 'acquire', { ...acq });
+  assert.equal(typing.ok, true, 'a document is open now');
+  assert.equal((await run(t.handsExecutor, 'insert', ins(typing.value, 1, 'a made-up line'))).value.readBack, true);
+});
+test('S10 H2 no-document: "New Document" (a panel button) is pressed; "File > New" with another separator is the same path', async () => {
+  const r = await pressed(twins('no-document'), 'New Document');
+  assert.equal(r.ok, true, r.message); assert.equal(r.value.pressed, true); assert.equal(r.value.role, 'AXButton'); assert.equal(r.value.front.newWindow, true);
+  const m = await pressed(twins(), 'File -> New');
+  assert.equal(m.ok, true, m.message); assert.equal(m.value.path, 'File › New'); assert.equal(m.value.role, 'AXMenuItem');
+});
+test('S10 H4 Chrome: "Send" is refused without its own card, and pressed with it (category send)', async () => {
+  const t = twins('front-chrome');
+  const no = await pressed(t, 'Send');
+  assert.equal(no.ok, false); assert.match(no.message, /own card/);
+  await run(t.handsExecutor, 'release', {});
+  const yes = await pressed(t, 'Send', 2, { card: true });
+  assert.equal(yes.ok, true, yes.message); assert.equal(yes.value.pressed, true); assert.equal(yes.value.category, 'send');
+});
+test('S10 H4 Chrome: "Pay Now" is refused even with a card: paying and buying stay with him', async () => {
+  const r = await pressed(twins('front-chrome'), 'Pay Now', 1, { card: true });
+  assert.equal(r.ok, false); assert.match(r.message, /paying and buying/);
+});
+test('S10 H2 Chrome: two buttons of one name are CONTROL_AMBIGUOUS, both named in her line and not in the diagnostics', async () => {
+  const r = await pressed(twins('front-chrome'), 'Archive');
+  assert.equal(r.ok, false); assert.equal(r.details.failure, 'CONTROL_AMBIGUOUS');
+  assert.match(r.message, /Archive; Archive/);
+  assert.deepEqual(Object.keys(r.details).sort(), ['failure', 'matches', 'named']);
+  assert.ok(!JSON.stringify(r.details).includes('Archive'), 'the diagnostics hold no name');
+});
+test('S10 H2 a name that matches nothing is CONTROL_NOT_FOUND and names what is there', async () => {
+  const r = await pressed(twins('front-chrome'), 'Teleport');
+  assert.equal(r.ok, false); assert.equal(r.details.failure, 'CONTROL_NOT_FOUND'); assert.match(r.message, /Found: /);
+  assert.ok(!JSON.stringify(r.details).includes('Next'));
+});
+test('S10 H4 front-sensitive: an app-press acquire is refused SENSITIVE_FIELD and no lease is held', async () => {
+  const t = twins('front-sensitive');
+  const a = await run(t.handsExecutor, 'acquire', { ...pacq });
+  assert.equal(a.ok, false); assert.equal(a.details.failure, 'SENSITIVE_FIELD'); assert.equal(t.handsExecutor.lease, null);
+});
+test('S10 H2 a press lease cannot insert, a typing lease cannot press, a used action id is refused, owner input pauses', async () => {
+  const t = twins();
+  const p = await run(t.handsExecutor, 'acquire', { ...pacq });
+  assert.equal((await run(t.handsExecutor, 'insert', ins(p.value, 1, 'text'))).ok, false, 'a press lease cannot insert');
+  const first = await run(t.handsExecutor, 'press', press(p.value, 1, 'File › Close'));
+  assert.equal(first.ok, true, first.message);
+  const again = await run(t.handsExecutor, 'press', press(p.value, 1, 'File › Close'));
+  assert.equal(again.ok, false, 'a used action id'); assert.equal(again.details.failure, 'AX_ACTION_REFUSED');
+  await run(t.handsExecutor, 'release', {});
+  const ty = await run(t.handsExecutor, 'acquire', { ...acq });
+  assert.equal((await run(t.handsExecutor, 'press', press(ty.value, 2, 'File › Close'))).ok, false, 'a typing lease cannot press');
+  const owner = await pressed(twins('owner-input'), 'File › Close');
+  assert.equal(owner.ok, false); assert.equal(owner.details.failure, 'OWNER_INPUT_PAUSE');
+});
+test('S10 H3 readFront returns controls (at most HANDS_READ_CONTROLS_MAX), and target returns the window', async () => {
+  const t = twins('front-chrome');
+  const f = await run(t.hands, 'readFront', {});
+  assert.ok(Array.isArray(f.value.controls) && f.value.controls.length <= HANDS_READ_CONTROLS_MAX);
+  assert.deepEqual(f.value.controls, ['Send', 'Pay Now', 'Archive', 'Next'], 'a name once');
+  assert.equal(f.value.controlsMax, HANDS_READ_CONTROLS_MAX);
+  const tg = await run(t.hands, 'target', {});
+  assert.equal(tg.ok, true); assert.equal(typeof tg.value.window, 'string'); assert.ok(tg.value.window.length > 0);
+  assert.deepEqual((await run(twins().hands, 'readFront', {})).value.controls, [], 'TextEdit with a document shows no buttons');
 });

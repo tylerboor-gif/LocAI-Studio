@@ -58,7 +58,9 @@ check(!handsQuietEnough(secondsSinceInput: 0.74) && handsQuietEnough(secondsSinc
 check(handsActConsent("read", typing: "ask") == "done" && handsActConsent("open", typing: "free") == "done", "read and open are done when asked")
 check(handsActConsent("type", typing: "ask") == "ask" && handsActConsent("type", typing: "free") == "free", "type follows his pill")
 check(handsActConsent("type", typing: "anything-else") == "ask", "an unknown pill value never frees her")
-check(["send", "delete", "buy", "press-purchase", ""].allSatisfy { handsActConsent($0, typing: "free") == "not-offered" && handsActConsent($0, typing: "ask") == "not-offered" }, "send, delete and buy are not offered")
+check(["buy", "press-purchase", ""].allSatisfy { handsActConsent($0, typing: "free") == "not-offered" && handsActConsent($0, typing: "ask") == "not-offered" }, "buy and an unknown act are not offered")
+check(["send", "delete"].allSatisfy { handsActConsent($0, typing: "free") == "card" && handsActConsent($0, typing: "ask") == "card" }, "send and delete are their own card, on either pill")
+check(handsActConsent("press", typing: "ask") == "ask" && handsActConsent("press", typing: "free") == "free" && handsActConsent("press", typing: "x") == "ask", "press follows its pill")
 check(handsNeverTouchSeeds.allSatisfy { handsNeverTouch(bundleId: $0, added: []) && handsNeverTouch(bundleId: $0.uppercased(), added: []) && handsNeverTouch(bundleId: $0.lowercased(), added: []) }, "the never-touch seeds are refused in any case")
 check(!handsNeverTouch(bundleId: "com.apple.TextEdit", added: []) && !handsNeverTouch(bundleId: "", added: [""]) && !handsNeverTouch(bundleId: "Terminal", added: []) && !handsNeverTouch(bundleId: "com.apple.Terminal.extra", added: []), "other apps and empty ids are not never-touch")
 check(handsNeverTouch(bundleId: "com.example.Ledger", added: ["com.example.ledger"]) && handsNeverTouch(bundleId: "COM.EXAMPLE.LEDGER", added: ["com.example.Ledger"]) && !handsNeverTouch(bundleId: "com.example.Ledger", added: []), "his added bundle ids join the seeds, in any case")
@@ -97,5 +99,17 @@ check(!handsReadBackHolds(before: "hello ", after: "hello hell", text: "hello") 
 check(!handsReadBackHolds(before: "", after: "anything", text: ""), "empty text is refused")
 check(handsReadBackHolds(before: "x", after: "xhello", text: "hello") && handsReadBackHolds(before: "", after: "hello", text: "hello"), "growth by exactly its length holds")
 check(handsReadBackHolds(before: "", after: "\u{1F600} hi", text: "\u{1F600} hi") && handsReadBackHolds(before: "abc", after: "abc\u{1F600}", text: "\u{1F600}") && !handsReadBackHolds(before: "\u{1F600}", after: "\u{1F600}", text: "\u{1F600}"), "growth is counted in UTF-16 units")
+
+// v6.8.8.8 session 10 (H4): the same cases as scripts/tai-native/hands-acts.test.mjs (control words, category, consent, path).
+check(handsControlKinds == ["pay", "send", "delete"] && handsControlSafety["pay"]!.first == "pay" && handsControlSafety["delete"]!.contains("dont save"), "the safety kinds are in order pay, send, delete")
+check(handsControlWords("Send") == ["send"] && handsControlWords("Pay Now") == ["pay", "now"] && handsControlWords("Don\u{2019}t Save") == ["dont", "save"], "control words fold case and apostrophes")
+check(handsControlWords("Caf\u{00E9} Reply") == ["cafe", "reply"] && handsControlWords("Move to Trash") == ["move", "to", "trash"] && handsControlWords("AC/DC") == ["ac", "dc"] && handsControlWords("").isEmpty, "control words fold accents and split on punctuation")
+let categoryCases: [(String, String?)] = [("Send", "send"), ("Pay Now", "pay"), ("Don\u{2019}t Save", "delete"), ("File \u{203A} Move to Trash", "delete"), ("File \u{203A} New", nil), ("New Document", nil), ("Sender", nil), ("Checkout", "pay"), ("Check Out", "pay"), ("Clear History", "delete"), ("Post", "send"), ("Reply All", "send"), ("Empty Trash", "delete"), ("Subscribe", "pay")]
+for (name, kind) in categoryCases { check(handsControlCategory(name) == kind, "category of \(name) is \(kind ?? "none")") }
+check(["ask", "free", "x"].allSatisfy { handsPressConsent(category: nil, pressing: $0, windowSensitive: true) == "refused" && handsPressConsent(category: "pay", pressing: $0, windowSensitive: true) == "refused" }, "a sensitive window is refused first")
+check(["ask", "free"].allSatisfy { handsPressConsent(category: "pay", pressing: $0, windowSensitive: false) == "not-offered" && handsPressConsent(category: "send", pressing: $0, windowSensitive: false) == "card" && handsPressConsent(category: "delete", pressing: $0, windowSensitive: false) == "card" }, "pay is not offered; send and delete are their own card on either pill")
+check(handsPressConsent(category: nil, pressing: "ask", windowSensitive: false) == "ask" && handsPressConsent(category: nil, pressing: "free", windowSensitive: false) == "free" && handsPressConsent(category: nil, pressing: "x", windowSensitive: false) == "ask", "any other press follows the pill; an unknown pill asks")
+check(handsPathItems("File \u{203A} New") == ["File", "New"] && handsPathItems("File > New") == ["File", "New"] && handsPathItems("File -> New") == ["File", "New"] && handsPathItems("File / New") == ["File", "New"] && handsPathItems("Format \u{203A} Font \u{203A} Bold") == ["Format", "Font", "Bold"], "menu paths split on every separator")
+check(handsPressingDefault == "ask" && handsPressNamesMax == 5 && handsReadControlsMax == 25, "the press bounds are the agreed ones")
 
 print(failures.isEmpty ? "OK" : failures.joined(separator: "\n"))

@@ -7,6 +7,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import {
+  HANDS_CONTROL_SAFETY, HANDS_CONTROL_KINDS, HANDS_PRESS_NAMES_MAX, HANDS_READ_CONTROLS_MAX, HANDS_PRESSING_DEFAULT, HANDS_PATH_SEPARATOR,
+  handsControlWords, handsControlCategory, handsPressConsent,
   HANDS_ACT_CONSENT, HANDS_TYPE_STEP_MAX_CHARS, HANDS_READ_MAX_CHARS, HANDS_NEVER_TOUCH_SEEDS, HANDS_SENSITIVE_NAMES,
   handsActConsent, handsNeverTouch, handsReadBackFold, handsReadBackHolds, handsSensitiveIdentity, handsTypingRefusal, handsTypeSteps,
 } from './hands-acts.mjs';
@@ -20,8 +22,12 @@ test('type follows his pill: ask by default, free on "On her own"', () => {
   assert.equal(handsActConsent('type', 'free'), 'free');
   assert.equal(handsActConsent('type', 'anything-else'), 'ask', 'an unknown pill value never frees her');
 });
-test('send, delete and buy are not offered, on either pill; an unknown act is not offered', () => {
-  for (const act of ['send', 'delete', 'buy', 'press-purchase', '']) for (const pill of ['ask', 'free']) assert.equal(handsActConsent(act, pill), 'not-offered', `${act} with pill ${pill}`);
+test('press follows its own pill; send and delete are their own card on either pill; buy and an unknown act are not offered (v6.8.8.8 s10, H4)', () => {
+  assert.equal(handsActConsent('press'), 'ask');
+  assert.equal(handsActConsent('press', 'free'), 'free');
+  assert.equal(handsActConsent('press', 'x'), 'ask');
+  for (const act of ['send', 'delete']) for (const pill of ['ask', 'free']) assert.equal(handsActConsent(act, pill), 'card', `${act} with pill ${pill}`);
+  for (const act of ['buy', 'press-purchase', '']) for (const pill of ['ask', 'free']) assert.equal(handsActConsent(act, pill), 'not-offered', `${act} with pill ${pill}`);
 });
 
 test('the never-touch seeds are refused by bundle id in any case', () => {
@@ -163,4 +169,53 @@ test('HandsRules.swift holds the same rule, bounds and lists as hands-acts.mjs (
   assert.equal(swiftInt('handsReadMaxChars'), HANDS_READ_MAX_CHARS);
   assert.deepEqual(swiftList('handsNeverTouchSeeds'), HANDS_NEVER_TOUCH_SEEDS.map(s => s.bundleId));
   assert.deepEqual(swiftList('handsSensitiveNames'), [...HANDS_SENSITIVE_NAMES]);
+});
+
+// v6.8.8.8 session 10 (H4): the control safety list, the category, the press consent and the path separator.
+const CATEGORY_CASES = [['Send', 'send'], ['Pay Now', 'pay'], ['Don\u2019t Save', 'delete'], ['File \u203A Move to Trash', 'delete'], ['File \u203A New', null], ['New Document', null], ['Sender', null],
+  ['Checkout', 'pay'], ['Check Out', 'pay'], ['Clear History', 'delete'], ['Post', 'send'], ['Reply All', 'send'], ['Empty Trash', 'delete'], ['Subscribe', 'pay']];
+test('control words fold case, accents and apostrophes and split on punctuation', () => {
+  assert.deepEqual(handsControlWords('Send'), ['send']);
+  assert.deepEqual(handsControlWords('Pay Now'), ['pay', 'now']);
+  assert.deepEqual(handsControlWords('Don\u2019t Save'), ['dont', 'save']);
+  assert.deepEqual(handsControlWords('Caf\u00E9 Reply'), ['cafe', 'reply']);
+  assert.deepEqual(handsControlWords('Move to Trash'), ['move', 'to', 'trash']);
+  assert.deepEqual(handsControlWords('AC/DC'), ['ac', 'dc']);
+  assert.deepEqual(handsControlWords(''), []);
+});
+test('control category: pay, send and delete by whole words; a menu path by its last item; the rest null', () => {
+  for (const [name, kind] of CATEGORY_CASES) assert.equal(handsControlCategory(name), kind, name);
+});
+test('press consent: a sensitive window first, pay not offered, send and delete a card, the rest his pill', () => {
+  for (const pill of ['ask', 'free', 'x']) for (const cat of [null, 'pay', 'send', 'delete']) assert.equal(handsPressConsent(cat, pill, true), 'refused', `${cat} ${pill}`);
+  for (const pill of ['ask', 'free']) {
+    assert.equal(handsPressConsent('pay', pill), 'not-offered');
+    assert.equal(handsPressConsent('send', pill), 'card');
+    assert.equal(handsPressConsent('delete', pill), 'card');
+  }
+  assert.equal(handsPressConsent(null, 'ask'), 'ask');
+  assert.equal(handsPressConsent(null, 'free'), 'free');
+  assert.equal(handsPressConsent(null, 'x'), 'ask', 'an unknown pill never frees her');
+  assert.equal(handsPressConsent(null), 'ask');
+});
+test('the menu path separators split alike', () => {
+  for (const p of ['File \u203A New', 'File > New', 'File -> New', 'File / New']) assert.deepEqual(p.split(HANDS_PATH_SEPARATOR), ['File', 'New'], p);
+  assert.deepEqual('Format \u203A Font \u203A Bold'.split(HANDS_PATH_SEPARATOR), ['Format', 'Font', 'Bold']);
+});
+test('the press bounds and the safety list shape are the agreed ones', () => {
+  assert.deepEqual([...HANDS_CONTROL_KINDS], ['pay', 'send', 'delete']);
+  assert.deepEqual(Object.keys(HANDS_CONTROL_SAFETY), ['pay', 'send', 'delete']);
+  assert.equal(HANDS_PRESS_NAMES_MAX, 5);
+  assert.equal(HANDS_READ_CONTROLS_MAX, 25);
+  assert.equal(HANDS_PRESSING_DEFAULT, 'ask');
+  assert.ok(Object.isFrozen(HANDS_CONTROL_SAFETY) && Object.values(HANDS_CONTROL_SAFETY).every(Object.isFrozen));
+});
+test('HandsRules.swift holds the same control safety list, kinds and bounds as hands-acts.mjs', () => {
+  const block = swift.match(/let handsControlSafety: \[String: \[String\]\] = \[([\s\S]*?)\n\]/); assert.ok(block, 'handsControlSafety is in HandsRules.swift');
+  const lists = Object.fromEntries([...block[1].matchAll(/"(\w+)":\s*\[([^\]]*)\]/g)].map(m => [m[1], [...m[2].matchAll(/"([^"]*)"/g)].map(x => x[1])]));
+  assert.deepEqual(lists, Object.fromEntries(Object.entries(HANDS_CONTROL_SAFETY).map(([k, v]) => [k, [...v]])));
+  assert.deepEqual(swiftList('handsControlKinds'), [...HANDS_CONTROL_KINDS]);
+  assert.equal(swiftInt('handsPressNamesMax'), HANDS_PRESS_NAMES_MAX);
+  assert.equal(swiftInt('handsReadControlsMax'), HANDS_READ_CONTROLS_MAX);
+  assert.match(swift, new RegExp(`let handsPressingDefault = "${HANDS_PRESSING_DEFAULT}"`));
 });
