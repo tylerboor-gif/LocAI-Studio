@@ -90,6 +90,8 @@ test('whyCode names a refusal as a code, never his words', () => {
   assert.equal(whyCode('the address is not one he said'), 'check-page');
   assert.equal(whyCode('a search needs a browser or an engine'), 'check-page');
   assert.equal(whyCode('the order of the calls'), 'order');
+  assert.equal(whyCode('"Made Up Band" is not in his Music library'), 'not-in-library');
+  assert.equal(whyCode('his Music library was not read'), 'not-in-library');
   assert.equal(whyCode('held back'), 'held');
   assert.equal(whyCode('not a declared value'), 'check-name');
   assert.equal(whyCode('something else entirely'), 'other');

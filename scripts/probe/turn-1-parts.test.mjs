@@ -60,6 +60,16 @@ test('turn-times (Y6): how many turns the read asked about, how many had its yes
   for (const v of Object.values(m)) assert.ok(['number', 'boolean'].includes(typeof v));
 });
 
+test('turn-times (Y3): plays refused because the name is not in his Music library, or the library was not read, are counted once per record and never named', () => {
+  const why = (w, id) => ({ ...rec('a record of nothing scripted at all'), turnId: id, route: { tier: 'apple-model', commandFirst: { why: w } } });
+  const rs = [why('"Made Up Band" is not in his Music library', 'a1'), why('"Other Made Up" is not in his Music library', 'a2'), why('his Music library was not read', 'b1'), why('act false: not asked', 'c1'), rec('no command first at all')];
+  const m = turnTimesMetrics([...rs, rs[0]]);
+  assert.equal(m.playsNotInLibrary, 2, 'two distinct records, the repeated one counted once'); assert.equal(m.playsLibraryNotRead, 1);
+  const none = turnTimesMetrics([rec('nothing here')]); assert.equal(none.playsNotInLibrary, 0); assert.equal(none.playsLibraryNotRead, 0);
+  assert.ok(!JSON.stringify(m).includes('Made Up'), 'a name never reaches the metrics');
+  for (const v of Object.values(m)) assert.ok(['number', 'boolean'].includes(typeof v));
+});
+
 test('turn-times (V4): a sentence not found is described by the unmatched record nearest it: how much of it, how many other words, and how many of those are her replies\' words', () => {
   const herReply = 'The first three things to pack are a light jacket, sunscreen and a charger.';
   // s6 said over her answer, heard with her words glued in front of his: fewer than 70% of the record is s6's, and fewer than 70% hers
