@@ -575,7 +575,9 @@ export async function readCommand(said: string, o: ReadOptions): Promise<Command
     const readWith = async (tools: CommandToolDecl[], extra: Partial<ReadTrace> = {}): Promise<CommandRead> => {
       const r = await o.askTools!(TOOLS_INSTRUCTIONS, tools, o.signal), all = r.calls ?? [], offered = new Set(tools.map(t => t.name));
       const calls = all.filter(c => {
-        const why = !Object.prototype.hasOwnProperty.call(TOOL_SAYS, c.name) || !offered.has(c.name) ? 'not one of the tools' : c.name === 'shortcut' && !sc ? 'no shortcuts offered' : null;
+        // s9A (C5's retry withholds the timer tool, so a call to a tool not offered is ignored); a shortcut call with none
+        // offered keeps its own reason, checked first (commandTools leaves the shortcut tool out when there are none).
+        const why = !Object.prototype.hasOwnProperty.call(TOOL_SAYS, c.name) ? 'not one of the tools' : c.name === 'shortcut' && !sc ? 'no shortcuts offered' : !offered.has(c.name) ? 'not one of the tools' : null;
         if (why) ignored.push({ name: c.name, why });
         return !why;
       });
