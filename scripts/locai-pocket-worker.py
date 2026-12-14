@@ -165,11 +165,22 @@ def load_report(voice, load_ms, warm_ms, **extra):
 
 
 def to_pcm16(chunk):
+    """A float chunk (-1..1) as little-endian 16-bit PCM. v6.8.8.9 s1: without numpy (a Python other than the Pocket venv) the
+    same conversion is done in plain Python; before, a missing numpy turned every chunk into nothing, silently."""
     try:
         import numpy as np
-        a = chunk.detach().cpu().numpy() if hasattr(chunk, "detach") else np.asarray(chunk)
-        a = np.clip(a.reshape(-1), -1.0, 1.0)
-        return (a * 32767).astype("<i2").tobytes()
+    except ImportError:
+        np = None
+    try:
+        if np is not None:
+            a = chunk.detach().cpu().numpy() if hasattr(chunk, "detach") else np.asarray(chunk)
+            a = np.clip(a.reshape(-1), -1.0, 1.0)
+            return (a * 32767).astype("<i2").tobytes()
+        vals = chunk.detach().cpu().reshape(-1).tolist() if hasattr(chunk, "detach") else chunk.tolist() if hasattr(chunk, "tolist") else list(chunk)
+        out = array.array("h", (int(max(-1.0, min(1.0, float(v))) * 32767) for v in vals))
+        if sys.byteorder != "little":
+            out.byteswap()
+        return out.tobytes()
     except Exception:
         return b""
 
