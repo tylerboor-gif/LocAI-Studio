@@ -9,8 +9,8 @@
 //          the tool it called, or `answer`. If its calls fail, its step is NOT RUN with the code Apple gave (P1).
 //   pcc-tools (v6.8.8.8 s1, D4) the same reader on a short set of twelve sentences under three named tool lists (today's
 //          full list; the five and calculate; that without look_up), to see what the private cloud should be handed.
-//   qwen   only if Qwen is already loaded, never loaded for this. LocAI's Qwen worker takes no tools by design
-//          (locai-qwen-worker.py: "no tools or media"), so this step reports why it could not run.
+//   qwen   (v6.8.8.9 s1, Gate D) Qwen with her tools, asked as the private cloud is asked under the short list and the
+//          Mac-history list, through the local worker (no private-cloud call); loaded when she is not, left as she was.
 // Numbers only on the receipt (right of the replay's sentences, the missed cases as a bitmask, median ms, calls, failures, and for look-up
 // cases how many queries were not his sentence word for word). The made-up sentences and acts print on the terminal.
 import { bundleApp, senses, appleReady, median, codeOf } from './pickup-lib.mjs';
@@ -18,6 +18,7 @@ import { launcher, LAUNCHER, planCalls, allowanceNotRun } from './launcher-clien
 import { readTurns } from './onit-lib.mjs';
 import { recordsBySentence, REPLAY_SUITE } from './replay-lib.mjs';
 import { lastRun, inWindow, loadReplayScript } from './replay.mjs';
+import { memoryReading } from './insights-hardware-sample.mjs';   // v6.8.8.9 s1 Gate D (D2): the same memory reading
 
 export const appCode = (root) => bundleApp(root, [
   "export { TURN_TOOLS, TURN_TOOLS_INSTRUCTION, readerMessages, actOfToolCalls, todaysAct, TOOL_ACT, turnToolsNow, turnToolsFor, CALCULATE_TOOL, CALCULATE_RULE } from './src/utils/tai/turn/tools';",
@@ -331,11 +332,101 @@ export async function runPccTools(ctx) {
   return { status: 'pass', code: 'MEASURED', metrics };
 }
 
-/* ── Qwen with the same tools ─────────────────────────────────────────────────────────────────────────────────────── */
+/* ── v6.8.8.9 s1 Gate D (D1, D2): Qwen with her tools, asked as the private cloud is ─────────────────────────────────────
+   The short list with the six made-up Mac commands (`short-mac`, judged as `qwen`) and the eight Mac commands after a
+   made-up history (`mac-history`, judged as `qwenMacHistory`), through /tai/local/generate with the tools, judged by the same
+   judge as the private cloud's (readerMetrics, macRight). Qwen is loaded when she is not, and left as she was found. No
+   private-cloud call. Numbers only on the receipt; the made-up sentences and her missed acts print on the terminal. */
+export const QWEN_LISTS = Object.freeze(['short-mac', 'mac-history']);
+const QWEN_LOAD_WAIT_MS = 180_000;
+/** One local read of one sentence: the tools she called, and the worker's own numbers for the ask. */
+export async function qwenRead(ctx, m, c, today, list) {
+  const f = ctx.fetchImpl ?? fetch, t0 = performance.now();
+  try {
+    const r = await f(`${LAUNCHER}/tai/local/generate`, { method: 'POST', headers: { 'x-locai-client': 'locai-app', 'content-type': 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(120_000),
+      body: JSON.stringify({ requestId: `replay-qwen-${c.turn.id}-${Date.now().toString(36)}`, temperature: 0, maxTokens: 300, tools: list.tools,
+        messages: c.history ? historyReaderMessages(m, c.turn.text, c.history, today, list) : m.readerMessages(c.turn.text, c.before, today, list.rule ?? '') }) });
+    const body = await r.text(), ms = Math.round(performance.now() - t0);
+    if (!r.ok) { let code = `http-${r.status}`; try { code = JSON.parse(body)?.code ?? JSON.parse(body)?.error?.code ?? code; } catch { /* not JSON */ } return { id: c.turn.id, ok: false, ms, code }; }
+    const tools = []; let failed = null, metrics = {}, done = {};
+    for (const line of body.split('\n')) {
+      if (!line.trim()) continue;
+      let j; try { j = JSON.parse(line); } catch { continue; }
+      if (j.type === 'tool' && typeof j.name === 'string') tools.push({ name: j.name, arguments: String(j.arguments ?? '') });
+      if (j.type === 'metrics') metrics = j;
+      if (j.type === 'completed') done = j.metrics ?? {};
+      if (j.type === 'error') failed = String(j.code ?? 'error');
+    }
+    if (failed) return { id: c.turn.id, ok: false, ms, code: failed };
+    const act = m.actOfToolCalls(tools), look = tools.find((t) => t.name === 'look_up');
+    const num = (v) => (Number.isFinite(v) ? v : null);
+    return { id: c.turn.id, ok: true, act, ms, ...(act === 'look_up' ? { query: queryOf(look?.arguments) } : {}), ...(act === 'command' ? { mac: macOf(tools) } : {}), ...(c.history ? { macs: macsOf(tools) } : {}),
+      firstTextMs: num(done.firstVisibleTextMs), tokensPerSecond: num(metrics.outputTokensPerSecond), cachedPromptTokens: num(metrics.cachedPromptTokens) ?? 0,
+      toolUnparsed: num(metrics.toolUnparsed) ?? 0, toolDropped: num(metrics.toolDropped) ?? 0, peakGb: num(metrics.mlxPeakMemoryGb), activeGb: num(metrics.mlxActiveMemoryGb) };
+  } catch (e) { return { id: c.turn.id, ok: false, ms: Math.round(performance.now() - t0), code: e?.name === 'TimeoutError' ? 'timeout' : (e?.cause?.code ?? e?.code) === 'ECONNREFUSED' ? 'not-running' : 'request-failed' }; }
+}
+/** D2: the worker's own numbers over her asks, for the receipt (medians; -1 when none). Pure. */
+export function qwenAskMetrics(rows) {
+  const ok = rows.filter((r) => r.ok), med = (xs) => { const v = median(xs.filter(Number.isFinite)); return Number.isFinite(v) ? Math.round(v) : -1; };
+  const max = (xs) => { const v = xs.filter(Number.isFinite); return v.length ? Math.round(Math.max(...v) * 100) / 100 : -1; };
+  return { qwenMedianFirstTextMs: med(ok.map((r) => r.firstTextMs)), qwenMedianTokensPerSecond: med(ok.map((r) => r.tokensPerSecond)),
+    qwenMedianCachedPromptTokens: med(ok.map((r) => r.cachedPromptTokens)), qwenAsksUncached: ok.filter((r) => !(r.cachedPromptTokens > 0)).length,
+    qwenToolUnparsed: ok.reduce((n, r) => n + (r.toolUnparsed ?? 0), 0), qwenToolDropped: ok.reduce((n, r) => n + (r.toolDropped ?? 0), 0),
+    qwenMlxPeakGb: max(ok.map((r) => r.peakGb)), qwenMlxActiveGb: max(ok.slice(-1).map((r) => r.activeGb)) };
+}
+const until = async (ctx, ms, test) => { const end = Date.now() + ms; for (;;) { const st = await launcher(ctx, '/tai/local/status'); if (test(st) || Date.now() > end) return st; await new Promise((r) => setTimeout(r, ctx.pollMs ?? 1000)); } };
 export async function runQwen(ctx) {
-  const st = await launcher(ctx, '/tai/local/status');
+  if (ctx.platform !== 'darwin' && !ctx.twin) return { status: 'not-run', code: 'PLATFORM' };
+  let st = await launcher(ctx, '/tai/local/status');
   if (st.notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };
-  const loaded = st.ok && Number.isInteger(st.body?.pid) && st.body?.state === 'ready';
-  say(ctx, loaded ? "Qwen is loaded, but LocAI's Qwen worker takes no tools (by design), so he is not asked." : 'Qwen is not loaded, so he is not asked (never loaded for this).');
-  return { status: 'not-run', code: loaded ? 'QWEN_TAKES_NO_TOOLS' : 'QWEN_NOT_LOADED' };
+  const cfg = st.body?.configured ?? {};
+  if (cfg.profileKnown === false || cfg.pythonExists === false || cfg.modelExists === false) { say(ctx, 'Qwen is not installed on this Mac (her Python or her model folder is missing), so she is not asked.'); return { status: 'not-run', code: 'QWEN_NOT_INSTALLED' }; }
+  const memBefore = await memoryReading(ctx);
+  const wasLoaded = st.ok && st.body?.state === 'ready';
+  let started = false;
+  if (!wasLoaded) {
+    say(ctx, 'Loading Qwen for this step (she is stopped again at its end).');
+    const l = await launcher(ctx, '/tai/local/launch', {});
+    if (l.status === 424) return { status: 'not-run', code: 'QWEN_NOT_INSTALLED' };
+    started = l.ok && l.body?.already !== true;
+    st = await until(ctx, ctx.loadWaitMs ?? QWEN_LOAD_WAIT_MS, (s) => s.body?.state === 'ready' || s.body?.state === 'failed');
+    if (st.body?.state !== 'ready') { if (started) await launcher(ctx, '/tai/local/stop', {}).catch(() => undefined); return { status: 'not-run', code: codeOf('QWEN', st.body?.lastError?.code ?? st.body?.state ?? 'not-ready') }; }
+  }
+  try {
+    const tools = st.body?.health?.features?.tools ?? {};
+    if (tools.enabled !== true) {
+      const reason = String(tools.reason ?? 'The worker reported no tool parser.').slice(0, 200);
+      say(ctx, `Qwen's runtime has no tool parser for this model: ${reason}`);
+      return { status: 'not-run', code: 'QWEN_TOOLS_UNSUPPORTED', detail: { reason } };
+    }
+    const m = ctx.app ?? await appCode(ctx.root);
+    const { script, contexts, withReplies } = await replayContexts(ctx), today = todayIso(ctx);
+    const set = PCC_TOOLS_SET.map((id) => script.find((t) => t.id === id)).filter(Boolean);
+    const chosen = PCC_TOOLS_SET.map((id) => contexts.find((c) => c.turn.id === id)).filter(Boolean);
+    const lists = pccToolLists(m).filter((l) => QWEN_LISTS.includes(l.key)).map((l) => ({ ...l, prefix: l.key === 'short-mac' ? 'qwen' : 'qwenMacHistory' }));
+    const macContexts = MAC_SENTENCES.map((t, i) => ({ turn: t, before: MAC_SENTENCES.slice(0, i).map((x) => ({ said: x.text, reply: '' })) }));
+    const historyContexts = MAC_HISTORY_SENTENCES.map((t) => ({ turn: t, before: [], history: MAC_HISTORY_TURNS }));
+    const askedOf = (l) => (l.macHistory ? historyContexts : [...chosen, ...macContexts]), judgedOf = (l) => (l.macHistory ? [...MAC_HISTORY_SENTENCES] : [...set, ...MAC_SENTENCES]);
+    say(ctx, `Qwen with her tools (${tools.parser ?? 'parser'}): ${chosen.length + macContexts.length} sentences on the short list and ${historyContexts.length} Mac commands after a made-up history, on this Mac (no private-cloud call).`);
+    const metrics = {}, all = [];
+    for (const l of lists) {
+      const rows = [];
+      for (const c of askedOf(l)) {
+        ctx.event?.(`qwen ${l.key} ${c.turn.id}`);
+        const r = await qwenRead(ctx, m, c, today, l); rows.push(r); all.push(r);
+        if (all.length >= 3 && all.every((x) => !x.ok)) break;   // three failures before any answer: Qwen is out
+      }
+      const judgedOn = judgedOf(l);
+      Object.assign(metrics, readerMetrics(rows, judgedOn, l.prefix, macRight), { [`${l.prefix}UnwantedLookUps`]: unwantedLookUps(rows, judgedOn), [`${l.prefix}UnwantedMac`]: unwantedMac(rows, judgedOn) });
+      say(ctx, `  ${l.key}: ${metrics[`${l.prefix}Right`]}/${judgedOn.length} right, median ${metrics[`${l.prefix}MedianMs`]} ms, ${metrics[`${l.prefix}Failed`]} failed; missed ${missedLine(rows, judgedOn, macRight)}`);
+      if (all.length >= 3 && all.every((x) => !x.ok)) break;
+    }
+    Object.assign(metrics, qwenAskMetrics(all), { asked: all.length, withHerReplies: withReplies, qwenWasLoaded: wasLoaded });
+    const memAfter = await memoryReading(ctx);
+    for (const [k, v] of Object.entries(memBefore)) metrics[`before${k[0].toUpperCase()}${k.slice(1)}`] = v;
+    for (const [k, v] of Object.entries(memAfter)) metrics[`after${k[0].toUpperCase()}${k.slice(1)}`] = v;
+    if (all.every((r) => !r.ok)) { const code = commonCode(all); say(ctx, `  qwen: not run, every ask failed (${code}).`); return { status: 'not-run', code: codeOf('QWEN', code), metrics }; }
+    say(ctx, `  her numbers: first text ${metrics.qwenMedianFirstTextMs} ms (median), ${metrics.qwenMedianTokensPerSecond} tokens a second, ${metrics.qwenMedianCachedPromptTokens} cached prompt tokens (${metrics.qwenAsksUncached} asks had none), ${metrics.qwenToolUnparsed} unparsed and ${metrics.qwenToolDropped} dropped calls, MLX peak ${metrics.qwenMlxPeakGb} GB`);
+    return { status: 'pass', code: 'VALID', metrics };
+  } finally { if (started) await launcher(ctx, '/tai/local/stop', {}).catch(() => undefined); }
 }

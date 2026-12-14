@@ -137,7 +137,9 @@ function VoiceCalibration({ session, tuningSession, nav, voiceStudio, voiceEngin
 
   const exportReport = async () => {
     const native = await nativeStatus().catch(() => null);
-    const report = buildCalibrationReport({ at: Date.now(), locaiVersion: APP_VERSION, session, tuning, levels, retained, native, evidence: tuningSession.evidence(), answers: tuningSession.answers() });
+    // v6.8.8.9 s1 Gate V (V2): the Pocket worker's numbers, with its length guard's count (null when the launcher cannot say).
+    const pocket = await fetch('/launcher/tai/pocket/status', { headers: { 'X-LocAI-Client': 'locai-app' } }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+    const report = buildCalibrationReport({ at: Date.now(), locaiVersion: APP_VERSION, session, tuning, levels, retained, native, evidence: tuningSession.evidence(), answers: tuningSession.answers(), pocket });
     const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
     const a = document.createElement('a'); a.href = url; a.download = `locai-voice-calibration-${new Date().toISOString().slice(0, 10)}.json`; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);

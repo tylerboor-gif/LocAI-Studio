@@ -5,6 +5,13 @@
 import { launcher } from './launcher-client.mjs';
 import { invokeNative } from './native-client.mjs';
 const MB = (b) => (Number.isFinite(b) ? Math.round(b / 1048576) : -1);
+/** v6.8.8.9 s1 Gate D (D2): the Mac's memory as this step reads it (available, free, pressure), for a step that measures
+ *  before and after a load. -1 and 'unknown' when it cannot be read. */
+export async function memoryReading(ctx) {
+  if (ctx.platform === 'darwin') await invokeNative(ctx, 'system', 'ping', {}, 15000).catch(() => undefined);
+  const r = await launcher(ctx, '/tai/insights/health', undefined, 15000), s = r.ok ? r.body ?? {} : {};
+  return { availableMb: MB(s.availableMemBytes), freeMb: MB(s.freeMemBytes), pressureNormal: s.memoryPressure === 'normal', pressureKnown: !!s.memoryPressure && s.memoryPressure !== 'unknown' };
+}
 export async function run(ctx) {
   // The sampler never starts an app; LocAI Senses is woken first (a ping) so memory pressure and heat can be read.
   if (ctx.platform === 'darwin') await invokeNative(ctx, 'system', 'ping', {}, 15000);

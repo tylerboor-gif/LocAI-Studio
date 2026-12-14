@@ -333,6 +333,17 @@ await provesAsync({ ...C, id: 'v6889.s1.c5.the_warm_read_after_a_turn_that_offer
   assert.equal(last.messages[0].role, 'system'); assert.equal(last.messages.at(-1).content, 'Something, with tools offered.', 'it reads the reply as the next turn will carry it');
 });
 
+await provesAsync({ ...C, id: 'v6889.s1.c5.the_warm_read_after_a_tool_turn_keeps_the_first_asks_tools_and_a_following_turn_with_the_switch_off_has_none', sourceRef: 'turn/deepTools.ts follow-up context afterTool: true; qwenResponder.ts `if (!pcc && !dry && !context.afterTool) primeTools = ...`' }, async () => {
+  reset();
+  const on = await converse({ on: true, say: 'What is 15% of 80?', script: n => n === 1 ? [callFrame('calculate', { expression: '15% * 80' })] : reply('That is 12.'), after: async x => { await until(() => x.primes.length > 0); await settle(40); } });
+  assert.equal(on.gens.length, 2, 'the call, then the answer'); assert.deepEqual(namesOf(on.gens[0]!), SHORT, 'the first request carries the short list'); assert.equal('tools' in on.gens[1]!, false, 'the second request has no tools');
+  assert.equal(on.out, 'That is 12.'); assert.ok(on.primes.length >= 1, 'a warm read happened');
+  const last = on.primes.at(-1)!; assert.deepEqual(namesOf(last), SHORT, 'the last warm read after the turn carries the short list, not 0 tools'); assert.deepEqual(last.tools, on.gens[0]!.tools, 'the same tools as the first request, byte for byte');
+  const off = await converse({ on: false, say: 'Tell me something.', script: () => reply('Something, with no tools.'), after: async x => { await until(() => x.primes.length > 0); await settle(40); } });
+  assert.equal(off.gens.length, 1); assert.equal('tools' in off.gens[0]!, false, 'switch off: the request has no tools'); assert.ok(off.primes.length >= 1, 'a warm read happened');
+  assert.ok(off.primes.every(p => !('tools' in p)), 'and the warm read after it carries no tools');
+});
+
 /* ───────────────────────── C1, C2: the seat now ───────────────────────── */
 proves({ ...C, id: 'v6889.s1.c1.deepSeatNow_is_local_pcc_or_paid_by_setting_and_the_paid_card', sourceRef: 'router/intents.ts deepSeatNow, setDeepSettingReader (registered by brains/deepSeat.ts)' }, () => {
   reset();

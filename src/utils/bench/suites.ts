@@ -636,6 +636,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6889-s1-gate-c.ts',
   // v6.8.8.9 s1 Gate C mounted: "Qwen uses her tools (trial)" shows only while Qwen is chosen, off by default, its label and line, saves 'on' under its key
   'tests/mounted-ui/v6889-s1-gate-c-ui.tsx',
+  // v6.8.8.9 s1 Gate E: the command read is bounded at 6,000 ms, open and respond together; no call at the bound gives no command and says so (trace.bound, readBound on the route)
+  'tests/live-session/v6889-s1-gate-e.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

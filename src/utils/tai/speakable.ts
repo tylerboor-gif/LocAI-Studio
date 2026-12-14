@@ -124,11 +124,16 @@ const BACKTICKS = /`+/g;
 const wordChar = (c: string | undefined) => !!c && /[\p{L}\p{N}]/u.test(c);
 const blank = (c: string | undefined) => c === undefined || /\s/.test(c);
 /** v6.8.8 U3 (item 6): emphasis marks, heading marks and list marks, as ranges of the written text. */
+/** V3: the double quote marks left out of what is spoken: straight, curly open and close, and low (U+0022, U+201C, U+201D, U+201E). */
+const DOUBLE_QUOTES = /[\u0022\u201C\u201D\u201E]/g;
 function markRanges(text: string): Range[] {
   const r: Range[] = [];
   for (const m of text.matchAll(HEADING)) r.push([m.index!, m.index! + m[0].length]);
   for (const m of text.matchAll(LIST_MARK)) r.push([m.index!, m.index! + m[0].length]);
   for (const re of [FENCE_LINE, RULE_LINE, QUOTE_MARK, BACKTICKS]) for (const m of text.matchAll(re)) r.push([m.index!, m.index! + m[0].length]);
+  // v6.8.8.9 s1 Gate V (V3): double quote marks (straight and curly) are not said: a voice read "Paul" with them around it
+  // (12-12). Apostrophes and single quotes stay (it's, Ty’s). Each is cut as one character, so the map stays monotonic.
+  for (const m of text.matchAll(DOUBLE_QUOTES)) r.push([m.index!, m.index! + 1]);
   for (const m of text.matchAll(EMPHASIS)) {
     const s = m.index!, e = s + m[0].length, before = text[s - 1], after = text[e];
     if (wordChar(before) && wordChar(after)) continue;   // 2*3, snake_case

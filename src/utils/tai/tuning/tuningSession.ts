@@ -76,6 +76,8 @@ export type TuningSession = ReturnType<typeof createTuningSession>;
 export function buildCalibrationReport(o: {
   at: number; locaiVersion: string; session: Pick<TaiSessionV1, 'mode' | 'state'>; tuning: VoiceTuningState | null; levels: VoiceLevels | null;
   retained: RetainedVoiceStats | null; native: NativeStatus | null; evidence: TuningEvidence; answers: Record<string, OwnerAnswer>;
+  /** v6.8.8.9 s1 Gate V (V2): the Pocket worker's length guard, from the launcher's Pocket status (absent: not read) */
+  pocket?: { lengthGuard?: { since?: number; sentences?: number; guarded?: number } | null } | null;
 }) {
   const voice = o.native?.apps.voice;
   return {
@@ -91,6 +93,8 @@ export function buildCalibrationReport(o: {
     } : null,
     levels: o.levels ? Object.fromEntries(Object.entries(o.levels).filter(([k]) => k !== 'basis' && k !== 'note')) : null,
     voiceCounts: o.retained ? { since: o.retained.since, bargeIn: o.retained.bargeIn, byMode: o.retained.bargeInByMode ?? {} } : null,
+    // V2: sentences the Pocket worker spoke since LocAI started, and how many its length guard cut (a sentence past 2 s + characters / 11 per second).
+    pocketWorker: o.pocket?.lengthGuard ? { since: o.pocket.lengthGuard.since ?? null, sentences: o.pocket.lengthGuard.sentences ?? 0, lengthGuarded: o.pocket.lengthGuard.guarded ?? 0 } : null,
     sessionEvidence: o.evidence,
     ownerAnswers: Object.fromEntries(CLOSURE_QUESTIONS.map(q => [q.id, o.answers[q.id] ?? 'not-tested'])),
     basis: 'Scalars only: levels in thousandths of full scale, counts and settings. No audio, no words, nothing sent anywhere. Owner answers are recorded as given; this report is not a qualification.',

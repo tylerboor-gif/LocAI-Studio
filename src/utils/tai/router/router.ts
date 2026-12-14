@@ -334,12 +334,13 @@ export async function readCommandsFirst(text: string, signal: AbortSignal | unde
   /** s7 (A1, O1): why it gave no command (a check that failed says which word was not his), and how two were ordered */ why: string | null; order: 'model' | 'words' | 'unknown' | null;
   /** s8 (X6): whether the yes or no ran on a prewarmed session (null: LocAI Senses did not say) */ firstPrewarmed: boolean | null;
   /** s8 (V2): the yes or no was the one begun on his partial words (absent otherwise) */ firstEarly?: true;
-  /** s9 (Y6) */ earlyInHand?: boolean; earlyWaitMs?: number; earlyMiss?: EarlyUse['miss']; /** s9A (C4) */ earlyMissCode?: string } | null> {
+  /** s9 (Y6) */ earlyInHand?: boolean; earlyWaitMs?: number; earlyMiss?: EarlyUse['miss']; /** s9A (C4) */ earlyMissCode?: string;
+  /** v6.8.8.9 s1 Gate E (E2): the read reached its bound */ readBound?: true } | null> {
   const way = (deps.commandRead ?? commandReadNow)();
   if (!way) return null;
   try {
     const r = await readKinds(text, way, signal, deps);
-    return { commands: r.commands, ms: r.ms, firstMs: r.firstMs, way, first: r.first, tried: r.tried, named: r.named, heldBack: r.heldBack, why: r.trace?.why ?? null, order: r.trace?.order ?? null, firstPrewarmed: r.firstPrewarmed ?? null, ...(r.firstEarly ? { firstEarly: true, earlyInHand: !!r.earlyInHand, earlyWaitMs: r.earlyWaitMs ?? 0 } : {}), ...(r.earlyMiss ? { earlyMiss: r.earlyMiss, ...(r.earlyMissCode ? { earlyMissCode: r.earlyMissCode } : {}) } : {}) };
+    return { commands: r.commands, ms: r.ms, firstMs: r.firstMs, way, first: r.first, tried: r.tried, named: r.named, heldBack: r.heldBack, why: r.trace?.why ?? null, order: r.trace?.order ?? null, firstPrewarmed: r.firstPrewarmed ?? null, ...(r.trace?.bound ? { readBound: true as const } : {}), ...(r.firstEarly ? { firstEarly: true, earlyInHand: !!r.earlyInHand, earlyWaitMs: r.earlyWaitMs ?? 0 } : {}), ...(r.earlyMiss ? { earlyMiss: r.earlyMiss, ...(r.earlyMissCode ? { earlyMissCode: r.earlyMissCode } : {}) } : {}) };
   } catch (e) {
     if ((e as NativeCallError)?.code === 'cancelled' || signal?.aborted) throw e;
     return null;

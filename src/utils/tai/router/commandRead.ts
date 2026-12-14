@@ -473,7 +473,15 @@ export interface CommandToolCall { name: string; arguments: Record<string, unkno
 /** One session of Apple's on-device model with these tools, asked about his message: the calls it made, in the order the
  *  model wrote them when LocAI Senses could say (O1: `order` 'model'), else as they arrived (null). */
 export type CommandAskTools = (instructions: string, tools: readonly CommandToolDecl[], signal?: AbortSignal) => Promise<CommandToolsAnswer>;
-export interface CommandToolsAnswer { calls: CommandToolCall[]; ms?: number; /** D1: the session's words after its calls */ reply?: string | null; /** O1 */ order?: 'model' | null }
+export interface CommandToolsAnswer { calls: CommandToolCall[]; ms?: number; /** D1: the session's words after its calls */ reply?: string | null; /** O1 */ order?: 'model' | null;
+  /** v6.8.8.9 s1 Gate E (E2): the read reached COMMAND_READ_BOUND_MS; the calls are those received by then */ bound?: true }
+/** v6.8.8.9 s1 Gate E (E1): the whole tools read, open and respond together, is bounded. Source: Ty's answers file of 12-14
+ *  (scripts/probe/fixtures/command-read-28c70b47.jsonl, 222 reads): the longest read took 5,042 ms and the last call
+ *  arrived by 3,352 ms. Before, it waited up to 15,000 ms to open and 20,000 ms to answer; on 12-14 one plain question sat
+ *  in the read for 21,496 ms and her first sound came at 27.7 s. */
+export const COMMAND_READ_BOUND_MS = 6000;
+/** E2: the code a read that reached the bound with no call is refused with (it gives no command; the turn goes on). */
+export const READ_BOUND_CODE = 'read-bound';
 /** One appleModel op through LocAI Senses: resolves its result, or throws (with `code`). */
 export type ToolRouteInvoke = (op: 'open' | 'respond' | 'toolResult' | 'close', args: Record<string, unknown>, opts: { deadlineMs: number; onChunk?: (chunk: unknown) => void }) => Promise<Record<string, unknown> | null | undefined>;
 /** F6: the tools session's answer cap: room for two calls with their arguments and the one word after them. */
@@ -507,24 +515,39 @@ export function askToolsBy(prompt: string, invoke: ToolRouteInvoke, o: { now?: (
   const now = o.now ?? (() => Date.now());
   return async (instructions, tools) => {
     const sessionId = o.id?.() ?? `cmd-tools-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, t0 = now();
-    await invoke('open', { sessionId, instructions, tools: tools.map(t => ({ ...t, fields: t.fields.map(f => ({ ...f, ...(f.choices ? { choices: [...f.choices] } : {}) })) })), toolDeadlineMs: 3000 }, { deadlineMs: 15000 });
+    // E1: what is left of the read's bound (never less than 1 ms).
+    const left = () => Math.max(1, Math.round(COMMAND_READ_BOUND_MS - (now() - t0)));
+    await invoke('open', { sessionId, instructions, tools: tools.map(t => ({ ...t, fields: t.fields.map(f => ({ ...f, ...(f.choices ? { choices: [...f.choices] } : {}) })) })), toolDeadlineMs: 3000 }, { deadlineMs: Math.min(15000, left()) });
     const calls: CommandToolCall[] = [], answers: Promise<unknown>[] = [];
-    let answered = 0, reply: string | null = null, order: unknown = null;
+    let answered = 0, reply: string | null = null, order: unknown = null, bound = false;
     try {
       const began = now();
-      const r = await invoke('respond', { sessionId, prompt, stream: true, temperature: 0, maxTokens: o.maxTokens ?? TOOLS_MAX_TOKENS }, { deadlineMs: 20000, onChunk: (raw) => {
+      const responding = invoke('respond', { sessionId, prompt, stream: true, temperature: 0, maxTokens: o.maxTokens ?? TOOLS_MAX_TOKENS }, { deadlineMs: Math.min(20000, left()), onChunk: (raw) => {
         const c = raw as { type?: unknown; name?: unknown; callId?: unknown; arguments?: unknown } | null;
         if (c?.type !== 'toolCall') return;
         let a: unknown = c.arguments; if (typeof a === 'string') { try { a = JSON.parse(a); } catch { a = {}; } }
         calls.push({ name: String(c.name ?? ''), arguments: a && typeof a === 'object' && !Array.isArray(a) ? a as Record<string, unknown> : {}, raw: c.arguments ?? null, atMs: Math.round(now() - began), afterAnswer: answered > 0 });
         answers.push(invoke('toolResult', { sessionId, callId: String(c.callId ?? ''), result: 'Noted.' }, { deadlineMs: 5000 }).catch(() => null).finally(() => { answered++; }));
-      } }).catch(e => { if (!calls.length) throw e; return null; });
-      await Promise.allSettled(answers);
-      if (typeof r?.text === 'string') reply = r.text.slice(0, 200);
-      order = r?.toolCallOrder ?? null;
-    } finally { await invoke('close', { sessionId }, { deadlineMs: 5000 }).catch(() => null); }
+      } });
+      responding.catch(() => null);   // E1: once the bound has passed, its late end is not waited for
+      // E1, E2: the answer, or the bound, whichever comes first. At the bound, the calls already received are used, as on an error.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const limit = new Promise<'bound'>(resolve => { timer = setTimeout(() => resolve('bound'), left()); });
+      const r = await Promise.race([responding.then(x => x, e => { if (!calls.length) throw e; return null; }), limit]).finally(() => clearTimeout(timer));
+      if (r === 'bound') {
+        bound = true;
+        if (!calls.length) throw Object.assign(new Error('The read on this Mac reached its limit with no call.'), { code: READ_BOUND_CODE });
+      } else {
+        await Promise.allSettled(answers);
+        if (typeof r?.text === 'string') reply = r.text.slice(0, 200);
+        order = r?.toolCallOrder ?? null;
+      }
+    } finally {
+      const closing = invoke('close', { sessionId }, { deadlineMs: 5000 }).catch(() => null);
+      if (!bound) await closing;   // E1: past the bound, the session is closed without waiting for it
+    }
     const ordered = calls.length > 1 ? inModelOrder(calls, order) : null;
-    return { calls: ordered ?? calls, ms: Math.round(now() - t0), reply, order: ordered ? 'model' : null };
+    return { calls: ordered ?? calls, ms: Math.round(now() - t0), reply, order: ordered ? 'model' : null, ...(bound ? { bound: true as const } : {}) };
   };
 }
 /** D1: one question asked and what came back (null when it failed, with why). */
@@ -535,6 +558,7 @@ export interface ReadNamed { named: string; reading: CommandReading | null; why:
 export interface ReadTrace {
   asked: ReadAsked[];
   /** The tools session's calls, every one, in the order read (null: no tools session). */ calls: CommandToolCall[] | null;
+  /** v6.8.8.9 s1 Gate E (E2): the read reached its bound (COMMAND_READ_BOUND_MS) */ bound?: true;
   /** Calls not read, with why (a tool it was not given, a shortcut with none offered, a third call). */ ignored: Array<{ name: string; why: string }>;
   named: ReadNamed[];
   /** Why there is no command (null when there is). */ why: string | null;
@@ -702,7 +726,12 @@ export async function readCommand(said: string, o: ReadOptions): Promise<Command
     if (!o.askTools) throw new Error('This form needs Apple\'s tool route (askTools).');
     // On yes, the reader, free to call or not; then LocAI's checks (settle).
     const readWith = async (tools: CommandToolDecl[], extra: Partial<ReadTrace> = {}): Promise<CommandRead> => {
-      const r = await o.askTools!(TOOLS_INSTRUCTIONS, tools, o.signal), all = r.calls ?? [], offered = new Set(tools.map(t => t.name));
+      // E2: a read that reached its bound with no call gives no command, and says so; the turn goes on as when the read fails.
+      const r = await o.askTools!(TOOLS_INSTRUCTIONS, tools, o.signal).catch((e: unknown) => {
+        if ((e as { code?: unknown })?.code === READ_BOUND_CODE) return { calls: [] as CommandToolCall[], bound: true } as CommandToolsAnswer;
+        throw e;
+      }), all = r.calls ?? [], offered = new Set(tools.map(t => t.name));
+      if (r.bound) extra = { ...extra, bound: true };
       const calls = all.filter(c => {
         // s9A (C5's retry withholds the timer tool, so a call to a tool not offered is ignored); a shortcut call with none
         // offered keeps its own reason, checked first (commandTools leaves the shortcut tool out when there are none).

@@ -292,6 +292,8 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
   const unwarmed = new Map();    // voice id → { at, failure }: loaded, but its first silent generation has NOT succeeded
   const warmErrors = new Map();  // voice id → { code, message, at }
   const warming = new Map();
+  /** v6.8.8.9 s1 Gate V (V2): sentences the worker spoke, and those its length guard cut, since this LocAI started. */
+  const lengthGuard = { since: now(), sentences: 0, guarded: 0 };
   let lastWarm = null;           // the newest warm attempt: voice, outcome, code, when (status and the probe read it)
   const appTrace = [];           // v6.8.6.5 Checkpoint B: what the browser's keep-ready says it did (ids, states and codes only)
   let queue = Promise.resolve(), active = 0, seqNo = 0, idleTimer = null;
@@ -396,6 +398,7 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
       signal?.addEventListener('abort', onAbort, { once: true });
       try {
         const m = await backend.synthesize({ jobId: rec.id, voice: id, prompt: v.prompt, text }, c => { if (!chunks) { rec.firstChunkAt = now(); rec.firstChunkMs = rec.firstChunkAt - rec.dispatchedAt; } chunks++; rec.chunks = chunks; onChunk(c); }, signal);
+        lengthGuard.sentences++; if (m.lengthGuard === true) lengthGuard.guarded++;   // V2
         Object.assign(rec, facts(m), { outcome: m.cancelled || signal?.aborted ? 'cancelled' : 'completed', doneMs: now() - rec.enqueuedAt });
         if (!m.cancelled) { warmed.set(id, { at: now(), loadMs: warmed.get(id)?.loadMs ?? m.loadMs ?? null, warmupMs: warmed.get(id)?.warmupMs ?? null }); unwarmed.delete(id); }
         if (!lastHealth?.threads) void health().catch(() => undefined);
@@ -408,7 +411,7 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
     queue = turn.catch(() => undefined);
     try { return await turn; } finally { active--; armIdle(); }
   }
-  const facts = (m) => ({ loadMs: m.loadMs ?? null, ttfaMs: m.ttfaMs ?? null, genMs: m.genMs ?? null, audioSec: m.audioSec ?? null, rtf: m.rtf ?? null, workerRssMb: m.rssMb ?? null,
+  const facts = (m) => ({ ...(m.lengthGuard === true ? { lengthGuard: true } : {}), loadMs: m.loadMs ?? null, ttfaMs: m.ttfaMs ?? null, genMs: m.genMs ?? null, audioSec: m.audioSec ?? null, rtf: m.rtf ?? null, workerRssMb: m.rssMb ?? null,
     ...(m.cancelled ? { workerCancelled: true, cancelToStopMs: m.cancelToStopMs ?? null, cancelGranularity: m.cancelGranularity ?? 'chunk' } : {}) });
   function voices() {
     const m = manifest();
@@ -422,7 +425,7 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
   }
   async function status() {
     const m = manifest(), h = await health().catch(() => null);
-    return { engine: 'pocket', fixture, manifest: m.ok ? { path: m.path === 'fixture' ? 'fixture' : m.path.replace(home, '~'), version: m.version, language: m.language, runtime: m.runtime, voices: m.voices.length, voiceLicensesVerified: m.voiceLicensesVerified } : { missing: true, code: m.code, reason: m.reason },
+    return { engine: 'pocket', fixture, lengthGuard: { ...lengthGuard }, manifest: m.ok ? { path: m.path === 'fixture' ? 'fixture' : m.path.replace(home, '~'), version: m.version, language: m.language, runtime: m.runtime, voices: m.voices.length, voiceLicensesVerified: m.voiceLicensesVerified } : { missing: true, code: m.code, reason: m.reason },
       versionMatches: m.ok ? m.version == null ? null : m.version === POCKET_VERSION : null, worker: h, crash: backend.crashInfo?.() ?? null, lastWarm, appTrace: appTrace.slice(0, 10).map(t => ({ ...t })), warmed: [...warmed.keys()], loadedNotWarmed: [...unwarmed.entries()].map(([voice, u]) => ({ voice, failure: u.failure })), settings: { ...settings }, receipts: receipts.slice(0, 10).map(r => ({ ...r })) };
   }
   /** The probe kit's measurement (claim v6864.pocket_first_audio): a fixed sentence, nothing played, numbers only.
