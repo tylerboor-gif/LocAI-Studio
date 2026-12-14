@@ -82,18 +82,23 @@ function verifiedIdentity(value: unknown): value is Identity {
 /** K3: where a request first differs from the warm read before it. `none`: every message the warm read held is the start
  *  of this request (all of it can be reused). Otherwise the layer the first different character is in, the message's
  *  index and the character offset in it. Numbers and a kind only. */
-export interface WarmDifference { kind: 'none' | 'system-fixed' | 'system-slow' | 'earlier-owner' | 'earlier-reply' | 'this-turn'; message: number; offset: number; noteInWarm: boolean; noteInRequest: boolean }
+export interface WarmDifference { kind: 'none' | 'system-fixed' | 'system-slow' | 'earlier-owner' | 'earlier-reply' | 'this-turn'; message: number; offset: number; noteInWarm: boolean; noteInRequest: boolean; /** v6.8.8.9 s2 (A2): the warm read carried this request's tools */ toolsSame?: boolean }
 /** v6.8.8.1 B1 (F5, the carried check): whether her handover note was in the system text of the warm read and of the request.
  *  A difference at the note's first character then says which side lacked it (true/false only, never text). */
-const hasNote = (m: readonly Message[]) => m[0]?.role === 'system' && m[0].content.includes(HANDOVER_HEADER);
+/* v6.8.8.9 s2 (A2): for the local seat with her tools the note rides in the turn's own message (the last), so it is looked for
+   there too. */
+const hasNote = (m: readonly Message[]) => (m[0]?.role === 'system' && m[0].content.includes(HANDOVER_HEADER)) || (m.length > 1 && m[m.length - 1]!.role === 'user' && m[m.length - 1]!.content.includes(HANDOVER_HEADER));
+/** v6.8.8.9 s2 (A2): two messages are the same only when their calls and the call a result answers are too. Pure. */
+const sameMessage = (a: Message, b: Message | undefined) => !!b && a.role === b.role && a.content === b.content
+  && JSON.stringify(a.tool_calls ?? null) === JSON.stringify(b.tool_calls ?? null) && (a.tool_call_id ?? null) === (b.tool_call_id ?? null);
 export function warmDifference(primed: readonly Message[], sent: readonly Message[], fixedChars: number): WarmDifference {
   const notes = { noteInWarm: hasNote(primed), noteInRequest: hasNote(sent) };
   for (let i = 0; i < primed.length; i++) {
     const a = primed[i]!, b = sent[i];
-    if (b && a.role === b.role && a.content === b.content) continue;
+    if (sameMessage(a, b)) continue;
     let k = 0; const x = a.content, y = b?.content ?? ''; while (k < x.length && k < y.length && x[k] === y[k]) k++;
     const last = i === sent.length - 1;
-    const kind: WarmDifference['kind'] = !b || last ? 'this-turn' : a.role === 'system' ? (k < fixedChars ? 'system-fixed' : 'system-slow') : a.role === 'assistant' ? 'earlier-reply' : 'earlier-owner';
+    const kind: WarmDifference['kind'] = !b || last ? 'this-turn' : a.role === 'system' ? (k < fixedChars ? 'system-fixed' : 'system-slow') : a.role === 'assistant' || a.role === 'tool' ? 'earlier-reply' : 'earlier-owner';
     return { kind, message: i, offset: k, ...notes };
   }
   return { kind: 'none', message: primed.length, offset: 0, ...notes };
@@ -137,6 +142,9 @@ export function qwenTurnNote(p: { working?: WorkingProfile; now: string; facts?:
   return `${QWEN_TURN_NOTE_HEADER}\n${parts.join('\n\n')}`;
 }
 
+/** v6.8.8.9 s2 (A3): a finished turn the next warm read is rendered from: the history the turn was sent, its id, his words,
+ *  the whole reply as the session keeps it, and its route (merged as the session merges it). */
+export interface PrimeNextInput { history?: readonly TaiTurnV1[]; currentTurnId?: string; /** the id the session keeps the reply under (its call ids are rendered from it) */ replyTurnId?: string; userText: string; reply: string; route: Record<string, unknown> }
 /** v6.8.5.2 — the owner's Qwen card values for one turn (read each turn: a change applies at the next owner turn). */
 export interface QwenSampling { temperature: number; topP: number; maxTokens: number; configId: string }
 export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: number; readyTimeoutMs?: number; now?: () => number; systemPrompt?: string; maxTokens?: number; stopOnClose?: boolean; brain?: BrainManifest; getSampling?: () => QwenSampling;
@@ -162,7 +170,11 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
   /** v6.8.8.2 B6: a picture made ready for Apple's bound (tests inject; production: fittedFromDataUri). */
   fitPicture?: (dataUri: string) => Promise<{ image: PictureImage } | null>;
   /** v6.8.8.2 R4: reads Ty's reply to "Which camera?" when the rules cannot (tests inject; null: rules only). */
-  lookChoiceReader?: LookChoiceReader | null } = {}): TaiResponder {
+  lookChoiceReader?: LookChoiceReader | null;
+  /** v6.8.8.9 s2 (A1): the tools the local seat's next turn will carry: its list while "Qwen uses her tools (trial)" is on (or
+   *  a replay holds tools for it), null when off. The first warm read sends them, so it reads the start the first turn
+   *  sends. With it null every warm read and request is what it was before this build. */
+  seatTools?: () => readonly unknown[] | null } = {}): TaiResponder & { primeNext(o: PrimeNextInput): void } {
   const fetchImpl = opts.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const pro = opts.transport === 'cloud-pro', paid = opts.transport === 'paid';
   const pcc = opts.transport === 'pcc' || pro || paid;   // Cloud Pro and the paid brain get exactly what the private cloud gets
@@ -187,31 +199,49 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
      the fixed + slow system prefix once (POST prime), so the first turn finds it cached. Never awaited by a turn; any
      failure (or a launcher without prime) is ignored. */
   let primed: string | null = null, priming = false, primeAgain = false, primeAbort: AbortController | null = null, unsubscribe: Array<() => void> = [];
-  let lastWarm: { state: 'read' | 'remembered' | 'yielded' | 'refused' | 'failed' | 'pending'; history: boolean; at: number; ms?: number; boundaryTokens?: number; messages?: Message[] } | null = null;
+  let lastWarm: { state: 'read' | 'remembered' | 'yielded' | 'refused' | 'failed' | 'pending'; history: boolean; at: number; ms?: number; boundaryTokens?: number; messages?: Message[]; /** A2 */ tools?: readonly unknown[] | null } | null = null;
   const currentPrefix = () => qwenSystemPrefix({ brain: opts.brain, behaviorText: loadTaiBehavior().text,
-    capabilityFacts: (() => { try { return opts.capabilityFacts?.() ?? []; } catch { return []; } })(), handoverNote: lastHandover });
+    capabilityFacts: (() => { try { return opts.capabilityFacts?.() ?? []; } catch { return []; } })(), handoverNote: stableLayout() ? undefined : lastHandover });   // A2
   /** After a reply: the next turn's system message and earlier turns, exactly as that turn will send them (qwenHistory). */
   let nextPrefix: Message[] | null = null;
   /** v6.8.8.9 s1 Gate C (C5): the tools the local seat's last turn offered, sent with each warm read so it reads the start
    *  the next turn (offering the same tools) will send. Null with her tools off: a warm read is then exactly as before. */
   let primeTools: readonly unknown[] | null = null;
+  /* v6.8.8.9 s2 (A1). Cause (Ty's exports of 12-14: `cachedPromptTokens` 0 and about 12.6 s of prompt reading on each first
+     turn): `primeTools` was set only by a turn, so the warm read before the first turn carried no tools and read a prompt
+     that turn never sends. The seat's tools are known before any turn (`seatTools`); a responder without it keeps the
+     tools of the last turn's first ask, as before. */
+  const seatTools = (): readonly unknown[] | null => { if (pcc || !opts.seatTools) return null; try { return opts.seatTools() ?? null; } catch { return null; } };
+  const warmTools = (): readonly unknown[] | null => (opts.seatTools ? seatTools() : primeTools);
+  /* v6.8.8.9 s2 (A2). Cause (both exports: `warmRead.differs` system-slow at offset 3416, `noteInWarm` false,
+     `noteInRequest` true; `slowChars` 806 then 920): her handover note is fitted to each turn (memory/withHandoverNote.ts
+     fitNote) and sat in the system message, so every request differed from the warm read inside the system message and the
+     whole conversation after it was read again. For the local seat with her tools the system message holds only what is
+     stable across a conversation, and the fitted note rides in the turn's own message with its note, rule and memory. The
+     private cloud, Cloud Pro, the paid brain, and Qwen with her tools off are sent exactly what they were. */
+  const stableLayout = () => !pcc && opts.systemPrompt === undefined && !!seatTools();
+  /** What a warm read or a request made warm: its system text and the tools it carried. */
+  const warmKey = (system: string, tools: readonly unknown[] | null | undefined) => `${system}\u0000${tools ? JSON.stringify(tools) : ''}`;
+  /** A3: the system message of the last request sent (the next turn's, unless a setting changed). */
+  let lastSystem: string | null = null;
   const prime = async (slowChanged = false): Promise<void> => {
     if (opts.systemPrompt !== undefined || !identity || pcc) return;   // the private cloud keeps no warm prefix
     if (slowChanged) nextPrefix = null;   // the system message the next turn sends changed: prime that instead
     if (inFlight || priming) { primeAgain = true; return; }
     let messages: Message[];
+    const tools = warmTools();   // A1
     if (nextPrefix) { messages = nextPrefix; nextPrefix = null; }
     else {
       let prefix: string; try { prefix = currentPrefix(); } catch { return; }
-      if (prefix === primed) return;
+      if (warmKey(prefix, tools) === primed) return;
       messages = [{ role: 'system', content: prefix }];
     }
-    priming = true; primed = messages[0].content; const ac = primeAbort = new AbortController();
+    priming = true; primed = warmKey(messages[0].content, tools); const ac = primeAbort = new AbortController();
     // Checkpoint A (C5): what became of this warm read is kept for the next turn's record (it used to be thrown away, so
     // a refused or failed read looked the same as one that ran).
-    const w: NonNullable<typeof lastWarm> = lastWarm = { state: 'pending', history: messages.length > 1, at: Date.now(), messages };   // K3: kept in memory to compare with the next turn; never recorded
+    const w: NonNullable<typeof lastWarm> = lastWarm = { state: 'pending', history: messages.length > 1, at: Date.now(), messages, tools };   // K3: kept in memory to compare with the next turn; never recorded
     try {
-      const r = await whileOpen('warm', () => call('prime', { messages, ...(primeTools ? { tools: primeTools } : {}) }, ac.signal)), b = await r.json().catch(() => null) as { remembered?: boolean; ms?: number; boundaryTokens?: number; code?: string } | null;
+      const r = await whileOpen('warm', () => call('prime', { messages, ...(tools ? { tools } : {}) }, ac.signal)), b = await r.json().catch(() => null) as { remembered?: boolean; ms?: number; boundaryTokens?: number; code?: string } | null;
       w.at = Date.now();
       if (r.ok) { w.state = b?.remembered === true ? 'remembered' : 'read'; if (typeof b?.ms === 'number') w.ms = Math.round(b.ms); if (typeof b?.boundaryTokens === 'number') w.boundaryTokens = b.boundaryTokens; }
       else { w.state = b?.code === 'prime-yielded' ? 'yielded' : r.status === 409 || r.status === 503 ? 'refused' : 'failed'; primed = null; }   // not read: the same text may be asked for again
@@ -410,7 +440,8 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       /* v6.8.8.8 s8 (M5): the private cloud's prompt carries the habits learned from a paid model's answers (`habits.pcc`);
          the paid brain's and Cloud Pro's carry only `habits.deep`, which never holds them (sleep.mjs routerExtras). */
       const pccHabits = pcc && !pro && !paid ? learnedNow().habits?.pcc : undefined;
-      const layers = qwenSystemLayers({ brain: opts.brain, behaviorText: context.behaviorText, capabilityFacts: split.fixed, handoverNote, systemPrompt: opts.systemPrompt, ...(typeof pccHabits === 'string' ? { habits: pccHabits } : {}) });
+      const moveNote = stableLayout();   // A2: the local seat with her tools: the fitted note rides with the turn
+      const layers = qwenSystemLayers({ brain: opts.brain, behaviorText: context.behaviorText, capabilityFacts: split.fixed, handoverNote: moveNote ? undefined : handoverNote, systemPrompt: opts.systemPrompt, ...(typeof pccHabits === 'string' ? { habits: pccHabits } : {}) });
       const system = layers.text;
       // C1: a fixed system prompt (the Governor's locked JSON contract, the workbench's none) is sent exactly as it is:
       // no working line, no date line, no LocAI note.
@@ -460,12 +491,12 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const prior = qwenHistory(context.history ?? [], context.currentTurnId, historyFloor, offeredNames(turnTools?.tools)), historyIds = prior.ids;
       if (!dry) historyFloor = prior.floor;
       // K3: a cut-short last reply is noted here, in this turn's own message, never by rewriting the reply.
-      const blocks = [prior.trailingNote ?? '', note, turnTools?.rule ?? '', context.memory?.full.text ?? '', !look && context.hostData ? context.hostData.text : ''].filter(Boolean);
+      const blocks = [prior.trailingNote ?? '', note, turnTools?.rule ?? '', moveNote && handoverNote ? `${HANDOVER_HEADER}\n${handoverNote}` : '', context.memory?.full.text ?? '', !look && context.hostData ? context.hostData.text : ''].filter(Boolean);
       const finalText = blocks.length ? `${blocks.join('\n\n')}\n\n${QWEN_OWNER_LABEL}${said}` : said;
       const messages: Message[] = [...(system ? [{ role: 'system' as const, content: system }] : []), ...prior.messages, { role: 'user', content: finalText }];
       const head = system ? 1 : 0;
       // K3: where this request first differs from the warm read before it (layer, message and offset; never text).
-      if (warm?.messages) (warmRead as { differs?: WarmDifference }).differs = warmDifference(warm.messages, messages, layers.fixed.length);
+      if (warm?.messages) (warmRead as { differs?: WarmDifference }).differs = { ...warmDifference(warm.messages, messages, layers.fixed.length), toolsSame: JSON.stringify(warm.tools ?? null) === JSON.stringify(turnTools?.tools ?? null) };   // A2: and whether it carried this request's tools
       let clientDroppedMessages = 0;
       const historyBudgetDropped = prior.dropped;
       const historyChars = () => messages.slice(head, -1).reduce((n, m) => n + messageChars(m), 0);
@@ -703,7 +734,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         // v6.8.7.4 D2: this request read its own system prefix, so that is warm now; a slow-layer change that came during
         // the reply is primed now that no reply runs.
         if (requestSent && opts.systemPrompt === undefined) {
-          primed = system;
+          primed = warmKey(system, turnTools?.tools ?? null); lastSystem = system;
           // v6.8.7.4 D2: the worker never caches reply tokens, so after a finished reply LocAI primes, in idle time, the
           // next turn's prefix: this system message and the earlier turns including this one, rendered by the same
           // qwenHistory the next turn uses (this turn's note is not part of it: it belongs only to a current message).
@@ -711,7 +742,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
             const turns = (context.history ?? []).filter(t => !String(t.id ?? '').startsWith('sense-'));
             const mine = turns.some(t => t.id === context.currentTurnId) ? [] : [{ id: context.currentTurnId ?? 'current', role: 'user', source: 'typed', recognizedOn: 'none', text: userText, status: 'final', startedAt: 0, updatedAt: 0, revisions: 0 } as TaiTurnV1];
             const reply = { id: `${requestId}-reply`, role: 'assistant', generatedText: text, delivery: 'completed' } as unknown as TaiTurnV1;
-            const h = qwenHistory([...turns, ...mine, reply], undefined, historyFloor, offeredNames(primeTools ?? undefined));   // C5: rendered as the next turn will render it
+            const h = qwenHistory([...turns, ...mine, reply], undefined, historyFloor, offeredNames(warmTools() ?? undefined));   // C5, A1: rendered as the next turn will render it
             nextPrefix = [{ role: 'system', content: system }, ...h.messages];
             if (!inFlight) void prime();
           } catch { nextPrefix = null; /* the warm-up is an optimisation: never fails a turn */ }
@@ -720,6 +751,24 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         else if (primeAgain && !inFlight) { primeAgain = false; void prime(); }
         ended();
       }
+    },
+    /* v6.8.8.9 s2 (A3). Cause (both exports: `warmRead.state` "none" on the turn after one that ran a tool): a warm read ran
+       only after a reply with words, and a tool turn's first ask often has none, while the call and its result exist only
+       once LocAI has run it. The deep seat hands the finished turn here (its whole reply and its route, as the session keeps
+       them), and the next turn's start is read as after any reply: rendered by the same qwenHistory, with the call and its
+       result where the next request offers tools. */
+    primeNext(o: PrimeNextInput) {
+      if (opts.systemPrompt !== undefined || pcc || !identity || !lastSystem || !o.reply.trim()) return;
+      try {
+        const turns = (o.history ?? []).filter(t => !String(t.id ?? '').startsWith('sense-'));
+        const id = o.currentTurnId ?? 'current';
+        const mine = turns.some(t => t.id === id) ? [] : [{ id, role: 'user', source: 'typed', recognizedOn: 'none', text: o.userText, status: 'final', startedAt: 0, updatedAt: 0, revisions: 0 } as TaiTurnV1];
+        const reply = { id: o.replyTurnId ?? `${id}-reply`, role: 'assistant', generatedText: o.reply, delivery: 'completed', route: o.route } as unknown as TaiTurnV1;
+        const h = qwenHistory([...turns, ...mine, reply], undefined, historyFloor, offeredNames(warmTools() ?? undefined));
+        nextPrefix = [{ role: 'system', content: lastSystem }, ...h.messages];
+        primeAbort?.abort();   // a warm read of the same turn without its call is no longer the next turn's start
+        if (!inFlight && !priming) void prime(); else primeAgain = true;
+      } catch { nextPrefix = null; /* an optimisation: never fails a turn */ }
     },
   };
 }

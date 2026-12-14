@@ -30,9 +30,10 @@ import { withBrowserInteract } from './browser/browserInteract';   // v6.8.7.1 G
 import { withCloudLanes, createMacGptBrain } from './brains/cloudLane';
 import { withShortcuts, shortcutsForTools } from './ownerShortcuts';
 import { withMacCommands } from './mac/commands';   // v6.8.8.7 s4 (H): his yes to her "Asks first" for a Mac command
-import { turnToolsFor } from './turn/tools';
+import { turnToolsFor, wordedTools } from './turn/tools';
 import { qwenToolsOn, readLocalSeatStatus, localSeatReadyOf } from './brains/localSeat';   // v6.8.8.9 s1 Gate C (C3)
-import { deepToolList, deepToolsOn } from './router/intents';   // v6.8.8.8 s2 (P1)
+import { deepToolList, deepToolsOn, toolWordingNow, type DeepSeatBrain } from './router/intents';   // v6.8.8.8 s2 (P1)
+import type { TaiResponderContext } from './responder';   // v6.8.8.9 s2 (A1)
 import { withMicChoice } from './micIntent';
 import { withCalendarRequests } from './senses/calendarIntent';
 import { withActionTruth } from './capabilities/actionTruth';
@@ -137,7 +138,13 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     // v6.8.8.2 B6: a picture may go to the private cloud only while nothing blocks the cloud (zero egress, unreadable settings).
     const pictureToCloud = () => !cloudBlockedReason(loadCloudPrefs());
     const senses = opts.senses ?? createSenseContext();   // one sense context for the hybrid and the deep brain's tools
-    const responderOf = (transport: 'qwen-local' | 'pcc' | 'cloud-pro' | 'paid', brain?: BrainManifest) => opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts, transport, brain, pictureToCloud }) : createQwenResponder({ getSampling: sampling, capabilityFacts, transport, brain, pictureToCloud });
+    // v6.8.8.7 s4 (H): her tools and his shortcuts; v6.8.8.8 s2 (P1): each deep brain's own named list (router/intents.ts LIVE_DEEP_TOOL_LIST)
+    const toolsFor = (c: TaiResponderContext | undefined, brain: DeepSeatBrain | undefined) => turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion, screen: brain !== 'paid' || paidMaySee('desk') });
+    /* v6.8.8.9 s2 (A1): the local seat's tools before any turn (deepSeat.ts askQwen offers the same list when his Deep brain
+       is Qwen and her tools are on), so Qwen's first warm read carries them; null with the switch off. */
+    const localSeatTools = () => (loadDeepBrain() === 'qwen' && deepToolsOn('local') ? wordedTools(toolsFor(undefined, 'local'), toolWordingNow('local')) as readonly unknown[] : null);   // B1: in her wording
+    const responderOf = (transport: 'qwen-local' | 'pcc' | 'cloud-pro' | 'paid', brain?: BrainManifest) => { const seat = transport === 'qwen-local' ? { seatTools: localSeatTools } : {};
+      return opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts, transport, brain, pictureToCloud, ...seat }) : createQwenResponder({ getSampling: sampling, capabilityFacts, transport, brain, pictureToCloud, ...seat }); };
     // v6.8.8.2 Gate B: the deep seat. The private cloud by default (Ty, 11-24), Qwen on demand and as every fallback.
     // After Gate B (Ty, 11-25, B7): the private cloud's fallback is Apple on device (resident), never Qwen; Qwen loads only
     // when Ty picks him. B9: the one control (Deep brain) decides; zero egress or unreadable settings keep everything here.
@@ -157,7 +164,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
       paidMayWrite: (h) => { const all = h ?? [], recent = new Set(all.slice(-4).map(t => t.id)); return !cloudSafeHistory(all, paidLaneRow(), { paid: true }).withheld.some(w => recent.has(w.id)); },
       preference: () => loadLocalBrainPreference(), limit: async () => (await readPccAccount())?.routes.pcc.limited?.until ?? null,
       cloudAllowed: () => !cloudBlockedReason(loadCloudPrefs()), toolDeps: { senses }, teacher: keepTeacherAsk,   // v6.8.8.8 s8 (Gate M)
-      toolList: (c, brain) => turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion, screen: brain !== 'paid' || paidMaySee('desk') }) }));   // v6.8.8.7 s4 (H): her tools and his shortcuts; v6.8.8.8 s2 (P1): each deep brain's own named list (router/intents.ts LIVE_DEEP_TOOL_LIST)
+      toolList: (c, brain) => toolsFor(c, brain) }));
     // v6.8.7 decision 4: one deterministic local-brain policy for the route and for Apple's over-window refusal.
     const localBrain = (): LocalBrainPolicy => ({ preference: loadLocalBrainPreference(), windowBasis: appleContextBasis() });
     const hybrid = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'hybrid', refusalAsReply: false, config: apple, tools: true, refuseOverWindow: () => appleFirstActive(localBrain()) }), route, senses, localBrain, label: () => hybridLabel(loadDeepBrain(), paidName()),   // v6.8.8.2 Gate F (F4)

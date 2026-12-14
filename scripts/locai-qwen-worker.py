@@ -964,6 +964,19 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
              "cacheSettings": cache_settings(),
              "prime": {"supported": None, "reason": None, "inFlight": False, "runs": 0, "remembered": 0, "yielded": 0, "systemOnly": 0, "withHistory": 0, "last": None}}
     runtime = None
+    # v6.8.8.9 s2 (A4): what the prefix cache's snapshots hold in memory now and at most since the worker started, read from
+    # mlx-vlm's own count (APCManager.resident_bytes, 0.7.8), against its 1 GB ceiling. Numbers only; None without a cache.
+    state["prefixCacheMemory"] = None
+    def note_prefix_cache():
+        apc = getattr(runtime, "apc", None)
+        if apc is None or not hasattr(apc, "resident_bytes"):
+            return
+        try:
+            now_gb = round(apc.resident_bytes() / 1e9, 3)
+        except Exception:
+            return
+        was = state["prefixCacheMemory"] or {}
+        state["prefixCacheMemory"] = {"residentGb": now_gb, "peakGb": max(now_gb, was.get("peakGb") or 0.0), "maxGb": PREFIX_CACHE_MAX_GB}
     inference_lock = threading.Lock()
     cancel = threading.Event()
     cancel_at = None
@@ -1000,6 +1013,7 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
             if self.path != "/health":
                 self.send_json(404, {"error": "unknown route"}); return
             peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+            note_prefix_cache()
             self.send_json(200, {**state, "rssPeakMb": peak / (1024 * 1024 if sys.platform == "darwin" else 1024)})
 
         def do_POST(self):
@@ -1093,6 +1107,7 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
                 state["activeRequestId"] = None
                 state["phase"] = state["phaseStartedAt"] = None
                 inference_lock.release()
+                note_prefix_cache()
 
         def vision_check(self):
             """Run the model's vision readiness check (synthetic images only) and remember the result for this process."""
@@ -1159,6 +1174,7 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
                 p["inFlight"] = False
                 state["phase"] = state["phaseStartedAt"] = None
                 inference_lock.release()
+                note_prefix_cache()
             if result.get("cancelled"):
                 p["yielded"] += 1
                 return refuse(409, "prime-yielded", "A real turn arrived; the prime stopped and nothing was kept.")

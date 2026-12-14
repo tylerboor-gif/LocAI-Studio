@@ -43,6 +43,9 @@ const SHA256 = /^[0-9a-f]{64}$/;
 export const AUTO_RESTART_LIMIT = 3, AUTO_RESTART_WINDOW_MS = 10 * 60_000;
 /** v6.8.7.4 Gate 2: the worker's prefix-cache configuration (scripts/locai-qwen-worker.py cache_settings). */
 export const CACHE_ENV_KEYS = Object.freeze(['LOCAI_QWEN_APC_CHECKPOINT_INTERVAL', 'LOCAI_QWEN_APC_CHECKPOINT_ENTRIES', 'LOCAI_QWEN_PRIME_HISTORY']);
+/** v6.8.8.9 s2 (A4): the checkpoint intervals the probe's measure may start a worker with, for that worker only (a launch
+ *  without one, an auto-restart included, uses the configured setting). 512 is today's default. */
+export const MEASURE_CHECKPOINT_INTERVALS = Object.freeze([512, 256, 128]);
 export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), loadTimeoutMs = 120_000, cancelGraceMs = 2000,
   prefillGraceMs = 4000, drainWaitMs = 3000, autoRestart = true, autoRestartDelayMs = 1500 }) {
   const profileKey = envValue('LOCAI_LOCAL_MODEL') || LOCAL_MODELS.default;
@@ -163,14 +166,16 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     return { state: child ? health?.state ?? 'starting' : lastError ? 'failed' : 'stopped', owned: !!child, pid: child?.pid ?? null,
       configured: { python, pythonExists: existsSync(python), modelPath, modelExists: existsSync(join(modelPath, 'config.json')), modelId: profile?.id ?? null,
         profile: profileKey, profileKnown: !!profile, label: profile?.label ?? null,
-        contextTokens: profile?.contextTokens ?? null, runtime: profile?.runtime ?? null, runtimeVersion: profile?.runtimeVersion ?? null, configuredPort, cache: { ...cacheEnv } },
+        contextTokens: profile?.contextTokens ?? null, runtime: profile?.runtime ?? null, runtimeVersion: profile?.runtimeVersion ?? null, configuredPort, cache: { ...cacheEnv }, measureInterval: child ? measureInterval : null },
       port, launchedAt, readyObservedAt, coldStartMs: readyObservedAt !== null ? readyObservedAt - launchedAt : null, health,
       lastError: health?.error ?? lastError, cancels: cancels.slice(-12),
       restarts: restarts.slice(-10), restarting: restartPending ? { ...restartPending } : null, primeStats: { ...primeStats },
       vision: { check: health?.visionCheck ?? null, limits: health?.image ?? null,
         pending: slot ? { source: slot.source, expiresAt: slot.expiresAt, width: slot.meta.width ?? null, height: slot.meta.height ?? null, confirmed: slot.confirmed } : null, lastDiscard } };
   }
-  async function launchOnce() {
+  /** A4: the interval the running worker was started with for a measure (null: the configured setting). */
+  let measureInterval = null;
+  async function launchOnce(interval = null) {
     if (child) return { code: 202, body: { ok: true, already: true } };
     if (!Number.isInteger(configuredPort) || (configuredPort !== 0 && (configuredPort < 1024 || configuredPort > 65535)))
       return { code: 422, body: { error: 'LOCAI_QWEN_PORT must be 0 (automatic) or an unprivileged port.' } };
@@ -184,7 +189,9 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     try {
       child = spawnImpl(python, [join(selfRoot, 'scripts/locai-qwen-worker.py')], { cwd: selfRoot, stdio: ['ignore', 'pipe', 'pipe'], detached: false,
         env: { PATH: process.env.PATH, HOME: process.env.HOME, LOCAI_WORKER_TOKEN: token, LOCAI_WORKER_PORT: String(configuredPort), LOCAI_QWEN_MODEL_PATH: modelPath, LOCAI_LOCAL_MODEL: profile.key,
-          HF_HUB_OFFLINE: '1', TRANSFORMERS_OFFLINE: '1', HF_HUB_DISABLE_TELEMETRY: '1', PYTHONUNBUFFERED: '1', ...cacheEnv } });
+          HF_HUB_OFFLINE: '1', TRANSFORMERS_OFFLINE: '1', HF_HUB_DISABLE_TELEMETRY: '1', PYTHONUNBUFFERED: '1', ...cacheEnv,
+          ...(interval ? { LOCAI_QWEN_APC_CHECKPOINT_INTERVAL: String(interval) } : {}) } });
+      measureInterval = interval;
     } catch { child = null; return { code: 500, body: { error: 'Qwen interpreter could not be started.' } }; }
     const mine = child;
     mine.on('error', (e) => { if (child === mine) { child = null; port = null; lastError = { code: 'spawn', message: `Qwen process failed (${e.code ?? 'error'}).` }; } });
@@ -214,11 +221,11 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     readinessTimer.unref?.();
     return { code: 202, body: { ok: true, starting: true } };
   }
-  function launch() {
+  function launch(interval = null) {
     cancelRestart();   // an explicit (or the scheduled) launch replaces any pending auto-restart
-    if (stopping) return stopping.then(() => launch());
+    if (stopping) return stopping.then(() => launch(interval));
     if (launchPending) return launchPending;
-    launchPending = launchOnce().finally(() => { launchPending = null; });
+    launchPending = launchOnce(interval).finally(() => { launchPending = null; });
     return launchPending;
   }
   async function stop(reason = 'owner-stop', retainError = false) {
@@ -294,7 +301,12 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     if (get) { json(200, await status()); return true; }
     const { body, error } = await readBoundedJson(req);
     if (error) { json(error === 'too-large' ? 413 : 400, { error: 'Invalid or oversized local intelligence request.' }); return true; }
-    if (url.pathname === '/tai/local/launch') { const r = await launch(); json(r.code, r.body); return true; }
+    if (url.pathname === '/tai/local/launch') {
+      // A4: a measure's interval, one of three; anything else is refused before anything starts.
+      const interval = body?.checkpointInterval ?? null;
+      if (interval !== null && !MEASURE_CHECKPOINT_INTERVALS.includes(interval)) { json(422, { error: `checkpointInterval must be one of ${MEASURE_CHECKPOINT_INTERVALS.join(', ')}.` }); return true; }
+      const r = await launch(interval); json(r.code, r.body); return true;
+    }
     if (url.pathname === '/tai/local/stop') { const r = await stop(); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/local/cancel') { const r = await cancel(body?.requestId, CANCEL_CAUSES.has(body?.cause) ? body.cause : 'browser'); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/local/vision/confirm') {

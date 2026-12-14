@@ -51,13 +51,14 @@ import { lookFor, lookRequest, lookClarifying } from '../senses/look';
 import { loadCloudPrefs, saveCloudPrefs } from '../cloudPrefs';
 import { invalidatePccAccount, setMeanwhileWords } from './pccAccount';
 import { loadDeepFallback, offerDeepChoice, type DeepFallback } from './deepChoice';
-import { deepToolsOn, setDeepSettingReader, type DeepSeatBrain } from '../router/intents';
-import { TURN_TOOLS, TURN_TOOLS_RULE, CALCULATE_TOOL, errandAnswerTool } from '../turn/tools';
+import { deepToolsOn, setDeepSettingReader, toolWordingNow, type DeepSeatBrain } from '../router/intents';
+import { TURN_TOOLS, TURN_TOOLS_RULE, CALCULATE_TOOL, errandAnswerTool, wordedTools, toolRuleFor } from '../turn/tools';
 /** The five, calculate (v6.8.8.8 s1 D3: offered to every deep brain), and the errand's answer while one waits (F4); host.ts
  *  gives the whole list. */
 const defaultTools = (c?: TaiResponderContext): TurnToolList => { const ea = errandAnswerTool(c?.errandQuestion); return [...TURN_TOOLS, CALCULATE_TOOL, ...(ea ? [ea] : [])]; };
 type TurnToolList = ReadonlyArray<typeof TURN_TOOLS[number]>;
 import { runDeepTool, type DeepToolCall, type DeepToolDeps } from '../turn/deepTools';
+import type { PrimeNextInput } from '../qwenResponder';   // v6.8.8.9 s2 (A3)
 import { setQueryWriterChain, type QueryWriterId } from '../browser/queryWriter';
 import { cloudProReadiness, CLOUD_PRO_RECIPE, type CloudProReady } from './cloudPro';
 import { beginWork, endWork } from '../hands/events';
@@ -315,8 +316,10 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
      Mac): it is offered its named list (`toolsOffer`), and what it called is run by LocAI (turn/deepTools.ts) with that brain
      as the seat, under the same checks and cards whoever called. A tool that cannot run leaves her words, or, with none,
      the same brain answers the turn without tools. */
-  const toolsOffer = (context: TaiResponderContext, brain: DeepSeatBrain, calls: DeepToolCall[]) =>
-    ({ turnTools: { tools: (d.toolList ?? defaultTools)(context, brain), rule: TURN_TOOLS_RULE, onCall: (c: DeepToolCall) => { calls.push(c); } } });
+  /* v6.8.8.9 s2 (B1): in the seat's own wording (router/intents.ts toolWordingNow; W0, today's, for the private cloud and the
+     paid brain, so their requests are what they were). */
+  const toolsOffer = (context: TaiResponderContext, brain: DeepSeatBrain, calls: DeepToolCall[]) => { const w = toolWordingNow(brain);
+    return { turnTools: { tools: wordedTools((d.toolList ?? defaultTools)(context, brain), w), rule: toolRuleFor(w), onCall: (c: DeepToolCall) => { calls.push(c); } } }; };
   async function runWhatItCalled(seat: TaiResponder, text: string, out: string, calls: DeepToolCall[], context: TaiResponderContext, onText: ((t: string) => void) | undefined, signal: AbortSignal): Promise<string> {
     try { return await (d.runTool ?? runDeepTool)({ text, words: out, calls, context: { ...context, hold: undefined, onText }, seat, ...(d.toolDeps ? { deps: d.toolDeps } : {}) }); }
     catch (e) {
@@ -340,10 +343,16 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
        never on a turn LocAI already read something for. With the switch off this request is exactly as before. */
     const withTools = setting() === 'qwen' && why !== 'image' && !context.hostRead && !context.hostData && deepToolsOn('local');
     const calls: DeepToolCall[] = [];
+    /* v6.8.8.9 s2 (A3): the turn's route as the session merges it (each part over the last), so after a tool turn Qwen's
+       next warm read is rendered from the turn as it was kept: the call, its result and LocAI's line. */
+    let routeSoFar: Record<string, unknown> = {};
+    const ctx: TaiResponderContext = withTools ? { ...context, onRoute: (r) => { routeSoFar = { ...routeSoFar, ...r }; context.onRoute?.(r); } } : context;
     try {
-      const out = await d.qwen.respond(text, withTools ? { ...context, ...toolsOffer(context, 'local', calls) } : context);
+      const out = await d.qwen.respond(text, withTools ? { ...ctx, ...toolsOffer(ctx, 'local', calls) } : ctx);
       if (!calls.length) return lead + out;
-      return lead + await runWhatItCalled(d.qwen, text, out, calls, context, context.onText, signal);
+      const reply = lead + await runWhatItCalled(d.qwen, text, out, calls, ctx, ctx.onText, signal);
+      if (!signal.aborted) (d.qwen as { primeNext?: (o: PrimeNextInput) => void }).primeNext?.({ history: context.history, currentTurnId: context.currentTurnId, ...(context.replyTurnId ? { replyTurnId: context.replyTurnId } : {}), userText: text, reply, route: routeSoFar });
+      return reply;
     } finally { stopQwenLater(); }
   }
   /** L1.3: the paid brain answers; she says which brain is answering with its first words. A failure before any word is

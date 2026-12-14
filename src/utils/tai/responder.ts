@@ -13,6 +13,8 @@ export interface TaiResponderContext {
   /** Current-epoch turns only; no external file or dormant session context. */
   history?: readonly TaiTurnV1[];
   currentTurnId?: string;
+  /** v6.8.8.9 s2 (A3): the id her reply to this turn is kept under (sessionProtocol.ts replyTurnIdOf), when the adapter knows it. */
+  replyTurnId?: string;
   /** v6.8.5.3 Gate E corrective — the session this turn belongs to (a pending look choice is bound to it). */
   sessionId?: string;
   behaviorText?: string;

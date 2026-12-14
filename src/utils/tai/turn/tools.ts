@@ -174,6 +174,36 @@ export const TOOL_ACT: Readonly<Record<string, TurnAct>> = Object.freeze({ look_
 /** v6.8.8.7 s2 (Gate T2): the rule beside the tools when the deep brain answers a turn with them (its persona and the
  *  turn's note already say who she is). */
 export const TURN_TOOLS_RULE = `Use one of your tools only when it is needed; otherwise answer ${him} directly. Answer what you already know yourself; look up only what may have changed or what you cannot know. Never look something up that he only wants to talk about. Never start an errand for a question. Call remember only when he asks you to keep or remember something for later, about anyone or anything, once for each thing; never for a request about what you are doing now, and never on your own. LocAI says whether it was kept, so never call it again for something he asked earlier. When he asks you to hold on or wait, call wait and answer nothing in words. When he asks you to open an app, play or pause music or play something he names, set or cancel a timer, open a page or search in his browser, add an event or a reminder, or do what one of his shortcuts does, use that tool; when he asks for two of these at once, call both, in his order. When he asks again for something done earlier in this conversation, it is a new request: call its tool again, because what was done before does not do it now. Opening a browser to search or visit a page in it is one: open_in_browser. A question about apps, music, timers, browsers, his calendar or reminders is answered, not acted on. When he asks what is on his screen, in a window or in an app, read it with your tool and answer from what LocAI gives you; when he asks you to type or write something in an app, use your tool for typing. ${CALCULATE_RULE}`;
+/* ── v6.8.8.9 s2 (B1, B2): a seat's own wording of three tools, of the tools' rule and of one persona line ──────────────
+   Cause (Ty's replay of 12-14 under Qwen): her calls parsed and ran; when she called was the gap. `wait` was called on short
+   questions and `remember` on a question about what she remembers; a look-up was offered, not made. Her persona was written
+   when she had no tools (it says only LocAI acts, and to offer a capability "or ask for it"). Three wordings, measured
+   (replay-qwen's `turns-30`) before one goes live for the local seat (router/intents.ts LIVE_TOOL_WORDING):
+     W0  today's: every description and the rule as they are; the private cloud and the paid brain stay on it.
+     W1  wait and remember say what they are not for (a question is answered in words; asking what she remembers is a
+         question); look_up says the look-up is made, not offered; the rule gains the same in one line.
+     W2  W1, and the persona line for a seat with tools: she acts by calling her tools, LocAI runs them and tells her what
+         happened, and a tool that could not do something says so for that moment only.
+   The persona line rides with the rule in the turn's own message (the private cloud's and Qwen's system message are the same
+   under every wording, so a wording never costs the warm read). No sentence of the replay or the command samples is here. */
+export type ToolWording = 'W0' | 'W1' | 'W2';
+export const TOOL_WORDINGS: readonly ToolWording[] = Object.freeze(['W0', 'W1', 'W2']);
+const W1_DESCRIPTIONS: Readonly<Record<string, string>> = Object.freeze({
+  wait: `${him} asks you to hold on, wait or give him a moment before he goes on. Call this instead of answering in words. Never for a question, however short: a question is answered in words.`,
+  remember: `Keep something for later only when ${him} asks you to keep or remember it, about anyone or anything. Never for a question: asking what you remember or know is a question, answered in words from what you know. Not for a request about what you are doing now, and never on your own. Call this instead of only saying you will remember.`,
+  look_up: `${LOOK_UP_RULE} When an answer needs a look-up, call look_up now instead of offering to look it up.`,
+});
+/** W1's line added to the tools' rule. */
+export const W1_RULE_LINE = 'A question is answered in words: never with wait, and never with remember, even when it asks what you remember. When an answer needs a look-up, make it now; do not offer it.';
+/** W2's persona line, for a seat with tools. */
+export const TOOLS_PERSONA_LINE = `You act by calling your tools: LocAI runs what you call and tells you what happened, and you tell ${him}. When LocAI says a tool could not do something, that was true for that moment only: when he asks again, call it again.`;
+/** The tools with a wording's descriptions (W0: the very same objects). Pure. */
+export function wordedTools<T extends TurnTool>(tools: readonly T[], wording: ToolWording): T[] {
+  if (wording === 'W0') return [...tools];
+  return tools.map(t => { const d = W1_DESCRIPTIONS[t.function.name]; return d ? { ...t, function: { ...t.function, description: d } } as T : t; });
+}
+/** The tools' rule in a wording (W0: TURN_TOOLS_RULE exactly). Pure. */
+export const toolRuleFor = (wording: ToolWording): string => (wording === 'W0' ? TURN_TOOLS_RULE : wording === 'W1' ? `${TURN_TOOLS_RULE} ${W1_RULE_LINE}` : `${TURN_TOOLS_RULE} ${W1_RULE_LINE} ${TOOLS_PERSONA_LINE}`);
 /** The one paragraph beside the tools. */
 export const TURN_TOOLS_INSTRUCTION = `You are ${PERSONA_RECORD.spokenName}, ${him}'s assistant in LocAI. Answer ${him} directly unless a tool is needed. Answer what you already know yourself; look up only what may have changed or what you cannot know. Never look something up that he only wants to talk about. Never start an errand for a question.`;
 

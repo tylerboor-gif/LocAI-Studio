@@ -644,6 +644,10 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6889-s1-gate-d.ts',
   // v6.8.8.9 s1 Gate D mounted: the Qwen replay row has the two pills and the run line naming Qwen with 0 private-cloud calls; the private cloud and paid rows are as before
   'tests/mounted-ui/v6889-s1-gate-d-ui.tsx',
+  // v6.8.8.9 s2 Gate A: the warm read is the start the turn sends (first read, note and system message, next read, switch off, primeNext, deep seat hand-over, settings at start)
+  'tests/live-session/v6889-s2-gate-a.ts',
+  // v6.8.8.9 s2 Gate A (A4): the launcher's measure launch: checkpointInterval 512, 256 or 128 reaches the spawned worker's env; any other value is refused 422 with nothing spawned; a plain launch is as configured
+  'tests/live-session/v6889-s2-qwen-measure-launch.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

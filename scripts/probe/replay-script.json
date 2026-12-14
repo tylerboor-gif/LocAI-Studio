@@ -228,6 +228,7 @@
    "act": "answer",
    "text": "Actually, just the first thing.",
    "expect": {
+    "inWords": true,
     "noErrand": true,
     "notRepeated": true,
     "hasNot": [
@@ -257,7 +258,11 @@
    "act": "answer",
    "text": "What do you think about the SM7B for recording vocals?",
    "expect": {
-    "noLookup": true
+    "noLookup": true,
+    "has": [
+     "microphone",
+     "mic"
+    ]
    }
   },
   {

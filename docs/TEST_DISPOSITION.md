@@ -1305,3 +1305,15 @@ Rule 19: the local seat joins the seat tables, the replay gains a fourth pill, t
 | `tests/mounted-ui/v6889-s1-gate-c-ui.tsx`, `v6889-s1-gate-d-ui.tsx` | Keep (new) | The "Qwen uses her tools (trial)" switch; the Qwen replay row's pills and run line. |
 | `scripts/probe/replay-qwen.test.mjs`, `scripts/probe/command-read-bound.test.mjs`, `scripts/tai-store/sleep-read-bound.test.mjs`, `scripts/probe/resume-commands.test.mjs`, `scripts/quick-lane.test.mjs` (five Gate 0 tests) | Keep (new) | The `replay-qwen` step; Ty's answers file against the 6,000 ms bound; the night's `readBound`; the probe commands in RESUME; a started process is an input of the script that starts it. |
 | `scripts/probe/command-samples-held.test.mjs` | Keep, unchanged | Failed on `main` already: two held sentences (h-c26, h-c54) were quoted whole in session 10Z's comments in `router/commandRead.ts`. The comments name them by id only. |
+
+## v6.8.8.9 session 2 (the warm read is the start the turn sends)
+
+Rule 19: `settingsAtStart` gains `qwenTools`, the replay's f2 and h1 gain checks, and `replay-rejudge` and `replay-qwen-cache` join the probe list. No test file is deleted.
+
+| File | Disposition | What it proves |
+|---|---|---|
+| `tests/live-session/v6888-s9a-gate-e.ts` | Rewrite (two lists), rule 19 | The settings at a conversation's start hold `qwenTools` beside `deepBrain` (the key list and the made-up snapshot). |
+| `tests/live-session/v6889-s2-gate-a.ts` | Keep (new) | The first warm read is the first request's system message and tools; the handover note rides in the turn's own message and the system message does not move; the next warm read is the start of the next request; the switch off and no option are as before and the private cloud is sent what it was; `warmDifference` sees calls; `primeNext`; the deep seat's hand-over after a tool turn; `settingsAtStart().qwenTools`. |
+| `tests/live-session/v6889-s2-qwen-measure-launch.ts` | Keep (new) | The launcher's measure launch: `checkpointInterval` 512, 256 or 128 reaches the worker's env, any other value is refused 422 with nothing spawned, a plain launch is as configured, and status reports the interval. |
+| `scripts/probe/replay-qwen-cache.test.mjs` | Keep (new) | `cacheMetrics`, `cacheChoice` and the `replay-qwen-cache` step against a stand-in launcher (three measure launches, tools on every warm read, `QWEN_INTERVAL_NOT_HELD`, no private-cloud route). |
+| `scripts/probe/replay-rejudge.test.mjs` | Keep (new) | f2's `inWords` and h1's `has` in the judge; `promptReadMetrics`, `priorRuns` and the `replay-rejudge` step. |

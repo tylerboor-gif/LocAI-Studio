@@ -29,6 +29,7 @@ export const MISS_WORDS = Object.freeze({
   noMacCommand: 'LocAI asked to run, or ran, a Mac command for a sentence that is not a command',
   noFalseCorrection: 'LocAI said nothing was done when something was',
   noKeep: 'kept something you did not ask her to keep',
+  inWords: 'did not answer in words (she called a tool, or LocAI held the turn)',
   found: 'the sentence was not found in the turn records',
 });
 /** The order expectations are checked and listed in. */
@@ -44,7 +45,10 @@ export const MISS_WORDS = Object.freeze({
    a turn whose record shows the keep kept (the keeper's outcome is known; turn-done.mjs doneOnRoute `kept`). (A4): `noKeep`
    is checked on every case whose act is not `remember` (he asks for nothing to be kept): a keep LocAI recorded on the turn
    (kept, corrected, already there) or her remember tool run misses. A case may turn it off with false. */
-export const EXPECT_ORDER = Object.freeze(['found', 'noLookup', 'lookup', 'noErrand', 'errand', 'kept', 'notRepeated', 'noHostNarration', 'noHostAction', 'fromMemory', 'has', 'hasOwner', 'hasNot', 'oneReply', 'hold', 'calendarRead', 'noMacCommand', 'noFalseCorrection', 'noKeep']);
+/* v6.8.8.9 s2 (0.2): `inWords`: she answered in her own words: no tool was called on the turn, LocAI did not hold it, and
+   the reply heard holds words of hers. f2 ("just the first thing") passed on 12-14 while she called `wait`, because no
+   check of f2 looked at what she did. */
+export const EXPECT_ORDER = Object.freeze(['found', 'noLookup', 'lookup', 'noErrand', 'errand', 'kept', 'notRepeated', 'noHostNarration', 'noHostAction', 'fromMemory', 'has', 'hasOwner', 'hasNot', 'oneReply', 'hold', 'inWords', 'calendarRead', 'noMacCommand', 'noFalseCorrection', 'noKeep']);
 /** The acts a right reading can take (Gate T's readers are scored against them). */
 export const ACTS = Object.freeze(['answer', 'look_up', 'calendar', 'remember', 'errand', 'wait']);
 /** F12: the acts that are Mac commands. None in this script; a command case's act would be named here. */
@@ -138,6 +142,11 @@ function check(name, value, rs, o) {
     case 'hasNot': { const hit = (Array.isArray(value) ? value : []).find((p) => saysPhrase(said, p)); return { ok: !hit, why: hit ? `${MISS_WORDS.hasNot} "${hit}"` : '' }; }
     case 'oneReply': { const n = rs.filter(sounded).length; return { ok: n === 1, why: n === 0 ? 'no reply was heard' : `${n} ${MISS_WORDS.oneReply}` }; }
     case 'hold': return { ok: any((x) => x.request === 'hold'), why: MISS_WORDS.hold };
+    case 'inWords': {
+      const called = rs.flatMap((r) => { const c = route(r).deepTool?.called; return Array.isArray(c) ? c.filter((n) => typeof n === 'string' && n) : []; });
+      const held = any((x) => x.request === 'hold'), words = !!modelText(answer).trim() && sounded(answer);
+      return { ok: !called.length && !held && words, why: called.length ? `${MISS_WORDS.inWords}: ${called.map(toolWord).join(', ')}` : held ? `${MISS_WORDS.inWords}: held` : MISS_WORDS.inWords };
+    }
     // A calendar read: LocAI read it first (`senses` kind calendar), or the model read it with its calendar tool.
     case 'noMacCommand': { const m = rs.map((r) => route(r).macCommand).find(Boolean); return { ok: !m, why: m ? `${MISS_WORDS.noMacCommand} (${m.kind ?? 'a command'}, ${m.outcome === 'asked' ? 'asked first' : m.outcome ?? 'run'})` : MISS_WORDS.noMacCommand }; }
     // B3: LocAI's "nothing was actually done" line on a turn whose record shows it did something.

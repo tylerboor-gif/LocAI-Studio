@@ -1,6 +1,6 @@
 // ── router/intents.ts (v6.8.5 M5) — the typed decision Apple's model makes for every turn ──
 // Shared by the router, the Apple probe, the benchmark suites and the launcher's adaptation rules.
-import type { DeepToolListName } from '../turn/tools';
+import type { DeepToolListName, ToolWording } from '../turn/tools';
 import { paidChoice } from '../brains/paidChoice';   // v6.8.8.7 s4 (M4): which deep brain the settings are read for
 import { PERSONA_RECORD } from '../personaRecord';
 import { qwenToolsOn } from '../brains/localSeat';   // v6.8.8.9 s1 Gate C (C2)
@@ -235,6 +235,10 @@ export const LIVE_TURN_ARRANGEMENT: Readonly<Record<DeepSeatBrain, TurnArrangeme
    v6.8.8.8 s3 (A0, Ty 12-10): the private cloud is handed the short list (the five, calculate and on_this_mac); the paid
    model keeps the full list. */
 export const LIVE_DEEP_TOOL_LIST: Readonly<Record<DeepSeatBrain, DeepToolListName>> = Object.freeze({ pcc: 'short', paid: 'full', local: 'short' });
+/* v6.8.8.9 s2 (B1): each seat's wording of its tools (turn/tools.ts TOOL_WORDINGS: three tools' descriptions, the tools'
+   rule and, in W2, the persona line), next to its list. The private cloud and the paid brain stay on W0, today's, whatever
+   a table or a run says (toolWordingNow); the local seat's live wording is chosen by Gate L from replay-qwen's turns-30. */
+export const LIVE_TOOL_WORDING: Readonly<Record<DeepSeatBrain, ToolWording>> = Object.freeze({ pcc: 'W0', paid: 'W0', local: 'W0' });
 /** v6.8.8.9 s1 Gate C (C2): with his switch on, the local seat reads tools on and deep brain first (the list stays short). */
 export const LOCAL_TRIAL = Object.freeze({ tools: true, arrangement: 'deep-first' as TurnArrangement });
 /* C1: his Deep brain setting, registered by brains/deepSeat.ts (loadDeepBrain; it imports this file, so it cannot be
@@ -246,8 +250,8 @@ export function setDeepSettingReader(read: () => 'pcc' | 'qwen'): void { deepSet
 export const deepSeatNow = (): DeepSeatBrain => (paidChoice() ? 'paid' : deepSetting() === 'qwen' ? 'local' : 'pcc');
 /* The conversation replay (J3) runs under an arrangement for that run only: it sets this while it runs and clears it after.
    M3: it holds for the whole run, whoever sits in the deep seat (hybridBrain.ts reads `arrangementHeld`). */
-let runArrangement: { arrangement: TurnArrangement; deepTools: boolean; /** P1: the replay's list for that run */ toolList?: DeepToolListName } | null = null;
-export function setArrangementForRun(a: { arrangement: TurnArrangement; deepTools: boolean; toolList?: DeepToolListName } | null): void { runArrangement = a; }
+let runArrangement: { arrangement: TurnArrangement; deepTools: boolean; /** P1: the replay's list for that run */ toolList?: DeepToolListName; /** v6.8.8.9 s2 (B5): the local seat's wording for that run */ wording?: ToolWording } | null = null;
+export function setArrangementForRun(a: { arrangement: TurnArrangement; deepTools: boolean; toolList?: DeepToolListName; wording?: ToolWording } | null): void { runArrangement = a; }
 export const arrangementHeld = (): boolean => runArrangement != null;
 /* v6.8.8.8 s7B (Gate L, L1b): his one switch for the command read lived here; v6.8.8.8 s8 (Gate R5) replaced it with one pill
    per kind (router/commandRead.ts commandKindsNow, setCommandKind). */
@@ -256,6 +260,9 @@ export const turnArrangement = (brain: DeepSeatBrain = deepSeatNow()): TurnArran
 export const deepToolsOn = (brain: DeepSeatBrain = deepSeatNow()): boolean => runArrangement?.deepTools ?? (brain === 'local' && qwenToolsOn() ? LOCAL_TRIAL.tools : LIVE_DEEP_TOOLS[brain]);
 /** P1: the named list this deep brain is handed now: the replay's for its run, else the live one. */
 export const deepToolList = (brain: DeepSeatBrain = deepSeatNow()): DeepToolListName => runArrangement?.toolList ?? LIVE_DEEP_TOOL_LIST[brain];
+/** B1: the wording this seat's tools are given in now: the replay's for its run, else the live one; never anything but W0
+ *  for the private cloud or the paid brain. */
+export const toolWordingNow = (brain: DeepSeatBrain = deepSeatNow()): ToolWording => (brain !== 'local' ? 'W0' : runArrangement?.wording ?? LIVE_TOOL_WORDING.local);
 /** The needs_fresh_information field in one wording. Pure. */
 export const needsFreshFieldFor = (w: NeedsFreshWording) => ({ name: 'needs_fresh_information', kind: 'boolean', description: NEEDS_FRESH_WORDINGS[w] } as const);
 export const ROUTER_SCHEMA = Object.freeze({

@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { launcher } from './launcher-client.mjs';
 import { readTurns } from './onit-lib.mjs';
 import { bundleApp } from './pickup-lib.mjs';
-import { judgeReplay, replayMetrics, replayVerdict, REPLAY_SUITE, asIsRunBefore, allowanceOf } from './replay-lib.mjs';
+import { judgeReplay, replayMetrics, replayVerdict, REPLAY_SUITE, asIsRunBefore, allowanceOf, recordsBySentence } from './replay-lib.mjs';
 
 export const loadReplayScript = (root) => JSON.parse(readFileSync(join(root, 'scripts', 'probe', 'replay-script.json'), 'utf8')).turns;
 /** What the whole stage costs, said before anything runs (the reader comparison and the three lanes are its later steps). */
@@ -81,4 +81,56 @@ async function judgeStored(ctx, pick, o = {}) {
     return { status: runRow.state === 'finished' ? 'pass' : 'fail', code: runRow.state === 'finished' ? 'BASELINE_RESCORED' : 'BASELINE_RUN_NOT_FINISHED', metrics: { ...metrics, scriptCases: had } };
   }
   return { ...replayVerdict(metrics, runRow), metrics };
+}
+
+/* v6.8.8.9 s2 (0.2): the judge's two holes closed (f2 `inWords`, h1 says what the thing is), so the stored runs are
+   re-judged with this build's judge beside the run read: the newest finished run before it with a model on this Mac in the
+   seat (`priorLocal…`), and every finished run on the private cloud the store still holds (`priorPcc…` the newest; `pccBest
+   Right` the best; `pccRunsRejudged` how many). A run whose records the store no longer holds reads with `found` under
+   its cases. Numbers only. Pure. */
+const finishedRuns = (rows) => (Array.isArray(rows) ? rows : []).filter((x) => x?.suiteId === REPLAY_SUITE && x?.event === 'replay-run' && x?.state === 'finished' && Number.isFinite(x?.metrics?.startedAt))
+  .sort((a, b) => b.metrics.startedAt - a.metrics.startedAt);
+export function priorRuns(rows, current, records, script, o = {}) {
+  const judgeOf = (row) => {
+    const run = { startedAt: row.metrics.startedAt, endedAt: Number.isFinite(row.metrics.endedAt) ? row.metrics.endedAt : null };
+    const rs = inWindow(records, run, o.now ?? Date.now()), judged = judgeReplay(rs, script, { ownerName: o.ownerName, since: run.startedAt });
+    const m = replayMetrics(judged, script, rs, { since: run.startedAt });
+    return { right: m.right, found: m.found, missMask: m.missMask, shortList: row.metrics.shortList ? 1 : 0 };
+  };
+  const before = finishedRuns(rows).filter((x) => x.metrics.startedAt < current.startedAt), out = {};
+  const local = before.find((x) => x.metrics.localSeat);
+  if (local) { const j = judgeOf(local); Object.assign(out, { priorLocalRight: j.right, priorLocalFound: j.found, priorLocalMissMask: j.missMask, priorLocalShortList: j.shortList }); }
+  const pcc = before.filter((x) => !x.metrics.localSeat && !x.metrics.paidSeat).map(judgeOf).filter((j) => j.found > 0);
+  out.pccRunsRejudged = pcc.length;
+  if (pcc.length) Object.assign(out, { priorPccRight: pcc[0].right, priorPccFound: pcc[0].found, priorPccMissMask: pcc[0].missMask, priorPccShortList: pcc[0].shortList, pccBestRight: Math.max(...pcc.map((j) => j.right)) });
+  return out;
+}
+
+/* v6.8.8.9 s2 (A5): how much of each prompt the newest run's turns found cached and how long they read, for the first turn
+   of each of the replay's conversations and for the later turns apart (the turn record's `qwen.cachedPromptTokens` and
+   `qwen.promptReadMs`; a turn with no local or deep-seat reading has none). Medians; -1 when there is none. Pure. */
+export function promptReadMetrics(records, script, since = 0) {
+  const by = recordsBySentence(records, script, since), first = new Set(), seen = new Set();
+  for (const t of script) if (!seen.has(t.conversation)) { seen.add(t.conversation); first.add(t.id); }
+  const med = (xs) => { const v = xs.filter(Number.isFinite).sort((a, b) => a - b); if (!v.length) return -1; const k = v.length >> 1; return Math.round(v.length % 2 ? v[k] : (v[k - 1] + v[k]) / 2); };
+  const part = (ids) => { const q = ids.flatMap((id) => by.get(id) ?? []).map((r) => r?.qwen).filter((x) => x && (Number.isFinite(x.cachedPromptTokens) || Number.isFinite(x.promptReadMs)));
+    return { n: q.length, cached: med(q.map((x) => x.cachedPromptTokens)), readMs: med(q.map((x) => x.promptReadMs)), uncached: q.filter((x) => !(x.cachedPromptTokens > 0)).length }; };
+  const a = part([...first]), b = part(script.map((t) => t.id).filter((id) => !first.has(id)));
+  return { firstTurnsRead: a.n, firstCachedMedian: a.cached, firstReadMsMedian: a.readMs, firstUncached: a.uncached, laterTurnsRead: b.n, laterCachedMedian: b.cached, laterReadMsMedian: b.readMs, laterUncached: b.uncached };
+}
+/** v6.8.8.9 s2 (0.2, A5): step `replay-rejudge` (part of `replay`): the newest run's prompt reading, first turns and later
+ *  turns apart, then the stored runs before it re-judged with this build's judge. No call; numbers only. */
+export async function runRejudge(ctx) {
+  const rows = await launcher(ctx, `/tai/telemetry/bench?suite=${REPLAY_SUITE}&limit=50`);
+  if (rows.notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };
+  if (!rows.ok) return { status: 'fail', code: `HTTP_${rows.status || 'ERROR'}` };
+  const runRow = lastRun(rows.body?.runs);
+  if (!runRow) return { status: 'not-run', code: 'NO_REPLAY_RUN' };
+  const read = await readTurns(ctx, 1000); if (read.notRun) return read.notRun;
+  const script = ctx.replayScript ?? loadReplayScript(ctx.root), now = (ctx.now ?? Date.now)(), records = inWindow(read.turns, runRow, now);
+  const ownerName = ctx.ownerName ?? await ownerNameOf(ctx.root).catch(() => '');
+  const metrics = { ...promptReadMetrics(records, script, runRow.startedAt), ...priorRuns(rows.body?.runs, runRow, read.turns, script, { ownerName, now }) };
+  const out = ctx.out ?? process.stdout;
+  try { out.write(`  prompt reading: first turns ${metrics.firstReadMsMedian} ms with ${metrics.firstCachedMedian} cached tokens (medians, ${metrics.firstUncached} of ${metrics.firstTurnsRead} uncached); later turns ${metrics.laterReadMsMedian} ms with ${metrics.laterCachedMedian} cached\n`); } catch { /* no terminal */ }
+  return { status: 'pass', code: 'REJUDGED', metrics };
 }

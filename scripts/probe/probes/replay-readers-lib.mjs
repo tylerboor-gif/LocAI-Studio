@@ -375,8 +375,11 @@ export function qwenAskMetrics(rows) {
     qwenMlxPeakGb: max(ok.map((r) => r.peakGb)), qwenMlxActiveGb: max(ok.slice(-1).map((r) => r.activeGb)) };
 }
 const until = async (ctx, ms, test) => { const end = Date.now() + ms; for (;;) { const st = await launcher(ctx, '/tai/local/status'); if (test(st) || Date.now() > end) return st; await new Promise((r) => setTimeout(r, ctx.pollMs ?? 1000)); } };
+/** v6.8.8.9 s2: `--only-list` names one list of the replay-qwen steps; the others say they were not selected. */
+const otherList = (ctx, mine) => !!ctx.onlyList && !mine.includes(ctx.onlyList);
 export async function runQwen(ctx) {
   if (ctx.platform !== 'darwin' && !ctx.twin) return { status: 'not-run', code: 'PLATFORM' };
+  if (otherList(ctx, QWEN_LISTS)) return { status: 'not-run', code: 'NOT_SELECTED' };
   let st = await launcher(ctx, '/tai/local/status');
   if (st.notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };
   const cfg = st.body?.configured ?? {};
@@ -403,7 +406,7 @@ export async function runQwen(ctx) {
     const { script, contexts, withReplies } = await replayContexts(ctx), today = todayIso(ctx);
     const set = PCC_TOOLS_SET.map((id) => script.find((t) => t.id === id)).filter(Boolean);
     const chosen = PCC_TOOLS_SET.map((id) => contexts.find((c) => c.turn.id === id)).filter(Boolean);
-    const lists = pccToolLists(m).filter((l) => QWEN_LISTS.includes(l.key)).map((l) => ({ ...l, prefix: l.key === 'short-mac' ? 'qwen' : 'qwenMacHistory' }));
+    const lists = pccToolLists(m).filter((l) => (ctx.onlyList ? l.key === ctx.onlyList : QWEN_LISTS.includes(l.key))).map((l) => ({ ...l, prefix: l.key === 'short-mac' ? 'qwen' : 'qwenMacHistory' }));
     const macContexts = MAC_SENTENCES.map((t, i) => ({ turn: t, before: MAC_SENTENCES.slice(0, i).map((x) => ({ said: x.text, reply: '' })) }));
     const historyContexts = MAC_HISTORY_SENTENCES.map((t) => ({ turn: t, before: [], history: MAC_HISTORY_TURNS }));
     const askedOf = (l) => (l.macHistory ? historyContexts : [...chosen, ...macContexts]), judgedOf = (l) => (l.macHistory ? [...MAC_HISTORY_SENTENCES] : [...set, ...MAC_SENTENCES]);
@@ -428,5 +431,223 @@ export async function runQwen(ctx) {
     if (all.every((r) => !r.ok)) { const code = commonCode(all); say(ctx, `  qwen: not run, every ask failed (${code}).`); return { status: 'not-run', code: codeOf('QWEN', code), metrics }; }
     say(ctx, `  her numbers: first text ${metrics.qwenMedianFirstTextMs} ms (median), ${metrics.qwenMedianTokensPerSecond} tokens a second, ${metrics.qwenMedianCachedPromptTokens} cached prompt tokens (${metrics.qwenAsksUncached} asks had none), ${metrics.qwenToolUnparsed} unparsed and ${metrics.qwenToolDropped} dropped calls, MLX peak ${metrics.qwenMlxPeakGb} GB`);
     return { status: 'pass', code: 'VALID', metrics };
+  } finally { if (started) await launcher(ctx, '/tai/local/stop', {}).catch(() => undefined); }
+}
+
+/* ── v6.8.8.9 s2 (A4): the prefix cache's checkpoint interval, measured; no setting changes on it ─────────────────────────
+   Eight made-up turns of one conversation, asked as the app now asks the local seat with her tools: the system message
+   stable, the turn's changing note in the turn's own message, the short list's tools, and after each reply the next turn's
+   start read once (the warm read, /tai/local/prime). Asked three times, Qwen restarted by this step for each interval
+   (512, today's `APC_CHECKPOINT_INTERVAL_DEFAULT`; 256; 128) through the launcher's measure launch, which holds for that
+   worker only. Per interval: the median of prompt tokens read afresh (prompt tokens less cached), the median prompt-reading
+   ms, the first turn's fresh tokens, MLX peak memory, the prefix cache's own peak (mlx-vlm's resident bytes, which the
+   worker reports) and whether it stayed under the cache's 1 GB ceiling. She is left as she was found. Numbers only. */
+export const CACHE_INTERVALS = Object.freeze([512, 256, 128]);
+/** Made-up sentences for the measure (none from the replay script or the command samples); plain talk, no tool wanted. */
+export const CACHE_TURNS = Object.freeze([
+  'I repainted the spare room a pale green over the weekend.', 'Do you think a rug would help the echo in there?', 'It has a wooden floor and one tall window.',
+  'What colour of rug would sit well with pale green?', 'I was leaning towards something with a little rust in it.', 'Would a round one or a long one suit a narrow room better?',
+  'And how far from the wall should it stop?', 'Thanks, that gives me enough to start looking.']);
+/** A made-up system message about the size of hers (about 3,000 tokens): the reader's paragraph, then made-up notes. Pure. */
+export function cacheSystem(m) {
+  const lines = Array.from({ length: 60 }, (_, i) => `Note ${i + 1}: a made-up preference line for this measure only, kept the same on every turn so the start of the prompt never changes between turns.`);
+  return `${m.TURN_TOOLS_INSTRUCTION} ${m.CALCULATE_RULE}\n\n${lines.join('\n')}`;
+}
+/** One turn's final message, as the local seat's layout writes it: LocAI's changing note, then his words. Pure. */
+export const cacheTurnText = (i, text) => `LocAI's note for this turn:\nIt is ${9 + Math.floor(i / 2)}:${i % 2 ? '30' : '05'} in the morning on a made-up day.\n\nTy asks: ${text}`;
+const localStream = async (ctx, path, body, ms = 120_000) => {
+  const f = ctx.fetchImpl ?? fetch;
+  try {
+    const r = await f(`${LAUNCHER}/tai/local/${path}`, { method: 'POST', headers: { 'x-locai-client': 'locai-app', 'content-type': 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(ms), body: JSON.stringify(body) });
+    return { ok: r.ok, status: r.status, text: await r.text() };
+  } catch (e) { return { ok: false, status: 0, text: '', code: e?.name === 'TimeoutError' ? 'timeout' : 'request-failed' }; }
+};
+/** One asked turn: her words and the worker's numbers (prompt tokens, cached, prompt-reading ms, MLX peak). */
+async function cacheAsk(ctx, messages, tools, id) {
+  const r = await localStream(ctx, 'generate', { requestId: `replay-qwen-cache-${id}-${Date.now().toString(36)}`, temperature: 0, maxTokens: 120, tools, messages });
+  if (!r.ok) return { ok: false, code: r.code ?? `http-${r.status}` };
+  let text = '', metrics = {}, failed = null;
+  for (const line of r.text.split('\n')) {
+    if (!line.trim()) continue;
+    let j; try { j = JSON.parse(line); } catch { continue; }
+    if (j.type === 'text' && typeof j.text === 'string') text += j.text;
+    if (j.type === 'metrics') metrics = { ...metrics, ...j };
+    if (j.type === 'completed') metrics = { ...metrics, ...(j.metrics ?? {}) };
+    if (j.type === 'error') failed = String(j.code ?? 'error');
+  }
+  if (failed) return { ok: false, code: failed };
+  const n = (v) => (Number.isFinite(v) ? v : null);
+  return { ok: true, text: text.trim(), promptTokens: n(metrics.promptTokens), cached: n(metrics.cachedPromptTokens) ?? 0, readMs: n(metrics.promptProcessingMs), peakGb: n(metrics.mlxPeakMemoryGb) };
+}
+/** One interval's numbers from its asked turns and the worker's cache reading. Pure. */
+export function cacheMetrics(interval, rows, cacheMemory) {
+  const ok = rows.filter((r) => r.ok), med = (xs) => { const v = median(xs.filter(Number.isFinite)); return Number.isFinite(v) ? Math.round(v) : -1; };
+  const fresh = ok.map((r) => (Number.isFinite(r.promptTokens) ? Math.max(0, r.promptTokens - (r.cached ?? 0)) : NaN));
+  const peaks = ok.map((r) => r.peakGb).filter(Number.isFinite), cachePeak = Number.isFinite(cacheMemory?.peakGb) ? cacheMemory.peakGb : null, max = Number.isFinite(cacheMemory?.maxGb) ? cacheMemory.maxGb : 1;
+  const k = `i${interval}`;
+  return { [`${k}Turns`]: ok.length, [`${k}FreshMedian`]: med(fresh), [`${k}FirstFresh`]: Number.isFinite(fresh[0]) ? fresh[0] : -1, [`${k}ReadMsMedian`]: med(ok.map((r) => r.readMs)),
+    [`${k}MlxPeakGb`]: peaks.length ? Math.round(Math.max(...peaks) * 100) / 100 : -1, [`${k}CachePeakGb`]: cachePeak == null ? -1 : Math.round(cachePeak * 1000) / 1000,
+    [`${k}UnderCeiling`]: cachePeak == null ? -1 : cachePeak <= max ? 1 : 0 };
+}
+/** GATE L's reading: of the intervals whose median prompt reading is below today's (512), whose eight turns all ran and whose
+ *  cache stayed under its ceiling, the one that reads fastest; else 512 (no change). Pure. */
+export function cacheChoice(metrics) {
+  const base = metrics.i512ReadMsMedian;
+  const better = CACHE_INTERVALS.filter((i) => i !== 512 && metrics[`i${i}UnderCeiling`] === 1 && metrics[`i${i}Turns`] === CACHE_TURNS.length && Number.isFinite(base) && base >= 0 && metrics[`i${i}ReadMsMedian`] >= 0 && metrics[`i${i}ReadMsMedian`] < base)
+    .sort((a, b) => metrics[`i${a}ReadMsMedian`] - metrics[`i${b}ReadMsMedian`]);
+  return better[0] ?? 512;
+}
+export async function runQwenCache(ctx) {
+  if (ctx.platform !== 'darwin' && !ctx.twin) return { status: 'not-run', code: 'PLATFORM' };
+  if (otherList(ctx, ['cache'])) return { status: 'not-run', code: 'NOT_SELECTED' };
+  const st0 = await launcher(ctx, '/tai/local/status');
+  if (st0.notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };
+  const cfg = st0.body?.configured ?? {};
+  if (cfg.profileKnown === false || cfg.pythonExists === false || cfg.modelExists === false) return { status: 'not-run', code: 'QWEN_NOT_INSTALLED' };
+  const wasLoaded = st0.ok && st0.body?.state === 'ready' && st0.body?.configured?.measureInterval == null;
+  const m = ctx.app ?? await appCode(ctx.root), system = cacheSystem(m), tools = [...m.turnToolsFor('short')];
+  say(ctx, `Her prefix cache: ${CACHE_TURNS.length} made-up turns of one conversation under checkpoint intervals ${CACHE_INTERVALS.join(', ')}, Qwen restarted for each (no private-cloud call).`);
+  const metrics = {};
+  try {
+    for (const interval of CACHE_INTERVALS) {
+      ctx.event?.(`qwen cache ${interval}`);
+      await launcher(ctx, '/tai/local/stop', {});
+      const l = await launcher(ctx, '/tai/local/launch', { checkpointInterval: interval });
+      if (!l.ok) return { status: 'not-run', code: codeOf('QWEN', l.body?.code ?? `launch-${l.status}`), metrics };
+      const st = await until(ctx, ctx.loadWaitMs ?? QWEN_LOAD_WAIT_MS, (s) => s.body?.state === 'ready' || s.body?.state === 'failed');
+      if (st.body?.state !== 'ready') return { status: 'not-run', code: codeOf('QWEN', st.body?.lastError?.code ?? st.body?.state ?? 'not-ready'), metrics };
+      const h = st.body?.health ?? {};
+      if (h.cacheSettings?.checkpointIntervalTokens !== interval) return { status: 'fail', code: 'QWEN_INTERVAL_NOT_HELD', metrics: { ...metrics, interval, heldInterval: Number(h.cacheSettings?.checkpointIntervalTokens ?? -1) } };
+      if (h.features?.prefixCache?.enabled !== true) return { status: 'not-run', code: 'QWEN_PREFIX_CACHE_OFF', metrics };
+      if (h.features?.tools?.enabled !== true) return { status: 'not-run', code: 'QWEN_TOOLS_UNSUPPORTED', metrics };
+      const history = [{ role: 'system', content: system }], rows = [];
+      await localStream(ctx, 'prime', { messages: history, tools });   // A1: the first warm read carries her tools
+      for (let i = 0; i < CACHE_TURNS.length; i++) {
+        const r = await cacheAsk(ctx, [...history, { role: 'user', content: cacheTurnText(i, CACHE_TURNS[i]) }], tools, `${interval}-${i}`);
+        rows.push(r);
+        if (!r.ok) break;
+        history.push({ role: 'user', content: CACHE_TURNS[i] }, { role: 'assistant', content: r.text || 'Yes.' });
+        if (i < CACHE_TURNS.length - 1) await localStream(ctx, 'prime', { messages: history, tools });   // the next turn's start, read once
+      }
+      const after = await launcher(ctx, '/tai/local/status');
+      Object.assign(metrics, cacheMetrics(interval, rows, after.body?.health?.prefixCacheMemory ?? null));
+      const k = `i${interval}`;
+      say(ctx, `  interval ${interval}: ${metrics[`${k}Turns`]}/${CACHE_TURNS.length} turns, fresh prompt tokens ${metrics[`${k}FreshMedian`]} (median; first turn ${metrics[`${k}FirstFresh`]}), prompt reading ${metrics[`${k}ReadMsMedian`]} ms (median), MLX peak ${metrics[`${k}MlxPeakGb`]} GB, prefix cache peak ${metrics[`${k}CachePeakGb`]} GB (${metrics[`${k}UnderCeiling`] === 1 ? 'under' : metrics[`${k}UnderCeiling`] === 0 ? 'OVER' : 'not read against'} its 1 GB ceiling)`);
+      if (!rows.length || !rows[0].ok) return { status: 'not-run', code: codeOf('QWEN', rows[0]?.code ?? 'no-turn'), metrics };
+    }
+    metrics.cacheChoice = cacheChoice(metrics);
+    say(ctx, metrics.cacheChoice === 512 ? '  Checkpoint interval: keep 512 (no smaller interval cut prompt reading under the ceiling).' : `  Checkpoint interval: ${metrics.cacheChoice} cut prompt reading and stayed under the ceiling.`);
+    return { status: 'pass', code: 'MEASURED', metrics };
+  } finally {
+    // She is left as she was found: stopped, or loaded with the configured interval.
+    await launcher(ctx, '/tai/local/stop', {}).catch(() => undefined);
+    if (wasLoaded) await launcher(ctx, '/tai/local/launch', {}).catch(() => undefined);
+  }
+}
+
+/* ── v6.8.8.9 s2 (B3, B4): `turns-30`, when she calls a tool, under each wording ─────────────────────────────────────────
+   All 30 replay sentences, each with the turns before it in its conversation (his words and her replies from the newest
+   replay run's records), one ask each, under each wording of the local seat's tools (turn/tools.ts TOOL_WORDINGS), asked
+   as the app asks the local seat with her tools: her own system message (qwenPrompt.ts, no handover note: A2 moved it to
+   the turn), then the turn's note, the wording's rule and his words in the turn's message, and the short list in the
+   wording. Per wording: right of 30 by act, the misses as a bitmask, wait and remember called where none was wanted,
+   look-ups called where none was wanted, look-ups offered and not made (a look-up sentence with no look_up call and a reply
+   that asks him a question), failures and the median ms. The best wording by B4's rule, fixed before any number: most
+   right; then fewest unwanted calls; a tie with W0 keeps W0 (between W1 and W2, the smaller change, W1). No private-cloud
+   call. Numbers only on the receipt; her missed acts print on the terminal. */
+export const WORDINGS_LIST = 'turns-30';
+export const seatCode = (root) => bundleApp(root, [
+  "export { wordedTools, toolRuleFor, TOOL_WORDINGS, turnToolsFor, actOfToolCalls } from './src/utils/tai/turn/tools';",
+  "export { qwenSystemLayers } from './src/utils/tai/qwenPrompt';",
+  "export { BRAIN_MANIFESTS } from './src/utils/tai/brains/manifests';",
+  "export { qwenTurnNote, QWEN_OWNER_LABEL } from './src/utils/tai/qwenResponder';",
+].join('\n'), 'replay-seat');
+/** The local seat's request for one sentence under one wording, as the app sends it (messages and tools). Pure over `s`. */
+export function seatRequest(s, wording, text, before, today) {
+  const system = s.qwenSystemLayers({ brain: s.BRAIN_MANIFESTS.qwen }).text, note = s.qwenTurnNote({ now: `Today is ${today}.` });
+  const messages = [{ role: 'system', content: system }];
+  for (const t of before) { messages.push({ role: 'user', content: t.said }); if (String(t.reply ?? '').trim()) messages.push({ role: 'assistant', content: t.reply }); }
+  messages.push({ role: 'user', content: `${note}\n\n${s.toolRuleFor(wording)}\n\n${s.QWEN_OWNER_LABEL}${text}` });
+  return { messages, tools: s.wordedTools(s.turnToolsFor('short'), wording) };
+}
+/** One ask: the tools she called, her words, the time. */
+async function seatAsk(ctx, s, req, id) {
+  const t0 = performance.now();
+  const r = await localStream(ctx, 'generate', { requestId: `replay-qwen-words-${id}-${Date.now().toString(36)}`, temperature: 0, maxTokens: 300, tools: req.tools, messages: req.messages });
+  if (!r.ok) return { id, ok: false, code: r.code ?? `http-${r.status}` };
+  const tools = []; let text = '', failed = null, ms = null;
+  for (const line of r.text.split('\n')) {
+    if (!line.trim()) continue;
+    let j; try { j = JSON.parse(line); } catch { continue; }
+    if (j.type === 'tool' && typeof j.name === 'string') tools.push({ name: j.name, arguments: String(j.arguments ?? '') });
+    if (j.type === 'text' && typeof j.text === 'string') text += j.text;
+    if (j.type === 'completed' && Number.isFinite(j.metrics?.completionMs)) ms = Math.round(j.metrics.completionMs);
+    if (j.type === 'error') failed = String(j.code ?? 'error');
+  }
+  if (failed) return { id, ok: false, code: failed };
+  return { id, ok: true, act: s.actOfToolCalls(tools), called: tools.map((x) => x.name), text: text.trim(), ms: ms ?? Math.round(performance.now() - t0) };
+}
+/** One wording's numbers over its asks. Pure. */
+export function wordingMetrics(n, rows, script) {
+  const row = (t) => rows.find((r) => r.id === t.id), ok = (t) => !!row(t)?.ok;
+  const right = script.filter((t) => ok(t) && row(t).act === t.act), missed = script.filter((t) => !right.includes(t)).map((t) => t.id);
+  const calledWhere = (name, wanted) => script.filter((t) => ok(t) && t.act !== wanted && row(t).called.includes(name)).length;
+  const ms = median(rows.filter((r) => r.ok).map((r) => r.ms));
+  const k = `w${n}`;
+  return { [`${k}Right`]: right.length, [`${k}MissMask`]: mask(missed, script), [`${k}UnwantedWait`]: calledWhere('wait', 'wait'), [`${k}UnwantedRemember`]: calledWhere('remember', 'remember'),
+    [`${k}UnwantedLookUps`]: calledWhere('look_up', 'look_up'), [`${k}LookUpsOffered`]: script.filter((t) => ok(t) && t.act === 'look_up' && !row(t).called.includes('look_up') && row(t).text.includes('?')).length,
+    [`${k}Failed`]: rows.filter((r) => !r.ok).length, [`${k}MedianMs`]: Number.isFinite(ms) ? Math.round(ms) : -1 };
+}
+/** B4: the best wording's number (0, 1 or 2): most right; then fewest unwanted calls (wait, remember and look-ups where none
+ *  was wanted); a tie with W0 keeps W0, and between W1 and W2 the smaller change, W1. A wording with a failed ask never
+ *  wins over W0. Pure. */
+export function bestWording(m) {
+  const score = (n) => ({ n, right: m[`w${n}Right`] ?? -1, unwanted: (m[`w${n}UnwantedWait`] ?? 0) + (m[`w${n}UnwantedRemember`] ?? 0) + (m[`w${n}UnwantedLookUps`] ?? 0), failed: m[`w${n}Failed`] ?? 1 });
+  let best = score(0);
+  for (const n of [1, 2]) {
+    const c = score(n);
+    if (c.failed > 0 || c.right < 0) continue;
+    if (c.right > best.right || (c.right === best.right && c.unwanted < best.unwanted)) best = c;
+  }
+  return best.n;
+}
+export async function runQwenWordings(ctx) {
+  if (ctx.platform !== 'darwin' && !ctx.twin) return { status: 'not-run', code: 'PLATFORM' };
+  if (otherList(ctx, [WORDINGS_LIST])) return { status: 'not-run', code: 'NOT_SELECTED' };
+  let st = await launcher(ctx, '/tai/local/status');
+  if (st.notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };
+  const cfg = st.body?.configured ?? {};
+  if (cfg.profileKnown === false || cfg.pythonExists === false || cfg.modelExists === false) return { status: 'not-run', code: 'QWEN_NOT_INSTALLED' };
+  const wasLoaded = st.ok && st.body?.state === 'ready';
+  let started = false;
+  if (!wasLoaded) {
+    say(ctx, 'Loading Qwen for this step (she is stopped again at its end).');
+    const l = await launcher(ctx, '/tai/local/launch', {});
+    if (l.status === 424) return { status: 'not-run', code: 'QWEN_NOT_INSTALLED' };
+    started = l.ok && l.body?.already !== true;
+    st = await until(ctx, ctx.loadWaitMs ?? QWEN_LOAD_WAIT_MS, (x) => x.body?.state === 'ready' || x.body?.state === 'failed');
+    if (st.body?.state !== 'ready') { if (started) await launcher(ctx, '/tai/local/stop', {}).catch(() => undefined); return { status: 'not-run', code: codeOf('QWEN', st.body?.lastError?.code ?? st.body?.state ?? 'not-ready') }; }
+  }
+  try {
+    if (st.body?.health?.features?.tools?.enabled !== true) return { status: 'not-run', code: 'QWEN_TOOLS_UNSUPPORTED' };
+    const s = ctx.seat ?? await seatCode(ctx.root);
+    const { script, contexts, withReplies } = await replayContexts(ctx), today = todayIso(ctx);
+    say(ctx, `When she calls a tool (${WORDINGS_LIST}): the ${script.length} replay sentences with their conversations, under ${s.TOOL_WORDINGS.join(', ')}, on this Mac (no private-cloud call).`);
+    const metrics = { asked: 0, withHerReplies: withReplies };
+    for (const [n, w] of s.TOOL_WORDINGS.entries()) {
+      const rows = [];
+      for (const c of contexts) {
+        ctx.event?.(`qwen ${WORDINGS_LIST} ${w} ${c.turn.id}`);
+        const r = await seatAsk(ctx, s, seatRequest(s, w, c.turn.text, c.before, today), `${w}-${c.turn.id}`); rows.push(r); metrics.asked++;
+        if (rows.length >= 3 && rows.every((x) => !x.ok)) break;
+      }
+      Object.assign(metrics, wordingMetrics(n, rows, script));
+      const missed = script.filter((t) => { const r = rows.find((x) => x.id === t.id); return !(r?.ok && r.act === t.act); }).map((t) => { const r = rows.find((x) => x.id === t.id); return `${t.id} ${r?.ok ? `said ${r.act}` : 'failed'}, wants ${t.act}`; });
+      say(ctx, `  ${w}: ${metrics[`w${n}Right`]}/${script.length} right, wait where unwanted ${metrics[`w${n}UnwantedWait`]}, remember where unwanted ${metrics[`w${n}UnwantedRemember`]}, look-ups offered not made ${metrics[`w${n}LookUpsOffered`]}, median ${metrics[`w${n}MedianMs`]} ms; missed ${missed.join('; ') || 'none'}`);
+      if (rows.length && rows.every((x) => !x.ok)) return { status: 'not-run', code: codeOf('QWEN', commonCode(rows)), metrics };
+    }
+    metrics.bestWording = bestWording(metrics);
+    say(ctx, `Best wording: W${metrics.bestWording} (the rule: most right of ${script.length}; then fewest unwanted calls; a tie keeps W0). Its replay pill: "${metrics.bestWording === 0 ? 'Deep brain first, short list' : `Deep brain first, short list · W${metrics.bestWording}`}".`);
+    return { status: 'pass', code: 'MEASURED', metrics };
   } finally { if (started) await launcher(ctx, '/tai/local/stop', {}).catch(() => undefined); }
 }

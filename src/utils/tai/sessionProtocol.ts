@@ -46,6 +46,9 @@ export const hybridSeat = () => hybridSeatNow();
  *  provider, or null. */
 let hybridPaidNow: () => { name: string; provider: 'gemini' | 'anthropic' } | null = () => null;
 export const hybridPaid = () => { try { return hybridPaidNow(); } catch { return null; } };
+/** v6.8.8.9 s2 (A3): the id the session keeps a reply under (response.started), so a responder told it renders that turn
+ *  as the next request will. Pure. */
+export const replyTurnIdOf = (responseId: string): string => `a-${responseId}`;
 export function setHybridPaid(f: () => { name: string; provider: 'gemini' | 'anthropic' } | null) { hybridPaidNow = f; }
 export const hybridModeName = () => hybridLabel(hybridSeat(), hybridPaid()?.name);
 export function setHybridSeat(f: () => 'pcc' | 'qwen') { hybridSeatNow = f; }
@@ -899,7 +902,7 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
     }
     case 'response.started': {
       if (assistant(s, e.responseId)) return s;
-      const turn: TaiAssistantTurnV1 = { id: `a-${e.responseId}`, role: 'assistant', responseId: e.responseId, source: e.source, model: e.model, speechSource:e.speechSource, generatedText: '', heardText: '', heardMs: 0, delivery: 'generated', startedAt: e.at, updatedAt: e.at,
+      const turn: TaiAssistantTurnV1 = { id: replyTurnIdOf(e.responseId), role: 'assistant', responseId: e.responseId, source: e.source, model: e.model, speechSource:e.speechSource, generatedText: '', heardText: '', heardMs: 0, delivery: 'generated', startedAt: e.at, updatedAt: e.at,
         ...(s.behaviorHash ? { behaviorHash: s.behaviorHash } : {}) };   // v6.8.5.3 Gate C: the style this reply was asked with
       return { ...s, state: 'responding', activeResponseId: e.responseId, turns: bounded([...s.turns, turn]) };
     }
