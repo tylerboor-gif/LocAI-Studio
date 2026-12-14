@@ -1,4 +1,4 @@
-# v6.8.8.9 plan (locked 2026-12-14; amended 12-14 11:28 ET by Ty's four rulings, marked [T 12-14b])
+# v6.8.8.9 plan (locked 2026-12-14; amended 12-14 11:28 ET by Ty's four rulings, marked [T 12-14b]; session 2 rewritten 12-14 on session 1's numbers, marked [12-14c])
 
 Marks: [T] Ty's words or ruling. [P] checked in code, receipts or a library's source. [G] from Gemini's plan of 12-14 after checking it in code. [S] planner's proposal that Ty accepted by locking this plan.
 
@@ -68,20 +68,17 @@ Five is the aim. The two places it could grow are named: an audition, if Qwen 4B
 - **Gate V, her voice.** The Pocket worker stops a sentence that runs past its length. Double quote marks are left out of what is spoken. Nothing in LocAI Voice changes.
 - **Proving bar.** `replay-qwen` VALID with a score. The Conversation replay under Qwen with 0 private-cloud calls. One live turn where Qwen calls a tool and LocAI runs it. Cached prompt tokens above zero on the second turn. Both command replay sets unchanged at 46 and 50 with no false start added.
 
-### Session 2: the seat made equal, and every brain visible (0 to 2 private-cloud calls; a paid check of a few cents)
+### Session 2: the seat made fast, honest and visible (0 private-cloud calls, $0) [amended 12-14c on session 1's numbers]
 
-What it holds depends on session 1's numbers [T 12-14: "depending on how Qwen fares"].
+Session 1's numbers: Qwen 24 of 30 on the conversation replay (the private cloud: 27), 17 of 18 on the short list, 0 calls unparsed, 40 tokens a second. An uncached prompt reads at about 250 tokens a second, so a first turn waited 12.6 s. [T 12-14: keep going with Qwen; no download yet.]
 
-- **If Qwen is at or near 27 of 30:** the four choices as equals in one selector, named by what they are ("On this Mac: Qwen 3.5 4B"). Qwen's tools on by his choice. The stage and the receipts name the model in the seat. The private cloud's and the paid brain's answers teach the local model at night [G]. The word matches that wrap the seat come off (`qwenConductor.ts`, `host.ts:172-179`).
-- **If Qwen is not near:** the audition through the same profile. Liquid's LFM2.5-2.6B first, about 1.5 GB, by his install, on the runtime he already has. Shown in Check-up and Decision Lab › Candidates [T 11-17, G].
-- **Either way, the seat's own faults from his receipts of 12-13 and 12-14:**
-  - a three-step sentence done in one turn (three asks on 12-14);
-  - a hands turn that looks and then acts;
-  - a stray `remember` on "Actually, just the very 1st item";
-  - the weather answered for his place;
-  - plain questions answered without a look-up (4 of 6 looked up on 12-14).
-- **Paid brains shown like the others** [T 12-14b: "I'd like to use them more, but not without that visibility"; T 12-10, G]. The launcher keeps paid use beside the private cloud's, so Check-up, Health, Activity, Today and the chip read every brain alike. Paid spend leaves the browser's storage (`brains/paidSpend.ts:17`). Gemini on the paid card measured once on a real action.
-- An on-device-only check-up button. Today both check-up buttons include about 41 private-cloud calls (`scripts/tai-native/evals.mjs:36`, `:181`).
+- **Her first turn is warm.** The first warm read carries her tools. Text that changes each turn moves out of the system message. A warm read after a tool turn. A measure of smaller cache checkpoints.
+- **When she calls a tool, measured three ways** in one free run (today's wording; `wait` and `remember` reworded; that plus a persona line for a seat with tools), all 30 sentences each. The best becomes live after his run. At 27 or better her tools are on by default.
+- **She never says she did what she did not.** A failed action is not carried into the next conversation as a fact.
+- **Every brain's use in one place** [T 12-14b]: the launcher keeps paid and local use beside the private cloud's; one table in Check-up, Health, Activity, Today and the chip.
+- **The Qwen model card retired, the seat named from the profile and tinted** [T 12-14c].
+- **The check-up:** an "On this Mac only" button (0 private-cloud calls) and a "Uses her tools" skill [T 12-14c].
+- Gemma 4 E4B, by his install, only if Qwen stays under 27 after the wording measure. Training stays behind both.
 
 ### Session 3: documents in the conversation [T 12-14]
 
@@ -103,6 +100,8 @@ Ruled: no document desk. A file comes in through her composer's "+" or from the 
 - Events and reminders: the brain hands a title, a day and a time as fields and LocAI's draft checks them. Times said in words.
 - Play when Music is closed (failed again on 12-14). Typing into a web page after she places the cursor (`hands-front`'s one failure, `ONE_PLACE_NOT_TYPED`).
 - Pause, skip, resume and shortcuts on this Mac, by his pill and the night's score.
+- Moved here from session 2 [12-14c]: the seat's faults from 12-13 and 12-14 (a three-step sentence in one turn; a hands turn that looks and then acts; the weather for his place; plain questions without a look-up), measured for the brain then in the seat; the night's teacher [G]; the word matches around the seat (`qwenConductor.ts`, `host.ts:172-179`).
+- Her hands in Notes: "Type milk and eggs in notes." was refused twice on 12-14 after working that morning. A hands refusal records its reason code and what it found (Swift, announced). The paid brain measured once on a real action.
 - Spoken turns that split (`turn-1` on 12-14: 2 of 6). In its own gate, and only once the cause is named from his voice reports.
 - Proving bar: both replay sets above 46 and 50 with no false start added. The live sentences of 12-13 and 12-14 done in one ask each.
 
