@@ -17,6 +17,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileS
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { resolvePath } from './locai-local-services.mjs';
+import { createDocumentStore } from './tai-store/documents.mjs';   // v6.8.8.9 s3 (Gate D2)
 
 export const DOCS_PYTHON_DEFAULT = '~/locai-docs/.venv/bin/python';
 export const DOCS_LIBRARIES = Object.freeze({ 'python-docx': '1.2.0', 'python-pptx': '1.0.2', openpyxl: '3.1.5' });
@@ -44,6 +45,8 @@ export function createDocService({ selfRoot, envValue = () => undefined, consent
   const worker = workerPath ?? join(selfRoot, 'scripts', 'locai-doc-worker.py');
   const work = resolve(workDir ?? (envValue('LOCAI_TAI_DOCUMENTS_DIR') || join(selfRoot, '.locai', 'tai', 'documents')));
   let child = null, port = null, token = null, installed = null, starting = null, idle = null, lastError = null;
+  /* v6.8.8.9 s3 (Gate D2): one record per document with its versions, and each conversation's open draft. */
+  const store = createDocumentStore({ dir: work, now });
 
   const stop = () => { if (idle) { clearTimeout(idle); idle = null; } const c = child; child = null; port = null; token = null; starting = null; if (c && !c.killed) { try { c.kill('SIGTERM'); } catch { /* gone */ } } };
   const touch = () => { if (idle) clearTimeout(idle); idle = setTimeout(stop, idleStopMs); idle.unref?.(); };
@@ -128,6 +131,16 @@ export function createDocService({ selfRoot, envValue = () => undefined, consent
   /** One operation, with the folder rules above. Returns { status, body }. */
   async function run(op, b = {}) {
     if (!OPS.has(op)) return { status: 404, body: { ok: false, code: 'UNKNOWN_OP' } };
+    const out = await runOp(op, b);
+    if (out.status !== 200 || !out.body?.ok) return out;
+    const conversation = typeof b.conversation === 'string' ? b.conversation : null;
+    // D2: what this operation did to the document's record (paths and numbers only).
+    const record = op === 'edit' ? store.wrote(out.body.from, out.body.path, out.body.partsChanged, conversation)
+      : op === 'create' ? store.made(out.body.path, conversation)
+      : op === 'export' ? null : store.opened(out.body.from, conversation);
+    return { status: 200, body: { ...out.body, ...(record ? { document: { id: record.id, versions: record.versions.length, original: record.original } } : {}) } };
+  }
+  async function runOp(op, b) {
     if (op === 'create') {
       const folders = writeFolders();
       if (!folders.length) return refusal('DOCUMENTS_WRITE_OFF');
@@ -138,9 +151,12 @@ export function createDocService({ selfRoot, envValue = () => undefined, consent
       const target = join(folder, `${cleanName(b.name).replace(/\.(docx|pptx|xlsx|md|markdown|txt)$/i, '')}${ext}`);
       return call('create', { target, kind, parts: b.parts });
     }
-    const r = readable(b.path);
+    let r = readable(b.path);
     if (r.refuse) return refusal(r.refuse);
-    if (op === 'inspect' || op === 'read') return call(op, { path: r.path, ...(op === 'read' ? { from: b.from, maxChars: b.maxChars } : {}) });
+    // D2.2: an edit of a document she has versions of lands on its newest version, never on an older copy.
+    if (op === 'edit' && b.target == null) { const n = store.newestOf(r.path); if (n !== r.path) { const nr = readable(n); if (!nr.refuse && existsSync(nr.path)) r = nr; } }
+    const from = r.path, withFrom = (x) => (x.status === 200 && x.body?.ok ? { ...x, body: { ...x.body, from } } : x);
+    if (op === 'inspect' || op === 'read') return withFrom(await call(op, { path: r.path, ...(op === 'read' ? { from: b.from, maxChars: b.maxChars } : {}) }));
     const folders = writeFolders();
     if (!folders.length) return refusal('DOCUMENTS_WRITE_OFF');
     let target = null;
@@ -150,7 +166,7 @@ export function createDocService({ selfRoot, envValue = () => undefined, consent
       if (!out) return refusal('OUTSIDE_APPROVED_FOLDER');
       if (out !== dirname(r.path)) target = nextFree(join(out, basename(r.path)), op === 'export');
     }
-    return call(op, { path: r.path, ...(op === 'edit' ? { changes: b.changes } : {}), ...(target ? { target } : {}) });
+    return withFrom(await call(op, { path: r.path, ...(op === 'edit' ? { changes: b.changes } : {}), ...(target ? { target } : {}) }));
   }
   /** "<name> v2.<ext>" in its folder (the next free number), or for an export "<name>.pdf". Pure but for the file check. */
   function nextFree(p, pdf) {
@@ -176,7 +192,7 @@ export function createDocService({ selfRoot, envValue = () => undefined, consent
   }
 
   return {
-    workDir: work, python,
+    workDir: work, python, store,
     run, attach, stop,
     async status() {
       const pythonThere = existsSync(python);
@@ -190,6 +206,8 @@ export function createDocService({ selfRoot, envValue = () => undefined, consent
       const g = guardRequest(req, { mutating: !get });
       if (!g.ok) { json(g.code, { error: g.error }); return true; }
       if (get && url.pathname === '/tai/docs/status') { json(200, await this.status()); return true; }
+      // D2.2: a conversation's open draft (its record: the original, the newest version, each version's path and time).
+      if (get && url.pathname === '/tai/docs/draft') { json(200, { draft: store.draft(url.searchParams.get('conversation')) }); return true; }
       if (get && url.pathname === '/tai/docs/file') {   // D4: the bytes of a file he may read, for "Preview"
         const r = readable(url.searchParams.get('path'));
         if (r.refuse) { const x = refusal(r.refuse); json(x.status, x.body); return true; }
