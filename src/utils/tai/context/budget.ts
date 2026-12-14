@@ -20,12 +20,14 @@ import { appleContextBasis, appleContextTokens } from '../appleContext';
 // v6.8.7.1.1: the manifest's types live in sessionProtocol.ts (the closed pure chain the TAI Companion reads), and are
 // re-exported here unchanged.
 import type { BudgetRoute, ContextWindow, SliceUse, ContextManifest } from '../sessionProtocol';
+import { DEFAULT_LOCAL_MODEL } from '../localModels';
 export type { BudgetRoute, ContextWindow, SliceUse, ContextManifest };
 export const SHARES = Object.freeze({ task: 0.08, passages: 0.45, memory: 0.08, history: 0.15, output: 0.15 });
 export const MIN_OUTPUT_TOKENS = 512;
 export const CHARS_PER_TOKEN = 3;
-/** Qwen's configured window (the worker refuses any other identity; qwenResponder.ts checks contextTokens === 16384). */
-export const QWEN_CONTEXT_TOKENS = 16384;
+/** The local model's configured window: its profile's (scripts/local-models.json; v6.8.8.9 s1 Gate A). The worker and
+ *  qwenResponder.ts accept only an identity with that context. */
+export const QWEN_CONTEXT_TOKENS = DEFAULT_LOCAL_MODEL.contextTokens;
 /** The history slice keeps at least this many of the newest turns verbatim (when they fit at all). */
 export const VERBATIM_TURNS = 2;
 

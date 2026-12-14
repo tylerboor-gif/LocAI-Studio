@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Owned MLX-VLM 0.7.8 worker. Local paths only; never downloads weights.
+"""Owned MLX-VLM worker (the runtime and version of its profile, scripts/local-models.json). Local paths only; never downloads weights.
 
 Text conversation, plus (v6.8.5.1) at most one still image per request. The image
 arrives inside the request as validated bytes from the launcher's single-use
 capture slot, never as a path or URL, and is decoded here into an in-memory PIL
 image: mlx-vlm opens path strings and fetches http(s) strings, so a string is
-never passed to it. The launcher owns lifecycle/token/port. No tools, shell,
-provider credentials or filesystem browsing are exposed. Tests inject an
+never passed to it. The launcher owns lifecycle/token/port. No shell, provider
+credentials or filesystem browsing are exposed. (v6.8.8.9) A request may offer
+tools: the model sees them and her calls come back as `tool` frames; the worker
+runs none of them, LocAI's page does, through its own checks. Tests inject an
 explicit fixture Runtime into serve(); the executable production entry point
 always constructs MlxRuntime.
 """
@@ -33,10 +35,26 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PROTOCOL = "locai-qwen-text/1"
 IMAGE_PROTOCOL = "locai-qwen-image/1"
-MODEL = "mlx-community/Qwen3.5-4B-MLX-4bit"
-CONTEXT_TOKENS = 16384
 MAX_BODY = 256 * 1024
-MAX_OUTPUT_TOKENS = 768
+# v6.8.8.9 s1 Gate A: the model is a profile of scripts/local-models.json (the one file the worker, the launcher's service
+# and the page read), chosen by LOCAI_LOCAL_MODEL (the launcher passes it) or the file's default. MODEL, CONTEXT_TOKENS,
+# MAX_OUTPUT_TOKENS, THINKING and the sampling defaults are that profile's; no model's name or shape is written here.
+PROFILES_PATH = Path(__file__).with_name("local-models.json")
+
+
+def load_profiles(path=PROFILES_PATH):
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    return data["default"], {p["key"]: p for p in data["profiles"]}
+
+
+DEFAULT_PROFILE_KEY, PROFILES = load_profiles()
+PROFILE_KEY = os.environ.get("LOCAI_LOCAL_MODEL") or DEFAULT_PROFILE_KEY
+PROFILE = PROFILES.get(PROFILE_KEY)          # None: an unknown key; the runtime refuses to load and names it
+_P = PROFILE or PROFILES[DEFAULT_PROFILE_KEY]
+MODEL = _P["id"]
+CONTEXT_TOKENS = int(_P["contextTokens"])
+MAX_OUTPUT_TOKENS = int(_P["maxOutputTokens"])
+THINKING = bool(_P["thinking"])
 PREFIX_CACHE_MAX_GB = 1.0   # v6.8.6.3: the memory-only prefix cache's ceiling (16 GB Mac; the model stays resident)
 # v6.8.7.4 Gate 2 — the prefix cache's checkpoint settings, from the environment the launcher passes (cache_settings()).
 # Qwen3.5 mixes recurrent (linear-attention) layers with full attention, so mlx-vlm 0.7.8 reuses a prefix only from a
@@ -54,7 +72,7 @@ PRIME_PREFILL_STEP = 128      # smaller prefill chunks than a turn's 512, so a r
 PRIME_YIELD_WAIT_S = 5.0      # a turn that arrives during a prime waits this long (bounded) for it to stop
 PRIME_REMEMBER = 8            # primes remembered (by content hash) so the same content is not read twice
 # v6.8.5.2 — owner-adjustable sampling (TAI model card), validated here whatever the caller sends. Defaults unchanged.
-DEFAULT_TEMPERATURE, DEFAULT_TOP_P = 0.6, 0.95
+DEFAULT_TEMPERATURE, DEFAULT_TOP_P = float(_P["sampling"]["temperature"]), float(_P["sampling"]["topP"])
 TEMPERATURE_RANGE, TOP_P_RANGE = (0.0, 1.2), (0.5, 1.0)
 
 # v6.8.5.1 — one still image. Bounds are checked before decoding, while decoding and after.
@@ -71,6 +89,15 @@ IMAGE_MIN_PROCESSOR_PIXELS = 65_536    # Qwen3.5's published processor floor (25
 IMAGE_BLANK_SPREAD = 2.0               # grey-level spread (0-255) of a 64x36 thumbnail below which an image is blank
 IMAGE_MEMORY_HEADROOM_GB = 1.5         # transient budget for one image; replace with the owner-Mac measurement
 B64 = re.compile(r"^[A-Za-z0-9+/]*={0,2}$")
+# v6.8.8.9 s1 Gate B: her tools. A request may offer tools in OpenAI's function form; the runtime's parser for this model's
+# template (mlx_vlm.tools) reads her calls out of the stream, and each goes to the page as one `tool` frame.
+TOOLS_MAX = 24                 # tools one request may offer
+TOOLS_MAX_CHARS = 32000        # their JSON together
+TOOL_SPAN_MAX = 8000           # characters of one call's hidden text kept for the parser
+TOOL_ARGS_MAX = 4000           # characters of one call's arguments (a JSON string), as the page reads them
+TOOL_CALLS_PER_MESSAGE = 8     # calls one earlier assistant message may carry
+TOOL_NAME = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+TOOL_CALL_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
 class PrefillCancelled(Exception):
@@ -102,7 +129,26 @@ class WorkerError(Exception):
         super().__init__(message)
 
 
-def validate_config(path):
+def profile_named(profile):
+    return f"the {profile['label']} profile ({profile['key']}, scripts/local-models.json)"
+
+
+def config_value(config, dotted):
+    """A config.json value by dotted path; each key may also be written with the `_config` suffix (quantization_config)."""
+    node = config
+    for part in dotted.split("."):
+        if not isinstance(node, dict):
+            return None
+        node = node[part] if part in node else node.get(part + "_config")
+    return node
+
+
+def validate_config(path, profile=None):
+    """The model folder's config.json against the profile: every value the profile lists must match. Returns the folder,
+    the config and the SHA-256 of config.json's bytes (the identity's config hash, as before)."""
+    profile = profile or PROFILE
+    if profile is None:
+        raise WorkerError("profile-unknown", f"No local model profile named {PROFILE_KEY!r} in scripts/local-models.json; nothing was loaded.", 424)
     p = Path(path).expanduser()
     if not p.is_dir():
         raise WorkerError("model-missing", "Configured local model directory is missing; nothing was downloaded.", 424)
@@ -111,11 +157,17 @@ def validate_config(path):
         c = json.loads(raw)
     except (OSError, ValueError) as e:
         raise WorkerError("model-config", "The selected model has no readable config.json.", 424) from e
-    t, q = c.get("text_config", {}), c.get("quantization", c.get("quantization_config", {}))
-    if not (c.get("model_type") == "qwen3_5" and t.get("num_hidden_layers") == 32
-            and t.get("hidden_size") == 2560 and q.get("bits") == 4 and q.get("group_size") == 64):
-        raise WorkerError("model-incompatible", "This worker is qualified only for the Qwen3.5-4B four-bit checkpoint configuration.", 424)
+    for key, want in profile["config"].items():
+        got = config_value(c, key)
+        if got != want:
+            raise WorkerError("model-incompatible", f"The model folder does not match {profile_named(profile)}: {key} is {got!r}, the profile needs {want!r}.", 424)
     return p.resolve(), c, hashlib.sha256(raw).hexdigest()
+
+
+def profile_identity(profile, config_hash):
+    """What the worker says it runs: the profile's id, runtime, version and context, and the config hash of the folder."""
+    return {"id": profile["id"], "runtime": profile["runtime"], "runtimeVersion": profile["runtimeVersion"], "configSha256": config_hash,
+            "contextTokens": int(profile["contextTokens"]), "fixture": False, "profile": profile["key"]}
 
 
 def validate_image(raw):
@@ -205,10 +257,70 @@ def physical_memory_gb():
         return None
 
 
-def check_messages(messages):
+def validate_tools(raw):
+    """v6.8.8.9 s1 Gate B (B1): the tools a request offers, or None when it offers none. At most 24, each
+    {"type": "function", "function": {"name", "description"?, "parameters"?}}, 32,000 characters together, names unique."""
+    if raw is None:
+        return None
+    if not isinstance(raw, list) or not (1 <= len(raw) <= TOOLS_MAX):
+        raise WorkerError("tools", f"Offer 1–{TOOLS_MAX} tools, or none.")
+    if len(json.dumps(raw, ensure_ascii=False)) > TOOLS_MAX_CHARS:
+        raise WorkerError("tools", f"The tools together are bounded to {TOOLS_MAX_CHARS} characters.", 413)
+    names = set()
+    for t in raw:
+        f = t.get("function") if isinstance(t, dict) else None
+        if not isinstance(t, dict) or set(t) != {"type", "function"} or t["type"] != "function" or not isinstance(f, dict):
+            raise WorkerError("tools", "A tool is {type: \"function\", function: {name, description, parameters}}.")
+        if not set(f) <= {"name", "description", "parameters"} or not isinstance(f.get("name"), str) or not TOOL_NAME.match(f["name"]):
+            raise WorkerError("tools", "A tool's function has a bounded name and, at most, a description and parameters.")
+        if ("description" in f and not isinstance(f["description"], str)) or ("parameters" in f and not isinstance(f["parameters"], dict)):
+            raise WorkerError("tools", "A tool's description is text and its parameters an object.")
+        if f["name"] in names:
+            raise WorkerError("tools", "Each tool is offered once.")
+        names.add(f["name"])
+    return raw
+
+
+def tool_names(tools):
+    return {t["function"]["name"] for t in tools or ()}
+
+
+def check_tool_message(i, m):
+    """With tools offered (B1), a message may also be an assistant message that made tool calls or a tool's result: the
+    shapes of DeepMessage (src/utils/tai/turn/deepHistory.ts)."""
+    if set(m) == {"role", "content", "tool_calls"} and m["role"] == "assistant":
+        calls = m["tool_calls"]
+        if not isinstance(m["content"], str) or len(m["content"]) > 64000:
+            raise WorkerError("messages", "An assistant message's text is bounded.")
+        if not isinstance(calls, list) or not (1 <= len(calls) <= TOOL_CALLS_PER_MESSAGE):
+            raise WorkerError("messages", f"An assistant message carries 1–{TOOL_CALLS_PER_MESSAGE} tool calls.")
+        for c in calls:
+            f = c.get("function") if isinstance(c, dict) else None
+            if (not isinstance(c, dict) or set(c) != {"id", "type", "function"} or c["type"] != "function" or not isinstance(c["id"], str)
+                    or not TOOL_CALL_ID.match(c["id"]) or not isinstance(f, dict) or set(f) != {"name", "arguments"}
+                    or not isinstance(f["name"], str) or not TOOL_NAME.match(f["name"]) or not isinstance(f["arguments"], str) or len(f["arguments"]) > TOOL_ARGS_MAX):
+                raise WorkerError("messages", "A tool call is {id, type: \"function\", function: {name, arguments}}, bounded.")
+        return
+    if set(m) == {"role", "content", "tool_call_id"} and m["role"] == "tool":
+        if not isinstance(m["tool_call_id"], str) or not TOOL_CALL_ID.match(m["tool_call_id"]):
+            raise WorkerError("messages", "A tool result names its call.")
+        if not isinstance(m["content"], str) or not (1 <= len(m["content"]) <= 64000):
+            raise WorkerError("messages", "A tool result is nonempty, bounded text.")
+        return
+    raise WorkerError("messages", "Only role and text content, a tool call or a tool result are allowed.")
+
+
+def check_messages(messages, tools=False):
+    """`tools`: the request offers tools (B1); then a message may also be a tool call or a tool result. A request with no
+    tools is checked exactly as before."""
     if not isinstance(messages, list) or not (1 <= len(messages) <= 64):
         raise WorkerError("messages", "Supply 1–64 text messages.")
     for i, m in enumerate(messages):
+        if tools and isinstance(m, dict) and ("tool_calls" in m or "tool_call_id" in m):
+            if i == 0:
+                raise WorkerError("messages", "Only one leading system instruction is allowed.")
+            check_tool_message(i, m)
+            continue
         if not isinstance(m, dict) or set(m) != {"role", "content"}:
             raise WorkerError("messages", "Only role and text content are allowed; no tools or media.")
         if m["role"] not in ("system", "user", "assistant") or (m["role"] == "system" and i != 0):
@@ -241,7 +353,7 @@ def validate_prime(body, allow_history):
     """A prime is the system message alone, or (when `primeHistory` is on) the system message plus the conversation so far
     ending with TAI's reply: exactly what the next turn will send before its new message."""
     messages = body.get("messages")
-    check_messages(messages)
+    check_messages(messages, validate_tools(body.get("tools")) is not None)
     if messages[0]["role"] != "system":
         raise WorkerError("prime-messages", "A prime starts with the system message.")
     if len(messages) > 1:
@@ -256,14 +368,15 @@ def validate_request(body):
     request_id = body.get("requestId")
     messages = body.get("messages")
     n = body.get("maxTokens", 512)
+    tools = validate_tools(body.get("tools"))
     if not isinstance(request_id, str) or not (1 <= len(request_id) <= 100) or not all(x.isalnum() or x in "-_:" for x in request_id):
         raise WorkerError("request-id", "A bounded request identity is required.")
-    check_messages(messages)
+    check_messages(messages, tools is not None)
     if messages[-1]["role"] != "user":
         raise WorkerError("messages", "A conversation request must end with the current user turn.")
     if not isinstance(n, int) or isinstance(n, bool) or not (1 <= n <= MAX_OUTPUT_TOKENS):
-        raise WorkerError("output-limit", "Output is bounded to 1–768 tokens.")
-    return request_id, messages, n, validate_image(body.get("image")), validate_sampling(body), validate_keep(body.get("keep"), len(messages))
+        raise WorkerError("output-limit", f"Output is bounded to 1–{MAX_OUTPUT_TOKENS} tokens.")
+    return request_id, messages, n, validate_image(body.get("image")), validate_sampling(body), validate_keep(body.get("keep"), len(messages)), tools
 
 
 def validate_keep(keep, count):
@@ -289,12 +402,12 @@ def fit_messages(messages, count, budget, keep=()):
         first = 1 if messages[idx[0]]["role"] == "system" else 0
         movable = [p for p in range(first, len(idx) - 1)]
         if not movable:
-            raise WorkerError("context-limit", "The current turn and mandatory instructions exceed the 16K context budget; shorten the request.")
+            raise WorkerError("context-limit", f"The current turn and mandatory instructions exceed the {CONTEXT_TOKENS}-token context budget; shorten the request.")
         unkept = [p for p in movable if idx[p] not in keep]
         p = (unkept or movable)[0]
         dropped.append(idx.pop(p))
         # Preserve complete oldest turn groups; never silently slice the current turn.
-        while p < len(idx) - 1 and messages[idx[p]]["role"] == "assistant" and idx[p] not in keep:
+        while p < len(idx) - 1 and messages[idx[p]]["role"] in ("assistant", "tool") and idx[p] not in keep:
             dropped.append(idx.pop(p))
 
 
@@ -309,29 +422,91 @@ def validate_sampling(body):
 
 
 class VisibleText:
-    """Suppress split thinking/tool/control markup before display or speech."""
-    def __init__(self):
+    """Suppress split thinking/tool/control markup before display or speech.
+
+    v6.8.8.9 s1 Gate B (B4, B5): with `tool` = the loaded parser's (tool_call_start, tool_call_end), whatever lies between
+    them is hidden from her voice and kept (up to TOOL_SPAN_MAX characters) for the parser: `take_spans()` returns each
+    span once it closes, or at the reply's end. A parser whose call ends at a newline has an empty end marker; its span
+    ends at the next newline. `drop`: the model's special tokens, kept in the stream when tools are offered (so a marker
+    that is a special token reaches the parser), never spoken. With neither, the filter is exactly the one before."""
+    LEGACY_CONTROLS = ("<think>", "</think>", "<tool_call>", "</tool_call>", "<function", "</function", "<parameter", "</parameter", "<|")
+
+    def __init__(self, tool=None, drop=()):
         self.pending = ""
-        self.hidden = []
+        self.hidden = []            # open spans, innermost last: (end marker or None for "to the end", kept text or None)
+        self.spans = []             # closed tool spans not yet taken: (text, complete, overflowed)
+        self.tool = tool
+        self.opens = {"<think>": "</think>", "<tool_call>": "</tool_call>"}   # hidden as before, whatever the parser
+        if tool is not None:
+            self.opens[tool[0]] = tool[1] or "\n"
+        self.closers = set(self.opens.values()) | {"</tool_call>"}
+        self.drop = tuple(sorted({d for d in drop if d and d not in self.opens and d not in self.closers}, key=len, reverse=True))
+        markers = tuple(self.opens) + self.drop
+        self.controls = self.LEGACY_CONTROLS + markers
+
+    def take_spans(self):
+        out, self.spans = self.spans, []
+        return out
+
+    def _close(self, complete):
+        end, kept = self.hidden.pop()
+        if kept is not None:
+            text, over = kept
+            self.spans.append((text, complete, over))
+
+    def _keep(self, text):
+        end, kept = self.hidden[-1]
+        if kept is not None:
+            body, over = kept
+            room = TOOL_SPAN_MAX - len(body)
+            self.hidden[-1] = (end, (body + text[:max(room, 0)], over or len(text) > room))
 
     def feed(self, text, final=False):
         self.pending += text
         out = ""
         while self.pending:
-            i = self.pending.find("<")
-            if i < 0:
-                if not self.hidden:
-                    out += self.pending
+            if self.hidden:
+                end = self.hidden[-1][0]
+                if end is None:                       # a malformed tool fragment: hidden to the end of the reply
+                    self.pending = ""
+                    break
+                i = self.pending.find(end)
+                if i >= 0:
+                    self._keep(self.pending[:i])
+                    self.pending = self.pending[i + len(end):]
+                    self._close(True)
+                    continue
+                hold = len(end) - 1                   # the end marker may arrive split across chunks
+                cut = len(self.pending) - hold if not final else len(self.pending)
+                if cut > 0:
+                    self._keep(self.pending[:cut])
+                    self.pending = self.pending[cut:]
+                if final:
+                    self.pending = ""
+                break
+            starts = [i for i in (self.pending.find("<"), *(self.pending.find(m) for m in self.opens if not m.startswith("<"))) if i >= 0]
+            if not starts:
+                out += self.pending
                 self.pending = ""
                 break
-            if not self.hidden:
-                out += self.pending[:i]
+            i = min(starts)
+            out += self.pending[:i]
             self.pending = self.pending[i:]
+            opened = next((m for m in sorted(self.opens, key=len, reverse=True) if self.pending.startswith(m)), None)
+            if opened is not None:
+                self.pending = self.pending[len(opened):]
+                self.hidden.append((self.opens[opened], ("", False) if self.tool is not None and opened == self.tool[0] else None))
+                continue
+            dropped = next((d for d in self.drop if self.pending.startswith(d)), None)
+            if dropped is not None:
+                self.pending = self.pending[len(dropped):]
+                continue
+            if not final and any(m.startswith(self.pending) for m in self.controls if len(m) > len(self.pending)):
+                break                                 # could still become a marker: wait for the next chunk
             end = self.pending.find(">")
             if end < 0:
-                controls = ("<think>", "</think>", "<tool_call>", "</tool_call>", "<function", "</function", "<parameter", "</parameter", "<|")
-                if not any(c.startswith(self.pending) or self.pending.startswith(c) for c in controls):
-                    if not self.hidden: out += "<"
+                if not any(c.startswith(self.pending) or self.pending.startswith(c) for c in self.controls):
+                    out += "<"
                     self.pending = self.pending[1:]
                     continue
                 if final:
@@ -339,19 +514,74 @@ class VisibleText:
                     self.pending = ""
                 break
             tag, self.pending = self.pending[:end + 1], self.pending[end + 1:]
-            if tag in ("<think>", "<tool_call>"):
-                self.hidden.append(tag[1:-1])
-            elif tag in ("</think>", "</tool_call>"):
-                if self.hidden and self.hidden[-1] == tag[2:-1]:
-                    self.hidden.pop()
-            elif tag.startswith("<|") or self.hidden:
+            if tag in self.closers or tag.startswith("<|"):
                 pass
             elif tag.startswith(("<function", "<parameter", "</function", "</parameter")):
                 # Malformed tool fragments have no authority and no speech path.
-                self.hidden.append("invalid-control")
+                self.hidden.append((None, None))
             else:
                 out += tag
+        if final:
+            while self.hidden:
+                self._close(False)
         return out
+
+
+class ToolCatcher:
+    """v6.8.8.9 s1 Gate B (B4, B6): her calls, read out of the stream by the runtime's parser for this model.
+
+    `module` is the parser module (tool_call_start, tool_call_end, parse_tool_call); `process` is the runtime's
+    process_tool_calls (mlx_vlm.tools.extractor); `tools` the request's tools. `feed` returns the frames for a piece of
+    the stream in order: her words as `text`, each call as `tool` the moment its span closes. A call that names a tool the
+    request did not offer is dropped and counted; a span that gives no call is counted as unparsed. Neither is spoken."""
+
+    def __init__(self, module, process, tools, name, drop=()):
+        self.module, self.process, self.tools, self.name = module, process, tools, name
+        self.offered = tool_names(tools)
+        self.filter = VisibleText((module.tool_call_start, module.tool_call_end), drop)
+        self.calls = self.dropped = self.unparsed = 0
+
+    def feed(self, text, final=False):
+        frames = []
+        spoken = self.filter.feed(text, final)
+        if spoken:
+            frames.append({"type": "text", "text": spoken})
+        for body, complete, overflowed in self.filter.take_spans():
+            frames.extend(self._calls(body, overflowed))
+        return frames
+
+    def _calls(self, body, overflowed):
+        if overflowed:
+            self.unparsed += 1
+            return []
+        start, end = self.module.tool_call_start, self.module.tool_call_end
+        try:
+            result = self.process(start + body + end, self.module, self.tools)
+            calls = list(getattr(result, "calls", None) or [])
+        except Exception:
+            calls = []
+        if not calls:
+            self.unparsed += 1
+            return []
+        frames = []
+        for c in calls:
+            f = c.get("function") if isinstance(c, dict) else None
+            name = f.get("name") if isinstance(f, dict) else None
+            args = f.get("arguments") if isinstance(f, dict) else None
+            if not isinstance(name, str) or not isinstance(args, str) or len(args) > TOOL_ARGS_MAX:
+                self.unparsed += 1
+                continue
+            if name not in self.offered:
+                self.dropped += 1
+                continue
+            self.calls += 1
+            raw_id = str(c.get("id") or "")
+            call_id = raw_id if TOOL_CALL_ID.match(raw_id) else "call_" + hashlib.sha256(f"{self.calls}:{name}:{args}".encode()).hexdigest()[:24]
+            frames.append({"type": "tool", "id": call_id, "name": name, "arguments": args})
+        return frames
+
+    def metrics(self):
+        return {"toolCalls": self.calls, "toolDropped": self.dropped, "toolUnparsed": self.unparsed, "toolParser": self.name}
 
 
 def vision_probe_images():
@@ -408,22 +638,51 @@ def cancel_aware_manager(base):
     return CancelAwareAPCManager
 
 
+def load_tool_parser(processor, override=None):
+    """v6.8.8.9 s1 Gate B (B3): the runtime's tool-call parser for this model's own chat template (mlx_vlm.tools registry),
+    or the profile's override. Returns (module, process_tool_calls, feature); module is None when there is none, and the
+    feature says why."""
+    try:
+        from mlx_vlm.tools import _infer_tool_parser_from_processor, load_tool_module, process_tool_calls
+        name = _infer_tool_parser_from_processor(processor, override)
+        if not name:
+            return None, None, {"enabled": False, "parser": None, "reason": "The model's chat template names no tool-call format the runtime knows."}
+        module = load_tool_module(name)
+        if not all(hasattr(module, a) for a in ("tool_call_start", "tool_call_end", "parse_tool_call")) or not module.tool_call_start:
+            return None, None, {"enabled": False, "parser": name, "reason": f"The runtime's parser {name} lacks the parser interface."}
+        return module, process_tool_calls, {"enabled": True, "parser": name, "override": bool(override), "reason": "the runtime's parser for this model's template" if not override else "the profile's override"}
+    except Exception as e:
+        return None, None, {"enabled": False, "parser": override, "reason": f"No tool parser: {str(e)[:160]}"}
+
+
+def special_tokens(tokenizer):
+    """The model's special tokens (they are never spoken; with tools they stay in the stream for the parser)."""
+    found = set(getattr(tokenizer, "all_special_tokens", None) or [])
+    for t in (getattr(tokenizer, "added_tokens_decoder", None) or {}).values():
+        if getattr(t, "special", False) and getattr(t, "content", None):
+            found.add(t.content)
+    return tuple(sorted(found))
+
+
 class MlxRuntime:
     def __init__(self, model_path):
         if sys.platform != "darwin":
             raise WorkerError("platform", "MLX inference requires Apple Silicon macOS; cloud fixtures are not hardware compatibility.", 424)
         os.environ["HF_HUB_OFFLINE"] = "1"
         os.environ["TRANSFORMERS_OFFLINE"] = "1"
-        self.path, self.config, self.config_hash = validate_config(model_path)
-        if importlib.metadata.version("mlx-vlm") != "0.7.8":
-            raise WorkerError("runtime-version", "Use the source-reviewed mlx-vlm 0.7.8 environment; nothing was installed.", 424)
+        self.profile = PROFILE
+        self.path, self.config, self.config_hash = validate_config(model_path, self.profile)
+        if self.profile["runtime"] != "mlx-vlm":
+            raise WorkerError("runtime-unsupported", f"This worker runs mlx-vlm only; {profile_named(self.profile)} names {self.profile['runtime']}.", 424)
+        if importlib.metadata.version("mlx-vlm") != self.profile["runtimeVersion"]:
+            raise WorkerError("runtime-version", f"Use the source-reviewed mlx-vlm {self.profile['runtimeVersion']} environment that {profile_named(self.profile)} names; nothing was installed.", 424)
         import mlx.core as mx
         from mlx_vlm import load, stream_generate
         from mlx_vlm.prompt_utils import apply_chat_template
         self.mx, self.stream, self.template = mx, stream_generate, apply_chat_template
         self.model, self.processor = load(str(self.path), lazy=False, strict=True, local_files_only=True, trust_remote_code=False)
         self.tokenizer = getattr(self.processor, "tokenizer", self.processor)
-        self.identity = {"id": MODEL, "runtime": "mlx-vlm", "runtimeVersion": "0.7.8", "configSha256": self.config_hash, "contextTokens": CONTEXT_TOKENS, "fixture": False}
+        self.identity = profile_identity(self.profile, self.config_hash)
         from mlx_vlm.models import cache as mlx_cache
         self.mlx_cache = mlx_cache
         # v6.8.6.3 Gate A: each feature runs only after its own probe passed on this Mac (probe_features, at load).
@@ -432,10 +691,17 @@ class MlxRuntime:
         self.warm_abort = False
         self.settings = cache_settings()
         self.features = {"prefillAbort": {"enabled": False, "reason": "not probed"}, "prefixCache": {"enabled": False, "reason": "not probed"}}
+        # v6.8.8.9 s1 Gate B (B3): the tool-call parser is the runtime's, for this model's own template (or the profile's
+        # override). With none, a request that offers tools is refused (tools-unsupported), never answered without them.
+        self.tool_module, self.process_tool_calls, self.features["tools"] = load_tool_parser(self.processor, self.profile.get("toolParser") or None)
+        self.special_tokens = special_tokens(self.tokenizer)
 
-    def prompt(self, messages, max_tokens, image_tokens=0, keep=()):
+    def prompt(self, messages, max_tokens, image_tokens=0, keep=(), tools=None):
         # An image's placeholder belongs to the current (last user) turn; its expanded tokens are budgeted here.
-        render = lambda selected: self.template(self.processor, self.config, selected, num_images=1 if image_tokens else 0, num_audios=0, enable_thinking=False)
+        # Gate B (B2): offered tools go to the model's own template (the runtime sorts their keys, so the same tools render
+        # the same prefix); they are part of every render counted here, so the budget counts them.
+        offered = {"tools": tools} if tools else {}
+        render = lambda selected: self.template(self.processor, self.config, selected, num_images=1 if image_tokens else 0, num_audios=0, enable_thinking=THINKING, **offered)
         count = lambda selected: len(self.tokenizer.encode(render(selected)))
         selected, n, dropped, retained = fit_messages(messages, count, CONTEXT_TOKENS - image_tokens - max_tokens, keep)
         return render(selected), n, {"dropped": len(dropped), "retainedIndexes": retained, "keptDropped": [i for i in dropped if i in keep]}
@@ -451,13 +717,15 @@ class MlxRuntime:
             raise WorkerError("memory-budget", f"Not enough free model memory for an image ({active:.1f} GB in use, {ceiling:.1f} GB ceiling); nothing was processed.", 507)
         return {"activeGb": round(active, 2), "ceilingGb": round(ceiling, 2), "headroomGb": IMAGE_MEMORY_HEADROOM_GB, "physicalGb": round(total, 1)}
 
-    def generate(self, messages, max_tokens, cancelled, image=None, sampling=None, _abort=None, _apc=None, keep=()):
+    def generate(self, messages, max_tokens, cancelled, image=None, sampling=None, _abort=None, _apc=None, keep=(), tools=None):
         sampling = sampling or {"temperature": DEFAULT_TEMPERATURE, "topP": DEFAULT_TOP_P}
         use_abort = self.prefill_abort if _abort is None else _abort
         apc = (self.apc if _apc is None else _apc) if image is None else None   # images never enter the prefix cache
         pil, facts = image if image is not None else (None, None)
         budget = self.memory_budget() if pil is not None else None
-        prompt, count, packing = self.prompt(messages, max_tokens, facts["tokens"] if facts else 0, keep)
+        if tools and self.tool_module is None:
+            raise WorkerError("tools-unsupported", self.features["tools"]["reason"], 409)
+        prompt, count, packing = self.prompt(messages, max_tokens, facts["tokens"] if facts else 0, keep, tools)
         # v6.8.6.5 Gate 4a (R64-06): what this worker actually sent, by request message index, and whether a pinned message
         # (the browser's summary) had to go. The browser maps indexes back to turn ids for the "what the model saw" record.
         context = {"type": "context", "promptTokens": count, "droppedMessages": packing["dropped"], "retainedIndexes": packing["retainedIndexes"], "keptDropped": packing["keptDropped"], "contextTokens": CONTEXT_TOKENS}
@@ -466,6 +734,9 @@ class MlxRuntime:
             reset = getattr(self.mx, "reset_peak_memory", None)
             if reset: reset()
         yield context
+        # Gate B (B4, B5): with tools, special tokens stay in the stream so a marker that is one reaches the parser; the
+        # catcher speaks none of them. Without tools the stream and the filter are exactly as before.
+        catcher = ToolCatcher(self.tool_module, self.process_tool_calls, tools, self.features["tools"].get("parser"), self.special_tokens) if tools else None
         filt = VisibleText()
         last = None
         begun, first_token = time.perf_counter(), None
@@ -479,7 +750,7 @@ class MlxRuntime:
         try:
             for packet in self.stream(self.model, self.processor, prompt=prompt, max_tokens=max_tokens,
                                       temperature=sampling["temperature"], top_p=sampling["topP"], max_kv_size=CONTEXT_TOKENS,
-                                      prefill_step_size=512, enable_thinking=False, skip_special_tokens=True, **media, **extra):
+                                      prefill_step_size=512, enable_thinking=THINKING, skip_special_tokens=not tools, **media, **extra):
                 if not decoding:
                     decoding = True
                     yield {"type": "phase", "phase": "decode"}   # internal: prefill is over (never forwarded to the browser)
@@ -488,6 +759,9 @@ class MlxRuntime:
                 if first_token is None and packet.generation_tokens > 0:
                     first_token = time.perf_counter()
                 last = packet
+                if catcher is not None:
+                    yield from catcher.feed(packet.text, packet.finish_reason is not None)
+                    continue
                 text = filt.feed(packet.text, packet.finish_reason is not None)
                 if text:
                     yield {"type": "text", "text": text}
@@ -506,6 +780,9 @@ class MlxRuntime:
                        "cachedPromptTokens": int(getattr(last, "cached_tokens", 0) or 0),
                        "finishReason": last.finish_reason}
             if facts: metrics["imageDiscarded"] = True
+            if catcher is not None:
+                yield from catcher.feed("", True)   # a span the reply ended inside is parsed now
+                metrics.update(catcher.metrics())
             yield metrics
         self.mx.clear_cache()  # release temporary allocator cache, not the resident model weights
 
@@ -584,17 +861,18 @@ class MlxRuntime:
             return False, "Prefill cancellation did not pass its probe, so a prime could hold up a real turn."
         return True, "prefix cache and prefill cancellation passed their probes"
 
-    def prime_plan(self, messages):
+    def prime_plan(self, messages, tools=None):
         """The exact start every real request with these messages begins with, and the prompt that reads it.
 
         A real request is `self.template(processor, config, messages + [the new user turn], num_images=0, num_audios=0,
-        enable_thinking=False)`, tokenized. The prime renders the same call twice with two different one-letter user
+        enable_thinking=THINKING)`, tokenized. The prime renders the same call twice with two different one-letter user
         turns; the renders differ only in that letter, so their common start is, by construction, what any real request
         with these messages begins with (whatever the template writes around a system message or a past reply). Its
         tokens are checked to be a prefix of a full render's tokens, then one guard letter is appended so mlx-vlm's last
         checkpoint (one token before the prompt's end) lands exactly on that start. If either check fails, the full
         render is read instead (`exact: false`): only the interval checkpoints inside the shared start can be reused."""
-        render = lambda tail: self.template(self.processor, self.config, list(messages) + [{"role": "user", "content": tail}], num_images=0, num_audios=0, enable_thinking=False)
+        offered = {"tools": tools} if tools else {}   # Gate B (B2): the tools the next turn offers are part of its start
+        render = lambda tail: self.template(self.processor, self.config, list(messages) + [{"role": "user", "content": tail}], num_images=0, num_audios=0, enable_thinking=THINKING, **offered)
         enc = lambda s: list(self.tokenizer.encode(s))
         a, b = render(PRIME_TAILS[0]), render(PRIME_TAILS[1])
         shared = a[:shared_prefix(a, b)]
@@ -608,10 +886,10 @@ class MlxRuntime:
         boundary = len(ids_shared) if exact else shared_prefix(ids_a, enc(b))
         return {"prompt": prompt, "ids": ids_prompt, "boundaryTokens": boundary, "exact": exact, "promptTokens": len(ids_prompt)}
 
-    def prime_resident(self, messages):
+    def prime_resident(self, messages, tools=None):
         """True when the prime's exact checkpoint is still held, False when it is not, None when that cannot be told."""
         try:
-            plan = self.prime_plan(messages)
+            plan = self.prime_plan(messages, tools)
             if not plan["exact"]:
                 return False
             want = tuple(plan["ids"][:plan["boundaryTokens"]])
@@ -623,13 +901,15 @@ class MlxRuntime:
         except Exception:
             return None
 
-    def prime(self, messages, cancelled):
+    def prime(self, messages, cancelled, tools=None):
         """Read the start of the next real request into the prefix cache; generate one token and discard it (no text is
         ever produced or sent). Cancelled at the next (short) prefill chunk the moment a real turn arrives."""
         ok, why = self.prime_supported()
         if not ok:
             raise WorkerError("prime-unsupported", why, 409)
-        plan = self.prime_plan(messages)
+        if tools and self.tool_module is None:
+            raise WorkerError("tools-unsupported", self.features["tools"]["reason"], 409)
+        plan = self.prime_plan(messages, tools)
         if plan["promptTokens"] + MAX_OUTPUT_TOKENS > CONTEXT_TOKENS:
             raise WorkerError("context-limit", "The text to prime exceeds the context budget.")
         began, last = time.perf_counter(), None
@@ -637,7 +917,7 @@ class MlxRuntime:
         self._arm_warm_abort(self.apc, cancelled)
         try:
             for packet in self.stream(self.model, self.processor, prompt=plan["prompt"], max_tokens=1, temperature=0.0, max_kv_size=CONTEXT_TOKENS,
-                                      prefill_step_size=PRIME_PREFILL_STEP, enable_thinking=False, skip_special_tokens=True, **extra):
+                                      prefill_step_size=PRIME_PREFILL_STEP, enable_thinking=THINKING, skip_special_tokens=True, **extra):
                 last = packet   # the one generated token is discarded here
         except PrefillCancelled:
             last = None
@@ -748,11 +1028,16 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
                     self.prime(body); return
                 if self.path != "/generate":
                     self.send_json(404, {"error": "unknown route"}); return
-                request_id, messages, maximum, image_spec, sampling, keep = validate_request(body)
+                request_id, messages, maximum, image_spec, sampling, keep, tools = validate_request(body)
                 body = None
                 if state["state"] != "ready": raise WorkerError("not-ready", "Model readiness has not been established.", 503)
+                tool_feature = (state["features"] or {}).get("tools") or {"enabled": False, "reason": "This runtime reads no tool calls."}
+                if tools and not tool_feature.get("enabled"):   # Gate B (B3): never answered as if the tools were not there
+                    raise WorkerError("tools-unsupported", str(tool_feature.get("reason") or "No tool parser for this model.")[:300], 409)
                 prepared = None
                 if image_spec is not None:
+                    if not _P["pictures"]:   # Gate A: a profile without pictures never takes one
+                        raise WorkerError("pictures-unsupported", f"{_P['label']} takes no pictures (scripts/local-models.json).", 409)
                     if not (state["visionCheck"] or {}).get("passed"):
                         raise WorkerError("vision-not-ready", "Images are refused until this model passes its vision readiness check.", 409)
                     prepared = decode_image(image_spec)
@@ -768,7 +1053,7 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
             state["lastMetrics"] = None
             state["phase"], state["phaseStartedAt"] = "prefill", time.time() * 1000
             begun, first = time.perf_counter(), None
-            shown = 0
+            shown = called = 0
             self.send_response(200); self.send_header("Content-Type", "application/x-ndjson"); self.send_header("Cache-Control", "no-store"); self.end_headers()
             def emit(packet):
                 self.wfile.write((json.dumps({**packet, "requestId": request_id}) + "\n").encode()); self.wfile.flush()
@@ -776,7 +1061,7 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
             try:
                 # The sampling this request actually runs with, echoed for the browser's receipt.
                 emit({"type": "started", "identity": state["identity"], "sampling": {**sampling, "maxTokens": maximum}})
-                stream = runtime.generate(messages, maximum, cancel, sampling=sampling, **({"image": prepared} if prepared is not None else {}), **({"keep": keep} if keep else {}))
+                stream = runtime.generate(messages, maximum, cancel, sampling=sampling, **({"image": prepared} if prepared is not None else {}), **({"keep": keep} if keep else {}), **({"tools": tools} if tools else {}))
                 for packet in stream:
                     if packet["type"] == "phase":
                         state["phase"], state["phaseStartedAt"] = packet["phase"], time.time() * 1000
@@ -787,12 +1072,13 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
                         if shown > 16000: raise WorkerError("output-size", "Generated text exceeded the bounded output size.")
                         if first is None: first = time.perf_counter()
                     if packet["type"] == "metrics": state["lastMetrics"] = packet
+                    if packet["type"] == "tool": called += 1
                     emit(packet)
                 elapsed = (time.perf_counter() - begun) * 1000
                 telemetry = {"completionMs": elapsed, "firstVisibleTextMs": None if first is None else (first - begun) * 1000,
                              "cancelLatencyMs": None if cancel_at is None else (time.perf_counter() - cancel_at) * 1000}
                 state["lastMetrics"] = {**(state["lastMetrics"] or {}), **telemetry}
-                if not cancel.is_set() and shown == 0: raise WorkerError("empty-response", "The model produced no safe conversational text.")
+                if not cancel.is_set() and shown == 0 and called == 0: raise WorkerError("empty-response", "The model produced no safe conversational text.")
                 emit({"type": "cancelled" if cancel.is_set() else "completed", "metrics": state["lastMetrics"]})
                 state["requests"] += 1
             except (BrokenPipeError, ConnectionResetError):
@@ -812,7 +1098,7 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
             """Run the model's vision readiness check (synthetic images only) and remember the result for this process."""
             if state["state"] != "ready":
                 self.send_json(503, {"error": {"code": "not-ready", "message": "Model readiness has not been established."}}); return
-            if not hasattr(runtime, "vision_check"):
+            if not hasattr(runtime, "vision_check") or not _P["pictures"]:
                 self.send_json(501, {"error": {"code": "vision-unsupported", "message": "This runtime has no image path."}}); return
             if not inference_lock.acquire(blocking=False):
                 self.send_json(409, {"error": {"code": "busy", "message": "One generation at a time; no unbounded queue."}}); return
@@ -841,14 +1127,19 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
                 return refuse(409, "prime-unsupported", why)
             try:
                 messages = validate_prime(body, state["cacheSettings"]["primeHistory"])
+                tools = validate_tools(body.get("tools"))
             except WorkerError as e:
                 return refuse(e.status, e.code, str(e))
+            if tools and not ((state["features"] or {}).get("tools") or {}).get("enabled"):
+                return refuse(409, "tools-unsupported", str(((state["features"] or {}).get("tools") or {}).get("reason") or "No tool parser for this model.")[:300])
+            offered = {"tools": tools} if tools else {}
             if state["activeRequestId"] is not None:
                 return refuse(409, "busy-generating", "A reply is being written; nothing was primed.")
-            key = hashlib.sha256(json.dumps(messages, sort_keys=True).encode()).hexdigest()
+            # Gate B (B7): remembered only for the same messages and the same tools (a prime with no tools keys as before).
+            key = hashlib.sha256(json.dumps({"messages": messages, "tools": tools} if tools else messages, sort_keys=True).encode()).hexdigest()
             seen = primed.get(key)
             if seen is not None:
-                resident = runtime.prime_resident(messages) if hasattr(runtime, "prime_resident") else None
+                resident = runtime.prime_resident(messages, **offered) if hasattr(runtime, "prime_resident") else None
                 if resident is True or (resident is None and seen["requests"] == state["requests"]):
                     p["remembered"] += 1
                     return self.send_json(200, {"ok": True, "remembered": True, "promptTokens": seen["promptTokens"], "cachedPromptTokens": seen["cachedPromptTokens"],
@@ -859,7 +1150,7 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
             p["inFlight"] = True
             state["phase"], state["phaseStartedAt"] = "prime", time.time() * 1000
             try:
-                result = runtime.prime(messages, prime_cancel)
+                result = runtime.prime(messages, prime_cancel, **offered)
             except WorkerError as e:
                 return refuse(e.status, e.code, str(e))
             except Exception as e:

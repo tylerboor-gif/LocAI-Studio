@@ -1,4 +1,4 @@
-# v6.8.8.9 plan (locked 2026-12-14)
+# v6.8.8.9 plan (locked 2026-12-14; amended 12-14 11:28 ET by Ty's four rulings, marked [T 12-14b])
 
 Marks: [T] Ty's words or ruling. [P] checked in code, receipts or a library's source. [G] from Gemini's plan of 12-14 after checking it in code. [S] planner's proposal that Ty accepted by locking this plan.
 
@@ -59,7 +59,7 @@ Five is the aim. The two places it could grow are named: an audition, if Qwen 4B
 
 ### Session 1: Qwen takes the seat (0 private-cloud calls, $0)
 
-- **Gate 0.** The build opened. The per-push hole closed. The RESUME command test.
+- **Gate 0.** The build opened. The per-push hole closed. The RESUME command test. The stale test that failed v6.8.8.8's grid (`tests/live-session/tai-native-broker.ts:31`) corrected here, because v6.8.8.8 merged without it [T 12-14b].
 - **Gate A, the profile.** One file both the worker and the page read: id, label, folder, runtime and version, the config it must match, context, output limit, thinking, pictures, memory needed, sampling, and a tool-parser override that is empty when the runtime infers it. It replaces `locai-qwen-worker.py:36`, `:115-116`, `locai-qwen-service.mjs:25` and `qwenResponder.ts:37`, `:72`. One profile exists at the end: the Qwen 3.5 4B he has.
 - **Gate B, the worker takes her tools.** Tools go to the model's own template through the runtime, and into the prefix cache (`/tai/local/prime`, `prime_plan`). The call is parsed by the runtime's own parser for that model and written as the `tool` frame the page reads. What is hidden from her voice comes from that parser's markers, so another model's markup is never spoken.
 - **Gate C, the seat.** A local model is a seat like the other two in `router/intents.ts`. It keeps today's behaviour until he turns on one switch: "Qwen uses her tools", under the Deep brain selector's Qwen. With it on, Qwen takes a turn first with the short list, and LocAI's checks run what it calls, as they do for the private cloud.
@@ -68,7 +68,7 @@ Five is the aim. The two places it could grow are named: an audition, if Qwen 4B
 - **Gate V, her voice.** The Pocket worker stops a sentence that runs past its length. Double quote marks are left out of what is spoken. Nothing in LocAI Voice changes.
 - **Proving bar.** `replay-qwen` VALID with a score. The Conversation replay under Qwen with 0 private-cloud calls. One live turn where Qwen calls a tool and LocAI runs it. Cached prompt tokens above zero on the second turn. Both command replay sets unchanged at 46 and 50 with no false start added.
 
-### Session 2: the seat made equal (0 to 2 private-cloud calls)
+### Session 2: the seat made equal, and every brain visible (0 to 2 private-cloud calls; a paid check of a few cents)
 
 What it holds depends on session 1's numbers [T 12-14: "depending on how Qwen fares"].
 
@@ -80,6 +80,7 @@ What it holds depends on session 1's numbers [T 12-14: "depending on how Qwen fa
   - a stray `remember` on "Actually, just the very 1st item";
   - the weather answered for his place;
   - plain questions answered without a look-up (4 of 6 looked up on 12-14).
+- **Paid brains shown like the others** [T 12-14b: "I'd like to use them more, but not without that visibility"; T 12-10, G]. The launcher keeps paid use beside the private cloud's, so Check-up, Health, Activity, Today and the chip read every brain alike. Paid spend leaves the browser's storage (`brains/paidSpend.ts:17`). Gemini on the paid card measured once on a real action.
 - An on-device-only check-up button. Today both check-up buttons include about 41 private-cloud calls (`scripts/tai-native/evals.mjs:36`, `:181`).
 
 ### Session 3: documents in the conversation [T 12-14]
@@ -93,7 +94,7 @@ Ruled: no document desk. A file comes in through her composer's "+" or from the 
 - **Formats.** Word, PowerPoint and Excel in and out in their own format. Markdown and text. PDF read, and PDF out for text documents. A spreadsheet's formulas are kept and changed as formulas. Their results refresh when he opens the file in Numbers or Excel.
 - **One tool on the seat's list,** so whichever brain is in the seat can do it, Qwen included. A document goes to a paid brain only when his switch for it is on.
 - **His installs.** Three small Python libraries (python-docx, python-pptx, openpyxl), one command, no model.
-- **Mock-up first:** the "+" intake and the card. The planner supplies it before the session.
+- No mock-up for the card [T 12-14b].
 - **Proving bar.** His resume edited and opened in Word or Pages with its layout intact. One deck and one spreadsheet edited and opened. A build plan written with her and exported. A made-up resume, deck and sheet scored in tests for each brain.
 
 ### Session 4: the on-device read and everyday commands (0 private-cloud calls)
@@ -105,11 +106,10 @@ Ruled: no document desk. A file comes in through her composer's "+" or from the 
 - Spoken turns that split (`turn-1` on 12-14: 2 of 6). In its own gate, and only once the cause is named from his voice reports.
 - Proving bar: both replay sets above 46 and 50 with no false start added. The live sentences of 12-13 and 12-14 done in one ask each.
 
-### Session 5: a calmer TIA, and the close (a small paid check)
+### Session 5: a calmer TIA, and the close
 
-- Her settings rethought, a mock-up first [T 12-13, twice: "There are a fucking ton of settings here now and it's easy for me to get lost"]. Gemini's four groups are the starting sketch: brains and spend; hands and this Mac; voice and listening; memory, sleep and learning [G]. The Mac commands card joins the stacked cards.
+- Her settings rethought. The planner's mock-up of the whole settings area comes first and Ty approves it before the session starts [T 12-14b: "I don't know where to start on making that more cohesive"; T 12-13, twice: "There are a fucking ton of settings here now and it's easy for me to get lost"]. Gemini's four groups are the starting sketch: brains and spend; hands and this Mac; voice and listening; memory, sleep and learning [G]. The Mac commands card joins the stacked cards.
 - The composer loses "Check readiness" and "Start an errand" [T 12-13]. Today shows today, and "What she changed" moves [T 12-11]. Wide rows [T 12-11]. The Activity card opens beside its rows, and the scan look on window reads [T 12-13].
-- Paid-brain use kept by the launcher beside the private cloud's, so Check-up, Health, Activity and Today read every brain alike [T 12-10, G]. Paid spend leaves the browser's storage (`brains/paidSpend.ts:17`). Gemini on the paid card measured once on a real action.
 - The close: version, notes, the full manifest, the check-up, the grid, the map.
 
 ## Moved to v6.8.8.10 [T 12-14: "Agree for now"]
@@ -117,11 +117,12 @@ Ruled: no document desk. A file comes in through her composer's "+" or from the 
 - Realtime tools for Grok and Gemini Live.
 - Web errands beyond parking, and v6.8.8.6's carried items (ParkRDU checkpoint 2, the browser's "commit" label, the terms reader's 6,000 characters, the terms card's source).
 - The Gallery's Timeline and Randomize. The readout drawer. The Welcome layout.
+- The desktop bridge: "in .10 or sooner" [T 12-14b]. The Finder selection, a browser tab's address, the clipboard when asked, and "this" in a sentence.
 - Her memory's upkeep: the noticer's two misses, the check-up's two wrong judges (w03, t02), the check-up's Swift result fix run on his Mac, and which test-era memories stay.
 
 ## After that [T 12-08, 12-12]
 
-The Hub's UI and debts. The desktop bridge and the inbox. v6.9 "First Light".
+The Hub's UI and debts. The inbox. v6.9 "First Light".
 
 ## Models, as of 12-14
 

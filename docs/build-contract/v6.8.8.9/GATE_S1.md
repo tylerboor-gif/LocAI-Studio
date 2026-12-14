@@ -8,6 +8,8 @@
 | 0.2 A file a script starts as a process is an input of that script | DONE | see below |
 | 0.3 The sweep of spawn, fork and execFile targets | DONE | table below |
 | 0.4 Commands Ty is given are tested | DONE | see below |
+| 0.5 The stale test carried from v6.8.8.8 (planner's addendum of 12-14, Ty's ruling) | DONE | `tests/live-session/tai-native-broker.ts:31` expected the stand-in Senses manifest to end at 'apps', 'media'; since session 9 (241ae15e) `scripts/tai-native/fixture-senses.mjs` also declares hands and handsExecutor; it was the one file that failed v6.8.8.8's grid on 12-14 (run 49315145205, 832 of 833). Fixed by adding the two ids. Run in a clean checkout of HEAD (f0eebfa8) with only this edit, because other in-progress work was not yet registered: `node scripts/run-suites.mjs --release current --only tests/live-session/tai-native-broker.ts --no-cache` gave 7 PASS, 0 FAIL in suite live-session (all v685.m1 assertions passed, $0); the run's trailing line was `Bench suites: NATIVE PREFLIGHT FAILED bargein, ambient, voice-input, shortcuts, screen-geometry, scribe, playback, apple-tools (blocking)`, which is the Linux container lacking the native Mac bench and is not part of this test |
+| 0.6 PLAN.md replaced by Ty's amended plan | DONE | unchanged (paid brains in Check-up, Health, Activity and Today move to session 2; the desktop bridge is v6.8.8.10 or sooner; no mock-up for the document card). Session 1's gates do not change |
 
 ### 0.2 Cause and fix
 

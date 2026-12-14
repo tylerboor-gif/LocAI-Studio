@@ -34,7 +34,10 @@ import { paidGenerate, paidReadiness, paidIdentity, type PaidReceipt } from './b
 import { paidLaneRow, withheldOf } from './brains/paidSight';   // v6.8.8.7 s3 (L2)
 import { cloudSafeHistory, type PaidSeeable } from './sourcePolicy';
 
-export const QWEN_LOCAL_MODEL = 'mlx-community/Qwen3.5-4B-MLX-4bit';
+import { DEFAULT_LOCAL_MODEL, profileOfIdentity } from './localModels';   // v6.8.8.9 s1 Gate A
+
+/** The default local model's id (scripts/local-models.json, through localModels.ts). */
+export const QWEN_LOCAL_MODEL = DEFAULT_LOCAL_MODEL.id;
 /** v6.8.5.3 Gate E reissue — a new request waits (bounded) for this responder's previous request to end, then retries a
  *  "busy" refusal while the launcher drains a cancelled request. One request at a time stays the worker's rule; this is
  *  not a queue: one waiter, bounded, and it gives up with the launcher's own refusal. */
@@ -66,11 +69,9 @@ function pccIdentity(value: unknown): boolean {
   const i = value as Partial<Identity> | null;
   return !!i && i.id === PCC_IDENTITY.id && i.runtime === PCC_IDENTITY.runtime && i.fixture === false;
 }
+/** v6.8.8.9 s1 Gate A: a worker identity is accepted only when it equals a profile of scripts/local-models.json. */
 function verifiedIdentity(value: unknown): value is Identity {
-  if (!value || typeof value !== 'object') return false;
-  const i = value as Partial<Identity>;
-  return i.id === QWEN_LOCAL_MODEL && i.runtime === 'mlx-vlm' && i.runtimeVersion === '0.7.8' && i.fixture === false
-    && typeof i.configSha256 === 'string' && /^[a-f0-9]{64}$/.test(i.configSha256) && i.contextTokens === 16384;
+  return profileOfIdentity(value) !== null;
 }
 
 /** Corrective round 3 (K3): what Qwen is told about a reply that was cut short. It used to replace the reply itself
@@ -191,6 +192,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
     capabilityFacts: (() => { try { return opts.capabilityFacts?.() ?? []; } catch { return []; } })(), handoverNote: lastHandover });
   /** After a reply: the next turn's system message and earlier turns, exactly as that turn will send them (qwenHistory). */
   let nextPrefix: Message[] | null = null;
+  /** v6.8.8.9 s1 Gate C (C5): the tools the local seat's last turn offered, sent with each warm read so it reads the start
+   *  the next turn (offering the same tools) will send. Null with her tools off: a warm read is then exactly as before. */
+  let primeTools: readonly unknown[] | null = null;
   const prime = async (slowChanged = false): Promise<void> => {
     if (opts.systemPrompt !== undefined || !identity || pcc) return;   // the private cloud keeps no warm prefix
     if (slowChanged) nextPrefix = null;   // the system message the next turn sends changed: prime that instead
@@ -207,7 +211,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
     // a refused or failed read looked the same as one that ran).
     const w: NonNullable<typeof lastWarm> = lastWarm = { state: 'pending', history: messages.length > 1, at: Date.now(), messages };   // K3: kept in memory to compare with the next turn; never recorded
     try {
-      const r = await whileOpen('warm', () => call('prime', { messages }, ac.signal)), b = await r.json().catch(() => null) as { remembered?: boolean; ms?: number; boundaryTokens?: number; code?: string } | null;
+      const r = await whileOpen('warm', () => call('prime', { messages, ...(primeTools ? { tools: primeTools } : {}) }, ac.signal)), b = await r.json().catch(() => null) as { remembered?: boolean; ms?: number; boundaryTokens?: number; code?: string } | null;
       w.at = Date.now();
       if (r.ok) { w.state = b?.remembered === true ? 'remembered' : 'read'; if (typeof b?.ms === 'number') w.ms = Math.round(b.ms); if (typeof b?.boundaryTokens === 'number') w.boundaryTokens = b.boundaryTokens; }
       else { w.state = b?.code === 'prime-yielded' ? 'yielded' : r.status === 409 || r.status === 503 ? 'refused' : 'failed'; primed = null; }   // not read: the same text may be asked for again
@@ -445,7 +449,10 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       // v6.8.7.4 D2: the same pure function renders and trims earlier turns for this request and for the idle-time prime.
       // v6.8.8.7 s2 (Gate T2): the private cloud (never Cloud Pro, never a look) may be given the deep brain's tools this turn.
       // v6.8.8.7 s4 (P8): the paid brain too, as its engine's client tools (brains/paidBrain.ts paidGenerate).
-      const turnTools = pcc && !pro && !look && context.turnTools ? context.turnTools : null;
+      /* v6.8.8.9 s1 Gate C (C5): a local model in the deep seat with her tools on is given them too (brains/deepSeat.ts hands
+         them only then); with the switch off nothing here differs from before. */
+      const turnTools = !pro && !look && context.turnTools ? context.turnTools : null;
+      if (!pcc && !dry) primeTools = turnTools?.tools ?? null;   // C5: the warm read after this turn offers the tools the next one will
       /* v6.8.8.8 s4 (X1): what LocAI did on earlier turns is written as her earlier calls with their results when this request
          carries tools (by the names it offers), and as one plain past-tense line when it carries none (turn/deepHistory.ts). */
       const prior = qwenHistory(context.history ?? [], context.currentTurnId, historyFloor, offeredNames(turnTools?.tools)), historyIds = prior.ids;
@@ -576,7 +583,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
           if (finished || !['started','context','text','metrics','completed','error','cancelled', ...(turnTools ? ['tool'] : [])].includes(e.type)) throw new Error('Unexpected local stream state.');
           // T2: a whole tool call (the launcher sends it once its arguments are complete); LocAI runs it after the stream.
           if (e.type === 'tool') { if (typeof e.name === 'string' && e.name) { toolCalled = true; turnTools?.onCall({ id: String(e.id ?? `call_${requestId}`).slice(0, 64), name: e.name.slice(0, 64), arguments: String(e.arguments ?? '').slice(0, 4000) }); } return; }
-          if (e.type === 'started' && (pcc ? !(pro ? e.identity?.id === CLOUD_PRO_IDENTITY.id && e.identity?.fixture === false : paid ? e.identity?.id === identity?.id && e.identity?.fixture === false : pccIdentity(e.identity)) : (e.identity?.id !== identity?.id || e.identity?.configSha256 !== identity?.configSha256 || e.identity?.runtime !== 'mlx-vlm' || e.identity?.runtimeVersion !== '0.7.8' || e.identity?.fixture !== false)))
+          if (e.type === 'started' && (pcc ? !(pro ? e.identity?.id === CLOUD_PRO_IDENTITY.id && e.identity?.fixture === false : paid ? e.identity?.id === identity?.id && e.identity?.fixture === false : pccIdentity(e.identity)) : (e.identity?.id !== identity?.id || e.identity?.configSha256 !== identity?.configSha256 || e.identity?.runtime !== identity?.runtime || e.identity?.runtimeVersion !== identity?.runtimeVersion || e.identity?.fixture !== false)))
             throw new Error('Local generation identity changed after readiness.');
           if (e.type === 'started' && e.sampling && typeof e.sampling === 'object') {
             // What the worker actually runs with (it validates; nothing is assumed from what was asked).
@@ -702,7 +709,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
             const turns = (context.history ?? []).filter(t => !String(t.id ?? '').startsWith('sense-'));
             const mine = turns.some(t => t.id === context.currentTurnId) ? [] : [{ id: context.currentTurnId ?? 'current', role: 'user', source: 'typed', recognizedOn: 'none', text: userText, status: 'final', startedAt: 0, updatedAt: 0, revisions: 0 } as TaiTurnV1];
             const reply = { id: `${requestId}-reply`, role: 'assistant', generatedText: text, delivery: 'completed' } as unknown as TaiTurnV1;
-            const h = qwenHistory([...turns, ...mine, reply], undefined, historyFloor);
+            const h = qwenHistory([...turns, ...mine, reply], undefined, historyFloor, offeredNames(primeTools ?? undefined));   // C5: rendered as the next turn will render it
             nextPrefix = [{ role: 'system', content: system }, ...h.messages];
             if (!inFlight) void prime();
           } catch { nextPrefix = null; /* the warm-up is an optimisation: never fails a turn */ }

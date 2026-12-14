@@ -628,6 +628,10 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6888-s10z-gate-f-turns.ts',
   // v6.8.8.8 s10Z Gate F3 mounted: no weather card (no coordinates, no non-commercial switch); the Spotlight card unchanged
   'tests/mounted-ui/v6888-s10z-gate-f-ui.tsx',
+  // v6.8.8.9 s1 Gate A: one profile for the local model (real profile = today's constants, a made-up profile loads, unknown key refused, page identity)
+  'tests/live-session/v6889-s1-gate-a.ts',
+  // v6.8.8.9 s1 Gate B: the worker takes her tools: three marker forms, split chunks, dropped and unparsed calls, no markup spoken, a request without tools as before, primes per tools
+  'tests/live-session/v6889-s1-gate-b.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

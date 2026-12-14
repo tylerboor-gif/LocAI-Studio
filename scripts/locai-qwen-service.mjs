@@ -17,12 +17,18 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { guardRequest, readBoundedJson, resolvePath, portAnswers } from './locai-local-services.mjs';
+import localModels from './local-models.json' with { type: 'json' };   // v6.8.8.9 s1 Gate A: the one profile file
 
 /** v6.8.6.3 Gate A: why the browser cancelled (recorded on the cancel row); anything else is recorded as "browser". */
 const CANCEL_CAUSES = new Set(['browser', 'barge-in', 'superseded', 'new-turn', 'session-end', 'owner-stop']);
 
 export const QWEN_PROTOCOL = 'locai-qwen-text/1';
-export const QWEN_MODEL = 'mlx-community/Qwen3.5-4B-MLX-4bit';
+/** v6.8.8.9 s1 Gate A: the local models LocAI can seat, one profile each (scripts/local-models.json, the one file the
+ *  worker, this service and the page read). The service starts the profile LOCAI_LOCAL_MODEL names (else the default):
+ *  its Python, its model folder and its id; LOCAI_QWEN_PYTHON and LOCAI_QWEN_MODEL_PATH still override the paths. */
+export const LOCAL_MODELS = Object.freeze(localModels);
+export const localModelProfile = (key) => LOCAL_MODELS.profiles.find(p => p.key === (key || LOCAL_MODELS.default)) ?? null;
+export const QWEN_MODEL = localModelProfile().id;
 export const IMAGE_SLOT_TTL_MS = 120_000;
 export const IMAGE_MAX_BYTES = 6 * 1024 * 1024;
 const IMAGE_MAGIC = { jpeg: [0xff, 0xd8, 0xff], png: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] };
@@ -39,8 +45,10 @@ export const AUTO_RESTART_LIMIT = 3, AUTO_RESTART_WINDOW_MS = 10 * 60_000;
 export const CACHE_ENV_KEYS = Object.freeze(['LOCAI_QWEN_APC_CHECKPOINT_INTERVAL', 'LOCAI_QWEN_APC_CHECKPOINT_ENTRIES', 'LOCAI_QWEN_PRIME_HISTORY']);
 export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), loadTimeoutMs = 120_000, cancelGraceMs = 2000,
   prefillGraceMs = 4000, drainWaitMs = 3000, autoRestart = true, autoRestartDelayMs = 1500 }) {
-  const python = resolvePath(envValue('LOCAI_QWEN_PYTHON') || '~/locai-qwen/.venv/bin/python', selfRoot);
-  const modelPath = resolvePath(envValue('LOCAI_QWEN_MODEL_PATH') || '~/locai-qwen/model', selfRoot);
+  const profileKey = envValue('LOCAI_LOCAL_MODEL') || LOCAL_MODELS.default;
+  const profile = localModelProfile(profileKey);
+  const python = resolvePath(envValue('LOCAI_QWEN_PYTHON') || profile?.python || '', selfRoot);
+  const modelPath = resolvePath(envValue('LOCAI_QWEN_MODEL_PATH') || profile?.modelFolder || '', selfRoot);
   const configuredPort = Number(envValue('LOCAI_QWEN_PORT') || 0);
   /* v6.8.7.4 Gate 2: the prefix cache's settings, passed to the worker as configured (it validates them, falls back to
      its defaults and reports what ran on /health → cacheSettings). Unset keys are not passed. */
@@ -153,8 +161,9 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       cancelledRequests.delete(activeRequest); activeRequest = null;
     }
     return { state: child ? health?.state ?? 'starting' : lastError ? 'failed' : 'stopped', owned: !!child, pid: child?.pid ?? null,
-      configured: { python, pythonExists: existsSync(python), modelPath, modelExists: existsSync(join(modelPath, 'config.json')), modelId: QWEN_MODEL,
-        contextTokens: 16384, runtime: 'mlx-vlm', runtimeVersion: '0.7.8', configuredPort, cache: { ...cacheEnv } },
+      configured: { python, pythonExists: existsSync(python), modelPath, modelExists: existsSync(join(modelPath, 'config.json')), modelId: profile?.id ?? null,
+        profile: profileKey, profileKnown: !!profile, label: profile?.label ?? null,
+        contextTokens: profile?.contextTokens ?? null, runtime: profile?.runtime ?? null, runtimeVersion: profile?.runtimeVersion ?? null, configuredPort, cache: { ...cacheEnv } },
       port, launchedAt, readyObservedAt, coldStartMs: readyObservedAt !== null ? readyObservedAt - launchedAt : null, health,
       lastError: health?.error ?? lastError, cancels: cancels.slice(-12),
       restarts: restarts.slice(-10), restarting: restartPending ? { ...restartPending } : null, primeStats: { ...primeStats },
@@ -165,6 +174,8 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     if (child) return { code: 202, body: { ok: true, already: true } };
     if (!Number.isInteger(configuredPort) || (configuredPort !== 0 && (configuredPort < 1024 || configuredPort > 65535)))
       return { code: 422, body: { error: 'LOCAI_QWEN_PORT must be 0 (automatic) or an unprivileged port.' } };
+    if (!profile)
+      return { code: 422, body: { error: `No local model profile named "${profileKey}" in scripts/local-models.json; nothing was started.` } };
     if (!existsSync(python) || !existsSync(join(modelPath, 'config.json')))
       return { code: 424, body: { error: 'The configured Qwen interpreter/model is missing. Set LOCAI_QWEN_PYTHON and LOCAI_QWEN_MODEL_PATH; nothing was installed or downloaded.' } };
     if (configuredPort && await portAnswers(configuredPort))
@@ -172,7 +183,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     token = randomBytes(24).toString('hex'); port = null; lastError = null; launchedAt = now(); primeStats.workerStarts++; readyObservedAt = null;
     try {
       child = spawnImpl(python, [join(selfRoot, 'scripts/locai-qwen-worker.py')], { cwd: selfRoot, stdio: ['ignore', 'pipe', 'pipe'], detached: false,
-        env: { PATH: process.env.PATH, HOME: process.env.HOME, LOCAI_WORKER_TOKEN: token, LOCAI_WORKER_PORT: String(configuredPort), LOCAI_QWEN_MODEL_PATH: modelPath,
+        env: { PATH: process.env.PATH, HOME: process.env.HOME, LOCAI_WORKER_TOKEN: token, LOCAI_WORKER_PORT: String(configuredPort), LOCAI_QWEN_MODEL_PATH: modelPath, LOCAI_LOCAL_MODEL: profile.key,
           HF_HUB_OFFLINE: '1', TRANSFORMERS_OFFLINE: '1', HF_HUB_DISABLE_TELEMETRY: '1', PYTHONUNBUFFERED: '1', ...cacheEnv } });
     } catch { child = null; return { code: 500, body: { error: 'Qwen interpreter could not be started.' } }; }
     const mine = child;
@@ -316,7 +327,8 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       const ctl = new AbortController(); streams.add(ctl);
       const timer = setTimeout(() => ctl.abort(), 120_000); timer.unref?.();
       try {
-        const r = await workerCall('/prime', { messages }, ctl.signal);
+        // v6.8.8.9 s1 Gate B (B7): the tools the next turn will offer go with its prime, so the prefix it reads is that turn's.
+        const r = await workerCall('/prime', { messages, ...(body.tools !== undefined ? { tools: body.tools } : {}) }, ctl.signal);
         const b = await r.json().catch(() => ({}));
         notePrime(messages, r.status, b);
         if (r.ok) json(200, { ok: true, remembered: b.remembered === true, promptTokens: b.promptTokens, cachedPromptTokens: b.cachedPromptTokens, boundaryTokens: b.boundaryTokens, exactBoundary: b.exactBoundary, ms: b.ms });
@@ -370,6 +382,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
         // dropped here, so a long look turn could trim the summary away first.
         payload = { requestId, messages: body.messages, maxTokens: body.maxTokens, ...(body.keep !== undefined ? { keep: body.keep } : {}),
           ...(body.temperature !== undefined ? { temperature: body.temperature } : {}), ...(body.topP !== undefined ? { topP: body.topP } : {}),
+          ...(body.tools !== undefined ? { tools: body.tools } : {}),   // v6.8.8.9 s1 Gate B (B7)
           image: { format: image.format, data: image.bytes.toString('base64'), source: image.source, sha256: image.sha256 } };
         image.bytes.fill(0); image = null;
       }
