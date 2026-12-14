@@ -1,4 +1,31 @@
-# v6.8.8.8: session 10Z at its FINAL PAUSE (Gate F's six faults fixed at their causes and the command read from Ty's replay, Gate Z built; CI on the last code push; NOT RELEASED; in progress on claude/keen-faraday-rs7esi)
+# v6.8.8.9: session 1 at its PAUSE (Qwen takes the deep seat with her tools; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
+
+From `main` after PR #127 (v6.8.8.8 merged). Branch `claude/gifted-bardeen-lzshfb`. Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_1](docs/build-contract/v6.8.8.9/SESSION_1.md). Report: [GATE_S1](docs/build-contract/v6.8.8.9/GATE_S1.md). `package.json` still reads 6.8.8.8 until the close session.
+
+## v6.8.8.9 session 1
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. Status: at its PAUSE, waiting on Ty's run ([RESUME](RESUME.md)). Everything new is off until his switch "Qwen uses her tools (trial)"; the read's 6,000 ms limit and the two voice fixes are always on. Tip `150f1353`; CI on it was running when this was written (its result, and the whole manifest's on `d4884ec2`, are added to GATE_S1 when they finish). Starts from `eca1f27f` (the merge of v6.8.8.8).
+
+| Gate | State |
+|---|---|
+| Gate 0 (a file a script starts as a process is an input of that script; the sweep of spawn, fork and execFile targets; Ty's probe commands checked by preflight; the stale `tai-native-broker.ts` fixed; the amended plan saved) | `b4953653`; CI run 49333417856 green (quick lane PASS 40/40, receipt VALID) |
+| Gate A (one profile file, `scripts/local-models.json`, read by the worker, the service and the page) and Gate B (the worker takes her tools: the runtime's own parser from mlx-vlm 0.7.8, calls caught from the stream, special-token markers, bad calls counted, the service forwards tools) | `dc390e3b`; CI run 49338015412 red on one file (`v6861-minutes-pipeline.ts`, read `MAX_OUTPUT_TOKENS` from the worker's source), fixed in `150f1353` by reading the profile (rule 19); push check 72 files, 71 pass, 1 Swift-only NOT RUN |
+| Gate C (`local` is a seat: tables, the switch, ready, one path for all three brains, the page's request, LocAI's checks run her calls) | `d4884ec2` `[skip ci]`, then `150f1353` runs CI |
+| Gate D (`replay-qwen` runs, her receipt, the Conversation replay under Qwen with 0 private-cloud calls) | saved `[skip ci]`; `150f1353` runs CI |
+| Gate E (the on-device read bounded at 6,000 ms, `readBound` on the route and in the night's count; Ty's file re-read: 46/60, 50/60, false starts 0 and 2, c07 unchanged) | saved `[skip ci]`; `150f1353` runs CI |
+| Gate V (Pocket's length guard `2.0 s + characters / 11 per second`, its count on the calibration report, double quote marks not spoken) | saved `[skip ci]`; `150f1353` runs CI |
+| The whole manifest (`node scripts/run-suites.mjs --release current --full --no-cache`) | running in the background on `d4884ec2`; its result is added when it finishes |
+| PAUSE | waits on Ty's run (RESUME steps 1 to 5) |
+
+Found and fixed: a tool-less second request reset the prime's tools (`turn/deepTools.ts` marks its follow-up `afterTool`; `qwenResponder.ts` keeps the first ask's tools); `scripts/probe/command-samples-held.test.mjs` failed on `main` already (two held sentences quoted whole in comments of `router/commandRead.ts`; now named by id). Three tests failed once inside the 800-file parallel check runs and pass alone on the tip: `tests/mounted-ui/v6873-desk-tai.tsx`, `tests/mounted-ui/v6873-replicator.tsx`, `tests/hub-execution/v6875-gate9.ts`.
+
+New files: `scripts/local-models.json`, `src/utils/tai/localModels.ts`, `src/utils/tai/brains/localSeat.ts`, tests `tests/live-session/v6889-s1-gate-a.ts`, `-b.ts`, `-c.ts`, `-d.ts`, `-e.ts`, `-v.ts`, `tests/mounted-ui/v6889-s1-gate-c-ui.tsx`, `v6889-s1-gate-d-ui.tsx`, `tests/support/qwen-worker-tools-fixture.py`, `scripts/probe/replay-qwen.test.mjs`, `scripts/probe/command-read-bound.test.mjs`, `scripts/tai-store/sleep-read-bound.test.mjs`. Rule 19 rewrites are listed in `docs/TEST_DISPOSITION.md` ("v6.8.8.9 session 1").
+
+No Swift changed. Not done here and not claimed: the real tool parser on Ty's Mac, a live Qwen tool turn, the cached prompt tokens on a second turn.
+
+Questions (in RESUME): the plan arrived after the kickoff; Qwen as the private cloud's understudy never gets tools.
+
+# v6.8.8.8: closed in session 10Z (merged to `main` by Ty, PR #127; older sessions below)
 
 **FINAL PAUSE run (Ty, 12-14, `28c70b47`):** recorded in CLOSEOUT and GATE_S10Z; no safety fault; replay 46/60 and 50/60 (pairs 11 and 9), `hands-front` 1 fail (`ONE_PLACE_NOT_TYPED`), `turn-1` 1 fail (`SENTENCES_SPLIT`), F4 not proven; carried to v6.8.8.9. The pull request to `main` is open; the milestone grid and the merge are Ty's.
 
@@ -6,13 +33,13 @@ From `main` after PR #126 (v6.8.8.7 merged). Branch `claude/keen-faraday-rs7esi`
 
 ## Session 10Z
 
-Built and checked on Linux; nothing here is owner-Mac acceptance. Status: at its FINAL PAUSE, waiting on Ty's last run ([RESUME](RESUME.md)); the last code push `65d706d9`: CI run 49192219058 is green (receipt VALID, 13 pass, 0 fail; the quick lane 477 of 478 files with 1 flaky, ESCALATED on E1 only: the version and the development manifest; Gate F's run 49190716926 was cancelled by it, and this run covers both gates). Starts from `5684bc26` (session 10's PAUSE paperwork; CI run 49172646709 green on `140e6e0a`). Kickoff: [SESSION_10Z](docs/build-contract/v6.8.8.8/SESSION_10Z.md) (with its addendum). Report: [GATE_S10Z](docs/build-contract/v6.8.8.8/GATE_S10Z.md). Close report: [CLOSEOUT](docs/build-contract/v6.8.8.8/CLOSEOUT.md). Gate F: commits `ad46e31e`, `024cd501` and `90a0f7bf` `[skip ci]`; the CI push `2b19655f`, run 49190716926 (running when this was written; its result is in GATE_S10Z).
+Built and checked on Linux; nothing here is owner-Mac acceptance. Status: closed (Ty's final run is recorded in CLOSEOUT; merged in PR #127); the last code push `65d706d9`: CI run 49192219058 is green (receipt VALID, 13 pass, 0 fail; the quick lane 477 of 478 files with 1 flaky, ESCALATED on E1 only: the version and the development manifest; Gate F's run 49190716926 was cancelled by it, and this run covers both gates). Starts from `5684bc26` (session 10's PAUSE paperwork; CI run 49172646709 green on `140e6e0a`). Kickoff: [SESSION_10Z](docs/build-contract/v6.8.8.8/SESSION_10Z.md) (with its addendum). Report: [GATE_S10Z](docs/build-contract/v6.8.8.8/GATE_S10Z.md). Close report: [CLOSEOUT](docs/build-contract/v6.8.8.8/CLOSEOUT.md). Gate F: commits `ad46e31e`, `024cd501` and `90a0f7bf` `[skip ci]`; the CI push `2b19655f`, run 49190716926 (running when this was written; its result is in GATE_S10Z).
 
 | Gate | State |
 |---|---|
 | Gate F (F1 a menu item pressed with no window open; F2 she puts the cursor in the one place to type, or asks him to click when there are several; F3 the weather card and its word match gone for every brain; F4 a play when Music is closed launches it first, then plays; F5a to F5k the command read from his replay: an event or reminder with something read stays on this Mac, a timer in his own unit, the miss reasons per set, a page that is an app, one thing asked twice asked once, an engine LocAI holds, an empty timer beside something read, an `add` call's kind by LocAI's own drafts, and the reconstructed answers fixture; F6 the duplicate reminder's line and its wait; F7 the always-ask list widened) | `2b19655f` runs CI; push check: 167 of 169 test files pass, `tai-senses.ts` not run (needs macOS), the replicator passed alone |
 | Gate Z (Z1 version 6.8.8.8 in `package.json`, the lock, `APP_VERSION` and the release notes; Z2 [CLOSEOUT](docs/build-contract/v6.8.8.8/CLOSEOUT.md); Z3 `DEVELOPMENT_RELEASE` 6.8.8.8 and the quick lane's declaration twin; Z4 RESUME's FINAL PAUSE steps; Z5 `archive/build-contracts-to-v6.8.8.8` and the folders trimmed; Z6 this paperwork) | `65d706d9`; CI run 49192219058 green (quick lane E1 only, for the grid) |
-| FINAL PAUSE | waits on Ty's run, the milestone grid and his merge |
+| FINAL PAUSE | Ty's run recorded in CLOSEOUT; merged to `main` (PR #127) |
 
 New files: tests `tests/live-session/v6888-s10z-gate-f5.ts`, `v6888-s10z-gate-f-hands.ts`, `v6888-s10z-gate-f-turns.ts`, `tests/mounted-ui/v6888-s10z-gate-f-ui.tsx`, `scripts/probe/command-read-reread.test.mjs` and its fixture `scripts/probe/fixtures/command-read-s10z-addendum.jsonl` (reconstructed from the addendum, not Ty's file; F5k's whole-file numbers are NOT DONE for want of his answers file).
 

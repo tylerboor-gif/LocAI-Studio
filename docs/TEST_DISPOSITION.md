@@ -1282,3 +1282,26 @@ Extended in s9A, no disposition change: `scripts/tai-native/fixture-senses-hands
 | `scripts/tai-native/fixture-senses-media.test.mjs` | Rewrite | unchanged | Rule 19 (s10Z F4): the stand-in behaves music-not-running and music-launch-hangs, and a play launches first. |
 | `tests/live-session/v6862-dispatch.ts` | Rewrite | unchanged | Rule 19 (s10Z F6): a run that will ask is checked against the duplicate guard first, so the order is duplicate guard, approve, duplicate guard, execute. |
 | `tests/live-session/v6863-f0-actions.ts`, `tests/live-session/v6863-corrective-authority.ts` | Rewrite in part | unchanged | Rule 19 (s10Z F6): the duplicate guard is asked before the card and again before execution, so a stand-in guard answers by what was written, and the race test pins the second ask.
+
+## v6.8.8.9 session 1 (Qwen takes the seat, with her tools)
+
+Rule 19: the local seat joins the seat tables, the replay gains a fourth pill, the worker's limit moves into `scripts/local-models.json`, the on-device read has a 6,000 ms bound, and `replay-qwen` runs. Proofs are in [GATE_S1](build-contract/v6.8.8.9/GATE_S1.md). No test file is deleted.
+
+| File | Disposition | What it proves |
+|---|---|---|
+| `tests/live-session/v684-qwen-runtime.ts` | Rewrite (one assertion), rule 19 | `LOCAI_LOCAL_MODEL` names a profile of `scripts/local-models.json`, not a path; the stand-in environment returns undefined for it. |
+| `tests/live-session/v6861-minutes-pipeline.ts` | Rewrite (one assertion), rule 19 | `final_pass_within_worker_limit` read `MAX_OUTPUT_TOKENS` from the worker's source; it reads the default profile's `maxOutputTokens`. |
+| `tests/live-session/v6887-s2-deep-tools.ts` | Rewrite (one assertion), rule 19 | `LIVE_DEEP_TOOLS` and `LIVE_TURN_ARRANGEMENT` gain `local` (tools off, `split`); pcc and paid unchanged. |
+| `tests/live-session/v6887-s2-replay-arrangement.ts` | Rewrite (two assertions), rule 19 | `REPLAY_ARRANGEMENTS` gains the fourth pill `deep-first-short`, "Deep brain first, short list". |
+| `tests/live-session/v6887-s4-measure.ts` | Rewrite (two proofs), rule 19 | `DEEP_SEAT_BRAINS` and the two tables gain `local`. |
+| `tests/live-session/v6887-s5-gate-l.ts` | Rewrite (one proof), rule 19 | The same: the seats and the two tables gain `local`. |
+| `tests/live-session/v6888-s2-short-list.ts` | Rewrite (three assertions), rule 19 | `LIVE_DEEP_TOOL_LIST` gains `local: 'short'`; `only` is an array of seats. |
+| `tests/live-session/v6888-s3-gate-a.ts` | Rewrite (three assertions), rule 19 | The three tables; each pill's `only` is an array; the short-list pill exists and is offered to the local seat only, not to the private cloud or the paid model. |
+| `tests/live-session/v6888-s6-gate-g.ts` | Rewrite (three assertions), rule 19 | `askToolsBy`'s open and respond deadlines are what is left of `COMMAND_READ_BOUND_MS` (6,000 ms), and the whole-session time counts two more clock readings. |
+| `scripts/probe/replay-readers.test.mjs` | Rewrite, rule 19 | The old `runQwen` test (QWEN_NOT_LOADED, QWEN_TAKES_NO_TOOLS: she takes no tools, never loaded) is retired; only the not-running and not-a-Mac answers stay; the step is proved in `replay-qwen.test.mjs`. |
+| `scripts/probe/replay-commands.test.mjs`, `scripts/probe/open-1.test.mjs`, `scripts/probe/replay-2.test.mjs` | Rewrite (one assertion each), rule 19 | `replay-qwen` makes no private-cloud call, so it is no longer a `--with-calls` step; `replay-today` and `replay-pcc` still are. |
+| `tests/live-session/tai-native-broker.ts` | Rewrite (one assertion), found at Gate 0 | The stand-in Senses manifest also declares `hands` and `handsExecutor` (since session 9); the one file that failed v6.8.8.8's grid on 12-14. |
+| `tests/live-session/v6889-s1-gate-a.ts`, `v6889-s1-gate-b.ts`, `v6889-s1-gate-c.ts`, `v6889-s1-gate-d.ts`, `v6889-s1-gate-e.ts`, `v6889-s1-gate-v.ts` | Keep (new) | The profile, the worker's tools, the local seat, the measure's seat, the read's bound, the Pocket guard and the quote marks (counts in GATE_S1). |
+| `tests/mounted-ui/v6889-s1-gate-c-ui.tsx`, `v6889-s1-gate-d-ui.tsx` | Keep (new) | The "Qwen uses her tools (trial)" switch; the Qwen replay row's pills and run line. |
+| `scripts/probe/replay-qwen.test.mjs`, `scripts/probe/command-read-bound.test.mjs`, `scripts/tai-store/sleep-read-bound.test.mjs`, `scripts/probe/resume-commands.test.mjs`, `scripts/quick-lane.test.mjs` (five Gate 0 tests) | Keep (new) | The `replay-qwen` step; Ty's answers file against the 6,000 ms bound; the night's `readBound`; the probe commands in RESUME; a started process is an input of the script that starts it. |
+| `scripts/probe/command-samples-held.test.mjs` | Keep, unchanged | Failed on `main` already: two held sentences (h-c26, h-c54) were quoted whole in session 10Z's comments in `router/commandRead.ts`. The comments name them by id only. |
