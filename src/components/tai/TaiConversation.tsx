@@ -1,6 +1,5 @@
 import { DetailPill, PillGroup, Popover, SettingRow, Toggle } from '../ui';
 import {taiSessionPresentation} from './sessionPresentation';
-import { TaiDocumentCard } from './TaiDocumentCard';   // v6.8.8.9 s3 (D4.2)
 import { createPortal } from 'react-dom';
 /**
  * TAI's conversation surface (presentation only), v6.8.3.1.
@@ -97,6 +96,9 @@ export interface TaiConversationProps {
   vision?: ReactNode;
   /** v6.8.5.2 — the host's read-only evidence panel for one look turn (the conversation holds no evidence UI of its own). */
   renderVisionEvidence?: (session: TaiSessionV1, responseId: string, onClose: () => void) => ReactNode;
+  /** v6.8.8.9 s3 (D4.2): what her document tool wrote, as a card (the host renders TaiDocumentCard: the conversation itself
+   *  holds no launcher call). */
+  renderDocumentCard?: (doc: NonNullable<TaiTurnRoute['document']>, responseId: string) => ReactNode;
   /** v6.8.6.2 Gate E — the host's verification chip for the owner turn this reply answers (inside the turn's own row). */
   renderTurnChip?: (userTurnId: string) => ReactNode;
   behaviorEditor?: ReactNode;
@@ -495,7 +497,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
     {turn.speechPlayback?.held && <span className="tai-chip tai-voice-warming" data-state="unknown" data-tai-voice-held={turn.speechPlayback.held} title={`TIA’s voice was not ready in time (${turn.speechPlayback.held}); this reply is text only. An Apple voice stands in only if you turn that on in TIA Voice.`}>Text only · voice not ready</span>}
     {turn.generationReceipt?.image && p.renderVisionEvidence && <button type="button" className="locai-pill tai-vision-turn" data-tai-vision-turn={turn.responseId} aria-haspopup="dialog" onClick={() => setInspect(turn.responseId)}>◉ View vision evidence</button>}
     {/* v6.8.8.9 s3 (D4.2): what her document tool wrote, with Preview and Reveal in Finder. */}
-    {turn.route?.document && <TaiDocumentCard doc={turn.route.document} turnId={turn.responseId} />}
+    {turn.route?.document && p.renderDocumentCard?.(turn.route.document, turn.responseId)}
     {turn.route?.recipe && <div className="tai-recipe" data-tai-recipe={turn.responseId}><div className="tai-recipe-head"><strong>Draft recipe</strong>
       {p.onOpenShortcuts && <button type="button" className="locai-pill tai-pill-tertiary" onClick={p.onOpenShortcuts}>Open in Shortcuts</button>}</div>
       <p className="tai-fine">Action names may differ slightly in the Shortcuts app.</p></div>}

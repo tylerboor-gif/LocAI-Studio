@@ -1,5 +1,6 @@
 import { launcherClaims, registerActionClaimTransport } from '../utils/tai/capabilities/actionClaims';
 import { readHeyTia, subscribeHeyTia, heyTiaRevision, heyTiaRearms, heyTiaWantsListening, HEY_TIA_MINUTES } from '../utils/tai/ambient/heyTia';   // v6.8.8.7 s4 (D3)
+import { TaiDocumentCard } from './tai/TaiDocumentCard';   // v6.8.8.9 s3 (D4.2)
 import { TaiTermsCards, useBookings, useTermsShown } from './TaiTermsCard';
 import { watchNativeBuilding } from '../utils/tai/nativeBuilding';
 import { ErrandPill } from './TaiErrandPill';
@@ -859,6 +860,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           onSay: text => { noteReplacingCause('replaced'); void controller.say(text); },
           shortcutAsk: pendingShortcutQuestion, onOpenShortcuts: () => void openShortcut().catch(() => undefined),
           renderVisionEvidence: (s, responseId, onClose) => <TaiVisionInspect session={s} responseId={responseId} onClose={onClose} />,
+          renderDocumentCard: (doc, responseId) => <TaiDocumentCard doc={doc} turnId={responseId} />,   // v6.8.8.9 s3 (D4.2)
           renderTurnChip: userTurnId => <TaiVerificationChip turnId={userTurnId} onOpen={openActivity} />,
         }}
       />
