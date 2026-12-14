@@ -8,7 +8,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button, ButtonRow, DetailPill, HueLegend, StackedBars, Stat, StatStrip, Surface, SurfaceHead } from './ui';
 import { readPccUse, useCsv, USE_KINDS, type AccountRoute, type PccUse, type UseCounts, type UseRow } from '../utils/tai/brains/pccAccount';
 import { paidSpendRows, paidDayOf, paidUseWords, spendOf, usdWords, type PaidSpendRow } from '../utils/tai/brains/paidSpend';
-import { paidModelOf } from '../utils/tai/brains/paidChoice';
+import { paidModelOf, paidName } from '../utils/tai/brains/paidChoice';
+import { readPccAccount, type PccAccount } from '../utils/tai/brains/pccAccount';
+import { readBrainUse, brainUseRows, brainUseLine, type BrainUse } from '../utils/tai/brains/brainUse';   // v6.8.8.9 s2 (F3)
+import { DEFAULT_LOCAL_MODEL } from '../utils/tai/localModels';
 
 const ROUTES: ReadonlyArray<{ route: AccountRoute; label: string }> = [{ route: 'pcc', label: 'Private cloud' }, { route: 'cloud-pro', label: 'Cloud Pro' }];
 const sum = (row: UseRow, f: (c: UseCounts) => number) => ROUTES.reduce((n, r) => n + f(row.routes[r.route]), 0);
@@ -36,7 +39,19 @@ function download(text: string, name: string) {
 const labelOf = (model: string) => paidModelOf(model)?.label ?? model;
 const paidWordsOf = (rows: readonly PaidSpendRow[]) => paidUseWords(rows, labelOf);
 
-export function PrivateCloudUse({ read = readPccUse, paidRows = paidSpendRows }: { read?: typeof readPccUse; paidRows?: () => PaidSpendRow[] }) {
+/* v6.8.8.9 s2 (F3, Ty 12-14: "I'd like to use them more, but not without that visibility"): a row per brain above the private
+   cloud's own detail: the private cloud, Cloud Pro, the model on this Mac and the paid brain, each with its turns, its
+   dollars today and this month, and what is left where there is a limit (brains/brainUse.ts). No new screen: this
+   component gains the rows. */
+export function BrainUseList({ readAccount = readPccAccount, readUse = readBrainUse }: { readAccount?: () => Promise<PccAccount | null>; readUse?: () => Promise<BrainUse | null> }) {
+  const [read, setRead] = useState<{ account: PccAccount | null; use: BrainUse | null } | null>(null);
+  useEffect(() => { let live = true; void Promise.all([readAccount().catch(() => null), readUse().catch(() => null)]).then(([account, use]) => { if (live) setRead({ account, use }); }); return () => { live = false; }; }, [readAccount, readUse]);
+  if (!read) return <p className="ins-fine" role="status" data-brain-use="reading">Every brain's use: reading…</p>;
+  const rows = brainUseRows(read.account, read.use, { local: DEFAULT_LOCAL_MODEL.label, paid: paidName() });
+  return <ul className="ins-fine" data-brain-use="read" aria-label="Every brain's use">{rows.map(r => <li key={r.brain} data-brain-use-row={r.brain}>{brainUseLine(r)}</li>)}</ul>;
+}
+
+export function PrivateCloudUse({ read = readPccUse, paidRows = paidSpendRows, readAccount, readUse }: { read?: typeof readPccUse; paidRows?: () => PaidSpendRow[]; /** F3 */ readAccount?: () => Promise<PccAccount | null>; readUse?: () => Promise<BrainUse | null> }) {
   const paid = useMemo(() => paidRows(), [paidRows]);
   const paidOnDay = (day: string) => paid.filter(r => paidDayOf(r.at) === day);
   const [use, setUse] = useState<PccUse | null | 'reading'>('reading');
@@ -49,7 +64,8 @@ export function PrivateCloudUse({ read = readPccUse, paidRows = paidSpendRows }:
   const shown = u?.dayRows.find(d => d.day === (picked ?? u?.today)) ?? null;
   return (
     <Surface data-private-cloud-use={use === 'reading' ? 'reading' : !u ? 'unknown' : 'read'}>
-      <SurfaceHead title="Private cloud use" help="Every call to Apple's private cloud and to Cloud Pro, kept on this Mac" />
+      <SurfaceHead title="Private cloud use" help="Every call to Apple's private cloud and to Cloud Pro, kept on this Mac; above it, every brain's use" />
+      <BrainUseList {...(readAccount ? { readAccount } : {})} {...(readUse ? { readUse } : {})} />
       {use === 'reading' ? <p className="ins-fine" role="status">Reading LocAI's record of its calls…</p>
         : !u ? <p className="ins-fine" role="status">LocAI's record of its calls cannot be read right now (the launcher did not answer).</p>
         : <>

@@ -170,7 +170,9 @@ export async function paidGenerate(body: { requestId: string; messages: Message[
         noteSpend(receipt.costUsd, { conversation: body.spendAs === 'lesson' ? null : body.conversation ?? null, model: m.id, what: body.spendAs === 'lesson' ? 'lesson' : 'answer' }); onReceipt?.(receipt);   // N3: a lesson's cost is a lesson row
         if (!text.trim() && !called) { send({ type: 'error', code: 'empty', message: `${m.label} answered with nothing LocAI can say.` }); ctl.close(); return; }
         const ms = Date.now() - t0;
-        send({ type: 'metrics', firstVisibleTextMs: first ?? ms, completionMs: ms, paid: receipt });
+        /* v6.8.8.9 s2 (F4): the turn's receipt carries the fields every seat's does (its prompt and output tokens at the top,
+           read by qwenResponder.ts like a local or private-cloud turn's), beside the paid record. */
+        send({ type: 'metrics', firstVisibleTextMs: first ?? ms, completionMs: ms, ...(Number.isFinite(receipt.inputTokens) ? { promptTokens: receipt.inputTokens } : {}), ...(Number.isFinite(receipt.outputTokens) ? { outputTokens: receipt.outputTokens } : {}), paid: receipt });
         send({ type: 'completed', metrics: { finishReason: called ? 'tool_calls' : 'stop' } });
       } catch (e) {
         if (signal?.aborted) send({ type: 'cancelled' });

@@ -34,6 +34,7 @@ import { guardRequest, readBoundedJson } from './locai-local-services.mjs';
 import { createStandingService } from './tai-standing/service.mjs';
 import { createPocketService, isPocketVoiceId } from './locai-pocket-service.mjs';
 import { createPccService } from './locai-pcc-service.mjs';
+import { createBrainUseService } from './locai-paid-account.mjs';   // v6.8.8.9 s2 (Gate F)
 import { createNativeServices, lookReadyFor } from './tai-native/services.mjs';
 import { endOfToday } from './tai-native/consent.mjs';
 import { bundlePath } from './tai-native/build.mjs';
@@ -310,6 +311,10 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const pcc = createPccService({ selfRoot, envValue, platform, log, ...(envValue('LOCAI_TAI_PCC_DIR') ? { dir: envValue('LOCAI_TAI_PCC_DIR') } : {}),
     takeImage: (ref, sha256) => qwen?.vision?.take?.(ref, sha256) ?? { error: 'image-expired' },   // v6.8.8.2 B6
     readQuota: async () => { await native.ready('senses'); return (await native.supervisor.invoke('senses', 'privateCloud', 'quota', {}, { deadlineMs: 4000 })).result; } });
+  /* v6.8.8.9 s2 (Gate F): the paid brain's and the model on this Mac's use, kept beside the private cloud's
+     (locai-paid-account.mjs); the local worker's finished replies are written there by the launcher itself. */
+  const brainUse = createBrainUseService({ dir: envValue('LOCAI_TAI_USE_DIR') || join(selfRoot, '.locai', 'tai'), now, guardRequest, readBoundedJson });
+  try { qwen?.setUseSink?.((row) => { try { brainUse.local.append(row); } catch { /* use is kept best effort */ } }); } catch { /* an older qwen service */ }
   const pocket = createPocketService({ selfRoot, envValue, now, concurrency: () => ({ qwenChatActive: typeof qwen?.busy === 'function' ? qwen.busy() : undefined }) });
   const tts = createSpeechFallbackLog({ now });
   /* v6.8.7.4 Gates 5–6: TAI's standing layer (the Mac sense, the memory governor, quitting an app; the heartbeat's state).
@@ -1217,6 +1222,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (url.pathname.startsWith('/tai/tts/')) return tts.handle(url, req, json, readBoundedJson, guardRequest);
     if (url.pathname.startsWith('/tai/pocket/')) return pocket.handle(url, req, json, readBoundedJson, guardRequest);
     if (url.pathname.startsWith('/tai/pcc/')) return pcc.handle(url, req, json, res);
+    if (url.pathname.startsWith('/tai/use/')) return brainUse.handle(url, req, json);   // v6.8.8.9 s2 (Gate F)
     if (url.pathname.startsWith('/tai/evals/')) return evals.handle(url, req, json);
     if (url.pathname.startsWith('/tai/standing/')) return standing.handle(url, req, json);
     /* v6.8.8.3 Gate 0 (G0.3): probe stage g0's dry reads. GET only; numbers and flags, computed from the stores here

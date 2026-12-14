@@ -173,6 +173,8 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       vision: { check: health?.visionCheck ?? null, limits: health?.image ?? null,
         pending: slot ? { source: slot.source, expiresAt: slot.expiresAt, width: slot.meta.width ?? null, height: slot.meta.height ?? null, confirmed: slot.confirmed } : null, lastDiscard } };
   }
+  /** v6.8.8.9 s2 (F2): where a finished reply's numbers are written (the launcher's use log; null: nowhere). */
+  let useSink = null;
   /** A4: the interval the running worker was started with for a measure (null: the configured setting). */
   let measureInterval = null;
   async function launchOnce(interval = null) {
@@ -411,10 +413,23 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       if (!r.ok || !r.body) { json(r.status, await r.json().catch(() => ({ error: 'Local worker refused the request.' }))); return true; }
       res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' }); res.flushHeaders?.();
       const reader = r.body.getReader();
+      // v6.8.8.9 s2 (F2): the finished reply's token counts go to the use log (numbers only; a probe's ask marked as one).
+      const dec = new TextDecoder(); let lines = '';
+      const noteUse = (chunk) => {
+        if (!useSink) return;
+        lines += dec.decode(chunk, { stream: true });
+        let i; while ((i = lines.indexOf('\n')) >= 0) {
+          const line = lines.slice(0, i); lines = lines.slice(i + 1);
+          if (!line.includes('"completed"')) continue;
+          try { const e = JSON.parse(line); if (e?.type === 'completed') useSink({ at: now(), model: profile?.id ?? 'local', promptTokens: e.metrics?.promptTokens, cachedPromptTokens: e.metrics?.cachedPromptTokens, outputTokens: e.metrics?.outputTokens, what: /^replay-qwen/.test(String(requestId)) ? 'probe' : 'turn' }); } catch { /* not a frame */ }
+        }
+        if (lines.length > 65536) lines = '';
+      };
       try {
         for (;;) {
           const { done, value } = await reader.read();
           if (done) break;
+          try { noteUse(value); } catch { /* use is kept best effort */ }
           // Still drain a cancellation receipt, but the browser independently rejects late text.
           if (res.destroyed || res.writableEnded) break;
           if (!res.write(Buffer.from(value))) await new Promise((resolve, reject) => {
@@ -446,7 +461,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     }
     return true;
   }
-  return { handle, status, launch, stop, cancel, /** v6.8.6.3 Gate S round 3: a chat generation is in flight (TTS receipts note it). */ busy: () => activeRequest != null, restarts: () => restarts.slice(), vision: { holdImage, discard: (reason = 'discarded') => discardImage(reason), ready: visionReady, /** v6.8.8.2 B6: the private cloud takes a confirmed picture from the same single-use slot */ take: takeImage }, shutdown() {
+  return { handle, status, launch, stop, cancel, /** v6.8.8.9 s2 (F2) */ setUseSink: (f) => { useSink = typeof f === 'function' ? f : null; }, /** v6.8.6.3 Gate S round 3: a chat generation is in flight (TTS receipts note it). */ busy: () => activeRequest != null, restarts: () => restarts.slice(), vision: { holdImage, discard: (reason = 'discarded') => discardImage(reason), ready: visionReady, /** v6.8.8.2 B6: the private cloud takes a confirmed picture from the same single-use slot */ take: takeImage }, shutdown() {
     cancelRestart();
     clearTimeout(readinessTimer);
     discardImage('launcher-closed');
