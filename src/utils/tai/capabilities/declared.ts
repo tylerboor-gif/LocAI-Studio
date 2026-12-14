@@ -96,6 +96,12 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     binding: { handler: 'files.save-folder' }, inputs: { type: 'object', fields: [{ name: 'name', kind: 'string', required: true, description: 'File name.' }] }, outputs: { type: 'object', fields: [{ name: 'path', kind: 'string', required: true, description: 'Where it was saved.' }] },
     effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, undo: { kind: 'manual', instructions: 'Delete the file from the folder.' }, provenance: code,
     readinessFrom: { kind: 'always' }, consentFrom: { kind: 'ledger', id: 'save-folder', needsScopes: true }, defaultChoice: 'free', switchFrom: 'not-switchable' },
+  /* v6.8.8.9 s3 (D1.5): her document tool reads and makes copies of his documents only in the folders he chose here (standing
+     consent `documents-write`, scoped to them; scripts/locai-doc-service.mjs): a new copy beside the original, never over a file. */
+  { id: 'files.documents', title: 'Your documents', description: 'Reads and makes copies of Word, PowerPoint, Excel, Markdown and text files in the folders you choose: a new copy beside the original ("Name v2"), never over a file.', method: 'host-rule',
+    binding: { handler: 'files.documents' }, inputs: { type: 'object', fields: [{ name: 'path', kind: 'string', required: true, description: 'The document.' }] }, outputs: { type: 'object', fields: [{ name: 'path', kind: 'string', required: true, description: 'Where the copy was saved.' }] },
+    effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, undo: { kind: 'manual', instructions: 'Delete the copy; the original was never changed.' }, provenance: code,
+    readinessFrom: { kind: 'always' }, consentFrom: { kind: 'ledger', id: 'documents-write', needsScopes: true }, defaultChoice: 'free', switchFrom: 'not-switchable' },
   { id: 'minutes.notes-send', title: 'Save to Apple Notes', description: 'Copies text into Apple Notes through your “TAI Save to Notes” shortcut.', method: 'shortcut',
     binding: { app: 'senses', module: 'shortcuts', op: 'run', shortcutName: 'TAI Save to Notes', handler: 'minutes.notes-send' }, inputs: { type: 'text', maxChars: 24000 }, outputs: { type: 'unknown', note: 'The shortcut decides.' },
     effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: notesVerify,

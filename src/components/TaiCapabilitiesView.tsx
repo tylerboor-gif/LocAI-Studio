@@ -104,7 +104,7 @@ export function TaiCapabilitiesView({ minutes, group = 'all', below }: { minutes
   const refresh = useCallback(async () => {
     setBusy(true);
     const [s, ledger] = await Promise.all([refreshCapabilityInputs(), nativeConsent().catch(() => null)]);
-    setSnap(s); setScopesOf(Object.fromEntries(['spotlight', 'save-folder'].map(id => [id, ledger?.capabilities?.find?.(x => x.id === id)?.scopes ?? null]))); setBusy(false);   // a ledger read without its list never breaks the view
+    setSnap(s); setScopesOf(Object.fromEntries(['spotlight', 'save-folder', 'documents-write'].map(id => [id, ledger?.capabilities?.find?.(x => x.id === id)?.scopes ?? null]))); setBusy(false);   // a ledger read without its list never breaks the view
   }, []);
   useEffect(() => { void refresh(); }, [refresh]);
   useEffect(() => { if (snap) setSnap(currentCapabilitySnapshot()); }, [rev]);   // a switch applies at once (local)
@@ -127,7 +127,7 @@ export function TaiCapabilitiesView({ minutes, group = 'all', below }: { minutes
 
   const row = (c: TaiCapability) => {
     const k = switchKind(c), ledger = standingReadOf(c.id), callable = appleToolEligible(c) && snap.letTaiDecide;
-    const on = ledger ? standingOn(c) : c.enabled, findFiles = ledger === 'spotlight' || ledger === 'save-folder', saveFolder = ledger === 'save-folder';
+    const on = ledger ? standingOn(c) : c.enabled, findFiles = ledger === 'spotlight' || ledger === 'save-folder' || ledger === 'documents-write', saveFolder = ledger === 'save-folder', docs = ledger === 'documents-write';   // v6.8.8.9 s3 (D1.5)
     const scopes = ledger ? scopesOf[ledger] ?? null : null;
     const openSheet = () => { setFolders((scopes ?? []).join('\n')); setFoldersFor(ledger); };
     const onChange = (next: boolean) => {
@@ -147,9 +147,9 @@ export function TaiCapabilitiesView({ minutes, group = 'all', below }: { minutes
       {/* v6.8.8.7 s4 (H4): which calendars she reads, as pills; all on until he turns one off. */}
       {on && c.id === 'sense.calendar.read' && <CalendarPills onChanged={() => void refresh()} />}
       {c.access && <MacAccessNote c={c} onAsked={() => void refresh()} />}
-      {findFiles && folders !== null && foldersFor === ledger && <Popover title={saveFolder ? 'The folder TIA may save into' : 'Folders TIA may search'} label={saveFolder ? 'The folder TIA may save into' : 'Folders TIA may search'} onClose={() => setFolders(null)} className="tai-folders-sheet" data-tai-folders-sheet>
-        <p className="ui-setting-help">{saveFolder ? 'Choose the one folder TIA may save into when you ask her to save something. She writes Markdown (.md) files there only, never over a file that is already there.' : 'Choose the folders TIA may search, one per line. She searches file names and details there only; what is inside a file is never read.'}</p>
-        <TextArea width="full" rows={saveFolder ? 1 : 3} aria-label={saveFolder ? 'The folder TIA may save into' : 'Folders TIA may search'} value={folders} onChange={e => setFolders(e.target.value)} placeholder={saveFolder ? '/Users/you/Documents/TIA' : '/Users/you/Documents/Projects'} data-tai-folders />
+      {findFiles && folders !== null && foldersFor === ledger && <Popover title={saveFolder ? 'The folder TIA may save into' : docs ? 'Folders of your documents' : 'Folders TIA may search'} label={saveFolder ? 'The folder TIA may save into' : docs ? 'Folders of your documents' : 'Folders TIA may search'} onClose={() => setFolders(null)} className="tai-folders-sheet" data-tai-folders-sheet>
+        <p className="ui-setting-help">{saveFolder ? 'Choose the one folder TIA may save into when you ask her to save something. She writes Markdown (.md) files there only, never over a file that is already there.' : docs ? 'Choose the folders of the documents TIA may read and change, one per line. She makes a new copy beside the original ("Name v2"), never over a file. A file you attach with + gets its copies in your save folder when it is one of these, otherwise in the first.' : 'Choose the folders TIA may search, one per line. She searches file names and details there only; what is inside a file is never read.'}</p>
+        <TextArea width="full" rows={saveFolder ? 1 : 3} aria-label={saveFolder ? 'The folder TIA may save into' : docs ? 'Folders of your documents' : 'Folders TIA may search'} value={folders} onChange={e => setFolders(e.target.value)} placeholder={saveFolder ? '/Users/you/Documents/TIA' : '/Users/you/Documents/Projects'} data-tai-folders />
         <ButtonRow>
           <Button variant="primary" disabled={!folderLines.length || pending === c.id} onClick={() => { const chosen = saveFolder ? folderLines.slice(0, 1) : folderLines; setFolders(null); void setStanding(c, ledger!, true, { scopes: chosen }); }} data-tai-folders-save>
             {folderLines.length ? `Turn on with ${plural(folderLines.length, 'folder')}` : 'Choose a folder first'}</Button>
