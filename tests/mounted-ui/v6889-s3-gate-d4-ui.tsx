@@ -6,7 +6,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { TaiDocumentCard } from '../../src/components/tai/TaiDocumentCard';
+import { TaiDocumentCard } from '../../src/components/TaiDocumentCard';
 import { setDocumentTransportForTests } from '../../src/utils/tai/documents/inPlay';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 

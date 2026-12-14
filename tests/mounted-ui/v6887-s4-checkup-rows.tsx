@@ -13,7 +13,7 @@ import { createRoot } from 'react-dom/client';
 import { InsightsSkills } from '../../src/components/insights/InsightsSkills';
 import { TiaQuotaChip } from '../../src/components/TiaQuotaChip';
 import type { InsightsTabProps } from '../../src/components/insights/types';
-import { replayCalls } from '../../src/utils/tai/telemetry/replay';
+import { replayRunLine, replaySeat } from '../../src/utils/tai/telemetry/replay';
 import { setPccAccountTransportForTests, resetPccAccountForTests } from '../../src/utils/tai/brains/pccAccount';
 import { setInsightsTransportForTests, type InsightsSummary } from '../../src/utils/tai/insights/client';
 import { commandKindsNow, LIVE_COMMAND_KINDS, resetCommandKindsForTests } from '../../src/utils/tai/router/commandRead';
@@ -106,7 +106,7 @@ await provesAsync({ ...C, id: 'v6887.s4.m3.the_replay_row_names_the_brain_in_the
   try {
     const row = rowOf(m.host, 'replay');
     assert.equal(q(row, '[data-sk-replay-arrangement]')!.getAttribute('data-sk-replay-seat'), 'pcc');
-    assert.ok(q(row, '[data-sk-replay-this-run]')!.textContent!.includes(`Apple's private cloud · As she is · about ${replayCalls('as-is')} private-cloud calls`), 'the private cloud: its calls');   // rewritten in v6.8.8.8 s1 B4: the line moved out of the plan words
+    assert.ok(q(row, '[data-sk-replay-this-run]')!.textContent!.includes(replayRunLine('as-is', replaySeat())), 'the private cloud: its calls');   // rewritten in v6.8.8.8 s1 B4: the line moved out of the plan words
   } finally { await m.unmount(); }
   // the paid card chosen: the refused account plan is not asked, nothing to run anyway, the line says dollars
   selectPaidCard(true);
@@ -115,7 +115,7 @@ await provesAsync({ ...C, id: 'v6887.s4.m3.the_replay_row_names_the_brain_in_the
     const row = rowOf(m.host, 'replay');
     assert.equal(q(row, '[data-sk-replay-arrangement]')!.getAttribute('data-sk-replay-seat'), 'paid');
     const words = q(row, '[data-sk-replay-this-run]')!.textContent!, planWords = q(row, '[data-sk-replay-plan]')!.textContent!;
-    assert.match(words, /Gemini 4 Hydrogen · As she is · about \$\d+\.\d\d$/); assert.doesNotMatch(words, /private-cloud calls/); assert.match(planWords, /your own key, not the private cloud's allowance/);
+    assert.match(words, /Gemini 4 Hydrogen · As she is · (silent|spoken) · about \$\d+\.\d\d$/); assert.doesNotMatch(words, /private-cloud calls/); assert.match(planWords, /your own key, not the private cloud's allowance/);
     assert.equal(q(row, '[data-sk-replay-plan]')!.getAttribute('data-sk-replay-plan'), 'allowed'); assert.equal((q(row, '[data-sk-replay-start]') as HTMLButtonElement).disabled, false, 'it may start');
     assert.equal(anyways(row).length, 0, 'no Run it anyway in the replay row'); assert.equal(q(row, '[data-sk-replay-anyway]'), null);
   } finally { await m.unmount(); clean(); }

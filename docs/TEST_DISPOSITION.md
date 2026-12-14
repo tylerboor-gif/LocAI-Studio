@@ -1390,3 +1390,5 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `tests/live-session/v6889-s2-gate-b.ts` | Rewrite (table), rule 19 | `LIVE_TOOL_WORDING` pins the private cloud and paid brain at W0 and reads the local seat's from the table instead of pinning W0; `toolWordingNow` with no run equals the table. |
 | `tests/live-session/v6889-s1-gate-c.ts` (one proof) | Rewrite, rule 19 | The local worker's body carries the short list and the rule line in the live wording (`wordedTools(..., LIVE_TOOL_WORDING.local)`, `toolRuleFor(...)`) instead of W0's. |
 
+| `tests/mounted-ui/v6887-s4-checkup-rows.tsx` (one proof) | Rewrite, rule 19 | "the private cloud: its calls" reads the run line from `replayRunLine(...)` (which says `silent` or `spoken`) instead of pinning the old words. |
+| `tests/mounted-ui/v6889-s3-gate-d4-ui.tsx` | Rewrite (moved file), rule 19 | `TaiDocumentCard` moved from `components/tai/` to `components/`; the import path follows. |

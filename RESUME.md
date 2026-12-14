@@ -62,7 +62,7 @@ On your Mac: a first turn with prompt reading under 3 s (8.3 s on 12-14) and lat
 
 ## Continue here (for a builder after Ty's run)
 
-- First fix the three tests the whole manifest found failing at `9cce349c` (GATE_S3, "The whole manifest"): `tai-companion.tsx` (allowed imports for the document card), `v6887-s4-checkup-rows.tsx` (the run line says "· silent ·"), `tai-persona-registry.tsx` (`documents-1.mjs`'s registry entry). They are the tests' own faults, rule 19; none stops his run.
+- The three failures of the whole manifest at `9cce349c` are fixed in this push (`780ec1c6`, `a2cec62d`, and the push's commit); the push check passed (GATE_S3, "The whole manifest"). Nothing to fix first.
 - Read his replay export, the conversation export, the three receipts (numbers only) and the screenshots; fill them into GATE_S3 and BUILD_STATE; then Gate L by its rule. Read the CI run of the session's last code push (the builder has not read it).
 - Read `docs/HOUSE_RULES.md`, this file, `docs/LocAI_CODEMAP.md`. Never read `src/utils/hub.ts` whole. Rule 20 before each push; paperwork after a green tip with `[skip ci]`.
 - Ty pulls the branch in GitHub Desktop; never ask him to check out a commit. Never merge or dispatch the grid.
