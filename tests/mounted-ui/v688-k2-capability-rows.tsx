@@ -188,6 +188,7 @@ try {
       await click(q('[data-tai-folders-save]'));
       assert.deepEqual(writes().map(c => [c.path, c.body?.capability, c.body?.standing, c.body?.scopes]), [['/tai/native/consent/arm', 'documents-write', true, ['/fixture/docs']]]);
       assert.equal(q('[data-tai-folders-sheet]'), null, 'the sheet closes once it is armed'); assert.deepEqual(ledger['documents-write']!.scopes, ['/fixture/docs']);
+      assert.equal(checked('files.documents'), 'true', 'once armed with a folder its card reads On'); assert.match(rowText('files.documents'), /1 folder chosen/);
     } finally { await unmount(); }
   });
 
