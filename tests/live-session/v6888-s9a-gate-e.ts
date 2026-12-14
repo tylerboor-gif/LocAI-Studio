@@ -21,7 +21,7 @@ import { vocabularyNow } from '../../src/utils/tai/appleSpeechAdapter';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
-const AT_START = ['deepBrain', 'macCommands', 'musicLibrary', 'neverTouch', 'paidChosen', 'paidMaySee', 'localTools', 'pausedSeeds', 'pressing', 'typing']; // v6.8.8.9 s2 (0.1): the trial switch beside deepBrain
+const AT_START = ['deepBrain', 'localTools', 'macCommands', 'musicLibrary', 'neverTouch', 'paidChosen', 'paidMaySee', 'pausedSeeds', 'pressing', 'typing']; // v6.8.8.9 s2 (0.1): the trial switch beside deepBrain
 const requested = (mode = 'qwen-apple'): TaiSessionEvent => ({ type: 'session.requested', epoch: 1, mode, at: 1, egress: 'none' } as never);
 /** Every leaf is a boolean, a number or a short code (no spaces, no long text). */
 const codesOnly = (v: unknown, path = 'atStart'): void => {
