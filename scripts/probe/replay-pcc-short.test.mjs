@@ -149,7 +149,7 @@ test('an unknown list is NOT RUN UNKNOWN_LIST with no call and no plan question;
   }
   const only = stub({ chat: macChat() }); const five = await runPccTools(base({ fetchImpl: only.fetchImpl, onlyList: 'five' }));
   assert.equal(five.status, 'pass'); assert.equal(only.log.chat.length, 12, 'one list of twelve, no Mac sentences'); assert.ok(!('pccShortMacRight' in five.metrics));
-  const all = stub({ chat: macChat() }); await runPccTools(base({ fetchImpl: all.fetchImpl })); assert.equal(all.log.chat.length, 62, 'no --only-list: all five lists');
+  const all = stub({ chat: macChat() }); await runPccTools(base({ fetchImpl: all.fetchImpl })); assert.equal(all.log.chat.length, 64, 'no --only-list: all five lists');
 });
 
 test('runStage carries --only-list into the step\'s ctx: short-mac asks 18 calls, an unknown list is NOT RUN UNKNOWN_LIST', async () => {

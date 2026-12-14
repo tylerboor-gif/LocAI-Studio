@@ -120,34 +120,24 @@ try {
 
     await provesAsync({ claim: undefined as never, id: 'v6883.g2b.every_brain_card_shown_cloud_cards_ordinary', evidence: ['production-mount'], sourceRef: 'TaiConversation brain chooser' }, async () => {
       const ids = [...m.rail.querySelectorAll('[data-tai-mode-selector] [data-tai-model-card]')].map(c => c.getAttribute('data-tai-model-card')!);
-      for (const id of ['apple-intelligence', 'qwen', 'qwen-apple', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid']) assert.ok(ids.includes(id), `${id} is shown`);
+      for (const id of ['apple-intelligence', 'qwen-apple', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid']) assert.ok(ids.includes(id), `${id} is shown`);
+      assert.ok(!ids.includes('qwen'), 'the Qwen card is retired (v6.8.8.9 s2, E2)');
       assert.ok(ids.indexOf('xai-realtime') > ids.indexOf('qwen-apple') && ids.indexOf('gemini-live-free') > ids.indexOf('xai-realtime'), 'Grok and Gemini follow the local cards');
       for (const id of ['xai-realtime', 'gemini-live-free']) assert.ok(m.rail.querySelector(`[data-tai-model-card="${id}"]`)!.closest('[data-tai-mode-selector]'), `${id} is an ordinary card in the one chooser`);
     });
 
-    await provesAsync({ claim: undefined as never, id: 'v6883.g2b.hybrid_params_apple_only_qwen_card_shows_qwens', evidence: ['production-mount'], sourceRef: 'TaiModelSettings (hybrid: Apple section + qwen-params-elsewhere; Qwen: its own)' }, async () => {
-      // hybrid chosen: Apple's section and a line saying where Qwen's are
+    await provesAsync({ claim: undefined as never, id: 'v6883.g2b.hybrid_params_apple_only_and_no_qwen_card', evidence: ['production-mount'], sourceRef: 'TaiModelSettings (hybrid: Apple section); the Qwen card is retired (v6.8.8.9 s2, E2)' }, async () => {
+      // hybrid chosen: Apple's section; there is no Qwen card to pick (it was retired in v6.8.8.9 session 2)
       const params = m.rail.querySelector('[data-tai-model-settings]')!;
       assert.ok(params.querySelector('[data-tai-config-section="apple"]'), 'the hybrid card shows Apple\'s parameters');
-      assert.equal(params.querySelector('[data-tai-config-section="qwen"]'), null, 'and not Qwen\'s');
-      assert.ok(m.rail.querySelector('[data-tai-qwen-params-elsewhere]'), 'with a line saying Qwen\'s are on its own card');
-      // Qwen card: Qwen's parameters, no pointer line
-      await click(m.rail.querySelector('[data-tai-card-pick="qwen"]'));
-      const qp = m.rail.querySelector('[data-tai-model-settings]')!;
-      assert.ok(qp.querySelector('[data-tai-config-section="qwen"]'), 'the Qwen card shows Qwen\'s parameters');
-      assert.equal(m.rail.querySelector('[data-tai-qwen-params-elsewhere]'), null, 'no pointer line on the Qwen card');
-      assert.equal(m.rail.querySelector('[data-tai-brain-settings]'), null, 'Local brain and Deep brain belong to the hybrid card only');
-      await click(m.rail.querySelector('[data-tai-model-card="qwen-apple"] .taui-model-pick'));
+      assert.equal(m.rail.querySelector('[data-tai-card-pick="qwen"], [data-tai-model-card="qwen"]'), null, 'no Qwen card to pick');
     });
 
-    await provesAsync({ claim: undefined as never, id: 'v6883.g2b.qwen_pills_only_while_the_qwen_card_is_chosen', evidence: ['production-mount'], sourceRef: 'TaiConversation brainCard (taui-model-modes)' }, async () => {
+    await provesAsync({ claim: undefined as never, id: 'v6883.g2b.no_qwen_pills_on_any_card', evidence: ['production-mount'], sourceRef: 'TaiConversation brainCard (taui-model-modes): the Qwen card and its pills are retired (v6.8.8.9 s2, E2)' }, async () => {
       assert.equal(m.rail.querySelector('.taui-model-modes'), null, 'hybrid chosen: no Qwen pills');
       assert.equal(m.rail.querySelector('[data-tai-mode-option="qwen-text"], [data-tai-mode-option="qwen-local"]'), null);
-      await click(m.rail.querySelector('[data-tai-card-pick="qwen"]'));
-      const pills = [...m.rail.querySelectorAll('.taui-model-modes [role="radio"]')];
-      assert.deepEqual(pills.map(p => p.getAttribute('data-tai-mode-option')), ['qwen-local', 'qwen-text'], 'Qwen chosen: its two pills');
       await click(m.rail.querySelector('[data-tai-model-card="apple-intelligence"] .taui-model-pick'));
-      assert.equal(m.rail.querySelector('.taui-model-modes'), null, 'another card chosen: the pills are gone');
+      assert.equal(m.rail.querySelector('.taui-model-modes'), null, 'another card chosen: still none');
       await click(m.rail.querySelector('[data-tai-model-card="qwen-apple"] .taui-model-pick'));
       assert.equal(m.rail.querySelector('[data-tai-mode-selector]')!.getAttribute('data-tai-picked'), 'qwen-apple');
     });

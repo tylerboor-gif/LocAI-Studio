@@ -13,7 +13,7 @@ import { createSessionEvidence, evidenceMarkdown, projectEvidence, type SessionE
 import type { TaiTurnRecord } from '../../src/utils/tai/telemetry/types';
 import type { RetainedVoiceStats } from '../../src/utils/tai/nativeClient';
 
-let network = 0; globalThis.fetch = (async () => { network++; throw Error('No network'); }) as typeof fetch;
+let network = 0; globalThis.fetch = (async (url?: unknown) => { if (!String(url).startsWith('/launcher/tai/use/')) network++; throw Error('No network'); }) as typeof fetch; // v6.8.8.9 s2 (rule 19, F1): saving a conversation reads its paid spend, which reads the launcher's own rows once (/launcher/tai/use/paid/rows, loopback, numbers): that is not a network call
 const at = Date.parse('2026-10-19T09:00:00Z');
 function run(sessionId: string, mode: TaiSessionV1['mode'], observe: (e: TaiSessionEvent, s: TaiSessionV1) => void) {
   let s = newTaiSession({ sessionId, mode, at, epoch: 1 }); let t = at;

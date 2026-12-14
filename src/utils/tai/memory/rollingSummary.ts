@@ -36,6 +36,14 @@ export function leftOutTurns<T extends { id: string; role: string }>(turns: read
      conversation she said "I can't type for you", because that exchange was carried in as a standing fact): an exchange
      whose action was not done is left out as an echo is: the reply that says so, the ask it answered and her replies
      between. In its own conversation it stays, so she can try again when he asks again. */
+  for (const id of notDoneExchanges(turns, notDone)) out.add(id);
+  return out;
+}
+/** C4: the ids of each exchange whose reply was not done: the reply, the ask it answered and her replies between. Give it
+ *  every turn of the conversation, those with no words of hers included: a command LocAI could not do is answered by
+ *  LocAI's line alone (`host.whole`), which a list of her delivered words leaves out. Pure. */
+export function notDoneExchanges<T extends { id: string; role: string }>(turns: readonly T[], notDone: (t: T) => boolean): Set<string> {
+  const out = new Set<string>();
   turns.forEach((t, i) => {
     if (t.role !== 'assistant' || !notDone(t)) return;
     out.add(t.id);

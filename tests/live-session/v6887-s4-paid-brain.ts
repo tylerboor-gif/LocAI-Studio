@@ -56,7 +56,7 @@ proves({ ...C, id: 'v6887.s4.p1.the_card_is_right_after_qwen_apple_and_shares_it
   assert.ok(paidChoice(), 'choosing the card is the choice'); assert.equal(cardForMode('qwen-apple'), 'paid-apple', 'the shared mode now belongs to the paid card');
   assert.deepEqual(paidChoice(), { ...paidDraft(), tools: [] }); assert.equal(paidChoice()!.model, PAID_DEFAULT_MODEL, 'Hydrogen to begin with');
   assert.equal(storageDump(), before, 'for this run only: nothing is written anywhere');
-  assert.equal(cardForMode('qwen-local'), 'qwen'); assert.equal(cardForMode('macgpt'), 'macgpt', 'other modes are not the paid card\'s');
+  assert.equal(cardForMode('qwen-local'), 'qwen-apple', 'the retired Qwen card\'s mode reads as the hybrid\'s (v6.8.8.9 s2, E2): not the paid card\'s'); assert.equal(cardForMode('macgpt'), 'macgpt', 'other modes are not the paid card\'s');
   selectPaidCard(false);
   assert.equal(paidChoice(), null, 'another card clears it'); assert.equal(cardForMode('qwen-apple'), 'qwen-apple', 'and the mode is the hybrid\'s again');
   selectPaidCard(false); assert.equal(paidChoice(), null, 'clearing twice is harmless');

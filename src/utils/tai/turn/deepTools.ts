@@ -63,11 +63,12 @@ const NOT_KEPT_BEFORE_LINE = 'Ty asked you to keep this earlier in this conversa
 export const keptSaidLine = (outcome: string): string => outcome === 'already' ? 'That is already in your Memory.' : outcome === 'corrected' ? 'Your Memory is corrected.' : outcome === 'removed' ? 'That is out of your Memory now.' : 'Kept in your Memory.';
 export const NOT_CALCULATED_SAID = 'I could not work that out as arithmetic.';
 /** v6.8.8.9 s2 (C3): `rest` without the sentences already said in `words` (case, spaces and quote marks aside). Pure. */
+/** C3: a sentence as a repeat is recognised (case, quote marks, spaces and marks aside). Pure. */
+export const repeatKey = (x: string) => x.toLowerCase().replace(/[“”"‘’']/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 export function withoutRepeats(words: string, rest: string): string {
-  const key = (x: string) => x.toLowerCase().replace(/[“”"‘’']/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-  const before = new Set(String(words ?? '').split(/(?<=[.!?])\s+/).map(key).filter(Boolean));
+  const before = new Set(String(words ?? '').split(/(?<=[.!?])\s+/).map(repeatKey).filter(Boolean));
   if (!before.size) return rest;
-  return String(rest ?? '').split(/(?<=[.!?])\s+/).filter(x => !before.has(key(x))).join(' ').trim();
+  return String(rest ?? '').split(/(?<=[.!?])\s+/).filter(x => !before.has(repeatKey(x))).join(' ').trim();
 }
 /** v6.8.8.7 s5 (F6): the tools that are Mac commands. */
 export const MAC_COMMAND_TOOLS: ReadonlySet<string> = new Set(['open_app', 'control_media', 'run_shortcut', 'set_timer', 'cancel_timer', 'time_left', /** v6.8.8.8 s2 (P2) */ 'on_this_mac', /** v6.8.8.8 s9 (H2) */ 'type_in_app', /** v6.8.8.8 s10 (H1) */ 'press_in_app', /** v6.8.8.8 s3 (C3, C5) */ 'open_in_browser', 'add_event', 'add_reminder']);
@@ -85,13 +86,25 @@ export const firstKnownCall = (calls: readonly DeepToolCall[]): DeepToolCall | n
  * said (with tools off: the second call never calls a tool).
  */
 export async function runDeepTool(o: { text: string; words: string; calls: readonly DeepToolCall[]; context: TaiResponderContext; seat: TaiResponder; deps?: DeepToolDeps }): Promise<string> {
-  const { text, words, context, seat } = o, d = o.deps ?? {};
+  const { text, words, context } = o, d = o.deps ?? {};
   const call = firstKnownCall(o.calls);
   const route = (r: Partial<TaiTurnRoute>) => context.onRoute?.({ answeredBy: 'qwen', ...r } as TaiTurnRoute);
   if (!call) { route({ deepTool: { called: o.calls.map(c => c.name.slice(0, 40)).slice(0, 4), ran: null } }); return words; }
   /* v6.8.8.9 s2 (C3): the answer after a call is told what she already said on this turn (`saidThisTurn`; only the local
      seat's request carries it, qwenResponder.ts), and a sentence of hers already said is not said again (any seat). */
-  const args = toolArgs(call.arguments), again: TaiResponderContext = { ...context, turnTools: undefined, cloudAuto: undefined, afterTool: true, ...(words.trim() ? { saidThisTurn: words.trim().slice(0, 600) } : {}) };   // v6.8.8.9 s1 Gate C: `afterTool` marks the answer after a call
+  /* C3: the answer after a call streams too, so a sentence she already said is held back as it streams (sentence by sentence;
+     the rest after the seat's answer ends), not only from the text returned. */
+  const before = new Set(String(words ?? '').split(/(?<=[.!?])\s+/).map(repeatKey).filter(Boolean)), streamOut = context.onText;
+  let held = '', first = true;
+  const emit = (x: string) => { if (!x) return; if (first && words && !/\s$/.test(words) && !/^\s/.test(x)) x = ` ${x}`; first = false; streamOut?.(x); };
+  const filtered = before.size && streamOut ? (dlt: string) => {
+    held += dlt;
+    for (let m = /[.!?]["”’)]*\s+/.exec(held); m; m = /[.!?]["”’)]*\s+/.exec(held)) { const cut = m.index + m[0].length, s = held.slice(0, cut); held = held.slice(cut); if (!before.has(repeatKey(s))) emit(s); }
+  } : streamOut;
+  const flushHeld = () => { if (held) { const s = held; held = ''; if (!before.has(repeatKey(s))) emit(s); } };
+  const seat: TaiResponder = Object.create(o.seat);
+  seat.respond = async (t: string, c: TaiResponderContext) => { try { return await o.seat.respond(t, c); } finally { flushHeld(); } };
+  const args = toolArgs(call.arguments), again: TaiResponderContext = { ...context, turnTools: undefined, cloudAuto: undefined, afterTool: true, ...(words.trim() ? { saidThisTurn: words.trim().slice(0, 600) } : {}), ...(filtered ? { onText: filtered } : {}) };   // v6.8.8.9 s1 Gate C: `afterTool` marks the answer after a call
   const said = (rest: string) => { const r = withoutRepeats(words, rest); return words && r ? `${words} ${r}` : words || r; };
   /* v6.8.8.9 s2 (C2). Cause (Ty's replay of 12-14 under Qwen, a4: remember ran and the reply was empty): when the seat was
      asked again after a tool that ran and said nothing (or its answer failed), the turn ended without a spoken line. Now

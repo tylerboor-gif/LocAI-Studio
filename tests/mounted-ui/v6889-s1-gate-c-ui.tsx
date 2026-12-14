@@ -40,7 +40,7 @@ await provesAsync({ ...C, id: 'v6889.s1.c2.the_qwen_tools_switch_shows_only_whil
   const m = await mount(<TaiBrainSettings />);
   try {
     const box = q(m.host, '[data-tai-deep-brain]')!; assert.ok(box, 'the Deep brain selector is there');
-    assert.deepEqual([...box.querySelectorAll('[data-segment]')].map(s => s.textContent), ['Private cloud', 'Cloud Pro', 'Qwen'], 'the selector is unchanged');
+    assert.deepEqual([...box.querySelectorAll('[data-segment]')].map(s => s.textContent), ['Private cloud', 'Cloud Pro', 'On this Mac: Qwen 3.5 4B'], 'the selector\'s third segment is named for the model on this Mac (v6.8.8.9 s2, E3)');
     assert.equal(q(m.host, '[data-tai-qwen-tools]'), null, 'Private cloud chosen: no switch');
     await click(box.querySelector('[data-segment="cloud-pro"]'), 'the Cloud Pro segment'); assert.equal(q(m.host, '[data-tai-qwen-tools]'), null, 'Cloud Pro (or its recipe) shown: no switch');
     await click(box.querySelector('[data-segment="pcc"]'), 'the Private cloud segment');

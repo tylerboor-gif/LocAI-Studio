@@ -22,9 +22,9 @@ async function call(svc, method, path, body) {
   return out;
 }
 
-test('every skill (nine, the three v6.8.7.3 adds and v6.8.7.4\'s "Picks up where you left off") has a dataset with a quick subset drawn from it', () => {
+test('every skill (nine, the three v6.8.7.3 adds, v6.8.7.4\'s "Picks up where you left off" and the v6.8.8.9 skill "Uses her tools") has a dataset with a quick subset drawn from it', () => {
   const skills = loadSkills();
-  assert.equal(skills.length, 13);
+  assert.equal(skills.length, 14);
   for (const s of skills) {
     const d = loadDataset(s.id);
     assert.equal(d.id, s.id);
@@ -59,7 +59,7 @@ test('a quick check-up runs on the twin, reports progress, and stores each skill
   const sampled = [];
   const svc = createEvalsService({ engine: 'fixture', telemetry: tel, sampleNow: async (x) => { sampled.push(x); } });
   const list = await call(svc, 'GET', '/tai/evals/list');
-  assert.equal(list.body.skills.length, 13); assert.ok(list.body.estimates.quick > 0);
+  assert.equal(list.body.skills.length, 14); assert.ok(list.body.estimates.quick > 0);
   const r = await call(svc, 'POST', '/tai/evals/run', { size: 'quick', skills: ['routing-accuracy', 'context'], subjects: ['apple'] });
   assert.equal(r.code, 202); assert.equal(r.body.engine, 'fixture');
   assert.equal((await call(svc, 'POST', '/tai/evals/run', { size: 'quick' })).code, 409, 'one run at a time');

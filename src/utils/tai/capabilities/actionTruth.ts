@@ -80,11 +80,13 @@ export function withActionTruth<T extends TaiResponder>(responder: T): T {
          learner's memory.remember dispatched on the turn and not refused or failed); until the turn's work has ended that
          cannot be known, so the sentence waits; with none, LocAI says nothing was kept, for every seat. */
       if (claimsKeep(sentence)) {
-        const keptHere = done.has('kept') || actionStatesFor(context.currentTurnId ?? '').some(a => a.capabilityId === 'memory.remember' && a.state !== 'failed' && a.state !== 'refused');
-        if (keptHere) return sentence;
+        const keeps = actionStatesFor(context.currentTurnId ?? '').filter(a => a.capabilityId === 'memory.remember');
+        if (done.has('kept') || keeps.some(a => a.state === 'verified')) return sentence;
         if (!finished) return null;
-        context.onRoute?.({ keepClaim: 'replaced', reason: 'She said she kept something and nothing was kept on this turn: LocAI said so (C1).' } as unknown as RoutePatch);
-        return KEEP_NOT_DONE + (/\s$/.test(sentence) ? ' ' : '');
+        // A keep that ran and whose result is not known is said as it is (v6.8.8.8 s3 A2's correction); none at all: not kept.
+        const fact = keeps.length ? `Correction: ${keeps.map(actionSentence).join(' ')}` : KEEP_NOT_DONE;
+        context.onRoute?.({ keepClaim: 'replaced', reason: 'She said she kept something and the turn records no keep done: LocAI said what it knows (C1).' } as unknown as RoutePatch);
+        return fact + (/\s$/.test(sentence) ? ' ' : '');
       }
       const verb = claimsAction(sentence);
       if (!verb) {

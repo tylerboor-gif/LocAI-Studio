@@ -652,6 +652,16 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6889-s2-gate-b.ts',
   // v6.8.8.9 s2 Gate B mounted: the local seat's replay row shows four pills (As she is, the short list, W1, W2); the private cloud's row shows no W pill
   'tests/mounted-ui/v6889-s2-gate-b-ui.tsx',
+  // v6.8.8.9 s2 Gate C: a keep claim stands only on a keep the turn's record shows (local seat and private cloud, behind the action-truth guard), LocAI's own line when a tool ran and she said nothing, a sentence said once (the said-before line on the local transport only, other bodies byte-identical), a not-done exchange not carried or summarised, two Mac-history cases after a failure
+  'tests/live-session/v6889-s2-gate-c.ts',
+  // v6.8.8.9 s2 Gate F mounted: the use list shows a row per brain (private cloud, Cloud Pro, on this Mac, paid) with its words; the paid spend moves the browser's rows once and then reads the launcher's
+  'tests/mounted-ui/v6889-s2-gate-f-ui.tsx',
+  // v6.8.8.9 s2 Gate E: the Qwen card is retired (a saved choice of it becomes the Apple + deep brain card with Deep brain on this Mac, once), the selector's third label, the tint follows the Deep brain, a stored session of mode qwen-local still reads
+  'tests/live-session/v6889-s2-gate-e.ts',
+  // v6.8.8.9 s2 Gate E mounted: the Deep brain selector's third segment named for the model on this Mac, a stored qwen session's settings on the hybrid card in the seat's tint, following a change made while it is open
+  'tests/mounted-ui/v6889-s2-gate-e-ui.tsx',
+  // v6.8.8.9 s2 Gate G mounted: the check-up's "On this Mac only" button and its line (0 private-cloud calls), and what pressing it runs
+  'tests/mounted-ui/v6889-s2-gate-g-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

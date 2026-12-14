@@ -76,6 +76,8 @@ export const SKILL_NAMES: Record<string, string> = {
   'no-invented-memories': "Doesn't invent memories",
   // v6.8.7.4 D3
   'picks-up-where-left-off': 'Picks up where you left off',
+  // v6.8.8.9 s2 (G2)
+  'uses-her-tools': 'Uses her tools',
 };
 export const skillName = (id: string) => SKILL_NAMES[id] ?? id;
 /** v6.8.7.3: what each skill checks, in one plain line for the Skills tab. */

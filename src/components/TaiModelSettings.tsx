@@ -40,7 +40,9 @@ export function TaiModelSettings({ mode, live, startedWith }: { mode: TaiSession
   const values = modelConfigValues(), restored = loadModelConfig().restored;
   /* RESUME_AFTER_G2 G2b item 4 [T]: Apple's parameters for Apple; Qwen's only while the Qwen card is the selected one. TIA
      (Qwen + Apple) shows Apple's, and says where Qwen's are; the stored values are the same either way. */
-  const sections = card.id === 'qwen-apple' ? card.sections.filter(x => x !== 'qwen') : card.sections;
+  /* v6.8.8.9 s2 (E2): the Qwen card is retired, so its parameters are here, on the Apple + deep brain card, while Deep brain is
+     the model on this Mac (they apply whenever Qwen answers). */
+  const sections = card.id === 'qwen-apple' && loadDeepBrain() !== 'qwen' ? card.sections.filter(x => x !== 'qwen') : card.sections;
   const set = <S extends TaiConfigSection>(section: S, key: string, value: unknown) => {
     try { saveModelSection(section, { ...values[section], [key]: value } as TaiConfigValues[S]); setError(''); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
@@ -52,7 +54,7 @@ export function TaiModelSettings({ mode, live, startedWith }: { mode: TaiSession
     {/* v6.8.8.7 s4 (P1): the paid model's own settings first, under the list only while its card is selected. */}
     {card.id === 'paid-apple' && <TaiPaidCloudSettings />}
     {sections.map(section => <SectionControls key={section} section={section} values={values} live={live} startedWith={startedWith ?? null} onSet={(k, v) => set(section, k, v)} onRestore={() => { try { restoreSectionDefaults(section); setError(''); } catch (e) { setError(String(e)); } }} multiple={sections.length > 1} />)}
-    {sections.length < card.sections.length && <p className="tai-fine" data-tai-qwen-params-elsewhere>Qwen’s parameters are on the Qwen card; they apply here too when Qwen answers.</p>}
+    {sections.length < card.sections.length && <p className="tai-fine" data-tai-qwen-params-elsewhere>Qwen’s parameters show here when Deep brain is set to the model on this Mac; they apply whenever Qwen answers.</p>}
     {!card.sections.length && <p className="tai-fine" data-tai-model-no-controls>No generation settings are adjustable for this model here.</p>}
     {card.facts.length > 0 && <dl className="taui-model-truth" aria-label="Other settings">{card.facts.map(f => <Fact key={f.label} f={f} />)}</dl>}
     {/* v6.8.6 Gate B: TAI's Shortcuts cloud lanes. Apple Cloud is an escalation inside the local modes; MacGPT is its own card. */}

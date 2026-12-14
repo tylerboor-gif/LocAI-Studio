@@ -5,7 +5,7 @@ import { newTaiSession, reduceTaiSession } from '../../src/utils/tai/sessionProt
 import { saveTaiTranscript, loadTaiTranscript, taiHistoryIndex, setTaiHistoryPreferences, deleteTaiTranscripts, reviewTaiTranscript, taiTranscriptRecord, createTaiTranscriptRecorder } from '../../src/utils/tai/transcriptStore';
 import { taiTranscriptJson, taiTranscriptMarkdown } from '../../src/utils/tai/transcriptExport';
 import { idbGetStrict, idbAtomicUpdate, __forceIdbOpenNullForTests, __resetIdbOpenForTests } from '../../src/utils/idb';
-let network=0;globalThis.fetch=(async()=>{network++;throw Error('No network');}) as typeof fetch;
+let network=0;globalThis.fetch=(async(url?:unknown)=>{if(!String(url).startsWith('/launcher/tai/use/'))network++;throw Error('No network');}) as typeof fetch; // v6.8.8.9 s2 (rule 19, F1): saving a conversation reads its paid spend, which reads the launcher's own rows once (/launcher/tai/use/paid/rows, loopback, numbers): that is not a network call
 const at=Date.parse('2026-10-14T12:00:00Z');
 let s=newTaiSession({sessionId:'persist-qwen-1',mode:'qwen-local',at,epoch:1});
 const emit=(e:any)=>{s=reduceTaiSession(s,{...e,epoch:1,at:at+100});};
