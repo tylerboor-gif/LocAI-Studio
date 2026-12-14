@@ -1,3 +1,22 @@
+# v6.8.8.9: session 2 at its PAUSE (Qwen's first turn warm, three wordings measured, every brain's use in one place; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
+
+Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md) (Ty's of 12-14, session 2 rewritten). Kickoff: [SESSION_2](docs/build-contract/v6.8.8.9/SESSION_2.md). Report: [GATE_S2](docs/build-contract/v6.8.8.9/GATE_S2.md). `package.json` still reads 6.8.8.8 until the close session. Starts from `b85ddd33` (session 1's PAUSE, CI run 49347345949 green).
+
+## v6.8.8.9 session 2
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift changed. Status: at its PAUSE, waiting on Ty's run ([RESUME](RESUME.md)). Her tools stay behind "Qwen uses her tools (trial)"; with it off a request to Qwen is what it was. The private cloud's and the paid brain's requests are unchanged (tested per gate).
+
+| Gate | State |
+|---|---|
+| Gate 0 (the trial switch at a conversation's start; the judge's two holes, the 12-14 run re-judged 22 of 30; the Evaluations pre-flight line not new) | saved `52db30ee` `[skip ci]`; CI with the session's code push |
+| Gate A (the first warm read carries her tools; her fitted note rides with the turn; the next start read after a tool turn; the checkpoint-interval measure; first and later turns apart) | as above |
+| Gate B (three wordings per seat, their pills, `turns-30`, the fixed rule) | as above; push check found two defects, fixed in `1cb8dc82` |
+| Gate C (keep claims checked for every seat; LocAI's line when she says nothing after a tool; a sentence once; a not-done exchange not carried) | `6353e2bd`; push check found two defects, fixed in `4b2a8d81` |
+| Gate F (paid and local use in the launcher, moved once; a row per brain; a paid receipt's fields) | `75bb59b7` |
+| Gate E (the Qwen card retired; the selector's third choice from the profile; the seat's tint) | `6a7769ee`; push check found Qwen's parameters unreachable, fixed in `4b2a8d81` |
+| Gate G ("On this Mac only"; "Uses her tools") | `99089c16`; push check found the skill's missing name, fixed in `4b2a8d81` |
+| PAUSE | waits on Ty's run (RESUME steps 1 to 6) |
+
 # v6.8.8.9: session 1 at its PAUSE (Qwen takes the deep seat with her tools; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
 
 From `main` after PR #127 (v6.8.8.8 merged). Branch `claude/gifted-bardeen-lzshfb`. Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_1](docs/build-contract/v6.8.8.9/SESSION_1.md). Report: [GATE_S1](docs/build-contract/v6.8.8.9/GATE_S1.md). `package.json` still reads 6.8.8.8 until the close session.
