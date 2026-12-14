@@ -151,6 +151,11 @@ proves({ ...C, id: 'v6888.s10z.f7.replace_overwrite_reset_sign_out_and_log_out_a
   for (const name of ['Logo', 'Resettle', 'Replacement', 'Log In', 'Signal Out']) { assert.equal(handsControlCategory(name), null, name); assert.notEqual(handsPressConsent(handsControlCategory(name), 'free'), 'card', name); }
   assert.ok(['replace', 'overwrite', 'reset', 'sign out', 'log out'].every(w => HANDS_CONTROL_SAFETY.delete.includes(w)));
 });
+proves({ ...C, id: 'v6888.s10z.f7.a_menu_path_is_classed_by_every_item_of_it', sourceRef: 'hands-acts.mjs handsControlCategory (every item of the path); HandsRules.swift held equal by the hands-rules sim' }, () => {
+  assert.equal(handsControlCategory('File › Revert To › Last Saved Version'), 'delete', 'an item under Revert To is classed by its menu');
+  assert.equal(handsControlCategory('File › Share › AirDrop'), 'send', 'an item under Share is classed by its menu');
+  for (const name of ['File › Revert To › Last Saved Version', 'File › Share › AirDrop']) for (const pill of ['ask', 'free']) assert.equal(handsPressConsent(handsControlCategory(name), pill), 'card', `${name} on ${pill}`);
+});
 
 /* ───────────────────────── SOURCE ONLY: the Swift (not a run) ───────────────────────── */
 const root = process.cwd(), read = (p: string) => readFileSync(join(root, p), 'utf8');

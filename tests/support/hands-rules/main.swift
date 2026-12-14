@@ -107,6 +107,7 @@ check(handsControlWords("Caf\u{00E9} Reply") == ["cafe", "reply"] && handsContro
 let categoryCases: [(String, String?)] = [("Send", "send"), ("Pay Now", "pay"), ("Don\u{2019}t Save", "delete"), ("File \u{203A} Move to Trash", "delete"), ("File \u{203A} New", nil), ("New Document", nil), ("Sender", nil), ("Checkout", "pay"), ("Check Out", "pay"), ("Clear History", "delete"), ("Post", "send"), ("Reply All", "send"), ("Empty Trash", "delete"), ("Subscribe", "pay"),
     // s10Z (F7)
     ("Replace", "delete"), ("Overwrite existing", "delete"), ("Reset All", "delete"), ("Sign Out", "delete"), ("Log Out", "delete"), ("File \u{203A} Revert To", "delete"),
+    ("File \u{203A} Revert To \u{203A} Last Saved Version", "delete"), ("File \u{203A} Share \u{203A} AirDrop", "send"),
     ("Logo", nil), ("Resettle", nil), ("Replacement", nil), ("Signal Out", nil), ("Out", nil), ("Log In", nil)]
 for (name, kind) in categoryCases { check(handsControlCategory(name) == kind, "category of \(name) is \(kind ?? "none")") }
 check(["ask", "free", "x"].allSatisfy { handsPressConsent(category: nil, pressing: $0, windowSensitive: true) == "refused" && handsPressConsent(category: "pay", pressing: $0, windowSensitive: true) == "refused" }, "a sensitive window is refused first")
