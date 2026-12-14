@@ -1,11 +1,11 @@
-// ── TaiDocumentCard.tsx (v6.8.8.9 session 3, Gate D4.2) — what her document tool made, on its turn ─────────────────────
+// ── components/TaiDocumentCard.tsx (v6.8.8.9 session 3, Gate D4.2; rendered by the host: components/tai holds no launcher call) — what her document tool made, on its turn ─────────────────────
 // In the conversation's existing card style (the draft recipe's: .tai-recipe), no new layout: the file's name, what LocAI
 // did in one line (from its own result, route.document), "Preview" (a Word file through docx-preview; the others as their
 // numbered parts) and "Reveal in Finder". Nothing is shown for a turn whose document tool did not write anything.
 import { useState } from 'react';
-import { DocxOriginalView } from '../DocxOriginalView';
-import { docCall, partLine, type DocumentPart } from '../../utils/tai/documents/inPlay';
-import type { TaiTurnRoute } from '../../utils/tai/sessionProtocol';
+import { DocxOriginalView } from './DocxOriginalView';
+import { docCall, partLine, type DocumentPart } from '../utils/tai/documents/inPlay';
+import type { TaiTurnRoute } from '../utils/tai/sessionProtocol';
 
 type Doc = NonNullable<TaiTurnRoute['document']>;
 type Shown = { kind: 'docx'; blob: Blob } | { kind: 'parts'; lines: string[]; more: boolean } | { kind: 'failed'; why: string };

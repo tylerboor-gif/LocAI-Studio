@@ -1,6 +1,10 @@
 import { launcherClaims, registerActionClaimTransport } from '../utils/tai/capabilities/actionClaims';
 import { readHeyTia, subscribeHeyTia, heyTiaRevision, heyTiaRearms, heyTiaWantsListening, HEY_TIA_MINUTES } from '../utils/tai/ambient/heyTia';   // v6.8.8.7 s4 (D3)
-import { TaiDocumentCard } from './tai/TaiDocumentCard';   // v6.8.8.9 s3 (D4.2)
+import { TaiDocumentCard } from './TaiDocumentCard';
+import { attachDocument, attachedDocument, clearAttachedDocument, DOCUMENT_ATTACH_TYPES, isDocumentFile, subscribeAttachedDocument } from '../utils/tai/documents/inPlay';
+import type { TaiDocumentAttach } from './tai/TaiImageDrop';
+/** v6.8.8.9 s3 (D4.1): the composer's document attach, handed to TIA's image drop (components/tai calls no launcher). */
+const TAI_DOCUMENT_ATTACH: TaiDocumentAttach = { types: DOCUMENT_ATTACH_TYPES, isDocument: isDocumentFile, attach: f => attachDocument(f), attached: attachedDocument, subscribe: subscribeAttachedDocument, clear: clearAttachedDocument };   // v6.8.8.9 s3 (D4.2)
 import { TaiTermsCards, useBookings, useTermsShown } from './TaiTermsCard';
 import { watchNativeBuilding } from '../utils/tai/nativeBuilding';
 import { ErrandPill } from './TaiErrandPill';
@@ -812,7 +816,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         renderSettings={facts.settingsRailEl && labActive ? node => createPortal(node, facts.settingsRailEl!) : undefined}
         workingMode={<TaiWorkingMode local={['apple-intelligence', 'qwen-apple', 'qwen-local', 'qwen-text'].includes(composerMode)} />}
         setup={<TaiSetupCard session={session} local={['apple-intelligence', 'qwen-apple', 'qwen-local', 'qwen-text'].includes(composerMode)} onOpenCapabilities={() => facts.requestView?.('tai-capabilities')} />}
-        imageDraft={onTaiImageDraft ? { context: radialContext, onOpenDraft: onTaiImageDraft, onReadText: readImageText, onAskTai: text => { noteReplacingCause('replaced'); void controller.say(`Here is text read from an image I gave you:\n\n${text.slice(0, 4000)}`); },
+        imageDraft={onTaiImageDraft ? { context: radialContext, onOpenDraft: onTaiImageDraft, onReadText: readImageText, documents: TAI_DOCUMENT_ATTACH, onAskTai: text => { noteReplacingCause('replaced'); void controller.say(`Here is text read from an image I gave you:\n\n${text.slice(0, 4000)}`); },
           // v6.8.8.2 R2: "Ask TIA" about the picture itself: armed as a look (giveLook), then his typed question or next turn takes it.
           onAskImage: async (uri, name, question) => {
             const why = !lookSessionLive ? 'Start a conversation with TIA first, then ask her about the picture.' : lookUnsupportedReason(session.mode);

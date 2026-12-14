@@ -209,7 +209,7 @@ export interface TaiCompanionProps {
   setup?: ReactNode;
   /** Existing Tuning Diagnostics owns reaction previews; no session or graphics authority is duplicated. */
   diagnosticsHost?: HTMLElement | null;
-  imageDraft?: Pick<TaiImageDropProps, 'context' | 'onOpenDraft' | 'onReadText' | 'onAskTai' | 'onAskImage'>;
+  imageDraft?: Pick<TaiImageDropProps, 'context' | 'onOpenDraft' | 'onReadText' | 'onAskTai' | 'onAskImage' | 'documents'>;
   /** v6.8.5.1 (#59) — the current look as the host reports it; drives TAI's aperture/scan only. */
   vision?: { kind: HorizonVisionKind; stage: HorizonVisionStage; note: string | null };
   /** v6.8.5.1 (#57) — the owner's saved look (host-read) and how to save one. The host owns storage; this view only
