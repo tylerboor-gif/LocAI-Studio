@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MEDIA_SCRIPT_LIMITS, MEDIA_PLAY_PAGE_DEADLINE_MS } from './media-limits.mjs';
+import { MEDIA_SCRIPT_LIMITS, MEDIA_LAUNCH_LIMITS, MEDIA_PLAY_PAGE_DEADLINE_MS } from './media-limits.mjs';
 
 const read = rel => readFileSync(new URL(rel, import.meta.url), 'utf8');
 const media = read('./Senses/MediaModule.swift'), runner = read('./Shared/AppleScriptRunner.swift'), commands = read('../../src/utils/tai/mac/commands.ts');
@@ -14,6 +14,22 @@ test('the Swift constants equal MEDIA_SCRIPT_LIMITS', () => {
   assert.equal(constant('MEDIA_EVENT_TIMEOUT_SECONDS'), MEDIA_SCRIPT_LIMITS.appleEventTimeoutSeconds);
   assert.equal(constant('MEDIA_SCRIPT_DEADLINE_MS'), MEDIA_SCRIPT_LIMITS.deadlineMs);
   assert.equal(constant('MEDIA_KILL_GRACE_MS'), MEDIA_SCRIPT_LIMITS.killGraceMs);
+});
+test('the Swift launch constants equal MEDIA_LAUNCH_LIMITS (s10Z, F4)', () => {
+  assert.equal(constant('MEDIA_LAUNCH_EVENT_TIMEOUT_SECONDS'), MEDIA_LAUNCH_LIMITS.appleEventTimeoutSeconds);
+  assert.equal(constant('MEDIA_LAUNCH_DEADLINE_MS'), MEDIA_LAUNCH_LIMITS.deadlineMs);
+  assert.ok(Object.isFrozen(MEDIA_LAUNCH_LIMITS));
+  assert.ok(MEDIA_LAUNCH_LIMITS.appleEventTimeoutSeconds * 1000 < MEDIA_LAUNCH_LIMITS.deadlineMs, 'the launch Apple Event ends before its child does');
+});
+test('the launch script is bounded by the launch constant and launches before it asks; a play runs ready( before its script (s10Z, F4)', () => {
+  const launch = fn(media, 'mediaLaunchScript');
+  assert.match(launch, /with timeout of \\\(MEDIA_LAUNCH_EVENT_TIMEOUT_SECONDS\) seconds/);
+  assert.match(launch, /launch\\n/);
+  assert.match(launch, /end timeout/);
+  assert.match(media, /runOsaScript\(mediaLaunchScript\(app: name\), deadlineMs: MEDIA_LAUNCH_DEADLINE_MS, graceMs: MEDIA_KILL_GRACE_MS/, 'the launch runs on its own clock');
+  const named = media.indexOf('ready(call, app: app, { search(true) })'), script = media.indexOf('musicPlayScript(term: term, kind: kind)', named);
+  assert.ok(named > 0 && script > named, 'the named play starts the app first, then runs the play script');
+  assert.match(media, /ready\(call, app: app, \{ call\.finish\(\[[^\n]*"launchTimedOut": true/, 'the control play says launchTimedOut when the launch ran out of time');
 });
 test('the limits are frozen and ordered: an Apple Event ends before the child does', () => {
   assert.ok(Object.isFrozen(MEDIA_SCRIPT_LIMITS));
@@ -53,6 +69,11 @@ test('runOsaScript: /usr/bin/osascript with the one argument "-", the script on 
   assert.match(run, /input\.fileHandleForWriting\.write\(contentsOf: Data\(source\.utf8\)\)/);
   assert.match(runner, /proc\.terminate\(\)[\s\S]*kill\(pid, SIGKILL\)/, 'terminate first, SIGKILL after the grace');
   assert.match(runner, /func osaErrorNumber/);
+});
+test('the page deadline covers the launch, the play and the kill grace of each (s10Z, F4)', () => {
+  const whole = MEDIA_LAUNCH_LIMITS.deadlineMs + MEDIA_SCRIPT_LIMITS.deadlineMs + MEDIA_SCRIPT_LIMITS.killGraceMs * 2;
+  assert.ok(MEDIA_PLAY_PAGE_DEADLINE_MS > whole, `${MEDIA_PLAY_PAGE_DEADLINE_MS} is not over ${whole}`);
+  assert.ok(MEDIA_PLAY_PAGE_DEADLINE_MS > MEDIA_LAUNCH_LIMITS.deadlineMs + MEDIA_SCRIPT_LIMITS.deadlineMs, 'at least the two bounds');
 });
 test('the page deadline is longer than the whole bound and its kill grace; commands.ts uses it for the play and has no bare 20000', () => {
   assert.ok(MEDIA_PLAY_PAGE_DEADLINE_MS > MEDIA_SCRIPT_LIMITS.deadlineMs + MEDIA_SCRIPT_LIMITS.killGraceMs);

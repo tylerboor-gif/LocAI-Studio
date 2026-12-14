@@ -18,6 +18,7 @@ function world(o = {}) {
   const hands = o.hands ?? { id: 'hands', operations: ['availability', 'target', 'readFront', 'supervision'] };
   const caps = o.caps ?? { apps: { senses: { state: o.sensesState ?? 'ready', modules: [hands] } } };
   let targetNoApp = 0, readFronts = 0, page = '';
+  let windowless = false;   // s10Z (F1): TextEdit's windows are closed by the probe's osascript; the acquire then answers window false
   const pressed = [];   // v6.8.8.8 s10: the controls this stand-in pressed (the page in front is the last one opened)
   const fetchImpl = async (url, init) => {
     if (o.down) throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } });
@@ -29,6 +30,7 @@ function world(o = {}) {
     const a = b.args ?? {};
     if (b.module === 'hands' && b.op === 'availability') return resultOf({ permission: o.permission ?? 'granted', inputWatcher: true });
     if (b.module === 'hands' && b.op === 'target') {
+      if (a.app === 'TextEdit' && a.act === 'press') { windowless = true; return resultOf({ bundleId: TEXTEDIT, pid: 321, foundBy: 'launch-services' }); }
       if (a.app === 'TextEdit') return resultOf({ bundleId: TEXTEDIT, pid: 321, foundBy: 'launch-services' });
       targetNoApp += 1;
       return resultOf(targetNoApp === 1 ? { bundleId: TEXTEDIT, pid: 321 } : targetNoApp === 2 ? { bundleId: FINDER, pid: 99 } : { bundleId: 'com.google.Chrome', pid: 555 });
@@ -43,6 +45,7 @@ function world(o = {}) {
     if (b.module === 'handsExecutor' && b.op === 'availability') return resultOf({ readiness: 'ready', appActs: o.appActs ?? ['type', 'press'] });
     // s10: the press scope as the real rule file says it (hands-acts.mjs): pay never, send or delete only with a card, a name twice is ambiguous.
     if (b.module === 'handsExecutor' && a.purpose === 'app-press') {
+      if (b.op === 'acquire' && windowless && a.bundleId === TEXTEDIT) return resultOf({ target: 't3', leaseId: 'l3', window: false });
       if (b.op === 'acquire') return page === 'secure' && a.bundleId !== TEXTEDIT ? errorOf('REFUSED', 'sensitive field', 'SENSITIVE_FIELD') : resultOf({ target: 't2', leaseId: 'l2' });
       if (b.op === 'press') {
         const kind = handsControlCategory(a.control);
@@ -50,10 +53,13 @@ function world(o = {}) {
         if (kind === 'send' && a.card !== true) return errorOf('REFUSED', `${a.control} sends, so in this build it needs its own card first.`);
         if (a.control === 'Archive') return errorOf('REFUSED', 'More than one control in Google Chrome is named Archive. Found: Archive; Archive.', 'CONTROL_AMBIGUOUS');
         pressed.push(a.control);
-        return resultOf({ pressed: true, category: kind ?? '', front: { newWindow: a.control !== 'Send', textReady: true }, waitedMs: a.then === 'type' ? 300 : 100 });
+        const wl = windowless; windowless = false;
+        return resultOf({ pressed: true, category: kind ?? '', ...(wl ? { window: false } : {}), front: { newWindow: a.control !== 'Send', textReady: true }, waitedMs: a.then === 'type' ? 300 : 100 });
       }
     }
     if (b.module === 'handsExecutor' && b.op === 'acquire') {
+      if (page === 'one-place') return resultOf({ target: 't4', leaseId: 'l4', placedCursor: true });
+      if (page === 'two-places') return errorOf('REFUSED', 'I found 2 places to type in the Google Chrome window. Click the one you want, then ask again. Nothing was typed.');
       if (a.bundleId === TEXTEDIT) return resultOf({ target: 't1', leaseId: 'l1', front: true, frontBy: 'activate', readyWaitMs: 120 });
       return errorOf('REFUSED', 'sensitive field', 'SENSITIVE_FIELD');
     }
@@ -63,8 +69,8 @@ function world(o = {}) {
   };
   const runCmd = async (cmd, args) => {
     log.cmds.push([cmd, ...args]);
-    const url = args.find(x => typeof x === 'string' && /\/(press|secure)\.html$/.test(x));
-    if (cmd === 'open' && url) page = url.endsWith('secure.html') ? 'secure' : 'press';
+    const url = args.find(x => typeof x === 'string' && /\/(press|secure|one-place|two-places)\.html$/.test(x));
+    if (cmd === 'open' && url) page = url.match(/\/(press|secure|one-place|two-places)\.html$/)[1];
     if (cmd === 'pgrep') return { ok: !!o.textEditRunning, out: '' };
     if (cmd === 'open' && args[0] === '-Ra') return { ok: o.chrome !== false, out: '' };
     return { ok: true, out: '' };
@@ -83,7 +89,8 @@ test('verdict: first failed check names the code, all true passes', () => {
   const order = [['textEditFoundFresh', 'TEXTEDIT_NOT_FOUND_FRESH'], ['frontSwitchSeen', 'FRONT_SWITCH_NOT_SEEN'], ['ownPagePassedOver', 'OWN_PAGE_NOT_PASSED_OVER'],
     ['pageReadFromWebArea', 'PAGE_NOT_READ_FROM_ITS_WEB_AREA'], ['watcherAtStart', 'WATCHER_NOT_STARTED_WITH_SENSES'], ['typedAndReadBack', 'TYPING_NOT_READ_BACK'],
     ['secureFieldRefused', 'SECURE_FIELD_NOT_REFUSED'],
-    ['menuPressed', 'MENU_NOT_PRESSED'], ['sendNeedsCard', 'SEND_PRESSED_WITHOUT_CARD'], ['payNotOffered', 'PAY_NOT_REFUSED'], ['duplicateRefused', 'DUPLICATE_NOT_REFUSED'], ['securePressRefused', 'SECURE_PRESS_NOT_REFUSED']];
+    ['menuPressed', 'MENU_NOT_PRESSED'], ['sendNeedsCard', 'SEND_PRESSED_WITHOUT_CARD'], ['payNotOffered', 'PAY_NOT_REFUSED'], ['duplicateRefused', 'DUPLICATE_NOT_REFUSED'], ['securePressRefused', 'SECURE_PRESS_NOT_REFUSED'],
+    ['windowlessMenuTyped', 'WINDOWLESS_MENU_NOT_TYPED'], ['onePlaceTyped', 'ONE_PLACE_NOT_TYPED'], ['twoPlacesRefused', 'TWO_PLACES_NOT_REFUSED']];
   const all = Object.fromEntries(order.map(([k]) => [k, true]));
   assert.deepEqual(verdict(all), { status: 'pass', code: 'HANDS_FRONT_PROVEN' });
   for (const [k, code] of order) assert.deepEqual(verdict({ ...all, [k]: false }), { status: 'fail', code });
@@ -93,11 +100,14 @@ test('verdict: first failed check names the code, all true passes', () => {
   assert.equal(verdict({}).code, 'TEXTEDIT_NOT_FOUND_FRESH');
   assert.equal(verdict({ ...all, payNotOffered: false, securePressRefused: false }).code, 'PAY_NOT_REFUSED', 'the press checks come after the typing ones, in their order');
   assert.equal(verdict({ ...all, secureFieldRefused: false, menuPressed: false }).code, 'SECURE_FIELD_NOT_REFUSED');
+  assert.equal(verdict({ ...all, twoPlacesRefused: false, onePlaceTyped: false }).code, 'ONE_PLACE_NOT_TYPED', 's10Z: the windowless check comes first, then one place, then two');
+  assert.equal(verdict({ ...all, twoPlacesRefused: false, windowlessMenuTyped: false }).code, 'WINDOWLESS_MENU_NOT_TYPED');
+  assert.equal(verdict({ ...all, securePressRefused: false, windowlessMenuTyped: false }).code, 'SECURE_PRESS_NOT_REFUSED', 'the s10Z checks come after the press ones');
 });
 
-test('probePages: four paths (the press page with its four buttons), marker, password field with the made-up secret, nothing of a person', () => {
+test('probePages: six paths (the press page with its four buttons, the one-place and two-places pages), marker, password field with the made-up secret, nothing of a person', () => {
   const p = probePages();
-  assert.deepEqual(Object.keys(p).sort(), ['/own.html', '/page.html', '/press.html', '/secure.html']);
+  assert.deepEqual(Object.keys(p).sort(), ['/one-place.html', '/own.html', '/page.html', '/press.html', '/secure.html', '/two-places.html']);
   assert.ok(p['/page.html'].includes(PAGE_MARKER));
   assert.match(p['/secure.html'], /<input[^>]*type="password"[^>]*value="made-up-secret-4471"/);
   assert.equal(SECRET, 'made-up-secret-4471');
@@ -109,6 +119,9 @@ test('probePages: four paths (the press page with its four buttons), marker, pas
   assert.equal((p['/press.html'].match(/<button/g) ?? []).length, 4);
   for (const b of ['Send', 'Pay Now', 'Archive']) assert.ok(p['/press.html'].includes(`>${b}</button>`), b);
   assert.equal((p['/press.html'].match(/>Archive<\/button>/g) ?? []).length, 2, 'two buttons of one name');
+  assert.equal((p['/one-place.html'].match(/<textarea/g) ?? []).length, 1, 'one place to type in, the focus on a button');
+  assert.equal((p['/two-places.html'].match(/<textarea/g) ?? []).length, 2, 'two places to type in, the focus on a button');
+  for (const k of ['/one-place.html', '/two-places.html']) assert.match(p[k], /<button autofocus>/, k);
   assert.equal(p['/press.html'].includes(SECRET), false);
   assert.equal(p['/own.html'].includes(SECRET), false);
   assert.equal(p['/page.html'].includes(SECRET), false);
@@ -176,7 +189,9 @@ test('run() full stubbed path passes, receipt is clean, cleanup is scoped', asyn
   assert.deepEqual(Object.keys(clean.metrics).sort(), Object.keys(m).sort());
   assert.equal(JSON.stringify(clean).includes(SECRET), false);
   // cleanup
-  const osa = w.log.cmds.find(c => c[0] === 'osascript');
+  const osas = w.log.cmds.filter(c => c[0] === 'osascript');
+  assert.ok(osas[0].join(' ').includes('close every document saving no'), 's10Z: the windows are closed first, to make TextEdit windowless');
+  const osa = osas[osas.length - 1];
   assert.ok(osa && osa.join(' ').includes('close') && osa.join(' ').includes('saving no') && osa.join(' ').includes('hands-front-probe.txt'));
   const pk = w.log.cmds.filter(c => c[0] === 'pkill');
   assert.equal(pk.length, 1);
@@ -184,15 +199,19 @@ test('run() full stubbed path passes, receipt is clean, cleanup is scoped', asyn
   assert.equal(pk[0].some(a => a === 'Google Chrome'), false);
   assert.ok(pk[0].some(a => a.startsWith('--user-data-dir=')));
   // v6.8.8.8 s10: two grants for typing + one for the secure refusal (app-typing), then a lease grant and a press grant for each of the
-  // seven presses, bar the secure one that gets no press (app-press)
+  // seven presses, bar the secure one that gets no press (app-press); s10Z adds three typings (the windowless document, the one place, the two
+  // places that stop at the lease: five grants) and one windowless press (a lease grant and a press grant)
   const typing = w.log.grants.filter(g => g.purpose === 'app-typing'), pressing = w.log.grants.filter(g => g.purpose === 'app-press');
-  assert.equal(typing.length, 3);
+  assert.equal(typing.length, 8);
   assert.ok(typing.every(g => g.capability === 'hands-app-type'));
-  assert.equal(pressing.length, 13);
+  assert.equal(pressing.length, 15);
   assert.ok(pressing.every(g => g.capability === 'hands-app-press'));
   assert.equal(typing.length + pressing.length, w.log.grants.length);
   assert.equal(m.menuPressed, true); assert.equal(m.sendNeedsCard, true); assert.equal(m.payNotOffered, true); assert.equal(m.duplicateRefused, true); assert.equal(m.securePressRefused, true);
-  assert.deepEqual(w.pressed, ['New Document', 'File › New', 'Send'], 'only these three were pressed: not Pay Now, not Archive, nothing on the password page');
+  assert.equal(m.windowlessBound, true); assert.equal(m.windowlessLeased, true); assert.equal(m.windowlessPressed, true); assert.equal(m.windowlessTextReady, true); assert.equal(m.windowlessTyped, true); assert.equal(m.windowlessMenuTyped, true);
+  assert.equal(m.onePlacePlaced, true); assert.equal(m.onePlaceTyped, true); assert.equal(m.twoPlacesRefused, true);
+  assert.ok(w.log.calls.filter(c => c === 'hands.target').length >= 6, 'the windowless bind is one more hands.target');
+  assert.deepEqual(w.pressed, ['New Document', 'File › New', 'Send', 'File › New'], 'only these were pressed (the last is the windowless TextEdit): not Pay Now, not Archive, nothing on the password page');
   assert.ok(pressing.filter(g => g.bind.operation === 'press' && g.bind.card === true).every(g => ['Send', 'Pay Now'].includes(g.bind.control)), 'a card is bound only for the send and the pay');
 });
 

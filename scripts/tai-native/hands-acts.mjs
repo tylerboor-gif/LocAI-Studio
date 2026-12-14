@@ -72,14 +72,15 @@ export function handsControlWords(name) {
   return String(name ?? '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/['\u2019]/g, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 }
 /** s10 (H4): which kind a control is ('pay', 'send', 'delete'), or null: the first kind, in that order, one of whose entries
- *  is a run of whole words of its name. A menu path is classed by its last item ("File › Move to Trash" is delete). Pure. */
+ *  is a run of whole words of its name. s10Z (F7): a menu path is classed by every item of it, so an item under "Revert To"
+ *  or "Share" is classed by its menu too ("File › Revert To › Last Saved Version" is delete); before, by its last item only,
+ *  it got no card. Pure. */
 export function handsControlCategory(name) {
-  const last = String(name ?? '').split(HANDS_PATH_SEPARATOR).map((x) => x.trim()).filter(Boolean).at(-1) ?? '';
-  const words = handsControlWords(last);
+  const items = String(name ?? '').split(HANDS_PATH_SEPARATOR).map((x) => x.trim()).filter(Boolean).map(handsControlWords);
   for (const kind of HANDS_CONTROL_KINDS) {
     for (const entry of HANDS_CONTROL_SAFETY[kind]) {
       const run = handsControlWords(entry);
-      for (let i = 0; i + run.length <= words.length; i++) if (run.every((w, j) => words[i + j] === w)) return kind;
+      for (const words of items) for (let i = 0; i + run.length <= words.length; i++) if (run.every((w, j) => words[i + j] === w)) return kind;
     }
   }
   return null;

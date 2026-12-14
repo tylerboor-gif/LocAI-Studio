@@ -132,7 +132,9 @@ await provesAsync({ ...C, id: 'v6887.s5.f6.readCommand_reads_a_pair_in_his_order
   const d = await go([{ name: 'shortcut', arguments: { shortcut: 'Yurt Lights On' } }, open('Calendar')]);
   assert.deepEqual(d.r.commands, [{ kind: 'shortcut', name: 'Yurt Lights On' }, { kind: 'open_app', name: 'Calendar' }]);
   const e = await go([open('Notes'), open('Notes')]);
-  assert.deepEqual(e.r.commands, [{ kind: 'open_app', name: 'Notes' }, { kind: 'open_app', name: 'Notes' }], 'the same kind twice');
+  assert.deepEqual(e.r.commands, [{ kind: 'open_app', name: 'Notes' }], 'the same call twice is one call (s10Z F5f)');
+  const e2 = await go([open('Notes'), open('Calendar')]);
+  assert.deepEqual(e2.r.commands, [{ kind: 'open_app', name: 'Notes' }, { kind: 'open_app', name: 'Calendar' }], 'the same kind twice, with different names: both');
   // what is not a pair
   const one = await go([open('Music')]); assert.deepEqual(one.r.commands, [{ kind: 'open_app', name: 'Music' }]); assert.equal(one.log.length, 1);
   const badSecond = await go([open('Music'), { name: 'media', arguments: { app: 'music', action: 'stop' } }]); assert.deepEqual(badSecond.r.commands, [], 'a second the host cannot use: all of what he named or none, the turn goes on');

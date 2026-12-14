@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSensesTwins, FIXTURE_LIBRARY } from './fixture-senses.mjs';
-import { MEDIA_SCRIPT_LIMITS } from './media-limits.mjs';
+import { MEDIA_SCRIPT_LIMITS, MEDIA_LAUNCH_LIMITS, MEDIA_PLAY_PAGE_DEADLINE_MS } from './media-limits.mjs';
 
 const run = (twin, op, args = {}) => new Promise(resolve => twin.invoke({ op, args, finish: v => resolve({ ok: true, value: v }), fail: (code, message, cls) => resolve({ ok: false, code, message, cls }) }));
 const media = (...behave) => createSensesTwins({ behave: new Set(behave), now: () => Date.UTC(2031, 0, 6, 9) }).media;
@@ -134,4 +134,28 @@ test('S9A C1 media.play without library:true: no name and no matchedBy, and it p
   assert.equal(ok.value.name, undefined); assert.equal(ok.value.matchedBy, undefined); assert.equal(ok.value.played, true);
   const sp = await run(m, 'play', { app: 'spotify', what: HIT.title, kind: 'song', library: true });
   assert.equal(sp.value.matchedBy, undefined, 'the library is Music\'s only');
+});
+
+// v6.8.8.8 session 10Z (F4): behave music-not-running: Music is started and answered first, then the play runs and plays; music-launch-hangs:
+// Music did not answer within the launch's bound: its search, said as out of time, never played late.
+test('F4 music-not-running: a named play plays and says how long the launch took; a play with Music running says none', async () => {
+  const m = media('music-not-running');
+  const r = await run(m, 'play', { app: 'music', what: HIT.title, kind: 'song' });
+  assert.equal(r.ok, true); assert.equal(r.value.played, true); assert.equal(r.value.state, 'playing'); assert.equal(r.value.launchedMs, 2400); assert.equal(r.value.timedOut, undefined);
+  assert.deepEqual(m.played.map(p => [p.played, p.launchedMs]), [[true, 2400]]);
+  const running = await run(media(), 'play', { app: 'music', what: HIT.title, kind: 'song' });
+  assert.equal(running.value.played, true); assert.equal('launchedMs' in running.value, false);
+  const other = await run(m, 'play', { app: 'spotify', what: HIT.title, kind: 'song' });
+  assert.equal('launchedMs' in other.value, false, 'only Music is the not-running app');
+});
+test('F4 music-launch-hangs: not played, searched and timedOut, ended at the launch bound; Spotify and a next play without the hang are unaffected', async () => {
+  const m = media('music-launch-hangs');
+  const r = await run(m, 'play', { app: 'music', what: HIT.title, kind: 'song' });
+  assert.equal(r.ok, true); assert.equal(r.value.played, false); assert.equal(r.value.searched, true); assert.equal(r.value.timedOut, true);
+  assert.equal(m.played[0].played, false); assert.equal(m.played[0].launchEndedAtMs, MEDIA_LAUNCH_LIMITS.deadlineMs); assert.equal(m.played[0].endedAtMs, undefined, 'the launch ran out, not the play');
+  assert.equal((await run(m, 'play', { app: 'spotify', what: HIT.title, kind: 'song' })).value.timedOut, undefined);
+  assert.equal((await run(media(), 'play', { app: 'music', what: HIT.title, kind: 'song' })).value.played, true);
+});
+test('F4 the page deadline covers the stand-in\'s longest answer: the launch bound, the play bound and their kill graces', () => {
+  assert.ok(MEDIA_PLAY_PAGE_DEADLINE_MS > MEDIA_LAUNCH_LIMITS.deadlineMs + MEDIA_SCRIPT_LIMITS.deadlineMs + 2 * MEDIA_SCRIPT_LIMITS.killGraceMs);
 });

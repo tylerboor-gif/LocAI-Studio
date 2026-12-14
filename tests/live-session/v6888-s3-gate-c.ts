@@ -165,7 +165,8 @@ proves({ ...C, id: 'v6888.s3.c3.browserTarget_builds_http_and_https_addresses_an
   assert.deepEqual(search('cheap projectors & screens'), { url: 'https://www.google.com/search?q=cheap%20projectors%20%26%20screens', what: 'Google for “cheap projectors & screens”', note: null }, 'the words are encoded');
   assert.deepEqual(search('projectors', 'DuckDuckGo'), { url: 'https://duckduckgo.com/?q=projectors', what: 'DuckDuckGo for “projectors”', note: null }, 'a named engine LocAI holds');
   assert.equal((search('projectors', 'Duck Duck Go') as { url: string }).url, 'https://duckduckgo.com/?q=projectors', 'spaces and case in the name do not matter'); assert.equal((search('x', 'Bing Search') as { url: string }).url, 'https://www.bing.com/search?q=x');
-  assert.deepEqual(search('projectors', 'Frobnitz'), { url: 'https://www.google.com/search?q=projectors', what: 'Google for “projectors”', note: 'I don\'t have an address for Frobnitz, so I searched Google.' }, 'an engine she does not hold: Google, and she says so');
+  // v6.8.8.8 s10Z (F5g): an engine she holds no address for is refused, with the engines she can search; it no longer goes to Google.
+  const refusedEngine = search('projectors', 'Frobnitz'); assert.ok('refused' in refusedEngine, 'an engine she does not hold is refused, not sent to Google'); assert.match((refusedEngine as { refused: string }).refused, /^I don't have an address for searching Frobnitz; I can search Google, Bing, DuckDuckGo/);
   assert.equal((search('projectors', '  ') as { note: string | null }).note, null, 'no engine named is no note');
   for (const e of Object.values(SEARCH_ENGINES)) assert.match(e.url, /^https:\/\//, `${e.name} is https`);
   // v6.8.8.8 s7B (F2a): YouTube is an engine, so "go to YouTube and play <song>" can search it.
@@ -190,7 +191,7 @@ proves({ ...C, id: 'v6888.s3.c3.the_call_carries_the_browser_he_named_and_her_li
   assert.equal(doneLine(named as never, { opened: true, browser: 'Google Chrome' }), 'Searched Google for “projectors” in Google Chrome.');
   assert.equal(doneLine({ kind: 'browser', browser: null, action: 'open', target: 'example.com', engine: null } as never, { opened: true, browser: 'Safari' }), 'Opened example.com in Safari.', 'the browser Senses reports, when he named none');
   assert.equal(doneLine({ kind: 'browser', browser: null, action: 'open', target: 'example.com', engine: null } as never, { opened: true }), 'Opened example.com in your browser.');
-  assert.equal(doneLine({ kind: 'browser', browser: null, action: 'search', target: 'projectors', engine: 'Frobnitz' } as never, { opened: true, browser: 'Safari' }), 'Searched Google for “projectors” in Safari. I don\'t have an address for Frobnitz, so I searched Google.');
+  assert.match(doneLine({ kind: 'browser', browser: null, action: 'search', target: 'projectors', engine: 'Frobnitz' } as never, { opened: true, browser: 'Safari' }), /^I don't have an address for searching Frobnitz; I can search Google, Bing/, 'an engine she does not hold: no Google search is claimed (s10Z F5g)');
 });
 
 await provesAsync({ ...C, id: 'v6888.s3.c3.a_refused_address_sends_nothing_and_an_allowed_one_reaches_senses_open_url', sourceRef: 'mac/commands.ts step (refused), browser executor (Senses apps op openURL)' }, async () => {

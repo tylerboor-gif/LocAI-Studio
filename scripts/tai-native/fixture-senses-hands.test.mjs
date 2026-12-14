@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSensesTwins } from './fixture-senses.mjs';
 import { NATIVE_OPERATIONS } from './native-operations.mjs';
-import { HANDS_TYPE_STEP_MAX_CHARS, HANDS_READ_MAX_CHARS, HANDS_READ_CONTROLS_MAX } from './hands-acts.mjs';
+import { HANDS_TYPE_STEP_MAX_CHARS, HANDS_READ_MAX_CHARS, HANDS_READ_CONTROLS_MAX, handsPlacesLine } from './hands-acts.mjs';
 
 const run = (twin, op, args = {}) => new Promise(resolve => twin.invoke({ op, args, finish: v => resolve({ ok: true, value: v }), fail: (code, message, cls, details) => resolve({ ok: false, code, message, cls, details }) }));
 const twins = (...behave) => createSensesTwins({ behave: new Set(behave), now: () => Date.UTC(2031, 0, 6, 9) });
@@ -322,4 +322,39 @@ test('S10 H3 readFront returns controls (at most HANDS_READ_CONTROLS_MAX), and t
   const tg = await run(t.hands, 'target', {});
   assert.equal(tg.ok, true); assert.equal(typeof tg.value.window, 'string'); assert.ok(tg.value.window.length > 0);
   assert.deepEqual((await run(twins().hands, 'readFront', {})).value.controls, [], 'TextEdit with a document shows no buttons');
+});
+
+// v6.8.8.8 session 10Z (F1, F2): behave no-window, focus-elsewhere and two-places answer as HandsFront.swift and HandsExecutor.swift do now.
+test('S10Z F1 no-window: hands.target binds TextEdit only for a press; typing, reading and a typing lease are refused "has no window open"', async () => {
+  const t = twins('no-window');
+  const bare = await run(t.hands, 'target', { app: 'TextEdit' });
+  assert.equal(bare.ok, false); assert.equal(bare.code, 'no-window'); assert.match(bare.message, /TextEdit has no window open\./);
+  const press = await run(t.hands, 'target', { app: 'TextEdit', act: 'press' });
+  assert.equal(press.ok, true, press.message); assert.equal(press.value.bundleId, 'com.apple.TextEdit');
+  assert.equal((await run(t.hands, 'readFront', { app: 'TextEdit' })).ok, false, 'a read is not a press');
+  const typing = await run(t.handsExecutor, 'acquire', { ...acq, app: 'TextEdit' });
+  assert.equal(typing.ok, false); assert.match(typing.message, /TextEdit has no window open\./); assert.equal(t.handsExecutor.lease, null);
+});
+test('S10Z F1 no-window: a press lease is granted with window false; only menus match; File › New opens a window and a document, then typing is leased', async () => {
+  const t = twins('no-window');
+  const l = await run(t.handsExecutor, 'acquire', { ...pacq, app: 'TextEdit' });
+  assert.equal(l.ok, true, l.message); assert.equal(l.value.window, false); assert.equal(l.value.placedCursor, false);
+  const button = await run(t.handsExecutor, 'press', press(l.value, 1, 'New Document'));
+  assert.equal(button.ok, false, 'a button is not found with no window'); assert.equal(button.details.failure, 'CONTROL_NOT_FOUND');
+  const menu = await run(t.handsExecutor, 'press', press(l.value, 2, 'File › New'));
+  assert.equal(menu.ok, true, menu.message); assert.equal(menu.value.front.newWindow, true);
+  await run(t.handsExecutor, 'release', {});
+  const after = await run(t.handsExecutor, 'acquire', { ...acq, app: 'TextEdit' });
+  assert.equal(after.ok, true, after.message); assert.equal(after.value.window, true);
+});
+test('S10Z F2 focus-elsewhere: one place, the acquire is granted with placedCursor true; two-places: refused with handsPlacesLine(2, app), nothing leased', async () => {
+  const one = await run(twins('focus-elsewhere').handsExecutor, 'acquire', { ...acq, app: 'TextEdit' });
+  assert.equal(one.ok, true, one.message); assert.equal(one.value.placedCursor, true);
+  assert.equal((await run(twins().handsExecutor, 'acquire', { ...acq, app: 'TextEdit' })).value.placedCursor, false, 'the focus already in a field: no cursor placed');
+  const t = twins('two-places');
+  const two = await run(t.handsExecutor, 'acquire', { ...acq, app: 'TextEdit' });
+  assert.equal(two.ok, false); assert.equal(two.message, handsPlacesLine(2, 'TextEdit')); assert.equal(t.handsExecutor.lease, null);
+  assert.equal(two.message.match(/Nothing was typed\./g).length, 1);
+  const pressing = await run(twins('two-places').handsExecutor, 'acquire', { ...pacq, app: 'TextEdit' });
+  assert.equal(pressing.ok, true, 'places are for typing: a press lease is not refused for them');
 });

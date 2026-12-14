@@ -10,6 +10,7 @@ import {
   HANDS_CONTROL_SAFETY, HANDS_CONTROL_KINDS, HANDS_PRESS_NAMES_MAX, HANDS_READ_CONTROLS_MAX, HANDS_PRESSING_DEFAULT, HANDS_PATH_SEPARATOR,
   handsControlWords, handsControlCategory, handsPressConsent,
   HANDS_ACT_CONSENT, HANDS_TYPE_STEP_MAX_CHARS, HANDS_READ_MAX_CHARS, HANDS_NEVER_TOUCH_SEEDS, HANDS_SENSITIVE_NAMES,
+  HANDS_TYPING_PLACE_ROLES, HANDS_TYPING_PLACE_SUBROLES_LEFT_OUT, HANDS_TYPING_PLACES_MAX, handsTypingPlace, handsPlacesLine,
   handsActConsent, handsNeverTouch, handsReadBackFold, handsReadBackHolds, handsSensitiveIdentity, handsTypingRefusal, handsTypeSteps,
 } from './hands-acts.mjs';
 
@@ -173,7 +174,10 @@ test('HandsRules.swift holds the same rule, bounds and lists as hands-acts.mjs (
 
 // v6.8.8.8 session 10 (H4): the control safety list, the category, the press consent and the path separator.
 const CATEGORY_CASES = [['Send', 'send'], ['Pay Now', 'pay'], ['Don\u2019t Save', 'delete'], ['File \u203A Move to Trash', 'delete'], ['File \u203A New', null], ['New Document', null], ['Sender', null],
-  ['Checkout', 'pay'], ['Check Out', 'pay'], ['Clear History', 'delete'], ['Post', 'send'], ['Reply All', 'send'], ['Empty Trash', 'delete'], ['Subscribe', 'pay']];
+  ['Checkout', 'pay'], ['Check Out', 'pay'], ['Clear History', 'delete'], ['Post', 'send'], ['Reply All', 'send'], ['Empty Trash', 'delete'], ['Subscribe', 'pay'],
+  // s10Z (F7): replace, overwrite, reset, sign out and log out are delete, by whole words (a phrase in order).
+  ['Replace', 'delete'], ['Overwrite existing', 'delete'], ['Reset All', 'delete'], ['Sign Out', 'delete'], ['Log Out', 'delete'], ['File \u203A Revert To', 'delete'],
+  ['Logo', null], ['Resettle', null], ['Replacement', null], ['Signal Out', null], ['Out', null], ['Log In', null]];
 test('control words fold case, accents and apostrophes and split on punctuation', () => {
   assert.deepEqual(handsControlWords('Send'), ['send']);
   assert.deepEqual(handsControlWords('Pay Now'), ['pay', 'now']);
@@ -198,6 +202,14 @@ test('press consent: a sensitive window first, pay not offered, send and delete 
   assert.equal(handsPressConsent(null, 'x'), 'ask', 'an unknown pill never frees her');
   assert.equal(handsPressConsent(null), 'ask');
 });
+test('press consent: replace, overwrite, reset, sign out and log out are a card on either pill (s10Z, F7); a near word is not', () => {
+  for (const name of ['Replace', 'Overwrite existing', 'Reset All', 'Sign Out', 'Log Out', 'File \u203A Revert To']) {
+    assert.equal(handsControlCategory(name), 'delete', name);
+    for (const pill of ['ask', 'free']) assert.equal(handsPressConsent(handsControlCategory(name), pill), 'card', `${name} ${pill}`);
+  }
+  for (const name of ['Logo', 'Resettle']) for (const pill of ['ask', 'free']) assert.notEqual(handsPressConsent(handsControlCategory(name), pill), 'card', `${name} ${pill}`);
+  assert.deepEqual(HANDS_CONTROL_SAFETY.delete.slice(-5), ['replace', 'overwrite', 'reset', 'sign out', 'log out']);
+});
 test('the menu path separators split alike', () => {
   for (const p of ['File \u203A New', 'File > New', 'File -> New', 'File / New']) assert.deepEqual(p.split(HANDS_PATH_SEPARATOR), ['File', 'New'], p);
   assert.deepEqual('Format \u203A Font \u203A Bold'.split(HANDS_PATH_SEPARATOR), ['Format', 'Font', 'Bold']);
@@ -218,4 +230,41 @@ test('HandsRules.swift holds the same control safety list, kinds and bounds as h
   assert.equal(swiftInt('handsPressNamesMax'), HANDS_PRESS_NAMES_MAX);
   assert.equal(swiftInt('handsReadControlsMax'), HANDS_READ_CONTROLS_MAX);
   assert.match(swift, new RegExp(`let handsPressingDefault = "${HANDS_PRESSING_DEFAULT}"`));
+});
+
+// v6.8.8.8 session 10Z (F2): the places she may put the cursor in herself, and her line.
+const PLACE = { role: 'AXTextArea', subrole: '', identity: 'Made-up notes', enabled: true, insertable: true };
+test('a typing place: a text area or a text field, enabled and insertable; never a search field, a secure one or a sensitive name', () => {
+  assert.deepEqual([...HANDS_TYPING_PLACE_ROLES], ['AXTextArea', 'AXTextField']);
+  assert.deepEqual([...HANDS_TYPING_PLACE_SUBROLES_LEFT_OUT], ['AXSearchField', 'AXSecureTextField']);
+  assert.equal(handsTypingPlace(PLACE), true);
+  assert.equal(handsTypingPlace({ ...PLACE, role: 'AXTextField' }), true);
+  for (const role of ['AXButton', 'AXStaticText', 'AXGroup', '', 'axtextarea']) assert.equal(handsTypingPlace({ ...PLACE, role }), false, role);
+  for (const subrole of HANDS_TYPING_PLACE_SUBROLES_LEFT_OUT) assert.equal(handsTypingPlace({ ...PLACE, role: 'AXTextField', subrole }), false, subrole);
+  assert.equal(handsTypingPlace({ ...PLACE, enabled: false }), false, 'a disabled one');
+  assert.equal(handsTypingPlace({ ...PLACE, insertable: false }), false, 'one that offers no insertion');
+  assert.equal(handsTypingPlace({ ...PLACE, role: 'AXTextField', subrole: 'AXSomethingElse' }), true, 'another subrole is fine');
+  for (const n of HANDS_SENSITIVE_NAMES) assert.equal(handsTypingPlace({ ...PLACE, identity: `Your ${n.toUpperCase()}` }), false, n);
+  assert.equal(handsTypingPlace({}), false, 'no field, no place');
+  assert.equal(handsTypingPlace(), false);
+});
+test('her places line: the count to nine, "more than 9" past it, the app named, nothing typed said once', () => {
+  assert.equal(HANDS_TYPING_PLACES_MAX, 9);
+  assert.equal(handsPlacesLine(2, 'Notes'), 'I found 2 places to type in the Notes window. Click the one you want, then ask again. Nothing was typed.');
+  assert.equal(handsPlacesLine(9, 'Notes'), 'I found 9 places to type in the Notes window. Click the one you want, then ask again. Nothing was typed.');
+  assert.equal(handsPlacesLine(10, 'Notes'), 'I found more than 9 places to type in the Notes window. Click the one you want, then ask again. Nothing was typed.');
+  assert.equal(handsPlacesLine(12, 'Mail').match(/Nothing was typed\./g).length, 1);
+});
+test('HandsRules.swift holds the same typing-place lists, bound and line as hands-acts.mjs, and the delete list with F7 (the Swift functions run in the hands-rules sim)', () => {
+  assert.deepEqual(swiftList('handsTypingPlaceRoles'), [...HANDS_TYPING_PLACE_ROLES]);
+  assert.deepEqual(swiftList('handsTypingPlaceSubrolesLeftOut'), [...HANDS_TYPING_PLACE_SUBROLES_LEFT_OUT]);
+  assert.equal(swiftInt('handsTypingPlacesMax'), HANDS_TYPING_PLACES_MAX);
+  const line = swift.match(/func handsPlacesLine\(count: Int, app: String\) -> String \{[\s\S]*?\n\}/)?.[0] ?? '';
+  assert.ok(line, 'handsPlacesLine is in HandsRules.swift');
+  assert.ok(line.includes('"I found \\(n) places to type in the \\(app) window. Click the one you want, then ask again. Nothing was typed."'), 'the same words');
+  assert.ok(line.includes('count > handsTypingPlacesMax ? "more than \\(handsTypingPlacesMax)" : "\\(count)"'), 'the same "more than" rule');
+  const fn = swift.match(/func handsTypingPlace\(role: String, subrole: String, identity: String, enabled: Bool, insertable: Bool\) -> Bool \{[\s\S]*?\n\}/)?.[0] ?? '';
+  assert.ok(fn, 'handsTypingPlace is in HandsRules.swift');
+  assert.match(fn, /handsTypingPlaceRoles\.contains\(role\), !handsTypingPlaceSubrolesLeftOut\.contains\(subrole\), enabled, insertable/);
+  assert.match(fn, /!handsSensitiveIdentity\(identity \+ " " \+ subrole\)/, 'the same sensitive check as hands-acts.mjs (identity then subrole)');
 });

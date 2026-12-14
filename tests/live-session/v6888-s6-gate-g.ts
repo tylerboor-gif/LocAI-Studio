@@ -83,7 +83,7 @@ await provesAsync({ ...C, id: 'v6888.s6.g4.an_app_that_is_not_found_a_timer_that
   // a check that throws at once (not a rejected promise) is the same null
   const thrown = await readBy([OPEN_NOTES], app(() => { throw new Error('senses is down'); })); assert.deepEqual(thrown.commands, [], 'a synchronous throw is a null, not a failed read'); assert.equal(thrown.trace.why, 'check: could not check for an app named Notes'); assert.match(String(thrown.tried), /could not check for an app named Notes/);
   // asked once for each name, and only for an app
-  const asked: string[] = []; const same = await readBy([OPEN_NOTES, OPEN_NOTES], app(n => { asked.push(n); return true; })); assert.deepEqual(asked, ['Notes'], 'one find for one name'); assert.equal(same.commands.length, 2);
+  const asked: string[] = []; const same = await readBy([OPEN_NOTES, OPEN_NOTES], app(n => { asked.push(n); return true; })); assert.deepEqual(asked, ['Notes'], 'one find for one name'); assert.equal(same.commands.length, 1, 'the same call twice is one call (s10Z F5f)');
   asked.length = 0; await readBy([TIMER_30S, PAUSE, pageOf('example.com')], { ...CHOICES, appFound: n => { asked.push(n); return true; } }); assert.deepEqual(asked, [], 'a command that is no app asks nothing of Senses');
   // a pair: the second app is not found: no command at all (all of what he named, or none), and the tried line names the one that failed
   const pair = await readBy([OPEN_NOTES, OPEN_NOPE], app(async n => n === 'Notes')); assert.deepEqual(pair.commands, []); assert.equal(pair.tried, checkedLine('open_app', 'no app named Nope App on this Mac'));

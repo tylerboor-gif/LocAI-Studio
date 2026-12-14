@@ -75,7 +75,9 @@ await provesAsync({ ...C, id: 'v6888.s9.y2.through_readCommand_a_timer_with_a_un
   assert.deepEqual(bins.commands, [], 'no command'); assert.ok(bins.trace.why?.startsWith('check:'), `why: ${bins.trace.why}`); assert.match(String(bins.trace.why), /hours/);
   assert.match(String(bins.tried), /did not do it: the timer's unit "hours" is not a word he said/, 'and what was tried goes to the deep brain');
   const two = await read('Set a timer for 2 hours.', call('120', 'minutes'));
-  assert.deepEqual(two.commands, []); assert.ok(two.trace.why?.startsWith('check:'), String(two.trace.why));
+  assert.deepEqual(two.commands, [{ kind: 'set_timer', ms: 7_200_000, amount: 2, unit: 'hours', label: null }], 's10Z (F5b): 120 minutes with "2 hours" in his sentence is set in his unit'); assert.equal(two.trace.why, null); assert.deepEqual(two.trace.timerUnit, { read: '120 minutes', set: '2 hours' });
+  const nine = await read('Set a timer for 9 hours.', call('120', 'minutes'));   // 2 is not in his sentence: still refused
+  assert.deepEqual(nine.commands, []); assert.ok(nine.trace.why?.startsWith('check:'), String(nine.trace.why));
   const ok = await read('Set a timer for 8 hours.', call('8', 'hours'));
   assert.deepEqual(ok.commands.map(c => c.kind), ['set_timer']); assert.equal(ok.trace.why, null); assert.equal((ok.commands[0] as { unit: string }).unit, 'hours');
   const cancel = await readCommand('Cancel the timer.', { candidate: 'simple', ask: yes, askTools: toolsOf([{ name: 'timer', arguments: { action: 'cancel' } }]), choices: { timersRunning: () => 1 } });

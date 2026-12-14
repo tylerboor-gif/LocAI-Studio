@@ -419,7 +419,7 @@ export const runVerdict = async (ctx) => {
   metrics.cmdLiveKinds = maskOfKinds(live); metrics.cmdLiveKindsClean = live.filter((k) => clean.includes(k)).length;
   // s10Z (F5c): why each command and pair was not right, per set, from this run's rows (-1: that set was not read in this run).
   const heldKey = `${traceFileOf(ctx)}|held`, held = RUN_SHARE.sets.has(heldKey) ? await RUN_SHARE.sets.get(heldKey) : null;
-  Object.assign(metrics, missReasons(s.rows.simple, 'cmdWhy'), missReasons(held?.rows?.simple ?? null, 'cmdHeldWhy'));
+  Object.assign(metrics, missReasons(s.rows.simple, 'cmd'), missReasons(held?.rows?.simple ?? null, 'cmdHeld'));
   const said = (p) => MISS_REASONS.filter((k) => metrics[`${p}Why${k}`] > 0).map((k) => `${k} ${metrics[`${p}Why${k}`]}`).join(', ') || 'none';
   say(ctx, `  not right, by reason: first set ${said('cmd')}; held set ${held ? said('cmdHeld') : 'not read in this run'}.`);
   say(ctx, `Command read, the clean kinds on both sets (right commands they hold on both sets): ${clean.join(', ') || 'none'} (${cleanRight(all, 'simple')}).`);

@@ -79,10 +79,12 @@ await provesAsync({ ...C, id: 'v6888.s7.o1.with_no_record_two_commands_are_order
   const inOrder = await readBy('Open Notes, then open Maps.', [appOf('Notes'), appOf('Maps')], null); assert.deepEqual(inOrder.commands.map(c => (c as { name: string }).name), ['Notes', 'Maps']); assert.equal(inOrder.trace.order, 'words');
   assert.equal(wordPlace(appOf('Notes') && { kind: 'open_app', name: 'Notes' }, 'Open Notes, then open Maps.'), 1); assert.equal(wordPlace({ kind: 'open_app', name: 'Maps' }, 'Open Notes, then open Maps.'), 4); assert.equal(wordPlace({ kind: 'media', app: 'music', action: 'pause' }, 'Pause it.'), null, 'a command with none of his words'); assert.equal(wordPlace({ kind: 'media', app: 'spotify', action: 'pause' }, 'Pause spotify.'), 1);
   // no record and a command with no words of its own: neither is done, and the line says so
-  for (const [calls, said] of [[[CANCEL, PAUSE], 'Cancel it and pause the music.'], [[appOf('Notes'), PAUSE], 'Open Notes and pause.'], [[appOf('Notes'), appOf('Notes')], 'Open Notes and Notes.']] as Array<[Call[], string]>) {
+  for (const [calls, said] of [[[CANCEL, PAUSE], 'Cancel it and pause the music.'], [[appOf('Notes'), PAUSE], 'Open Notes and pause.']] as Array<[Call[], string]>) {
     const r = await readBy(said, calls, null);
     assert.deepEqual(r.commands, [], 'neither is done'); assert.equal(r.trace.order, 'unknown'); assert.equal(r.trace.why, UNKNOWN_WHY); assert.deepEqual(r.readings.length, 2, 'what it read is kept'); assert.equal(r.then, calls[1]!.name, 'what it named is kept');
   }
+  // s10Z (F5f): the same call twice is one call, so it is one command and has no order to tell
+  const dup = await readBy('Open Notes and Notes.', [appOf('Notes'), appOf('Notes')], null); assert.equal(dup.commands.length, 1); assert.equal(dup.trace.order, undefined, 'one command, no order');
   const r = await readBy('Cancel it and pause the music.', [CANCEL, PAUSE], null); assert.equal(r.tried, orderLine('timer', 'media')); assert.match(String(r.tried), /could not tell his order, so it did neither\. Nothing was done for either\./); assert.match(String(r.tried), /Do both in his order with your tools if he asked for them; otherwise answer him\./);
   // one command: no order to tell
   const single = await readBy('Open Notes.', [appOf('Notes')], null); assert.equal(single.commands.length, 1); assert.equal(single.trace.order, undefined, 'absent for one command');

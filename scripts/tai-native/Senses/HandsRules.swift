@@ -120,14 +120,17 @@ func handsPathItems(_ path: String) -> [String] {
     return t.split(separator: "\u{0}").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
 }
 /// s10 (H4): which kind a control is ("pay", "send", "delete") or nil: the first kind, in that order, one of whose entries is
-/// a run of whole words of its name. A menu path is classed by its last item.
+/// a run of whole words of its name. s10Z (F7): a menu path is classed by every item of it ("File › Revert To › Last Saved
+/// Version" is delete), held equal to hands-acts.mjs.
 func handsControlCategory(_ name: String) -> String? {
-    let words = handsControlWords(handsPathItems(name).last ?? "")
+    let items = handsPathItems(name).map { handsControlWords($0) }
     for kind in handsControlKinds {
         for entry in handsControlSafety[kind] ?? [] {
             let run = handsControlWords(entry)
-            guard !run.isEmpty, run.count <= words.count else { continue }
-            for i in 0...(words.count - run.count) where Array(words[i..<(i + run.count)]) == run { return kind }
+            guard !run.isEmpty else { continue }
+            for words in items where run.count <= words.count {
+                for i in 0...(words.count - run.count) where Array(words[i..<(i + run.count)]) == run { return kind }
+            }
         }
     }
     return nil

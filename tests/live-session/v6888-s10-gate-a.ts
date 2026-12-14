@@ -164,11 +164,13 @@ await provesAsync({ ...C, id: 'v6888.s10.a2.an_event_or_reminder_is_a_command_on
   const calls: Call[] = [{ name: 'open', arguments: { which: 'app', target: 'text edit', browser: 'default' } }, { name: 'add', arguments: { what: 'event' } }];
   const r = await readOf(said, calls);
   assert.deepEqual(r.commands, [], 'all or nothing: the open is not run either'); assert.ok(r.trace.why?.startsWith('draft:'), String(r.trace.why));
-  assert.equal(r.tried, checkedLine('calendar_event', r.trace.why!.slice('draft: '.length))); assert.match(r.trace.why!, /the event's draft lacks/);
+  assert.equal(r.tried, checkedLine('calendar_event', r.trace.why!.slice('draft: '.length))); assert.match(r.trace.why!, /^draft: the event's draft read no title, day or time$/, 'F5a (s10Z): the draft read none of a title, a day or a time');
   const ev = await readOf('Add Dentist on Friday at 3 PM', [{ name: 'add', arguments: { what: 'event' } }]);
   assert.deepEqual(ev.commands.map(c => c.kind), ['add_event'], String(ev.trace.why));
-  const bare = await readOf('Remind me tomorrow.', [{ name: 'add', arguments: { what: 'reminder' } }]);
-  assert.deepEqual(bare.commands, []); assert.match(bare.trace.why ?? '', /^draft: the reminder's draft lacks/); assert.ok(bare.tried?.includes('reminder'));
+  const day = await readOf('Remind me tomorrow.', [{ name: 'add', arguments: { what: 'reminder' } }]);
+  assert.deepEqual(day.commands.map(c => c.kind), ['add_reminder'], 'F5a (s10Z): a day alone is read, so the reminder stays on this Mac and her line asks for the rest');
+  const bare = await readOf('Remind me.', [{ name: 'add', arguments: { what: 'reminder' } }]);
+  assert.deepEqual(bare.commands, []); assert.match(bare.trace.why ?? '', /^draft: the reminder's draft read no title, day or time$/); assert.ok(bare.tried?.includes('reminder'));
   const ok = await readOf('Remind me to pack tomorrow at 8 p.m.', [{ name: 'add', arguments: { what: 'reminder' } }]);
   assert.deepEqual(ok.commands.map(c => c.kind), ['add_reminder'], String(ok.trace.why));
 });
@@ -176,9 +178,10 @@ proves({ ...C, id: 'v6888.s10.a2.commandOutcome_reads_the_draft_against_the_day_
   const ev: CommandReading = { kind: 'calendar_event' }, rem: CommandReading = { kind: 'reminder' };
   assert.equal(commandOutcome(ev, 'Add Dentist on Friday at 3 PM', TODAY()).command?.kind, 'add_event');
   assert.equal(commandOutcome(ev, 'Type session 9 works in text edit.', TODAY()).command, null);
-  assert.match(commandOutcome(ev, 'Type session 9 works in text edit.', TODAY()).why ?? '', /^the event's draft lacks /);
+  assert.match(commandOutcome(ev, 'Type session 9 works in text edit.', TODAY()).why ?? '', /^the event's draft read no title, day or time$/);
   assert.equal(commandOutcome(rem, 'Remind me to pack tomorrow at 8 p.m.', TODAY()).command?.kind, 'add_reminder');
-  assert.match(commandOutcome(rem, 'Remind me tomorrow.', TODAY()).why ?? '', /^the reminder's draft lacks /);
+  assert.equal(commandOutcome(rem, 'Remind me tomorrow.', TODAY()).command?.kind, 'add_reminder', 'F5a (s10Z): a day alone stands');
+  assert.match(commandOutcome(rem, 'Remind me.', TODAY()).why ?? '', /^the reminder's draft read no title, day or time$/);
 });
 
 /* ───────────────────────── A3 ───────────────────────── */
