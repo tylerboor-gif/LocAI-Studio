@@ -36,6 +36,7 @@ import { createPocketService, isPocketVoiceId } from './locai-pocket-service.mjs
 import { createPccService } from './locai-pcc-service.mjs';
 import { createBrainUseService } from './locai-paid-account.mjs';   // v6.8.8.9 s2 (Gate F)
 import { createNativeServices, lookReadyFor } from './tai-native/services.mjs';
+import { createDocService } from './locai-doc-service.mjs';   // v6.8.8.9 s3 (Gate D1)
 import { endOfToday } from './tai-native/consent.mjs';
 import { bundlePath } from './tai-native/build.mjs';
 import { createTelemetryStore, telemetryDirFor } from './tai-store/telemetry.mjs';
@@ -315,6 +316,8 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
      (locai-paid-account.mjs); the local worker's finished replies are written there by the launcher itself. */
   const brainUse = createBrainUseService({ dir: envValue('LOCAI_TAI_USE_DIR') || join(selfRoot, '.locai', 'tai'), now, guardRequest, readBoundedJson });
   try { qwen?.setUseSink?.((row) => { try { brainUse.local.append(row); } catch { /* use is kept best effort */ } }); } catch { /* an older qwen service */ }
+  /* v6.8.8.9 s3 (Gate D1): the document worker (scripts/locai-doc-service.mjs), governed by the ledger's documents-write. */
+  const docs = createDocService({ selfRoot, envValue, consent: native.consent, platform, now });
   const pocket = createPocketService({ selfRoot, envValue, now, concurrency: () => ({ qwenChatActive: typeof qwen?.busy === 'function' ? qwen.busy() : undefined }) });
   const tts = createSpeechFallbackLog({ now });
   /* v6.8.7.4 Gates 5–6: TAI's standing layer (the Mac sense, the memory governor, quitting an app; the heartbeat's state).
@@ -1223,6 +1226,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (url.pathname.startsWith('/tai/pocket/')) return pocket.handle(url, req, json, readBoundedJson, guardRequest);
     if (url.pathname.startsWith('/tai/pcc/')) return pcc.handle(url, req, json, res);
     if (url.pathname.startsWith('/tai/use/')) return brainUse.handle(url, req, json);   // v6.8.8.9 s2 (Gate F)
+    if (url.pathname.startsWith('/tai/docs/')) return docs.handle(url, req, json, res, { guardRequest, readBoundedJson });   // v6.8.8.9 s3 (Gate D1)
     if (url.pathname.startsWith('/tai/evals/')) return evals.handle(url, req, json);
     if (url.pathname.startsWith('/tai/standing/')) return standing.handle(url, req, json);
     /* v6.8.8.3 Gate 0 (G0.3): probe stage g0's dry reads. GET only; numbers and flags, computed from the stores here

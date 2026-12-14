@@ -151,6 +151,7 @@ jobs:
           node-version: '24'
       - name: Install locked dependencies (no provider/native postinstall)
         run: npm ci --ignore-scripts --no-audit --no-fund
+      # v6.8.8.9 s3 (Gate D1): the document worker's tests need python-docx, python-pptx and openpyxl, installed beside Pillow.
       # v6.8.7.1.2: the Qwen-fixture tests (v684-qwen-runtime, tai-qwen-vision, tai-model-config-wire) spawn `python3`
       # from PATH and need Pillow: a fresh venv, Pillow pinned, its bin first on PATH. Nothing outside the runner's temp
       # folder is changed.
@@ -166,7 +167,7 @@ jobs:
             command -v "$py" >/dev/null 2>&1 || continue
             rm -rf "$VENV"
             "$py" -m venv "$VENV" 2>/dev/null || continue
-            if "$VENV/bin/python" -m pip install --quiet --only-binary=:all: 'Pillow==11.3.0'; then
+            if "$VENV/bin/python" -m pip install --quiet --only-binary=:all: 'Pillow==11.3.0' 'python-docx==1.2.0' 'python-pptx==1.0.2' 'openpyxl==3.1.5'; then
               "$VENV/bin/python" -c 'import sys, PIL; print("Using", sys.executable, sys.version.split()[0], "Pillow", PIL.__version__)'
               echo "$VENV/bin" >> "$GITHUB_PATH"
               exit 0

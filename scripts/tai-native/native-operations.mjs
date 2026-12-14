@@ -41,11 +41,13 @@ export const NATIVE_OPERATIONS = Object.freeze({
 });
 
 /** The launcher's own steps, decided by the same ledger but never sent to a Mac app under these names: a picture Ty gave
- *  her (services.mjs /tai/native/give), the lifted cut-out's look (/tai/native/lift-look) and a saved note (files). */
+ *  her (services.mjs /tai/native/give), the lifted cut-out's look (/tai/native/lift-look), a saved note (files) and a
+ *  document's copy (documents, v6.8.8.9 s3). */
 export const LAUNCHER_STEPS = Object.freeze({
   imageSource: Object.freeze(['give']),
   objectLift: Object.freeze(['look']),
   files: Object.freeze(['saveMarkdown']),
+  documents: Object.freeze(['write']),   // v6.8.8.9 s3 (D1.5): the document worker's copies (scripts/locai-doc-service.mjs)
 });
 
 /** The operations a module has (its Swift manifest's), or null for a module no Mac app has. */
