@@ -640,6 +640,10 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6889-s1-gate-e.ts',
   // v6.8.8.9 s1 Gate V: a Pocket sentence is cut at 2.0 s + characters / 11 per second (faded, stop set, lengthGuard counted and in the calibration report); double quote marks are not spoken
   'tests/live-session/v6889-s1-gate-v.ts',
+  // v6.8.8.9 s1 Gate D: the replay under the local seat: the seat named by the profile, exactly two pills, deep brain first with the short list, "0 private-cloud calls", the plan asks no account, the row's localSeat, no /tai/pcc/ route
+  'tests/live-session/v6889-s1-gate-d.ts',
+  // v6.8.8.9 s1 Gate D mounted: the Qwen replay row has the two pills and the run line naming Qwen with 0 private-cloud calls; the private cloud and paid rows are as before
+  'tests/mounted-ui/v6889-s1-gate-d-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
