@@ -1364,6 +1364,7 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `tests/live-session/v6889-s1-gate-c.ts` | Rewrite (seven assertions), rule 19 | The answer after a look-up, a read of the calendar, a calculation or a failed tool is asked with the same tools as the first request (and the rule in the turn's message for a responder with no seat rule), no longer with none. |
 | `tests/live-session/v6889-s2-gate-a.ts` | Rewrite (two assertions), rule 19 | The responder is given the seat's rule with her tools; it ends the system message, and the turn's message holds the note and no rule. |
 | `tests/live-session/v6889-s2-gate-b.ts` | Rewrite (five assertions), rule 19 | Under W0, W1 and W2 the rule (with W1's line, with the persona line) ends the system message, not the turn's; the system message differs between wordings by its rule only and the turn's message is identical. |
+| `tests/mounted-ui/v688-k2-capability-rows.tsx` | Extend (one proof), no rewrite | The stand-in ledger gains `documents-write`; a mounted proof that "Your documents" (`files.documents`) opens the "Folders of your documents" sheet and is on only once a folder is chosen, through `documents-write`. No existing test pinned a count or list of declared capabilities that this change breaks. |
 
 ## v6.8.8.9 session 3, Gate 0 (W1 live for the local seat, the silent replay, the sampling measure, held tests un-held)
 
