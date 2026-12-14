@@ -295,7 +295,7 @@ export function draftOf(kind: 'calendar_event' | 'reminder', said: string, today
   const d = kind === 'calendar_event' ? draftCalendarEvent(said, today) : draftReminder(said, today);
   return d.kind === 'draft' ? { whole: true, read: 3 } : { whole: false, read: d.read.length };
 }
-/* v6.8.8.8 s10Z (F5i). Ty's replay of 12-14 (h-c54, "Remind me to call the plumber on Monday at 10:15 AM."): the reader called
+/* v6.8.8.8 s10Z (F5i). Ty's replay of 12-14 (h-c54, a reminder with a day and a clock time; held sentences are named by id only, v6.8.8.9 s1): the reader called
    `add` event; the event's draft lacks a title, and the reminder's draft of the same words is whole. An `add` call's kind
    is decided by LocAI's own drafts, in this order: the named kind's draft is whole: that kind; else, when it is the answer's
    only `add` call and the other kind's draft is whole: the other kind (the trace says so); else F5a: the named kind stands
@@ -636,8 +636,8 @@ async function settle(said: string, calls: readonly CommandToolCall[], order: 'm
   const kept = got.filter(keep);
   const finalReadings: CommandReading[] = whole.cmds.map((c, i) => (c.kind === 'browser' ? { kind: 'browser', browser: c.browser, action: c.action, target: c.target, engine: c.engine } : kept[i]!));
   const joined = whole.joined != null ? { joined: named[whole.joined]! } : {};
-  /* v6.8.8.8 s10Z (F5e). Ty's replay of 12-14 (c01, p01, h-c22; and p06, h-c26, h-p05 since 7B): "Bring up Maps", "Pages,
-     please": the reader called `open` with which page and an app's name as the target, no browser named, and LocAI refused
+  /* v6.8.8.8 s10Z (F5e). Ty's replay of 12-14 (c01, p01, h-c22; and p06, h-c26, h-p05 since 7B): an app's name
+     alone, or with "bring up" (held sentences are named by id only, v6.8.8.9 s1): the reader called `open` with which page and an app's name as the target, no browser named, and LocAI refused
      it as "a page with no address". A browser `open` with no browser named, whose target is not a web address and is the
      name of an app LocAI Senses finds on this Mac (choices.appFound), is `open_app` of that name; the trace says so. A
      target that is no app stays refused as today. */
