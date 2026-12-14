@@ -11,9 +11,9 @@ Words used here. "The read" is the on-device command read (`router/commandRead.t
 | Gate F code, work in progress (F1 to F7 built, tests in progress) | `ad46e31e` | `[skip ci]` |
 | The superseded gate reports S6 to S9A leave the build folder | `90a0f7bf` | `[skip ci]` |
 | Gate F tests, work in progress (and two fixes the tests found: the verdict's reason keys; a menu path classed by every item) | `024cd501` | `[skip ci]` |
-| Gate F (the CI push) | `2b19655f` | run 49190716926 (workflow "LocAI sandbox CI (self-hosted Mac, NOT release)"): **running** when this was written. The builder reads its result and fills it in here. |
-| Gate Z, work in progress | to come | to come |
-| The last code push (Gate Z, FINAL PAUSE) | to come | to come (the builder fills the run number and result) |
+| Gate F (the CI push) | `2b19655f` | run 49190716926 (workflow "LocAI sandbox CI (self-hosted Mac, NOT release)"): **cancelled** while it ran, by the last code push (the workflow's concurrency ends a run when a newer push to the branch runs CI). Nothing is left uncovered: the lane plans from the last green run (49172646709 on `140e6e0a`), so the last push's run checks Gate F and Gate Z together. |
+| Gate Z, work in progress | `e75c119e` (the version, the manifest, the lane's twin, v6.8.8.7's folder), `0bef70f6` (paperwork), `9536c341` (tests and the audit) | `[skip ci]` |
+| The last code push (Gate Z, FINAL PAUSE) | `65d706d9` | run 49192219058: running when this was written; its result goes in the next paperwork commit. Its push check (rule 20): `preflight --runs-ci` listed 102 test files reading 25 files changed since `2b19655f`; three Sonnet agents ran them: 98 pass (one sub-test needs macOS: `evals-pcc-subject`), 4 support files, 0 fail. |
 | Paperwork on a green tip | to come | `[skip ci]` |
 
 The archive branch `archive/build-contracts-to-v6.8.8.8` was made from `286dd812`. It holds sessions 1 to 9A's gate reports and kickoffs, and every older build folder, at the same paths. Its `GATE_S9A.md` differs from the tip's version at `5684bc26` by one line (a later factual correction about the push check's base).
