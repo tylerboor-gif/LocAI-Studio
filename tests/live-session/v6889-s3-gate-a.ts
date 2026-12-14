@@ -180,9 +180,9 @@ await provesAsync({ ...C, id: 'v6889.s3.a3.keepTools_is_only_for_the_seat_that_a
 });
 
 /* ───────────────────────── the private cloud and the paid brain: what they were sent before this session ───────────────────────── */
-await provesAsync({ ...C, id: 'v6889.s3.a.the_private_clouds_and_the_paid_brains_requests_for_a_turn_with_no_document_are_byte_for_byte_what_cbd2ad51_sent', sourceRef: 'qwenResponder.ts (pcc, paid: stableLayout false, no ruleInSystem), deepTools.ts keepTools unset; tests/fixtures/v6889-s3-bodies-cbd2ad51.json' }, async () => {
+await provesAsync({ ...C, id: 'v6889.s3.a.the_private_clouds_and_the_paid_brains_requests_for_a_turn_with_no_document_are_byte_for_byte_what_cbd2ad51_sent', sourceRef: 'qwenResponder.ts (pcc, paid: stableLayout false, no ruleInSystem), deepTools.ts keepTools unset; tests/support/v6889-s3-bodies-cbd2ad51.json' }, async () => {
   await reset();
-  const then = JSON.parse(readFileSync('tests/fixtures/v6889-s3-bodies-cbd2ad51.json', 'utf8')) as Record<string, Body[]>, now = await captureBodies();
+  const then = JSON.parse(readFileSync('tests/support/v6889-s3-bodies-cbd2ad51.json', 'utf8')) as Record<string, Body[]>, now = await captureBodies();
   assert.deepEqual(Object.keys(now), Object.keys(then)); assert.deepEqual(Object.keys(then), ['pcc-plain', 'pcc-tools-note-history', 'paid-tools-note-history', 'paid-look-up']);
   for (const k of Object.keys(then)) { assert.equal(now[k]!.length, then[k]!.length, `${k}: the same number of requests`); assert.equal(JSON.stringify(now[k]), JSON.stringify(then[k]), `${k}: byte for byte`); }
   assert.equal(then['paid-look-up']!.length, 2); assert.equal('tools' in then['paid-look-up']![1]!, false, 'the paid brain\'s answer after a look-up carries no tools, as before');

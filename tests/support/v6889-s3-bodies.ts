@@ -1,6 +1,6 @@
 // v6.8.8.9 session 3 Gate A: the request bodies the private cloud and the paid brain send at the engine's seam for a fixed
 // made-up turn. Imports only what existed at v6.8.8.9 session 2's last commit (cbd2ad51), by relative path, so the same file
-// run beside an older `src/` gives that build's bodies (tests/fixtures/v6889-s3-bodies-cbd2ad51.json was made that way).
+// run beside an older `src/` gives that build's bodies (tests/support/v6889-s3-bodies-cbd2ad51.json was made that way).
 // Made-up sentences; no network, no model.
 import { createQwenResponder } from '../../src/utils/tai/qwenResponder';
 import { createDeepSeat, saveDeepBrain } from '../../src/utils/tai/brains/deepSeat';
