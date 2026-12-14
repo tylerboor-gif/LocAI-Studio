@@ -122,7 +122,8 @@ await provesAsync({ claim: ['v6861.minutes_pipeline'], id: 'v6861.c.owner_empty_
 // Apple notes' action item had no owner, Morgan's item and the unassigned one were lost, the Apple Cloud polish could drop
 // items, and a misheard "Ty, that's a wrap." became an open question.
 proves({ claim: ['v6861.minutes_pipeline'], id: 'v6861.c.final_pass_within_worker_limit', evidence: 'production-behavior', sourceRef: 'QWEN_FINAL_MAX_TOKENS vs locai-qwen-worker.py MAX_OUTPUT_TOKENS' }, () => {
-  const limit = Number(/^MAX_OUTPUT_TOKENS = (\d+)/m.exec(readFileSync('scripts/locai-qwen-worker.py', 'utf8'))![1]);
+  // v6.8.8.9 s1 (rule 19): the worker's limit now comes from scripts/local-models.json's default profile, not a literal in the .py
+  const models = JSON.parse(readFileSync('scripts/local-models.json', 'utf8')); const limit = Number(models.profiles.find((p: { key: string }) => p.key === models.default).maxOutputTokens);
   assert.ok(QWEN_FINAL_MAX_TOKENS <= limit, `final pass asks ${QWEN_FINAL_MAX_TOKENS}, worker allows ${limit}`);
 });
 await provesAsync({ claim: ['v6861.minutes_pipeline'], id: 'v6861.c.owner_round2_minutes_regression', evidence: 'production-behavior', sourceRef: 'finish: transcript action items, keepFacts polish guard, control phrases dropped' }, async () => {

@@ -157,8 +157,8 @@ proves({ ...C, id: 'v6887.s4.m2.deep_first_ready_truth_table', sourceRef: 'host.
 
 /* ── M4: the two records, the seat, and what a turn reads ── */
 proves({ ...C, id: 'v6887.s4.m4.the_two_records_keep_todays_values_per_deep_brain_and_cannot_be_changed', sourceRef: 'router/intents.ts LIVE_DEEP_TOOLS, LIVE_TURN_ARRANGEMENT, DEEP_SEAT_BRAINS' }, () => {
-  assert.deepEqual([...DEEP_SEAT_BRAINS], ['pcc', 'paid']);
-  assert.deepEqual(LIVE_DEEP_TOOLS, { pcc: true, paid: true }); assert.deepEqual(LIVE_TURN_ARRANGEMENT, { pcc: 'deep-first', paid: 'deep-first' });   // v6.8.8.7 s5 L1: the paid model's are live; v6.8.8.8 s3 A0: the private cloud's too
+  assert.deepEqual([...DEEP_SEAT_BRAINS], ['pcc', 'paid', 'local']);   // v6.8.8.9 s1 (rule 19): the local seat joins
+  assert.deepEqual(LIVE_DEEP_TOOLS, { pcc: true, paid: true, local: false }); assert.deepEqual(LIVE_TURN_ARRANGEMENT, { pcc: 'deep-first', paid: 'deep-first', local: 'split' });   // v6.8.8.9 s1 (rule 19): plus the local seat   // v6.8.8.7 s5 L1: the paid model's are live; v6.8.8.8 s3 A0: the private cloud's too
   assert.ok(Object.isFrozen(LIVE_DEEP_TOOLS) && Object.isFrozen(LIVE_TURN_ARRANGEMENT), 'a setting is changed in the code, by a replay number, never at run time');
   for (const b of DEEP_SEAT_BRAINS) { clean(); assert.equal(deepToolsOn(b), LIVE_DEEP_TOOLS[b]); assert.equal(turnArrangement(b), LIVE_TURN_ARRANGEMENT[b], `${b}: with nothing set a turn reads its brain's record`); }
 });
@@ -208,7 +208,8 @@ proves({ ...C, id: 'v6887.s4.m5.the_command_read_pills_notify_are_kept_on_this_m
     setCommandKind('timer', false);
     assert.equal(commandKindsNow().includes('timer'), false); assert.ok(!JSON.parse(localStorage.getItem('locai.tai.commandReadKinds')!).includes('timer'), 'kept on this Mac');
     assert.equal(turnArrangement('pcc'), 'deep-first'); assert.equal(turnArrangement('paid'), 'deep-first'); assert.equal(deepToolsOn('pcc'), true); assert.equal(deepToolsOn('paid'), true, 'no arrangement record moves with it');
-    assert.deepEqual(LIVE_DEEP_TOOLS, { pcc: true, paid: true }, 'no record changed'); assert.deepEqual(LIVE_TURN_ARRANGEMENT, { pcc: 'deep-first', paid: 'deep-first' }); assert.equal(arrangementHeld(), false, 'it is not a held arrangement');
+    assert.deepEqual(LIVE_DEEP_TOOLS, { pcc: true, paid: true, local: false }, 'no record changed'); assert.deepEqual(LIVE_TURN_ARRANGEMENT, { pcc: 'deep-first', paid: 'deep-first', local: 'split' });   // v6.8.8.9 s1 (rule 19): plus the local seat
+     assert.equal(arrangementHeld(), false, 'it is not a held arrangement');
     setCommandKind('timer', true); assert.equal(commandKindsNow().includes('timer'), true); assert.ok(JSON.parse(localStorage.getItem('locai.tai.commandReadKinds')!).includes('timer'));
     assert.equal(seen.length, 2, 'each change notifies once'); assert.ok(seen[1]! > seen[0]!, 'with a new revision');
     off(); setCommandKind('timer', false); assert.equal(seen.length, 2, 'a reader that left is not told');

@@ -54,8 +54,8 @@ await provesAsync({ ...C, id: 'v6887.s2.j3.as_is_leaves_the_live_values', source
 });
 
 await provesAsync({ ...C, id: 'v6887.s2.j3.replay_plan_returns_the_plan_and_null_reads_not_allowed', sourceRef: 'telemetry/replay.replayPlan, replayCalls' }, async () => {
-  assert.deepEqual(REPLAY_ARRANGEMENTS.map(a => a.id), ['as-is', 'deep-first', 'on-device-first']);   // v6.8.8.8 s3 (A0): the third pill is the older arrangement, kept to be measured
-  assert.deepEqual(REPLAY_ARRANGEMENTS.map(a => a.label), ['As she is', 'Deep brain first, with tools', 'On-device decision first']);
+  assert.deepEqual(REPLAY_ARRANGEMENTS.map(a => a.id), ['as-is', 'deep-first', 'on-device-first', 'deep-first-short']);   // v6.8.8.9 s1 (rule 19): the fourth pill, offered to the local seat only   // v6.8.8.8 s3 (A0): the third pill is the older arrangement, kept to be measured
+  assert.deepEqual(REPLAY_ARRANGEMENTS.map(a => a.label), ['As she is', 'Deep brain first, with tools', 'On-device decision first', 'Deep brain first, short list']);   // v6.8.8.9 s1 (rule 19): the fourth pill's label
   assert.equal(replayCalls('deep-first'), REPLAY_TURNS.length, 'deep-first: about one call for each sentence');
   assert.equal(replayCalls('as-is'), replayCalls('deep-first'), 'v6.8.8.8 s3 (A0): "As she is" is deep brain first on the private cloud, so it asks every sentence too');
   assert.ok(replayCalls('on-device-first') < replayCalls('deep-first') && replayCalls('on-device-first') > 0, 'the on-device decision first answers some sentences on this Mac');

@@ -37,7 +37,7 @@ const FULL = [...FIVE, 'calculate', 'open_app', 'control_media', 'open_in_browse
 
 /* ── P1 ── */
 proves({ ...C, id: 'v6888.s2.p1.the_live_list_is_short_for_the_private_cloud_full_for_the_paid_model_and_turnToolsNow_is_the_full_list', sourceRef: 'router/intents.ts LIVE_DEEP_TOOL_LIST; turn/tools.ts DEEP_TOOL_LISTS, turnToolsFor, turnToolsNow' }, () => {
-  assert.deepEqual(LIVE_DEEP_TOOL_LIST, { pcc: 'short', paid: 'full' }, 'v6.8.8.8 s3 (A0): the private cloud is handed the short list live, the paid model keeps the full one');
+  assert.deepEqual(LIVE_DEEP_TOOL_LIST, { pcc: 'short', paid: 'full', local: 'short' }, 'v6.8.8.9 s1 (rule 19): plus the local seat; v6.8.8.8 s3 (A0): the private cloud is handed the short list live, the paid model keeps the full one');
   assert.deepEqual([...DEEP_TOOL_LISTS], ['full', 'short']);
   assert.deepEqual(turnToolsNow(), turnToolsFor('full')); assert.deepEqual(names(turnToolsFor('full')), FULL); assert.equal(turnToolsFor('full').length, 17, 'v6.8.8.8 s3 Gate C: 14 (was 11); s9 Gates H1, H2: 16 with read_window and type_in_app; s10 H1: 17 with press_in_app');
   const o = { shortcuts: [{ name: 'Morning', approval: 'free' as const }], errandQuestion: 'Which day?' };
@@ -82,7 +82,7 @@ proves({ ...C, id: 'v6888.s2.p1.deepToolList_follows_the_run_and_returns_to_live
     setArrangementForRun({ arrangement: 'split', deepTools: true, toolList: 'short' }); assert.equal(deepToolList('paid'), 'short');
   } finally { setArrangementForRun(null); }
   assert.equal(deepToolList('pcc'), 'short'); assert.equal(deepToolList('paid'), 'full', 'back to the live setting after null');
-  assert.deepEqual(LIVE_DEEP_TOOLS, { pcc: true, paid: true }); assert.deepEqual(LIVE_TURN_ARRANGEMENT, { pcc: 'deep-first', paid: 'deep-first' });
+  assert.deepEqual(LIVE_DEEP_TOOLS, { pcc: true, paid: true, local: false }); assert.deepEqual(LIVE_TURN_ARRANGEMENT, { pcc: 'deep-first', paid: 'deep-first', local: 'split' });   // v6.8.8.9 s1 (rule 19): plus the local seat
 });
 
 await provesAsync({ ...C, id: 'v6888.s2.p1.the_deep_seat_asks_for_its_tool_list_with_pcc_on_a_private_cloud_turn_and_paid_on_a_paid_turn', sourceRef: 'brains/deepSeat.ts askPaid, respond (toolList(context, brain))' }, async () => {
@@ -172,7 +172,7 @@ proves({ ...C, id: 'v6888.s2.p3.the_pills_offered_per_seat_the_arrangement_a_run
   assert.deepEqual(replayArrangementsFor(PCC).map(x => x.id), ['as-is', 'deep-first', 'on-device-first']);
   assert.deepEqual(replayArrangementsFor(PAID).map(x => x.id), ['as-is', 'deep-first']);
   assert.deepEqual(replayArrangementsFor(PAID).map(x => x.label), ['As she is', 'Deep brain first, with tools'], 'the two old pills, unchanged');
-  assert.equal(replayArrangementsFor(PCC)[2]!.label, 'On-device decision first'); assert.equal(REPLAY_ARRANGEMENTS.find(x => x.id === 'on-device-first')!.only, 'pcc');
+  assert.equal(replayArrangementsFor(PCC)[2]!.label, 'On-device decision first'); assert.deepEqual(REPLAY_ARRANGEMENTS.find(x => x.id === 'on-device-first')!.only, ['pcc']);   // v6.8.8.9 s1 (rule 19): `only` is an array of seats
   assert.equal(offeredArrangement('on-device-first', PAID), 'as-is', 'not offered to a paid model: "As she is"'); assert.equal(offeredArrangement('on-device-first', PCC), 'on-device-first');
   for (const a of ['as-is', 'deep-first'] as const) for (const s of [PCC, PAID]) assert.equal(offeredArrangement(a, s), a);
   assert.deepEqual(runSettings('on-device-first', 'pcc'), { arrangement: 'split', deepTools: false, toolList: 'short' });

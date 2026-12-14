@@ -45,9 +45,9 @@ setWebEmbedderForTests(null);
 /* ═══ A0 ═══ */
 proves({ ...C, id: 'v6888.s3.a0.the_private_cloud_is_live_on_deep_brain_first_with_tools_and_the_short_list_and_the_paid_model_is_unchanged', sourceRef: 'router/intents.ts LIVE_DEEP_TOOLS, LIVE_TURN_ARRANGEMENT, LIVE_DEEP_TOOL_LIST' }, () => {
   clean();
-  assert.deepEqual(LIVE_DEEP_TOOLS, { pcc: true, paid: true });
-  assert.deepEqual(LIVE_TURN_ARRANGEMENT, { pcc: 'deep-first', paid: 'deep-first' });
-  assert.deepEqual(LIVE_DEEP_TOOL_LIST, { pcc: 'short', paid: 'full' });
+  assert.deepEqual(LIVE_DEEP_TOOLS, { pcc: true, paid: true, local: false });   // v6.8.8.9 s1 (rule 19): plus the local seat
+  assert.deepEqual(LIVE_TURN_ARRANGEMENT, { pcc: 'deep-first', paid: 'deep-first', local: 'split' });
+  assert.deepEqual(LIVE_DEEP_TOOL_LIST, { pcc: 'short', paid: 'full', local: 'short' });
   assert.ok(Object.isFrozen(LIVE_DEEP_TOOLS) && Object.isFrozen(LIVE_TURN_ARRANGEMENT) && Object.isFrozen(LIVE_DEEP_TOOL_LIST), 'frozen: changed in the code, by a measured run');
   // a turn with nothing held reads them
   assert.equal(turnArrangement('pcc'), 'deep-first'); assert.equal(deepToolsOn('pcc'), true); assert.equal(deepToolList('pcc'), 'short');
@@ -55,10 +55,10 @@ proves({ ...C, id: 'v6888.s3.a0.the_private_cloud_is_live_on_deep_brain_first_wi
 });
 
 proves({ ...C, id: 'v6888.s3.a0.the_pills_per_seat_the_older_arrangement_is_offered_to_the_private_cloud_only', sourceRef: 'telemetry/replay.ts REPLAY_ARRANGEMENTS, replayArrangementsFor, offeredArrangement' }, () => {
-  assert.deepEqual(REPLAY_ARRANGEMENTS.map(x => [x.id, x.label, x.only]), [['as-is', 'As she is', undefined], ['deep-first', 'Deep brain first, with tools', undefined], ['on-device-first', 'On-device decision first', 'pcc']]);
+  assert.deepEqual(REPLAY_ARRANGEMENTS.map(x => [x.id, x.label, x.only]), [['as-is', 'As she is', undefined], ['deep-first', 'Deep brain first, with tools', ['pcc', 'paid']], ['on-device-first', 'On-device decision first', ['pcc']], ['deep-first-short', 'Deep brain first, short list', ['local']]]);   // v6.8.8.9 s1 (rule 19): `only` is an array of seats; the fourth pill is the local seat's
   assert.deepEqual(replayArrangementsFor(PCC).map(x => x.label), ['As she is', 'Deep brain first, with tools', 'On-device decision first']);
   assert.deepEqual(replayArrangementsFor(PAID).map(x => x.label), ['As she is', 'Deep brain first, with tools']);
-  assert.ok(!REPLAY_ARRANGEMENTS.some(x => (x.id as string) === 'deep-first-short' || x.label === 'Deep brain first, short list'), 'the short-list pill is gone: "As she is" is that run now');
+  assert.ok(!replayArrangementsFor(PCC).some(x => (x.id as string) === 'deep-first-short') && !replayArrangementsFor(PAID).some(x => (x.id as string) === 'deep-first-short'), 'the short-list pill is not offered to the private cloud or the paid model: "As she is" is that run there');   // v6.8.8.9 s1 (rule 19): it exists now, for the local seat only
   for (const a of ['as-is', 'deep-first', 'on-device-first'] as const) assert.equal(offeredArrangement(a, PCC), a, `${a} on the private cloud`);
   assert.equal(offeredArrangement('on-device-first', PAID), 'as-is', 'not offered to a paid model: "As she is"');
   for (const a of ['as-is', 'deep-first'] as const) assert.equal(offeredArrangement(a, PAID), a);
